@@ -169,46 +169,35 @@ Attrib::HashMap::Node::Node(u64 luKey, u64 luTypeKey, void* lpValue,
 // Store-for-store from the X360: an empty table, or a zero key, touches nothing.
 unsigned int Attrib::HashMap::CountSearchCacheLines(u64 luKey, unsigned int luLineSize) const
 {
-    unsigned int luResult = 0;
-
+    // DWARF attribhashmap.h:591 .. :599: result, prevline / currline, table, actualIndex, searchLen / maxSearchlen.
+    unsigned int result = 0;
     if (muCount == 0 || luKey == 0)
         return 0;
 
-    // DWARF attribhashmap.h:591..:599: result, prevline / currline, `Node* table`, actualIndex, searchLen /
-    // maxSearchlen, in that order.
-    uintptr_t luPrevLine = 0;
-    uintptr_t luCurrLine;
-    Node* lpTable = mpBuckets;
-    unsigned int luActualIndex = HashMapTablePolicy::KeyIndex(luKey, muCapacity, mu8KeyShift);
-    unsigned int luSearchLen = 0;
-    const unsigned int luMaxSearchLen = lpTable[luActualIndex].MaxSearch();
+    uintptr_t prevline = 0;
+    uintptr_t currline;
+    Node* table = mpBuckets;
+    unsigned int actualIndex = HashMapTablePolicy::KeyIndex(luKey, muCapacity, mu8KeyShift);
+    unsigned int searchLen = 0;
+    unsigned int maxSearchlen = table[actualIndex].MaxSearch();
 
-    luCurrLine = reinterpret_cast<uintptr_t>(&lpTable[luActualIndex]) >> luLineSize;
-    if (luCurrLine != 0)
+    currline = reinterpret_cast<uintptr_t>(table + actualIndex) >> luLineSize;
+    if (currline != prevline)
     {
-        luPrevLine = luCurrLine;
-        luResult = 1;
+        prevline = currline;
+        ++result;
     }
-
-    if (luMaxSearchLen != 0)
+    for (; searchLen < maxSearchlen && table[actualIndex].GetKey() != luKey; ++searchLen)
     {
-        do
+        actualIndex = HashMapTablePolicy::WrapIndex(actualIndex + 1, muCapacity, mu8KeyShift);
+        currline = reinterpret_cast<uintptr_t>(table + actualIndex) >> luLineSize;
+        if (currline != prevline)
         {
-            if (lpTable[luActualIndex].GetKey() == luKey)
-                break;
-
-            luActualIndex = HashMapTablePolicy::WrapIndex(luActualIndex + 1, muCapacity, mu8KeyShift);
-            luCurrLine = reinterpret_cast<uintptr_t>(&lpTable[luActualIndex]) >> luLineSize;
-            if (luCurrLine != luPrevLine)
-            {
-                luPrevLine = luCurrLine;
-                ++luResult;
-            }
-            ++luSearchLen;
+            prevline = currline;
+            ++result;
         }
-        while (luSearchLen < luMaxSearchLen);
     }
-    return luResult;
+    return result;
 }
 
 // ============================================================================
@@ -401,102 +390,59 @@ void Attrib::HashMap::Transfer(Node& lrNode)
 // mu8MaxSearchLength, `this+0xB` == mu8KeyShift, `node+0xE` == mu8SearchLen, `node+0xF` ==
 // mFlags, `node+0xC` == mTypeIndex, `node+8` == mpValue/muOffset, and the `<< 4` stride is
 // mpBuckets[i]. The back-shift copies the whole value word (the X360 copies its 32-bit word).
-unsigned int Attrib::HashMap::UpdateSearchLength(unsigned int luIndex, unsigned int luFreedIndex)
+unsigned int Attrib::HashMap::UpdateSearchLength(unsigned int luTargetIndex, unsigned int luFreeIndex)
 {
-    unsigned int luHome = luIndex;
-    if (luIndex == luFreedIndex)
+    if (luTargetIndex == luFreeIndex)
     {
-        if (mpBuckets[luFreedIndex].mu8SearchLen == 0)
+        if (mpBuckets[luFreeIndex].MaxSearch() > 0)
         {
-            // Walk backwards from the freed slot to find the entry to back-shift.
-            unsigned int luWorst = mu8MaxSearchLength;
-            luHome = (muCapacity - luWorst + luFreedIndex) % muCapacity;
-            if (mpBuckets[luHome].mu8SearchLen < luWorst)
-            {
-                while (luWorst != 0)
-                {
-                    --luWorst;
-                    luHome = (luHome + 1) % muCapacity;
-                    if (mpBuckets[luHome].mu8SearchLen >= luWorst)
-                        break;
-                }
-            }
-            if (luWorst == 0)
-                return static_cast<unsigned int>(-1);
+            luTargetIndex = luFreeIndex;
         }
         else
         {
-            luHome = luFreedIndex;
+            unsigned int luDistance;
+            luTargetIndex = HashMapTablePolicy::WrapIndex(muCapacity - mu8MaxSearchLength + luFreeIndex, muCapacity, mu8KeyShift);
+            for (luDistance = mu8MaxSearchLength; mpBuckets[luTargetIndex].MaxSearch() < luDistance && luDistance > 0; --luDistance)
+                luTargetIndex = HashMapTablePolicy::WrapIndex(luTargetIndex + 1, muCapacity, mu8KeyShift);
+            if (luDistance == 0)
+                return static_cast<unsigned int>(-1);
         }
     }
 
-    // The disturbed home bucket's recorded max-probe length.
-    const unsigned int luMax = mpBuckets[luHome].mu8SearchLen;
-    CGS_ASSERT_AT(luMax <= mu8MaxSearchLength, "Error in table invariant.", CGS_ARTIST_FILE, 659);
+    unsigned int luMaxSearch = mpBuckets[luTargetIndex].MaxSearch();
+    CGS_ASSERT_AT(luMaxSearch <= mu8MaxSearchLength, "Error in table invariant.", CGS_ARTIST_FILE, 659);
 
-    // The tail slot of the chain -- the entry that will be shifted down.
-    const unsigned int luTail = (luMax + luHome) % muCapacity;
-    if (mpBuckets[luTail].IsValid())
+    unsigned int luWorstIndex = HashMapTablePolicy::WrapIndex(luMaxSearch + luTargetIndex, muCapacity, mu8KeyShift);
+    CGS_ASSERT_AT(!mpBuckets[luWorstIndex].IsValid() || luTargetIndex == HashMapTablePolicy::KeyIndex(mpBuckets[luWorstIndex].GetKey(), muCapacity, mu8KeyShift), "Incorrect max search length found in table.", CGS_ARTIST_FILE, 663);
+
+    CGS_ASSERT_AT(!mpBuckets[luFreeIndex].IsValid(), "Free node is not invalid!", CGS_ARTIST_FILE, 666);
+    if (luFreeIndex != luWorstIndex)
+        mpBuckets[luFreeIndex].Move(mpBuckets[luWorstIndex]);
+    CGS_ASSERT_AT(!mpBuckets[luWorstIndex].IsValid(), "Freed node is not invalid!", CGS_ARTIST_FILE, 669);
+
+    unsigned int luNewMaxSearch = 0;
+    for (unsigned int luSearchLen = 1; luSearchLen < luMaxSearch; ++luSearchLen)
     {
-        const u64 lu64Value = mpBuckets[luTail].mKey;
-        CGS_ASSERT_AT(luHome == HashMapTablePolicy::KeyIndex(lu64Value, muCapacity, mu8KeyShift),
-                      "Incorrect max search length found in table.", CGS_ARTIST_FILE, 663);
+        unsigned int luIndex = HashMapTablePolicy::WrapIndex(luSearchLen + luTargetIndex, muCapacity, mu8KeyShift);
+        if (HashMapTablePolicy::KeyIndex(mpBuckets[luIndex].GetKey(), muCapacity, mu8KeyShift) == luTargetIndex)
+            luNewMaxSearch = luSearchLen;
     }
 
-    CGS_ASSERT_AT(!mpBuckets[luFreedIndex].IsValid(), "Free node is not invalid!", CGS_ARTIST_FILE, 666);
+    CGS_ASSERT_AT(luNewMaxSearch <= mu8MaxSearchLength, "Worst search got worse after making an improvement!", CGS_ARTIST_FILE, 682);
+    mpBuckets[luTargetIndex].ResetSearchLength(luNewMaxSearch);
 
-    // Back-shift the tail entry into the freed slot.
-    if (luFreedIndex != luTail)
+    // The worst run got shorter: look for the new worst one.
+    if (luMaxSearch == mu8MaxSearchLength && mpBuckets[luFreeIndex].MaxSearch() < mu8MaxSearchLength && luNewMaxSearch < luMaxSearch)
     {
-        Node& lrSrc = mpBuckets[luTail];
-        Node& lrDst = mpBuckets[luFreedIndex];
-        lrDst.mKey       = lrSrc.mKey;
-        lrDst.mTypeIndex = lrSrc.mTypeIndex;
-        lrDst.mpValue    = lrSrc.mpValue;
-        lrDst.mFlags     = lrSrc.mFlags;
-        lrSrc.mpValue    = &lrSrc;
-        lrSrc.mFlags     = 0;
-        lrSrc.mKey       = 0;
-    }
-
-    CGS_ASSERT_AT(!mpBuckets[luTail].IsValid(), "Freed node is not invalid!", CGS_ARTIST_FILE, 669);
-
-    // Recompute the home bucket's max-probe length over the remaining chain.
-    unsigned int luNewMax = 0;
-    if (luMax > 1)
-    {
-        for (unsigned int luProbe = 1; luProbe < luMax; ++luProbe)
+        unsigned int luPrevWorst = mu8MaxSearchLength;
+        mu8MaxSearchLength = 0;
+        for (unsigned int luI = 0; luI < muCapacity && mu8MaxSearchLength < luPrevWorst; ++luI)
         {
-            const unsigned int luProbeIndex = (luProbe + luHome) % muCapacity;
-            const u64 lu64V = mpBuckets[luProbeIndex].GetKey();
-            if (HashMapTablePolicy::KeyIndex(lu64V, muCapacity, mu8KeyShift) == luHome)
-                luNewMax = luProbe;
+            if (mpBuckets[luI].MaxSearch() > mu8MaxSearchLength)
+                mu8MaxSearchLength = static_cast<u8>(mpBuckets[luI].MaxSearch());
         }
     }
-
-    CGS_ASSERT_AT(luNewMax <= mu8MaxSearchLength,
-                  "Worst search got worse after making an improvement!", CGS_ARTIST_FILE, 682);
-    mpBuckets[luHome].mu8SearchLen = static_cast<u8>(luNewMax);
-
-    // If this bucket previously held the table-wide worst collision and it has now
-    // improved, rescan every bucket to re-derive the worst-collision high-water mark.
-    const unsigned int luWorst = mu8MaxSearchLength;
-    if (luMax == luWorst)
-    {
-        if (mpBuckets[luFreedIndex].mu8SearchLen < luWorst && luNewMax < luMax)
-        {
-            mu8MaxSearchLength = 0;
-            for (unsigned int luScan = 0; luScan < muCapacity; ++luScan)
-            {
-                if (mu8MaxSearchLength >= luWorst)
-                    break;
-                if (mpBuckets[luScan].mu8SearchLen > mu8MaxSearchLength)
-                    mu8MaxSearchLength = mpBuckets[luScan].mu8SearchLen;
-            }
-        }
-    }
-
-    return luTail;
+    return luWorstIndex;
 }
 
 #undef CGS_ARTIST_FILE

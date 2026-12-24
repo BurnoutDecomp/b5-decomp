@@ -22,6 +22,11 @@ void VaultSlot::SetVaultAllocator(StreamedVaultAllocator* lpAllocator)
     spVaultAllocator = lpAllocator;
 }
 
+StreamedVaultAllocator* VaultSlot::GetVaultAllocator()
+{
+    return spVaultAllocator;
+}
+
 void VaultSlot::Construct()
 {
     mpVault              = 0;
@@ -76,6 +81,17 @@ s32 VaultSlot::RegisterVault(const AttribSysIO::RegisterVaultRequest* lpRegister
         IncreaseRefCount();
     else
         DoLoad(lpRegisterRequest, lpGarbageCollector);
+
+    return miRefCount;
+}
+
+// DWARF CgsAttribSysVaultSlot.cpp:127. ARTIST expands it in VaultArray::UnregisterVault (0x8280F860..0x8280F878).
+s32 VaultSlot::UnregisterVault(const AttribSysIO::UnregisterVaultRequest* /*lpUnregisterRequest*/)
+{
+    if (miRefCount > 1)
+        DecreaseRefCount();
+    else
+        DoUnload();
 
     return miRefCount;
 }

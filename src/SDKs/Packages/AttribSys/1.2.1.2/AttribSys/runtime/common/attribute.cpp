@@ -24,38 +24,14 @@ namespace Attrib
 {
     // Attrib::Node::GetPointer @ 0x828045B0 is header-inline: its body is in attribute.h.
 
-    // ========================================================================
-    // Attrib::Node::GetCount @ 0x82804610
-    // ========================================================================
-    // How many elements this node's value has. An unoccupied bucket (no 0x80 bit) has
-    // none; a non-array node is a single value; an array node reports its Array header's
-    // muNumElements, and the header is located exactly as GetPointer locates the value
-    // (laid out / inherited / plain -- note there is NO 0x40 inline case here, an array
-    // is never stored inside the node).
+    // Attrib::Node::GetCount @ 0x82804610 (DWARF attribhashmap.h:326): a free bucket has no element, a single
+    // value one, an array its header's count.
     unsigned int Node::GetCount(void* lpLayout, const Collection* lpCollection)
     {
         if ((muFlags & 0x80u) != 0)
         {
             if ((muFlags & 0x2u) != 0)
-            {
-                const Array* lpArray;
-                if ((muFlags & 0x10u) != 0)
-                {
-                    lpArray = reinterpret_cast<const Array*>(static_cast<u8*>(lpLayout) + muValue);
-                }
-                else if ((muFlags & 0x20u) != 0)
-                {
-                    const ClassPrivate* lpPrivate =
-                        lpCollection->mpClass->GetPrivates();
-                    lpArray = reinterpret_cast<const Array*>(
-                        static_cast<u8*>(lpPrivate->mStaticData) + muValue);
-                }
-                else
-                {
-                    lpArray = reinterpret_cast<const Array*>(mpValue);   // full-width payload
-                }
-                return lpArray->muNumElements;
-            }
+                return GetArray(lpLayout, lpCollection)->muNumElements;
             return 1;
         }
         return 0;

@@ -32,20 +32,6 @@ namespace Attrib
     {
         CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->FreeSized(lpBlock, lnBytes);
     }
-
-    // @ 0x8280C510 -- Attrib::Collection scalar deleting destructor (MSVC's ??_G thunk,
-    // called by CollectionHashMap::Clear on every live collection it evicts). Runs the real
-    // ~Collection(), then -- when the low should-free bit of the deleting flag is set --
-    // returns the 40-byte (0x28) collection to the AttribSys package allocator with Attrib::Free
-    // (the census update and the null / size guarded allocator Free, which ARTIST inlines here:
-    // cmplwi r30,0 / beq before the GetAttribS()->Free(this,40,0)). Returns this.
-    void* Collection_ScalarDeletingDtor(Collection* lpCollection, int liDeleteFlag)
-    {
-        lpCollection->~Collection();
-        if ((liDeleteFlag & 1) != 0)
-            Attrib::Free(lpCollection, 40, NULL);
-        return lpCollection;
-    }
 }
 
 // ARTIST inlines the same growth request for full tables and collision overruns.
@@ -179,57 +165,31 @@ namespace Attrib
 // Grows the table only when it is exactly full. Returns false if luKey is already
 // present (no insert), true on a fresh insert. Includes the home-bucket muMax high-water
 // update and the muWorstCollision census.
-bool VecHashMap_Attrib_Class_TablePolicy_0_16::InternalAdd(u64 luKey, Attrib::Class* lpValue)
+bool VecHashMap_Attrib_Class_TablePolicy_0_16::InternalAdd(u64 luKey, Attrib::Class* lpPtr)
 {
-    // Grow if the table is completely full.
     if (muNumEntries == muTableSize)
     {
         CGS_ASSERT_AT(muFixedAlloc == 0, "Attempted to add to table with fixed allocation",
             CGS_ARTIST_VECHASHMAP_FILE, 377);
-
         RebuildTable(Attrib::Class::TablePolicy::GrowRequest(muTableSize, false));
     }
 
-    const unsigned int luSize = muTableSize;
-    Node* const lpTable = mpTable;
-    unsigned int luProbes = 0;
-
-    unsigned int luIndex = static_cast<unsigned int>(luKey % luSize);
-
-    // Walk the probe chain unless the home bucket is already free.
-    if (lpTable[luIndex].mpPtr != reinterpret_cast<Attrib::Class*>(&lpTable[luIndex]))
+    unsigned int luTargetIndex = Attrib::Class::TablePolicy::KeyIndex(luKey, muTableSize, 0);
+    unsigned int luActualIndex = luTargetIndex;
+    unsigned int luSearchLen = 0;
+    unsigned int luTableSize = muTableSize;
+    while (mpTable[luActualIndex].IsValid())
     {
-        for (;;)
-        {
-            Node* lpNode = &lpTable[luIndex];
-            const u64 luNodeKey =
-                (lpNode->mpPtr == reinterpret_cast<Attrib::Class*>(lpNode)) ? 0 : lpNode->mKey;
-            if (luNodeKey == luKey)
-                return false; // key already present
-
-            ++luProbes;
-            luIndex = (luIndex + 1) % luSize;
-            if (lpTable[luIndex].mpPtr == reinterpret_cast<Attrib::Class*>(&lpTable[luIndex]))
-                break; // found a free slot
-        }
+        if (mpTable[luActualIndex].Key() == luKey)
+            return false;
+        ++luSearchLen;
+        luActualIndex = Attrib::Class::TablePolicy::WrapIndex(luActualIndex + 1, luTableSize, 0);
     }
 
-    // Insert into the free bucket at luIndex.
-    Node* lpSlot = &lpTable[luIndex];
-    if (lpSlot != NULL)
-    {
-        lpSlot->mKey  = luKey;
-        lpSlot->mpPtr = lpValue;
-    }
-
-    // Bump the home bucket's max-search length.
-    Node* lpHome = &mpTable[static_cast<unsigned int>(luKey % luSize)];
-    if (lpHome->muMax < luProbes)
-        lpHome->muMax = luProbes;
-
-    if (luProbes > muWorstCollision)
-        muWorstCollision = static_cast<u16>(luProbes);
-
+    ::new (&mpTable[luActualIndex]) Node(luKey, lpPtr);
+    mpTable[luTargetIndex].SetSearchLength(luSearchLen);
+    if (luSearchLen > muWorstCollision)
+        muWorstCollision = static_cast<u16>(luSearchLen);
     ++muNumEntries;
     return true;
 }
@@ -243,122 +203,59 @@ bool VecHashMap_Attrib_Class_TablePolicy_0_16::InternalAdd(u64 luKey, Attrib::Cl
 // Reconstructed store-for-store from the X360; the backward-scan block mirrors the
 // asm goto graph (E_COMPACT == LABEL_4; the worst==0 -> return -1 gate is unconditional
 // at the scan's join, as in the X360 loc_82806E90).
-unsigned int VecHashMap_Attrib_Class_TablePolicy_0_16::UpdateSearchLength(unsigned int luOldIndex,
-                                                                         unsigned int luFreeIndex)
+unsigned int VecHashMap_Attrib_Class_TablePolicy_0_16::UpdateSearchLength(unsigned int luTargetIndex, unsigned int luFreeIndex)
 {
-    unsigned int luIndex = luOldIndex;
-
-    if (luOldIndex == luFreeIndex)
+    if (luTargetIndex == luFreeIndex)
     {
-        if (mpTable[luFreeIndex].muMax == 0)
+        if (mpTable[luFreeIndex].MaxSearch() > 0)
         {
-            // Walk back from the far end of the worst run looking for the last home
-            // bucket whose cached run still reaches the freed slot.
-            const unsigned int luSize  = muTableSize;
-            unsigned int       luWorst = muWorstCollision;
-            luIndex = (luSize - luWorst + luFreeIndex) % luSize;
-
-            if (mpTable[luIndex].muMax < luWorst)
-            {
-                if (luWorst == 0)
-                    return static_cast<unsigned int>(-1);
-                for (;;)
-                {
-                    --luWorst;
-                    luIndex = (luIndex + 1) % luSize;
-                    if (mpTable[luIndex].muMax >= luWorst)
-                        break; // -> join
-                    if (luWorst == 0)
-                        return static_cast<unsigned int>(-1);
-                }
-            }
-
-            // Join (X360 loc_82806E90): a zero worst here means nothing to compact.
-            if (luWorst == 0)
-                return static_cast<unsigned int>(-1);
+            luTargetIndex = luFreeIndex;
         }
         else
         {
-            luIndex = luFreeIndex;
+            unsigned int luDistance;
+            luTargetIndex = Attrib::Class::TablePolicy::WrapIndex(muTableSize - muWorstCollision + luFreeIndex, muTableSize, 0);
+            for (luDistance = muWorstCollision; mpTable[luTargetIndex].MaxSearch() < luDistance && luDistance > 0; --luDistance)
+                luTargetIndex = Attrib::Class::TablePolicy::WrapIndex(luTargetIndex + 1, muTableSize, 0);
+            if (luDistance == 0)
+                return static_cast<unsigned int>(-1);
         }
     }
 
-    // LABEL_4: compact.
-    const unsigned int luHomeIndex = luIndex;
-    const unsigned int luRun = mpTable[luIndex].muMax;
+    unsigned int luMaxSearch = mpTable[luTargetIndex].MaxSearch();
+    CGS_ASSERT_AT(luMaxSearch <= muWorstCollision, "Error in table invariant.", CGS_ARTIST_VECHASHMAP_FILE, 421);
 
-    CGS_ASSERT_AT(luRun <= muWorstCollision, "Error in table invariant.", CGS_ARTIST_VECHASHMAP_FILE, 421);
+    unsigned int luWorstIndex = Attrib::Class::TablePolicy::WrapIndex(luMaxSearch + luTargetIndex, muTableSize, 0);
+    CGS_ASSERT_AT(!mpTable[luWorstIndex].IsValid() || luTargetIndex == Attrib::Class::TablePolicy::KeyIndex(mpTable[luWorstIndex].Key(), muTableSize, 0), "Incorrect max search length found in table.", CGS_ARTIST_VECHASHMAP_FILE, 425);
 
-    const unsigned int luSize = muTableSize;
-    const unsigned int luTarget = (luRun + luIndex) % luSize;
-    Node* lpTargetNode = &mpTable[luTarget];
-    if (lpTargetNode->mpPtr != reinterpret_cast<Attrib::Class*>(lpTargetNode))
+    CGS_ASSERT_AT(!mpTable[luFreeIndex].IsValid(), "Free node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 428);
+    if (luFreeIndex != luWorstIndex)
+        mpTable[luFreeIndex].Move(mpTable[luWorstIndex]);
+    CGS_ASSERT_AT(!mpTable[luWorstIndex].IsValid(), "Freed node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 431);
+
+    unsigned int luNewMaxSearch = 0;
+    for (unsigned int luSearchLen = 1; luSearchLen < luMaxSearch; ++luSearchLen)
     {
-        CGS_ASSERT_AT(luIndex == static_cast<unsigned int>(lpTargetNode->mKey % luSize),
-                   "Incorrect max search length found in table.", CGS_ARTIST_VECHASHMAP_FILE, 425);
+        unsigned int luIndex = Attrib::Class::TablePolicy::WrapIndex(luSearchLen + luTargetIndex, muTableSize, 0);
+        if (Attrib::Class::TablePolicy::KeyIndex(mpTable[luIndex].Key(), muTableSize, 0) == luTargetIndex)
+            luNewMaxSearch = luSearchLen;
     }
 
-    Node* lpFreeNode = &mpTable[luFreeIndex];
-    CGS_ASSERT_AT(lpFreeNode->mpPtr == reinterpret_cast<Attrib::Class*>(lpFreeNode),
-               "Free node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 428);
+    CGS_ASSERT_AT(luNewMaxSearch <= muWorstCollision, "Worst search got worse after making an improvement!", CGS_ARTIST_VECHASHMAP_FILE, 444);
+    mpTable[luTargetIndex].ResetSearchLength(luNewMaxSearch);
 
-    if (luFreeIndex != luTarget)
+    // The worst run got shorter: look for the new worst one.
+    if (luMaxSearch == muWorstCollision && mpTable[luFreeIndex].MaxSearch() < muWorstCollision && luNewMaxSearch < luMaxSearch)
     {
-        Node* lpSrc = &mpTable[luTarget];
-        Node* lpDst = &mpTable[luFreeIndex];
-        lpDst->mKey  = lpSrc->mKey;
-        lpDst->mpPtr = lpSrc->mpPtr;
-        lpSrc->mKey  = 0;
-        lpSrc->mpPtr = reinterpret_cast<Attrib::Class*>(lpSrc); // invalidate
-    }
-
-    Node* lpMovedFrom = &mpTable[luTarget];
-    CGS_ASSERT_AT(lpMovedFrom->mpPtr == reinterpret_cast<Attrib::Class*>(lpMovedFrom),
-               "Freed node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 431);
-
-    // Recompute the home bucket's max-search length over the surviving run.
-    unsigned int luNewMax = 0;
-    for (unsigned int luProbe = 1; luProbe < luRun; ++luProbe)
-    {
-        Node* lpNode = &mpTable[(luProbe + luIndex) % luSize];
-        const u64 luNodeKey =
-            (lpNode->mpPtr == reinterpret_cast<Attrib::Class*>(lpNode)) ? 0 : lpNode->mKey;
-        if (static_cast<unsigned int>(luNodeKey % luSize) == luIndex)
-            luNewMax = luProbe;
-    }
-
-    CGS_ASSERT_AT(luNewMax <= muWorstCollision,
-               "Worst search got worse after making an improvement!", CGS_ARTIST_VECHASHMAP_FILE, 444);
-
-    mpTable[luHomeIndex].muMax = luNewMax;
-
-    // If we just shortened the table's worst run, rescan to recompute muWorstCollision.
-    const unsigned int luOldWorst = muWorstCollision;
-    if (luRun == luOldWorst)
-    {
-        if (mpTable[luFreeIndex].muMax < luOldWorst && luNewMax < luRun)
+        unsigned int luPrevWorst = muWorstCollision;
+        muWorstCollision = 0;
+        for (unsigned int luI = 0; luI < muTableSize && muWorstCollision < luPrevWorst; ++luI)
         {
-            const unsigned int luCount = muTableSize;
-            muWorstCollision = 0;
-            if (luCount != 0)
-            {
-                Node* lpNode = mpTable;
-                unsigned int luScanned = 0;
-                do
-                {
-                    if (muWorstCollision >= luOldWorst)
-                        break;
-                    if (lpNode->muMax > muWorstCollision)
-                        muWorstCollision = static_cast<u16>(lpNode->muMax);
-                    ++luScanned;
-                    ++lpNode;
-                }
-                while (luScanned < muTableSize);
-            }
+            if (mpTable[luI].MaxSearch() > muWorstCollision)
+                muWorstCollision = static_cast<u16>(mpTable[luI].MaxSearch());
         }
     }
-
-    return luTarget;
+    return luWorstIndex;
 }
 
 // @ 0x82808D30 -- reinitialise the (already-allocated) new bucket array to all-invalid,
@@ -492,68 +389,29 @@ u32 CollectionHashMap::FindIndex(u64 luKey) const
 // @ 0x82806570 -- open-addressing insert with linear probing.
 bool CollectionHashMap::InternalAdd(u64 luKey, Collection* lpPtr)
 {
-    // Full table -> grow first. mNumEntries == mTableSize means every bucket is live.
     if (mNumEntries == mTableSize)
     {
-        CGS_ASSERT_AT(!mFixedAlloc, "Attempted to add to table with fixed allocation",
+        CGS_ASSERT_AT(mFixedAlloc == 0, "Attempted to add to table with fixed allocation",
             CGS_ARTIST_VECHASHMAP_FILE, 377);
-        RebuildTable(Class::TablePolicy::GrowRequest(mTableSize, false));
+        RebuildTable(Attrib::Class::TablePolicy::GrowRequest(mTableSize, false));
     }
 
-    const u32 luSize = mTableSize;
-    Node* lpBase = mTable;
-    u32 luSearchLen = 0;
-
-    // X360: divwu on the LOW 32 bits of the key (clrlwi r11,key,0). twllei r10,0 is the
-    // compiler divide-by-zero trap on a zero modulus.
-    u32 luIndex = static_cast<u32>(luKey) % luSize;
-    // The HOME bucket offset (node stride * initial index): fixed for the whole call, it
-    // is the slot whose mMax the probe distance is recorded against (X360 r5, never
-    // reloaded; the X360 stride is the literal 16 -- sizeof-based for the widened x64 node).
-    const u32 luHomeByteOff = static_cast<u32>(sizeof(Node)) * luIndex;
-    u32 luByteOff = luHomeByteOff;
-
-    Node* lpProbe = reinterpret_cast<Node*>(reinterpret_cast<u8*>(lpBase) + luByteOff);
-    if (!lpProbe->IsEmpty())
+    unsigned int luTargetIndex = Attrib::Class::TablePolicy::KeyIndex(luKey, mTableSize, 0);
+    unsigned int luActualIndex = luTargetIndex;
+    unsigned int luSearchLen = 0;
+    unsigned int luTableSize = mTableSize;
+    while (mTable[luActualIndex].IsValid())
     {
-        // Probe forward until we hit the key (duplicate -> reject) or an empty slot.
-        while (true)
-        {
-            lpProbe = reinterpret_cast<Node*>(reinterpret_cast<u8*>(lpBase) + luByteOff);
-
-            u64 luCurrent = lpProbe->IsEmpty() ? 0u : lpProbe->mKey;
-            if (luCurrent == luKey)
-                return false;
-
-            lpBase = mTable;
-            ++luSearchLen;
-            luIndex = (luIndex + 1u) % luSize;
-            luByteOff = static_cast<u32>(sizeof(Node)) * luIndex;
-
-            Node* lpNext = reinterpret_cast<Node*>(reinterpret_cast<u8*>(lpBase) + luByteOff);
-            if (lpNext->IsEmpty())
-                break;
-        }
+        if (mTable[luActualIndex].Key() == luKey)
+            return false;
+        ++luSearchLen;
+        luActualIndex = Attrib::Class::TablePolicy::WrapIndex(luActualIndex + 1, luTableSize, 0);
     }
 
-    // Insert at the found empty slot (lpBase + stride * luIndex).
-    Node* lpSlot = reinterpret_cast<Node*>(reinterpret_cast<u8*>(lpBase) +
-                                           static_cast<u32>(sizeof(Node)) * luIndex);
-    if (lpSlot != NULL)
-    {
-        lpSlot->mKey = luKey;
-        lpSlot->mPtr = lpPtr;
-    }
-
-    // Record the probe distance on the HOME bucket (16 * ((u32)luKey % luSize)) and
-    // refresh the table-wide worst collision.
-    Node* lpHome = reinterpret_cast<Node*>(reinterpret_cast<u8*>(mTable) + luHomeByteOff);
-    if (lpHome->mMax < luSearchLen)
-        lpHome->mMax = luSearchLen;
-
+    ::new (&mTable[luActualIndex]) Node(luKey, lpPtr);
+    mTable[luTargetIndex].SetSearchLength(luSearchLen);
     if (luSearchLen > mWorstCollision)
         mWorstCollision = static_cast<u16>(luSearchLen);
-
     ++mNumEntries;
     return true;
 }
@@ -564,102 +422,59 @@ bool CollectionHashMap::InternalAdd(u64 luKey, Collection* lpPtr)
 // when the map was at its worst-collision bound -- rescan the whole table to recompute the
 // high-water mark. Returns the relocated node's new index, or (u32)-1 when the chain could
 // not be rebalanced.
-u32 CollectionHashMap::UpdateSearchLength(u32 luHomeSlot, u32 luFreedSlot)
+u32 CollectionHashMap::UpdateSearchLength(u32 luTargetIndex, u32 luFreeIndex)
 {
-    // r4 initializes the probe; r5 is the invalid slot (ARTIST 0x82806A34-38).
-    u32 luProbe = luHomeSlot;
-
-    if (luFreedSlot == luHomeSlot)
+    if (luTargetIndex == luFreeIndex)
     {
-        if (mTable[luHomeSlot].mMax == 0)
+        if (mTable[luFreeIndex].MaxSearch() > 0)
         {
-            const u32 luTableSize = mTableSize;
-            const u32 luWorst     = mWorstCollision;
-            luProbe = (luTableSize - luWorst + luHomeSlot) % luTableSize;
-            if (mTable[luProbe].mMax < luWorst)
-            {
-                u32 luRemaining = luWorst;
-                while (luRemaining != 0)
-                {
-                    --luRemaining;
-                    luProbe = (luProbe + 1) % luTableSize;
-                    if (mTable[luProbe].mMax >= luRemaining)
-                        break;
-                }
-                if (luRemaining == 0)
-                    return static_cast<u32>(-1);
-            }
-            else if (luWorst == 0)
-            {
-                return static_cast<u32>(-1);
-            }
+            luTargetIndex = luFreeIndex;
         }
         else
         {
-            luProbe = luHomeSlot;
+            unsigned int luDistance;
+            luTargetIndex = Attrib::Class::TablePolicy::WrapIndex(mTableSize - mWorstCollision + luFreeIndex, mTableSize, 0);
+            for (luDistance = mWorstCollision; mTable[luTargetIndex].MaxSearch() < luDistance && luDistance > 0; --luDistance)
+                luTargetIndex = Attrib::Class::TablePolicy::WrapIndex(luTargetIndex + 1, mTableSize, 0);
+            if (luDistance == 0)
+                return static_cast<unsigned int>(-1);
         }
     }
 
-    const u32 luMax = mTable[luProbe].mMax;
-    CGS_ASSERT_AT(luMax <= mWorstCollision, "Error in table invariant.", CGS_ARTIST_VECHASHMAP_FILE, 421);
+    unsigned int luMaxSearch = mTable[luTargetIndex].MaxSearch();
+    CGS_ASSERT_AT(luMaxSearch <= mWorstCollision, "Error in table invariant.", CGS_ARTIST_VECHASHMAP_FILE, 421);
 
-    const u32 luTableSize = mTableSize;
-    const u32 luLast = (luMax + luProbe) % luTableSize;
-    Node& lrLast = mTable[luLast];
-    if (lrLast.IsValid())
+    unsigned int luWorstIndex = Attrib::Class::TablePolicy::WrapIndex(luMaxSearch + luTargetIndex, mTableSize, 0);
+    CGS_ASSERT_AT(!mTable[luWorstIndex].IsValid() || luTargetIndex == Attrib::Class::TablePolicy::KeyIndex(mTable[luWorstIndex].Key(), mTableSize, 0), "Incorrect max search length found in table.", CGS_ARTIST_VECHASHMAP_FILE, 425);
+
+    CGS_ASSERT_AT(!mTable[luFreeIndex].IsValid(), "Free node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 428);
+    if (luFreeIndex != luWorstIndex)
+        mTable[luFreeIndex].Move(mTable[luWorstIndex]);
+    CGS_ASSERT_AT(!mTable[luWorstIndex].IsValid(), "Freed node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 431);
+
+    unsigned int luNewMaxSearch = 0;
+    for (unsigned int luSearchLen = 1; luSearchLen < luMaxSearch; ++luSearchLen)
     {
-        CGS_ASSERT_AT(luProbe == (static_cast<u32>(lrLast.Key()) % luTableSize), "Incorrect max search length found in table.", CGS_ARTIST_VECHASHMAP_FILE, 425);
+        unsigned int luIndex = Attrib::Class::TablePolicy::WrapIndex(luSearchLen + luTargetIndex, mTableSize, 0);
+        if (Attrib::Class::TablePolicy::KeyIndex(mTable[luIndex].Key(), mTableSize, 0) == luTargetIndex)
+            luNewMaxSearch = luSearchLen;
     }
 
-    CGS_ASSERT_AT(!mTable[luFreedSlot].IsValid(), "Free node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 428);
+    CGS_ASSERT_AT(luNewMaxSearch <= mWorstCollision, "Worst search got worse after making an improvement!", CGS_ARTIST_VECHASHMAP_FILE, 444);
+    mTable[luTargetIndex].ResetSearchLength(luNewMaxSearch);
 
-    if (luFreedSlot != luLast)
+    // The worst run got shorter: look for the new worst one.
+    if (luMaxSearch == mWorstCollision && mTable[luFreeIndex].MaxSearch() < mWorstCollision && luNewMaxSearch < luMaxSearch)
     {
-        Node& lrFreed = mTable[luFreedSlot];
-        lrFreed.mKey = lrLast.mKey;
-        lrFreed.mPtr = lrLast.mPtr;
-        lrLast.mKey  = 0;
-        lrLast.mPtr  = reinterpret_cast<Attrib::Collection*>(&lrLast);
-    }
-
-    CGS_ASSERT_AT(!mTable[luLast].IsValid(), "Freed node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 431);
-
-    u32 luNewMax = 0;
-    for (u32 luStep = 1; luStep < luMax; ++luStep)
-    {
-        Node& lrNode = mTable[(luStep + luProbe) % luTableSize];
-        const u64 luKey = lrNode.Key();
-        if (static_cast<u32>(luKey) % luTableSize == luProbe)
-            luNewMax = luStep;
-    }
-
-    CGS_ASSERT_AT(luNewMax <= mWorstCollision, "Worst search got worse after making an improvement!", CGS_ARTIST_VECHASHMAP_FILE, 444);
-
-    mTable[luProbe].mMax = luNewMax;
-
-    const u32 luWorst = mWorstCollision;
-    if (luMax == luWorst && mTable[luFreedSlot].mMax < luWorst && luNewMax < luMax)
-    {
-        const u32 luEntries = mTableSize;
+        unsigned int luPrevWorst = mWorstCollision;
         mWorstCollision = 0;
-        if (luEntries != 0)
+        for (unsigned int luI = 0; luI < mTableSize && mWorstCollision < luPrevWorst; ++luI)
         {
-            u32 luScan = 0;
-            do
-            {
-                const u32 luCurWorst = mWorstCollision;
-                if (luCurWorst >= luWorst)
-                    break;
-                const u32 luNodeMax = mTable[luScan].mMax;
-                if (luNodeMax > luCurWorst)
-                    mWorstCollision = static_cast<u16>(luNodeMax);
-                ++luScan;
-            }
-            while (luScan < mTableSize);
+            if (mTable[luI].MaxSearch() > mWorstCollision)
+                mWorstCollision = static_cast<u16>(mTable[luI].MaxSearch());
         }
     }
-
-    return luLast;
+    return luWorstIndex;
 }
 
 // @ 0x82806828 -- (re)allocate the bucket array and re-home every live entry, retrying
@@ -728,24 +543,12 @@ void CollectionHashMap::CopyFromOldTable(Node* lpOldTable, u32 luOldSize, bool l
 // fixed, then zero the counts.
 void CollectionHashMap::Clear()
 {
-    if (mTableSize != 0)
+    for (unsigned int luIndex = 0; luIndex < mTableSize && mNumEntries != 0; ++luIndex)
     {
-        u32 luByteOff = 0;
-        for (u32 luIndex = 0; luIndex < mTableSize; ++luIndex)
+        if (mTable[luIndex].IsValid())
         {
-            if (mNumEntries == 0)
-                break;
-
-            Node* lpNode = reinterpret_cast<Node*>(reinterpret_cast<u8*>(mTable) + luByteOff);
-            Collection* lpEntry = lpNode->mPtr;
-            if (reinterpret_cast<const void*>(lpEntry) != reinterpret_cast<const void*>(lpNode))
-            {
-                if (lpEntry != NULL)
-                    Collection_ScalarDeletingDtor(lpEntry, 1);
-                --mNumEntries;
-            }
-
-            luByteOff += static_cast<u32>(sizeof(Node));   // X360 literal 16; widened node
+            delete mTable[luIndex].Get();
+            --mNumEntries;
         }
     }
 
@@ -770,6 +573,12 @@ void CollectionHashMap::Clear()
 bool Class::IsReferenced() const
 {
     return GetPrivates()->IsReferenced();
+}
+
+// DWARF attribclass.cpp:123 (PS3 0xAFFB64). ARTIST expands it in the class garbage bag (0x8280FAE4..0x8280FB20).
+void Class::Delete() const
+{
+    delete GetPrivates();
 }
 
 // @ 0x82807DD0 -- GetCollectionWithDefault(key): look up the collection stored under

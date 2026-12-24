@@ -10,7 +10,7 @@ namespace CgsMemory { class LinearMalloc; }
 
 namespace CgsAttribSys
 {
-namespace AttribSysIO { struct RegisterVaultRequest; }
+namespace AttribSysIO { struct RegisterVaultRequest; struct UnregisterVaultRequest; }
 class StreamedVaultAllocator;
 
 // Owning header for VaultSlot, reconstructed from the DecFIGS DWARF
@@ -44,13 +44,16 @@ struct VaultSlot
     s32 RegisterVault(const AttribSysIO::RegisterVaultRequest* lpRegisterRequest,
                       Attrib::IGarbageCollector* lpGarbageCollector);
 
+    // DWARF CgsAttribSysVaultSlot.h:84 (body CgsAttribSysVaultSlot.cpp:127): drop one reference, unloading on the last.
+    s32 UnregisterVault(const AttribSysIO::UnregisterVaultRequest* lpUnregisterRequest);
+
     // A slot is occupied while at least one reference is live.
     bool IsOccupied() const { return miRefCount > 0; }
 
     // Named read accessors for the VaultArray debug dump (@0x82803888) -- the X360
     // inlines the raw field loads there; with the full slot layout committed the dump
     // reads by name through these.
-    const CgsResource::ID& GetResourceId()         const { return mResourceId; }
+    CgsResource::ID        GetResourceId()         const { return mResourceId; }
     s32                    GetRefCount()           const { return miRefCount; }
     s32                    GetStreamedVaultIndex() const { return miStreamedVaultIndex; }
 
@@ -71,6 +74,9 @@ public:
     void IncreaseRefCount();
 
 private:
+    // DWARF CgsAttribSysVaultSlot.h:141 (body CgsAttribSysVaultSlot.cpp:311).
+    static StreamedVaultAllocator* GetVaultAllocator();
+
     // ---- instance members (touched by the VaultSlot TU) ----
     // X360 layout: mResourceId @+0x00 (8B), mpVault @+0x08, miRefCount @+0x0C,
     // miStreamedVaultIndex @+0x10 -- slot stride 24 (matches VaultArray::operator<<'s

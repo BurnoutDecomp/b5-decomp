@@ -26,6 +26,8 @@ namespace Attrib
 
     // Forward declarations for the heavy query API (owned by attribdatabase.cpp / SDK).
     class Class;
+    class ClassPrivate;
+    struct Collection;
     class Array;
     struct Node;
     struct TypeDesc;   // class-key MUST be struct (attribarray.h defines struct TypeDesc; MSVC mangles U/V from the key)
@@ -96,6 +98,15 @@ namespace Attrib
         // DatabaseExportPolicy::Initialize (@0x8280CAC8) installs the freshly
         // built registry as the singleton (off_83011BC4 store).
         friend class DatabaseExportPolicy;
+
+        // DWARF attribsys.h, bodies attribdatabase.cpp:514 / :519 / :544 / :549: the class and collection objects call
+        // them. ARTIST has no standalone copy and expands them in ClassPrivate and Collection.
+        friend class ClassPrivate;
+        friend struct Collection;
+        void Delete(const Collection* c);
+        void Delete(const Class* c);
+        bool AddClass(Class* c);
+        void RemoveClass(const Class* c);
 
         explicit Database(DatabasePrivate& privates) : mPrivates(privates) {}
         Database(const Database& src);

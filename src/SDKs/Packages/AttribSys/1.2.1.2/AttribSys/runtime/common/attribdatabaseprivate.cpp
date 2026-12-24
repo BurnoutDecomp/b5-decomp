@@ -53,22 +53,4 @@ namespace Attrib
     {
         Attrib::Free(lpBlock, lnBytes, NULL);
     }
-
-    template <>
-    void DatabasePrivate::CollectGarbageBag<Collection>(CollectionList& lrQueue)
-    {
-        while (!lrQueue.empty())
-        {
-            Collection* lpCollection = const_cast<Collection*>(lrQueue.front());
-            CGS_ASSERT_AT(lpCollection != NULL, "NULL object found in garbage bag.",
-                          KAC_ARTIST_QUEUE_FILE, 88);
-
-            if (lpCollection->GetRefs() == 0)
-            {
-                lpCollection->~Collection();
-                Attrib::Free(lpCollection, sizeof(Collection), NULL);
-            }
-            lrQueue.pop_front();
-        }
-    }
 }

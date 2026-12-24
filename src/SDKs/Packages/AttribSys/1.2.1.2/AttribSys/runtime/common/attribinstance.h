@@ -114,6 +114,12 @@ namespace Attrib
         // Body: attribcollection.cpp.
         Collection(const CollectionLoadData& lrLoad, Vault* lpSource);
 
+        // DWARF attribprivate.h:225: the 40-byte block comes from and returns to the package allocator.
+        void* operator new(size_t lnBytes) { return Attrib::Alloc(lnBytes, NULL); }
+        void operator delete(void* lpBlock, size_t lnBytes) { Attrib::Free(lpBlock, lnBytes, NULL); }
+        void* operator new(size_t, void* lpBlock) { return lpBlock; }
+        void operator delete(void*, void*) {}
+
         // The native callers pass a 64-bit reference key (see ARTIST 0x8280C45C).
         // These refcount paths leave the key unused.
         void AddRef(u64 luReferenceKey = 0) const;    // @0x828028E0
@@ -122,11 +128,13 @@ namespace Attrib
         Vault* GetSource() const { return mpSource; }                            // DWARF attribprivate.h:68
         bool IsReferenced() const { return HashMap::IsReferenced(); }
         void Release(u64 luReferenceKey = 0) const;   // @0x8280C2E8
+        // DWARF attribprivate.h:273 (body attribcollection.cpp:563).
+        void Delete() const;
         // @0x8280C3F8 -- the real destructor: unregister from the owning class's
         // collection table, drop the class layout-table / parent-collection / source-vault
         // references, Clear() every attribute, then release the bucket array. It does NOT
         // free the collection block -- the GC bag drain and the scalar-deleting-destructor
-        // thunk (Collection_ScalarDeletingDtor @0x8280C510) each own that.
+        // (0x8280C510) each own that.
         // Body: attribcollection.cpp.
         ~Collection();
 

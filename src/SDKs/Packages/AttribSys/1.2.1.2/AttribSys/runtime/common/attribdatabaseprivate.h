@@ -107,7 +107,19 @@ namespace Attrib
                                    eastl::list<const T*, CgsAttribSys::AttribSysPackageAllocator>& lrQueue);
 
         template <typename T>
-        static void CollectGarbageBag(eastl::list<const T*, CgsAttribSys::AttribSysPackageAllocator>& lrQueue);
+        static void CollectGarbageBag(eastl::list<const T*, CgsAttribSys::AttribSysPackageAllocator>& lrQueue)
+        {
+            // DWARF attribdatabase.cpp:84 .. :92: destroy every queued object nobody picked up again.
+            while (!lrQueue.empty())
+            {
+                const T* lpObject = lrQueue.front();
+                CGS_ASSERT_AT(lpObject != NULL, "NULL object found in garbage bag.",
+                    "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp", 88);
+                if (!lpObject->IsReferenced())
+                    lpObject->Delete();
+                lrQueue.pop_front();
+            }
+        }
 
         // @ 0x8280C598 -- build the registry from the schema's serialised
         // DatabaseLoadData: reserve the class table, seed the type registry with
@@ -131,15 +143,32 @@ namespace Attrib
         static void operator delete(void*, void*) {}
     };
 
+    inline void Database::Delete(const Collection* c)
+    {
+        DatabasePrivate& lrPrivates = const_cast<DatabasePrivate&>(mPrivates);
+        DatabasePrivate::QueueForDelete(c, lrPrivates.mGarbageCollections);
+    }
+    inline void Database::Delete(const Class* c)
+    {
+        DatabasePrivate& lrPrivates = const_cast<DatabasePrivate&>(mPrivates);
+        DatabasePrivate::QueueForDelete(c, lrPrivates.mGarbageClasses);
+    }
+    inline bool Database::AddClass(Class* c)
+    {
+        return const_cast<DatabasePrivate&>(mPrivates).mClasses.Add(c->GetKey(), c);
+    }
+    inline void Database::RemoveClass(const Class* c)
+    {
+        ClassTable& lrClasses = const_cast<DatabasePrivate&>(mPrivates).mClasses;
+        lrClasses.RemoveIndex(lrClasses.FindIndex(c->GetKey()));
+    }
+
     inline const TypeDesc& Database::GetIndexedTypeDesc(u16 luIndex) const
     {
         const u32 luActualIndex = luIndex < mPrivates.mNumCompiledTypes ? luIndex : 0;
         // The native lookup calls the checked mutable vector subscript to read a const TypeDesc.
         return *const_cast<TypeDescPtrVec&>(mPrivates.mCompiledTypes)[luActualIndex];
     }
-
-    template <> void DatabasePrivate::CollectGarbageBag<Collection>(CollectionList& lrQueue);
-    template <> void DatabasePrivate::CollectGarbageBag<Class>(ClassList& lrQueue);
 
     CGS_STATIC_ASSERT(sizeof(TypeDescPtrVec) == 36, "ARTIST compiled-type vector size");
     CGS_STATIC_ASSERT(offsetof(DatabasePrivate, mCompiledTypes) == 0x18, "ARTIST compiled-type vector offset");

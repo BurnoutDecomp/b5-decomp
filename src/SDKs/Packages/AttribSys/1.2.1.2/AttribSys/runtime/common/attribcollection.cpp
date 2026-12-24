@@ -128,6 +128,12 @@ Attrib::Collection::~Collection()
     ReleaseBucketsForTeardown();
 }
 
+// DWARF attribcollection.cpp:561 (PS3 0xAFF858). ARTIST expands it in the collection garbage bag (0x8280E430..0x8280E464).
+void Attrib::Collection::Delete() const
+{
+    delete this;
+}
+
 // ============================================================================
 // Attrib::Collection::AddRef @ 0x828028E0
 // ============================================================================
@@ -148,7 +154,7 @@ void Attrib::Collection::Release(u64 /*luReferenceKey*/) const
 {
     if (HashMap::Release())
     {
-        DatabasePrivate::QueueForDelete(this, GetDatabasePrivate()->mGarbageCollections);
+        Database::Get().Delete(this);
     }
 }
 

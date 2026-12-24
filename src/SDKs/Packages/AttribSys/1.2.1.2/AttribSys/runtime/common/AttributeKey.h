@@ -52,6 +52,10 @@ namespace Attrib
     // The seed every X360 StringToKey site stages (lis/ori/insrdi pairs).
     const u64 KU_ATTRIB_STRING_TO_KEY_SEED = 0xABCDEF0011223344ull;
 
+    // DWARF Attrib::StringToKey(const char*, unsigned int) (PS3 0xAE7BAC): the counted form, 0 for no text. ARTIST expands
+    // it in EditSpecifier::Decode (0x828058DC..0x82805914, three times). Body after StringToKey64.
+    u64 StringToKey(const char* lpcText, u32 luLength);
+
     // The full 64-bit hash the X360 body @0x82802940 computes (Bob Jenkins lookup8
     // "hash64"). Identical in value to the two StringToKey forms above now that they no
     // longer narrow; kept as the explicit spelling the schema/type-id sites already use.
@@ -65,4 +69,11 @@ namespace Attrib
     // DWARF attribhash64.cpp:57: `uint64_t hash64(const uint8_t*, unsigned int, uint64_t)`; the function registry names
     // ARTIST 0x82802940 Attrib::StringToKey64, so the symbol keeps that name (pairing, and the callers' `bl`, go by it).
     u64 StringToKey64(const u8* k, u32 length, u64 initval);
+
+    inline u64 StringToKey(const char* lpcText, u32 luLength)
+    {
+        if (lpcText != 0 && luLength != 0)
+            return StringToKey64(reinterpret_cast<const u8*>(lpcText), luLength, KU_ATTRIB_STRING_TO_KEY_SEED);
+        return 0;
+    }
 }

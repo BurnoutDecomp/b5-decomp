@@ -131,8 +131,9 @@ namespace Attrib
         Vault* GetSource() const { return mSource; }                        // DWARF attribprivate.h:338
         bool IsReferenced() const { return mLayoutTable.IsReferenced(); }  // DWARF attribprivate.h:337
 
-        // In-place construction over an Attrib::Alloc'd block
-        // (ClassExportPolicy::Initialize @0x8280EE38).
+        // DWARF attribprivate.h:299: the 56-byte block comes from and returns to the package allocator.
+        static void* operator new(size_t lnBytes) { return Attrib::Alloc(lnBytes, NULL); }
+        static void  operator delete(void* lpBlock, size_t lnBytes) { Attrib::Free(lpBlock, lnBytes, NULL); }
         static void* operator new(size_t, void* lpPlacement) { return lpPlacement; }
         static void  operator delete(void*, void*) {}
 
@@ -203,13 +204,15 @@ namespace Attrib
         const Definition* lpFound = eastl::lower_bound(lpBegin, lpEnd, Definition(luKey));
         return (lpFound < lpEnd) ? lpFound : NULL;
     }
+    // DWARF attribclass.cpp:61, locals b :64, e :65, result :66, index :67.
     inline u64 Class::GetNextDefinition(u64 luKey) const
     {
-        const Definition* lpBegin = GetPrivates()->mDefinitions;
-        const Definition* lpFound = eastl::lower_bound(lpBegin, lpBegin + GetPrivates()->mNumDefinitions, Definition(luKey));
-        const unsigned int luNext = static_cast<unsigned int>(lpFound - lpBegin) + 1;
-        if (luNext < GetNumDefinitions())
-            return GetPrivates()->mDefinitions[luNext].GetKey();
+        const Definition* b = GetPrivates()->mDefinitions;
+        const Definition* e = b + GetPrivates()->mNumDefinitions;
+        const Definition* result = eastl::lower_bound(b, e, Definition(luKey));
+        unsigned int index = static_cast<unsigned int>(result - b) + 1;
+        if (index < GetNumDefinitions())
+            return GetPrivates()->mDefinitions[index].GetKey();
         return 0;
     }
 

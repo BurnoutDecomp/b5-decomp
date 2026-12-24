@@ -49,7 +49,16 @@ public:
         E_PACKAGE_EASTL     = 2,
     };
 
-    void Construct(EAttribSysUserPackage leUserPackage);
+    // DWARF CgsAttribSysPackageAllocator.h:186 .. :194: the unprepared state. ARTIST expands it three times in
+    // AttribSysMemoryManager::Prepare (0x828044B8..0x82804520), the package id stored first.
+    void Construct(EAttribSysUserPackage leUserPackage)
+    {
+        meUserPackage   = leUserPackage;
+        mpHeapAllocator = NULL;
+        mbHasAllocator  = false;
+        miAllocTotal    = 0;
+        miFreeTotal     = 0;
+    }
 
     // Adopt the supplied heap + alignment and reset the running totals. Asserts
     // the allocator has not already been prepared, that the heap is non-NULL, and

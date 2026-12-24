@@ -20,7 +20,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"        // Attrib::Instance / Attrib::Collection
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h"             // Attrib::Attribute / Attrib::Node
 
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attriblivelinkmap.h"
+#include "SDKs/EATech/include/EASTL/map.h"                                              // eastl::map (EditTable)
 #define CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attriblivelink.cpp"
 
 namespace Attrib
@@ -40,18 +40,14 @@ namespace Attrib
     };
 
     // Map one message character onto its opcode; kInvalidOp when it is not an opcode.
-    static EditOpCodeLabel CharToEditOpCodeLabel(char lcChar)
+    static EditOpCodeLabel CharToEditOpCodeLabel(char c)
     {
-        const char* lpcOp = kEditOpCodes;
-        while (*lpcOp != lcChar && *lpcOp != 0)
-        {
-            ++lpcOp;
-        }
-        if (*lpcOp != lcChar)
-        {
+        const char* ptr = kEditOpCodes;   // DWARF attriblivelink.cpp:27
+        while (c != *ptr && *ptr != 0)
+            ++ptr;
+        if (*ptr != c)
             return kInvalidOp;
-        }
-        return static_cast<EditOpCodeLabel>(lpcOp - kEditOpCodes);
+        return static_cast<EditOpCodeLabel>(ptr - kEditOpCodes);
     }
 
     // -----------------------------------------------------------------------------------------
@@ -156,10 +152,11 @@ namespace Attrib
     // -----------------------------------------------------------------------------------------
     // EditTable -- every live edit, keyed by its EditSpecifier.
     // -----------------------------------------------------------------------------------------
-    struct EditTable : public LiveLinkMap<EditSpecifier, EditRecord>
+    struct EditTable : public eastl::map<EditSpecifier, EditRecord, eastl::less<EditSpecifier>, CgsAttribSys::AttribSysPackageAllocator>
     {
     public:
-        void* operator new(size_t lnBytes);
+        void* operator new(size_t lnBytes);                              // attriblivelink.cpp:218
+        void operator delete(void* lpBlock, size_t lnBytes);             // attriblivelink.cpp:219
     };
 
     CGS_STATIC_ASSERT(sizeof(EditSpecifier) == 0x20, "ARTIST edit key size");
@@ -186,9 +183,10 @@ namespace Attrib
     };
 
     // The edit table (created by the first message) and the edit callbacks.
-    EditTable* gLiveLinkEditTable = NULL;
-    void (*gEditNotifier)(const Collection*, u64) = NULL;
-    void (*gLoopNotifier)(const Collection*, u64) = NULL;
+    // File-local (DWARF prints them without `extern`): ARTIST reads all three off one base, 0x83011BE0 / BE4 / BE8.
+    static EditTable* gLiveLinkEditTable = NULL;                        // attriblivelink.cpp:222
+    static void (*gEditNotifier)(const Collection*, u64) = NULL;        // attriblivelink.cpp:237
+    static void (*gLoopNotifier)(const Collection*, u64) = NULL;        // attriblivelink.cpp:238
 
     // The ModifyMemory diagnostic is formatted into this buffer before the length check.
     static char sacModifyMemoryMessage[1024];
@@ -202,15 +200,12 @@ namespace Attrib
 
     void* TweakableAttribute::GetPointer(unsigned int luIndex) const
     {
-        if (mpData == NULL)
+        // PS3 attribsys.h:286 .. :289.
+        if (mpData != NULL)
         {
-            return const_cast<TweakableAttribute*>(this)->GetInternalPointer(luIndex);
+            return luIndex == 0 ? mpData : NULL;
         }
-        if (luIndex != 0)
-        {
-            return NULL;
-        }
-        return mpData;
+        return GetInternalPointer(luIndex);
     }
 
     // Resolve the class this edit addresses in the attribute database (NULL if unregistered).
@@ -219,50 +214,39 @@ namespace Attrib
         return GetDatabasePrivate()->mClasses.Find(mClassKey);
     }
 
-    // Parse "<class>.<collection>.<attrib>.<index>" up to the opcode character that ends the
-    // index. Each name is hashed to its key (an empty name is key 0). Returns the opcode
-    // position, or NULL if a '.' is missing or the index is longer than 15 characters.
-    const char* EditSpecifier::Decode(const char* lpcText)
+    // Parse "<class>.<collection>.<attrib>.<index>" up to the opcode character that ends the index (DWARF
+    // attriblivelink.cpp:80, locals classname :82, colname :83, attribname :87, indexstr :91, value :95, indexTemp :99,
+    // indexLen :100). Returns the opcode position, or NULL if a '.' is missing or the index is longer than 15 characters.
+    const char* EditSpecifier::Decode(const char* data)
     {
-        const char* lpcDot = strstr(lpcText, ".");
-        if (lpcDot == NULL)
+        const char* classname = data;
+        const char* colname = strstr(classname, ".");
+        if (colname++ == NULL)
             return NULL;
-        unsigned int luLength = static_cast<unsigned int>(lpcDot - lpcText);
-        mClassKey = (lpcText != NULL && luLength != 0)
-                        ? StringToKey(lpcText, luLength, KU_ATTRIB_STRING_TO_KEY_SEED) : 0;
+        mClassKey = StringToKey(classname, static_cast<unsigned int>(colname - classname - 1));
 
-        const char* lpcCollection = lpcDot + 1;
-        lpcDot = strstr(lpcCollection, ".");
-        if (lpcDot == NULL)
+        const char* attribname = strstr(colname, ".");
+        if (attribname++ == NULL)
             return NULL;
-        luLength = static_cast<unsigned int>(lpcDot - lpcCollection);
-        mCollectionKey = (lpcCollection != NULL && luLength != 0)
-                             ? StringToKey(lpcCollection, luLength, KU_ATTRIB_STRING_TO_KEY_SEED) : 0;
+        mCollectionKey = StringToKey(colname, static_cast<unsigned int>(attribname - colname - 1));
 
-        const char* lpcAttrib = lpcDot + 1;
-        lpcDot = strstr(lpcAttrib, ".");
-        if (lpcDot == NULL)
+        const char* indexstr = strstr(attribname, ".");
+        if (indexstr++ == NULL)
             return NULL;
-        luLength = static_cast<unsigned int>(lpcDot - lpcAttrib);
-        mAttribKey = (lpcAttrib != NULL && luLength != 0)
-                         ? StringToKey(lpcAttrib, luLength, KU_ATTRIB_STRING_TO_KEY_SEED) : 0;
+        mAttribKey = StringToKey(attribname, static_cast<unsigned int>(indexstr - attribname - 1));
 
-        const char* lpcIndex = lpcDot + 1;
-        const char* lpcEnd = lpcIndex;
-        while (CharToEditOpCodeLabel(*lpcEnd) == kInvalidOp)
-        {
-            ++lpcEnd;
-        }
+        const char* value = indexstr;
+        while (CharToEditOpCodeLabel(*value) == kInvalidOp)
+            ++value;
 
-        const unsigned int luIndexLength = static_cast<unsigned int>(lpcEnd - lpcIndex);
-        if (luIndexLength + 1 > 16)
+        char indexTemp[16];
+        unsigned int indexLen = static_cast<unsigned int>(value - indexstr);
+        if (indexLen + 1 > sizeof(indexTemp))
             return NULL;
-
-        char lacIndex[64];
-        strncpy(lacIndex, lpcIndex, luIndexLength);
-        lacIndex[luIndexLength] = 0;
-        mIndex = static_cast<unsigned int>(atoi(lacIndex));
-        return lpcEnd;
+        strncpy(indexTemp, indexstr, indexLen);
+        indexTemp[indexLen] = 0;
+        mIndex = static_cast<unsigned int>(atoi(indexTemp));
+        return value;
     }
 
     // One hex digit; anything else reads as 0.
@@ -294,76 +278,74 @@ namespace Attrib
         }
     }
 
-    // Find the bytes of the addressed attribute element: through a live instance of the
-    // collection when it holds its own copy of the attribute, else through the class
-    // definition (the collection's layout block or the class static data). Reports the
-    // attribute's type key and its definition. NULL when the element does not exist.
-    // DWARF attriblivelink.cpp:309 .. :356 lists c, dataptr, collection, instance, attrib, tAttrib, sDesc and array
-    // and no definition local: the definition goes straight into the reference parameter and ARTIST reads it
-    // back through that reference at every use (0x8280D414 / 0x8280D420 / 0x8280D470 ...).
-    static unsigned char* RetrieveAttribDbDataPointer(const EditSpecifier& lrSpec, u64& lruType,
-                                                      const Definition*& lrpDefinition)
+    // Find the bytes of the addressed attribute element: through a live instance of the collection when it holds its own
+    // copy of the attribute, else through the class definition (the collection's layout block or the class static data).
+    // DWARF attriblivelink.cpp:307, locals c :309, dataptr :315, collection :316, instance :320, attrib :323, tAttrib :326,
+    // sDesc :345, array :356; the definition goes straight into the reference parameter and ARTIST reads it back at every
+    // use (0x8280D414 / 0x8280D420 / 0x8280D470 ...).
+    static unsigned char* RetrieveAttribDbDataPointer(const EditSpecifier& editSpec, u64& t, const Definition*& d)
     {
-        Class* lpClass = lrSpec.GetClass();
-        if (lpClass == NULL)
+        Class* c = editSpec.GetClass();
+        if (c == NULL)
             return NULL;
 
-        lrpDefinition = lpClass->GetDefinition(lrSpec.GetAttribKey());
-        if (lrpDefinition == NULL)
+        d = c->GetDefinition(editSpec.GetAttribKey());
+        if (d == NULL)
             return NULL;
 
-        unsigned char* lpData = NULL;
-        Collection* lpCollection = lrSpec.GetCollection();
-        if (lpCollection != NULL)
+        unsigned char* dataptr = NULL;
+        Collection* collection = editSpec.GetCollection();
+        if (collection != NULL)
         {
+            Instance instance(collection, NULL);
+            Attribute attrib = instance.Get(editSpec.GetAttribKey());
+            if (attrib.GetLength() != 0 && attrib.GetLength() > editSpec.GetIndex() && !attrib.IsInherited())
             {
-                Instance lInstance(lpCollection, NULL);
-                Attribute lrAttribute = lInstance.Get(lrSpec.GetAttribKey());
-                if (lrAttribute.GetLength() != 0
-                    && static_cast<unsigned int>(lrAttribute.GetLength()) > lrSpec.GetIndex()
-                    && !lrAttribute.IsInherited())
+                TweakableAttribute tAttrib(attrib);
+                dataptr = static_cast<unsigned char*>(tAttrib.GetPointer(editSpec.GetIndex()));
+                t = tAttrib.GetType();
+            }
+        }
+
+        if (dataptr == NULL)
+        {
+            t = d->GetType();
+            if (d->InLayout() && collection != NULL)
+            {
+                dataptr = static_cast<unsigned char*>(collection->mpData);
+                CGS_ASSERT_AT(dataptr != NULL, "Laid out definition but no layout found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 340);
+                // ARTIST reads the layout size straight off the class (+0x28, 0x8280D470): the Class is its ClassPrivate.
+                CGS_ASSERT_AT(d->GetOffset() < static_cast<const ClassPrivate*>(c)->mLayoutSize, "Invalid definition offset in layout!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 341);
+            }
+            else if (d->IsStatic())
+            {
+                const ClassStaticDesc* sDesc = ClassStaticDesc::GetStatic(c->GetKey());
+                CGS_ASSERT_AT(sDesc != NULL, "Static definition but no static data found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 346);
+                CGS_ASSERT_AT(d->GetOffset() < sDesc->mSize, "Invalid definition offset in static data!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 347);
+                dataptr = static_cast<unsigned char*>(sDesc->mStruct);
+            }
+
+            if (dataptr != NULL)
+            {
+                dataptr += d->GetOffset();
+                if (d->IsArray())
                 {
-                    TweakableAttribute lTweakable(lrAttribute);
-                    lpData = static_cast<unsigned char*>(lTweakable.GetPointer(lrSpec.GetIndex()));
-                    lruType = lrAttribute.GetType();
+                    Array* array = reinterpret_cast<Array*>(dataptr);
+                    if (array->muNumElements != 0 && array->muNumElements > editSpec.GetIndex())
+                        dataptr = static_cast<unsigned char*>(array->GetData(editSpec.GetIndex()));
+                    else
+                        dataptr = NULL;
                 }
             }
-            if (lpData != NULL)
-                return lpData;
         }
+        return dataptr;
+    }
 
-        lruType = lrpDefinition->GetType();
-        if (lrpDefinition->InLayout() && lpCollection != NULL)
-        {
-            lpData = static_cast<unsigned char*>(lpCollection->mpData);
-            CGS_ASSERT_AT(lpData != NULL, "Laid out definition but no layout found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 340);
-            // ARTIST reads the layout size straight off the class (+0x28, 0x8280D470): the Class is its ClassPrivate.
-            CGS_ASSERT_AT(lrpDefinition->GetOffset() < static_cast<const ClassPrivate*>(lpClass)->mLayoutSize, "Invalid definition offset in layout!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 341);
-        }
-        else if (lrpDefinition->IsStatic())
-        {
-            const ClassStaticDesc* lpStatic = ClassStaticDesc::GetStatic(lpClass->GetKey());
-            CGS_ASSERT_AT(lpStatic != NULL, "Static definition but no static data found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 346);
-            CGS_ASSERT_AT(lrpDefinition->GetOffset() < lpStatic->mSize, "Invalid definition offset in static data!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 347);
-            lpData = static_cast<unsigned char*>(lpStatic->mStruct);
-        }
-        else
-        {
-            return NULL;
-        }
-
-        if (lpData != NULL)
-        {
-            lpData += lrpDefinition->GetOffset();
-            if (lrpDefinition->IsArray())
-            {
-                Array* lpArray = reinterpret_cast<Array*>(lpData);
-                if (lpArray->muNumElements != 0 && lpArray->muNumElements > lrSpec.GetIndex())
-                    return static_cast<unsigned char*>(lpArray->GetData(lrSpec.GetIndex()));
-                lpData = NULL;
-            }
-        }
-        return lpData;
+    // DWARF attriblivelink.cpp:437: symbolic pointer targets are not resolved in this build; ARTIST expands the NULL
+    // result in ProcessReplace (0x8280DA7C stores zero for the '&' arm).
+    static void* ResolveSymbolicNameToPointer(const char* /*symName*/, unsigned int /*len*/)
+    {
+        return NULL;
     }
 
     // Undo a replace: restore the original bytes and drop the extra image.
@@ -405,19 +387,26 @@ namespace Attrib
     }
 
     // Dispatch on the opcode character that follows the edit specifier.
-    EDecodeResult EditRecord::Process(const char* lpcMessage)
+    EDecodeResult EditRecord::Process(const char* value)
     {
-        switch (CharToEditOpCodeLabel(*lpcMessage))
+        // DWARF attriblivelink.cpp:671 / :672.
+        EDecodeResult result = kDecodeInvalidOperation;
+        EditOpCodeLabel opCodeLabel = CharToEditOpCodeLabel(*value);
+        ++value;
+        switch (opCodeLabel)
         {
             case kReplaceLoopOp:
                 mIsLoopEdit = 1;
-                return ProcessReplace(lpcMessage + 1);
+                result = ProcessReplace(value);
+                break;
             case kReplaceDataOp:
                 mIsLoopEdit = 0;
-                return ProcessReplace(lpcMessage + 1);
+                result = ProcessReplace(value);
+                break;
             default:
-                return kDecodeInvalidOperation;
+                break;
         }
+        return result;
     }
 
     // Replace the attribute element's bytes. The payload is
@@ -426,139 +415,119 @@ namespace Attrib
     // "<location>&<name>" / "<location>" (store NULL), comma separated. Locations and targets
     // below the type size index the attribute data, the rest index the extra image. The first
     // replace keeps a copy of the original bytes for revert.
-    EDecodeResult EditRecord::ProcessReplace(const char* lpcMessage)
+    // DWARF attriblivelink.cpp:937, locals t :939, d :940, destptr :941, typeDesc :945, typeSize :946, tempBuffer / tempPtr
+    // :947, fixupPtr :965, extraSize :966, ptrOffset :1016, resolvedPointer :1019, dstOffset :1027, symName :1034.
+    EDecodeResult EditRecord::ProcessReplace(const char* msgBody)
     {
-        u64 luType = 0;
-        const Definition* lpDefinition;
-        unsigned char* lpData = RetrieveAttribDbDataPointer(*mEditSpec, luType, lpDefinition);
-        if (lpData == NULL)
+        u64 t = 0;
+        const Definition* d;
+        unsigned char* destptr = RetrieveAttribDbDataPointer(*mEditSpec, t, d);
+        if (destptr == NULL)
             return kDecodeCannotFindObject;
 
-        const unsigned int luTypeSize = Database::Get().GetTypeDesc(luType).mSize;
+        const TypeDesc& typeDesc = Database::Get().GetTypeDesc(t);
+        unsigned int typeSize = typeDesc.GetSize();
+        char tempBuffer[16];
+        char* tempPtr;
         if (mOpInfo == 0)
         {
             mOpInfo = KU_OPINFO_REPLACED;
             if (mOriginalImage == NULL)
             {
-                mTypeSize = luTypeSize;
+                mTypeSize = typeSize;
                 mOriginalImage = static_cast<unsigned char*>(
-                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(luTypeSize, 0));
-                memcpy(mOriginalImage, lpData, luTypeSize);
+                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(typeSize, 0));
+                XMemCpy(mOriginalImage, destptr, typeSize);
             }
             else
             {
-                // ARTIST 0x8280D65C (li r5,0x3c0) shares the FireAssert at 0x8280D684 with the :963 site below.
-                CGS_ASSERT_AT(luTypeSize == mTypeSize, "Inconsistent type size found during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 960);
+                CGS_ASSERT_AT(typeSize == mTypeSize, "Inconsistent type size found during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 960);
             }
         }
         else
         {
-            CGS_ASSERT_AT(luTypeSize == mTypeSize, "Inconsistent type size found during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 963);
+            CGS_ASSERT_AT(typeSize == mTypeSize, "Inconsistent type size found during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 963);
         }
 
-        char lacToken[112];
-        unsigned int luExtraSize = 0;
-        const char* lpcFixup = "]";
-        if (*lpcMessage == '[')
+        const char* fixupPtr = "]";
+        unsigned int extraSize = 0;
+        if (*msgBody == '[')
         {
-            const char* lpcCursor = lpcMessage + 1;
-            char* lpcOut = lacToken;
-            for (int liCount = 0; *lpcCursor != 0 && *lpcCursor != ']' && *lpcCursor != ':' && liCount < 16; ++liCount)
-            {
-                *lpcOut++ = *lpcCursor++;
-            }
-            *lpcOut = 0;
-            CGS_ASSERT_AT(static_cast<unsigned int>(atoi(lacToken)) == mTypeSize,
-                       "Runtime/tooltime type size mismatch during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 974);
-            if (*lpcCursor++ != ':')
+            fixupPtr = msgBody + 1;
+            for (tempPtr = tempBuffer; *fixupPtr != 0 && *fixupPtr != ']' && *fixupPtr != ':' && tempPtr - tempBuffer < 16;)
+                *tempPtr++ = *fixupPtr++;
+            *tempPtr = 0;
+            CGS_ASSERT_AT(static_cast<unsigned int>(atoi(tempBuffer)) == mTypeSize, "Runtime/tooltime type size mismatch during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 974);
+            if (*fixupPtr++ != ':')
                 return kDecodeMalformedFixupList;
 
-            lpcOut = lacToken;
-            for (int liCount = 0; *lpcCursor != 0 && *lpcCursor != ']' && *lpcCursor != ':' && liCount < 16; ++liCount)
-            {
-                *lpcOut++ = *lpcCursor++;
-            }
-            *lpcOut = 0;
-            luExtraSize = static_cast<unsigned int>(atoi(lacToken));
-            if (*lpcCursor != ':')
+            for (tempPtr = tempBuffer; *fixupPtr != 0 && *fixupPtr != ']' && *fixupPtr != ':' && tempPtr - tempBuffer < 16;)
+                *tempPtr++ = *fixupPtr++;
+            *tempPtr = 0;
+            extraSize = static_cast<unsigned int>(atoi(tempBuffer));
+            if (*fixupPtr != ':')
                 return kDecodeMalformedFixupList;
 
-            lpcFixup = lpcCursor + 1;
-            const char* lpcClose = lpcFixup;
-            while (*lpcClose != 0 && *lpcClose != ']')
-            {
-                ++lpcClose;
-            }
-            if (*lpcClose != ']')
+            msgBody = ++fixupPtr;
+            while (*msgBody != 0 && *msgBody != ']')
+                ++msgBody;
+            if (*msgBody != ']')
                 return kDecodeMalformedFixupList;
-            lpcMessage = lpcClose + 1;
+            ++msgBody;
         }
 
-        ModifyMemory(lpData, luTypeSize, lpcMessage);
-        const char* lpcExtraHex = lpcMessage + 2 * luTypeSize;
-        if (luExtraSize != 0)
+        ModifyMemory(destptr, typeSize, msgBody);
+        msgBody += typeSize * 2;
+        if (extraSize != 0)
         {
-            if (luExtraSize > mExtraSize)
+            if (extraSize > mExtraSize)
             {
                 if (mExtraImage != NULL)
-                {
-                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(
-                        mExtraImage, static_cast<s32>(mExtraSize), "Attrib::EditRecord::ExtraImage");
-                }
-                mExtraSize = luExtraSize;
+                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(mExtraImage, static_cast<s32>(mExtraSize), "Attrib::EditRecord::ExtraImage");
+                mExtraSize = extraSize;
                 mExtraImage = static_cast<unsigned char*>(
-                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(luExtraSize, 0));
+                    CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(extraSize, 0));
             }
-            ModifyMemory(mExtraImage, luExtraSize, lpcExtraHex);
+            ModifyMemory(mExtraImage, extraSize, msgBody);
         }
 
-        while (*lpcFixup != ']')
+        while (*fixupPtr != ']')
         {
-            char* lpcOut = lacToken;
-            for (int liCount = 0; *lpcFixup != 0 && *lpcFixup != '@' && *lpcFixup != '&' && *lpcFixup != ']' && liCount < 16; ++liCount)
+            for (tempPtr = tempBuffer; *fixupPtr != 0 && *fixupPtr != '@' && *fixupPtr != '&' && *fixupPtr != ']' && tempPtr - tempBuffer < 16;)
+                *tempPtr++ = *fixupPtr++;
+            *tempPtr = 0;
+            unsigned int ptrOffset = static_cast<unsigned int>(atoi(tempBuffer));
+            CGS_ASSERT_AT(ptrOffset < mExtraSize + mTypeSize, "Invalid pointer location specified in live link edit message.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 1017);
+
+            // Offsets below the type size address the attribute data, the rest the extra image (0x8280D920..0x8280D938).
+            void** resolvedPointer = reinterpret_cast<void**>((ptrOffset < mTypeSize ? destptr : mExtraImage - mTypeSize) + ptrOffset);
+            if (*fixupPtr == '@')
             {
-                *lpcOut++ = *lpcFixup++;
+                ++fixupPtr;
+                for (tempPtr = tempBuffer; *fixupPtr != 0 && *fixupPtr != ',' && *fixupPtr != ']' && tempPtr - tempBuffer < 16;)
+                    *tempPtr++ = *fixupPtr++;
+                *tempPtr = 0;
+                unsigned int dstOffset = static_cast<unsigned int>(atoi(tempBuffer));
+                CGS_ASSERT_AT(dstOffset < mExtraSize + mTypeSize, "Invalid pointer target specified in live link edit message.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 1028);
+                *resolvedPointer = (dstOffset < mTypeSize ? destptr : mExtraImage - mTypeSize) + dstOffset;
             }
-            *lpcOut = 0;
-            const unsigned int luLocation = static_cast<unsigned int>(atoi(lacToken));
-            CGS_ASSERT_AT(luLocation < mExtraSize + mTypeSize,
-                       "Invalid pointer location specified in live link edit message.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 1017);
-
-            // ARTIST 8280D920-8280D938 selects the data or extra-image base;
-            // stwx at 8280D9F0/8280DA04/8280DA7C writes the native pointer slot.
-            unsigned char** lppSlot = reinterpret_cast<unsigned char**>(
-                luLocation < mTypeSize ? lpData + luLocation
-                                      : mExtraImage + (luLocation - mTypeSize));
-
-            if (*lpcFixup == '@')
+            else if (*fixupPtr == '&')
             {
-                ++lpcFixup;
-                lpcOut = lacToken;
-                for (int liCount = 0; *lpcFixup != 0 && *lpcFixup != ',' && *lpcFixup != ']' && liCount < 16; ++liCount)
-                {
-                    *lpcOut++ = *lpcFixup++;
-                }
-                *lpcOut = 0;
-                const unsigned int luTarget = static_cast<unsigned int>(atoi(lacToken));
-                CGS_ASSERT_AT(luTarget < mExtraSize + mTypeSize,
-                           "Invalid pointer target specified in live link edit message.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 1028);
-                *lppSlot = (luTarget < mTypeSize) ? lpData + luTarget : mExtraImage + (luTarget - mTypeSize);
+                ++fixupPtr;
+                const char* symName = fixupPtr;
+                while (*fixupPtr != 0 && *fixupPtr != ',' && *fixupPtr != ']')
+                    ++fixupPtr;
+                *resolvedPointer = ResolveSymbolicNameToPointer(symName, static_cast<unsigned int>(fixupPtr - symName));
             }
             else
             {
-                if (*lpcFixup == '&')
-                {
-                    ++lpcFixup;
-                }
-                while (*lpcFixup != 0 && *lpcFixup != ',' && *lpcFixup != ']')
-                {
-                    ++lpcFixup;
-                }
-                *lppSlot = NULL;
+                while (*fixupPtr != 0 && *fixupPtr != ',' && *fixupPtr != ']')
+                    ++fixupPtr;
+                *resolvedPointer = NULL;
             }
 
-            if (*lpcFixup == ',')
-                ++lpcFixup;
+            if (*fixupPtr == ',')
+                ++fixupPtr;
         }
         return kDecodeSuccessful;
     }
@@ -568,6 +537,11 @@ namespace Attrib
         return CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(lnBytes, 0);
     }
 
+    void EditTable::operator delete(void* lpBlock, size_t lnBytes)
+    {
+        CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(lpBlock, lnBytes);
+    }
+
     void SetEditNotifier(void (*lpfnNotifier)(const Collection*, u64))
     {
         gEditNotifier = lpfnNotifier;
@@ -575,36 +549,36 @@ namespace Attrib
 
     // Apply one message: find (or create) the edit record for the addressed attribute, run
     // its edit, and tell the loop or edit notifier on success.
-    EDecodeResult DecodeLiveLinkMessage(const char* lpcMessage)
+    // DWARF attriblivelink.cpp:444, locals editSpec :447, value :448, editIter :456, editRecord :466, result :467.
+    EDecodeResult DecodeLiveLinkMessage(const char* data)
     {
-        EditSpecifier lSpec(0, 0, 0, 0);
-        const char* lpcEdit = lSpec.Decode(lpcMessage);
-        if (lpcEdit == NULL)
+        EditSpecifier editSpec(0, 0, 0, 0);
+        const char* value = editSpec.Decode(data);
+        if (value == NULL)
             return kDecodeMalformedObjectName;
 
         if (gLiveLinkEditTable == NULL)
             gLiveLinkEditTable = new EditTable;
 
-        EditTable::iterator lIt = gLiveLinkEditTable->find(lSpec);
-        if (lIt == gLiveLinkEditTable->end())
+        EditTable::iterator editIter = gLiveLinkEditTable->find(editSpec);
+        if (editIter == gLiveLinkEditTable->end())
         {
-            lIt = gLiveLinkEditTable->insert(EditTable::value_type(lSpec, EditRecord())).first;
-            if (lIt == gLiveLinkEditTable->end())
+            editIter = gLiveLinkEditTable->insert(EditTable::value_type(editSpec, EditRecord())).first;
+            if (editIter == gLiveLinkEditTable->end())
                 return kDecodeUnableToAllocateEditRecord;
-            lIt->second.SetEditSpecifier(lIt->first);
+            editIter->second.SetEditSpecifier(editIter->first);
         }
 
-        EditRecord& lrRecord = lIt->second;
-        const EDecodeResult leResult = lrRecord.Process(lpcEdit);
-        if (leResult == kDecodeSuccessful)
+        EditRecord& editRecord = editIter->second;
+        EDecodeResult result = editRecord.Process(value);
+        if (result == kDecodeSuccessful)
         {
-            const EditSpecifier& lrSpec = lrRecord.GetEditSpecifier();
-            if (lrRecord.IsLoopEdit() && gLoopNotifier != NULL)
-                gLoopNotifier(lrSpec.GetCollection(), lrSpec.GetAttribKey());
+            if (editRecord.IsLoopEdit() && gLoopNotifier != NULL)
+                gLoopNotifier(editRecord.GetEditSpecifier().GetCollection(), editRecord.GetEditSpecifier().GetAttribKey());
             else if (gEditNotifier != NULL)
-                gEditNotifier(lrSpec.GetCollection(), lrSpec.GetAttribKey());
+                gEditNotifier(editRecord.GetEditSpecifier().GetCollection(), editRecord.GetEditSpecifier().GetAttribKey());
         }
-        return leResult;
+        return result;
     }
 }
 

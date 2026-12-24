@@ -55,22 +55,19 @@ Attrib::ClassPrivate::ClassPrivate(const ClassLoadData& lrLoad, Vault* lpSource)
         const Definition& def = GetPrivates()->mDefinitions[d];
         if ((def.mFlags & 2) != 0 && (def.mFlags & 8) == 0)
         {
-            const u8 flags = def.mFlags;
+            u8 flags = static_cast<u8>((def.IsArray() ? 0x02 : 0) | (def.InLayout() ? 0x10 : 0x20));
             GetPrivates()->mLayoutTable.Add(def.mKey,
                                             def.mType,
                                             reinterpret_cast<void*>(
                                                 static_cast<uintptr_t>(def.mOffset)),
                                             false,
-                                            static_cast<u8>(((flags & 1) << 1) | (((flags & 2) != 0) ? 0x10 : 0x20)),
+                                            flags,
                                             true,
                                             NULL);
         }
     }
 
-    // Register this Class with the process attribute database's class table
-    // (the X360 reads off_83011BC4->mPrivates, asserting initialization first).
-    DatabasePrivate* lpPrivates = GetDatabasePrivate();
-    lpPrivates->mClasses.Add(GetKey(), this);
+    Database::Get().AddClass(this);
 }
 
 // ============================================================================
@@ -80,8 +77,7 @@ Attrib::ClassPrivate::ClassPrivate(const ClassLoadData& lrLoad, Vault* lpSource)
 void Attrib::ClassPrivate::Release() const
 {
     if (mLayoutTable.Release())
-        DatabasePrivate::QueueForDelete<Class>(this,
-            GetDatabasePrivate()->mGarbageClasses);
+        Database::Get().Delete(this);
 }
 
 // ============================================================================
@@ -98,10 +94,7 @@ Attrib::ClassPrivate::~ClassPrivate()
     // Drop the source Vault's live-class refcount; delete it when it hits zero.
     mSource->Release(0);
 
-    // Unregister the Class from the database class table.
-    DatabasePrivate* lpPrivates = GetDatabasePrivate();
-    const unsigned int luIndex = lpPrivates->mClasses.FindIndex(GetKey());
-    lpPrivates->mClasses.RemoveIndex(luIndex);
+    Database::Get().RemoveClass(this);
 
     mCollections.Clear();
 

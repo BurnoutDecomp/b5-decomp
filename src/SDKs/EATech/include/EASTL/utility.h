@@ -29,4 +29,11 @@ namespace eastl
     {
         const T& operator()(const T& x) const { return x; }                      // utility.h:105
     };
+
+    // utility.h:117
+    template <typename Pair>
+    struct use_first
+    {
+        const typename Pair::first_type& operator()(const Pair& x) const { return x.first; }   // utility.h:120
+    };
 }

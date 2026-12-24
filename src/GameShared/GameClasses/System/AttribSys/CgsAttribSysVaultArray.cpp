@@ -49,58 +49,31 @@ void VaultArray::Prepare(s32 liNumSlots, CgsMemory::LinearMalloc* lpAllocator)
     mbPrepared = true;
 }
 
-// @ 0x82803888 -- operator<<(CgsDev::StrStreamBase&, const VaultArray&): the debug dump of the
-// whole vault array. Streams a header, then per slot a line describing empty/occupied, the 64-bit
-// resource id (8 hex bytes), the live ref count, and -- for occupied slots -- whether it backs a
-// streamed vault and that vault's stream index.
-//
-// Reconstructed from BURNOUT_X360_ARTIST.XEX. The X360 inlines StrStreamBase::operator<<(s32)'s
-// print-mode juggling at each integer insertion; that same operator is reconstructed in the
-// CgsStrStream TU, so streaming an s32 via `lStream << value` reproduces the inlined sequence.
-// The X360 loads the slot fields raw (resourceId @+0x00 8B, miRefCount @+0x0C,
-// miStreamedVaultIndex @+0x10; stride 24); with the FULL VaultSlot layout now committed the
-// dump reads the same fields by NAME (the x64 gate's semantic-parity form).
-// The occupied-slot ContainsStreamedVault() call mirrors the asm's bl on the slot pointer.
-CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lStream, const VaultArray& lVaultArray)
+// @ 0x82803888 (DWARF CgsAttribSysVaultArray.cpp:244, locals liSlot :248 and lpSlot :251): the debug dump of the
+// whole vault array, one line per slot.
+CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lLhs, const VaultArray& lVaultArray)
 {
-    lStream << "\n\nCgsAttribSys::VaultArray:\n";
+    lLhs << "\n\nCgsAttribSys::VaultArray:\n";
 
     for (s32 liSlot = 0; liSlot < lVaultArray.miNumSlots; ++liSlot)
     {
-        const VaultSlot& lrSlot      = lVaultArray.mpaSlots[liSlot];
-        const s32        liRefCount  = lrSlot.GetRefCount();
-        const u8*        lpResourceId =
-            reinterpret_cast<const u8*>(&lrSlot.GetResourceId());   // 8 raw id bytes
+        VaultSlot* lpSlot = &lVaultArray.mpaSlots[liSlot];
 
-        lStream << "\nSlot ";
-        lStream << liSlot;
-
-        char lacHex[32];
-        CgsCore::SPrintf(lacHex, 32, "%02x%02x%02x%02x%02x%02x%02x%02x",
-                         lpResourceId[0], lpResourceId[1], lpResourceId[2], lpResourceId[3],
-                         lpResourceId[4], lpResourceId[5], lpResourceId[6], lpResourceId[7]);
-
-        if (liRefCount <= 0)
+        if (lpSlot->IsOccupied())
         {
-            lStream << ": empty, ResourceId = ";
-            lStream << lacHex;
-            lStream << ", RefCount = ";
-            lStream << liRefCount;
+            lLhs << "\nSlot " << liSlot << ": occupied, ResourceId = " << CgsDev::E_PRINTMODE_HEXONCE << lpSlot->GetResourceId()
+                 << ", RefCount = " << CgsDev::E_PRINTMODE_DECIMAL << lpSlot->GetRefCount()
+                 << ", StreamedVault = " << lpSlot->ContainsStreamedVault()
+                 << ", StreamVaultIndex = " << lpSlot->GetStreamedVaultIndex();
         }
         else
         {
-            lStream << ": occupied, ResourceId = ";
-            lStream << lacHex;
-            lStream << ", RefCount = ";
-            lStream << liRefCount;
-            lStream << ", StreamedVault = ";
-            lStream << (lrSlot.ContainsStreamedVault() ? "true" : "false");
-            lStream << ", StreamVaultIndex = ";
-            lStream << lrSlot.GetStreamedVaultIndex();
+            lLhs << "\nSlot " << liSlot << ": empty, ResourceId = " << CgsDev::E_PRINTMODE_HEXONCE << lpSlot->GetResourceId()
+                 << ", RefCount = " << CgsDev::E_PRINTMODE_DECIMAL << lpSlot->GetRefCount();
         }
     }
 
-    return lStream;
+    return lLhs;
 }
 
 // @ 0x828036A8 -- find the slot for the request's vault. Walk the array once:

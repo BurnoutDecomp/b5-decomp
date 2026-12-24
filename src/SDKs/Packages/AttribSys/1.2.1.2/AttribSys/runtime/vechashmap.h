@@ -68,12 +68,6 @@ namespace Attrib
         }
         return luCapacity;
     }
-
-    // The compiler-synthesised scalar deleting destructor of Attrib::Collection
-    // (X360 Attrib::Collection::_scalar_deleting_destructor_): runs ~Collection then hands
-    // the object back to the collection allocator. Own ledger TU; trap stub in this TU.
-    // Clear calls it on every live collection it evicts.
-    void* Collection_ScalarDeletingDtor(Collection* lpCollection, int liDeleteFlag);
 }
 
 // -----------------------------------------------------------------------------
@@ -99,6 +93,8 @@ public:
         u32            muMax; // +0x0C  cached probe-run length for this home bucket
 
         Node() : mKey(0), mpPtr(reinterpret_cast<Attrib::Class*>(this)), muMax(0) {}
+        // vechashmap.h:350.
+        Node(u64 luKey, Attrib::Class* lpPtr) : mKey(luKey), mpPtr(lpPtr) {}
 
         // A bucket is valid (live) iff its ptr does NOT point at itself.
         bool IsValid() const
@@ -108,6 +104,21 @@ public:
         Attrib::Class* Get() const { return IsValid() ? mpPtr : NULL; }
         u64            Key() const { return IsValid() ? mKey : 0; }
         u32            MaxSearch() const { return muMax; }
+        // vechashmap.h:359: the free sentinel is the bucket's own address.
+        void Invalidate()
+        {
+            mKey = 0;
+            mpPtr = reinterpret_cast<Attrib::Class*>(this); // ARTIST 0x82806F3C
+        }
+        // vechashmap.h:363 .. :365.
+        void ResetSearchLength(u32 luSearchLen) { muMax = luSearchLen; }
+        void SetSearchLength(u32 luSearchLen) { muMax = muMax > luSearchLen ? muMax : luSearchLen; }
+        void Move(Node& lrSrc)
+        {
+            mKey = lrSrc.mKey;
+            mpPtr = lrSrc.mpPtr;
+            lrSrc.Invalidate();
+        }
     };
 
     // DWARF vechashmap.h:162 `~VecHashMap()` and :173 `Clear()` (_compile/CgsAttribSysUnity.cpp:4481 / :4485, local `i`
@@ -156,7 +167,7 @@ public:
 
 private:
     bool         InternalAdd(u64 luKey, Attrib::Class* lpValue);         // 0x82808BB0
-    unsigned int UpdateSearchLength(unsigned int luOldIndex,
+    unsigned int UpdateSearchLength(unsigned int luTargetIndex,
                                     unsigned int luFreeIndex);          // 0x82806D60
     void         CopyFromOldTable(Node* lpOldTable,
                                   unsigned int luOldSize, bool lbFree);  // 0x82808D30
@@ -211,6 +222,8 @@ namespace Attrib
             u32         mMax;   // +0x0C -- longest probe run that homes on this bucket
 
             Node() : mKey(0), mPtr(reinterpret_cast<Collection*>(this)), mMax(0) {}
+            // vechashmap.h:350.
+            Node(u64 luKey, Collection* lpPtr) : mKey(luKey), mPtr(lpPtr) {}
 
             // A bucket is empty iff its ptr points at itself (the X360 self-sentinel).
             bool IsEmpty() const
@@ -223,6 +236,21 @@ namespace Attrib
             Collection* Get() const { return IsValid() ? mPtr : NULL; }
             u64 Key() const { return IsValid() ? mKey : 0; }
             u32 MaxSearch() const { return mMax; }
+            // vechashmap.h:359: the free sentinel is the bucket's own address.
+            void Invalidate()
+            {
+                mKey = 0;
+                mPtr = reinterpret_cast<Collection*>(this); // ARTIST 0x82806C04
+            }
+            // vechashmap.h:363 .. :365.
+            void ResetSearchLength(u32 luSearchLen) { mMax = luSearchLen; }
+            void SetSearchLength(u32 luSearchLen) { mMax = mMax > luSearchLen ? mMax : luSearchLen; }
+            void Move(Node& lrSrc)
+            {
+                mKey = lrSrc.mKey;
+                mPtr = lrSrc.mPtr;
+                lrSrc.Invalidate();
+            }
         };
 
         // X360 0x828088D0 -- public add: InternalAdd, then grow-and-rebuild if the worst
@@ -273,7 +301,7 @@ namespace Attrib
         bool InternalAdd(u64 luKey, Collection* lpPtr);
 
         // X360 0x82806A28 -- table-invariant maintenance after a remove vacates a slot.
-        u32 UpdateSearchLength(u32 luHomeSlot, u32 luFreedSlot);
+        u32 UpdateSearchLength(u32 luTargetIndex, u32 luFreeIndex);
 
         Node* mTable;          // +0x00
         u16   mTableSize;      // +0x04
@@ -315,6 +343,15 @@ namespace Attrib
             static void* Alloc(size_t lnBytes);
             static void Free(void* lpBlock, size_t lnBytes);
             static unsigned int GrowRequest(unsigned int luEntries, bool lbCollisionOverrun);
+            // attribprivate.h:159 / :160: the class tables hash on the low word of the key.
+            static unsigned int KeyIndex(u64 luKey, unsigned int luTableSize, unsigned int)
+            {
+                return static_cast<unsigned int>(luKey) % luTableSize;
+            }
+            static unsigned int WrapIndex(unsigned int luIndex, unsigned int luTableSize, unsigned int)
+            {
+                return luIndex % luTableSize;
+            }
         };
 
         // DWARF attribsys.h:594; ARTIST 82802F30 loads the full key.
@@ -350,6 +387,9 @@ namespace Attrib
         // The console's `lwz r10, 8(class)` read of the ClassPrivate block, by name
         // (HashMap::Remove @0x82807B4C inherited-payload arm; Collection::Clear phase 2).
         ClassPrivate* GetPrivates() const { return mpPrivates; }
+
+        // DWARF attribsys.h:628 (body attribclass.cpp:123): destroy the private implementation.
+        void Delete() const;
 
         // DWARF attribclass.cpp:31 (body beside ClassPrivate, attribclassprivate.h).
         bool IsReferenced() const;

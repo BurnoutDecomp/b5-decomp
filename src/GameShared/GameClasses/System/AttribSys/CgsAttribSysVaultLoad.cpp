@@ -22,7 +22,9 @@
 #define CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysVaultSlot.cpp"
 
 #endif
-#include "GameShared/GameClasses/Core/CgsStringUtils.h"                         // SPrintf (resource-id hex in the load logs)
+#ifndef CGS_ARTIST_CGSATTRIBSYSVAULTALLOCATOR_FILE
+#define CGS_ARTIST_CGSATTRIBSYSVAULTALLOCATOR_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysVaultAllocator.cpp"
+#endif
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                    // StrStreamBase (debug prints)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                      // gpDebugPrint / gxMessageFilterFlags
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"
@@ -30,27 +32,10 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribloadandgo.h" // Attrib::Vault
 #define CGS_ARTIST_FILE_ATTRIBSYS_H "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/attribsys.h"
 #include <new>      // placement new (Vault over the package-allocator block)
-#include <cstring>  // memcpy (the console's XMemCpy in GetFreeSlot)
+#include <xtl.h>  // XMemCpy (GetFreeSlot)
 
 namespace CgsAttribSys
 {
-namespace
-{
-
-    // Hex form of a 64-bit resource id for the [ATTRIBSYS ...] logs (the X360
-    // streams it through CgsResource::operator<<(StrStreamBase&, ID); same
-    // printed text via the committed VaultArray-dump SPrintf idiom).
-    void AppendResourceIdHex(CgsDev::StrStreamBase& lrStream, const CgsResource::ID& lrId)
-    {
-        const u8* lpBytes = reinterpret_cast<const u8*>(&lrId);
-        char lacHex[32];
-        CgsCore::SPrintf(lacHex, 32, "%02x%02x%02x%02x%02x%02x%02x%02x",
-                         lpBytes[0], lpBytes[1], lpBytes[2], lpBytes[3],
-                         lpBytes[4], lpBytes[5], lpBytes[6], lpBytes[7]);
-        lrStream << lacHex;
-    }
-}
-
 // @ 0x8280E060 -- load the request's vault into this (currently free) slot:
 // bind the vault resource from the handle, carve the Attrib::Vault object from
 // the AttribSys package allocator, construct it over the resource's .vlt image
@@ -64,51 +49,33 @@ void VaultSlot::DoLoad(const AttribSysIO::RegisterVaultRequest* lpRegisterReques
     CGS_ASSERT_AT(!IsOccupied(), "!IsOccupied()", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 158);
     CGS_ASSERT_AT(lpGarbageCollector != 0, "lpGarbageCollector != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 161);
 
-    // Bind the resource memory from the request's handle (the X360 builds the
-    // list-linked resource ptr on the stack; the dtor unlinks it exactly as the
-    // X360's inline tail does).
+    // DWARF CgsAttribSysVaultSlot.cpp:165 lVaultResHandle, :168 lResPtr, :172 lpAllocedMem, :175 lpVaultMem.
     CgsResource::ResourceHandle lVaultResHandle = lpRegisterRequest->mVaultResourceHandle;
-    CgsResource::ResourcePtr<CgsResource::AttribSysVaultResource> lVaultResource(lVaultResHandle);
+    CgsResource::ResourcePtr<CgsResource::AttribSysVaultResource> lResPtr(lVaultResHandle);
 
-    // Carve the vault object from the static AttribSys package allocator
-    // (X360 Malloc(88); sizeof-based for the widened x64 object).
-    AttribSysPackageAllocator* lpAllocator =
-        AttribSysMemoryManager::GetAttribSysAllocator();
-    void* lpVaultMem = lpAllocator->Malloc(sizeof(Attrib::Vault), 0);
-
+    void* lpAllocedMem = AttribSysMemoryManager::GetAttribSysAllocator()->Malloc(sizeof(Attrib::Vault), 0);
+    Attrib::Vault* lpVaultMem = static_cast<Attrib::Vault*>(lpAllocedMem);
     CGS_ASSERT_AT(mpVault == 0, "mpVault == NULL", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 177);
 
-    const CgsResource::AttribSysVaultResource* lpResource = lVaultResource.operator->();
-    if (lpVaultMem != 0)
-    {
-        // The X360 fetches the export policies through the database accessor
-        // (the schema made the database live before any data vault registers).
-        Attrib::ExportManager& lrPolicies = Attrib::Database::Get().GetExportPolicies();
-        mpVault = new (lpVaultMem) Attrib::Vault(
-            lrPolicies,
-            /*lAssetId*/ 0,
-            lpResource->mpau8VltData,
-            lpResource->muVltSizeInBytes,
-            /*lbType*/ 1,
-            lpGarbageCollector);
-    }
-    else
-    {
-        mpVault = 0;
-    }
+    mpVault = new (lpVaultMem) Attrib::Vault(
+        Attrib::Database::GetExportPolicies(),
+        0,
+        lResPtr->mpau8VltData,
+        lResPtr->muVltSizeInBytes,
+        1,
+        lpGarbageCollector);
     CGS_ASSERT_AT(mpVault == lpVaultMem, "mpVault == lpVaultMem", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 189);
 
     if (mpVault->HasUnresolvedDependency())
     {
-        u8* lpBinData = lpResource->mpau8BinData;
+        u8* lpau8BinData = lResPtr->mpau8BinData;
         if (lpRegisterRequest->meVaultType == AttribSysIO::E_VAULT_TYPE_STREAMED)
         {
             // Streamed vaults stage the bin payload into a streamed-vault slot.
-            miStreamedVaultIndex =
-                spVaultAllocator->GetFreeSlot(lpBinData, lpResource->muBinSizeInBytes);
-            lpBinData = spVaultAllocator->GetSlotMemory(miStreamedVaultIndex);
+            miStreamedVaultIndex = GetVaultAllocator()->GetFreeSlot(lResPtr->mpau8BinData, lResPtr->muBinSizeInBytes);
+            lpau8BinData = GetVaultAllocator()->GetSlotMemory(miStreamedVaultIndex);
         }
-        mpVault->ResolveDependency(0, lpBinData, lpResource->muBinSizeInBytes, 1);
+        mpVault->ResolveDependency(0, lpau8BinData, lResPtr->muBinSizeInBytes, 1);
     }
     CGS_ASSERT_AT(!mpVault->HasUnresolvedDependency(),
                   "!mpVault->HasUnresolvedDependency()", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 222);
@@ -119,12 +86,9 @@ void VaultSlot::DoLoad(const AttribSysIO::RegisterVaultRequest* lpRegisterReques
 
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        CgsDev::StrStreamBase& lrStream = *CgsDev::Log::gpDebugPrint;
-        lrStream << "\n[ATTRIBSYS LOAD] Just loaded vault resource with ID ";
-        AppendResourceIdHex(lrStream, mResourceId);
-        lrStream << ", for the first time, ref count is ";
-        lrStream << miRefCount;
-        lrStream << "\n";
+        *CgsDev::Log::gpDebugPrint << "\n[ATTRIBSYS LOAD] Just loaded vault resource with ID "
+            << CgsDev::E_PRINTMODE_HEXONCE << mResourceId
+            << ", for the first time, ref count is " << miRefCount << "\n";
     }
 }
 
@@ -143,7 +107,7 @@ void VaultSlot::DoUnload()
 
     if (ContainsStreamedVault())
     {
-        spVaultAllocator->ReleaseSlot(miStreamedVaultIndex);
+        GetVaultAllocator()->ReleaseSlot(miStreamedVaultIndex);
         miStreamedVaultIndex = -1;
     }
 
@@ -152,15 +116,11 @@ void VaultSlot::DoUnload()
 
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        CgsDev::StrStreamBase& lrStream = *CgsDev::Log::gpDebugPrint;
-        lrStream << "\n[ATTRIBSYS UNLOAD] Actually unloaded vault resource with ID ";
-        AppendResourceIdHex(lrStream, mResourceId);
-        lrStream << ", ref count is ";
-        lrStream << miRefCount;
-        lrStream << "\n";
+        *CgsDev::Log::gpDebugPrint << "\n[ATTRIBSYS UNLOAD] Actually unloaded vault resource with ID "
+            << CgsDev::E_PRINTMODE_HEXONCE << mResourceId
+            << ", ref count is " << miRefCount << "\n";
     }
 
-    mResourceId = CgsResource::ID();
     mResourceId.SetHash(0);
 }
 
@@ -186,93 +146,53 @@ void VaultArray::RegisterVault(AttribSysIO::RegisterVaultRequest* lpRegisterVaul
     }
 }
 
-// @ 0x8280F6C8 -- drop the vault named by the request: find the occupied slot
-// whose resource id matches (the X360 compares the ids' low 32-bit words), then
-// either fully unload it (last reference) or just decrement the count.
-void VaultArray::UnregisterVault(AttribSysIO::UnregisterVaultRequest* lpUnregisterVaultRequest)
+// @ 0x8280F6C8 -- drop the vault named by the request: the slot that holds the resource gives up one reference
+// (DWARF locals liI :203, lpCurrentSlot :209).
+void VaultArray::UnregisterVault(AttribSysIO::UnregisterVaultRequest* lpUnregisterRequest)
 {
-    CGS_ASSERT(mbPrepared,
-               "Trying to unregister a vault slot before Prepare() has been called"); // .cpp:200
+    CGS_ASSERT_STREAM_AT(mbPrepared, "Trying to unregister a vault slot before Prepare() has been called",
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysVaultArray.cpp", 200);
 
-    const u32 luRequestIdLow = static_cast<u32>(
-        lpUnregisterVaultRequest->mVaultResourceHandle.GetResourceId().GetHash());
-
-    for (s32 liSlot = 0; liSlot < GetNumSlots(); ++liSlot)
+    for (s32 liI = 0; liI < GetNumSlots(); ++liI)
     {
-        VaultSlot& lrSlot = mpaSlots[liSlot];
-        if (lrSlot.GetRefCount() > 0 &&
-            static_cast<u32>(lrSlot.GetResourceId().GetHash()) == luRequestIdLow)
+        VaultSlot* lpCurrentSlot = &mpaSlots[liI];
+        if (lpCurrentSlot->ContainsVaultResource(lpUnregisterRequest->mVaultResourceHandle))
         {
-            if (lrSlot.GetRefCount() <= 1)
-                lrSlot.DoUnload();
-            else
-                lrSlot.DecreaseRefCount();
+            lpCurrentSlot->UnregisterVault(lpUnregisterRequest);
 
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                CgsDev::StrStreamBase& lrStream = *CgsDev::Log::gpDebugPrint;
-                lrStream << "\n[ATTRIBSYS UNLOAD]: Decreased ref count on slot ";
-                lrStream << liSlot;
-                lrStream << " containing resource ";
-                AppendResourceIdHex(lrStream, lrSlot.GetResourceId());
-                lrStream << " to ";
-                lrStream << lrSlot.GetRefCount();
-                lrStream << "\n";
+                *CgsDev::Log::gpDebugPrint << "\n[ATTRIBSYS UNLOAD]: Decreased ref count on slot " << liI
+                    << " containing resource " << CgsDev::E_PRINTMODE_HEXONCE << lpCurrentSlot->GetResourceId()
+                    << " to " << lpCurrentSlot->GetRefCount() << "\n";
             }
             return;
         }
     }
 
-    CGS_FAIL("Tried to unregister a vault that wasn't loaded into a slot");  // .cpp:225
+    CGS_FAIL_STREAM_AT("Tried to unregister a vault that wasn't loaded into a slot",
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysVaultArray.cpp", 225);
 }
 
-// StreamedVaultAllocator::GetFreeSlot @ 0x82808638 -- claim the first free streamed-vault
-// slot and stage the vault's bin payload into it.
-//
-// RECONSTRUCTED 2026-08-01 (pose wave). It used to be a `CGS_ASSERT(false); return -1`
-// deferral on the grounds that "only STREAMED vault registration reaches it -- the world
-// data vaults are RESIDENT". That stopped being true the moment the VEH_<id>_AT.BIN
-// vehicle-attribute bundles were ported: every one of them registers a STREAMED vault, so
-// the deferral returned -1, GetSlotMemory(-1) walked 4096 bytes BELOW the pool and the
-// boot died inside Attrib::Vault::ResolveDependency. Measured, not theorised.
-//
-// The console body is a first-CLEAR-bit scan over mUsedStreamedVaults, a SetBit, and a
-// bounded copy into that slot's 4 KiB bin:
-//   * the scan is the usual `x = ~field; lowest = x & -x; index = 63 - cntlzd(lowest)`
-//     over each 64-bit field, skipping fields that are all-ones -- re-rolled here as the
-//     plain per-index loop it de-optimises to (same result, no endianness trap);
-//   * `Ran out of free streamed vault slots` is CgsAttribSysVaultAllocator.cpp:101;
-//   * `Size of streamed vault .bin is too large (actual size = N bytes, max = 4096)` is
-//     CgsAttribSysVaultAllocator.cpp:112, fired AFTER the slot is claimed and BEFORE the
-//     copy -- the console copies regardless, so this reproduces that ordering.
+// @ 0x82808638 -- claim the first free streamed-vault slot and copy the vault's bin payload into its 4 KiB bin (DWARF
+// CgsAttribSysVaultAllocator.cpp:96, locals liFreeSlotIndex :99, lpDestination :108, lpSource :109, liBytes :110).
 s32 StreamedVaultAllocator::GetFreeSlot(u8* lpau8BinData, u32 lu16BinSizeInBytes)
 {
-    s32 liSlot = -1;
-    for (s32 liIndex = 0; liIndex < KI_MAX_NUM_STREAMED_VAULTS; ++liIndex)
-    {
-        if (!mUsedStreamedVaults.IsBitSet(static_cast<u32>(liIndex)))
-        {
-            liSlot = liIndex;
-            break;
-        }
-    }
+    s32 liFreeSlotIndex = mUsedStreamedVaults.GetFirstZeroBit();
+    CGS_ASSERT_STREAM_AT(liFreeSlotIndex != UsedStreamedVaults::KI_INVALID_BITINDEX, "Ran out of free streamed vault slots",
+        CGS_ARTIST_CGSATTRIBSYSVAULTALLOCATOR_FILE, 101);
 
-    CGS_ASSERT(liSlot >= 0, "Ran out of free streamed vault slots");               // .cpp:101
-    if (liSlot < 0)
-    {
-        return -1;
-    }
+    mUsedStreamedVaults.SetBit(liFreeSlotIndex);
 
-    mUsedStreamedVaults.SetBit(static_cast<u32>(liSlot));
+    void* lpDestination = GetSlotMemory(liFreeSlotIndex);
+    void* lpSource = lpau8BinData;
+    s32 liBytes = lu16BinSizeInBytes;
+    CGS_ASSERT_STREAM_AT(liBytes < KI_MAX_STREAMED_VAULT_BIN_SIZE,
+        "Size of streamed vault .bin is too large (actual size = " << liBytes << " bytes, max = " << KI_MAX_STREAMED_VAULT_BIN_SIZE << ")",
+        CGS_ARTIST_CGSATTRIBSYSVAULTALLOCATOR_FILE, 112);
+    XMemCpy(lpDestination, lpSource, liBytes);
 
-    u8* lpSlotMemory = GetSlotMemory(liSlot);
-
-    CGS_ASSERT(lu16BinSizeInBytes < static_cast<u32>(KI_MAX_STREAMED_VAULT_BIN_SIZE),
-               "Size of streamed vault .bin is too large");                        // .cpp:112
-
-    memcpy(lpSlotMemory, lpau8BinData, lu16BinSizeInBytes);
-
-    return liSlot;
+    return liFreeSlotIndex;
 }
 }
 

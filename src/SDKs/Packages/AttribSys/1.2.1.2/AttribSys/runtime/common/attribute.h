@@ -13,6 +13,7 @@
 // committed Attrib::Instance / Attrib::Collection layouts (attribinstance.h).
 #include "types.hpp"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h" // ClassPrivate::mStaticData, Class::GetPrivates (Node::GetPointer's body)
 
 namespace Attrib
@@ -102,6 +103,10 @@ namespace Attrib
     {
     public:
         Attribute() : mpInstance(0), mpCollection(0), mpNode(0), mpData(0) {}
+        // DWARF Attribute(const Attribute&) (PS3 0xAE7CC8). ARTIST expands it in RetrieveAttribDbDataPointer
+        // (0x8280D3A8..0x8280D3C0): four member loads, the values already in registers reused.
+        Attribute(const Attribute& lrSrc)
+            : mpInstance(lrSrc.mpInstance), mpCollection(lrSrc.mpCollection), mpNode(lrSrc.mpNode), mpData(lrSrc.mpData) {}
         ~Attribute();
 
         // Attribute @ 0x82805AF0 — bind to (instance, collection, node); cache the value

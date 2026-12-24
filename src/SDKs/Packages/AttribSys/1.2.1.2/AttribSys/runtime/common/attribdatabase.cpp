@@ -170,10 +170,10 @@ TypeID gCollectionType = StringToKey64(reinterpret_cast<const u8*>("Attrib::Coll
 
 // The policy singletons + the process export-policy table (attribdatabase.cpp:
 // 397/400/403/405; X360 dword_83011BD0/BD4/BD8 + off_83011BDC).
-DatabaseExportPolicy*   gDatabaseExportPolicy   = NULL;
-ClassExportPolicy*      gClassExportPolicy      = NULL;
-CollectionExportPolicy* gCollectionExportPolicy = NULL;
-ExportManager*          gExportPolicies         = NULL;
+static DatabaseExportPolicy*   gDatabaseExportPolicy   = NULL;
+static ClassExportPolicy*      gClassExportPolicy      = NULL;
+static CollectionExportPolicy* gCollectionExportPolicy = NULL;
+static ExportManager*          gExportPolicies         = NULL;
 
 // ---- the trivial policy virtuals the X360 linker ICF-folded ---------------
 // DatabaseExportPolicy::IsExported == the folded `return true` (0x82C296C8):
@@ -395,17 +395,10 @@ ExportManager& Database::GetExportPolicies()
 {
     if (gExportPolicies == NULL)
     {
-        void* lpManagerBlock = Attrib::Alloc(sizeof(ExportManager), NULL);
-        gExportPolicies = lpManagerBlock != NULL
-                              ? new (lpManagerBlock) ExportManager(3u)
-                              : NULL;
-
-        void* lpBlock = Attrib::Alloc(sizeof(DatabaseExportPolicy), NULL);
-        gDatabaseExportPolicy = lpBlock != NULL ? new (lpBlock) DatabaseExportPolicy() : NULL;
-        lpBlock = Attrib::Alloc(sizeof(ClassExportPolicy), NULL);
-        gClassExportPolicy = lpBlock != NULL ? new (lpBlock) ClassExportPolicy() : NULL;
-        lpBlock = Attrib::Alloc(sizeof(CollectionExportPolicy), NULL);
-        gCollectionExportPolicy = lpBlock != NULL ? new (lpBlock) CollectionExportPolicy() : NULL;
+        gExportPolicies = new ExportManager(3);                       // attribdatabase.cpp:413
+        gDatabaseExportPolicy = new DatabaseExportPolicy;
+        gClassExportPolicy = new ClassExportPolicy;
+        gCollectionExportPolicy = new CollectionExportPolicy;
 
         gExportPolicies->AddExportPolicy(gDatabaseType, gDatabaseExportPolicy);
         gExportPolicies->AddExportPolicy(gClassType, gClassExportPolicy);
@@ -464,9 +457,7 @@ void ClassExportPolicy::Initialize(Vault& lrVault, const TypeID& /*lrType*/,
             }
         }
 
-        void* lpBlock = Attrib::Alloc(sizeof(ClassPrivate), NULL);   // X360 Alloc(56)
-        if (lpBlock != NULL)
-            new (lpBlock) ClassPrivate(*lpLoad, &lrVault);
+        new ClassPrivate(*lpLoad, &lrVault);
     }
 }
 
@@ -496,9 +487,7 @@ void CollectionExportPolicy::Initialize(Vault& lrVault, const TypeID& /*lrType*/
             lpClass->GetPrivates();
         if (lpClassPrivate->mCollections.Find(lpLoad->mKey) == NULL)
         {
-            void* lpBlock = Attrib::Alloc(sizeof(Collection), NULL);   // X360 Alloc(40)
-            if (lpBlock != NULL)
-                new (lpBlock) Collection(*lpLoad, &lrVault);
+            new Collection(*lpLoad, &lrVault);
         }
     }
 }
@@ -564,33 +553,12 @@ Attrib::DatabasePrivate::~DatabasePrivate()
 // entry of mCompiledTypes (vector::operator[](0), the sentinel the DatabasePrivate ctor seeds first).
 const TypeDesc& Database::GetTypeDesc(u64 luType) const
 {
-    eastl::rbtree_iterator<TypeDesc, const TypeDesc*, const TypeDesc&> iter;
-    iter = mPrivates.mTypes.find(TypeDesc(luType));
+    eastl::rbtree_iterator<TypeDesc, const TypeDesc*, const TypeDesc&> iter = mPrivates.mTypes.find(TypeDesc(luType));
     if (iter != mPrivates.mTypes.end())
         return *iter;
     // DWARF's call list (_compile/CgsAttribSysUnity.cpp:1226) names the checked non-const vector::operator[](n); ARTIST calls it
     // (0x82808190, 0x82803D48) on the const DatabasePrivate's vector, as GetIndexedTypeDesc does.
     return *const_cast<TypeDescPtrVec&>(mPrivates.mCompiledTypes)[0];
-}
-
-// ARTIST Database::CollectGarbage calls the Class bag at 0x8280FA70.
-template <>
-void DatabasePrivate::CollectGarbageBag<Class>(ClassList& lrQueue)
-{
-    while (!lrQueue.empty())
-    {
-        const Class* lpOwner = lrQueue.front();
-        CGS_ASSERT_AT(lpOwner != NULL, "NULL object found in garbage bag.",
-                      KAC_ARTIST_DATABASE_FILE, 88);
-        ClassPrivate* lpClass = lpOwner->GetPrivates();
-
-        if (lpClass->mLayoutTable.GetRefs() == 0 && lpClass != NULL)
-        {
-            lpClass->~ClassPrivate();
-            Attrib::Free(lpClass, sizeof(ClassPrivate), NULL);
-        }
-        lrQueue.pop_front();
-    }
 }
 
 } // namespace Attrib

@@ -322,6 +322,8 @@ void Attrib::Vault::Initialize()
                 unsigned int exportindex = depVault->FindExportID(ptr->muDataOffset);
                 if (exportindex != 0xFFFFFFFFu)
                     *targetptr = static_cast<char*>(depVault->GetExportData(exportindex));
+                else
+                    *targetptr = NULL;   // ARTIST 0x8280A88C / 0x8280A894 share the zero store of case 1
                 break;
             }
 
@@ -418,19 +420,16 @@ void Attrib::Vault::ClearExport(const ExportID& lrExport)
         mExportData[luIndex].Set(NULL, 0, 0);
 }
 
-// ExportManager ctor (inlined by the X360 into Database::GetExportPolicies
-// @0x8280DC70): reserve a fixed policy table. The reserve>254 guard's message is
-// SPrintf'd into the assert buffer at the X360 site before the check.
+// ExportManager ctor (ARTIST expands it in Database::GetExportPolicies, 0x8280DCB0..0x8280DCF8): the members, the message
+// formatted into gacFormatBuffer (attribloadandgo.cpp:35; the check folds away for the constant 3), then the table.
 Attrib::ExportManager::ExportManager(unsigned int luReserve)
+    : mpPolicies(NULL), mMaxPolicies(luReserve), mNumPolicies(0)
 {
-    // The PS3 line table puts the check at attribloadandgo.cpp:35 (0xAF4E70, after the SPrintf of the message into the format
-    // buffer; ARTIST's inlined copy in Database::GetExportPolicies 0x8280DC70 folds the test away for its constant 3).
-    CGS_ASSERT_AT(luReserve <= 254,
-               "Attrib::ExportManager does not support reserving or adding more than 254 policies (%d requested).", CGS_ARTIST_FILE, 35);
-    mMaxPolicies = luReserve;
-    mNumPolicies = 0;
+    CgsCore::SPrintf(gacFormatBuffer, sizeof(gacFormatBuffer),
+                     "Attrib::ExportManager does not support reserving or adding more than 254 policies (%d requested).", luReserve);
+    CGS_ASSERT_AT(luReserve <= 254, gacFormatBuffer, CGS_ARTIST_FILE, 35);
     mpPolicies = static_cast<ExportPolicyPair*>(
-        Attrib::Alloc(sizeof(ExportPolicyPair) * luReserve, "Attrib::ExportPolicyPair"));
+        Attrib::Alloc(sizeof(ExportPolicyPair) * mMaxPolicies, "Attrib::ExportPolicyPair"));
 }
 
 // The pair ordering quick_sort/lower_bound use: ascending TypeID.
@@ -509,27 +508,12 @@ Attrib::Vault::~Vault()
     if (mInited && !mDeinited)
         Deinitialize();
 
-    // Dangling-reference guard: after deinitialize every export DataBlock must have had its
-    // payload pointer cleared. (Empty export set trivially satisfies this.)
-    bool lbExportsCleared = true;
-    for (unsigned int luIndex = 0; luIndex < mNumExports; ++luIndex)
-    {
-        if (mExportData[luIndex].GetData() != 0)
-        {
-            lbExportsCleared = false;
-            break;
-        }
-    }
-    CGS_ASSERT_AT(lbExportsCleared,
+    CGS_ASSERT_AT(ExportsCleared(),
                "Attrib::Vault destructor failed to clear exports after deinitialize; likely problem with dangling references.", CGS_ARTIST_FILE, 291);
 
-    // Both shared arrays were allocated one slot per (dependency + reserved
-    // export) by the ctor (8-byte X360 strides; the x64 DataBlock widens, so the
-    // byte counts are sizeof-based to mirror the ctor's Alloc exactly and keep
-    // the shared byte census balanced).
-    const size_t lnBlockCount = static_cast<size_t>(mNumDependencies + mNumAllocExports);
-    Attrib::Free(mDepData, sizeof(DataBlock) * lnBlockCount, "Attrib::DataBlocks");
-    Attrib::Free(mDepIDs, sizeof(AssetID) * lnBlockCount, "Attrib::AssetIDs");
+    // Both arrays were carved by the constructor with one slot per dependency and allocated export.
+    Attrib::Free(mDepData, sizeof(DataBlock) * (mNumAllocExports + mNumDependencies), "Attrib::DataBlocks");
+    Attrib::Free(mDepIDs, sizeof(AssetID) * (mNumAllocExports + mNumDependencies), "Attrib::AssetIDs");
 }
 
 #undef CGS_ARTIST_FILE

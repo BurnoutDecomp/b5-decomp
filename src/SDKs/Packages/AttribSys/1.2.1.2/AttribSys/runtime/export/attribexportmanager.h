@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribloadandgo.h" // Attrib::Vault, TypeID, ExportID
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/export/attribiexportpolicy.h" // Attrib::IExportPolicy
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h" // Attrib::Alloc / Free
 
 // AttribSys export policies -- the per-scope serialisation policy objects the
 // AttribSys ExportManager hands out (Attrib::Database::GetExportPolicies()).
@@ -43,6 +44,8 @@ namespace Attrib
         // The X360 "vector deleting destructor" thunks here free a single object (no array
         // loop, free size 4), so they resolve to this scalar operator delete.
         static void operator delete(void* lpBlock, size_t lnBytes);
+        // ARTIST 0x8280DD08..0x8280DD10 and the two sites after it: Attrib::Alloc(4, NULL) for each policy.
+        static void* operator new(size_t lnBytes) { return Attrib::Alloc(lnBytes, NULL); }
     };
 
     // The eight-method IExportPolicy interface each concrete policy overrides, in DWARF
@@ -165,6 +168,10 @@ namespace Attrib
         // Reserve a fixed policy table of luReserve rows (Database::GetExportPolicies
         // fills it). X360 0x82803110 region; body in its own TU.
         explicit ExportManager(unsigned int luReserve);
+
+        // The 12-byte manager comes from the package allocator (ARTIST 0x8280DC98..0x8280DCA0).
+        static void* operator new(size_t lnBytes) { return Attrib::Alloc(lnBytes, NULL); }
+        static void  operator delete(void* lpBlock, size_t lnBytes) { Attrib::Free(lpBlock, lnBytes, NULL); }
 
         // Append one policy row (X360 0x82803138). Asserts the reserved table still
         // has room, then stores {luType, lpPolicy} at the next free slot and bumps
