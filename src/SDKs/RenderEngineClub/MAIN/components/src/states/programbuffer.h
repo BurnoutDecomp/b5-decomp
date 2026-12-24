@@ -55,6 +55,20 @@ namespace renderengine
 
     struct ProgramBufferParameters
     {
+        // DWARF renderengine::ProgramBuffer::Parameters, header-inline: the constructor and the three setters every
+        // program build lists (BrnRendererMemory::Construct, BrnSunCorona::Construct, BrnPostFxBloom::Construct).
+        // ARTIST stores the same four zeros ahead of the setters at each of them (0x823FCB34..0x823FCB5C).
+        ProgramBufferParameters()
+        {
+            mMicrocodeParts.cbCachedPartSize = 0;
+            mMicrocodeParts.cbPhysicalPartSize = 0;
+            muConstantTableSize = 0;
+            muNumVariables = 0;
+        }
+        void SetType(s32 type) { miShaderType = type; }
+        void SetBuffer(const void* buffer) { mpFunction = buffer; }
+        void SetSize(u32 size) { muProgramSize = size; }
+
         const void* mpFunction;
         s32 miShaderType;
         u32 muProgramSize;

@@ -264,19 +264,46 @@ public:
 
         void Construct()
         {
-            miWholeDispatchThread = miObjectToMeshListConversion = miStartSortJobs = -1;
-            miStartTintBlendJob = miDispatchShadowmapNearCSMList = miWaitOnShadowNearSortJob = -1;
-            miDispatchShadowmapFarCSMList = miWaitOnShadowFarSortJob = miDispatchEnvmapLists = -1;
-            miWaitOnEnvmapSortJobs = miDispatchWorldLists = miDispatchWorldOpaqueList = -1;
-            miDispatchWorldTransparentList = miWaitOnWorldOpaqueSortJob = miWaitOnWorldTransparentSortJob = -1;
-            miGenerateOcclusionQueryList = miDispatchOcclusionQueries = miDispatchCarLists = -1;
-            miDispatchCarOpaqueList = miDispatchCarTransparentList = miWaitOnCarOpaqueSortJob = -1;
-            miWaitOnCarTransparentSortJob = miRenderSky = miRenderCoronas = -1;
-            miEffectsUpdate = miBuildParticleVertexBuffers = miWaitOnParticleVertexBuffersJob = -1;
-            miRenderFullResParticles = miRenderQuarterResParticles = miPPUShaderPatching = -1;
-            miRenderIm3d = miRenderDebugData = miRenderPostFX = -1;
-            miRenderHUD = miRenderApt = miShowPixelBuffer = -1;
-            miClearGraphicsContext = miWaitOnPreZSortJob = miDispatchPreZ = -1;
+            // ARTIST 0x823F6970: one store per member, the shader patching monitor (+0x74) after the sky (+0x58).
+            miWholeDispatchThread = -1;
+            miObjectToMeshListConversion = -1;
+            miStartSortJobs = -1;
+            miStartTintBlendJob = -1;
+            miDispatchShadowmapNearCSMList = -1;
+            miWaitOnShadowNearSortJob = -1;
+            miDispatchShadowmapFarCSMList = -1;
+            miWaitOnShadowFarSortJob = -1;
+            miDispatchEnvmapLists = -1;
+            miWaitOnEnvmapSortJobs = -1;
+            miDispatchWorldLists = -1;
+            miDispatchWorldOpaqueList = -1;
+            miDispatchWorldTransparentList = -1;
+            miWaitOnWorldOpaqueSortJob = -1;
+            miWaitOnWorldTransparentSortJob = -1;
+            miGenerateOcclusionQueryList = -1;
+            miDispatchOcclusionQueries = -1;
+            miDispatchCarLists = -1;
+            miDispatchCarOpaqueList = -1;
+            miDispatchCarTransparentList = -1;
+            miWaitOnCarOpaqueSortJob = -1;
+            miWaitOnCarTransparentSortJob = -1;
+            miRenderSky = -1;
+            miPPUShaderPatching = -1;
+            miRenderCoronas = -1;
+            miEffectsUpdate = -1;
+            miBuildParticleVertexBuffers = -1;
+            miWaitOnParticleVertexBuffersJob = -1;
+            miRenderFullResParticles = -1;
+            miRenderQuarterResParticles = -1;
+            miRenderIm3d = -1;
+            miRenderDebugData = -1;
+            miRenderPostFX = -1;
+            miRenderHUD = -1;
+            miRenderApt = -1;
+            miShowPixelBuffer = -1;
+            miClearGraphicsContext = -1;
+            miWaitOnPreZSortJob = -1;
+            miDispatchPreZ = -1;
         }
     };
 

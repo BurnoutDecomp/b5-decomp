@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Lerp
 
 namespace BrnEffects
 {
@@ -23,8 +24,32 @@ struct SmoothStep
         : mCurveParams(lvParams), mScaleFactors(lvScale) {}
 
     static f32 Evaluate(const Vector2& lvParams, const Vector2& lvScale, f32 lfInput);
-    // ARTIST8227D2F0: r3/r4 point to the FPU records; f1 is the input.
-    static f32 Evaluate(const Vector3& lvParams, const Vector2& lvScale, f32 lfInput);
+    // ARTIST 0x8227D2F0; DWARF Curves.h:77, defined in this header (_compile/BrnGraphicsUnity.cpp:2078 lists its locals
+    // and the two Lerp<float> calls).
+    static f32 Evaluate(const Vector3& lvCurveParams, const Vector2& lvScaleFactors, f32 lfCurrentValue)
+    {
+        f32 lfInverseLerpValue;     // Curves.h:79
+        f32 lfReturnValue;          // Curves.h:80
+        if (lfCurrentValue < lvCurveParams.X())
+        {
+            lfReturnValue = lvScaleFactors.X();
+        }
+        else if (lfCurrentValue > lvCurveParams.Z())
+        {
+            lfReturnValue = lvScaleFactors.Y();
+        }
+        else if (lfCurrentValue <= lvCurveParams.Y())
+        {
+            lfInverseLerpValue = (lfCurrentValue - lvCurveParams.X()) / (lvCurveParams.Y() - lvCurveParams.X());
+            lfReturnValue = rw::math::fpu::Lerp(lvScaleFactors.X(), lvScaleFactors.Y(), lfInverseLerpValue * 0.5f);
+        }
+        else
+        {
+            lfInverseLerpValue = (lfCurrentValue - lvCurveParams.Y()) / (lvCurveParams.Z() - lvCurveParams.Y());
+            lfReturnValue = rw::math::fpu::Lerp(lvScaleFactors.X(), lvScaleFactors.Y(), lfInverseLerpValue * 0.5f + 0.5f);
+        }
+        return lfReturnValue;
+    }
     // DWARF Curves.h:126, header-inline (no .cpp definition in any per-file dump): ARTIST expands it at every
     // caller (AddCorona 0x823FD314..0x823FD330 passes the members' addresses, r3 = this + 0x18, r4 = r3 + 0xc, to the
     // out-of-line static above).

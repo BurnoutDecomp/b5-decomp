@@ -107,10 +107,15 @@ namespace postfx
             rw::IResourceAllocator* m_allocator;   // rwgpfxvignette.h:89
             State                   m_state;       // rwgpfxvignette.h:90
 
+            void SetAllocator(rw::IResourceAllocator* allocator) { m_allocator = allocator; }   // DWARF rwgpfxvignette.h
+
             // rwgpfxvignette.h:92 -- X360 rw::graphics::postfx::Vignette::Parameters::Parameters
             // @0x823F5420. Seeds the block; BrnPostFx::Construct then overwrites m_allocator only.
             Parameters();
         };
+
+        static rw::ResourceDescriptor GetResourceDescriptor(const Parameters& parameters);
+        static Vignette* Initialize(const rw::Resource& resource, const Parameters& parameters);
 
         // X360 0x82403DB8 -- construct the vignette into `this`.
         //

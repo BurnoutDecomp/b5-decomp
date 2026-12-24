@@ -1,3 +1,4 @@
+#include <new>
 #include "types.hpp"
 
 #include <cmath>
@@ -83,6 +84,17 @@ namespace graphics
 {
 namespace postfx
 {
+    // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
+    rw::ResourceDescriptor DepthOfField::GetResourceDescriptor(const Parameters&)
+    {
+        return rw::ResourceDescriptor(sizeof(DepthOfField), 0x10);
+    }
+
+    DepthOfField* DepthOfField::Initialize(const rw::Resource& resource, const Parameters& parameters)
+    {
+        return new (resource.GetMemoryResource()) DepthOfField(parameters);
+    }
+
     // X360 0x82402CA8.
     DepthOfField::DepthOfField(const Parameters& lParameters)
         : m_depthOfFieldProgram(0)
@@ -228,23 +240,7 @@ namespace postfx
     // ============================================================================================
     void DepthOfField::Release()
     {
-        if (m_depthOfFieldProgram == 0)
-        {
-            return;
-        }
-
-        renderengine::ProgramBuffer::Release(m_depthOfFieldProgram);
-
-        PfxHelper* const lpHelper = gpPfxHelper;
-        if (lpHelper != 0)
-        {
-            rw::Resource lProgramResource;
-            std::memset(&lProgramResource, 0, sizeof(lProgramResource));
-            lProgramResource.m_baseResources[0] = m_depthOfFieldProgram;
-            lpHelper->GetAllocator()->DoFree(lProgramResource);
-        }
-
-        m_depthOfFieldProgram = 0;
+        gpPfxHelper->SafeRelease(m_depthOfFieldProgram);
     }
 }
 }

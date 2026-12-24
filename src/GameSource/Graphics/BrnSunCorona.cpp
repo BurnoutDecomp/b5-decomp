@@ -6,7 +6,9 @@
 #include "GameShared/GameClasses/Graphics/CgsDepthStencilStateFactory.h"
 #include "GameShared/GameClasses/Graphics/CgsRasterizerStateFactory.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"
+#include "SDKs/EATech/include/cmn/renderengine/vertexiterator.h"   // VertexIterator2
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
+#include "rw/math/vpu/vector2_operation.h"
 #include <vectorintrinsics.h>
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_One
 #include "SDKs/EATech/include/rw/math/vpu/matrix44.h"     // Mult(Vector4, Matrix44)
@@ -98,61 +100,11 @@ const u32 gaFlarePixelProgram[] =
     0x006CC100u, 0xA1000000u, 0xC80F8000u, 0x00000000u, 0xE2010100u, 0x00000000u,
     0x00000000u, 0x00000000u,
 };
-
-void AssertSunCorona(bool lbCondition, const char* lpExpression, s32 liLine)
-{
-    if (!lbCondition)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lpExpression, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liLine));
-        CgsDev::Assert::EndAssert();
-    }
 }
 
-renderengine::ProgramBufferData* CreateProgram(rw::IResourceAllocator* lpAllocator,
-    const u32* lpBinary, u32 luType, u32 luSize)
-{
-    renderengine::ProgramBufferParameters lParameters;
-    lParameters.mpFunction = lpBinary;
-    lParameters.miShaderType = luType;
-    lParameters.muProgramSize = luSize;
-    lParameters.mMicrocodeParts.cbCachedPartSize = 0;
-    lParameters.mMicrocodeParts.cbPhysicalPartSize = 0;
-    lParameters.muConstantTableSize = 0;
-    lParameters.muNumVariables = 0;
-
-    const rw::ResourceDescriptor lDescriptor =
-        renderengine::ProgramBuffer::GetResourceDescriptor(lParameters);
-    rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, 0);
-    // ARTIST82400B0C/B98/C30/CB0 passes the actual five-lane resource.
-    // ProgramBuffer::Initialize consumes its existing lane-zero/lane-two view.
-    return renderengine::ProgramBuffer::Initialize(
-        &lResource, &lParameters);
-}
-
-struct SunCoronaVertex
-{
-    f32 mafPosition[3];
-    f32 mafUv[2];
-};
-CGS_STATIC_ASSERT((sizeof(SunCoronaVertex) == 20), "ARTIST sun vertex stride");
-
-void WriteVertex(SunCoronaVertex& lrVertex, f32 x, f32 y, f32 u, f32 v)
-{
-    lrVertex.mafPosition[0] = x;
-    lrVertex.mafPosition[1] = y;
-    lrVertex.mafPosition[2] = 0.0f;
-    lrVertex.mafUv[0] = u;
-    lrVertex.mafUv[1] = v;
-}
-
-f32 FirstLane(__vector4 lValue)
-{
-    __declspec(align(16)) f32 lafLanes[4];
-    __stvx(lValue, lafLanes, 0);
-    return lafLanes[0];
-}
-}
+// DWARF BrnSunCorona.cpp: the quad vertex of both passes, a position and a texture coordinate.
+typedef renderengine::VertexIterator2<renderengine::VertexTypeFloat3, renderengine::VertexTypeFloat2>
+    BrnSunCoronaVertexIterator;
 
 // ARTIST824009B0.
 void BrnSunCorona::Construct(rw::IResourceAllocator* lpAllocator)
@@ -168,29 +120,64 @@ void BrnSunCorona::Construct(rw::IResourceAllocator* lpAllocator)
     mfSunBrightness = 0.30000001192092896f;
     mfSunSize = 0.30000001192092896f;
 
-    renderengine::VertexDescriptor::Parameters lVertexParameters;
-    lVertexParameters.maElements[0].mu16Stream = 0;
-    lVertexParameters.maElements[0].miOffset = 0x002A23B9;
-    lVertexParameters.maElements[0].mu8UsageIndex = 1;
-    lVertexParameters.maElements[1].mu16Stream = 0;
-    lVertexParameters.maElements[1].miOffset = 0x002C23A5;
-    lVertexParameters.maElements[1].mu8UsageIndex = 6;
-    rw::ResourceDescriptor lVertexDescriptor;
-    static_cast<rw::BaseResourceDescriptors<5>&>(lVertexDescriptor) = renderengine::VertexDescriptor::GetResourceDescriptor(lVertexParameters);
-    mVertexDescriptorResource = lpAllocator->DoAllocate(lVertexDescriptor, 0);
-    mpVertexDescriptor = renderengine::VertexDescriptor::Initialize(&mVertexDescriptorResource, &lVertexParameters);
+    {
+        renderengine::VertexDescriptor::Parameters lVertexDescriptorParams;                 // DWARF :70
+        lVertexDescriptorParams.maElements[0].mu16Stream = 0;
+        lVertexDescriptorParams.maElements[0].miOffset = 0x002A23B9;
+        lVertexDescriptorParams.maElements[0].mu8UsageIndex = 1;
+        lVertexDescriptorParams.maElements[1].mu16Stream = 0;
+        lVertexDescriptorParams.maElements[1].miOffset = 0x002C23A5;
+        lVertexDescriptorParams.maElements[1].mu8UsageIndex = 6;
+        rw::ResourceDescriptor lVertexDescriptorResDesc =                                   // DWARF :81
+            renderengine::VertexDescriptor::GetResourceDescriptor(lVertexDescriptorParams);
+        mVertexDescriptorResource = lpAllocator->Allocate(lVertexDescriptorResDesc, 0);
+        mpVertexDescriptor =
+            renderengine::VertexDescriptor::Initialize(&mVertexDescriptorResource, &lVertexDescriptorParams);
+    }
 
-    mpOcclusionVertexProgram = CreateProgram(lpAllocator, gaOcclusionVertexProgram, 0, sizeof(gaOcclusionVertexProgram));
-    AssertSunCorona(mpOcclusionVertexProgram != 0, "NULL != mpOcclusionVertexProgram", 97);
-    mpOcclusionPixelProgram = CreateProgram(lpAllocator, gaOcclusionPixelProgram, 1, sizeof(gaOcclusionPixelProgram));
-    AssertSunCorona(mpOcclusionPixelProgram != 0, "NULL != mpOcclusionPixelProgram", 109);
+    {
+        renderengine::ProgramBufferParameters lVsParameters;   // DWARF :90
+        lVsParameters.SetType(0);
+        lVsParameters.SetBuffer(gaOcclusionVertexProgram);
+        lVsParameters.SetSize(sizeof(gaOcclusionVertexProgram));
+        rw::ResourceDescriptor lVsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lVsParameters);
+        rw::Resource lVsResource = lpAllocator->Allocate(lVsResDesc, 0);
+        mpOcclusionVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
+    }
+    CGS_ASSERT_AT(NULL != mpOcclusionVertexProgram, "NULL != mpOcclusionVertexProgram", CGS_ARTIST_FILE, 97);
+    {
+        renderengine::ProgramBufferParameters lPsParameters;   // DWARF :102
+        lPsParameters.SetType(1);
+        lPsParameters.SetBuffer(gaOcclusionPixelProgram);
+        lPsParameters.SetSize(sizeof(gaOcclusionPixelProgram));
+        rw::ResourceDescriptor lPsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lPsParameters);
+        rw::Resource lPsResource = lpAllocator->Allocate(lPsResDesc, 0);
+        mpOcclusionPixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
+    }
+    CGS_ASSERT_AT(NULL != mpOcclusionPixelProgram, "NULL != mpOcclusionPixelProgram", CGS_ARTIST_FILE, 109);
     renderengine::ProgramBuffer::GetVariableHandleByName(mpOcclusionPixelProgram,
         reinterpret_cast<const u8*>("kUvStartAndOffset"), &mOcclusionPixelVariableHandleUvStartOffset);
 
-    mpFlareVertexProgram = CreateProgram(lpAllocator, gaFlareVertexProgram, 0, sizeof(gaFlareVertexProgram));
-    AssertSunCorona(mpFlareVertexProgram != 0, "NULL != mpFlareVertexProgram", 132);
-    mpFlarePixelProgram = CreateProgram(lpAllocator, gaFlarePixelProgram, 1, sizeof(gaFlarePixelProgram));
-    AssertSunCorona(mpFlarePixelProgram != 0, "NULL != mpFlarePixelProgram", 144);
+    {
+        renderengine::ProgramBufferParameters lVsParameters;   // DWARF :125
+        lVsParameters.SetType(0);
+        lVsParameters.SetBuffer(gaFlareVertexProgram);
+        lVsParameters.SetSize(sizeof(gaFlareVertexProgram));
+        rw::ResourceDescriptor lVsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lVsParameters);
+        rw::Resource lVsResource = lpAllocator->Allocate(lVsResDesc, 0);
+        mpFlareVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
+    }
+    CGS_ASSERT_AT(NULL != mpFlareVertexProgram, "NULL != mpFlareVertexProgram", CGS_ARTIST_FILE, 132);
+    {
+        renderengine::ProgramBufferParameters lPsParameters;   // DWARF :137
+        lPsParameters.SetType(1);
+        lPsParameters.SetBuffer(gaFlarePixelProgram);
+        lPsParameters.SetSize(sizeof(gaFlarePixelProgram));
+        rw::ResourceDescriptor lPsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lPsParameters);
+        rw::Resource lPsResource = lpAllocator->Allocate(lPsResDesc, 0);
+        mpFlarePixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
+    }
+    CGS_ASSERT_AT(NULL != mpFlarePixelProgram, "NULL != mpFlarePixelProgram", CGS_ARTIST_FILE, 144);
     renderengine::ProgramBuffer::GetVariableHandleByName(mpFlarePixelProgram,
         reinterpret_cast<const u8*>("kColourAndPower"), &mFlarePixelVariableHandleColourAndPower);
 }
@@ -198,9 +185,9 @@ void BrnSunCorona::Construct(rw::IResourceAllocator* lpAllocator)
 // ARTIST823F8298. Only the descriptor resource is released here.
 void BrnSunCorona::Destruct()
 {
-    AssertSunCorona(mpAllocator != 0, "mpAllocator", 170);
+    CGS_ASSERT_AT(mpAllocator != 0, "mpAllocator", CGS_ARTIST_FILE, 170);
     renderengine::VertexDescriptor::Release(mpVertexDescriptor);
-    mpAllocator->DoFree(mVertexDescriptorResource);
+    mpAllocator->Free(mVertexDescriptorResource);
 }
 
 /// ARTIST823FD798. DWARF BrnSunCorona.cpp:191 (the unity's compile unit lists the matrix as `const Matrix44 &`, the
@@ -217,14 +204,14 @@ void BrnSunCorona::ComputeSunPositionOnScreen(const Matrix44& lViewProjectionMat
     f32 lfZNonProjected;
 
     lLocalSunDir = lSunDir;
-    lLocalSunDir.SetY(lLocalSunDir.Y() * mfSunVectorYMultiplier);
+    lLocalSunDir.SetY(lLocalSunDir.GetY() * mfSunVectorYMultiplier);
     lLocalSunDir = Normalize(lLocalSunDir);
-    lSunPos = lViewPosition + lLocalSunDir * VecFloat(-10000.0f);
-    lWorldSpacePosition.Set(lSunPos.X(), lSunPos.Y(), lSunPos.Z(), rw::math::vpu::GetVecFloat_One());
+    lSunPos = lViewPosition + lLocalSunDir * -10000.0f;   // 0x82006C48
+    lWorldSpacePosition.Set(lSunPos.GetX(), lSunPos.GetY(), lSunPos.GetZ(), rw::math::vpu::GetVecFloat_One());
     lProjectedPosition = lWorldSpacePosition * lViewProjectionMatrix;
-    lfX = lProjectedPosition.X() / lProjectedPosition.W();
-    lfY = lProjectedPosition.Y() / lProjectedPosition.W();
-    lfZNonProjected = lProjectedPosition.Z();
+    lfX = lProjectedPosition.GetX() / lProjectedPosition.GetW();
+    lfY = lProjectedPosition.GetY() / lProjectedPosition.GetW();
+    lfZNonProjected = lProjectedPosition.GetZ();
     mfXPos = lfX * 0.5f + 0.5f;
     mfYPos = lfY * -0.5f + 0.5f;
     mbVisible = lfZNonProjected > 0.0f;
@@ -234,82 +221,113 @@ void BrnSunCorona::ComputeSunPositionOnScreen(const Matrix44& lViewProjectionMat
 void BrnSunCorona::GenerateOcclusionBuffer(CgsRenderTarget* lpOcclusionRt,
     CgsRenderTarget* lpSourceDepthRt)
 {
-    AssertSunCorona(lpOcclusionRt != 0, "lpOcclusionRt != NULL", 250);
-    AssertSunCorona(lpSourceDepthRt != 0, "lpSourceDepthRt != NULL", 251);
-    if (!mbRenderSunCorona)
-        return;
-    rw::graphics::postfx::RenderTarget* const lpDepthRenderTarget = lpSourceDepthRt->GetRenderTarget();
-    AssertSunCorona(lpDepthRenderTarget != 0, "lpDepthRenderTarget", 260);
-    lpOcclusionRt->Begin();
-    shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
-    shadow::Device::SetState(CgsRasterizerStateFactory::GetState(E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
-    shadow::Device::SetState(CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
-    shadow::Device::SetVertexProgram(mpOcclusionVertexProgram);
-    shadow::Device::SetPixelProgram(mpOcclusionPixelProgram);
-    const f32 lfStepU = (1.0f / static_cast<f32>(lpSourceDepthRt->GetWidth())) * mfOcclusionSize;
-    const f32 lfStepV = (1.0f / static_cast<f32>(lpSourceDepthRt->GetHeight())) * mfOcclusionSize;
-    const f32 lfStartU = mfXPos;
-    const f32 lfStartV = mfYPos;
-    renderengine::FloatShaderStateIterator lIterator;
-    renderengine::Device::BeginShaderStates(mOcclusionPixelVariableHandleUvStartOffset, lIterator);
-    *lIterator.m_dest = Vector4(lfStartU, lfStartV, lfStepU, lfStepV);
-    shadow::Device::SetState(lpDepthRenderTarget->mDepthTarget.mpTextureState, 0);
-    shadow::Device::SetVertexDescriptor(mpVertexDescriptor);
-    shadow::Device::FlushVertexProgramState();
-    D3DDevice* const lpDevice = ::gpD3DDevice;
-    SunCoronaVertex* const lpVertex = static_cast<SunCoronaVertex*>(
-        D3DDevice_BeginVertices(lpDevice, D3DPT_TRIANGLESTRIP, 4, sizeof(SunCoronaVertex)));
-    WriteVertex(lpVertex[0], -1.0f, -1.0f, 0.0f, 0.0f);
-    WriteVertex(lpVertex[1], 1.0f, -1.0f, 0.0f, 0.0f);
-    WriteVertex(lpVertex[2], -1.0f, 1.0f, 0.0f, 0.0f);
-    WriteVertex(lpVertex[3], 1.0f, 1.0f, 0.0f, 0.0f);
-    D3DDevice_EndVertices(lpDevice);
-    lpOcclusionRt->End();
+    CGS_ASSERT_AT(lpOcclusionRt != 0, "lpOcclusionRt != NULL", CGS_ARTIST_FILE, 250);
+    CGS_ASSERT_AT(lpSourceDepthRt != 0, "lpSourceDepthRt != NULL", CGS_ARTIST_FILE, 251);
+    if (mbRenderSunCorona)
+    {
+        rw::graphics::postfx::RenderTarget* lpDepthRenderTarget = lpSourceDepthRt->GetRenderTarget();   // DWARF :259
+        CGS_ASSERT_AT(lpDepthRenderTarget, "lpDepthRenderTarget", CGS_ARTIST_FILE, 260);
+        lpOcclusionRt->Begin();
+        shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
+        shadow::Device::SetState(CgsRasterizerStateFactory::GetState(E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
+        shadow::Device::SetState(CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
+        shadow::Device::SetVertexProgram(mpOcclusionVertexProgram);
+        shadow::Device::SetPixelProgram(mpOcclusionPixelProgram);
+        {
+            renderengine::FloatShaderStateIterator lIterator;                                           // DWARF :276..:281
+            rw::math::fpu::Vector4Template<f32> lUVStartAndOffset;
+            f32 lfStartU = mfXPos;
+            f32 lfStartV = mfYPos;
+            f32 lFullInvWidth = 1.0f / static_cast<f32>(lpSourceDepthRt->GetWidth());
+            f32 lFullInvHeight = 1.0f / static_cast<f32>(lpSourceDepthRt->GetHeight());
+            lUVStartAndOffset.Set(lfStartU, lfStartV, lFullInvWidth * mfOcclusionSize, lFullInvHeight * mfOcclusionSize);
+            renderengine::Device::BeginShaderStates(mOcclusionPixelVariableHandleUvStartOffset, lIterator);
+            lIterator.Write(lUVStartAndOffset);
+        }
+        {
+            BrnSunCoronaVertexIterator lVertexIterator;                                                 // DWARF :324
+            renderengine::TextureState* const lpDepthStencilTexture =
+                lpDepthRenderTarget->GetDepthStencilTextureState();                                     // DWARF :326
+            shadow::Device::SetState(lpDepthStencilTexture, 0);
+            shadow::Device::SetVertexDescriptor(mpVertexDescriptor);
+            shadow::Device::FlushVertexProgramState();
+            renderengine::Device::DirectDraw::Parameters lDirectDrawParams;
+            lDirectDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP));
+            renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+            renderengine::Device::BeginDirectDraw(lDirectDrawParams, lDirectDrawBatchIterator);
+            if (lDirectDrawBatchIterator.BeginBatch(4, lVertexIterator))
+            {
+                lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f), rw::math::vpu::Vector2(0.0f, 0.0f));
+                lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, -1.0f, 0.0f), rw::math::vpu::Vector2(0.0f, 0.0f));
+                lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, 1.0f, 0.0f), rw::math::vpu::Vector2(0.0f, 0.0f));
+                lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, 1.0f, 0.0f), rw::math::vpu::Vector2(0.0f, 0.0f));
+                lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+            }
+            renderengine::Device::EndDirectDraw(lDirectDrawBatchIterator);
+        }
+        lpOcclusionRt->End();
+    }
 }
 
 // ARTIST824010A8. The current target has already been opened by the caller.
 void BrnSunCorona::RenderOccludedFlare(CgsRenderTarget* lpOcclusionRt,
-    Vector3 lSunColour, f32 lfWhiteLevel, f32 lfDebugOverrideBrightness,
-    bool lbDebugOverrideBrightness)
+    const Vector3 lSunColour, const f32 lfWhiteLevel, const f32 lfDebugOverrideBrightness,
+    const bool lbDebugOverrideBrightness)
 {
-    AssertSunCorona(lpOcclusionRt != 0, "lpOcclusionRt != NULL", 369);
-    if (!mbVisible || !mbRenderSunCorona)
-        return;
-    rw::graphics::postfx::RenderTarget* const lpOcclusionRenderTarget = lpOcclusionRt->GetRenderTarget();
-    AssertSunCorona(lpOcclusionRenderTarget != 0, "lpOcclusionRenderTarget", 378);
-    shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
-    shadow::Device::SetState(CgsRasterizerStateFactory::GetState(E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
-    shadow::Device::SetState(CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_TRANSPARENT_ADDITIVE_RGB_NO_ALPHA_TEST_DEST_RGB));
-    shadow::Device::SetVertexProgram(mpFlareVertexProgram);
-    shadow::Device::SetPixelProgram(mpFlarePixelProgram);
-    const f32 lfBrightness = lbDebugOverrideBrightness ? lfDebugOverrideBrightness : mfSunBrightness;
-    const __vector4 lWhite = { lfWhiteLevel, lfWhiteLevel, lfWhiteLevel, lfWhiteLevel };
-    const __vector4 lBrightness = { lfBrightness, lfBrightness, lfBrightness, lfBrightness };
-    const __vector4 lColour = __vmulfp(__vmulfp(__lvx(&lSunColour, 0), lWhite), lBrightness);
-    const f32 lfRed = FirstLane(__vspltw(lColour, 0));
-    const f32 lfGreen = FirstLane(__vspltw(lColour, 1));
-    const f32 lfBlue = FirstLane(__vspltw(lColour, 2));
-    const f32 lfPower = mfSunFlarePow;
-    renderengine::FloatShaderStateIterator lIterator;
-    renderengine::Device::BeginShaderStates(mFlarePixelVariableHandleColourAndPower, lIterator);
-    *lIterator.m_dest = Vector4(lfRed, lfGreen, lfBlue, lfPower);
-    shadow::Device::SetState(lpOcclusionRenderTarget->maColourTargets[0].mpTextureState, 0);
-    shadow::Device::SetVertexDescriptor(mpVertexDescriptor);
-    shadow::Device::FlushVertexProgramState();
-    const f32 lfLeft = (mfXPos - mfSunSize) * 2.0f - 1.0f;
-    const f32 lfRight = (mfXPos + mfSunSize) * 2.0f - 1.0f;
-    const f32 lfHalfHeight = mfSunSize * 1.7777777910232544f;
-    const f32 lfTop = ((1.0f - mfYPos) + lfHalfHeight) * 2.0f - 1.0f;
-    const f32 lfBottom = ((1.0f - mfYPos) - lfHalfHeight) * 2.0f - 1.0f;
-    D3DDevice* const lpDevice = ::gpD3DDevice;
-    SunCoronaVertex* const lpVertex = static_cast<SunCoronaVertex*>(
-        D3DDevice_BeginVertices(lpDevice, D3DPT_TRIANGLESTRIP, 4, sizeof(SunCoronaVertex)));
-    WriteVertex(lpVertex[0], lfLeft, lfTop, -1.0f, 1.0f);
-    WriteVertex(lpVertex[1], lfRight, lfTop, 1.0f, 1.0f);
-    WriteVertex(lpVertex[2], lfLeft, lfBottom, -1.0f, -1.0f);
-    WriteVertex(lpVertex[3], lfRight, lfBottom, 1.0f, -1.0f);
-    D3DDevice_EndVertices(lpDevice);
-    lpOcclusionRt->End();
+    CGS_ASSERT_AT(lpOcclusionRt != 0, "lpOcclusionRt != NULL", CGS_ARTIST_FILE, 369);
+    if (mbVisible && mbRenderSunCorona)
+    {
+        rw::graphics::postfx::RenderTarget* lpOcclusionRenderTarget = lpOcclusionRt->GetRenderTarget();  // DWARF :377
+        CGS_ASSERT_AT(lpOcclusionRenderTarget, "lpOcclusionRenderTarget", CGS_ARTIST_FILE, 378);
+        shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
+        shadow::Device::SetState(CgsRasterizerStateFactory::GetState(E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
+        shadow::Device::SetState(CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_TRANSPARENT_ADDITIVE_RGB_NO_ALPHA_TEST_DEST_RGB));
+        shadow::Device::SetVertexProgram(mpFlareVertexProgram);
+        shadow::Device::SetPixelProgram(mpFlarePixelProgram);
+        {
+            renderengine::FloatShaderStateIterator lIterator;                                           // DWARF :390..:392
+            rw::math::fpu::Vector4Template<f32> lColourAndPower;
+            f32 lfBrightness = mfSunBrightness;
+            if (lbDebugOverrideBrightness)
+            {
+                lfBrightness = lfDebugOverrideBrightness;
+            }
+            lColourAndPower.Set(lSunColour.X() * lfWhiteLevel * lfBrightness,
+                lSunColour.Y() * lfWhiteLevel * lfBrightness,
+                lSunColour.Z() * lfWhiteLevel * lfBrightness, mfSunFlarePow);
+            renderengine::Device::BeginShaderStates(mFlarePixelVariableHandleColourAndPower, lIterator);
+            lIterator.Write(lColourAndPower);
+        }
+        {
+            BrnSunCoronaVertexIterator lVertexIterator;                                                 // DWARF :414
+            renderengine::TextureState* const lpColourTexture =
+                lpOcclusionRenderTarget->maColourTargets[0].GetTextureState();                          // DWARF :417
+            shadow::Device::SetState(lpColourTexture, 0);
+            shadow::Device::SetVertexDescriptor(mpVertexDescriptor);
+            shadow::Device::FlushVertexProgramState();
+            renderengine::Device::DirectDraw::Parameters lDirectDrawParams;
+            lDirectDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP));
+            renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+            renderengine::Device::BeginDirectDraw(lDirectDrawParams, lDirectDrawBatchIterator);
+            f32 lfXSize = mfSunSize;                              // DWARF :428..:436
+            f32 lfYSize = lfXSize * 1.7777778f;
+            f32 lfYPos = 1.0f - mfYPos;
+            f32 lfXStart = (mfXPos - lfXSize) * 2.0f - 1.0f;
+            f32 lfYStart = (lfYPos + lfYSize) * 2.0f - 1.0f;
+            f32 lfXEnd = (mfXPos + lfXSize) * 2.0f - 1.0f;
+            f32 lfYEnd = (lfYPos - lfYSize) * 2.0f - 1.0f;
+            if (lDirectDrawBatchIterator.BeginBatch(4, lVertexIterator))
+            {
+                lVertexIterator.Write(rw::math::vpu::Vector3(lfXStart, lfYStart, 0.0f), rw::math::vpu::Vector2(-1.0f, 1.0f));
+                lVertexIterator.Write(rw::math::vpu::Vector3(lfXEnd, lfYStart, 0.0f), rw::math::vpu::Vector2(1.0f, 1.0f));
+                lVertexIterator.Write(rw::math::vpu::Vector3(lfXStart, lfYEnd, 0.0f), rw::math::vpu::Vector2(-1.0f, -1.0f));
+                lVertexIterator.Write(rw::math::vpu::Vector3(lfXEnd, lfYEnd, 0.0f), rw::math::vpu::Vector2(1.0f, -1.0f));
+                lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+            }
+            renderengine::Device::EndDirectDraw(lDirectDrawBatchIterator);
+        }
+        lpOcclusionRt->End();
+    }
 }
 
 #undef CGS_ARTIST_FILE

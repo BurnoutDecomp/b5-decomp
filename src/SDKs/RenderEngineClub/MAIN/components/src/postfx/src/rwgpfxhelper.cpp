@@ -394,41 +394,6 @@ namespace
     // load and the store inside PfxHelper::PfxHelper (grep pasted in the report), so no other TU can
     // name it and it stays file scope.
     rw::graphics::postfx::RenderTargetDebugger* gpRenderTargetDebugger = 0;
-
-    // ---- the per-T half of SafeRelease -----------------------------------------------------------
-    // On the console SafeRelease<T> calls `T::Release(ptr)` before handing the block back. This tree
-    // splits the renderengine vocabulary differently from the vendor original -- the OBJECT is
-    // `VertexDescriptorData` / `VertexBufferHeader` / `ProgramBufferData` / `MeshHelper::MeshData`
-    // while the static `Release` lives on the API class (`VertexDescriptor`, `VertexBuffer`,
-    // `ProgramBuffer`) -- so the per-T step is spelled as this overload set instead of `T::Release`.
-    // The two out-of-line X360 instantiations prove the two EMPTY ones:
-    //   SafeRelease<BlendState>        @0x823FF480 -- DoFree + null only, no Release call
-    //   SafeRelease<DepthStencilState> @0x823FF4F8 -- DoFree + null only, no Release call
-    void ReleaseObject(renderengine::VertexDescriptorData* lpObject)
-    {
-        renderengine::VertexDescriptor::Release(lpObject);
-    }
-    void ReleaseObject(renderengine::VertexBuffer* lpObject)
-    {
-        lpObject->Release();
-    }
-    void ReleaseObject(renderengine::ProgramBufferData* lpObject)
-    {
-        renderengine::ProgramBuffer::Release(lpObject);
-    }
-    void ReleaseObject(renderengine::MeshHelper* object)
-    {
-        object->Release();
-    }
-    void ReleaseObject(renderengine::DepthStencilState*)
-    {
-        // Empty on the console: SafeRelease<DepthStencilState> @0x823FF4F8 emits no Release call.
-    }
-    void ReleaseObject(renderengine::BlendMaterialState*)
-    {
-        // Empty on the console: SafeRelease<BlendState> @0x823FF480 emits no Release call.
-    }
-
 }
 
 namespace rw
@@ -437,26 +402,6 @@ namespace graphics
 {
 namespace postfx
 {
-    // X360 rwgpfxhelper.h:176, instantiations @0x823FF480 / @0x823FF4F8 and seven inlined copies
-    // inside Release. The rw::Resource handed to DoFree is REBUILT FROM THE OBJECT POINTER: the
-    // console zeroes a five-word block and stores the pointer in word 0
-    // (`stw r31, 0..0x10(r11)` then `stw r10, 0(r11)`), which is the same allocator convention
-    // rwcore_structs.h pins (DoFree is the vtbl+0x14 slot). The host retains the
-    // same five-lane Paradise Resource shape.
-    template< class T >
-    void PfxHelper::SafeRelease(T*& lprObject)
-    {
-        if (lprObject != 0)
-        {
-            ReleaseObject(lprObject);
-
-            rw::Resource lResource(lprObject);
-            m_allocator->DoFree(lResource);
-
-            lprObject = 0;
-        }
-    }
-
     // DWARF rwgpfxhelper.cpp:74 `Vector3[4] Vertex` in rw::graphics::postfx, printed without `extern`: internal
     // linkage. The quad's four corners; ARTIST's dynamic initializer 0x82C4F910 fills them (-1.0 from 0x820037C8,
     // 0.0 / 1.0 from 0x82001CC0 / 0x82001C98, stored as four vectors at 0x82FAFFF0), and the constructor below reads
@@ -469,6 +414,17 @@ namespace postfx
         rw::math::vpu::Vector3(-1.0f,  1.0f, 0.0f),
         rw::math::vpu::Vector3( 1.0f,  1.0f, 0.0f)
     };
+
+    // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
+    rw::ResourceDescriptor PfxHelper::GetResourceDescriptor(const Parameters&)
+    {
+        return rw::ResourceDescriptor(sizeof(PfxHelper), 0x10);
+    }
+
+    PfxHelper* PfxHelper::Initialize(const rw::Resource& resource, const Parameters& parameters)
+    {
+        return new (resource.GetMemoryResource()) PfxHelper(parameters);
+    }
 
     // X360 rwgpfxhelper.h:43. INLINED at BrnPostFx::Construct -- the caller writes the allocator
     // word itself (`stw r28, 0x300+var_278(r1)` @0x82409FC4) and the block has no other member, so

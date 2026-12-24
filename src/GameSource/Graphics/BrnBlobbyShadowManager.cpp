@@ -10,6 +10,9 @@ void BrnBlobbyShadowManager::Construct()
 }
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // Clamp
+#include "rw/math/vpu/vector3_operation.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/depthstencilstate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/rasterizerstate.h"
 #include "GameShared/GameClasses/Graphics/CgsBlendStateFactory.h"
@@ -134,88 +137,86 @@ bool BrnBlobbyShadowManager::BrnBlobbyShadowBuffer::AddShadow(
 // rear extents by 1 + 0.4*fade, emit the eight front/axle/rear strip vertices, then EndRendering.
 // The static opacity is intentional: the X360 guard initializes lfMaxOpacity from the first alpha
 // argument only, so later debug edits do not replace it.
-void BrnBlobbyShadowManager::Render(Matrix44 lViewProjection,
+void BrnBlobbyShadowManager::Render(Matrix44 lViewProjectionMatrix,
                                    CgsGraphics::Im3d* lpIm3d,
                                    renderengine::Texture* lpBlobbyShadowTexture,
-                                   f32 lfAlpha,
+                                   f32 lfBlobbyShadowAlpha,
                                    f32 lfWhiteLevel)
 {
-    // ARTIST's guard-protected function-local static is initialized before it reads the buffer count.
-    static const f32 lfMaxOpacity = lfAlpha * 255.0f;
-
-    BrnBlobbyShadowBuffer& lInternalBuffer = maBuffers[mu8Internal];
-    if (lInternalBuffer.miNumShadows <= 0)
-        return;
-
-    const s32 liWhite = static_cast<s32>(lfWhiteLevel * 255.0f); // fctiwz truncates; the low byte is used
-    const u8 luWhite = static_cast<u8>(liWhite);
-    CgsGraphics::BasicColouredTexturedVertex laVertices[8];
-    const f32 laTexCoords[8][2] = {
-        {0.0f, 0.0f}, {1.0f, 0.0f},
-        {0.0f, 0.1875f}, {1.0f, 0.1875f},
-        {0.0f, 0.8125f}, {1.0f, 0.8125f},
-        {0.0f, 1.0f}, {1.0f, 1.0f},
-    };
-
-    lpIm3d->BeginRendering();
-    lpIm3d->SetTransform(lViewProjection);
-    CGS_ASSERT_AT(lpBlobbyShadowTexture != 0, "lpBlobbyShadowTexture", CGS_ARTIST_FILE, 177);
-    lpIm3d->SetTexture(lpBlobbyShadowTexture);
-    lpIm3d->SetState(reinterpret_cast<const CgsGraphics::DepthStencilState*>(
-        CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZLEQ_ZWRITEOFF)));
-    lpIm3d->SetState(reinterpret_cast<const CgsGraphics::RasterizerState*>(
-        CgsRasterizerStateFactory::GetState(E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE)));
-    lpIm3d->SetState(reinterpret_cast<const CgsGraphics::BlendState*>(
-        CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_TRANSPARENT_MODULATE_NO_ALPHA_TEST_DEST_RGBA)));
-
-    for (s32 liShadow = 0; liShadow < lInternalBuffer.miNumShadows; ++liShadow)
+    VecFloat lInvFadeDistance = rw::math::vpu::GetVecFloat_One() / kfAmbientShadowFadeDistance;     // DWARF :140
+    static const VecFloat lfMaxOpacity(lfBlobbyShadowAlpha * 255.0f);                               // DWARF :141
+    CgsGraphics::BasicColouredTexturedVertex laVertexList[8];                                       // DWARF :142
+    BrnBlobbyShadowBuffer* lpBuffer = &maBuffers[mu8Internal];                                      // DWARF :143
+    if (lpBuffer->miNumShadows != 0)
     {
-        const BrnBlobbyShadowBuffer::ShadowStruct& lShadow = lInternalBuffer.maShadowPos[liShadow];
-        f32 lfFade = lShadow.mvScaledRight_HeightOffGround.mV.w
-                   * (1.0f / kfAmbientShadowFadeDistance.mV.x);
-        if (lfFade < 0.0f) lfFade = 0.0f;
-        if (lfFade > 1.0f) lfFade = 1.0f;
+        laVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+        laVertexList[1].mv2Tex0UV.Set(1.0f, 0.0f);
+        laVertexList[2].mv2Tex0UV.Set(0.0f, 0.1875f);
+        laVertexList[3].mv2Tex0UV.Set(1.0f, 0.1875f);
+        laVertexList[4].mv2Tex0UV.Set(0.0f, 0.8125f);
+        laVertexList[5].mv2Tex0UV.Set(1.0f, 0.8125f);
+        laVertexList[6].mv2Tex0UV.Set(0.0f, 1.0f);
+        laVertexList[7].mv2Tex0UV.Set(1.0f, 1.0f);
 
-        // ARTIST vmadd order: scaled direction * spread + position for outer anchors;
-        // axle anchors use the unscaled extents. All four CPU lanes are retained; the existing
-        // ImRenderer GPU stream consumes xyz.
-        const Vector4 lvFade(lfFade, lfFade, lfFade, lfFade);
-        const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lvSpread = __vmaddfp(kfAmbientShadowScaleFactor.mV, lvFade.mV, lvOne);
-        const __vector4 lvExtents = lShadow.mvFront_Rear_BackAxle_FrontAxle.mV;
-        const __vector4 lvAt = lShadow.mvAt.mV;
-        const __vector4 lvPosition = lShadow.mvPos.mV;
-        const __vector4 lvFrontDirection = __vmulfp(lvAt, __vspltw(lvExtents, 0));
-        const __vector4 lvRearDirection = __vmulfp(lvAt, __vspltw(lvExtents, 1));
-        const Vector3 lFrontOuter(__vmaddfp(lvFrontDirection, lvSpread, lvPosition));
-        const Vector3 lRearOuter(__vmaddfp(lvRearDirection, lvSpread, lvPosition));
-        const Vector3 lFrontAxle(__vmaddfp(lvAt, __vspltw(lvExtents, 3), lvPosition));
-        const Vector3 lBackAxle(__vmaddfp(lvAt, __vspltw(lvExtents, 2), lvPosition));
-        const __vector4 lvScaledRight = __vmulfp(lShadow.mvScaledRight_HeightOffGround.mV, lvSpread);
-        const Vector3 laCentres[8] = {
-            lFrontOuter, lFrontOuter, lFrontAxle, lFrontAxle,
-            lBackAxle, lBackAxle, lRearOuter, lRearOuter,
-        };
-        const s32 liAlpha = static_cast<s32>(lfMaxOpacity - lfMaxOpacity * lfFade); // fctiwz truncation
-        const u8 luAlpha = static_cast<u8>(liAlpha);
+        s32 liWhiteLevel = static_cast<s32>(lfWhiteLevel * 255.0f);                                 // DWARF :160
+        laVertexList[0].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), 255);
+        laVertexList[1].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), 255);
+        laVertexList[2].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), 255);
+        laVertexList[3].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), 255);
+        laVertexList[4].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), 255);
+        laVertexList[5].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), 255);
+        laVertexList[6].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), 255);
+        laVertexList[7].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), 255);
 
-        for (u32 luVertex = 0; luVertex < 8u; ++luVertex)
+        lpIm3d->BeginRendering();
+        lpIm3d->SetTransform(lViewProjectionMatrix);
+        CGS_ASSERT_AT(lpBlobbyShadowTexture != 0, "lpBlobbyShadowTexture", CGS_ARTIST_FILE, 177);
+        lpIm3d->SetTexture(lpBlobbyShadowTexture);
+        lpIm3d->SetState(reinterpret_cast<const CgsGraphics::DepthStencilState*>(
+            CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZLEQ_ZWRITEOFF)));
+        lpIm3d->SetState(reinterpret_cast<const CgsGraphics::RasterizerState*>(
+            CgsRasterizerStateFactory::GetState(E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE)));
+        lpIm3d->SetState(reinterpret_cast<const CgsGraphics::BlendState*>(
+            CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_TRANSPARENT_MODULATE_NO_ALPHA_TEST_DEST_RGBA)));
+
+        for (s32 liCount = 0; liCount < lpBuffer->miNumShadows; ++liCount)                          // DWARF :185
         {
-            CgsGraphics::BasicColouredTexturedVertex& lVertex = laVertices[luVertex];
-            const Vector3& lCentre = laCentres[luVertex];
-            lVertex.mv3Pos.mV = (luVertex & 1)
-                ? __vaddfp(lCentre.mV, lvScaledRight)
-                : __vsubfp(lCentre.mV, lvScaledRight);
-            const CgsGraphics::RGBA8 colour = CgsGraphics::RGBA8(luWhite, luWhite, luWhite, luAlpha);
-            lVertex.mv4Colour = colour;
-            lVertex.mv2Tex0UV.x = laTexCoords[luVertex][0];
-            lVertex.mv2Tex0UV.y = laTexCoords[luVertex][1];
+            const BrnBlobbyShadowBuffer::ShadowStruct& lShadowData = lpBuffer->maShadowPos[liCount];   // DWARF :190
+            Vector3 lRightOffset = lShadowData.mvScaledRight_HeightOffGround.GetVector3();          // DWARF :193
+            VecFloat lfHeightOffGround(lShadowData.mvScaledRight_HeightOffGround.GetPlus());        // DWARF :194
+            VecFloat lfFadeAmount = rw::math::vpu::Clamp(lfHeightOffGround * lInvFadeDistance,
+                rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());               // DWARF :197
+            VecFloat lfShadowScale = rw::math::vpu::GetVecFloat_One() + lfFadeAmount * kfAmbientShadowScaleFactor;   // DWARF :201
+            s32 liOpacity = static_cast<s32>(static_cast<f32>(lfMaxOpacity - lfMaxOpacity * lfFadeAmount));   // DWARF :206
+            laVertexList[0].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
+            laVertexList[1].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
+            laVertexList[2].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
+            laVertexList[3].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
+            laVertexList[4].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
+            laVertexList[5].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
+            laVertexList[6].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
+            laVertexList[7].mv4Colour = CgsGraphics::RGBA8(static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liWhiteLevel), static_cast<u8>(liOpacity));
+
+            lRightOffset *= lfShadowScale;
+            Vector3 lFront = lShadowData.mvPos
+                + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetX() * lfShadowScale;   // DWARF :219..:222
+            Vector3 lFrontAxel = lShadowData.mvPos + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetW();
+            Vector3 lRearAxel = lShadowData.mvPos + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetZ();
+            Vector3 lRear = lShadowData.mvPos
+                + lShadowData.mvAt * lShadowData.mvFront_Rear_BackAxle_FrontAxle.GetY() * lfShadowScale;
+            laVertexList[0].mv3Pos = lFront - lRightOffset;
+            laVertexList[1].mv3Pos = lFront + lRightOffset;
+            laVertexList[2].mv3Pos = lFrontAxel - lRightOffset;
+            laVertexList[3].mv3Pos = lFrontAxel + lRightOffset;
+            laVertexList[4].mv3Pos = lRearAxel - lRightOffset;
+            laVertexList[5].mv3Pos = lRearAxel + lRightOffset;
+            laVertexList[6].mv3Pos = lRear - lRightOffset;
+            laVertexList[7].mv3Pos = lRear + lRightOffset;
+            lpIm3d->Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), laVertexList, 8);
         }
 
-        lpIm3d->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 8u);
+        lpIm3d->EndRendering();
     }
-
-    lpIm3d->EndRendering();
 }
 
 // The external (published) half of the double-buffered pair. Bodied 2026-08-17 with

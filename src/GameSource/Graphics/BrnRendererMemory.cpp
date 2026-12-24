@@ -1,4 +1,6 @@
 #include "GameSource/Graphics/BrnRendererMemory.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"               // GetVector4_Zero / GetVector4_One
+#include "rw/math/vpu/vector4_operation.h"                           // operator*=
 #include <xgraphics.h>
 #include "GameShared/GameClasses/Graphics/CgsRenderTarget.h"
 #include "GameSource/Graphics/BrnAntiAliasTiling.h"
@@ -49,21 +51,7 @@ namespace
     const u32 KU_ENV_MAP_DEPTH_BASE_EDRAM_TILES = 64u;
     const u32 KU_SUN_CORONA_BUFFER_EXTENT     = 1u;
 
-    const u32 KU_EDRAM_TILE_WIDTH             = 80u;
-    const u32 KU_EDRAM_TILE_HEIGHT            = 16u;
     const u32 KU_EDRAM_PARTICLE_ROW_ALIGNMENT = 32u;
-    const u32 KU_EDRAM_BYTES_PER_TILE         = 0x1400u;
-    const u32 KU_EDRAM_BYTES_PER_SAMPLE       = 4u;
-
-    u32 CountEDRAMTiles(u32 luWidth, u32 luHeight, u32 luRowAlignment)
-    {
-        const u32 luTiledWidth  = ((luWidth + KU_EDRAM_TILE_WIDTH - 1u) / KU_EDRAM_TILE_WIDTH)
-                                  * KU_EDRAM_TILE_WIDTH;
-        // ARTIST rounds the height up with a mask (rlwinm r10, r9, 0, 0, 27 after addi 0xF at 0x823F6F0C /
-        // 0x823F6F34): the alignment is a power of two (16, or 32 for the particle buffer).
-        const u32 luTiledHeight = (luHeight + luRowAlignment - 1u) & ~(luRowAlignment - 1u);
-        return luTiledWidth * luTiledHeight * KU_EDRAM_BYTES_PER_SAMPLE / KU_EDRAM_BYTES_PER_TILE;
-    }
 }
 
 namespace
@@ -135,65 +123,95 @@ const u32 kaCompositeBlitPixelProgram[] =
     0xC8070001u, 0x00C0C000u, 0xE0020100u, 0xC8070001u, 0x00C06C00u, 0xA101FF00u, 0xC8070000u, 0x00C0C000u,
     0xE0010000u, 0xC88FC000u, 0x04C01BC0u, 0xEB010000u, 0x00000000u, 0x00000000u, 0x00000000u,
 };
-
-renderengine::ProgramBufferData* CreateBlitProgram(rw::IResourceAllocator* allocator,
-    const void* microcode, u32 size, u32 shaderType)
-{
-    renderengine::ProgramBufferParameters parameters;
-    parameters.mpFunction = microcode;
-    parameters.miShaderType = shaderType;
-    parameters.muProgramSize = size;
-    parameters.mMicrocodeParts.cbCachedPartSize = 0;
-    parameters.mMicrocodeParts.cbPhysicalPartSize = 0;
-    parameters.muConstantTableSize = 0;
-    parameters.muNumVariables = 0;
-    const rw::ResourceDescriptor descriptor =
-        renderengine::ProgramBuffer::GetResourceDescriptor(parameters);
-    rw::Resource resource = allocator->DoAllocate(descriptor, 0);
-    return renderengine::ProgramBuffer::Initialize(
-        &resource, &parameters);
 }
+
+namespace BrnGraphics
+{
+    // X360 unk_8203E080: multisample format 1, the screen split into two horizontal bands.
+    extern const AntiAliasTilingPlan KMSAA_TILING_PLAN =
+    {
+        1, 2, { { 0, 0, 1280, 384 }, { 0, 384, 1280, 720 } }
+    };
+
+    // X360 unk_8203E0C8: no multisampling, one full-screen tile.
+    // The rectangles past mu32NumTiles are zero in the image, up to 0x8203E110.
+    extern const AntiAliasTilingPlan KNO_MSAA_TILING_PLAN =
+    {
+        0, 1, { { 0, 0, 1280, 720 } }
+    };
 }
 
 // ARTIST823FCA38. Device parameters are passed by value using the original
 // seven GPR doublewords,44stack bytes, allocatorSP+8C and boolSP+97.
-void BrnRendererMemory::Construct(renderengine::Device::Parameters parameters,
-    rw::IResourceAllocator* allocator, bool enableMSAA)
+void BrnRendererMemory::Construct(renderengine::Device::Parameters lRenderTargetParameters,
+    rw::IResourceAllocator* lpAllocator, bool lbEnableMSAA)
 {
+    uint32_t i;                                                                         // DWARF :173
+    uint32_t luDeviceWidth = lRenderTargetParameters.GetFrontBufferWidth();             // DWARF :174
+    uint32_t luDeviceHeight = lRenderTargetParameters.GetFrontBufferHeight();           // DWARF :175
+
     mu8TileIndex = 0;
     muTileCompressionAddress = 0;
     mu8ZCullIndex = 0;
     muZCullAddress = 0;
-    const u32 width = parameters.GetFrontBufferWidth();
-    const u32 height = parameters.GetFrontBufferHeight();
-    mu32ScreenWidth = width;
-    mu32ScreenHeight = height;
-    for (u32 i = 0; i != E_RENDER_TARGET_COUNT; ++i) mapRenderTarget[i] = 0;
+    mu32ScreenWidth = luDeviceWidth;
+    mu32ScreenHeight = luDeviceHeight;
+    for (i = 0; i < E_RENDER_TARGET_COUNT; ++i)
+    {
+        mapRenderTarget[i] = 0;
+    }
 
-    CreateAntiAliasBuffer(allocator, enableMSAA);
-    CreateDownSampleBuffer(allocator);
-    CreateShadowmapBuffer(allocator);
-    CreateBloomBuffer(allocator);
-    CreateDepthOfFieldBuffer(allocator);
-    CreateWorkBuffer(allocator);
-    CreateEnvmapBuffer(allocator);
-    CreateParticleBuffer(allocator);
-    CreateSunCoronaBuffer(allocator);
-    CreateBackBuffer(allocator, width, height);
+    CreateAntiAliasBuffer(lpAllocator, lbEnableMSAA);
+    CreateDownSampleBuffer(lpAllocator);
+    CreateShadowmapBuffer(lpAllocator);
+    CreateBloomBuffer(lpAllocator);
+    CreateDepthOfFieldBuffer(lpAllocator);
+    CreateWorkBuffer(lpAllocator);
+    CreateEnvmapBuffer(lpAllocator);
+    CreateParticleBuffer(lpAllocator);
+    CreateSunCoronaBuffer(lpAllocator);
+    CreateBackBuffer(lpAllocator, luDeviceWidth, luDeviceHeight);
 
-    mpDepthBlitVertexProgramBuffer = CreateBlitProgram(allocator, kaDepthBlitVertexProgram,
-        sizeof(kaDepthBlitVertexProgram), 0);
-    mpDepthBlitPixelProgramBuffer = CreateBlitProgram(allocator, kaDepthBlitPixelProgram,
-        sizeof(kaDepthBlitPixelProgram), 1);
-    mpCompositeBlitVertexProgramBuffer = CreateBlitProgram(allocator, kaCompositeBlitVertexProgram,
-        sizeof(kaCompositeBlitVertexProgram), 0);
-    mpCompositeBlitPixelProgramBuffer = CreateBlitProgram(allocator, kaCompositeBlitPixelProgram,
-        sizeof(kaCompositeBlitPixelProgram), 1);
+    {
+        renderengine::ProgramBufferParameters lVertexProgramBufferParams;   // DWARF :232
+        lVertexProgramBufferParams.SetType(0);
+        lVertexProgramBufferParams.SetBuffer(kaDepthBlitVertexProgram);
+        lVertexProgramBufferParams.SetSize(sizeof(kaDepthBlitVertexProgram));
+        rw::ResourceDescriptor lVertexProgramResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lVertexProgramBufferParams);
+        rw::Resource lVertexProgramResource = lpAllocator->Allocate(lVertexProgramResDesc, 0);
+        mpDepthBlitVertexProgramBuffer = renderengine::ProgramBuffer::Initialize(&lVertexProgramResource, &lVertexProgramBufferParams);
+    }
+    {
+        renderengine::ProgramBufferParameters lPixelProgramBufferParams;   // DWARF :243
+        lPixelProgramBufferParams.SetType(1);
+        lPixelProgramBufferParams.SetBuffer(kaDepthBlitPixelProgram);
+        lPixelProgramBufferParams.SetSize(sizeof(kaDepthBlitPixelProgram));
+        rw::ResourceDescriptor lPixelProgramResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lPixelProgramBufferParams);
+        rw::Resource lPixelProgramResource = lpAllocator->Allocate(lPixelProgramResDesc, 0);
+        mpDepthBlitPixelProgramBuffer = renderengine::ProgramBuffer::Initialize(&lPixelProgramResource, &lPixelProgramBufferParams);
+    }
+    {
+        renderengine::ProgramBufferParameters lVertexProgramBufferParams;   // DWARF :262
+        lVertexProgramBufferParams.SetType(0);
+        lVertexProgramBufferParams.SetBuffer(kaCompositeBlitVertexProgram);
+        lVertexProgramBufferParams.SetSize(sizeof(kaCompositeBlitVertexProgram));
+        rw::ResourceDescriptor lVertexProgramResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lVertexProgramBufferParams);
+        rw::Resource lVertexProgramResource = lpAllocator->Allocate(lVertexProgramResDesc, 0);
+        mpCompositeBlitVertexProgramBuffer = renderengine::ProgramBuffer::Initialize(&lVertexProgramResource, &lVertexProgramBufferParams);
+    }
+    {
+        renderengine::ProgramBufferParameters lPixelProgramBufferParams;   // DWARF :273
+        lPixelProgramBufferParams.SetType(1);
+        lPixelProgramBufferParams.SetBuffer(kaCompositeBlitPixelProgram);
+        lPixelProgramBufferParams.SetSize(sizeof(kaCompositeBlitPixelProgram));
+        rw::ResourceDescriptor lPixelProgramResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lPixelProgramBufferParams);
+        rw::Resource lPixelProgramResource = lpAllocator->Allocate(lPixelProgramResDesc, 0);
+        mpCompositeBlitPixelProgramBuffer = renderengine::ProgramBuffer::Initialize(&lPixelProgramResource, &lPixelProgramBufferParams);
+    }
 
-    renderengine::TextureState::Parameters textureStateParameters;
-    const rw::ResourceDescriptor descriptor = renderengine::TextureState::GetResourceDescriptor(textureStateParameters);
-    rw::IResourceAllocator* const graphicsAllocator = BrnResource::GetGraphicsAllocator();
-    mBlitTextureStateResource = graphicsAllocator->DoAllocate(descriptor, 0);
+    renderengine::TextureState::Parameters lBlitTextureStateParams;                     // DWARF :291
+    mBlitTextureStateResource = BrnResource::GetGraphicsAllocator()->Allocate(
+        renderengine::TextureState::GetResourceDescriptor(lBlitTextureStateParams), 0);
     mpBlitTextureState = 0;
 }
 
@@ -297,29 +315,22 @@ void BrnRendererMemory::CreateAntiAliasBuffer(rw::IResourceAllocator* lpAllocato
     lpAntiAlias->SetNumMipMaps(1);
 
     lpAntiAlias->SetColourTargetInUse(0, true);
-    lpAntiAlias->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
-    lpAntiAlias->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
-    lpAntiAlias->SetColourTargetBaseEDRAM(0, 0);
-
-    lpAntiAlias->SetUseDepthStencilAsTexture(false);
     lpAntiAlias->SetDepthTargetInUse(true);
-    lpAntiAlias->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
-    lpAntiAlias->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
 
     const BrnGraphics::AntiAliasTilingPlan& lrPlan = lbEnableMSAA ? BrnGraphics::KMSAA_TILING_PLAN : BrnGraphics::KNO_MSAA_TILING_PLAN;
+    lpAntiAlias->SetUseDepthStencilAsTexture(false);
+
+    lpAntiAlias->SetColourTargetBaseEDRAM(0, 0);
+    lpAntiAlias->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
+    lpAntiAlias->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
+
+    lpAntiAlias->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
+    lpAntiAlias->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
     lpAntiAlias->SetMultisampleFormat(lrPlan.mn32MultiSampleFormat);
 
-    u32 luEDRAMWidth  = static_cast<u32>(lrPlan.maTile[0].x2);
-    u32 luEDRAMHeight = static_cast<u32>(lrPlan.maTile[0].y2);
-    if (lrPlan.mn32MultiSampleFormat >= 1)
-    {
-        luEDRAMHeight *= 2;
-    }
-    if (lrPlan.mn32MultiSampleFormat == 2)
-    {
-        luEDRAMWidth *= 2;
-    }
-    lpAntiAlias->SetDepthTargetBaseEDRAM(CountEDRAMTiles(luEDRAMWidth, luEDRAMHeight, KU_EDRAM_TILE_HEIGHT));
+    // ARTIST 0x823F6C14..0x823F6C70 is XGSurfaceSize inlined on the first tile's extent.
+    lpAntiAlias->SetDepthTargetBaseEDRAM(XGSurfaceSize(lrPlan.maTile[0].x2, lrPlan.maTile[0].y2, D3DFMT_LIN_A8R8G8B8,
+        static_cast<D3DMULTISAMPLE_TYPE>(lrPlan.mn32MultiSampleFormat)));
 
     lpAntiAlias->Construct(lpAllocator);
 }
@@ -451,16 +462,16 @@ void BrnRendererMemory::CreateParticleBuffer(rw::IResourceAllocator* lpAllocator
 {
     CgsRenderTarget* lpParticle = new CgsRenderTarget();
 
-    // The half-size extent and the tile count are formed after the allocation and before the colour clear in ARTIST
-    // (0x823F72F0..0x823F7334); the stores run in ARTIST's order (0x823F7354..0x823F73A8).
-    const u32 luWidth  = mu32ScreenWidth  / 2u;
-    const u32 luHeight = mu32ScreenHeight / 2u;
-    const u32 luColourSurfaceTiles =
-        CountEDRAMTiles(luWidth, luHeight, KU_EDRAM_PARTICLE_ROW_ALIGNMENT);
+    // DWARF :1046 / :1047. ARTIST aligns the height to 32 rows (0x823F730C..0x823F7314) and sizes the surface
+    // (0x823F72F0..0x823F7334) before the colour clear; the stores run in ARTIST's order (0x823F7354..).
+    u32 luBufferWidth = mu32ScreenWidth / 2u;
+    u32 luBufferHeight = mu32ScreenHeight / 2u;
+    const u32 luDepthTargetEDRAMBase = XGNextMultiple(luBufferWidth, GPU_EDRAM_TILE_WIDTH_IN_FRAGMENTS) *
+        ((luBufferHeight + KU_EDRAM_PARTICLE_ROW_ALIGNMENT - 1) & ~(KU_EDRAM_PARTICLE_ROW_ALIGNMENT - 1)) * 4 / GPU_EDRAM_TILE_SIZE;
 
     lpParticle->ClearColourTargetInUse();
 
-    lpParticle->SetDimensions(luWidth, luHeight);
+    lpParticle->SetDimensions(luBufferWidth, luBufferHeight);
     lpParticle->SetNumMipMaps(1);
 
     lpParticle->SetUseDepthStencilAsTexture(true);
@@ -474,7 +485,7 @@ void BrnRendererMemory::CreateParticleBuffer(rw::IResourceAllocator* lpAllocator
     lpParticle->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
     lpParticle->SetColourTargetBaseEDRAM(0, 0);
 
-    lpParticle->SetDepthTargetBaseEDRAM(luColourSurfaceTiles);
+    lpParticle->SetDepthTargetBaseEDRAM(luDepthTargetEDRAMBase);
     lpParticle->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
     lpParticle->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
 
@@ -507,109 +518,128 @@ void BrnRendererMemory::CreateSunCoronaBuffer(rw::IResourceAllocator* lpAllocato
 }
 
 // ARTIST 82406A68. The two quincunx booleans are not read by this X360 body.
-void BrnRendererMemory::BlitComposite(CgsGraphics::Im2d& im2d,
-    CgsRenderTarget* sourceBase, CgsRenderTarget* sourceOverlay, bool, bool)
+void BrnRendererMemory::BlitComposite(CgsGraphics::Im2d& lIm2d,
+    CgsRenderTarget* lpInSourceRenderTargetBase, CgsRenderTarget* lpInSourceRenderTargetOverlay, bool, bool)
 {
-    using namespace CgsGraphics;
-    typedef rw::math::vpu::Vector4 Vector4;
-    rw::graphics::postfx::RenderTarget* const base = sourceBase->GetRenderTarget();
-    rw::graphics::postfx::RenderTarget* const overlay = sourceOverlay->GetRenderTarget();
-    const renderengine::TextureState* const baseState = base->maColourTargets[0].mpTextureState;
-    const renderengine::TextureState* const overlayState = overlay->maColourTargets[0].mpTextureState;
-    const Im2dTransform transform = Im2dTransform::GetDefault();
-    im2d.BeginRendering();
-    im2d.SetTransform(transform);
-    im2d.SetState(baseState, 0);
-    im2d.SetState(overlayState, 1);
+    rw::graphics::postfx::RenderTarget* lpSourceRenderTargetBase = lpInSourceRenderTargetBase->GetRenderTarget();        // DWARF :1296
+    rw::graphics::postfx::RenderTarget* lpSourceRenderTargetOverlay = lpInSourceRenderTargetOverlay->GetRenderTarget();  // DWARF :1297
+    CgsGraphics::Im2dTransform lTransform = CgsGraphics::Im2dTransform::GetDefault();           // DWARF :1301
+    const renderengine::TextureState* const lpSourceTextureStateBase =
+        lpSourceRenderTargetBase->maColourTargets[0].mpTextureState;                            // DWARF :1305
+    const renderengine::TextureState* const lpSourceTextureStateOverlay =
+        lpSourceRenderTargetOverlay->maColourTargets[0].mpTextureState;                         // DWARF :1306
+    lIm2d.BeginRendering();
+    lIm2d.SetTransform(lTransform);
+    lIm2d.SetState(lpSourceTextureStateBase, 0);
+    lIm2d.SetState(lpSourceTextureStateOverlay, 1);
+    shadow::Device::SetVertexProgram(mpCompositeBlitVertexProgramBuffer);
+    shadow::Device::SetPixelProgram(mpCompositeBlitPixelProgramBuffer);
 
-    const renderengine::ProgramBufferData* const vertexProgram = mpCompositeBlitVertexProgramBuffer;
-    const renderengine::ProgramBufferData* const pixelProgram = mpCompositeBlitPixelProgramBuffer;
-    shadow::Device::SetVertexProgram(vertexProgram);
-    shadow::Device::SetPixelProgram(pixelProgram);
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                                  // DWARF :1346
+    lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Pos.Set(1.0f, 0.0f);
+    lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
+    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+    lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
 
-    Basic2dColouredTexturedVertex vertices[4] =
-    {
-        { Basic2dColouredVertex::Vector2(0.0f, 0.0f), renderengine::RGBA8(255, 255, 255, 255), Basic2dColouredVertex::Vector2(0.0f, 0.0f) },
-        { Basic2dColouredVertex::Vector2(0.0f, 1.0f), renderengine::RGBA8(255, 255, 255, 255), Basic2dColouredVertex::Vector2(0.0f, 1.0f) },
-        { Basic2dColouredVertex::Vector2(1.0f, 0.0f), renderengine::RGBA8(255, 255, 255, 255), Basic2dColouredVertex::Vector2(1.0f, 0.0f) },
-        { Basic2dColouredVertex::Vector2(1.0f, 1.0f), renderengine::RGBA8(255, 255, 255, 255), Basic2dColouredVertex::Vector2(1.0f, 1.0f) }
-    };
-    Vector4 uvOffsets(0.0f, 0.0f, 0.0f, 0.0f);
-    const Vector4 uvScales(1.0f, 1.0f, 1.0f, 1.0f);
+    rw::math::vpu::Vector4 lUVOffsets = rw::math::vpu::GetVector4_Zero();                       // DWARF :1359
+    rw::math::vpu::Vector4 lUVScales = rw::math::vpu::GetVector4_One();                         // DWARF :1360
     if (gBlitHalfPixelOffset82F2423E)
     {
-        uvOffsets.SetX((1.0f / static_cast<f32>(base->muWidth)) * 0.5f);
-        uvOffsets.SetY((1.0f / static_cast<f32>(base->muHeight)) * 0.5f);
-        uvOffsets.SetZ((1.0f / static_cast<f32>(overlay->muWidth)) * 0.5f);
-        uvOffsets.SetW((1.0f / static_cast<f32>(overlay->muHeight)) * 0.5f);
+        // X360 only: one offset vector per target, inserted lane by lane (0x82406C14..0x82406D00).
+        const rw::math::vpu::Vector4 lHalfPixelOffsetBase = lpSourceRenderTargetBase->GetHalfPixelOffset();
+        const rw::math::vpu::Vector4 lHalfPixelOffsetOverlay = lpSourceRenderTargetOverlay->GetHalfPixelOffset();
+        lUVOffsets.SetX(lHalfPixelOffsetBase.GetX());
+        lUVOffsets.SetY(lHalfPixelOffsetBase.GetY());
+        lUVOffsets.SetZ(lHalfPixelOffsetOverlay.GetX());
+        lUVOffsets.SetW(lHalfPixelOffsetOverlay.GetY());
     }
 
-    renderengine::ProgramVariableHandle offsetsHandle;
-    renderengine::ProgramVariableHandle scalesHandle;
+    renderengine::ProgramVariableHandle lUVOffsetsHandle;                                       // DWARF :1391
     renderengine::ProgramBuffer::GetVariableHandleByName(mpCompositeBlitVertexProgramBuffer,
-        reinterpret_cast<const u8*>("gUVOffsets"), &offsetsHandle);
+        reinterpret_cast<const u8*>("gUVOffsets"), &lUVOffsetsHandle);
+    renderengine::ProgramVariableHandle lUVScaleHandle;                                         // DWARF :1394
     renderengine::ProgramBuffer::GetVariableHandleByName(mpCompositeBlitVertexProgramBuffer,
-        reinterpret_cast<const u8*>("gUVScales"), &scalesHandle);
-    renderengine::FloatShaderStateIterator iterator;
-    renderengine::Device::BeginShaderStates(offsetsHandle, iterator);
-    *iterator.m_dest++ = uvOffsets;
-    renderengine::Device::BeginShaderStates(scalesHandle, iterator);
-    *iterator.m_dest++ = uvScales;
+        reinterpret_cast<const u8*>("gUVScales"), &lUVScaleHandle);
+    renderengine::FloatShaderStateIterator lShaderStateIterator;                                // DWARF :1398
+    renderengine::Device::BeginShaderStates(lUVOffsetsHandle, lShaderStateIterator);
+    lShaderStateIterator.Write(lUVOffsets);
+    ++lShaderStateIterator.m_dest;
+    renderengine::Device::BeginShaderStates(lUVScaleHandle, lShaderStateIterator);
+    lShaderStateIterator.Write(lUVScales);
+    ++lShaderStateIterator.m_dest;
 
-    const f32 inverseWidth = 1.0f / static_cast<f32>(base->muWidth);
-    const f32 inverseHeight = 1.0f / static_cast<f32>(base->muHeight);
-    const Vector4 quincunxOffsets(
-        0.166f * inverseWidth, -0.166f * inverseHeight,
-        0.0f * inverseWidth, 0.0f * inverseHeight
-    );
-    renderengine::ProgramVariableHandle quincunxHandle;
+    rw::math::vpu::Vector4 lQuincunxOffsets(0.166f, -0.166f, 0.0f, 0.0f);                       // DWARF :1431; 0x820479C8 / 0x820479C4
+    rw::math::vpu::Vector4 lTexelSize(1.0f / static_cast<f32>(lpSourceRenderTargetBase->muWidth),
+        1.0f / static_cast<f32>(lpSourceRenderTargetBase->muHeight), 0.0f, 0.0f);               // DWARF :1440
+    lTexelSize.SetZ(lTexelSize.GetX());
+    lTexelSize.SetW(lTexelSize.GetY());
+    lQuincunxOffsets *= lTexelSize;
+    renderengine::ProgramVariableHandle lQuincunxOffsetsHandle;                                 // DWARF :1446
     renderengine::ProgramBuffer::GetVariableHandleByName(mpCompositeBlitPixelProgramBuffer,
-        reinterpret_cast<const u8*>("gQuincunxOffsets"), &quincunxHandle);
-    renderengine::Device::BeginShaderStates(quincunxHandle, iterator);
-    *iterator.m_dest = quincunxOffsets;
+        reinterpret_cast<const u8*>("gQuincunxOffsets"), &lQuincunxOffsetsHandle);
+    renderengine::Device::BeginShaderStates(lQuincunxOffsetsHandle, lShaderStateIterator);
+    lShaderStateIterator.Write(lQuincunxOffsets);
 
-    im2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), vertices, 4);
-    im2d.EndRendering();
+    const renderengine::RGBA8 lWhite(255, 255, 255, 255);                                       // DWARF :1460
+    lVertexList[0].mv4Colour = lWhite;
+    lVertexList[1].mv4Colour = lWhite;
+    lVertexList[2].mv4Colour = lWhite;
+    lVertexList[3].mv4Colour = lWhite;
+    lIm2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
+    lIm2d.EndRendering();
     shadow::Device::ResetShadowing();
 }
 
 // ARTIST 82406EA8. Reinitializes the shared blit sampler for the live depth texture.
-void BrnRendererMemory::BlitDepth(CgsGraphics::Im2d& im2d, CgsRenderTarget* source)
+void BrnRendererMemory::BlitDepth(CgsGraphics::Im2d& lIm2d, CgsRenderTarget* lpInSourceRenderTarget)
 {
-    using namespace CgsGraphics;
-    rw::graphics::postfx::RenderTarget* const target = source->GetRenderTarget();
+    rw::graphics::postfx::RenderTarget* lpSourceRenderTarget = lpInSourceRenderTarget->GetRenderTarget();  // DWARF :1485
     D3DDevice_SetShaderGPRAllocation(::gpD3DDevice, 0, 64, 64);
-    const Im2dTransform transform = Im2dTransform::GetDefault();
-    im2d.BeginRendering();
-    im2d.SetTransform(transform);
 
-    renderengine::TextureState::Parameters parameters;
-    parameters.muMagFilter = 0;
-    parameters.muMinFilter = 0;
-    parameters.mpTexture = target->mDepthTarget.mpTexture;
-    mpBlitTextureState = renderengine::TextureState::Initialize(mBlitTextureStateResource, parameters);
-    im2d.SetState(mpBlitTextureState);
-    const renderengine::ProgramBufferData* const vertexProgram = mpDepthBlitVertexProgramBuffer;
-    const renderengine::ProgramBufferData* const pixelProgram = mpDepthBlitPixelProgramBuffer;
-    shadow::Device::SetVertexProgram(vertexProgram);
-    shadow::Device::SetPixelProgram(pixelProgram);
-
-    f32 offsetX = 0.0f;
-    f32 offsetY = 0.0f;
-    if (gBlitHalfPixelOffset82F2423E)
+    CgsGraphics::Im2dTransform lTransform = CgsGraphics::Im2dTransform::GetDefault();           // DWARF :1498
+    lIm2d.BeginRendering();
+    lIm2d.SetTransform(lTransform);
     {
-        offsetX = (1.0f / static_cast<f32>(target->muWidth)) * 0.5f;
-        offsetY = (1.0f / static_cast<f32>(target->muHeight)) * 0.5f;
+        renderengine::TextureState::Parameters lBlitTextureStateParams;                         // DWARF :1506
+        lBlitTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
+        lBlitTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
+        lBlitTextureStateParams.SetTexture(lpSourceRenderTarget->mDepthTarget.mpTexture);
+        mpBlitTextureState = renderengine::TextureState::Initialize(mBlitTextureStateResource, lBlitTextureStateParams);
+        lIm2d.SetState(mpBlitTextureState);
     }
-    Basic2dColouredTexturedVertex vertices[4] =
+    shadow::Device::SetVertexProgram(mpDepthBlitVertexProgramBuffer);
+    shadow::Device::SetPixelProgram(mpDepthBlitPixelProgramBuffer);
+
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                                  // DWARF :1514
+    lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Pos.Set(1.0f, 1.0f);
+    lVertexList[3].mv2Pos.Set(1.0f, 0.0f);
     {
-        { Basic2dColouredVertex::Vector2(0.0f, 0.0f), renderengine::RGBA8(255, 255, 255, 255), Basic2dColouredVertex::Vector2(offsetX, offsetY) },
-        { Basic2dColouredVertex::Vector2(0.0f, 1.0f), renderengine::RGBA8(255, 255, 255, 255), Basic2dColouredVertex::Vector2(offsetX, offsetY + 1.0f) },
-        { Basic2dColouredVertex::Vector2(1.0f, 1.0f), renderengine::RGBA8(255, 255, 255, 255), Basic2dColouredVertex::Vector2(offsetX + 1.0f, offsetY + 1.0f) },
-        { Basic2dColouredVertex::Vector2(1.0f, 0.0f), renderengine::RGBA8(255, 255, 255, 255), Basic2dColouredVertex::Vector2(offsetX + 1.0f, offsetY) }
-    };
-    im2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_RECTLIST), vertices, 3);
-    im2d.EndRendering();
+        f32 lOffsetX = 0.0f;                                                                    // DWARF :1524 / :1525
+        f32 lOffsetY = 0.0f;
+        if (gBlitHalfPixelOffset82F2423E)
+        {
+            // X360 only: one offset vector, 0x82407080..0x824070F8 (DWARF's name for it in the post effect code).
+            const rw::math::vpu::Vector4 lHalfPixelOffset4 = lpSourceRenderTarget->GetHalfPixelOffset();
+            lOffsetX = lHalfPixelOffset4.GetX();
+            lOffsetY = lHalfPixelOffset4.GetY();
+        }
+        lVertexList[0].mv2Tex0UV.Set(lOffsetX, lOffsetY);
+        lVertexList[1].mv2Tex0UV.Set(lOffsetX, lOffsetY + 1.0f);
+        lVertexList[2].mv2Tex0UV.Set(lOffsetX + 1.0f, lOffsetY + 1.0f);
+        lVertexList[3].mv2Tex0UV.Set(lOffsetX + 1.0f, lOffsetY);
+    }
+    lVertexList[0].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+    lVertexList[1].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+    lVertexList[2].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+    lVertexList[3].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+    lIm2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_RECTLIST), lVertexList, 3);
+    lIm2d.EndRendering();
     D3DDevice_SetShaderGPRAllocation(::gpD3DDevice, 0, 0, 0);
     shadow::Device::ResetShadowing();
 }

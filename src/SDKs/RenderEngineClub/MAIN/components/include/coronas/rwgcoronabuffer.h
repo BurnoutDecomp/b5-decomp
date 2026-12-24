@@ -16,6 +16,13 @@ public:
 
     struct Iterator
     {
+        // DWARF rwgcoronabuffer.h:21, header-inline: ARTIST expands both writes of BrnCoronaManager::Construct
+        // (0x823FCF7C..0x823FCFD4, a 64-byte record copy and the index step).
+        void Write(const Corona& lrCorona)
+        {
+            mpData[muIndex] = lrCorona;
+            ++muIndex;
+        }
         // ARTIST823F3350: v1/v2/v3, f1, ABGR colour r5, texture r6.
         void Write(Vector3 lvPosition, Vector3 lvDirection, Vector2 lvSize,
                    f32 lfDistance, rw::RGBA lColour, s32 liTextureID);

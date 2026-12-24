@@ -74,8 +74,13 @@ namespace postfx
             renderengine::BlendMaterialState* m_scatterBlendState;
             State                             m_state;              // rwgpfxb4blur.h:130
 
-            Parameters();                                           // rwgpfxb4blur.h:132
+            void SetAllocator(rw::IResourceAllocator* allocator) { m_allocator = allocator; }
+            void SetBlendState(renderengine::BlendMaterialState* blendState) { m_scatterBlendState = blendState; }
+            Parameters() { m_state = State(); }   // DWARF :132, PS3 line :134; ARTIST 0x8240A2F4..0x8240A324
         };
+
+        static rw::ResourceDescriptor GetResourceDescriptor(const Parameters& parameters);
+        static B4Blur* Initialize(const rw::Resource& resource, const Parameters& parameters);
 
         // X360 0x823FE9C8 -- construct the B4 blur into `this` from its parameter block.
         // ⚠ WAS `B4Blur(rw::IResourceAllocator**)`. The DWARF (rwgpfxb4blur.h:196) and the asm agree

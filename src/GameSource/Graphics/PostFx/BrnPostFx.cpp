@@ -20,178 +20,72 @@ BrnPostFx msPostFx;
 
 // ARTIST 82407FC8.
 BrnPostFx::BrnPostFx()
-    : m_blendJob(0) // EA::Jobs::Job::Job(&m_blendJob, 0): the unnamed tint-blend job
+    : m_enabledFx(0)
+    , m_deviceRt(0)
+    , m_renderTarget(0)
+    , m_pfxDof(0)
+    , m_pfxVignette(0)
+    , m_pfxB4Blur(0)
+    , m_processTint(false)
+    , m_currentTintBuffer(0)
+    , m_blendJob(0)
 {
-
-    m_enabledFx = 0;
-
-    m_vignetteState.m_gradientScalars.mV.x = 0.0f;
-    m_vignetteState.m_gradientScalars.mV.y = 0.0f;
-    m_vignetteState.m_gradientScalars.mV.z = 0.0f;
-    m_vignetteState.m_gradientScalars.mV.w = 0.0f;
-    m_vignetteState.m_innerColour.mV.x = 1.0f;
-    m_vignetteState.m_innerColour.mV.y = 1.0f;
-    m_vignetteState.m_innerColour.mV.z = 1.0f;
-    m_vignetteState.m_innerColour.mV.w = 1.0f;
-    m_vignetteState.m_outerColour.mV.x = 1.0f;
-    m_vignetteState.m_outerColour.mV.y = 1.0f;
-    m_vignetteState.m_outerColour.mV.z = 1.0f;
-    m_vignetteState.m_outerColour.mV.w = 1.0f;
-    m_vignetteState.m_centerScale.mV.x = 0.5f;
-    m_vignetteState.m_centerScale.mV.y = 0.5f;
-    m_vignetteState.m_centerScale.mV.z = 1.0f;
-    m_vignetteState.m_centerScale.mV.w = 1.0f;
-
-    m_dofState.m_focalPlanes[0] = 0.1f;
-    m_dofState.m_focalPlanes[1] = 10.0f;
-    m_dofState.m_focalPlanes[2] = 100.0f;
-    m_dofState.m_focalPlanes[3] = 1000.0f;
-    m_dofState.m_projNearPlane = 0.1f;
-    m_dofState.m_projFarPlane = 1000.0f;
-    m_dofState.m_dofAmount = 1.0f;
-    m_dofState.m_blurRadius = 4.5f;
-
-    m_deviceRt = 0;
-    m_mainRt = 0;
-    m_renderTarget = 0;
-    m_frameRt = 0;
-    m_bloomDsRt = 0;
-    m_depthOfFieldRt = 0;
-
-    m_pfxDof = 0;
-    m_pfxVignette = 0;
-    m_pfxTint[0] = 0;
-    m_pfxTint[1] = 0;
-    m_pfxB4Blur = 0;
-
-    m_processTint = false;
-    m_currentTintBuffer = 0;
-}
-
-namespace
-{
-    rw::Resource AllocatePostFxResource(rw::IResourceAllocator* lpAllocator,
-                                        u32 lu32Size, u32 lu32Alignment)
+    for (uint32_t i = 0; i < KU_POST_FX_NUM_TINT_BUFFERS; ++i)      // DWARF :87
     {
-        rw::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = lu32Size;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = lu32Alignment;
-        for (u32 luEntry = 1u; luEntry < rw::KU_RESOURCE_LANE_COUNT; ++luEntry)
-        {
-            lDescriptor.m_baseResourceDescriptors[luEntry].m_size      = 0u;
-            lDescriptor.m_baseResourceDescriptors[luEntry].m_alignment = 1u;
-        }
-        return lpAllocator->DoAllocate(lDescriptor, 0);
+        m_pfxTint[i] = 0;
     }
-
-    const f32 KF_DOF_FOCAL_PLANE_0 = 0.1f;     // flt_82004014 (lfs @0x8240A04C, stfs @0x8240A054)
-    const f32 KF_DOF_FOCAL_PLANE_1 = 10.0f;    // flt_82004A20 (lfs @0x8240A05C, stfs @0x8240A064)
-    const f32 KF_DOF_FOCAL_PLANE_2 = 100.0f;   // flt_820049E0 (lfs @0x8240A068, stfs @0x8240A070)
-    const f32 KF_DOF_FOCAL_PLANE_3 = 1000.0f;  // flt_82009E10 (lfs @0x8240A074, stfs @0x8240A078)
-    const f32 KF_DOF_PROJ_NEAR     = 0.1f;     // flt_82004014 again (stfs @0x8240A058)
-    const f32 KF_DOF_PROJ_FAR      = 1000.0f;  // flt_82009E10 again (stfs @0x8240A080)
-    const f32 KF_DOF_AMOUNT        = 1.0f;     // flt_82001C98 (lfs @0x8240A084, stfs @0x8240A08C)
-    const f32 KF_DOF_BLUR_RADIUS   = 4.5f;     // flt_820139F0 (lfs @0x8240A090, stfs @0x8240A094)
-
-    const u32 KU_TINT_LOOKUP_SIZE = 32u;
-
-    const s32 KI_TINT_BLEND_JOB_CODE_SIZE = 0;
 }
 
 // ARTIST 82409F80.
 void BrnPostFx::Construct(rw::IResourceAllocator* lpAllocator)
 {
-    mnActiveLayerBitMask = 0u;
-    mnActiveLayerCount   = 0u;
-    m_enabledFx          = 0u;
+    using namespace rw::graphics::postfx;
 
-    rw::graphics::postfx::PfxHelper::Parameters lHelperParameters;
-    lHelperParameters.allocator = lpAllocator;
+    mnActiveLayerBitMask = 0;
+    mnActiveLayerCount = 0;
+    m_enabledFx = 0;
+
+    rw::ResourceDescriptor resDesc;                                                     // DWARF :116
+
+    PfxHelper::Parameters helperParams;                                                 // DWARF :119
+    helperParams.allocator = lpAllocator;
+    resDesc = PfxHelper::GetResourceDescriptor(helperParams);
+    PfxHelper::Initialize(lpAllocator->Allocate(resDesc, 0), helperParams);
+
+    DepthOfField::Parameters dofParams;                                                 // DWARF :125
+    resDesc = DepthOfField::GetResourceDescriptor(dofParams);
+    m_pfxDof = DepthOfField::Initialize(lpAllocator->Allocate(resDesc, 0), dofParams);
+
+    Vignette::Parameters vignetteParams;                                                // DWARF :132
+    vignetteParams.SetAllocator(lpAllocator);
+    resDesc = Vignette::GetResourceDescriptor(vignetteParams);
+    m_pfxVignette = Vignette::Initialize(lpAllocator->Allocate(resDesc, 0), vignetteParams);
+
+    Tint::SetBlendState(gpPfxHelper->GetOpaqueBlendState());
+    Tint::InitializePixelProgram(lpAllocator);
+
+    Tint::Parameters tintParams;                                                        // DWARF :143
+    tintParams.muSize = 32;
+    tintParams.mpAllocator = lpAllocator;
+    resDesc = Tint::GetResourceDescriptor(tintParams);
+    for (uint32_t i = 0; i < KU_POST_FX_NUM_TINT_BUFFERS; ++i)                          // DWARF :147
     {
-        const rw::Resource lHelperResource = AllocatePostFxResource(
-            lpAllocator,
-            static_cast<u32>(sizeof(rw::graphics::postfx::PfxHelper)),   // X360: 0x50
-            0x10u);
-        if (lHelperResource.m_baseResources[0] != 0)
-        {
-            new (lHelperResource.m_baseResources[0])
-                rw::graphics::postfx::PfxHelper(lHelperParameters);
-        }
-    }
-
-    rw::graphics::postfx::DepthOfField::Parameters lDofParameters;
-    lDofParameters.m_state.m_focalPlanes[0] = KF_DOF_FOCAL_PLANE_0;
-    lDofParameters.m_state.m_focalPlanes[1] = KF_DOF_FOCAL_PLANE_1;
-    lDofParameters.m_state.m_focalPlanes[2] = KF_DOF_FOCAL_PLANE_2;
-    lDofParameters.m_state.m_focalPlanes[3] = KF_DOF_FOCAL_PLANE_3;
-    lDofParameters.m_state.m_projNearPlane  = KF_DOF_PROJ_NEAR;
-    lDofParameters.m_state.m_projFarPlane   = KF_DOF_PROJ_FAR;
-    lDofParameters.m_state.m_dofAmount      = KF_DOF_AMOUNT;
-    lDofParameters.m_state.m_blurRadius     = KF_DOF_BLUR_RADIUS;
-    {
-        const rw::Resource lDofResource = AllocatePostFxResource(
-            lpAllocator,
-            static_cast<u32>(sizeof(rw::graphics::postfx::DepthOfField)),   // X360: 0x30
-            0x10u);
-        m_pfxDof = (lDofResource.m_baseResources[0] != 0)
-            ? new (lDofResource.m_baseResources[0])
-                  rw::graphics::postfx::DepthOfField(lDofParameters)
-            : 0;
-    }
-
-    rw::graphics::postfx::Vignette::Parameters lVignetteParameters;
-    lVignetteParameters.m_allocator = lpAllocator;
-    {
-        const rw::Resource lVignetteResource = AllocatePostFxResource(
-            lpAllocator,
-            static_cast<u32>(sizeof(rw::graphics::postfx::Vignette)),   // X360: 0xD0
-            0x10u);
-        m_pfxVignette = (lVignetteResource.m_baseResources[0] != 0)
-            ? new (lVignetteResource.m_baseResources[0])
-                  rw::graphics::postfx::Vignette(lVignetteParameters)
-            : 0;
-    }
-
-    rw::graphics::postfx::Tint::InitializePixelProgram(lpAllocator);
-
-    rw::graphics::postfx::Tint::Parameters lTintParameters;
-    lTintParameters.muSize      = KU_TINT_LOOKUP_SIZE;
-    lTintParameters.mpAllocator = lpAllocator;
-    for (u32 luTint = 0u; luTint < KU_POST_FX_NUM_TINT_BUFFERS; ++luTint)
-    {
-        const rw::Resource lTintResource = AllocatePostFxResource(
-            lpAllocator,
-            static_cast<u32>(sizeof(rw::graphics::postfx::Tint)),   // X360: 0x100
-            0x80u);
-        m_pfxTint[luTint] = rw::graphics::postfx::Tint::Initialize(lTintResource, lTintParameters);
+        m_pfxTint[i] = Tint::Initialize(lpAllocator->Allocate(resDesc, 0), tintParams);
     }
 
     m_blendJob.Clear();
-    m_blendJob.GetEntryPoint().SetCode(static_cast<EA::Jobs::JobEnvironment>(0),
-                                       reinterpret_cast<const void*>(&TintBlendEntry),
-                                       KI_TINT_BLEND_JOB_CODE_SIZE);
+    m_blendJob.GetEntryPoint().SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL, reinterpret_cast<const void*>(&TintBlendEntry), 0);
     m_blendJob.GetEntryPoint().SetName("TintBlend");
 
-    rw::graphics::postfx::B4Blur::Parameters lB4BlurParameters;
-    lB4BlurParameters.m_allocator         = lpAllocator;
-    lB4BlurParameters.m_scatterBlendState =
-        CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_TRANSPARENT_MODULATE_NO_ALPHA_TEST_DEST_RGBA);
-    lB4BlurParameters.m_state             = rw::graphics::postfx::B4Blur::State();
-    {
-        const rw::Resource lB4BlurResource = AllocatePostFxResource(
-            lpAllocator,
-            static_cast<u32>(sizeof(rw::graphics::postfx::B4Blur)),   // X360: 0x130
-            0x10u);
-        m_pfxB4Blur = (lB4BlurResource.m_baseResources[0] != 0)
-            ? new (lB4BlurResource.m_baseResources[0])
-                  rw::graphics::postfx::B4Blur(lB4BlurParameters)
-            : 0;
-    }
+    B4Blur::Parameters b4blurParams;                                                    // DWARF :158
+    b4blurParams.SetAllocator(lpAllocator);
+    b4blurParams.SetBlendState(
+        CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_TRANSPARENT_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
+    resDesc = B4Blur::GetResourceDescriptor(b4blurParams);
+    m_pfxB4Blur = B4Blur::Initialize(lpAllocator->Allocate(resDesc, 0), b4blurParams);
 
-    mnActiveLayerCount = 1u;
-
+    mnActiveLayerCount = 1;
     mMotionBlurState.Construct();
-
     mPostFxShader.Construct(lpAllocator);
     mpAllocator = lpAllocator;
     mBloom.Construct(lpAllocator);
@@ -200,22 +94,16 @@ void BrnPostFx::Construct(rw::IResourceAllocator* lpAllocator)
 // ARTIST 82408138.
 void BrnPostFx::Destruct()
 {
-    for (u32 luTint = 0u; luTint < KU_POST_FX_NUM_TINT_BUFFERS; ++luTint)
+    for (uint32_t i = 0; i < KU_POST_FX_NUM_TINT_BUFFERS; ++i)                          // DWARF :232
     {
-        if (m_pfxTint[luTint] != 0)
-            m_pfxTint[luTint]->Release();
+        m_pfxTint[i]->Release();
     }
+    m_pfxDof->Release();
+    m_pfxVignette->Release();
+    rw::graphics::postfx::gpPfxHelper->Release();
 
-    if (m_pfxDof != 0)
-        m_pfxDof->Release();
-
-    if (m_pfxVignette != 0)
-        m_pfxVignette->Release();
-    if (rw::graphics::postfx::gpPfxHelper != 0)
-        rw::graphics::postfx::gpPfxHelper->Release();
-
-    mPostFxShader.Destruct(mpAllocator);
-
+    rw::IResourceAllocator* const lpAllocator = mpAllocator;                            // DWARF :240
+    mPostFxShader.Destruct(lpAllocator);
     mBloom.Destruct();
 }
 
@@ -242,17 +130,8 @@ void BrnPostFx::PrepareDownSampleBuffers(BrnRendererMemory& lrAllocatedMemory,
     }
 }
 
-namespace
-{
-    const f32 KF_POST_FX_HALF_TEXEL = 0.5f;
-
-    const f32 KF_POST_FX_ONE = 1.0f;
-
-    const f32 KF_POST_FX_ZERO = 0.0f;
-}
-
 // ARTIST 8240A468.
-void BrnPostFx::Render(BrnRendererMemory& lrAllocatedMemory,
+void BrnPostFx::Render(BrnRendererMemory& lAllocatedMemory,
                        rw::graphics::postfx::RenderTarget* lpSourceRenderTarget,
                        rw::graphics::postfx::RenderTarget* lpDestinationRenderTarget,
                        rw::math::vpu::Vector4 lTintColour,
@@ -267,74 +146,57 @@ void BrnPostFx::Render(BrnRendererMemory& lrAllocatedMemory,
         EndTintBlend();
     }
 
-    if (mnActiveLayerCount == 0u)
+    if (mnActiveLayerCount != 0)
     {
-        return;
+        shadow::Device::SetState(
+            CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
+        shadow::Device::SetState(
+            CgsRasterizerStateFactory::GetState(E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
+
+        PrepareDownSampleBuffers(lAllocatedMemory, lpSourceRenderTarget, lfWhiteLevel);
+
+        // DWARF :374..:393.
+        renderengine::Texture* const lpDefaultSourceTexture = lpSourceRenderTarget->GetTexture(0);
+        renderengine::Texture* const lpSourceTexture =
+            lpOverrideSourceTexture ? lpOverrideSourceTexture : lpDefaultSourceTexture;
+        renderengine::Texture* const lpBloomTexture =
+            lAllocatedMemory.GetBloomBuffer()->GetRenderTarget()->GetTexture(0);
+        renderengine::Texture* const lpDofTexture =
+            lAllocatedMemory.GetDepthOfFieldBuffer()->GetRenderTarget()->GetTexture(0);
+        const renderengine::TextureState* const lp3dTintTexture = m_pfxTint[m_currentTintBuffer]->GetTextureState();
+        renderengine::TextureState* const lpDepthStencilTexture =
+            lAllocatedMemory.GetDownSampleBuffer()->GetRenderTarget()->GetDepthStencilTextureState();
+        const rw::math::vpu::Vector4 lHalfPixelOffset4 = lpSourceRenderTarget->GetHalfPixelOffset();
+        const rw::math::vpu::Vector2 lHalfPixelOffset(lHalfPixelOffset4.GetX(), lHalfPixelOffset4.GetY());
+        const bool lbInCalibrationScreen = (lpOverrideSourceTexture != 0);
+        const bool lbEnablePostFx = !lbInCalibrationScreen;
+        const bool lbBilinearSource = lbInCalibrationScreen;
+        const f32 lfAdjustedWhiteLevel = lbInCalibrationScreen ? 1.0f : lfWhiteLevel;
+
+        lpDestinationRenderTarget->Begin(0);
+        mPostFxShader.Render(lfAdjustedWhiteLevel,
+                             mBloomData,
+                             m_vignetteState,
+                             m_dofState,
+                             mMotionBlurState,
+                             lTintColour,
+                             lfBrightness,
+                             lfContrast,
+                             lbEnablePostFx && ((m_enabledFx & E_FX_DEPTH_OF_FIELD) != 0),
+                             lbEnablePostFx && ((m_enabledFx & E_FX_BLOOM) != 0),
+                             lbEnablePostFx && ((m_enabledFx & E_FX_TINT) != 0),
+                             lbEnablePostFx && ((m_enabledFx & E_FX_VIGNETTE) != 0),
+                             lbEnablePostFx && lbMotionBlurEnabled,
+                             lpSourceTexture,
+                             lpBloomTexture,
+                             lpDofTexture,
+                             lp3dTintTexture,
+                             lpDepthStencilTexture,
+                             lHalfPixelOffset,
+                             lfAspectCorrection,
+                             lbBilinearSource);
+        lpDestinationRenderTarget->Resolve(true, true);
     }
-
-    shadow::Device::SetState(
-        CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZOFF_ZALL_ZWRITEOFF));
-    shadow::Device::SetState(
-        CgsRasterizerStateFactory::GetState(E_FACTORY_RASTERIZER_STATE_SCISSOR_CULL_MODE_NONE));
-
-    PrepareDownSampleBuffers(lrAllocatedMemory, lpSourceRenderTarget, lfWhiteLevel);
-
-    const bool lbOverrideSource = (lpOverrideSourceTexture != 0);
-    renderengine::Texture* const lpSourceTexture =
-        lbOverrideSource ? lpOverrideSourceTexture : lpSourceRenderTarget->GetTexture(0u);
-
-    const f32 lfInverseWidth  = KF_POST_FX_ONE / static_cast<f32>(lpSourceRenderTarget->muWidth);
-    const f32 lfInverseHeight = KF_POST_FX_ONE / static_cast<f32>(lpSourceRenderTarget->muHeight);
-
-    rw::math::vpu::Vector2 lHalfTexelOffset;
-    lHalfTexelOffset.mV.x = KF_POST_FX_HALF_TEXEL * lfInverseWidth;
-    lHalfTexelOffset.mV.y = KF_POST_FX_HALF_TEXEL * lfInverseHeight;
-    lHalfTexelOffset.mV.z = lHalfTexelOffset.mV.x;
-    lHalfTexelOffset.mV.w = lHalfTexelOffset.mV.x;
-
-    renderengine::Texture* const lpBloomTexture =
-        lrAllocatedMemory.GetBloomBuffer()->GetRenderTarget()->GetTexture(0u);
-    renderengine::Texture* const lpDepthOfFieldTexture =
-        lrAllocatedMemory.GetDepthOfFieldBuffer()->GetRenderTarget()->GetTexture(0u);
-    const renderengine::TextureState* const lpSourceTextureState =
-        lrAllocatedMemory.GetDownSampleBuffer()->GetRenderTarget()->mDepthTarget.mpTextureState;
-    const renderengine::TextureState* const lpTintTextureState =
-        m_pfxTint[m_currentTintBuffer]->GetTextureState();
-
-    const f32 lfCompositeWhiteLevel = lbOverrideSource ? KF_POST_FX_ONE : lfWhiteLevel;
-
-    lpDestinationRenderTarget->Begin(0u);
-
-    const bool lbEffectsAllowed = !lbOverrideSource;
-    const bool lbDepthOfField = lbEffectsAllowed && ((m_enabledFx & E_FX_DEPTH_OF_FIELD) != 0u);
-    const bool lbBloom        = lbEffectsAllowed && ((m_enabledFx & E_FX_BLOOM)          != 0u);
-    const bool lbTint         = lbEffectsAllowed && ((m_enabledFx & E_FX_TINT)           != 0u);
-    const bool lbVignette     = lbEffectsAllowed && ((m_enabledFx & E_FX_VIGNETTE)       != 0u);
-    const bool lbMotionBlur   = lbEffectsAllowed && lbMotionBlurEnabled;
-
-    mPostFxShader.Render(lfCompositeWhiteLevel,
-                         mBloomData,
-                         m_vignetteState,
-                         m_dofState,
-                         mMotionBlurState,
-                         lTintColour,
-                         lfBrightness,
-                         lfContrast,
-                         lbDepthOfField,
-                         lbBloom,
-                         lbTint,
-                         lbVignette,
-                         lbMotionBlur,
-                         lpSourceTexture,
-                         lpBloomTexture,
-                         lpDepthOfFieldTexture,
-                         lpTintTextureState,
-                         lpSourceTextureState,
-                         lHalfTexelOffset,
-                         lfAspectCorrection,
-                         lbOverrideSource);
-
-    lpDestinationRenderTarget->Resolve(true, true);
 }
 
 // ARTIST 823F8380: fill the fixed-up source pointers, then submit the native job.
@@ -372,7 +234,7 @@ void BrnPostFx::BeginTintBlend()
     CGS_ASSERT_AT(m_numCubesToBlend <= 5u,
                "m_numCubesToBlend <= 5", CGS_ARTIST_FILE, 266);   // ARTIST 0x823F8430
 
-    lrBlendParameters.factor[5] = KF_POST_FX_ZERO;   // stfs flt_82001CC0, 0x40(r29)
+    lrBlendParameters.factor[5] = 0.0f;   // stfs flt_82001CC0, 0x40(r29)
 
     m_blendJob.SetData(&lrBlendParameters,
                        sizeof(rw::graphics::postfx::TintBlendParameters));   // X360: 128

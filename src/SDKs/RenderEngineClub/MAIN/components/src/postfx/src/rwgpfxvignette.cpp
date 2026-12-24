@@ -1,3 +1,4 @@
+#include <new>
 #include "types.hpp"
 
 #include <cmath>     // pow -- the vignette sharpness gradient (X360: a call to the CRT pow)
@@ -130,6 +131,17 @@ namespace graphics
 {
 namespace postfx
 {
+    // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
+    rw::ResourceDescriptor Vignette::GetResourceDescriptor(const Parameters&)
+    {
+        return rw::ResourceDescriptor(sizeof(Vignette), 0x10);
+    }
+
+    Vignette* Vignette::Initialize(const rw::Resource& resource, const Parameters& parameters)
+    {
+        return new (resource.GetMemoryResource()) Vignette(parameters);
+    }
+
     // Allocate a render-state resource through an allocator and copy the carved handle in (the X360
     // vtable+0x10 DoAllocate call + the 5-word copy loop; modelled as a single rw::Resource by value).
     static rw::Resource AllocateStateResource(rw::IResourceAllocator* lpAllocator,

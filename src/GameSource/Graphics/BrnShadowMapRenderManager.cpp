@@ -95,90 +95,63 @@ void BrnGraphics::ShadowMapRenderManager::BeginRenderShadowMap(s32 liIndex, bool
 {
     if (BrnGraphics::gbCombinedShadowMapViewport)
     {
-        CgsRenderTarget* lpShadowBuffer = lpAllocatedRenderTargets->GetShadowMapBuffer(0);
-        CGS_ASSERT_AT(lpShadowBuffer != 0, "lpAllocatedRenderTargets->GetShadowMapBuffer(0)", CGS_ARTIST_UNITY_BRNSHADOWMAPRENDERMANAGER_CPP_FILE, 108);
-        CGS_ASSERT_AT(lpShadowBuffer->GetRenderTarget() != 0,
-                   "lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetRenderTarget()", CGS_ARTIST_UNITY_BRNSHADOWMAPRENDERMANAGER_CPP_FILE, 109);
+        CGS_ASSERT_AT(lpAllocatedRenderTargets->GetShadowMapBuffer(0),
+            "lpAllocatedRenderTargets->GetShadowMapBuffer(0)", CGS_ARTIST_UNITY_BRNSHADOWMAPRENDERMANAGER_CPP_FILE, 108);
+        CGS_ASSERT_AT(lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetRenderTarget(),
+            "lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetRenderTarget()", CGS_ARTIST_UNITY_BRNSHADOWMAPRENDERMANAGER_CPP_FILE, 109);
 
-        if (lpShadowBuffer->GetNumSections() > 1)
+        if (lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetNumSections() > 1)
         {
-            // Multi-section combined target: bind the whole target (section == liIndex) and use the
-            // full extent as the viewport/scissor.
-            lpShadowBuffer->SetRenderTargetState(static_cast<u32>(liIndex));
+            lpAllocatedRenderTargets->GetShadowMapBuffer(0)->SetRenderTargetState(liIndex);
             shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
                 E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZLEQ_ZWRITEON));
 
-            const u32 luWidth  = lpShadowBuffer->GetWidth();
-            const u32 luHeight = lpShadowBuffer->GetHeight();
-
-            D3DVIEWPORTF9 lViewport;
-            lViewport.X      = 0.0f;
-            lViewport.Y      = 0.0f;
-            lViewport.Width  = static_cast<f32>(luWidth);
-            lViewport.Height = static_cast<f32>(luHeight);
-            lViewport.MinZ   = 0.0f;
-            lViewport.MaxZ   = 1.0f;
-            lViewport.Flags  = 0;
-            D3DDevice_SetViewportF(gpD3DDevice, &lViewport);
-
-            RECT lScissor;
-            lScissor.left   = 0;
-            lScissor.top    = 0;
-            lScissor.right  = static_cast<s32>(luWidth);
-            lScissor.bottom = static_cast<s32>(luHeight);
-            D3DDevice_SetScissorRect(gpD3DDevice, &lScissor);
+            uint32_t luShadowMapWidth = lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetWidth();        // DWARF :119
+            uint32_t luShadowMapHeight = lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetHeight();      // DWARF :120
+            renderengine::ViewportParameters lViewportParams;
+            lViewportParams.SetRectangle(0, 0, luShadowMapWidth, luShadowMapHeight);
+            D3DDevice_SetViewportF(gpD3DDevice, &lViewportParams);
+            renderengine::ScissorRectParameters lScissorParams;
+            lScissorParams.SetRectangle(0, 0, luShadowMapWidth, luShadowMapHeight);
+            D3DDevice_SetScissorRect(gpD3DDevice, &lScissorParams);
         }
         else
         {
-            // Single-section combined target: pack the faces vertically into thirds and view the
-            // liIndex'th band.
-            const u32 luHeight     = lpShadowBuffer->GetHeight();
-            const u32 luWidth      = lpShadowBuffer->GetWidth();
-            const u32 luTileHeight = luHeight / 3u;
-            const u32 luOffsetY    = luTileHeight * static_cast<u32>(liIndex);
+            // The sections stand one above the other in a single surface: section liIndex is one third of its height.
+            uint32_t luShadowMapWidth = lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetWidth();        // DWARF :149
+            uint32_t luShadowMapHeight = lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetHeight() / 3;  // DWARF :150
+            uint32_t luOffsetX = 0;                                                                         // DWARF :151
+            uint32_t luOffsetY = luShadowMapHeight * liIndex;                                               // DWARF :152
 
-            lpShadowBuffer->SetRenderTargetState(0);
+            lpAllocatedRenderTargets->GetShadowMapBuffer(0)->SetRenderTargetState(0);
             shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
                 E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZLEQ_ZWRITEON));
 
-            D3DVIEWPORTF9 lViewport;
-            lViewport.X      = 0.0f;
-            lViewport.Y      = static_cast<f32>(luOffsetY);
-            lViewport.Width  = static_cast<f32>(luWidth);
-            lViewport.Height = static_cast<f32>(luTileHeight);
-            lViewport.MinZ   = 0.0f;
-            lViewport.MaxZ   = 1.0f;
-            lViewport.Flags  = 0;
-            D3DDevice_SetViewportF(gpD3DDevice, &lViewport);
-
-            RECT lScissor;
-            lScissor.left   = 0;
-            lScissor.top    = static_cast<s32>(luOffsetY);
-            lScissor.right  = static_cast<s32>(luWidth);
-            lScissor.bottom = static_cast<s32>(luOffsetY + luTileHeight);
-            D3DDevice_SetScissorRect(gpD3DDevice, &lScissor);
+            renderengine::ViewportParameters lViewportParams;
+            lViewportParams.SetRectangle(luOffsetX, luOffsetY, luShadowMapWidth, luShadowMapHeight);
+            D3DDevice_SetViewportF(gpD3DDevice, &lViewportParams);
+            renderengine::ScissorRectParameters lScissorParams;
+            lScissorParams.SetRectangle(luOffsetX, luOffsetY, luShadowMapWidth, luShadowMapHeight);
+            D3DDevice_SetScissorRect(gpD3DDevice, &lScissorParams);
         }
     }
     else
     {
-        // Separate per-face targets: face liIndex owns its render target.
-        CGS_ASSERT_AT(lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex) != 0,
-                   "lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex)", CGS_ARTIST_UNITY_BRNSHADOWMAPRENDERMANAGER_CPP_FILE, 169);
-        CGS_ASSERT_AT(lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex)->GetRenderTarget() != 0,
-                   "lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex)->GetRenderTarget()", CGS_ARTIST_UNITY_BRNSHADOWMAPRENDERMANAGER_CPP_FILE, 170);
+        CGS_ASSERT_AT(lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex),
+            "lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex)", CGS_ARTIST_UNITY_BRNSHADOWMAPRENDERMANAGER_CPP_FILE, 169);
+        CGS_ASSERT_AT(lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex)->GetRenderTarget(),
+            "lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex)->GetRenderTarget()", CGS_ARTIST_UNITY_BRNSHADOWMAPRENDERMANAGER_CPP_FILE, 170);
 
         lpAllocatedRenderTargets->GetShadowMapBuffer(liIndex)->SetRenderTargetState(0);
         shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
-                E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZLEQ_ZWRITEON));
+            E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZLEQ_ZWRITEON));
     }
 
     if (lbClear)
     {
-        // Clear the shadow depth/stencil (Xenon D3DCLEAR flags 0x30 = ZBUFFER|STENCIL,
-        // Z = 1.0, stencil = 0).
-        renderengine::ClearDepthStencilParameters lClearZbuffer;
-        lClearZbuffer.m_clearFlags   = 0x30;
-        lClearZbuffer.m_depth     = 1.0f;
+        renderengine::ClearDepthStencilParameters lClearZbuffer;                                            // DWARF :205
+        lClearZbuffer.m_clearFlags = 0x30;
+        lClearZbuffer.m_depth = 1.0f;
         lClearZbuffer.m_stencil = 0;
         renderengine::Device::Clear(lClearZbuffer);
     }

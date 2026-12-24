@@ -467,54 +467,40 @@ bool EffectsArbitrator::EvalTint2d(BrnEffects::TintData2d& lData) const
 // guess (EffectsArbitrator::KU_TINT_COLOUR_CUBE_CNT is the same sum, from the same tables).
 bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCubes, f32* lpfWeights) const
 {
-    // Gate on the layer-0 internal frame's tint flag (@0x823FD594-0x823FD5AC).
-    if (!EvalUseEffect<BrnEffects::TintData>(mapaEffectsFrames, mu8EffectsFrameInternal))
+    if (EvalUseEffect<BrnEffects::TintData>(mapaEffectsFrames, mu8EffectsFrameInternal))
     {
-        return false;
+        u8 luColourCube = 0;                                                    // DWARF :279
+        for (u8 lu8Layer = E_EFLAYER_WORLD; lu8Layer < E_EFLAYER_CNT; ++lu8Layer)   // DWARF :280
+        {
+            f32 lfLayerWeight = KF_ZERO_LAYER_WEIGHT;                           // DWARF :296
+            s8 li8LayerBase = static_cast<s8>(luColourCube);                    // DWARF :297
+            for (u8 lu8Slot = 0; lu8Slot < kau8ColourCubesPerEffectsLayer[lu8Layer]; ++lu8Slot)   // DWARF :281
+            {
+                const BrnEffectsFrame& lSlot = mapaEffectsFrames[lu8Layer][lu8Slot][mu8EffectsFrameInternal];   // DWARF :301
+                lppColourCubes[luColourCube] = EffectData<BrnEffects::TintData>(lSlot).mpColourCube;
+                lpfWeights[luColourCube] = EffectWeight<BrnEffects::TintData>(lSlot);
+                lfLayerWeight += EffectWeight<BrnEffects::TintData>(lSlot);
+                ++luColourCube;
+            }
+
+            if (lfLayerWeight > KF_MAX_LAYER_WEIGHT_SUM)
+            {
+                char lacError[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];            // DWARF :314
+                CgsCore::SPrintf(lacError, CgsDev::Assert::KI_MESSAGEBUFFERSIZE,
+                                 kacInvalidLayerWeights, lfLayerWeight, lu8Layer);
+                CGS_FAIL_AT(lacError, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 320);
+            }
+
+            // The colour cubes of the earlier layers keep the residual weight.
+            f32 lfLayerWeight_c = KF_MAX_LAYER_WEIGHT_SUM - lfLayerWeight;      // DWARF :324
+            while (--li8LayerBase >= 0)
+            {
+                lpfWeights[li8LayerBase] *= lfLayerWeight_c;
+            }
+        }
+
+        return true;
     }
-
-    u8 luColourCube = 0;   // running output index across layers WORLD..FXEVENTS
-    for (u32 lu8Layer = E_EFLAYER_WORLD; lu8Layer < E_EFLAYER_CNT; ++lu8Layer)
-    {
-        f32      lfLayerWeight = KF_ZERO_LAYER_WEIGHT;
-        const s8 li8LayerBase  = static_cast<s8>(luColourCube);   // first output index this layer touches
-
-        const u32 luColourCubes = kau8ColourCubesPerEffectsLayer[lu8Layer];
-        for (u32 luSlot = 0; luSlot < luColourCubes; ++luSlot)
-        {
-            const BrnEffectsFrame& lSlot =
-                mapaEffectsFrames[lu8Layer][luSlot][mu8EffectsFrameInternal];
-
-            // `lwz r9, 0x110(r10)` / `stwx r9, r8, r26` -- one word out of the frame's TintData,
-            // one word into the caller's array. It is a POINTER on both targets now
-            // (BrnEffects::TintData::mpColourCube, DWARF BrnEffectsData.h:275), so the
-            // guest-int -> host-pointer cast that used to stand here is gone.
-            lppColourCubes[luColourCube] = EffectData<BrnEffects::TintData>(lSlot).mpColourCube;
-            lpfWeights[luColourCube] = EffectWeight<BrnEffects::TintData>(lSlot);
-            lfLayerWeight += EffectWeight<BrnEffects::TintData>(lSlot);
-            ++luColourCube;
-        }
-
-        if (lfLayerWeight > KF_MAX_LAYER_WEIGHT_SUM)
-        {
-            // ../Graphics/BrnEffectsArbitrator.cpp:320 on the console (`li r5, 0x140`).
-            char lacError[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsCore::SPrintf(lacError, CgsDev::Assert::KI_MESSAGEBUFFERSIZE,
-                             kacInvalidLayerWeights, lfLayerWeight, lu8Layer);
-            CGS_FAIL_AT(lacError, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 320);
-        }
-
-        // Re-weight the colour cubes accumulated by the EARLIER layers by the residual
-        // (1.0 - this layer's weight) so the running total stays normalised. The X360 forms
-        // the start index as a SIGN-EXTENDED byte (`addi r11, r25, -1` / `extsb r11, r11`
-        // @0x823FD690-0x823FD694), so an empty first layer leaves the loop immediately.
-        const f32 lfResidual = KF_MAX_LAYER_WEIGHT_SUM - lfLayerWeight;
-        for (s32 liIndex = li8LayerBase - 1; liIndex >= 0; --liIndex)
-        {
-            lpfWeights[liIndex] *= lfResidual;
-        }
-    }
-
-    return true;
+    return false;
 }
 }

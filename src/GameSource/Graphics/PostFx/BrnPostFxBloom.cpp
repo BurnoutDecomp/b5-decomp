@@ -5,174 +5,175 @@
 #include "GameShared/GameClasses/Graphics/CgsDepthStencilStateFactory.h"
 #include "GameShared/GameClasses/Graphics/CgsRasterizerStateFactory.h"
 #include "GameShared/GameClasses/Graphics/CgsBlendStateFactory.h"
+#include "SDKs/EATech/include/cmn/renderengine/vertexiterator.h"   // VertexIterator2
 #include "SDKs/RenderEngineClub/MAIN/components/include/postfx/rwgpfxrendertarget.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxhelper.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Lerp
+#include "rw/math/vpu/vector2_operation.h"
 #include <cstddef>
 
 namespace
 {
+    const f32 kafTapWeights[9] =            // DWARF :34, ARTIST 0x8203E1E4
+    {
+        0.0539412722f, 0.0968186483f, 0.1274453402f, 0.1458213627f, 0.1519467086f,
+        0.1458213627f, 0.1274453402f, 0.0968186483f, 0.0539412722f
+    };
+
+    const f32 kafTapOffsets[9] =            // DWARF :44, ARTIST 0x8203E414
+    {
+        -4.0f, -3.0f, -2.0f, -1.0f, 0.0f, 1.0f, 2.0f, 3.0f, 4.0f
+    };
+
     // Generated X360 shader packages recovered from the ARTIST executable.
-    const char gacBloomDSVertexProgram[] =
-        "\x10\x2A\x11\x01\x00\x00\x00\xF0\x00\x00\x00\x6C\x00\x00\x00\x00\x00\x00\x00\x24\x00\x00\x00\x00\x00\x00\x00\xB0\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x00\x88\x00\x00\x00\x1C\x00\x00\x00\x7B\xFF\xFE\x03\x00\x00\x00\x00\x02\x00\x00\x00\x1C\x00\x00\x00\x08"
-        "\x00\x00\x00\x74\x00\x00\x00\x44\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00\x00\x54\x00\x00\x00\x00\x00\x00\x00\x64\x00\x02\x00\x01"
-        "\x00\x01\x00\x00\x00\x00\x00\x54\x00\x00\x00\x00\x6B\x55\x76\x4F\x66\x66\x73\x65\x74\x5F\x30\x30\x5F\x30\x31\x00\x00\x01\x00\x03"
-        "\x00\x01\x00\x04\x00\x01\x00\x00\x00\x00\x00\x00\x6B\x55\x76\x4F\x66\x66\x73\x65\x74\x5F\x30\x32\x5F\x30\x33\x00\x76\x73\x5F\x33"
-        "\x5F\x30\x00\x32\x2E\x30\x2E\x36\x35\x33\x34\x2E\x31\x00\xAB\xAB\x00\x00\x00\x00\x00\x00\x00\x6C\x00\x11\x00\x01\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x20\x42\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x02\x00\x00\x02\x90\x00\x00\x00\x03\x00\x00\x50\x05"
-        "\x00\x00\xF0\x50\x00\x01\xF1\x51\x00\x00\x10\x06\x00\x00\x10\x07\x10\x01\x10\x03\x00\x00\x12\x00\xC2\x00\x00\x00\x00\x00\x10\x04"
-        "\x00\x00\x12\x00\xC4\x00\x00\x00\x10\x09\x30\x05\x00\x00\x22\x00\x00\x00\x00\x00\x05\xF8\x10\x00\x00\x00\x0A\x88\x00\x00\x00\x00"
-        "\xC8\x0F\x80\x3E\x00\x00\x00\x00\xE2\x01\x01\x00\x05\xF8\x00\x00\x00\x00\x0F\xC8\x00\x00\x00\x00\xC8\x0F\x80\x00\x00\xA0\x00\x00"
-        "\xA0\x00\x00\x00\xC8\x0F\x80\x01\x00\xA0\x00\x00\xA0\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+    const u32 gacBloomDSVertexProgram[] =
+    {
+        0x102A1101u, 0x000000F0u, 0x0000006Cu, 0x00000000u, 0x00000024u, 0x00000000u,
+        0x000000B0u, 0x00000000u, 0x00000000u, 0x00000088u, 0x0000001Cu, 0x0000007Bu,
+        0xFFFE0300u, 0x00000002u, 0x0000001Cu, 0x00000008u, 0x00000074u, 0x00000044u,
+        0x00020000u, 0x00010000u, 0x00000054u, 0x00000000u, 0x00000064u, 0x00020001u,
+        0x00010000u, 0x00000054u, 0x00000000u, 0x6B55764Fu, 0x66667365u, 0x745F3030u,
+        0x5F303100u, 0x00010003u, 0x00010004u, 0x00010000u, 0x00000000u, 0x6B55764Fu,
+        0x66667365u, 0x745F3032u, 0x5F303300u, 0x76735F33u, 0x5F300032u, 0x2E302E36u,
+        0x3533342Eu, 0x3100ABABu, 0x00000000u, 0x0000006Cu, 0x00110001u, 0x00000000u,
+        0x00000000u, 0x00002042u, 0x00000001u, 0x00000002u, 0x00000002u, 0x00000290u,
+        0x00000003u, 0x00005005u, 0x0000F050u, 0x0001F151u, 0x00001006u, 0x00001007u,
+        0x10011003u, 0x00001200u, 0xC2000000u, 0x00001004u, 0x00001200u, 0xC4000000u,
+        0x10093005u, 0x00002200u, 0x00000000u, 0x05F81000u, 0x00000A88u, 0x00000000u,
+        0xC80F803Eu, 0x00000000u, 0xE2010100u, 0x05F80000u, 0x00000FC8u, 0x00000000u,
+        0xC80F8000u, 0x00A00000u, 0xA0000000u, 0xC80F8001u, 0x00A00000u, 0xA0000100u,
+        0x00000000u, 0x00000000u, 0x00000000u,
+    };
 
-    const char gacBloomDSPixelProgram[] =
-        "\x10\x2A\x11\x00\x00\x00\x01\x14\x00\x00\x00\xF0\x00\x00\x00\x00\x00\x00\x00\x24\x00\x00\x00\x00\x00\x00\x00\xEC\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x00\xC4\x00\x00\x00\x1C\x00\x00\x00\xB6\xFF\xFF\x03\x00\x00\x00\x00\x03\x00\x00\x00\x1C\x00\x00\x00\x08"
-        "\x00\x00\x00\xAF\x00\x00\x00\x58\x00\x03\x00\x00\x00\x01\x00\x00\x00\x00\x00\x68\x00\x00\x00\x00\x00\x00\x00\x78\x00\x02\x00\x00"
-        "\x00\x01\x00\x00\x00\x00\x00\x8C\x00\x00\x00\x00\x00\x00\x00\x9C\x00\x02\x00\x01\x00\x01\x00\x00\x00\x00\x00\x8C\x00\x00\x00\x00"
-        "\x53\x61\x6D\x70\x6C\x65\x72\x53\x6F\x75\x72\x63\x65\x00\xAB\xAB\x00\x04\x00\x0C\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00"
-        "\x6B\x44\x6F\x74\x57\x69\x74\x68\x57\x68\x69\x74\x65\x4C\x65\x76\x65\x6C\x00\xAB\x00\x01\x00\x03\x00\x01\x00\x03\x00\x01\x00\x00"
-        "\x00\x00\x00\x00\x6B\x54\x68\x72\x65\x73\x68\x6F\x6C\x64\x41\x6E\x64\x53\x63\x61\x6C\x65\x00\x70\x73\x5F\x33\x5F\x30\x00\x32\x2E"
-        "\x30\x2E\x36\x35\x33\x34\x2E\x31\x00\xAB\xAB\xAB\x00\x00\x00\x00\x00\x00\x00\xF0\x10\x00\x05\x00\x00\x00\x00\x04\x00\x00\x00\x00"
-        "\x00\x00\x20\x42\x00\x03\x00\x03\x00\x00\x00\x01\x00\x00\xF0\x50\x00\x00\xF1\x51\x00\x00\x00\x00\x60\x02\xC4\x00\x12\x00\x02\x55"
-        "\x00\x00\x60\x08\x50\x0E\x12\x00\x22\x00\x00\x00\xB8\x08\x20\x01\x1F\x1F\xFE\x88\x00\x00\x40\x00\x10\x08\x50\x21\x1F\x1F\xFE\x88"
-        "\x00\x00\x40\x00\xB8\x08\x10\x21\x1F\x1F\xFE\x88\x00\x00\x40\x00\x10\x08\x40\x01\x1F\x1F\xFE\x88\x00\x00\x40\x00\xC8\x01\x00\x00"
-        "\x00\xBE\xBE\x00\xB0\x04\x00\x00\xC8\x02\x00\x00\x00\xBE\xBE\x00\xB0\x01\x00\x00\xC8\x04\x00\x00\x00\xBE\xBE\x00\xB0\x05\x00\x00"
-        "\xC8\x08\x00\x00\x00\xBE\xBE\x00\xB0\x02\x00\x00\xC8\x0F\x00\x03\x02\x00\x6C\x00\xA0\x00\x01\x00\xC9\x07\x00\x00\x00\xB1\xC0\x00"
-        "\xE1\x03\x01\x00\xC9\x07\x00\x01\x00\xC6\xC0\x00\xE1\x03\x05\x00\xC9\x07\x00\x03\x00\x6C\xC0\x00\xE1\x03\x04\x00\xC9\x07\x00\x02"
-        "\x00\x1B\xC0\x00\xE1\x03\x02\x00\xC8\x07\x00\x02\x00\xB4\xB4\x00\xE0\x03\x02\x00\xC8\x07\x00\x01\x00\xC0\xB4\x00\xE0\x02\x01\x00"
-        "\xC8\x07\x00\x00\x00\xC0\xB4\x00\xE0\x01\x00\x00\xC8\x8F\xC0\x00\x00\xB4\xB1\x00\xA1\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        "\x00\x00\x00\x00";
+    const u32 gacBloomDSPixelProgram[] =
+    {
+        0x102A1100u, 0x00000114u, 0x000000F0u, 0x00000000u, 0x00000024u, 0x00000000u,
+        0x000000ECu, 0x00000000u, 0x00000000u, 0x000000C4u, 0x0000001Cu, 0x000000B6u,
+        0xFFFF0300u, 0x00000003u, 0x0000001Cu, 0x00000008u, 0x000000AFu, 0x00000058u,
+        0x00030000u, 0x00010000u, 0x00000068u, 0x00000000u, 0x00000078u, 0x00020000u,
+        0x00010000u, 0x0000008Cu, 0x00000000u, 0x0000009Cu, 0x00020001u, 0x00010000u,
+        0x0000008Cu, 0x00000000u, 0x53616D70u, 0x6C657253u, 0x6F757263u, 0x6500ABABu,
+        0x0004000Cu, 0x00010001u, 0x00010000u, 0x00000000u, 0x6B446F74u, 0x57697468u,
+        0x57686974u, 0x654C6576u, 0x656C00ABu, 0x00010003u, 0x00010003u, 0x00010000u,
+        0x00000000u, 0x6B546872u, 0x6573686Fu, 0x6C64416Eu, 0x64536361u, 0x6C650070u,
+        0x735F335Fu, 0x3000322Eu, 0x302E3635u, 0x33342E31u, 0x00ABABABu, 0x00000000u,
+        0x000000F0u, 0x10000500u, 0x00000004u, 0x00000000u, 0x00002042u, 0x00030003u,
+        0x00000001u, 0x0000F050u, 0x0000F151u, 0x00000000u, 0x6002C400u, 0x12000255u,
+        0x00006008u, 0x500E1200u, 0x22000000u, 0xB8082001u, 0x1F1FFE88u, 0x00004000u,
+        0x10085021u, 0x1F1FFE88u, 0x00004000u, 0xB8081021u, 0x1F1FFE88u, 0x00004000u,
+        0x10084001u, 0x1F1FFE88u, 0x00004000u, 0xC8010000u, 0x00BEBE00u, 0xB0040000u,
+        0xC8020000u, 0x00BEBE00u, 0xB0010000u, 0xC8040000u, 0x00BEBE00u, 0xB0050000u,
+        0xC8080000u, 0x00BEBE00u, 0xB0020000u, 0xC80F0003u, 0x02006C00u, 0xA0000100u,
+        0xC9070000u, 0x00B1C000u, 0xE1030100u, 0xC9070001u, 0x00C6C000u, 0xE1030500u,
+        0xC9070003u, 0x006CC000u, 0xE1030400u, 0xC9070002u, 0x001BC000u, 0xE1030200u,
+        0xC8070002u, 0x00B4B400u, 0xE0030200u, 0xC8070001u, 0x00C0B400u, 0xE0020100u,
+        0xC8070000u, 0x00C0B400u, 0xE0010000u, 0xC88FC000u, 0x00B4B100u, 0xA1000100u,
+        0x00000000u, 0x00000000u, 0x00000000u,
+    };
 
-    const char gacBloomBlurVertexProgram[] =
-        "\x10\x2A\x11\x01\x00\x00\x00\xF8\x00\x00\x00\x78\x00\x00\x00\x00\x00\x00\x00\x24\x00\x00\x00\x00\x00\x00\x00\xB0\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x00\x88\x00\x00\x00\x1C\x00\x00\x00\x7B\xFF\xFE\x03\x00\x00\x00\x00\x02\x00\x00\x00\x1C\x00\x00\x00\x08"
-        "\x00\x00\x00\x74\x00\x00\x00\x44\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00\x00\x54\x00\x00\x00\x00\x00\x00\x00\x64\x00\x02\x00\x01"
-        "\x00\x01\x00\x00\x00\x00\x00\x54\x00\x00\x00\x00\x6B\x55\x76\x4F\x66\x66\x73\x65\x74\x5F\x30\x30\x5F\x30\x31\x00\x00\x01\x00\x03"
-        "\x00\x01\x00\x04\x00\x01\x00\x00\x00\x00\x00\x00\x6B\x55\x76\x4F\x66\x66\x73\x65\x74\x5F\x30\x32\x5F\x30\x33\x00\x76\x73\x5F\x33"
-        "\x5F\x30\x00\x32\x2E\x30\x2E\x36\x35\x33\x34\x2E\x31\x00\xAB\xAB\x00\x00\x00\x00\x00\x00\x00\x78\x00\x21\x00\x01\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x30\x63\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x03\x00\x00\x02\x90\x00\x00\x00\x03\x00\x00\x50\x05"
-        "\x00\x00\xF0\x50\x00\x01\xF1\x51\x00\x02\xF2\x52\x00\x00\x10\x07\x00\x00\x10\x08\x00\x00\x10\x06\x10\x01\x10\x03\x00\x00\x12\x00"
-        "\xC2\x00\x00\x00\x00\x00\x10\x04\x00\x00\x12\x00\xC4\x00\x00\x00\x10\x09\x40\x05\x00\x00\x22\x00\x00\x00\x00\x00\x05\xF8\x10\x00"
-        "\x00\x00\x0A\x88\x00\x00\x00\x00\xC8\x0F\x80\x3E\x00\x00\x00\x00\xE2\x01\x01\x00\x05\xF8\x00\x00\x00\x00\x0F\xC8\x00\x00\x00\x00"
-        "\xC8\x0F\x80\x02\x00\xA0\xA0\x00\xE2\x00\x00\x00\xC8\x0F\x80\x00\x00\xA0\x00\x00\xA0\x00\x00\x00\xC8\x0F\x80\x01\x00\xA0\x00\x00"
-        "\xA0\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+    const u32 gacBloomBlurVertexProgram[] =
+    {
+        0x102A1101u, 0x000000F8u, 0x00000078u, 0x00000000u, 0x00000024u, 0x00000000u,
+        0x000000B0u, 0x00000000u, 0x00000000u, 0x00000088u, 0x0000001Cu, 0x0000007Bu,
+        0xFFFE0300u, 0x00000002u, 0x0000001Cu, 0x00000008u, 0x00000074u, 0x00000044u,
+        0x00020000u, 0x00010000u, 0x00000054u, 0x00000000u, 0x00000064u, 0x00020001u,
+        0x00010000u, 0x00000054u, 0x00000000u, 0x6B55764Fu, 0x66667365u, 0x745F3030u,
+        0x5F303100u, 0x00010003u, 0x00010004u, 0x00010000u, 0x00000000u, 0x6B55764Fu,
+        0x66667365u, 0x745F3032u, 0x5F303300u, 0x76735F33u, 0x5F300032u, 0x2E302E36u,
+        0x3533342Eu, 0x3100ABABu, 0x00000000u, 0x00000078u, 0x00210001u, 0x00000000u,
+        0x00000000u, 0x00003063u, 0x00000001u, 0x00000002u, 0x00000003u, 0x00000290u,
+        0x00000003u, 0x00005005u, 0x0000F050u, 0x0001F151u, 0x0002F252u, 0x00001007u,
+        0x00001008u, 0x00001006u, 0x10011003u, 0x00001200u, 0xC2000000u, 0x00001004u,
+        0x00001200u, 0xC4000000u, 0x10094005u, 0x00002200u, 0x00000000u, 0x05F81000u,
+        0x00000A88u, 0x00000000u, 0xC80F803Eu, 0x00000000u, 0xE2010100u, 0x05F80000u,
+        0x00000FC8u, 0x00000000u, 0xC80F8002u, 0x00A0A000u, 0xE2000000u, 0xC80F8000u,
+        0x00A00000u, 0xA0000000u, 0xC80F8001u, 0x00A00000u, 0xA0000100u, 0x00000000u,
+        0x00000000u, 0x00000000u,
+    };
 
-    const char gacBloomBlurPixelProgram[] =
-        "\x10\x2A\x11\x00\x00\x00\x00\xE0\x00\x00\x00\xC4\x00\x00\x00\x00\x00\x00\x00\x24\x00\x00\x00\x8C\x00\x00\x00\xB4\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x00\x64\x00\x00\x00\x1C\x00\x00\x00\x57\xFF\xFF\x03\x00\x00\x00\x00\x01\x00\x00\x00\x1C\x00\x00\x00\x08"
-        "\x00\x00\x00\x50\x00\x00\x00\x30\x00\x03\x00\x00\x00\x01\x00\x00\x00\x00\x00\x40\x00\x00\x00\x00\x53\x61\x6D\x70\x6C\x65\x72\x53"
-        "\x6F\x75\x72\x63\x65\x00\xAB\xAB\x00\x04\x00\x0C\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x70\x73\x5F\x33\x5F\x30\x00\x32"
-        "\x2E\x30\x2E\x36\x35\x33\x34\x2E\x31\x00\xAB\xAB\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x14"
-        "\x01\xFC\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00\x00\x84\x10\x00\x03\x00"
-        "\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x30\x63\x00\x07\x00\x07\x00\x00\x00\x01\x00\x00\xF0\x50\x00\x00\xF1\x51\x00\x00\xF2\x52"
-        "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x3E\x80\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x60\x02\xC4\x00\x12\x00\x02\x55\x00\x00\x20\x08\x00\x00\x22\x00\x00\x00\x00\x00\xB8\x08\x20\x21\x1F\x1F\xFE\x88"
-        "\x00\x00\x40\x00\x10\x08\x10\x21\x1F\x1F\xFE\x88\x00\x00\x40\x00\x10\x08\x30\x01\x1F\x1F\xFE\x88\x00\x00\x40\x00\xB8\x08\x00\x01"
-        "\x1F\x1F\xFE\x88\x00\x00\x40\x00\xC8\x07\x00\x00\x00\xC0\xC0\x00\xE0\x03\x00\x00\xC8\x07\x00\x00\x00\xC0\xC0\x00\xE0\x00\x01\x00"
-        "\xC8\x07\x00\x00\x00\xC0\xC0\x00\xE0\x00\x02\x00\xC8\x8F\xC0\x00\x00\xC0\x6C\x00\xA1\x00\xFF\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        "\x00\x00\x00\x00";
+    const u32 gacBloomBlurPixelProgram[] =
+    {
+        0x102A1100u, 0x000000E0u, 0x000000C4u, 0x00000000u, 0x00000024u, 0x0000008Cu,
+        0x000000B4u, 0x00000000u, 0x00000000u, 0x00000064u, 0x0000001Cu, 0x00000057u,
+        0xFFFF0300u, 0x00000001u, 0x0000001Cu, 0x00000008u, 0x00000050u, 0x00000030u,
+        0x00030000u, 0x00010000u, 0x00000040u, 0x00000000u, 0x53616D70u, 0x6C657253u,
+        0x6F757263u, 0x6500ABABu, 0x0004000Cu, 0x00010001u, 0x00010000u, 0x00000000u,
+        0x70735F33u, 0x5F300032u, 0x2E302E36u, 0x3533342Eu, 0x3100ABABu, 0x00000000u,
+        0x00000001u, 0x00000000u, 0x00000000u, 0x00000014u, 0x01FC0010u, 0x00000000u,
+        0x00000000u, 0x00000000u, 0x00000000u, 0x00000040u, 0x00000084u, 0x10000300u,
+        0x00000004u, 0x00000000u, 0x00003063u, 0x00070007u, 0x00000001u, 0x0000F050u,
+        0x0000F151u, 0x0000F252u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
+        0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
+        0x00000000u, 0x00000000u, 0x3E800000u, 0x00000000u, 0x00000000u, 0x00000000u,
+        0x00000000u, 0x6002C400u, 0x12000255u, 0x00002008u, 0x00002200u, 0x00000000u,
+        0xB8082021u, 0x1F1FFE88u, 0x00004000u, 0x10081021u, 0x1F1FFE88u, 0x00004000u,
+        0x10083001u, 0x1F1FFE88u, 0x00004000u, 0xB8080001u, 0x1F1FFE88u, 0x00004000u,
+        0xC8070000u, 0x00C0C000u, 0xE0030000u, 0xC8070000u, 0x00C0C000u, 0xE0000100u,
+        0xC8070000u, 0x00C0C000u, 0xE0000200u, 0xC88FC000u, 0x00C06C00u, 0xA100FF00u,
+        0x00000000u, 0x00000000u, 0x00000000u,
+    };
 
-    const char gacBloomBlurOldVertexProgram[] =
-        "\x10\x2A\x11\x01\x00\x00\x01\x1C\x00\x00\x00\x78\x00\x00\x00\x00\x00\x00\x00\x24\x00\x00\x00\x00\x00\x00\x00\xD4\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x00\xAC\x00\x00\x00\x1C\x00\x00\x00\x9F\xFF\xFE\x03\x00\x00\x00\x00\x03\x00\x00\x00\x1C\x00\x00\x00\x08"
-        "\x00\x00\x00\x98\x00\x00\x00\x58\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00\x00\x68\x00\x00\x00\x00\x00\x00\x00\x78\x00\x02\x00\x01"
-        "\x00\x01\x00\x00\x00\x00\x00\x68\x00\x00\x00\x00\x00\x00\x00\x88\x00\x02\x00\x02\x00\x01\x00\x00\x00\x00\x00\x68\x00\x00\x00\x00"
-        "\x6B\x55\x76\x4F\x66\x66\x73\x65\x74\x5F\x30\x30\x5F\x30\x31\x00\x00\x01\x00\x03\x00\x01\x00\x04\x00\x01\x00\x00\x00\x00\x00\x00"
-        "\x6B\x55\x76\x4F\x66\x66\x73\x65\x74\x5F\x30\x32\x5F\x30\x33\x00\x6B\x55\x76\x4F\x66\x66\x73\x65\x74\x5F\x30\x34\x5F\x30\x35\x00"
-        "\x76\x73\x5F\x33\x5F\x30\x00\x32\x2E\x30\x2E\x36\x35\x33\x34\x2E\x31\x00\xAB\xAB\x00\x00\x00\x00\x00\x00\x00\x78\x00\x21\x00\x01"
-        "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x30\x63\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x03\x00\x00\x02\x90\x00\x00\x00\x03"
-        "\x00\x00\x50\x05\x00\x00\xF0\x50\x00\x01\xF1\x51\x00\x02\xF2\x52\x00\x00\x10\x06\x00\x00\x10\x07\x00\x00\x10\x08\x10\x01\x10\x03"
-        "\x00\x00\x12\x00\xC2\x00\x00\x00\x00\x00\x10\x04\x00\x00\x12\x00\xC4\x00\x00\x00\x10\x09\x40\x05\x00\x00\x22\x00\x00\x00\x00\x00"
-        "\x05\xF8\x10\x00\x00\x00\x0A\x88\x00\x00\x00\x00\xC8\x0F\x80\x3E\x00\x00\x00\x00\xE2\x01\x01\x00\x05\xF8\x00\x00\x00\x00\x0F\xC8"
-        "\x00\x00\x00\x00\xC8\x0F\x80\x00\x00\xA0\x00\x00\xA0\x00\x00\x00\xC8\x0F\x80\x01\x00\xA0\x00\x00\xA0\x00\x01\x00\xC8\x0F\x80\x02"
-        "\x00\xA0\x00\x00\xA0\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+    const u32 gacBloomBlurOldVertexProgram[] =
+    {
+        0x102A1101u, 0x0000011Cu, 0x00000078u, 0x00000000u, 0x00000024u, 0x00000000u,
+        0x000000D4u, 0x00000000u, 0x00000000u, 0x000000ACu, 0x0000001Cu, 0x0000009Fu,
+        0xFFFE0300u, 0x00000003u, 0x0000001Cu, 0x00000008u, 0x00000098u, 0x00000058u,
+        0x00020000u, 0x00010000u, 0x00000068u, 0x00000000u, 0x00000078u, 0x00020001u,
+        0x00010000u, 0x00000068u, 0x00000000u, 0x00000088u, 0x00020002u, 0x00010000u,
+        0x00000068u, 0x00000000u, 0x6B55764Fu, 0x66667365u, 0x745F3030u, 0x5F303100u,
+        0x00010003u, 0x00010004u, 0x00010000u, 0x00000000u, 0x6B55764Fu, 0x66667365u,
+        0x745F3032u, 0x5F303300u, 0x6B55764Fu, 0x66667365u, 0x745F3034u, 0x5F303500u,
+        0x76735F33u, 0x5F300032u, 0x2E302E36u, 0x3533342Eu, 0x3100ABABu, 0x00000000u,
+        0x00000078u, 0x00210001u, 0x00000000u, 0x00000000u, 0x00003063u, 0x00000001u,
+        0x00000002u, 0x00000003u, 0x00000290u, 0x00000003u, 0x00005005u, 0x0000F050u,
+        0x0001F151u, 0x0002F252u, 0x00001006u, 0x00001007u, 0x00001008u, 0x10011003u,
+        0x00001200u, 0xC2000000u, 0x00001004u, 0x00001200u, 0xC4000000u, 0x10094005u,
+        0x00002200u, 0x00000000u, 0x05F81000u, 0x00000A88u, 0x00000000u, 0xC80F803Eu,
+        0x00000000u, 0xE2010100u, 0x05F80000u, 0x00000FC8u, 0x00000000u, 0xC80F8000u,
+        0x00A00000u, 0xA0000000u, 0xC80F8001u, 0x00A00000u, 0xA0000100u, 0xC80F8002u,
+        0x00A00000u, 0xA0000200u, 0x00000000u, 0x00000000u, 0x00000000u,
+    };
 
-    const char gacBloomBlurOldPixelProgram[] =
-        "\x10\x2A\x11\x00\x00\x00\x01\x0C\x00\x00\x00\x9C\x00\x00\x00\x00\x00\x00\x00\x24\x00\x00\x00\x00\x00\x00\x00\xE0\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x00\xB8\x00\x00\x00\x1C\x00\x00\x00\xAC\xFF\xFF\x03\x00\x00\x00\x00\x03\x00\x00\x00\x1C\x00\x00\x00\x08"
-        "\x00\x00\x00\xA5\x00\x00\x00\x58\x00\x03\x00\x00\x00\x01\x00\x00\x00\x00\x00\x68\x00\x00\x00\x00\x00\x00\x00\x78\x00\x02\x00\x00"
-        "\x00\x01\x00\x00\x00\x00\x00\x88\x00\x00\x00\x00\x00\x00\x00\x98\x00\x02\x00\x01\x00\x01\x00\x00\x00\x00\x00\x88\x00\x00\x00\x00"
-        "\x53\x61\x6D\x70\x6C\x65\x72\x53\x6F\x75\x72\x63\x65\x00\xAB\xAB\x00\x04\x00\x0C\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00"
-        "\x6B\x54\x61\x70\x57\x65\x69\x67\x68\x74\x73\x30\x5F\x33\x00\xAB\x00\x01\x00\x03\x00\x01\x00\x04\x00\x01\x00\x00\x00\x00\x00\x00"
-        "\x6B\x54\x61\x70\x57\x65\x69\x67\x68\x74\x73\x34\x00\x70\x73\x5F\x33\x5F\x30\x00\x32\x2E\x30\x2E\x36\x35\x33\x34\x2E\x31\x00\xAB"
-        "\x00\x00\x00\x00\x00\x00\x00\x9C\x10\x00\x05\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x30\x63\x00\x07\x00\x07\x00\x00\x00\x01"
-        "\x00\x00\xF0\x50\x00\x00\xF1\x51\x00\x00\xF2\x52\x00\x00\x00\x00\x60\x02\xC4\x00\x12\x00\x09\x55\x00\x00\x40\x08\x00\x00\x22\x00"
-        "\x00\x00\x00\x00\x10\x08\x30\x01\x1F\x1F\xFE\x88\x00\x00\x40\x00\xB8\x08\x40\x01\x1F\x1F\xFE\x88\x00\x00\x40\x00\x10\x08\x50\x21"
-        "\x1F\x1F\xFE\x88\x00\x00\x40\x00\xB8\x08\x10\x21\x1F\x1F\xFE\x88\x00\x00\x40\x00\x10\x08\x00\x41\x1F\x1F\xFE\x88\x00\x00\x40\x00"
-        "\xC8\x07\x00\x00\x00\xB4\x6C\x00\xA1\x00\x01\x00\xC8\x07\x00\x00\x00\xB4\x1B\xC0\xAB\x01\x00\x00\xC8\x07\x00\x00\x00\xC0\xC6\xB4"
-        "\xAB\x05\x00\x00\xC8\x07\x00\x00\x00\xB4\xB1\xB4\xAB\x04\x00\x00\xC8\x8F\xC0\x00\x00\xC0\x6C\xB4\xAB\x03\x00\x00\x00\x00\x00\x00"
-        "\x00\x00\x00\x00\x00\x00\x00\x00";
+    const u32 gacBloomBlurOldPixelProgram[] =
+    {
+        0x102A1100u, 0x0000010Cu, 0x0000009Cu, 0x00000000u, 0x00000024u, 0x00000000u,
+        0x000000E0u, 0x00000000u, 0x00000000u, 0x000000B8u, 0x0000001Cu, 0x000000ACu,
+        0xFFFF0300u, 0x00000003u, 0x0000001Cu, 0x00000008u, 0x000000A5u, 0x00000058u,
+        0x00030000u, 0x00010000u, 0x00000068u, 0x00000000u, 0x00000078u, 0x00020000u,
+        0x00010000u, 0x00000088u, 0x00000000u, 0x00000098u, 0x00020001u, 0x00010000u,
+        0x00000088u, 0x00000000u, 0x53616D70u, 0x6C657253u, 0x6F757263u, 0x6500ABABu,
+        0x0004000Cu, 0x00010001u, 0x00010000u, 0x00000000u, 0x6B546170u, 0x57656967u,
+        0x68747330u, 0x5F3300ABu, 0x00010003u, 0x00010004u, 0x00010000u, 0x00000000u,
+        0x6B546170u, 0x57656967u, 0x68747334u, 0x0070735Fu, 0x335F3000u, 0x322E302Eu,
+        0x36353334u, 0x2E3100ABu, 0x00000000u, 0x0000009Cu, 0x10000500u, 0x00000004u,
+        0x00000000u, 0x00003063u, 0x00070007u, 0x00000001u, 0x0000F050u, 0x0000F151u,
+        0x0000F252u, 0x00000000u, 0x6002C400u, 0x12000955u, 0x00004008u, 0x00002200u,
+        0x00000000u, 0x10083001u, 0x1F1FFE88u, 0x00004000u, 0xB8084001u, 0x1F1FFE88u,
+        0x00004000u, 0x10085021u, 0x1F1FFE88u, 0x00004000u, 0xB8081021u, 0x1F1FFE88u,
+        0x00004000u, 0x10080041u, 0x1F1FFE88u, 0x00004000u, 0xC8070000u, 0x00B46C00u,
+        0xA1000100u, 0xC8070000u, 0x00B41BC0u, 0xAB010000u, 0xC8070000u, 0x00C0C6B4u,
+        0xAB050000u, 0xC8070000u, 0x00B4B1B4u, 0xAB040000u, 0xC88FC000u, 0x00C06CB4u,
+        0xAB030000u, 0x00000000u, 0x00000000u, 0x00000000u,
+    };
 
-    CGS_STATIC_ASSERT((sizeof(gacBloomDSVertexProgram) - 1 == 348),
+    CGS_STATIC_ASSERT((sizeof(gacBloomDSVertexProgram) == 348),
                   "Bloom downsample vertex shader size mismatch");
-    CGS_STATIC_ASSERT((sizeof(gacBloomDSPixelProgram) - 1 == 516),
+    CGS_STATIC_ASSERT((sizeof(gacBloomDSPixelProgram) == 516),
                   "Bloom downsample pixel shader size mismatch");
-    CGS_STATIC_ASSERT((sizeof(gacBloomBlurVertexProgram) - 1 == 368),
+    CGS_STATIC_ASSERT((sizeof(gacBloomBlurVertexProgram) == 368),
                   "Bloom blur vertex shader size mismatch");
-    CGS_STATIC_ASSERT((sizeof(gacBloomBlurPixelProgram) - 1 == 420),
+    CGS_STATIC_ASSERT((sizeof(gacBloomBlurPixelProgram) == 420),
                   "Bloom blur pixel shader size mismatch");
-    CGS_STATIC_ASSERT((sizeof(gacBloomBlurOldVertexProgram) - 1 == 404),
+    CGS_STATIC_ASSERT((sizeof(gacBloomBlurOldVertexProgram) == 404),
                   "Bloom legacy blur vertex shader size mismatch");
-    CGS_STATIC_ASSERT((sizeof(gacBloomBlurOldPixelProgram) - 1 == 424),
+    CGS_STATIC_ASSERT((sizeof(gacBloomBlurOldPixelProgram) == 424),
                   "Bloom legacy blur pixel shader size mismatch");
 }
 
-namespace
-{
-    // Exact ARTIST scalar constants, 820475FC and 82047600..620.
-    const f32 KF_DOWNSAMPLE_TAP_SCALE = 0.33333298563957214f;
-    const f32 KF_THRESHOLD_SCALE_NUMER = 0.25f;
-    const f32 KAF_BLUR_OLD_TAP_WEIGHT[5] = {
-        0.15075992047786713f, 0.2732667028903961f, 0.29776808619499207f,
-        0.224263995885849f, 0.0539412759244442f };
-    const f32 KAF_BLUR_OLD_TAP_OFFSET[5] = {
-        -3.3577959537506104f, -1.4663771390914917f, 0.4897145628929138f,
-        2.4317173957824707f, 4.0f };
-
-    __forceinline void PushShaderConstant(const renderengine::ProgramVariableHandle& lrHandle,
-                                         f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
-    {
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(lrHandle, lIterator);
-        lIterator.m_dest->mV.x = lfX;
-        lIterator.m_dest->mV.y = lfY;
-        lIterator.m_dest->mV.z = lfZ;
-        lIterator.m_dest->mV.w = lfW;
-        ++lIterator.m_dest;
-    }
-
-    // ARTIST82401CB8..1F20: four FLOAT3/FLOAT2 vertices, native strip type6.
-    __forceinline void DrawFullScreenQuad(const rw::graphics::postfx::RenderTarget* lpSourceRt)
-    {
-        const rw::math::vpu::VectorIntrinsic lInverse = {
-            1.0f / static_cast<f32>(lpSourceRt->muWidth),
-            1.0f / static_cast<f32>(lpSourceRt->muHeight), 0.0f, 0.0f };
-        const rw::math::vpu::VectorIntrinsic lHalf = { 0.5f, 0.5f, 0.5f, 0.5f };
-        const rw::math::vpu::VectorIntrinsic lOffset = __vmulfp(lInverse, lHalf);
-        D3DDevice* const lpDevice = gpD3DDevice;
-        typedef rw::graphics::postfx::PfxHelper::Vertex Vertex;
-        CGS_STATIC_ASSERT((sizeof(Vertex) == 20), "ARTIST bloom vertex stride");
-        Vertex* lpVertices = static_cast<Vertex*>(
-            D3DDevice_BeginVertices(lpDevice, D3DPT_TRIANGLESTRIP, 4, sizeof(Vertex)));
-        const f32 lafPosition[4][2] = { {-1.0f,-1.0f}, {1.0f,-1.0f}, {-1.0f,1.0f}, {1.0f,1.0f} };
-        const rw::math::vpu::VectorIntrinsic laUv[4] = {
-            {0.0f,1.0f,0.0f,0.0f}, {1.0f,1.0f,0.0f,0.0f},
-            {0.0f,0.0f,0.0f,0.0f}, {1.0f,0.0f,0.0f,0.0f} };
-        for (u32 luVertex = 0; luVertex < 4; ++luVertex)
-        {
-            const rw::math::vpu::VectorIntrinsic lUv = __vaddfp(lOffset, laUv[luVertex]);
-            lpVertices[luVertex].maPosition[0] = lafPosition[luVertex][0];
-            lpVertices[luVertex].maPosition[1] = lafPosition[luVertex][1];
-            lpVertices[luVertex].maPosition[2] = 0.0f;
-            lpVertices[luVertex].maUv[0] = lUv.x;
-            lpVertices[luVertex].maUv[1] = lUv.y;
-        }
-        D3DDevice_EndVertices(lpDevice);
-    }
-}
+// DWARF BrnPostFxBloom.cpp: the quad vertex of the three passes, a position and a texture coordinate.
+typedef renderengine::VertexIterator2<renderengine::VertexTypeFloat3, renderengine::VertexTypeFloat2>
+    PostFxBloomVertexIterator;
 
 void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
 {
@@ -186,23 +187,40 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
     mpAllocator = lpAllocator;
     mbUseNewBloom = false;
     mbUseHardwareGaussianInBloom = false;
-    renderengine::VertexDescriptor::Parameters lVertexParameters;
-    lVertexParameters.maElements[0].mu16Stream = 0;
-    lVertexParameters.maElements[0].miOffset = 0x002A23B9;
-    lVertexParameters.maElements[0].mu8UsageIndex = 1;
-    lVertexParameters.maElements[1].mu16Stream = 0;
-    lVertexParameters.maElements[1].miOffset = 0x002C23A5;
-    lVertexParameters.maElements[1].mu8UsageIndex = 6;
-    rw::ResourceDescriptor lVertexDescriptor;
-    static_cast<rw::BaseResourceDescriptors<5>&>(lVertexDescriptor) = renderengine::VertexDescriptor::GetResourceDescriptor(lVertexParameters);
-    mBloomVertexDescriptorResource = mpAllocator->DoAllocate(lVertexDescriptor, 0);
-    mpBloomVertexDescriptor = renderengine::VertexDescriptor::Initialize(
-        &mBloomVertexDescriptorResource, &lVertexParameters);
-    mpBloomDSVertexProgram = rw::graphics::postfx::PfxHelper::CreateProgram(
-        0, gacBloomDSVertexProgram, sizeof(gacBloomDSVertexProgram) - 1, mpAllocator);
+    {
+        renderengine::VertexDescriptor::Parameters lVertexDescriptorParams;                 // DWARF :85
+        lVertexDescriptorParams.maElements[0].mu16Stream = 0;
+        lVertexDescriptorParams.maElements[0].miOffset = 0x002A23B9;
+        lVertexDescriptorParams.maElements[0].mu8UsageIndex = 1;
+        lVertexDescriptorParams.maElements[1].mu16Stream = 0;
+        lVertexDescriptorParams.maElements[1].miOffset = 0x002C23A5;
+        lVertexDescriptorParams.maElements[1].mu8UsageIndex = 6;
+        rw::ResourceDescriptor lVertexDescriptorResDesc =                                   // DWARF :96
+            renderengine::VertexDescriptor::GetResourceDescriptor(lVertexDescriptorParams);
+        mBloomVertexDescriptorResource = lpAllocator->Allocate(lVertexDescriptorResDesc, 0);
+        mpBloomVertexDescriptor =
+            renderengine::VertexDescriptor::Initialize(&mBloomVertexDescriptorResource, &lVertexDescriptorParams);
+    }
+
+    {
+        renderengine::ProgramBufferParameters lVsParameters;   // DWARF :105
+        lVsParameters.SetType(0);
+        lVsParameters.SetBuffer(gacBloomDSVertexProgram);
+        lVsParameters.SetSize(sizeof(gacBloomDSVertexProgram));
+        rw::ResourceDescriptor lVsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lVsParameters);
+        rw::Resource lVsResource = lpAllocator->Allocate(lVsResDesc, 0);
+        mpBloomDSVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
+    }
     CGS_ASSERT_AT(mpBloomDSVertexProgram, "NULL != mpBloomDSVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 112);
-    mpBloomDSPixelProgram = rw::graphics::postfx::PfxHelper::CreateProgram(
-        1, gacBloomDSPixelProgram, sizeof(gacBloomDSPixelProgram) - 1, mpAllocator);
+    {
+        renderengine::ProgramBufferParameters lPsParameters;   // DWARF :117
+        lPsParameters.SetType(1);
+        lPsParameters.SetBuffer(gacBloomDSPixelProgram);
+        lPsParameters.SetSize(sizeof(gacBloomDSPixelProgram));
+        rw::ResourceDescriptor lPsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lPsParameters);
+        rw::Resource lPsResource = lpAllocator->Allocate(lPsResDesc, 0);
+        mpBloomDSPixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
+    }
     CGS_ASSERT_AT(mpBloomDSPixelProgram, "NULL != mpBloomDSPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 124);
     renderengine::ProgramBuffer::GetVariableHandleByName(
         mpBloomDSVertexProgram, reinterpret_cast<const u8*>("kUvOffset_00_01"),
@@ -216,11 +234,25 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
     renderengine::ProgramBuffer::GetVariableHandleByName(
         mpBloomDSPixelProgram, reinterpret_cast<const u8*>("kThresholdAndScale"),
         &mBloomDSPixelVariableHandleThresholdScale);
-    mpBloomBlurVertexProgram = rw::graphics::postfx::PfxHelper::CreateProgram(
-        0, gacBloomBlurVertexProgram, sizeof(gacBloomBlurVertexProgram) - 1, mpAllocator);
+    {
+        renderengine::ProgramBufferParameters lVsParameters;   // DWARF :160
+        lVsParameters.SetType(0);
+        lVsParameters.SetBuffer(gacBloomBlurVertexProgram);
+        lVsParameters.SetSize(sizeof(gacBloomBlurVertexProgram));
+        rw::ResourceDescriptor lVsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lVsParameters);
+        rw::Resource lVsResource = lpAllocator->Allocate(lVsResDesc, 0);
+        mpBloomBlurVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
+    }
     CGS_ASSERT_AT(mpBloomBlurVertexProgram, "NULL != mpBloomBlurVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 167);
-    mpBloomBlurPixelProgram = rw::graphics::postfx::PfxHelper::CreateProgram(
-        1, gacBloomBlurPixelProgram, sizeof(gacBloomBlurPixelProgram) - 1, mpAllocator);
+    {
+        renderengine::ProgramBufferParameters lPsParameters;   // DWARF :172
+        lPsParameters.SetType(1);
+        lPsParameters.SetBuffer(gacBloomBlurPixelProgram);
+        lPsParameters.SetSize(sizeof(gacBloomBlurPixelProgram));
+        rw::ResourceDescriptor lPsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lPsParameters);
+        rw::Resource lPsResource = lpAllocator->Allocate(lPsResDesc, 0);
+        mpBloomBlurPixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
+    }
     CGS_ASSERT_AT(mpBloomBlurPixelProgram, "NULL != mpBloomBlurPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 179);
     renderengine::ProgramBuffer::GetVariableHandleByName(
         mpBloomBlurVertexProgram, reinterpret_cast<const u8*>("kUvOffset_00_01"),
@@ -228,11 +260,25 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
     renderengine::ProgramBuffer::GetVariableHandleByName(
         mpBloomBlurVertexProgram, reinterpret_cast<const u8*>("kUvOffset_02_03"),
         &mBloomBlurVertexVariableHandleUvOffset_02_03);
-    mpBloomBlurOldVertexProgram = rw::graphics::postfx::PfxHelper::CreateProgram(
-        0, gacBloomBlurOldVertexProgram, sizeof(gacBloomBlurOldVertexProgram) - 1, mpAllocator);
+    {
+        renderengine::ProgramBufferParameters lVsParameters;   // DWARF :206
+        lVsParameters.SetType(0);
+        lVsParameters.SetBuffer(gacBloomBlurOldVertexProgram);
+        lVsParameters.SetSize(sizeof(gacBloomBlurOldVertexProgram));
+        rw::ResourceDescriptor lVsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lVsParameters);
+        rw::Resource lVsResource = lpAllocator->Allocate(lVsResDesc, 0);
+        mpBloomBlurOldVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
+    }
     CGS_ASSERT_AT(mpBloomBlurOldVertexProgram, "NULL != mpBloomBlurOldVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 213);
-    mpBloomBlurOldPixelProgram = rw::graphics::postfx::PfxHelper::CreateProgram(
-        1, gacBloomBlurOldPixelProgram, sizeof(gacBloomBlurOldPixelProgram) - 1, mpAllocator);
+    {
+        renderengine::ProgramBufferParameters lPsParameters;   // DWARF :218
+        lPsParameters.SetType(1);
+        lPsParameters.SetBuffer(gacBloomBlurOldPixelProgram);
+        lPsParameters.SetSize(sizeof(gacBloomBlurOldPixelProgram));
+        rw::ResourceDescriptor lPsResDesc = renderengine::ProgramBuffer::GetResourceDescriptor(lPsParameters);
+        rw::Resource lPsResource = lpAllocator->Allocate(lPsResDesc, 0);
+        mpBloomBlurOldPixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
+    }
     CGS_ASSERT_AT(mpBloomBlurOldPixelProgram, "NULL != mpBloomBlurOldPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 225);
     renderengine::ProgramBuffer::GetVariableHandleByName(
         mpBloomBlurOldVertexProgram, reinterpret_cast<const u8*>("kUvOffset_00_01"),
@@ -256,7 +302,7 @@ void BrnPostFxBloom::Destruct()
     CGS_ASSERT_AT(mpAllocator != 0, "mpAllocator", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 265);
 
     renderengine::VertexDescriptor::Release(mpBloomVertexDescriptor);
-    mpAllocator->DoFree(mBloomVertexDescriptorResource);
+    mpAllocator->Free(mBloomVertexDescriptorResource);
 }
 
 void BrnPostFxBloom::Render(
@@ -290,37 +336,56 @@ void BrnPostFxBloom::Render(
 void BrnPostFxBloom::PrepareDownSampleBuffer(rw::graphics::postfx::RenderTarget* lpDestRt,
                                              rw::graphics::postfx::RenderTarget* lpSourceRt)
 {
-
     lpDestRt->Begin(0);
 
     shadow::Device::SetState(CgsBlendStateFactory::GetState(E_FACTORY_BLEND_STATE_OPAQUE_MODULATE_NO_ALPHA_TEST_DEST_RGBA));
-
     shadow::Device::SetVertexProgram(mpBloomDSVertexProgram);
     shadow::Device::SetPixelProgram(mpBloomDSPixelProgram);
-
-    const f32 lfFullInvWidth  = 1.0f / static_cast<f32>(lpSourceRt->muWidth);
-    const f32 lfFullInvHeight = 1.0f / static_cast<f32>(lpSourceRt->muHeight);
-
-    PushShaderConstant(mBloomDSVertexVariableHandleUvOffset_00_01,
-                       -lfFullInvWidth, -lfFullInvHeight,  lfFullInvWidth, -lfFullInvHeight);
-    PushShaderConstant(mBloomDSVertexVariableHandleUvOffset_02_03,
-                       -lfFullInvWidth,  lfFullInvHeight,  lfFullInvWidth,  lfFullInvHeight);
-
-    const f32 lfDotWithWhiteLevel = KF_DOWNSAMPLE_TAP_SCALE / mfWhiteLevel;
-    PushShaderConstant(mBloomDSPixelVariableHandleDot,
-                       lfDotWithWhiteLevel, lfDotWithWhiteLevel, lfDotWithWhiteLevel, 0.0f);
-
-    const f32 lfThresholdScale = KF_THRESHOLD_SCALE_NUMER / (1.0f - mfThreshold);
-    PushShaderConstant(mBloomDSPixelVariableHandleThresholdScale,
-                       mfThreshold, lfThresholdScale, 0.0f, 0.0f);
-
-    shadow::Device::SetState(lpSourceRt->maColourTargets[0].mpTextureState, 0);
-
-    shadow::Device::SetVertexDescriptor(mpBloomVertexDescriptor);
-
-    shadow::Device::FlushVertexProgramState();
-
-    DrawFullScreenQuad(lpSourceRt);
+    {
+        renderengine::FloatShaderStateIterator lIterator;                                   // DWARF :303
+        rw::math::fpu::Vector4Template<f32> lVector;
+        f32 lFullInvWidth = 1.0f / static_cast<f32>(lpSourceRt->muWidth);
+        f32 lFullInvHeight = 1.0f / static_cast<f32>(lpSourceRt->muHeight);
+        f32 lfNumTaps = 4.0f;                                                               // DWARF :311
+        rw::math::fpu::Vector4Template<f32> lOffset_00_01;
+        rw::math::fpu::Vector4Template<f32> lOffset_02_03;
+        lOffset_00_01.Set(-lFullInvWidth, -lFullInvHeight, lFullInvWidth, -lFullInvHeight);
+        lOffset_02_03.Set(-lFullInvWidth, lFullInvHeight, lFullInvWidth, lFullInvHeight);
+        renderengine::Device::BeginShaderStates(mBloomDSVertexVariableHandleUvOffset_00_01, lIterator);
+        lIterator.Write(lOffset_00_01);
+        ++lIterator.m_dest;
+        renderengine::Device::BeginShaderStates(mBloomDSVertexVariableHandleUvOffset_02_03, lIterator);
+        lIterator.Write(lOffset_02_03);
+        ++lIterator.m_dest;
+        lVector.Set(0.333333f / mfWhiteLevel, 0.333333f / mfWhiteLevel, 0.333333f / mfWhiteLevel, 0.0f);
+        renderengine::Device::BeginShaderStates(mBloomDSPixelVariableHandleDot, lIterator);
+        lIterator.Write(lVector);
+        ++lIterator.m_dest;
+        lVector.Set(mfThreshold, (1.0f / lfNumTaps) / (1.0f - mfThreshold), 0.0f, 0.0f);
+        renderengine::Device::BeginShaderStates(mBloomDSPixelVariableHandleThresholdScale, lIterator);
+        lIterator.Write(lVector);
+    }
+    {
+        PostFxBloomVertexIterator lVertexIterator;                                          // DWARF :405
+        shadow::Device::SetState(lpSourceRt->maColourTargets[0].GetTextureState(), 0);
+        shadow::Device::SetVertexDescriptor(mpBloomVertexDescriptor);
+        shadow::Device::FlushVertexProgramState();
+        renderengine::Device::DirectDraw::Parameters lDirectDrawParams;
+        lDirectDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP));
+        renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+        renderengine::Device::BeginDirectDraw(lDirectDrawParams, lDirectDrawBatchIterator);
+        const rw::math::vpu::Vector4 lHalfPixelOffset4 = lpSourceRt->GetHalfPixelOffset();
+        const rw::math::vpu::Vector2 lHalfPixelOffset(lHalfPixelOffset4.GetX(), lHalfPixelOffset4.GetY());
+        if (lDirectDrawBatchIterator.BeginBatch(4, lVertexIterator))
+        {
+            lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(0.0f, 1.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, -1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(1.0f, 1.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, 1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(0.0f, 0.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, 1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(1.0f, 0.0f));
+            lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+        }
+        renderengine::Device::EndDirectDraw(lDirectDrawBatchIterator);
+    }
 
     lpDestRt->Resolve(true, true);
 }
@@ -328,25 +393,46 @@ void BrnPostFxBloom::PrepareDownSampleBuffer(rw::graphics::postfx::RenderTarget*
 void BrnPostFxBloom::Generate1PassBlurredBloomBuffer(rw::graphics::postfx::RenderTarget* lpBloomRt,
                                                      rw::graphics::postfx::RenderTarget* lpWorkRt)
 {
-
     lpBloomRt->Begin(0);
 
     shadow::Device::SetVertexProgram(mpBloomBlurVertexProgram);
     shadow::Device::SetPixelProgram(mpBloomBlurPixelProgram);
-
-    const f32 lfFullInvWidth  = 1.0f / static_cast<f32>(lpWorkRt->muWidth);
-    const f32 lfFullInvHeight = 1.0f / static_cast<f32>(lpWorkRt->muHeight);
-
-    PushShaderConstant(mBloomDSVertexVariableHandleUvOffset_00_01,
-                       -lfFullInvWidth, -lfFullInvHeight,  lfFullInvWidth, -lfFullInvHeight);
-    PushShaderConstant(mBloomDSVertexVariableHandleUvOffset_02_03,
-                       -lfFullInvWidth,  lfFullInvHeight,  lfFullInvWidth,  lfFullInvHeight);
-
-    shadow::Device::SetState(lpWorkRt->maColourTargets[0].mpTextureState, 0);
-    shadow::Device::SetVertexDescriptor(mpBloomVertexDescriptor);
-    shadow::Device::FlushVertexProgramState();
-
-    DrawFullScreenQuad(lpWorkRt);
+    {
+        renderengine::FloatShaderStateIterator lIterator;                                   // DWARF :464
+        rw::math::fpu::Vector4Template<f32> lVector;
+        f32 lFullInvWidth = 1.0f / static_cast<f32>(lpWorkRt->muWidth);
+        f32 lFullInvHeight = 1.0f / static_cast<f32>(lpWorkRt->muHeight);
+        rw::math::fpu::Vector4Template<f32> lOffset_00_01;
+        rw::math::fpu::Vector4Template<f32> lOffset_02_03;
+        lOffset_00_01.Set(-lFullInvWidth, -lFullInvHeight, lFullInvWidth, -lFullInvHeight);
+        lOffset_02_03.Set(-lFullInvWidth, lFullInvHeight, lFullInvWidth, lFullInvHeight);
+        renderengine::Device::BeginShaderStates(mBloomDSVertexVariableHandleUvOffset_00_01, lIterator);
+        lIterator.Write(lOffset_00_01);
+        ++lIterator.m_dest;
+        renderengine::Device::BeginShaderStates(mBloomDSVertexVariableHandleUvOffset_02_03, lIterator);
+        lIterator.Write(lOffset_02_03);
+    }
+    {
+        PostFxBloomVertexIterator lVertexIterator;                                          // DWARF :490
+        shadow::Device::SetState(lpWorkRt->maColourTargets[0].GetTextureState(), 0);
+        shadow::Device::SetVertexDescriptor(mpBloomVertexDescriptor);
+        shadow::Device::FlushVertexProgramState();
+        renderengine::Device::DirectDraw::Parameters lDirectDrawParams;
+        lDirectDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP));
+        renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+        renderengine::Device::BeginDirectDraw(lDirectDrawParams, lDirectDrawBatchIterator);
+        const rw::math::vpu::Vector4 lHalfPixelOffset4 = lpWorkRt->GetHalfPixelOffset();
+        const rw::math::vpu::Vector2 lHalfPixelOffset(lHalfPixelOffset4.GetX(), lHalfPixelOffset4.GetY());
+        if (lDirectDrawBatchIterator.BeginBatch(4, lVertexIterator))
+        {
+            lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(0.0f, 1.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, -1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(1.0f, 1.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, 1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(0.0f, 0.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, 1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(1.0f, 0.0f));
+            lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+        }
+        renderengine::Device::EndDirectDraw(lDirectDrawBatchIterator);
+    }
 
     lpBloomRt->Resolve(true, true);
 }
@@ -355,58 +441,131 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
                                                      rw::graphics::postfx::RenderTarget* lpWorkRt)
 {
     CGS_ASSERT_AT(lpWorkRt->muWidth == lpBloomRt->muWidth,
-               "lpWorkRt->GetWidth() == lpBloomRt->GetWidth()", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 551);      // BrnPostFxBloom.cpp:551
+        "lpWorkRt->GetWidth() == lpBloomRt->GetWidth()", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 551);
     CGS_ASSERT_AT(lpWorkRt->muHeight == lpBloomRt->muHeight,
-               "lpWorkRt->GetHeight() == lpBloomRt->GetHeight()", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 552);    // BrnPostFxBloom.cpp:552
+        "lpWorkRt->GetHeight() == lpBloomRt->GetHeight()", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 552);
 
-    const f32 lfFullInvWidth  = 1.0f / static_cast<f32>(lpWorkRt->muWidth);
-    const f32 lfFullInvHeight = 1.0f / static_cast<f32>(lpWorkRt->muHeight);
+    f32 lfFullInvWidth = 1.0f / static_cast<f32>(lpWorkRt->muWidth);                        // DWARF :553
+    f32 lfFullInvHeight = 1.0f / static_cast<f32>(lpWorkRt->muHeight);                      // DWARF :554
 
     shadow::Device::SetVertexProgram(mpBloomBlurOldVertexProgram);
     shadow::Device::SetPixelProgram(mpBloomBlurOldPixelProgram);
     shadow::Device::SetVertexDescriptor(mpBloomVertexDescriptor);
 
-    PushShaderConstant(mBloomBlurOldPixelVariableHandleTapWeights_0_to_3,
-                       KAF_BLUR_OLD_TAP_WEIGHT[0], KAF_BLUR_OLD_TAP_WEIGHT[1],
-                       KAF_BLUR_OLD_TAP_WEIGHT[2], KAF_BLUR_OLD_TAP_WEIGHT[3]);
-    PushShaderConstant(mBloomBlurOldPixelVariableHandleTapWeights_4,
-                       KAF_BLUR_OLD_TAP_WEIGHT[4], 0.0f, 0.0f, 0.0f);
+    // Two neighbouring taps become one bilinear tap. ARTIST holds the folded results: the weights at
+    // 0x82047620..0x82047610, the offsets at 0x8204760C..0x82047600 and 0x82004EF4.
+    f32 lafFiveWeightsFromNine[5];                                                          // DWARF :570
+    f32 lafFiveOffsetsFromNine[5];                                                          // DWARF :571
+    f32 lfTotalWeight = kafTapWeights[0] + kafTapWeights[1] + kafTapWeights[2] + kafTapWeights[3]   // DWARF :572
+        + kafTapWeights[4] + kafTapWeights[5] + kafTapWeights[6] + kafTapWeights[7] + kafTapWeights[8];
+
+    lafFiveWeightsFromNine[0] = (kafTapWeights[0] + kafTapWeights[1]) / lfTotalWeight;      // PS3 :580..:584
+    lafFiveWeightsFromNine[1] = (kafTapWeights[2] + kafTapWeights[3]) / lfTotalWeight;
+    lafFiveWeightsFromNine[2] = (kafTapWeights[4] + kafTapWeights[5]) / lfTotalWeight;
+    lafFiveWeightsFromNine[3] = (kafTapWeights[6] + kafTapWeights[7]) / lfTotalWeight;
+    lafFiveWeightsFromNine[4] = kafTapWeights[8] / lfTotalWeight;
+
+    lafFiveOffsetsFromNine[0] = kafTapOffsets[0] + rw::math::fpu::Lerp(0.5f, 1.0f,          // PS3 :587..:591
+        (kafTapWeights[1] - kafTapWeights[0]) / (kafTapWeights[0] + kafTapWeights[1]));
+    lafFiveOffsetsFromNine[1] = kafTapOffsets[2] + rw::math::fpu::Lerp(0.5f, 1.0f,
+        (kafTapWeights[3] - kafTapWeights[2]) / (kafTapWeights[2] + kafTapWeights[3]));
+    lafFiveOffsetsFromNine[2] = kafTapOffsets[4] + rw::math::fpu::Lerp(0.5f, 1.0f,
+        (kafTapWeights[5] - kafTapWeights[4]) / (kafTapWeights[4] + kafTapWeights[5]));
+    lafFiveOffsetsFromNine[3] = kafTapOffsets[6] + rw::math::fpu::Lerp(0.5f, 1.0f,
+        (kafTapWeights[7] - kafTapWeights[6]) / (kafTapWeights[6] + kafTapWeights[7]));
+    lafFiveOffsetsFromNine[4] = kafTapOffsets[8];
+    {
+        renderengine::FloatShaderStateIterator lIterator;                                   // DWARF :595
+        rw::math::fpu::Vector4Template<f32> lVector;
+        lVector.Set(lafFiveWeightsFromNine[0], lafFiveWeightsFromNine[1], lafFiveWeightsFromNine[2],
+            lafFiveWeightsFromNine[3]);
+        renderengine::Device::BeginShaderStates(mBloomBlurOldPixelVariableHandleTapWeights_0_to_3, lIterator);
+        lIterator.Write(lVector);
+        ++lIterator.m_dest;
+        lVector.Set(lafFiveWeightsFromNine[4], 0.0f, 0.0f, 0.0f);
+        renderengine::Device::BeginShaderStates(mBloomBlurOldPixelVariableHandleTapWeights_4, lIterator);
+        lIterator.Write(lVector);
+    }
 
     lpWorkRt->Begin(0);
-
-    PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_00_01,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[0], 0.0f,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[1], 0.0f);
-    PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_02_03,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[2], 0.0f,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[3], 0.0f);
-    PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_04_05,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[4], 0.0f,
-                       0.0f, 0.0f);
-
-    shadow::Device::SetState(lpBloomRt->maColourTargets[0].mpTextureState, 0);
-    shadow::Device::FlushVertexProgramState();
-
-    DrawFullScreenQuad(lpBloomRt);
+    {
+        renderengine::FloatShaderStateIterator lIterator;                                   // DWARF :614
+        rw::math::fpu::Vector4Template<f32> lOffset_00_01;
+        rw::math::fpu::Vector4Template<f32> lOffset_02_03;
+        rw::math::fpu::Vector4Template<f32> lOffset_04_05;
+        lOffset_00_01.Set(lfFullInvWidth * lafFiveOffsetsFromNine[0], 0.0f, lfFullInvWidth * lafFiveOffsetsFromNine[1], 0.0f);
+        lOffset_02_03.Set(lfFullInvWidth * lafFiveOffsetsFromNine[2], 0.0f, lfFullInvWidth * lafFiveOffsetsFromNine[3], 0.0f);
+        lOffset_04_05.Set(lfFullInvWidth * lafFiveOffsetsFromNine[4], 0.0f, 0.0f, 0.0f);
+        renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_00_01, lIterator);
+        lIterator.Write(lOffset_00_01);
+        ++lIterator.m_dest;
+        renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_02_03, lIterator);
+        lIterator.Write(lOffset_02_03);
+        ++lIterator.m_dest;
+        renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_04_05, lIterator);
+        lIterator.Write(lOffset_04_05);
+    }
+    {
+        PostFxBloomVertexIterator lVertexIterator;                                          // DWARF :645
+        shadow::Device::SetState(lpBloomRt->maColourTargets[0].GetTextureState(), 0);
+        shadow::Device::FlushVertexProgramState();
+        renderengine::Device::DirectDraw::Parameters lDirectDrawParams;
+        lDirectDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP));
+        renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+        renderengine::Device::BeginDirectDraw(lDirectDrawParams, lDirectDrawBatchIterator);
+        const rw::math::vpu::Vector4 lHalfPixelOffset4 = lpBloomRt->GetHalfPixelOffset();
+        const rw::math::vpu::Vector2 lHalfPixelOffset(lHalfPixelOffset4.GetX(), lHalfPixelOffset4.GetY());
+        if (lDirectDrawBatchIterator.BeginBatch(4, lVertexIterator))
+        {
+            lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(0.0f, 1.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, -1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(1.0f, 1.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, 1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(0.0f, 0.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, 1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(1.0f, 0.0f));
+            lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+        }
+        renderengine::Device::EndDirectDraw(lDirectDrawBatchIterator);
+    }
 
     lpWorkRt->Resolve(true, true);
 
     lpBloomRt->Begin(0);
-
-    PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_00_01,
-                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[0],
-                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[1]);
-    PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_02_03,
-                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[2],
-                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[3]);
-    PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_04_05,
-                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[4],
-                       0.0f, 0.0f);
-
-    shadow::Device::SetState(lpWorkRt->maColourTargets[0].mpTextureState, 0);
-    shadow::Device::FlushVertexProgramState();
-
-    DrawFullScreenQuad(lpWorkRt);
+    {
+        renderengine::FloatShaderStateIterator lIterator;                                   // DWARF :677
+        rw::math::fpu::Vector4Template<f32> lOffset_00_01;
+        rw::math::fpu::Vector4Template<f32> lOffset_02_03;
+        rw::math::fpu::Vector4Template<f32> lOffset_04_05;
+        lOffset_00_01.Set(0.0f, lfFullInvHeight * lafFiveOffsetsFromNine[0], 0.0f, lfFullInvHeight * lafFiveOffsetsFromNine[1]);
+        lOffset_02_03.Set(0.0f, lfFullInvHeight * lafFiveOffsetsFromNine[2], 0.0f, lfFullInvHeight * lafFiveOffsetsFromNine[3]);
+        lOffset_04_05.Set(0.0f, lfFullInvHeight * lafFiveOffsetsFromNine[4], 0.0f, 0.0f);
+        renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_00_01, lIterator);
+        lIterator.Write(lOffset_00_01);
+        ++lIterator.m_dest;
+        renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_02_03, lIterator);
+        lIterator.Write(lOffset_02_03);
+        ++lIterator.m_dest;
+        renderengine::Device::BeginShaderStates(mBloomBlurOldVertexVariableHandleUvOffset_04_05, lIterator);
+        lIterator.Write(lOffset_04_05);
+    }
+    {
+        PostFxBloomVertexIterator lVertexIterator;                                          // DWARF :708
+        shadow::Device::SetState(lpWorkRt->maColourTargets[0].GetTextureState(), 0);
+        shadow::Device::FlushVertexProgramState();
+        renderengine::Device::DirectDraw::Parameters lDirectDrawParams;
+        lDirectDrawParams.SetPrimitiveType(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP));
+        renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+        renderengine::Device::BeginDirectDraw(lDirectDrawParams, lDirectDrawBatchIterator);
+        const rw::math::vpu::Vector4 lHalfPixelOffset4 = lpWorkRt->GetHalfPixelOffset();
+        const rw::math::vpu::Vector2 lHalfPixelOffset(lHalfPixelOffset4.GetX(), lHalfPixelOffset4.GetY());
+        if (lDirectDrawBatchIterator.BeginBatch(4, lVertexIterator))
+        {
+            lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(0.0f, 1.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, -1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(1.0f, 1.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(-1.0f, 1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(0.0f, 0.0f));
+            lVertexIterator.Write(rw::math::vpu::Vector3(1.0f, 1.0f, 0.0f), lHalfPixelOffset + rw::math::vpu::Vector2(1.0f, 0.0f));
+            lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+        }
+        renderengine::Device::EndDirectDraw(lDirectDrawBatchIterator);
+    }
 
     lpBloomRt->Resolve(true, true);
 }

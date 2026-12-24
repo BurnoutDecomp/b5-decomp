@@ -63,23 +63,11 @@ namespace BrnGraphics
     CGS_STATIC_ASSERT((sizeof(AntiAliasTilingPlan) == 0x48),
                   "tiling record stride is 0x48 == 0x8203E0C8 - 0x8203E080");
 
-    // X360 unk_8203E080: multisample format 1, the screen split into two horizontal bands.
-    const AntiAliasTilingPlan KMSAA_TILING_PLAN =
-    {
-        1, 2, { { 0, 0, 1280, 384 }, { 0, 384, 1280, 720 } }
-    };
-
-    // X360 unk_8203E0C8: no multisampling, one full-screen tile.
-    //
-    // Rectangles past mu32NumTiles are left zero-initialised. For this record that is a deliberate,
-    // disclosed gap rather than a transcription: the dump window for unk_8203E0C8 ran to +0x3C while
-    // the record stride is 0x48, so 0x8203E108 / 0x8203E10C were never observed. They have no reader
-    // in the image -- every consumer stops at mu32NumTiles -- so the zeros cannot be load-bearing.
-    // If a reader is ever found, dump those two dwords before trusting them.
-    const AntiAliasTilingPlan KNO_MSAA_TILING_PLAN =
-    {
-        0, 1, { { 0, 0, 1280, 720 } }
-    };
+    // The two records, 0x8203E080 and 0x8203E0C8: defined in BrnRendererMemory.cpp, whose shader arrays end just before
+    // them in ARTIST's .rdata (0x8203DE80 + 508). Every reader forms each address on its own (0x823F6BC8 / 0x823F6BD4,
+    // 0x823FFC7C / 0x823FFDBC), so they have external linkage.
+    extern const AntiAliasTilingPlan KMSAA_TILING_PLAN;
+    extern const AntiAliasTilingPlan KNO_MSAA_TILING_PLAN;
 
     inline AntiAliasTilingPlan ScaleTilingPlan(const AntiAliasTilingPlan& lrPlan,
                                               u32 luWidth, u32 luHeight)

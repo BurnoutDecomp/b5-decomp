@@ -68,6 +68,9 @@ namespace postfx
             State m_state;          // +0x00
         };
 
+        static rw::ResourceDescriptor GetResourceDescriptor(const Parameters& parameters);
+        static DepthOfField* Initialize(const rw::Resource& resource, const Parameters& parameters);
+
         // X360 0x82402CA8 -- compile the DoF pixel program, bind the two focal-constant handles, seed
         // the default state, then resolve the supplied parameters via SetState.
         explicit DepthOfField(const Parameters& lParameters);

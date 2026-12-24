@@ -5,6 +5,9 @@
 #include "rw/rwcore_structs.h"                                              // rw::IResourceAllocator
 #include "rw/math/vpu/types.h"                                              // rw::math::vpu::Vector4 (RenderQuad)
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"  // renderengine::ProgramBufferData / ProgramVariableHandle
+#include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/vertexbuffer.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/meshhelper.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/blendstate.h"     // renderengine::BlendMaterialState
 // rw::graphics::postfx::PfxHelper -- the post-fx singleton helper. It owns the shared post-fx
 // render state (the full-screen-quad geometry + descriptor, the opaque-blend / depth-stencil states)
@@ -78,8 +81,14 @@ namespace postfx
             f32 maUv[2];        // +0x0C  (only the first two words of the trailing vector are stored)
         };
 
+        static rw::ResourceDescriptor GetResourceDescriptor(const Parameters& parameters);
+        static PfxHelper* Initialize(const rw::Resource& resource, const Parameters& parameters);
+
         // Construct the helper from its parameter block. X360 0x82408348.
         explicit PfxHelper(const Parameters& lrParameters);
+
+        // DWARF rwgpfxhelper.h:176, public: DepthOfField::Release calls it. The body is below the class.
+        template< class T > void SafeRelease(T*& lprObject);
 
         // Tear the helper down: release every owned renderengine resource and clear the singleton.
         // X360 0x82402E58. DWARF rwgpfxhelper.h:51 -- returns void (the X360 `blr` leaves whatever
@@ -162,8 +171,7 @@ namespace postfx
         // DepthStencilState is a plain marshalled state block with a trivial (inlined-away) Release,
         // while the seven inlined instantiations (VertexDescriptor / VertexBuffer / MeshHelper /
         // ProgramBuffer) DO emit their vendor Release first. See the ReleaseObject() overload set in
-        // rwgpfxhelper.cpp for the native per-type release calls.
-        template< class T > void SafeRelease(T*& lprObject);
+        // this header, below the class, for the native per-type release calls; DepthOfField::Release inlines it too.
 
         // --- SHAPE (DWARF rwgpfxhelper.h:116-150; every offset below is CONFIRMED by the X360
         // constructor's store map and by PfxHelper::Release's nine release sites) ------------------
@@ -208,6 +216,60 @@ namespace postfx
     // rwgpfxhelper.cpp -- there is exactly one home (the TU-local second copy that body used to
     // carry is gone).
     extern PfxHelper* gpPfxHelper;
+
+    // ---- the per-T half of SafeRelease -----------------------------------------------------------
+    // On the console SafeRelease<T> calls `T::Release(ptr)` before handing the block back. This tree
+    // splits the renderengine vocabulary differently from the vendor original -- the OBJECT is
+    // `VertexDescriptorData` / `VertexBufferHeader` / `ProgramBufferData` / `MeshHelper::MeshData`
+    // while the static `Release` lives on the API class (`VertexDescriptor`, `VertexBuffer`,
+    // `ProgramBuffer`) -- so the per-T step is spelled as this overload set instead of `T::Release`.
+    // The two out-of-line X360 instantiations prove the two EMPTY ones:
+    //   SafeRelease<BlendState>        @0x823FF480 -- DoFree + null only, no Release call
+    //   SafeRelease<DepthStencilState> @0x823FF4F8 -- DoFree + null only, no Release call
+    inline void ReleaseObject(renderengine::VertexDescriptorData* lpObject)
+    {
+        renderengine::VertexDescriptor::Release(lpObject);
+    }
+    inline void ReleaseObject(renderengine::VertexBuffer* lpObject)
+    {
+        lpObject->Release();
+    }
+    inline void ReleaseObject(renderengine::ProgramBufferData* lpObject)
+    {
+        renderengine::ProgramBuffer::Release(lpObject);
+    }
+    inline void ReleaseObject(renderengine::MeshHelper* object)
+    {
+        object->Release();
+    }
+    inline void ReleaseObject(renderengine::DepthStencilState*)
+    {
+        // Empty on the console: SafeRelease<DepthStencilState> @0x823FF4F8 emits no Release call.
+    }
+    inline void ReleaseObject(renderengine::BlendMaterialState*)
+    {
+        // Empty on the console: SafeRelease<BlendState> @0x823FF480 emits no Release call.
+    }
+
+    // X360 rwgpfxhelper.h:176, instantiations @0x823FF480 / @0x823FF4F8 and seven inlined copies
+    // inside Release. The rw::Resource handed to DoFree is REBUILT FROM THE OBJECT POINTER: the
+    // console zeroes a five-word block and stores the pointer in word 0
+    // (`stw r31, 0..0x10(r11)` then `stw r10, 0(r11)`), which is the same allocator convention
+    // rwcore_structs.h pins (DoFree is the vtbl+0x14 slot). The host retains the
+    // same five-lane Paradise Resource shape.
+    template< class T >
+    void PfxHelper::SafeRelease(T*& lprObject)
+    {
+        if (lprObject != 0)
+        {
+            ReleaseObject(lprObject);
+
+            rw::Resource lResource(lprObject);
+            m_allocator->DoFree(lResource);
+
+            lprObject = 0;
+        }
+    }
 }
 }
 }

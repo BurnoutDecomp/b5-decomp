@@ -1,3 +1,4 @@
+#include <new>
 #include "types.hpp"
 
 #include "SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxb4blur.h"   // B4Blur::State
@@ -394,14 +395,15 @@ namespace graphics
 {
 namespace postfx
 {
-    // rwgpfxb4blur.h:132. INLINED at the X360 call site: BrnPostFx::Construct calls
-    // B4Blur::State::State on the block's m_state (`bl ...B4Blur__State__State` @0x8240A2F4 with
-    // r3 = the parameter block's +0x10) and emits NOTHING else -- m_allocator and
-    // m_scatterBlendState are written by the caller afterwards (0x8240A330 / 0x8240A36C). So the
-    // constructor's whole body is the member's own default construction, and the two pointers are
-    // left uninitialised exactly as the console leaves them.
-    B4Blur::Parameters::Parameters()
+    // DWARF statics; the PS3 BrnPostFx::Construct calls both and ARTIST's (0x82409F80) inlines them.
+    rw::ResourceDescriptor B4Blur::GetResourceDescriptor(const Parameters&)
     {
+        return rw::ResourceDescriptor(sizeof(B4Blur), 0x10);
+    }
+
+    B4Blur* B4Blur::Initialize(const rw::Resource& resource, const Parameters& parameters)
+    {
+        return new (resource.GetMemoryResource()) B4Blur(parameters);
     }
 
     // ============================================================================================

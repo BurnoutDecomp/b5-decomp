@@ -3,11 +3,11 @@
 #include "GameShared/GameClasses/Graphics/CgsBlendStateFactory.h"
 #include "GameShared/GameClasses/Graphics/CgsDepthStencilStateFactory.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"
 #include "SDKs/RenderEngineClub/MAIN/components/include/coronas/rwgcoronarenderer.h"
 #include <vectorintrinsics.h>
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero
 #include "rw/math/vpu/vector2_operation.h"                   // Vector2 * VecFloat
-#include <cstring>
 
 // ARTIST82FAFC10 is zero in the image; CRT82C4EDD8 constructs48 native vectors.
 Vector2 BrnCoronaManager::s_atlasUVs[12][4] =
@@ -170,26 +170,35 @@ void BrnCoronaManager::Construct(rw::IResourceAllocator& lrAllocator)
     renderengine::CoronaRenderer::SetDepthStencilStates(CgsDepthStencilStateFactory::GetState(2),
         CgsDepthStencilStateFactory::GetState(1));
     renderengine::CoronaRenderer::SetTextureAtlas(0, 1, &s_atlasUVs[0][0]);
-    renderengine::CoronaBuffer::Parameters lParams;
-    lParams.SetNumCoronas(512);
-    const rw::ResourceDescriptor lDescriptor = renderengine::CoronaBuffer::GetResourceDescriptor(lParams);
-    m_coronaBuffer0Resource = lrAllocator.DoAllocate(lDescriptor, 0);
-    m_coronaBuffer1Resource = lrAllocator.DoAllocate(lDescriptor, 0);
-    m_coronaBuffer0 = renderengine::CoronaBuffer::Initialize(m_coronaBuffer0Resource, lParams);
-    m_coronaBuffer1 = renderengine::CoronaBuffer::Initialize(m_coronaBuffer1Resource, lParams);
 
-    const renderengine::Corona lDefault = { Vector3(0.0f, 0.0f, 0.0f), Vector3(0.0f, 0.0f, 1.0f),
-        Vector2(1.0f, 1.0f), 1.0f, renderengine::RGBA8(255, 255, 255, 255), 0 };
-    renderengine::CoronaBuffer::Iterator lIterator0, lIterator1;
-    m_coronaBuffer0->Lock(lIterator0);
-    m_coronaBuffer1->Lock(lIterator1);
-    for (u32 luIndex = 0; luIndex < 512; ++luIndex)
+    renderengine::CoronaBuffer::Parameters bufferParameters;                                        // DWARF :312
+    bufferParameters.SetNumCoronas(512);
+    rw::ResourceDescriptor descriptor = renderengine::CoronaBuffer::GetResourceDescriptor(bufferParameters);  // :314
+    m_coronaBuffer0Resource = lrAllocator.Allocate(descriptor, 0);
+    m_coronaBuffer1Resource = lrAllocator.Allocate(descriptor, 0);
+    m_coronaBuffer0 = renderengine::CoronaBuffer::Initialize(m_coronaBuffer0Resource, bufferParameters);
+    m_coronaBuffer1 = renderengine::CoronaBuffer::Initialize(m_coronaBuffer1Resource, bufferParameters);
+
+    int i;                                                                                          // :321
+    renderengine::Corona defaultCorona;                                                             // :322
+    defaultCorona.mvPosition = Vector3(0.0f, 0.0f, 0.0f);
+    defaultCorona.mvDirection = Vector3(0.0f, 0.0f, 1.0f);
+    defaultCorona.mvSize = Vector2(1.0f, 1.0f);
+    defaultCorona.mfDistance = 1.0f;
+    defaultCorona.muColour = renderengine::RGBA8(255, 255, 255, 255);
+    defaultCorona.miTextureID = 0;
+
+    renderengine::CoronaBuffer::Iterator iterator0, iterator1;                                      // :329
+    m_coronaBuffer0->Lock(iterator0);
+    m_coronaBuffer1->Lock(iterator1);
+    for (i = 0; i < 512; ++i)
     {
-        std::memcpy(&*lIterator0, &lDefault, sizeof(lDefault));
-        std::memcpy(&*lIterator1, &lDefault, sizeof(lDefault));
-        ++lIterator0;
-        ++lIterator1;
+        iterator0.Write(defaultCorona);
+        iterator1.Write(defaultCorona);
     }
+    m_coronaBuffer0->Unlock();
+    m_coronaBuffer1->Unlock();
+
     mu8SubmissionSwapIndex = 0;
     m_textureStateAtlas = 0;
     mSubmissionInterface[0].mpBuffer = m_coronaBuffer0;
@@ -212,24 +221,24 @@ bool BrnCoronaManager::Release(rw::IResourceAllocator& lrAllocator)
 // ARTIST824075D8. Begin is unconditional after the active/atlas gates.
 void BrnCoronaManager::Render(f32 lfWhiteLevel)
 {
-    if (!mbActive || !m_textureStateAtlas)
-        return;
-    BrnSubmissionInterface& lrInterface = mSubmissionInterface[mu8SubmissionSwapIndex ^ 1u];
-    renderengine::CoronaRenderer::RenderParameters lParams;
-    lParams.mvCameraPositionPlusWhiteLevel.mV = __vrlimi(lrInterface.mCameraPosition.mV,
-        __vspltw(__lvlx(&lfWhiteLevel, 0), 0), 1, 0);
-    lParams.mViewProjectionMatrix = lrInterface.mViewProj;
-    lParams.mvViewXyScale = lrInterface.mViewXyScale;
-    renderengine::CoronaRenderer::Begin(lParams);
-    const u32 luNumCoronas = lrInterface.mBufferIterator.GetNumCoronasWritten();
-    if (luNumCoronas)
+    if (mbActive && m_textureStateAtlas)
     {
-        renderengine::CoronaRenderer::BatchParameters lBatch;
-        lBatch.muNumCoronas = luNumCoronas;
-        lBatch.muFlags = renderengine::CoronaRenderer::BatchParameters::FLAG_OCCLUSION_ZTEST;
-        renderengine::CoronaRenderer::Dispatch(lBatch, lrInterface.mpBuffer);
+        BrnSubmissionInterface* lpSubInt = &mSubmissionInterface[mu8SubmissionSwapIndex ^ 1];       // DWARF :455
+        renderengine::CoronaRenderer::RenderParameters renderParameters;                            // DWARF :457
+        Vector4 lCameraPosPlusWhiteLevel(lpSubInt->mCameraPosition, lfWhiteLevel);                  // DWARF :460
+        renderParameters.SetCameraPositionPlusWhiteLevel(lCameraPosPlusWhiteLevel);
+        renderParameters.SetViewProjectionMatrix(lpSubInt->mViewProj);
+        renderParameters.SetViewXyScale(lpSubInt->mViewXyScale);
+        renderengine::CoronaRenderer::Begin<shadow::Device>(renderParameters);
+        if (lpSubInt->mBufferIterator.GetNumCoronasWritten())
+        {
+            renderengine::CoronaRenderer::BatchParameters batchParameters;
+            batchParameters.SetNumCoronas(lpSubInt->mBufferIterator.GetNumCoronasWritten());
+            batchParameters.SetFlags(renderengine::CoronaRenderer::BatchParameters::FLAG_OCCLUSION_ZTEST);
+            renderengine::CoronaRenderer::Dispatch<shadow::Device>(batchParameters, lpSubInt->mpBuffer);
+        }
+        renderengine::CoronaRenderer::End<shadow::Device>();
     }
-    renderengine::CoronaRenderer::End();
 }
 
 // ARTIST823FD000. The existing real TextureState provider owns parameter defaults.
@@ -238,15 +247,19 @@ void BrnCoronaManager::SetTextureAtlas(const rw::IResourceAllocator& lrAllocator
 {
     rw::IResourceAllocator& lAllocator = const_cast<rw::IResourceAllocator&>(lrAllocator);
     if (m_textureStateAtlas)
-        lAllocator.DoFree(m_textureStateAtlasResource);
-    renderengine::TextureState::Parameters lParams;
-    lParams.muAddressU = lParams.muAddressV = lParams.muAddressW = 2;
-    lParams.muMagFilter = lParams.muMinFilter = 1;
-    lParams.muMipFilter = 0;
-    lParams.mpTexture = lpTextureAtlas;
-    const rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lParams);
-    m_textureStateAtlasResource = lAllocator.DoAllocate(lDescriptor, 0);
-    m_textureStateAtlas = renderengine::TextureState::Initialize(m_textureStateAtlasResource, lParams);
+        lAllocator.Free(m_textureStateAtlasResource);
+
+    renderengine::TextureState::Parameters textureStateParameters;                                  // DWARF :501
+    textureStateParameters.SetTexture(lpTextureAtlas);
+    textureStateParameters.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    textureStateParameters.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    textureStateParameters.SetMipFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
+    textureStateParameters.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    textureStateParameters.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    textureStateParameters.SetAddressW(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    rw::ResourceDescriptor descriptor = renderengine::TextureState::GetResourceDescriptor(textureStateParameters);  // :509
+    m_textureStateAtlasResource = lAllocator.Allocate(descriptor, 0);
+    m_textureStateAtlas = renderengine::TextureState::Initialize(m_textureStateAtlasResource, textureStateParameters);
     renderengine::CoronaRenderer::SetTextureAtlas(m_textureStateAtlas, 4, &s_atlasUVs[0][0]);
 }
 

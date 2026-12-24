@@ -34,6 +34,14 @@ namespace
 
 namespace rw { namespace graphics { namespace postfx {
 
+    const renderengine::BlendState* Tint::s_blendState = 0;   // ARTIST 0x82FAEE88
+
+    // DWARF rwgpfxtint.h:25; the PS3 BrnPostFx::Construct calls it, ARTIST's inlines it (0x8240A210..0x8240A274).
+    rw::ResourceDescriptor Tint::GetResourceDescriptor(const Parameters&)
+    {
+        return rw::ResourceDescriptor(sizeof(Tint), 0x80);
+    }
+
     // ARTIST 0x823FE7F0.
     renderengine::ProgramBufferData* Tint::InitializePixelProgram(rw::IResourceAllocator* allocator)
     {
@@ -108,7 +116,7 @@ namespace rw { namespace graphics { namespace postfx {
     void Tint::Release()
     {
         m_textureTintMap->Release();
-        m_allocator->DoFree(m_textureTintMapResource);
-        m_allocator->DoFree(m_textureStateTintMapResource);
+        m_allocator->Free(m_textureTintMapResource);
+        m_allocator->Free(m_textureStateTintMapResource);
     }
 }}}

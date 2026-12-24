@@ -146,50 +146,18 @@ void CoronaRenderer::Release(rw::IResourceAllocator& lrAllocator)
     lrAllocator.DoFree(gsPixelProgramResource);
 }
 
-void CoronaRenderer::SetBlendState(const BlendMaterialState* lpState) { s_blendState = lpState; }
-void CoronaRenderer::SetDepthStencilStates(const DepthStencilState* lpEnabled, const DepthStencilState* lpDisabled)
+template <class Device>
+void CoronaRenderer::Dispatch(const BatchParameters& parameters, CoronaBuffer* buffer)
 {
-    s_enabledZTestState = lpEnabled;
-    s_disabledZTestState = lpDisabled;
-}
-void CoronaRenderer::SetTextureAtlas(const TextureState* lpState, u32 luCount, const Vector2* lpUVs)
-{
-    s_textureState = lpState;
-    s_numSubImages = luCount;
-    s_atlasUVs = lpUVs;
-}
-
-void CoronaRenderer::Begin(const RenderParameters& lrParameters)
-{
-    s_beginLock = true;
-    shadow::Device::SetState(s_textureState, 0);
-    shadow::Device::SetState(s_blendState);
-    shadow::Device::SetVertexProgram(s_vertexProgram);
-    shadow::Device::SetPixelProgram(s_pixelProgram);
-    FloatShaderStateIterator lIterator;
-    Device::BeginShaderStates(s_viewProjectionMatrixHandle, lIterator);
-    lIterator.m_dest[0] = lrParameters.mViewProjectionMatrix.xAxis;
-    lIterator.m_dest[1] = lrParameters.mViewProjectionMatrix.yAxis;
-    lIterator.m_dest[2] = lrParameters.mViewProjectionMatrix.zAxis;
-    lIterator.m_dest[3] = lrParameters.mViewProjectionMatrix.wAxis;
-    Device::BeginShaderStates(s_cameraPositionHandle, lIterator);
-    *lIterator.m_dest = lrParameters.mvCameraPositionPlusWhiteLevel;
-    Device::BeginShaderStates(s_viewXyScaleHandle, lIterator);
-    *lIterator.m_dest = lrParameters.mvViewXyScale;
-}
-void CoronaRenderer::End() { s_beginLock = false; }
-
-void CoronaRenderer::Dispatch(const BatchParameters& lrParameters, CoronaBuffer* lpBuffer)
-{
-    shadow::Device::SetState((lrParameters.muFlags & BatchParameters::FLAG_OCCLUSION_ZTEST)
+    Device::SetState((parameters.muFlags & BatchParameters::FLAG_OCCLUSION_ZTEST)
                             ? s_enabledZTestState : s_disabledZTestState);
-    u32 luMaxVertices = (Device::GetSecondaryRingBufferSizeForReconstruction() >> 2) / 48;
+    u32 luMaxVertices = (renderengine::Device::GetSecondaryRingBufferSizeForReconstruction() >> 2) / 48;
     if (luMaxVertices > 0xffff) luMaxVertices = 0xffff;
     const u32 luMaxCoronas = luMaxVertices >> 2;
-    u32 luLeft = lrParameters.muNumCoronas;
-    const Corona* lpCorona = lpBuffer->GetCoronas();
-    shadow::Device::SetVertexDescriptor(s_vertexDescriptor);
-    shadow::Device::FlushVertexProgramState();
+    u32 luLeft = parameters.muNumCoronas;
+    const Corona* lpCorona = buffer->GetCoronas();
+    Device::SetVertexDescriptor(s_vertexDescriptor);
+    Device::FlushVertexProgramState();
     D3DDevice* const lpDevice = gpD3DDevice;
     while (luLeft)
     {
@@ -223,4 +191,5 @@ void CoronaRenderer::Dispatch(const BatchParameters& lrParameters, CoronaBuffer*
         luLeft -= luCount;
     }
 }
+template void CoronaRenderer::Dispatch<shadow::Device>(const BatchParameters& parameters, CoronaBuffer* buffer);
 }

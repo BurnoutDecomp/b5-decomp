@@ -6,6 +6,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
 #include "BrnCommonTypes.h"                                              // Vector2, Vector4, Matrix44
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"  // ProgramBufferData, ProgramVariableHandle
+#include "SDKs/RenderEngineClub/MAIN/components/src/device.h"                 // Device::BeginShaderStates, FloatShaderStateIterator
 // =================================================================================================
 // renderengine::CoronaRenderer -- the corona (light-flare) render pass.
 //
@@ -31,13 +32,8 @@
 //     s_cameraPositionHandle    byte_82FAB620
 // (blend-state cite: `stw r11, dword_82FAB6C0@l(r9)` @0x823FCDDC in BrnCoronaManager::Construct.)
 //
-// THE THREE TEMPLATE ENTRY POINTS ARE NOT TEMPLATES HERE. On the console they are
-// `template <class Device> static void Begin(...)` instantiated once, for `shadow::Device`; this
-// tree has exactly one device layer (GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h)
-// and the .cpp calls it by name, so the single instantiation is spelled as a plain static. That is
-// the same de-templating the committed post-fx / immediate-mode reconstructions use, and it keeps
-// the body out of this header (which BrnRendererModule.h transitively includes -- see the
-// BrnCoronaManager.h fan-out note).
+// The three draw entry points are templates on the device layer, instantiated once for `shadow::Device`
+// (ARTIST ??$Begin@VDevice@shadow@@ 0x823FF2C0, ??$Dispatch@VDevice@shadow@@ 0x82404F30).
 // =================================================================================================
 
 namespace rw { struct IResourceAllocator; }
@@ -87,15 +83,25 @@ namespace renderengine
 
         static void Initialize(rw::IResourceAllocator& lrAllocator);                       // :73
         static void Release(rw::IResourceAllocator& lrAllocator);
-        static void SetBlendState(const BlendMaterialState* lpBlendState);                 // :75
+        // :75 / :77 / :80 are defined in the class: ARTIST has no out-of-line copy and expands them in
+        // BrnCoronaManager::Construct (0x823FCDDC..0x823FCE18) and ::SetTextureAtlas (0x823FD11C..0x823FD12C).
+        static void SetBlendState(const BlendMaterialState* lpBlendState) { s_blendState = lpBlendState; }
         static void SetDepthStencilStates(const DepthStencilState* lpEnabledZTest,
-                                          const DepthStencilState* lpDisabledZTest);       // :77
-        static void SetTextureAtlas(const TextureState* lpTextureState, u32 luNumSubImages,
-                                    const Vector2* lpAtlasUVs);                            // :80
+                                          const DepthStencilState* lpDisabledZTest)
+        {
+            s_enabledZTestState = lpEnabledZTest;
+            s_disabledZTestState = lpDisabledZTest;
+        }
+        static void SetTextureAtlas(const TextureState* lpTextureState, u32 luNumSubImages, const Vector2* lpAtlasUVs)
+        {
+            s_textureState = lpTextureState;
+            s_numSubImages = luNumSubImages;
+            s_atlasUVs = lpAtlasUVs;
+        }
 
-        static void Begin(const RenderParameters& lrParameters);                           // :202
-        static void End();                                                                 // :235
-        static void Dispatch(const BatchParameters& lrParameters, CoronaBuffer* lpBuffer);  // :246
+        template <class Device> static void Begin(const RenderParameters& parameters);              // :202
+        template <class Device> static void End() { s_beginLock = false; }                          // :235
+        template <class Device> static void Dispatch(const BatchParameters& parameters, CoronaBuffer* buffer);  // :246
 
     private:
         static u32                       s_numSubImages;               // :102  dword_82FAB6A8
@@ -114,6 +120,25 @@ namespace renderengine
         static const DepthStencilState*  s_disabledZTestState;         // :119  dword_82FAB6C8
         // Initialize and Release own the three resource records in rwgcoronarenderer.cpp.
     };
+
+    // ARTIST 0x823FF2C0.
+    template <class Device>
+    void CoronaRenderer::Begin(const RenderParameters& parameters)
+    {
+        s_beginLock = true;
+        Device::SetState(s_textureState, 0);
+        Device::SetState(s_blendState);
+        Device::SetVertexProgram(s_vertexProgram);
+        Device::SetPixelProgram(s_pixelProgram);
+
+        FloatShaderStateIterator iterator;                                                          // :218
+        renderengine::Device::BeginShaderStates(s_viewProjectionMatrixHandle, iterator);
+        iterator.Write(parameters.mViewProjectionMatrix);
+        renderengine::Device::BeginShaderStates(s_cameraPositionHandle, iterator);
+        iterator.Write(parameters.mvCameraPositionPlusWhiteLevel);
+        renderengine::Device::BeginShaderStates(s_viewXyScaleHandle, iterator);
+        iterator.Write(parameters.mvViewXyScale);
+    }
 }
 
 #endif // RENDERENGINE_CORONARENDERER_H

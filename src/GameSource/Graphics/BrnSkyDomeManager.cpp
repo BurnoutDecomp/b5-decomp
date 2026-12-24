@@ -12,6 +12,8 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h" // shadow::Device
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"  // CgsResource::ResourceDescriptor
 #include "rw/rwcore_structs.h"                                       // rw::IResourceAllocator, rw::Resource
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"               // GetVecFloat_Two
+#include "rw/math/vpu/vector4_operation.h"                           // Vector4 * VecFloat
 #include "rw/math/fpu/matrix33_operation.h"                          // Matrix33FromYRotationAngle, Mult
 #include "rw/math/fpu/vector3_operation.h"                           // Dot / Magnitude (RaySphereDistance)
 
@@ -385,147 +387,6 @@ struct IDirect3DDevice9;
 extern IDirect3DDevice9* gpD3DDevice;
 
 
-namespace
-{
-    // The X360 reads the vertex stride out of the bound vertex descriptor:
-    //     lwz  r11, 0x10(r29)   ; renderer->mpVertexDescriptor
-    //     lhz  r10, 8(r11)      ; muElementCount
-    //     addi r10, r10, 1
-    //     slwi r10, r10, 4      ; (count + 1) * 16
-    //     lbzx r7,  r10, r11    ; the stride byte
-    // i.e. the per-element stride table is packed immediately AFTER the used elements, at
-    // 0x10 * (elementCount + 1) -- exactly where renderengine::VertexDescriptor::Initialize
-    // writes it ("Per-stream stride table base = +0x10 * (count + 1) bytes into the object").
-    //
-    // Native variable stride table: it follows only the used element records.
-    u32 GetVertexStreamStride(const renderengine::VertexDescriptorData* lpDescriptor)
-    {
-        return lpDescriptor->GetElementStrides()[0];
-    }
-
-    // Build the sky shader's Vector4 "g_domeRanges" from the manager's two cached ray-sphere
-    // distances and the frame's cloud-distance curve:
-    //     x = mrZenithDistance
-    //     y = 1 / (mrHorizonDistance - mrZenithDistance)
-    //     z = the frame's cloud distance curve
-    //     w = 0
-    // (The X360 stores a constant into the y lane first -- flt_820473B4 == -13.0f in Render,
-    // 0.0f in RenderToEnvironmentMap -- and then overwrites it with the reciprocal. That is a
-    // dead store; only the final value is modelled.)
-    Vector4 MakeCloudDomeRanges(f32 lrZenithDistance, f32 lrHorizonDistance, f32 lfCloudDistanceCurve)
-    {
-        Vector4 lRanges(lrZenithDistance, 1.0f / (lrHorizonDistance - lrZenithDistance),
-                        lfCloudDistanceCurve, 0.0f);
-        return lRanges;
-    }
-
-    // Pack the view position and the sky scale into the shader's "ViewPositionAndSkyScale"
-    // (X360: three vspltw lane broadcasts of the position + one of the scale, merged through two
-    // vperm128 masks and a vsldoi128 -- the rw::math::vpu::Vector3Plus(x, y, z, w) constructor).
-    // Both masks were read out of the ARTIST database with headless IDA 9.3, so the packing is
-    // decoded rather than assumed:
-    //   unk_82CDA3C0 = 00010203 00010203 00010203 14151617  -> vperm(splat(x), splat(y)) = (x,x,x,y)
-    //   unk_82CDA400 = 08090A0B 1C1D1E1F 00010203 00010203  -> vperm(splat(z), splat(s)) = (z,s,z,z)
-    // then vsldoi128(...,8) takes words {2,3} of the first and {0,1} of the second = (x, y, z, s).
-    Vector3Plus MakeViewPositionAndSkyScale(const Vector3& lrViewPosition, f32 lfSkyScale)
-    {
-        Vector3Plus lPacked;
-        lPacked.SetVector(lrViewPosition.GetVector());
-        lPacked.SetPlus(lfSkyScale);
-        return lPacked;
-    }
-
-    // rw::math::vpu::Matrix44::SetIdentity (the X360 loads the four identity rows out of
-    // gIVector / unk_82181510 / unk_82181520 / unk_82181530).
-    Matrix44 MakeIdentityMatrix44()
-    {
-        Matrix44 lM;
-        lM.xAxis.Set(1.0f, 0.0f, 0.0f, 0.0f);
-        lM.yAxis.Set(0.0f, 1.0f, 0.0f, 0.0f);
-        lM.zAxis.Set(0.0f, 0.0f, 1.0f, 0.0f);
-        lM.wAxis.Set(0.0f, 0.0f, 0.0f, 1.0f);
-        return lM;
-    }
-
-    // Inlined rw::math::vpu::Mult(Vector4, Matrix44): one row of the combine (vspltw broadcast +
-    // vmaddfp chain). Mirrors BrnShadowMap.cpp's committed MultRow.
-    Vector4 MultRow(const Vector4& lrRow, const Matrix44& lrM)
-    {
-        const f32 lafLanes[4] = { static_cast<f32>(lrRow.GetX()), static_cast<f32>(lrRow.GetY()),
-                                  static_cast<f32>(lrRow.GetZ()), static_cast<f32>(lrRow.GetW()) };
-        const Vector4* const lapRows[4] = { &lrM.xAxis, &lrM.yAxis, &lrM.zAxis, &lrM.wAxis };
-        f32 lafOut[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        for (int liRow = 0; liRow < 4; ++liRow)
-            for (int liLane = 0; liLane < 4; ++liLane)
-                lafOut[liLane] += lafLanes[liRow] * static_cast<f32>(lapRows[liRow]->GetComponent(liLane));
-        Vector4 lvOut(lafOut);
-        return lvOut;
-    }
-
-    // Inlined rw::math::vpu::Mult(Matrix44, Matrix44) -- the X360's sub_823FF1D0 body, which
-    // multiplies the world transform by the view-projection and hands the product to
-    // Im3dSkyDome::SetTransform.
-    Matrix44 MultMatrix(const Matrix44& lrA, const Matrix44& lrB)
-    {
-        Matrix44 lOut;
-        lOut.xAxis = MultRow(lrA.xAxis, lrB);
-        lOut.yAxis = MultRow(lrA.yAxis, lrB);
-        lOut.zAxis = MultRow(lrA.zAxis, lrB);
-        lOut.wAxis = MultRow(lrA.wAxis, lrB);
-        return lOut;
-    }
-
-    // The sky dome's world-space radius (X360 flt_820473B0, loaded into the w lane of
-    // ViewPositionAndSkyScale by both draw paths).
-    const f32 KF_SKY_SCALE = 9500.0f;
-
-    // The cloud dark/lite colours are pushed at DOUBLE their frame value
-    // (vspltisw v0,2 / vcfsx v0,v0,0 -> 2.0f, then vmulfp128 on both).
-    const f32 KF_CLOUD_COLOUR_SCALE = 2.0f;
-
-    // vmulfp128 of a whole 4-lane vector by a broadcast scalar.
-    Vector4 ScaleVector4(const Vector4& lrV, f32 lfScale)
-    {
-        Vector4 lOut(static_cast<f32>(lrV.GetX()) * lfScale, static_cast<f32>(lrV.GetY()) * lfScale,
-                     static_cast<f32>(lrV.GetZ()) * lfScale, static_cast<f32>(lrV.GetW()) * lfScale);
-        return lOut;
-    }
-
-    // The X360's stream/index binding, byte-for-byte:
-    //     D3DDevice_SetStreamSource(dev, 0, vb, 0, 0,      1)   <- clears the previous binding
-    //     D3DDevice_SetStreamSource(dev, 0, vb, 0, stride, 1)   <- the descriptor's real stride
-    //     D3DDevice_SetIndices     (dev, ib)
-    // The doubled SetStreamSource is deliberate (the same idiom the Lion particle path uses at
-    // ParticleRender.cpp:90/117): the first call with a zero stride retires whatever format was
-    // bound, the second installs the sky-dome format.
-    void BindSkyDomeStreams(BrnGraphics::Im3dSkyDome* lpRenderer,
-                            renderengine::VertexBuffer* lpVertexBuffer,
-                            renderengine::IndexBuffer* lpIndexBuffer)
-    {
-        D3DDevice_SetStreamSource(gpD3DDevice, 0, lpVertexBuffer, 0, 0, 1);
-
-        const u32 luStride = GetVertexStreamStride(
-            reinterpret_cast<const renderengine::VertexDescriptorData*>(
-                lpRenderer->GetVertexDescriptorData()));
-        D3DDevice_SetStreamSource(gpD3DDevice, 0, lpVertexBuffer, 0, luStride, 1);
-
-        D3DDevice_SetIndices(gpD3DDevice, lpIndexBuffer);
-    }
-
-    // The X360 draw: (PrimitiveType, BaseVertexIndex, StartIndex, IndexCount) read straight out of
-    // the pass's DrawIndexedParameters block. Note the committed field NAMES read the third and
-    // fourth words as muMinVertexIndex / muNumVertices; on this path they carry the start index
-    // and the index count (which is exactly what CreateGeometry writes into them).
-    void DrawSkyDome(const DrawIndexedParameters& lrParameters)
-    {
-        D3DDevice_DrawIndexedVertices(gpD3DDevice,
-                                      static_cast<D3DPRIMITIVETYPE>(lrParameters.GetPrimitiveType()),
-                                      lrParameters.GetBaseVertexIndex(),
-                                      lrParameters.GetStartIndex(),
-                                      lrParameters.GetIndexCount());
-    }
-}
-
 // BrnSkyDomeManager::Construct  (PS3 DecFIGS 0x350588; inlined on X360)
 // Null the four buffer pointers and clear the two cached ray-sphere distances. The two
 // DrawIndexedParameters blocks are deliberately left alone -- CreateGeometry fills them.
@@ -550,82 +411,61 @@ bool BrnSkyDomeManager::Release(rw::IResourceAllocator* lpAlloc)
 }
 
 // BrnSkyDomeManager::Render  X360 0x82400238
-// Draw the main sky dome for one frame.
+// Draw the main sky dome for one frame. The view height is replaced before the shader constant is packed: ARTIST stores
+// -13.0 (0x820473B4) into the y lane at 0x8240034C, 0.0 in the environment-map twin (0x82400698); DWARF lists
+// Vector3::SetY in both.
 void BrnSkyDomeManager::Render(
     BrnGraphics::Im3dSkyDome* lpRenderer,
     const renderengine::Texture* lpLayer0Density,
     const renderengine::Texture* lpLayer0Lighting,
     const BrnShaderConstantsFrame* lpShaderConstants)
 {
-    // Both cloud textures must be resident; otherwise the whole pass is skipped.
-    if (lpLayer0Density == 0 || lpLayer0Lighting == 0)
+    if (lpLayer0Density && lpLayer0Lighting)
     {
-        return;
+        Matrix44 lViewProjectionMatrix = lpShaderConstants->GetViewProjectionMatrix();                              // DWARF :370
+        Vector3 lViewPosition = lpShaderConstants->GetViewPosition();
+        Vector3 lKeyLightDirection = lpShaderConstants->GetKeyLightDirection();
+        Vector4 lSky_TopColourDrk = lpShaderConstants->GetTopColourDrk();
+        Vector4 lSky_HorColourPow = lpShaderConstants->GetHorColourPow();
+        Vector4 lSky_SunColourPow = lpShaderConstants->GetSunColourPow();
+        Vector3 lSky_HorBleedSclPow = lpShaderConstants->GetHorBleedSclPow();
+        Vector4 lCloudDarkColour0 = lpShaderConstants->GetCloudDarkColour0();
+        Vector4 lCloudLiteColour0 = lpShaderConstants->GetCloudLiteColour0();
+        Vector4 lCloudTextureScaleAndOffsets0 = lpShaderConstants->GetCloudTextureScaleAndOffsets0();
+        Vector4 lCloudLayerDensity = lpShaderConstants->GetCloudLayerDensity();
+        Vector4 lCloudLayerInvFeather = lpShaderConstants->GetCloudLayerInvFeather();
+        Vector4 lCloudLayerOpacity = lpShaderConstants->GetCloudLayerOpacity();
+        Vector4 lFogScattering = lpShaderConstants->GetFogScattering();
+        f32 lfCloudDistanceCurve = lpShaderConstants->GetCloudDistanceCurve();
+        Vector4 lCloudDomeRanges(mrZenithDistance, 1.0f / (mrHorizonDistance - mrZenithDistance),
+            lfCloudDistanceCurve, 0.0f);
+        Matrix44 lWorldTransform;
+        lWorldTransform.SetIdentity();
+        lViewPosition.SetY(-13.0f);
+        VecFloat lSkyScale(9500.0f);   // 0x820473B0
+        Vector3Plus lViewPositionAndSkyScale(lViewPosition.GetX(), lViewPosition.GetY(), lViewPosition.GetZ(), lSkyScale);
+
+        lpRenderer->BeginRendering();
+        D3DDevice_SetStreamSource(gpD3DDevice, 0, mpMainVertexBuffer, 0, 0, 1);
+        D3DDevice_SetStreamSource(gpD3DDevice, 0, mpMainVertexBuffer, 0,
+            static_cast<const renderengine::VertexDescriptorData*>(lpRenderer->GetVertexDescriptorData())->GetElementStrides()[0], 1);
+        D3DDevice_SetIndices(gpD3DDevice, mpMainIndexBuffer);
+        shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_NoBlendNoAlphaTest);
+        shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+        shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOnWriteOff);
+        lpRenderer->SetTransform(lWorldTransform, lViewProjectionMatrix);
+        lpRenderer->SetConstants(lViewPositionAndSkyScale, lKeyLightDirection,
+            lSky_TopColourDrk, lSky_HorColourPow, lSky_SunColourPow, lSky_HorBleedSclPow,
+            lpLayer0Density, lpLayer0Lighting, lFogScattering,
+            lCloudDarkColour0 * rw::math::vpu::GetVecFloat_Two(), lCloudLiteColour0 * rw::math::vpu::GetVecFloat_Two(),
+            lCloudDomeRanges, lCloudTextureScaleAndOffsets0,
+            lCloudLayerDensity, lCloudLayerInvFeather, lCloudLayerOpacity);
+        shadow::Device::FlushVertexProgramState();
+        D3DDevice_DrawIndexedVertices(gpD3DDevice, static_cast<D3DPRIMITIVETYPE>(mMainDrawParameters.GetPrimitiveType()),
+            mMainDrawParameters.GetBaseVertexIndex(), mMainDrawParameters.GetStartIndex(), mMainDrawParameters.GetIndexCount());
+        lpRenderer->EndRendering();
+        shadow::Device::ResetShadowing();
     }
-
-    const Matrix44 lViewProjectionMatrix = lpShaderConstants->GetViewProjectionMatrix();
-    const Vector3  lViewPosition         = lpShaderConstants->GetViewPosition();
-    const Vector3  lKeyLightDirection    = lpShaderConstants->GetKeyLightDirection();
-
-    const Vector4  lSky_TopColourDrk     = lpShaderConstants->GetTopColourDrk();
-    const Vector4  lSky_HorColourPow     = lpShaderConstants->GetHorColourPow();
-    const Vector4  lSky_SunColourPow     = lpShaderConstants->GetSunColourPow();
-    const Vector3  lSky_HorBleedSclPow   = lpShaderConstants->GetHorBleedSclPow();
-
-    const Vector4  lCloudDarkColour0     = lpShaderConstants->GetCloudDarkColour0();
-    const Vector4  lCloudLiteColour0     = lpShaderConstants->GetCloudLiteColour0();
-    const Vector4  lCloudTextureScaleAndOffsets0 =
-        lpShaderConstants->GetCloudTextureScaleAndOffsets0();
-
-    const Vector4  lCloudLayerDensity    = lpShaderConstants->GetCloudLayerDensity();
-    const Vector4  lCloudLayerInvFeather = lpShaderConstants->GetCloudLayerInvFeather();
-    const Vector4  lCloudLayerOpacity    = lpShaderConstants->GetCloudLayerOpacity();
-
-    const Vector4  lFogScattering        = lpShaderConstants->GetFogScattering();
-    const f32      lfCloudDistanceCurve  = lpShaderConstants->GetCloudDistanceCurve();
-
-    const Vector4 lCloudDomeRanges =
-        MakeCloudDomeRanges(mrZenithDistance, mrHorizonDistance, lfCloudDistanceCurve);
-    const Matrix44    lWorldTransform            = MakeIdentityMatrix44();
-    const Vector3Plus lViewPositionAndSkyScale   = MakeViewPositionAndSkyScale(lViewPosition,
-                                                                              KF_SKY_SCALE);
-
-    lpRenderer->BeginRendering();
-
-    // Bind the dome's stream twice, exactly as the X360 does: once with a zero stride to drop the
-    // previous binding, then with the descriptor's real stride.
-    BindSkyDomeStreams(lpRenderer, mpMainVertexBuffer, mpMainIndexBuffer);
-
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_NoBlendNoAlphaTest);
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOnWriteOff);
-
-    const Matrix44 lWorldViewProjection = MultMatrix(lWorldTransform, lViewProjectionMatrix);
-    lpRenderer->SetTransform(lWorldViewProjection);
-
-    lpRenderer->SetConstants(
-        lViewPositionAndSkyScale,
-        lKeyLightDirection,
-        lSky_TopColourDrk,
-        lSky_HorColourPow,
-        lSky_SunColourPow,
-        lSky_HorBleedSclPow,
-        lpLayer0Density,
-        lpLayer0Lighting,
-        lFogScattering,
-        ScaleVector4(lCloudDarkColour0, KF_CLOUD_COLOUR_SCALE),
-        ScaleVector4(lCloudLiteColour0, KF_CLOUD_COLOUR_SCALE),
-        lCloudDomeRanges,
-        lCloudTextureScaleAndOffsets0,
-        lCloudLayerDensity,
-        lCloudLayerInvFeather,
-        lCloudLayerOpacity);
-
-    shadow::Device::FlushVertexProgramState();
-    DrawSkyDome(mMainDrawParameters);
-
-    lpRenderer->EndRendering();
-    shadow::Device::ResetShadowing();
 }
 
 // BrnSkyDomeManager::RenderToEnvironmentMap  X360 0x82400580
@@ -639,70 +479,50 @@ void BrnSkyDomeManager::RenderToEnvironmentMap(
     const renderengine::Texture* lpLayer0Lighting,
     const BrnShaderConstantsFrame* lpShaderConstants)
 {
-    if (lpLayer0Density == 0 || lpLayer0Lighting == 0)
+    if (lpLayer0Density && lpLayer0Lighting)
     {
-        return;
+        Matrix44 lViewProjectionMatrix = lpShaderConstants->GetEnvMapViewProjectionMatrix(leFace);                              // DWARF :462
+        Vector3 lViewPosition = lpShaderConstants->GetEnvMapViewPosition();
+        Vector3 lKeyLightDirection = lpShaderConstants->GetKeyLightDirection();
+        Vector4 lSky_TopColourDrk = lpShaderConstants->GetTopColourDrk();
+        Vector4 lSky_HorColourPow = lpShaderConstants->GetHorColourPow();
+        Vector4 lSky_SunColourPow = lpShaderConstants->GetSunColourPow();
+        Vector3 lSky_HorBleedSclPow = lpShaderConstants->GetHorBleedSclPow();
+        Vector4 lCloudDarkColour0 = lpShaderConstants->GetCloudDarkColour0();
+        Vector4 lCloudLiteColour0 = lpShaderConstants->GetCloudLiteColour0();
+        Vector4 lCloudTextureScaleAndOffsets0 = lpShaderConstants->GetCloudTextureScaleAndOffsets0();
+        Vector4 lCloudLayerDensity = lpShaderConstants->GetCloudLayerDensity();
+        Vector4 lCloudLayerInvFeather = lpShaderConstants->GetCloudLayerInvFeather();
+        Vector4 lCloudLayerOpacity = lpShaderConstants->GetCloudLayerOpacity();
+        Vector4 lFogScattering = lpShaderConstants->GetFogScattering();
+        f32 lfCloudDistanceCurve = lpShaderConstants->GetCloudDistanceCurve();
+        Vector4 lCloudDomeRanges(mrZenithDistance, 1.0f / (mrHorizonDistance - mrZenithDistance),
+            lfCloudDistanceCurve, 0.0f);
+        Matrix44 lWorldTransform;
+        lWorldTransform.SetIdentity();
+        lViewPosition.SetY(0.0f);
+        VecFloat lSkyScale(9500.0f);   // 0x820473B0
+        Vector3Plus lViewPositionAndSkyScale(lViewPosition.GetX(), lViewPosition.GetY(), lViewPosition.GetZ(), lSkyScale);
+
+        lpRenderer->BeginRendering();
+        D3DDevice_SetStreamSource(gpD3DDevice, 0, mpCubeVertexBuffer, 0, 0, 1);
+        D3DDevice_SetStreamSource(gpD3DDevice, 0, mpCubeVertexBuffer, 0,
+            static_cast<const renderengine::VertexDescriptorData*>(lpRenderer->GetVertexDescriptorData())->GetElementStrides()[0], 1);
+        D3DDevice_SetIndices(gpD3DDevice, mpCubeIndexBuffer);
+        shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_NoBlendNoAlphaTest);
+        shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+        shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferGreaterEqWriteOff);
+        lpRenderer->SetTransform(lWorldTransform, lViewProjectionMatrix);
+        lpRenderer->SetConstants(lViewPositionAndSkyScale, lKeyLightDirection,
+            lSky_TopColourDrk, lSky_HorColourPow, lSky_SunColourPow, lSky_HorBleedSclPow,
+            lpLayer0Density, lpLayer0Lighting, lFogScattering,
+            lCloudDarkColour0 * rw::math::vpu::GetVecFloat_Two(), lCloudLiteColour0 * rw::math::vpu::GetVecFloat_Two(),
+            lCloudDomeRanges, lCloudTextureScaleAndOffsets0,
+            lCloudLayerDensity, lCloudLayerInvFeather, lCloudLayerOpacity);
+        shadow::Device::FlushVertexProgramState();
+        D3DDevice_DrawIndexedVertices(gpD3DDevice, static_cast<D3DPRIMITIVETYPE>(mCubeDrawParameters.GetPrimitiveType()),
+            mCubeDrawParameters.GetBaseVertexIndex(), mCubeDrawParameters.GetStartIndex(), mCubeDrawParameters.GetIndexCount());
+        lpRenderer->EndRendering();
+        shadow::Device::ResetShadowing();
     }
-
-    const Matrix44 lViewProjectionMatrix = lpShaderConstants->GetEnvMapViewProjectionMatrix(leFace);
-    const Vector3  lViewPosition         = lpShaderConstants->GetEnvMapViewPosition();
-    const Vector3  lKeyLightDirection    = lpShaderConstants->GetKeyLightDirection();
-
-    const Vector4  lSky_TopColourDrk     = lpShaderConstants->GetTopColourDrk();
-    const Vector4  lSky_HorColourPow     = lpShaderConstants->GetHorColourPow();
-    const Vector4  lSky_SunColourPow     = lpShaderConstants->GetSunColourPow();
-    const Vector3  lSky_HorBleedSclPow   = lpShaderConstants->GetHorBleedSclPow();
-
-    const Vector4  lCloudDarkColour0     = lpShaderConstants->GetCloudDarkColour0();
-    const Vector4  lCloudLiteColour0     = lpShaderConstants->GetCloudLiteColour0();
-    const Vector4  lCloudTextureScaleAndOffsets0 =
-        lpShaderConstants->GetCloudTextureScaleAndOffsets0();
-
-    const Vector4  lCloudLayerDensity    = lpShaderConstants->GetCloudLayerDensity();
-    const Vector4  lCloudLayerInvFeather = lpShaderConstants->GetCloudLayerInvFeather();
-    const Vector4  lCloudLayerOpacity    = lpShaderConstants->GetCloudLayerOpacity();
-
-    const Vector4  lFogScattering        = lpShaderConstants->GetFogScattering();
-    const f32      lfCloudDistanceCurve  = lpShaderConstants->GetCloudDistanceCurve();
-
-    const Vector4 lCloudDomeRanges =
-        MakeCloudDomeRanges(mrZenithDistance, mrHorizonDistance, lfCloudDistanceCurve);
-    const Matrix44    lWorldTransform          = MakeIdentityMatrix44();
-    const Vector3Plus lViewPositionAndSkyScale = MakeViewPositionAndSkyScale(lViewPosition,
-                                                                            KF_SKY_SCALE);
-
-    lpRenderer->BeginRendering();
-
-    BindSkyDomeStreams(lpRenderer, mpCubeVertexBuffer, mpCubeIndexBuffer);
-
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_NoBlendNoAlphaTest);
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    shadow::Device::SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferGreaterEqWriteOff);
-
-    const Matrix44 lWorldViewProjection = MultMatrix(lWorldTransform, lViewProjectionMatrix);
-    lpRenderer->SetTransform(lWorldViewProjection);
-
-    lpRenderer->SetConstants(
-        lViewPositionAndSkyScale,
-        lKeyLightDirection,
-        lSky_TopColourDrk,
-        lSky_HorColourPow,
-        lSky_SunColourPow,
-        lSky_HorBleedSclPow,
-        lpLayer0Density,
-        lpLayer0Lighting,
-        lFogScattering,
-        ScaleVector4(lCloudDarkColour0, KF_CLOUD_COLOUR_SCALE),
-        ScaleVector4(lCloudLiteColour0, KF_CLOUD_COLOUR_SCALE),
-        lCloudDomeRanges,
-        lCloudTextureScaleAndOffsets0,
-        lCloudLayerDensity,
-        lCloudLayerInvFeather,
-        lCloudLayerOpacity);
-
-    shadow::Device::FlushVertexProgramState();
-    DrawSkyDome(mCubeDrawParameters);
-
-    lpRenderer->EndRendering();
-    shadow::Device::ResetShadowing();
 }

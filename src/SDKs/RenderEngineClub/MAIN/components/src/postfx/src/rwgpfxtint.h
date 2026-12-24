@@ -31,6 +31,8 @@
 // its DoAllocate(descriptor, name) -> rw::Resource is the host equivalent of
 // the X360 create path's allocator virtual (the X360 vtable+0x10 call that fills a handle array).
 
+namespace renderengine { class BlendState; }
+
 namespace rw
 {
 namespace graphics
@@ -83,6 +85,8 @@ namespace postfx
             rw::IResourceAllocator* mpAllocator; // +0x04 the rw resource allocator
         };
 
+        static rw::ResourceDescriptor GetResourceDescriptor(const Parameters& lrParameters);
+
         // X360 0x82403B48 -- build the colour-lookup texture + its texture-state into the effect's rw
         // resources from `lpParameters`, then bind the shared pixel program's "lookupOffset" constant
         // and zero the colour-lookup offset. The constructed Tint lives in the resource's slot 0.
@@ -106,6 +110,9 @@ namespace postfx
         // 0x82408150-0x82408188); body belongs to this TU.
         void Release();
 
+        // DWARF rwgpfxtint.h:41, header-inline: ARTIST stores the pointer in BrnPostFx::Construct (0x8240A208).
+        static void SetBlendState(const renderengine::BlendState* blendState) { s_blendState = blendState; }
+
         // rwgpfxtint.h:110 (DWARF) -- the colour-lookup sampler state (X360 +0xC4), which the post-fx
         // composite binds as its 3D-tint sampler. Defined inline: the X360 read is a single `lwz` and
         // an out-of-line body would add a link dependency for a member read.
@@ -122,6 +129,8 @@ namespace postfx
         rw::Resource                        m_textureTintMapResource;       // +0xC8
         rw::Resource                        m_textureStateTintMapResource;  // +0xDC
         rw::IResourceAllocator*             m_allocator;                    // +0xF0
+
+        static const renderengine::BlendState* s_blendState;                // DWARF :70, ARTIST 0x82FAEE88
     };
 }
 }

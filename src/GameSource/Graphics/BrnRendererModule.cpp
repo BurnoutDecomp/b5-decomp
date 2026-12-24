@@ -772,10 +772,11 @@ namespace
 bool gbObjectToMeshJobsEnabled = true;
 bool gbObjectToMeshJobsWide = true;
 
-// ARTIST 82FAEDD4, 82FAEDD8 and 82FAEE00.
-u32 guSharedMemoryBlockMax;
-CgsGraphics::DispatchCommand* gpSharedMemoryStart;
-CGS_ALIGN(128) u32 guSharedMemoryBlockNextFree;
+// ARTIST 82FAEDD4, 82FAEDD8 and 82FAEE00: 0x823F57C4..0x823F57E4 reaches all three from one base register, so they are
+// file statics.
+static CGS_ALIGN(128) u32 guSharedMemoryBlockNextFree;
+static u32 guSharedMemoryBlockMax;
+static CgsGraphics::DispatchCommand* gpSharedMemoryStart;
 
 const char* const kRendererSource =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
@@ -808,140 +809,170 @@ void _FillInObjectToMeshJobData(EA::Jobs::Job* lpOutJob, ObjectToMeshJobInfo* lp
 }
 
 // ARTIST 823F5748. Each job owns its 240-byte context and a 25-list output array.
-void BrnRendererModule::CreateObjectToMeshJob(ERendererModelOnlyDispatchJob jobIndex,
-    const CgsGraphics::DispatchObjectContext& context, CgsGraphics::DispatchPacketInterpreter* interpreter,
-    ERendererDoubleBufferedDispatchListID inputList, s32 groupIndex, s32 groupSize)
+void BrnRendererModule::CreateObjectToMeshJob(ERendererModelOnlyDispatchJob luJob,
+    const CgsGraphics::DispatchObjectContext& lDispatchObjectContextDefaults,
+    CgsGraphics::DispatchPacketInterpreter* lpDispatchInterpreter,
+    ERendererDoubleBufferedDispatchListID leInputJobList, s32 luGroupIndex, s32 luGroupSize)
 {
-    CgsGraphics::DispatchList* const input = mDoubleBufferedDispatchFrame.GetDispatchFrameForRead()
-        .GetList(inputList);
-    CgsGraphics::DispatchObjectContext& jobContext = maObjectToMeshJobContext[jobIndex];
-    std::memcpy(&jobContext, &context, sizeof(jobContext));
-    jobContext.miListIdBase = groupIndex;
+    ObjectToMeshJobInfo lObjectToMeshJobInfo;                                           // DWARF :1769
+    CgsGraphics::DispatchList* lpDispatchListInput =
+        mDoubleBufferedDispatchFrame.GetDispatchFrameForRead().GetList(leInputJobList);  // DWARF :1771
 
-    ObjectToMeshJobInfo data;
-    data.muListID = jobIndex;
-    data.mpDispatchInterpreter = interpreter;
-    data.mpDispatchObjectContext = &jobContext;
-    data.mpDispatchListInput = input;
-    data.mpaDispatchListOutputArray = mapaObjectToMeshJobOutputDispatchLists[jobIndex];
-    data.muDispatchListOutputCount = 25;
-    data.mpDispatchBinMasterAddress = interpreter->GetSingleBufferedDispatchFrame()->GetBin().GetBase();
-    data.muSharedMemoryStartAddress = reinterpret_cast<uintptr_t>(gpSharedMemoryStart);
-    data.mpSharedMemoryBlockNextFreeAtomic = &guSharedMemoryBlockNextFree;
-    data.muSharedMemoryBlockMax = guSharedMemoryBlockMax;
+    lObjectToMeshJobInfo.muListID = luJob;
+    lObjectToMeshJobInfo.mpDispatchInterpreter = lpDispatchInterpreter;
+    lObjectToMeshJobInfo.mpDispatchObjectContext = &maObjectToMeshJobContext[luJob];
+    lObjectToMeshJobInfo.mpDispatchListInput = lpDispatchListInput;
+    std::memcpy(lObjectToMeshJobInfo.mpDispatchObjectContext, &lDispatchObjectContextDefaults,
+        sizeof(CgsGraphics::DispatchObjectContext));
+    lObjectToMeshJobInfo.mpDispatchObjectContext->miListIdBase = luGroupIndex;
+    lObjectToMeshJobInfo.mpaDispatchListOutputArray = mapaObjectToMeshJobOutputDispatchLists[luJob];
+    lObjectToMeshJobInfo.muDispatchListOutputCount = 25;
+    CgsGraphics::DispatchCommand* lpOutputBinStart = lpDispatchInterpreter->GetSingleBufferedDispatchFrame()->GetBin().GetBase();   // DWARF :1785, `void *` there
+    lObjectToMeshJobInfo.mpDispatchBinMasterAddress = lpOutputBinStart;
+    lObjectToMeshJobInfo.muSharedMemoryStartAddress = reinterpret_cast<uintptr_t>(gpSharedMemoryStart);
+    lObjectToMeshJobInfo.mpSharedMemoryBlockNextFreeAtomic = &guSharedMemoryBlockNextFree;
+    lObjectToMeshJobInfo.muSharedMemoryBlockMax = guSharedMemoryBlockMax;
 
-    if (groupIndex < 0 || static_cast<u32>(groupIndex) >= static_cast<u32>(groupSize))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("0 <= luGroupIndex && luGroupIndex < luGroupSize", CGS_ASSERT_LOCATION(kRendererSource, 1794));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(0 <= luGroupIndex && luGroupIndex < luGroupSize,
+        "0 <= luGroupIndex && luGroupIndex < luGroupSize", kRendererSource, 1794);
 
-    const u32 blocks = (input->GetCount() + 127u) >> 7;
-    data.miStartIndex = (blocks * static_cast<u32>(groupIndex) / static_cast<u32>(groupSize)) << 7;
-    data.miEndIndex = (blocks * static_cast<u32>(groupIndex + 1) / static_cast<u32>(groupSize)) << 7;
-    data.mbSoftwareBreakpointOnEntry = false;
-    _FillInObjectToMeshJobData(&maObjectToMeshJob[jobIndex], &maObjectToMeshJobData[jobIndex], data);
+    u32 luObjectCount = lpDispatchListInput->GetCount();                                // DWARF :1797
+    const u32 luBlocksRequired = (luObjectCount + 127u) >> 7;                           // DWARF :1799
+    lObjectToMeshJobInfo.miStartIndex = (luBlocksRequired * luGroupIndex / static_cast<u32>(luGroupSize)) << 7;
+    lObjectToMeshJobInfo.miEndIndex = (luBlocksRequired * (luGroupIndex + 1) / static_cast<u32>(luGroupSize)) << 7;
+    lObjectToMeshJobInfo.mbSoftwareBreakpointOnEntry = false;
+    _FillInObjectToMeshJobData(&maObjectToMeshJob[luJob], &maObjectToMeshJobData[luJob], lObjectToMeshJobInfo);
 }
 
 // ARTIST 823F5898. Keep the two producer modes and the original list merge order.
-void BrnRendererModule::ConvertObjectsToMeshes(CgsGraphics::BufferedDispatchFrame& gdlFrames,
-    CgsGraphics::DispatchFrame& meshFrame, CgsGraphics::DispatchPacketInterpreter* interpreter,
-    const CgsGraphics::DispatchObjectContext& context)
+void BrnRendererModule::ConvertObjectsToMeshes(CgsGraphics::BufferedDispatchFrame& lDoubleBufferedDisplayBuffer,
+    CgsGraphics::DispatchFrame& lSingleBufferedDispatchFrame,
+    CgsGraphics::DispatchPacketInterpreter* lpDispatchInterpreter,
+    const CgsGraphics::DispatchObjectContext& lDispatchObjectContextShared)
 {
     using namespace CgsGraphics;
-    DispatchBin& bin = interpreter->GetSingleBufferedDispatchFrame()->GetBin();
-    if (gbObjectToMeshJobsEnabled)
+    DispatchFrame* lpDispatchFrame = lpDispatchInterpreter->GetSingleBufferedDispatchFrame();   // DWARF :1835
+    DispatchBin* lpDispatchBin = &lpDispatchFrame->GetBin();                                    // DWARF :1836
+    bool lbObjectToMeshViaJobs = gbObjectToMeshJobsEnabled;                                     // DWARF :1838
+    if (lbObjectToMeshViaJobs)
     {
-        const u32 cacheLine = 128;
-        const u32 outputLists = 25;
-        for (u32 job = 0; job < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++job)
+        const u32 KU_CACHE_LINE_SIZE = 128;                                                     // DWARF :1844
+        for (u32 luJob = 0; luJob < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++luJob)
         {
-            bin.Align(cacheLine);
-            mapaObjectToMeshJobOutputDispatchLists[job] = static_cast<DispatchList*>(
-                bin.AllocateMemoryFast(outputLists * sizeof(DispatchList) / sizeof(DispatchCommand)));
+            u32 lBytesForDispatchLists = 25 * sizeof(DispatchList);                             // DWARF :1849
+            lpDispatchBin->Align(KU_CACHE_LINE_SIZE);
+            u32 lQuadWordsForDispatchLists = lBytesForDispatchLists / sizeof(DispatchCommand);  // DWARF :1854
+            mapaObjectToMeshJobOutputDispatchLists[luJob] =
+                static_cast<DispatchList*>(lpDispatchBin->AllocateMemoryFast(lQuadWordsForDispatchLists));
         }
 
-        bin.Align(cacheLine);
-        DispatchCommand* const binEnd = bin.GetBase() + bin.GetSizeQwords();
-        const ptrdiff_t bytesAvailable =
-            reinterpret_cast<const u8*>(binEnd) - reinterpret_cast<const u8*>(bin.GetBinCurrent());
-        const ptrdiff_t alignedBytes = bytesAvailable & -static_cast<ptrdiff_t>(cacheLine);
-        const u32 quadWordsAvailable = static_cast<u32>(
-            alignedBytes / static_cast<ptrdiff_t>(sizeof(DispatchCommand)) - 1);
-        gpSharedMemoryStart = static_cast<DispatchCommand*>(bin.AllocateMemoryFast(quadWordsAvailable));
+        lpDispatchBin->Align(KU_CACHE_LINE_SIZE);
+        void* lpDispatchBinCurrent = lpDispatchBin->GetBinCurrent();                            // DWARF :1860
+        void* lpDispatchBinEnd = lpDispatchBin->GetBase() + lpDispatchBin->GetSizeQwords();     // DWARF :1861
+        ptrdiff_t lDispatchBinAvailableBytes = (reinterpret_cast<ptrdiff_t>(lpDispatchBinEnd) -
+            reinterpret_cast<ptrdiff_t>(lpDispatchBinCurrent)) & ~static_cast<ptrdiff_t>(KU_CACHE_LINE_SIZE - 1);  // DWARF :1863
+        u32 luQuadWordsAvailable =
+            lDispatchBinAvailableBytes / static_cast<ptrdiff_t>(sizeof(DispatchCommand)) - 1;   // DWARF :1866
+        gpSharedMemoryStart =
+            static_cast<DispatchCommand*>(lpDispatchBin->AllocateMemoryFast(luQuadWordsAvailable));
+        u32 luBlocksShared = luQuadWordsAvailable / DispatchBin::KU_BLOCK_SIZE_IN_QUAD_WORDS;   // DWARF :1872
         EA::Jobs::AtomicStore(&guSharedMemoryBlockNextFree, 0);
-        guSharedMemoryBlockMax = quadWordsAvailable / DispatchBin::KU_BLOCK_SIZE_IN_QUAD_WORDS;
+        guSharedMemoryBlockMax = luBlocksShared;
 
-        for (s32 group = 0; group < 4; ++group)
-            CreateObjectToMeshJob(static_cast<ERendererModelOnlyDispatchJob>(group),
-                context, interpreter, eRendererModelOnlyDispatchListWorld, group, 4);
-        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_Car_Part0,
-            context, interpreter, eRendererModelOnlyDispatchListCar, 0, 1);
-        for (u32 list = eRendererModelOnlyDispatchListShadow0;
-             list <= eRendererModelOnlyDispatchListEnvmapNegZ; ++list)
-        {
-            CreateObjectToMeshJob(static_cast<ERendererModelOnlyDispatchJob>(eRendererModelOnlyDispatchJob_Shadow0 + list),
-                context, interpreter, static_cast<ERendererDoubleBufferedDispatchListID>(list), 0, 1);
-        }
+        // PS3 lines :1883..:1958, one call per job.
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_World_Part0, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListWorld, 0, 4);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_World_Part1, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListWorld, 1, 4);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_World_Part2, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListWorld, 2, 4);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_World_Part3, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListWorld, 3, 4);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_Car_Part0, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListCar, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_Shadow0, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListShadow0, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_Shadow1, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListShadow1, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_Shadow0BackFaceCull, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListShadow0BackFaceCull, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_Shadow1BackFaceCull, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListShadow1BackFaceCull, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_Shadow2, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListShadow2, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_EnvmapPosX, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListEnvmapPosX, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_EnvmapNegX, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListEnvmapNegX, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_EnvmapPosY, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListEnvmapPosY, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_EnvmapNegY, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListEnvmapNegY, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_EnvmapPosZ, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListEnvmapPosZ, 0, 1);
+        CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_EnvmapNegZ, lDispatchObjectContextShared, lpDispatchInterpreter,
+            eRendererModelOnlyDispatchListEnvmapNegZ, 0, 1);
 
-        EA::Jobs::JobScheduler& scheduler = *CgsSystem::JobManager();
         if (gbObjectToMeshJobsWide)
         {
-            for (u32 job = 0; job < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++job)
-                scheduler.AddJobs(&maObjectToMeshJob[job], 1);
+            for (u32 luJob = 0; luJob < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++luJob)
+                CgsSystem::JobManager()->AddJobs(&maObjectToMeshJob[luJob], 1);
         }
         else
         {
-            for (u32 job = 1; job < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++job)
-                maObjectToMeshJob[job].DependsOn(maObjectToMeshJob[job - 1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
-            scheduler.AddTree(maObjectToMeshJob[KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS - 1]);
+            for (u32 luJob = 1; luJob < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++luJob)
+                maObjectToMeshJob[luJob].DependsOn(maObjectToMeshJob[luJob - 1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+            CgsSystem::JobManager()->AddTree(maObjectToMeshJob[KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS - 1]);
         }
-        for (u32 job = 0; job < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++job)
-            maObjectToMeshJob[job].WaitOn();
+        for (u32 luJob = 0; luJob < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++luJob)
+            maObjectToMeshJob[luJob].WaitOn();
 
-        u32 blocksUsed = guSharedMemoryBlockNextFree;
-        if (blocksUsed > guSharedMemoryBlockMax)
+        u32 luNextFreeBlockInSharedMemory = guSharedMemoryBlockNextFree;                        // DWARF :1991
+        if (luNextFreeBlockInSharedMemory > guSharedMemoryBlockMax)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("Object-to-mesh conversion jobs failed due to insufficient memory.",
                 CGS_ASSERT_LOCATION(kRendererSource, 2001));
             CgsDev::Assert::EndAssert();
-            blocksUsed = guSharedMemoryBlockMax;
+            luNextFreeBlockInSharedMemory = guSharedMemoryBlockMax;
         }
-        bin.SetBinCurrent(gpSharedMemoryStart + blocksUsed * DispatchBin::KU_BLOCK_SIZE_IN_QUAD_WORDS);
+        uintptr_t luNextFreeByteInSharedMemory = reinterpret_cast<uintptr_t>(gpSharedMemoryStart +
+            luNextFreeBlockInSharedMemory * DispatchBin::KU_BLOCK_SIZE_IN_QUAD_WORDS);          // DWARF :2004
+        lpDispatchBin->SetBinCurrent(reinterpret_cast<DispatchCommand*>(luNextFreeByteInSharedMemory));
 
-        for (u32 job = 0; job < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++job)
+        for (u32 luJob = 0; luJob < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++luJob)
         {
-            DispatchList* const jobLists = mapaObjectToMeshJobOutputDispatchLists[job];
-            for (u32 list = 0; list < outputLists; ++list)
+            for (u32 luList = 0; luList < 25; ++luList)
             {
-                jobLists[list].ReconnectChainBlocks();
-                meshFrame.GetList(list)->Append(&jobLists[list]);
+                DispatchList* lpListFromJob = &mapaObjectToMeshJobOutputDispatchLists[luJob][luList];   // DWARF :2017
+                lpListFromJob->ReconnectChainBlocks();
+                lSingleBufferedDispatchFrame.GetList(luList)->Append(lpListFromJob);
             }
         }
 
-        const u32 mainLists[] = { 11, 15, 21 };
-        for (u32 i = 0; i < sizeof(mainLists) / sizeof(mainLists[0]); ++i)
-        {
-            for (u32 group = 1; group <= 3; ++group)
-            {
-                DispatchList* const other = meshFrame.GetList(mainLists[i] + group);
-                meshFrame.GetList(mainLists[i])->Append(other);
-            }
-        }
+        // PS3 lines :2024..:2038, one call per merged list.
+        lSingleBufferedDispatchFrame.GetList(11)->Append(lSingleBufferedDispatchFrame.GetList(12));
+        lSingleBufferedDispatchFrame.GetList(11)->Append(lSingleBufferedDispatchFrame.GetList(13));
+        lSingleBufferedDispatchFrame.GetList(11)->Append(lSingleBufferedDispatchFrame.GetList(14));
+        lSingleBufferedDispatchFrame.GetList(15)->Append(lSingleBufferedDispatchFrame.GetList(16));
+        lSingleBufferedDispatchFrame.GetList(15)->Append(lSingleBufferedDispatchFrame.GetList(17));
+        lSingleBufferedDispatchFrame.GetList(15)->Append(lSingleBufferedDispatchFrame.GetList(18));
+        lSingleBufferedDispatchFrame.GetList(21)->Append(lSingleBufferedDispatchFrame.GetList(22));
+        lSingleBufferedDispatchFrame.GetList(21)->Append(lSingleBufferedDispatchFrame.GetList(23));
+        lSingleBufferedDispatchFrame.GetList(21)->Append(lSingleBufferedDispatchFrame.GetList(24));
     }
     else
     {
-        for (u32 list = 0; list < eRendererModelOnlyDispatchListEnd; ++list)
+        for (u32 luListIndex = 0; luListIndex < eRendererModelOnlyDispatchListEnd; ++luListIndex)
         {
             mShaderConstantTable.ResetShadowingForDispatch();
             gTextureScopeTable.ClearDispatchThreadPointers();
-            DispatchObjectContext localContext;
-            std::memcpy(&localContext, &context, sizeof(localContext));
-            DispatchFrame* const output = interpreter->GetSingleBufferedDispatchFrame();
-            gdlFrames.GetDispatchFrameForRead().GetList(list)->DispatchAllObjectToMesh(
-                interpreter, output, &localContext, 0, -1);
+            DispatchObjectContext lDispatchObjectContextForThisList;                            // DWARF :2049
+            std::memcpy(&lDispatchObjectContextForThisList, &lDispatchObjectContextShared,
+                sizeof(lDispatchObjectContextForThisList));
+            lDoubleBufferedDisplayBuffer.GetDispatchFrameForRead().GetList(luListIndex)->DispatchAllObjectToMesh(
+                lpDispatchInterpreter, lpDispatchInterpreter->GetSingleBufferedDispatchFrame(),
+                &lDispatchObjectContextForThisList, 0, -1);
         }
     }
 }
@@ -982,55 +1013,57 @@ void PrepareRadixSortJob(EA::Jobs::Job* job, SortInfo* data, CgsGraphics::Dispat
 
 // ARTIST 823F5F70. The wide path submits four shadow jobs; the chained path
 // links all five before attaching the first environment-map job.
-void BrnRendererModule::SortDispatchLists(CgsGraphics::DispatchFrame& meshFrame)
+void BrnRendererModule::SortDispatchLists(CgsGraphics::DispatchFrame& lDisplayBuffer)
 {
-    const u32 shadowLists[] = { 0, 2, 1, 3, 4 };
-    for (u32 i = 0; i < KU_NUM_SHADOWMAP_DISPATCH_JOBS; ++i)
-        PrepareRadixSortJob(&maShadowMapSortJob[i], &maShadowMapSortJobData[i],
-            meshFrame.GetList(shadowLists[i]));
+    PrepareRadixSortJob(&maShadowMapSortJob[0], &maShadowMapSortJobData[0], lDisplayBuffer.GetList(0));
+    PrepareRadixSortJob(&maShadowMapSortJob[1], &maShadowMapSortJobData[1], lDisplayBuffer.GetList(2));
+    PrepareRadixSortJob(&maShadowMapSortJob[2], &maShadowMapSortJobData[2], lDisplayBuffer.GetList(1));
+    PrepareRadixSortJob(&maShadowMapSortJob[3], &maShadowMapSortJobData[3], lDisplayBuffer.GetList(3));
+    PrepareRadixSortJob(&maShadowMapSortJob[4], &maShadowMapSortJobData[4], lDisplayBuffer.GetList(4));
+    PrepareRadixSortJob(&maEnvmapSortJobs[0], &maEnvmapSortJobData[0], lDisplayBuffer.GetList(5));
+    PrepareRadixSortJob(&maEnvmapSortJobs[1], &maEnvmapSortJobData[1], lDisplayBuffer.GetList(6));
+    PrepareRadixSortJob(&maEnvmapSortJobs[2], &maEnvmapSortJobData[2], lDisplayBuffer.GetList(7));
+    PrepareRadixSortJob(&maEnvmapSortJobs[3], &maEnvmapSortJobData[3], lDisplayBuffer.GetList(8));
+    PrepareRadixSortJob(&maEnvmapSortJobs[4], &maEnvmapSortJobData[4], lDisplayBuffer.GetList(9));
+    PrepareRadixSortJob(&maEnvmapSortJobs[5], &maEnvmapSortJobData[5], lDisplayBuffer.GetList(10));
+    PrepareRadixSortJob(&mPreZSortJob, &mPreZSortJobData, lDisplayBuffer.GetList(21));
+    PrepareRadixSortJob(&mWorldOpaqueSortJob, &mWorldOpaqueSortJobData, lDisplayBuffer.GetList(11));
+    PrepareRadixSortJob(&mCarOpaqueSortJob, &mCarOpaqueSortJobData, lDisplayBuffer.GetList(19));
+    PrepareRadixSortJob(&mWorldTransparentSortJob, &mWorldTransparentSortJobData, lDisplayBuffer.GetList(15));
+    PrepareRadixSortJob(&mCarTransparentSortJob, &mCarTransparentSortJobData, lDisplayBuffer.GetList(20));
 
-    for (u32 i = 0; i < KU_NUM_ENVMAP_SORT_JOBS; ++i)
-        PrepareRadixSortJob(&maEnvmapSortJobs[i], &maEnvmapSortJobData[i], meshFrame.GetList(5 + i));
-
-    PrepareRadixSortJob(&mPreZSortJob, &mPreZSortJobData, meshFrame.GetList(21));
-    PrepareRadixSortJob(&mWorldOpaqueSortJob, &mWorldOpaqueSortJobData, meshFrame.GetList(11));
-    PrepareRadixSortJob(&mCarOpaqueSortJob, &mCarOpaqueSortJobData, meshFrame.GetList(19));
-    PrepareRadixSortJob(&mWorldTransparentSortJob, &mWorldTransparentSortJobData, meshFrame.GetList(15));
-    PrepareRadixSortJob(&mCarTransparentSortJob, &mCarTransparentSortJobData, meshFrame.GetList(20));
-
-    EA::Jobs::Job* const sceneJobs[] = {
-        &mPreZSortJob, &mWorldOpaqueSortJob, &mCarOpaqueSortJob,
-        &mWorldTransparentSortJob, &mCarTransparentSortJob
-    };
-    EA::Jobs::JobScheduler& scheduler = *CgsSystem::JobManager();
     if (mbSortDisplayListsWideNotLong)
     {
-        for (u32 i = 0; i < 4; ++i)
-            scheduler.AddJobs(&maShadowMapSortJob[i], 1);
-        for (u32 i = 0; i < KU_NUM_ENVMAP_SORT_JOBS; ++i)
-            scheduler.AddJobs(&maEnvmapSortJobs[i], 1);
-        for (u32 i = 0; i < sizeof(sceneJobs) / sizeof(sceneJobs[0]); ++i)
-            scheduler.AddJobs(sceneJobs[i], 1);
+        for (u32 luI = 0; luI < 4; ++luI)
+            CgsSystem::JobManager()->AddJobs(&maShadowMapSortJob[luI], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[0], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[1], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[2], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[3], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[4], 1);
+        CgsSystem::JobManager()->AddJobs(&maEnvmapSortJobs[5], 1);
+        CgsSystem::JobManager()->AddJobs(&mPreZSortJob, 1);
+        CgsSystem::JobManager()->AddJobs(&mWorldOpaqueSortJob, 1);
+        CgsSystem::JobManager()->AddJobs(&mCarOpaqueSortJob, 1);
+        CgsSystem::JobManager()->AddJobs(&mWorldTransparentSortJob, 1);
+        CgsSystem::JobManager()->AddJobs(&mCarTransparentSortJob, 1);
     }
     else
     {
-        EA::Jobs::Job* previous = &maShadowMapSortJob[0];
-        for (u32 i = 1; i < KU_NUM_SHADOWMAP_DISPATCH_JOBS; ++i)
-        {
-            maShadowMapSortJob[i].DependsOn(*previous, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-            previous = &maShadowMapSortJob[i];
-        }
-        for (u32 i = 0; i < KU_NUM_ENVMAP_SORT_JOBS; ++i)
-        {
-            maEnvmapSortJobs[i].DependsOn(*previous, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-            previous = &maEnvmapSortJobs[i];
-        }
-        for (u32 i = 0; i < sizeof(sceneJobs) / sizeof(sceneJobs[0]); ++i)
-        {
-            sceneJobs[i]->DependsOn(*previous, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-            previous = sceneJobs[i];
-        }
-        scheduler.AddTree(*previous);
+        for (u32 luI = 1; luI < KU_NUM_SHADOWMAP_DISPATCH_JOBS; ++luI)
+            maShadowMapSortJob[luI].DependsOn(maShadowMapSortJob[luI - 1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[0].DependsOn(maShadowMapSortJob[4], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[1].DependsOn(maEnvmapSortJobs[0], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[2].DependsOn(maEnvmapSortJobs[1], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[3].DependsOn(maEnvmapSortJobs[2], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[4].DependsOn(maEnvmapSortJobs[3], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        maEnvmapSortJobs[5].DependsOn(maEnvmapSortJobs[4], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mPreZSortJob.DependsOn(maEnvmapSortJobs[5], EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mWorldOpaqueSortJob.DependsOn(mPreZSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mCarOpaqueSortJob.DependsOn(mWorldOpaqueSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mWorldTransparentSortJob.DependsOn(mCarOpaqueSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        mCarTransparentSortJob.DependsOn(mWorldTransparentSortJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+        CgsSystem::JobManager()->AddTree(mCarTransparentSortJob);
     }
 }
 
@@ -1076,28 +1109,39 @@ void BrnRendererModule::ResolveMSAA(f32, u8 stencil)
     const D3DVECTOR4 colour = { mvBackgroundColour.X().GetFloat(),
         mvBackgroundColour.Y().GetFloat(), mvBackgroundColour.Z().GetFloat(),
         mvBackgroundColour.W().GetFloat() };
-    D3DDevice* const device = gpD3DDevice;
-    const bool tiled = mbMultisampledBackbuffer;
-    const BrnGraphics::AntiAliasTilingPlan& plan = tiled
-        ? BrnGraphics::KMSAA_TILING_PLAN : BrnGraphics::KNO_MSAA_TILING_PLAN;
-    CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
-    for (u32 i = 0; i < plan.mu32NumTiles; ++i)
+    if (mbMultisampledBackbuffer)
     {
-        if (tiled)
-            D3DDevice_SetPredication(device, 3u << (2 * i));
-
-        const D3DRECT& rect = plan.maTile[i];
-        const D3DPOINT dest = { rect.x1, rect.y1 };
-        D3DDevice_Resolve(device, D3DRESOLVE_DEPTHSTENCIL | D3DRESOLVE_FRAGMENT0, &rect,
+        const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KMSAA_TILING_PLAN;
+        D3DDevice* const device = gpD3DDevice;
+        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
+        for (u8 tile = 0; tile < plan.mu32NumTiles; ++tile)
+        {
+            device->SetPredication(3u << (2 * tile));
+            const D3DPOINT dest = { plan.maTile[tile].x1, plan.maTile[tile].y1 };
+            device->Resolve(D3DRESOLVE_DEPTHSTENCIL | D3DRESOLVE_FRAGMENT0, &plan.maTile[tile],
+                mAllocatedRenderTargets.GetDownSampleBuffer()->GetDepthTexture(), &dest,
+                0, 0, 0, 1.0f, stencil, 0);
+            device->Resolve(D3DRESOLVE_CLEARRENDERTARGET | D3DRESOLVE_CLEARDEPTHSTENCIL, &plan.maTile[tile],
+                mAllocatedRenderTargets.GetDownSampleBuffer()->GetTexture(0), &dest,
+                0, 0, &colour, 1.0f, stencil, 0);
+        }
+        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
+        device->EndTiling(0, 0, 0, 0, 1.0f, stencil, 0);
+    }
+    else
+    {
+        const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KNO_MSAA_TILING_PLAN;
+        D3DDevice* const device = gpD3DDevice;
+        const D3DPOINT dest = { 0, 0 };
+        CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
+        device->Resolve(D3DRESOLVE_DEPTHSTENCIL | D3DRESOLVE_FRAGMENT0, plan.maTile,
             mAllocatedRenderTargets.GetDownSampleBuffer()->GetDepthTexture(), &dest,
             0, 0, 0, 1.0f, stencil, 0);
-        D3DDevice_Resolve(device, D3DRESOLVE_CLEARRENDERTARGET | D3DRESOLVE_CLEARDEPTHSTENCIL, &rect,
+        device->Resolve(D3DRESOLVE_CLEARRENDERTARGET | D3DRESOLVE_CLEARDEPTHSTENCIL, plan.maTile,
             mAllocatedRenderTargets.GetDownSampleBuffer()->GetTexture(0), &dest,
             0, 0, &colour, 1.0f, stencil, 0);
+        CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
     }
-    CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miResolveMSAAFromEDRAM);
-    if (tiled)
-        D3DDevice_EndTiling(device, 0, 0, 0, 0, 1.0f, stencil, 0);
 }
 
 // ARTIST 82408B00. Keep the down-sample target saved across state and blit calls.
@@ -1186,58 +1230,95 @@ void BrnRendererModule::BeginQuarterResBuffer()
 // ARTIST 823F6730. Export bottom-up BGR rows from the native tiled front buffer.
 void BrnRendererModule::TakeScreenshot()
 {
-    if (!mbDispatchThreadTakeScreenshot)
-        return;
-
-    renderengine::Device::LockedFrontBuffer frontBuffer;
-    if (renderengine::Device::LockFrontBuffer(frontBuffer))
+    if (mbDispatchThreadTakeScreenshot)
     {
-        char name[256];
-        CgsCore::SPrintf(name, sizeof(name), "%sscreenshot%d_%s.tga",
-            "d:\\", muScreenshotCounter++, macScreenShotText);
-        for (char* character = name; *character; ++character)
+        renderengine::Device::LockedFrontBuffer lLockedFrontBuffer;                                 // DWARF :4653
+        bool lbLocked = renderengine::Device::LockFrontBuffer(lLockedFrontBuffer);                  // DWARF :4654
+        if (lbLocked)
         {
-            if (*character == ' ' || *character == ':')
-                *character = '_';
-        }
-
-        FILE* const file = std::fopen(name, "wb");
-        if (file)
-        {
-            u8 header[18] = {};
-            header[2] = 2;
-            header[12] = static_cast<u8>(frontBuffer.width);
-            header[13] = static_cast<u8>(frontBuffer.width >> 8);
-            header[14] = static_cast<u8>(frontBuffer.height);
-            header[15] = static_cast<u8>(frontBuffer.height >> 8);
-            header[16] = 24;
-            std::fwrite(header, sizeof(header), 1, file);
-
-            CGS_ALIGN(16) u8 row[0x1400];
-            for (s32 y = static_cast<s32>(frontBuffer.height) - 1; y >= 0; --y)
+            FILE* lpFile;                                                                           // DWARF :4658
+            char lacFileName[256];                                                                  // DWARF :4659
+            CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "%sscreenshot%d_%s.tga",
+                "d:\\", muScreenshotCounter++, macScreenShotText);
+            for (int32_t liStringPos = 0; lacFileName[liStringPos] != 0; ++liStringPos)             // DWARF :4669
             {
-                if (frontBuffer.pitch > sizeof(row))
+                if (lacFileName[liStringPos] == ' ' || lacFileName[liStringPos] == ':')
                 {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("lLockedFrontBuffer.pitch <= kiMaxRowSize",
-                        CGS_ASSERT_LOCATION(kRendererSource, 4752));
-                    CgsDev::Assert::EndAssert();
-                }
-                const RECT source = { 0, y, frontBuffer.width, y + 1 };
-                XGUntileSurface(row, frontBuffer.pitch, 0, frontBuffer.pixelData,
-                    frontBuffer.width, frontBuffer.height, &source, 4);
-                for (u32 x = 0; x < frontBuffer.width; ++x)
-                {
-                    const u8* const pixel = row + 4 * x;
-                    const u8 bgr[] = { pixel[0], pixel[1], pixel[2] };
-                    std::fwrite(bgr, sizeof(bgr), 1, file);
+                    lacFileName[liStringPos] = '_';
                 }
             }
-            std::fclose(file);
+
+            lpFile = std::fopen(lacFileName, "wb");
+            if (lpFile)
+            {
+                struct TGAHeader                                                                    // DWARF :4683..:4702
+                {
+                    char idlength;
+                    char colourmaptype;
+                    char datatypecode;
+                    char colourmaporiginLSB;
+                    char colourmaporiginMSB;
+                    char colourmaplengthLSB;
+                    char colourmaplengthMSB;
+                    char colourmapdepth;
+                    char x_originLSB;
+                    char x_originMSB;
+                    char y_originLSB;
+                    char y_originMSB;
+                    char widthLSB;
+                    char widthMSB;
+                    char heightLSB;
+                    char heightMSB;
+                    char bitsperpixel;
+                    char imagedescriptor;
+                };
+
+                TGAHeader lHeader;                                                                  // DWARF :4706
+                lHeader.idlength = 0;
+                lHeader.colourmaptype = 0;
+                lHeader.datatypecode = 2;
+                lHeader.colourmaporiginLSB = 0;
+                lHeader.colourmaporiginMSB = 0;
+                lHeader.colourmaplengthLSB = 0;
+                lHeader.colourmaplengthMSB = 0;
+                lHeader.colourmapdepth = 0;
+                lHeader.x_originLSB = 0;
+                lHeader.x_originMSB = 0;
+                lHeader.y_originLSB = 0;
+                lHeader.y_originMSB = 0;
+                lHeader.widthLSB = static_cast<char>(lLockedFrontBuffer.width & 0xFF);
+                lHeader.widthMSB = static_cast<char>(lLockedFrontBuffer.width >> 8);
+                lHeader.heightLSB = static_cast<char>(lLockedFrontBuffer.height & 0xFF);
+                lHeader.heightMSB = static_cast<char>(lLockedFrontBuffer.height >> 8);
+                lHeader.bitsperpixel = 24;
+                lHeader.imagedescriptor = 0;
+                std::fwrite(&lHeader, sizeof(lHeader), 1, lpFile);
+
+                for (int32_t i = lLockedFrontBuffer.height - 1; i >= 0; --i)                        // DWARF :4732
+                {
+                    const int32_t kiMaxRowSize = 0x1400;   // the assert's name (0x8204641C), 0x823F689C
+                    CGS_ASSERT_AT(lLockedFrontBuffer.pitch <= kiMaxRowSize,
+                        "lLockedFrontBuffer.pitch <= kiMaxRowSize", kRendererSource, 4752);
+                    char lpu8PixelRow[kiMaxRowSize];                                                // DWARF :4738
+                    const RECT lSourceRect = { 0, i, lLockedFrontBuffer.width, i + 1 };
+                    XGUntileSurface(lpu8PixelRow, lLockedFrontBuffer.pitch, 0, lLockedFrontBuffer.pixelData,
+                        lLockedFrontBuffer.width, lLockedFrontBuffer.height, &lSourceRect, 4);
+                    for (int32_t j = 0; j < lLockedFrontBuffer.width; ++j)
+                    {
+                        char lacPixels[4];                                                          // DWARF :4770
+                        char* lpSourcePixel = &lpu8PixelRow[j * 4];                                 // DWARF :4771
+                        lacPixels[0] = lpSourcePixel[0];
+                        lacPixels[1] = lpSourcePixel[1];
+                        lacPixels[2] = lpSourcePixel[2];
+                        std::fwrite(lacPixels, 3, 1, lpFile);
+                    }
+                }
+                std::fclose(lpFile);
+            }
+            renderengine::Device::UnlockFrontBuffer(lLockedFrontBuffer);
         }
-        renderengine::Device::UnlockFrontBuffer(frontBuffer);
+        mbDispatchThreadTakeScreenshot = false;
     }
-    mbDispatchThreadTakeScreenshot = false;
 }
 
 // ARTIST 82405D80. The shader bank provides both VMX eye and light vectors.
@@ -1255,107 +1336,117 @@ void BrnRendererModule::ComputeSunCoronaVisibility()
 }
 
 // ARTIST 82406208. Reuse the allocated preview sampler resource with the selected texture.
-void BrnRendererModule::DebugDisplayRenderTarget(renderengine::Texture* texture,
-    Vector2 position, Vector2 size, CgsDev::RGBA colour)
+void BrnRendererModule::DebugDisplayRenderTarget(renderengine::Texture* lpTexture,
+    Vector2 lPosition, Vector2 lSize, rw::RGBA lColour)
 {
-    using namespace CgsGraphics;
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                                  // DWARF :4965
     mIm2dRenderer.BeginRendering();
-    mTextureStateParams.mpTexture = texture;
+    mTextureStateParams.SetTexture(lpTexture);
     mpTextureState = renderengine::TextureState::Initialize(mTextureStateResource, mTextureStateParams);
     mIm2dRenderer.SetState(mpTextureState);
 
-    const f32 x0 = position.mV.x;
-    const f32 y0 = position.mV.y;
-    const f32 x1 = x0 + size.mV.x;
-    const f32 y1 = y0 + size.mV.y;
-    const RGBA8 rgba = RGBA8(colour.GetRed(), colour.GetGreen(),
-        colour.GetBlue(), colour.GetAlpha());
-    const Basic2dColouredTexturedVertex vertices[] = {
-        { Basic2dColouredVertex::Vector2(x0, y0), rgba, Basic2dColouredVertex::Vector2(0.0f, 0.0f) },
-        { Basic2dColouredVertex::Vector2(x0, y1), rgba, Basic2dColouredVertex::Vector2(0.0f, 1.0f) },
-        { Basic2dColouredVertex::Vector2(x1, y0), rgba, Basic2dColouredVertex::Vector2(1.0f, 0.0f) },
-        { Basic2dColouredVertex::Vector2(x1, y1), rgba, Basic2dColouredVertex::Vector2(1.0f, 1.0f) }
-    };
+    lVertexList[0].mv2Pos.Set(lPosition.GetX(), lPosition.GetY());
+    lVertexList[0].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+    lVertexList[1].mv2Pos.Set(lPosition.GetX(), lPosition.GetY() + lSize.GetY());
+    lVertexList[1].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+    lVertexList[2].mv2Pos.Set(lPosition.GetX() + lSize.GetX(), lPosition.GetY());
+    lVertexList[2].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+    lVertexList[3].mv2Pos.Set(lPosition.GetX() + lSize.GetX(), lPosition.GetY() + lSize.GetY());
+    lVertexList[3].mv4Colour = renderengine::RGBA8(lColour);
+    lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
 
-    const ImRendererBase::StateLibrary& states = ImRendererBase::GetStateLibrary();
-    mIm2dRenderer.SetTransform(Im2dTransform::GetDefault());
-    mIm2dRenderer.SetState(states.mpBlendState_Standard);
-    mIm2dRenderer.SetState(states.mpRasterizerState_CullNone);
-    mIm2dRenderer.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), vertices, 4);
+    mIm2dRenderer.SetTransform(CgsGraphics::Im2dTransform::GetDefault());
+    mIm2dRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+    mIm2dRenderer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+    mIm2dRenderer.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
     mIm2dRenderer.EndRendering();
 }
 
-// ARTIST 82406410. The first six UV words inherit bytes from the shared default
-// transform, which the original writes into the vertex scratch area before drawing.
-void BrnRendererModule::RenderLetterBoxBars(CgsGraphics::Im2d& im2d, f32 aspectRatio)
+// ARTIST 82406410. The vertices' texture coordinates are never written.
+void BrnRendererModule::RenderLetterBoxBars(CgsGraphics::Im2d& lIm2d, f32 lDestAspectRatio)
 {
-    using namespace CgsGraphics;
-    const f32 edge = (1.0f - aspectRatio) * 0.5f;
-    const Im2dTransform transform = Im2dTransform::GetDefault();
-    Basic2dColouredTexturedVertex vertices[4] = {};
-    std::memcpy(vertices, &transform, sizeof(transform));
-    im2d.BeginRendering();
-    im2d.SetTransform(transform);
+    const f32 lLetterboxY = (1.0f - lDestAspectRatio) * 0.5f;                                  // DWARF :5131
+    const rw::RGBA lBlack(0, 0, 0, 0);                                                          // DWARF :5132
+    CgsGraphics::Im2dTransform lTransform;                                                      // DWARF :5134
+    lTransform = CgsGraphics::Im2dTransform::GetDefault();
+    lIm2d.BeginRendering();
+    lIm2d.SetTransform(lTransform);
+    {
+        CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                              // DWARF :5141
+        lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
+        lVertexList[0].mv4Colour = lBlack;
+        lVertexList[1].mv2Pos.Set(0.0f, lLetterboxY);
+        lVertexList[1].mv4Colour = lBlack;
+        lVertexList[2].mv2Pos.Set(1.0f, 0.0f);
+        lVertexList[2].mv4Colour = lBlack;
+        lVertexList[3].mv2Pos.Set(1.0f, lLetterboxY);
+        lVertexList[3].mv4Colour = lBlack;
+        lIm2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
 
-    const RGBA8 black = RGBA8(0, 0, 0, 0);
-    vertices[0].mv2Pos.x = 0.0f;
-    vertices[0].mv2Pos.y = 0.0f;
-    vertices[1].mv2Pos.x = 0.0f;
-    vertices[1].mv2Pos.y = edge;
-    vertices[2].mv2Pos.x = 1.0f;
-    vertices[2].mv2Pos.y = 0.0f;
-    vertices[3].mv2Pos.x = 1.0f;
-    vertices[3].mv2Pos.y = edge;
-    for (u32 i = 0; i < 4; ++i)
-        vertices[i].mv4Colour = black;
-
-    const renderengine::PrimitiveType strip = static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP);
-    im2d.Render(strip, vertices, 4);
-    vertices[0].mv2Pos.y = 1.0f - edge;
-    vertices[1].mv2Pos.y = 1.0f;
-    vertices[2].mv2Pos.y = 1.0f - edge;
-    vertices[3].mv2Pos.y = 1.0f;
-    im2d.Render(strip, vertices, 4);
-    im2d.EndRendering();
+        lVertexList[0].mv2Pos.Set(0.0f, 1.0f - lLetterboxY);
+        lVertexList[1].mv2Pos.Set(0.0f, 1.0f);
+        lVertexList[2].mv2Pos.Set(1.0f, 1.0f - lLetterboxY);
+        lVertexList[3].mv2Pos.Set(1.0f, 1.0f);
+        lIm2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList, 4);
+    }
+    lIm2d.EndRendering();
 }
 
 // ARTIST 82405A30. Three untextured strips in the standard 2D state.
-void BrnRendererModule::RenderThreeThreadMonitors(bool thread0, bool thread1, bool thread2)
+void BrnRendererModule::RenderThreeThreadMonitors(bool lbUpdateOver, bool lbDispatchOver, bool lbGpuOver)
 {
-    using namespace CgsGraphics;
-    const ImRendererBase::StateLibrary& states = ImRendererBase::GetStateLibrary();
     mIm2dRendererUntex.BeginRendering();
-    mIm2dRendererUntex.SetState(states.mpBlendState_Standard);
-    mIm2dRendererUntex.SetState(states.mpRasterizerState_CullNone);
+    mIm2dRendererUntex.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+    mIm2dRendererUntex.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
 
-    const f32 left[] = { 0.55f, 0.57f, 0.59f };
-    const f32 right[] = { 0.565f, 0.585f, 0.605f };
-    const bool overBudget[] = { thread0, thread1, thread2 };
-    Basic2dColouredVertex vertices[3][4];
-    for (u32 i = 0; i < 3; ++i)
-    {
-        const RGBA8 red = RGBA8(255, 0, 0, 255);
-        const RGBA8 green = RGBA8(0, 255, 0, 255);
-        const RGBA8 colour = overBudget[i] ? red : green;
-        const Basic2dColouredVertex quad[] = {
-            { Basic2dColouredVertex::Vector2(left[i], 0.91f), colour }, { Basic2dColouredVertex::Vector2(left[i], 0.94f), colour },
-            { Basic2dColouredVertex::Vector2(right[i], 0.91f), colour }, { Basic2dColouredVertex::Vector2(right[i], 0.94f), colour }
-        };
-        std::memcpy(vertices[i], quad, sizeof(quad));
-    }
+    float lRed[3] = { 255.0f, 0.0f, 0.0f };                                                     // DWARF :2073
+    float lGreen[3] = { 0.0f, 255.0f, 0.0f };                                                   // DWARF :2074
+    const float kfRectLeft = 0.55f;                                                             // DWARF :2075..:2079
+    const float kfRectTop = 0.91f;
+    const float kfRectBottom = 0.94f;
+    const float kfRectRight = 0.565f;
+    const float kfXOffset = 0.02f;
+    CgsGraphics::Basic2dColouredVertex lVertexList[3][4];                                       // DWARF :2081
+    lVertexList[0][0].mv2Pos.Set(kfRectLeft, kfRectTop);
+    lVertexList[0][1].mv2Pos.Set(kfRectLeft, kfRectBottom);
+    lVertexList[0][2].mv2Pos.Set(kfRectRight, kfRectTop);
+    lVertexList[0][3].mv2Pos.Set(kfRectRight, kfRectBottom);
+    lVertexList[1][0].mv2Pos.Set(kfRectLeft + kfXOffset, kfRectTop);
+    lVertexList[1][1].mv2Pos.Set(kfRectLeft + kfXOffset, kfRectBottom);
+    lVertexList[1][2].mv2Pos.Set(kfRectRight + kfXOffset, kfRectTop);
+    lVertexList[1][3].mv2Pos.Set(kfRectRight + kfXOffset, kfRectBottom);
+    lVertexList[2][0].mv2Pos.Set(kfRectLeft + kfXOffset * 2.0f, kfRectTop);
+    lVertexList[2][1].mv2Pos.Set(kfRectLeft + kfXOffset * 2.0f, kfRectBottom);
+    lVertexList[2][2].mv2Pos.Set(kfRectRight + kfXOffset * 2.0f, kfRectTop);
+    lVertexList[2][3].mv2Pos.Set(kfRectRight + kfXOffset * 2.0f, kfRectBottom);
+    rw::RGBA lVertexColour0 = lbUpdateOver ? rw::RGBA(lRed[0], lRed[1], lRed[2], 255)
+        : rw::RGBA(lGreen[0], lGreen[1], lGreen[2], 255);
+    lVertexList[0][0].mv4Colour = lVertexColour0;
+    lVertexList[0][1].mv4Colour = lVertexColour0;
+    lVertexList[0][2].mv4Colour = lVertexColour0;
+    lVertexList[0][3].mv4Colour = lVertexColour0;
+    rw::RGBA lVertexColour1 = lbDispatchOver ? rw::RGBA(lRed[0], lRed[1], lRed[2], 255)
+        : rw::RGBA(lGreen[0], lGreen[1], lGreen[2], 255);
+    lVertexList[1][0].mv4Colour = lVertexColour1;
+    lVertexList[1][1].mv4Colour = lVertexColour1;
+    lVertexList[1][2].mv4Colour = lVertexColour1;
+    lVertexList[1][3].mv4Colour = lVertexColour1;
+    rw::RGBA lVertexColour2 = lbGpuOver ? rw::RGBA(lRed[0], lRed[1], lRed[2], 255)
+        : rw::RGBA(lGreen[0], lGreen[1], lGreen[2], 255);
+    lVertexList[2][0].mv4Colour = lVertexColour2;
+    lVertexList[2][1].mv4Colour = lVertexColour2;
+    lVertexList[2][2].mv4Colour = lVertexColour2;
+    lVertexList[2][3].mv4Colour = lVertexColour2;
 
-    mIm2dRendererUntex.SetTransform(Im2dTransform::GetDefault());
+    mIm2dRendererUntex.SetTransform(CgsGraphics::Im2dTransform::GetDefault());
     mIm2dRendererUntex.SetProgram(0);
-    for (u32 i = 0; i < 3; ++i)
-        mIm2dRendererUntex.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), vertices[i], 4);
-    if (ImRendererBase::mgpActiveRenderer != static_cast<ImRendererBase*>(&mIm2dRendererUntex))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("mgpActiveRenderer == this",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h", 645));
-        CgsDev::Assert::EndAssert();
-    }
-    ImRendererBase::mgpActiveRenderer = 0;
+    mIm2dRendererUntex.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList[0], 4);
+    mIm2dRendererUntex.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList[1], 4);
+    mIm2dRendererUntex.Render(static_cast<renderengine::PrimitiveType>(D3DPT_TRIANGLESTRIP), lVertexList[2], 4);
+    mIm2dRendererUntex.EndRendering();
 }
 
 // ARTIST 0x82405E28: publish the update-side renderer resources.

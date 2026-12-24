@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SDKs/EATech/include/rw/math/vpu/vector3.h"
+#include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"   // _asmCreateVectorAxis
 
 namespace rw
 {
@@ -61,10 +62,8 @@ namespace vpu
         void Set(VecFloat::InParam x, VecFloat::InParam y,
                  VecFloat::InParam z, VecFloat::InParam plus)
         {
-            VectorIntrinsic value;
-            value.v[0] = x.mV.v[VectorAxisX]; value.v[1] = y.mV.v[VectorAxisY];
-            value.v[2] = z.mV.v[VectorAxisZ]; value.v[3] = plus.mV.v[VectorAxisW];
-            mV = value;
+            // ARTIST BrnSkyDomeManager::Render 0x8240036C..0x824003E0: the two controls 0x82CDA3C0 / 0x82CDA400.
+            mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(x.mV, y.mV, z.mV, plus.mV);
         }
         void Set(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,
                  VecFloatRefIndex::InParam z, VecFloatRefIndex::InParam plus)
