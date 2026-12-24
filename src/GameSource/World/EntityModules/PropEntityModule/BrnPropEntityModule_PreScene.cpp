@@ -259,10 +259,6 @@ namespace BrnWorld
         // The eight per-car velocity slots the X360 loop walks (`li r9, 8`, stride 16).
         const s32 KI_NUM_RACE_CAR_VELOCITIES = 8;
 
-        // metres/second -> miles/hour. The X360 bakes it as flt_82014648 == 2.2369363f and
-        // splats it across the register before the multiply.
-        const f32 KF_METRES_PER_SECOND_TO_MPH = 2.2369363f;
-
         // BrnPhysics::Props::KU_MAX_LOADED_ZONES -- the prop-pool slot count. Pinned by
         // the type-62 arm's `cmpwi muNumberOfLoadedZones, 9` gate (and by LoadZone's own
         // "muZonesLoaded <= BrnPhysics::Props::KU_MAX_LOADED_ZONES" tripwire).
@@ -340,24 +336,7 @@ namespace BrnWorld
 
         for ( s32 liCar = 0; liCar < KI_NUM_RACE_CAR_VELOCITIES; ++liCar )
         {
-            const Vector3 lVelocity = lpInput->GetRaceCarVelocity( liCar );
-
-            const f32 lfSpeedSquared = lVelocity.GetX().GetFloat() * lVelocity.GetX().GetFloat()
-                                     + lVelocity.GetY().GetFloat() * lVelocity.GetY().GetFloat()
-                                     + lVelocity.GetZ().GetFloat() * lVelocity.GetZ().GetFloat();
-
-            // vsel on vcmpeqfp: a zero-length vector yields a zero speed rather than the
-            // 0 * inf the reciprocal estimate would otherwise produce.
-            const f32 lfSpeed = ( lfSpeedSquared == 0.0f )
-                                ? 0.0f
-                                : lfSpeedSquared * ( 1.0f / sqrtf( lfSpeedSquared ) );
-
-            Vector3& lrStored = maRaceCarVelocity[liCar];
-            lrStored.SetX( lVelocity.GetX().GetFloat() );
-            lrStored.SetY( lVelocity.GetY().GetFloat() );
-            lrStored.SetZ( lVelocity.GetZ().GetFloat() );
-            // The W ("plus") lane of the DWARF's Vector3Plus: the car's speed in MPH.
-            lrStored.GetVector().v[rw::math::vpu::VectorAxisW] = lfSpeed * KF_METRES_PER_SECOND_TO_MPH;
+            SetRaceCarVelocity( liCar, lpInput->GetRaceCarVelocity( liCar ) );
         }
 
         // ================================================================

@@ -82,6 +82,12 @@ namespace Props
             mpaPropPartGraphics = rw::RwPtrSubtractBasePtr(mpaPropPartGraphics, lpBaseData);
     }
 
+    // DWARF BrnPropGraphicsList.h:133; ARTIST folds the body at 0x821F0E48.
+    u32 PropGraphicsList::GetNumberOfPropModels() const
+    {
+        return muNumberOfPropModels;
+    }
+
     // The const overload at DecFIGS 0x805D30 asserts on line 314, as does ARTIST
     // 0x826756C0. Both GetImportPointer callers use this accessor.
     const PropPartGraphics* PropGraphicsList::GetPartGraphics(u32 luIndex) const

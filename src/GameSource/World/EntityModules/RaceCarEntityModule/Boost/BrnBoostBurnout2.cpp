@@ -1235,7 +1235,7 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
     {
         const f32 KF_SECONDS_TO_MAX_BOOSTING_BONUS = 60.0f;   // flt_82004C6C (DecFIGS :194)
 
-        if (mbBoosting)
+        if (mbBoosting == true)
         {
             mfContinuousBoostingTimeAdd += lfTimeStep;          // 0x822C12C8/0x822C12CC
 
@@ -1286,85 +1286,81 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
     // ordered equality against the maximum, published to mbIsBoostFull (0x822C1378 stb 0xC3).
     mbIsBoostFull = (mfBoostAmount == mfMaxBoost);
 
-    // 0x822C1370..0x822C13A4, three conjuncts (`ble` on mfBoostAmount skips to the else arm,
-    // so that one is an ordered GT).
-    if (mbBoostRequested || lbNeedToHoldBoost)
+    // 0x822C1370..0x822C13A4. ARTIST folds the three run-is-over arms (DecFIGS :234, :279, :285) into the first.
+    if (mbBoostRequested || lbNeedToHoldBoost)                          // DecFIGS :230
     {
-        if (mfBoostAmount > 0.0f)
+        if (!(mfBoostAmount > 0.0f))                                    // :232
         {
-            if (mbBoosting || mbIsBoostFull)
+            mbBoosting  = false;                                        // 0x822C13A8 stb 0xC5
+            miChainSize = 0;                                            // 0x822C13AC stw 0x13C
+        }
+        else if (mbBoosting || mbIsBoostFull)                           // :237
+        {
+            mbInChainMode = true;                                   // 0x822C13B8 stb 0xC9
+
+            if (mbIsBoostFull)
             {
-                mbInChainMode = true;                                   // 0x822C13B8 stb 0xC9
+                // 0x822C13C4..0x822C13D0 -- start of a fresh run off a full bar,
+                // in emitted order.
+                mfHiddenBoost      = 0.0f;                          // 0x822C13C4
+                mbBoosting         = true;                          // 0x822C13C8
+                mfTimeBoosting     = 0.0f;                          // 0x822C13CC
+                mbBoostInterrupted = false;                         // 0x822C13D0
+            }
 
-                if (mbIsBoostFull)
-                {
-                    // 0x822C13C4..0x822C13D0 -- start of a fresh run off a full bar,
-                    // in emitted order.
-                    mfHiddenBoost      = 0.0f;                          // 0x822C13C4
-                    mbBoosting         = true;                          // 0x822C13C8
-                    mfTimeBoosting     = 0.0f;                          // 0x822C13CC
-                    mbBoostInterrupted = false;                         // 0x822C13D0
-                }
+            mfTimeBoosting += lfTimeStep;                           // 0x822C13DC/0x822C13E0
 
-                mfTimeBoosting += lfTimeStep;                           // 0x822C13DC/0x822C13E0
-
-                // 0x822C13D8 lfs 0xF0 / 0x822C13E4 fcmpu f29 / `bne` skips the fallback
-                // load at 0x822C13EC: the per-car boost loss level overrides the tuned
-                // burn rate whenever it is non-zero. `== 0.0f` is exact -- `bne` is taken
-                // for an unordered compare too, and C++ `==` is likewise false on NaN.
-                // 0x822C13F0 fnmsubs f0, f0, f31, f13 (== mfBoostAmount - rate*dt; f13
-                // still holds the +0xA0 value loaded at 0x822C1350, and nothing has
-                // written the member since) + 0x822C13F4 stfs 0xA0 + 0x822C13F8 fcmpu /
-                // `bge` / 0x822C1400 stfs 0.0. That subtract-then-clamp-at-zero pair IS
-                // BoostStrategy::RemoveBoost (DecFIGS BrnBoostStrategy.cpp:168; no
-                // standalone X360 symbol -- inlined at every call site, exactly as in
-                // OnCrash @0x822A6370 and OnWrecked @0x822C1608). Reversing the inline
-                // restores the call, matching the landed sibling partfile 05.
-                if (mfCurrentCarBoostLossLevel == 0.0f)
-                {
-                    RemoveBoost(mfBurnRateBoost * lfTimeStep);              // DecFIGS :255
-                }
-                else
-                {
-                    RemoveBoost(mfCurrentCarBoostLossLevel * lfTimeStep);   // :260
-                }
-
-                // 0x822C1404 reloads 0xA0 / 0x822C1408 fcmpu f29 / 0x822C140C `bgt`
-                // jumps past the run-ended arm. The arm is therefore the FALL-THROUGH,
-                // taken for LT, EQ *and unordered* -- so the negated ordered predicate,
-                // not `<= 0.0f`.
-                if (!(mfBoostAmount > 0.0f))
-                {
-                    mbBoosting = false;                                 // 0x822C1414 stb 0xC5
-
-                    // 0x822C1410 lbz 0x138 / 0x822C141C bne skips the payout: a run that
-                    // was interrupted pays NO chain bonus and does NOT advance the chain
-                    // counter. OnCrash @0x822A639C sets the flag to 1 precisely to
-                    // suppress this path.
-                    if (!mbBoostInterrupted)
-                    {
-                        // 0x822C1430 fadds f1, 0x134, 0x90 then 0x822C143C bctrl slot 49.
-                        AddBoost(mfHiddenBoost + mfBoostChainBonus);
-                        mbChainNotifyPending = true;                    // 0x822C1444 stb 0xCB
-                        ++miChainSize;                                  // 0x822C1448/0x822C144C
-                    }
-                }
+            // 0x822C13D8 lfs 0xF0 / 0x822C13E4 fcmpu f29 / `bne` skips the fallback
+            // load at 0x822C13EC: the per-car boost loss level overrides the tuned
+            // burn rate whenever it is non-zero. `== 0.0f` is exact -- `bne` is taken
+            // for an unordered compare too, and C++ `==` is likewise false on NaN.
+            // 0x822C13F0 fnmsubs f0, f0, f31, f13 (== mfBoostAmount - rate*dt; f13
+            // still holds the +0xA0 value loaded at 0x822C1350, and nothing has
+            // written the member since) + 0x822C13F4 stfs 0xA0 + 0x822C13F8 fcmpu /
+            // `bge` / 0x822C1400 stfs 0.0. That subtract-then-clamp-at-zero pair IS
+            // BoostStrategy::RemoveBoost (DecFIGS BrnBoostStrategy.cpp:168; no
+            // standalone X360 symbol -- inlined at every call site, exactly as in
+            // OnCrash @0x822A6370 and OnWrecked @0x822C1608). Reversing the inline
+            // restores the call, matching the landed sibling partfile 05.
+            if (mfCurrentCarBoostLossLevel == 0.0f)
+            {
+                RemoveBoost(mfBurnRateBoost * lfTimeStep);              // DecFIGS :255
             }
             else
             {
-                mbBoosting  = false;
-                miChainSize = 0;
+                RemoveBoost(mfCurrentCarBoostLossLevel * lfTimeStep);   // :260
+            }
+
+            // 0x822C1404 reloads 0xA0 / 0x822C1408 fcmpu f29 / 0x822C140C `bgt`
+            // jumps past the run-ended arm. The arm is therefore the FALL-THROUGH,
+            // taken for LT, EQ *and unordered* -- so the negated ordered predicate,
+            // not `<= 0.0f`.
+            if (!(mfBoostAmount > 0.0f))
+            {
+                mbBoosting = false;                                 // 0x822C1414 stb 0xC5
+
+                // 0x822C1410 lbz 0x138 / 0x822C141C bne skips the payout: a run that
+                // was interrupted pays NO chain bonus and does NOT advance the chain
+                // counter. OnCrash @0x822A639C sets the flag to 1 precisely to
+                // suppress this path.
+                if (!mbBoostInterrupted)
+                {
+                    // 0x822C1430 fadds f1, 0x134, 0x90 then 0x822C143C bctrl slot 49.
+                    AddBoost(mfHiddenBoost + mfBoostChainBonus);
+                    mbChainNotifyPending = true;                    // 0x822C1444 stb 0xCB
+                    ++miChainSize;                                  // 0x822C1448/0x822C144C
+                }
             }
         }
         else
         {
-            mbBoosting  = false;
+            mbBoosting  = false;                                        // :279
             miChainSize = 0;
         }
     }
     else
     {
-        mbBoosting  = false;
+        mbBoosting  = false;                                            // :285
         miChainSize = 0;
     }
 

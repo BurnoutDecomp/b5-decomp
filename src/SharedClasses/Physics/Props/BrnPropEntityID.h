@@ -137,7 +137,7 @@ namespace BrnWorld
     inline u32 PropEntityID::GetPartIndex() const
     {
         AssertIsProp();
-        return (static_cast<u32>(mEntityId) & KU_PART_INDEX_MASK) >> KU_PART_INDEX_BASE;
+        return mEntityId.GetPartIndex();
     }
 
     // DWARF h:74. Tripwire, then whether the packed part index is set. ARTIST has no
@@ -167,6 +167,25 @@ namespace BrnWorld
     {
         AssertIsProp();
         return mEntityId;
+    }
+
+    // 0x822B79D0: AssertIsProp; then assert the (16-bit-truncated) index < 1<<14
+    // (baked CgsEntityId.h:160 "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+    // finally splice the field: muValue = (muValue & 0xFF0003FF) | (idx << 10)
+    // (`rlwinm r11,r11,0,22,7` clears bits [10..23], `or` with idx<<10).
+    inline void PropEntityID::SetEntityIndex(u16 luEntityIndex)
+    {
+        AssertIsProp();
+        mEntityId.SetEntityIndex(luEntityIndex);
+    }
+
+    // 0x822B7A70: AssertIsProp; then assert index < 1<<10 (baked CgsEntityId.h:167
+    // "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)"); finally splice the field:
+    // muValue = (muValue & 0xFFFFFC00) | idx (`clrrwi r11,r11,10`, `or`).
+    inline void PropEntityID::SetPartIndex(u32 luPartIndex)
+    {
+        AssertIsProp();
+        mEntityId.SetPartIndex(luPartIndex);
     }
 
     // ---------------------------------------------------------------------------
@@ -290,6 +309,96 @@ namespace BrnWorld
 
         CgsSceneManager::VolumeInstanceId mVolumeInstanceId;
     };
+
+    // Volume-level owner tripwire: baked
+    // "mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP"
+    // (..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h:455).
+    // ARTIST 0x822B7CF8-0x822B7D04 extracts the owner from the embedded EntityId.
+    inline void PropVolumeInstanceID::AssertIsProp() const
+    {
+        CGS_ASSERT_AT(mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP,
+                   "mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP",
+                   BRN_PROPENTITYID_H_ASSERT_FILE, 455);
+    }
+
+    // 0x822B7CE0: assert the existing volume owner == 3, assert the supplied
+    // PropEntityID owner == 3, then pack
+    //     muId = (entityWord << 32) | (volumeNumber & 0xFF)
+    // (`sldi r11,r29,32; clrldi r10,r28,56; or; std`). The whole 64-bit word is
+    // rewritten (reserved bits cleared to 0).
+    inline void PropVolumeInstanceID::Set(PropEntityID lPropEntityId, u8 luVolumeNumber)
+    {
+        AssertIsProp();
+        mVolumeInstanceId.muId =
+            (static_cast<u64>(lPropEntityId.GetValue()) << KU_ENTITY_ID_BASE)
+            | (static_cast<u64>(luVolumeNumber) & KU_VOLUME_INDEX_MASK);
+    }
+
+    // 0x822B7FE0: assert the supplied PropEntityID owner == 3, then install the entity
+    // word into the high dword while preserving the low dword (volume index). The asm
+    // clears the high dword (`stw 0,0(r31)`), reloads, then ORs in (entityWord << 32):
+    //     muId = (muId & 0xFFFFFFFF) | (entityWord << 32).
+    inline void PropVolumeInstanceID::SetPropEntityId(PropEntityID lPropEntity)
+    {
+        mVolumeInstanceId.SetEntityId(lPropEntity.GetValue());
+    }
+
+    // 0x822B8058: assert the volume owner == 3, copy the embedded entity word out of the
+    // high dword into the result PropEntityID, assert that entity owner == 3, return it.
+    inline PropEntityID PropVolumeInstanceID::GetPropEntityID()
+    {
+        AssertIsProp();
+        return PropEntityID(mVolumeInstanceId.GetEntityId());
+    }
+
+    // ARTIST 0x822B7F78-0x822B7FCC inlines both the returned ID's constructor
+    // and its GetEntityIndex assertion before extracting the index at 0x822B7FD0.
+    inline u16 PropVolumeInstanceID::GetEntityIndex() const
+    {
+        AssertIsProp();
+        return PropEntityID(mVolumeInstanceId.GetEntityId()).GetEntityIndex();
+    }
+
+    // 0x822B7D70: assert the volume owner == 3; copy the embedded entity word into a
+    // scratch PropEntityID; assert its owner == 3; call PropEntityID::SetEntityIndex on
+    // the scratch; assert the result owner == 3; then re-install the modified entity word
+    // into the high dword, preserving the low dword:
+    //     muId = (muId & 0xFFFFFFFF) | (entityWord << 32).
+    inline void PropVolumeInstanceID::SetEntityIndex(u16 luEntityIndex)
+    {
+        AssertIsProp();
+        PropEntityID lPropEntityId(mVolumeInstanceId.GetEntityId());
+        lPropEntityId.SetEntityIndex(luEntityIndex);
+        mVolumeInstanceId.SetEntityId(lPropEntityId.GetValue());
+    }
+
+    // 0x822B7E50: identical shape to SetEntityIndex but routed through
+    // PropEntityID::SetPartIndex.
+    inline void PropVolumeInstanceID::SetPartIndex(u32 luPartIndex)
+    {
+        AssertIsProp();
+        PropEntityID lPropEntityId(mVolumeInstanceId.GetEntityId());
+        lPropEntityId.SetPartIndex(luPartIndex);
+        mVolumeInstanceId.SetEntityId(lPropEntityId.GetValue());
+    }
+
+    // 0x822B7958: operator class CgsSceneManager::VolumeInstanceId(). The asm reads the
+    // owner byte of the embedded entity word (`ld r11,0(r30); srdi r11,r11,32; srwi
+    // r11,r11,24; cmplwi cr6,r11,3; beq`) and fires the volume-level owner tripwire
+    // ("mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP", BrnPropEntityID.h:455)
+    // when it is not 3 BEFORE copying, then copies the full packed 64-bit word into the
+    // result (`ld r11,0(r30); std r11,0(r31)`). The tripwire == PropVolumeInstanceID::
+    // AssertIsProp() (same string+line 455 as the committed AssertIsProp, endian-independent
+    // owner read == the asm's high-byte compare); the copy is the whole-word muId assignment.
+    // Direct sibling of PropEntityID::operator EntityId() @0x822B78E8. Called by
+    // BrnWorld::PropZoneManager::UpdateInstance.
+    inline PropVolumeInstanceID::operator CgsSceneManager::VolumeInstanceId() const
+    {
+        AssertIsProp();
+        CgsSceneManager::VolumeInstanceId lResult;
+        lResult.muId = mVolumeInstanceId.muId;
+        return lResult;
+    }
 
     // ---------------------------------------------------------------------------
     // FLAGGED ADDITIVE GROW (BrnWorld group): the DecFIGS DWARF places

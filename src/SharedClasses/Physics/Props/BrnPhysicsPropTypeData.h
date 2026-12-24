@@ -120,7 +120,7 @@ namespace Props
         f32               GetMass() const           { return mfMass; }
         f32               GetLeanThreshold() const  { return mfLeanThreshold; }
         f32               GetMoveThreshold() const  { return mfMoveThreshold; }
-        f32               GetSmashThreshold() const { return mfSmashThreshold; }
+        const f32&        GetSmashThreshold() const { return mfSmashThreshold; }   // by reference: ARTIST 0x822FADCC takes its address
         u8                GetMaxState() const       { return muMaxState; }
         u8                GetJointType() const      { return mu8JointType; }
         u8                GetExtraTypeInfo() const  { return mu8ExtraTypeInfo; }
@@ -158,10 +158,17 @@ namespace Props
         // the NEGATED ORDERED form `!( GetSmashThreshold() < 1.0f )`, not `>= 1.0f`. The
         // console falls THROUGH the `blt` on an unordered compare, so a NaN smash threshold
         // yields "activate"; `>=` would yield the opposite. Do not "simplify" it.
+        // DWARF BrnPhysicsPropTypeData.h:92: a breakable prop whose smash threshold is within 0.1 of its move threshold
+        // (ARTIST 0x822FAE74..0x822FAEA8, 0.1f at 0x820147E0).
+        bool ShouldAlwaysSmash() const
+        {
+            return IsSmashable() && GetSmashThreshold() < GetMoveThreshold() + 0.1f;
+        }
+
         bool ShouldActivateOnNonRaceCarContact() const
         {
-            return ( GetMoveThreshold() < 1.0f )
-                && ( !IsSmashable() || !( GetSmashThreshold() < 1.0f ) );
+            // ARTIST 0x822DB148..0x822DB194.
+            return ( GetMoveThreshold() < 1.0f ) && ( !IsSmashable() || !( GetSmashThreshold() < 1.0f ) );
         }
 
         // ⭐ NEW 2026-08-18 (wave Q round 2). DWARF BrnPhysicsPropTypeData.h:114 --
@@ -187,7 +194,7 @@ namespace Props
         // Attested by the X360 at the inlined call site in
         // PropEntityInstance::InitialiseFromData @0x822B80E8:
         //   `if ( *(type + 93) != 0 ) *(this + 74) |= 8u;`   (93 == 0x5D == muNumberOfParts)
-        bool IsSmashable() const        { return muNumberOfParts != 0; }
+        bool IsSmashable() const        { return muNumberOfParts > 0; }
 
         // DWARF BrnPhysicsPropTypeData.h:107, bodied @0x822A1A00 in the sibling .cpp.
         bool IsLamppost() const;

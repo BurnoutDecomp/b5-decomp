@@ -121,12 +121,15 @@ namespace BrnWorld
         void       SetNextState(EPropState leState);
 
         bool IsPhysical() const;     // mu8State == E_PHYSICAL
+        bool IsSmashable() const { return (mu8Flags & KU_SMASHABLE_BIT) != 0; }   // DWARF :161; inline at 0x822EF188
+        bool HasMoved() const    { return (mu8Flags & KU_MOVED_BIT) != 0; }       // DWARF :165; inline at 0x822F1540
+        void SetMovedTrue()      { mu8Flags |= KU_MOVED_BIT; }                    // DWARF :168; inline at 0x822F1550
         bool IsSmashed() const;      // 0x822B82C8
-        // ⚠️ IsAddedToScene / IsAnimated / IsLamppost are DECLARED-ONLY: no body anywhere in
+        // ⚠️ IsAnimated / IsLamppost are DECLARED-ONLY: no body anywhere in
         // the tree and no X360 out-of-line symbol either, because the console folds each of
         // them at every use site (the committed callers read mu8Flags /
         // mi8RotationParamsIndex directly). Body them from a measured fold, not from the name.
-        bool IsAddedToScene() const;
+        bool IsAddedToScene() const { return (mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0; }   // inline at 0x82303A2C
         // ⭐ BODIED 2026-08-18 (wave Q round 3) in BrnPropEntityInstance.cpp. DWARF
         // BrnPropEntityInstance.h:151. Also fold-only (no X360 symbol); its fold is MEASURED at
         // ProcessContacts 0x822FAAF8 as `lbz 0x4A(prop) ; rlwinm 0,29,29`, i.e.
@@ -135,9 +138,7 @@ namespace BrnWorld
         bool IsAnimated() const;
         bool IsLamppost() const;
 
-        // ⚠️ DECLARED-ONLY, no body anywhere in the tree (reported by the wave-Q2 owner sweep;
-        // the console folds it and the tree reads mi8RotationParamsIndex directly).
-        s32 GetRotationParamsIndex() const;   // mi8RotationParamsIndex
+        s32 GetRotationParamsIndex() const { return mi8RotationParamsIndex; }   // inline at 0x82303B28
         // ⭐ BODIED 2026-08-18 (wave Q round 2) in BrnPropEntityInstance.cpp. DWARF :324.
         // Fold-only; MEASURED at ChangePropState 0x822EF818/0x822EF828 as a bare
         // `lbz rN, 0x4C(prop)` with no tripwire.

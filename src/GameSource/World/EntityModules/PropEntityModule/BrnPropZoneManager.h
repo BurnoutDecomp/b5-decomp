@@ -228,24 +228,11 @@ namespace BrnWorld
         // The trailing serialiser is asm-attested: `stw r10, 0x220+arg_74` at the prologue,
         // reloaded as `lwz r8, arg_74` for the RemovePropFromScene forward at 0x822F14CC.
         //
-        // ⚠️ KNOWN DECLARATION DIVERGENCE, documented rather than fixed (wave Q round 2 owner
-        // pass). The 6th parameter is spelled `const PropPhysicsDataHeader*` here; the DWARF
-        // (references/DecFIGS/dwarfdump/.../BrnPropZoneManager.h:135) spells it
-        //     void UpdateInstance(PropEntityID, Matrix44Affine, Vector3, Vector3, bool,
-        //                         PropPhysicsResourcePtr, float32_t, OutputBuffer_PostPhysics*);
-        // -- a PropPhysicsResourcePtr BY VALUE, and the X360 agrees: UpdateProps @0x822FB490
-        // builds a local ResourcePtr with BaseResourcePtr::CreateFromHandle and passes &local
-        // in r7. The two are semantically equivalent here because the body only ever needs
-        // ResourcePtr::GetMemoryResource(), which is the header pointer this signature already
-        // receives. NOT CHANGED because the fix ripples out of this owner's write set: it would
-        // touch the definition at BrnPropZoneManager.cpp:1367 AND the call site at
-        // PropEntityModule_wQ_06.cpp:131 (a round-1 partfile owned by the wave-Q2 fixer), which
-        // passes GetPropPhysicsDataHeader(). Whoever holds both files should make the change
-        // together. Reconstructors of UpdateProps: the extra CreateFromHandle you see in the
-        // asm is THIS, not a missing step.
-        void UpdateInstance(PropEntityID lEntityId, Matrix44Affine lTransform,
+        // DWARF BrnPropZoneManager.h:135: the type data is a ResourcePtr by value (UpdateProps builds it at 0x822FB490,
+        // the callee releases it at 0x822F18F0).
+        void UpdateInstance(PropEntityID lEntityId, Matrix44Affine::InParam lTransform,
                             Vector3 lLinearVelocity, Vector3 lAngularVelocity, bool lbFrozen,
-                            const PropPhysicsDataHeader* lpTypeData, f32 lfTimeStep,
+                            PropPhysicsResourcePtr laTypeData, f32 lfTimeStep,
                             PropEntityIO::OutputBuffer_PostPhysics* lpOutput,
                             BrnReplays::PropEntitySerialiser* lpSerialiser);
 
@@ -261,7 +248,7 @@ namespace BrnWorld
 
         // 0x822BCA60 -- extract this zone's 600-bit previously-hit run into a 10-word (u64[10])
         // LSB-aligned output buffer. (Private helper in the X360; asm-gated, not in DWARF.)
-        void GetHitPropsFromZone(u64* lpaHitProps, u32 luZoneIndex) const;
+        void GetHitPropsFromZone(CgsContainers::BitArray<KU_MAX_PROP_INSTANCES_PER_ZONE>* lpHitProps, u32 luZoneIndex) const;
 
         // 0x822CDDE0 -- drain mauTrafficLightsToRestore into the output buffer's prop->traffic
         // interface as restore requests, then clear the list. Called by

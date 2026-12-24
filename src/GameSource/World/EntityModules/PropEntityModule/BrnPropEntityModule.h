@@ -461,7 +461,7 @@ namespace BrnWorld
         // +0x50, which is UpdatePropEvent's exact layout.
         typedef CgsModule::EventQueue<BrnPhysics::Props::UpdatePropEvent, 200> UpdatePropEventQueue;
         void UpdateProps( PropEntityIO::OutputBuffer_PostPhysics* lpOutput,
-                          const UpdatePropEventQueue* lpUpdatePropEventQueue );
+                          const UpdatePropEventQueue* lUpdateEventQueue );
         // BrnPropEntityModule.h:386 -- the debug overlay's "Reset props" action target.
         void ResetProps();
 
@@ -491,61 +491,20 @@ namespace BrnWorld
         // @0x822EF550. DWARF BrnPropEntityModule.cpp:1538
         //   `void ChangePropState(PropEntityInstance *, PropEntityID, EPropState, EPropState,
         //                         OutputBuffer_PrePhysics *);`
-        void ChangePropState( PropEntityInstance* lpProp, PropEntityID lPropEntityId,
+        void ChangePropState( PropEntityInstance* lpProp, PropEntityID lEntityId,
                               EPropState leOldState, EPropState leNewState,
                               PropEntityIO::OutputBuffer_PrePhysics* lpOutput );
 
-        // BrnPropEntityModule.h:394 (DWARF) -- the state-transition legality predicate.
-        //
-        // ⭐⭐ CORRECTED 2026-08-18 (wave Q round 2). This inline used to read
-        //     return ( leOldState < leNewState ) || ( leOldState == E_MOVED );
-        // and was justified as "de-inlined from ChangePropState's assert message VERBATIM".
-        // That message really is `"leOldState < leNewState || (leOldState == E_MOVED)"` (I
-        // dumped the full rodata string at 0x8201DFAC out of the IDB -- IDA truncates it in
-        // the listing) and ChangePropState's fold at 0x822EF5AC really is just
-        // `cmpw r29,r25 ; blt ; cmpwi r29,5 ; beq` -- but that ASSERT IS NOT THIS PREDICATE.
-        // It is a laxer guard that happens to sit next to it. CanChangeState itself is folded
-        // at the two places the DWARF records it as an INLINED SUBROUTINE
-        // (_compile/BrnEntityModuleUnity.cpp:32042 inside ProcessPotentialContactWithProp,
-        // :32159 inside ProcessPotentialContacts), and both folds -- 0x822FA760..0x822FA7BC
-        // and 0x822DB2E0..0x822DB33C, instruction-for-instruction identical -- carry a
-        // conjunct the assert does not:
-        //     r11 = (new > old)          -> r9                       lbHigherState
-        //     if (old == 5) r11 = (new == 4) else r11 = 0            lbMovedToPhysical
-        //     take the branch when (r9 | r11)
-        // The old two-term form was therefore WEAKER than the shipped predicate: it also
-        // admitted E_MOVED -> E_NON_PHYSICAL / E_STATIC / E_LEANING /
-        // E_PHYSICAL_WITH_EXTRA_COM_OFFSET, which the console rejects.
-        //
-        // The three-term spelling below is the DWARF's own: its body block declares exactly
-        // three locals, each with its own header source line --
-        //   BrnPropEntityModule.h:397 `bool lbHigherState`
-        //   BrnPropEntityModule.h:400 `bool lbMovedToPhysical`
-        //   BrnPropEntityModule.h:403 `bool lbMovedToSmashed`
-        // (references/DecFIGS/dwarfdump/_compile/BrnEntityModuleUnity.cpp:31983-31996).
-        // lbMovedToSmashed is INVISIBLE in both ARTIST folds because it is arithmetically
-        // subsumed: E_MOVED == 5 and E_SMASHED == 6, so (old == E_MOVED && new == E_SMASHED)
-        // implies (old < new) and the compiler dropped it. Written out anyway so the next
-        // sweep does not "discover" a missing conjunct and re-derive all of this.
-        //
-        // Also from the DWARF (references/DecFIGS/dwarfdump/.../BrnPropEntityModule.h:336,
-        // `bool CanChangeState(BrnWorld::EPropState, BrnWorld::EPropState);`): the method is
-        // NOT const and the second parameter is leNextState, not leNewState. Both corrected.
-        //
-        // ⚠️ CALLERS: this predicate is NOT the ChangePropState assert. PropEntityModule_wQ_04
-        // .cpp:186 currently spells that assert as `CGS_ASSERT(CanChangeState(leOldState,
-        // leNewState), "leOldState < leNewState || (leOldState == E_MOVED)")`, which was
-        // correct against the old weak inline and is now STRICTER than the shipped guard --
-        // it would fire on an E_MOVED -> lower transition the console permits. That call site
-        // must be respelled as the assert's own two-term expression. Reported to the round-2
-        // fixer who owns the wQ partfiles (see scratchpad/waveQ2/worldio.owner.md).
+        // DWARF BrnPropEntityModule.h:394. ARTIST folds it at 0x822FA760..0x822FA7BC and 0x822DB2E0..0x822DB33C. It is not
+        // ChangePropState's assert (0x822EF5AC), which lets a prop in E_MOVED go to any state.
         bool CanChangeState( EPropState leOldState, EPropState leNextState )
         {
-            const bool lbHigherState     = ( leOldState < leNextState );
-            const bool lbMovedToPhysical = ( leOldState == E_MOVED ) && ( leNextState == E_PHYSICAL );
-            const bool lbMovedToSmashed  = ( leOldState == E_MOVED ) && ( leNextState == E_SMASHED );
+            bool lbHigherState     = ( leNextState > leOldState );                                                // :397
+            bool lbMovedToPhysical = ( leOldState == E_MOVED ) && ( leNextState == E_PHYSICAL );                  // :400
+            bool lbMovedToSmashed  = ( leOldState == E_MOVED ) && ( leNextState == E_SMASHED );                   // :403
 
-            return lbHigherState || lbMovedToPhysical || lbMovedToSmashed;
+            // :405 reads two of the three (0x822FA7A0..0x822FA7BC); E_SMASHED is already the higher state.
+            return lbHigherState || lbMovedToPhysical;
         }
 
         // @0x822FA538. DWARF BrnPropEntityModule.cpp:1171. Drain the scene's per-frame
@@ -606,29 +565,14 @@ namespace BrnWorld
         // scalar carried in the w lane -- the DWARF's `Vector3Plus`).
         // ⚠️ INFERENCE, marked: the BODIES below are the member reads/writes the declaration
         // shapes force; no out-of-line X360 symbol exists to compare against.
-        void    SetRaceCarVelocity( s32 liCarIndex, Vector3 lVelocity ) { maRaceCarVelocity[liCarIndex] = lVelocity; }
-        Vector3 GetRaceCarVelocity( s32 liCarIndex ) const              { return maRaceCarVelocity[liCarIndex]; }
-        // ⭐ NEW 2026-08-18 (wave Q round 2). The scalar half the prose above promised and the
-        // declaration list did not deliver -- DWARF BrnPropEntityModule.h:345
-        //     `VecFloat GetRaceCarSpeed(int32_t) const;`
-        // The fold that grounds it is MEASURED in ProcessPotentialContactWithProp
-        // @0x822DB0EC..0x822DB118:
-        //     extrwi r11, r25, 14,8      ; EntityId::GetEntityIndex()
-        //     ... slwi 4 ; add ; lvx128 v0     ; &maRaceCarVelocity[liRaceCarIndex] (16B stride)
-        //     vspltw v0, v0, 3                 ; SPLAT LANE 3 == the .w lane (big-endian VMX)
-        //     stvx128 ; lfs f1                 ; -> the float argument of GetDesiredState
-        // and the DWARF for that same function records the pair `GetRaceCarSpeed(...)` then
-        // `rw::math::vpu::VecFloat::operator float(...)` with a local `int32_t liRaceCarIndex`
-        // (_compile/BrnEntityModuleUnity.cpp:32060-32066).
-        // ⚠️ TYPE DEVIATION, deliberate and marked (same shape as BrnPropConstants.h's
-        // KVF_PROP_FLOOR): the DWARF return type is VecFloat, and `vspltw ...,3` really does
-        // broadcast the lane to all four -- but the committed rw POD Vector4 has no
-        // `operator float`, and every consumer immediately wants the scalar. Returning f32
-        // here is that splat's single distinct value; nothing else about the read changes.
-        // Consumers should prefer this over spelling `GetRaceCarVelocity( i ).w`: the SDK
-        // reconstruction at SDKs/EATech/include/rw/math/vpu/vector3.h documents Vector3's w as
-        // unused, so the raw `.w` read is structurally fragile as well as unfaithful.
-        f32     GetRaceCarSpeed( s32 liCarIndex ) const                 { return maRaceCarVelocity[liCarIndex].mV.w; }
+        void SetRaceCarVelocity( s32 liRaceCarIndex, Vector3 lVelocity )                             // :412
+        {
+            // PreSceneUpdate's fold stores the vector over the old plus lane, then the speed in miles per hour.
+            maRaceCarVelocity[ liRaceCarIndex ].SetVector3( lVelocity );
+            maRaceCarVelocity[ liRaceCarIndex ].SetPlus( rw::math::vpu::Magnitude( lVelocity ) * rw::math::vpu::VecFloat( 2.2369363f /* 0x82014648 */ ) );
+        }
+        Vector3 GetRaceCarVelocity( s32 liRaceCarIndex ) const { return maRaceCarVelocity[ liRaceCarIndex ].GetVector3(); }          // :420
+        rw::math::vpu::VecFloat GetRaceCarSpeed( s32 liRaceCarIndex ) const { return maRaceCarVelocity[ liRaceCarIndex ].GetPlus(); }   // :427, 0x822DB0EC..0x822DB118
 
         // ====================================================================
         // AGENT B3 (render) -- bodies land in BrnPropEntityModule.cpp.
@@ -767,10 +711,7 @@ namespace BrnWorld
         u8   mu8PlayerIndex;                                 // :224  console +0xD3210
 
         Vector3 mPlayerPosition;                             // :226  console +0xD3220
-        // :228. DWARF type Vector3Plus (a Vector3 whose w lane carries a scalar). No
-        // committed home for Vector3Plus; Vector3 is the same 16-byte SIMD lane and every
-        // access in this module is xyz, so the storage and the semantics are identical.
-        Vector3 maRaceCarVelocity[8];                        //       console +0xD3230
+        rw::math::vpu::Vector3Plus maRaceCarVelocity[8];     // :228  console +0xD3230, the plus lane is the speed in mph
 
         CgsContainers::BitArray<KU_MAX_ZONES> mabWaitingForGraphics;   // :230  console +0xD32B0
         CgsContainers::BitArray<KU_MAX_ZONES> mabWaitingForInstances;  // :231  console +0xD32F0

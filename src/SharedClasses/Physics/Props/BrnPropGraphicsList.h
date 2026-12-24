@@ -71,6 +71,9 @@ namespace Props
         // offset (null-preserving) using the resource's base data address.
         void FixDown(const rw::Resource& lrBaseResource);
 
+        // DWARF BrnPropGraphicsList.h:133. Out of line (ARTIST calls it at 0x822DBFB4, folded with the other +8 word getters).
+        u32 GetNumberOfPropModels() const;
+
         // Bounds-checked element accessors (non-gating tripwire asserts).
         PropGraphics*     GetPropGraphics(u32 luIndex);
         const PropPartGraphics* GetPartGraphics(u32 luIndex) const;

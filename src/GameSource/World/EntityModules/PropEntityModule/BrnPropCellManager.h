@@ -280,6 +280,19 @@ namespace BrnWorld
         // @ 0x822A4130 -- linear scan of maCells[0..miNumLoadedCells) for lCellId.
         bool IsCellLoaded(PropCellId lCellId) const;
 
+        // DWARF BrnPropCellManager.h:288, body :626..:630; ARTIST folds it into RemoveAllPropsAndParts, 0x822DEFC4..0x822DEFF0.
+        void Clear()
+        {
+            miNumLoadedCells = 0;
+            miNumPartsInSim  = 0;
+            miNumPropsInSim  = 0;
+            mu16NumberOfPropVolumesInScene  = 0;
+            mu16NumberOfPropEntitiesInScene = 0;
+            miNumActiveCells = 0;   // ARTIST only
+            mPhysicalParts.UnSetAll();
+            mPhysicalProps.UnSetAll();
+        }
+
         // @ 0x822E1600 -- per-frame sweep (PropEntityModule::PreSceneUpdate). For every
         // LOADED cell whose id is currently in maTargetList, tests each prop in the cell's
         // [start,end) slot range against a sphere centred on lv3Position with radius

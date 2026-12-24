@@ -352,11 +352,11 @@ void BoostStrategy::SetCarStatBoostLevel(s32 liBoostLevel,
 {
     miCombinedBoostLevel = liBoostLevel;
     miBoostLevel = liBoostLevel;
-    mfCurrentCarBoostLossLevel =
-        std::min(std::max(static_cast<f32>(liBoostLossLevel), 0.0f), 100.0f);
+    mfCurrentCarBoostLossLevel = static_cast<f32>(liBoostLossLevel);
+    mfCurrentCarBoostLossLevel = rw::math::vpu::Clamp(mfCurrentCarBoostLossLevel, 0.0f, 100.0f);
     UpdateMaxBoost(false);
     mfMinBoostAllowedAmount = mfMaxBoost * KF_MIN_BOOST_BEFORE_USE;
-    mfBoostAmount = std::min(std::max(mfMaxBoost * 0.5f, 0.0f), mfMaxBoost);
+    mfBoostAmount = rw::math::fpu::Clamp(mfMaxBoost * 0.5f, 0.0f, mfMaxBoost);
 }
 
 void BoostStrategy::TurnOffBoosting()

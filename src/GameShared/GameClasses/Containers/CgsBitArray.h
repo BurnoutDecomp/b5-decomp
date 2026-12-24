@@ -100,40 +100,35 @@ public:
         return (luIndex != tuNumBits) ? static_cast<s32>(luIndex) : KI_INVALID_BITINDEX;
     }
 
-    // ADDITIVE GROW: extract luCount contiguous bits starting at luStartBit into lpaOut, one
-    // 64-bit word per 64 bits (ceil(luCount/64) words written), each word LSB-aligned; the
-    // final partial word masked to (luCount % 64) bits. Mirrors the X360 cross-field
-    // shift-extract (field = start/64, shift = start%64) inlined at PropZoneManager::
-    // GetHitPropsFromZone (asm bounds asserts CgsBitArray.h:862/874/914 owned by the caller's
-    // assert system, so this stays assert-free). The
-    // (luShift == 0 ? 0 : ...) guard reproduces the PPC sld-by-64 == 0 behaviour on the host
-    // where a 64-bit shift-by-64 is UB.
-    void GetBitRange(u32 luStartBit, u32 luCount, u64* lpaOut) const
+    // Copies the tuCount bits from luStartIndex into a smaller array. X360 only (no DWARF; the name is ours); ARTIST folds it
+    // into PropZoneManager::GetHitPropsFromZone, 0x822BCA7C..0x822BCBF4, with this header's asserts at :862, :874 and :914.
+    template <u32 tuCount>
+    __forceinline void GetBitRange(BitArray<tuCount>* lpResult, const u32 luStartIndex) const
     {
-        const u32 luStartField = luStartBit / kuNumberOfBitsInBitField;  // start/64
-        const u32 luShift      = luStartBit & kuBitsInBitFieldMask;      // start%64
-        const u32 luCoShift    = kuNumberOfBitsInBitField - luShift;     // 64-shift
-        const u32 luFullWords  = luCount / kuNumberOfBitsInBitField;     // whole 64-bit out words
-        const u32 luTailBits   = luCount & kuBitsInBitFieldMask;         // remaining bits in last word
+        lpResult->UnSetAll();
+        CGS_ASSERT_AT(luStartIndex + tuCount <= tuNumBits, "luStartIndex + luCount <= NUMBITS", CGS_ARTIST_CGSBITARRAY_FILE, 862);
 
-        u32 luOutWord = 0;
-        u32 luField   = luStartField;
-        for (; luOutWord < luFullWords; ++luOutWord, ++luField)
+        const u32 luThisBitArrayBitfieldIndex = luStartIndex / kuNumberOfBitsInBitField;
+        const u32 luShiftDown = luStartIndex & kuBitsInBitFieldMask;
+        const u32 luShiftUp   = kuNumberOfBitsInBitField - luShiftDown;
+        CGS_ASSERT_STREAM_AT(luShiftUp <= kuNumberOfBitsInBitField, luShiftUp, CGS_ARTIST_CGSBITARRAY_FILE, 874);
+
+        u32 luField;
+        for (luField = 0; luField < tuCount / kuNumberOfBitsInBitField; ++luField)
         {
-            const u64 lu64Low  = maxBits[luField] >> luShift;
-            const u64 lu64High = (luShift == 0) ? 0 : (maxBits[luField + 1] << luCoShift);
-            lpaOut[luOutWord]  = lu64Low | lu64High;
+            lpResult->SetBitField(luField, (maxBits[luThisBitArrayBitfieldIndex + luField] >> luShiftDown)
+                                               | (maxBits[luThisBitArrayBitfieldIndex + luField + 1] << luShiftUp));
         }
-        if (luTailBits != 0)
+
+        const u32 luBitsLeft = tuCount & kuBitsInBitFieldMask;
+        u64 lxLastBits = maxBits[luThisBitArrayBitfieldIndex + luField] >> luShiftDown;
+        if (luShiftUp < luBitsLeft)
         {
-            const u64 lu64TailMask = ((u64)1 << luTailBits) - 1;
-            u64 lu64Low = maxBits[luField] >> luShift;
-            if (luCoShift < luTailBits)  // the tail straddles into the next field
-            {
-                lu64Low |= (maxBits[luField + 1] << luCoShift);
-            }
-            lpaOut[luOutWord] = lu64Low & lu64TailMask;
+            CGS_ASSERT_AT(luThisBitArrayBitfieldIndex + luField + 1 < kuNumberOfBitFields,
+                          "luThisBitArrayBitfieldIndex + 1 < kuNumberOfBitFields", CGS_ARTIST_CGSBITARRAY_FILE, 914);
+            lxLastBits |= maxBits[luThisBitArrayBitfieldIndex + luField + 1] << luShiftUp;
         }
+        lpResult->SetBitField(luField, lxLastBits & (((u64)1 << luBitsLeft) - 1));
     }
 
 public:
