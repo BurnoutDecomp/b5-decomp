@@ -91,6 +91,9 @@ namespace Vehicle
         struct VehicleBaseAttribs
         {
             // DWARF VehicleAttribs.h lane accessors (generated from the member names: lane i of `mv<N1>_<N2>_...` is N_i).
+            // DWARF :142 / :146, read by VehiclePhysics::SetCrashing 0x825FD16C / 0x825FD1F0 (row +0x30).
+            Vector3 GetCrashExtraAngularVelocityFactor() const { return mCrashExtraVelocityFactors.GetVector3(); }
+            VecFloat GetCrashExtraLinearVelocityFactor() const { return mCrashExtraVelocityFactors.GetPlus(); }
             VecFloat GetMass() const { return mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.X(); }
             VecFloat GetTimeForFullBrakeRecip() const { return mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.Y(); }
             void SetTimeForFullBrakeRecip(VecFloat lValue) { mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.SetY(lValue); }

@@ -347,6 +347,12 @@ namespace Vehicle
             rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mIntegrationVariables.mV);
             lRef = lvfTorque;
         }
+        // DWARF Wheel.h:297 (:299): ARTIST ApplyEngineForcesOntoWheels 0x825FB130..0x825FB154.
+        void AddLocalTorque(VecFloat lvfTorque)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY> lRef(mIntegrationVariables.mV);
+            lRef += lvfTorque;
+        }
         void SetRotation(VecFloat lvfRotation)
         {
             rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mIntegrationVariables.mV);

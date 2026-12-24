@@ -98,15 +98,6 @@ namespace Vehicle
     //  The X360 originals are VMX128 inline asm; these are the de-SIMD'd named-member equivalents.
     // ===========================================================================================
 
-    // The two GetTractionLine @0x825D85C0 scalars, READ OUT OF THE X360 IMAGE at the addresses
-    // its own `lfs` instructions name (x360rd, 10/10 self-calibration) rather than guessed:
-    //   0x825D87D4  lfs f0, 7320(0x82000000)   -> *0x82001C98 == 1.0f
-    //   0x825D87E8  lfs f0, 18236(0x82000000)  -> *0x8200473C == 0.4f
-    // Descriptive names: the console gives them none (they are anonymous .rdata floats), and the
-    // roles are unambiguous from the two expressions they enter.
-    static const f32 KF_TRACTION_LINE_EXTRA_LENGTH = 1.0f;   // added to the probe's reach
-    static const f32 KF_TRACTION_LINE_START_LIFT   = 0.4f;   // start point, up the body Y axis
-
     // -------------------------------------------------------------------------------------------
     // Construct @0x826203E8 -- RE-MERGED 2026-08-09 (attribs-setup wave), exactly per the
     // split TU's own contract ("TO RE-MERGE: body SimpleVehicleAttribs::Construct, then move
@@ -456,13 +447,13 @@ namespace Vehicle
              - lrWheel.mSuspensionAndInertiaVariables.mV.v[0]
              + lrWheel.mSlipVariables.mV.v[3])
             + mSimpleAttribs.mvUpwardMovement_DownwardMovement_Mass_TractionLineLength.mV.v[3]
-            + KF_TRACTION_LINE_EXTRA_LENGTH;
+            + 1.0f;   // 0x82001C98
 
         // 0x825D8850 `vmaddfp128 v8, v0, v9` : start = worldWheelPos + yAxis * 0.4
-        lOutSusLineStart.mV.v[0] = lvWorldWheelPos.mV.v[0] + mTransform.yAxis.mV.v[0] * KF_TRACTION_LINE_START_LIFT;
-        lOutSusLineStart.mV.v[1] = lvWorldWheelPos.mV.v[1] + mTransform.yAxis.mV.v[1] * KF_TRACTION_LINE_START_LIFT;
-        lOutSusLineStart.mV.v[2] = lvWorldWheelPos.mV.v[2] + mTransform.yAxis.mV.v[2] * KF_TRACTION_LINE_START_LIFT;
-        lOutSusLineStart.mV.v[3] = lvWorldWheelPos.mV.v[3] + mTransform.yAxis.mV.v[3] * KF_TRACTION_LINE_START_LIFT;
+        lOutSusLineStart.mV.v[0] = lvWorldWheelPos.mV.v[0] + mTransform.yAxis.mV.v[0] * 0.4f;   // 0x8200473C
+        lOutSusLineStart.mV.v[1] = lvWorldWheelPos.mV.v[1] + mTransform.yAxis.mV.v[1] * 0.4f;   // 0x8200473C
+        lOutSusLineStart.mV.v[2] = lvWorldWheelPos.mV.v[2] + mTransform.yAxis.mV.v[2] * 0.4f;   // 0x8200473C
+        lOutSusLineStart.mV.v[3] = lvWorldWheelPos.mV.v[3] + mTransform.yAxis.mV.v[3] * 0.4f;   // 0x8200473C
 
         // 0x825D885C/0x825D8860 `vmulfp128` + `vsubfp128` : end = worldWheelPos - yAxis * length
         lOutSusLineEnd.mV.v[0] = lvWorldWheelPos.mV.v[0] - mTransform.yAxis.mV.v[0] * lfProbeLength;

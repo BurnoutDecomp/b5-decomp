@@ -250,7 +250,12 @@ namespace Vehicle
             Vector3Plus mDirectionPlusDesiredSpeed;
             Vector4     mv4_Life_SpeedIncreaseToQuit;
 
-            bool IsActive() const; // ARTIST 0x8236AFC0.
+            // ARTIST 0x8236AFC0 (DWARF VehiclePhysics.h:152): active while the desired speed and the life left are both positive.
+            bool IsActive() const
+            {
+                return mDirectionPlusDesiredSpeed.GetPlus() > rw::math::vpu::GetVecFloat_Zero()
+                    && GetLife() > rw::math::vpu::GetVecFloat_Zero();
+            }
             // DecFIGS VehiclePhysics.h:156 and ARTIST 0x8262DDEC..0x8262DE00.
             void Clear()
             {
@@ -258,10 +263,10 @@ namespace Vehicle
                 SetSpeedIncreaseToQuit(rw::math::vpu::GetVecFloat_Zero());
                 SetLife(rw::math::vpu::GetVecFloat_NegativeOne());
             }
-            f32  GetDesiredSpeed() const;
+            VecFloat GetDesiredSpeed() const { return mDirectionPlusDesiredSpeed.GetPlus(); }           // DWARF VehiclePhysics.h:160
             bool ForceSlip() const;
-            f32  GetLife() const;
-            f32  GetSpeedIncreaseToQuit() const;
+            VecFloat GetLife() const { return mv4_Life_SpeedIncreaseToQuit.GetX(); }                    // DWARF VehiclePhysics.h:168
+            VecFloat GetSpeedIncreaseToQuit() const { return mv4_Life_SpeedIncreaseToQuit.GetY(); }     // DWARF VehiclePhysics.h:172
             void SetLife(const VecFloat lvfLife) { mv4_Life_SpeedIncreaseToQuit.SetX(lvfLife); }
             void SetSpeedIncreaseToQuit(const VecFloat lvfSpeed) { mv4_Life_SpeedIncreaseToQuit.SetY(lvfSpeed); }
         };
@@ -317,6 +322,7 @@ namespace Vehicle
 
             u8 mu8DriftFlags;
 
+            void EnableAll() { mu8DriftFlags = KU_DRIFT_FLAG_DO_ALL; }   // DWARF VehiclePhysics.h:746
             bool DoMaintainSpeed() const { return (mu8DriftFlags & KU_DRIFT_FLAG_MAINTAIN_SPEED) != 0; }
             bool DoApplyTorque()   const { return (mu8DriftFlags & KU_DRIFT_FLAG_APPLY_TORQUE) != 0; }
         };
@@ -955,6 +961,8 @@ namespace Vehicle
         // splat(1.8) == unk_82FB8390 <- flt_82013A80. Ticks the air timers (+0x1060.z up in air /
         // .w up on ground, each zeroing the other).
         void UpdateInAirStats(f32 lfTimeStep);
+        void UpdateOnStartLine();   // DWARF VehiclePhysics.cpp:1249
+        void LayOffGasWhilstInAir(BrnPlayerDriverControls* lpControls);   // DWARF VehiclePhysics.cpp:2327
 
         // @0x825F6338 (195): the aero pass. Airborne: an attribs-shaped local stabilising force
         // via AddLocalForce (asserts MaxSpeed != 0: "Zero max speed in attribsys data...").
@@ -1046,6 +1054,7 @@ namespace Vehicle
         // The 2-arg base overload really is called TWICE (0x8262E1A0 inside the inlined 3-arg,
         // then 0x8262E1D8 after mpAttribs is re-seated) -- the same doubled-call shape
         // SimpleVehiclePhysics::Prepare already carries for SetupAttribs. Not a transcription slip.
+        bool SetAttributes(const Vector3* lpaWheelPositions, const f32* lpafWheelRadii);   // DWARF VehiclePhysics.cpp:431
         bool SetAttributes(VehicleAttribs* lpAttribs, const Vector3* lpaWheelPositions,
                            const f32* lpafWheelRadii);
 
@@ -1319,6 +1328,7 @@ namespace Vehicle
 
         // @0x825FA748: grows mDriftScale toward the target slip and applies the natural self-aligning
         //   drift yaw (ApplyNaturalDriftForces). Reads the controls' aftertouch/forced-drift state.
+        void ApplyDriftScaleInc(VecFloat lvfDriftScaleInc);   // DWARF VehiclePhysics.cpp:4154
         void UpdateDriftScale(const BrnPlayerDriverControls* lpControls, f32 lfAbsSteering,
                               f32 lfAbsDriftScale, VecFloat lvfTimeStep);
 
@@ -1676,6 +1686,9 @@ namespace Vehicle
         // register (CheckForDrift @0x82613834..0x82613864). The direction
         // accessor returns the xyz portion of +0x1340; the tailgating paths then
         // explicitly normalize that Vector3.
+        // DWARF VehiclePhysics.h:435 (EnterDrift 0x825FA330..0x825FA33C): below zero the drift timer counts the time since the last drift.
+        VecFloat GetTimeNotDrifting() const { return -rw::math::vpu::Min(GetPackedTimeDrifting(), rw::math::vpu::GetVecFloat_Zero()); }
+
         VecFloat GetTimeDrifting() const
         {
             return mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.GetZ();
@@ -1773,6 +1786,7 @@ namespace Vehicle
         void SetCurrentBoostKickTime(VecFloat lvfValue) { mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetW(lvfValue); }
         void SetPropSpeedMaintainAlongZ(VecFloat lvfValue) { mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.SetX(lvfValue); }
         void SetPropSpeedMaintainAlongVel(VecFloat lvfValue) { mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.SetY(lvfValue); }
+        void SetSolvePenetrationWeightFactor(VecFloat lvfValue) { mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.SetW(lvfValue); }
         void SetTimeStandingStill(VecFloat lvfValue) { mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetX(lvfValue); }
         void SetCoolDown(VecFloat lvfValue) { mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetY(lvfValue); }
         void SetTimeWithoutTraction(VecFloat lvfValue) { mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetZ(lvfValue); }

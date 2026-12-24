@@ -118,6 +118,11 @@ namespace Vehicle
     const Vector3 kFrontAxlePos(0.0f, 0.0f, 2.0f);        // :66  0x82001CC0, 0x82001D9C -> 0x82FB8BA0
     const Vector3 K_WORLD_Y_AXIS = vpu::GetVector3_YAxis();   // :68  lvx128 0x82181510 -> 0x82FB9CE0
     const VecFloat KVF_LAST_HANDBRAKE_TIME_MAX(10000.0f); // :83  0x82005D9C -> 0x82FB9080
+    const f32 KF_MINIMUM_SLAM_OR_RAM_FORCE = 0.1f;              // :86  0x8208FAD8
+    const f32 KF_MINIMUM_SLAM_OR_RAM_FORCE_SQ = KF_MINIMUM_SLAM_OR_RAM_FORCE * KF_MINIMUM_SLAM_OR_RAM_FORCE;   // :88  0x82F2A430
+    const f32 KF_WALL_CONTACT_TIME_SECONDS = 0.4f;              // :91  0x8208FADC
+    const f32 KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_Z = -0.1f;   // :99  0x8208FAE4
+    const f32 KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_VEL = 1.0f;  // :100 0x8208FAE8
     // DecFIGS VehiclePhysics.cpp:103; Breaker unk_82FB9EC0, initialised by the
     // unmarked thunk at 0x82C5C3C0 from flt_8200473C (0.4f).
     static VecFloat KF_SHOWTIME_GRIP_SCALE(0.4f);
@@ -130,7 +135,6 @@ namespace Vehicle
     static VecFloat KF_SHOWTIME_LOWEST_OUTPUT_MASS(1400.0f);     // :107 0x8209D718 -> 0x82FB9030
     static VecFloat KF_SHOWTIME_HIGHEST_OUTPUT_MASS(2100.0f);    // :108 0x8209D71C -> 0x82FB9EA0
     const Vector3 K_UP_VECTOR(0.0f, 1.0f, 0.0f);          // :126  0x82001CC0, 0x82001C98 -> 0x82FB9050 (initializer 0x82C5C4B0)
-    const f32 KF_WALL_CONTACT_TIME_SECONDS = 0.4f;        // :91   0x8208FADC
     const f32 KF_RESET_ON_TRACK_Y_OFFSET = 0.035f;        // :129  0x8208FB0C
     const f32 kfSuspensionImpulseRestitution = -0.7f;     // :132  0x8208FB10
     const f32 KF_SPEED_TO_ALLOW_LOCKING_WHEELS = 5.0f;    // :135  0x8208FB14
@@ -850,74 +854,25 @@ namespace Vehicle
     //  C04 wheels/tire group: per-frame wheel-geometry funcs
     // ===========================================================================================
 
-    // @0x825FB200  BrnPhysics::Vehicle::VehiclePhysics::CalculateBodyVelocityAtWheelContact
-    //   The rigid-body velocity at one wheel's contact point, v = v_linear + omega x r, stored into
-    //   the wheel's mBodyPointVelocity (+0xA0; stvx128 at 0x825FB2A4 / 0x825FB448). The two arms
-    //   build the lever arm r DIFFERENTLY (branch on lbz wheel+0x28 mbIsOnGround at 0x825FB218):
-    //     on the ground (0x825FB224..0x825FB2A4): r = RoadContact.mPosition (wheel+0x00) -
-    //       mTransform.Pos() (this+0x40) -- a WORLD-space arm;
-    //     airborne (0x825FB2B0..0x825FB448): the wheel's LOCAL position mPosition (wheel+0x80 --
-    //       NOT the streamed +0x90), lowered by the radius on .y only (0x825FB3EC splat
-    //       mSlipVariables.w, 0x825FB3FC vsubfp, 0x825FB400 vrlimi128 mask 4), then ROTATED into
-    //       world space with NO translation: Up*y (0x825FB418 vmulfp128), + Right*x (0x825FB424
-    //       vmaddfp, raw 11AA6B2E), + At*z (0x825FB42C vmaddfp, raw 11A96AEE). This arm never loads
-    //       this+0x40. The finite check + "Invalid wheel position: ... please tell Graham D."
-    //       assert at 0x825FB2C4..0x825FB3C4 is the inlined Wheel::GetPosition (elided there too).
-    //     (PS3 twin 0x6EC360: the same arm -- +0x80, +0x40 lane 3, perm <0,5,2,3>, three row
-    //     products, no translation.)
-    //   omega is the +0x60 register (mAngularVelocity), v_linear the +0x50 one; the cross product is
-    //   the X360's vpermwi 0x63 / vmulfp128 / vnmsubfp lane-rotated `a x b`.
-    //   ⛔ G54-D1 (crash parity 2026-09-23): the airborne arm used to read the streamed position
-    //   and subtract mTransform.Pos() -- a body-LOCAL point minus the WORLD translation, so r was
-    //   about -worldPos (hundreds of metres) and an airborne wheel's +0xA0 read omega x -worldPos.
-    //   The player's touch-down frame publishes that value (UpdateRaceCarState -> WheelLite
-    //   .mVelocity) to the skid-smoke and landing-dust state machines.
-    // SIGNATURE CONFORMED 2026-08-07 (wheel-cluster wave) to the DWARF 3-arg form; both extra
-    // args are DEAD in the console callee (see the header note).
-    void VehiclePhysics::CalculateBodyVelocityAtWheelContact(EVehicleDrivenWheel leWheel,
-                                                             Vector3 /*lvRollDirection*/,
-                                                             VecFloat /*lvfTimeStep*/)
+    // @0x825FB200 (DWARF VehiclePhysics.cpp:5148). The body's velocity where the wheel touches the road, or at the bottom of a wheel
+    // in the air.
+    void VehiclePhysics::CalculateBodyVelocityAtWheelContact(EVehicleDrivenWheel leWheel, const Vector3 lWheelDirection, VecFloat lvfTimeStep)
     {
-        Wheel& lrWheel = maWheels[leWheel];
+        Vector3 lPointVelocityAtWheel;
 
-        f32 lfRx, lfRy, lfRz;
-        if (lrWheel.GetRoadContact().mbIsOnGround)   // 0x825FB218
+        if (maWheels[leWheel].IsOnGround())
         {
-            // world lever arm: road-contact point minus the body position
-            const Vector3& lvContact = lrWheel.GetRoadContact().mPosition;
-            const Vector3& lvBodyPos = mTransform.Pos();
-            lfRx = lvContact.mV.x - lvBodyPos.mV.x;
-            lfRy = lvContact.mV.y - lvBodyPos.mV.y;
-            lfRz = lvContact.mV.z - lvBodyPos.mV.z;
+            Wheel::RoadContact lContact = maWheels[leWheel].GetRoadContact();
+            lPointVelocityAtWheel = GetLocalVelocity(lContact.mPosition, rw::physics::WORLD_SPACE);
         }
-        else   // 0x825FB2B0
+        else
         {
-            // body-local wheel position (+0x80) with the radius taken off .y, rotated (no Pos())
-            const Vector3& lvLocal = lrWheel.GetPosition();
-            const f32 lfLx = lvLocal.mV.x;
-            const f32 lfLy = lvLocal.mV.y - lrWheel.mSlipVariables.mV.w;
-            const f32 lfLz = lvLocal.mV.z;
-            const Vector3& lvRight = mTransform.xAxis;
-            const Vector3& lvUp    = mTransform.yAxis;
-            const Vector3& lvAt    = mTransform.zAxis;
-            lfRx = (lvUp.mV.x * lfLy + lvRight.mV.x * lfLx) + lvAt.mV.x * lfLz;
-            lfRy = (lvUp.mV.y * lfLy + lvRight.mV.y * lfLx) + lvAt.mV.y * lfLz;
-            lfRz = (lvUp.mV.z * lfLy + lvRight.mV.z * lfLx) + lvAt.mV.z * lfLz;
+            Vector3 lWheelPosition = maWheels[leWheel].GetPosition();
+            lWheelPosition.GetY() -= maWheels[leWheel].GetRadius();
+            lPointVelocityAtWheel = GetLocalVelocity(lWheelPosition, rw::physics::BODY_SPACE);
         }
 
-        // omega x r  (mAngularVelocity is the +0x60 angular-velocity register)
-        const Vector3& lvOmega = mAngularVelocity;
-        const f32 lfCx = lvOmega.mV.y * lfRz - lvOmega.mV.z * lfRy;
-        const f32 lfCy = lvOmega.mV.z * lfRx - lvOmega.mV.x * lfRz;
-        const f32 lfCz = lvOmega.mV.x * lfRy - lvOmega.mV.y * lfRx;
-
-        // v_contact = v_linear + (omega x r)
-        {
-            const Vector3 lAggregateValue(Vector4( mLinearVelocity.mV.x + lfCx,
-                                              mLinearVelocity.mV.y + lfCy,
-                                              mLinearVelocity.mV.z + lfCz, 0.0f ).mV);
-            lrWheel.mBodyPointVelocity = lAggregateValue;
-        }
+        maWheels[leWheel].mBodyPointVelocity = lPointVelocityAtWheel;
     }
 
     // @0x825B7FC0  VehiclePhysics::StoreLocalWheelPositions (DWARF VehiclePhysics.cpp:1362)
@@ -1178,144 +1133,93 @@ namespace Vehicle
         Reset(Vector3(0.0f, 0.0f, 0.0f));
     }
 
-    // ==============================================================================================
-    //  @0x825FDD78  BrnPhysics::Vehicle::VehiclePhysics::Reset(Vector3)   (232 X360 instrs)
-    // ==============================================================================================
-    // Return the car to a clean placed state at the supplied velocity. Called by Construct
-    // @0x8262DBD0 (with the zero vector) and by the car-placement paths.
-    //
-    // THE DECODE IS NOT MINE. This function is an `.ida-exports` HOLE; the previous wave pulled
-    //    0x825FDD78..0x825FE118 out of BURNOUT_X360_ARTIST.XEX.i64 with headless IDA and replayed it
-    //    through a symbolic VMX128 simulator, closing the member map against the DWARF eight ways.
-    //    That store-by-store decode is preserved verbatim in the block comment in VehiclePhysics.h;
-    //    this body is its transcription, member for member, in the console's own order. It became
-    //    writable this wave only because SetWheelVelocities did (the `mpAttribs != NULL` branch
-    //    calls it out of line, so bodying Reset before it would have been a guaranteed LNK2019).
-    //
-    // THE TWO SILENT-ZERO SEEDS IN HERE. Both slots read all-zero in the shipped image and are
-    //    filled at static init by IDA-unmarked thunks, so a literal scan finds only readers:
-    //      * TimeSinceLastHandBrake (the +0x1080 .w lane) is seeded from unk_82FB9080 == 10000.0f
-    //        (thunk 0x82C5C398 -> flt_82005D9C). Left at the image's 0.0f it would read as "the
-    //        handbrake was released THIS INSTANT" on every single reset, which is exactly what the
-    //        two UpdateHandBrake reads of that slot gate on.
-    //      * TimeSinceLastRaceCarContact (the +0x1050 .z lane) is the same shape at 100.0f.
-    //    Both are written here as the recovered values, NOT as the image's zeros.
-    //
-    // The partial clears are partial ON PURPOSE and are reproduced as such: mSlamEffect keeps
-    //    mForce / mfDecay / mfRecoveryTime (so this is an inlined partial clear, not SlamEffect::
-    //    Clear()); mvSteeringAngle keeps .w (DriftGasLetOffAmount); mvSpare_MaintainedSpeed keeps .x
-    //    (Spare); mvSideForceMag keeps .z (TimeSinceLastBoostKick); mvDampRollVel keeps .y.
-    void VehiclePhysics::Reset(Vector3 lvVelocity)
+    // @0x825FDD78 (DWARF VehiclePhysics.cpp:6521).
+    void VehiclePhysics::Reset(const Vector3 lInitialVelocity)
     {
-        // Breaker forwards lvVelocity in v1 to the base Vector3 overload @0x825D9A58.  That
-        // overload's current body ignores the value, but the source/ABI parameter is real.
-        SimpleVehiclePhysics::Reset(lvVelocity);
+        SimpleVehiclePhysics::Reset(lInitialVelocity);
 
-        if (mpAttribs == NULL)
+        if (mpAttribs != NULL)
         {
-            // No attribs yet: park every wheel and the engine at a dead stop.
-            const Vector3 lvZero(Vector4( 0.0f, 0.0f, 0.0f, 0.0f ).mV);
-            for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-                maWheels[liWheel].Reset(lvZero);
-            mEngine.Reset(MakeVehicleVecFloat( 0.0f, 0.0f, 0.0f, 0.0f ));
+            SetWheelVelocities(lInitialVelocity);
         }
         else
         {
-            // Attribs present: re-seed the whole drivetrain from the body's motion instead.
-            SetWheelVelocities(lvVelocity);
+            maWheels[eFrontLeftWheel].Reset(vpu::GetVector3_Zero());
+            maWheels[eFrontRightWheel].Reset(vpu::GetVector3_Zero());
+            maWheels[eRearLeftWheel].Reset(vpu::GetVector3_Zero());
+            maWheels[eRearRightWheel].Reset(vpu::GetVector3_Zero());
+            mEngine.Reset(0.0f);
         }
 
+        maLocalTractionPoints[eFrontLeftWheel].SetZero();
+        maLocalTractionPoints[eFrontRightWheel].SetZero();
+        maLocalTractionPoints[eRearLeftWheel].SetZero();
+        maLocalTractionPoints[eRearRightWheel].SetZero();
+
+        SetTimeHandbrakeHasBeenOn(vpu::GetVecFloat_Zero());
+        SetTimeSinceLastHandbrakePress(KVF_LAST_HANDBRAKE_TIME_MAX);
+        SetMaintainedSpeed(vpu::GetVecFloat_Zero());
+        SetNeutralControlTime(vpu::GetVecFloat_Zero());
+        SetDriftScale(vpu::GetVecFloat_Zero());
+        SetPackedTimeDrifting(vpu::GetVecFloat_Zero());
+        SetBrakeScale(vpu::GetVecFloat_Zero());
+        SetStartSlip(vpu::GetVecFloat_Zero());
+        SetTimeToReachTargetDriftSlipRecip(vpu::GetVecFloat_Zero());
+        SetDesiredDriftAngleScale(vpu::GetVecFloat_Zero());
+        SetCappedDriftScale(vpu::GetVecFloat_Zero());
+        SetDesiredDriftSlip(vpu::GetVecFloat_Zero());
+        SetTimeInFrictionState(vpu::GetVecFloat_Zero());
+        SetLatDriftForceFactor(vpu::GetVecFloat_One());
+        SetDriftPushTime(vpu::GetVecFloat_Zero());
+        SetCurrentDriftAngle(vpu::GetVecFloat_Zero());
+        SetSideForceMag(vpu::GetVecFloat_Zero());
+        SetPropSpeedMaintainAlongZ(KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_Z);
+        SetPropSpeedMaintainAlongVel(KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_VEL);
+        mDriftFlags.EnableAll();
+        miNumCollisions = 0;
+        mSteeringDirection.SetZero();
+        SetSteering(vpu::GetVecFloat_Zero());
+        SetPrevSteering(vpu::GetVecFloat_Zero());
+        SetPackedSteeringAngle(vpu::GetVecFloat_Zero());
+        SetMaxSteeringAngle(vpu::GetVecFloat_Zero());
+        mNormLinearVelocityMag.SetZero();
+        mNormLinearVelocityMag.SetPlus(vpu::GetVecFloat_Zero());
+        SetTimeBoosting(vpu::GetVecFloat_Zero());
+        SetCurrentBoostKickTime(vpu::GetVecFloat_Zero());
+        mbInBoostKick = false;
+        mbGivenAftertouchAirBoost = false;
+        mu8DriftState = eDriftState_None;
+        mbAllWheelsHaveTraction = false;
+        SetTimeWithoutTraction(vpu::GetVecFloat_Zero());
+        SetTimeWithTraction(vpu::GetVecFloat_Zero());
+        mbHasAir = false;
+        mbHadAirLastFrame = false;
+        SetDampRollVel(vpu::GetVecFloat_Zero());
+        mbHandBrake = false;
+        mbResetCarTransform = true;
+        mbJustBeenSlammed = false;
+        mSlamEffect.Clear();
+        mShuntEffect.Clear();
+        mUsedAirRams.UnSetAll();
+        mUsedSpins.UnSetAll();
+        mPreviousWorldSpaceVelocity = lInitialVelocity;
+        mWeightTransfer.SetZero();
+
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-            maLocalTractionPoints[liWheel].SetZero();                        // +0x530 stride 0x10
+        {
+            maSprings[liWheel].Reset();
+        }
 
-        mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetZero();   // +0xEF0 (whole)
-        mWeightTransfer.SetZero();                                               // +0xEE0
-
-        // ---- the drift state bank (+0xFE0..+0x1080) ----------------------------------------------
-        mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.x = 0.0f;      // +0xFE0 .x/.y/.z
-        mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y = 0.0f;      //   (.w untouched)
-        mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.z = 0.0f;
-
-        mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.y = 0.0f;          // +0x1000 .y/.z/.w
-        mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.z = 0.0f;          //   (.x Spare kept)
-        mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.w = 0.0f;
-
-        mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.SetZero();        // +0x1010
-        mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.SetZero(); // +0x1020
-
-        // +0x1030: .x = 1.0f (vspltisw 1 + vcfsx -- an integer 1 converted, not a rodata literal).
-        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.x = 1.0f;
-        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.y = 0.0f;
-        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.z = 0.0f;
-        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.w = 0.0f;
-
-        mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.x = 0.0f;  // +0x1040
-        mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.y = 0.0f;  // (.z kept)
-        mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.w = 0.0f;
-
-        // +0x1050: .x = -0.1f (unk_8208FAE4), .y = 1.0f (unk_8208FAE8), and .z = 100.0f
-        // (flt_820049E0) == TimeSinceLastRaceCarContact, i.e. "this car last touched another one a
-        // long time ago".
-        mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.x = -0.1f;
-        mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.y = 1.0f;
-        mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.z = 100.0f;
-
-        mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetZero();       // +0x1060
-
-        // +0x1080: .x = 0, .z = 0, and .w = TimeSinceLastHandBrake = 10000.0f -- the recovered
-        // static-init value (unk_82FB9080), NOT the zero the image ships. (.y untouched.)
-        mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.x = 0.0f;
-        mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.z = 0.0f;
-        mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.w = 10000.0f;
-
-        mSteeringDirection.SetZero();                                            // +0x10E0
-
-        // +0x10F0: flt_8200426C == 5.0f == the DWARF's own KF_STUCK_IN_COLLISION_TEST_INTERVAL.
-        mfTimeUntilStuckInCollisionTest = 5.0f;
-
-        mDriftFlags.mu8DriftFlags = DriftFlags::KU_DRIFT_FLAG_DO_ALL;            // +0x10F4 (0xFF)
-        mbInBoostKick             = false;                                       // +0x10F5
-        mbForceFrozen             = false;                                       // +0x10F6
-        mbGivenAftertouchAirBoost = false;                                       // +0x10F8
-
-        // The PARTIAL slam clear (mForce / mfDecay / mfRecoveryTime are deliberately kept).
-        mSlamEffect.mfSteering         = 0.0f;                                   // +0x1114
-        mSlamEffect.mfOriginalSteering = 0.0f;                                   // +0x1118
-        mSlamEffect.mfSlamLife         = 0.0f;                                   // +0x111C
-        mSlamEffect.mfTotalSlamTime    = 0.0f;                                   // +0x1120
-        mSlamEffect.mi8SlamNumber      = -1;                                     // +0x1128
-
-        mShuntEffect.mDirectionPlusDesiredSpeed.SetZero();                       // +0x1130
-        mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x = -1.0f;                     // +0x1140 (dead)
-        mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.y = 0.0f;
-
-        mi8LastContactedRaceCar = -1;                                            // +0x1150
-
-        mUsedAirRams.UnSetAll();                                                 // +0x1158
-        mUsedSpins.UnSetAll();                                                   // +0x1220
-
-        for (s32 liSpring = 0; liSpring < eNumDrivenWheels; ++liSpring)
-            maSprings[liSpring].Reset();                                         // +0xE10 stride 0x30
-
-        mPreviousWorldSpaceVelocity = lvVelocity;                                // +0x1330
-        mNormLinearVelocityMag.SetZero();                                        // +0x1340
-
-        mbHasAir                 = false;                                        // +0x1350
-        mbHadAirLastFrame        = false;                                        // +0x1351
-        mu8DriftState            = 0;                                            // +0x1352
-        miNumCollisions          = 0;                                            // +0x1354
-        mbHandBrake              = false;                                        // +0x1358
-        mbAllWheelsHaveTraction  = false;                                        // +0x135B
-        mbResetCarTransform      = true;                                         // +0x135C  (TRUE)
-        mbJustBeenSlammed        = false;                                        // +0x135D
-        mbDoingBurnout           = false;                                        // +0x1361
-
-        mPreviousTransform = mTransform;                                         // +0x1370 <- +0x10
-
-        mWheelFFSpring.mfStrength = 0.0f;                               // +0x13D0
-        mWheelFFSpring.mfOffset  = 0.0f;                               // +0x13D4
-
-        mi8LastAttackersRaceCarIndex = -1;                                       // +0x13E0
+        mWheelFFSpring.Construct();
+        mPreviousTransform = mTransform;
+        mi8LastAttackersRaceCarIndex = -1;
+        SetTimeSinceLastRaceCarContact(100.0f);
+        mi8LastContactedRaceCar = -1;
+        mfTimeUntilStuckInCollisionTest = 5.0f;   // 0x8200426C
+        mbDoingBurnout = false;
+        mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetZero();
+        mbForceFrozen = false;
+        mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.SetZero();
     }
 
     // ==============================================================================================
@@ -1511,258 +1415,154 @@ namespace Vehicle
         // base-at-+0x10 frame -- an independent confirmation of it.
     }
 
-    // -------------------------------------------------------------------------------------
-    // @0x825FC8D8  VehiclePhysics::UpdateAirRam -- tick the queued air-ram impulses.
-    //   Walks the SET bits of mUsedAirRams (the X360 cntlzd lowest-set-bit idiom = GetFirstNonZeroBit /
-    //   GetNextNonZeroBit). For each active slot i:
-    //     mAirRamEffect[i].mfTimerTillFire -= dt;
-    //     if ( mfTimerTillFire <= 0.0f ) {
-    //        if ( |mImpulse|^2 > flt_82F2A430 )           // still has magnitude to fire
-    //            AddLocalImpulse(mImpulse, meImpulseSpace, mPosition, BODY_SPACE);
-    //            mImpulse *= (1.0f - mfDecay);             // decay for the next fire
-    //        else
-    //            mUsedAirRams.UnSetBit(i);                 // spent -> release the slot
-    //     }
-    //   (dt arrives splatted in a VMX register; v52[0] is the scalar dt the timer subtracts.)
-    //
-    //   flt_82F2A430 reads 0x3C23D70B (0.0100000007f); the call preserves the stored impulse-space tag.
-    // -------------------------------------------------------------------------------------
-    void VehiclePhysics::UpdateAirRam(VecFloat lvfDeltaTime)
+    // @0x825FC8D8 (DWARF VehiclePhysics.cpp:6078). Fires every air ram whose timer has run out, decays it and frees it once its
+    // impulse is negligible.
+    void VehiclePhysics::UpdateAirRam(const VecFloat lfTimeStep)
     {
-        // flt_82F2A430 @0x82F2A430 (lfs at 0x825FCA10, splatted via var_D0, 0x825FCA40 vcmpgtfp.
-        // against the vmsum3fp128 |mImpulse|^2) holds 0x3C23D70B = 0.0100000007f in the image
-        // (x360rd; findinit: its only reference is that reader, no CRT writer) -- exactly
-        // f32(0.1f) * f32(0.1f). The literal 0.01f encodes 0x3C23D70A, one ULP LOW, which kept a
-        // |impulse|^2 == 0x3C23D70B slot firing where the console releases it (G54-D2). Do not
-        // confuse it with UpdateSpinEffects' flt_82002138, which really is 0x3C23D70A.
-        // (At 0.0f the air-ram stayed "alive" on pure numerical noise, because any squared
-        // magnitude clears zero.)
-        static const f32 KF_AIR_RAM_ALIVE_EPSILON_SQ = 0.0100000007f;   // flt_82F2A430 == 0x3C23D70B
-
-        const f32 lfDeltaTime = lvfDeltaTime.mV.x;   // dt splat lane
-
-        for (s32 liSlot = mUsedAirRams.GetFirstNonZeroBit();
-             liSlot >= 0;
-             liSlot = mUsedAirRams.GetNextNonZeroBit(liSlot))
+        for (s32 liLoop = mUsedAirRams.GetFirstNonZeroBit(); liLoop >= 0; liLoop = mUsedAirRams.GetNextNonZeroBit(liLoop))
         {
-            AirRamEffect& lrRam = mAirRamEffect[liSlot];
-
-            lrRam.mfTimerTillFire -= lfDeltaTime;
-            if (lrRam.mfTimerTillFire > 0.0f)
-                continue;   // not time to fire yet
-
-            const f32 lfImpulseMagSq = vpu::MagnitudeSquared(lrRam.mImpulse);
-            if (lfImpulseMagSq > KF_AIR_RAM_ALIVE_EPSILON_SQ)
+            mAirRamEffect[liLoop].mfTimerTillFire -= lfTimeStep.GetFloat();
+            if (mAirRamEffect[liLoop].mfTimerTillFire <= 0.0f)
             {
-                // Fire the impulse at its application point. Tags recovered from UpdateAirRam's own asm
-                // @0x825FCA7C-0x825FCA80: `li r5,1` (position BODY_SPACE) and
-                // `lwz r4,0x1184(r31)` -- the FORCE tag is the effect's STORED meImpulseSpace
-                // (+0x1160 + 0x24 == mAirRamEffect[0].meImpulseSpace), not a literal. This is the
-                // one call site of the five whose vector tag is data-driven.
-                AddLocalImpulse(lrRam.mImpulse, lrRam.meImpulseSpace,
-                                lrRam.mPosition, rw::physics::BODY_SPACE);
+                if (vpu::MagnitudeSquared(mAirRamEffect[liLoop].mImpulse) > KF_MINIMUM_SLAM_OR_RAM_FORCE_SQ)
+                {
+                    CGS_ASSERT_AT(KU_MAX_AIR_RAMS > liLoop, "KU_MAX_AIR_RAMS > liLoop", CGS_ARTIST_SURFACE_FILE, 6092);
+                    AddLocalImpulse(mAirRamEffect[liLoop].mImpulse, mAirRamEffect[liLoop].meImpulseSpace,
+                                    mAirRamEffect[liLoop].mPosition, rw::physics::BODY_SPACE);
+                    mAirRamEffect[liLoop].mImpulse = vpu::Mult(mAirRamEffect[liLoop].mImpulse, 1.0f - mAirRamEffect[liLoop].mfDecay);
+                }
+                else
+                {
+                    mUsedAirRams.UnSetBit(liLoop);
+                }
+            }
+        }
+    }
 
-                // Decay the stored impulse for the next fire.
-                const f32 lfDecayScale = 1.0f - lrRam.mfDecay;
-                lrRam.mImpulse.mV.x *= lfDecayScale;
-                lrRam.mImpulse.mV.y *= lfDecayScale;
-                lrRam.mImpulse.mV.z *= lfDecayScale;
-                lrRam.mImpulse.mV.w *= lfDecayScale; // 0x825FCAC8..0x825FCACC scales/stores all four VMX lanes.
+    // @0x825FCCF8 (DWARF VehiclePhysics.cpp:6118). Applies every active spin until its time has run out.
+    void VehiclePhysics::UpdateSpinEffects(const VecFloat lfTimeStep)
+    {
+        for (s32 liLoop = mUsedSpins.GetFirstNonZeroBit(); liLoop >= 0; liLoop = mUsedSpins.GetNextNonZeroBit(liLoop))
+        {
+            if (maSpinEffects[liLoop].mfTimeRemaining > 0.01f)
+            {
+                Vector3 lForce;
+                f32 lfForceScale;
+
+                CGS_ASSERT_AT(KU_MAX_SPINS > liLoop, "KU_MAX_SPINS > liLoop", CGS_ARTIST_SURFACE_FILE, 6135);
+                AddWorldSpaceAngularImpulse(maSpinEffects[liLoop].mForce);
+                maSpinEffects[liLoop].mfTimeRemaining -= lfTimeStep;
             }
             else
             {
-                mUsedAirRams.UnSetBit(static_cast<u32>(liSlot));   // spent -> release
+                mUsedSpins.UnSetBit(liLoop);
             }
         }
     }
 
-    // -------------------------------------------------------------------------------------
-    // @0x825FCCF8  VehiclePhysics::UpdateSpinEffects -- tick the queued spin (angular-impulse) effects.
-    //   Walks the SET bits of mUsedSpins (GetFirstNonZeroBit / GetNextNonZeroBit). For each active slot i:
-    //     if ( mfTimeRemaining <= 0.0099999998f )         // expired (INLINE literal, not a .rdata symbol)
-    //         mUsedSpins.UnSetBit(i);                       // release the slot
-    //     else {
-    //         AddWorldSpaceAngularImpulse(mForce);          // apply the spin this frame
-    //         mfTimeRemaining -= <consumed-time lane>;      // count the lifetime down
-    //     }
-    //
-    //   FLAG (slice): the X360 subtracts a VMX lane written back by AddWorldSpaceAngularImpulse (the
-    //   consumed-time lane); the slice's stub returns void, so the decrement is taken as the frame dt
-    //   (the faithful per-frame countdown). Behaviourally identical: mfTimeRemaining bleeds down each
-    //   frame until it crosses the 0.01 cut.
-    //
-    // ⭐⭐⭐ SETTLED 2026-09-07 (crash-roll wave): THIS CHANNEL HAS NO PRODUCER IN ANY CONSOLE BUILD.
-    //   It is called from UpdateCrashing on every crashing frame and does nothing, and that is 1:1.
-    //   Do not "reconnect" it and do not hunt for our missing AddSpin -- there isn't one to miss.
-    //
-    //   (a) X360 ARTIST, EXHAUSTIVE OFFSET SCAN. Over all 30,084 exported functions (which include
-    //       the ~2,535 unnamed sub_ bodies, so naming cannot hide a producer), the ONLY instructions
-    //       anywhere in the image that touch VehiclePhysics +0x1220..+0x132F -- mUsedSpins and the
-    //       eight maSpinEffects -- are:
-    //           Construct  0x8262DCB0   std r30,0x1220(r31)      <- clear
-    //           Destruct   0x8262DE08   std r30,0x1220(r31)      <- clear
-    //           Prepare    0x82638084   std r30,0x1220(r31)      <- clear
-    //           this fn    0x825FCD1C   addi r22,r29,0x1220 ; li r11,0x1230 ; lfs/stfs 0x1244  <- walk
-    //       No SetBit, no store into maSpinEffects[i].mForce or .mfTotalTime, ANYWHERE.
-    //       NEGATIVE CONTROL (the instrument bites): the same scan over the AIR-RAM slot region
-    //       +0x1158..+0x121F finds the producer immediately -- AddAirRam 0x825FE698 `addi r25,r17,
-    //       0x1160`, 0x825FE8A8..B0 `stfs 0x1180 / stw 0x1184 / stfs 0x1188` -- so the scan CAN see
-    //       a producer of exactly this shape when one exists.
-    //   (b) BOTH PS3 BUILDS: `VehiclePhysics::AddSpin(Vector3, float)` EXISTS as a real out-of-line
-    //       body (DecFIGS 0x729108, External PS3 0x3AFC0C) and has **zero xrefs in both**. GCC keeps
-    //       an uncalled non-static member; MSVC/the X360 link dropped it, which is why the ARTIST
-    //       ledger has no AddSpin at all. Absent from the X360 ledger ⇒ correctly absent here.
-    //   (c) THE EVENT PLUMBING IS LIVE BUT EMPTY. `VehicleEffectsInputInterface::CreateSpin` /
-    //       `mSpinQueue` (EventQueue<CreateSpinEvent,10>, DWARF BrnVehicleEvents.h:620 = {mVolumeId,
-    //       mForce, mfTime}) is Construct'ed by three IO buffers and Append'ed twice by
-    //       WorldModule::BridgeEntityModulesToPhysicsModule_PrePhysics -- but NO AddEvent/
-    //       AddEventSafe/AllocateEvent instantiation for CreateSpinEvent exists in the image (the
-    //       air-ram twin's AddEventSafe @0x822C7FB8 does, called from CrashPlayManager::
-    //       UpdateTrafficStomp), and nothing reads the queue: two functions return
-    //       PhysicsModuleIO::InputBuffer + 147840 (the air-ram queue) and NOTHING returns or reads
-    //       + 149136 (the spin queue). VehicleManager::UpdateVehicleEffects @0x82629E18 drains the
-    //       air-ram queue only ("Invalid Entity type in air ram UpdateVehicleEffects Effects").
-    //   (d) IN-GAME CORROBORATION: every `[rollcatch]` line ever printed shows `spin 0.000000`.
-    // -------------------------------------------------------------------------------------
-    void VehiclePhysics::UpdateSpinEffects(VecFloat lvfDeltaTime)
+    // @0x825FE118 (DWARF VehiclePhysics.cpp:6666). Queues an impulse, in world or body space, that UpdateAirRam fires after the
+    // start time; with every slot in use the weakest one is replaced.
+    void VehiclePhysics::AddAirRam(u32 lxEffectFlags, f32 lfMagnitude, f32 lfDecay, const Vector3 lCustomImpulse,
+                                   const Vector3 lCustomPosition, f32 lfStartTime)
     {
-        static const f32 KF_SPIN_EXPIRED_CUT = 0.0099999998f;   // inline literal (asm), not rodata
-
-        const f32 lfDeltaTime = lvfDeltaTime.mV.x;   // dt splat lane (the consumed-time decrement)
-
-        for (s32 liSlot = mUsedSpins.GetFirstNonZeroBit();
-             liSlot >= 0;
-             liSlot = mUsedSpins.GetNextNonZeroBit(liSlot))
-        {
-            SpinEffect& lrSpin = maSpinEffects[liSlot];
-
-            if (lrSpin.mfTimeRemaining <= KF_SPIN_EXPIRED_CUT)
-            {
-                mUsedSpins.UnSetBit(static_cast<u32>(liSlot));
-                continue;
-            }
-
-            AddWorldSpaceAngularImpulse(lrSpin.mForce);
-            lrSpin.mfTimeRemaining -= lfDeltaTime;
-        }
-    }
-
-    // -------------------------------------------------------------------------------------
-    // @0x825FE118  VehiclePhysics::AddAirRam -- enqueue a new air-ram impulse into a free slot.
-    //   DIRECTION (v127), by luFlags:
-    //     * bit0 (0x1)  custom WORLD-space impulse  -> direction = lvCustomImpulse, space = WORLD
-    //     * bit2 (0x4)  custom BODY-space  impulse  -> direction = lvCustomImpulse, space = BODY
-    //     * else BODY-space axis seeds (space = BODY):
-    //         start 0; bit3(0x8) += +Y; bit4(0x10) += +X; bit5(0x20) += +Z;
-    //         then NORMALIZE (vrsqrtefp+Newton).
-    //   MAGNITUDE: mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.x (lane0 @ mpAttribs+0x70) * lfFactor * 50.0;
-    //              mImpulse = normalize(direction) * magnitude.
-    //   POSITION (v127'): bit8(0x100) custom -> lvCustomPosition; else seeds from mHalfExtent
-    //     (this+0x6A0, already pinned) with bit-selected lane negations: 0x200 -> +z, 0x400 -> -z,
-    //     0x800 -> -x, 0x1000 -> +x (vrlimi128 masks 2/8; 0x825FE118 region).
-    //   SLOT: first free bit of mUsedAirRams; if none free, evict the active slot with smallest stored
-    //         |mImpulse|^2 (`_R25=this+0x1160=mAirRamEffect[0].mImpulse`, stride 48B, the X360
-    //         FLT_MAX-seeded argmin over the LOADED mImpulse row -- not mPosition). Store the fields
-    //         + SetBit(slot).
-    //
-    //   The axis constants are image-settled: unk_82181510={0,1,0}, the RenderWare gIVector is
-    //   {1,0,0}, and unk_82181520={0,0,1}. The 50.0 scale, the (attribLane * lfFactor) product, the normalize, the
-    //   mHalfExtent position seeds, the |mImpulse|^2 eviction and the field stores are EXACT. A custom
-    //   impulse keeps all four lanes, including the event's magnitude in w. Validation
-    //   follows ARTIST, including the distinct body-space tag (0x2) in the space check.
-    // -------------------------------------------------------------------------------------
-    void VehiclePhysics::AddAirRam(u32 luFlags, f32 lfFactor, f32 lfDecay,
-                                   Vector3 lvCustomImpulse, Vector3 lvCustomPosition, f32 lfTimerTillFire)
-    {
-        CGS_ASSERT_STREAM_AT(((luFlags & 0x1u) != 0) != ((luFlags & 0x3Au) != 0),
+        bool lbWorldSpaceImpulse = (lxEffectFlags & 0x1u) != 0;
+        bool lbBodySpaceImpulse = (lxEffectFlags & 0x3Au) != 0;
+        CGS_ASSERT_STREAM_AT(lbWorldSpaceImpulse != lbBodySpaceImpulse,
             "Air ram must either have a world-space impulse or a body-space impulse", CGS_ARTIST_SURFACE_FILE, 6674);
-        // ----- direction + impulse-space -----
-        rw::physics::InputSpace leImpulseSpace = rw::physics::BODY_SPACE;
-        Vector3 lvDirection(Vector4( 0.0f, 0.0f, 0.0f, 0.0f ).mV);
 
-        if (luFlags & 0x1u)            // custom WORLD-space impulse
+        Vector3 lImpulse;
+        rw::physics::InputSpace leImpulseSpace;
+        if (lbWorldSpaceImpulse)
         {
-            CGS_ASSERT_AT(vpu::IsValid(lvCustomImpulse), "IsValid( lCustomImpulse )", CGS_ARTIST_SURFACE_FILE, 6682);
-            lvDirection    = lvCustomImpulse;
+            CGS_ASSERT_AT(vpu::IsValid(lCustomImpulse), "IsValid( lCustomImpulse )", CGS_ARTIST_SURFACE_FILE, 6682);
+            lImpulse = lCustomImpulse;
             leImpulseSpace = rw::physics::WORLD_SPACE;
-        }
-        else if (luFlags & 0x4u)       // custom BODY-space impulse
-        {
-            CGS_ASSERT_AT(vpu::IsValid(lvCustomImpulse), "IsValid( lCustomImpulse )", CGS_ARTIST_SURFACE_FILE, 6690);
-            lvDirection    = lvCustomImpulse;
-            leImpulseSpace = rw::physics::BODY_SPACE;
-        }
-        else                           // body-space axis-flag seeds (normalized)
-        {
-            leImpulseSpace = rw::physics::BODY_SPACE;
-
-            if (luFlags & 0x8u)   lvDirection.mV.y += 1.0f; // unk_82181510
-            if (luFlags & 0x10u)  lvDirection.mV.x += 1.0f; // rw::math::vpu::detail::gIVector
-            if (luFlags & 0x20u)  lvDirection.mV.z += 1.0f; // unk_82181520
-
-            CGS_ASSERT_STREAM_AT((luFlags & 0x38u) != 0,
-                "Body-space airram impulse must specify at least one axis", CGS_ARTIST_SURFACE_FILE, 6710);
-            // 0x825FE3FC..438 has no zero-vector select after the reciprocal square root.
-            const f32 lfInverseLength = 1.0f / std::sqrt(vpu::MagnitudeSquared(lvDirection));
-            lvDirection = vpu::Mult(lvDirection, lfInverseLength);
-        }
-
-        // ----- magnitude: (attribs base lane0) * lfFactor * 50.0 -----
-        static const f32 KF_AIR_RAM_SCALE = 50.0f;   // inline literal (asm v121[0] = 50.0)
-        const f32 lfMagnitude = mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x * lfFactor * KF_AIR_RAM_SCALE;
-
-        Vector3 lvImpulse(Vector4( lvDirection.mV.x * lfMagnitude,
-                              lvDirection.mV.y * lfMagnitude,
-                              lvDirection.mV.z * lfMagnitude,
-                              lvDirection.mV.w * lfMagnitude ).mV);
-
-        // ----- position -----
-        Vector3 lvPosition(Vector4( 0.0f, 0.0f, 0.0f, 0.0f ).mV);
-        if (luFlags & 0x100u)          // custom position
-        {
-            CGS_ASSERT_AT(vpu::IsValid(lvCustomPosition), "IsValid( lCustomPosition )", CGS_ARTIST_SURFACE_FILE, 6724);
-            lvPosition = lvCustomPosition;
         }
         else
         {
-            // Non-custom position seeds come from mHalfExtent (this+0x6A0, already pinned in this
-            // header): bit 0x200 -> +z, bit 0x400 -> -z, bit 0x800 -> -x, bit 0x1000 -> +x (vrlimi128
-            // masks 2/8 insert into lanes .z/.x; the negated variants vxor the sign bit first).
-            if (luFlags & 0x200u)        lvPosition.mV.z = mHalfExtent.mV.z;
-            else if (luFlags & 0x400u)   lvPosition.mV.z = -mHalfExtent.mV.z;
-            if (luFlags & 0x800u)        lvPosition.mV.x = -mHalfExtent.mV.x;
-            else if (luFlags & 0x1000u)  lvPosition.mV.x = mHalfExtent.mV.x;
+            if (lxEffectFlags & 0x4u)
+            {
+                CGS_ASSERT_AT(vpu::IsValid(lCustomImpulse), "IsValid( lCustomImpulse )", CGS_ARTIST_SURFACE_FILE, 6690);
+                lImpulse = lCustomImpulse;
+            }
+            else
+            {
+                lImpulse = vpu::GetVector3_Zero();
+                if (lxEffectFlags & 0x8u)
+                {
+                    lImpulse += vpu::GetVector3_YAxis();
+                }
+                if (lxEffectFlags & 0x10u)
+                {
+                    lImpulse += vpu::GetVector3_XAxis();
+                }
+                if (lxEffectFlags & 0x20u)
+                {
+                    lImpulse += vpu::GetVector3_ZAxis();
+                }
+                CGS_ASSERT_STREAM_AT(!vpu::IsZero(lImpulse),
+                    "Body-space airram impulse must specify at least one axis", CGS_ARTIST_SURFACE_FILE, 6710);
+                lImpulse = vpu::Normalize(lImpulse);
+            }
+            leImpulseSpace = rw::physics::BODY_SPACE;
         }
 
-        // ----- choose a slot: first free, else evict the smallest-|impulse| active slot -----
-        // 0x825FE118 loop: `_R25 = _R17 + 1112` (= this+0x1160 = mAirRamEffect[0].mImpulse, stride 12
-        // dwords/48B) ; `vmsum3fp128 v0,v0,v0` on the LOADED mImpulse row -- the argmin is over
-        // |mImpulse|^2, not |mPosition|^2.
-        s32 liSlot = -1;
-        for (u32 lu = 0; lu < KU_MAX_AIR_RAMS; ++lu)
+        f32 lfImpulseForce = mpAttribs->mBaseAttribs.GetMass() * lfMagnitude * 50.0f;   // 0x820138DC
+        lImpulse = lImpulse * lfImpulseForce;
+
+        Vector3 lPosition;
+        if (lxEffectFlags & 0x100u)
         {
-            if (!mUsedAirRams.IsBitSet(lu)) { liSlot = static_cast<s32>(lu); break; }
+            CGS_ASSERT_AT(vpu::IsValid(lCustomPosition), "IsValid( lCustomPosition )", CGS_ARTIST_SURFACE_FILE, 6724);
+            lPosition = lCustomPosition;
         }
-        if (liSlot < 0)
+        else
         {
-            f32 lfMinMagSq = FLT_MAX;   // asm v81 seed
-            for (u32 lu = 0; lu < KU_MAX_AIR_RAMS; ++lu)
+            lPosition.SetZero();
+
+            if (lxEffectFlags & 0x200u)
             {
-                CGS_ASSERT_AT(mUsedAirRams.IsBitSet(lu), "mUsedAirRams.IsBitSet(luCheckIndex)", CGS_ARTIST_SURFACE_FILE, 6760);
-                const f32 lfMagSq = vpu::MagnitudeSquared(mAirRamEffect[lu].mImpulse);
-                if (lfMagSq < lfMinMagSq) { lfMinMagSq = lfMagSq; liSlot = static_cast<s32>(lu); }
+                lPosition.SetZ(GetHalfExtent().GetZ());
+            }
+            else if (lxEffectFlags & 0x400u)
+            {
+                lPosition.SetZ(-GetHalfExtent().GetZ());
+            }
+
+            if (lxEffectFlags & 0x800u)
+            {
+                lPosition.SetX(-GetHalfExtent().GetX());
+            }
+            else if (lxEffectFlags & 0x1000u)
+            {
+                lPosition.SetX(GetHalfExtent().GetX());
             }
         }
 
-        CGS_ASSERT_AT(liSlot >= 0, "liIndex >= 0", CGS_ARTIST_SURFACE_FILE, 6771);
-        // ----- store into the slot + mark it used -----
-        AirRamEffect& lrRam   = mAirRamEffect[liSlot];
-        lrRam.mImpulse        = lvImpulse;
-        lrRam.mPosition       = lvPosition;
-        lrRam.mfDecay         = lfDecay;
-        lrRam.meImpulseSpace  = leImpulseSpace;
-        lrRam.mfTimerTillFire = lfTimerTillFire;
-        mUsedAirRams.SetBit(static_cast<u32>(liSlot));
+        s32 liIndex = mUsedAirRams.GetFirstZeroBit();
+        if (liIndex < 0)
+        {
+            f32 lfLowestMagnitudeSquared = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
+            for (u32 luCheckIndex = 0; luCheckIndex < KU_MAX_AIR_RAMS; ++luCheckIndex)
+            {
+                CGS_ASSERT_AT(mUsedAirRams.IsBitSet(luCheckIndex), "mUsedAirRams.IsBitSet(luCheckIndex)", CGS_ARTIST_SURFACE_FILE, 6760);
+                f32 lfCheckedMagnitudeSquared = vpu::MagnitudeSquared(mAirRamEffect[luCheckIndex].mImpulse);
+                if (lfCheckedMagnitudeSquared < lfLowestMagnitudeSquared)
+                {
+                    lfLowestMagnitudeSquared = lfCheckedMagnitudeSquared;
+                    liIndex = luCheckIndex;
+                }
+            }
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_SURFACE_FILE, 6771);
+        }
+        CGS_ASSERT_AT(liIndex < (s32)KU_MAX_AIR_RAMS, "liIndex < (int32_t)KU_MAX_AIR_RAMS", CGS_ARTIST_SURFACE_FILE, 6772);
+
+        mAirRamEffect[liIndex].mImpulse = lImpulse;
+        mAirRamEffect[liIndex].meImpulseSpace = leImpulseSpace;
+        mAirRamEffect[liIndex].mPosition = lPosition;
+        mAirRamEffect[liIndex].mfDecay = lfDecay;
+        mAirRamEffect[liIndex].mfTimerTillFire = lfStartTime;
+        mUsedAirRams.SetBit(liIndex);
     }
 
     // =====================================================================================
@@ -2199,115 +1999,50 @@ namespace Vehicle
     // filled by an unexported static-initialiser block, not because their values are unrecoverable.
     // =======================================================================================
 
-    // @0x825FACE8  BrnPhysics::Vehicle::VehiclePhysics::UpdateBoost
-    //   r31=this ; v127=dt(VecFloat) ; r4=controls.
-    //   1. lbRearWheelsOnGround = maWheels[2].onGround (+0x318) && maWheels[3].onGround (+0x3F8).
-    //   2. if (!controls.boost @+0x3B) goto reset.
-    //   3. if (mfSpeedMPH < 5.0)  goto reset.                       [flt_8200426C boost floor]
-    //   4. if (!lbRearWheelsOnGround) goto reset.                   [0x825FAD84-90: master gate --
-    //      airborne rear wheels take the RESET path, not just "skip the cap check".]
-    //   5. if (mfSpeedMPH >= MaxBoostSpeed*throttle) -> at cap, no force (timers still advance).
-    //   6. kick-eligible = (TimeBoosting==0) && (TimeSinceLastBoostKick > 2.0) &&
-    //                      (BoostKickMaxStartSpeed >= mfSpeedMPH).  [flt_82001D9C cooldown]
-    //      if eligible: CurrentBoostKickTime =
-    //          clamp(BoostKickMaxTime*(1 - mfSpeedMPH/BoostKickMaxStartSpeed)^2,
-    //                BoostKickMinTime, BoostKickMaxTime).            [flt_82001C98 = 1.0]
-    //   7. mbInBoostKick = (CurrentBoostKickTime > TimeBoosting);
-    //      mbInBoostKick ? ApplyBoostKickForce(dt) : ApplyNormalBoostForce(dt).
-    //      TimeBoosting += dt.
-    //   reset path: TimeBoosting=0 ; CurrentBoostKickTime=0 ; TimeSinceLastBoostKick += dt.
-    void VehiclePhysics::UpdateBoost(BrnPlayerDriverControls* lpControls, VecFloat lvfTimeStep)
+    // @0x825FACE8 (DWARF VehiclePhysics.cpp:4447). Boosts while the rear wheels grip and the car is below its boosted top speed;
+    // from a slow start the boost opens with a kick whose length falls with the speed.
+    void VehiclePhysics::UpdateBoost(BrnPlayerDriverControls* lpControls, const VecFloat lfTimeStep)
     {
-        const f32 lfTimeStep = lvfTimeStep.mV.x;
-        static const f32 KF_BOOST_SPEED_FLOOR = 5.0f;   // flt_8200426C (findings: 5.0 mph)
-        static const f32 KF_KICK_COOLDOWN     = 2.0f;   // flt_82001D9C (resolved 2.0)
-        static const f32 KF_ONE               = 1.0f;   // flt_82001C98 (resolved 1.0)
+        const VehicleAttribs::BoostAttribs* lpBoostAttribs = &mpAttribs->mBoostAttribs;
+        bool lbRearWheelsHaveTraction = maWheels[eRearLeftWheel].IsOnGround() && maWheels[eRearRightWheel].IsOnGround();
 
-        Vector4& lrBoost = mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime;
-        const VehicleAttribs::BoostAttribs& lrBA = mpAttribs->mBoostAttribs;
-
-        // Rear-axle traction: both rear wheels (indices 2,3) on the ground. This is a MASTER gate
-        // (0x825FAD84-90: `beq loc_825FAFB0` on either wheel being airborne) -- with either rear
-        // wheel off the ground the function takes the reset path below and applies no force at all,
-        // it does not merely skip the speed-cap comparison.
-        const bool lbRearWheelsOnGround =
-            maWheels[eRearLeftWheel].GetRoadContact().mbIsOnGround &&
-            maWheels[eRearRightWheel].GetRoadContact().mbIsOnGround;
-
-        // The boost button. asm `lbz r10, 0x3B(r4)` @0x825FAD34 -- with the corrected controls
-        // layout +0x3B is mbBoost (the committed layout put mbBoostBounce there, so this read the
-        // right BYTE under the wrong NAME).
-        // Below the 5.0-mph floor, or with the rear wheels airborne, no boost ever applies this
-        // frame -- either -> the "not boosting" reset path.
-        const bool lbApply = lpControls->mbBoost
-                           && (mfSpeedMPH.mV.x >= KF_BOOST_SPEED_FLOOR)
-                           && lbRearWheelsOnGround;
-
-        if (lbApply)
+        if (lpControls->mbBoost && mfSpeedMPH >= 5.0f && lbRearWheelsHaveTraction)
         {
-            // Throttle-scaled speed cap. At/above the cap, the timers still advance but no force is
-            // applied this frame.
-            // RESOLVED 2026-08-03. The X360 reads controls+0x34 (`lfs f0, 0x34(r4)` @0x825FAD98).
-            // The committed layout labelled that slot miVehicleIDToMerge and this body substituted
-            // mfRequestedGas (+0x1C) -- a DIFFERENT field. +0x34 is a thirteenth control float the
-            // X360 build carries (Clear seeds it 1.0f); it is now a named member.
-            const f32 lfThrottle      = lpControls->mfBoostMaxSpeedScale;    // asm +0x34
-            const f32 lfMaxBoostSpeed =
-                lrBA.mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.mV.y;
-
-            const bool lbApplyForce = (mfSpeedMPH.mV.x < lfMaxBoostSpeed * lfThrottle);
-
-            if (lbApplyForce)
+            bool lbReachedMaxBoostSpeed = mfSpeedMPH >= lpBoostAttribs->GetMaxBoostSpeed() * lpControls->mfBoostMaxSpeedScale;
+            if (!lbReachedMaxBoostSpeed)
             {
-                const f32 lfTimeBoosting           = lrBoost.mV.y;
-                const f32 lfTimeSinceLastBoostKick = lrBoost.mV.z;
-                const f32 lfBoostKickMaxStartSpeed =
-                    lrBA.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.mV.y;
-
-                // Kick eligibility: a fresh boost, past the cooldown, starting from low speed.
-                const bool lbKickEligible = (lfTimeBoosting == 0.0f)
-                                         && (lfTimeSinceLastBoostKick > KF_KICK_COOLDOWN)
-                                         && (lfBoostKickMaxStartSpeed >= mfSpeedMPH.mV.x);
-
-                if (lbKickEligible)
+                const f32 KF_MIN_TIME_BETWEEN_BOOST_KICK = 2.0f;   // 0x82001D9C
+                bool lbEnterBoostKick = GetTimeBoosting() == vpu::GetVecFloat_Zero()
+                                           && GetTimeSinceLastBoostKick() > KF_MIN_TIME_BETWEEN_BOOST_KICK
+                                           && mfSpeedMPH <= lpBoostAttribs->GetBoostKickMaxStartSpeed();
+                if (lbEnterBoostKick)
                 {
-                    const f32 lfBoostKickMaxTime =
-                        lrBA.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.mV.z;
-                    const f32 lfBoostKickMinTime =
-                        lrBA.mvNormalBoostAcceleration_BoostKickMaxStartSpeed_BoostKickMaxTime_BoostKickMinTime.mV.w;
-
-                    // 1/BoostKickMaxStartSpeed (the X360 vrefp+Newton reciprocal) -> speed ratio.
-                    const f32 lfRatio  = mfSpeedMPH.mV.x / lfBoostKickMaxStartSpeed;
-                    const f32 lfShaped = (KF_ONE - lfRatio) * (KF_ONE - lfRatio);   // (1 - ratio)^2
-                    f32 lfKickTime = lfBoostKickMaxTime * lfShaped;
-
-                    // Clamp to [BoostKickMinTime, BoostKickMaxTime] (vmaxfp then vminfp).
-                    if (lfKickTime < lfBoostKickMinTime) lfKickTime = lfBoostKickMinTime;
-                    if (lfKickTime > lfBoostKickMaxTime) lfKickTime = lfBoostKickMaxTime;
-
-                    lrBoost.mV.w = lfKickTime;   // CurrentBoostKickTime
+                    f32 lfSpeedMphFactor = 1.0f - mfSpeedMPH / lpBoostAttribs->GetBoostKickMaxStartSpeed();
+                    lfSpeedMphFactor *= lfSpeedMphFactor;
+                    SetCurrentBoostKickTime(lpBoostAttribs->GetBoostKickMaxTime() * lfSpeedMphFactor);
+                    SetCurrentBoostKickTime(vpu::Clamp(GetCurrentBoostKickTime(), lpBoostAttribs->GetBoostKickMinTime(),
+                                                       lpBoostAttribs->GetBoostKickMaxTime()));
                 }
 
-                // KICK while the kick window still leads the elapsed boost time.
-                mbInBoostKick = (lrBoost.mV.w > lrBoost.mV.y);
+                mbInBoostKick = GetTimeBoosting() < GetCurrentBoostKickTime();
                 if (mbInBoostKick)
-                    ApplyBoostKickForce(lvfTimeStep);
+                {
+                    ApplyBoostKickForce(lfTimeStep);
+                }
                 else
-                    ApplyNormalBoostForce(lvfTimeStep);
-
-                lrBoost.mV.y += lfTimeStep;   // TimeBoosting += dt
-                return;
+                {
+                    ApplyNormalBoostForce(lfTimeStep);
+                }
             }
 
-            // At the cap: advance TimeBoosting only (matches the post-applier tail of the X360 path).
-            lrBoost.mV.y += lfTimeStep;
-            return;
+            SetTimeBoosting(GetTimeBoosting() + lfTimeStep);
         }
-
-        // Not boosting this frame: reset TimeBoosting + CurrentBoostKickTime, accumulate the cooldown.
-        lrBoost.mV.y = 0.0f;          // TimeBoosting
-        lrBoost.mV.w = 0.0f;          // CurrentBoostKickTime
-        lrBoost.mV.z += lfTimeStep;   // TimeSinceLastBoostKick += dt
+        else
+        {
+            SetTimeBoosting(vpu::GetVecFloat_Zero());
+            SetCurrentBoostKickTime(vpu::GetVecFloat_Zero());
+            SetTimeSinceLastBoostKick(GetTimeSinceLastBoostKick() + lfTimeStep);
+        }
     }
 
     // @0x825D30C8  VehiclePhysics::ApplyNormalBoostForce (DWARF VehiclePhysics.cpp:4528)
@@ -2588,56 +2323,39 @@ namespace Vehicle
         mDriftFlags.mu8DriftFlags = DriftFlags::KU_DRIFT_FLAG_DO_ALL;                            // stb 0xFF, +0x10F4
     }
 
-    // @0x825FA268  VehiclePhysics::EnterDrift
-    //   ⭐⭐ REWRITTEN LANE-EXACT 2026-08-24 (deform-land wave, drift bundle R2; blindfns audit
-    //   leg 3/7, asm 0x825FA268..0x825FA448 decoded mask-by-mask). The previous body diverged
-    //   heavily: it stored +0x1010.y = "lfSlip" (the console NEVER writes +0x1010.y here, and
-    //   the second argument IS the entry speed -- the caller CheckForEnteringDrift passes
-    //   f1 = lfSpeedMPS, f2 = attribs DriftPushTime), invented +0x1000.z = 0 and the
-    //   mDriftFlags = DO_ALL write (only ExitDrift/SetCrashing write 0xFF), and MISSED the
-    //   +0x1020.x/.y seeds, the +0x1050.x/.y weights, +0x1030.y/.w, +0xFE0.w, +0x1040.x and
-    //   +0xEF0.z. Parameters renamed to the console roles (signature arity unchanged).
-    //   Console store set, in asm order:
-    //     state = (steer > 0) ? 1 : 2                              (+0x1352)
-    //     1020.x = 0.9 + 0.1 * |Steering reg .y|                   (flt_82005450 + flt_82004014)
-    //     1020.y = (1.0 > -min(TimeDrifting, 0)) ? 1.0 : attribs+0x120.w (CappedScale)
-    //     1000.y = lfSpeed;  1000.w = 0;  1010.z = 0
-    //     1050.x = -0.1 (unk_8208FAE4);  1050.y = 1.0 (unk_8208FAE8)
-    //     1030.y = lfPushTime;  FE0.w = 0;  1030.w = 0;  1040.x = 0;  EF0.z = 0
-    //     NO mDriftFlags write, NO 1030.x write, NO 1000.z write.
-    void VehiclePhysics::EnterDrift(const BrnPlayerDriverControls* lpControls, f32 lfSpeed, f32 lfPushTime)
+    // @0x825FA268 (DWARF VehiclePhysics.cpp:3613). Starts a drift to the side the driver steers to and resets the drift's own state.
+    void VehiclePhysics::EnterDrift(const BrnPlayerDriverControls* lpControls, f32 lfSpeedMPS, f32 lfDriftPushTime)
     {
-        const f32 lfSteer = lpControls ? lpControls->mfSteering : 0.0f;   // *(a2+16)
-
-        mu8DriftState = (lfSteer > 0.0f) ? eDriftState_FacingLeft : eDriftState_FacingRight;
-
-        // +0x1020.x = 0.9 + 0.1 * |steering register .y| (the smoothed steering lane).
-        mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.mV.x =
-            0.9f + 0.1f * std::fabs(mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y);
-
-        // +0x1020.y: 1.0 unless the car was ALREADY drifting (TimeDrifting > 1s pre-clear),
-        // in which case the per-car capped scale (attribs +0x120 .w).
+        if (lpControls->mfSteering > 0.0f)
         {
-            const f32 lfTimeDrifting =
-                mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z;
-            const f32 lfNegMin = -std::min(lfTimeDrifting, 0.0f);
-            mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.mV.y =
-                (1.0f > lfNegMin)
-                    ? 1.0f
-                    : mpAttribs->mDriftAttribs
-                          .mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale.mV.w;
+            mu8DriftState = eDriftState_FacingLeft;
+        }
+        else
+        {
+            mu8DriftState = eDriftState_FacingRight;
         }
 
-        mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.y = lfSpeed;                       // +0x1000 mask4 (MaintainedSpeed)
-        mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.w = 0.0f;                          // +0x1000 mask1 (DriftScale)
-        mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z = 0.0f;            // +0x1010 mask2 (TimeDrifting)
-        mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.x = -0.1f; // +0x1050 mask8 (unk_8208FAE4)
-        mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.y =  1.0f; // +0x1050 mask4 (unk_8208FAE8)
-        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.y = lfPushTime;   // +0x1030 mask4
-        mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.w = 0.0f;                     // +0xFE0 mask1 (GasLetOff)
-        mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.w = 0.0f;         // +0x1030 mask1 (CurrentDriftAngle)
-        mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.x = 0.0f;        // +0x1040 mask8
-        mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.z = 0.0f;                   // +0xEF0 mask2
+        SetDesiredDriftAngleScale(0.9f + vpu::Abs(GetSteering()) * 0.1f);
+
+        if (GetTimeNotDrifting() < vpu::GetVecFloat_One())
+        {
+            SetCappedDriftScale(vpu::GetVecFloat_One());
+        }
+        else
+        {
+            SetCappedDriftScale(mpAttribs->mDriftAttribs.GetCappedScale());
+        }
+
+        SetMaintainedSpeed(lfSpeedMPS);
+        SetDriftScale(vpu::GetVecFloat_Zero());
+        SetPackedTimeDrifting(vpu::GetVecFloat_Zero());
+        SetPropSpeedMaintainAlongZ(KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_Z);
+        SetPropSpeedMaintainAlongVel(KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_VEL);
+        SetDriftPushTime(lfDriftPushTime);
+        SetDriftGasLetOffAmount(vpu::GetVecFloat_Zero());
+        SetCurrentDriftAngle(vpu::GetVecFloat_Zero());
+        SetSideForceMag(vpu::GetVecFloat_Zero());
+        SetCounterSteerSideMag(vpu::GetVecFloat_Zero());
     }
 
     // @0x825CFA10  VehiclePhysics::UpdateHandBrake (DWARF VehiclePhysics.cpp:659)
@@ -2748,137 +2466,48 @@ namespace Vehicle
         }
     }
 
-    // @0x825FA448  BrnPhysics::Vehicle::VehiclePhysics::CheckForEnteringDrift   (192 instructions)
-    //
-    // THE LAST UNRESOLVED EXTERNAL OF THIS TRANSLATION UNIT. It had been declare-only since this
-    //   header was written ("bodied by its own TU"), which no TU ever did, and the arity it was
-    //   declared with (five trailing f32) never existed on any platform.
-    //
-    // It is ABSENT from `.ida-exports/BURNOUT_X360_ARTIST.XEX/` -- the third confirmed hole in
-    //   that export set. It is a perfectly ordinary named function inside the IDB: headless IDA 9.3
-    //   reports `BrnPhysics::Vehicle::VehiclePhysics::CheckForEnteringDrift 0x825FA448..0x825FA748`.
-    //   The gap is visible without IDA too: EnterDrift @0x825FA268 is 120 instructions and therefore
-    //   ends exactly at 0x825FA448, and the next symbol the index knows is UpdateDriftScale
-    //   @0x825FA748. Body transcribed from that X360 disassembly; the PS3 DecFIGS twin (0x6C8924) is
-    //   used only for the parameter names and for the two function-static constant NAMES below.
-    //
-    // Signature: the DecFIGS DWARF (VehiclePhysics.h:1457) and the PS3 mangled symbol agree that the
-    // last parameter is a `rw::math::vpu::VecFloat`, not the f32 this tree declared. The three f32s'
-    // roles are the PS3 DWARF's own local names, and each is independently confirmed by what
-    // UpdateDrift @0x8262E200 loads into f1/f2/f3 before the call (see UpdateDrift below).
-    // The time-step is not read by this function on either platform -- UpdateDriftState is the only
-    // member of the family that consumes it -- but it is part of the signature and dropping it is
-    // what produced a symbol no TU could define.
-    void VehiclePhysics::CheckForEnteringDrift(const BrnPlayerDriverControls* lpControls,
-                                               f32 lfAbsSteering, f32 lfAbsDriftScale,
-                                               f32 lfSpeedMPS, VecFloat lvfTimeStep)
+    // @0x825FA448 (DWARF VehiclePhysics.cpp:3882). A drift starts from the brake with some steering, on the driver's request, or by
+    // itself once all four tyres have let go at a moderate slip angle and yaw.
+    void VehiclePhysics::CheckForEnteringDrift(const BrnPlayerDriverControls* lpControls, f32 lfAbsSteering, f32 lfAbsDriftScale,
+                                               f32 lfSpeedMPS, const VecFloat lfTimeStep)
     {
-        // The two entry windows for a "natural" (un-forced) drift. Both are function-scope statics in
-        // the console build: they live in .data at flt_82F2A520 / flt_82F2A51C / flt_82F2A518 and the
-        // PS3 mangles their names into the enclosing function's symbol, which is what NAMES them:
-        //     _ZZN10BrnPhysics7Vehicle14VehiclePhysics21CheckForEnteringDrift...E34KF_MAX_COS_ANGLE_FOR_NATURAL_DRIFT
-        // The values are the X360 image bytes. Note the naming is about the ANGLE, so the "MAX angle"
-        // is the SMALLER cosine: the accepted slip window is acos(0.985)=9.9 deg .. acos(0.76)=40.5 deg.
-        static const f32 KF_MAX_COS_ANGLE_FOR_NATURAL_DRIFT = 0.76f;    // flt_82F2A520
-        static const f32 KF_MIN_COS_ANGLE_FOR_NATURAL_DRIFT = 0.985f;   // flt_82F2A51C
-        static const f32 KF_MAX_YAW_FOR_NATURAL_DRIFT       = 2.0f;     // flt_82F2A518
+        bool lbAIAllowingDrift = lpControls->GetType() != E_DRIVER_TYPE_AI
+                              || !static_cast<const BrnAIDriverControls*>(lpControls)->mbForceComeOutOfDrift;
 
-        // 0x825FA454-478: an AI car that is being told to come OUT of a drift may not enter one.
-        //   lwz r11,0x44(r4) ; cmpwi cr6,r11,1 ; (only when AI) lbz r11,0x4D(r4)
-        // The console checks the driver type and then reads the AI payload -- the same shape as
-        // UpdateDriftScale/UpdateSpeedMatch. The DWARF names the local lbAIAllowingDrift.
-        bool lbAIAllowingDrift = true;
-        if (lpControls != NULL && lpControls->GetType() == E_DRIVER_TYPE_AI)
-            lbAIAllowingDrift = !static_cast<const BrnAIDriverControls*>(lpControls)->mbForceComeOutOfDrift;
-
-        if (mu8DriftState != eDriftState_None) return;   // 0x825FA478 already drifting
-        if (mbHandBrake)                       return;   // 0x825FA484 handbrake held
-        if (!mbAllWheelsHaveTraction)          return;   // 0x825FA490 (0x135B, beq -> return)
-
-        // 0x825FA49C-4C8: fast enough for THIS car to drift. mfSpeedMPH is the splatted body speed
-        // (+0x6C0); mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.x is the per-car minimum, in the same unit -- see the KF_MPS_TO_MPH_VEHICLEPHYSICS
-        // note above, where UpdateDriftState's exit guard compares the same lane the other way round.
-        if (!(mfSpeedMPH.mV.x > mpAttribs->mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.mV.x)) return;
-
-        if (mi8NumWorldCollisions != 0) return;          // 0x825FA4CC (bne -> return)
-        if (!lbAIAllowingDrift)         return;          // 0x825FA4D8
-
-        // 0x825FA4E4-510: the handbrake has to have been OFF for long enough. The threshold is the
-        // .data VecFloat unk_82FB9170, which reads ZERO in the image and is splatted at static-init
-        // from flt_82001D9C == 2.0f (initialiser disassembled at 0x82C5C9D8). The PS3 build names
-        // that slot KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT and the lane this reads is the tree's own
-        // TimeSinceLastHandBrake -- two independent sources agreeing on the same field.
-        if (!(mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.w
-              > KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT))
-            return;
-
-        // 0x825FA514-54C: the two ways in. Either brake + steer past the dead zone, or the controls
-        // force it. `lfs f13,8(r4)` is mfBrake and `f1` is |Steering|; the threshold is flt_82004014.
-        static const f32 KF_DRIFT_ENTRY_INPUT_DEADZONE = 0.1f;   // flt_82004014
-        const bool lbBrakeAndSteer = (lpControls != NULL)
-                                   && (lpControls->mfBrake > KF_DRIFT_ENTRY_INPUT_DEADZONE)
-                                   && (lfAbsSteering       > KF_DRIFT_ENTRY_INPUT_DEADZONE);
-        const bool lbForcedDrift   = (lpControls != NULL) && lpControls->mbForceDrift;
-
-        if (lbBrakeAndSteer || lbForcedDrift)
+        if (mu8DriftState == eDriftState_None && !mbHandBrake && mbAllWheelsHaveTraction
+            && mfSpeedMPH > mpAttribs->mDriftAttribs.GetMinSpeedForDrift()
+            && mi8NumWorldCollisions == 0 && lbAIAllowingDrift
+            && GetTimeSinceLastHandbrakePress() > KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT)
         {
-            // 0x825FA550-620: snap the steering register to the live input and enter. The asm writes
-            // .y then .z with the SAME value (controls+0x10 == mfSteering), then derives .x from the
-            // freshly-written .y:
-            //     vrlimi128 v10,v13,4,0  -> .y = mfSteering
-            //     vrlimi128 v10,v13,2,0  -> .z = mfSteering
-            //     v0 = (-MaxSteeringAngle) * 1.5f * DEG_TO_RAD * .y ; vrlimi128 v9,v0,8,0 -> .x
-            // (1.5f == flt_820945DC, 0.0174532924f == flt_8208F5F4.)
-            static const f32 KF_DRIFT_ENTRY_STEER_ANGLE_SCALE = 1.5f;   // flt_820945DC
-            const f32 lfSteering = (lpControls != NULL) ? lpControls->mfSteering : 0.0f;
+            bool lbStabbedBrake = lpControls->mfBrake > 0.1f;   // 0x82004014
 
-            mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y = lfSteering;
-            mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.z = lfSteering;
-            mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.x =
-                mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y
-                * -mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.mV.z
-                * KF_DRIFT_ENTRY_STEER_ANGLE_SCALE * rw::math::fpu::DEGREES_TO_RADIANS;
+            if ((lbStabbedBrake && lfAbsSteering > 0.1f) || lpControls->mbForceDrift)
+            {
+                SetSteering(lpControls->mfSteering);
+                SetPrevSteering(GetSteering());
+                SetPackedSteeringAngle(GetSteering() * vpu::DegToRad(-GetMaxSteeringAngle() * 1.5f));   // 0x820945DC
+                EnterDrift(lpControls, lfSpeedMPS, mpAttribs->mDriftAttribs.GetDriftPushTime());
+                return;
+            }
 
-            // 0x825FA604-620: EnterDrift(controls, speed, mpAttribs[+0x170].w)
-            EnterDrift(lpControls, lfSpeedMPS, mpAttribs->mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.mV.w);
-            return;
+            static f32 KF_MAX_YAW_FOR_NATURAL_DRIFT = 2.0f;          // 0x82F2A518
+            static f32 KF_MIN_COS_ANGLE_FOR_NATURAL_DRIFT = 0.985f;  // 0x82F2A51C
+            static f32 KF_MAX_COS_ANGLE_FOR_NATURAL_DRIFT = 0.76f;   // 0x82F2A520
+
+            if (maWheels[eFrontLeftWheel].mbBrokenAdhesiveLimit && maWheels[eFrontRightWheel].mbBrokenAdhesiveLimit
+                && maWheels[eRearLeftWheel].mbBrokenAdhesiveLimit && maWheels[eRearRightWheel].mbBrokenAdhesiveLimit)
+            {
+                Vector3 lVelocityDirection = mLinearVelocity / lfSpeedMPS;
+                f32 lfCosSlipAngle = vpu::Dot(lVelocityDirection, mTransform.zAxis);
+                f32 lfYawSpeed = vpu::Abs(vpu::Dot(mAngularVelocity, mTransform.yAxis));
+
+                if (lfCosSlipAngle > KF_MAX_COS_ANGLE_FOR_NATURAL_DRIFT && lfCosSlipAngle < KF_MIN_COS_ANGLE_FOR_NATURAL_DRIFT
+                    && lfYawSpeed < KF_MAX_YAW_FOR_NATURAL_DRIFT)
+                {
+                    EnterDrift(lpControls, lfSpeedMPS, 0.0f);
+                }
+            }
         }
-
-        // ---- the NATURAL drift path (0x825FA634 onward) -------------------------------------
-        // 0x825FA634-660: all four wheels must ALREADY have broken their adhesive limit, i.e. the car
-        // is genuinely sliding. Note the sense: each `lbz wheel+0xD5 ; beq -> return` REQUIRES the
-        // byte to be non-zero (UpdateDriftState's guard 3 reads the same four bytes the other way).
-        if (!maWheels[eFrontLeftWheel].mbBrokenAdhesiveLimit)  return;
-        if (!maWheels[eFrontRightWheel].mbBrokenAdhesiveLimit) return;
-        if (!maWheels[eRearLeftWheel].mbBrokenAdhesiveLimit)   return;
-        if (!maWheels[eRearRightWheel].mbBrokenAdhesiveLimit)  return;
-
-        // 0x825FA664-6EC: two body-frame quantities, both computed before either is tested.
-        //   |yaw rate|   = |dot3(mAngularVelocity, mTransform.yAxis)|   (vmsum3fp128 + vandc sign-mask)
-        //   cos(slip)    =  dot3(mLinearVelocity / speed, mTransform.zAxis)
-        // The reciprocal is a vrefp + two Newton steps on the SPEED PARAMETER (not on |v|); written
-        // as the division it is. There is no zero guard here on either platform -- the speed gate
-        // above is what keeps it away from 0.
-        const f32 lfYawSpeed = std::fabs(vpu::Dot(mAngularVelocity, mTransform.yAxis));
-
-        const f32 lfRecipSpeed = 1.0f / lfSpeedMPS;
-        const Vector3 lUnitVel(Vector4( mLinearVelocity.mV.x * lfRecipSpeed,
-                                mLinearVelocity.mV.y * lfRecipSpeed,
-                                mLinearVelocity.mV.z * lfRecipSpeed,
-                                0.0f ).mV);
-        const f32 lfCosSlipAngle = vpu::Dot(lUnitVel, mTransform.zAxis);
-
-        // 0x825FA6F0-724: the slip angle has to sit inside the window, and the car must not already
-        // be spinning faster than the natural-drift yaw cap.
-        if (!(lfCosSlipAngle > KF_MAX_COS_ANGLE_FOR_NATURAL_DRIFT)) return;
-        if (lfCosSlipAngle >= KF_MIN_COS_ANGLE_FOR_NATURAL_DRIFT)   return;
-        if (lfYawSpeed     >= KF_MAX_YAW_FOR_NATURAL_DRIFT)         return;
-
-        // 0x825FA728-734: EnterDrift(controls, speed, 0.0f)   (flt_82001CC0 == 0.0f)
-        EnterDrift(lpControls, lfSpeedMPS, 0.0f);
-
-        (void)lfAbsDriftScale;   // [V] neither platform reads it here; part of the signature only
-        (void)lvfTimeStep;       // [V] idem -- UpdateDriftState is the only consumer of the dt
     }
 
     // @0x8261F728  VehiclePhysics::UpdateDriftState
@@ -2920,219 +2549,135 @@ namespace Vehicle
     // this one prints the operands. Nothing here is console state.
 
 
-    void VehiclePhysics::UpdateDriftState(const BrnPlayerDriverControls* lpControls, f32 lfAbsSteering,
-                                          f32 lfAbsDriftScale, f32 lfSpeedMPS, VecFloat lvfTimeStep)
+    // @0x8261F728 (DWARF VehiclePhysics.cpp:3787).
+    void VehiclePhysics::UpdateDriftState(const BrnPlayerDriverControls* lpControls, f32 lfAbsSteering, f32 lfAbsDriftScale,
+                                          f32 lfSpeedMPS, const VecFloat lfTimeStep)
     {
-        // CheckForEnteringDrift may latch a NEW drift this frame; every argument is forwarded.
-        CheckForEnteringDrift(lpControls, lfAbsSteering, lfAbsDriftScale, lfSpeedMPS, lvfTimeStep);
+        CheckForEnteringDrift(lpControls, lfAbsSteering, lfAbsDriftScale, lfSpeedMPS, lfTimeStep);
 
-
-        // only run the exit battery while drifting and not being HELD in drift. 0x8261F74C:
-        // `lbz r11,0x3E(r31)` where r31 == controls -> mbForceDrift.
-        const bool lbHeldInDrift = (lpControls != NULL) ? lpControls->mbForceDrift : false;
-        if (mu8DriftState == eDriftState_None || lbHeldInDrift)
-            return;
-
-        // 1. the handbrake has been held down too long to still count as a drift.
-        if (mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.z
-            > KVF_TIME_FOR_HANDBRAKE_TO_EXIT_DRIFT.mV.x)
-        { ExitDrift(); return; }
-
-        // 2. the handbrake is down and was released too recently (vcfsx v0,1,1 == 0.5f).
-        if (mbHandBrake
-            && 0.5f > mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.w)
-        { ExitDrift(); return; }
-
-        // 3. NOT an exit test: the static-friction dwell timer. It accumulates by the time-step while
-        //    all four wheels still have adhesive grip (wheel+0xD5, stride 0xE0) and resets otherwise.
+        if (mu8DriftState != eDriftState_None && !lpControls->mbForceDrift)
         {
-            const bool lbAllWheelsHaveAdhesive = !maWheels[eFrontLeftWheel].mbBrokenAdhesiveLimit
-                                               && !maWheels[eFrontRightWheel].mbBrokenAdhesiveLimit
-                                               && !maWheels[eRearLeftWheel].mbBrokenAdhesiveLimit
-                                               && !maWheels[eRearRightWheel].mbBrokenAdhesiveLimit;
-            mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.y =
-                lbAllWheelsHaveAdhesive
-                    ? mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.y
-                      + lvfTimeStep.mV.x   // VecFloat is a broadcast lane; the asm vaddfp's the splat
-                    : 0.0f;
-        }
-
-        // 4. a long drift that has spent too long gripping. 0.0625f is built in the asm as
-        //    vcfsx(1,1) == 0.5f raised to the fourth by three vmulfp128.
-        if (mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z > 1.0f
-            && mvDampRollVel_TimeInDriftWithStaticFriction_TimeHandbrakeHasBeenOn_TimeSinceLastHandBrake.mV.y
-               > 0.0625f)
-        { ExitDrift(); return; }
-
-        // 5. exit collision counters.
-        if (mi8NumWorldCollisions > 0) { ExitDrift(); return; }
-        if (miNumCollisions       > 0) { ExitDrift(); return; }
-
-        // 6. below the per-car minimum drift speed. mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.x is in MPH, the parameter is in
-        //    m/s -- see the KF_MPS_TO_MPH_VEHICLEPHYSICS note. This is the same lane, same threshold and same unit
-        //    that CheckForEnteringDrift tests the other way round to allow entry.
-        if (mpAttribs->mDriftAttribs.mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.mV.x > lfSpeedMPS * KF_MPS_TO_MPH_VEHICLEPHYSICS)
-        { ExitDrift(); return; }
-
-        // 7. off the ground too long (lane .z, and NOT gated on the handbrake).
-        if (mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV.z > 1.0f)
-        { ExitDrift(); return; }
-
-        // 8. above-ground result invalid -> exit.
-        if (!mAboveGroundTestResult.mbValid) { ExitDrift(); return; }
-
-        // 9. speed too low (mfSpeedMPH is the splatted body speed at +0x6C0).
-        if (KVF_MIN_DRIFT_SPEED_MPH.mV.x > mfSpeedMPH.mV.x)
-        { ExitDrift(); return; }
-
-        // 10. steering crossed centre for the latched direction. The slip term is computed HERE, from
-        //     the speed parameter and the body basis -- dot3(mLinearVelocity / speed, mTransform.xAxis)
-        //     -- and the gate is TimeDrifting > 0.5f (flt_82001DA0). The four literals are
-        //     flt_8201FDB8 / flt_82058304 / flt_82002138 / flt_8200CE04.
-        if (mu8DriftState == eDriftState_FacingLeft || mu8DriftState == eDriftState_FacingRight)
-        {
-            const f32 lfRecipSpeed = 1.0f / lfSpeedMPS;
-            const Vector3 lUnitVel(Vector4( mLinearVelocity.mV.x * lfRecipSpeed,
-                                    mLinearVelocity.mV.y * lfRecipSpeed,
-                                    mLinearVelocity.mV.z * lfRecipSpeed,
-                                    0.0f ).mV);
-            const f32 lfLateralSlip = vpu::Dot(lUnitVel, mTransform.xAxis);
-
-            if (!(mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z > 0.5f))
+            if (GetTimeHandbrakeHasBeenOn() > KVF_TIME_FOR_HANDBRAKE_TO_EXIT_DRIFT
+                || (mbHandBrake && GetTimeSinceLastHandbrakePress() < vpu::GetVecFloat_Half()))
+            {
+                ExitDrift();
                 return;
-
-            const f32 lfSteer = (lpControls != NULL) ? lpControls->mfSteering : 0.0f;
-            if (mu8DriftState == eDriftState_FacingRight)
-            {
-                if (lfLateralSlip >= -0.0099999998f && lfSteer >= -0.0049999999f)
-                { ExitDrift(); return; }
             }
-            else
+
+            const vpu::MaskScalar lbNoAdhesiveLimit(!maWheels[eFrontLeftWheel].mbBrokenAdhesiveLimit
+                                                    && !maWheels[eFrontRightWheel].mbBrokenAdhesiveLimit
+                                                    && !maWheels[eRearLeftWheel].mbBrokenAdhesiveLimit
+                                                    && !maWheels[eRearRightWheel].mbBrokenAdhesiveLimit);
+            SetTimeInDriftWithStaticFriction(vpu::Select(lbNoAdhesiveLimit, GetTimeInDriftWithStaticFriction() + lfTimeStep,
+                                                         vpu::GetVecFloat_Zero()));
+
+            if (GetPackedTimeDrifting() > vpu::GetVecFloat_One()
+                && GetTimeInDriftWithStaticFriction() > vpu::GetVecFloat_Half() * vpu::GetVecFloat_Half()
+                                                        * vpu::GetVecFloat_Half() * vpu::GetVecFloat_Half())
             {
-                if (lfLateralSlip <= 0.0099999998f && lfSteer <= 0.0049999999f)
-                { ExitDrift(); return; }
+                ExitDrift();
+                return;
+            }
+
+            if (mi8NumWorldCollisions > 0
+                || miNumCollisions > 0
+                || CgsCore::KF_MPS_TO_MPH * lfSpeedMPS < mpAttribs->mDriftAttribs.GetMinSpeedForDrift()
+                || GetTimeInAir() > 1.0f
+                || !mAboveGroundTestResult.mbValid
+                || mfSpeedMPH < KVF_MIN_DRIFT_SPEED_MPH)
+            {
+                ExitDrift();
+                return;
+            }
+
+            Vector3 lDriftVector = mLinearVelocity / lfSpeedMPS;
+            f32 lfCosDriftAngle = vpu::Dot(lDriftVector, mTransform.xAxis);
+
+            if ((mu8DriftState == eDriftState_FacingLeft || mu8DriftState == eDriftState_FacingRight)
+                && GetPackedTimeDrifting() > 0.5f)
+            {
+                if (mu8DriftState == eDriftState_FacingRight)
+                {
+                    if (lfCosDriftAngle >= -0.01f /* 0x8201FDB8 */ && lpControls->mfSteering >= -0.005f /* 0x82058304 */)
+                    {
+                        ExitDrift();
+                    }
+                }
+                else
+                {
+                    if (lfCosDriftAngle <= 0.01f /* 0x82002138 */ && lpControls->mfSteering <= 0.005f /* 0x8200CE04 */)
+                    {
+                        ExitDrift();
+                    }
+                }
             }
         }
-
-        (void)lfAbsSteering;     // [V] consumed by CheckForEnteringDrift, not by the exit battery
-        (void)lfAbsDriftScale;   // [V] idem
     }
 
-    // @0x825FA748  VehiclePhysics::UpdateDriftScale
-    //   Breaker ABI: r3=this, r4=controls, f1=lfAbsSteering, f2=lfAbsDriftScale (unused),
-    //   v1=lvfTimeStep. The function computes the signed forward/velocity angle, integrates
-    //   DriftScale through the counter-steer or normal branch, then applies natural decay.
-    //   The low-steering path deliberately calls ApplyNaturalDriftForces twice: once with a
-    //   factor of one at 0x825FAC10, then again with min(1-gas,1-brake) at 0x825FACD0.
-    void VehiclePhysics::UpdateDriftScale(const BrnPlayerDriverControls* lpControls, f32 lfAbsSteering,
-                                          f32 lfAbsDriftScale, VecFloat lvfTimeStep)
+    // @0x825FA748 (DWARF VehiclePhysics.cpp:4057). Steering, gas and brake build the drift scale up or take it back; without
+    // steering, and below the drift speed, the natural forces straighten the car out.
+    void VehiclePhysics::UpdateDriftScale(const BrnPlayerDriverControls* lpControls, f32 lfAbsSteering, f32 lfAbsDriftScale,
+                                          const VecFloat lfTimeStep)
     {
-        static const f32 KF_HALF_TURN_DEG = 180.0f;             // flt_820025FC
-        static const f32 KF_FULL_TURN_DEG = 360.0f;             // flt_82004928
-        static const f32 KF_MIN_STEERING_FOR_SCALE = 0.1f;      // flt_82004014
-        static const f32 KF_SLIP_ANGLE_NORMALISER_DEG = 90.0f;  // unk_82FB80F0
-
-        bool lbForceComeOutOfDrift = false;
+        bool lbForceOutOfDrift = false;
         if (lpControls->GetType() == E_DRIVER_TYPE_AI)
-            lbForceComeOutOfDrift = static_cast<const BrnAIDriverControls*>(lpControls)->mbForceComeOutOfDrift;
-
-        const f32 lfControlSteering = lpControls->mfSteering;
-        const f32 lfGas = lpControls->mfGas;
-        const f32 lfBrake = lpControls->mfBrake;
-        const f32 lfOldDriftScale =
-            mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.w;
-        const bool lbCounterSteering = (lfOldDriftScale * lfControlSteering) < 0.0f;
-
-        const Vector3 lLinearVelocityDir = vpu::Normalize(mLinearVelocity);
-        const Vector3 lForwardDir = vpu::Normalize(mTransform.zAxis);
-        f32 lfCosAngle = vpu::Dot(lForwardDir, lLinearVelocityDir);
-        // 0x825FA8A0 vmaxfp against -1.0, 0x825FA8A4 vminfp against +1.0: a NaN dot stays NaN (vmaxfp /
-        // vminfp hand back a NaN operand), where std::max(-1, NaN) returned -1 and the angle came
-        // out as pi. Then 0x825FA8A8 bl XMVectorACos (crash parity FX-GATE).
-        if (lfCosAngle < -1.0f) lfCosAngle = -1.0f;
-        if (lfCosAngle >  1.0f) lfCosAngle =  1.0f;
-
-        f32 lfDriftAngle = XboxMath::XMVectorACos(lfCosAngle);
-        if (vpu::Dot(vpu::Cross(lForwardDir, lLinearVelocityDir), mTransform.yAxis) < 0.0f)
-            lfDriftAngle = rw::math::fpu::TWO_PI - lfDriftAngle;
-
-        lfDriftAngle *= rw::math::fpu::RADIANS_TO_DEGREES;
-        if (lfDriftAngle > KF_HALF_TURN_DEG)
-            lfDriftAngle -= KF_FULL_TURN_DEG;
-
-        const VecFloat lvfDriftAngle(lfDriftAngle);
-        const VecFloat lvfOne(1.0f);
-        const VecFloat lvfGas(lfGas);
-        const VecFloat lvfBrake(lfBrake);
-
-        const VehicleAttribs::DriftAttribs& lrDriftAttribs = mpAttribs->mDriftAttribs;
-        const bool lbAboveMinimumDriftSpeed =
-            mfSpeedMPH.mV.x > lrDriftAttribs
-                .mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor.mV.x;
-
-        if (!lbAboveMinimumDriftSpeed || lbForceComeOutOfDrift)
         {
-            ApplyNaturalDriftForces(lvfTimeStep, lvfDriftAngle, lvfOne, lvfGas, lvfBrake);
-            return;
+            lbForceOutOfDrift = static_cast<const BrnAIDriverControls*>(lpControls)->mbForceComeOutOfDrift;
+        }
+        bool lbCounterSteering = GetDriftScale() * lpControls->mfSteering < 0.0f;
+
+        Vector3 lLinearVelocityDir = vpu::Normalize(mLinearVelocity);
+        f32 lfDriftAngle = vpu::AngleBetweenVectors(mTransform.zAxis, lLinearVelocityDir, mTransform.yAxis);
+        lfDriftAngle = vpu::RadToDeg(lfDriftAngle);
+        if (lfDriftAngle > 180.0f)
+        {
+            lfDriftAngle -= 360.0f;
         }
 
-        if (lfAbsSteering > KF_MIN_STEERING_FOR_SCALE)
+        if (mfSpeedMPH > mpAttribs->mDriftAttribs.GetMinSpeedForDrift() && !lbForceOutOfDrift)
         {
-            const f32 lfSteering =
-                mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y;
-            const Vector4& lrScaleFactors =
-                lrDriftAttribs
-                    .mvMinSpeedForDrift_SteeringDriftScaleFactor_CounterSteeringDriftScaleFactor_BaseCounterSteeringDriftScaleFactor;
-            const Vector4& lrControlFactors =
-                lrDriftAttribs
-                    .mvBrakingDriftScaleFactor_GasDriftScaleFactor_TimeToCapScale_CappedScale;
-
-            if (lbCounterSteering)
+            if (lfAbsSteering > 0.1f)
             {
-                const f32 lfSlipAngleRatio = std::fabs(std::min(
-                    1.0f,
-                    std::max(-1.0f, lfDriftAngle / KF_SLIP_ANGLE_NORMALISER_DEG)));
-                const f32 lfSteeringSquared = lfSteering * lfSteering;
-                const f32 lfDriftScaleDelta =
-                    (lfSteering * lrScaleFactors.mV.z)
-                        * (lrScaleFactors.mV.w + lfSlipAngleRatio * lfSlipAngleRatio)
-                        * lfSteeringSquared
-                    + lfSteering * lfBrake * lrControlFactors.mV.x;
-
-                mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.w =
-                    lfOldDriftScale + lfDriftScaleDelta * lvfTimeStep.mV.x;
+                VecFloat lfDriftScaleDelta;
+                if (lbCounterSteering)
+                {
+                    VecFloat lfSlipAngleRatio = lfDriftAngle / CgsNumeric::GetVecFloat_90();
+                    lfSlipAngleRatio = vpu::Abs(vpu::Clamp(lfSlipAngleRatio, vpu::GetVecFloat_NegativeOne(), vpu::GetVecFloat_One()));
+                    lfDriftScaleDelta = GetSteering() * lpControls->mfBrake * mpAttribs->mDriftAttribs.GetBrakingDriftScaleFactor()
+                                      + GetSteering() * mpAttribs->mDriftAttribs.GetCounterSteeringDriftScaleFactor()
+                                        * (mpAttribs->mDriftAttribs.GetBaseCounterSteeringDriftScaleFactor() + lfSlipAngleRatio * lfSlipAngleRatio)
+                                        * (GetSteering() * GetSteering());
+                    SetDriftScale(GetDriftScale() + lfDriftScaleDelta * lfTimeStep);
+                }
+                else
+                {
+                    lfDriftScaleDelta = GetSteering() * mpAttribs->mDriftAttribs.GetSteeringDriftScaleFactor()
+                                      + GetSteering() * lpControls->mfGas * mpAttribs->mDriftAttribs.GetGasDriftScaleFactor()
+                                      + GetSteering() * lpControls->mfBrake * mpAttribs->mDriftAttribs.GetBrakingDriftScaleFactor();
+                    ApplyDriftScaleInc(lfDriftScaleDelta * lfTimeStep);
+                }
             }
             else
             {
-                f32 lfDriftScaleDelta =
-                    lfSteering * lrScaleFactors.mV.y
-                    + lfSteering * lfGas * lrControlFactors.mV.y
-                    + lfSteering * lfBrake * lrControlFactors.mV.x;
-                lfDriftScaleDelta *= lvfTimeStep.mV.x;
-
-                const f32 lfDeltaSign = (lfDriftScaleDelta >= 0.0f)
-                    ? ((lfDriftScaleDelta > 0.0f) ? 1.0f : 0.0f)
-                    : -1.0f;
-                const f32 lfMagnitude = std::max(
-                    0.0f,
-                    std::min(std::fabs(lfDriftScaleDelta) + lfOldDriftScale * lfDeltaSign,
-                             std::fabs(lfSteering)));
-
-                mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.w =
-                    lfMagnitude * lfDeltaSign;
+                ApplyNaturalDriftForces(lfTimeStep, lfDriftAngle, 1.0f, lpControls->mfGas, lpControls->mfBrake);
             }
+
+            const VecFloat lfDecayFactor = vpu::Min(vpu::GetVecFloat_One() - lpControls->mfGas, vpu::GetVecFloat_One() - lpControls->mfBrake);
+            ApplyNaturalDriftForces(lfTimeStep, lfDriftAngle, lfDecayFactor, lpControls->mfGas, lpControls->mfBrake);
         }
         else
         {
-            ApplyNaturalDriftForces(lvfTimeStep, lvfDriftAngle, lvfOne, lvfGas, lvfBrake);
+            ApplyNaturalDriftForces(lfTimeStep, lfDriftAngle, 1.0f, lpControls->mfGas, lpControls->mfBrake);
         }
+    }
 
-        const f32 lfNaturalDecayFactor = std::min(1.0f - lfGas, 1.0f - lfBrake);
-        const VecFloat lvfNaturalDecayFactor(lfNaturalDecayFactor);
-        ApplyNaturalDriftForces(
-            lvfTimeStep, lvfDriftAngle, lvfNaturalDecayFactor, lvfGas, lvfBrake);
-
-        (void)lfAbsDriftScale;
+    // DWARF VehiclePhysics.cpp:4154; ARTIST expands it in UpdateDriftScale (0x825FAB94..0x825FABC4). The scale grows on the side of
+    // the increment and never beyond the steering.
+    void VehiclePhysics::ApplyDriftScaleInc(const VecFloat lvfDriftScaleInc)
+    {
+        SetDriftScale(vpu::Max(vpu::Min(GetDriftScale() * vpu::Sgn(lvfDriftScaleInc) + vpu::Abs(lvfDriftScaleInc), vpu::Abs(GetSteering())),
+                               vpu::GetVecFloat_Zero())
+                      * vpu::Sgn(lvfDriftScaleInc));
     }
 
     // @0x825D25A0  VehiclePhysics::ApplyDriftYaw (DWARF VehiclePhysics.cpp:4195)
@@ -3273,147 +2818,70 @@ namespace Vehicle
         AddWorldSpaceForce(lImpulse);
     }
 
-    // @0x8261FAB0  VehiclePhysics::ApplyDriftForces
-    //   Dispatches the four drift sub-forces in order. Each is preceded by an elided CheckState debug
-    //   call. ApplyDriftLatForce is gated by mbAllWheelsHaveTraction && mAboveGroundTestResult.mbValid &&
-    //   !mbHandBrake (asm: `_R31[4955] && _R31[1432] && !_R31[4952]`).
-    // SIGNATURE CORRECTED 2026-08-03 (DWARF VehiclePhysics.h:1460). Its two leading f32s and the
-    //   VecFloat dt are UpdateDrift's, forwarded unchanged; only MaintainDriftSpeed is handed the
-    //   speed (0x8261FB00-18: `lvlx v0,r0,&arg_34 ; vspltw v2,v0,0` -- the spilled f3).
+    // @0x8261FAB0 (DWARF VehiclePhysics.cpp:3961).
     void VehiclePhysics::ApplyDriftForces(const BrnPlayerDriverControls* lpControls, f32 lfAbsSteering,
-                                          f32 lfAbsDriftScale, f32 lfSpeedMPS, VecFloat lvfTimeStep)
+                                          f32 lfAbsDriftScale, f32 lfSpeedMPS, const VecFloat lfTimeStep)
     {
-        // DecFIGS supplies the vector-heavy subordinate signatures, and Breaker pins their
-        // register order:
-        //      MaintainDriftSpeed     (const BrnPlayerDriverControls*, Vector3, VecFloat)   :1463
-        //      ApplyDriftLatForce     (VecFloat x6)                                          :1472
-        //      ApplyNaturalDriftForces(VecFloat x5)                                          :1475
-        //    The asm operands are:
-        //      MaintainDriftSpeed  v1 = mTransform.zAxis (this+0x30), v2 = splat(lfSpeedMPS)
-        //      ApplyDriftYaw       v1 = splat(lfAbsSteering),  v2 = splat(lfAbsDriftScale)
-        //      ApplyDriftLatForce  v1 = splat(lfAbsDriftScale), v2 = splat(lfSpeedMPS),
-        //                          v3 = splat(controls->mfSteering), v4 = splat(controls->mfBrake),
-        //                          v5 = splat(controls->mfGas),      v6 = the VecFloat dt
-        const VecFloat lvfSpeed(lfSpeedMPS);
-        const VecFloat lvfAbsSteer(lfAbsSteering);
-        const VecFloat lvfAbsScale(lfAbsDriftScale);
-        MaintainDriftSpeed(lpControls, mTransform.zAxis, lvfSpeed);
-        UpdateDriftScale(lpControls, lfAbsSteering, lfAbsDriftScale, lvfTimeStep);
-        ApplyDriftYaw(lpControls, lvfAbsSteer, lvfAbsScale);
+        CheckState(NULL);
+        MaintainDriftSpeed(lpControls, mTransform.zAxis, lfSpeedMPS);
+        CheckState(NULL);
+        UpdateDriftScale(lpControls, lfAbsSteering, lfAbsDriftScale, lfTimeStep);
+        CheckState(NULL);
+        ApplyDriftYaw(lpControls, lfAbsSteering, lfAbsDriftScale);
+        CheckState(NULL);
 
         if (mbAllWheelsHaveTraction && mAboveGroundTestResult.mbValid && !mbHandBrake)
         {
-            const f32 lfSteering = (lpControls != NULL) ? lpControls->mfSteering : 0.0f;
-            const f32 lfBrake = (lpControls != NULL) ? lpControls->mfBrake : 0.0f;
-            const f32 lfGas = (lpControls != NULL) ? lpControls->mfGas : 0.0f;
-            const VecFloat lvfSteering(lfSteering);
-            const VecFloat lvfBrake(lfBrake);
-            const VecFloat lvfGas(lfGas);
-            ApplyDriftLatForce(lvfAbsScale, lvfSpeed, lvfSteering, lvfBrake, lvfGas, lvfTimeStep);
+            ApplyDriftLatForce(lfAbsDriftScale, lfSpeedMPS, lpControls->mfSteering, lpControls->mfBrake, lpControls->mfGas, lfTimeStep);
         }
+
+        CheckState(NULL);
     }
 
-// [clean] UpdateDrift  @0x8262E200
-    // @0x8262E200  VehiclePhysics::UpdateDrift
-    //   The per-frame drift entry. Refreshes the cached steering direction (normalize(mLinearVelocity)
-    //   into the steering register), runs the drift state machine (UpdateDriftState), then:
-    //     * when drifting: advances TimeDrifting; damps body-Y angular velocity with
-    //       Pow(DriftAngularDamping, 60*dt); damps body-X linear velocity with
-    //       Pow(DriftSidewaysDamping, 60*dt); then applies drift forces when traction permits.
-    //     * when NOT drifting: decrements TimeDrifting and applies the speed-scaled
-    //       VehicleBaseAttribs high-speed yaw damping while off the handbrake.
-    //   Uses the ORIGINAL controls when the drift-override byte is set. The per-phase CheckState debug
-    //   calls are elided.
-    //   The vexptefp/vlogefp + unk_82014AC0..AF0 cascades are compiler-expanded
-    //   rw::math::vpu::Pow calls: Breaker supplies the dataflow, and DecFIGS names both VecFloat
-    //   damping locals plus Pow. They are lowered to source-level std::pow below.
-    void VehiclePhysics::UpdateDrift(const BrnPlayerDriverControls* lpOriginalControls, VecFloat lvfTimeStep)
+    // @0x8262E200 (DWARF VehiclePhysics.cpp:3689).
+    void VehiclePhysics::UpdateDrift(const BrnPlayerDriverControls* lpControls, const VecFloat lfTimeStep)
     {
-        // THE THREE SCALARS, CORRECTED 2026-08-03 FROM THE ASM (0x8262E230-2D8). The committed
-        //    version read three different members and mis-ordered them; every one of the three below
-        //    is an asm-literal load, and each independently confirms the PS3 DWARF's parameter name
-        //    for the slot it lands in:
-        //      f29 = |this[0xFE0].y|  -> |Steering|    (vspltw lane 1 + vandc 0x80000000) lfAbsSteering
-        //      f30 = |this[0x1000].w| -> |DriftScale|  (vspltw lane 3 + vandc)            lfAbsDriftScale
-        //      f31 = sqrt(dot3(mLinearVelocity, mLinearVelocity))                         lfSpeedMPS
-        //            (vmsum3fp128 + vrsqrtefp + two Newton steps, then `vsel` back to 0 when the
-        //             squared magnitude is exactly 0 -- so a stationary car yields 0, not NaN)
-        // RETIRED with them: a write of `dot(normalize(v), zAxis)` into
-        //    mvSpare_...DriftScale.x. This function writes NOTHING to the object before the call --
-        //    0x8262E230..0x8262E2D8 are all stack stores. That write was invented.
-        const f32 lfAbsSteering   = std::fabs(mvSteeringAngle_Steering_PrevSteering_DriftGasLetOffAmount.mV.y);
-        const f32 lfAbsDriftScale = std::fabs(mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.mV.w);
+        const f32 lfAbsSteering = vpu::Abs(GetSteering());
+        const f32 lfAbsDriftScale = vpu::Abs(GetDriftScale());
+        const f32 lfSpeedMPS = vpu::Magnitude(mLinearVelocity);
 
-        const f32 lfSpeedSq  = vpu::Dot(mLinearVelocity, mLinearVelocity);
-        const f32 lfSpeedMPS = (lfSpeedSq != 0.0f) ? std::sqrt(lfSpeedSq) : 0.0f;
-
-        UpdateDriftState(lpOriginalControls, lfAbsSteering, lfAbsDriftScale, lfSpeedMPS, lvfTimeStep);
+        CheckState(NULL);
+        UpdateDriftState(lpControls, lfAbsSteering, lfAbsDriftScale, lfSpeedMPS, lfTimeStep);
+        CheckState(NULL);
 
         if (mu8DriftState != eDriftState_None)
         {
-            // 0x8262E31C-3C: TimeDrifting (+0x1010 .z) += dt, before any of the force work. This is
-            // the second real consumer of the VecFloat the tree had dropped.
-            mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z += lvfTimeStep.mV.x;
+            VecFloat lvfDriftSidewaysDamping;
+            VecFloat lvfDriftAngularDamping;
 
-            // Breaker 0x8262E344..0x8262E520: the first vlogefp/vexptefp polynomial is the
-            // inlined rw::math::vpu::Pow(GetDriftAngularDamping(), 60*dt), followed by
-            //   angularVelocity -= transform.Y * dot(transform.Y, angularVelocity) * factor.
-            // DecFIGS names the source local `VecFloat lvfDriftAngularDamping` and the Pow call.
-            // Its VecFloat is genuine declaration shape, while the damping getter's one scalar
-            // attrib lane and 60*dt are uniform splats; spelling the equivalent lane operation as
-            // scalar std::pow on PC avoids reproducing the PPC compiler's approximation tables.
-            static const f32 KF_DRIFT_DAMP_BLEND_RATE = 60.0f;   // kDamp_BlendRate
-            const f32 lfDampExponent = KF_DRIFT_DAMP_BLEND_RATE * lvfTimeStep.mV.x;
-            const f32 lfAngularDamping = static_cast<f32>(std::pow(
-                mpAttribs->mDriftAttribs
-                    .mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.mV.x,
-                lfDampExponent));
-            const Vector3& lvUp = mTransform.yAxis;
-            const f32 lfYawRate = vpu::Dot(lvUp, mAngularVelocity);
-            mAngularVelocity = mAngularVelocity - lvUp * (lfYawRate * lfAngularDamping);
+            IncPackedTimeDrifting(lfTimeStep);
+            CheckState(NULL);
 
-            // Breaker 0x8262E528..0x8262E6BC: the second identical Pow implementation consumes
-            // GetDriftSidewaysDamping(), then removes that fraction of the linear-velocity
-            // component along transform X. DecFIGS names this genuine source local
-            // `VecFloat lvfDriftSidewaysDamping`; again every lane is a scalar splat here.
-            const f32 lfSidewaysDamping = static_cast<f32>(std::pow(
-                mpAttribs->mDriftAttribs
-                    .mvNaturalYawTorque_NaturalYawTorqueCutOffAngle_TorqueKickFromGasLetOff_DriftSidewaysDamping.mV.w,
-                lfDampExponent));
-            const Vector3& lvRight = mTransform.xAxis;
-            const f32 lfSidewaysSpeed = vpu::Dot(lvRight, mLinearVelocity);
-            mLinearVelocity = mLinearVelocity - lvRight * (lfSidewaysSpeed * lfSidewaysDamping);
+            lvfDriftAngularDamping = vpu::Pow(mpAttribs->mDriftAttribs.GetDriftAngularDamping(), KVF_60_HTZ * lfTimeStep);
+            mAngularVelocity -= mTransform.yAxis * (lvfDriftAngularDamping * vpu::Dot(mAngularVelocity, mTransform.yAxis));
+            CheckState(NULL);
+
+            lvfDriftSidewaysDamping = vpu::Pow(mpAttribs->mDriftAttribs.GetDriftSidewaysDamping(), KVF_60_HTZ * lfTimeStep);
+            mLinearVelocity -= mTransform.xAxis * (lvfDriftSidewaysDamping * vpu::Dot(mLinearVelocity, mTransform.xAxis));
+            CheckState(NULL);
 
             if (mbAllWheelsHaveTraction)
-                ApplyDriftForces(lpOriginalControls, lfAbsSteering, lfAbsDriftScale, lfSpeedMPS, lvfTimeStep);
+            {
+                CheckState(NULL);
+                ApplyDriftForces(lpControls, lfAbsSteering, lfAbsDriftScale, lfSpeedMPS, lfTimeStep);
+                CheckState(NULL);
+            }
         }
         else
         {
-            // 0x8262E708..0x8262E72C: IncPackedTimeDrifting(-lfTimeStep). The xor with the
-            // sign-bit splat negates the incoming VecFloat, then vrlimi writes only lane .z.
-            mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.mV.z
-                -= lvfTimeStep.mV.x;
+            IncPackedTimeDrifting(-lfTimeStep);
 
-            // 0x8262E72C..0x8262E824: above LowSpeedDrivingMPH, remove a progressively larger
-            // component of angular velocity about the body Y axis. The damping reaches the
-            // HighSpeedAngularDamping value at MaxSpeed and is capped there. These are the exact
-            // +0x90.y, +0x70.z and +0xA0.z VehicleBaseAttribs lanes loaded by the assembly.
-            const VehicleAttribs::VehicleBaseAttribs& lrBase = mpAttribs->mBaseAttribs;
-            const f32 lfLowSpeedMPH =
-                lrBase.mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.mV.y;
-            if (mfSpeedMPH.mV.x > lfLowSpeedMPH && !mbHandBrake)
+            if (mfSpeedMPH > mpAttribs->mBaseAttribs.GetLowSpeedDrivingMPH() && !mbHandBrake)
             {
-                const f32 lfMaxSpeedMPH =
-                    lrBase.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.z;
-                const f32 lfHighSpeedAngularDamping =
-                    lrBase.mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.mV.z;
-                const f32 lfDampeningFactor = std::min(
-                    (mfSpeedMPH.mV.x - lfLowSpeedMPH) / (lfMaxSpeedMPH - lfLowSpeedMPH),
-                    1.0f);
-                const Vector3& lvUp = mTransform.yAxis;
-                const f32 lfYawRate = vpu::Dot(lvUp, mAngularVelocity);
-                mAngularVelocity = mAngularVelocity
-                    - lvUp * (lfYawRate * lfHighSpeedAngularDamping * lfDampeningFactor);
+                const f32 lfDampeningFactor = vpu::Min<f32>((mfSpeedMPH - mpAttribs->mBaseAttribs.GetLowSpeedDrivingMPH())
+                                                            / (mpAttribs->mBaseAttribs.GetMaxSpeed() - mpAttribs->mBaseAttribs.GetLowSpeedDrivingMPH()), 1.0f);
+                mAngularVelocity -= mTransform.yAxis * vpu::Dot(mTransform.yAxis, mAngularVelocity)
+                                    * (mpAttribs->mBaseAttribs.GetHighSpeedAngularDamping() * lfDampeningFactor);
             }
         }
     }
@@ -4372,123 +3840,40 @@ namespace Vehicle
     AddWorldSpaceImpulse(lLinearImpulse);
     AddWorldSpaceAngularImpulse(lAngularImpulse);
     }
-// [clean] ApplyWallContactImpulse  @ FLAGS: none -- both floats are IMAGE-READ (flt_82097F40 == 0.65 is the
-// gate, flt_82004C68 == 0.70 the scale) and the whole 0x825FEA18..0x825FEBA4 span is transcribed
-// instruction for instruction; see the 2026-09-05 re-audit note below.
-    // @0x825FEA18  BrnPhysics::Vehicle::VehiclePhysics::ApplyWallContactImpulse
-    //
-    // ⭐⭐ THE `[partial]` MARKER AND ITS "flagged-inert projection" WERE STALE (momentum wave,
-    // 2026-09-05) -- SEVENTH "a file's own comment is the regression" this campaign. The banner
-    // claimed "the per-axis VMX tangential-projection magnitude ... is not store-faithfully
-    // recoverable" and "the un-homed projection permute vector stays inert", while the body ten
-    // lines below already carried the permute DECODED (the note on lvBodyContactPosition names
-    // unk_82CDA350's control bytes and shows the .w lane is a duplicate of .x that no consumer
-    // reads). The whole function was re-read off the asm this wave and there is nothing structural
-    // left in it:
-    //   0x825FEA5C/6C  ++mi8NumWorldCollisions (+0x1353)              -- lbz/addi/stb
-    //   0x825FEA80/88  ++miNumCollisions (+0x1354)                    -- lwz/addi/stw
-    //   0x825FEA70/74  vrlimi128 mask 1 -> +0x1070 lane .w = 0
-    //   0x825FEA78/8C  v126 = impulse * 0.5 * 0.5                     -- two vcfsx(vspltisw 1,1)
-    //   0x825FEACC     r30 = this + 0x10                              -- the ExternalPhysicsBody base
-    //   0x825FEAC8/D0  delta = contactPos - mTransform.wAxis (+0x40)
-    //   0x825FEAD8/E8/EC   the three rotation rows +0x20 (Up) / +0x30 (At) / +0x10 (Right)
-    //   0x825FEB04/0C/14   three vmsum3fp128 == dot3(row, delta)
-    //   0x825FEB30/34  vperm(unk_82CDA350) + vrlimi mask 2 -> {R.d, U.d, At.d, R.d}
-    //   0x825FEB2C     vcmpgtfp. v10(=splat flt_82097F40), v11(=splat dir.y)   -- the ONLY gate
-    //   0x825FEB44     beq -> loc_825FEB8C  (skip the whole block when NOT (K > dir.y))
-    //   0x825FEB4C/54  vrlimi128 mask 4 -> BOTH the body contact position's .y AND v126's .y = 0
-    //   0x825FEB7C/80/84   pos * splat(flt_82004C68), vrlimi mask 2 -> keep only the .z lane
-    //   0x825FEB98/9C  li r5,1 (BODY_SPACE position) / r4 = the forwarded impulse space
-    //   0x825FEBA4..C4 GetImpulsesFromLocalImpulse -> AddWorldSpaceImpulse + AddWorldSpaceAngularImpulse
-    // BOTH constants are now IMAGE-READ rather than "inline literals": x360rd 0x82097F40 ==
-    // 0x3F266666 == 0.649999976 and 0x82004C68 == 0x3F333333 == 0.699999988. And the asm has NO
-    // else-arm -- `beq` jumps straight to the call -- so KF_WALL_RESTITUTION_LOW below is
-    // genuinely dead on the console too, not a missing branch.
-    //   ++mi8NumWorldCollisions(+0x1353) ; ++miNumCollisions(+0x1354) ; zero +0x1070 lane .w.
-    //   (asserts the contact position is WORLD_SPACE -- debug guard, elided.)
-    //   The contact impulse is pre-scaled by 0.25 (vcfsx(1,1)=0.5 applied twice: v126 = imp*0.5*0.5).
-    //   "Closing speed" = the SECOND VMX argument's (lvContactNormal, spilled at &a23) .y lane directly
-    //   (0x825FEAB4-C0: `lvx128 v11,&a23 ; vspltw v11,v11,1 ; vcmpgtfp. v11,0.65,v11`) -- the function
-    //   never loads mLinearVelocity (+0x50), so this is NOT dot(velocity, normal); the tangential
-    //   restitution is then 0.70 when 0.65 > argY (i.e. argY < 0.65), else 0.65 (both INLINE literals
-    //   0.64999998 / 0.69999999). The tangential component is scaled by the chosen restitution, then
-    //   GetImpulsesFromLocalImpulse + AddWorldSpace{,Angular}Impulse banks it.
-    //
-    // FIDELITY: CLEAN. Every store, gate and constant above is asm- or image-attested; the only
-    // deliberate divergence is the .w lane of lvBodyContactPosition (0 here, R.d on the console),
-    // which the note at that line proves no consumer reads.
-    // ⚠️ WHAT THIS RE-AUDIT CANNOT SAY: it does not make the WALL RESPONSE 1:1 end to end. It says
-    // this function is a faithful transcription of 0x825FEA18. The magnitude that ARRIVES here is
-    // decided upstream (ApplyCarWorldImpulse -> ApplySensorImpulse -> the sensor's pass-on), and
-    // that supply is where any remaining "the car stops too fast" would have to live.
-    void VehiclePhysics::ApplyWallContactImpulse(Vector3 lvLocalImpulse,
-                                                 rw::physics::InputSpace leImpulseSpace,
-                                                 Vector3 lvWorldImpulseDirection,
-                                                 Vector3 lvContactPosition,
-                                                 rw::physics::InputSpace lePositionSpace)
+    // @0x825FEA18 (DWARF VehiclePhysics.cpp:6845). A quarter of the wall's impulse; against a mostly upright wall it acts at the
+    // height of the centre of mass and nearer the middle of the car, so that it neither lifts nor tips it.
+    void VehiclePhysics::ApplyWallContactImpulse(Vector3 lImpulse, rw::physics::InputSpace leImpulseSpace,
+                                                 Vector3 lWorldImpulseDirection, Vector3 lContactPosition,
+                                                 rw::physics::InputSpace leContactPositionSpace)
     {
-    // 0x825FEA5C..0x825FEA7C: the world-collision count and the .w lane (vrlimi128 mask 1) zeroed =
-    // DWARF's header-inline RecordWorldCollision (BrnPhysicsUnity2.cpp _compile :18732), then miNumCollisions.
-    RecordWorldCollision();
-    ++miNumCollisions;         // +0x1354 (0x825FEA80..0x825FEA88)
+        Vector3 lLinearImpulse;
+        Vector3 lAngularImpulse;
+        Vector3 lHackedLocalDirection;
 
-    // SPEED-DEPENDENT tangential restitution (inline literals).
-    static const f32 KF_WALL_RESTITUTION_LOW  = 0.64999998f;   // 0.65 -- normal closing speed
-    static const f32 KF_WALL_RESTITUTION_HIGH = 0.69999999f;   // 0.70 -- closing speed > 0.65
-    static const f32 KF_WALL_CLOSING_SPEED_THRESHOLD = 0.64999998f;   // the 0.65 compare splat
+        RecordWorldCollision();
+        ++miNumCollisions;
 
-    // "closing speed" IS the world-impulse-direction y lane (0x825FEAB4-C0), NOT a dot
-    // product against mLinearVelocity -- the function never loads +0x50.
-    const f32 lfClosingSpeed = lvWorldImpulseDirection.mV.y;
+        Vector3 lFriggedImpulse = lImpulse * vpu::GetVecFloat_Half() * vpu::GetVecFloat_Half();
+        Vector3 lLocalPosition;
 
-    const bool lbLowDirectionY = lfClosingSpeed < KF_WALL_CLOSING_SPEED_THRESHOLD;
+        CGS_ASSERT_AT(leContactPositionSpace == rw::physics::WORLD_SPACE, "leContactPositionSpace == rw::physics::WORLD_SPACE",
+                      CGS_ARTIST_SURFACE_FILE, 6862);
 
-    // Breaker 0x825FEAC8-0x825FEB38 converts the WORLD contact position to BODY coordinates before
-    // calling the base impulse kernel with the literal BODY_SPACE tag.
-    const Vector3 lvDelta(Vector4( lvContactPosition.mV.x - mTransform.Pos().mV.x,
-                           lvContactPosition.mV.y - mTransform.Pos().mV.y,
-                           lvContactPosition.mV.z - mTransform.Pos().mV.z,
-                           0.0f ).mV);
-    // .w lane: the console's vperm control (unk_82CDA350 = 00010203 14151617 00010203 00010203,
-    // image-read by the physics11 audit) makes the body position {R.d, U.d, At.d, R.d} -- its .w
-    // is a DUPLICATE of lane x. Verified consumed-nowhere (2026-08-24, showtime wave):
-    // GetImpulsesFromLocalImpulse receives this with the literal BODY_SPACE tag below, and the
-    // BODY_SPACE arm is RotateToWorld = xAxis*p.x + yAxis*p.y + zAxis*p.z -- the .w lane never
-    // enters the arithmetic. The 0.0 here is observably identical to the console's R.d.
-    Vector3 lvBodyContactPosition(Vector4( static_cast<f32>(vpu::Dot(mTransform.Right(), lvDelta)),
-                                   static_cast<f32>(vpu::Dot(mTransform.Up(), lvDelta)),
-                                   static_cast<f32>(vpu::Dot(mTransform.At(), lvDelta)),
-                                   0.0f ).mV);
+        lLocalPosition = lContactPosition - mTransform.wAxis;
+        lLocalPosition.Set(vpu::Dot(mTransform.xAxis, lLocalPosition), vpu::Dot(mTransform.yAxis, lLocalPosition),
+                           vpu::Dot(mTransform.zAxis, lLocalPosition));
 
-    // v126 is the incoming impulse multiplied by 0.5 twice.  Only the conditional lane operations
-    // at 0x825FEB48-0x825FEB88 modify it further: clear Y, clear contact Y, and scale contact Z.
-    static const f32 KF_WALL_IMPULSE_PRESCALE = 0.25f;   // vcfsx(1,1)=0.5 applied twice
-    Vector3 lvScaledImpulse(Vector4( lvLocalImpulse.mV.x * KF_WALL_IMPULSE_PRESCALE,
-                                lvLocalImpulse.mV.y * KF_WALL_IMPULSE_PRESCALE,
-                                lvLocalImpulse.mV.z * KF_WALL_IMPULSE_PRESCALE,
-                                0.0f ).mV);
-    if (lbLowDirectionY)
-    {
-        lvScaledImpulse.mV.y = 0.0f;             // vrlimi128 mask 4
-        lvBodyContactPosition.mV.y = 0.0f;       // vrlimi128 mask 4
-        lvBodyContactPosition.mV.z *= KF_WALL_RESTITUTION_HIGH; // vrlimi128 mask 2
-    }
+        if (lWorldImpulseDirection.GetY() < 0.65f)
+        {
+            lFriggedImpulse.SetY(vpu::GetVecFloat_Zero());
+            lLocalPosition.SetY(vpu::GetVecFloat_Zero());
+            lLocalPosition.GetZ() *= 0.7f;
+        }
 
-    Vector3 lvJ;
-    Vector3 lvAngularJ;
-    // 0x825FEB98-0x825FEBA4: `li r5,1` (BODY_SPACE for the position) and `mr r4,r29` where r29
-    // was `mr r29,r4` at entry -- the impulse space is forwarded, the position space is a literal.
-    GetImpulsesFromLocalImpulse(lvScaledImpulse, leImpulseSpace,
-                                lvBodyContactPosition, rw::physics::BODY_SPACE, &lvJ, &lvAngularJ);
-
-    AddWorldSpaceImpulse(lvJ);
-    AddWorldSpaceAngularImpulse(lvAngularJ);
-    // r5 was `lbContactPositionNotWorldSpace` (a bool) here. VehicleRigidBody::ApplyImpulseToVehicle
-    // @0x8260E090 loads it as `lwz r5, 0x50(r11)` == ImpulseParams::mePositionSpace, an
-    // rw::physics::InputSpace, and the same r5 feeds ApplyCrashedContactImpulse and
-    // ApplyCarContactImpulse on the sibling branches -- so it is the POSITION SPACE, not a bool.
-    // The body only asserts on it (debug guard elided).
-    (void)lePositionSpace;
+        GetImpulsesFromLocalImpulse(lFriggedImpulse, leImpulseSpace, lLocalPosition, rw::physics::BODY_SPACE,
+                                    &lLinearImpulse, &lAngularImpulse);
+        AddWorldSpaceImpulse(lLinearImpulse);
+        AddWorldSpaceAngularImpulse(lAngularImpulse);
     }
 
     // @0x825D4E00  VehiclePhysics::ApplyShowtimeContactImpulse (DWARF VehiclePhysics.cpp:7014)
@@ -4578,80 +3963,33 @@ namespace Vehicle
         return 0;
     }
 
-// [clean] AddShunt  @0x825FC630
-    // @0x825FC630  BrnPhysics::Vehicle::VehiclePhysics::AddShunt
-    //   __fastcall with THREE VMX128 args the pseudocode drops (v1=magnitude,
-    //   v2=world direction, v3=speed-increase-to-quit) alongside the char li8RaceCarId.
-    //   Gate: if the shunt is already active (mDirectionPlusDesiredSpeed.w (+0x1130 lane3) > 0 AND
-    //   mv4_Life..x (+0x1140 lane0 = Life) > 0) AND the existing Life (lane0) > 1.0, do NOT overwrite
-    //   (the existing, stronger shunt wins). Otherwise (re)arm (0x825FC6C4-73C):
-    //     direction (+0x1130 xyz) = lvWorldDirection ARGUMENT v2 verbatim (NOT a computed
-    //       perpendicular/normalize -- `vmr v11,v2 ; vrlimi128 v11,v10,1,0` only re-inserts the OLD
-    //       .w lane into v11, xyz stay the raw v2 argument).
-    //     desiredSpeed (+0x1130 .w) = min(dot3(v2, mLinearVelocity - mUpAxis*dot(mUpAxis,mLinearVelocity))
-    //       + lfMagnitude, unk_82FB8B30 ceiling)   [strips the UP component off velocity, dots
-    //       the STRIPPED velocity against the direction ARGUMENT v2, not a self-derived direction]
-    //     +0x1140 .y = lfSpeedIncreaseToQuit ARGUMENT v3 (vrlimi128 mask4);
-    //       +0x1140 .x = unk_82FB90A0 life seed (vrlimi128 mask8).
-    //     mi8LastAttackersRaceCarIndex(+0x13E0) = li8RaceCarId.
-    //
-    // The gating, verbatim direction store, desired-speed dot/clamp, speed-increase-to-quit
-    // store, life seed, attacker id, and zero return all follow Breaker.
-    s8 VehiclePhysics::AddShunt(VecFloat lvfMagnitude, Vector3 lvWorldDirection,
-                                VecFloat lvfSpeedIncreaseToQuit, s8 li8RaceCarId)
+    // @0x825FC630 (DWARF VehiclePhysics.cpp:5834). A fresh enough shunt is not replaced; otherwise the car is pushed along the
+    // world direction up to its own ground speed in that direction plus the magnitude.
+    s8 VehiclePhysics::AddShunt(const VecFloat lvfMagnitude, const Vector3 lWorldDirection,
+                                const VecFloat lvfSpeedIncreaseToQuit, s8 li8AttackerIndex)
     {
-    static const f32 KF_SHUNT_ACTIVE_QUIT_THRESHOLD = 1.0f;   // inline vcfsx(1,0)=1.0 compare
-    const f32 lfMagnitude = lvfMagnitude.mV.x;
-    const f32 lfSpeedIncreaseToQuit = lvfSpeedIncreaseToQuit.mV.x;
-
-    const f32 lfExistingDesiredSpeed = mShuntEffect.mDirectionPlusDesiredSpeed.GetPlus();   // +0x1130 .w
-    const f32 lfExistingLife         = mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x;          // +0x1140 .x
-
-    bool lbActive = (lfExistingDesiredSpeed > 0.0f) && (lfExistingLife > 0.0f);
-    if (lbActive)
-    {
-        // an already-active, sufficiently-strong shunt is not overwritten
-        if (lfExistingLife > KF_SHUNT_ACTIVE_QUIT_THRESHOLD)
+        if (mShuntEffect.IsActive() && mShuntEffect.GetLife() > vpu::GetVecFloat_One())
+        {
             return 0;
-    }
+        }
 
-    // ---- (re)arm ----
+        VecFloat lvfDesiredSpeedInSlamDirection;
+        Vector3 lGroundVelocity;
+        Vector3 lLocalDirection;
 
-    // Strip the UP-axis component off the linear velocity (this+0x20 == base+0x10 == the SECOND
-    // row of mTransform, NOT the direction argument):
-    //     velocity-minus-up = mLinearVelocity - up * dot(up, mLinearVelocity)
-    const Vector3& lvUp = mTransform.yAxis;
-    const f32 lfUpDot = lvUp.mV.x * mLinearVelocity.mV.x + lvUp.mV.y * mLinearVelocity.mV.y + lvUp.mV.z * mLinearVelocity.mV.z;
-    const Vector3 lvVelMinusUp(Vector4( mLinearVelocity.mV.x - lvUp.mV.x * lfUpDot,
-                                mLinearVelocity.mV.y - lvUp.mV.y * lfUpDot,
-                                mLinearVelocity.mV.z - lvUp.mV.z * lfUpDot,
-                                0.0f ).mV);
+        lGroundVelocity = mLinearVelocity;
+        lGroundVelocity -= mTransform.yAxis * vpu::Dot(mTransform.yAxis, lGroundVelocity);
+        lvfDesiredSpeedInSlamDirection = vpu::Dot(lWorldDirection, lGroundVelocity) + lvfMagnitude;
+        lvfDesiredSpeedInSlamDirection = vpu::Min(lvfDesiredSpeedInSlamDirection, KVF_MAX_SPEED_WHEN_SHUNTED);
 
-    // desiredSpeed = min(dot3(direction argument, velocity-minus-up) + speedIncrease, ceiling).
-    const f32 lfDot = lvWorldDirection.mV.x * lvVelMinusUp.mV.x + lvWorldDirection.mV.y * lvVelMinusUp.mV.y
-                     + lvWorldDirection.mV.z * lvVelMinusUp.mV.z;
-    f32 lfDesiredSpeed = lfDot + lfMagnitude;
-    // plain min, matching the asm's unconditional `vminfp v0, v0, v12`. The `!= 0.0f` guard is gone
-    // with the flagged zero it was protecting against.
-    if (lfDesiredSpeed > KVF_MAX_SPEED_WHEN_SHUNTED.mV.x)
-        lfDesiredSpeed = KVF_MAX_SPEED_WHEN_SHUNTED.mV.x;
+        mShuntEffect.mDirectionPlusDesiredSpeed.SetVector3(lWorldDirection);
+        mShuntEffect.mDirectionPlusDesiredSpeed.SetPlus(lvfDesiredSpeedInSlamDirection);
+        mShuntEffect.SetSpeedIncreaseToQuit(lvfSpeedIncreaseToQuit);
+        mShuntEffect.SetLife(KVF_MAX_SHUNT_LIFE);
 
-    // store the direction ARGUMENT verbatim + desired speed into mDirectionPlusDesiredSpeed (+0x1130).
-    mShuntEffect.mDirectionPlusDesiredSpeed.SetVector3(lvWorldDirection);
-    mShuntEffect.mDirectionPlusDesiredSpeed.SetPlus(lfDesiredSpeed);
+        mi8LastAttackersRaceCarIndex = li8AttackerIndex;
 
-    // +0x1140 .y = the speed-increase-to-quit argument; .x = the life seed.
-    // THE SHUNT SYSTEM WAS DEAD ON ARRIVAL. This lane seeds mv4_Life_SpeedIncreaseToQuit.x, and
-    //   the very first thing AddShunt does on the next call is test that Life lane `> 0` (asm
-    //   0x825FC644-4C, `vspltw v13,v13,3 ; vcmpgtfp. v13, v0`). Seeded with 0 the test could never
-    //   pass, so EVERY shunt was born already expired -- an unguarded assignment of a placeholder
-    //   zero straight into the field that gates the whole AI shunt behaviour.
-    //   unk_82FB90A0 <- flt_82001D9C (2.0), static-init splat @0x82C5CB00.
-    mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x = KVF_MAX_SHUNT_LIFE.mV.x;
-    mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.y = lfSpeedIncreaseToQuit;
-
-    mi8LastAttackersRaceCarIndex = li8RaceCarId;   // +0x13E0
-    return 0; // 0x825FC73C
+        return 0;
     }
 
     const f32 KF_MIN_SLAM_LIFE = -10.0f;   // :5932  0x8208FB24
@@ -4696,128 +4034,31 @@ namespace Vehicle
         }
     }
 
-// [clean] SetCrashing  @ FLAGS: none -- the whole 0x825FD088..0x825FD1FC span is transcribed store for
-// store; there is NO "weight-vector recompute" and nothing reads mpAttribs+0x280 here (see the
-// 2026-09-05 re-audit note below).
-    // @0x825FD088  BrnPhysics::Vehicle::VehiclePhysics::SetCrashing  (virtual override)
-    //
-    // ⭐⭐ THE `[partial]` MARKER WAS STALE, AND ITS DESCRIPTION OF THE TAIL WAS WRONG (momentum
-    // wave, 2026-09-05). It said the function ends by "recomputing a contact/weight vector from
-    // mpAttribs+0x280 (vspltw .w) and the body axes (+0x30 columns)". The tail reads mpAttribs
-    // **+0x30**, not +0x280, and +0x30 is mCrashExtraVelocityFactors (VehicleAttribs.h carries the
-    // static_assert). There are no body-axis columns anywhere in the block. Decoded operand for
-    // operand (the classic-`vmaddfp` rule: printed D,A,B,C == D = A*C + B):
-    //   0x825FD164/6C  r9 = mpAttribs (+0x720) ; v0 = *(mpAttribs+0x30) == the four factors
-    //   0x825FD174/78/90   v8 = splat(f.x)  v10 = splat(f.z)  v12 = splat(f.y)
-    //   0x825FD188/A0/A8   v9 = splat(w.x)  v13 = splat(w.y)  v11 = splat(w.z)   (w == +0x60 omega)
-    //   0x825FD1A4  vmaddfp v0, v9, v0, v8    -> omega.x*f.x + omega   ; vrlimi mask 8 keeps lane .x
-    //   0x825FD1BC  vmaddfp v0, v13, v0, v12  -> omega.y*f.y + omega   ; vrlimi mask 4 keeps lane .y
-    //   0x825FD1D0  vmaddfp v0, v11, v0, v10  -> omega.z*f.z + omega   ; vrlimi mask 2 keeps lane .z
-    //   0x825FD1E4/E8   v0 = mLinearVelocity with lane .y replaced by v7 (== vspltisw 0)
-    //   0x825FD1F4/F8   v13 = splat(f.w) ; vmaddfp v0, v0, v12, v13 -> vWithZeroY*f.w + v
-    //   0x825FD1FC  stvx128 -> +0x50            (so x,z scale by 1+f.w and y is preserved)
-    // ⇒ the committed five lines below ARE the console's arithmetic, and the `[partial]` was
-    //   costing every reader a phantom missing block. (Eighth "a file's own comment is the
-    //   regression" this campaign -- see the sibling retirement on ApplyWallContactImpulse.)
-    // ⛔ AND IT SETTLES A CAMPAIGN QUESTION: the three ANGULAR factors are named
-    //   CrashExtraPitch/Yaw/RollVelocityFactor (VehicleAttribs.cpp:837-839) and read 0/0.3/0.3 on
-    //   the Cavalry -- but the console MULTIPLIES the EXISTING omega by them. Measured at crash
-    //   entry (run mom_B1) omega is ~(0.004, 0.001, -0.018) rad/s, so 1.3x of it is still ~0.
-    //   **The "crash extra roll" is NOT a barrel-roll seed on the console either**; only the .w
-    //   LINEAR factor does visible work (the exact 1.3x on x/z the [dv] witness banked three times).
-    //   Zeroes selected lanes of the drift/boost SIMD bank (vrlimi128 mask convention 8=.x,4=.y,2=.z,
-    //   1=.w, cross-validated against ApplyBoostKickForce/UpdateBoost in this TU): +0x1000 mask1 ->
-    //   .w=DriftScale=0 ; +0x1010 mask2 -> .z=TimeDrifting=0 ; +0x1020 mask8 -> .x=DesiredDriftAngleScale=0 ;
-    //   +0x1030 mask8 -> .x=LatDriftForceFactor=1.0, then mask1 -> .w=CurrentDriftAngle=0 ;
-    //   +0x1040 mask8 -> .x=SideForceMag=0 (pre-base-call). Clears mu8DriftState: *(this+4946)=0
-    //   (mu8DriftState +0x1352). Sets the slam marker mDriftFlags(+0x10F4) = -1 (stb -1). Chains to
-    //   SimpleVehiclePhysics::SetCrashing() (sets mbIsCrashing +0x710, rebuilds wheel reciprocal mass).
-    //   POST-base-call: +0x1040 mask4 -> .y=TimeBoosting=0 (0x825FD158-160, a SECOND +0x1040 write the
-    //   committed body previously omitted). Then *(this+4958)=0 (+0x135E byte, mbOverrideSteering)
-    //   and the four crash-extra-velocity factors are applied (see the decode above).
-    //
-    // FIDELITY: CLEAN. Every store in 0x825FD088..0x825FD1FC has a counterpart below, and the last
-    // silent-zero in the function is RECOVERED this wave rather than assumed:
-    //   unk_83018040 (loaded at 0x825FD134, multiplied by mNormLinearVelocityMag.w into the
-    //   SpeedOnLastCrashMPH lane) is a .data splat -- 0 in the image BY DEFINITION. findinit.py
-    //   gives it exactly two sites: the reader here and a CRT thunk at 0x82C6D180, which decodes
-    //   `lis r11,0x8302 / addi r11,r11,-0x7F50 (== 0x830180B0) / lvx v0 / vspltw v0,v0,0 /
-    //    addi r11,...,-0x7FC0 (== 0x83018040) / stvx v0` -- a splat of the scalar at 0x830180B0.
-    //   That scalar is ITSELF dyn-init, by the thunk at 0x82C6D0C0:
-    //     lfs f0, 0x1C98(0x8200)  == flt_82001C98 == 1.0        (image-read)
-    //     lfs f13, 0x1928(0x82F3) == flt_82F31928 == 0.44703999 (image-read, the MPH->MPS constant)
-    //     fdivs f0, f0, f13 ; stfs f0, 0x830180B0
-    //   i.e. 1.0 / 0.44703999 == 2.2369363 == KF_MPS_TO_MPH_VEHICLEPHYSICS. The value the body uses was right;
-    //   it is now DERIVED instead of inferred, and the same 0x82F31928 is the third independent
-    //   confirmation of the MPH<->MPS pair this campaign has banked.
+    // @0x825FD088 (DWARF VehiclePhysics.cpp:6371). Leaves the drift, records the speed of the crash and adds the per-car extra spin
+    // and horizontal speed.
     void VehiclePhysics::SetCrashing()
     {
-    mu8DriftState = eDriftState_None;
+        Vector3 lAdditionalLinVel;
 
-    // zero the drift/boost bank lanes the asm clears (named-member lane writes where pinned)
-    mvSpare_MaintainedSpeed_NeutralControlTime_DriftScale.SetW(rw::math::vpu::GetVecFloat_Zero());                 // +0x1000 mask1 -> .w
-    mvTimeToReachTargetDriftSlipRecip_StartSlip_TimeDrifting_BrakeScale.SetZ(rw::math::vpu::GetVecFloat_Zero());    // +0x1010 mask2 -> .z
-    mvDesiredDriftAngleScale_CappedDriftScale_DesiredDriftSlip_TimeInFrictionState.SetX(rw::math::vpu::GetVecFloat_Zero()); // +0x1020 mask8 -> .x
-    mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetX(rw::math::vpu::GetVecFloat_One()); // +0x1030 mask8 -> .x = 1.0
-    mvLatDriftForceFactor_DriftPushTime_MaxSteeringAngle_CurrentDriftAngle.SetW(rw::math::vpu::GetVecFloat_Zero()); // +0x1030 mask1 -> .w = 0
-    mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetX(rw::math::vpu::GetVecFloat_Zero()); // +0x1040 mask8 -> .x
-    mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetZ(rw::math::vpu::GetVecFloat_Zero());            // +0xEF0 mask2
+        ExitDrift();
+        SimpleVehiclePhysics::SetCrashing();
 
-    // slam marker: mDriftFlags = -1
-    mDriftFlags.mu8DriftFlags = static_cast<u8>(0xFFu);   // stb -1 (0x10F4)
+        SetSpeedOnLastCrashMPH(GetLinearVelocityMagnitude() * CgsCore::KVF_MPS_TO_MPH);
+        SetTimeBoosting(vpu::GetVecFloat_Zero());
+        mbOverrideSteering = false;
 
-    // Chain to the base crash arm: latch the crash and match all wheel angular velocities to v/r.
-    SimpleVehiclePhysics::SetCrashing();
+        const Vector3 lAdditionalAngVelocity = mpAttribs->mBaseAttribs.GetCrashExtraAngularVelocityFactor();
+        const VecFloat lAdditionalPitchVelocity = mAngularVelocity.GetX() * lAdditionalAngVelocity.GetX();
+        const VecFloat lAdditionalYawVelocity = mAngularVelocity.GetY() * lAdditionalAngVelocity.GetY();
+        const VecFloat lAdditionalRollVelocity = mAngularVelocity.GetZ() * lAdditionalAngVelocity.GetZ();
 
-    // Snapshot the current speed in MPH into the first crash-state lane.
-    mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetX(mNormLinearVelocityMag.GetPlus() * CgsCore::KVF_MPS_TO_MPH);
+        mAngularVelocity.GetX() += lAdditionalPitchVelocity;
+        mAngularVelocity.GetY() += lAdditionalYawVelocity;
+        mAngularVelocity.GetZ() += lAdditionalRollVelocity;
 
-    // second +0x1040 write, AFTER the base-class chain (0x825FD158-160): mask4 -> .y = TimeBoosting = 0.
-    mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.y = 0.0f; // +0x1040 mask4 -> .y
-
-    mbOverrideSteering = false;
-
-    // 0x825FD164..0x825FD1FC: apply the four packed crash-extra-velocity factors.  The first
-    // three scale the corresponding angular-velocity components; the fourth scales horizontal
-    // linear velocity while deliberately preserving Y.
-    //
-    // ⭐⭐⭐ THIS BLOCK IS THE ANSWER TO "THE CAR CHANGES SPEED ENORMOUSLY IN ONE PHYSICS STEP",
-    // AND IT IS CONSOLE BEHAVIOUR (kerb wave 6, 2026-09-03). MEASURED -- three independent
-    // events across two runs, with the [dv] one-step velocity witness:
-    //     kw6_dv2 f6988->f6989   105.3 -> 137.0 mph
-    //         v (13.619181, 0.156167, 45.092186) -> v (17.704935, 0.156167, 58.619843)
-    //     kw6_dv1 f6794           34.85 -> 45.30 m/s
-    //     kw6_dv1 f8348           50.62 -> 65.81 m/s   (113 -> 147 mph)
-    // In every one: x and z multiplied by EXACTLY 1.3 to the last printed digit, y BIT-IDENTICAL,
-    // no accumulator drain anywhere in the step, and it lands on the same frame the car's `crash`
-    // flag goes 0 -> 1. 1.3 == 1 + mCrashExtraVelocityFactors.w, i.e. CrashExtraLinearVelocityFactor
-    // == 0.3 in this car's attribute record (VehicleAttribs.cpp:811, record +0x12C). The [dv] stage
-    // marks pin the write to the fixup->crashpred window, i.e. inside
-    // VehicleManager::DoCrashPrediction @0x82645FE0 -- the caller path that reaches SetCrashing on a
-    // player crash entry.
-    // ⇒ WHY IT MATTERS TO THE "weird physics" CAMPAIGN: the giant one-step LOSSES that follow are
-    // the deformation solver resolving a real contact -- but against a car whose horizontal
-    // momentum the console itself raised 30% one step earlier. Do not read a post-crash
-    // deceleration as a defect without subtracting this first.
-    // ⛔ NOT TUNABLE. It is a named vehicle attribute applied exactly as the asm applies it;
-    // changing it to make a symptom go away is the tuning this project forbids.
-    // ✅ CONFIRMED 2026-09-05 (crash-routing wave) -- and the run that closes it had ALREADY been
-    // flown; nobody had read the line. `crashExtra` on the entry banner reads, identically on every
-    // crash of every BRN_CRASH_RESPONSE_DIAG boot in the banked corpus (mwK_h230_s60,
-    // cs6_film_h230_s70, the whole mwA/mwB grid):
-    //     crashExtra=(0.000000,0.300000,0.300000,0.300000)  mass=1589  attrMass=1589
-    //     carAngScale=1.000000  crashSpeedMPS=37.998398
-    //     Iinv=(0.000307,0.000273,0.001315)  com=(0.000023,-0.403568,-0.081302)
-    // So CrashExtraLinearVelocityFactor IS 0.3 -- the 1.3x is now READ OUT OF THE RECORD rather
-    // than inferred from a ratio -- the pitch lane IS the zero VehicleAttribs.cpp writes, and the
-    // yaw/roll lanes are 0.3 multiplying an entry omega of ~(0.004,0.001,-0.018) rad/s, i.e. still
-    // ~0. "Crash extra roll" is confirmed NOT to be a barrel-roll seed on this data either.
-    const Vector3Plus& lrCrashFactors = mpAttribs->mBaseAttribs.mCrashExtraVelocityFactors;
-    mAngularVelocity.mV.x += mAngularVelocity.mV.x * lrCrashFactors.mV.x;
-    mAngularVelocity.mV.y += mAngularVelocity.mV.y * lrCrashFactors.mV.y;
-    mAngularVelocity.mV.z += mAngularVelocity.mV.z * lrCrashFactors.mV.z;
-    mLinearVelocity.mV.x  += mLinearVelocity.mV.x  * lrCrashFactors.mV.w;
-    mLinearVelocity.mV.z  += mLinearVelocity.mV.z  * lrCrashFactors.mV.w;
+        lAdditionalLinVel = mLinearVelocity;
+        lAdditionalLinVel.SetY(vpu::GetVecFloat_Zero());
+        mLinearVelocity += lAdditionalLinVel * mpAttribs->mBaseAttribs.GetCrashExtraLinearVelocityFactor();
     }
 
     // ==============================================================================================
@@ -4991,178 +4232,96 @@ namespace Vehicle
         }
     }
 
-// [clean] UpdateEngine  @0x8262E848
-    // @0x8262E848  BrnPhysics::Vehicle::VehiclePhysics::UpdateEngine  (77 insns)
-    //   gas   = clamp01(mfGas + flt_82FB7E24). flt_82FB7E24 is a VALUED .data float that SHIPS
-    //           as 0.0 (image-read); its only writer in the whole image is
-    //           VehicleManagerDebugComponent::OnActivate @0x825B6390 -- a dev-menu gas boost.
-    //   brake = mfBrake, then: if (!mbHandBrake && mbBoost) gas = 1.0 (flt_82001C98) --
-    //           boosting forces full throttle.
-    //   Hands off to ApplyEngineForces with f3 = mfSteering, f4 = dot3(mTransform.zAxis,
-    //   mLinearVelocity) (the signed forward speed), f5 = mfBoostMaxSpeedScale (+0x34),
-    //   r6 = mbHandBrake, v1 = dt.
-    void VehiclePhysics::UpdateEngine(const BrnPlayerDriverControls* lpControls,
-                                      VecFloat lvfTimeStep)
+    // @0x8262E848 (DWARF VehiclePhysics.cpp:4699). Boosting without the hand brake is full gas.
+    void VehiclePhysics::UpdateEngine(const BrnPlayerDriverControls* lpControls, const VecFloat lrTimeStep)
     {
-        f32 lfGas = lpControls->mfGas + gfForcedAcceleration;
-        if (lfGas < 0.0f) lfGas = 0.0f;             // vmaxfp v0(0)
-        if (lfGas > 1.0f) lfGas = 1.0f;             // vminfp v13(1)
+        VecFloat lfGas;
+        VecFloat lfBrake;
+
+        lfGas.SetFloat(lpControls->mfGas);
+        lfGas = vpu::Clamp(lfGas + gfForcedAcceleration, vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());
+        lfBrake.SetFloat(lpControls->mfBrake);
 
         if (!mbHandBrake && lpControls->mbBoost)
-            lfGas = 1.0f;                            // flt_82001C98
+        {
+            lfGas.SetFloat(1.0f);
+        }
 
-        const f32 lfForwardSpeed = vpu::Dot(mTransform.zAxis, mLinearVelocity);
-
-        ApplyEngineForces(lfGas, lpControls->mfBrake, mbHandBrake, lpControls->mfSteering,
-                          lfForwardSpeed, lpControls->mfBoostMaxSpeedScale, lvfTimeStep);
+        const f32 lfVehicleZSpeedMPS = vpu::Dot(mTransform.zAxis, mLinearVelocity).GetFloat();
+        ApplyEngineForces(lfGas.GetFloat(), lfBrake.GetFloat(), mbHandBrake, lpControls->mfSteering, lfVehicleZSpeedMPS,
+                          lpControls->mfBoostMaxSpeedScale, lrTimeStep);
     }
 
-// [clean] ApplyEngineForces  @0x8261FC10
-    // @0x8261FC10  BrnPhysics::Vehicle::VehiclePhysics::ApplyEngineForces  (178 insns)
-    //
-    // The applier UpdateEngine hands off to. Three observable steps, register-traced from the asm
-    // (the intermediate stack-vec staging + broadcasts are register scheduling, not state):
-    //
-    //   1. COUNTER-STEER TRACTION CUT (0x8261FC80..0x8261FD5C). Forward speed as the vector
-    //      IsCounterSteeringAtLowSpeed reads is dot3(mTransform.zAxis, mLinearVelocity)
-    //      (vmsum3fp128); when that test passes, the drive scale (1.0f == flt_82001C98) is reduced
-    //      by  LowSpeedThrottleTractionControl(+0x90 .w) * 0.01f(flt_82002138)
-    //          * clamp(|mAngularVelocity.y| * 0.5f(flt_82001DA0), 0.25f(flt_8208F834), 1.0f).
-    //      Only the drive SCALE survives this block (the console's f31); it feeds OntoWheels.
-    //
-    //   2. REVERSE SWAP (0x8261FD60..0x8261FD70). When the selected gear is reverse
-    //      (mEngine.GetGear() == 0) the gas and brake handed to Engine::Update swap, so
-    //      "throttle" drives the car backwards.
-    //
-    //   3. HAND OFF (0x8261FD74..0x8261FEAC). Engine::Update (the trapped powertrain core) gets the
-    //      min of the rear wheels' angular velocity (min(maWheels[2/3].mIntegrationVariables.x)),
-    //      the (swapped) gas/brake, handbrake, steering, the rear wheel radius
-    //      (maWheels[eRearLeftWheel].mSlipVariables.w @+0x330 .w), a "can drive in reverse" bool
-    //      ((TimeStandingStill > 0) || (mfSpeedMPH < -0.2f == flt_82020A84)), the forward speed and
-    //      dt. Then, only when NOT frozen (+0x70 == mbFrozen), ApplyEngineForcesOntoWheels puts the
-    //      drive on the wheels.
-    void VehiclePhysics::ApplyEngineForces(f32 lfGas, f32 lfBrake, bool lbHandBrake,
-                                           f32 lfSteering, f32 lfForwardSpeed,
-                                           f32 lfBoostMaxSpeedScale, VecFloat lvfTimeStep)
+    // @0x8261FC10 (DWARF VehiclePhysics.cpp:4746).
+    void VehiclePhysics::ApplyEngineForces(f32 lfGas, f32 lfBrake, bool lbHandbrake, f32 lfSteering, f32 lfVehicleZSpeedMPS,
+                                           f32 lfBoostMaxSpeedScale, const VecFloat lfTimeStep)
     {
-        // --- 1. counter-steer traction cut --------------------------------------------------------
-        f32 lfDriveScale = 1.0f;                                        // f31 = flt_82001C98
-        const f32 lfFwd = vpu::Dot(mTransform.zAxis, mLinearVelocity);
-        if (IsCounterSteeringAtLowSpeed(MakeVehicleVecFloat( lfFwd, lfFwd, lfFwd, lfFwd ), lfSteering, lfGas))
+        f32 lfMaxWheelVelocity;
+        f32 lfTorqueFactor = 1.0f;
+
+        // Traction control: less torque for a slow car that yaws without counter steering.
+        const VecFloat lvfSpeedZ = vpu::Dot(mLinearVelocity, mTransform.zAxis);
+        if (IsCounterSteeringAtLowSpeed(lvfSpeedZ, lfSteering, lfGas))
         {
-            f32 lfYawTerm = std::fabs(mAngularVelocity.mV.y) * 0.5f;      // |angvel.y| * flt_82001DA0
-            if (lfYawTerm > 1.0f)  lfYawTerm = 1.0f;                   // fsel vs 1.0
-            if (lfYawTerm < 0.25f) lfYawTerm = 0.25f;                  // fsel vs flt_8208F834
-            const f32 lfCut = mpAttribs->mBaseAttribs
-                                  .mvTractionLineLength_LowSpeedDrivingMPH_LowSpeedTyreFrictionTractionControl_LowSpeedThrottleTractionControl.mV.w
-                              * 0.01f * lfYawTerm;                     // flt_82002138 == 0.01
-            lfDriveScale = 1.0f - lfCut;
+            const f32 lfVehicleYaw = rw::math::fpu::Abs<f32>(ExternallySimulatedBody::GetAngularVelocity().GetY());
+            lfTorqueFactor = 1.0f - mpAttribs->mBaseAttribs.GetLowSpeedThrottleTractionControl() * 0.01f
+                                    * rw::math::fpu::Max(0.25f, rw::math::fpu::Min(lfVehicleYaw * 0.5f, 1.0f));
         }
 
-        // --- 2. reverse gas/brake swap ------------------------------------------------------------
-        f32 lfEngineGas   = lfGas;
-        f32 lfEngineBrake = lfBrake;
-        if (mEngine.GetGear() == 0)                            // KU8_REVERSE_GEAR
+        if (mEngine.GetGear() == 0)
         {
-            lfEngineGas   = lfBrake;
-            lfEngineBrake = lfGas;
+            const f32 lfTempGas = lfGas;
+            lfGas = lfBrake;
+            lfBrake = lfTempGas;
         }
 
-        // --- 3. hand off to the powertrain, then the wheels --------------------------------------
-        const f32 lfWheelAngularVelocity =
-            std::min(maWheels[eRearLeftWheel ].mIntegrationVariables.mV.x,
-                     maWheels[eRearRightWheel].mIntegrationVariables.mV.x);   // vminfp of the rear pair
+        lfMaxWheelVelocity = vpu::Min(maWheels[eRearLeftWheel].GetAngularVelocity(), maWheels[eRearRightWheel].GetAngularVelocity());
 
-        // ⛔ D6 (drift-symmetry wave 2026-09-02, raw words 0x8261FD78..0x8261FDE0): the
-        // standing-still arm compares TimeStandingStill (+0x1060 .x, `vspltw v13, v12, 0`) against
-        // var_60, and the ONLY write to var_60 before the compare is `stfs f13, var_60` at
-        // 0x8261FD78 with f13 == flt_8208F834 == 0.25f (the same register the counter-steer block
-        // uses as its 0.25 floor -- one shared constant, two roles). The old `> 0.0f` let reverse
-        // engage the instant the car stopped; the console waits a quarter second.
-        static const f32 KF_TIME_STANDING_STILL_TO_ALLOW_REVERSE = 0.25f;   // flt_8208F834
-        const bool lbAllowReverseDrive =
-            (mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV.x
-             > KF_TIME_STANDING_STILL_TO_ALLOW_REVERSE)
-            || (mfSpeedMPH.mV.x < -0.2f);                                 // flt_82020A84 == -0.2
+        const f32 KF_TIME_STANDING_STILL_TO_ALLOW_REVERSING = 0.25f;   // 0x8208F834
+        mEngine.Update(lfMaxWheelVelocity, lfGas, lfBrake, lbHandbrake, lfSteering, maWheels[eRearLeftWheel].GetRadius(),
+                       GetTimeStandingStill() > KF_TIME_STANDING_STILL_TO_ALLOW_REVERSING || mfSpeedMPH < -0.2f,
+                       lfVehicleZSpeedMPS, lfTimeStep);
 
-        const f32 lfOmega  = lfWheelAngularVelocity;
-        const f32 lfRadius = maWheels[eRearLeftWheel].mSlipVariables.mV.w;   // +0x330 .w
-        mEngine.Update(MakeVehicleVecFloat( lfOmega, lfOmega, lfOmega, lfOmega ),
-                       MakeVehicleVecFloat( lfEngineGas, lfEngineGas, lfEngineGas, lfEngineGas ),
-                       MakeVehicleVecFloat( lfEngineBrake, lfEngineBrake, lfEngineBrake, lfEngineBrake ),
-                       lbHandBrake,
-                       MakeVehicleVecFloat( lfSteering, lfSteering, lfSteering, lfSteering ),
-                       MakeVehicleVecFloat( lfRadius, lfRadius, lfRadius, lfRadius ),
-                       lbAllowReverseDrive,
-                       MakeVehicleVecFloat( lfForwardSpeed, lfForwardSpeed, lfForwardSpeed, lfForwardSpeed ),
-                       lvfTimeStep);
-
-        if (!mbFrozen)                                                 // lbz +0x70 ; bne skip
-            ApplyEngineForcesOntoWheels(lfDriveScale, lbHandBrake, lfForwardSpeed,
-                                        lfBoostMaxSpeedScale);
+        if (!mbFrozen)
+        {
+            ApplyEngineForcesOntoWheels(lfTorqueFactor, lbHandbrake, lfVehicleZSpeedMPS, lfBoostMaxSpeedScale);
+        }
     }
 
-// [clean] ApplyEngineForcesOntoWheels  @0x825FB000
-    // @0x825FB000  BrnPhysics::Vehicle::VehiclePhysics::ApplyEngineForcesOntoWheels  (128 insns)
-    //
-    // Register-traced. The drive force is mEngine.GetEngineDrive() (mvEngineDrive lane, +0xFA0)
-    // scaled by the counter-steer factor. It is zeroed above the max speed -- the cap is the boost
-    // MaxBoostSpeed (mBoostAttribs +0x290 .y) while a boost is running (TimeBoosting == +0x1040 .y
-    // > 0), else the attribs MaxSpeed (mvMass_..._MaxSpeed_... +0x70 .z), each times the
-    // boost-max-speed scale. Then the drive lands on the wheels' TORQUE ACCUMULATOR
-    // (maWheels[i].mIntegrationVariables **.y**):
-    //
-    // This body used to add the drive into `.z`, and
-    // `.z` is the wheel's VISUAL ROTATION ANGLE -- `UpdateWheels` publishes it as
-    // `WheelLite::mfRotation` and advances it as `wrap(.z + .x * dt)` (0x8261F494). The drive was
-    // therefore thrown away every frame: nothing wrote `.y`, so the torque-integrate stage
-    // (0x8261EA58, `.x += .y * dt * invInertia ; .y = 0`) added zero and every wheel stayed a pure
-    // ROLLING SLAVE of the body -- measured in-game as omega*radius == |v| to four figures at every
-    // sample, with a 5x change in engine drive moving the car's trajectory by nothing at all.
-    // Every store in the X360 body is `vrlimi128 ..., 4, 0` over the four wheel bases
-    // r3+0x160/0x240/0x320/0x400, and mask 4 is lane **.y** (the 8/4/2/1 == x/y/z/w convention is
-    // re-proved in SetWheelVelocities' banner above). `UpdateEngine` @0x82638320 runs before
-    // `UpdateWheels` @0x8263840C, so accumulate -> integrate -> clear lands in one tick.
-    //   * no handbrake, OR handbrake below 5 mph (unk_8208FB14 == KF_SPEED_TO_ALLOW_LOCKING_WHEELS):
-    //     all four wheels, split PowerToRear(+0xB0 .z) for the rear pair / PowerToFront(+0xB0 .y)
-    //     for the front pair;
-    //   * handbrake at/above 5 mph: the raw drive is added into the REAR pair only (wheel lock).
-    void VehiclePhysics::ApplyEngineForcesOntoWheels(f32 lfDriveScale, bool lbHandBrake,
-                                                     f32 lfForwardSpeed,
+    // @0x825FB000 (DWARF VehiclePhysics.cpp:4813). No torque beyond the top speed; under the hand brake at speed it all goes to
+    // the rear wheels.
+    void VehiclePhysics::ApplyEngineForcesOntoWheels(f32 lfTorqueFactor, bool lbHandbrake, f32 lfVehicleZSpeedMPS,
                                                      f32 lfBoostMaxSpeedScale)
     {
-        f32 lfDrive = static_cast<f32>(mEngine.GetEngineTorque()) * lfDriveScale;         // mvEngineDrive.x * f1
+        VecFloat lfEngineTorque = mEngine.GetEngineTorque() * lfTorqueFactor;
 
-        // over-max-speed cut (boost raises the cap while a boost is running).
-        const bool lbBoosting =
-            mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.y > 0.0f;
-        const f32 lfMaxSpeed =
-            lbBoosting
-                ? mpAttribs->mBoostAttribs
-                      .mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.mV.y
-                : mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.z;
-        if (mfSpeedMPH.mV.x > lfMaxSpeed * lfBoostMaxSpeedScale)
-            lfDrive = 0.0f;                                            // vmr v0, 0
-
-        const VehicleAttribs::VehicleBaseAttribs& lrBase = mpAttribs->mBaseAttribs;
-        const f32 lfPowerToFront =
-            lrBase.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.mV.y;   // +0xB0 .y
-        const f32 lfPowerToRear =
-            lrBase.mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.mV.z;   // +0xB0 .z
-
-        if (lbHandBrake && !(5.0f > lfForwardSpeed))                  // unk_8208FB14 == 5.0
+        if (GetTimeBoosting() > vpu::GetVecFloat_Zero())
         {
-            // wheel lock: raw drive into the rear pair only.
-            maWheels[eRearLeftWheel ].mIntegrationVariables.mV.y += lfDrive;
-            maWheels[eRearRightWheel].mIntegrationVariables.mV.y += lfDrive;
-            return;
+            if (mfSpeedMPH > mpAttribs->mBoostAttribs.GetMaxBoostSpeed() * lfBoostMaxSpeedScale)
+            {
+                lfEngineTorque = vpu::GetVecFloat_Zero();
+            }
+        }
+        else
+        {
+            if (mfSpeedMPH > mpAttribs->mBaseAttribs.GetMaxSpeed() * lfBoostMaxSpeedScale)
+            {
+                lfEngineTorque = vpu::GetVecFloat_Zero();
+            }
         }
 
-        // normal distribution: rear pair scaled by PowerToRear, front pair by PowerToFront.
-        maWheels[eRearLeftWheel  ].mIntegrationVariables.mV.y += lfDrive * lfPowerToRear;
-        maWheels[eRearRightWheel ].mIntegrationVariables.mV.y += lfDrive * lfPowerToRear;
-        maWheels[eFrontLeftWheel ].mIntegrationVariables.mV.y += lfDrive * lfPowerToFront;
-        maWheels[eFrontRightWheel].mIntegrationVariables.mV.y += lfDrive * lfPowerToFront;
+        if (lbHandbrake && !(lfVehicleZSpeedMPS < VecFloat(KF_SPEED_TO_ALLOW_LOCKING_WHEELS)))
+        {
+            maWheels[eRearLeftWheel].AddLocalTorque(lfEngineTorque);
+            maWheels[eRearRightWheel].AddLocalTorque(lfEngineTorque);
+        }
+        else
+        {
+            maWheels[eRearLeftWheel].AddLocalTorque(lfEngineTorque * mpAttribs->mBaseAttribs.GetPowerToRear());
+            maWheels[eRearRightWheel].AddLocalTorque(lfEngineTorque * mpAttribs->mBaseAttribs.GetPowerToRear());
+            maWheels[eFrontLeftWheel].AddLocalTorque(lfEngineTorque * mpAttribs->mBaseAttribs.GetPowerToFront());
+            maWheels[eFrontRightWheel].AddLocalTorque(lfEngineTorque * mpAttribs->mBaseAttribs.GetPowerToFront());
+        }
     }
 
     // @0x825F6338  VehiclePhysics::UpdateDownForce (DWARF VehiclePhysics.cpp:1573)
@@ -5825,67 +4984,47 @@ namespace Vehicle
         // ---- end [wsus-t] ---------------------------------------------------------------------
     }
 
-// [clean] SetAttributes  @0x8262DE58
-    // @0x8262DE58  BrnPhysics::Vehicle::VehiclePhysics::SetAttributes  (185 insns)
-    // The post-reset attribs re-derivation (UpdateDriving's copy.mbReset branch, before
-    // HackedResetAndFlyAround). Decoded store-for-store:
-    //   1. SimpleVehiclePhysics::SetAttributes()           (result discarded -- bl @0x8262DE70)
-    //   2. capture radii (each wheel's mSlipVariables.w) and positions
-    // (streamed pos + mpAttribs COM, y -= mpAttribs suspension height offset) -- the
-    //      console DEREFERENCES mpAttribs during this capture BEFORE asserting it non-null;
-    //      order preserved
-    //   3. assert mpAttribs != NULL (0x17A) / mpAttribs->IsValid() (0x17B)
-    //   4. the AttribSys chase: burnoutcarasset(mpAttribs->mAttribsKey) ->
-    //      handling RefSpec (data+0x158) -> physicsvehiclehandling -> checked copy @0x825BDB88
-    //      -> VehicleAttribs::SetupAttribs(handling)
-    //   5. mpAttribs->mBaseAttribs.mCOMOffset += mHandlingBodyOffset
-    //   6. SimpleVehiclePhysics::SetAttributes(positions, radii)   (result discarded)
-    //   7. mEngine.Prepare(&mpAttribs->mEngineAttribs) -- the X360 INLINES Engine::Prepare
-    //      @0x825F3F38 here (the 0xA0 memcpy + clutch lane zero + gear 1 + Engine::Reset(0));
-    //      the named call is that function instruction-for-instruction
-    //   8. SetupSuspension(); return true (li r3,1)
+    // @0x8262DE58 (DWARF VehiclePhysics.cpp:356). Reads the attributes again from the car's asset and sets the wheels, engine and
+    // suspension up at their current places.
     bool VehiclePhysics::SetAttributes()
     {
-        SimpleVehiclePhysics::SetAttributes();   // the 0-arg base refresh, result unused
+        SimpleVehiclePhysics::SetAttributes();
 
-        // ---- the capture (mpAttribs dereferenced before the null assert -- as shipped) --------
-        f32 lafRadii[eNumDrivenWheels];
-        Vector3 laPositions[eNumDrivenWheels];
+        Vector3 laWheelPositions[eNumDrivenWheels];
+        f32 lafWheelRadii[eNumDrivenWheels];
+        for (u32 luWheelIdx = 0; luWheelIdx < eNumDrivenWheels; ++luWheelIdx)
         {
-            const f32 lfFrontOffset =
-                mpAttribs->mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.mV.x;
-            const f32 lfRearOffset =
-                mpAttribs->mSuspensionAttribs.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.mV.y;
-            for (s32 li = 0; li < eNumDrivenWheels; ++li)
-            {
-                lafRadii[li] = maWheels[li].mSlipVariables.mV.w;
-                laPositions[li] = vpu::Add(maWheels[li].mStreamedPositionPlusTwistAmount.GetVector3(),
-                                           mpAttribs->mBaseAttribs.mCOMOffset);
-                laPositions[li].mV.y -= (li < 2) ? lfFrontOffset : lfRearOffset;   // vrlimi(4)
-            }
+            lafWheelRadii[luWheelIdx] = maWheels[luWheelIdx].GetRadius();
+            laWheelPositions[luWheelIdx] = maWheels[luWheelIdx].GetStreamedPosition() + mpAttribs->mBaseAttribs.mCOMOffset;
         }
 
-        CGS_ASSERT_AT(mpAttribs != NULL,     "mpAttribs != NULL", CGS_ARTIST_SURFACE_FILE, 378);       // console line 0x17A
-        CGS_ASSERT_AT(mpAttribs->IsValid(),  "mpAttribs->IsValid()", CGS_ARTIST_SURFACE_FILE, 379);    // console line 0x17B
+        laWheelPositions[eFrontLeftWheel].GetY() -= mpAttribs->mSuspensionAttribs.GetFrontWheelHeightOffset();
+        laWheelPositions[eFrontRightWheel].GetY() -= mpAttribs->mSuspensionAttribs.GetFrontWheelHeightOffset();
+        laWheelPositions[eRearLeftWheel].GetY() -= mpAttribs->mSuspensionAttribs.GetRearWheelHeightOffset();
+        laWheelPositions[eRearRightWheel].GetY() -= mpAttribs->mSuspensionAttribs.GetRearWheelHeightOffset();
 
-        // ---- the AttribSys handling re-stream -------------------------------------------------
-        {
-            Attrib::Gen::burnoutcarasset lCarAsset(mpAttribs->mAttribsKey, NULL);
-            Attrib::Gen::physicsvehiclehandling lHandling(
-                const_cast<Attrib::Collection*>(
-                    lCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
-            mpAttribs->SetupAttribs(lHandling);   // by value: the checked copy-ctor @0x825BDB88 builds the argument
-        }
+        CGS_ASSERT_AT(mpAttribs != NULL, "mpAttribs != NULL", CGS_ARTIST_SURFACE_FILE, 378);
+        CGS_ASSERT_AT(mpAttribs->IsValid(), "mpAttribs->IsValid()", CGS_ARTIST_SURFACE_FILE, 379);
 
-        // mpAttribs COM nudge ([mpAttribs+0x20] += [this+0x690]).
-        mpAttribs->mBaseAttribs.mCOMOffset =
-            vpu::Add(mpAttribs->mBaseAttribs.mCOMOffset, mHandlingBodyOffset);
+        Attrib::Gen::burnoutcarasset lBaseCarAsset(mpAttribs->mAttribsKey, NULL);
+        Attrib::Gen::physicsvehiclehandling lHandling(
+            const_cast<Attrib::Collection*>(lBaseCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
+        mpAttribs->SetupAttribs(lHandling);
+        mpAttribs->mBaseAttribs.mCOMOffset += mHandlingBodyOffset;
 
-        SimpleVehiclePhysics::SetAttributes(laPositions, lafRadii);   // result unused
+        SetAttributes(laWheelPositions, lafWheelRadii);
 
-        mEngine.Prepare(&mpAttribs->mEngineAttribs);   // the inlined Engine::Prepare @0x825F3F38
+        return true;
+    }
+
+    // DWARF VehiclePhysics.cpp:431; ARTIST expands it in SetAttributes() (0x8262E0A4..0x8262E10C).
+    bool VehiclePhysics::SetAttributes(const Vector3* lpaWheelPositions, const f32* lpafWheelRadii)
+    {
+        SimpleVehiclePhysics::SetAttributes(lpaWheelPositions, lpafWheelRadii);
+        mEngine.Prepare(&mpAttribs->mEngineAttribs);
         SetupSuspension();
-        return true;   // li r3, 1
+
+        return true;
     }
 
 // [clean] SetAttributes(VehicleAttribs*, const Vector3*, const f32*)  @0x8262E140
@@ -5948,260 +5087,64 @@ namespace Vehicle
         return true;                                             // li r3, 1
     }
 
-// [clean] Prepare  @0x82637C80
-    // ==============================================================================================
-    // @0x82637C80  BrnPhysics::Vehicle::VehiclePhysics::Prepare  (306 insns)
-    //
-    // The car-PLACEMENT entry point: install the
-    // caller's attribute set as this car's PLAYER set, forward the whole nine-parameter placement
-    // into SimpleVehiclePhysics::Prepare, re-derive everything that depends on the attribs, build
-    // the parallel AI attribute set, full Reset, then seed ~40 own-block members.
-    //
-    // THE SIGNATURE IS DWARF-ATTESTED (PS3 export 0x735DEC / DecFIGS VehiclePhysics.h:1069) and the
-    // X360 PROLOGUE AGREES REGISTER FOR REGISTER -- which matters here because of the PPC float/
-    // vector ABI trap this project keeps paying for. There is NO float scalar in this signature; the
-    // four Vector3s ride v1..v4 and consume NO GPR slot at all, so the GPR sequence is dense:
-    //     r3  = this                                    (r31)
-    //     r4  = &lTransform                             (r28)   -- Matrix44Affine BY VALUE == the
-    //                                                              64-byte hidden-pointer form
-    //     v1/v2/v3/v4 = lLinearVelocity / lAngularVelocity / lHandlingBodyOffset / lHalfExtent
-    //                                                   (v124/v127/v126/v125, saved at entry)
-    //     r5  = &lrAABB                                 (r30)
-    //     r6  = lpAttribs                               (r25)   -- the ONLY asserted parameter
-    //     r7  = lpaWheelPositions                       (r27)
-    //     r8  = lpafWheelRadii                          (r26)
-    // and the forwarding `bl SimpleVehiclePhysics::Prepare` at 0x82637D24 restores exactly those
-    // eight, in the same seats, having touched none of them -- which is the strongest possible
-    // confirmation that the two declarations are the same nine parameters in the same order.
-    //
-    // Asserts, in console order, with the baked line numbers:
-    //   :538 (0x21A) "lpAttribs != NULL"
-    //   :555 (0x22B) "rw::math::IsValid( mHandlingBodyOffset )"          -- reads this+0x690, 3 lanes
-    //   :560 (0x230) "rw::math::IsValid( mLocalInverseInertia )"         -- this+0x80/0x90/0xA0, 3
-    //                                                                      lanes each, short-circuit
-    //   :561 (0x231) "rw::math::IsValid( mfMass )"                       -- this+0xE0, WHOLE register
-    //                                                                      (no vspltw -- all 4 lanes)
-    // Note the message spelling: these say `rw::math::IsValid`, where the SimpleVehiclePhysics
-    // sibling's say `RwMathVPU::IsValid`. Both are reproduced verbatim from their own .rdata.
-    //
-    // Call/store map after the forward:
-    //   0x82637CE8  addi r29, r31, 0xAA0                      r29 = &mPlayerVehicleAttribs
-    //   0x82637CF4  bl VehicleAttribs::operator=              mPlayerVehicleAttribs = *lpAttribs
-    //   0x82637D18  stw r29, 0x720(r31)                       mpAttribs = &mPlayerVehicleAttribs
-    //   0x82637D24  bl SimpleVehiclePhysics::Prepare          all nine parameters, untouched
-    //   0x82637DC8  bl VehiclePhysics::SetAttributes(&mPlayerVehicleAttribs, positions, radii)
-    // r4 is r29 == the class's OWN copy, NOT the caller's lpAttribs. mpAttribs is
-    //               therefore re-pointed at the same address it already holds -- reproduced as-is.
-    //   0x82637F90  bl VehicleAttribs::Construct(this+0x730)  mAIVehicleAttribs.Construct()
-    //   0x82637F9C  bl VehicleAttribs::SetupAttribsForAI(this+0x730, lpAttribs)   -- r4 is r25, the
-    //               CALLER's set, not the copy
-    //   0x82637FA0  ld r11,0x358(r25) ; std r11,0xA88(r31)    mAIVehicleAttribs.mAttribsKey =
-    //               lpAttribs->mAttribsKey   (0xA88 - 0x730 == 0x358 -- the same field)
-    //   0x82637FB0  bl VehiclePhysics::Reset @0x825FDD78      the Vector3 overload; `vmr128 v1,v124`
-    //               one instruction earlier makes the argument lLinearVelocity
-    //
-    // The seed tail, lane by lane (vrlimi128 mask 8/4/2/1 == x/y/z/w, the convention this class's
-    // Reset decode already proved on two ISAs):
-    //   +0xFF0  .x .y .z .w = 1.0f     FOUR separate insert+store pairs, i.e. four source statements
-    //   +0x1050 .x = unk_8208FAE4, .y = unk_8208FAE8   -- the SAME two rodata floats Reset seeds
-    //           this register with (-0.1f / 1.0f, already homed in this file), and .w =
-    //           unk_8208FB18 at the very end of the function
-    //   +0x1128 = -1  and  +0x1114/+0x1118/+0x1120/+0x111C = flt_82001CC0 (0.0f)   -- the SAME
-    //           PARTIAL mSlamEffect clear Reset does (mForce/mfDecay/mfRecoveryTime untouched)
-    //   +0x1130 = 0 (whole register), +0x1140 .y = 0 then .x = -1.0f (vcfsx of vspltisw -1)
-    //   +0x1158 / +0x1220 = 0 (std)   mUsedAirRams / mUsedSpins
-    //   the eight byte stores 0x710/0x712/0x1359/0x10F7/0x135A/0x135C(=1)/0x135D/0x1362, then
-    //           0x135E after the +0x1070 .w insert -- order preserved below
-    //   +0x1070 .w = unk_8208FADC (0.4f, already homed here as KF_WALL_CONTACT_RESEED), then .y = 0
-    // +0x13B0 = 0 ... and then +0x13B0 = v124 near the end. TWO STORES TO THE SAME 16 BYTES,
-    //           the second overwriting the first. Reproduced rather than optimised away: the
-    //           console emits both (`stvx128 v0,r0,r5` @0x826380D8 and `stvx128 v124,r0,r5`
-    //           @0x82638120, r5 == this+0x13B0 in both).
-    //   +0x1060 .x = 0, .y = 0
-    //   +0x10D4 = 0            mPreviousControls.meDriverType
-    //   +0x1370 = lTransform   four rows copied straight out of r28 (the by-value parameter)
-    //   +0x13DC = 3            meCarType
-    //   +0xFD0  = 1.0f splat   mvfWheelFrictionLinearMultiplier (stvx128 of the same v13)
-    //   li r3, 1               returns true
-    //
-    // ---- CROSS-READ AGAINST THE PS3 BUILD OF THE SAME SOURCE (folded in at the 2026-08-11
-    //      merge, from the sibling wave that derived this body independently) ------------------
-    // The PS3 twin is export 0x735DEC, 424 insns, symbolled. It was read store for store, lane
-    // for lane, against the X360 stream above and AGREES on every store, every lane and every
-    // callee. Four things it settled that the X360 alone could not:
-    //   * `sub_8262E140` is `VehiclePhysics::SetAttributes` -- named in the PS3 export (0x735D20)
-    //     and called by that name from the PS3 Prepare. The X360-side identification above was
-    //     by elimination; this is by symbol.
-    //   * the `bl Reset` really does CONSUME the incoming v1 (PS3 spells `Reset(_R19, v104)`),
-    //     so unlike the SimpleVehiclePhysics::Reset case this is NOT a dropped-argument trap.
-    // RE-ARBITRATED AGAINST THE X360 ASM AT THE MERGE and it holds: `vmr128 v1, v124`
-    //     @0x82637FA4 sits immediately before `bl Reset` @0x82637FB0, and v124 is the incoming
-    //     v1 saved at 0x82637C98 -- i.e. lLinearVelocity. `VehiclePhysics::Reset(Vector3)` is
-    //     itself a PS3 symbol (`...VehiclePhysics5ResetEN2rw4math3vpu7Vector3E`), distinct from
-    //     the 0-arg `...5ResetEv`. Both bodies already called the Vector3 overload; no divergence.
-    //   * `std r30,0x1158` / `std r30,0x1220` are `CgsContainers::BitArray<N>::Prepare()` calls,
-    //     not raw `= 0`: the PS3 emits `BitArray<4u>::Prepare(this+0x1148)` and its BitArray<8u>
-    // sibling at the matching (Δ = -0x10) offsets. CORROBORATED HERE INDEPENDENTLY: this
-    //     class declares KU_MAX_AIR_RAMS == 4 and KU_MAX_SPINS == 8, so the two instantiations
-    //     the PS3 names are exactly mUsedAirRams and mUsedSpins. `Prepare()` is a real DWARF
-    //     method of the template (11 instantiations carry `..EE7PrepareEv` out of line in the
-    //     PS3 export); `UnSetAll()` is DWARF-declared too but is inlined at every site, so the
-    //     name the console source used HERE is Prepare(). Changed to match -- same semantics
-    //     (one 64-bit zero per single-field array), console-attested name.
-    //   * FOUR of the five rodata slots have real PS3 NAMES:
-    //     KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_Z / _ALONG_VEL, KF_WALL_CONTACT_TIME_SECONDS and
-    //     KF_DEFAULT_SOLVE_PENETRATION_WEIGHT_FACTOR -- each landing on the lane whose own name
-    //     matches it (`..._SolvePenetrationWeightFactor` .w, `..._SecondsSinceLastWallContact`
-    // .w). All four verified present in references/DecFIGS at the merge; adopted below in
-    //     place of the role-derived names this body first carried.
-    //
-    // ---- THE CONSTANTS, READ FROM THE IMAGE (x360rd), not guessed ----------------------------
-    //   flt_82001CC0 = 0x00000000 = 0.0f     unk_8208FADC = 0x3ECCCCCD = 0.4f
-    //   unk_8208FAE4 = 0xBDCCCCCD = -0.1f    unk_8208FAE8 = 0x3F800000 = 1.0f
-    //   unk_8208FB18 = 0x3F800000 = 1.0f
-    // The same read returns 0x8208FB0C == 0.035f, which is the analytic-seat constant this file
-    // already homes -- an in-band calibration check of the reader on this very rodata page.
-    // unk_8208FAE4/E8 are the SAME two slots VehiclePhysics::Reset already seeds into the same two
-    // lanes (see Reset above), and unk_8208FADC is the same slot HackedResetAndFlyAround already
-    // homes as KF_WALL_CONTACT_RESEED. Three independent prior witnesses, no new guessing.
-    //
-    // THE SEED BLOCK LEGITIMATELY REPEATS WORK Reset JUST DID (both seed mSlamEffect,
-    // mShuntEffect, the air-ram/spin allocators and the +0x1050 pair). That is not a
-    // transcription error and it is not a scheduling artifact: the redundancy is present in the
-    // PS3 build too, and it is the same shape SimpleVehiclePhysics::Prepare already carries
-    // (it clears mbCrashing/mbStartedDeforming, and this function clears them AGAIN at
-    // 0x82638088/8C). Reproduced as shipped.
-    //
-    // mLastLinearVelocity (+0x13B0) IS WRITTEN TWICE -- zeroed at 0x826380D8, then assigned
-    // lLinearVelocity at 0x82638120, both `stvx128 ... r0, r5` with r5 == this+0x13B0. Checked
-    // rather than "optimised away": the PS3 emits BOTH stores as well (`stvx v26,this,r4` then
-    // `stvx v25,this,r4`, r4 == 5024 == its own mLastLinearVelocity), so the dead first store is
-    // a real source statement on two compilers. Kept.
-    //
-    // ONE PS3/X360 DISAGREEMENT, and the X360 wins. Every byte seed maps between the builds at
-    // a clean Δ = -0x10, except meDriverType: X360 `stw r30,0x10D4`, PS3 `*(this+0x10C0)` -- Δ =
-    // -0x14. So BrnPlayerDriverControls differs by four bytes between the two builds ahead of
-    // that field, which this tree's own BrnVehicleDriverControls.h already records (the X360's
-    // THIRTEENTH control float at +0x34 pushes meDriverType from +0x40 to +0x44). Reached BY NAME.
-    // ==============================================================================================
-    bool VehiclePhysics::Prepare(Matrix44Affine lTransform, Vector3 lLinearVelocity,
-                                 Vector3 lAngularVelocity, Vector3 lHandlingBodyOffset,
-                                 Vector3 lHalfExtent,
-                                 const CgsGeometric::AxisAlignedBox& lrAABB,
-                                 VehicleAttribs* lpAttribs, const Vector3* lpaWheelPositions,
-                                 const f32* lpafWheelRadii)
+    // @0x82637C80 (DWARF VehiclePhysics.cpp:536).
+    bool VehiclePhysics::Prepare(Matrix44Affine lTransform, Vector3 lLinearVelocity, Vector3 lAngularVelocity,
+                                 Vector3 lHandlingBodyOffset, Vector3 lHalfExtent, const CgsGeometric::AxisAlignedBox& lAABB,
+                                 VehicleAttribs* lpAttribs, const Vector3* lpaWheelPositions, const f32* lpafWheelRadii)
     {
-        // THE NAMES ARE PS3-ATTESTED, not role-derived (adopted at the 2026-08-11 merge from the
-        // sibling wave; all four verified present in references/DecFIGS). They replace the
-        // KF_..._SEED / KF_..._RESEED_ON_PREPARE stand-ins this body first carried.
-        // AND THE VALUE OF THE FOURTH IS GROUND TRUTH, not inference: the conductor's targeted IDA
-        // export over BURNOUT_X360_ARTIST.XEX.i64 (the b53e2523 technique, run for the
-        // RaceCarPhysics::Prepare hole) dumped the sixteen bytes at 0x8208FB18 --
-        // `3f800000 3e800000 3e19999a c1200000` -- and the first big-endian word is 0x3F800000 ==
-        // exactly 1.0f. Two waves reached 1.0f from two directions; the image settles it.
-        static const f32 KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_Z      = -0.1f;  // unk_8208FAE4
-        static const f32 KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_VEL    =  1.0f;  // unk_8208FAE8
-        static const f32 KF_WALL_CONTACT_TIME_SECONDS                =  0.4f;  // unk_8208FADC
-        static const f32 KF_DEFAULT_SOLVE_PENETRATION_WEIGHT_FACTOR  =  1.0f;  // unk_8208FB18 (READ)
-        static const s32 KI_PREPARE_CAR_TYPE = 3;                    // `li r8,3 ; stw r8,0x13DC`
-                                                                     // FLAG: role-derived name --
-                                                                     // the 3 is asm-literal, the
-                                                                     // NAME has no console witness.
+        CGS_ASSERT_AT(lpAttribs != NULL, "lpAttribs != NULL", CGS_ARTIST_SURFACE_FILE, 538);
 
-        CGS_ASSERT_AT(lpAttribs != 0, "lpAttribs != NULL", CGS_ARTIST_SURFACE_FILE, 538);                                    // :538
+        mPlayerVehicleAttribs = *lpAttribs;
+        mpAttribs = &mPlayerVehicleAttribs;
 
-        // Take a private copy of the incoming set and point the live pointer at it.
-        mPlayerVehicleAttribs = *lpAttribs;          // bl VehicleAttribs::operator= @0x82637CF4
-        mpAttribs             = &mPlayerVehicleAttribs;                     // stw r29, 0x720(r31)
+        SimpleVehiclePhysics::Prepare(lTransform, lLinearVelocity, lAngularVelocity, lHandlingBodyOffset, lHalfExtent, lAABB,
+                                      lpAttribs, lpaWheelPositions, lpafWheelRadii);
+        CGS_ASSERT_AT(vpu::IsValid(mHandlingBodyOffset), "rw::math::IsValid( mHandlingBodyOffset )", CGS_ARTIST_SURFACE_FILE, 555);
 
-        // Every one of the nine parameters is forwarded UNCHANGED (r4/v1..v4/r5/r6/r7/r8 are all
-        // straight `mr`/`vmr128` moves out of the prologue saves at 0x82637CF8..0x82637D20). Note
-        // the base gets the CALLER's lpAttribs, not the copy -- checked, r6 == r25.
-        SimpleVehiclePhysics::Prepare(lTransform, lLinearVelocity, lAngularVelocity,
-                                      lHandlingBodyOffset, lHalfExtent, lrAABB,
-                                      lpAttribs, lpaWheelPositions, lpafWheelRadii);   // @0x82637D24
+        SetAttributes(&mPlayerVehicleAttribs, lpaWheelPositions, lpafWheelRadii);
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) && vpu::IsValid(mLocalInverseInertia.yAxis)
+                      && vpu::IsValid(mLocalInverseInertia.zAxis),
+                      "rw::math::IsValid( mLocalInverseInertia )", CGS_ARTIST_SURFACE_FILE, 560);
+        CGS_ASSERT_AT(vpu::IsValid(mfMass), "rw::math::IsValid( mfMass )", CGS_ARTIST_SURFACE_FILE, 561);
 
-        CGS_ASSERT_AT(vpu::IsValid(mHandlingBodyOffset),
-                   "rw::math::IsValid( mHandlingBodyOffset )", CGS_ARTIST_SURFACE_FILE, 555);                             // :555
+        mAIVehicleAttribs.Construct();
+        mAIVehicleAttribs.SetupAttribsForAI(lpAttribs);
+        mAIVehicleAttribs.mAttribsKey = lpAttribs->mAttribsKey;
 
-        SetAttributes(&mPlayerVehicleAttribs, lpaWheelPositions, lpafWheelRadii);   // @0x82637DC8
+        Reset(lLinearVelocity);
 
-        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
-                   vpu::IsValid(mLocalInverseInertia.yAxis) &&
-                   vpu::IsValid(mLocalInverseInertia.zAxis),
-                   "rw::math::IsValid( mLocalInverseInertia )", CGS_ARTIST_SURFACE_FILE, 560);                            // :560
-        CGS_ASSERT_AT(rw::math::fpu::IsValid(mfMass.mV.x) && rw::math::fpu::IsValid(mfMass.mV.y) &&
-                   rw::math::fpu::IsValid(mfMass.mV.z) && rw::math::fpu::IsValid(mfMass.mV.w),
-                   "rw::math::IsValid( mfMass )", CGS_ARTIST_SURFACE_FILE, 561);                                          // :561
+        SetPlayerStatSpeed(vpu::GetVecFloat_One());
+        SetPlayerStatStrength(vpu::GetVecFloat_One());
+        SetPlayerStatControl(vpu::GetVecFloat_One());
+        SetPlayerStatBoost(vpu::GetVecFloat_One());
+        SetPropSpeedMaintainAlongZ(KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_Z);
+        SetPropSpeedMaintainAlongVel(KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_VEL);
+        mSlamEffect.Clear();
+        mShuntEffect.Clear();
+        mUsedAirRams.Prepare();
+        mUsedSpins.Prepare();
+        mbCrashing = false;
+        mbStartedDeforming = false;
+        mbDeformationModelIsActive = false;
+        mbIsUsingAIDonutAttribs = false;
+        mbDeformedThisFrame = false;
+        mbResetCarTransform = true;
+        mbJustBeenSlammed = false;
+        mbContactingWall = false;
+        SetSecondsSinceLastWallContact(KF_WALL_CONTACT_TIME_SECONDS);
+        mbOverrideSteering = false;
+        SetSteeringOverride(vpu::GetVecFloat_Zero());
+        mLastLinearVelocity.SetZero();
+        SetTimeStandingStill(vpu::GetVecFloat_Zero());
+        SetCoolDown(vpu::GetVecFloat_Zero());
+        mPreviousControls.ResetType();
+        mPreviousTransform = lTransform;
+        meCarType = 3;
+        mvfWheelFrictionLinearMultiplier = vpu::GetVecFloat_One();
+        mLastLinearVelocity = lLinearVelocity;
+        SetSolvePenetrationWeightFactor(KF_DEFAULT_SOLVE_PENETRATION_WEIGHT_FACTOR);
 
-        mAIVehicleAttribs.Construct();                                            // @0x82637F90
-        mAIVehicleAttribs.SetupAttribsForAI(lpAttribs);                           // @0x82637F9C
-        mAIVehicleAttribs.mAttribsKey = lpAttribs->mAttribsKey;   // ld 0x358(r25); std 0xA88(r31)
-
-        Reset(lLinearVelocity);   // bl @0x82637FB0 -- `vmr128 v1,v124` @0x82637FA4 puts the
-                                  // incoming lLinearVelocity in v1; the Vector3 overload CONSUMES it
-                                  // (PS3 twin agrees: `Reset(_R19, v104)`). Not a dropped argument.
-
-        // ---- the own-block seed tail ----------------------------------------------------------
-        mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.mV.x = 1.0f;  // +0xFF0
-        mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.mV.y = 1.0f;
-        mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.mV.z = 1.0f;
-        mvPlayerStatSpeed_PlayerStatStrength_PlayerStatControl_PlayerStatBoost.mV.w = 1.0f;
-
-        mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.x
-            = KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_Z;                                          // +0x1050 .x
-        mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.y
-            = KF_DEFAULT_PROP_SPEED_MAINTAIN_ALONG_VEL;                                        // +0x1050 .y
-
-        // The same PARTIAL slam clear Reset does (mForce / mfDecay / mfRecoveryTime kept).
-        mSlamEffect.mi8SlamNumber      = -1;                                           // +0x1128
-        mSlamEffect.mfSteering         = 0.0f;                                         // +0x1114
-        mSlamEffect.mfOriginalSteering = 0.0f;                                         // +0x1118
-        mSlamEffect.mfTotalSlamTime    = 0.0f;                                         // +0x1120
-        mSlamEffect.mfSlamLife         = 0.0f;                                         // +0x111C
-
-        mShuntEffect.mDirectionPlusDesiredSpeed.SetZero();                             // +0x1130
-        mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.y =  0.0f;                           // +0x1140 .y
-        mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x = -1.0f;                           // +0x1140 .x
-
-        mUsedAirRams.Prepare();                                                         // +0x1158   <- BitArray<4u>::Prepare (PS3-named; see banner)
-        mUsedSpins.Prepare();                                                           // +0x1220   <- BitArray<8u>::Prepare
-
-        mbCrashing                 = false;                                            // +0x710
-        mbStartedDeforming         = false;                                            // +0x712
-        mbDeformationModelIsActive = false;                                            // +0x1359
-        mbIsUsingAIDonutAttribs    = false;                                            // +0x10F7
-        mbDeformedThisFrame        = false;                                            // +0x135A
-        mbResetCarTransform        = true;                                             // +0x135C
-        mbJustBeenSlammed          = false;                                            // +0x135D
-        mbContactingWall           = false;                                            // +0x1362
-
-        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.w
-            = KF_WALL_CONTACT_TIME_SECONDS;                                       // +0x1070 .w
-        mbOverrideSteering = false;                                                    // +0x135E
-        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.y
-            = 0.0f;                                                                    // +0x1070 .y
-
-        mLastLinearVelocity.SetZero();                                                 // +0x13B0
-        mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV.x = 0.0f;     // +0x1060 .x
-        mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV.y = 0.0f;     // +0x1060 .y
-
-        mPreviousControls.ResetType();                       // +0x10D4 <- 0 == E_DRIVER_TYPE_PLAYER
-        mPreviousTransform             = lTransform;                                   // +0x1370
-        meCarType                      = KI_PREPARE_CAR_TYPE;                          // +0x13DC
-        {
-            const VecFloat lAggregateValue(1.0f);
-            mvfWheelFrictionLinearMultiplier = lAggregateValue;
-        }         // +0xFD0
-
-        // The SECOND store to +0x13B0 -- the zero above is overwritten by the argument. Both
-        // instructions are in the console body; neither is dropped.
-        mLastLinearVelocity = lLinearVelocity;                                         // +0x13B0
-
-        mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.w
-            = KF_DEFAULT_SOLVE_PENETRATION_WEIGHT_FACTOR;                                 // +0x1050 .w
-
-        return true;                                                                   // li r3, 1
+        return true;
     }
 
     // @0x825D0008  VehiclePhysics::HackedResetAndFlyAround (DWARF VehiclePhysics.cpp:1283; the PS3 build keeps an empty body)
@@ -6234,658 +5177,281 @@ namespace Vehicle
         SetTimeSinceHardLanding(0.0f);
     }
 
-// [clean] UpdateDriving  @0x82638148
-    // @0x82638148  BrnPhysics::Vehicle::VehiclePhysics::UpdateDriving  (433 insns)
-    // THE ORDERER -- the phase chain the whole campaign has been aimed at. Transcribed
-    // stage by stage from the X360 asm; NOTHING is reordered. Every CheckState string below is
-    // the console's own (each `lis/addi` pair around the bl). The dt vector (v126 == v1) is
-    // restored before every callee that takes it.
-    //
-    //   0x82638194  CheckState "Before driving update"
-    //   0x826381A4  local 0x48-byte copy of the incoming controls (the copy is what most
-    //               stages read; UpdateSpeedMatch and -- for AI -- UpdateDrift read the ORIGINAL)
-    //   0x826381BC  [copy.mbIsSteeringWheel] ModifyControlsForSteeringWheelInput(copy)
-    //   0x826381C8  ModifyControlsForDrift(copy)
-    //   0x82638204  mfSpeedMPH (+0x6C0)   = splat(dot3(mLinearVelocity, mTransform.zAxis)
-    //                                        * KF_MPS_TO_MPH_VEHICLEPHYSICS @0x8208F820 == 2.2369363)
-    //   0x82638234  mfMass (+0xE0, base)  = splat(attribs Mass lane .x)  -- refreshed per frame
-    //   0x82638238  UpdateInAirStats(f1 = dt.x)
-    //   0x82638248  mEngine.mbAllowToChangeUpGear = mbAllowToChangeDownGear = !mbHasAir
-    //   0x82638268  UpdateSlam(&copy, dt)
-    //   0x82638270  UpdateShunt(&copy, dt)                   [BODIED 2026-08-09; v1 = v126 dt]
-    //   0x82638280  CheckState "After update slam"
-    //   0x82638290  CheckState "After LayOffGasWhilstInAir"  (the stage itself is inlined into
-    //               the slam/shunt pair on this build -- two brackets, back to back)
-    //   0x826382A0  UpdateRoadNoise(random)
-    //   0x826382B0  CheckState "After update road noise"
-    //   0x826382B8  CalculateWorldIntertia()
-    //   0x826382C8  UpdateSpeedMatch(ORIGINAL controls, dt)
-    //   0x826382D8  CheckState "After update speed match"
-    //   0x826382E0  UpdateDownForce()
-    //   0x826382F0  CheckState "After Update down force"
-    //   0x82638300  UpdateBoost(&copy, dt)
-    //   0x82638310  CheckState "After update boost"
-    //   0x82638320  UpdateEngine(&copy, dt)
-    //   0x82638330  CheckState "After update engine"
-    //   0x8263833C  CalculateNewVelocity(dt)                 [forces -> velocity, pass 1]
-    //   0x82638354  UpdateSteering(copy.mfSteering, copy.mfGas, dt, copy.mbIsSteeringWheel)
-    //   0x82638364  CheckState "After update steering"
-    //   0x82638384  UpdateDrift(meDriverType != PLAYER ? original : &copy, dt)
-    //   0x826383AC  vcall +0x2C == UpdateSuspension(dt)      (DWARF VehiclePhysics.h:1517; no
-    //               override exists in the image -- TrafficPhysics introduces only Update, and
-    //               RaceCarPhysics's DWARF virtual set has no UpdateSuspension -- so the direct
-    //               call is dispatch-identical)
-    //   0x826383B0  mbAllWheelsHaveTraction (+0x135B) = AND of the four wheels' mbIsOnGround
-    //   0x826383FC  CheckState "After update suspension"
-    //   0x8263840C  UpdateWheels(&copy, dt)                  [BODIED 2026-08-07]
-    //   0x8263841C  CheckState "After update Wheels"
-    //   0x8263842C  UpdateInAirBehaviour(&copy, dt)          [BODIED 2026-08-11]
-    //   0x82638438  UpdateInWaterBehaviour(dt)
-    //   0x82638448  CheckState "After in air behavior"
-    //   0x82638454  CalculateNewVelocity(dt)                 [pass 2]
-    //   0x82638458  THE LINEAR-DRAG BLOCK (skipped while mbHasAir):
-    //                 drag = TimeBoosting (+0x1040.y) > 0
-    //                        ? attribs mBoostAttribs ...BoostLinearDrag (lane .z)
-    //                        : attribs mvLinearDrag_... (lane .x)
-    //                 [+0x135B] drag += GetSurfaceLinearDrag()
-    //                 while |mLinearVelocity| > FLT_EPSILON (stru_8208F620[0]):
-    //                   AddWorldSpaceForce(-drag * |v| * v)   (quadratic, along velocity;
-    //                   the vsel/vrsqrt chain is the 0-guarded magnitude)
-    //   0x8263858C  CalculateNewVelocity(dt)                 [pass 3]
-    //   0x8263859C  CheckState "After linear drag"
-    //   0x826385A4  StoreLocalWheelPositions()
-    //   0x826385B4  CheckState "After update wheel effects"
-    //   0x826385F8  mfSpeedMPH recomputed (same formula -- velocity changed since the top)
-    //   0x826385EC  mbCrashedThisFrame (+0x713) = 0
-    //   0x82638600  CheckState "After update freezing"
-    //   0x82638604  [copy.mbReset] SetAttributes() + HackedResetAndFlyAround(&copy, dt) [TRAPS]
-    //               ELSE: mbContactingWall (+0x1362) = (0.4 [flt_8200473C] >
-    //                     SecondsSinceLastWallContact (+0x1070.w)); then .w += dt
-    //   0x82638690  SimpleVehiclePhysics::CalculateNewWheelPlane()  [BODIED 2026-08-07]
-    //   0x826386A4  TimeCrashing (+0xEF0.y) = 0
-    //   0x826386A8  force-feedback springs:
-    //                 mWheelFFSpring.mfStrength (+0x13D0) =
-    //                     both FRONT wheels on ground ? clamp01(mfSpeedMPH / 40.0
-    //                     [flt_8208FBD0]) : 0.0 [flt_82001CC0]
-    //                 mWheelFFSpring.mfOffset (+0x13D4) =
-    //                     |v| > eps ? dot3(unit(mLinearVelocity), mTransform.xAxis) : 0.0
-    //   0x826387E8  CheckState "End of driving update"
-    void VehiclePhysics::UpdateDriving(VecFloat lvfTimeStep,
-                                       const rw::math::vpu::Matrix44Affine* lpCameraMatrix,
-                                       const BrnPlayerDriverControls* lpControls,
-                                       CgsNumeric::Random& lrRandom)
+    // @0x82638148 (DWARF VehiclePhysics.cpp:928).
+    void VehiclePhysics::UpdateDriving(const VecFloat lvfSimTimerTimeStep, const rw::math::vpu::Matrix44Affine* lCameraMatrix,
+                                       const BrnPlayerDriverControls* lpControls, CgsNumeric::Random& lRandom)
     {
-        static const f32 KF_EPSILON = 1.1920928955078125e-07f;   // stru_8208F620[0]
-        (void)lpCameraMatrix;   // r4 is carried for UpdateCrashing's sibling path; this body
-                                // does not read it (the console keeps it in r26 untouched).
-
         CheckState("Before driving update");
 
-        BrnPlayerDriverControls lCopy;
-        std::memcpy(&lCopy, lpControls, sizeof(BrnPlayerDriverControls));   // the 0x48 memcpy
-
-        if (lCopy.mbIsSteeringWheel)
-            ModifyControlsForSteeringWheelInput(&lCopy);
-        ModifyControlsForDrift(&lCopy);
-
-        { const f32 lfMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * 2.2369363f;
+        BrnPlayerDriverControls lVehicleControls;
+        std::memcpy(&lVehicleControls, lpControls, sizeof(BrnPlayerDriverControls));
+        if (lVehicleControls.mbIsSteeringWheel)
         {
-            const VecFloat lAggregateValue(lfMPH);
-            mfSpeedMPH = lAggregateValue;
-        } }   // splat
-        { const f32 lfM = mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-          {
-              const VecFloat lAggregateValue(lfM);
-              mfMass = lAggregateValue;
-          } }   // splat (refreshed per frame)
+            ModifyControlsForSteeringWheelInput(&lVehicleControls);
+        }
+        ModifyControlsForDrift(&lVehicleControls);
 
-        UpdateInAirStats(lvfTimeStep.mV.x);
+        mfSpeedMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * krMPS2MPH;
+        mfMass = mpAttribs->mBaseAttribs.GetMass();
+        UpdateInAirStats(lvfSimTimerTimeStep.GetFloat());
+        LayOffGasWhilstInAir(&lVehicleControls);
 
-        mEngine.AllowToChangeUpGear(!mbHasAir);    // stb 0xFC4
-        mEngine.AllowToChangeDownGear(!mbHasAir);  // stb 0xFC5
-
-        UpdateSlam(&lCopy, lvfTimeStep);
-        UpdateShunt(&lCopy, lvfTimeStep);   // v1 = v126 (the dt splat), restored before the bl
+        UpdateSlam(&lVehicleControls, lvfSimTimerTimeStep);
+        UpdateShunt(&lVehicleControls, lvfSimTimerTimeStep);
         CheckState("After update slam");
         CheckState("After LayOffGasWhilstInAir");
-
-        UpdateRoadNoise(lvfTimeStep, lrRandom);
+        UpdateRoadNoise(lvfSimTimerTimeStep, lRandom);
         CheckState("After update road noise");
-
         CalculateWorldIntertia();
-
-        UpdateSpeedMatch(lpControls, lvfTimeStep);   // the ORIGINAL controls (r28)
+        UpdateSpeedMatch(lpControls, lvfSimTimerTimeStep);
         CheckState("After update speed match");
-
         UpdateDownForce();
         CheckState("After Update down force");
-
-        UpdateBoost(&lCopy, lvfTimeStep);
+        UpdateBoost(&lVehicleControls, lvfSimTimerTimeStep);
         CheckState("After update boost");
-
-        UpdateEngine(&lCopy, lvfTimeStep);
+        UpdateEngine(&lVehicleControls, lvfSimTimerTimeStep);
         CheckState("After update engine");
-
-        CalculateNewVelocity(lvfTimeStep);
-
-        UpdateSteering(lCopy.mfSteering, lCopy.mfGas, lvfTimeStep, lCopy.mbIsSteeringWheel);
+        CalculateNewVelocity(lvfSimTimerTimeStep);
+        UpdateSteering(lVehicleControls.mfSteering, lVehicleControls.mfGas, lvfSimTimerTimeStep, lVehicleControls.mbIsSteeringWheel);
         CheckState("After update steering");
 
-        UpdateDrift((lpControls->GetType() != E_DRIVER_TYPE_PLAYER) ? lpControls : &lCopy,
-                    lvfTimeStep);
-        CheckState("After update drift");
-
-        UpdateSuspension(lvfTimeStep);   // the +0x2C vcall (see banner)
-
-        mbAllWheelsHaveTraction =
-            maWheels[eFrontLeftWheel].GetRoadContact().mbIsOnGround  &&   // +0x158
-            maWheels[eFrontRightWheel].GetRoadContact().mbIsOnGround &&   // +0x238
-            maWheels[eRearLeftWheel].GetRoadContact().mbIsOnGround   &&   // +0x318
-            maWheels[eRearRightWheel].GetRoadContact().mbIsOnGround;      // +0x3F8
-        CheckState("After update suspension");
-
-        UpdateWheels(&lCopy, lvfTimeStep);
-        CheckState("After update Wheels");
-
-        UpdateInAirBehaviour(&lCopy, lvfTimeStep);
-        UpdateInWaterBehaviour(lvfTimeStep);
-        CheckState("After in air behavior");
-
-        CalculateNewVelocity(lvfTimeStep);
-
-        // ----- the linear-drag block (asm 0x82638458..0x82638580) -----
-        if (!mbHasAir)
+        if (lpControls->GetType() == E_DRIVER_TYPE_PLAYER)
         {
-            f32 lfDrag;
-            if (mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.y > 0.0f)
-                lfDrag = mpAttribs->mBoostAttribs
-                             .mvBoostBase_MaxBoostSpeed_BoostLinearDrag_NormalBoostHeightOffset.mV.z;
-            else
-                lfDrag = mpAttribs->mBaseAttribs
-                             .mvLinearDrag_AngularDrag_HighSpeedAngularDamping_FrontWheelMass.mV.x;
-
-            Vector3 lvDrag(Vector4( lfDrag, lfDrag, lfDrag, lfDrag ).mV);
-            if (mbAllWheelsHaveTraction)
-            {
-                const VecFloat lvSurface = GetSurfaceLinearDrag();
-                {
-                    const Vector3 lAggregateValue(Vector4( lvDrag.mV.x + lvSurface.mV.x, lvDrag.mV.y + lvSurface.mV.y,
-                                  lvDrag.mV.z + lvSurface.mV.z, lvDrag.mV.w + lvSurface.mV.w ).mV);
-                    lvDrag = lAggregateValue;
-                }
-            }
-
-            const f32 lfSpeedSq = vpu::MagnitudeSquared(mLinearVelocity);
-            const f32 lfSpeed   = (lfSpeedSq > 0.0f) ? std::sqrt(lfSpeedSq) : 0.0f;
-            if (std::fabs(lfSpeed) > KF_EPSILON)
-            {
-                // F = -drag * |v| * v  (asm 0x82638564..0x82638580: vmulfp |v|*|v| is folded
-                // through the refined rsqrt -- the emitted product is unitV * (-drag * |v|^2)).
-                AddWorldSpaceForce(MakeVehicleVector3( -lvDrag.mV.x * lfSpeed * mLinearVelocity.mV.x,
-                                            -lvDrag.mV.y * lfSpeed * mLinearVelocity.mV.y,
-                                            -lvDrag.mV.z * lfSpeed * mLinearVelocity.mV.z, 0.0f ));
-            }
-        }
-
-        CalculateNewVelocity(lvfTimeStep);
-        CheckState("After linear drag");
-
-        StoreLocalWheelPositions();
-        CheckState("After update wheel effects");
-
-        { const f32 lfMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * 2.2369363f;
-        {
-            const VecFloat lAggregateValue(lfMPH);
-            mfSpeedMPH = lAggregateValue;
-        } }   // splat
-        mbCrashedThisFrame = false;   // stb 0 -> +0x713
-        CheckState("After update freezing");
-
-        if (lCopy.mbReset)
-        {
-            SetAttributes();
-            HackedResetAndFlyAround(&lCopy, lvfTimeStep);
+            UpdateDrift(&lVehicleControls, lvfSimTimerTimeStep);
         }
         else
         {
-            static const f32 KF_WALL_CONTACT_WINDOW = 0.4f;   // flt_8200473C (image-read)
-            mbContactingWall =
-                KF_WALL_CONTACT_WINDOW >
-                mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.w;
-            mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.w
-                += lvfTimeStep.mV.x;
+            UpdateDrift(lpControls, lvfSimTimerTimeStep);
+        }
+        CheckState("After update drift");
+
+        UpdateSuspension(lvfSimTimerTimeStep);
+        mbAllWheelsHaveTraction = maWheels[eFrontLeftWheel].IsOnGround() && maWheels[eFrontRightWheel].IsOnGround()
+                               && maWheels[eRearLeftWheel].IsOnGround() && maWheels[eRearRightWheel].IsOnGround();
+        CheckState("After update suspension");
+        UpdateWheels(&lVehicleControls, lvfSimTimerTimeStep);
+        CheckState("After update Wheels");
+        UpdateInAirBehaviour(&lVehicleControls, lvfSimTimerTimeStep);
+        UpdateInWaterBehaviour(lvfSimTimerTimeStep);
+        CheckState("After in air behavior");
+        CalculateNewVelocity(lvfSimTimerTimeStep);
+
+        if (!mbHasAir)
+        {
+            VecFloat lfLinearDrag;
+            if (GetTimeBoosting() > vpu::GetVecFloat_Zero())
+            {
+                lfLinearDrag = mpAttribs->mBoostAttribs.GetBoostLinearDrag();
+            }
+            else
+            {
+                lfLinearDrag = mpAttribs->mBaseAttribs.GetLinearDrag();
+            }
+            if (mbAllWheelsHaveTraction)
+            {
+                lfLinearDrag = lfLinearDrag + GetSurfaceLinearDrag();
+            }
+
+            VecFloat lDragConstant = -lfLinearDrag;
+            Vector3 lVelocityUnitDirection;
+            VecFloat lSpeed = vpu::NormalizeReturnMagnitude(mLinearVelocity, lVelocityUnitDirection);
+            if (!vpu::IsZero(lSpeed))
+            {
+                Vector3 lDrag = lVelocityUnitDirection * (lDragConstant * (lSpeed * lSpeed));
+                AddWorldSpaceForce(lDrag);
+            }
         }
 
-        SimpleVehiclePhysics::CalculateNewWheelPlane();
+        CalculateNewVelocity(lvfSimTimerTimeStep);
+        CheckState("After linear drag");
+        StoreLocalWheelPositions();
+        CheckState("After update wheel effects");
+        mfSpeedMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * krMPS2MPH;
+        mbCrashedThisFrame = false;
+        CheckState("After update freezing");
 
-        mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.y = 0.0f;   // vrlimi(4)
-
-        // ----- force-feedback springs (asm 0x826386A8..0x826387D8) -----
+        if (lVehicleControls.mbReset)
         {
-            static const f32 KF_FF_SPEED_DIVISOR = 40.0f;   // flt_8208FBD0 (image-read)
+            SetAttributes();
+            HackedResetAndFlyAround(&lVehicleControls, lvfSimTimerTimeStep);
+        }
+        else
+        {
+            mbContactingWall = GetSecondsSinceLastWallContact() < 0.4f;   // 0x8200473C
+            SetSecondsSinceLastWallContact(GetSecondsSinceLastWallContact() + lvfSimTimerTimeStep);
+        }
 
-            if (maWheels[eFrontLeftWheel].GetRoadContact().mbIsOnGround &&
-                maWheels[eFrontRightWheel].GetRoadContact().mbIsOnGround)
-            {
-                f32 lfCoeff = mfSpeedMPH.mV.x / KF_FF_SPEED_DIVISOR;   // vrefp + 2 NR
-                if (lfCoeff < 0.0f) lfCoeff = 0.0f;                 // vmaxfp 0
-                if (lfCoeff > 1.0f) lfCoeff = 1.0f;                 // vminfp 1
-                mWheelFFSpring.mfStrength = lfCoeff;
-            }
-            else
-            {
-                mWheelFFSpring.mfStrength = 0.0f;          // flt_82001CC0
-            }
+        CalculateNewWheelPlane();
+        SetTimeCrashing(vpu::GetVecFloat_Zero());
 
-            const f32 lfSpeedSq = vpu::MagnitudeSquared(mLinearVelocity);
-            if (std::fabs(lfSpeedSq) > KF_EPSILON)
-            {
-                const Vector3 lvUnitVel = vpu::Normalize(mLinearVelocity);
-                mWheelFFSpring.mfOffset = vpu::Dot(lvUnitVel, mTransform.xAxis);
-            }
-            else
-            {
-                mWheelFFSpring.mfOffset = 0.0f;
-            }
+        if (maWheels[eFrontLeftWheel].IsOnGround() && maWheels[eFrontRightWheel].IsOnGround())
+        {
+            mWheelFFSpring.mfStrength = vpu::Clamp(mfSpeedMPH / VecFloat(40.0f), vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());   // 0x8208FBD0
+        }
+        else
+        {
+            mWheelFFSpring.mfStrength = 0.0f;
+        }
+
+        if (!vpu::IsZero(vpu::MagnitudeSquared(mLinearVelocity)))
+        {
+            mWheelFFSpring.mfOffset = vpu::Dot(vpu::Normalize(mLinearVelocity), mTransform.xAxis);
+        }
+        else
+        {
+            mWheelFFSpring.mfOffset = 0.0f;
         }
 
         CheckState("End of driving update");
     }
 
-// [clean] UpdateShunt  @0x825FC748
-    // @0x825FC748  BrnPhysics::Vehicle::VehiclePhysics::UpdateShunt  (100 insns, read line by
-    // line).
-    //
-    // Consume the queued shunt effect: while a shunt is active (the inlined
-    // ShuntEffect::IsActive() lane pair -- desired speed w > 0 AND life x > 0), and the car
-    // still has traction, close the horizontal-speed deficit along the shunt direction with a
-    // single world-space impulse, floor the gas, drop brake + handbrake, and decay the life.
-    // The X360, store for store:
-    //   0x825FC778..0x825FC7C8  the active pair (vspltw 3 of +0x1130 / vspltw 0 of +0x1140,
-    //                           both vcmpgtfp vs 0) -- inactive -> plain return, NO clear
-    //   0x825FC7CC  `lbz 0x135B` mbAllWheelsHaveTraction -- zero -> CLEAR the effect
-    //   0x825FC7D8..0x825FC818  the deficit: horiz = v - up*dot3(up, v)  (up = mTransform.yAxis
-    //                           @this+0x20, v = mLinearVelocity @this+0x50);
-    //                           deficit = desiredSpeed - dot3(dir, horiz); if deficit >
-    //                           SpeedIncreaseToQuit (+0x1140 lane y) -> CLEAR (quit: the car
-    //                           has fallen too far behind the shunt's desired speed)
-    //   0x825FC82C..0x825FC84C  impulse = dir * deficit * mfMass (+0xE0, the splat register),
-    //                           minus its up-axis component (the same project-out), fed to
-    //                           ExternalPhysicsBody::AddWorldSpaceImpulse (r3 = this+0x10)
-    //   0x825FC850..0x825FC874  controls: mfBrake(+8) = mfHandBrake(+0xC) = 0.0
-    //                           [flt_82001CC0]; mfGas(+4) = fsel-max(mfGas, 0.8
-    //                           [flt_8208F9C8 == 0x3F4CCCCD, image-read x360rd])
-    //   0x825FC878  `stb 0x1358` mbHandBrake = false
-    //   0x825FC87C..0x825FC890  life -= dt (the v127-saved v1 argument; vrlimi mask 8 = x lane)
-    //   CLEAR (0x825FC8A4..): mDirectionPlusDesiredSpeed = 0; then +0x1140 .y = 0 (vrlimi 4)
-    //                         and .x = -1.0f (vcfsx of vspltisw -1; vrlimi 8) -- the ctor's
-    //                         partial-clear pattern, reproduced store for store.
-    void VehiclePhysics::UpdateShunt(BrnPlayerDriverControls* lpControls, VecFloat lvfTimeStep)
+    // DWARF VehiclePhysics.cpp:2327; ARTIST expands it in UpdateDriving (0x8263823C..0x82638258): no gear changes in the air.
+    void VehiclePhysics::LayOffGasWhilstInAir(BrnPlayerDriverControls* lpControls)
     {
-        static const f32 KF_SHUNT_GAS_FLOOR = 0.8f;   // flt_8208F9C8 (image-read: 0x3F4CCCCD)
-
-        // The inlined ShuntEffect::IsActive() pair. Inactive -> return WITHOUT clearing.
-        if (!(mShuntEffect.mDirectionPlusDesiredSpeed.mV.w > 0.0f) ||
-            !(mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x > 0.0f))
-            return;
-
-        bool lbClear = true;   // both early legs fall into the clear block
-        if (mbAllWheelsHaveTraction)
+        mEngine.AllowToChangeUpGear(true);
+        mEngine.AllowToChangeDownGear(true);
+        if (mbHasAir)
         {
-            // horizontal velocity = v - up * dot3(up, v)
-            const Vector3& lvUp  = mTransform.yAxis;                    // this+0x20
-            const Vector3& lvVel = mLinearVelocity;                     // this+0x50
-            const __vector4 lvDirection = mShuntEffect.mDirectionPlusDesiredSpeed.mV;
-            const __vector4 lvUpDot = __vmsum3fp(lvUp.mV, lvVel.mV);
-            const __vector4 lvHoriz = __vsubfp(lvVel.mV, __vmulfp(lvUp.mV, lvUpDot));
-            const __vector4 lvDeficit = __vsubfp(__vspltw(lvDirection, 3),
-                                                __vmsum3fp(lvDirection, lvHoriz));
-            const f32 lfDeficit = lvDeficit.x;
-
-            if (!(lfDeficit > mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.y))
-            {
-                // live branch: impulse = (dir * deficit * mass) with the up component
-                // projected out, then the control/latch writes and the life decay.
-                const __vector4 lvRawImpulse = __vmulfp(__vmulfp(lvDirection, lvDeficit), mfMass.mV);
-                const __vector4 lvUpComp = __vmsum3fp(lvUp.mV, lvRawImpulse);
-                const Vector3 lvImpulse(__vsubfp(lvRawImpulse, __vmulfp(lvUp.mV, lvUpComp)));
-                AddWorldSpaceImpulse(lvImpulse);
-
-                lpControls->mfBrake     = 0.0f;                          // stfs +8
-                lpControls->mfHandBrake = 0.0f;                          // stfs +0xC
-                lpControls->mfGas       = (lpControls->mfGas >= KF_SHUNT_GAS_FLOOR)
-                                              ? lpControls->mfGas
-                                              : KF_SHUNT_GAS_FLOOR;      // fsel-max
-                mbHandBrake = false;                                     // stb 0x1358
-
-                mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x -= lvfTimeStep.mV.x;   // vrlimi 8
-                lbClear = false;
-            }
-        }
-
-        if (lbClear)
-        {
-            // The ctor's partial clear, store for store (NOT a call -- the console inlines it):
-            mShuntEffect.mDirectionPlusDesiredSpeed = MakeVehicleVector3Plus( 0.0f, 0.0f, 0.0f, 0.0f );
-            mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.y = 0.0f;    // vrlimi mask 4
-            mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x = -1.0f;   // vrlimi mask 8
+            mEngine.AllowToChangeUpGear(false);
+            mEngine.AllowToChangeDownGear(false);
         }
     }
 
-// [clean] UpdateCrashing  @0x82638810
-    // @0x82638810  BrnPhysics::Vehicle::VehiclePhysics::UpdateCrashing  (732 insns, read line
-    // by line).
-    //
-    // THE CRASH-STATE ORCHESTRATOR -- UpdateDriving's twin for a crashing car. Same per-frame
-    // phase chain (air stats, air rams, spins, engine, steering, suspension, wheels, velocity
-    // passes, the CheckState brackets), plus the crash-specific work: the exponential
-    // velocity damping pair, the per-body-axis angular clamp, the synthetic crash mass, the
-    // aftertouch dispatch and the down-force leg. Callers: VehiclePhysics::Update @0x826414F8
-    // (race cars) and TrafficPhysics::Update @0x82639CA4 (traffic).
-    //
-    // The three vcalls are IMAGE-SETTLED slots (vtables @0x820D0C68/@0x820D0C98/@0x820D1034
-    // read via x360rd): +0x18 = IsCrashingNormally (twice), +0x28 = UpdateAftertouch,
-    // +0x10 = IsPlayerVehicleInShowtime. +0x2C (UpdateSuspension) has no override in the
-    // image, so the direct call is dispatch-identical (the UpdateDriving precedent).
-    //
-    // Damping constants, image-read (x360rd) from the .data block @0x82F2A5xx (already valued
-    // in the image, no initialiser):
-    //     IsCrashingNormally():  linear 0.995  [flt_82F2A530]   angular 0.995  [flt_82F2A52C]
-    //     else:                  linear 0.9999 [flt_82F2A528]   angular 0.992  [flt_82F2A524]
-    // The exponent scale 60.0 [flt_82092BC4] makes the decay frame-rate-correct against a
-    // 60 Hz reference: v *= damp^(60*dt).
-    // ⭐⭐ FLAG RETIRED 2026-09-03 (drive-spine 1:1 audit). The pow here is the EARenderWare
-    // vlogefp/vexptefp polynomial, and THIS function is where it was finally read end to end
-    // (0x826388D4..0x82638AE0) -- see the long note on ExternalPhysicsBody::DampenAngularVelocity
-    // for the four coefficient rows (0x82014AC0/AD0/AE0/AF0, all readable .rdata) and the proof
-    // that they are a degree-8 log2(1+x) minimax and a degree-8 2^-f series whose reciprocal is
-    // taken. With the special-case fixup tail at 0x82638A54..0x82638AD0 (NaN for a negative base
-    // with a fractional exponent, signed zero / infinity for a zero base, 1.0 for a zero exponent,
-    // sign re-applied for an odd integer exponent) it is a complete IEEE-shaped powf, so std::pow
-    // is faithful to within float rounding. Bit-exactness is still not claimed: an
-    // estimate+Newton chain and a correctly-rounded CRT differ in the last ulp or two.
-    //
-    // The angular clamp: omega -> body axes (R^T via the vmrghw/vmrglw transpose), clamp each
-    // lane against its X/Y/Z value in unk_82FB9DA0, then back to world (R). Its init thunk
-    // @0x82C5C5E0 stores {6.5,6.5,6.5,0}; OnActivate registers the first three lanes separately.
-    //
-    // The synthetic crash mass (the non-normal leg): t = clamp01((Mass - 721) / (3250 - 721));
-    // mfMass = splat(1400 + t*(2100 - 1400)). All four scalars are BSS splats seeded by the
-    // init-thunk bank @0x82C5C410..0x82C5C4A0 from rdata @0x8209D710..1C (721 / 3250 / 1400 /
-    // 2100, image-read). The asm stores the clamped t into mfMass and overwrites it with the
-    // lerp on the very next store -- the intermediate is dead and not reproduced.
-    void VehiclePhysics::UpdateCrashing(f32 lfTimeStep,
-                                        const rw::math::vpu::Matrix44Affine* lpCameraMatrix,
-                                        const BrnPlayerDriverControls* lpControls,
-                                        bool lbImpactTime,
-                                        bool lbPlayerAftertouchForceAdditive,
-                                        bool lbShowtimeAllowed)
+    // @0x825FC748 (DWARF VehiclePhysics.cpp:6017). Drives a shunted car towards its desired speed until it loses traction, the
+    // speed still missing exceeds the quit limit, or the shunt's life runs out.
+    void VehiclePhysics::UpdateShunt(BrnPlayerDriverControls* lpVehicleControls, const VecFloat lfTimeStep)
     {
-        static const f32 KF_CRASH_LIN_DAMP_NORMAL = 0.995f;    // flt_82F2A530 (0x3F7EB852)
-        static const f32 KF_CRASH_ANG_DAMP_NORMAL = 0.995f;    // flt_82F2A52C (0x3F7EB852)
-        static const f32 KF_CRASH_LIN_DAMP_OTHER  = 0.9999f;   // flt_82F2A528 (0x3F7FF972)
-        static const f32 KF_CRASH_ANG_DAMP_OTHER  = 0.992f;    // flt_82F2A524 (0x3F7DF3B6)
-        static const f32 KF_DAMP_RATE_SCALE       = 60.0f;     // flt_82092BC4
-        static const f32 KF_WALL_CONTACT_WINDOW   = 0.4f;      // flt_8200473C (image-read)
+        if (mShuntEffect.IsActive())
+        {
+            if (mbAllWheelsHaveTraction)
+            {
+                VecFloat lvfDesiredSpeedIncrease;
+                Vector3 lGroundVelocity;
+                Vector3 lImpulse;
 
-        (void)lbImpactTime;   // DEAD in the body (never read; the caller's register map only)
+                lGroundVelocity = mLinearVelocity - mTransform.yAxis * vpu::Dot(mTransform.yAxis, mLinearVelocity);
+                lvfDesiredSpeedIncrease = mShuntEffect.GetDesiredSpeed()
+                                        - vpu::Dot(mShuntEffect.mDirectionPlusDesiredSpeed.GetVector3(), lGroundVelocity);
 
-        const VecFloat lvfTimeStep(lfTimeStep);
+                if (!(lvfDesiredSpeedIncrease > mShuntEffect.GetSpeedIncreaseToQuit()))
+                {
+                    lImpulse = mShuntEffect.mDirectionPlusDesiredSpeed.GetVector3() * lvfDesiredSpeedIncrease * mfMass;
+                    AddWorldSpaceImpulse(lImpulse - mTransform.yAxis * vpu::Dot(mTransform.yAxis, lImpulse));
 
-        // ---- [rollcatch] NOT IN THE X360 BINARY. OPT-IN on the existing BRN_CRASH_RESPONSE_DIAG
-        // latch so it lands in the same log as [crash-response]. THE QUESTION IT ANSWERS: the
-        // previous wave measured 5.50 rad/s of body roll on an oblique wall hit -- 85% of this
-        // function's default 6.5 clamp -- and yet up.y never fell below 0.8049 and the verdict was
-        // DRIVE_AWAY. Something REVERSES a live roll. This samples the body roll rate
-        // (omega . at) at every stage boundary of the crash update and prints the per-stage delta,
-        // so the catcher is named by subtraction instead of by argument. mTransform is not
-        // integrated inside this function, so the roll axis is fixed across the samples.
-        // DELETE-WHEN the roll question is closed and banked.
+                    lpVehicleControls->mfGas = rw::math::fpu::Max(lpVehicleControls->mfGas, 0.8f);
+                    lpVehicleControls->mfBrake = 0.0f;
+                    lpVehicleControls->mfHandBrake = 0.0f;
+                    mbHandBrake = false;
+                    mShuntEffect.SetLife(mShuntEffect.GetLife() - lfTimeStep);
+                    return;
+                }
+            }
+
+            mShuntEffect.Clear();
+        }
+    }
+
+    // @0x82638810 (DWARF VehiclePhysics.cpp:1395).
+    void VehiclePhysics::UpdateCrashing(f32 lfSimTimerTimeStep, const rw::math::vpu::Matrix44Affine* lCameraMatrix,
+                                        const BrnPlayerDriverControls* lpControls, bool lbImpactTime, bool lbDoForceAdditiveAftertouch,
+                                        bool lbUseSixaxis)
+    {
         CheckState("Start of update crashing");
 
-        BrnPlayerDriverControls lCopy;
-        std::memcpy(&lCopy, lpControls, sizeof(BrnPlayerDriverControls));   // the 0x48 memcpy
+        BrnPlayerDriverControls lVehicleControls;
+        std::memcpy(&lVehicleControls, lpControls, sizeof(BrnPlayerDriverControls));
 
-        CheckState("After update slam");   // the console REUSES the slam bracket string here
+        static f32 KVF_LINEAR_DRAG = 0.995f;             // 0x82F2A530
+        static f32 KVF_LINEAR_DRAG_SHOWTIME = 0.9999f;   // 0x82F2A528
+        static f32 KVF_ANGULAR_DRAG = 0.995f;            // 0x82F2A52C
+        static f32 KVF_ANGULAR_DRAG_SHOWTIME = 0.992f;   // 0x82F2A524
+        f32 lfCurrentLinearDrag;
+        f32 lfCurrentAngularDrag;
 
-        // ----- the crash damping pair (asm 0x82638888..0x82638C5C) -----
+        CheckState("After update slam");
+
+        if (IsCrashingNormally())
         {
-            f32 lfLinDamp, lfAngDamp;
-            if (IsCrashingNormally())              // vcall +0x18, first dispatch
-            {
-                lfLinDamp = KF_CRASH_LIN_DAMP_NORMAL;
-                lfAngDamp = KF_CRASH_ANG_DAMP_NORMAL;
-            }
-            else
-            {
-                lfLinDamp = KF_CRASH_LIN_DAMP_OTHER;
-                lfAngDamp = KF_CRASH_ANG_DAMP_OTHER;
-            }
-            const f32 lfExponent = KF_DAMP_RATE_SCALE * lfTimeStep;
-            { const f32 lfF = std::pow(lfLinDamp, lfExponent);
-              mLinearVelocity  = vpu::Mult(mLinearVelocity, lfF); }    // stvx this+0x50
-            { const f32 lfF = std::pow(lfAngDamp, lfExponent);
-              mAngularVelocity = vpu::Mult(mAngularVelocity, lfF); }   // stvx this+0x60
-        }
-
-        // ----- clamp omega per BODY axis (asm 0x82638C60..0x82638CE8) -----
-        // ⛔⛔ THE +/-6.5 CLAMP IS **NOT** WHAT STOPS A CRASHING CAR TUMBLING -- REFUTED WITH ITS OWN
-        // WITNESS, 2026-09-05 (crash-routing wave). It was the standing suspect for the owner's
-        // "the car slides on its roof instead of barrel-rolling", on the reasoning that a limit the
-        // roll rate reaches 85 % of at entry must be shaving rotation off on every later bounce.
-        // The [rollcatch] samples below bracket exactly this block, and over the entire roll
-        // collapse of the filmed crash (cs6_film_h230_s70, frames 738-770, roll 4.55 -> -0.66 rad/s)
-        // the `clamp` column reads -0.005 .. +0.009 rad/s per frame -- three orders of magnitude too
-        // small -- while `roll0` and `roll8` (function entry and exit) agree to ~0.02 on every
-        // frame. The whole tumble is removed OUTSIDE this function, by the deformation contact
-        // torque in DeformableObject::UpdateContacts (see its apply-loop banner for the per-frame
-        // predicted-vs-observed table). Also note the damping pair above is faithful and image-read:
-        // `beq cr6, loc_826388C0` @0x826388A4 takes the NOT-crashing-normally arm, and x360rd reads
-        // 0x82F2A524..30 as 0.992 / 0.9999 / 0.995 / 0.995 exactly as seated here.
-        {
-            f32 lfLx = vpu::Dot(mTransform.xAxis, mAngularVelocity);   // R^T * omega, the
-            f32 lfLy = vpu::Dot(mTransform.yAxis, mAngularVelocity);   // vmrghw/vmrglw transpose
-            f32 lfLz = vpu::Dot(mTransform.zAxis, mAngularVelocity);
-            const f32 lfMaxCrashAngVelX = gvMaxCrashAngularVelocity.mV.x;
-            const f32 lfMaxCrashAngVelY = gvMaxCrashAngularVelocity.mV.y;
-            const f32 lfMaxCrashAngVelZ = gvMaxCrashAngularVelocity.mV.z;
-            if (lfLx < -lfMaxCrashAngVelX) lfLx = -lfMaxCrashAngVelX;   // vmaxfp -limit
-            if (lfLx >  lfMaxCrashAngVelX) lfLx =  lfMaxCrashAngVelX;   // vminfp +limit
-            if (lfLy < -lfMaxCrashAngVelY) lfLy = -lfMaxCrashAngVelY;
-            if (lfLy >  lfMaxCrashAngVelY) lfLy =  lfMaxCrashAngVelY;
-            if (lfLz < -lfMaxCrashAngVelZ) lfLz = -lfMaxCrashAngVelZ;
-            if (lfLz >  lfMaxCrashAngVelZ) lfLz =  lfMaxCrashAngVelZ;
-            {
-                const Vector3 lAggregateValue(Vector4(
-                mTransform.xAxis.mV.x * lfLx + mTransform.yAxis.mV.x * lfLy + mTransform.zAxis.mV.x * lfLz,
-                mTransform.xAxis.mV.y * lfLx + mTransform.yAxis.mV.y * lfLy + mTransform.zAxis.mV.y * lfLz,
-                mTransform.xAxis.mV.z * lfLx + mTransform.yAxis.mV.z * lfLy + mTransform.zAxis.mV.z * lfLz,
-                0.0f ).mV);
-                mAngularVelocity = lAggregateValue;
-            }
-        }
-
-        // ----- the mass regime (asm 0x82638CF4..0x82638DA0) -----
-        if (IsCrashingNormally())                  // vcall +0x18, second dispatch
-        {
-            const f32 lfM = mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-            {
-                const VecFloat lAggregateValue(lfM);
-                mfMass = lAggregateValue;
-            }                    // splat, this+0xE0
+            lfCurrentLinearDrag = KVF_LINEAR_DRAG;
+            lfCurrentAngularDrag = KVF_ANGULAR_DRAG;
         }
         else
         {
-            const f32 lfM = mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-            f32 lfT = (lfM - KF_SHOWTIME_LOWEST_INPUT_MASS.mV.x) / (KF_SHOWTIME_HIGHEST_INPUT_MASS.mV.x - KF_SHOWTIME_LOWEST_INPUT_MASS.mV.x);
-            if (lfT < 0.0f) lfT = 0.0f;                                 // vmaxfp 0
-            if (lfT > 1.0f) lfT = 1.0f;                                 // vminfp 1
-            const f32 lfMass = lfT * (KF_SHOWTIME_HIGHEST_OUTPUT_MASS.mV.x - KF_SHOWTIME_LOWEST_OUTPUT_MASS.mV.x)
-                               + KF_SHOWTIME_LOWEST_OUTPUT_MASS.mV.x;                   // vmaddfp lerp
-            {
-                const VecFloat lAggregateValue(lfMass);
-                mfMass = lAggregateValue;
-            }
+            lfCurrentLinearDrag = KVF_LINEAR_DRAG_SHOWTIME;
+            lfCurrentAngularDrag = KVF_ANGULAR_DRAG_SHOWTIME;
         }
 
-        mLastLinearVelocity = mLinearVelocity;     // stvx this+0x13B0 (before UpdateInAirStats)
+        mLinearVelocity *= vpu::Pow(lfCurrentLinearDrag, VecFloat(60.0f) * lfSimTimerTimeStep);
+        mAngularVelocity *= vpu::Pow(lfCurrentAngularDrag, VecFloat(60.0f) * lfSimTimerTimeStep);
 
-        UpdateInAirStats(lfTimeStep);
+        Matrix44Affine lInvTrans = vpu::InverseOfMatrixWithOrthonormal3x3(mTransform);
+        Vector3 lLocalAngVel = vpu::TransformVector(mAngularVelocity, lInvTrans);
+        lLocalAngVel = vpu::Clamp(lLocalAngVel, -gvMaxCrashAngularVelocity, gvMaxCrashAngularVelocity);
+        mAngularVelocity = vpu::TransformVector(lLocalAngVel, mTransform);
 
-        mEngine.AllowToChangeUpGear(!mbHasAir);     // stb 0xFC4
-        mEngine.AllowToChangeDownGear(!mbHasAir);   // stb 0xFC5
-
-        lCopy.mfGas *= 0.5f;                       // flt_82001DA0 -- the crash gas halving
-
-        CalculateWorldIntertia();
-
-        UpdateAirRam(lvfTimeStep);
-        CheckState("After update air ram");
-
-        UpdateSpinEffects(lvfTimeStep);
-
-        if (lbPlayerAftertouchForceAdditive)
+        if (IsCrashingNormally())
         {
-            // vcall +0x28 -- RaceCarPhysics::UpdateAftertouch on race cars, the empty default
-            // on traffic. Register map @0x82638E3C: r4 = &copy, r5 = camera, r6 = additive,
-            // r7 = showtime, v1 = dt.
-            UpdateAftertouch(&lCopy, lpCameraMatrix, lvfTimeStep,
-                             lbPlayerAftertouchForceAdditive, lbShowtimeAllowed);
+            mfMass = mpAttribs->mBaseAttribs.GetMass();
+        }
+        else
+        {
+            mfMass = vpu::Clamp((mpAttribs->mBaseAttribs.GetMass() - KF_SHOWTIME_LOWEST_INPUT_MASS)
+                                / (KF_SHOWTIME_HIGHEST_INPUT_MASS - KF_SHOWTIME_LOWEST_INPUT_MASS),
+                                vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());
+            mfMass = mfMass * (KF_SHOWTIME_HIGHEST_OUTPUT_MASS - KF_SHOWTIME_LOWEST_OUTPUT_MASS) + KF_SHOWTIME_LOWEST_OUTPUT_MASS;
+        }
+
+        mLastLinearVelocity = mLinearVelocity;
+        UpdateInAirStats(lfSimTimerTimeStep);
+        LayOffGasWhilstInAir(&lVehicleControls);
+        lVehicleControls.mfGas *= 0.5f;
+        CalculateWorldIntertia();
+        UpdateAirRam(lfSimTimerTimeStep);
+        CheckState("After update air ram");
+        UpdateSpinEffects(lfSimTimerTimeStep);
+
+        if (lbDoForceAdditiveAftertouch)
+        {
+            UpdateAftertouch(&lVehicleControls, lCameraMatrix, lfSimTimerTimeStep, lbDoForceAdditiveAftertouch, lbUseSixaxis);
             CheckState("After aftertouch");
         }
 
-        if (IsCrashingNormally())                  // vcall +0x18, third dispatch
+        if (IsCrashingNormally())
         {
-            // down force, applied along body -Y at the body origin (asm 0x82638E9C..0x82638F00:
-            // force = {0, -GetDownForce().x, 0}, position = {0,0,0}, both tags `li 1` ==
-            // BODY_SPACE).
-            const VecFloat lvDown = GetDownForce();
-            AddLocalForce(MakeVehicleVector3( 0.0f, -lvDown.mV.x, 0.0f, 0.0f ), rw::physics::BODY_SPACE,
-                          MakeVehicleVector3( 0.0f, 0.0f, 0.0f, 0.0f ), rw::physics::BODY_SPACE);
+            Vector3 lDownForce(0.0f, -GetDownForce().GetFloat(), 0.0f);
+            AddLocalForce(lDownForce, rw::physics::BODY_SPACE, Vector3(0.0f, 0.0f, 0.0f), rw::physics::BODY_SPACE);
         }
         CheckState("After Update down force");
-
-        UpdateEngine(&lCopy, lvfTimeStep);
+        UpdateEngine(&lVehicleControls, lfSimTimerTimeStep);
         CheckState("After update engine");
-
-        CalculateNewVelocity(lvfTimeStep);
-
-        UpdateSteering(lCopy.mfSteering, lCopy.mfGas, lvfTimeStep, lCopy.mbIsSteeringWheel);
-
-        UpdateSuspension(lvfTimeStep);             // vcall +0x2C; no override in the image ->
-                                                   // direct call is dispatch-identical
-
-        // mbAllWheelsHaveTraction: the four road-contact bytes AND the NEGATION of the +0x10
-        // vcall (IsPlayerVehicleInShowtime).
-        //
-        // ⭐⭐⭐ POLARITY CORRECTED 2026-09-05 (tumble wave, found by the vtable-dispatch audit).
-        // This line used to read `... && IsPlayerVehicleInShowtime()`, which is the SENSE THE
-        // CONSOLE DOES NOT HAVE -- and because an ordinary crash is never showtime, it wrote
-        // FALSE on every frame of every crash, where the console writes TRUE the moment all four
-        // wheels are down. The branch, read out of the image rather than inferred:
-        //     0x82638F90..BC  four `lbz` wheel bytes; ANY zero -> b loc_82638FE4
-        //     0x82638FC0..D0  lwz r11,0(r31) ; lwz r11,0x10(r11) ; mtctr ; bctrl   (the +0x10 vcall)
-        //     0x82638FD4      clrlwi r11, r3, 24          ; r11 = (u8)result
-        //     0x82638FD8      cmplwi cr6, r11, 0
-        //     0x82638FDC      mr     r11, r23             ; r23 == 1  (li r23,1 @0x82638DBC)
-        //     0x82638FE0      beq    cr6, loc_82638FE8    ; result == 0  -> KEEP the 1
-        //     0x82638FE4      mr     r11, r29             ; r29 == 0  (li r29,0 @0x826388E4)
-        //     0x82638FE8      stb    r11, 0x135B(r31)
-        //   ⇒ TRUE iff all four wheels are down AND the car is NOT in showtime.
-        // ⛔ The old banner's reasoning was inverted too ("traffic defaults false, so a crashing
-        //    traffic car never reports traction here") -- with the console's sense, a false
-        //    IsPlayerVehicleInShowtime is exactly what LETS a grounded car report traction.
-        // WHAT IT COSTS, and why it is a crash-path defect and not a cosmetic one: +0x135B is
-        // read by DeformationSensor::AddContactsToPenetrationSolver @0x825E22C4 as
-        // `lbVehicleWheelsAllHaveTraction`, and when BOTH cars in a car-car penetration report it
-        // the console FLATTENS the contact normal against the other car's up axis, so a grounded
-        // pair is pushed apart horizontally instead of being launched. With this flag stuck false
-        // that flattening could never fire on a crashing car. It also gates the boost kick
-        // (0x825D20xx), ApplyDriftLatForce, and the StuntOffences beached test.
-        // Short-circuit order preserved.
-        mbAllWheelsHaveTraction =
-            maWheels[0].GetRoadContact().mbIsOnGround &&    // lbz +0x158
-            maWheels[1].GetRoadContact().mbIsOnGround &&    // lbz +0x238
-            maWheels[2].GetRoadContact().mbIsOnGround &&    // lbz +0x318
-            maWheels[3].GetRoadContact().mbIsOnGround &&    // lbz +0x3F8
-            !IsPlayerVehicleInShowtime();                   // vcall +0x10, NEGATED (see above)
-
-        UpdateWheels(lpControls, lvfTimeStep);     // ⭐ the ORIGINAL pointer (r22), NOT the
-                                                   // copy -- UpdateDriving passes the copy;
-                                                   // this function does not. As shipped.
-        SimpleVehiclePhysics::CalculateNewWheelPlane();
+        CalculateNewVelocity(lfSimTimerTimeStep);
+        UpdateSteering(lVehicleControls.mfSteering, lVehicleControls.mfGas, lfSimTimerTimeStep, lVehicleControls.mbIsSteeringWheel);
+        UpdateSuspension(lfSimTimerTimeStep);
+        mbAllWheelsHaveTraction = maWheels[eFrontLeftWheel].IsOnGround() && maWheels[eFrontRightWheel].IsOnGround()
+                               && maWheels[eRearLeftWheel].IsOnGround() && maWheels[eRearRightWheel].IsOnGround()
+                               && !IsPlayerVehicleInShowtime();
+        UpdateWheels(lpControls, lfSimTimerTimeStep);
+        CalculateNewWheelPlane();
         CheckState("After update wheels");
+        CalculateNewVelocity(lfSimTimerTimeStep);
 
-        CalculateNewVelocity(lvfTimeStep);
-
-        // ----- per-wheel body-point velocities (asm 0x82639030..0x826391CC, unrolled x4) -----
-        // maWheels[i].mBodyPointVelocity = v + omega x (R * streamedLocalPos). The console
-        // computes the cross with the vpermwi128-0x63 (yzx) idiom; wheel base +0x130, stride
-        // 0xE0: inputs +0x1C0/+0x2A0/+0x380/+0x460, outputs +0x1D0/+0x2B0/+0x390/+0x470.
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+        for (u32 i = 0; i < eNumDrivenWheels; ++i)
         {
-            const Vector3Plus& lrLocal = maWheels[liWheel].mStreamedPositionPlusTwistAmount;
-            const Vector3 lvR(Vector4(
-                mTransform.xAxis.mV.x * lrLocal.mV.x + mTransform.yAxis.mV.x * lrLocal.mV.y + mTransform.zAxis.mV.x * lrLocal.mV.z,
-                mTransform.xAxis.mV.y * lrLocal.mV.x + mTransform.yAxis.mV.y * lrLocal.mV.y + mTransform.zAxis.mV.y * lrLocal.mV.z,
-                mTransform.xAxis.mV.z * lrLocal.mV.x + mTransform.yAxis.mV.z * lrLocal.mV.y + mTransform.zAxis.mV.z * lrLocal.mV.z,
-                0.0f ).mV);
-            const Vector3 lvCross = vpu::Cross(mAngularVelocity, lvR);
-            {
-                const Vector3 lAggregateValue(Vector4( mLinearVelocity.mV.x + lvCross.mV.x,
-                                                            mLinearVelocity.mV.y + lvCross.mV.y,
-                                                            mLinearVelocity.mV.z + lvCross.mV.z, 0.0f ).mV);
-                maWheels[liWheel].mBodyPointVelocity = lAggregateValue;
-            }
+            maWheels[i].mBodyPointVelocity = GetLocalVelocity(maWheels[i].GetStreamedPosition(), rw::physics::BODY_SPACE);
         }
 
-        { const f32 lfMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * 2.2369363f;
-        {
-            const VecFloat lAggregateValue(lfMPH);
-            mfSpeedMPH = lAggregateValue;
-        } }   // splat, KF_MPS_TO_MPH_VEHICLEPHYSICS
-        mbCrashedThisFrame = false;                              // stb 0 -> +0x713
+        mfSpeedMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * krMPS2MPH;
+        mbCrashedThisFrame = false;
 
-        // ----- the start-line velocity re-seat (asm 0x826391E8..0x82639250) -----
-        // Gated on the ORIGINAL controls' mbIsOnStartLine (+0x40, r22) and the above-ground
-        // test being valid. Unfreezes and keeps only the velocity component along the ground
-        // normal (the asm negates BOTH factors -- (-n) * dot3(v, -n) == n * dot3(v, n)).
         if (lpControls->mbIsOnStartLine && mAboveGroundTestResult.mbValid)
         {
-            mbFrozen = false;                                    // stb 0 -> +0x70
-            const Vector3& lvN = mAboveGroundTestResult.mIntersectionNormal;   // +0x580
-            const f32 lfAlong = vpu::Dot(mLinearVelocity, lvN);
-            {
-                const Vector3 lAggregateValue(Vector4( lvN.mV.x * lfAlong, lvN.mV.y * lfAlong,
-                                       lvN.mV.z * lfAlong, 0.0f ).mV);
-                mLinearVelocity = lAggregateValue;
-            }
+            UpdateOnStartLine();
         }
 
-        // ----- the wall-contact window (asm 0x82639254..0x826392D8; unconditional here,
-        //       unlike UpdateDriving's else-of-mbReset placement) -----
-        mbContactingWall =
-            KF_WALL_CONTACT_WINDOW >
-            mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.w;
-        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.w
-            += lfTimeStep;                                       // vrlimi mask 1 = w lane
-
-        // ----- the water hard-kill (asm 0x826392DC..0x82639334) -----
-        // The console INLINES UpdateInWaterBehaviour's exact gate + six zero stores here
-        // (same surface-table test, same 2.0 depth constant, same store order +0x50/+0x60/
-        // +0xF0/+0x110/+0x120/+0x100); the committed function is behaviour-identical, so the
-        // call replaces the inline.
-        UpdateInWaterBehaviour(lvfTimeStep);
-
-        // TimeCrashing += dt (asm 0x82639338..0x82639358; vrlimi mask 4 = y lane). Note
-        // UpdateDriving ZEROES this lane each frame -- the two bodies are each other's
-        // complement on it.
-        mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.y += lfTimeStep;
-
-        // ---- [rollcatch] the ledger line (see the banner at the top of this function) --------
-
-
-        // No trailing CheckState -- the console body ends here.
+        mbContactingWall = GetSecondsSinceLastWallContact() < 0.4f;   // 0x8200473C
+        SetSecondsSinceLastWallContact(GetSecondsSinceLastWallContact() + lfSimTimerTimeStep);
+        UpdateInWaterBehaviour(lfSimTimerTimeStep);
+        IncrementTimeCrashing(lfSimTimerTimeStep);
     }
 
     // @0x825D3720  VehiclePhysics::UpdateSteering (DWARF VehiclePhysics.cpp:4913)
@@ -7038,198 +5604,76 @@ namespace Vehicle
     // ============================================================================================
 
 
-// [clean] Update  @0x826412C0
-    // @0x826412C0  BrnPhysics::Vehicle::VehiclePhysics::Update  (200 insns)
-    // THE PER-CAR CONDUCTOR. The DWARF declares it virtual at vtable slot +0xC -- the slot
-    // VehicleManager::UpdateVehiclePhysics dispatches through. Breaker confirms v1/v2 carry
-    // sim/game time and r4..r9 carry the remaining arguments in DecFIGS declaration order.
-    // The PerfMon ids are the seven hoisted
-    // gs_iVPhys* handles (dword_82F2A278..0x290 -- registered by VehicleManager::Construct with
-    // the console's names "VMan: Update VPhys" etc.).
-    //
-    //   0x82641304  StartMonitor(gs_iVPhysUpdatePM)
-    //   0x82641324  mLastLinearVelocity (+0x13B0)  = mLinearVelocity (+0x50)
-    //   0x8264132C  mPreviousTransform  (+0x1370)  = mTransform (+0x10, four rows)
-    //   0x82641354  StartMonitor(gs_iVPhysSwitchAttribsPM)
-    //   0x82641358  [lpControls->meDriverType != mPreviousControls.meDriverType]
-    //                 SwitchAttribs(type == AI ? &mAIVehicleAttribs : &mPlayerVehicleAttribs)
-    //   0x8264138C  mPreviousControls = *lpControls (the 0x48 memcpy)
-    //   0x82641390  [mbIsUsingAIDonutAttribs] the donut-attrib refresh: SwitchAIDonutting-
-    //               Attribs(true) rebuilds the donut AI set, then the SwitchAttribs sequence is
-    //               run INLINE on the AI set (base SwitchAttribs / mpAttribs / engine memcpy /
-    //               SetupSuspension)
-    //   0x826413D8  StopMonitor(gs_iVPhysSwitchAttribsPM)
-    //   0x826413E8  UpdateFreezing(lpControls, dt)
-    //   0x826413EC  the START-LINE velocity projection: while (lpControls->mbIsOnStartLine &&
-    //               mAboveGroundTestResult.mbValid) un-freeze (mbFrozen = 0) and project:
-    //                 mLinearVelocity = -normal * dot3(mLinearVelocity, -normal)
-    //               (both vxor sign flips are against mIntersectionNormal @+0x580) -- all
-    //               tangential motion dies, the along-normal component survives.
-    //   0x82641470  UpdateHandBrake(dt, lpControls->mfHandBrake)
-    //   0x82641474  [mbFrozen] the ENGINE-ONLY leg:
-    //                 UpdateEngine(lpControls, dt); CheckState("After update engine");
-    //                 [mbCrashing] TimeCrashing (+0xEF0.y) += dt  ELSE  = 0
-    //               [else, mbCrashing] StartMonitor(gs_iVPhysUpdateCrashingPM);
-    //                 UpdateCrashing(dt, camera, controls, impact, aftertouchAdd, showtime)
-    //               [else] the DRIVING leg:
-    //                 UpdateAirRam(dt)      [gs_iVPhysUpdateAirRamsPM]
-    //                 UpdateSpinEffects(dt) [gs_iVPhysUpdateSpinPM]
-    //                 UpdateDriving(dt, camera, controls, random) [gs_iVPhysUpdateDrivingPM]
-    //               then (both non-frozen legs) UpdateLinearVelocityMagnitude()
-    //               [gs_iVPhysUpdateLVPM]
-    //   0x826415A0  miNumCollisions (+0x1354) = 0
-    //   0x826415AC  TimeSinceLastRaceCarContact (+0x1050.z) = min(z + dt, 100.0)
-    //               (unk_82FB9BE0, static-init @0x82C5C540 from flt_820049E0 == 100.0)
-    //   0x826415D0  StopMonitor(gs_iVPhysUpdatePM)
-    //
-    // RE-VERIFIED 2026-08-11 (orchestrator re-audit wave) against the ARTIST export
-    // 0x826412C0.json -- asm and xrefs_from, not pseudocode. Result: FAITHFUL.
-    //   * CALLEE SET 16/16 EXACT vs xrefs_from -- StartMonitor, VehiclePhysics::SwitchAttribs,
-    //     memcpy, SwitchAIDonuttingAttribs, SimpleVehiclePhysics::SwitchAttribs, SetupSuspension,
-    //     StopMonitor, UpdateFreezing, UpdateHandBrake, UpdateEngine, CheckState, UpdateCrashing,
-    //     UpdateAirRam, UpdateSpinEffects, UpdateDriving, UpdateLinearVelocityMagnitude. No
-    //     absent callee, nothing extra, nothing inlined that the console calls out-of-line.
-    //   * CALL ORDER EXACT against the 29 `bl` sites 0x826412C4..0x826415D0.
-    //   * ARG MAP EXACT off the prologue: v1/v2 are sim/game time; r4=r26 camera,
-    //     r5=r29 controls, r6=r23, r7=r22, r8=r21, and r9=r25 Random. This is the
-    //     canonical DecFIGS declaration order.
-    //   * PPC FLOAT-ABI CHECK at the UpdateCrashing call (0x826414EC..0x82641508): r4 is
-    //     deliberately UNSET -- f1 (reloaded from the arg_20 spill of v127, i.e. dt.x) owns that
-    //     slot. The committed `UpdateCrashing(lvfTimeStep.x, camera, controls, ...)` is right;
-    //     an author who read Hex-Rays' numbering here would have shifted every later arg by one.
-    //   * PerfMon balance: the crashing leg's StopMonitor is TAIL-MERGED with the driving leg's
-    //     (0x8264150C `lwz r3, dword_82F2A280` then `b loc_8264157C`). It is NOT an unbalanced
-    //     StartMonitor; the explicit StopMonitor written below is correct.
-    //
-    // TWO DIVERGENCES, both flagged as benign -- do not "fix" without re-reading this:
-    //   1. START-LINE PROJECTION W LANE. The console negates and multiplies all FOUR lanes, so
-    //      it commits mLinearVelocity.w = -mIntersectionNormal.w * dot. This body builds
-    //      lvNegNormal with w = 0, so it commits w = 0. Deliberate: rw/math/vpu/types.h types
-    //      Vector3's w as "unused 4th lane", and every other body in this tree honours that
-    //      convention; reproducing the console's garbage-w would be the divergence.
-    //   2. The prose above says "while (lpControls->mbIsOnStartLine && ...)". It is an `if` --
-    //      0x826413F8/0x82641404 are forward `beq`s with no back-edge. Comment-only slip; the
-    //      code below is the `if`.
-    void VehiclePhysics::Update(VecFloat lvfSimTimeStep, VecFloat lvfRealTimeStep,
-                                const rw::math::vpu::Matrix44Affine* lpCameraMatrix,
-                                const BrnPlayerDriverControls* lpControls, bool lbImpactTime,
-                                bool lbPlayerAftertouchForceAdditive, bool lbShowtimeAllowed,
-                                CgsNumeric::Random& lrRandom)
+    // @0x826412C0 (DWARF VehiclePhysics.cpp:714).
+    void VehiclePhysics::Update(const VecFloat lfSimTimerTimeStep, const VecFloat lfGameTimerTimeStep,
+                                const rw::math::vpu::Matrix44Affine* lCameraMatrix, const BrnPlayerDriverControls* lpControls,
+                                bool lbImpactTime, bool lbDoForceAdditiveAftertouch, bool lbUseSixaxis, CgsNumeric::Random& lRandom)
     {
-        // 0x826412F8 saves v1 as the simulation timestep. v2 (the real/game timestep) is not read
-        // by this body, but remains part of the virtual ABI.
-        const VecFloat lvfTimeStep = lvfSimTimeStep;
-        const f32 lfDT = lvfTimeStep.mV.x;
-        (void)lvfRealTimeStep;
-
-        // [air] (DIAG, BRN_AIR_DIAG) -- the step's final wheel contact flags + pose; reads only.
-
         CgsDev::PerfMonCpu::StartMonitor(gs_iVPhysUpdatePM);
 
-        mLastLinearVelocity = mLinearVelocity;          // +0x13B0 <- +0x50
-        mPreviousTransform  = mTransform;               // +0x1370 <- +0x10 (four rows)
+        mLastLinearVelocity = mLinearVelocity;
+        mPreviousTransform = mTransform;
 
         CgsDev::PerfMonCpu::StartMonitor(gs_iVPhysSwitchAttribsPM);
-
         if (lpControls->GetType() != mPreviousControls.GetType())
-            SwitchAttribs((lpControls->GetType() == E_DRIVER_TYPE_AI)
-                              ? &mAIVehicleAttribs : &mPlayerVehicleAttribs);
-
+        {
+            if (lpControls->GetType() == E_DRIVER_TYPE_AI)
+            {
+                SwitchAttribs(&mAIVehicleAttribs);
+            }
+            else
+            {
+                SwitchAttribs(&mPlayerVehicleAttribs);
+            }
+        }
         std::memcpy(&mPreviousControls, lpControls, sizeof(BrnPlayerDriverControls));
-
         if (mbIsUsingAIDonutAttribs)
         {
-            // the per-frame donut-attrib refresh (asm 0x8264139C..0x826413D0): rebuild the
-            // donut set, then run the switch sequence on the AI attribs inline.
             SwitchAIDonuttingAttribs(true);
-            SimpleVehiclePhysics::SwitchAttribs(&mAIVehicleAttribs);
-            mpAttribs = &mAIVehicleAttribs;
-            std::memcpy(&mEngine, &mAIVehicleAttribs.mEngineAttribs,
-                        sizeof(VehicleAttribs::EngineAttribs));
-            SetupSuspension();
+            SwitchAttribs(&mAIVehicleAttribs);
         }
-
         CgsDev::PerfMonCpu::StopMonitor(gs_iVPhysSwitchAttribsPM);
 
-        UpdateFreezing(lpControls, lvfTimeStep);
-
-        // [DIAG] NOT IN THE X360 BINARY. BRN_STARTLINE_DIAG=1 only. THE EVENT-START WITNESS for
-        // vehicle 0: who is driving the player's car at an event start, and whether the
-        // start-line hold is in force. Per sample it names
-        //   * the flag the hold is gated on (controls->mbIsOnStartLine +0x40) and the freeze
-        //     latch UpdateFreezing just decided (mbFrozen +0x70 -- frozen is what ZEROES both
-        //     mLinearVelocity and mAngularVelocity, so a start-line car cannot rotate),
-        //   * the above-ground validity the un-freeze arm below needs,
-        //   * the DRIVER TYPE of the record physics actually consumed and whether the AI donut
-        //     attribs are latched (mbIsUsingAIDonutAttribs +0x10F7),
-        //   * the car's HEADING and ANGULAR VELOCITY on either side of this frame's driving leg.
-        // The heading is derived from mTransform.zAxis -- the car's OWN forward axis, not from a
-        // published contact point -- so it measures the body, not the publish path.
-        // POSITIVE CONTROL: the line keeps printing with onLine=0 / donutAttribs=0 outside an
-        // event, so "never sampled" and "sampled, flag false" cannot be confused.
-        // ⚠ GATED ON THE CAR, NOT ON THE DRIVER TYPE. The first cut of this probe filtered on
-        // E_DRIVER_TYPE_PLAYER and went silent for exactly the frames that matter -- the ones
-        // where somebody OTHER than the pad is driving the player's car, which is what a DONUT
-        // START is. The type is a printed FIELD now, and that field is what settled issue #21's
-        // "the car spins on the start line": drvType=1 (AI), steer=-1.0, donutAttribs=1.
-        // getenv is read ONCE (this runs for every vehicle, every step).
-
-
+        UpdateFreezing(lpControls, lfSimTimerTimeStep);
         if (lpControls->mbIsOnStartLine && mAboveGroundTestResult.mbValid)
         {
-            mbFrozen = false;                            // stb 0 -> +0x70
-            const Vector3 lvNegNormal(Vector4( -mAboveGroundTestResult.mIntersectionNormal.mV.x,
-                                       -mAboveGroundTestResult.mIntersectionNormal.mV.y,
-                                       -mAboveGroundTestResult.mIntersectionNormal.mV.z, 0.0f ).mV);
-            const f32 lfAlong = vpu::Dot(mLinearVelocity, lvNegNormal);
-            mLinearVelocity = vpu::Mult(lvNegNormal, lfAlong);
+            UpdateOnStartLine();
         }
-
-        UpdateHandBrake(lvfTimeStep, lpControls->mfHandBrake);
+        UpdateHandBrake(lfSimTimerTimeStep, lpControls->mfHandBrake);
 
         if (mbFrozen)
         {
-            UpdateEngine(lpControls, lvfTimeStep);
+            UpdateEngine(lpControls, lfSimTimerTimeStep);
             CheckState("After update engine");
-
             if (mbCrashing)
-                mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.y
-                    += lvfTimeStep.mV.x;                    // vrlimi(4): TimeCrashing += dt
+            {
+                IncrementTimeCrashing(lfSimTimerTimeStep);
+            }
             else
-                mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.y = 0.0f;
+            {
+                SetTimeCrashing(vpu::GetVecFloat_Zero());
+            }
         }
         else
         {
             if (mbCrashing)
             {
                 CgsDev::PerfMonCpu::StartMonitor(gs_iVPhysUpdateCrashingPM);
-                UpdateCrashing(lvfTimeStep.mV.x, lpCameraMatrix, lpControls, lbImpactTime,
-                               lbPlayerAftertouchForceAdditive, lbShowtimeAllowed);
+                UpdateCrashing(lfSimTimerTimeStep.GetFloat(), lCameraMatrix, lpControls, lbImpactTime, lbDoForceAdditiveAftertouch, lbUseSixaxis);
                 CgsDev::PerfMonCpu::StopMonitor(gs_iVPhysUpdateCrashingPM);
-
-                // [crash-probe] witness. NOT X360. Inert unless BRN_CRASH_PLAYER is set. Proves
-                // UpdateCrashing @0x82638810 is EXECUTING and that the TimeCrashing lane rises.
-                // ⚠ READ **AFTER** THE CALL, DELIBERATELY: the lane's `+= dt` lives in the OTHER
-                // arm of this if/else (the non-crashing branch at the top of this block), so a
-                // pre-call read reports the previous frame's value and shows 0.0 forever on the
-                // first sample. That is exactly the class of diagnostic that lies.
-                // Dense early (first 5 frames) then every 60, so both the RISE and the DURATION
-                // are visible rather than inferred.
-                {
-                }
             }
             else
             {
                 CgsDev::PerfMonCpu::StartMonitor(gs_iVPhysUpdateAirRamsPM);
-                UpdateAirRam(lvfTimeStep);
+                UpdateAirRam(lfSimTimerTimeStep);
                 CgsDev::PerfMonCpu::StopMonitor(gs_iVPhysUpdateAirRamsPM);
 
                 CgsDev::PerfMonCpu::StartMonitor(gs_iVPhysUpdateSpinPM);
-                UpdateSpinEffects(lvfTimeStep);
+                UpdateSpinEffects(lfSimTimerTimeStep);
                 CgsDev::PerfMonCpu::StopMonitor(gs_iVPhysUpdateSpinPM);
 
                 CgsDev::PerfMonCpu::StartMonitor(gs_iVPhysUpdateDrivingPM);
-                UpdateDriving(lvfTimeStep, lpCameraMatrix, lpControls, lrRandom);
+                UpdateDriving(lfSimTimerTimeStep, lCameraMatrix, lpControls, lRandom);
                 CgsDev::PerfMonCpu::StopMonitor(gs_iVPhysUpdateDrivingPM);
             }
 
@@ -7238,23 +5682,18 @@ namespace Vehicle
             CgsDev::PerfMonCpu::StopMonitor(gs_iVPhysUpdateLVPM);
         }
 
-        miNumCollisions = 0;                             // stw 0 -> +0x1354
-
-        // [DIAG] NOT IN THE X360 BINARY. The second half of the BRN_STARTLINE_DIAG sample --
-        // see the capture block next to UpdateFreezing above. One line every 15 physics steps.
-
-
-        {
-            f32 lfTime =
-                mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.z
-                + lvfTimeStep.mV.x;
-            if (lfTime > KF_MIN_TIME_SINCE_LAST_CONTACT.mV.x)    // vminfp, 0x826415A4..0x826415BC
-                lfTime = KF_MIN_TIME_SINCE_LAST_CONTACT.mV.x;
-            mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV.z
-                = lfTime;
-        }
+        miNumCollisions = 0;
+        SetTimeSinceLastRaceCarContact(vpu::Min(GetTimeSinceLastRaceCarContact() + lfSimTimerTimeStep, KF_MIN_TIME_SINCE_LAST_CONTACT));
 
         CgsDev::PerfMonCpu::StopMonitor(gs_iVPhysUpdatePM);
+    }
+
+    // DWARF VehiclePhysics.cpp:1249; ARTIST expands it in Update (0x82641408..0x82641460): only the speed into the ground is kept.
+    void VehiclePhysics::UpdateOnStartLine()
+    {
+        mLinearVelocity = -mAboveGroundTestResult.mIntersectionNormal
+                        * static_cast<f32>(vpu::Dot(mLinearVelocity, -mAboveGroundTestResult.mIntersectionNormal));
+        mbFrozen = false;
     }
 }
 }
