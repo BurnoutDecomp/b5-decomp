@@ -482,6 +482,25 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
 }
 
 // ---------------------------------------------------------------------------
+// GetTotalBytesUsed: PS3 @0xF259E4, which holds the pool list lock over the walk. ARTIST kept no copy and no caller,
+// only the _DOGMA_MemPool::GetBytesUsed it calls (0x82AD4910).
+// ---------------------------------------------------------------------------
+size_t DOGMA_PoolManager::GetTotalBytesUsed()
+{
+    gDogmaPoolCarveLock.Lock();
+    size_t nTotal = 0;
+    DOGMA_MemPool* pPool = mpFirstPool;
+    do
+    {
+        nTotal += pPool->GetBytesUsed();
+        pPool = pPool->GetNextPool();
+    }
+    while (pPool);
+    gDogmaPoolCarveLock.Unlock();
+    return nTotal;
+}
+
+// ---------------------------------------------------------------------------
 // GetFirstOutsideAllocation / GetNextOutsideAllocation (DWARF DogmaAllocator.h:330 / :331). The reference source
 // (Apt 3.02 DogmaAllocator.cpp) walks the tracked outside-allocation list; ARTIST has no out-of-line copy, it
 // expands both in AptAllocatorShutdown (0x82AE92B4..0x82AE92F4), so these are the bulk unit's inlinable bodies.
