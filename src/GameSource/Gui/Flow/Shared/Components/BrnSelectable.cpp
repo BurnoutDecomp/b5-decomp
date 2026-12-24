@@ -24,40 +24,67 @@ namespace BrnGui
         mxFlags = 0;
     }
 
-    // @0x824E56E0 -- set/clear the Active bit; dirty + return true on a change.
+    // ARTIST 0x824E56E0: set or clear the Active bit; a change also marks the item dirty.
     bool Selectable::SetActive(bool lbActive)
     {
-        const u8 lu = mxFlags;
-        if (lbActive == ((lu & E_FLAG_ACTIVE) != 0))
-            return false;
-        mxFlags = static_cast<u8>(lbActive ? ((lu & ~static_cast<u8>(E_FLAG_ACTIVE)) | E_FLAG_ACTIVE)
-                                           : (lu ^ E_FLAG_ACTIVE));
-        mxFlags = static_cast<u8>(mxFlags | E_FLAG_DIRTY);
-        return true;
+        if (lbActive != IsActive())
+        {
+            if (lbActive)
+            {
+                SetFlag(E_FLAG_ACTIVE);
+            }
+            else
+            {
+                ClearFlag(E_FLAG_ACTIVE);
+            }
+
+            SetDirty();
+            return true;
+        }
+
+        return false;
     }
 
-    // @0x824E5730 -- set/clear the Highlightable bit; dirty + return true on a change.
+    // ARTIST 0x824E5730: set or clear the Highlightable bit; a change also marks the item dirty.
     bool Selectable::SetHighlightable(bool lbHighlightable)
     {
-        const u8 lu = mxFlags;
-        if (lbHighlightable == (((lu >> 1) & 1) != 0))
-            return false;
-        mxFlags = static_cast<u8>(lbHighlightable ? (lu | E_FLAG_HIGHLIGHTABLE)
-                                                  : (lu ^ E_FLAG_HIGHLIGHTABLE));
-        mxFlags = static_cast<u8>(mxFlags | E_FLAG_DIRTY);
-        return true;
+        if (lbHighlightable != IsHighlightable())
+        {
+            if (lbHighlightable)
+            {
+                SetFlag(E_FLAG_HIGHLIGHTABLE);
+            }
+            else
+            {
+                ClearFlag(E_FLAG_HIGHLIGHTABLE);
+            }
+
+            SetDirty();
+            return true;
+        }
+
+        return false;
     }
 
-    // @0x824E5780 -- set/clear the Selectable bit; dirty + return true on a change.
+    // ARTIST 0x824E5780: set or clear the Selectable bit; a change also marks the item dirty.
     bool Selectable::SetSelectable(bool lbSelectable)
     {
-        const u8 lu = mxFlags;
-        if (lbSelectable == (((lu >> 2) & 1) != 0))
-            return false;
-        mxFlags = static_cast<u8>(lbSelectable ? (lu | E_FLAG_SELECTABLE)
-                                               : (lu ^ E_FLAG_SELECTABLE));
-        mxFlags = static_cast<u8>(mxFlags | E_FLAG_DIRTY);
-        return true;
+        if (lbSelectable != IsSelectable())
+        {
+            if (lbSelectable)
+            {
+                SetFlag(E_FLAG_SELECTABLE);
+            }
+            else
+            {
+                ClearFlag(E_FLAG_SELECTABLE);
+            }
+
+            SetDirty();
+            return true;
+        }
+
+        return false;
     }
 
     // @0x824E57D0 -- set/clear the Highlighted bit (asserting a highlightable item); dirty.

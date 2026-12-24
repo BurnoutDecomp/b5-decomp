@@ -96,7 +96,7 @@ namespace BrnNetwork
             lxResult |= CgsNetwork::Message::PackOrUnpack(&mabSuccessfulActions[liIndex]);
             lxResult |= CgsNetwork::Message::PackOrUnpack(&mabAccumulationThisFrame[liIndex]);
             lxResult |= CgsNetwork::Message::PackOrUnpack(&mafActionScores[liIndex], 0.0f, rw::math::fpu::MAX_FLOAT,
-                                                          KF_NETWORK_DISTANCE_ACCURACY);
+                                                          0.005f /* 0x82085510 */);
         }
         return lxResult;
     }

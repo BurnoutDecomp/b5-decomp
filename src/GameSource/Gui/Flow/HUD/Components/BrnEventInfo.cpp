@@ -2117,6 +2117,11 @@ void EventInfoComponent::SetTakedownsTextState()
     }
 }
 
+// PS3 0x39C23C (cpp:665) is a lone blr; ARTIST's callers reach the folded empty body 0x8284CB38.
+void EventInfoComponent::HandleTrigger(const CgsGui::GuiEventAptTrigger* lpTrigger, GuiCache* lpCache)
+{
+}
+
 }
 
 #undef CGS_ARTIST_FILE

@@ -92,6 +92,15 @@ namespace BrnGui
         static const s32                    maiEventToObserve[7];
         static const s32                    miNumEventsObserved;
 
+        // DWARF BrnBootLegal.h (extern const members): the component names, .rdata 0x8205AAF4 / 0x8205AB08 / 0x8205AB14.
+        static const char                   macHDCompAnimatorName[18];
+        static const char                   macESRBAnimatorName[10];
+        static const char                   macPressStartCompAnimatorName[30];
+        // The X360's three more, 0x8205AB34 / 0x8205AB50 / 0x8205AB70 (FLAG: these three names are ours, on DWARF's pattern).
+        static const char                   macBackgroundAnimatorName[28];
+        static const char                   macSelectionMenuAnimatorName[31];
+        static const char                   macSelectionMenuName[9];
+
         static CgsGui::sResourceTuple       maResourcesToLoad[];  // @ 0x82F25CEC (.rdata)
         static u32                          muNumResourcesToLoad; // @ 0x82F25CF4 (.rdata)
     };

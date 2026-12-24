@@ -248,7 +248,7 @@ bool CrashedStuntHudState::UpdateRunning()
                             }
                             else
                             {
-                                mScoreTallyAnimator.AddOutputAptViewState("apt_Transition", KAPC_SCORETALLY_FRAMELABELS[meRunningState], false);
+                                mScoreTallyAnimator.Run(KAPC_SCORETALLY_FRAMELABELS[meRunningState]);
                                 if (meRunningState == E_CRASHRUNNINGSTATE_TALLYSCORE)
                                     mfTallyScoreStartTime = mpCache->GetTime();
                             }
@@ -272,9 +272,12 @@ bool CrashedStuntHudState::UpdateRunning()
         case 154:
         {
             // ARTIST 0x824816F0..0x82481704 builds the full 64-bit Drive Away message ID.
-            if (mbHudMessages && *reinterpret_cast<const CgsID*>(lpEvent) !=
-                ((static_cast<u64>(0x5BBA2B74u) << 32) | 0x4F8C0000u))
-                mHudMessageComponent.AddMessage(lpEvent);
+            if (mbHudMessages)
+            {
+                const GuiHudMessage* lpHudMessage = static_cast<const GuiHudMessage*>(lpEvent);   // DWARF cpp:392
+                if (lpHudMessage->mMessageIdHash != ((static_cast<u64>(0x5BBA2B74u) << 32) | 0x4F8C0000u))
+                    mHudMessageComponent.AddMessage(lpEvent);
+            }
             break;
         }
 

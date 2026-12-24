@@ -16,6 +16,7 @@
 #include "../Gui/Flow/Shared/Components/BrnTableCell.cpp"
 #include "../Gui/Flow/Shared/Components/BrnTable.cpp"
 #include "../Gui/Flow/Shared/Components/BrnTableRow.cpp"
+#include "../Gui/Flow/Shared/Components/BrnTextSelectionItem.cpp"
 #include "../Gui/Flow/Shared/Components/BrnTextField.cpp"
 #include "../Gui/Flow/Shared/Components/BrnColourField.cpp"
 #include "../Gui/Flow/Shared/Components/BrnTextSelection.cpp"

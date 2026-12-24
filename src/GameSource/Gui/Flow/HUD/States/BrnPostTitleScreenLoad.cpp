@@ -67,9 +67,8 @@ namespace BrnGui
         s32 liEventSize;
         s32 liEventId;
 
-        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -95,6 +94,8 @@ namespace BrnGui
                 CGS_FAIL_STREAM_AT("Unhandled event " << liEventId << "\n", CGS_ARTIST_FILE, 246);
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 

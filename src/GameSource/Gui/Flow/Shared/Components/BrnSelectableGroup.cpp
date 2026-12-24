@@ -348,14 +348,21 @@ namespace BrnGui
     // @ 0x824E3248 -- set every item's id (from the array, or its index when null) + dirty.
     void SelectableGroup::SetIds(const u64* lpIdArray)
     {
-        // DWARF cpp:127 liIndex / cpp:131 lpSelectable; the id is chosen after the dirty mark
-        // (ARTIST 0x824E32B4 ori before the lpIdArray test).
+        // DWARF cpp:127 liIndex / cpp:131 lpSelectable; each arm sets the id and marks the item dirty.
         for (s32 liIndex = 0; liIndex < miSelectableCount; ++liIndex)
         {
             Selectable* lpSelectable = GetSelectable(liIndex);
             CGS_ASSERT_AT(lpSelectable != 0, "lpSelectable", CGS_ARTIST_FILE, 133 /* ARTIST 0x824E32AC */);
-            lpSelectable->SetId((lpIdArray != NULL) ? lpIdArray[liIndex] : static_cast<u64>(liIndex));
-            lpSelectable->SetDirty();
+            if (lpIdArray != NULL)
+            {
+                lpSelectable->SetId(lpIdArray[liIndex]);
+                lpSelectable->SetDirty();
+            }
+            else
+            {
+                lpSelectable->SetId(static_cast<u64>(liIndex));
+                lpSelectable->SetDirty();
+            }
         }
     }
 }

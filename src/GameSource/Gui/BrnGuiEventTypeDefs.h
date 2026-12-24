@@ -1380,6 +1380,8 @@ struct GuiOverlayShowingNotification : public CgsModule::Event   // empty base; 
 {
     CgsID mOverlayId;   // +0x00
 
+    CgsID GetOverlayID() const { return mOverlayId; }   // DWARF h:5879
+
     s32 GetEventType() const { return 190; }
 };
 

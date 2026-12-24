@@ -1,6 +1,19 @@
 #include "GameSource/Network/Messages/BrnUpdateMessage.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT (UpdateMessage validity guards)
 #include "rw/math/vpu/vector3_operation.h"          // Magnitude / Normalize / Min / Max
+// Order from ARTIST's network message unity (0x82CD12C8..0x82CD1380). They come before this file's own constants: ARTIST's
+// block 0x82085618..0x8208563B is followed at once by BrnPlayerFinishedRoundMessage.cpp's (0x8208563C).
+#include "GameSource/Network/BrnNetworkManager.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Messages/BrnUpdateMessage.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::UpdateData::operator=   @ 0x82579CD0

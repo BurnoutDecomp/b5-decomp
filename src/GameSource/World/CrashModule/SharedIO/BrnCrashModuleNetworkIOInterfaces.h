@@ -107,6 +107,8 @@ namespace CrashIO
 
         // (Re)construct the queue against its inline storage. DWARF h:130 / h:134 / h:146: header-inline
         // (ARTIST has no standalone copy of Construct, Clear or the getter; its callers inline them).
+        // Construct ends in the length reset: all three callers store it through the interface address
+        // they passed to the queue (0x825929A8, 0x825933C0, 0x827CA2BC).
         void Construct()
         {
             mCrashingTrafficUpdateQueue.Construct();

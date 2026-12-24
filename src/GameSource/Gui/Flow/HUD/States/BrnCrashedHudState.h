@@ -69,6 +69,13 @@ namespace BrnGui
         // ---- Enter the "steer wreck" apt page (EnterSteerWreckScreen @ 0x82473868). ----
         void EnterSteerWreckScreen();
 
+        // DWARF BrnCrashedHudState.h:345, header-inline: UpdateSetupState carries it (0x8247D110..0x8247D130).
+        void EnterImpactInvisible()
+        {
+            mImpactTimePageChanger.Run("Invisible");
+            mImpactTimeButton.SetButton(ButtonIconComponent::E_PADBUTTON_INVISIBLE, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);
+        }
+
         void UpdateGetCache();
         bool UpdateLoading();
         bool UpdateWFInit();

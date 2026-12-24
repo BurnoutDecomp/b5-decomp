@@ -101,9 +101,8 @@ namespace BrnGui
         // controller-pressed event carrying sub-id 49 is a skip request, and it is answered with a
         // StopVideo regardless of which stage we are in (DWARF :136 lpControllerPressedEvent, :141
         // lStopVideoEvent).
-        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             if (liEventId == KI_EVENT_VIDEO_TICK)
             {
@@ -115,6 +114,8 @@ namespace BrnGui
                     mpStateInterface->OutputGuiEvent(lStopVideoEvent);
                 }
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // ARTIST 0x824787EC: a jump table over the five stages, each with its own walk of the queue.
@@ -131,9 +132,8 @@ namespace BrnGui
                 mpInGuiEventQueue->Clear();
                 return;
             }
-            for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-                 lpEvent != 0;
-                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+            liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+            while (lpEvent != 0)
             {
                 switch (liEventId)
                 {
@@ -164,6 +164,8 @@ namespace BrnGui
                     CGS_FAIL_AT("Unhandled event id", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 243);
                     break;
                 }
+
+                liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
             }
             mpInGuiEventQueue->Clear();
             return;
@@ -171,9 +173,8 @@ namespace BrnGui
 
         case E_UPDATE_STAGE_MAIN_HD_MOVIE:
         {
-            for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-                 lpEvent != 0;
-                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+            liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+            while (lpEvent != 0)
             {
                 switch (liEventId)
                 {
@@ -198,6 +199,8 @@ namespace BrnGui
                     CGS_FAIL_AT("Unhandled event id", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 294);
                     break;
                 }
+
+                liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
             }
             mpInGuiEventQueue->Clear();
             return;
@@ -209,9 +212,8 @@ namespace BrnGui
             // event at r1+0xB0 (0x82478B70 / 0x82478B34), where the other stages' events share r1+0x80.
             BrnGui::GuiEventPlayVideo lPlayMovieEvent;
             BrnGui::GuiEventStopVideo lStopVideoEvent;
-            for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-                 lpEvent != 0;
-                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+            liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+            while (lpEvent != 0)
             {
                 switch (liEventId)
                 {
@@ -248,6 +250,8 @@ namespace BrnGui
                     CGS_FAIL_AT("Unhandled event id", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 364);
                     break;
                 }
+
+                liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
             }
             mpInGuiEventQueue->Clear();
             return;
@@ -255,9 +259,8 @@ namespace BrnGui
 
         case E_UPDATE_STAGE_MAIN_CRITERION_LOGO_MOVIE:
         {
-            for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-                 lpEvent != 0;
-                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+            liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+            while (lpEvent != 0)
             {
                 switch (liEventId)
                 {
@@ -291,6 +294,8 @@ namespace BrnGui
                     CGS_FAIL_AT("Unhandled event id", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 430);
                     break;
                 }
+
+                liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
             }
             mpInGuiEventQueue->Clear();
             return;

@@ -120,24 +120,22 @@ namespace BrnNetwork
                 case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:   // 10
                 {
                     CgsSystem::Time lRoundTime;
-                    lRoundTime.SetFloatVal(0.0f);
                     f32 lfRoundDistance = 0.0f;
+                    lRoundTime.SetFloatVal(0.0f);
                     lpResults->GetRaceResults(liIndex, &lRoundTime, &lfRoundDistance);
 
-                    const s32 liSeconds  = lRoundTime.GetSeconds();
-                    const f32 lfFraction = lRoundTime.GetFraction();
-                    if (static_cast<f32>(liSeconds) + lfFraction > 0.0f)
+                    if (lRoundTime.GetFloatVal() > 0.0f)
                     {
                         mGameData.maRaceResults[liIndex].miRoundDistance = 0;
-                        mGameData.maRaceResults[liIndex].miRoundTime = liSeconds * 100 - static_cast<s32>(lfFraction * -100.0f);
+                        mGameData.maRaceResults[liIndex].miRoundTime = lRoundTime.GetSeconds() * 100 - static_cast<s32>(lRoundTime.GetFraction() * -100.0f);
                     }
                     else
                     {
                         mGameData.maRaceResults[liIndex].miRoundTime = 0;
                         mGameData.maRaceResults[liIndex].miRoundDistance = static_cast<s32>(lfRoundDistance * 100.0f);
                     }
-                    break;
                 }
+                break;
                 case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:   // 12
                 case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:  // 14
                 case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:   // 17
@@ -147,8 +145,8 @@ namespace BrnNetwork
                     lpResults->GetStuntResults(liIndex, &liScore, &liMultiplier);
                     mGameData.maStuntResults[liIndex].miScore = liScore;
                     mGameData.maStuntResults[liIndex].miMultiplier = liMultiplier;
-                    break;
                 }
+                break;
                 default:
                     CGS_FAIL_STREAM_AT("No specific results for this game mode type.\n", CGS_ARTIST_FILE, 231);
                     break;

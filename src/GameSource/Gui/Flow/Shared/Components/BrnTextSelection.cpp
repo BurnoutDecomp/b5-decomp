@@ -129,8 +129,8 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpacItemText != 0, "lpItemText", CGS_ARTIST_BRNTEXTSELECTION_FILE, 127);   // cpp:127
         // X360 `cmpwi r27, 0 / blt` + `cmpwi r27, 0x64` -- a SIGNED two-sided bound.
-        CGS_ASSERT(liIndex >= 0 && liIndex < KI_MAX_ITEMS_PER_SELECTION,
-                   "Invalid index. Setup the TextSelection first.");   // cpp:128
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < KI_MAX_ITEMS_PER_SELECTION,
+                             "Invalid index. Setup the TextSelection first.", CGS_ARTIST_BRNTEXTSELECTION_FILE, 128);
 
         maSelectionItems[liIndex].SetText(lpacItemText);
 

@@ -42,8 +42,8 @@ namespace BrnNetwork
             // StatsOutputInterface::GetStatsOutputQueue.
             const StatsInputQueue* GetStatsInputQueue() const { return &mStatsEventQueue; }
             // Header inlines (DWARF h:64 / h:67): PostSimulationInputBuffer::Construct 0x82593318 calls
-            // the queue's Construct (0x82592438) and stores 0 to its length word (+8) in place.
-            void Construct() { mStatsEventQueue.Construct(); }
+            // the queue's Construct (0x82592438), then stores 0 to its length word (+8) through the same address.
+            void Construct() { mStatsEventQueue.Construct(); Clear(); }
             void Clear()     { mStatsEventQueue.Clear(); }
 
         private:
@@ -67,8 +67,8 @@ namespace BrnNetwork
             }
             const StatsOutputQueue* GetStatsOutputQueue() const { return &mStatsEventQueue; }
             // Header inlines: OutputBuffer::Construct emits the queue's Construct, then its
-            // length reset, at this interface's offset.
-            void Construct() { mStatsEventQueue.Construct(); }
+            // length reset through the same address (0x82593550..0x82593558).
+            void Construct() { mStatsEventQueue.Construct(); Clear(); }
             void Clear()     { mStatsEventQueue.Clear(); }
 
         private:

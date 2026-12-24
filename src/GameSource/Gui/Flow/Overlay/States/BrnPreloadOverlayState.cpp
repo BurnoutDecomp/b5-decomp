@@ -145,9 +145,8 @@ bool PreloadOverlayState::GetCache()
     // load mpCachePointer twice), and the matching arm returns true.
     const CgsModule::Event* lpEvent;
     s32 liEventSize;
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-         lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
         if (liEventId == KI_GUI_CACHE_EVENT)
         {
@@ -156,6 +155,8 @@ bool PreloadOverlayState::GetCache()
             mpGuiCache = lpCacheEvent->mpCachePointer;
             return true;
         }
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
     return false;
 }

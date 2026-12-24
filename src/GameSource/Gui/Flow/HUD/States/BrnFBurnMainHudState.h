@@ -74,7 +74,7 @@ namespace BrnGui
         void UpdateRunning();
         void UpdatePermenant();
 
-        void ProcessAptEvents(const s32* lpEvent);
+        void ProcessAptEvents(const CgsModule::Event* lpEvent);
         void ProcessBoostInfo(const void* lpEvent);
         void UpdateSatNav(const void* lpEvent, s32 liEventId);
         void SetExpectedAptComponentList();

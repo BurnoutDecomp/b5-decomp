@@ -271,6 +271,12 @@ namespace BrnGui
     {
     }
 
+    // DWARF BrnDistrictMarker.h OnLoad(const char*); PS3 0x39C140 (cpp:367) is a lone blr, and ARTIST calls the
+    // folded empty body with the component name in r4 (FBurnMainHudState::ProcessAptEvents 0x824751F4..0x824751FC).
+    void DistrictMarkerComponent::OnLoad(const char* lpcComponentName)
+    {
+    }
+
     // @ 0x824733B8 -- drive the county icon hide/show transition. RE-HOMED 2026-08-25 from
     // Gui/View/BrnDistrictMarkerComponent.cpp (now retired): that pre-DWARF slice modelled
     // this SAME class as an opaque 0x60-byte shape whose "+0xC apt target with a no-op

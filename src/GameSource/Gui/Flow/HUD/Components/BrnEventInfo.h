@@ -112,7 +112,8 @@ namespace BrnGui
         void Prepare(const char* lacFullName, const BrnFlapt::FileRef& lFile);
 
         // ARTIST8284CB38 is the shared single-blr body; DecFIGS h:429 names it.
-        void HandleTrigger(const CgsGui::GuiEventAptTrigger*, GuiCache*) {}
+        // Out of line: PS3 BrnEventInfo.cpp:665, and RaceMainHudState::ProcessAptEvents calls it (0x824747D8).
+        void HandleTrigger(const CgsGui::GuiEventAptTrigger* lpTrigger, GuiCache* lpCache);
 
         // PrepareComponentsForGameMode @0x82429150 -- bind the 7 KAPC_TEXTFIELD_NAMES
         // fields out of mEventMovieClip, then per-mode bind the mode's own text fields
@@ -138,6 +139,16 @@ namespace BrnGui
         //   12/14/17 -> UpdateStuntAttack(cache, true), 15 -> UpdateFreeBurnLobby.
         // Caller: RaceMainHudState::UpdateRunning @0x8247E898.
         void Update(GuiCache* lpCache);
+
+        // Header-inline (DWARF; PS3 BrnEventInfo.h:438). ARTIST inlines it in RaceMainHudState::OnLeave
+        // (0x82479924..0x82479964): the clip test, then the clip reference's own ResetTimeline with its assert.
+        void ResetTimeline()
+        {
+            if (mAptRef.IsValid())
+            {
+                mAptRef.ResetTimeline();
+            }
+        }
 
     private:
         // DWARF :378 / :383, inlined by MoveAnimation (ARTIST 0x8242962C, 0x8242969C).

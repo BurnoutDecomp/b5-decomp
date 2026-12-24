@@ -77,7 +77,14 @@ namespace BrnGui
         }
 
         void TransIn();
-        void TransOut();
+        // Header-inline (DWARF h:124; PS3 lines :281 / :282). ARTIST inlines it in RaceMainHudState::OnLeave
+        // (0x824798F0..0x82479920) and FBurnMainHudState::OnLeave (0x82480C98..0x82480CCC): the component's address,
+        // then the two container movies' SetState.
+        void TransOut()
+        {
+            mCountyContainerMovie.SetState("transout");
+            mDistrictContainerMovie.SetState("transout");
+        }
         void SetHideCountyIcon(bool lbHide);                              // @0x824733B8 (bodied; re-homed from the retired View slice)
 
     private:

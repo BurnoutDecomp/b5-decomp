@@ -823,6 +823,11 @@ namespace BrnGui
         // re-keyed toward the live boost amount).
         // DWARF BrnGuiCache.h:857 `void SetHudMessagingActive(bool)`: the byte store ARTIST inlines at cache+0x407C.
         void SetHudMessagingActive(bool lbActive) { mbGameplayHudActive = lbActive; }
+        // DWARF header inline (PS3 BrnGuiCache.h:2682): the word at +0x4B30 (CrashedHudState::UpdateSetupState 0x8247D010).
+        GuiPlayerCrashingStateChangeEvent::CrashBarState GetCurrentCrashState() const
+        {
+            return static_cast<GuiPlayerCrashingStateChangeEvent::CrashBarState>(miGameFlowState);
+        }
         void SetGameplayHudReady(bool lbReady)
         {
             mbGameplayUpdateActive = lbReady;
@@ -896,9 +901,18 @@ namespace BrnGui
         // reads as a group -- `lbz r10,0x4B64` gates, then `lwz r4,0x4B5C ; lwz r5,0x4B60`
         // become the two PaybackComponent::ShowAvailableInstantly arguments (skipped when the
         // type word is 3). FLAG: consumer-named -- the producer side is unrecovered.
-        bool IsPaybackAvailable() const       { return mbPaybackAvailable; }         // +0x4B64
-        s32  GetPaybackAvailableType() const  { return mePaybackAvailableType; }     // +0x4B5C
-        s32  GetPaybackVictimRaceCarIndex() const { return mePaybackVictimRaceCarIndex; } // +0x4B60
+        // DWARF GetAvailablePayback(EActiveRaceCarIndex &) const (BrnGuiCache.h:4027, PS3 line table). ARTIST
+        // 0x824805FC..0x82480618 inlines it: the flag, then the type and the victim index, both loaded
+        // before the caller compares the type with E_PAYBACK_TYPE_COUNT.
+        BrnNetwork::EPaybackType GetAvailablePayback(::EActiveRaceCarIndex& leVictimIndex) const
+        {
+            if (mbPaybackAvailable)
+            {
+                leVictimIndex = static_cast< ::EActiveRaceCarIndex>(mePaybackVictimRaceCarIndex);
+                return static_cast<BrnNetwork::EPaybackType>(mePaybackAvailableType);
+            }
+            return BrnNetwork::E_PAYBACK_TYPE_COUNT;
+        }
         // ================================================================================
 
         bool IsOnlineStartInProgress() const  { return mbOnlineStartInProgress; }  // +0x4B4C

@@ -40,20 +40,17 @@ namespace BrnGui
         miNumMenuItems = liCount;
         Clear();   // component vtable slot 6
 
-        // The group name + "_NN" must fit a MenuItem's 64-byte name (invariant; the console
-        // re-checks it per row).
-        CGS_ASSERT_STREAM_AT(std::strlen(GetName()) + 3 < KU_MAX_ITEM_NAME, "Name too long.", CGS_ARTIST_BRNMENUCOMPONENT_FILE, 62);
-
         for (s32 li = 0; li < miNumMenuItems; ++li)
         {
+            // The group name + "_NN" must fit a MenuItem's 64-byte name; checked per row (ARTIST 0x824E94E8).
+            CGS_ASSERT_STREAM_AT(std::strlen(GetName()) + 3 < KU_MAX_ITEM_NAME, "Name too long.", CGS_ARTIST_BRNMENUCOMPONENT_FILE, 62);
+
             char lacItemName[KU_MAX_ITEM_NAME];
             CgsCore::SPrintf(lacItemName, KU_MAX_ITEM_NAME, "%s_%d", lpacName, li);
 
             maItems[li].Set(lacItemName, li);
-            maItems[li].CgsGui::GuiComponent::Construct(lacItemName, lpStateInterface, lpacParentName);
-            // Reset the row to the "unused" baseline (the Set above seeded a transient id/state).
-            maItems[li].SetId(Selectable::K_INVALID_ID);   // std -> mId (low 0xFFFFFFFF)
-            maItems[li].ClearFlags();                       // stb 0 -> mxFlags
+            // Construct puts the invalid id back and clears the flags that Set left (ARTIST 0x824E95A8 / 0x824E95AC).
+            maItems[li].Construct(lacItemName, lpStateInterface, lpacParentName, Selectable::K_INVALID_ID);
         }
     }
 

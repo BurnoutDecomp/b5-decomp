@@ -50,10 +50,8 @@ namespace BrnNetwork
     // (that member has its own liIndex at :550): the cache clear is the loop written out here.
     // ARTIST computes the +0x96100 offset (mePrepareStage) before the +0x96104 one (0x825928EC /
     // 0x825928F0), so the two stage stores are written in that order.
-    // Remaining difference (97.7, 1,320 vs 1,316 B): ARTIST keeps &mCrashNetworkOutputInterface in r27
-    // across the queue Construct call and clears the queue through it (`stw r30,8(r27)`, 0x825929A8),
-    // where ours forms this + 0xC73D8 again (lis/ori/stwx); ARTIST schedules the `std` of mUsedRaceCars
-    // and the first flag store before the next call's argument setup (0x825929C8), ours after it.
+    // Remaining difference (99.1): ARTIST schedules the `std` of mUsedRaceCars and the first flag store
+    // before the next call's argument setup (0x825929C8), ours after it.
     void BrnNetworkModule::Construct(bool lbEnableJuice)
     {
         s32 liIndex;

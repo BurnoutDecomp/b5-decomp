@@ -25,6 +25,15 @@ const char* MenuItem::KAC_STATE_NAMES[MenuItem::E_MENUITEMSTATES_COUNT] =
     "Selected",     // E_MENUITEMSTATES_HIGHLIGHTED
 };
 
+// PS3 0x51887C (cpp:60). ARTIST has it only inlined, in MenuComponent::Construct (0x824E9594..0x824E95AC): the
+// component base's Construct, then the selectable base's id and cleared flags.
+void MenuItem::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,
+                         const char* lpacParentName, u64 luId)
+{
+    CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);
+    Selectable::Construct(lpacName, lpStateInterface, lpacParentName, luId);
+}
+
 // @ 0x824E2E90 -- wipe the label, invalidate the id, reset the selectable gates
 // (active off, highlightable/selectable on, highlighted off; each dispatched
 // through the live vtable exactly as the X360 does), and dirty the row. The X360

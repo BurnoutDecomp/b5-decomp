@@ -70,8 +70,6 @@ namespace
     // ---- Stage timing constants (rodata floats). ----
 
     // ---- The apt / view-state / movie strings (rodata). ----
-    const char* const KAC_TITLE_MOVIE = "Title_Screen02";  // off_82F27AE0[0]
-
     // off_82F25CF8 .. off_82F25D00 : the two title-screen menu localisation keys.
     const char* const KAAC_MENU_TEXT[] =
     {
@@ -85,12 +83,6 @@ namespace
     {
         "Normal",       // off 82F25D00 -> 82051230
         "BeatTheTeam",  // off 82F25D04 -> 8205A634
-    };
-
-    // off_82F25D08 : the attract-movie name table (one entry in the ARTIST build).
-    const char* const KAAC_ATTRACT_MOVIE[] =
-    {
-        "attract",  // off 82F25D08 -> 8205A62C
     };
 
     // ----------------------------------------------------------------------------------
@@ -131,6 +123,20 @@ namespace BrnGui
     const s32                    BootLegal::maiEventToObserve[7] = { 6, 143, 510, 64, 567, 190, 189 };
     const s32                    BootLegal::miNumEventsObserved  = 7;
 
+    // DWARF BrnBootLegal.cpp:63..:72, in ARTIST's .rdata order: 3.0f 0x8205AAF0, the six component names
+    // 0x8205AAF4..0x8205AB78, 25.0f 0x8205AB7C (Update reaches the first float from the second, -0x8C, so the
+    // names lie between them; they fill DWARF's lines :64..:69).
+    const f32  COPYRIGHT_DELAY_TIME = 3.0f;
+    const char BootLegal::macHDCompAnimatorName[18]         = "HDCompAnimator_mc";
+    const char BootLegal::macESRBAnimatorName[10]           = "esrb_anim";
+    const char BootLegal::macPressStartCompAnimatorName[30] = "StartMessageAnimatorComponent";
+    const char BootLegal::macBackgroundAnimatorName[28]     = "BackgroundAnimatorComponent";
+    const char BootLegal::macSelectionMenuAnimatorName[31]  = "SelectionMenuAnimatorComponent";
+    const char BootLegal::macSelectionMenuName[9]           = "MenuItem";
+    const f32  ATTRACT_DELAY_TIME   = 25.0f;
+    const u32  ATTRACT_MOVIE_COUNT  = 1;
+    const char* macAttractVideoName[ATTRACT_MOVIE_COUNT] = { "attract" };   // 0x82F25D08 (.data)
+
     // ------------------------------------------------------------------ OnEnter @ 0x82477028
     void BootLegal::OnEnter()
     {
@@ -158,12 +164,12 @@ namespace BrnGui
 
         // Build the five apt animator components + the title-screen menu (the X360 calls each
         // component's vtable Construct; here we call CgsGui::GuiComponent::Construct by name).
-        mHDCompAnimator.Construct("HDCompAnimator_mc", mpStateInterface, 0);
-        mEsrbAnimator.Construct("esrb_anim", mpStateInterface, 0);
-        mStartMessageAnimator.Construct("StartMessageAnimatorComponent", mpStateInterface, 0);
-        mBackgroundAnimator.Construct("BackgroundAnimatorComponent", mpStateInterface, 0);
-        mSelectionMenuAnimator.Construct("SelectionMenuAnimatorComponent", mpStateInterface, 0);
-        mSelectionMenu.Construct("MenuItem", mpStateInterface, KI_NUM_MENU_ENTRIES, 0, 0xFFFFFFFFu);   // li r8,-1; clrldi
+        mHDCompAnimator.Construct(macHDCompAnimatorName, mpStateInterface, 0);
+        mEsrbAnimator.Construct(macESRBAnimatorName, mpStateInterface, 0);
+        mStartMessageAnimator.Construct(macPressStartCompAnimatorName, mpStateInterface, 0);
+        mBackgroundAnimator.Construct(macBackgroundAnimatorName, mpStateInterface, 0);
+        mSelectionMenuAnimator.Construct(macSelectionMenuAnimatorName, mpStateInterface, 0);
+        mSelectionMenu.Construct(macSelectionMenuName, mpStateInterface, KI_NUM_MENU_ENTRIES, 0, 0xFFFFFFFFu);   // li r8,-1; clrldi
 
         // Initial state: idx 0, no sign-out, wait-for-start armed, stage timer 0.
         muCurrentAttractMovieIdx = 0;
@@ -256,99 +262,113 @@ namespace BrnGui
     {
 
 
-        bool lbVideoFinished = false;   // v2:  a 510 (video-finished) event arrived this frame
-        bool lbBackRequested = false;   // v39: a 45/49 (back/stop) action arrived this frame
-        bool lbCacheLoaded   = false;   // v3:  the cache reported its resources loaded this frame
-        bool lbStartPressed  = false;   // v38: a 143/45 (start) event arrived this frame
+        // DWARF BrnBootLegal.cpp:159..:165: the function-scope locals, in this order.
+        const CgsModule::Event* lpEvent;
+        s32  liEventSize;
+        s32  liEventId;
+        bool lbKeyPressed    = false;   // a START / SELECT action arrived this frame
+        bool lbVideoFinished = false;   // a 510 (video-finished) event arrived this frame
+        bool lbStartPressed  = false;   // a START action arrived this frame
+        bool lbDoneLoading   = false;   // the cache reported its resources loaded this frame
 
         // ---- Drain the in-queue, accumulating the per-frame flags. ----
-        const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
-            const u8* lpPayload = reinterpret_cast<const u8*>(lpEvent);
-            const s32 liSubId   = *reinterpret_cast<const s32*>(lpPayload + 4);
-
             switch (liEventId)
             {
-            case KI_EVENT_ACTION_A:
-            case KI_EVENT_ACTION_B:
-                if (liSubId == E_GAMEINPUTACTIONS_GUI_START || liSubId == E_GAMEINPUTACTIONS_GUI_SELECT)
-                {
-                    lbBackRequested = true;
-                }
-                else if ((liSubId == E_GAMEINPUTACTIONS_GUI_UP || liSubId == E_GAMEINPUTACTIONS_GUI_DOWN) &&
-                         meUpdateStage == E_STAGE_MENU_ACTIVE)
-                {
-                    UpdateSelectionMenu(liSubId);
-                }
-                if (liSubId == E_GAMEINPUTACTIONS_GUI_START)
-                    lbStartPressed = true;   // X360: a 45 IS the START button, so it also
-                                             // falls through to the "press start" path
-                break;
-
             case KI_EVENT_GUI_CACHE:
                 if (meUpdateStage == E_STAGE_WAIT_CACHE)
                 {
-                    GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpPayload);
-                    CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in BootLegal::Update", CGS_ARTIST_FILE, 198);
-                    mpGuiCache = lpCache;
-                    if (lpCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
+                    const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);   // DWARF cpp:178
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in BootLegal::Update", CGS_ARTIST_FILE, 198);
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
+                    if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
                     {
-                        const CgsGui::sResourceTuple lBootResource = {127u, CgsGui::E_GUI_RESOURCETYPE_APT};
-                        mpGuiCache->EnsureResourceIsLoaded(lBootResource);
-                        lbCacheLoaded = true;
+                        const CgsGui::sResourceTuple lSaveLoadResourceTuple = {E_GUI_RESOURCEID_APT_SAVELOAD, CgsGui::E_GUI_RESOURCETYPE_APT};   // DWARF cpp:185
+                        mpGuiCache->EnsureResourceIsLoaded(lSaveLoadResourceTuple);
+                        lbDoneLoading = true;
                     }
                 }
                 break;
 
-            case KI_EVENT_START:
-                lbStartPressed = true;
+            case KI_EVENT_RESOURCE_READY:
+                mbWaitForStartPressed = true;
                 break;
 
             case KI_EVENT_VIDEO_FINISHED:
                 lbVideoFinished = true;
                 break;
 
-            case KI_EVENT_RESOURCE_READY:
-                mbWaitForStartPressed = true;   // *(this+68) = 1
-                break;
-
             case KI_EVENT_OVERLAY_OPENED:
+            {
                 // 190: a sign-out overlay opened -- if it is the SignOut overlay, flag it.
-                if (CgsIDCompress("SignOut") == *reinterpret_cast<const u64*>(lpPayload))
-                    mbSignOutPending = true;
-                break;
-
-            case KI_EVENT_OVERLAY_COMPLETE:
-                // 189: the SignOut overlay closed -- clear the flag and reset the stage timer.
-                // X360: ld r11,0(r29); cmpld r3,r11 -- compares the 8-byte hash at payload+0
-                // (same offset as the 190/OVERLAY_OPENED case), not payload+4.
-                if (CgsIDCompress("SignOut") == *reinterpret_cast<const u64*>(lpPayload) &&
-                    *reinterpret_cast<const s32*>(lpPayload + 8) == 1)
+                const GuiOverlayShowingNotification* lpOverlayEvent =
+                    static_cast<const GuiOverlayShowingNotification*>(lpEvent);   // DWARF cpp:211
+                if (CgsIDCompress("SignOut") == lpOverlayEvent->GetOverlayID())
                 {
-                    mbSignOutPending = false;
-                    mfStageStartTime = mpGuiCache->GetTime();
+                    mbSignOutPending = true;
                 }
-                break;
-
-            default:
-                // The X360 fires an assert on any unexpected event (verbatim file/line).
-                CGS_FAIL_AT("Unexpected event in IntroHudState::Update", "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnBootLegal.cpp", 293);
                 break;
             }
 
-            const CgsModule::Event* lpNextEvent = 0;
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpNextEvent, &liSize);
-            lpEvent   = lpNextEvent;
+            case KI_EVENT_OVERLAY_COMPLETE:
+            {
+                // 189: the SignOut overlay closed -- clear the flag and reset the stage timer.
+                const GuiOverlayCompleteEvent* lpCompleteEvent =
+                    static_cast<const GuiOverlayCompleteEvent*>(lpEvent);   // DWARF cpp:223
+                if (CgsIDCompress("SignOut") == lpCompleteEvent->mOverlayId
+                    && lpCompleteEvent->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
+                {
+                    mfStageStartTime = mpGuiCache->GetTime();
+                    mbSignOutPending = false;
+                }
+                break;
+            }
+
+            case KI_EVENT_ACTION_A:
+            case KI_EVENT_ACTION_B:
+            {
+                const CgsGui::GuiEventControllerInputPressed* lpControllerPressedEvent =
+                    static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);   // DWARF cpp:239
+                if (lpControllerPressedEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_START ||
+                    lpControllerPressedEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
+                {
+                    lbKeyPressed = true;
+                }
+                else if ((lpControllerPressedEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_UP ||
+                          lpControllerPressedEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_DOWN) &&
+                         meUpdateStage == E_STAGE_MENU_ACTIVE)
+                {
+                    UpdateSelectionMenu(lpControllerPressedEvent->miButtonId);
+                }
+
+                // The START button also feeds the press-start path, through event 143's arm: ARTIST keeps one
+                // store for both (0x82477638, the jump table's target for 143).
+                if (lpControllerPressedEvent->miButtonId != E_GAMEINPUTACTIONS_GUI_START)
+                {
+                    break;
+                }
+            }
+            // fall through
+
+            case KI_EVENT_START:
+                lbStartPressed = true;
+                break;
+
+            default:
+                CGS_FAIL_AT("Unexpected event in IntroHudState::Update", CGS_ARTIST_FILE, 293);
+                break;
+            }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // ---- The stage machine (X360 switch on this+0x48). ----
         switch (meUpdateStage)
         {
         case E_STAGE_WAIT_CACHE:
-            if (lbCacheLoaded)
+            if (lbDoneLoading)
             {
                 meUpdateStage = E_STAGE_START_MOVIE;
                 mpInGuiEventQueue->Clear();
@@ -370,7 +390,7 @@ namespace BrnGui
                 GuiEventBlackOverlayFadeIn lFadeInRequest;   // DWARF cpp:301
                 mpStateInterface->OutputGuiEvent(lFadeInRequest);
             }
-            mpStateInterface->PlayAptMovie(KAC_TITLE_MOVIE, 1);
+            mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_TITLE_SCREEN], 1);   // 0x82F278E0 + 0x200
 
             {
                 // GuiEventPlayMusicOnMenuStream { hash = MakeHash("GunsAndRoses") } (ch via OutputGuiEvent).
@@ -402,9 +422,11 @@ namespace BrnGui
             // ARTIST selects the ESRB panel from the actual SKU, and the HD composite
             // from the cache video-mode flag.
             if (!mpGuiCache->IsHighDefinition())
-                mHDCompAnimator.AddOutputAptViewState("apt_Transition", "transin", false);  // this+0x58
-            mEsrbAnimator.AddOutputAptViewState("apt_Transition",
-                mpGuiCache->GetSku() != CgsLanguage::E_SKU_US ? "invisible" : "visible", false); // this+0xE4
+                mHDCompAnimator.Run("transin");  // this+0x58
+            if (mpGuiCache->GetSku() == CgsLanguage::E_SKU_US)
+                mEsrbAnimator.Run("visible");
+            else
+                mEsrbAnimator.Run("invisible"); // this+0xE4
 
             mfStageStartTime = mpGuiCache->GetTime();
             meUpdateStage    = E_STAGE_WAIT_START;
@@ -415,7 +437,7 @@ namespace BrnGui
             // Hold for the wait-start dwell unless a sign-out is up, then post the
             // GuiEvent<90> command and advance.
             if (mbSignOutPending ||
-                mpGuiCache->GetTime() <= (mfStageStartTime + 3.0f))
+                mpGuiCache->GetTime() <= (mfStageStartTime + COPYRIGHT_DELAY_TIME))
                 break;
             {
                 CgsGui::GuiEvent<90> lEvent;   // DWARF cpp:376 `GuiEvent<91> lEvent` (PS3 id)
@@ -429,18 +451,18 @@ namespace BrnGui
             // If start was already pressed -- or the cache forces it via *(cache+77578)/
             // *(cache+77579) (0x82477A1C / 0x82477A2C) -- transin the start message and jump
             // to the menu path; otherwise idle until the attract timeout, then play the attract loop.
-            if (mbWaitForStartPressed || mpGuiCache->GetPlayerSignInReported() ||
+            if (mbWaitForStartPressed == true || mpGuiCache->GetPlayerSignInReported() ||
                 mpGuiCache->GetPlayerSignOutReported())
             {
-                mStartMessageAnimator.AddOutputAptViewState("apt_Transition", "transin", false); // this+0x170  // FLAG apt-view
+                mStartMessageAnimator.Run("transin");   // this+0x170
                 meUpdateStage = E_STAGE_START_PRESSED;
                 break;
             }
             if (mbWaitForStartPressed &&
-                mpGuiCache->GetTime() > (mfStageStartTime + 25.0f))
+                mpGuiCache->GetTime() > (mfStageStartTime + ATTRACT_DELAY_TIME))
             {
                 // -> begin the attract loop (LABEL_64): play the empty-name apt + reset the idx.
-                CGS_ASSERT(mpStateInterface != 0, "mpStateInterface");
+                CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 430);
                 mpStateInterface->PlayAptMovie("", 1);
                 muCurrentAttractMovieIdx = 0;
                 meUpdateStage = E_STAGE_ATTRACT_PREPARE;
@@ -465,13 +487,13 @@ namespace BrnGui
                 // same follow-on as BootVideos. (The prior raw 112-byte def was never filled
                 // -- a garbage id that hung the manager, killing press-start after the 25s
                 // attract timeout.)
-                CGS_ASSERT_AT(muCurrentAttractMovieIdx < 1u, "muCurrentAttractMovieIdx<ATTRACT_MOVIE_COUNT", CGS_ARTIST_FILE, 453);
+                CGS_ASSERT_AT(muCurrentAttractMovieIdx < ATTRACT_MOVIE_COUNT, "muCurrentAttractMovieIdx<ATTRACT_MOVIE_COUNT", CGS_ARTIST_FILE, 453);
                 BrnGui::GuiEventPlayVideo lPlay;
                 lPlay.mVideo.Prepare();
-                lPlay.mVideo.mVideoResourceId.Construct(KAAC_ATTRACT_MOVIE[muCurrentAttractMovieIdx]);
+                lPlay.mVideo.mVideoResourceId.Construct(macAttractVideoName[muCurrentAttractMovieIdx]);
                 // ARTIST 0x82477B48..50 stores the sound-name hash alongside the
                 // resource id. A null sound name requests a stop instead of audio.
-                lPlay.mVideo.mSoundStreamName = CgsSound::Playback::Name(KAAC_ATTRACT_MOVIE[muCurrentAttractMovieIdx]);
+                lPlay.mVideo.mSoundStreamName = CgsSound::Playback::Name(macAttractVideoName[muCurrentAttractMovieIdx]);
                 lPlay.mVideo.mbKeepMemoryWhenFinished = false;
                 mpStateInterface->OutputGuiEvent<BrnGui::GuiEventPlayVideo>(lPlay);
             }
@@ -483,10 +505,10 @@ namespace BrnGui
             if (lbVideoFinished)
             {
                 ++muCurrentAttractMovieIdx;
-                meUpdateStage = (muCurrentAttractMovieIdx != 0) ? E_STAGE_START_MOVIE
-                                                                : E_STAGE_ATTRACT_PREPARE;
+                meUpdateStage = (muCurrentAttractMovieIdx < ATTRACT_MOVIE_COUNT) ? E_STAGE_ATTRACT_PREPARE
+                                                                                 : E_STAGE_START_MOVIE;
             }
-            if (lbBackRequested)
+            if (lbKeyPressed)
             {
                 // X360: Prepare a def + post the stop record. The reconstructed MovieManager's
                 // 509 record is the typed BrnGui::GuiEventStopVideo (immediate-stop flag clear,
@@ -502,7 +524,7 @@ namespace BrnGui
         case E_STAGE_START_PRESSED:
             // Start pressed: open the selection menu (and, if the BeatTheTeam DLC is enabled,
             // build it immediately) -- otherwise fall through to the attract / accept logic.
-            if (lbStartPressed)
+            if (lbStartPressed == true)
             {
                 meUpdateStage = E_STAGE_MENU_ACTIVE;
                 if (BrnResource::g_DLCFeatureAvailability.mBeatTheTeamGame.IsAvailable())
@@ -513,7 +535,7 @@ namespace BrnGui
                 }
             }
             else if (mbWaitForStartPressed &&
-                     mpGuiCache->GetTime() > (mfStageStartTime + 25.0f))
+                     mpGuiCache->GetTime() > (mfStageStartTime + ATTRACT_DELAY_TIME))
             {
                 CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 509);
                 mpStateInterface->PlayAptMovie("", 1);
@@ -538,7 +560,7 @@ namespace BrnGui
         case E_STAGE_MENU_ACTIVE:
             // The accept handler (LABEL_85): on a back/accept action, post the accept commands,
             // play the accept sound, latch the chosen DLC mode, and advance to the dwell stage.
-            if (lbBackRequested)
+            if (lbKeyPressed == true)
             {
                 GuiEventBlackOverlayFadeOut lFadeInRequest;   // DWARF cpp:467 (the local keeps the FadeIn spelling)
                 mpStateInterface->OutputGuiEvent(lFadeInRequest);

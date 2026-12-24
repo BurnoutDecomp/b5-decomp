@@ -287,8 +287,7 @@ namespace BrnGui
         // FlaptIconComponent::SetState on this+0x840/+0x854 -- the direct member pokes the
         // marker header friend-grants), the junction panel, the EventHud animator, then the
         // odometer's active text.
-        mDistrictMarker.mCountyContainerMovie.SetState("transout");
-        mDistrictMarker.mDistrictContainerMovie.SetState("transout");
+        mDistrictMarker.TransOut();
         mJunctionInfoComponent.Run("transout");
         mGeneralTransitionComponentFlapt.Run("transout");
         mOdometerComponent.TransOutActiveText();
@@ -326,26 +325,16 @@ namespace BrnGui
         mpStateInterface->OutputGuiEvent(lFriendListShowing);
 
         // { 2, 536, 12 } + the GuiEventTickerClearMessages byte pair (DWARF
-        // BrnGuiEventTypeDefs.h:301/302) { 0, 1 }: ARTIST OnLeave @0x82480E20..0x82480E3C
-        // `stb 0` / `stb 1` into a scratch half-word, then one `sth` at wrapper +0xC.
+        // BrnGuiEventTypeDefs.h:301/302) { 1, 0 }: ARTIST OnLeave stores r27 (`li r27,1`, 0x82480C44) at
+        // 0x82480E20 and r29 (`li r29,0`, 0x82480D0C) at 0x82480E2C, then one `sth` at wrapper +0xC.
         {
             GuiEventTickerClearMessages lClearTicker;   // DWARF cpp:1200
-            lClearTicker.mbForceFadeOut = false;
-            lClearTicker.mbDeleteChallengeMessages = true;
+            lClearTicker.mbForceFadeOut = true;
+            lClearTicker.mbDeleteChallengeMessages = false;
             mpStateInterface->OutputGuiEvent(lClearTicker);
         }
 
-        // { 12, 204, 12, 5, 6, ... } -- the 24-byte id-204 record with the 5/6 pair.
-        {
-            struct GuiEvent204 : public CgsGui::GuiEvent<204>
-            {
-                s32 miValueA;   // 5
-                s32 miValueB;   // 6
-                s32 miPad;
-                GuiEvent204() : miValueA(5), miValueB(6), miPad(0) {}
-            } lEvent;
-            mpStateInterface->OutputViewState(lEvent);
-        }
+        DisableSatNavEventsFilter();   // PS3 line 1205; ARTIST inlines it (0x82480E54..0x82480E94)
     }
 
     // =======================================================================
@@ -1126,7 +1115,7 @@ namespace BrnGui
             case 21:
                 // ARTIST 0x824811A4..0x824811AC passes the event cursor (r30) unchanged; ProcessAptEvents (0x82475048)
                 // reads it as the s32 record it is declared to take.
-                ProcessAptEvents(reinterpret_cast<const s32*>(lpEvent));
+                ProcessAptEvents(lpEvent);
                 break;
             case 148:
             {
@@ -1196,63 +1185,52 @@ namespace BrnGui
     // =======================================================================
     //  ProcessAptEvents  @ 0x82475048
     // =======================================================================
-    void FBurnMainHudState::ProcessAptEvents(const s32* lpEvent)
+    void FBurnMainHudState::ProcessAptEvents(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event passed to FBurnMainHudState::ProcessAptEvents", CGS_ARTIST_FILE, 1659);   // cpp:1659
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event passed to FBurnMainHudState::ProcessAptEvents", CGS_ARTIST_FILE, 1659);
 
-        if (lpEvent[0] == 1)
+        const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger =
+            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);   // DWARF cpp:1660
+
+        // ARTIST tests 1, 3 (nothing) and 4 (0x824750E4..0x824750F8).
+        switch (lpAptTrigger->meEventType)
         {
+        case CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD:
             if (mbSatNav)
             {
-                // [H3b] X360: forward the apt trigger record itself (id 21).
-                mSatNavComponent.RecvEvent(
-                    reinterpret_cast<const CgsModule::Event*>(lpEvent), 21);
+                mSatNavComponent.RecvEvent(lpEvent, 21);
             }
+
             if (mbDistrictMarker)
             {
-                mDistrictMarker.Update();   // [H1] ICF-folded empty on X360 (see the TU)
+                mDistrictMarker.OnLoad(lpAptTrigger->mpacComponentName);
             }
+
             if (mbJunctionInfo)
             {
-                // [H1] X360 type-1 arm: Refresh(the payload's component-name pointer).
-                mJunctionInfoComponent.Refresh(
-                    reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent)
-                        ->mpacComponentName);
+                mJunctionInfoComponent.Refresh(lpAptTrigger->mpacComponentName);
             }
-        }
-        else if (lpEvent[0] == 4)
-        {
-            // [H1] The event-21 record on this host IS the native-width
-            // CgsGui::GuiEventAptTriggerPayload (CgsAptCommunicator.h -- the same typed
-            // read GuiCache::RecEvent case 21 already does). The X360 reads the name as
-            // "payload word 2" because that is where the 32-bit record's pointer lands;
-            // this TU's old same-slot arithmetic read ([2] of 8-byte slots == +16) landed
-            // on muComponentNameHash on x64 -- a garbage pointer had any type-4 trigger
-            // ever fired. By-name is both the house rule and the fix.
-            const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-                reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-            const char* lpacClipName = lpTrigger->mpacComponentName;
+            break;
 
-            if (mbRoadRuleComponent && lpacClipName != 0 &&
-                std::strcmp(lpacClipName, "RoadRule_mc") == 0)
+        case CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE:
+            if (mbRoadRuleComponent && std::strcmp(lpAptTrigger->mpacComponentName, "RoadRule_mc") == 0)
             {
-                // [H2] X360 @0x82475048 type-4 RoadRule arm: TransitionComplete(payload
-                // word 1 == miUniqueId -- the frame-trigger label id).
-                mRoadRuleComponent.TransitionComplete(lpTrigger->miUniqueId);
+                mRoadRuleComponent.TransitionComplete(lpAptTrigger->miUniqueId);
             }
-            else if (mbHudMessages && lpacClipName != 0 &&
-                     std::strcmp(lpacClipName, "hudMessages_mc") == 0)
+            else if (mbHudMessages && std::strcmp(lpAptTrigger->mpacComponentName, "hudMessages_mc") == 0)
             {
-                // [H1] The round-3 InGameMessages TU carries EndTransition -- the old
-                // "Slice B" deferral here was stale.
                 mHudMessageComponent.EndTransition();
             }
             else if (mbDistrictMarker)
             {
-                // [H1] X360 else-arm: county first (no name), then district (name).
-                mDistrictMarker.ProcessCountyTransitionComplete(0);
-                mDistrictMarker.ProcessDistrictTransitionComplete(lpacClipName);
+                mDistrictMarker.ProcessCountyTransitionComplete(lpAptTrigger->mpacComponentName);
+                mDistrictMarker.ProcessDistrictTransitionComplete(lpAptTrigger->mpacComponentName);
             }
+            break;
+
+        case CgsGui::GuiEventAptTrigger::E_APT_EVENT_FRAME_TRIGGER:
+        default:
+            break;
         }
 
         if (mbBoostMessages)
@@ -1262,8 +1240,7 @@ namespace BrnGui
             // mpCache). Id 21 is the apt-trigger record the manager's switch
             // deliberately ignores (its jump table starts at 206) -- the call is made
             // and falls through to default, exactly as shipped.
-            mBoostMessageManager.RecvEvent(reinterpret_cast<const CgsModule::Event*>(lpEvent),
-                                     21, mpCache);
+            mBoostMessageManager.RecvEvent(lpEvent, 21, mpCache);
         }
     }
 

@@ -33,7 +33,7 @@ namespace BrnNetwork
 
             // Header inlines: OutputBuffer::Construct emits the queue's Construct, then its
             // length reset, at this interface's offset.
-            void Construct() { mLiveRevengeUpdateQueue.Construct(); }
+            void Construct() { mLiveRevengeUpdateQueue.Construct(); Clear(); }
             void Clear()     { mLiveRevengeUpdateQueue.Clear(); }
             // Inlined by the live-revenge takedown displays: queue one status update.
             void AddLiveRevengeUpdate(EActiveRaceCarIndex leAggressorActiveRaceCarIndex,

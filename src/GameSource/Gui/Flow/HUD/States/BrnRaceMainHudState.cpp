@@ -597,24 +597,17 @@ namespace BrnGui
 
             // The record is { 8, 188, 16, <pad>, id } posted on the gui-out channel at
             // 24 bytes; Construct compresses the name into the id word.
-            GuiOverlayWaitFinishRequest lWire;
-            lWire.Construct(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]);
-            mpStateInterface->OutputGuiEvent(lWire);
+            GuiOverlayWaitFinishRequest lWaitFinishRequest;   // DWARF cpp:1651
+            lWaitFinishRequest.Construct(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]);
+            mpStateInterface->OutputGuiEvent(lWaitFinishRequest);
         }
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
         mMainHUDMovieclip.SetVisible(false);
 
         mGeneralTransitionComponentFlapt.Run("transout");
-        mDistrictMarker.mCountyContainerMovie.SetState("transout");
-        mDistrictMarker.mDistrictContainerMovie.SetState("transout");
-
-        // X360 @0x82479928: `lwz r11, 4(this+0x170)` == mEventInfoComponent's base
-        // mAptRef.mpMovieClipInst -- reset the panel's timeline when it is bound.
-        if (mEventInfoComponent.GetMovieClipRef().IsValid())
-        {
-            mEventInfoComponent.GetMovieClipRef().mpMovieClipInst->ResetTimeline();
-        }
+        mDistrictMarker.TransOut();
+        mEventInfoComponent.ResetTimeline();
 
         mCompass.SetVisibility(false, false);
         mbBounceBoostPromptVisible = false;   // stb r27(=0), 0x653C(r31)
@@ -744,280 +737,548 @@ namespace BrnGui
         if (mpCache == 0)
             return false;   // RACE_MAIN idles in SETUP until the cache event arrives
 
-        const s32 leGameModeType = mpCache->GetGameMode();   // cache +0x9E58
+        // DWARF cpp:1901.
+        BrnGameState::GameStateModuleIO::EGameModeType leGameModeType =
+            static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(mpCache->GetGameMode());   // cache +0x9E58
 
-        // The X360 body is a goto ladder: every case writes its own overrides and then
-        // jumps into a shared fall-through tail at one of nine entry points (the Hex-Rays
-        // listing's LABEL_25..LABEL_33). Reproduced as an entry index plus the same nine
-        // blocks in order -- identical control flow, without goto-into-switch.
-        s32 liLadderEntry = 25;
+        // Every arm writes the whole flag block, in one order (PS3 lines 1949..2440: 31 lines per arm, the stores
+        // in the same sequence); ARTIST's compiler merges the arms' common tails (0x82479CE4..0x82479F98).
+        // The arms stand in the PS3 line table's order; the console's freeburn arm follows the lobby arm, where
+        // its block is (0x82479EB4).
         switch (leGameModeType)
         {
-        case 0:    // E_MODE_RACE
-        case 1:    // E_MODE_FACE_OFF
-        case 5:    // E_MODE_BURNING_ROUTE
-        case 6:    // E_MODE_ELIMINATOR
-            liLadderEntry = 25;
+        default:
+            CGS_FAIL_STREAM_AT("Invalid game mode ( " << leGameModeType << " ) for this state - should be an on or offline race \n",
+                CGS_ARTIST_FILE, 1925);
+            // fall through
+        case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = false;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = true;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
             break;
 
-        case 2:    // E_MODE_OFFLINE_SHOWTIME
-            mbPreRaceCountdown   = false;
-            mbDistrictMarker     = false;
-            mbSatNav             = false;
-            mbSatNavStatic       = false;
-            mbOnlineTimeoutTimer = false;
-            mbAboveCarIcons      = true;
-            mbShowTimeBar        = true;
-            mbCompass            = false;
-            liLadderEntry = 28;
-            break;
-
-        case 3:    // E_MODE_ROAD_RAGE
-            mbPreRaceCountdown        = false;
-            mbPlayerPositionTable     = false;
-            mbRoadRuleComponent       = false;
-            mbMugShotComponent        = false;
-            mbPaybackComponent        = false;
-            mbPreRaceCountdownRenders = true;
-            mbDistrictMarker          = true;
-            mbSatNav                  = true;
-            mbSatNavStatic            = true;
-            mbAboveCarIcons           = true;
-            mbOnlineTimeoutTimer      = true;
-            mbShowTimeBar             = false;
-            mbCompass                 = false;
-            liLadderEntry = 32;
-            break;
-
-        case 4:    // E_MODE_PURSUIT
-            mbPreRaceCountdown        = false;
-            mbPlayerPositionTable     = false;
-            mbAboveCarIcons           = false;
-            mbOnlineTimeoutTimer      = false;
-            mbShowTimeBar             = false;
-            mbPreRaceCountdownRenders = true;
-            mbDistrictMarker          = true;
-            mbSatNav                  = true;
-            mbSatNavStatic            = true;
-            mbCompass                 = true;
-            liLadderEntry = 30;
-            break;
-
-        case 7:    // E_MODE_STUNT_ATTACK
-            mbPreRaceCountdown        = false;
-            mbPreRaceCountdownRenders = false;
-            mbPlayerPositionTable     = false;
-            mbAboveCarIcons           = false;
-            mbRoadRuleComponent       = false;
-            mbDistrictMarker          = true;
-            mbSatNav                  = true;
-            mbSatNavStatic            = true;
-            mbOnlineTimeoutTimer      = true;
-            mbMugShotComponent        = false;
-            mbPaybackComponent        = false;
-            mbShowTimeBar             = false;
-            mbCompass                 = false;
-            liLadderEntry = 32;
-            break;
-
-        case 8:    // E_MODE_MARKED_MAN
-            mbOnlineTimeoutTimer = false;
-            liLadderEntry = 26;
-            break;
-
-        case 9:    // E_MODE_TRAFFIC_ATTACK
-            mbCompass            = false;
-            mbOnlineTimeoutTimer = true;
-            liLadderEntry = 27;
-            break;
-
-        case 10:   // online race
-            mbShowTimeBar             = false;
-            mbPreRaceCountdown        = true;
-            mbPreRaceCountdownRenders = true;
-            mbDistrictMarker          = true;
-            mbSatNav                  = true;
-            mbSatNavStatic            = true;
-            mbPlayerPositionTable     = true;
-            mbAboveCarIcons           = true;
-            mbOnlineTimeoutTimer      = true;
-            mbMugShotComponent        = true;
-            mbPaybackComponent        = true;
-            mbCompass                 = true;
-            liLadderEntry = 31;
-            break;
-
-        case 11:   // online road rage
-        case 13:   // online burning home run
-            mbShowTimeBar             = false;
-            mbCompass                 = false;
-            mbPreRaceCountdown        = true;
-            mbPreRaceCountdownRenders = true;
-            mbDistrictMarker          = true;
-            mbSatNav                  = true;
-            mbSatNavStatic            = true;
-            mbPlayerPositionTable     = true;
-            mbAboveCarIcons           = true;
-            mbOnlineTimeoutTimer      = true;
-            mbMugShotComponent        = true;
-            mbPaybackComponent        = true;
-            liLadderEntry = 31;
-            break;
-
-        case 12:   // online stunt run
-        case 14:
-        case 17:
-            mbRoadRuleComponent       = false;
-            mbPaybackComponent        = false;
-            mbShowTimeBar             = false;
-            mbCompass                 = false;
-            mbPreRaceCountdown        = true;
-            mbPreRaceCountdownRenders = true;
-            mbDistrictMarker          = true;
-            mbSatNav                  = true;
-            mbSatNavStatic            = true;
-            mbPlayerPositionTable     = true;
-            mbAboveCarIcons           = true;
-            mbOnlineTimeoutTimer      = true;
-            mbMugShotComponent        = true;
-            liLadderEntry = 32;
-            break;
-
-        case 15:   // online freeburn lobby -- the ONLY mode that skips LABEL_32, so its
-                   // BurnoutSkillz / challenge-ticker / challenge-on flags survive
+        case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
             mbPreRaceCountdown             = false;
             mbPreRaceCountdownRenders      = false;
-            mbShowTimeBar                  = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = false;
+            mbSatNav                       = false;
+            mbSatNavStatic                 = false;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = false;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = true;
+            mbBurnoutSkillz                = false;
             mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = false;
+            mbPreRaceCountdownRenders      = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = false;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = true;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = false;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = true;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_FACE_OFF:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = false;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = true;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_BURNING_ROUTE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ELIMINATOR:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = false;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = true;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = false;
+            mbOnlineTimeoutTimer           = false;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = true;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_TRAFFIC_ATTACK:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = false;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = true;
+            mbEventInfo                    = true;
             mbDistrictMarker               = true;
             mbSatNav                       = true;
             mbSatNavStatic                 = true;
             mbPlayerPositionTable          = true;
+            mbFriendsList                  = true;
             mbAboveCarIcons                = true;
             mbOnlineTimeoutTimer           = true;
             mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
             mbMugShotComponent             = true;
             mbPaybackComponent             = true;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = true;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = true;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = true;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = true;
+            mbPaybackComponent             = true;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = false;
+            mbPreRaceCountdownRenders      = true;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = false;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = false;
+            mbPreRaceCountdownRenders      = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = false;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = false;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_PURSUIT:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = false;
+            mbPreRaceCountdownRenders      = true;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = false;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = false;
+            mbOnlineTimeoutTimer           = false;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = false;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = true;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = false;
+            mbPreRaceCountdownRenders      = false;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = true;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = true;
+            mbPaybackComponent             = true;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
             mbBurnoutSkillz                = true;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
             mbFreeburnChallengeTicker      = true;
             mbFreeburnChallengeOnComponent = true;
-            liLadderEntry = 33;
             break;
 
-        case 16:   // online showtime
-            mbPreRaceCountdown    = false;
-            mbDistrictMarker      = false;
-            mbOnlineTimeoutTimer  = false;
-            mbCompass             = false;
-            mbSatNav              = true;
-            mbSatNavStatic        = true;
-            mbPlayerPositionTable = true;
-            mbAboveCarIcons       = true;
-            mbShowTimeBar         = true;
-            liLadderEntry = 29;
-            break;
-
-        default:
-            // The X360 streams "Invalid game mode ( <n> ) for this state - should be an on
-            // or offline race \n" through the assert StrStream, then falls into LABEL_25.
-            CGS_FAIL(
-                       "Invalid game mode for this state - should be an on or offline race");   // cpp:1925
-            liLadderEntry = 25;
-            break;
-        }
-
-        if (liLadderEntry <= 25) { mbOnlineTimeoutTimer = true; }                       // LABEL_25
-        if (liLadderEntry <= 26) { mbCompass = true; }                                  // LABEL_26
-        if (liLadderEntry <= 27)                                                        // LABEL_27
-        {
-            mbPreRaceCountdown = true;
-            mbDistrictMarker   = true;
-            mbSatNav           = true;
-            mbSatNavStatic     = true;
-            mbAboveCarIcons    = false;
-            mbShowTimeBar      = false;
-        }
-        if (liLadderEntry <= 28) { mbPlayerPositionTable = false; }                     // LABEL_28
-        if (liLadderEntry <= 29) { mbPreRaceCountdownRenders = false; }                 // LABEL_29
-        if (liLadderEntry <= 30)                                                        // LABEL_30
-        {
-            mbPaybackComponent = false;
-            mbMugShotComponent = false;
-        }
-        if (liLadderEntry <= 31) { mbRoadRuleComponent = true; }                        // LABEL_31
-        if (liLadderEntry <= 32)                                                        // LABEL_32
-        {
-            mbFreeburnChallengeOnComponent = false;
-            mbFreeburnChallengeTicker      = false;
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = true;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = true;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = false;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = true;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
             mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = true;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = true;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = false;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = true;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = true;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = true;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = false;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = true;
+            mbPaybackComponent             = false;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+            mbHudMessages                  = true;
+            mbBoostBar                     = true;
+            mbBoostMessages                = true;
+            mbPreRaceCountdown             = true;
+            mbPreRaceCountdownRenders      = true;
+            mbEventInfo                    = true;
+            mbDistrictMarker               = true;
+            mbSatNav                       = true;
+            mbSatNavStatic                 = true;
+            mbPlayerPositionTable          = true;
+            mbFriendsList                  = true;
+            mbAboveCarIcons                = true;
+            mbOnlineTimeoutTimer           = true;
+            mbRoadRuleComponent            = true;
+            mbPreEventOverlay              = false;
+            mbMugShotComponent             = true;
+            mbPaybackComponent             = true;
+            mbB5Ident                      = true;
+            mbShowTimeBar                  = false;
+            mbBurnoutSkillz                = false;
+            mbCompass                      = false;
+            mbFreeburnChallengeButtonStart = false;
+            mbFreeburnChallengeSelector    = false;
+            mbFreeburnChallengeTicker      = false;
+            mbFreeburnChallengeOnComponent = false;
+            break;
         }
-        // LABEL_33 -- always executed. NOTE mbPreEventOverlay is cleared on EVERY path, so
-        // the pre-event overlay arm below is retail-dead unless the debug override is on.
-        mbHudMessages                  = true;
-        mbBoostBar                     = true;
-        mbBoostMessages                = true;
-        mbEventInfo                    = true;
-        mbFriendsList                  = true;
-        mbPreEventOverlay              = false;
-        mbB5Ident                      = true;
-        mbFreeburnChallengeButtonStart = false;
-        mbFreeburnChallengeSelector    = false;
 
         // The ForceReenter debug override (byte_82FB3C94 / off_82FB3C98). The index order is
         // the console's, not the member order; indices 0 and 18 are unused.
         if (msbDEBUG_OverrideNormalCptStates)
         {
-            const bool* lpbStates          = mspbDEBUG_ComponentEnabledStates;
-            mbHudMessages                  = lpbStates[1];
-            mbBoostBar                     = lpbStates[2];
-            mbBoostMessages                = lpbStates[3];
-            mbPreRaceCountdown             = lpbStates[4];
-            mbPreRaceCountdownRenders      = lpbStates[5];
-            mbEventInfo                    = lpbStates[6];
-            mbDistrictMarker               = lpbStates[7];
-            mbSatNav                       = lpbStates[8];
-            mbSatNavStatic                 = lpbStates[9];
-            mbPlayerPositionTable          = lpbStates[10];
-            mbFriendsList                  = lpbStates[11];
-            mbAboveCarIcons                = lpbStates[12];
-            mbOnlineTimeoutTimer           = lpbStates[13];
-            mbRoadRuleComponent            = lpbStates[14];
-            mbPreEventOverlay              = lpbStates[15];
-            mbMugShotComponent             = lpbStates[16];
-            mbPaybackComponent             = lpbStates[17];
-            mbShowTimeBar                  = lpbStates[19];
-            mbCompass                      = lpbStates[20];
+            mbHudMessages                  = mspbDEBUG_ComponentEnabledStates[1];
+            mbBoostBar                     = mspbDEBUG_ComponentEnabledStates[2];
+            mbBoostMessages                = mspbDEBUG_ComponentEnabledStates[3];
+            mbPreRaceCountdown             = mspbDEBUG_ComponentEnabledStates[4];
+            mbPreRaceCountdownRenders      = mspbDEBUG_ComponentEnabledStates[5];
+            mbEventInfo                    = mspbDEBUG_ComponentEnabledStates[6];
+            mbDistrictMarker               = mspbDEBUG_ComponentEnabledStates[7];
+            mbSatNav                       = mspbDEBUG_ComponentEnabledStates[8];
+            mbSatNavStatic                 = mspbDEBUG_ComponentEnabledStates[9];
+            mbPlayerPositionTable          = mspbDEBUG_ComponentEnabledStates[10];
+            mbFriendsList                  = mspbDEBUG_ComponentEnabledStates[11];
+            mbAboveCarIcons                = mspbDEBUG_ComponentEnabledStates[12];
+            mbOnlineTimeoutTimer           = mspbDEBUG_ComponentEnabledStates[13];
+            mbRoadRuleComponent            = mspbDEBUG_ComponentEnabledStates[14];
+            mbPreEventOverlay              = mspbDEBUG_ComponentEnabledStates[15];
+            mbMugShotComponent             = mspbDEBUG_ComponentEnabledStates[16];
+            mbPaybackComponent             = mspbDEBUG_ComponentEnabledStates[17];
+            mbShowTimeBar                  = mspbDEBUG_ComponentEnabledStates[19];
+            mbCompass                      = mspbDEBUG_ComponentEnabledStates[20];
         }
 
-        const bool lbSatNav = mbSatNav;   // read BEFORE the two dependent clears
         if (!mbSatNav)
             mbSatNavStatic = false;
         if (!mbPreRaceCountdown)
             mbPreRaceCountdownRenders = false;
 
-        // Both arms post the SAME record -- {E_MAPTYPE_GPS, 0.0f, show=false}; the sat-nav
-        // arm additionally binds the component and hands it the same payload.
-        GuiEventShowHideSatNav lShowHideSatNav;   // DWARF UpdateSetupState local
-        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
-        if (lbSatNav)
+        // Both arms post the same record (E_MAPTYPE_GPS, hidden, no fade); the sat-nav arm also binds the
+        // component and hands it the record.
+        if (mbSatNav)
         {
             mSatNavComponent.SetEventType(
-                static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
-                    mpCache->GetGameMode()));
+                static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(mpCache->GetGameMode()));
             mSatNavComponent.SetCachePointer(mpCache);
+
+            GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:2517
+            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
             mpStateInterface->OutputViewState(lShowHideSatNav);
             mSatNavComponent.RecvEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
 
-            // X360 @0x8247A12C: `lwz r11, 0x4060(cache)` (== mpMapIconManager) then
-            // `stwx r29(=0), r11, 0xAA08` -- a zero store 0xAA08 bytes into the map-icon
-            // manager. [FLAG deferred] BrnGui::MapIconManager is not reconstructed to that
-            // depth and nothing in the tree names the field, so guessing a member here
-            // would be a fabricated write into a live object.
-            // DELETE-WHEN: the MapIconManager recon names +0xAA08.
+            mpCache->GetMapIconManager()->SetIconFilter(MapIconManager::E_ICONFILTER_ALL);   // 0x8247A12C..0x8247A13C
         }
         else
         {
+            GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:2530
+            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
             mpStateInterface->OutputViewState(lShowHideSatNav);
         }
 
@@ -1025,8 +1286,7 @@ namespace BrnGui
         {
             mHudMessageComponent.SetController(mpCache->GetHudMessageController());
             mHudMessageComponent.SetDirector(mpCache->GetHudMessageDirector());
-            mHudMessageComponent.SetGameMode(
-                static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(leGameModeType));
+            mHudMessageComponent.SetGameMode(leGameModeType);
         }
 
         {
@@ -1054,52 +1314,36 @@ namespace BrnGui
         // transcribed for the override path. Gate byte = cache +0xA014, named 2026-08-27.
         if (mbPreEventOverlay && mpCache->IsEventPreparedForModeStart())
         {
-            const s32 liDestinationDistrict = mpCache->GetEventDestinationDistrict();
+            // DWARF cpp:2641 / :2649.
+            BrnWorld::EDistrict leDistrict = static_cast<BrnWorld::EDistrict>(mpCache->GetEventDestinationDistrict());
             CGS_ASSERT_AT(KAPC_PRE_EVENT_OVERLAYS[leGameModeType] != 0,
-                       "KAPC_PRE_EVENT_OVERLAYS[leGameModeType]", CGS_ARTIST_FILE, 2615);   // cpp:2615 (non-gating)
+                       "KAPC_PRE_EVENT_OVERLAYS[leGameModeType]", CGS_ARTIST_FILE, 2615);
 
-            GuiOverlayRequest lWire;
-            lWire.Construct(KAPC_PRE_EVENT_OVERLAYS[leGameModeType]);
-            // The X360 adds the SAME district parameter twice (@0x8247A2CC / @0x8247A2DC),
-            // both with id 2 -- faithful, not a transcription slip.
-            lWire.AddMessageParam(
-                CgsGui::E_POPUPPARAMTYPES_STRING_ID, KAPC_DISTRICT_OVERLAY_MESSAGE_IDS[liDestinationDistrict]);
-            lWire.AddMessageParam(
-                CgsGui::E_POPUPPARAMTYPES_STRING_ID, KAPC_DISTRICT_OVERLAY_MESSAGE_IDS[liDestinationDistrict]);
-            mpStateInterface->OutputGuiEvent(lWire);
+            GuiOverlayRequest lOverlayRequest;
+            lOverlayRequest.Construct(KAPC_PRE_EVENT_OVERLAYS[leGameModeType]);
+            // ARTIST adds the same district parameter twice (0x8247A2CC / 0x8247A2DC).
+            lOverlayRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, KAPC_DISTRICT_OVERLAY_MESSAGE_IDS[leDistrict]);
+            lOverlayRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, KAPC_DISTRICT_OVERLAY_MESSAGE_IDS[leDistrict]);
+            mpStateInterface->OutputGuiEvent(lOverlayRequest);
 
             mbOverlayInProgress    = true;
-            meModeOverlayDisplayed = leGameModeType;
             mfOverlayRemovalTime   = mpCache->GetTime() + 2.0f;   // flt_8205AE74 == 2.0f
+            meModeOverlayDisplayed = leGameModeType;
         }
 
         // The road-rule-shot panel. Gated on a CACHE byte (+0xAC59), NOT on a component
         // flag -- which is why RoadRuleShotComponent cannot be flag-deferred at the mount.
         if (mpCache->mbRoadRuleShotActive)
         {
-            // The inlined find-record-by-race-car scan: eight 312-byte online player
-            // records from cache+0xAC80, comparing each record's meActiveRaceCarIndex
-            // (+276 == the console's +0x114 into the +0xAD94 lane) against
-            // meRoadRuleShotOpponentARCI (+0xAC48). Same shape as the one
-            // RoadRuleShotComponent::Snap @0x82415620 inlines.
-            const s32 liOpponentCar = mpCache->GetRoadRuleShotOpponentARCI();
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponent = 0;
-            for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
-            {
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpInfo =
-                    &mpCache->maPlayerInfo[liPlayer];
-                if (lpInfo->meActiveRaceCarIndex == liOpponentCar)
-                {
-                    lpOpponent = lpInfo;
-                    break;
-                }
-            }
-            CGS_ASSERT_AT(lpOpponent != 0, "lpOpponentStatusData != NULL", CGS_ARTIST_FILE, 2636);   // cpp:2636 (non-gating)
+            // DWARF cpp:2667; GetOnlinePlayerInfo's scan is inlined (0x8247A324..0x8247A374).
+            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponentStatusData =
+                mpCache->GetOnlinePlayerInfo(static_cast< ::EActiveRaceCarIndex>(mpCache->GetRoadRuleShotOpponentARCI()));
+            CGS_ASSERT_AT(lpOpponentStatusData != 0, "lpOpponentStatusData != NULL", CGS_ARTIST_FILE, 2636);
 
             mRoadRuleShotComponent.SetupComponent(
                 RoadRuleShotComponent::E_PLAYER_STATE_RACING,
                 mpCache->mbRoadRuleShotLocalPlayerNewRuler,
-                lpOpponent->mPlayerName.GetPlayerName(), mpCache->mRoadRuleShotRoadId,
+                lpOpponentStatusData->mPlayerName.GetPlayerName(), mpCache->mRoadRuleShotRoadId,
                 mpCache->mbIsRoadRuleShotTime);
             if (mpCache->mbRoadRuleShotTaken)
                 mRoadRuleShotComponent.Snap(true);
@@ -1450,14 +1694,11 @@ namespace BrnGui
             {
                 // @0x824805FC..0x82480620. Gate byte first, then the two argument words; a type
                 // word of 3 is skipped outright (that arm never calls).
-                if (mpCache->IsPaybackAvailable())
-                {
-                    // DWARF cpp:2888 / :2889: the victim index and the payback type, in that declaration order.
-                    ::EActiveRaceCarIndex leVictimIndex = static_cast< ::EActiveRaceCarIndex>(mpCache->GetPaybackVictimRaceCarIndex());
-                    BrnNetwork::EPaybackType lePaybackType = static_cast<BrnNetwork::EPaybackType>(mpCache->GetPaybackAvailableType());
-                    if (lePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT)
-                        mPaybackComponent.ShowAvailableInstantly(lePaybackType, leVictimIndex);
-                }
+                // DWARF cpp:2888 / :2889: the victim index and the payback type, in that declaration order.
+                ::EActiveRaceCarIndex leVictimIndex;
+                BrnNetwork::EPaybackType lePaybackType = mpCache->GetAvailablePayback(leVictimIndex);
+                if (lePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT)
+                    mPaybackComponent.ShowAvailableInstantly(lePaybackType, leVictimIndex);
             }
 
             // @0x82480624..0x82480640 -- clear the showtime bounce-boost prompt. unk_820046A7 is
@@ -2717,49 +2958,44 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event passed to RaceMainHudState::ProcessAptEvents", CGS_ARTIST_FILE, 2930);   // cpp:2930
 
-        // The event-21 record on this host IS the native-width GuiEventAptTriggerPayload
-        // (CgsAptCommunicator.h) -- the same typed read the sibling FBurn state's
-        // ProcessAptEvents already does. The console reads the clip name as "payload word 2"
-        // because that is where the 32-bit record's pointer lands; by-name is both the house
-        // rule and the x64 fix.
-        const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-        const char* lpacClipName = lpTrigger->mpacComponentName;
+        const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger =
+            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);   // DWARF cpp:2969
 
-        if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
+        switch (lpAptTrigger->meEventType)
         {
-            if (mbSatNav)                                                   // lbz 0x150
-                mSatNavComponent.RecvEvent(lpEvent, 21);                    // addi r3, +0x6A0
-
-            // @0x82474750: strstr(Str = the clip name, SubStr = "PositionIndicator_mc") --
-            // a SUBSTRING test, not a compare, because the apt name arrives parent-qualified.
-            if (std::strstr(lpacClipName, macPositionIndicatorName) != 0)
-                mPositionIndicatorComponent.SetLoaded();                    // addi r3, +0x1224
-
-            if (mbFreeburnChallengeSelector)                                // lbz 0x166
+        case CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD:
+            if (mbSatNav)
             {
-                // @0x8247477C: `addi r4, r28, 0x67A4` == mChallengeSelectorComponent + 4 ==
-                // the GuiComponent base's macName. The component matches on its OWN resolved
-                // name, so the by-name spelling is GetName().
-                if (std::strstr(lpacClipName,
-                                mChallengeSelectorComponent.GetName()) != 0)
+                mSatNavComponent.RecvEvent(lpEvent, 21);
+            }
+
+            // Substring tests, not compares: the apt name arrives parent-qualified (strstr, 0x8247475C / 0x82474784).
+            if (std::strstr(lpAptTrigger->mpacComponentName, macPositionIndicatorName) != 0)
+            {
+                mPositionIndicatorComponent.SetLoaded();
+            }
+
+            if (mbFreeburnChallengeSelector)
+            {
+                if (std::strstr(lpAptTrigger->mpacComponentName, mChallengeSelectorComponent.GetName()) != 0)
                 {
-                    mChallengeSelectorComponent.HandleLoadNotification(lpacClipName);
+                    mChallengeSelectorComponent.HandleLoadNotification(lpAptTrigger->mpacComponentName);
                 }
             }
-        }
-        else if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE
-                 && mbPaybackComponent)                                     // lbz 0x15F
-        {
-            // @0x824746F0..0x82474724 is an INLINED strcmp against "Payback_mc" (the
-            // byte-at-a-time subtract loop Hex-Rays renders open-coded), not a strstr like
-            // the two above -- restored as the call it came from, against the class static
-            // macPaybackName rather than a second copy of the literal.
-            if (std::strcmp(lpacClipName, macPaybackName) == 0)
+            break;
+
+        case CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE:
+            if (mbPaybackComponent)
             {
-                // @0x82474728 `addi r3, r28, 0x920` == &mPaybackComponent.
-                mPaybackComponent.RespondToTransitionComplete();
+                if (std::strcmp(lpAptTrigger->mpacComponentName, macPaybackName) == 0)
+                {
+                    mPaybackComponent.RespondToTransitionComplete();
+                }
             }
+            break;
+
+        default:
+            break;
         }
 
         // ---- the unconditional tail (@0x8247479C..0x82474820) --------------------------

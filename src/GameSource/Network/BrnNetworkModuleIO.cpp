@@ -110,8 +110,8 @@ namespace BrnNetworkModuleIO
 
     // The two variable queues are constructed and prepared first, then every interface in
     // member order, then the GUI and game-action queues are constructed a second time and the
-    // network event queue last. The crash and stats interfaces each follow their Construct with
-    // a Clear (their queue length reset); the game-state interface's Construct ends in its own.
+    // network event queue last. The crash, stats and game-state interfaces' Constructs each end in
+    // their own Clear.
     void PostSimulationInputBuffer::Construct()
     {
         IOBuffer::Construct();
@@ -127,7 +127,6 @@ namespace BrnNetworkModuleIO
         mCrashNetworkOutputInterface.Construct();
         mGameStateToNetworkInterface.Construct();
         mStatsInputInterface.Construct();
-        mStatsInputInterface.Clear();
         mTakedownEventInputQueue.Construct();
 
         mGuiEventQueue.Construct();
@@ -342,9 +341,7 @@ namespace BrnNetworkModuleIO
         mNetworkToGameStateInterface.Construct();
         mGameDataRequestInterface.Construct();
         mStatsOutputInterface.Construct();
-        mStatsOutputInterface.Clear();
         mNetworkToGuiInterface.Construct();
-        mNetworkToGuiInterface.Clear();
         mPlayerResultsInterface.Clear();
         mNetworkEventQueue.Construct();
         mInGamePlayerStatusInterface.Clear();

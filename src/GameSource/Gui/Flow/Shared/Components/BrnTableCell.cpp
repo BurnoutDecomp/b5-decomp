@@ -1,6 +1,7 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnTableCell.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTableCell.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                     // CGS_ASSERT
+#include "GameSource/Gui/BrnGuiCache.h"                                // BrnGui::GuiCache (AppendExpectedAptComponent)
 #include "GameSource/Gui/BrnGuiTextField.h"                            // BrnGui::TextField (GetText/SetText/SetColour)
 #include "GameSource/Gui/Flow/Shared/Components/BrnIcon.h"             // BrnGui::IconComponent (SetState)
 #define CGS_ARTIST_BRNTABLECELL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\shared\\components\\BrnTableCell.h"
@@ -57,6 +58,15 @@ void TableCell::SetText(const char* lpacText)
 
 
     static_cast<TextField*>(mpComponent)->SetText(lpacText);
+}
+
+// Inlined into TableRow::AppendExpectedAptComponent (ARTIST 0x824E4E6C..0x824E4EC0; asserts BrnTableCell.cpp:102/:103).
+void TableCell::AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache)
+{
+    CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_BRNTABLECELL_FILE2, 102);
+    CGS_ASSERT_AT(mpComponent != 0, "mpComponent", CGS_ARTIST_BRNTABLECELL_FILE2, 103);
+
+    lpGuiCache->AppendExpectedAptComponent(leFlow, mpComponent->GetName());
 }
 
 // @ 0x82482EE8 -- set the wrapped text field's colour by numeric value. Valid only on a

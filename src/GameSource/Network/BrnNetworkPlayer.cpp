@@ -1655,8 +1655,7 @@ namespace BrnNetwork
                 << lpUpdateData->mu16FramesSinceStart << "\n";
         }
 
-        lpVehicleDriverInputInterface->GetUpdateDriverQueue()->AddEvent(lDriver,
-                                                                        BrnPhysics::Vehicle::E_DRIVER_TYPE_NETWORK);
+        lpVehicleDriverInputInterface->UpdateNetworkDriver(&lDriver);
 
         CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1236);
         CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue(), "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 1237);

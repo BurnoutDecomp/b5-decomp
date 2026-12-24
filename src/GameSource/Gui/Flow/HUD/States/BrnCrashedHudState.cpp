@@ -12,6 +12,7 @@
 #include "GameSource/Input/GameInputActions.h"                            // E_GAMEINPUTACTIONS_GUI_SELECT
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"  // CgsDev::Message (the crash-state print filter)
 #include "GameSource/Gui/BrnGuiShared.h"   // gGuiResourceIdentifier / EGuiResourceId
 #include "GameSource/Gui/BrnGuiCache.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
@@ -231,7 +232,7 @@ void CrashedHudState::UpdateGetCache()
     s32 liEventSize;
     s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
     CGS_ASSERT_AT(mpCache == 0, "mpCache == NULL", CGS_ARTIST_FILE, 367);
-    for (; lpEvent != 0; liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+    while (lpEvent != 0)
     {
         if (liEventId == 64)
         {
@@ -242,6 +243,7 @@ void CrashedHudState::UpdateGetCache()
             mpCache = lpCacheEvent->mpCachePointer;
             break;
         }
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
     CGS_ASSERT_AT(mpCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 382);
 }
@@ -298,46 +300,114 @@ void CrashedHudState::SetExpectedAptComponentList()
     mpCache->SetExpectedAptComponentList(E_GUIFLOW_HUD, mauExpectedComponentIds, muNumExpectedComponents);
 }
 
-// ARTIST 0x8247CF60, offline crash presentation. Online road-rule-shot arm remains deferred.
+// ARTIST 0x8247CF60. The flags, the crash-state switch, the boost bar, the impact-time, show-time and road-rule-shot
+// panels, the skip prompt, and the HUD messaging flag of the cache, in the PS3 line table's order (cpp:459..:577).
 bool CrashedHudState::UpdateSetupState()
 {
     CGS_ASSERT_STREAM_AT(mpCache != 0, "Cache pointer should be valid by now as its used in the WFInit stage", CGS_ARTIST_FILE, 468);
+
     mbBoostBar = false;
     mbShowTime = false;
     mbSkipPrompt = false;
     mbHudMessages = true;
-    mbImpactTimer = mpCache->miGameFlowState != 2;
-    struct BoostVisibility : CgsGui::GuiEvent<214>
+
+    GuiPlayerCrashingStateChangeEvent::CrashBarState leCrashState = mpCache->GetCurrentCrashState();   // DWARF cpp:470
+    switch (leCrashState)
     {
-        u8 mbVisible;   // the one payload byte: {1, 214, 12} on channel 41
-        BoostVisibility(bool lbVisible) : mbVisible(lbVisible) {}
-        BoostVisibility() {}
-    } lBoost(mbBoostBar);
-    mpStateInterface->OutputViewState(lBoost);
-    if (mbImpactTimer)
+    case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED:
+        mbImpactTimer = true;
+        break;
+
+    case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_TAKEDOWN:
+        mbImpactTimer = false;
+        break;
+
+    default:
+        if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Invalid crash state : " << leCrashState << "\n";
+        }
+        if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Todo :: RG : Handle these edge cases.\n";
+        }
+        mbImpactTimer = true;
+        break;
+    }
+
+    if (mbBoostBar)
     {
-        if (mbInImpactTime) EnterSteerWreckScreen();
-        else EnterImpactTimeScreen();
+        GuiEventShowHideBoostBar lShowHideBoostBar;   // DWARF cpp:502
+        lShowHideBoostBar.mbShow = true;
+        mpStateInterface->OutputViewState(lShowHideBoostBar);
     }
     else
     {
-        mImpactTimePageChanger.AddOutputAptViewState("apt_Transition", "Invisible", false);
-        mImpactTimeButton.SetButton(ButtonIconComponent::E_PADBUTTON_INVISIBLE, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);
+        GuiEventShowHideBoostBar lShowHideBoostBar;   // DWARF cpp:508
+        lShowHideBoostBar.mbShow = false;
+        mpStateInterface->OutputViewState(lShowHideBoostBar);
     }
-    mShowTimeAnimator.AddOutputAptViewState("apt_Transition", mbShowTime ? "Visible" : "Invisible", false);
-    mShowTimeButton1.SetButton(mbShowTime ? ButtonIconComponent::E_PADBUTTON_LSHOULDER : ButtonIconComponent::E_PADBUTTON_INVISIBLE, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);
-    mShowTimeButton2.SetButton(mbShowTime ? ButtonIconComponent::E_PADBUTTON_RSHOULDER : ButtonIconComponent::E_PADBUTTON_INVISIBLE, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);
-    if (mbSkipPrompt && mbCrashIsSkippable) mSkipPromptAnimator.Run("transIn");
+
+    if (mbImpactTimer)
+    {
+        if (mbInImpactTime)
+        {
+            EnterSteerWreckScreen();
+        }
+        else
+        {
+            EnterImpactTimeScreen();
+        }
+    }
+    else
+    {
+        EnterImpactInvisible();
+    }
+
+    if (mbShowTime)
+    {
+        mShowTimeAnimator.Run("Visible");
+        mShowTimeButton1.SetButton(ButtonIconComponent::E_PADBUTTON_LSHOULDER, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);
+        mShowTimeButton2.SetButton(ButtonIconComponent::E_PADBUTTON_RSHOULDER, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);
+    }
+    else
+    {
+        mShowTimeAnimator.Run("Invisible");
+        mShowTimeButton1.SetButton(ButtonIconComponent::E_PADBUTTON_INVISIBLE, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);
+        mShowTimeButton2.SetButton(ButtonIconComponent::E_PADBUTTON_INVISIBLE, ButtonIconComponent::E_PADBUTTON_STATE_ACTIVE);
+    }
+
+    if (mpCache->mbRoadRuleShotActive)
+    {
+        // DWARF cpp:546; GetOnlinePlayerInfo's scan is inlined (0x8247D1B0..0x8247D200).
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpOpponentStatusData =
+            mpCache->GetOnlinePlayerInfo(static_cast< ::EActiveRaceCarIndex>(mpCache->GetRoadRuleShotOpponentARCI()));
+        CGS_ASSERT_AT(lpOpponentStatusData != 0, "lpOpponentStatusData != NULL", CGS_ARTIST_FILE, 556);
+
+        mRoadRuleShotComponent.SetupComponent(
+            RoadRuleShotComponent::E_PLAYER_STATE_CRASHING,
+            mpCache->mbRoadRuleShotLocalPlayerNewRuler,
+            lpOpponentStatusData->mPlayerName.GetPlayerName(), mpCache->mRoadRuleShotRoadId,
+            mpCache->mbIsRoadRuleShotTime);
+        if (mpCache->mbRoadRuleShotTaken)
+        {
+            mRoadRuleShotComponent.Snap(true);
+        }
+        else
+        {
+            mRoadRuleShotComponent.Show(true);
+        }
+    }
+
+    if (mbSkipPrompt && mbCrashIsSkippable)
+    {
+        mSkipPromptAnimator.Run("transIn");
+    }
     mSkipPromptButton.SetItem("$HUD_END_CRASH", FlaptButtonIconComponent::E_PADBUTTON_SELECT, FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE, true);
-    // REMOVED 2026-09-17: `mpCache->SetGameplayHudActive(true)` had been carried over from the
-    // STUNT sibling (CrashedStuntHudState::UpdateSetupState @0x8247D9E0 stores 1 at cache
-    // +0x407C); the plain crash HUD @0x8247CF60 has no such store, and every scan of the
-    // image finds only the stunt state, RaceMainHudState::UpdateWFInit and FBurnMainHudState
-    // raising it. It mattered: HudMessageAnalyzer defers HandleCrashedEvent until the
-    // gameplay HUD is active, so with the flag raised HERE the road-rage "RRDamCrit" (and
-    // every other leave-crash message) was triggered while this state was still up, queued
-    // behind "CRASHED", and wiped by OnExit's WAITING-slot cancel before the main HUD could
-    // start it -- the "Damage Critical" banner never showed.
+
+    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 582);
+    mpCache->SetHudMessagingActive(true);   // ARTIST 0x8247D2FC: stb 1, cache +0x407C
+
     return true;
 }
 
@@ -674,40 +744,35 @@ void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
     // local player has already completed this challenge.
     void CrashedHudState::StartFreeburnChallengeTicker()
     {
-        // DWARF local cpp:1182.
+        // DWARF BrnCrashedHudState.cpp:1182..:1234 gives the locals and their order.
         GuiEventTickerClearMessages lClearTicker;
         lClearTicker.mbForceFadeOut = false;
         lClearTicker.mbDeleteChallengeMessages = true;
         mpStateInterface->OutputGuiEvent(lClearTicker);
 
-        const FreeburnChallengeManager* lpManager = mpCache->GetFreeburnChallengeManager();
-        const BrnResource::ChallengeListEntry* lpChallenge = lpManager->GetCurrentChallenge();
+        const FreeburnChallengeManager* lpChallengeManager = mpCache->GetFreeburnChallengeManager();
+        const BrnResource::ChallengeListEntry* lpChallenge = lpChallengeManager->GetCurrentChallenge();
 
-        // The console hands all four (text, format) pairs to FormatAndAddText but fills only
-        // liNumParams of them; the rest are zero-seeded here (never read past liNumParams).
+        // ARTIST leaves the arrays uninitialised (no store before the first SnPrintf, 0x8247D4CC..0x8247D4EC):
+        // FormatAndAddText receives all four pairs but reads only liParamCount of them.
         char lacParamBuffers[4][64];
         CgsLanguage::LanguageManager::ParameterFormatType laeParamTypes[4];
-        for (s32 liSlot = 0; liSlot < 4; ++liSlot)
-        {
-            lacParamBuffers[liSlot][0] = 0;
-            laeParamTypes[liSlot]  = CgsLanguage::LanguageManager::E_FORMAT_TEXT;
-        }
 
         CgsCore::SnPrintf(lacParamBuffers[0], sizeof(lacParamBuffers[0]), "%d", lpChallenge->GetNumPlayers());
         lacParamBuffers[0][sizeof(lacParamBuffers[0]) - 1] = 0;
         laeParamTypes[0] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
 
-        s32 liNumParams = 1;
+        s32 liParamCount = 1;
         for (s32 liActionIndex = 0; liActionIndex < lpChallenge->GetNumActions(); ++liActionIndex)
         {
             const BrnResource::ChallengeListEntryAction* lpAction = lpChallenge->GetAction(liActionIndex);
             if (lpAction->GetNumTargets() != 0)
             {
-                CgsCore::SnPrintf(lacParamBuffers[liNumParams], sizeof(lacParamBuffers[0]), "%d",
+                CgsCore::SnPrintf(lacParamBuffers[liParamCount], sizeof(lacParamBuffers[0]), "%d",
                                   lpAction->GetTargetValue(0));
-                lacParamBuffers[liNumParams][sizeof(lacParamBuffers[0]) - 1] = 0;
-                laeParamTypes[liNumParams] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
-                ++liNumParams;
+                lacParamBuffers[liParamCount][sizeof(lacParamBuffers[0]) - 1] = 0;
+                laeParamTypes[liParamCount] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
+                ++liParamCount;
             }
         }
 
@@ -715,31 +780,35 @@ void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
             "CHALLENGE_TICKER_STRING_DESCRIPTION",
             lpChallenge->GetDescriptionStringID(),
             CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-            liNumParams,
+            liParamCount,
             lacParamBuffers[0], laeParamTypes[0],
             lacParamBuffers[1], laeParamTypes[1],
             lacParamBuffers[2], laeParamTypes[2],
             lacParamBuffers[3], laeParamTypes[3]);
 
-        const CgsID lChallengeID = lpChallenge->GetChallengeID();
-        const s32 liChallengeIndex = mpCache->GetFreeburnChallengeList()->GetChallengeIndex(lChallengeID);
+        s32 CurrentChallengeBitIndex =
+            mpCache->GetFreeburnChallengeList()->GetChallengeIndex(lpChallenge->GetChallengeID());
 
-        GuiEventTickerCustomMessage lMessage;
-        lMessage.Construct(true, false, true, true);
+        GuiEventTickerCustomMessage lTickerMessage;
+        lTickerMessage.Construct(true, false, true, true);
 
         // The local player's completed-challenge bit: FastBitArray<2000>::IsBitSet, inlined with
         // its own streamed range assert (CgsFastBitArray.h:396, ARTIST 0x8247D660..0x8247D7C8).
-        const bool lbAlreadyCompleted =
-            lpManager->GetCompletedChallengesData()->GetLocalPlayerCompletionStatus()->IsBitSet(liChallengeIndex);
-
-        lMessage.AddString(lbAlreadyCompleted ? "--- COMPLETED --- %1 : %2" : "%1 : %2", 1);
-        lMessage.AddString(lpChallenge->GetTitleStringID(), 2);
-        lMessage.AddString("CHALLENGE_TICKER_STRING_DESCRIPTION", 2);
-
-        for (s32 liPost = 0; liPost < 4; ++liPost)
+        if (lpChallengeManager->GetCompletedChallengesData()->GetLocalPlayerCompletionStatus()->IsBitSet(CurrentChallengeBitIndex))
         {
-            CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventTickerCustomMessage>) == 0x824), "the ticker message record is 0x824 bytes");
-            mpStateInterface->OutputGuiEvent(lMessage);
+            lTickerMessage.AddString("--- COMPLETED --- %1 : %2", GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT);
         }
+        else
+        {
+            lTickerMessage.AddString("%1 : %2", GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT);
+        }
+        lTickerMessage.AddString(lpChallenge->GetTitleStringID(), GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
+        lTickerMessage.AddString("CHALLENGE_TICKER_STRING_DESCRIPTION", GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
+
+        // The finished record is queued four times (DWARF lists four calls; ARTIST has four memcpy + AddEvent groups).
+        mpStateInterface->OutputGuiEvent(lTickerMessage);
+        mpStateInterface->OutputGuiEvent(lTickerMessage);
+        mpStateInterface->OutputGuiEvent(lTickerMessage);
+        mpStateInterface->OutputGuiEvent(lTickerMessage);
     }
 }

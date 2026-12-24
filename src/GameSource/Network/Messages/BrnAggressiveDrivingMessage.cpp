@@ -35,16 +35,8 @@ namespace BrnNetwork
     static const s32 KI_MIN_AGGRESSIVE_MOVE_TYPE  = 0;    // move-type range [0, KI_MAX_AGGRESSIVE_MOVE_TYPE]
 
     // The direction vector quantises to 8 bits/axis with a magnitude bound of 1.01 (it is a
-    // near-unit impact direction). Both the per-axis widths and the magnitude are the
-    // sub_8288E390 immediates (r5/r6/r8 == 8, f1 == flt_8201FDA0 == 1.01f).
+    // near-unit impact direction): r5 / r6 / r8 == 8, f1 == 1.01f (0x8201FDA0).
     static const s32 KI_AGGRESSIVE_DIRECTION_BITS       = 8;
-    static const f32 KF_AGGRESSIVE_DIRECTION_MAGNITUDE  = 1.01f;
-
-    // Per-record float field wire ranges (min, max, resolution) -- the sub_8288DF50 immediates.
-    static const f32 KF_MAGNITUDE_MIN = 0.0f,          KF_MAGNITUDE_MAX = 400000.0f, KF_MAGNITUDE_RES = 10.0f;
-    static const f32 KF_DURATION_MIN  = 0.0f,          KF_DURATION_MAX  = 15.0f,     KF_DURATION_RES  = 0.05f;
-    static const f32 KF_STEERING_MIN  = -1.0f,         KF_STEERING_MAX  = 1.0f,      KF_STEERING_RES  = 0.1f;
-    static const f32 KF_RECOVERY_MIN  = 0.0f,          KF_RECOVERY_MAX  = 10.0f,     KF_RECOVERY_RES  = 0.1f;
 
     // muImpactScore quantises over the full byte range.
     static const s32 KI_MIN_IMPACT_SCORE = 0;
@@ -81,62 +73,61 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult AggressiveDrivingMessage::PackOrUnpack()
     {
-        // Base Message::PackOrUnpack() status seeds the OR accumulator.
-        const CgsNetwork::PackOrUnpackResult lxBase = CgsNetwork::Message::PackOrUnpack();
+        // DWARF BrnAggressiveDrivingMessage.cpp:133 / :134 (liIndex, lxResult) and :140 / :141 (the two enum
+        // temporaries). Each field status is OR-ed in by its own statement (PS3 lines 136..160). The float ranges
+        // are literals: ARTIST loads them from the shared pool and keeps them in f23..f31 across the loop
+        // (0x8257A914..0x8257A95C).
+        s32 liIndex;
+        CgsNetwork::PackOrUnpackResult lxResult;
 
-        // Record count [0, KI_MAX_AGGRESSIVE_MOVES]; each per-field status is OR-accumulated
-        // (0 == KX_PACK_OR_UNPACK_SUCCESS == all succeeded).
-        CgsNetwork::PackOrUnpackResult lxResult =
-            CgsNetwork::Message::PackOrUnpack(&miNumberOfAggressiveMoves,
-                                        KI_MIN_AGGRESSIVE_MOVES, KI_MAX_AGGRESSIVE_MOVES) | lxBase;
+        lxResult = CgsNetwork::Message::PackOrUnpack();
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miNumberOfAggressiveMoves,
+                                                      KI_MIN_AGGRESSIVE_MOVES, KI_MAX_AGGRESSIVE_MOVES);
 
-        for (s32 liIndex = 0; liIndex < miNumberOfAggressiveMoves; ++liIndex)
+        for (liIndex = 0; liIndex < miNumberOfAggressiveMoves; ++liIndex)
         {
-            AggressiveMoveData& lrRecord = maAggressiveMoveDataArray[liIndex];
+            s32 liAggressiveMoveType;
+            s32 liTakedownType;
 
-            // The two enum fields go through the int primitive via a temporary (the X360 copies
-            // the enum to a stack slot, packs, and writes it back).
-            s32 liMoveType = lrRecord.meAggressiveMoveType;
-            const CgsNetwork::PackOrUnpackResult lxMoveType =
-                CgsNetwork::Message::PackOrUnpack(&liMoveType,
-                                            KI_MIN_AGGRESSIVE_MOVE_TYPE, KI_MAX_AGGRESSIVE_MOVE_TYPE);
-            lrRecord.meAggressiveMoveType = static_cast<EAggressiveMoveType>(liMoveType);
+            // The two enum fields go through the int primitive via a temporary, written back after it.
+            liAggressiveMoveType = maAggressiveMoveDataArray[liIndex].meAggressiveMoveType;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&liAggressiveMoveType,
+                                                          KI_MIN_AGGRESSIVE_MOVE_TYPE, KI_MAX_AGGRESSIVE_MOVE_TYPE);
+            maAggressiveMoveDataArray[liIndex].meAggressiveMoveType = static_cast<EAggressiveMoveType>(liAggressiveMoveType);
 
-            s32 liTakedownType = lrRecord.meTakedownType;
-            lxResult =
-                CgsNetwork::Message::PackOrUnpack(&liTakedownType,
-                                            BrnGameState::E_TAKEDOWN_NONE,
-                                            BrnGameState::E_TAKEDOWN_INTO_BUS) | lxMoveType | lxResult;
-            lrRecord.meTakedownType = static_cast<BrnGameState::ETakedownType>(liTakedownType);
+            liTakedownType = maAggressiveMoveDataArray[liIndex].meTakedownType;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&liTakedownType,
+                                                          BrnGameState::E_TAKEDOWN_NONE,
+                                                          BrnGameState::E_TAKEDOWN_INTO_BUS);
+            maAggressiveMoveDataArray[liIndex].meTakedownType = static_cast<BrnGameState::ETakedownType>(liTakedownType);
 
             // Aggressor / victim player ids through the NetworkPlayerID primitive.
-            lxResult = BrnNetworkManager::PackOrUnpack(this,&lrRecord.mAggressorNetworkPlayerID) | lxResult;
-            lxResult = BrnNetworkManager::PackOrUnpack(this,&lrRecord.mVictimNetworkPlayerID)    | lxResult;
+            lxResult |= BrnNetworkManager::PackOrUnpack(this, &maAggressiveMoveDataArray[liIndex].mAggressorNetworkPlayerID);
+            lxResult |= BrnNetworkManager::PackOrUnpack(this, &maAggressiveMoveDataArray[liIndex].mVictimNetworkPlayerID);
 
-            // Two boolean flags.
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mbMarkedMan)    | lxResult;
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mbSettledScore) | lxResult;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maAggressiveMoveDataArray[liIndex].mbMarkedMan);
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maAggressiveMoveDataArray[liIndex].mbSettledScore);
 
             // Impact direction (8 bits/axis, magnitude bound 1.01).
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mDirection,
-                                                      KI_AGGRESSIVE_DIRECTION_BITS,
-                                                      KI_AGGRESSIVE_DIRECTION_BITS,
-                                                      KF_AGGRESSIVE_DIRECTION_MAGNITUDE,
-                                                      KI_AGGRESSIVE_DIRECTION_BITS) | lxResult;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maAggressiveMoveDataArray[liIndex].mDirection,
+                                                          KI_AGGRESSIVE_DIRECTION_BITS,
+                                                          KI_AGGRESSIVE_DIRECTION_BITS,
+                                                          1.01f /* 0x8201FDA0 */,
+                                                          KI_AGGRESSIVE_DIRECTION_BITS);
 
             // Quantised scalar fields.
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mfMagnitude,
-                                                     KF_MAGNITUDE_MIN, KF_MAGNITUDE_MAX, KF_MAGNITUDE_RES) | lxResult;
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mfDuration,
-                                                     KF_DURATION_MIN, KF_DURATION_MAX, KF_DURATION_RES) | lxResult;
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mfSteeringDirection,
-                                                     KF_STEERING_MIN, KF_STEERING_MAX, KF_STEERING_RES) | lxResult;
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mfRecoveryTime,
-                                                     KF_RECOVERY_MIN, KF_RECOVERY_MAX, KF_RECOVERY_RES) | lxResult;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maAggressiveMoveDataArray[liIndex].mfMagnitude,
+                                                          0.0f, 400000.0f /* 0x82085750 */, 10.0f);
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maAggressiveMoveDataArray[liIndex].mfDuration,
+                                                          0.0f, 15.0f, 0.05f);
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maAggressiveMoveDataArray[liIndex].mfSteeringDirection,
+                                                          -1.0f, 1.0f, 0.1f);
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maAggressiveMoveDataArray[liIndex].mfRecoveryTime,
+                                                          0.0f, 10.0f, 0.1f);
 
             // Impact score (full byte range).
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.muImpactScore,
-                                                  KI_MIN_IMPACT_SCORE, KI_MAX_IMPACT_SCORE) | lxResult;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maAggressiveMoveDataArray[liIndex].muImpactScore,
+                                                          KI_MIN_IMPACT_SCORE, KI_MAX_IMPACT_SCORE);
         }
 
         return lxResult;

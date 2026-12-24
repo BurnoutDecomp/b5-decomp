@@ -19,12 +19,6 @@
 
 namespace BrnNetwork
 {
-    namespace
-    {
-        // Skill values are non-negative and unbounded above.
-        const f32 KF_MIN_SKILL_VALUE = 0.0f;
-        const f32 KF_MAX_SKILL_VALUE = FLT_MAX;
-    }
 
     // The base reliable fields, a cleared skill table and no initial-data marker.
     void BurnoutSkillzMessage::Construct()
@@ -46,14 +40,16 @@ namespace BrnNetwork
              leSkillType < BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT;
              leSkillType++)
         {
-            f32 lfSkillValue = mSkillzData.GetBurnoutSkill(leSkillType);
-            CGS_ASSERT_STREAM_AT(lfSkillValue >= KF_MIN_SKILL_VALUE,
-                "Can't packet value " << lfSkillValue << " for skill type " << static_cast<s32>(leSkillType) << "\n",
+            // DWARF BrnBurnoutSkillzMessage.cpp:102. The bounds are 0.0f (0x82001CC0, kept in f31) and rwmath's
+            // MAX_FLOAT (0x8208539C, read at each call, 0x8257F5B4).
+            f32 lfTemp = mSkillzData.GetBurnoutSkill(leSkillType);
+            CGS_ASSERT_STREAM_AT(lfTemp >= 0.0f,
+                "Can't packet value " << lfTemp << " for skill type " << static_cast<s32>(leSkillType) << "\n",
                 CGS_ARTIST_FILE, 104);
 
-            lxResult = CgsNetwork::Message::PackOrUnpack(&lfSkillValue, KF_MIN_SKILL_VALUE, KF_MAX_SKILL_VALUE,
+            lxResult = CgsNetwork::Message::PackOrUnpack(&lfTemp, 0.0f, rw::math::fpu::MAX_FLOAT,
                                                      mSkillzData.GetSkillAccuracy(leSkillType)) | lxResult;
-            mSkillzData.SetBurnoutSkill(leSkillType, lfSkillValue);
+            mSkillzData.SetBurnoutSkill(leSkillType, lfTemp);
         }
 
         lxResult = CgsNetwork::Message::PackOrUnpack(&mbInitialData) | lxResult;

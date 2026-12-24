@@ -394,7 +394,7 @@ namespace BrnGui
         mbEnableShowingAnim = false;                                   // stb 0, 0x32BF
         miNumRows           = static_cast<s8>(liNumRows);              // stb 0x32BC (extsb)
 
-        for (s8 liRow = 0; liRow < miNumRows; ++liRow)
+        for (s32 liRow = 0; liRow < miNumRows; ++liRow)
         {
             // 0x824E98C4..0x824E98F0: strlen of the GROUP's stored name (+0x1C) + 4 must
             // fit the 64-byte row-name buffer.
@@ -403,13 +403,12 @@ namespace BrnGui
 
             char lacRowName[TableRowDataSet::KU_MAX_NAME_LENGTH];
             CgsCore::SPrintf(lacRowName, TableRowDataSet::KU_MAX_NAME_LENGTH, "%s_%d",
-                             lpacName, static_cast<s32>(liRow));
+                             lpacName, liRow);
 
-            TableRow& lrRow = maRows[liRow];
-            lrRow.SetDirty();                                              // 0x824E9970
-            lrRow.SetId(static_cast<u64>(static_cast<s64>(liRow)));        // std extsw(row), +0x10
+            maRows[liRow].SetDirty();                          // 0x824E9970
+            maRows[liRow].SetId(static_cast<u64>(liRow));      // std extsw(row), +0x10
 
-            lrRow.Construct(lacRowName, lpStateInterface, lpacCellName,
+            maRows[liRow].Construct(lacRowName, lpStateInterface, lpacCellName,
                             lappCellComponents[liRow], lpeComponentTypes,
                             liNumColumns, lpacParentName, KU64_NO_ID);
         }

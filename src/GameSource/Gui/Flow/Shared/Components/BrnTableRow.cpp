@@ -74,7 +74,7 @@ namespace BrnGui
             // The X360 asserts the formatted name fits the 64-byte cell-name buffer
             // before formatting: strlen(cellName)+4 (the "_<index>" suffix) must stay
             // under KU_MAX_NAME_LENGTH (BrnTableRow.cpp:82, fired every iteration).
-            CGS_ASSERT_STREAM_AT(std::strlen(lpacCellName) + 4 < TableRowDataSet::KU_MAX_NAME_LENGTH,
+            CGS_ASSERT_STREAM_AT(std::strlen(GetName()) + 4 < TableRowDataSet::KU_MAX_NAME_LENGTH,
     "Name too long.", CGS_ARTIST_BRNTABLEROW_FILE, 82);
 
             char lacCellName[TableRowDataSet::KU_MAX_NAME_LENGTH];
@@ -184,7 +184,7 @@ namespace BrnGui
     // @0x824E4DF0 -----------------------------------------------------------------------
     void TableRow::AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
-        CGS_ASSERT(lpGuiCache != 0, "lpGuiCache");   // X360 line 234
+        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_BRNTABLEROW_FILE, 234);
 
         // Register the row's own apt component by name (X360 reads the row's name field and
         // forwards it to the cache's name-taking AppendExpectedAptComponent entry).
@@ -193,12 +193,7 @@ namespace BrnGui
         // Then register each live cell's wrapped component by name.
         for (s32 liCell = 0; liCell < miNumColumns; ++liCell)
         {
-            CGS_ASSERT(lpGuiCache != 0, "lpGuiCache");   // BrnTableCell.cpp:102
-
-            CgsGui::GuiComponent* lpComponent = maCells[liCell].GetComponent();
-            CGS_ASSERT_AT(lpComponent != 0, "mpComponent", CGS_ARTIST_FILE_BRNTABLECELL_CPP, 103);  // BrnTableCell.cpp:103
-
-            lpGuiCache->AppendExpectedAptComponent(leFlow, lpComponent->GetName());
+            maCells[liCell].AppendExpectedAptComponent(leFlow, lpGuiCache);
         }
     }
 

@@ -9,7 +9,8 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/Shared/Components/BrnTextSelectionItem.h"
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT
+#define CGS_ARTIST_BRNTEXTSELECTIONITEM_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTextSelectionItem.cpp"   // ARTIST 0x8206C5A8
 
 namespace BrnGui
 {
@@ -41,7 +42,7 @@ namespace BrnGui
     //   *(item + 0x0C) |= 0x10       -- Selectable::E_FLAG_DIRTY
     void TextSelectionItem::SetText(const char* lpcText)
     {
-        CGS_ASSERT(lpcText != 0, "lpcText");   // BrnTextSelectionItem.cpp:65
+        CGS_ASSERT_AT(lpcText != 0, "lpcText", CGS_ARTIST_BRNTEXTSELECTIONITEM_FILE, 65);
 
         mpcSelectionText = lpcText;
         SetDirty();

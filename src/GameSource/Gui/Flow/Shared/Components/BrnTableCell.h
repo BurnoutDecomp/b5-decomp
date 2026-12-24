@@ -88,7 +88,7 @@ namespace BrnGui
         virtual void Select();
         virtual void Update();
 
-        // @0x824F87C0 -- register the cell's child component (by name hash) as expected on the
+        // Inlined in ARTIST's TableRow::AppendExpectedAptComponent (0x824E4E6C) -- register the cell's child component (by name hash) as expected on the
         // given flow layer. TableRow::AppendExpectedAptComponent forwards each cell here.
         void AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache);
 

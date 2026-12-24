@@ -1457,31 +1457,28 @@ namespace BrnNetwork
         lPlayerParams.GetFreeBurnCarID(&lpPlayerMenuData->mFreeBurnCarId);
         lpPlayerMenuData->mu16FreeburnCarColourIndex   = lPlayerParams.GetCarColourIndex();
         lpPlayerMenuData->mu16FreeburnPaintFinishIndex = lPlayerParams.GetPaintFinishIndex();
-        lpPlayerMenuData->mfUnknown4C = lPlayerParams.IsCarDeformed() ? 0.85f : 0.0f;
+        lpPlayerMenuData->mfUnknown4C = lPlayerParams.GetCarDeformAmount();
         CGS_ASSERT_STREAM_AT(lpPlayerMenuData->mu16FreeburnPaintFinishIndex < 4,
                              "Invalid Paint Finish: " << lpPlayerMenuData->mu16FreeburnPaintFinishIndex << "\n",
                              CGS_ARTIST_FILE, 1905);
 
-        PlayerInfoData lPlayerInfo;
-        lPlayerInfo.Prepare();
-        GetServerInterface()->GetPlayerInfoComponent()->GetLocalPlayerInfo(&lPlayerInfo);
-
-        if (lPlayerParams.GetID() != lPlayerInfo.GetID())
+        // PS3 line 1807 calls the member IsLocalPlayer; ARTIST inlines it (0x82595BA8..0x82595BE0).
+        if (!IsLocalPlayer(lPlayerParams.GetID()))
         {
             BrnNetworkModuleIO::NetworkOutPlayerChangedCarEvent lChangedCarEvent;
             lChangedCarEvent.SetNetworkPlayerID(lPlayerParams.GetID());
             lChangedCarEvent.SetModelID(lpPlayerMenuData->mFreeBurnCarId);
             lChangedCarEvent.SetWheelID(lpPlayerMenuData->mFreeBurnWheelId);
             lChangedCarEvent.mf10 = lpPlayerMenuData->mfUnknown4C;
-            GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lChangedCarEvent);
+            mpNetworkModule->GetNetworkEventQueue()->AddEvent(lChangedCarEvent);
 
             BrnNetworkModuleIO::NetworkOutPlayerChangedCarColourEvent lCarColourEvent;
             lCarColourEvent.SetNetworkPlayerID(lPlayerParams.GetID());
             lCarColourEvent.SetActiveRaceCarIndex(
-                GetNetworkModule()->GetActiveRaceCarIndex(lPlayerParams.GetID()));
+                mpNetworkModule->GetActiveRaceCarIndex(lPlayerParams.GetID()));
             lCarColourEvent.SetCarColourIndex(lpPlayerMenuData->mu16FreeburnCarColourIndex);
             lCarColourEvent.SetPaintFinishIndex(lpPlayerMenuData->mu16FreeburnPaintFinishIndex);
-            GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lCarColourEvent);
+            mpNetworkModule->GetNetworkEventQueue()->AddEvent(lCarColourEvent);
         }
     }
 
@@ -1606,26 +1603,25 @@ namespace BrnNetwork
 
         CGS_ASSERT_AT(lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 2648);
 
-        CgsNetwork::PlayerManager*        lpPlayerManager  = GetPlayerManager();
-        CgsNetwork::ServerInterfaceGames* lpGamesComponent = GetServerInterface()->GetGameComponent();
+        // ARTIST 0x82596078..0x8259608C is GetNextLocalPlayerID's two arms over an invalid seed.
+        NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
 
-        const NetworkPlayerID lLocalPlayerID = lpPlayerManager->GetLocalPlayerID();
-
-        if (lpGamesComponent->IsPlayerInGame(lLocalPlayerID))
+        if (GetServerInterface()->GetGameComponent()->IsPlayerInGame(lLocalPlayerID))
         {
-            lpOutput->GetInGamePlayerStatusInterface()->SetGameName(lpGamesComponent->GetGameName());
-            lpOutput->GetInGamePlayerStatusInterface()->SetLocalPlayerIsHost(lpGamesComponent->IsLocalPlayerHost());
+            lpOutput->GetInGamePlayerStatusInterface()->SetGameName(GetServerInterface()->GetGameComponent()->GetGameName());
+            lpOutput->GetInGamePlayerStatusInterface()->SetLocalPlayerIsHost(GetServerInterface()->GetGameComponent()->IsLocalPlayerHost());
 
-            lpLocalPlayerMenuData = static_cast<PlayerMenuData*>(lpPlayerManager->GetMenuDataByID(lLocalPlayerID));
+            lpLocalPlayerMenuData = static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(lLocalPlayerID));
             CGS_ASSERT_AT(lpLocalPlayerMenuData != NULL, "lpLocalPlayerMenuData", CGS_ARTIST_FILE, 2660);
         }
 
         s32             liPlayerStatusDataIndex = 0;
         NetworkPlayerID lPlayerID               = CgsNetwork::K_INVALID_PLAYER_ID;
 
-        while (lpPlayerManager->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
+        while (GetPlayerManager()->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
         {
-            if (!lpGamesComponent->IsPlayerInGame(lPlayerID))
+            if (!GetServerInterface()->GetGameComponent()->IsPlayerInGame(lPlayerID))
             {
                 continue;
             }
@@ -1633,10 +1629,10 @@ namespace BrnNetwork
             BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =
                 lpOutput->GetInGamePlayerStatusInterface()->GetPlayerStatusDataForWriting(liPlayerStatusDataIndex);
             PlayerMenuData* lpPlayerMenuData =
-                static_cast<PlayerMenuData*>(lpPlayerManager->GetMenuDataByID(lPlayerID));
+                static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(lPlayerID));
 
             lPlayerParams.PreparePattern();
-            lpGamesComponent->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
+            GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
 
             lpPlayerStatusData->Clear();
             lpPlayerStatusData->mPlayerName.Construct(lpPlayerMenuData->macName);
@@ -1644,7 +1640,7 @@ namespace BrnNetwork
             lpPlayerStatusData->meActiveRaceCarIndex = GetNetworkModule()->GetActiveRaceCarIndex(lPlayerID);
 
             if (lpPlayerMenuData->mMarkedManID != CgsNetwork::K_INVALID_PLAYER_ID &&
-                lpPlayerManager->GetMenuDataByID(lpPlayerMenuData->mMarkedManID) != NULL)
+                GetPlayerManager()->GetMenuDataByID(lpPlayerMenuData->mMarkedManID) != NULL)
             {
                 lpPlayerStatusData->mMarkedManPlayerID = lpPlayerMenuData->mMarkedManID;
                 lpPlayerStatusData->meMarkedManActiveRaceCarIndex =
@@ -1671,7 +1667,7 @@ namespace BrnNetwork
                 }
             }
 
-            lpPlayerStatusData->mbMarkedMan = (lpLocalPlayerMenuData->mMarkedManID == lPlayerParams.GetID());
+            lpPlayerStatusData->mbMarkedMan = (lPlayerParams.GetID() == lpLocalPlayerMenuData->mMarkedManID);
 
             if (lLocalPlayerID == lPlayerID)
             {
@@ -1683,12 +1679,12 @@ namespace BrnNetwork
             {
                 lpPlayerStatusData->mbIsLocalPlayer = false;
                 const BrnNetworkPlayer* lpNetworkPlayer =
-                    static_cast<const BrnNetworkPlayer*>(lpPlayerManager->GetPlayerByID(lPlayerID));
+                    static_cast<const BrnNetworkPlayer*>(GetPlayerManager()->GetPlayerByID(lPlayerID));
                 lpPlayerStatusData->mbIsInLocalGameWorld = !lpNetworkPlayer->IsFirstUpdateMessage();
                 lpPlayerStatusData->mbIsEliminated       = lpNetworkPlayer->IsEliminated();
             }
 
-            lpPlayerStatusData->mbIsHost = (lPlayerID == lpGamesComponent->GetHostPlayerID());
+            lpPlayerStatusData->mbIsHost = (GetServerInterface()->GetGameComponent()->GetHostPlayerID() == lPlayerID);
 
             CGS_ASSERT_AT(lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE,
                        "lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE", CGS_ARTIST_FILE, 2730);
@@ -1710,7 +1706,7 @@ namespace BrnNetwork
             lpPlayerLobbyData->miPlayerColourIndex    = lPlayerParams.GetPlayerColourIndex();
             lpPlayerLobbyData->mbIsCriterion          = lPlayerParams.IsDeveloper();
 
-            if (lpPlayerManager->IsLocalPlayer(lPlayerID))
+            if (GetPlayerManager()->IsLocalPlayer(lPlayerID))
             {
                 lpPlayerLobbyData->meGameConnectionType = 0;
                 lpPlayerLobbyData->meVoipConnectionType = 0;
@@ -1718,7 +1714,7 @@ namespace BrnNetwork
             else
             {
                 const CgsNetwork::ConnectionData lConnectionData =
-                    lpPlayerManager->GetPlayerByID(lPlayerID)->GetConnectionData();
+                    GetPlayerManager()->GetPlayerByID(lPlayerID)->GetConnectionData();
                 lpPlayerLobbyData->meGameConnectionType = lConnectionData.meGameConnectionType;
                 lpPlayerLobbyData->meVoipConnectionType = lConnectionData.meVoipConnectionType;
             }
@@ -1744,7 +1740,7 @@ namespace BrnNetwork
 
         lpOutput->GetInGamePlayerStatusInterface()->SetNumPlayers(liPlayerStatusDataIndex);
         lpOutput->GetInGamePlayerStatusInterface()->SetTotalNumberPlayers(
-            lpPlayerManager->GetTotalNumberPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED));
+            GetPlayerManager()->GetTotalNumberPlayers(CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED));
 
         BrnGui::GuiEventCamStatus leCamStatusEvent;
         leCamStatusEvent.meCamStatus = static_cast<ECameraStatus>(GetCamera()->GetLocalCameraStatus());
@@ -1776,9 +1772,9 @@ namespace BrnNetwork
         GetSelectedRoutesManager()->GetRouteData(lEvent.maEvents);
         lEvent.miNumRounds         = lGameParams.NumberRounds();
         lEvent.mbTrafficOn         = lGameParams.IsTrafficOn();
-        lEvent.meBoostType         = lGameParams.BoostType();
         lEvent.mbTrafficCheckingOn = lGameParams.IsTrafficCheckingOn();
         lEvent.miNumRunnerCrashes  = lGameParams.NumRunnerCrashes();
+        lEvent.meBoostType         = lGameParams.BoostType();
         lEvent.meVehicleChoice     = lGameParams.VehicleChoice();
         lEvent.miTimeLimit         = lGameParams.TimeLimit();
 
@@ -2090,7 +2086,7 @@ namespace BrnNetwork
             lpMenuData->mMarkedManID                 = CgsNetwork::K_INVALID_PLAYER_ID;
             lpMenuData->mu16FreeburnCarColourIndex   = lPlayerParams.GetCarColourIndex();
             lpMenuData->mu16FreeburnPaintFinishIndex = lPlayerParams.GetPaintFinishIndex();
-            lpMenuData->mfUnknown4C                  = lPlayerParams.IsCarDeformed() ? 0.85f : 0.0f;
+            lpMenuData->mfUnknown4C                  = lPlayerParams.GetCarDeformAmount();
             lpMenuData->mu16CarColourIndex           = PlayerMenuData::KU_INVALID_COLOUR_INDEX;
             lpMenuData->mu16PaintFinishIndex         = PlayerMenuData::KU_INVALID_PAINT_FINISH_INDEX;
             CGS_ASSERT_STREAM_AT(lpMenuData->mu16FreeburnPaintFinishIndex < 4,
@@ -2106,11 +2102,11 @@ namespace BrnNetwork
             lPlayerAdded.SetLocalPlayer(lbIsLocalPlayer);
             lPlayerAdded.SetCarColourIndex(lpMenuData->mu16FreeburnCarColourIndex);
             lPlayerAdded.SetCarPaintFinishIndex(lpMenuData->mu16FreeburnPaintFinishIndex);
-            lpNetworkManager->GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lPlayerAdded);
+            lpNetworkManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lPlayerAdded);
 
             lpNetworkManager->GetStateManager()->PlayerAdded();
-            break;
         }
+        break;
 
         case CgsNetwork::PlayerManager::E_EVENT_PLAYER_FINALISED:
         {
@@ -2126,9 +2122,9 @@ namespace BrnNetwork
 
             BrnNetworkModuleIO::NetworkOutPlayerFinalisedEvent lPlayerFinalised;   // DWARF :2013
             lPlayerFinalised.SetNetworkPlayerID(lPlayerID);
-            lpNetworkManager->GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lPlayerFinalised);
-            break;
+            lpNetworkManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lPlayerFinalised);
         }
+        break;
 
         case CgsNetwork::PlayerManager::E_EVENT_START_PLAYER_REMOVAL:
         {
@@ -2173,34 +2169,14 @@ namespace BrnNetwork
                 lPlayerRemoved.SetIsLocalPlayerLeavingGame(
                     lpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerLeavingGame());
                 lPlayerRemoved.SetPlayerName(&lRemovedPlayerName);
-                lpNetworkManager->GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lPlayerRemoved);
+                lpNetworkManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lPlayerRemoved);
             }
 
             lpNetworkManager->GetStateManager()->PlayerRemoved();
-            break;
         }
+        break;
 
         case CgsNetwork::PlayerManager::E_EVENT_PLAYER_DISCONNECTED:
-        {
-            BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent lPlayerDisconnectEvent;
-            NetworkPlayerID lPlayerID;
-
-            lPlayerID = static_cast<NetworkPlayerID>(reinterpret_cast<intptr_t>(lpEventData));
-            CGS_ASSERT_AT(lpNetworkManager != NULL, "lpNetworkManager", CGS_ARTIST_FILE, 2226);
-            CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2227);
-
-            if (lpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame() &&
-                lpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
-            {
-                lPlayerDisconnectEvent.Construct(
-                    lPlayerID, lpNetworkManager->GetNetworkModule()->GetActiveRaceCarIndex(lPlayerID),
-                    BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent::E_DISCONNECT_STATUS_DISCONNECTED);
-                lpNetworkManager->GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lPlayerDisconnectEvent);
-            }
-            break;
-        }
-
-        case CgsNetwork::PlayerManager::E_EVENT_PLAYER_LOST_CONTACT:
         {
             BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent lPlayerDisconnectEvent;
             NetworkPlayerID lPlayerID;
@@ -2212,26 +2188,15 @@ namespace BrnNetwork
             if (lpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame() &&
                 lpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
             {
-                EActiveRaceCarIndex leActiveRaceCarIndex;
-
-                leActiveRaceCarIndex = lpNetworkManager->GetNetworkModule()->GetActiveRaceCarIndex(lPlayerID);
-                if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                {
-                    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2210);
-                    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2211);
-
-                    lPlayerDisconnectEvent.Construct(
-                        lPlayerID, leActiveRaceCarIndex,
-                        BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent::E_DISCONNECT_STATUS_LOST_CONTACT);
-                    lpNetworkManager->GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lPlayerDisconnectEvent);
-                }
+                lPlayerDisconnectEvent.Construct(
+                    lPlayerID, lpNetworkManager->mpNetworkModule->GetActiveRaceCarIndex(lPlayerID),
+                    BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent::E_DISCONNECT_STATUS_DISCONNECTED);
+                lpNetworkManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lPlayerDisconnectEvent);
             }
-            break;
         }
+        break;
 
-        case CgsNetwork::PlayerManager::E_EVENT_PLAYER_REGAINED_CONTACT:
+        case CgsNetwork::PlayerManager::E_EVENT_PLAYER_LOST_CONTACT:
         {
             BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent lPlayerDisconnectEvent;
             NetworkPlayerID lPlayerID;
@@ -2245,7 +2210,38 @@ namespace BrnNetwork
             {
                 EActiveRaceCarIndex leActiveRaceCarIndex;
 
-                leActiveRaceCarIndex = lpNetworkManager->GetNetworkModule()->GetActiveRaceCarIndex(lPlayerID);
+                leActiveRaceCarIndex = lpNetworkManager->mpNetworkModule->GetActiveRaceCarIndex(lPlayerID);
+                if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                {
+                    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2210);
+                    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2211);
+
+                    lPlayerDisconnectEvent.Construct(
+                        lPlayerID, leActiveRaceCarIndex,
+                        BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent::E_DISCONNECT_STATUS_LOST_CONTACT);
+                    lpNetworkManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lPlayerDisconnectEvent);
+                }
+            }
+        }
+        break;
+
+        case CgsNetwork::PlayerManager::E_EVENT_PLAYER_REGAINED_CONTACT:
+        {
+            BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent lPlayerDisconnectEvent;
+            NetworkPlayerID lPlayerID;
+
+            lPlayerID = static_cast<NetworkPlayerID>(reinterpret_cast<intptr_t>(lpEventData));
+            CGS_ASSERT_AT(lpNetworkManager != NULL, "lpNetworkManager", CGS_ARTIST_FILE, 2226);
+            CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2227);
+
+            if (lpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame() &&
+                lpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
+            {
+                EActiveRaceCarIndex leActiveRaceCarIndex;
+
+                leActiveRaceCarIndex = lpNetworkManager->mpNetworkModule->GetActiveRaceCarIndex(lPlayerID);
                 if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
                     CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
@@ -2256,11 +2252,11 @@ namespace BrnNetwork
                     lPlayerDisconnectEvent.Construct(
                         lPlayerID, leActiveRaceCarIndex,
                         BrnNetworkModuleIO::NetworkPlayerDisconnectedEvent::E_DISCONNECT_STATUS_CONNECTED);
-                    lpNetworkManager->GetNetworkModule()->GetNetworkEventQueue()->AddEvent(lPlayerDisconnectEvent);
+                    lpNetworkManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lPlayerDisconnectEvent);
                 }
             }
-            break;
         }
+        break;
 
         default:
             break;

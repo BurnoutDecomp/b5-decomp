@@ -187,6 +187,12 @@ namespace Vehicle
         // there is no out-of-line symbol; header-only inline keeps the read layout-correct.
         s32 GetTargetAssistCount() const { return miTargetAssistCount; }
 
+        // DWARF h:50, header inline (ARTIST has no standalone copy): queue a network driver's record.
+        void UpdateNetworkDriver(const BrnNetworkDriverControls* lpControls)
+        {
+            mDriverUpdateQueue.AddEvent(*lpControls, E_DRIVER_TYPE_NETWORK);
+        }
+
         // Accessors for the inline driver-update queue (producers push UpdatePlayer/Network/AI/
         // Traffic driver records into it; the VehicleManager drains it).
         UpdateDriverEventQueue* GetUpdateDriverQueue() { return &mDriverUpdateQueue; }
