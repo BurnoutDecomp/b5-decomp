@@ -142,6 +142,16 @@ namespace CrashIO
         // below. DWARF names and types them RemoveSlammedTraffic(uint16_t) (h:165) and
         // RemoveCrashedTraffic(uint16_t) (h:170); ARTIST narrows the index to 16 bits before the
         // bound (GenerateSlamRecoveryEvents 0x82720908 `clrlwi r31,r31,16`).
+        // DWARF h:160, header-inline: ARTIST expands it in GenerateVehicleCrashedEvents (0x82727AB4..0x82727AC4).
+        void AddCrashingTraffic(CgsSceneManager::VolumeInstanceId lVolumeInstanceId, CgsSceneManager::EntityId lCrasherEntityId,
+                                BrnPhysics::Vehicle::eCrashTrafficType leCrashTrafficType)
+        {
+            AddCrashingTrafficEvent lEvent;
+            lEvent.mVolumeInstanceId  = lVolumeInstanceId;
+            lEvent.mCrasherEntityId   = lCrasherEntityId;
+            lEvent.meCrashTrafficType = leCrashTrafficType;
+            mAddCrashingTrafficEventQueue.AddEvent(lEvent);
+        }
         void RemoveSlammedTraffic(u16 luVehicleIndex)
         {
             CGS_ASSERT_AT(luVehicleIndex < 600u,

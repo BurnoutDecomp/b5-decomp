@@ -117,17 +117,7 @@ u32 Pvs::GetHullIndexForIndices(s32 liX, s32 liZ) const
     return luIndex;
 }
 
-// X360 @ 0x82705FB0. Bounds-asserts the cell index against muNumCells, then returns
-// &mpaHullPvs[luIndex] (20-byte stride == sizeof(Set<uint16_t,8u>)).
-const CgsContainers::Set<u16, 8>& Pvs::GetHullPvs(u32 luIndex) const
-{
-    CGS_ASSERT_AT(luIndex < muNumCells,
-        "luIndex < muNumCells",
-            "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficPvs.h", 204 /* ARTIST 0x82705FE0 */);
-
-
-    return mpaHullPvs[luIndex];
-}
+// (GetHullPvs is header-inline: BrnTrafficPvs.h.)
 
 // -----------------------------------------------------------------------------
 // Pvs::FixUp @0x827623E8 / Pvs::FixDown @0x827624A0 -- load-time pointer relocation.

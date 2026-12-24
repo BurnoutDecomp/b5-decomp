@@ -13,6 +13,7 @@
 // The X360 build instantiates EventQueue<RivalInTrafficUpdateEvent,34>::Construct (0x82760750)
 // against the RivalInTrafficUpdateEvent element type defined here.
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (GetTrafficEntity)
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint / gxMessageFilterFlags (AddTrafficEntity)
 #include "types.hpp"                                       // u16/s32/f32
 #include "BrnCommonTypes.h"                                // Vector2, Vector3
 #include "GameSource/BurnoutConstants.h"                   // EActiveRaceCarIndex, EGlobalRaceCarIndex
@@ -80,7 +81,20 @@ namespace BrnTrafficIO
             mAddedRivals.Construct();
             mRemovedRivals.Construct();
         }
-        void                   AddTrafficEntity(const TrafficAIEntity& lrEntity);    // :142
+        // DWARF :142, header-inline (:244..:253): ARTIST expands it in ConvertSceneResultsToTrafficDataForAI
+        // (0x827286EC..0x8272874C); no out-of-line copy.
+        void                   AddTrafficEntity(const TrafficAIEntity& lrEntity)     // :142
+        {
+            if (mu16EntityCount < KI_MAX_TRAFFIC_NEAR_RACECARS)
+            {
+                maActiveEntityList[mu16EntityCount] = lrEntity;
+                mu16EntityCount++;
+            }
+            else if (CgsDev::Message::gxMessageFilterFlags & 1)
+            {
+                *CgsDev::Log::gpDebugPrint << "Traffic Flood\n";
+            }
+        }
         // (inline 2026-09-03, aiwave lane A3 request: no X360 out-of-line symbol -- the console reads the
         //  two fields inline; the :267 assert is the console's own bound check on the index.)
         const TrafficAIEntity* GetTrafficEntity(u16 lu16Index) const                 // :145

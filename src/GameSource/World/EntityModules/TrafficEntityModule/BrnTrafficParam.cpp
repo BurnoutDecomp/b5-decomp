@@ -43,12 +43,7 @@
 
 namespace BrnTraffic
 {
-void ParamSoaData::Construct()
-{
-    mAliveParams.Construct();
-    mDyingParams.Construct();
-    mZombieParams.Construct();
-}
+// (ParamSoaData::Construct is header-inline: BrnTrafficParam.h.)
 
 // rodata flt_820C0DFC, the scale Construct stores straight into mfMaxAcceleration and
 // Initialise multiplies by VehicleTraits::GetAccelerationModifier(). The LegacySrc source names
@@ -343,13 +338,7 @@ void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpO
 }
 
 // 0x827134C0 — request removal (still alive at this point).
-void Param::SetShouldBeRemoved()
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 813 /* ARTIST 0x827134EC */);
-
-    mxFlags |= E_FLAG_SHOULD_BE_REMOVED;
-}
+// (Param::SetShouldBeRemoved is header-inline: BrnTrafficParam.h.)
 
 // 0x82736918 (EXPORT HOLE) — divorce a param from its still-alive vehicle.
 // FLAG: reconstructed from the sibling StaticTrafficParam::SetDivorced @0x82706CE8
@@ -641,11 +630,6 @@ void ParamNeedToSlowData::Clear()
     mfNextParamDist = FLT_MAX;
     mfTargetSpeed   = FLT_MAX;
     mfStopDist      = FLT_MAX;
-}
-
-void ParamNeedToSlowData::Construct()
-{
-    Clear();
 }
 }
 

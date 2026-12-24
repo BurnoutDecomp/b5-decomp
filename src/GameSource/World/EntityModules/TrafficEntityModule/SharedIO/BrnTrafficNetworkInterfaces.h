@@ -8,6 +8,8 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 
 #define CGS_ARTIST_BRNTRAFFICNETWORKINTERFACES_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficNetworkInterfaces.h"
+// The same header as BrnTrafficUnity reaches it (0x820BAC88, SetActiveHull's asserts).
+#define CGS_ARTIST_ABS_BRNTRAFFICNETWORKINTERFACES_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\SharedIO/BrnTrafficNetworkInterfaces.h"
 
 namespace BrnTraffic
 {
@@ -97,6 +99,30 @@ namespace BrnTrafficIO
         u16               muHash;                                   // :181 (offset 0x80)
         u32               muHashUpdateFrame;                        // :182 (offset 0x84)
     };
+
+    // PS3 h:334..:336, :350..:356 and :369: the three setters GenerateNetworkUpdateEvents expands
+    // (0x82728AE8..0x82728AF4, 0x827289A0..0x827289F0, 0x82728A34); ARTIST keeps no copy of any of them.
+    inline void TrafficNetworkOutputInterface::SetDataHash(u32 luUpdateFrame, u16 luHash)
+    {
+        muHash            = luHash;
+        muHashUpdateFrame = luUpdateFrame;
+        mbHashValid       = true;
+    }
+
+    inline void TrafficNetworkOutputInterface::SetActiveHull(EActiveRaceCarIndex leActiveRaceCarIndex, u16 luHull)
+    {
+        CGS_ASSERT_AT(leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+            "leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_ABS_BRNTRAFFICNETWORKINTERFACES_H_FILE, 350);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_ABS_BRNTRAFFICNETWORKINTERFACES_H_FILE, 351);
+        mau16ActiveHulls[leActiveRaceCarIndex] = luHull;
+        mbActiveHullsValid = true;
+    }
+
+    inline void TrafficNetworkOutputInterface::SetDetectedHullSyncDivergence(bool lbDivergence)
+    {
+        mbHullSyncDivergence = lbDivergence;
+    }
 
     // :407/:421/:434 -- the three asserting getters are defined in this header (their assertions
     // name it, not the .cpp), so ARTIST inlines them into TrafficManager (0x825512E0 and

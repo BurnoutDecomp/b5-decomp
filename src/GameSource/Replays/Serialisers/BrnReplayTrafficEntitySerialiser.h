@@ -68,6 +68,14 @@ namespace BrnReplays
         void SetVehicleData(u32 luVehicle, BrnTraffic::Vehicle* lpVehicle);
         // @0x82707168
         void SetVehicleTransforms(const void* lpaTransforms);
+        // Header-inline (its assert is this header's line 600, 0x8272E208): TrafficEntityModule::UpdateSerialiser expands it at
+        // 0x8272E1F8..0x8272E240, ARTIST keeps no copy. The whole manager is copied, alignment padding included.
+        void SetTrafficLightManager(const BrnTraffic::TrafficLightManager* lpTrafficLightManager)
+        {
+            CGS_ASSERT_AT(lpTrafficLightManager, "lpTrafficLightManager",
+                "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayTrafficEntitySerialiser.h", 600);
+            std::memcpy(&GetStaticLayout()->mTrafficLightManager, lpTrafficLightManager, sizeof(BrnTraffic::TrafficLightManager));
+        }
 
     private:
         // X360: two bytes at this+0x5C / this+0x5D, both cleared by Construct.

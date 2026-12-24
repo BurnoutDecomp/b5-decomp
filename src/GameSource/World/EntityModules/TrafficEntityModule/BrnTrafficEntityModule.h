@@ -1506,9 +1506,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // @0x82739CD8 (EXPORT HOLE -- UpdateNonDecisionFrame @0x8274C1A8 calls it by name).
         void UpdateLerpedParamTransforms();
 
-        // PARKED, deliberately NOT declared: FindFirstParamOnSection (DWARF :1596).
-        // It has no progress/status.json row and no named
-        // ARTIST call site, so nothing attests it exists in the ship image.
+        // DWARF :1596, .cpp 9097. ARTIST inlines it (SpawnNewTraffic 0x82748D48..0x82748D60).
+        u32 FindFirstParamOnSection(u32 luHull, u32 luSection) const;
 
         // @0x8272FA30, DWARF :1317. Per-vehicle scene registration: it turns an alive traffic
         // vehicle into an entity the scene manager can hand to the renderer. Body in
@@ -2073,6 +2072,29 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
                              "Out-of-range vehicle type: " << luVehicleType,
                              BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2561);
         return &maVehicleTypeRuntime[luVehicleType];
+    }
+
+    // DWARF h:2227 (assert line 2229): header-inline. ARTIST keeps one out-of-line copy (0x8271D8B0) and inlines it with its
+    // assert (li r5, 0x8B5) in the debug component's hull loops (DrawSegments 0x827586F8.., DrawParamTrails 0x8275A490..0x8275A4D0).
+    inline const Hull* TrafficEntityModule::GetHull(u32 luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < mpData->muNumHulls, "luIndex < (mpData->muNumHulls)",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2229);
+        return mpData->mpapHulls[luIndex];
+    }
+
+    // DWARF :2274 (assert line 2313): header-inline, ARTIST expands it in Pressure_PickSplitToTake (0x8272BE7C..0x8272BECC).
+    // An unallocated slot yields NULL.
+    inline const HullRuntime* TrafficEntityModule::GetHullRuntimeSafe(u32 luHull) const
+    {
+        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2313);
+
+        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        if (luHullRuntime == KU_INVALID_HULL_RUNTIME)
+            return 0;
+
+        return &maHullRuntimeData[luHullRuntime];
     }
 
     // DWARF h:2819. Both inliners read the radius / height from the header constants' own .rdata slots

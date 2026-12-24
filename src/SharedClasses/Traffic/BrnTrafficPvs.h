@@ -60,7 +60,13 @@ namespace BrnTraffic
         // BrnTrafficPvs.h:75 -- the visible-hull set for a cell index.
         // X360 @ 0x82705FB0. asm: assert(luIndex < muNumCells);
         //   return mpaHullPvs[luIndex];   (20-byte stride)
-        const CgsContainers::Set<u16, 8>& GetHullPvs(u32 luIndex) const;
+        // Header-inline: ARTIST also expands it in TrafficEntityModule::Reset (0x8272D5B4..0x8272D5F0).
+        const CgsContainers::Set<u16, 8>& GetHullPvs(u32 luIndex) const
+        {
+            CGS_ASSERT_AT(luIndex < muNumCells, "luIndex < muNumCells",
+                "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficPvs.h", 204 /* ARTIST 0x82705FE0 */);
+            return mpaHullPvs[luIndex];
+        }
 
         // BrnTrafficPvs.h:85 / :90. X360 @0x827623E8 / @0x827624A0. Relocates exactly
         // one pointer slot (mpaHullPvs), plus the `this` 16-byte alignment guard (assert

@@ -6,6 +6,8 @@
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"   // KU_INVALID_PARAM
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::MAX_FLOAT (ParamNeedToSlowData::Construct, 0x820BA23C)
 
 // The header's recorded assertion path (ARTIST 0x820BB000).
 #ifndef CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE
@@ -87,7 +89,13 @@ struct ParamSoaData
     CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS> mDyingParams;  // 0x050
     CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS> mZombieParams; // 0x0A0
 
-    void Construct();
+    // Header-inline: ARTIST expands it in TrafficEntityModule::Reset (0x8272D058..0x8272D0BC).
+    void Construct()
+    {
+        mAliveParams.Construct();
+        mDyingParams.Construct();
+        mZombieParams.Construct();
+    }
 };
 
 // ParamPlan: a queued lane / section change (6 bytes, verified by the maPlans stride).
@@ -343,9 +351,25 @@ struct ParamNeedToSlowData
     f32 mfTargetSpeed;   // :446  +0x08
     f32 mfStopDist;      // :447  +0x0C
 
-    void Construct();    // :452
+    // :452, body PS3 h:1256..:1261, header-inline: ARTIST expands it in TrafficEntityModule::Reset (0x8272D114..0x8272D12C).
+    void Construct()
+    {
+        muParamInFront  = static_cast<u16>(KU_INVALID_PARAM);
+        mfNextParamDist = rw::math::fpu::MAX_FLOAT;
+        miBehaviour     = -1;
+        mfStopDist      = rw::math::fpu::MAX_FLOAT;
+        mfTargetSpeed   = rw::math::fpu::MAX_FLOAT;
+    }
     void Clear();        // :456
 };
+
+// @0x827134C0, header-inline (assert line 813): ARTIST expands it in NukeTrafficJams (0x827361BC..0x827361F8) and calls
+// the copy in RemoveVehicle (0x8272E5D8).
+inline void Param::SetShouldBeRemoved()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 813);
+    mxFlags |= E_FLAG_SHOULD_BE_REMOVED;
+}
 
 // DWARF h:389; ARTIST inlines it with its IsAlive assert on the header's line 1092 (li r5, 0x444 at
 // TrafficEntityModule::EatParamsNextPlan 0x82708878, path string 0x820BB000).

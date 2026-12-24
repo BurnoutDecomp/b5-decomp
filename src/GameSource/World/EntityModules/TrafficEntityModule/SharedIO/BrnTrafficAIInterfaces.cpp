@@ -28,29 +28,6 @@ namespace BrnTraffic
 {
 namespace BrnTrafficIO
 {
-    // ------------------------------------------------------------------------
-    // TrafficAIInterface::AddTrafficEntity.
-    //
-    // Like Construct above, the console emits no out-of-line symbol for it: it is inlined
-    // into its one producer, TrafficEntityModule::ConvertSceneResultsToTrafficDataForAI,
-    // which shows the whole body -- the cap test against the 256-entry active list, the
-    // "Traffic Flood" message on overflow, and otherwise the 176-byte record copy into
-    // maActiveEntityList[mu16EntityCount] followed by the count bump.
-    // ------------------------------------------------------------------------
-    void TrafficAIInterface::AddTrafficEntity(const TrafficAIEntity& lrEntity)
-    {
-        if (mu16EntityCount >= KI_MAX_TRAFFIC_NEAR_RACECARS)
-        {
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                *CgsDev::Log::gpDebugPrint << "Traffic Flood\n";
-            }
-        }
-        else
-        {
-            maActiveEntityList[mu16EntityCount] = lrEntity;
-            ++mu16EntityCount;
-        }
-    }
+    // AddTrafficEntity is header-inline (DWARF h:142).
 }
 }
