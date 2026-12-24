@@ -26,6 +26,18 @@ namespace CgsGui
     struct BillboardInfo
     {
         BillboardInfo() : mcDiffuse(rw::RGBA::NoInitTag()) {}
+
+        // DWARF CgsBillboardRenderer.h:40 (header lines :49..:53 of the reference line table): the origin, no rotation, unit size,
+        // opaque white, frame 0. ARTIST has no out-of-line copy; its callers overwrite every field.
+        void Construct()
+        {
+            mv2Pos.Set(0.0f, 0.0f);
+            mfRotation = 0.0f;
+            mv2Size.Set(1.0f, 1.0f);
+            mcDiffuse = rw::RGBA(255, 255, 255, 255);
+            miTextureFrame = 0;
+        }
+
         Vector2 mv2Pos;
         f32 mfRotation;
         Vector2 mv2Size;

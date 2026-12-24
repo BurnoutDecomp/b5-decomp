@@ -159,6 +159,13 @@ __forceinline void SelfSubtract(Matrix33& a, Matrix33::InParam b)
     a = Subtract(a, b);
 }
 
+// DecFIGS detail/matrix33_operation_inline.h:28 `bool operator!=(Matrix33, Matrix33)`: row by row through Vector3's operator, stopping
+// at the first row that differs. ARTIST BrnGui::SetMaskRect 0x82450C14..0x82450C9C inlines it (vrlimi128 x into w, vcmpeqfp., per row).
+__forceinline bool operator!=(Matrix33::InParam a, Matrix33::InParam b)
+{
+    return a.xAxis != b.xAxis || a.yAxis != b.yAxis || a.zAxis != b.zAxis;
+}
+
 // GetNormalError: DecFIGS detail/matrix33_operation_platform_inline.h:39 (locals one :41, errorVec :42, error :45;
 // _compile/BrnMathUnity.cpp:538): the squared length error of the three rows, `one` the splat 1.0f (vspltisw 1 then
 // vcfsx 0; ARTIST DeformableObject::UpdateWheels 0x82625FA0.. builds it that way). always_inline in the SDK.

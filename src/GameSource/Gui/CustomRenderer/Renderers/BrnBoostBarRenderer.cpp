@@ -96,10 +96,31 @@ u32 BoostBarRenderer::muNumResourceToLoad = 12;
 const Vector4 BoostBarRenderer::KV4_GLOW_COLOUR( 0.2f, 0.2f, 0.2f, 1.0f );
 const Vector4 BoostBarRenderer::KV4_FIREBALL_COLOUR( 1.0f, 1.0f, 1.0f, 1.0f );
 const Vector4 BoostBarRenderer::KV4_OVERLAY_COLOUR( 1.0f, 1.0f, 1.0f, 1.0f );
-const f32 BoostBarRenderer::KF_CHUNK_LOSS_FADEOUT_THRESHOLD = 0.75f;   // ARTIST 0x82004018 (lfs at 0x8244B3D4)
-const f32 BoostBarRenderer::KF_SHAKE_X                      = 0.003f;
-const f32 BoostBarRenderer::KF_SHAKE_Y                      = 0.005f;
-const f32 BoostBarRenderer::KF_BACKGROUND_TILE_WIDTH        = 0.050000001f;
+// The plain float32_t constants are ARTIST's run 0x82054E8C..0x82054EFC, in DWARF's order (BrnBoostBarRenderer.cpp:39..:122): the values
+// are read from the image there. The shard rotation range is in units of pi. The run holds no word for KF_CHUNK_GAIN_SHAKE_FREQ (:64) or
+// KF_FIREBALL_FRAME_DIVIDER (:82).
+const f32 BoostBarRenderer::KF_CHUNK_TRIGGER_AMOUNT            = 15.0f;         // 0x82054E8C
+const f32 BoostBarRenderer::KF_CHUNK_GAIN_TRANSITION_TIME      = 0.5f;          // 0x82054E90
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_DELAY                = 0.25f;         // 0x82054E94
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_TRANSITION_TIME      = 1.0f;          // 0x82054E98
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_TEARING_TIME         = 0.25f;         // 0x82054E9C
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_FADEOUT_THRESHOLD    = 0.75f;         // 0x82054EA0
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_GRAVITY              = -0.98f;        // 0x82054EA4
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_SHARD_VEL_X_MIN      = 0.0f;          // 0x82054EA8
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_SHARD_VEL_X_MAX      = 0.2f;          // 0x82054EAC
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_SHARD_VEL_Y_MIN      = 0.0f;          // 0x82054EB0
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_SHARD_VEL_Y_MAX      = -0.6f;         // 0x82054EB4
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_SHARD_ROT_MIN        = -4.0f;         // 0x82054EB8
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_SHARD_ROT_MAX        = 8.0f;          // 0x82054EBC
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_SHARD_CENTRE_OFFSET  = 1.0f / 3.0f;   // 0x82054EC0
+const f32 BoostBarRenderer::KF_SHARED_WIDTH_PROP               = 1.0f / 6.0f;   // 0x82054EC4
+const f32 BoostBarRenderer::KF_SHARED_HEIGHT_PROP              = 1.0f / 4.0f;   // 0x82054EC8
+const f32 BoostBarRenderer::KF_VISIBILITY_FADEOUT_TIME         = 0.5f;          // 0x82054ECC
+const f32 BoostBarRenderer::KF_SHAKE_X                         = 0.003f;        // 0x82054ED0
+const f32 BoostBarRenderer::KF_SHAKE_Y                         = 0.005f;        // 0x82054ED4
+const f32 BoostBarRenderer::KF_CHUNK_GAIN_SHAKE_TIME           = 0.75f;         // 0x82054ED8
+const f32 BoostBarRenderer::KF_CHUNK_GAIN_SHAKE_AMPLITUDE      = 0.012f;        // 0x82054EDC
+const f32 BoostBarRenderer::KF_BACKGROUND_TILE_WIDTH           = 0.05f;         // 0x82054EE0
 // The VecFloat constants below follow DWARF's header order (BrnBoostBarRenderer.h:288-343); ARTIST's
 // initialisers 0x82C515C0..0x82C51A78 run in the same order. A float32_t that DWARF lists between them
 // folds to a literal and registers nothing, except KF_GROW_FIREBALL_X_OFFSET (0x82C516D8: the VecFloat
@@ -109,10 +130,11 @@ const VecFloat BoostBarRenderer::KF_BOOSTING_FLAME_X_SCALE       = 0.1f;
 const VecFloat BoostBarRenderer::KF_BOOSTING_FLAME_X_OFFSET      = 0.039999999f;
 const VecFloat BoostBarRenderer::KF_BOOSTING_FLAME_Y_OFFSET      = -0.029999999f;
 const VecFloat BoostBarRenderer::KF_FIRE_MASK_WIDTH              = 1.0f;
-const f32 BoostBarRenderer::KF_BOOSTING_GLOW_INTENSITY           = 0.30000001f;   // X360 rodata 0x82054EE4
+const f32 BoostBarRenderer::KF_BOOSTING_GLOW_INTENSITY         = 0.3f;          // 0x82054EE4
 const VecFloat BoostBarRenderer::KF_GROW_FIREBALL_X_SIZE         = 0.12f;
 const VecFloat BoostBarRenderer::KF_GROW_FIREBALL_Y_SCALE        = 3.5f;
 const f32 BoostBarRenderer::KF_GROW_FIREBALL_X_OFFSET            = KF_GROW_FIREBALL_X_SIZE * 0.3f;
+const f32 BoostBarRenderer::KF_FIREBALL_FRAMERATE              = 60.0f;         // 0x82054EE8
 const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_X_SIZE           = 0.12f;
 const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_Y_SCALE          = 2.8f;
 const VecFloat BoostBarRenderer::KF_BLACK_SMOKE_Y_OFFSET         = -0.0099999998f;
@@ -128,17 +150,22 @@ const VecFloat BoostBarRenderer::KF_FIRE_BODY_X_SIZE             = 0.12f;
 const VecFloat BoostBarRenderer::KF_FIRE_BODY_X_OFFSET           = -0.0099999998f;
 const VecFloat BoostBarRenderer::KF_FIRE_BODY_Y_SCALE            = 3.0999999f;
 const VecFloat BoostBarRenderer::KF_FIRE_BODY_Y_OFFSET           = -0.0080000004f;
+const f32 BoostBarRenderer::KF_FIRE_BODY_SPACING_PROP          = 0.8f;          // 0x82054EEC
 const VecFloat BoostBarRenderer::KF_FIRE_BODY_ENDCAP_X_SIZE      = 0.07f;
 const VecFloat BoostBarRenderer::KF_FIRE_BODY_ENDCAP_OFFSET      = -0.015f;
 const VecFloat BoostBarRenderer::KF_FIRE_BODY_ENDCAP_FEATHER     = 0.02f;
 const VecFloat BoostBarRenderer::KF_FIRE_BODY_MASK_WIDTH         = 1.0f;
 const VecFloat BoostBarRenderer::KF_DANGER_END_GLOW_WIDTH        = 0.1f;
+const f32 BoostBarRenderer::KF_TRANSISTION_CAM_STOP_TIME       = 0.25f;         // 0x82054EF0
 const VecFloat BoostBarRenderer::KF_AGRESSION_BOOST_TRANSPARENCY = 0.75f;
 // The four multiplier UV windows, X360-BSS-verified at 0x82FB3210 / 0x82FB3460 / 0x82FB34D0 / 0x82FB2FE0.
 const Vector4 BoostBarRenderer::KV4_MULTIPLIER_2X_IMAGE_UV( 0.0f, 0.0f, 0.5f, 0.5f );
 const Vector4 BoostBarRenderer::KV4_MULTIPLIER_3X_IMAGE_UV( 0.5f, 0.0f, 1.0f, 0.5f );
 const Vector4 BoostBarRenderer::KV4_MULTIPLIER_2X_MASK_UV( 0.0f, 0.5f, 0.5f, 1.0f );
 const Vector4 BoostBarRenderer::KV4_MULTIPLIER_3X_MASK_UV( 0.5f, 0.5f, 1.0f, 1.0f );
+const f32 BoostBarRenderer::KF_BOOST_2X_THRESHOLD              = 40.0f;         // 0x82054EF4
+const f32 BoostBarRenderer::KF_BOOST_3X_THRESHOLD              = 70.0f;         // 0x82054EF8
+const f32 BoostBarRenderer::KF_BOOST_ADDITION_HACK             = 1.5f;          // 0x82054EFC
 
 // The per-type constant pairs, boost-type indexed (the ForceSet(EBoostType) switch).
 static const Vector3* const KAPV3_INNER_BY_TYPE[3] =
@@ -380,7 +407,7 @@ void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType
             // cpp:122 KF_BOOST_ADDITION_HACK: an over-unit boost amount is bumped by 1.5 (the
             // console folds the constant; the "hack" is the original's own name for it).
             if (mGuiEventBoostInfo.mfBoostAmount > 1.0f)
-                mGuiEventBoostInfo.mfBoostAmount = mGuiEventBoostInfo.mfBoostAmount + 1.5f;
+                mGuiEventBoostInfo.mfBoostAmount = mGuiEventBoostInfo.mfBoostAmount + KF_BOOST_ADDITION_HACK;
 
             if (mbFirstFrame)
             {
@@ -401,8 +428,7 @@ void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType
             case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_CRASHED:
             case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN:
                 mbCameraTransitionInProgress = false;
-                // KF_TRANSISTION_CAM_STOP_TIME (cpp:111) = 0.25s past the stop.
-                mfCameraTransitionStopTime = mpGuiCache->GetTime() + 0.25f;
+                mfCameraTransitionStopTime = mpGuiCache->GetTime() + KF_TRANSISTION_CAM_STOP_TIME;
                 break;
             case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED:
             case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_TAKEDOWN:
@@ -734,183 +760,195 @@ void BoostBarRenderer::InitResources()
 // ---------------------------------------------------------------------------------------------
 void BoostBarRenderer::Update()
 {
-    if (mpGuiCache == 0)
-        return;
-    if (!mpGuiCache->GetGameplayHudReady())
-        return;
-    if (mbFirstFrame)
-        return;
-
-    const f32 lfTime = mpGuiCache->GetTime();
-
-    if (mbCameraTransitionInProgress || lfTime < mfCameraTransitionStopTime)
+    if (mpGuiCache != 0 && mpGuiCache->GetGameplayHudReady() && !mbFirstFrame)
     {
-        mGuiEventBoostInfo = mPreviousGuiEventBoostInfo;
-        return;
-    }
+        const f32 lfTimeNow = mpGuiCache->GetTime();   // cpp:386
 
-    const f32 lfBoostDelta = mGuiEventBoostInfo.mfBoostAmount - mPreviousGuiEventBoostInfo.mfBoostAmount;
-    const f32 lfMaxDelta   = mGuiEventBoostInfo.mfMaxBoost    - mPreviousGuiEventBoostInfo.mfMaxBoost;
-    meCurrentBoostType = mGuiEventBoostInfo.meBoostType;
-
-    if (lfBoostDelta > 0.0f)
-        mfIsEarningBoostStartTime = lfTime;
-
-    // Re-key the eased amount from its current eased value toward the live amount.
-    const f32 lfEasedAmount = mBoostAmountInterpolator.GetCurrentValue(lfTime);
-    mBoostAmountInterpolator.SetStart(lfEasedAmount, lfTime);
-    mBoostAmountInterpolator.SetEnd(mGuiEventBoostInfo.mfBoostAmount,
-                                    lfTime + ((lfBoostDelta < 0.0f) ? 0.1f : 0.30000001f));
-
-    // 4. the bar status.
-    switch (meCurrentBoostType)
-    {
-    case BrnWorld::E_BOOST_TYPE_DANGER:
-        meBoostBarMultiplier = E_MULTIPLIER_1X;
-        meBoostBarStatus = mChainedBoostInterpolator.IsValid() ? E_STATUS_DANGER_BOOST_ACTIVE
-                                                               : E_STATUS_DANGER_BOOST_INACTIVE;
-        break;
-    case BrnWorld::E_BOOST_TYPE_AGGRESSION:
-        meBoostBarStatus = E_STATUS_AGGRESSION_BOOST;
-        break;
-    case BrnWorld::E_BOOST_TYPE_STUNT:
-        meBoostBarMultiplier = E_MULTIPLIER_1X;
-        meBoostBarStatus = E_STATUS_STUNT_BOOST;
-        break;
-    default:
-        CGS_FAIL_AT("Unknown boost type - cannot determine boost status", CGS_ARTIST_FILE, 456);
-        meBoostBarMultiplier = E_MULTIPLIER_1X;
-        meBoostBarStatus = E_STATUS_AGGRESSION_BOOST;
-        break;
-    }
-
-    // 5. slam gain/loss.
-    if (lfBoostDelta >= 15.0f && meBoostBarStatus != E_STATUS_DANGER_BOOST_INACTIVE)
-    {
-        mfSlamGainStartTime = lfTime;
-        mBoostGainInterpolator.SetStart(0.0f, lfTime);
-        mBoostGainInterpolator.SetEnd(1.0f, lfTime + 1.9f);
-    }
-    else if (lfBoostDelta <= -15.0f)
-    {
-        mfSlamLossStartTime = lfTime;
-    }
-
-    // 6. chunk gain / chunk-loss shatter.
-    if (lfMaxDelta > 15.0f && mPreviousGuiEventBoostInfo.mfMaxBoost > 0.0f)
-    {
-        mChunkGainInterpolator.SetStart(0.0f, lfTime);
-        mChunkGainInterpolator.SetEnd(1.0f, lfTime + 0.5f);   // KF_CHUNK_GAIN_TRANSITION_TIME
-        mfChunkGainPreviousMaxBoost = mPreviousGuiEventBoostInfo.mfMaxBoost;
-    }
-    else if (lfMaxDelta < -15.0f)
-    {
-        // The console's per-shard draw order (x velocity, y velocity, rotation) is preserved so
-        // the LCG sequence matches. Ranges: KF_CHUNK_LOSS_SHARD_VEL_X [0, 0.2),
-        // KF_CHUNK_LOSS_SHARD_VEL_Y (-0.6, 0], rotation [-4pi, +8pi) (the inlined
-        // rand*37.699112 - 12.566371).
-        for (s32 liShard = 0; liShard < KI_CHUNK_LOSS_MAX_NUM_SHARDS; ++liShard)
+        if (mbCameraTransitionInProgress || lfTimeNow < mfCameraTransitionStopTime)
         {
-            mav2ChunkLossShardVelocities[liShard].x = mRandom.RandomFloat() * 0.2f;
-            mav2ChunkLossShardVelocities[liShard].y = mRandom.RandomFloat() * -0.60000002f;
-            mafChunkLossShardRotations[liShard]     = mRandom.RandomFloat() * 37.699112f - 12.566371f;
+            mGuiEventBoostInfo = mPreviousGuiEventBoostInfo;
+            return;
         }
-        mfChunkLossPreviousMaxBoost = mPreviousGuiEventBoostInfo.mfMaxBoost;
-        mfChunkLossStartTime = lfTime + 0.25f;                        // KF_CHUNK_LOSS_DELAY
-        mfChunkLossEndTime   = mfChunkLossStartTime + 1.25f;          // KF_CHUNK_LOSS_TRANSITION_TIME
-        CalculateShardVertices();
-    }
 
-    // 7. the chained-boost (full danger bar) ramp.
-    if (mGuiEventBoostInfo.mbBoostIsFull)
-    {
-        if (!mChainedBoostInterpolator.IsValid())
+        meCurrentBoostType = mGuiEventBoostInfo.meBoostType;
+
+        f32 lfBoostAmountDelta = mGuiEventBoostInfo.mfBoostAmount - mPreviousGuiEventBoostInfo.mfBoostAmount;   // cpp:399
+        f32 lfMaxBoostDelta    = mGuiEventBoostInfo.mfMaxBoost - mPreviousGuiEventBoostInfo.mfMaxBoost;         // cpp:400
+
+        if (lfBoostAmountDelta > 0.0f)
         {
-            mChainedBoostInterpolator.SetStart(0.0f, lfTime);
-            mChainedBoostInterpolator.SetEnd(1.0f, lfTime + 0.80000001f);
-            mfSlamGainStartTime = lfTime;
-            mBoostGainInterpolator.SetStart(0.0f, lfTime);
-            mBoostGainInterpolator.SetEnd(1.0f, lfTime + 0.40000001f);
+            mfIsEarningBoostStartTime = lfTimeNow;
         }
-    }
-    else if (!mGuiEventBoostInfo.mbIsBoosting &&
-             mGuiEventBoostInfo.mfBoostAmount < (mGuiEventBoostInfo.mfMaxBoost - 0.5f))
-    {
-        mChainedBoostInterpolator.Invalidate();
-    }
 
-    // 8. the visibility fade machine, driven by the allowed-to-boost edge.
-    const bool lbAllowed     = mGuiEventBoostInfo.mbAllowedToBoost;
-    const bool lbWasAllowed  = mPreviousGuiEventBoostInfo.mbAllowedToBoost;
-    if (!lbAllowed && lbWasAllowed)
-    {
-        // Boost just became unavailable -> fade out.
-        switch (meVisibilityFadeState)
+        // Re-key the eased amount from its current eased value toward the live amount.
+        if (lfBoostAmountDelta >= 0.0f)
         {
-        case E_VISIBILITY_FADING_IN:
+            mBoostAmountInterpolator.SetStart(mBoostAmountInterpolator.GetCurrentValue(lfTimeNow), lfTimeNow);
+            mBoostAmountInterpolator.SetEnd(mGuiEventBoostInfo.mfBoostAmount, lfTimeNow + 0.30000001f);
+        }
+        else
+        {
+            mBoostAmountInterpolator.SetStart(mBoostAmountInterpolator.GetCurrentValue(lfTimeNow), lfTimeNow);
+            mBoostAmountInterpolator.SetEnd(mGuiEventBoostInfo.mfBoostAmount, lfTimeNow + 0.1f);
+        }
+
+        switch (meCurrentBoostType)
+        {
+        case BrnWorld::E_BOOST_TYPE_AGGRESSION:
+            meBoostBarStatus = E_STATUS_AGGRESSION_BOOST;
+            break;
+
+        case BrnWorld::E_BOOST_TYPE_STUNT:
+            meBoostBarStatus     = E_STATUS_STUNT_BOOST;
+            meBoostBarMultiplier = E_MULTIPLIER_1X;
+            break;
+
+        case BrnWorld::E_BOOST_TYPE_DANGER:
+            meBoostBarMultiplier = E_MULTIPLIER_1X;
+            if (mChainedBoostInterpolator.IsValid())
             {
-                CGS_ASSERT_AT(mVisibilityInterpolator.IsValid(),
-                    "mVisibilityInterpolator.IsValid() == true", CGS_ARTIST_FILE, 555);
-                const f32 lfCurrent = mVisibilityInterpolator.GetCurrentValue(lfTime);
-                mVisibilityInterpolator.SetStart(lfCurrent, lfTime);
-                mVisibilityInterpolator.SetEnd(0.0f, lfCurrent * 0.5f + lfTime);
-                meVisibilityFadeState = E_VISIBILITY_FADING_OUT;
+                meBoostBarStatus = E_STATUS_DANGER_BOOST_ACTIVE;
+            }
+            else
+            {
+                meBoostBarStatus = E_STATUS_DANGER_BOOST_INACTIVE;
             }
             break;
 
-        case E_VISIBILITY_FULL:
-            CGS_ASSERT_AT(!mVisibilityInterpolator.IsValid(),
-                "mVisibilityInterpolator.IsValid() == false", CGS_ARTIST_FILE, 547);
-            mVisibilityInterpolator.SetStart(1.0f, lfTime);
-            mVisibilityInterpolator.SetEnd(0.0f, lfTime + 0.5f);   // KF_VISIBILITY_FADEOUT_TIME
-            meVisibilityFadeState = E_VISIBILITY_FADING_OUT;
-            break;
-
         default:
+            CGS_FAIL_AT("Unknown boost type - cannot determine boost status", CGS_ARTIST_FILE, 456);
+            meBoostBarStatus     = E_STATUS_AGGRESSION_BOOST;
+            meBoostBarMultiplier = E_MULTIPLIER_1X;
+            break;
+        }
+
+        static const f32 KF_SLAM_TRIGGER_AMOUNT = 15.0f;   // cpp:464
+
+        if (lfBoostAmountDelta >= KF_SLAM_TRIGGER_AMOUNT && meBoostBarStatus != E_STATUS_DANGER_BOOST_INACTIVE)
+        {
+            mfSlamGainStartTime = lfTimeNow;
+
+            static const f32 KF_BOOST_GAIN_TIME = 1.9f;   // cpp:471
+            mBoostGainInterpolator.SetStart(0.0f, lfTimeNow);
+            mBoostGainInterpolator.SetEnd(1.0f, lfTimeNow + KF_BOOST_GAIN_TIME);
+        }
+        else if (lfBoostAmountDelta <= -KF_SLAM_TRIGGER_AMOUNT)
+        {
+            mfSlamLossStartTime = lfTimeNow;
+        }
+
+        if (lfMaxBoostDelta > KF_CHUNK_TRIGGER_AMOUNT && mPreviousGuiEventBoostInfo.mfMaxBoost > 0.0f)
+        {
+            mChunkGainInterpolator.SetStart(0.0f, lfTimeNow);
+            mChunkGainInterpolator.SetEnd(1.0f, lfTimeNow + KF_CHUNK_GAIN_TRANSITION_TIME);
+            mfChunkGainPreviousMaxBoost = mPreviousGuiEventBoostInfo.mfMaxBoost;
+        }
+        else if (lfMaxBoostDelta < -KF_CHUNK_TRIGGER_AMOUNT)
+        {
+            for (s32 liCurrentShard = 0; liCurrentShard < KI_CHUNK_LOSS_MAX_NUM_SHARDS; ++liCurrentShard)
             {
+                // ARTIST reads the X range from the literal 0x82004744 (0x82451F0C), not from KF_CHUNK_LOSS_SHARD_VEL_X_MAX's own
+                // word 0x82054EAC; the Y range is KF_CHUNK_LOSS_SHARD_VEL_Y_MAX's word 0x82054EB4 (0x82451FA8).
+                f32 lfVelocityX          = mRandom.RandomFloat(KF_CHUNK_LOSS_SHARD_VEL_X_MIN, 0.2f /* 0x82004744 */);
+                f32 lfVelocityY          = mRandom.RandomFloat(KF_CHUNK_LOSS_SHARD_VEL_Y_MIN, KF_CHUNK_LOSS_SHARD_VEL_Y_MAX);
+                f32 lfRotationalVelocity = mRandom.RandomFloat(KF_CHUNK_LOSS_SHARD_ROT_MIN * rw::math::fpu::PI, KF_CHUNK_LOSS_SHARD_ROT_MAX * rw::math::fpu::PI);
+
+                mav2ChunkLossShardVelocities[liCurrentShard].Set(lfVelocityX, lfVelocityY);
+                mafChunkLossShardRotations[liCurrentShard] = lfRotationalVelocity;
+            }
+
+            mfChunkLossStartTime        = lfTimeNow + KF_CHUNK_LOSS_DELAY;
+            mfChunkLossEndTime          = mfChunkLossStartTime + KF_CHUNK_LOSS_TRANSITION_TIME + KF_CHUNK_LOSS_TEARING_TIME;
+            mfChunkLossPreviousMaxBoost = mPreviousGuiEventBoostInfo.mfMaxBoost;
+
+            CalculateShardVertices();
+        }
+
+        static const f32 KF_CHAINED_BOOST_TRANSITION_TIME = 0.80000001f;   // cpp:512
+
+        if (mGuiEventBoostInfo.mbBoostIsFull)
+        {
+            if (!mChainedBoostInterpolator.IsValid())
+            {
+                mChainedBoostInterpolator.SetStart(0.0f, lfTimeNow);
+                mChainedBoostInterpolator.SetEnd(1.0f, lfTimeNow + KF_CHAINED_BOOST_TRANSITION_TIME);
+
+                mfSlamGainStartTime = lfTimeNow;
+
+                static const f32 KF_BOOST_GAIN_TIME = 0.40000001f;   // cpp:529
+                mBoostGainInterpolator.SetStart(0.0f, lfTimeNow);
+                mBoostGainInterpolator.SetEnd(1.0f, lfTimeNow + KF_BOOST_GAIN_TIME);
+            }
+        }
+        else if (!mGuiEventBoostInfo.mbIsBoosting &&
+                 mGuiEventBoostInfo.mfBoostAmount < mGuiEventBoostInfo.mfMaxBoost - 0.5f)
+        {
+            mChainedBoostInterpolator.Invalidate();
+        }
+
+        if (mGuiEventBoostInfo.mbAllowedToBoost == false && mPreviousGuiEventBoostInfo.mbAllowedToBoost == true)
+        {
+            switch (meVisibilityFadeState)
+            {
+            case E_VISIBILITY_FULL:
+                CGS_ASSERT_AT(mVisibilityInterpolator.IsValid() == false,
+                    "mVisibilityInterpolator.IsValid() == false", CGS_ARTIST_FILE, 547);
+                mVisibilityInterpolator.SetStart(1.0f, lfTimeNow);
+                mVisibilityInterpolator.SetEnd(0.0f, lfTimeNow + KF_VISIBILITY_FADEOUT_TIME);
+                break;
+
+            case E_VISIBILITY_FADING_IN:
+                {
+                    CGS_ASSERT_AT(mVisibilityInterpolator.IsValid() == true,
+                        "mVisibilityInterpolator.IsValid() == true", CGS_ARTIST_FILE, 555);
+                    f32 lfCurrentValue = mVisibilityInterpolator.GetCurrentValue(lfTimeNow);   // cpp:557
+                    mVisibilityInterpolator.SetStart(lfCurrentValue, lfTimeNow);
+                    mVisibilityInterpolator.SetEnd(0.0f, lfTimeNow + lfCurrentValue * KF_VISIBILITY_FADEOUT_TIME);
+                }
+                break;
+
+            default:
                 CGS_FAIL_STREAM_AT("Should not be able to run out of boost when renderer in visibility state " << static_cast<s32>(meVisibilityFadeState) << "\n", CGS_ARTIST_FILE, 565);
+                mVisibilityInterpolator.SetStart(1.0f, lfTimeNow);
+                mVisibilityInterpolator.SetEnd(0.0f, lfTimeNow + KF_VISIBILITY_FADEOUT_TIME);
+                break;
             }
-            mVisibilityInterpolator.SetStart(1.0f, lfTime);
-            mVisibilityInterpolator.SetEnd(0.0f, lfTime + 0.5f);
+
             meVisibilityFadeState = E_VISIBILITY_FADING_OUT;
-            break;
         }
-    }
-    else if (lbAllowed && !lbWasAllowed)
-    {
-        // Boost just became available -> fade in.
-        switch (meVisibilityFadeState)
+        else if (mGuiEventBoostInfo.mbAllowedToBoost == true && mPreviousGuiEventBoostInfo.mbAllowedToBoost == false)
         {
-        case E_VISIBILITY_NONE:
-            CGS_ASSERT_AT(!mVisibilityInterpolator.IsValid(),
-                "mVisibilityInterpolator.IsValid() == false", CGS_ARTIST_FILE, 583);
-            mVisibilityInterpolator.SetStart(0.0f, lfTime);
-            mVisibilityInterpolator.SetEnd(1.0f, lfTime + 0.25f);
-            break;
-
-        case E_VISIBILITY_FADING_OUT:
+            switch (meVisibilityFadeState)
             {
-                CGS_ASSERT_AT(mVisibilityInterpolator.IsValid(),
-                    "mVisibilityInterpolator.IsValid() == true", CGS_ARTIST_FILE, 591);
-                const f32 lfCurrent = mVisibilityInterpolator.GetCurrentValue(lfTime);
-                mVisibilityInterpolator.SetStart(lfCurrent, lfTime);
-                mVisibilityInterpolator.SetEnd(1.0f, (1.0f - lfCurrent) * 0.25f + lfTime);
-            }
-            break;
+            case E_VISIBILITY_NONE:
+                CGS_ASSERT_AT(mVisibilityInterpolator.IsValid() == false,
+                    "mVisibilityInterpolator.IsValid() == false", CGS_ARTIST_FILE, 583);
+                mVisibilityInterpolator.SetStart(0.0f, lfTimeNow);
+                mVisibilityInterpolator.SetEnd(1.0f, lfTimeNow + 0.25f);
+                break;
 
-        default:
-            {
+            case E_VISIBILITY_FADING_OUT:
+                {
+                    CGS_ASSERT_AT(mVisibilityInterpolator.IsValid() == true,
+                        "mVisibilityInterpolator.IsValid() == true", CGS_ARTIST_FILE, 591);
+                    f32 lfCurrentValue = mVisibilityInterpolator.GetCurrentValue(lfTimeNow);   // cpp:593
+                    mVisibilityInterpolator.SetStart(lfCurrentValue, lfTimeNow);
+                    mVisibilityInterpolator.SetEnd(1.0f, lfTimeNow + (1.0f - lfCurrentValue) * 0.25f);
+                }
+                break;
+
+            default:
                 CGS_FAIL_STREAM_AT("Should not be able to first earn boost when renderer in visibility state " << static_cast<s32>(meVisibilityFadeState) << " \n", CGS_ARTIST_FILE, 601);
+                mVisibilityInterpolator.SetStart(0.0f, lfTimeNow);
+                mVisibilityInterpolator.SetEnd(1.0f, lfTimeNow + 0.25f);
+                break;
             }
-            mVisibilityInterpolator.SetStart(0.0f, lfTime);
-            mVisibilityInterpolator.SetEnd(1.0f, lfTime + 0.25f);
-            break;
-        }
-        meVisibilityFadeState = E_VISIBILITY_FADING_IN;
-    }
 
-    // 9. latch the frame's payload.
-    mPreviousGuiEventBoostInfo = mGuiEventBoostInfo;
+            meVisibilityFadeState = E_VISIBILITY_FADING_IN;
+        }
+
+        mPreviousGuiEventBoostInfo = mGuiEventBoostInfo;
+    }
 }
 
 // Faithful port of PS3 0x3FA100 (the X360 inlines it into SetBackground @0x8245B040, which
@@ -919,15 +957,25 @@ void BoostBarRenderer::Update()
 // KF_BOOST_3X_THRESHOLD (70) against the bar's MAX boost (the chained bars grow the capacity).
 void BoostBarRenderer::DetermineBoostBarMultiplier()
 {
-    if (meBoostBarStatus == E_STATUS_AGGRESSION_BOOST &&
-        mGuiEventBoostInfo.mfMaxBoost > 40.0f)
+    if (meBoostBarStatus != E_STATUS_AGGRESSION_BOOST)
     {
-        meBoostBarMultiplier = (mGuiEventBoostInfo.mfMaxBoost >= 70.0f) ? E_MULTIPLIER_3X
-                                                                        : E_MULTIPLIER_2X;
+        meBoostBarMultiplier = E_MULTIPLIER_1X;
+        return;
+    }
+
+    f32 lfMaxBoost = mGuiEventBoostInfo.mfMaxBoost;   // cpp:2285
+
+    if (lfMaxBoost <= KF_BOOST_2X_THRESHOLD)
+    {
+        meBoostBarMultiplier = E_MULTIPLIER_1X;
+    }
+    else if (lfMaxBoost < KF_BOOST_3X_THRESHOLD)
+    {
+        meBoostBarMultiplier = E_MULTIPLIER_2X;
     }
     else
     {
-        meBoostBarMultiplier = E_MULTIPLIER_1X;
+        meBoostBarMultiplier = E_MULTIPLIER_3X;
     }
 }
 
@@ -1032,51 +1080,52 @@ void BoostBarRenderer::RenderQuad(const Vector4& lv4Rect, const Vector4& lv4Colo
 void BoostBarRenderer::RenderDebugFireBody(const Vector4& lv4FireRect,
                                            const Vector4& lv4FireColour, f32 lfTimeNow)
 {
-    Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    if (lpRenderBuffer == 0)
-        return;
+    using namespace rw::math::vpu;   // DWARF cpp:2689
 
-    // The function-local static the X360 keeps at flt_82F25C3C (each debug tile owns one).
-    static const f32 sfEndCapOffset = -0.015f;
+    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = mpImRenderers->mpIm2dRenderBuffer;   // cpp:2694
 
-    const f32 lfWidth   = lv4FireRect.GetZ().GetFloat() - lv4FireRect.GetX().GetFloat();
-    const f32 lfHeight  = lv4FireRect.GetW().GetFloat() - lv4FireRect.GetY().GetFloat();
-    const f32 lfCentreY = (lv4FireRect.GetY().GetFloat() + lv4FireRect.GetW().GetFloat()) * 0.5f - 0.0080000004f;
-    const f32 lfX0      = lv4FireRect.GetX().GetFloat() + KF_FIRE_BODY_X_SIZE * 0.5f - 0.0099999998f;
+    CgsGui::BillboardInfo lBillboard;   // cpp:2696
+
+    static const f32 sfBodyXsize   = 0.12f;      // cpp:2698, ARTIST 0x8205744C
+    static const f32 sfBodyXoffset = -0.01f;     // cpp:2699, 0x82002138 (subtracted)
+    static const f32 sfBodyYscale  = 3.1f;       // cpp:2700, 0x82057444
+    static const f32 sfBodyYoffset = -0.008f;    // cpp:2701, 0x82057448 (subtracted)
+    ::Vector2 smv2BodySize(sfBodyXsize, static_cast<f32>(lv4FireRect[3] - lv4FireRect[1]) * sfBodyYscale);   // cpp:2702
+
+    static const f32 sfBodySpacingProp = 0.8f;   // cpp:2704, 0x820573F0
+
+    ::Vector2 lv2BodyPos(static_cast<f32>(lv4FireRect[0]) + static_cast<f32>(smv2BodySize[0]) * 0.5f + sfBodyXoffset,            // cpp:2706
+                         (static_cast<f32>(lv4FireRect[3]) + static_cast<f32>(lv4FireRect[1])) * 0.5f + sfBodyYoffset);
+
+    f32 lfBarWidth    = lv4FireRect[2] - lv4FireRect[0];                                                 // cpp:2709
+    s32 liRepeatCount = static_cast<s32>(lfBarWidth / (static_cast<f32>(smv2BodySize.GetX()) * sfBodySpacingProp)) + 2;        // cpp:2710
 
     maBillboards.Clear();
-    const s32 liCount = static_cast<s32>(lfWidth / (KF_FIRE_BODY_X_SIZE * 0.80000001f)) + 2;
-    if (liCount > 0)
+    for (s32 i = 0; i < liRepeatCount; ++i)
     {
-        s32 liFrame = static_cast<s32>(lfTimeNow * 30.0f);
-        for (s32 liCell = 0; liCell < liCount; ++liCell)
-        {
-            CgsGui::BillboardInfo lInfo;
-            lInfo.mv2Pos.mV.v[2] = lInfo.mv2Pos.mV.v[3] = 0.0f;
-            lInfo.mv2Size.mV.v[2] = lInfo.mv2Size.mV.v[3] = 0.0f;
-            lInfo.mv2Pos.mV.v[0]         = lfX0 + static_cast<f32>(liCell) *
-                                          (KF_FIRE_BODY_X_SIZE * 0.80000001f);
-            lInfo.mv2Pos.mV.v[1]         = lfCentreY;
-            lInfo.mfRotation     = 0.0f;
-            lInfo.mv2Size.mV.v[0]        = KF_FIRE_BODY_X_SIZE;
-            lInfo.mv2Size.mV.v[1]        = lfHeight * KF_FIRE_BODY_Y_SCALE;
-            lInfo.mcDiffuse.m_rgba      = PackBillboardDiffuse(lv4FireColour);
-            lInfo.miTextureFrame = liFrame;
-            maBillboards.Append(lInfo);
-            liFrame += 7;   // the fire body's per-cell animation stagger
-        }
+        lBillboard.Construct();
+        lBillboard.mv2Pos         = lv2BodyPos + ::Vector2(i * static_cast<f32>(smv2BodySize.GetX()) * sfBodySpacingProp, 0.0f);
+        lBillboard.mv2Size        = smv2BodySize;
+        lBillboard.mfRotation     = 0.0f;
+        lBillboard.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f) + i * 7;   // 0x82004F5C
+        lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(lv4FireColour);
+        maBillboards.Append(lBillboard);
     }
 
-    const f32 lfMaskX1 = lv4FireRect.GetZ().GetFloat() + sfEndCapOffset + KF_FIRE_BODY_ENDCAP_FEATHER;
-    const Vector4 lv4MaskRect( (lfMaskX1 - KF_FIRE_BODY_MASK_WIDTH).GetFloat(), 0.0f, lfMaskX1, 1.0f );
-    const Vector4 lv4MaskUVs( 0.0f, 0.0f, 1.0f, 1.0f );
+    static f32 sfEndCapOffset = -0.015f;   // cpp:2727, ARTIST 0x82F25C3C
 
-    if (maBillboards.GetLength() > 0u)
+    ::Vector4 lv4FireMaskRect;   // cpp:2729
+    static const f32 KF_FIRE_BODY_ENDCAP_FEATHER = 0.02f;                                    // cpp:2730, 0x82057440
+    f32 lfFireMaskX = static_cast<f32>(lv4FireRect[2]) + sfEndCapOffset + KF_FIRE_BODY_ENDCAP_FEATHER;         // cpp:2731
+    static const f32 KF_FIRE_MASK_WIDTH = 1.0f;                                              // cpp:2733
+    lv4FireMaskRect.Set(lfFireMaskX - KF_FIRE_MASK_WIDTH, 0.0f, lfFireMaskX, 1.0f);
+
+    if (maBillboards.GetLength() > 0)
     {
-        BrnGui::SetMaskRect(lpRenderBuffer, mpMaskTextureState, lv4MaskRect, lv4MaskUVs);
-        mBillboardRenderer[1].Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                      static_cast<s32>(maBillboards.GetLength()));
-        lpRenderBuffer->PopMask();
+        BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4FireMaskRect,
+                            ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+        mBillboardRenderer[1].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+        lpIm2dRenderBuffer->PopMask();
     }
 }
 
@@ -1087,48 +1136,62 @@ void BoostBarRenderer::RenderDebugFireBody(const Vector4& lv4FireRect,
 void BoostBarRenderer::RenderDebugFireOverlay(const Vector4& lv4FireRect,
                                               const Vector4& lv4FireColour, f32 lfTimeNow)
 {
-    Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    if (lpRenderBuffer == 0)
-        return;
+    using namespace rw::math::vpu;   // DWARF cpp:2758
 
-    static const f32 sfEndCapOffset = -0.015f;   // X360 flt_82F25C40
+    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = mpImRenderers->mpIm2dRenderBuffer;   // cpp:2763
 
-    const f32 lfWidth   = lv4FireRect.GetZ().GetFloat() - lv4FireRect.GetX().GetFloat();
-    const f32 lfHeight  = lv4FireRect.GetW().GetFloat() - lv4FireRect.GetY().GetFloat();
-    const f32 lfCentreY = (lv4FireRect.GetY().GetFloat() + lv4FireRect.GetW().GetFloat()) * 0.5f - 0.0080000004f;
+    CgsGui::BillboardInfo lBillboard;   // cpp:2765
 
-    const f32 lfMaskX1 = lv4FireRect.GetZ().GetFloat() + sfEndCapOffset + KF_FIRE_BODY_ENDCAP_FEATHER;
-    const Vector4 lv4MaskRect( (lfMaskX1 - KF_FIRE_BODY_MASK_WIDTH).GetFloat(), 0.0f, lfMaskX1, 1.0f );
+    static const f32 sfBodyXsize   = 0.12f;      // cpp:2767..:2770, as in RenderDebugFireBody
+    static const f32 sfBodyXoffset = -0.01f;
+    static const f32 sfBodyYscale  = 3.1f;
+    static const f32 sfBodyYoffset = -0.008f;
+    ::Vector2 smv2BodySize(sfBodyXsize, static_cast<f32>(lv4FireRect[3] - lv4FireRect[1]) * sfBodyYscale);   // cpp:2771
+
+    static const f32 sfBodySpacingProp = 0.8f;   // cpp:2773
+
+    ::Vector2 lv2BodyPos(static_cast<f32>(lv4FireRect[0]) + static_cast<f32>(smv2BodySize[0]) * 0.5f + sfBodyXoffset,            // cpp:2775
+                         (static_cast<f32>(lv4FireRect[3]) + static_cast<f32>(lv4FireRect[1])) * 0.5f + sfBodyYoffset);
+
+    f32 lfBarWidth    = lv4FireRect[2] - lv4FireRect[0];                                                 // cpp:2778
+    s32 liRepeatCount = static_cast<s32>(lfBarWidth / (static_cast<f32>(smv2BodySize[0]) * sfBodySpacingProp)) + 2;        // cpp:2779
+
+    static f32 sfEndCapOffset = -0.015f;   // cpp:2783, ARTIST 0x82F25C40
+
+    ::Vector4 lv4FireMaskRect;   // cpp:2785
+    static const f32 sfFireMaskFeather = 0.02f;                                    // cpp:2786, 0x82057440
+    f32 lfFireMaskX = static_cast<f32>(lv4FireRect[2]) + sfEndCapOffset + sfFireMaskFeather;         // cpp:2787
+    static const f32 KF_FIRE_MASK_WIDTH = 1.0f;                                    // cpp:2789
+    lv4FireMaskRect.Set(lfFireMaskX - KF_FIRE_MASK_WIDTH, 0.0f, lfFireMaskX, 1.0f);
+
+    ::Vector4 v4OverlayColour = lv4FireColour;   // cpp:2795
+
+    static const f32 sfOverlayYscale  = 0.7f;      // cpp:2797, 0x8205743C
+    static const f32 sfOverlayXsize   = 0.1f;      // cpp:2798, 0x82004014
+    static const f32 sfOverlayFps     = 30.0f;     // cpp:2799, 0x82004F5C
+    static const f32 sfOverlayYoffset = 0.005f;    // cpp:2800, 0x82057438
+    static const f32 sfOverlaySpacing = 1.0f;      // cpp:2801
+    ::Vector2 smv2OverlaySize(sfOverlayXsize, static_cast<f32>(lv4FireRect[3] - lv4FireRect[1]) * sfOverlayYscale);                      // cpp:2803
+    ::Vector2 lv2OverlayPos(lv4FireRect[0] + smv2OverlaySize[0] * 0.5f, lv2BodyPos.GetY() + sfOverlayYoffset);           // cpp:2804
 
     maBillboards.Clear();
-    const s32 liCount = static_cast<s32>(lfWidth / (KF_FIRE_BODY_X_SIZE * 0.80000001f)) + 2;
-    if (liCount > 0)
+    for (s32 i = 0; i < liRepeatCount; ++i)
     {
-        const u32 luDiffuse = PackBillboardDiffuse(lv4FireColour);
-        const s32 liFrame   = static_cast<s32>(lfTimeNow * 30.0f);
-        for (s32 liCell = 0; liCell < liCount; ++liCell)
-        {
-            CgsGui::BillboardInfo lInfo;
-            lInfo.mv2Pos.mV.v[2] = lInfo.mv2Pos.mV.v[3] = 0.0f;
-            lInfo.mv2Size.mV.v[2] = lInfo.mv2Size.mV.v[3] = 0.0f;
-            lInfo.mv2Pos.mV.v[0]         = 0.1f * 0.5f + lv4FireRect.GetX().GetFloat() + static_cast<f32>(liCell) * 0.1f;
-            lInfo.mv2Pos.mV.v[1]         = lfCentreY + 0.004999999888f;
-            lInfo.mfRotation     = 0.0f;
-            lInfo.mv2Size.mV.v[0]        = 0.1f;
-            lInfo.mv2Size.mV.v[1]        = lfHeight * 0.69999999f;
-            lInfo.mcDiffuse.m_rgba      = luDiffuse;
-            lInfo.miTextureFrame = liFrame;
-            maBillboards.Append(lInfo);
-        }
+        lBillboard.Construct();
+        lBillboard.mv2Pos         = lv2OverlayPos + ::Vector2(i * static_cast<f32>(smv2OverlaySize.GetX()) * sfOverlaySpacing, 0.0f);
+        lBillboard.mv2Size        = smv2OverlaySize;
+        lBillboard.mfRotation     = 0.0f;
+        lBillboard.miTextureFrame = static_cast<s32>(lfTimeNow * sfOverlayFps);
+        lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(v4OverlayColour);
+        maBillboards.Append(lBillboard);
     }
 
-    if (maBillboards.GetLength() > 0u)
+    if (maBillboards.GetLength() > 0)
     {
-        const Vector4 lv4MaskUVs( 0.0f, 0.0f, 1.0f, 1.0f );
-        BrnGui::SetMaskRect(lpRenderBuffer, mpMaskTextureState, lv4MaskRect, lv4MaskUVs);
-        mBillboardRenderer[2].Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                      static_cast<s32>(maBillboards.GetLength()));
-        lpRenderBuffer->PopMask();
+        BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4FireMaskRect,
+                            ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+        mBillboardRenderer[2].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+        lpIm2dRenderBuffer->PopMask();
     }
 }
 
@@ -1140,35 +1203,40 @@ void BoostBarRenderer::RenderDebugFireOverlay(const Vector4& lv4FireRect,
 void BoostBarRenderer::RenderDebugFireEndCap(const Vector4& lv4FireRect,
                                              const Vector4& lv4FireColour, f32 lfTimeNow)
 {
-    Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    if (lpRenderBuffer == 0)
-        return;
+    using namespace rw::math::vpu;   // DWARF cpp:2841
 
-    static const f32 sfEndCapOffset = -0.015f;   // X360 flt_82F25C44
+    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = mpImRenderers->mpIm2dRenderBuffer;   // cpp:2846
+
+    CgsGui::BillboardInfo lBillboard;   // cpp:2848
+
+    static const f32 sfBodyXsize   = 0.12f;      // cpp:2850..:2853, as in RenderDebugFireBody
+    static const f32 sfBodyXoffset = -0.01f;
+    static const f32 sfBodyYscale  = 3.1f;
+    static const f32 sfBodyYoffset = -0.008f;
+    ::Vector2 smv2BodySize(sfBodyXsize, static_cast<f32>(lv4FireRect[3] - lv4FireRect[1]) * sfBodyYscale);   // cpp:2854
+
+    ::Vector2 lv2BodyPos(static_cast<f32>(lv4FireRect[0]) + static_cast<f32>(smv2BodySize[0]) * 0.5f + sfBodyXoffset,            // cpp:2856
+                         (static_cast<f32>(lv4FireRect[3]) + static_cast<f32>(lv4FireRect[1])) * 0.5f + sfBodyYoffset);
+
+    static const f32 sfEndCapXsize = 0.07f;                          // cpp:2859, 0x82057450
+    ::Vector2 smv2EndCapSize(sfEndCapXsize, static_cast<f32>(smv2BodySize.GetY()));    // cpp:2860
+    static f32 sfEndCapOffset = -0.015f;                             // cpp:2861, ARTIST 0x82F25C44
 
     maBillboards.Clear();
+    lBillboard.Construct();
+    lBillboard.mv2Pos         = ::Vector2(static_cast<f32>(lv4FireRect[2]) + sfEndCapOffset, static_cast<f32>(lv2BodyPos.GetY()));
+    lBillboard.mv2Size        = smv2EndCapSize;
+    lBillboard.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f);   // 0x82004F5C
+    lBillboard.mfRotation     = 0.0f;
+    lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(lv4FireColour);
+    maBillboards.Append(lBillboard);
 
-    const f32 lfHeight  = lv4FireRect.GetW().GetFloat() - lv4FireRect.GetY().GetFloat();
-    const f32 lfCentreY = (lv4FireRect.GetY().GetFloat() + lv4FireRect.GetW().GetFloat()) * 0.5f - 0.0080000004f;
-
-    CgsGui::BillboardInfo lInfo;
-            lInfo.mv2Pos.mV.v[2] = lInfo.mv2Pos.mV.v[3] = 0.0f;
-            lInfo.mv2Size.mV.v[2] = lInfo.mv2Size.mV.v[3] = 0.0f;
-    lInfo.mv2Pos.mV.v[0]         = lv4FireRect.GetZ().GetFloat() + sfEndCapOffset;
-    lInfo.mv2Pos.mV.v[1]         = lfCentreY;
-    lInfo.mfRotation     = 0.0f;
-    lInfo.mv2Size.mV.v[0]        = KF_FIRE_BODY_ENDCAP_X_SIZE;
-    lInfo.mv2Size.mV.v[1]        = lfHeight * KF_FIRE_BODY_Y_SCALE;
-    lInfo.mcDiffuse.m_rgba      = PackBillboardDiffuse(lv4FireColour);
-    lInfo.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f);
-    maBillboards.Append(lInfo);
-
-    const Vector4 lv4MaskRect( lv4FireRect.GetX().GetFloat(), 0.0f, 1.0f, 1.0f );
-    const Vector4 lv4MaskUVs( 0.0f, 0.0f, 1.0f, 1.0f );
-    BrnGui::SetMaskRect(lpRenderBuffer, mpWhiteTextureState, lv4MaskRect, lv4MaskUVs);
-    mBillboardRenderer[3].Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                  static_cast<s32>(maBillboards.GetLength()));
-    lpRenderBuffer->PopMask();
+    static const f32 sfEndCapMaskXoffset = 0.0f;                                         // cpp:2884
+    ::Vector4 lv4EndCapRect(static_cast<f32>(lv4FireRect[0]) + sfEndCapMaskXoffset, 0.0f, 1.0f, 1.0f);     // cpp:2885
+    BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4EndCapRect,
+                        ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+    mBillboardRenderer[3].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+    lpIm2dRenderBuffer->PopMask();
 }
 
 // Faithful port of X360 RenderDebugFireGlow @0x8245B2C0 (PS3 0x425FC0; the mangling confirms
@@ -1177,14 +1245,15 @@ void BoostBarRenderer::RenderDebugFireEndCap(const Vector4& lv4FireRect,
 // INTENSITY lerp deliberately over-driven by 100 (RenderQuad's clamp saturates it to full),
 // alpha 1, the glow texture over the whole tile, the additive blend slot (dword_83010F24).
 void BoostBarRenderer::RenderDebugFireGlow(const Vector4& lv4FireRect,
-                                           const Vector4& /*lv4FireColour -- dead, see above*/)
+                                           const Vector4& /*lv4FireColour: unread in both builds*/)
 {
-    const f32 lfGlow = (KF_BOOSTING_GLOW_INTENSITY - 0.0f) * 100.0f;
-    const Vector4 lv4Colour( lfGlow, lfGlow, lfGlow, 1.0f );
-    const Vector4 lv4UVs( 0.0f, 0.0f, 1.0f, 1.0f );
-    RenderQuad(lv4FireRect, lv4Colour, mpGlowTextureState,
-               CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive,   // X360 dword_83010F24
-               lv4UVs);
+    using namespace rw::math::vpu;   // DWARF cpp:2904
+
+    f32 lfGlowIntensity = Lerp(0.0f, KF_BOOSTING_GLOW_INTENSITY, 100.0f /* 0x820049E0 */);   // cpp:2906
+    ::Vector4 lv4GlowColour(lfGlowIntensity, lfGlowIntensity, lfGlowIntensity, 1.0f);        // cpp:2907
+    RenderQuad(lv4FireRect, lv4GlowColour, mpGlowTextureState,
+               CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive,          // ARTIST 0x83010F24
+               ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
 }
 
 // Faithful port of X360 ShowDebugScreen @0x82461250 (PS3 0x4260A8): the 4x5 debug grid.
@@ -1264,12 +1333,19 @@ void BoostBarRenderer::ShowDebugScreen()
 // Faithful port of PS3 0x3FA070 (the X360 inlines it): each shard's tear-off is staggered by
 // its reverse index at 1/192s per shard from the chunk-loss start; the lifetime is the time
 // past that shard's own start (zero before it).
-f32 BoostBarRenderer::CalculateBoostShardLifetime(s32 liShard, f32 lfTime)
+f32 BoostBarRenderer::CalculateBoostShardLifetime(s32 liShardIndex, f32 lfTimeNow)
 {
-    const f32 lfShardStart =
-        static_cast<f32>(KI_CHUNK_LOSS_MAX_NUM_SHARDS - liShard) * 0.0052083335f +
-        mfChunkLossStartTime;
-    return (lfShardStart <= lfTime) ? (lfTime - lfShardStart) : 0.0f;
+    // cpp:2104; ARTIST keeps it in a guarded static (flag 0x82FB3734, value 0x82FB3730 stored from 0x82055970).
+    static const f32 KF_TIMESTEP_BETWEEN_SHARDS = KF_CHUNK_LOSS_TEARING_TIME / KI_CHUNK_LOSS_MAX_NUM_SHARDS;
+
+    f32 lfBirthtime = mfChunkLossStartTime + (KI_CHUNK_LOSS_MAX_NUM_SHARDS - liShardIndex) * KF_TIMESTEP_BETWEEN_SHARDS;   // cpp:2107
+
+    if (lfBirthtime > lfTimeNow)
+    {
+        return 0.0f;
+    }
+
+    return lfTimeNow - lfBirthtime;
 }
 
 // Faithful port of X360 CalculateBoostShardAlpha @0x8244B3B0 (PS3 0x3FC404): full alpha for the
@@ -1287,8 +1363,10 @@ u8 BoostBarRenderer::CalculateBoostShardAlpha(f32 lfShardLifetime, f32 lfBaseAlp
         // The reciprocal of the fade span is a function-local static: ARTIST guards it (flag 0x82FB373C tested at
         // 0x8244B3E8..0x8244B3F8, value 0x82FB3738 stored from the literal 4.0f at 0x82004EF4 = 1 / (1 - 0.75) and
         // reloaded at 0x8244B414). The guard exists because the initialiser names the class constant.
+        // ARTIST takes the threshold off the lifetime before that guard (fsubs 0x8244B3E4).
+        lfShardLifetime -= KF_CHUNK_LOSS_FADEOUT_THRESHOLD;
         static const f32 lfFadeScale = 1.0f / (1.0f - KF_CHUNK_LOSS_FADEOUT_THRESHOLD);
-        lfShardAlpha = lfBaseAlpha - lfBaseAlpha * ((lfShardLifetime - KF_CHUNK_LOSS_FADEOUT_THRESHOLD) * lfFadeScale);
+        lfShardAlpha = lfBaseAlpha - lfBaseAlpha * (lfShardLifetime * lfFadeScale);
     }
     // The byte scale 255.0f is the literal at 0x82010C20 (lfs at 0x8244B424).
     return static_cast<u8>(rw::math::fpu::Clamp<float>(lfShardAlpha * 255.0f, 0.0f, 255.0f));
@@ -1304,10 +1382,10 @@ u8 BoostBarRenderer::CalculateBoostShardAlpha(f32 lfShardLifetime, f32 lfBaseAlp
 // V spanning once.
 void BoostBarRenderer::SetChainedInactiveMask(Im2dCommandBuffer* lpIm2dRenderBuffer, Vector4 lv4BackgroundRect)
 {
-    // DWARF cpp:2187 `Vector4 lv4BoostUvRect`; its call list is the four-VecFloat constructor with
-    // GetVecFloat_Zero / GetVecFloat_One and the z - x axis subtraction; ARTIST 0x824536B8..0x8245373C is VMX.
+    // DWARF cpp:2187 `Vector4 lv4BoostUvRect`; its call list is the four-VecFloat constructor with GetVecFloat_Zero / GetVecFloat_One,
+    // the z - x axis subtraction and operator/(VecFloat, float) (ARTIST folds the reciprocal of the tile width to 20.0f, 0x820054CC).
     Vector4 lv4BoostUvRect(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(),
-                           (lv4BackgroundRect.GetZ() - lv4BackgroundRect.GetX()) * 20.0f,   // 0x820054CC
+                           (lv4BackgroundRect.GetZ() - lv4BackgroundRect.GetX()) / KF_BACKGROUND_TILE_WIDTH,
                            rw::math::vpu::GetVecFloat_One());
     BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpBackgroundTextureState, lv4BackgroundRect, lv4BoostUvRect);
 }
@@ -1321,27 +1399,31 @@ void BoostBarRenderer::SetChainedInactiveMask(Im2dCommandBuffer* lpIm2dRenderBuf
 // @0x82F25B40 -- byte-identical to the class constant.)
 void BoostBarRenderer::CalculateShardVertices()
 {
-    const f32 lfBarWidth = KV4_BOOSTBAR_RECT.GetZ().GetFloat() - KV4_BOOSTBAR_RECT.GetX().GetFloat();
-    const f32 lfRowStep  = (KV4_BOOSTBAR_RECT.GetW().GetFloat() - KV4_BOOSTBAR_RECT.GetY().GetFloat()) * 0.25f;
-    const f32 lfXStart   = KV4_BOOSTBAR_RECT.GetX().GetFloat() +
-                           mGuiEventBoostInfo.mfMaxBoost * lfBarWidth * 0.0099999998f;
-    const f32 lfXEnd     = KV4_BOOSTBAR_RECT.GetX().GetFloat() +
-                           mfChunkLossPreviousMaxBoost * lfBarWidth * 0.0099999998f;
-    const f32 lfColStep  = (lfXEnd - lfXStart) * 0.16666667f;
-    const f32 lfUScale   = (lfXEnd - lfXStart) * 20.0f;
+    rw::math::fpu::Vector4Template<f32> lv4BackgroundRect = KV4_FPU_BOOSTBAR_RECT;   // cpp:1982
 
-    for (s32 liColumn = 0; liColumn < KI_CHUNK_LOSS_NUM_OF_SHARD_COLUMNS + 1; ++liColumn)
+    // cpp:1985..1987 -- the strip of the bar the lost capacity covered.
+    f32 lfCurrentlyFilledWidth = (lv4BackgroundRect[2] - lv4BackgroundRect[0]) * mGuiEventBoostInfo.mfMaxBoost / 100.0f;
+    f32 lfChunkWidth           = (lv4BackgroundRect[2] - lv4BackgroundRect[0]) * (mfChunkLossPreviousMaxBoost - mGuiEventBoostInfo.mfMaxBoost) / 100.0f;
+    rw::math::fpu::Vector4Template<f32> lv4OriginalChunkRect(lv4BackgroundRect[0] + lfCurrentlyFilledWidth,
+                                                             lv4BackgroundRect[1],
+                                                             lv4BackgroundRect[0] + lfCurrentlyFilledWidth + lfChunkWidth,
+                                                             lv4BackgroundRect[3]);
+
+    f32 lfShardWidth  = (lv4OriginalChunkRect[2] - lv4OriginalChunkRect[0]) * KF_SHARED_WIDTH_PROP;   // cpp:1994
+    f32 lfShardHeight = (lv4OriginalChunkRect[3] - lv4OriginalChunkRect[1]) * KF_SHARED_HEIGHT_PROP;      // cpp:1995
+
+    for (s32 liCurrentCol = 0; liCurrentCol < KI_CHUNK_LOSS_NUM_OF_SHARD_COLUMNS + 1; ++liCurrentCol)
     {
-        const f32 lfColumn = static_cast<f32>(liColumn);
-        const f32 lfX = lfColumn * lfColStep + lfXStart;
-        const f32 lfU = (lfUScale * lfColumn) * 0.16666667f;
-        for (s32 liRow = 0; liRow < KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS + 1; ++liRow)
+        f32 lfCurrentX = lv4OriginalChunkRect[0] + liCurrentCol * lfShardWidth;
+        f32 lfCurrentU = liCurrentCol * KF_SHARED_WIDTH_PROP * ((lv4OriginalChunkRect[2] - lv4OriginalChunkRect[0]) / KF_BACKGROUND_TILE_WIDTH);
+
+        for (s32 liCurrentRow = 0; liCurrentRow < KI_CHUNK_LOSS_NUM_OF_SHARD_ROWS + 1; ++liCurrentRow)
         {
-            mv2VertexPos[liRow][liColumn].x = lfX;
-            mv2VertexPos[liRow][liColumn].y =
-                KV4_BOOSTBAR_RECT.GetY().GetFloat() + static_cast<f32>(liRow) * lfRowStep;
-            mv2VertexTex[liRow][liColumn].x = lfU;
-            mv2VertexTex[liRow][liColumn].y = static_cast<f32>(liRow) * 0.25f;
+            f32 lfCurrentY = lv4OriginalChunkRect[1] + liCurrentRow * lfShardHeight;
+            f32 lfCurrentV = liCurrentRow * KF_SHARED_HEIGHT_PROP;
+
+            mv2VertexPos[liCurrentRow][liCurrentCol].Set(lfCurrentX, lfCurrentY);
+            mv2VertexTex[liCurrentRow][liCurrentCol].Set(lfCurrentU, lfCurrentV);
         }
     }
 }
@@ -1351,47 +1433,45 @@ void BoostBarRenderer::CalculateShardVertices()
 // the bar rect with one billboard per lfProportion-wide cell -- each cell-centred, full bar
 // height, animation frame time*30 -- clip the run to the rect with the WHITE texture ({0,0,1,1}
 // mask UVs == an opaque rectangular clip), submit through the given billboard renderer, pop.
-void BoostBarRenderer::RenderBillboardBar(const Vector4& lv4Rect, f32 lfProportion,
+void BoostBarRenderer::RenderBillboardBar(const Vector4& lv4Rect, f32 lfXSize,
                                           const Vector4& lv4Colour,
                                           CgsGui::BillboardRenderer* lpBillboardRenderer,
-                                          f32 lfTime)
+                                          f32 lfTimeNow)
 {
-    Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    if (lpRenderBuffer == 0)
-        return;
+    using namespace rw::math::vpu;   // DWARF cpp:1656
 
-    maBillboards.Clear();   // the guest's direct count=0 store
+    ::Vector2 lv2Size(lfXSize, static_cast<f32>(lv4Rect.GetW() - lv4Rect.GetY()));   // cpp:1658
 
-    const f32 lfHeight = lv4Rect.GetW().GetFloat() - lv4Rect.GetY().GetFloat();
+    maBillboards.Clear();
 
-    CgsGui::BillboardInfo lSeed;
-    lSeed.mv2Pos.mV.v[2] = lSeed.mv2Pos.mV.v[3] = 0.0f;
-    lSeed.mv2Size.mV.v[2] = lSeed.mv2Size.mV.v[3] = 0.0f;
-    lSeed.mv2Pos.mV.v[0]         = lv4Rect.GetX().GetFloat() + lfProportion * 0.5f;
-    lSeed.mv2Pos.mV.v[1]         = lv4Rect.GetY().GetFloat() + lfHeight * 0.5f;
-    lSeed.mfRotation     = 0.0f;
-    lSeed.mv2Size.mV.v[0]        = lfProportion;
-    lSeed.mv2Size.mV.v[1]        = lfHeight;
-    lSeed.mcDiffuse.m_rgba      = PackBillboardDiffuse(lv4Colour);
-    lSeed.miTextureFrame = static_cast<s32>(lfTime * 30.0f);
-    maBillboards.Append(lSeed);
+    CgsGui::BillboardInfo lBillboard;   // cpp:1662
+    lBillboard.Construct();
 
-    // One more cell per whole lfProportion of bar width, each a copy of the previous shifted
-    // one cell right (the guest's GetItem(i)/Append copy loop).
-    const s32 liCells = static_cast<s32>((lv4Rect.GetZ().GetFloat() - lv4Rect.GetX().GetFloat()) / lfProportion);
-    for (s32 liCell = 0; liCell < liCells; ++liCell)
+    lBillboard.mv2Pos         = ::Vector2(lv4Rect.GetX() + lv2Size.GetX() * 0.5f, lv4Rect.GetY() + lv2Size.GetY() * 0.5f);
+    lBillboard.mv2Size        = lv2Size;
+    lBillboard.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f);   // 0x82004F5C
+    lBillboard.mfRotation     = 0.0f;
+    lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(lv4Colour);
+    maBillboards.Append(lBillboard);
+
+    // Each further billboard is the previous one moved right by one width.
+    f32 lfBarWidth    = lv4Rect.GetZ() - lv4Rect.GetX();                 // cpp:1672
+    s32 liRepeatCount = static_cast<s32>(lfBarWidth / lfXSize) + 1;      // cpp:1673
+    for (s32 i = 1; i < liRepeatCount; ++i)
     {
-        CgsGui::BillboardInfo lNext = maBillboards.GetItem(static_cast<u32>(liCell));
-        lNext.mv2Pos.mV.v[0] += lfProportion;
-        maBillboards.Append(lNext);
+        lBillboard.Construct();
+        lBillboard.mv2Pos         = maBillboards[i - 1].mv2Pos + ::Vector2(lv2Size.GetX(), 0.0f);
+        lBillboard.mv2Size        = maBillboards[i - 1].mv2Size;
+        lBillboard.miTextureFrame = maBillboards[i - 1].miTextureFrame;
+        lBillboard.mfRotation     = maBillboards[i - 1].mfRotation;
+        lBillboard.mcDiffuse      = maBillboards[i - 1].mcDiffuse;
+        maBillboards.Append(lBillboard);
     }
 
-    const Vector4 lv4MaskUVs( 0.0f, 0.0f, 1.0f, 1.0f );
-    BrnGui::SetMaskRect(lpRenderBuffer, mpWhiteTextureState, lv4Rect, lv4MaskUVs);
-
-    lpBillboardRenderer->Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                static_cast<s32>(maBillboards.GetLength()));
-    lpRenderBuffer->PopMask();
+    BrnGui::SetMaskRect(mpImRenderers->mpIm2dRenderBuffer, mpWhiteTextureState, lv4Rect,
+                        ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+    lpBillboardRenderer->Render(mpImRenderers->mpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+    mpImRenderers->mpIm2dRenderBuffer->PopMask();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1416,119 +1496,101 @@ void BoostBarRenderer::RenderBillboardBar(const Vector4& lv4Rect, f32 lfProporti
 //      caller colour's ALPHA spliced in (the gSwizzleStoreConstants[15] vperm == "copy b.w
 //      into a.w": {1,1,1,fireColour.w}). Same mask strip as pass 1.
 // ---------------------------------------------------------------------------------------------
-void BoostBarRenderer::RenderFire(const Vector4& lv4Rect, const Vector4& lv4Colour,
+void BoostBarRenderer::RenderFire(const Vector4& lv4FireRect, const Vector4& lv4FireColour,
                                   f32 lfTimeNow)
 {
-    Im2dCommandBuffer* lpRenderBuffer = ResolveBoostBarBuffer(mpImRenderers);
-    if (lpRenderBuffer == 0)
-        return;
+    using namespace rw::math::vpu;   // DWARF cpp:1478
 
-    const f32 lfBarHeight = lv4Rect.GetW().GetFloat() - lv4Rect.GetY().GetFloat();
-    const f32 lfBarWidth  = lv4Rect.GetZ().GetFloat() - lv4Rect.GetX().GetFloat();
+    CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = mpImRenderers->mpIm2dRenderBuffer;   // cpp:1480
 
-    const f32 lfBodySizeY  = lfBarHeight * KF_FIRE_BODY_Y_SCALE;
-    const f32 lfBodyX0     = lv4Rect.GetX().GetFloat() + KF_FIRE_BODY_X_SIZE * 0.5f + KF_FIRE_BODY_X_OFFSET;
-    const f32 lfBodyY      = (lv4Rect.GetY().GetFloat() + lv4Rect.GetW().GetFloat()) * 0.5f + KF_FIRE_BODY_Y_OFFSET;
-    const f32 lfPitch      = KF_FIRE_BODY_X_SIZE * 0.80000001f;
-    const s32 liNumBillboards = static_cast<s32>(lfBarWidth / lfPitch) + 2;
+    CgsGui::BillboardInfo lBillboard;   // cpp:1482
 
-    // The pass-1/pass-3 mask strip: full height, ending at the fire's soft end.
-    const f32 lfMaskX = lv4Rect.GetZ().GetFloat() + KF_FIRE_BODY_ENDCAP_OFFSET + KF_FIRE_BODY_ENDCAP_FEATHER;
-    const Vector4 lv4BodyMaskRect( (lfMaskX - KF_FIRE_BODY_MASK_WIDTH).GetFloat(), 0.0f, lfMaskX, 1.0f );
-    const Vector4 lv4FullUVs( 0.0f, 0.0f, 1.0f, 1.0f );
+    ::Vector2 lv2BodySize(KF_FIRE_BODY_X_SIZE, (lv4FireRect.GetW() - lv4FireRect.GetY()) * KF_FIRE_BODY_Y_SCALE);   // cpp:1484
+    ::Vector2 lv2BodyPos(lv4FireRect.GetX() + lv2BodySize.GetX() * GetVecFloat_Half() + KF_FIRE_BODY_X_OFFSET,      // cpp:1485
+                         (lv4FireRect.GetW() + lv4FireRect.GetY()) * GetVecFloat_Half() + KF_FIRE_BODY_Y_OFFSET);
 
-    // ---- pass 1: the tiled fire body ---------------------------------------------------
+    f32 lfBarWidth    = lv4FireRect.GetZ() - lv4FireRect.GetX();                                                                   // cpp:1488
+    s32 liRepeatCount = static_cast<s32>(lfBarWidth / (static_cast<f32>(lv2BodySize.GetX()) * KF_FIRE_BODY_SPACING_PROP)) + 2;     // cpp:1489
+
+    // The fire body.
     maBillboards.Clear();
-    if (liNumBillboards > 0)
+    for (s32 i = 0; i < liRepeatCount; ++i)
     {
-        s32 liFrame = static_cast<s32>(lfTimeNow * 30.0f);
-        for (s32 liCell = 0; liCell < liNumBillboards; ++liCell)
-        {
-            CgsGui::BillboardInfo lInfo;
-            lInfo.mv2Pos.mV.v[2] = lInfo.mv2Pos.mV.v[3] = 0.0f;
-            lInfo.mv2Size.mV.v[2] = lInfo.mv2Size.mV.v[3] = 0.0f;
-            lInfo.mv2Pos.mV.v[0]         = lfBodyX0 + static_cast<f32>(liCell) * lfPitch;
-            lInfo.mv2Pos.mV.v[1]         = lfBodyY;
-            lInfo.mfRotation     = 0.0f;
-            lInfo.mv2Size.mV.v[0]        = KF_FIRE_BODY_X_SIZE;
-            lInfo.mv2Size.mV.v[1]        = lfBodySizeY;
-            lInfo.mcDiffuse.m_rgba      = PackBillboardDiffuse(lv4Colour);
-            lInfo.miTextureFrame = liFrame;
-            maBillboards.Append(lInfo);
-            liFrame += 7;
-        }
-    }
-    if (maBillboards.GetLength() != 0u)
-    {
-        BrnGui::SetMaskRect(lpRenderBuffer, mpMaskTextureState, lv4BodyMaskRect, lv4FullUVs);
-        mBillboardRenderer[1].Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                     static_cast<s32>(maBillboards.GetLength()));
-        lpRenderBuffer->PopMask();   // the PS3 spells this BrnGui::UnsetMaskRect (a PopMask wrapper)
+        lBillboard.Construct();
+        lBillboard.mv2Pos         = lv2BodyPos + ::Vector2(i * static_cast<f32>(lv2BodySize.GetX()) * KF_FIRE_BODY_SPACING_PROP, 0.0f);
+        lBillboard.mv2Size        = lv2BodySize;
+        lBillboard.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f) + i * 7;   // 0x82004F5C
+        lBillboard.mfRotation     = 0.0f;
+        lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(lv4FireColour);
+        maBillboards.Append(lBillboard);
     }
 
-    // ---- pass 2: the end cap (unconditional) -------------------------------------------
+    ::Vector4 lv4FireMaskRect;                                                          // cpp:1507
+    ::Vector2 smv2EndCapSize(KF_FIRE_BODY_ENDCAP_X_SIZE, lv2BodySize.GetY());             // cpp:1508
+
+    ::VecFloat lfFireMaskX = lv4FireRect.GetZ() + KF_FIRE_BODY_ENDCAP_OFFSET + KF_FIRE_BODY_ENDCAP_FEATHER;   // cpp:1510
+    lv4FireMaskRect.Set(lfFireMaskX - KF_FIRE_BODY_MASK_WIDTH, GetVecFloat_Zero(), lfFireMaskX, GetVecFloat_One());
+
+    if (maBillboards.GetLength() > 0)
+    {
+        BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4FireMaskRect,
+                            ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+        mBillboardRenderer[1].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+        lpIm2dRenderBuffer->PopMask();
+    }
+
+    // The end cap.
     maBillboards.Clear();
+    lBillboard.Construct();
+    lBillboard.mv2Pos         = ::Vector2(lv4FireRect.GetZ() + KF_FIRE_BODY_ENDCAP_OFFSET, lv2BodyPos.GetY());
+    lBillboard.mv2Size        = smv2EndCapSize;
+    lBillboard.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f);
+    lBillboard.mfRotation     = 0.0f;
+    lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(lv4FireColour);
+    maBillboards.Append(lBillboard);
+
+    ::Vector4 lv4EndCapRect(lv4FireRect.GetX(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One());   // cpp:1537
+    BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4EndCapRect,
+                        ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+    mBillboardRenderer[3].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+    lpIm2dRenderBuffer->PopMask();
+
+    // The overlay, in the overlay colour with the fire's alpha.
+    ::Vector4 v4OverlayColour = KV4_OVERLAY_COLOUR;   // cpp:1548
+    v4OverlayColour[3] = lv4FireColour[3];
+
+    static const f32 sfOverlayYscale  = 0.7f;      // cpp:1550, 0x8205743C
+    static const f32 sfOverlayXsize   = 0.1f;      // cpp:1551, 0x82004014
+    f32 sfOverlayFps                  = 30.0f;     // cpp:1553
+    static const f32 sfOverlayYoffset = 0.005f;    // cpp:1555, 0x82057438
+    static const f32 sfOverlaySpacing = 1.0f;      // cpp:1556
+    if (mGuiEventBoostInfo.mbIsBoosting)
     {
-        CgsGui::BillboardInfo lInfo;
-            lInfo.mv2Pos.mV.v[2] = lInfo.mv2Pos.mV.v[3] = 0.0f;
-            lInfo.mv2Size.mV.v[2] = lInfo.mv2Size.mV.v[3] = 0.0f;
-        lInfo.mv2Pos.mV.v[0]         = lv4Rect.GetZ().GetFloat() + KF_FIRE_BODY_ENDCAP_OFFSET;
-        lInfo.mv2Pos.mV.v[1]         = lfBodyY;
-        lInfo.mfRotation     = 0.0f;
-        lInfo.mv2Size.mV.v[0]        = KF_FIRE_BODY_ENDCAP_X_SIZE;
-        lInfo.mv2Size.mV.v[1]        = lfBodySizeY;
-        lInfo.mcDiffuse.m_rgba      = PackBillboardDiffuse(lv4Colour);
-        lInfo.miTextureFrame = static_cast<s32>(lfTimeNow * 30.0f);
-        maBillboards.Append(lInfo);
-    }
-    {
-        const Vector4 lv4EndCapMaskRect( lv4Rect.GetX().GetFloat(), 0.0f, 1.0f, 1.0f );
-        BrnGui::SetMaskRect(lpRenderBuffer, mpWhiteTextureState, lv4EndCapMaskRect, lv4FullUVs);
-        mBillboardRenderer[3].Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                     static_cast<s32>(maBillboards.GetLength()));
-        lpRenderBuffer->PopMask();
+        sfOverlayFps = 45.0f;   // 0x82009B80
     }
 
-    // ---- pass 3: the additive fire overlay ---------------------------------------------
-    // {1, 1, 1, fireColour.w} -- the overlay colour with the caller's alpha spliced in.
-    Vector4 lv4OverlayColour = KV4_OVERLAY_COLOUR;
-    lv4OverlayColour.SetW(lv4Colour.GetW().GetFloat());
-
-    const f32 lfOverlayFps = (mGuiEventBoostInfo.mbIsBoosting) ? 45.0f : 30.0f;
-
-    // The console's function-local static (X360 0x82FB3750 + its 0x82FB3760 guard):
-    // one-time-initialised from the FIRST call's rect height.
-    struct OverlaySize { f32 x; f32 y; };
-    static const OverlaySize smv2OverlaySize = { 0.1f, (lv4Rect.GetW().GetFloat() - lv4Rect.GetY().GetFloat()) * 0.69999999f };
+    // ARTIST keeps the size in a guarded static (value 0x82FB3750, flag 0x82FB3760): the first call's rect fixes it.
+    static ::Vector2 smv2OverlaySize(sfOverlayXsize, static_cast<f32>(lv4FireRect[3] - lv4FireRect[1]) * sfOverlayYscale);   // cpp:1563
+    ::Vector2 lv2OverlayPos(lv4FireRect[0] + smv2OverlaySize[0] * 0.5f, lv2BodyPos.GetY() + sfOverlayYoffset);              // cpp:1564
 
     maBillboards.Clear();
-    if (liNumBillboards > 0)
+    for (s32 i = 0; i < liRepeatCount; ++i)
     {
-        const u32 luDiffuse       = PackBillboardDiffuse(lv4OverlayColour);
-        const s32 liOverlayFrame  = static_cast<s32>(lfOverlayFps * lfTimeNow);
-        const f32 lfOverlayX0     = lv4Rect.GetX().GetFloat() + smv2OverlaySize.x * 0.5f;
-        const f32 lfOverlayY      = lfBodyY + 0.004999999888f;
-        for (s32 liCell = 0; liCell < liNumBillboards; ++liCell)
-        {
-            CgsGui::BillboardInfo lInfo;
-            lInfo.mv2Pos.mV.v[2] = lInfo.mv2Pos.mV.v[3] = 0.0f;
-            lInfo.mv2Size.mV.v[2] = lInfo.mv2Size.mV.v[3] = 0.0f;
-            lInfo.mv2Pos.mV.v[0]         = lfOverlayX0 + static_cast<f32>(liCell) * smv2OverlaySize.x;
-            lInfo.mv2Pos.mV.v[1]         = lfOverlayY;
-            lInfo.mfRotation     = 0.0f;
-            lInfo.mv2Size.mV.v[0]        = smv2OverlaySize.x;
-            lInfo.mv2Size.mV.v[1]        = smv2OverlaySize.y;
-            lInfo.mcDiffuse.m_rgba      = luDiffuse;
-            lInfo.miTextureFrame = liOverlayFrame;
-            maBillboards.Append(lInfo);
-        }
+        lBillboard.Construct();
+        lBillboard.mv2Pos         = lv2OverlayPos + ::Vector2(i * static_cast<f32>(smv2OverlaySize.GetX()) * sfOverlaySpacing, 0.0f);
+        lBillboard.mv2Size        = smv2OverlaySize;
+        lBillboard.miTextureFrame = static_cast<s32>(sfOverlayFps * lfTimeNow);
+        lBillboard.mfRotation     = 0.0f;
+        lBillboard.mcDiffuse      = CgsGui::ParticleSystem2d::GetRGBA(v4OverlayColour);
+        maBillboards.Append(lBillboard);
     }
-    if (maBillboards.GetLength() != 0u)
+
+    if (maBillboards.GetLength() > 0)
     {
-        BrnGui::SetMaskRect(lpRenderBuffer, mpMaskTextureState, lv4BodyMaskRect, lv4FullUVs);
-        mBillboardRenderer[2].Render(lpRenderBuffer, &maBillboards.GetItem(0u),
-                                     static_cast<s32>(maBillboards.GetLength()));
-        lpRenderBuffer->PopMask();
+        BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4FireMaskRect,
+                            ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
+        mBillboardRenderer[2].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
+        lpIm2dRenderBuffer->PopMask();
     }
 }
 
@@ -1664,50 +1726,63 @@ void BoostBarRenderer::RenderShatteredBar(const rw::math::fpu::Vector4Template<f
 // its rightmost 0.05 to the flame strip (and the tiling clip is the strip's own multiplier-mask
 // push); without one the whole rect draws under the MASK texture stretched once. Ends with the
 // balancing PopMask either way.
-void BoostBarRenderer::SetBackground(Im2dCommandBuffer* lpRenderBuffer, Vector4 lv4Rect,
-                                     f32 lfAlpha, f32 lfTimeNow)
+void BoostBarRenderer::SetBackground(Im2dCommandBuffer* lpIm2dRenderBuffer, Vector4 lv4BackgroundRect,
+                                     f32 lfBaseAlpha, f32 lfTimeNow)
 {
-    DetermineBoostBarMultiplier();   // X360-inlined; keys on status==AGGRESSION + mfMaxBoost 40/70
+    using namespace rw::math::vpu;
 
-    Vector4 lv4BackgroundRect = lv4Rect;
-    const bool lbMultiplierFlame = (meBoostBarStatus == E_STATUS_AGGRESSION_BOOST &&
-                                    meBoostBarMultiplier != E_MULTIPLIER_1X);
-    if (lbMultiplierFlame)
+    DetermineBoostBarMultiplier();
+
+    ::Vector4 lv4NormalBackgroundRect = lv4BackgroundRect;   // cpp:2207
+    if (meBoostBarStatus == E_STATUS_AGGRESSION_BOOST && meBoostBarMultiplier != E_MULTIPLIER_1X)
     {
-        // Shrink the background's right edge by the multiplier flame strip's width.
-        lv4BackgroundRect.SetZ(lv4Rect.GetZ().GetFloat() - KF_BACKGROUND_TILE_WIDTH);
+        // The multiplier strip takes the last tile.
+        lv4NormalBackgroundRect.SetZ(lv4BackgroundRect.GetZ() - KF_BACKGROUND_TILE_WIDTH);
     }
     else
     {
-        const Vector4 lv4MaskUVs( 0.0f, 0.0f, 1.0f, 1.0f );
-        BrnGui::SetMaskRect(lpRenderBuffer, mpMaskTextureState, lv4Rect, lv4MaskUVs);
+        BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMaskTextureState, lv4NormalBackgroundRect,
+                            ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
     }
 
-    const Vector4 lv4Colour( 1.0f, 1.0f, 1.0f, lfAlpha );
-    RenderBillboardBar(lv4BackgroundRect, KF_BACKGROUND_TILE_WIDTH, lv4Colour,
-                       &mBillboardRenderer[0], lfTimeNow);
+    ::Vector4 lv4BarColour(GetVecFloat_One());   // cpp:2221
+    lv4BarColour.SetW(lfBaseAlpha);
+    RenderBillboardBar(lv4NormalBackgroundRect, KF_BACKGROUND_TILE_WIDTH, lv4BarColour, &mBillboardRenderer[0], lfTimeNow);
 
-    if (lbMultiplierFlame)
+    if (meBoostBarStatus == E_STATUS_AGGRESSION_BOOST && meBoostBarMultiplier != E_MULTIPLIER_1X)
     {
-        // The multiplier flame strip: the 0.05 between the shrunk background edge and the bar's
-        // right edge, masked by the multiplier texture's own mask frame (2x = left column of
-        // the 2x2 atlas's bottom row, 3x = right), tiled by the background renderer, then the
-        // numeral quad from the atlas's image row with the {0,0,0,alpha} colour the guest
-        // splices out of the background colour vector.
-        const bool lb2X = (meBoostBarMultiplier == E_MULTIPLIER_2X);
-        const Vector4 lv4MultiplierRect( lv4BackgroundRect.GetZ().GetFloat(), lv4Rect.GetY().GetFloat(), lv4Rect.GetZ().GetFloat(), lv4Rect.GetW().GetFloat() );
-        BrnGui::SetMaskRect(lpRenderBuffer, mpMultiplierTextureState, lv4MultiplierRect,
-                            lb2X ? KV4_MULTIPLIER_2X_MASK_UV : KV4_MULTIPLIER_3X_MASK_UV);
-        RenderBillboardBar(lv4MultiplierRect, KF_BACKGROUND_TILE_WIDTH, lv4Colour,
-                           &mBillboardRenderer[0], lfTimeNow);
+        // cpp:2230 (DWARF Vector4<VectorAxisZ, VectorAxisY, VectorAxisZ, VectorAxisW>).
+        ::Vector4 lv4MultiplierRect(lv4NormalBackgroundRect.GetZ(), lv4BackgroundRect.GetY(), lv4BackgroundRect.GetZ(), lv4BackgroundRect.GetW());
 
-        const Vector4 lv4QuadColour( 0.0f, 0.0f, 0.0f, lfAlpha );
-        RenderQuad(lv4MultiplierRect, lv4QuadColour, mpMultiplierTextureState,
-                   CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,   // X360 dword_83010F20
-                   lb2X ? KV4_MULTIPLIER_2X_IMAGE_UV : KV4_MULTIPLIER_3X_IMAGE_UV);
+        ::Vector4 lv4UvPosition;   // cpp:2232
+        if (meBoostBarMultiplier == E_MULTIPLIER_2X)
+        {
+            lv4UvPosition = KV4_MULTIPLIER_2X_MASK_UV;
+        }
+        else
+        {
+            lv4UvPosition = KV4_MULTIPLIER_3X_MASK_UV;
+        }
+        BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpMultiplierTextureState, lv4MultiplierRect, lv4UvPosition);
+
+        RenderBillboardBar(lv4MultiplierRect, KF_BACKGROUND_TILE_WIDTH, lv4BarColour, &mBillboardRenderer[0], lfTimeNow);
+
+        ::Vector4 lv4Colour(GetVecFloat_Zero());   // cpp:2250
+        lv4Colour.SetW(lv4BarColour.GetW());
+
+        if (meBoostBarMultiplier == E_MULTIPLIER_2X)
+        {
+            lv4UvPosition = KV4_MULTIPLIER_2X_IMAGE_UV;
+        }
+        else
+        {
+            lv4UvPosition = KV4_MULTIPLIER_3X_IMAGE_UV;
+        }
+        RenderQuad(lv4MultiplierRect, lv4Colour, mpMultiplierTextureState,
+                   CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard, lv4UvPosition);   // ARTIST 0x83010F20
     }
 
-    lpRenderBuffer->PopMask();
+    lpIm2dRenderBuffer->PopMask();
 }
 
 // ---------------------------------------------------------------------------------------------

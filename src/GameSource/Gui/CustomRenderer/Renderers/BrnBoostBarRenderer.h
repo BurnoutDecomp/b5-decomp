@@ -247,11 +247,36 @@ namespace BrnGui
         static const VecFloat KF_FIRE_BODY_ENDCAP_FEATHER;     // 0.02
         static const VecFloat KF_DANGER_END_GLOW_WIDTH;        // 0.1
         static const VecFloat KF_AGRESSION_BOOST_TRANSPARENCY; // 0.75 (DWARF's own spelling)
-        static const f32 KF_BOOSTING_GLOW_INTENSITY;      // 0.3 (X360 rodata 0x82054EE4)
-        static const f32 KF_CHUNK_LOSS_FADEOUT_THRESHOLD; // 0.75 (DWARF BrnBoostBarRenderer.cpp:45; ARTIST 0x82004018)
-        static const f32 KF_SHAKE_X;                      // 0.003 (RenderComponent's boosting jitter)
-        static const f32 KF_SHAKE_Y;                      // 0.005
-        static const f32 KF_BACKGROUND_TILE_WIDTH;        // 0.05 (the background cell / multiplier strip width)
+        // The plain float32_t class constants (DWARF BrnBoostBarRenderer.h:255..:343), defined in the .cpp in DWARF's order.
+        static const f32 KF_CHUNK_TRIGGER_AMOUNT;
+        static const f32 KF_CHUNK_GAIN_TRANSITION_TIME;
+        static const f32 KF_CHUNK_LOSS_DELAY;
+        static const f32 KF_CHUNK_LOSS_TRANSITION_TIME;
+        static const f32 KF_CHUNK_LOSS_TEARING_TIME;
+        static const f32 KF_CHUNK_LOSS_FADEOUT_THRESHOLD;
+        static const f32 KF_CHUNK_LOSS_GRAVITY;
+        static const f32 KF_CHUNK_LOSS_SHARD_VEL_X_MIN;
+        static const f32 KF_CHUNK_LOSS_SHARD_VEL_X_MAX;
+        static const f32 KF_CHUNK_LOSS_SHARD_VEL_Y_MIN;
+        static const f32 KF_CHUNK_LOSS_SHARD_VEL_Y_MAX;
+        static const f32 KF_CHUNK_LOSS_SHARD_ROT_MIN;
+        static const f32 KF_CHUNK_LOSS_SHARD_ROT_MAX;
+        static const f32 KF_CHUNK_LOSS_SHARD_CENTRE_OFFSET;
+        static const f32 KF_SHARED_WIDTH_PROP;
+        static const f32 KF_SHARED_HEIGHT_PROP;
+        static const f32 KF_VISIBILITY_FADEOUT_TIME;
+        static const f32 KF_SHAKE_X;
+        static const f32 KF_SHAKE_Y;
+        static const f32 KF_CHUNK_GAIN_SHAKE_TIME;
+        static const f32 KF_CHUNK_GAIN_SHAKE_AMPLITUDE;
+        static const f32 KF_BACKGROUND_TILE_WIDTH;
+        static const f32 KF_BOOSTING_GLOW_INTENSITY;
+        static const f32 KF_FIREBALL_FRAMERATE;
+        static const f32 KF_FIRE_BODY_SPACING_PROP;
+        static const f32 KF_TRANSISTION_CAM_STOP_TIME;
+        static const f32 KF_BOOST_2X_THRESHOLD;
+        static const f32 KF_BOOST_3X_THRESHOLD;
+        static const f32 KF_BOOST_ADDITION_HACK;
         static const Vector4 KV4_GLOW_COLOUR;             // {0.2, 0.2, 0.2, 1}
         static const Vector4 KV4_OVERLAY_COLOUR;          // {1, 1, 1, 1}
         static const Vector4 KV4_FIREBALL_COLOUR;         // {1, 1, 1, 1}

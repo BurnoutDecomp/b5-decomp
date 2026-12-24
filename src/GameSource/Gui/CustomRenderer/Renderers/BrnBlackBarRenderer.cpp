@@ -11,6 +11,8 @@
 
 namespace BrnGui
 {
+    CgsGraphics::RGBA BlackBarRenderer::K_BLACK_BAR_COLOUR = rw::RGBA(0, 0, 0, 255);   // 0x82F25BAC (0xFF000000)
+
     // Construct @0x82446E68; base owns mbRenderEnabled (guest +4).
     void BlackBarRenderer::Construct()
     {
@@ -57,16 +59,17 @@ namespace BrnGui
         CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = lpRendererSet->mpIm2dRenderBuffer;   // DWARF cpp:159
         CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                               // DWARF cpp:160
 
-        // One colour word through RGBA8(const RGBA &), opaque black, stored into the four vertices. ARTIST reads it from
-        // the .data colour 0x82F25BAC (0xFF000000; lwz/lhz/lbz at 0x8245CAB0..0x8245CAD0), whose name neither the DWARF
-        // nor LegacySrc gives: an unnamed temporary until the name is found (review bmFull17 C reverted an invented global)
-        // (the stores at ARTIST 0x8245CB0C..0x8245CB18). The strip is (0,0) (0,h) (1,0) (1,h) with
+        // One colour word through RGBA8(const RGBA &), stored into the four vertices: ARTIST reads K_BLACK_BAR_COLOUR
+        // (lwz / lhz / lbz at 0x8245CAB0..0x8245CAD0) and stores it at 0x8245CB0C..0x8245CB18. The strip is (0,0) (0,h) (1,0) (1,h) with
         // the matching 0/1 UVs (0x8245CAD4..0x8245CB00 and 0x8245CBA4..0x8245CBC4).
         lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
         lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
         lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
         lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
-        lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour = rw::RGBA(0, 0, 0, 255);
+        lVertexList[0].mv4Colour = K_BLACK_BAR_COLOUR;
+        lVertexList[1].mv4Colour = K_BLACK_BAR_COLOUR;
+        lVertexList[2].mv4Colour = K_BLACK_BAR_COLOUR;
+        lVertexList[3].mv4Colour = K_BLACK_BAR_COLOUR;
 
         CGS_ASSERT_AT(lpIm2dRenderBuffer != 0, "lpIm2dRenderBuffer", CGS_ARTIST_FILE, 179);
 

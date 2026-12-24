@@ -41,30 +41,27 @@ template <typename T>
 class Interpolator
 {
 public:
-    // The -FLT_MAX sentinel an unset time key holds.
-    static const f32 KF_UnsetSentinel; // = -3.4028235e38f
-
     // h:47 -- both time keys unset; the value pair is left as it is. ARTIST's BoostBarRenderer constructor
     // (0x827DF4F0, which inlines this DWARF-listed default constructor for each of its five interpolators)
     // stores only the -FLT_MAX sentinel into the two time keys of each one.
     Interpolator()
-        : mfStartTime(KF_UnsetSentinel)
-        , mfEndTime(KF_UnsetSentinel)
+        : mfStartTime(-FLT_MAX)
+        , mfEndTime(-FLT_MAX)
     {
     }
 
     // h:54 -- forget the segment (both time keys back to the sentinel).
     void Invalidate()
     {
-        mfStartTime = KF_UnsetSentinel;
-        mfEndTime   = KF_UnsetSentinel;
+        mfStartTime = -FLT_MAX;
+        mfEndTime   = -FLT_MAX;
     }
 
     // h:60 -- true only when BOTH time keys are set (the X360 @0x82448898 head reads the
     // +8/+0xC TIME pair against the sentinel).
     bool IsValid() const
     {
-        return mfStartTime != KF_UnsetSentinel && mfEndTime != KF_UnsetSentinel;
+        return mfStartTime != -FLT_MAX && mfEndTime != -FLT_MAX;
     }
 
     // h:65 -- a keyed segment that has not finished at lfTime.
@@ -94,14 +91,14 @@ public:
     // h:100 / X360 @0x82448898 -- assert the segment is keyed, then the clamped lerp. DWARF lists one local, lfProp
     // (BrnBoostBarRenderer.h:104). ARTIST clamps lfProp with the fsel pair of rw::math::fpu::Clamp (0x82448944..0x82448958) and blends with the VMX
     // Lerp(start, end, lfProp) (vsubfp 0x8244893C, vmaddfp 0x82448968), then reads lane 0 back (stvx 0x8244896C, lfs 0x82448970).
-    // Measured 69.0 -> 86.9 against the scalar spelling; the remaining difference is the vector register numbering (c52 family).
+    // The three floats convert at the call.
     T GetCurrentValue(f32 lfTime) const
     {
         CGS_ASSERT_AT(IsValid(), "IsValid()", CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H, 102);
 
         f32 lfProp = (lfTime - mfStartTime) / (mfEndTime - mfStartTime);   // DWARF BrnBoostBarRenderer.h:104
         lfProp = rw::math::fpu::Clamp<float>(lfProp, 0.0f, 1.0f);
-        return rw::math::vpu::Lerp(rw::math::vpu::VecFloat(mStartValue), rw::math::vpu::VecFloat(mEndValue), rw::math::vpu::VecFloat(lfProp));
+        return rw::math::vpu::Lerp(mStartValue, mEndValue, lfProp);
     }
 
     // DWARF member order (the @0x82448898 asm offsets).
@@ -110,9 +107,6 @@ public:
     f32 mfStartTime;  // @+0x8
     f32 mfEndTime;    // @+0xC
 };
-
-template <typename T>
-const f32 Interpolator<T>::KF_UnsetSentinel = -FLT_MAX;
 
 // DWARF BrnBoostBarRenderer.h:117. A rate-driven value: SetDelta keys a per-second rate at a
 // time, GetCurrentValue advances the value by rate * elapsed and clamps it into [min, max].

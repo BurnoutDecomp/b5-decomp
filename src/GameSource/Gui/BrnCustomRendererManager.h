@@ -61,6 +61,7 @@ namespace CgsGraphics
 {
     struct Basic2dColouredTexturedVertex;
     template <typename V> struct ImRenderBuffer;
+    struct Im2dRenderBuffer;
 }
 
 // ⭐ The shared base CgsGui::CustomRendererManager USED TO BE DECLARED HERE, FLAG'd
@@ -198,7 +199,7 @@ private:
 // (The PS3 export also names the paired pop as BrnGui::UnsetMaskRect -- a plain PopMask wrapper
 // the X360 build ICF-folds onto Im2dRenderBuffer::PopMask itself, so no separate symbol here.)
 // ---------------------------------------------------------------------------------------------
-void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpRenderBuffer,
+void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
                  const renderengine::TextureState* lpTextureState,
                  const rw::math::vpu::Vector4& lrv4Rect,
                  const rw::math::vpu::Vector4& lrv4MaskUVs);

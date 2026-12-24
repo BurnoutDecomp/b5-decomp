@@ -806,44 +806,38 @@ namespace
 }
 
 // ARTIST82450BE0.
-void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpRenderBuffer,
+void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
                  const renderengine::TextureState* lpTextureState,
-                 const rw::math::vpu::Vector4& lrv4Rect,
-                 const rw::math::vpu::Vector4& lrv4MaskUVs)
+                 const rw::math::vpu::Vector4& lv4Rect,
+                 const rw::math::vpu::Vector4& lv4UVRect)
 {
-    CGS_ASSERT_STREAM_AT(gs33MaskAspectCorrectionMatrix.xAxis.mV.x != 0.0f || gs33MaskAspectCorrectionMatrix.xAxis.mV.y != 0.0f ||
-               gs33MaskAspectCorrectionMatrix.yAxis.mV.x != 0.0f || gs33MaskAspectCorrectionMatrix.yAxis.mV.y != 0.0f ||
-               gs33MaskAspectCorrectionMatrix.zAxis.mV.x != 0.0f || gs33MaskAspectCorrectionMatrix.zAxis.mV.y != 0.0f,
+    CGS_ASSERT_STREAM_AT(gs33MaskAspectCorrectionMatrix != rw::math::vpu::GetMatrix33_Zero(),
                "Mask Aspect Correction Matrix not initialised.", CGS_ARTIST_FILE, 889);
-    Vector2 lA, lB;
-    lA.mV = lrv4Rect.mV;
-    lA.mV.z = lA.mV.x; lA.mV.w = lA.mV.x;
-    lB.mV = lrv4Rect.mV;
-    lB.mV.x = lrv4Rect.GetZ().GetFloat(); lB.mV.y = lrv4Rect.GetW().GetFloat();
-    lB.mV.z = lrv4Rect.GetX().GetFloat(); lB.mV.w = lB.mV.z;
-    lA = MapTransform::Transform(lA, MapTransform::GetNormalisedSpace(), gs33MaskSpace);
-    lB = MapTransform::Transform(lB, MapTransform::GetNormalisedSpace(), gs33MaskSpace);
-    // 82450D78..E70 keeps corner A and chooses the second corner's X/Y
-    // independently. Ordered comparisons fall back to A on unordered inputs.
-    lB.mV.x = lB.mV.x > lA.mV.x ? lB.mV.x : lA.mV.x;
-    lB.mV.y = lA.mV.y > lB.mV.y ? lB.mV.y : lA.mV.y;
-    CgsGraphics::Basic2dColouredTexturedVertex laCorners[2];
-    laCorners[0].mv2Pos.x = lA.mV.x; laCorners[0].mv2Pos.y = lA.mV.y;
-    laCorners[1].mv2Pos.x = lB.mV.x; laCorners[1].mv2Pos.y = lB.mV.y;
-    laCorners[0].mv2Tex0UV.x = lrv4MaskUVs.GetX().GetFloat();
-    laCorners[0].mv2Tex0UV.y = lrv4MaskUVs.GetY().GetFloat();
-    laCorners[1].mv2Tex0UV.x = lrv4MaskUVs.GetZ().GetFloat();
-    laCorners[1].mv2Tex0UV.y = lrv4MaskUVs.GetW().GetFloat();
-    *reinterpret_cast<u32*>(&laCorners[0].mv4Colour) = 0xFFFFFFFFu;
-    *reinterpret_cast<u32*>(&laCorners[1].mv4Colour) = 0xFFFFFFFFu;
-    lpRenderBuffer->PushMask(lpTextureState, laCorners);
+
+    Vector2 lv2DeviceTopLeft     = MapTransform::Transform(Vector2(lv4Rect.GetX(), lv4Rect.GetY()), MapTransform::GetNormalisedSpace(), gs33MaskSpace);   // cpp:876
+    Vector2 lv2DeviceBottomRight = MapTransform::Transform(Vector2(lv4Rect.GetZ(), lv4Rect.GetW()), MapTransform::GetNormalisedSpace(), gs33MaskSpace);   // cpp:877
+
+    // ARTIST 0x82450D78..0x82450E10: each lane is chosen by reference (scalar.h's Max / Min).
+    lv2DeviceBottomRight.X() = rw::math::vpu::Max(lv2DeviceBottomRight.X(), lv2DeviceTopLeft.X());
+    lv2DeviceBottomRight.Y() = rw::math::vpu::Min(lv2DeviceBottomRight.Y(), lv2DeviceTopLeft.Y());
+
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[2];   // cpp:883
+
+    lVertexList[0].mv2Tex0UV.Set(lv4UVRect.GetX(), lv4UVRect.GetY());
+    lVertexList[1].mv2Tex0UV.Set(lv4UVRect.GetZ(), lv4UVRect.GetW());
+    lVertexList[0].mv2Pos.Set(lv2DeviceTopLeft.X(), lv2DeviceTopLeft.Y());
+    lVertexList[1].mv2Pos.Set(lv2DeviceBottomRight.X(), lv2DeviceBottomRight.Y());
+    lVertexList[0].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+    lVertexList[1].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+
+    lpIm2dRenderBuffer->PushMask(lpTextureState, lVertexList);
 }
 
 void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd,
                  const renderengine::TextureState* lpMaskTextureState,
                  const Vector4& lv4Rect, const Vector4& lv4MaskUv)
 {
-    SetMaskRect(&lrCmd, lpMaskTextureState, lv4Rect, lv4MaskUv);
+    SetMaskRect(static_cast<CgsGraphics::Im2dRenderBuffer*>(&lrCmd), lpMaskTextureState, lv4Rect, lv4MaskUv);
 }
 
 // ARTIST 0x82450A38: the unit square onto the (-1,1,1,-1) rect (lanes stored at 0x82450A5C..0x82450A74 from 0x820037C8 = -1.0f,

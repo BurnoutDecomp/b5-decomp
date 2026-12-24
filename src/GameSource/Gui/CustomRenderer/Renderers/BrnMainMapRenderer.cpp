@@ -61,7 +61,7 @@ namespace BrnGui
 // (X360 @0x82450BE0 -- the POINTER overload, which is the one @0x82460130 calls; the same
 // call BrnCrashNavIconRenderer_wK_01.cpp reaches through its own local declaration).
 // ---------------------------------------------------------------------------
-void SetMaskRect(CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpRenderBuffer,
+void SetMaskRect(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer,
                  const renderengine::TextureState* lpTextureState,
                  const rw::math::vpu::Vector4& lrv4Rect,
                  const rw::math::vpu::Vector4& lrv4MaskUVs);
@@ -819,7 +819,7 @@ void MainMapRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
     // those were calibrated against the boost-bar and sat-nav masks (see the hud-H3b note on
     // the two mask-asset conventions at that opcode) and must not be changed blind.
     // (That NEXT STEP is what finally closed it -- the dump, not the reasoning.)
-    SetMaskRect(lpRenderBuffer, lpMaskTextureState,
+    SetMaskRect(lpRendererSet->mpIm2dRenderBuffer, lpMaskTextureState,
                 mRenderMainMapEvent.mv4ViewRect, MakeV4(0.0f, 0.0f, 1.0f, 1.0f));
 
     // (6) the background, under everything.

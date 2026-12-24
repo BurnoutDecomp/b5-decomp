@@ -56,7 +56,6 @@ namespace
     // The calibration texture request constants (X360 immediates at the Update site).
     const s32   KI_ACQUIRE_EVENT_ID  = 595017;   // 0x91449
     const s32   KI_TEXTURE_POOL_ID   = 9;
-    const char* KPC_TEXTURE_NAME     = "brncrashnavcolourcalibrate_0.tif";
 
     // CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE (the cpp:137 assert names it; the
     // pool-module request/response tag).
@@ -121,7 +120,7 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
     case E_COLOURCALIBRATIONSCREENSTATE_PREPARE_TO_SHOW:
         // Request the calibration texture from the resource pools.
         lpGDMInput->GetRequestInterface()->AcquireResource(
-            &mReceiverQueue, KI_ACQUIRE_EVENT_ID, KI_TEXTURE_POOL_ID, KPC_TEXTURE_NAME);
+            &mReceiverQueue, KI_ACQUIRE_EVENT_ID, KI_TEXTURE_POOL_ID, "brncrashnavcolourcalibrate_0.tif");   // 0x820588E4
         meState = E_COLOURCALIBRATIONSCREENSTATE_ACQUIRINGTEXTURERESOURCE;
         break;
 
@@ -175,8 +174,8 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
         lTextureStateParameters.mbUnidentified44      = 1;
         lTextureStateParameters.mpTexture       = lpColourCalibrationTexture;
 
-        rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lTextureStateParameters);
-        mTextureStateResource = lpAllocator->DoAllocate(lDescriptor, 0);
+        mTextureStateResource = lpAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParameters), 0);
 
         mpTextureState = renderengine::TextureState::Initialize(mTextureStateResource,
                                                                 lTextureStateParameters);

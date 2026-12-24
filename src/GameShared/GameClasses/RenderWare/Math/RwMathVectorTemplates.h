@@ -163,6 +163,10 @@ public:
     Type Z() const { return mZ; }
     Type W() const { return mW; }
 
+    // DWARF vector4.h:141 / :142 -- the lane by index.
+    Type& operator[](int liIndex) { return (&mX)[liIndex]; }
+    const Type& operator[](int liIndex) const { return (&mX)[liIndex]; }
+
 private:
     Type mX;
     Type mY;
