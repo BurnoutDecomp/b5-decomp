@@ -18,7 +18,6 @@ public:
         , muMinSize(uMinSize)
     {
     }
-    virtual ~CMassiveAdObjectModel();
 
     int GetBestImpression(CMassiveListNode* pSubscriberNode, MAD_Impression* pBest) ;
 

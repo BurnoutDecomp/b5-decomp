@@ -428,9 +428,9 @@ public:
     // clears the .data slot. Always returns 1.
     static int Shutdown();
 
-    // @ 0x82BD22E0. Returns GetTickCount() (a millisecond tick, zero-extended to
-    // the X360 DWORD return).
-    static unsigned int GetSystemTime();
+    // @ 0x82BD22E0. Returns GetTickCount(), a millisecond tick, zero-extended to
+    // 64 bits.
+    static unsigned long long GetSystemTime();  // clrldi r3 0x82BD22F0
 
     // Formats a 64-bit server timestamp (Unix milliseconds) as
     // "YYYY-MM-DD HH:MM:SS,mmm" via localtime64 into pcBuffer (capacity nCount);

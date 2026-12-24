@@ -14,7 +14,6 @@ class CMassiveAdObjectVideo : public CMassiveAdObject
 public:
     CMassiveAdObjectVideo(const char* pcName, int nInvElementID, unsigned short uMinSize, float fMinAngle,
                           float fMaxDistance, int nRotationType, CMassiveZoneManager* pZone);
-    virtual ~CMassiveAdObjectVideo();
 
     int GetBestImpression(CMassiveListNode* pSubscriberNode, MAD_Impression* pBest) ;
 

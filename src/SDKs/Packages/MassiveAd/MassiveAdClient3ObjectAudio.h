@@ -19,7 +19,6 @@ public:
         , mfMaxDistance(fMaxDistance)
     {
     }
-    virtual ~CMassiveAdObjectAudio();
 
     int GetBestImpression(CMassiveListNode* pSubscriberNode, MAD_Impression* pBest) ;
 

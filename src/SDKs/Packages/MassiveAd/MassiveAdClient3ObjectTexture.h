@@ -14,7 +14,6 @@ class CMassiveAdObjectTexture : public CMassiveAdObject
 public:
     CMassiveAdObjectTexture(const char* pcName, int nInvElementID, unsigned short uMinSize,
                             float fMinAngle, int nRotationType, CMassiveZoneManager* pZone);
-    virtual ~CMassiveAdObjectTexture();
 
     int GetBestImpression(CMassiveListNode* pSubscriberNode, MAD_Impression* pBest) ;
 

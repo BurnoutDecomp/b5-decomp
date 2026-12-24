@@ -16,8 +16,4 @@ CMassiveAdObjectVideo::CMassiveAdObjectVideo(const char* pcName, int nInvElement
 {
 }
 
-CMassiveAdObjectVideo::~CMassiveAdObjectVideo()
-{
-}
-
 } // namespace MassiveAdClient3

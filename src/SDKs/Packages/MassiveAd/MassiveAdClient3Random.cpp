@@ -113,7 +113,7 @@ void MassivePRNG(char* pacTokenBuffer)
 
     char lacToken[33];
     char lacTime[128];
-    unsigned char lacKey[176];
+    unsigned char lacKey[128];
 
     long long lnTime = CMassiveClientCore::Instance()->GetTime();
     CMassiveSystem::Instance()->GetServerTimeFormatted(lnTime, lacTime, sizeof(lacTime));

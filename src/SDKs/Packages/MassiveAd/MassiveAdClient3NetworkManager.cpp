@@ -319,13 +319,14 @@ void CNetworkManager::Shutdown()
 // ---------------------------------------------------------------------------
 int CNetworkManager::Connect()
 {
-    int lnAddress = GetServerAddressU32(mpCurrentRequest->GetServerIndex());
+    unsigned int lnAddress = GetServerAddressU32(mpCurrentRequest->GetServerIndex());
     unsigned short lnPort = GetServerPortU16(mpCurrentRequest->GetServerIndex());
 
-    if (!lnAddress)
+    if (!lnAddress)                                        // cmplwi 0x82BD1CD8
     {
-        CLog::Log(1, spNetworkManager->GetName(), "Server address is 0.0.0.0 for current request.");
-        CLog::Log(1, spNetworkManager->GetName(),
+        const char* lpcName = spNetworkManager->GetName(); // read once, r30, for both lines
+        CLog::Log(1, lpcName, "Server address is 0.0.0.0 for current request.");
+        CLog::Log(1, lpcName,
                    "DNS must have failed for current request or we have not Located Services yet. Cancelling it.");
         mpCurrentRequest->Error(2);
         mpCurrentRequest = 0;
@@ -335,22 +336,20 @@ int CNetworkManager::Connect()
     if (lnAddress == -1)                                   // cmpwi -1; DNS still resolving
         return 0;
 
-    int lacAddr[4];
-    lacAddr[0] = lnAddress;
-    char lacAddrStr[48];
-    MassiveInet_ntop(2, lacAddr, lacAddrStr, 16);
+    unsigned int lnNetAddress = lnAddress;                 // stw r29, 0x50(r1)
+    char lacAddrStr[16];
+    MassiveInet_ntop(2, &lnNetAddress, lacAddrStr, 16);
     CLog::Log(5, spNetworkManager->GetName(), "Connecting to %s on Port %d...", lacAddrStr, lnPort);
 
-    unsigned int lnConnectAddress =
-        static_cast<unsigned int>(GetServerAddressU32(mpCurrentRequest->GetServerIndex()));
-    if (!mSocket.Connect(lnConnectAddress, lnPort, gnSendBufferSize, gnReceiveBufferSize))
+    unsigned int lnConnectAddress = GetServerAddressU32(mpCurrentRequest->GetServerIndex());
+    if (mSocket.Connect(lnConnectAddress, lnPort, gnSendBufferSize, gnReceiveBufferSize))
     {
-        Disconnect();
-        return SetLastError(-800, gcEmptyRodata820046A7);
+        mnState = E_CONN_CONNECTING;                       // stw 1, 0x88
+        return 0;
     }
 
-    mnState = E_CONN_CONNECTING;                           // stw 1, 0x88
-    return 0;
+    Disconnect();
+    return SetLastError(-800, gcEmptyRodata820046A7);
 }
 
 // ---------------------------------------------------------------------------
@@ -434,32 +433,29 @@ int CNetworkManager::Receive()
 {
     std::memset(mpReceiveBuffer, 0, gnReceiveBufferSize);  // memset(buffer, 0, recvSize)
 
-    int lnCount = mnMaxBytes;                              // lwz 0x2C
-    if (!lnCount)
+    if (!mnMaxBytes)                                       // lwz 0x2C
         return 0;
-    if (lnCount > gnReceiveBufferSize)                    // clamp to receive scratch
-        lnCount = gnReceiveBufferSize;
 
-    int lnReceived = mSocket.Receive(mpReceiveBuffer, lnCount);
+    int lnReceived = mSocket.Receive(mpReceiveBuffer,      // clamped to the receive scratch
+                                     mnMaxBytes > gnReceiveBufferSize ? gnReceiveBufferSize : mnMaxBytes);
     if (lnReceived == -1)
     {
         if (!mSocket.ProcessError())                      // transient -> return 0
             return 0;
 
-        if (mpCurrentRequest->GetStatus() != 0x200)       // lwz 0x18(req); not sending -> can't retry
+        CRequestObject* lpRequest = mpCurrentRequest;     // r30, held across the log call
+        if (lpRequest->GetStatus() == 0x200)              // still have the request data -> resend
         {
-            CLog::Log(1, spNetworkManager->GetName(),
-                       "Error while receiving.  Can not retry request since we don't have original request data.");
-            mpCurrentRequest->Error(2);
-            mpCurrentRequest = 0;                          // stw 0, 0x70
+            CLog::Log(2, spNetworkManager->GetName(),
+                       "Error while receiving.  Still have original request data, will try resending the request..");
+            mnSendOffset = 0;                              // stw 0, 0x84
             Disconnect();
             return SetLastError(-796, gcEmptyRodata820046A7);
         }
-
-        // status == 0x200: still have the request data -> resend
-        CLog::Log(2, spNetworkManager->GetName(),
-                   "Error while receiving.  Still have original request data, will try resending the request..");
-        mnSendOffset = 0;                                  // stw 0, 0x84
+        CLog::Log(1, spNetworkManager->GetName(),
+                   "Error while receiving.  Can not retry request since we don't have original request data.");
+        lpRequest->Error(2);
+        mpCurrentRequest = 0;                              // stw 0, 0x70
         Disconnect();
         return SetLastError(-796, gcEmptyRodata820046A7);
     }
@@ -505,20 +501,16 @@ void CNetworkManager::Tick()
 
     // Advance the tick clock: mnLastTime <- previous now, mnCurrentTime <- now. The
     // first tick (mnLastTime == 0) seeds both from a single system-time reading.
-    long long lnNow;
     if (mnLastTime == 0)
     {
-        CMassiveSystem::Instance();
-        lnNow = CMassiveSystem::GetSystemTime();
-        mnLastTime = lnNow;
+        mnLastTime = CMassiveSystem::Instance()->GetSystemTime();
+        mnCurrentTime = mnLastTime;
     }
     else
     {
         mnLastTime = mnCurrentTime;
-        CMassiveSystem::Instance();
-        lnNow = CMassiveSystem::GetSystemTime();
+        mnCurrentTime = CMassiveSystem::Instance()->GetSystemTime();
     }
-    mnCurrentTime = lnNow;
 
     // Heartbeat: while a session is live and the interval is armed, accumulate the
     // elapsed time and emit a heartbeat once it exceeds the interval.
@@ -545,8 +537,8 @@ void CNetworkManager::Tick()
     // Pump the next queued request whenever idle or the current one has completed.
     if (!mpCurrentRequest || mpCurrentRequest->IsComplete())
     {
-        mnSendOffset = 0;                                 // stw 0, 0x84
         mpCurrentRequest = CRequestManager::Instance()->GetNextRequest();
+        mnSendOffset = 0;                                 // stw 0, 0x84
         if (mpCurrentRequest)
             mpTransaction->SetRequest(mpCurrentRequest);
     }
@@ -574,10 +566,8 @@ void CNetworkManager::Tick()
             mnConnectedPort = mSocket.GetPeerPort();                // socket+0x1C -> 0x80
             mnConnectedAddress = lnPeerAddress;                     // stw 0x7C
 
-            int lacAddr[4];
-            lacAddr[0] = static_cast<int>(lnPeerAddress);
-            char lacAddrStr[48];
-            MassiveInet_ntop(2, lacAddr, lacAddrStr, 16);
+            char lacAddrStr[16];
+            MassiveInet_ntop(2, &lnPeerAddress, lacAddrStr, 16);
             mnState = E_CONN_SENDING;                     // stw 3, 0x88
         }
         else if (mnConnectTimer > 0x7530)                 // 30000 ms
@@ -586,10 +576,10 @@ void CNetworkManager::Tick()
                        "Connection attempt has exceeded timeout of %d ms", 30000);
             Disconnect();
             std::srand(static_cast<unsigned int>(mnCurrentTime));
-            mnReconnectWait = std::rand() % 30000;        // std 0x58
+            mnReconnectWait = static_cast<unsigned int>(std::rand()) % 30000;  // divwu 0x82BD21A0; std 0x58
             CLog::Log(5, spNetworkManager->GetName(),
                        "Waiting %d ms before next connection attempt",
-                       static_cast<int>(mnReconnectWait));
+                       mnReconnectWait);
         }
         break;
     }
@@ -606,22 +596,11 @@ void CNetworkManager::Tick()
                 Disconnect();
             }
         }
-        else if (GetServerAddressU32(mpCurrentRequest->GetServerIndex()) == -1)
+        else if (GetServerAddressU32(mpCurrentRequest->GetServerIndex()) != -1)
         {
-            // address still unresolved: wait
-        }
-        else
-        {
-            unsigned int lnRequestAddress =
-                static_cast<unsigned int>(GetServerAddressU32(mpCurrentRequest->GetServerIndex()));
-            bool lbSameServer = (mnConnectedAddress == lnRequestAddress);
-            if (lbSameServer)
-            {
-                unsigned short lnRequestPort = GetServerPortU16(mpCurrentRequest->GetServerIndex());
-                lbSameServer = (mnConnectedPort == lnRequestPort);
-            }
-
-            if (lbSameServer)
+            if (mnConnectedAddress
+                    == static_cast<unsigned int>(GetServerAddressU32(mpCurrentRequest->GetServerIndex()))
+                && mnConnectedPort == GetServerPortU16(mpCurrentRequest->GetServerIndex()))
             {
                 mnState = E_CONN_SENDING;                 // stw 3, 0x88
             }
@@ -754,18 +733,21 @@ int CNetworkManager::PrepareForShutdown()
 // ---------------------------------------------------------------------------
 int CNetworkManager::ResolveAddresses(void* pResolveParam)
 {
-    if (!gpDNSThread && pResolveParam)                   // off_8327F370==0 && a2!=0
+    if (gpDNSThread)                                     // off_8327F370
+        return -1;
+    if (!pResolveParam)
+        return -1;
+
+    void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveThread));
+    gpDNSThread = lpMemory ? ::new (lpMemory) CMassiveThread() : 0;
+    if (!gpDNSThread)                                    // stw off_8327F370; bne
     {
-        void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveThread));
-        gpDNSThread = lpMemory ? ::new (lpMemory) CMassiveThread() : 0;
-        if (gpDNSThread)                                 // stw off_8327F370; bne
-        {
-            gpDNSThread->Create(DNS, pResolveParam);
-            return 0;
-        }
         SetLastError(-99, gcEmptyRodata820046A7);
+        return -1;
     }
-    return -1;
+
+    gpDNSThread->Create(DNS, pResolveParam);
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -774,7 +756,7 @@ int CNetworkManager::ResolveAddresses(void* pResolveParam)
 // Signal the DNS thread to stop and busy-wait (up to nTimeoutMs) for it to clear
 // the pending flag.
 // ---------------------------------------------------------------------------
-void CNetworkManager::KillAndWaitForDNS(unsigned int nTimeoutMs)
+void CNetworkManager::KillAndWaitForDNS(unsigned long long nTimeoutMs)
 {
     if (!gbDNSPending)                                    // lwz dword_82F91AD8; beq
         return;
@@ -783,14 +765,14 @@ void CNetworkManager::KillAndWaitForDNS(unsigned int nTimeoutMs)
     gbDNSKillSignal = 1;                                 // stw 1, dword_8327F374
 
     CMassiveSystem::Instance();
-    unsigned int lnStart = CMassiveSystem::GetSystemTime();
+    unsigned long long lnStart = CMassiveSystem::GetSystemTime();
     while (gbDNSPending)
     {
         CMassiveSystem::Instance();
         if ((CMassiveSystem::GetSystemTime() - lnStart) > nTimeoutMs)  // cmpld
         {
             CLog::Log(1, spNetworkManager->GetName(), "DNS thread long than %I64d",
-                       static_cast<long long>(nTimeoutMs));
+                       nTimeoutMs);
             break;
         }
     }
@@ -856,18 +838,15 @@ unsigned short CNetworkManager::GetServerPortU16(unsigned int nIndex)
 // ---------------------------------------------------------------------------
 const char* CNetworkManager::GetServerHostName(unsigned int nIndex)
 {
-    if (gpServerArrayLock->TryEnter("NetworkManager::GetServerHostName"))
-    {
-        if (gaServers[nIndex].mpcHostName)               // dword_82F91AF0[3*i]
-        {
-            gpServerArrayLock->Exit("NetworkManager::GetServerHostName");
-            return gaServers[nIndex].mpcHostName;
-        }
-    }
-    else
+    if (!gpServerArrayLock->TryEnter("NetworkManager::GetServerHostName"))
     {
         CLog::Log(5, spNetworkManager->GetName(),
                    "CNetworkManager(Static): Could not get access to server address/port array.");
+    }
+    else if (gaServers[nIndex].mpcHostName)              // dword_82F91AF0[3*i]
+    {
+        gpServerArrayLock->Exit("NetworkManager::GetServerHostName");
+        return gaServers[nIndex].mpcHostName;
     }
     return gcEmptyRodata820046A7;                        // &unk_820046A7
 }
@@ -930,17 +909,17 @@ void CNetworkManager::SetServerPort(unsigned int nIndex, unsigned short nPort)
         return;
     }
 
-    if (gpServerArrayLock->TryEnter("CNetworkManager::SetServerPort"))
+    if (!gpServerArrayLock->TryEnter("CNetworkManager::SetServerPort"))
+    {
+        CLog::Log(2, spNetworkManager->GetName(),
+                   "CNetworkManager(Static): Can't set new port (%d) at index(%d).", nPort, nIndex);
+    }
+    else
     {
         gaServers[nIndex].mnPort = nPort;               // stwx dword_82F91AEC (u16 in dword)
         gpServerArrayLock->Exit("CNetworkManager::SetServerPort");
         CLog::Log(5, spNetworkManager->GetName(),
                    "CNetworkManager(Static): Set new port (%d) at index(%d).", nPort, nIndex);
-    }
-    else
-    {
-        CLog::Log(2, spNetworkManager->GetName(),
-                   "CNetworkManager(Static): Can't set new port (%d) at index(%d).", nPort, nIndex);
     }
 }
 
@@ -954,29 +933,34 @@ int CNetworkManager::DetermineMaxBytes()
 
     if (mnState == E_CONN_SENDING)
     {
-        if (!mnField28)
+        if (mnField28)
+        {
+            mnMaxBytes = static_cast<int>(static_cast<float>(mnField28 << 10) * lfSeconds);
+            CLog::Log(7, spNetworkManager->GetName(), "BW Send Limit: %d bytes", mnMaxBytes);
+        }
+        else
         {
             mnMaxBytes = gnSendBufferSize;
-            return 0;
         }
-        mnMaxBytes = static_cast<int>(static_cast<float>(mnField28 << 10) * lfSeconds);
-        CLog::Log(7, spNetworkManager->GetName(), "BW Send Limit: %d bytes", mnMaxBytes);
-        return 0;
     }
-
-    if (mnState == E_CONN_RECEIVING)
+    else if (mnState == E_CONN_RECEIVING)
     {
-        if (!mnField2A)
+        if (mnField2A)
+        {
+            mnMaxBytes = static_cast<int>(static_cast<float>(mnField2A << 10) * lfSeconds);
+            CLog::Log(7, spNetworkManager->GetName(), "BW Receive Limit: %d bytes", mnMaxBytes);
+        }
+        else
         {
             mnMaxBytes = gnReceiveBufferSize;
-            return 0;
         }
-        mnMaxBytes = static_cast<int>(static_cast<float>(mnField2A << 10) * lfSeconds);
-        CLog::Log(7, spNetworkManager->GetName(), "BW Receive Limit: %d bytes", mnMaxBytes);
-        return 0;
+    }
+    else
+    {
+        return -793;
     }
 
-    return -793;
+    return 0;
 }
 
 

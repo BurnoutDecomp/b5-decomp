@@ -1086,12 +1086,4 @@ int CMassiveAdObjectModel::GetBestImpression(CMassiveListNode* pSubscriberNode, 
 // Leaf placements: construction / destruction
 // ===========================================================================
 
-CMassiveAdObjectAudio::~CMassiveAdObjectAudio()
-{
-}
-
-CMassiveAdObjectModel::~CMassiveAdObjectModel()
-{
-}
-
 } // namespace MassiveAdClient3

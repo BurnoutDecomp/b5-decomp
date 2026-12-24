@@ -195,7 +195,7 @@ public:
 
     // @ 0x82BD1448. Signals the DNS thread to stop and busy-waits (up to
     // nTimeoutMs) for it to clear the pending flag.
-    static void KillAndWaitForDNS(unsigned int nTimeoutMs);
+    static void KillAndWaitForDNS(unsigned long long nTimeoutMs);  // cmpld 0x82BD14AC, mr r6 0x82BD14C8
 
     // @ 0x82BD1428 / 0x82BD1438. Set / clear the process-wide "DNS pending" flag
     // (the DNS thread toggles it around resolution).
@@ -236,10 +236,10 @@ private:
     unsigned short     mnField2A;           // +0x2A receive limit, KB/s (0 = unlimited)
     int                mnMaxBytes;          // +0x2C
     char*              mpReceiveBuffer;     // +0x30
-    long long          mnCurrentTime;       // +0x38
-    long long          mnLastTime;          // +0x40
-    long long          mnIdleTimer;         // +0x48
-    long long          mnConnectTimer;      // +0x50
+    unsigned long long mnCurrentTime;       // +0x38
+    unsigned long long mnLastTime;          // +0x40 (cmpldi 0x82BD1E5C)
+    unsigned long long mnIdleTimer;         // +0x48 (cmpld 0x82BD2064)
+    unsigned long long mnConnectTimer;      // +0x50 (cmpldi 0x82BD2158)
     long long          mnReconnectWait;     // +0x58
     long long          mnHeartbeatTimer;    // +0x60
     long long          mnHeartbeatInterval; // +0x68 (60000)

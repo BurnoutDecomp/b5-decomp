@@ -14,8 +14,4 @@ CMassiveAdObjectTexture::CMassiveAdObjectTexture(const char* pcName, int nInvEle
 {
 }
 
-CMassiveAdObjectTexture::~CMassiveAdObjectTexture()
-{
-}
-
 } // namespace MassiveAdClient3

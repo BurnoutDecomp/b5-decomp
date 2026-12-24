@@ -128,18 +128,13 @@ long long CMassiveTime::GetTimeLocal()
 // ---------------------------------------------------------------------------
 // CMassiveTime::GetTime @ 0x82BD3868
 //
-// asm:  CMassiveSystem::Instance(); v2 = CMassiveSystem::GetSystemTime();
-//       r11 = ld 0x18 (mnStartTime); r10 = ld 0x20 (mnPauseBase);
-//       r11 = r11 - r10; r3 = r11 + v2.
-// The X360 calls Instance() then GetSystemTime() (a static returning the live
-// tick); the bias (mnStartTime - mnPauseBase) is computed in 64-bit and the
-// 32-bit system tick is added on.
+// The bias (mnStartTime - mnPauseBase) plus the live tick, all in 64 bits: the
+// tick is added as GetSystemTime() returns it (add r3 0x82BD3890).
 // ---------------------------------------------------------------------------
 long long CMassiveTime::GetTime()
 {
-    CMassiveSystem::Instance();                              // bl ...Instance (result unused)
-    unsigned int lnSystemTime = CMassiveSystem::GetSystemTime(); // v2 = GetSystemTime()
-    return mnStartTime - mnPauseBase + lnSystemTime;         // (start - pause) + tick
+    unsigned long long lnSystemTime = CMassiveSystem::Instance()->GetSystemTime();
+    return mnStartTime - mnPauseBase + lnSystemTime;
 }
 
 // ===========================================================================

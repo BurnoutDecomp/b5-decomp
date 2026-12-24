@@ -447,7 +447,7 @@ int CMassiveSystem::Shutdown()
 // ---------------------------------------------------------------------------
 // CMassiveSystem::GetSystemTime: the millisecond tick count.
 // ---------------------------------------------------------------------------
-unsigned int CMassiveSystem::GetSystemTime()
+unsigned long long CMassiveSystem::GetSystemTime()
 {
     return GetTickCount();
 }
