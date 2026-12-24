@@ -121,6 +121,16 @@ namespace renderengine
         // was: Im3d::PopMask's single write (ARTIST 0x827DD104..0x827DD110) never advances it, and the four-write
         // site (SetMaskPixelShaderState) steps m_dest itself between writes, as the 2D renderers do.
         void Write(const rw::math::vpu::Vector4& lValue) { *m_dest = lValue; }
+        // DWARF device.h:857. ARTIST BrnPostFxShader::Shader::SetProgram 0x823FDC1C..0x823FDC40: each row goes through the
+        // FPU registers and m_dest ends one row further.
+        void Write(const rw::math::vpu::Vector4* lpValues, u32 luNumValues)
+        {
+            for (u32 i = 0; i < luNumValues; ++i)
+            {
+                Write(*reinterpret_cast<const rw::math::fpu::Vector4Template<f32>*>(&lpValues[i]));
+                ++m_dest;
+            }
+        }
         void Write(const rw::math::vpu::Matrix44& lValue)
         {
             rw::math::vpu::Vector4* const lpDest = m_dest;
@@ -307,9 +317,13 @@ namespace renderengine
                 {
                     const u32 requiredSize = numVertices * vertexIterator.GetStride();
                     if (requiredSize > 0x80000)
-                        D3DDevice_InsertFence(m_device);
-                    vertexIterator.SetBuffer(D3DDevice_BeginVertices(m_device, static_cast<D3DPRIMITIVETYPE>(m_primitiveType),
-                                                                     numVertices, vertexIterator.GetStride()));
+                        m_device->InsertFence();
+                    // The SDK method hands the buffer back through its out parameter, so callers build their vertex
+                    // temporaries after the call (ARTIST 0x82409970..0x824099C8, 0x82400CF8).
+                    void* lpVertexData;
+                    m_device->BeginVertices(static_cast<D3DPRIMITIVETYPE>(m_primitiveType), numVertices,
+                                            vertexIterator.GetStride(), &lpVertexData);
+                    vertexIterator.SetBuffer(lpVertexData);
                     return true;
                 }
 
@@ -342,11 +356,11 @@ namespace renderengine
                                       FloatShaderStateIterator& lrIterator)
         {
             D3DVECTOR4* lpConstants;
-            if (lrHandle.mu8ShaderType)
-                D3DDevice_BeginPixelShaderConstantF1(gpD3DDevice, lrHandle.mu8RegisterIndex,
+            if (lrHandle.mu8ShaderType == 0)
+                D3DDevice_BeginVertexShaderConstantF1(gpD3DDevice, lrHandle.mu8RegisterIndex,
                     &lpConstants, lrHandle.mu8RegisterCount);
             else
-                D3DDevice_BeginVertexShaderConstantF1(gpD3DDevice, lrHandle.mu8RegisterIndex,
+                D3DDevice_BeginPixelShaderConstantF1(gpD3DDevice, lrHandle.mu8RegisterIndex,
                     &lpConstants, lrHandle.mu8RegisterCount);
             lrIterator.m_dest = reinterpret_cast<rw::math::vpu::Vector4*>(lpConstants);
             lrIterator.m_handle = lrHandle;

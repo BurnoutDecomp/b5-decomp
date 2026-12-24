@@ -14,7 +14,7 @@ namespace rw { namespace graphics { namespace postfx {
 // ARTIST 827E73B0 inlines the five Target parameter constructors.
 Target::Parameters::Parameters()
     : mpAllocator(0), mu32Width(0), mu32Height(0), mu32Pitch(0),
-      mBufferFormat(renderengine::PIXELFORMAT_NA), mTextureFormat(renderengine::PIXELFORMAT_NA), mTextureType(1),
+      mBufferFormat(renderengine::PIXELFORMAT_NA), mTextureFormat(renderengine::PIXELFORMAT_NA), mTextureType(renderengine::Texture::TYPE_2D),
       mu32MultiSampleFormat(0), mFilterMode(1), mbUseStencil(false),
       mn32BaseEDRAM(0), mn32HierarchicalZAddress(0), mn32CompressionBase(-1),
       mbSystemMemory(false), mpBufferAddress(0), mn8TileIndex(-1),
@@ -41,88 +41,99 @@ static renderengine::Texture* AllocateAndInitializeTexture(
     return renderengine::Texture::Initialize(resource, parameters);
 }
 
-// ARTIST 824034D0.
-void Target::CreateColor(const Parameters& parameters)
+// DWARF rwgpfxrendertarget.cpp:37 (its loop over the six PS3 pixel buffers is one member here). ARTIST expands it in
+// RenderTarget::RenderTarget, 0x824088FC..0x82408938.
+Target::Target()
 {
-    mu8NumSections = parameters.mu8NumSections;
-    renderengine::Texture::Parameters texture;
-    texture.meType = static_cast<renderengine::Texture::Type>(parameters.mTextureType);
-    texture.muFlags = 0;
-    texture.muWidth = parameters.mu32Width;
-    texture.muHeight = parameters.mu32Height;
-    texture.muDepth = 1;
-    texture.muNumLevels = 1;
-    texture.meFormat = parameters.mTextureFormat;
-    mpTexture = AllocateAndInitializeTexture(parameters, texture);
+    mpTexture = 0;
+    mpTextureState = 0;
+    mpHiZTexture = 0;
+    mbIsShared = false;
+    for (u32 i = 0; i < 1; ++i) mpPixelBuffer[i] = 0;
+}
+
+// ARTIST 824034D0.
+void Target::CreateColor(const Parameters& params)
+{
+    mu8NumSections = static_cast<u8>(params.GetNumSections());
+
+    renderengine::Texture::Parameters texParams;
+    texParams.meType = params.GetTextureType();
+    texParams.muFlags = 0;
+    texParams.muWidth = params.GetWidth();
+    texParams.muHeight = params.GetHeight();
+    texParams.muDepth = 1;
+    texParams.muNumLevels = 1;
+    texParams.meFormat = params.GetTextureFormat();
+    mpTexture = AllocateAndInitializeTexture(params, texParams);
     if (mpTexture)
     {
-        renderengine::TextureState::Parameters state;
-        state.muAddressU = 2;
-        state.muAddressV = 2;
-        state.muMagFilter = parameters.mFilterMode;
-        state.muMinFilter = parameters.mFilterMode;
-        state.muMipFilter = 2;
-        state.mpTexture = mpTexture;
-        const rw::ResourceDescriptor descriptor = renderengine::TextureState::GetResourceDescriptor(state);
-        const rw::Resource resource = parameters.mpAllocator->DoAllocate(descriptor, 0);
-        mpTextureState = renderengine::TextureState::Initialize(resource, state);
+        renderengine::TextureState::Parameters tsParams;
+        tsParams.SetTexture(mpTexture);
+        tsParams.SetMagFilter(static_cast<renderengine::SamplerState::FilterMode>(params.GetFilterMode()));
+        tsParams.SetMinFilter(static_cast<renderengine::SamplerState::FilterMode>(params.GetFilterMode()));
+        tsParams.SetMipFilter(renderengine::SamplerState::FILTERMODE_NONE);
+        tsParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        tsParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        rw::ResourceDescriptor resDesc = renderengine::TextureState::GetResourceDescriptor(tsParams);
+        mpTextureState = renderengine::TextureState::Initialize(params.GetAllocator()->Allocate(resDesc, 0), tsParams);
     }
-    renderengine::PixelBuffer::Parameters buffer;
-    buffer.type = renderengine::PixelBuffer::TYPE_RENDERTARGET;
-    buffer.flags = 1;
-    buffer.width = parameters.mu32Width;
-    buffer.height = parameters.mu32Height;
-    buffer.format = parameters.mBufferFormat;
-    buffer.multiSampleType = static_cast<D3DMULTISAMPLE_TYPE>(parameters.mu32MultiSampleFormat);
-    buffer.colorExpBias = 0;
-    const rw::ResourceDescriptor descriptor = renderengine::PixelBuffer::GetResourceDescriptor(buffer);
-    const rw::Resource resource = parameters.mpAllocator->DoAllocate(descriptor, 0);
-    mpPixelBuffer = renderengine::PixelBuffer::Initialize(resource, buffer);
-    mpPixelBuffer->Xbox2SetBaseEDRAM(static_cast<s16>(parameters.mn32BaseEDRAM));
+
+    renderengine::PixelBuffer::Parameters pixelBufferParams;
+    pixelBufferParams.SetType(renderengine::PixelBuffer::TYPE_RENDERTARGET);
+    pixelBufferParams.SetFlags(renderengine::PixelBuffer::FLAG_DONTALLOCATE);
+    pixelBufferParams.SetWidth(params.GetWidth());
+    pixelBufferParams.SetHeight(params.GetHeight());
+    pixelBufferParams.SetFormat(params.GetBufferFormat());
+    pixelBufferParams.SetMultiSampleType(static_cast<D3DMULTISAMPLE_TYPE>(params.GetMultisampleFormat()));
+    rw::ResourceDescriptor bufferResDesc = renderengine::PixelBuffer::GetResourceDescriptor(pixelBufferParams);
+    rw::Resource bufferResource = params.GetAllocator()->Allocate(bufferResDesc, 0);
+    mpPixelBuffer[0] = renderengine::PixelBuffer::Initialize(bufferResource, pixelBufferParams);
+    mpPixelBuffer[0]->Xbox2SetBaseEDRAM(params.mn32BaseEDRAM);
 }
 
 // ARTIST 82403688.
-void Target::CreateDepth(const Parameters& parameters)
+void Target::CreateDepth(const Parameters& params)
 {
-    renderengine::Texture::Parameters texture;
-    texture.meType = renderengine::Texture::TYPE_2D;
-    texture.muFlags = 0;
-    texture.muWidth = parameters.mu32Width;
-    texture.muHeight = parameters.mu8NumSections * parameters.mu32Height;
-    texture.muDepth = 1;
-    texture.muNumLevels = 1;
-    texture.meFormat = parameters.mTextureFormat;
-    mpTexture = AllocateAndInitializeTexture(parameters, texture);
+    renderengine::Texture::Parameters depthTexParams;
+    depthTexParams.muFlags = 0;
+    depthTexParams.meType = renderengine::Texture::TYPE_2D;
+    depthTexParams.muWidth = params.GetWidth();
+    depthTexParams.muHeight = params.GetHeight() * params.GetNumSections();
+    depthTexParams.muDepth = 1;
+    depthTexParams.muNumLevels = 1;
+    depthTexParams.meFormat = params.GetTextureFormat();
+    mpTexture = AllocateAndInitializeTexture(params, depthTexParams);
     mpHiZTexture = 0;
-    if (parameters.mbUseStencil)
+    if (params.GetUseStencil())
     {
-        texture.muFlags = 1;
-        texture.meFormat = static_cast<renderengine::PixelFormat>(0x18280186);
-        mpHiZTexture = AllocateAndInitializeTexture(parameters, texture);
+        depthTexParams.muFlags = 1;
+        depthTexParams.meFormat = static_cast<renderengine::PixelFormat>(0x18280186);
+        mpHiZTexture = AllocateAndInitializeTexture(params, depthTexParams);
         mpHiZTexture->Format.BaseAddress = mpTexture->Format.BaseAddress;
         mpHiZTexture->Xbox2CheckPhysicalMemoryFlags();
     }
-    mu8NumSections = parameters.mu8NumSections;
-    renderengine::PixelBuffer::Parameters buffer;
-    buffer.type = renderengine::PixelBuffer::TYPE_DEPTHSTENCIL;
-    buffer.flags = 1;
-    buffer.width = parameters.mu32Width;
-    buffer.height = parameters.mu32Height;
-    buffer.format = parameters.mBufferFormat;
-    buffer.multiSampleType = static_cast<D3DMULTISAMPLE_TYPE>(parameters.mu32MultiSampleFormat);
-    buffer.colorExpBias = 0;
-    const rw::ResourceDescriptor descriptor = renderengine::PixelBuffer::GetResourceDescriptor(buffer);
-    const rw::Resource resource = parameters.mpAllocator->DoAllocate(descriptor, 0);
-    mpPixelBuffer = renderengine::PixelBuffer::Initialize(resource, buffer);
-    mpPixelBuffer->Xbox2SetBaseHierarchicalZ(parameters.mn32HierarchicalZAddress);
-    mpPixelBuffer->Xbox2SetBaseEDRAM(static_cast<s16>(parameters.mn32BaseEDRAM));
+
+    renderengine::PixelBuffer::Parameters pixelBufferParams;
+    pixelBufferParams.SetFlags(renderengine::PixelBuffer::FLAG_DONTALLOCATE);
+    pixelBufferParams.SetType(renderengine::PixelBuffer::TYPE_DEPTHSTENCIL);
+    pixelBufferParams.SetWidth(params.GetWidth());
+    pixelBufferParams.SetHeight(params.GetHeight());
+    pixelBufferParams.SetFormat(params.GetBufferFormat());
+    pixelBufferParams.SetMultiSampleType(static_cast<D3DMULTISAMPLE_TYPE>(params.GetMultisampleFormat()));
+    mu8NumSections = static_cast<u8>(params.GetNumSections());
+    rw::ResourceDescriptor bufferResDesc = renderengine::PixelBuffer::GetResourceDescriptor(pixelBufferParams);
+    rw::Resource bufferResource = params.GetAllocator()->Allocate(bufferResDesc, 0);
+    mpPixelBuffer[0] = renderengine::PixelBuffer::Initialize(bufferResource, pixelBufferParams);
+    mpPixelBuffer[0]->Xbox2SetBaseHierarchicalZ(params.mn32HierarchicalZAddress);
+    mpPixelBuffer[0]->Xbox2SetBaseEDRAM(params.mn32BaseEDRAM);
 }
 
 // ARTIST 823F9118.
 void Target::Resolve()
 {
     if (mpTexture)
-        mpPixelBuffer->Xbox2ResolveTo(mpTexture, 0, 0, 0, 0, 0, 0, 1.0f, 0);
+        mpPixelBuffer[0]->Xbox2ResolveTo(mpTexture, 0, 0, 0, 0, 0, 0, 1.0f, 0);
 }
 
 // ARTIST 823F9170: a single section resolves to the destination face;
@@ -132,16 +143,16 @@ void Target::Resolve(u32 section)
     if (!mpTexture) return;
     if (mu8NumSections <= 1)
     {
-        mpPixelBuffer->Xbox2ResolveTo(mpTexture, 0, 0, 0, 0, section, 0, 1.0f, 0);
+        mpPixelBuffer[0]->Xbox2ResolveTo(mpTexture, 0, 0, 0, 0, section, 0, 1.0f, 0);
         return;
     }
     D3DRECT source;
     source.x1 = 0; source.y1 = 0;
-    source.x2 = mpPixelBuffer->Width + 1;
-    source.y2 = mpPixelBuffer->Height + 1;
+    source.x2 = mpPixelBuffer[0]->Width + 1;
+    source.y2 = mpPixelBuffer[0]->Height + 1;
     D3DPOINT destination;
     destination.x = 0;
-    destination.y = (mpPixelBuffer->Height + 1) * section;
+    destination.y = (mpPixelBuffer[0]->Height + 1) * section;
     D3DDevice_Resolve(gpD3DDevice, 4, &source, mpTexture, &destination, 0, 0, 0, 1.0f, 0, 0);
 }
 
@@ -185,101 +196,124 @@ void RenderTarget::Resolve(bool resolveDepth, bool resolveColour)
 }
 
 // ARTIST 824037E8. The depth sampler is Target::mpTextureState at +8C.
-void RenderTarget::CreateStates(const Parameters& parameters)
+void RenderTarget::CreateStates(const Parameters& params)
 {
-    mu8NumSections = parameters.mu8NumSections;
-    if (muColourMode == eRenderTarget_CREATE || (muColourMode == eRenderTarget_NONE && muDepthStencilMode != eRenderTarget_NONE))
+    rw::ResourceDescriptor resDesc;
+    mu8NumSections = static_cast<u8>(params.GetNumSections());
+
+    if (muColourMode == eRenderTarget_CREATE)
     {
-        renderengine::RenderTargetState::Parameters state;
-        for (u32 i = 0; i < 5; ++i) state.targets[i] = 0;
-        if (muColourMode == eRenderTarget_CREATE) state.targets[0] = maColourTargets[0].mpPixelBuffer;
+        renderengine::RenderTargetState::Parameters rtParams;
+        rtParams.SetTarget(renderengine::RenderTargetState::TARGETID_COLOR0, maColourTargets[0].mpPixelBuffer[0]);
         if (muDepthStencilMode == eRenderTarget_CREATE || muDepthStencilMode == eRenderTarget_USE_PROVIDED)
-            state.targets[4] = mDepthTarget.mpPixelBuffer;
-        else if (muDepthStencilMode == eRenderTarget_USE_DEVICE_FOR_WRITE)
-            state.targets[4] = &renderengine::gOriginalDepthStencilBuffer;
-        const rw::ResourceDescriptor descriptor = renderengine::RenderTargetState::GetResourceDescriptor(state);
-        const rw::Resource resource = mpAllocator->DoAllocate(descriptor, 0);
-        mpSection0State = renderengine::RenderTargetState::Initialize(resource, state);
-        if (muColourMode == eRenderTarget_NONE && parameters.mu8NumSections > 1)
         {
-            CGS_ASSERT_AT(parameters.maColourTargetParams[0].mTextureType != renderengine::Texture::TYPE_CUBE,
+            rtParams.SetTarget(renderengine::RenderTargetState::TARGETID_COLOR_ALL, mDepthTarget.mpPixelBuffer[0]);
+        }
+        else if (muDepthStencilMode == eRenderTarget_USE_DEVICE_FOR_WRITE)
+        {
+            rtParams.SetTarget(renderengine::RenderTargetState::TARGETID_COLOR_ALL, &renderengine::gOriginalDepthStencilBuffer);
+        }
+        resDesc = renderengine::RenderTargetState::GetResourceDescriptor(rtParams);
+        mpSection0State = renderengine::RenderTargetState::Initialize(mpAllocator->Allocate(resDesc, 0), rtParams);
+    }
+    else if (muColourMode == eRenderTarget_NONE && muDepthStencilMode != eRenderTarget_NONE)
+    {
+        renderengine::RenderTargetState::Parameters rtParams;
+        if (muDepthStencilMode == eRenderTarget_CREATE || muDepthStencilMode == eRenderTarget_USE_PROVIDED)
+        {
+            rtParams.SetTarget(renderengine::RenderTargetState::TARGETID_COLOR_ALL, mDepthTarget.mpPixelBuffer[0]);
+        }
+        else if (muDepthStencilMode == eRenderTarget_USE_DEVICE_FOR_WRITE)
+        {
+            rtParams.SetTarget(renderengine::RenderTargetState::TARGETID_COLOR_ALL, &renderengine::gOriginalDepthStencilBuffer);
+        }
+        resDesc = renderengine::RenderTargetState::GetResourceDescriptor(rtParams);
+        mpSection0State = renderengine::RenderTargetState::Initialize(mpAllocator->Allocate(resDesc, 0), rtParams);
+        if (params.GetNumSections() > 1)
+        {
+            CGS_ASSERT_AT(params.GetColorTargetParameters(0).GetTextureType() != renderengine::Texture::TYPE_CUBE,
                        "params.GetColorTargetParameters(0).GetTextureType() != Texture::TYPE_CUBE", CGS_ARTIST_FILE_RWGPFXRENDERTARGET_CPP, 784);
             CGS_ASSERT_AT(muDepthStencilMode != eRenderTarget_USE_DEVICE_FOR_WRITE, "m_depthStencilMode != eRenderTarget_USE_DEVICE_FOR_WRITE", CGS_ARTIST_FILE_RWGPFXRENDERTARGET_CPP, 785);
         }
     }
-    if (!parameters.mbUseDepthStencilAsTexture || muDepthStencilMode == eRenderTarget_USE_PROVIDED)
+
+    if (params.GetUseDepthStencilAsTexture() && muDepthStencilMode != eRenderTarget_USE_PROVIDED)
     {
-        mDepthTarget.mpTextureState = 0;
-        return;
-    }
-    renderengine::TextureState::Parameters state;
-    state.mpTexture = mDepthTarget.mpHiZTexture ? mDepthTarget.mpHiZTexture : mDepthTarget.mpTexture;
-    if (muColourMode == eRenderTarget_NONE && muDepthStencilMode != eRenderTarget_NONE)
-    {
-        state.mbWhiteBorder = 1;
-        state.muAddressU = 6;
-        state.muAddressV = 6;
+        renderengine::TextureState::Parameters dtsParams;
+        if (mDepthTarget.mpHiZTexture)
+            dtsParams.SetTexture(mDepthTarget.mpHiZTexture);
+        else
+            dtsParams.SetTexture(mDepthTarget.mpTexture);
+        if (muColourMode == eRenderTarget_NONE && muDepthStencilMode != eRenderTarget_NONE)
+        {
+            dtsParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
+            dtsParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
+            dtsParams.SetMipFilter(renderengine::SamplerState::FILTERMODE_NONE);
+            dtsParams.muAddressU = 6;
+            dtsParams.muAddressV = 6;
+            dtsParams.mbWhiteBorder = 1;
+            dtsParams.muMaxAnisotropy = 1;
+        }
+        else
+        {
+            dtsParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
+            dtsParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
+            dtsParams.SetMipFilter(renderengine::SamplerState::FILTERMODE_NONE);
+            dtsParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+            dtsParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        }
+        resDesc = renderengine::TextureState::GetResourceDescriptor(dtsParams);
+        mDepthTarget.SetTextureState(renderengine::TextureState::Initialize(mpAllocator->Allocate(resDesc, 0), dtsParams));
     }
     else
     {
-        state.muAddressU = 2;
-        state.muAddressV = 2;
+        mDepthTarget.SetTextureState(0);
     }
-    state.muMipFilter = 2;
-    const rw::ResourceDescriptor descriptor = renderengine::TextureState::GetResourceDescriptor(state);
-    const rw::Resource resource = mpAllocator->DoAllocate(descriptor, 0);
-    mDepthTarget.mpTextureState = renderengine::TextureState::Initialize(resource, state);
 }
 
 // ARTIST 824088B0; four colour records followed by the depth record.
-RenderTarget::RenderTarget(const Parameters& parameters)
+RenderTarget::RenderTarget(const Parameters& params)
+    : mpAllocator(0),
+      muWidth(params.GetWidth()),
+      muHeight(params.GetHeight()),
+      muColourMode(params.GetColorMode()),
+      muDepthStencilMode(params.GetDepthStencilMode()),
+      mu8HasColour(params.GetUseDepthStencilAsTexture())
 {
-    mpAllocator = 0;
-    muWidth = parameters.mu32Width;
-    muHeight = parameters.mu32Height;
-    muColourMode = parameters.mColourMode;
-    muDepthStencilMode = parameters.mDepthStencilMode;
-    mu8HasColour = parameters.mbUseDepthStencilAsTexture;
-    for (u32 i = 0; i < 4; ++i)
+    if (params.GetAllocator() == 0)
+        mpAllocator = rw::ResourceAllocatorRegistry::GetDefaultAllocator();
+    else
+        mpAllocator = params.GetAllocator();
+
     {
-        maColourTargets[i].mpPixelBuffer = 0;
-        maColourTargets[i].mpTexture = 0;
-        maColourTargets[i].mpTextureState = 0;
-        maColourTargets[i].mpHiZTexture = 0;
-        maColourTargets[i].mbIsShared = false;
+        Target::Parameters tParams = params.GetColorTargetParameters(0);
+        tParams.SetWidth(params.GetWidth());
+        tParams.SetHeight(params.GetHeight());
+        tParams.SetAllocator(mpAllocator);
+        tParams.SetNumSections(params.GetNumSections());
+        if (muColourMode == eRenderTarget_CREATE)
+            maColourTargets[0].CreateColor(tParams);
+        else if (muColourMode == eRenderTarget_USE_DEVICE_FOR_WRITE)
+            maColourTargets[0].mpPixelBuffer[0] = &renderengine::gOriginalColorBuffer;
     }
-    mDepthTarget.mpPixelBuffer = 0;
-    mDepthTarget.mpTexture = 0;
-    mDepthTarget.mpTextureState = 0;
-    mDepthTarget.mpHiZTexture = 0;
-    mDepthTarget.mbIsShared = false;
-    mpAllocator = parameters.mpAllocator ? parameters.mpAllocator : rw::ResourceAllocatorRegistry::GetDefaultAllocator();
-    Target::Parameters target = parameters.maColourTargetParams[0];
-    target.mpAllocator = mpAllocator;
-    target.mu32Width = parameters.mu32Width;
-    target.mu32Height = parameters.mu32Height;
-    target.mu8NumSections = parameters.mu8NumSections;
-    if (muColourMode == eRenderTarget_CREATE)
-        maColourTargets[0].CreateColor(target);
-    else if (muColourMode == eRenderTarget_USE_DEVICE_FOR_WRITE)
-        maColourTargets[0].mpPixelBuffer = &renderengine::gOriginalColorBuffer;
+
     if (muDepthStencilMode == eRenderTarget_CREATE)
     {
-        target = parameters.mDepthStencilParams;
-        target.mpAllocator = mpAllocator;
-        target.mu32Width = parameters.mu32Width;
-        target.mu32Height = parameters.mu32Height;
-        target.mbUseStencil = parameters.mbUseDepthStencilAsTexture;
-        target.mu8NumSections = parameters.mu8NumSections;
-        mDepthTarget.CreateDepth(target);
+        Target::Parameters tParams = params.GetDepthStencilParameters();
+        tParams.SetWidth(params.GetWidth());
+        tParams.SetHeight(params.GetHeight());
+        tParams.SetAllocator(mpAllocator);
+        tParams.SetUseStencil(params.GetUseDepthStencilAsTexture());
+        tParams.SetNumSections(params.GetNumSections());
+        mDepthTarget.CreateDepth(tParams);
     }
     else if (muDepthStencilMode == eRenderTarget_USE_PROVIDED)
     {
-        mDepthTarget = *parameters.mpProvidedDepthStencilTarget;
-        mDepthTarget.mbIsShared = true;
+        mDepthTarget = *params.GetProvidedDepthStencilTarget();
+        mDepthTarget.SetIsShared(true);
     }
     mpSection0State = 0;
-    CreateStates(parameters);
+    CreateStates(params);
 }
 
 // ARTIST 82409B60.

@@ -160,6 +160,9 @@ public:
     Vector4Template(const Vector4Template& lrOther) : mX(lrOther.mX), mY(lrOther.mY), mZ(lrOther.mZ), mW(lrOther.mW) {}
     // DWARF vector4.h:57 -- a three-lane vector and its w lane.
     Vector4Template(const Vector3Template<Type>& lrOther, Type lW) : mX(lrOther.X()), mY(lrOther.Y()), mZ(lrOther.Z()), mW(lW) {}
+    // PS3 symbol Vector4Template<double>::Vector4Template(rw::math::vpu::Vector4 const&), which the matrix constructor calls per row.
+    explicit Vector4Template(const rw::math::vpu::Vector4& lrVector)
+        : mX(lrVector.X().GetFloat()), mY(lrVector.Y().GetFloat()), mZ(lrVector.Z().GetFloat()), mW(lrVector.W().GetFloat()) {}
     // DWARF vector4.h:94 -- the explicit lane-wise copy assignment.
     Vector4Template& operator=(const Vector4Template& lrOther) { mX = lrOther.mX; mY = lrOther.mY; mZ = lrOther.mZ; mW = lrOther.mW; return *this; }
     void Set(Type lX, Type lY, Type lZ, Type lW) { mX = lX; mY = lY; mZ = lZ; mW = lW; }
@@ -321,19 +324,20 @@ struct Matrix44Template
                      const Vector4Template<Type>& lZ, const Vector4Template<Type>& lW)
         : xAxis(lX), yAxis(lY), zAxis(lZ), wAxis(lW) {}
 
+    // DWARF fpu/matrix44.h: the sixteen-scalar constructor, row by row.
+    Matrix44Template(Type lXX, Type lXY, Type lXZ, Type lXW, Type lYX, Type lYY, Type lYZ, Type lYW,
+                     Type lZX, Type lZY, Type lZZ, Type lZW, Type lWX, Type lWY, Type lWZ, Type lWW)
+        : xAxis(lXX, lXY, lXZ, lXW), yAxis(lYX, lYY, lYZ, lYW), zAxis(lZX, lZY, lZZ, lZW), wAxis(lWX, lWY, lWZ, lWW) {}
+
     // DWARF matrix44.h:111 -- the widening constructor from the 128-bit-lane single-precision
     // rw::math::vpu::Matrix44. The X360 open-codes it as sixteen `lfs`/`stfd` pairs at the one
     // call site (0x824092FC.. and 0x8240948C..), which is exactly this element-by-element widen.
     explicit Matrix44Template(const rw::math::vpu::Matrix44& lrMatrix)
     {
-        xAxis.Set(static_cast<Type>(lrMatrix.xAxis.X().GetFloat()), static_cast<Type>(lrMatrix.xAxis.Y().GetFloat()),
-                  static_cast<Type>(lrMatrix.xAxis.Z().GetFloat()), static_cast<Type>(lrMatrix.xAxis.W().GetFloat()));
-        yAxis.Set(static_cast<Type>(lrMatrix.yAxis.X().GetFloat()), static_cast<Type>(lrMatrix.yAxis.Y().GetFloat()),
-                  static_cast<Type>(lrMatrix.yAxis.Z().GetFloat()), static_cast<Type>(lrMatrix.yAxis.W().GetFloat()));
-        zAxis.Set(static_cast<Type>(lrMatrix.zAxis.X().GetFloat()), static_cast<Type>(lrMatrix.zAxis.Y().GetFloat()),
-                  static_cast<Type>(lrMatrix.zAxis.Z().GetFloat()), static_cast<Type>(lrMatrix.zAxis.W().GetFloat()));
-        wAxis.Set(static_cast<Type>(lrMatrix.wAxis.X().GetFloat()), static_cast<Type>(lrMatrix.wAxis.Y().GetFloat()),
-                  static_cast<Type>(lrMatrix.wAxis.Z().GetFloat()), static_cast<Type>(lrMatrix.wAxis.W().GetFloat()));
+        xAxis = Vector4Template<Type>(lrMatrix.xAxis);
+        yAxis = Vector4Template<Type>(lrMatrix.yAxis);
+        zAxis = Vector4Template<Type>(lrMatrix.zAxis);
+        wAxis = Vector4Template<Type>(lrMatrix.wAxis);
     }
 
     // DWARF matrix44.h:161 / :210 / :252-267 / :183.
@@ -420,33 +424,35 @@ inline Vector4Template<Type> GetVector4_WAxisTemplate()
 }
 inline Vector4Template<double> GetVector4_64_WAxis() { return GetVector4_WAxisTemplate<double>(); }
 
-// Mult(a, b) == a * b, row-vector convention: out.row_i = sum_k a[i][k] * b.row_k.
+// DWARF fpu/vector4_operation.h:279 / :105.
+template <typename Type>
+inline Vector4Template<Type> Subtract(const Vector4Template<Type>& lLhs, const Vector4Template<Type>& lRhs)
+{
+    return Vector4Template<Type>(lLhs.X() - lRhs.X(), lLhs.Y() - lRhs.Y(), lLhs.Z() - lRhs.Z(), lLhs.W() - lRhs.W());
+}
+template <typename Type>
+inline Vector4Template<Type> operator*(const Type& lrScalar, const Vector4Template<Type>& lrVector)
+{
+    return Vector4Template<Type>(lrVector.X() * lrScalar, lrVector.Y() * lrScalar, lrVector.Z() * lrScalar, lrVector.W() * lrScalar);
+}
+
+// DWARF fpu/matrix44_operation.h: Mult(Vector4Template, Matrix44Template), the row vector times the matrix. ARTIST 0x823FF708.
+template <typename Type>
+inline Vector4Template<Type> Mult(const Vector4Template<Type>& lrVector, const Matrix44Template<Type>& lrMatrix)
+{
+    return Vector4Template<Type>(
+        lrVector.X() * lrMatrix.xAxis.X() + lrVector.Y() * lrMatrix.yAxis.X() + lrVector.Z() * lrMatrix.zAxis.X() + lrVector.W() * lrMatrix.wAxis.X(),
+        lrVector.X() * lrMatrix.xAxis.Y() + lrVector.Y() * lrMatrix.yAxis.Y() + lrVector.Z() * lrMatrix.zAxis.Y() + lrVector.W() * lrMatrix.wAxis.Y(),
+        lrVector.X() * lrMatrix.xAxis.Z() + lrVector.Y() * lrMatrix.yAxis.Z() + lrVector.Z() * lrMatrix.zAxis.Z() + lrVector.W() * lrMatrix.wAxis.Z(),
+        lrVector.X() * lrMatrix.xAxis.W() + lrVector.Y() * lrMatrix.yAxis.W() + lrVector.Z() * lrMatrix.zAxis.W() + lrVector.W() * lrMatrix.wAxis.W());
+}
+
+// Mult(a, b) == a * b, row-vector convention: each row of a through Mult(vector, matrix).
 template <typename Type>
 inline Matrix44Template<Type> Mult(const Matrix44Template<Type>& lLhs,
                                    const Matrix44Template<Type>& lRhs)
 {
-    Matrix44Template<Type> lResult;
-    for (int liRow = 0; liRow < 4; ++liRow)
-    {
-        const Vector4Template<Type>& lrSource = lLhs.GetRow(liRow);
-        Vector4Template<Type> lRow;
-        lRow.Set(lrSource.X() * lRhs.xAxis.X() + lrSource.Y() * lRhs.yAxis.X()
-               + lrSource.Z() * lRhs.zAxis.X() + lrSource.W() * lRhs.wAxis.X(),
-                 lrSource.X() * lRhs.xAxis.Y() + lrSource.Y() * lRhs.yAxis.Y()
-               + lrSource.Z() * lRhs.zAxis.Y() + lrSource.W() * lRhs.wAxis.Y(),
-                 lrSource.X() * lRhs.xAxis.Z() + lrSource.Y() * lRhs.yAxis.Z()
-               + lrSource.Z() * lRhs.zAxis.Z() + lrSource.W() * lRhs.wAxis.Z(),
-                 lrSource.X() * lRhs.xAxis.W() + lrSource.Y() * lRhs.yAxis.W()
-               + lrSource.Z() * lRhs.zAxis.W() + lrSource.W() * lRhs.wAxis.W());
-        switch (liRow)
-        {
-        case 0:  lResult.xAxis = lRow; break;
-        case 1:  lResult.yAxis = lRow; break;
-        case 2:  lResult.zAxis = lRow; break;
-        default: lResult.wAxis = lRow; break;
-        }
-    }
-    return lResult;
+    return Matrix44Template<Type>(Mult(lLhs.xAxis, lRhs), Mult(lLhs.yAxis, lRhs), Mult(lLhs.zAxis, lRhs), Mult(lLhs.wAxis, lRhs));
 }
 template <typename Type>
 inline Matrix44Template<Type> operator*(const Matrix44Template<Type>& lLhs,
@@ -460,16 +466,9 @@ inline Matrix44Template<Type> operator*(const Matrix44Template<Type>& lLhs,
 template <typename Type>
 inline Matrix44Template<Type> Mult(const Matrix44Template<Type>& lrMatrix, Type lfScalar)
 {
-    Matrix44Template<Type> lResult;
-    lResult.xAxis.Set(lrMatrix.xAxis.X() * lfScalar, lrMatrix.xAxis.Y() * lfScalar,
-                      lrMatrix.xAxis.Z() * lfScalar, lrMatrix.xAxis.W() * lfScalar);
-    lResult.yAxis.Set(lrMatrix.yAxis.X() * lfScalar, lrMatrix.yAxis.Y() * lfScalar,
-                      lrMatrix.yAxis.Z() * lfScalar, lrMatrix.yAxis.W() * lfScalar);
-    lResult.zAxis.Set(lrMatrix.zAxis.X() * lfScalar, lrMatrix.zAxis.Y() * lfScalar,
-                      lrMatrix.zAxis.Z() * lfScalar, lrMatrix.zAxis.W() * lfScalar);
-    lResult.wAxis.Set(lrMatrix.wAxis.X() * lfScalar, lrMatrix.wAxis.Y() * lfScalar,
-                      lrMatrix.wAxis.Z() * lfScalar, lrMatrix.wAxis.W() * lfScalar);
-    return lResult;
+    // ARTIST 0x824058A0 computes the sixteen products before the first store: the four rows are temporaries.
+    return Matrix44Template<Type>(lfScalar * lrMatrix.xAxis, lfScalar * lrMatrix.yAxis,
+                                  lfScalar * lrMatrix.zAxis, lfScalar * lrMatrix.wAxis);
 }
 template <typename Type>
 inline Matrix44Template<Type> operator*(const Matrix44Template<Type>& lrMatrix, Type lfScalar)
@@ -482,16 +481,9 @@ template <typename Type>
 inline Matrix44Template<Type> Subtract(const Matrix44Template<Type>& lLhs,
                                        const Matrix44Template<Type>& lRhs)
 {
-    Matrix44Template<Type> lResult;
-    lResult.xAxis.Set(lLhs.xAxis.X() - lRhs.xAxis.X(), lLhs.xAxis.Y() - lRhs.xAxis.Y(),
-                      lLhs.xAxis.Z() - lRhs.xAxis.Z(), lLhs.xAxis.W() - lRhs.xAxis.W());
-    lResult.yAxis.Set(lLhs.yAxis.X() - lRhs.yAxis.X(), lLhs.yAxis.Y() - lRhs.yAxis.Y(),
-                      lLhs.yAxis.Z() - lRhs.yAxis.Z(), lLhs.yAxis.W() - lRhs.yAxis.W());
-    lResult.zAxis.Set(lLhs.zAxis.X() - lRhs.zAxis.X(), lLhs.zAxis.Y() - lRhs.zAxis.Y(),
-                      lLhs.zAxis.Z() - lRhs.zAxis.Z(), lLhs.zAxis.W() - lRhs.zAxis.W());
-    lResult.wAxis.Set(lLhs.wAxis.X() - lRhs.wAxis.X(), lLhs.wAxis.Y() - lRhs.wAxis.Y(),
-                      lLhs.wAxis.Z() - lRhs.wAxis.Z(), lLhs.wAxis.W() - lRhs.wAxis.W());
-    return lResult;
+    // ARTIST 0x82405780 computes the sixteen differences before the first store: the four rows are temporaries.
+    return Matrix44Template<Type>(Subtract(lLhs.xAxis, lRhs.xAxis), Subtract(lLhs.yAxis, lRhs.yAxis),
+                                  Subtract(lLhs.zAxis, lRhs.zAxis), Subtract(lLhs.wAxis, lRhs.wAxis));
 }
 template <typename Type>
 inline Matrix44Template<Type> operator-(const Matrix44Template<Type>& lLhs,
@@ -500,109 +492,58 @@ inline Matrix44Template<Type> operator-(const Matrix44Template<Type>& lLhs,
     return Subtract(lLhs, lRhs);
 }
 
-// Determinant / Inverse -- the GENERAL 4x4 (no affine or orthonormal fast path: the matrices this
-// family inverts are full world-view-PROJECTION matrices, whose fourth column is not (0,0,0,1)).
-// Inverse returns adj(m)/det and publishes the determinant through lrDeterminant, which is the
-// same shape the single-precision sibling rw::math::vpu::Inverse @0x825B2628 already carries in
-// vendor/renderware/include/rw/math/vpu/matrix44_operation.h.
-//
-// ZERO-DETERMINANT GUARD: the X360 fpu::Inverse<double> @0x82405210 compares the determinant against
-// dbl_82001CA8 (0.0) and returns the ZERO matrix on a singular input (rung-7 verifier corrected the
-// earlier "divides unconditionally" reading here); reproduced below. The vpu single-precision Inverse
-// (MotionBlurState::Update's four inverses) has no such test on the console and keeps none.
-template <typename Type>
-inline Matrix44Template<Type> Inverse(const Matrix44Template<Type>& lrMatrix, Type& lrDeterminant)
-{
-    Type laE[16];
-    for (int liRow = 0; liRow < 4; ++liRow)
-    {
-        for (int liColumn = 0; liColumn < 4; ++liColumn)
-        {
-            laE[liRow * 4 + liColumn] = lrMatrix.GetElem(liRow, liColumn);
-        }
-    }
-
-    Type laAdj[16];
-    laAdj[0]  =  laE[5]*laE[10]*laE[15] - laE[5]*laE[11]*laE[14] - laE[9]*laE[6]*laE[15]
-               + laE[9]*laE[7]*laE[14]  + laE[13]*laE[6]*laE[11] - laE[13]*laE[7]*laE[10];
-    laAdj[4]  = -laE[4]*laE[10]*laE[15] + laE[4]*laE[11]*laE[14] + laE[8]*laE[6]*laE[15]
-               - laE[8]*laE[7]*laE[14]  - laE[12]*laE[6]*laE[11] + laE[12]*laE[7]*laE[10];
-    laAdj[8]  =  laE[4]*laE[9]*laE[15]  - laE[4]*laE[11]*laE[13] - laE[8]*laE[5]*laE[15]
-               + laE[8]*laE[7]*laE[13]  + laE[12]*laE[5]*laE[11] - laE[12]*laE[7]*laE[9];
-    laAdj[12] = -laE[4]*laE[9]*laE[14]  + laE[4]*laE[10]*laE[13] + laE[8]*laE[5]*laE[14]
-               - laE[8]*laE[6]*laE[13]  - laE[12]*laE[5]*laE[10] + laE[12]*laE[6]*laE[9];
-    laAdj[1]  = -laE[1]*laE[10]*laE[15] + laE[1]*laE[11]*laE[14] + laE[9]*laE[2]*laE[15]
-               - laE[9]*laE[3]*laE[14]  - laE[13]*laE[2]*laE[11] + laE[13]*laE[3]*laE[10];
-    laAdj[5]  =  laE[0]*laE[10]*laE[15] - laE[0]*laE[11]*laE[14] - laE[8]*laE[2]*laE[15]
-               + laE[8]*laE[3]*laE[14]  + laE[12]*laE[2]*laE[11] - laE[12]*laE[3]*laE[10];
-    laAdj[9]  = -laE[0]*laE[9]*laE[15]  + laE[0]*laE[11]*laE[13] + laE[8]*laE[1]*laE[15]
-               - laE[8]*laE[3]*laE[13]  - laE[12]*laE[1]*laE[11] + laE[12]*laE[3]*laE[9];
-    laAdj[13] =  laE[0]*laE[9]*laE[14]  - laE[0]*laE[10]*laE[13] - laE[8]*laE[1]*laE[14]
-               + laE[8]*laE[2]*laE[13]  + laE[12]*laE[1]*laE[10] - laE[12]*laE[2]*laE[9];
-    laAdj[2]  =  laE[1]*laE[6]*laE[15]  - laE[1]*laE[7]*laE[14]  - laE[5]*laE[2]*laE[15]
-               + laE[5]*laE[3]*laE[14]  + laE[13]*laE[2]*laE[7]  - laE[13]*laE[3]*laE[6];
-    laAdj[6]  = -laE[0]*laE[6]*laE[15]  + laE[0]*laE[7]*laE[14]  + laE[4]*laE[2]*laE[15]
-               - laE[4]*laE[3]*laE[14]  - laE[12]*laE[2]*laE[7]  + laE[12]*laE[3]*laE[6];
-    laAdj[10] =  laE[0]*laE[5]*laE[15]  - laE[0]*laE[7]*laE[13]  - laE[4]*laE[1]*laE[15]
-               + laE[4]*laE[3]*laE[13]  + laE[12]*laE[1]*laE[7]  - laE[12]*laE[3]*laE[5];
-    laAdj[14] = -laE[0]*laE[5]*laE[14]  + laE[0]*laE[6]*laE[13]  + laE[4]*laE[1]*laE[14]
-               - laE[4]*laE[2]*laE[13]  - laE[12]*laE[1]*laE[6]  + laE[12]*laE[2]*laE[5];
-    laAdj[3]  = -laE[1]*laE[6]*laE[11]  + laE[1]*laE[7]*laE[10]  + laE[5]*laE[2]*laE[11]
-               - laE[5]*laE[3]*laE[10]  - laE[9]*laE[2]*laE[7]   + laE[9]*laE[3]*laE[6];
-    laAdj[7]  =  laE[0]*laE[6]*laE[11]  - laE[0]*laE[7]*laE[10]  - laE[4]*laE[2]*laE[11]
-               + laE[4]*laE[3]*laE[10]  + laE[8]*laE[2]*laE[7]   - laE[8]*laE[3]*laE[6];
-    laAdj[11] = -laE[0]*laE[5]*laE[11]  + laE[0]*laE[7]*laE[9]   + laE[4]*laE[1]*laE[11]
-               - laE[4]*laE[3]*laE[9]   - laE[8]*laE[1]*laE[7]   + laE[8]*laE[3]*laE[5];
-    laAdj[15] =  laE[0]*laE[5]*laE[10]  - laE[0]*laE[6]*laE[9]   - laE[4]*laE[1]*laE[10]
-               + laE[4]*laE[2]*laE[9]   + laE[8]*laE[1]*laE[6]   - laE[8]*laE[2]*laE[5];
-
-    const Type lfDeterminant = laE[0]*laAdj[0] + laE[1]*laAdj[4] + laE[2]*laAdj[8] + laE[3]*laAdj[12];
-    lrDeterminant = lfDeterminant;
-
-    // THE CONSOLE'S ZERO-DETERMINANT GUARD (rung-7 verifier): rw::math::fpu::Inverse<double> @0x82405210 does
-    // `fcmpu f1, dbl_82001CA8 (0.0)` / `bne 0x824052A0` and on a SINGULAR input returns the ZERO matrix
-    // (sixteen `stfd` of 0.0) instead of dividing -- the earlier note here that "the console has no guard"
-    // was wrong. Without it a singular WVP (a garbage or degenerate view) would put NaN into
-    // BlurMatrixX/Y/W and from there into a tex2Dgrad gradient.
-    Matrix44Template<Type> lResult;
-    if (lfDeterminant == static_cast<Type>(0))
-    {
-        lResult.xAxis.Set(0, 0, 0, 0);
-        lResult.yAxis.Set(0, 0, 0, 0);
-        lResult.zAxis.Set(0, 0, 0, 0);
-        lResult.wAxis.Set(0, 0, 0, 0);
-        return lResult;
-    }
-
-    const Type lfInverseDeterminant = static_cast<Type>(1) / lfDeterminant;
-    lResult.xAxis.Set(laAdj[0]  * lfInverseDeterminant, laAdj[1]  * lfInverseDeterminant,
-                      laAdj[2]  * lfInverseDeterminant, laAdj[3]  * lfInverseDeterminant);
-    lResult.yAxis.Set(laAdj[4]  * lfInverseDeterminant, laAdj[5]  * lfInverseDeterminant,
-                      laAdj[6]  * lfInverseDeterminant, laAdj[7]  * lfInverseDeterminant);
-    lResult.zAxis.Set(laAdj[8]  * lfInverseDeterminant, laAdj[9]  * lfInverseDeterminant,
-                      laAdj[10] * lfInverseDeterminant, laAdj[11] * lfInverseDeterminant);
-    lResult.wAxis.Set(laAdj[12] * lfInverseDeterminant, laAdj[13] * lfInverseDeterminant,
-                      laAdj[14] * lfInverseDeterminant, laAdj[15] * lfInverseDeterminant);
-    return lResult;
-}
-
-// DWARF matrix44_operation.h:35 -- the determinant-discarding overload. No X360 call site in the
-// post-fx path uses it; declared because the DWARF does and because it is the natural spelling.
-template <typename Type>
-inline Matrix44Template<Type> Inverse(const Matrix44Template<Type>& lrMatrix)
-{
-    Type lfDeterminant = static_cast<Type>(0);
-    return Inverse(lrMatrix, lfDeterminant);
-}
-
-// DWARF matrix44_operation.h:8.
+// DWARF fpu/matrix44_operation.h:201, the cofactor expansion along the first row. ARTIST 0x823FAAE8.
 template <typename Type>
 inline Type Determinant(const Matrix44Template<Type>& lrMatrix)
 {
-    Type lfDeterminant = static_cast<Type>(0);
-    Inverse(lrMatrix, lfDeterminant);
-    return lfDeterminant;
+    return ((lrMatrix.wAxis.Y() * lrMatrix.zAxis.W() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.Z() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z() - lrMatrix.wAxis.Y() * lrMatrix.zAxis.Z()) * lrMatrix.yAxis.W() + (lrMatrix.zAxis.Z() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.Y()) * lrMatrix.xAxis.X()
+         + ((lrMatrix.zAxis.X() * lrMatrix.wAxis.W() - lrMatrix.wAxis.X() * lrMatrix.zAxis.W()) * lrMatrix.yAxis.Z() + (lrMatrix.wAxis.X() * lrMatrix.zAxis.Z() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.W() + (lrMatrix.zAxis.W() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.X()) * lrMatrix.xAxis.Y()
+         + ((lrMatrix.wAxis.X() * lrMatrix.zAxis.W() - lrMatrix.zAxis.X() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.Y() + (lrMatrix.wAxis.Y() * lrMatrix.zAxis.X() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.X()) * lrMatrix.yAxis.W() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.W() - lrMatrix.wAxis.Y() * lrMatrix.zAxis.W()) * lrMatrix.yAxis.X()) * lrMatrix.xAxis.Z()
+         + ((lrMatrix.zAxis.Y() * lrMatrix.wAxis.X() - lrMatrix.wAxis.Y() * lrMatrix.zAxis.X()) * lrMatrix.yAxis.Z() + (lrMatrix.wAxis.Y() * lrMatrix.zAxis.Z() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.X() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Z() - lrMatrix.wAxis.X() * lrMatrix.zAxis.Z()) * lrMatrix.yAxis.Y()) * lrMatrix.xAxis.W();
 }
+
+// DWARF fpu/matrix44_operation.h:323, the general 4x4 inverse. ARTIST 0x82405210 calls Determinant, publishes it, and returns
+// the zero matrix for a singular input (0x82405244..0x8240529C).
+template <typename Type>
+inline Matrix44Template<Type> Inverse(const Matrix44Template<Type>& lrMatrix, Type& lrDeterminant)
+{
+    lrDeterminant = Determinant(lrMatrix);
+    if (lrDeterminant == static_cast<Type>(0))
+    {
+        const Type lfZero = static_cast<Type>(0);
+        return Matrix44Template<Type>(lfZero, lfZero, lfZero, lfZero, lfZero, lfZero, lfZero, lfZero,
+                                      lfZero, lfZero, lfZero, lfZero, lfZero, lfZero, lfZero, lfZero);
+    }
+
+    const Type lfInverseDeterminant = static_cast<Type>(1) / lrDeterminant;
+    return Matrix44Template<Type>(
+        ((lrMatrix.zAxis.Z() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.Y() + (lrMatrix.zAxis.W() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.Z() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.Y()) * lrMatrix.yAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.zAxis.W() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.Y() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.Z() + (lrMatrix.zAxis.Z() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.yAxis.Z() * lrMatrix.wAxis.W() - lrMatrix.yAxis.W() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.W() * lrMatrix.wAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.Z() + (lrMatrix.yAxis.Y() * lrMatrix.wAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.yAxis.W() * lrMatrix.zAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.zAxis.W()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.Y() * lrMatrix.zAxis.W() - lrMatrix.yAxis.W() * lrMatrix.zAxis.Y()) * lrMatrix.xAxis.Z() + (lrMatrix.yAxis.Z() * lrMatrix.zAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.zAxis.Z()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.zAxis.W() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.X() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.X()) * lrMatrix.yAxis.Z() + (lrMatrix.zAxis.Z() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.zAxis.Z() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.X() + (lrMatrix.zAxis.W() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.Z() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.yAxis.W() * lrMatrix.wAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.X() * lrMatrix.wAxis.W() - lrMatrix.yAxis.W() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.Z() + (lrMatrix.yAxis.Z() * lrMatrix.wAxis.X() - lrMatrix.yAxis.X() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.yAxis.Z() * lrMatrix.zAxis.W() - lrMatrix.yAxis.W() * lrMatrix.zAxis.Z()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.W() * lrMatrix.zAxis.X() - lrMatrix.yAxis.X() * lrMatrix.zAxis.W()) * lrMatrix.xAxis.Z() + (lrMatrix.yAxis.X() * lrMatrix.zAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.zAxis.X()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.zAxis.Y() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Y()) * lrMatrix.yAxis.X() + (lrMatrix.zAxis.W() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.Y() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.X()) * lrMatrix.yAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.zAxis.W() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.X() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.Y() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.yAxis.Y() * lrMatrix.wAxis.W() - lrMatrix.yAxis.W() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.W() * lrMatrix.wAxis.X() - lrMatrix.yAxis.X() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.X() * lrMatrix.wAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.yAxis.W() * lrMatrix.zAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.zAxis.W()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.X() * lrMatrix.zAxis.W() - lrMatrix.yAxis.W() * lrMatrix.zAxis.X()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.Y() * lrMatrix.zAxis.X() - lrMatrix.yAxis.X() * lrMatrix.zAxis.Y()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
+        ((lrMatrix.zAxis.Z() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.X() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.X()) * lrMatrix.yAxis.Y() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Y()) * lrMatrix.yAxis.Z()) * lfInverseDeterminant,
+        ((lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.X() + (lrMatrix.zAxis.Z() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.Y() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.Z()) * lfInverseDeterminant,
+        ((lrMatrix.yAxis.Z() * lrMatrix.wAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.X() * lrMatrix.wAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.Y() * lrMatrix.wAxis.X() - lrMatrix.yAxis.X() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.Z()) * lfInverseDeterminant,
+        ((lrMatrix.yAxis.Y() * lrMatrix.zAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.zAxis.Y()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.Z() * lrMatrix.zAxis.X() - lrMatrix.yAxis.X() * lrMatrix.zAxis.Z()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.X() * lrMatrix.zAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.zAxis.X()) * lrMatrix.xAxis.Z()) * lfInverseDeterminant);
+}
+
+// DWARF fpu/matrix44_operation.h:316, the determinant-discarding overload. BrnPostFxShader::Render expands it: ARTIST
+// 0x82409410 passes an unset stack double for the determinant.
+template <typename Type>
+inline Matrix44Template<Type> Inverse(const Matrix44Template<Type>& lrMatrix)
+{
+    Type lfDeterminant;
+    return Inverse(lrMatrix, lfDeterminant);
+}
+
 } } }
 
 namespace rw { namespace math { namespace fpu {

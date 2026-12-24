@@ -15,6 +15,15 @@ namespace renderengine
                         TARGETID_COLOR3 = 3, TARGETID_COLOR_ALL = 4 };
         struct Parameters
         {
+            // DWARF stateparams.h:369 / :380 / :381.
+            Parameters()
+            {
+                for (u32 i = 0; i < 4; ++i) targets[i] = 0;
+                targets[4] = 0;
+            }
+            void SetTarget(TargetID leTarget, PixelBuffer* lpBuffer) { targets[leTarget] = lpBuffer; }
+            PixelBuffer* GetTarget(TargetID leTarget) const { return targets[leTarget]; }
+
             PixelBuffer* targets[5];
         };
 

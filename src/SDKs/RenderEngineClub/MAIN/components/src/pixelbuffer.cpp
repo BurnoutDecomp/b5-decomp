@@ -19,20 +19,6 @@ u32 nextEDRAM = 0;
 u32 nextHierarchicalZ = 0;
 }
 
-// ARTIST inlined descriptor at Target::CreateColor 824034D0 / CreateDepth82403688.
-rw::ResourceDescriptor PixelBuffer::GetResourceDescriptor(const Parameters&)
-{
-    rw::ResourceDescriptor descriptor;
-    for (u32 i = 0; i != 5; ++i)
-    {
-        descriptor.m_baseResourceDescriptors[i].m_size = 0;
-        descriptor.m_baseResourceDescriptors[i].m_alignment = 1;
-    }
-    descriptor.m_baseResourceDescriptors[0].m_size = sizeof(PixelBuffer);
-    descriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-    return descriptor;
-}
-
 // ARTIST 82B621A8. The cursors count EDRAM/Hierarchical-Z tiles, not bytes.
 PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Parameters& parameters)
 {
@@ -81,10 +67,10 @@ PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Paramet
 
 // ARTIST 82B60870. Both native surface kinds encode the EDRAM base at +1C.
 // ARTIST uses a CR0 test for the first surface type.
-void PixelBuffer::Xbox2SetBaseEDRAM(s16 base)
+void PixelBuffer::Xbox2SetBaseEDRAM(u32 base)
 {
     if (m_type == TYPE_RENDERTARGET || m_type == TYPE_DEPTHSTENCIL)
-        ColorInfo.ColorBase = static_cast<u16>(base);
+        ColorInfo.ColorBase = base;
 }
 
 // ARTIST 82B60898.

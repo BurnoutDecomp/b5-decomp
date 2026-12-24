@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelformat.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/texture.h"  // renderengine::Texture::Type (Target::Parameters)
 #include "rw/rwcore_structs.h"                  // rw::IResourceAllocator (the render-target's allocator)
 #include "rw/math/vpu/types.h"                  // rw::math::vpu::Vector4 (GetHalfPixelOffset)
 // renderengine::TextureState is held only by pointer here (mpColourTextureState / Target::mpTextureState);
@@ -66,7 +67,7 @@ namespace postfx
             u32   mu32Pitch;                                  // +0x0C
             renderengine::PixelFormat mBufferFormat;                              // +0x10  renderengine::PixelFormat
             renderengine::PixelFormat mTextureFormat;                             // +0x14  renderengine::PixelFormat
-            u32   mTextureType;                               // +0x18  renderengine::Texture::Type
+            renderengine::Texture::Type mTextureType;         // +0x18  renderengine::Texture::Type
             u32   mu32MultiSampleFormat;                      // +0x1C
             u32   mFilterMode;                                // +0x20  SamplerState::FilterMode
             bool  mbUseStencil;                               // +0x24  (gates the hierarchical-Z companion)
@@ -88,7 +89,7 @@ namespace postfx
             void SetHeight(u32 lu32Height)                         { mu32Height = lu32Height; }
             void SetBufferFormat(renderengine::PixelFormat lFormat)                      { mBufferFormat = lFormat; }
             void SetTextureFormat(renderengine::PixelFormat lFormat)                     { mTextureFormat = lFormat; }
-            void SetTextureType(u32 lType)                         { mTextureType = lType; }
+            void SetTextureType(renderengine::Texture::Type lType)                    { mTextureType = lType; }
             void SetMultisampleFormat(u32 lu32Format)              { mu32MultiSampleFormat = lu32Format; }
             void SetFilterMode(u32 lMode)                          { mFilterMode = lMode; }
             void SetBaseEDRAM(s32 ln32Base)                        { mn32BaseEDRAM = ln32Base; }
@@ -97,6 +98,17 @@ namespace postfx
             void SetZCullIndex(s8 ln8Index)                        { mn8ZCullIndex = ln8Index; }
             void SetZCullAddress(s32 ln32Address)                  { mn32ZCullAddress = ln32Address; }
             void SetNumSections(u32 lu32NumSections)               { mu8NumSections = static_cast<u8>(lu32NumSections); }
+            void SetUseStencil(bool lbUse)                         { mbUseStencil = lbUse; }                  // DWARF :241
+            rw::IResourceAllocator* GetAllocator() const           { return mpAllocator; }                    // DWARF :254
+            u32 GetWidth() const                                   { return mu32Width; }                      // DWARF :260
+            u32 GetHeight() const                                  { return mu32Height; }                     // DWARF :266
+            renderengine::PixelFormat GetBufferFormat() const      { return mBufferFormat; }                  // DWARF :278
+            renderengine::PixelFormat GetTextureFormat() const     { return mTextureFormat; }                 // DWARF :284
+            renderengine::Texture::Type GetTextureType() const     { return mTextureType; }                   // DWARF :290
+            u32 GetMultisampleFormat() const                       { return mu32MultiSampleFormat; }          // DWARF :296
+            bool GetUseStencil() const                             { return mbUseStencil; }                   // DWARF :302
+            u32 GetFilterMode() const                              { return mFilterMode; }                    // DWARF :359
+            u32 GetNumSections() const                             { return mu8NumSections; }                 // DWARF :372
 
             // rwgpfxrendertarget.h:114 (DWARF) - point this surface at another target's memory. The
             // X360 branch stores the shared base address and marks the surface as un-tiled (-1); it
@@ -110,10 +122,14 @@ namespace postfx
         };
 
         rw::IResourceAllocator*                   mpAllocator;     // +0x00
-        renderengine::PixelBuffer*                mpPixelBuffer;   // +0x04  PixelBuffer::Initialize result
+        // +0x04. DWARF :479 declares an array (six on PS3) and Target::Target loops over it; the X360 has one entry
+        // (ARTIST keeps the loop's clear last, 0x82408918, and does not unroll the four colour targets around it).
+        renderengine::PixelBuffer*                mpPixelBuffer[1];
         renderengine::Texture*       mpTexture;       // +0x08  AllocateAndInitializeTexture result
         renderengine::TextureState*  mpTextureState;  // +0x0C  TextureState::Initialize result
         renderengine::TextureState* GetTextureState() const { return mpTextureState; }   // DWARF h:385
+        void SetTextureState(renderengine::TextureState* lpState) { mpTextureState = lpState; }   // DWARF h:419
+        void SetIsShared(bool lbShared) { mbIsShared = lbShared; }                       // DWARF h:426
         renderengine::Texture*       mpHiZTexture;    // +0x10  depth path: hierarchical-Z companion
         // THE SECTION COUNT AT +0x14 -- renamed from `mu8Format` 2026-08-17 (reflections step 2,
         // closing pre-audit F6; the step-1 delivery could only banner it because the two writers
@@ -133,6 +149,10 @@ namespace postfx
         //
         u8                           mu8NumSections;  // +0x14
         bool                         mbIsShared;      // +0x15, ARTIST constructor 0x82408A38
+
+        // DWARF rwgpfxrendertarget.cpp:37, expanded in RenderTarget::RenderTarget (the array loop 0x824088FC..0x82408920 and
+        // the depth target 0x82408924..0x82408938).
+        Target();
 
         // X360 0x824034D0 -- build a colour surface (PixelBuffer + sampleable texture + sampler state).
         void CreateColor(const Parameters& lrParameters);
@@ -231,6 +251,15 @@ namespace postfx
 
             void SetAllocator(rw::IResourceAllocator* lpAllocator) { mpAllocator = lpAllocator; }
             rw::IResourceAllocator* GetAllocator() const           { return mpAllocator; }   // DWARF rwgpfxrendertarget.h:267
+            u32 GetWidth() const                                   { return mu32Width; }                      // DWARF :641
+            u32 GetHeight() const                                  { return mu32Height; }                     // DWARF :647
+            RenderTargetMode GetColorMode() const                  { return mColourMode; }                    // DWARF :659
+            RenderTargetMode GetDepthStencilMode() const           { return mDepthStencilMode; }              // DWARF :665
+            bool GetUseDepthStencilAsTexture() const               { return mbUseDepthStencilAsTexture; }     // DWARF :671
+            const Target::Parameters& GetColorTargetParameters(u32 luIndex) const { return maColourTargetParams[luIndex]; }   // DWARF :678
+            const Target::Parameters& GetDepthStencilParameters() const { return mDepthStencilParams; }       // DWARF :685
+            const Target* GetProvidedDepthStencilTarget() const    { return mpProvidedDepthStencilTarget; }   // DWARF :713
+            u32 GetNumSections() const                             { return mu8NumSections; }                 // DWARF :719
             void SetWidth(u32 lu32Width)                           { mu32Width = lu32Width; }
             void SetHeight(u32 lu32Height)                         { mu32Height = lu32Height; }
             void SetNumMipMaps(u32 lu32NumMipMaps)                 { mu32NumMipMaps = lu32NumMipMaps; }

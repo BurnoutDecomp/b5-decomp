@@ -71,6 +71,7 @@ public:
         void SetDepthEnable(bool lbEnable) { mbDepthTestEnable = lbEnable; }
         void SetDepthFunction(Function leFunction) { muFunction = leFunction; }
         void SetDepthWriteEnable(bool lbEnable) { mbDepthWriteEnable = lbEnable; }
+        void SetStencilEnable(bool lbEnable) { mu8Flag2 = lbEnable; }   // DWARF stateparams.h:847
 
         u32 muFunction;        // +0x00 -> muZFunc                 (the Function arg)
         u32 maState1[3];       // +0x04 -> muStencilFail / muStencilZFail / muStencilPass (zeroed)

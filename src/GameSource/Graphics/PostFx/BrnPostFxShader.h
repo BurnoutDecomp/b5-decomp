@@ -299,10 +299,7 @@ public:
 
     };
 
-    // X360 0x82401538 -- zero the five {resource, state pointer} pairs and the two motion-blur
-    // sampler resource blocks. (The committed ctor already did exactly this; it spelled the same
-    // stores "five stride-6 head elements + two stride-5 loop elements".)
-    BrnPostFxShader();
+    // ARTIST 0x82401538 is the implicit constructor (DWARF declares none): only the Resource members' own constructors.
 
     // X360 0x823FDD18 / 0x823FE3F0.
     void Construct(rw::IResourceAllocator* lpAllocator);

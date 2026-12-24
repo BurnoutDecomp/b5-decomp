@@ -183,9 +183,13 @@ namespace renderengine
         }
 
         {
-            const PixelBuffer::Parameters color = {
-                PixelBuffer::TYPE_RENDERTARGET, 0, width, tileHeight, colorFormat, multiSampleType, 0
-            };
+            PixelBuffer::Parameters color;
+            color.SetType(PixelBuffer::TYPE_RENDERTARGET);
+            color.SetFlags(0);
+            color.SetWidth(width);
+            color.SetHeight(tileHeight);
+            color.SetFormat(colorFormat);
+            color.SetMultiSampleType(multiSampleType);
             void* colorMemory = &gOriginalColorBuffer;
             const rw::Resource colorResource(colorMemory);
             gpDeviceColorBuffer = PixelBuffer::Initialize(colorResource, color);
@@ -193,10 +197,13 @@ namespace renderengine
 
         if (createDepthStencil)
         {
-            const PixelBuffer::Parameters depth = {
-                PixelBuffer::TYPE_DEPTHSTENCIL, 0, width, tileHeight, m_parameterCopy.depthStencilFormat,
-                m_parameterCopy.multiSampleType, 0
-            };
+            PixelBuffer::Parameters depth;
+            depth.SetType(PixelBuffer::TYPE_DEPTHSTENCIL);
+            depth.SetFlags(0);
+            depth.SetWidth(width);
+            depth.SetHeight(tileHeight);
+            depth.SetFormat(m_parameterCopy.depthStencilFormat);
+            depth.SetMultiSampleType(m_parameterCopy.multiSampleType);
             void* depthMemory = &gOriginalDepthStencilBuffer;
             const rw::Resource depthResource(depthMemory);
             gpDeviceDepthBuffer = PixelBuffer::Initialize(depthResource, depth);
@@ -244,7 +251,6 @@ namespace renderengine
         InitializeGlobalBuffers();
         D3DDevice_SetVertexDeclaration(gpD3DDevice, 0);
         RenderTargetState::Parameters lTargetParameters;
-        for (u32 i = 0; i < 4; ++i) lTargetParameters.targets[i] = 0;
         lTargetParameters.targets[0] = gpDeviceColorBuffer;
         lTargetParameters.targets[4] = gpDeviceDepthBuffer;
         rw::ResourceDescriptor lDescriptor(sizeof(RenderTargetState), 4);

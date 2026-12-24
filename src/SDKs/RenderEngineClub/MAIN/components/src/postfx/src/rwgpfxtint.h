@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "SDKs/RenderEngineClub/MAIN/components/src/texture.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
+#include "rw/math/vpu/types.h"
 #include "rw/rwcore_structs.h"                                                  // rw::Resource
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"     // renderengine::ProgramVariableHandle
 
@@ -121,7 +122,7 @@ namespace postfx
     private:
         rw::graphics::postfx::TintBlendParameters m_blendParameters;        // +0x00
         bool                                m_blendLock;                    // +0x80
-        __declspec(align(16)) f32           m_colourLookupOffset[4];        // +0x90 Vector4
+        rw::math::vpu::Vector4              m_colourLookupOffset;           // +0x90
         renderengine::ProgramVariableHandle m_colourLookupOffsetHandle;     // +0xA0
         renderengine::Texture::Locked       m_textureLock;                  // +0xA4
         renderengine::Texture*              m_textureTintMap;               // +0xC0

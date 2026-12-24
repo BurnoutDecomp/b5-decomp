@@ -87,6 +87,10 @@ namespace renderengine
             void SetMagFilter(FilterMode leMode) { muMagFilter = leMode; }
             void SetMinFilter(FilterMode leMode) { muMinFilter = leMode; }
             void SetMipFilter(FilterMode leMode) { muMipFilter = leMode; }
+            // DWARF stateparams.h:68 / :69 / :70.
+            void SetMaxMipLevel(u32 luLevel) { muMaxMipLevel = luLevel; }
+            void SetMinMipLevel(u32 luLevel) { muMinMipLevel = luLevel; }
+            void SetMaxAnisotropy(u32 luAnisotropy) { muMaxAnisotropy = luAnisotropy; }
 
             u32 muAddressU, muAddressV, muAddressW;
             u32 muMagFilter, muMinFilter, muMipFilter, muMagFilterZ, muMinFilterZ;

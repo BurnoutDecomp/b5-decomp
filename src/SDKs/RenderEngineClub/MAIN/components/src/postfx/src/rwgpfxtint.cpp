@@ -64,37 +64,42 @@ namespace rw { namespace graphics { namespace postfx {
     // ARTIST 0x82403B48.
     Tint* Tint::Initialize(const rw::Resource& resource, const Parameters& parameters)
     {
-        Tint* tint = static_cast<Tint*>(resource.m_baseResources[0]);
-        tint->m_blendLock = false;
-        tint->m_allocator = parameters.mpAllocator;
+        // DWARF rwgpfxtint.cpp:41, :42, :51, :66.
+        rw::ResourceDescriptor descriptor;
+        Tint* object = static_cast<Tint*>(resource.GetMemoryResource());
+        object->m_blendLock = false;
+        object->m_allocator = parameters.mpAllocator;
 
-        renderengine::Texture::Parameters textureParams = {
-            renderengine::Texture::TYPE_3D, 0, parameters.muSize, parameters.muSize,
-            parameters.muSize, 1, static_cast<renderengine::PixelFormat>(0x18280186u)
-        };
-        rw::ResourceDescriptor textureDescriptor = renderengine::Texture::GetResourceDescriptor(textureParams);
-        tint->m_textureTintMapResource = tint->m_allocator->DoAllocate(textureDescriptor, 0);
-        tint->m_textureTintMap = renderengine::Texture::Initialize(tint->m_textureTintMapResource, textureParams);
+        renderengine::Texture::Parameters textureParameters;
+        textureParameters.muFlags = 0;
+        textureParameters.meType = renderengine::Texture::TYPE_3D;
+        textureParameters.meFormat = static_cast<renderengine::PixelFormat>(0x18280186);
+        textureParameters.muNumLevels = 1;
+        textureParameters.muWidth = parameters.muSize;
+        textureParameters.muHeight = parameters.muSize;
+        textureParameters.muDepth = parameters.muSize;
+        descriptor = renderengine::Texture::GetResourceDescriptor(textureParameters);
+        object->m_textureTintMapResource = parameters.mpAllocator->Allocate(descriptor, 0);
+        object->m_textureTintMap = renderengine::Texture::Initialize(object->m_textureTintMapResource, textureParameters);
 
-        renderengine::TextureState::Parameters stateParams;
-        stateParams.muAddressU = stateParams.muAddressV = stateParams.muAddressW = 2;
-        stateParams.muMagFilter = stateParams.muMinFilter = 1;
-        stateParams.muMipFilter = 0;
-        stateParams.muMagFilterZ = stateParams.muMinFilterZ = 1;
-        stateParams.muMinMipLevel = 13;
-        stateParams.muMaxAnisotropy = 1;
-        stateParams.mbPointBorderEnable = 1;
-        stateParams.mbUnidentified44 = 1;
-        stateParams.mpTexture = tint->m_textureTintMap;
-        const rw::ResourceDescriptor stateDescriptor = renderengine::TextureState::GetResourceDescriptor(stateParams);
-        tint->m_textureStateTintMapResource = tint->m_allocator->DoAllocate(stateDescriptor, 0);
-        tint->m_textureStateTintMap = renderengine::TextureState::Initialize(
-            tint->m_textureStateTintMapResource, stateParams);
+        renderengine::TextureState::Parameters textureStateParameters;
+        textureStateParameters.SetTexture(object->m_textureTintMap);
+        textureStateParameters.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        textureStateParameters.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        textureStateParameters.SetMipFilter(renderengine::SamplerState::FILTERMODE_NEAREST);
+        textureStateParameters.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        textureStateParameters.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        textureStateParameters.SetAddressW(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        textureStateParameters.muMagFilterZ = 1;
+        textureStateParameters.muMinFilterZ = 1;
+        descriptor = renderengine::TextureState::GetResourceDescriptor(textureStateParameters);
+        object->m_textureStateTintMapResource = parameters.mpAllocator->Allocate(descriptor, 0);
+        object->m_textureStateTintMap = renderengine::TextureState::Initialize(object->m_textureStateTintMapResource, textureStateParameters);
 
         renderengine::ProgramBuffer::GetVariableHandleByName(gpTintPixelProgram,
-            reinterpret_cast<const u8*>("lookupOffset"), &tint->m_colourLookupOffsetHandle);
-        for (u32 i = 0; i < 4; ++i) tint->m_colourLookupOffset[i] = 0.0f;
-        return tint;
+            reinterpret_cast<const u8*>("lookupOffset"), &object->m_colourLookupOffsetHandle);
+        object->m_colourLookupOffset = rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f);
+        return object;
     }
 
     // ARTIST 0x823F8310.
