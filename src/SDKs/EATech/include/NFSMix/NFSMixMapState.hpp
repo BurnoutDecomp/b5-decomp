@@ -63,7 +63,7 @@ public:
     // ---- state-array cursor + builder passes (called from NFSMixMap::CreateMainMapState /
     //      SetupStateProcArrays; ARTIST-verified against the X360 asm). ----
     NFSMixMapState* GetMixMapProc(int liIndex);   // @0x82B4D648 -- &m_pFirstInstance[liIndex]
-    NFSMixMapState* AddMixState(int liObjectIndex, NFSMixMapState* lpFirstInstance); // @0x82B4D660
+    void AddMixState(int liObjectIndex, NFSMixMapState* lpFirstInstance); // @0x82B4D660
     void CreateMixCtls();             // @0x82B4C890 -- build this state's mix-control procs
     void Create3DMixCtls();           // @0x82B4D100 -- build this state's 3D mix-control procs
     void CreateEvtMixCtls();          // @0x82B4CE00 -- build this state's event mix-control procs

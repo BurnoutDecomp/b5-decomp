@@ -114,10 +114,9 @@ void NFSLiveLink::ReadMixControlVolumes()
     {
         const int liVolume = *++lpInput;
         ++lpInput;
-        NFSMixMap* lpMap = lpMaster->m_pMainMixMap;
         const int liState = (liID >> 16) & 0xff;
-        if (!lpMap->m_StateRefCount[liState]) continue;
-        NFSMixMapState* lpState = lpMap->m_pStateProcs[liState];
+        if (!lpMaster->m_pMainMixMap->m_StateRefCount[liState]) continue;
+        NFSMixMapState* lpState = lpMaster->m_pMainMixMap->m_pStateProcs[liState];
         if (!lpState) continue;
         if ((liID >> 28) == 0)
         {
@@ -158,20 +157,28 @@ void NFSLiveLink::ReadMixControlVolumes()
 
 void NFSLiveLink::ReadMasterVolumes()
 {
-    if (!g_pNFSMixMaster) return;
-    int* lpInput = mInput;
-    while (*lpInput)
+    const int* lpInput = mInput;
+    NFSMixMaster* lpMaster = g_pNFSMixMaster;
+    if (lpMaster)
     {
-        const int liID = *lpInput++;
-        const int liVolume = *lpInput++;
-        const unsigned int luState = (static_cast<unsigned int>(liID) >> 8) & 0xff;
-        NFSMixMap* lpMap = g_pNFSMixMaster->m_pMainMixMap;
-        if (!lpMap->m_StateRefCount[luState]) continue;
-        NFSMixMapState* lpState = lpMap->m_pStateProcs[luState];
-        if (!lpState) continue;
-        stMasterMixChParams* lpParams = lpState->m_pFirstInstance->m_MixStateParams.pMasterMixChProcs[static_cast<unsigned char>(liID)].pMixChData_S->pMapParams;
-        lpParams->MixData = (lpParams->MixData & 0xffff) | static_cast<int>((0u - static_cast<unsigned int>(liVolume)) << 16);
-        if (Nicotine::g_pSnapshotMixer) Nicotine::g_pSnapshotMixer->UpdateNicotineChannelData(liID);
+        while (*lpInput != 0)
+        {
+            const int liID = *lpInput++;
+            const int liVolume = *lpInput++;
+            const int liState = (liID >> 8) & 0xFF;
+            if (lpMaster->m_pMainMixMap->m_StateRefCount[liState] != 0)
+            {
+                NFSMixMapState* lpState = lpMaster->m_pMainMixMap->m_pStateProcs[liState];
+                if (lpState)
+                {
+                    stMasterMixChProc* lpProc = lpState->m_pFirstInstance->m_MixStateParams.pMasterMixChProcs + (liID & 0xFF);
+                    stMasterMixChParams* lpParams = lpProc->pMixChData_S->pMapParams;
+                    lpParams->MixData = (lpParams->MixData & 0xFFFF) | (-liVolume << 16);
+                    if (Nicotine::g_pSnapshotMixer)
+                        Nicotine::g_pSnapshotMixer->UpdateNicotineChannelData(liID);
+                }
+            }
+        }
     }
 }
 
@@ -256,86 +263,89 @@ void NFSLiveLink::CheckInputBuffer(int aiCommand)
 
 void NFSLiveLink::UpdateChannelMonitoring()
 {
-    if (!mbMonitorEnabled || mfTime - mfLastPingTime > 10.0f)
+    if (mbMonitorEnabled && !(mfTime - mfLastPingTime > 10.0f))
     {
-        rw::core::stdc::MemFill8(mMonitorOutput, 0, sizeof(mMonitorOutput));
-        mbMonitorEnabled = false;
-        return;
-    }
-    if (mfTime > 0.3f)
-    {
-        mfTime = 0.0f;
-        void* lpMemory = EA::GameTalk::Alloc(sizeof(EA::GameTalk::GameTalkMessage), "GameTalk::GameTalkMessage");
-        EA::GameTalk::GameTalkMessage* lpMessage = lpMemory
-            ? ::new (lpMemory) EA::GameTalk::GameTalkMessage("Tool.Nicotine") : 0;
-        lpMessage->AddKeyContent("MonitorControl", 1, mMonitorOutput, sizeof(mMonitorOutput));
-        EA::GameTalk::GameTalkManager::GetInstance();
-        EA::GameTalk::GameTalkManager::SendMessage("Tool.Nicotine", lpMessage);
-        delete lpMessage;
-    }
-    if (miMonitorRecordSize > static_cast<int>(static_cast<unsigned int>(mMonitorOutput + 512 - mpMonitorWrite) & 0x3fffffffu))
-        mpMonitorWrite = mMonitorOutput;
-    const unsigned int luChannel = static_cast<unsigned int>(miMonitorChannel);
-    const unsigned int luState = (luChannel >> 8) & 0xff;
-    NFSMixMap* lpMap = g_pNFSMixMaster->m_pMainMixMap;
-    if (!lpMap || lpMap->m_StateRefCount[luState] < miMonitorState) return;
-    NFSMixMapState* lpState = lpMap->m_pStateProcs[luState];
-    if (!lpState) return;
-    *mpMonitorWrite++ = miMonitorChannel;
-    g_fMonitorTime += 0.015f;
-    *mpMonitorWrite++ = static_cast<int>(g_fMonitorTime * 1000.0f);
-    int** lppInputs;
-    const int* lpInputIDs;
-    int liNumInputs;
-    if (luChannel & 0x10000000u)
-    {
-        stSubMixChProc* lpProc = lpState->GetSubMixChProc(static_cast<unsigned char>(luChannel), miMonitorState);
-        *mpMonitorWrite++ = lpProc->pMixChData_U->Output;
-        lppInputs = lpProc->pMixChData_U->pInputs;
-        liNumInputs = lpProc->pMixChData_S->NumInputs;
-        lpInputIDs = reinterpret_cast<const int*>(lpProc->pMixChData_S->pMapParams + 1);
-    }
-    else
-    {
-        stMasterMixChProc* lpProc = lpState->GetMasterMixChProc(static_cast<unsigned char>(luChannel), miMonitorState);
-        *mpMonitorWrite++ = lpProc->pMixChData_U->Output;
-        lppInputs = lpProc->pMixChData_U->pInputs;
-        liNumInputs = (static_cast<unsigned int>(lpProc->pMixChData_S->pMapParams->MIXCHID) >> 16) & 0xff;
-        lpInputIDs = reinterpret_cast<const int*>(lpProc->pMixChData_S->pMapParams + 1);
-    }
-    int liSeen = 0;
-    while (liSeen < liNumInputs)
-    {
-        const unsigned int luInput = static_cast<unsigned int>(*lpInputIDs++);
-        if ((luInput & 0xe0000000u) != 0x80000000u)
+        if (mfTime > 0.3f)
         {
-            const unsigned int luInputState = (luInput >> 16) & 0xff;
-            if (luInputState == luState)
+            mfTime = 0.0f;
+            void* lpMemory = EA::GameTalk::Alloc(sizeof(EA::GameTalk::GameTalkMessage), "GameTalk::GameTalkMessage");
+            EA::GameTalk::GameTalkMessage* lpMessage = lpMemory
+                ? ::new (lpMemory) EA::GameTalk::GameTalkMessage("Tool.Nicotine") : 0;
+            lpMessage->AddKeyContent("MonitorControl", 1, mMonitorOutput, sizeof(mMonitorOutput));
+            EA::GameTalk::GameTalkManager::GetInstance();
+            EA::GameTalk::GameTalkManager::SendMessage("Tool.Nicotine", lpMessage);
+            delete lpMessage;
+        }
+        if (miMonitorRecordSize > static_cast<int>(static_cast<unsigned int>(mMonitorOutput + 512 - mpMonitorWrite) & 0x3fffffffu))
+            mpMonitorWrite = mMonitorOutput;
+        NFSMixMaster* lpMaster = g_pNFSMixMaster;
+        const int liState = (miMonitorChannel >> 8) & 0xFF;
+        NFSMixMap* lpMap = lpMaster->m_pMainMixMap;
+        if (lpMap && lpMap->m_StateRefCount[liState] >= miMonitorState)
+        {
+            NFSMixMapState* lpState = lpMap->m_pStateProcs[liState];
+            if (lpState)
             {
-                *mpMonitorWrite++ = static_cast<int>(luInput);
-                ++liSeen;
-                *mpMonitorWrite++ = **lppInputs++;
-            }
-            else
-            {
-                int liCopies = g_pNFSMixMaster->m_pMainMixMap->m_StateRefCount[luInputState];
-                if (liCopies > 0)
+                *mpMonitorWrite++ = miMonitorChannel;
+                g_fMonitorTime += 0.015f;
+                *mpMonitorWrite++ = static_cast<int>(g_fMonitorTime * 1000.0f);
+                int** lppInputs;
+                const int* lpInputIDs;
+                int liNumInputs;
+                if (miMonitorChannel & 0x10000000)
                 {
-                    liSeen += liCopies;
-                    do
+                    stSubMixChProc* lpProc = lpState->GetSubMixChProc(miMonitorChannel, miMonitorState);
+                    *mpMonitorWrite++ = lpProc->pMixChData_U->Output;
+                    lppInputs = reinterpret_cast<int**>(lpProc->pMixChData_U->pInputs);
+                    liNumInputs = lpProc->pMixChData_S->NumInputs;
+                    lpInputIDs = reinterpret_cast<const int*>(lpProc->pMixChData_S->pMapParams + 1);
+                }
+                else
+                {
+                    stMasterMixChProc* lpProc = lpState->GetMasterMixChProc(miMonitorChannel, miMonitorState);
+                    *mpMonitorWrite++ = lpProc->pMixChData_U->Output;
+                    lppInputs = reinterpret_cast<int**>(lpProc->pMixChData_U->pInputs);
+                    liNumInputs = (lpProc->pMixChData_S->pMapParams->MIXCHID >> 16) & 0xFF;
+                    lpInputIDs = reinterpret_cast<const int*>(lpProc->pMixChData_S->pMapParams + 1);
+                }
+                int liSeen = 0;
+                while (liSeen < liNumInputs)
+                {
+                    const int liInput = *lpInputIDs++;
+                    if (static_cast<int>(liInput & 0xE0000000) != static_cast<int>(0x80000000))
                     {
-                        *mpMonitorWrite++ = static_cast<int>(luInput);
-                        *mpMonitorWrite++ = **lppInputs++;
-                    } while (--liCopies);
+                        const int liInputState = (liInput >> 16) & 0xFF;
+                        if (liInputState == liState)
+                        {
+                            *mpMonitorWrite++ = liInput;
+                            ++liSeen;
+                            *mpMonitorWrite++ = **lppInputs++;
+                        }
+                        else
+                        {
+                            const int liCopies = lpMaster->m_pMainMixMap->m_StateRefCount[liInputState];
+                            for (int liCopy = 0; liCopy < liCopies; ++liCopy)
+                            {
+                                *mpMonitorWrite++ = liInput;
+                                *mpMonitorWrite++ = **lppInputs++;
+                                ++liSeen;
+                            }
+                        }
+                    }
+                }
+                *mpMonitorWrite++ = 0xffff;
+                if (mbFirstMonitorRecord)
+                {
+                    mbFirstMonitorRecord = false;
+                    miMonitorRecordSize = static_cast<int>(mpMonitorWrite - mMonitorOutput);
                 }
             }
         }
     }
-    *mpMonitorWrite++ = 0xffff;
-    if (mbFirstMonitorRecord)
+    else
     {
-        mbFirstMonitorRecord = false;
-        miMonitorRecordSize = static_cast<int>(mpMonitorWrite - mMonitorOutput);
+        rw::core::stdc::MemFill8(mMonitorOutput, 0, sizeof(mMonitorOutput));
+        mbMonitorEnabled = false;
     }
 }
 

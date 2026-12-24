@@ -7,10 +7,16 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "SDKs/EATech/include/Nicotine/IDynamicMixer.hpp"
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
-#include <new>                                            // placement new (NFSMixMapState object memory)
-#include <algorithm>
-#include <cstring>
-#include <vector>
+#include <new>                                            // placement new of the DMixIO objects
+
+// Names from the audio library's symbols.
+float F_DT_FRAME_LOCK = 0.033366698771715164f;       // 0x82F87958
+float DOPPLER_SMOOTHING_FACTOR = 0.20000000298023224f; // 0x82F8795C
+int dmxdbgprintctl = 0;                              // 0x832500A8: print switches
+int DUMMYINPUT = 0;                                  // 0x832500AC: input of an unconnected control
+
+// A DMix id without its instance bits (24..28) and its slot (0..3).
+#define DMIX_BLOCK_ID(id) (((id) & 0xFFFFFFF0) & 0xE0FFFFFF)
 
 // ===========================================================================
 //  NFSMixMap -- ctor / Init / dtor. Store-for-store from BURNOUT_X360_ARTIST.XEX.
@@ -48,14 +54,66 @@ void NFSMixMap::Init(NFSMixMaster* lpMaster)
 
 // ---------------------------------------------------------------------------
 // NFSMixMap::~NFSMixMap  (vtable slot 0)
-// FLAG: the X360 scalar-deleting dtor frees the mixer-memory blocks allocated by
-// AllocateMixerMemory/AllocateDMixIOArrays/AllocateInputArrays (the m_p*Block /
-// m_p*Data_S/_U pointers). Those allocation methods are not yet bodied in this
-// slice, so nothing is allocated here yet and the dtor is a no-op (matches the
-// "no buffers allocated" state). The frees are wired in alongside the allocators.
 // ---------------------------------------------------------------------------
 NFSMixMap::~NFSMixMap()
 {
+}
+
+// ---------------------------------------------------------------------------
+// NFSMixMap::DestroyMainMixMap @0x82B47E78 -- free every block of the map.
+// ---------------------------------------------------------------------------
+void NFSMixMap::DestroyMainMixMap()
+{
+    g_pMixerAllocator->Free(m_pStateProcs, 0);
+    m_pStateProcs = 0;
+    g_pMixerAllocator->Free(m_pMasterChannelInputs, 0);
+    m_pMasterChannelInputs = 0;
+    g_pMixerAllocator->Free(m_pSubChannelInputs, 0);
+    m_pSubChannelInputs = 0;
+    g_pMixerAllocator->Free(m_pMasterChannelOutputArrayBlock, 0);
+    m_pMasterChannelOutputArrayBlock = 0;
+    g_pMixerAllocator->Free(m_pStateProcMemBlock, 0);
+    m_pStateProcMemBlock = 0;
+    g_pMixerAllocator->Free(m_pScalePtrArray, 0);
+    m_pScalePtrArray = 0;
+    g_pMixerAllocator->Free(m_pCurveDataArray, 0);
+    m_pCurveDataArray = 0;
+    g_pMixerAllocator->Free(m_pMixCtlData_S, 0);
+    m_pMixCtlData_S = 0;
+    g_pMixerAllocator->Free(m_pMixCtlData_U, 0);
+    m_pMixCtlData_U = 0;
+    g_pMixerAllocator->Free(m_pMixCtlProc, 0);
+    m_pMixCtlProc = 0;
+    g_pMixerAllocator->Free(m_pSubChData_S, 0);
+    m_pSubChData_S = 0;
+    g_pMixerAllocator->Free(m_pSubChData_U, 0);
+    m_pSubChData_U = 0;
+    g_pMixerAllocator->Free(m_pSubChProc, 0);
+    m_pSubChProc = 0;
+    g_pMixerAllocator->Free(m_pMasterChData_S, 0);
+    m_pMasterChData_S = 0;
+    g_pMixerAllocator->Free(m_pMasterChData_U, 0);
+    m_pMasterChData_U = 0;
+    g_pMixerAllocator->Free(m_pMasterChProc, 0);
+    m_pMasterChProc = 0;
+    g_pMixerAllocator->Free(m_p3DMixCtlData_S, 0);
+    m_p3DMixCtlData_S = 0;
+    g_pMixerAllocator->Free(m_p3DMixCtlData_U, 0);
+    m_p3DMixCtlData_U = 0;
+    g_pMixerAllocator->Free(m_p3DMixCtlProc, 0);
+    m_p3DMixCtlProc = 0;
+    g_pMixerAllocator->Free(m_pEvtMixCtlData_S, 0);
+    m_pEvtMixCtlData_S = 0;
+    g_pMixerAllocator->Free(m_pEvtMixCtlData_U, 0);
+    m_pEvtMixCtlData_U = 0;
+    g_pMixerAllocator->Free(m_pEvtMixCtlProc, 0);
+    m_pEvtMixCtlProc = 0;
+    g_pMixerAllocator->Free(m_pDynMixInputBlocks, 0);
+    m_pDynMixInputBlocks = 0;
+    g_pMixerAllocator->Free(m_pDMixIOObj, 0);
+    m_pDMixIOObj = 0;
+    g_pMixerAllocator->Free(m_pDMixIOMemBlock, 0);
+    m_pDMixIOMemBlock = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,86 +147,46 @@ void NFSMixMap::InitMixMap(int* lpMixMap, NFSMixMap* lpMasterMixMap)
 // ---------------------------------------------------------------------------
 void NFSMixMap::ProcessMixMap(float lfDeltaTime, int liCamState)
 {
-    m_fDeltaTimeRatio[1] = m_fDeltaTimeRatio[0];   // +0x230 = +0x22C (shift previous)
-    m_PrevCamState       = m_CurCamState;          // +0x7C  = old +0x80
-    // ARTIST divides by flt_82F87958 (0.0333666988f), not by one.  This is the
-    // normalized frame ratio consumed by the time-dependent mixer controls.
-    m_fDeltaTimeRatio[0] = lfDeltaTime / 0.033366698771715164f;
-    m_CurCamState        = liCamState;             // +0x80
-    m_fDeltaTime         = lfDeltaTime;            // +0x84
-    m_msDeltaTime        = lfDeltaTime * 1000.0f;  // +0x88  (flt_82009E10 == 1000.0, ms/sec)
+    m_fDeltaTimeRatio[1] = m_fDeltaTimeRatio[0];
+    m_fDeltaTimeRatio[0] = lfDeltaTime / F_DT_FRAME_LOCK;
+    m_PrevCamState = m_CurCamState;
+    m_CurCamState = liCamState;
+    m_fDeltaTime = lfDeltaTime;
+    m_msDeltaTime = lfDeltaTime * 1000.0f /* 0x82009E10 */;
 
-    // (1) curve pass: each curve-proc's Q15 output = curve(nINPUTID&0xF) at its live input.
-    for (int li = 0; li < m_CurveProcsAdded; ++li)  // +0xD0
+    // Evaluate every curve at its live input.
+    stCurveDataProc* lpCurve = m_pCurveDataArray;
+    for (int li = 0; li < m_CurveProcsAdded; ++li, ++lpCurve)
     {
-        stCurveDataProc& lrProc = m_pCurveDataArray[li];               // +0x184, stride 16
-        // ARTIST uses `lbz 0(nINPUTID); clrlwi ...,28`: on the big-endian
-        // console that is the low nibble of the serialized word's HIGH byte.
-        // The PC asset porter preserves the dword's numeric value, so the
-        // equivalent host expression is bits [24..27], not `nINPUTID & 0xF`.
-        const int liCurveType = (static_cast<u32>(lrProc.nINPUTID) >> 24) & 0xF;
-        lrProc.Q15Output = NFSMixShape::GetCurveOutput(
-            liCurveType, *lrProc.pInputParam, /*lbDb=*/0);             // +0xC
+        lpCurve->Q15Output = NFSMixShape::GetCurveOutput(
+            (static_cast<u32>(lpCurve->nINPUTID) >> 24) & 0xF, *lpCurve->pInputParam, false);
     }
 
-    // (2) mix-control pass: compound curve dB + shared offset, scaled by the unique
-    //     scale-ratio product, into each mix-control's CmpdBOut.
-    for (int li = 0; li < m_MixCtlsAdded; ++li)                        // +0x1D0
+    // Compound curve, offset and scale inputs of every mix control.
+    stMixCtlProc* lpProc = m_pMixCtlProc;
+    for (int li = 0; li < m_MixCtlsAdded; ++li, ++lpProc)
     {
-        stMixCtlProc&       lrProc = m_pMixCtlProc[li];                // +0x190, stride 8
-        stMixCtlUniqueData* lpU    = lrProc.pudata;                    // +4
-        stMixCtlSharedData* lpS    = lrProc.psdata;                    // +0
+        stMixCtlUniqueData* lpUnique = lpProc->pudata;
+        stMixCtlSharedData* lpShared = lpProc->psdata;
 
-        const int liDb = NFSMixShape::GetdBFromQ15(
-            0x7FFF - (((0x7FFF - lpU->pstCurveData->Q15Output) * lpS->nRatio) >> 15));
-
-        int** lppScale = reinterpret_cast<int**>(lpU->ppScaleRatios);  // int** (double-deref)
+        const int lidB = NFSMixShape::GetdBFromQ15(
+            0x7FFF - (((0x7FFF - lpUnique->pstCurveData->Q15Output) * lpShared->nRatio) >> 15))
+            + lpShared->nOffset;
         int liScale = 0x7FFF;
-        if (lppScale)
+        if (lpUnique->ppScaleRatios)
         {
-            // X360 lbz at the int's byte-0 == the big-endian MSB (the scale count).
-            int liN = (lpS->pstMixCtlParms->nUScaleCntSwing >> 24) & 0xFF;
-            while (liN) { --liN; const int liV = **lppScale++; liScale = (liV * liScale) >> 15; }
+            int** lppScale = lpUnique->ppScaleRatios;
+            const int liCount = static_cast<u32>(lpShared->pstMixCtlParms->nUScaleCntSwing) >> 24;
+            for (int liInput = 0; liInput < liCount; ++liInput)
+                liScale = (**lppScale++ * liScale) >> 15;
         }
-        lpU->CmpdBOut = (liScale * (liDb + lpS->nOffset)) >> 15;       // +8
+        lpUnique->CmpdBOut = (liScale * lidB) >> 15;
     }
 
-    Update3DMixCtls();      // @0x82B4BB98
-    UpdateEvtMixCtls();     // @0x82B4C2A8
-    UpdateSubChannels();    // @0x82B4AC10
-    UpdateMasterChannels(); // @0x82B4ACD8
-}
-
-namespace
-{
-    // ARTIST rodata used by the three envelope processors.  Authored envelope
-    // durations are stored in 1/60-second ticks and evaluated in milliseconds.
-    const float KF_EVT_TICK_MS = 16.666669845581055f; // flt_821483E8
-    const float KF_EVT_SHORT_MS = 16.666000366210938f; // flt_821483E4
-
-    static float GetEnvelopeProgress(float afElapsed, float afStart, float afEnd)
-    {
-        float lfProgress = afElapsed - afStart;
-        const float lfSpan = afEnd - afStart;
-        if (lfSpan > 0.0f)
-            lfProgress /= lfSpan;
-        return lfProgress;
-    }
-
-    static int InterpolateEnvelope(int aiStart, int aiEnd, float afCurve)
-    {
-        return aiStart + static_cast<int>(afCurve * static_cast<float>(aiEnd - aiStart));
-    }
-
-    static void ResetEnvelope(stEvtMixCtlUniqueData& arData)
-    {
-        arData.msStageElapsed = 0.0f;
-        arData.msStart = 0.0f;
-        arData.qStart = 0;
-        arData.eCurrentStage = eEnvelopeStage_Off;
-        arData.output = 0;
-        arData.qoutput = 0;
-    }
+    Update3DMixCtls();
+    UpdateEvtMixCtls();
+    UpdateSubChannels();
+    UpdateMasterChannels();
 }
 
 // ---------------------------------------------------------------------------
@@ -181,173 +199,213 @@ void NFSMixMap::Update3DMixCtls()
 {
     if (m_CurCamState != m_PrevCamState)
     {
-        for (int li = 0; li < m_nAssigned3DMixCtlShared; ++li)
+        st3DMixCtlSharedData* lpShared = m_p3DMixCtlData_S;
+        for (int li = 0; li < m_nAssigned3DMixCtlShared; ++li, ++lpShared)
         {
-            st3DMixCtlSharedData& lrShared = m_p3DMixCtlData_S[li];
-            st3DStateParams* const lpStates = &lrShared.pMapParams->StateParams;
-            const int liStateCount =
-                (static_cast<u32>(lrShared.pMapParams->nINPUTID) >> 24) & 0xF;
-            int liWantedState = m_CurCamState;
+            bool lbFound = false;
+            int liCamState = m_CurCamState;
+            st3DStateParams* lpStates = &lpShared->pMapParams->StateParams;
+            const int liNumStates = (static_cast<u32>(lpShared->pMapParams->nINPUTID) >> 24) & 0xF;
 
-            for (;;)
+RestartLoop:   // label in the audio library's symbols; the camera state is searched again at 0x82B4BC4C
+            st3DStateParams* lpState = lpStates;
+            for (int liState = 0; liState < liNumStates; ++liState, ++lpState)
             {
-                bool lbFound = false;
-                for (int liState = 0; liState < liStateCount; ++liState)
+                if (static_cast<int>((static_cast<u32>(lpState->n3DSTATEINFOID) >> 24) & 0xF) == liCamState)
                 {
-                    if (((static_cast<u32>(lpStates[liState].n3DSTATEINFOID) >> 24) & 0xF)
-                        != liWantedState)
-                        continue;
-
-                    lrShared.pCurStateParams = &lpStates[liState];
-                    lrShared.PrevCamState = m_PrevCamState;
-                    lrShared.CurCamState = m_CurCamState;
-                    lrShared.msSinceCamTrans = 0;
+                    lpShared->pCurStateParams = lpState;
+                    lpShared->PrevCamState = m_PrevCamState;
+                    lpShared->CurCamState = m_CurCamState;
+                    lpShared->msSinceCamTrans = 0;
                     lbFound = true;
                     break;
                 }
-                if (lbFound)
-                    break;
-                liWantedState = 0;
+            }
+            if (!lbFound)
+            {
+                liCamState = 0;
+                goto RestartLoop;
             }
         }
     }
 
-    for (int li = 0; li < m_3DMixCtlsAdded; ++li)
+    st3DMixCtlProc* lpProc = m_p3DMixCtlProc;
+    for (int li = 0; li < m_3DMixCtlsAdded; ++li, ++lpProc)
     {
-        st3DMixCtlProc& lrProc = m_p3DMixCtlProc[li];
-        st3DMixCtlUniqueData& lrUnique = *lrProc.p3DMixCtlData_U;
-        int* const lpInputs = lrUnique.pInputs;
-
-        if ((lpInputs[15] & 1) == 0)
+        st3DMixCtlUniqueData*& lrpUnique = lpProc->p3DMixCtlData_U;
+        if (lrpUnique->pInputs[15] & 1)
         {
-            lrUnique.dBRolloff = -10000;
-            lrUnique.q15Rolloff = 0;
-            lrUnique.azimuth = 0;
-            lrUnique.DopplerCents = 0;
-            continue;
-        }
+            float lfMin0 = 0.0f;
+            float lfMin1 = 0.0f;
+            float lfMax0 = 0.0f;
+            float lfMax1 = 0.0f;
+            int liRatio = 0;
+            int liCurve0 = NFSMixShape::SHAPE_DWN_LINEAR;
+            int liCurve1 = NFSMixShape::SHAPE_DWN_LINEAR;
+            st3DStateParams* lpState = lpProc->p3DMixCtlData_S->pCurStateParams;
+            const int liCurves = lpState->nCURVEID_DOPPLER;
+            const int liDistInput = (lpState->n3DSTATEINFOID >> 12) & 0xF;
+            const int liAzimInput = (lpState->n3DSTATEINFOID >> 8) & 0xF;
 
-        st3DStateParams& lrState = *lrProc.p3DMixCtlData_S->pCurStateParams;
-        const u32 luStateInfo = static_cast<u32>(lrState.n3DSTATEINFOID);
-        const u32 luCurveDoppler = static_cast<u32>(lrState.nCURVEID_DOPPLER);
-        const int liDistanceInput = (luStateInfo >> 12) & 0xF;
-        const int liAzimuthInput = (luStateInfo >> 8) & 0xF;
-
-        float lfDistance;
-        if (liDistanceInput == 0)
-            lfDistance = static_cast<float>(lpInputs[1]) * 0.009999999776482582f;
-        else if (liDistanceInput == 1)
-            lfDistance = static_cast<float>(lpInputs[0]) * 0.009999999776482582f;
-        else
-            lfDistance = -1.0f;
-        float lfAdjacentDistance = lfDistance;
-
-        int liAzimuth;
-        if (liAzimuthInput == 0)
-            liAzimuth = lpInputs[3];
-        else if (liAzimuthInput == 1)
-            liAzimuth = lpInputs[2];
-        else
-            liAzimuth = 0;
-        lrUnique.azimuth = liAzimuth;
-
-        int liBaseAzimuth;
-        int liCurve0;
-        int liCurve1;
-        u32 luRange0;
-        u32 luRange1;
-        switch ((static_cast<u32>(liAzimuth) >> 14) & 3)
-        {
+            float lfDist0;
+            switch (liDistInput)
+            {
             case 0:
-                liBaseAzimuth = liAzimuth;
-                luRange0 = static_cast<u32>(lrState.nQ0MinMax);
-                luRange1 = static_cast<u32>(lrState.nQ1MinMax);
-                liCurve0 = (luCurveDoppler >> 28) & 0xF;
-                liCurve1 = (luCurveDoppler >> 16) & 0xF;
+                lfDist0 = static_cast<float>(lrpUnique->pInputs[1]) * 0.01f /* 0x82002138 */;
                 break;
             case 1:
-                liBaseAzimuth = liAzimuth - 0x4000;
-                luRange0 = static_cast<u32>(lrState.nQ1MinMax);
-                luRange1 = static_cast<u32>(lrState.nQ2MinMax);
-                liCurve0 = (luCurveDoppler >> 16) & 0xF;
-                liCurve1 = (luCurveDoppler >> 24) & 0xF;
-                break;
-            case 2:
-                liBaseAzimuth = liAzimuth - 0x8000;
-                luRange0 = static_cast<u32>(lrState.nQ2MinMax);
-                luRange1 = static_cast<u32>(lrState.nQ3MinMax);
-                liCurve0 = (luCurveDoppler >> 24) & 0xF;
-                liCurve1 = (luCurveDoppler >> 20) & 0xF;
+                lfDist0 = static_cast<float>(lrpUnique->pInputs[0]) * 0.01f /* 0x82002138 */;
                 break;
             default:
-                liBaseAzimuth = liAzimuth - 0xC000;
-                luRange0 = static_cast<u32>(lrState.nQ3MinMax);
-                luRange1 = static_cast<u32>(lrState.nQ0MinMax);
-                liCurve0 = (luCurveDoppler >> 20) & 0xF;
-                liCurve1 = (luCurveDoppler >> 28) & 0xF;
+                lfDist0 = -1.0f;
                 break;
-        }
+            }
+            float lfDist1 = lfDist0;
 
-        const float lfMin0 = static_cast<float>(luRange0 & 0x7FFF);
-        const float lfMax0 = static_cast<float>((luRange0 >> 16) & 0x7FFF);
-        const float lfMin1 = static_cast<float>(luRange1 & 0x7FFF);
-        const float lfMax1 = static_cast<float>((luRange1 >> 16) & 0x7FFF);
-        if (lfDistance > lfMax0 && lfDistance > lfMax1)
-        {
-            lrUnique.dBRolloff = -10000;
-            lrUnique.q15Rolloff = 0;
-            lrUnique.DopplerCents = 0;
-            continue;
-        }
+            int liAzimuth;
+            switch (liAzimInput)
+            {
+            case 0:
+                liAzimuth = lrpUnique->pInputs[3];
+                break;
+            case 1:
+                liAzimuth = lrpUnique->pInputs[2];
+                break;
+            default:
+                liAzimuth = 0;
+                break;
+            }
+            lrpUnique->azimuth = liAzimuth;
 
-        if (lfDistance < lfMin0) lfDistance = lfMin0;
-        if (lfAdjacentDistance < lfMin1) lfAdjacentDistance = lfMin1;
-        if (lfDistance > lfMax0) lfDistance = lfMax0;
-        if (lfAdjacentDistance > lfMax1) lfAdjacentDistance = lfMax1;
+            // The two quadrants the azimuth lies between.
+            switch ((liAzimuth >> 14) & 3)
+            {
+            case 0:
+                liRatio = liAzimuth;
+                lfMin0 = static_cast<float>(lpState->nQ0MinMax & 0x7FFF);
+                lfMax0 = static_cast<float>((lpState->nQ0MinMax >> 16) & 0x7FFF);
+                lfMin1 = static_cast<float>(lpState->nQ1MinMax & 0x7FFF);
+                lfMax1 = static_cast<float>((lpState->nQ1MinMax >> 16) & 0x7FFF);
+                liCurve0 = (liCurves >> 28) & 0xF;
+                liCurve1 = (liCurves >> 16) & 0xF;
+                break;
+            case 1:
+                liRatio = liAzimuth - 0x4000;
+                lfMin0 = static_cast<float>(lpState->nQ1MinMax & 0x7FFF);
+                lfMax0 = static_cast<float>((lpState->nQ1MinMax >> 16) & 0x7FFF);
+                lfMin1 = static_cast<float>(lpState->nQ2MinMax & 0x7FFF);
+                lfMax1 = static_cast<float>((lpState->nQ2MinMax >> 16) & 0x7FFF);
+                liCurve0 = (liCurves >> 16) & 0xF;
+                liCurve1 = (liCurves >> 24) & 0xF;
+                break;
+            case 2:
+                liRatio = liAzimuth - 0x8000;
+                lfMin0 = static_cast<float>(lpState->nQ2MinMax & 0x7FFF);
+                lfMax0 = static_cast<float>((lpState->nQ2MinMax >> 16) & 0x7FFF);
+                lfMin1 = static_cast<float>(lpState->nQ3MinMax & 0x7FFF);
+                lfMax1 = static_cast<float>((lpState->nQ3MinMax >> 16) & 0x7FFF);
+                liCurve0 = (liCurves >> 24) & 0xF;
+                liCurve1 = (liCurves >> 20) & 0xF;
+                break;
+            case 3:
+                liRatio = liAzimuth - 0xC000;
+                lfMin0 = static_cast<float>(lpState->nQ3MinMax & 0x7FFF);
+                lfMax0 = static_cast<float>((lpState->nQ3MinMax >> 16) & 0x7FFF);
+                lfMin1 = static_cast<float>(lpState->nQ0MinMax & 0x7FFF);
+                lfMax1 = static_cast<float>((lpState->nQ0MinMax >> 16) & 0x7FFF);
+                liCurve0 = (liCurves >> 20) & 0xF;
+                liCurve1 = (liCurves >> 28) & 0xF;
+                break;
+            }
 
-        int laiPositions[2];
-        laiPositions[0] = static_cast<int>(
-            ((lfDistance - lfMin0) / (lfMax0 - lfMin0)) * 32767.0f);
-        laiPositions[1] = static_cast<int>(
-            ((lfAdjacentDistance - lfMin1) / (lfMax1 - lfMin1)) * 32767.0f);
-        lrUnique.q15Rolloff = NFSMixShape::GetAzimShapeOutput(
-            liCurve0, liCurve1, laiPositions, liBaseAzimuth);
-        lrUnique.dBRolloff = NFSMixShape::GetdBFromQ15(lrUnique.q15Rolloff);
+            if (lfDist0 > lfMax0 && lfDist0 > lfMax1)
+            {
+                lrpUnique->dBRolloff = -10000;
+                lrpUnique->q15Rolloff = 0;
+                lrpUnique->DopplerCents = 0;
+            }
+            else
+            {
+                if (lfDist0 < lfMin0)
+                    lfDist0 = lfMin0;
+                if (lfDist1 < lfMin1)
+                    lfDist1 = lfMin1;
+                if (lfDist0 > lfMax0)
+                    lfDist0 = lfMax0;
+                if (lfDist1 > lfMax1)
+                    lfDist1 = lfMax1;
 
-        const int liDopplerBase = static_cast<u16>(luCurveDoppler);
-        if (liDopplerBase == 0)
-            continue;
+                int laiDist[2];
+                laiDist[0] = static_cast<int>(((lfDist0 - lfMin0) / (lfMax0 - lfMin0)) * 32767.0f /* 0x820AD310 */);
+                laiDist[1] = static_cast<int>(((lfDist1 - lfMin1) / (lfMax1 - lfMin1)) * 32767.0f /* 0x820AD310 */);
+                lrpUnique->q15Rolloff =
+                    NFSMixShape::GetAzimShapeOutput(liCurve0, liCurve1, laiDist, liRatio);
+                lrpUnique->dBRolloff =
+                    NFSMixShape::GetdBFromQ15(lrpUnique->q15Rolloff);
 
-        const int liPositionIndex = liDistanceInput == 1 ? 0 : 1;
-        const int liDeltaIndex = liDistanceInput == 1 ? 13 : 14;
-        const u32 luResetFlag = liDistanceInput == 1 ? 0x80000000u : 0x40000000u;
-        const float lfCurrentDistance =
-            static_cast<float>(lpInputs[liPositionIndex]) * 0.009999999776482582f;
+                const int liDoppler = lpState->nCURVEID_DOPPLER & 0xFFFF;
+                if (liDoppler != 0)
+                {
+                    const float lfDoppler = static_cast<float>(liDoppler);
+                    int* lpInputs = lrpUnique->pInputs;
+                    const int liFlags = lpInputs[15];
+                    float lfDist;
+                    float lfCents;
+                    if (liDistInput == 1)
+                    {
+                        lfDist = static_cast<float>(lpInputs[0]) * 0.01f /* 0x82002138 */;
+                        if (!(liFlags & 0x80000000))
+                        {
+                            float lfSpeed =
+                                static_cast<float>(lpInputs[13]) * 0.01f /* 0x82002138 */ + lfDoppler;
+                            if (lfSpeed <= 0.0f)
+                                lfSpeed = lfDoppler;
+                            lfCents = static_cast<float>(NFSMixShape::GetCentsFromPitchMult(lfDoppler / lfSpeed));
+                        }
+                        else
+                        {
+                            lrpUnique->pInputs[15] &= 0x7FFFFFFF;
+                            lfCents = 0.0f;
+                        }
+                    }
+                    else
+                    {
+                        lfDist = static_cast<float>(lpInputs[1]) * 0.01f /* 0x82002138 */;
+                        if (!(liFlags & 0x40000000))
+                        {
+                            float lfSpeed =
+                                static_cast<float>(lpInputs[14]) * 0.01f /* 0x82002138 */ + lfDoppler;
+                            if (lfSpeed <= 0.0f)
+                                lfSpeed = lfDoppler;
+                            lfCents = static_cast<float>(NFSMixShape::GetCentsFromPitchMult(lfDoppler / lfSpeed));
+                        }
+                        else
+                        {
+                            lrpUnique->pInputs[15] &= 0xBFFFFFFF;
+                            lfCents = 0.0f;
+                        }
+                    }
 
-        int liTargetCents = 0;
-        if ((static_cast<u32>(lpInputs[15]) & luResetFlag) == 0)
-        {
-            const float lfBase = static_cast<float>(liDopplerBase);
-            float lfDenominator =
-                static_cast<float>(lpInputs[liDeltaIndex]) * 0.009999999776482582f + lfBase;
-            if (lfDenominator <= 0.0f)
-                lfDenominator = lfBase;
-            liTargetCents = NFSMixShape::GetCentsFromPitchMult(lfBase / lfDenominator);
+                    if (lrpUnique->fPrevDeltaDist == 0.0f)
+                        lrpUnique->fPrevDeltaDist = 1.0f;
+                    lrpUnique->fPrevDeltaDist =
+                        (lfDist > lrpUnique->fPrevDist)
+                            ? lfDist - lrpUnique->fPrevDist
+                            : lrpUnique->fPrevDist - lfDist;
+                    lrpUnique->fPrevDist = lfDist;
+                    lrpUnique->DopplerCents += static_cast<int>(
+                        (lfCents - static_cast<float>(lrpUnique->DopplerCents))
+                        * DOPPLER_SMOOTHING_FACTOR);
+                }
+            }
         }
         else
         {
-            lpInputs[15] = static_cast<int>(static_cast<u32>(lpInputs[15]) & ~luResetFlag);
+            lrpUnique->dBRolloff = -10000;
+            lrpUnique->q15Rolloff = 0;
+            lrpUnique->azimuth = 0;
+            lrpUnique->DopplerCents = 0;
         }
-
-        if (lrUnique.fPrevDeltaDist == 0.0f)
-            lrUnique.fPrevDeltaDist = 1.0f;
-        lrUnique.fPrevDeltaDist = lfCurrentDistance > lrUnique.fPrevDist
-                                ? lfCurrentDistance - lrUnique.fPrevDist
-                                : lrUnique.fPrevDist - lfCurrentDistance;
-        lrUnique.fPrevDist = lfCurrentDistance;
-        lrUnique.DopplerCents += static_cast<int>(
-            static_cast<float>(liTargetCents - lrUnique.DopplerCents)
-            * 0.20000000298023224f);
     }
 }
 
@@ -359,74 +417,84 @@ void NFSMixMap::Update3DMixCtls()
 // ---------------------------------------------------------------------------
 void NFSMixMap::UpdateAREvent(stEvtMixCtlProc* lpProc)
 {
-    stMixEvtParams& lrParams = *lpProc->pData_S->pMapParms;
-    stEvtMixCtlUniqueData& lrData = *lpProc->pData_U;
-    const bool lbTriggered = *lrData.pTriggerPtr != 0;
-    const bool lbRetrigger = (static_cast<u32>(lrParams.nEVTCTLID) & (1u << 10)) != 0;
-    const float lfAttackMs = static_cast<float>(static_cast<u32>(lrParams.nParam_00) & 0xFFFu)
-                           * KF_EVT_TICK_MS;
-    const float lfReleaseMs = static_cast<float>(static_cast<u32>(lrParams.nParam_02) & 0xFFFu)
-                            * KF_EVT_TICK_MS;
-    const int liAttackCurve = (static_cast<u32>(lrParams.nParam_00) >> 12) & 0xF;
-    const int liReleaseCurve = (static_cast<u32>(lrParams.nParam_02) >> 12) & 0xF;
+    stMixEvtParams* lpParams = lpProc->pData_S->pMapParms;
+    stEvtMixCtlUniqueData* lpUnique = lpProc->pData_U;
+    const bool lbTriggered = *lpUnique->pTriggerPtr != 0;
+    const bool lbRetrigger = (lpParams->nEVTCTLID >> 10) & 1;
+    const float lfAttack = static_cast<float>(lpParams->nParam_00 & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const float lfRelease = static_cast<float>(lpParams->nParam_02 & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const int liAttackCurve = (lpParams->nParam_00 >> 12) & 0xF;
+    const int liReleaseCurve = (lpParams->nParam_02 >> 12) & 0xF;
 
-    for (;;)
+Restart:   // label in the audio library's symbols
+    switch (lpUnique->eCurrentStage)
     {
-        if (lrData.eCurrentStage == eEnvelopeStage_Off)
-            lrData.eCurrentStage = eEnvelopeStage_Attack;
-
-        if (lrData.eCurrentStage == eEnvelopeStage_Attack)
+    case eEnvelopeStage_Off:
+        lpUnique->eCurrentStage = eEnvelopeStage_Attack;
+        // fall through
+    case eEnvelopeStage_Attack:
+        if (lpUnique->msStageElapsed >= lfAttack)
         {
-            if (lrData.msStageElapsed >= lfAttackMs)
-            {
-                lrData.msStageElapsed = 0.0f;
-                lrData.eCurrentStage = eEnvelopeStage_Release;
-                lrData.msStart = 0.0f;
-                lrData.qStart = 0x7FFF;
-                continue;
-            }
-
-            if (lfAttackMs == 0.0f)
-            {
-                lrData.qoutput = 0x7FFF;
-                return;
-            }
-
-            const float lfProgress = GetEnvelopeProgress(
-                lrData.msStageElapsed, lrData.msStart, lfAttackMs);
-            lrData.qoutput = InterpolateEnvelope(
-                lrData.qStart, 0x7FFF,
-                NFSMixShape::GetFloatCurveOutput(liAttackCurve, lfProgress));
-            return;
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->eCurrentStage = eEnvelopeStage_Release;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = 0x7FFF;
+            goto Restart;
         }
-
-        if (lrData.msStageElapsed >= lfReleaseMs)
+        if (lfAttack == 0.0f)
         {
-            ResetEnvelope(lrData);
-            return;
+            lpUnique->qoutput = 0x7FFF;
         }
-
-        if (lbTriggered && lbRetrigger)
+        else
         {
-            lrData.eCurrentStage = eEnvelopeStage_Attack;
-            lrData.qStart = lrData.qoutput;
-            float lfMapped;
-            if (lfReleaseMs < KF_EVT_SHORT_MS)
-                lfMapped = lfAttackMs;
+            const float lfStart = lpUnique->msStart;
+            const float lfSpan = lfAttack - lfStart;
+            float lfRatio = lpUnique->msStageElapsed - lfStart;
+            if (lfSpan > 0.0f)
+                lfRatio /= lfSpan;
+            lpUnique->qoutput = static_cast<int>(
+                NFSMixShape::GetFloatCurveOutput(liAttackCurve, lfRatio) * static_cast<float>(0x7FFF - lpUnique->qStart))
+                + lpUnique->qStart;
+        }
+        break;
+
+    default:   // release
+        if (lpUnique->msStageElapsed < lfRelease)
+        {
+            if (lbTriggered && lbRetrigger)
+            {
+                lpUnique->eCurrentStage = eEnvelopeStage_Attack;
+                float lfElapsed;
+                if (lfRelease >= 16.666f /* 0x821483E4 */)
+                    lfElapsed = ((lfRelease - lpUnique->msStageElapsed) / lfRelease) * lfAttack;
+                else
+                    lfElapsed = lfAttack;
+                lpUnique->msStart = lfElapsed;
+                lpUnique->msStageElapsed = lfElapsed;
+                lpUnique->qStart = lpUnique->qoutput;
+                goto Restart;
+            }
             else
-                lfMapped = ((lfReleaseMs - lrData.msStageElapsed) / lfReleaseMs) * lfAttackMs;
-            lrData.msStart = lfMapped;
-            lrData.msStageElapsed = lfMapped;
-            continue;
+            {
+                const float lfStart = lpUnique->msStart;
+                const float lfSpan = lfRelease - lfStart;
+                float lfRatio = lpUnique->msStageElapsed - lfStart;
+                if (lfSpan > 0.0f)
+                    lfRatio /= lfSpan;
+                lpUnique->qoutput = lpUnique->qStart - static_cast<int>(
+                    NFSMixShape::GetFloatCurveOutput(liReleaseCurve, 1.0f - lfRatio) * static_cast<float>(lpUnique->qStart));
+            }
         }
-
-        const float lfProgress = GetEnvelopeProgress(
-            lrData.msStageElapsed, lrData.msStart, lfReleaseMs);
-        const float lfCurve = NFSMixShape::GetFloatCurveOutput(
-            liReleaseCurve, 1.0f - lfProgress);
-        lrData.qoutput = lrData.qStart
-                       - static_cast<int>(lfCurve * static_cast<float>(lrData.qStart));
-        return;
+        else
+        {
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = 0;
+            lpUnique->eCurrentStage = eEnvelopeStage_Off;
+            lpUnique->output = 0;
+            lpUnique->qoutput = 0;
+        }
+        break;
     }
 }
 
@@ -437,111 +505,113 @@ void NFSMixMap::UpdateAREvent(stEvtMixCtlProc* lpProc)
 // ---------------------------------------------------------------------------
 void NFSMixMap::UpdateASREvent(stEvtMixCtlProc* lpProc)
 {
-    stMixEvtParams& lrParams = *lpProc->pData_S->pMapParms;
-    stEvtMixCtlUniqueData& lrData = *lpProc->pData_U;
-    const bool lbTriggered = *lrData.pTriggerPtr != 0;
-    const bool lbGated = (static_cast<u32>(lrParams.nEVTCTLID) & (1u << 8)) != 0;
-    const bool lbRetrigger = (static_cast<u32>(lrParams.nEVTCTLID) & (1u << 10)) != 0;
-    const float lfAttackMs = static_cast<float>(static_cast<u32>(lrParams.nParam_00) & 0xFFFu)
-                           * KF_EVT_TICK_MS;
-    const float lfSustainMs = static_cast<float>(static_cast<u32>(lrParams.nParam_01) & 0xFFFu)
-                            * KF_EVT_TICK_MS;
-    const float lfReleaseMs = static_cast<float>(static_cast<u32>(lrParams.nParam_02) & 0xFFFu)
-                            * KF_EVT_TICK_MS;
-    const int liAttackCurve = (static_cast<u32>(lrParams.nParam_00) >> 12) & 0xF;
-    const int liReleaseCurve = (static_cast<u32>(lrParams.nParam_02) >> 12) & 0xF;
+    stMixEvtParams* lpParams = lpProc->pData_S->pMapParms;
+    stEvtMixCtlUniqueData* lpUnique = lpProc->pData_U;
+    const bool lbTriggered = *lpUnique->pTriggerPtr != 0;
+    const bool lbRetrigger = (lpParams->nEVTCTLID >> 10) & 1;
+    const bool lbGated = (lpParams->nEVTCTLID >> 8) & 1;
+    const float lfAttack = static_cast<float>(lpParams->nParam_00 & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const float lfSustain = static_cast<float>(lpParams->nParam_01 & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const float lfRelease = static_cast<float>(lpParams->nParam_02 & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const int liAttackCurve = (lpParams->nParam_00 >> 12) & 0xF;
+    const int liReleaseCurve = (lpParams->nParam_02 >> 12) & 0xF;
 
-    for (;;)
+Restart:   // label in the audio library's symbols
+    switch (lpUnique->eCurrentStage)
     {
-        if (lrData.eCurrentStage == eEnvelopeStage_Off)
-            lrData.eCurrentStage = eEnvelopeStage_Attack;
-
-        if (lrData.eCurrentStage == eEnvelopeStage_Attack)
+    case eEnvelopeStage_Off:
+        lpUnique->eCurrentStage = eEnvelopeStage_Attack;
+        // fall through
+    case eEnvelopeStage_Attack:
+        if (lbGated && !lbTriggered)
         {
-            if (lbGated && !lbTriggered)
-            {
-                lrData.eCurrentStage = eEnvelopeStage_Release;
-                lrData.qStart = lrData.qoutput;
-                float lfMapped;
-                if (lfAttackMs < KF_EVT_SHORT_MS)
-                    lfMapped = lfReleaseMs;
-                else
-                    lfMapped = ((lfAttackMs - lrData.msStageElapsed) / lfAttackMs) * lfReleaseMs;
-                lrData.msStart = lfMapped;
-                lrData.msStageElapsed = lfMapped;
-                continue;
-            }
-
-            if (lrData.msStageElapsed >= lfAttackMs)
-            {
-                lrData.msStageElapsed = 0.0f;
-                lrData.eCurrentStage = eEnvelopeStage_Sustain;
-                lrData.msStart = 0.0f;
-                lrData.qStart = 0x7FFF;
-                continue;
-            }
-
-            if (lfAttackMs == 0.0f)
-            {
-                lrData.qoutput = 0x7FFF;
-                return;
-            }
-
-            const float lfProgress = GetEnvelopeProgress(
-                lrData.msStageElapsed, lrData.msStart, lfAttackMs);
-            lrData.qoutput = InterpolateEnvelope(
-                lrData.qStart, 0x7FFF,
-                NFSMixShape::GetFloatCurveOutput(liAttackCurve, lfProgress));
-            return;
-        }
-
-        if (lrData.eCurrentStage == eEnvelopeStage_Sustain)
-        {
-            const bool lbHold = (!lbGated || lbTriggered)
-                             && (lbGated || lrData.msStageElapsed <= lfSustainMs);
-            if (lbHold)
-            {
-                lrData.qoutput = 0x7FFF;
-                if (lbGated)
-                    lrData.msStageElapsed = 0.0f;
-                return;
-            }
-
-            lrData.msStageElapsed = 0.0f;
-            lrData.eCurrentStage = eEnvelopeStage_Release;
-            lrData.msStart = 0.0f;
-            lrData.qStart = 0x7FFF;
-            continue;
-        }
-
-        if (lrData.msStageElapsed >= lfReleaseMs)
-        {
-            ResetEnvelope(lrData);
-            return;
-        }
-
-        if (lbTriggered && lbRetrigger)
-        {
-            lrData.eCurrentStage = eEnvelopeStage_Attack;
-            lrData.qStart = lrData.qoutput;
-            float lfMapped;
-            if (lfReleaseMs < KF_EVT_SHORT_MS)
-                lfMapped = lfAttackMs;
+            lpUnique->eCurrentStage = eEnvelopeStage_Release;
+            float lfElapsed;
+            if (lfAttack >= 16.666f /* 0x821483E4 */)
+                lfElapsed = ((lfAttack - lpUnique->msStageElapsed) / lfAttack) * lfRelease;
             else
-                lfMapped = ((lfReleaseMs - lrData.msStageElapsed) / lfReleaseMs) * lfAttackMs;
-            lrData.msStart = lfMapped;
-            lrData.msStageElapsed = lfMapped;
-            continue;
+                lfElapsed = lfRelease;
+            lpUnique->msStart = lfElapsed;
+            lpUnique->msStageElapsed = lfElapsed;
+            lpUnique->qStart = lpUnique->qoutput;
+            goto Restart;
         }
+        if (lpUnique->msStageElapsed >= lfAttack)
+        {
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->eCurrentStage = eEnvelopeStage_Sustain;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = 0x7FFF;
+            goto Restart;
+        }
+        if (lfAttack == 0.0f)
+        {
+            lpUnique->qoutput = 0x7FFF;
+        }
+        else
+        {
+            const float lfStart = lpUnique->msStart;
+            const float lfSpan = lfAttack - lfStart;
+            float lfRatio = lpUnique->msStageElapsed - lfStart;
+            if (lfSpan > 0.0f)
+                lfRatio /= lfSpan;
+            lpUnique->qoutput = static_cast<int>(
+                NFSMixShape::GetFloatCurveOutput(liAttackCurve, lfRatio) * static_cast<float>(0x7FFF - lpUnique->qStart))
+                + lpUnique->qStart;
+        }
+        break;
 
-        const float lfProgress = GetEnvelopeProgress(
-            lrData.msStageElapsed, lrData.msStart, lfReleaseMs);
-        const float lfCurve = NFSMixShape::GetFloatCurveOutput(
-            liReleaseCurve, 1.0f - lfProgress);
-        lrData.qoutput = lrData.qStart
-                       - static_cast<int>((1.0f - lfCurve)
-                           * static_cast<float>(lrData.qStart));
-        return;
+    case eEnvelopeStage_Sustain:
+        if (((lbTriggered == false) & lbGated) || (!lbGated && lpUnique->msStageElapsed > lfSustain))
+        {
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->eCurrentStage = eEnvelopeStage_Release;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = 0x7FFF;
+            goto Restart;
+        }
+        lpUnique->qoutput = 0x7FFF;
+        if (lbGated)
+            lpUnique->msStageElapsed = 0.0f;
+        break;
+
+    default:   // release
+        if (lpUnique->msStageElapsed < lfRelease)
+        {
+            if (lbTriggered && lbRetrigger)
+            {
+                lpUnique->eCurrentStage = eEnvelopeStage_Attack;
+                float lfElapsed;
+                if (lfRelease >= 16.666f /* 0x821483E4 */)
+                    lfElapsed = ((lfRelease - lpUnique->msStageElapsed) / lfRelease) * lfAttack;
+                else
+                    lfElapsed = lfAttack;
+                lpUnique->msStart = lfElapsed;
+                lpUnique->msStageElapsed = lfElapsed;
+                lpUnique->qStart = lpUnique->qoutput;
+                goto Restart;
+            }
+            else
+            {
+                const float lfStart = lpUnique->msStart;
+                const float lfSpan = lfRelease - lfStart;
+                float lfRatio = lpUnique->msStageElapsed - lfStart;
+                if (lfSpan > 0.0f)
+                    lfRatio /= lfSpan;
+                lpUnique->qoutput = lpUnique->qStart - static_cast<int>(
+                    (1.0f - NFSMixShape::GetFloatCurveOutput(liReleaseCurve, 1.0f - lfRatio)) * static_cast<float>(lpUnique->qStart));
+            }
+        }
+        else
+        {
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = 0;
+            lpUnique->eCurrentStage = eEnvelopeStage_Off;
+            lpUnique->output = 0;
+            lpUnique->qoutput = 0;
+        }
+        break;
     }
 }
 
@@ -553,142 +623,145 @@ void NFSMixMap::UpdateASREvent(stEvtMixCtlProc* lpProc)
 // ---------------------------------------------------------------------------
 void NFSMixMap::UpdateADSREvent(stEvtMixCtlProc* lpProc)
 {
-    stMixEvtParams& lrParams = *lpProc->pData_S->pMapParms;
-    stEvtMixCtlUniqueData& lrData = *lpProc->pData_U;
-    const bool lbTriggered = *lrData.pTriggerPtr != 0;
-    const bool lbGated = (static_cast<u32>(lrParams.nEVTCTLID) & (1u << 8)) != 0;
-    const bool lbRetrigger = (static_cast<u32>(lrParams.nEVTCTLID) & (1u << 10)) != 0;
-    const float lfAttackMs = static_cast<float>(static_cast<u32>(lrParams.nParam_00) & 0xFFFu)
-                           * KF_EVT_TICK_MS;
-    const float lfSustainMs = static_cast<float>(static_cast<u32>(lrParams.nParam_01) & 0xFFFu)
-                            * KF_EVT_TICK_MS;
-    const float lfDecayMs = static_cast<float>((static_cast<u32>(lrParams.nParam_01) >> 16) & 0xFFFu)
-                          * KF_EVT_TICK_MS;
-    const float lfReleaseMs = static_cast<float>(static_cast<u32>(lrParams.nParam_02) & 0xFFFu)
-                            * KF_EVT_TICK_MS;
-    const int liAttackCurve = (static_cast<u32>(lrParams.nParam_00) >> 12) & 0xF;
-    const int liDecayCurve = (static_cast<u32>(lrParams.nParam_01) >> 12) & 0xF;
-    const int liReleaseCurve = (static_cast<u32>(lrParams.nParam_02) >> 12) & 0xF;
-    const int liSustainQ15 = lrParams.nParam_02 >> 16;
+    stMixEvtParams* lpParams = lpProc->pData_S->pMapParms;
+    stEvtMixCtlUniqueData* lpUnique = lpProc->pData_U;
+    const bool lbTriggered = *lpUnique->pTriggerPtr != 0;
+    const bool lbRetrigger = (lpParams->nEVTCTLID >> 10) & 1;
+    const bool lbGated = (lpParams->nEVTCTLID >> 8) & 1;
+    const float lfAttack = static_cast<float>(lpParams->nParam_00 & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const float lfDecay = static_cast<float>((lpParams->nParam_01 >> 16) & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const float lfSustain = static_cast<float>(lpParams->nParam_01 & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const float lfRelease = static_cast<float>(lpParams->nParam_02 & 0xFFF) * 16.66667f /* 0x821483E8 */;
+    const int liAttackCurve = (lpParams->nParam_00 >> 12) & 0xF;
+    const int liDecayCurve = (lpParams->nParam_01 >> 12) & 0xF;
+    const int liReleaseCurve = (lpParams->nParam_02 >> 12) & 0xF;
+    const int liSustain = lpParams->nParam_02 >> 16;
 
-    for (;;)
+Restart:   // label in the audio library's symbols
+    switch (lpUnique->eCurrentStage)
     {
-        switch (lrData.eCurrentStage)
+    case eEnvelopeStage_Off:
+        lpUnique->eCurrentStage = eEnvelopeStage_Attack;
+        // fall through
+    case eEnvelopeStage_Attack:
+        if (lbGated && !lbTriggered)
         {
-            case eEnvelopeStage_Off:
-                lrData.eCurrentStage = eEnvelopeStage_Attack;
-                // fall through
-
-            case eEnvelopeStage_Attack:
-                if (lbGated && !lbTriggered)
-                {
-                    lrData.eCurrentStage = eEnvelopeStage_Release;
-                    lrData.qStart = lrData.qoutput;
-                    float lfMapped;
-                    if (lfAttackMs < KF_EVT_SHORT_MS)
-                        lfMapped = lfReleaseMs;
-                    else
-                        lfMapped = ((lfAttackMs - lrData.msStageElapsed) / lfAttackMs) * lfReleaseMs;
-                    lrData.msStart = lfMapped;
-                    lrData.msStageElapsed = lfMapped;
-                    continue;
-                }
-                if (lrData.msStageElapsed < lfAttackMs)
-                {
-                    if (lfAttackMs > KF_EVT_SHORT_MS)
-                    {
-                        const float lfProgress = GetEnvelopeProgress(
-                            lrData.msStageElapsed, lrData.msStart, lfAttackMs);
-                        lrData.qoutput = InterpolateEnvelope(
-                            lrData.qStart, 0x7FFF,
-                            NFSMixShape::GetFloatCurveOutput(liAttackCurve, lfProgress));
-                    }
-                    else
-                    {
-                        lrData.qoutput = 0x7FFF;
-                    }
-                    return;
-                }
-                lrData.msStageElapsed = 0.0f;
-                lrData.eCurrentStage = eEnvelopeStage_Decay;
-                lrData.msStart = 0.0f;
-                lrData.qStart = 0x7FFF;
-                continue;
-
-            case eEnvelopeStage_Decay:
-                if (lbGated && !lbTriggered)
-                {
-                    lrData.eCurrentStage = eEnvelopeStage_Release;
-                    lrData.qStart = lrData.qoutput;
-                    const float lfMapped = ((lfDecayMs - lrData.msStageElapsed) / lfDecayMs)
-                                         * lfReleaseMs;
-                    lrData.msStart = lfMapped;
-                    lrData.msStageElapsed = lfMapped;
-                    continue;
-                }
-                if (lrData.msStageElapsed <= lfDecayMs)
-                {
-                    const float lfProgress = GetEnvelopeProgress(
-                        lrData.msStageElapsed, lrData.msStart, lfDecayMs);
-                    const float lfCurve = NFSMixShape::GetFloatCurveOutput(
-                        liDecayCurve, 1.0f - lfProgress);
-                    lrData.qoutput = InterpolateEnvelope(
-                        lrData.qStart, liSustainQ15, 1.0f - lfCurve);
-                    return;
-                }
-                lrData.msStageElapsed = 0.0f;
-                lrData.eCurrentStage = eEnvelopeStage_Sustain;
-                lrData.msStart = 0.0f;
-                lrData.qStart = liSustainQ15;
-                continue;
-
-            case eEnvelopeStage_Sustain:
-            {
-                const bool lbHold = (!lbGated || lbTriggered)
-                                 && (lbGated || lrData.msStageElapsed <= lfSustainMs);
-                if (lbHold)
-                {
-                    lrData.qoutput = liSustainQ15;
-                    if (lbGated)
-                        lrData.msStageElapsed = 0.0f;
-                    return;
-                }
-                lrData.msStageElapsed = 0.0f;
-                lrData.eCurrentStage = eEnvelopeStage_Release;
-                lrData.msStart = 0.0f;
-                lrData.qStart = liSustainQ15;
-                continue;
-            }
-
-            default:
-                if (lrData.msStageElapsed >= lfReleaseMs)
-                {
-                    ResetEnvelope(lrData);
-                    return;
-                }
-                if (lbTriggered && lbRetrigger)
-                {
-                    lrData.eCurrentStage = eEnvelopeStage_Attack;
-                    lrData.qStart = lrData.qoutput;
-                    float lfMapped;
-                    if (lfReleaseMs < KF_EVT_SHORT_MS)
-                        lfMapped = lfAttackMs;
-                    else
-                        lfMapped = ((lfReleaseMs - lrData.msStageElapsed) / lfReleaseMs)
-                                 * lfAttackMs;
-                    lrData.msStart = lfMapped;
-                    lrData.msStageElapsed = lfMapped;
-                    continue;
-                }
-                const float lfProgress = GetEnvelopeProgress(
-                    lrData.msStageElapsed, lrData.msStart, lfReleaseMs);
-                const float lfCurve = NFSMixShape::GetFloatCurveOutput(
-                    liReleaseCurve, 1.0f - lfProgress);
-                lrData.qoutput = lrData.qStart
-                               - static_cast<int>((1.0f - lfCurve)
-                                   * static_cast<float>(lrData.qStart));
-                return;
+            lpUnique->eCurrentStage = eEnvelopeStage_Release;
+            float lfElapsed;
+            if (lfAttack >= 16.666f /* 0x821483E4 */)
+                lfElapsed = ((lfAttack - lpUnique->msStageElapsed) / lfAttack) * lfRelease;
+            else
+                lfElapsed = lfRelease;
+            lpUnique->msStart = lfElapsed;
+            lpUnique->msStageElapsed = lfElapsed;
+            lpUnique->qStart = lpUnique->qoutput;
+            goto Restart;
         }
+        if (lpUnique->msStageElapsed >= lfAttack)
+        {
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->eCurrentStage = eEnvelopeStage_Decay;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = 0x7FFF;
+            goto Restart;
+        }
+        if (lfAttack <= 16.666f /* 0x821483E4 */)
+        {
+            lpUnique->qoutput = 0x7FFF;
+        }
+        else
+        {
+            const float lfStart = lpUnique->msStart;
+            const float lfSpan = lfAttack - lfStart;
+            float lfRatio = lpUnique->msStageElapsed - lfStart;
+            if (lfSpan > 0.0f)
+                lfRatio /= lfSpan;
+            lpUnique->qoutput = static_cast<int>(
+                NFSMixShape::GetFloatCurveOutput(liAttackCurve, lfRatio) * static_cast<float>(0x7FFF - lpUnique->qStart))
+                + lpUnique->qStart;
+        }
+        break;
+
+    case eEnvelopeStage_Decay:
+        if ((lbTriggered == false) & lbGated)
+        {
+            lpUnique->eCurrentStage = eEnvelopeStage_Release;
+            lpUnique->qStart = lpUnique->qoutput;
+            lpUnique->msStart = ((lfDecay - lpUnique->msStageElapsed) / lfDecay) * lfRelease;
+            lpUnique->msStageElapsed = lpUnique->msStart;
+            goto Restart;
+        }
+        if ((!lbGated || lbTriggered) && lpUnique->msStageElapsed > lfDecay)
+        {
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->eCurrentStage = eEnvelopeStage_Sustain;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = liSustain;
+            goto Restart;
+        }
+        {
+            const float lfStart = lpUnique->msStart;
+            const float lfSpan = lfDecay - lfStart;
+            float lfRatio = lpUnique->msStageElapsed - lfStart;
+            if (lfSpan > 0.0f)
+                lfRatio /= lfSpan;
+            lpUnique->qoutput = static_cast<int>(
+                (1.0f - NFSMixShape::GetFloatCurveOutput(liDecayCurve, 1.0f - lfRatio))
+                * static_cast<float>(liSustain - lpUnique->qStart)) + lpUnique->qStart;
+        }
+        break;
+
+    case eEnvelopeStage_Sustain:
+        if (((lbTriggered == false) & lbGated) || (!lbGated && lpUnique->msStageElapsed > lfSustain))
+        {
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->eCurrentStage = eEnvelopeStage_Release;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = liSustain;
+            goto Restart;
+        }
+        lpUnique->qoutput = liSustain;
+        if (lbGated)
+            lpUnique->msStageElapsed = 0.0f;
+        break;
+
+    default:   // release
+        if (lpUnique->msStageElapsed < lfRelease)
+        {
+            if (lbTriggered && lbRetrigger)
+            {
+                lpUnique->eCurrentStage = eEnvelopeStage_Attack;
+                float lfElapsed;
+                if (lfRelease >= 16.666f /* 0x821483E4 */)
+                    lfElapsed = ((lfRelease - lpUnique->msStageElapsed) / lfRelease) * lfAttack;
+                else
+                    lfElapsed = lfAttack;
+                lpUnique->msStart = lfElapsed;
+                lpUnique->msStageElapsed = lfElapsed;
+                lpUnique->qStart = lpUnique->qoutput;
+                goto Restart;
+            }
+            else
+            {
+                const float lfStart = lpUnique->msStart;
+                const float lfSpan = lfRelease - lfStart;
+                float lfRatio = lpUnique->msStageElapsed - lfStart;
+                if (lfSpan > 0.0f)
+                    lfRatio /= lfSpan;
+                lpUnique->qoutput = lpUnique->qStart - static_cast<int>(
+                    (1.0f - NFSMixShape::GetFloatCurveOutput(liReleaseCurve, 1.0f - lfRatio)) * static_cast<float>(lpUnique->qStart));
+            }
+        }
+        else
+        {
+            lpUnique->msStageElapsed = 0.0f;
+            lpUnique->msStart = 0.0f;
+            lpUnique->qStart = 0;
+            lpUnique->eCurrentStage = eEnvelopeStage_Off;
+            lpUnique->output = 0;
+            lpUnique->qoutput = 0;
+        }
+        break;
     }
 }
 
@@ -713,7 +786,7 @@ void NFSMixMap::UpdateEvtMixCtls()
         if (lrUnique.eCurrentStage == eEnvelopeStage_Off &&
             *lrUnique.pTriggerPtr == 0)
         {
-            ResetEnvelope(lrUnique);
+            lrUnique.ClearAll();
             if (lbDbEnvelope)
                 lrUnique.output = -10000;
             continue;
@@ -775,157 +848,205 @@ void NFSMixMap::UpdateEvtMixCtls()
 // ---------------------------------------------------------------------------
 void NFSMixMap::PreProcessMixMap()
 {
+    if (dmxdbgprintctl & 0x80)
+        mpMixerInterface->DMixPrintf("NFSMixMap::PreProcessMixMap() Entered\n");
+
+    stMixMapHeader* lpMapHdr = reinterpret_cast<stMixMapHeader*>(m_pMixMap);
+    int* lpStateOffsets = reinterpret_cast<int*>(reinterpret_cast<char*>(lpMapHdr) + lpMapHdr->StateTableOffset);
+
+    stMixCtlHdr* lpMixCtlHdr;
     ResetMapData();
     SetupStateRefCount();
     m_nStateMapCount = 0;
 
-    char* const lpBlob = reinterpret_cast<char*>(m_pMMHdr);
-    const int* const lpStateOffsets = reinterpret_cast<const int*>(
-        lpBlob + m_pMMHdr->StateTableOffset);
-
-    for (int liState = 0; liState < m_pMMHdr->NumStates; ++liState)
+    for (int liState = 0; liState < lpMapHdr->NumStates; ++liState, ++lpStateOffsets)
     {
-        if (lpStateOffsets[liState] < 0)
-            continue;
-
-        stMixMapStateHdr* const lpState = reinterpret_cast<stMixMapStateHdr*>(
-            lpBlob + lpStateOffsets[liState]);
-        const int liCopies = m_StateRefCount[liState];
-        m_nStateMapCount += liCopies;
-
-        if (lpState->OffsetMixCtlData >= 0)
+        if (*lpStateOffsets != -1)
         {
-            stMixCtlHdr* const lpHdr = reinterpret_cast<stMixCtlHdr*>(
-                reinterpret_cast<char*>(lpState) + lpState->OffsetMixCtlData);
-            m_MixCtlsAdded += lpHdr->NumMixCtls * liCopies;
-            m_SharedMixCtlCount += lpHdr->NumMixCtls;
-            m_DataProcsAdded += lpHdr->NumNewMixDataProcs * liCopies;
+            stMixMapStateHdr* lpStateHdr = reinterpret_cast<stMixMapStateHdr*>(
+                reinterpret_cast<char*>(lpMapHdr) + *lpStateOffsets);
+            m_nStateMapCount += m_StateRefCount[liState];
+            if (dmxdbgprintctl & 0x80)
+                mpMixerInterface->DMixPrintf(
+                    "NFSMixMap::PreProcessMixMap(): State: %d,State Instances: %d,m_nStateMapCount: %d \n",
+                    liState, m_StateRefCount[liState], m_nStateMapCount);
 
-            std::vector<int> laSeenInputs;
-            int* lpEntry = reinterpret_cast<int*>(lpHdr + 1);
-            for (int liCtl = 0; liCtl < lpHdr->NumMixCtls; ++liCtl)
+            lpMixCtlHdr = 0;
+            if (lpStateHdr->OffsetMixCtlData != -1)
             {
-                if (std::find(laSeenInputs.begin(), laSeenInputs.end(), lpEntry[0]) ==
-                    laSeenInputs.end())
-                {
-                    laSeenInputs.push_back(lpEntry[0]);
-                    const int liCurveType = (lpEntry[0] >> 24) & 0xF;
-                    if (liCurveType < 10)
-                        m_CurveProcsTotal[liCurveType][0] += liCopies;
-                }
+                lpMixCtlHdr = reinterpret_cast<stMixCtlHdr*>(
+                    reinterpret_cast<char*>(lpStateHdr) + lpStateHdr->OffsetMixCtlData);
+                int* lpInputIDs = static_cast<int*>(
+                    g_pMixerAllocator->Alloc(lpMixCtlHdr->NumMixCtls * sizeof(int), "Temp MIXMAP ALLOC", 0));
 
-                const int liScaleCount = (lpEntry[1] >> 16) & 0xF;
-                const int* lpScale = lpEntry + 2;
-                int liExpanded = 0;
-                for (int li = 0; li < liScaleCount; ++li)
+                m_MixCtlsAdded += lpMixCtlHdr->NumMixCtls * m_StateRefCount[liState];
+                m_SharedMixCtlCount += lpMixCtlHdr->NumMixCtls;
+                m_DataProcsAdded += lpMixCtlHdr->NumNewMixDataProcs * m_StateRefCount[liState];
+
+                stMixCtlParams* lpParams = reinterpret_cast<stMixCtlParams*>(lpMixCtlHdr + 1);
+                for (int liCtl = 0; liCtl < lpMixCtlHdr->NumMixCtls; ++liCtl)
                 {
-                    const int liRefState = (lpScale[li] >> 16) & 0xFF;
-                    liExpanded += (liRefState == liState) ? 1 : m_StateRefCount[liRefState];
+                    const int liNumScales = (lpParams->nUScaleCntSwing >> 16) & 0xF;
+                    const int liCurve = (lpParams->nINPUTID >> 24) & 0xF;
+                    bool lbNew = true;
+                    lpInputIDs[liCtl] = lpParams->nINPUTID;
+                    for (int liPrev = 0; liPrev < liCtl; ++liPrev)
+                    {
+                        if (lpInputIDs[liPrev] == lpParams->nINPUTID)
+                            lbNew = false;
+                    }
+                    if (lbNew == true)
+                        m_CurveProcsTotal[liCurve][0] += m_StateRefCount[liState];
+
+                    int* lpScaleIDs = reinterpret_cast<int*>(lpParams + 1);
+                    int liScales = 0;
+                    for (int liInput = 0; liInput < liNumScales; ++liInput, ++lpScaleIDs)
+                    {
+                        const int liInputState = (*lpScaleIDs >> 16) & 0xFF;
+                        if (liInputState != liState)
+                            liScales += m_StateRefCount[liInputState];
+                        else
+                            ++liScales;
+                    }
+                    m_ScaleParamsAdded += m_StateRefCount[liState] * liScales;
+                    lpParams = reinterpret_cast<stMixCtlParams*>(
+                        reinterpret_cast<int*>(lpParams) + liNumScales + 2);
                 }
-                m_ScaleParamsAdded += liCopies * liExpanded;
-                lpEntry += liScaleCount + 2;
+                g_pMixerAllocator->Free(lpInputIDs, 0);
+            }
+
+            if (lpStateHdr->Offset3DMixCtlData != -1)
+            {
+                st3DMixCtlHdr* lpHdr = reinterpret_cast<st3DMixCtlHdr*>(
+                    reinterpret_cast<char*>(lpStateHdr) + lpStateHdr->Offset3DMixCtlData);
+                const int liNum3DMixCtls = lpHdr->Num3DMixCtls & 0xFF;
+                m_3DMixCtlsAdded += m_StateRefCount[liState] * liNum3DMixCtls;
+                m_Shared3DMixCtlCount += liNum3DMixCtls;
+
+                int liCamStates = 0;
+                st3DMixCtlParams* lpParams = reinterpret_cast<st3DMixCtlParams*>(lpHdr + 1);
+                for (int liCtl = 0; liCtl < lpHdr->Num3DMixCtls; ++liCtl)
+                {
+                    const int liNumStates = (static_cast<u32>(lpParams->nINPUTID) >> 24) & 0xF;
+                    liCamStates += liNumStates;
+                    lpParams = reinterpret_cast<st3DMixCtlParams*>(
+                        reinterpret_cast<char*>(lpParams) + liNumStates * sizeof(st3DStateParams));   // no +4: 0x82B48788
+                }
+                m_n3DCamStatesAdded += liCamStates;
+            }
+
+            if (lpStateHdr->OffsetEventCtlData != -1)
+            {
+                stMixEventHdr* lpHdr = reinterpret_cast<stMixEventHdr*>(
+                    reinterpret_cast<char*>(lpStateHdr) + lpStateHdr->OffsetEventCtlData);
+                int liScales = 0;
+                stMixEvtParams* lpParams = reinterpret_cast<stMixEvtParams*>(lpHdr + 1);
+                m_EventCtlsAdded += m_StateRefCount[liState] * lpHdr->NumEvents;
+                m_SharedEvtMixCtlCount += lpHdr->NumEvents;
+                for (int liCtl = 0; liCtl < lpHdr->NumEvents; ++liCtl)
+                {
+                    const int liNumScales = (lpParams->nUScaleCntSwing >> 16) & 0xF;
+                    int* lpScaleIDs = reinterpret_cast<int*>(lpParams + 1);
+                    for (int liInput = 0; liInput < liNumScales; ++liInput, ++lpScaleIDs)
+                    {
+                        const int liInputState = (*lpScaleIDs >> 16) & 0xFF;
+                        if (liInputState != liState)
+                            liScales += m_StateRefCount[liInputState];
+                        else
+                            ++liScales;
+                    }
+                    lpParams = reinterpret_cast<stMixEvtParams*>(
+                        reinterpret_cast<int*>(lpParams) + liNumScales + 6);
+                }
+                m_ScaleParamsAdded += m_StateRefCount[liState] * liScales;
+            }
+
+            if (lpStateHdr->OffsetSubMixData != -1)
+            {
+                stMixChHdr* lpHdr = reinterpret_cast<stMixChHdr*>(
+                    reinterpret_cast<char*>(lpStateHdr) + lpStateHdr->OffsetSubMixData);
+                m_SharedSubMixCount += lpHdr->NumMixChannels;
+                m_SubMixChannelsAdded += lpHdr->NumMixChannels * m_StateRefCount[liState];
+                int* lpData = reinterpret_cast<int*>(lpHdr + 1);
+                for (int liChannel = 0; liChannel < lpHdr->NumMixChannels; ++liChannel)
+                {
+                    stSubMixChParams* lpParams = reinterpret_cast<stSubMixChParams*>(lpData);
+                    lpData += 2;
+                    int liInputs = 0;
+                    const int liNumInputs = (lpParams->MIXCHID >> 16) & 0xFF;
+                    for (int liInput = 0; liInput < liNumInputs; ++liInput, ++lpData)
+                    {
+                        const int liInputState = (*lpData >> 16) & 0xFF;
+                        if (liInputState != liState)
+                            liInputs += m_StateRefCount[liInputState];
+                        else
+                            ++liInputs;
+                    }
+                    m_nTotalSubChannelInputs += m_StateRefCount[liState] * liInputs;
+                }
+            }
+
+            if (lpStateHdr->OffsetMasterMixData != -1)
+            {
+                stMixChHdr* lpHdr = reinterpret_cast<stMixChHdr*>(
+                    reinterpret_cast<char*>(lpStateHdr) + lpStateHdr->OffsetMasterMixData);
+                m_nTotalUniqueMasterChannels += (m_StateRefCount[liState] + 1) * lpHdr->NumUniqueSFXOBJs;
+                m_SharedMasterMixCount += lpHdr->NumMixChannels;
+                m_MasterChannelsAdded += lpHdr->NumMixChannels * m_StateRefCount[liState];
+                int* lpData = reinterpret_cast<int*>(lpHdr + 1);
+                for (int liChannel = 0; liChannel < lpHdr->NumMixChannels; ++liChannel)
+                {
+                    stMasterMixChParams* lpParams = reinterpret_cast<stMasterMixChParams*>(lpData);
+                    lpData += 3;
+                    int liInputs = 0;
+                    const int liNumInputs = (lpParams->MIXCHID >> 16) & 0xFF;
+                    for (int liInput = 0; liInput < liNumInputs; ++liInput, ++lpData)
+                    {
+                        const int liInputState = (*lpData >> 16) & 0xFF;
+                        if (liInputState != liState)
+                            liInputs += m_StateRefCount[liInputState];
+                        else
+                            ++liInputs;
+                    }
+                    m_nTotalMasterChannelInputs += m_StateRefCount[liState] * liInputs;
+                }
             }
         }
 
-        if (lpState->Offset3DMixCtlData >= 0)
-        {
-            st3DMixCtlHdr* const lpHdr = reinterpret_cast<st3DMixCtlHdr*>(
-                reinterpret_cast<char*>(lpState) + lpState->Offset3DMixCtlData);
-            m_Shared3DMixCtlCount += lpHdr->Num3DMixCtls;
-            m_3DMixCtlsAdded += lpHdr->Num3DMixCtls * liCopies;
-            const u8* lpEntry = reinterpret_cast<const u8*>(lpHdr + 1);
-            for (int liCtl = 0; liCtl < lpHdr->Num3DMixCtls; ++liCtl)
-            {
-                // ARTIST reads the first serialized byte (`lbz 0(entry)`) and
-                // keeps its low nibble. The PC dword equivalent is bits 24..27.
-                const int liCameraStates =
-                    (*reinterpret_cast<const u32*>(lpEntry) >> 24) & 0xF;
-                m_n3DCamStatesAdded += liCameraStates;
-                lpEntry += 4 + liCameraStates * static_cast<int>(sizeof(st3DStateParams));
-            }
-        }
-
-        if (lpState->OffsetEventCtlData >= 0)
-        {
-            stMixEventHdr* const lpHdr = reinterpret_cast<stMixEventHdr*>(
-                reinterpret_cast<char*>(lpState) + lpState->OffsetEventCtlData);
-            m_EventCtlsAdded += lpHdr->NumEvents * liCopies;
-            m_SharedEvtMixCtlCount += lpHdr->NumEvents;
-            int* lpEntry = reinterpret_cast<int*>(lpHdr + 1);
-            for (int liCtl = 0; liCtl < lpHdr->NumEvents; ++liCtl)
-            {
-                const int liScaleCount = (lpEntry[1] >> 16) & 0xF;
-                const int* lpScale = lpEntry + 6;
-                int liExpanded = 0;
-                for (int li = 0; li < liScaleCount; ++li)
-                {
-                    const int liRefState = (lpScale[li] >> 16) & 0xFF;
-                    liExpanded += (liRefState == liState) ? 1 : m_StateRefCount[liRefState];
-                }
-                m_ScaleParamsAdded += liCopies * liExpanded;
-                lpEntry += liScaleCount + 6;
-            }
-        }
-
-        if (lpState->OffsetSubMixData >= 0)
-        {
-            stMixChHdr* const lpHdr = reinterpret_cast<stMixChHdr*>(
-                reinterpret_cast<char*>(lpState) + lpState->OffsetSubMixData);
-            m_SharedSubMixCount += lpHdr->NumMixChannels;
-            m_SubMixChannelsAdded += lpHdr->NumMixChannels * liCopies;
-            int* lpEntry = reinterpret_cast<int*>(lpHdr + 1);
-            for (int liChannel = 0; liChannel < lpHdr->NumMixChannels; ++liChannel)
-            {
-                const int liCount = (lpEntry[0] >> 16) & 0xFF;
-                int liExpanded = 0;
-                for (int li = 0; li < liCount; ++li)
-                {
-                    const int liRefState = (lpEntry[2 + li] >> 16) & 0xFF;
-                    liExpanded += (liRefState == liState) ? 1 : m_StateRefCount[liRefState];
-                }
-                m_nTotalSubChannelInputs += liCopies * liExpanded;
-                lpEntry += liCount + 2;
-            }
-        }
-
-        if (lpState->OffsetMasterMixData >= 0)
-        {
-            stMixChHdr* const lpHdr = reinterpret_cast<stMixChHdr*>(
-                reinterpret_cast<char*>(lpState) + lpState->OffsetMasterMixData);
-            m_SharedMasterMixCount += lpHdr->NumMixChannels;
-            m_MasterChannelsAdded += lpHdr->NumMixChannels * liCopies;
-            m_nTotalUniqueMasterChannels += (liCopies + 1) * lpHdr->NumUniqueSFXOBJs;
-            int* lpEntry = reinterpret_cast<int*>(lpHdr + 1);
-            for (int liChannel = 0; liChannel < lpHdr->NumMixChannels; ++liChannel)
-            {
-                const int liCount = (lpEntry[0] >> 16) & 0xFF;
-                int liExpanded = 0;
-                for (int li = 0; li < liCount; ++li)
-                {
-                    const int liRefState = (lpEntry[3 + li] >> 16) & 0xFF;
-                    liExpanded += (liRefState == liState) ? 1 : m_StateRefCount[liRefState];
-                }
-                m_nTotalMasterChannelInputs += liCopies * liExpanded;
-                lpEntry += liCount + 3;
-            }
-        }
+        if (dmxdbgprintctl & 1)
+            mpMixerInterface->DMixPrintf(
+                "This State Has:\n    %d Instances,\n    %d MixCtls,\n    %d 3DMixCtls,\n    %d EvtMixCtls,\n"
+                "     %dSubChannels,\n     %d Master Channels,\n     %d Scale Inputs \n",
+                m_StateRefCount[liState], m_MixCtlsAdded, m_3DMixCtlsAdded, m_EventCtlsAdded,
+                m_SubMixChannelsAdded, m_MasterChannelsAdded, m_ScaleParamsAdded);
     }
 
-    for (int liType = 0; liType < 10; ++liType)
-        m_CurveProcsAdded += m_CurveProcsTotal[liType][0];
+    for (int liCurve = 0; liCurve < 10; ++liCurve)
+        m_CurveProcsAdded += m_CurveProcsTotal[liCurve][0];
 }
 
-int NFSMixMap::SetupStateRefCount()
+void NFSMixMap::SetupStateRefCount()
 {
-    char* const lpBlob = reinterpret_cast<char*>(m_pMMHdr);
-    const int* const lpOffsets = reinterpret_cast<const int*>(
-        lpBlob + m_pMMHdr->StateTableOffset);
+    int* lpStateOffsets = reinterpret_cast<int*>(
+        reinterpret_cast<unsigned int>(m_pMMHdr) + m_pMMHdr->StateTableOffset);
     for (int liState = 0; liState < m_pMMHdr->NumStates; ++liState)
     {
-        m_StateRefCount[liState] = lpOffsets[liState] < 0
-            ? 0 : mpMixerInterface->GetStateCount(liState);
+        m_StateRefCount[liState] = 0;
+        if (*lpStateOffsets != -1)
+            m_StateRefCount[liState] = mpMixerInterface->GetStateCount(liState);
+        ++lpStateOffsets;
     }
-    return 0;
+}
+
+// The next 16-word input block of the DMix objects (inlined at 0x82B4A750 and 0x82B4A7E0).
+int* NFSMixMap::GetNextInputBlock(bool lbAdvance)
+{
+    int* lpBlock = &m_pDynMixInputBlocks[m_nAssignedInputBlocks * 16];
+    if (lbAdvance)
+        ++m_nAssignedInputBlocks;
+    for (int li = 0; li < 16; ++li)
+        lpBlock[li] = 0;
+    return lpBlock;
 }
 
 // ---------------------------------------------------------------------------
@@ -952,17 +1073,17 @@ int* NFSMixMap::GetMasterChannelOutputArrayPtr(int liN)
 }
 
 // GetMasterChannelInputPtr @0x82B49618 -- &inputBlock[cursor]; cursor += liN.
-int** NFSMixMap::GetMasterChannelInputPtr(int liN)
+int* NFSMixMap::GetMasterChannelInputPtr(int liN)
 {
-    int** lpPtr = &m_pMasterChannelInputs[m_CurrentMasterInputBlockOffset];
+    int* lpPtr = &m_pMasterChannelInputs[m_CurrentMasterInputBlockOffset];
     m_CurrentMasterInputBlockOffset += liN;                                // (+0x220) += liN
     return lpPtr;
 }
 
 // GetSubChannelInputPtr @0x82B49638 -- &subInputBlock[cursor]; cursor += liN.
-int** NFSMixMap::GetSubChannelInputPtr(int liN)
+int* NFSMixMap::GetSubChannelInputPtr(int liN)
 {
-    int** lpPtr = &m_pSubChannelInputs[m_CurrentSubInputBlockOffset];
+    int* lpPtr = &m_pSubChannelInputs[m_CurrentSubInputBlockOffset];
     m_CurrentSubInputBlockOffset += liN;                             // (+0x224) += liN
     return lpPtr;
 }
@@ -1180,10 +1301,9 @@ stMixChUniqueData* NFSMixMap::GetNextSubMixUnique(bool lbAdvance)
 // stride when the (currently absent) NFSMixMapState build chain lands.
 NFSMixMapState* NFSMixMap::GetNextMapState(bool lbAdvance)
 {
-    const int liOff = m_CurrentStateProcBlockOffset;   // +0x20C (byte offset)
     NFSMixMapState* lp = reinterpret_cast<NFSMixMapState*>(
-        reinterpret_cast<char*>(m_pStateProcMemBlock) + liOff);
-    if (lbAdvance) m_CurrentStateProcBlockOffset = liOff + static_cast<int>(sizeof(NFSMixMapState));
+        reinterpret_cast<char*>(m_pStateProcMemBlock) + m_CurrentStateProcBlockOffset);
+    if (lbAdvance) m_CurrentStateProcBlockOffset += sizeof(NFSMixMapState);
     return lp;
 }
 
@@ -1194,37 +1314,28 @@ NFSMixMapState* NFSMixMap::GetNextMapState(bool lbAdvance)
 // counts, held in m_CurveProcsTotal[type][0]); m_CurveProcsTotal[type][1] tracks how many
 // are already present. On a miss it appends a fresh proc (Q15Output = 0x7FFF).
 // ---------------------------------------------------------------------------
-stCurveDataProc* NFSMixMap::GetCurveDataPtr(int* lpParam)
+stCurveDataProc* NFSMixMap::GetCurveDataPtr(stMixCtlParams* lpParams)
 {
-    stCurveDataProc* lpBase = m_pCurveDataArray;   // +0x184
-    if (!lpBase)
+    if (m_pCurveDataArray == 0)
         return 0;
 
-    const int liType = (*lpParam >> 24) & 0xF;
+    const int liCurve = (lpParams->nINPUTID >> 24) & 0xF;
     int liOffset = 0;
-    for (int li = 0; li < liType; ++li)
-        liOffset += m_CurveProcsTotal[li][0];      // +0xDC..: sum earlier types' counts
+    for (int li = 0; li < liCurve; ++li)
+        liOffset += m_CurveProcsTotal[li][0];
 
-    stCurveDataProc* lpProc = &lpBase[liOffset];
-    const int liAdded = m_CurveProcsTotal[liType][1];
-    bool lbAppend = (liAdded <= 0);
-    if (!lbAppend)
+    stCurveDataProc* lpProc = &m_pCurveDataArray[liOffset];
+    for (int li = 0; li < m_CurveProcsTotal[liCurve][1]; ++li)
     {
-        int li = 0;
-        while (lpProc->nINPUTID != *lpParam)
-        {
-            ++li;
-            ++lpProc;
-            if (li >= m_CurveProcsTotal[liType][1]) { lbAppend = true; break; }
-        }
+        if (lpProc->nINPUTID == lpParams->nINPUTID)
+            return lpProc;
+        ++lpProc;
     }
-    if (lbAppend)
-    {
-        m_CurveProcsTotal[liType][1] = liAdded + 1;
-        lpProc->Q15Output   = 0x7FFF;   // +0xC
-        lpProc->pInputParam = 0;        // +0x4
-        lpProc->nINPUTID    = *lpParam; // +0x0
-    }
+
+    ++m_CurveProcsTotal[liCurve][1];
+    lpProc->nINPUTID = lpParams->nINPUTID;
+    lpProc->pInputParam = 0;
+    lpProc->Q15Output = 0x7FFF;
     return lpProc;
 }
 
@@ -1237,50 +1348,42 @@ stCurveDataProc* NFSMixMap::GetCurveDataPtr(int* lpParam)
 // FLAG (PC pointer-width): the packed 32-bit ids are stored through the m_pScalePtrArray
 // pointer slots (reinterpret) so the stride matches ConnectMixMap's later object-ptr fill.
 // ---------------------------------------------------------------------------
-int* NFSMixMap::AddScaleIDs(unsigned short* lpScaleParams, int liProcIdx)
+int* NFSMixMap::AddScaleIDs(stMixCtlParams* lpMixCtl, int liInstance)
 {
-    // The porter preserves each serialized dword's numeric value. ARTIST's BE
-    // `lhz 4` therefore maps to the high half of host word 1, not to the host
-    // halfword physically resident at byte +4.
-    int* const lpWords = reinterpret_cast<int*>(lpScaleParams);
-    const int liCount = (lpWords[1] >> 16) & 0x1F;       // ARTIST lhz +4
-    if (liCount == 0)
+    const int liNumScales = (lpMixCtl->nUScaleCntSwing >> 16) & 0x1F;
+    if (liNumScales == 0)
         return 0;
 
-    int** lpArray = m_pScalePtrArray;                    // +0x180
-    int** lpBase  = &lpArray[m_ScaleParamsIDCount];
-    const int liSelfType = (lpWords[0] >> 16) & 0xFF;    // ARTIST lhz +0, clrlwi 24
-    const int* lpEntry   = lpWords + 2;                  // scale list @ byte8
-
+    int* lpScalePtrs = &m_pScalePtrArray[m_ScaleParamsIDCount];
+    int* lpScaleIDs = reinterpret_cast<int*>(lpMixCtl + 1);
     int liAdded = 0;
-    for (int li = 0; li < liCount; ++li)
+    for (int li = 0; li < liNumScales; ++li)
     {
-        const int liVal      = *lpEntry++;
-        const int liEntryType = (liVal >> 16) & 0xFF;
-        if (liEntryType == liSelfType)
+        const int liScaleID = *lpScaleIDs++;
+        const int liState = (liScaleID >> 16) & 0xFF;
+        if (liState != ((lpMixCtl->nINPUTID >> 16) & 0xFF))
         {
-            lpArray[m_ScaleParamsIDCount + liAdded++] =
-                reinterpret_cast<int*>(static_cast<intptr_t>((liProcIdx << 11) | liVal));
+            for (int liCopy = 0; liCopy < m_StateRefCount[liState]; ++liCopy)
+            {
+                m_pScalePtrArray[m_ScaleParamsIDCount + liCopy + li] = (liCopy << 11) | liScaleID;
+                ++liAdded;
+            }
         }
         else
         {
-            const int liCopies = m_StateRefCount[liEntryType]; // this+8+4*type
-            for (int lj = 0; lj < liCopies; ++lj)
-            {
-                lpArray[m_ScaleParamsIDCount + liAdded++] =
-                    reinterpret_cast<int*>(static_cast<intptr_t>((lj << 11) | liVal));
-            }
+            m_pScalePtrArray[m_ScaleParamsIDCount + li] = (liInstance << 11) | liScaleID;
+            ++liAdded;
         }
     }
 
-    // write the produced count into the top byte of the u32 @ byte4 of the param blob.
-    lpWords[1] = (liAdded << 24) | (lpWords[1] & 0xFFFFFF);
+    // The top byte holds the expanded count from here on.
+    lpMixCtl->nUScaleCntSwing = (lpMixCtl->nUScaleCntSwing & 0x00FFFFFF) | (liAdded << 24);
     m_ScaleParamsIDCount += liAdded;
-    return reinterpret_cast<int*>(lpBase);
+    return lpScalePtrs;
 }
 
 // ---------------------------------------------------------------------------
-// NFSMixMap::AddEvtScaleIDs @0x82B493F8 -- the event-mix-control twin of AddScaleIDs.
+// NFSMixMap::AddScaleIDs @0x82B493F8 -- the event mix control overload.
 // Expands an event control's u-scale input list (the packed ids that follow the
 // stMixEvtParams header) into the shared packed scale-ptr array: for each entry, one
 // packed id if its state matches the control's own state, else one per active copy of
@@ -1291,45 +1394,41 @@ int* NFSMixMap::AddScaleIDs(unsigned short* lpScaleParams, int liProcIdx)
 // FLAG (PC pointer-width): the packed 32-bit ids are stored through the m_pScalePtrArray
 // pointer slots (reinterpret) so the stride matches ConnectMixMap's later object-ptr fill.
 // ---------------------------------------------------------------------------
-int* NFSMixMap::AddEvtScaleIDs(stMixEvtParams* lpEvtParams, int liProcIdx)
+int* NFSMixMap::AddScaleIDs(stMixEvtParams* lpEvtMixCtl, int liInstance)
 {
-    if (m_ScaleParamsIDCount == m_ScaleParamsAdded)      // +0xD8 == +0xD4: array full
+    if (m_ScaleParamsIDCount == m_ScaleParamsAdded)
         return 0;
 
-    const int liCount = (lpEvtParams->nUScaleCntSwing >> 16) & 0x1F; // ARTIST lhz +4
-    if (liCount == 0)
+    const int liNumScales = (lpEvtMixCtl->nUScaleCntSwing >> 16) & 0x1F;
+    if (liNumScales == 0)
         return 0;
 
-    int** lpArray = m_pScalePtrArray;                    // +0x180
-    int** lpBase  = &lpArray[m_ScaleParamsIDCount];
-    const int liSelfType = (lpEvtParams->nEVTCTLID >> 16) & 0xFF; // ARTIST lhz +0
-    const int* lpEntry   = reinterpret_cast<const int*>(lpEvtParams + 1); // u-scale list @ +0x18
-
+    int* lpScalePtrs = &m_pScalePtrArray[m_ScaleParamsIDCount];
+    int* lpScaleIDs = reinterpret_cast<int*>(lpEvtMixCtl + 1);
     int liAdded = 0;
-    for (int li = 0; li < liCount; ++li)
+    for (int li = 0; li < liNumScales; ++li)
     {
-        const int liVal       = *lpEntry++;
-        const int liEntryType = (liVal >> 16) & 0xFF;
-        if (liEntryType == liSelfType)
+        const int liScaleID = *lpScaleIDs++;
+        const int liState = (liScaleID >> 16) & 0xFF;
+        if (liState != ((lpEvtMixCtl->nEVTCTLID >> 16) & 0xFF))
         {
-            lpArray[m_ScaleParamsIDCount + liAdded++] =
-                reinterpret_cast<int*>(static_cast<intptr_t>((liProcIdx << 11) | liVal));
+            for (int liCopy = 0; liCopy < m_StateRefCount[liState]; ++liCopy)
+            {
+                m_pScalePtrArray[m_ScaleParamsIDCount + liCopy + li] = (liCopy << 11) | liScaleID;
+                ++liAdded;
+            }
         }
         else
         {
-            const int liCopies = m_StateRefCount[liEntryType]; // this+8+4*type
-            for (int lj = 0; lj < liCopies; ++lj)
-            {
-                lpArray[m_ScaleParamsIDCount + liAdded++] =
-                    reinterpret_cast<int*>(static_cast<intptr_t>((lj << 11) | liVal));
-            }
+            m_pScalePtrArray[m_ScaleParamsIDCount + li] = (liInstance << 11) | liScaleID;
+            ++liAdded;
         }
     }
 
-    // produced count -> top byte of the swing word (nUScaleCntSwing @ +0x04).
-    lpEvtParams->nUScaleCntSwing = (liAdded << 24) | (lpEvtParams->nUScaleCntSwing & 0xFFFFFF);
+    // The top byte holds the expanded count from here on.
+    lpEvtMixCtl->nUScaleCntSwing = (lpEvtMixCtl->nUScaleCntSwing & 0x00FFFFFF) | (liAdded << 24);
     m_ScaleParamsIDCount += liAdded;
-    return reinterpret_cast<int*>(lpBase);
+    return lpScalePtrs;
 }
 
 // ---------------------------------------------------------------------------
@@ -1337,19 +1436,16 @@ int* NFSMixMap::AddEvtScaleIDs(stMixEvtParams* lpEvtParams, int liProcIdx)
 // per-state proc: state = bits[16..23], copy = bits[11..15], proc = bits[0..7]. The X360
 // host-assert ("State out of bounds.") collapses to CGS_ASSERT.
 // ---------------------------------------------------------------------------
-stMasterMixChProc* NFSMixMap::GetMasterMixChProc(int liPackedID)
+stMasterMixChProc* NFSMixMap::GetMasterMixChProc(int liSfxID)
 {
-    const int liState = (liPackedID >> 16) & 0xFF;
-    const int liCopy  = (liPackedID >> 11) & 0x1F;
+    const int liState = (liSfxID >> 16) & 0xFF;
+    const int liCopy = (liSfxID >> 11) & 0x1F;
+    const int liChannel = liSfxID & 0xFF;
 
-    const bool lbInBounds = (m_pMMHdr != 0) && (liState < m_pMMHdr->NumStates); // +0x74 -> NumStates
-    CGS_ASSERT(lbInBounds, "State out of bounds.");
-
-    NFSMixMapState* lpState = m_pStateProcs[liState];  // +0x98
-    if (lpState)
-        return lpState->GetMasterMixChProc(
-            static_cast<unsigned char>(liPackedID & 0xFF), liCopy);
-    return 0;
+    mpMixerInterface->DMixAssert(m_pMMHdr && liState < m_pMMHdr->NumStates, "State out of bounds.");
+    if (m_pStateProcs[liState] == 0)
+        return 0;
+    return m_pStateProcs[liState]->GetMasterMixChProc(liChannel, liCopy);
 }
 
 // ---------------------------------------------------------------------------
@@ -1360,26 +1456,25 @@ stMasterMixChProc* NFSMixMap::GetMasterMixChProc(int liPackedID)
 // ---------------------------------------------------------------------------
 void NFSMixMap::UpdateSubChannels()
 {
-    stSubMixChProc* lpProc = m_pSubChProc;             // +0x1B4
-    for (int li = 0; li < m_SubMixChannelsAdded; ++li, ++lpProc) // +0x1D8, stride 8
+    stSubMixChProc* lpProc = m_pSubChProc;
+    for (int li = 0; li < m_SubMixChannelsAdded; ++li, ++lpProc)
     {
-        stMixChUniqueData* lpU = lpProc->pMixChData_U; // +0x4
-        stMixChSharedData* lpS = lpProc->pMixChData_S; // +0x0
-        if (!lpU->pInputs)
-            continue;
+        stMixChUniqueData* lpUnique = lpProc->pMixChData_U;
+        stMixChSharedData* lpShared = lpProc->pMixChData_S;
+        if (lpProc->pMixChData_U->pInputs)
+        {
+            const int liNumInputs = lpShared->NumInputs & 0xFF;
+            lpUnique->Output = 0;
+            for (int liInput = 0; liInput < liNumInputs; ++liInput)
+                lpUnique->Output += *reinterpret_cast<int*>(lpUnique->pInputs[liInput]);
 
-        const int liN = lpS->NumInputs & 0xFF;         // +0x8, low byte
-        lpU->Output = 0;                               // +0x4
-        // ARTIST 0x82B4AC54..0x82B4AC80: a signed `n > 0` guard (cmpwi / ble) and a counted loop closing on
-        // `cmplwi cnt,0 ; bne`, the shape the XDK gives `for (i = 0; i < n; ++i)` over the input pointer array.
-        for (int liInput = 0; liInput < liN; ++liInput)
-            lpU->Output += *lpU->pInputs[liInput];
-
-        const int liSwing = lpS->pMapParams->UpperLowerSwing; // *pMapParams -> +0x4
-        const int liMin = liSwing | static_cast<int>(0xFFFF0000);
-        const int liMax = (liSwing >> 16) & 0x7FFF;
-        if (lpU->Output > liMax) lpU->Output = liMax;
-        if (lpU->Output < liMin) lpU->Output = liMin;
+            const int liMin = lpShared->pMapParams->UpperLowerSwing | 0xFFFF0000;
+            const int liMax = (lpShared->pMapParams->UpperLowerSwing >> 16) & 0x7FFF;
+            if (lpUnique->Output > liMax)
+                lpUnique->Output = liMax;
+            if (lpUnique->Output < liMin)
+                lpUnique->Output = liMin;
+        }
     }
 }
 
@@ -1392,70 +1487,61 @@ void NFSMixMap::UpdateSubChannels()
 // sizeof(element) so the typed accessors stay self-consistent on x64. Blocks the runtime
 // fills with pointers (state procs, input arrays, scale array) use sizeof(void*).
 // ---------------------------------------------------------------------------
-int NFSMixMap::AllocateMixerMemory()
+void NFSMixMap::AllocateMixerMemory()
 {
-    EA::Allocator::ICoreAllocator* lpAlloc = g_pMixerAllocator;
-    const int liNumStates = m_pMMHdr->NumStates;   // +0x74 -> NumStates
-
-    if (!m_pStateProcs)                             // +0x98
+    if (m_pStateProcs == 0)
+    {
         m_pStateProcs = static_cast<NFSMixMapState**>(
-            lpAlloc->Alloc(sizeof(NFSMixMapState*) * liNumStates, "Dyn Mix Proc Array", 0));
-    for (int li = 0; li < liNumStates; ++li)
+            operator new[](sizeof(NFSMixMapState*) * m_pMMHdr->NumStates, "Dyn Mix Proc Array"));
+    }
+    for (int li = 0; li < m_pMMHdr->NumStates; ++li)
         m_pStateProcs[li] = 0;
 
-    m_pMasterChannelInputs = static_cast<int**>(    // +0x204 (ptr array on runtime)
-        lpAlloc->Alloc(sizeof(int*) * m_nTotalMasterChannelInputs, "Master Channel Input Array Block", 0));
-    m_pSubChannelInputs = static_cast<int**>(       // +0x208 (ptr array on runtime)
-        lpAlloc->Alloc(sizeof(int*) * m_nTotalSubChannelInputs, "Sub Channel Input Array Block", 0));
-    m_pMasterChannelOutputArrayBlock = static_cast<int*>( // +0x178 (16 int slots per channel)
-        lpAlloc->Alloc(64 * m_nTotalUniqueMasterChannels, "Master Channel Output Array Block", 0));
+    m_pMasterChannelInputs = static_cast<int*>(
+        operator new[](sizeof(int) * m_nTotalMasterChannelInputs, "Master Channel Input Array Block"));
+    m_pSubChannelInputs = static_cast<int*>(
+        operator new[](sizeof(int) * m_nTotalSubChannelInputs, "Sub Channel Input Array Block"));
+    m_pMasterChannelOutputArrayBlock = static_cast<int*>(
+        operator new[](sizeof(int) * 16 * m_nTotalUniqueMasterChannels, "Master Channel Output Array Block"));
+    m_pStateProcMemBlock = static_cast<NFSMixMapState*>(
+        operator new[](sizeof(NFSMixMapState) * m_nStateMapCount, "NFSMixMapState Object Memory"));
+    for (int li = 0; li < m_nStateMapCount; ++li)
+        m_pStateProcMemBlock[li].NFSMixMapState::NFSMixMapState();   // no null test at 0x82B48C54
 
-    NFSMixMapState* lpStateMem = static_cast<NFSMixMapState*>( // +0x9C object memory
-        lpAlloc->Alloc(sizeof(NFSMixMapState) * m_nStateMapCount, "NFSMixMapState Object Memory", 0));
-    m_pStateProcMemBlock = reinterpret_cast<NFSMixMapState**>(lpStateMem);
-    for (int li = 0; li < m_nStateMapCount; ++li)   // +0xA8
-        ::new (&lpStateMem[li]) NFSMixMapState();
-
-    m_pScalePtrArray = static_cast<int**>(          // +0x180 (packed ids / object ptrs)
-        lpAlloc->Alloc(sizeof(int*) * m_ScaleParamsAdded, "Scale Input Ptr Array Block", 0));
-    m_pCurveDataArray = static_cast<stCurveDataProc*>( // +0x184
-        lpAlloc->Alloc(sizeof(stCurveDataProc) * m_CurveProcsAdded, "Curve Proc Data Array", 0));
-
-    m_pMixCtlData_S = static_cast<stMixCtlSharedData*>(  // +0x188
-        lpAlloc->Alloc(sizeof(stMixCtlSharedData) * m_SharedMixCtlCount, "NFSMixCtl Shared Data Array", 0));
-    m_pMixCtlData_U = static_cast<stMixCtlUniqueData*>(  // +0x18C
-        lpAlloc->Alloc(sizeof(stMixCtlUniqueData) * m_MixCtlsAdded, "NFSMixCtl Unique Data Array", 0));
-    m_pMixCtlProc = static_cast<stMixCtlProc*>(          // +0x190
-        lpAlloc->Alloc(sizeof(stMixCtlProc) * m_MixCtlsAdded, "NFSMixCtl Process Data Array", 0));
-
-    m_pSubChData_S = static_cast<stMixChSharedData*>(    // +0x1AC
-        lpAlloc->Alloc(sizeof(stMixChSharedData) * m_SharedSubMixCount, "SubMix Shared Data Block", 0));
-    m_pSubChData_U = static_cast<stMixChUniqueData*>(    // +0x1B0
-        lpAlloc->Alloc(sizeof(stMixChUniqueData) * m_SubMixChannelsAdded, "SubMix Unique Data Block", 0));
-    m_pSubChProc = static_cast<stSubMixChProc*>(         // +0x1B4
-        lpAlloc->Alloc(sizeof(stSubMixChProc) * m_SubMixChannelsAdded, "SubMix Proc Data Block", 0));
-
-    m_pMasterChData_S = static_cast<stMasterMixChSharedData*>( // +0x1B8
-        lpAlloc->Alloc(sizeof(stMasterMixChSharedData) * m_SharedMasterMixCount, "MasterMix Shared Data Block", 0));
-    m_pMasterChData_U = static_cast<stMasterMixChUniqueData*>( // +0x1BC
-        lpAlloc->Alloc(sizeof(stMasterMixChUniqueData) * m_MasterChannelsAdded, "MasterMix Unique Data Block", 0));
-    m_pMasterChProc = static_cast<stMasterMixChProc*>(        // +0x1C0
-        lpAlloc->Alloc(sizeof(stMasterMixChProc) * m_MasterChannelsAdded, "MasterMix Proc Data Block", 0));
-
-    m_p3DMixCtlData_S = static_cast<st3DMixCtlSharedData*>(   // +0x1A4
-        lpAlloc->Alloc(sizeof(st3DMixCtlSharedData) * m_3DMixCtlsAdded, "3DMixCtl Shared Data Block", 0));
-    m_p3DMixCtlData_U = static_cast<st3DMixCtlUniqueData*>(   // +0x1A8
-        lpAlloc->Alloc(sizeof(st3DMixCtlUniqueData) * m_3DMixCtlsAdded, "3DMixCtl Unique Data Block", 0));
-    m_p3DMixCtlProc = static_cast<st3DMixCtlProc*>(          // +0x1A0
-        lpAlloc->Alloc(sizeof(st3DMixCtlProc) * m_3DMixCtlsAdded, "3DMixCtl Proc Data Block", 0));
-
-    m_pEvtMixCtlData_S = static_cast<stEvtMixCtlSharedData*>( // +0x198
-        lpAlloc->Alloc(sizeof(stEvtMixCtlSharedData) * m_EventCtlsAdded, "EvtMixCtl Shared Data Block", 0));
-    m_pEvtMixCtlData_U = static_cast<stEvtMixCtlUniqueData*>( // +0x19C
-        lpAlloc->Alloc(sizeof(stEvtMixCtlUniqueData) * m_EventCtlsAdded, "EvtMixCtl Unique Data Block", 0));
-    m_pEvtMixCtlProc = static_cast<stEvtMixCtlProc*>(        // +0x194
-        lpAlloc->Alloc(sizeof(stEvtMixCtlProc) * m_EventCtlsAdded, "EvtMixCtl Proc Data Block", 0));
-    return 0;
+    m_pScalePtrArray = static_cast<int*>(
+        operator new[](sizeof(int) * m_ScaleParamsAdded, "Scale Input Ptr Array Block"));
+    m_pCurveDataArray = static_cast<stCurveDataProc*>(
+        operator new[](sizeof(stCurveDataProc) * m_CurveProcsAdded, "Curve Proc Data Array"));
+    m_pMixCtlData_S = static_cast<stMixCtlSharedData*>(
+        operator new[](sizeof(stMixCtlSharedData) * m_SharedMixCtlCount, "NFSMixCtl Shared Data Array"));
+    m_pMixCtlData_U = static_cast<stMixCtlUniqueData*>(
+        operator new[](sizeof(stMixCtlUniqueData) * m_MixCtlsAdded, "NFSMixCtl Unique Data Array"));
+    m_pMixCtlProc = static_cast<stMixCtlProc*>(
+        operator new[](sizeof(stMixCtlProc) * m_MixCtlsAdded, "NFSMixCtl Process Data Array"));
+    m_pSubChData_S = static_cast<stMixChSharedData*>(
+        operator new[](sizeof(stMixChSharedData) * m_SharedSubMixCount, "SubMix Shared Data Block"));
+    m_pSubChData_U = static_cast<stMixChUniqueData*>(
+        operator new[](sizeof(stMixChUniqueData) * m_SubMixChannelsAdded, "SubMix Unique Data Block"));
+    m_pSubChProc = static_cast<stSubMixChProc*>(
+        operator new[](sizeof(stSubMixChProc) * m_SubMixChannelsAdded, "SubMix Proc Data Block"));
+    m_pMasterChData_S = static_cast<stMasterMixChSharedData*>(
+        operator new[](sizeof(stMasterMixChSharedData) * m_SharedMasterMixCount, "MasterMix Shared Data Block"));
+    m_pMasterChData_U = static_cast<stMasterMixChUniqueData*>(
+        operator new[](sizeof(stMasterMixChUniqueData) * m_MasterChannelsAdded, "MasterMix Unique Data Block"));
+    m_pMasterChProc = static_cast<stMasterMixChProc*>(
+        operator new[](sizeof(stMasterMixChProc) * m_MasterChannelsAdded, "MasterMix Proc Data Block"));
+    m_p3DMixCtlData_S = static_cast<st3DMixCtlSharedData*>(
+        operator new[](sizeof(st3DMixCtlSharedData) * m_Shared3DMixCtlCount, "3DMixCtl Shared Data Block"));
+    m_p3DMixCtlData_U = static_cast<st3DMixCtlUniqueData*>(
+        operator new[](sizeof(st3DMixCtlUniqueData) * m_3DMixCtlsAdded, "3DMixCtl Unique Data Block"));
+    m_p3DMixCtlProc = static_cast<st3DMixCtlProc*>(
+        operator new[](sizeof(st3DMixCtlProc) * m_3DMixCtlsAdded, "3DMixCtl Proc Data Block"));
+    m_pEvtMixCtlData_S = static_cast<stEvtMixCtlSharedData*>(
+        operator new[](sizeof(stEvtMixCtlSharedData) * m_SharedEvtMixCtlCount, "EvtMixCtl Shared Data Block"));
+    m_pEvtMixCtlData_U = static_cast<stEvtMixCtlUniqueData*>(
+        operator new[](sizeof(stEvtMixCtlUniqueData) * m_EventCtlsAdded, "EvtMixCtl Unique Data Block"));
+    m_pEvtMixCtlProc = static_cast<stEvtMixCtlProc*>(
+        operator new[](sizeof(stEvtMixCtlProc) * m_EventCtlsAdded, "EvtMixCtl Proc Data Block"));
 }
 
 namespace
@@ -1503,9 +1589,15 @@ void NFSMixMap::UpdateMasterChannels()
         stMasterMixChUniqueData* lpU = lrProc.pMixChData_U;
         int* lpOutputs = lpU->pOutputs;
 
-        if (!lpOutputs || (lpOutputs[15] & 1) == 0)
+        if ((lpOutputs[15] & 1) == 0)
         {
+            // The first preset's slot gets its muted value (0x82B4B0B8).
+            static const int KAI_MUTED[5] = { -10000, 0, 25000, -10000, -10000 };   // 0x821483D0
             lpU->Output = -10000;
+            int liType = (static_cast<u32>(lpS->pPRESETS[0]) >> 24) & 0xF;
+            if (liType > 4)
+                liType = 4;
+            StorePackedOutput(lpOutputs, (lpS->pPRESETS[1] >> 26) & 0x1F, KAI_MUTED[liType]);
             continue;
         }
 
@@ -1515,7 +1607,7 @@ void NFSMixMap::UpdateMasterChannels()
         const int liStateInputs = lpS->NumInputs & 0xFF;
         for (int li = 0; li < liStateInputs; ++li)
         {
-            const int liInput = *lpU->pInputs[li];
+            const int liInput = **reinterpret_cast<int**>(&lpU->pInputs[li]);
             if (liInput == -10000)
             {
                 liMix = -10000;
@@ -1585,228 +1677,585 @@ void NFSMixMap::UpdateMasterChannels()
     }
 }
 
-namespace
+void NFSMixMap::AllocateInputArrays()
 {
-    static bool IsExternalDMixID(u32 auID)
-    {
-        const u32 luType = auID & 0xE0000000u;
-        return luType == 0x40000000u || luType == 0x60000000u || luType == 0x80000000u;
-    }
-
-    static void AddUniqueDMixID(std::vector<u32>& arIDs, u32 auID)
-    {
-        if (!IsExternalDMixID(auID))
-            return;
-        auID &= 0xE0FFFFF0u;
-        if (std::find(arIDs.begin(), arIDs.end(), auID) == arIDs.end())
-            arIDs.push_back(auID);
-    }
-}
-
-int* NFSMixMap::AllocateInputArrays()
-{
-    std::vector<u32> laIDs;
+    int liNumCurveInputs = 0;
+    stCurveDataProc* lpCurve = m_pCurveDataArray;
     for (int li = 0; li < m_CurveProcsAdded; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(m_pCurveDataArray[li].nINPUTID));
-    for (int li = 0; li < m_ScaleParamsIDCount; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(reinterpret_cast<uintptr_t>(m_pScalePtrArray[li])));
-    for (int li = 0; li < m_3DMixCtlsAdded; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(reinterpret_cast<uintptr_t>(m_p3DMixCtlData_U[li].pInputs)));
-    for (int li = 0; li < m_EventCtlsAdded; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(reinterpret_cast<uintptr_t>(m_pEvtMixCtlData_U[li].pTriggerPtr)));
+    {
+        bool lbUnique = true;
+        const int liID = DMIX_BLOCK_ID(lpCurve->nINPUTID);
+        const int liType = liID & 0xE0000000;
+        if ((liType == 0x60000000) | (liType == 0x40000000) | (liType == static_cast<int>(0x80000000)))
+        {
+            stCurveDataProc* lpOther = m_pCurveDataArray;
+            for (int liOther = 0; liOther < li; ++liOther, ++lpOther)
+            {
+                if (static_cast<int>(DMIX_BLOCK_ID(lpOther->nINPUTID)) == liID)
+                    lbUnique = false;
+            }
+        }
+        else
+        {
+            lbUnique = false;
+        }
+        ++lpCurve;
+        if (lbUnique)
+            ++liNumCurveInputs;
+    }
 
-    const size_t luCount = laIDs.size() * 16u;
+    int liNumScaleInputs = 0;
+    for (int li = 0; li < m_ScaleParamsAdded; ++li)
+    {
+        bool lbUnique = true;
+        const int liID = DMIX_BLOCK_ID(m_pScalePtrArray[li]);
+        const u32 luType = liID & 0xE0000000;
+        if (luType == 0x40000000 || luType == 0x60000000 || luType == 0x80000000)
+        {
+            for (int liOther = 0; liOther < li; ++liOther)
+            {
+                if (liID == static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])))
+                    lbUnique = false;
+            }
+        }
+        else
+        {
+            lbUnique = false;
+        }
+        if (lbUnique)
+            ++liNumScaleInputs;
+    }
+
+    int liNum3DInputs = 0;
+    for (int li = 0; li < m_3DMixCtlsAdded; ++li)
+    {
+        bool lbUnique = true;
+        const int liID = DMIX_BLOCK_ID(m_p3DMixCtlProc[li].p3DMixCtlData_U->nINPUTID);
+        for (int liOther = 0; liOther < li; ++liOther)
+        {
+            if (liID == static_cast<int>(DMIX_BLOCK_ID(m_p3DMixCtlProc[liOther].p3DMixCtlData_U->nINPUTID)))
+                lbUnique = false;
+        }
+        if (lbUnique)
+        {
+            for (int liOther = 0; liOther < m_ScaleParamsAdded; ++liOther)
+            {
+                if (static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])) == liID)
+                    lbUnique = false;
+            }
+        }
+        if (lbUnique)
+            ++liNum3DInputs;
+    }
+
+    int liNumEventInputs = 0;
+    for (int liState = 0; liState < m_pMMHdr->NumStates; ++liState)
+    {
+        if (m_pStateProcs[liState])
+        {
+            const int liNumEvents = m_pStateProcs[liState]->m_EvtMixCtlsAdded;
+            for (int li = 0; li < liNumEvents; ++li)
+            {
+                const int liID = DMIX_BLOCK_ID(
+                    m_pStateProcs[liState]->GetEvtMixCtlProc(li, 0)->pData_S->pMapParms->nTriggerID);
+                bool lbUnique = true;
+                for (int liOther = 0; liOther < li; ++liOther)
+                {
+                    if (static_cast<int>(DMIX_BLOCK_ID(
+                            m_pStateProcs[liState]->GetEvtMixCtlProc(liOther, 0)->pData_S->pMapParms->nTriggerID)) == liID)
+                        lbUnique = false;
+                }
+                if (lbUnique)
+                {
+                    for (int liOther = 0; liOther < m_ScaleParamsAdded; ++liOther)
+                    {
+                        if (static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])) == liID)
+                            lbUnique = false;
+                    }
+                }
+                if (lbUnique)
+                {
+                    st3DMixCtlProc* lp3D = m_p3DMixCtlProc;
+                    for (int liOther = 0; liOther < m_3DMixCtlsAdded; ++liOther, ++lp3D)
+                    {
+                        if (lp3D->p3DMixCtlData_U->nINPUTID == liID)
+                            lbUnique = false;
+                    }
+                }
+                if (lbUnique)
+                    liNumEventInputs += m_pStateProcs[liState]->GetStateRefCount();
+            }
+        }
+    }
+
     m_pDynMixInputBlocks = static_cast<int*>(g_pMixerAllocator->Alloc(
-        static_cast<unsigned int>(luCount * sizeof(int)), "DMIX SFXOBJ, SFXCTL Input Block", 0));
-    if (m_pDynMixInputBlocks && luCount)
-        std::memset(m_pDynMixInputBlocks, 0, luCount * sizeof(int));
-    return m_pDynMixInputBlocks;
+        sizeof(int) * 16 * (liNumEventInputs + liNum3DInputs + liNumScaleInputs + liNumCurveInputs),
+        "DMIX SFXOBJ,SFXCTL Input Block", 0));
 }
 
 void NFSMixMap::AllocateDMixIOArrays()
 {
-    std::vector<u32> laIDs;
+    int liNumObj = 0;
+    int liNumCtl = 0;
+    int liNum3D = 0;
+
     for (int li = 0; li < m_MasterChannelsAdded; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(m_pMasterChData_U[li].outputID));
+    {
+        bool lbUnique = true;
+        const int liOutputID = m_pMasterChProc[li].pMixChData_U->outputID;
+        const int liID = DMIX_BLOCK_ID(liOutputID);
+        const u32 luType = liID & 0xE0000000;
+        for (int liOther = 0; liOther < li; ++liOther)
+        {
+            if (static_cast<int>(DMIX_BLOCK_ID(m_pMasterChProc[liOther].pMixChData_U->outputID)) == liID)
+            {
+                lbUnique = false;
+                break;
+            }
+        }
+        if (lbUnique)
+        {
+            if (dmxdbgprintctl & 0x100)
+                mpMixerInterface->DMixPrintf("Unique Master: %d,ID: 0x%x \n", liNumObj, liOutputID);
+            if (luType == 0x40000000)
+                ++liNumObj;
+            else if (luType == 0x60000000)
+                ++liNumCtl;
+            else if (luType == 0x80000000)
+                ++liNum3D;
+        }
+    }
+
     for (int li = 0; li < m_CurveProcsAdded; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(m_pCurveDataArray[li].nINPUTID));
-    for (int li = 0; li < m_ScaleParamsIDCount; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(reinterpret_cast<uintptr_t>(m_pScalePtrArray[li])));
+    {
+        bool lbUnique = true;
+        const int liInputID = m_pCurveDataArray[li].nINPUTID;
+        const int liID = DMIX_BLOCK_ID(liInputID);
+        const u32 luType = liID & 0xE0000000;
+        if (luType == 0x40000000 || luType == 0x60000000 || luType == 0x80000000)
+        {
+            for (int liOther = 0; liOther < li; ++liOther)
+            {
+                if (static_cast<int>(DMIX_BLOCK_ID(m_pCurveDataArray[liOther].nINPUTID)) == liID)
+                {
+                    lbUnique = false;
+                    break;
+                }
+            }
+            if (lbUnique)
+            {
+                for (int liOther = 0; liOther < m_MasterChannelsAdded; ++liOther)
+                {
+                    if (static_cast<int>(DMIX_BLOCK_ID(m_pMasterChProc[liOther].pMixChData_U->outputID)) == liID)
+                    {
+                        lbUnique = false;
+                        break;
+                    }
+                }
+            }
+            if (lbUnique)
+            {
+                if (luType == 0x40000000)
+                    ++liNumObj;
+                else if (luType == 0x60000000)
+                    ++liNumCtl;
+                else if (luType == 0x80000000)
+                    ++liNum3D;
+                int liIndex = liNumObj - 1;
+                if (luType == 0x60000000)
+                    liIndex = liNumCtl - 1;
+                if (dmxdbgprintctl & 0x100)
+                    mpMixerInterface->DMixPrintf("Unique CurveProc: %d,ID: 0x%x \n", liIndex, liInputID);
+            }
+        }
+    }
+
+    for (int li = 0; li < m_ScaleParamsAdded; ++li)
+    {
+        bool lbUnique = true;
+        const int liID = DMIX_BLOCK_ID(m_pScalePtrArray[li]);
+        const u32 luType = liID & 0xE0000000;
+        if (luType == 0x40000000 || luType == 0x60000000 || luType == 0x80000000)
+        {
+            for (int liOther = 0; liOther < li; ++liOther)
+            {
+                if (static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])) == liID)
+                {
+                    lbUnique = false;
+                    break;
+                }
+            }
+            if (lbUnique)
+            {
+                for (int liOther = 0; liOther < m_MasterChannelsAdded; ++liOther)
+                {
+                    if (static_cast<int>(DMIX_BLOCK_ID(m_pMasterChProc[liOther].pMixChData_U->outputID)) == liID)
+                    {
+                        lbUnique = false;
+                        break;
+                    }
+                }
+            }
+            if (lbUnique)
+            {
+                for (int liOther = 0; liOther < m_CurveProcsAdded; ++liOther)
+                {
+                    if (static_cast<int>(DMIX_BLOCK_ID(m_pCurveDataArray[liOther].nINPUTID)) == liID)
+                    {
+                        lbUnique = false;
+                        break;
+                    }
+                }
+            }
+        }
+        if (lbUnique && (luType == 0x40000000 || luType == 0x60000000 || luType == 0x80000000))
+        {
+            if (luType == 0x40000000)
+                ++liNumObj;
+            else if (luType == 0x60000000)
+                ++liNumCtl;
+            else if (luType == 0x80000000)
+                ++liNum3D;
+            const char* lpcType = "SFXOBJ";
+            int liIndex = liNumObj - 1;
+            if (luType == 0x60000000)
+            {
+                liIndex = liNumCtl - 1;
+                lpcType = "SFXCTL";
+            }
+            else if (luType == 0x80000000)
+            {
+                liIndex = liNum3D - 1;
+                lpcType = "SFXCTL";
+            }
+            if (dmxdbgprintctl & 0x100)
+                mpMixerInterface->DMixPrintf("Unique Scale ID : %d,ID: 0x%x type: %s\n", liIndex, liID, lpcType);
+        }
+    }
+
     for (int li = 0; li < m_3DMixCtlsAdded; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(reinterpret_cast<uintptr_t>(m_p3DMixCtlData_U[li].pInputs)));
+    {
+        bool lbUnique = true;
+        const int liInputID = m_p3DMixCtlProc[li].p3DMixCtlData_U->nINPUTID;
+        const int liID = DMIX_BLOCK_ID(liInputID);
+        for (int liOther = 0; liOther < li; ++liOther)
+        {
+            if (static_cast<int>(DMIX_BLOCK_ID(m_p3DMixCtlProc[liOther].p3DMixCtlData_U->nINPUTID)) == liID)
+            {
+                lbUnique = false;
+                break;
+            }
+        }
+        if (lbUnique)
+        {
+            for (int liOther = 0; liOther < m_MasterChannelsAdded; ++liOther)
+            {
+                if (static_cast<int>(DMIX_BLOCK_ID(m_pMasterChProc[liOther].pMixChData_U->outputID)) == liID)
+                {
+                    lbUnique = false;
+                    break;
+                }
+            }
+        }
+        if (lbUnique)
+        {
+            for (int liOther = 0; liOther < m_CurveProcsAdded; ++liOther)
+            {
+                if (static_cast<int>(DMIX_BLOCK_ID(m_pCurveDataArray[liOther].nINPUTID)) == liID)
+                {
+                    lbUnique = false;
+                    break;
+                }
+            }
+        }
+        if (lbUnique)
+        {
+            for (int liOther = 0; liOther < m_ScaleParamsAdded; ++liOther)
+            {
+                if (static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])) == liID)
+                {
+                    lbUnique = false;
+                    break;
+                }
+            }
+        }
+        if (lbUnique)
+        {
+            if (dmxdbgprintctl & 0x100)
+                mpMixerInterface->DMixPrintf("Unique 3D ID : %d,ID: 0x%x \n", liNum3D, liInputID);
+            ++liNum3D;
+        }
+    }
+
     for (int li = 0; li < m_EventCtlsAdded; ++li)
-        AddUniqueDMixID(laIDs, static_cast<u32>(reinterpret_cast<uintptr_t>(m_pEvtMixCtlData_U[li].pTriggerPtr)));
+    {
+        bool lbUnique = true;
+        const int liTriggerID = reinterpret_cast<int>(m_pEvtMixCtlProc[li].pData_U->pTriggerPtr);
+        const int liID = DMIX_BLOCK_ID(liTriggerID);
+        const u32 luType = liID & 0xE0000000;
+        if (luType == 0x40000000 || luType == 0x60000000 || luType == 0x80000000)
+        {
+            for (int liOther = 0; liOther < li; ++liOther)
+            {
+                if (static_cast<int>(DMIX_BLOCK_ID(reinterpret_cast<int>(m_pEvtMixCtlProc[liOther].pData_U->pTriggerPtr))) == liID)
+                {
+                    lbUnique = false;
+                    break;
+                }
+            }
+            if (lbUnique)
+            {
+                for (int liOther = 0; liOther < m_MasterChannelsAdded; ++liOther)
+                {
+                    if (static_cast<int>(DMIX_BLOCK_ID(m_pMasterChProc[liOther].pMixChData_U->outputID)) == liID)
+                    {
+                        lbUnique = false;
+                        break;
+                    }
+                }
+            }
+            if (lbUnique)
+            {
+                for (int liOther = 0; liOther < m_CurveProcsAdded; ++liOther)
+                {
+                    if (static_cast<int>(DMIX_BLOCK_ID(m_pCurveDataArray[liOther].nINPUTID)) == liID)
+                    {
+                        lbUnique = false;
+                        break;
+                    }
+                }
+            }
+            if (lbUnique)
+            {
+                for (int liOther = 0; liOther < m_ScaleParamsAdded; ++liOther)
+                {
+                    if (static_cast<int>(DMIX_BLOCK_ID(m_pScalePtrArray[liOther])) == liID)
+                    {
+                        lbUnique = false;
+                        break;
+                    }
+                }
+            }
+            if (lbUnique)
+            {
+                for (int liOther = 0; liOther < m_3DMixCtlsAdded; ++liOther)
+                {
+                    if (static_cast<int>(DMIX_BLOCK_ID(m_p3DMixCtlProc[liOther].p3DMixCtlData_U->nINPUTID)) == liID)
+                    {
+                        lbUnique = false;
+                        break;
+                    }
+                }
+            }
+            if (lbUnique)
+            {
+                if (luType == 0x40000000)
+                    ++liNumObj;
+                else if (luType == 0x60000000)
+                    ++liNumCtl;
+                else if (luType == 0x80000000)
+                    ++liNum3D;
+                int liIndex = liNumObj - 1;
+                if (luType == 0x60000000)
+                    liIndex = liNumCtl - 1;
+                else if (luType == 0x80000000)
+                    liIndex = liNum3D - 1;
+                if (dmxdbgprintctl & 0x100)
+                    mpMixerInterface->DMixPrintf("Unique Event ID : %d,ID: 0x%x \n", liIndex, liTriggerID);
+            }
+        }
+    }
 
-    m_nTotalDMixIO = static_cast<int>(laIDs.size());
-    m_nTotalDMix3DIO = 0;
-    for (size_t li = 0; li < laIDs.size(); ++li)
-        if ((laIDs[li] & 0xE0000000u) == 0x80000000u)
-            ++m_nTotalDMix3DIO;
+    m_nTotalDMix3DIO = liNum3D;
+    m_nTotalDMixIO = liNum3D + liNumCtl + liNumObj;
+    if (dmxdbgprintctl & 0x100)
+        mpMixerInterface->DMixPrintf("m_nTotalDMixIO : %d \n", m_nTotalDMixIO);
 
-    if (m_nTotalDMixIO <= 0)
-        return;
     m_pDMixIOObj = static_cast<Nicotine::DMixIO**>(g_pMixerAllocator->Alloc(
         sizeof(Nicotine::DMixIO*) * m_nTotalDMixIO, "DMixIO Ptr Array", 0));
     m_pDMixIOMemBlock = static_cast<Nicotine::DMixIO*>(g_pMixerAllocator->Alloc(
         sizeof(Nicotine::DMixIO) * m_nTotalDMixIO, "DMixIO Object Memory", 0));
     for (int li = 0; li < m_nTotalDMixIO; ++li)
     {
-        Nicotine::DMixIO* lpIO = new (&m_pDMixIOMemBlock[li]) Nicotine::DMixIO();
-        lpIO->SetDMixID(0xFFFFFFFFu);
-        m_pDMixIOObj[li] = lpIO;
+        m_pDMixIOObj[li] = ::new (&m_pDMixIOMemBlock[li]) Nicotine::DMixIO();
+        m_pDMixIOObj[li]->SetDMixID(-1);
     }
 }
 
-int NFSMixMap::SETSFXID(int liID, int* lpObj)
+bool NFSMixMap::SETSFXID(int liID, int* lpObj)
 {
-    const u32 luID = static_cast<u32>(liID) & 0xE0FFFFF0u;
-    int liIndex = 0;
-    while (liIndex < m_nAssignedDMixIOBlocks && m_pDMixIOObj[liIndex]->GetDMixID() != luID)
-        ++liIndex;
-
-    if (liIndex < m_nAssignedDMixIOBlocks)
+    bool lbFound = false;
+    const u32 luID = DMIX_BLOCK_ID(liID);
+    int li;
+    for (li = 0; li < m_nAssignedDMixIOBlocks; ++li)
     {
-        if (!m_pDMixIOObj[liIndex]->m_pDMixOutputBlock)
-            m_pDMixIOObj[liIndex]->m_pDMixOutputBlock = lpObj;
-        return 1;
+        if (m_pDMixIOObj[li]->GetDMixID() == luID)
+        {
+            lbFound = true;
+            break;
+        }
     }
 
-    CGS_ASSERT(m_nAssignedDMixIOBlocks < m_nTotalDMixIO, "m_nAssignedDMixIOBlocks < m_nTotalDMixIO");
-    if (m_nAssignedDMixIOBlocks >= m_nTotalDMixIO)
-        return 0;
-    Nicotine::DMixIO* lpIO = m_pDMixIOObj[m_nAssignedDMixIOBlocks++];
-    lpIO->m_pDMixOutputBlock = lpObj;
-    lpIO->SetDMixID(luID);
-    mpMixerInterface->ConnectDMixIO(lpIO);
-    return 1;
+    if (!lbFound)
+    {
+        ++m_nAssignedDMixIOBlocks;
+        m_pDMixIOObj[li]->m_pDMixOutputBlock = lpObj;
+        m_pDMixIOObj[li]->SetDMixID(luID);
+        mpMixerInterface->ConnectDMixIO(m_pDMixIOObj[li]);
+        return true;
+    }
+
+    if (m_pDMixIOObj[li]->GetDMixOutputPtr() == 0)
+        m_pDMixIOObj[li]->m_pDMixOutputBlock = lpObj;
+    return true;
 }
 
-void* NFSMixMap::GetObjectPtr(int liID, bool lbDbOutput, bool lbProcOutput)
+int* NFSMixMap::GetObjectPtr(int liSfxID, bool lbUsedB, bool lbHackInit)
 {
-    m_dummyout = 0;
-    const u32 luID = static_cast<u32>(liID);
-    const u32 luType = luID & 0xE0000000u;
-    const int liState = (liID >> 16) & 0xFF;
-    const int liCopy = (liID >> 11) & 0x1F;
-    const unsigned char luProc = static_cast<unsigned char>(liID & 0xFF);
+    int* lpObject = &DUMMYINPUT;
 
-    if (luType == 0x20000000u)
+    switch (static_cast<int>(liSfxID & 0xE0000000))
     {
-        NFSMixMapState* lpState = liState < m_pMMHdr->NumStates ? m_pStateProcs[liState] : 0;
-        if (!lpState) return &m_dummyout;
-        if (luID & 0x10000000u)
+    case 0x00000000:
+    {
+        stMixCtlProc* lpProc = m_pStateProcs[(liSfxID >> 16) & 0xFF]->GetMixCtlProc(liSfxID & 0xFF, (liSfxID >> 11) & 0x1F);
+        if (lbUsedB)
+            lpObject = &lpProc->pudata->CmpdBOut;
+        else
+            lpObject = &lpProc->pudata->pstCurveData->Q15Output;
+        break;
+    }
+
+    case 0x20000000:
+    {
+        const int liState = (liSfxID >> 16) & 0xFF;
+        const int liCopy = (liSfxID >> 11) & 0x1F;
+        if (!(liSfxID & 0x10000000))
+            lpObject = &m_pStateProcs[liState]->GetMasterMixChProc(liSfxID & 0xFF, liCopy)->pMixChData_U->Output;
+        else
+            lpObject = &m_pStateProcs[liState]->GetSubMixChProc(liSfxID & 0xFF, liCopy)->pMixChData_U->Output;
+        break;
+    }
+
+    case 0x40000000:
+    case 0x60000000:
+    {
+        bool lbFound = false;
+        const u32 luID = DMIX_BLOCK_ID(liSfxID);
+        int li;
+        for (li = 0; li < m_nAssignedDMixIOBlocks; ++li)
         {
-            stSubMixChProc* lpProc = lpState->GetSubMixChProc(luProc, liCopy);
-            return lpProc ? &lpProc->pMixChData_U->Output : &m_dummyout;
+            if (m_pDMixIOObj[li]->GetDMixID() == luID)
+            {
+                lbFound = true;
+                break;
+            }
         }
-        stMasterMixChProc* lpProc = lpState->GetMasterMixChProc(luProc, liCopy);
-        return lpProc ? &lpProc->pMixChData_U->Output : &m_dummyout;
-    }
 
-    if (luType == 0x80000000u)
-    {
-        NFSMixMapState* lpState = liState < m_pMMHdr->NumStates ? m_pStateProcs[liState] : 0;
-        st3DMixCtlProc* lpProc = lpState ? lpState->Get3DMixCtlProc(luProc, liCopy) : 0;
-        if (!lpProc) return &m_dummyout;
-        if (lbProcOutput) return lpProc;
-        return lbDbOutput ? static_cast<void*>(&lpProc->p3DMixCtlData_U->dBRolloff)
-                          : static_cast<void*>(&lpProc->p3DMixCtlData_U->q15Rolloff);
-    }
-
-    if (luType == 0xA0000000u)
-    {
-        NFSMixMapState* lpState = liState < m_pMMHdr->NumStates ? m_pStateProcs[liState] : 0;
-        stEvtMixCtlProc* lpProc = lpState ? lpState->GetEvtMixCtlProc(luProc, liCopy) : 0;
-        if (!lpProc) return &m_dummyout;
-        return lbDbOutput ? static_cast<void*>(&lpProc->pData_U->output)
-                          : static_cast<void*>(&lpProc->pData_U->qoutput);
-    }
-
-    if (luType == 0)
-    {
-        NFSMixMapState* lpState = liState < m_pMMHdr->NumStates ? m_pStateProcs[liState] : 0;
-        stMixCtlProc* lpProc = lpState ? lpState->GetMixCtlProc(luProc, liCopy) : 0;
-        if (!lpProc) return &m_dummyout;
-        return lbDbOutput ? static_cast<void*>(&lpProc->pudata->CmpdBOut)
-                          : static_cast<void*>(&lpProc->pudata->pstCurveData->Q15Output);
-    }
-
-    if (luType == 0x40000000u || luType == 0x60000000u)
-    {
-        const u32 luDMixID = luID & 0xE0FFFFF0u;
-        int liIndex = 0;
-        while (liIndex < m_nAssignedDMixIOBlocks &&
-               m_pDMixIOObj[liIndex]->GetDMixID() != luDMixID)
-            ++liIndex;
-        if (liIndex == m_nAssignedDMixIOBlocks)
+        if (!lbFound)
         {
-            CGS_ASSERT(m_nAssignedDMixIOBlocks < m_nTotalDMixIO,
-                       "m_nAssignedDMixIOBlocks < m_nTotalDMixIO");
-            if (m_nAssignedDMixIOBlocks >= m_nTotalDMixIO)
-                return &m_dummyout;
-            Nicotine::DMixIO* lpIO = m_pDMixIOObj[m_nAssignedDMixIOBlocks++];
-            lpIO->SetDMixID(luDMixID);
-            lpIO->m_pDMixInputBlock = &m_pDynMixInputBlocks[m_nAssignedInputBlocks++ * 16];
-            std::memset(lpIO->m_pDMixInputBlock, 0, 16 * sizeof(int));
-            mpMixerInterface->ConnectDMixIO(lpIO);
+            ++m_nAssignedDMixIOBlocks;
+            Nicotine::DMixIO** lppIO = m_pDMixIOObj + li;
+            int* lpBlock = GetNextInputBlock(true);
+            (*lppIO)->m_pDMixInputBlock = lpBlock;
+            m_pDMixIOObj[li]->SetDMixID(luID);
+            mpMixerInterface->ConnectDMixIO(m_pDMixIOObj[li]);
         }
-        Nicotine::DMixIO* lpIO = m_pDMixIOObj[liIndex];
-        if (!lpIO->m_pDMixInputBlock)
-        {
-            lpIO->m_pDMixInputBlock = &m_pDynMixInputBlocks[m_nAssignedInputBlocks++ * 16];
-            std::memset(lpIO->m_pDMixInputBlock, 0, 16 * sizeof(int));
-        }
-        return &lpIO->m_pDMixInputBlock[liID & 0xF];
+        if (m_pDMixIOObj[li]->GetDMixInputPtr() == 0)
+            m_pDMixIOObj[li]->m_pDMixInputBlock = GetNextInputBlock(true);
+        lpObject = &m_pDMixIOObj[li]->m_pDMixInputBlock[liSfxID & 0xF];
+        break;
     }
 
-    return &m_dummyout;
+    case static_cast<int>(0x80000000):
+    {
+        const int liState = (liSfxID >> 16) & 0xFF;
+        const int liCopy = (liSfxID >> 11) & 0x1F;
+        if (lbHackInit)
+        {
+            lpObject = reinterpret_cast<int*>(m_pStateProcs[liState]->Get3DMixCtlProc(liSfxID & 0xFF, liCopy));
+        }
+        else
+        {
+            st3DMixCtlProc* lpProc = m_pStateProcs[liState]->Get3DMixCtlProc(liSfxID & 0xFF, liCopy);
+            if (lbUsedB)
+                lpObject = &lpProc->p3DMixCtlData_U->dBRolloff;
+            else
+                lpObject = &lpProc->p3DMixCtlData_U->q15Rolloff;
+        }
+        break;
+    }
+
+    case static_cast<int>(0xA0000000):
+    {
+        stEvtMixCtlProc* lpProc = m_pStateProcs[(liSfxID >> 16) & 0xFF]->GetEvtMixCtlProc(liSfxID & 0xFF, (liSfxID >> 11) & 0x1F);
+        if (lbUsedB)
+            lpObject = &lpProc->pData_U->output;
+        else
+            lpObject = &lpProc->pData_U->qoutput;
+        break;
+    }
+    }
+
+    return lpObject;
 }
 
 void NFSMixMap::ConnectMixMap()
 {
-    for (int li = 0; li < m_MasterChannelsAdded; ++li)
+    stMasterMixChProc* lpMaster = m_pMasterChProc;
+    for (int li = 0; li < m_MasterChannelsAdded; ++li, ++lpMaster)
     {
-        stMasterMixChUniqueData& lrData = m_pMasterChData_U[li];
-        const int liConnected = SETSFXID(lrData.outputID, lrData.pOutputs);
-        std::memset(lrData.pOutputs, 0, 16 * sizeof(int));
-        lrData.pOutputs[15] = liConnected != 0;
+        stMasterMixChUniqueData* lpUnique = lpMaster->pMixChData_U;
+        const bool lbConnected = SETSFXID(lpUnique->outputID, lpUnique->pOutputs);
+        int* lpOutputs = lpUnique->pOutputs;
+        for (int liOutput = 0; liOutput < 15; ++liOutput)
+            lpOutputs[liOutput] = 0;
+        lpOutputs[15] = lbConnected != 0;
     }
-    for (int li = 0; li < m_CurveProcsAdded; ++li)
-        m_pCurveDataArray[li].pInputParam = static_cast<int*>(
-            GetObjectPtr(m_pCurveDataArray[li].nINPUTID, 0, 0));
-    for (int li = 0; li < m_ScaleParamsIDCount; ++li)
-        m_pScalePtrArray[li] = static_cast<int*>(GetObjectPtr(
-            static_cast<int>(reinterpret_cast<intptr_t>(m_pScalePtrArray[li])), 0, 0));
-    for (int li = 0; li < m_3DMixCtlsAdded; ++li)
-        m_p3DMixCtlData_U[li].pInputs = static_cast<int*>(GetObjectPtr(
-            static_cast<int>(reinterpret_cast<intptr_t>(m_p3DMixCtlData_U[li].pInputs)), 0, 0));
-    for (int li = 0; li < m_EventCtlsAdded; ++li)
-        m_pEvtMixCtlData_U[li].pTriggerPtr = static_cast<int*>(GetObjectPtr(
-            static_cast<int>(reinterpret_cast<intptr_t>(m_pEvtMixCtlData_U[li].pTriggerPtr)), 0, 0));
 
-    for (int li = 0; li < m_nTotalMasterChannelInputs; ++li)
-        m_pMasterChannelInputs[li] = static_cast<int*>(GetObjectPtr(
-            static_cast<int>(reinterpret_cast<intptr_t>(m_pMasterChannelInputs[li])), 1, 1));
+    stCurveDataProc* lpCurve = m_pCurveDataArray;
+    for (int li = 0; li < m_CurveProcsAdded; ++li, ++lpCurve)
+    {
+        lpCurve->pInputParam = GetObjectPtr(lpCurve->nINPUTID, false, false);
+        if (lpCurve->pInputParam == 0)
+            lpCurve->pInputParam = &DUMMYINPUT;
+    }
+
+    for (int li = 0; li < m_ScaleParamsAdded; ++li)
+        m_pScalePtrArray[li] = reinterpret_cast<int>(GetObjectPtr(m_pScalePtrArray[li], false, false));
+
+    st3DMixCtlProc* lp3D = m_p3DMixCtlProc;
+    for (int li = 0; li < m_3DMixCtlsAdded; ++li, ++lp3D)
+        lp3D->p3DMixCtlData_U->pInputs = GetObjectPtr(reinterpret_cast<int>(lp3D->p3DMixCtlData_U->pInputs), false, false);
+
+    stEvtMixCtlProc* lpEvent = m_pEvtMixCtlProc;
+    for (int li = 0; li < m_EventCtlsAdded; ++li, ++lpEvent)
+        lpEvent->pData_U->pTriggerPtr = GetObjectPtr(reinterpret_cast<int>(lpEvent->pData_U->pTriggerPtr), false, false);
 
     for (int li = 0; li < m_nTotalSubChannelInputs; ++li)
-        m_pSubChannelInputs[li] = static_cast<int*>(GetObjectPtr(
-            static_cast<int>(reinterpret_cast<intptr_t>(m_pSubChannelInputs[li])), 1, 0));
+    {
+        int* lpInput = &m_pSubChannelInputs[li];
+        *lpInput = reinterpret_cast<int>(GetObjectPtr(*lpInput, true, false));
+    }
 
+    for (int li = 0; li < m_nTotalMasterChannelInputs; ++li)
+    {
+        int* lpInput = &m_pMasterChannelInputs[li];
+        *lpInput = reinterpret_cast<int>(GetObjectPtr(*lpInput, true, true));
+    }
 }
 
 void NFSMixMap::SetupStateProcArrays()
 {
     for (int liState = 0; liState < m_pMMHdr->NumStates; ++liState)
     {
-        NFSMixMapState* lpState = m_pStateProcs[liState];
-        if (!lpState)
-            continue;
-        const int liCopies = lpState->GetStateRefCount();
-        for (int liCopy = 0; liCopy < liCopies; ++liCopy)
+        if (m_pStateProcs[liState])
         {
-            NFSMixMapState* lpCopy = lpState->GetMixMapProc(liCopy);
-            lpCopy->InitializeSubChannels();
-            lpCopy->InitializeMasterChannels();
+            for (int liCopy = 0; liCopy < m_pStateProcs[liState]->m_ThisStateRefCnt; ++liCopy)
+            {
+                m_pStateProcs[liState]->GetMixMapProc(liCopy)->InitializeSubChannels();
+                m_pStateProcs[liState]->GetMixMapProc(liCopy)->InitializeMasterChannels();
+            }
         }
     }
 }
@@ -1821,70 +2270,46 @@ void NFSMixMap::InitMainMapStates()
 // NFSMixMap::CreateMainMapState @0x82B49680 (targeted export 2026-08-07) -- build /
 // extend the per-state NFSMixMapState and wire its serialized state header, then run
 // the builder passes on the state copy for this object index:
-//   * first touch of liState: carve the next NFSMixMapState from the state object
-//     block (m_pStateProcMemBlock + the m_CurrentStateProcBlockOffset byte cursor;
-//     console step 0x60 == X360 sizeof) and virtual-Initialize it (vtbl+4).
-//   * AddMixState(liObjIdx, state) @0x82B4D660 (registers/creates the copy).
-//   * the copy's m_pMMStateHdr = blob + stateOffsetTable[liState].
-//   * CreateMixCtls @0x82B4C890 / [Create3DMixCtls -- FLAG below] / CreateEvtMixCtls
-//     @0x82B4CE00 on the copy.
-void NFSMixMap::CreateMainMapState(int liState, int liCopy, int liObjIdx)
+void NFSMixMap::CreateMainMapState(int liState, int liNumStates, int liObjNum)
 {
-    if (!m_pStateProcs[liState])                                  // +0x98 (lwzx)
+    if (m_pStateProcs[liState] == 0)
     {
-        // x64 carve stride = sizeof(NFSMixMapState) (the console's raw +0x60 step on
-        // the x64 host is the recurring console-stride corruption class).
-        const int liOffset = m_CurrentStateProcBlockOffset;       // +0x20C (byte cursor)
-        NFSMixMapState* const lpFresh = reinterpret_cast<NFSMixMapState*>(
-            reinterpret_cast<char*>(m_pStateProcMemBlock) + liOffset);   // +0x9C
-        m_CurrentStateProcBlockOffset = liOffset + static_cast<int>(sizeof(NFSMixMapState));
-        m_pStateProcs[liState] = lpFresh;
-        m_pStateProcs[liState]->Initialize(this, liState, liCopy, liObjIdx);   // vtbl+4
+        m_pStateProcs[liState] = GetNextMapState(true);
+        m_pStateProcs[liState]->Initialize(this, liState, liNumStates, liObjNum);
     }
+    m_pStateProcs[liState]->AddMixState(liObjNum, m_pStateProcs[liState]);
 
-    NFSMixMapState* const lpState = m_pStateProcs[liState];
-    lpState->AddMixState(liObjIdx, lpState);                      // @0x82B4D660
-
-    // The per-state header record inside the loaded MixMap blob: the state-offset
-    // table sits at blob + StateTableOffset (blob word 2); entry liState is the
-    // record's own blob offset.
-    char* const lpBlob = reinterpret_cast<char*>(m_pMMHdr);       // +0x74 (the serialized MixMap blob)
-    const int liStateOffset =
-        reinterpret_cast<const int*>(lpBlob + m_pMMHdr->StateTableOffset)[liState];   // serialized blob state table
-    NFSMixMapState* const lpProc = lpState->GetMixMapProc(liObjIdx);   // @0x82B4D648
-    lpProc->m_pMMStateHdr =
-        reinterpret_cast<stMixMapStateHdr*>(lpBlob + liStateOffset);   // +0x1C (serialized blob record)
-
-    lpProc->CreateMixCtls();      // @0x82B4C890
-    lpProc->Create3DMixCtls();    // @0x82B4D100
-    lpProc->CreateEvtMixCtls();   // @0x82B4CE00
+    // The state's header sits in the map at the offset the state table gives.
+    stMixMapStateHdr* lpStateHdr = reinterpret_cast<stMixMapStateHdr*>(
+        reinterpret_cast<int*>(reinterpret_cast<char*>(m_pMMHdr) + m_pMMHdr->StateTableOffset)[liState]
+        + reinterpret_cast<char*>(m_pMMHdr));
+    NFSMixMapState* lpState = m_pStateProcs[liState]->GetMixMapProc(liObjNum);
+    lpState->m_pMMStateHdr = lpStateHdr;
+    lpState->CreateMixCtls();
+    lpState->Create3DMixCtls();
+    lpState->CreateEvtMixCtls();
 }
 
-void NFSMixMap::AssignMixCtlDataPtrs(stMixCtlProc* lpProc, int* lpEntry,
-                                     int liObjectIndex, int liProcIdx)
+void NFSMixMap::AssignMixCtlDataPtrs(stMixCtlProc* lpMixCtl, stMixCtlParams* lpParams,
+                                     int liStateIndex, int liCtlCount)
 {
-    if (liObjectIndex)
+    if (liStateIndex == 0)
     {
-        const int liObjectId = ((lpEntry[0] >> 16) & 0xE000)
-                             | (m_MapType << 8)
-                             | (lpEntry[0] & 0x0FFF0000)
-                             | liProcIdx;
-        lpProc->psdata = 0;
-        for (int li = 0; li < m_AssignedMixCtlsShared; ++li)
-        {
-            if (m_pMixCtlData_S[li].MIXCTLOBJID == liObjectId)
-            {
-                lpProc->psdata = &m_pMixCtlData_S[li];
-                break;
-            }
-        }
-        CGS_ASSERT(lpProc->psdata != 0, "lpProc->psdata");
+        lpMixCtl->psdata = &m_pMixCtlData_S[m_AssignedMixCtlsShared];
+        ++m_AssignedMixCtlsShared;
     }
     else
     {
-        lpProc->psdata = &m_pMixCtlData_S[m_AssignedMixCtlsShared++];
+        const int liObjID = ((lpParams->nINPUTID >> 16) & 0xE000) | (m_MapType << 8)
+                          | (lpParams->nINPUTID & 0x0FFF0000) | liCtlCount;
+        for (int li = 0; li < m_AssignedMixCtlsShared; ++li)
+        {
+            if (m_pMixCtlData_S[li].MIXCTLOBJID == liObjID)
+                lpMixCtl->psdata = &m_pMixCtlData_S[li];
+        }
     }
-    lpProc->pudata = &m_pMixCtlData_U[m_AssignedMixCtlsUnique++];
+    lpMixCtl->pudata = &m_pMixCtlData_U[m_AssignedMixCtlsUnique];
+    ++m_AssignedMixCtlsUnique;
 }
 st3DMixCtlUniqueData* NFSMixMap::GetNext3DMixCtlUnique(bool lbAdvance)
 {

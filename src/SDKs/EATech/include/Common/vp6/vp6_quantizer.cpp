@@ -2,12 +2,66 @@
 
 #include "SDKs/EATech/include/Common/vp6/vp6_decoder.h"
 
+#include <vectorintrinsics.h>
 #include <cstring>
 
 extern "C"
 {
 
 void (*VP6_BuildQuantIndex)(QUANTIZER* pbi);
+
+// ARTIST reaches the chroma AC table from the chroma DC table's anchor (0x82B58FB4, 0x82B58FBC): file statics.
+// AC quantiser value per frame quantiser index, luma.
+const int VP6_QThreshTable[64] =
+{
+    94, 92, 90, 88, 86, 82, 78, 74,
+    70, 66, 62, 58, 54, 53, 52, 51,
+    50, 49, 48, 47, 46, 45, 44, 43,
+    42, 40, 39, 37, 36, 35, 34, 33,
+    32, 31, 30, 29, 28, 27, 26, 25,
+    24, 23, 22, 21, 20, 19, 18, 17,
+    16, 15, 14, 13, 12, 11, 10, 9,
+    8, 7, 6, 5, 4, 3, 2, 1,
+};
+
+// AC quantiser value per frame quantiser index, chroma.
+static const int VP6_UvQThreshTable[64] =
+{
+    94, 92, 90, 88, 86, 82, 78, 74,
+    70, 66, 62, 58, 54, 53, 52, 51,
+    50, 49, 48, 47, 46, 45, 44, 43,
+    42, 40, 39, 37, 36, 35, 34, 33,
+    32, 31, 30, 29, 28, 27, 26, 25,
+    24, 23, 22, 21, 20, 19, 18, 17,
+    16, 15, 14, 13, 12, 11, 10, 9,
+    8, 7, 6, 5, 4, 3, 2, 1,
+};
+
+// DC quantiser value per frame quantiser index, luma.
+const short VP6_DcQuant[64] =
+{
+    47, 47, 47, 47, 45, 43, 43, 43,
+    43, 43, 42, 41, 41, 40, 40, 40,
+    40, 35, 35, 35, 35, 33, 33, 33,
+    33, 32, 32, 32, 27, 27, 26, 26,
+    25, 25, 24, 24, 23, 23, 19, 19,
+    19, 19, 18, 18, 17, 16, 16, 16,
+    16, 16, 15, 11, 11, 11, 10, 10,
+    9, 8, 7, 5, 3, 3, 2, 2,
+};
+
+// DC quantiser value per frame quantiser index, chroma.
+static const short VP6_UvDcQuant[64] =
+{
+    47, 47, 47, 47, 45, 43, 43, 43,
+    43, 43, 42, 41, 41, 40, 40, 40,
+    40, 35, 35, 35, 35, 33, 33, 33,
+    33, 32, 32, 32, 27, 27, 26, 26,
+    25, 25, 24, 24, 23, 23, 19, 19,
+    19, 19, 18, 18, 17, 16, 16, 16,
+    16, 16, 15, 11, 11, 11, 10, 10,
+    9, 8, 7, 5, 3, 3, 2, 2,
+};
 
 // Scan position of every raster coefficient.
 void VP6_BuildQuantIndex_Generic(QUANTIZER* pbi)
@@ -37,10 +91,21 @@ void VP6_init_dequantizer(QUANTIZER* pbi)
     }
     pbi->DequantCoeffs[1][0] = static_cast<short>(VP6_UvDcQuant[pbi->FrameQIndex] << 2);
 
-    for (int liCoeff = 0; liCoeff < 64; ++liCoeff)
+    for (int liRow = 0; liRow < 8; ++liRow)
     {
-        pbi->FloatDequantCoeffs[0][liCoeff] = static_cast<float>(pbi->DequantCoeffs[0][liCoeff]);
-        pbi->FloatDequantCoeffs[1][liCoeff] = static_cast<float>(pbi->DequantCoeffs[1][liCoeff]);
+        __vector4 lRow = __lvx(pbi->DequantCoeffs[0], liRow * 16);
+        __vector4 lLow = __vupklsh(lRow);
+        __vector4 lHigh = __vcfsx(__vupkhsh(lRow), 0);
+        lLow = __vcfsx(lLow, 0);
+        __stvx(lHigh, pbi->FloatDequantCoeffs[0], liRow * 32);
+        __stvx(lLow, pbi->FloatDequantCoeffs[0] + liRow * 8, 16);
+
+        lRow = __lvx(pbi->DequantCoeffs[1], liRow * 16);
+        lLow = __vupklsh(lRow);
+        lHigh = __vcfsx(__vupkhsh(lRow), 0);
+        lLow = __vcfsx(lLow, 0);
+        __stvx(lHigh, pbi->FloatDequantCoeffs[1], liRow * 32);
+        __stvx(lLow, pbi->FloatDequantCoeffs[1] + liRow * 8, 16);
     }
 }
 

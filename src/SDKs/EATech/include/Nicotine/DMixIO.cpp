@@ -103,6 +103,18 @@ DMixIO* DMixIO::TurnOnMixOutput()
     return this;
 }
 
+// Called out of line by NFSMixMap (0x82B481F8, 0x82B4A714); folded at 0x8295F4A0.
+u32 DMixIO::GetDMixID()
+{
+    return m_ID;
+}
+
+// Called out of line by NFSMixMap (0x82B4824C, 0x82B4A7AC, 0x82B4A0C8); folded at 0x825487C0.
+void DMixIO::SetDMixID(int aiID)
+{
+    m_ID = aiID;
+}
+
 // GetStateID @ 0x82B449B8
 //   lhz r11,4(r3); clrlwi r3,r11,24. On PPC big-endian, the halfword at
 //   byte +4 is the high half of m_ID, so this selects numeric bits [23:16].

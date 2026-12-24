@@ -30,7 +30,7 @@ public:
     ~NFSMixMaster();  // @0x82B45780 -- clear the singleton + destroy the main map
 
     // @0x82B45868 -- allocate + construct + Init the main NFSMixMap and record the blob.
-    NFSMixMap* CreateMainMainMap(int* lpMapData, int* lpSBActiveMasks);
+    void CreateMainMainMap(int* lpMapData, int* lpSBActiveMasks);
 
     // @0x82B45A88 -- per-frame: if the map is ready, drive NFSMixMap::ProcessMixMap.
     void ProcessMixMap(float lfDeltaTime, int liCamState);

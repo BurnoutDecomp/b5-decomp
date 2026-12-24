@@ -31,6 +31,7 @@ class NFSMixMaster;
 class NFSMixMapState;
 struct stMixMapHeader;
 struct stCurveDataProc;
+struct stMixCtlParams;
 struct stMixCtlSharedData;
 struct stMixCtlUniqueData;
 struct stMixCtlProc;
@@ -59,13 +60,14 @@ public:
     virtual void ProcessMixMap(float lfDeltaTime, int liCamState);
 
     void Init(NFSMixMaster* lpMaster); // @0x82B47E48
+    void DestroyMainMixMap();          // @0x82B47E78 -- free every block the allocation passes made
     void PreProcessMixMap();           // @0x82B48498 -- parse the blob -> counts (tail-called by InitMixMap)
 
     // ---- cursor / block-pointer helpers (ARTIST-verified) ----
     stMixCtlProc* GetProcessMixCtlPtr(bool lbAdvance);     // @0x82B49500
     int*          GetMasterChannelOutputArrayPtr(int liN); // @0x82B495F0
-    int**         GetMasterChannelInputPtr(int liN);       // @0x82B49618
-    int**         GetSubChannelInputPtr(int liN);          // @0x82B49638
+    int*          GetMasterChannelInputPtr(int liN);       // @0x82B49618
+    int*          GetSubChannelInputPtr(int liN);          // @0x82B49638
     int           GetMapStateCopies(int liState);          // @0x82B49658
 
     // ---- "next slot" allocators (return &m_p<X>[m_nAssigned<X>]; bump the count if
@@ -84,35 +86,36 @@ public:
     stEvtMixCtlUniqueData*   GetNextEvtMixCtlUnique(bool lbAdvance);   // @0x82B48FF0
     stMasterMixChUniqueData* GetNextMasterMixUnique(bool lbAdvance);   // @0x82B49140
     stMixChUniqueData*       GetNextSubMixUnique(bool lbAdvance);      // @0x82B491A8
+    int*                     GetNextInputBlock(bool lbAdvance);
     // GetNextMapState @0x82B49210 -- byte-offset cursor over m_pStateProcMemBlock
     // (stride 0x60 == sizeof NFSMixMapState).
     NFSMixMapState*          GetNextMapState(bool lbAdvance);          // @0x82B49210
 
     void AssignSFXCallbacks(void* lpOwner);              // @0x82B481B8 -- mpMixerInterface = owner
-    stCurveDataProc* GetCurveDataPtr(int* lpParam);      // @0x82B49238 -- find/append curve-proc slot
-    int* AddScaleIDs(unsigned short* lpScaleParams, int liProcIdx); // @0x82B492F8
-    int* AddEvtScaleIDs(stMixEvtParams* lpEvtParams, int liProcIdx); // @0x82B493F8 (event twin of AddScaleIDs)
+    stCurveDataProc* GetCurveDataPtr(stMixCtlParams* lpParams);      // @0x82B49238 -- find/append curve-proc slot
+    int* AddScaleIDs(stMixCtlParams* lpMixCtl, int liInstance); // @0x82B492F8
+    int* AddScaleIDs(stMixEvtParams* lpEvtMixCtl, int liInstance); // @0x82B493F8 (event twin of AddScaleIDs)
     // Links the freshly-allocated shared/unique MixCtl records into lpProc (sets
     // lpProc->psdata / ->pudata) for NFSMixMapState::CreateMixCtls. Signature is
     // ARTIST-derived from the call site (r3=this, r4=proc, r5=entry cursor,
     // r6=object index, r7=proc index; return discarded).
-    void AssignMixCtlDataPtrs(stMixCtlProc* lpProc, int* lpEntry, int liObjectIndex, int liProcIdx);
+    void AssignMixCtlDataPtrs(stMixCtlProc* lpMixCtl, stMixCtlParams* lpParams, int liStateIndex, int liCtlCount);
 
     // vtable-less allocation passes (build the runtime mixer graph from the parsed counts).
-    int  AllocateMixerMemory();     // @0x82B48AF8 -- allocate every m_p*Block/Data via the mixer allocator
-    int* AllocateInputArrays();     // @0x82B4A120 -- size + allocate the DMIX SFXOBJ/SFXCTL input block
+    void AllocateMixerMemory();     // @0x82B48AF8 -- allocate every m_p*Block/Data via the mixer allocator
+    void AllocateInputArrays();     // @0x82B4A120 -- size + allocate the DMIX SFXOBJ/SFXCTL input block
 
     // per-frame update passes driven by ProcessMixMap.
     void UpdateSubChannels();       // @0x82B4AC10 -- accumulate sub-channel inputs (Q15, clamped)
     stMasterMixChProc* GetMasterMixChProc(int liPackedID); // @0x82B4A840 -- state-routed master-mix proc
 
     // Host callbacks, graph construction, and per-frame DSP update passes.
-    int   SETSFXID(int liID, int* lpObj);                 // @0x82B481C0  (host slot +4)
-    void* GetObjectPtr(int liID, bool lbA, bool lbB);     // @0x82B4A550  (host slot +4 / DMixIO)
+    bool  SETSFXID(int liID, int* lpObj);                 // @0x82B481C0  (host slot +4)
+    int*  GetObjectPtr(int liSfxID, bool lbUsedB, bool lbHackInit);     // @0x82B4A550  (host slot +4 / DMixIO)
     void  ConnectMixMap();                                // @0x82B4A8D8  (via SETSFXID/GetObjectPtr)
-    int   SetupStateRefCount();                           // @0x82B48410  (host slot +8)
+    void  SetupStateRefCount();                           // @0x82B48410  (host slot +8)
     void  AllocateDMixIOArrays();                         // @0x82B49750  (host debug / DMixIO)
-    void  CreateMainMapState(int liState, int liCopy, int liObjIdx); // @0x82B49680 (NFSMixMapState build API)
+    void  CreateMainMapState(int liState, int liNumStates, int liObjNum); // @0x82B49680 (NFSMixMapState build API)
     void  InitMainMapStates();                            // @0x82B4ABD0  (NFSMixMap::SetupStateProcArrays)
     void  SetupStateProcArrays();                         // @0x82B4AB28
     void  Update3DMixCtls();       // @0x82B4BB98  (rodata flt_82F8795C/flt_82002138/flt_820037C8)
@@ -139,7 +142,7 @@ public:
     int*                      m_pMixMap;                   // +0x90
     int                       m_dummyout;                  // +0x94
     NFSMixMapState**          m_pStateProcs;               // +0x98
-    NFSMixMapState**          m_pStateProcMemBlock;        // +0x9c
+    NFSMixMapState*           m_pStateProcMemBlock;        // +0x9c
     Nicotine::DMixIO**        m_pDMixIOObj;                // +0xa0
     Nicotine::DMixIO*         m_pDMixIOMemBlock;           // +0xa4
     int                       m_nStateMapCount;            // +0xa8
@@ -177,7 +180,7 @@ public:
     int                       m_nAssignedEvtMixCtlUnique;  // +0x174
     int*                      m_pMasterChannelOutputArrayBlock; // +0x178
     int*                      m_pDynMixInputBlocks;        // +0x17c (contiguous 16-int blocks)
-    int**                     m_pScalePtrArray;            // +0x180
+    int*                      m_pScalePtrArray;            // +0x180
     stCurveDataProc*          m_pCurveDataArray;           // +0x184
     stMixCtlSharedData*       m_pMixCtlData_S;             // +0x188
     stMixCtlUniqueData*       m_pMixCtlData_U;             // +0x18c
@@ -210,8 +213,8 @@ public:
     int                       m_nTotalUniqueMasterChannels;// +0x1f8
     int                       m_CurrentMasterInputOffset;  // +0x1fc
     int                       m_CurrentSubInputOffset;     // +0x200
-    int**                     m_pMasterChannelInputs;      // +0x204
-    int**                     m_pSubChannelInputs;         // +0x208
+    int*                      m_pMasterChannelInputs;      // +0x204
+    int*                      m_pSubChannelInputs;         // +0x208
     int                       m_CurrentStateProcBlockOffset;      // +0x20c
     int                       m_CurrentEvtMixCtlPtrBlockOffset;   // +0x210
     int                       m_Current3DMixCtlPtrBlockOffset;    // +0x214

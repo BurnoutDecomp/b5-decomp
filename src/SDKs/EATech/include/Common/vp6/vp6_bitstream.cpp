@@ -237,4 +237,21 @@ int VP6_LoadFrame(PB_INSTANCE* pbi)
     return liResult;
 }
 
+void VP6_DMachineSpecificConfig(void)
+{
+    VP6_BuildQuantIndex = VP6_BuildQuantIndex_Generic;
+}
+
+// This target has no processor state to restore after the vector kernels.
+void ClearSysState_C(void)
+{
+}
+
+void UtilMachineSpecificConfig(void)
+{
+    ClearSysState = ClearSysState_C;
+    FilterBlockBil_8 = FilterBlockBil_8_C;
+    SubtractBlock = SubtractBlock_C;
+}
+
 }

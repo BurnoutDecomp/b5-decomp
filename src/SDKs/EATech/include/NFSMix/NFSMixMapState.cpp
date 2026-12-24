@@ -113,26 +113,19 @@ stMasterMixChProc* NFSMixMapState::GetMasterMixChProc(int liProcID, int liCopyIn
 //   target->Initialize(map, m_StateIndex, /*copies*/ 1, liObjectIndex ? liObjectIndex : 0);  (virtual)
 // The virtual dispatches through target's vtable slot 1 (== Initialize).
 // ---------------------------------------------------------------------------
-NFSMixMapState* NFSMixMapState::AddMixState(int liObjectIndex, NFSMixMapState* lpFirstInstance)
+void NFSMixMapState::AddMixState(int liObjectIndex, NFSMixMapState* lpFirstInstance)
 {
     m_pFirstInstance = lpFirstInstance;
-
-    NFSMixMapState* lpTarget;
-    int liObjIdx;
-    if (liObjectIndex)
+    if (liObjectIndex == 0)
     {
-        lpTarget = m_pNFSMixMap->GetNextMapState(1);
-        lpTarget->m_pFirstInstance = lpFirstInstance;
-        liObjIdx = liObjectIndex;
+        Initialize(m_pNFSMixMap, m_StateIndex, 1, 0);
     }
     else
     {
-        lpTarget = this;
-        liObjIdx = 0;
+        NFSMixMapState* lpState = m_pNFSMixMap->GetNextMapState(true);
+        lpState->m_pFirstInstance = lpFirstInstance;
+        lpState->Initialize(m_pNFSMixMap, m_StateIndex, 1, liObjectIndex);
     }
-
-    lpTarget->Initialize(m_pNFSMixMap, m_StateIndex, 1, liObjIdx);
-    return lpTarget;
 }
 
 // ---------------------------------------------------------------------------
@@ -152,131 +145,116 @@ NFSMixMapState* NFSMixMapState::AddMixState(int liObjectIndex, NFSMixMapState* l
 // ---------------------------------------------------------------------------
 void NFSMixMapState::CreateMixCtls()
 {
-    NFSMixMap* lpMap = m_pNFSMixMap;
-
-    int liOffset = m_pMMStateHdr->OffsetMixCtlData;
+    const int liOffset = m_pMMStateHdr->OffsetMixCtlData;
     m_MixCtlsAdded = 0;
-    if (liOffset < 0)
-        return;
-
-    stMixCtlHdr* lpHdr = reinterpret_cast<stMixCtlHdr*>(
-        reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
-    m_pMixCtlHdr = lpHdr;
-    if (lpHdr->NumMixCtls <= 0)
-        return;
-
-    m_MixStateParams.pMixCtlProcs = lpMap->GetProcessMixCtlPtr(0);
-
-    // Serialised mix-control entries follow the 16-byte section header (external blob).
-    int* lpEntry = reinterpret_cast<int*>(lpHdr + 1);
-
-    int liChannel = 0;
-    do
+    if (liOffset >= 0)
     {
-        // Curve-proc key: the input-id word with this state's object index folded in.
-        // (The X360 builds this on the stack and hands its address to GetCurveDataPtr.)
-        int laParam[2];
-        laParam[0] = (lpEntry[0] & 0xFFFF07FF) | (m_ObjectIndex << 11);
-        laParam[1] = lpEntry[1];
-
-        stCurveDataProc* lpCurve = lpMap->GetCurveDataPtr(laParam);
-        int*             lpScale = lpMap->AddScaleIDs(reinterpret_cast<unsigned short*>(lpEntry), m_ObjectIndex);
-        stMixCtlProc*    lpProc  = lpMap->GetProcessMixCtlPtr(1);
-
-        // AssignMixCtlDataPtrs links the freshly-allocated shared+unique records into lpProc.
-        lpMap->AssignMixCtlDataPtrs(lpProc, lpEntry, m_ObjectIndex, liChannel);
-
-        stMixCtlSharedData* lpShared = lpProc->psdata;
-        lpShared->MIXCTLOBJID    = (lpMap->m_MapType << 8)
-                                 | ((lpEntry[0] >> 16) & 0xE000)
-                                 | (lpEntry[0] & 0x0FFF0000)
-                                 | liChannel;
-        lpShared->pstMixCtlParms = reinterpret_cast<stMixCtlParams*>(lpEntry);
-        lpShared->nOffset        = 0;
-        lpShared->nRatio         = 0;
-
-        // Bit 15 set => the swing word is a signed 16-bit dB (nOffset stays 0);
-        // else the low 15 bits are a positive attenuation in hundredths-dB.
-        if (lpEntry[1] & 0x8000)
+        m_pMixCtlHdr = reinterpret_cast<stMixCtlHdr*>(
+            reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
+        if (m_pMixCtlHdr->NumMixCtls > 0)
         {
-            lpShared->nRatio = 0x7FFF - NFSMixShape::GetQ15FromHundredthsdB(static_cast<short>(lpEntry[1]));
-        }
-        else
-        {
-            lpShared->nOffset = lpEntry[1] & 0x7FFF;
-            if (lpShared->nOffset <= 0)
-                lpShared->nRatio = 0;
-            else
-                lpShared->nRatio = 0x7FFF - NFSMixShape::GetQ15FromHundredthsdB(-lpShared->nOffset);
-        }
+            stMixCtlParams* lpParams = reinterpret_cast<stMixCtlParams*>(m_pMixCtlHdr + 1);
+            m_MixStateParams.pMixCtlProcs = m_pNFSMixMap->GetProcessMixCtlPtr(false);
 
-        stMixCtlUniqueData* lpUnique = lpProc->pudata;
-        lpUnique->CmpdBOut      = 0;
-        lpUnique->pstCurveData  = lpCurve;
-        lpUnique->ppScaleRatios = reinterpret_cast<int**>(lpScale);
+            for (int liCtl = 0; liCtl < m_pMixCtlHdr->NumMixCtls; ++liCtl)
+            {
+                // The input id with this copy's index folded in is the curve's key.
+                stMixCtlParams lMixCtlParm;
+                lMixCtlParm.nINPUTID = lpParams->nINPUTID;
+                lMixCtlParm.nUScaleCntSwing = lpParams->nUScaleCntSwing;
+                lMixCtlParm.nINPUTID = (lMixCtlParm.nINPUTID & 0xFFFF07FF) | (m_ObjectIndex << 11);
 
-        ++liChannel;
-        ++m_MixCtlsAdded;
-        lpEntry += ((laParam[1] >> 16) & 0x1F) + 2;
+                stCurveDataProc* lpCurve = m_pNFSMixMap->GetCurveDataPtr(&lMixCtlParm);
+                int* lpScale = m_pNFSMixMap->AddScaleIDs(lpParams, m_ObjectIndex);
+                stMixCtlProc* lpProc = m_pNFSMixMap->GetProcessMixCtlPtr(true);
+                m_pNFSMixMap->AssignMixCtlDataPtrs(lpProc, lpParams, m_ObjectIndex, liCtl);
+
+                lpProc->psdata->MIXCTLOBJID = (m_pNFSMixMap->m_MapType << 8)
+                                            | ((lpParams->nINPUTID >> 16) & 0xE000)
+                                            | (lpParams->nINPUTID & 0x0FFF0000)
+                                            | liCtl;
+                lpProc->psdata->pstMixCtlParms = lpParams;
+                lpProc->psdata->nOffset = 0;
+                lpProc->psdata->nRatio = 0;
+
+                // Bit 15 set: the swing is a signed 16-bit dB. Otherwise it is a positive offset.
+                if (!(lpParams->nUScaleCntSwing & 0x8000))
+                {
+                    lpProc->psdata->nOffset = lpParams->nUScaleCntSwing & 0x7FFF;
+                    lpProc->psdata->nRatio =
+                        0x7FFF - NFSMixShape::GetQ15FromHundredthsdB(-lpProc->psdata->nOffset);
+                }
+                else
+                {
+                    lpProc->psdata->nRatio =
+                        0x7FFF - NFSMixShape::GetQ15FromHundredthsdB(lpParams->nUScaleCntSwing | 0xFFFF0000);
+                }
+
+                lpProc->pudata->CmpdBOut = 0;
+                lpProc->pudata->pstCurveData = lpCurve;
+                lpProc->pudata->ppScaleRatios = reinterpret_cast<int**>(lpScale);
+
+                ++m_MixCtlsAdded;
+                lpParams = reinterpret_cast<stMixCtlParams*>(
+                    reinterpret_cast<int*>(lpParams) + ((lMixCtlParm.nUScaleCntSwing >> 16) & 0x1F) + 2);
+            }
+        }
     }
-    while (liChannel < m_pMixCtlHdr->NumMixCtls);
 }
 
 void NFSMixMapState::Create3DMixCtls()
 {
-    NFSMixMap* lpMap = m_pNFSMixMap;
     m_3DMixCtlsAdded = 0;
     const int liOffset = m_pMMStateHdr->Offset3DMixCtlData;
-    if (liOffset < 0)
-        return;
-
-    st3DMixCtlHdr* lpHdr = reinterpret_cast<st3DMixCtlHdr*>(
-        reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
-    m_p3DMixCtlHdr = lpHdr;
-    if (lpHdr->Num3DMixCtls <= 0)
-        return;
-
-    u8* lpEntry = reinterpret_cast<u8*>(lpHdr + 1);
-    m_MixStateParams.p3DMixCtlProc = lpMap->GetNext3DMixCtlProc(0);
-    for (int liCtl = 0; liCtl < lpHdr->Num3DMixCtls; ++liCtl)
+    if (liOffset >= 0)
     {
-        st3DMixCtlSharedData* lpShared;
-        if (m_ObjectIndex)
+        m_p3DMixCtlHdr = reinterpret_cast<st3DMixCtlHdr*>(
+            reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
+        if (m_p3DMixCtlHdr->Num3DMixCtls > 0)
         {
-            lpShared = m_pFirstInstance->m_MixStateParams.p3DMixCtlProc[liCtl].p3DMixCtlData_S;
+            st3DMixCtlParams* lpParams = reinterpret_cast<st3DMixCtlParams*>(m_p3DMixCtlHdr + 1);
+            m_MixStateParams.p3DMixCtlProc = m_pNFSMixMap->GetNext3DMixCtlProc(false);
+
+            for (int liCtl = 0; liCtl < m_p3DMixCtlHdr->Num3DMixCtls; ++liCtl)
+            {
+                st3DMixCtlSharedData* lpShared;
+                if (m_ObjectIndex != 0)
+                {
+                    lpShared = m_pFirstInstance->m_MixStateParams.p3DMixCtlProc[liCtl].p3DMixCtlData_S;
+                }
+                else
+                {
+                    lpShared = m_pNFSMixMap->GetNext3DMixCtlShared(true);
+                    lpShared->pMapParams = lpParams;
+                    lpShared->msSinceCamTrans = 0;
+                    lpShared->CurCamState = 0;
+                    lpShared->PrevCamState = 0;
+                }
+
+                st3DMixCtlProc* lpProc = m_pNFSMixMap->GetNext3DMixCtlProc(true);
+                st3DMixCtlUniqueData* lpUnique = m_pNFSMixMap->GetNext3DMixCtlUnique(true);
+                lpProc->p3DMixCtlData_S = lpShared;
+                lpShared->pCurStateParams = &lpParams->StateParams;
+                lpProc->p3DMixCtlData_U = lpUnique;
+                lpProc->p3DMixCtlData_U->azimuth = 0;
+                lpProc->p3DMixCtlData_U->dBRolloff = 0;
+                lpProc->p3DMixCtlData_U->q15Rolloff = 0x7FFF;
+                lpProc->p3DMixCtlData_U->DopplerCents = 0;
+                lpProc->p3DMixCtlData_U->fPrevDeltaDist = 1.0f;
+                lpProc->p3DMixCtlData_U->fPrevDist = 1.0f;
+                lpProc->p3DMixCtlData_U->nINPUTID =
+                    (lpProc->p3DMixCtlData_S->pMapParams->nINPUTID & 0xFFFF07FF) | (m_ObjectIndex << 11);
+                lpProc->p3DMixCtlData_U->pInputs = reinterpret_cast<int*>(
+                    0x60000000 | ((m_ObjectIndex << 11) & 0x1FFFFFFF)
+                    | (lpProc->p3DMixCtlData_S->pMapParams->nINPUTID & 0x1FFFFFFF));
+
+                ++m_3DMixCtlsAdded;
+                // The number of camera states is the low nibble of the entry's first byte.
+                lpParams = reinterpret_cast<st3DMixCtlParams*>(
+                    reinterpret_cast<char*>(lpParams)
+                    + ((lpParams->nINPUTID >> 24) & 0xF) * sizeof(st3DStateParams) + 4);
+            }
         }
-        else
-        {
-            lpShared = lpMap->GetNext3DMixCtlShared(1);
-            lpShared->pMapParams = reinterpret_cast<st3DMixCtlParams*>(lpEntry);
-            lpShared->msSinceCamTrans = 0;
-            lpShared->CurCamState = 0;
-            lpShared->PrevCamState = 0;
-        }
-
-        st3DMixCtlProc* lpProc = lpMap->GetNext3DMixCtlProc(1);
-        st3DMixCtlUniqueData* lpUnique = lpMap->GetNext3DMixCtlUnique(1);
-        lpProc->p3DMixCtlData_S = lpShared;
-        lpProc->p3DMixCtlData_U = lpUnique;
-        lpShared->pCurStateParams = reinterpret_cast<st3DStateParams*>(lpEntry + 4);
-
-        lpUnique->azimuth = 0;
-        lpUnique->dBRolloff = 0;
-        lpUnique->q15Rolloff = 0x7FFF;
-        lpUnique->DopplerCents = 0;
-        lpUnique->fPrevDist = 1.0f;
-        lpUnique->fPrevDeltaDist = 1.0f;
-        const int liInputId = lpShared->pMapParams->nINPUTID;
-        lpUnique->nINPUTID = (liInputId & 0xFFFF07FF) | (m_ObjectIndex << 11);
-        lpUnique->pInputs = reinterpret_cast<int*>(static_cast<intptr_t>(
-            0x60000000u | ((m_ObjectIndex << 11) & 0x1FFFF800) |
-            (liInputId & 0x1FFFFFFF)));
-
-        ++m_3DMixCtlsAdded;
-        // ARTIST advances by `24 * (lbz(0(entry)) & 0xF) + 4`. Because the
-        // converted blob preserves the dword value, that byte is bits 24..31.
-        const int liCameraStates = (static_cast<u32>(liInputId) >> 24) & 0xF;
-        lpEntry += 4 + liCameraStates * static_cast<int>(sizeof(st3DStateParams));
     }
 }
 
@@ -301,100 +279,83 @@ void NFSMixMapState::Create3DMixCtls()
 // ---------------------------------------------------------------------------
 void NFSMixMapState::CreateEvtMixCtls()
 {
-    NFSMixMap* lpMap = m_pNFSMixMap;
-
-    int liOffset = m_pMMStateHdr->OffsetEventCtlData;   // +0x18
+    const int liOffset = m_pMMStateHdr->OffsetEventCtlData;
     m_EvtMixCtlsAdded = 0;
-    if (liOffset < 0)
-        return;
-
-    stMixEventHdr* lpHdr = reinterpret_cast<stMixEventHdr*>(
-        reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
-    m_pEvtMixCtlHdr = lpHdr;
-    if (lpHdr->NumEvents <= 0)
-        return;
-
-    m_MixStateParams.pEvtMixCtlProc = lpMap->GetNextEvtMixCtlProc(0);
-
-    // Serialised event entries follow the 16-byte section header (external blob).
-    stMixEvtParams* lpEntry = reinterpret_cast<stMixEvtParams*>(lpHdr + 1);
-
-    int liChannel = 0;
-    do
+    if (liOffset >= 0)
     {
-        stEvtMixCtlSharedData* lpShared;
-        if (m_ObjectIndex)
+        m_pEvtMixCtlHdr = reinterpret_cast<stMixEventHdr*>(
+            reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
+        if (m_pEvtMixCtlHdr->NumEvents > 0)
         {
-            lpShared = m_pFirstInstance->m_MixStateParams.pEvtMixCtlProc[liChannel].pData_S;
-        }
-        else
-        {
-            lpShared = lpMap->GetNextEvtMixCtlShared(1);
-            lpShared->pMapParms = lpEntry;
-        }
+            stMixEvtParams* lpParams = reinterpret_cast<stMixEvtParams*>(m_pEvtMixCtlHdr + 1);
+            m_MixStateParams.pEvtMixCtlProc = m_pNFSMixMap->GetNextEvtMixCtlProc(false);
 
-        stEvtMixCtlProc*       lpProc   = lpMap->GetNextEvtMixCtlProc(1);
-        stEvtMixCtlUniqueData* lpUnique = lpMap->GetNextEvtMixCtlUnique(1);
-        lpProc->pData_S = lpShared;
-
-        stMixEvtParams* lpParams = lpShared->pMapParms;
-
-        // ---- envelope curve-id defaulting (per event-type nibble) ----
-        // The type nibble is the TOP byte of nEVTCTLID (asm lbz r11,0(params) -> bits
-        // [24..27]), matching committed GetCurveDataPtr's "type = bits[24..27]".
-        int liType = (lpParams->nEVTCTLID >> 24) & 0xF;
-        if (liType < 3)
-        {
-            if ((lpParams->nParam_00 & 0xFFF) == 0)
-                lpParams->nParam_00 |= 1;
-            if (liType == 1)
+            for (int liCtl = 0; liCtl < m_pEvtMixCtlHdr->NumEvents; ++liCtl)
             {
-                if ((lpParams->nParam_01 & 0xFFF) == 0)
-                    lpParams->nParam_01 |= 1;
+                stEvtMixCtlSharedData* lpShared;
+                if (m_ObjectIndex != 0)
+                {
+                    lpShared = m_pFirstInstance->m_MixStateParams.pEvtMixCtlProc[liCtl].pData_S;
+                }
+                else
+                {
+                    lpShared = m_pNFSMixMap->GetNextEvtMixCtlShared(true);
+                    lpShared->pMapParms = lpParams;
+                }
+
+                stEvtMixCtlProc* lpProc = m_pNFSMixMap->GetNextEvtMixCtlProc(true);
+                stEvtMixCtlUniqueData* lpUnique = m_pNFSMixMap->GetNextEvtMixCtlUnique(true);
+                lpProc->pData_S = lpShared;
+
+                // An unset envelope time becomes one tick. The event type is the low nibble of the first byte.
+                switch ((lpProc->pData_S->pMapParms->nEVTCTLID >> 24) & 0xF)
+                {
+                case 0:
+                case 2:
+                    if ((lpProc->pData_S->pMapParms->nParam_00 & 0xFFF) == 0)
+                        lpProc->pData_S->pMapParms->nParam_00 |= 1;
+                    if ((lpProc->pData_S->pMapParms->nParam_02 & 0xFFF) == 0)
+                        lpProc->pData_S->pMapParms->nParam_02 |= 1;
+                    break;
+
+                case 1:
+                    if ((lpProc->pData_S->pMapParms->nParam_00 & 0xFFF) == 0)
+                        lpProc->pData_S->pMapParms->nParam_00 |= 1;
+                    if ((lpProc->pData_S->pMapParms->nParam_01 & 0xFFF) == 0)
+                        lpProc->pData_S->pMapParms->nParam_01 |= 1;
+                    if ((lpProc->pData_S->pMapParms->nParam_02 & 0xFFF) == 0)
+                        lpProc->pData_S->pMapParms->nParam_02 |= 1;
+                    break;
+                }
+
+                lpProc->pData_S->nOffset = 0;
+                lpProc->pData_S->nRatio = 0;
+                if (!(lpProc->pData_S->pMapParms->nUScaleCntSwing & 0x8000))
+                {
+                    lpProc->pData_S->nOffset = lpProc->pData_S->pMapParms->nUScaleCntSwing & 0x7FFF;
+                    lpProc->pData_S->nRatio =
+                        0x7FFF - NFSMixShape::GetQ15FromHundredthsdB(-lpProc->pData_S->nOffset);
+                }
+                else
+                {
+                    lpProc->pData_S->nRatio = 0x7FFF - NFSMixShape::GetQ15FromHundredthsdB(
+                        lpProc->pData_S->pMapParms->nUScaleCntSwing | 0xFFFF0000);
+                }
+
+                lpProc->pData_U = lpUnique;
+                lpUnique->ClearAll();
+                lpUnique->pTriggerPtr = reinterpret_cast<int*>(
+                    (m_ObjectIndex << 11) | lpShared->pMapParms->nTriggerID);
+                lpUnique->ppScaleRatios = reinterpret_cast<int**>(
+                    m_pNFSMixMap->AddScaleIDs(lpShared->pMapParms, m_ObjectIndex));
+
+                ++m_EvtMixCtlsAdded;
+                lpParams = reinterpret_cast<stMixEvtParams*>(
+                    reinterpret_cast<int*>(lpParams)
+                    + ((lpShared->pMapParms->nUScaleCntSwing >> 16) & 0xF) + 6);
             }
-            if ((lpParams->nParam_02 & 0xFFF) == 0)
-                lpParams->nParam_02 |= 1;
         }
-
-        // ---- shared offset/ratio from the swing word (same shape as CreateMixCtls) ----
-        lpShared->nOffset = 0;
-        lpShared->nRatio  = 0;
-        if (lpParams->nUScaleCntSwing & 0x8000)
-        {
-            lpShared->nRatio = 0x7FFF - NFSMixShape::GetQ15FromHundredthsdB(
-                static_cast<short>(lpParams->nUScaleCntSwing));
-        }
-        else
-        {
-            lpShared->nOffset = lpParams->nUScaleCntSwing & 0x7FFF;
-            if (lpShared->nOffset <= 0)
-                lpShared->nRatio = 0;
-            else
-                lpShared->nRatio = 0x7FFF - NFSMixShape::GetQ15FromHundredthsdB(-lpShared->nOffset);
-        }
-
-        // ---- zero-init the unique envelope record + stamp trigger / scale ids ----
-        lpProc->pData_U          = lpUnique;
-        lpUnique->msStageElapsed = 0.0f;
-        lpUnique->msStart        = 0.0f;
-        lpUnique->qStart         = 0;
-        lpUnique->eCurrentStage  = eEnvelopeStage_Off;
-        lpUnique->qoutput        = 0;
-        lpUnique->output         = 0;
-        lpUnique->pTriggerPtr    = reinterpret_cast<int*>(
-            static_cast<intptr_t>((m_ObjectIndex << 11) | lpParams->nTriggerID));
-        lpUnique->ppScaleRatios  = reinterpret_cast<int**>(
-            lpMap->AddEvtScaleIDs(lpParams, m_ObjectIndex));
-
-        ++liChannel;
-        ++m_EvtMixCtlsAdded;
-        // variable stride: 6-dword stMixEvtParams header + N u-scale ids, where N is the
-        // HIGH 16 bits' low nibble of nUScaleCntSwing (asm lhz r11,4(params) + clrlwi ,28
-        // -> (swing >> 16) & 0xF); the LOW 16 bits carry the dB (& 0x8000 / (short) / & 0x7FFF).
-        lpEntry = reinterpret_cast<stMixEvtParams*>(
-            reinterpret_cast<int*>(lpEntry) + (((lpParams->nUScaleCntSwing >> 16) & 0xF) + 6));
     }
-    while (liChannel < m_pEvtMixCtlHdr->NumEvents);
 }
 
 // ---------------------------------------------------------------------------
@@ -406,60 +367,52 @@ void NFSMixMapState::CreateEvtMixCtls()
 // ---------------------------------------------------------------------------
 void NFSMixMapState::CreateSubMixChannels()
 {
-    NFSMixMap* lpMap = m_pNFSMixMap;
-
-    int liOffset = m_pMMStateHdr->OffsetSubMixData;
+    const int liOffset = m_pMMStateHdr->OffsetSubMixData;
     m_SubMixChannelsAdded = 0;
-    if (liOffset < 0)
-        return;
-
-    m_SubMixChannelsAdded = 0;
-    stMixChHdr* lpHdr = reinterpret_cast<stMixChHdr*>(
-        reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
-    m_pSubChHdr = lpHdr;
-    if (lpHdr->NumMixChannels <= 0)
-        return;
-
-    m_MixStateParams.pSubMixChProcs = lpMap->GetNextSubMixProc(0);
-
-    // Serialised channel entries follow the 16-byte section header (external blob;
-    // stride = ((entry[0] >> 16) & 0xFF) + 2 dwords).
-    int* lpEntry = reinterpret_cast<int*>(lpHdr + 1);
-
-    int liChannel = 0;
-    do
+    if (liOffset >= 0)
     {
-        stMixChSharedData* lpShared;
-        stSubMixChProc*    lpProc;
-        stMixChUniqueData* lpUnique;
-
-        if (m_ObjectIndex)
+        m_pSubChHdr = reinterpret_cast<stMixChHdr*>(
+            reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
+        m_SubMixChannelsAdded = 0;
+        if (m_pSubChHdr->NumMixChannels > 0)
         {
-            lpShared = m_pFirstInstance->m_MixStateParams.pSubMixChProcs[liChannel].pMixChData_S;
-            lpProc   = lpMap->GetNextSubMixProc(1);
-            lpUnique = lpMap->GetNextSubMixUnique(1);
-        }
-        else
-        {
-            lpShared = lpMap->GetNextSubMixShared(1);
-            lpProc   = lpMap->GetNextSubMixProc(1);
-            lpUnique = lpMap->GetNextSubMixUnique(1);
-            lpShared->MIXCHINID  = ((lpEntry[0] << 8) & 0xFF0000) | 0x20000000
-                                 | (lpEntry[0] & 0x10000000) | liChannel;
-            lpShared->pMapParams = reinterpret_cast<stSubMixChParams*>(lpEntry);
-            lpShared->NumInputs  = (lpEntry[0] >> 16) & 0xFF;
-        }
+            m_MixStateParams.pSubMixChProcs = m_pNFSMixMap->GetNextSubMixProc(false);
+            stSubMixChParams* lpParams = reinterpret_cast<stSubMixChParams*>(m_pSubChHdr + 1);
 
-        lpProc->pMixChData_S = lpShared;
-        lpUnique->Output     = 0;
-        lpUnique->pInputs    = 0;
-        lpProc->pMixChData_U = lpUnique;
+            for (int liChannel = 0; liChannel < m_pSubChHdr->NumMixChannels; ++liChannel)
+            {
+                stMixChSharedData* lpShared;
+                stSubMixChProc*    lpProc;
+                stMixChUniqueData* lpUnique;
 
-        ++liChannel;
-        ++m_SubMixChannelsAdded;
-        lpEntry += ((lpEntry[0] >> 16) & 0xFF) + 2;
+                if (m_ObjectIndex != 0)
+                {
+                    lpShared = m_pFirstInstance->m_MixStateParams.pSubMixChProcs[liChannel].pMixChData_S;
+                    lpProc   = m_pNFSMixMap->GetNextSubMixProc(true);
+                    lpUnique = m_pNFSMixMap->GetNextSubMixUnique(true);
+                }
+                else
+                {
+                    lpShared = m_pNFSMixMap->GetNextSubMixShared(true);
+                    lpProc   = m_pNFSMixMap->GetNextSubMixProc(true);
+                    lpUnique = m_pNFSMixMap->GetNextSubMixUnique(true);
+                    lpShared->MIXCHINID = 0x20000000 | ((lpParams->MIXCHID << 8) & 0x00FF0000)
+                                        | (lpParams->MIXCHID & 0x10000000) | liChannel;
+                    lpShared->NumInputs = (lpParams->MIXCHID >> 16) & 0xFF;
+                    lpShared->pMapParams = lpParams;
+                }
+
+                lpProc->pMixChData_S = lpShared;
+                lpUnique->Output = 0;
+                lpUnique->pInputs = 0;
+                lpProc->pMixChData_U = lpUnique;
+
+                lpParams = reinterpret_cast<stSubMixChParams*>(
+                    reinterpret_cast<int*>(lpParams) + ((lpParams->MIXCHID >> 16) & 0xFF) + 2);
+                ++m_SubMixChannelsAdded;
+            }
+        }
     }
-    while (liChannel < m_pSubChHdr->NumMixChannels);
 }
 
 // ---------------------------------------------------------------------------
@@ -472,74 +425,70 @@ void NFSMixMapState::CreateSubMixChannels()
 // ---------------------------------------------------------------------------
 void NFSMixMapState::CreateMasterMixChannels()
 {
-    NFSMixMap* lpMap = m_pNFSMixMap;
-
-    int liOffset = m_pMMStateHdr->OffsetMasterMixData;
+    const int liOffset = m_pMMStateHdr->OffsetMasterMixData;
     m_MasterChannelsAdded = 0;
-    if (liOffset < 0)
-        return;
-
-    stMixChHdr* lpHdr = reinterpret_cast<stMixChHdr*>(
-        reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
-    m_pMixChHdr    = lpHdr;
-    m_pChOutArrays = lpMap->GetMasterChannelOutputArrayPtr(lpHdr->NumUniqueSFXOBJs);
-    m_MasterChannelsAdded = 0;
-    if (lpHdr->NumMixChannels <= 0)
-        return;
-
-    m_MixStateParams.pMasterMixChProcs = lpMap->GetNextMasterMixProc(0);
-
-    int* lpEntry        = reinterpret_cast<int*>(lpHdr + 1);
-    int  liPrevSFXOBJID = 0;
-    int  liOutOffset    = 0;   // byte offset into m_pChOutArrays (64-byte channel stride)
-    int  liChannel      = 0;
-    do
+    if (liOffset >= 0)
     {
-        stMasterMixChSharedData* lpShared;
-        stMasterMixChProc*       lpProc;
-        stMasterMixChUniqueData* lpUnique;
-
-        if (m_ObjectIndex)
+        m_pMixChHdr = reinterpret_cast<stMixChHdr*>(
+            reinterpret_cast<char*>(m_pMMStateHdr) + liOffset);
+        m_pChOutArrays = m_pNFSMixMap->GetMasterChannelOutputArrayPtr(m_pMixChHdr->NumUniqueSFXOBJs);
+        m_MasterChannelsAdded = 0;
+        if (m_pMixChHdr->NumMixChannels > 0)
         {
-            lpShared = m_pFirstInstance->m_MixStateParams.pMasterMixChProcs[liChannel].pMixChData_S;
-            lpProc   = lpMap->GetNextMasterMixProc(1);
-            lpUnique = lpMap->GetNextMasterMixUnique(1);
+            m_MixStateParams.pMasterMixChProcs = m_pNFSMixMap->GetNextMasterMixProc(false);
+            int liPrevSFXOBJID = 0;
+            int liOutput = 0;
+            stMasterMixChParams* lpParams = reinterpret_cast<stMasterMixChParams*>(m_pMixChHdr + 1);
+
+            for (int liChannel = 0; liChannel < m_pMixChHdr->NumMixChannels; ++liChannel)
+            {
+                stMasterMixChSharedData* lpShared;
+                stMasterMixChProc*       lpProc;
+                stMasterMixChUniqueData* lpUnique;
+
+                if (m_ObjectIndex != 0)
+                {
+                    lpShared = m_pFirstInstance->m_MixStateParams.pMasterMixChProcs[liChannel].pMixChData_S;
+                    lpProc   = m_pNFSMixMap->GetNextMasterMixProc(true);
+                    lpUnique = m_pNFSMixMap->GetNextMasterMixUnique(true);
+                }
+                else
+                {
+                    lpShared = m_pNFSMixMap->GetNextMasterMixShared(true);
+                    lpProc   = m_pNFSMixMap->GetNextMasterMixProc(true);
+                    lpUnique = m_pNFSMixMap->GetNextMasterMixUnique(true);
+                    lpShared->pMapParams = lpParams;
+                    lpShared->MIXCHINID = 0x20000000 | ((lpParams->MIXCHID << 8) & 0x00FF0000)
+                                        | (lpParams->MIXCHID & 0x10000000) | liChannel;
+                    lpShared->pPRESETS = 0;
+                    lpShared->NumInputs = (lpParams->MIXCHID >> 16) & 0xFF;
+                }
+
+                lpProc->pMixChData_S = lpShared;
+                lpUnique->Output = -10000;
+                lpUnique->p3DData = 0;
+                lpUnique->pInputs = 0;
+                lpUnique->outputID = lpShared->pMapParams->SFXOBJID | (m_ObjectIndex << 11);
+
+                // Neighbouring channels of one SFX object share its output block.
+                if (liPrevSFXOBJID != lpShared->pMapParams->SFXOBJID)
+                {
+                    lpUnique->pOutputs = &m_pChOutArrays[liOutput * 16];
+                    ++liOutput;
+                }
+                else
+                {
+                    lpUnique->pOutputs = &m_pChOutArrays[liOutput * 16] - 16;
+                }
+                lpProc->pMixChData_U = lpUnique;
+                liPrevSFXOBJID = lpShared->pMapParams->SFXOBJID;
+
+                lpParams = reinterpret_cast<stMasterMixChParams*>(
+                    reinterpret_cast<int*>(lpParams) + ((lpParams->MIXCHID >> 16) & 0xFF) + 3);
+                ++m_MasterChannelsAdded;
+            }
         }
-        else
-        {
-            lpShared = lpMap->GetNextMasterMixShared(1);
-            lpProc   = lpMap->GetNextMasterMixProc(1);
-            lpUnique = lpMap->GetNextMasterMixUnique(1);
-            lpShared->pMapParams = reinterpret_cast<stMasterMixChParams*>(lpEntry);
-            lpShared->pPRESETS   = 0;
-            lpShared->MIXCHINID  = ((lpEntry[0] << 8) & 0xFF0000) | 0x20000000
-                                 | (lpEntry[0] & 0x10000000) | liChannel;
-            lpShared->NumInputs  = (lpEntry[0] >> 16) & 0xFF;
-        }
-
-        lpProc->pMixChData_S = lpShared;
-        lpUnique->Output   = -10000;
-        lpUnique->p3DData  = 0;
-        lpUnique->pInputs  = 0;
-
-        int liSFXOBJID = lpShared->pMapParams->SFXOBJID;
-        lpUnique->outputID = liSFXOBJID | (m_ObjectIndex << 11);
-
-        int* lpOut = reinterpret_cast<int*>(
-            reinterpret_cast<char*>(m_pChOutArrays) + liOutOffset);
-        if (liPrevSFXOBJID == liSFXOBJID)
-            lpOut = reinterpret_cast<int*>(reinterpret_cast<char*>(lpOut) - 64);
-        else
-            liOutOffset += 64;
-        lpUnique->pOutputs = lpOut;
-
-        ++liChannel;
-        lpProc->pMixChData_U = lpUnique;
-        liPrevSFXOBJID = liSFXOBJID;
-        ++m_MasterChannelsAdded;
-        lpEntry += ((lpEntry[0] >> 16) & 0xFF) + 3;
     }
-    while (liChannel < m_pMixChHdr->NumMixChannels);
 }
 
 // ---------------------------------------------------------------------------
@@ -553,52 +502,46 @@ void NFSMixMapState::CreateMasterMixChannels()
 // ---------------------------------------------------------------------------
 void NFSMixMapState::InitializeSubChannels()
 {
-    NFSMixMap* lpMap = m_pNFSMixMap;
-
     for (int liChannel = 0; liChannel < m_SubMixChannelsAdded; ++liChannel)
     {
-        stSubMixChProc*    lpProc   = &m_MixStateParams.pSubMixChProcs[liChannel];
-        stMixChSharedData* lpShared = lpProc->pMixChData_S;
+        stSubMixChProc* lpProc = &m_MixStateParams.pSubMixChProcs[liChannel];
 
-        const int* lpParams = reinterpret_cast<const int*>(lpShared->pMapParams);
-        int liCount = (lpParams[0] >> 16) & 0xFF;
-
-        // Pass 1: total (expanded) input count.
+        // Pass 1: the number of inputs, with one input for every copy of a foreign state.
         int liNumInputs = 0;
+        int* lpInputIDs = reinterpret_cast<int*>(reinterpret_cast<int>(lpProc->pMixChData_S->pMapParams) + 8);
+        const int liCount = (lpProc->pMixChData_S->pMapParams->MIXCHID >> 16) & 0xFF;
         for (int li = 0; li < liCount; ++li)
         {
-            int liStateId = (lpParams[2 + li] >> 16) & 0xFF;
-            if (liStateId == m_StateIndex)
+            const int liInputID = *lpInputIDs++;
+            const int liState = (liInputID >> 16) & 0xFF;
+            if (liState == m_StateIndex)
                 ++liNumInputs;
             else
-                liNumInputs += lpMap->m_StateRefCount[liStateId];
+                liNumInputs += m_pNFSMixMap->m_StateRefCount[liState];
         }
 
-        int** lpInputs = lpMap->GetSubChannelInputPtr(liNumInputs);
-        lpProc->pMixChData_U->pInputs = lpInputs;
-        lpShared->NumInputs = liNumInputs;
+        lpProc->pMixChData_U->pInputs = m_pNFSMixMap->GetSubChannelInputPtr(liNumInputs);
+        lpProc->pMixChData_S->NumInputs = liNumInputs;
 
-        // Pass 2: emit the (expanded) input id list.
-        const int* lpSrc = &lpParams[2];
-        int** lpDst = lpInputs;
+        // Pass 2: write the input ids.
+        lpInputIDs = reinterpret_cast<int*>(lpProc->pMixChData_S->pMapParams + 1);
+        int* lpInputs = lpProc->pMixChData_U->pInputs;
         for (int li = 0; li < liNumInputs; ++li)
         {
-            int liDesc    = *lpSrc++;
-            int liMasked  = liDesc & 0xFFFF07FF;
-            int liStateId = (liDesc >> 16) & 0xFF;
-            if (liStateId == m_StateIndex)
+            const int liState = (*lpInputIDs >> 16) & 0xFF;
+            const int liInputID = *lpInputIDs++ & 0xFFFF07FF;
+            if (liState == m_StateIndex)
             {
-                *lpDst++ = reinterpret_cast<int*>(static_cast<intptr_t>((m_ObjectIndex << 11) | liMasked));
+                *lpInputs++ = (m_ObjectIndex << 11) | liInputID;
             }
             else
             {
                 --li;
-                int liCopies = lpMap->m_StateRefCount[liStateId];
-                if (liCopies > 0)
+                const int liCopies = m_pNFSMixMap->m_StateRefCount[liState];
+                for (int liCopy = 0; liCopy < liCopies; ++liCopy)
                 {
-                    li += liCopies;
-                    for (int liCopy = 0; liCopy < liCopies; ++liCopy)
-                        *lpDst++ = reinterpret_cast<int*>(static_cast<intptr_t>((liCopy << 11) | liMasked));
+                    *lpInputs++ = (liCopy << 11) | liInputID;
+                    ++li;
                 }
             }
         }
@@ -617,85 +560,76 @@ void NFSMixMapState::InitializeSubChannels()
 // ---------------------------------------------------------------------------
 void NFSMixMapState::InitializeMasterChannels()
 {
-    NFSMixMap* lpMap = m_pNFSMixMap;
-
-    const int* lpPresets = reinterpret_cast<const int*>(
+    int* lpPresets = reinterpret_cast<int*>(
         reinterpret_cast<char*>(m_pMMStateHdr) + m_pMMStateHdr->OffsetPresetData);
 
     for (int liChannel = 0; liChannel < m_MasterChannelsAdded; ++liChannel)
     {
-        stMasterMixChProc*       lpProc   = &m_MixStateParams.pMasterMixChProcs[liChannel];
-        stMasterMixChSharedData* lpShared = lpProc->pMixChData_S;
-        stMasterMixChUniqueData* lpUnique = lpProc->pMixChData_U;
+        stMasterMixChProc* lpProc = &m_MixStateParams.pMasterMixChProcs[liChannel];
+        int liStateInputs = 0;
+        int li3DInputs = 0;
 
-        lpShared->pPRESETS = const_cast<int*>(lpPresets);
+        // Pass 1: count the 3D inputs and, copy by copy, the others.
+        int* lpInputIDs = reinterpret_cast<int*>(reinterpret_cast<int>(lpProc->pMixChData_S->pMapParams) + 12);
+        const int liCount = (lpProc->pMixChData_S->pMapParams->MIXCHID >> 16) & 0xFF;
+        lpProc->pMixChData_S->pPRESETS = lpPresets;
+        const int liNumPresets = *lpPresets & 0xFF;
 
-        const int* lpParams   = reinterpret_cast<const int*>(lpShared->pMapParams);
-        int liCount     = (lpParams[0] >> 16) & 0xFF;
-        int liPresetCnt = lpPresets[0]  & 0xFF;
-
-        // Pass 1: split into master (SFXOBJ-flagged) and (copy-expanded) state inputs.
-        int liStateInputs  = 0;
-        int liMasterInputs = 0;
         for (int li = 0; li < liCount; ++li)
         {
-            int liDesc = lpParams[3 + li];
-            if ((liDesc & 0xE0000000) == 0x80000000)
+            const int liInputID = *lpInputIDs++;
+            if (static_cast<int>(liInputID & 0xE0000000) == static_cast<int>(0x80000000))
             {
-                ++liMasterInputs;
+                ++li3DInputs;
             }
             else
             {
-                int liStateId = (liDesc >> 16) & 0xFF;
-                if (liStateId == m_StateIndex)
+                const int liState = (liInputID >> 16) & 0xFF;
+                if (liState == m_StateIndex)
                     ++liStateInputs;
                 else
-                    liStateInputs += lpMap->m_StateRefCount[liStateId];
+                    liStateInputs += m_pNFSMixMap->m_StateRefCount[liState];
             }
         }
 
-        int** lpInputs = lpMap->GetMasterChannelInputPtr(liMasterInputs + liStateInputs);
-        lpUnique->pInputs = lpInputs;
-        if (liMasterInputs > 0)
-            lpUnique->p3DData = reinterpret_cast<st3DMixCtlProc**>(lpInputs + liStateInputs);
+        lpProc->pMixChData_U->pInputs = m_pNFSMixMap->GetMasterChannelInputPtr(li3DInputs + liStateInputs);
+        if (li3DInputs > 0)
+            lpProc->pMixChData_U->p3DData =
+                reinterpret_cast<st3DMixCtlProc**>(lpProc->pMixChData_U->pInputs + liStateInputs);
         else
-            lpUnique->p3DData = 0;
-        lpShared->NumInputs = (liMasterInputs << 16) | liStateInputs;
+            lpProc->pMixChData_U->p3DData = 0;
+        lpProc->pMixChData_S->NumInputs = (li3DInputs << 16) | liStateInputs;
 
-        // Pass 2 (shared descriptor cursor): master group first, then state group.
-        const int* lpSrc = &lpParams[3];
-
-        st3DMixCtlProc** lpMaster = lpUnique->p3DData;
-        for (int li = 0; li < liMasterInputs; ++li)
+        // Pass 2: write the input ids, the 3D ones first.
+        lpInputIDs = reinterpret_cast<int*>(lpProc->pMixChData_S->pMapParams + 1);
+        int* lp3DInputs = reinterpret_cast<int*>(lpProc->pMixChData_U->p3DData);
+        for (int li = 0; li < li3DInputs; ++li)
         {
-            int liMasked = *lpSrc++ & 0xFFFF07FF;
-            *lpMaster++ = reinterpret_cast<st3DMixCtlProc*>(
-                static_cast<intptr_t>(liMasked | (m_ObjectIndex << 11)));
+            const int liInputID = *lpInputIDs++ & 0xFFFF07FF;
+            *lp3DInputs++ = liInputID | (m_ObjectIndex << 11);
         }
 
-        int** lpDst = lpUnique->pInputs;
+        int* lpInputs = lpProc->pMixChData_U->pInputs;
         for (int li = 0; li < liStateInputs; ++li)
         {
-            int liDesc    = *lpSrc++;
-            int liMasked  = liDesc & 0xFFFF07FF;
-            int liStateId = (liDesc >> 16) & 0xFF;
-            if (liStateId == m_StateIndex)
+            const int liState = (*lpInputIDs >> 16) & 0xFF;
+            const int liInputID = *lpInputIDs++ & 0xFFFF07FF;
+            if (liState == m_StateIndex)
             {
-                *lpDst++ = reinterpret_cast<int*>(static_cast<intptr_t>((m_ObjectIndex << 11) | liMasked));
+                *lpInputs++ = (m_ObjectIndex << 11) | liInputID;
             }
             else
             {
                 --li;
-                int liCopies = lpMap->m_StateRefCount[liStateId];
-                if (liCopies > 0)
+                const int liCopies = m_pNFSMixMap->m_StateRefCount[liState];
+                for (int liCopy = 0; liCopy < liCopies; ++liCopy)
                 {
-                    li += liCopies;
-                    for (int liCopy = 0; liCopy < liCopies; ++liCopy)
-                        *lpDst++ = reinterpret_cast<int*>(static_cast<intptr_t>((liCopy << 11) | liMasked));
+                    *lpInputs++ = (liCopy << 11) | liInputID;
+                    ++li;
                 }
             }
         }
 
-        lpPresets += liPresetCnt + 1;
+        lpPresets += liNumPresets + 1;
     }
 }

@@ -13,18 +13,19 @@ void (*FilterBlockBil_8)(unsigned char* ReconPtr1, unsigned char* ReconPtr2, uns
 void (*ClearSysState)(void);
 void (*SubtractBlock)(unsigned char* SrcPtr, short* DestPtr, unsigned int SrcPixelsPerLine);
 
-// This target has no processor state to restore after the vector kernels.
-static void ClearSysState_C(void)
-{
-}
-
 // Widen an 8x8 block of pixels to 16 bits.
 void UnpackBlock_C(unsigned char* ReconPtr, short* ReconRefPtr, unsigned int ReconPixelsPerLine)
 {
     for (int liRow = 8; liRow != 0; --liRow)
     {
-        for (int liColumn = 0; liColumn < 8; ++liColumn)
-            ReconRefPtr[liColumn] = ReconPtr[liColumn];
+        ReconRefPtr[0] = ReconPtr[0];
+        ReconRefPtr[1] = ReconPtr[1];
+        ReconRefPtr[2] = ReconPtr[2];
+        ReconRefPtr[3] = ReconPtr[3];
+        ReconRefPtr[4] = ReconPtr[4];
+        ReconRefPtr[5] = ReconPtr[5];
+        ReconRefPtr[6] = ReconPtr[6];
+        ReconRefPtr[7] = ReconPtr[7];
 
         ReconPtr += ReconPixelsPerLine;
         ReconRefPtr += 8;
@@ -36,13 +37,21 @@ void SubtractBlock_C(unsigned char* SrcPtr, short* DestPtr, unsigned int SrcPixe
 {
     for (int liRow = 8; liRow != 0; --liRow)
     {
-        for (int liColumn = 0; liColumn < 8; ++liColumn)
-            DestPtr[liColumn] = static_cast<short>(SrcPtr[liColumn] - static_cast<unsigned short>(DestPtr[liColumn]));
+        DestPtr[0] = SrcPtr[0] - DestPtr[0];
+        DestPtr[1] = SrcPtr[1] - DestPtr[1];
+        DestPtr[2] = SrcPtr[2] - DestPtr[2];
+        DestPtr[3] = SrcPtr[3] - DestPtr[3];
+        DestPtr[4] = SrcPtr[4] - DestPtr[4];
+        DestPtr[5] = SrcPtr[5] - DestPtr[5];
+        DestPtr[6] = SrcPtr[6] - DestPtr[6];
+        DestPtr[7] = SrcPtr[7] - DestPtr[7];
 
         SrcPtr += SrcPixelsPerLine;
         DestPtr += 8;
     }
 }
+
+void ClearSysState_C(void);
 
 void InitVPUtil(void)
 {
@@ -151,69 +160,102 @@ void FilterBlockBil_8_C(unsigned char* ReconPtr1, unsigned char* ReconPtr2, unsi
     }
 }
 
-// Replicate a plane's edge pixels into its border: each row's first and last pixel sideways, then
-// the first and last full rows (border included) upwards and downwards.
-static void ExtendPlaneBorders(unsigned char* lpPlane, int liWidth, int liHeight, unsigned int luStride,
-                               int liBorder)
-{
-    unsigned char* lpLeftSrc = lpPlane;
-    unsigned char* lpRightSrc = lpPlane + liWidth - 1;
-    unsigned char* lpLeftDst = lpPlane - liBorder;
-    unsigned char* lpRightDst = lpRightSrc + 1;
-
-    if (liHeight > 0)
-    {
-        for (int liRow = liHeight; liRow != 0; --liRow)
-        {
-            memset(lpLeftDst, *lpLeftSrc, liBorder);
-            memset(lpRightDst, *lpRightSrc, liBorder);
-            lpLeftSrc += luStride;
-            lpRightSrc += luStride;
-            lpLeftDst += luStride;
-            lpRightDst += luStride;
-        }
-    }
-
-    unsigned char* lpFirstRow = lpPlane - liBorder;
-    unsigned char* lpTopDst = lpFirstRow - liBorder * static_cast<int>(luStride);
-    unsigned char* lpLastRow = lpFirstRow + (liHeight - 1) * static_cast<int>(luStride);
-    unsigned char* lpBottomDst = lpLastRow + luStride;
-
-    if (liBorder > 0)
-    {
-        const ptrdiff_t liBottomOffset = lpBottomDst - lpTopDst;
-        for (int liRow = liBorder; liRow != 0; --liRow)
-        {
-            memcpy(lpTopDst, lpFirstRow, luStride);
-            memcpy(lpTopDst + liBottomOffset, lpLastRow, luStride);
-            lpTopDst += luStride;
-        }
-    }
-}
-
+// Replicate the edge pixels of the three planes into their borders (straight code at 0x82B597D8).
 void UpdateUMVBorder(FRAME_INFO* FrameInfo, unsigned char* DestReconPtr)
 {
-    const int liBorder = static_cast<int>(FrameInfo->UMVBorder);
-    const int liChromaBorder = static_cast<int>(FrameInfo->UMVBorder >> 1);
+    unsigned char* SrcPtr1;
+    unsigned char* SrcPtr2;
+    unsigned char* DestPtr1;
+    unsigned char* DestPtr2;
+    int i;
+    int PlaneHeight = FrameInfo->VFragments * 8;
+    unsigned int Border = FrameInfo->UMVBorder;
+    int PlaneStride = FrameInfo->YStride;
 
-    ExtendPlaneBorders(DestReconPtr + FrameInfo->YDataOffset, FrameInfo->HFragments * 8,
-                       FrameInfo->VFragments * 8, FrameInfo->YStride, liBorder);
-    ExtendPlaneBorders(DestReconPtr + FrameInfo->UDataOffset, FrameInfo->HFragments * 4,
-                       FrameInfo->VFragments * 4, FrameInfo->UVStride, liChromaBorder);
-    ExtendPlaneBorders(DestReconPtr + FrameInfo->VDataOffset, FrameInfo->HFragments * 4,
-                       FrameInfo->VFragments * 4, FrameInfo->UVStride, liChromaBorder);
-}
+    // Luma plane: each row's first and last pixel sideways, then the first and last rows up and down.
+    SrcPtr1 = DestReconPtr + FrameInfo->YDataOffset;
+    SrcPtr2 = SrcPtr1 + FrameInfo->HFragments * 8 - 1;
+    DestPtr1 = SrcPtr1 - Border;
+    DestPtr2 = SrcPtr2 + 1;
+    for (i = 0; i < PlaneHeight; ++i)
+    {
+        memset(DestPtr1, SrcPtr1[0], Border);
+        memset(DestPtr2, SrcPtr2[0], Border);
+        SrcPtr1 += PlaneStride;
+        SrcPtr2 += PlaneStride;
+        DestPtr1 += PlaneStride;
+        DestPtr2 += PlaneStride;
+    }
 
-void UtilMachineSpecificConfig(void)
-{
-    ClearSysState = ClearSysState_C;
-    FilterBlockBil_8 = FilterBlockBil_8_C;
-    SubtractBlock = SubtractBlock_C;
-}
+    SrcPtr1 = DestReconPtr + PlaneStride * Border;
+    SrcPtr2 = SrcPtr1 + PlaneStride * (FrameInfo->VFragments * 8 - 1);
+    DestPtr1 = DestReconPtr;
+    DestPtr2 = SrcPtr2 + PlaneStride;
+    for (i = 0; i < static_cast<int>(Border); ++i)
+    {
+        memcpy(DestPtr1, SrcPtr1, PlaneStride);
+        memcpy(DestPtr2, SrcPtr2, PlaneStride);
+        DestPtr1 += PlaneStride;
+        DestPtr2 += PlaneStride;
+    }
 
-void VP6_DMachineSpecificConfig(void)
-{
-    VP6_BuildQuantIndex = VP6_BuildQuantIndex_Generic;
+    PlaneHeight = FrameInfo->VFragments * 4;
+    Border >>= 1;
+    PlaneStride = FrameInfo->UVStride;
+
+    // Chroma plane: each row's first and last pixel sideways, then the first and last rows up and down.
+    SrcPtr1 = DestReconPtr + FrameInfo->UDataOffset;
+    SrcPtr2 = SrcPtr1 + FrameInfo->HFragments * 4 - 1;
+    DestPtr1 = SrcPtr1 - Border;
+    DestPtr2 = SrcPtr2 + 1;
+    for (i = 0; i < PlaneHeight; ++i)
+    {
+        memset(DestPtr1, SrcPtr1[0], Border);
+        memset(DestPtr2, SrcPtr2[0], Border);
+        SrcPtr1 += PlaneStride;
+        SrcPtr2 += PlaneStride;
+        DestPtr1 += PlaneStride;
+        DestPtr2 += PlaneStride;
+    }
+
+    SrcPtr1 = DestReconPtr + FrameInfo->UDataOffset - Border;
+    SrcPtr2 = SrcPtr1 + PlaneStride * (FrameInfo->VFragments * 4 - 1);
+    DestPtr1 = SrcPtr1 - static_cast<int>(Border) * PlaneStride;
+    DestPtr2 = SrcPtr2 + PlaneStride;
+    for (i = 0; i < static_cast<int>(Border); ++i)
+    {
+        memcpy(DestPtr1, SrcPtr1, PlaneStride);
+        memcpy(DestPtr2, SrcPtr2, PlaneStride);
+        DestPtr1 += PlaneStride;
+        DestPtr2 += PlaneStride;
+    }
+
+    // Chroma plane: each row's first and last pixel sideways, then the first and last rows up and down.
+    SrcPtr1 = DestReconPtr + FrameInfo->VDataOffset;
+    SrcPtr2 = SrcPtr1 + FrameInfo->HFragments * 4 - 1;
+    DestPtr1 = SrcPtr1 - Border;
+    DestPtr2 = SrcPtr2 + 1;
+    for (i = 0; i < PlaneHeight; ++i)
+    {
+        memset(DestPtr1, SrcPtr1[0], Border);
+        memset(DestPtr2, SrcPtr2[0], Border);
+        SrcPtr1 += PlaneStride;
+        SrcPtr2 += PlaneStride;
+        DestPtr1 += PlaneStride;
+        DestPtr2 += PlaneStride;
+    }
+
+    SrcPtr1 = DestReconPtr + FrameInfo->VDataOffset - Border;
+    SrcPtr2 = SrcPtr1 + PlaneStride * (FrameInfo->VFragments * 4 - 1);
+    DestPtr1 = SrcPtr1 - static_cast<int>(Border) * PlaneStride;
+    DestPtr2 = SrcPtr2 + PlaneStride;
+    for (i = 0; i < static_cast<int>(Border); ++i)
+    {
+        memcpy(DestPtr1, SrcPtr1, PlaneStride);
+        memcpy(DestPtr2, SrcPtr2, PlaneStride);
+        DestPtr1 += PlaneStride;
+        DestPtr2 += PlaneStride;
+    }
 }
 
 }

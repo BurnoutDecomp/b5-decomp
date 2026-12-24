@@ -109,8 +109,8 @@ struct DMixIO
 
     // NFSMixMap's connection pass uses the packed word as one canonical DMix
     // identity. These are the ARTIST GetDMixID/SetDMixID one-word accessors.
-    u32  GetDMixID() const { return m_ID; }
-    void SetDMixID(u32 auID) { m_ID = auID; }
+    u32  GetDMixID();
+    void SetDMixID(int aiID);
 
     // FLAG (Nicotine PDB reconcile -- the X360 audio PDB, Nicotine::DMixIO [sizeof=16]):
     // MATCHES exactly (vfptr/u32/int*/int*), so the PDB names are authoritative:

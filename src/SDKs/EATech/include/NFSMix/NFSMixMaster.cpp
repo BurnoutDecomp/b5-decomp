@@ -2,7 +2,6 @@
 #include "SDKs/EATech/include/NFSMix/NFSMixMap.hpp"        // complete type
 #include "SDKs/EATech/include/NFSMix/NFSMixMapState.hpp"
 #include "SDKs/EATech/include/NFSMix/MixerAllocator.hpp"   // off_83250004 mixer allocator
-#include <new>                                              // placement new
 
 // ===========================================================================
 //  NFSMixMaster -- ctor/dtor bodies, store-for-store from BURNOUT_X360_ARTIST.XEX.
@@ -52,11 +51,7 @@ NFSMixMaster::~NFSMixMaster()
 
     if (m_pMainMixMap)
     {
-        // (*vt[0])(m_pMainMixMap, /*deleting=*/1) == the NFSMixMap vector-deleting dtor
-        // @0x82B4C1F0: run ~NFSMixMap then Free the block through the mixer allocator
-        // (off_83250004 vtable+0xC). Reproduced explicitly.
-        m_pMainMixMap->~NFSMixMap();
-        g_pMixerAllocator->Free(m_pMainMixMap, 0);
+        delete m_pMainMixMap;
         m_pMainMixMap = 0;
     }
 }
@@ -71,32 +66,15 @@ NFSMixMaster::~NFSMixMaster()
 //   NFSMixMap::Init(r3, this);                            (Init(map, this))
 //   m_pSBActiveMasks  = a3;     (+0x74)
 //   m_pMainMixMapData = a2;     (+0x04)
-//   return r3;                  (the new map)
-//
-// FLAG: the X360 allocates the 0x234-byte NFSMixMap from the EATech mixer-system heap
-// (off_83250004, a mixer System singleton; vtable slot 2 = Allocate). PC uses `new`
-// (allocate + ctor -- the faithful effect); it will route through MixerMemBase's
-// mixer-heap operator new once that allocator is wired. Marked PC-alloc boundary.
 // ---------------------------------------------------------------------------
-NFSMixMap* NFSMixMaster::CreateMainMainMap(int* lpMapData, int* lpSBActiveMasks)
+void NFSMixMaster::CreateMainMainMap(int* lpMapData, int* lpSBActiveMasks)
 {
-    m_pMixMaster = this;        // +0x7C
-    m_bMapReady  = false;       // +0x70
-
-    // X360: mixerSystem->Alloc(0x234, "NFSMixMap", 0) + placement ctor. On PC we
-    // allocate sizeof(NFSMixMap) (the x64 size; X360 was 0x234 with 4-byte pointers)
-    // through the mixer allocator and placement-construct.
-    NFSMixMap* lpMap = new ("NFSMixMap") NFSMixMap();
-    m_pMainMixMap = lpMap;      // +0x00
-
-    if (!lpMap)
-        return 0;
-
-    lpMap->Init(this);          // NFSMixMap::Init(map, this)
-
-    m_pSBActiveMasks  = lpSBActiveMasks; // +0x74
-    m_pMainMixMapData = lpMapData;       // +0x04
-    return lpMap;
+    m_pMixMaster = this;
+    m_bMapReady  = false;
+    m_pMainMixMap = new ("NFSMixMap") NFSMixMap();
+    m_pMainMixMap->Init(this);
+    m_pSBActiveMasks  = lpSBActiveMasks;
+    m_pMainMixMapData = lpMapData;
 }
 
 // ---------------------------------------------------------------------------
@@ -123,22 +101,19 @@ void NFSMixMaster::InitMixMap()
 
     for (int liState = 0; liState < mNumStates; ++liState)
     {
-        const int liCopies = m_StateRefCount[liState];
-        for (int liCopy = 0; liCopy < liCopies; ++liCopy)
-            m_pMainMixMap->CreateMainMapState(liState, liCopies, liCopy);
+        for (int liCopy = 0; liCopy < m_StateRefCount[liState]; ++liCopy)
+            m_pMainMixMap->CreateMainMapState(liState, m_StateRefCount[liState], liCopy);
     }
 
     m_pMainMixMap->AllocateInputArrays();
+
     for (int liState = 0; liState < mNumStates; ++liState)
     {
-        NFSMixMapState* lpState = m_pMainMixMap->m_pStateProcs[liState];
-        if (!lpState)
-            continue;
-        for (int liCopy = 0; liCopy < m_StateRefCount[liState]; ++liCopy)
+        for (int liCopy = 0; liCopy < m_pMainMixMap->m_StateRefCount[liState]; ++liCopy)
         {
-            NFSMixMapState* lpCopy = lpState->GetMixMapProc(liCopy);
-            lpCopy->CreateSubMixChannels();
-            lpCopy->CreateMasterMixChannels();
+            NFSMixMapState* lpState = m_pMainMixMap->m_pStateProcs[liState]->GetMixMapProc(liCopy);
+            lpState->CreateSubMixChannels();
+            lpState->CreateMasterMixChannels();
         }
     }
 
@@ -150,26 +125,16 @@ void NFSMixMaster::InitMixMap()
 // down the owned main map + the load bookkeeping. The console: DestroyMainMixMap on
 // the map, then (*vt[0])(map, 1) == the NFSMixMap scalar-deleting dtor, null the
 // slot; m_bMapReady = 0 (unconditional stb 0x70); null m_pMainMixMapData if set.
-// The virtual delete is expressed as the explicit dtor + mixer-allocator Free -- the
-// committed ~NFSMixMaster idiom (NFSMixMaster.cpp). The console reloads
-// m_pMainMixMap between the two calls; it is the same pointer either way
-// (DestroyMainMixMap does not clear it).
-// FLAG (deferred): the console FIRST calls NFSMixMap::DestroyMainMixMap @0x82B47E78
-// (the AllocateMixerMemory block-free inverse) -- un-exported in this dossier set
-// AND undeclared in NFSMixMap.hpp (out of this TU's file set); until it lands the
-// mixer-memory blocks are not freed here (the PC boot path never tears the map
-// down mid-run).
 void NFSMixMaster::DestroyMainMainMap()
 {
-    if (m_pMainMixMap)                    // +0x00
+    if (m_pMainMixMap)
     {
-        // FLAG deferred (see above): m_pMainMixMap->DestroyMainMixMap() @0x82B47E78.
-        m_pMainMixMap->~NFSMixMap();                   // (*vt[0])(map, 1) ...
-        g_pMixerAllocator->Free(m_pMainMixMap, 0);     // ... == dtor + mixer-heap free
-        m_pMainMixMap = 0;                             // stw 0 -> +0x00
+        m_pMainMixMap->DestroyMainMixMap();
+        delete m_pMainMixMap;
+        m_pMainMixMap = 0;
     }
-    m_bMapReady = false;                  // stb 0x70 (unconditional)
-    if (m_pMainMixMapData)                // +0x04 (the lwz/beq store guard, reproduced)
+    m_bMapReady = false;
+    if (m_pMainMixMapData)
         m_pMainMixMapData = 0;
 }
 // NFSMixMaster::AssignSFXCallbacks @0x82B45A80 -- forward the SFX-callback owner into

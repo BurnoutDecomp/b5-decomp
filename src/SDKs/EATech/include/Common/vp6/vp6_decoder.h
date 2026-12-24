@@ -478,9 +478,7 @@ extern "C"
     // Constant tables (vp6_tables.cpp).
     extern const int  VP6_NearMacroBlockPositions[12][2];
     extern const int  VP6_QThreshTable[64];
-    extern const int  VP6_UvQThreshTable[64];
     extern const short VP6_DcQuant[64];
-    extern const short VP6_UvDcQuant[64];
     extern const int  VP6_ZigZag[64];
     extern const unsigned char VP6_BlockToPlane[6];
     extern const int  VP6_CoeffToBand[64];

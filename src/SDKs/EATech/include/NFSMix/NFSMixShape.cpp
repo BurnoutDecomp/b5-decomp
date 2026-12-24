@@ -13,14 +13,14 @@ namespace NFSMixShape
 {
 
 // flt_82F8778C -- 2^(i/12), indexed by (cents/100) within an octave; [12]=0 padding.
-static const float kSemitone[13] = {
+float g_fPitchSemitoneTable[13] = {
     1.0f, 1.0594631433486938f, 1.1224620342254639f, 1.1892070770263672f, 1.2599210739135742f, 1.3348398208618164f,
     1.4142135381698608f, 1.4983071088790894f, 1.587401032447815f, 1.6817928552627563f, 1.7817974090576172f, 1.8877485990524292f,
     0.0f,
 };
 
 // flt_82F877C0 -- 2^(i/1200), indexed by (cents%100).
-static const float kCentsFrac[100] = {
+float g_fPitchCentTable[100] = {
     1.0f, 1.0005778074264526f, 1.0011558532714844f, 1.0017343759536743f, 1.0023131370544434f, 1.002892255783081f,
     1.0034717321395874f, 1.0040515661239624f, 1.0046316385269165f, 1.0052121877670288f, 1.0057929754257202f, 1.0063741207122803f,
     1.0069555044174194f, 1.0075373649597168f, 1.0081194639205933f, 1.0087019205093384f, 1.0092848539352417f, 1.0098679065704346f,
@@ -45,25 +45,32 @@ static const float kCentsFrac[100] = {
 //   octave = 1.0;                                            (flt_82001C98)
 //   while (cents >= 1200) { octave *= 2.0; cents -= 1200; }  (flt_82001D9C; via /1200 magic)
 //   while (cents <= -1200){ octave *= 2.0; cents += 1200; }
-//   if (original cents >= 0) return octave * kSemitone[cents/100] * kCentsFrac[cents%100];
-//   else { a = -cents; return (1/kCentsFrac[a%100]) * ((1/kSemitone[a/100]) / octave); }
+//   if (original cents >= 0) return octave * g_fPitchSemitoneTable[cents/100] * g_fPitchCentTable[cents%100];
+//   else { a = -cents; return (1/g_fPitchCentTable[a%100]) * ((1/g_fPitchSemitoneTable[a/100]) / octave); }
 // (the sign test is on the ORIGINAL cents; after reduction a negative input leaves
 //  cents in (-1200,0], so -cents is in [0,1200) -> table index in range.)
 // ---------------------------------------------------------------------------
 float GetPitchMultFromCents(int liCents)
 {
     float lfOctave = 1.0f;
-    const bool lbNeg = (liCents < 0);
+    const bool lbPositive = (liCents >= 0);
 
-    while (liCents >= 1200) { lfOctave *= 2.0f; liCents -= 1200; }
-    while (liCents <= -1200) { lfOctave *= 2.0f; liCents += 1200; }
+    while (liCents >= 1200)
+    {
+        lfOctave *= 2.0f;
+        liCents -= 1200;
+    }
+    while (liCents <= -1200)
+    {
+        lfOctave *= 2.0f;
+        liCents += 1200;
+    }
 
-    if (!lbNeg)
-        return lfOctave * kSemitone[liCents / 100] * kCentsFrac[liCents % 100];
+    if (lbPositive)
+        return g_fPitchCentTable[liCents % 100] * g_fPitchSemitoneTable[liCents / 100] * lfOctave;
 
-    const int liA = -liCents;                                   // [0,1200)
-    const float lfR = (1.0f / kSemitone[liA / 100]) / lfOctave; // f0 = f13/octave
-    return (1.0f / kCentsFrac[liA % 100]) * lfR;
+    liCents = -liCents;                                   // [0,1200)
+    return (1.0f / g_fPitchCentTable[liCents % 100]) * ((1.0f / g_fPitchSemitoneTable[liCents / 100]) / lfOctave);
 }
 
 // ---------------------------------------------------------------------------
@@ -79,8 +86,8 @@ int GetIntPitchMultFromCents(int liCents)
 }
 
 
-// kQ15ToDb[512] = word_82F86780: within-octave dB (hundredths) = round(602*log2(1+m/512))
-static const short kQ15ToDb[512] = {
+// g_Q15todBXForm[512] = word_82F86780: within-octave dB (hundredths) = round(602*log2(1+m/512))
+short g_Q15todBXForm[512] = {
     0, 1, 3, 5, 6, 8, 10, 11, 13, 15, 16, 18, 20, 21, 23, 25,
     26, 28, 29, 31, 33, 34, 36, 38, 39, 41, 42, 44, 46, 47, 49, 50,
     52, 54, 55, 57, 58, 60, 62, 63, 65, 66, 68, 69, 71, 73, 74, 76,
@@ -115,8 +122,8 @@ static const short kQ15ToDb[512] = {
     588, 589, 590, 590, 591, 592, 593, 594, 595, 596, 596, 597, 598, 599, 600, 601,
 };
 
-// kDbToQ15[602] = unk_82F862C8: within-octave Q15 gain = round(16384*2^(i/602)); word_82F8677A = [601]
-static const short kDbToQ15[602] = {
+// g_dBToQ15XForm[602] = unk_82F862C8: within-octave Q15 gain = round(16384*2^(i/602)); word_82F8677A = [601]
+short g_dBToQ15XForm[602] = {
     16384, 16404, 16422, 16441, 16460, 16479, 16498, 16517, 16536, 16555, 16574, 16593, 16613, 16632, 16651, 16670,
     16689, 16708, 16728, 16747, 16766, 16786, 16805, 16824, 16844, 16863, 16883, 16902, 16921, 16941, 16960, 16980,
     17000, 17019, 17039, 17058, 17078, 17098, 17117, 17137, 17157, 17177, 17196, 17216, 17236, 17256, 17276, 17296,
@@ -164,29 +171,30 @@ static const short kDbToQ15[602] = {
 // ---------------------------------------------------------------------------
 int GetdBFromQ15(int liQ15)
 {
-    // Silence / underflow floors to -100 dB (-10000 hundredths): the asm's
-    // loc_82B45154 does `li r3,-0x2710; blr` for both the q15==0 early-out and the
-    // leading-bit-not-found exit (0x82B45068 beq). Returning 0 (=0 dB, max) was wrong.
-    if (liQ15 == 0)
-        return -10000;
-    static const int kMantissaMask[12] = { 0, 1, 3, 7, 0xF, 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF };
     int liBit = 0;                                   // leading-bit search from 0x4000
-    if (!(liQ15 & 0x4000))
+    if (liQ15 != 0)
     {
-        do {
-            if (liBit == 0x10)
+        while (!((0x4000 >> liBit) & liQ15))
+        {
+            if (liBit == 16)
                 return -10000;
             ++liBit;
-        } while (!((0x4000 >> liBit) & liQ15));
+        }
+
+        const int liRem = liQ15 - (0x4000 >> liBit); // remove the leading bit
+        const int liSeg = (-1 - liBit) * 602;        // octave offset (hundredths of a dB)
+        const int kMantissaMask[12] = { 0, 1, 3, 7, 0xF, 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF };
+        int liIdx;
+        if (liBit >= 5)
+            liIdx = (liRem << (liBit - 5)) | kMantissaMask[liBit - 5];
+        else
+            liIdx = liRem >> (5 - liBit);
+
+        const int liDb = g_Q15todBXForm[liIdx] + liSeg;
+        if (liDb >= -10000)
+            return liDb;
     }
-    const int liRem = liQ15 - (0x4000 >> liBit);     // remove the leading bit
-    const int liSeg = (-1 - liBit) * 602;            // octave offset (hundredths-dB)
-    int liIdx;
-    if (liBit >= 5)
-        liIdx = (liRem << (liBit - 5)) | kMantissaMask[liBit - 5];
-    else
-        liIdx = liRem >> (5 - liBit);
-    return kQ15ToDb[liIdx] + liSeg;
+    return -10000;
 }
 
 // ---------------------------------------------------------------------------
@@ -197,25 +205,20 @@ int GetdBFromQ15(int liQ15)
 // ---------------------------------------------------------------------------
 int GetQ15FromHundredthsdB(int liHundredthsDb)
 {
-    if (liHundredthsDb >= 0)
-        return 0x7FFF;
-    int liQ = static_cast<int>((static_cast<long long>(liHundredthsDb) * static_cast<int>(0xE4C8B7B5)) >> 32);
-    liQ >>= 6;
-    liQ += static_cast<int>(static_cast<unsigned int>(liQ) >> 31);   // + sign bit
-    int liIdx = 601 + liQ * 602 + liHundredthsDb;    // base word_82F8677A == kDbToQ15[601]
-    // FLAG (PC safety): the X360 trusts the input range and reads adjacent rodata for an
-    // out-of-range index; clamp here so the PC can't read past the table (the >>liQ + the
-    // >50 floor below already drive extreme inputs to 0).
-    if (liIdx < 0) liIdx = 0;
-    else if (liIdx > 601) liIdx = 601;
-    const int liR = kDbToQ15[liIdx] >> liQ;
-    return (liR > 50) ? liR : 0;
+    if (liHundredthsDb < 0)
+    {
+        const int liOctaves = liHundredthsDb / -602;
+        const short lnQ15 = g_dBToQ15XForm[601 + liOctaves * 602 + liHundredthsDb];
+        const int liR = lnQ15 >> static_cast<short>(liOctaves);
+        return liR & ((50 - liR) >> 31);
+    }
+    return 0x7FFF;
 }
 
 
 // word_82F86B80 -- descending equal-power crossfade curve = round(0x7FFF*cos(idx/512 * pi/2)),
 // 513 entries (idx 0..512; [512]=0). Indexed by pos>>6 with sub-step interpolation.
-static const short kEqPower[513] = {
+short g_nArrayCosTable[513] = {
     32767, 32766, 32766, 32765, 32764, 32763, 32761, 32759, 32757, 32754, 32751, 32748, 32744, 32740, 32736, 32732,
     32727, 32722, 32716, 32711, 32705, 32698, 32692, 32685, 32677, 32670, 32662, 32654, 32645, 32636, 32627, 32618,
     32608, 32598, 32588, 32577, 32566, 32555, 32543, 32531, 32519, 32507, 32494, 32481, 32467, 32454, 32439, 32425,
@@ -254,8 +257,7 @@ static const short kEqPower[513] = {
 // The rlwimi interpolation weight (li 0x3FF; rlwimi r9,pos,9,18,21).
 static int CurveFrac(int liPos)
 {
-    const unsigned int luRol = (static_cast<unsigned int>(liPos) << 9) | (static_cast<unsigned int>(liPos) >> 23);
-    return static_cast<int>(0x3FFu | (luRol & 0x3C00u));
+    return ((liPos << 9) & 0x3C00) | 0x3FF;
 }
 
 // ---------------------------------------------------------------------------
@@ -269,67 +271,7 @@ int GetCurveOutput(int liId, int liPos, bool lbDb)
 {
     switch (liId)
     {
-    case 1: case 3: case 5: case 7: case 9:   // UP_* -> DWN_* (id-1)
-        if (lbDb)
-            return -GetCurveOutput(liId - 1, liPos, 1);          // loc_82B453A0
-        return GetCurveOutput(liId - 1, 0x7FFF - liPos, 0);      // invert position, re-dispatch
-
-    case 0:   // DWN_EQPWR  (loc_82B4522C)
-    {
-        const int liIdx = liPos >> 6;
-        int liR = kEqPower[liIdx];
-        if (liR != 0)
-            liR += (((kEqPower[liIdx + 1] - liR) * CurveFrac(liPos)) >> 15);
-        if (lbDb)
-        {
-            liR = GetdBFromQ15(liR);
-            if (liR < -0x2580) liR = -0x2710;
-        }
-        return liR;
-    }
-
-    case 2:   // DWN_EQPWR_SQ  (loc_82B4529C)
-        if (lbDb)
-        {
-            int liR = GetCurveOutput(0, liPos, 1) << 1;          // 2x dB == squared amplitude
-            if (liR < -0x2580) liR = -0x2710;
-            return liR;
-        }
-        else
-        {
-            const int liR = GetCurveOutput(0, liPos, 0);
-            return static_cast<int>((static_cast<long long>(liR) * liR) >> 15);
-        }
-
-    case 4:   // DWN_ONE_MIN_EQPWR  (loc_82B452F4)
-    {
-        const int liIdx = 0x1FF - (liPos >> 6);
-        const int liFrac = CurveFrac(liPos);
-        const int liV  = 0x7FFF - kEqPower[liIdx];
-        const int liV2 = 0x7FFF - kEqPower[liIdx + 1];
-        int liR = liV + (((liV2 - liV) * liFrac) >> 15);
-        if (lbDb)
-        {
-            liR = GetdBFromQ15(liR);
-            if (liR < -0x2580) liR = -0x2710;
-        }
-        return liR;
-    }
-
-    case 6:   // DWN_ONE_MIN_EQPWR_SQ  (loc_82B45368)
-        if (lbDb)
-        {
-            int liR = GetCurveOutput(4, liPos, 1) << 1;
-            if (liR < -0x2580) liR = -0x2710;
-            return liR;
-        }
-        else
-        {
-            const int liR = GetCurveOutput(4, liPos, 0);
-            return static_cast<int>((static_cast<long long>(liR) * liR) >> 15);
-        }
-
-    case 8:   // DWN_LINEAR  (loc_82B45208)
+    case 8:   // DWN_LINEAR  (0x82B45208)
     {
         int liR = 0x7FFF - liPos;
         if (lbDb)
@@ -337,9 +279,97 @@ int GetCurveOutput(int liId, int liPos, bool lbDb)
         return liR;
     }
 
-    default:
-        return 0;
+    case 0:   // DWN_EQPWR  (0x82B4522C)
+    {
+        const int liIdx = liPos >> 6;
+        int liR = g_nArrayCosTable[liIdx];
+        if (liR != 0)
+            liR += (((g_nArrayCosTable[liIdx + 1] - liR) * CurveFrac(liPos)) >> 15);
+        if (lbDb)
+        {
+            liR = GetdBFromQ15(liR);
+            if (liR < -9600)
+                liR = -10000;
+        }
+        return liR;
     }
+
+    case 2:   // DWN_EQPWR_SQ  (0x82B4529C)
+    {
+        int liR;
+        if (lbDb)
+        {
+            liR = GetCurveOutput(0, liPos, true) << 1;
+            if (liR < -9600)
+                liR = -10000;
+        }
+        else
+        {
+            liR = GetCurveOutput(0, liPos, false);
+            liR = (liR * liR) >> 15;
+        }
+        return liR;
+    }
+
+    case 4:   // DWN_ONE_MIN_EQPWR  (0x82B452F4)
+    {
+        const int liIdx = 511 - (liPos >> 6);
+        const int liV  = 0x7FFF - g_nArrayCosTable[liIdx];
+        const int liV2 = 0x7FFF - g_nArrayCosTable[liIdx + 1];
+        int liR = liV + (((liV2 - liV) * CurveFrac(liPos)) >> 15);
+        if (lbDb)
+        {
+            liR = GetdBFromQ15(liR);
+            if (liR < -9600)
+                liR = -10000;
+        }
+        return liR;
+    }
+
+    case 6:   // DWN_ONE_MIN_EQPWR_SQ  (0x82B45368)
+    {
+        int liR;
+        if (lbDb)
+        {
+            liR = GetCurveOutput(4, liPos, true) << 1;
+            if (liR < -9600)
+                liR = -10000;
+        }
+        else
+        {
+            liR = GetCurveOutput(4, liPos, false);
+            liR = (liR * liR) >> 15;
+        }
+        return liR;
+    }
+
+    case 7:
+        if (!lbDb)
+            return GetCurveOutput(6, 0x7FFF - liPos, false);
+        return -GetCurveOutput(6, liPos, true);
+
+    case 1:
+        if (!lbDb)
+            return GetCurveOutput(0, 0x7FFF - liPos, false);
+        return -GetCurveOutput(0, liPos, true);
+
+    case 5:
+        if (!lbDb)
+            return GetCurveOutput(4, 0x7FFF - liPos, false);
+        return -GetCurveOutput(4, liPos, true);
+
+    case 3:
+        if (!lbDb)
+            return GetCurveOutput(2, 0x7FFF - liPos, false);
+        return -GetCurveOutput(2, liPos, true);
+
+    case 9:
+        if (!lbDb)
+            return GetCurveOutput(8, 0x7FFF - liPos, false);
+        return -GetCurveOutput(8, liPos, true);
+    }
+
+    return 0;
 }
 
 
@@ -381,8 +411,7 @@ int GetAzimShapeOutput(int liId, int /*liId2*/, int* lpPos, int liWeight)
     int liC1 = 0x7FFF;
     if (liWeight != 0)
         liC1 = GetCurveOutput(liId, lpPos[1], 0);
-    const int liW2 = liWeight * 2;
-    return (((0x7FFF - liW2) * liC0) >> 15) + ((liW2 * liC1) >> 15);
+    return (((0x7FFF - (liWeight << 1)) * liC0) >> 15) + (((liWeight << 1) * liC1) >> 15);
 }
 
 } // namespace NFSMixShape
