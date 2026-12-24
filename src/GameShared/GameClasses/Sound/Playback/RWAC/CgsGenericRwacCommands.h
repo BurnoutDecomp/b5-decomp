@@ -7,6 +7,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+#include "rw/audio/core/plugins/ReverbIR1.h"   // ReverbIR1::ReverbParams
 
 namespace rw { namespace audio { namespace core { class PlugIn; class Voice; } } }
 
@@ -147,11 +148,20 @@ struct RwacCommandPlayerIsRequestDoneParameters : public RwacCommand
 // X360 ctor @0x826816A0: copies words 0,1 (no refcount step).
 struct RwacCommandApplyReverbIRFile : public RwacCommand
 {
+    // CgsGenericRwacFactory.h:552 (DWARF), header-inline: GenericRwacReverbIRSlot::DoPostAttach inlines it
+    // (0x826C1C7C..0x826C1CA8: tag 9, the file, then the "mpvReverbIRFile" assert on line 556).
+    RwacCommandApplyReverbIRFile(const rw::audio::core::ReverbIR1::ReverbParams& lReverbParams)
+        : RwacCommand(E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA)
+    {
+        mpvReverbIRFile = lReverbParams.pReverbIRFile;
+        CGS_ASSERT_AT(mpvReverbIRFile, "mpvReverbIRFile",
+            CGS_RWAC_FACTORY_H_ASSERT_FILE, 556);
+    }
     // @ 0x826816A0. Copy-construct from a source record of luCommandCount words.
     RwacCommandApplyReverbIRFile(u32 luCommandCount,
                                  const RwacCommandApplyReverbIRFile& arSource);
 
-    uintptr_t maOperand; // word 1 -- carried verbatim through the queue
+    void* mpvReverbIRFile; // word 1 -- DWARF h:576
 };
 
 // Ginsu attach-data parameters: 2 words (tag + 1 operand). Tag == 10.

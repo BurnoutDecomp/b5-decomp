@@ -21,6 +21,10 @@
 // ============================================================================
 
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsContent.h"
+#include "GameShared/GameClasses/Sound/Playback/CgsEnvironment.h"
+#include "GameShared/GameClasses/Sound/Playback/CgsFactory.h"   // Factory::GetEnvironment (SlotFactory<T>)
+
+#include <new>
 
 namespace CgsSound
 {
@@ -33,6 +37,11 @@ const Name CsisContent::SK_CONTENT_TYPE("~CsisContent::SK_CONTENT_TYPE~");
 const Name AemsContent::SK_CONTENT_CLASS("~AemsContent::SK_CONTENT_CLASS~");
 const Name AemsContent::SK_CONTENT_TYPE("~AemsContent::SK_CONTENT_TYPE~");
 const Name AemsContentSlot::SK_SLOT_CLASSNAME("~AemsContentSlot~");
+namespace
+{
+    // DWARF cpp:54 (ARTIST 0x82C658A8 -> 0x82F2FA34).
+    const SlotFactory<AemsContentSlot> sAemsContentSlotSlotFactory(AemsContentSlot::SK_SLOT_CLASSNAME);
+}
 
 CsisContent::~CsisContent()
 {

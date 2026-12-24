@@ -48,6 +48,11 @@ namespace Playback
 // ---------------------------------------------------------------------------
 struct SplicerPlayerVoice : public PlayerVoice, public GenericRwacVoice
 {
+    static const Name SK_PLAYER_FEATURE;       // DWARF cpp:46
+    static const Name SK_PITCH_PARAMETER;      // DWARF cpp:48
+    static const Name SK_AZIMUTH_PARAMETER;    // DWARF cpp:50
+    static const Name SK_SPREAD_PARAMETER;     // DWARF cpp:52
+
     // @ 0x826AFC48 (placement new). ARTIST size = 20*(slots + inputParams) +
     // 12*(sends + outputParams) + 140; the host uses the corresponding native
     // sizeof values and compiler-supplied client size.

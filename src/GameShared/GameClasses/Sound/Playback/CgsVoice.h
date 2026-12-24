@@ -341,7 +341,7 @@ public:
 
     // Owning-factory read. INLINE in the original (Environment::GetR @0x826BFE50
     // reads `*(voice+8)` then the factory's name word -- this member by name).
-    const Factory& GetFactory() const { return mFactory; }
+    Factory& GetFactory() { return mFactory; }    // DWARF h:1121
 
     // Removal-lifecycle byte access. INLINE in the original (Logic::Voice::Destruct
     // @0x826C4E38 stores `*(obj+0x11) = 2` == E_VOICE_REMOVE_REMOVING; Play/Stop
@@ -378,7 +378,7 @@ public:
     OutputParameter& GetOutputParameter(u32 au32Index) const;   // @ 0x82693A20
 
 private:
-    const Factory& mFactory;                    // +0x08
+    Factory& mFactory;                          // +0x08
     u32            mIdent;                       // +0x0C  (Module::StreamBuffer::Ident)
     u8             mu8PlaybackState;             // +0x10  EPlaybackState | 0x80 CHANGED
     u8             mu8RemoveState;               // +0x11  EVoiceRemoveState
@@ -540,6 +540,30 @@ inline bool Voice::Detach(Name akName)
         return true;
     }
     return false;
+}
+
+// DWARF CgsVoice.h:1555: the slot factory of one implementation class. Every content source registers one constant per class
+// (sGenericRwacReverbIRSlotSlotFactory, sGenericRwacContentSlotSlotFactory, sAemsContentSlotSlotFactory,
+// sSplicerContentSlotSlotFactory, sGinsuSlotSlotFactory).
+template <class T>
+class SlotFactory : public ISlotFactory
+{
+public:
+    SlotFactory(Name lName) : ISlotFactory(lName) {}    // DWARF h:1558
+
+    virtual ISlotImplementation* DoCreateSlot(Voice& lVoice) const;
+};
+
+// DWARF h:1562 (locals :1564 lpSlot, :1566 lpvMem). ARTIST keeps one 220-byte copy per class: 0x826C54A0, 0x826C5580,
+// 0x826C5660, 0x826C5740, 0x826C5820 (vtables 0x820ADFBC..0x820ADFCC).
+template <class T>
+ISlotImplementation* SlotFactory<T>::DoCreateSlot(Voice& lVoice) const
+{
+    ISlotImplementation* lpSlot = 0;
+    void* lpvMem = lVoice.GetFactory().GetEnvironment().Allocate(sizeof(T), 4, "SlotImplementation");
+    CGS_ASSERT_AT(lpvMem, "lpvMem", CGS_ARTIST_CGSVOICE_H_FILE, 1567);
+    lpSlot = new (lpvMem) T;
+    return lpSlot;
 }
 
 // EVoiceType: DWARF home CgsDataStructures.h:85 (included above).

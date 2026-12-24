@@ -67,11 +67,10 @@ const s32 KI_TRAINING_TYPE_DLC1_START  = 77;
 const s32 KI_TRAINING_TYPE_DLC1_END    = 78;
 const s32 KI_TRAINING_TYPE_TIMED_TIP_1 = 128;  // the Atomika free-burn VO block (128..235)
 
-// The two .bss CgsSound::Playback::Name constants the console's dynamic initialisers fill in that DWARF does not name
-// (each recovered from its own MakeHash thunk; address in the trailing comment). The eleven DWARF-named ones
-// (BrnSpeechEffect.cpp:36..47) are defined at the top of this namespace.
-const char* const KAPC_ONLINE_SR_LOSE   = "online_sr_lose";                   // 830080A4 @0x82C63100
-const char* const KAPC_ONLINE_SR_INT    = "online_sr_int";                    // 830060AC @0x82C630D0
+// The two CgsSound::Playback::Name constants ARTIST's start-up code interns after the eleven DWARF-named ones above. They are
+// X360-only and no build names them (PROVISIONAL NAMES, after their strings).
+const CgsSound::Playback::Name K_ONLINE_SR_INT("online_sr_int");      // 0x830060AC @0x82C630D0
+const CgsSound::Playback::Name K_ONLINE_SR_LOSE("online_sr_lose");    // 0x830080A4 @0x82C63100
 
 const u32 KU_MAX_SPEECH_NAME_LENGTH = 32;   // DWARF BrnSpeechEffect.h:234
 
@@ -367,7 +366,7 @@ bool SpeechEffect::PlayFirstTimeTip(s32 aiTrainingType)
                    " lpMessage->mData < BrnProgression::E_TRAINING_TYPE_DLC1_END");
         if (aiTrainingType >= KI_TRAINING_TYPE_DLC1_END)
             return false;
-        return PlaySpeechMapping(CgsSound::Playback::Name(KAPC_ONLINE_SR_INT), true);
+        return PlaySpeechMapping(K_ONLINE_SR_INT, true);
     }
 
     if (aiTrainingType < 0)
@@ -657,7 +656,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
             // The three online stunt-run modes share one "you lost" line.
             if (liGameMode == 12 || liGameMode == 14 || liGameMode == 17)
             {
-                PlaySpeechMapping(CgsSound::Playback::Name(KAPC_ONLINE_SR_LOSE), false);
+                PlaySpeechMapping(K_ONLINE_SR_LOSE, false);
             }
             break;
         }

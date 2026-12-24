@@ -3,6 +3,8 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnEngineControl.h"
@@ -30,25 +32,6 @@ f32 KF_TURBO_SUSTAIN_TIME = 1.0f;            // ARTIST 0x82F2CD30
 f32 KF_MIN_TORQUE_FOR_BLOWOFF = 0.2f;        // ARTIST 0x82F2CD34
 f32 KF_SPOOL_PERCENT_BIAS = 32000.0f;        // ARTIST 0x82F2CD38
 f32 KF_SPOOL_PERCENT_MIN_BIAS = 10000.0f;    // ARTIST 0x82F2CD3C
-
-namespace
-{
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found (per-effect AEMS parameter names).
-CgsSound::Playback::Name KAU_TURBO_PARAMETERS[9] =
-{
-    CgsSound::Playback::Name("AEMS_spoolFrequency"),
-    CgsSound::Playback::Name("AEMS_pitch"),
-    CgsSound::Playback::Name("AEMS_azimuth"),
-    CgsSound::Playback::Name("AEMS_spoolVolume"),
-    CgsSound::Playback::Name("AEMS_startSpool"),
-    CgsSound::Playback::Name("AEMS_blowOffHeavyVolume"),
-    CgsSound::Playback::Name("AEMS_startBlowOffHeavy"),
-    CgsSound::Playback::Name("AEMS_blowOffLightVolume"),
-    CgsSound::Playback::Name("AEMS_startBlowOffLight"),
-};
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; the turbo voice's own send name (ARTIST 0x830060A4).
-CgsSound::Playback::Name KU_TURBO_SEND = CgsSound::Playback::Name("Send01");
-}
 
 TurboEffect::TurboEffect()
     : BrnSound::Logic::BrnEffectObject()
@@ -239,15 +222,15 @@ void TurboEffect::ProcessUpdate()
     if (!IsEnabled())
         return;
 
-    mTurboVoice.SetParameter(3, mfTurboVolume * GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL), KAU_TURBO_PARAMETERS[3]);
-    mTurboVoice.SetParameter(8, GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), KAU_TURBO_PARAMETERS[8]);
-    mTurboVoice.SetParameter(7, mfTurboVolume * GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), KAU_TURBO_PARAMETERS[7]);
-    mTurboVoice.SetParameter(5, mfTurboVolume * GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), KAU_TURBO_PARAMETERS[5]);
-    mTurboVoice.SetParameter(2, GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM), KAU_TURBO_PARAMETERS[2]);
-    mTurboVoice.SetParameter(1, GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH), KAU_TURBO_PARAMETERS[1]);
-    mTurboVoice.SetParameter(0, mfTurboSpool, KAU_TURBO_PARAMETERS[0]);
-    mTurboVoice.SetGain(0, 1.0f, KU_TURBO_SEND);
-    mTurboVoice.SetParameter(4, 1.0f, KAU_TURBO_PARAMETERS[4]);
+    mTurboVoice.SetParameter(3, mfTurboVolume * GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL), BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[3]);
+    mTurboVoice.SetParameter(8, GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[8]);
+    mTurboVoice.SetParameter(7, mfTurboVolume * GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[7]);
+    mTurboVoice.SetParameter(5, mfTurboVolume * GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[5]);
+    mTurboVoice.SetParameter(2, GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM), BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[2]);
+    mTurboVoice.SetParameter(1, GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH), BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[1]);
+    mTurboVoice.SetParameter(0, mfTurboSpool, BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[0]);
+    mTurboVoice.SetGain(0, 1.0f, BrnSound::SendIndexes::AEMS_TurboClass::gaAEMS_TurboClassSendNames[0]);
+    mTurboVoice.SetParameter(4, 1.0f, BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[4]);
 
     // PS3 BrnTurboEffect.cpp:434..:444: a pending blow-off (1 heavy, 2 light) starts its parameter and the request is cleared
     // by one store after the two arms (ARTIST 0x826B50F4..0x826B5140 shares the clear); with none pending both are zeroed.
@@ -255,18 +238,18 @@ void TurboEffect::ProcessUpdate()
     {
         if (mu8TurboBlowoff == 1)
         {
-            mTurboVoice.SetParameter(8, 1.0f, KAU_TURBO_PARAMETERS[8]);
+            mTurboVoice.SetParameter(8, 1.0f, BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[8]);
         }
         else if (mu8TurboBlowoff == 2)
         {
-            mTurboVoice.SetParameter(6, 1.0f, KAU_TURBO_PARAMETERS[6]);
+            mTurboVoice.SetParameter(6, 1.0f, BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[6]);
         }
         mu8TurboBlowoff = 0;
     }
     else
     {
-        mTurboVoice.SetParameter(6, 0.0f, KAU_TURBO_PARAMETERS[6]);
-        mTurboVoice.SetParameter(8, 0.0f, KAU_TURBO_PARAMETERS[8]);
+        mTurboVoice.SetParameter(6, 0.0f, BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[6]);
+        mTurboVoice.SetParameter(8, 0.0f, BrnSound::ParameterIndexes::AEMS_TurboClass::gaAEMS_TurboClassParameterNames[8]);
     }
 }
 

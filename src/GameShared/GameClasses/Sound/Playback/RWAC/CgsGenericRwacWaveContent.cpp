@@ -34,27 +34,8 @@ const Name GenericRwacContentSlot::SK_SLOT_CLASSNAME(
 
 namespace
 {
-    // SlotFactory<GenericRwacContentSlot>::DoCreateSlot, DecFIGS 0x8EF094:
-    // allocate one implementation through Voice -> Factory -> Environment with
-    // alignment 4 and the tag "SlotImplementation", then placement-construct it.
-    class GenericRwacContentSlotFactory : public ISlotFactory
-    {
-    public:
-        GenericRwacContentSlotFactory()
-            : ISlotFactory(GenericRwacContentSlot::SK_SLOT_CLASSNAME) {}
-
-        virtual ISlotImplementation* DoCreateSlot(Voice& arVoice) const
-        {
-            Factory& lrFactory = const_cast<Factory&>(arVoice.GetFactory());
-            void* lpMemory = lrFactory.GetEnvironment().Allocate(
-                static_cast<u32>(sizeof(GenericRwacContentSlot)), 4,
-                "SlotImplementation");
-            CGS_ASSERT(lpMemory != 0, "lpvMem");
-            return lpMemory ? ::new (lpMemory) GenericRwacContentSlot() : 0;
-        }
-    };
-
-    const GenericRwacContentSlotFactory sGenericRwacContentSlotFactory;
+    // DWARF cpp:74 (ARTIST 0x82C65750 -> 0x82F2FA28).
+    const SlotFactory<GenericRwacContentSlot> sGenericRwacContentSlotSlotFactory(GenericRwacContentSlot::SK_SLOT_CLASSNAME);
 }
 
 GenericRwacWaveContent::GenericRwacWaveContent(Factory& arFactory,

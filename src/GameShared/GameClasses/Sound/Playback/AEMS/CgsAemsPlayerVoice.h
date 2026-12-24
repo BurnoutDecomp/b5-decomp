@@ -61,7 +61,7 @@ struct AemsPlayerVoice : public PlayerVoice, public GenericRwacVoice
     // pointer downcast of the voice's Factory (`addi -4`, Play 0x826DAECC, Stop 0x826DAF40).
     AemsFactory& GetAemsFactory()
     {
-        return *static_cast<AemsFactory*>(const_cast<Factory*>(&GetFactory()));
+        return static_cast<AemsFactory&>(GetFactory());
     }
 
 private:

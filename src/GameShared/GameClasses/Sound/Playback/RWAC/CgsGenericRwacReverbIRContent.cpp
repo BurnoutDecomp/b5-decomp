@@ -1,4 +1,9 @@
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacContent.h"
+#include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"
+#include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacSubmixVoice.h"
+#include "GameShared/GameClasses/Sound/Playback/CgsFactory.h"   // Factory::GetEnvironment (SlotFactory<T>)
+
+#include <new>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX @ 0x826D7EE0
 //   (CgsSound::Playback::GenericRwacReverbIRContent::`scalar deleting destructor')
@@ -22,6 +27,13 @@ namespace CgsSound
 {
 namespace Playback
 {
+    // DWARF cpp:41 (ARTIST 0x82C65658 -> .bss 0x830082FC, then the factory's 0x82C65688, which links it into ISlotFactory::spHead).
+    const Name GenericRwacReverbIRSlot::SK_SLOT_CLASSNAME("~GenericRwacReverbIRSlot~");
+    namespace
+    {
+        const SlotFactory<GenericRwacReverbIRSlot> sGenericRwacReverbIRSlotSlotFactory(GenericRwacReverbIRSlot::SK_SLOT_CLASSNAME);
+    }
+
     const Name GenericRwacReverbIRContent::SK_REVERB_IR_DATA_CONTENT_TYPE(
         "~GenericRwacReverbIRContent::SK_REVERB_IR_DATA_CONTENT_TYPE~");
 
@@ -51,6 +63,33 @@ namespace Playback
     void* GenericRwacReverbIRContent::DoGetData()
     {
         return mLoader.GetData();
+    }
+
+    // DWARF cpp:75, ARTIST 0x826C1C00: once the content is attached, post the reverb plug-in's apply event with the loaded file.
+    void GenericRwacReverbIRSlot::DoPostAttach(const Slot& lSlot, Voice& lVoice, Content& lContent)
+    {
+        GenericRwacSubmixVoice& lRwacVoice = static_cast<GenericRwacSubmixVoice&>(lVoice);
+        GenericRwacReverbIRContent& lReverbIRContent = static_cast<GenericRwacReverbIRContent&>(lContent);
+
+        rw::audio::core::ReverbIR1::ReverbParams lReverbParams;
+        lReverbParams.pReverbIRFile = lReverbIRContent.GetData(E_CONTENT_STATE_LOADED);
+
+        RwacCommandPluginEvent lReverbCommand(lRwacVoice.GetPlugin(lSlot.GetPluginOffset()),
+                                              rw::audio::core::ReverbIR1::EVENT_APPLYREVERB,
+                                              RwacCommandPluginEvent::E_HAS_PARAMETERS);
+        RwacCommandApplyReverbIRFile lReverbParameters(lReverbParams);
+        lRwacVoice.GetRwacFactory().GetCommandQueue() << lReverbCommand << lReverbParameters;
+    }
+
+    // DWARF cpp:101, ARTIST 0x826C1D08: the content is about to leave the slot, so the reverb plug-in is told to stop.
+    void GenericRwacReverbIRSlot::DoPreDetach(const Slot& lSlot, Voice& lVoice, Content& /*lContent*/)
+    {
+        GenericRwacSubmixVoice& lRwacVoice = static_cast<GenericRwacSubmixVoice&>(lVoice);
+
+        RwacCommandPluginEvent lReverbCommand(lRwacVoice.GetPlugin(lSlot.GetPluginOffset()),
+                                              rw::audio::core::ReverbIR1::EVENT_STOPREVERB,
+                                              RwacCommandPluginEvent::E_NO_PARAMETERS);
+        lRwacVoice.GetRwacFactory().GetCommandQueue() << lReverbCommand;
     }
 }
 }

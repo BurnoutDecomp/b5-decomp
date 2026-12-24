@@ -904,22 +904,8 @@ const Name GinsuSlot::SK_SLOT_CLASSNAME("~GinsuSlot~");
 
 namespace
 {
-class GinsuSlotFactory : public ISlotFactory
-{
-public:
-    GinsuSlotFactory() : ISlotFactory(GinsuSlot::SK_SLOT_CLASSNAME) {}
-
-    virtual ISlotImplementation* DoCreateSlot(Voice& arVoice) const
-    {
-        Factory& lrFactory = const_cast<Factory&>(arVoice.GetFactory());
-        void* lpMemory = lrFactory.GetEnvironment().Allocate(
-            static_cast<u32>(sizeof(GinsuSlot)), 4, "SlotImplementation");
-        CGS_ASSERT(lpMemory != 0, "lpvMem");
-        return lpMemory ? ::new (lpMemory) GinsuSlot() : 0;
-    }
-};
-
-const GinsuSlotFactory sGinsuSlotFactory;
+// DWARF CgsGinsuSlot.cpp (ARTIST 0x82C65B20 -> 0x82F2FA54).
+const SlotFactory<GinsuSlot> sGinsuSlotSlotFactory(GinsuSlot::SK_SLOT_CLASSNAME);
 }
 
 // DecFIGS GinsuSlot::DoPlay @0x8FF4C4, cross-checked against ARTIST's

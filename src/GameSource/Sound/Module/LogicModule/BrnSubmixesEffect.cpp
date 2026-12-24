@@ -1,5 +1,6 @@
 #include "GameSource/Sound/Module/LogicModule/BrnSubmixesEffect.h"
 #include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"   // CgsSound::Io::MessageHeader
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"                 // State::GetStateManager()
 #include "GameShared/GameClasses/Sound/Logic/CgsVoice.h"                 // CgsSound::Logic::Voice
@@ -135,46 +136,8 @@ f32 KF_GLOBAL_GAIN_ARRAY_CENTRE_SURROUND        =     1.3f;  // 0x82F2CEC0
 static const f32 KF_COLLISION_FILTER_MAX_CUTOFF    = 24900.0f;     // .rdata 0x820B4150
 static const f32 KF_COLLISION_FILTER_BYPASS_CUTOFF = 96000.0f;     // .rdata 0x820AA8F0
 
-// =============================================================================
-// The auto-generated voice-spec name tables. On the X360 these are dynamically
-// initialised .data arrays, each filled by a CRT initialiser that calls
-// CgsSound::Playback::Name::MakeHash(<string literal>) @0x82689A50:
-//   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames
-//       @0x83005F50, Name[12], CRT @0x82C63CF8
-//   BrnSound::ParameterIndexes::CollisionSubmixVoiceSpec::
-//       gaCollisionSubmixVoiceSpecParameterNames @0x83008158, Name[1], CRT @0x82C63CB8
-//   BrnSound::SendIndexes::CollisionSubmixVoiceSpec::
-//       gaCollisionSubmixVoiceSpecSendNames      @0x8300817C, Name[2], CRT @0x82C635F8
-//   BrnSound::SendIndexes::SubmixVoiceSpec::
-//       gaSubmixVoiceSpecSendNames               @0x83006000, Name[2], CRT @0x82C63698
-// ⭐ NOTHING HERE IS A MAGIC NUMBER. The console stores no constant -- it hashes string
-// literals at static-init time, so this tree hashes the SAME literals the same way. The
-// literals are the CRT initialisers' own string operands, recovered with
-// tools/re/findinit.py; the array cardinalities match the initialisers store-for-store.
-// The master voice's names are the autogen array gaMasterVoiceSpecParameterNames (BrnAutoGen
-// DefaultEntitesParameterIndexes.h); the three file-local tables below still await theirs.
-//
-// [FLAG] THE SYMBOLIC INDEX NAMES ARE NOT RECOVERED. The console writes
-// `using namespace ParameterIndexes;` (BrnSubmixesEffect.cpp:102) and indexes each array
-// with an enumerator. dwarfdump renders those namespaces EMPTY and the enumerators are
-// compile-time constants folded into the immediates, so they exist nowhere in the image.
-// The NUMBERS below are exact and proven (the literal index equals the array index at all
-// 14 call sites); only the symbolic spelling is missing.
-// =============================================================================
-static const u32 KU_COLLISION_SUBMIX_PARAMETERS[1] =               // @0x83008158
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("CutoffFreq")),         // [0]
-};
-static const u32 KU_COLLISION_SUBMIX_SENDS[2] =                    // @0x8300817C
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01")),             // [0]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("ReverbSend")),         // [1] @0x83008180
-};
-static const u32 KU_SUBMIX_VOICE_SENDS[2] =                        // @0x83006000
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01")),             // [0]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("ReverbSend")),         // [1] @0x83006004
-};
+// The voice-spec name tables are BrnAutoGenDefaultEntites{Parameter,Send}Indexes.h's (ARTIST 0x83005F50, 0x83008158,
+// 0x8300817C, 0x83006000). The original indexes them with enumerators of those namespaces, which no build names.
 
 // -----------------------------------------------------------------------------
 // SubmixesEffect::Attach  @ 0x826D2DA8   (DWARF BrnSubmixesEffect.cpp:100)
@@ -282,7 +245,7 @@ void SubmixesEffect::ProcessUpdate()
 
     // 826D2F84  lwz r9, 4(0x8300817C) == gaCollisionSubmixVoiceSpecSendNames[1]
     // 826D2F78  li r4, 1 ; 826D2F90  bl 0x826942C0
-    lrCollisionSubmix.SetGain(1, lfCollisionReverbSend, &KU_COLLISION_SUBMIX_SENDS[1]);
+    lrCollisionSubmix.SetGain(1, lfCollisionReverbSend, BrnSound::SendIndexes::CollisionSubmixVoiceSpec::gaCollisionSubmixVoiceSpecSendNames[1]);
 
     // 826D2F98..FA4 -- a SECOND cutoff clamp, on top of the one inside the getter:
     //   lfs f0, flt_820B4150 (24900.0f) ; fcmpu f31, f0 ; ble ; fmr f31, f26 (96000.0f)
@@ -294,10 +257,10 @@ void SubmixesEffect::ProcessUpdate()
     // no "liParameterIndex >= 0" assert in this copy because the index is the literal 0
     // and `0 >= 0` folded away.
     lrCollisionSubmix.SetParameter(0, lfCollisionFilterCutOff,
-                                   &KU_COLLISION_SUBMIX_PARAMETERS[0]);
+                                   BrnSound::ParameterIndexes::CollisionSubmixVoiceSpec::gaCollisionSubmixVoiceSpecParameterNames[0]);
 
     // 826D3038  lwz r11, 4(0x83006000) == gaSubmixVoiceSpecSendNames[1]
-    lrPassbySubmix.SetGain(1, lfPassbyReverbSend, &KU_SUBMIX_VOICE_SENDS[1]);
+    lrPassbySubmix.SetGain(1, lfPassbyReverbSend, BrnSound::SendIndexes::SubmixVoiceSpec::gaSubmixVoiceSpecSendNames[1]);
 
     // 826D3044  lbz r11, 0x39(r30) -> primary +0x3D  mbHoldVolumes
     if (!mbHoldVolumes)

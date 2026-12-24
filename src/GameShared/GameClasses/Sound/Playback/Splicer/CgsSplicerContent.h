@@ -34,6 +34,8 @@ namespace Playback
 
 struct SplicerContent : public Content
 {
+    static const Name SK_CONTENT_CLASS;    // DWARF CgsSplicerContent.cpp:33
+
     // DWARF CgsSplicerContent.cpp:36. The content type the SplicerFactory accepts
     // (0x830082D8, Name::MakeHash("~SplicerContent::SK_CONTENT_TYPE~") at 0x82C65A58).
     static const Name SK_CONTENT_TYPE;
@@ -81,6 +83,8 @@ private:
 
 struct SplicerContentSlot : public ISlotImplementation
 {
+    static const Name SK_SLOT_CLASSNAME;    // DWARF cpp:40
+
     // own TU @ 0x826FA... (CgsSplicerContent.cpp:101 DWARF) -- declared only.
     virtual bool DoPlay(const Slot& aSlot, PlayerVoice& aVoice, Content& aContent, u32 au32Param);
     // this TU @ 0x826FA7E8.

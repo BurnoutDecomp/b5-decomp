@@ -2,6 +2,8 @@
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
 #include "GameSource/Sound/Vehicles/BrnVehicleContentNames.h"   // K_SKIDS_CONTENT_NAME
 #include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"   // K_ReverbSendName
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
 #include "GameSource/Sound/Vehicles/BrnVehicleState.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
@@ -63,23 +65,6 @@ f32 KF_SMALL_SKID_INTENSITY = 1024.0f;
 f32 KF_SMALL_SKID_DURATION  = 1000.0f;
 f32 KF_LARGE_SKID_INTENSITY = 1024.0f;
 f32 KF_LARGE_SKID_DURATION  = 1500.0f;  // 0x82F2CDEC
-
-namespace
-{
-const u32 KAU_AI_SKID_PARAMETERS[5] =
-{
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_pitch" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_volume" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_azimuth" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_drift" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_size" ) ),
-};
-const u32 KAU_AI_SKID_SENDS[2] =
-{
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "Send01" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "ReverbSend" ) ),
-};
-} // namespace
 
 // @ 0x826D0780: the BrnEffectObject base construction (inlined), mpPhysicsControl = 0, the PathLine<2>
 // constructor (ClearStages call, then the completed flag), VoiceWrapper::VoiceWrapper on mSkidsVoice, and
@@ -266,24 +251,21 @@ void AISkidEffect::UpdateParams( f32 lf32TimeStep )
 void AISkidEffect::ProcessUpdate()
 {
     mSkidsVoice.Update();
-    const s32 liStage = mSkidsVoice.GetState();
-    if ( liStage == 7 || liStage == 0 )
+
+    if ( !mSkidsVoice.IsAlive() )
         return;
 
-    const f32 lfVolume  = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
-    const f32 lfPitch   = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_PITCH );
-    const f32 lfAzimuth = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_AZIM );
-    const f32 lfReverb  = GetRWACMixerOutputValue( 4, Nicotine::DMixIO::DMX_VOL );
+    const f32 lfSkidVolume  = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
+    const f32 lfSkidPitch   = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_PITCH );
+    const f32 lfSkidAzimuth = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_AZIM );
+    const f32 lfSkidReverb  = GetRWACMixerOutputValue( 4, Nicotine::DMixIO::DMX_VOL );
 
-    if ( mSkidsVoice.HasLiveVoice() )
-    {
-        mSkidsVoice.SetParameter( 0, lfPitch,       &KAU_AI_SKID_PARAMETERS[0] );
-        mSkidsVoice.SetParameter( 1, lfVolume,      &KAU_AI_SKID_PARAMETERS[1] );
-        mSkidsVoice.SetParameter( 2, lfAzimuth,     &KAU_AI_SKID_PARAMETERS[2] );
-        mSkidsVoice.SetParameter( 3, mfDriftFactor, &KAU_AI_SKID_PARAMETERS[3] );
-        mSkidsVoice.SetGain( 0, 4.0f,     &KAU_AI_SKID_SENDS[0] );
-        mSkidsVoice.SetGain( 1, lfReverb, &KAU_AI_SKID_SENDS[1] );
-    }
+    mSkidsVoice.SetParameter( 0, lfSkidPitch,   BrnSound::ParameterIndexes::AEMS_Skids_Traffic::gaAEMS_Skids_TrafficParameterNames[0] );
+    mSkidsVoice.SetParameter( 1, lfSkidVolume,  BrnSound::ParameterIndexes::AEMS_Skids_Traffic::gaAEMS_Skids_TrafficParameterNames[1] );
+    mSkidsVoice.SetParameter( 2, lfSkidAzimuth, BrnSound::ParameterIndexes::AEMS_Skids_Traffic::gaAEMS_Skids_TrafficParameterNames[2] );
+    mSkidsVoice.SetParameter( 3, mfDriftFactor, BrnSound::ParameterIndexes::AEMS_Skids_Traffic::gaAEMS_Skids_TrafficParameterNames[3] );
+    mSkidsVoice.SetGain( 0, 4.0f /* 0x82004EF4 */, BrnSound::SendIndexes::AEMS_Skids_Traffic::gaAEMS_Skids_TrafficSendNames[0] );
+    mSkidsVoice.SetGain( 1, lfSkidReverb, BrnSound::SendIndexes::AEMS_Skids_Traffic::gaAEMS_Skids_TrafficSendNames[1] );
 }
 
 // @ 0x826F4E98: the four-stage detach switch (0/1: Release; 2; 3: BrnEffectObject::

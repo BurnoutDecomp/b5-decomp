@@ -3,6 +3,8 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
@@ -21,23 +23,6 @@ namespace Vehicles
 {
 namespace Engines
 {
-
-namespace
-{
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found (per-effect AEMS parameter names).
-// The names are Name objects ARTIST copies into a stack slot per call (VoiceWrapper::SetParameter / SetGain take the Name by
-// value, DWARF CgsVoice.h:871 / :859), as in TurboEffect.
-CgsSound::Playback::Name KAU_WHINE_PARAMETERS[5] =
-{
-    CgsSound::Playback::Name("AEMS_spoolFrequency"),
-    CgsSound::Playback::Name("AEMS_pitch"),
-    CgsSound::Playback::Name("AEMS_azimuth"),
-    CgsSound::Playback::Name("AEMS_spoolVolume"),
-    CgsSound::Playback::Name("AEMS_startSpool"),
-};
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; the whine voice's own send name (ARTIST 0x8300835C).
-CgsSound::Playback::Name KU_WHINE_SEND = CgsSound::Playback::Name("Send01");
-}
 
 WhineEffect::WhineEffect()
     : BrnSound::Logic::BrnEffectObject()
@@ -158,11 +143,11 @@ void WhineEffect::ProcessUpdate()
     if (!IsEnabled())
         return;
 
-    mWhineVoice.SetParameter(3, mfWhineVolume * GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL), KAU_WHINE_PARAMETERS[3]);
-    mWhineVoice.SetParameter(2, GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM), KAU_WHINE_PARAMETERS[2]);
-    mWhineVoice.SetParameter(1, GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH), KAU_WHINE_PARAMETERS[1]);
-    mWhineVoice.SetGain(0, 1.0f, KU_WHINE_SEND);
-    mWhineVoice.SetParameter(4, 1.0f, KAU_WHINE_PARAMETERS[4]);
+    mWhineVoice.SetParameter(3, mfWhineVolume * GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL), BrnSound::ParameterIndexes::AEMS_GearWhineClass::gaAEMS_GearWhineClassParameterNames[3]);
+    mWhineVoice.SetParameter(2, GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM), BrnSound::ParameterIndexes::AEMS_GearWhineClass::gaAEMS_GearWhineClassParameterNames[2]);
+    mWhineVoice.SetParameter(1, GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH), BrnSound::ParameterIndexes::AEMS_GearWhineClass::gaAEMS_GearWhineClassParameterNames[1]);
+    mWhineVoice.SetGain(0, 1.0f, BrnSound::SendIndexes::AEMS_GearWhineClass::gaAEMS_GearWhineClassSendNames[0]);
+    mWhineVoice.SetParameter(4, 1.0f, BrnSound::ParameterIndexes::AEMS_GearWhineClass::gaAEMS_GearWhineClassParameterNames[4]);
 
     // DWARF BrnWhineEffect.cpp:323 `const float32_t KF_MAX_SPEED`, :324 `float32_t lfWhineFreq`, call list rw::math::fpu::Min<float>.
     // ARTIST 0x826B535C..0x826B539C: the physics speed (+0x128) times the folded reciprocal of KF_MAX_SPEED (0x8202616C, 1/180),
@@ -171,7 +156,7 @@ void WhineEffect::ProcessUpdate()
     const f32 KF_MAX_SPEED = 180.0f;
     f32 lfWhineFreq = mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent() / KF_MAX_SPEED;
     lfWhineFreq = rw::math::fpu::Min(lfWhineFreq, 1.0f);
-    mWhineVoice.SetParameter(0, lfWhineFreq * 32767.0f /* ARTIST 0x820AD310 */, KAU_WHINE_PARAMETERS[0]);
+    mWhineVoice.SetParameter(0, lfWhineFreq * 32767.0f /* ARTIST 0x820AD310 */, BrnSound::ParameterIndexes::AEMS_GearWhineClass::gaAEMS_GearWhineClassParameterNames[0]);
 }
 
 bool WhineEffect::Detach()

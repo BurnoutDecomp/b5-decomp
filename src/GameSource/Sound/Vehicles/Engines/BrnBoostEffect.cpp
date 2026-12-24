@@ -11,6 +11,8 @@
 #include "GameSource/Sound/Streaming/BrnStreamingStateManager.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnEnginesNames.h"   // Engines::K_DefaultSendName
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
 #include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // MusicVoiceSpec parameter names (UpdateVoiceParams)
 #include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"        // MusicVoiceSpec send names (UpdateVoiceParams)
 #include "GameSource/Sound/Vehicles/Environment/BrnSpeedStreamControl.h"
@@ -34,27 +36,6 @@ namespace Engines
 {
 
 s32 KI_DEBUG_SPEW_BOOST_INFO = 0; // dword_82FFB8A4; ARTIST bool-tag alias
-
-namespace
-{
-const u32 KU_AEMS_PARAMETERS[12] =
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_velocity")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_start_stage_2")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_control")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_stop_boost")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_boost_remaining")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_car_speed")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_volume")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_time_since_last_boostin")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_time_since_last_boostout")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_time_boosting")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_is_boost_blue")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_skid_intensity")),
-};
-const u32 KU_SEND01 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-const u32 KU_REVERB_SEND = static_cast<u32>(CgsSound::Playback::Name::MakeHash("ReverbSend"));
-}
 
 BoostEffect::BoostEffect()
     : BrnSound::Logic::BrnEffectObject()
@@ -275,20 +256,21 @@ void BoostEffect::ProcessUpdate()
 
 void BoostEffect::UpdateAemsBoostParameters()
 {
-    mBoostVoice.SetParameter(0, mfParam_AEMS_velocity, &KU_AEMS_PARAMETERS[0]);
-    mBoostVoice.SetParameter(1, mfParam_AEMS_start_stage_2, &KU_AEMS_PARAMETERS[1]);
-    mBoostVoice.SetParameter(4, mfParam_AEMS_boost_remaining, &KU_AEMS_PARAMETERS[4]);
-    mBoostVoice.SetParameter(5, mfParam_AEMS_car_speed, &KU_AEMS_PARAMETERS[5]);
-    mBoostVoice.SetParameter(6, mfParam_AEMS_volume, &KU_AEMS_PARAMETERS[6]);
-    mBoostVoice.SetParameter(2, mfParam_AEMS_control, &KU_AEMS_PARAMETERS[2]);
-    mBoostVoice.SetParameter(7, mfParam_AEMS_time_since_last_boostin, &KU_AEMS_PARAMETERS[7]);
-    mBoostVoice.SetParameter(8, mfParam_AEMS_time_since_last_boostout, &KU_AEMS_PARAMETERS[8]);
-    mBoostVoice.SetParameter(9, mfParam_AEMS_time_boosting, &KU_AEMS_PARAMETERS[9]);
-    mBoostVoice.SetParameter(10, mfParam_AEMS_is_boost_blue, &KU_AEMS_PARAMETERS[10]);
-    mBoostVoice.SetParameter(11, mfParam_AEMS_skid_intensity, &KU_AEMS_PARAMETERS[11]);
-    mBoostVoice.SetGain(1, GetMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL) / 32767.0f,
-                        &KU_REVERB_SEND);
-    mBoostVoice.SetGain(0, 3.0f, &KU_SEND01);
+    const f32 lfReverbSend = GetRWACMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL);    // DWARF cpp:403
+
+    mBoostVoice.SetParameter(0, mfParam_AEMS_velocity, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[0]);
+    mBoostVoice.SetParameter(1, mfParam_AEMS_start_stage_2, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[1]);
+    mBoostVoice.SetParameter(4, mfParam_AEMS_boost_remaining, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[4]);
+    mBoostVoice.SetParameter(5, mfParam_AEMS_car_speed, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[5]);
+    mBoostVoice.SetParameter(6, mfParam_AEMS_volume, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[6]);
+    mBoostVoice.SetParameter(2, mfParam_AEMS_control, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[2]);
+    mBoostVoice.SetParameter(7, mfParam_AEMS_time_since_last_boostin, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[7]);
+    mBoostVoice.SetParameter(8, mfParam_AEMS_time_since_last_boostout, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[8]);
+    mBoostVoice.SetParameter(9, mfParam_AEMS_time_boosting, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[9]);
+    mBoostVoice.SetParameter(10, mfParam_AEMS_is_boost_blue, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[10]);
+    mBoostVoice.SetParameter(11, mfParam_AEMS_skid_intensity, BrnSound::ParameterIndexes::AEMS_Class::gaAEMS_ClassParameterNames[11]);
+    mBoostVoice.SetGain(1, lfReverbSend, BrnSound::SendIndexes::AEMS_Class::gaAEMS_ClassSendNames[1]);
+    mBoostVoice.SetGain(0, 3.0f /* 0x82004270 */, BrnSound::SendIndexes::AEMS_Class::gaAEMS_ClassSendNames[0]);
 }
 
 void BoostEffect::OnPostInit(CgsSound::Logic::VoiceWrapper&)
@@ -336,7 +318,7 @@ void BoostEffect::UpdateBoostStream()
             mParams.mSlotName = static_cast<u32>(
                 CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
             mParams.mContentSpecName = static_cast<u32>(K_BOOST_URBAN.GetValue());
-            mParams.mSendName = KU_SEND01;
+            mParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());   // 0x8300A6E4 (0x8269A3FC)
             mParams.miSendIndex = 0;
             mParams.mSubMixVoiceID = 1;
 

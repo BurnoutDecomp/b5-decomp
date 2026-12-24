@@ -35,28 +35,24 @@ IEntityFixer::IEntityFixer()
     spHead = this;
 }
 
-// CgsDataStructures.cpp:40-48. The concrete fixer instances are deliberately
-// process-lifetime objects; their base constructors populate spHead.
-namespace
-{
-    const EntityFixer<ContentClass>    sContentClassFixer;
-    const EntityFixer<ContentType>     sContentTypeFixer;
-    const EntityFixer<ParameterSchema> sParameterSchemaFixer;
-    const EntityFixer<SlotSchema>      sSlotSchemaFixer;
-    const EntityFixer<FeatureSchema>   sFeatureSchemaFixer;
-    const EntityFixer<VoiceSchema>     sVoiceSchemaFixer;
-    const EntityFixer<VoiceSpec>       sVoiceSpecFixer;
-    const EntityFixer<ContentSpec>     sContentSpecFixer;
-}
-
+// DWARF cpp:41..:48. Each class's type name is followed by its fixer, whose base constructor links it into spHead
+// (ARTIST slots 0x82CD218C..0x82CD21C8 alternate the two).
 const Name ContentClass::SK_TYPE_NAME("~ContentClass~");
+namespace { const EntityFixer<ContentClass> sContentClassFixer; }
 const Name ContentType::SK_TYPE_NAME("~ContentType~");
+namespace { const EntityFixer<ContentType> sContentTypeFixer; }
 const Name ParameterSchema::SK_TYPE_NAME("~ParameterSchema~");
+namespace { const EntityFixer<ParameterSchema> sParameterSchemaFixer; }
 const Name SlotSchema::SK_TYPE_NAME("~SlotSchema~");
+namespace { const EntityFixer<SlotSchema> sSlotSchemaFixer; }
 const Name FeatureSchema::SK_TYPE_NAME("~FeatureSchema~");
+namespace { const EntityFixer<FeatureSchema> sFeatureSchemaFixer; }
 const Name VoiceSchema::SK_TYPE_NAME("~VoiceSchema~");
+namespace { const EntityFixer<VoiceSchema> sVoiceSchemaFixer; }
 const Name VoiceSpec::SK_TYPE_NAME("~VoiceSpec~");
+namespace { const EntityFixer<VoiceSpec> sVoiceSpecFixer; }
 const Name ContentSpec::SK_TYPE_NAME("~ContentSpec~");
+namespace { const EntityFixer<ContentSpec> sContentSpecFixer; }
 
 // IEntityFixer::GetFixer @ 0x826809B0
 //

@@ -140,6 +140,16 @@ namespace Playback
         ContentLoader<CgsResource::AlignedBinaryFileResource> mLoader; // :64  (object +0x20)
     };
 
+    // DWARF CgsGenericRwacReverbIRContent.h:69: the slot a submix voice mounts a reverb impulse response in. ARTIST vtable
+    // 0x820B0830: DoPlay / DoStop / DoUpdatePlaying are the base defaults.
+    struct GenericRwacReverbIRSlot : public ISlotImplementation
+    {
+        static const Name SK_SLOT_CLASSNAME;    // DWARF cpp:41
+
+        virtual void DoPostAttach(const Slot& lSlot, Voice& lVoice, Content& lContent);    // DWARF cpp:75
+        virtual void DoPreDetach(const Slot& lSlot, Voice& lVoice, Content& lContent);     // DWARF cpp:101
+    };
+
     // CgsGenericRwacWaveContent.h:41 (DWARF):
     //   GenericRwacWaveContent : public Content, member
     //   ContentLoader<CgsResource::BinaryFileResource> mLoader (:70).

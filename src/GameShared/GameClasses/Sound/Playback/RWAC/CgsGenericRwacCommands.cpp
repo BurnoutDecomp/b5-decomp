@@ -174,7 +174,7 @@ RwacCommandApplyReverbIRFile::RwacCommandApplyReverbIRFile(
         u32 luCommandCount, const RwacCommandApplyReverbIRFile& arSource)
     : RwacCommand(arSource.muCommandType)
 {
-    maOperand     = arSource.maOperand;     // stw r11,4(this)
+    mpvReverbIRFile = arSource.mpvReverbIRFile;     // stw r11,4(this)
 
     CGS_ASSERT_AT(luCommandCount == 2u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",

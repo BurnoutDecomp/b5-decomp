@@ -23,6 +23,12 @@ namespace CgsSound
 namespace Playback
 {
 
+// DWARF cpp:46 / :48 / :50 / :52 (ARTIST 0x82C65968..0x82C659F8 -> .bss 0x82FFBD8C, 0x830082D0, 0x83008090, 0x82FFBD80).
+const Name SplicerPlayerVoice::SK_PLAYER_FEATURE("~SplicerPlayerVoice::Feature~");
+const Name SplicerPlayerVoice::SK_PITCH_PARAMETER("~SplicerPlayerVoice::Pitch~");
+const Name SplicerPlayerVoice::SK_AZIMUTH_PARAMETER("~SplicerPlayerVoice::Azimuth~");
+const Name SplicerPlayerVoice::SK_SPREAD_PARAMETER("~SplicerPlayerVoice::Spread~");
+
 // @ 0x826AFC48. Client allocation size (asm-exact):
 //   oc  = GetOutputParameterCount; pc = GetParameterCount; sendCount = GetSendCount;
 //   ipc = pc - oc; sc = GetSlotCount;

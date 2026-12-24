@@ -279,7 +279,7 @@ void Slot::Release(Voice& arVoice)
     Detach(arVoice);
     CGS_ASSERT_AT(mpImpl, "mpImpl",
         "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsVoice.cpp", 75);
-    Factory& lrFactory = const_cast<Factory&>(arVoice.GetFactory());
+    Factory& lrFactory = arVoice.GetFactory();
     lrFactory.GetEnvironment().Free(mpImpl);
 }
 
@@ -533,10 +533,10 @@ Voice::~Voice()
 // environment allocator as a one-lane Resource.
 void Voice::DoDispose()
 {
-    Factory& lrFactory = const_cast<Factory&>(mFactory);
+    Factory& lFactory = mFactory;
     this->~Voice();
 
-    lrFactory.GetEnvironment().Free(this);
+    lFactory.GetEnvironment().Free(this);
 }
 
 } // namespace Playback

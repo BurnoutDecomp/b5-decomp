@@ -36,6 +36,14 @@ namespace Traffic
 
 s32 KI_SPEW_TRAFFIC_MANAGEMENT = 0; // ARTIST dword_82FFB84C
 
+// The direct class-static descriptor and typed registrar reproduce ARTIST's data
+// object and CRT thunk 0x82C61E08 (slot 0x82CD1E4C, ahead of K_TRAFFIC_IGNORE_HEIGHT).
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> TrafficStateManager::sTypeInfo(
+    3,
+    "TrafficStateManager",
+    &CgsSound::Logic::StateManager::sTypeInfo,
+    &TrafficStateManager::CreateObject);
+
 // DWARF BrnTrafficStateManager.cpp:34. An entity more than this far above or below the camera microphone is not
 // attached. ARTIST .bss 0x83006090, filled by the CRT thunk 0x82C61E18 from the float 99.0 at 0x820AFF04.
 static VecFloat K_TRAFFIC_IGNORE_HEIGHT = VecFloat( 99.0f );   // DWARF :34 has no DW_AT_external (dossier: static)
@@ -76,14 +84,6 @@ CgsSound::Logic::StateManager* TrafficStateManager::CreateObject(u32 luType)
     else
         return new (sTypeInfo.typeName, true) TrafficStateManager();
 }
-
-// The direct class-static descriptor and typed registrar reproduce ARTIST's data
-// object and CRT thunk 0x82C61E08.
-CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager> TrafficStateManager::sTypeInfo(
-    3,
-    "TrafficStateManager",
-    &CgsSound::Logic::StateManager::sTypeInfo,
-    &TrafficStateManager::CreateObject);
 
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::StateManager>* TrafficStateManager::GetStaticTypeInfo()
 {

@@ -73,11 +73,11 @@ static VecFloat KF_BODYPART_MASS_THRESHOLD(10.0f);              // 0x83008340, f
 static VecFloat KF_MAX_IMPULSE(3.0f);                           // 0x82FFBF60, from 0x82004270
 static VecFloat KF_CULLAGAINSTPLAYING_IMPULSE(0.1f);            // 0x830082E0, from 0x820ABB14
 
-f32 KF_FASTEST_COLLISION = 200.0f;   // 0x82F2CEF8
-f32 KF_BIGGEST_THING_MASS = 1600.0f; // 0x82F2CEFC
+static f32 KF_FASTEST_COLLISION = 200.0f;   // 0x82F2CEF8
+static f32 KF_BIGGEST_THING_MASS = 1600.0f; // 0x82F2CEFC
 // ARTIST CRT 0x82C63230..48 computes this ONCE; editing either menu operand
 // later does not recompute the derived value read by every contact builder.
-f32 KF_BIGGEST_COLLISION_IN_SECOND = KF_BIGGEST_THING_MASS * KF_FASTEST_COLLISION; // 0x830083E0
+static f32 KF_BIGGEST_COLLISION_IN_SECOND = KF_FASTEST_COLLISION * KF_BIGGEST_THING_MASS; // 0x830083E0
 
 // DWARF cpp:77 -- a history scrape not refreshed for this long is dropped (CRT 0x82C63250 from 0x82004744).
 VecFloat KF_SCRAPE_IDLE_TIME(0.2f);                      // 0x82FFBF40

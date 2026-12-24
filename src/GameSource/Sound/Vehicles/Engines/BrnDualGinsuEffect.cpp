@@ -72,22 +72,8 @@ f32 KF_HARDCODE_RPM = 0.0f;                     // flt_82FFB8A0
 
 // DWARF BrnDualGinsuEffect.cpp:71..:107 (no `extern`: internal linkage): the file's `const Name` objects, built by the TU's
 // dynamic initialisers in this order (ARTIST 0x82C61F78..0x82C62398); each is read from its .bss slot (UpdateParams
-// 0x826B3808: `lis r11, -0x7d00; lwz r11, -0x4228(r11)`). K_DefaultSendName (:70) is BrnEnginesNames.h's shared object. The
+// 0x826B3808: `lis r11, -0x7d00; lwz r11, -0x4228(r11)`). K_DefaultSendName..K_REVERSE_WHINE_NAME (:70..:88) are BrnEnginesNames.h's shared objects. The
 // strings are the image's own (0x82C6xxxx initialisers' MakeHash arguments); addresses are the objects' ARTIST slots.
-static const CgsSound::Playback::Name K_GinsuSlotName("GinsuSlot");                 // 0x830060C4
-static const CgsSound::Playback::Name K_PanningAngle("PanningAngle");               // 0x8300A6F0
-static const CgsSound::Playback::Name K_PanningDistance("PanningDistance");         // 0x82FFBDD8
-static const CgsSound::Playback::Name K_PanningSize("PanningSize");                 // 0x83006020
-static const CgsSound::Playback::Name K_PanningTwist("PanningTwist");               // 0x830083FC
-static const CgsSound::Playback::Name K_PanningCentreLevel("PanningCentreLevel");   // 0x83008384
-static const CgsSound::Playback::Name K_PanningMainLevel("PanningMainLevel");       // 0x83005F20
-static const CgsSound::Playback::Name K_PanningLfeLevel("PanningLfeLevel");         // 0x83005FB8
-static const CgsSound::Playback::Name K_SimplePanningAzimuth("SimplePanningAzimuth");         // 0x83008188
-static const CgsSound::Playback::Name K_SimplePanningRadius("SimplePanningRadius");           // 0x83005F2C
-static const CgsSound::Playback::Name K_SimplePanningCentreLevel("SimplePanningCentreLevel"); // 0x8300602C
-static const CgsSound::Playback::Name K_SimplePanningMainLevel("SimplePanningMainLevel");     // 0x82FFDF18
-static const CgsSound::Playback::Name K_SimplePanningLfeLevel("SimplePanningLfeLevel");       // 0x83008338
-// K_REVERSE_WHINE_NAME (:88, 0x830083F0) is BrnEnginesNames.h's shared object.
 static const CgsSound::Playback::Name K_CutoffFreq("CutoffFreq");                   // 0x8300815C
 static const CgsSound::Playback::Name K_LoopSendName("Send01");                     // 0x83005FD0
 static const CgsSound::Playback::Name K_ReverbSendName("ReverbSend");               // 0x83008174

@@ -25,14 +25,14 @@ namespace CgsSound
 namespace Playback
 {
 #define CGS_ARTIST_CGSSPLICERFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/CgsSplicerFactory.h"
-// DWARF CgsSplicerContent.cpp:36 (string 0x820BA1A0).
+// DWARF cpp:33 / :36 / :40 (ARTIST 0x82C65A28, 0x82C65A58, 0x82C65A88 and the factory's 0x82C65AB8 -> 0x82F2FA48).
+const Name SplicerContent::SK_CONTENT_CLASS("~SplicerContent::SK_CONTENT_CLASS~");
 const Name SplicerContent::SK_CONTENT_TYPE("~SplicerContent::SK_CONTENT_TYPE~");
-
-// ARTIST startup thunks 0x82C65998, 0x82C659C8 and 0x82C659F8 hash the
-// parameter names shared by DoPlay and DoUpdatePlaying.
-static const Name skSplicerPitch("~SplicerPlayerVoice::Pitch~");     // 0x830082D0
-static const Name skSplicerAzimuth("~SplicerPlayerVoice::Azimuth~"); // 0x83008090
-static const Name skSplicerSpread("~SplicerPlayerVoice::Spread~");   // 0x82FFBD80
+const Name SplicerContentSlot::SK_SLOT_CLASSNAME("~SplicerContentSlot~");
+namespace
+{
+    const SlotFactory<SplicerContentSlot> sSplicerContentSlotSlotFactory(SplicerContentSlot::SK_SLOT_CLASSNAME);
+}
 
 SplicerContent::SplicerContent(Factory& arFactory, const ContentSpec& akrSpec,
                                u32 au32Ident)
@@ -205,9 +205,9 @@ bool SplicerContentSlot::DoPlay(const Slot& /*arSlot*/, PlayerVoice& arVoice,
 
     if (lrVoice.mpSplice)
     {
-        lrVoice.mpSplice->Play(1.0f, lrVoice.GetParameter(skSplicerPitch),
-                              lrVoice.GetParameter(skSplicerAzimuth),
-                              lrVoice.GetParameter(skSplicerSpread));
+        lrVoice.mpSplice->Play(1.0f, lrVoice.GetParameter(SplicerPlayerVoice::SK_PITCH_PARAMETER),
+                              lrVoice.GetParameter(SplicerPlayerVoice::SK_AZIMUTH_PARAMETER),
+                              lrVoice.GetParameter(SplicerPlayerVoice::SK_SPREAD_PARAMETER));
     }
     return lrVoice.mpSplice != 0;
 }
@@ -223,9 +223,9 @@ bool SplicerContentSlot::DoUpdatePlaying(System* apSystem, const Slot& /*arSlot*
     if (lSplicerVoice.mpSplice)
     {
         lSplicerVoice.mpSplice->Update(apSystem, 1.0f,
-            lSplicerVoice.GetParameter(skSplicerPitch),
-            lSplicerVoice.GetParameter(skSplicerAzimuth), af32Dt,
-            lSplicerVoice.GetParameter(skSplicerSpread));
+            lSplicerVoice.GetParameter(SplicerPlayerVoice::SK_PITCH_PARAMETER),
+            lSplicerVoice.GetParameter(SplicerPlayerVoice::SK_AZIMUTH_PARAMETER), af32Dt,
+            lSplicerVoice.GetParameter(SplicerPlayerVoice::SK_SPREAD_PARAMETER));
         if (!lSplicerVoice.mpSplice->IsPlaying())
             lbResult = false;
     }
