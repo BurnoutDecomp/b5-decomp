@@ -27,6 +27,8 @@
 #include <cstdio>
 #include <xgraphics.h>
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp"
+#define CGS_ARTIST_BRNRENDERERMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp"
+
 namespace CgsGraphics
 {
     extern OcclusionCullManager* spOcclusionCullManager;
@@ -35,7 +37,7 @@ namespace CgsGraphics
 
 // ARTIST byte_82FAEDD0: shared with Render's present-interval change check.
 // The original data image initializes this byte to zero.
-bool gRendererPresentInterval82FAEDD0 = false;
+static bool gRendererPresentInterval82FAEDD0;
 
 // ARTIST823F5568. Assert failures report and execution continues, as in the original.
 void BrnRendererModule::DeviceInitialise()
@@ -765,6 +767,21 @@ void BrnRendererModule::EndRenderEnvironmentMapFace(u32 face)
     mAllocatedRenderTargets.GetEnvMapBuffer()->GetRenderTarget()->maColourTargets[0].Resolve(face);
 }
 
+// DWARF BrnRendererModule.cpp:1744..:1756. ARTIST 82FAEE00 (the counter alone in its cache line), 82FAEDD4 and 82FAEDD8:
+// 0x823F57C4..0x823F57E4 reaches all three from one base register.
+namespace BrnDispatchBinSharedMemory
+{
+struct CacheLineOfIntegers
+{
+    u32 maIntegerArray[32];
+};
+
+static CGS_ALIGN(128) CacheLineOfIntegers sCacheLine;
+static u32* const spBlockNextFree_Atomic = &sCacheLine.maIntegerArray[0];
+static u32 suBlockMax;
+static uintptr_t suSharedMemoryAddress;
+}
+
 namespace
 {
 
@@ -772,14 +789,6 @@ namespace
 bool gbObjectToMeshJobsEnabled = true;
 bool gbObjectToMeshJobsWide = true;
 
-// ARTIST 82FAEDD4, 82FAEDD8 and 82FAEE00: 0x823F57C4..0x823F57E4 reaches all three from one base register, so they are
-// file statics.
-static CGS_ALIGN(128) u32 guSharedMemoryBlockNextFree;
-static u32 guSharedMemoryBlockMax;
-static CgsGraphics::DispatchCommand* gpSharedMemoryStart;
-
-const char* const kRendererSource =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
 
 }   // namespace
 
@@ -791,13 +800,13 @@ void _FillInObjectToMeshJobData(EA::Jobs::Job* lpOutJob, ObjectToMeshJobInfo* lp
     if (!lpOutJobData)
     {
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpOutJobData", CGS_ASSERT_LOCATION(kRendererSource, 1734));
+        CgsDev::Assert::FireAssert("lpOutJobData", CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 1734));
         CgsDev::Assert::EndAssert();
     }
     if (!lpOutJob)
     {
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpOutJob", CGS_ASSERT_LOCATION(kRendererSource, 1735));
+        CgsDev::Assert::FireAssert("lpOutJob", CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 1735));
         CgsDev::Assert::EndAssert();
     }
     *lpOutJobData = lObjectToMeshJobInfoTemporary;
@@ -829,12 +838,12 @@ void BrnRendererModule::CreateObjectToMeshJob(ERendererModelOnlyDispatchJob luJo
     lObjectToMeshJobInfo.muDispatchListOutputCount = 25;
     CgsGraphics::DispatchCommand* lpOutputBinStart = lpDispatchInterpreter->GetSingleBufferedDispatchFrame()->GetBin().GetBase();   // DWARF :1785, `void *` there
     lObjectToMeshJobInfo.mpDispatchBinMasterAddress = lpOutputBinStart;
-    lObjectToMeshJobInfo.muSharedMemoryStartAddress = reinterpret_cast<uintptr_t>(gpSharedMemoryStart);
-    lObjectToMeshJobInfo.mpSharedMemoryBlockNextFreeAtomic = &guSharedMemoryBlockNextFree;
-    lObjectToMeshJobInfo.muSharedMemoryBlockMax = guSharedMemoryBlockMax;
+    lObjectToMeshJobInfo.muSharedMemoryStartAddress = BrnDispatchBinSharedMemory::suSharedMemoryAddress;
+    lObjectToMeshJobInfo.mpSharedMemoryBlockNextFreeAtomic = BrnDispatchBinSharedMemory::spBlockNextFree_Atomic;
+    lObjectToMeshJobInfo.muSharedMemoryBlockMax = BrnDispatchBinSharedMemory::suBlockMax;
 
     CGS_ASSERT_AT(0 <= luGroupIndex && luGroupIndex < luGroupSize,
-        "0 <= luGroupIndex && luGroupIndex < luGroupSize", kRendererSource, 1794);
+        "0 <= luGroupIndex && luGroupIndex < luGroupSize", CGS_ARTIST_BRNRENDERERMODULE_FILE, 1794);
 
     u32 luObjectCount = lpDispatchListInput->GetCount();                                // DWARF :1797
     const u32 luBlocksRequired = (luObjectCount + 127u) >> 7;                           // DWARF :1799
@@ -873,11 +882,11 @@ void BrnRendererModule::ConvertObjectsToMeshes(CgsGraphics::BufferedDispatchFram
             reinterpret_cast<ptrdiff_t>(lpDispatchBinCurrent)) & ~static_cast<ptrdiff_t>(KU_CACHE_LINE_SIZE - 1);  // DWARF :1863
         u32 luQuadWordsAvailable =
             lDispatchBinAvailableBytes / static_cast<ptrdiff_t>(sizeof(DispatchCommand)) - 1;   // DWARF :1866
-        gpSharedMemoryStart =
-            static_cast<DispatchCommand*>(lpDispatchBin->AllocateMemoryFast(luQuadWordsAvailable));
+        BrnDispatchBinSharedMemory::suSharedMemoryAddress =
+            reinterpret_cast<uintptr_t>(lpDispatchBin->AllocateMemoryFast(luQuadWordsAvailable));
         u32 luBlocksShared = luQuadWordsAvailable / DispatchBin::KU_BLOCK_SIZE_IN_QUAD_WORDS;   // DWARF :1872
-        EA::Jobs::AtomicStore(&guSharedMemoryBlockNextFree, 0);
-        guSharedMemoryBlockMax = luBlocksShared;
+        EA::Jobs::AtomicStore(BrnDispatchBinSharedMemory::spBlockNextFree_Atomic, 0);
+        BrnDispatchBinSharedMemory::suBlockMax = luBlocksShared;
 
         // PS3 lines :1883..:1958, one call per job.
         CreateObjectToMeshJob(eRendererModelOnlyDispatchJob_World_Part0, lDispatchObjectContextShared, lpDispatchInterpreter,
@@ -927,17 +936,17 @@ void BrnRendererModule::ConvertObjectsToMeshes(CgsGraphics::BufferedDispatchFram
         for (u32 luJob = 0; luJob < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++luJob)
             maObjectToMeshJob[luJob].WaitOn();
 
-        u32 luNextFreeBlockInSharedMemory = guSharedMemoryBlockNextFree;                        // DWARF :1991
-        if (luNextFreeBlockInSharedMemory > guSharedMemoryBlockMax)
+        u32 luNextFreeBlockInSharedMemory = *BrnDispatchBinSharedMemory::spBlockNextFree_Atomic;                        // DWARF :1991
+        if (luNextFreeBlockInSharedMemory > BrnDispatchBinSharedMemory::suBlockMax)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("Object-to-mesh conversion jobs failed due to insufficient memory.",
-                CGS_ASSERT_LOCATION(kRendererSource, 2001));
+                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 2001));
             CgsDev::Assert::EndAssert();
-            luNextFreeBlockInSharedMemory = guSharedMemoryBlockMax;
+            luNextFreeBlockInSharedMemory = BrnDispatchBinSharedMemory::suBlockMax;
         }
-        uintptr_t luNextFreeByteInSharedMemory = reinterpret_cast<uintptr_t>(gpSharedMemoryStart +
-            luNextFreeBlockInSharedMemory * DispatchBin::KU_BLOCK_SIZE_IN_QUAD_WORDS);          // DWARF :2004
+        uintptr_t luNextFreeByteInSharedMemory = BrnDispatchBinSharedMemory::suSharedMemoryAddress +
+            luNextFreeBlockInSharedMemory * (DispatchBin::KU_BLOCK_SIZE_IN_QUAD_WORDS * sizeof(DispatchCommand));   // DWARF :2004
         lpDispatchBin->SetBinCurrent(reinterpret_cast<DispatchCommand*>(luNextFreeByteInSharedMemory));
 
         for (u32 luJob = 0; luJob < KU_NUM_OBJECT_TO_MESH_DISPATCH_JOBS; ++luJob)
@@ -1298,7 +1307,7 @@ void BrnRendererModule::TakeScreenshot()
                 {
                     const int32_t kiMaxRowSize = 0x1400;   // the assert's name (0x8204641C), 0x823F689C
                     CGS_ASSERT_AT(lLockedFrontBuffer.pitch <= kiMaxRowSize,
-                        "lLockedFrontBuffer.pitch <= kiMaxRowSize", kRendererSource, 4752);
+                        "lLockedFrontBuffer.pitch <= kiMaxRowSize", CGS_ARTIST_BRNRENDERERMODULE_FILE, 4752);
                     char lpu8PixelRow[kiMaxRowSize];                                                // DWARF :4738
                     const RECT lSourceRect = { 0, i, lLockedFrontBuffer.width, i + 1 };
                     XGUntileSurface(lpu8PixelRow, lLockedFrontBuffer.pitch, 0, lLockedFrontBuffer.pixelData,
@@ -1370,10 +1379,13 @@ void BrnRendererModule::RenderLetterBoxBars(CgsGraphics::Im2d& lIm2d, f32 lDestA
 {
     const f32 lLetterboxY = (1.0f - lDestAspectRatio) * 0.5f;                                  // DWARF :5131
     const rw::RGBA lBlack(0, 0, 0, 0);                                                          // DWARF :5132
-    CgsGraphics::Im2dTransform lTransform;                                                      // DWARF :5134
-    lTransform = CgsGraphics::Im2dTransform::GetDefault();
-    lIm2d.BeginRendering();
-    lIm2d.SetTransform(lTransform);
+    {
+        // A scope of its own: ARTIST gives the transform and the vertex list one stack slot (0x82406434, 0x824064B8).
+        CgsGraphics::Im2dTransform lTransform;                                                  // DWARF :5134
+        lTransform = CgsGraphics::Im2dTransform::GetDefault();
+        lIm2d.BeginRendering();
+        lIm2d.SetTransform(lTransform);
+    }
     {
         CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];                              // DWARF :5141
         lVertexList[0].mv2Pos.Set(0.0f, 0.0f);
@@ -1562,7 +1574,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
     if (!shadow::Device::FrameBegin())
     {
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("shadow::Device::FrameBegin()", CGS_ASSERT_LOCATION(kRendererSource, 2185));
+        CgsDev::Assert::FireAssert("shadow::Device::FrameBegin()", CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 2185));
         CgsDev::Assert::EndAssert();
     }
     PerfMonCpu::StartMonitor(mCpuMonitors.miWholeDispatchThread);
@@ -1590,7 +1602,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
     if (input->IsWriteBuffer())
     {
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(kRendererSource, 2223));
+        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 2223));
         CgsDev::Assert::EndAssert();
     }
     input->LockForRead();
@@ -1622,7 +1634,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
     if (input->IsWriteBuffer())
     {
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(kRendererSource, 2274));
+        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 2274));
         CgsDev::Assert::EndAssert();
     }
     input->LockForRead();
@@ -2187,7 +2199,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
     if (input->IsWriteBuffer())
     {
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(kRendererSource, 3557));
+        CgsDev::Assert::FireAssert(readBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRENDERERMODULE_FILE, 3557));
         CgsDev::Assert::EndAssert();
     }
     input->UnlockForRead();

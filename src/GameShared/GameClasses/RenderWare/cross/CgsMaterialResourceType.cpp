@@ -32,13 +32,13 @@ namespace CgsResource
 
         lpMaterial->mappMaterials.muSlot += reinterpret_cast<u32>(lpBaseData);
 
-        lpMaterial->mpVertexShaderConstants.muSlot = reinterpret_cast<u32>(lpBaseData + lpMaterial->mpVertexShaderConstants.muSlot);
+        lpMaterial->mpVertexShaderConstants.muSlot = reinterpret_cast<u32>(lpBaseData) + lpMaterial->mpVertexShaderConstants.muSlot;
         lpMaterial->mpVertexShaderConstants->FixUp(lpBaseData);
 
-        lpMaterial->mpPixelShaderConstants.muSlot = reinterpret_cast<u32>(lpBaseData + lpMaterial->mpPixelShaderConstants.muSlot);
+        lpMaterial->mpPixelShaderConstants.muSlot = reinterpret_cast<u32>(lpBaseData) + lpMaterial->mpPixelShaderConstants.muSlot;
         lpMaterial->mpPixelShaderConstants->FixUp(lpBaseData);
 
-        if (lpMaterial->GetCPUShaderConstants())
+        if (lpMaterial->GetCPUShaderConstants() != 0)
         {
             lpMaterial->mpCPUShaderConstants.muSlot += reinterpret_cast<u32>(lpBaseData);
             lpMaterial->mpCPUShaderConstants->FixUp(lpBaseData);

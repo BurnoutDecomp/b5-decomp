@@ -393,7 +393,7 @@ AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
         if (nSepSize == 0)   // no separators: one character per array element
         {
             int32_t iChar, i;
-            const char* pBuffer = localString.c_str();
+            const char* pBuffer = localString.GetBuffer();
             for (i = 0; i < nLimit; ++i)
             {
                 pBuffer = EAStringC::UTF8_ReadCharacter(pBuffer, &iChar);
@@ -404,7 +404,7 @@ AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
                 EAStringC subString;
                 subString.UTF8_Initialize(iChar);
                 AptString* pTemp = AptString::Create();
-                pTemp->cpy(subString.c_str());
+                pTemp->cpy(subString.GetBuffer());
                 pArray->set(i, pTemp);
             }
         }
@@ -413,10 +413,10 @@ AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
             int32_t index;
             int32_t lastIndex = 0;
             int32_t i = 0;
-            const char* pLocalBuffer = localString.c_str();
+            const char* pLocalBuffer = localString.GetBuffer();
             for (; i < nLimit; )
             {
-                index = localString.Find(sSeps.c_str(), lastIndex);
+                index = localString.Find(sSeps.GetBuffer(), lastIndex);
                 if (index == -1)
                 {
                     AptString* pTemp = AptString::Create();
@@ -425,7 +425,7 @@ AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
                     {
                         // append the remainder only when it is not empty (the size is explicit: the text has no
                         // terminator at the cut)
-                        subString.Append(localString.c_str() + lastIndex, index - lastIndex);
+                        subString.Append(localString.GetBuffer() + lastIndex, index - lastIndex);
                     }
                     pTemp->cpy(&subString);
                     pArray->set(i, pTemp);

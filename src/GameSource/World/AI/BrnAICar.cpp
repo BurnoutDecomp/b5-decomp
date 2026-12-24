@@ -258,7 +258,7 @@ namespace BrnAI
     // so the stream stays homed here; moving it there is a pure refactor of this block + the two
     // Construct() call sites below.
     // ONE STREAM (crash parity 2026-09-22, G01-D3 / G07-D6): all three console readers draw
-    // lpPlayerAICar->GetRandomNumber() (BrnResetOnTrackManager_Strategies.cpp) --
+    // lpPlayerAICar->GetRandomNumber() (BrnResetOnTrackManager.cpp) --
     // ResetAwayFromPlayer (its private never-re-seeded copy is gone), ResetAheadFromSideTurnings
     // (0x82790A60: draw * 40 + 160) and ScanForwardsAndAlongJunction (hole 0x82785314, draw
     // discarded) -- so an ATTACH_AI_CONTROL Reset restarts the reset-on-track draws exactly as on
@@ -1706,9 +1706,10 @@ namespace BrnAI
             // :1954, a partial route: add the flat gap from its last node to the destination section.
             if (lpRoute->GetStatus() == Route::E_STATUS_PARTIAL && muDestinationSectionIndex != KI_INVALID_SECTION_INDEX)
             {
-                lRouteVector = BrnMath::Flatten(lpAISectionsData->GetAISection(muDestinationSectionIndex)->GetMiddle())
-                             - lpRoute->GetNode(lpRoute->GetNodeCount() - 1)->GetPosition();
-                lfDistance += vpu::Magnitude(lRouteVector);
+                const Vector2 lDestinationPosition =                                        // DWARF :1956
+                    BrnMath::Flatten(lpAISectionsData->GetAISection(muDestinationSectionIndex)->GetMiddle());
+                const Vector2 lFinalNodePosition = lpRoute->GetNode(lpRoute->GetNodeCount() - 1)->GetPosition();   // DWARF :1957
+                lfDistance += vpu::Magnitude(lDestinationPosition - lFinalNodePosition);
             }
         }
 

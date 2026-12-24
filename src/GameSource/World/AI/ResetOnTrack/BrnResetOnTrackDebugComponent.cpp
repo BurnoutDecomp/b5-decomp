@@ -22,6 +22,19 @@
 namespace BrnAI
 {
 
+// DWARF names it; writable, in ARTIST's .data at 0x82F30278.
+const char* KAPC_RESET_TYPE_NAMES[E_RESET_TYPE_COUNT] =
+{
+    "Invalid",
+    "Standard",
+    "BehindPlayer",
+    "BehindPlayerRoadRage",
+    "AheadPlayerOnComing",
+    "FromTurningsRoadRage",
+    "BehindPlayerRaceStart",
+    "AwayFromPlayer",
+};
+
 namespace
 {
     const s32 KI_AI_CAR_COUNT = 35;
@@ -32,19 +45,6 @@ namespace
 
     // (RenderColour retired: the colours are rw::RGBA already, so they pass
     //  straight to the renderer; no DWARF name, no ARTIST body.)
-
-    const char* const K_RESET_TYPE_NAMES[E_RESET_TYPE_COUNT] =
-    {
-        "Invalid",
-        "Standard",
-        "BehindPlayer",
-        "BehindPlayerRoadRage",
-        "AheadPlayerOnComing",
-        "FromTurningsRoadRage",
-        "BehindPlayerRaceStart",
-        "AwayFromPlayer",
-    };
-
 }
 
 // The two fixed rings and counters are initialized in this order by the inlined X360
@@ -150,7 +150,7 @@ void ResetOnTrackDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDis
 
             const s32 liResetType =
                 static_cast<s32>(lrEntry.mRequest.GetResetType());
-            const char* lpcResetType = K_RESET_TYPE_NAMES[liResetType];
+            const char* lpcResetType = KAPC_RESET_TYPE_NAMES[liResetType];
             if (lpcResetType == 0)
             {
                 lpcResetType = "<NULLSTRING>";

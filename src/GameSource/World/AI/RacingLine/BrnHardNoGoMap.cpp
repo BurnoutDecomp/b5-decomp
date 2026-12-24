@@ -53,9 +53,9 @@
 
 namespace BrnAI
 {
-// DWARF BrnHardNoGoMap.cpp:30 / :31. Render reads 60.0f (0x820C4158) for the whole map and 30.0f (0x820C3FA8) for one square.
+// DWARF BrnHardNoGoMap.cpp:30 / :31, both 30.0 (ARTIST .rdata 0x820C4804 / 0x820C4808).
 const f32 KF_DISTANCE_TO_DRAW_SQUARES = 30.0f;
-const f32 KF_HNG_MAP_APROX_RADIUS = 60.0f;
+const f32 KF_HNG_MAP_APROX_RADIUS = 30.0f;
 
 
 namespace
@@ -73,7 +73,6 @@ namespace
     // flt_820C6658 = 0.032258064f == 1 / (KI_HNG_MAP_WIDTH  - 1)  spread column step
     // flt_820C4168 = 0.5f   flt_82001C98 = 1.0f   flt_82001CC0 = 0.0f
     // flt_820C3B70 = 1.1920929e-07f == FLT_EPSILON (GetHNGInterpXY degenerate-section guard)
-    const f32 KF_HNG_SQUARE_WIDTH  = 0.03125f;      // flt_820C665C
 
 
     // Render's colours (0xAARRGGBB): each square run is black with its start row * 15 in blue;
@@ -623,7 +622,7 @@ void HardNoGoMap::Render(Vector3 lCarPosition)
 
     const Vector3 lCentreOfMap = GetSquareCentre(KI_HNG_MAP_WIDTH / 2, KI_HNG_MAP_HEIGHT / 2, lCarPosition.Y());
 
-    if (rw::math::vpu::Magnitude(lCentreOfMap - lCarPosition) > KF_HNG_MAP_APROX_RADIUS)
+    if (rw::math::vpu::Magnitude(lCentreOfMap - lCarPosition) > KF_DISTANCE_TO_DRAW_SQUARES + KF_HNG_MAP_APROX_RADIUS)
     {
         return;
     }
@@ -728,7 +727,7 @@ bool HardNoGoMap::DistanceToHardNoGoEdge(Vector2 lPos, f32& lfDistance)
         lMapMask |= (lMapMask >> 1) | static_cast<MapData>(static_cast<u32>(lMapMask) << 1);
     }
 
-    lfDistance = lfSpreadCount * KF_HNG_SQUARE_WIDTH;   // flt_820C665C == 1/32
+    lfDistance = lfSpreadCount * (1.0f / KI_HNG_MAP_WIDTH);   // flt_820C665C == 1/32
     return lbOccupied;
 }
 

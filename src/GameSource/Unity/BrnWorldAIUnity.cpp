@@ -27,6 +27,7 @@
 #include "../World/AI/PID/BrnPIDController.cpp"
 #include "../World/AI/RacingLine/BrnRacingLineGenerator.cpp"
 #include "../World/AI/RacingLine/BrnHardNoGoMap.cpp"
+#include "../World/AI/PID/BrnAutoTunedPID.cpp"
 #include "../World/AI/ResetOnTrack/BrnResetOnTrackManager.cpp"
 #include "../World/AI/ResetOnTrack/BrnResetOnTrackManager_AvoidObstacles.cpp"  // holds functions of BrnResetOnTrackManager.cpp (x360 tree split)
 #include "../World/AI/ResetOnTrack/BrnResetOnTrackDebugComponent.cpp"
@@ -39,6 +40,3 @@
 #include "../World/AI/SharedIO/BrnAIModuleIO_InputBuffer_Accessors.cpp"  // holds functions of BrnAIModuleIO.cpp (x360 tree split)
 #include "../World/AI/SharedIO/BrnAIModuleIO_OutputBuffer.cpp"  // holds functions of BrnAIModuleIO.cpp (x360 tree split)
 #include "../World/AI/SharedIO/BrnAIModuleIO_OutputBuffer_Accessors.cpp"  // holds functions of BrnAIModuleIO.cpp (x360 tree split)
-// Left out until its duplicates are resolved: ResetOnTrack/BrnResetOnTrackManager_Strategies.cpp
-// (functions of BrnResetOnTrackManager.cpp) repeats TU-local helpers other members define
-// (Dot2D, IsSimilar2D, KF_ZERO) instead of the rwmath vpu calls ARTIST makes.

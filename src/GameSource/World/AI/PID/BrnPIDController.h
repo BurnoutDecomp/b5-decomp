@@ -46,7 +46,10 @@ struct PIDController
     // Initialise the controller with the {P, I, D} coefficients and clear history.
     void Prepare(const f32* lafCoefficientValues);
 
+    void SetCoefficient(EPIDCoefficient leCoefficientToSet, f32 lfCoefficientValue);   // DWARF BrnPIDController.h:71
     void SetCoefficients(const f32* lafCoefficientValues);   // DWARF BrnPIDController.h:75
+    f32  GetCoefficient(EPIDCoefficient leCoefficientToGet); // DWARF BrnPIDController.h:79
+    void DumpState();                                        // DWARF BrnPIDController.h:97
     void Clear();                                            // DWARF BrnPIDController.h:91
 
     // Push one (error, timeStep) sample; maintain the sliding-window integral.
@@ -54,6 +57,9 @@ struct PIDController
 
     // The most-recent recorded error (0 if nothing recorded yet).
     f32 GetError();
+
+    f32 GetErrorIntegral();            // DWARF BrnPIDController.h:105
+    f32 CalculateIntegralDirectly();   // DWARF BrnPIDController.h:111
 
     // (currentError - previousError) / currentTimeStep (guarded).
     f32 GetErrorDerivative();

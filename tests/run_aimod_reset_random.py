@@ -8,7 +8,7 @@ import sys
 sys.dont_write_bytecode = True
 from aimod_common import Tree, parse_args, compile_and_run, definition, REPO
 
-STRATEGIES = "src/GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager_Strategies.cpp"
+STRATEGIES = "src/GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager.cpp"
 MANAGER = "src/GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager.cpp"
 AICAR_UPDATE = "src/GameSource/World/AI/BrnAICar_Update.cpp"
 

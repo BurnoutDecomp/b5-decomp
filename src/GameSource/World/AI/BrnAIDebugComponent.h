@@ -3,7 +3,7 @@
 
 #include "types.hpp"
 #include "rw/core/base/detail/hosttype.h"   // rw::RGBA
-#include "GameSource/World/AI/PID/BrnAutoTunedPIDDebugData.h"
+#include "GameSource/World/AI/PID/BrnAutoTunedPID.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Variables/MenuItems/CgsMenuItemVariableLineGraph.h"
 #include "BrnCommonTypes.h"                                                       // Vector2 / Vector3 (rw::math::vpu aliases)
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h" // CgsDev::DebugComponent (base), Debug2D/3DImmediateRender fwd

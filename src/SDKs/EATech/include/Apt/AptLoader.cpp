@@ -105,10 +105,10 @@ AptFilePtr AptLoader::findFile(const EAStringC& fileName)
     RawFileList::Iterator node = mFiles.Begin();
     if (node != mFiles.End())
     {
-        const char* name = fileName.c_str();
+        const char* name = fileName.GetBuffer();
         do
         {
-            if (FileNameCompare((*node)->mFileName.c_str(), name) == true)
+            if (FileNameCompare((*node)->mFileName.GetBuffer(), name) == true)
             {
                 MutexAptLoader.Unlock();
                 return AptFilePtr((*node));
@@ -317,7 +317,7 @@ void AptLoader::Update()
                 {
                     pFile->setState(AptFile::WaitingForData);  // ARTIST 0x82B02140..0x82B02144
                     // dword_8324E838 -- the async-load-start hook.
-                    gAptFuncs.pfnLoadAnimation(pFile->mFileName.c_str(), file);
+                    gAptFuncs.pfnLoadAnimation(pFile->mFileName.GetBuffer(), file);
                     node = mFiles.Begin();                       // restart from the (possibly mutated) head
                 }
                 else if (nState == AptFile::WaitingForData)

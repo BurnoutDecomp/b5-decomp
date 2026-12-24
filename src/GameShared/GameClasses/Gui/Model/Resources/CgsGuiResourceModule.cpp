@@ -179,7 +179,7 @@ namespace CgsGui
                 // fall through
             case E_RELEASESTAGE_MANAGER:
                 if (!CgsModule::ModuleSingleBuffered::Release())
-                    return false;
+                    break;
                 meReleaseStage++;
                 // fall through
             case E_RELEASESTAGE_DONE:

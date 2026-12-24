@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 from aidrv_common import REPO, Tree, compile_and_run, definition, parse_args  # noqa: E402
 
 MANAGER = "src/GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager.cpp"
-STRATEGIES = "src/GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager_Strategies.cpp"
+STRATEGIES = "src/GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager.cpp"
 EXTRA = [REPO / "src/GameSource/Math/BrnMathUtils.cpp",
          REPO / "src/GameShared/GameClasses/Development/CgsStrStream.cpp"]
 

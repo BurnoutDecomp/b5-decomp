@@ -97,6 +97,12 @@ void DispatchBin::Align(u32 luAlignmentSize)   // DWARF cpp:114: locals lCurrent
     }
 }
 
+// ARTIST folds it onto the other +0xC setters (0x82909DD8); BrnRendererModule calls it at 0x823F5C58.
+void DispatchBin::SetBinCurrent(DispatchCommand* lpCurrent)
+{
+    m_pNextWord = lpCurrent;
+}
+
 // @ 0x827F9260
 // Begin a variable-size memory allocation: reserve up to luMaxQwords quad-words
 // and mark the active block at the current write head.

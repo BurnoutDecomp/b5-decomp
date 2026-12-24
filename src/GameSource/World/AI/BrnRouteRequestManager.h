@@ -131,6 +131,7 @@ private:
     // (the DWARF spells the extent as the literal; SetBlockSections asserts against the constant).
     CgsContainers::Array<u32, 8u>        mauBlockSectionIds[16];                          // +0x000 (16 * 36 == 576) DWARF :157
     static CgsNumeric::Random            mRandom;                                         // DWARF :158 (static data member, .bss 0x8300D570)
+    static const s32 KI_FREE_ROAM_CHASE_PLAYER_LOOK_AHEAD;                              // DWARF class static
     AStarDistanceFunction meDefaultAStarDistanceFunction;                 // +0x240 (576) DWARF :159
 };
 }

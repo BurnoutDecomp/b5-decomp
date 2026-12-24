@@ -66,6 +66,10 @@ namespace postfx
         struct Parameters
         {
             State m_state;          // +0x00
+
+            // ARTIST builds a default State and copies its eight words into the parameters (BrnPostFx::Construct,
+            // 0x8240A054..0x8240A0AC).
+            Parameters() { m_state = State(); }
         };
 
         static rw::ResourceDescriptor GetResourceDescriptor(const Parameters& parameters);

@@ -65,10 +65,8 @@ CgsNumeric::Random RouteRequestManager::mRandom;
 // After the opening burst, one further line per car every N eligible frames (600 == about ten
 // seconds at 60 Hz), until the overall cap is reached.
 
-// X360 ChooseDistanceFunction (@0x82788CC0): the hardcoded world-X divide that splits the map
-// into the "countryside" half (X < this) and the "city" half. DWARF KF_HACK_CONTRYSIDE_DIVIDE
-// (BrnRouteRequestManager.cpp:364). Value 200.0 attested in the pseudocode (`v64[0] = 200.0`).
-static const f32 KF_HACK_CONTRYSIDE_DIVIDE = 200.0f;
+// DWARF BrnRouteRequestManager.h class static.
+const s32 RouteRequestManager::KI_FREE_ROAM_CHASE_PLAYER_LOOK_AHEAD = 5;   // 0x820C4888
 
 // X360 @0x8278A3B0 (DWARF :68). Three things, in the console's order:
 //   0x8278A3B0..0x8278A434  mRandom.Construct()  (the file-static at 0x8300D570, constant-folded)
@@ -300,6 +298,9 @@ AStarDistanceFunction RouteRequestManager::ChooseDistanceFunction(
     const AICar* lpAICar, const AISectionsData* lpAISectionData,
     AStarDistanceFunction leDefaultAStarDistanceFunction, u16 luDestinationSectionIndex)
 {
+    // DWARF :364: the world X that splits the "countryside" half of the map from the city.
+    const f32 KF_HACK_CONTRYSIDE_DIVIDE = 200.0f;
+
     const Vector3 lStartPos = lpAICar->GetPosition();
     const Vector3 lEndPos = lpAISectionData->GetAISection(luDestinationSectionIndex)->GetMiddle();
     const Vector2 lDiff = BrnMath::Flatten(lEndPos) - BrnMath::Flatten(lStartPos);

@@ -18,6 +18,13 @@
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"          // rw::math::vpu::Cos (XMVectorCos)
 #include "rw/math/vpu/vector3_operation.h"
 #include <cmath>
+#include "GameSource/World/AI/BrnAIUtils.h"                            // Convert3DVectorTo2D
+#include "rw/math/vpu/vector2_operation.h"
+#include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::KI_INVALID_SECTION_INDEX (DWARF h:45)
+#include "GameSource/World/AI/RacingLine/BrnRacingLineGenerator.h"     // ExtrapolateRoute* + ExtrapolatedIndexArray
+#include "GameSource/World/AI/Route/BrnRouteMapModule.h"               // BrnAI::SectionAndPortalIndices
+#include "SharedClasses/AI/AISectionsResourceType.h"                   // AISection / AISectionsData
+#include <math.h>   // sqrtf
 
 // BrnAI::ResetOnTrackManager out-of-line members: Construct (@0x82791A48) and GetAICar
 // (@0x82765878), plus the file-scope static perf-mon handles.
@@ -71,6 +78,25 @@ namespace
     s32 ResetOnTrackManager::muAvoidHNGPM;
     s32 ResetOnTrackManager::muTestLineHNGPM;
 
+    // The class statics (DWARF BrnResetOnTrackManager.h:301..:327). Definition order: the PS3 symbol table's
+    // addresses, which run backwards; the values are ARTIST's .rdata 0x820C4814..0x820C4850 in that order.
+    const f32 ResetOnTrackManager::KF_VEHICLE_BOUNDING_SPHERE_RADIUS          = 3.0f;     // 0x820C4814
+    const s32 ResetOnTrackManager::KI_SWEEP_MAX_ATTEMP_COUNT                  = 3;        // 0x820C4818
+    const f32 ResetOnTrackManager::KF_SWEEP_DISTANCE                          = 2.0f;     // 0x820C481C
+    const f32 ResetOnTrackManager::KF_LOOK_AHEAD_MIN_DISTANCE                 = 6.0f;     // 0x820C4820
+    const f32 ResetOnTrackManager::KF_CENTRAL_RESERVATION_OFFSET              = 0.3f;     // 0x820C4824
+    const f32 ResetOnTrackManager::KF_RECENT_RESET_TIMEOUT                    = 3.0f;     // 0x820C4828
+    const f32 ResetOnTrackManager::KF_NEAR_PLAYER_RESET_AHEAD_DISTANCE        = 160.0f;   // 0x820C482C
+    const f32 ResetOnTrackManager::KF_RESET_AHEAD_VARIABILITY                 = 40.0f;    // 0x820C4830
+    const f32 ResetOnTrackManager::KI_NEAR_PLAYER_RESET_BEHIND_DISTANCE_CLOSE = 10.0f;    // 0x820C4834
+    const f32 ResetOnTrackManager::KI_NEAR_PLAYER_RESET_BEHIND_DISTANCE_FAR   = 50.0f;    // 0x820C4838
+    const f32 ResetOnTrackManager::KF_MAX_RESET_DISTANCE                      = 200.0f;   // 0x820C483C
+    const f32 ResetOnTrackManager::KF_CAR_WIDTH                               = 2.5f;     // 0x820C4840
+    const f32 ResetOnTrackManager::KF_CAR_LENGTH                              = 4.5f;     // 0x820C4844
+    const f32 ResetOnTrackManager::KF_MIN_SIDEWAYS_SEPERATION                 = 15.0f;    // 0x820C4848
+    const f32 ResetOnTrackManager::KF_TOO_CLOSE_TO_JOIN_FROM_SIDE             = 100.0f;   // 0x820C484C
+    const f32 ResetOnTrackManager::KF_JUNCTION_START_RATIO                    = 0.0f;     // 0x820C4850
+
     // DWARF BrnResetOnTrackManager.h:316, a class static the PS3 build also sets at start-up: 30 mph (0x82CD2770's
     // initialiser 0x82C69188: 0x82F31928 * 30.0f into 0x8300D77C). ARTIST defines it before :312.
     const f32 ResetOnTrackManager::K_SLOW_ENOUGH_FOR_DISTANT_RESET = CgsCore::KF_MPH_TO_MPS * 30.0f;
@@ -79,6 +105,9 @@ namespace
     // vslw128 sign mask, vxor128 after `bl XMVectorCos` on the splatted angle 1.91986 rad = 110 deg). It precedes
     // :58/:60 in ARTIST's _cinit table.
     const f32 ResetOnTrackManager::KF_CAR_ROUTE_DIRECTION_TOLERANCE = -rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(110.0f)));
+
+    // DWARF BrnResetOnTrackManager.cpp:57.
+    const f32 KF_RESET_SIDE_STEP = 8.0f;   // 0x820C4854
 
     // DWARF BrnResetOnTrackManager.cpp:58/:60 (namespace BrnAI): the two dynamic-initialised cosines that precede
     // :65/:66 in ARTIST's _cinit table (slots 0x82CD2778 / 0x82CD277C, initialisers 0x82C69210 / 0x82C69260), each
@@ -89,12 +118,20 @@ namespace
     const f32 KF_ANGLE_TO_JOIN_FROM_SIDE_ROAD     = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(20.0f)));
     const f32 KF_ASSUMED_FOV_FOR_RESET_AHEAD      = rw::math::vpu::Cos(rw::math::vpu::VecFloat(rw::math::fpu::DegToRad(40.0f)));
 
+    // DWARF BrnResetOnTrackManager.cpp:61 / :62.
+    const f32 KF_TOO_CLOSE_DISTANCE         = 50.0f;    // 0x820C4858
+    const f32 KF_TOO_CLOSE_TO_SPAWN_IN_VIEW = 100.0f;   // 0x820C485C
+
     // DWARF BrnResetOnTrackManager.cpp:65/:66 (namespace BrnAI). ARTIST dynamic-initialised globals read by
     // ProcessResetOnTrackRequest's switch: 60 and 140 mph in m/s,
     // .data 0x8300D6EC (initialiser 0x82C692B0: lfs 0x82F31928 * lfs 0x820C4158 == 60.0f) and
     // .data 0x8300D770 (initialiser 0x82C692D0: 0x82F31928 * lfs 0x82013FBC == 140.0f).
     const f32 KF_JUMP_RESET_SPEED_SLOW = CgsCore::KF_MPH_TO_MPS * 60.0f;
     const f32 KF_JUMP_RESET_SPEED_FAST = CgsCore::KF_MPH_TO_MPS * 140.0f;
+
+    // DWARF BrnResetOnTrackManager.cpp:67 / :811.
+    const f32 KF_MIN_RESET_DISTANCE_BEHIND = -25.0f;    // 0x820C4860
+    const f32 KF_START_OUT_OF_RANGE        = 2000.0f;   // 0x820C4864
 
     // Never called; pins the request-queue offset from inside the class (offsetof on a private
     // member is only legal within class scope).
@@ -537,7 +574,7 @@ namespace
     // readers"; every one of those readers has since landed (AISectionsData::GetAISection,
     // AISection::GetPortal/PassesThrough, Portal::GetBoundaryLine, BoundaryLine::GetInterp/
     // GetLength, RacingLineGenerator::ExtrapolateRoute*), and BrnAICar.h now names the five AICar
-    // members they read. The bodies live in BrnResetOnTrackManager_Strategies.cpp and
+    // members they read. The bodies live in BrnResetOnTrackManager.cpp and
     // BrnResetOnTrackManager_AvoidObstacles.cpp. ResetAheadFromSideTurnings (type 5) is real
     // since 2026-09-22 (crash parity G07-D2, with ScanForwardsAndAlongJunction and
     // InterpolatePositionFromAngle); PlayerIsLookingBackwards is the leaf that still reports
@@ -650,40 +687,54 @@ namespace
 
     // ARTIST 82783DD8: project the last good position onto the stored recovery
     // section, apply its authored lateral bias, and reject distant stale sections.
-    bool ResetOnTrackManager::ComputeInitialCoordinatesStandard(ResetData* lpOutCoords,
-                                                               EGlobalRaceCarIndex leGlobalRaceCarIndex)
+    bool ResetOnTrackManager::ComputeInitialCoordinatesStandard(ResetData* lpResetData, EGlobalRaceCarIndex leGlobalRaceCarIndex)
     {
-        CGS_ASSERT(lpOutCoords != 0, "lpOutCoords != NULL");
-
         const AICar* lpAICar = GetAICar(leGlobalRaceCarIndex);
+        const u16 luResetSectionIndex = lpAICar->GetResetOnTrackSectionIndex();
+        Vector3 lStartPortalPosition;
+        Vector3 lEndPortalPosition;
+        Vector3 lPosition;
+        Vector3 lDirection;
+        const AISection* lpAISection;
 
-        // The console's own two gates, in its own order.
         if (!lpAICar->IsActive())
         {
             return false;
         }
 
-        if (lpAICar->muResetOnTrackSectionIndex == AICar::KI_INVALID_SECTION_INDEX) return false;
-        using namespace rw::math::vpu;
-        const AISection* section = mpAISectionData->GetAISection(lpAICar->muResetOnTrackSectionIndex);
-        const ::Vector3 start = section->GetPortal(lpAICar->muResetOnTrackStartPortal)->GetPosition();
-        const ::Vector3 end = section->GetPortal(lpAICar->muResetOnTrackEndPortal)->GetPosition();
-        CGS_ASSERT_AT(!IsZero(start-end, 1.5258789e-5f), "!RwMath::IsSimilar( lStartPortalPosition, lEndPortalPosition )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 504);
-        const ::Vector3 direction = Normalize(end-start);
-        CGS_ASSERT_AT(IsValid(direction), "RwMath::IsValid( lDirection )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 510);
-        ::Vector3 position = ComputeNearestPositionInSegment(lpAICar->GetLastGoodPosition(), start, end);
-        if (section->mx8Flags & 8)
+        if (luResetSectionIndex == AICar::KI_INVALID_SECTION_INDEX)
         {
-            const ::Vector2 flatDirection = BrnMath::Flatten(direction);
-            const rw::math::vpu::VectorIntrinsic upIntrinsic = {0, 1, 0, 0}; const ::Vector3 up(upIntrinsic);
-            const f32 width = ComputeAISectionWidth(section, flatDirection);
-            position = position + Cross(direction, up) * (0.3f * width);
+            return false;
         }
-        const ::Vector3 delta = lpAICar->GetLastGoodPosition() - position;
-        if (delta.mV.x*delta.mV.x + delta.mV.z*delta.mV.z > 40000.0f) return false;
-        lpOutCoords->mpAISection = section;
-        lpOutCoords->mPosition = position;
-        lpOutCoords->mDirection = direction;
+
+        lpAISection = mpAISectionData->GetAISection(luResetSectionIndex);
+        lStartPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackStartPortal())->GetPosition();
+        lEndPortalPosition = lpAISection->GetPortal(lpAICar->GetResetOnTrackEndPortal())->GetPosition();
+
+        CGS_ASSERT_AT(lpAISection != 0, "lpAISection != NULL", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 503);
+        CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(lStartPortalPosition, lEndPortalPosition),
+                      "!RwMath::IsSimilar( lStartPortalPosition, lEndPortalPosition )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 504);
+
+        lDirection = rw::math::vpu::Normalize(lEndPortalPosition - lStartPortalPosition);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lDirection), "RwMath::IsValid( lDirection )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 510);
+
+        lPosition = ComputeNearestPositionInSegment(lpAICar->GetLastGoodPosition(), lStartPortalPosition, lEndPortalPosition);
+
+        if (lpAISection->IsSplit())
+        {
+            const Vector3 lRightVector = rw::math::vpu::Cross(lDirection, rw::math::vpu::GetVector3_YAxis());
+            lPosition += lRightVector * KF_CENTRAL_RESERVATION_OFFSET * ComputeAISectionWidth(lpAISection, BrnMath::Flatten(lDirection));
+        }
+
+        // Too far from where the car last drove.
+        if (BrnMath::MagnitudeSquared2D(lpAICar->GetLastGoodPosition() - lPosition) > KF_MAX_RESET_DISTANCE * KF_MAX_RESET_DISTANCE)
+        {
+            return false;
+        }
+
+        lpResetData->mpAISection = lpAISection;
+        lpResetData->mPosition = lPosition;
+        lpResetData->mDirection = lDirection;
         return true;
     }
 
@@ -835,3 +886,817 @@ namespace
 
 #undef CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_H
 #undef CGS_ARTIST_FILE_CGSARRAY_H
+
+// The reset placement strategies and the helpers they share (DWARF lines 700..2200, in that order).
+namespace BrnAI
+{
+bool ResetOnTrackManager::PlayerIsLookingBackwards()
+{
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+
+    // No DWARF entry covers this function. ARTIST evaluates the camera's At row first (it stays in v127 across the
+    // AICar::GetDirection call, 0x82778030), takes the VMX Dot (vmsum3fp128 0x82778040) and compares one lane as a
+    // float (`lfs f13,0x50(r1) ; fcmpu cr6,f13,f0` 0x8277804C / 0x82778058), so the VecFloat is read out as a float.
+    return rw::math::vpu::Dot(lpPlayerAICar->GetDirection(), mCamera.GetTransform().At()).GetFloat() < 0.0f;
+}
+
+void ResetOnTrackManager::EnsureAIIsDrivingSameDirectionAsPlayer(const AICar* lpPlayerAICar,
+                                                                 ResetData* lpResetData)
+{
+    // No DWARF entry covers this function (ARTIST 0x82778088): the Dot stays a VecFloat and the test is the VMX record
+    // compare against a splatted zero (`vcmpgtfp. v0,v0,v13` 0x827780E8), the sign flip the SDK's unary minus
+    // (`vspltisw -1 ; vslw ; vxor`, 0x827780FC..0x82778108).
+    if (rw::math::vpu::Dot(lpPlayerAICar->GetDirection(), lpResetData->mDirection) < 0.0f)
+    {
+        lpResetData->mDirection = -lpResetData->mDirection;
+    }
+}
+
+bool ResetOnTrackManager::ConvertNodesToPositionAndDirection(const RouteNode* lpPrevNode, const RouteNode* lpNextNode,
+                                                             f32 lfRoadSide, f32 lfResetDistance, ResetData* lpResetData)
+{
+    if (lpPrevNode == 0 || lpNextNode == 0)
+    {
+        return false;
+    }
+
+    CGS_ASSERT_AT(lpPrevNode != lpNextNode, "lpPrevNode != lpNextNode", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 708);
+
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "Converting nodes to position & direction\n";
+    }
+
+    const AISection* lpPrevSection = mpAISectionData->GetAISection(lpPrevNode->GetSectionIndex());
+    const AISection* lpNextSection = mpAISectionData->GetAISection(lpNextNode->GetSectionIndex());
+    lpResetData->mpAISection = lpNextSection;
+
+    Vector3 lNextPortalPosition;
+    Vector3 lPrevPortalPosition;
+    Vector3 lDirection;
+
+    const Portal* lPrevPortal = lpPrevSection->GetPortal(lpPrevNode->GetPortalIndex());
+    const Portal* lNextPortal = lpNextSection->GetPortal(lpNextNode->GetPortalIndex());
+
+    const BoundaryLine* lpPrevBoundaryLine = lPrevPortal->GetBoundaryLine(0);
+    const BoundaryLine* lpNextBoundaryLine = lNextPortal->GetBoundaryLine(0);
+
+    const Vector2 l2DBoundaryOut = lpPrevBoundaryLine->GetInterp(lfRoadSide);
+    const Vector2 l2DBoundaryIn = lpNextBoundaryLine->GetInterp(lfRoadSide);
+
+    if (rw::math::vpu::IsSimilar(l2DBoundaryIn, l2DBoundaryOut))
+    {
+        return false;
+    }
+
+    Convert2DVectorTo3D(l2DBoundaryOut, lPrevPortal->GetPosition().Y(), lPrevPortalPosition);
+    Convert2DVectorTo3D(l2DBoundaryIn, lNextPortal->GetPosition().Y(), lNextPortalPosition);
+
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+    lpResetData->mPosition = DeterminePositionBetweenNodes(lPrevPortalPosition, lNextPortalPosition, lpPlayerAICar, lfResetDistance);
+
+    CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(lNextPortalPosition, lPrevPortalPosition),
+                  "!RwMath::IsSimilar( lNextPortalPosition, lPrevPortalPosition )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 758);
+    lDirection = lNextPortalPosition - lPrevPortalPosition;
+    lpResetData->mDirection = rw::math::vpu::Normalize(lDirection);
+
+    return true;
+}
+
+bool ResetOnTrackManager::ResetAwayFromPlayer(ResetData* lpResetData)
+{
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+    Vector3 lPlayerPosition;
+    lPlayerPosition = lpPlayerAICar->GetPosition();
+
+    // Ten draws for a section whose middle is far enough away.
+    for (s32 liRepeats = 0; liRepeats < 10; ++liRepeats)
+    {
+        const s32 liIndex = static_cast<s32>(lpPlayerAICar->GetRandomNumber() * mpAISectionData->GetAISectionCount());
+        const AISection* lpSection = mpAISectionData->GetAISection(liIndex);
+        Vector3 lResetPosition;
+        lResetPosition = lpSection->GetMiddle();
+        const f32 lfSeperation = rw::math::vpu::Magnitude(lResetPosition - lPlayerPosition);
+
+        if (lfSeperation > KF_START_OUT_OF_RANGE)
+        {
+            lpResetData->mpAISection = lpSection;
+            lpResetData->mPosition = lResetPosition;
+            lpResetData->mDirection.Set(1.0f, 0.0f, 0.0f);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool ResetOnTrackManager::ResetFixedDistanceBehindPlayer(ResetData* lpResetData,
+                                                         f32 lfResetDistance)
+{
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+
+    // Both node slots are cleared ahead of the section test (ARTIST 0x8279065C `li r11,0`, the stw pair 0x82790664 /
+    // 0x82790668, before the first `lhz`).
+    const RouteNode* lpPrevNode = 0;
+    const RouteNode* lpNextNode = 0;
+
+    u16 luSection = lpPlayerAICar->muBestSectionIndex;
+    if (luSection == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        luSection = lpPlayerAICar->muDefaultSectionIndex;
+    }
+    if (luSection == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        return false;
+    }
+
+    if (!ScanBackwardsAlongExtrapolatedRoute(lpPrevNode, lpNextNode, lfResetDistance,
+                                             eExtrapolateType_RoadRage))
+    {
+        return ResetAwayFromPlayer(lpResetData);
+    }
+
+    if (!ConvertNodesToPositionAndDirection(lpPrevNode, lpNextNode, 0.5f, lfResetDistance,
+                                            lpResetData))
+    {
+        return false;
+    }
+
+    lpResetData->mpAISection =
+        mpAISectionData.operator->()->GetAISection(lpNextNode->muSectionIndex);
+
+    // The two dev-log lines, each gated on bit 0 of gxMessageFilterFlags (`ld ; clrldi 63 ; cmpldi ; beq`,
+    // 0x82790714..0x82790728 and 0x82790760..0x8279076C): the direction before and the pose after
+    // Ensure*. Strings 0x820C7F80 "<AI> Inital direction " (sic), 0x820C7F60 "<AI> Car trying to start at ",
+    // 0x820C7F54 " facing ", 0x82001CC4 "\n"; the vectors go out through operator<<(Vector3) 0x82203F70.
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "<AI> Inital direction " << lpResetData->mDirection << "\n";
+    }
+
+    EnsureAIIsDrivingSameDirectionAsPlayer(lpPlayerAICar, lpResetData);
+
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "<AI> Car trying to start at " << lpResetData->mPosition << " facing "
+                                   << lpResetData->mDirection << "\n";
+    }
+    return true;
+}
+
+bool ResetOnTrackManager::ResetFixedDistanceAheadOfPlayer(ResetData* lpResetData,
+                                                          f32 lfResetDistance)
+{
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+
+    // Both node slots are cleared ahead of the section test (ARTIST 0x827907FC `li r11,0` and the two stw at
+    // 0x82790804 / 0x82790808 sit before the first `lhz`).
+    const RouteNode* lpPrevNode = 0;
+    const RouteNode* lpNextNode = 0;
+
+    if (lpPlayerAICar->GetBestSectionIndex() == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        return false;
+    }
+
+    if (!ScanForwardsAlongExtrapolatedRoute(lpPrevNode, lpNextNode, lfResetDistance))
+    {
+        return ResetAwayFromPlayer(lpResetData);
+    }
+
+    if (!ConvertNodesToPositionAndDirection(lpPrevNode, lpNextNode, 0.5f, lfResetDistance,
+                                            lpResetData))
+    {
+        return false;
+    }
+
+    lpResetData->mpAISection =
+        mpAISectionData.operator->()->GetAISection(lpNextNode->muSectionIndex);
+
+    EnsureAIIsDrivingSameDirectionAsPlayer(lpPlayerAICar, lpResetData);
+
+    // The direction is reversed with the SDK's unary minus: `vspltisw -1 ; vslw` builds the sign mask and a vxor flips
+    // all four lanes (ARTIST 0x827908C8..0x827908DC).
+    lpResetData->mDirection = -lpResetData->mDirection;
+    return true;
+}
+
+bool ResetOnTrackManager::ResetFixedDistanceBehindPlayerAtStartOfRace(ResetData* lpResetData,
+                                                                      f32 lfResetDistance,
+                                                                      EGlobalRaceCarIndex leCarIndex)
+{
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+
+    u16 luSection = lpPlayerAICar->muBestSectionIndex;
+    if (luSection == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        luSection = lpPlayerAICar->muDefaultSectionIndex;
+    }
+    if (luSection == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        return false;
+    }
+
+    const RouteNode* lpPrevNode = 0;
+    const RouteNode* lpNextNode = 0;
+
+    if (!ScanBackwardsAlongExtrapolatedRoute(lpPrevNode, lpNextNode, lfResetDistance,
+                                             eExtrapolateType_RaceStart))
+    {
+        return ResetNearRoutelessPlayer(lpResetData);
+    }
+
+    const f32 lfRoadSide = GetRoadSideForStartingLine(lpNextNode, static_cast<s32>(leCarIndex));
+
+    if (!ConvertNodesToPositionAndDirection(lpPrevNode, lpNextNode, lfRoadSide, lfResetDistance,
+                                            lpResetData))
+    {
+        return false;
+    }
+
+    lpResetData->mpAISection =
+        mpAISectionData.operator->()->GetAISection(lpNextNode->muSectionIndex);
+    return true;
+}
+
+f32 ResetOnTrackManager::GetRoadSideForStartingLine(const RouteNode* lpNextNode, s32 liRaceCarIndex)
+{
+    const AISection* lpNextSection = mpAISectionData->GetAISection(lpNextNode->GetSectionIndex());
+    const Portal* lNextPortal = lpNextSection->GetPortal(lpNextNode->GetPortalIndex());
+    const BoundaryLine* lpNextBoundaryLine = lNextPortal->GetBoundaryLine(0);
+    const float lfRoadWidth = lpNextBoundaryLine->GetLength();
+
+    if (lfRoadWidth == 0.0f)
+    {
+        return 0.5f;
+    }
+
+    f32 lfInterp = mRandom.RandomFloat(-1.0f, 1.0f) + KF_RESET_SIDE_STEP / lfRoadWidth;
+    lfInterp = rw::math::fpu::Clamp(lfInterp, -0.25f, 0.25f);
+
+    // Odd cars start on the other side of the road.
+    if ((liRaceCarIndex & 1) != 0)
+    {
+        return 0.5f - lfInterp;
+    }
+    return lfInterp + 0.5f;
+}
+
+bool ResetOnTrackManager::ResetAheadFromSideTurnings(ResetData* lpResetData)
+{
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+
+    u16 luSection = lpPlayerAICar->muBestSectionIndex;
+    if (luSection == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        luSection = lpPlayerAICar->muDefaultSectionIndex;
+    }
+    if (luSection == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        return false;
+    }
+
+    if (ScanForwardsAndAlongJunction(lpResetData))
+    {
+        return true;
+    }
+
+    f32 lfResetDistance = lpPlayerAICar->GetRandomNumber() * KF_RESET_AHEAD_VARIABILITY +
+                          KF_NEAR_PLAYER_RESET_AHEAD_DISTANCE;
+
+    const RouteNode* lpPrevNode = 0;
+    const RouteNode* lpNextNode = 0;
+
+    if (!ScanForwardsAlongExtrapolatedRoute(lpPrevNode, lpNextNode, lfResetDistance))
+    {
+        if (PlayerIsLookingBackwards())
+        {
+            return false;
+        }
+
+        lfResetDistance = KF_MIN_RESET_DISTANCE_BEHIND;
+        if (!ScanBackwardsAlongExtrapolatedRoute(lpPrevNode, lpNextNode, lfResetDistance,
+                                                 eExtrapolateType_RoadRage))
+        {
+            return ResetAwayFromPlayer(lpResetData);
+        }
+    }
+
+    if (!ConvertNodesToPositionAndDirection(lpPrevNode, lpNextNode, 0.5f, lfResetDistance,
+                                            lpResetData))
+    {
+        return ResetAwayFromPlayer(lpResetData);
+    }
+
+    EnsureAIIsDrivingSameDirectionAsPlayer(lpPlayerAICar, lpResetData);
+
+    lpResetData->mpAISection =
+        mpAISectionData.operator->()->GetAISection(lpNextNode->muSectionIndex);
+    return true;
+}
+
+bool ResetOnTrackManager::ResetNearRoutelessPlayer(ResetData* lpResetData)
+{
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+    const u16 liResetOnTrackIndex = lpPlayerAICar->GetResetOnTrackSectionIndex();
+
+    if (liResetOnTrackIndex == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "<AI> routeless fail\n";
+        }
+        return false;
+    }
+
+    Vector3 lNextPortal;
+    Vector3 lPrevPortal;
+
+    lpResetData->mpAISection = mpAISectionData->GetAISection(liResetOnTrackIndex);
+    lPrevPortal = lpResetData->mpAISection->GetPortal(lpPlayerAICar->GetResetOnTrackStartPortal())->GetPosition();
+    lNextPortal = lpResetData->mpAISection->GetPortal(lpPlayerAICar->GetResetOnTrackEndPortal())->GetPosition();
+
+    CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(lNextPortal, lPrevPortal),
+                  "!RwMath::IsSimilar( lNextPortal, lPrevPortal )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 1199);
+
+    lpResetData->mPosition = lPrevPortal;
+    lpResetData->mDirection = rw::math::vpu::Normalize(lNextPortal - lPrevPortal);
+
+    Vector3 lPlayerRelativePosition = lpResetData->mPosition - lpPlayerAICar->GetPosition();
+    if (!rw::math::vpu::IsZero(lPlayerRelativePosition))
+    {
+        lPlayerRelativePosition = rw::math::vpu::Normalize(lPlayerRelativePosition);
+    }
+
+    const f32 lfAheadness = rw::math::vpu::Dot(lPlayerRelativePosition, lpPlayerAICar->GetDirection());
+    if (lfAheadness > 0.0f)
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "<AI> Car tried to start ahead of player. Forced behind instead.\n";
+        }
+
+        const f32 KF_DISTANCE_BEHIND_PLAYER = 20.0f;   // DWARF :1228, 0x820C4890
+        lpResetData->mPosition = lpPlayerAICar->GetPosition() - lpPlayerAICar->GetDirection() * KF_DISTANCE_BEHIND_PLAYER;
+    }
+
+    return true;
+}
+
+bool ResetOnTrackManager::ScanBackwardsAlongExtrapolatedRoute(const RouteNode*& lpPrevNode, const RouteNode*& lpNextNode,
+                                                              f32 lfResetDistance, EExtrapolateType leExtrapolateType)
+{
+    ExtrapolatedIndexArray lGeneratedForwardIndices;
+    ExtrapolatedIndexArray lGeneratedIndices;
+    Vector2 lPlayerPosition;
+    Vector2 lPlayerDirection;
+    s32 liForwardSectionsGenerated;
+    s32 liSectionsGenerated;
+    s32 liResetNodeIndex;
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+
+    lGeneratedIndices.Construct(16);
+    lGeneratedForwardIndices.Construct(16);
+
+    Convert3DVectorTo2D(lpPlayerAICar->GetDirection(), lPlayerDirection);
+    Convert3DVectorTo2D(lpPlayerAICar->GetPosition(), lPlayerPosition);
+
+    liForwardSectionsGenerated = RacingLineGenerator::ExtrapolateRouteForwards(
+        1, lpPlayerAICar->GetBestSectionIndex(), lPlayerDirection, lPlayerPosition,
+        mpAISectionData.GetMemoryResource(), lGeneratedForwardIndices);
+
+    const u32 luExtrapolationLength = (leExtrapolateType == eExtrapolateType_RaceStart) ? 16 : 8;
+    liSectionsGenerated = RacingLineGenerator::ExtrapolateRouteBackwards(
+        luExtrapolationLength, lpPlayerAICar->GetBestSectionIndex(), lPlayerDirection, lPlayerPosition,
+        mpAISectionData.GetMemoryResource(), lGeneratedIndices);
+    liSectionsGenerated += liForwardSectionsGenerated;
+
+    if (liSectionsGenerated > 1)
+    {
+        u32 luNextAISectionIndex;
+        u32 luNextAIPortalIndex;
+
+        if (liForwardSectionsGenerated != 0)
+        {
+            luNextAISectionIndex = lGeneratedForwardIndices[0].muSection;
+            luNextAIPortalIndex = lGeneratedForwardIndices[0].muPortal;
+            liResetNodeIndex = 0;
+        }
+        else
+        {
+            luNextAISectionIndex = lGeneratedIndices[0].muSection;
+            luNextAIPortalIndex = lGeneratedIndices[0].muPortal;
+            liResetNodeIndex = 1;
+        }
+
+        lpPrevNode = 0;
+        lpNextNode = 0;
+
+        f32 lfBestSeparation = 0.0f;
+
+        for (; liResetNodeIndex < liSectionsGenerated - 1; ++liResetNodeIndex)
+        {
+            Vector2 lNextPosition;
+            Vector2 lPrevPosition;
+            const u32 luPrevAISectionIndex = lGeneratedIndices[liResetNodeIndex].muSection;
+            const u32 luPrevAIPortalIndex = lGeneratedIndices[liResetNodeIndex].muPortal;
+            const AISection* lpNextSection = mpAISectionData->GetAISection(luNextAISectionIndex);
+            const AISection* lpPrevSection = mpAISectionData->GetAISection(luPrevAISectionIndex);
+
+            lNextPosition = lpNextSection->GetPortal(static_cast<u8>(luNextAIPortalIndex))->GetPosition2D();
+            lPrevPosition = lpPrevSection->GetPortal(static_cast<u8>(luPrevAIPortalIndex))->GetPosition2D();
+
+            const f32 lfSeparationFromPlayer = rw::math::vpu::Dot(lPlayerDirection, lPrevPosition - lPlayerPosition);
+
+            if (!(lfSeparationFromPlayer > lfBestSeparation))
+            {
+                lfBestSeparation = lfSeparationFromPlayer;
+
+                mHelperNodeNext.Construct(lNextPosition.X(), lNextPosition.Y(), static_cast<u16>(luNextAISectionIndex), static_cast<u8>(luNextAIPortalIndex));
+                mHelperNodePrev.Construct(lPrevPosition.X(), lPrevPosition.Y(), static_cast<u16>(luPrevAISectionIndex), static_cast<u8>(luPrevAIPortalIndex));
+                lpNextNode = &mHelperNodeNext;
+                lpPrevNode = &mHelperNodePrev;
+
+                if (lfSeparationFromPlayer < lfResetDistance)
+                {
+                    if (!rw::math::vpu::IsSimilar(lpPrevNode->GetPosition(), lpNextNode->GetPosition()))
+                    {
+                        return true;
+                    }
+                }
+                else
+                {
+                    luNextAISectionIndex = luPrevAISectionIndex;
+                    luNextAIPortalIndex = luPrevAIPortalIndex;
+                }
+            }
+        }
+
+        // The road ran out: a road rage reset accepts the best pair, once it is out of sight.
+        if (leExtrapolateType == eExtrapolateType_RoadRage && lpNextNode != 0 && lpPrevNode != 0)
+        {
+            const f32 KF_CLOSE_ENOUGH_TO_BE_VISIBLE = -10.0f;   // DWARF :1430, 0x82013A7C
+            if (lfBestSeparation < KF_CLOSE_ENOUGH_TO_BE_VISIBLE)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+bool ResetOnTrackManager::ScanForwardsAlongExtrapolatedRoute(const RouteNode*& lpPrevNode, const RouteNode*& lpNextNode,
+                                                             f32 lfResetDistance)
+{
+    ExtrapolatedIndexArray lGeneratedIndices;
+    Vector2 lPlayerPosition;
+    Vector2 lPlayerDirection;
+    s32 liSectionsGenerated;
+    s32 liResetNodeIndex;
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+
+    lGeneratedIndices.Construct(16);
+
+    Convert3DVectorTo2D(lpPlayerAICar->GetDirection(), lPlayerDirection);
+    Convert3DVectorTo2D(lpPlayerAICar->GetPosition(), lPlayerPosition);
+
+    liSectionsGenerated = RacingLineGenerator::ExtrapolateRouteForwards(
+        16, lpPlayerAICar->GetBestSectionIndex(), lPlayerDirection, lPlayerPosition,
+        mpAISectionData.GetMemoryResource(), lGeneratedIndices);
+
+    if (liSectionsGenerated > 1)
+    {
+        u32 luNextAISectionIndex = lGeneratedIndices[0].muSection;
+        u32 luNextAIPortalIndex = lGeneratedIndices[0].muPortal;
+
+        for (liResetNodeIndex = 1; liResetNodeIndex < liSectionsGenerated - 1; ++liResetNodeIndex)
+        {
+            Vector2 lNextPosition;
+            Vector2 lPrevPosition;
+            const u32 luPrevAISectionIndex = lGeneratedIndices[liResetNodeIndex].muSection;
+            const u32 luPrevAIPortalIndex = lGeneratedIndices[liResetNodeIndex].muPortal;
+            const AISection* lpNextSection = mpAISectionData->GetAISection(luNextAISectionIndex);
+            const AISection* lpPrevSection = mpAISectionData->GetAISection(luPrevAISectionIndex);
+
+            if (!lpNextSection->IsAIShortcut() && !lpNextSection->IsShortcut())
+            {
+                lNextPosition = lpNextSection->GetPortal(static_cast<u8>(luNextAIPortalIndex))->GetPosition2D();
+                lPrevPosition = lpPrevSection->GetPortal(static_cast<u8>(luPrevAIPortalIndex))->GetPosition2D();
+
+                mHelperNodeNext.Construct(lNextPosition.X(), lNextPosition.Y(), static_cast<u16>(luNextAISectionIndex), static_cast<u8>(luNextAIPortalIndex));
+                mHelperNodePrev.Construct(lPrevPosition.X(), lPrevPosition.Y(), static_cast<u16>(luPrevAISectionIndex), static_cast<u8>(luPrevAIPortalIndex));
+                lpNextNode = &mHelperNodeNext;
+                lpPrevNode = &mHelperNodePrev;
+
+                const f32 lfSeparationFromPlayer = rw::math::vpu::Dot(lPlayerDirection, lPrevPosition - lPlayerPosition);
+
+                if (lfSeparationFromPlayer > lfResetDistance)
+                {
+                    if (!rw::math::vpu::IsSimilar(lpPrevNode->GetPosition(), lpNextNode->GetPosition()))
+                    {
+                        return true;
+                    }
+                }
+                else
+                {
+                    luNextAISectionIndex = luPrevAISectionIndex;
+                    luNextAIPortalIndex = luPrevAIPortalIndex;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+Vector3 ResetOnTrackManager::InterpolatePositionFromAngle(Vector2 lPlayerPosition, Vector2 lPlayerDirection,
+                                                          Vector3 lEntranceNodePosition, Vector3 lExitNodePosition,
+                                                          f32 lfAngleToJoin)
+{
+    Vector2 lVectorFromPlayer = BrnMath::Flatten(lEntranceNodePosition) - lPlayerPosition;
+    if (rw::math::vpu::IsZero(lVectorFromPlayer))
+    {
+        return lExitNodePosition;
+    }
+    lVectorFromPlayer = rw::math::vpu::Normalize(lVectorFromPlayer);
+    const f32 lfEntranceDot = rw::math::vpu::Abs(rw::math::vpu::Dot(lVectorFromPlayer, lPlayerDirection));
+
+    lVectorFromPlayer = BrnMath::Flatten(lExitNodePosition) - lPlayerPosition;
+    if (rw::math::vpu::IsZero(lVectorFromPlayer))
+    {
+        return lExitNodePosition;
+    }
+    lVectorFromPlayer = rw::math::vpu::Normalize(lVectorFromPlayer);
+    const f32 lfExitDot = rw::math::vpu::Abs(rw::math::vpu::Dot(lVectorFromPlayer, lPlayerDirection));
+
+    const f32 lfRange = lfExitDot - lfEntranceDot;
+    if (lfRange == 0.0f)
+    {
+        return lExitNodePosition;
+    }
+
+    const f32 lfUse = lfAngleToJoin - lfEntranceDot;
+    const f32 lfInterp = lfUse / lfRange;
+    if (lfInterp < 0.0f)
+    {
+        return lEntranceNodePosition;
+    }
+    if (lfInterp > 1.0f)
+    {
+        return lExitNodePosition;
+    }
+
+    return rw::math::vpu::Lerp(lEntranceNodePosition, lExitNodePosition, rw::math::vpu::VecFloat(lfInterp));
+}
+
+bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
+{
+    s32 liLastNodeIndex;
+    const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
+    const Route* lpRoute = lpPlayerAICar->GetRoute();
+    s32 liPlayerNextNodeIndex = lpPlayerAICar->GetNextRouteNodeIndex();
+
+    if (liPlayerNextNodeIndex > 0)
+    {
+        --liPlayerNextNodeIndex;
+    }
+    liLastNodeIndex = lpRoute->GetNodeCount() - 1;
+
+    // Drawn and never used, on the console too.
+    const f32 lfResetAheadDistance = lpPlayerAICar->GetRandomNumber() * KF_RESET_AHEAD_VARIABILITY + KF_NEAR_PLAYER_RESET_AHEAD_DISTANCE;
+    (void)lfResetAheadDistance;
+
+    s32 liResetNodeIndex;
+    bool lbJunctionFound = false;
+    const AISection* lpJunctionSection;
+    const AISection* lpEntrySection = 0;
+    const RouteNode* lpNextNode;
+
+    for (liResetNodeIndex = liPlayerNextNodeIndex; liResetNodeIndex < liLastNodeIndex; ++liResetNodeIndex)
+    {
+        lpNextNode = lpRoute->GetNode(liResetNodeIndex);
+        const s32 liCurrentSectionIndex = lpNextNode->GetSectionIndex();
+        lpJunctionSection = mpAISectionData->GetAISection(liCurrentSectionIndex);
+        const f32 lfDistanceFromCar = rw::math::vpu::Magnitude(lpPlayerAICar->GetPosition() - lpJunctionSection->GetMiddle());
+
+        if (!(lfDistanceFromCar < KF_TOO_CLOSE_TO_JOIN_FROM_SIDE) && lpJunctionSection->IsJunction())
+        {
+            lbJunctionFound = true;
+            break;
+        }
+        lpEntrySection = lpJunctionSection;
+    }
+
+    if (!lbJunctionFound || lpEntrySection == 0)
+    {
+        return false;
+    }
+
+    const Vector2 lJunctionMiddle = BrnMath::Flatten(lpJunctionSection->GetMiddle());
+
+    ++liResetNodeIndex;
+    if (liResetNodeIndex >= lpRoute->GetNodeCount())
+    {
+        return false;
+    }
+
+    const s32 liNextSectionIndex = lpRoute->GetNode(liResetNodeIndex)->GetSectionIndex();
+    const AISection* lpSectionAfterJunction = mpAISectionData->GetAISection(liNextSectionIndex);
+    const Vector2 lSectionAfterJunctionMiddle = BrnMath::Flatten(lpSectionAfterJunction->GetMiddle());
+
+    Vector2 lfRouteDirection = lSectionAfterJunctionMiddle - lJunctionMiddle;
+    if (rw::math::vpu::IsZero(lfRouteDirection))
+    {
+        return false;
+    }
+    lfRouteDirection = rw::math::vpu::Normalize(lfRouteDirection);
+
+    // The side road that runs back into the junction.
+    s32 liPortal;
+    f32 lfBestAheadness = 0.0f;
+    const AISection* lpSideRouteSection = 0;
+    Vector3 lDirection3D;
+    Vector3 lEntranceNodePosition;
+    lEntranceNodePosition.SetZero();
+
+    for (liPortal = 0; liPortal < lpJunctionSection->GetPortalCount(); ++liPortal)
+    {
+        const AISection* lpNeighbourAISection =
+            mpAISectionData->GetAISection(lpJunctionSection->GetPortal(static_cast<u8>(liPortal))->GetLinkSectionIndex());
+
+        if (lpNeighbourAISection == lpEntrySection || lpNeighbourAISection->IsShortcut())
+        {
+            continue;
+        }
+
+        const Vector2 lNeighboutMiddle = BrnMath::Flatten(lpNeighbourAISection->GetMiddle());
+        Vector2 lExitDirection = lJunctionMiddle - lNeighboutMiddle;
+        if (rw::math::vpu::IsZero(lExitDirection))
+        {
+            continue;
+        }
+
+        lExitDirection = rw::math::vpu::Normalize(lExitDirection);
+        f32 lfAheadness = rw::math::vpu::Dot(lfRouteDirection, lExitDirection);
+        if (lfAheadness < 0.0f)
+        {
+            continue;
+        }
+
+        lfAheadness = rw::math::vpu::Abs(lfAheadness);
+        if (lfAheadness > lfBestAheadness)
+        {
+            lfBestAheadness = lfAheadness;
+            lpSideRouteSection = lpNeighbourAISection;
+            lEntranceNodePosition = lpJunctionSection->GetPortal(static_cast<u8>(liPortal))->GetPosition();
+        }
+    }
+
+    if (lpSideRouteSection == 0)
+    {
+        return false;
+    }
+
+    // Out along it until the join point leaves the player's 20 degree cone.
+    s32 liSideScan;
+    const s32 KI_SIDE_SCAN_BAIL_OUT = 10;
+    const AISection* lpNextSideRouteSection;
+    const Vector2 lPlayerDirection = BrnMath::Flatten(lpPlayerAICar->GetDirection());
+    Vector3 lExitNodePosition;
+    lExitNodePosition.SetZero();
+
+    for (liSideScan = 0; liSideScan < KI_SIDE_SCAN_BAIL_OUT; ++liSideScan)
+    {
+        f32 lfBestDistanceToMiddle = 0.0f;
+        lpNextSideRouteSection = 0;
+
+        for (liPortal = 0; liPortal < lpSideRouteSection->GetPortalCount(); ++liPortal)
+        {
+            const AISection* lpNeighbourAISection =
+                mpAISectionData->GetAISection(lpSideRouteSection->GetPortal(static_cast<u8>(liPortal))->GetLinkSectionIndex());
+
+            if (lpNeighbourAISection != lpJunctionSection)
+            {
+                const Vector2 lNeighbourMiddle = BrnMath::Flatten(lpNeighbourAISection->GetMiddle());
+                const f32 lfDistanceToJunction = rw::math::vpu::Magnitude(lNeighbourMiddle - lJunctionMiddle);
+
+                if (lfDistanceToJunction > lfBestDistanceToMiddle)
+                {
+                    lfBestDistanceToMiddle = lfDistanceToJunction;
+                    lpNextSideRouteSection = lpNeighbourAISection;
+                    lExitNodePosition = lpSideRouteSection->GetPortal(static_cast<u8>(liPortal))->GetPosition();
+                }
+            }
+        }
+
+        if (lpNextSideRouteSection == 0)
+        {
+            return false;
+        }
+        lpSideRouteSection = lpNextSideRouteSection;
+
+        Vector2 lVectorFromPlayer = BrnMath::Flatten(lExitNodePosition - lpPlayerAICar->GetPosition());
+        if (!rw::math::vpu::IsZero(lVectorFromPlayer))
+        {
+            lVectorFromPlayer = rw::math::vpu::Normalize(lVectorFromPlayer);
+            const f32 lfOffset = rw::math::vpu::Abs(rw::math::vpu::Dot(lVectorFromPlayer, lPlayerDirection));
+            if (lfOffset < KF_ANGLE_TO_JOIN_FROM_SIDE_ROAD)
+            {
+                break;
+            }
+            lEntranceNodePosition = lExitNodePosition;
+        }
+    }
+
+    lpResetData->mPosition = InterpolatePositionFromAngle(BrnMath::Flatten(lpPlayerAICar->GetPosition()), lPlayerDirection,
+                                                          lEntranceNodePosition, lExitNodePosition, KF_ANGLE_TO_JOIN_FROM_SIDE_ROAD);
+
+    // Not where the player would see it pop in.
+    if (rw::math::vpu::Magnitude(lpResetData->mPosition - lpPlayerAICar->GetPosition()) < KF_TOO_CLOSE_DISTANCE)
+    {
+        return false;
+    }
+
+    f32 lfAheadness;
+    Vector3 lRelativePosition = lpResetData->mPosition - lpPlayerAICar->GetPosition();
+    const f32 lfSeparation = rw::math::vpu::Magnitude(lRelativePosition);
+    if (!rw::math::vpu::IsZero(lRelativePosition))
+    {
+        lRelativePosition = rw::math::vpu::Normalize(lRelativePosition);
+    }
+    lfAheadness = rw::math::vpu::Dot(lRelativePosition, lpPlayerAICar->GetDirection());
+
+    if (lfAheadness < KF_ASSUMED_FOV_FOR_RESET_AHEAD && lfSeparation < KF_TOO_CLOSE_TO_SPAWN_IN_VIEW)
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "Pop up prevented\n";
+        }
+        return false;
+    }
+
+    lDirection3D = lEntranceNodePosition - lExitNodePosition;
+    lpResetData->mDirection = lDirection3D;
+    if (!rw::math::vpu::IsZero(lDirection3D))
+    {
+        lpResetData->mpAISection = lpNextSideRouteSection;
+        lpResetData->mDirection = rw::math::vpu::Normalize(lDirection3D);
+        return true;
+    }
+
+    return false;
+}
+
+Vector3 ResetOnTrackManager::DeterminePositionBetweenNodes(Vector3 lPrevPortalPosition,
+                                                           Vector3 lNextPortalPosition,
+                                                           const AICar* lpPlayerAICar,
+                                                           f32 lfResetDistance)
+{
+    Vector2 lPlayerDirection;
+    Vector2 lPlayerPosition;
+    lPlayerDirection.SetZero();
+    lPlayerPosition.SetZero();
+    Convert3DVectorTo2D(lpPlayerAICar->GetPosition(), lPlayerPosition);
+    Convert3DVectorTo2D(lpPlayerAICar->GetDirection(), lPlayerDirection);
+
+    Vector2 lRelativePosition = BrnMath::Flatten(lPrevPortalPosition) - lPlayerPosition;
+    const f32 lfSeparationFromPrev = rw::math::vpu::Dot(lRelativePosition, lPlayerDirection);
+
+    lRelativePosition = BrnMath::Flatten(lNextPortalPosition) - lPlayerPosition;
+    const f32 lfSeparationFromNext = rw::math::vpu::Dot(lRelativePosition, lPlayerDirection);
+
+    const f32 lfGap = lfSeparationFromNext - lfSeparationFromPrev;
+    f32 lfStep = lfResetDistance - lfSeparationFromPrev;
+    if (lfGap == 0.0f)
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "<AI> Nodes in same place\n";
+        }
+        return lPrevPortalPosition;
+    }
+
+    lfStep /= lfGap;
+
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "Lerping " << lfStep << " from " << lfSeparationFromPrev
+                                   << " to " << lfSeparationFromNext << "\n";
+    }
+
+    if (lfStep < 0.0f)
+    {
+        return lPrevPortalPosition;
+    }
+    if (lfStep > 1.0f)
+    {
+        return lNextPortalPosition;
+    }
+
+    return rw::math::vpu::Lerp(lPrevPortalPosition, lNextPortalPosition, rw::math::vpu::VecFloat(lfStep));
+}
+
+}   // namespace BrnAI
+
+#undef CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE

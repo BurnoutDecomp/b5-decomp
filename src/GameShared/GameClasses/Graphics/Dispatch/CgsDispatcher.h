@@ -252,7 +252,7 @@ public:
         return static_cast<u32>(m_pNextWord - m_pBin);
     }
     DispatchCommand* GetBinCurrent() const { return m_pNextWord; }
-    void SetBinCurrent(DispatchCommand* lpCurrent) { m_pNextWord = lpCurrent; }
+    void SetBinCurrent(DispatchCommand* lpCurrent);   // out of line: BrnRendererModule calls it (0x823F5C58, a folded copy)
     void SetBinRange(DispatchCommand* lpBegin, DispatchCommand* lpEnd)
     {
         m_pBin = lpBegin;

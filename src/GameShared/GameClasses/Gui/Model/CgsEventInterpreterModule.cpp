@@ -70,7 +70,7 @@ bool EventInterpreterModule::Prepare()
     case E_PREPARE_MANAGER:
         if (!CgsModule::ModuleSingleBuffered::Prepare())
         {
-            return false;
+            break;
         }
         mePrepareStage++;
     case E_PREPARE_DONE:
@@ -98,7 +98,7 @@ bool EventInterpreterModule::Release()
     case E_RELEASE_MANAGER:
         if (!CgsModule::ModuleSingleBuffered::Release())
         {
-            return false;
+            break;
         }
         meReleaseStage++;
     case E_RELEASE_DONE:

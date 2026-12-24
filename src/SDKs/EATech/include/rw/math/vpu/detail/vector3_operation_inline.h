@@ -69,8 +69,9 @@ __forceinline bool IsZero(Vector3::InParam v, VecFloat::InParam tolerance = VecF
 {
     return _asmIsZeroV3(v.mV, tolerance.mV);
 }
-// rwmath vector3_operation_inline.h:329 (DecFIGS IsSimilar(Vector3, Vector3, VecFloat)): always_inline in the SDK.
-__forceinline bool IsSimilar(Vector3::InParam a, Vector3::InParam b, VecFloat::InParam epsilon)
+// rwmath vector3_operation_inline.h:329 (DecFIGS IsSimilar(Vector3, Vector3, VecFloat)): always_inline in the SDK. The tolerance
+// defaults to SMALL_FLOAT like the Vector2 form (ResetOnTrackManager::ResetNearRoutelessPlayer 0x827845D4 loads 0x820C3B40).
+__forceinline bool IsSimilar(Vector3::InParam a, Vector3::InParam b, VecFloat::InParam epsilon = VecFloat(::rw::math::fpu::SMALL_FLOAT))
 {
     return _asmIsSimilarV3(a.mV, b.mV, epsilon.mV);
 }

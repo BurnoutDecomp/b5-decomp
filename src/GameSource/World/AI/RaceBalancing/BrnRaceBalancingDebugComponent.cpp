@@ -36,38 +36,6 @@ namespace BrnAI
 
 namespace
 {
-    // ---- HUD layout constants (read straight off the X360 float literals) ------------------------
-    // The speed-ratio graph (top-left): a 150x100 frame whose origin (bottom-left, screen coords) is
-    // (200,180). The speed ratio (0..1) is drawn as 0..100 up the Y axis (y = 180 - ratio*100); the
-    // race-progress fraction (0..1) is drawn 0..150 along the X axis (x = 200 + frac*150).
-    const f32 KF_SPEED_GRAPH_ORIGIN_X = 200.0f;
-    const f32 KF_SPEED_GRAPH_ORIGIN_Y = 180.0f;
-    const f32 KF_SPEED_GRAPH_WIDTH    = 150.0f;
-    const f32 KF_SPEED_GRAPH_HEIGHT   = 100.0f;
-
-    // The whole-route progress fraction is swept in 24 steps (1/24 == 0.041666668).
-    const s32 KI_SPEED_GRAPH_STEPS    = 24;
-    const f32 KF_SPEED_GRAPH_STEP     = 1.0f / 24.0f; // 0.041666668
-
-    // The race-balancing time graph (bottom-right): a 400x400 frame with origin (700,480).
-    const f32 KF_TIME_GRAPH_ORIGIN_X  = 700.0f;
-    const f32 KF_TIME_GRAPH_ORIGIN_Y  = 480.0f;
-    const f32 KF_TIME_GRAPH_WIDTH     = 400.0f;
-    const f32 KF_TIME_GRAPH_HEIGHT    = 400.0f;
-
-    const f32 KF_TEXT_SCALE           = 16.0f;  // flt_82004000 -- HUD label scale
-    const f32 KF_NO_GRAPH_TEXT_SCALE  = 20.0f;  // "No balancing route" read-out scale
-
-    // The "current race time" marker is drawn at this radius (DrawCircle segments == 8).
-    const f32 KF_RACE_MARKER_RADIUS   = 3.0f;
-    const s32 KI_RACE_MARKER_SEGMENTS = 8;
-
-    // Below this many metres ahead the player, the "fast graph" is in effect (else "slow graph").
-    const f32 KF_FAST_GRAPH_DISTANCE  = 80.0f;
-
-    // m/s -> mph conversion (flt_830180B0 == 2.2369363).
-    const f32 KF_MS_TO_MPH            = 2.2369363f;
-
     // Packed RGBA8 colours (read off the X360 li/lis/ori immediates; the 2D renderer takes AARRGGBB).
     // K_WHITE (-1), K_BLUE (-16776961, par / ahead line), K_GREEN (-16711936, target / behind
     // line): BrnAIDebugUtils.h (shared with the ResetOnTrack component).
@@ -157,7 +125,7 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
 
     if (miCurrentRival >= lpManager->maRaceBalancingGraphs.GetCount())
     {
-        lpDisplay->DrawText("No graph", 200.0f, 180.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("No graph", 200.0f, 180.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
     }
     else
     {
@@ -166,20 +134,20 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
         const RaceBalancingRoute& lrRoute =
             lpManager->maRaceBalancingRoutes.GetItem(static_cast<u32>(miCurrentRival));
 
-        DrawGraphFrame(lpDisplay, Vector2(KF_SPEED_GRAPH_ORIGIN_X, KF_SPEED_GRAPH_ORIGIN_Y),
-                       Vector2(KF_SPEED_GRAPH_WIDTH, KF_SPEED_GRAPH_HEIGHT),
+        DrawGraphFrame(lpDisplay, Vector2(200.0f, 180.0f),
+                       Vector2(150.0f, 100.0f),
                        "Race completion", "Speed");
 
         // Sweep the 0..1 race-progress fraction in 24 steps, plotting the AHEAD (green) and BEHIND
         // (blue) speed-ratio curves as connected line segments. The ratio (0..1) maps up the Y axis
         // as 0..100; the fraction maps across the X axis as 0..150.
-        for (s32 liStep = 0; liStep < KI_SPEED_GRAPH_STEPS; ++liStep)
+        for (s32 liStep = 0; liStep < 24; ++liStep)
         {
-            const f32 lfFractionA = static_cast<f32>(liStep) * KF_SPEED_GRAPH_STEP;
-            const f32 lfFractionB = static_cast<f32>(liStep + 1) * KF_SPEED_GRAPH_STEP;
+            const f32 lfFractionA = static_cast<f32>(liStep) * (1.0f / 24.0f);
+            const f32 lfFractionB = static_cast<f32>(liStep + 1) * (1.0f / 24.0f);
 
-            const f32 lfXA = lfFractionA * KF_SPEED_GRAPH_WIDTH + KF_SPEED_GRAPH_ORIGIN_X;
-            const f32 lfXB = lfFractionB * KF_SPEED_GRAPH_WIDTH + KF_SPEED_GRAPH_ORIGIN_X;
+            const f32 lfXA = lfFractionA * 150.0f + 200.0f;
+            const f32 lfXB = lfFractionB * 150.0f + 200.0f;
 
             // BEHIND curve (graph type 1) -> blue.
             const f32 lfBehindA = lrGraph.ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfFractionA) * 100.0f;
@@ -188,12 +156,12 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
             const f32 lfAheadA = lrGraph.ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfFractionA) * 100.0f;
             const f32 lfAheadB = lrGraph.ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfFractionB) * 100.0f;
 
-            const Vector2 lv2BehindA(lfXA, KF_SPEED_GRAPH_ORIGIN_Y - lfBehindA);
-            const Vector2 lv2BehindB(lfXB, KF_SPEED_GRAPH_ORIGIN_Y - lfBehindB);
+            const Vector2 lv2BehindA(lfXA, 180.0f - lfBehindA);
+            const Vector2 lv2BehindB(lfXB, 180.0f - lfBehindB);
             lpDisplay->DrawLine(lv2BehindA, lv2BehindB, rw::RGBA(255, 0, 0, 255));
 
-            const Vector2 lv2AheadA(lfXA, KF_SPEED_GRAPH_ORIGIN_Y - lfAheadA);
-            const Vector2 lv2AheadB(lfXB, KF_SPEED_GRAPH_ORIGIN_Y - lfAheadB);
+            const Vector2 lv2AheadA(lfXA, 180.0f - lfAheadA);
+            const Vector2 lv2AheadB(lfXB, 180.0f - lfAheadB);
             lpDisplay->DrawLine(lv2AheadA, lv2AheadB, rw::RGBA(0, 255, 0, 255));
         }
 
@@ -203,7 +171,7 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
         const f32 lfDifficultyPercent = mpAIModule->GetProgressionRankAsRatio() * 100.0f;
         lOut << static_cast<s32>(lfDifficultyPercent); //ARTIST82796EE4: fctiwz, signed%d
         lOut << "%";
-        lpDisplay->DrawText(lStream.GetBuffer(), 200.0f, 280.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText(lStream.GetBuffer(), 200.0f, 280.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
         // --- 2b. live completion ratio -----------------------------------------------------------
         if (lpCar != 0 && lpCar->HasValidRoute())
@@ -223,15 +191,15 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
                 lrRoute.ComputeRaceCompletionRatio(lfDistanceToCheckpoint, lpManager->miCheckpointCount);
 
             // A vertical white tick at the live completion fraction, from the baseline up 100 units.
-            const f32 lfX = lfCompletionRatio * KF_SPEED_GRAPH_WIDTH + KF_SPEED_GRAPH_ORIGIN_X;
+            const f32 lfX = lfCompletionRatio * 150.0f + 200.0f;
             const Vector2 lv2TickTop(lfX, 80.0f);
-            const Vector2 lv2TickBottom(lfX, KF_SPEED_GRAPH_ORIGIN_Y);
+            const Vector2 lv2TickBottom(lfX, 180.0f);
             lpDisplay->DrawLine(lv2TickTop, lv2TickBottom, rw::RGBA(255, 255, 255, 255));
 
             lStream.Reset();
             lOut << (lfCompletionRatio * 100.0f);
             lOut << "%";
-            lpDisplay->DrawText(lStream.GetBuffer(), lfX, 60.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+            lpDisplay->DrawText(lStream.GetBuffer(), lfX, 60.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 
@@ -241,7 +209,7 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
 
     if (miCurrentRival >= lpManager->maRaceBalancingRoutes.GetCount())
     {
-        lpDisplay->DrawText("No balancing route", 700.0f, 480.0f, KF_NO_GRAPH_TEXT_SCALE,
+        lpDisplay->DrawText("No balancing route", 700.0f, 480.0f, 20.0f,
                       rw::RGBA(255, 255, 255, 255));
         return;
     }
@@ -265,7 +233,7 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
         {
             lStatus << "Not in race";
         }
-        lpDisplay->DrawText(lStatus.GetBuffer(), 700.0f, 480.0f, KF_NO_GRAPH_TEXT_SCALE,
+        lpDisplay->DrawText(lStatus.GetBuffer(), 700.0f, 480.0f, 20.0f,
                       rw::RGBA(255, 255, 255, 255));
         return;
     }
@@ -278,17 +246,17 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
     // The time graph maps the route times onto the 700..1100 X span and 80..480 Y span. The X span is
     // 400/(timeCount-1) per checkpoint; the Y span is 400/totalTime.
     const s32 liTimeCount = lrRoute.miTimeCount;
-    const f32 lfXStep = KF_TIME_GRAPH_WIDTH / static_cast<f32>(liTimeCount - 1);
+    const f32 lfXStep = 400.0f / static_cast<f32>(liTimeCount - 1);
 
     const f32 lfTotalTime = (liTimeCount > 0)
                           ? lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, liTimeCount - 1)
                           : 0.0f;
-    const f32 lfYStep = KF_TIME_GRAPH_WIDTH / lfTotalTime;
+    const f32 lfYStep = 400.0f / lfTotalTime;
 
     const s32 liCarNodeIndex = lpCar->GetNextRouteNodeIndex();
     // The live race-time marker position: X from the car's node index, Y from the live race time.
     const f32 lfMarkerYOffset = lpManager->mfRaceTime * lfYStep;
-    const f32 lfMarkerX = static_cast<f32>(liCarNodeIndex) * lfXStep + KF_TIME_GRAPH_ORIGIN_X;
+    const f32 lfMarkerX = static_cast<f32>(liCarNodeIndex) * lfXStep + 700.0f;
 
     // --- 4. textual read-outs ----------------------------------------------------------------------
     // RACE: time / completion ratio.
@@ -306,37 +274,37 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
     const f32 lfCompletionRatio =
         lrRoute.ComputeRaceCompletionRatio(lfDistToCheckpoint, lpManager->miCheckpointCount);
     lOut << "Completion ratio: " << lfCompletionRatio;
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 530.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 530.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
     // ROUTE: distance / checkpoint.
     lStream.Reset();
     lOut << "ROUTE: Distance: " << static_cast<s32>(lrRoute.mfDistance) << "m ";
     lOut << ", Checkpoint: " << lrRoute.miCurrentCheckpointIndex << "/" << lpManager->miCheckpointCount;
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 550.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 550.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
     // The time-graph frame.
-    DrawGraphFrame(lpDisplay, Vector2(KF_TIME_GRAPH_ORIGIN_X, KF_TIME_GRAPH_ORIGIN_Y),
-                   Vector2(KF_TIME_GRAPH_WIDTH, KF_TIME_GRAPH_HEIGHT), "Distance", "Time");
+    DrawGraphFrame(lpDisplay, Vector2(700.0f, 480.0f),
+                   Vector2(400.0f, 400.0f), "Distance", "Time");
 
     CGS_ASSERT_AT(lpCar->GetRoute()->GetNodeCount() == lrRoute.GetTimeCount(),
                "lpAICar->GetRoute()->GetNodeCount() == lpRoute->GetTimeCount()", CGS_ARTIST_FILE, 250);
 
     // CAR STATUS: speed / node / target-time band.
     lStream.Reset();
-    lOut << "CAR STATUS: Speed: " << static_cast<s32>(lpCar->GetSpeed() * KF_MS_TO_MPH) << "mph";
+    lOut << "CAR STATUS: Speed: " << static_cast<s32>(lpCar->GetSpeed() * 2.2369363f) << "mph";
     lOut << ", Node: " << lpCar->GetNextRouteNodeIndex() << "/" << lpCar->GetRoute()->GetNodeCount();
     lOut << ", Target times: ";
     lOut << static_cast<s32>(lrRoute.GetTime(E_GRAPH_TYPE_BEHIND, lpCar->GetNextRouteNodeIndex()));
     lOut << "-";
     lOut << static_cast<s32>(lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, lpCar->GetNextRouteNodeIndex()));
     lOut << "s";
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 570.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 570.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
     // CAR LOCATION: distance ahead / which graph / range / takedown count.
     lStream.Reset();
     lOut << "CAR LOCATION: " << static_cast<s32>(lpCar->GetDistanceAheadOfPlayer()) << "m ";
     lOut << " ahead ";
-    if (lpCar->GetDistanceAheadOfPlayer() <= KF_FAST_GRAPH_DISTANCE)
+    if (lpCar->GetDistanceAheadOfPlayer() <= 80.0f)
     {
         lOut << "(fast graph), ";
     }
@@ -353,56 +321,56 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
         lOut << "In range, ";
     }
     lOut << " Taken down " << lrRoute.miTakenDownCount << " times";
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 590.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 590.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
     // SPEEDS: target / par bands / max player / min.
     lStream.Reset();
     lOut << "SPEEDS: Target: ";
     AISectionsData* lpSections = mpAIModule->GetAISectionsData();
-    lOut << static_cast<s32>(lpManager->ComputeTargetSpeed(lpCar, lpSections, false) * KF_MS_TO_MPH);
+    lOut << static_cast<s32>(lpManager->ComputeTargetSpeed(lpCar, lpSections, false) * 2.2369363f);
     lOut << "(";
     lOut << static_cast<s32>(lpManager->ComputeTargetSpeed(E_GRAPH_TYPE_AHEAD, lpCar,
-                                mpAIModule->GetAISectionsData()) * KF_MS_TO_MPH);
+                                mpAIModule->GetAISectionsData()) * 2.2369363f);
     lOut << "-";
     lOut << static_cast<s32>(lpManager->ComputeTargetSpeed(E_GRAPH_TYPE_BEHIND, lpCar,
-                                mpAIModule->GetAISectionsData()) * KF_MS_TO_MPH);
+                                mpAIModule->GetAISectionsData()) * 2.2369363f);
     lOut << ")mph ";
     lOut << ", Par: ";
     lOut << static_cast<s32>(lpManager->ComputeParSpeed(E_GRAPH_TYPE_AHEAD, lpCar,
-                                mpAIModule->GetAISectionsData()) * KF_MS_TO_MPH);
+                                mpAIModule->GetAISectionsData()) * 2.2369363f);
     lOut << "-";
     lOut << static_cast<s32>(lpManager->ComputeParSpeed(E_GRAPH_TYPE_BEHIND, lpCar,
-                                mpAIModule->GetAISectionsData()) * KF_MS_TO_MPH);
+                                mpAIModule->GetAISectionsData()) * 2.2369363f);
     lOut << "mph ";
-    lOut << ", Max player: " << static_cast<s32>(lpCar->GetMaxPlayerSpeed() * KF_MS_TO_MPH);
-    lOut << ", Min: " << static_cast<s32>(lpCar->GetDecentSpeed() * KF_MS_TO_MPH);
+    lOut << ", Max player: " << static_cast<s32>(lpCar->GetMaxPlayerSpeed() * 2.2369363f);
+    lOut << ", Min: " << static_cast<s32>(lpCar->GetDecentSpeed() * 2.2369363f);
     lOut << "mph";
-    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 610.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 610.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
     // SPEED MATCHING (only when the car is speed-matching).
     if (lbSpeedMatching)
     {
         lStream.Reset();
-        lOut << "SPEED MATCHING: " << static_cast<s32>(lpCar->GetSpeedMatchSpeed() * KF_MS_TO_MPH);
+        lOut << "SPEED MATCHING: " << static_cast<s32>(lpCar->GetSpeedMatchSpeed() * 2.2369363f);
         lOut << "mph";
-        lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 630.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText(lStream.GetBuffer(), 700.0f, 630.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
     }
 
     // --- 5. the time graph itself -------------------------------------------------------------------
     // The live race-time marker: a horizontal white line across the graph at the marker Y, a vertical
     // white line at the marker X, and a red circle at their crossing.
-    const f32 lfMarkerY = KF_TIME_GRAPH_ORIGIN_Y - lfMarkerYOffset;
+    const f32 lfMarkerY = 480.0f - lfMarkerYOffset;
 
     const Vector2 lv2MarkerVTop(lfMarkerX, 80.0f);
-    const Vector2 lv2MarkerVBottom(lfMarkerX, KF_TIME_GRAPH_ORIGIN_Y);
+    const Vector2 lv2MarkerVBottom(lfMarkerX, 480.0f);
     lpDisplay->DrawLine(lv2MarkerVTop, lv2MarkerVBottom, rw::RGBA(255, 255, 255, 255));
 
-    const Vector2 lv2MarkerHLeft(KF_TIME_GRAPH_ORIGIN_X, lfMarkerY);
+    const Vector2 lv2MarkerHLeft(700.0f, lfMarkerY);
     const Vector2 lv2MarkerHRight(1100.0f, lfMarkerY);
     lpDisplay->DrawLine(lv2MarkerHLeft, lv2MarkerHRight, rw::RGBA(255, 255, 255, 255));
 
     const Vector2 lv2MarkerCentre(lfMarkerX, lfMarkerY);
-    lpDisplay->DrawCircle(lv2MarkerCentre, KF_RACE_MARKER_RADIUS, KI_RACE_MARKER_SEGMENTS, rw::RGBA(0, 0, 255, 255));
+    lpDisplay->DrawCircle(lv2MarkerCentre, 3.0f, 8, rw::RGBA(0, 0, 255, 255));
 
     if (liTimeCount <= 0)
     {
@@ -424,17 +392,17 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
         const f32 lfAhead = lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, liIndex);
         const f32 lfBehind = lrRoute.GetTime(E_GRAPH_TYPE_BEHIND, liIndex);
 
-        const f32 lfXPrev = static_cast<f32>(liIndex - 1) * lfXStep + KF_TIME_GRAPH_ORIGIN_X;
-        const f32 lfXCur = static_cast<f32>(liIndex) * lfXStep + KF_TIME_GRAPH_ORIGIN_X;
+        const f32 lfXPrev = static_cast<f32>(liIndex - 1) * lfXStep + 700.0f;
+        const f32 lfXCur = static_cast<f32>(liIndex) * lfXStep + 700.0f;
 
         // AHEAD curve -> green.
-        const Vector2 lv2AheadPrev(lfXPrev, KF_TIME_GRAPH_ORIGIN_Y - lfPrevAhead * lfYStep);
-        const Vector2 lv2AheadCur(lfXCur, KF_TIME_GRAPH_ORIGIN_Y - lfAhead * lfYStep);
+        const Vector2 lv2AheadPrev(lfXPrev, 480.0f - lfPrevAhead * lfYStep);
+        const Vector2 lv2AheadCur(lfXCur, 480.0f - lfAhead * lfYStep);
         lpDisplay->DrawLine(lv2AheadPrev, lv2AheadCur, rw::RGBA(0, 255, 0, 255));
 
         // BEHIND curve -> blue.
-        const Vector2 lv2BehindPrev(lfXPrev, KF_TIME_GRAPH_ORIGIN_Y - lfPrevBehind * lfYStep);
-        const Vector2 lv2BehindCur(lfXCur, KF_TIME_GRAPH_ORIGIN_Y - lfBehind * lfYStep);
+        const Vector2 lv2BehindPrev(lfXPrev, 480.0f - lfPrevBehind * lfYStep);
+        const Vector2 lv2BehindCur(lfXCur, 480.0f - lfBehind * lfYStep);
         lpDisplay->DrawLine(lv2BehindPrev, lv2BehindCur, rw::RGBA(255, 0, 0, 255));
 
         lfPrevBehind = lfBehind;
@@ -446,12 +414,12 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
             lStream.Reset();
             lOut << static_cast<s32>(lrRoute.GetTime(E_GRAPH_TYPE_AHEAD, liIndex)) << "s";
             lpDisplay->DrawText(lStream.GetBuffer(), lfXPrev, lv2AheadPrev.mV.y - 24.0f,
-                          KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                          16.0f, rw::RGBA(255, 255, 255, 255));
 
             lStream.Reset();
             lOut << static_cast<s32>(lrRoute.GetTime(E_GRAPH_TYPE_BEHIND, liIndex)) << "s";
             lpDisplay->DrawText(lStream.GetBuffer(), lfXPrev, lv2BehindPrev.mV.y + 8.0f,
-                          KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                          16.0f, rw::RGBA(255, 255, 255, 255));
         }
     }
 }

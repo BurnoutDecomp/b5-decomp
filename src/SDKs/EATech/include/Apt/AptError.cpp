@@ -97,21 +97,21 @@ AptError::AptError(EAStringC strMessage)
 AptValue* AptError::objectMemberLookup(AptValue* const /*pThis*/,
                                        const AptNativeString* const pName) const
 {
-    if (strcmp(pName->c_str(), "message") == 0)
+    if (strcmp(pName->GetBuffer(), "message") == 0)
     {
         AptString* pStr = AptString::Create();
         pStr->cpy(mMessage.GetBuffer());
         return pStr;
     }
 
-    if (strcmp(pName->c_str(), "name") == 0)
+    if (strcmp(pName->GetBuffer(), "name") == 0)
     {
         AptString* pStr = AptString::Create();
         pStr->cpy(mName.GetBuffer());
         return pStr;
     }
 
-    if (strcmp(pName->c_str(), "toString") == 0)
+    if (strcmp(pName->GetBuffer(), "toString") == 0)
     {
         // Lazily build the shared toString native method, root it in the GC, and take
         // the owning reference. (The console's `if(mem) ctor else 0` null-check is the
@@ -139,7 +139,7 @@ bool AptError::objectMemberSet(AptValue* const /*pThis*/,
                                const AptNativeString* const pName,
                                AptValue* const pValue)
 {
-    if (strcmp(pName->c_str(), "message") == 0)
+    if (strcmp(pName->GetBuffer(), "message") == 0)
     {
         EAStringC strValue;            // X360: v14 = &s_EmptyInternalData (empty)
         pValue->toString(&strValue);   // committed AptValue::toString(EAStringC*) -- body is the value-layer follow-on
@@ -147,7 +147,7 @@ bool AptError::objectMemberSet(AptValue* const /*pThis*/,
         return true;
     }
 
-    if (strcmp(pName->c_str(), "name") == 0)
+    if (strcmp(pName->GetBuffer(), "name") == 0)
     {
         EAStringC strValue;
         pValue->toString(&strValue);   // committed AptValue::toString(EAStringC*) -- body is the value-layer follow-on

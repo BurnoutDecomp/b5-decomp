@@ -131,8 +131,16 @@ public:
     ~String16()
     {
         const std::ptrdiff_t nCapacity = mpCapEnd - mpBegin;
-        if (nCapacity > 1 && mpBegin)
-            mAllocator.deallocate(mpBegin, static_cast<std::size_t>(nCapacity) * sizeof(char16_t));
+        if (nCapacity > 1)
+            DoFree(mpBegin, static_cast<std::size_t>(nCapacity));
+    }
+
+    // eastl::basic_string::DoFree, the null test of its own: ARTIST tests the pointer in cr0 (0x82B55614), the form an
+    // inlined parameter takes.
+    void DoFree(char16_t* pBlock, std::size_t nCount)
+    {
+        if (pBlock)
+            mAllocator.deallocate(pBlock, nCount * sizeof(char16_t));
     }
 
     // Assign the [pFirst, pLast) char16 range over the current contents: when it

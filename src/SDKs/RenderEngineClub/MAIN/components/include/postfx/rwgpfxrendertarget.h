@@ -71,7 +71,7 @@ namespace postfx
             u32   mu32MultiSampleFormat;                      // +0x1C
             u32   mFilterMode;                                // +0x20  SamplerState::FilterMode
             bool  mbUseStencil;                               // +0x24  (gates the hierarchical-Z companion)
-            s32   mn32BaseEDRAM;                              // +0x28
+            u32   mu32BaseEDRAM;                              // +0x28
             s32   mn32HierarchicalZAddress;                   // +0x2C
             s32   mn32CompressionBase;                        // +0x30  (PS3)
             bool  mbSystemMemory;                             // +0x34
@@ -92,7 +92,7 @@ namespace postfx
             void SetTextureType(renderengine::Texture::Type lType)                    { mTextureType = lType; }
             void SetMultisampleFormat(u32 lu32Format)              { mu32MultiSampleFormat = lu32Format; }
             void SetFilterMode(u32 lMode)                          { mFilterMode = lMode; }
-            void SetBaseEDRAM(s32 ln32Base)                        { mn32BaseEDRAM = ln32Base; }
+            void SetBaseEDRAM(u32 lu32Base)                        { mu32BaseEDRAM = lu32Base; }
             void SetUseSystemMemory(bool lbUse)                    { mbSystemMemory = lbUse; }
             void SetTileIndex(s8 ln8Index)                         { mn8TileIndex = ln8Index; }
             void SetZCullIndex(s8 ln8Index)                        { mn8ZCullIndex = ln8Index; }

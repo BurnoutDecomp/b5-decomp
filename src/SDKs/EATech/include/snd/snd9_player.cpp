@@ -797,7 +797,7 @@ void mp3MemPacketRelease(void* apBuffer, void* apState)
     lpState->playSamples += lpState->numframes;
     if (lpState->submitPosition < lpState->memSize)
     {
-        const unsigned char* lpData = lpState->pMem + lpState->submitPosition;
+        const unsigned char* lpData = lpState->submitPosition + lpState->pMem;
         int liFrameBytes = parseLayer3(lpData, lpState);
         lPacket.numframes = lpState->numframes;
         if (liFrameBytes > 0
@@ -1184,8 +1184,7 @@ Result waveSetHighPass(PlayerState* apPlayer, void* apState)
 void mp3FileSubmitChunk(ChunkInfo* apChunk, MP3STATE* apState)
 {
     const unsigned int luChunkSize = apChunk->muSize;
-    SNDPACKET lPacket;
-    memset(&lPacket, 0, sizeof(lPacket));
+    SNDPACKET lPacket = {};
     lPacket.continuation = 1;
     lPacket.numframes = apState->numframes;
     lPacket.psamples[0] = apChunk->mpData;
@@ -1344,7 +1343,7 @@ void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize
         switch (liResult)
         {
         case 0:
-            lpData = FindSyncHeader(lpData, lpState->memSize + (lpState->pMem - lpData));
+            lpData = FindSyncHeader(lpData, lpState->memSize - (lpData - lpState->pMem));
             if (lpData == 0)
             {
                 lpState->submitPosition = lpState->memSize;
@@ -1495,12 +1494,12 @@ void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     char* lpFmt = findchunk(reinterpret_cast<char*>(apMem), 0x666D7420, aiMemSize); // "fmt "
     // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: NumChannels at +0xA, ARTIST 0x82B84980 / 0x82B84990.
     ENDIAN::CopyU(lsNumChannels, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->NumChannels);
-    ENDIAN::Reverse(lpState->numChannels, lsNumChannels);
     // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: SampleRate at +0xC, ARTIST 0x82B84974..0x82B84998.
     ENDIAN::CopyU(lulSampleRate, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->SampleRate);
-    ENDIAN::Reverse(lpState->sampleRate, lulSampleRate);
     // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: BlockAlign at +0x14, ARTIST 0x82B849A4 / 0x82B849AC.
     ENDIAN::CopyU(lusSampleSize, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->BlockAlign);
+    ENDIAN::Reverse(lpState->numChannels, lsNumChannels);
+    ENDIAN::Reverse(lpState->sampleRate, lulSampleRate);
     ENDIAN::Reverse(lpState->sampleSize, lusSampleSize);
     lpState->ssf.samplerate = lpState->sampleRate;
     lpState->ssf.channels = lpState->numChannels;
@@ -1535,7 +1534,7 @@ void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
         SNDMEMI_alloc("Wave Player decode buffers", 0x4000)); // 0x8214B4AC
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
-        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
+        lpState->pCodaBuffer[liIndex] = &lpState->pCodaBuffer[0][liIndex * 0x1000];
         lpState->pChunkBeingProcessed[liIndex] = 0;
         lpState->codaBufferStatus[liIndex] = CODA_BUFFER_READY;
     }
@@ -1790,7 +1789,7 @@ void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
         SNDMEMI_alloc("Aiff Player decode buffers", 0x4000)); // 0x8214B414
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
-        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
+        lpState->pCodaBuffer[liIndex] = &lpState->pCodaBuffer[0][liIndex * 0x1000];
         lpState->pChunkBeingProcessed[liIndex] = 0;
         lpState->codaBufferStatus[liIndex] = AIFF_CODA_BUFFER_READY;
     }

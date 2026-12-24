@@ -20,7 +20,6 @@
 
 // FOLDED FROM BrnAISteeringFan_Aggression.cpp
 #include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan_AggressionConstants.h"
 
 #include "GameSource/World/AI/BrnAICar.h"                             // AICar getters
 #include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::KI_INVALID_SECTION_INDEX (DWARF h:45)
@@ -168,7 +167,6 @@ namespace BrnAI
 //   flt_820047C8 == 0.05    flt_820C4880 == 3.5     flt_820C488C == 5.0
 //   flt_820C4844 == 4.5     flt_820C4890 == 20.0    flt_820C8074 == -4.5
 //   flt_820C3FAC == 100.0   flt_8204F664 == 3.4028235e38 (FLT_MAX)
-// The two .bss tunables live in BrnAISteeringFan_AggressionConstants.h with their initialisers.
 //
 // FAN GEOMETRY. mUnitDirection[i] (this+0x220, stride 0x10) is ray i's unit 2D direction and
 // mfWeighting[row] (this+0x3B4, stride 0x44 == 17*4) is the row each contributor writes. No
@@ -481,6 +479,9 @@ namespace BrnAI
 //   r11 = this+0x770 == &mfCumulativeWeighting[1] and r10 = &lafAccumulated[1]: the store at
 //         -4(r11) is slot 0. flt_820C4168 == 0.5 -> cum = cum + (accum - cum) * 0.5.
 // ========================================================================================
+// DWARF BrnAISteeringFan.cpp:388.
+const f32 KF_RISK_LERP = 0.5f;   // 0x820C4878
+
 void SteeringFan::AccumulateWeightings()
 {
     s32 liWeightIndex;
@@ -508,15 +509,10 @@ void SteeringFan::AccumulateWeightings()
     for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
     {
         mfCumulativeWeighting[liWeightIndex] =
-            Interpolate(mfCumulativeWeighting[liWeightIndex], lfNewWeights[liWeightIndex], 0.5f);
+            Interpolate(mfCumulativeWeighting[liWeightIndex], lfNewWeights[liWeightIndex], KF_RISK_LERP);
     }
 }
 
-// DWARF BrnAISteeringFan.cpp:2286: how far ahead CachePointAhead looks.
-const f32 kfDriftLookAhead = 40.0f;   // 0x82004D0C
-
-// DWARF BrnAISteeringFan.cpp:388 (ARTIST 0x820C4300).
-const f32 KF_RISK_LERP = 0.2f;
 
 // DWARF BrnAISteeringFan.cpp:276; inlined everywhere in ARTIST (0x8277920C..0x82779218: fsubs, fmadds).
 f32 SteeringFan::Interpolate(f32 lfFrom, f32 lfTo, f32 lfTime)
@@ -1511,8 +1507,8 @@ void SteeringFan::IncludeConstantBearing(RacingLine* lpRacingLine, AICar* lpCar,
             }
         }
 
-        *lfAvoidTraffic = Interpolate(lfOldTraffic, *lfAvoidTraffic, KF_RISK_LERP);
-        *lfAvoidOncomingTraffic = Interpolate(lfOldOncoming, *lfAvoidOncomingTraffic, KF_RISK_LERP);
+        *lfAvoidTraffic = Interpolate(lfOldTraffic, *lfAvoidTraffic, 0.2f);
+        *lfAvoidOncomingTraffic = Interpolate(lfOldOncoming, *lfAvoidOncomingTraffic, 0.2f);
     }
 
     lpRacingLine->mfImmmediateApproachSpeedOfTrafficAhead = rw::math::vpu::Magnitude(lImmmediateApproachSpeedOfTrafficAhead);
@@ -2067,6 +2063,10 @@ const NearbyVehicle* SteeringFan::FindVictimInTraffic(const NearbyVehicles* lpNe
 // correct side and ramps to 0 as we drift KF_CLOSE_PASSING_RANGE beyond it; rays that would put
 // us on the WRONG side (or inside the separation) score NEGATIVE.
 // ========================================================================================
+// DWARF BrnAISteeringFan.cpp:2180 / :2181 (sic). ARTIST multiplies by the reciprocal of the range (0.5, 0x82788144).
+const f32 KF_CLOSE_PASSING_RANGE              = 2.0f;   // 0x820C487C
+const f32 KF_DESIRED_CLOSE_PASSING_SEPERATION = 3.5f;   // 0x820C4880
+
 void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpCar, const NearbyVehicles* lpNearbyTraffic)
 {
     s32 liFanIndex;
@@ -2152,6 +2152,9 @@ void SteeringFan::IncludeDriveCloseToPlayer(RacingLine* lpRacingLine, AICar* lpC
 //               (the console loads v2 from this+0x330 and then `vmr v1, v2` -- BOTH vector
 //                arguments are mCentreTarget; that is not a transcription slip.)
 // ========================================================================================
+// DWARF BrnAISteeringFan.cpp:2286: how far ahead CachePointAhead looks.
+const f32 kfDriftLookAhead = 40.0f;   // 0x820C4884
+
 void SteeringFan::CachePointAhead(RacingLineGenerator* lpRacingLineGenerator,
                                   RacingLine* lpRacingLine)
 {

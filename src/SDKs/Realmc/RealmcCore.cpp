@@ -329,9 +329,9 @@ RealmcString::RealmcString(const char* pString, const allocator& /*rAllocator*/)
 void RealmcString::Free()
 {
     const std::ptrdiff_t nCapacity = mpCapEnd - mpBegin;
-    if (nCapacity > 1 && mpBegin != 0)
+    if (nCapacity > 1)
     {
-        mAllocator.deallocate(mpBegin, static_cast<std::size_t>(nCapacity));
+        DoFree(mpBegin, static_cast<std::size_t>(nCapacity));
     }
 }
 
@@ -409,10 +409,9 @@ MessagePtr::MessagePtr(Message* pMessage)
 // ---------------------------------------------------------------------------
 MessagePtr::MessagePtr(const MessagePtr& rOther)
 {
-    // ARTIST loads the held message once (MessageFilter 0x82C45F28) and stores it after the increment (0x82C45F54).
-    Message* pMessage = rOther.mpMessage;
-    pMessage->AddRef();
-    mpMessage = pMessage;
+    // MessageQueue::GetMessage reads the held message again after the increment (0x82C46C20, 0x82C46C44).
+    rOther.mpMessage->AddRef();
+    mpMessage = rOther.mpMessage;
 }
 
 // ---------------------------------------------------------------------------

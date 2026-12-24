@@ -58,32 +58,6 @@
 namespace BrnAI
 {
 
-namespace
-{
-    // flt_82093AB4, read at TestRecentResets 0x8277817C. Compared against a MagnitudeSquared, so
-    // it is a squared distance: 36 == (6 m)^2.
-    const f32 KF_RECENT_RESET_SEPARATION_SQUARED = 36.0f;
-
-    // AvoidObstacles' sweep budget and step. 0x82794504 `cmpwi r26, 3` (DWARF local
-    // KI_SWEEP_MAX_ATTEMP_COUNT) and flt_820C41F4 == 2.0 (KF_SWEEP_DISTANCE).
-    const s32 KI_SWEEP_MAX_ATTEMP_COUNT = 3;
-    const f32 KF_SWEEP_DISTANCE         = 2.0f;
-
-    // The "sweep found nothing" fallback @0x82794518..0x827945C4: the car is shoved sideways by
-    // ((miResetCount % 8) - 4) * 3.0 * 2.0 metres -- a deterministic spread that walks across the
-    // road as consecutive resets pile up. flt_820C4154 == 3.0, flt_820C41C0 == 4.0,
-    // flt_820C41F4 == 2.0, and the modulus is the `srawi/addze/slwi/subf` signed %8 idiom.
-    const f32 KF_FALLBACK_SPREAD_SCALE = 3.0f;
-    const f32 KF_FALLBACK_SPREAD_BIAS  = 4.0f;
-    const s32 KI_FALLBACK_SPREAD_WRAP  = 8;
-
-    // The two sides the sweep tries, in the console's own order: index 0 is the NEGATED lateral
-    // (var_E0, stored first at 0x827943C8) and index 1 the positive one (var_D0, 0x827943C0);
-    // the inner loop walks r29 upwards from var_E0.
-    const s32 KI_SWEEP_SIDE_COUNT = 2;
-
-}
-
 // =================================================================================================
 // AvoidObstacles @0x827941E0 (DWARF :227)
 //
@@ -122,152 +96,77 @@ namespace
 // gate and the nearby-vehicle set belong to the car being placed), while every geometry input comes
 // from lpResetData (the pose just computed) and lfSpeed from the REQUEST, not from the car.
 // =================================================================================================
-bool ResetOnTrackManager::AvoidObstacles(const AIModuleIO::ResetOnTrackRequest* lpRequest,
-                                          ResetData* lpResetData)
+bool ResetOnTrackManager::AvoidObstacles(const AIModuleIO::ResetOnTrackRequest* lpRequest, ResetData* lpResetData)
 {
-    CGS_ASSERT_AT(lpRequest != 0, "lpRequest != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 549);   // :549
-    if (lpRequest == 0 || lpResetData == 0)
-    {
-        return false;
-    }
+    CGS_ASSERT_AT(lpRequest != 0, "lpRequest != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 549);
 
     const AICar* lpAICar = GetAICar(lpRequest->GetGlobalRaceCarIndex());
-
-    const Vector2 lPosition2D = BrnMath::Flatten(lpResetData->mPosition);
-
-    // v125 = Normalise(Flatten(mDirection)): `vmulfp128 ; vspltw ; vaddfp ; vrsqrtefp` + two
-    // Newton-Raphson steps + `vmulfp128 v125` (0x827942A0..0x827942FC) with NO zero guard -- a zero
-    // flattened direction is NaN in both lanes on the console (vrsqrtefp(+0) = +inf; the Newton
-    // step's `1 - lenSq * y0^2` is 0 * inf = NaN), and 1 / sqrtf(0) = +inf, 0 * inf = NaN here.
-    // ⛔ CORRECTED 2026-09-24 (crash parity FX-TAILS-A item 6, FX-AIRESET OPEN): an invented
-    // `lenSq != 0` test kept a zero direction (0, 0).
-    Vector2 lDirection2D = BrnMath::Flatten(lpResetData->mDirection);
-    {
-        const f32 lfLengthSquared = lDirection2D.mV.x * lDirection2D.mV.x + lDirection2D.mV.y * lDirection2D.mV.y;
-        const f32 lfInverse = 1.0f / sqrtf(lfLengthSquared);
-        const rw::math::vpu::VecFloat lInverse(lfInverse);
-        lDirection2D.mV = __vmulfp(lDirection2D.mV, lInverse.mV);
-    }
-
-    // v124 == Cross(worldUp, mDirection) == (dir.z, 0, -dir.x) -- X360 0x8279428C..0x827942C0; see
-    // the file banner for why this is written as a cross product rather than transcribed from the
-    // shuffle pair, and why it is NOT (-dir.z, 0, dir.x) (the pre-2026-09-22 sign).
-    const Vector3 lResetDirection = lpResetData->mDirection;
-    const Vector3 lLateral( lResetDirection.mV.z, 0.0f, -lResetDirection.mV.x);
-
-    const bool lbIsNotRaceStart =
-        (lpRequest->GetResetType() != E_RESET_TYPE_BEHIND_PLAYER_RACE_START);
+    const AIDriver* lpAIDriver = 0;
+    const NearbyVehicles* lpNearbyVehicles = 0;
+    const Vector2 lPosition2D(lpResetData->mPosition.X(), lpResetData->mPosition.Z());
+    Vector2 lDirection2D(lpResetData->mDirection.X(), lpResetData->mDirection.Z());
+    const Vector3 lSweepDirection = rw::math::vpu::Cross(rw::math::vpu::GetVector3_YAxis(), lpResetData->mDirection);
+    lDirection2D = rw::math::vpu::Normalize(lDirection2D);
+    const bool lbTestRecentResets = lpRequest->GetResetType() != E_RESET_TYPE_BEHIND_PLAYER_RACE_START;
 
     if (!lpAICar->IsActive())
     {
-        // The console's own gate: an AICar the AI is not modelling gets no pose at all.
         return false;
     }
 
-    // 0x82794328..0x8279434C: r9 = (carState == IN_RANGE) ? AICar+0x14B0 (the driver) : 0; the set
-    // handed to TestCarHNG is 0 for reset type 5, else r9 when non-null. The console passes the
-    // DRIVER pointer itself because AIDriver's first member is its NearbyVehicles
-    // (mNearbyVehicles @+0, BrnAIDriver.h) -- the same address, reached here by name.
-    const NearbyVehicles* lpaNearbyVehicles = 0;
-    if (lpAICar->meCarState == E_AI_CAR_STATE_IN_RANGE && lpAICar->GetDriver() != 0)
+    if (lpAICar->meCarState == E_AI_CAR_STATE_IN_RANGE)
     {
-        lpaNearbyVehicles = lpAICar->GetDriver()->GetNearbyVehicles();
+        lpAIDriver = lpAICar->GetDriver();
     }
+
     if (lpRequest->GetResetType() == E_RESET_TYPE_FROM_TURNINGS_ROAD_RAGE)
     {
-        lpaNearbyVehicles = 0;   // 0x8279433C
+        lpNearbyVehicles = 0;
+    }
+    else if (lpAIDriver != 0)
+    {
+        lpNearbyVehicles = lpAIDriver->GetNearbyVehicles();
     }
 
-    const AISection* lpAISection = static_cast<const AISection*>(lpResetData->mpAISection);
-
-    bool lbNeedsSweep = false;
-
-    if (TestCarHNG(lpAISection, lpaNearbyVehicles, lPosition2D, lDirection2D,
-                   lpRequest->GetResetSpeed()))
+    if (TestCarHNG(lpResetData->mpAISection, lpNearbyVehicles, lPosition2D, lDirection2D, lpRequest->GetResetSpeed())
+        || (TestRecentResets(lpResetData->mPosition) && lbTestRecentResets))
     {
-        lbNeedsSweep = true;
-    }
-    else if (TestRecentResets(lpResetData->mPosition) && lbIsNotRaceStart)
-    {
-        lbNeedsSweep = true;
-    }
+        // Sweep out to either side in growing steps; a side that crosses a hard-no-go line is given up.
+        s32 liAttemptIndex;
+        f32 labSideBlocked[2] = { 0.0f, 0.0f };
+        Vector3 laSideDirections[2] = { -lSweepDirection, lSweepDirection };
 
-    if (!lbNeedsSweep)
-    {
-        return true;
-    }
-
-    // ---- the sweep ---------------------------------------------------------------------------
-    f32 lafSideBlocked[KI_SWEEP_SIDE_COUNT];
-    lafSideBlocked[0] = 0.0f;
-    lafSideBlocked[1] = 0.0f;
-
-    Vector3 laLateral[KI_SWEEP_SIDE_COUNT];
-    {
-        __vector4 lSignMask;
-        lSignMask.u[0] = lSignMask.u[1] = lSignMask.u[2] = lSignMask.u[3] = 0x80000000u;
-        laLateral[0].mV = __vxor(lLateral.mV, lSignMask);
-    }   // var_E0 (the xor)
-    laLateral[1] = lLateral;                                                 // var_D0
-
-    for (s32 liAttempt = 1; liAttempt <= KI_SWEEP_MAX_ATTEMP_COUNT; ++liAttempt)
-    {
-        for (s32 liSide = 0; liSide < KI_SWEEP_SIDE_COUNT; ++liSide)
+        for (liAttemptIndex = 1; liAttemptIndex <= KI_SWEEP_MAX_ATTEMP_COUNT; ++liAttemptIndex)
         {
-            if (lafSideBlocked[liSide] != 0.0f)
+            for (s32 liSweepSide = 0; liSweepSide < 2; ++liSweepSide)
             {
-                continue;
-            }
-
-            const f32 lfStep = static_cast<f32>(liAttempt) * KF_SWEEP_DISTANCE;
-            const rw::math::vpu::VecFloat lStep(lfStep);
-            const Vector3 lOffset(__vmulfp(laLateral[liSide].mV, lStep.mV));
-
-            const Vector2 lOffset2D  = BrnMath::Flatten(lOffset);
-            const Vector2 lCandidate2D( lPosition2D.mV.x + lOffset2D.mV.x,
-                                           lPosition2D.mV.y + lOffset2D.mV.y);
-
-            if (TestSectionHNG(lpAISection, lPosition2D, lCandidate2D))
-            {
-                lafSideBlocked[liSide] = 1.0f;
-                continue;
-            }
-
-            if (lbIsNotRaceStart)
-            {
-                const Vector3 lCandidate(__vaddfp(lpResetData->mPosition.mV, lOffset.mV));
-                if (TestRecentResets(lCandidate))
+                if (labSideBlocked[liSweepSide] == 0.0f)
                 {
-                    continue;
-                }
-            }
+                    const Vector3 lSweepVector = laSideDirections[liSweepSide] * static_cast<f32>(liAttemptIndex) * KF_SWEEP_DISTANCE;
+                    const Vector2 lSweepVector2D = lPosition2D + Vector2(lSweepVector.X(), lSweepVector.Z());
 
-            if (!TestCarHNG(lpAISection, lpaNearbyVehicles, lCandidate2D, lDirection2D,
-                            lpRequest->GetResetSpeed()))
-            {
-                {
-                    const Vector3 lAggregateValue(__vaddfp(lpResetData->mPosition.mV, lOffset.mV));
-                    lpResetData->mPosition = lAggregateValue;
+                    if (TestSectionHNG(lpResetData->mpAISection, lPosition2D, lSweepVector2D))
+                    {
+                        labSideBlocked[liSweepSide] = 1.0f;
+                    }
+                    else if (!lbTestRecentResets || !TestRecentResets(lpResetData->mPosition + lSweepVector))
+                    {
+                        if (!TestCarHNG(lpResetData->mpAISection, lpNearbyVehicles, lSweepVector2D, lDirection2D, lpRequest->GetResetSpeed()))
+                        {
+                            lpResetData->mPosition = lpResetData->mPosition + lSweepVector;
+                            return true;
+                        }
+                    }
                 }
-                return true;
             }
         }
-    }
 
-    if (lpRequest->GetResetType() == E_RESET_TYPE_STANDARD)
-    {
-        return true;   // 0x82794514 -- a crash recovery keeps the pose it computed
-    }
-
-    {
-        const f32 lfSpread =
-            (static_cast<f32>(miResetCount % KI_FALLBACK_SPREAD_WRAP) - KF_FALLBACK_SPREAD_BIAS)
-            * KF_FALLBACK_SPREAD_SCALE * KF_SWEEP_DISTANCE;
-
+        if (lpRequest->GetResetType() != E_RESET_TYPE_STANDARD)
         {
-            const rw::math::vpu::VecFloat lSpread(lfSpread);
-            const Vector3 lAggregateValue(__vmaddfp(lLateral.mV, lSpread.mV, lpResetData->mPosition.mV));
-            lpResetData->mPosition = lAggregateValue;
+            // Nowhere is clear: spread the cars across the road by how many resets there have been.
+            const f32 liCarOffset = static_cast<f32>(miResetCount % 8) - 4.0f;
+            lpResetData->mPosition = lpResetData->mPosition + lSweepDirection * liCarOffset * KF_VEHICLE_BOUNDING_SPHERE_RADIUS * KF_SWEEP_DISTANCE;
+            return true;
         }
     }
 
@@ -308,51 +207,25 @@ bool ResetOnTrackManager::AvoidObstacles(const AIModuleIO::ResetOnTrackRequest* 
 // as normal there (vcmpgtfp + cntlzw), so it does not fire.
 // =================================================================================================
 bool ResetOnTrackManager::TestCarHNG(const AISection* lpAISection,
-                                     const NearbyVehicles* lpaNearbyVehicles,
+                                     const NearbyVehicles* laNearbyVehicles,
                                      Vector2 lPosition, Vector2 lDirection, f32 lfSpeed)
 {
     CGS_ASSERT_AT(lpAISection != 0, "lpAISection != NULL", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2215);   // :2215
     CGS_ASSERT_AT(BrnMath::IsNormal(lDirection), "BrnMath::IsNormal( lDirection )", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 2216);   // :2216
 
-    const f32 KF_CAR_HNG_LOOK_AHEAD   = 6.0f;   // flt_820C4250
-    const f32 KF_CAR_HNG_MIDDLE       = 4.5f;   // flt_820C4844
-    const f32 KF_CAR_HNG_WIDTH        = 2.5f;   // flt_820C4840
-    const f32 KF_CAR_HNG_HALF         = 0.5f;   // flt_820C4168
+    // DWARF :2218..:2221.
+    const Vector2 lAheadPosition = lPosition + lDirection * (lfSpeed + KF_LOOK_AHEAD_MIN_DISTANCE);
+    const Vector2 lCloseAheadPosition = lPosition + lDirection * KF_CAR_LENGTH;
+    const Vector2 lRightVector = Vector2(lDirection.Y(), -lDirection.X()) * KF_CAR_WIDTH * 0.5f;
+    bool lbHit = TestSectionHNG(lpAISection, lPosition, lAheadPosition)
+        || TestSectionHNG(lpAISection, lCloseAheadPosition + lRightVector, lCloseAheadPosition - lRightVector);
 
-    const f32 lfLookAhead = lfSpeed + KF_CAR_HNG_LOOK_AHEAD;
-    const rw::math::vpu::VecFloat lLookAhead(lfLookAhead);
-    const rw::math::vpu::VecFloat lMiddleDistance(KF_CAR_HNG_MIDDLE);
-    const rw::math::vpu::VecFloat lWidth(KF_CAR_HNG_WIDTH);
-    const rw::math::vpu::VecFloat lHalf(KF_CAR_HNG_HALF);
-    Vector2 lFront, lMiddle, lHalfWidth, lAcrossStart, lAcrossEnd;
-    lFront.mV = __vmaddfp(lDirection.mV, lLookAhead.mV, lPosition.mV);
-    lMiddle.mV = __vmaddfp(lDirection.mV, lMiddleDistance.mV, lPosition.mV);
-    __vector4 lPerpendicular = lDirection.mV;
-    lPerpendicular.x = lDirection.mV.y;
-    lPerpendicular.u[1] = lDirection.mV.u[0] ^ 0x80000000u;
-    lPerpendicular.z = lDirection.mV.y;
-    lPerpendicular.w = lDirection.mV.y;
-    lHalfWidth.mV = __vmulfp(__vmulfp(lPerpendicular, lWidth.mV), lHalf.mV);
-    lAcrossStart.mV = __vaddfp(lMiddle.mV, lHalfWidth.mV);
-    lAcrossEnd.mV = __vsubfp(lMiddle.mV, lHalfWidth.mV);
-
-    if (TestSectionHNG(lpAISection, lPosition, lFront))              // 0x82790D60
+    if (!lbHit && laNearbyVehicles != 0)
     {
-        return true;
-    }
-    if (TestSectionHNG(lpAISection, lAcrossStart, lAcrossEnd))       // 0x82790D80
-    {
-        return true;
+        lbHit = LineTestTrafficHNG(laNearbyVehicles, lPosition, lAheadPosition)
+            || LineTestTrafficHNG(laNearbyVehicles, lCloseAheadPosition + lRightVector, lCloseAheadPosition - lRightVector);
     }
 
-    if (lpaNearbyVehicles == 0)                                      // 0x82790DA4
-    {
-        return false;
-    }
-
-    const bool lbAheadHit = LineTestTrafficHNG(lpaNearbyVehicles, lPosition, lFront);              // 0x82790DB8
-    const bool lbHit      = lbAheadHit
-                         || LineTestTrafficHNG(lpaNearbyVehicles, lAcrossStart, lAcrossEnd);    // 0x82790DD4
     return lbHit;
 }
 
@@ -450,7 +323,7 @@ bool ResetOnTrackManager::TestRecentResets(Vector3 lTestPosition)
 
         const f32 lfSeparationSquared = lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ;
 
-        if (KF_RECENT_RESET_SEPARATION_SQUARED > lfSeparationSquared)
+        if ((2.0f * KF_VEHICLE_BOUNDING_SPHERE_RADIUS) * (2.0f * KF_VEHICLE_BOUNDING_SPHERE_RADIUS) > lfSeparationSquared)
         {
             return true;
         }

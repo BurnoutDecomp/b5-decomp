@@ -1,6 +1,6 @@
 // FX-TAILS-A item 6 (crash parity 2026-09-24): the ResetOnTrack Strategies TU's Normalise3D has the console's
 // arithmetic -- NO zero guard. run_fxtailsa_reset_normalise.py extracts verbatim from
-// BrnResetOnTrackManager_Strategies.cpp the TU helper namespace and ResetOnTrackManager::ResetNearRoutelessPlayer
+// BrnResetOnTrackManager.cpp the TU helper namespace and ResetOnTrackManager::ResetNearRoutelessPlayer
 // @0x827844D8, and GetAICar from BrnResetOnTrackManager.cpp.
 //
 // Normalise3D's three console sites are all `vmsum3fp128 ; vrsqrtefp ; two Newton-Raphson steps ; vmulfp128` with

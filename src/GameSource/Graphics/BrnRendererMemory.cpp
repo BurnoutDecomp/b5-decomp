@@ -324,9 +324,9 @@ void BrnRendererMemory::CreateAntiAliasBuffer(rw::IResourceAllocator* lpAllocato
     lpAntiAlias->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
     lpAntiAlias->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
 
+    lpAntiAlias->SetMultisampleFormat(lrPlan.mn32MultiSampleFormat);
     lpAntiAlias->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
     lpAntiAlias->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
-    lpAntiAlias->SetMultisampleFormat(lrPlan.mn32MultiSampleFormat);
 
     // ARTIST 0x823F6C14..0x823F6C70 is XGSurfaceSize inlined on the first tile's extent.
     lpAntiAlias->SetDepthTargetBaseEDRAM(XGSurfaceSize(lrPlan.maTile[0].x2, lrPlan.maTile[0].y2, D3DFMT_LIN_A8R8G8B8,

@@ -236,7 +236,7 @@ namespace CgsGui
         lpComponentReference->toString(&lReferenceName);
 
         u32 luHashedName = CgsContainers::CgsHash::CalculateHash(lpcName);
-        u32 luHashedRefName = CgsContainers::CgsHash::CalculateHash(lReferenceName.c_str());
+        u32 luHashedRefName = CgsContainers::CgsHash::CalculateHash(lReferenceName.GetBuffer());
 
         mAptComponentList.SetHashedName(muNumActivecomponents, luHashedName);
         mAptComponentList.SetHashedReferenceName(muNumActivecomponents, luHashedRefName);
@@ -661,7 +661,7 @@ namespace CgsGui
         // Render the key value to text and hash it.
         EAStringC lDataKeyString;
         lDataKey->toString(&lDataKeyString);
-        u32 luHashedDataKey = CgsContainers::CgsHash::CalculateHash(lDataKeyString.c_str());
+        u32 luHashedDataKey = CgsContainers::CgsHash::CalculateHash(lDataKeyString.GetBuffer());
 
         for (s32 liIndex = 0; liIndex < mAptComponentList.GetUsedData(lnComponentIndex); ++liIndex)
         {
@@ -735,7 +735,7 @@ namespace CgsGui
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "NEW Component to add -> \""
-                        << lComponentNameString.c_str()
+                        << lComponentNameString.GetBuffer()
                         << "\"\n";
                 }
 
@@ -749,7 +749,7 @@ namespace CgsGui
                                  "Invalid movieclip sent to AptCommunicator::SendAptEvent",
                                  CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 187);
 
-            AddNewAptComponent(lpComponentReference, lComponentNameString.c_str());   // homed above @0x82849B88
+            AddNewAptComponent(lpComponentReference, lComponentNameString.GetBuffer());   // homed above @0x82849B88
         }
 
         // DWARF lAptTrigger (CgsAptCommunicator.cpp:195): the record is DWARF's GuiEventAptTrigger, filled in the PS3
@@ -758,9 +758,9 @@ namespace CgsGui
         GuiEventAptTrigger lAptTrigger;
         lAptTrigger.meEventType       = static_cast<GuiEventAptTrigger::AptEventType>(liEventId);
         lAptTrigger.miUniqueId        = liUniqueId;
-        lAptTrigger.mpacComponentName = lComponentNameString.c_str();
+        lAptTrigger.mpacComponentName = lComponentNameString.GetBuffer();
         lAptTrigger.mpComponentRef    = lpComponentReference;
-        lAptTrigger.muComponentNameHash = CgsContainers::CgsHash::CalculateHash(lComponentNameString.c_str());
+        lAptTrigger.muComponentNameHash = CgsContainers::CgsHash::CalculateHash(lComponentNameString.GetBuffer());
 
         if (liEventId == GuiEventAptTrigger::E_APT_EVENT_ONLOAD
             || liEventId == GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE
@@ -814,14 +814,14 @@ namespace CgsGui
         lLabel->toString(&lLabelString);
         lComponentName->toString(&lComponentNameString);
 
-        const char* lpComponentName = lComponentNameString.c_str();
+        const char* lpComponentName = lComponentNameString.GetBuffer();
 
         if (gbLogGuiAudioTriggers && (CgsDev::Message::gxMessageFilterFlags & 1))   // gbLogGuiAudioTriggers homed at the top of this TU
         {
             *CgsDev::Log::gpDebugPrint
                 << "\nGUI AUDIO TRIGGERS: "
                 << "AptCommunicator::SendAptSoundEvent() - received msg from "
-                << lComponentNameString.c_str()
+                << lComponentNameString.GetBuffer()
                 << "\n";
         }
 
@@ -836,9 +836,9 @@ namespace CgsGui
                           CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 256);
 
             GuiEventSoundTrigger lAptTrigger;
-            CgsCore::StrnCpy(lAptTrigger.macTypeName, lTypeString.c_str(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
-            CgsCore::StrnCpy(lAptTrigger.macActionName, lActionString.c_str(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
-            CgsCore::StrnCpy(lAptTrigger.macLabel, lLabelString.c_str(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
+            CgsCore::StrnCpy(lAptTrigger.macTypeName, lTypeString.GetBuffer(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
+            CgsCore::StrnCpy(lAptTrigger.macActionName, lActionString.GetBuffer(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
+            CgsCore::StrnCpy(lAptTrigger.macLabel, lLabelString.GetBuffer(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
             lAptTrigger.miLayer = liLevel;
             mOutAptTriggerEvents.AddGuiEvent(lAptTrigger);
 
@@ -859,9 +859,9 @@ namespace CgsGui
         else
         {
             CGS_FAIL_STREAM_AT("Should never receive audio trigger without a component name defined.\n Came with action:"
-                               << lActionString.c_str()
+                               << lActionString.GetBuffer()
                                << "\n Label: "
-                               << lLabelString.c_str()
+                               << lLabelString.GetBuffer()
                                << "\n",
                                CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 281 /* ARTIST 0x8285D194 */);
         }

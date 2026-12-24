@@ -122,8 +122,8 @@ void SNDI_fir8(SNDFIRSTATE* apFir, s32 aiCount, void* apIn, void* apOut)
 int SFILTER_lpfRC(void* apState, s32 aiCount, void* apSource, void* apDest, s32)
 {
     LPFRCSTATE* lpState = static_cast<LPFRCSTATE*>(apState);
-    f32* lpOut = static_cast<f32*>(apDest);
     f32* lpIn = static_cast<f32*>(apSource);
+    f32* lpOut = static_cast<f32*>(apDest);
     if (lpState->sfn.pfnnext)
     {
         const s32 liResult = lpState->sfn.pfnnext->filterfn(lpState->sfn.pfnnext, aiCount, apDest, apSource,
@@ -136,7 +136,7 @@ int SFILTER_lpfRC(void* apState, s32 aiCount, void* apSource, void* apDest, s32)
     LPFRC* lpFilter = &lpState->lpf;
     for (s32 i = 0; i < aiCount; ++i)
     {
-        lpFilter->accumulator = lpFilter->leakage * lpFilter->accumulator + lpIn[i] * lpFilter->inverse;
+        lpFilter->accumulator = lpFilter->leakage * lpFilter->accumulator + lpFilter->inverse * lpIn[i];
         lpOut[i] = lpFilter->accumulator;
     }
     return aiCount;

@@ -1,6 +1,8 @@
 
 #include "GameSource/World/AI/PID/BrnPIDController.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 
 // ARTIST builds this file inside the BrnWorldAIUnity unit and bakes its path into every assert
@@ -132,4 +134,98 @@ f32 PIDController::GetOutput()
     const f32 lfIntegral = mfCurrentIntegral;
     const f32 lfDerivativeTerm = GetErrorDerivative() * mfDCoefficient;
     return (GetError() * mfPCoefficient) + (mfICoefficient * lfIntegral) + lfDerivativeTerm;
+}
+
+// The rest has no ARTIST copy: AutoTunedPID is its only caller and the linker drops both. PS3 0x9D5A08, 0x9D5BC8,
+// 0x9B5F18, 0x9B60A8 and 0x9D6258.
+void PIDController::SetCoefficient(EPIDCoefficient leCoefficientToSet, f32 lfCoefficientValue)
+{
+    switch (leCoefficientToSet)
+    {
+    case E_COEFFICIENT_P: mfPCoefficient = lfCoefficientValue; break;
+    case E_COEFFICIENT_I: mfICoefficient = lfCoefficientValue; break;
+    case E_COEFFICIENT_D: mfDCoefficient = lfCoefficientValue; break;
+    default:
+        CGS_FAIL_STREAM_AT("Invalid coefficient enum " << static_cast<s32>(leCoefficientToSet) << "\n", CGS_ARTIST_UNITY_BRNPIDCONTROLLER_CPP_FILE, 102);
+        break;
+    }
+}
+
+f32 PIDController::GetCoefficient(EPIDCoefficient leCoefficientToGet)
+{
+    switch (leCoefficientToGet)
+    {
+    case E_COEFFICIENT_P: return mfPCoefficient;
+    case E_COEFFICIENT_I: return mfICoefficient;
+    case E_COEFFICIENT_D: return mfDCoefficient;
+    default:
+        CGS_FAIL_STREAM_AT("Invalid coefficient enum " << static_cast<s32>(leCoefficientToGet) << "\n", CGS_ARTIST_UNITY_BRNPIDCONTROLLER_CPP_FILE, 139);
+        return 0.0f;
+    }
+}
+
+f32 PIDController::GetErrorIntegral()
+{
+    return mfCurrentIntegral;
+}
+
+f32 PIDController::CalculateIntegralDirectly()
+{
+    f32 lfIntegral = 0.0f;
+    for (s32 i = 0; i < mn8NumErrorsRecorded; ++i)
+    {
+        lfIntegral += mafError[i] * mafTimeStep[i];
+    }
+    return lfIntegral;
+}
+
+void PIDController::DumpState()
+{
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>> Num errors recorded: " << static_cast<s32>(mn8NumErrorsRecorded) << ". Current index: " << static_cast<s32>(mn8CurrentIndex) << ". Previous index: " << static_cast<s32>(mn8PreviousIndex) << ".\n";
+    }
+    for (s32 i = 0; i < KI_PIDCONTROLLER_NUM_SLOTS; ++i)
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << ">>> Slot " << i << ": Error: " << mafError[i] << " Timestep: " << mafTimeStep[i] << "\n";
+        }
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>>\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>> Current P term: Coefficient " << mfPCoefficient << " * Error      " << GetError() << " = " << mfPCoefficient * GetError() << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>> Current I term: Coefficient " << mfICoefficient << " * Integral   " << GetErrorIntegral() << " = " << mfICoefficient * GetErrorIntegral() << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>> Current D term: Coefficient " << mfDCoefficient << " * Derivative " << GetErrorDerivative() << " = " << mfDCoefficient * GetErrorDerivative() << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>>\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>> Final output: " << GetOutput() << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>> Integral: " << GetErrorIntegral() << ". Calculated directly: " << CalculateIntegralDirectly() << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>\n";
+    }
 }

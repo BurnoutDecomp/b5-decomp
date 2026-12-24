@@ -66,11 +66,12 @@ PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Paramet
 }
 
 // ARTIST 82B60870. Both native surface kinds encode the EDRAM base at +1C.
-// ARTIST uses a CR0 test for the first surface type.
-void PixelBuffer::Xbox2SetBaseEDRAM(s16 base)
+// ARTIST uses a CR0 test for the first surface type. The base is a 64-bit argument: the caller passes the whole word
+// (lwz r4, 0x82403678) and the insert keeps it in r4 (0x82B60888); a 16 or 32-bit parameter gives neither.
+void PixelBuffer::Xbox2SetBaseEDRAM(u64 base)
 {
     if (m_type == TYPE_RENDERTARGET || m_type == TYPE_DEPTHSTENCIL)
-        ColorInfo.ColorBase = static_cast<u16>(base);
+        ColorInfo.ColorBase = base;
 }
 
 // ARTIST 82B60898.

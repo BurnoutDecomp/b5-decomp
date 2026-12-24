@@ -52,7 +52,7 @@ public:
         return rw::ResourceDescriptor(sizeof(PixelBuffer), 4);
     }
     static PixelBuffer* Initialize(const rw::Resource&, const Parameters&);
-    void Xbox2SetBaseEDRAM(s16 base);
+    void Xbox2SetBaseEDRAM(u64 base);
     void Xbox2SetBaseHierarchicalZ(u32 base);
     bool Xbox2ResolveTo(Texture*, u32 flags, u32 x, u32 y, u32 destLevel,
         u32 destSlice, const D3DVECTOR4* clearColor, float clearZ, u32 clearStencil);

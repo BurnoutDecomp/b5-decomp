@@ -31,7 +31,7 @@
 // REQUEST CAN NOW RESOLVE TO E_STATE_SUCCESS WITH A ROAD POSE. The line that stood here --
 // "AND THE ANSWER IS STILL E_STATE_FAILURE ON EVERY REQUEST ... every AICar is INACTIVE" -- is
 // history: the AI car feed landed, and the strategies now live in
-// BrnResetOnTrackManager_Strategies.cpp (Scan{Backwards,Forwards}AlongExtrapolatedRoute,
+// BrnResetOnTrackManager.cpp (Scan{Backwards,Forwards}AlongExtrapolatedRoute,
 // GetRoadSideForStartingLine, ConvertNodesToPositionAndDirection, DeterminePositionBetweenNodes,
 // ResetNearRoutelessPlayer, ResetAwayFromPlayer, EnsureAIIsDrivingSameDirectionAsPlayer and the
 // three ResetFixedDistance* entry points) and BrnResetOnTrackManager_AvoidObstacles.cpp
@@ -150,7 +150,7 @@ namespace BrnAI
     // pointer is opaque here (AISection's own home is the AI section-data TU, unmounted).
     struct CGS_ALIGN(16) ResetData
     {
-        const void* mpAISection;   // +0x00  (AISection*, opaque on this build)
+        const AISection* mpAISection;   // +0x00
         Vector3     mPosition;     // +0x10
         Vector3     mDirection;    // +0x20
     };
@@ -222,7 +222,7 @@ namespace BrnAI
 
         // =========================================================================================
         // THE PLACEMENT STRATEGIES (aiwave A11, 2026-09-03). Bodied in
-        // BrnResetOnTrackManager_Strategies.cpp and BrnResetOnTrackManager_AvoidObstacles.cpp.
+        // BrnResetOnTrackManager.cpp and BrnResetOnTrackManager_AvoidObstacles.cpp.
         // Every prototype below is the DecFIGS DWARF's own
         // (references/DecFIGS/.../BrnResetOnTrackManager.h:227-350), NOT inferred from a call
         // site; the DWARF spells the out-parameter type `ResetData *`, which is BrnAI::ResetData
@@ -287,12 +287,12 @@ namespace BrnAI
         // @0x827847D0 / @0x82784C40 (DWARF :263 / :266). Walk the player's extrapolated route and
         // return the portal pair straddling lfResetDistance metres of signed along-heading
         // distance. Both write mHelperNodePrev/mHelperNodeNext and hand back pointers to them.
-        bool ScanBackwardsAlongExtrapolatedRoute(const RouteNode*& lrpPrevNode,
-                                                 const RouteNode*& lrpNextNode,
+        bool ScanBackwardsAlongExtrapolatedRoute(const RouteNode*& lpPrevNode,
+                                                 const RouteNode*& lpNextNode,
                                                  f32 lfResetDistance,
                                                  EExtrapolateType leExtrapolateType);
-        bool ScanForwardsAlongExtrapolatedRoute(const RouteNode*& lrpPrevNode,
-                                                const RouteNode*& lrpNextNode,
+        bool ScanForwardsAlongExtrapolatedRoute(const RouteNode*& lpPrevNode,
+                                                const RouteNode*& lpNextNode,
                                                 f32 lfResetDistance);
 
         // @0x82784378 (DWARF :242). The [0.25, 0.75] lateral interpolant a starting-grid car gets:
@@ -371,12 +371,29 @@ namespace BrnAI
         static s32 muAvoidHNGPM;             // "ROT, avoid obstacles"
         static s32 muTestLineHNGPM;          // "ROT, test HNG"
 
-        // DWARF BrnResetOnTrackManager.h:312: -Cos(110 degrees), the dot a route direction must exceed.
-        // Defined in BrnResetOnTrackManager.cpp (slot 0x82CD2774, initialiser 0x82C691A8); read by
-        // UpdateResetOnTrackSectionUsingRoute at 0x827862CC.
+        // DWARF BrnResetOnTrackManager.h:301..:327, defined in BrnResetOnTrackManager.cpp.
+        static const s32 KI_SWEEP_MAX_ATTEMP_COUNT;
+        static const f32 KF_SWEEP_DISTANCE;
+        static const f32 KF_LOOK_AHEAD_MIN_DISTANCE;
+        static const f32 KF_LOOK_BACK_DISTANCE;
+        static const f32 KF_CENTRAL_RESERVATION_OFFSET;
+        static const f32 KF_RECENT_RESET_TIMEOUT;
+        static const f32 KF_NEAR_PLAYER_RESET_AHEAD_DISTANCE;
+        static const f32 KF_VEHICLE_BOUNDING_SPHERE_RADIUS;
+        // -Cos(110 degrees), the dot a route direction must exceed (slot 0x82CD2774, initialiser
+        // 0x82C691A8); read by UpdateResetOnTrackSectionUsingRoute at 0x827862CC.
         static const f32 KF_CAR_ROUTE_DIRECTION_TOLERANCE;
-        // DWARF :316 (the PS3 body of GetResetDistanceBehindPlayer reads it; no ARTIST function does).
+        static const f32 KF_RESET_AHEAD_VARIABILITY;
+        // The PS3 body of GetResetDistanceBehindPlayer reads it; no ARTIST function does.
         static const f32 K_SLOW_ENOUGH_FOR_DISTANT_RESET;
+        static const f32 KI_NEAR_PLAYER_RESET_BEHIND_DISTANCE_CLOSE;
+        static const f32 KI_NEAR_PLAYER_RESET_BEHIND_DISTANCE_FAR;
+        static const f32 KF_MAX_RESET_DISTANCE;
+        static const f32 KF_CAR_WIDTH;
+        static const f32 KF_CAR_LENGTH;
+        static const f32 KF_MIN_SIDEWAYS_SEPERATION;
+        static const f32 KF_TOO_CLOSE_TO_JOIN_FROM_SIDE;
+        static const f32 KF_JUNCTION_START_RATIO;
 
         // Pointer-free spine offset pin (never called; offsetof reaches the private member from
         // inside the class).

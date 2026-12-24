@@ -205,6 +205,13 @@ public:
     // non-null, hand (mpBegin, mpCapEnd - mpBegin) back to the backend.
     void Free();
 
+    // eastl::basic_string::DoFree, the null test of its own: ARTIST tests the pointer in cr0 (0x82C4605C).
+    void DoFree(char* pBlock, std::size_t nCount)
+    {
+        if (pBlock)
+            mAllocator.deallocate(pBlock, nCount);
+    }
+
     // The [Begin(), End()) character range, for copy-construction by owners.
     const char* Begin() const { return mpBegin; }
     const char* End()   const { return mpEnd; }
@@ -479,7 +486,7 @@ public:
     explicit ResponsePtr(Response* pResponse);
 
     // Copy: the inlined MessagePtr copy plus the ResponsePtr vtable store.
-    ResponsePtr(const ResponsePtr& rOther) : MessagePtr(rOther) {}
+    ResponsePtr(const ResponsePtr& rOther) : MessagePtr(rOther.mpMessage) {}   // the message is read before the first vtable store (0x82C45F28)
 
     // Reinstall the ResponsePtr vtable, then the shared MessagePtr teardown.
     ~ResponsePtr() ;

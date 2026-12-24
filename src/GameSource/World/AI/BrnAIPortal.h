@@ -60,7 +60,7 @@ namespace BrnAI
         u8            GetNumBoundryLines() const { return mu8NumBoundaryLines; }   // :243
         // Inlined at ARTIST 82783E68 / 82783E98 (three floats, zero fourth lane).
         Vector3       GetPosition() const { return Vector3(mPositionX, mPositionY, mPositionZ); }   // :177
-        Vector2       GetPosition2D() const;                          // :253
+        Vector2       GetPosition2D() const { return Vector2(mPositionX, mPositionZ); }   // :253
         f32           GetPositionX() const { return mPositionX; }      // :256
         f32           GetPositionY() const { return mPositionY; }      // :259
         f32           GetPositionZ() const { return mPositionZ; }      // :262

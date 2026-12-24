@@ -198,9 +198,9 @@ int SFILTER_unpackxaf(void* pstate, int framestoup, void*, void* pdstp, int)
     pdst += frames;
     if (frames < framestoup)
     {
-        const int rest = framestoup - frames;
-        std::memset(pdst, 0, rest * sizeof(float));
-        total = frames + rest;
+        framestoup -= frames;
+        std::memset(pdst, 0, framestoup * sizeof(float));
+        total = frames + framestoup;
     }
     return total;
 }
@@ -233,6 +233,7 @@ int SFILTER_unpackxapf(void* pstate, int framestoup, void*, void* pdstp, int)
     UNPACKXAPFSTATE* pfs = static_cast<UNPACKXAPFSTATE*>(pstate);
     float* pdst = static_cast<float*>(pdstp);
     int continuation;
+    int frames;
     int total = 0;
     if (pfs->prevframesunpacked)
     {
@@ -241,11 +242,11 @@ int SFILTER_unpackxapf(void* pstate, int framestoup, void*, void* pdstp, int)
     }
     while (framestoup > 0)
     {
-        const int frames = pfs->pDecoder->Decode(&pdst, framestoup);
+        frames = pfs->pDecoder->Decode(&pdst, framestoup);
+        total += frames;
+        pdst += frames;
         pfs->curframe += frames;
         pfs->prevframesunpacked += frames;
-        pdst += frames;
-        total += frames;
         if (frames < framestoup)
         {
             framestoup -= frames;

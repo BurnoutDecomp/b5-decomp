@@ -188,7 +188,7 @@ EAStringC::EAStringC(const uint32_t cChar, const uint32_t uLength)
 // Length / buffer accessors.  PS3 External 0x7EE6C8 / 0x7E6AFC / 0x7E6DC0 /
 // 0x7EE6D4 / 0x7DEB6C.
 // ---------------------------------------------------------------------------
-const char* EAStringC::c_str()        const { return GetInternalBuffer(); }
+const char* EAStringC::GetBuffer()    const { return GetInternalBuffer(); }
 const char* EAStringC::ConstRawPtr()  const { return GetInternalBuffer(); }
 int         EAStringC::Size()         const { return m_pData->m_uSize; }
 

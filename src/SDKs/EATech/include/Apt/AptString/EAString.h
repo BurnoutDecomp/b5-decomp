@@ -82,7 +82,7 @@ public:
         char                   pbuf[256];
     };
 
-    const char* GetBuffer() const { return GetInternalBuffer(); }
+    const char* GetBuffer() const;   // out of line for the other libraries: CgsGui calls ARTIST 0x82AD4980
     operator const char*() const  { return GetBuffer(); }
 
     bool IsConstantString() { return m_pData->m_uSize > m_pData->m_uMaxSize; }
@@ -202,7 +202,6 @@ public:
     {
         return m_pData == reinterpret_cast<DebugDataC*>(&s_EmptyInternalData);
     }
-    const char* c_str() const;
     const char* ConstRawPtr() const;
     int         Size() const;
     void        Reserve(int32_t iSize);
