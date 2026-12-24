@@ -275,11 +275,6 @@ public:
     const unsigned char* ResolveTranscode(const unsigned char* pStream, int nRelocBase,
                                           AptValue* pResolveCtx, int nDirection);
 
-    // EnumerateMembers -- _doEnumerate @0x82B036D8's native-hash key walk (push one
-    // AptString per enumerable member, skipping the two reserved keys). _doEnumerate()
-    // forwards to it. Body in AptActionInterpreterInterpHelpers.cpp.
-    void EnumerateMembers(AptValue* pScope, AptValue* pTarget);
-
     // getName @0x82AF75C8 / getName2 @0x82AF7540 -- build the slash/dot path name of
     // a value into pOut (getName2 also appends a trailing "/" for an empty path).
     // The core path walk (sub_82AF7400) is the file-local _getNameString in AptActionInterpreter.cpp.

@@ -100,7 +100,7 @@ bool AptActionInterpreter::setVariable(AptValue* pCurrentContext, AptValue* pWit
             // matching getVariable: the parent animation's hash
             if (!pContext->isCIH() && mpCurrentFunction && !bIsMember)
             {
-                AptNativeHash* pThisNativeHash = mpCurrentFunction->GetParentAnim()->GetNativeHashVirtual();
+                AptNativeHash* pThisNativeHash = mpCurrentFunction->mpParentAnim->GetNativeHashVirtual();
                 if (pThisNativeHash != 0)
                 {
                     pThisNativeHash->Set(sVar, pValue);

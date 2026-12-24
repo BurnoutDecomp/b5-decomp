@@ -597,12 +597,7 @@ void AptCommonShutdown()
     gbAptRenderInitDone = 0;
     AptAnimationTarget::CleanupStaticData();
 
-    AptTarget* lpTarget = gpAptTargetCurrent;
-    if (lpTarget != 0)
-    {
-        lpTarget->Shutdown();
-        gpNonGCPoolManager->Deallocate(lpTarget, sizeof(AptTarget));
-    }
+    delete gpAptTargetCurrent;
 
     gpAptTarget = 0;
     gpAptTargetCurrent = 0;

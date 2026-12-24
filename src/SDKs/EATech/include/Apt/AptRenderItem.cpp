@@ -976,23 +976,23 @@ void _drawCharacterInstOpti(const AptRenderItem* pItem)
     AptMath::ClipTransformT* pNew = AptMath::ClipStackPush();
     const AptMatrix* pMatrix = pItem->GetPositionMatrixConst();
 
-    pNew->mafMatrix[0] = pMatrix->a;
-    pNew->mafMatrix[1] = pMatrix->b;
-    pNew->mafMatrix[2] = 0.0f;
-    pNew->mafMatrix[3] = 0.0f;
-    pNew->mafMatrix[4] = pMatrix->c;
-    pNew->mafMatrix[5] = pMatrix->d;
-    pNew->mafMatrix[6] = 0.0f;
-    pNew->mafMatrix[7] = 0.0f;
-    pNew->mafMatrix[8] = 0.0f;
-    pNew->mafMatrix[9] = 0.0f;
-    pNew->mafMatrix[10] = 1.0f;
-    pNew->mafMatrix[11] = 0.0f;
-    pNew->mafMatrix[12] = pMatrix->tx;
-    pNew->mafMatrix[13] = pMatrix->ty;
-    pNew->mafMatrix[14] = 0.0f;
-    pNew->mafMatrix[15] = 1.0f;
-    AptMath::MatMul2d(pNew->mafMatrix, pCurrent->mafMatrix, pNew->mafMatrix);
+    pNew->mMatrix.mafElements[0] = pMatrix->a;
+    pNew->mMatrix.mafElements[1] = pMatrix->b;
+    pNew->mMatrix.mafElements[2] = 0.0f;
+    pNew->mMatrix.mafElements[3] = 0.0f;
+    pNew->mMatrix.mafElements[4] = pMatrix->c;
+    pNew->mMatrix.mafElements[5] = pMatrix->d;
+    pNew->mMatrix.mafElements[6] = 0.0f;
+    pNew->mMatrix.mafElements[7] = 0.0f;
+    pNew->mMatrix.mafElements[8] = 0.0f;
+    pNew->mMatrix.mafElements[9] = 0.0f;
+    pNew->mMatrix.mafElements[10] = 1.0f;
+    pNew->mMatrix.mafElements[11] = 0.0f;
+    pNew->mMatrix.mafElements[12] = pMatrix->tx;
+    pNew->mMatrix.mafElements[13] = pMatrix->ty;
+    pNew->mMatrix.mafElements[14] = 0.0f;
+    pNew->mMatrix.mafElements[15] = 1.0f;
+    AptMath::MatMul2d(&pNew->mMatrix, &pCurrent->mMatrix, &pNew->mMatrix);
 
     if (pItem->GetColorMatrixConst() == &gAptNullCXForm)
     {
@@ -1030,23 +1030,23 @@ void _drawCharacterInstOpti(const AptMatrix* pMatrix, const AptCXForm* pCXForm)
     AptMath::ClipTransformT* pCurrent = AptMath::ClipStackGetTop();
     AptMath::ClipTransformT* pNew = AptMath::ClipStackPush();
 
-    pNew->mafMatrix[0] = pMatrix->a;
-    pNew->mafMatrix[1] = pMatrix->b;
-    pNew->mafMatrix[2] = 0.0f;
-    pNew->mafMatrix[3] = 0.0f;
-    pNew->mafMatrix[4] = pMatrix->c;
-    pNew->mafMatrix[5] = pMatrix->d;
-    pNew->mafMatrix[6] = 0.0f;
-    pNew->mafMatrix[7] = 0.0f;
-    pNew->mafMatrix[8] = 0.0f;
-    pNew->mafMatrix[9] = 0.0f;
-    pNew->mafMatrix[10] = 1.0f;
-    pNew->mafMatrix[11] = 0.0f;
-    pNew->mafMatrix[12] = pMatrix->tx;
-    pNew->mafMatrix[13] = pMatrix->ty;
-    pNew->mafMatrix[14] = 0.0f;
-    pNew->mafMatrix[15] = 1.0f;
-    AptMath::MatMul2d(pNew->mafMatrix, pCurrent->mafMatrix, pNew->mafMatrix);
+    pNew->mMatrix.mafElements[0] = pMatrix->a;
+    pNew->mMatrix.mafElements[1] = pMatrix->b;
+    pNew->mMatrix.mafElements[2] = 0.0f;
+    pNew->mMatrix.mafElements[3] = 0.0f;
+    pNew->mMatrix.mafElements[4] = pMatrix->c;
+    pNew->mMatrix.mafElements[5] = pMatrix->d;
+    pNew->mMatrix.mafElements[6] = 0.0f;
+    pNew->mMatrix.mafElements[7] = 0.0f;
+    pNew->mMatrix.mafElements[8] = 0.0f;
+    pNew->mMatrix.mafElements[9] = 0.0f;
+    pNew->mMatrix.mafElements[10] = 1.0f;
+    pNew->mMatrix.mafElements[11] = 0.0f;
+    pNew->mMatrix.mafElements[12] = pMatrix->tx;
+    pNew->mMatrix.mafElements[13] = pMatrix->ty;
+    pNew->mMatrix.mafElements[14] = 0.0f;
+    pNew->mMatrix.mafElements[15] = 1.0f;
+    AptMath::MatMul2d(&pNew->mMatrix, &pCurrent->mMatrix, &pNew->mMatrix);
 
     if (pCXForm == &gAptNullCXForm)
     {
@@ -1084,22 +1084,22 @@ void _drawCharacterInstAbsoluteOpti(const AptRenderItem* pItem)
     AptMath::ClipTransformT* pNew = AptMath::ClipStackPush();
     const AptMatrix* pMatrix = pItem->GetMaskPositionMatrixConst();
 
-    pNew->mafMatrix[0] = pMatrix->a;
-    pNew->mafMatrix[1] = pMatrix->b;
-    pNew->mafMatrix[2] = 0.0f;
-    pNew->mafMatrix[3] = 0.0f;
-    pNew->mafMatrix[4] = pMatrix->c;
-    pNew->mafMatrix[5] = pMatrix->d;
-    pNew->mafMatrix[6] = 0.0f;
-    pNew->mafMatrix[7] = 0.0f;
-    pNew->mafMatrix[8] = 0.0f;
-    pNew->mafMatrix[9] = 0.0f;
-    pNew->mafMatrix[10] = 1.0f;
-    pNew->mafMatrix[11] = 0.0f;
-    pNew->mafMatrix[12] = pMatrix->tx;
-    pNew->mafMatrix[13] = pMatrix->ty;
-    pNew->mafMatrix[14] = 0.0f;
-    pNew->mafMatrix[15] = 1.0f;
+    pNew->mMatrix.mafElements[0] = pMatrix->a;
+    pNew->mMatrix.mafElements[1] = pMatrix->b;
+    pNew->mMatrix.mafElements[2] = 0.0f;
+    pNew->mMatrix.mafElements[3] = 0.0f;
+    pNew->mMatrix.mafElements[4] = pMatrix->c;
+    pNew->mMatrix.mafElements[5] = pMatrix->d;
+    pNew->mMatrix.mafElements[6] = 0.0f;
+    pNew->mMatrix.mafElements[7] = 0.0f;
+    pNew->mMatrix.mafElements[8] = 0.0f;
+    pNew->mMatrix.mafElements[9] = 0.0f;
+    pNew->mMatrix.mafElements[10] = 1.0f;
+    pNew->mMatrix.mafElements[11] = 0.0f;
+    pNew->mMatrix.mafElements[12] = pMatrix->tx;
+    pNew->mMatrix.mafElements[13] = pMatrix->ty;
+    pNew->mMatrix.mafElements[14] = 0.0f;
+    pNew->mMatrix.mafElements[15] = 1.0f;
     pNew->vColorMul4 = pItem->GetColorMatrixConst()->scale;
     pNew->vColorAdd4 = pItem->GetColorMatrixConst()->translate;
 }

@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <cstring>
 #include "SDKs/EATech/Apt/AptKeyMembersIndex.h"
 
 // ===========================================================================
@@ -15,7 +16,7 @@
 // The {base,count} descriptor that the negative lookup[] slots point at stores
 // the run COUNT as a NEGATED value (the X360 computes the run-end pointer as
 // `start - count*8`, i.e. count is subtracted -- see the asm `subf r6,r7,r11`).
-// The dup walk below therefore negates lookup[liDupIndex + 1] to recover the
+// The dup walk below therefore negates lookup[offset + 1] to recover the
 // real positive run length.
 // ===========================================================================
 
@@ -118,111 +119,72 @@ const KeyMembersIndex::Entry KeyMembersIndex::wordlist[27] =
 const KeyMembersIndex::Entry*
 KeyMembersIndex::in_word_set( const char* lpcStr, unsigned int luLen )
 {
-    // Length gate: only words of length [MIN_WORD_LENGTH .. MAX_WORD_LENGTH].
-    if ( ( luLen - MIN_WORD_LENGTH ) > ( MAX_WORD_LENGTH - MIN_WORD_LENGTH ) )   // (len - 2) > 0x12
+    if ( luLen <= MAX_WORD_LENGTH && luLen >= MIN_WORD_LENGTH )
     {
-        return 0;
-    }
+        int hval = luLen;
 
-    // Hash value: len plus asso_values of the (length-gated) key positions 7, 5, 1.
-    unsigned int luHashVal = luLen;                                  // v2 = a2
-    if ( luLen > 5 )
-    {
-        if ( luLen > 7 )
+        switch ( hval )
         {
-            luHashVal += asso_values[ (unsigned char)lpcStr[7] ];    // byte_82F723B0[a1[7]] + a2
-        }
-        luHashVal += asso_values[ (unsigned char)lpcStr[5] ];        // byte_82F723B0[a1[5]]
-    }
-    luHashVal += asso_values[ (unsigned char)lpcStr[1] ];            // byte_82F723B0[a1[1]]
-    if ( luHashVal > MAX_HASH_VALUE )                                // v4 > 0x22
-    {
-        return 0;
-    }
-
-    const int liSlot = lookup[ luHashVal ];                          // v5 = byte_82F78FB4[v4] (signed)
-
-    if ( liSlot >= 0 )
-    {
-        // Direct slot: a single keyword hashes here. Expected-length check first,
-        // then first-char + length-bounded byte compare.
-        if ( luLen != lengths[ liSlot ] )                            // a2 != byte_82F78F98[v5]
-        {
-            return 0;
-        }
-        const Entry* lpEntry = &wordlist[ liSlot ];                  // &off_82F78EC0 + 2*v5 (8 bytes)
-        if ( (unsigned char)*lpcStr != (unsigned char)*lpEntry->mpcName )   // *a1 != **result
-        {
-            return 0;
-        }
-
-        // Compare the trailing (len-1) bytes of str[1..] against key[1..].
-        const unsigned char* lpcKey = (const unsigned char*)lpEntry->mpcName + 1;  // v8 = *result + 1
-        const unsigned char* lpcCmp = (const unsigned char*)lpcStr + 1;            // v9 = a1 + 1
-        const unsigned char* lpcEnd = (const unsigned char*)lpcStr + luLen;        // &v3[a2 - 1]
-        int liDiff = 0;                                              // r8 = 0
-        while ( lpcCmp != lpcEnd )
-        {
-            liDiff = (int)*lpcCmp - (int)*lpcKey;                    // subf. r8 = *v9 - *v8
-            if ( liDiff != 0 )
-            {
+            default:
+            case 20:
+            case 19:
+            case 18:
+            case 17:
+            case 16:
+            case 15:
+            case 14:
+            case 13:
+            case 12:
+            case 11:
+            case 10:
+            case 9:
+            case 8:
+                hval += asso_values[ (unsigned char)lpcStr[7] ];
+            case 7:
+            case 6:
+                hval += asso_values[ (unsigned char)lpcStr[5] ];
+            case 5:
+            case 4:
+            case 3:
+            case 2:
+                hval += asso_values[ (unsigned char)lpcStr[1] ];
                 break;
-            }
-            ++lpcCmp;
-            ++lpcKey;
         }
-        if ( liDiff != 0 )
+
+        if ( hval <= (int)MAX_HASH_VALUE && hval >= 0 )
         {
-            return 0;
-        }
-        return lpEntry;                                              // return result
-    }
+            int index = lookup[ hval ];
 
-    // Duplicate slot: liSlot < 0 routes into the secondary (range) table that
-    // gperf overlays on lookup[]. Slots in [-27 .. -1] are not duplicate ranges,
-    // so reject them; the true range descriptors start past that cutoff.
-    if ( liSlot >= -(int)DUP_CUTOFF )                                // v5 >= -27  =>  reject
-    {
-        return 0;
-    }
-
-    const int liDupIndex = -( (int)DUP_CUTOFF + 1 ) - liSlot;        // v12 = -28 - v5
-    // The X360 reads a {base,count} pair from the overlaid lookup[] table:
-    //   base  = lookup[liDupIndex]       (byte_82F78FB4[v12], sign-extended)
-    //   count = -lookup[liDupIndex + 1]  (byte_82F78FB5[v12] == lookup[v12 + 1])
-    // The run COUNT is stored NEGATED: the asm forms the run-end pointer as
-    // `end = start - count*8` (subf r6,r7,r11), so the real positive run length
-    // is -lookup[liDupIndex + 1]. The walk covers a contiguous run of `count`
-    // wordlist entries (stride 8 bytes); it also walks the parallel lengths[]
-    // entries so each candidate's expected length is checked before the byte
-    // compare.
-    const int          liBase    = lookup[ liDupIndex ];             // v14 (sign-extended)
-    const int          liCount   = -(int)lookup[ liDupIndex + 1 ];   // v13 (stored negated)
-    const Entry*       lpEntry   = &wordlist[ DUP_CUTOFF + liBase ]; // v16 = &wordlist[27 + v14]
-    const Entry*       lpEnd     = lpEntry + liCount;                // v17 = v16 + count
-    const unsigned char* lpcLen  = &lengths[ DUP_CUTOFF + liBase ];  // v15 = &unk_82F78FB3 + v14
-
-    for ( ; lpEntry < lpEnd; ++lpEntry, ++lpcLen )
-    {
-        if ( luLen == *lpcLen && (unsigned char)*lpcStr == (unsigned char)*lpEntry->mpcName )
-        {
-            const unsigned char* lpcKey = (const unsigned char*)lpEntry->mpcName + 1;  // v18 = *v16 + 1
-            const unsigned char* lpcCmp = (const unsigned char*)lpcStr + 1;            // v19 = a1 + 1
-            const unsigned char* lpcEnd = (const unsigned char*)lpcStr + luLen;        // &a1[a2]
-            int liDiff = 0;
-            while ( lpcCmp != lpcEnd )
+            if ( index >= 0 )
             {
-                liDiff = (int)*lpcCmp - (int)*lpcKey;                // v21 = *v19 - v20
-                if ( liDiff != 0 )
+                if ( luLen == lengths[ index ] )
                 {
-                    break;
+                    const char* s = wordlist[ index ].mpcName;
+
+                    if ( *lpcStr == *s && !memcmp( lpcStr + 1, s + 1, luLen - 1 ) )
+                        return &wordlist[ index ];
                 }
-                ++lpcCmp;
-                ++lpcKey;
             }
-            if ( liDiff == 0 )
+            else if ( index < -(int)DUP_CUTOFF )
             {
-                return lpEntry;                                      // match
+                // A run of words that share one hash value: its start, then its length negated.
+                int offset = - 1 - (int)DUP_CUTOFF - index;
+                const unsigned char* lengthptr = &lengths[ DUP_CUTOFF + lookup[ offset ] ];
+                const Entry* wordptr = &wordlist[ (int)DUP_CUTOFF + lookup[ offset ] ];
+                const Entry* wordendptr = wordptr + -lookup[ offset + 1 ];
+
+                while ( wordptr < wordendptr )
+                {
+                    if ( luLen == *lengthptr )
+                    {
+                        const char* s = wordptr->mpcName;
+
+                        if ( *lpcStr == *s && !memcmp( lpcStr + 1, s + 1, luLen - 1 ) )
+                            return wordptr;
+                    }
+                    lengthptr++;
+                    wordptr++;
+                }
             }
         }
     }

@@ -153,7 +153,7 @@ AptValue* AptActionInterpreter::getVariable(AptValue* pCurrentContext, AptValue*
     // The parent animation's hash table (an event handler can live in the parent's hash)
     if (!pContext->isCIH() && mpCurrentFunction && !bIsMember)
     {
-        AptNativeHash* pThisNativeHash = mpCurrentFunction->GetParentAnim()->GetNativeHashVirtual();
+        AptNativeHash* pThisNativeHash = mpCurrentFunction->mpParentAnim->GetNativeHashVirtual();
         if (pThisNativeHash != 0)
         {
             pRet = pThisNativeHash->Lookup(*sVar1);

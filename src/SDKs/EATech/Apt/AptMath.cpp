@@ -42,22 +42,22 @@ void AptMath::ClipStackMakeUnit()
     const f32 lfZero = 0.0f;   // flt_82001CC0
     const f32 lf255  = 255.0f; // flt_82010C20
 
-    lpEntry->mafMatrix[0]  = lfOne;
-    lpEntry->mafMatrix[1]  = lfZero;
-    lpEntry->mafMatrix[2]  = lfZero;
-    lpEntry->mafMatrix[3]  = lfZero;
-    lpEntry->mafMatrix[4]  = lfZero;
-    lpEntry->mafMatrix[5]  = lfOne;
-    lpEntry->mafMatrix[6]  = lfZero;
-    lpEntry->mafMatrix[7]  = lfZero;
-    lpEntry->mafMatrix[8]  = lfZero;
-    lpEntry->mafMatrix[9]  = lfZero;
-    lpEntry->mafMatrix[10] = lfOne;
-    lpEntry->mafMatrix[11] = lfZero;
-    lpEntry->mafMatrix[12] = lfZero;
-    lpEntry->mafMatrix[13] = lfZero;
-    lpEntry->mafMatrix[14] = lfZero;
-    lpEntry->mafMatrix[15] = lfOne;
+    lpEntry->mMatrix.mafElements[0]  = lfOne;
+    lpEntry->mMatrix.mafElements[1]  = lfZero;
+    lpEntry->mMatrix.mafElements[2]  = lfZero;
+    lpEntry->mMatrix.mafElements[3]  = lfZero;
+    lpEntry->mMatrix.mafElements[4]  = lfZero;
+    lpEntry->mMatrix.mafElements[5]  = lfOne;
+    lpEntry->mMatrix.mafElements[6]  = lfZero;
+    lpEntry->mMatrix.mafElements[7]  = lfZero;
+    lpEntry->mMatrix.mafElements[8]  = lfZero;
+    lpEntry->mMatrix.mafElements[9]  = lfZero;
+    lpEntry->mMatrix.mafElements[10] = lfOne;
+    lpEntry->mMatrix.mafElements[11] = lfZero;
+    lpEntry->mMatrix.mafElements[12] = lfZero;
+    lpEntry->mMatrix.mafElements[13] = lfZero;
+    lpEntry->mMatrix.mafElements[14] = lfZero;
+    lpEntry->mMatrix.mafElements[15] = lfOne;
 
     lpEntry->vColorMul4.SetValuef(AptColorHelper::Red, lf255);   // +0x48
     lpEntry->vColorMul4.SetValuef(AptColorHelper::Green, lf255);   // +0x4C
@@ -97,23 +97,18 @@ void AptMath::ClipStackShutdown()
     m_pStackBase = 0;
 }
 
-// @0x82AD5D40 -- 2D affine matrix multiply of two 4x4 (16-float) clip matrices.
-//
-// The X360 first copies both 16-float sources into locals, then composes the
-// linear 2x2 (rows 0,1 cols 0,1) and the translation row (row 3 cols 0,1). Only
-// those six destination components are written; the rest of `result` is left as
-// the caller provided. Naming: `a2` is the left/base matrix, `a3` the right.
-f32* AptMath::MatMul2d(f32* result, const f32* a2, const f32* a3)
+// @0x82AD5D40 -- 2D product of two 4x4 clip matrices. Both operands are copied to the stack first
+// (0x82AD5D40..0x82AD5D80), so the result may be one of them. Only the linear 2x2 and the x and y
+// of the translation row are written; the rest of the result keeps what the caller put there.
+void AptMath::MatMul2d(Mat44_t* pResult, const Mat44_t* pLeft, const Mat44_t* pRight)
 {
-    // row0/row1 linear 2x2
-    result[0] = (a2[4] * a3[1]) + (a2[0] * a3[0]);
-    result[1] = (a2[5] * a3[1]) + (a2[1] * a3[0]);
-    result[4] = (a3[5] * a2[4]) + (a3[4] * a2[0]);
-    result[5] = (a3[5] * a2[5]) + (a3[4] * a2[1]);
+    const Mat44_t left  = *pLeft;
+    const Mat44_t right = *pRight;
 
-    // row3 translation (cols 0,1), carrying a2's own translation through
-    result[12] = ((a3[13] * a2[4]) + (a3[12] * a2[0])) + a2[12];
-    result[13] = ((a3[13] * a2[5]) + (a3[12] * a2[1])) + a2[13];
-
-    return result;
+    pResult->mafElements[0]  = right.mafElements[0] * left.mafElements[0] + right.mafElements[1] * left.mafElements[4];
+    pResult->mafElements[1]  = right.mafElements[0] * left.mafElements[1] + right.mafElements[1] * left.mafElements[5];
+    pResult->mafElements[4]  = right.mafElements[4] * left.mafElements[0] + right.mafElements[5] * left.mafElements[4];
+    pResult->mafElements[5]  = right.mafElements[4] * left.mafElements[1] + right.mafElements[5] * left.mafElements[5];
+    pResult->mafElements[12] = right.mafElements[12] * left.mafElements[0] + right.mafElements[13] * left.mafElements[4] + left.mafElements[12];
+    pResult->mafElements[13] = right.mafElements[12] * left.mafElements[1] + right.mafElements[13] * left.mafElements[5] + left.mafElements[13];
 }

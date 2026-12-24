@@ -39,6 +39,8 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptRenderTreeManager.h"   // _AptRenderItemRootList (mppRenderRootAnchor)
+#include "SDKs/EATech/Apt/DogmaAllocator.h"                 // DOGMA_PoolManager (the operator delete)
+#include "SDKs/EATech/include/Apt/AptDefine.h"              // gpNonGCPoolManager
 #include "SDKs/EATech/include/Apt/Apt.h"                    // AptInitParmsT / AptTargetInitParams (the constructors' parameters)
 
 struct AptAnimationTarget;   // +0x18 -- the 88-byte animation director (own TU)
@@ -100,6 +102,11 @@ struct AptTarget
     explicit AptTarget(const AptInitParmsT* lpInitParms);          // 0x82B00160
     explicit AptTarget(const AptTargetInitParams* lpTargetParams); // 0x82B002A0 (unnamed export; name request)
     void Shutdown();
+    // PS3 _ZN9AptTargetD1Ev @0x825920; ARTIST expands it at 0x82B0AC40..0x82B0AC54.
+    ~AptTarget() { Shutdown(); }
+
+    // Pool blocks of 0x30 bytes from 0x8324D808.
+    static void operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 };
 
 // The Apt context/director singletons -- the same active AptTarget* under three X360

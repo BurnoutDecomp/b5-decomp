@@ -501,27 +501,6 @@ const char* AptActionInterpreter::urlDecode(const char* pStream, EAStringC* pOut
     return p;
 }
 
-// ---------------------------------------------------------------------------
-// _doEnumerate @0x82B036D8 -- AS `for..in`: resolve the enumeration target (the
-// stack top, or its variable when it is a name), replace the top with the null/
-// undefined enumeration marker, then push each enumerable member name held in the
-// target's native hash (skipping the two reserved internal keys). The key walk is
-// EnumerateMembers (AptActionInterpreterInterpHelpers.cpp); the reserved-key
-// sentinels (console dword_8324E580 / dword_8324E698) are the named
-// StringPool::saConstant[0] / gAptKeyPrototype globals.
-// ---------------------------------------------------------------------------
-// AptActionInterpreter::EnumerateMembers is now a member (declared in the header);
-// _doEnumerate() below forwards to it.
-
-void AptActionInterpreter::_doEnumerate(AptValue* pScope, AptValue* pTarget)
-{
-    // The full body resolves the enumeration target, pushes the marker, and emits one
-    // AptString per enumerable member key; the reserved-key sentinels (console
-    // dword_8324E580 / dword_8324E698) are the named StringPool::saConstant[0] /
-    // gAptKeyPrototype globals the walk reads.
-    EnumerateMembers(pScope, pTarget);  // the native-hash enumerate walk (this member)
-}
-
 
 // ---------------------------------------------------------------------------
 // cbCallMethod_setInterval @0x82B019D8 -- setInterval(fn|obj, method, ms, ...args):

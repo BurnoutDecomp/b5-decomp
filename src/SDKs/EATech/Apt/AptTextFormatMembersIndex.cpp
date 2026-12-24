@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <cstring>
 #include "SDKs/EATech/Apt/AptTextFormatMembersIndex.h"
 
 // gperf perfect-hash lookup for ActionScript TextFormat member names.
@@ -97,55 +98,37 @@ const TextFormatMembersIndex::Entry TextFormatMembersIndex::wordlist[WORDLIST_SL
 const TextFormatMembersIndex::Entry*
 TextFormatMembersIndex::in_word_set( const char* lpcStr, unsigned int luLen )
 {
-    // Length gate: only words of length [MIN_WORD_LENGTH .. MAX_WORD_LENGTH].
-    if ( ( luLen - MIN_WORD_LENGTH ) > ( MAX_WORD_LENGTH - MIN_WORD_LENGTH ) )   // (len - 3) > 8
+    if ( luLen <= MAX_WORD_LENGTH && luLen >= MIN_WORD_LENGTH )
     {
-        return 0;
-    }
+        int hval = luLen;
 
-    // Hash value: len plus asso_values of the (length-gated) key positions 7, 5, 0.
-    unsigned int luHashVal = luLen;
-    if ( luLen > 5 )
-    {
-        if ( luLen > 7 )
+        switch ( hval )
         {
-            luHashVal += asso_values[ (unsigned char)lpcStr[7] ];
+            default:
+            case 11:
+            case 10:
+            case 9:
+            case 8:
+                hval += asso_values[ (unsigned char)lpcStr[7] ];
+            case 7:
+            case 6:
+                hval += asso_values[ (unsigned char)lpcStr[5] ];
+            case 5:
+            case 4:
+            case 3:
+            case 2:
+            case 1:
+                hval += asso_values[ (unsigned char)lpcStr[0] ];
+                break;
         }
-        luHashVal += asso_values[ (unsigned char)lpcStr[5] ];
-    }
 
-    const char lcFirst = *lpcStr;                                    // v4 = str[0]
-    luHashVal += asso_values[ (unsigned char)lcFirst ];              // v5
-    if ( luHashVal > MAX_HASH_VALUE )                                // v5 > 0x24
-    {
-        return 0;
-    }
-
-    // Direct wordlist index (no duplicate table in this gperf variant).
-    const Entry* lpEntry = &wordlist[ luHashVal ];                   // &off_82F798A8 + 2*v5
-    if ( lcFirst != *lpEntry->mpcName )                              // first-char fast reject
-    {
-        return 0;
-    }
-
-    const unsigned char* lpcKey = (const unsigned char*)lpEntry->mpcName + 1;   // v7
-    const char*          lpcCmp = lpcStr + 1;                        // v8
-    int liDiff;
-    do
-    {
-        liDiff = (unsigned char)*lpcCmp - *lpcKey;
-        if ( !*lpcCmp )
+        if ( hval <= (int)MAX_HASH_VALUE && hval >= 0 )
         {
-            break;
-        }
-        ++lpcCmp;
-        ++lpcKey;
-    }
-    while ( !liDiff );
+            const char* s = wordlist[ hval ].mpcName;
 
-    if ( liDiff )
-    {
-        return 0;
+            if ( *lpcStr == *s && !strcmp( lpcStr + 1, s + 1 ) )
+                return &wordlist[ hval ];
+        }
     }
-    return lpEntry;
+    return 0;
 }

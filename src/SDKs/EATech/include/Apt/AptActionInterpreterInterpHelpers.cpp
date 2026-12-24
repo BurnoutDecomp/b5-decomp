@@ -288,7 +288,6 @@ bool AptActionInterpreter::SetVariableFallback(AptValue* pContext, const EAStrin
 //
 //   AptActionInterpreter_valueToObject       <- valueToObject       X360 @0x82B07FB8 / PS3 0xF563DC
 //   (the ParsePathContext alias of sub_82B02F80 was retired; ResolveTargetContext is the single home)
-//   AptActionInterpreter_EnumerateMembers    <- _doEnumerate        X360 @0x82B036D8
 //   (sub_82AF7400, the getName/getName2 path walk, is _getNameString in AptActionInterpreter.cpp)
 //   AptActionInterpreter_loadVariables       <- loadVariables       X360 @0x82B07DF8 / PS3 0xF54764
 //   AptActionInterpreter_doCloneSprite       <- _doCloneSprite      X360 @0x82B0DC60 / PS3 0xF608AC
@@ -372,15 +371,14 @@ void AptActionInterpreter::loadVariables(AptValue* pScope, AptValue* pTarget, EA
 }
 
 // ---------------------------------------------------------------------------
-// AptActionInterpreter::_doEnumerate @0x82B036D8 -- AS `for..in` body (the un-homed
-// EnumerateMembers walk AptActionInterpreter::_doEnumerate delegates to). Resolve the
+// AptActionInterpreter::_doEnumerate @0x82B036D8 -- AS `for..in` body. Resolve the
 // stack-top enumeration target (when it is a name, swap it for its variable), replace
 // the top with the null/undefined marker, then push one AptString per enumerable
 // member name held in the target object's native hash chain -- skipping the two
 // reserved internal keys (__proto__ / prototype). pScope/pTarget are the run scope +
 // current target the name resolves against.
 // ---------------------------------------------------------------------------
-void AptActionInterpreter::EnumerateMembers(AptValue* pScope, AptValue* pTarget)
+void AptActionInterpreter::_doEnumerate(AptValue* pScope, AptValue* pTarget)
 {
     AptActionInterpreter* const pInterp = this;
     // console: Variable = stack top (4 * *a1 + a1[2] - 4 -> mOperandStack.mppItems[mOperandStack.mnTop-1]).

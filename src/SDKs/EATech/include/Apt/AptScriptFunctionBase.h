@@ -215,6 +215,8 @@ protected:
     // (0x82AF5B08) and AptScriptFunction2's (0x82AF5BF0) go straight to ~AptObject.
     virtual ~AptScriptFunctionBase() {}
 
+    friend class AptActionInterpreter;   // reads mpParentAnim directly (ARTIST 0x82B03310, 0x82B0361C)
+
     // +0x20 -- the bound character-instance-handle value (AddRef'd; "CIH").
     AptValue* mpCIH;
     // +0x24 -- the timeline animation this function was defined on ("ParentAnim").

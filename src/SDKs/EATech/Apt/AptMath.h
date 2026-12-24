@@ -6,12 +6,19 @@
 class AptMath
 {
 public:
+    // PS3 names it in AptMath::MatMul2d(Mat44_t*, const Mat44_t*, const Mat44_t*) @0x7DFE8C. The alignment is the clip
+    // transform's: ARTIST copies it eight bytes at a time (0x82AD5D4C).
+    struct __declspec(align(16)) Mat44_t
+    {
+        f32 mafElements[16];
+    };
+
     // ARTIST ClipStackGetTop (0x82AD5D08) strides 0x70 bytes. ClipStackInit
     // aligns the array to 16 bytes. MakeUnit places the color helpers at 0x40
     // and 0x54, with their channel data four bytes into each helper.
     struct __declspec(align(16)) ClipTransformT
     {
-        f32 mafMatrix[16];
+        Mat44_t mMatrix;
         AptColorHelperScale vColorMul4;
         AptColorHelperTranslate vColorAdd4;
     };
@@ -23,7 +30,7 @@ public:
     static ClipTransformT* ClipStackPop();
     static void ClipStackMakeUnit();
 
-    static f32* MatMul2d(f32* result, const f32* a2, const f32* a3);
+    static void MatMul2d(Mat44_t* pResult, const Mat44_t* pLeft, const Mat44_t* pRight);
 
 private:
     static const u8 m_nMinimumAlignment = 0x10;
