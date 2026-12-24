@@ -160,6 +160,7 @@ namespace vpu
         VectorIntrinsic mV;                                                    // quaternion.h:158
 
         Quaternion() {}                                                        // quaternion_type_inline.h:218, no body
+        Quaternion(const Quaternion& rhs) : mV(rhs.mV) {}                      // quaternion.h:49, quaternion_type_inline.h:249
         // quaternion.h:49 / :61 (the copy constructor and operator=(Quaternion), quaternion_type_inline.h:249 / :263) stay IMPLICIT, as Vector4's do (vector4.h:
         // XDK passinreg plus implicit copy/assignment): a user-written pair is kept out of line by the XDK in InAddJoint's copies (BaseEventQueue<InAddJoint>::AddEvent
         // 0x825E40C0 fell 100 -> 54.4 and
@@ -185,6 +186,7 @@ namespace vpu
             mV.v[3] = xyzw[3];
         }
 
+        Quaternion& operator=(const Quaternion& q) { mV = q.mV; return *this; }   // quaternion.h:61, quaternion_type_inline.h:263
         Quaternion& operator=(VectorIntrinsicInParam v) { mV = v; return *this; } // quaternion.h:64
         operator VectorIntrinsic&() { return mV; }                             // :65
         operator const VectorIntrinsic&() const { return mV; }                 // :66

@@ -43,7 +43,7 @@ namespace physics
         HARD_DRIVE = 2
     };
 
-    class DriveDynamics
+    class CGS_ALIGN(16) DriveDynamics   // ARTIST copies it as doublewords (0x828A03DC..0x828A041C), PS3 as quadwords
     {
     public:
         // drivedynamics.h:112 -- a nested class in the SDK.

@@ -53,6 +53,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Physics/CgsRigidBody.h"
 #include "GameShared/GameClasses/Physics/DriveId.h"
+#include "GameShared/GameClasses/Physics/JointId.h"
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"
 #include "GameShared/GameClasses/Containers/CgsNonConstructedClassContainer.h"
 #include "rw/math/vpu/types.h"      // Matrix44Affine / Vector3  (NewRigidBody)
@@ -200,12 +201,14 @@ namespace PhysicsSimulationIO
     class CGS_ALIGN(16) InAddJoint : public Event   // class key: ARTIST's decorated names (VInAddJoint)
     {
     public:
-        u64                       mu64Id;            // @+0x00  DWARF :256 "mId"           (a CgsPhysics::JointId handle)
-        u64                       mu64ParentBodyId;  // @+0x08  DWARF :257 "mParentBodyId" (a CgsPhysics::RigidBodyId handle)
-        u64                       mu64ChildBodyId;   // @+0x10  DWARF :258 "mChildBodyId"  (a CgsPhysics::RigidBodyId handle)
+        JointId                       mu64Id; // @+0x00  DWARF :256 "mId"           (a CgsPhysics::JointId handle)
+        RigidBodyId                       mu64ParentBodyId;  // @+0x08  DWARF :257 "mParentBodyId" (a CgsPhysics::RigidBodyId handle)
+        RigidBodyId                       mu64ChildBodyId;   // @+0x10  DWARF :258 "mChildBodyId"  (a CgsPhysics::RigidBodyId handle)
         u64                       mu64IdPad;         // @+0x18  pad to the payload's 16-byte slot (as InAddDrive)
-        rw::physics::JointFrames  mJointFrames;      // @+0x20  DWARF :259 -- 80B, the FIVE lvx128 lanes the drain copies
-        rw::physics::JointLimits  mJointLimits;      // @+0x70  DWARF :260 -- 64B, the EIGHT ld/std the drain copies
+        // DWARF types both payloads NonConstructedClassContainer<...>: ARTIST's CreateJoint builds the event on its stack
+        // without running either constructor (0x82600FC4..0x82601000).
+        NonConstructedClassContainer<rw::physics::JointFrames> mJointFrames;   // @+0x20  DWARF :259 -- 80B, the FIVE lvx128 lanes the drain copies
+        NonConstructedClassContainer<rw::physics::JointLimits> mJointLimits;   // @+0x70  DWARF :260 -- 64B, the EIGHT ld/std the drain copies
         bool                      mbSpy;             // @+0xB0  DWARF :261 -- `lbz 0xB0(event)` -> Joint::m_spy
     };
 
@@ -231,12 +234,11 @@ namespace PhysicsSimulationIO
     // that wants its own build + boot test. One u64 in both readings.
     struct CGS_ALIGN(16) InAddDrive : public Event
     {
-        u64                        mu64Id;            // @+0x00  DWARF :304 "mId"           (a CgsPhysics::DriveId handle)
-        u64                        mu64ParentBodyId;  // @+0x08  DWARF :305 "mParentBodyId" (a CgsPhysics::RigidBodyId handle)
-        u64                        mu64ChildBodyId;   // @+0x10  DWARF :306 "mChildBodyId"  (a CgsPhysics::RigidBodyId handle)
-        u64                        mu64IdPad;         // @+0x18  pad to the payload's 16-byte slot (see note on InUpdateDriveFrames)
-        rw::physics::DriveFrames   mDriveFrames;      // @+0x20  DWARF :307 -- 4 lanes, the 4 lvx128 the drain copies
-        rw::physics::DriveDynamics mDriveDynamics;    // @+0x60  DWARF :308 -- 32B, the 4 ld/std the drain copies
+        DriveId                       mId;              // @+0x00  DWARF :304
+        RigidBodyId                       mParentBodyId;    // @+0x08  DWARF :305
+        RigidBodyId                       mChildBodyId;     // @+0x10  DWARF :306
+        NonConstructedClassContainer<rw::physics::DriveFrames>   mDriveFrames;    // @+0x20  DWARF :307 -- 4 lanes, the 4 lvx128 the drain copies
+        NonConstructedClassContainer<rw::physics::DriveDynamics> mDriveDynamics;  // @+0x60  DWARF :308 -- 32B, the 4 ld/std the drain copies
         bool                       mbSpy;             // @+0x80  DWARF :309 -- `lbz 0x80(event)` -> Drive::m_spy
     };
 
@@ -395,8 +397,7 @@ namespace PhysicsSimulationIO
     // is why the drain can `stvx128` straight into it. rw::physics::DriveFrames is 4x16 == 64.
     struct CGS_ALIGN(16) InUpdateDriveFrames : public Event
     {
-        u64                     mu64Id;         // @+0x00  "mId" (a CgsPhysics::DriveId handle; u64 -- see InAddJoint)
-        u64                     mu64IdPad;      // @+0x08  pad to the payload's 16-byte slot
+        DriveId                    mId;            // @+0x00  DWARF :323
         rw::physics::DriveFrames mDriveFrames;   // @+0x10  DWARF :295 -- the 4 lanes the drain copies
     };
 
@@ -450,9 +451,8 @@ namespace PhysicsSimulationIO
     // its two siblings' drain asm proves outright (see InUpdateJointFrames below).
     struct CGS_ALIGN(16) InUpdateJointLimits : public Event
     {
-        u64                     mu64Id;         // @+0x00  "mId" (a CgsPhysics::JointId handle; u64 -- see InAddJoint)
-        u64                     mu64IdPad;      // @+0x08  pad to the payload's 16-byte slot
-        rw::physics::JointLimits mJointLimits;   // @+0x10  DWARF :246
+        JointId                    mId;            // @+0x00  DWARF :284
+        NonConstructedClassContainer<rw::physics::JointLimits> mJointLimits;   // @+0x10  DWARF :285
     };
 
     // An output "spy" report of a resolved contact, drained from the simulation back to the game.
@@ -581,7 +581,7 @@ namespace PhysicsSimulationIO
     class InRemoveJoint : public Event   // class key: ARTIST's decorated names (VInRemoveJoint)
     {
     public:
-        u64 mu64Id;  // @+0x00  "mId" -- stride 8B X360-attested (AddEvent @ 0x825E4208 stdx)
+        JointId mu64Id;  // @+0x00  "mId" -- stride 8B X360-attested (AddEvent @ 0x825E4208 stdx)
     };
 
     // Remove a previously-added rigid body from the simulation, addressed by its 8-byte rigid-body
@@ -602,7 +602,7 @@ namespace PhysicsSimulationIO
     class CGS_ALIGN(16) InRemoveRigidBody : public Event   // class key: ARTIST's decorated names (VInRemoveRigidBody)
     {
     public:
-        u64  mID;                       // @+0x00  DWARF :169 (a CgsPhysics::RigidBodyId handle)
+        RigidBodyId mID;                      // @+0x00  DWARF :169 (a CgsPhysics::RigidBodyId handle)
         bool mbFailIfRigidBodyNotFound; // @+0x08  DWARF :170 -- `lbz 8(event)`
     };
 
@@ -623,7 +623,7 @@ namespace PhysicsSimulationIO
     // rw::physics `SetSpy(bool)` sibling compiles to; do not import that shape here.
     struct CGS_ALIGN(16) InSetDriveSpy : public Event
     {
-        u64  mu64Id;  // @+0x00  DWARF :313 "mId" (a CgsPhysics::DriveId handle)
+        DriveId  mId;
         bool mbSpy;   // @+0x08  DWARF :316 -- `lbz 8(event)`, stored whole-word into Drive::m_spy
     };
 
@@ -643,7 +643,7 @@ namespace PhysicsSimulationIO
     // `SetSpy(bool)` sibling compiles to; do not import that shape here. Same as the drive twin.
     struct CGS_ALIGN(16) InSetJointSpy : public Event
     {
-        u64  mu64Id;  // @+0x00  DWARF :293 "mId" (a CgsPhysics::JointId handle)
+        JointId  mId;
         bool mbSpy;   // @+0x08  DWARF :294 -- `lbz 8(event)`, stored whole-word into Joint::m_spy
     };
 
@@ -682,9 +682,8 @@ namespace PhysicsSimulationIO
     // 16-byte id slot == 48.
     struct CGS_ALIGN(16) InUpdateDriveDynamics : public Event
     {
-        u64                        mu64Id;           // @+0x00  "mId" (a CgsPhysics::DriveId handle; u64 -- see InAddJoint)
-        u64                        mu64IdPad;        // @+0x08  pad to the payload's 16-byte slot
-        rw::physics::DriveDynamics mDriveDynamics;    // @+0x10  DWARF :305
+        DriveId                       mId;              // @+0x00  DWARF :332
+        NonConstructedClassContainer<rw::physics::DriveDynamics> mDriveDynamics;    // @+0x10  DWARF :333
     };
 
     // Update a constraint joint's frames (anchor transforms) in the simulation. Queued with
@@ -705,8 +704,7 @@ namespace PhysicsSimulationIO
     // -- by value, like InUpdateDriveFrames and unlike the two Limits/Dynamics siblings.
     struct CGS_ALIGN(16) InUpdateJointFrames : public Event
     {
-        u64                     mu64Id;         // @+0x00  "mId" (a CgsPhysics::JointId handle; u64 -- see InAddJoint)
-        u64                     mu64IdPad;      // @+0x08  pad to the payload's 16-byte slot
+        JointId                    mId;            // @+0x00  DWARF :275
         rw::physics::JointFrames mJointFrames;   // @+0x10  DWARF :236 -- the 5 lanes the drain copies
     };
 
@@ -811,9 +809,9 @@ namespace PhysicsSimulationIO
     // Same discipline as above: every term is spelled `sizeof(Class::member)` / `offsetof`, so
     // a re-TYPING of a member (which leaves sizeof(Class) invariant) still fails the gate.
     // Every constant here is the drain's own load offset, not a re-statement of the header.
-    CGS_STATIC_ASSERT((offsetof(InAddDrive, mu64Id)           ==   0), "InAddDrive::mId @+0x00           (drain @0x828A4CB8 `ld 0(event)`)");
-    CGS_STATIC_ASSERT((offsetof(InAddDrive, mu64ParentBodyId) ==   8), "InAddDrive::mParentBodyId @+0x08 (drain `ld 8(event)`  -> GetIndexFromGameID)");
-    CGS_STATIC_ASSERT((offsetof(InAddDrive, mu64ChildBodyId)  ==  16), "InAddDrive::mChildBodyId @+0x10  (drain `ld 0x10(event)` -> GetIndexFromGameID)");
+    CGS_STATIC_ASSERT((offsetof(InAddDrive, mId)           ==   0), "InAddDrive::mId @+0x00           (drain @0x828A4CB8 `ld 0(event)`)");
+    CGS_STATIC_ASSERT((offsetof(InAddDrive, mParentBodyId) ==   8), "InAddDrive::mParentBodyId @+0x08 (drain `ld 8(event)`  -> GetIndexFromGameID)");
+    CGS_STATIC_ASSERT((offsetof(InAddDrive, mChildBodyId)  ==  16), "InAddDrive::mChildBodyId @+0x10  (drain `ld 0x10(event)` -> GetIndexFromGameID)");
     CGS_STATIC_ASSERT((offsetof(InAddDrive, mDriveFrames)     ==  32), "InAddDrive::mDriveFrames @+0x20  (drain `addi r10,r31,0x20` + 4x lvx128)");
     CGS_STATIC_ASSERT((offsetof(InAddDrive, mDriveDynamics)   ==  96), "InAddDrive::mDriveDynamics @+0x60 (drain `ld 0x60/0x68/0x70/0x78(event)`)");
     CGS_STATIC_ASSERT((offsetof(InAddDrive, mbSpy)            == 128), "InAddDrive::mbSpy @+0x80         (drain `lbz 0x80(event)` -> Drive::m_spy)");
@@ -822,7 +820,7 @@ namespace PhysicsSimulationIO
 
     CGS_STATIC_ASSERT((offsetof(InRemoveDrive, mId)           ==   0), "InRemoveDrive::mId @+0x00 (8289FFF8)");
 
-    CGS_STATIC_ASSERT((offsetof(InSetDriveSpy, mu64Id)        ==   0), "InSetDriveSpy::mId @+0x00        (drain @0x8289FE88 `ld 0(event)`)");
+    CGS_STATIC_ASSERT((offsetof(InSetDriveSpy, mId)        ==   0), "InSetDriveSpy::mId @+0x00        (drain @0x8289FE88 `ld 0(event)`)");
     CGS_STATIC_ASSERT((offsetof(InSetDriveSpy, mbSpy)         ==   8), "InSetDriveSpy::mbSpy @+0x08      (drain @0x8289FE88 `lbz 8(event)`)");
 
     // ---- task #144: the joint events promoted from opaque spans to real members ------------
@@ -840,7 +838,7 @@ namespace PhysicsSimulationIO
 
     CGS_STATIC_ASSERT((offsetof(InRemoveJoint, mu64Id)        ==   0), "InRemoveJoint::mId @+0x00        (drain @0x8289F970 `ld 0(event)`, its only read)");
 
-    CGS_STATIC_ASSERT((offsetof(InSetJointSpy, mu64Id)        ==   0), "InSetJointSpy::mId @+0x00        (drain @0x8289F768 `ld 0(event)`)");
+    CGS_STATIC_ASSERT((offsetof(InSetJointSpy, mId)        ==   0), "InSetJointSpy::mId @+0x00        (drain @0x8289F768 `ld 0(event)`)");
     CGS_STATIC_ASSERT((offsetof(InSetJointSpy, mbSpy)         ==   8), "InSetJointSpy::mbSpy @+0x08      (drain @0x8289F768 `lbz 8(event)`)");
 
     // ---- 2026-08-05: the six rigid-body events promoted from opaque spans ------------------

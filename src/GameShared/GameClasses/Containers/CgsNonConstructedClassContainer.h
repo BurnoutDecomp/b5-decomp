@@ -14,6 +14,14 @@ public:
         *GetObjectPointer() = lSource;
     }
 
+    // DWARF CgsNonConstructedClassContainer.h:68; PS3 expands it (:74) for the frames and dynamics arguments of
+    // PhysicsSimulationModule::ProcessAddDriveQueue (ARTIST 0x828A4E00..0x828A4E54, a copy on the stack).
+    operator T() const
+    {
+        const T* lpObject = reinterpret_cast<const T*>(maData);
+        return *lpObject;
+    }
+
     const T* GetObjectPointer() const
     {
         return reinterpret_cast<const T*>(maData);

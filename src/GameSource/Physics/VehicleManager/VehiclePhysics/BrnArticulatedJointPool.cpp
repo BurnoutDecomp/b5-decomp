@@ -314,7 +314,7 @@ void ArticulatedJointPool::ConstructArticulatedJoint(
     lpOutAddJointEvent->mu64ChildBodyId = static_cast<u64>(lTrailerRigidBodyId);
     lpOutAddJointEvent->mbSpy = true;
 
-    rw::physics::JointLimits& lrLimits = lpOutAddJointEvent->mJointLimits;
+    rw::physics::JointLimits& lrLimits = *lpOutAddJointEvent->mJointLimits.GetObjectPointer();
     const float kfDegreesToRadians = 0.01745329238474369f; // 0x8208F5F4: 0x3C8EFA35
     lrLimits.mSwingf = rw::physics::SWING_CONE;
     lrLimits.mSwinga = mfSwingAngleDegrees * kfDegreesToRadians;
@@ -368,7 +368,7 @@ void ArticulatedJointPool::ConstructArticulatedJoint(
 
     const Matrix44Affine lParentToJointTransform = JointFrameInBodySpace(lJointTransform, lrCabWorldTransform);
     const Matrix44Affine lChildToJointTransform = JointFrameInBodySpace(lJointTransform, lrTrailerWorldTransform);
-    rw::physics::JointFrames& lrFrames = lpOutAddJointEvent->mJointFrames;
+    rw::physics::JointFrames& lrFrames = *lpOutAddJointEvent->mJointFrames.GetObjectPointer();
     const Matrix33 lChildAngular(lChildToJointTransform.xAxis,
                                  lChildToJointTransform.yAxis,
                                  lChildToJointTransform.zAxis);

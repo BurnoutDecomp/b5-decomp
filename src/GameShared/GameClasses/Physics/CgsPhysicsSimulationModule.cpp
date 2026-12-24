@@ -176,82 +176,59 @@ namespace CgsPhysics
         return maGameIDs[liIndex];
     }
 
-    // Raw slot-occupancy probe. Inlined by the console into
-    // PhysicsSimulationModule::AllocateMemoryAndInitialiseRW (`lbzx` off &mabUsedSlot[0] at
-    // 0x828A2560, then `beq` past the removal). No tripwire -- this IS the tripwire.
-    bool JointData::IsSlotUsed(s32 liIndex) const
-    {
-        return mabUsedSlot[liIndex];
-    }
-
-    // DWARF h:152. No out-of-line symbol -- the console inlines it into all FIVE joint drains,
-    // and all five copies are the same linear search, which is the control on this body:
-    // `lbzx` mabUsedSlot[k] -> skip if clear; `ld` maGameIDs[k] and a 64-bit `cmpld` against the
-    // event's id -> return k on a hit; `cmpwi r31,0x24` bounds the walk at 36; exhaustion falls
-    // through to -1. ⭐ Two committed offsets fall out of every copy: `addi r11,r21,0x14D0` for
-    // maGameIDs and `addi r9,r21,0x15F0` for mabUsedSlot. The 8-byte `ld`/`cmpld` pair is also
-    // what pins JointId at 8 bytes.
-    //
-    // ⚠️ UNLIKE THE DRIVE TWIN, THE MISS IS NOT SILENT AT THE CALL SITES. DriveData's four
-    // callers just guard on `!= -1`; every joint drain instead fires an assert on -1 before
-    // skipping the event. The difference lives in the callers, not here -- this body has no
-    // diagnostic of its own, exactly as DriveData::GetIndexFromGameID has none.
+    // DWARF h:152, cpp:2704 (locals :2706 liIndex, :2707 liSlot). No out-of-line copy in ARTIST: inlined into the five joint
+    // drains (0x8289F3B0..0x8289F3E8 in ProcessUpdateJointFramesQueue).
     s32 JointData::GetIndexFromGameID(JointId lGameID) const
     {
-        for (s32 li = 0; li < KI_SIZE; ++li)
+        s32 liSlot = -1;
+        for (s32 liIndex = 0; liIndex < KI_SIZE; ++liIndex)
         {
-            if (mabUsedSlot[li] && maGameIDs[li].muId == lGameID.muId)
-                return li;
+            if (mabUsedSlot[liIndex] && maGameIDs[liIndex] == lGameID)
+            {
+                liSlot = liIndex;
+                break;
+            }
         }
-        return -1;
+        return liSlot;
     }
 
-    // DWARF h:144. X360 @0x8289D3E0 (98 instructions), sole caller ProcessAddJointQueue
-    // @0x828A4358. Claims the first free slot and fills it.
-    //
-    // ⭐⭐ THIS IS **NOT** DriveData::AddDrive WITH THE NAMES CHANGED, and mirroring that body
-    // would have lost a whole phase with no diagnostic. The console opens with a full 36-slot
-    // DUPLICATE-DETECTION pre-pass (0x8289D428..0x8289D48C) that walks every LIVE slot and
-    // asserts the incoming id and joint pointer are not already registered. AddDrive (62
-    // instructions) has no such pass; that pre-pass is most of the 98-vs-62 gap.
-    //
-    // ⭐ EVERY ONE OF THE FIVE ARRAY BASES IS AN INDEPENDENT WITNESS TO THIS CLASS'S LAYOUT,
-    // because the console reaches each through its own shift, and all five reproduce the
-    // committed offsets exactly:
-    //     (i + i*4)<<4 -> +0x0000  maFrames      (i+0x2D)<<6  -> +0x0B40  maLimits
-    //     (i+0x510)<<2 -> +0x1440  maRWJoints    (i+0x29A)<<3 -> +0x14D0  maGameIDs
-    //     stb 1, 0x15F0(this+i) -> +0x15F0  mabUsedSlot
-    //
-    // ⚠️ FOUR PARAMETERS, NO TIMESTEP. DriveData::AddDrive takes a fifth `float32_t` it accepts
-    // and never reads (the defect flagged in task #143); the joint side never had it, and the
-    // DWARF signature (h:144) confirms four.
-    s32 JointData::AddJoint(rw_physics::Joint* lpJoint, const JointFrames& lrFrames,
-                            const JointLimits& lrLimits, JointId lGameID)
+    // DWARF h:144, cpp:2649 (locals :2651 liIndex, :2652 liFreeSlot). ARTIST 0x8289D3E0: a first pass asserts that no used
+    // slot already holds the id or the joint, a second one takes the first free slot (PS3 :2657..:2690).
+    s32 JointData::AddJoint(rw_physics::Joint* lpJoint, const JointFrames& lJointFrames,
+                            const JointLimits& lJointLimits, JointId lGameID)
     {
-        // The duplicate-detection pre-pass. Asserts only -- it does not return early, and it
-        // does not skip the add. Transcribed as shipped.
-        for (s32 li = 0; li < KI_SIZE; ++li)
+        s32 liIndex;
+        s32 liFreeSlot = -1;
+
+        for (liIndex = 0; liIndex < KI_SIZE; ++liIndex)
         {
-            if (mabUsedSlot[li])
+            if (mabUsedSlot[liIndex])
             {
-                CGS_ASSERT_AT(maGameIDs[li].muId != lGameID.muId, "maGameIDs[liIndex] != lGameID", KAC_ARTIST_ASSERT_SOURCE, 2661);   // .cpp:2661
-                CGS_ASSERT_AT(maRWJoints[li] != lpJoint, "maRWJoints[liIndex] != lpJoint", KAC_ARTIST_ASSERT_SOURCE, 2662);           // .cpp:2662
+                CGS_ASSERT_AT(maGameIDs[liIndex] != lGameID, "maGameIDs[liIndex] != lGameID", KAC_ARTIST_ASSERT_SOURCE, 2661);
+                CGS_ASSERT_AT(maRWJoints[liIndex] != lpJoint, "maRWJoints[liIndex] != lpJoint", KAC_ARTIST_ASSERT_SOURCE, 2662);
             }
         }
 
-        s32 liIndex = 0;
-        while (liIndex < KI_SIZE && mabUsedSlot[liIndex])
-            ++liIndex;
+        for (liIndex = 0; liIndex < KI_SIZE; ++liIndex)
+        {
+            if (!mabUsedSlot[liIndex])
+            {
+                liFreeSlot = liIndex;
+                break;
+            }
+        }
 
-        if (liIndex >= KI_SIZE)
+        if (liFreeSlot == -1)
+        {
             return -1;
+        }
 
-        maGameIDs[liIndex]   = lGameID;    // stdx r24 -> (i+0x29A)<<3
-        maRWJoints[liIndex]  = lpJoint;    // stwx r25 -> (i+0x510)<<2   (NULL at the call site)
-        maFrames[liIndex]    = lrFrames;   // 5x lvx128/stvx128 -> i*80
-        maLimits[liIndex]    = lrLimits;   // 8x ld/std -> (i+0x2D)<<6
-        mabUsedSlot[liIndex] = true;       // stb 1, 0x15F0(this+i)  -- LAST, as the asm does
-        return liIndex;
+        maGameIDs[liFreeSlot] = lGameID;
+        maRWJoints[liFreeSlot] = lpJoint;
+        maFrames[liFreeSlot] = lJointFrames;
+        maLimits[liFreeSlot] = lJointLimits;
+        mabUsedSlot[liFreeSlot] = true;
+        return liFreeSlot;
     }
 
     // DWARF h:148. No out-of-line symbol -- inlined into ProcessRemoveJointQueue at
@@ -285,13 +262,6 @@ namespace CgsPhysics
         CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", KAC_ARTIST_ASSERT_FILE, 639);          // h:639 tripwire (blt skips)
         CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", KAC_ARTIST_ASSERT_FILE, 640);   // h:640 tripwire (bne skips)
         return &maLimits[liIndex];
-    }
-
-    // [INFERRED NAME] -- the write-back half of GetJoint. See the header for why the write is
-    // attested (ProcessAddJointQueue @0x828A497C) even though the DWARF carries no such method.
-    void JointData::SetJoint(s32 liIndex, rw_physics::Joint* lpRWJoint)
-    {
-        maRWJoints[liIndex] = lpRWJoint;
     }
 
     // ===================== DriveData =======================================
@@ -350,15 +320,8 @@ namespace CgsPhysics
     rw_physics::Drive* DriveData::GetDrive(s32 liIndex)
     {
         CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", KAC_ARTIST_ASSERT_FILE, 657);
-        const bool* const lpSlot = mabUsedSlot + liIndex;
-        CGS_ASSERT_AT(*lpSlot, "mabUsedSlot[liIndex]", KAC_ARTIST_ASSERT_FILE, 658);
+        CGS_ASSERT_AT(mabUsedSlot[liIndex], "mabUsedSlot[liIndex]", KAC_ARTIST_ASSERT_FILE, 658);
         return maRWDrives[liIndex];
-    }
-
-    // Raw slot-occupancy probe -- the `lbz r11, 0x47C0(r31)` + `beq` at 0x828A25C0.
-    bool DriveData::IsSlotUsed(s32 liIndex) const
-    {
-        return mabUsedSlot[liIndex];
     }
 
     // DWARF h:249. The UNSCALED sibling of GetScaledDriveDynamics: a DIFFERENT array
@@ -372,69 +335,52 @@ namespace CgsPhysics
         return &maDynamics[liIndex];
     }
 
-    // DWARF h:218. No out-of-line symbol: the console inlines this identically into FOUR
-    // drains (ProcessUpdateDriveFramesQueue @0x8289FC9C, ProcessRemoveDriveQueue @0x828A0008,
-    // ProcessUpdateDriveDynamicsQueue @0x8289FDC8, ProcessSetDriveSpyQueue @0x8289FEF0), and
-    // all four copies are instruction-for-instruction the same shape:
-    //
-    //   lbzx r8, r9, r31    ; mabUsedSlot[i]      (r9 = this + 0x90)
-    //   beq  -> next        ; free slot: skip without touching the id
-    //   ld   r8, 0(r11)     ; maGameIDs[i]        (r11 = this + 0x88, stepped by 8)
-    //   cmpld r8, r10       ; == the event's id
-    //   beq  -> found
-    //
-    // ⚠️ The used-slot test comes FIRST and short-circuits, so a free slot's stale id is
-    // never compared. Reordering these two would change which ids can match.
-    // ⭐ Both id reads are 8-byte `ld` at an 8-byte stride -- that, not the header, is what
-    // pins DriveId at 8 bytes.
-    //
-    // Unlike RigidBodyData::GetIndexFromGameID below, the miss path here is silent: no
-    // assert, no diagnostic stream. The four call sites all guard on `!= -1`.
-    s32 DriveData::GetIndexFromGameID(DriveId lId) const
+    // DWARF h:218, cpp:2811 (locals :2813 liIndex, :2814 liSlot). No out-of-line copy in ARTIST: inlined into the four drive
+    // drains (ProcessUpdateDriveFramesQueue 0x8289FC9C, ProcessRemoveDriveQueue 0x828A0008, ProcessUpdateDriveDynamicsQueue
+    // 0x8289FDC8, ProcessSetDriveSpyQueue 0x8289FEF0).
+    s32 DriveData::GetIndexFromGameID(DriveId lGameID) const
     {
-        for (s32 li = 0; li < KI_SIZE; ++li)
+        s32 liSlot = -1;
+        for (s32 liIndex = 0; liIndex < KI_SIZE; ++liIndex)
         {
-            if (mabUsedSlot[li] && maGameIDs[li] == lId)
-                return li;
+            if (mabUsedSlot[liIndex] && maGameIDs[liIndex] == lGameID)
+            {
+                liSlot = liIndex;
+                break;
+            }
         }
-        return -1;
+        return liSlot;
     }
 
-    // DWARF h:210. X360 @0x828A0330 (62 instructions), sole caller ProcessAddDriveQueue
-    // @0x828A4E2C. Claims the first free slot and fills it.
-    //
-    // ⭐ EVERY ONE OF THE SIX ARRAY BASES IS AN INDEPENDENT WITNESS TO THIS CLASS'S LAYOUT,
-    // because the console reaches each through its own `slwi`, and all six reproduce the
-    // committed offsets exactly:
-    //     i<<6        -> +0x00  maFrames          (i+2)<<5 -> +0x40  maDynamics
-    //     (i+3)<<5    -> +0x60  maScaledDynamics  (i+0x20)<<2 -> +0x80  maRWDrives
-    //     (i+0x11)<<3 -> +0x88  maGameIDs         stb 1, 0x90(this+i) -> +0x90  mabUsedSlot
-    //
-    // ⚠️⚠️ `lfTimeStep` IS ACCEPTED AND NEVER READ, and maScaledDynamics gets an UNSCALED
-    // copy. The 62-instruction body contains no lfs / stfs / fmuls at all and its only `bl`
-    // is the __savegprlr/__restgprlr pair, so ScaleOneDriveForTimeStep is not called from
-    // here. The caller genuinely computes and passes the value (`lfs f1, 0xA0(mpSimulation)`
-    // at 0x828A4DD8). Two copies of the same 32 bytes is what shipped. ⛔ DO NOT "fix" this
-    // into a scale -- inventing a multiply in the drive dynamics is fabricating handling.
-    s32 DriveData::AddDrive(rw_physics::Drive* lpDrive, const DriveFrames& lrFrames,
-                            const DriveDynamics& lrDynamics, DriveId lId, f32 lfTimeStep)
+    // DWARF h:210, cpp:2765 (locals :2767 liIndex, :2768 liFreeSlot). ARTIST 0x828A0330: lCurrentTimeStep is not read, both
+    // dynamics arrays get the same unscaled copy.
+    s32 DriveData::AddDrive(rw_physics::Drive* lpDrive, const DriveFrames& lDriveFrames,
+                            const DriveDynamics& lDriveDynamics, DriveId lGameID, f32 lCurrentTimeStep)
     {
-        (void)lfTimeStep;   // X360 @0x828A0330 never reads it -- see the note above.
+        s32 liIndex;
+        s32 liFreeSlot = -1;
 
-        s32 liIndex = 0;
-        while (liIndex < KI_SIZE && mabUsedSlot[liIndex])
-            ++liIndex;
+        for (liIndex = 0; liIndex < KI_SIZE; ++liIndex)
+        {
+            if (!mabUsedSlot[liIndex])
+            {
+                liFreeSlot = liIndex;
+                break;
+            }
+        }
 
-        if (liIndex >= KI_SIZE)
+        if (liFreeSlot == -1)
+        {
             return -1;
+        }
 
-        maGameIDs[liIndex]        = lId;         // stdx r7  -> (i+0x11)<<3
-        maRWDrives[liIndex]       = lpDrive;     // stwx r4  -> (i+0x20)<<2   (NULL at the call site)
-        maFrames[liIndex]         = lrFrames;    // 4x lvx128/stvx128 -> i<<6
-        maDynamics[liIndex]       = lrDynamics;  // 4x ld/std -> (i+2)<<5
-        maScaledDynamics[liIndex] = lrDynamics;  // 4x ld/std from the SAME source -> (i+3)<<5
-        mabUsedSlot[liIndex]      = true;        // stb 1, 0x90(this+i)  -- LAST, as the asm does
-        return liIndex;
+        maGameIDs[liFreeSlot] = lGameID;
+        maRWDrives[liFreeSlot] = lpDrive;
+        maFrames[liFreeSlot] = lDriveFrames;
+        maDynamics[liFreeSlot] = lDriveDynamics;
+        maScaledDynamics[liFreeSlot] = lDriveDynamics;
+        mabUsedSlot[liFreeSlot] = true;
+        return liFreeSlot;
     }
 
     // DWARF h:214. No out-of-line symbol -- inlined into ProcessRemoveDriveQueue at
@@ -450,13 +396,6 @@ namespace CgsPhysics
         CGS_ASSERT_AT(liIndex < KI_SIZE, "liIndex < knSize", KAC_ARTIST_ASSERT_SOURCE, 2803);
         mabUsedSlot[liIndex] = false;
         return true;
-    }
-
-    // [INFERRED NAME] -- the write-back half of GetDrive. See the header for why the write is
-    // attested (ProcessAddDriveQueue @0x828A4EB0) even though the DWARF carries no such method.
-    void DriveData::SetDrive(s32 liIndex, rw_physics::Drive* lpRWDrive)
-    {
-        maRWDrives[liIndex] = lpRWDrive;
     }
 
     // DriveData::GetGameID (DWARF h:237, asserts h:648 / h:649) is header-inline: its body is in
@@ -568,11 +507,12 @@ namespace CgsPhysics
     // sentinel at 0x828A26C0. Its bounds tripwire is the one whose asm literals name
     // "..\..\..\GameShared\GameClasses\Physics/CgsPhysicsSimulationModule.cpp", 2504 --
     // i.e. it fires from the caller's frame, which is what being inlined there means.
-    void RigidBodyData::SetFree(s32 liIndex)
+    bool RigidBodyData::RemoveBody(s32 liIndex)
     {
         CGS_ASSERT_AT(liIndex < KI_SIZE,
             "liIndex < knSize", KAC_ARTIST_ASSERT_SOURCE, 2504 /* ARTIST 0x8289F2A8 */);
         maGameIDs[liIndex] = K_INVALID_RIGID_BODY_ID;
+        return true;
     }
 
     // X360 @0x8289D2E8 (62 instructions) -- an .ida-exports HOLE, recovered headless from
@@ -614,87 +554,36 @@ namespace CgsPhysics
         return liIndex;                    // mr r3, r31
     }
 
-    // X360-attested write, [INFERRED NAME] -- see the declaration. The console open-codes this
-    // store inside ProcessAddRigidBodyQueue @0x828A2BA0; here it is a named one-liner so the
-    // 4-byte pointer stride the console folds into its index arithmetic cannot leak in.
-    void RigidBodyData::SetRigidBody(s32 liIndex, rw_physics::RigidBody* lpRWBody)
-    {
-        maRWBodies[liIndex] = lpRWBody;
-    }
-
-    // DWARF h:96. X360 @0x828A0100 (140 instructions) -- by far the most-called member of this
-    // class: TWELVE call sites across the drains (ProcessRemoveRigidBody, ProcessAddContact x2,
-    // ProcessUpdateRigidBody, ProcessUpdateExternalBody, ProcessAddJoint x2,
-    // ProcessSetRigidBodySpy, ProcessChangeRigidBodyInertia, ProcessAddDrive x2,
-    // ProcessApplyForce), which is why it is out-of-line here while the DriveData sibling is
-    // inlined everywhere.
-    //
-    // The search itself is nine instructions (0x828A0118..0x828A014C): a bare linear compare
-    // of maGameIDs[] against the handle, `ld` at an 8-byte stride from this+0x320.
-    //
-    // ⚠️ IT DOES **NOT** TEST A USED-SLOT FLAG, unlike DriveData::GetIndexFromGameID. That is
-    // not an omission: RigidBodyData has no mabUsedSlot[] array at all -- a free slot holds
-    // the K_INVALID_RIGID_BODY_ID sentinel, so a match on a real id already implies the slot
-    // is live. The two post-match asserts below re-check exactly that.
-    //
-    // The remaining ~120 instructions are FOUR diagnostics -- three asserts and one log line:
-    //   * :2537 "\nPhysics: Bad search for a Rigid body ID " -- on the MISS path, and it
-    //     fires ONLY when the miss is on an id whose owner field is 3. The console computes
-    //     that owner as `srdi r11,r30,32` then `srwi r11,r11,24`, i.e. bits 56..63 of the
-    //     64-bit handle. ⚠️ Recorded precisely because that is NOT the same as a `>>24` on a
-    //     32-bit value -- and ProcessUpdateRigidBodyQueue's diagnostic re-learned it the hard
-    //     way (`>>32` selects the entity word's LOW byte, not the owner).
-    //   * .cpp:2544 "ID's dont match" and .cpp:2545 "Slot not used" -- both on the HIT path.
-    //     The three message texts are kept verbatim, including their original spelling and
-    //     trailing whitespace/newline; the id the console formats into the assert BUFFER via
-    //     StrStreamBase::AppendFormat("0x%08X"/"%08X") is dropped, per this file's standing
-    //     plain-literal convention (CgsAssert.h records why).
-    //   * the flag-gated log line at the tail of the miss path, which re-streams the same text
-    //     plus the id to the debug-print stream when bit 0 of the message filter is set. That
-    //     IS reconstructed here -- gpDebugPrint and the `mePrintMode = 2` push
-    //     (E_PRINTMODE_HEXONCE) both exist in this tree now, and the drains at the end of this
-    //     file already stream through them. It has no effect on the return value.
-    //
-    // ⚠️ ONE DELIBERATE DIFFERENCE FROM THE CONSOLE, and it is inert. The console's loop tests
-    // the slot BEFORE the bound -- the id compare sits at the top of the body and the 200-limit
-    // only at the latch -- so a full table probes ONE element past the end of maGameIDs. That
-    // probe can never be accepted: the trailing bound test below is exactly what rejects it.
-    // The bound is therefore tested first here, instead of reading out of range on the host.
-    s32 RigidBodyData::GetIndexFromGameID(RigidBodyId lId)
+    // DWARF h:82, cpp:2521 (local :2523 liIndex). ARTIST 0x828A0100: the id is compared before the bound (0x828A0124), so the
+    // last pass reads one entry past the table.
+    s32 RigidBodyData::GetIndexFromGameID(RigidBodyId lGameID)
     {
         s32 liIndex = 0;
-        while (liIndex < KI_SIZE && static_cast<u64>(maGameIDs[liIndex]) != static_cast<u64>(lId))
+
+        while (maGameIDs[liIndex] != lGameID && liIndex < KI_SIZE)
         {
             ++liIndex;
         }
 
-        if (liIndex < KI_SIZE)
+        if (liIndex >= KI_SIZE)
         {
-            // The console re-reads the slot and re-checks it on the hit path, which is
-            // only reachable when the table was mutated under it.
-            CGS_ASSERT_STREAM_AT(static_cast<u64>(maGameIDs[liIndex]) == static_cast<u64>(lId),
-                "ID's dont match: Andy H has meesed up the indexing \n", KAC_ARTIST_ASSERT_SOURCE, 2544);   // :2544
-            CGS_ASSERT_STREAM_AT(!maGameIDs[liIndex].IsInvalid(),
-                "Slot not used: Andy H has meesed up the indexing \n", KAC_ARTIST_ASSERT_SOURCE, 2545);     // :2545
-            return liIndex;
+            if (lGameID.GetEntityIDOwner() == 3)
+            {
+                CGS_FAIL_STREAM_AT("\nPhysics: Bad search for a Rigid body ID " << CgsDev::E_PRINTMODE_HEXONCE << lGameID << "\n",
+                    KAC_ARTIST_ASSERT_SOURCE, 2537);
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "\nPhysics: Bad search for a Rigid body ID " << CgsDev::E_PRINTMODE_HEXONCE << lGameID << "\n";
+            }
+            return -1;
         }
 
-        // 0x828A0150 -- the owner-gated miss diagnostic. `srdi 32` then `srwi 24` == the top
-        // byte of the 64-bit handle; the console only complains for owner 3.
-        if (static_cast<u32>(static_cast<u64>(lId) >> 56) == 3u)
-        {
-            CGS_ASSERT_AT(liIndex < KI_SIZE, "\nPhysics: Bad search for a Rigid body ID ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 2537);   // :2537
-        }
-
-        // The same text and id, un-gated by the owner byte, to the log.
-        if (CgsDev::Message::gxMessageFilterFlags & 1)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "\nPhysics: Bad search for a Rigid body ID "
-                << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u64>(lId) << "\n";
-        }
-
-        return -1;
+        CGS_ASSERT_STREAM_AT(maGameIDs[liIndex] == lGameID, "ID's dont match: Andy H has meesed up the indexing \n",
+            KAC_ARTIST_ASSERT_SOURCE, 2544);
+        CGS_ASSERT_STREAM_AT(!maGameIDs[liIndex].IsInvalid(), "Slot not used: Andy H has meesed up the indexing \n",
+            KAC_ARTIST_ASSERT_SOURCE, 2545);
+        return liIndex;
     }
 
     // ===================== PhysicsSimulationModule =========================
@@ -1135,11 +1024,11 @@ namespace CgsPhysics
             s32 luLoop;
             for (luLoop = 0; luLoop < JointData::KI_SIZE; ++luLoop)
             {
-                if (mJointData.IsSlotUsed(luLoop))
+                if (mJointData.mabUsedSlot[luLoop])
                     mpSimulation->RemoveJoint(mJointData.GetJoint(luLoop));
             }
 
-            if (mDriveData.IsSlotUsed(0))
+            if (mDriveData.mabUsedSlot[0])
                 mpSimulation->RemoveDrive(mDriveData.GetDrive(0));
 
             for (luLoop = 0; luLoop < RigidBodyData::KI_SIZE; ++luLoop)
@@ -1147,7 +1036,7 @@ namespace CgsPhysics
                 if (mBodyData.IsSlotUsed(luLoop))
                 {
                     mpSimulation->RemoveRigidBody(mBodyData.GetRigidBody(luLoop));
-                    mBodyData.SetFree(luLoop);
+                    mBodyData.RemoveBody(luLoop);
                 }
             }
         }
@@ -1161,6 +1050,13 @@ namespace CgsPhysics
         miNumJoints      = 0;      // +0x4850
         miNeedThaw       = -1;     // +0x47DC
         miActive         = -1;     // +0x47E0
+    }
+
+    // DWARF cpp:363 (PS3 0xC2F8A4, :365 / :366): puts the body at the head of one of the index lists. ARTIST inlines it.
+    void PhysicsSimulationModule::AddBodyToList(s32& liList, s32 liBodyIndex)
+    {
+        mpiNextIndex[liBodyIndex] = liList;
+        liList = liBodyIndex;
     }
 
     // =====================================================================================
@@ -1202,103 +1098,51 @@ namespace CgsPhysics
     // =====================================================================================
     void PhysicsSimulationModule::ProcessAddRigidBodyQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        // `bl sub_8289E408` -- the const GetAddRigidBodyQueue overload (read-lock guarded).
-        const PhysicsSimulationIO::InputBuffer::InAddRigidBodyQueue* const lpQueue =
-            lpInput->GetAddRigidBodyQueue();
+        const PhysicsSimulationIO::InputBuffer::InAddRigidBodyQueue* const lpQueue = lpInput->GetAddRigidBodyQueue();
 
-        // ---- debug scan 1: no two requests in this queue may carry the same id ----------
-        // 0x828A2738..0x828A28A0. Both loops re-read the length every pass, as the asm does.
-        for (s32 liA = 0; liA < lpQueue->GetLength(); ++liA)
+        for (s32 liIndexA = 0; liIndexA < lpQueue->GetLength(); ++liIndexA)
         {
-            const u64 luIdA = lpQueue->GetEvent(liA).mID;
-            for (s32 liB = 0; liB < lpQueue->GetLength(); ++liB)
+            const RigidBodyId lGameID = lpQueue->GetEvent(liIndexA).mID;
+
+            for (s32 liIndexB = 0; liIndexB < lpQueue->GetLength(); ++liIndexB)
             {
-                if (liA != liB)
-                {
-                    CGS_ASSERT_AT(luIdA != lpQueue->GetEvent(liB).mID,
-                               "Trying to add the same rigid body twice in one frame: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1034);   // .cpp:1034
-                }
+                CGS_ASSERT_STREAM_AT(liIndexA == liIndexB || lGameID != lpQueue->GetEvent(liIndexB).mID,
+                    "Trying to add rigid bodies with the same ID on the same frame: " << CgsDev::E_PRINTMODE_HEXONCE << lGameID,
+                    KAC_ARTIST_ASSERT_SOURCE, 1034);
             }
         }
 
-        // ---- the drain proper ------------------------------------------------------------
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InAddRigidBody& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InAddRigidBody& lEvent = lpQueue->GetEvent(liIndex);
+            const RigidBodyId lGameID = lEvent.mID;
+            const NewRigidBody lRigidBody = *lEvent.mRigidBody.GetObjectPointer();
+            const rw_physics::BodyState lState = lEvent.meState;
 
-            // The console copies the request out of the queue into its own stack frame first
-            // (six `lvx128`/`stvx128` for the transform + the two velocities, then a 6-pass
-            // ld/std for the inertia) and works from the copy. Kept: AddBody stores the
-            // inertia by value, so aliasing the queue element would be a different program if
-            // the queue were ever mutated mid-drain.
-            const rw::math::vpu::Matrix44Affine lTransform = lrEvent.mRigidBody.GetObjectPointer()->mTransform;
-            const rw::physics::Inertia          lInertia   = lrEvent.mRigidBody.GetObjectPointer()->mInertia;
-
-            // ---- debug scan 2: the id must not already be live in the simulation ----------
-            // 0x828A28C0..0x828A2AA4: a full 200-slot walk of maGameIDs (offsets 800..2400).
-            for (s32 liSlot = 0; liSlot < RigidBodyData::KI_SIZE; ++liSlot)
+            for (s32 liBodyCheckIndex = 0; liBodyCheckIndex < RigidBodyData::KI_SIZE; ++liBodyCheckIndex)
             {
-                if (mBodyData.IsSlotUsed(liSlot))
+                if (mBodyData.IsSlotUsed(liBodyCheckIndex))
                 {
-                    CGS_ASSERT_AT(liSlot < RigidBodyData::KI_SIZE, "liIndex < knSize", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H, 585);                      // h:585
-                    CGS_ASSERT_AT(!mBodyData.GetGameID(liSlot).IsInvalid(), "!maGameIDs[liIndex].IsInvalid()", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H, 586); // h:586
-                    // `.mId` was a reach into the retired local copy's public member; the real
-                    // class keeps it private and exposes it through operator u64 (DWARF
-                    // CgsRigidBody.h:117), which is what the console's bare `ld` is.
-                    CGS_ASSERT_AT(lrEvent.mID != static_cast<u64>(mBodyData.GetGameID(liSlot)),
-                               "Trying to add a rigid body with ID that already exists in the simulation: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1058); // .cpp:1058
+                    CGS_ASSERT_STREAM_AT(lGameID != mBodyData.GetGameID(liBodyCheckIndex),
+                        "Trying to add a rigid body with ID that already exists in the simulation: " << CgsDev::E_PRINTMODE_HEXONCE << lGameID,
+                        KAC_ARTIST_ASSERT_SOURCE, 1058);
                 }
             }
 
-            // ⚠️ THE BODY POINTER PASSED HERE IS NULL, DELIBERATELY. `li r4, 0` at 0x828A2AB0:
-            // the slot is claimed BEFORE the rw::physics body exists, and the real pointer is
-            // written into maRWBodies[] at the bottom of this loop. Passing lpBody here
-            // instead would look tidier and would reorder the two writes.
-            const s32 liBodyIndex = mBodyData.AddBody(
-                0,
-                lrEvent.mID,
-                lInertia);
-            CGS_ASSERT_AT(liBodyIndex != -1, "liBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1065);   // .cpp:1065
+            const s32 liBodyIndex = mBodyData.AddBody(0, lGameID, lRigidBody.mInertia);
+            CGS_ASSERT_AT(liBodyIndex != -1, "liBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1065);
 
-            // ⚠️ THE POINTER HANDED OVER IS THE TABLE'S OWN SLOT, NOT `lInertia`. AddBody
-            // COPIED the stack block into maInertias[liBodyIndex]; the body must point at
-            // the copy that outlives this frame, which is exactly what the console does
-            // (`bl GetInertia` between the two calls, not a re-use of the stack image).
-            rw::physics::RigidBody* const lpBody = mpSimulation->AddRigidBody(
-                lTransform,
-                mBodyData.GetInertia(liBodyIndex),
-                lrEvent.meState);
+            rw_physics::RigidBody* lpRwBody =
+                mpSimulation->AddRigidBody(lRigidBody.mTransform, mBodyData.GetInertia(liBodyIndex), lState);
 
-            // ---- push the request's own state into the fresh body -------------------------
-            // 0x828A2B04..0x828A2B94, in the console's order.
-            //
-            // ⚠️ THE FORCE/TORQUE RESET HERE REPEATS WHAT AddRigidBody ALREADY DID. Both sites
-            // inline the DWARF's RigidBody::ResetForces(const Vector3&) (rigidbody.h:273) and
-            // both read the gravity through the BODY's own mStasis (`lwz r7,0x4C(r3)` then
-            // `lvx128 v13,r7,0x90`), not through this module. The repeat is in the binary.
-            lpBody->ResetForces(lpBody->GetSimulation()->GetGravity());
-
-            // `lwz 0x8C` ; `ori 8` ; `stw 0x8C` -- an unconditional SetSpy(true) that the
-            // conditional SetSpy(mbSpy) four instructions below immediately overwrites. It is
-            // redundant in the original source too; kept because it is what executes.
-            lpBody->SetSpy(true);
-
-            lpBody->SetLinearVelocity(lrEvent.mRigidBody.GetObjectPointer()->mVelocity);          // mVel   (+0x20) .xyz
-            lpBody->SetAngularVelocity(lrEvent.mRigidBody.GetObjectPointer()->mAngularVelocity);  // mOmega (+0x30) .xyz
-
-            // `lbz mbSpy` ; `beq` -> `clrlwi r11,r11,29` else `ori r11,r11,8` == SetSpy(bool).
-            lpBody->SetSpy(lrEvent.mRigidBody.GetObjectPointer()->mbSpy);
-
-            // `stw r31, 0x6C(r3)` -- mTag carries the module's slot index, which is how the
-            // output side maps a body back to its RigidBodyData entry.
-            lpBody->SetTag(static_cast<u32>(liBodyIndex));
-
-            // `addi r11,r31,0x8C` ; `slwi r11,r11,2` ; `stwx r3,r11,r29` == this + 560 +
-            // liBodyIndex*4 == mBodyData.maRWBodies[liBodyIndex] at the CONSOLE's 4-byte
-            // pointer stride. ⛔ Never reproduce that arithmetic -- the slot is 8 bytes here.
-            mBodyData.SetRigidBody(liBodyIndex, lpBody);
-
-            ++miNumRigidBodies;   // `lwz/addi/stw 0x4848(r29)`
+            lpRwBody->ResetForces(lpRwBody->GetSimulation()->GetGravity());
+            lpRwBody->SetSpy(true);
+            lpRwBody->SetLinearVelocity(lRigidBody.mVelocity);
+            lpRwBody->SetAngularVelocity(lRigidBody.mAngularVelocity);
+            lpRwBody->SetSpy(lRigidBody.mbSpy);
+            lpRwBody->SetTag(static_cast<u32>(liBodyIndex));
+            mBodyData.maRWBodies[liBodyIndex] = lpRwBody;
+            ++miNumRigidBodies;
         }
     }
 
@@ -1344,68 +1188,36 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessAddDriveQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InAddDriveQueue* const lpQueue =
-            lpInput->GetAddDriveQueue();                                    // `bl sub_8289EBE8`
+        const PhysicsSimulationIO::InputBuffer::InAddDriveQueue* const lpQueue = lpInput->GetAddDriveQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InAddDrive& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InAddDrive& lEvent = lpQueue->GetEvent(liIndex);
+            const s32 liParentBodyIndex = mBodyData.GetIndexFromGameID(lEvent.mParentBodyId);
+            const s32 liChildBodyIndex = mBodyData.GetIndexFromGameID(lEvent.mChildBodyId);
 
-            // `ld 8(event)` and `ld 0x10(event)`, in that order.
-            const s32 liParentIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mu64ParentBodyId));
-            const s32 liChildIndex  = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mu64ChildBodyId));
+            if (liParentBodyIndex != -1 && liChildBodyIndex != -1)
+            {
+                rw_physics::RigidBody* lpParentBody = mBodyData.GetRigidBody(liParentBodyIndex);
+                rw_physics::RigidBody* lpChildBody = mBodyData.GetRigidBody(liChildBodyIndex);
+                CGS_ASSERT_AT(lpParentBody, "lpParentBody", KAC_ARTIST_ASSERT_SOURCE, 1858);
+                CGS_ASSERT_AT(lpChildBody, "lpChildBody", KAC_ARTIST_ASSERT_SOURCE, 1859);
 
-            // 0x828A4D44/0x828A4D4C -- either handle unresolved and the event is dropped
-            // without a word. Both tests are separate branches to the same target.
-            if (liParentIndex == -1 || liChildIndex == -1)
-                continue;
+                const s32 liDriveIndex = mDriveData.AddDrive(0, lEvent.mDriveFrames, lEvent.mDriveDynamics, lEvent.mId,
+                                                             mpSimulation->GetTimeStep());
+                CGS_ASSERT_AT(liDriveIndex != -1, "liDriveIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1868);
 
-            rw::physics::RigidBody* const lpParentBody = mBodyData.GetRigidBody(liParentIndex);
-            rw::physics::RigidBody* const lpChildBody  = mBodyData.GetRigidBody(liChildIndex);
+                mpDrivenPairs->LinkParts(liParentBodyIndex, liChildBodyIndex, 0);
 
-            CGS_ASSERT_AT(lpParentBody != 0, "lpParentBody", KAC_ARTIST_ASSERT_SOURCE, 1858);   // .cpp:1858 tripwire
-            CGS_ASSERT_AT(lpChildBody  != 0, "lpChildBody", KAC_ARTIST_ASSERT_SOURCE, 1859);    // .cpp:1859 tripwire
+                DriveFrames* lpFrames = mDriveData.GetDriveFrames(liDriveIndex);
+                DriveDynamics* lpDynamics = mDriveData.GetScaledDriveDynamics(liDriveIndex);
+                rw_physics::Drive* lpDrive = mpSimulation->AddDrive(lpParentBody, lpChildBody, lpFrames, lpDynamics);
 
-            // The console copies both payloads out of the queue element into its own frame
-            // first (four lvx128 from event+0x20, four ld/std from event+0x60) and passes
-            // the copies. Kept: AddDrive takes them by const&, and the copy is what the asm
-            // builds at var_E0/var_100.
-            const rw::physics::DriveFrames   lFrames   = lrEvent.mDriveFrames;
-            const rw::physics::DriveDynamics lDynamics = lrEvent.mDriveDynamics;
-
-            // ⚠️ NULL Drive*, deliberately (`li r4, 0` at 0x828A4DE4) -- the slot is claimed
-            // before the solver drive exists, exactly as ProcessAddRigidBodyQueue does.
-            // The timestep argument is read from the simulation and then ignored by the
-            // callee; see DriveData::AddDrive.
-            const DriveId lGameId(lrEvent.mu64Id);
-            const s32 liDriveIndex = mDriveData.AddDrive(
-                0,
-                lFrames,
-                lDynamics,
-                lGameId,
-                mpSimulation->GetTimeStep());                               // `lfs f1, 0xA0(r9)`
-            CGS_ASSERT_AT(liDriveIndex != -1, "liDriveIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1868);           // .cpp:1868 tripwire
-
-            // `bl LinkParts` with r4=parent index, r5=child index, r6=0. The two INDICES,
-            // not the bodies' tags -- the remove side uses the tags instead, which is an
-            // asymmetry in the original, not a transcription slip.
-            mpDrivenPairs->LinkParts(liParentIndex, liChildIndex, 0);
-
-            rw::physics::Drive* const lpDrive = mpSimulation->AddDrive(
-                lpParentBody,
-                lpChildBody,
-                mDriveData.GetDriveFrames(liDriveIndex),
-                mDriveData.GetScaledDriveDynamics(liDriveIndex));
-
-            lpDrive->SetTag(static_cast<u32>(liDriveIndex));   // `stw r30, 0x18(r3)`
-            lpDrive->SetSpy(lrEvent.mbSpy);                    // `stw r10, 0x1C(r3)` -- whole word
-
-            // `addi r11,r30,0x11EC` ; `slwi r11,r11,2` ; `stwx r3,r11,r29` == this + 0x47B0 +
-            // liDriveIndex*4 == mDriveData.maRWDrives[liDriveIndex] at the CONSOLE's 4-byte
-            // pointer stride. ⛔ Never reproduce that arithmetic -- the slot is 8 bytes here.
-            mDriveData.SetDrive(liDriveIndex, lpDrive);
-
-            ++miNumDrives;   // `lwz/addi/stw 0x484C(r29)`
+                lpDrive->SetSpy(lEvent.mbSpy);
+                lpDrive->SetTag(static_cast<u32>(liDriveIndex));
+                mDriveData.maRWDrives[liDriveIndex] = lpDrive;
+                ++miNumDrives;
+            }
         }
     }
 
@@ -1457,19 +1269,17 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessUpdateDriveFramesQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InUpdateDriveFramesQueue* const lpQueue =
-            lpInput->GetUpdateDriveFramesQueue();                           // `bl sub_8289ED38`
+        const PhysicsSimulationIO::InputBuffer::InUpdateDriveFramesQueue* const lpQueue = lpInput->GetUpdateDriveFramesQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InUpdateDriveFrames& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InUpdateDriveFrames& lEvent = lpQueue->GetEvent(liIndex);
+            const s32 liDriveIndex = mDriveData.GetIndexFromGameID(lEvent.mId);
 
-            const DriveId lGameId(lrEvent.mu64Id);
-            const s32 liDriveIndex = mDriveData.GetIndexFromGameID(lGameId);
-            if (liDriveIndex == -1)
-                continue;
-
-            *mDriveData.GetDriveFrames(liDriveIndex) = lrEvent.mDriveFrames;
+            if (liDriveIndex != -1)
+            {
+                *mDriveData.GetDriveFrames(liDriveIndex) = lEvent.mDriveFrames;
+            }
         }
     }
 
@@ -1486,18 +1296,18 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessUpdateDriveDynamicsQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InUpdateDriveDynamicsQueue* const lpQueue =
-            lpInput->GetUpdateDriveDynamicsQueue();                         // `bl sub_8289EDE0`
+        const PhysicsSimulationIO::InputBuffer::InUpdateDriveDynamicsQueue* const lpQueue = lpInput->GetUpdateDriveDynamicsQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InUpdateDriveDynamics& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InUpdateDriveDynamics& lEvent = lpQueue->GetEvent(liIndex);
+            const s32 liDriveIndex = mDriveData.GetIndexFromGameID(lEvent.mId);
 
-            const s32 liDriveIndex = mDriveData.GetIndexFromGameID(DriveId(lrEvent.mu64Id));
-            if (liDriveIndex == -1)
-                continue;
-
-            *mDriveData.GetDriveDynamics(liDriveIndex) = lrEvent.mDriveDynamics;
+            if (liDriveIndex != -1)
+            {
+                DriveDynamics* lpDriveDynamics = mDriveData.GetDriveDynamics(liDriveIndex);
+                *lpDriveDynamics = lEvent.mDriveDynamics;
+            }
         }
     }
 
@@ -1523,7 +1333,7 @@ namespace CgsPhysics
         {
             const PhysicsSimulationIO::InSetDriveSpy& lrEvent = lpQueue->GetEvent(li);
 
-            const DriveId lGameId(lrEvent.mu64Id);
+            const DriveId lGameId(lrEvent.mId);
             const s32 liDriveIndex = mDriveData.GetIndexFromGameID(lGameId);
             if (liDriveIndex == -1)
                 continue;
@@ -1595,64 +1405,47 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessAddJointQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InAddJointQueue* const lpQueue =
-            lpInput->GetAddJointQueue();                                    // `bl sub_8289E8A0`
+        const PhysicsSimulationIO::InputBuffer::InAddJointQueue* const lpQueue = lpInput->GetAddJointQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InAddJoint& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InAddJoint& lEvent = lpQueue->GetEvent(liIndex);
 
-            const s32 liParentBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mu64ParentBodyId));
-            const s32 liChildBodyIndex  = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mu64ChildBodyId));
-            CGS_ASSERT_AT(liParentBodyIndex != -1, "liParentBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1506);   // .cpp:1506
-            CGS_ASSERT_AT(liChildBodyIndex  != -1, "liChildBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1507);    // .cpp:1507
+            const s32 liParentBodyIndex = mBodyData.GetIndexFromGameID(lEvent.mu64ParentBodyId);
+            const s32 liChildBodyIndex = mBodyData.GetIndexFromGameID(lEvent.mu64ChildBodyId);
+            CGS_ASSERT_AT(liParentBodyIndex != -1, "liParentBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1506);
+            CGS_ASSERT_AT(liChildBodyIndex != -1, "liChildBodyIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1507);
 
-            rw_physics::RigidBody* const lpParentBody = mBodyData.GetRigidBody(liParentBodyIndex);
-            rw_physics::RigidBody* const lpChildBody  = mBodyData.GetRigidBody(liChildBodyIndex);
-            CGS_ASSERT_AT(lpParentBody != 0, "lpParentBody", KAC_ARTIST_ASSERT_SOURCE, 1516);             // .cpp:1516
-            CGS_ASSERT_AT(lpChildBody  != 0, "lpChildBody", KAC_ARTIST_ASSERT_SOURCE, 1517);              // .cpp:1517
+            rw_physics::RigidBody* lpParentBody = mBodyData.GetRigidBody(liParentBodyIndex);
+            rw_physics::RigidBody* lpChildBody = mBodyData.GetRigidBody(liChildBodyIndex);
+            CGS_ASSERT_AT(lpParentBody, "lpParentBody", KAC_ARTIST_ASSERT_SOURCE, 1516);
+            CGS_ASSERT_AT(lpChildBody, "lpChildBody", KAC_ARTIST_ASSERT_SOURCE, 1517);
 
-            // The console copies both payloads out of the queue element onto the stack first
-            // (8x ld/std from event+0x70, then 5x lvx128 from event+0x20) and passes those
-            // temporaries by const reference. AddJoint copies them again into the table.
-            const JointFrames lFrames = lrEvent.mJointFrames;
-            const JointLimits lLimits = lrEvent.mJointLimits;
+            const s32 liJointIndex = mJointData.AddJoint(0, lEvent.mJointFrames, lEvent.mJointLimits, lEvent.mu64Id);
+            CGS_ASSERT_AT(liJointIndex != -1, "liJointIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1521);
 
-            const JointId lGameId = { lrEvent.mu64Id };
-            const s32 liJointIndex = mJointData.AddJoint(0, lFrames, lLimits,
-                                                         lGameId);
-            CGS_ASSERT_AT(liJointIndex != -1, "liJointIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 1521);            // .cpp:1521
-
-            // ⚠️ mpJointedPairs (+0x47D0), not mpDrivenPairs (+0x47D4). The console reads
-            // `lwz r3, 0x47D0(r23)` here and the same slot again in ProcessRemoveJointQueue.
             mpJointedPairs->LinkParts(liParentBodyIndex, liChildBodyIndex, 0);
 
-            JointFrames* const lpFrames = mJointData.GetJointFrames(liJointIndex);  // h:630/631
-            JointLimits* const lpLimits = mJointData.GetJointLimits(liJointIndex);  // h:639/640
+            JointFrames* lpFrames = mJointData.GetJointFrames(liJointIndex);
+            JointLimits* lpLimits = mJointData.GetJointLimits(liJointIndex);
 
-            // The eleven validation tripwires, in the console's own order. The inlined lane
-            // counts type each one: four `vspltw` for a Quaternion, three for a Vector3, one
-            // for an f32.
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetChildAngularFrame()),   "RwMathVPU::IsValid( lpFrames->GetChildAngularFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1529);   // .cpp:1529
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentAngularFrame()),  "RwMathVPU::IsValid( lpFrames->GetParentAngularFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1530);  // .cpp:1530
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentLinearFrame()),   "RwMathVPU::IsValid( lpFrames->GetParentLinearFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1531);   // .cpp:1531
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentPosition()),      "RwMathVPU::IsValid( lpFrames->GetParentPosition() )", KAC_ARTIST_ASSERT_SOURCE, 1532);      // .cpp:1532
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetAngularVelocityLimit()), "RwMathVPU::IsValid( lpLimits->GetAngularVelocityLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1535); // .cpp:1535
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetLinearVelocityLimit()),  "RwMathVPU::IsValid( lpLimits->GetLinearVelocityLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1536);  // .cpp:1536
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetPositionLimit()),        "RwMathVPU::IsValid( lpLimits->GetPositionLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1537);        // .cpp:1537
-            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpLimits->GetTwistLimit()),           "RwMathVPU::IsValid( lpLimits->GetTwistLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1538);           // .cpp:1538
-            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpLimits->GetTwistAngle()),           "RwMathVPU::IsValid( lpLimits->GetTwistAngle() )", KAC_ARTIST_ASSERT_SOURCE, 1539);           // .cpp:1539
-            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpLimits->GetSwingLimit()),           "RwMathVPU::IsValid( lpLimits->GetSwingLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1540);           // .cpp:1540
-            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpLimits->GetSwingAngle()),           "RwMathVPU::IsValid( lpLimits->GetSwingAngle() )", KAC_ARTIST_ASSERT_SOURCE, 1541);           // .cpp:1541
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetChildAngularFrame()), "RwMathVPU::IsValid( lpFrames->GetChildAngularFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1529);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentAngularFrame()), "RwMathVPU::IsValid( lpFrames->GetParentAngularFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1530);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentLinearFrame()), "RwMathVPU::IsValid( lpFrames->GetParentLinearFrame() )", KAC_ARTIST_ASSERT_SOURCE, 1531);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpFrames->GetParentPosition()), "RwMathVPU::IsValid( lpFrames->GetParentPosition() )", KAC_ARTIST_ASSERT_SOURCE, 1532);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetAngularVelocityLimit()), "RwMathVPU::IsValid( lpLimits->GetAngularVelocityLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1535);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetLinearVelocityLimit()), "RwMathVPU::IsValid( lpLimits->GetLinearVelocityLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1536);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetPositionLimit()), "RwMathVPU::IsValid( lpLimits->GetPositionLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1537);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetTwistLimit()), "RwMathVPU::IsValid( lpLimits->GetTwistLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1538);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetTwistAngle()), "RwMathVPU::IsValid( lpLimits->GetTwistAngle() )", KAC_ARTIST_ASSERT_SOURCE, 1539);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetSwingLimit()), "RwMathVPU::IsValid( lpLimits->GetSwingLimit() )", KAC_ARTIST_ASSERT_SOURCE, 1540);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpLimits->GetSwingAngle()), "RwMathVPU::IsValid( lpLimits->GetSwingAngle() )", KAC_ARTIST_ASSERT_SOURCE, 1541);
 
-            rw_physics::Joint* const lpJoint =
-                mpSimulation->AddJoint(lpParentBody, lpChildBody, lpFrames, lpLimits);
-
-            lpJoint->SetTag(static_cast<u32>(liJointIndex));   // +0x18  `stw r28,0x18(r3)`
-            lpJoint->SetSpy(lrEvent.mbSpy);                    // +0x1C  `lbz 0xB0(event)` -> `stw`
-            mJointData.SetJoint(liJointIndex, lpJoint);        // maRWJoints[idx] -- `stwx r3,(idx+0x1154)<<2`
-
-            ++miNumJoints;   // `lwz/addi 1/stw 0x4850(r23)`
+            rw_physics::Joint* lpJoint = mpSimulation->AddJoint(lpParentBody, lpChildBody, lpFrames, lpLimits);
+            lpJoint->SetSpy(lEvent.mbSpy);
+            lpJoint->SetTag(static_cast<u32>(liJointIndex));
+            mJointData.maRWJoints[liJointIndex] = lpJoint;
+            ++miNumJoints;
         }
     }
 
@@ -1677,7 +1470,7 @@ namespace CgsPhysics
         {
             const PhysicsSimulationIO::InRemoveJoint& lrEvent = lpQueue->GetEvent(li);
 
-            const JointId lGameId = { lrEvent.mu64Id };
+            const JointId lGameId( lrEvent.mu64Id );
             const s32 liJointIndex = mJointData.GetIndexFromGameID(lGameId);
             if (liJointIndex == -1)
             {
@@ -1686,7 +1479,7 @@ namespace CgsPhysics
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "\nPhysics: Bad search for a joint ID "
-                        << CgsDev::E_PRINTMODE_HEXONCE << lGameId.muId << "\n";
+                        << CgsDev::E_PRINTMODE_HEXONCE << lGameId << "\n";
                 }
                 CgsDev::Assert::BeginAssert();
                 CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
@@ -1724,22 +1517,19 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessUpdateJointFramesQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InUpdateJointFramesQueue* const lpQueue =
-            lpInput->GetUpdateJointFramesQueue();                           // `bl sub_8289E9F0`
+        const PhysicsSimulationIO::InputBuffer::InUpdateJointFramesQueue* const lpQueue = lpInput->GetUpdateJointFramesQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InUpdateJointFrames& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InUpdateJointFrames& lEvent = lpQueue->GetEvent(liIndex);
+            const s32 liJointIndex = mJointData.GetIndexFromGameID(lEvent.mId);
+            CGS_ASSERT_STREAM_AT(liJointIndex != -1, "Joint not found: " << CgsDev::E_PRINTMODE_HEXONCE << lEvent.mId << "\n",
+                KAC_ARTIST_ASSERT_SOURCE, 1577);
 
-            const JointId lGameId = { lrEvent.mu64Id };
-            const s32 liJointIndex = mJointData.GetIndexFromGameID(lGameId);
-            if (liJointIndex == -1)
+            if (liJointIndex != -1)
             {
-                CGS_ASSERT_AT(liJointIndex != -1, "Joint not found: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1577);   // .cpp:1577
-                continue;
+                *mJointData.GetJointFrames(liJointIndex) = lEvent.mJointFrames;
             }
-
-            *mJointData.GetJointFrames(liJointIndex) = lrEvent.mJointFrames;
         }
     }
 
@@ -1757,22 +1547,20 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessUpdateJointLimitsQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InUpdateJointLimitsQueue* const lpQueue =
-            lpInput->GetUpdateJointLimitsQueue();                           // `bl sub_8289EA98`
+        const PhysicsSimulationIO::InputBuffer::InUpdateJointLimitsQueue* const lpQueue = lpInput->GetUpdateJointLimitsQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InUpdateJointLimits& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InUpdateJointLimits& lEvent = lpQueue->GetEvent(liIndex);
+            const s32 liJointIndex = mJointData.GetIndexFromGameID(lEvent.mId);
+            CGS_ASSERT_STREAM_AT(liJointIndex != -1, "Joint not found: " << CgsDev::E_PRINTMODE_HEXONCE << lEvent.mId << "\n",
+                KAC_ARTIST_ASSERT_SOURCE, 1611);
 
-            const JointId lGameId = { lrEvent.mu64Id };
-            const s32 liJointIndex = mJointData.GetIndexFromGameID(lGameId);
-            if (liJointIndex == -1)
+            if (liJointIndex != -1)
             {
-                CGS_ASSERT_AT(liJointIndex != -1, "Joint not found: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1611);   // .cpp:1611
-                continue;
+                JointLimits* lpJointLimits = mJointData.GetJointLimits(liJointIndex);
+                *lpJointLimits = lEvent.mJointLimits;
             }
-
-            *mJointData.GetJointLimits(liJointIndex) = lrEvent.mJointLimits;
         }
     }
 
@@ -1790,25 +1578,19 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessSetJointSpyQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InSetJointSpyQueue* const lpQueue =
-            lpInput->GetSetJointSpyQueue();                                 // `bl sub_8289EB40`
+        const PhysicsSimulationIO::InputBuffer::InSetJointSpyQueue* const lpQueue = lpInput->GetSetJointSpyQueue();
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const PhysicsSimulationIO::InSetJointSpy& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InSetJointSpy& lEvent = lpQueue->GetEvent(liIndex);
+            const s32 liJointIndex = mJointData.GetIndexFromGameID(lEvent.mId);
+            CGS_ASSERT_STREAM_AT(liJointIndex != -1, "Joint not found: " << CgsDev::E_PRINTMODE_HEXONCE << lEvent.mId << "\n",
+                KAC_ARTIST_ASSERT_SOURCE, 1645);
 
-            const JointId lGameId = { lrEvent.mu64Id };
-            const s32 liJointIndex = mJointData.GetIndexFromGameID(lGameId);
-            if (liJointIndex == -1)
+            if (liJointIndex != -1)
             {
-                CGS_ASSERT_AT(liJointIndex != -1, "Joint not found: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1645);   // .cpp:1645
-                continue;
+                mJointData.GetJoint(liJointIndex)->SetSpy(lEvent.mbSpy);
             }
-
-            CGS_ASSERT_AT(liJointIndex < JointData::KI_SIZE, "liIndex < knSize", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H, 621);        // h:621
-            CGS_ASSERT_AT(mJointData.IsSlotUsed(liJointIndex), "mabUsedSlot[liIndex]", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H, 622);  // h:622
-
-            mJointData.GetJoint(liJointIndex)->SetSpy(lrEvent.mbSpy);
         }
     }
 
@@ -1853,92 +1635,64 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ProcessRemoveRigidBodyQueue(const PhysicsSimulationIO::InputBuffer* lpInput)
     {
-        const PhysicsSimulationIO::InputBuffer::InRemoveRigidBodyQueue* const lpQueue =
-            lpInput->GetRemoveRigidBodyQueue();                             // `bl sub_8289E6A8`
+        const PhysicsSimulationIO::InputBuffer::InRemoveRigidBodyQueue* const lpQueue = lpInput->GetRemoveRigidBodyQueue();
 
-        // ---- debug scan 1: no two requests may remove the same id this frame -------------
-        // 0x828A2C44..0x828A2D2C; both loops re-read the length every pass, as the asm does.
-        for (s32 liA = 0; liA < lpQueue->GetLength(); ++liA)
+        for (s32 liIndexA = 0; liIndexA < lpQueue->GetLength(); ++liIndexA)
         {
-            const u64 luIdA = lpQueue->GetEvent(liA).mID;
-            for (s32 liB = 0; liB < lpQueue->GetLength(); ++liB)
+            const RigidBodyId lGameID = lpQueue->GetEvent(liIndexA).mID;
+
+            for (s32 liIndexB = 0; liIndexB < lpQueue->GetLength(); ++liIndexB)
             {
-                if (liA != liB)
-                {
-                    CGS_ASSERT_AT(luIdA != lpQueue->GetEvent(liB).mID,
-                               "Trying to remove rigid bodies with the same ID on the same frame: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1145);   // .cpp:1145
-                }
+                CGS_ASSERT_STREAM_AT(liIndexA == liIndexB || lGameID != lpQueue->GetEvent(liIndexB).mID,
+                    "Trying to remove rigid bodies with the same ID on the same frame: " << CgsDev::E_PRINTMODE_HEXONCE << lGameID,
+                    KAC_ARTIST_ASSERT_SOURCE, 1145);
             }
         }
 
-        // ---- the drain proper ------------------------------------------------------------
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        for (s32 liEventIndex = 0; liEventIndex < lpQueue->GetLength(); ++liEventIndex)
         {
-            const PhysicsSimulationIO::InRemoveRigidBody& lrEvent = lpQueue->GetEvent(li);
+            const PhysicsSimulationIO::InRemoveRigidBody& lRemoveEvent = lpQueue->GetEvent(liEventIndex);
+            const RigidBodyId lGameID = lRemoveEvent.mID;
+            const s32 liIndex = mBodyData.GetIndexFromGameID(lGameID);
+            const bool lbIgnore = liIndex == -1 && !lRemoveEvent.mbFailIfRigidBodyNotFound;   // ARTIST 0x828A2E2C..0x828A2E50 builds the bool
 
-            const s32 liBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mID));
-            if (liBodyIndex == -1 && !lrEvent.mbFailIfRigidBodyNotFound)
+            if (!lbIgnore)
             {
-                continue;   // the tolerant remove -- silent, 0x828A2E54
-            }
-            if (liBodyIndex == -1)
-            {
-                CGS_ASSERT_AT(liBodyIndex != -1, "Couldn't find rigid body with id: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1172);   // .cpp:1172
-                // fire-and-continue: the console falls through with -1 -- see the banner.
-            }
+                CGS_ASSERT_STREAM_AT(liIndex != -1, "Couldn't find rigid body with id: " << CgsDev::E_PRINTMODE_HEX << lGameID,
+                    KAC_ARTIST_ASSERT_SOURCE, 1172);
 
-            // Inlined checked accessor at 0x828A2EEC..0x828A2F68 (h:594/h:595 fire from this
-            // frame on the console; here they live in the accessor's own body).
-            rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liBodyIndex);
+                rw_physics::RigidBody* lpRwBody = mBodyData.GetRigidBody(liIndex);
 
-            // ---- debug scan 2: is any live joint still attached to this body? ------------
-            // 0x828A2F6C..0x828A3268. ⚠️ GetJoint is asserts-free HERE on the console: under
-            // the IsSlotUsed guard, inside a loop bounded at KI_SIZE, both of its h:621/h:622
-            // conditions are provably true and the compiler folded them. The THREE id lookups
-            // in the diagnostic branch keep their tripwires (they sit past opaque assert-
-            // machinery calls), and they are what pins JointData::GetGameID's h:612/h:613.
-            for (s32 liJoint = 0; liJoint < JointData::KI_SIZE; ++liJoint)
-            {
-                if (!mJointData.IsSlotUsed(liJoint))
+                for (int i = 0; i < JointData::KI_SIZE; ++i)
                 {
-                    continue;
+                    if (mJointData.mabUsedSlot[i])
+                    {
+                        rw_physics::Joint* lpJoint = mJointData.maRWJoints[i];
+                        rw_physics::RigidBody* lpA = lpJoint->GetChild();
+                        rw_physics::RigidBody* lpB = lpJoint->GetParent();
+                        CGS_ASSERT_STREAM_AT(lpRwBody != lpA && lpRwBody != lpB,
+                            " Removing jointed body " << CgsDev::E_PRINTMODE_HEX << lGameID
+                                << " Joint ID: " << CgsDev::E_PRINTMODE_HEX << mJointData.GetGameID(i)
+                                << " Body A: " << CgsDev::E_PRINTMODE_HEX << mBodyData.GetGameID(lpA->GetTag())
+                                << " Body B: " << CgsDev::E_PRINTMODE_HEX << mBodyData.GetGameID(lpB->GetTag()),
+                            KAC_ARTIST_ASSERT_SOURCE, 1188);
+                    }
                 }
-                rw_physics::Joint* const lpJoint = mJointData.GetJoint(liJoint);
-                const bool lbJointed = (lpJoint->GetChild() == lpBody || lpJoint->GetParent() == lpBody);
-                if (lbJointed)
+
+                const PhysicsSimulationIO::InputBuffer::InUpdateExternalBodyQueue* const lpUpdateQueue =
+                    lpInput->GetUpdateExternalBodyQueue();
+                for (s32 liUpdateIndex = 0; liUpdateIndex < lpUpdateQueue->GetLength(); ++liUpdateIndex)
                 {
-                    // The console streams " Removing jointed body <id> Joint ID: <jid>
-                    // Body A: <idA> Body B: <idB>" from three checked lookups, in THIS order
-                    // (B's id first, then A's, then the joint id -- 0x828A2FBC/0x828A302C/
-                    // 0x828A3108). The lookups are kept because their tripwires are real
-                    // behaviour; the streamed formatting is dropped, because it streams into
-                    // the ASSERT BUFFER (this file's standing plain-literal convention -- see
-                    // the joint-group banner).
-                    const RigidBodyId lIdB = mBodyData.GetGameID(static_cast<s32>(lpJoint->GetParent()->GetTag()));   // h:585/h:586
-                    const RigidBodyId lIdA = mBodyData.GetGameID(static_cast<s32>(lpJoint->GetChild()->GetTag()));    // h:585/h:586
-                    const JointId     lJId = mJointData.GetGameID(liJoint);                                           // h:612/h:613
-                    (void)lIdB; (void)lIdA; (void)lJId;
-                    CGS_ASSERT_AT(!lbJointed, " Removing jointed body ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1188);   // .cpp:1188 -- fire-and-continue
+                    CGS_ASSERT_STREAM_AT(lpUpdateQueue->GetEvent(liUpdateIndex).mID != lGameID,
+                        "Attempting to remove a body which is going to be updated " << CgsDev::E_PRINTMODE_HEX << lGameID,
+                        KAC_ARTIST_ASSERT_SOURCE, 1197);
                 }
+
+                CGS_ASSERT_AT(lpRwBody, "lpRwBody", KAC_ARTIST_ASSERT_SOURCE, 1202);
+                mpSimulation->RemoveRigidBody(lpRwBody);
+                mBodyData.RemoveBody(liIndex);
+                --miNumRigidBodies;
             }
-
-            // ---- debug scan 3: is this body about to receive an external update? ---------
-            // 0x828A326C..0x828A33AC -- reads the OTHER queue through its own const accessor
-            // (`bl sub_8289EF30`), then per-element GetEvent (whose CgsBaseEventQueue.h :272/
-            // :274/:275 tripwires the console emits inline in this frame).
-            const PhysicsSimulationIO::InputBuffer::InUpdateExternalBodyQueue* const lpExtQueue =
-                lpInput->GetUpdateExternalBodyQueue();
-            for (s32 liExt = 0; liExt < lpExtQueue->GetLength(); ++liExt)
-            {
-                CGS_ASSERT_AT(lpExtQueue->GetEvent(liExt).mID != lrEvent.mID,
-                           "Attempting to remove a body which is going to be updated ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1197);   // .cpp:1197
-            }
-
-            CGS_ASSERT_AT(lpBody != NULL, "lpRwBody", KAC_ARTIST_ASSERT_SOURCE, 1202);   // .cpp:1202
-
-            mpSimulation->RemoveRigidBody(lpBody);
-            mBodyData.SetFree(liBodyIndex);   // inlined on the console: .cpp:2504 + the sentinel store
-            --miNumRigidBodies;               // `lwz/addi -1/stw 0x4848` -- 0x828A342C
         }
     }
 
@@ -1974,7 +1728,7 @@ namespace CgsPhysics
                     continue;
                 }
                 mpSimulation->RemoveRigidBody(mBodyData.GetRigidBody(liSlot));   // called @0x8289D020 / @0x82BC2950
-                mBodyData.SetFree(liSlot);   // inlined: the .cpp:2504 tripwire + the sentinel store
+                mBodyData.RemoveBody(liSlot);   // inlined: the .cpp:2504 tripwire + the sentinel store
             }
         }
     }
@@ -1999,16 +1753,15 @@ namespace CgsPhysics
 
         // ---- debug scan: no two updates may name the same id this frame ------------------
         // 0x828A3B98..0x828A3C88; both loops re-read the length every pass, as the asm does.
-        for (s32 liA = 0; liA < lpQueue->GetLength(); ++liA)
+        for (s32 liIndexA = 0; liIndexA < lpQueue->GetLength(); ++liIndexA)
         {
-            const u64 luIdA = lpQueue->GetEvent(liA).mID;
-            for (s32 liB = 0; liB < lpQueue->GetLength(); ++liB)
+            const RigidBodyId lGameID = lpQueue->GetEvent(liIndexA).mID;
+
+            for (s32 liIndexB = 0; liIndexB < lpQueue->GetLength(); ++liIndexB)
             {
-                if (liA != liB)
-                {
-                    CGS_ASSERT_AT(luIdA != lpQueue->GetEvent(liB).mID,
-                               "Trying to update external bodies with the same ID on the same frame: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1450);   // .cpp:1450
-                }
+                CGS_ASSERT_STREAM_AT(liIndexA == liIndexB || lGameID != lpQueue->GetEvent(liIndexB).mID,
+                    "Trying to update external bodies with the same ID on the same frame: " << CgsDev::E_PRINTMODE_HEXONCE << lGameID,
+                    KAC_ARTIST_ASSERT_SOURCE, 1450);
             }
         }
 
@@ -2370,13 +2123,9 @@ namespace CgsPhysics
 
             // Both bodies asleep -> the streamed diagnostic (its two values are the raw event
             // ids, already in lrEvent -- this file's standing plain-literal convention).
-            const bool lbEitherActive =
-                (lpBodyA->GetState() & rw_physics::ACTIVE_BODY) != 0 ||
-                (lpBodyB->GetState() & rw_physics::ACTIVE_BODY) != 0;
-            if (!lbEitherActive)
-            {
-                CGS_ASSERT_AT(lbEitherActive, "Rigid Body A: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1302);   // .cpp:1302 -- fire-and-continue
-            }
+            CGS_ASSERT_STREAM_AT((lpBodyA->GetState() & rw_physics::ACTIVE_BODY) != 0 || (lpBodyB->GetState() & rw_physics::ACTIVE_BODY) != 0,
+                "Rigid Body A: " << CgsDev::E_PRINTMODE_HEX << lrEvent.mIDA << "Rigid Body B: " << CgsDev::E_PRINTMODE_HEX << lrEvent.mIDB,
+                KAC_ARTIST_ASSERT_SOURCE, 1302);
             CGS_ASSERT_AT(lpBodyB != NULL, "lpBodyB", KAC_ARTIST_ASSERT_SOURCE, 1307);             // .cpp:1307 -- fire-and-continue
 
             // Bump-allocate the record (the inlined Simulation::GetFreeContact, 0x828A36B0).
@@ -2607,42 +2356,30 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::AddJointSpiesToOutputQueue(PhysicsSimulationIO::OutputBuffer* lpOutput)
     {
-        PhysicsSimulationIO::OutputBuffer::OutJointSpyQueue* const lpQueue =
-            lpOutput->GetJointSpyQueue();                               // `bl sub_8259F1C8`
+        PhysicsSimulationIO::OutputBuffer::OutJointSpyQueue* const lpQueue = lpOutput->GetJointSpyQueue();
+        CGS_ASSERT_STREAM_AT(mpSimulation->GetActiveJointCount() >= mpSimulation->GetJointSpyCount(),
+            "Active joints: " << mpSimulation->GetActiveJointCount() << " Joint Spies: " << mpSimulation->GetJointSpyCount() << "\n",
+            KAC_ARTIST_ASSERT_SOURCE, 2180);
 
-        // Diagnostic: a spy record per active joint at most. Streamed on the console
-        // ("Active joints: <n> Joint Spies: <n>\n"); plain-literal here.
-        const bool lbCountsSane =
-            mpSimulation->GetActiveJointCount() >= mpSimulation->GetJointSpyCount();   // `lwz 0x50` vs `lwz 0x70`
-        if (!lbCountsSane)
+        const rw::math::vpu::VecFloat lvfTimeStep = mpSimulation->GetTimeStep() * 59.999996f /* 0x820EA088 */;
+        const s32 liNumJointSpies = mpSimulation->GetJointSpyCount();
+
+        for (s32 liSpyIndex = 0; liSpyIndex < liNumJointSpies; ++liSpyIndex)
         {
-            CGS_ASSERT_AT(lbCountsSane, "Active joints: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 2180);                // .cpp:2180 -- fire-and-continue
-        }
+            const rw_physics::JointJacobianSpy* lpSpy = mpSimulation->GetJointSpy(liSpyIndex);
+            rw_physics::Joint* lpJoint = lpSpy->mpJoint;
+            const s32 liJointIndex = lpJoint->GetTag();
+            CGS_ASSERT_AT(liJointIndex != -1, "liJointIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 2220);
+            CGS_ASSERT_STREAM_AT(mJointData.mabUsedSlot[liJointIndex],
+                " Joint ptr: " << CgsDev::E_PRINTMODE_HEXONCE << lpJoint << " Joint Index: " << liJointIndex
+                    << " Child ptr: " << lpJoint->GetChild() << " Parent ptr: " << lpJoint->GetParent() << "\n",
+                KAC_ARTIST_ASSERT_SOURCE, 2226);
 
-        const f32 lfScale = mpSimulation->GetTimeStep() * 59.999996f;   // `lfs 0xA0` * flt_820EA088, splat
-        const s32 liNumSpies = static_cast<s32>(mpSimulation->GetJointSpyCount());
-        for (s32 liSpy = 0; liSpy < liNumSpies; ++liSpy)
-        {
-            const rw_physics::JointJacobianSpy* const lpSpy = mpSimulation->GetJointSpy(liSpy);
-
-            const s32 liJointIndex = static_cast<s32>(lpSpy->mpJoint->GetTag());   // `lwz 0x18(joint)`
-            CGS_ASSERT_AT(liJointIndex != -1, "liJointIndex != -1", KAC_ARTIST_ASSERT_SOURCE, 2220);       // .cpp:2220 -- fire-and-continue
-
-            // Streamed on the console (" Joint ptr: <p> Joint Index: <i> Child ptr: <c>
-            // Parent ptr: <p>\n" -- the two body pointers read but only streamed);
-            // plain-literal here, so nothing checked is dropped.
-            const bool lbSlotUsed = mJointData.IsSlotUsed(liJointIndex);   // `lbz 0x4700+idx`
-            if (!lbSlotUsed)
-            {
-                CGS_ASSERT_AT(lbSlotUsed, " Joint ptr: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 2226);                 // .cpp:2226 -- fire-and-continue
-            }
-
-            PhysicsSimulationIO::OutJointSpy lEvent;
-            lEvent.mID = mJointData.GetGameID(liJointIndex).muId;       // h:612/h:613
-            const __vector4 scale = __vspltw(__lvlx(&lfScale, 0), 0);
-            lEvent.mLinearStress = __vmulfp(lpSpy->mForce.mV, scale);
-            lEvent.mAngularStress = __vmulfp(lpSpy->mTorque.mV, scale);
-            lpQueue->AddEvent(lEvent);                                  // `bl 0x828A1C30`
+            PhysicsSimulationIO::OutJointSpy lOutSpy;
+            lOutSpy.mID = mJointData.GetGameID(liJointIndex);
+            lOutSpy.mLinearStress = lpSpy->mForce * lvfTimeStep;
+            lOutSpy.mAngularStress = lpSpy->mTorque * lvfTimeStep;
+            lpQueue->AddEvent(lOutSpy);
         }
     }
 
@@ -2687,32 +2424,24 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::AddActiveBodiesToOutputQueue(PhysicsSimulationIO::OutputBuffer* lpOutput)
     {
-        PhysicsSimulationIO::OutputBuffer::OutUpdateRigidBodyQueue* const lpQueue =
-            lpOutput->GetUpdateRigidBodyQueue();                        // `bl sub_8289F130`
+        PhysicsSimulationIO::OutputBuffer::OutUpdateRigidBodyQueue* const lpQueue = lpOutput->GetUpdateRigidBodyQueue();
 
-        for (s32 liSlot = 0; liSlot < RigidBodyData::KI_SIZE; ++liSlot)
+        for (s32 liIndex = 0; liIndex < RigidBodyData::KI_SIZE; ++liIndex)
         {
-            if (!mBodyData.IsSlotUsed(liSlot))      // the 64-bit sentinel compare vs qword_82F33E18
+            if (mBodyData.IsSlotUsed(liIndex))
             {
-                continue;
-            }
+                rw_physics::RigidBody* lpRigidBody = mBodyData.maRWBodies[liIndex];
+                CGS_ASSERT_AT(lpRigidBody != 0, "lpRigidBody != NULL", KAC_ARTIST_ASSERT_SOURCE, 2371);
 
-            // The console reads maRWBodies[slot] raw here; the checked accessor's h:594/h:595
-            // tripwires are provably true under the IsSlotUsed guard (the GetJoint folding
-            // precedent in ProcessRemoveRigidBodyQueue above).
-            rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liSlot);
-            CGS_ASSERT_AT(lpBody != NULL, "lpRigidBody != NULL", KAC_ARTIST_ASSERT_SOURCE, 2371);          // .cpp:2371 -- fire-and-continue
+                lpRigidBody->SetPosition(rw::math::vpu::Clamp(lpRigidBody->GetPosition(), KV_MIN_POSITION, KV_MAX_POSITION));
 
-            rw::math::vpu::Vector3 lPosition = lpBody->GetPosition();   // `lvx128 body+0x10` (mCom row)
-            lPosition.mV = __vminfp(__vmaxfp(lPosition.mV, KV_MIN_POSITION.mV), KV_MAX_POSITION.mV);
-            lpBody->SetPosition(lPosition);                             // xyz only -- w keeps mId
-
-            if (lpBody->GetState() & rw_physics::ACTIVE_BODY)           // `lwz 0x8C` & 4
-            {
-                PhysicsSimulationIO::OutUpdateRigidBody lEvent;
-                lEvent.mRigidBody = *lpBody;                            // `bl RigidBody::operator=` (frame+0x10)
-                lEvent.mID        = mBodyData.GetGameID(liSlot);        // `ld` maGameIDs[slot] -> frame+0x00
-                lpQueue->AddEvent(lEvent);                              // `bl 0x828A66F8`
+                if (lpRigidBody->GetState() & rw_physics::ACTIVE_BODY)
+                {
+                    PhysicsSimulationIO::OutUpdateRigidBody lEvent;
+                    lEvent.mRigidBody = *mBodyData.maRWBodies[liIndex];
+                    lEvent.mID = mBodyData.maGameIDs[liIndex];
+                    lpQueue->AddEvent(lEvent);
+                }
             }
         }
     }
@@ -2766,8 +2495,7 @@ namespace CgsPhysics
             }
             else                                         // still warm
             {
-                mpiNextIndex[partIndex] = miActive;      // push onto the closure's seed chain
-                miActive = partIndex;
+                AddBodyToList(miActive, partIndex);
                 mSeen.SetBit(partIndex);                 // (BitArray.h:222 tripwire folded -- see banner)
             }
         }
@@ -2802,145 +2530,105 @@ namespace CgsPhysics
     // reads the partner's state BEFORE the mDone test and burns pair budget + clears flags;
     // the joint/drive walks test mDone FIRST and touch no budget.
     // -------------------------------------------------------------------------------------
-    void PhysicsSimulationModule::ActiveSetClosure(IslandGenerator* lpIslandGenerator, s32 liMaxDepth,
-                                                   s32 liMaxPairs, s32 liMaxBodies)
+    void PhysicsSimulationModule::ActiveSetClosure(IslandGenerator* lpIslandGenerator, s32 depthLimit,
+                                                   s32 pairCountLimit, s32 bodyCountLimit)
     {
-        (void)lpIslandGenerator;   // dead on the console -- see the banner
+        (void)lpIslandGenerator;
 
-        mDone.UnSetAll();          // 4x `std 0` @ +0x4808
-        miNeedThaw = -1;           // `stw -1, 0x47DC`
+        mDone.UnSetAll();
+        s32 currentList = miActive;
+        miNeedThaw = -1;
+        s32 bodyCount = 0;
+        s32 numPairsAdded = 0;
 
-        s32 liNumBodies = 0;       // var_C8 -- total bodies processed, vs liMaxBodies
-        s32 liNumPairs  = 0;       // var_CC -- contact links crossed, vs liMaxPairs
-        s32 liDepth     = 0;       // var_1A0 -- pass counter, vs liMaxDepth
-        s32 liCursor    = miActive;
-
-        if (liMaxDepth < 0)
+        for (s32 depth = 0; depth <= depthLimit && currentList != -1; ++depth)
         {
-            return;                // `blt` at entry
-        }
+            CGS_ASSERT_AT(depth != depthLimit - 1, "About to run out of depth\n", KAC_ARTIST_ASSERT_SOURCE, 3021);
 
-        while (liCursor != -1)
-        {
-            CGS_ASSERT_AT(liDepth != liMaxDepth - 1, "About to run out of depth\n", KAC_ARTIST_ASSERT_SOURCE, 3021);   // .cpp:3021 -- fire-and-continue
-            s32 liPendingHead = -1;    // var_1A8 -- the next pass's chain
+            s32 nextList = -1;
+            s32 partIndex = currentList;
 
-            do
+            while (partIndex != -1)
             {
-                ++liNumBodies;
-                if (liNumBodies > liMaxBodies)
+                if (++bodyCount > bodyCountLimit && depth > 0)
                 {
-                    if (liDepth > 0)
-                    {
-                        CGS_ASSERT_AT(liNumBodies <= liMaxBodies, "Body limit reached\n", KAC_ARTIST_ASSERT_SOURCE, 3030);   // .cpp:3030
-                        return;
-                    }
+                    CGS_FAIL_AT("Body limit reached\n", KAC_ARTIST_ASSERT_SOURCE, 3030);
+                    return;
                 }
 
-                mDone.SetBit(liCursor);                       // (BitArray.h:222 tripwire -- provably in range)
-                const s32 liNext = mpiNextIndex[liCursor];    // saved BEFORE the thaw-push overwrites it
+                mDone.SetBit(partIndex);
+                const s32 nextIndex = mpiNextIndex[partIndex];
 
-                if (liDepth > 0)
+                if (depth > 0)
                 {
-                    if (mNeedFreeze.IsBitSet(liCursor))       // (:203 tripwire)
+                    if (mNeedFreeze.IsBitSet(partIndex))
                     {
-                        mNeedFreeze.UnSetBit(liCursor);       // rescued -- something active reached it (:241)
+                        mNeedFreeze.UnSetBit(partIndex);
                     }
                     else
                     {
-                        mpiNextIndex[liCursor] = miNeedThaw;  // asleep body dragged in -- queue the wake
-                        miNeedThaw = liCursor;
+                        AddBodyToList(miNeedThaw, partIndex);
                     }
                 }
 
-                // ---- contact partners (budgeted; flags cleared) -----------------------------
-                for (rw_physics::PairSet::LinkIterator lIt = mpContactPairs->PartLinksBegin(liCursor);
+                for (rw_physics::PairSet::LinkIterator lIt = mpContactPairs->PartLinksBegin(partIndex);
                      lIt != mpContactPairs->PartLinksEnd(); ++lIt)
                 {
-                    const s32 liPartner = lIt.GetOtherPartIndex();
-                    // Partner state read BEFORE the mDone test (this walk only). h:594/h:595
-                    // fire from this frame on the console; here they live in the accessor.
-                    const bool lbStatic =
-                        (mBodyData.GetRigidBody(liPartner)->GetState() & rw_physics::STATIC_BODY) != 0;
+                    const s32 otherPartIndex = lIt.GetOtherPartIndex();
+                    const bool lbStatic = (mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) != 0;
 
-                    if (mDone.IsBitSet(liPartner))            // (:203 tripwire)
+                    if (!mDone.IsBitSet(otherPartIndex))
                     {
-                        continue;
+                        if (++numPairsAdded > pairCountLimit)
+                        {
+                            CGS_FAIL_AT("Pair limit reached\n", KAC_ARTIST_ASSERT_SOURCE, 3075);
+                            return;
+                        }
+
+                        mpContactPairs->SetPairFlags(lIt.GetPairIndex(), 0);
+
+                        if (!lbStatic && !mSeen.IsBitSet(otherPartIndex))
+                        {
+                            AddBodyToList(nextList, otherPartIndex);
+                            mSeen.SetBit(otherPartIndex);
+                        }
                     }
-                    ++liNumPairs;
-                    if (liNumPairs > liMaxPairs)
-                    {
-                        CGS_ASSERT_AT(liNumPairs <= liMaxPairs, "Pair limit reached\n", KAC_ARTIST_ASSERT_SOURCE, 3075);   // .cpp:3075
-                        return;
-                    }
-                    mpContactPairs->SetPairFlags(lIt.GetPairIndex(), 0);   // `stw 0` on link0's flags
-                    if (lbStatic)
-                    {
-                        continue;                             // a static partner absorbs, never joins
-                    }
-                    if (mSeen.IsBitSet(liPartner))            // (:203 tripwire)
-                    {
-                        continue;
-                    }
-                    mpiNextIndex[liPartner] = liPendingHead;  // join the NEXT pass's chain
-                    liPendingHead = liPartner;
-                    mSeen.SetBit(liPartner);                  // (:222 tripwire)
                 }
 
-                // ---- jointed partners (mDone first; no budget, no flags) --------------------
-                for (rw_physics::PairSet::LinkIterator lIt = mpJointedPairs->PartLinksBegin(liCursor);
+                for (rw_physics::PairSet::LinkIterator lIt = mpJointedPairs->PartLinksBegin(partIndex);
                      lIt != mpJointedPairs->PartLinksEnd(); ++lIt)
                 {
-                    const s32 liPartner = lIt.GetOtherPartIndex();
-                    if (mDone.IsBitSet(liPartner))
+                    const s32 otherPartIndex = lIt.GetOtherPartIndex();
+
+                    if (!mDone.IsBitSet(otherPartIndex))
                     {
-                        continue;
+                        if ((mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) == 0 && !mSeen.IsBitSet(otherPartIndex))
+                        {
+                            AddBodyToList(nextList, otherPartIndex);
+                            mSeen.SetBit(otherPartIndex);
+                        }
                     }
-                    if ((mBodyData.GetRigidBody(liPartner)->GetState() & rw_physics::STATIC_BODY) != 0)
-                    {
-                        continue;
-                    }
-                    if (mSeen.IsBitSet(liPartner))
-                    {
-                        continue;
-                    }
-                    mpiNextIndex[liPartner] = liPendingHead;
-                    liPendingHead = liPartner;
-                    mSeen.SetBit(liPartner);
                 }
 
-                // ---- driven partners (identical to the jointed walk) ------------------------
-                for (rw_physics::PairSet::LinkIterator lIt = mpDrivenPairs->PartLinksBegin(liCursor);
+                for (rw_physics::PairSet::LinkIterator lIt = mpDrivenPairs->PartLinksBegin(partIndex);
                      lIt != mpDrivenPairs->PartLinksEnd(); ++lIt)
                 {
-                    const s32 liPartner = lIt.GetOtherPartIndex();
-                    if (mDone.IsBitSet(liPartner))
+                    const s32 otherPartIndex = lIt.GetOtherPartIndex();
+
+                    if (!mDone.IsBitSet(otherPartIndex))
                     {
-                        continue;
+                        if ((mBodyData.GetRigidBody(otherPartIndex)->GetState() & rw_physics::STATIC_BODY) == 0 && !mSeen.IsBitSet(otherPartIndex))
+                        {
+                            AddBodyToList(nextList, otherPartIndex);
+                            mSeen.SetBit(otherPartIndex);
+                        }
                     }
-                    if ((mBodyData.GetRigidBody(liPartner)->GetState() & rw_physics::STATIC_BODY) != 0)
-                    {
-                        continue;
-                    }
-                    if (mSeen.IsBitSet(liPartner))
-                    {
-                        continue;
-                    }
-                    mpiNextIndex[liPartner] = liPendingHead;
-                    liPendingHead = liPartner;
-                    mSeen.SetBit(liPartner);
                 }
 
-                liCursor = liNext;
+                partIndex = nextIndex;
             }
-            while (liCursor != -1);
 
-            ++liDepth;                    // one pass done; the discoveries become the chain
-            liCursor = liPendingHead;
-            if (liDepth > liMaxDepth)
-            {
-                return;                   // `ble` back to the top otherwise
-            }
+            currentList = nextList;
         }
     }
 
@@ -2960,41 +2648,34 @@ namespace CgsPhysics
     // -------------------------------------------------------------------------------------
     void PhysicsSimulationModule::ActivateAndFreezeAsNeeded(PhysicsSimulationIO::OutputBuffer* lpOutput)
     {
-        PhysicsSimulationIO::OutputBuffer::OutUpdateRigidBodyQueue* const lpQueue =
-            lpOutput->GetUpdateRigidBodyQueue();                        // `bl sub_8289F130`
+        PhysicsSimulationIO::OutputBuffer::OutUpdateRigidBodyQueue* const lpQueue = lpOutput->GetUpdateRigidBodyQueue();
 
-        // ---- phase 1: the thaw chain ----------------------------------------------------
         for (s32 liIndex = miNeedThaw; liIndex != -1; liIndex = mpiNextIndex[liIndex])
         {
-            rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liIndex);   // `bl 0x8289D020`
+            rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liIndex);
             if (!(lpBody->GetState() & rw_physics::ACTIVE_BODY))
             {
-                lpBody->GetSimulation()->ActivateRigidBody(lpBody);     // `lwz 0x4C(body)` as this
+                lpBody->GetSimulation()->ActivateRigidBody(lpBody);
             }
         }
 
-        // ---- phase 2: the freeze set ----------------------------------------------------
         for (s32 liIndex = mNeedFreeze.GetFirstNonZeroBit(); liIndex >= 0;
              liIndex = mNeedFreeze.GetNextNonZeroBit(liIndex))
         {
-            // h:594/h:595 fire from this frame on the console (the inlined checked slot
-            // read); here they live in the accessor's own body.
-            rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liIndex);
-            if (!(lpBody->GetState() & rw_physics::FROZEN_BODY))        // `lwz 0x8C` & 2
+            rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liIndex);
+            if (!(lpBody->GetState() & rw_physics::FROZEN_BODY))
             {
-                mpSimulation->FreezeRigidBody(lpBody);                  // `lwz 0x4864(this)` as this
+                mpSimulation->FreezeRigidBody(lpBody);
             }
 
             PhysicsSimulationIO::OutUpdateRigidBody lEvent;
-            lEvent.mRigidBody = *lpBody;                                // `bl RigidBody::operator=` first...
-            lEvent.mID        = mBodyData.GetGameID(liIndex);           // ...then the raw id re-read
-                                                                        // (GetGameID's h:585/h:586 are
-                                                                        // provably true under the reads above)
-            lpQueue->AddEvent(lEvent);                                  // `bl 0x828A66F8`
+            lEvent.mRigidBody = *mBodyData.maRWBodies[liIndex];
+            lEvent.mID = mBodyData.maGameIDs[liIndex];
+            lpQueue->AddEvent(lEvent);
         }
 
-        mNeedFreeze.UnSetAll();     // 4x `std 0`
-        miNeedThaw = -1;            // `stw -1, 0x47DC`
+        mNeedFreeze.UnSetAll();
+        miNeedThaw = -1;
     }
 
     // -------------------------------------------------------------------------------------

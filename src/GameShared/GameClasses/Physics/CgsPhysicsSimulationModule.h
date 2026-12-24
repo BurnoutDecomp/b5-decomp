@@ -21,6 +21,7 @@
 // access here is BY NAME, and the layout gate in the .cpp asserts the
 // pointer-width-independent relationships (see _AssertLayout).
 
+#include "GameShared/GameClasses/Physics/JointId.h"   // CgsPhysics::JointId
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"           // CgsContainers::BitArray<200>
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"   // the module base class
@@ -180,7 +181,7 @@ namespace CgsPhysics
 
     // Opaque handle tables -- single u64 ids / single pointers; sized to the
     // DWARF (JointId/DriveId == uint64_t).
-    struct JointId { u64 muId; };
+
 
     // ⚠️ THE SECOND TYPE FORK RETIRED ON 2026-08-04 (task #141, right behind Inertia).
     // `CgsPhysics::RigidBodyId` and its `K_INVALID_RIGID_BODY_ID` sentinel were declared HERE
@@ -237,6 +238,8 @@ namespace CgsPhysics
 
     // ---- JointData (DWARF CgsPhysicsSimulationModule.h:132) ----------------
     // knSize == 36. Struct-of-arrays slot table; the accessors index it by slot.
+    class PhysicsSimulationModule;
+
     class JointData
     {
     public:
@@ -259,12 +262,6 @@ namespace CgsPhysics
         // mabUsedSlot[liIndex], then returns maRWJoints[liIndex].
         rw_physics::Joint* GetJoint(s32 liIndex);
 
-        // The raw slot-occupancy probe. X360-ATTESTED READ, [INFERRED NAME]: the console
-        // inlines it into PhysicsSimulationModule::AllocateMemoryAndInitialiseRW as
-        // `if (*(mJointData_mabUsedSlot + i))` at 0x828A2560, so the read is not in doubt;
-        // only the spelling is, and it is taken from the DWARF-attested sibling on
-        // RigidBodyData (CgsPhysicsSimulationModule.h:113).
-        bool IsSlotUsed(s32 liIndex) const;
 
         // ---- task #144: THIS CLASS WAS A HOLLOW SHELL TOO --------------------------------
         // ⚠️ The DWARF (CgsPhysicsSimulationModule.h:137..:177) declares TEN methods on
@@ -318,16 +315,12 @@ namespace CgsPhysics
         JointFrames* GetJointFrames(s32 liIndex);
         JointLimits* GetJointLimits(s32 liIndex);
 
-        // [INFERRED NAME] -- the write-back half of GetJoint, on exactly the same footing as
-        // DriveData::SetDrive (task #143) and RigidBodyData::SetRigidBody before it: the STORE
-        // is X360-attested (ProcessAddJointQueue @0x828A497C, `stwx r3,(idx+0x1154)<<2,r23`,
-        // 4*0x1154 == 0x4550 == mJointData + 0x1440 == &maRWJoints[idx]) even though the DWARF
-        // carries no such method. Named here rather than reaching into the array from outside.
-        void SetJoint(s32 liIndex, rw_physics::Joint* lpJoint);
 
         // Offsets below are X360-ABI (4-byte pointer) byte offsets; on the x64
         // host gate the pointer-array slots widen, but member access is by name.
     private:
+        friend class PhysicsSimulationModule;   // reads the arrays directly: ARTIST 0x828A6D38 / 0x828A6D9C and PS3 :1178 / :2221 have no accessor
+
         JointFrames        maFrames[36];     // X360 @+0x0000 (stride 80)
         JointLimits        maLimits[36];     // X360 @+0x0B40 (stride 64)
         rw_physics::Joint* maRWJoints[36];   // X360 @+0x1440 (4B ptr)  -> 5184
@@ -367,9 +360,6 @@ namespace CgsPhysics
         // slot zero separately and ARTIST simplifies its access to a load.
         rw_physics::Drive* GetDrive(s32 liIndex);
 
-        // Same provenance as JointData::IsSlotUsed above -- X360-attested read
-        // (`if (*(mDriveData_mabUsedSlot))` at 0x828A25C0), name from RigidBodyData.
-        bool IsSlotUsed(s32 liIndex) const;
 
 
         // ---- task #143: THIS CLASS WAS A HOLLOW SHELL -------------------------------------
@@ -427,18 +417,12 @@ namespace CgsPhysics
         // (== mDriveData + 0x40 + 32*liIndex) behind the same two asserts, at h:675/676.
         DriveDynamics* GetDriveDynamics(s32 liIndex);
 
-        // [INFERRED NAME], on exactly the same footing as RigidBodyData::SetRigidBody below
-        // and for the same reason. ProcessAddDriveQueue @0x828A4EB0 writes the live drive
-        // pointer into this table itself (`addi r11,r30,0x11EC` ; `slwi r11,r11,2` ;
-        // `stwx r3,r11,r29` == this + 0x47B0 + 4*liIndex == mDriveData.maRWDrives[liIndex] at
-        // the console's 4-byte stride), so the WRITE is not in doubt; only its spelling is.
-        // The DWARF's method list does not carry it, which is what a fully-inlined one-line
-        // setter looks like. ⛔ Do NOT reproduce the index arithmetic: the slot is 8 bytes here.
-        void SetDrive(s32 liIndex, rw_physics::Drive* lpRWDrive);
 
         // Offsets below are X360-ABI (4-byte pointer) byte offsets; on the x64
         // host gate the pointer-array slot widens, but member access is by name.
     private:
+        friend class PhysicsSimulationModule;   // reads the arrays directly: ARTIST 0x828A6D38 / 0x828A6D9C and PS3 :1178 / :2221 have no accessor
+
         DriveFrames        maFrames[1];          // X360 @+0x00 (stride 64)
         DriveDynamics      maDynamics[1];        // X360 @+0x40 (stride 32)
         DriveDynamics      maScaledDynamics[1];  // X360 @+0x60 (stride 32) -> 96
@@ -519,14 +503,6 @@ namespace CgsPhysics
         // const Inertia&)`, and the body copies it, so the reference is the whole point.
         s32 AddBody(rw_physics::RigidBody* lpRWBody, RigidBodyId lId, const Inertia& lrInertia);
 
-        // X360-ATTESTED WRITE, [INFERRED NAME] -- same provenance convention as
-        // JointData::IsSlotUsed above. ProcessAddRigidBodyQueue @0x828A2BA0 writes the live
-        // body pointer into this table itself (`addi r11,r31,0x8C` ; `slwi r11,r11,2` ;
-        // `stwx r3,r11,r29` == mBodyData.maRWBodies[liIndex] at the console's 4-byte stride),
-        // so the WRITE is not in doubt; only its spelling is. The DWARF's method list for
-        // RigidBodyData does not carry it, which is consistent with a fully-inlined one-line
-        // setter. ⛔ Do NOT reproduce the console's index arithmetic: the slot is 8 bytes here.
-        void SetRigidBody(s32 liIndex, rw_physics::RigidBody* lpRWBody);
 
         // DWARF CgsPhysicsSimulationModule.h:113 / :108. Both are inlined by the console
         // into AllocateMemoryAndInitialiseRW: IsSlotUsed is the `maGameIDs[i] !=
@@ -534,7 +510,7 @@ namespace CgsPhysics
         // sentinel at 0x828A26C0 (whose bounds tripwire carries the .cpp:2504 line, i.e.
         // it fires from inside this function's frame, which is what "inlined" means).
         bool IsSlotUsed(s32 liIndex) const;
-        void SetFree(s32 liIndex);
+        bool RemoveBody(s32 liIndex);   // DWARF h:78, cpp:2502
 
         // DWARF h:82. X360 @0x828A0100 (140 instructions) -- the busiest member of this class,
         // with twelve call sites across the input drains (the t150 dump's xref set reproduces
@@ -557,6 +533,8 @@ namespace CgsPhysics
         // Offsets below are X360-ABI (4-byte pointer) byte offsets; on the x64
         // host the pointer-array slot widens, but member access is by name.
     private:
+        friend class PhysicsSimulationModule;   // reads the arrays directly: ARTIST 0x828A6D38 / 0x828A6D9C and PS3 :1178 / :2221 have no accessor
+
         rw_physics::RigidBody* maRWBodies[200];   // X360 @+0x0000 (4B ptr)  -> 800
         RigidBodyId            maGameIDs[200];     // X360 @+0x0320 (stride 8) -> 2400
         Inertia                maInertias[200];    // X360 @+0x0960 (stride 48)
@@ -944,6 +922,7 @@ namespace CgsPhysics
         // @0x828A0428 (248). DWARF .cpp:2922. Partition the simulation's active-body ring by
         // sleep counter: cold bodies (mCool >= m_CoolDown) into mNeedFreeze, warm ones onto
         // the miActive chain + mSeen. Clears mNeedFreeze/mSeen, seeds mDone's inputs.
+        void AddBodyToList(s32& liList, s32 liBodyIndex);   // DWARF cpp:363
         void QuerySimulationToSetFlags();
 
         // @0x828A0808 (1,184). DWARF .cpp:3003. Flood-fill closure of the active set over the

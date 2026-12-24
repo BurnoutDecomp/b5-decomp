@@ -6,7 +6,9 @@
 
 #include "types.hpp"             // u32 / f32
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h" // fpu::Vector3Template
+#include "rw/math/fpu/vector3_operation.h"   // fpu::operator+=(Vector3Template)
 #include "rw/math/vpu/types.h"   // rw::math::vpu::{Vector3, Vector4, Matrix44Affine}
+#include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"   // Vector3Plus::SetVector3 (PS3 vector3plus_type_inline.h:381)
 #include "rw/physics/inertia.h"  // rw::physics::Inertia
 
 namespace rw
@@ -154,15 +156,15 @@ namespace physics
         //
         // These xyz writes preserve the following scalar in each native row.
         void SetLinearVelocity(const rw::math::vpu::Vector3& lrV)
-        { __stvx(__vrlimi(lrV.mV, __lvx(&mVel, 0), 1, 0), &mVel, 0); }
+        { reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mVel)->SetVector3(lrV); }
 
         void SetAngularVelocity(const rw::math::vpu::Vector3& lrV)
-        { __stvx(__vrlimi(lrV.mV, __lvx(&mOmega, 0), 1, 0), &mOmega, 0); }
+        { reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mOmega)->SetVector3(lrV); }
 
         void ResetForces(const rw::math::vpu::Vector3& lrForce)
         {
-            __stvx(__vrlimi(lrForce.mV, __lvx(&mForce, 0), 1, 0), &mForce, 0);
-            __stvx(__vrlimi(__vspltisw(0), __lvx(&mTorque, 0), 1, 0), &mTorque, 0);
+            reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mForce)->SetVector3(lrForce);
+            reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mTorque)->SetVector3(rw::math::vpu::Vector3(__vspltisw(0)));
         }
 
         void SetState(BodyState leState) { mState = leState; }        // +0x8C
@@ -190,11 +192,8 @@ namespace physics
         void AddForce(const rw::math::vpu::Vector3& lrForce, InputSpace leSpace)
         {
             (void)leSpace;   // only WORLD_SPACE witnessed -- see the banner above
-            const __vector4 scale = __vspltw(__lvlx(&mInvm, 0), 0);
-            const __vector4 impulse = __vmulfp(lrForce.mV, scale);
-            mForce.X() += impulse.v[0];
-            mForce.Y() += impulse.v[1];
-            mForce.Z() += impulse.v[2];
+            const rw::math::vpu::Vector3 lAcceleration = lrForce * mInvm;   // PS3 rigidbodymethods.h:1079
+            mForce += Vector3U_32(lAcceleration);                           // :1081
         }
 
         // DWARF rigidbody.h:200 (the Matrix44Affine overload; the :203 QuatPos overload has
@@ -225,7 +224,7 @@ namespace physics
         { return rw::math::vpu::Vector3(__lvx(&mCom, 0)); }
 
         void SetPosition(const rw::math::vpu::Vector3& lrPosition)
-        { __stvx(__vrlimi(lrPosition.mV, __lvx(&mCom, 0), 1, 0), &mCom, 0); }
+        { reinterpret_cast<rw::math::vpu::Vector3Plus*>(&mCom)->SetVector3(lrPosition); }
 
     private:
         // The SDK keeps everything private and reaches it through Simulation, the two

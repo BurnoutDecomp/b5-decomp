@@ -91,12 +91,9 @@ namespace vpu
     // ⚠️ CANONICAL HOME is rw/math/vpu/quaternion_operation.h, which does not exist in this tree
     // yet; it lives here, in the 4-lane operation header, on the same "until that header exists"
     // footing JointFrames.hpp already records for QuaternionFromMatrix33.
-    inline bool IsValid(const Quaternion& lrQuaternion)
+    __forceinline bool IsValid(Quaternion::InParam q)   // DWARF quaternion_operation_inline.h:838
     {
-        return lrQuaternion.mV.x == lrQuaternion.mV.x
-            && lrQuaternion.mV.y == lrQuaternion.mV.y
-            && lrQuaternion.mV.z == lrQuaternion.mV.z
-            && lrQuaternion.mV.w == lrQuaternion.mV.w;
+        return (IsValid(q.X()) && IsValid(q.Y()) && IsValid(q.Z()) && IsValid(q.W()));   // the lane tests of IsValid(Vector4)
     }
 
     // rwmath vpu/quaternion_operation.h:82 (LegacySrc; the header is the same canonical home as IsValid above):
