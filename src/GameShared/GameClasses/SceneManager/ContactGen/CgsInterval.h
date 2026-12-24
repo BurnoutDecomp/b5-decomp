@@ -10,6 +10,7 @@
 // and the min/max sentinel role.
 #include "types.hpp"
 #include "BrnCommonTypes.h"
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // VecLoadUnaligned (GetZYMinMax)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"  // CgsModule::EventQueue (OverlapPairQueue)
 
 namespace CgsSceneManager
@@ -18,6 +19,16 @@ namespace CgsSceneManager
     {
         u16 muObjectIndexA;
         u16 muObjectIndexB;
+
+        u16 GetObjectIndexA() const { return muObjectIndexA; }   // DWARF CgsInterval.h:49
+        u16 GetObjectIndexB() const { return muObjectIndexB; }   // :53
+
+        // DWARF CgsInterval.h:46, body :228 / :229.
+        void Set(u16 luObjectIndexA, u16 luObjectIndexB)
+        {
+            muObjectIndexA = luObjectIndexA;
+            muObjectIndexB = luObjectIndexB;
+        }
     };
 
     // The sweep's output queue type. DWARF CgsInterval.h:61 (the dumpfile reproduces this
@@ -62,6 +73,13 @@ namespace CgsSceneManager
 
         void SetObjectIndex(u16 luIndex) { mu16ObjectIndex = luIndex; }
         void SetMax() { mu16Flags = 1; }
+
+        // DWARF CgsInterval.h:96 / :110 / :135 / :148.
+        bool IsMin() const { return mu16Flags == 0; }
+        f32 GetInterval() const { return mfXInterval; }
+        u16 GetObjectIndex() const { return mu16ObjectIndex; }
+        // The four Y / Z bounds as one vector {ZMin, -ZMax, YMin, -YMax}: an unaligned load (lvlx + lvrx, 0x828C139C / 0x828C13A0).
+        Vector4 GetZYMinMax() const { return Vector4(rw::math::vpl::VecLoadUnaligned(&mfZMinInterval, 0)); }
 
         f32 mfXInterval;          // +0x00
         f32 mfZMinInterval;       // +0x04

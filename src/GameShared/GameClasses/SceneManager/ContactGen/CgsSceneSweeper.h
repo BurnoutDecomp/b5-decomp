@@ -313,7 +313,10 @@ namespace CgsSceneManager
         void SweepLists();                                               // :258 @0x828C20F0
         void BuildCollidingPairs(const EntityManager* lpEntityManager);  // :263 @0x828C2190
         bool CanCollide(u32 luObjectA, u32 luObjectB);                   // :268
-        bool ShouldBeCulled(u32 luObjectA, u32 luObjectB);               // :273
+        bool ShouldBeCulled(u32 luObjectA, u32 luObjectB)                // :273, body :312
+        {
+            return mpCullingTable->GetBit(mpaVolumeInstanceCullingGroup[luObjectA], mpaVolumeInstanceCullingGroup[luObjectB]) != 0;
+        }
 
         // NOT a console member. Compile-time layout tripwire: a private static so it can take
         // offsetof of the private members below. Its body (CgsSceneSweeper.cpp) is nothing but

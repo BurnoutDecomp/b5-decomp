@@ -262,140 +262,104 @@ namespace CgsSceneManager
 
 
     // ================================================================================
-    // CgsIntervalList.cpp:189 @ 0x828C1328 -- IntervalList::SweepIntervals
+    // IntervalList::SweepIntervals @ 0x828C1328 (DWARF CgsIntervalList.cpp:433)
     //
-    // The single-list half of the broadphase sweep. Walks THIS list's endpoint array in
-    // sorted (mfXInterval) order exactly once, maintaining lpDynamicStack as the set of
-    // intervals whose min-role endpoint has been passed but whose max-role endpoint has not:
-    //
-    //   0x828C134C  lwz r11, 8(r3)      ; muNumIntervals -- whole body skipped when 0
-    //   0x828C1354  lwz r23, 0(r3)      ; mpaIntervals   (the walking cursor)
-    //   0x828C136C  addi r27, r23, 4    ; the +4 view used for the two u16 field reads
-    //   0x828C138C  lhz r11, 0x12(r27)  ; == interval +0x16 == mu16Flags
-    //   0x828C1394  bne -> POP          ; flags != 0 (max-role endpoint) -> IntervalStack::Pop
-    //               else               -> CheckOverlappingAndAddToQueue, then Push
-    //   0x828C149C  addi r23, r23, 0x18 ; ++interval  (24-byte stride)
-    //   0x828C1498  addi r22, r22, -1   ; countdown from muNumIntervals
-    //
-    // Both helpers are inlined by the console; their bodies live in CgsIntervalStack.cpp
-    // (de-inlined per the project's inlining-reversal rule), which is where the VMX overlap
-    // reduce and the swap-remove are documented instruction-for-instruction.
+    // One walk over this list's sorted end points: a min point is tested against the open intervals on the stack in Y and Z and
+    // joins them, a max point takes its interval off.
     void IntervalList::SweepIntervals(OverlapPairQueue* lpOverlappingPairQueue,
                                       IntervalStack* lpDynamicStack) const
     {
-        if (muNumIntervals == 0)
-        {
-            return;
-        }
+        u32 luNumDynamicIntervals = GetNumIntervals();                       // :435
+        u32 luCurrentDynamicInterval;                                        // :436
+        const Interval* lpDynamicInterval = GetInterval(0);                  // :437
+        u32 liStackLength;                                                   // :438
 
-        const Interval* lpInterval = mpaIntervals;
-        for (u32 luRemaining = muNumIntervals; luRemaining != 0; --luRemaining, ++lpInterval)
+        for (luCurrentDynamicInterval = 0; luCurrentDynamicInterval < luNumDynamicIntervals; ++luCurrentDynamicInterval)
         {
-            if (lpInterval->mu16Flags != 0)
+            if (lpDynamicInterval->IsMin())
             {
-                // Max-role endpoint: this object's interval closes here.
-                lpDynamicStack->Pop(lpInterval->mu16ObjectIndex);
+                const Interval& lCurrentIntervalData = *lpDynamicInterval;   // :447
+                lpDynamicStack->CheckOverlappingAndAddToQueue(lCurrentIntervalData, lpOverlappingPairQueue);
+                liStackLength = lpDynamicStack->Push(lCurrentIntervalData);
             }
             else
             {
-                // Min-role endpoint: it overlaps every interval still open on the stack in X,
-                // so only the Y/Z spans remain to be tested; then it joins the open set.
-                lpDynamicStack->CheckOverlappingAndAddToQueue(*lpInterval, lpOverlappingPairQueue);
-                lpDynamicStack->Push(*lpInterval);
+                liStackLength = lpDynamicStack->Pop(lpDynamicInterval->GetObjectIndex());
             }
+
+            ++lpDynamicInterval;
         }
     }
 
     // ================================================================================
-    // CgsIntervalList.cpp:228 @ 0x828C1520 -- IntervalList::SweepAgainstList
+    // IntervalList::SweepAgainstList @ 0x828C1520 (DWARF CgsIntervalList.cpp:480)
     //
-    // ⚠️ This function is ABSENT from progress/identity.json and from the ledger, and had no
-    // per-address IDA export; recovered by a targeted headless idat run on a private .i64
-    // copy (dump saved at scratchpad/waveQ5/q5_sweeper_holes.json). It is the cross-list
-    // half of the broadphase -- the leg that makes a DYNAMIC body (a car) collide with an
-    // INACTIVE one (a parked smash gate), i.e. the wave's critical path.
-    //
-    // A classic two-cursor merge on mfXInterval. THE TWO STACKS ARE NOT INTERCHANGEABLE:
-    //   lpStaticStackA holds THIS list's currently-open intervals   (r27 in the asm),
-    //   lpStaticStackB holds lrSortedListToSweep's                  (r26 in the asm),
-    // and an opening endpoint is always tested against the OTHER list's stack, never its own
-    // -- that is what makes this a cross-list sweep and not a second single-list sweep.
-    // Measured:
-    //   A-side (walking `this`, cursor r21):
-    //     0x828C15BC  flags != 0 -> 0x828C1668 : pop from r27 (stack A)
-    //     0x828C15C0/15EC/162C   : the overlap loop reads r26 (stack B)
-    //     0x828C1658-1660        : Push(r27, *r21)
-    //   B-side (walking lrSortedListToSweep, cursor r20):
-    //     0x828C16F8  flags != 0 -> 0x828C17F4 : pop from r26 (stack B)
-    //     0x828C16FC/1728/1768   : the overlap loop reads r27 (stack A)
-    //     0x828C1794-179C        : Push(r26, *r20)
-    //
-    // THE MERGE PREDICATE, as the console spells it:
-    //     0x828C15A8  fcmpu cr6, f30(A.X), f31(B.X) ; bge -> the B side
-    //   so the A side runs iff A.X < B.X, and the B side otherwise (B.X <= A.X). The console
-    //   keeps two "sticky" inner loops that re-test the same predicate at each tail
-    //   (0x828C16D4-16DC keeps running A while A.X < B.X; 0x828C1860-1868 keeps running B
-    //   while B.X <= A.X) plus a second, arithmetically-dead `bgt` at 0x828C16E8 -- an
-    //   unrolling of the one merge test, re-rolled here.
-    //
-    // Either list being empty skips the whole body (0x828C156C-0x828C1578): with no endpoints
-    // on one side there is nothing to cross-test.
-    void IntervalList::SweepAgainstList(const IntervalList& lrSortedListToSweep,
+    // Two sorted lists merged on their X end points. Stack A holds this list's open intervals and stack B the other list's; a min
+    // point is tested against the other list's stack and joins its own. The sweep ends with the shorter list.
+    void IntervalList::SweepAgainstList(const IntervalList& lSortedListToSweep,
                                         OverlapPairQueue* lpOverlappingPairQueue,
                                         IntervalStack* lpStaticStackA,
                                         IntervalStack* lpStaticStackB) const
     {
-        const u32 luNumIntervalsA = muNumIntervals;
-        const u32 luNumIntervalsB = lrSortedListToSweep.muNumIntervals;
-        if (luNumIntervalsA == 0 || luNumIntervalsB == 0)
+        u32 luNumStaticIntervalsA = GetNumIntervals();                       // :482
+        u32 luNumStaticIntervalsB = lSortedListToSweep.GetNumIntervals();    // :483
+        u32 luCurrentStaticIntervalA = 0;                                    // :484
+        u32 luCurrentStaticIntervalB = 0;                                    // :485
+        const Interval* lpStaticIntervalA;                                   // :486
+        const Interval* lpStaticIntervalB;                                   // :487
+        u32 luStackALength;                                                  // :488
+        u32 luStackBLength;                                                  // :489
+
+        if (luNumStaticIntervalsA == 0 || luNumStaticIntervalsB == 0)
         {
             return;
         }
 
-        const Interval* lpIntervalA = mpaIntervals;
-        const Interval* lpIntervalB = lrSortedListToSweep.mpaIntervals;
-        u32 luIndexA = 0;
-        u32 luIndexB = 0;
+        lpStaticIntervalA = GetInterval(0);
+        lpStaticIntervalB = lSortedListToSweep.GetInterval(0);
 
         for (;;)
         {
-            if (lpIntervalA->mfXInterval < lpIntervalB->mfXInterval)
+            while (lpStaticIntervalA->GetInterval() < lpStaticIntervalB->GetInterval())
             {
-                if (lpIntervalA->mu16Flags != 0)
+                const Interval& lCurrentIntervalData = *lpStaticIntervalA;   // :511
+                if (lCurrentIntervalData.IsMin())
                 {
-                    lpStaticStackA->Pop(lpIntervalA->mu16ObjectIndex);
+                    lpStaticStackB->CheckOverlappingAndAddToQueue(lCurrentIntervalData, lpOverlappingPairQueue);
+                    luStackALength = lpStaticStackA->Push(lCurrentIntervalData);
                 }
                 else
                 {
-                    lpStaticStackB->CheckOverlappingAndAddToQueue(*lpIntervalA, lpOverlappingPairQueue);
-                    lpStaticStackA->Push(*lpIntervalA);
+                    luStackALength = lpStaticStackA->Pop(lCurrentIntervalData.GetObjectIndex());
                 }
 
-                ++luIndexA;
-                if (luIndexA >= luNumIntervalsA)
+                ++luCurrentStaticIntervalA;
+                if (luCurrentStaticIntervalA >= luNumStaticIntervalsA)
                 {
-                    break;
+                    return;
                 }
-                ++lpIntervalA;
+                ++lpStaticIntervalA;
             }
-            else
+
+            while (lpStaticIntervalB->GetInterval() <= lpStaticIntervalA->GetInterval())
             {
-                if (lpIntervalB->mu16Flags != 0)
+                const Interval& lCurrentIntervalData = *lpStaticIntervalB;   // :539
+                if (lCurrentIntervalData.IsMin())
                 {
-                    lpStaticStackB->Pop(lpIntervalB->mu16ObjectIndex);
+                    lpStaticStackA->CheckOverlappingAndAddToQueue(lCurrentIntervalData, lpOverlappingPairQueue);
+                    luStackBLength = lpStaticStackB->Push(lCurrentIntervalData);
                 }
                 else
                 {
-                    lpStaticStackA->CheckOverlappingAndAddToQueue(*lpIntervalB, lpOverlappingPairQueue);
-                    lpStaticStackB->Push(*lpIntervalB);
+                    luStackBLength = lpStaticStackB->Pop(lCurrentIntervalData.GetObjectIndex());
                 }
 
-                ++luIndexB;
-                if (luIndexB >= luNumIntervalsB)
+                ++luCurrentStaticIntervalB;
+                if (luCurrentStaticIntervalB >= luNumStaticIntervalsB)
                 {
-                    break;
+                    return;
                 }
-                ++lpIntervalB;
+                ++lpStaticIntervalB;
             }
         }
     }

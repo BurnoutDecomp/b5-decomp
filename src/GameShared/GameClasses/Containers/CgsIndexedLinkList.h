@@ -679,8 +679,9 @@ IndexedLinkedList<DataType,IndexType>::GetPrev( const IndexedLinkedListNode<Data
 
 
 
+// Same directive baseline: IndexedHashTable::Insert expands it (0x828C37D0, 0x828C3C88, 0x828C4198), as PS3 does.
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::AddHead( IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
     if(miCount == 0)
@@ -787,8 +788,9 @@ IndexedLinkedList<DataType,IndexType>::AddAfter( IndexedLinkedListNode<DataType,
 
 
 
+// Same directive baseline: IndexedHashTable::Insert expands it (0x828C37D0, 0x828C3C88, 0x828C4198), as PS3 does.
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::AddBefore( IndexedLinkedListNode<DataType,IndexType>* lpNodeInList,
     IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
@@ -1080,8 +1082,9 @@ IndexedLinkedList<DataType,IndexType>::InternalAddFirstNode( IndexedLinkedListNo
 
 
 
+// Same directive baseline: IndexedHashTable::Insert expands it (0x828C37D0, 0x828C3C88, 0x828C4198), as PS3 does.
 template<class DataType, class IndexType>
-inline void
+__forceinline void
 IndexedLinkedList<DataType,IndexType>::InternalAddHead( IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
     CGS_ASSERT_STREAM_AT(miCount > 0, "To add node to a zero length list call InternalAddFirstNode\n", CGS_ARTIST_INDEXED_LIST_FILE, 1081);

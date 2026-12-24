@@ -734,9 +734,9 @@ namespace
         }
 
         lpOutResult->mbIntersection  = false;              // stb 0, 0x3A(r30)
+        lpOutResult->mQueryId        = lpQuery->mQueryId;  // lwz 0x20(r21) ; stw 0(r30)
         lpOutResult->mu16MaterialTag = 0;                  // sth 0, 0x36(r30)
         lpOutResult->mu16GroupTag    = 0;                  // sth 0, 0x38(r30)
-        lpOutResult->mQueryId        = lpQuery->mQueryId;  // lwz 0x20(r21) ; stw 0(r30)
 
         for (liI = 0; liI < liNumEntities; ++liI)
         {
@@ -753,7 +753,8 @@ namespace
             while (lpVolumeInstance != 0)
             {
                 const s32 liVolumeIndex = lpVolumeInstance->miVolumeIndex;   // :621
-                if ((mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex) & lpQuery->mxVolumeTypeFlags) != 0)
+                const VolumeManagerVolume::VolumeTypeFlags lxVolumeTypeFlags = mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex);   // :622
+                if ((lxVolumeTypeFlags & lpQuery->mxVolumeTypeFlags) != 0)
                 {
                     const rw::collision::Volume* lpVolume = mpVolumeManager->GetRwVolume(liVolumeIndex);   // :628 var_6C
                     const Matrix44Affine*        lpMatrix = &lpVolumeInstance->mWorldSpaceTransform;       // :629 var_70
@@ -761,12 +762,12 @@ namespace
                     while (!mpVolumeLineQuery->Finished())
                     {
                         s32 liNearestResultIndex = -1;                                                         // r29
-                        const u32 liNumResults = mpVolumeLineQuery->GetAllIntersections();
-                        const rw::collision::VolumeLineSegIntersectResult* lpResultsBuffer =
-                            mpVolumeLineQuery->m_resBuffer;                                      // lwz 0x10 once
-                        for (u32 liResult = 0; liResult < liNumResults; ++liResult)
+                        u32 liNumResults = mpVolumeLineQuery->GetAllIntersections();                            // :665
+                        u32 liResult;                                                                          // :666
+                        rw::collision::VolumeLineSegIntersectResult* lpResultsBuffer = mpVolumeLineQuery->m_resBuffer;   // :667
+                        for (liResult = 0; liResult < liNumResults; ++liResult)
                         {
-                            const rw::collision::VolumeLineSegIntersectResult* lpResult = &lpResultsBuffer[liResult];   // :672
+                            rw::collision::VolumeLineSegIntersectResult* lpResult = &lpResultsBuffer[liResult];   // :672
                             if (lpResult->lineParam < lfNearestDepth)
                             {
                                 liNearestResultIndex    = static_cast<s32>(liResult);
@@ -778,13 +779,13 @@ namespace
                             continue;
                         }
 
-                        const rw::collision::VolumeLineSegIntersectResult* lpResult = &lpResultsBuffer[liNearestResultIndex];   // :683
+                        rw::collision::VolumeLineSegIntersectResult* lpResult = &lpResultsBuffer[liNearestResultIndex];   // :683
                         lpOutResult->mbIntersection        = true;               // stb 1, 0x3A
                         lpOutResult->mu16EntityIndex       = lu16EntityIndex;    // sth r20, 0x34
                         lpOutResult->mfLineParam           = lpResult->lineParam;   // lfs 0x40 ; stfs 0x30
                         lpOutResult->mPosition = lpResult->position;
-                        lpOutResult->muVolumeInstanceIndex = static_cast<u32>(liVolumeInstanceIndex);
                         lpOutResult->mNormal = lpResult->normal;
+                        lpOutResult->muVolumeInstanceIndex = static_cast<u32>(liVolumeInstanceIndex);
                         if (lpResult->vRef.volume != 0)
                         {
                             lpOutResult->mu16MaterialTag = static_cast<u16>(lpResult->vRef.volume->muSurfaceID);   // +0x58
@@ -797,9 +798,7 @@ namespace
                         }
                     }
                 }
-                // 0x828C9074: the next instance through the CONST overload (0x828B9F28), its index kept (r22).
-                liVolumeInstanceIndex = lpVolumeInstance->miNextEntityVolumeInstance;
-                lpVolumeInstance = static_cast<const EntityManager*>(mpEntityManager)->GetVolumeInstance(liVolumeInstanceIndex);
+                lpVolumeInstance = mpEntityManager->GetNextEntityVolumeInstance(lpVolumeInstance, &liVolumeInstanceIndex);
             }
         }
     }

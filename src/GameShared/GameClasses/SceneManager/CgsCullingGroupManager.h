@@ -57,6 +57,26 @@ namespace CgsSceneManager
         // event (DWARF CgsSceneManagerModule.h:129).
         u8* GetVolumeInstanceCullingGroup() { return maVolumeInstanceCullingGroup; }
 
+        // DWARF CgsSceneManagerModule.h:135, body :831 / :838 (two uint32_t i loops). ARTIST expands it at 0x828D3190..0x828D31EC and
+        // reads the table pointer again for every word.
+        void ClearCullingTable(bool mbCullAll)
+        {
+            if (mbCullAll)
+            {
+                for (u32 i = 0; i < mpCullingTable->muWordCount; ++i)
+                {
+                    mpCullingTable->maBits[i] = 0xFFFFFFFF;
+                }
+            }
+            else
+            {
+                for (u32 i = 0; i < mpCullingTable->muWordCount; ++i)
+                {
+                    mpCullingTable->maBits[i] = 0;
+                }
+            }
+        }
+
     private:
         u8                    maVolumeInstanceCullingGroup[5051];   // +0x0000
         rw::BitTable::Storage* mpCullingTable;                      // +0x13BC

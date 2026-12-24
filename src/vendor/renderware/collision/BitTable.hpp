@@ -47,6 +47,12 @@ public:
         {
         }
 
+        // DecFIGS bittable.h:261. ARTIST expands it in SceneSweeper::BuildCollidingPairs (0x828C24AC..0x828C24E8).
+        u32 GetBit(u32 row, u32 column) const
+        {
+            return maBits[(row * muHeight + column) >> 5] & (1u << ((row * muHeight + column) & 31u));
+        }
+
         // DWARF bittable.h:242 `void ClearTable()`: zero every packed word. ARTIST inlines it into
         // CullingGroupManager::CreateCullingTable 0x828BAC5C..0x828BAC84 on the pointer Initialize returned
         // (the base stays in r3; only muWordCount is reloaded after each store).

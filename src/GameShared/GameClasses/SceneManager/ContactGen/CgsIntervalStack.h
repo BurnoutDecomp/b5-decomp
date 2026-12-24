@@ -23,7 +23,13 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"  // Vector4 (16-byte SIMD lane)
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"           // GetVector4_Zero
+#include "SDKs/EATech/include/rw/math/vpu/mask4_operation.h"     // CompAllTrue
 #include "GameShared/GameClasses/SceneManager/ContactGen/CgsInterval.h"  // Interval, OverlapPairQueue
+
+// ARTIST's spelling of this header (string 0x820F2AC0).
+#define CGS_ARTIST_FILE_CGSINTERVALSTACK_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\contactgen\\CgsIntervalStack.h"
 
 namespace CgsSceneManager
 {
@@ -77,7 +83,24 @@ namespace CgsSceneManager
         // owning object index is luObjectIndex, by SWAP-REMOVE with the last live entry. Body
         // reconstructed from the copy inlined at SweepIntervals @0x828C1440-0x828C1500 (and the
         // two identical copies inside SweepAgainstList) — see CgsIntervalStack.cpp.
-        u32 Pop(u32 luObjectIndex);
+        // Directive on Pop and CheckOverlappingAndAddToQueue: ARTIST has no out-of-line copy of either and expands both at each of
+        // their three sites (0x828C1328, twice in 0x828C1520), as PS3 does; plain inline leaves calls.
+        __forceinline u32 Pop(u32 luIndex)
+        {
+            for (u32 i = 0; i < muLen; ++i)                                  // DWARF :143
+            {
+                if (mpuIndexData[i] == luIndex)
+                {
+                    // The last entry takes the free place.
+                    mpuIndexData[i] = mpuIndexData[muLen - 1];               // :151
+                    mpIntervalData[i] = mpIntervalData[muLen - 1];           // :152
+                    --muLen;                                                 // :153
+                    return muLen;
+                }
+            }
+            CGS_FAIL_AT("Error in IntervalStack::Pop", CGS_ARTIST_FILE_CGSINTERVALSTACK_H, 156);
+            return muLen;
+        }
 
         // CgsIntervalStack.h:75 (DWARF):
         //     void CheckOverlappingAndAddToQueue(const Interval &, OverlapPairQueue *) const;
@@ -85,8 +108,26 @@ namespace CgsSceneManager
         // queue an OverlappingIntervalPair for each that overlaps in BOTH the Y and Z spans
         // (X is handled by the sweep order). Body reconstructed from the copy inlined at
         // SweepIntervals @0x828C13B4-0x828C142C — see CgsIntervalStack.cpp.
-        void CheckOverlappingAndAddToQueue(const Interval& lrInterval,
-                                           OverlapPairQueue* lpOverlappingPairQueue) const;
+        __forceinline void CheckOverlappingAndAddToQueue(const Interval& lTestInterval, OverlapPairQueue* lpOverlappingPairQueue) const
+        {
+            u32 luIndex;                                                     // DWARF :172
+            Vector4 lvTestZYMinMax = lTestInterval.GetZYMinMax();            // :174
+
+            for (luIndex = 0; luIndex < muLen; ++luIndex)
+            {
+                const IntervalStackEntry& lStackInterval = mpIntervalData[luIndex];   // :178
+
+                // The entry holds {-ZMax, ZMin, -YMax, YMin}: no component of the sum may be positive.
+                Vector4 lvZYOverlap = lvTestZYMinMax + lStackInterval.mvZYMaxMin;     // :181
+                bool lbOverlapping = rw::math::vpu::CompAllTrue(rw::math::vpu::CompLessEqual(lvZYOverlap, rw::math::vpu::GetVector4_Zero())).GetBool();   // :182
+
+                if (lbOverlapping)
+                {
+                    OverlappingIntervalPair* lpOverlappingPair = lpOverlappingPairQueue->AllocateEvent();   // :186
+                    lpOverlappingPair->Set(lTestInterval.GetObjectIndex(), mpuIndexData[luIndex]);          // :188
+                }
+            }
+        }
 
     private:
         u16*                mpuIndexData;    // +0x00

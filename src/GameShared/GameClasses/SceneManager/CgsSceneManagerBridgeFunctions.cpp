@@ -94,8 +94,282 @@
 namespace CgsSceneManager
 {
 
-static const char KAC_ARTIST_BRIDGE_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp";
+// ARTIST's __FILE__ for this source (string 0x820F41B8).
+#define KAC_ARTIST_BRIDGE_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp"
+
+// ===========================================================================
+// SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules @ 0x828D1F88 (DWARF :58)
+//
+// Fans the scene input's queues out into the sub-modules: the removals (:71..:75), then, on a prepare pass, the triangle
+// cache releases, the additions (:175..:178), the prepare pass's cache claims and polygon soup lists, and the updates
+// (:246..:256). Only the triangle cache and polygon soup legs wait for lbProcessTriangleUpdates (0x828D290C, 0x828D2D44,
+// 0x828D388C); StartUpdateTriangleCache owns those queues on the other passes.
+// ===========================================================================
+void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
+    OverlapGenerationIO::InputBuffer* lpOverlapGenerationInputBuffer,
+    SpatialPartitionIO::InputBuffer_Update* lpSpatialPartitionInputBuffer,
+    const SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
+    bool lbProcessTriangleUpdates)
+{
+    CGS_ASSERT_AT(lpOverlapGenerationInputBuffer != NULL, "lpOverlapGenerationInputBuffer != NULL", KAC_ARTIST_BRIDGE_ASSERT_FILE, 60);
+    CGS_ASSERT_AT(lpSpatialPartitionInputBuffer != NULL, "lpSpatialPartitionInputBuffer != NULL", KAC_ARTIST_BRIDGE_ASSERT_FILE, 61);
+    CGS_ASSERT_AT(lpSceneInputBuffer != NULL, "lpSceneInputBuffer != NULL", KAC_ARTIST_BRIDGE_ASSERT_FILE, 62);
+
+    s32 liId;
+    s32 liLength;
+
+    const SceneManagerIO::InputBuffer_Update::InSmSceneUpdateInterface& lSceneIpdateInterface =
+        *lpSceneInputBuffer->GetInSceneUpdateInterface();
+
+    // Removals.
+    const SceneManagerIO::InSceneUpdateInterface::InRemoveVolumeQueue* lpRemoveVolumeQueue = &lSceneIpdateInterface.GetRemoveVolumeQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InRemoveForCollisionQueue* lpRemoveForCollisionQueue = &lSceneIpdateInterface.GetRemoveForCollisionQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InRemoveVolumeInstanceQueue* lpRemoveVolumeInstanceQueue = &lSceneIpdateInterface.GetRemoveVolumeInstanceQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InRemoveEntityQueue* lpRemoveEntityQueue = &lSceneIpdateInterface.GetRemoveEntityQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InRemoveAllEntitiesQueue* lpRemoveAllEntitiesQueue = &lSceneIpdateInterface.GetRemoveAllEntitiesQueue();
+
+    liLength = lpRemoveVolumeQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventRemoveVolume& lCommand = lpRemoveVolumeQueue->GetEvent(liId);
+        mVolumeManager.RemoveVolume(lCommand.mVolumeId);
+    }
+
+    liLength = lpRemoveForCollisionQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventRemoveForCollision& lCommand = lpRemoveForCollisionQueue->GetEvent(liId);
+        ProcessRemoveForCollisionEvent(lCommand, lpOverlapGenerationInputBuffer);
+    }
+
+    liLength = lpRemoveVolumeInstanceQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventRemoveVolumeInstance& lCommand = lpRemoveVolumeInstanceQueue->GetEvent(liId);
+        mEntityManager.RemoveVolumeInstance(lCommand.mVolumeInstanceId);
+    }
+
+    liLength = lpRemoveEntityQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventRemoveEntity& lCommand = lpRemoveEntityQueue->GetEvent(liId);
+
+        u16 lu16EntityIndex = mEntityManager.GetEntityIndexByID(lCommand.mEntityId);
+
+        // An unknown entity: say why (added on this frame, or removed twice), then let the removal below run (0x828D2410..0x828D2784).
+        if (lu16EntityIndex == KU16_INVALID_ENTITY_INDEX)
+        {
+            const SceneManagerIO::InSceneUpdateInterface::InAddEntityQueue* lpAddEntityQueue = &lSceneIpdateInterface.GetAddEntityQueue();
+            s32 liAddQueueLength = lpAddEntityQueue->GetLength();
+            for (s32 liAddEventIndex = 0; liAddEventIndex < liAddQueueLength; ++liAddEventIndex)
+            {
+                const SceneManagerIO::InEventAddEntity& lrAddEvent = lpAddEntityQueue->GetEvent(liAddEventIndex);
+                CGS_ASSERT_STREAM_AT(lrAddEvent.mEntityId != lCommand.mEntityId,
+                                     "Entity added and removed on the same frame: " << lCommand.mEntityId << "\n",
+                                     KAC_ARTIST_BRIDGE_ASSERT_FILE, 131);
+            }
+
+            for (s32 liRemoveEventIndex = 0; liRemoveEventIndex < liId; ++liRemoveEventIndex)
+            {
+                const SceneManagerIO::InEventRemoveEntity& lrRemoveEvent = lpRemoveEntityQueue->GetEvent(liRemoveEventIndex);
+                CGS_ASSERT_STREAM_AT(lrRemoveEvent.mEntityId != lCommand.mEntityId,
+                                     "Entity removed twice on the same frame: " << lCommand.mEntityId << "\n",
+                                     KAC_ARTIST_BRIDGE_ASSERT_FILE, 138);
+            }
+
+            CGS_ASSERT_STREAM_AT(lu16EntityIndex != KU16_INVALID_ENTITY_INDEX,
+                                 "Entity not found (Remove): " << CgsDev::E_PRINTMODE_HEX << lCommand.mEntityId,
+                                 KAC_ARTIST_BRIDGE_ASSERT_FILE, 142);
+        }
+
+        if (lCommand.mbRemoveVolumeInstances)
+        {
+            RemoveAllEntityVolumeInstances(lu16EntityIndex, lpOverlapGenerationInputBuffer);
+        }
+
+        mSpatialPartitionManager.RemoveEntity(lu16EntityIndex);
+        mEntityManager.RemoveEntity(lu16EntityIndex);
+    }
+
+    liLength = lpRemoveAllEntitiesQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventRemoveAllEntities& lCommand = lpRemoveAllEntitiesQueue->GetEvent(liId);
+        RemoveAllOwnerVolumeInstances(lCommand.mu8Owner, lpOverlapGenerationInputBuffer);
+    }
+
+    if (lbProcessTriangleUpdates)
+    {
+        mTriangleCacheManager.ProcessRemoveFromCacheEvents(lSceneIpdateInterface);
+    }
+
+    // Additions.
+    const SceneManagerIO::InSceneUpdateInterface::InAddEntityQueue* lpAddEntityQueue = &lSceneIpdateInterface.GetAddEntityQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InAddDynamicVolumeQueue* lpAddDynamicVolumeQueue = &lSceneIpdateInterface.GetAddDynamicVolumeQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InAddVolumeInstanceQueue* lpAddVolumeInstanceQueue = &lSceneIpdateInterface.GetAddVolumeInstanceQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InAddForCollisionQueue* lpAddForCollisionQueue = &lSceneIpdateInterface.GetAddForCollisionQueue();
+
+    liLength = lpAddEntityQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventAddEntity& lCommand = lpAddEntityQueue->GetEvent(liId);
+        u16 lu16EntityIndex = mEntityManager.AddEntity(lCommand.mEntityId);
+        CGS_ASSERT_STREAM_AT(lu16EntityIndex < KI_MAX_NUM_ENTITIES,
+                             "Out of bounds entity index from entity manager: " << lu16EntityIndex << ", entity ID was: " << lCommand.mEntityId,
+                             KAC_ARTIST_BRIDGE_ASSERT_FILE, 193);
+        mSpatialPartitionManager.AddEntity(lu16EntityIndex, static_cast<u32>(lCommand.miField14), lCommand.mTransformLane, lCommand.mfField18);
+    }
+
+    liLength = lpAddDynamicVolumeQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventAddDynamicVolume& lCommand = lpAddDynamicVolumeQueue->GetEvent(liId);
+        const rw::collision::Volume* lpVolume = lCommand.mVolumeBuffer.GetVolume();
+        CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", KAC_ARTIST_BRIDGE_ASSERT_FILE, 206);
+        mVolumeManager.AddDynamicVolume(lCommand.mVolumeId, lCommand.mxVolumeTypeID, lpVolume);
+    }
+
+    liLength = lpAddVolumeInstanceQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventAddVolumeInstance& lCommand = lpAddVolumeInstanceQueue->GetEvent(liId);
+        mEntityManager.AddVolumeInstance(lCommand.mVolumeInstanceId, lCommand.mVolumeId, lCommand.mTransform);
+    }
+
+    liLength = lpAddForCollisionQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventAddForCollision& lCommand = lpAddForCollisionQueue->GetEvent(liId);
+        ProcessAddForCollisionEvent(lCommand, lpOverlapGenerationInputBuffer);
+    }
+
+    if (lbProcessTriangleUpdates)
+    {
+        mTriangleCacheManager.ProcessAddToCacheEvents(lSceneIpdateInterface.GetAddCachedObjectQueue());
+        mTriangleCollisionManager.ProcessAddPolySoupListEvents(lSceneIpdateInterface.GetAddPolySoupListQueue());
+        mTriangleCollisionManager.ProcessClearPolySoupListEvents(lSceneIpdateInterface.GetClearPolySoupListsQueue());
+    }
+
+    // Updates.
+    const SceneManagerIO::InSceneUpdateInterface::InReplaceDynamicVolumeQueue* lpReplaceDynamicVolumeQueue = &lSceneIpdateInterface.GetReplaceDynamicVolumeQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InSetEntityRadiusQueue* lpSetEntityRadiusQueue = &lSceneIpdateInterface.GetEntityRadiusUpdateQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InSetCullingGroupPairQueue* lpSetCullingGroupPairQueue = &lSceneIpdateInterface.GetCullingGroupPairUpdateQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InSetVolumeInstanceCullingGroupQueue* lpSetCullingGroupQueue = &lSceneIpdateInterface.GetVolumeInstanceCullingGroupQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InClearCullingTableQueue* lpClearCullingTableQueue = &lSceneIpdateInterface.GetClearCullingTableQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InSetPaddingQueue* lpSetPaddingQueue = &lSceneIpdateInterface.GetPaddingUpdateQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InForceNoPaddingQueue* lpForceNoPaddingQueue = &lSceneIpdateInterface.GetForceNoPaddingQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InUpdateEntityPositionQueue* lpUpdatePositionQueue = &lSceneIpdateInterface.GetUpdatePositionQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InSetVolumeInstanceTransformQueue* lpSetVolumeInstanceTransformQueue = &lSceneIpdateInterface.GetVolumeInstanceTransformUpdateQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InAddVolumeInstanceForCachingQueue* lpAddVolumeInstForCachingQueue = &lSceneIpdateInterface.GetAddVolumeInstanceForCachingQueue();
+    const SceneManagerIO::InSceneUpdateInterface::InClearEntityPaddingQueue* lpClearEntityPaddingQueue = &lSceneIpdateInterface.GetClearEntityPaddingQueue();
+
+    liLength = lpReplaceDynamicVolumeQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventReplaceDynamicVolume& lCommand = lpReplaceDynamicVolumeQueue->GetEvent(liId);
+        const rw::collision::Volume* lpVolume = lCommand.mVolumeBuffer.GetVolume();
+        CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", KAC_ARTIST_BRIDGE_ASSERT_FILE, 280);
+        mVolumeManager.ReplaceDynamicVolume(lCommand.mVolumeId, lpVolume);
+    }
+
+    liLength = lpSetEntityRadiusQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventSetEntityRadius& lCommand = lpSetEntityRadiusQueue->GetEvent(liId);
+        u16 lu16EntityIndex = mEntityManager.GetEntityIndexByID(lCommand.mEntityId);
+        CGS_ASSERT_STREAM_AT(lu16EntityIndex != KU16_INVALID_ENTITY_INDEX,
+                             "Entity not found (SetRadius): " << CgsDev::E_PRINTMODE_HEX << lCommand.mEntityId,
+                             KAC_ARTIST_BRIDGE_ASSERT_FILE, 292);
+        mSpatialPartitionManager.SetEntityRadius(lu16EntityIndex, lCommand.mfRadius);
+    }
+
+    liLength = lpClearCullingTableQueue->GetLength();
+    CGS_ASSERT_AT(liLength <= 1, "Scene manager recieved multiple clear culling table events in one frame\n", KAC_ARTIST_BRIDGE_ASSERT_FILE, 298);
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventClearCullingTable& lCommand = lpClearCullingTableQueue->GetEvent(liId);
+        mCullingGroupManager.ClearCullingTable(lCommand.mbCullAll);
+    }
+
+    liLength = lpSetCullingGroupPairQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventSetCullingGroupPair& lCommand = lpSetCullingGroupPairQueue->GetEvent(liId);
+        mCullingGroupManager.SetCullingGroupPair(lCommand.mCullingGroupA, lCommand.mCullingGroupB, lCommand.mbCull);
+    }
+
+    liLength = lpSetCullingGroupQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventSetVolumeInstanceCullingGroup& lCommand = lpSetCullingGroupQueue->GetEvent(liId);
+        ProcessSetVolumeInstanceCullingGroupEvent(lCommand, lpOverlapGenerationInputBuffer);
+    }
+
+    liLength = lpUpdatePositionQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventSetEntityPosition& lCommand = lpUpdatePositionQueue->GetEvent(liId);
+        u16 lu16EntityIndex = mEntityManager.GetEntityIndexByID(lCommand.mEntityId);
+        CGS_ASSERT_STREAM_AT(lu16EntityIndex != KU16_INVALID_ENTITY_INDEX,
+                             "Entity not found (UpdatePosition): " << CgsDev::E_PRINTMODE_HEX << lCommand.mEntityId,
+                             KAC_ARTIST_BRIDGE_ASSERT_FILE, 337);
+        mSpatialPartitionManager.SetEntityPosition(lu16EntityIndex, lCommand.mPosition);
+    }
+
+    Vector3 lPadding;
+    liLength = lpSetVolumeInstanceTransformQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        s32 liBodyIndex;
+        s32 lVolumeInstanceIndex;
+
+        const SceneManagerIO::InEventSetVolumeInstanceTransform& lCommand = lpSetVolumeInstanceTransformQueue->GetEvent(liId);
+        liBodyIndex = mEntityManager.GetVolumeInstanceIndexByID(lCommand.mVolumeInstanceId);
+
+        // The distance moved pads the swept box, at most two metres an axis (-2.0f 0x82006D70, 2.0f 0x82001D9C).
+        lPadding = rw::math::vpu::Clamp(mEntityManager.SetVolumeInstanceTransform(lCommand.mVolumeInstanceId, lCommand.mTransform),
+                                        Vector3(-2.0f, -2.0f, -2.0f), Vector3(2.0f, 2.0f, 2.0f));
+
+        lVolumeInstanceIndex = mEntityManager.GetVolumeInstanceIndexByID(lCommand.mVolumeInstanceId);
+        mEntityManager.SetVolumePadding(lVolumeInstanceIndex, lPadding);
+        UpdateCollisionBody(lVolumeInstanceIndex, lCommand.mVolumeInstanceId, lpOverlapGenerationInputBuffer);
+    }
+
+    liLength = lpSetPaddingQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventSetPadding& lCommand = lpSetPaddingQueue->GetEvent(liId);
+        ProcessSetPaddingEvent(lCommand, lpOverlapGenerationInputBuffer);
+    }
+
+    liLength = lpClearEntityPaddingQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventClearEntityPadding& lCommand = lpClearEntityPaddingQueue->GetEvent(liId);
+        ProcessClearEntityPaddingEvent(lCommand, lpOverlapGenerationInputBuffer);
+    }
+
+    liLength = lpForceNoPaddingQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventForceNoPadding& lCommand = lpForceNoPaddingQueue->GetEvent(liId);
+        ProcessForceNoPaddingEvent(lCommand, lpOverlapGenerationInputBuffer);
+    }
+
+    liLength = lpAddVolumeInstForCachingQueue->GetLength();
+    for (liId = 0; liId < liLength; ++liId)
+    {
+        const SceneManagerIO::InEventAddVolumeInstanceForCaching& lCommand = lpAddVolumeInstForCachingQueue->GetEvent(liId);
+        ProcessAddVolumeInstanceForCachingEvent(lCommand);
+    }
+
+    if (lbProcessTriangleUpdates)
+    {
+        mTriangleCacheManager.ProcessUpdateCachedPositionEvents(lSceneIpdateInterface.GetUpdateCachedObjectPositionQueue());
+    }
+}
+
 
 // ---------------------------------------------------------------------------
 // The console's index -> id step, folded inline into all three bodies.

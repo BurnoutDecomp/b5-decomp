@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h" // SpatialPartition
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/CgsJobCoarseResultBuffer.h"              // JobCoarseResultBuffer
 #include "GameShared/GameClasses/Containers/CgsIndexedPool.h"                          // CgsContainers::IndexedPool (mFreeNodeGroupPool)
+#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"                // TestLineBoundingBoxAgainstAxisAlignedBox
 #include "eajobs/job.h"
 #include "GameShared/Jobs/FrustumTest/FrustumTest.h"
 #include "vendor/renderware/collision/VolumeQuery.hpp"   // rw::collision::VolumeVolumeQuery + its host size for 100/100
@@ -473,4 +474,51 @@ namespace CgsSceneManager
         bool mabFrustumJobActive[KU_NUM_FRUSTUM_TEST_JOBS];      // +0x90B00
         bool mabFrustumJobRequested[KU_NUM_FRUSTUM_TEST_JOBS];   // +0x90B04
     };
+
+    // 0x828B0D40 -- CalcNodeCorners (DWARF CgsLooseOctree.h:730..:753, locals lfHalfSize :730 / lfHalfHeight :733 (VecFloat),
+    // lNodePosition :753): the 8 world-space corners of the node's loose box, mPosition +/- { HalfSize, HalfHeight, HalfSize }.
+    // ARTIST 0x828B0D40..0x828B0EC4 negates each half extent by the sign-mask xor (`vslw` of an all-ones splat, `vxor`),
+    // builds the eight offsets with Vector3(x, y, z) (`vperm` + `vrlimi128`, X the low corner bit, Y bit 1, Z bit 2) and
+    // stores them in index order, then adds the node's position to each (`vaddfp`, 0x828B0E10 .. 0x828B0EBC).
+    inline void LooseOctree::CalcNodeCorners(const LooseOctreeNode* lpNode, Vector3* lpCornersOut) const
+    {
+        const VecFloat lfHalfSize = lpNode->GetHalfSize();                                  // :730
+        const VecFloat lfHalfHeight = lpNode->GetHalfHeight();                              // :733
+
+        lpCornersOut[0] = Vector3(-lfHalfSize, -lfHalfHeight, -lfHalfSize);
+        lpCornersOut[1] = Vector3(lfHalfSize, -lfHalfHeight, -lfHalfSize);
+        lpCornersOut[2] = Vector3(-lfHalfSize, lfHalfHeight, -lfHalfSize);
+        lpCornersOut[3] = Vector3(lfHalfSize, lfHalfHeight, -lfHalfSize);
+        lpCornersOut[4] = Vector3(-lfHalfSize, -lfHalfHeight, lfHalfSize);
+        lpCornersOut[5] = Vector3(lfHalfSize, -lfHalfHeight, lfHalfSize);
+        lpCornersOut[6] = Vector3(-lfHalfSize, lfHalfHeight, lfHalfSize);
+        lpCornersOut[7] = Vector3(lfHalfSize, lfHalfHeight, lfHalfSize);
+
+        const Vector3 lNodePosition = lpNode->GetPosition();                                // :753
+        lpCornersOut[0] += lNodePosition;
+        lpCornersOut[1] += lNodePosition;
+        lpCornersOut[2] += lNodePosition;
+        lpCornersOut[3] += lNodePosition;
+        lpCornersOut[4] += lNodePosition;
+        lpCornersOut[5] += lNodePosition;
+        lpCornersOut[6] += lNodePosition;
+        lpCornersOut[7] += lNodePosition;
+    }
+
+    // 0x828B0FC8 -- TestLineAgainstNodeBoundingBox (DWARF CgsLooseOctree.h:944; locals lHalfDimensions :944, lNodePosition :949,
+    // lBox :952): the segment's bounding box against the node's loose box, centre +/- (HalfSize, HalfHeight, HalfSize). ARTIST
+    // builds lHalfDimensions with Vector3(x, y, z) (vperm + vrlimi128, 0x828B1014 / 0x828B101C), the box corners by vsubfp /
+    // vaddfp of the position (0x828B1020 / 0x828B1024) and inlines the one-box slab test (CgsLineTests.cpp:688).
+    inline bool LooseOctree::TestLineAgainstNodeBoundingBox(
+        const LooseOctreeNode* lpNode,
+        const SpatialPartition::LineTestRecursiveFuncParams* lpParams) const
+    {
+        Vector3 lHalfDimensions(lpNode->GetHalfSize(), lpNode->GetHalfHeight(), lpNode->GetHalfSize());   // :944
+        Vector3 lNodePosition = lpNode->GetPosition();                                                    // :949
+        CgsGeometric::AxisAlignedBox lBox;                                                                // :952
+        lBox.SetMin(lNodePosition - lHalfDimensions);
+        lBox.SetMax(lNodePosition + lHalfDimensions);
+        return CgsGeometric::TestLineBoundingBoxAgainstAxisAlignedBox(lBox, lpParams->mLineStart, lpParams->mLineEnd,
+                                                                      lpParams->mLineReciprocal).GetBool();
+    }
 }

@@ -157,6 +157,25 @@ namespace CgsSceneManager
                                                     luNumEntities, lpResultBuffer);
         }
 
+        // DWARF CgsSpatialPartitionManager.h:173 / :178 / :184 / :190. ARTIST expands the four in
+        // SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules (0x828D2B68, 0x828D27A8, 0x828D34D8, 0x828D3088).
+        void AddEntity(u16 lu16Index, u32 lx32EntityTypeFlags, Vector3 lPosition, f32 lfRadius)
+        {
+            mpSpatialPartition->AddEntity(lu16Index, lx32EntityTypeFlags, lPosition, lfRadius);
+        }
+        void RemoveEntity(u16 lu16Index)
+        {
+            mpSpatialPartition->RemoveEntity(lu16Index);
+        }
+        void SetEntityPosition(u16 lu16Index, Vector3 lPosition)
+        {
+            GetSpatialPartition()->SetEntityPosition(lu16Index, lPosition);
+        }
+        void SetEntityRadius(u16 lu16Index, f32 lfRadius)
+        {
+            GetSpatialPartition()->SetEntityRadius(lu16Index, lfRadius);
+        }
+
         // The active partition (SceneManagerModule's frustum-test entry points call it
         // as a concrete LooseOctree*, exactly as the X360 does through module+0x280).
         SpatialPartition*       GetSpatialPartition()       { return mpSpatialPartition; }

@@ -7,6 +7,8 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"   // Sphere (TestLineSphere4)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsEllipsoid.h"   // TestInfiniteLineEllipsoid's argument; ARTIST: 0x82CD2D1C
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // ARTIST: 0x82CD2D20
+#include "rw/math/vpu/vector3_operation.h"                               // GetVector3_Zero / GetVector3_One
+#include "SDKs/EATech/include/rw/math/vpu/mask3_operation.h"           // CompLessEqual / CompGreaterEqual / And
 #include "SDKs/EATech/include/cmn/rw/collision/trianglequery.h"   // ARTIST: 0x82CD2D24
 
 // ============================================================================
@@ -39,10 +41,25 @@ namespace CgsGeometric
     // lSourceParam2 :693, lParamMin / lParamMax :694, Mask3 lLE :701, lGE :702, lResult :705): the segment's bounding box against
     // one box, each axis on its own. ARTIST has no out-of-line copy: LooseOctree::TestLineAgainstNodeBoundingBox 0x828B0FC8
     // is its only X360 user and inlines it (the vsubfp / vmulfp128 / vmaxfp / vminfp / vcmpgtfp / vcmpgefp chain, 0x828B1020..
-    // 0x828B1064). The middle vector (the segment's end) is not read.
-    const rw::math::vpu::MaskScalar TestLineBoundingBoxAgainstAxisAlignedBox(const AxisAlignedBox& lBox,
-                                                                             Vector3 lLineStart, Vector3 lLineEnd,
-                                                                             Vector3 lLineReciprocal);
+    // 0x828B1064), so the body is visible to that unit.
+    // The middle vector (the segment's end) is not read.
+    inline const rw::math::vpu::MaskScalar TestLineBoundingBoxAgainstAxisAlignedBox(const AxisAlignedBox& lBox, Vector3 lLineStart,
+                                                                             Vector3 lLineEnd, Vector3 lLineReciprocal)
+    {
+        Vector3 lInf = lBox.GetMin();                                                // :688
+        Vector3 lSup = lBox.GetMax();                                                // :689
+
+        Vector3 lSourceParam1 = lLineReciprocal * (lSup - lLineStart);               // :692
+        Vector3 lSourceParam2 = lLineReciprocal * (lInf - lLineStart);               // :693
+        Vector3 lParamMin = Min(lSourceParam1, lSourceParam2);                       // :694
+        Vector3 lParamMax = Max(lSourceParam1, lSourceParam2);
+
+        rw::math::vpu::Mask3 lLE = CompLessEqual(rw::math::vpu::GetVector3_Zero(), lParamMax);     // :701
+        rw::math::vpu::Mask3 lGE = CompGreaterEqual(rw::math::vpu::GetVector3_One(), lParamMin);   // :702
+
+        rw::math::vpu::Mask3 lResult = And(lLE, lGE);                                // :705
+        return And(And(lResult.GetX(), lResult.GetY()), lResult.GetZ());
+    }
 
     // ---- the loose octree's four-lane line tests (2026-09-25, crash parity FX-FOLLOWUPS) ----------------
     // All three are INLINED on the X360 into LooseOctree::LineTestRecursive @0x828BCF50 (the ARTIST image

@@ -216,7 +216,7 @@ namespace collision
         u32 GetAllIntersections();
 
         // DWARF :297 -- a header inline, no symbol: ComputeLineTestNearest @0x828C8CC8 inlines it
-        // (0x828C8F34..0x828C8F8C). Primes one query -- the inputs, the segment, the fatness -- and resets the walk.
+        // (0x828C8F34..0x828C8F8C), in the statement order of DWARF :302..:328 (PS3 line table). Primes one query -- the inputs, the segment, the fatness -- and resets the walk.
         // HOST SPELLING: the DWARF's two `const Vector3&` points are the 16-byte rows the members are.
         void InitQuery(const Volume** lppInputVols, const math::vpu::Matrix44Affine** lppInputMats, u32 luNumInputs,
                        const rw::math::vpu::Vector3& arPt1, const rw::math::vpu::Vector3& arPt2, f32 afFatness)
@@ -233,12 +233,12 @@ namespace collision
             m_resCount               = 0;                      // +0x14
             m_instVolCount           = 0;                      // +0xE8
             m_pt1                    = arPt1;                  // +0x20
-            m_resultsSet             = ALLLINEINTERSECTIONS;   // +0x100
-            m_endClipVal             = 1.0f;                   // +0xFC  f30 = flt_82001C98 (1.0f)
-            m_resMax                 = m_resBufferSize;        // +0x18  (lwz +0x1C)
-            m_fatness                = afFatness;              // +0x40
-            m_tag                    = 0;                      // +0x104
             m_pt2                    = arPt2;                  // +0x30
+            m_endClipVal             = 1.0f;                   // +0xFC  f30 = flt_82001C98 (1.0f)
+            m_fatness                = afFatness;              // +0x40
+            m_resultsSet             = ALLLINEINTERSECTIONS;   // +0x100
+            m_resMax                 = m_resBufferSize;        // +0x18  (lwz +0x1C)
+            m_tag                    = 0;                      // +0x104
             m_numTagBits             = 0;                      // +0x108
         }
 

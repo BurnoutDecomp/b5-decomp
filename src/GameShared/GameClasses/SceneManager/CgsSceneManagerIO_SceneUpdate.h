@@ -271,10 +271,58 @@ namespace SceneManagerIO
         // BridgeInputSceneUpdateInterfaceToSubModules @0x828D1F88 drains (the X360 walks
         // each queue's base + length inline; named here so the consumer never reaches a
         // queue by offset).
-        const CgsModule::EventQueue<InEventAddEntity, 5120>&        GetAddEntityQueue() const       { return mAddEntityQueue; }
-        const CgsModule::EventQueue<InEventRemoveEntity, 10000>&    GetRemoveEntityQueue() const    { return mRemoveEntityQueue; }
-        const CgsModule::EventQueue<InEventSetEntityPosition, 1024>& GetUpdatePositionQueue() const { return mUpdatePositionQueue; }
-        const CgsModule::EventQueue<InEventSetEntityRadius, 512>&   GetSetEntityRadiusQueue() const { return mSetEntityRadiusQueue; }
+        // DWARF's queue types and read accessors (CgsSceneManagerIO_SceneUpdate.h, in its order).
+        typedef CgsModule::EventQueue<InEventSetEntityPosition, 1024> InUpdateEntityPositionQueue;
+        typedef CgsModule::EventQueue<InEventSetVolumeInstanceTransform, 1024> InSetVolumeInstanceTransformQueue;
+        typedef CgsModule::EventQueue<InEventAddEntity, 5120> InAddEntityQueue;
+        typedef CgsModule::EventQueue<InEventAddDynamicVolume, 1280> InAddDynamicVolumeQueue;
+        typedef CgsModule::EventQueue<InEventAddForCollision, 1536> InAddForCollisionQueue;
+        typedef CgsModule::EventQueue<InEventAddVolumeInstance, 1280> InAddVolumeInstanceQueue;
+        typedef CgsModule::EventQueue<InEventForceNoPadding, 64> InForceNoPaddingQueue;
+        typedef CgsModule::EventQueue<InEventRemoveEntity, 10000> InRemoveEntityQueue;
+        typedef CgsModule::EventQueue<InEventRemoveForCollision, 1536> InRemoveForCollisionQueue;
+        typedef CgsModule::EventQueue<InEventRemoveVolume, 1344> InRemoveVolumeQueue;
+        typedef CgsModule::EventQueue<InEventRemoveVolumeInstance, 1280> InRemoveVolumeInstanceQueue;
+        typedef CgsModule::EventQueue<InEventReplaceDynamicVolume, 64> InReplaceDynamicVolumeQueue;
+        typedef CgsModule::EventQueue<InEventSetCullingGroupPair, 64> InSetCullingGroupPairQueue;
+        typedef CgsModule::EventQueue<InEventClearCullingTable, 64> InClearCullingTableQueue;
+        typedef CgsModule::EventQueue<InEventSetEntityRadius, 512> InSetEntityRadiusQueue;
+        typedef CgsModule::EventQueue<InEventSetPadding, 1280> InSetPaddingQueue;
+        typedef CgsModule::EventQueue<InEventClearEntityPadding, 16> InClearEntityPaddingQueue;
+        typedef CgsModule::EventQueue<InEventSetVolumeInstanceCullingGroup, 1280> InSetVolumeInstanceCullingGroupQueue;
+        typedef CgsModule::EventQueue<InEventAddVolumeInstanceForCaching, 64> InAddVolumeInstanceForCachingQueue;
+        typedef CgsModule::EventQueue<CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache, 298> InAddCachedObjectQueue;
+        typedef CgsModule::EventQueue<CgsSceneManager::TriangleCacheManagerIO::InEventUpdateCachedPosition, 298> InUpdateCachedObjectPositionQueue;
+        typedef CgsModule::EventQueue<CgsSceneManager::TriangleCacheManagerIO::InEventRemoveFromCache, 298> InRemoveCachedObjectQueue;
+        typedef CgsModule::EventQueue<CgsSceneManager::TriangleCollisionManagerIO::InEventAddPolySoupList, 20> InAddPolySoupListQueue;
+        typedef CgsModule::EventQueue<CgsSceneManager::TriangleCollisionManagerIO::InEventClearPolySoupLists, 20> InClearPolySoupListsQueue;
+        typedef CgsModule::EventQueue<InEventRemoveAllEntities, 1> InRemoveAllEntitiesQueue;
+
+        const InUpdateEntityPositionQueue& GetUpdatePositionQueue() const { return mUpdatePositionQueue; }
+        const InSetVolumeInstanceTransformQueue& GetVolumeInstanceTransformUpdateQueue() const { return mSetVolumeInstanceTransformQueue; }
+        const InAddEntityQueue& GetAddEntityQueue() const { return mAddEntityQueue; }
+        const InAddDynamicVolumeQueue& GetAddDynamicVolumeQueue() const { return mAddDynamicVolumeQueue; }
+        const InAddForCollisionQueue& GetAddForCollisionQueue() const { return mAddForCollisionQueue; }
+        const InAddVolumeInstanceQueue& GetAddVolumeInstanceQueue() const { return mAddVolumeInstanceQueue; }
+        const InForceNoPaddingQueue& GetForceNoPaddingQueue() const { return mForceNoPaddingQueue; }
+        const InRemoveEntityQueue& GetRemoveEntityQueue() const { return mRemoveEntityQueue; }
+        const InRemoveForCollisionQueue& GetRemoveForCollisionQueue() const { return mRemoveForCollisionQueue; }
+        const InRemoveVolumeQueue& GetRemoveVolumeQueue() const { return mRemoveVolumeQueue; }
+        const InRemoveVolumeInstanceQueue& GetRemoveVolumeInstanceQueue() const { return mRemoveVolumeInstanceQueue; }
+        const InReplaceDynamicVolumeQueue& GetReplaceDynamicVolumeQueue() const { return mReplaceDynamicVolumeQueue; }
+        const InSetCullingGroupPairQueue& GetCullingGroupPairUpdateQueue() const { return mSetCullingGroupPairQueue; }
+        const InClearCullingTableQueue& GetClearCullingTableQueue() const { return mClearCullingTableQueue; }
+        const InSetEntityRadiusQueue& GetEntityRadiusUpdateQueue() const { return mSetEntityRadiusQueue; }
+        const InSetPaddingQueue& GetPaddingUpdateQueue() const { return mSetPaddingQueue; }
+        const InClearEntityPaddingQueue& GetClearEntityPaddingQueue() const { return mClearEntityPaddingQueue; }
+        const InSetVolumeInstanceCullingGroupQueue& GetVolumeInstanceCullingGroupQueue() const { return mSetVolumeInstanceCullingGroupQueue; }
+        const InAddVolumeInstanceForCachingQueue& GetAddVolumeInstanceForCachingQueue() const { return mAddVolumeInstanceForCachingQueue; }
+        const InAddCachedObjectQueue& GetAddCachedObjectQueue() const { return mAddToCacheQueue; }
+        const InUpdateCachedObjectPositionQueue& GetUpdateCachedObjectPositionQueue() const { return mUpdateCachedPositionQueue; }
+        const InRemoveCachedObjectQueue& GetRemoveCachedObjectQueue() const { return mRemoveFromCacheQueue; }
+        const InAddPolySoupListQueue& GetAddPolySoupListQueue() const { return mAddPolySoupListQueue; }
+        const InClearPolySoupListsQueue& GetClearPolySoupListsQueue() const { return mClearPolySoupListsQueue; }
+        const InRemoveAllEntitiesQueue& GetRemoveAllEntitiesQueue() const { return mRemoveAllEntitiesQueue; }
 
         // ARTIST 0x822E6550 initializes the fixed-capacity queues at these native offsets.
         // DecFIGS CgsSceneManagerIO_SceneUpdate.h:585–609 corroborates their declaration order.

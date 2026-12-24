@@ -765,11 +765,8 @@ void SceneSweeper::RemoveObject(u32 luObjectIndex)
 // here to prove WHICH member each access is, never to compute an address.
 //
 // PARKED, deliberately, with reasons (do NOT invent these):
-//   * SceneSweeper::CanCollide / ShouldBeCulled (DWARF CgsSceneSweeper.h:268/:273) --
-//     declared by the DWARF, but they have NO row in progress/identity.json, NO ledger
-//     row, and NO X360 address anywhere; they are not callees of any of the four bodies
-//     here (BuildCollidingPairs does its own culling-table lookup INLINE -- the console
-//     folded them, or they are PS3-only). There is no body to recover.
+//   * SceneSweeper::CanCollide (DWARF CgsSceneSweeper.h:268) -- no X360 address and no caller here. (ShouldBeCulled, :273, is
+//     a header inline that BuildCollidingPairs expands.)
 //   * SceneSweeper::RemoveCollidingPair (:157) / SetToUseInternalCollision (:161) -- same
 //     evidence state (no identity.json row, no address), and neither is called from these
 //     four bodies. They belong to whoever finds their X360 callers, not to this partfile.
@@ -948,8 +945,8 @@ namespace CgsSceneManager
                 continue;
             }
 
-            const s32 liVolumeInstIndexA = lCurrentXPair.muObjectIndexA;   // DWARF :555
-            const s32 liVolumeInstIndexB = lCurrentXPair.muObjectIndexB;   // DWARF :556
+            const s32 liVolumeInstIndexA = lCurrentXPair.GetObjectIndexA();   // DWARF :555
+            const s32 liVolumeInstIndexB = lCurrentXPair.GetObjectIndexB();   // DWARF :556
             const VolumeInstance* lpVolumeInstanceA = lpEntityManager->GetVolumeInstance(liVolumeInstIndexA);   // :558
             const VolumeInstance* lpVolumeInstanceB = lpEntityManager->GetVolumeInstance(liVolumeInstIndexB);   // :559
 
@@ -976,23 +973,11 @@ namespace CgsSceneManager
                 break;
             }
 
-            const u32 luPairSlot = muNumCollidingPairs;
-            ++muNumCollidingPairs;                                       // 0x828C2454
-
-            // Culling-table lookup (SceneSweeper::ShouldBeCulled, DWARF CgsSceneSweeper.h:273, inlined by ARTIST at
-            // 0x828C245C..0x828C24F8 into the Set argument list). Both group bytes are read with the RAW A/B indices,
-            // i.e. before the min/max canonicalisation; bit = muHeight * groupA + groupB, word maBits[bit >> 5].
-            // ARTIST re-loads both indices from the pair (0x828C2460/0x828C2468 lhz 2/0(r31)) although r28/r27 still
-            // hold them, so the lookup takes lCurrentXPair's fields. Lead: give ShouldBeCulled its header-inline body
-            // (rw::BitTable::GetBit(row = group[A], column = group[B]), PS3 0xC84888) and call it here.
-            maCollidingPairs[luPairSlot].Set(
-                rw::math::fpu::Min<u16>(lCurrentXPair.muObjectIndexA, lCurrentXPair.muObjectIndexB),
-                rw::math::fpu::Max<u16>(lCurrentXPair.muObjectIndexA, lCurrentXPair.muObjectIndexB),
+            maCollidingPairs[muNumCollidingPairs++].Set(                 // :587
+                rw::math::vpu::Min<u16>(lCurrentXPair.GetObjectIndexA(), lCurrentXPair.GetObjectIndexB()),
+                rw::math::vpu::Max<u16>(lCurrentXPair.GetObjectIndexA(), lCurrentXPair.GetObjectIndexB()),
                 lfPadding,
-                (mpCullingTable->maBits[((mpCullingTable->muHeight * mpaVolumeInstanceCullingGroup[lCurrentXPair.muObjectIndexA]) +
-                                         mpaVolumeInstanceCullingGroup[lCurrentXPair.muObjectIndexB]) >> 5] &
-                 (1u << (((mpCullingTable->muHeight * mpaVolumeInstanceCullingGroup[lCurrentXPair.muObjectIndexA]) +
-                          mpaVolumeInstanceCullingGroup[lCurrentXPair.muObjectIndexB]) & 31))) != 0);
+                ShouldBeCulled(lCurrentXPair.GetObjectIndexA(), lCurrentXPair.GetObjectIndexB()));
         }
     }
 
