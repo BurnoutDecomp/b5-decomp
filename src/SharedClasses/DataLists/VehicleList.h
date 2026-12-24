@@ -55,17 +55,9 @@ struct VehicleListEntry;   // SharedClasses/DataLists/VehicleListEntry.h (full h
 class VehicleListResource
 {
 public:
-    u32 GetNumVehicles() const { return muNumVehicles; }
-
-    // &entries[liEntryIndex]; stride 240 (X360 GetVehicleData's `mulli r11,r11,0xF0`).
-    const VehicleListEntry* GetEntry(s32 liEntryIndex) const;
-
-private:
-    friend class VehicleListResourceType;   // FixUp/FixDown rebase muEntriesOffset
-
-    u32 muNumVehicles;      // +0x00
-    u32 muEntriesOffset;    // +0x04  serialised 32-bit entry-array slot (FixUp-rebased)
-    u64 muHeaderPad;        // +0x08  (the header is 16 bytes)
+    u32               muNumVehicles;   // +0x00 (DWARF VehicleListResourceType.h:46)
+    VehicleListEntry* mpEntries;       // +0x04 (:47), an offset until FixUp
+    u64               muHeaderPad;        // +0x08  (the header is 16 bytes)
 };
 
 // VehicleList.h:45 (DWARF) -- one per-vehicle runtime slot. Namespace-scope sibling of
@@ -157,6 +149,20 @@ private:
     s32                                           miSelectableVehicleCount;                // :144 @+0x3408
     s32                                           miSponsorVehicleCount;                   // :147 @+0x340C
 };
+
+// VehicleList.h:259 (DWARF, local liIndex), as inlined at ARTIST 0x8267B358-0x8267B388.
+inline bool VehicleList::IsVehicleSponsorVehicle(CgsID lID) const
+{
+    for (u32 liIndex = 0; liIndex < KI_SPONSOR_CAR_COUNT; ++liIndex)
+    {
+        if (lID == KAPC_SPONSOR_CAR[liIndex].mCarId)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
 }
 
 #endif // SHAREDCLASSES_DATALISTS_VEHICLELIST_H

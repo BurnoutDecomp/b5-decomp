@@ -141,8 +141,12 @@ struct VehicleListEntry
             || lu8Kind == E_LIVERY_TYPE_SILVER;
     }
 
+    // DWARF h:439, header-inline: ARTIST expands it in VehicleList::AddListResource (0x8267B2E8-0x8267B338).
+    bool IsSelectable() const { return GetGamePlayData()->IsRaceVehicle() == true && !IsLiveryColour(); }
+
     // Destruct the embedded collision keys (VehicleListResourceType::FixUp @0x8267DD60).
-    void FixUp();
+    void FixUp(void* lpBase);     // DWARF h:363
+    void FixDown(void* lpBase);   // DWARF h:366
 
     // ADDITIVE GROW (declare-only; body in the VehicleListEntry/VehicleList TU).
     // The auto-repair capability bit DriveThruManager::HandleDriveThru's body-shop pre-check reads.

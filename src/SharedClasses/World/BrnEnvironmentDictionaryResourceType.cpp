@@ -5,6 +5,7 @@
 #include "SharedClasses/World/BrnEnvironmentDictionary.h"   // BrnWorld::EnvironmentSettings::Dictionary (owning header)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "rw/core/base/endianswap.h"
 #include "rw/core/base/rwptr/ptrnative.h"
 
 #define CGS_ENV_DICTIONARY_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/World/BrnEnvironmentDictionaryResourceType.cpp"
@@ -84,7 +85,12 @@ namespace EnvironmentSettings
 
         // ARTIST 0x8267E310 and 0x8267E324 read the base for each pointer.
         // DecFIGS _compile/BrnSharedClassesUnity.cpp:2177 and :2193 name both RwPtrAddBasePtr instantiations.
+        rw::EndianSwap(lpData->muVersion);
+        rw::EndianSwap(lpData->muSeasonCnt);
+        rw::EndianSwap(lpData->mpSeasonDatii);
         lpData->mpSeasonDatii = rw::RwPtrAddBasePtr(lpData->mpSeasonDatii, lBaseResource.GetMemoryResource());
+        rw::EndianSwap(lpData->muLocationCnt);
+        rw::EndianSwap(lpData->mpLocationDatii);
         lpData->mpLocationDatii = rw::RwPtrAddBasePtr(lpData->mpLocationDatii, lBaseResource.GetMemoryResource());
     }
 

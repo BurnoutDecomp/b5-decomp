@@ -12,6 +12,10 @@ struct TriggerData;
 // at10 and count at14; DecFIGS supplies the field names and scalar types.
 struct SignatureStunt
 {
+public:
+    void FixDown( void* lpBaseData );   // BrnSignatureStunt.cpp (DWARF cpp:47)
+    void FixUp( void* lpBaseData );     // BrnSignatureStunt.cpp (DWARF cpp:76)
+
 private:
     friend struct TriggerData;
     CgsID mId;

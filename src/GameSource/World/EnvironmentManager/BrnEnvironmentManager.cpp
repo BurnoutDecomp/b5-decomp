@@ -569,10 +569,10 @@ void EnvironmentManager::GenerateShaderConstants(
     // because the white-level pass below multiplies all four of them.)
     CopyQuad(lOutputKeyLightColour,         mLighting.mv3KeyLightColour);
     CopyQuad(lOutputKeyLightSpecularColour, mLighting.mv3SpecularColour);
-    CopyQuad(lOutputCloud0LiteColour,       mClouds.mav3LayerLiteColour[0]);
-    CopyQuad(lOutputCloud1LiteColour,       mClouds.mav3LayerLiteColour[1]);
-    CopyQuad(lOutputCloud0DarkColour,       mClouds.mav3LayerDarkColour[0]);
-    CopyQuad(lOutputCloud1DarkColour,       mClouds.mav3LayerDarkColour[1]);
+    CopyQuad(lOutputCloud0LiteColour,       reinterpret_cast<const f32*>(&mClouds.mav3LayerLiteColour[0]));
+    CopyQuad(lOutputCloud1LiteColour,       reinterpret_cast<const f32*>(&mClouds.mav3LayerLiteColour[1]));
+    CopyQuad(lOutputCloud0DarkColour,       reinterpret_cast<const f32*>(&mClouds.mav3LayerDarkColour[0]));
+    CopyQuad(lOutputCloud1DarkColour,       reinterpret_cast<const f32*>(&mClouds.mav3LayerDarkColour[1]));
 
     // The three per-layer scalar pairs; `std r30, 0(rX)` zeroes the upper half of each quad.
     SetQuad(lOutputCloudOpacity,

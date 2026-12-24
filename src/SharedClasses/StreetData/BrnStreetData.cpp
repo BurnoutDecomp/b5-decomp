@@ -29,19 +29,122 @@ namespace BrnStreetData
     // message itself prints the same literal via `li r4, 0x40`). Console-faithful.
     static const s32 KI_DESIGN_ROAD_CONST = 64;
 
+    // ---- Element fix-ups. Their field swaps are empty on the console (big-endian data on a big-endian host), so
+    // ARTIST keeps only the pointer rebase of each, inlined into StreetData::FixDown / FixUp. The PS3 bodies still
+    // hold the element walks (Road::FixDown :90, Junction::FixUp :356) with DWARF's liIndex.
+
+    // DWARF cpp:85.
+    void Road::FixDown( void* lpBaseData )
+    {
+        int32_t liIndex;
+
+        for ( liIndex = 0; liIndex < miSpanCount; ++liIndex )
+        {
+        }
+
+        mpaSpans = rw::RwPtrSubtractBasePtr(mpaSpans, lpBaseData);
+    }
+
+    // DWARF cpp:110.
+    void Road::FixUp( void* lpBaseData )
+    {
+        int32_t liIndex;
+
+        mpaSpans = rw::RwPtrAddBasePtr(mpaSpans, lpBaseData);
+
+        for ( liIndex = 0; liIndex < miSpanCount; ++liIndex )
+        {
+        }
+    }
+
+    // DWARF cpp:157.
+    void SpanBase::FixDown()
+    {
+    }
+
+    // DWARF cpp:164.
+    void SpanBase::FixUp()
+    {
+    }
+
+    // DWARF cpp:196.
+    void AIInfo::FixDown()
+    {
+    }
+
+    // DWARF cpp:201.
+    void AIInfo::FixUp()
+    {
+    }
+
+    // DWARF cpp:241.
+    void Street::FixDown()
+    {
+        SpanBase::FixDown();
+        mAIInfo.FixDown();
+    }
+
+    // DWARF cpp:249.
+    void Street::FixUp()
+    {
+        SpanBase::FixUp();
+        mAIInfo.FixUp();
+    }
+
+    // DWARF cpp:320.
+    void Junction::FixDown( void* lpBaseData )
+    {
+        int32_t liIndex;
+
+        SpanBase::FixDown();
+
+        for ( liIndex = 0; liIndex < miExitCount; ++liIndex )
+        {
+        }
+
+        mpaExits = rw::RwPtrSubtractBasePtr(mpaExits, lpBaseData);
+    }
+
+    // DWARF cpp:342.
+    void Junction::FixUp( void* lpBaseData )
+    {
+        int32_t liIndex;
+
+        SpanBase::FixUp();
+        mpaExits = rw::RwPtrAddBasePtr(mpaExits, lpBaseData);
+
+        for ( liIndex = 0; liIndex < miExitCount; ++liIndex )
+        {
+        }
+    }
+
     // @ 0x8267EDE0 — in-memory pointers -> file offsets (subtract the delta).
     void StreetData::FixDown( void* lpBaseData )
     {
+        int32_t liIndex;
+
         // Road loop: relocate each road's span-pointer slot.
-        for ( s32 liRoad = 0; liRoad < miRoadCount; ++liRoad )
+        for ( liIndex = 0; liIndex < miRoadCount; ++liIndex )
         {
-            mpaRoads[ liRoad ].FixDown( lpBaseData );
+            mpaRoads[ liIndex ].FixDown( lpBaseData );
+        }
+
+        // Streets hold no pointer (PS3 :412, an empty walk).
+        for ( liIndex = 0; liIndex < miStreetCount; ++liIndex )
+        {
+            mpaStreets[ liIndex ].FixDown();
         }
 
         // Junction loop: relocate each junction's exit-pointer slot.
-        for ( s32 liJunction = 0; liJunction < miJunctionCount; ++liJunction )
+        for ( liIndex = 0; liIndex < miJunctionCount; ++liIndex )
         {
-            mpaJunctions[ liJunction ].FixDown( lpBaseData );
+            mpaJunctions[ liIndex ].FixDown( lpBaseData );
+        }
+
+        // Challenge loop (PS3 :420): the swaps are empty, so ARTIST keeps nothing of it.
+        for ( liIndex = 0; liIndex < miRoadCount; ++liIndex )
+        {
+            mpaChallengeParScores[ liIndex ].FixDown();
         }
 
         // ARTIST 0x8267EE78-0x8267EE84 stores the four rebased pointers in this order.
@@ -54,6 +157,8 @@ namespace BrnStreetData
     // @ 0x8267EE90 — file offsets -> in-memory pointers (add the delta).
     void StreetData::FixUp( void* lpBaseData )
     {
+        int32_t liIndex;
+
         CGS_ASSERT_STREAM_AT(miVersion == KI_VERSION, "StreetData version mismatch",
             CGS_ARTIST_STREET_DATA_FILE, 462); // ARTIST 0x8267EF18/0x8267EF24.
 
@@ -70,15 +175,21 @@ namespace BrnStreetData
             CGS_ARTIST_STREET_DATA_FILE, 484);
 
         // Road loop: relocate each road's span-pointer slot.
-        for ( s32 liRoad = 0; liRoad < miRoadCount; ++liRoad )
+        for ( liIndex = 0; liIndex < miRoadCount; ++liIndex )
         {
-            mpaRoads[ liRoad ].FixUp( lpBaseData );
+            mpaRoads[ liIndex ].FixUp( lpBaseData );
+        }
+
+        // Streets hold no pointer (PS3 :492, an empty walk).
+        for ( liIndex = 0; liIndex < miStreetCount; ++liIndex )
+        {
+            mpaStreets[ liIndex ].FixUp();
         }
 
         // Junction loop: relocate each junction's exit-pointer slot.
-        for ( s32 liJunction = 0; liJunction < miJunctionCount; ++liJunction )
+        for ( liIndex = 0; liIndex < miJunctionCount; ++liIndex )
         {
-            mpaJunctions[ liJunction ].FixUp( lpBaseData );
+            mpaJunctions[ liIndex ].FixUp( lpBaseData );
         }
 
         // Challenge-par-score loop: re-initialise each entry's dirty/valid bitfields.
@@ -94,12 +205,9 @@ namespace BrnStreetData
         // these three stores leave behind, baked in by the data compiler's own load pass.
         // Reproduced verbatim rather than "corrected" — see the report note; correcting it
         // would be inventing behaviour the binary does not have.
-        for ( s32 liEntry = 0; liEntry < miJunctionCount; ++liEntry )
+        for ( liIndex = 0; liIndex < miJunctionCount; ++liIndex )
         {
-            ChallengeParScoresEntry& lrEntry = mpaChallengeParScores[ liEntry ];
-            lrEntry.mValidScores.UnSetAll();
-            lrEntry.mDirty.UnSetAll();
-            lrEntry.mValidScores.SetAll();
+            mpaChallengeParScores[ liIndex ].FixUp();
         }
     }
 }

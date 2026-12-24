@@ -1,5 +1,6 @@
 #include "SharedClasses/Graphics/TextureNameMapResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
+#include "rw/core/base/rwptr/ptrnative.h"
 #include <cstring>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -15,7 +16,6 @@
 
 namespace BrnParticle
 {
-    static u32 AddressFromPointer(const void* lpPointer) { return static_cast<u32>(reinterpret_cast<uintptr_t>(lpPointer)); }
     static uintptr_t Align16(uintptr_t luValue) { return (luValue + 15) & ~static_cast<uintptr_t>(15); }
 
     static const uint32_t KU_TEXTURE_NAME_MAP_RESOURCE_TYPE_ID = 65547;
@@ -44,8 +44,8 @@ namespace BrnParticle
         {
             // XDK expands strlen at 0x8267C37C–0x8267C394. Include the terminator in the allocation.
             const u32 uMemToCopySize = static_cast<u32>(
-                std::strlen(lpTextureNameMap->GetEntries()[uEntry].GDBTextureName()) + 1);
-            luSizeOfTextureNameMap += static_cast<u32>(Align16(uMemToCopySize));
+                std::strlen(lpTextureNameMap->GetEntries()[uEntry].GDBTextureName())) + 1u;
+            luSizeOfTextureNameMap += rw::BaseResourceDescriptor::SizeAlign(uMemToCopySize, 16u);
         }
 
         CgsResource::ResourceDescriptor lResourceDescriptor(luSizeOfTextureNameMap, 16u);
@@ -54,24 +54,28 @@ namespace BrnParticle
 
     void TextureNameMapResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        const u32 luBaseValue = AddressFromPointer(lBaseResource.GetMemoryResource());
+        const u32 luBaseValue = rw::RwPtrToOffset(lBaseResource.GetMemoryResource());
         TextureNameMap* lpTextureNameMap = static_cast<TextureNameMap*>(lpResource);
 
-        lpTextureNameMap->mpEntries += luBaseValue;
+        lpTextureNameMap->mpEntries = rw::RwPtrAddOffset(lpTextureNameMap->mpEntries, luBaseValue);
         // ARTIST 0x82678414 reloads the rebased table for each entry.
         for (u32 luIndex = 0; luIndex < lpTextureNameMap->GetEntryCount(); ++luIndex)
-            lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName += luBaseValue;
+            lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName =
+                rw::RwPtrAddOffset(lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName, luBaseValue);
     }
 
     void TextureNameMapResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        const u32 luBaseValue = AddressFromPointer(lBaseResource.GetMemoryResource());
+        const u32 luBaseValue = rw::RwPtrToOffset(lBaseResource.GetMemoryResource());
         TextureNameMap* lpTextureNameMap = static_cast<TextureNameMap*>(lpResource);
 
         // ARTIST 0x82678458 reloads the table in the loop before rebasing each name.
         for (u32 luIndex = 0; luIndex < lpTextureNameMap->GetEntryCount(); ++luIndex)
-            lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName -= luBaseValue;
-        lpTextureNameMap->mpEntries -= luBaseValue;
+        {
+            lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName =
+                rw::RwPtrSubtractOffset(lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName, luBaseValue);
+        }
+        lpTextureNameMap->mpEntries = rw::RwPtrSubtractOffset(lpTextureNameMap->mpEntries, luBaseValue);
     }
 
     void* TextureNameMapResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource) const
@@ -92,7 +96,7 @@ namespace BrnParticle
         {
             const u32 uMemToCopySize = std::strlen(lpTextureNameMapOut->GetEntries()[uEntry].GDBTextureName()) + 1;
             std::memcpy(pDestinationData, lpTextureNameMapOut->GetEntries()[uEntry].GDBTextureName(), uMemToCopySize);
-            lpTextureNameMapOut->GetEntries()[uEntry].mpGDBTextureName = AddressFromPointer(pDestinationData);
+            lpTextureNameMapOut->GetEntries()[uEntry].mpGDBTextureName = reinterpret_cast<char*>(pDestinationData);
             pDestinationData += Align16(uMemToCopySize);
         }
 

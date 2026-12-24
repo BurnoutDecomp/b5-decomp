@@ -121,11 +121,7 @@ namespace BrnStreetData
         const Exit* GetExit( float lrAngle );
         int32_t     GetExitCount();
 
-        // The X360 folds these into StreetData::FixDown/FixUp (no standalone symbol for
-        // either in the ledger), so a header inline IS the faithful shape -- and it is
-        // what lets StreetData walk the table by NAME instead of by a console byte
-        // offset. Delta is pointer-width: the x64 resource load base does not fit in an
-        // int (same reason CgsLanguageResourceType uses CgsResource::GetLoadBase64).
+        // Defined in BrnStreetData.cpp (DWARF cpp:320 / cpp:342); ARTIST inlines both into StreetData::FixDown/FixUp.
         void        FixDown( void* lpBaseData );
         void        FixUp( void* lpBaseData );
 
@@ -159,8 +155,7 @@ namespace BrnStreetData
         const char* GetDebugName() const;
         int32_t     GetSpanCount() const;
 
-        // Header-inline for the same reason as Junction::FixDown/FixUp above
-        // (X360-folded into StreetData::FixDown/FixUp; no ledger symbol).
+        // Defined in BrnStreetData.cpp (DWARF cpp:85 / cpp:110); ARTIST inlines both into StreetData::FixDown/FixUp.
         void        FixDown( void* lpBaseData );
         void        FixUp( void* lpBaseData );
 
@@ -308,31 +303,6 @@ namespace BrnStreetData
     // is read by name, so the x64 relayout carries both for free.
     inline CgsID       Road::GetRoadLimitId0() const { return miRoadLimitId0; }
     inline CgsID       Road::GetRoadLimitId1() const { return miRoadLimitId1; }
-
-    // ---- element relocation (X360-inlined into StreetData::FixDown/FixUp) ------
-    // Each element owns exactly one relocatable slot: Road::mpaSpans and
-    // Junction::mpaExits (the console's `lwz r8, 0xC(r9); add/sub delta; stw`). They
-    // live here so the StreetData loops address the slot by NAME over the element's
-    // own stride, instead of by the console's byte offset and hard-coded 64/36 stride.
-    inline void Road::FixDown( void* lpBaseData )
-    {
-        mpaSpans = rw::RwPtrSubtractBasePtr(mpaSpans, lpBaseData);
-    }
-
-    inline void Road::FixUp( void* lpBaseData )
-    {
-        mpaSpans = rw::RwPtrAddBasePtr(mpaSpans, lpBaseData);
-    }
-
-    inline void Junction::FixDown( void* lpBaseData )
-    {
-        mpaExits = rw::RwPtrSubtractBasePtr(mpaExits, lpBaseData);
-    }
-
-    inline void Junction::FixUp( void* lpBaseData )
-    {
-        mpaExits = rw::RwPtrAddBasePtr(mpaExits, lpBaseData);
-    }
 
     // Native in-place resource layouts (ARTIST FixDown 0x8267EDE0).
     inline void Junction::_AssertLayout()

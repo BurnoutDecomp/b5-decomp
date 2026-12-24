@@ -3,7 +3,7 @@
 
 #include "types.hpp"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
+#include "rw/core/base/rwptr/ptrnative.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 
@@ -20,12 +20,6 @@
 
 namespace BrnVehicle
 {
-    template <typename T>
-    static T* PointerFromU32(u32 luAddress)
-    {
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(luAddress));
-    }
-
     // The GraphicsSpec layout is no longer TU-local: it is the DWARF-named home
     // SharedClasses/World/BrnVehicleGraphicsSpec.h, whose member NAMES this file's
     // rebase arithmetic independently confirms three ways --
@@ -106,23 +100,41 @@ namespace BrnVehicle
     void GraphicsSpecResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
         GraphicsSpec* lpData = static_cast<GraphicsSpec*>(lpResource);
+        uint32_t luPartIdx;
+        uint32_t luShatteredGlassPartIdx;
+        uint32_t luRigidBodyIdx;
+
         CGS_ASSERT_STREAM_AT(lpData->muVersion == KU_VEHICLE_GRAPHICS_SPEC_VERSION,
             "Incorrect version for Vehicle Graphics Spec; get latest code/tools and rebuild data \n",
             CGS_VEHICLE_GRAPHICS_SPEC_ARTIST_FILE, 374);
 
         // ARTIST 0x8267E480-0x8267E4D8 and 0x8267E510-0x8267E51C read the base for each field.
-        lpData->mppPartModels += CgsResource::GetLoadBase(lBaseResource);
-        lpData->mpShatteredGlassParts += CgsResource::GetLoadBase(lBaseResource);
-        lpData->mpPartLocators += CgsResource::GetLoadBase(lBaseResource);
-        lpData->mpNumRigidBodiesForPart += CgsResource::GetLoadBase(lBaseResource);
-        lpData->mppRigidBodyToSkinMatrixTransforms += CgsResource::GetLoadBase(lBaseResource);
+        lpData->mppPartModels = rw::RwPtrAddBasePtr(lpData->mppPartModels, lBaseResource.GetMemoryResource());
+        lpData->mpShatteredGlassParts = rw::RwPtrAddBasePtr(lpData->mpShatteredGlassParts, lBaseResource.GetMemoryResource());
+        lpData->mpPartLocators = rw::RwPtrAddBasePtr(lpData->mpPartLocators, lBaseResource.GetMemoryResource());
+        lpData->mpNumRigidBodiesForPart = rw::RwPtrAddBasePtr(lpData->mpNumRigidBodiesForPart, lBaseResource.GetMemoryResource());
+        lpData->mppRigidBodyToSkinMatrixTransforms = rw::RwPtrAddBasePtr(lpData->mppRigidBodyToSkinMatrixTransforms, lBaseResource.GetMemoryResource());
 
         // ARTIST 0x8267E4E4 and 0x8267E4EC reload the table and base per part.
-        for (u32 luPartIdx = 0; luPartIdx < lpData->muPartsCount; ++luPartIdx)
-            PointerFromU32<u32>(lpData->mppRigidBodyToSkinMatrixTransforms)[luPartIdx] +=
-                CgsResource::GetLoadBase(lBaseResource);
+        for (luPartIdx = 0; luPartIdx < lpData->muPartsCount; ++luPartIdx)
+        {
+            lpData->mppRigidBodyToSkinMatrixTransforms[luPartIdx] = rw::RwPtrAddBasePtr(
+                lpData->mppRigidBodyToSkinMatrixTransforms[luPartIdx], lBaseResource.GetMemoryResource());
 
-        lpData->mpPartVolumeIDs += CgsResource::GetLoadBase(lBaseResource);
+            // The matrix and glass-part swaps below are empty on the console (PS3 :408-:410 and :417 still count them).
+            if (lpData->mpNumRigidBodiesForPart)
+            {
+                for (luRigidBodyIdx = 0; luRigidBodyIdx < lpData->mpNumRigidBodiesForPart[luPartIdx]; ++luRigidBodyIdx)
+                {
+                }
+            }
+        }
+
+        for (luShatteredGlassPartIdx = 0; luShatteredGlassPartIdx < lpData->muShatteredGlassPartsCount; ++luShatteredGlassPartIdx)
+        {
+        }
+
+        lpData->mpPartVolumeIDs = rw::RwPtrAddBasePtr(lpData->mpPartVolumeIDs, lBaseResource.GetMemoryResource());
     }
 
     // FixDown @ 0x8267E338. The inverse of FixUp: subtract the load-base delta
@@ -131,22 +143,22 @@ namespace BrnVehicle
     void GraphicsSpecResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
         GraphicsSpec* lpData = static_cast<GraphicsSpec*>(lpResource);
-        lpData->mpPartVolumeIDs -= CgsResource::GetLoadBase(lBaseResource);
+        lpData->mpPartVolumeIDs = rw::RwPtrSubtractBasePtr(lpData->mpPartVolumeIDs, lBaseResource.GetMemoryResource());
 
         // ARTIST 0x8267E35C-0x8267E38C checks the rigid-body count pointer,
         // reloads the transform table and reads the load base per part.
         for (u32 luPartIdx = 0; luPartIdx < lpData->muPartsCount; ++luPartIdx)
         {
             if (lpData->mpNumRigidBodiesForPart)
-                PointerFromU32<u32>(lpData->mppRigidBodyToSkinMatrixTransforms)[luPartIdx] -=
-                    CgsResource::GetLoadBase(lBaseResource);
+                lpData->mppRigidBodyToSkinMatrixTransforms[luPartIdx] = rw::RwPtrSubtractBasePtr(
+                    lpData->mppRigidBodyToSkinMatrixTransforms[luPartIdx], lBaseResource.GetMemoryResource());
         }
 
         // ARTIST 0x8267E390-0x8267E3DC reads the resource base for each field.
-        lpData->mppRigidBodyToSkinMatrixTransforms -= CgsResource::GetLoadBase(lBaseResource);
-        lpData->mpNumRigidBodiesForPart -= CgsResource::GetLoadBase(lBaseResource);
-        lpData->mpPartLocators -= CgsResource::GetLoadBase(lBaseResource);
-        lpData->mppPartModels -= CgsResource::GetLoadBase(lBaseResource);
-        lpData->mpShatteredGlassParts -= CgsResource::GetLoadBase(lBaseResource);
+        lpData->mppRigidBodyToSkinMatrixTransforms = rw::RwPtrSubtractBasePtr(lpData->mppRigidBodyToSkinMatrixTransforms, lBaseResource.GetMemoryResource());
+        lpData->mpNumRigidBodiesForPart = rw::RwPtrSubtractBasePtr(lpData->mpNumRigidBodiesForPart, lBaseResource.GetMemoryResource());
+        lpData->mpPartLocators = rw::RwPtrSubtractBasePtr(lpData->mpPartLocators, lBaseResource.GetMemoryResource());
+        lpData->mppPartModels = rw::RwPtrSubtractBasePtr(lpData->mppPartModels, lBaseResource.GetMemoryResource());
+        lpData->mpShatteredGlassParts = rw::RwPtrSubtractBasePtr(lpData->mpShatteredGlassParts, lBaseResource.GetMemoryResource());
     }
 }

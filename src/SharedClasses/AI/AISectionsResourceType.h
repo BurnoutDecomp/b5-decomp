@@ -104,6 +104,23 @@ struct AISection
     // then returns &mpaPortals[luPortalIndex] (Portal is a 20-byte struct).
     const Portal* GetPortal(u8 luPortalIndex) const;
 
+    // DWARF AISectionsData.h:311 / :314 (bodies :1109/:1110 and :1125/:1126), header-inline: ARTIST inlines both in
+    // AIDebugComponent::DrawAISectionEdge (0x8277F48C..0x8277F508). The packed corner's second word is the ground Z.
+    f32 GetCornerX(s32 liCornerIndex) const
+    {
+        CGS_ASSERT_AT(liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES, "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES",
+                      CGS_ARTIST_AISECTIONSDATA_H_FILE, 1109);
+
+        return mpaCorners[liCornerIndex].x;
+    }
+    f32 GetCornerZ(s32 liCornerIndex) const
+    {
+        CGS_ASSERT_AT(liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES, "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES",
+                      CGS_ARTIST_AISECTIONSDATA_H_FILE, 1125);
+
+        return mpaCorners[liCornerIndex].y;
+    }
+
     // Convex point-in-polygon test of (lfX, lfY) against the section's KI_AI_SECTION_EDGES
     // corner footprint (the world (x, z) ground plane). X360 @0x82677058.
     bool IsInside(f32 lfX, f32 lfY) const;
@@ -111,7 +128,7 @@ struct AISection
     // True if the 2D segment lStart->lEnd enters this section (either endpoint inside, or it
     // crosses a polygon edge with the query parameter in [0,1] and the edge parameter >= 0).
     // X360 @0x826772A8.
-    bool PassesThrough(Vector2 lStart, Vector2 lEnd) const;
+    bool PassesThrough(rw::math::vpu::Vector2 lStartPos, rw::math::vpu::Vector2 lEndPos) const;
 
     // ---- ADDITIVE (aiwave A6, 2026-09-03; DWARF AISectionsData.h:377 / :380) --------------
     // The two mx8Flags tests every inlined caller emits in the DWARF order IsShortcut,

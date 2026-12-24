@@ -93,8 +93,7 @@ struct Keyframe
     u8                        mPad138[0x8];   // 0x138
     LightingData              mLighting;      // 0x140  (0x84)
     u8                        mPad1C4[0xC];   // 0x1C4
-    CloudsData                mClouds;        // 0x1D0  (0x6C)
-    u8                        mPad23C[0x4];   // 0x23C
+    CloudsData                mClouds;        // 0x1D0  (0x70)
 };
 
 // The pad arithmetic above depends on the exact sizeof of each embedded sub-block;
@@ -103,7 +102,7 @@ CGS_STATIC_ASSERT((sizeof(BrnEffects::BloomData)    == 0x20), "BloomData size dr
 CGS_STATIC_ASSERT((sizeof(BrnEffects::VignetteData) == 0x50), "VignetteData size drift breaks Keyframe layout");
 CGS_STATIC_ASSERT((sizeof(ScatteringData)           == 0xA8), "ScatteringData size drift breaks Keyframe layout");
 CGS_STATIC_ASSERT((sizeof(LightingData)             == 0x84), "LightingData size drift breaks Keyframe layout");
-CGS_STATIC_ASSERT((sizeof(CloudsData)               == 0x6C), "CloudsData size drift breaks Keyframe layout");
+CGS_STATIC_ASSERT((sizeof(CloudsData)               == 0x70), "CloudsData size drift breaks Keyframe layout");
 CGS_STATIC_ASSERT((sizeof(Keyframe)                 == 0x240), "Keyframe serialised size must be 0x240");
 
 }

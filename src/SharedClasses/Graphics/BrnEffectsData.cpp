@@ -333,4 +333,26 @@ void TintData2d::SetToBlend(const TintData2d& lA, f32 lfWa,
         + lC.mv4Colour * lfWc + lD.mv4Colour * lfWd;
 }
 
+// ---- The text-field tables read by BrnWorld::EnvironmentSettings::ConsumeFieldValue<T>.
+// ARTIST 0x820A3AC8.
+const NamedField BloomData::kaNamedFields[3] =
+{
+    { "BloomLuminance",        E_NAMEDFIELDTYPE_FLOAT,         0x00 },
+    { "BloomThreshold",        E_NAMEDFIELDTYPE_FLOAT,         0x04 },
+    { "BloomColourMultiplier", E_NAMEDFIELDTYPE_COLOUR,        0x10 },
+};
+
+// ARTIST 0x820A3DE0.
+const NamedField VignetteData::kaNamedFields[8] =
+{
+    { "VignetteAngle",         E_NAMEDFIELDTYPE_FLOAT,         0x00 },
+    { "VignetteSharpness",     E_NAMEDFIELDTYPE_FLOAT,         0x04 },
+    { "VignetteAmountX",       E_NAMEDFIELDTYPE_VECTOR2_X,     0x10 },
+    { "VignetteAmountY",       E_NAMEDFIELDTYPE_VECTOR2_Y,     0x10 },
+    { "VignetteCentreX",       E_NAMEDFIELDTYPE_VECTOR2_X,     0x20 },
+    { "VignetteCentreY",       E_NAMEDFIELDTYPE_VECTOR2_Y,     0x20 },
+    { "VignetteOuterColour",   E_NAMEDFIELDTYPE_COLOUR,        0x40 },
+    { "VignetteInnerColour",   E_NAMEDFIELDTYPE_COLOUR,        0x30 },
+};
+
 } // namespace BrnEffects

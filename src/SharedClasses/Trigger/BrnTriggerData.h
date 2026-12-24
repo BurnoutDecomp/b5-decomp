@@ -10,6 +10,9 @@
 #include "SharedClasses/Trigger/BrnSpawnLocation.h"
 #include "SharedClasses/Trigger/BrnGenericRegion.h"   // complete GenericRegion (the inline GetGenericRegion indexes the 0x38 stride)
 #include "SharedClasses/Trigger/BrnLandmark.h"
+#include "SharedClasses/Trigger/BrnSignatureStunt.h"  // complete SignatureStunt (the inline GetSignatureStunt stride)
+#include "SharedClasses/Trigger/BrnBlackspot.h"      // complete Blackspot (the inline GetBlackspot stride)
+#include "SharedClasses/Trigger/BrnVFXBoxregion.h"   // complete VFXBoxRegion (the inline GetVFXBoxRegion stride)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -102,24 +105,31 @@ struct TriggerData
 
     // X360 0x82354820. &mpKillzones[liKillzoneIndex]. Body in the BrnTriggerData TU.
     const Killzone* GetKillzone(int liKillzoneIndex) const;
+          Killzone* GetKillzone(int liKillzoneIndex);
 
     // Remaining DWARF-attested accessors (declared-only; bodies in their own TUs / not yet
     // reconstructed). Kept so the one coherent struct matches the DWARF interface.
     const SignatureStunt*  GetSignatureStunt(int liIndex) const;
+          SignatureStunt*  GetSignatureStunt(int liIndex);
     int  GetSignatureStuntCount() const { return miSignatureStuntCount; }
     // Header-inline (body after the struct, below): &mpGenericRegions[liIndex] behind the range assert of
     // BrnTriggerData.h:495. Like every other &mp<Table>[i] accessor on this struct it has no standalone X360 symbol
     // (inlined at every call site -- GameStateModule::FindNearestJunkyardID @0x8236BAC8 and
     // WorldMap::GetInterestingPointNear @0x8221D2A0 walk it with the stride 0x38 that sizeof(GenericRegion) gives).
     const GenericRegion*   GetGenericRegion(int liIndex) const;
+          GenericRegion*   GetGenericRegion(int liIndex);
+          VFXBoxRegion*    GetVFXBoxRegion(int liIndex);
     int  GetGenericRegionCount() const { return miGenericRegionCount; }
     const Blackspot*       GetBlackspot(int liIndex) const;
+          Blackspot*       GetBlackspot(int liIndex);
     int  GetBlackspotCount() const { return miBlackspotCount; }
     const RoamingLocation* GetRoamingLocation(int liIndex) const;
+          RoamingLocation* GetRoamingLocation(int liIndex);
     int  GetRoamingLocationCount() const { return miRoamingLocationCount; }
     // RenderWorld @0x82364E10 carries the inlined bound assertion from BrnTriggerData.h:569.
     const RoamingLocation* GetRoamingLocationUnchecked(int liIndex) const { return &mpRoamingLocations[liIndex]; }
     const SpawnLocation*   GetSpawnLocation(int liIndex) const;
+          SpawnLocation*   GetSpawnLocation(int liIndex);
     int  GetSpawnLocationCount() const { return miSpawnLocationCount; }
     // RenderWorld @0x82364E10 carries the inlined bound assertion from BrnTriggerData.h:585.
     const SpawnLocation* GetSpawnLocationUnchecked(int liIndex) const { return &mpSpawnLocations[liIndex]; }
@@ -239,13 +249,70 @@ inline const RoamingLocation* TriggerData::GetRoamingLocation(int liIndex) const
 
 // BrnTriggerData.h:390, as inlined at ARTIST 0x823700BC..0x823700D0 (ProgressionManager::
 // ComputeLandmarkAISectionIndices; message and path read from 0x82021410 / 0x820027D8). DWARF
-// declares the const form (h:99) with no BrnTriggerData.cpp entry. The non-const overload (h:102)
-// stays in the .cpp: no ARTIST site shows its assert line.
+// declares the const form (h:99) with no BrnTriggerData.cpp entry.
 inline const Landmark* TriggerData::GetLandmark(int liIndex) const
 {
     CGS_ASSERT_AT(liIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount",
                   CGS_TRIGGER_DATA_ARTIST_FILE, 390);
     return &mpLandmarks[liIndex];
+}
+
+// The non-const table accessors (DWARF h:101-184). ARTIST expands each, with its own assert line, in the element walks of
+// TriggerData::FixDown (0x8267F800) and TriggerData::FixUp (0x8267FC08).
+inline Landmark* TriggerData::GetLandmark(int liIndex)
+{
+    CGS_ASSERT_AT(liIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 398);
+    return &mpLandmarks[liIndex];
+}
+
+inline SignatureStunt* TriggerData::GetSignatureStunt(int liIndex)
+{
+    CGS_ASSERT_AT(liIndex < miSignatureStuntCount, "liSignatureStuntIndex < miSignatureStuntCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 480);
+    return &mpSignatureStunts[liIndex];
+}
+
+inline GenericRegion* TriggerData::GetGenericRegion(int liIndex)
+{
+    CGS_ASSERT_AT(liIndex < miGenericRegionCount, "liGenericRegionIndex < miGenericRegionCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 503);
+    return &mpGenericRegions[liIndex];
+}
+
+inline VFXBoxRegion* TriggerData::GetVFXBoxRegion(int liIndex)
+{
+    CGS_ASSERT_AT(liIndex < miVFXBoxRegionCount, "liVFXBoxRegionIndex < miVFXBoxRegionCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 511);
+    return &mpVFXBoxRegions[liIndex];
+}
+
+inline Killzone* TriggerData::GetKillzone(int liIndex)
+{
+    CGS_ASSERT_AT(liIndex < miKillzoneCount, "liKillzoneIndex < miKillzoneCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 533);
+    return &mpKillzones[liIndex];
+}
+
+inline Blackspot* TriggerData::GetBlackspot(int liIndex)
+{
+    CGS_ASSERT_AT(liIndex < miBlackspotCount, "liBlackspotIndex < miBlackspotCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 555);
+    return &mpBlackspots[liIndex];
+}
+
+inline RoamingLocation* TriggerData::GetRoamingLocation(int liIndex)
+{
+    CGS_ASSERT_AT(liIndex < miRoamingLocationCount, "liRoamingLocationIndex < miRoamingLocationCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 577);
+    return &mpRoamingLocations[liIndex];
+}
+
+inline SpawnLocation* TriggerData::GetSpawnLocation(int liIndex)
+{
+    CGS_ASSERT_AT(liIndex < miSpawnLocationCount, "liSpawnLocationIndex < miSpawnLocationCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 593);
+    return &mpSpawnLocations[liIndex];
 }
 
 // BrnTriggerData.h:624 (DWARF :195 declares it; the unity CUs define it with no locals, so it is header-inline). ARTIST

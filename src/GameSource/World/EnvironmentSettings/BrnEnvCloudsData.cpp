@@ -1,4 +1,5 @@
 #include "BrnEnvCloudsData.h"
+#include "rw/math/vpu/vector3_operation.h"
 
 #include <string.h>
 
@@ -42,35 +43,55 @@ void CloudsData::Construct()
     mfDirectionAngle = kfDefDirectionAngle;
 }
 
-// ---------------------------------------------------------------------------
-// SetToBlend (4-way) @ 0x82675FC0
-//
-// Sets this keyframe to the weighted sum of four source keyframes:
-//     *this = lValueA0 * lfWeightA0 + lValueA1 * lfWeightA1
-//           + lValueB0 * lfWeightB0 + lValueB1 * lfWeightB1
-// applied element-wise across every float field of CloudsData (the two colour
-// arrays and every per-layer parameter, including mfDirectionAngle). The guest
-// blends the 0x40-byte colour block with a two-iteration SIMD unroll and the
-// trailing scalar pairs with paired FPU multiply-adds; the net effect is this
-// uniform element-wise weighted sum over the 0x00..0x68 float layout.
+// @ 0x82675FC0 (DWARF BrnEnvironmentData.cpp:1042, local i :1045): every per-layer member of the two layers, then the
+// direction angle.
 void CloudsData::SetToBlend( const CloudsData& lValueA0, float lfWeightA0,
                             const CloudsData& lValueA1, float lfWeightA1,
                             const CloudsData& lValueB0, float lfWeightB0,
                             const CloudsData& lValueB1, float lfWeightB1 )
 {
-    float*       lpfDst = reinterpret_cast<float*>( this );
-    const float* lpfA0  = reinterpret_cast<const float*>( &lValueA0 );
-    const float* lpfA1  = reinterpret_cast<const float*>( &lValueA1 );
-    const float* lpfB0  = reinterpret_cast<const float*>( &lValueB0 );
-    const float* lpfB1  = reinterpret_cast<const float*>( &lValueB1 );
-
-    // 0x6C bytes / 4 == 27 floats: colour arrays (0x00..0x3F) + parameter
-    // pairs (0x40..0x67) + mfDirectionAngle (0x68).
-    for ( int i = 0; i < 27; ++i )
+    for ( int i = 0; i < 2; ++i )
     {
-        lpfDst[i] = lpfA0[i] * lfWeightA0 + lpfA1[i] * lfWeightA1
-                  + lpfB0[i] * lfWeightB0 + lpfB1[i] * lfWeightB1;
+        mav3LayerLiteColour[i] = lValueA0.mav3LayerLiteColour[i] * lfWeightA0
+            + lValueA1.mav3LayerLiteColour[i] * lfWeightA1
+            + lValueB0.mav3LayerLiteColour[i] * lfWeightB0
+            + lValueB1.mav3LayerLiteColour[i] * lfWeightB1;
+
+        mav3LayerDarkColour[i] = lValueA0.mav3LayerDarkColour[i] * lfWeightA0
+            + lValueA1.mav3LayerDarkColour[i] * lfWeightA1
+            + lValueB0.mav3LayerDarkColour[i] * lfWeightB0
+            + lValueB1.mav3LayerDarkColour[i] * lfWeightB1;
+
+        mafLayerDensity[i] = lValueA0.mafLayerDensity[i] * lfWeightA0
+            + lValueA1.mafLayerDensity[i] * lfWeightA1
+            + lValueB0.mafLayerDensity[i] * lfWeightB0
+            + lValueB1.mafLayerDensity[i] * lfWeightB1;
+
+        mafLayerFeathering[i] = lValueA0.mafLayerFeathering[i] * lfWeightA0
+            + lValueA1.mafLayerFeathering[i] * lfWeightA1
+            + lValueB0.mafLayerFeathering[i] * lfWeightB0
+            + lValueB1.mafLayerFeathering[i] * lfWeightB1;
+
+        mafLayerOpacity[i] = lValueA0.mafLayerOpacity[i] * lfWeightA0
+            + lValueA1.mafLayerOpacity[i] * lfWeightA1
+            + lValueB0.mafLayerOpacity[i] * lfWeightB0
+            + lValueB1.mafLayerOpacity[i] * lfWeightB1;
+
+        mafLayerSpeed[i] = lValueA0.mafLayerSpeed[i] * lfWeightA0
+            + lValueA1.mafLayerSpeed[i] * lfWeightA1
+            + lValueB0.mafLayerSpeed[i] * lfWeightB0
+            + lValueB1.mafLayerSpeed[i] * lfWeightB1;
+
+        mafLayerScale[i] = lValueA0.mafLayerScale[i] * lfWeightA0
+            + lValueA1.mafLayerScale[i] * lfWeightA1
+            + lValueB0.mafLayerScale[i] * lfWeightB0
+            + lValueB1.mafLayerScale[i] * lfWeightB1;
     }
+
+    mfDirectionAngle = lValueA0.mfDirectionAngle * lfWeightA0
+        + lValueA1.mfDirectionAngle * lfWeightA1
+        + lValueB0.mfDirectionAngle * lfWeightB0
+        + lValueB1.mfDirectionAngle * lfWeightB1;
 }
 }
 }

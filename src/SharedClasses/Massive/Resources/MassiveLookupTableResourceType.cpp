@@ -32,8 +32,9 @@ namespace CgsResource
             static_cast<const BrnMassive::MassiveLookupTable*>(lpResource);
         const BrnMassive::MassiveLookupTableItem* liTableItems = lpMassiveLookupTable->GetItems();
         u32 luNumItems = lpMassiveLookupTable->GetNumItems();
-        u32 luSize = static_cast<u32>(reinterpret_cast<uintptr_t>(liTableItems + luNumItems) -   // byte extent, ARTIST 0x8267F1B0-0x8267F1C8
-            reinterpret_cast<uintptr_t>(lpResource));   // minus the resource base, same range
+        // ARTIST 0x8267F1B0-0x8267F1C8: the end of the item table less the resource base.
+        liTableItems += luNumItems;
+        u32 luSize = static_cast<u32>(reinterpret_cast<const u8*>(liTableItems) - static_cast<const u8*>(lpResource));
         return luSize;
     }
 
@@ -45,7 +46,7 @@ namespace CgsResource
     {
         // DecFIGS MassiveLookupTableResourceType.cpp:70 and :72 name luSize
         // and lResourceDescriptor. ARTIST 0x8267D824 supplies alignment 16.
-        const u32 luSize = CalculateSizeOfResource(lpResource);
+        u32 luSize = CalculateSizeOfResource(lpResource);
 
         ResourceDescriptor lResourceDescriptor(luSize, 16);
         return lResourceDescriptor;
@@ -67,7 +68,7 @@ namespace CgsResource
             static_cast<BrnMassive::MassiveLookupTable*>(const_cast<void*>(lpResource));
         BrnMassive::MassiveLookupTable* lpMassiveLookupTableOut =
             static_cast<BrnMassive::MassiveLookupTable*>(lrDest.GetMemoryResource());
-        const u32 luSize = CalculateSizeOfResource(lpResource);
+        u32 luSize = CalculateSizeOfResource(lpResource);
 
         // ARTIST 0x8267F1B0-0x8267F1C8 retains the end address across FixDown.
         // The XDK retains the count and item base separately for this source expression.

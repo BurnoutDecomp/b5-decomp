@@ -64,7 +64,7 @@ unsigned int* FindKeyframeInds( unsigned int* lruIndex1,
                                 float*        lpfWeight1,
                                 const float*  lafTimes,
                                 unsigned int  luCount,
-                                double        lfTime );
+                                float        lfTime );
 
 // @ 0x827B0580.
 //
@@ -100,6 +100,7 @@ void BuildTimeOfDay( char* lpcOut, float lfTimeSeconds );
 //   @ 0x82675EE8 ConsumeFieldValue(char*, FILE*) -- read one string token (sibling).
 bool ConsumeBlanks( FILE* lpFile );
 bool ConsumeEOL( FILE* lpFile );
+bool ConsumeFieldName( char* lacName, FILE* lpFile );   // DWARF BrnEnvironmentData.cpp:527
 bool ConsumeFieldValue( char* lpBuffer, FILE* lpFile );
 
 // @ 0x82675C60 -- read one float field value; false at EOF / immediate EOL.

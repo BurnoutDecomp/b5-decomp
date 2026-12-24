@@ -77,7 +77,7 @@ const u32 KU_VEHICLE_GRAPHICS_SPEC_VERSION = 3;
 // body-part model pointers.
 struct ShatteredGlassPart
 {
-    u32 mpModel;            // +0  load-relative CgsGraphics::Model*
+    CgsGraphics::Model* mpModel;   // +0  (DWARF :56)
     u32 muBodyPartIndex;    // +4  index into the mppPartModels table
     u32 muBodyPartType;     // +8  E_TAGPOINT_GLASS_* -- minus 16 it is the PANE INDEX, the
                             //     same subtraction RenderRaceCar @0x822D09D4 and the L2 glass
@@ -94,49 +94,39 @@ struct GraphicsSpec
     // ---- the serialised record (offsets probe-verified; see the banner) ----
     u32 muVersion;                              // +0   == KU_VEHICLE_GRAPHICS_SPEC_VERSION
     u32 muPartsCount;                           // +4   body-part count (24 on the Cavalry)
-    u32 mppPartModels;                          // +8   -> u32[muPartsCount] of Model*
+    CgsGraphics::Model** mppPartModels;         // +8   -> Model*[muPartsCount]
     u32 muShatteredGlassPartsCount;             // +12  NOT rebased (an inline count)
-    u32 mpShatteredGlassParts;                  // +16  -> ShatteredGlassPart[count]
-    u32 mpPartLocators;                         // +20  -> Matrix44Affine[muPartsCount]
-    u32 mpPartVolumeIDs;                        // +24  -> u8[muPartsCount]
-    u32 mpNumRigidBodiesForPart;                // +28  -> u8[muPartsCount]
-    u32 mppRigidBodyToSkinMatrixTransforms;     // +32  -> u32[muPartsCount] of Matrix44Affine*
+    ShatteredGlassPart* mpShatteredGlassParts;  // +16  -> ShatteredGlassPart[count]
+    rw::math::vpu::Matrix44Affine* mpPartLocators;   // +20  -> Matrix44Affine[muPartsCount]
+    u8* mpPartVolumeIDs;                        // +24  -> u8[muPartsCount]
+    u8* mpNumRigidBodiesForPart;                // +28  -> u8[muPartsCount]
+    rw::math::vpu::Matrix44Affine** mppRigidBodyToSkinMatrixTransforms;   // +32  -> Matrix44Affine*[muPartsCount]
 
-    // ---- typed accessors: widen the load-relative u32 slots on read --------
-    // Every one of these is the console's plain member read; the cast exists only
-    // because the slot is four bytes wide on a 64-bit host (see the banner).
-
-    static const void* Widen( u32 luSlot )
-    {
-        return reinterpret_cast< const void* >( static_cast< uintptr_t >( luSlot ) );
-    }
+    // ---- typed accessors ------------------------------------------------
 
     const CgsGraphics::Model* GetPartModel( u32 luPart ) const
     {
-        const u32* lpTable = static_cast< const u32* >( Widen( mppPartModels ) );
-        return ( lpTable != 0 )
-            ? static_cast< const CgsGraphics::Model* >( Widen( lpTable[luPart] ) )
-            : 0;
+        return ( mppPartModels != 0 ) ? mppPartModels[luPart] : 0;
     }
 
     const rw::math::vpu::Matrix44Affine* GetPartLocators() const
     {
-        return static_cast< const rw::math::vpu::Matrix44Affine* >( Widen( mpPartLocators ) );
+        return mpPartLocators;
     }
 
     const ShatteredGlassPart* GetShatteredGlassParts() const
     {
-        return static_cast< const ShatteredGlassPart* >( Widen( mpShatteredGlassParts ) );
+        return mpShatteredGlassParts;
     }
 
     const u8* GetPartVolumeIDs() const
     {
-        return static_cast< const u8* >( Widen( mpPartVolumeIDs ) );
+        return mpPartVolumeIDs;
     }
 
     const u8* GetNumRigidBodiesForPart() const
     {
-        return static_cast< const u8* >( Widen( mpNumRigidBodiesForPart ) );
+        return mpNumRigidBodiesForPart;
     }
 };
 
@@ -144,7 +134,7 @@ struct GraphicsSpec
 // record it belongs to (the record is laid out first so its offsets read in disc order).
 inline const CgsGraphics::Model* ShatteredGlassPart::GetModel() const
 {
-    return static_cast< const CgsGraphics::Model* >( GraphicsSpec::Widen( mpModel ) );
+    return mpModel;
 }
 
 // BrnWheel::GraphicsSpec is the wheel-side twin (DWARF: muVersion, mpWheelModel,

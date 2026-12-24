@@ -233,9 +233,9 @@ inline Vector4::Vector4(VecFloatRef<XSRC_INDEX> x, VecFloatRef<YSRC_INDEX> y,
 
 inline Vector4::Vector4(Vector3::InParam v3, VecFloatRefW::InParam w)
 {
-    // mV(v3.mV); then VectorPermuteConstant copies w lane W into lane W.
-    mV = v3.mV;
-    mV.v[VectorAxisW] = w.mV.v[VectorAxisW];
+    // mV(v3.mV); then VectorPermuteConstant copies w lane W into lane W: one vrlimi128, as the VecFloat form below (ARTIST
+    // ConsumeFieldValue<BloomData> 0x826793BC, mask 1, no rotate).
+    mV = __vrlimi(v3.mV, w.mV, (0x8 >> (VectorAxisW)), 0);
 }
 
 inline Vector4::Vector4(Vector3::InParam v3, VecFloatRefIndex::InParam w)

@@ -1,3 +1,5 @@
+// ARTIST reaches the AI section header through a nested include here, so its asserts carry this spelling (0x826770D4).
+#define CGS_ARTIST_AISECTIONSDATA_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\ai\\AISectionsData.h"
 #include "rw/core/base/rwptr/ptrnative.h"
 #include "rw/rwcore_structs.h"
 #include "SharedClasses/AI/AISectionsResourceType.h"   // BrnAI::AISection (mx8Flags @+23, mpaCorners @+8, KI_AI_SECTION_EDGES)
@@ -17,27 +19,9 @@
 // BrnAI::AISection::GetPortal     @0x8230F5D0
 // BrnAI::AISection::IsInside      @0x82677058
 // BrnAI::AISection::PassesThrough @0x826772A8
-//
-// IsInside / PassesThrough operate purely on the section's KI_AI_SECTION_EDGES-corner
-// convex polygon (mpaCorners @+8, 4 edges) in a single 2D plane. The X360 bodies are
-// VMX128 but every vector op is a splat of lane 0 -- i.e. scalar f32 maths done in
-// vector registers -- so they lower to the plain 2D predicates below. The polygon's two
-// coordinates are the Vector2 .x / .y lanes; the section uses the (x, z) ground plane
-// (corroborated by AISectionsData.cpp's grid, which buckets sections in world (X, Z)),
-// with the corners storing the two relevant axes packed as .x / .y.
 
 namespace BrnAI
 {
-    // PassesThrough parallel-edge cull threshold: FLT_EPSILON. The X360 loads it once
-    // (0x82677398/0x8267739C `lis/addi r27 = 0x820A36A0`), splats lane 0 of that 16-aligned
-    // block (0x82677430 `lvlx v0, r0, r27` ; 0x8267743C `vspltw v13, v0, 0`) and keeps an edge
-    // only when |cross| > eps (0x8267747C `vandc128` sign strip ; 0x82677480 `vcmpgtfp`).
-    // tools/re/x360rd.py 820A36A0 == 0x34000000 == 1.1920928955078125e-07 -- initialised .rdata,
-    // not a .bss dyn-init slot. (Until 2026-09-22 this was a FLT_MIN placeholder, so edges with
-    // |cross| in (1.2e-38, 1.19e-7] were intersected with a huge 1/cross instead of skipped --
-    // crash parity G07-D5.)
-    static const f32 KF_INTERSECTION_EPSILON = 1.1920928955078125e-07f;
-
     // DecFIGS AISectionsData.cpp:291/:340 declares the resource reference on FixUp
     // and the memory base on FixDown. ARTIST 0x8267D8C8 and 0x8267D978 guard
     // the portal and boundary arrays and always rebase the corner pointer.
@@ -133,133 +117,90 @@ namespace BrnAI
         return &mpaPortals[luPortalIndex];
     }
 
-    // 0x82677058 -- convex point-in-polygon test over the section's KI_AI_SECTION_EDGES
-    // corners (mpaCorners @+8). The test point is (lfX, lfY) (the two scalar float args;
-    // the second is the world-Z lane). The loop walks every edge prev->cur, starting with
-    // prev == corners[3] (asm seeds v127/v126 from mpaCorners+0x18 == corner[3], so the
-    // first edge is corner[3]->corner[0], the wrap-around edge), and forms the 2D cross
-    // product of the edge vector with the (point - prev) vector:
-    //
-    //   cross = (cur.x - prev.x) * (P.y - prev.y) - (cur.y - prev.y) * (P.x - prev.x)
-    //
-    // asm: v12 = (cur.x-prev.x)*(P.y-prev.y); v13 = (cur.y-prev.y)*(P.x-prev.x);
-    //      vcmpgtfp v12 > v13 -> break (return false) the moment any edge's cross is > 0.
-    // So the point is inside iff cross <= 0 for ALL four edges (consistent winding;
-    // strictly-positive cross means the point is on the outside half-plane of an edge).
-    // The per-iteration "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES" guard
-    // is the inlined GetCorner bounds-assert (fired twice per edge in the asm).
+    // @0x82677058 (DWARF AISectionsData.cpp:860): the point is inside when it is on the inner side of all four edges.
     bool AISection::IsInside(f32 lfX, f32 lfY) const
     {
-        f32 lfPrevX = mpaCorners[KI_AI_SECTION_EDGES - 1].x;
-        f32 lfPrevY = mpaCorners[KI_AI_SECTION_EDGES - 1].y;
+        VecFloat lvPX(lfX);
+        VecFloat lvPY(lfY);
+
+        VecFloat lfAX(GetCornerX(KI_AI_SECTION_EDGES - 1));
+        VecFloat lfAY(GetCornerZ(KI_AI_SECTION_EDGES - 1));
 
         for (s32 liCornerIndex = 0; liCornerIndex < KI_AI_SECTION_EDGES; ++liCornerIndex)
         {
-            CGS_ASSERT(liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES,
-                       "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES");
-            const f32 lfCurX = mpaCorners[liCornerIndex].x;
+            VecFloat lfBX(GetCornerX(liCornerIndex));
+            VecFloat lfBY(GetCornerZ(liCornerIndex));
 
-            CGS_ASSERT(liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES,
-                       "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES");
-            const f32 lfCurY = mpaCorners[liCornerIndex].y;
+            VecFloat lfEdgeX  = lfBX - lfAX;
+            VecFloat lfPointX = lvPX - lfAX;
+            VecFloat lfEdgeY  = lfBY - lfAY;
+            VecFloat lfPointY = lvPY - lfAY;
 
-            const f32 lfEdgeX  = lfCurX - lfPrevX;
-            const f32 lfEdgeY  = lfCurY - lfPrevY;
-            const f32 lfRelX   = lfX - lfPrevX;
-            const f32 lfRelY   = lfY - lfPrevY;
-
-            // cross = edge x (point - prev); > 0 => point on the outside half-plane.
-            if ((lfEdgeX * lfRelY) > (lfEdgeY * lfRelX))
+            if (lfEdgeX * lfPointY > lfEdgeY * lfPointX)
             {
                 return false;
             }
 
-            lfPrevX = lfCurX;
-            lfPrevY = lfCurY;
+            lfAX = lfBX;
+            lfAY = lfBY;
         }
 
         return true;
     }
 
-    // 0x826772A8 -- does the segment lStart->lEnd cross into this section?
-    //
-    // First: if either endpoint is already inside the section (IsInside on each), the
-    // segment trivially passes through, so return true immediately (asm calls IsInside
-    // twice up front and returns 1 on either hit).
-    //
-    // Otherwise walk the four polygon edges (prev->cur, seeded prev == corners[3]) and do a
-    // parametric segment-vs-edge intersection, the inlined form of
-    // BrnAI::Calc2DIntersectionEquationData (BrnAIUtils.cpp @0x82771800). With
-    //   dSx = lEnd.x - lStart.x   dSy = lEnd.y - lStart.y   (the query segment)
-    //   dEx = cur.x  - prev.x     dEy = cur.y  - prev.y     (the polygon edge)
-    //   cross = dEx*dSy - dEy*dSx                            (denominator)
-    // the segments are parallel when |cross| <= KF_INTERSECTION_EPSILON (skip that edge).
-    // Otherwise, with rPx = prev.x - lStart.x, rPy = prev.y - lStart.y:
-    //   t = (rPy*dSx - rPx*dSy) / cross   (parameter along the query segment)
-    //   u = (rPy*dEx - rPx*dEy) / cross   (parameter along the polygon edge)
-    // The asm requires t in [0,1] AND u >= 0 (u is only lower-bounded -- a ray test on the
-    // edge side: the two t-checks are 0>t and t>1, the u-check is only 0>u). The first edge
-    // that satisfies this means the segment crosses the section boundary -> return true. If
-    // no edge intersects, return false.
-    //
-    // The X360 computes 1/cross with vrefp + one Newton-Raphson step (vnmsubfp/vmaddfp);
-    // that is the hardware reciprocal-estimate refinement and lowers to an exact divide.
-    bool AISection::PassesThrough(Vector2 lStart, Vector2 lEnd) const
+    // @0x826772A8 (DWARF AISectionsData.cpp:912): true when either end of the segment is inside, or when the segment C-D
+    // meets an edge A-B: R is the parameter along the edge, S the one along the segment. ARTIST tests R in [0, 1] and
+    // only S >= 0 (0x826774D4 / 0x826774EC / 0x8267752C).
+    bool AISection::PassesThrough(rw::math::vpu::Vector2 lStartPos, rw::math::vpu::Vector2 lEndPos) const
     {
-        if (IsInside(lStart.x, lStart.y))
+        if (IsInside(lStartPos.GetX(), lStartPos.GetY()))
         {
             return true;
         }
-        if (IsInside(lEnd.x, lEnd.y))
+        if (IsInside(lEndPos.GetX(), lEndPos.GetY()))
         {
             return true;
         }
 
-        const f32 lfDSx = lEnd.x - lStart.x;
-        const f32 lfDSy = lEnd.y - lStart.y;
+        VecFloat lfCX = lStartPos.GetX();
+        VecFloat lfCY = lStartPos.GetY();
 
-        f32 lfPrevX = mpaCorners[KI_AI_SECTION_EDGES - 1].x;
-        f32 lfPrevY = mpaCorners[KI_AI_SECTION_EDGES - 1].y;
+        VecFloat lfDX = lEndPos.GetX();
+        VecFloat lfDY = lEndPos.GetY();
+
+        VecFloat lfAX(GetCornerX(KI_AI_SECTION_EDGES - 1));
+        VecFloat lfAY(GetCornerZ(KI_AI_SECTION_EDGES - 1));
+
+        VecFloat lfBX;
+        VecFloat lfBY;
+
+        VecFloat lfR;
+        VecFloat lfS;
 
         for (s32 liCornerIndex = 0; liCornerIndex < KI_AI_SECTION_EDGES; ++liCornerIndex)
         {
-            CGS_ASSERT(liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES,
-                       "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES");
-            const f32 lfCurX = mpaCorners[liCornerIndex].x;
+            lfBX = GetCornerX(liCornerIndex);
+            lfBY = GetCornerZ(liCornerIndex);
 
-            CGS_ASSERT(liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES,
-                       "liCornerIndex >= 0 && liCornerIndex < KI_AI_SECTION_EDGES");
-            const f32 lfCurY = mpaCorners[liCornerIndex].y;
+            const VecFloat lfDenominator = (lfBX - lfAX) * (lfDY - lfCY) - (lfBY - lfAY) * (lfDX - lfCX);
 
-            const f32 lfEdgeX = lfCurX - lfPrevX;
-            const f32 lfEdgeY = lfCurY - lfPrevY;
-
-            // Denominator: edge x segment. Parallel (|cross| <= epsilon) edges are skipped.
-            const f32 lfCross    = (lfEdgeX * lfDSy) - (lfEdgeY * lfDSx);
-            const f32 lfAbsCross = (lfCross < 0.0f) ? -lfCross : lfCross;
-
-            if (lfAbsCross > KF_INTERSECTION_EPSILON)
+            if (!rw::math::vpu::IsZero(lfDenominator))
             {
-                const f32 lfInv = 1.0f / lfCross;
+                lfR = ((lfAY - lfCY) * (lfDX - lfCX) - (lfAX - lfCX) * (lfDY - lfCY)) / lfDenominator;
 
-                const f32 lfRPx = lfPrevX - lStart.x;
-                const f32 lfRPy = lfPrevY - lStart.y;
-
-                // Parameter along the query segment; must lie within the segment [0,1].
-                const f32 lfT = ((lfRPy * lfDSx) - (lfRPx * lfDSy)) * lfInv;
-                if (lfT >= 0.0f && lfT <= 1.0f)
+                if (!(lfR < rw::math::vpu::GetVecFloat_Zero()) && !(lfR > rw::math::vpu::GetVecFloat_One()))
                 {
-                    // Parameter along the polygon edge; only the >= 0 side is required.
-                    const f32 lfU = ((lfRPy * lfEdgeX) - (lfRPx * lfEdgeY)) * lfInv;
-                    if (lfU >= 0.0f)
+                    lfS = ((lfAY - lfCY) * (lfBX - lfAX) - (lfAX - lfCX) * (lfBY - lfAY)) / lfDenominator;
+
+                    if (!(lfS < rw::math::vpu::GetVecFloat_Zero()))
                     {
                         return true;
                     }
                 }
             }
 
-            lfPrevX = lfCurX;
-            lfPrevY = lfCurY;
+            lfAX = lfBX;
+            lfAY = lfBY;
         }
 
         return false;

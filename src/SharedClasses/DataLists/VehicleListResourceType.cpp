@@ -2,7 +2,7 @@
 #include "SharedClasses/DataLists/VehicleList.h"        // BrnResource::VehicleListResource (single home)
 #include "SharedClasses/DataLists/VehicleListEntry.h"   // BrnResource::VehicleListEntry (single home)
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
+#include "rw/core/base/rwptr/ptrnative.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnResource::VehicleListResourceType::FixDown                         @ 0x8267DF10
@@ -15,19 +15,18 @@
 
 namespace BrnResource
 {
-    template <typename T>
-    static T* PointerFromU32(u32 luAddress)
-    {
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(luAddress));
-    }
-
     // VehicleListEntry (incl. its embedded BaseCollisionGenerator keys) lives in the shared
     // SharedClasses/DataLists/VehicleListEntry.h home; VehicleListResource lives in
     // SharedClasses/DataLists/VehicleList.h (both included above). This TU used to carry a
     // file-local re-declaration of VehicleListResource -- exactly the local-re-declaration
     // fork this project has been bitten by before -- so it now includes the one home instead.
 
-    void VehicleListEntry::FixUp()
+    // DWARF VehicleListEntry.cpp:139: nothing on the console.
+    void VehicleListEntry::FixDown(void* lpBase)
+    {
+    }
+
+    void VehicleListEntry::FixUp(void* lpBase)
     {
         mExhaustEntityKey.Destruct();
         mEngineEntityKey.Destruct();
@@ -62,23 +61,31 @@ namespace BrnResource
     VehicleListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
         const VehicleListResource* lpListResource = static_cast<const VehicleListResource*>(lpResource);
-        const u32 luSize = KU_VEHICLE_LIST_ENTRY_SIZE * lpListResource->GetNumVehicles()
+        const u32 luSize = KU_VEHICLE_LIST_ENTRY_SIZE * lpListResource->muNumVehicles
             + KU_VEHICLE_LIST_HEADER_SIZE;
         return CgsResource::ResourceDescriptor(luSize, 16);
     }
 
     void VehicleListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<VehicleListResource*>(lpResource)->muEntriesOffset -=
-            CgsResource::GetLoadBase(lrResource);
+        VehicleListResource* lpListResource = static_cast<VehicleListResource*>(lpResource);
+
+        for (u32 liIndex = 0; liIndex < lpListResource->muNumVehicles; ++liIndex)
+        {
+            lpListResource->mpEntries[liIndex].FixDown(lrResource.GetMemoryResource());
+        }
+
+        lpListResource->mpEntries = rw::RwPtrSubtractBasePtr(lpListResource->mpEntries, lrResource.GetMemoryResource());
     }
 
     void VehicleListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
         VehicleListResource* lpListResource = static_cast<VehicleListResource*>(lpResource);
-        lpListResource->muEntriesOffset += CgsResource::GetLoadBase(lrResource);
+        lpListResource->mpEntries = rw::RwPtrAddBasePtr(lpListResource->mpEntries, lrResource.GetMemoryResource());
 
-        for (u32 liIndex = 0; liIndex < lpListResource->GetNumVehicles(); ++liIndex)
-            PointerFromU32<VehicleListEntry>(lpListResource->muEntriesOffset)[liIndex].FixUp();
+        for (u32 liIndex = 0; liIndex < lpListResource->muNumVehicles; ++liIndex)
+        {
+            lpListResource->mpEntries[liIndex].FixUp(lrResource.GetMemoryResource());
+        }
     }
 }

@@ -7,7 +7,7 @@ namespace CgsResource
 {
 // Resource-type handler for a serialised PlayerCarColours payload (registry id
 // 0x1001E / 65566): a BrnWorld::GlobalColourPalette == 4 x PlayerCarColourPalette,
-// each { u32 muPaintColours; u32 muPearlColours; s32 miNumColours; } == 12 bytes.
+// each { Vector4* mpPaintColours; Vector4* mpPearlColours; s32 miNumColours; } == 12 bytes.
 // Derives from CgsResource::Type. FixUp/FixDown rebase the two 32-bit colour-array
 // columns of every palette entry; Serialise copies the payload to the destination
 // resource and rebases the columns in place. Base/signatures recovered from the
@@ -27,6 +27,9 @@ public:
     ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
     void               FixUp(void* lpResource, const rw::Resource& lrResource) const ;
     void               FixDown(void* lpResource, const rw::Resource& lrResource) const ;
+
+private:
+    uint32_t           CalculateSizeOfResource(const void* lpResource) const;   // DWARF cpp:136
 };
 }
 

@@ -1,40 +1,22 @@
 #include "SharedClasses/Graphics/PlayerCarColoursResourceType.h"
 #include "SharedClasses/Graphics/BrnGlobalColourPalette.h"   // BrnWorld::GlobalColourPalette (single home)
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"  // CgsResource::GetLoadBase
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "types.hpp"
 
 #include <cstring>   // memcpy
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
-//   CgsResource::PlayerCarColoursResourceType::FixDown                           @ 0x8267E090
-//   CgsResource::PlayerCarColoursResourceType::FixUp                             @ 0x8267E058
-//   CgsResource::PlayerCarColoursResourceType::Serialise                         @ 0x8267DF80
 //   CgsResource::PlayerCarColoursResourceType::GetSerialisedResourceDescriptor   @ 0x8267C568
+//   CgsResource::PlayerCarColoursResourceType::Serialise                         @ 0x8267DF80
+//   CgsResource::PlayerCarColoursResourceType::FixUp                             @ 0x8267E058
+//   CgsResource::PlayerCarColoursResourceType::FixDown                           @ 0x8267E090
 //
-// The serialised payload is a BrnWorld::GlobalColourPalette: four
-// PlayerCarColourPalette entries (single home: BrnGlobalColourPalette.h), each 12 bytes:
-//   +0 Vector4* mpPaintColours   (serialised 32-bit colour-array column)
-//   +4 Vector4* mpPearlColours   (serialised 32-bit colour-array column)
-//   +8 s32 miNumColours
-// FixUp/FixDown walk the four entries (stride 12 == 3 dwords) and rebase the two
-// colour-array columns (+0, +4) by the load-base delta read from the rw::Resource
-// arg (rw::Resource::m_baseResources[0]). The columns are adjusted unconditionally
-// (no null guard) to match the X360 exactly.
-//
-// [x64] Every address here is a 32-BIT SERIALISED SLOT, not a host pointer -- see the
-// two-proof banner in BrnGlobalColourPalette.h. The delta is taken through the shared
-// CgsResource::GetLoadBase() (the low 32 bits of m_baseResources[0]), which is what the
-// VehicleList/WheelList handlers already use; the GameData roots are carved below 4 GB
-// (BrnGame.log line 3). This TU previously spelled those truncations as
-// `reinterpret_cast<u32>(pointer)`, which does not compile for x64 -- that, and nothing
-// else, is why the type was never registered and why the palette never loaded.
+// The serialised payload is a BrnWorld::GlobalColourPalette followed by its colour arrays; the palette's own FixUp /
+// FixDown (PlayerCarColours.cpp) rebase the two columns of its four entries. Names and call order: DWARF
+// PlayerCarColoursResourceType.cpp:41-149.
 
 namespace CgsResource
 {
-    static const u32 KU_NUM_PALETTES         = 4;   // BrnWorld::E_NUM_PALETTES
-    static const u32 KU_PALETTE_STRIDE_DWORD = 3;   // sizeof(PlayerCarColourPalette)/4
-
     // The registry id of a serialised PlayerCarColours payload.
     //
     // FLAG: the X360's own GetTypeID body is NOT in the .ida-exports set for this class
@@ -52,20 +34,18 @@ namespace CgsResource
         return KU_PLAYER_CAR_COLOURS_RESOURCE_TYPE_ID;
     }
 
-    // GetSerialisedResourceDescriptor @ 0x8267C568 (store-for-store). Builds the five-entry
-    // serialised descriptor:
-    //   entry0 = { size = 16 * (*(res+0x2C)) + (*(res+0x28)) - res, align = 16 }
-    //   entry1..4 = { size = 0, align = 1 }
-    // The size is the byte span from the resource base to the end of the colour payload: the
-    // LAST palette entry's pearl-colour column (+0x28) and colour count (+0x2C) give
-    // end = pearl + 16*count, and (end - res) is the total serialised size. The X360 writes
-    // all five alignments (1) and four trailing sizes (0) first, then one 64-bit store of
-    // {size, align=16} overwrites entry0 -- so the rest are {0,1}.
-    //
-    // MEASURED against the shipped payload: word[0x28] == 0x9B0, word[0x2C] == 2, so
-    // 16*2 + 0x9B0 == 2512 == the bundle entry's recorded size, to the byte. That is the
-    // same arithmetic reproduced below, and it is what pins +0x28/+0x2C to palette[3] --
-    // i.e. what pins the 12-byte stride from this function alone.
+    // DWARF cpp:136. The colour arrays end the resource: its extent is the end of the last palette's pearl column.
+    uint32_t PlayerCarColoursResourceType::CalculateSizeOfResource(const void* lpResource) const
+    {
+        const BrnWorld::GlobalColourPalette* lpGlobalColourPalette = static_cast<const BrnWorld::GlobalColourPalette*>(lpResource);
+        const BrnWorld::PlayerCarColourPalette* lpPalette = &lpGlobalColourPalette->maPalettes[BrnWorld::E_NUM_PALETTES - 1];
+        Vector4* lpColours = lpPalette->mpPearlColours + lpPalette->miNumColours;
+
+        uint32_t luSize = static_cast<uint32_t>(reinterpret_cast<const u8*>(lpColours) - static_cast<const u8*>(lpResource));
+        return luSize;
+    }
+
+    // DWARF cpp:67.
     ResourceDescriptor PlayerCarColoursResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
         // ARTIST 0x8267C56C and 0x8267C57C read the final palette's pearl column and count.
@@ -77,87 +57,35 @@ namespace CgsResource
         return lResourceDescriptor;
     }
 
-    // FixDown: subtract the delta from both columns of each palette entry. @ 0x8267E090
-    void PlayerCarColoursResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF cpp:119.
+    void PlayerCarColoursResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        const u32 luDelta = GetLoadBase(lrResource);
-        u32* lpEntry = reinterpret_cast<u32*>(lpResource);
-        for (u32 lu = 0; lu < KU_NUM_PALETTES; ++lu)
-        {
-            lpEntry[0] -= luDelta;   // muPaintColours
-            lpEntry[1] -= luDelta;   // muPearlColours
-            lpEntry += KU_PALETTE_STRIDE_DWORD;
-        }
+        BrnWorld::GlobalColourPalette* lpGlobalColourPalette = static_cast<BrnWorld::GlobalColourPalette*>(lpResource);
+        lpGlobalColourPalette->FixDown(lBaseResource.GetMemoryResource());
     }
 
-    // FixUp: add the delta to both columns of each palette entry. @ 0x8267E058
-    void PlayerCarColoursResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF cpp:101.
+    void PlayerCarColoursResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        const u32 luDelta = GetLoadBase(lrResource);
-        u32* lpEntry = reinterpret_cast<u32*>(lpResource);
-        for (u32 lu = 0; lu < KU_NUM_PALETTES; ++lu)
-        {
-            lpEntry[0] += luDelta;   // muPaintColours
-            lpEntry[1] += luDelta;   // muPearlColours
-            lpEntry += KU_PALETTE_STRIDE_DWORD;
-        }
+        BrnWorld::GlobalColourPalette* lpGlobalColourPalette = static_cast<BrnWorld::GlobalColourPalette*>(lpResource);
+        lpGlobalColourPalette->FixUp(lBaseResource.GetMemoryResource());
     }
 
-    // Serialise: copy the source palette into the destination resource buffer, then
-    // rebase the two colour columns of every entry. The X360 (@ 0x8267DF80):
-    //   * computes the copy size from the source header words at +0x28 and +0x2C
-    //     (size = 16 * src[0x2C/4] + src[0x28/4] - src) -- the full palette payload,
-    //   * FixDowns the SOURCE in place by its own base address (src),
-    //   * memcpy's the payload to the destination base (rw::Resource::m_baseResources[0]),
-    //   * FixUps the DESTINATION by the destination base address,
-    //   * FixUps the SOURCE back to its loaded form (restores the in-place edit).
-    // The trailing ResourceDescriptor& arg is unused (Hex-Rays drops it).
-    void* PlayerCarColoursResourceType::Serialise(const void* lpResource, const rw::Resource& lrDest,
-                                                  const ResourceDescriptor& /*lrDescriptor*/) const
+    // DWARF cpp:41. The input is turned back into offsets for the copy, then restored.
+    void* PlayerCarColoursResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
+                                                  const ResourceDescriptor& /*lSerialisedResourceDescriptor*/) const
     {
-        const u32* lpSrc  = reinterpret_cast<const u32*>(lpResource);
-        const u32  luSrc  = static_cast<u32>(reinterpret_cast<uintptr_t>(lpResource));
-        void*      lpDst  = lrDest.m_baseResources[0];
-        const u32  luDst  = static_cast<u32>(reinterpret_cast<uintptr_t>(lpDst));
+        BrnWorld::GlobalColourPalette* lpGlobalColourPaletteIn =
+            static_cast<BrnWorld::GlobalColourPalette*>(const_cast<void*>(lpResource));
+        BrnWorld::GlobalColourPalette* lpGlobalColourPaletteOut =
+            static_cast<BrnWorld::GlobalColourPalette*>(lSerialisedResource.GetMemoryResource());
+        uint32_t luSize = CalculateSizeOfResource(lpResource);
 
-        // Copy size from the LAST palette entry's pearl column + count (+0x28, +0x2C).
-        const u32 luSize = 16u * lpSrc[0x2C / 4] + lpSrc[0x28 / 4] - luSrc;
+        lpGlobalColourPaletteIn->FixDown(lpGlobalColourPaletteIn);
+        std::memcpy(lpGlobalColourPaletteOut, lpGlobalColourPaletteIn, luSize);
+        lpGlobalColourPaletteOut->FixUp(lSerialisedResource.GetMemoryResource());
+        lpGlobalColourPaletteIn->FixUp(lpGlobalColourPaletteIn);
 
-        // FixDown the source in place by its own base address.
-        {
-            u32* lpEntry = const_cast<u32*>(lpSrc);
-            for (u32 lu = 0; lu < KU_NUM_PALETTES; ++lu)
-            {
-                lpEntry[0] -= luSrc;
-                lpEntry[1] -= luSrc;
-                lpEntry += KU_PALETTE_STRIDE_DWORD;
-            }
-        }
-
-        std::memcpy(lpDst, lpResource, luSize);
-
-        // FixUp the destination by the destination base address.
-        {
-            u32* lpEntry = reinterpret_cast<u32*>(lpDst);
-            for (u32 lu = 0; lu < KU_NUM_PALETTES; ++lu)
-            {
-                lpEntry[0] += luDst;
-                lpEntry[1] += luDst;
-                lpEntry += KU_PALETTE_STRIDE_DWORD;
-            }
-        }
-
-        // FixUp the source back to its loaded form.
-        {
-            u32* lpEntry = const_cast<u32*>(lpSrc);
-            for (u32 lu = 0; lu < KU_NUM_PALETTES; ++lu)
-            {
-                lpEntry[0] += luSrc;
-                lpEntry[1] += luSrc;
-                lpEntry += KU_PALETTE_STRIDE_DWORD;
-            }
-        }
-
-        return lpDst;
+        return lSerialisedResource.GetMemoryResource();
     }
 }

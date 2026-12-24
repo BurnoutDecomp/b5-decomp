@@ -73,6 +73,7 @@ struct EventRacerPersonality;
 
 struct ProgressionData
 {
+    static const uint32_t KU_VERSION_NUMBER = 43;   // DWARF :244; ARTIST 0x8267F350
     friend struct ProgressionDebugComponent;   // the progression debug HUD walks the car opponent sets
     // ---- Accessors reconstructed by this TU (X360 standalone symbols) ----------------------
 
@@ -187,10 +188,10 @@ struct ProgressionData
     }
 
     // ---- Other X360-attested methods this header owns (bodies are separate TUs) ------------
-    // FixUp/FixDown keep the int-delta contract the committed ProgressionResourceType.cpp uses
-    // (X360-authoritative over the PS3 DWARF's `void FixUp(MemoryResource)`).
-    int FixUp(int liDelta);
-    int FixDown(int liDelta);
+    // lpBase is the resource's load base (ProgressionResourceType::FixUp 0x8267F490 passes the word at +0 of the
+    // rw::Resource); both return nothing (0x8267F220 leaves r3 alone, PS3 symbol ProgressionData::FixDown(void*)).
+    void FixUp(void* lpBase);
+    void FixDown(void* lpBase);
 
     // ---- [progression wave: medals] ---------------------------------------------------------
     // Three accessors the licence/rank-up chain needs. All INLINE ON PURPOSE: the X360 emits no

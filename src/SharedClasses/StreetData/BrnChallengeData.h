@@ -55,8 +55,7 @@ namespace BrnStreetData
         void Construct();
         void SetScore( ScoreType leScoreType, int32_t liScore );
 
-        // Endian fix-up shims (declared-only; bodies land with a caller TU). Any required
-        // rw::EndianSwap body must be reconstructed from ARTIST.
+        // Header-inline (below): the per-score swaps are empty on the console.
         void FixUp();
         void FixDown();
     };
@@ -80,6 +79,8 @@ namespace BrnStreetData
         int32_t GetScore( ScoreType leScoreType ) const;
         void    SetScore( ScoreType leScoreType, int32_t liScore );
         void    Copy( const ChallengeData* lpSource );
+        void    FixDown();   // :167
+        void    FixUp();     // :170
 
         // BrnChallengeData.h:144 (DWARF) -- 0x82325F08. Reports whether mValidScores carries a
         // recorded score. Passing E_SCORE_TYPE_COUNT is the X360 "any score?" probe: it returns
@@ -148,6 +149,37 @@ namespace BrnStreetData
         // have no ChallengeData in hand -- like UpdateRoadRule -- spell it as the console does.
         static int32_t CompareScores( ScoreType leScoreType, int32_t liScore0, int32_t liScore1 );
     };
+
+    // DWARF BrnChallengeData.h:608 / :619 (liScoreIndex). The walks over maScores are empty on the console; the PS3 build of
+    // StreetData::FixDown / FixUp still counts them (:610, :621).
+    inline void ScoreList::FixDown()
+    {
+        for ( int32_t liScoreIndex = 0; liScoreIndex < E_SCORE_TYPE_COUNT; ++liScoreIndex )
+        {
+        }
+    }
+
+    inline void ScoreList::FixUp()
+    {
+        for ( int32_t liScoreIndex = 0; liScoreIndex < E_SCORE_TYPE_COUNT; ++liScoreIndex )
+        {
+        }
+    }
+
+    inline void ChallengeData::FixDown()
+    {
+        mScoreList.FixDown();
+    }
+
+    // PS3 :449 / :450 and ARTIST 0x8267F084-0x8267F09C: valid bits cleared, dirty bits cleared, then every score valid. All
+    // three stores go through one load of the entry's address.
+    inline void ChallengeData::FixUp()
+    {
+        mScoreList.FixUp();
+        mValidScores.UnSetAll();
+        mDirty.UnSetAll();
+        mValidScores.SetAll();
+    }
 
     // DWARF BrnChallengeData.h:164: a header inline in the original (the network unities list it
     // as an instance). ARTIST keeps an out-of-line copy (0x8231B8C8, 8 callers) and inlines it,

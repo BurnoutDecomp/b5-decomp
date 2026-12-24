@@ -17,6 +17,8 @@
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"
 #include "rw/math/fpu/constants.h"
+#include <xtl.h>
+#include <xboxmath.h>   // XMMatrixRotationX / XMMatrixRotationY
 
 namespace rw
 {
@@ -58,28 +60,17 @@ namespace vpu
     // matrix33_operation_platform_inline.h:203 (DWARF)
     __forceinline Matrix33 Matrix33FromXRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (LegacySrc matrix33_operation_platform_inline.h: `inline __attribute__ ((always_inline))`)
     {
-        VecFloat s, c;
-        SinCos(angle, s, c);
-        const VecFloat zero(0.0f);
-        const VecFloat one(1.0f);
-        return Matrix33(
-            one, zero, zero,
-            zero, c, s,
-            zero, -s, c
-            );
+        // The Xenon form: XDK XMMatrixRotationX (ARTIST 0x822034B0), whose first three rows are the result
+        // (ComputeKeyLightDirection 0x82678B48).
+        return reinterpret_cast<const Matrix33&>(static_cast<const XMMATRIX&>(XMMatrixRotationX(static_cast<float>(angle))));
     }
 
     // matrix33_operation_platform_inline.h:216 (DWARF)
     __forceinline Matrix33 Matrix33FromYRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (LegacySrc matrix33_operation_platform_inline.h: `inline __attribute__ ((always_inline))`)
     {
-        VecFloat s, c;
-        SinCos(angle, s, c);
-        const VecFloat zero(0.0f);
-        const VecFloat one(1.0f);
-        return Matrix33(
-            c, zero, -s,
-            zero, one, zero,
-            s, zero, c);
+        // The Xenon form: XDK XMMatrixRotationY (ARTIST 0x82203560), whose first three rows are the result
+        // (ComputeKeyLightDirection 0x82678BC0).
+        return reinterpret_cast<const Matrix33&>(static_cast<const XMMATRIX&>(XMMatrixRotationY(static_cast<float>(angle))));
     }
 
     __forceinline Matrix33 Matrix33FromZRotationAngle(VecFloat::InParam angle)   // always_inline in the SDK (LegacySrc matrix33_operation_platform_inline.h: `inline __attribute__ ((always_inline))`)

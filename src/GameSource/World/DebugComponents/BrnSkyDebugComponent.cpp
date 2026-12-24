@@ -314,14 +314,8 @@ void DebugComponent::DebugToManager()
     lrClouds.mafLayerFeathering[1] = mafCloudLayerFeathering[1];
     lrClouds.mafLayerOpacity[0] = mafCloudLayerOpacity[0];
     lrClouds.mafLayerOpacity[1] = mafCloudLayerOpacity[1];
-    lrClouds.mav3LayerDarkColour[0][0] = mfCloudLayerDarkColourR;
-    lrClouds.mav3LayerDarkColour[0][1] = mfCloudLayerDarkColourG;
-    lrClouds.mav3LayerDarkColour[0][2] = mfCloudLayerDarkColourB;
-    lrClouds.mav3LayerDarkColour[0][3] = 0.0f;
-    lrClouds.mav3LayerLiteColour[0][0] = mfCloudLayerLiteColourR;
-    lrClouds.mav3LayerLiteColour[0][1] = mfCloudLayerLiteColourG;
-    lrClouds.mav3LayerLiteColour[0][2] = mfCloudLayerLiteColourB;
-    lrClouds.mav3LayerLiteColour[0][3] = 0.0f;
+    lrClouds.mav3LayerDarkColour[0].Set(mfCloudLayerDarkColourR, mfCloudLayerDarkColourG, mfCloudLayerDarkColourB);
+    lrClouds.mav3LayerLiteColour[0].Set(mfCloudLayerLiteColourR, mfCloudLayerLiteColourG, mfCloudLayerLiteColourB);
 
     lrManager.mfSunTiltAtHorizon = mfSunTiltAtHorizon;
     lrManager.mfSunTiltAtMidday = mfSunTiltAtMidday;
@@ -415,12 +409,12 @@ void DebugComponent::ManagerToDebug()
     mafCloudLayerFeathering[1] = mpEnvironmentManager->mClouds.mafLayerFeathering[1];
     mafCloudLayerOpacity[0] = mpEnvironmentManager->mClouds.mafLayerOpacity[0];
     mafCloudLayerOpacity[1] = mpEnvironmentManager->mClouds.mafLayerOpacity[1];
-    mfCloudLayerDarkColourR = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0][0];
-    mfCloudLayerDarkColourG = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0][1];
-    mfCloudLayerDarkColourB = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0][2];
-    mfCloudLayerLiteColourR = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0][0];
-    mfCloudLayerLiteColourG = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0][1];
-    mfCloudLayerLiteColourB = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0][2];
+    mfCloudLayerDarkColourR = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].GetX();
+    mfCloudLayerDarkColourG = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].GetY();
+    mfCloudLayerDarkColourB = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].GetZ();
+    mfCloudLayerLiteColourR = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].GetX();
+    mfCloudLayerLiteColourG = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].GetY();
+    mfCloudLayerLiteColourB = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].GetZ();
 
     mfSunTiltAtHorizon = mpEnvironmentManager->mfSunTiltAtHorizon;
     mfSunTiltAtMidday = mpEnvironmentManager->mfSunTiltAtMidday;

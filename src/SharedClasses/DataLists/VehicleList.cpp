@@ -28,30 +28,17 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"  // ResourceHandle by value
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"                         // CgsIDCompress
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"            // CGS_FAIL_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"           // CGS_ASSERT_STREAM_AT
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"             // gpDebugPrint / gxMessageFilterFlags
+#include "GameShared/GameClasses/System/CgsHardwareSku.h"              // HardwareSku::GetSku
 #undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
+// ARTIST 0x820A7ED0.
+#define CGS_ARTIST_VEHICLELIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/DataLists/VehicleList.cpp"
+
 namespace BrnResource
 {
 
-namespace
-{
-    // The serialised entry stride the X360 multiplies by (`mulli r11,r11,0xF0`).
-    const u32 KU_VEHICLE_LIST_ENTRY_STRIDE = 240;
-
-    const u32 KU_SPONSOR_CAR_COUNT = VehicleList::KI_SPONSOR_CAR_COUNT;
-
-    // AddListResource's sponsor test: linear scan of the 12-entry table for the car id
-    // (X360 @0x8267B2xx -- stride 16, byte limit 0xC0 == 12*16).
-    bool IsSponsorCarId(CgsID lCarId)
-    {
-        const SponsorCarSlot* lpTable = VehicleList::KAPC_SPONSOR_CAR;
-        for (u32 luCar = 0; luCar < KU_SPONSOR_CAR_COUNT; ++luCar)
-        {
-            if (lpTable[luCar].mCarId == lCarId)
-                return true;
-        }
-        return false;
-    }
-}
 
 // DWARF VehicleList.h:85 `extern SponsorCarSlot[12] KAPC_SPONSOR_CAR`. ARTIST's table at 0x82FFB290
 // (stride 16, _cinit slot 0x82CD1CA0) is zero in the image and filled by the start-up initializer
@@ -69,15 +56,19 @@ SponsorCarSlot VehicleList::KAPC_SPONSOR_CAR[VehicleList::KI_SPONSOR_CAR_COUNT] 
     { CgsIDCompress("PSPCHRO"),  false }, { CgsIDCompress("CARBEAGT"), false }
 };
 
-// VehicleListResource::GetEntry -- inlined inside VehicleList::GetVehicleData on the X360
-// (no standalone symbol; the body is the `*(resource+4) + 240*index` tail at
-// 0x822188A4..0x822188BC). The entry-array base is the FixUp-rebased 32-bit slot at +0x04.
-// No bounds check here -- the caller (GetVehicleData) owns the index assert.
-const VehicleListEntry* VehicleListResource::GetEntry(s32 liEntryIndex) const
+// VehicleList::SetSponserVehicleAvailable [sic -- DWARF spelling, VehicleList.h:136]
+// Mark the sponsor slot whose car id matches as available. The X360 inlines this at each of
+// the SKU switch's call sites (stride-16 scan of KAPC_SPONSOR_CAR, `if (slot.mCarId == id)
+// slot.mbAvailable = 1;` with NO early-out).
+void VehicleList::SetSponserVehicleAvailable(CgsID lCarId)
 {
-    const u8* lpBase = reinterpret_cast<const u8*>(static_cast<uintptr_t>(muEntriesOffset));
-    return reinterpret_cast<const VehicleListEntry*>(
-        lpBase + KU_VEHICLE_LIST_ENTRY_STRIDE * static_cast<u32>(liEntryIndex));
+    for ( u32 liIndex = 0; liIndex < KI_SPONSOR_CAR_COUNT; ++liIndex )   // DWARF VehicleList.cpp:189 `uint32_t liIndex`
+    {
+        if ( KAPC_SPONSOR_CAR[ liIndex ].mCarId == lCarId )
+        {
+            KAPC_SPONSOR_CAR[ liIndex ].mbAvailable = true;
+        }
+    }
 }
 
 // VehicleList::Construct @ 0x82677850
@@ -94,16 +85,60 @@ void VehicleList::Construct()
     // 12-byte VehicleSlot stride over 1024 slots).
     for ( s32 liIndex = 0; liIndex < KI_MAX_VEHICLES; ++liIndex )
     {
-        maSlots[ liIndex ].mbBought     = false;
-        maSlots[ liIndex ].miListIndex  = -1;
         maSlots[ liIndex ].miEntryIndex = -1;
+        maSlots[ liIndex ].miListIndex  = -1;
+        maSlots[ liIndex ].mbBought     = false;
     }
 
-    // X360: a1[3328..3331] = 0 -- the four counters at +0x3400/04/08/0C.
     miCount                  = 0;
     miListCount              = 0;
     miSelectableVehicleCount = 0;
     miSponsorVehicleCount    = 0;
+
+    // ARTIST 0x826778C8-0x82677C94: which sponsor cars the disc's region offers.
+    switch ( CgsSystem::HardwareSku::GetSku() )
+    {
+    case CgsLanguage::E_SKU_US:
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPBEST" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPCIR" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPGAS" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPMETL" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPWAL" ) );
+        break;
+
+    case CgsLanguage::E_SKU_EURO_1:
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPMETL" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPGAS" ) );
+        break;
+
+    case CgsLanguage::E_SKU_EURO_2:
+        break;
+
+    case CgsLanguage::E_SKU_JAPAN:
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPBZ" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPMETL" ) );
+        break;
+
+    case CgsLanguage::E_SKU_KOREA:
+        break;
+
+    case CgsLanguage::E_SKU_ROA:
+        break;
+
+    case CgsLanguage::E_SKU_DEFAULT:
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPBEST" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPBZ" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPCIR" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPGAS" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPMETL" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPMICR" ) );
+        SetSponserVehicleAvailable( CgsIDCompress( "PSPWAL" ) );
+        break;
+
+    default:
+        CGS_FAIL_AT( "Unrecognised SKU code", CGS_ARTIST_VEHICLELIST_FILE, 127 );
+        break;
+    }
 }
 
 // VehicleList::Destruct @ 0x82677CC0
@@ -116,80 +151,43 @@ void VehicleList::Destruct()
     }
 }
 
-// VehicleList::SetSponserVehicleAvailable [sic -- DWARF spelling, VehicleList.h:136]
-// Mark the sponsor slot whose car id matches as available. The X360 inlines this at each of
-// the SKU switch's call sites (stride-16 scan of KAPC_SPONSOR_CAR, `if (slot.mCarId == id)
-// slot.mbAvailable = 1;` with NO early-out).
-void VehicleList::SetSponserVehicleAvailable(CgsID lCarId)
+// VehicleList::AddListResource @ 0x8267B158 (DWARF VehicleList.cpp:146, local liIndex :156).
+// Stores the resource in the next list slot, registers each of its vehicles (mbBought is Construct's) and keeps the
+// selectable and sponsor counts.
+void VehicleList::AddListResource(CgsResource::ResourcePtr<VehicleListResource>& lResource)
 {
-    for ( u32 liIndex = 0; liIndex < KI_SPONSOR_CAR_COUNT; ++liIndex )   // DWARF VehicleList.cpp:189 `uint32_t liIndex`
+    CGS_ASSERT_STREAM_AT(miListCount < KI_MAX_VEHICLE_LISTS, "No space for more vehicle lists\n",
+                         CGS_ARTIST_VEHICLELIST_FILE, 148);
+    CGS_ASSERT_STREAM_AT(static_cast<s32>(lResource->muNumVehicles) + miCount <= KI_MAX_VEHICLES,
+                         "Not enough space for that many more vehicles\n", CGS_ARTIST_VEHICLELIST_FILE, 149);
+
+    maStaticDataLists[ miListCount ] = lResource;
+
+    for ( u32 liIndex = 0; liIndex < lResource->muNumVehicles; ++liIndex )
     {
-        if ( KAPC_SPONSOR_CAR[ liIndex ].mCarId == lCarId )
-        {
-            KAPC_SPONSOR_CAR[ liIndex ].mbAvailable = true;
-        }
-    }
-}
-
-// VehicleList::AddListResource @ 0x8267B158
-// Assert there is room for another list and for all of the resource's vehicles, store the
-// resource in the next list slot, register each of its vehicles into the slot table (entry
-// index = vehicle ordinal, list index = this list), and maintain the two derived counters.
-void VehicleList::AddListResource(CgsResource::ResourcePtr<VehicleListResource>& lrResource)
-{
-    // X360 @0x8267B1F0: if (miListCount >= 32) fire assert (VehicleList.cpp:148).
-    CGS_ASSERT(miListCount < KI_MAX_VEHICLE_LISTS, "No space for more vehicle lists\n");
-
-    // X360 @0x8267B200: if (numVehicles + miCount > 1024) fire assert (VehicleList.cpp:149).
-    const u32 luNumVehicles = lrResource->GetNumVehicles();
-    CGS_ASSERT(static_cast<s32>(luNumVehicles) + miCount <= KI_MAX_VEHICLES,
-               "Not enough space for that many more vehicles\n");
-
-    // X360 @0x8267B268: CreateFromHandle(&maStaticDataLists[miListCount], a2 + 0x14) -- the
-    // inlined ResourcePtr copy-assign (the {mpThis, muThreadId} pair at +0x14 IS the handle
-    // CreateFromHandle stored there when the source was bound; see CgsResourcePtr.cpp).
-    // Restored as the source-level operator=.
-    maStaticDataLists[ miListCount ] = lrResource;
-
-    // X360 @0x8267B294..0x8267B330: register each vehicle of the resource into the next free
-    // slots, then maintain the two derived counters. Per the asm offsets the VEHICLE ORDINAL
-    // goes into miEntryIndex (*(12*(miCount+86)+a1) == &maSlots[miCount].miEntryIndex, since
-    // 12*(miCount+86) == 0x400 + 12*miCount + 8) and the LIST INDEX into miListIndex
-    // (*(12*miCount + a1 + 0x404)). mbBought is left untouched (only Construct zeroes it).
-    for ( u32 luVehicle = 0; luVehicle < luNumVehicles; ++luVehicle )
-    {
-        maSlots[ miCount ].miEntryIndex = static_cast<s32>(luVehicle);
+        maSlots[ miCount ].miEntryIndex = liIndex;
         maSlots[ miCount ].miListIndex  = miListCount;
-
-        // The X360 bumps miCount FIRST and then reads the vehicle back through
-        // GetVehicleData(oldCount) -- which is why the bump has to precede the read (that
-        // accessor asserts index < miCount).
-        const s32 liVehicleIndex = miCount;
         ++miCount;
 
-        const VehicleListEntry* lpEntry = GetVehicleData( liVehicleIndex );
-        if ( lpEntry == 0 )
-            continue;   // [marked deviation] see GetVehicleData's range guard
-
-        // X360: `(*(entry+0x94) & 1) == 1` AND the +0xE9 livery-type byte is NOT one of
-        // {1, 3, 4} -- i.e. the car is a car-select entry and not a derived livery variant.
-        const u8 luLiveryType = lpEntry->GetLiveryType();
-        const bool lbSelectable =
-            lpEntry->IsTrophyCar() &&
-            (luLiveryType != 1 && luLiveryType != 3 && luLiveryType != 4);
-
-        if ( lbSelectable )
+        if ( GetVehicleData( miCount - 1 )->IsSelectable() )
         {
             ++miSelectableVehicleCount;
-            if ( IsSponsorCarId( GetVehicleData( liVehicleIndex )->GetId() ) )
+
+            if ( IsVehicleSponsorVehicle( GetVehicleData( miCount - 1 )->GetId() ) )
             {
                 ++miSponsorVehicleCount;
             }
         }
     }
 
-    // X360 @0x8267B334: ++miListCount.
     ++miListCount;
+
+    if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+    {
+        *CgsDev::Log::gpDebugPrint << "*** VehicleList *** Count=" << miCount
+                                   << "; SelectableCount=" << miSelectableVehicleCount
+                                   << "; SponsorCount=" << miSponsorVehicleCount << " ***\n";
+    }
 }
 
 // VehicleList::GetVehicleData(s32) @ 0x822187E0
@@ -200,7 +198,9 @@ const VehicleListEntry* VehicleList::GetVehicleData(s32 liIndex) const
 {
     CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miCount, "Index out of range\n",
                          "..\\..\\..\\SharedClasses\\DataLists/VehicleList.h", 191);
-    return maStaticDataLists[maSlots[liIndex].miListIndex]->GetEntry(maSlots[liIndex].miEntryIndex);
+    return &maStaticDataLists[maSlots[liIndex].miListIndex]->mpEntries[maSlots[liIndex].miEntryIndex];
 }
 
 } // namespace BrnResource
+
+#undef CGS_ARTIST_VEHICLELIST_FILE

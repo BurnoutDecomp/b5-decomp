@@ -11,7 +11,6 @@
 // scope (SelectRandomDestinations) never calls these, and they have their own TUs,
 // so a forward decl keeps this header self-compiling. INTEGRATOR: replace with the
 // real rw::MemoryResource definition/include once it lands in the tree.
-namespace rw { class MemoryResource; }
 
 // SharedClasses/Trigger/BrnLandmark.h
 //
@@ -84,8 +83,8 @@ public:
     void Construct( CgsID lId, const BoxRegion* lpRegion, int32_t liStartingGridCount,
                     /*LinearMalloc*/ void* lpLinearMalloc, uint8_t luDesignIndex,
                     uint8_t luDistrict, bool lbOnline );
-    void FixDown( rw::MemoryResource lpBaseData );
-    void FixUp( rw::MemoryResource lpBaseData );
+    void FixDown( void* lpBaseData );
+    void FixUp( void* lpBaseData );
 
     // Inlined accessors (no standalone TUs in the X360 ledger):
     inline void SetStartingGrid( int32_t liIndex, const StartingGrid* lpStartingGrid );

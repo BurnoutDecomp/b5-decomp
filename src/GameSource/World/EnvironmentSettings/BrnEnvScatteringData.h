@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "rw/math/vpu/types.h"
+#include "SharedClasses/Graphics/BrnEffectsData.h"   // NamedField
 
 namespace BrnWorld
 {
@@ -60,6 +61,8 @@ public:
     // PUBLIC per the DWARF (BrnEnvironmentData.h:71-93 are struct members with no access specifier);
     // EnvironmentManager::GenerateShaderConstants @0x827D0098 reads them by name.
 public:
+    static const NamedField kaNamedFields[22];   // ARTIST 0x820A4690 (DecFIGS BrnEnvironmentData.h:100)
+
     float mv3SkyTopColour[4];     // 0x00 (Vector3)
     float mv3SkyHorColour[4];     // 0x10 (Vector3)
     float mv3SkySunColour[4];     // 0x20 (Vector3)

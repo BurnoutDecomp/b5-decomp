@@ -41,11 +41,11 @@ struct TextureNameMap
     struct Entry
     {
         u32 muHashedLionTextureName;   // +0x00  FNV-1a hash of the (lowercased) Lion name
-        u32 mpGDBTextureName;          // +0x04  serialised char* slot (low-4 GB)
+        char* mpGDBTextureName;        // +0x04  serialised char* slot (an offset until FixUp)
 
         const char* GDBTextureName() const
         {
-            return reinterpret_cast<const char*>(static_cast<uintptr_t>(mpGDBTextureName));
+            return mpGDBTextureName;
         }
 
         // FNV-1a (offset basis 0x811C9DC5, prime 0x01000193) over the lowercased
@@ -58,16 +58,16 @@ struct TextureNameMap
 
     Entry* GetEntries() const
     {
-        return reinterpret_cast<Entry*>(static_cast<uintptr_t>(mpEntries));
+        return mpEntries;
     }
     u32 GetEntryCount() const { return muEntryCount; }
     void Setup( Entry* lpEntries, u32 luEntryCount )
     {
-        mpEntries    = static_cast<u32>(reinterpret_cast<uintptr_t>(lpEntries));
+        mpEntries    = lpEntries;
         muEntryCount = luEntryCount;
     }
 
-    u32 mpEntries;       // +0x00  TextureNameMapResourceType.h:99
+    Entry* mpEntries;    // +0x00  TextureNameMapResourceType.h:99
     u32 muEntryCount;    // +0x04  TextureNameMapResourceType.h:100
 };
 

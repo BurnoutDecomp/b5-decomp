@@ -19,6 +19,7 @@
 
 #include "SharedClasses/DataLists/ChallengeListEntry.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "rw/core/base/endianswap.h"
 
 static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\SharedClasses\\DataLists/ChallengeListEntry.h";
 
@@ -75,6 +76,67 @@ f32 ChallengeListEntryAction::GetTimeLimit() const
         KAC_ARTIST_ASSERT_FILE, 667 /* ARTIST 0x8231BDC4 */);
 
     return mfTimeLimit;
+}
+
+// DWARF ChallengeListEntry.cpp:79.
+void ChallengeListEntryAction::FixUp( void* lpBase )
+{
+    int32_t liIndex;
+    int32_t liDistrict;
+
+    for ( liIndex = 0; liIndex < muNumLocations; ++liIndex )
+    {
+        liDistrict = maLocationData[liIndex].meDistrict;
+        rw::EndianSwap( liDistrict );
+        maLocationData[liIndex].meDistrict = liDistrict;
+    }
+
+    for ( liIndex = 0; liIndex < muNumTargets; ++liIndex )
+    {
+        rw::EndianSwap( maiTargetValue[liIndex] );
+    }
+}
+
+// DWARF ChallengeListEntry.cpp:136.
+void ChallengeListEntryAction::FixDown( void* lpBase )
+{
+    int32_t liIndex;
+    int32_t liDistrict;
+
+    for ( liIndex = 0; liIndex < muNumLocations; ++liIndex )
+    {
+        liDistrict = maLocationData[liIndex].meDistrict;
+        rw::EndianSwap( liDistrict );
+        maLocationData[liIndex].meDistrict = liDistrict;
+    }
+
+    for ( liIndex = 0; liIndex < muNumTargets; ++liIndex )
+    {
+        rw::EndianSwap( maiTargetValue[liIndex] );
+    }
+}
+
+// DWARF ChallengeListEntry.cpp:37. ARTIST inlines the four fix-ups below into ChallengeListResourceType::FixUp
+// (0x8267DE80) and FixDown (0x8267DDE8), which keep the walks over the actions and their locations.
+void ChallengeListEntry::FixUp( void* lpBase )
+{
+    int32_t liIndex;
+
+    for ( liIndex = 0; liIndex < muNumActions; ++liIndex )
+    {
+        maAction[liIndex].FixUp( lpBase );
+    }
+}
+
+// DWARF ChallengeListEntry.cpp:58.
+void ChallengeListEntry::FixDown( void* lpBase )
+{
+    int32_t liIndex;
+
+    for ( liIndex = 0; liIndex < muNumActions; ++liIndex )
+    {
+        maAction[liIndex].FixDown( lpBase );
+    }
 }
 
 } // namespace BrnResource

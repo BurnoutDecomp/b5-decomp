@@ -27,6 +27,7 @@
 
 #include "SharedClasses/Trigger/BrnKillzone.h"
 #include "SharedClasses/Trigger/BrnGenericRegion.h"   // completes the returned type
+#include "rw/core/base/rwptr/ptrnative.h"
 
 namespace BrnTrigger
 {
@@ -35,6 +36,48 @@ const GenericRegion*
 Killzone::GetTrigger( int32_t liIndex ) const
 {
     return mppTriggers[liIndex];
+}
+
+// DWARF cpp:68. ARTIST inlines both fix-ups into TriggerData::FixDown (0x8267F800) and TriggerData::FixUp (0x8267FC08).
+void
+Killzone::FixDown( void* lpBaseData )
+{
+    int32_t liTriggerIndex;
+    int32_t liRegionIdIndex;
+
+    for ( liTriggerIndex = 0; liTriggerIndex < miTriggerCount; ++liTriggerIndex )
+    {
+        mppTriggers[liTriggerIndex] = rw::RwPtrSubtractBasePtr( mppTriggers[liTriggerIndex], lpBaseData );
+    }
+
+    // The id swaps are empty on the console (PS3 :79 still counts them).
+    for ( liRegionIdIndex = 0; liRegionIdIndex < miRegionIdCount; ++liRegionIdIndex )
+    {
+    }
+
+    mppTriggers = rw::RwPtrSubtractBasePtr( mppTriggers, lpBaseData );
+    mpRegionIds = rw::RwPtrSubtractBasePtr( mpRegionIds, lpBaseData );
+}
+
+// DWARF cpp:105.
+void
+Killzone::FixUp( void* lpBaseData )
+{
+    int32_t liTriggerIndex;
+    int32_t liRegionIdIndex;
+
+    mppTriggers = rw::RwPtrAddBasePtr( mppTriggers, lpBaseData );
+    mpRegionIds = rw::RwPtrAddBasePtr( mpRegionIds, lpBaseData );
+
+    for ( liTriggerIndex = 0; liTriggerIndex < miTriggerCount; ++liTriggerIndex )
+    {
+        mppTriggers[liTriggerIndex] = rw::RwPtrAddBasePtr( mppTriggers[liTriggerIndex], lpBaseData );
+    }
+
+    // The id swaps are empty on the console (PS3 :125 still counts them).
+    for ( liRegionIdIndex = 0; liRegionIdIndex < miRegionIdCount; ++liRegionIdIndex )
+    {
+    }
 }
 
 } // namespace BrnTrigger

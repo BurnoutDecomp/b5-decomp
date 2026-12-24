@@ -27,8 +27,8 @@ struct Killzone
 {
 public:
     void Construct( int32_t liTriggerCount, int32_t liRegionIdCount, /*LinearMalloc*/ void* lpLinearMalloc );
-    void FixDown( /*MemoryResource*/ );
-    void FixUp( /*MemoryResource*/ );
+    void FixDown( void* lpBaseData );
+    void FixUp( void* lpBaseData );
 
     inline int32_t GetTriggerCount() const  { return miTriggerCount; }
     inline int32_t GetRegionIdCount() const { return miRegionIdCount; }

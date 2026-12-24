@@ -460,7 +460,6 @@ private:
     LightingData   mLighting;                   // 0x5F0  blended lighting target   (PerformBlend dst @+0x5F0)
     u8             mPad674[0xC];                // 0x674
     CloudsData     mClouds;                     // 0x680  blended clouds target     (PerformBlend dst @+0x680)
-    u8             mPad6EC[4];                  // 0x6EC
     f32            mfCloudDistanceCurve;        // 0x6F0  Construct: 1.0f
     bool           mbSetScattColsFromSky;       // 0x6F4  GenerateShaderConstants @0x827D0098 `lbz r11,0x6F4`
     bool           mbSetIrradianceFromSky;      // 0x6F5  GenerateShaderConstants @0x827D04CC `lbz r11,0x6F5`

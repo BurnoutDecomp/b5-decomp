@@ -347,9 +347,9 @@ ChallengeListEntryAction::GetActionType() const
 // out-of-range index).
 inline ChallengeListEntryAction* ChallengeListEntry::GetAction( int32_t liActionIndex )
 {
-    CGS_ASSERT_AT( liActionIndex >= 0,  "liActionIndex >= 0", CGS_ARTIST_CHALLENGELISTENTRY_FILE, 941  );
+    CGS_ASSERT_AT( liActionIndex >= 0,  "liActionIndex >= 0", CGS_ARTIST_CHALLENGELISTENTRY_FILE, 865 /* ARTIST 0x8267B8A4 */ );
     CGS_ASSERT_AT( liActionIndex < KI_MAX_ACTIONS_PER_CHALLENGE,
-                 "liActionIndex < KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_CHALLENGELISTENTRY_FILE, 942  );
+                 "liActionIndex < KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_CHALLENGELISTENTRY_FILE, 866 /* ARTIST 0x8267B8C4 */ );
 
     return &maAction[ liActionIndex ];
 }

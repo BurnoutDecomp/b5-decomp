@@ -1,6 +1,7 @@
 #include "SharedClasses/DataLists/ChallengeListResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
+#include "rw/core/base/endianswap.h"
+#include "rw/core/base/rwptr/ptrnative.h"
 
 #include <cstddef>
 
@@ -46,16 +47,24 @@ namespace BrnResource
     void ChallengeListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
         ChallengeListResource* lpListResource = static_cast<ChallengeListResource*>(lpResource);
-        lpListResource->mpEntries = reinterpret_cast<ChallengeListEntry*>(
-            reinterpret_cast<uintptr_t>(lpListResource->mpEntries) -
-            CgsResource::GetLoadBase(lrResource));
+
+        for (u32 liIndex = 0; liIndex < lpListResource->muNumChallenges; ++liIndex)
+        {
+            lpListResource->mpEntries[liIndex].FixDown(lrResource.GetMemoryResource());
+        }
+
+        lpListResource->mpEntries = rw::RwPtrSubtractBasePtr(lpListResource->mpEntries, lrResource.GetMemoryResource());
     }
 
     void ChallengeListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
         ChallengeListResource* lpListResource = static_cast<ChallengeListResource*>(lpResource);
-        lpListResource->mpEntries = reinterpret_cast<ChallengeListEntry*>(
-            reinterpret_cast<uintptr_t>(lpListResource->mpEntries) +
-            CgsResource::GetLoadBase(lrResource));
+        rw::EndianSwap(lpListResource->mpEntries);
+        lpListResource->mpEntries = rw::RwPtrAddBasePtr(lpListResource->mpEntries, lrResource.GetMemoryResource());
+
+        for (u32 liIndex = 0; liIndex < lpListResource->muNumChallenges; ++liIndex)
+        {
+            lpListResource->mpEntries[liIndex].FixUp(lrResource.GetMemoryResource());
+        }
     }
 }

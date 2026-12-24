@@ -2,6 +2,7 @@
 #define BRN_ENV_CLOUDS_DATA_H
 
 #include "types.hpp"
+#include "SharedClasses/Graphics/BrnEffectsData.h"   // NamedField
 #include "rw/math/vpu/types.h"
 
 namespace BrnWorld
@@ -56,8 +57,10 @@ public:
     // PUBLIC per the DWARF (BrnEnvironmentData.h:187-194 are struct members with no access
     // specifier); EnvironmentManager::GenerateShaderConstants @0x827D0098 reads them by name.
 public:
-    float mav3LayerLiteColour[2][4]; // 0x00 (Vector3[2])
-    float mav3LayerDarkColour[2][4]; // 0x20 (Vector3[2])
+    static const NamedField kaNamedFields[15];   // ARTIST 0x820A6688 (DecFIGS BrnEnvironmentData.h:198)
+
+    rw::math::vpu::Vector3 mav3LayerLiteColour[2]; // 0x00
+    rw::math::vpu::Vector3 mav3LayerDarkColour[2]; // 0x20
     float mafLayerDensity[2];        // 0x40
     float mafLayerFeathering[2];     // 0x48
     float mafLayerOpacity[2];        // 0x50

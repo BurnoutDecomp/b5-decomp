@@ -97,6 +97,9 @@ enum { E_NUM_PALETTES = 4 };
 // The global colour palette resource: four PlayerCarColourPalette entries.
 struct GlobalColourPalette
 {
+    void FixUp( void* lpBaseAddress );     // PlayerCarColours.cpp (DWARF cpp:52)
+    void FixDown( void* lpBaseAddress );   // PlayerCarColours.cpp (DWARF cpp:85)
+
     PlayerCarColourPalette maPalettes[E_NUM_PALETTES];   // +0
 
     // DWARF h:82, header inline: IsCarColourInUse expands it (0x822D2ECC..0x822D2EFC, assert line 97).

@@ -66,13 +66,6 @@ BrnTrigger::TriggerData::GetSpawnLocation( int liIndex ) const
 // The const GetLandmark(int) is header-inline (BrnTriggerData.h, the bound assert on its line 390): ARTIST has no
 // standalone symbol for it and ComputeLandmarkAISectionIndices @0x823700BC carries the assert inline.
 
-BrnTrigger::Landmark*
-BrnTrigger::TriggerData::GetLandmark( int liIndex )
-{
-    CGS_ASSERT( liIndex < miLandmarkCount, "liIndex < miLandmarkCount" );
-    return &mpLandmarks[liIndex];
-}
-
 // X360 0x82675738. Linear scan of the landmark table for one whose id (TriggerRegion::mId,
 // at landmark offset 0x24) equals lId. The X360 walks raw landmark records with a 52-byte
 // stride starting at the mId field (mpLandmarks + 0x24); modelling it through the typed
@@ -102,70 +95,61 @@ BrnTrigger::TriggerData::FindLandmark( CgsID lId ) const
 void
 BrnTrigger::TriggerData::FixDown( void* lpBaseData )
 {
+    int32_t liLandmarkIndex;
+    int32_t liSignatureStuntIndex;
+    int32_t liGenericRegionIndex;
+    int32_t liKillzoneIndex;
+    int32_t liBlackspotIndex;
+    int32_t liRegionCount;
+    int32_t liVFXBoxRegionCount;
+    int32_t liRoamingLocationIndex;
+    int32_t liSpawnLocationIndex;
+
     // ---- Landmarks: rebase each landmark's starting-grid pointer.
-    for ( int liLandmarkIndex = 0; liLandmarkIndex < miLandmarkCount; ++liLandmarkIndex )
+    for ( liLandmarkIndex = 0; liLandmarkIndex < miLandmarkCount; ++liLandmarkIndex )
     {
-        CGS_ASSERT_AT( liLandmarkIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 398);
-        Landmark& lrLandmark = mpLandmarks[liLandmarkIndex];
-        lrLandmark.mpaStartingGrids = rw::RwPtrSubtractBasePtr(lrLandmark.mpaStartingGrids, lpBaseData);
+        GetLandmark( liLandmarkIndex )->FixDown( lpBaseData );
     }
 
     // ---- Signature stunts: rebase the stunt-element array and every element pointer in it.
-    for ( int liSignatureStuntIndex = 0; liSignatureStuntIndex < miSignatureStuntCount; ++liSignatureStuntIndex )
+    for ( liSignatureStuntIndex = 0; liSignatureStuntIndex < miSignatureStuntCount; ++liSignatureStuntIndex )
     {
-        CGS_ASSERT_AT( liSignatureStuntIndex < miSignatureStuntCount, "liSignatureStuntIndex < miSignatureStuntCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 480);
-        SignatureStunt& lrStunt = mpSignatureStunts[liSignatureStuntIndex];
-        for ( int liStuntElementIndex = 0; liStuntElementIndex < lrStunt.miStuntElementCount; ++liStuntElementIndex )
-            lrStunt.mppStuntElements[liStuntElementIndex] = rw::RwPtrSubtractBasePtr(lrStunt.mppStuntElements[liStuntElementIndex], lpBaseData);
-        lrStunt.mppStuntElements = rw::RwPtrSubtractBasePtr(lrStunt.mppStuntElements, lpBaseData);
+        GetSignatureStunt( liSignatureStuntIndex )->FixDown( lpBaseData );
     }
 
     // ---- Generic regions: bounds-checked count walk only (no relocatable inner pointers here).
-    for ( int liGenericRegionIndex = 0; liGenericRegionIndex < miGenericRegionCount; ++liGenericRegionIndex )
+    for ( liGenericRegionIndex = 0; liGenericRegionIndex < miGenericRegionCount; ++liGenericRegionIndex )
     {
-        CGS_ASSERT_AT( liGenericRegionIndex < miGenericRegionCount, "liGenericRegionIndex < miGenericRegionCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 503);
+        GetGenericRegion( liGenericRegionIndex );
     }
 
     // ---- Killzones: rebase the trigger array, every trigger pointer in it, and the region-id array.
-    for ( int liKillzoneIndex = 0; liKillzoneIndex < miKillzoneCount; ++liKillzoneIndex )
+    for ( liKillzoneIndex = 0; liKillzoneIndex < miKillzoneCount; ++liKillzoneIndex )
     {
-        CGS_ASSERT_AT( liKillzoneIndex < miKillzoneCount, "liKillzoneIndex < miKillzoneCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 533);
-        Killzone& lrKillzone = mpKillzones[liKillzoneIndex];
-        for ( int liTriggerIndex = 0; liTriggerIndex < lrKillzone.miTriggerCount; ++liTriggerIndex )
-            lrKillzone.mppTriggers[liTriggerIndex] = rw::RwPtrSubtractBasePtr(lrKillzone.mppTriggers[liTriggerIndex], lpBaseData);
-        lrKillzone.mppTriggers = rw::RwPtrSubtractBasePtr(lrKillzone.mppTriggers, lpBaseData);
-        lrKillzone.mpRegionIds = rw::RwPtrSubtractBasePtr(lrKillzone.mpRegionIds, lpBaseData);
+        GetKillzone( liKillzoneIndex )->FixDown( lpBaseData );
     }
 
     // ---- Blackspots / VFX-box regions / roaming locations / spawn locations: count walks only.
-    for ( int liBlackspotIndex = 0; liBlackspotIndex < miBlackspotCount; ++liBlackspotIndex )
+    for ( liBlackspotIndex = 0; liBlackspotIndex < miBlackspotCount; ++liBlackspotIndex )
     {
-        CGS_ASSERT_AT( liBlackspotIndex < miBlackspotCount, "liBlackspotIndex < miBlackspotCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 555);
+        GetBlackspot( liBlackspotIndex );
     }
-    for ( int liVFXBoxRegionIndex = 0; liVFXBoxRegionIndex < miVFXBoxRegionCount; ++liVFXBoxRegionIndex )
+    for ( liVFXBoxRegionCount = 0; liVFXBoxRegionCount < miVFXBoxRegionCount; ++liVFXBoxRegionCount )
     {
-        CGS_ASSERT_AT( liVFXBoxRegionIndex < miVFXBoxRegionCount, "liVFXBoxRegionIndex < miVFXBoxRegionCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 511);
+        GetVFXBoxRegion( liVFXBoxRegionCount );
     }
-    for ( int liRoamingLocationIndex = 0; liRoamingLocationIndex < miRoamingLocationCount; ++liRoamingLocationIndex )
+    for ( liRoamingLocationIndex = 0; liRoamingLocationIndex < miRoamingLocationCount; ++liRoamingLocationIndex )
     {
-        CGS_ASSERT_AT( liRoamingLocationIndex < miRoamingLocationCount, "liRoamingLocationIndex < miRoamingLocationCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 577);
+        GetRoamingLocation( liRoamingLocationIndex );
     }
-    for ( int liSpawnLocationIndex = 0; liSpawnLocationIndex < miSpawnLocationCount; ++liSpawnLocationIndex )
+    for ( liSpawnLocationIndex = 0; liSpawnLocationIndex < miSpawnLocationCount; ++liSpawnLocationIndex )
     {
-        CGS_ASSERT_AT( liSpawnLocationIndex < miSpawnLocationCount, "liSpawnLocationIndex < miSpawnLocationCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 593);
+        GetSpawnLocation( liSpawnLocationIndex );
     }
 
     // ---- Region table: rebase each TriggerRegion* entry (mppRegions[i]).
-    for ( int liRegionIndex = 0; liRegionIndex < miRegionCount; ++liRegionIndex )
-        mppRegions[liRegionIndex] = rw::RwPtrSubtractBasePtr(mppRegions[liRegionIndex], lpBaseData);
+    for ( liRegionCount = 0; liRegionCount < miRegionCount; ++liRegionCount )
+        mppRegions[liRegionCount] = rw::RwPtrSubtractBasePtr(mppRegions[liRegionCount], lpBaseData);
 
     // ---- Nine top-level array base pointers (reached by name).
     mpLandmarks        = rw::RwPtrSubtractBasePtr(mpLandmarks, lpBaseData);
@@ -186,6 +170,16 @@ BrnTrigger::TriggerData::FixDown( void* lpBaseData )
 void
 BrnTrigger::TriggerData::FixUp( void* lpBaseData )
 {
+    int32_t liLandmarkIndex;
+    int32_t liSignatureStuntIndex;
+    int32_t liGenericRegionIndex;
+    int32_t liKillzoneIndex;
+    int32_t liBlackspotIndex;
+    int32_t liRegionIndex;
+    int32_t liRoamingLocationIndex;
+    int32_t liSpawnLocationIndex;
+    int32_t liVFXBoxRegionCount;
+
     // ARTIST 0x8267FCC0/0x8267FCCC gives the location of this streamed version check.
     CGS_ASSERT_STREAM_AT(miVersionNumber == KI_VERSION_NUMBER,
         "Trigger data version mismatch. Expected: " << KI_VERSION_NUMBER << ", got: " << miVersionNumber,
@@ -203,69 +197,50 @@ BrnTrigger::TriggerData::FixUp( void* lpBaseData )
     mpVFXBoxRegions    = rw::RwPtrAddBasePtr(mpVFXBoxRegions, lpBaseData);
 
     // ---- Landmarks: rebase each landmark's starting-grid pointer.
-    for ( int liLandmarkIndex = 0; liLandmarkIndex < miLandmarkCount; ++liLandmarkIndex )
+    for ( liLandmarkIndex = 0; liLandmarkIndex < miLandmarkCount; ++liLandmarkIndex )
     {
-        CGS_ASSERT_AT( liLandmarkIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 398);
-        Landmark& lrLandmark = mpLandmarks[liLandmarkIndex];
-        lrLandmark.mpaStartingGrids = rw::RwPtrAddBasePtr(lrLandmark.mpaStartingGrids, lpBaseData);
+        GetLandmark( liLandmarkIndex )->FixUp( lpBaseData );
     }
 
     // ---- Signature stunts: rebase the stunt-element array, then every element pointer in it.
-    for ( int liSignatureStuntIndex = 0; liSignatureStuntIndex < miSignatureStuntCount; ++liSignatureStuntIndex )
+    for ( liSignatureStuntIndex = 0; liSignatureStuntIndex < miSignatureStuntCount; ++liSignatureStuntIndex )
     {
-        CGS_ASSERT_AT( liSignatureStuntIndex < miSignatureStuntCount, "liSignatureStuntIndex < miSignatureStuntCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 480);
-        SignatureStunt& lrStunt = mpSignatureStunts[liSignatureStuntIndex];
-        lrStunt.mppStuntElements = rw::RwPtrAddBasePtr(lrStunt.mppStuntElements, lpBaseData);
-        for ( int liStuntIndex = 0; liStuntIndex < lrStunt.miStuntElementCount; ++liStuntIndex )
-            lrStunt.mppStuntElements[liStuntIndex] = rw::RwPtrAddBasePtr(lrStunt.mppStuntElements[liStuntIndex], lpBaseData);
+        GetSignatureStunt( liSignatureStuntIndex )->FixUp( lpBaseData );
     }
 
     // ---- Generic regions: bounds-checked count walk only.
-    for ( int liGenericRegionIndex = 0; liGenericRegionIndex < miGenericRegionCount; ++liGenericRegionIndex )
+    for ( liGenericRegionIndex = 0; liGenericRegionIndex < miGenericRegionCount; ++liGenericRegionIndex )
     {
-        CGS_ASSERT_AT( liGenericRegionIndex < miGenericRegionCount, "liGenericRegionIndex < miGenericRegionCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 503);
+        GetGenericRegion( liGenericRegionIndex );
     }
 
     // ---- Killzones: rebase the trigger array + region-id array, then every trigger pointer.
-    for ( int liKillzoneIndex = 0; liKillzoneIndex < miKillzoneCount; ++liKillzoneIndex )
+    for ( liKillzoneIndex = 0; liKillzoneIndex < miKillzoneCount; ++liKillzoneIndex )
     {
-        CGS_ASSERT_AT( liKillzoneIndex < miKillzoneCount, "liKillzoneIndex < miKillzoneCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 533);
-        Killzone& lrKillzone = mpKillzones[liKillzoneIndex];
-        lrKillzone.mppTriggers = rw::RwPtrAddBasePtr(lrKillzone.mppTriggers, lpBaseData);
-        lrKillzone.mpRegionIds = rw::RwPtrAddBasePtr(lrKillzone.mpRegionIds, lpBaseData);
-        for ( int liTriggerIndex = 0; liTriggerIndex < lrKillzone.miTriggerCount; ++liTriggerIndex )
-            lrKillzone.mppTriggers[liTriggerIndex] = rw::RwPtrAddBasePtr(lrKillzone.mppTriggers[liTriggerIndex], lpBaseData);
+        GetKillzone( liKillzoneIndex )->FixUp( lpBaseData );
     }
 
     // ---- Blackspots / roaming locations / spawn locations / VFX-box regions: count walks only.
     // (X360 FixUp orders these blackspot, roaming, spawn, vfxbox -- bounds asserts only.)
-    for ( int liBlackspotIndex = 0; liBlackspotIndex < miBlackspotCount; ++liBlackspotIndex )
+    for ( liBlackspotIndex = 0; liBlackspotIndex < miBlackspotCount; ++liBlackspotIndex )
     {
-        CGS_ASSERT_AT( liBlackspotIndex < miBlackspotCount, "liBlackspotIndex < miBlackspotCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 555);
+        GetBlackspot( liBlackspotIndex );
     }
-    for ( int liRoamingLocationIndex = 0; liRoamingLocationIndex < miRoamingLocationCount; ++liRoamingLocationIndex )
+    for ( liRoamingLocationIndex = 0; liRoamingLocationIndex < miRoamingLocationCount; ++liRoamingLocationIndex )
     {
-        CGS_ASSERT_AT( liRoamingLocationIndex < miRoamingLocationCount, "liRoamingLocationIndex < miRoamingLocationCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 577);
+        GetRoamingLocation( liRoamingLocationIndex );
     }
-    for ( int liSpawnLocationIndex = 0; liSpawnLocationIndex < miSpawnLocationCount; ++liSpawnLocationIndex )
+    for ( liSpawnLocationIndex = 0; liSpawnLocationIndex < miSpawnLocationCount; ++liSpawnLocationIndex )
     {
-        CGS_ASSERT_AT( liSpawnLocationIndex < miSpawnLocationCount, "liSpawnLocationIndex < miSpawnLocationCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 593);
+        GetSpawnLocation( liSpawnLocationIndex );
     }
-    for ( int liVFXBoxRegionIndex = 0; liVFXBoxRegionIndex < miVFXBoxRegionCount; ++liVFXBoxRegionIndex )
+    for ( liVFXBoxRegionCount = 0; liVFXBoxRegionCount < miVFXBoxRegionCount; ++liVFXBoxRegionCount )
     {
-        CGS_ASSERT_AT( liVFXBoxRegionIndex < miVFXBoxRegionCount, "liVFXBoxRegionIndex < miVFXBoxRegionCount",
-                      CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 511);
+        GetVFXBoxRegion( liVFXBoxRegionCount );
     }
 
     // ---- Region table: rebase each TriggerRegion* entry (mppRegions[i]).
-    for ( int liRegionIndex = 0; liRegionIndex < miRegionCount; ++liRegionIndex )
+    for ( liRegionIndex = 0; liRegionIndex < miRegionCount; ++liRegionIndex )
         mppRegions[liRegionIndex] = rw::RwPtrAddBasePtr(mppRegions[liRegionIndex], lpBaseData);
 
 }

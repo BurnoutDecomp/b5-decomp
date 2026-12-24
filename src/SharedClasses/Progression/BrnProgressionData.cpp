@@ -13,6 +13,7 @@
 //   (GetTrophyUnlock @ 0x823569F0 is header-inline now: BrnProgressionData.h)
 //   BrnProgression::ProgressionData::GetInterpolatedAIBalanceGraph @ 0x82676820
 
+#define BRN_PROGRESSION_ARTIST_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Progression/BrnProgressionData.cpp"
 #define BRN_PROGRESSION_ARTIST_HEADER "..\\..\\..\\SharedClasses\\Progression/BrnProgressionData.h"
 
 namespace BrnProgression
@@ -159,16 +160,15 @@ CarOpponentSet* ProgressionData::FindCarOpponentSet(CgsID lCarModelId, s32 liPla
 // ORDER MATTERS AND MATCHES THE CONSOLE: the array walks run FIRST (while the base slots are still
 // absolute addresses and the tables are therefore reachable), and only then are the nine bases
 // converted back to offsets.
-int ProgressionData::FixDown(int liDelta)
+void ProgressionData::FixDown(void* lpBase)
 {
-    const u32 luDelta = static_cast<u32>(liDelta);
+    const u32 luDelta = reinterpret_cast<u32>(lpBase);
 
     // Per-EventJunction: the two event slots. The console null-tests each one before rebasing
     // (a junction with no online counterpart stores 0), which must not become `-delta`.
-    EventJunction* lpaEventJunctions = GetEventJunctions();
     for (u32 luEventJunctionIndex = 0; luEventJunctionIndex < muEventJunctionCount; ++luEventJunctionIndex)
     {
-        EventJunction& lrJunction = lpaEventJunctions[luEventJunctionIndex];
+        EventJunction& lrJunction = GetEventJunctions()[luEventJunctionIndex];
         if (lrJunction.muOfflineEventOffset != 0)
         {
             lrJunction.muOfflineEventOffset -= luDelta;
@@ -181,10 +181,9 @@ int ProgressionData::FixDown(int liDelta)
 
     // Per-RaceEventData: the checkpoint-table slot at +0x18. The console does NOT null-test this
     // one (`*(v9 + 24) -= a2` unconditionally), so neither does this.
-    RaceEventData* lpaEvents = GetEvents();
     for (u32 luEventIndex = 0; luEventIndex < muEventCount; ++luEventIndex)
     {
-        lpaEvents[luEventIndex].muaCheckpointsOffset -= luDelta;
+        GetEvents()[luEventIndex].muaCheckpointsOffset -= luDelta;
     }
 
     // The nine top-level array bases (X360 words 2/4/6/8/10/12/14/16/18).
@@ -197,25 +196,15 @@ int ProgressionData::FixDown(int liDelta)
     muaPersonalities    -= luDelta;
     muaTrophyUnlocks    -= luDelta;
     muaCarOpponentSet   -= luDelta;
-
-    return liDelta;
 }
 
-// X360 0x8267F338 -- the strict inverse of FixDown above: it turns every serialised offset into an
-// absolute address by ADDING the load-base delta, so the nine base slots must be relocated FIRST
-// (the two per-record walks below can only reach their tables through already-fixed bases).
-//
-// EXPORT GAP, STATED PLAINLY: 0x8267F338 has no per-function JSON in
-// .ida-exports/BURNOUT_X360_ARTIST.XEX (the address is only recoverable from
-// CgsDev::Assert::FireAssert's xref list and from ProgressionResourceType::FixUp @0x8267F490's
-// tail-branch), so this body is derived from its attested inverse rather than read off the
-// console. Two consequences are recorded rather than papered over:
-//   * the console body DOES fire an assert (that is how its address surfaced, via the FireAssert
-//     xref). Its predicate and message could not be read, so NO assert is invented here.
-//   * the relocated set is FixDown's set, on FixDown's evidence.
-int ProgressionData::FixUp(int liDelta)
+// X360 0x8267F338: the version check, then FixDown's slots with the load base added. The nine base slots go first, since
+// the two per-record walks reach their tables through them.
+void ProgressionData::FixUp(void* lpBase)
 {
-    const u32 luDelta = static_cast<u32>(liDelta);
+    const u32 luDelta = reinterpret_cast<u32>(lpBase);
+
+    CGS_ASSERT_AT(muVersionNumber == KU_VERSION_NUMBER, "Progression data version mismatch", BRN_PROGRESSION_ARTIST_CPP, 353 /* ARTIST 0x8267F360 */);
 
     // The nine top-level array bases first -- everything else is reached through them.
     muaPlayerCarIds     += luDelta;
@@ -229,10 +218,9 @@ int ProgressionData::FixUp(int liDelta)
     muaCarOpponentSet   += luDelta;
 
     // Per-EventJunction: the two event slots, null-preserving (FixDown's null test).
-    EventJunction* lpaEventJunctions = GetEventJunctions();
     for (u32 luEventJunctionIndex = 0; luEventJunctionIndex < muEventJunctionCount; ++luEventJunctionIndex)
     {
-        EventJunction& lrJunction = lpaEventJunctions[luEventJunctionIndex];
+        EventJunction& lrJunction = GetEventJunctions()[luEventJunctionIndex];
         if (lrJunction.muOfflineEventOffset != 0)
         {
             lrJunction.muOfflineEventOffset += luDelta;
@@ -244,15 +232,13 @@ int ProgressionData::FixUp(int liDelta)
     }
 
     // Per-RaceEventData: the checkpoint-table slot at +0x18 (unconditional, as in FixDown).
-    RaceEventData* lpaEvents = GetEvents();
     for (u32 luEventIndex = 0; luEventIndex < muEventCount; ++luEventIndex)
     {
-        lpaEvents[luEventIndex].muaCheckpointsOffset += luDelta;
+        GetEvents()[luEventIndex].muaCheckpointsOffset += luDelta;
     }
-
-    return liDelta;
 }
 
 }
 
 #undef BRN_PROGRESSION_ARTIST_HEADER
+#undef BRN_PROGRESSION_ARTIST_CPP

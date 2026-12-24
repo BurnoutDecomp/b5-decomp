@@ -21,11 +21,11 @@ namespace BrnProgression
 
     void ProgressionResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<ProgressionData*>(lpResource)->FixDown(static_cast<int>(CgsResource::GetLoadBase(lrResource)));
+        static_cast<ProgressionData*>(lpResource)->FixDown(lrResource.GetMemoryResource());
     }
 
     void ProgressionResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<ProgressionData*>(lpResource)->FixUp(static_cast<int>(CgsResource::GetLoadBase(lrResource)));
+        static_cast<ProgressionData*>(lpResource)->FixUp(lrResource.GetMemoryResource());
     }
 }

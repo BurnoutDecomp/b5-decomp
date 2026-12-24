@@ -395,9 +395,6 @@ bool ResetOnTrackManager::TestSectionHNG(const AISection* lpAISection,
 
     const AISectionsData* lpAISectionsData = mpAISectionData.operator->();
 
-    const AISection::Vector2 lPackedStart = { lStartPos.mV.x, lStartPos.mV.y };
-    const AISection::Vector2 lPackedEnd   = { lEndPos.mV.x,   lEndPos.mV.y   };
-
     for (s32 liPortal = 0; liPortal < static_cast<s32>(lpAISection->mu8NumPortals); ++liPortal)
     {
         if (lbHitHNG)
@@ -410,7 +407,7 @@ bool ResetOnTrackManager::TestSectionHNG(const AISection* lpAISection,
 
         const AISection* lpLinkedSection = lpAISectionsData->GetAISection(luLinkSectionIndex);
 
-        if (lpLinkedSection->PassesThrough(lPackedStart, lPackedEnd))
+        if (lpLinkedSection->PassesThrough(lStartPos, lEndPos))
         {
             lbHitHNG = LineTestSectionHNG(lpLinkedSection, lStartPos, lEndPos);
         }

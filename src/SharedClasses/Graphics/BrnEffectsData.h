@@ -21,6 +21,30 @@ namespace rw { namespace graphics { namespace postfx { struct ColourCube; } } }
 // Construct()s load each from its own slot (BrnEffectsFrame::Construct 0x822791E8 reads
 // 0x820A3A14 / 0x820A3A98 / 0x820A3A9C..0x820A3AC4), and LegacySrc's BrnEffectsData.h bodies
 // read them by name. The header holds no TU-local copies of their values.
+// DecFIGS BrnEffectsData.h:49 / :66. One record per text field of the environment description files: the field's name, how
+// its value is written and where. ConsumeFieldValue<T> (ARTIST 0x82679160 and its four siblings) walks T::kaNamedFields.
+enum ENamedFieldType
+{
+    E_NAMEDFIELDTYPE_FLOAT       = 0,
+    E_NAMEDFIELDTYPE_VECTOR2     = 1,
+    E_NAMEDFIELDTYPE_VECTOR2_X   = 2,
+    E_NAMEDFIELDTYPE_VECTOR2_Y   = 3,
+    E_NAMEDFIELDTYPE_VECTOR3     = 4,
+    E_NAMEDFIELDTYPE_VECTOR3_SCL = 5,
+    E_NAMEDFIELDTYPE_VECTOR3_X   = 6,
+    E_NAMEDFIELDTYPE_VECTOR3_Y   = 7,
+    E_NAMEDFIELDTYPE_VECTOR3_Z   = 8,
+    E_NAMEDFIELDTYPE_COLOUR      = 9
+};
+
+struct NamedField
+{
+    char            macName[256];   // :68
+    ENamedFieldType meType;         // :69
+    size_t          muOffset;       // :70
+};
+CGS_STATIC_ASSERT(sizeof(NamedField) == 264, "ARTIST record stride 0x108 (0x82679484)");
+
 namespace BrnEffects
 {
 
@@ -64,6 +88,8 @@ struct BloomData
     static const f32 kfDefThreshold;      // flt_820A3A98 == 0.77f
     static const Vector4 kv4DefScale;     // unk_82FFAED0  (defined in BrnEffectsData.cpp from the CRT static-init dump)
 
+    static const NamedField kaNamedFields[3];   // 0x820A3AC8 (DWARF :96)
+
     f32 mfLuminance;
     f32 mfThreshold;
     Vector4 mv4Scale;
@@ -106,6 +132,8 @@ struct VignetteData
     static const Vector2 kv2DefCentre;        // unk_82FFAEC0  (defined in BrnEffectsData.cpp from the CRT static-init dump)
     static const Vector4 kv4DefInnerColour;   // unk_82FFB220  (defined in BrnEffectsData.cpp from the CRT static-init dump)
     static const Vector4 kv4DefOuterColour;   // unk_82FFB1A0  (defined in BrnEffectsData.cpp from the CRT static-init dump)
+
+    static const NamedField kaNamedFields[8];   // 0x820A3DE0 (DWARF :144)
 
     f32 mfAngle;
     f32 mfSharpness;

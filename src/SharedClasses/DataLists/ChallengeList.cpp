@@ -139,9 +139,9 @@ void ChallengeList::AddListResource( CgsResource::ResourcePtr<ChallengeListResou
                          "No space for more challenge lists\n", KAC_CHALLENGELIST_FILE, 797);
     // ARTIST 0x8267B648 compares the sum as signed. 0x8267B6A8 reads the
     // resource count again, and 0x8267B6B8 calls the signed insertion overload.
-    CGS_ASSERT_STREAM_AT(static_cast<s32>(lrResource->GetNumChallenges()) + miCount
+    CGS_ASSERT_STREAM_AT(static_cast<s32>(lrResource->muNumChallenges) + miCount
                              <= KI_MAX_FREEBURN_CHALLENGES,
-                         "Not enough space for " << static_cast<s32>(lrResource->GetNumChallenges())
+                         "Not enough space for " << static_cast<s32>(lrResource->muNumChallenges)
                              << " more challenges. Already have " << miCount << "\n",
                          KAC_CHALLENGELIST_FILE, 798);
 
@@ -150,7 +150,7 @@ void ChallengeList::AddListResource( CgsResource::ResourcePtr<ChallengeListResou
     maStaticDataLists[ miListCount ] = lrResource;
 
     // X360 @0x8267B6F4..0x8267B72C: one slot per challenge in this resource.
-    for ( u32 liIndex = 0; liIndex < lrResource->GetNumChallenges(); ++liIndex )
+    for ( u32 liIndex = 0; liIndex < lrResource->muNumChallenges; ++liIndex )
     {
         maSlots[ miCount ].miEntryIndex = static_cast<s32>( liIndex );
         maSlots[ miCount ].miListIndex  = miListCount;
@@ -162,77 +162,51 @@ void ChallengeList::AddListResource( CgsResource::ResourcePtr<ChallengeListResou
     ++miListCount;
 
     // ---- (2) the post-load fixup pass, over every registered challenge -------------------
-    for ( s32 liChallenge = 0; liChallenge < miCount; ++liChallenge )
+    ChallengeListEntry* lpChallenge;
+
+    for ( s32 liChallengeIndex = 0; liChallengeIndex < miCount; ++liChallengeIndex )
     {
-        // X360: `result = GetChallengeData(this, liChallenge); if (!result) continue;`
-        ChallengeListEntry* lpEntry =
-            const_cast<ChallengeListEntry*>( GetChallengeData( liChallenge ) );
-        if ( lpEntry == 0 )
-        {
-            continue;
-        }
+        lpChallenge = const_cast<ChallengeListEntry*>( GetChallengeData( liChallengeIndex ) );
 
-        // X360: read the LOW nibble, range-check it, store 17*n back -- i.e.
-        // SetNumPlayers(GetNumPlayers()), which publishes the authored count into BOTH
-        // nibbles. Both guards live in ChallengeListEntry.h (lines 874 / 876) and are
-        // carried by the SetNumPlayers inline.
-        const s32 liNumActions = lpEntry->GetNumActions();
-        lpEntry->SetNumPlayers( lpEntry->GetNumPlayers() );
-
-        // X360 `if (v24 == 1)`: a single-action challenge has nothing to chain, so its one
-        // action is terminated outright.
-        if ( liNumActions == 1 )
+        if ( lpChallenge )
         {
-            lpEntry->GetAction( 0 )->SetCombineAction(
-                static_cast<ChallengeListEntryAction::ECombineActionType>(
-                    KU_COMBINE_TERMINATOR_X360 ) );
-            continue;
-        }
+            // Publishes the authored count into both nibbles.
+            lpChallenge->SetNumPlayers( lpChallenge->GetNumPlayers() );
 
-        // X360 `if (*(entry + 3) == 5)`: when the FIRST action carries the propagate value,
-        // every action of the challenge is forced to it.
-        if ( static_cast<u8>( lpEntry->GetAction( 0 )->GetCombineAction() )
-                 == KU_COMBINE_PROPAGATE_X360 )
-        {
-            for ( s32 liAction = 0; liAction < liNumActions; ++liAction )
+            if ( lpChallenge->GetNumActions() == 1 )
             {
-                lpEntry->GetAction( liAction )->SetCombineAction(
-                    static_cast<ChallengeListEntryAction::ECombineActionType>(
-                        KU_COMBINE_PROPAGATE_X360 ) );
+                // Nothing to chain to.
+                lpChallenge->GetAction( 0 )->SetCombineAction( static_cast<ChallengeListEntryAction::ECombineActionType>( KU_COMBINE_TERMINATOR_X360 ) );
             }
-        }
-
-        // X360: the last action may not be left CHAIN or SIMULTANEOUS -- there is nothing
-        // after it to chain to / run simultaneously with. Each arm reports the offending
-        // challenge id and then terminates the action. Both notices are gated on the
-        // console's own `CgsDev::Message::gxMessageFilterFlags & 1`.
-        const s32 liLastAction = liNumActions - 1;
-
-        if ( static_cast<u8>( lpEntry->GetAction( liLastAction )->GetCombineAction() )
-                 == KU_COMBINE_CHAIN_X360 )
-        {
-            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) && CgsDev::Log::gpDebugPrint != 0 )
+            else
             {
-                *CgsDev::Log::gpDebugPrint
-                    << "CHAIN ON LAST ACTION: Challenge ID: " << lpEntry->GetChallengeID() << "\n";
-            }
-            lpEntry->GetAction( liLastAction )->SetCombineAction(
-                static_cast<ChallengeListEntryAction::ECombineActionType>(
-                    KU_COMBINE_TERMINATOR_X360 ) );
-        }
+                if ( lpChallenge->GetAction( 0 )->GetCombineAction() == KU_COMBINE_PROPAGATE_X360 )
+                {
+                    for ( s32 liActionIndex = 0; liActionIndex < lpChallenge->GetNumActions(); ++liActionIndex )
+                    {
+                        lpChallenge->GetAction( liActionIndex )->SetCombineAction( static_cast<ChallengeListEntryAction::ECombineActionType>( KU_COMBINE_PROPAGATE_X360 ) );
+                    }
+                }
 
-        if ( static_cast<u8>( lpEntry->GetAction( liLastAction )->GetCombineAction() )
-                 == KU_COMBINE_SIMULTANEOUS_X360 )
-        {
-            if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) && CgsDev::Log::gpDebugPrint != 0 )
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "SIMULTANEOUS ON LAST ACTION: Challenge ID: " << lpEntry->GetChallengeID()
-                    << "\n";
+                // The last action has nothing after it to chain to or to run with.
+                if ( lpChallenge->GetAction( lpChallenge->GetNumActions() - 1 )->GetCombineAction() == KU_COMBINE_CHAIN_X360 )
+                {
+                    if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                    {
+                        *CgsDev::Log::gpDebugPrint << "CHAIN ON LAST ACTION: Challenge ID: " << lpChallenge->GetChallengeID() << "\n";
+                    }
+                    lpChallenge->GetAction( lpChallenge->GetNumActions() - 1 )->SetCombineAction( static_cast<ChallengeListEntryAction::ECombineActionType>( KU_COMBINE_TERMINATOR_X360 ) );
+                }
+
+                if ( lpChallenge->GetAction( lpChallenge->GetNumActions() - 1 )->GetCombineAction() == KU_COMBINE_SIMULTANEOUS_X360 )
+                {
+                    if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                    {
+                        *CgsDev::Log::gpDebugPrint << "SIMULTANEOUS ON LAST ACTION: Challenge ID: " << lpChallenge->GetChallengeID() << "\n";
+                    }
+                    lpChallenge->GetAction( lpChallenge->GetNumActions() - 1 )->SetCombineAction( static_cast<ChallengeListEntryAction::ECombineActionType>( KU_COMBINE_TERMINATOR_X360 ) );
+                }
             }
-            lpEntry->GetAction( liLastAction )->SetCombineAction(
-                static_cast<ChallengeListEntryAction::ECombineActionType>(
-                    KU_COMBINE_TERMINATOR_X360 ) );
         }
     }
 }
