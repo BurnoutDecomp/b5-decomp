@@ -195,6 +195,7 @@ private:
     friend HeapResourceAllocator* GetRuntimeAllocator();
     friend LinearResourceAllocator* GetEmbeddedTextureAllocator();
     static HeapResourceAllocator mRuntimeAllocator;
+    static LinearResourceAllocator mGlobalMemFileAllocator;
     static LinearResourceAllocator mEmbeddedTextureAllocator;
     static rw::Resource mGlobalGraphicsMemory;
     static rw::ResourceDescriptor mGlobalGraphicsMemoryDescriptor;

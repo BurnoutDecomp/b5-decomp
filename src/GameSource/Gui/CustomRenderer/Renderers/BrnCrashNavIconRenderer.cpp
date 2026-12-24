@@ -54,7 +54,8 @@
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptRenderHandler.h"       // CgsGui::AptIm2dRenderBuffer
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h" // Im2dTransformToLogicalPC
 #include "GameShared/GameClasses/Gui/View/ParticleSystem2d/CgsBillboardRenderer.h"  // the shared GUI render states + screen transform
-#include <cmath>   // std::cos / std::sin (RotatateRect)
+#include "rw/math/fpu/matrix33_operation.h"   // RotatateRect
+#include "rw/math/fpu/vector3_operation.h"
 #include "GameShared/GameClasses/Gui/View/CgsParticleSystem2d.h"   // CgsGui::ParticleSystem2d::GetRGBA (RenderRoadSign's text colour)
 #include "rw/math/fpu/vector2_operation.h"                          // operator* / += / *= on Vector2Template<float> (RenderRoadSign's corners)
 #include "rw/math/vpu/vector4_operation.h"                          // GetVector4_One
@@ -1087,39 +1088,50 @@ const f32 CrashNavIconRenderer::KF_SELECTED_SHRINK_TIME = 0.1f;   // 1/10.0
 
 
 // ---------------------------------------------------------------------------
-// @0x8245DD28 -- RotatateRect (DWARF spelling, sic). Rotate the axis-aligned screen rect
+// @0x8245DD28 -- RotatateRect (DWARF spelling, sic; cpp:2747). Rotate the axis-aligned screen rect
 // {x0,y0,x1,y1} about its own centre by lfRotationInRadians and emit the four corners in
 // the buffer's strip order: TL, BL, TR, BR.
-//
-// The console evaluates the same eight products with cos in f31 and sin in f18 and the
-// centre recomputed inline at every use; written once here.
 // ---------------------------------------------------------------------------
-void CrashNavIconRenderer::RotatateRect(Vector4 lv4Rect, f32 lfRotationInRadians,
-                                        CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
-                                        CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
-                                        CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,
-                                        CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomRight)
+void CrashNavIconRenderer::RotatateRect(Basic4dVector4 lv4InputRect, f32 lfRotationInRadians,
+                                        CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopLeft,
+                                        CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomLeft,
+                                        CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopRight,
+                                        CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomRight)
 {
-    const f32 lfCos = static_cast<f32>(std::cos(static_cast<double>(lfRotationInRadians)));
-    const f32 lfSin = static_cast<f32>(std::sin(static_cast<double>(lfRotationInRadians)));
+    typedef rw::math::fpu::Vector3Template<f32> Vector3;
 
-    const f32 lfCentreX = lv4Rect.GetX().GetFloat() + (lv4Rect.GetZ().GetFloat() - lv4Rect.GetX().GetFloat()) * 0.5f;
-    const f32 lfCentreY = lv4Rect.GetY().GetFloat() + (lv4Rect.GetW().GetFloat() - lv4Rect.GetY().GetFloat()) * 0.5f;
+    f32 lfCosRotation = rw::math::fpu::Cos(lfRotationInRadians);   // DWARF cpp:2749
+    f32 lfSinRotation = rw::math::fpu::Sin(lfRotationInRadians);   // DWARF cpp:2750
+    rw::math::fpu::Matrix33Template<f32> lm33Rotation =            // DWARF cpp:2752
+    {
+        lfCosRotation, lfSinRotation, 0.0f,
+        -lfSinRotation, lfCosRotation, 0.0f,
+        0.0f, 0.0f, 1.0f
+    };
 
-    const f32 lfLeft   = lv4Rect.GetX().GetFloat() - lfCentreX;
-    const f32 lfRight  = lv4Rect.GetZ().GetFloat() - lfCentreX;
-    const f32 lfTop    = lv4Rect.GetY().GetFloat() - lfCentreY;
-    const f32 lfBottom = lv4Rect.GetW().GetFloat() - lfCentreY;
+    Vector3 lv3OriginOffsets(lv4InputRect.X(), lv4InputRect.Y(), 0.0f);   // DWARF cpp:2754
+    Vector3 lv3Position((lv4InputRect.Z() - lv3OriginOffsets.X()) * 0.5f + lv3OriginOffsets.X(),
+                        (lv4InputRect.W() - lv3OriginOffsets.Y()) * 0.5f + lv3OriginOffsets.Y(), 0.0f);   // DWARF cpp:2755
 
-    // x' = centre.x + (x * cos - y * sin), y' = centre.y + (x * sin + y * cos)
-    lrv2TopLeft.x     = lfCentreX + (lfLeft  * lfCos - lfTop    * lfSin);
-    lrv2TopLeft.y     = lfCentreY + (lfLeft  * lfSin + lfTop    * lfCos);
-    lrv2BottomLeft.x  = lfCentreX + (lfLeft  * lfCos - lfBottom * lfSin);
-    lrv2BottomLeft.y  = lfCentreY + (lfLeft  * lfSin + lfBottom * lfCos);
-    lrv2TopRight.x    = lfCentreX + (lfRight * lfCos - lfTop    * lfSin);
-    lrv2TopRight.y    = lfCentreY + (lfRight * lfSin + lfTop    * lfCos);
-    lrv2BottomRight.x = lfCentreX + (lfRight * lfCos - lfBottom * lfSin);
-    lrv2BottomRight.y = lfCentreY + (lfRight * lfSin + lfBottom * lfCos);
+    Vector3 lv3TopLeftOrigin(lv4InputRect.X() - lv3Position.X(), lv4InputRect.Y() - lv3Position.Y(), 0.0f);       // DWARF cpp:2757
+    Vector3 lv3BottomLeftOrigin(lv4InputRect.X() - lv3Position.X(), lv4InputRect.W() - lv3Position.Y(), 0.0f);    // DWARF cpp:2758
+    Vector3 lv3TopRightOrigin(lv4InputRect.Z() - lv3Position.X(), lv4InputRect.Y() - lv3Position.Y(), 0.0f);      // DWARF cpp:2759
+    Vector3 lv3BottomRightOrigin(lv4InputRect.Z() - lv3Position.X(), lv4InputRect.W() - lv3Position.Y(), 0.0f);   // DWARF cpp:2760
+
+    Vector3 lv3TopLeftRotated = lv3TopLeftOrigin * lm33Rotation;            // DWARF cpp:2762
+    Vector3 lv3BottomLeftRotated = lv3BottomLeftOrigin * lm33Rotation;      // DWARF cpp:2763
+    Vector3 lv3TopRightRotated = lv3TopRightOrigin * lm33Rotation;          // DWARF cpp:2764
+    Vector3 lv3BottomRightRotated = lv3BottomRightOrigin * lm33Rotation;    // DWARF cpp:2765
+
+    Vector3 lv3TopLeft = lv3TopLeftRotated + lv3Position;            // DWARF cpp:2767
+    Vector3 lv3BottomLeft = lv3BottomLeftRotated + lv3Position;      // DWARF cpp:2768
+    Vector3 lv3TopRight = lv3TopRightRotated + lv3Position;          // DWARF cpp:2769
+    Vector3 lv3BottomRight = lv3BottomRightRotated + lv3Position;    // DWARF cpp:2770
+
+    lv2TopLeft = Basic2dVector2(lv3TopLeft.X(), lv3TopLeft.Y());
+    lv2BottomLeft = Basic2dVector2(lv3BottomLeft.X(), lv3BottomLeft.Y());
+    lv2TopRight = Basic2dVector2(lv3TopRight.X(), lv3TopRight.Y());
+    lv2BottomRight = Basic2dVector2(lv3BottomRight.X(), lv3BottomRight.Y());
 }
 
 // ---------------------------------------------------------------------------
@@ -1838,11 +1850,10 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
 
     Basic4dVector4 lv4IconUV;        // DWARF cpp:2320
 
-    // DWARF cpp:2322 / :2323 -- .data 0x82FB39E0 / 0x82FB39DC, both 32.0f (0x82013FA8). ARTIST guards each one (bits 0x2 /
-    // 0x4), so the original initialiser was a non-constant expression whose operands no source here names; the literal
-    // form below is unguarded, which shifts KV_START_FINISH_OFFSET's guard bit from 0x8 to 0x2. UNRESOLVED.
-    static f32 lfThisIconHalfWidth = 32.0f;
-    static f32 lfThisIconHalfHeight = 32.0f;
+    // DWARF cpp:2322 / :2323 -- 0x82FB39E0 / 0x82FB39DC, each behind its guard bit (0x2 / 0x4). PS3 multiplies 0.5f by the
+    // 64.0f of the icon size tables; ARTIST stores the product 32.0f (0x82013FA8).
+    static f32 lfThisIconHalfWidth = 0.5f * KAF_ICON_WIDTH[E_CRASHNAVICON_EVENT_NOTATTEMPTED];
+    static f32 lfThisIconHalfHeight = 0.5f * KAF_ICON_HEIGHT[E_CRASHNAVICON_EVENT_NOTATTEMPTED];
 
     // DWARF cpp:2325 -- guard bit 0x8, .data 0x82FB39D4.
     static Basic2dVector2 KV_START_FINISH_OFFSET(-10.0f, -25.0f);   // 0x82013A7C 0x8201BC80
@@ -1906,19 +1917,27 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
 {
-    // ARTIST @0x824654C8..0x82465518 copies these atlas cells into the
-    // two stack rects passed to RenderQuad. Row0 is atlas204; main is
-    // top-left+0x28 / bottom-right+0x28 (column5), halo is+0x38 (column7).
-    const Basic4dVector4 lv4PlayerIconUV(
+    s32 liIndex;   // DWARF cpp:2407
+
+    // DWARF cpp:2409 -- guard bit 0x1 of 0x82FB3AB0, 0x82FB3AA8.
+    static Basic2dVector2 KV_DEVICE_SPACE_NORMALISER(0.00078125f, 0.0013888889f);   // 0x8203A46C 0x82057DD0
+
+    // DWARF cpp:2412 / :2417 -- ARTIST 0x824654C8..0x82465518.
+    Basic4dVector4 lv4PlayerIconUV(
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].x,
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].x,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].y);
-    const Basic4dVector4 lv4PlayerIconOverlayUV(
+    Basic4dVector4 lv4PlayerIconOverlayUV(
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].y);
+
+    // DWARF cpp:2422 / :2423 -- 0x82FB3AA4 / 0x82FB3AA0, guard bits 0x2 / 0x4 (see RenderStartFinish).
+    static f32 lfThisIconHalfWidth = 0.5f * KAF_ICON_WIDTH[E_CRASHNAVICON_EVENT_NOTATTEMPTED];
+    static f32 lfThisIconHalfHeight = 0.5f * KAF_ICON_HEIGHT[E_CRASHNAVICON_EVENT_NOTATTEMPTED];
+
     // DWARF :2425-:2435, function-local statics: ARTIST builds each behind its guard bit (0x82FB3AB0) on the first call.
     static const Vector4 KV_PLAYER_COLOUR_YELLOW( 1.0f, 0.95294118f, 0.023529412f, 1.0f );   // 0x82FB3A90
     static const Vector4 KV_PLAYER_COLOUR_RED( 0.91764706f, 0.082352944f, 0.19607843f, 1.0f );   // 0x82FB3A80
@@ -1932,15 +1951,13 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
     static const Vector4 KV_PLAYER_COLOUR_GRAY( 0.58823532f, 0.58823532f, 0.58823532f, 1.0f );   // 0x82FB3A00
     static const Vector4 KV_PLAYER_COLOUR_BLACK( 0.0f, 0.0f, 0.0f, 1.0f );   // 0x82FB39F0
 
-    for (s32 liIndex = 0; liIndex < miRivalIconsCount; ++liIndex)
+    for (liIndex = 0; liIndex < miRivalIconsCount; ++liIndex)
     {
-        CrashNavMapIcon& lrIcon = mRivalIcons[liIndex];
-
         // ARTIST jump table 0x82465944: a player state raises the flag and falls into the rival state of its colour; the
         // three uncoloured player states and the default take the yellow.
         Vector4 lv4TintColour;      // DWARF :2439
         bool lbIsPlayer = false;    // DWARF :2440
-        switch (lrIcon.GetState())
+        switch (mRivalIcons[liIndex].GetState())
         {
         case MapIconBrnBase::E_ICONSTATE_PLAYER_RED:
             lbIsPlayer = true;
@@ -2003,100 +2020,79 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
             break;
         }
 
-        const f32 lfNow = mpGuiCache->GetTime();
-
-        // ---- the shared hover latch, keyed on the hovered PLAYER id ----------------
-        // ARTIST824659B4..C0 loads both64-bit CgsIDs and compares cmpld.
-        if (mHoveredEventIconLastFrame.mHoveredPlayerID ==
-            mHoveredEventIcon.mHoveredPlayerID)
+        // The hover state the player markers share with the cursor and the drive-throughs, keyed on the hovered player's id.
+        if (mHoveredEventIconLastFrame.mHoveredPlayerID != mHoveredEventIcon.mHoveredPlayerID)
         {
-            if (mfHoveredIconScaleEndTime < lfNow &&
-                mHoveredEventIconLastFrame.mHoveredPlayerID != 0)
-            {
-                mfHoveredIconScaleFactor = 1.0f;
-                mfHoveredIconGrowing     = false;
-            }
+            mfHoveredIconScaleFactor = 1.0f;
+            mfHoveredIconScaleEndTime = mpGuiCache->GetTime() + KF_SELECTED_GROW_TIME;
+            mfHoveredIconGrowing = true;
         }
-        else
+        else if (mfHoveredIconScaleEndTime < mpGuiCache->GetTime() && mHoveredEventIconLastFrame.mHoveredPlayerID != 0)
         {
-            mfHoveredIconScaleFactor  = 1.0f;
-            mfHoveredIconGrowing      = true;
-            mfHoveredIconScaleEndTime = lfNow + KF_SELECTED_GROW_TIME;
+            mfHoveredIconGrowing = false;
+            mfHoveredIconScaleFactor = 1.0f;
         }
 
-        const Vector2 lv2Position = lrIcon.GetPosition();   // device pixels
-        const f32 lfLeft   = lv2Position.mV.v[0] - 32.0f;
-        const f32 lfRight  = lv2Position.mV.v[0] + 32.0f;
-        const f32 lfTop    = lv2Position.mV.v[1] - 32.0f;
-        const f32 lfBottom = lv2Position.mV.v[1] + 32.0f;
+        // The icon's fade is authored 0..100 (0x82002138).
+        lv4TintColour.SetW(mRivalIcons[liIndex].GetAlpha() * 0.01f);
 
-        // The icon's own colour takes its ALPHA from the icon's fade (icon alpha is
-        // authored 0..100; the console scales by 0.01).
-        Vector4 lv4MainColour = lv4TintColour;
-        lv4MainColour.SetW(lrIcon.GetAlpha() * 0.0099999998f);
+        Vector2 lv2PositionVpu = mRivalIcons[liIndex].GetPosition();                 // DWARF cpp:2599, device pixels
+        Basic2dVector2 lv2Position(lv2PositionVpu.GetX(), lv2PositionVpu.GetY());    // DWARF cpp:2600
 
-        CgsGraphics::Basic2dColouredVertex::Vector2 lv2TL;
-        CgsGraphics::Basic2dColouredVertex::Vector2 lv2BL;
-        CgsGraphics::Basic2dColouredVertex::Vector2 lv2TR;
-        CgsGraphics::Basic2dColouredVertex::Vector2 lv2BR;
+        Basic4dVector4 lv4QuadRect(lv2Position.x - lfThisIconHalfWidth, lv2Position.y - lfThisIconHalfHeight,
+                                   lv2Position.x + lfThisIconHalfWidth, lv2Position.y + lfThisIconHalfHeight);   // DWARF cpp:2603
 
-        // ---- the local player's pulsing halo, UNDER the icon -----------------------
+        Basic2dVector2 lv2TopLeft;       // DWARF cpp:2608
+        Basic2dVector2 lv2BottomLeft;    // DWARF cpp:2609
+        Basic2dVector2 lv2TopRight;      // DWARF cpp:2610
+        Basic2dVector2 lv2BottomRight;   // DWARF cpp:2611
+
+        // The local player's pulse goes under the icon.
         if (lbIsPlayer)
         {
-            if (mfPlayerIconPulseEndTime <= lfNow)
+            f32 lfTimeNow = mpGuiCache->GetTime();       // DWARF cpp:2615
+            static f32 KF_PLAYER_PULSE_TIME = 1.15f;     // DWARF cpp:2616, 0x82F25C84
+
+            if (mfPlayerIconPulseEndTime > lfTimeNow)
             {
-                mfPlayerIconPulseScale   = 1.0f;
-                mfPlayerIconPulseEndTime = lfNow + 1.15f;
+                f32 lfProp = rw::math::fpu::Clamp((mfPlayerIconPulseEndTime - lfTimeNow) / KF_PLAYER_PULSE_TIME, 0.0f, 1.0f);   // DWARF cpp:2620
+                mfPlayerIconPulseScale = 2.5f - lfProp * (2.5f - 1.0f);   // 0x82005548 (2.5f), 0x82054EFC (1.5f)
             }
             else
             {
-                // The halo expands 1.0 -> 2.5 across the period...
-                // 82465B74..90 clamps the REMAINING fraction, then
-                // fnmsubs f0,f0,f22(1.5),f21(2.5): 1 ->2.5 over the pulse.
-                const f32 lfRemaining = Clamp01_CrashNavIconRenderer(
-                    (mfPlayerIconPulseEndTime - lfNow) / 1.15f);
-                mfPlayerIconPulseScale = 2.5f - lfRemaining * 1.5f;
+                mfPlayerIconPulseEndTime = lfTimeNow + KF_PLAYER_PULSE_TIME;
+                mfPlayerIconPulseScale = 1.0f;
             }
 
-            // ...and fades out as it does (alpha = 2 - scale).
-            Vector4 lv4HaloColour = lv4TintColour;
-            lv4HaloColour.SetW(2.0f - mfPlayerIconPulseScale);
+            Basic4dVector4 lv4PulseRect(lv2Position.x - mfPlayerIconPulseScale * lfThisIconHalfWidth,
+                                        lv2Position.y - mfPlayerIconPulseScale * lfThisIconHalfHeight,
+                                        lv2Position.x + mfPlayerIconPulseScale * lfThisIconHalfWidth,
+                                        lv2Position.y + mfPlayerIconPulseScale * lfThisIconHalfHeight);   // DWARF cpp:2629
 
-            const f32 lfHaloHalfWidth  = mfPlayerIconPulseScale * 32.0f;
-            const f32 lfHaloHalfHeight = mfPlayerIconPulseScale * 32.0f;
+            Vector4 lv4PulseColour = lv4TintColour;   // DWARF cpp:2634
+            lv4PulseColour.SetW(2.0f - mfPlayerIconPulseScale);   // 0x82001D9C
 
-            RotatateRect(MakeV4_CrashNavIconRenderer(lv2Position.mV.v[0] - lfHaloHalfWidth,
-                                lv2Position.mV.v[1] - lfHaloHalfHeight,
-                                lv2Position.mV.v[0] + lfHaloHalfWidth,
-                                lv2Position.mV.v[1] + lfHaloHalfHeight),
-                         lrIcon.GetRotation(), lv2TL, lv2BL, lv2TR, lv2BR);
+            RotatateRect(lv4PulseRect, mRivalIcons[liIndex].GetRotation(), lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight);
+            lv2TopLeft *= KV_DEVICE_SPACE_NORMALISER;
+            lv2BottomLeft *= KV_DEVICE_SPACE_NORMALISER;
+            lv2TopRight *= KV_DEVICE_SPACE_NORMALISER;
+            lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
 
-            lv2TL.x *= 0.00078125001f;  lv2TL.y *= 0.0013888889f;
-            lv2BL.x *= 0.00078125001f;  lv2BL.y *= 0.0013888889f;
-            lv2TR.x *= 0.00078125001f;  lv2TR.y *= 0.0013888889f;
-            lv2BR.x *= 0.00078125001f;  lv2BR.y *= 0.0013888889f;
-
-            // ARTIST @0x82465C9C passes the column7 rect; atlas204 is
-            // selected by `lwz r9,0xF4(r29)` at0x82465C78.
-            RenderQuad(lpRenderBuffer, lv2TL, lv2BL, lv2TR, lv2BR,
-                       lv4HaloColour,
+            RenderQuad(lpRenderBuffer, lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight,
+                       lv4PulseColour,
                        mapIconTextureStates[E_CRASHNAVICON_EVENT_NOTATTEMPTED],
                        CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
                        lv4PlayerIconOverlayUV);
         }
 
-        // ---- the icon itself -------------------------------------------------------
-        RotatateRect(MakeV4_CrashNavIconRenderer(lfLeft, lfTop, lfRight, lfBottom),
-                     lrIcon.GetRotation(), lv2TL, lv2BL, lv2TR, lv2BR);
+        RotatateRect(lv4QuadRect, mRivalIcons[liIndex].GetRotation(), lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight);
+        lv2TopLeft *= KV_DEVICE_SPACE_NORMALISER;
+        lv2BottomLeft *= KV_DEVICE_SPACE_NORMALISER;
+        lv2TopRight *= KV_DEVICE_SPACE_NORMALISER;
+        lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
 
-        lv2TL.x *= 0.00078125001f;  lv2TL.y *= 0.0013888889f;
-        lv2BL.x *= 0.00078125001f;  lv2BL.y *= 0.0013888889f;
-        lv2TR.x *= 0.00078125001f;  lv2TR.y *= 0.0013888889f;
-        lv2BR.x *= 0.00078125001f;  lv2BR.y *= 0.0013888889f;
-
-        // ⭐ ATLAS CORRECTED 2026-08-29 (FIX2): `lwz r9, 0xF4(r29)` @0x82465D54.
-        RenderQuad(lpRenderBuffer, lv2TL, lv2BL, lv2TR, lv2BR,
-                   lv4MainColour,
+        RenderQuad(lpRenderBuffer, lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight,
+                   lv4TintColour,
                    mapIconTextureStates[E_CRASHNAVICON_EVENT_NOTATTEMPTED],
                    CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
                    lv4PlayerIconUV);

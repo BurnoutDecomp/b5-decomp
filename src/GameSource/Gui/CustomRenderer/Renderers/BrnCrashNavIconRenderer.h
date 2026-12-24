@@ -317,7 +317,7 @@ namespace BrnGui
                         const rw::math::fpu::Vector4Template<f32>& lrv4UvRect);
         // @0x8245DD28 -- DWARF spelling (sic: "Rotatate"). Rotate a screen rect about its
         // centre into four corner points.
-        void RotatateRect(Vector4 lv4Rect, f32 lfRotationInRadians,
+        void RotatateRect(rw::math::fpu::Vector4Template<f32> lv4InputRect, f32 lfRotationInRadians,
                           CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
                           CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
                           CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,

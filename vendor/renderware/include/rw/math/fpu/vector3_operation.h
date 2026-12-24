@@ -32,6 +32,14 @@ namespace fpu
         return Vector3Template<T>(a.X() - b.X(), a.Y() - b.Y(), a.Z() - b.Z());
     }
 
+    // vector3_operation.h:119 (DWARF) -- lane-wise sum. CrashNavIconRenderer::RotatateRect 0x8245DD28 moves each rotated
+    // corner back to the rectangle's centre with it (0x8245DDF0..0x8245DE28).
+    template <class T>
+    inline Vector3Template<T> operator+(const Vector3Template<T>& a, const Vector3Template<T>& b)
+    {
+        return Vector3Template<T>(a.X() + b.X(), a.Y() + b.Y(), a.Z() + b.Z());
+    }
+
     // vector3_operation.h:155 -- x*x + y*y + z*z.
     template <class T>
     inline T MagnitudeSquared(const Vector3Template<T>& vec)

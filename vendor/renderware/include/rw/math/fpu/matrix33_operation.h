@@ -24,6 +24,8 @@
 
 #include <cmath>
 
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // Vector3Template, Matrix33Template
+
 namespace rw
 {
 namespace math
@@ -64,6 +66,16 @@ namespace fpu
             lpResult[liIndex] = laTemp[liIndex];
         }
         return lpResult;
+    }
+
+    // matrix33_operation.h:1241 (DWARF) -- the row vector times the matrix. CrashNavIconRenderer::RotatateRect 0x8245DD28 turns
+    // each corner with it (0x8245DDB0..0x8245DDEC).
+    template <class T>
+    inline Vector3Template<T> operator*(const Vector3Template<T>& v, const Matrix33Template<T>& m)
+    {
+        return Vector3Template<T>(v.X() * m.mRow0X + v.Y() * m.mRow1X + v.Z() * m.mRow2X,
+                                  v.X() * m.mRow0Y + v.Y() * m.mRow1Y + v.Z() * m.mRow2Y,
+                                  v.X() * m.mRow0Z + v.Y() * m.mRow1Z + v.Z() * m.mRow2Z);
     }
 }
 }

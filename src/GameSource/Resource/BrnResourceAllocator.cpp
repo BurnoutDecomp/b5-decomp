@@ -301,7 +301,7 @@ namespace BrnResource
     rw::core::GeneralResourceAllocator* Allocators::mpInternalDebugAllocator = 0;
     rw::core::GeneralResourceAllocator* Allocators::mpInternalGlobalSystemAllocator = 0;
     rw::LinearResourceAllocator* Allocators::mpInternalResourceAllocator = 0;
-    // Start-up order: ARTIST slots 0x82CD1B98..0x82CD1BD4 (0x82CD1BD0 is one more allocator of the same shape, not known by name).
+    // Start-up order: ARTIST slots 0x82CD1B98..0x82CD1BD4.
     DefaultLinearAllocator  Allocators::mInitialDefaultAllocator;
     rw::Resource            Allocators::mGlobalSystemMemory;
     rw::ResourceDescriptor  Allocators::mGlobalSystemMemoryDescriptor;
@@ -316,6 +316,7 @@ namespace BrnResource
     rw::ResourceDescriptor  Allocators::mGlobalResourceMemoryDescriptor;
     LinearResourceAllocator Allocators::mGlobalResourceAllocator;
     HeapResourceAllocator   Allocators::mRuntimeAllocator;
+    LinearResourceAllocator Allocators::mGlobalMemFileAllocator;
     LinearResourceAllocator Allocators::mEmbeddedTextureAllocator;
 
     // Never written by the game (the flag sits in initialised data with readers only), so a
