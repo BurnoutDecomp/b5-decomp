@@ -69,15 +69,18 @@ namespace BrnGameState
     // The two status-line texts and their positions, DWARF BrnGameStateInviteManager.cpp:30..38 in
     // this order: `const char[17]` / `const char[18]` arrays (the text sits inline in the unity's
     // .rdata block, ARTIST 0x8202ACxx..: not pooled string literals) and the X / Y floats the
-    // Vector2 positions are built from (rodata pairs 614.8,64 / 606.35,64).
+    // Vector2 positions are built from. ARTIST keeps the four in .data (0x82CDBA38: 614.8, 64, 606.35, 64), where the XDK
+    // puts a const initialised from another const. 614.8 = 750 - 16 * 26 * 0.325, 606.35 = 750 - 17 * 26 * 0.325 and
+    // 64 = 90 - 26, all to the bit: the character count and the text size above. The traffic network texts
+    // (0x82F29990: 251.3, 586.9, 536.85) and the hull sync text (0x82F2FE84) follow the same sum.
     static const char KAC_INVITE_MANAGER_PREPARE_INVITE_TEXT[17] = "Preparing Invite";            // :30
-    static const f32  KF_INVITE_MANAGER_PREPARE_INVITE_POS_X     = 614.8f;                        // :31
-    static const f32  KF_INVITE_MANAGER_PREPARE_INVITE_POS_Y     = 64.0f;                         // :32
+    static const f32  KF_INVITE_MANAGER_PREPARE_INVITE_POS_X     = 750.0f - 16.0f * KF_INVITE_MANAGER_TEXT_SIZE * 0.325f;                        // :31
+    static const f32  KF_INVITE_MANAGER_PREPARE_INVITE_POS_Y     = 90.0f - KF_INVITE_MANAGER_TEXT_SIZE;                         // :32
     static const Vector2 K_INVITE_MANAGER_PREPARE_INVITE_TEXT_POS(KF_INVITE_MANAGER_PREPARE_INVITE_POS_X,
                                                                   KF_INVITE_MANAGER_PREPARE_INVITE_POS_Y); // :33
     static const char KAC_INVITE_MANAGER_PERFORM_INVITE_TEXT[18] = "Performing Invite";           // :35
-    static const f32  KF_INVITE_MANAGER_PERFORM_INVITE_POS_X     = 606.35f;                       // :36
-    static const f32  KF_INVITE_MANAGER_PERFORM_INVITE_POS_Y     = 64.0f;                         // :37
+    static const f32  KF_INVITE_MANAGER_PERFORM_INVITE_POS_X     = 750.0f - 17.0f * KF_INVITE_MANAGER_TEXT_SIZE * 0.325f;                       // :36
+    static const f32  KF_INVITE_MANAGER_PERFORM_INVITE_POS_Y     = 90.0f - KF_INVITE_MANAGER_TEXT_SIZE;                         // :37
     static const Vector2 K_INVITE_MANAGER_PERFORM_INVITE_TEXT_POS(KF_INVITE_MANAGER_PERFORM_INVITE_POS_X,
                                                                   KF_INVITE_MANAGER_PERFORM_INVITE_POS_Y); // :38
 

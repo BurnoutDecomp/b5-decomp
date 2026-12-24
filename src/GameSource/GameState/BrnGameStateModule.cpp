@@ -2330,7 +2330,7 @@ void GameStateModule::ProcessContacts(
 // DWARF: BrnGameState::K_IMPACT_WIN_MESSAGE_IDS, BrnGameStateModule.cpp:94 (the player won the impact).
 CgsID K_IMPACT_WIN_MESSAGE_IDS[BrnPhysics::Vehicle::E_IMPACT_COUNT] =
 {
-    0, CgsIDCompress("GameTPaint"), 0, CgsIDCompress("GameGdSlam"), CgsIDCompress("GameGdShunt"), 0, 0, 0, 0
+    0, CgsIDCompress("GameTPaint"), 0, CgsIDCompress("GameGdSlam"), CgsIDCompress("GameGdShunt"), 0, 0
 };
 
 // The VICTIM table, ARTIST .bss 0x82FAE1E0 (0x82FAE1E0..0x82FAE228), filled by sub_82C4D620 (slots 1/3/4,
@@ -2338,7 +2338,7 @@ CgsID K_IMPACT_WIN_MESSAGE_IDS[BrnPhysics::Vehicle::E_IMPACT_COUNT] =
 // DWARF: BrnGameState::K_IMPACT_LOSE_MESSAGE_IDS, BrnGameStateModule.cpp:106 (the player lost the impact).
 CgsID K_IMPACT_LOSE_MESSAGE_IDS[BrnPhysics::Vehicle::E_IMPACT_COUNT] =
 {
-    0, CgsIDCompress("GameTPaint"), 0, CgsIDCompress("GameBdSlam"), CgsIDCompress("GameBdShunt"), 0, 0, 0, 0
+    0, CgsIDCompress("GameTPaint"), 0, CgsIDCompress("GameBdSlam"), CgsIDCompress("GameBdShunt"), 0, 0
 };
 
 // =================================================================================================

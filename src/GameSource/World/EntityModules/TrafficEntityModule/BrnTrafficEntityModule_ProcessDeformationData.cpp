@@ -83,10 +83,6 @@ static const u32 KU_ENTITY_TYPE_SHIFT  = 24u;
 // The glass panes are body parts 16..23 (`addi r31, part, -0x10 ; cmplwi 8`).
 static const s32 KI_FIRST_GLASS_BODY_PART = 16;
 
-// The value a SMASHED pane's fracture amount takes (flt_820BA86C == 2.0f, held in f29 across
-// the glass loop) and the CRACKED pane's ceiling (flt_82001C98 == 1.0f, f30).
-static const f32 KF_GLASS_SMASHED_FRACTURE_AMOUNT = 2.0f;
-static const f32 KF_GLASS_CRACKED_FRACTURE_MAX    = 1.0f;
 
 // ----------------------------------------------------------------------------------------
 // BrnTraffic::SetGlassFractureConstants  @0x82714848 (53 instructions)  -- COMPLETE
@@ -405,9 +401,9 @@ void TrafficEntityModule::ProcessDeformationData(
                 // (0x8271EBF8..0x8271EC10), then `or` the pane bit into the damage flags.
                 const f32 lfOld = lpPhysInfo->mafGlassPaneFractureAmounts[ liPane ];
                 f32 lfFracture = ( lrEvent.mfCrackAmount - lfOld >= 0.0f ) ? lrEvent.mfCrackAmount : lfOld;
-                if ( lfFracture - KF_GLASS_CRACKED_FRACTURE_MAX >= 0.0f )
+                if ( lfFracture - 1.0f >= 0.0f )
                 {
-                    lfFracture = KF_GLASS_CRACKED_FRACTURE_MAX;
+                    lfFracture = 1.0f;
                 }
                 lpPhysInfo->mafGlassPaneFractureAmounts[ liPane ] = lfFracture;
                 lpPhysInfo->mu8RenderDamageFlags |= static_cast< u8 >( 1u << liPane );
@@ -416,7 +412,7 @@ void TrafficEntityModule::ProcessDeformationData(
             {
                 // Flag first, then `stfsx f29` (2.0f) -- 0x8271EC2C..0x8271EC48.
                 lpPhysInfo->mu8RenderDamageFlags |= static_cast< u8 >( 1u << liPane );
-                lpPhysInfo->mafGlassPaneFractureAmounts[ liPane ] = KF_GLASS_SMASHED_FRACTURE_AMOUNT;
+                lpPhysInfo->mafGlassPaneFractureAmounts[ liPane ] = 2.0f /* 0x820BA86C */;
             }
             // Any other state (INTACT) falls through to the next event.
         }

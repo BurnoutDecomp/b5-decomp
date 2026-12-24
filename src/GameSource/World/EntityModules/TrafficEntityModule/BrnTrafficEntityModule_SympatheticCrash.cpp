@@ -111,6 +111,7 @@
 
 #include "rw/math/vpu/vector3_operation.h"   // Dot, Normalize, IsValid
 #include "rw/math/vpu/vector4_operation.h"   // Splat
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule_Constants.h"
 #define CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.cpp"
 #define CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #define CGS_ARTIST_FILE_CGSENTITYID_H "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
@@ -120,21 +121,6 @@ namespace BrnTraffic
 {
 namespace
 {
-    // ---- the function's own RODATA, dumped from the image at the addresses the asm names ----
-    // unk_8300CB90 <- dyn-init thunk 0x82C66A30: fmuls(flt_82F31928, flt_820BA86C) splatted.
-    // 0.44704 is the MPH->m/s factor, so this is 2 MPH == 0.89408 m/s. Spelled as the product
-    // the thunk computes, matching BrnVehicleManager.cpp:99 and BrnUpdateVehiclesJob.cpp:115.
-    // See the banner for the decode, the calibration and the CRT-init-order check.
-    const f32 KF_SYMP_GIVE_UP_SPEED        = 0.44704f * 2.0f;   // unk_8300CB90 == 0.89408f
-    const f32 KF_SYMP_APPROACH_DIST        = 15.0f;   // flt_820BA2A8
-    const f32 KF_SYMP_APPROACH_DIST_SHOWTIME = 40.0f; // flt_820BA590
-    const f32 KF_SYMP_ACCELERATE_TIMEOUT   = 6.0f;    // flt_820BA8F8
-    const f32 KF_SYMP_STUCK_FRONT_GIVE_UP  = 0.05f;   // flt_820047C8
-    const f32 KF_SYMP_HANDBRAKE_HOLD       = 0.1f;    // flt_82004014
-    const f32 KF_SYMP_LOCKUP_HOLD          = 1.1f;    // flt_820BA884
-    const f32 KF_ONE                       = 1.0f;    // flt_82001C98
-    const f32 KF_MINUS_ONE                 = -1.0f;   // flt_820037C8
-    const f32 KF_ZERO                      = 0.0f;    // flt_82001CC0
 
     // The `% 101` reduction the console does with the 0x446F8657 magic-multiply reciprocal at
     // 0x8273D910..0x8273D92C, and the `< 50` split at 0x8273D930. Same pair
@@ -278,7 +264,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     // what makes IsSympatheticallyCrashing() (miPhysicalReason == 3) go false next frame, which
     // hands the car to UpdateNormalPhysical -> DriveTowardsTarget ->
     // ReturnPhysicalVehicleToTraffic. Do not "simplify" the three stores; each is load-bearing.
-    if (KF_SYMP_GIVE_UP_SPEED > lpVehicle->GetSpeed().GetFloat()
+    if (KF_MIN_SPEED_TO_RECOVER > lpVehicle->GetSpeed().GetFloat()
         && !lpPhysicsInfo->mbIsFatallyCrashing)
     {
         lpVehicle->SetPhysicalReason(E_PHYSICALREASON_NORMAL);
@@ -324,13 +310,13 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     case Vehicle::E_SYMPATHETIC_HEADON:      // jump table entry 0 -> 0x8273DA28
     {
         CalculateAndSetSteering(luVehicle, lvSteerDirection, lpOutControls,
-                                VecFloat(KF_ZERO));
+                                VecFloat(0.0f));
 
         // 0x8273DA8C. Nose-first into something for long enough == the crash has happened.
-        if (lpPhysicsInfo->mfStuckTimeFront >= KF_SYMP_STUCK_FRONT_GIVE_UP)
+        if (lpPhysicsInfo->mfStuckTimeFront >= KF_VEHICLE_STUCK_TIME_MIN)
         {
-            lpOutControls->mfGas   = KF_ZERO;
-            lpOutControls->mfBrake = KF_ZERO;
+            lpOutControls->mfGas   = 0.0f;
+            lpOutControls->mfBrake = 0.0f;
             if (lpVehicle->GetPhysicalReason() != E_PHYSICALREASON_CRASHED)
             {
                 // DIAG. NOT IN THE X360 BINARY. DELETE-WHEN-STABLE. HEADON's commit edge. It
@@ -350,16 +336,16 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     case Vehicle::E_SYMPATHETIC_ACCELERATE:  // jump table entry 1 -> 0x8273D6F4
     {
         CalculateAndSetSteering(luVehicle, lvSteerDirection, lpOutControls,
-                                VecFloat(KF_ZERO));
+                                VecFloat(0.0f));
 
         ApplyDriverGasBrake(luVehicle, lfForwardDistance, lvVehiclePos, lpOutControls);
 
         // 0x8273D864..0x8273D8D4. Close enough, or out of patience -> stop steering at the wreck
         // and pick the way this car is going to lose it.
-        const f32 lfApproachDistance = mbPlayingShowtimeMode ? KF_SYMP_APPROACH_DIST_SHOWTIME
-                                                             : KF_SYMP_APPROACH_DIST;
+        const f32 lfApproachDistance = mbPlayingShowtimeMode ? 40.0f /* 0x820BA590 */
+                                                             : 15.0f /* 0x820BA2A8 */;
         if (!(lfApproachDistance >= lfForwardDistance)
-            && lpVehicle->GetSympCrashTime() < KF_SYMP_ACCELERATE_TIMEOUT)
+            && lpVehicle->GetSympCrashTime() < KF_SYMPATHETIC_TIMEOUT)
         {
             return;
         }
@@ -384,12 +370,12 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
         // the car is already steering -- the spin.
         const f32 lfSteering = lpVehicle->GetSteering().GetFloat();
 
-        lpOutControls->mfGas       = KF_ONE;
-        lpOutControls->mfBrake     = KF_ZERO;
-        lpOutControls->mfHandBrake = KF_ONE;
-        lpOutControls->mfSteering  = (lfSteering > KF_ZERO) ? KF_MINUS_ONE : KF_ONE;
+        lpOutControls->mfGas       = 1.0f;
+        lpOutControls->mfBrake     = 0.0f;
+        lpOutControls->mfHandBrake = 1.0f;
+        lpOutControls->mfSteering  = (lfSteering > 0.0f) ? -1.0f : 1.0f;
 
-        if (lpVehicle->GetSympCrashTime() < KF_SYMP_HANDBRAKE_HOLD)
+        if (lpVehicle->GetSympCrashTime() < KF_VEHICLE_HANDBRAKE_TILL_CRASH_TIME)
         {
             return;
         }
@@ -405,11 +391,11 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     case Vehicle::E_SYMPATHETIC_LOCKUP:      // jump table entry 3 -> 0x8273DBF4
     {
         // 0x8273DBF8..0x8273DC0C. The same pedals with no steering input at all.
-        lpOutControls->mfBrake     = KF_ZERO;
-        lpOutControls->mfGas       = KF_ONE;
-        lpOutControls->mfHandBrake = KF_ONE;
+        lpOutControls->mfBrake     = 0.0f;
+        lpOutControls->mfGas       = 1.0f;
+        lpOutControls->mfHandBrake = 1.0f;
 
-        if (lpVehicle->GetSympCrashTime() < KF_SYMP_LOCKUP_HOLD)
+        if (lpVehicle->GetSympCrashTime() < KF_VEHICLE_HANDBRAKE_TILL_CRASH_TIME_LOCKUP)
         {
             return;
         }
@@ -450,12 +436,12 @@ void TrafficEntityModule::ApplyDriverGasBrake(
         Vector3 lvVehiclePos,
         BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls)
 {
-    Vector3 lvParamVelocity(KF_ZERO, KF_ZERO, KF_ZERO);
+    Vector3 lvParamVelocity(0.0f, 0.0f, 0.0f);
 
     if (!mbPlayingShowtimeMode)
     {
         const Vector3 lvCameraToVehicle = lvVehiclePos - mCameraLastFrame.GetTransform().Pos();
-        if (!(KF_ZERO > rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lvCameraToVehicle)))
+        if (!(0.0f > rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lvCameraToVehicle)))
         {
             const ParamTransform* const lpParamTransform = GetParamTransform(luVehicle);
             const VecFloat lvfSpeed    = lpParamTransform->GetSpeed();
@@ -470,12 +456,12 @@ void TrafficEntityModule::ApplyDriverGasBrake(
     const f32 lfPedal = lvfPedal.GetFloat();
 
     f32 lfGas = lfPedal;
-    if (lfGas < KF_ZERO) { lfGas = KF_ZERO; }
-    if (lfGas > KF_ONE)  { lfGas = KF_ONE;  }
+    if (lfGas < 0.0f) { lfGas = 0.0f; }
+    if (lfGas > 1.0f)  { lfGas = 1.0f;  }
 
     f32 lfBrake = -lfPedal;
-    if (lfBrake < KF_ZERO) { lfBrake = KF_ZERO; }
-    if (lfBrake > KF_ONE)  { lfBrake = KF_ONE;  }
+    if (lfBrake < 0.0f) { lfBrake = 0.0f; }
+    if (lfBrake > 1.0f)  { lfBrake = 1.0f;  }
 
     lpOutControls->mfGas   = lfGas;
     lpOutControls->mfBrake = lfBrake;

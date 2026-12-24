@@ -24,45 +24,25 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "rw/math/vpu/types.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero / _Two / _NegativeOne
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"      // Reciprocal, Sqrt, the VecFloat compares
 
 namespace CgsNumeric
 {
-    // ARTIST 0x8271F430..0x8271F4B8: full-lane masks, reciprocal and sqrt
-    // estimates with two Newton refinements, and unconditional root stores.
-    inline const rw::math::vpu::MaskScalar SolveQuadratic(VecFloat lfA, VecFloat lfB, VecFloat lfC,
+    // The body in the SDK's own operations, in the order DWARF's caller lists them (_compile/BrnTrafficUnity.cpp:7354: Reciprocal,
+    // CompNotEqual, GetVecFloat_NegativeOne, Sqrt, And). This SDK header set has no CompNotEqual(VecFloat, VecFloat) yet, so the mask is
+    // its two instructions' operations (vcmpeqfp 0x8271F430, vnot 0x8271F444).
+    inline const rw::math::vpu::MaskScalar SolveQuadratic(VecFloat::InParam lfA, VecFloat::InParam lfB, VecFloat::InParam lfC,
                                                           VecFloat& lfOutX0, VecFloat& lfOutX1)
     {
-        typedef rw::math::vpu::VectorIntrinsic V;
-        const V zero = __vspltisw(0);
-        const V one = VecFloat(1.0f).GetVector();
-        const V two = VecFloat(2.0f).GetVector();
-        const V half = VecFloat(0.5f).GetVector();
-        const V negOne = VecFloat(-1.0f).GetVector();
-        const V a = lfA.GetVector(), b = lfB.GetVector(), c = lfC.GetVector();
-        const V equalZero = __vcmpeqfp(a, zero);
-        const V validA = __vnor(equalZero, equalZero);
-        const V denominator = __vmulfp(two, a);
-        V term = __vmulfp(two, two);
-        term = __vmulfp(term, a);
-        term = __vmulfp(term, c);
-        term = __vsubfp(__vmulfp(b, b), term);
-        const V validTerm = __vcmpgefp(term, zero);
-        V reciprocal = __vrefp(denominator);
-        V error = __vnmsubfp(reciprocal, denominator, one);
-        reciprocal = __vmaddfp(reciprocal, error, reciprocal);
-        error = __vnmsubfp(reciprocal, denominator, one);
-        reciprocal = __vmaddfp(reciprocal, error, reciprocal);
-        V rsqrt = __vrsqrtefp(term);
-        V square = __vmulfp(rsqrt, rsqrt);
-        error = __vnmsubfp(term, square, one);
-        rsqrt = __vmaddfp(__vmulfp(rsqrt, half), error, rsqrt);
-        square = __vmulfp(rsqrt, rsqrt);
-        error = __vnmsubfp(term, square, one);
-        rsqrt = __vmaddfp(__vmulfp(rsqrt, half), error, rsqrt);
-        const V root = __vsel(__vmulfp(term, rsqrt), zero, __vcmpeqfp(zero, term));
-        const V minusB = __vmulfp(negOne, b);
-        lfOutX0 = VecFloat(__vmulfp(__vaddfp(minusB, root), reciprocal));
-        lfOutX1 = VecFloat(__vmulfp(__vsubfp(minusB, root), reciprocal));
-        return rw::math::vpu::MaskScalar(__vand(validA, validTerm));
+        const rw::math::vpu::MaskScalar lDenominatorValid = Not(CompEqual(lfA, rw::math::vpu::GetVecFloat_Zero()));   // :50
+        const VecFloat   lfSqrtTerm = lfB * lfB - rw::math::vpu::GetVecFloat_Two() * rw::math::vpu::GetVecFloat_Two() * lfA * lfC;   // :53
+        const rw::math::vpu::MaskScalar lSqrtTermValid = CompGreaterEqual(lfSqrtTerm, rw::math::vpu::GetVecFloat_Zero());   // :56
+        const VecFloat   lfRecipDenominator = Reciprocal(rw::math::vpu::GetVecFloat_Two() * lfA);   // :59
+
+        lfOutX0 = (rw::math::vpu::GetVecFloat_NegativeOne() * lfB + Sqrt(lfSqrtTerm)) * lfRecipDenominator;
+        lfOutX1 = (rw::math::vpu::GetVecFloat_NegativeOne() * lfB - Sqrt(lfSqrtTerm)) * lfRecipDenominator;
+
+        return And(lDenominatorValid, lSqrtTermValid);
     }
 }

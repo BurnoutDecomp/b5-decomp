@@ -77,6 +77,7 @@
 #include <cmath>    // powf / sqrtf
 #include <cstdlib>  // getenv / atoi ([tdef-upload] witness, opt-in)
 #include <cstdio>
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule_Constants.h"
 // The global runtime shader-constant register (X360 symbol mShaderConstantTable; bodied by
 // the CgsShaderConstants TU). Same extern the sibling render TUs carry.
 namespace CgsGraphics { extern ::ShaderConstantTable mShaderConstantTable; }
@@ -134,7 +135,6 @@ static const Vector4 gaNullVerletOffsets[ KU_VERLET_OFFSET_COUNT ] = {};
 // The race car's positional twin (unk_82FAD990 -> flt_82004C88) also measures 8.0f; that
 // agreement is now a CROSS-CHECK, not the evidence -- this global was read on its own.
 // SubmitCoronasForVehicle supplies the rear-light vector before the draw pass.
-static const f32 KF_TRAFFIC_SELF_ILLUMINATION_INTENSITY = 8.0f;
 
 // unk_8300C9A0 and 0x8300C8F0 (BrnWorld::KVF_BLURRED_WHEEL_VELOCITY_RECIP) -- the wheel-spin blur pair:
 //   `vmulfp128 v124, v117, unk_8300C9A0` (v117 == Vehicle::GetSpeed())   @0x8272A9CC
@@ -149,7 +149,6 @@ static const f32 KF_TRAFFIC_SELF_ILLUMINATION_INTENSITY = 8.0f;
 //        literally the reciprocal of the threshold below, so the product
 //        (speed * 3.3333) * (1/30) is `angularVelocity / 30` -- the race car's divide,
 //        strength-reduced to a multiply.
-static const f32 KF_TRAFFIC_WHEEL_SPIN_SPEED_SCALE = 3.3333333f;
 
 // 0x8300CC60 (BrnWorld::KVF_BLURRED_WHEEL_VELOCITY) -- `vcmpgtfp128. v0, unk_8300CC60, v124` @0x8272AA10: a wheel turning slower
 // than this selects the non-blurred technique (the exact shape of the race car's
@@ -162,8 +161,6 @@ static const f32 KF_TRAFFIC_WHEEL_SPIN_SPEED_SCALE = 3.3333333f;
 
 // ARTIST 0x82728D88 reads 0x820BA5E8 for replay speed. The two speed
 // limits in the road-noise ramp are 30 and 100 mph multiplied by 0x82F31928.
-static const f32 KF_TRAFFIC_REPLAY_SPEED = 30.0f;
-static const f32 KF_TRAFFIC_FRONT_WHEEL_ROTATION_OFFSET = 0.2f; // 0x82004744
 
 // The wheel matrix products accumulate each XYZ coefficient over the right
 // operand's rows. Translation starts with the right operand's translation.
@@ -829,7 +826,6 @@ namespace
 
     // The frustum bounds' starting values: flt_820BA23C == 3.40282347e+38f (0x7F7FFFFF, FLT_MAX), negated by
     // flt_82035570 (0xFF7FFFFF).
-    const f32 KF_FRUSTRUM_BOUND_START = FLT_MAX;
 
     u32 guTrafficLightCoronaPassCount     = 0;
     s32 giTrafficLightCoronaPassLinesLeft = 24;
@@ -873,8 +869,8 @@ TrafficEntityModule::RenderTrafficLightCoronas( BrnCoronaManager::BrnSubmissionI
     Vector3 laFrustrumPoints[ 8 ];
     lCamera.GetFrustumPerspectiveVertices( laFrustrumPoints );
 
-    Vector3 lFrustrumMin(KF_FRUSTRUM_BOUND_START, KF_FRUSTRUM_BOUND_START, KF_FRUSTRUM_BOUND_START);
-    Vector3 lFrustrumMax(-KF_FRUSTRUM_BOUND_START, -KF_FRUSTRUM_BOUND_START, -KF_FRUSTRUM_BOUND_START);
+    Vector3 lFrustrumMin(rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT);
+    Vector3 lFrustrumMax(-rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT);
     for ( u32 luIndex = 0; luIndex < 8; ++luIndex )
     {
         const Vector3& lrPoint = laFrustrumPoints[ luIndex ];
@@ -997,7 +993,7 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
         lBodyTransform.zAxis.mV = lrRecordedTransform.zAxis.mV;
         lBodyTransform.wAxis.mV = lrRecordedTransform.wAxis.mV;
         lPitchRollSteerWheel.mV = __vspltisw(0);
-        lvfVehicleSpeed = VecFloat(KF_TRAFFIC_REPLAY_SPEED);
+        lvfVehicleSpeed = VecFloat(30.0f /* 0x820BA5E8 */);
         lbNotPhysical = (lpVehicleData->muFlags & BrnReplays::TrafficVehicleDataRecord::E_FLAG_NOT_PHYSICAL) != 0;
     }
     else
@@ -1189,9 +1185,7 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
     // the warning.
     (void)lFrontLights;
     {
-        const Vector4 lv4Intensity(KF_TRAFFIC_SELF_ILLUMINATION_INTENSITY, KF_TRAFFIC_SELF_ILLUMINATION_INTENSITY,
-                                  KF_TRAFFIC_SELF_ILLUMINATION_INTENSITY, KF_TRAFFIC_SELF_ILLUMINATION_INTENSITY);
-        const Vector4 lv4SelfIlluminationMask(__vmulfp(lRearLights.mV, lv4Intensity.mV));
+        const Vector4 lv4SelfIlluminationMask(__vmulfp(lRearLights.mV, KVF_SELFILLUMINATION_MULTIPLER.mV));
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 24, lv4SelfIlluminationMask );
     }
 
@@ -1315,7 +1309,7 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
     const __vector4 lvZero = __vspltisw(0);
     const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
     const __vector4 lvAngularVelocity = __vmulfp(lvfVehicleSpeed.mV,
-        VecFloat(KF_TRAFFIC_WHEEL_SPIN_SPEED_SCALE).mV);
+        KVF_APPROX_WHEEL_RADIUS_RECIP.mV);
     const __vector4 lvBlur = __vminfp(__vmulfp(lvAngularVelocity,
         BrnWorld::KVF_BLURRED_WHEEL_VELOCITY_RECIP.mV), lvOne);
     const Vector4 lWheelBlur(__vrlimi(lvZero, lvBlur, 8, 0));
@@ -1362,7 +1356,7 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
         const Matrix44Affine& lrModelToHandling = lpPhysicsSpec->mCarModelSpaceToHandlingBodySpaceTransform;
         const __vector4 lvSign = __vslw(__vspltisw(-1), __vspltisw(-1));
         Matrix44Affine lFrontWheel = MultiplyWheelTransform(
-            rw::math::vpu::MakeRotationX(lfWheelRot + KF_TRAFFIC_FRONT_WHEEL_ROTATION_OFFSET),
+            rw::math::vpu::MakeRotationX(lfWheelRot + KAF_FRONT_WHEEL_ROTATION_OFFSET),
             rw::math::vpu::MakeRotationY(-lfSteering));
         Matrix44Affine lRearWheel = rw::math::vpu::MakeRotationX(lfWheelRot);
         lFrontWheel.wAxis.mV = __vxor(lrModelToHandling.wAxis.mV, lvSign);
