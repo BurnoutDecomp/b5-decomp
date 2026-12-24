@@ -232,6 +232,13 @@ namespace CgsGraphics
         // Camera::SetPerspectiveProjectionMatrixRightHanded,
         // Camera::UpdatePerspectiveProjectionMatrix, Camera::LookAt.
         void UpdateViewProjectionMatrix();
+        // DWARF CgsCamera.h:188 (body :362), header-inline: ARTIST stores the four rows at +0x40 and calls
+        // UpdateViewProjectionMatrix in ShadowMap::CalculateShadowMapCameras (0x827DAAC0..0x827DAAF8, 0x827DAD80..0x827DAD90).
+        void SetProjectionMatrix(Matrix44::InParam lProj)
+        {
+            mProjection = lProj;
+            UpdateViewProjectionMatrix();
+        }
 
         // --- PENDING DECLARATIONS (cross-TU; bodies live in their own not-yet-
         //     landed TUs; call shapes attested at the BrnWorld::ShadowMap::

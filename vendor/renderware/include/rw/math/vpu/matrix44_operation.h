@@ -33,6 +33,14 @@ namespace vpu
     // transpose-based path the SDK offers alongside this one.
     Matrix44 Inverse(const Matrix44& lrMatrix, Vector4& lrDeterminant);
 
+    // The one-argument form discards the determinant, as Inverse(Matrix44Affine) does: ShadowMap::ComputeBoundingBoxMatrix lists the call
+    // and no determinant local in DWARF, and ARTIST passes a scratch slot (0x827DA460).
+    __forceinline Matrix44 Inverse(Matrix44::InParam m)
+    {
+        Vector4 determinant;
+        return Inverse(m, determinant);
+    }
+
     // Mult(view, projection) / operator* -- the AFFINE x FULL-4x4 product, i.e. the
     // world-view-projection build. Row-major, row-vector: the three rotation rows of the affine
     // are transformed by the projection's first three rows alone, and the translation row

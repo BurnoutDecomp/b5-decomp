@@ -264,6 +264,15 @@ namespace vpu
         // 0x827B1160 stores through GetElem: the 0x8327F140 swizzle table + vperm per element; world CR-32b).
         Vector4& GetRow(int i) { return reinterpret_cast<Vector4*>(this)[i]; }
         const Vector4& GetRow(int i) const { return reinterpret_cast<const Vector4*>(this)[i]; }
+        // DecFIGS matrix44.h:181 (always_inline in the SDK): lane i of v into the z lane of row i. ARTIST
+        // ShadowMap::ComputeTSMMatrix 0x827C0030..0x827C0048, four vrlimi128 with mask 2 and rotations 2, 3, 0, 1.
+        __forceinline void SetZColumn(Vector4::InParam v)
+        {
+            xAxis.mV = __vrlimi(xAxis.mV, v.mV, (0x8 >> (VectorAxisZ)), (((int)(VectorAxisX)) - (VectorAxisZ)) & 3);
+            yAxis.mV = __vrlimi(yAxis.mV, v.mV, (0x8 >> (VectorAxisZ)), (((int)(VectorAxisY)) - (VectorAxisZ)) & 3);
+            zAxis.mV = __vrlimi(zAxis.mV, v.mV, (0x8 >> (VectorAxisZ)), (((int)(VectorAxisZ)) - (VectorAxisZ)) & 3);
+            wAxis.mV = __vrlimi(wAxis.mV, v.mV, (0x8 >> (VectorAxisZ)), (((int)(VectorAxisW)) - (VectorAxisZ)) & 3);
+        }
         VecFloatRefIndex GetElem(int row, int column) { return GetRow(row).GetComponent(column); }
         const VecFloatRefIndex GetElem(int row, int column) const { return GetRow(row).GetComponent(column); }
         // rwmath matrix44_type_inline.h:78 (DecFIGS the same line; always_inline in the SDK): the four

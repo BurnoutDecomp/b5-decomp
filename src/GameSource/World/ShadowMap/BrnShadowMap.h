@@ -194,21 +194,11 @@ namespace BrnWorld
         // the light, and the light's own near plane, ranked by score and truncated to the
         // frustum's eight plane slots. RECONSTRUCTED in the .cpp (2026-07-27b).
         //
-        // RECONCILE (DWARF BrnShadowMap.cpp:1600 parameter names): the matrix argument is
-        // the LIGHT-TO-WORLD view matrix (`lLightToWorld` -- the caller passes
-        // maTsmBBInfo[i].mLightToWorldView), not a world-to-light one as the earlier
-        // placeholder decl spelled it; it is taken by const reference (the definition-site
-        // DWARF and the X360 r5 pointer argument agree). The two point arrays are the
-        // world-space and flattened light-space sub-frustum corners.
-        // RECONCILE (element type): the DWARF spells both arrays `const
-        // rw::math::vpu::Vector3 *`; they are produced by CgsGeometric::Frustum::
-        // CalcVertices, whose repo out-param is Vector4* -- the same 16-byte lane, and only
-        // lanes 0..2 are read. Kept as Vector4* so the call needs no cast or copy.
         void ComputeOptimalViewVolume(const CgsGeometric::Frustum& lCameraFrustum,
-                                      const Matrix44Affine& lLightToWorld,
+                                      Matrix44Affine::InParam lLightToWorld,
                                       CgsGeometric::Frustum& lViewVolumeOut,
-                                      const Vector4* laFrustumPoints,
-                                      const Vector4* laFrustumPointsLightSpace);
+                                      const Vector3* laFrustumPoints,
+                                      const Vector3* laFrustumPointsLightSpace);
 
     private:
         // ---- data (BrnShadowMap.h:226+ DWARF) ------------------------------------------
