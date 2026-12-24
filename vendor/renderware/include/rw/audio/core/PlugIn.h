@@ -54,6 +54,7 @@ extern void* const gpBasePlugInVTableSentinel;
 class System;
 class Voice;              // rwaudio PDB: PlugIn::mpVoice (+0x08)
 
+struct StackAllocator;    // System::GetStackAllocator; defined in StackAllocator.h
 struct VoiceActiveNode;   // one entry of System::mppVoiceListNodes (defined in Voice.h)
 class DecoderRegistry;    // System::mpDecoderRegistry (+0x2C); defined in DecoderRegistry.h
 class EncoderRegistry;    // System::mpEncoderRegistry (+0x30); audio PDB [sizeof=16]:
@@ -377,6 +378,16 @@ public:
     // base load, add, cursor += 0x10, cursor store).
     Command *GetCommandSlot(int sizeOfCommand);
 
+    // X360 audio PDB system.h:2607 (header-inline): queue a command that holds only its handler and object.
+    void SetHandler(int (*pHandler)(Command *), void *pThis);
+
+    // X360 audio PDB system.h:2631 (header-inline): a handler's object and its own command record.
+    template <class T, class TCommand>
+    static void HandlerGetThis(Command *pCommand, T **ppThis, TCommand **ppThisCommand);
+
+    // X360 audio PDB (header-inline): the scratch stack, the System's first word.
+    StackAllocator *GetStackAllocator() { return static_cast<StackAllocator *>(mpObjectTable); }
+
     // Free `mem` back through `allocatorOverride` (or, when null, the System's own
     // ICoreAllocator @+0x14). Grounded in Free @0x82B6BE48: v3 = a3 ? a3 : this->mpAllocator;
     // v3->vtable[Free](v3, mem, 0). The third argument is an OPTIONAL ALLOCATOR OVERRIDE
@@ -587,6 +598,20 @@ inline Command *System::GetCommandSlot(int sizeOfCommand)
     Command *pCommand = reinterpret_cast<Command *>(mpDeferredRingBase + muDeferredRingCursor);
     muDeferredRingCursor += sizeOfCommand;
     return pCommand;
+}
+
+inline void System::SetHandler(int (*pHandler)(Command *), void *pThis)
+{
+    Command *pCommand = GetCommandSlot(sizeof(Command));
+    pCommand->handler = pHandler;
+    pCommand->pObject = pThis;
+}
+
+template <class T, class TCommand>
+inline void System::HandlerGetThis(Command *pCommand, T **ppThis, TCommand **ppThisCommand)
+{
+    *ppThis = static_cast<T *>(pCommand->pObject);
+    *ppThisCommand = static_cast<TCommand *>(pCommand);
 }
 
 // New2<T> -- the templated allocate-and-default-construct helper. The audio PDB lists instantiations in several objects

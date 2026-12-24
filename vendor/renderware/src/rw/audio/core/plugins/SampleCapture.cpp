@@ -1,0 +1,438 @@
+#include "rw/audio/core/plugins/SampleCapture.h"
+
+#include "rw/audio/core/MixKernels.h"
+#include "rw/audio/core/StackAllocator.h"
+
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <xtl.h>
+
+namespace rw
+{
+namespace audio
+{
+namespace core
+{
+
+struct EventDescToolSide;
+struct EventDescRunTime
+{
+    int numParameters;
+    EventDescToolSide *pEventDescToolSide;
+};
+
+// ARTIST 0x82F8FCD0
+ChannelMapPair SampleCapture::sChannelMaps[] = {
+    { CHANNELMAPVALUE_STANDARD, CHANNELMAPVALUE_SAMEASINPUT },
+    { CHANNELMAPVALUE_TERMINATOR, CHANNELMAPVALUE_TERMINATOR }
+};
+
+// ARTIST 0x82F8FD08: the attribute, then the start parameters
+ParameterDescRunTime SampleCapture::sParameterDescRunTime[] = {
+    { PARAMETERDIRECTION_OUTPUT, PARAMETERTYPE_FLOAT32, 0.0, 1.0, 0 },
+    { PARAMETERDIRECTION_INPUT, PARAMETERTYPE_FLOAT32, 4000.0, 192000.0, 0 },
+    { PARAMETERDIRECTION_INPUT, PARAMETERTYPE_FLOAT32, 0.0, 8.0, 0 },
+    { PARAMETERDIRECTION_INPUT, PARAMETERTYPE_FLOAT32, 0.0, 0.0, 0 },
+    { PARAMETERDIRECTION_INPUT, PARAMETERTYPE_POINTER, 0.0, 0.0, 0 },
+    { PARAMETERDIRECTION_INPUT, PARAMETERTYPE_POINTER, 0.0, 0.0, 0 }
+};
+
+// ARTIST 0x82F8FDC8
+EventDescRunTime SampleCapture::sEventDescRunTime[] = {
+    { NUM_STARTPARAMS, 0 }, { NUM_STOPPARAMS, 0 }
+};
+
+// ARTIST 0x82F8FCD4
+PlugInDescRunTime SampleCapture::sPlugInDescRunTime = {
+    "SampleCapture",
+    reinterpret_cast<void *>(&SampleCapture::GetSize),
+    &SampleCapture::CreateInstance,
+    0,
+    reinterpret_cast<void *>(&SampleCapture::Process),
+    sChannelMaps,
+    sParameterDescRunTime,
+    sEventDescRunTime,
+    0, 0,
+    GUID,
+    4, 0, ATTRIBUTE_MAX, 2, 0, 0, 0
+};
+
+PlugInDescRunTime *SampleCapture::GetPlugInDescRunTime()
+{
+    return &sPlugInDescRunTime;
+}
+
+// ARTIST 0x82B9FC00
+u32 SampleCapture::GetSize(PlugInConfig *pPlugInConfig)
+{
+    return sizeof(SampleCapture) + 6 * MAX_RESAMPLE_HISTORY * sizeof(f32);
+}
+
+// ARTIST 0x82B9FC08
+bool SampleCapture::CreateInstance(PlugIn *pPlugIn, void *pConstructorParams)
+{
+    SampleCapture *pThis = static_cast<SampleCapture *>(pPlugIn);
+    Initialize(pThis, offsetof(SampleCapture, mAttribute));
+
+    pThis->mAttribute[ATTRIBUTE_ISRECORDING].f32 = 0.0f;
+    pThis->mTimerAdded = 0;
+    pThis->mpBuf = 0;
+    pThis->mNumBytesBuffered = 0;
+    pThis->mCallback = 0;
+    pThis->mHistoryBufferOffset = static_cast<u16>(
+        ((reinterpret_cast<uintptr_t>(pThis + 1) + 7) & ~7) - reinterpret_cast<uintptr_t>(pThis));
+    XMemSet(pThis->GetHistoryBuffer(), 0, 6 * MAX_RESAMPLE_HISTORY * sizeof(f32));
+
+    return true;
+}
+
+// ARTIST 0x82B9FC80
+void SampleCapture::ReleaseEvent()
+{
+    Command command;
+    command.pObject = this;
+    StopHandler(&command);
+
+    if (mpBuf)
+        mpSystemUseGetSystemAccessor->Free(mpBuf, 0);
+}
+
+// ARTIST 0x82BA3E18
+void SampleCapture::EventEvent(int event, void *pParameterBuffer)
+{
+    System *pSystem = mpSystemUseGetSystemAccessor;
+
+    if (event == EVENT_START)
+    {
+        // The queued record: the command, its whole size, then the caller's parameters.
+        int size = sizeof(Command) + sizeof(int) + sizeof(StartParams);
+        Command *pCommand = pSystem->GetCommandSlot(size);
+        int *pSize = reinterpret_cast<int *>(pCommand + 1);
+        pCommand->handler = &SampleCapture::StartHandler;
+        pCommand->pObject = this;
+        *pSize = size;
+        std::memcpy(pSize + 1, pParameterBuffer, sizeof(StartParams));
+    }
+    else if (event == EVENT_STOP)
+    {
+        pSystem->SetHandler(&SampleCapture::StopHandler, this);
+    }
+}
+
+// ARTIST 0x82B9FCD0
+int SampleCapture::StartHandler(Command *pCommand)
+{
+    SampleCapture *pThis = static_cast<SampleCapture *>(pCommand->pObject);
+    int *pSize = reinterpret_cast<int *>(pCommand + 1);
+    StartParams *pParams = reinterpret_cast<StartParams *>(pSize + 1);
+
+    if (pThis->mCallback)
+        goto abort;
+
+    pThis->mTimerAdded = 0;
+    pThis->mNumBytesBuffered = 0;
+    pThis->mSamplingRate = pParams->samplingRate;
+    pThis->mSamplingFormat = static_cast<u32>(pParams->samplingFormat);
+    pThis->mNumChannels = static_cast<u32>(pParams->numChannels);
+    pThis->mCallback = pParams->callback;
+    pThis->mUserData = pParams->userData;
+
+    if (pThis->mSamplingFormat == FORMAT_16BIT_INT_LE)
+        pThis->mSizeOfSample = sizeof(s16);
+
+    // The most samples one mixer frame can give at the capture rate.
+    {
+        f32 resampledSamples = pThis->mSamplingRate * static_cast<f32>(Mixer::KU_FRAME_SIZE);
+        resampledSamples = static_cast<f32>(ceil(resampledSamples / 48000.0f));
+        pThis->mNumResampledSamples = static_cast<u32>(resampledSamples);
+    }
+    pThis->mSizeOfBuffer = (pThis->mSizeOfSample * pThis->mNumChannels * pThis->mNumResampledSamples + 15) & ~15;
+    pThis->mpBuf = static_cast<s16 *>(pThis->mpSystemUseGetSystemAccessor->Alloc(
+        pThis->mSizeOfBuffer, "rw::audio::core::SampleCapture::mpBuf", 16, 0));
+    if (pThis->mpBuf == 0)
+        return 0;
+
+    pThis->mIncr16_16 = 0;
+    pThis->mAcc16_16 = 0;
+    pThis->mCurrentHistorySamples = 0;
+    pThis->mTargetHistorySamples = 2;
+    pThis->mRequestedResampleRatio = -1.0f;
+
+    if (!pThis->mpSystemUseGetSystemAccessor->mTimerManager.AddTimer(
+            &pThis->mTimerHandle, &SampleCapture::RwacTimerClient, pThis, "SampleCapture",
+            TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN))
+    {
+        pThis->mAttribute[ATTRIBUTE_ISRECORDING].f32 = 1.0f;
+        pThis->mTimerAdded = 1;
+    }
+
+abort:
+    return *pSize;
+}
+
+// ARTIST 0x82B9B328
+int SampleCapture::StopHandler(Command *pCommand)
+{
+    SampleCapture *pThis = static_cast<SampleCapture *>(pCommand->pObject);
+
+    if (pThis->mCallback == 0)
+        goto abort;
+
+    pThis->mCallback = 0;
+    if (pThis->mTimerAdded)
+    {
+        System::RemoveTimer(pThis->mpSystemUseGetSystemAccessor, &pThis->mTimerHandle);
+        pThis->mTimerAdded = 0;
+    }
+    pThis->mAttribute[ATTRIBUTE_ISRECORDING].f32 = 0.0f;
+
+abort:
+    return sizeof(Command);
+}
+
+// ARTIST 0x82B9B398
+void SampleCapture::RwacTimerClient(void *pContext, f32 timeToNextCall)
+{
+    SampleCapture *pThis = static_cast<SampleCapture *>(pContext);
+    u32 numBytes = pThis->mNumBytesBuffered;
+
+    if (numBytes == 0)
+    {
+        XMemSet(pThis->mpBuf, 0, pThis->mSizeOfBuffer);
+        numBytes = pThis->mSizeOfBuffer;
+    }
+
+    pThis->mCallback(pThis->mpBuf, numBytes, pThis->mUserData);
+    pThis->mNumBytesBuffered = 0;
+}
+
+// ARTIST 0x82B9B3F8
+void SampleCapture::SetResampleIncrement(f32 resampleRatio)
+{
+    f32 scaled = resampleRatio * 65536.0f;
+    int increment;
+    if (!(scaled < 0.0f))
+        increment = static_cast<int>(scaled + 0.5f);
+    else
+        increment = static_cast<int>(scaled - 0.5f);
+
+    if (increment > (MAX_RESAMPLE_RATIO << 16))
+        increment = MAX_RESAMPLE_RATIO << 16;
+
+    mRequestedResampleRatio = resampleRatio;
+    mIncr16_16 = increment;
+}
+
+// ARTIST 0x82B9B458
+u32 SampleCapture::GetOutputSamples(u32 totalInputSamples)
+{
+    int usableSamples = totalInputSamples - mTargetHistorySamples + 1;
+    if (usableSamples <= 0)
+        return 0;
+
+    if (mIncr16_16 == 0)
+        return MAX_OUTPUTSIZE;
+
+    return ((static_cast<u32>(usableSamples) << 16) - mAcc16_16 - 1) / mIncr16_16;
+}
+
+// ARTIST 0x82B9B4A0: the two-tap resampling kernel, eight output samples at a time and then one at a time. It advances the
+// whole and fractional read positions. The rounded 1/65536 scale is 1.5258e-05f (ARTIST 0x821565B0).
+static void LinearInterpolate(u32 frames, f32 *__restrict pSrc, f32 *__restrict pDst, u32 *pAccWhole, u32 *pAccFrac, u32 inc)
+{
+    u32 accWhole = *pAccWhole;
+    u32 accFrac = *pAccFrac >> 16;
+    const u32 incrementor1 = inc + inc;
+    const u32 incrementor2 = incrementor1 + inc;
+    const u32 incrementor3 = incrementor2 + inc;
+    const u32 incrementor4 = incrementor3 + inc;
+    const u32 incrementor5 = incrementor4 + inc;
+    const u32 incrementor6 = incrementor5 + inc;
+    const u32 incrementor7 = incrementor6 + inc;
+    const f32 *pDstEnd8 = pDst + (frames & 0xFFF8);
+    const f32 *__restrict pUnalignedEnd = pDst + frames;
+
+    while (pDst < pDstEnd8)
+    {
+        const u32 acc1 = accFrac + inc;
+        const u32 acc2 = accFrac + incrementor1;
+        const u32 acc3 = accFrac + incrementor2;
+        const u32 acc4 = accFrac + incrementor3;
+        const u32 acc5 = accFrac + incrementor4;
+        const u32 acc6 = accFrac + incrementor5;
+        const u32 acc7 = accFrac + incrementor6;
+
+        const f32 *pSrc0 = pSrc + accWhole;
+        const f32 *pSrc1 = pSrc + accWhole + (acc1 >> 16);
+        const f32 *pSrc2 = pSrc + accWhole + (acc2 >> 16);
+        const f32 *pSrc3 = pSrc + accWhole + (acc3 >> 16);
+        const f32 *pSrc4 = pSrc + accWhole + (acc4 >> 16);
+        const f32 *pSrc5 = pSrc + accWhole + (acc5 >> 16);
+        const f32 *pSrc6 = pSrc + accWhole + (acc6 >> 16);
+        const f32 *pSrc7 = pSrc + accWhole + (acc7 >> 16);
+
+        pDst[0] = (pSrc0[1] - pSrc0[0]) * (static_cast<f32>(accFrac) * 1.5258e-05f /* 0x821565B0 */) + pSrc0[0];
+        pDst[1] = (pSrc1[1] - pSrc1[0]) * (static_cast<f32>(acc1 & 0xFFFF) * 1.5258e-05f /* 0x821565B0 */) + pSrc1[0];
+        pDst[2] = (pSrc2[1] - pSrc2[0]) * (static_cast<f32>(acc2 & 0xFFFF) * 1.5258e-05f /* 0x821565B0 */) + pSrc2[0];
+        pDst[3] = (pSrc3[1] - pSrc3[0]) * (static_cast<f32>(acc3 & 0xFFFF) * 1.5258e-05f /* 0x821565B0 */) + pSrc3[0];
+        pDst[4] = (pSrc4[1] - pSrc4[0]) * (static_cast<f32>(acc4 & 0xFFFF) * 1.5258e-05f /* 0x821565B0 */) + pSrc4[0];
+        pDst[5] = (pSrc5[1] - pSrc5[0]) * (static_cast<f32>(acc5 & 0xFFFF) * 1.5258e-05f /* 0x821565B0 */) + pSrc5[0];
+        pDst[6] = (pSrc6[1] - pSrc6[0]) * (static_cast<f32>(acc6 & 0xFFFF) * 1.5258e-05f /* 0x821565B0 */) + pSrc6[0];
+        pDst[7] = (pSrc7[1] - pSrc7[0]) * (static_cast<f32>(acc7 & 0xFFFF) * 1.5258e-05f /* 0x821565B0 */) + pSrc7[0];
+        pDst += 8;
+
+        accFrac += incrementor7;
+        accWhole += accFrac >> 16;
+        accFrac &= 0xFFFF;
+    }
+
+    while (pDst < pUnalignedEnd)
+    {
+        const f32 *pSrc0 = pSrc + accWhole;
+
+        *pDst++ = (pSrc0[1] - pSrc0[0]) * (static_cast<f32>(accFrac) * 1.5258e-05f /* 0x821565B0 */) + pSrc0[0];
+
+        accFrac += inc;
+        accWhole += accFrac >> 16;
+        accFrac &= 0xFFFF;
+    }
+
+    *pAccFrac = accFrac << 16;
+    *pAccWhole = accWhole;
+}
+
+// ARTIST 0x82BA5820
+BufferStatus SampleCapture::Process(PlugIn *pPlugIn, Mixer *pMixer, bool discontinuity)
+{
+    SampleCapture *pThis = static_cast<SampleCapture *>(pPlugIn);
+
+    if (pThis->mCallback == 0)
+        return BUFFERSTATUS_AVAILABLE;
+
+    StackMemoryHandle rechannelHandle = { 0, 0 };
+    StackMemoryHandle scratchHandle = { 0, 0 };
+    StackMemoryHandle resampledHandle = { 0, 0 };
+    StackMemoryHandle interleavedHandle;
+    f32 *pSrcPointers[6];
+
+    SampleBuffer *pSrc = pMixer->mpSrcBuffer;
+    f32 sampleRate = pMixer->mpFormat->mfSampleRate;
+    u32 numInputChannels = pThis->mOutputChannels;
+    u32 numChannels = pThis->mNumChannels;
+    u32 numSamples = Mixer::KU_FRAME_SIZE;
+
+    for (u32 channel = 0; channel < numInputChannels; channel++)
+        pSrcPointers[channel] = pSrc->LockChannel(channel);
+
+    if (numInputChannels != numChannels)
+    {
+        f32 *pDstPointers[6];
+        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Alloc(
+            &rechannelHandle, numChannels * Mixer::KU_FRAME_SIZE * sizeof(f32));
+
+        for (u32 channel = 0; channel < numChannels; channel++)
+            pDstPointers[channel] = static_cast<f32 *>(rechannelHandle.pMem) + channel * Mixer::KU_FRAME_SIZE;
+
+        ReChannelGainWrite(pDstPointers, pSrcPointers, 1.0f, numChannels, numInputChannels, Mixer::KU_FRAME_SIZE);
+        for (u32 channel = 0; channel < numChannels; channel++)
+            pSrcPointers[channel] = pDstPointers[channel];
+    }
+
+    if (sampleRate != pThis->mSamplingRate)
+    {
+        f32 *pDstPointers[6];
+        f32 resampleRatio = sampleRate / pThis->mSamplingRate;
+        if (pThis->mRequestedResampleRatio != resampleRatio)
+            pThis->SetResampleIncrement(resampleRatio);
+
+        u32 totalInputSamples = Mixer::KU_FRAME_SIZE + pThis->mCurrentHistorySamples;
+        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Alloc(
+            &scratchHandle, (Mixer::KU_FRAME_SIZE + MAX_RESAMPLE_HISTORY) * sizeof(f32));
+        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Alloc(
+            &resampledHandle, pThis->mNumChannels * pThis->mNumResampledSamples * sizeof(f32));
+
+        for (u32 channel = 0; channel < numChannels; channel++)
+            pDstPointers[channel] = static_cast<f32 *>(resampledHandle.pMem) + channel * pThis->mNumResampledSamples;
+
+        f32 *pHistoryBuffer = pThis->GetHistoryBuffer();
+        f32 *__restrict pScratch = static_cast<f32 *>(scratchHandle.pMem);
+        numSamples = pThis->GetOutputSamples(totalInputSamples);
+
+        u32 accumulator = 0;
+        u32 remainingSamples = 0;
+        for (u32 channel = 0; channel < numChannels; channel++)
+        {
+            f32 *__restrict pHistory = pHistoryBuffer + channel * MAX_RESAMPLE_HISTORY;
+            u8 historySamples = pThis->mCurrentHistorySamples;
+            for (u32 i = 0; i < historySamples; i++)
+                pScratch[i] = pHistory[i];
+
+            f32 *pDst = pDstPointers[channel];
+            XMemCpy(pScratch + historySamples, pSrcPointers[channel], Mixer::KU_FRAME_SIZE * sizeof(f32));
+
+            u32 accWhole = 0;
+            u32 accFrac = pThis->mAcc16_16 << 16;
+            LinearInterpolate(numSamples, pScratch, pDst, &accWhole, &accFrac, pThis->mIncr16_16);
+
+            remainingSamples = totalInputSamples - accWhole;
+            for (u32 i = 0; i < remainingSamples; i++)
+                pHistory[i] = pScratch[accWhole + i];
+            accumulator = accFrac;
+        }
+
+        pThis->mCurrentHistorySamples = static_cast<u8>(remainingSamples);
+        pThis->mAcc16_16 = accumulator >> 16;
+
+        for (u32 channel = 0; channel < numChannels; channel++)
+            pSrcPointers[channel] = pDstPointers[channel];
+    }
+
+    u32 numBytes = pThis->mSizeOfSample * numChannels * numSamples;
+    pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Alloc(&interleavedHandle, numBytes);
+    if (interleavedHandle.pMem)
+    {
+        if (pThis->mSamplingFormat == FORMAT_16BIT_INT_LE)
+        {
+            for (u32 channel = 0; channel < numChannels; channel++)
+            {
+                f32 *pSrcData = pSrcPointers[channel];
+                u8 *pDst = static_cast<u8 *>(interleavedHandle.pMem) + channel * sizeof(s16);
+                for (u32 i = 0; i < numSamples; i++)
+                {
+                    f32 sample = pSrcData[i];
+                    if (sample > 1.0f)
+                        sample = 1.0f;
+                    else if (sample < -1.0f)
+                        sample = -1.0f;
+
+                    s16 temp = static_cast<s16>(sample * 32767.0f);
+                    u8 *pTemp = reinterpret_cast<u8 *>(&temp);
+                    pDst[0] = pTemp[1];
+                    pDst[1] = pTemp[0];
+                    pDst += numChannels * sizeof(s16);
+                }
+            }
+        }
+
+        pThis->mNumBytesBuffered = numBytes;
+        if (numBytes > pThis->mSizeOfBuffer)
+            pThis->mNumBytesBuffered = pThis->mSizeOfBuffer;
+
+        XMemCpy(pThis->mpBuf, interleavedHandle.pMem, pThis->mNumBytesBuffered);
+        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Free(&interleavedHandle);
+    }
+
+    if (resampledHandle.pMem)
+        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Free(&resampledHandle);
+    if (scratchHandle.pMem)
+        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Free(&scratchHandle);
+    if (rechannelHandle.pMem)
+        pThis->mpSystemUseGetSystemAccessor->GetStackAllocator()->Free(&rechannelHandle);
+
+    return BUFFERSTATUS_AVAILABLE;
+}
+
+} // namespace core
+} // namespace audio
+} // namespace rw

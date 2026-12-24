@@ -34,6 +34,7 @@
 // =====================================================================================
 
 #include "types.hpp" // f32, f64, u8, u16, u32
+#include "rw/audio/core/StackAllocator.h"
 
 namespace rw
 {
@@ -47,22 +48,6 @@ class Voice;
 class PlugIn;
 struct VoiceActiveNode;
 struct VoiceStageData;
-
-// -------------------------------------------------------------------------------------
-// StackAllocator -- the audio-core scratch-stack record (rwaudio PDB name). ONE static
-// instance exists (X360 dword_83271930, the 4-word table System_ctor points
-// System::mpObjectTable at); Mixer::Mixer seeds it over the static scratch arena and
-// links the owning System, and the mixer-scratch consumers (AiffWriter @0x82B95CC8,
-// Delay::CreateInstance @0x82BA2790) read slot [3] (mpTop) through
-// System::mpObjectTable. Defined in System.cpp (the console's owning TU).
-// -------------------------------------------------------------------------------------
-struct StackAllocator
-{
-    System *mpSystem;  // +0x00 (dword_83271930) -- the owning System (Mixer::Mixer links it)
-    u8 *mpUpperLimit;  // +0x04 -- arena top, 128-aligned down
-    u8 *mpLowerLimit;  // +0x08 -- arena bottom, 128-aligned up
-    u8 *mpTop;         // +0x0C -- the live stack top (starts at mpUpperLimit)
-};
 
 // -------------------------------------------------------------------------------------
 // MixerExecuteParams -- the per-frame parameter block Dac::Mix @0x82B96E80 fills from
