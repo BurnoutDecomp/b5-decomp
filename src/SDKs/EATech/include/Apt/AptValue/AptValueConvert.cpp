@@ -182,201 +182,153 @@ void AptValue::toString(EAStringC* pOut) const
 {
     AptValue* const pThis = const_cast<AptValue*>(this);
 
-    // X360 0x82AF8FC0: extrwi. r10,r11,1,4 -- the mbIsDefined bit (>>27 & 1).
     if (!getIsDefined())
     {
-        // X360 0x82AF8FC8: undefined render. dword_8324E530 is the active SWF
-        // version (same global AptGetSwfVersion() reads); v7 spells "undefined".
+        // SWF 7 spells an undefined value out; earlier versions render nothing.
         if (gnAptSwfVersion == 7)
-            *pOut = "undefined";   // console assigns the &dword_8324E6C8 "undefined" singleton (same text)
+            *pOut = *StringPool::GetString(StringPool::KU_NAME_UNDEFINED);
         else
-            *pOut = "";            // X360: *a2 = &unk_82F72FF8 (the empty string)
+            pOut->Clear();
         return;
     }
 
-    const AptVirtualFunctionTable_Indices eType = getVtblIndex();
+    char szBuf[128];   // the one scratch every number and the default share (r1+0x60)
 
-    switch (eType)
+    switch (getVtblIndex())
     {
-    // --- STRING (loc_82AF903C): a primitive string IS the embedded EAStringC at
-    //     +8; a boxed string (0x21) indirects through its linked value at +0x20.
-    case AptVFT_StringValue:        // 1
-    case AptVFT_StringObject:       // 0x21
-    {
-        // X360: r30 = *(r30+0x20); r4 = r30+8 -- the boxed string's linked value
-        // (AptStringObject::mpValue). c_string() is exactly this unwrap (self for
-        // the primitive, the NAMED +0x20 member for the boxed form) -- the raw
-        // console byte offset does not survive the x64 widening.
-        AptString* pStr = pThis->c_string();
-        *pOut = *pStr->GetInternalString();
-        return;
-    }
+    case AptVFT_StringValue:
+    case AptVFT_StringObject:
+        *pOut = *GetStringOperand(this)->GetInternalString();
+        break;
 
-    // --- BOOL (loc_82AF9058): the bool payload byte at +8 -> "true"/"false".
-    case AptVFT_Boolean:            // 5
-        // console assigns the &dword_8324E6C4 / &dword_8324E620 runtime string
-        // singletons; modelled by the same literal text.
-        *pOut = c_boolean()->GetBool() ? "true" : "false";
-        return;
-
-    // --- INT (loc_82AF9080): "%d" of the int payload at +8.
-    case AptVFT_Integer:            // 7
-    {
-        char szBuf[136];           // X360 v7[136] scratch
-        sprintf(szBuf, "%d", c_integer()->GetInt());   // unk_8214404C = "%d"
-        *pOut = szBuf;
-        return;
-    }
-
-    // --- FLOAT (loc_82AF9094): integral floats render "%d", others "%f".
-    case AptVFT_Float:              // 6
-    {
-        const float fValue = c_float()->GetFloat();
-        char szBuf[136];
-        // X360: fmod(value, 1.0) == 0.0 -> the int form ("%d" of (int)value),
-        // else the "%f" form.
-        if (fmodf(fValue, 1.0f) == 0.0f)
-            sprintf(szBuf, "%d", static_cast<int>(fValue));   // unk_82144050 = "%d"
+    case AptVFT_Boolean:
+        if (c_boolean()->GetBool())
+            *pOut = *StringPool::GetString(StringPool::KU_NAME_TRUE);
         else
-            sprintf(szBuf, "%f", static_cast<double>(fValue)); // unk_82144054 = "%f"
+            *pOut = *StringPool::GetString(StringPool::KU_NAME_FALSE);
+        break;
+
+    case AptVFT_Integer:
+        sprintf(szBuf, "%d", c_integer()->GetInt());
         *pOut = szBuf;
-        return;
-    }
+        break;
 
-    // --- ARRAY (loc_82AF90F8): join the elements with "," (AptArray::toString
-    //     @0x82AED040 -- the private member, reached via the AptValue friendship).
-    case AptVFT_Array:              // 0xE
-        static_cast<AptArray*>(pThis)->toString(pOut, ",");   // unk_82144058 = ","
-        return;
-
-    // --- NATIVE FUNCTION (loc_82AF9114): "[native function 0x%p]" of the wrapped
-    //     callback (the console's +0x20 == AptNativeFunction::mpFunction; read
-    //     through the named accessor -- the raw byte offset is console-only).
-    case AptVFT_NativeFunction:     // 9
-    {
-        char szBuf[136];
-        sprintf(szBuf, "[native function 0x%p]",
-                 static_cast<AptNativeFunction*>(pThis)->GetFunction());
+    case AptVFT_Float:
+        // A float without a fraction renders as an integer.
+        if (fmodf(c_float()->GetFloat(), 1.0f) == 0.0f)
+            sprintf(szBuf, "%d", static_cast<int>(c_float()->GetFloat()));
+        else
+            sprintf(szBuf, "%f", c_float()->GetFloat());
         *pOut = szBuf;
-        return;
-    }
+        break;
 
-    // --- the bracketed [Type] placeholder renders (loc_82AF9128..loc_82AF91D8) ---
-    case AptVFT_ScriptFunction1:    // 0x22
-    case AptVFT_ScriptFunction2:    // 0x23
-    case AptVFT_ScriptFunctionByteCodeBlock: // 0x24
-        *pOut = "[function]";       // aFunction_1
-        return;
+    case AptVFT_Array:
+        static_cast<AptArray*>(pThis)->toString(pOut, ",");
+        break;
 
-    case AptVFT_Key:                // 0x10
-    case AptVFT_Global:             // 0x11
-    case AptVFT_ScriptColour:       // 0x12
-    case AptVFT_Object:             // 0x13
-    case AptVFT_Mouse:              // 0x17
-    case AptVFT_TextFormat:         // 0x1C
-    case AptVFT_Stage:              // 0x1F
-        *pOut = "[object Object]";  // aObjectObject
-        return;
+    case AptVFT_NativeFunction:
+        sprintf(szBuf, "[native function 0x%p]", static_cast<AptNativeFunction*>(pThis)->GetFunction());
+        *pOut = szBuf;
+        break;
 
-    case AptVFT_Xml:                // 0x19
-    case AptVFT_XmlAttributes:      // 0x1A
-        *pOut = "[object]";         // aObject
-        return;
+    case AptVFT_ScriptFunction1:
+    case AptVFT_ScriptFunction2:
+    case AptVFT_ScriptFunctionByteCodeBlock:
+        *pOut = "[function]";
+        break;
 
-    case AptVFT_Prototype:          // 0x14
-        *pOut = "[object (prototype)]";  // aObjectPrototyp
-        return;
-
-    case AptVFT_MovieClip:          // 0x16
-        *pOut = "[MovieClip]";      // aMovieclip_0
-        return;
-
-    case AptVFT_Register:           // 4
-        *pOut = "[Register]";       // aRegister
-        return;
-
-    case AptVFT_Lookup:             // 8
-        *pOut = "[Lookup]";         // aLookup
-        return;
-
-    case AptVFT_Extern:             // 0xB
-        *pOut = "[Extern]";         // aExtern
-        return;
-
-    case AptVFT_FrameStack:         // 0xA
-        *pOut = "[FrameStack]";     // aFramestack
-        return;
-
-    case AptVFT_Extension:          // 0x1D
-        *pOut = "[Extension]";      // aExtension
-        return;
-
-    case AptVFT_GlobalExtension:    // 0x1E
-        *pOut = "[GlobalExtension]";// aGlobalextensio
-        return;
-
-    // --- CIH recurse (loc_82AF9168, table type 0x15 == AptVFT_Date): the X360
-    //     re-enters AptValue::toString on the same receiver (the Date value's
-    //     vtable resolves the recurse to its own render).
-    case AptVFT_Date:               // 0x15
-        // FLAG: the X360 `toString(this, out)` recurse relies on the Date vtable's
-        // resolved render to terminate; the resolved-value indirection is the
-        // value-formatting follow-on, so render the bracketed placeholder here.
+    case AptVFT_Key:
+    case AptVFT_Global:
+    case AptVFT_ScriptColour:
+    case AptVFT_Object:
+    case AptVFT_Mouse:
+    case AptVFT_TextFormat:
+    case AptVFT_Stage:
         *pOut = "[object Object]";
-        return;
+        break;
 
-    // --- the embedded-string path (loc_82AF91E8, table type 0x20 == AptVFT_Error):
-    //     the console reads the EAStringC at +0x20 == AptError::mMessage; on x64 it
-    //     sits at +0x40 (x64 toString sub_14085DC50 case 32 reads [this+64]; the
-    //     AptObject base is 0x40 there). The raw console +0x20 lands on the property
-    //     hash's mp__Proto__ slot on the host.
-    case AptVFT_Error:              // 0x20 (32)
-        *pOut = *reinterpret_cast<EAStringC*>(reinterpret_cast<char*>(pThis) + 0x40);
-        return;
+    case AptVFT_XmlNode:
+    case AptVFT_Xml:
+    case AptVFT_XmlAttributes:
+        *pOut = "[object]";
+        break;
 
-    // --- MovieClip instance name (loc_82AF91F0, table type 0xC ==
-    //     AptVFT_CharacterInstHandle): handled below the switch (the X360 reads the
-    //     display node at +0x20 and names it via the interpreter path builder).
-    default:
+    case AptVFT_Prototype:
+        *pOut = "[object (prototype)]";
+        break;
+
+    case AptVFT_Date:
+        // ARTIST calls this same function on the same value (0x82AF9168..0x82AF9170).
+        pThis->toString(pOut);
+        break;
+
+    case AptVFT_MovieClip:
+        *pOut = "[MovieClip]";
+        break;
+
+    case AptVFT_Register:
+        *pOut = "[Register]";
+        break;
+
+    case AptVFT_Lookup:
+        *pOut = "[Lookup]";
+        break;
+
+    case AptVFT_Extern:
+        *pOut = "[Extern]";
+        break;
+
+    case AptVFT_FrameStack:
+        *pOut = "[FrameStack]";
+        break;
+
+    case AptVFT_Extension:
+        *pOut = "[Extension]";
+        break;
+
+    case AptVFT_GlobalExtension:
+        *pOut = "[GlobalExtension]";
+        break;
+
+    case AptVFT_Error:
+        // AptError::mMessage at +0x20 (addi r4,r30,0x20 at 0x82AF91E8); the member is private to AptError.
+        *pOut = *reinterpret_cast<EAStringC*>(reinterpret_cast<char*>(pThis) + 0x20);
+        break;
+
+    case AptVFT_CharacterInstHandle:
+    {
+        // A handle without an instance renders its own name (0x82AF91F8 branches to the +8 string).
+        const AptCIH* const pCIH = static_cast<const AptCIH*>(this);
+        if (pCIH->GetCharacterInst())
+        {
+            if (pCIH->IsSpriteInstBase()
+                || pCIH->GetCharacterInst()->GetTypeTag() == 4
+                || pCIH->GetCharacterInst()->GetTypeTag() == 2
+                || pCIH->GetCharacterInst()->GetTypeTag() == 10
+                || pCIH->GetCharacterInst()->GetTypeTag() == 15)
+            {
+                gAptActionInterpreter.getName(pThis, pOut);
+            }
+            else if (pCIH->GetCharacterInst()->GetTypeTag() == 1)
+            {
+                *pOut = "Shape Instance";
+            }
+            else
+            {
+                *pOut = "No Instance Name";
+            }
+        }
+        else
+        {
+            *pOut = pCIH->mInstanceName;
+        }
         break;
     }
 
-    // X360 loc_82AF91F0 (table type 0xC, AptVFT_CharacterInstHandle): the CIH's
-    // character instance names itself, with shape/unnamed fallbacks.
-    // (x64 FIX 2026-07-10: the console reads the char inst at CIH+0x20 and its packed
-    // type word at inst+8 -- raw offsets that do NOT survive the x64 widening. The
-    // transliterated reads returned null/garbage, so every movieclip toString'd to
-    // ""/"No Instance Name" -- the empty component name behind the SendAptSoundEvent
-    // halting assert. Read the NAMED members instead.)
-    if (eType == AptVFT_CharacterInstHandle)
-    {
-        AptCharacterInst* const pInst = static_cast<AptCIH*>(pThis)->GetCharacterInst();
-        if (pInst == 0)
-        {
-            *pOut = "";   // X360 beq loc_82AF9048 -> assign the empty embedded string
-            return;
-        }
-        // X360 reads *(inst+8)>>0x1A -- the char inst's packed type tag (mTypeFlags).
-        const int nNodeType = static_cast<int>(pInst->GetTypeTag());
-        const bool lbButtonOrSprite = (nNodeType == 5) || (nNodeType == 9);
-        if (!lbButtonOrSprite
-            && nNodeType != 4 && nNodeType != 2 && nNodeType != 0xA && nNodeType != 0xF)
-        {
-            // X360 0x82AF924C: cmpwi 1 -> "Shape Instance" else "No Instance Name".
-            *pOut = (nNodeType == 1) ? "Shape Instance" : "No Instance Name";
-            return;
-        }
-        // X360 loc_82AF9270: the named-instance path -> the interpreter builds the
-        // node's slash/dot path.
-        gAptActionInterpreter.getName(pThis, pOut);
-        return;
-    }
-
-    // X360 default (loc_82AF9280): "[Type=0x%X]" of the raw type tag.
-    {
-        char szBuf[136];
-        sprintf(szBuf, "[Type=0x%X]", static_cast<int>(eType));   // aType0xX
+    default:
+        sprintf(szBuf, "[Type=0x%X]", getVtblIndex());
         *pOut = szBuf;
+        break;
     }
 }
 
@@ -422,9 +374,7 @@ void AptValue::Append_ToString(EAStringC* pOut) const
         // uninit)<<32 | mnValueData -> AV in operator+=/IncreaseInternalRefCount. Use
         // the named accessor (c_string()->GetInternalString()) which resolves the right
         // member for both the primitive value and the boxed StringObject.
-        AptString* const pStr = pThis->c_string();
-        if (pStr != 0)
-            *pOut += *pStr->GetInternalString();
+        *pOut += *pThis->c_string()->GetInternalString();   // no null test (0x82AF96BC)
         return;
     }
 
@@ -486,64 +436,33 @@ EAStringC AptValue::urlEncode()
 // ---------------------------------------------------------------------------
 EAStringC AptValue::urlEncodeCustomRender() const
 {
-    AptValue* const pThis = const_cast<AptValue*>(this);
+    EAStringC strOut;
+    if (!getIsDefined())
+        return strOut;
 
-    EAStringC strOut;           // X360 v29 = &unk_82F72FF8 (empty)
+    AptNativeHash* pHash = const_cast<AptValue*>(this)->GetNativeHashVirtual();
+    if (!pHash)
+        return strOut;
 
-    // X360 0x82AF9430: only a defined value with a property hash has a body.
-    AptNativeHash* pHash = getIsDefined()
-        ? const_cast<AptValue*>(this)->GetNativeHashVirtual()   // vtbl slot +8
-        : 0;
-    if (pHash == 0)
-        return strOut;          // X360: *a1 = &unk_82F72FF8 (empty), return
-
-    EAStringC strValue;         // X360 v30 = &unk_82F72FF8 (the per-value scratch)
-
-    // X360 loc_82AF947C..loc_82AF95A0: iterate every occupied bucket.
-    for (AptHashItem* pItem = pHash->GetFirstItem(); pItem != 0;
-         pItem = pHash->GetNextItem(pItem))
+    EAStringC strValue;
+    for (AptHashItem* pItem = pHash->GetFirstItem(); pItem; pItem = pHash->GetNextItem(pItem))
     {
-        // X360: read the key (the bucket EAStringC). _R3 = item->mKey raw pointer;
-        // the lwarx/+0x10000/stwcx. block is EAStringC IncreaseInternalRefCount on a
-        // non-empty key (modelled by holding the key by value).
-        const EAStringC& strKey = pItem->mKey;
-        const char* const pKeyBuf = strKey.GetBuffer();
+        EAStringC strKey = pItem->mKey;   // held by value (0x82AF947C..0x82AF94A4)
 
-        // X360 0x82AF94A8: *(key+8)==0x5F -- ONLY a key starting with '_' is
-        // considered at all (bne -> DecRef/next item). Of those, the two magic
-        // keys are skipped: the inline strcmps run from buffer+1 (addi r7,r3,9),
-        // so they reject "__proto__" (buffer+1 == "_proto__") and "_type"
-        // (buffer+1 == "type").
-        const bool lbCandidate =
-            pKeyBuf[0] == '_'
-            && strcmp(pKeyBuf + 1, "_proto__") != 0
-            && strcmp(pKeyBuf + 1, "type") != 0;
-
-        if (lbCandidate)
+        // Only the keys that start with '_' are rendered, without "__proto__" and "_type" (both compares start
+        // after the underscore) and without the native functions.
+        if (strKey.GetBuffer()[0] == '_'
+            && strcmp(strKey.GetBuffer() + 1, "_proto__") != 0
+            && strcmp(strKey.GetBuffer() + 1, "type") != 0
+            && !pItem->mpValue->isNativeFunction())
         {
-            AptValue* const pValue = pItem->mpValue;   // X360 v19 = v21[1]
-
-            // X360 0x82AF9520: a native-function value is skipped (its type tag is
-            // 9 and mbIsDefined).
-            const bool lbNativeFn =
-                (pValue->getVtblIndex() == AptVFT_NativeFunction) && pValue->getIsDefined();
-            if (!lbNativeFn)
-            {
-                // X360 0x82AF954C: render the value into v30 (var_4C), then build
-                // "key=value&" -- KEY first (0x82AF9558 appends the held key copy
-                // at var_48), then "=", then the value render, then "&".
-                pValue->toString(&strValue);
-                strOut += strKey;       // X360 operator+=(&v29, &var_48 == the key)
-                strOut += "=";          // X360 sub_82AE8520(&v29, "=")
-                strOut += strValue;     // X360 operator+=(&v29, &var_4C == the render)
-                strOut += "&";          // X360 sub_82AE8520(&v29, "&")
-            }
+            pItem->mpValue->toString(&strValue);
+            strOut += strKey;
+            strOut += "=";
+            strOut += strValue;
+            strOut += "&";
         }
-        // X360 0x82AF958C: DecreaseInternalRefCount(key) -- the held key copy drops
-        // when strKey goes out of scope each iteration.
     }
-
-    // X360 0x82AF95A4: trim the trailing "&".
     strOut.EndWithRemove("&");
-    return strOut;              // X360 *a1 = v29 (with the IncreaseInternalRefCount)
+    return strOut;
 }

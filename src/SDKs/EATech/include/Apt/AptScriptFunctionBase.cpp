@@ -86,14 +86,14 @@ AptScriptFunctionBase::AptScriptFunctionBase(AptVirtualFunctionTable_Indices eTy
     {
         // ARTIST dispatches CreatingNestedFunction at virtual slot +0x60.
         static_cast<AptScriptFunctionBase*>(pCallContext)->CreatingNestedFunction();
-        AptFrameStack* pCreatorScope = spFrameStack;
-        mpCreatorScope = pCreatorScope;
-        if (pCreatorScope)
-            pCreatorScope->AddRef();
+        mpCreatorScope = spFrameStack;
+        if (mpCreatorScope)
+            mpCreatorScope->AddRef();
     }
 
+    // The type test reads the parameter, the walk starts from the member (reloaded at 0x82AF10FC).
     if (pCIH->isCIH())
-        mpParentAnim = static_cast<AptCIH*>(pCIH)->GetRootAnimation();
+        mpParentAnim = static_cast<AptCIH*>(mpCIH)->GetRootAnimation();
     else
         mpParentAnim = _AptGetAnimationAtLevel(0);
 

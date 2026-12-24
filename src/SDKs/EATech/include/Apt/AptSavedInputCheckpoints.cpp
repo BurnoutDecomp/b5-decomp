@@ -11,11 +11,7 @@
 // AptFileSavedInputStateVector, = the X360 BasicString<StringAsVectorEncoding<
 // AptFileSavedInputState>>); each takes the list as the implicit `this` / first
 // __fastcall arg. See AptSavedInputCheckpoints.h for the container lineage + the
-// named-member (x64 semantic-parity) treatment; the console grows the backing array
-// through StringAsVectorPolicy<AptFileSavedInputState>::ReAlloc, whose own
-// allocator (sub_82C08C00) is the global `operator new` -- so the typed-vector
-// reconstruction below manages its storage with global new/delete + explicit
-// element lifetimes, the faithful equivalent of the template's bodies.
+// named-member treatment. Its storage comes from StringAsVectorPolicy::ReAlloc.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
@@ -25,7 +21,7 @@
 #include "SDKs/EATech/include/Apt/AptTarget.h"        // AptTarget::GetLoader (full type for the member call)
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"     // AptSharedPtrDecRef / AptSharedPtrDelete
 
-#include <new>        // placement new (element construction in raw storage)
+#include "SDKs/EATech/include/Apt/StringAsVectorPolicy.h"
 
 // ---------------------------------------------------------------------------
 // The current AptTarget the saved-input system runs against (ARTIST off_8324E574
@@ -41,55 +37,93 @@
 AptFileSavedInputStateVector* gpAptSavedInputCheckpoints = 0;   // dword_8324D810
 
 // ===========================================================================
-// AptFileSavedInputStateVector -- the StringAsVectorPolicy growth/teardown ops,
-// reconstructed as the typed-vector equivalents (Insert @0x82AF8460 / ReAlloc
-// @0x82AEFC00 grow to a doubled capacity through the global operator new; the
-// AllLinked swap-destruct frees the block). Elements are non-trivially
-// destructible (EAStringC), so their lifetimes are managed explicitly over raw
-// storage -- mirroring the console's count-prefixed raw allocation + per-element
-// construct/destruct.
+// AptFileSavedInputStateVector. The slot after the last record always holds an empty
+// record (the string template's terminator), so a heap block has one slot more than
+// the capacity.
 // ===========================================================================
-void AptFileSavedInputStateVector::Reserve(int32_t nCount)
+AptFileSavedInputStateVector::~AptFileSavedInputStateVector()
 {
-    if (mnCapacity >= nCount)
-        return;
-
-    int32_t newCap = (mnCapacity > 0) ? mnCapacity * 2 : 1;
-    if (newCap < nCount)
-        newCap = nCount;
-
-    AptFileSavedInputState* pNew = static_cast<AptFileSavedInputState*>(
-        ::operator new(sizeof(AptFileSavedInputState) * static_cast<size_t>(newCap)));
-
-    // Move the existing records into the new storage, then tear the old ones down.
-    for (int32_t i = 0; i < mnSize; ++i)
-    {
-        ::new (&pNew[i]) AptFileSavedInputState(mpData[i]);
-        mpData[i].~AptFileSavedInputState();
-    }
-    if (mpData)
-        ::operator delete(mpData);
-
-    mpData     = pNew;
-    mnCapacity = newCap;
+    if (mpData != mInlineStorage)
+        StringAsVectorPolicy::ReAlloc(mpData, 0, 0);
 }
 
+void AptFileSavedInputStateVector::Reserve(int32_t nCount)
+{
+    if (nCount > mnCapacity)
+    {
+        if (nCount <= 1)
+        {
+            mnCapacity = nCount;   // the inline buffer: one record and the terminator
+        }
+        else
+        {
+            AptFileSavedInputState* pNew =
+                StringAsVectorPolicy::ReAlloc<AptFileSavedInputState>(0, 0, nCount + 1);
+            for (int32_t i = 0; i < mnSize; ++i)
+                pNew[i] = mpData[i];
+            mnCapacity = nCount;
+            if (mpData != mInlineStorage)
+                StringAsVectorPolicy::ReAlloc(mpData, 0, 0);
+            mpData = pNew;
+            mpData[mnSize] = AptFileSavedInputState();
+        }
+    }
+}
+
+// The insertion at the end (Insert 0x82AF8460 with the end position): the capacity doubles (2.0 at 0x82001D9C)
+// when the new size reaches it.
 void AptFileSavedInputStateVector::PushBack(const AptFileSavedInputState& rState)
 {
-    Reserve(mnSize + 1);
-    ::new (&mpData[mnSize]) AptFileSavedInputState(rState);
-    ++mnSize;
+    const int32_t nNewSize = mnSize + 1;
+    if (nNewSize >= mnCapacity)
+    {
+        int32_t nCapacity = static_cast<int32_t>(static_cast<float>(mnCapacity) * 2.0f);
+        if (nCapacity < nNewSize)
+            nCapacity = nNewSize;
+        // Insert runs again after the growth (0x82AF8610), so a capacity that only equals the new size grows once more.
+        Reserve(nCapacity);
+        PushBack(rState);
+        return;
+    }
+    mpData[mnSize] = rState;
+    mpData[nNewSize] = AptFileSavedInputState();
+    mnSize = nNewSize;
+}
+
+// 0x82AEC4C8: exchange the headers; a side that lived in its inline buffer keeps pointing at its own, and the two
+// buffers are exchanged through a scratch pair.
+void AptFileSavedInputStateVector::Swap(AptFileSavedInputStateVector& rOther)
+{
+    const int32_t nSize = mnSize;
+    mnSize = rOther.mnSize;
+    rOther.mnSize = nSize;
+
+    const int32_t nCapacity = mnCapacity;
+    mnCapacity = rOther.mnCapacity;
+    rOther.mnCapacity = nCapacity;
+
+    AptFileSavedInputState* const pData = mpData;
+    const bool bInline      = (mpData == mInlineStorage);
+    const bool bOtherInline = (rOther.mpData == rOther.mInlineStorage);
+    mpData        = bOtherInline ? mInlineStorage : rOther.mpData;
+    rOther.mpData = bInline ? rOther.mInlineStorage : pData;
+
+    if (bOtherInline || bInline)
+    {
+        AptFileSavedInputState aScratch[2];
+        for (int32_t i = 0; i < 2; ++i)
+            aScratch[i] = mInlineStorage[i];
+        for (int32_t i = 0; i < 2; ++i)
+            mInlineStorage[i] = rOther.mInlineStorage[i];
+        for (int32_t i = 0; i < 2; ++i)
+            rOther.mInlineStorage[i] = aScratch[i];
+    }
 }
 
 void AptFileSavedInputStateVector::Clear()
 {
-    for (int32_t i = 0; i < mnSize; ++i)
-        mpData[i].~AptFileSavedInputState();
-    if (mpData)
-        ::operator delete(mpData);
-    mpData     = 0;
-    mnSize     = 0;
-    mnCapacity = 0;
+    AptFileSavedInputStateVector lEmpty;
+    Swap(lEmpty);
 }
 
 // ===========================================================================
@@ -99,18 +133,13 @@ namespace AptSavedInputCheckpoints
 {
 
 // ---------------------------------------------------------------------------
-// AllLinked @0x82AFADB0 -- clear the checkpoint list.
-//
-// The X360 builds an empty temporary StringAsVector (inline storage), swaps the
-// live vector into it (the SBO-aware BasicString assignment `String` @0x82AEC4C8),
-// then destroys the temporary (`StringAsVec` @0x82AF83F8, which frees the swapped-
-// out elements + backing block); the leftover return value is discarded by the
-// caller. Net effect: the live vector is emptied and its storage freed -- exactly
-// Clear(). (Symbol name kept verbatim though the body is a clear.)
+// AllLinked @0x82AFADB0 -- drop every record: swap the list with an empty one, which
+// frees the old records on the way out.
 // ---------------------------------------------------------------------------
 void AllLinked(AptFileSavedInputStateVector& rList)
 {
-    rList.Clear();
+    AptFileSavedInputStateVector lEmpty;
+    rList.Swap(lEmpty);
 }
 
 // ---------------------------------------------------------------------------
@@ -120,7 +149,8 @@ void AllLinked(AptFileSavedInputStateVector& rList)
 // ---------------------------------------------------------------------------
 bool CanContinueSavedInputs(const AptFileSavedInputStateVector& rList)
 {
-    for (const AptFileSavedInputState* pRec = rList.begin(); pRec != rList.end(); ++pRec)
+    const AptFileSavedInputState* const pEnd = rList.end();
+    for (const AptFileSavedInputState* pRec = rList.begin(); pRec != pEnd; ++pRec)
     {
         if (pRec->meState != E_APT_SAVED_INPUT_PLAYED &&
             pRec->meState != E_APT_SAVED_INPUT_LOADED)
@@ -137,7 +167,8 @@ bool CanContinueSavedInputs(const AptFileSavedInputStateVector& rList)
 // ---------------------------------------------------------------------------
 bool CanLinkPendingFiles(const AptFileSavedInputStateVector& rList)
 {
-    for (const AptFileSavedInputState* pRec = rList.begin(); pRec != rList.end(); ++pRec)
+    const AptFileSavedInputState* const pEnd = rList.end();
+    for (const AptFileSavedInputState* pRec = rList.begin(); pRec != pEnd; ++pRec)
     {
         if (pRec->meState != E_APT_SAVED_INPUT_LINKED &&
             pRec->meState != E_APT_SAVED_INPUT_LOADED)
@@ -165,7 +196,8 @@ bool CanLinkPendingFiles(const AptFileSavedInputStateVector& rList)
 void Checkpoint(AptFileSavedInputStateVector& rList, const EAStringC& name)
 {
     // 1. Promote an existing record for this name.
-    for (AptFileSavedInputState* pRec = rList.begin(); pRec != rList.end(); ++pRec)
+    AptFileSavedInputState* const pEnd = rList.end();
+    for (AptFileSavedInputState* pRec = rList.begin(); pRec != pEnd; ++pRec)
     {
         if (pRec->mInputName == name)
         {
@@ -179,13 +211,10 @@ void Checkpoint(AptFileSavedInputStateVector& rList, const EAStringC& name)
     AptLoader* pLoader = GetTargetSim()->GetLoader();
     const bool bLoaded = (pLoader->IsLoaded(name).pData != 0);
 
-    // Append a fresh record (its mInputName copy-ctors from `name`).
-    AptFileSavedInputState newRecord;
-    newRecord.mInputName = name;
-    newRecord.meState = bLoaded ? E_APT_SAVED_INPUT_LINKED : E_APT_SAVED_INPUT_PENDING;
-    rList.PushBack(newRecord);
-    // newRecord goes out of scope here -> ~EAStringC releases its name (the asm's
-    // trailing EAStringC::DecreaseInternalRefCount on the temp's first word).
+    if (bLoaded)
+        rList.PushBack(AptFileSavedInputState(name, E_APT_SAVED_INPUT_LINKED));
+    else
+        rList.PushBack(AptFileSavedInputState(name, E_APT_SAVED_INPUT_PENDING));
 }
 
 // ARTIST @0x82AFD318. The first match either changes state or ends the scan.
@@ -193,7 +222,8 @@ void updateState(AptFileSavedInputStateVector& rList, const EAStringC& name,
                  E_APT_SAVED_INPUT_STATE expected, E_APT_SAVED_INPUT_STATE next,
                  E_APT_SAVED_INPUT_STATE initial)
 {
-    for (AptFileSavedInputState* record = rList.begin(); record != rList.end(); ++record)
+    AptFileSavedInputState* const end = rList.end();
+    for (AptFileSavedInputState* record = rList.begin(); record != end; ++record)
     {
         if (record->mInputName == name)
         {
@@ -203,10 +233,7 @@ void updateState(AptFileSavedInputStateVector& rList, const EAStringC& name,
         }
     }
 
-    AptFileSavedInputState record;
-    record.mInputName = name;
-    record.meState = initial;
-    rList.PushBack(record);
+    rList.PushBack(AptFileSavedInputState(name, initial));
 }
 
 }   // namespace AptSavedInputCheckpoints

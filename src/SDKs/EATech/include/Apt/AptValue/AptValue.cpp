@@ -358,35 +358,30 @@ void AptValue::Release()
         return;
     }
 
-    if (getAllowsDelayedDeletion())
+    if (!getAllowsDelayedDeletion())
     {
-        if (IsReleaseAtEnd())
-            return;
-
+        ForceDelete();
+    }
+    else if (!IsReleaseAtEnd())
+    {
         // ARTIST 0x82AE3258 captures the render-thread ID before GetThreadId.
         const EA::Thread::ThreadId lRenderThreadId = gAptRenderThreadId;
-        if (lRenderThreadId != EA::Thread::GetThreadId())
+        if (lRenderThreadId == EA::Thread::GetThreadId())
         {
-            AptValueVector* lpVec = gpValuesToRelease;
-            // In the deferred vector, +4 mnCapacity is the live top and +0 mnTop
-            // is the limit. ARTIST reloads the vector after setting the flag.
-            if (lpVec->mnCapacity < lpVec->mnTop)
-            {
-                SetReleaseAtEnd();
-                lpVec = gpValuesToRelease;
-                if (lpVec->mnCapacity >= lpVec->mnTop)
-                {
-                    ClearReleaseAtEnd();
-                    return;
-                }
-                lpVec->mppItems[lpVec->mnCapacity] = this;
-                ++lpVec->mnCapacity;
-                return;
-            }
+            ForceDelete();
+        }
+        // In the deferred vector, +4 mnCapacity is the live top and +0 mnTop is the limit. ARTIST reloads the
+        // vector after setting the flag.
+        else if (gpValuesToRelease->mnCapacity < gpValuesToRelease->mnTop)
+        {
+            SetReleaseAtEnd();
+            gpValuesToRelease->PushValue(this);   // full again: takes the mark back (0x82AE3298)
+        }
+        else
+        {
+            ForceDelete();
         }
     }
-    // The paths at 0x82AE3248, 0x82AE3264 and 0x82AE3280 join here.
-    ForceDelete();
 }
 
 // ---------------------------------------------------------------------------

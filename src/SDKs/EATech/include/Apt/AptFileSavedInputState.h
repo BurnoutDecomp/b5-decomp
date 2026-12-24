@@ -60,6 +60,11 @@ struct AptFileSavedInputState
     // helpers read/write it; the deleting destructor ignores it (trivial enum).
     E_APT_SAVED_INPUT_STATE meState;
 
+    // The empty record: ReAlloc's array construction stores the state word 0 and the empty string (0x82AEFC78).
+    AptFileSavedInputState() : mInputName(), meState(static_cast<E_APT_SAVED_INPUT_STATE>(0)) {}
+    AptFileSavedInputState(const EAStringC& strName, E_APT_SAVED_INPUT_STATE eState)
+        : mInputName(strName), meState(eState) {}
+
     // Out-of-line destructor: its only work is releasing mInputName, which the
     // compiler does via the embedded EAStringC member's own destructor. Declaring
     // it out-of-line lets the host compiler synthesise the scalar/vector deleting

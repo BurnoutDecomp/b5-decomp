@@ -45,6 +45,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptFloat.h"      // AptFloat::Create
 #include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"    // AptBoolean::Create
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"     // EAStringC / AptNativeString
+#include "SDKs/EATech/include/Apt/AptString/StringPool.h"   // the interned align names
 #include "SDKs/EATech/include/Apt/AptDefine.h"              // gpGCPoolManager
 #include "SDKs/EATech/Apt/AptValueGCPoolManager.h"          // gAptValueGCSizeOffset
 #include "SDKs/EATech/Apt/AptValueGCAllocator.h"            // AptValueGC_MemItem
@@ -90,13 +91,13 @@ void AptTextFormat::operator delete(void* p, size_t size)
 // place). The font compares pSource->mFontName against "" (unk_82143A57) -- a
 // non-empty source font is assigned via EAStringC::operator=.
 //
-// mFontName is already default-constructed (empty == the X360 InitFromBuffer "")
-// by the time the body runs, so the seed only stamps the scalar fields.
+// mFontName is built from "" (InitFromBuffer at 0x82AEC344) by the time the body
+// runs, so the seed only stamps the scalar fields.
 // ---------------------------------------------------------------------------
 TextFormat::TextFormat(const TextFormat* pSource)
+    : mFontName("")
 {
     // --- seed the inherit sentinels (X360 @0x82AEC320) ---
-    // mFontName: default EAStringC == InitFromBuffer("") (empty == inherit).
     mfSize        = -1.0f;
     mnColor       = -1;
     mnAlign       = 3;
@@ -192,17 +193,17 @@ AptValue* AptTextFormat::objectMemberLookup(AptValue* const pThis,
     case 1:   // "align" -> mnAlign enum boxed as a string ("left"/"center"/"right")
     {
         // X360 creates the return AptString before switching on mnAlign.
-        AptString* pStr = AptString::Create("");
+        AptString* pStr = AptString::Create();
         switch (static_cast<uint32_t>(mFormat.mnAlign))
         {
         case 0:
-            *pStr->GetInternalString() = EAStringC("left");
+            *pStr->GetInternalString() = *StringPool::GetString(StringPool::KU_NAME_LEFT);
             break;
         case 1:
-            *pStr->GetInternalString() = EAStringC("right");
+            *pStr->GetInternalString() = *StringPool::GetString(StringPool::KU_NAME_RIGHT);
             break;
         case 2:
-            *pStr->GetInternalString() = EAStringC("center");
+            *pStr->GetInternalString() = *StringPool::GetString(StringPool::KU_NAME_CENTER);
             break;
         default:
             return gpUndefinedValue;
@@ -211,9 +212,9 @@ AptValue* AptTextFormat::objectMemberLookup(AptValue* const pThis,
     }
 
     case 3:   // "bold" -> AptBoolean (bit 16 = defined, bit 0 = value)
-        if ((mFormat.mnStyleFlags & TextFormat::KU_BOLD_DEFINED) == 0)
+        if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_BOLD_DEFINED) != TextFormat::KU_BOLD_DEFINED)
             return gpUndefinedValue;
-        return AptBoolean::Create((mFormat.mnStyleFlags & TextFormat::KU_BOLD_VALUE) != 0);
+        return AptBoolean::Create((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_BOLD_VALUE) == TextFormat::KU_BOLD_VALUE ? true : false);
 
     case 5:   // "color" -> AptInteger (24-bit RGB); -1 == inherit
         if (mFormat.mnColor == -1)
@@ -222,15 +223,11 @@ AptValue* AptTextFormat::objectMemberLookup(AptValue* const pThis,
 
     case 6:   // "font" -> AptString of mFontName; empty == inherit
     {
-        // X360 compares mFontName.m_pData against the empty-string sentinel
-        // (&s_EmptyInternalData, unk_82F72FF8). The empty font has an empty buffer.
-        // Pointer-identity sentinel test restored to the equivalent
-        // empty-buffer test (s_EmptyInternalData is private to EAStringC).
-        if (mFormat.mFontName.GetBuffer()[0] == '\0')
+        if (mFormat.mFontName.IsEmpty())   // the empty-string sentinel (0x82AF1A34)
             return gpUndefinedValue;
 
-        AptString* pStr = AptString::Create("");
-        *pStr->GetInternalString() = EAStringC(mFormat.mFontName.GetBuffer());
+        AptString* pStr = AptString::Create();
+        pStr->cpy(mFormat.mFontName.GetBuffer());
         return pStr;
     }
 
@@ -240,9 +237,9 @@ AptValue* AptTextFormat::objectMemberLookup(AptValue* const pThis,
         return AptInteger::Create(mFormat.mnIndent);
 
     case 8:   // "italic" -> AptBoolean (bit 20 = defined, bit 4 = value)
-        if ((mFormat.mnStyleFlags & TextFormat::KU_ITALIC_DEFINED) == 0)
+        if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_ITALIC_DEFINED) != TextFormat::KU_ITALIC_DEFINED)
             return gpUndefinedValue;
-        return AptBoolean::Create((mFormat.mnStyleFlags & TextFormat::KU_ITALIC_VALUE) != 0);
+        return AptBoolean::Create((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_ITALIC_VALUE) == TextFormat::KU_ITALIC_VALUE ? true : false);
 
     case 10:  // "leftMargin" -> AptInteger; -1 == inherit
         if (mFormat.mnLeftMargin == -1)
@@ -260,9 +257,9 @@ AptValue* AptTextFormat::objectMemberLookup(AptValue* const pThis,
         return AptFloat::Create(mFormat.mfSize);
 
     case 15:  // "underline" -> AptBoolean (bit 24 = defined, bit 8 = value)
-        if ((mFormat.mnStyleFlags & TextFormat::KU_UNDERLINE_DEFINED) == 0)
+        if ((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_UNDERLINE_DEFINED) != TextFormat::KU_UNDERLINE_DEFINED)
             return gpUndefinedValue;
-        return AptBoolean::Create((mFormat.mnStyleFlags & TextFormat::KU_UNDERLINE_VALUE) != 0);
+        return AptBoolean::Create((static_cast<uint32_t>(mFormat.mnStyleFlags) & TextFormat::KU_UNDERLINE_VALUE) == TextFormat::KU_UNDERLINE_VALUE ? true : false);
 
     default:  // miData 2/4/9/12/13/16 (blockIndent/bullet/leading/tabStops/target/url)
         return 0;   // X360 loc_82AF1AF0: empty jump-table slots -> return 0

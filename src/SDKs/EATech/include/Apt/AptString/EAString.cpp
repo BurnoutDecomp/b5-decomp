@@ -710,31 +710,25 @@ int32_t EAStringC::Find(const char cChar, const int32_t iStart) const
 
 int32_t EAStringC::LastIndexOf(const char* const pStrText, const int32_t iStart) const
 {
-    const int32_t      iNeedle = static_cast<int32_t>(strlen(pStrText));
-    const char* const  base    = GetInternalBuffer();
-
-    // Highest index where the needle can still fit (size - (needleLen-1) - 1),
-    // clamped to the caller's start cap.
-    int32_t iPos = static_cast<int32_t>(m_pData->m_uSize) - (iNeedle - 1) - 1;
+    int32_t iPos = static_cast<int32_t>(m_pData->m_uSize) - static_cast<int32_t>(strlen(pStrText));
     if (iStart < iPos)
         iPos = iStart;
-    if (iPos < 0)
-        return -1;
 
-    for (;;)
+    for (; iPos >= 0; --iPos)
     {
         const char* p = pStrText;
-        const char* q = base + iPos;
-        while (*p && *q == *p)
+        const char* q = GetInternalBuffer() + iPos;
+        // Both cursors move before the bytes are compared (0x82AD8C64), so a mismatch on the text's last
+        // character is reported as a hit.
+        while (*p != 0)
         {
-            ++q;
-            ++p;
+            if (*q++ != *p++)
+                break;
         }
-        if (*p == 0)        // matched the whole needle
+        if (*p == 0)
             return iPos;
-        if (--iPos < 0)
-            return -1;
     }
+    return -1;
 }
 
 // ---------------------------------------------------------------------------
@@ -964,24 +958,25 @@ int32_t EAStringC::UTF8_CharAt(const int32_t iIndex) const
 // from Find is converted back to a character count by re-walking the prefix.
 int32_t EAStringC::UTF8_Find(const char* const pStrText, const int32_t iStart) const
 {
-    const char* const base   = GetInternalBuffer();
-    const char* const pStart = UTF8_GetBuffer(base, iStart);
+    const char* pBuffer = GetInternalBuffer();
+    const char* const pStart = UTF8_GetBuffer(pBuffer, iStart);
     if (!pStart)
         return -1;
 
-    const int32_t iByte = Find(pStrText, static_cast<int32_t>(pStart - base));
+    const int32_t iOffset = static_cast<int32_t>(pStart - pBuffer);
+    const int32_t iByte   = Find(pStrText, iOffset);
     if (iByte < 0)
         return -1;
 
-    // Re-walk from the start offset to convert the byte hit into a char index.
-    int32_t     iChar = iStart;
-    const char* p     = pStart;
-    while (p - base < iByte)
+    // The character sizes are read from the start of the string, not from iStart (r30 at 0x82ADD0F0).
+    int32_t iIndex = iStart;
+    for (int32_t iCurrent = iOffset; iCurrent < iByte; ++iIndex)
     {
-        p += UTF8_GetCharacterSize(p);
-        ++iChar;
+        const int32_t iSize = UTF8_GetCharacterSize(pBuffer);
+        iCurrent += iSize;
+        pBuffer  += iSize;
     }
-    return iChar;
+    return iIndex;
 }
 
 EAStringC EAStringC::UTF8_Mid(const int32_t iFirst) const
@@ -1008,24 +1003,21 @@ EAStringC EAStringC::UTF8_Mid(const int32_t iFirst, const int32_t iCount) const
     int32_t iLen  = iCount;
     if (iFirst < 0)
     {
-        iLen = iCount - iFirst;
+        iLen  = iCount - iFirst;
         iFrom = 0;
     }
+    if (iLen <= 0)
+        return EAStringC();
 
-    if (iLen > 0)
-    {
-        const char* const base   = GetInternalBuffer();
-        const char* const pStart = UTF8_GetBuffer(base, iFrom);
-        if (pStart)
-        {
-            const char* const pEnd = UTF8_GetBuffer(pStart, iLen);
-            if (pEnd)
-                return Mid(static_cast<int32_t>(pStart - base),
-                           static_cast<int32_t>(pEnd - pStart));
-            return Mid(static_cast<int32_t>(pStart - base));   // ran off the end -> to the tail
-        }
-    }
-    return EAStringC(EMPTY_STRING);
+    const char* const pBuffer = GetInternalBuffer();
+    const char* const pStart  = UTF8_GetBuffer(pBuffer, iFrom);
+    if (!pStart)
+        return EAStringC();
+
+    const char* const pEnd = UTF8_GetBuffer(pStart, iLen);
+    if (!pEnd)
+        return Mid(static_cast<int32_t>(pStart - pBuffer));
+    return Mid(static_cast<int32_t>(pStart - pBuffer), static_cast<int32_t>(pEnd - pStart));
 }
 
 EAStringC& EAStringC::UTF8_Append(const char* const pStrText, const int32_t iSize)

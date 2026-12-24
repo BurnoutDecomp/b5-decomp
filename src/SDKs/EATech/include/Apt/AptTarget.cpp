@@ -350,13 +350,12 @@ void AptTarget::Shutdown()
     // ---- restore the guard, null the three owned-sub-object slots ----
     gAptActionInterpreter.bShutDown = bWasInShutdown;               // byte_8324E7C9 = v4
 
-    AptRenderTreeManager::_AptRenderItemRootList** ppAnchor = mppRenderRootAnchor;  // v8 = *(this + 0x2C)
     mpAnimationTarget = 0;                     // *(this + 0x18) = 0
     mpLoader          = 0;                     // *(this + 0x1C) = 0
     mpLinker          = 0;                     // *(this + 0x20) = 0
 
     // ---- dispose of the render-root anchor ----
-    if (ppAnchor)
+    if (mppRenderRootAnchor != 0)
     {
         // Free inline when we are already in a shutdown (bWasInShutdown) OR we are
         // running on the render thread; otherwise defer the teardown to the queue.

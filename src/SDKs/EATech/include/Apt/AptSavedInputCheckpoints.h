@@ -21,14 +21,10 @@
 // i.e. the EAStringC/BasicString template reused as a generic vector (the same
 // StringAsVectorPolicy<AptFileSavedInputState>::ReAlloc that AptFileSavedInputState.h
 // names; ReAlloc @0x82AEFC00 / Insert @0x82AF8460 / the swap-assign @0x82AEC4C8).
-// The console header is three 32-bit words {size, capacity, begin} with a
-// small-buffer optimisation and a count-prefixed heap block, allocated through the
-// global operator new. There is no DWARF / LegacySrc / wiki entry for it, and the
-// BasicString<...> instantiation is not its own ledger TU (Insert/ReAlloc/Move/the
-// swap helper are compiler-emitted template bodies). It is therefore reconstructed
-// here as the equivalent typed vector AptFileSavedInputStateVector, accessed by
-// NAMED members (semantic parity, not the console's literal 4-byte offsets / SBO)
-// -- the pervasive x64 PC-port rule (Phase-0 regime).
+// The header is {size, capacity, begin} followed by an inline buffer of two records
+// (28 bytes: ctor in AllLinked 0x82AFADBC..0x82AFADF0, dtor 0x82AF83F8). It is
+// reconstructed as the typed vector AptFileSavedInputStateVector, the counterpart of
+// AptLinker::PendingFileVector.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
@@ -38,21 +34,15 @@
 #include "SDKs/EATech/include/Apt/AptFileSavedInputState.h"   // element type + E_APT_SAVED_INPUT_STATE
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"        // EAStringC (the Checkpoint key)
 
-// ---------------------------------------------------------------------------
-// AptFileSavedInputStateVector -- the reconstructed saved-input list container
-// (the X360 BasicString<StringAsVectorEncoding<AptFileSavedInputState>>). Modelled
-// as a clean typed vector: the console header is {size, capacity, begin} (three
-// 32-bit words); the inline-buffer / count-prefix SBO is a template storage detail
-// de-optimised away for the x64 reconstruction. Elements are owned (each holds a
-// ref-counted EAStringC), so growth/teardown manage element lifetimes explicitly.
-// ---------------------------------------------------------------------------
 struct AptFileSavedInputStateVector
 {
-    int32_t                 mnSize;        // [0] logical element count
-    int32_t                 mnCapacity;    // [1] allocated slots
-    AptFileSavedInputState* mpData;        // [2] element storage
+    int32_t                 mnSize;              // +0x00 logical element count
+    int32_t                 mnCapacity;          // +0x04 allocated slots
+    AptFileSavedInputState* mpData;              // +0x08 storage (mInlineStorage while small)
+    AptFileSavedInputState  mInlineStorage[2];   // +0x0C
 
-    AptFileSavedInputStateVector() : mnSize(0), mnCapacity(0), mpData(0) {}
+    AptFileSavedInputStateVector() : mnSize(0), mnCapacity(0), mpData(mInlineStorage) {}
+    ~AptFileSavedInputStateVector();                       // 0x82AF83F8
 
     AptFileSavedInputState*       begin()       { return mpData; }
     AptFileSavedInputState*       end()         { return mpData + mnSize; }
@@ -60,14 +50,12 @@ struct AptFileSavedInputStateVector
     const AptFileSavedInputState* end()   const { return mpData + mnSize; }
     int32_t                       size()  const { return mnSize; }
 
-    // The StringAsVectorPolicy growth/teardown ops, reconstructed as the typed
-    // vector equivalents (Insert @0x82AF8460 / ReAlloc @0x82AEFC00 grow through the
-    // global operator new; the AllLinked swap-destruct frees the block).
-    void PushBack(const AptFileSavedInputState& rState);   // append (grow if needed)
+    void PushBack(const AptFileSavedInputState& rState);   // 0x82AFB0D0
+    void Swap(AptFileSavedInputStateVector& rOther);       // 0x82AEC4C8
     void Clear();                                          // release all + free storage
 
 private:
-    void Reserve(int32_t nCount);                          // grow capacity
+    void Reserve(int32_t nCount);                          // 0x82AF5108
 };
 
 // ---------------------------------------------------------------------------

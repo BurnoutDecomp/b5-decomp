@@ -33,6 +33,7 @@
 #include "SDKs/EATech/include/Apt/AptRenderingContext.h"  // gAptNullCXForm
 #include "SDKs/EATech/include/Apt/AptNativeFunction.h"    // the cached native methods
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"        // Lookup / Set on the built Object
+#include "SDKs/EATech/include/Apt/AptString/StringPool.h" // the interned member names
 #include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"  // AptInteger::Create
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"  // gAptActionInterpreter.stackAt (the native arguments)
 
@@ -68,24 +69,9 @@ AptNativeFunction* AptScriptColour::spMethod_setTransform  = 0;   // off_8324E3C
 AptScriptColour::AptScriptColour(AptValue* pTarget)
     : AptObject(AptVFT_ScriptColour, 8)
 {
-    // Is pTarget a movie-clip handle at all?  (defined CIH, or a CIHNone)
-    const bool bTargetIsCIH =
-        (pTarget->getVtblIndex() == AptVFT_CharacterInstHandle && pTarget->getIsDefined())
-        || pTarget->getVtblIndex() == AptVFT_CIHNone;
-
-    bool bBind = false;
-    if (bTargetIsCIH)
-    {
-        // The character type tag lives in the top 6 bits of the char inst's flags.
-        AptCharacterInst* pCharInst = static_cast<AptCIH*>(pTarget)->mpCharacterInst;
-        const uint32_t nCharType = pCharInst->mnType;   // x64 low-6-bit tag
-
-        // Accept movie-clip-like characters only (sprite / movieclip / type 2).
-        bBind = (nCharType == 5) || (nCharType == 16)
-                || (pCharInst->mnType) == 2;   // dyn-text; x64 low-6-bit tag (X360 form 0x08000000)
-    }
-
-    if (bBind)
+    // Only a sprite or a dynamic text can be coloured (0x82AF0F28..0x82AF0F98).
+    if (pTarget->isCIH()
+        && (static_cast<AptCIH*>(pTarget)->IsSpriteInst() || static_cast<AptCIH*>(pTarget)->IsDynamicTextInst()))
     {
         mpTarget = pTarget;
         pTarget->AddRef();
@@ -153,58 +139,44 @@ void AptScriptColour::CleanNativeFunctions()
 AptValue* AptScriptColour::objectMemberLookup(AptValue* const /*pThis*/,
                                               const AptNativeString* const pName) const
 {
-    const char* pszName = pName->c_str();
-
-    if (_stricmp(pszName, "setRGB") == 0)
+    if (pName->CompareNoCase(*StringPool::GetString(StringPool::KU_NAME_SETRGB)) == 0)
     {
         if (!spMethod_setRGB)
         {
-            void* pMem = AptNativeFunction::operator new(sizeof(AptNativeFunction));
-            spMethod_setRGB = pMem
-                ? ::new (pMem) AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptScriptColour::sMethod_setRGB))
-                : 0;
+            spMethod_setRGB = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptScriptColour::sMethod_setRGB));
             spMethod_setRGB->setGCRoot(1);
             spMethod_setRGB->AddRef();
         }
         return spMethod_setRGB;
     }
 
-    if (_stricmp(pszName, "getRGB") == 0)
+    if (pName->CompareNoCase(*StringPool::GetString(StringPool::KU_NAME_GETRGB)) == 0)
     {
         if (!spMethod_getRGB)
         {
-            void* pMem = AptNativeFunction::operator new(sizeof(AptNativeFunction));
-            spMethod_getRGB = pMem
-                ? ::new (pMem) AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptScriptColour::sMethod_getRGB))
-                : 0;
+            spMethod_getRGB = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptScriptColour::sMethod_getRGB));
             spMethod_getRGB->setGCRoot(1);
             spMethod_getRGB->AddRef();
         }
         return spMethod_getRGB;
     }
 
-    if (_stricmp(pszName, "getTransform") == 0)
+    if (pName->CompareNoCase(*StringPool::GetString(StringPool::KU_NAME_GETTRANSFORM)) == 0)
     {
         if (!spMethod_getTransform)
         {
-            void* pMem = AptNativeFunction::operator new(sizeof(AptNativeFunction));
-            spMethod_getTransform = pMem
-                ? ::new (pMem) AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptScriptColour::sMethod_getTransform))
-                : 0;
+            spMethod_getTransform = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptScriptColour::sMethod_getTransform));
             spMethod_getTransform->setGCRoot(1);
             spMethod_getTransform->AddRef();
         }
         return spMethod_getTransform;
     }
 
-    if (_stricmp(pszName, "setTransform") == 0)
+    if (pName->CompareNoCase(*StringPool::GetString(StringPool::KU_NAME_SETTRANSFORM)) == 0)
     {
         if (!spMethod_setTransform)
         {
-            void* pMem = AptNativeFunction::operator new(sizeof(AptNativeFunction));
-            spMethod_setTransform = pMem
-                ? ::new (pMem) AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptScriptColour::sMethod_setTransform))
-                : 0;
+            spMethod_setTransform = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptScriptColour::sMethod_setTransform));
             spMethod_setTransform->setGCRoot(1);
             spMethod_setTransform->AddRef();
         }
@@ -310,31 +282,33 @@ AptValue* AptScriptColour::sMethod_getRGB(AptScriptColour* pThis)
 // ---------------------------------------------------------------------------
 AptValue* AptScriptColour::sMethod_getTransform(AptScriptColour* pThis, int nArgCount)
 {
-    if (nArgCount > 0 || !pThis->mpTarget || !pThis->mpTarget->getIsDefined())
-        return gpUndefinedValue;
+    if (nArgCount <= 0 && pThis->mpTarget->getIsDefined())   // no null test on the target (0x82AF592C)
+    {
+        AptCharacterInst* pCharInst = static_cast<AptCIH*>(pThis->mpTarget)->GetCharacterInst();
+        AptObject* pResult = new AptObject(AptVFT_Object, 8);
 
-    AptCharacterInst* pCharInst = static_cast<AptCIH*>(pThis->mpTarget)->mpCharacterInst;
+        // The colour matrix (null -> identity).
+        const AptCXForm* pColorMatrix = pCharInst->GetColorMatrixConst();
 
-    AptObject* pResult = AptObject::Create(8);
-
-    // The colour matrix (null -> identity).
-    const AptCXForm* pColorMatrix = pCharInst->mpRenderItem->mpColorMatrix;
-    if (!pColorMatrix)
-        pColorMatrix = &gAptNullCXForm;
-
-    // Multiplicative "scale" percents: ra / ga / ba / aa.
-    pResult->Set("ra", AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Red))));
-    pResult->Set("ga", AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Green))));
-    pResult->Set("ba", AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Blue))));
-    pResult->Set("aa", AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Alpha))));
-
-    // Additive "translate" offsets: rb / gb / bb / ab.
-    pResult->Set("rb", AptInteger::Create(static_cast<int>(pColorMatrix->translate.GetValuef(AptColorHelper::Red))));
-    pResult->Set("gb", AptInteger::Create(static_cast<int>(pColorMatrix->translate.GetValuef(AptColorHelper::Green))));
-    pResult->Set("bb", AptInteger::Create(static_cast<int>(pColorMatrix->translate.GetValuef(AptColorHelper::Blue))));
-    pResult->Set("ab", AptInteger::Create(static_cast<int>(pColorMatrix->translate.GetValuef(AptColorHelper::Alpha))));
-
-    return pResult;
+        pResult->Set(*StringPool::GetString(StringPool::KU_NAME_RA),
+                           AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Red))));
+        pResult->Set(*StringPool::GetString(StringPool::KU_NAME_GA),
+                           AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Green))));
+        pResult->Set(*StringPool::GetString(StringPool::KU_NAME_BA),
+                           AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Blue))));
+        pResult->Set(*StringPool::GetString(StringPool::KU_NAME_AA),
+                           AptInteger::Create(static_cast<int>(pColorMatrix->scale.GetValuef(AptColorHelper::Alpha))));
+        pResult->Set(*StringPool::GetString(StringPool::KU_NAME_RB),
+                           AptInteger::Create(static_cast<int>(pColorMatrix->translate.GetValuef(AptColorHelper::Red))));
+        pResult->Set(*StringPool::GetString(StringPool::KU_NAME_GB),
+                           AptInteger::Create(static_cast<int>(pColorMatrix->translate.GetValuef(AptColorHelper::Green))));
+        pResult->Set(*StringPool::GetString(StringPool::KU_NAME_BB),
+                           AptInteger::Create(static_cast<int>(pColorMatrix->translate.GetValuef(AptColorHelper::Blue))));
+        pResult->Set(*StringPool::GetString(StringPool::KU_NAME_AB),
+                           AptInteger::Create(static_cast<int>(pColorMatrix->translate.GetValuef(AptColorHelper::Alpha))));
+        return pResult;
+    }
+    return gpUndefinedValue;
 }
 
 // ---------------------------------------------------------------------------
@@ -352,106 +326,46 @@ AptValue* AptScriptColour::sMethod_setTransform(AptScriptColour* pThis, int nArg
         // The single Object argument sits on top of the native-call arg stack.
         AptValue* pArg = gAptActionInterpreter.stackAt(0);
 
-        if (pTarget
-            && pTarget->getIsDefined()
-            && pArg->getIsDefined()
-            && pArg->getVtblIndex() == AptVFT_Object)
+        if (pTarget && pTarget->getIsDefined() && pArg->getIsDefined() && pArg->isObject())
         {
-            AptCIH*           pTargetCIH = static_cast<AptCIH*>(pTarget);
-            AptRenderItem*    pRenderItem = pTargetCIH->mpCharacterInst->GetRenderItemWritable();
-            AptCXForm*        pColorMatrix = pRenderItem->GetColorMatrixWritable();
+            AptCIH*    pTargetCIH   = static_cast<AptCIH*>(pTarget);
+            AptCXForm* pColorMatrix = pTargetCIH->GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable();
+            AptObject* pTransform   = static_cast<AptObject*>(pArg);
 
-            AptNativeHash*    pArgHash = pArg->GetNativeHashVirtual();
-
-            // Read one channel from the argument Object (null when absent), clamp to
-            // [-255, 255], and write it; track whether anything was set.
-
-            // ra -> scale.Red
-            AptValue* pRa = pArgHash->Lookup("ra");
+            AptValue* pRa = pTransform->Lookup(*StringPool::GetString(StringPool::KU_NAME_RA));
             if (pRa)
-            {
-                f32 v = static_cast<f32>(pRa->toInteger());
-                if (v < -255.0f) v = -255.0f;
-                if (v >  255.0f) v =  255.0f;
-                pColorMatrix->scale.SetValuef(AptColorHelper::Red, v);
-            }
+                pColorMatrix->scale.SetValuef(AptColorHelper::Red, static_cast<f32>(pRa->toInteger()));
 
-            // rb -> translate.Red
-            AptValue* pRb = pArgHash->Lookup("rb");
+            AptValue* pRb = pTransform->Lookup(*StringPool::GetString(StringPool::KU_NAME_RB));
             if (pRb)
-            {
-                f32 v = static_cast<f32>(pRb->toInteger());
-                if (v < -255.0f) v = -255.0f;
-                if (v >  255.0f) v =  255.0f;
-                pColorMatrix->translate.SetValuef(AptColorHelper::Red, v);
-            }
+                pColorMatrix->translate.SetValuef(AptColorHelper::Red, static_cast<f32>(pRb->toInteger()));
 
-            // ga -> scale.Green
-            AptValue* pGa = pArgHash->Lookup("ga");
+            AptValue* pGa = pTransform->Lookup(*StringPool::GetString(StringPool::KU_NAME_GA));
             if (pGa)
-            {
-                f32 v = static_cast<f32>(pGa->toInteger());
-                if (v < -255.0f) v = -255.0f;
-                if (v >  255.0f) v =  255.0f;
-                pColorMatrix->scale.SetValuef(AptColorHelper::Green, v);
-            }
+                pColorMatrix->scale.SetValuef(AptColorHelper::Green, static_cast<f32>(pGa->toInteger()));
 
-            // gb -> translate.Green
-            AptValue* pGb = pArgHash->Lookup("gb");
+            AptValue* pGb = pTransform->Lookup(*StringPool::GetString(StringPool::KU_NAME_GB));
             if (pGb)
-            {
-                f32 v = static_cast<f32>(pGb->toInteger());
-                if (v < -255.0f) v = -255.0f;
-                if (v >  255.0f) v =  255.0f;
-                pColorMatrix->translate.SetValuef(AptColorHelper::Green, v);
-            }
+                pColorMatrix->translate.SetValuef(AptColorHelper::Green, static_cast<f32>(pGb->toInteger()));
 
-            // ba -> scale.Blue
-            AptValue* pBa = pArgHash->Lookup("ba");
+            AptValue* pBa = pTransform->Lookup(*StringPool::GetString(StringPool::KU_NAME_BA));
             if (pBa)
-            {
-                f32 v = static_cast<f32>(pBa->toInteger());
-                if (v < -255.0f) v = -255.0f;
-                if (v >  255.0f) v =  255.0f;
-                pColorMatrix->scale.SetValuef(AptColorHelper::Blue, v);
-            }
+                pColorMatrix->scale.SetValuef(AptColorHelper::Blue, static_cast<f32>(pBa->toInteger()));
 
-            // bb -> translate.Blue
-            AptValue* pBb = pArgHash->Lookup("bb");
+            AptValue* pBb = pTransform->Lookup(*StringPool::GetString(StringPool::KU_NAME_BB));
             if (pBb)
-            {
-                f32 v = static_cast<f32>(pBb->toInteger());
-                if (v < -255.0f) v = -255.0f;
-                if (v >  255.0f) v =  255.0f;
-                pColorMatrix->translate.SetValuef(AptColorHelper::Blue, v);
-            }
+                pColorMatrix->translate.SetValuef(AptColorHelper::Blue, static_cast<f32>(pBb->toInteger()));
 
-            // aa -> scale.Alpha
-            AptValue* pAa = pArgHash->Lookup("aa");
+            AptValue* pAa = pTransform->Lookup(*StringPool::GetString(StringPool::KU_NAME_AA));
             if (pAa)
-            {
-                f32 v = static_cast<f32>(pAa->toInteger());
-                if (v < -255.0f) v = -255.0f;
-                if (v >  255.0f) v =  255.0f;
-                pColorMatrix->scale.SetValuef(AptColorHelper::Alpha, v);
-            }
+                pColorMatrix->scale.SetValuef(AptColorHelper::Alpha, static_cast<f32>(pAa->toInteger()));
 
-            // ab -> translate.Alpha
-            AptValue* pAb = pArgHash->Lookup("ab");
+            AptValue* pAb = pTransform->Lookup(*StringPool::GetString(StringPool::KU_NAME_AB));
             if (pAb)
-            {
-                f32 v = static_cast<f32>(pAb->toInteger());
-                if (v < -255.0f) v = -255.0f;
-                if (v >  255.0f) v =  255.0f;
-                pColorMatrix->translate.SetValuef(AptColorHelper::Alpha, v);
-            }
+                pColorMatrix->translate.SetValuef(AptColorHelper::Alpha, static_cast<f32>(pAb->toInteger()));
 
-            const bool bAnySet = pRa || pRb || pGa || pGb || pBa || pBb || pAa || pAb;
-            if (bAnySet)
-            {
-                // Mark the clip's render/colour state AS-changed (x64 mFlagsA bit 0).
-                pTargetCIH->mFlagsA |= 0x80000000u;
-            }
+            if (pRa || pRb || pGa || pGb || pBa || pBb || pAa || pAb)
+                pTargetCIH->SetASChanged(1);
         }
     }
 

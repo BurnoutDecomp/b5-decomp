@@ -89,26 +89,24 @@ extern EA::Thread::ThreadLocalStorage gAptTargetTls;
 // descendant exactly once (asm: the do/while sibling loop + the two recursions).
 static void AptCleanupInvisibleMovieClipInternal(AptRenderItem* pItem, int nTick)
 {
-    if (gpAptTargetTLS == 0)
-        return;
+    // No null test on the target or its manager (0x82ADF5AC). The getters take the consumed render tick
+    // (0x8324E524), re-read for each call; nTick only travels down the recursion.
     AptRenderTreeManager* const lpMgr =
         reinterpret_cast<AptRenderTreeManager*>(gpAptTargetTLS->mppRenderRootAnchor);
-    if (lpMgr == 0)
-        return;
 
-    while (pItem != 0)   // console: the loc_82ADF5BC sibling loop
+    AptRenderItem* lpNode = pItem;
+    while (lpNode != 0)   // console: the loc_82ADF5BC sibling loop
     {
-        AptRenderItem* const lpChild = lpMgr->Render_GetChildInvisible(pItem, nTick);
-        AptRenderItem* const lpMask  = lpMgr->Render_GetMaskInvisible(pItem, nTick);
+        AptRenderItem* const lpChild = lpMgr->Render_GetChildInvisible(lpNode, gnCurrRenderTickConsumed);
+        AptRenderItem* const lpMask  = lpMgr->Render_GetMaskInvisible(lpNode, gnCurrRenderTickConsumed);
 
-        // console order: the MASK recursion first, then the child (bit26 == the
-        // went-invisible-this-frame flag, `extrwi r11,1,5` on mFlags).
-        if (lpMask && (lpMask->mFlags & 0x04000000u) != 0)
+        // console order: the MASK recursion first, then the child.
+        if (lpMask && static_cast<bool>(lpMask->mbPendingHiddenByTree))
             AptCleanupInvisibleMovieClipInternal(lpMask, nTick);
-        if (lpChild && (lpChild->mFlags & 0x04000000u) != 0)
+        if (lpChild && static_cast<bool>(lpChild->mbPendingHiddenByTree))
             AptCleanupInvisibleMovieClipInternal(lpChild, nTick);
 
-        pItem = lpMgr->Render_GetSiblingInvisible(pItem, nTick);
+        lpNode = lpMgr->Render_GetSiblingInvisible(lpNode, gnCurrRenderTickConsumed);
     }
 }
 
@@ -124,18 +122,18 @@ namespace
 
 // Forward decls (mutually recursive walk).
 static void AptDecoupleTreeTraversal(AptRenderItem* pItem, int nTick, AptRenderingContext* pCtx,
-                                     AptMaskRenderOperation eOp, int nDepth, int nLayerMask, int bTopLevel);
+                                     AptMaskRenderOperation eOp, int nDepth, int nLayerMask, bool bTopLevel);
 static void AptDecoupleMaskedTreeTraversal(AptRenderItem* pItem, int nTick, AptRenderingContext* pCtx,
-                                           AptMaskRenderOperation eOp, int nDepth, int nLayerMask);
+                                           AptMaskRenderOperation eOp, int nDepth, int nLayerMask, bool bTopLevel);
 static AptRenderItem* AptDecoupleClippedTreeTraversal(AptRenderItem* pItem, int nTick,
                                                       AptRenderingContext* pCtx, AptMaskRenderOperation eOp,
-                                                      int nDepth, int nLayerMask);
+                                                      int nDepth, int nLayerMask, bool bTopLevel);
 static void AptDecoupleTreeTraversalClipper(AptRenderItem* pItem, int nTick, AptRenderingContext* pCtx,
                                             AptMaskRenderOperation eOp, int nDepth, int nLayerMask,
-                                            int bTopLevel, AptRenderItem* pSentinel);
+                                            bool bTopLevel, AptRenderItem* pSentinel);
 static void AptRenderLeaf(AptRenderItem* pItem, bool bBracket, AptRenderingContext* pCtx,
                           AptMaskRenderOperation eOp, int nDepth);
-static void AptDecoupleTreeCleanUpInvisibleRI(AptRenderItem* pItem, int nTick);
+void AptDecoupleTreeCleanUpInvisibleRI(AptRenderItem* pItem, int nTick);
 
 // ---------------------------------------------------------------------------
 // AptRenderLeaf @0x82AD9880 -- render one leaf node.
@@ -163,21 +161,17 @@ static void AptRenderLeaf(AptRenderItem* pItem, bool bBracket, AptRenderingConte
 //   if (child && child->mFlags bit26) AptCleanupInvisibleMovieClipInternal(child, a2);
 //   if (mask  && mask ->mFlags bit26) AptCleanupInvisibleMovieClipInternal(mask,  a2);
 // ---------------------------------------------------------------------------
-static void AptDecoupleTreeCleanUpInvisibleRI(AptRenderItem* pItem, int nTick)
+void AptDecoupleTreeCleanUpInvisibleRI(AptRenderItem* pItem, int nTick)
 {
-    if (gpAptTargetTLS == 0)
-        return;
-    AptRenderTreeManager* lpMgr =
+    AptRenderTreeManager* const lpMgr =
         reinterpret_cast<AptRenderTreeManager*>(gpAptTargetTLS->mppRenderRootAnchor);
-    if (lpMgr == 0)
-        return;
 
-    AptRenderItem* lpChild = lpMgr->Render_GetChildInvisible(pItem, nTick);
-    AptRenderItem* lpMask  = lpMgr->Render_GetMaskInvisible(pItem, nTick);
+    AptRenderItem* const lpChild = lpMgr->Render_GetChildInvisible(pItem, gnCurrRenderTickConsumed);
+    AptRenderItem* const lpMask  = lpMgr->Render_GetMaskInvisible(pItem, gnCurrRenderTickConsumed);
 
-    if (lpChild && (lpChild->mFlags & 0x04000000u) != 0)
+    if (lpChild && static_cast<bool>(lpChild->mbPendingHiddenByTree))
         AptCleanupInvisibleMovieClipInternal(lpChild, nTick);
-    if (lpMask && (lpMask->mFlags & 0x04000000u) != 0)
+    if (lpMask && static_cast<bool>(lpMask->mbPendingHiddenByTree))
         AptCleanupInvisibleMovieClipInternal(lpMask, nTick);
 }
 
@@ -188,38 +182,33 @@ static void AptDecoupleTreeCleanUpInvisibleRI(AptRenderItem* pItem, int nTick)
 // ---------------------------------------------------------------------------
 static void AptDecoupleTreeTraversalClipper(AptRenderItem* pItem, int nTick, AptRenderingContext* pCtx,
                                             AptMaskRenderOperation eOp, int nDepth, int nLayerMask,
-                                            int bTopLevel, AptRenderItem* pSentinel)
+                                            bool /*bTopLevel*/, AptRenderItem* pSentinel)
 {
-    (void)bTopLevel;
     AptRenderItem* lpNode = pItem;
     while (lpNode != 0)
     {
-        AptRenderItem* lpChildRev = lpNode->mpManagerFirstChild
-            ? lpNode->mpManagerFirstChild->Manager_GetRenderRevision(nTick) : 0;
-        lpNode->Manager_UpdateFirstChild(lpChildRev);
-        AptRenderItem* lpChild = lpNode->mpManagerFirstChild;   // v14[12]
+        lpNode->Manager_UpdateFirstChild(lpNode->mpManagerFirstChild->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+        AptRenderItem* lpChild = lpNode->mpManagerFirstChild;
 
-        // bracket == leaf when: no first child, OR the node is not a "recurse-as-parent"
-        // mask-owner ((mFlags & 0xFC0000) != 0x400000).
-        const bool lbMaskOwner = (lpChild != 0) && ((lpNode->mFlags & 0xFC0000u) == 0x400000u);
-        if (lpChild == 0 || lbMaskOwner)
+        // The custom-control type (16) draws its own children.
+        const bool lbBracket = (lpChild != 0 && lpNode->meCharacterType == 16) ? 1 : 0;
+        if (lpChild != 0 && !lbBracket)
         {
-            AptRenderLeaf(lpNode, lbMaskOwner, pCtx, eOp, nDepth);
+            lpNode->PushRenderData(pCtx, eOp, nDepth);
+            AptDecoupleTreeTraversalClipper(lpChild, nTick, pCtx, eOp, nDepth, nLayerMask, false, pSentinel);
+            lpNode->PopRenderData(pCtx, eOp, nDepth);
         }
         else
         {
-            lpNode->PushRenderData(pCtx, eOp, nDepth);
-            AptDecoupleTreeTraversalClipper(lpChild, nTick, pCtx, eOp, nDepth, nLayerMask, 0, pSentinel);
-            lpNode->PopRenderData(pCtx, eOp, nDepth);
+            AptRenderLeaf(lpNode, lbBracket, pCtx, eOp, nDepth);
         }
 
         if (lpNode == pSentinel)
             break;
 
-        AptRenderItem* lpSibRev = lpNode->mpManagerNextSibling
-            ? lpNode->mpManagerNextSibling->Manager_GetRenderRevision(nTick) : 0;
-        lpNode->Manager_UpdateNextSibling(lpSibRev);
-        lpNode = lpNode->mpManagerNextSibling;   // v14[11]
+        // A null link still goes through Manager_GetRenderRevision (0x82ADF918), which returns its null `this`.
+        lpNode->Manager_UpdateNextSibling(lpNode->mpManagerNextSibling->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+        lpNode = lpNode->mpManagerNextSibling;
     }
 }
 
@@ -231,36 +220,33 @@ static void AptDecoupleTreeTraversalClipper(AptRenderItem* pItem, int nTick, Apt
 // ---------------------------------------------------------------------------
 static AptRenderItem* AptDecoupleClippedTreeTraversal(AptRenderItem* pItem, int nTick,
                                                       AptRenderingContext* pCtx, AptMaskRenderOperation eOp,
-                                                      int nDepth, int nLayerMask)
+                                                      int nDepth, int nLayerMask, bool /*bTopLevel*/)
 {
     AptRenderItem* lpNode = pItem;
-    AptRenderItem* lpResume = pItem;
+    AptRenderItem* lpResume;
     do
     {
         lpResume = lpNode;
 
-        AptRenderItem* lpChildRev = lpNode->mpManagerFirstChild
-            ? lpNode->mpManagerFirstChild->Manager_GetRenderRevision(nTick) : 0;
-        lpNode->Manager_UpdateFirstChild(lpChildRev);
-        AptRenderItem* lpChild = lpNode->mpManagerFirstChild;   // *(v12+48)
+        lpNode->Manager_UpdateFirstChild(lpNode->mpManagerFirstChild->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+        AptRenderItem* lpChild = lpNode->mpManagerFirstChild;
 
-        const bool lbMaskOwner = (lpChild != 0) && ((lpNode->mFlags & 0xFC0000u) == 0x400000u);
-        if (lpChild == 0 || lbMaskOwner)
+        // The custom-control type (16) draws its own children.
+        const bool lbBracket = (lpChild != 0 && lpNode->meCharacterType == 16) ? 1 : 0;
+        if (lpChild != 0 && !lbBracket)
         {
-            AptRenderLeaf(lpNode, lbMaskOwner, pCtx, eOp, nDepth);
+            lpNode->PushRenderData(pCtx, eOp, nDepth);
+            // The clipper walks the child span with no explicit sentinel (to the end).
+            AptDecoupleTreeTraversalClipper(lpChild, nTick, pCtx, eOp, nDepth, nLayerMask, false, 0);
+            lpNode->PopRenderData(pCtx, eOp, nDepth);
         }
         else
         {
-            lpNode->PushRenderData(pCtx, eOp, nDepth);
-            // The clipper walks the child span with no explicit sentinel (a8==0 -> to the end).
-            AptDecoupleTreeTraversalClipper(lpChild, nTick, pCtx, eOp, nDepth, nLayerMask, 0, 0);
-            lpNode->PopRenderData(pCtx, eOp, nDepth);
+            AptRenderLeaf(lpNode, lbBracket, pCtx, eOp, nDepth);
         }
 
-        AptRenderItem* lpSibRev = lpNode->mpManagerNextSibling
-            ? lpNode->mpManagerNextSibling->Manager_GetRenderRevision(nTick) : 0;
-        lpNode->Manager_UpdateNextSibling(lpSibRev);
-        lpNode = lpNode->mpManagerNextSibling;   // *(v12+44)
+        lpNode->Manager_UpdateNextSibling(lpNode->mpManagerNextSibling->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+        lpNode = lpNode->mpManagerNextSibling;
     }
     // continue while the next sibling exists AND is within this clip node's clip depth AND
     // is itself a normal (clipDepth < 0x8000) node.  *(a1+22)=item->mClipDepth ; *(v12+20)=
@@ -278,34 +264,30 @@ static AptRenderItem* AptDecoupleClippedTreeTraversal(AptRenderItem* pItem, int 
 // push/pop the caller in AptDecoupleTreeTraversal issues around it.)
 // ---------------------------------------------------------------------------
 static void AptDecoupleMaskedTreeTraversal(AptRenderItem* pItem, int nTick, AptRenderingContext* pCtx,
-                                           AptMaskRenderOperation eOp, int nDepth, int nLayerMask)
+                                           AptMaskRenderOperation eOp, int nDepth, int nLayerMask, bool /*bTopLevel*/)
 {
     AptRenderItem* lpNode = pItem;
     while (lpNode != 0)
     {
-        AptRenderItem* lpChildRev = lpNode->mpManagerFirstChild
-            ? lpNode->mpManagerFirstChild->Manager_GetRenderRevision(nTick) : 0;
-        lpNode->Manager_UpdateFirstChild(lpChildRev);
-        AptRenderItem* lpChild = lpNode->mpManagerFirstChild;   // v12[12]
+        lpNode->Manager_UpdateFirstChild(lpNode->mpManagerFirstChild->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+        AptRenderItem* lpChild = lpNode->mpManagerFirstChild;
 
-        // NB: the mask-owner test here is on the ROOT pItem's flags (v6 == the entry item),
-        // matching the asm (`(*(v6 + 24) & 0xFC0000) != 0x400000`).
-        const bool lbMaskOwner = (lpChild != 0) && ((pItem->mFlags & 0xFC0000u) == 0x400000u);
-        if (lpChild == 0 || lbMaskOwner)
+        // The type test reads the entry item, not the current node (lwz r11,0x18(r26) at 0x82ADF730).
+        // The custom-control type (16) draws its own children.
+        const bool lbBracket = (lpChild != 0 && pItem->meCharacterType == 16) ? 1 : 0;
+        if (lpChild != 0 && !lbBracket)
         {
-            AptRenderLeaf(lpNode, lbMaskOwner, pCtx, eOp, nDepth);
+            lpNode->PushRenderData(pCtx, eOp, nDepth);
+            AptDecoupleMaskedTreeTraversal(lpChild, nTick, pCtx, eOp, nDepth, nLayerMask, false);
+            lpNode->PopRenderData(pCtx, eOp, nDepth);
         }
         else
         {
-            lpNode->PushRenderData(pCtx, eOp, nDepth);
-            AptDecoupleMaskedTreeTraversal(lpChild, nTick, pCtx, eOp, nDepth, nLayerMask);
-            lpNode->PopRenderData(pCtx, eOp, nDepth);
+            AptRenderLeaf(lpNode, lbBracket, pCtx, eOp, nDepth);
         }
 
-        AptRenderItem* lpSibRev = lpNode->mpManagerNextSibling
-            ? lpNode->mpManagerNextSibling->Manager_GetRenderRevision(nTick) : 0;
-        lpNode->Manager_UpdateNextSibling(lpSibRev);
-        lpNode = lpNode->mpManagerNextSibling;   // v12[11]
+        lpNode->Manager_UpdateNextSibling(lpNode->mpManagerNextSibling->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+        lpNode = lpNode->mpManagerNextSibling;
     }
 }
 
@@ -325,149 +307,98 @@ static void AptDecoupleMaskedTreeTraversal(AptRenderItem* pItem, int nTick, AptR
 // clip node + its resume point.
 // ---------------------------------------------------------------------------
 static void AptDecoupleTreeTraversal(AptRenderItem* pItem, int nTick, AptRenderingContext* pCtx,
-                                     AptMaskRenderOperation eOp, int nDepth, int nLayerMask, int bTopLevel)
+                                     AptMaskRenderOperation eOp, int nDepth, int nLayerMask, bool bTopLevel)
 {
-    AptRenderItem* lpClipPending = 0;   // v13 -- a clip-start node awaiting its close
-    AptRenderItem* lpClipResume  = 0;   // v14 -- where the clip span resumes
-    AptRenderItem* lpNode        = pItem;     // v15
-    if (lpNode == 0)
-        return;
+    AptRenderItem* lpClipPending = 0;   // a clip-start node awaiting its close
+    AptRenderItem* lpClipResume  = 0;   // the last node of its span
 
-    do
+    AptRenderItem* lpNode = pItem;
+    while (lpNode != 0)
     {
         // Layer-mask gate: at the top level, skip a node whose depth bit is not in nLayerMask.
-        //   ((1 << node->mDepth) & nLayerMask) != 0   (only when bTopLevel).
-        bool lbInLayer = true;
-        if (bTopLevel != 0)
-            lbInLayer = ((1 << (lpNode->mDepth & 31)) & nLayerMask) != 0;
-
-        if (lbInLayer)
+        if (bTopLevel && ((1 << lpNode->mDepth) & nLayerMask) == 0)
         {
-            // Close a still-open clip span whose clip depth the current node exceeds.
-            // X360 @0x82AE4480: `AptDecoupleTreeTraversalClipper(v13, a2, a3, -1, --a5, ...)` --
-            // the clip node re-renders with op == SUBTRACT (li -1 into r6), which is what pops
-            // the mask (DrawRenderingUnit Subtract -> END_MASK). (Was eOp/Normal -- that drew
-            // the mask shape a second time instead of closing the mask. FIXED 2026-07-12.)
-            if (lpClipPending != 0)
-            {
-                if (lpClipPending->mClipDepth < lpNode->mDepth)
-                {
-                    AptDecoupleTreeTraversalClipper(lpClipPending, nTick, pCtx,
-                                                    static_cast<AptMaskRenderOperation>(-1), nDepth - 1,
-                                                    nLayerMask, bTopLevel, lpClipResume);
-                    lpClipPending = 0;
-                    lpClipResume  = 0;
-                    --nDepth;
-                }
-            }
+            lpNode->Manager_UpdateNextSibling(lpNode->mpManagerNextSibling->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+            lpNode = lpNode->mpManagerNextSibling;
+            continue;
+        }
 
-            if (lpClipPending != 0)
+        AptRenderItem* lpMaskItem = 0;
+
+        // Close a still-open clip span whose clip depth the current node exceeds: the clip node renders
+        // again with op Subtract, which pops the mask (0x82AE44F8..0x82AE4524).
+        if (lpClipPending != 0 && lpClipPending->mClipDepth < lpNode->mDepth)
+        {
+            AptDecoupleTreeTraversalClipper(lpClipPending, nTick, pCtx, static_cast<AptMaskRenderOperation>(-1), --nDepth,
+                                            nLayerMask, bTopLevel, lpClipResume);
+            lpClipPending = 0;
+            lpClipResume  = 0;
+        }
+
+        if (lpClipPending == 0 && static_cast<u16>(lpNode->mClipDepth) < 0x8000u)
+        {
+            // A clip-start node: draw its span as mask geometry (op Add) and go on after it. The depth is
+            // raised once the span is drawn (0x82AE4544 / 0x82AE4564).
+            lpClipResume  = AptDecoupleClippedTreeTraversal(lpNode, nTick, pCtx, static_cast<AptMaskRenderOperation>(1), nDepth,
+                                                            nLayerMask, bTopLevel);
+            lpClipPending = lpNode;
+            ++nDepth;
+            lpNode = lpClipResume;
+        }
+        else if (lpNode->GetIsVisible())
+        {
+            if (lpNode->GetHasMask())
             {
-                // still clipped: fall through to the shared node-render below (LABEL_11)
-            }
-            else if (static_cast<u16>(lpNode->mClipDepth) < 0x8000u)
-            {
-                // This node is a CLIP-START: open a clipped span; resume at the returned node.
-                // X360: `v14 = AptDecoupleClippedTreeTraversal(v15, a2, a3, 1, a5, a6, a7)` --
-                // the clip node renders with op == ADD (li 1 into r6), so its shape goes out as
-                // MASK GEOMETRY (DrawRenderingUnit Add -> PUSH_MASK_GEOMETRY), not a visible
-                // quad; the in-span siblings then render normally UNDER the latched mask. (Was
-                // eOp/Normal -- the mask shape drew as a visible textured/white rectangle and
-                // no mask was ever pushed: the prompt's opaque white boxes. FIXED 2026-07-12.)
-                lpClipResume  = AptDecoupleClippedTreeTraversal(lpNode, nTick, pCtx,
-                                                                static_cast<AptMaskRenderOperation>(1),
-                                                                nDepth + 1, nLayerMask);
-                lpClipPending = lpNode;
+                // The mask link is resolved with the tick parameter (r26 at 0x82AE45A0), the other links
+                // with the global.
+                lpNode->Manager_UpdateMask(lpNode->mpMask->Manager_GetRenderRevision(nTick));
+                lpMaskItem = lpNode->mpMask;
+
+                lpMaskItem->PushRenderDataAbsolute(pCtx);
+                AptDecoupleMaskedTreeTraversal(lpMaskItem, nTick, pCtx, static_cast<AptMaskRenderOperation>(1), nDepth, nLayerMask, bTopLevel);
+                lpMaskItem->PopRenderData(pCtx, static_cast<AptMaskRenderOperation>(1), nDepth);
                 ++nDepth;
-                lpNode = lpClipResume;
-                goto next_sibling;
             }
 
-            // ---- shared node render (LABEL_11) --------------------------------------------
+            if (!lpNode->GetIsMask())
             {
-                const u32 luFlags = lpNode->mFlags;   // *(v15+24)
-                if ((luFlags & 0x80000000u) == 0)   // isVisible (x64 bit 0, ?GetIsVisible @0x1408391B0) clear
+                lpNode->Manager_UpdateFirstChild(lpNode->mpManagerFirstChild->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+                AptRenderItem* lpChild = lpNode->mpManagerFirstChild;
+
+                // The custom-control type (16) draws its own children.
+                const bool lbBracket = (lpChild != 0 && lpNode->meCharacterType == 16) ? 1 : 0;
+                if (lpChild != 0 && !lbBracket)
                 {
-                    // isVisible bit (bit31) clear -> node invisible: run the invisible-RI cleanup.
-                    AptDecoupleTreeCleanUpInvisibleRI(lpNode, nTick);
+                    lpNode->PushRenderData(pCtx, eOp, nDepth);
+                    AptDecoupleTreeTraversal(lpChild, nTick, pCtx, eOp, nDepth, nLayerMask, false);
+                    lpNode->PopRenderData(pCtx, eOp, nDepth);
                 }
                 else
                 {
-                    // ---- mask (if hasMask bit29 set AND the mask link is non-null) ----
-                    AptRenderItem* lpMaskItem = 0;
-                    if ((luFlags & 0x20000000u) != 0 && lpNode->mpMask != 0)   // hasMask (x64 bit 2) + *(v15+28)
-                    {
-                        AptRenderItem* lpMaskRev = lpNode->mpMask->Manager_GetRenderRevision(nTick);
-                        lpNode->Manager_UpdateMask(lpMaskRev);
-                        lpMaskItem = lpNode->mpMask;
-                        // push the mask (2-arg PushRenderDataAbsolute), walk its subtree with
-                        // op == ADD, and (below) pop it after the node's own children. X360:
-                        // `AptDecoupleMaskedTreeTraversal(v17, a2, a3, 1, a5, a6, a7)` then
-                        // `(*(*v17 + 12))(v17, a3, 1, a5++)` -- the open walk + pop both carry
-                        // op 1 (Add), which is what routes the mask's shapes through
-                        // DrawRenderingUnit's PUSH_MASK_GEOMETRY arm instead of a visible draw.
-                        // (Was NormalOp() -- FIXED 2026-07-12; the close below already
-                        // carried the faithful -1/Subtract.)
-                        lpMaskItem->PushRenderDataAbsolute(pCtx);           // vtbl +0x08
-                        AptDecoupleMaskedTreeTraversal(lpMaskItem, nTick, pCtx,
-                                                       static_cast<AptMaskRenderOperation>(1),
-                                                       nDepth + 1, nLayerMask);
-                        lpMaskItem->PopRenderData(pCtx, static_cast<AptMaskRenderOperation>(1),
-                                                  nDepth + 1);              // vtbl +0x0C
-                        ++nDepth;
-                    }
-
-                    // ---- the node's own children, unless the skip-children bit (bit1) is set ----
-                    if ((luFlags & 0x40000000u) == 0)   // isMask (x64 bit 1, ?GetIsMask @0x140839180) clear
-                    {
-                        AptRenderItem* lpChildRev = lpNode->mpManagerFirstChild
-                            ? lpNode->mpManagerFirstChild->Manager_GetRenderRevision(nTick) : 0;
-                        lpNode->Manager_UpdateFirstChild(lpChildRev);
-                        AptRenderItem* lpChild = lpNode->mpManagerFirstChild;   // *(v15+48)
-
-                        const bool lbMaskOwner = (lpChild != 0)
-                            && ((lpNode->mFlags & 0xFC0000u) == 0x400000u);
-                        if (lpChild == 0 || lbMaskOwner)
-                        {
-                            AptRenderLeaf(lpNode, lbMaskOwner, pCtx, eOp, nDepth);
-                        }
-                        else
-                        {
-                            lpNode->PushRenderData(pCtx, eOp, nDepth);
-                            AptDecoupleTreeTraversal(lpChild, nTick, pCtx, eOp, nDepth, nLayerMask, 0);
-                            lpNode->PopRenderData(pCtx, eOp, nDepth);
-                        }
-                    }
-
-                    // ---- close the mask ----
-                    if (lpMaskItem != 0)
-                    {
-                        --nDepth;
-                        lpMaskItem->PushRenderDataAbsolute(pCtx);            // vtbl +0x08 (mask pop bracket)
-                        AptDecoupleMaskedTreeTraversal(lpMaskItem, nTick, pCtx, static_cast<AptMaskRenderOperation>(-1),
-                                                       nDepth, nLayerMask);
-                        lpMaskItem->PopRenderData(pCtx, static_cast<AptMaskRenderOperation>(-1), nDepth);
-                    }
+                    AptRenderLeaf(lpNode, lbBracket, pCtx, eOp, nDepth);
                 }
             }
-        }
 
-    next_sibling:
+            if (lpMaskItem != 0)
+            {
+                --nDepth;
+                lpMaskItem->PushRenderDataAbsolute(pCtx);
+                AptDecoupleMaskedTreeTraversal(lpMaskItem, nTick, pCtx, static_cast<AptMaskRenderOperation>(-1), nDepth, nLayerMask, bTopLevel);
+                lpMaskItem->PopRenderData(pCtx, static_cast<AptMaskRenderOperation>(-1), nDepth);
+            }
+        }
+        else
         {
-            AptRenderItem* lpSibRev = lpNode->mpManagerNextSibling
-                ? lpNode->mpManagerNextSibling->Manager_GetRenderRevision(nTick) : 0;
-            lpNode->Manager_UpdateNextSibling(lpSibRev);
-            lpNode = lpNode->mpManagerNextSibling;   // *(v15+44)
+            AptDecoupleTreeCleanUpInvisibleRI(lpNode, nTick);
         }
-    }
-    while (lpNode != 0);
 
-    // A clip span still open at the end of the sibling chain is closed now. X360:
-    // `AptDecoupleTreeTraversalClipper(v13, a2, a3, -1, a5 - 1, a6, a7, v14)` -- op ==
-    // SUBTRACT (the mask pop), same fix as the in-loop close above (was eOp/Normal).
+        lpNode->Manager_UpdateNextSibling(lpNode->mpManagerNextSibling->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
+        lpNode = lpNode->mpManagerNextSibling;
+    }
+
+    // A clip span still open at the end of the sibling chain is closed now.
     if (lpClipPending != 0)
-        AptDecoupleTreeTraversalClipper(lpClipPending, nTick, pCtx,
-                                        static_cast<AptMaskRenderOperation>(-1), nDepth - 1,
+        AptDecoupleTreeTraversalClipper(lpClipPending, nTick, pCtx, static_cast<AptMaskRenderOperation>(-1), nDepth - 1,
                                         nLayerMask, bTopLevel, lpClipResume);
 }
 // ---------------------------------------------------------------------------
@@ -537,7 +468,7 @@ static void AptRenderInternal(int nElapsedMs, int nLayerMask)
         AptRenderItem* lpRoot = lpMgr->Render_GetRoot(nTick);
 
         if (lpRoot != 0)
-            AptDecoupleTreeTraversal(lpRoot, nTick, gpAptRenderingContext, NormalOp(), 0, nLayerMask, 1);
+            AptDecoupleTreeTraversal(lpRoot, nTick, gpAptRenderingContext, NormalOp(), 0, nLayerMask, true);
     }
 
     AptMath::ClipStackPop();

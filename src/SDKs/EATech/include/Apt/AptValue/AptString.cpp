@@ -473,69 +473,35 @@ AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
 // ---------------------------------------------------------------------------
 AptString* AptString::Create(const char* szValue)
 {
-    // Fast path duplicated by the X360: if the free list is empty there is no
-    // lock/pop work to do -- go straight to a fresh pool allocation.
-    if (StringPool::spFirstFree == 0)
+    // The free list is tested before the lock is taken and again under it (0x82AEDC34, 0x82AEDC88).
+    if (StringPool::spFirstFree != 0)
     {
-        // X360: DOGMA_PoolManager::Allocate(off_8324D808, 16) directly;
-        // off_8324D808 IS gpNonGCPoolManager (wired to the shared DOGMA pool by
-        // AptAllocatorInitialize, AptInit.cpp @0x82ADD118). sizeof(AptString) == 16
-        // on X360; the x64 sizeof is the widened equivalent.
-        void* pMem = gpNonGCPoolManager->Allocate(sizeof(AptString));
-        if (pMem == 0)
-            return 0;
-        return ::new (pMem) AptString(szValue);
-    }
+        while (!StringPool::sTemporaryLock.SetValueConditional(1, 0)) {}
 
-    while (!StringPool::sTemporaryLock.SetValueConditional(1, 0)) {}
+        AptString* pNode = StringPool::spFirstFree;
+        if (pNode != 0)
+        {
+            // Queue the recycled node in the deferred-release vector, or take the mark back when it is full.
+            pNode->SetReleaseAtEnd();
+            gpValuesToRelease->PushValue(pNode);
 
-    AptString* pNode = StringPool::spFirstFree;
-    if (pNode == 0)
-    {
-        // The list emptied between the unlocked test and the lock: fall back to a
-        // fresh pool allocation (the X360 re-checks under the lock and jumps to
-        // the same allocate-and-construct tail).
+            // Empty the kept buffer in place.
+            if (!pNode->str.IsEmpty())
+                pNode->str.ReserveSize(0);
+
+            StringPool::spFirstFree = pNode->mpNext;
+
+            if (*szValue != 0)
+                pNode->cpy(szValue);
+
+            StringPool::sTemporaryLock.SetValue(0);
+            return pNode;
+        }
+
         StringPool::sTemporaryLock.SetValue(0);
-        void* pMem = gpNonGCPoolManager->Allocate(sizeof(AptString));
-        if (pMem == 0)
-            return 0;
-        return ::new (pMem) AptString(szValue);
     }
 
-    // Queue the recycled node in the GC deferred-release vector (or back it out
-    // when the vector is full) -- the X360's SetReleaseAtEnd / push-or-clear.
-    pNode->SetReleaseAtEnd();
-    // family-(B) push: live count (mnCapacity member) bounded by capacity (mnTop
-    // member) -- the zombie-vector idiom. Null pre-init: nothing to defer into.
-    if (gpValuesToRelease != 0 &&
-        gpValuesToRelease->mnCapacity < gpValuesToRelease->mnTop)
-        gpValuesToRelease->mppItems[gpValuesToRelease->mnCapacity++] = pNode;
-    else
-        pNode->ClearReleaseAtEnd();
-
-    // Reset the embedded buffer when the node still owns a real StringDataC (the
-    // X360 test is `str.m_pData != s_EmptyInternalData`). FLAG: ChangeBuffer is an
-    // EAStringC-private helper that clears the buffer IN PLACE keeping its capacity;
-    // its private members (m_pData / the empty sentinel) are not reachable from
-    // AptString, so this drops back to a fresh empty value -- same observable result
-    // (the node holds an empty string before the szValue copy), at the cost of not
-    // recycling the buffer capacity. IsEmpty() stands in for the sentinel compare.
-    if (!pNode->str.IsEmpty())
-        pNode->str = EAStringC();
-
-    // Unlink the head (head = node->mpNext).
-    StringPool::spFirstFree = pNode->mpNext;
-
-    if (szValue && szValue[0] != '\0')
-    {
-        // X360: build a temp EAStringC from szValue and assign it into the node's
-        // string (operator=), then drop the temp.
-        EAStringC strInit(szValue);
-        pNode->str = strInit;
-    }
-
-    StringPool::sTemporaryLock.SetValue(0);
-    return pNode;
+    return new AptString(szValue);
 }
 
 // ---------------------------------------------------------------------------
@@ -584,77 +550,131 @@ AptNativeFunction* AptString::psMethod_substring = 0;   // ARTIST 0x8324E4DC
 AptNativeFunction* AptString::psMethod_toLowerCase = 0;   // ARTIST 0x8324E4E0
 AptNativeFunction* AptString::psMethod_toUpperCase = 0;   // ARTIST 0x8324E4E4
 
-namespace
-{
-    // The repeated X360 block: lazily build the cached native-function for one
-    // String method (operator new -> ctor wrapping the sMethod), GC-root it, take
-    // a reference, and return the cache. Already-built caches return immediately
-    // without re-referencing (the X360 `if (cache) return cache`).
-    AptValue* GetCachedStringMethod(AptNativeFunction*& rpCache, AptExtFunctionPtr pFn)
-    {
-        if (rpCache != 0)
-            return rpCache;
-
-        // X360: no null-guard on the operator-new result -- the GC pool is live on
-        // every path that reaches a String method lookup (AptAllocatorInitialize
-        // precedes any movie load), so the unconditional root+ref is the shipped
-        // form, transcribed verbatim.
-        rpCache = new AptNativeFunction(pFn);
-        rpCache->setGCRoot(1);   // AptValue::setGCRoot(this, 1)
-        rpCache->AddRef();       // vtable slot 0
-        return rpCache;
-    }
-}
-
 AptValue* AptString::objectMemberLookup(AptValue* const pContext,
                                         const AptNativeString* const pName) const
 {
-    const StringMembersIndex::Entry* pEntry = 0;
-    if (pContext != 0)
-    {
-        // X360: in_word_set(pName->str.m_pData buffer, pName m_uSize). GetBuffer()
-        // is that +8 buffer pointer; GetLength() the m_uSize the asm loads (lhz 2).
-        pEntry = StringMembersIndex::in_word_set(pName->GetBuffer(), pName->GetLength());
-    }
-
+    const StringMembersIndex::Entry* pEntry =
+        pContext ? StringMembersIndex::in_word_set(pName->GetBuffer(), pName->GetLength()) : 0;
     if (pEntry == 0)
         return 0;
 
-    // The Entry's second word carries a 1-based member id; (id - 1) indexes the
-    // X360 jump table word_82145380. The jump-table CONTENTS are un-recovered, but
-    // the physical case-block order @loc_82AFCB24+ pins the mapping unambiguously:
-    // the first block (jump base, offset 0) is the length branch, then charAt,
-    // charCodeAt, concat, fromCharCode, indexOf, lastIndexOf, slice, split, substr,
-    // substring, toLowerCase, toUpperCase (asm sMethod_* refs @0x82AFCB7C..0x82AFCF70).
-    // So uMember 0 == length (payload id 1) and 1..12 == charAt..toUpperCase.
-    const unsigned int uMember = static_cast<unsigned int>(
-        pEntry->nIndex) - 1u;
-    if (uMember > 0xCu)   // only 13 valid members (the X360 `> 0xC` reject)
-        return 0;
-
-    switch (uMember)
+    // The entry carries a 1-based member id; the jump table word_82145380 lists the blocks in this order.
+    switch (pEntry->nIndex)
     {
-    case 0:
+    case 1:   // "length": the UTF-8 character count of the rendered value (loc_82AFCB24)
     {
-        // "length": render the value and box its UTF-8 character count
-        // (jump-base block @loc_82AFCB24 -> toString/UTF8_Size/AptInteger::Create).
         EAStringC strValue;
         pContext->toString(&strValue);
         return AptInteger::Create(strValue.UTF8_Size());
     }
 
-    case 1:  return GetCachedStringMethod(psMethod_charAt,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_charAt));
-    case 2:  return GetCachedStringMethod(psMethod_charCodeAt,  reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_charCodeAt));
-    case 3:  return GetCachedStringMethod(psMethod_concat,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_concat));
-    case 4:  return GetCachedStringMethod(psMethod_fromCharCode,reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_fromCharCode));
-    case 5:  return GetCachedStringMethod(psMethod_indexOf,     reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_indexOf));
-    case 6:  return GetCachedStringMethod(psMethod_lastIndexOf, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_lastIndexOf));
-    case 7:  return GetCachedStringMethod(psMethod_slice,       reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_slice));
-    case 8:  return GetCachedStringMethod(psMethod_split,       reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_split));
-    case 9:  return GetCachedStringMethod(psMethod_substr,      reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_substr));
-    case 10: return GetCachedStringMethod(psMethod_substring,   reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_substring));
-    case 11: return GetCachedStringMethod(psMethod_toLowerCase, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_toLowerCase));
-    case 12: return GetCachedStringMethod(psMethod_toUpperCase, reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_toUpperCase));
+    case 2:
+        if (!psMethod_charAt)
+        {
+            psMethod_charAt = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_charAt));
+            psMethod_charAt->setGCRoot(1);
+            psMethod_charAt->AddRef();
+        }
+        return psMethod_charAt;
+
+    case 3:
+        if (!psMethod_charCodeAt)
+        {
+            psMethod_charCodeAt = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_charCodeAt));
+            psMethod_charCodeAt->setGCRoot(1);
+            psMethod_charCodeAt->AddRef();
+        }
+        return psMethod_charCodeAt;
+
+    case 4:
+        if (!psMethod_concat)
+        {
+            psMethod_concat = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_concat));
+            psMethod_concat->setGCRoot(1);
+            psMethod_concat->AddRef();
+        }
+        return psMethod_concat;
+
+    case 5:
+        if (!psMethod_fromCharCode)
+        {
+            psMethod_fromCharCode = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_fromCharCode));
+            psMethod_fromCharCode->setGCRoot(1);
+            psMethod_fromCharCode->AddRef();
+        }
+        return psMethod_fromCharCode;
+
+    case 6:
+        if (!psMethod_indexOf)
+        {
+            psMethod_indexOf = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_indexOf));
+            psMethod_indexOf->setGCRoot(1);
+            psMethod_indexOf->AddRef();
+        }
+        return psMethod_indexOf;
+
+    case 7:
+        if (!psMethod_lastIndexOf)
+        {
+            psMethod_lastIndexOf = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_lastIndexOf));
+            psMethod_lastIndexOf->setGCRoot(1);
+            psMethod_lastIndexOf->AddRef();
+        }
+        return psMethod_lastIndexOf;
+
+    case 8:
+        if (!psMethod_slice)
+        {
+            psMethod_slice = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_slice));
+            psMethod_slice->setGCRoot(1);
+            psMethod_slice->AddRef();
+        }
+        return psMethod_slice;
+
+    case 9:
+        if (!psMethod_split)
+        {
+            psMethod_split = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_split));
+            psMethod_split->setGCRoot(1);
+            psMethod_split->AddRef();
+        }
+        return psMethod_split;
+
+    case 10:
+        if (!psMethod_substr)
+        {
+            psMethod_substr = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_substr));
+            psMethod_substr->setGCRoot(1);
+            psMethod_substr->AddRef();
+        }
+        return psMethod_substr;
+
+    case 11:
+        if (!psMethod_substring)
+        {
+            psMethod_substring = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_substring));
+            psMethod_substring->setGCRoot(1);
+            psMethod_substring->AddRef();
+        }
+        return psMethod_substring;
+
+    case 12:
+        if (!psMethod_toLowerCase)
+        {
+            psMethod_toLowerCase = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_toLowerCase));
+            psMethod_toLowerCase->setGCRoot(1);
+            psMethod_toLowerCase->AddRef();
+        }
+        return psMethod_toLowerCase;
+
+    case 13:
+        if (!psMethod_toUpperCase)
+        {
+            psMethod_toUpperCase = new AptNativeFunction(reinterpret_cast<AptExtFunctionPtr>(&AptString::sMethod_toUpperCase));
+            psMethod_toUpperCase->setGCRoot(1);
+            psMethod_toUpperCase->AddRef();
+        }
+        return psMethod_toUpperCase;
 
     default:
         return 0;

@@ -128,38 +128,25 @@ void AptRenderingContext::setVertexMatrix(const AptMatrix* pMatrix)
 // scaled product by 1/255 via two constants.)
 void AptRenderingContext::appendColourTransform(AptCXForm* pCXForm)
 {
-    static const f32 KF_CXFORM_CHANNEL_MIN = -255.0f;   // flt_821455F4
-    static const f32 KF_CXFORM_CHANNEL_MAX =  255.0f;   // flt_82010C20
-    static const f32 KF_INV_255            = 1.0f / 255.0f;  // flt_82010C1C
-
     if (pCXForm != &gAptNullCXForm)
     {
-        // Scale channels: current[i] = clamp(append[i] * current[i] / 255).
-        for (int liChannel = AptColorHelper::Alpha; liChannel <= AptColorHelper::Blue; ++liChannel)
-        {
-            const AptColorHelper::AptColorValue eChannel =
-                static_cast<AptColorHelper::AptColorValue>(liChannel);
+        mCurrentColourTransform.scale.SetValuef(AptColorHelper::Alpha,
+            pCXForm->scale.GetValuef(AptColorHelper::Alpha) * mCurrentColourTransform.scale.GetValuef(AptColorHelper::Alpha) * (1.0f / 255.0f));
+        mCurrentColourTransform.scale.SetValuef(AptColorHelper::Red,
+            pCXForm->scale.GetValuef(AptColorHelper::Red) * mCurrentColourTransform.scale.GetValuef(AptColorHelper::Red) * (1.0f / 255.0f));
+        mCurrentColourTransform.scale.SetValuef(AptColorHelper::Green,
+            pCXForm->scale.GetValuef(AptColorHelper::Green) * mCurrentColourTransform.scale.GetValuef(AptColorHelper::Green) * (1.0f / 255.0f));
+        mCurrentColourTransform.scale.SetValuef(AptColorHelper::Blue,
+            pCXForm->scale.GetValuef(AptColorHelper::Blue) * mCurrentColourTransform.scale.GetValuef(AptColorHelper::Blue) * (1.0f / 255.0f));
 
-            f32 lfValue = pCXForm->scale.GetValuef(eChannel)
-                        * mCurrentColourTransform.scale.GetValuef(eChannel)
-                        * KF_INV_255;
-            if (lfValue < KF_CXFORM_CHANNEL_MIN) { lfValue = KF_CXFORM_CHANNEL_MIN; }
-            if (lfValue > KF_CXFORM_CHANNEL_MAX) { lfValue = KF_CXFORM_CHANNEL_MAX; }
-            mCurrentColourTransform.scale.SetValuef(eChannel, lfValue);
-        }
-
-        // Translate channels: current[i] = clamp(append[i] + current[i]).
-        for (int liChannel = AptColorHelper::Alpha; liChannel <= AptColorHelper::Blue; ++liChannel)
-        {
-            const AptColorHelper::AptColorValue eChannel =
-                static_cast<AptColorHelper::AptColorValue>(liChannel);
-
-            f32 lfValue = pCXForm->translate.GetValuef(eChannel)
-                        + mCurrentColourTransform.translate.GetValuef(eChannel);
-            if (lfValue < KF_CXFORM_CHANNEL_MIN) { lfValue = KF_CXFORM_CHANNEL_MIN; }
-            if (lfValue > KF_CXFORM_CHANNEL_MAX) { lfValue = KF_CXFORM_CHANNEL_MAX; }
-            mCurrentColourTransform.translate.SetValuef(eChannel, lfValue);
-        }
+        mCurrentColourTransform.translate.SetValuef(AptColorHelper::Alpha,
+            pCXForm->translate.GetValuef(AptColorHelper::Alpha) + mCurrentColourTransform.translate.GetValuef(AptColorHelper::Alpha));
+        mCurrentColourTransform.translate.SetValuef(AptColorHelper::Red,
+            pCXForm->translate.GetValuef(AptColorHelper::Red) + mCurrentColourTransform.translate.GetValuef(AptColorHelper::Red));
+        mCurrentColourTransform.translate.SetValuef(AptColorHelper::Green,
+            pCXForm->translate.GetValuef(AptColorHelper::Green) + mCurrentColourTransform.translate.GetValuef(AptColorHelper::Green));
+        mCurrentColourTransform.translate.SetValuef(AptColorHelper::Blue,
+            pCXForm->translate.GetValuef(AptColorHelper::Blue) + mCurrentColourTransform.translate.GetValuef(AptColorHelper::Blue));
     }
 
     gAptFuncs.pfnSetColourTransform(&mCurrentColourTransform);   // dword_8324E884(this+0x19C)
@@ -187,16 +174,50 @@ void AptRenderingContext::popColourTransform()
 // ---------------------------------------------------------------------------
 void AptRenderingContext::expandBoundingRect(const AptRect* pBounds, const AptMatrix* pMatrix, AptRect* pAccumulator)
 {
-    const float afCornerX[4] = { pBounds->fLeft,  pBounds->fRight, pBounds->fRight,  pBounds->fLeft };
-    const float afCornerY[4] = { pBounds->fTop,   pBounds->fTop,   pBounds->fBottom, pBounds->fBottom };
+    float afCornerX[4];
+    float afCornerY[4];
+    float afX[4];
+    float afY[4];
+
+    afCornerX[0] = pBounds->fLeft;
+    afCornerY[0] = pBounds->fTop;
+    afCornerX[1] = pBounds->fRight;
+    afCornerY[1] = pBounds->fTop;
+    afCornerX[2] = pBounds->fRight;
+    afCornerY[2] = pBounds->fBottom;
+    afCornerX[3] = pBounds->fLeft;
+    afCornerY[3] = pBounds->fBottom;
+
+    // Without a matrix ARTIST leaves both result arrays unset (0x82ADA6E4 branches past the two loops).
+    if (pMatrix)
+    {
+        if (pMatrix == &gAptIdentityMatrix)
+        {
+            for (int i = 0; i < 4; ++i)
+            {
+                afX[i] = afCornerX[i] + pMatrix->tx;
+                afY[i] = afCornerY[i] + pMatrix->ty;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < 4; ++i)
+            {
+                afX[i] = pMatrix->a * afCornerX[i] + pMatrix->c * afCornerY[i] + pMatrix->tx;
+                afY[i] = pMatrix->b * afCornerX[i] + pMatrix->d * afCornerY[i] + pMatrix->ty;
+            }
+        }
+    }
 
     for (int i = 0; i < 4; ++i)
     {
-        const float fX = pMatrix->a * afCornerX[i] + (pMatrix->c * afCornerY[i] + pMatrix->tx);
-        const float fY = pMatrix->b * afCornerX[i] + (pMatrix->d * afCornerY[i] + pMatrix->ty);
-        if (fX < pAccumulator->fLeft)   pAccumulator->fLeft   = fX;
-        if (fX > pAccumulator->fRight)  pAccumulator->fRight  = fX;
-        if (fY < pAccumulator->fTop)    pAccumulator->fTop    = fY;
-        if (fY > pAccumulator->fBottom) pAccumulator->fBottom = fY;
+        if (afX[i] < pAccumulator->fLeft)
+            pAccumulator->fLeft = afX[i];
+        if (afX[i] > pAccumulator->fRight)
+            pAccumulator->fRight = afX[i];
+        if (afY[i] < pAccumulator->fTop)
+            pAccumulator->fTop = afY[i];
+        if (afY[i] > pAccumulator->fBottom)
+            pAccumulator->fBottom = afY[i];
     }
 }
