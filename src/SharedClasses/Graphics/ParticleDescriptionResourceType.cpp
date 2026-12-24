@@ -37,7 +37,7 @@ namespace BrnParticle
 
     // GetSerialisedResourceDescriptor @ 0x8267C1C8. The collection serialises to one
     // main block: a 16-byte header followed by a count-pointer table of `count`
-    // dwords (count == lpSrc[1]), padded up to a 16-byte boundary. So slot0 =
+    // dwords (count == muTableSize), padded up to a 16-byte boundary. So slot0 =
     // { 16 + ((4*count + 15) & ~15), align 16 }; the remaining four slots carry no
     // sub-allocation ({size 0, align 1}). The X360 packs slot0 as a single qword
     // store (LODWORD=16 align, HIDWORD=size) after the size arithmetic; reproduced
@@ -45,11 +45,15 @@ namespace BrnParticle
     CgsResource::ResourceDescriptor
     ParticleDescriptionCollectionResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const u32* lpSrc  = reinterpret_cast<const u32*>(lpResource);
+        const ParticleDescriptionCollection* lpParticleDescriptionCollection =
+            static_cast<const ParticleDescriptionCollection*>(lpResource);   // DWARF :128
+        u32 luSizeOfParticleDescriptionCollection =
+            rw::BaseResourceDescriptor::SizeAlign(sizeof(ParticleDescriptionCollection), 16);   // DWARF :132
+        luSizeOfParticleDescriptionCollection += rw::BaseResourceDescriptor::SizeAlign(
+            lpParticleDescriptionCollection->muTableSize * sizeof(ParticleDescription*), 16);
 
-        CgsResource::ResourceDescriptor lDescriptor(
-            rw::BaseResourceDescriptor::SizeAlign(4u * lpSrc[1], 16u) + 16u, 16u);
-        return lDescriptor;
+        CgsResource::ResourceDescriptor lResourceDescriptor(luSizeOfParticleDescriptionCollection, 16);   // DWARF :150
+        return lResourceDescriptor;
     }
 
     // The table pointer is stored file-relative; FixUp rebases it to the loaded
@@ -96,17 +100,17 @@ namespace BrnParticle
     ParticleDescriptionResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
         const ParticleDescription* lpParticleDescription = static_cast<const ParticleDescription*>(lpResource);
-        // ARTIST 0x8267C2E4 and 0x8267C308 use 16-byte alignment and header extent.
-        u32 luSizeOfParticleDescription = rw::BaseResourceDescriptor::SizeAlign(sizeof(ParticleDescription), 16);
+        u32 luSizeOfParticleDescription;   // DWARF :385
         cLionSerialiser lSerialiser;
         lSerialiser.Init();
         if (lpParticleDescription->mpLionEffectDefinition)
         {
             lpParticleDescription->mpLionEffectDefinition->GetSerialiseSize(lSerialiser);
         }
-        // ARTIST 0x8267C2E0-0x8267C2F0 reads the data-size word before the string-size word.
-        luSizeOfParticleDescription += rw::BaseResourceDescriptor::SizeAlign(
-            lSerialiser.mDataSize + lSerialiser.mStringSize, 16);
+        // ARTIST 0x8267C2E0-0x8267C308: the effect's two sizes, rounded up to 16, then the 16-byte header.
+        luSizeOfParticleDescription = lSerialiser.mDataSize + lSerialiser.mStringSize;
+        luSizeOfParticleDescription = rw::BaseResourceDescriptor::SizeAlign(luSizeOfParticleDescription, 16);
+        luSizeOfParticleDescription += rw::BaseResourceDescriptor::SizeAlign(sizeof(ParticleDescription), 16);
 
         CgsResource::ResourceDescriptor lResourceDescriptor(luSizeOfParticleDescription, 16);
         return lResourceDescriptor;

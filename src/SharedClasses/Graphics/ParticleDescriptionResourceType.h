@@ -33,6 +33,10 @@ namespace BrnParticle
 struct ParticleDescriptionCollection
 {
 private:
+    // GetSerialisedResourceDescriptor 0x8267C1C8 holds a const collection (DWARF .cpp:128) and GetTableSize is not const, so it
+    // reads muTableSize itself. DWARF does not list friends: the friendship is inferred from that.
+    friend class ParticleDescriptionCollectionResourceType;
+
     ParticleDescription** mpTable;   // +0x00 (DWARF :107)
     uint32_t muTableSize;            // +0x04 (DWARF :110)
 

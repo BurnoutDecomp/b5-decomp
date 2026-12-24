@@ -91,6 +91,10 @@ namespace BrnGui
         // lpIconName and return the matching ERoadIcon (asserts on no match).
         ERoadIcon FindRoadFromName(const char* lpIconName);
 
+        // DWARF BrnGuiFlaptRoadSignIconComponent.cpp:134 -- place the sign clip, if it is bound. ARTIST
+        // inlines it in RoadRuleComponent::UpdateRoadSignDistance (0x8242B128..0x8242B168).
+        void SetScreenPosition(Vector2 lv2ScreenPosition);
+
         // SetColour @ 0x82427F30 -- store the sign colour, then (if the sign clip is
         // bound) recolour the "bg" clip's colour label and tint the "RoadText" clip
         // from the colour tables.

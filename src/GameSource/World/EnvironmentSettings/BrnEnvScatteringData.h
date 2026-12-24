@@ -2,6 +2,7 @@
 #define BRN_ENV_SCATTERING_DATA_H
 
 #include "types.hpp"
+#include "rw/math/vpu/types.h"
 
 namespace BrnWorld
 {
@@ -16,6 +17,29 @@ namespace EnvironmentSettings
 class ScatteringData
 {
 public:
+    // DecFIGS BrnEnvironmentData.h:47-69: the default keyframe.
+    static const rw::math::vpu::Vector3 kv3DefSkyTopColour;
+    static const rw::math::vpu::Vector3 kv3DefSkyHorColour;
+    static const rw::math::vpu::Vector3 kv3DefSkySunColour;
+    static const float kfDefSkyHorPow;
+    static const float kfDefSkySunPow;
+    static const float kfDefSkyDrk;
+    static const float kfDefSkyHorBleedScl;
+    static const float kfDefSkyHorBleedPow;
+    static const float kfDefSkySunBleedPow;
+    static const rw::math::vpu::Vector3 kv3DefScattTopColour;
+    static const rw::math::vpu::Vector3 kv3DefScattHorColour;
+    static const rw::math::vpu::Vector3 kv3DefScattSunColour;
+    static const float kfDefScattHorPow;
+    static const float kfDefScattSunPow;
+    static const float kfDefScattDrk;
+    static const float kfDefScattHorBleedScl;
+    static const float kfDefScattHorBleedPow;
+    static const float kfDefScattSunBleedPow;
+    static const float kafDefScattDist[2];
+    static const float kfDefScattPow;
+    static const float kfDefScattCap;
+
     void Construct();
 
     // 4-way per-member weighted blend @ 0x827AF468 (body beside Construct in

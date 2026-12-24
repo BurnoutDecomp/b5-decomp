@@ -55,6 +55,12 @@ struct BaseResourceDescriptor {  // sizeof = 8
     {
     }
 
+    // DWARF baseresource.h:85. The empty body is what gives a descriptor of static storage its exit entry: ARTIST registers
+    // 0x82C74F90 (one blr) with atexit in BrnResource::Allocators::mGlobalSystemMemoryDescriptor's initializer 0x82C5FDE8.
+    ~BaseResourceDescriptor()
+    {
+    }
+
     // DWARF resource.h: BaseResourceDescriptor::Align(rhs) and operator+=(rhs), both header-inline (ARTIST has no
     // out-of-line copy of either: they are expanded into BaseResourceDescriptors<N>::operator+=, 0x8268D9F8 /
     // 0x828DEF40). Align rounds the size up to the other descriptor's alignment (rw::SizeAlign, ostypes.h:401)
@@ -199,6 +205,11 @@ struct BaseResourceDescriptorType : BaseResourceDescriptor
 
     BaseResourceDescriptorType(uint32_t luSize, uint32_t luAlignment)
         : BaseResourceDescriptor(luSize, luAlignment)
+    {
+    }
+
+    // DWARF baseresource.h:323.
+    ~BaseResourceDescriptorType()
     {
     }
 };

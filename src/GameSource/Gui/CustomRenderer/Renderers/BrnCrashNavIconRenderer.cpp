@@ -1074,58 +1074,6 @@ namespace
         return lpAptBuffer;
     }
 
-    // The per-IconState rival/player icon colour (RenderRivals' jump table
-    // @0x82465940). Eleven distinct 0..1 RGBA vectors, each a guarded function-local
-    // static whose init arm carries the literal lanes -- so these ARE recovered values.
-    // The PLAYER_* row (states 1..13) and the RIVAL_* row (states 14..25) share the same
-    // eleven colours; states 1/2/3 and 14/15/16 collapse onto their row's first entry the
-    // way the console's `default:` arm does.
-    const Vector4 KAV4_ICON_COLOUR_YELLOW( 1.0f,        0.95294118f, 0.023529412f, 1.0f ); // unk_82FB3A90
-    const Vector4 KAV4_ICON_COLOUR_RED( 0.91764706f, 0.082352944f,0.19607843f,  1.0f ); // unk_82FB3A80
-    const Vector4 KAV4_ICON_COLOUR_BLUE( 0.18431373f, 0.38431373f, 0.66274512f,  1.0f ); // unk_82FB3A70
-    const Vector4 KAV4_ICON_COLOUR_PINK( 0.79215688f, 0.50980395f, 0.73333335f,  1.0f ); // unk_82FB3A60
-    const Vector4 KAV4_ICON_COLOUR_GREEN( 0.3137255f,  0.72156864f, 0.24313726f,  1.0f ); // unk_82FB3A50
-    const Vector4 KAV4_ICON_COLOUR_ORANGE( 0.82745099f, 0.3764706f,  0.14901961f,  1.0f ); // unk_82FB3A40
-    const Vector4 KAV4_ICON_COLOUR_PURPLE( 0.43137255f, 0.18039216f, 0.78823531f,  1.0f ); // unk_82FB3A30
-    const Vector4 KAV4_ICON_COLOUR_CYAN( 0.10588235f, 0.97647059f, 0.88627452f,  1.0f ); // unk_82FB3A20
-    const Vector4 KAV4_ICON_COLOUR_WHITE( 1.0f,        1.0f,        1.0f,         1.0f ); // unk_82FB3A10
-    const Vector4 KAV4_ICON_COLOUR_GRAY( 0.58823532f, 0.58823532f, 0.58823532f,  1.0f ); // unk_82FB3A00
-    const Vector4 KAV4_ICON_COLOUR_BLACK( 0.0f,        0.0f,        0.0f,         1.0f ); // unk_82FB39F0
-
-    // Returns the icon colour and reports whether the state is a LOCAL-PLAYER one (the
-    // console's `v43`, raised on exactly states 1..13 -- the flag that adds the pulsing
-    // halo quad underneath).
-    Vector4 GetRivalIconColour(MapIconBrnBase::IconState leState, bool* lpbIsLocalPlayer)
-    {
-        *lpbIsLocalPlayer = (leState >= MapIconBrnBase::E_ICONSTATE_PLAYER_OFFLINE &&
-                             leState <= MapIconBrnBase::E_ICONSTATE_PLAYER_BLACK);
-        switch (leState)
-        {
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_RED:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_RED:     return KAV4_ICON_COLOUR_RED;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_BLUE:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_BLUE:    return KAV4_ICON_COLOUR_BLUE;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_PINK:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_PINK:    return KAV4_ICON_COLOUR_PINK;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_GREEN:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_GREEN:   return KAV4_ICON_COLOUR_GREEN;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_ORANGE:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_ORANGE:  return KAV4_ICON_COLOUR_ORANGE;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_PURPLE:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_PURPLE:  return KAV4_ICON_COLOUR_PURPLE;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_CYAN:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_CYAN:    return KAV4_ICON_COLOUR_CYAN;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_WHITE:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_WHITE:   return KAV4_ICON_COLOUR_WHITE;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_GRAY:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_GRAY:    return KAV4_ICON_COLOUR_GRAY;
-        case MapIconBrnBase::E_ICONSTATE_PLAYER_BLACK:
-        case MapIconBrnBase::E_ICONSTATE_RIVAL_BLACK:   return KAV4_ICON_COLOUR_BLACK;
-        default:                                        return KAV4_ICON_COLOUR_YELLOW;
-        }
-    }
-
     // RenderStartFinish's two atlas rects (flt at sp; literals in the body).
     const Basic4dVector4 KAV4_STARTFINISH_UV_START( 0.25f, 0.5f, 0.5f,  0.75f );   // IconState 51 0x82054E9C 0x82004018
     const Basic4dVector4 KAV4_STARTFINISH_UV_FINISH( 0.5f,  0.5f, 0.75f, 0.75f );   // IconState 52 0x82004018
@@ -1971,12 +1919,89 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].y);
+    // DWARF :2425-:2435, function-local statics: ARTIST builds each behind its guard bit (0x82FB3AB0) on the first call.
+    static const Vector4 KV_PLAYER_COLOUR_YELLOW( 1.0f, 0.95294118f, 0.023529412f, 1.0f );   // 0x82FB3A90
+    static const Vector4 KV_PLAYER_COLOUR_RED( 0.91764706f, 0.082352944f, 0.19607843f, 1.0f );   // 0x82FB3A80
+    static const Vector4 KV_PLAYER_COLOUR_BLUE( 0.18431373f, 0.38431373f, 0.66274512f, 1.0f );   // 0x82FB3A70
+    static const Vector4 KV_PLAYER_COLOUR_PINK( 0.79215688f, 0.50980395f, 0.73333335f, 1.0f );   // 0x82FB3A60
+    static const Vector4 KV_PLAYER_COLOUR_GREEN( 0.3137255f, 0.72156864f, 0.24313726f, 1.0f );   // 0x82FB3A50
+    static const Vector4 KV_PLAYER_COLOUR_ORANGE( 0.82745099f, 0.3764706f, 0.14901961f, 1.0f );   // 0x82FB3A40
+    static const Vector4 KV_PLAYER_COLOUR_PURPLE( 0.43137255f, 0.18039216f, 0.78823531f, 1.0f );   // 0x82FB3A30
+    static const Vector4 KV_PLAYER_COLOUR_CYAN( 0.10588235f, 0.97647059f, 0.88627452f, 1.0f );   // 0x82FB3A20
+    static const Vector4 KV_PLAYER_COLOUR_WHITE( 1.0f, 1.0f, 1.0f, 1.0f );   // 0x82FB3A10
+    static const Vector4 KV_PLAYER_COLOUR_GRAY( 0.58823532f, 0.58823532f, 0.58823532f, 1.0f );   // 0x82FB3A00
+    static const Vector4 KV_PLAYER_COLOUR_BLACK( 0.0f, 0.0f, 0.0f, 1.0f );   // 0x82FB39F0
+
     for (s32 liIndex = 0; liIndex < miRivalIconsCount; ++liIndex)
     {
         CrashNavMapIcon& lrIcon = mRivalIcons[liIndex];
 
-        bool lbIsLocalPlayer = false;
-        const Vector4 lv4IconColour = GetRivalIconColour(lrIcon.GetState(), &lbIsLocalPlayer);
+        // ARTIST jump table 0x82465944: a player state raises the flag and falls into the rival state of its colour; the
+        // three uncoloured player states and the default take the yellow.
+        Vector4 lv4TintColour;      // DWARF :2439
+        bool lbIsPlayer = false;    // DWARF :2440
+        switch (lrIcon.GetState())
+        {
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_RED:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_RED:
+            lv4TintColour = KV_PLAYER_COLOUR_RED;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_BLUE:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_BLUE:
+            lv4TintColour = KV_PLAYER_COLOUR_BLUE;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_PINK:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_PINK:
+            lv4TintColour = KV_PLAYER_COLOUR_PINK;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_GREEN:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_GREEN:
+            lv4TintColour = KV_PLAYER_COLOUR_GREEN;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_ORANGE:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_ORANGE:
+            lv4TintColour = KV_PLAYER_COLOUR_ORANGE;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_PURPLE:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_PURPLE:
+            lv4TintColour = KV_PLAYER_COLOUR_PURPLE;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_CYAN:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_CYAN:
+            lv4TintColour = KV_PLAYER_COLOUR_CYAN;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_WHITE:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_WHITE:
+            lv4TintColour = KV_PLAYER_COLOUR_WHITE;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_GRAY:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_GRAY:
+            lv4TintColour = KV_PLAYER_COLOUR_GRAY;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_BLACK:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_BLACK:
+            lv4TintColour = KV_PLAYER_COLOUR_BLACK;
+            break;
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_OFFLINE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_ONLINE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_YELLOW:
+            lbIsPlayer = true;
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_YELLOW:
+        default:
+            lv4TintColour = KV_PLAYER_COLOUR_YELLOW;
+            break;
+        }
 
         const f32 lfNow = mpGuiCache->GetTime();
 
@@ -2007,7 +2032,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
 
         // The icon's own colour takes its ALPHA from the icon's fade (icon alpha is
         // authored 0..100; the console scales by 0.01).
-        Vector4 lv4MainColour = lv4IconColour;
+        Vector4 lv4MainColour = lv4TintColour;
         lv4MainColour.SetW(lrIcon.GetAlpha() * 0.0099999998f);
 
         CgsGraphics::Basic2dColouredVertex::Vector2 lv2TL;
@@ -2016,7 +2041,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         CgsGraphics::Basic2dColouredVertex::Vector2 lv2BR;
 
         // ---- the local player's pulsing halo, UNDER the icon -----------------------
-        if (lbIsLocalPlayer)
+        if (lbIsPlayer)
         {
             if (mfPlayerIconPulseEndTime <= lfNow)
             {
@@ -2034,7 +2059,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
             }
 
             // ...and fades out as it does (alpha = 2 - scale).
-            Vector4 lv4HaloColour = lv4IconColour;
+            Vector4 lv4HaloColour = lv4TintColour;
             lv4HaloColour.SetW(2.0f - mfPlayerIconPulseScale);
 
             const f32 lfHaloHalfWidth  = mfPlayerIconPulseScale * 32.0f;

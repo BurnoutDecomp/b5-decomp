@@ -120,6 +120,15 @@ namespace BrnGui
         mPostMovieClip = mAptRef.FindChildMovieClip("SignPole");
     }
 
+    // DWARF :134 (PS3 line table: one statement at :136, the bound test and the clip's SetPosition).
+    void FlaptRoadSignIconComponent::SetScreenPosition(Vector2 lv2ScreenPosition)
+    {
+        if (mAptRef.IsValid())
+        {
+            mAptRef.SetPosition(lv2ScreenPosition);
+        }
+    }
+
     // @ 0x82427E58 -- play the road clip on lpcRoadName, show the post if present, and
     // make the sign clip visible the first time it is displayed.
     void FlaptRoadSignIconComponent::DisplayRoad(const char* lpcRoadName, bool lbVisible)

@@ -91,6 +91,34 @@ namespace
     typedef GuiEventUpdateSatNav::SatNavIconInfo SatNavIconInfo;
 }
 
+// ARTIST 0x8206F868. The last but one, 0x6C72D, is the starting body shop.
+const CgsID MapIconManager::KA_HACKED_DRIVETHROUGH_IDS[15] =
+{
+    0x3797B, 0x37CBF, 0x3B01E, 0x3BFFF, 0x3D34C, 0x4704A, 0x476A9, 0x48A4A,
+    0x4C3C8, 0x4D6F2, 0x4E090, 0x4E42F, 0x4F5B4, 0x6C72D, 0x476B9
+};
+
+// ARTIST 0x82FB51C0, filled by the start-up initializer 0x82C56600 from the pooled floats 0x8207A5FC..0x8207A660,
+// 0x820137D4, 0x8206F3FC, 0x8200A034 and 0x8201BC80.
+Vector3 MapIconManager::KAV_HACKED_DRIVETHROUGH_POSITIONS[15] =
+{
+    Vector3( 1320.0f,  0.0f, -1050.0f),    // 0x3797B
+    Vector3( 1165.0f,  0.0f, -523.92f),    // 0x37CBF
+    Vector3( 2907.29f, 0.0f, -1500.0f),    // 0x3B01E
+    Vector3( 2421.14f, 0.0f,  320.0f),     // 0x3BFFF
+    Vector3( 3000.0f,  0.0f, -2060.0f),    // 0x3D34C
+    Vector3(-1049.0f,  0.0f, -1730.0f),    // 0x4704A
+    Vector3( 1305.0f,  0.0f, -508.5f),     // 0x476A9
+    Vector3( 1084.0f,  0.0f,  500.0f),     // 0x48A4A
+    Vector3( 704.94f,  0.0f,  1315.0f),    // 0x4C3C8
+    Vector3( 1125.0f,  0.0f,  260.0f),     // 0x4D6F2
+    Vector3(-2483.65f, 0.0f, -364.65f),    // 0x4E090
+    Vector3(-2730.0f,  0.0f, -2165.0f),    // 0x4E42F
+    Vector3(-2775.0f,  0.0f, -1548.0f),    // 0x4F5B4
+    Vector3( 3345.78f, 0.0f, -1712.68f),   // 0x6C72D
+    Vector3(-896.84f,  0.0f, -25.0f)       // 0x476B9
+};
+
 // @ 0x827DF138
 //   The X360 ctor walks each of the three icon pools and writes the per-element vtable
 //   pointers (50 crash-nav icons @ stride 0x1F0 from +0x9A0, 16 sat-nav icons @ stride

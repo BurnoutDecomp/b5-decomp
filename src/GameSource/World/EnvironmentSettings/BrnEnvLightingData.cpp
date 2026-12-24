@@ -1,69 +1,31 @@
 #include "BrnEnvLightingData.h"
 
-// Reconstructed from BURNOUT_X360_ARTIST.XEX
-//   BrnWorld::EnvironmentSettings::LightingData::Construct
-//
-// Copies the eight default lighting vectors from the module's static default
-// template into the keyframe, then applies the scalar override at +128. The
-// guest used SIMD loads/stores from the data segment; the source vectors are
-// referenced here by their recovered data symbols (defined with the template
-// data TU).
+#include <string.h>
+
+// Holds functions of SharedClasses/World/BrnEnvironmentData.cpp.
 
 namespace BrnWorld
 {
 namespace EnvironmentSettings
 {
-// ---------------------------------------------------------------------------
-// The static default template vectors, RECOVERED (envfix round, 2026-08-16).
-//
-// They were `extern const float KAF_*[4];` with NO DEFINITION ANYWHERE IN THE
-// TREE -- a latent unresolved external that `cl /c` cannot see and that would
-// have broken the link the moment this TU was mounted (grep pasted in the report).
-//
-// The values are NOT invented. Each lives in .data (unk_82FF*, ZERO in the image)
-// and is written by a CRT dynamic initialiser that lfs-loads its lanes from .rdata
-// into a 16-byte stack slot and stvx128-stores it into the global. Those
-// initialisers sit in an EXPORT HOLE (0x82C60AA0..0x82C61238 has no .ida-exports
-// JSON), so they were read directly out of the shipped XEX image: the retail
-// BURNOUT_X360_ARTIST.XEX was decrypted (XEX2, all-zero devkit key, basic
-// compression block list) and the initialiser range emulated instruction by
-// instruction. Oracle for the decode: the .rdata block at 0x820A4620 came out
-// byte-identical to DATA_DUMP.md's independent idat dump
-// (3F000000 41100000 00000000 41500000 ...). The recovered lane sources are quoted
-// per array below; the w lane is 0 in every one, which is what a Vector3 stored
-// through a 16-byte register looks like.
-// ---------------------------------------------------------------------------
+// DecFIGS BrnEnvironmentData.h:127-135. ARTIST fills the eight vectors at start-up (initializers 0x82C60E88..0x82C61068, from the
+// .rdata words cited here).
+const rw::math::vpu::Vector3 LightingData::kv3DefKeyLightColour(1.0f, 0.9f, 0.95f);       // 0x82FFAEE0: 0x82001C98, 0x820A465C, 0x82004FDC
+const rw::math::vpu::Vector3 LightingData::kv3DefSpecularColour(1.0f, 0.95f, 0.9f);       // 0x82FFB090: 0x82001C98, 0x82004FDC, 0x820A465C
+const rw::math::vpu::Vector3 LightingData::kv3DefKeyFillColour(1.2f, 1.2f, 1.2f);         // 0x82FFB1F0: 0x82009B84
+const rw::math::vpu::Vector3 LightingData::kv3DefShadowFillColour(0.5f, 0.5f, 0.55f);     // 0x82FFB040: 0x820A4620, 0x8204E448
+const rw::math::vpu::Vector3 LightingData::kv3DefRightFillColour(0.96f, 1.0f, 0.9f);      // 0x82FFB050: 0x82097A30, 0x82001C98, 0x820A465C
+const rw::math::vpu::Vector3 LightingData::kv3DefLeftFillColour(0.96f, 1.0f, 0.9f);       // 0x82FFB010: the same three words
+const rw::math::vpu::Vector3 LightingData::kv3DefUpFillColour(0.3f, 0.4f, 0.48f);         // 0x82FFAE10
+const rw::math::vpu::Vector3 LightingData::kv3DefDownFillColour(0.95f, 0.97f, 0.97f);     // 0x82FFAE40: 0x82004FDC, 0x82094B68
+const float LightingData::kfDefAmbientIrradianceScale = 0.2f;                              // ARTIST LightingData::Construct 0x826750E0
+
 namespace
 {
-// unk_82FFAEE0 <- init @0x82C60EC8   (mv3KeyLightColour)
-const float KAF_LightingDefault0[4] = { 1.0f,  0.9f,  0.95f, 0.0f };
-// unk_82FFB090 <- init @0x82C60F10   (mv3SpecularColour)
-const float KAF_LightingDefault1[4] = { 1.0f,  0.95f, 0.9f,  0.0f };
-// unk_82FFB1F0 <- init @0x82C60F48   (mv3KeyFillColour)
-const float KAF_LightingDefault2[4] = { 1.2f,  1.2f,  1.2f,  0.0f };
-// unk_82FFB040 <- init @0x82C60F88   (mv3ShadowFillColour)
-const float KAF_LightingDefault3[4] = { 0.5f,  0.5f,  0.55f, 0.0f };
-// unk_82FFB050 <- init @0x82C60FD0   (mv3RightFillColour)
-const float KAF_LightingDefault4[4] = { 0.96f, 1.0f,  0.9f,  0.0f };
-// unk_82FFB010 <- init @0x82C61018   (mv3LeftFillColour -- byte-identical to the
-//                                     right fill, i.e. a symmetric side-fill rig)
-const float KAF_LightingDefault5[4] = { 0.96f, 1.0f,  0.9f,  0.0f };
-// unk_82FFAE10 <- init @0x82C61060   (mv3UpFillColour)
-const float KAF_LightingDefault6[4] = { 0.3f,  0.4f,  0.48f, 0.0f };
-// unk_82FFAE40 <- init @0x82C610A0   (mv3DownFillColour)
-const float KAF_LightingDefault7[4] = { 0.95f, 0.97f, 0.97f, 0.0f };
-
-    void CopyVec4(float* lpDst, const float* lpSrc)
-    {
-        for (int i = 0; i < 4; ++i)
-        {
-            lpDst[i] = lpSrc[i];
-        }
-    }
-
     // See the twin helper in BrnEnvScatteringData.cpp: the de-inlined 4-lane
-    // weighted sum the guest emits as vmulfp128 + three vmaddfp.
-    void BlendVec4(float* lpfDst,
+    // weighted sum the guest emits as vmulfp128 + three vmaddfp. It has its own name because the
+    // shared classes unity includes both files.
+    void BlendLightingVec4(float* lpfDst,
                    const float* lpfA0, float lfWeightA0,
                    const float* lpfA1, float lfWeightA1,
                    const float* lpfB0, float lfWeightB0,
@@ -79,17 +41,15 @@ const float KAF_LightingDefault7[4] = { 0.95f, 0.97f, 0.97f, 0.0f };
 
 void LightingData::Construct()
 {
-    CopyVec4(mv3KeyLightColour,   KAF_LightingDefault0);
-    CopyVec4(mv3SpecularColour,   KAF_LightingDefault1);
-    CopyVec4(mv3KeyFillColour,    KAF_LightingDefault2);
-    CopyVec4(mv3ShadowFillColour, KAF_LightingDefault3);
-    CopyVec4(mv3RightFillColour,  KAF_LightingDefault4);
-    CopyVec4(mv3LeftFillColour,   KAF_LightingDefault5);
-    CopyVec4(mv3UpFillColour,     KAF_LightingDefault6);
-
-    mfAmbientIrradianceScale = 0.2f;
-
-    CopyVec4(mv3DownFillColour,   KAF_LightingDefault7);
+    memcpy(mv3KeyLightColour, &kv3DefKeyLightColour, sizeof(mv3KeyLightColour));
+    memcpy(mv3SpecularColour, &kv3DefSpecularColour, sizeof(mv3SpecularColour));
+    memcpy(mv3KeyFillColour, &kv3DefKeyFillColour, sizeof(mv3KeyFillColour));
+    memcpy(mv3ShadowFillColour, &kv3DefShadowFillColour, sizeof(mv3ShadowFillColour));
+    memcpy(mv3RightFillColour, &kv3DefRightFillColour, sizeof(mv3RightFillColour));
+    memcpy(mv3LeftFillColour, &kv3DefLeftFillColour, sizeof(mv3LeftFillColour));
+    memcpy(mv3UpFillColour, &kv3DefUpFillColour, sizeof(mv3UpFillColour));
+    memcpy(mv3DownFillColour, &kv3DefDownFillColour, sizeof(mv3DownFillColour));
+    mfAmbientIrradianceScale = kfDefAmbientIrradianceScale;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,28 +81,28 @@ void LightingData::SetToBlend( const LightingData& lValueA0, float lfWeightA0,
                                const LightingData& lValueB0, float lfWeightB0,
                                const LightingData& lValueB1, float lfWeightB1 )
 {
-    BlendVec4( mv3KeyLightColour,
+    BlendLightingVec4( mv3KeyLightColour,
                lValueA0.mv3KeyLightColour, lfWeightA0, lValueA1.mv3KeyLightColour, lfWeightA1,
                lValueB0.mv3KeyLightColour, lfWeightB0, lValueB1.mv3KeyLightColour, lfWeightB1 );
-    BlendVec4( mv3SpecularColour,
+    BlendLightingVec4( mv3SpecularColour,
                lValueA0.mv3SpecularColour, lfWeightA0, lValueA1.mv3SpecularColour, lfWeightA1,
                lValueB0.mv3SpecularColour, lfWeightB0, lValueB1.mv3SpecularColour, lfWeightB1 );
-    BlendVec4( mv3KeyFillColour,
+    BlendLightingVec4( mv3KeyFillColour,
                lValueA0.mv3KeyFillColour, lfWeightA0, lValueA1.mv3KeyFillColour, lfWeightA1,
                lValueB0.mv3KeyFillColour, lfWeightB0, lValueB1.mv3KeyFillColour, lfWeightB1 );
-    BlendVec4( mv3ShadowFillColour,
+    BlendLightingVec4( mv3ShadowFillColour,
                lValueA0.mv3ShadowFillColour, lfWeightA0, lValueA1.mv3ShadowFillColour, lfWeightA1,
                lValueB0.mv3ShadowFillColour, lfWeightB0, lValueB1.mv3ShadowFillColour, lfWeightB1 );
-    BlendVec4( mv3RightFillColour,
+    BlendLightingVec4( mv3RightFillColour,
                lValueA0.mv3RightFillColour, lfWeightA0, lValueA1.mv3RightFillColour, lfWeightA1,
                lValueB0.mv3RightFillColour, lfWeightB0, lValueB1.mv3RightFillColour, lfWeightB1 );
-    BlendVec4( mv3LeftFillColour,
+    BlendLightingVec4( mv3LeftFillColour,
                lValueA0.mv3LeftFillColour, lfWeightA0, lValueA1.mv3LeftFillColour, lfWeightA1,
                lValueB0.mv3LeftFillColour, lfWeightB0, lValueB1.mv3LeftFillColour, lfWeightB1 );
-    BlendVec4( mv3UpFillColour,
+    BlendLightingVec4( mv3UpFillColour,
                lValueA0.mv3UpFillColour, lfWeightA0, lValueA1.mv3UpFillColour, lfWeightA1,
                lValueB0.mv3UpFillColour, lfWeightB0, lValueB1.mv3UpFillColour, lfWeightB1 );
-    BlendVec4( mv3DownFillColour,
+    BlendLightingVec4( mv3DownFillColour,
                lValueA0.mv3DownFillColour, lfWeightA0, lValueA1.mv3DownFillColour, lfWeightA1,
                lValueB0.mv3DownFillColour, lfWeightB0, lValueB1.mv3DownFillColour, lfWeightB1 );
 

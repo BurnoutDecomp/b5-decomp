@@ -38,6 +38,8 @@
 #include "../../SharedClasses/Graphics/VFXPropsResourceType.cpp"
 #include "../../SharedClasses/World/BrnEnvironmentUtil.cpp"
 #include "../World/EnvironmentSettings/BrnEnvironmentSettings.cpp"  // Holds BrnEnvironmentData.cpp functions.
+#include "../World/EnvironmentSettings/BrnEnvScatteringData.cpp"  // Holds BrnEnvironmentData.cpp functions.
+#include "../World/EnvironmentSettings/BrnEnvLightingData.cpp"  // Holds BrnEnvironmentData.cpp functions.
 #include "../World/EnvironmentSettings/BrnEnvCloudsData.cpp"  // Holds BrnEnvironmentData.cpp functions.
 #include "../../SharedClasses/DataLists/BrnHudMessageController.cpp"
 #include "../../SharedClasses/World/BrnEnvironmentKeyframeResourceType.cpp"

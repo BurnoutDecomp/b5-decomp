@@ -1,60 +1,41 @@
 #include "BrnEnvScatteringData.h"
 
-// Reconstructed from BURNOUT_X360_ARTIST.XEX
-//   BrnWorld::EnvironmentSettings::ScatteringData::Construct
-//
-// Copies six default scattering vectors from the module's static default
-// template and fills the explicit scalar fields. The guest used SIMD
-// loads/stores; the source vectors are referenced here by their recovered data
-// symbols (defined with the template data TU).
+#include <string.h>
+
+// Holds functions of SharedClasses/World/BrnEnvironmentData.cpp.
 
 namespace BrnWorld
 {
 namespace EnvironmentSettings
 {
-// ---------------------------------------------------------------------------
-// The static default template vectors, RECOVERED (envfix round, 2026-08-16).
-//
-// They were `extern const float KAF_*[4];` with NO DEFINITION ANYWHERE IN THE
-// TREE -- a latent unresolved external that `cl /c` cannot see and that would
-// have broken the link the moment this TU was mounted (grep pasted in the report).
-//
-// The values are NOT invented. Each lives in .data (unk_82FF*, ZERO in the image)
-// and is written by a CRT dynamic initialiser that lfs-loads its lanes from .rdata
-// into a 16-byte stack slot and stvx128-stores it into the global. Those
-// initialisers sit in an EXPORT HOLE (0x82C60AA0..0x82C61238 has no .ida-exports
-// JSON), so they were read directly out of the shipped XEX image: the retail
-// BURNOUT_X360_ARTIST.XEX was decrypted (XEX2, all-zero devkit key, basic
-// compression block list) and the initialiser range emulated instruction by
-// instruction. Oracle for the decode: the .rdata block at 0x820A4620 came out
-// byte-identical to DATA_DUMP.md's independent idat dump
-// (3F000000 41100000 00000000 41500000 ...). The recovered lane sources are quoted
-// per array below; the w lane is 0 in every one, which is what a Vector3 stored
-// through a 16-byte register looks like.
-// ---------------------------------------------------------------------------
+// DecFIGS BrnEnvironmentData.h:47-69. ARTIST fills the six vectors at start-up (initializers 0x82C60D00..0x82C60E50, from the
+// .rdata words cited here) and keeps the scalars in .rdata from 0x820A4620.
+const rw::math::vpu::Vector3 ScatteringData::kv3DefSkyTopColour(0.0f, 0.3f, 0.9f);     // 0x82FFB170: 0x82001CC0, 0x82004740, 0x820A465C
+const rw::math::vpu::Vector3 ScatteringData::kv3DefSkyHorColour(0.9f, 1.0f, 1.0f);     // 0x82FFB000: 0x820A465C, 0x82001C98
+const rw::math::vpu::Vector3 ScatteringData::kv3DefSkySunColour(1.0f, 1.0f, 1.0f);     // 0x82FFB080: 0x82001C98
+const float ScatteringData::kfDefSkyHorPow = 0.5f;          // 0x820A4620
+const float ScatteringData::kfDefSkySunPow = 9.0f;          // 0x820A4624
+const float ScatteringData::kfDefSkyDrk = 0.0f;             // 0x82001CC0
+const float ScatteringData::kfDefSkyHorBleedScl = 13.0f;    // 0x820A462C
+const float ScatteringData::kfDefSkyHorBleedPow = 9.0f;     // 0x820A4624
+const float ScatteringData::kfDefSkySunBleedPow = 7.0f;     // 0x820A4634
+
+const rw::math::vpu::Vector3 ScatteringData::kv3DefScattTopColour(0.0f, 0.1f, 0.3f);   // 0x82FFB020: 0x82001CC0, 0x82004014, 0x82004740
+const rw::math::vpu::Vector3 ScatteringData::kv3DefScattHorColour(0.7f, 0.8f, 0.9f);   // 0x82FFB200: 0x82004C68, 0x820054C8, 0x820A465C
+const rw::math::vpu::Vector3 ScatteringData::kv3DefScattSunColour(1.0f, 1.0f, 1.0f);   // 0x82FFAE30: 0x82001C98
+const float ScatteringData::kfDefScattHorPow = 0.5f;        // 0x820A4620
+const float ScatteringData::kfDefScattSunPow = 9.0f;        // 0x820A4624
+const float ScatteringData::kfDefScattDrk = 0.0f;           // 0x82001CC0
+const float ScatteringData::kfDefScattHorBleedScl = 13.0f;  // 0x820A462C
+const float ScatteringData::kfDefScattHorBleedPow = 9.0f;   // 0x820A4624
+const float ScatteringData::kfDefScattSunBleedPow = 14.0f;  // 0x820A464C
+
+const float ScatteringData::kafDefScattDist[2] = { 100.0f, 6000.0f };   // 0x820A4650
+const float ScatteringData::kfDefScattPow = 0.31f;          // 0x820A4658
+const float ScatteringData::kfDefScattCap = 0.9f;           // 0x820A465C
+
 namespace
 {
-// unk_82FFB170 <- init @0x82C60D40   (mv3SkyTopColour)
-const float KAF_ScatteringDefault0[4] = { 0.0f,  0.3f,  0.9f,  0.0f };
-// unk_82FFB000 <- init @0x82C60D80   (mv3SkyHorColour)
-const float KAF_ScatteringDefault1[4] = { 0.9f,  1.0f,  1.0f,  0.0f };
-// unk_82FFB080 <- init @0x82C60DB8   (mv3SkySunColour)
-const float KAF_ScatteringDefault2[4] = { 1.0f,  1.0f,  1.0f,  0.0f };
-// unk_82FFB020 <- init @0x82C60E00   (mv3ScattTopColour)
-const float KAF_ScatteringDefault3[4] = { 0.0f,  0.1f,  0.3f,  0.0f };
-// unk_82FFB200 <- init @0x82C60E48   (mv3ScattHorColour)
-const float KAF_ScatteringDefault4[4] = { 0.7f,  0.8f,  0.9f,  0.0f };
-// unk_82FFAE30 <- init @0x82C60E80   (mv3ScattSunColour)
-const float KAF_ScatteringDefault5[4] = { 1.0f,  1.0f,  1.0f,  0.0f };
-
-    void CopyVec4(float* lpDst, const float* lpSrc)
-    {
-        for (int i = 0; i < 4; ++i)
-        {
-            lpDst[i] = lpSrc[i];
-        }
-    }
-
     // The 4-lane weighted sum SetToBlend runs on every colour member. The guest
     // emits it as vmulfp128 + three vmaddfp on a 16-byte register; the original
     // source wrote it with rw::math Vector3 operator* / operator+ (LegacySrc
@@ -74,34 +55,32 @@ const float KAF_ScatteringDefault5[4] = { 1.0f,  1.0f,  1.0f,  0.0f };
     }
 }
 
+// ARTIST 0x82674FD0 copies the six vectors whole and the distance pair as one doubleword.
 void ScatteringData::Construct()
 {
-    CopyVec4(mv3SkyTopColour, KAF_ScatteringDefault0);
-    CopyVec4(mv3SkyHorColour, KAF_ScatteringDefault1);
-    CopyVec4(mv3SkySunColour, KAF_ScatteringDefault2);
+    memcpy(mv3SkyTopColour, &kv3DefSkyTopColour, sizeof(mv3SkyTopColour));
+    memcpy(mv3SkyHorColour, &kv3DefSkyHorColour, sizeof(mv3SkyHorColour));
+    memcpy(mv3SkySunColour, &kv3DefSkySunColour, sizeof(mv3SkySunColour));
+    mfSkyHorPow      = kfDefSkyHorPow;
+    mfSkySunPow      = kfDefSkySunPow;
+    mfSkyDrk         = kfDefSkyDrk;
+    mfSkyHorBleedScl = kfDefSkyHorBleedScl;
+    mfSkyHorBleedPow = kfDefSkyHorBleedPow;
+    mfSkySunBleedPow = kfDefSkySunBleedPow;
 
-    mfSkyHorPow      = 0.5f;
-    mfSkySunPow      = 9.0f;
-    mfSkyDrk         = 0.0f;
-    mfSkyHorBleedScl = 13.0f;
-    mfSkyHorBleedPow = 9.0f;
-    mfSkySunBleedPow = 7.0f;
+    memcpy(mv3ScattTopColour, &kv3DefScattTopColour, sizeof(mv3ScattTopColour));
+    memcpy(mv3ScattHorColour, &kv3DefScattHorColour, sizeof(mv3ScattHorColour));
+    memcpy(mv3ScattSunColour, &kv3DefScattSunColour, sizeof(mv3ScattSunColour));
+    mfScattHorPow      = kfDefScattHorPow;
+    mfScattSunPow      = kfDefScattSunPow;
+    mfScattDrk         = kfDefScattDrk;
+    mfScattHorBleedScl = kfDefScattHorBleedScl;
+    mfScattHorBleedPow = kfDefScattHorBleedPow;
+    mfScattSunBleedPow = kfDefScattSunBleedPow;
 
-    CopyVec4(mv3ScattTopColour, KAF_ScatteringDefault3);
-    CopyVec4(mv3ScattHorColour, KAF_ScatteringDefault4);
-    CopyVec4(mv3ScattSunColour, KAF_ScatteringDefault5);
-
-    mfScattHorPow      = 0.5f;
-    mfScattSunPow      = 9.0f;
-    mfScattDrk         = 0.0f;
-    mfScattHorBleedScl = 13.0f;
-    mfScattHorBleedPow = 9.0f;
-    mfScattSunBleedPow = 14.0f;
-
-    mafScattDist[0] = 100.0f;   // 0x98: high word of the guest's 0x42C8...0000 store
-    mafScattDist[1] = 6000.0f;  // 0x9C: low word (0x...45BB8000)
-    mfScattPow = 0.31f;
-    mfScattCap = 0.89999998f;
+    memcpy(mafScattDist, kafDefScattDist, sizeof(mafScattDist));
+    mfScattPow = kfDefScattPow;
+    mfScattCap = kfDefScattCap;
 }
 
 // ---------------------------------------------------------------------------

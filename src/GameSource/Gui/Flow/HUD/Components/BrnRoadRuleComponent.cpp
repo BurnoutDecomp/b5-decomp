@@ -174,13 +174,6 @@ namespace
         std::strncpy(lpacDest, lpcSource, 32);
     }
 
-    // A lane-splat VecFloat (the X360 vcfsx / lvlx+vspltw idiom; VecFloat here is the
-    // four-lane shim, so all lanes carry the scalar).
-    VecFloat MakeVecFloatSplat(f32 lfValue)
-    {
-        return VecFloat(lfValue);
-    }
-
 }
 
 // DWARF BrnRoadRuleComponent.h:276-289: private static members of RoadRuleComponent,
@@ -552,50 +545,26 @@ void RoadRuleComponent::UpdateRoadSignDistances(Vector3 lv3CameraPosition)
 }
 
 // @ 0x8242AFF8 -- slide one upcoming sign by the camera's horizontal distance to the
-// junction: t = clamp(dist - 50, 0, 100); x = sideBase + adj * (t * 0.01 * 300) +
-// sizeAdjustment; the y lane is the constant 50 (the vperm splice of unk_82FB2AD0).
-// A degenerate distance (|distSq| inside the epsilon band) skips the whole move.
-void RoadRuleComponent::UpdateRoadSignDistance(Vector3 lv3CameraPosition,
-                                               GuiEventRoadRuleUpcomingRoads::ERoadSide leSide,
-                                               VecFloat lvfAdjustment,
+// junction: t = clamp(dist - 50, 0, 100); x = sideBase + direction * (t * 0.01 * 300) +
+// sizeAdjustment; y is the constant 50. A zero distance skips the whole move.
+void RoadRuleComponent::UpdateRoadSignDistance(Vector3 lPlayerPosition,
+                                               GuiEventRoadRuleUpcomingRoads::ERoadSide leRoadSide,
+                                               VecFloat lvfDirection,
                                                RoadRulesRoadSign* lpSign)
 {
-    // ARTIST 8242B038..B11C: horizontal dot product and two fused
-    // reciprocal-square-root refinements. Keep the four VMX lanes intact.
-    const __vector4 lvZero = __vspltisw(0);
-    __vector4 lvDelta = __vsubfp(lv3CameraPosition.mV, maRoadWorldPosition[leSide].mV);
-    lvDelta = __vrlimi(lvDelta, lvZero, 4, 0);
-    const __vector4 lvSquared = __vmsum3fp(lvDelta, lvDelta);
-    const __vector4 lvSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-    const __vector4 lvAbs = __vandc(lvSquared, lvSign);
-    const __vector4 lvEpsilon = MakeVecFloatSplat(KF_EPSILON).mV;
-    if (__vcmpgtfp(lvAbs, lvEpsilon).u[0] == 0)
-        return;
+    Vector3 lJoin = lPlayerPosition - maRoadWorldPosition[leRoadSide];   // DWARF :1740
+    lJoin.SetY(rw::math::vpu::GetVecFloat_Zero());
 
-    const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-    const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-    __vector4 lvEstimate = __vrsqrtefp(lvSquared);
-    for (int li = 0; li != 2; ++li)
+    if (!rw::math::vpu::IsZero(rw::math::vpu::MagnitudeSquared(lJoin)))
     {
-        const __vector4 lvError = __vnmsubfp(lvSquared, __vmulfp(lvEstimate, lvEstimate), lvOne);
-        lvEstimate = __vmaddfp(__vmulfp(lvEstimate, lvHalf), lvError, lvEstimate);
-    }
-    const __vector4 lvDistance = __vsel(__vmulfp(lvSquared, lvEstimate), lvZero,
-                                         __vcmpeqfp(lvZero, lvSquared));
-    const __vector4 lvBand = __vminfp(MakeVecFloatSplat(100.0f).mV,
-        __vmaxfp(lvZero, __vsubfp(lvDistance, MakeVecFloatSplat(50.0f).mV)));
-    const VecFloat lvfSizeAdjustment = GetSignOffsetSizeAdjustment(leSide);
-    if (lpSign->GetMovieClipRef().mpMovieClipInst != 0)
-    {
-        __vector4 lvSlide = __vmulfp(lvBand, MakeVecFloatSplat(0.01f).mV);
-        lvSlide = __vmulfp(lvSlide, MakeVecFloatSplat(300.0f).mV);
-        const __vector4 lvPosition = __vaddfp(
-            __vmaddfp(lvSlide, lvfAdjustment.mV, MakeVecFloatSplat(KVF_ROAD_SIGN_CLOSE_OFFSET[leSide]).mV),
-            lvfSizeAdjustment.mV);
-        Vector2 lv2Position;
-        // Original control 82CDA350 selects x, fixed y, x, x.
-        lv2Position.mV = __vrlimi(lvPosition, MakeVecFloatSplat(50.0f).mV, 4, 0);
-        lpSign->GetMovieClipRef().SetPosition(lv2Position);
+        VecFloat lvfDistanceToRoad = rw::math::vpu::Magnitude(lJoin);    // DWARF :1748
+        VecFloat lvfOffset = KVF_ROAD_SIGN_CLOSE_OFFSET[leRoadSide];     // DWARF :1749
+
+        lvfDistanceToRoad -= KVF_MAX_ROAD_SIGN_BASE_DISTANCE;
+        lvfDistanceToRoad = rw::math::vpu::Clamp(lvfDistanceToRoad, rw::math::vpu::GetVecFloat_Zero(), KVF_MAX_ROAD_SIGN_DISTANCE);
+        lvfOffset += lvfDistanceToRoad * KVF_MAX_ROAD_SIGN_DISTANCE_RECIP * KVF_MAX_ROAD_SIGN_SCREEN_RANGE * lvfDirection;
+        lvfOffset += GetSignOffsetSizeAdjustment(leRoadSide);
+        lpSign->SetScreenPosition(Vector2(lvfOffset, KVF_ROAD_SIGN_HEIGHT_OFFSET));
     }
 }
 

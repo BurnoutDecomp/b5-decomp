@@ -7,6 +7,7 @@
 
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
+#include "SDKs/EATech/include/rw/math/vpu/matrix33.h"
 
 namespace rw
 {
@@ -55,6 +56,13 @@ namespace vpu
     inline Vector4 GetVector4_Zero()
     {
         return Vector4(__vspltisw(0));
+    }
+
+    // DecFIGS constants_operation_inline.h:227: the three rows from the zero register. ARTIST's start-up initializer of
+    // BrnGui's gs33MaskAspectCorrectionMatrix 0x82C511F0 stores one vspltisw 0 three times.
+    inline Matrix33 GetMatrix33_Zero()
+    {
+        return Matrix33(__vspltisw(0), __vspltisw(0), __vspltisw(0));
     }
 
     // DecFIGS constants_operation_inline.h:235 (the SDK's own body, rwmath 1.02.00 constants_operation_inline.h:180, always_inline):

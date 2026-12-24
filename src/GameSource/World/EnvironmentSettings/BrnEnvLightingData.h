@@ -2,6 +2,7 @@
 #define BRN_ENV_LIGHTING_DATA_H
 
 #include "types.hpp"
+#include "rw/math/vpu/types.h"
 
 namespace BrnWorld
 {
@@ -16,6 +17,17 @@ namespace EnvironmentSettings
 class LightingData
 {
 public:
+    // DecFIGS BrnEnvironmentData.h:127-135: the default keyframe.
+    static const rw::math::vpu::Vector3 kv3DefKeyLightColour;
+    static const rw::math::vpu::Vector3 kv3DefSpecularColour;
+    static const rw::math::vpu::Vector3 kv3DefKeyFillColour;
+    static const rw::math::vpu::Vector3 kv3DefShadowFillColour;
+    static const rw::math::vpu::Vector3 kv3DefRightFillColour;
+    static const rw::math::vpu::Vector3 kv3DefLeftFillColour;
+    static const rw::math::vpu::Vector3 kv3DefUpFillColour;
+    static const rw::math::vpu::Vector3 kv3DefDownFillColour;
+    static const float kfDefAmbientIrradianceScale;
+
     void Construct();
 
     // 4-way per-member weighted blend @ 0x827AFAA8 (body beside Construct in

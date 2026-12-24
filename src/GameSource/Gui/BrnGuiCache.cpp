@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Containers/CgsArray.h"           // Array<ProfileEvent,175> (RecEvent 556)
 #include "GameSource/GameState/Progression/BrnProfile.h"          // BrnProgression::ProfileEvent (RecEvent 556)
 #include "GameSource/Gui/SatNav/BrnGuiTracker.h"          // GuiTracker::ClearTracker (RecEvent 321/322 tail)
+#include "GameSource/Gui/SatNav/BrnMapIconManager.h"      // MapIconManager's hacked drive-through ids and positions (RecEvent 199)
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h" // InGamePlayerStatusData::Clear (RecEvent 322)
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"  // BrnNetwork::E_PAYBACK_TYPE_COUNT (RecEvent 321/322 tail)
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"  // CgsNetwork::K_INVALID_PLAYER_ID (RecEvent 245)
@@ -202,50 +203,6 @@ namespace BrnGui
     // with their owners" -- but they never landed anywhere, so mpGuiTracker had readers and
     // NO writer in the whole tree and every sat-nav publish took the guarded absent branch.
     // See the header for the asm-to-C++ map of the prologue and the two stores.
-    // ⭐ [minimap blips, issue #9, 2026-09-07] THE DRIVE-THRU ICON POSITION OVERRIDE TABLES that
-    // GuiCache::RecEvent's case-199 drive-thru arm walks: fifteen drive-thru CgsIDs whose map icon
-    // is NOT drawn at the trigger region's own position but at a hand-placed one (the bay sits off
-    // the road, under an overpass, ...). The two tables pair by index.
-    //   ids       read straight off the console image's read-only data (a known control value in
-    //             the same dump checked out);
-    //   positions {x, 0, z, 0} metres in world space. The console's slot for them is ALL ZERO in
-    //             the image -- a compiler-generated startup initialiser assembles each lane from
-    //             scattered read-only floats and copies them out in table order; the values here
-    //             come from decoding that initialiser instruction for instruction (e.g. {3000,
-    //             -2060} is the junkyard exit the baseline case teleports beside).
-    // The last id, 0x6C72D, is the starting body shop.
-    namespace
-    {
-        const s32 KI_NUM_DRIVE_THRU_ICON_POSITION_OVERRIDES = 15;
-
-        const u64 KAU_DRIVE_THRU_ICON_POSITION_IDS[KI_NUM_DRIVE_THRU_ICON_POSITION_OVERRIDES] =
-        {
-            0x000000000003797Bull, 0x0000000000037CBFull, 0x000000000003B01Eull, 0x000000000003BFFFull,
-            0x000000000003D34Cull, 0x000000000004704Aull, 0x00000000000476A9ull, 0x0000000000048A4Aull,
-            0x000000000004C3C8ull, 0x000000000004D6F2ull, 0x000000000004E090ull, 0x000000000004E42Full,
-            0x000000000004F5B4ull, 0x000000000006C72Dull, 0x00000000000476B9ull,
-        };
-
-        const f32 KAAF_DRIVE_THRU_ICON_POSITIONS[KI_NUM_DRIVE_THRU_ICON_POSITION_OVERRIDES][4] =
-        {
-            {  1320.0f,    0.0f, -1050.0f,    0.0f },   // 0x3797B
-            {  1165.0f,    0.0f,  -523.92f,   0.0f },   // 0x37CBF
-            {  2907.29f,   0.0f, -1500.0f,    0.0f },   // 0x3B01E
-            {  2421.14f,   0.0f,   320.0f,    0.0f },   // 0x3BFFF
-            {  3000.0f,    0.0f, -2060.0f,    0.0f },   // 0x3D34C
-            { -1049.0f,    0.0f, -1730.0f,    0.0f },   // 0x4704A
-            {  1305.0f,    0.0f,  -508.5f,    0.0f },   // 0x476A9
-            {  1084.0f,    0.0f,   500.0f,    0.0f },   // 0x48A4A
-            {   704.94f,   0.0f,  1315.0f,    0.0f },   // 0x4C3C8
-            {  1125.0f,    0.0f,   260.0f,    0.0f },   // 0x4D6F2
-            { -2483.65f,   0.0f,  -364.65f,   0.0f },   // 0x4E090
-            { -2730.0f,    0.0f, -2165.0f,    0.0f },   // 0x4E42F
-            { -2775.0f,    0.0f, -1548.0f,    0.0f },   // 0x4F5B4
-            {  3345.78f,   0.0f, -1712.68f,   0.0f },   // 0x6C72D
-            {  -896.84f,   0.0f,   -25.0f,    0.0f },   // 0x476B9
-        };
-    }
-
     void GuiCache::Construct(GuiTracker* lpGuiTracker,
                              CgsGui::SystemUserProfile* lpSystemUserProfile)
     {
@@ -1639,16 +1596,11 @@ namespace BrnGui
                         SatNavIconInfo& lrStored = maDriveThroughInfo[miNumDriveThroughs];
                         lrStored = lrIcon;   // the whole 48-byte record
 
-                        for (s32 liEntry = 0; liEntry < KI_NUM_DRIVE_THRU_ICON_POSITION_OVERRIDES; ++liEntry)
+                        for (s32 liEntry = 0; liEntry < MapIconManager::KI_HACKED_DRIVETHROUGH_POSITIONS_COUNT; ++liEntry)
                         {
-                            if (KAU_DRIVE_THRU_ICON_POSITION_IDS[liEntry] == lrIcon.GetCgsId())
+                            if (MapIconManager::KA_HACKED_DRIVETHROUGH_IDS[liEntry] == lrIcon.GetCgsId())
                             {
-                                Vector4 lv4Canned;
-                                lv4Canned.mV.x = KAAF_DRIVE_THRU_ICON_POSITIONS[liEntry][0];
-                                lv4Canned.mV.y = KAAF_DRIVE_THRU_ICON_POSITIONS[liEntry][1];
-                                lv4Canned.mV.z = KAAF_DRIVE_THRU_ICON_POSITIONS[liEntry][2];
-                                lv4Canned.mV.w = KAAF_DRIVE_THRU_ICON_POSITIONS[liEntry][3];
-                                lrStored.SetPositionLane(lv4Canned);
+                                lrStored.SetPositionLane(MapIconManager::KAV_HACKED_DRIVETHROUGH_POSITIONS[liEntry]);
                             }
                         }
 

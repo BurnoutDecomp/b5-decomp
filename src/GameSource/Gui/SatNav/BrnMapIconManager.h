@@ -64,6 +64,12 @@ namespace BrnGui
     class MapIconManager
     {
     public:
+        // DWARF BrnMapIconManager.h:95 / :96 / :97 -- the drive-throughs whose map icon is not drawn at the trigger
+        // region's own position but at a hand-placed one; the two tables pair by index.
+        static const s32 KI_HACKED_DRIVETHROUGH_POSITIONS_COUNT = 15;
+        static const CgsID KA_HACKED_DRIVETHROUGH_IDS[15];
+        static Vector3 KAV_HACKED_DRIVETHROUGH_POSITIONS[15];
+
         // ---- nested enums (DWARF: BrnMapIconManager.h:52/58/78) ----
         enum IconSizeMode
         {

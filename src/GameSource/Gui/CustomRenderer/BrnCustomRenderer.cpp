@@ -802,7 +802,7 @@ namespace
     // DWARF BrnCustomRenderer.cpp:826/827, in that order. ARTIST's initialiser 0x82C51130 builds the (-1, 1, 1, -1) rect's
     // coordinate space straight into 0x82FB3010 (gs33MaskSpace); 0x82C511F0 zeroes the aspect matrix at 0x82FB3220.
     Matrix33 gs33MaskSpace( MapTransform::MakeCoordSpaceFromRect(Vector4(-1.0f, 1.0f, 1.0f, -1.0f)) );
-    Matrix33 gs33MaskAspectCorrectionMatrix;
+    Matrix33 gs33MaskAspectCorrectionMatrix = rw::math::vpu::GetMatrix33_Zero();
 }
 
 // ARTIST82450BE0.
