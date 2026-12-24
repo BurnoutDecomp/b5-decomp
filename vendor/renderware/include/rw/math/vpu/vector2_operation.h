@@ -91,6 +91,8 @@ namespace vpu
     inline Vector2& operator += (Vector2& v, Vector2::InParam b) { v.mV = __vaddfp(v.mV, b.mV); return v; }
     inline Vector2& operator -= (Vector2& v, Vector2::InParam b) { v.mV = __vsubfp(v.mV, b.mV); return v; }
     inline Vector2 operator * (Vector2::InParam v, VecFloat::InParam s) { return Vector2(__vmulfp(v.mV, s.mV)); }
+    // The lane-wise product: ARTIST EffectsModule::BurstAreaEmitParticles 0x82292534 (vmulfp128 of the pair with itself).
+    inline Vector2 operator * (Vector2::InParam a, Vector2::InParam b) { return Vector2(__vmulfp(a.mV, b.mV)); }
     // DecFIGS vector2_operation_inline.h:104 / :125 / :146 / :203 `Vector2 operator*(Vector2, float)`: the scalar goes
     // through the SDK's CreateVectorFromScalar (`{ f }` with three zero words, lvx, vspltw 0), as Vector3's does. ARTIST
     // VectorFont::Construct inlined in Debug2DImmediateRender::Construct 0x8281A258 (lfs 0x82004010, stfs, three stw 0,

@@ -6,6 +6,7 @@
 // broader swizzle/NaN behavior requires its own native caller evidence.
 
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
+#include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"
 
 namespace rw
 {
@@ -198,11 +199,9 @@ inline void Vector4::SetZero()
 
 inline Vector4::Vector4(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z, VecFloat::InParam w)
 {
-    // mV(_asmCreateVectorAxis<X,Y,Z,W>(x.mV,y.mV,z.mV,w.mV)).
-    mV.v[0] = x.mV.v[VectorAxisX];
-    mV.v[1] = y.mV.v[VectorAxisY];
-    mV.v[2] = z.mV.v[VectorAxisZ];
-    mV.v[3] = w.mV.v[VectorAxisW];
+    // The four-lane create, as ARTIST expands it for rtIntDecEpsilonV4 in BrnCrashTriangleCache::CollideWithTriangleCache
+    // (0x82284B5C / 0x82284B6C / 0x82284B74: two vperm with the controls 0x82CDA400 / 0x82CDA3C0, vsldoi 8).
+    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(x.mV, y.mV, z.mV, w.mV);
 }
 
 inline Vector4::Vector4(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,

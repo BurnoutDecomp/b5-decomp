@@ -28,6 +28,8 @@
 //   sizeof == 0x24.
 // ============================================================================
 
+namespace BrnPhysics { namespace Deformation { struct LocatorPointSpec; } }
+
 namespace BrnEffects
 {
     // Forward declarations of the types this state machine is handed by reference.
@@ -57,6 +59,8 @@ namespace BrnEffects
         // Reset @ 0x82298B20. Stop every live boost effect, invalidate the tags,
         // and clear the tag count, state and exhaust-smoke blend.
         void Reset(ParticleEffectHelper& lParticleEffectHelper);
+        // DWARF BoostStateMachine.cpp:60: takes the next tag slot for one boost tag point.
+        void AddTag(ParticleEffectHelper& lEffectHelper, const BrnPhysics::Deformation::LocatorPointSpec& lTagPoint);
 
         // SetWorldIndex @ 0x82280578. Set the world index on every live boost
         // effect slot (and flag it changed).
@@ -115,6 +119,8 @@ namespace BrnEffects
         struct TaggedEffect
         {
             u32 muHandle;   // +0x00  the LION effect handle (or KU_HANDLE_INVALID)
+
+            void AddTag(ParticleEffectHelper& lEffectHelper, const BrnPhysics::Deformation::LocatorPointSpec& lTagPoint);
         };
 
         u32          muNumBoostTags;                  // +0x0C  live tag count

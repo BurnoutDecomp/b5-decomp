@@ -98,19 +98,6 @@ namespace Native
     };
 
     // =========================================================================================
-    // TrailEmitterData::Detatch -- the inlined unlink in TrailSystem::AddTrailSegment
-    // (@0x8228C53C: `stw 0, 0x14(emitter); stw 0, 0x10(data)`) and EndOfFrame (@0x8228C0F0..).
-    // =========================================================================================
-    void TrailEmitterData::Detatch()
-    {
-        if (mpTrailEmitter != 0)
-        {
-            mpTrailEmitter->mpOwner = 0;
-        }
-        mpTrailEmitter = 0;
-    }
-
-    // =========================================================================================
     // EmitterArray
     // =========================================================================================
     bool EmitterArray::Prepare()
@@ -378,7 +365,8 @@ namespace Native
 
             if (lbAlreadyHasEmitter)
             {
-                lpTrailEmitterData->Detatch();
+                lpTrailEmitterData->mpTrailEmitter->mpOwner = 0;
+                lpTrailEmitterData->mpTrailEmitter          = 0;
             }
             if (lpTrailEmitter != 0)
             {
@@ -425,7 +413,8 @@ namespace Native
 
                     if (lpEmitter->mpOwner != 0)
                     {
-                        lpEmitter->mpOwner->Detatch();
+                        lpEmitter->mpOwner->mpTrailEmitter = 0;
+                        lpEmitter->mpOwner                 = 0;
                     }
                     lpEmitter->mrTimeLastSegmentAdded = -1.0f;
                     lpEmitter->mx8Flags               = 0;

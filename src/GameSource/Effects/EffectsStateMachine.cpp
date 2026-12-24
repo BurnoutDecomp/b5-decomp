@@ -29,6 +29,14 @@ namespace BrnEffects
         mTime = 0.0f;   // +0x08
     }
 
+    // DWARF EffectsStateMachine.cpp: sets the state without the entry hook. Inlined in ActiveRaceCarData::ExtractTags
+    // (0x8229B7D8..0x8229B7E8).
+    void EffectsStateMachine::SetState(EffectsState lState)
+    {
+        mState = lState;
+        mTime  = 0.0f;
+    }
+
     // X360 0x82280468 -- one tick of the effects state machine.
     void EffectsStateMachine::Tick(CarState& lCarState, RaceCarParticleEffectHelper& lHelper)
     {

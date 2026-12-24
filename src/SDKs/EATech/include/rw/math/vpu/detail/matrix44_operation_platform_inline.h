@@ -17,7 +17,6 @@
 //
 // LEFT DECLARATION-ONLY + FLAGGED (genuinely multi-stage hand-VMX that does NOT map onto
 // the committed vec_float ops -- a scalar paraphrase would be a fabrication):
-//   * Transpose(Matrix44)              vmrghw/vmrglw strided word-interleave transpose.
 //   * Inverse(Matrix44, VecFloat&)     _asmInverse: an undecoded multi-stage VMX pipeline
 //                                      (cross/permute/vrefp-Newton reciprocal block).
 //   * Matrix44FromAxisRotationAngle    depends on SinCos + VecFloat arithmetic operators
@@ -86,21 +85,23 @@ __forceinline Matrix44 operator*(Matrix44::InParam a, Matrix44::InParam b)
     return Mult(a, b);
 }
 
-// Transpose -- FAITHFUL. The X360 vmrghw/vmrglw 4x4 word-interleave cascade is the standard
-// matrix transpose: output row j, lane i = input row i, lane j (a deterministic lane shuffle,
-// no undecoded permute constant). Rows are xAxis/yAxis/zAxis/wAxis.
+// Transpose: DecFIGS matrix44_operation_platform_inline.h (r :129, temp0..temp3 :130): two high and two low word
+// merges (xAxis with zAxis, yAxis with wAxis), then one merge per output row, as the Matrix33 form. ARTIST
+// BrnCrashTriangleCache::CollideWithTriangleCache 0x82284BEC..0x82284C60 (three of them).
 inline Matrix44 Transpose(Matrix44::InParam m)
 {
-    const VectorIntrinsic* mRows[4] = { &m.xAxis.mV, &m.yAxis.mV, &m.zAxis.mV, &m.wAxis.mV };
-    VectorIntrinsic result[4];
-    for (int j = 0; j < 4; ++j)        // output row
+    Matrix44 r;
     {
-        for (int i = 0; i < 4; ++i)    // output lane
-        {
-            result[j].v[i] = mRows[i]->v[j];
-        }
+        const VectorIntrinsic temp0 = __vmrghw(m.xAxis.mV, m.zAxis.mV);
+        const VectorIntrinsic temp1 = __vmrghw(m.yAxis.mV, m.wAxis.mV);
+        const VectorIntrinsic temp2 = __vmrglw(m.xAxis.mV, m.zAxis.mV);
+        const VectorIntrinsic temp3 = __vmrglw(m.yAxis.mV, m.wAxis.mV);
+        r.xAxis = Vector4(__vmrghw(temp0, temp1));
+        r.yAxis = Vector4(__vmrglw(temp0, temp1));
+        r.zAxis = Vector4(__vmrghw(temp2, temp3));
+        r.wAxis = Vector4(__vmrglw(temp2, temp3));
     }
-    return Matrix44(result[0], result[1], result[2], result[3]);
+    return r;
 }
 
 // =====================================================================================

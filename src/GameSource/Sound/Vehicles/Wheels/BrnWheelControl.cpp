@@ -223,7 +223,9 @@ void WheelControl::UpdateWheelStatus(f32 lf32TimeStep)
         }
         if (lWheels[lCnt].mbAttached)                               // :624
             ++luTotalAttachedWheels;                                // :626
-        mWheelStatus[lCnt].mSurfaceType.Update(lWheels[liWheelIndex].mRoadContact.mCollisionTag.GetSurfaceId());   // :635
+        // ARTIST shifts, then masks (0x826B76BC / 0x826B76C0), which CollisionTag::GetSurfaceId's mask-then-shift body does not
+        // give; the PS3 dump lists GetSurfaceId among this unit's inlines, so the original spelling is open.
+        mWheelStatus[lCnt].mSurfaceType.Update((lWheels[liWheelIndex].mRoadContact.mCollisionTag.GetMaterialTag() >> 4) & 0x3F);   // :635
     }
     SetMixerInputValue(2, luTotalWheelsOnGround == 0 ? 0x7FFF : 0);      // :639
     SetMixerInputValue(5, luTotalAttachedWheels == 4 ? 0x7FFF : 0);      // :640

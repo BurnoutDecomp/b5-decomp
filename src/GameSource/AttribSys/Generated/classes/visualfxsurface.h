@@ -36,6 +36,7 @@
 // ⛔ The Collection* overload is NOT declared here, deliberately: the ledger attests exactly
 // one visualfxsurface constructor and it is this one, and re-adding the other is how the
 // pointer-cast came back.
+#include "SDKs/EATech/include/rw/math/vpu/vector4.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 
 namespace Attrib
@@ -53,6 +54,22 @@ namespace Gen
         // parameters (+0x20.. / +0x34..) off this (WheelStateMachine::Update 0x82293EB8).
         // Additive re-export.
         const void* GetAttributeData() const { return GetLayoutPointer(); }
+
+        // The attributes DecFIGS visualfxsurface.h names, at the offsets ARTIST reads: the two skid mark colours, then the four-byte
+        // attributes in reverse alphabetical order (as class debrisparams) up to the four flags at +0x4C and the two factors at +0x50.
+        const rw::math::vpu::Vector4& SkidMarkStartColour() const { return *static_cast<const rw::math::vpu::Vector4*>(SlotAt(0x00u)); }
+        const rw::math::vpu::Vector4& SkidMarkEndColour() const { return *static_cast<const rw::math::vpu::Vector4*>(SlotAt(0x10u)); }
+        const f32& SkidMarkSkidStartThreshold() const { return *static_cast<const f32*>(SlotAt(0x48u)); }        // EffectsModule::HandleWheels
+        const bool& IsSkidSmokeEffectEnabled() const { return *static_cast<const bool*>(SlotAt(0x4Cu)); }        // WheelStateMachine::Update
+        const bool& IsSkidSmokeEffect2Enabled() const { return *static_cast<const bool*>(SlotAt(0x4Du)); }
+        const bool& IsSkidMarkEffectEnabled() const { return *static_cast<const bool*>(SlotAt(0x4Eu)); }         // EffectsModule::HandleWheels
+        const bool& IsGrindingEffectEnabled() const { return *static_cast<const bool*>(SlotAt(0x4Fu)); }         // EffectsModule::ProcessRaceCarContacts
+        const f32& GrindingRaceGrindingRateFactor() const { return *static_cast<const f32*>(SlotAt(0x50u)); }    // EffectsModule::ProcessRaceCarContacts
+        const f32& GrindingCrashGrindingRateFactor() const { return *static_cast<const f32*>(SlotAt(0x54u)); }   // EffectsModule::ProcessHingedPartContacts 0x822935E8
+        const s16& SkidMarkTypeID() const { return *static_cast<const s16*>(SlotAt(0x58u)); }                    // EffectsModule::HandleWheels
+
+    private:
+        const void* SlotAt(u32 luOffset) const { return static_cast<const u8*>(GetLayoutPointer()) + luOffset; }
     };
 
     // Chain the Instance ctor (the RefSpec overload @0x8280A248, which resolves + AddRefs +

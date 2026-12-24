@@ -236,6 +236,68 @@ namespace BrnParticle
                               lfRandomRotationalSpeed, false, 1.0f);
     }
 
+    // DWARF ParticleModule.cpp:2006. ARTIST has no out-of-line copy: EffectsModule::HandleWheels expands it at 0x82296E20..0x82296E40.
+    void ParticleModule::AddTrails(Native::TrailEmitterData* lpEmitterData, s8 lu8TrailTypeID, const Vector3 lPoint, const Vector3 lNormal, f32 lfSkidStrength)
+    {
+        mTrailSystem.AddTrailSegment(lpEmitterData, lPoint, lNormal, lu8TrailTypeID, lfSkidStrength, mRenderData.mfCurrentTime);
+    }
+
+    // DWARF ParticleModule.cpp:2731 (fields :2735..:2744, post :2746). ARTIST has no out-of-line copy:
+    // EffectsModule::HandleRaceCarRaceCarSparks expands it at 0x82290B2C..0x82290BB4.
+    void ParticleModule::SpawnSparksFromPoint(f32 lfCurrentTime,
+                                              const Vector3 lPos,
+                                              const Vector3 lVelocity,
+                                              const Vector3 lNormal,
+                                              Native::ESparkArrayID lType,
+                                              f32 lrNumSparks,
+                                              f32 lrHeightAboveGround,
+                                              f32 lrVelocityInheritMin,
+                                              f32 lrVelocityInheritMax,
+                                              bool lbIsCrashRelated)
+    {
+        SpawnSparksFromPointEvent lEvent;
+        lEvent.mvWorldSpacePoint    = lPos;
+        lEvent.mvVelocity           = lVelocity;
+        lEvent.mvNormal             = lNormal;
+        lEvent.meSparkType          = lType;
+        lEvent.mfCurrentTime        = lfCurrentTime;
+        lEvent.mfNumSparks          = lrNumSparks;
+        lEvent.mfHeightAboveGround  = lrHeightAboveGround;
+        lEvent.mfVelocityInheritMin = lrVelocityInheritMin;
+        lEvent.mfVelocityInheritMax = lrVelocityInheritMax;
+        lEvent.mbIsCrashRelated     = lbIsCrashRelated;
+
+        mInterThreadEventQueue.AddEventSafe(&lEvent, eParticleEvent_SpawnSparksFromPoint, static_cast<s32>(sizeof(lEvent)));
+    }
+
+    // DWARF ParticleModule.cpp:2792 (fields :2796..:2805, post :2807). ARTIST has no out-of-line copy:
+    // EffectsModule::HandleSparkContacts expands it at 0x82290974..0x82290A2C.
+    void ParticleModule::SpawnSparksAlongLine(f32 lfCurrentTime,
+                                              const Vector3 lvStartPos,
+                                              const Vector3 lvEndPos,
+                                              const Vector3 lVelocity,
+                                              Native::ESparkArrayID leSparkType,
+                                              f32 lrNumSparks,
+                                              f32 lrHeightAboveGroundOfStartPos,
+                                              bool lbIsCrashing,
+                                              f32 lfVelocityInheritanceMin,
+                                              f32 lfVelocityInheritanceMax)
+    {
+        SpawnSparksAlongLineEvent lEvent;
+        lEvent.mfCurrentTime                 = lfCurrentTime;
+        lEvent.mvStartPos                    = lvStartPos;
+        lEvent.mvEndPos                      = lvEndPos;
+        lEvent.mvVelocity                    = lVelocity;
+        lEvent.meSparkType                   = leSparkType;
+        lEvent.mfNumSparks                   = lrNumSparks;
+        lEvent.mfHeightAboveGroundOfStartPos = lrHeightAboveGroundOfStartPos;
+        lEvent.mbIsCrashing                  = lbIsCrashing;
+        lEvent.mfVelocityInheritanceMin      = lfVelocityInheritanceMin;
+        lEvent.mfVelocityInheritanceMax      = lfVelocityInheritanceMax;
+
+        mInterThreadEventQueue.AddEventSafe(&lEvent, eParticleEvent_SpawnSparksAlongLine, static_cast<s32>(sizeof(lEvent)));
+    }
+
     // =========================================================================
     // SpawnSparkShowerFromPoint  @0x8228AFC0  (DWARF ParticleModule.h:563) -- 45 instructions.
     //   Straight-line: the transform's four rows (`lvx128` off r4 at +0/+0x10/+0x20/+0x30), v1..v4
@@ -243,7 +305,7 @@ namespace BrnParticle
     //   (+0x00..+0x94) and posted: AddEventSafe(this + 0x27784, &event, `li r5, 2`, `li r6, 0xA0`).
     //   The console ignores the post's result (a full queue drops the shower).
     // =========================================================================
-    void ParticleModule::SpawnSparkShowerFromPoint(Matrix44Affine lTransform,
+    void ParticleModule::SpawnSparkShowerFromPoint(const Matrix44Affine& lTransform,
                                                    Vector4 lvLateralAngleMinMaxForwardAngleMinMax,
                                                    Vector4 lvVelocityMinMaxInheritanceMinMax,
                                                    Vector3 lvVelocityToInherit,

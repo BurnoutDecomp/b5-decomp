@@ -75,8 +75,11 @@ namespace Native
             mpTrailEmitter  = 0;
             mrLastTrailTime = -1.0f;
         }
-        // :92 -- inlined into TrailSystem::AddTrailSegment / EndOfFrame: unlink both ways.
-        void Detatch();
+        // :92 -- the trail ends: the next segment starts a new emitter. Inlined in EffectsModule::HandleWheels (0x82296D1C).
+        void Detatch()
+        {
+            mrLastTrailTime = -1.0f;   // PS3 line :96
+        }
     };
 
     // ------------------------------------------------------------------------

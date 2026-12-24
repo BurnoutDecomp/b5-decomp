@@ -52,6 +52,10 @@ namespace vpu
         // initialiser 0x82C740F0) and 0x8327F110 (V4, splat 0x0004080C, written by 0x82C740C0).
         extern const VectorIntrinsic gGatherMostSignificantBytesV3;
         extern const VectorIntrinsic gGatherMostSignificantBytesV4;
+
+        // DecFIGS vector_intrinsic.h gBooleanConstants[2]: all zeros, then all ones, the rows the Mask4(bool, bool, bool, bool)
+        // constructor picks. ARTIST holds the pair at 0x8327F240 (.bss, filled by the dynamic initialiser 0x82C74368).
+        extern const VectorIntrinsic gBooleanConstants[2];
     }
 }
 }

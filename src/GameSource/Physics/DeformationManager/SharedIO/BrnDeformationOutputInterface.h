@@ -113,6 +113,14 @@ namespace BrnPhysics
             // (SetDeformationOutputInterface: `mDeformationOutputInterface = *lpInterface`).
             DeformationOutputInterface& operator=(const DeformationOutputInterface& lkrOther);
 
+            s32 GetNumLocatorOutputs() const { return miNumLocatorOutputs; }
+            // DWARF GetLocatorData; ARTIST EffectsModule::UpdateActiveRaceCars 0x8229DF28..0x8229DF44 (assert line 204).
+            const VehicleLocatorOutput* GetLocatorData(s32 liIndex) const
+            {
+                CGS_ASSERT_AT(liIndex < miNumLocatorOutputs, "liIndex < miNumLocatorOutputs", CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 204);
+                return &maLocatorData[liIndex];
+            }
+
             // Members are public: committed consumers reach the queues by name (e.g.
             // BrnDeformableObject_GlassState.cpp: `lpOut->mGlassSmashOrCrackQueue.AddEventSafe(..)`),
             // matching the original committed header where the whole body was public.

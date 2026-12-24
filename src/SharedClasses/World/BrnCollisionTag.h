@@ -75,10 +75,13 @@ namespace BrnWorld
         TrafficDirection GetTrafficInfo(f32* lpfTrafficAngle) const;
 
         u16 GetAISectionIndex() const { return mu16GroupTag & 0x7fff; } // :137; ARTIST 822D8DD8
-        // :140; 822D8CC4. Kept in the shift-then-mask form: LegacySrc's body (mask, shift through a u16
-        // local, narrow) makes GetPolyColour 0x822D8C48 exact but costs WheelControl::UpdateWheelStatus
-        // 0x826B75F0 (ARTIST 0x826B76BC `srwi 4; clrlwi 26` with no fused rlwinm).
-        u8 GetSurfaceId() const { return static_cast<u8>((mu16MaterialTag >> 4) & 0x3f); }
+        // :140. The mask, then the shift: the u8 return keeps its own `clrlwi 24` where a caller widens it (GetPolyColour 0x822D8C48,
+        // EffectsModule::HandleWheels 0x82296DB8 / 0x82296DC0).
+        u8 GetSurfaceId() const
+        {
+            const u16 lu16SurfaceIdShifted = (mu16MaterialTag & KU_COLLISION_MASK_SURFACE_ID) >> 4;   // DWARF :269
+            return static_cast<u8>(lu16SurfaceIdShifted);
+        }
         // :146; 822D8E7C. LegacySrc body.
         bool IsDrivable() const
         {

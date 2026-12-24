@@ -91,18 +91,6 @@ u32 BurstAccumulator::Update(f32 lfNumSparksToAdd, f32 lfCurrentTime, CgsNumeric
 // ActiveRaceCarData
 // =============================================================================
 
-namespace
-{
-    // The FXBOOSTPOINT tag range ExtractTags harvests (E_TAGPOINT_FXBOOSTPOINT1..4).
-    inline bool IsBoostPointTag(BrnPhysics::Deformation::ETagPointType leType)
-    {
-        return leType == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT1
-            || leType == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT2
-            || leType == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT3
-            || leType == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT4;
-    }
-}
-
 // ---- Construct @ 0x82287E08 (called by EffectsModule::Construct for each slot) -----
 //   +0x128 mID = 0 (a 64-bit store)      +0x130 mFlags = 0
 //   mBoostMachine.OnConstruct()          (the vtable slot-3 call on +0x13C)
@@ -200,50 +188,32 @@ void ActiveRaceCarData::Initialise(CgsID lID,
 // FLAG (faithful oddity, not a bug of ours): the tag loop never stores the tag's locator
 // into the slot -- on the console the slot only ever records "a tag exists" through the
 // count, and the boost machine's OnChangeState re-resolves locators by tag type at start.
-void ActiveRaceCarData::ExtractTags(ParticleEffectHelper& lHelper,
-                                    const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrPhysicsResource)
+void ActiveRaceCarData::ExtractTags(ParticleEffectHelper& lEffectHelper,
+                                    const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lModelDataPtr)
 {
-    if (lrPhysicsResource == CgsResource::NULLResourcePtr)
+    if (lModelDataPtr == CgsResource::NULLResourcePtr)
     {
         return;
     }
 
-    // ResourcePtr<StreamedDeformationSpec>::operator-> (X360 sub_82285DB8, the baked
-    // "resource pointer NULL" assert) -- the const overload of the committed template.
-    const BrnPhysics::Deformation::StreamedDeformationSpec* lpSpec =
-        const_cast<CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>&>(lrPhysicsResource).operator->();
+    const BrnPhysics::Deformation::LocatorPointSpecList& lTags = lModelDataPtr->GetGenericLocators();
+    const u32 luNumTagPoints = lTags.GetNumLocatorPoints();
 
-    const BrnPhysics::Deformation::LocatorPointSpecList& lrGenericTags = lpSpec->mGenericTags;
-    const u32 luNumLocators = lrGenericTags.GetNumLocatorPoints();
-
-    BrnParticle::ParticleModule& lrParticleModule = lHelper.ParticleModule();
-
-    for (u32 luTag = 0; luTag < luNumLocators; ++luTag)
+    for (u32 luTagIndex = 0; luTagIndex < luNumTagPoints; ++luTagIndex)
     {
-        const BrnPhysics::Deformation::LocatorPointSpec lLocator = lrGenericTags.CreateLo(luTag);
-        if (!IsBoostPointTag(lLocator.meTagPointType))
+        const BrnPhysics::Deformation::LocatorPointSpec lTagPoint = lTags.CreateLo(luTagIndex);
+
+        if (lTagPoint.meTagPointType == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT1
+            || lTagPoint.meTagPointType == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT2
+            || lTagPoint.meTagPointType == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT3
+            || lTagPoint.meTagPointType == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT4)
         {
-            continue;
+            mBoostMachine.AddTag(lEffectHelper, lTagPoint);
         }
-
-        u32& lruHandle = mBoostMachine.mEffects[mBoostMachine.muNumBoostTags].muHandle;
-
-        // GetLionEffect inlined: the slot still holds this handle -> the effect is live.
-        BrnParticle::LionEffect& lrSlot =
-            lrParticleModule.maPlayingEffects[lruHandle & BrnParticle::LionEffect::KU_HANDLE_INDEX_MASK];
-        if (lrSlot.muHandle == lruHandle)
-        {
-            lrParticleModule.StopLionEffect(&lrSlot);
-        }
-
-        lruHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
-        ++mBoostMachine.muNumBoostTags;
     }
 
-    mBoostMachine.mState = EffectsStateAllOff;
-    mBoostMachine.mTime  = 0.0f;
-    mJumpMachine.mState  = EffectsStateAllOff;
-    mJumpMachine.mTime   = 0.0f;
+    mBoostMachine.SetState(EffectsStateAllOff);
+    mJumpMachine.SetState(EffectsStateAllOff);
 }
 
 // ---- Tick @ 0x82287ED8 ---------------------------------------------------------

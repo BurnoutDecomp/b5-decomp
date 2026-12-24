@@ -452,18 +452,15 @@ inline VecFloat DotXYZ(Vector4::InParam v0, Vector4::InParam v1)
 
 inline Vector4 CrossXYZ(Vector4::InParam v0, Vector4::InParam v1)
 {
-    // gCrossProductPermuteConstant ([Y,Z,X]) cross over lanes X,Y,Z -- the canonical
-    // y*z-z*y / z*x-x*z / x*y-y*x. The W lane is left as the permuted residue; callers of
-    // CrossXYZ consume only lanes X,Y,Z. We write the three meaningful lanes and leave W
-    // untouched (uninitialised, matching the console's don't-care W).
-    const float ax = v0.mV.v[0], ay = v0.mV.v[1], az = v0.mV.v[2];
-    const float bx = v1.mV.v[0], by = v1.mV.v[1], bz = v1.mV.v[2];
-    Vector4 r;
-    r.mV.v[0] = ay * bz - az * by;
-    r.mV.v[1] = az * bx - ax * bz;
-    r.mV.v[2] = ax * by - ay * bx;
-    r.mV.v[3] = 0.0f;
-    return r;
+    // DecFIGS :413 (ret :414, crossV2 and the permuted operands :415): the YZX cross of the Vector3 form, the w lane
+    // carried through the same arithmetic. ARTIST BrnCrashTriangleCache::CollideWithTriangleCache 0x82284C64..0x82284C80
+    // (vpermwi128 of both operands, vmulfp128, vnmsubfp, vpermwi128).
+    const VectorIntrinsic crossV1 = __vpermwi(v0.mV, 0x63);
+    const VectorIntrinsic crossV2 = __vpermwi(v1.mV, 0x63);
+    const VectorIntrinsic crossV3 = __vmulfp(v0.mV, crossV2);
+    VectorIntrinsic ret;
+    ret = __vpermwi(__vnmsubfp(crossV1, v1.mV, crossV3), 0x63);
+    return Vector4(ret);
 }
 
 // =====================================================================================

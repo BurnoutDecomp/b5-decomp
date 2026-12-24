@@ -17,6 +17,7 @@
 // =============================================================================
 
 #define CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Boost/BoostStateMachine.cpp"
+#include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameSource/Effects/Boost/BoostStateMachine.h"
 #include "GameSource/Effects/EffectsStateMachine.h"
 #include "GameSource/Effects/EffectsModule.h"                 // BrnEffects::CarState
@@ -112,45 +113,6 @@ namespace
     // 7 bits, < 128 == KU_MAX_PLAYING_EFFECTS) but is reproduced for parity.
     const u32 KU_MAX_PLAYING_EFFECTS = 128;
 
-    inline bool BoostLocatorIsActive(BrnPhysics::Deformation::ETagPointType leTagType,
-                                     u32 luBoostIndex, u32 luNumBoostTags)
-    {
-        // The generic locator's tag type selects which boost effect it drives, and the
-        // effect is only updated if the state machine actually has that tag.
-        return luBoostIndex < luNumBoostTags;
-    }
-
-    // Transform a boost locator's frame into the effect's world frame using the car's
-    // world transform. The X360 build inlines this as a hand-unrolled VMX sequence
-    // (vspltw the locator rows, vmulfp128 by the car X axis, vmaddfp the car Y axis +
-    // translation); reconstructed here as the equivalent affine compose.
-    // UNCERTAIN: the exact VMX algebra (which car-matrix rows scale vs. translate) is the
-    // highest-risk part of this TU -- see the postmortem note in the dossier.
-    inline Matrix44Affine TransformBoostLocator(const Matrix44Affine& lCarWorld,
-                                                const Matrix44Affine& lLocatorLocal)
-    {
-        Matrix44Affine lWorld;
-        for (int liRow = 0; liRow < 4; ++liRow)
-        {
-            const Vector3& lLocal = (liRow == 0) ? lLocatorLocal.xAxis
-                                  : (liRow == 1) ? lLocatorLocal.yAxis
-                                  : (liRow == 2) ? lLocatorLocal.zAxis
-                                                 : lLocatorLocal.wAxis;
-            const f32 lfTranslate = (liRow == 3) ? 1.0f : 0.0f;   // only the position row picks up the car origin
-            Vector3& lOut = (liRow == 0) ? lWorld.xAxis
-                          : (liRow == 1) ? lWorld.yAxis
-                          : (liRow == 2) ? lWorld.zAxis
-                                         : lWorld.wAxis;
-            lOut.SetX(lLocal.GetX().GetFloat() * lCarWorld.xAxis.GetX().GetFloat() + lLocal.GetY().GetFloat() * lCarWorld.yAxis.GetX().GetFloat()
-                   + lLocal.GetZ().GetFloat() * lCarWorld.zAxis.GetX().GetFloat() + lfTranslate * lCarWorld.wAxis.GetX().GetFloat());
-            lOut.SetY(lLocal.GetX().GetFloat() * lCarWorld.xAxis.GetY().GetFloat() + lLocal.GetY().GetFloat() * lCarWorld.yAxis.GetY().GetFloat()
-                   + lLocal.GetZ().GetFloat() * lCarWorld.zAxis.GetY().GetFloat() + lfTranslate * lCarWorld.wAxis.GetY().GetFloat());
-            lOut.SetZ(lLocal.GetX().GetFloat() * lCarWorld.xAxis.GetZ().GetFloat() + lLocal.GetY().GetFloat() * lCarWorld.yAxis.GetZ().GetFloat()
-                   + lLocal.GetZ().GetFloat() * lCarWorld.zAxis.GetZ().GetFloat() + lfTranslate * lCarWorld.wAxis.GetZ().GetFloat());
-            lOut.SetComponent(3, 0.0f);
-        }
-        return lWorld;
-    }
 }
 
 // =============================================================================
@@ -525,121 +487,119 @@ EffectsState BoostStateMachine::OnDetermineNextState(CarState& lCarState,
     }
 }
 
+// DWARF TaggedEffect::AddTag: a tag slot drops the effect it still held.
+inline void BoostStateMachine::TaggedEffect::AddTag(ParticleEffectHelper& lEffectHelper, const BrnPhysics::Deformation::LocatorPointSpec& lTagPoint)
+{
+    BrnParticle::LionEffect* lpLionEffect = lEffectHelper.ParticleModule().GetLionEffect(muHandle);
+    if (lpLionEffect != NULL)
+    {
+        lEffectHelper.ParticleModule().StopLionEffect(lpLionEffect);
+    }
+    muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+}
+
+// DWARF BoostStateMachine.cpp:60. Inlined in ActiveRaceCarData::ExtractTags (0x8229B75C..0x8229B7C4).
+void BoostStateMachine::AddTag(ParticleEffectHelper& lEffectHelper, const BrnPhysics::Deformation::LocatorPointSpec& lTagPoint)
+{
+    mEffects[muNumBoostTags].AddTag(lEffectHelper, lTagPoint);
+    ++muNumBoostTags;
+}
+
 // =============================================================================
 // OnTick @ 0x82298BE0
 //   Per frame: refresh the boost-effect world transforms from the car's boost
 //   locators (or stop the effects with no live locator), and round-trip the boost
 //   locators through the replay effects serialiser while recording / playing.
 // =============================================================================
-void BoostStateMachine::OnTick(CarState& lCarState, RaceCarParticleEffectHelper& lHelper)
+void BoostStateMachine::OnTick(CarState& lCarState, RaceCarParticleEffectHelper& lEffectHelper)
 {
-    // Whether to run the locator update this frame.
-    bool lbDoLocatorUpdate = false;
-
-    // Debug override: force the state blend to the editor value, then always update.
-    const EffectsDebugComponent* lpDebug = lHelper.DebugComponent();
-    if (lpDebug != NULL && lpDebug->IsForceStateBlend())
+    const EffectsDebugComponent* lpDebugComponent = lEffectHelper.DebugComponent();
+    if (lpDebugComponent != NULL && lpDebugComponent->IsForceStateBlend())
     {
-        SetBlendValue(lHelper, lpDebug->ForceStateBlendValue());
-        lbDoLocatorUpdate = true;
+        const f32 lValue = lpDebugComponent->ForceStateBlendValue();
+        SetBlendValue(lEffectHelper, lValue);
     }
-    else if (lHelper.VehicleLocators() != NULL)
-    {
-        // Live locators available -> update from them.
-        lbDoLocatorUpdate = true;
-    }
-    else
-    {
-        // No live locators: only update while the replay is PLAYING back (serialiser
-        // EMode 4/5/6), so the recorded locators drive the effects.
-        const BrnReplays::EffectsSerialiser::EMode leMode = lCarState.mpEffectsSerialiser->GetMode();
-        if (leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING_PREPARING
-            || leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING
-            || leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING_STALLED)
-        {
-            lbDoLocatorUpdate = true;
-        }
-    }
-
-    if (!lbDoLocatorUpdate)
+    else if (lEffectHelper.VehicleLocators() == NULL && !lCarState.mpEffectsSerialiser->IsPlaying())
     {
         return;
     }
 
-    // The serialiser EMode decides whether we READ the recorded locators (PLAYING:
-    // 4/5/6) or COMPUTE them from the vehicle this frame.
-    const BrnReplays::EffectsSerialiser::EMode leMode = lCarState.mpEffectsSerialiser->GetMode();
-    const bool lbPlaying =
-        (leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING_PREPARING
-         || leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING
-         || leMode == BrnReplays::EffectsSerialiser::E_MODE_PLAYING_STALLED);
-
-    // The per-effect world transforms and the active-effect bitmask.
-    Matrix44Affine laBoostTransforms[4];
-    for (u32 luSeed = 0; luSeed < 4u; ++luSeed)
-        laBoostTransforms[luSeed].SetIdentity();   // [boostloc]: the witness below reads slot 0 even when no tag is active
+    // One bit and one world transform per boost effect. A replay supplies both; otherwise they come from the vehicle's four boost tag
+    // points (types 0x29..0x2C, 0x82298D10..0x82298F1C), as many of them as the car has tags for.
     u8 luActiveMask = 0;
+    Matrix44Affine laBoostTransforms[4];
 
-    if (lbPlaying)
+    if (lCarState.mpEffectsSerialiser->IsPlaying())
     {
-        // Read the recorded boost locators for this race car.
-        BrnReplays::EffectsSerialiserStaticLayout* lpLayout =
-            lCarState.mpEffectsSerialiser->GetStaticLayout();
-        lpLayout->GetBoostLocators(lCarState.muRaceCarIndex, luActiveMask, laBoostTransforms);
+        lCarState.mpEffectsSerialiser->GetStaticLayout()->GetBoostLocators(lCarState.muRaceCarIndex, luActiveMask, laBoostTransforms);
     }
     else
     {
-        // Compute the boost locators from the vehicle's deformation locator table.
-        const BrnPhysics::Deformation::VehicleLocatorData* lpLocators =
-            lHelper.VehicleLocators()->mpLocatorData;
-        const BrnPhysics::Vehicle::RaceCarState* lpCar = lHelper.RaceCarState();
-        const Matrix44Affine& lCarWorld = lpCar->mTransform;
+        const BrnPhysics::Deformation::VehicleLocatorData* lpData = lEffectHelper.VehicleLocators()->mpLocatorData;
+        const Matrix44Affine lRaceCarTransform = lEffectHelper.RaceCarState()->mTransform;
 
-        const s32 liNumLocators = lpLocators->miNumGenericLocators;
-        for (s32 li = 0; li < liNumLocators; ++li)
+        const s32 liNumLocators = lpData->miNumGenericLocators;
+        for (s32 lnLocatorLoop = 0; lnLocatorLoop < liNumLocators; ++lnLocatorLoop)
         {
-            const BrnPhysics::Deformation::ETagPointType leTag = lpLocators->maGenericLocatorTypes[li];
-
-            // Each of the four boost nozzle tag points drives one boost effect, but only
-            // if the state machine actually has that tag.
-            for (u32 luBoost = 0; luBoost < KU_NUM_BOOST_LOCATORS; ++luBoost)
+            if (lpData->maGenericLocatorTypes[lnLocatorLoop] == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT1 && muNumBoostTags > 0)
             {
-                const BrnPhysics::Deformation::ETagPointType leBoostTag =
-                    static_cast<BrnPhysics::Deformation::ETagPointType>(
-                        BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT1 + luBoost);
-                if (leTag == leBoostTag && BoostLocatorIsActive(leTag, luBoost, muNumBoostTags))
-                {
-                    laBoostTransforms[luBoost] =
-                        TransformBoostLocator(lCarWorld, lpLocators->maGenericLocators[li]);
-                    luActiveMask |= static_cast<u8>(1u << luBoost);
-                }
+                laBoostTransforms[0] = lpData->maGenericLocators[lnLocatorLoop] * lRaceCarTransform;
+                luActiveMask |= 1;
+            }
+            if (lpData->maGenericLocatorTypes[lnLocatorLoop] == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT2 && muNumBoostTags > 1)
+            {
+                laBoostTransforms[1] = lpData->maGenericLocators[lnLocatorLoop] * lRaceCarTransform;
+                luActiveMask |= 2;
+            }
+            if (lpData->maGenericLocatorTypes[lnLocatorLoop] == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT3 && muNumBoostTags > 2)
+            {
+                laBoostTransforms[2] = lpData->maGenericLocators[lnLocatorLoop] * lRaceCarTransform;
+                luActiveMask |= 4;
+            }
+            if (lpData->maGenericLocatorTypes[lnLocatorLoop] == BrnPhysics::Deformation::E_TAGPOINT_FXBOOSTPOINT4 && muNumBoostTags > 3)
+            {
+                laBoostTransforms[3] = lpData->maGenericLocators[lnLocatorLoop] * lRaceCarTransform;
+                luActiveMask |= 8;
             }
         }
     }
 
-    // Apply each boost effect: set its world transform when active, else stop it.
-    for (u32 luBoost = 0; luBoost < KU_NUM_BOOST_LOCATORS; ++luBoost)
+    if (luActiveMask & 1)
     {
-        if ((luActiveMask & (1u << luBoost)) != 0)
-        {
-            lHelper.SetEffectTransform(mEffects[luBoost].muHandle, laBoostTransforms[luBoost]);
-        }
-        else
-        {
-            lHelper.StopEffect(mEffects[luBoost].muHandle);
-        }
+        lEffectHelper.SetEffectTransform(mEffects[0].muHandle, laBoostTransforms[0]);
+    }
+    else
+    {
+        lEffectHelper.StopEffect(mEffects[0].muHandle);
+    }
+    if (luActiveMask & 2)
+    {
+        lEffectHelper.SetEffectTransform(mEffects[1].muHandle, laBoostTransforms[1]);
+    }
+    else
+    {
+        lEffectHelper.StopEffect(mEffects[1].muHandle);
+    }
+    if (luActiveMask & 4)
+    {
+        lEffectHelper.SetEffectTransform(mEffects[2].muHandle, laBoostTransforms[2]);
+    }
+    else
+    {
+        lEffectHelper.StopEffect(mEffects[2].muHandle);
+    }
+    if (luActiveMask & 8)
+    {
+        lEffectHelper.SetEffectTransform(mEffects[3].muHandle, laBoostTransforms[3]);
+    }
+    else
+    {
+        lEffectHelper.StopEffect(mEffects[3].muHandle);
     }
 
-    // While RECORDING (serialiser EMode 1/2/3) write the computed locators back so the
-    // replay can reproduce them.
-    const BrnReplays::EffectsSerialiser::EMode leModeAfter = lCarState.mpEffectsSerialiser->GetMode();
-    if (leModeAfter == BrnReplays::EffectsSerialiser::E_MODE_RECORDING_PREPARING
-        || leModeAfter == BrnReplays::EffectsSerialiser::E_MODE_RECORDING
-        || leModeAfter == BrnReplays::EffectsSerialiser::E_MODE_RECORDING_STALLED)
+    if (lCarState.mpEffectsSerialiser->IsRecording())
     {
-        BrnReplays::EffectsSerialiserStaticLayout* lpLayout =
-            lCarState.mpEffectsSerialiser->GetStaticLayout();
-        lpLayout->SetBoostLocators(lCarState.muRaceCarIndex, luActiveMask, laBoostTransforms);
+        lCarState.mpEffectsSerialiser->GetStaticLayout()->SetBoostLocators(lCarState.muRaceCarIndex, luActiveMask, laBoostTransforms);
     }
 }
 

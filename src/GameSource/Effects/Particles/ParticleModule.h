@@ -544,12 +544,39 @@ namespace BrnParticle
                              f32 lfAngularVelocityScale,
                              bool lbReverseRotation);
 
+        // DWARF ParticleModule.h:488. Inlined in EffectsModule::HandleWheels (0x82296E20..0x82296E40).
+        void AddTrails(Native::TrailEmitterData* lpEmitterData, s8 lu8TrailTypeID, const Vector3 lPoint, const Vector3 lNormal, f32 lfSkidStrength);
+
+        // DWARF ParticleModule.h:560. Inlined in EffectsModule::HandleRaceCarRaceCarSparks (0x82290B2C..0x82290BB4).
+        void SpawnSparksFromPoint(f32 lfCurrentTime,
+                                  const Vector3 lPos,
+                                  const Vector3 lVelocity,
+                                  const Vector3 lNormal,
+                                  Native::ESparkArrayID lType,
+                                  f32 lrNumSparks,
+                                  f32 lrHeightAboveGround,
+                                  f32 lrVelocityInheritMin,
+                                  f32 lrVelocityInheritMax,
+                                  bool lbIsCrashRelated);
+
+        // DWARF ParticleModule.h:566. Inlined in EffectsModule::HandleSparkContacts (0x82290974..0x82290A2C).
+        void SpawnSparksAlongLine(f32 lfCurrentTime,
+                                  const Vector3 lvStartPos,
+                                  const Vector3 lvEndPos,
+                                  const Vector3 lVelocity,
+                                  Native::ESparkArrayID leSparkType,
+                                  f32 lrNumSparks,
+                                  f32 lrHeightAboveGroundOfStartPos,
+                                  bool lbIsCrashing,
+                                  f32 lfVelocityInheritanceMin,
+                                  f32 lfVelocityInheritanceMax);
+
         // X360 0x8228AFC0 (DWARF ParticleModule.h:563) -- THE SPARK-SHOWER PRODUCER (update thread).
         // Packs its arguments into a type-2 SpawnSparkShowerFromPointEvent (0xA0 bytes) on the
         // inter-thread queue. Its one caller is EffectsModule::DoSparkShower @0x822920C0.
         // ABI: the transform by pointer (r4), the four vectors in v1..v4, the four floats in f1..f4
         // (eating r5..r8), the count in r9 and the spark array in r10.
-        void SpawnSparkShowerFromPoint(Matrix44Affine lTransform,
+        void SpawnSparkShowerFromPoint(const Matrix44Affine& lTransform,
                                        Vector4 lvLateralAngleMinMaxForwardAngleMinMax,
                                        Vector4 lvVelocityMinMaxInheritanceMinMax,
                                        Vector3 lvVelocityToInherit,

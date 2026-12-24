@@ -403,26 +403,26 @@ namespace BrnEffects
         // it turns ONE resolved contact into a SpawnSparksAlongLineEvent on the particle module's
         // inter-thread queue. See the .cpp for the five-float parameter list and which two of them
         // this build's body never reads.
-        void HandleSparkContacts(const BrnPhysics::ContactSpy::BaseContact& lrContact,
-                                 Vector3 lvVelocity,
+        void HandleSparkContacts(const BrnPhysics::ContactSpy::BaseContact& lContact,
+                                 const Vector3 lLinearVelocity,
                                  BrnParticle::Native::ESparkArrayID leSparkType,
-                                 f32 lfDt,
-                                 f32 lfTime,
-                                 f32 lfGroundPositionY,
-                                 f32 lfMinFrictionStress,
-                                 f32 lfSurfaceSparkScale,
-                                 bool lbIsCrashing);
+                                 f32 lfCurrentTimeStep,
+                                 f32 lfCurrentTime,
+                                 f32 lfGroundHeight,
+                                 f32 lfStressSparkStartThreshold,
+                                 f32 lfNumSparksFactor,
+                                 bool lbCrashingSparks);
 
         // ---- ProcessRaceCarContacts' callees (FX-CRASHVFX 2026-09-24), DWARF shapes ----------
         // @0x822920C0 (DWARF :2521). Lerp the controller's small/large shower arguments by the
         // splatted size and post one SpawnSparkShowerFromPoint.
-        void DoSparkShower(const SparkShowerController& lrController,
-                           VecFloat lvSize,
-                           Matrix44Affine lTransform,
-                           Vector3 lvVelocityToInherit,
-                           f32 lfCurrentTime,
-                           f32 lfGroundPositionY,
-                           u32 luNumToSpawn);
+        void DoSparkShower(const SparkShowerController& lSparkShowerController,
+                           const VecFloat lSparkShowerControllerLerp,
+                           const Matrix44Affine& lEmitterTransform,
+                           const Vector3 lEmitterVelocity,
+                           const f32 lfCurrentTime,
+                           const f32 lfGroundPlaneY,
+                           const u32 luNumToSpawn);
         // @0x82290A48 (DWARF :1577). Sparks off a race car scraping another vehicle: one
         // SpawnSparksFromPoint record, its count from _gSparkSpawnParamsRaceCarVehicle.
         void HandleRaceCarRaceCarSparks(f32 lfDt,

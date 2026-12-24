@@ -174,8 +174,8 @@ namespace BrnEffects
     private:
         // :227 -- @0x8229B6C0. Harvest the car's FXBOOSTPOINT tags out of its streamed
         // deformation spec into the boost machine's tag list.
-        void ExtractTags(ParticleEffectHelper& lHelper,
-                         const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrPhysicsResource);
+        void ExtractTags(ParticleEffectHelper& lEffectHelper,
+                         const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lModelDataPtr);
 
         CgsID               mID;                              // +0x128  (:229)
         u16                 mFlags;                           // +0x130  (:230)

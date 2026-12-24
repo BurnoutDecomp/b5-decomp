@@ -44,6 +44,7 @@
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"   // VecFloat -- RandomVecFloat's header-inline body (DWARF CgsRandom.h:94)
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"   // VecFloat operator-
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"             // GetVecFloat_One
+#include "rw/math/fpu/scalar_operation.h"                          // fpu::Sqrt -- RandomUnitVector's header-inline body (DWARF CgsRandom.h:81)
 #include "rw/math/vpu/vector3_operation.h"                         // Vector3 operator-, GetVector3_One -- RandomVector3's header-inline body (DWARF CgsRandom.h:98)
 #include "rw/math/vpu/vector4_operation.h"                         // Vector4 operator-, GetVector4_One -- RandomVector4's header-inline body (DWARF CgsRandom.h:102)
 
@@ -234,6 +235,8 @@ public:
     // DWARF CgsRandom.h:98 and :102; defined below the class (see the definitions).
     __forceinline rw::math::vpu::Vector3 RandomVector3();
     __forceinline rw::math::vpu::Vector4 RandomVector4();
+    // DWARF CgsRandom.h:81; defined below the class.
+    __forceinline rw::math::vpu::Vector3 RandomUnitVector();
     f32  RandomSignedFloat();
 
     // ADDITIVE 2026-08-01 (DWARF CgsRandom.h:143/:148/:153) -- the bounded VECTOR draws of the
@@ -364,6 +367,28 @@ __forceinline rw::math::vpu::Vector4 Random::RandomVector4()
     mauIntegerBuffer[muOldestBufferIndex + 3] = ConvertUnsignedFixed32ToFloatRepresentation(luRandomC << 5);
     muOldestBufferIndex ^= 4;
     return lvResultPlusOne - rw::math::vpu::GetVector4_One();
+}
+
+// DWARF CgsRandom.h:81, body below the class (locals :551..:554): a point of the unit disc by rejection (the test on PS3
+// line :558, lfS on :562), lifted onto the unit sphere. ARTIST has no out-of-line copy: EffectsModule::BurstAreaEmitParticles
+// 0x822925AC..0x82292688, HandleCrashingTrail 0x822912F0 and 0x8229166C. Forced for the reason given at RandomVector4: under
+// plain `inline` the XDK calls it.
+__forceinline rw::math::vpu::Vector3 Random::RandomUnitVector()
+{
+    f32 lfV1;
+    f32 lfV2;
+    f32 lfS;
+    f32 lfAlpha;
+
+    do
+    {
+        lfV1 = RandomFloat() * 2.0f - 1.0f;
+        lfV2 = RandomFloat() * 2.0f - 1.0f;
+        lfS = lfV1 * lfV1 + lfV2 * lfV2;
+    } while (lfS >= 1.0f);
+
+    lfAlpha = rw::math::fpu::Sqrt(1.0f - lfS) * 2.0f;
+    return rw::math::vpu::Vector3(lfAlpha * lfV1, lfAlpha * lfV2, lfS * 2.0f - 1.0f);
 }
 
 CGS_STATIC_ASSERT((sizeof(Random) == 0x30), "CgsNumeric::Random layout drift");
