@@ -49,7 +49,19 @@ namespace SceneManagerIO
 
         // ---- DWARF method surface (:30-57). DECLARE-ONLY -- bodies owned by the scene-manager
         //      TU -- except SwapEntityOrder, below. ----
-        void Construct();                       // :30
+        // :30, header-inline (body :81..:89): VehicleManagerDebugComponent::Construct inlines it twice (0x825B5A78).
+        void Construct()
+        {
+            mPointOnA.SetZero();
+            mPointOnB.SetZero();
+            mNormal.SetZero();
+            muVolumeInstanceIdA = K_INVALID_VOLUME_INSTANCE_ID;     // PS3 :84
+            muVolumeInstanceIdB = K_INVALID_VOLUME_INSTANCE_ID;     // PS3 :85
+            muPolyTagA = 0;
+            muPolyTagB = 0;
+            mu16PrimitiveIndexA = 0;
+            mu16PrimitiveIndexB = 0;
+        }
 
         // :35. ⭐ DEFINED INLINE 2026-08-06 (bridge de-facade wave): the console emits NO
         // out-of-line body -- its one recovered caller, PhysicsModule::ProcessContactSpy
@@ -77,10 +89,7 @@ namespace SceneManagerIO
             mu16PrimitiveIndexB = lu16PrimitiveIndexA;
 
             // vxor with the 0x80000000 lane splat == per-lane sign flip (all four lanes).
-            mNormal.mV.x = -mNormal.mV.x;
-            mNormal.mV.y = -mNormal.mV.y;
-            mNormal.mV.z = -mNormal.mV.z;
-            mNormal.mV.w = -mNormal.mV.w;
+            mNormal = -mNormal;     // :123, one vxor of the sign splat (0x825C900C)
         }
         u16  GetMaterialTagA() const;           // :39
         u16  GetGroupTagA() const;              // :43

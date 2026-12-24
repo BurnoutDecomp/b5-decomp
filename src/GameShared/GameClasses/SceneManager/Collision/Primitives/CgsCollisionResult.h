@@ -59,6 +59,8 @@ namespace CgsCollision
     // (mu16NumResults was spelled `munNumResults` here before the DWARF confirmed the
     // canonical spelling; SetNumResults/GetResult updated with it.)
     // -------------------------------------------------------------------------
+    struct PrimitiveTestResult;
+
     struct CollisionResultList
     {
         void*            mpResults;         // +0x00  results-buffer base (DWARF CgsCollisionResultList.h:163 `void * mpaResults`)
@@ -83,6 +85,9 @@ namespace CgsCollision
             CGS_ASSERT_AT(lu16Index < mu16NumResults, "lu16Index < mu16NumResults", CGS_ARTIST_CGSCOLLISIONRESULTLIST_HEADER, 143);
             return static_cast<const LineTestResult*>(mpResults)[lu16Index];
         }
+
+        // The primitive-test view of the results; its assert is CgsCollisionResultList.h:148 (0x825EB4C0..0x825EB4DC).
+        const PrimitiveTestResult& GetPrimitiveTestResult(u16 lu16Index) const;
     };
 
     // -------------------------------------------------------------------------
@@ -128,5 +133,11 @@ namespace CgsCollision
     CGS_STATIC_ASSERT((sizeof(PrimitiveTestResult) == 80),
                   "PrimitiveTestResult is the 80-byte result-list record "
                   "(pointer-free; the list stride is a contract)");
+
+    inline const PrimitiveTestResult& CollisionResultList::GetPrimitiveTestResult(u16 lu16Index) const
+    {
+        CGS_ASSERT_AT(lu16Index < mu16NumResults, "lu16Index < mu16NumResults", CGS_ARTIST_CGSCOLLISIONRESULTLIST_HEADER, 148);
+        return static_cast<const PrimitiveTestResult*>(mpResults)[lu16Index];
+    }
 }
 }

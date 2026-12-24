@@ -45,6 +45,8 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                        // CgsModule::IOBuffer
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                      // CgsModule::EventQueue
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h" // CgsSceneManager::SceneManagerIO::PotentialContact
+#include "GameShared/GameClasses/Core/CgsAssert.h"                            // CGS_ASSERT_AT (AddEvent(u32))
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                    // gpDebugPrint / gxMessageFilterFlags (AddEvent(u32))
 #include "GameSource/Physics/ContactSpies/BrnContactId.h"                     // BrnPhysics::ContactId (GetEvent(ContactId) key)
 
 namespace BrnPhysics
@@ -223,5 +225,22 @@ namespace PhysicsModuleIO
         const InPotentialContactQueue* mpQueue;                    // +4  :246 (const source queue)
         CustomPotentialContactQueue    maCustomEventQueues[KI_CUSTOM_QUEUE_COUNT]; // +16 :247
     };
+
+    // DWARF :147, header-inline: its assert is BrnPhysicsModuleIO.h:596. ARTIST keeps one copy (0x825E73D0) beside the
+    // VehicleManager harvests and expands it in DoRaceCarWorldContactValidation (0x825EBC90..0x825EBD00).
+    inline void PotentialContactInterface::AddEvent(u32 luQueueID,
+                                                    const CgsSceneManager::SceneManagerIO::PotentialContact& lrEvent)
+    {
+        CGS_ASSERT_AT(luQueueID < static_cast<u32>(KI_CUSTOM_QUEUE_COUNT),
+                      "luQueueID < (uint32_t)E_NUM_CUSTOM_QUEUE_TYPES",
+                      "..\\..\\..\\GameSource\\Physics/BrnPhysicsModuleIO.h", 596);
+
+        if (maCustomEventQueues[luQueueID].GetLength() >= 2048 && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "PHYSICS WARNING: Run out of space in contact queue "
+                                       << luQueueID << "\n";
+        }
+        maCustomEventQueues[luQueueID].AddEventSafe(lrEvent);
+    }
 }
 }

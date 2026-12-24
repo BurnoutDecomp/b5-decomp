@@ -119,6 +119,11 @@ namespace Vehicle
         // ------------------------------------------------------------------------------------
         void RecordCrashContact(const CgsSceneManager::SceneManagerIO::PotentialContact* lpPotentialContact);
 
+        // DWARF BrnVehicleManagerDebugComponent.cpp:890 / :912. ARTIST has no copy of either: CalculateSlamData
+        // (0x825C782C..0x825C784C) and CalculateShuntData (0x825C7B90..0x825C7BA4) inline them.
+        void RecordSlam(EImpactSituation leImpactSituation, s32 liSlamNumber, f32 lfDuration, f32 lfBaseDuration, f32 lfMassFactor);
+        void RecordShunt(EImpactSituation leImpactSituation, f32 lfMagnitude, f32 lfClosingSpeed);
+
         // read access to the two contact-classification render
         // gates ValidateRaceCarWorldContact checks (the console reads the component's bytes
         // +597/+598 directly from inside the VehicleManager method; the host goes through these

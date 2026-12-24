@@ -10,7 +10,7 @@
 //   `*a1 % 16` must be 0 ("Spheres not aligned to 16 bytes" /
 //    "Spheres A/B not aligned to 16 bytes").
 //
-//   +0x00  u8*  base pointer (16-byte-aligned packed sphere array, alignment-checked)
+//   +0x00  Sphere*  base pointer (16-byte-aligned packed sphere array, alignment-checked)
 //   +0x04  s32  sphere count
 //
 // The per-sphere element layout is not attested by these copy/validate paths, so only
@@ -18,13 +18,15 @@
 
 #include "types.hpp"
 
+namespace CgsGeometric { struct Sphere; }
+
 namespace CgsSceneManager
 {
 namespace CgsCollision
 {
     struct SphereList
     {
-        u8* mpSpheres;     // +0x00  16-byte-aligned packed sphere array (alignment-checked)
+        CgsGeometric::Sphere* mpSpheres;  // DWARF CgsSphereList.h:48 mpaSpheres; +0x00  16-byte-aligned packed sphere array (alignment-checked)
         s32 miNumSpheres;  // +0x04  number of spheres
     };
 }

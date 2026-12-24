@@ -31,77 +31,67 @@ namespace BrnPhysics
 namespace Vehicle
 {
     void VehicleManager::HandleCrashPredictionForRaceCarAndWorld(
-        f32 lfTimestep,
-        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpContactInterface,
-        const VehicleInputInterface* lpVehicleInputInterface,
+        f32 lfSimTimerTimeStep,
+        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpPotentialContactInterface,
+        const VehicleInputInterface* lpInputInterface,
         BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutputInterface,   // fork retired 2026-09-02, see BrnVehicleManager.h
         BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
-        VehicleManagerOutputInterface* lpManagerOutputInterface,
+        VehicleManagerOutputInterface* lpVehicleManagerOutputInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
     {
         typedef CgsSceneManager::SceneManagerIO::PotentialContact PotentialContact;
 
-        // v8 = lpContactInterface + 983152 -> the validated race-car-vs-world contact sub-queue.
-        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue& lQueue =
-            lpContactInterface->GetRaceCarWithWorldQueueValidated();
+        // v8 = lpPotentialContactInterface + 983152 -> the validated race-car-vs-world contact sub-queue.
+        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpRaceCarWorldContacts =   // :9569
+            &lpPotentialContactInterface->GetRaceCarWithWorldQueueValidated();
 
-        // a4 + 128016 -> the triangle-cache interface forwarded to every dispatched contact.
-        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriangleCache =
-            lpVehicleInputInterface->GetTriangleCacheInterface();
+        PotentialContactOrderer lOrderer;                                                                        // :9564
+        lOrderer.Construct();
 
-        PotentialContactOrderer lOrderer;
-        lOrderer.Construct();   // v47 = 0
-
-        if (lQueue.GetLength() > 0)
+        if (lpRaceCarWorldContacts->GetLength() > 0)                                                             // :9572
         {
-            // The current group id: the volume-A entity word of the first queued contact.
-            u32 luCurrentGroup =
-                static_cast<u32>(lQueue.GetEvent(0).muVolumeInstanceIdA.muId >> 32);
+            // The contacts come grouped by car: order and dispatch each group when the car changes.
+            CgsSceneManager::EntityId lLastCarId = lpRaceCarWorldContacts->GetEvent(0).muVolumeInstanceIdA.GetEntityId();   // :9576
 
-            for (s32 liIndex = 0; liIndex < lQueue.GetLength(); ++liIndex)
+            for (s32 liEvent = 0; liEvent < lpRaceCarWorldContacts->GetLength(); ++liEvent)                      // :9578
             {
-                const PotentialContact& lContact = lQueue.GetEvent(liIndex);
-                const u32 luGroup =
-                    static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 32);
+                const PotentialContact& lContact = lpRaceCarWorldContacts->GetEvent(liEvent);                    // :9580
 
-                if (luGroup != luCurrentGroup)
+                if (lContact.muVolumeInstanceIdA.GetEntityId() != lLastCarId)                                    // :9581
                 {
-                    // Finished a group -- order it, then dispatch every surviving contact.
-                    const s32 liValid = lOrderer.SortContacts();
-                    for (s32 liDispatch = 0; liDispatch < liValid; ++liDispatch)
+                    s32 liNumContacts = lOrderer.SortContacts();                                                 // :9584
+                    for (s32 liContactLoop = 0; liContactLoop < liNumContacts; ++liContactLoop)                  // :9586
                     {
-                        const PotentialContact* lpOrdered = lOrderer.GetContact(liDispatch);
-                        HandleRaceCarWorldPotentialContact(
-                            *lpOrdered,
+                        const PotentialContact* lpContact = lOrderer.GetContact(liContactLoop);                  // :9588
+                        HandleRaceCarWorldPotentialContact(                                                      // :9599
+                            *lpContact,
                             lpRequestOutputInterface,
                             lpVehicleOutputInterface,
-                            lpManagerOutputInterface,
+                            lpVehicleManagerOutputInterface,
                             lpDeformationInterface,
-                            lpTriangleCache,
-                            lfTimestep);
+                            lpInputInterface->GetTriangleCacheInterface(),
+                            lfSimTimerTimeStep);
                     }
 
-                    luCurrentGroup = luGroup;
-                    lOrderer.Construct();   // v47 = 0
+                    lLastCarId = lContact.muVolumeInstanceIdA.GetEntityId();
+                    lOrderer.Construct();
                 }
 
-                const VecFloat lvfImpactTime = PredictCarWorldContactTime(lContact);
-                lOrderer.AddContact(&lContact, lvfImpactTime.GetFloat());
+                lOrderer.AddContact(&lContact, PredictCarWorldContactTime(lContact).GetFloat());                 // :9608
             }
 
-            // Dispatch the final group.
-            const s32 liValid = lOrderer.SortContacts();
-            for (s32 liDispatch = 0; liDispatch < liValid; ++liDispatch)
+            s32 liNumContacts = lOrderer.SortContacts();                                                         // :9612
+            for (s32 liContactLoop = 0; liContactLoop < liNumContacts; ++liContactLoop)                          // :9614
             {
-                const PotentialContact* lpOrdered = lOrderer.GetContact(liDispatch);
-                HandleRaceCarWorldPotentialContact(
-                    *lpOrdered,
+                const PotentialContact* lpContact = lOrderer.GetContact(liContactLoop);                          // :9616
+                HandleRaceCarWorldPotentialContact(                                                              // :9626
+                    *lpContact,
                     lpRequestOutputInterface,
                     lpVehicleOutputInterface,
-                    lpManagerOutputInterface,
+                    lpVehicleManagerOutputInterface,
                     lpDeformationInterface,
-                    lpTriangleCache,
-                    lfTimestep);
+                    lpInputInterface->GetTriangleCacheInterface(),
+                    lfSimTimerTimeStep);
             }
         }
     }

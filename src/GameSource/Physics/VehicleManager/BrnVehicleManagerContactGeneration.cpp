@@ -33,8 +33,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h" // DeformableObject (GetVehiclePhysics)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"              // VehiclePhysics (IsFrozen through the ExternallySimulatedBody base)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"     // SimpleVehiclePhysics (DoCarCar's GetVehiclePhysics receiver)
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"              // RaceCarPhysics ([kerb-car] probe reads)
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"                       // Wheel::RoadContact ([kerb-car] probe reads)
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"              // RaceCarPhysics
 #include "rw/math/vpu/vector3_operation.h"                                                // Magnitude / operator- (DoCarCar's relative-speed padding)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                                // gpDebugPrint / gxMessageFilterFlags
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"                 // Start/StopMonitor (DoRaceCarWorldContactValidation's own monitor)
@@ -42,12 +41,13 @@
 #include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"              // PotentialContactInterface::AddEvent(u32, ...) + the queue accessors
 #include "SDKs/EATech/eajobs/job.h"                                                       // EA::Jobs::Job::WaitOn (EndVehicleContactGeneration)
 
-#include <cstdlib>                                                                        // getenv -- the [cvalid] probe's opt-in latch
 #define CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManagerContactGeneration.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
 {
+    const s32 liMaxNumPrimPairTests = 300;   // DWARF BrnVehicleManagerContactGeneration.cpp:46
+
     namespace
     {
         inline CgsSceneManager::EntityId MakeEntityId(u32 luValue)
@@ -55,34 +55,6 @@ namespace Vehicle
             CgsSceneManager::EntityId lId = luValue;
             return lId;
         }
-#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
-#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
-#define CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\contactgenerator\\CgsCollisionResultList.h"
-#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
-        // Owner byte / 14-bit entity index of a packed entity word (the standard
-        // CgsEntityId geometry the asm decodes everywhere in this body).
-        inline u32 GetWordOwner(u32 luEntityWord) { return luEntityWord >> 24; }
-        inline u32 GetWordIndex(u32 luEntityWord) { return (luEntityWord >> 10) & 0x3FFFu; }
-
-        // Pair-list builder capacities baked into the driver (`li 600` at the five Prepare
-        // calls; `cmplwi 0x12C` at the two overflow gates).
-        const u16 KU16_PAIR_BUILDER_CAPACITY  = 600;
-        const u16 KU16_MAX_PAIR_TESTS         = 300;   // 0x12C
-
-        // The stream-producer command capacity (`li 100` at the three Create* calls) and the
-        // CollidePrimitivePairList arguments (`li 200 ; li 11 ; li 0`).
-        //
-        // THE LAST TWO ARE USER TAGS, NOT A FLAG WORD. CollidePrimitivePairList's third and fourth
-        // parameters are `luUserTagA` (u32) and `lu16UserTagB` (u16) -- the DWARF's own names --
-        // and it passes them STRAIGHT THROUGH to PrepareNewPrimitiveTestResultsList, which stores
-        // them into the CollisionResultList header as the caller's tags. Nothing in the tree reads
-        // either as a bit field. tagA == 11 is how the harvest tells this caller's result lists
-        // apart from StartPartContactGeneration's (which passes 3 / 4 / 2).
-        const s32 KI_STREAM_MAX_COMMANDS      = 100;
-        const u16 KU16_COLLIDE_MAX_RESULTS    = 200;
-        const u32 KU_COLLIDE_USER_TAG_A       = 11;    // luUserTagA -- the baked `li r5, 11`
-        const u16 KU16_COLLIDE_USER_TAG_B     = 0;     // lu16UserTagB -- the baked `li r6, 0`
-
         // ---- StartPartContactGeneration's own literals (2026-08-27, detach-3 wave) ----------------
         // Its three CollidePrimitivePairList calls bake `li r5, 0x64` (100 results), `li r7, 0`
         // (tag B) and tag A 3 / 4 / 2 in that order (0x8262C280 / 0x8262C2C8 / 0x8262C310); its
@@ -99,68 +71,6 @@ namespace Vehicle
         const u32 KU_ENTITY_WORD_RACECAR_DEFORMABLE_PART = 0x06000000u;
         const u32 KU_ENTITY_WORD_DETACHED_WHEEL          = 0x09000000u;
         const u32 KU_ENTITY_WORD_RACECAR                 = 0x01000000u;
-
-        // EndPartContactGeneration's queue-id bound (`cmplwi r26, 0xE` @0x8261B820) --
-        // PotentialContactInterface::E_NUM_CUSTOM_QUEUE_TYPES.
-        const u32 KU_NUM_CUSTOM_CONTACT_QUEUES  = 14;
-
-        // DoRaceCarWorldContactGeneration's two contact-padding floats, image-read (x360rd):
-        // flt_82001D9C == 2.0f rides the in-place sphere pass, flt_82001DA0 == 0.5f the swept
-        // (continuous) pass. Both go to the poster's f1 and land in StreamCommand::mfPadding.
-        const f32 KF_SPHERE_TRIANGLE_CONTACT_PADDING       = 2.0f;   // flt_82001D9C
-        const f32 KF_SWEPT_SPHERE_TRIANGLE_CONTACT_PADDING = 0.5f;   // flt_82001DA0
-
-        // DoCarCarContactGeneration's constants. The float is the SAME rodata word flt_82001DA0 (0.5f) the swept padding above reads --
-        // one literal in the image, several roles, so each role gets its own name rather than one
-        // name that would be a lie at the other sites. (The gated simple-traffic arm reads the
-        // same word a third time, as AddPrimitivePair's f1; no constant is minted for it until
-        // that arm lands, so nothing here is a promise the code does not keep.)
-        const f32 KF_MIN_CARCAR_CONTACT_PADDING  = 0.5f;   // flt_82001DA0 (the fsel floor)
-
-        // DeformableObject::GetWorldSpaceSpheres returns GetNumSensors(), which is the deformation
-        // spec's sensor count PLUS FOUR APPENDED WHEEL SPHERES (BrnDeformableObject.h:308-313).
-        // Car-vs-car drops those four (`addi r7, r29, -4` twice, 0x8261BCF4 / 0x8261BD34): wheels
-        // collide through mDetachedWheelPrimPairBuilder, not through the body-shell sphere test.
-        const s32 KI_NUM_APPENDED_WHEEL_SPHERES  = 4;
-
-        // The sphere-sphere command's UserTagB (`li r9, 0` @0x8261BCF8). The world path passes 1
-        // -- AddContactResultsToQueue reads UserTagB to choose WHICH side's normal to negate, so
-        // the 0 here is load-bearing, not padding: it selects mPrimitive1Normal (the B-car side).
-        const u16 KU16_CARCAR_USER_TAG_B         = 0;
-
-        // ContactGenList::AddEntry's two per-side volume-instance base offsets (`li r7, 1 ;
-        // li r6, 1` @0x8261BDB0). The harvest adds them to each record's primitive index when it
-        // rebuilds the contact's VolumeInstanceIds.
-        const u8 KU8_CARCAR_VOL_INST_OFFSET      = 1;
-
-        // DoCarCarContactGeneration's SIMPLE arm padding --
-        // flt_82001DA0 a third time (`lfs f1` @0x8261BF10), its own name per the note above.
-        const f32 KF_SIMPLE_TRAFFIC_CONTACT_PADDING = 0.5f;
-
-        // DoTrafficCarWorldContactGeneration @0x8261BF28 constants, read off its asm.
-        const s32 KI_TRAFFIC_TRIANGLE_CACHE_BASE     = 8;    // `addi r30, r18, 8` -- cars hold 0..7
-        const s32 KI_MAX_TRAFFIC_SPHERE_WORLD_TESTS  = 21;   // `cmpwi cr6, r10, 0x15`
-        const u16 KU16_TRAFFIC_BOX_MAX_RESULTS       = 100;  // `li r6, 0x64`
-        const u32 KU_TRAFFIC_BOX_WORLD_QUEUE         = 10;   // `li r7, 0xA` == maCustomEventQueues[10]
-        const u16 KU16_TRAFFIC_BOX_USER_TAG_B        = 0;    // `li r8, 0`
-        const f32 KF_TRAFFIC_BOX_CONTACT_PADDING     = 0.0f; // flt_82001CC0
-        const f32 KF_TRAFFIC_SWEPT_CONTACT_PADDING   = 0.0f; // the same rodata word, the swept arm's padding
-
-        // BRN_SWEPT_DIAG witness caps: every batch among the first few, then only batches with
-        // results, never more than the line cap in total.
-        const s32 KI_SWEPT_DIAG_FIRST_BATCHES        = 4;
-        const s32 KI_SWEPT_DIAG_MAX_LINES            = 32;
-
-        // DoTrafficWorldContactOrdering @0x825C8F18 owner tags.
-        const u32 KU_OWNER_WORLD                     = 0;    // BrnWorld::E_ENTITYTYPE_WORLD
-        const u32 KU_OWNER_TRAFFIC_VEHICLE           = 2;    // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
-
-        // ---- EndVehicleContactGeneration's HIDE_ONLINE unhide tail -------------------------------
-        // The race-car slot count the unhide tail's inner partner walk covers; it is the width of
-        // mHiddenRaceCars / maeRaceCarTypes / mauNetworkCarHiddenFramesRemaining and the row stride
-        // of the 8x8 mOverlappingRaceCars matrix that Start fills.
-        const s32 KI_NUM_RACE_CAR_SLOTS = 8;
-
     }
 
     // The unhide OBB re-test does NOT use each car's true half extents: it grows them by this
@@ -171,16 +81,6 @@ namespace Vehicle
     // DWARF BrnVehicleManagerContactGeneration.cpp:59 `const VecFloat KVF_BOX_SIZE_MODIFIER`: _cinit 0x82CD1694, thunk
     // 0x82C5BCA0 (lfs flt_82005448 == 1.05f, vspltw, stvx128 -> 0x82FB9C40); read by EndVehicleContactGeneration 0x8261AC38.
     const VecFloat KVF_BOX_SIZE_MODIFIER(1.05f);
-
-    namespace
-    {
-        // The whole-register multiply the box build performs on the half extents (all four lanes;
-        // Box::Set consumes only xyz, the w lane rides along).
-        inline Vector3 ScaleHalfExtentForUnhideTest(Vector3 lHalfExtent)
-        {
-            return lHalfExtent * KVF_BOX_SIZE_MODIFIER;
-        }
-    }
 
     // ==========================================================================================
     // StartVehicleContactGeneration @ 0x8262AEE8   (PS3 DecFIGS 0x78A754 -- signature authority)
@@ -213,301 +113,309 @@ namespace Vehicle
     //      land in the mp*StreamJob members).
     // ==========================================================================================
     void VehicleManager::StartVehicleContactGeneration(
-        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriangleCacheInterface,
+        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriCache,
         const CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::OutOverlapPair, 128>* lpOverlapPairs,
         f32 lfTimeStep,
-        BrnPhysics::Deformation::DeformationManager* lpDeformationManager,
-        CgsModule::IOBufferStack* lpIOBufferStack,
-        CgsMemory::LinearMalloc* lpLinearMalloc,
-        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* /*lpPotentialContactInterface*/ )
+        BrnPhysics::Deformation::DeformationManager* lpDefMan,
+        CgsModule::IOBufferStack* lpInputStack,
+        CgsMemory::LinearMalloc* lpMalloc,
+        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* /*lpPotentialContactsInterface*/ )
     {
         typedef CgsSceneManager::SceneManagerIO::OutOverlapPair OutOverlapPair;
 
         // ---- (1) the five pair-list builders, console call order --------------------------------
-        mDetachedWheelPrimPairBuilder.Prepare(lpLinearMalloc, KU16_PAIR_BUILDER_CAPACITY);      // +172488
-        mDetachedPartPrimPairBuilder.Prepare(lpLinearMalloc, KU16_PAIR_BUILDER_CAPACITY);       // +172476
-        mHingedPartVsVehiclePairBuilder.Prepare(lpLinearMalloc, KU16_PAIR_BUILDER_CAPACITY);    // +172500
-        mTrafficSimpleTrafficPrimPairBuilder.Prepare(lpLinearMalloc, KU16_PAIR_BUILDER_CAPACITY); // +172552
-        mRaceCarSimpleTrafficPrimPairBuilder.Prepare(lpLinearMalloc, KU16_PAIR_BUILDER_CAPACITY); // +172564
+        mDetachedWheelPrimPairBuilder.Prepare(lpMalloc, 600);      // :71, +172488
+        mDetachedPartPrimPairBuilder.Prepare(lpMalloc, 600);       // :72, +172476
+        mHingedPartVsVehiclePairBuilder.Prepare(lpMalloc, 600);    // :73, +172500
+        mTrafficSimpleTrafficPrimPairBuilder.Prepare(lpMalloc, 600); // :75, +172552
+        mRaceCarSimpleTrafficPrimPairBuilder.Prepare(lpMalloc, 600); // :76, +172564
 
         // ---- (2) the two IO buffers + the generator arena + the cleared state -------------------
-        lpIOBufferStack->CreateIOBuffer(&mpContactGenList, "Contact Gen List");
+        lpInputStack->CreateIOBuffer(&mpContactGenList, "Contact Gen List");                 // :78
         CGS_ASSERT_AT(mpContactGenList != 0, "mpContactGenList", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 79);                            // :79
-        // (the CreateIOBuffer<T> template itself runs T::Construct, exactly as the console does
-        //  -- @0x82614CB0; the former hand call here would have run it twice.)
+        // CreateIOBuffer already ran it; ARTIST runs it again here (0x8262AFFC..0x8262B030 stw 0, 0xC08 / stb 1, 0).
+        mpContactGenList->Construct();                                                          // :80
+        miFirstPartContactGenEntry = 0;                                                         // :81, +172516
 
-        miFirstPartContactGenEntry = 0;                                                         // +172516
+        lpInputStack->CreateIOBuffer(&mpContactGenerator, "Contact Generator");              // :84
+        mpContactGenerator->Prepare();                                                          // :86
 
-        lpIOBufferStack->CreateIOBuffer(&mpContactGenerator, "Contact Generator");
-        mpContactGenerator->Prepare();          // the inlined arena feed (see the header banner)
+        mOverlappingRaceCars.Construct();                                                       // :89, +172544
+        mOverlappingRaceCars.UnSetAll();                                                        // a second store (0x8262B06C)
+        miNumTrafficSphereWorldTests = 0;                                                       // :93, +172580
 
-        mOverlappingRaceCars.UnSetAll();                                                        // +172544 `std 0`
-        miNumTrafficSphereWorldTests = 0;                                                       // +172580
-
-        mpSphereSphereStreamProducer =
-            mpContactGenerator->CreateCollideSphereListWithSphereListStream(KI_STREAM_MAX_COMMANDS); // +172520
+        mpSphereSphereStreamProducer =                                                          // :96, +172520
+            mpContactGenerator->CreateCollideSphereListWithSphereListStream(100);
 
         // ---- (3) the overlap-pair walk ----------------------------------------------------------
-        for (s32 liPair = 0; liPair < lpOverlapPairs->GetLength(); ++liPair)
+        for (s32 liPairLoop = 0; liPairLoop < lpOverlapPairs->GetLength(); ++liPairLoop)        // :101
         {
-            const OutOverlapPair& lrPair = lpOverlapPairs->GetEvent(liPair);
+            const OutOverlapPair& lPair = lpOverlapPairs->GetEvent(liPairLoop);                 // :103
 
-            const u64 luIdA64  = lrPair.muVolumeInstanceIdA.muId;
-            const u64 luIdB64  = lrPair.muVolumeInstanceIdB.muId;
-            const u32 luWordA  = static_cast<u32>(luIdA64 >> 32);
-            const u32 luWordB  = static_cast<u32>(luIdB64 >> 32);
-            const u32 luOwnerA = GetWordOwner(luWordA);
-            const u32 luOwnerB = GetWordOwner(luWordB);
-
-            const bool lbAIsCar = (luOwnerA == 1u || luOwnerA == 2u);
-            const bool lbBIsCar = (luOwnerB == 1u || luOwnerB == 2u);
-
-            if (lbAIsCar && lbBIsCar)
+            if ((lPair.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR           // :105
+                 || lPair.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
+                && (lPair.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR
+                    || lPair.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
             {
-                // ---- car vs car -----------------------------------------------------------------
-                u32 luPhysA      = luWordA;
-                u32 luPhysB      = luWordB;
-                u64 luQwA        = luIdA64;   // the ORIGINAL (global) ids ride to DoCarCar
-                u64 luQwB        = luIdB64;
-                u16 lu16QueueIdx = 7;         // racecar-racecar unless rewritten below
+                // ---- car vs car: the ORIGINAL (global) ids ride to DoCarCarContactGeneration beside the physics ids.
+                CgsSceneManager::VolumeInstanceId lVolumeInstanceIDA = lPair.muVolumeInstanceIdA;         // :110
+                CgsSceneManager::VolumeInstanceId lVolumeInstanceIDB = lPair.muVolumeInstanceIdB;         // :111
+                CgsSceneManager::EntityId lCarAPhysicsId = lPair.muVolumeInstanceIdA.GetEntityId();       // :112
+                CgsSceneManager::EntityId lCarBPhysicsId = lPair.muVolumeInstanceIdB.GetEntityId();       // :113
+                u16 luQueueId = 7;                                                                        // :116
 
-                // Traffic A: global -> physical (127 == unmapped, skip the pair).
-                if (luOwnerA == 2u)
+                if (lCarAPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)                  // :119
                 {
-                    const u32 luIndex = GetWordIndex(luWordA);
-                    CGS_ASSERT_AT(luIndex < 600u,
-                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 944);  // BrnPhysicalTrafficManager.h:944
-                    const u8 lu8Physical =
-                        mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luIndex];
-                    if (lu8Physical == 127u)
+                    if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lCarAPhysicsId, &lCarAPhysicsId))
                     {
                         continue;
                     }
-                    luPhysA = (static_cast<u32>(lu8Physical) << 10) | 0x02000000u;
+                    luQueueId = 0;
                 }
 
-                // Traffic B: same rewrite.
-                if (luOwnerB == 2u)
+                if (lCarBPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)                  // :131
                 {
-                    const u32 luIndex = GetWordIndex(luWordB);
-                    CGS_ASSERT_AT(luIndex < 600u,
-                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 944);  // :944
-                    const u8 lu8Physical =
-                        mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luIndex];
-                    if (lu8Physical == 127u)
+                    if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lCarBPhysicsId, &lCarBPhysicsId))
                     {
                         continue;
                     }
-                    luPhysB = (static_cast<u32>(lu8Physical) << 10) | 0x02000000u;
 
-                    // Both traffic: skip pairs on the SAME unbroken articulated train (cab +
-                    // trailer share a joint index; the X360 reads the vehicles' miJointIndex
-                    // @+44 directly -- the PS3 keeps GetArticulatedJointIndex out-of-line).
-                    if (GetWordOwner(luPhysA) == 2u)
+                    // Both traffic: skip a pair on the same unbroken articulated train (cab + trailer).
+                    if (lCarAPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)              // :139
                     {
-                        const PhysicalTrafficVehicle* lpVehicleA =
-                            mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(GetWordIndex(luPhysA)));
-                        const PhysicalTrafficVehicle* lpVehicleB =
-                            mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(GetWordIndex(luPhysB)));
-                        if (lpVehicleA->HasNonBrokenJoint() && lpVehicleB->HasNonBrokenJoint()
-                            && lpVehicleA->miJointIndex == lpVehicleB->miJointIndex)
+                        u16 lu16TrafficIndexA = lCarAPhysicsId.GetEntityIndex();                          // :141
+                        u16 lu16TrafficIndexB = lCarBPhysicsId.GetEntityIndex();                          // :142
+                        const PhysicalTrafficVehicle* lpTrafficA =
+                            mPhysicalTrafficManager.GetTrafficVehicle(lu16TrafficIndexA);                 // :145
+                        const PhysicalTrafficVehicle* lpTrafficB =
+                            mPhysicalTrafficManager.GetTrafficVehicle(lu16TrafficIndexB);                 // :146
+                        if (lpTrafficA->HasNonBrokenJoint() && lpTrafficB->HasNonBrokenJoint()
+                            && lpTrafficA->GetArticulatedJointIndex() == lpTrafficB->GetArticulatedJointIndex())
                         {
                             continue;
                         }
-                        lu16QueueIdx = 13;   // traffic-traffic -> custom queue [13]
                     }
+                    luQueueId = 13;   // traffic-traffic -> custom queue [13]
                 }
 
-                // Canonicalise: the race car is side A (swap the physical AND global ids).
-                if (GetWordOwner(luPhysB) == 1u)
+                // Canonicalise: the race car is side A.
+                if (lCarBPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)                          // :161
                 {
-                    const u32 luSwap = luPhysA; luPhysA = luPhysB; luPhysB = luSwap;
-                    const u64 luSwap64 = luQwA; luQwA = luQwB; luQwB = luSwap64;
+                    CgsSceneManager::EntityId lTempId = lCarAPhysicsId;
+                    lCarAPhysicsId = lCarBPhysicsId;
+                    lCarBPhysicsId = lTempId;
+                    lVolumeInstanceIDA = lPair.muVolumeInstanceIdB;
+                    lVolumeInstanceIDB = lPair.muVolumeInstanceIdA;
                 }
-                if (GetWordOwner(luPhysA) == 1u && GetWordOwner(luPhysB) == 2u)
-                {
-                    lu16QueueIdx = 8;    // racecar-traffic -> custom queue [8]
-                }
-                CGS_ASSERT_AT(!(GetWordOwner(luPhysA) == 2u && GetWordOwner(luPhysB) == 1u),
+
+                CGS_ASSERT_AT(!(lCarAPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE &&
+                                lCarBPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR),
                            "!( lCarAPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && "
                            "lCarBPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR )", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 174);     // :174
 
-                // Both RACE CARS (per the ORIGINAL record ids): mark the symmetric overlap bits,
-                // then skip type-2/type-2 and hidden cars.
-                if (luOwnerA == 1u && luOwnerB == 1u)
+                if (lCarAPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR &&                        // :177
+                    lCarBPhysicsId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
                 {
-                    const u32 luIndexA = GetWordIndex(luWordA);
-                    const u32 luIndexB = GetWordIndex(luWordB);
+                    luQueueId = 8;    // racecar-traffic -> custom queue [8]
+                }
 
-                    // BitArray<64>::SetBit carries its own bounds tripwire (CgsBitArray.h:222).
-                    mOverlappingRaceCars.SetBit(static_cast<s32>(8u * luIndexA + luIndexB));
-                    mOverlappingRaceCars.SetBit(static_cast<s32>(8u * luIndexB + luIndexA));
+                // Two race cars: mark the symmetric overlap bits, then skip type-2/type-2 and hidden cars.
+                if (lPair.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR &&     // :184
+                    lPair.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+                {
+                    EActiveRaceCarIndex leRaceCarA =
+                        static_cast<EActiveRaceCarIndex>(lPair.muVolumeInstanceIdA.GetEntityIDEntityIndex());   // :188
+                    EActiveRaceCarIndex leRaceCarB =
+                        static_cast<EActiveRaceCarIndex>(lPair.muVolumeInstanceIdB.GetEntityIDEntityIndex());   // :189
 
-                    if (maeRaceCarTypes[luIndexA] == 2 && maeRaceCarTypes[luIndexB] == 2)
+                    mOverlappingRaceCars.SetBit(leRaceCarA * 8 + leRaceCarB);                             // :192
+                    mOverlappingRaceCars.SetBit(lPair.muVolumeInstanceIdB.GetEntityIDEntityIndex() * 8    // :193
+                                                + lPair.muVolumeInstanceIdA.GetEntityIDEntityIndex());
+
+                    if (maeRaceCarTypes[lPair.muVolumeInstanceIdA.GetEntityIDEntityIndex()] == 2          // :195
+                        && maeRaceCarTypes[lPair.muVolumeInstanceIdB.GetEntityIDEntityIndex()] == 2)
                     {
                         continue;
                     }
-                    if (IsRaceCarHidden(static_cast<s32>(luIndexA))
-                        || IsRaceCarHidden(static_cast<s32>(luIndexB)))
+                    if (IsRaceCarHidden(leRaceCarA) || IsRaceCarHidden(leRaceCarB))
                     {
                         continue;
                     }
                 }
 
-                DoCarCarContactGeneration(CgsSceneManager::EntityId(static_cast<u32>(luQwA >> 32)),
-                                          CgsSceneManager::EntityId(static_cast<u32>(luQwB >> 32)),
-                                          CgsSceneManager::EntityId(luPhysA),
-                                          CgsSceneManager::EntityId(luPhysB),
-                                          lpDeformationManager,
+                DoCarCarContactGeneration(lVolumeInstanceIDA.GetEntityId(), lVolumeInstanceIDB.GetEntityId(),   // :217
+                                          lCarAPhysicsId, lCarBPhysicsId,
+                                          lpDefMan,
                                           mpContactGenList,
                                           mpContactGenerator,
                                           mpSphereSphereStreamProducer,
-                                          lu16QueueIdx,
+                                          luQueueId,
                                           lfTimeStep);
-                lpDeformationManager->AddHingedBodyPartPairs(MakeEntityId( luPhysA ), MakeEntityId( luPhysB ),
+                lpDefMan->AddHingedBodyPartPairs(lCarAPhysicsId, lCarBPhysicsId,              // :219
                                                              &mHingedPartVsVehiclePairBuilder);
-                continue;
             }
-
-            // ---- deformation part / detached wheel vs car ---------------------------------------
-            const bool lbAIsPart  = (luOwnerA == 6u || luOwnerA == 7u);
-            const bool lbBIsPart  = (luOwnerB == 6u || luOwnerB == 7u);
-            const bool lbAIsWheel = (luOwnerA == 9u || luOwnerA == 10u);
-            const bool lbBIsWheel = (luOwnerB == 9u || luOwnerB == 10u);
-
-            if ((lbAIsPart && lbBIsCar) || (lbBIsPart && lbAIsCar))
+            else
             {
-                if (mDetachedPartPrimPairBuilder.GetNumTests() >= KU16_MAX_PAIR_TESTS)
-                {
-                    CGS_FAIL_AT("Too many part Vs. Car contact tests\n", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 281);                  // :281
-                    continue;
-                }
+                // ---- deformation part / detached wheel vs car -----------------------------------
+                bool lbAIsPart = lPair.muVolumeInstanceIdA.GetEntityIDOwner() == 6u                       // :224
+                    || lPair.muVolumeInstanceIdA.GetEntityIDOwner() == 7u;
+                bool lbBIsPart = lPair.muVolumeInstanceIdB.GetEntityIDOwner() == 6u                       // :227
+                    || lPair.muVolumeInstanceIdB.GetEntityIDOwner() == 7u;
+                bool lbAIsCar = lPair.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR   // :230
+                    || lPair.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE;
+                bool lbBIsCar = lPair.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR   // :233
+                    || lPair.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE;
+                bool lbAIsWheel = lPair.muVolumeInstanceIdA.GetEntityIDOwner() == 9u                      // :236
+                    || lPair.muVolumeInstanceIdA.GetEntityIDOwner() == 10u;
+                bool lbBIsWheel = lPair.muVolumeInstanceIdB.GetEntityIDOwner() == 9u                      // :239
+                    || lPair.muVolumeInstanceIdB.GetEntityIDOwner() == 10u;
 
-                // The CAR side's entity word (traffic rewritten global -> physical, unmapped ==
-                // skip); the OTHER side's FULL volume-instance id rides to the builder.
-                const bool lbCarIsA   = lbAIsCar;
-                u32        luCarWord  = lbCarIsA ? luWordA : luWordB;
-                if (GetWordOwner(luCarWord) == 2u)
+                if ((lbAIsPart && lbBIsCar) || (lbBIsPart && lbAIsCar))                                   // :242
                 {
-                    const u32 luIndex = GetWordIndex(luCarWord);
-                    CGS_ASSERT_AT(luIndex < 600u,
-                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 944);  // :944
-                    const u8 lu8Physical =
-                        mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luIndex];
-                    if (lu8Physical == 127u)
+                    if (mDetachedPartPrimPairBuilder.GetNumTests() < liMaxNumPrimPairTests)               // :245
                     {
-                        continue;
+                        // The car side's id goes in as its physics id (an unmapped traffic car is skipped), the
+                        // part side as its full volume-instance id.
+                        if (lbAIsCar)                                                                     // :247
+                        {
+                            CgsSceneManager::EntityId lPhysicsCarId = lPair.muVolumeInstanceIdA.GetEntityId();   // :249
+                            if (lPhysicsCarId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)       // :250
+                            {
+                                if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lPhysicsCarId, &lPhysicsCarId))
+                                {
+                                    continue;
+                                }
+                            }
+                            lpDefMan->AddRaceCarBodyPartPair(lPhysicsCarId, lPair.muVolumeInstanceIdB,   // :260
+                                                                         &mDetachedPartPrimPairBuilder);
+                        }
+                        else
+                        {
+                            CgsSceneManager::EntityId lPhysicsCarId = lPair.muVolumeInstanceIdB.GetEntityId();   // :264
+                            if (lPhysicsCarId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)       // :265
+                            {
+                                if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lPhysicsCarId, &lPhysicsCarId))
+                                {
+                                    continue;
+                                }
+                            }
+                            lpDefMan->AddRaceCarBodyPartPair(lPhysicsCarId, lPair.muVolumeInstanceIdA,   // :276
+                                                                         &mDetachedPartPrimPairBuilder);
+                        }
                     }
-                    luCarWord = (static_cast<u32>(lu8Physical) << 10) | 0x02000000u;
-                }
-
-                lpDeformationManager->AddRaceCarBodyPartPair(
-                    MakeEntityId( luCarWord ),
-                    lbCarIsA ? lrPair.muVolumeInstanceIdB : lrPair.muVolumeInstanceIdA,
-                    &mDetachedPartPrimPairBuilder);
-            }
-            else if ((lbAIsWheel && lbBIsCar) || (lbBIsWheel && lbAIsCar))
-            {
-                if (mDetachedWheelPrimPairBuilder.GetNumTests() >= KU16_MAX_PAIR_TESTS)
-                {
-                    CGS_FAIL_AT("Too many wheel Vs. Car contact tests\n", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 325);                 // :325
-                    continue;
-                }
-
-                const bool lbCarIsA   = lbAIsCar;
-                u32        luCarWord  = lbCarIsA ? luWordA : luWordB;
-                if (GetWordOwner(luCarWord) == 2u)
-                {
-                    const u32 luIndex = GetWordIndex(luCarWord);
-                    CGS_ASSERT_AT(luIndex < 600u,
-                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 944);  // :944
-                    const u8 lu8Physical =
-                        mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luIndex];
-                    if (lu8Physical == 127u)
+                    else
                     {
-                        continue;
+                        CGS_FAIL_AT("Too many part Vs. Car contact tests\n", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 281);                  // :281
                     }
-                    luCarWord = (static_cast<u32>(lu8Physical) << 10) | 0x02000000u;
                 }
-
-                lpDeformationManager->AddRaceCarWheelPair(
-                    MakeEntityId( luCarWord ),
-                    lbCarIsA ? lrPair.muVolumeInstanceIdB : lrPair.muVolumeInstanceIdA,
-                    &mDetachedWheelPrimPairBuilder);
+                else if ((lbAIsWheel && lbBIsCar) || (lbBIsWheel && lbAIsCar))                            // :286
+                {
+                    if (mDetachedWheelPrimPairBuilder.GetNumTests() < liMaxNumPrimPairTests)              // :289
+                    {
+                        if (lbAIsCar)                                                                     // :291
+                        {
+                            CgsSceneManager::EntityId lPhysicsCarId = lPair.muVolumeInstanceIdA.GetEntityId();   // :293
+                            if (lPhysicsCarId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)       // :294
+                            {
+                                if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lPhysicsCarId, &lPhysicsCarId))
+                                {
+                                    continue;
+                                }
+                            }
+                            lpDefMan->AddRaceCarWheelPair(lPhysicsCarId, lPair.muVolumeInstanceIdB,   // :304
+                                                                      &mDetachedWheelPrimPairBuilder);
+                        }
+                        else
+                        {
+                            CgsSceneManager::EntityId lPhysicsCarId = lPair.muVolumeInstanceIdB.GetEntityId();   // :308
+                            if (lPhysicsCarId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)       // :309
+                            {
+                                if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lPhysicsCarId, &lPhysicsCarId))
+                                {
+                                    continue;
+                                }
+                            }
+                            lpDefMan->AddRaceCarWheelPair(lPhysicsCarId, lPair.muVolumeInstanceIdA,   // :320
+                                                                      &mDetachedWheelPrimPairBuilder);
+                        }
+                    }
+                    else
+                    {
+                        CGS_FAIL_AT("Too many wheel Vs. Car contact tests\n", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 325);                 // :325
+                    }
+                }
             }
-            // any other owner pairing: dropped, exactly as the console falls through
         }
 
         // ---- (4) the two simple-traffic pair lists + the triangle-cache streams -----------------
-        if (mTrafficSimpleTrafficPrimPairBuilder.GetNumTests() != 0)                             // +172558
+        if (mTrafficSimpleTrafficPrimPairBuilder.GetNumTests() != 0)                            // :336, +172558
         {
-            mpContactGenerator->CollidePrimitivePairList(&mTrafficSimpleTrafficPrimPairBuilder,
-                                                         KU16_COLLIDE_MAX_RESULTS, KU_COLLIDE_USER_TAG_A,
-                                                         KU16_COLLIDE_USER_TAG_B);
-            mpContactGenList->AddEntry(MakeEntityId( 0x02000000u ), MakeEntityId( 0x02000000u ), 0, 0);
+            mpContactGenerator->CollidePrimitivePairList(&mTrafficSimpleTrafficPrimPairBuilder, // :342
+                                                         200, 11,
+                                                         0);
+            CgsSceneManager::EntityId lTrafficFakeId;                                           // :345
+            lTrafficFakeId.Set(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, 0, 0);
+            mpContactGenList->AddEntry(lTrafficFakeId, lTrafficFakeId, 0, 0);                   // :352
         }
-        if (mRaceCarSimpleTrafficPrimPairBuilder.GetNumTests() != 0)                             // +172570
+        if (mRaceCarSimpleTrafficPrimPairBuilder.GetNumTests() != 0)                            // :356, +172570
         {
-            mpContactGenerator->CollidePrimitivePairList(&mRaceCarSimpleTrafficPrimPairBuilder,
-                                                         KU16_COLLIDE_MAX_RESULTS, KU_COLLIDE_USER_TAG_A,
-                                                         KU16_COLLIDE_USER_TAG_B);
-            mpContactGenList->AddEntry(MakeEntityId( 0x01000000u ), MakeEntityId( 0x02000000u ), 0, 0);
+            mpContactGenerator->CollidePrimitivePairList(&mRaceCarSimpleTrafficPrimPairBuilder, // :362
+                                                         200, 11,
+                                                         0);
+            CgsSceneManager::EntityId lRaceCarFakeId;                                           // :365
+            CgsSceneManager::EntityId lTrafficFakeId;                                           // :366
+            lRaceCarFakeId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, 0, 0);
+            lTrafficFakeId.Set(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, 0, 0);
+            mpContactGenList->AddEntry(lRaceCarFakeId, lTrafficFakeId, 0, 0);                   // :375
         }
 
-        mpSphereTriangleStreamProducer =
-            mpContactGenerator->CreateCollideSphereListWithTriangleListStream(KI_STREAM_MAX_COMMANDS);      // +172524
-        mpSweptSphereTriangleStreamProducer =
-            mpContactGenerator->CreateCollideSweptSphereListWithTriangleListStream(KI_STREAM_MAX_COMMANDS); // +172528
+        mpSphereTriangleStreamProducer =                                                        // :382, +172524
+            mpContactGenerator->CreateCollideSphereListWithTriangleListStream(100);
+        mpSweptSphereTriangleStreamProducer =                                                   // :383, +172528
+            mpContactGenerator->CreateCollideSweptSphereListWithTriangleListStream(100);
 
         // ---- the per-race-car world pass (skip frozen cars) -------------------------------------
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != -1;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        for (s32 liRaceCar = mUsedRaceCars.GetFirstNonZeroBit();                                // :385
+             liRaceCar >= 0;
+             liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
         {
-            // The inlined EntityId build's own bound tripwire (CgsEntityId.h:116).
-            CGS_ASSERT_AT(static_cast<u32>(liCar) < (1u << 14),
-                       "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);                    // CgsEntityId.h:116
-
-            const s32 liModelIndex = lpDeformationManager->FindModelIndexByEntityID(
-                MakeEntityId( (static_cast<u32>(liCar) << 10) | 0x01000000u ));
-
-            // Skip frozen cars: the asm reads the model's vehicle-physics frame flag @+112
-            // (mbFrozen through the ExternallySimulatedBody base).
-            if (lpDeformationManager->GetDeformableObject(liModelIndex)->GetVehiclePhysics()->IsFrozen())
+            CgsSceneManager::EntityId lCarId;                                                   // :390
+            lCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, liRaceCar, 0);                           // :391
+            if (!lpDefMan->IsFrozen(lCarId))                                        // :394
             {
-                continue;
+                DoRaceCarWorldContactGeneration(liRaceCar, lpDefMan, lpTriCache,
+                                                mpContactGenList, mpContactGenerator,
+                                                mpSphereTriangleStreamProducer,
+                                                mpSweptSphereTriangleStreamProducer,
+                                                5u);   // the baked queue selector (`li 5` stack arg)
             }
-
-            DoRaceCarWorldContactGeneration(liCar, lpDeformationManager, lpTriangleCacheInterface,
-                                            mpContactGenList, mpContactGenerator,
-                                            mpSphereTriangleStreamProducer,
-                                            mpSweptSphereTriangleStreamProducer,
-                                            5u);   // the baked queue selector (`li 5` stack arg)
         }
 
         // ---- the per-traffic world pass ---------------------------------------------------------
-        for (s32 liTraffic = mPhysicalTrafficManager.mUsedTrafficVehicles.GetFirstNonZeroBit();
-             liTraffic != -1;
-             liTraffic = mPhysicalTrafficManager.mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
+        const PhysicalTrafficManager::TotalPhysicalTrafficBitArray* lpUsedTrafficVehicles =     // :409
+            mPhysicalTrafficManager.GetUsedTrafficVehiclesArray();
+        for (s32 liTrafficCar = lpUsedTrafficVehicles->GetFirstNonZeroBit();                    // :412
+             liTrafficCar >= 0;
+             liTrafficCar = lpUsedTrafficVehicles->GetNextNonZeroBit(liTrafficCar))
         {
-            DoTrafficCarWorldContactGeneration(liTraffic, lpDeformationManager, lpTriangleCacheInterface,
+            DoTrafficCarWorldContactGeneration(liTrafficCar, lpDefMan, lpTriCache,   // :424
                                                mpContactGenList, mpContactGenerator,
                                                mpSphereTriangleStreamProducer,
                                                9u,   // the baked queue selector (`li 9`) == the bridge's traffic-world queue
-                                               lpLinearMalloc);
+                                               lpMalloc);
         }
 
         // ---- (5) begin the three producers, kick the three collide jobs -------------------------
-        mpSphereTriangleStreamProducer->Begin();        // the three inlined Begin bodies
-        mpSweptSphereTriangleStreamProducer->Begin();   // (see CgsSimpleDataStreamProducer_Begin.cpp)
-        mpSphereSphereStreamProducer->Begin();
+        mpSphereTriangleStreamProducer->Begin();                                                // :427
+        mpSweptSphereTriangleStreamProducer->Begin();                                           // :428
+        mpSphereSphereStreamProducer->Begin();                                                  // :429
 
-        mpSphereTriangleStreamJob =
-            mpContactGenerator->RunCollideSphereListWithTriangleListStream(mpSphereTriangleStreamProducer, 0);      // +172536
-        mpSweptSphereTriangleStreamJob =
-            mpContactGenerator->RunCollideSweptSphereListWithTriangleListStream(mpSweptSphereTriangleStreamProducer, 0); // +172540
-        mpSphereSphereStreamJob =
-            mpContactGenerator->RunCollideSphereListWithSphereListStream(mpSphereSphereStreamProducer);             // +172532
+        mpSphereTriangleStreamJob =                                                             // :436, +172536
+            mpContactGenerator->RunCollideSphereListWithTriangleListStream(mpSphereTriangleStreamProducer, 0);
+        mpSweptSphereTriangleStreamJob =                                                        // :437, +172540
+            mpContactGenerator->RunCollideSweptSphereListWithTriangleListStream(mpSweptSphereTriangleStreamProducer, 0);
+        mpSphereSphereStreamJob =                                                               // :438, +172532
+            mpContactGenerator->RunCollideSphereListWithSphereListStream(mpSphereSphereStreamProducer);
     }
 
     // ==============================================================================================
@@ -571,133 +479,107 @@ namespace Vehicle
     {
         typedef CgsSceneManager::CgsCollision::SphereList SphereList;
 
-        // 0x8261BB64 / 0x8261BB6C `stw 0`: both sphere pointers are cleared before the first test (the callee may
-        // not write these slots), so they live at function scope.
+        // DWARF's locals (:778..:789). Both sphere pointers are cleared before the first test (0x8261BB64 /
+        // 0x8261BB6C `stw 0`): GetSpheresForCar may leave them unwritten.
         const CgsGeometric::Sphere* lpSpheresA = 0;
         const CgsGeometric::Sphere* lpSpheresB = 0;
+        s32 liNumSpheresA;
+        s32 liNumSpheresB;
+        CgsSceneManager::EntityId lCarId;
+        f32 lfPadding;
+        Vector3 lVelocityCarA;
+        Vector3 lVelocityCarB;
 
-        // The driver canonicalises every pair so a race car is side A; this is the console's own
-        // tripwire that it did (0x8261BB88).
-        CGS_ASSERT_AT(!(lCarPhysicsIdA.GetOwner() == 2u && lCarPhysicsIdB.GetOwner() == 1u),
+        // The driver canonicalises every pair so a race car is side A (0x8261BB88).
+        CGS_ASSERT_AT(!(lCarPhysicsIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE &&
+                        lCarPhysicsIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR),
                    "!( lCarPhysicsIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && "
                    "lCarPhysicsIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR )", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 794);          // :794
 
-        // A SIMPLE traffic vehicle carries no deformation spheres -- it collides as one oriented
-        // box. The owner test short-circuits the manager call exactly as the asm does.
-        // Non-const locals: ARTIST narrows each to a byte (0x8261BBE8 / 0x8261BC1C `clrlwi r,r,24`), which a folded
-        // `const bool` does not.
-        bool lbAIsSimpleTraffic =
-            (lCarPhysicsIdA.GetOwner() == 2u)                                     // E_ENTITYTYPE_TRAFFIC_VEHICLE
-            && mPhysicalTrafficManager.IsTrafficVehicleSimple(
-                   MakeEntityId( static_cast<u32>(lCarPhysicsIdA) ));
-        bool lbBIsSimpleTraffic =
-            (lCarPhysicsIdB.GetOwner() == 2u)
-            && mPhysicalTrafficManager.IsTrafficVehicleSimple(
-                   MakeEntityId( static_cast<u32>(lCarPhysicsIdB) ));
+        // A SIMPLE traffic vehicle carries no deformation spheres -- it collides as one oriented box.
+        bool lbAIsSimpleTraffic = lCarPhysicsIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE                                       // :798
+            && mPhysicalTrafficManager.IsTrafficVehicleSimple(lCarPhysicsIdA);
+        bool lbBIsSimpleTraffic = lCarPhysicsIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE                                       // :801
+            && mPhysicalTrafficManager.IsTrafficVehicleSimple(lCarPhysicsIdB);
 
-        // GetVehiclePhysics returns the shared SimpleVehiclePhysics base of both branch types
-        // (RaceCarPhysics : VehiclePhysics : SimpleVehiclePhysics, and the traffic manager's own
-        // SimpleVehiclePhysics) -- which is exactly what the DWARF types it as, and why the body
-        // below can read mbFrozen / mLinearVelocity off either without a per-branch test. The
-        // in-tree accessor still returns void* (see BrnVehicleManager.h); the cast is the caller's.
-        SimpleVehiclePhysics* lpSimplePhysicsA = static_cast<SimpleVehiclePhysics*>(
-            GetVehiclePhysi(MakeEntityId( static_cast<u32>(lCarPhysicsIdA) )));
-        SimpleVehiclePhysics* lpSimplePhysicsB = static_cast<SimpleVehiclePhysics*>(
-            GetVehiclePhysi(MakeEntityId( static_cast<u32>(lCarPhysicsIdB) )));
+        // GetVehiclePhysics returns the shared SimpleVehiclePhysics base of both branch types; the in-tree accessor
+        // still returns void* (see BrnVehicleManager.h), so the cast is the caller's.
+        SimpleVehiclePhysics* lpSimplePhysicsA = static_cast<SimpleVehiclePhysics*>(GetVehiclePhysi(lCarPhysicsIdA));
+        SimpleVehiclePhysics* lpSimplePhysicsB = static_cast<SimpleVehiclePhysics*>(GetVehiclePhysi(lCarPhysicsIdB));
 
-        // 0x8261BC34: two frozen bodies cannot generate a contact worth solving. (The asm nests
-        // the whole body under `!(A->mbFrozen && B->mbFrozen)`; the early return is the same.)
-        if (lpSimplePhysicsA->IsFrozen() && lpSimplePhysicsB->IsFrozen())
+        // Two frozen bodies cannot generate a contact worth solving (0x8261BC34).
+        if (!lpSimplePhysicsA->IsFrozen() || !lpSimplePhysicsB->IsFrozen())                  // :824
         {
-            return;
-        }
-
-        if (!lbAIsSimpleTraffic && !lbBIsSimpleTraffic)
-        {
-            // ---- the SPHERE-SPHERE arm (0x8261BC68..0x8261BDC4) ---------------------------------
-            const s32 liNumSpheresA = lpDefMan->GetSpheresForCar(
-                MakeEntityId( static_cast<u32>(lCarPhysicsIdA) ), &lpSpheresA);
-            const s32 liNumSpheresB = lpDefMan->GetSpheresForCar(
-                MakeEntityId( static_cast<u32>(lCarPhysicsIdB) ), &lpSpheresB);
-            CGS_ASSERT_AT(lpSpheresA != 0, "lpSpheresA", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 877);                                  // :877
-            CGS_ASSERT_AT(lpSpheresB != 0, "lpSpheresB", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 878);                                  // :878
-
-            SphereList lSphereListA;
-            lSphereListA.mpSpheres    = reinterpret_cast<u8*>(
-                const_cast<CgsGeometric::Sphere*>(lpSpheresA));
-            lSphereListA.miNumSpheres = liNumSpheresA - KI_NUM_APPENDED_WHEEL_SPHERES;
-
-            SphereList lSphereListB;
-            lSphereListB.mpSpheres    = reinterpret_cast<u8*>(
-                const_cast<CgsGeometric::Sphere*>(lpSpheresB));
-            lSphereListB.miNumSpheres = liNumSpheresB - KI_NUM_APPENDED_WHEEL_SPHERES;
-
-            // The contact padding is HOW FAR THE TWO CARS CLOSE ON EACH OTHER THIS STEP: the
-            // relative-velocity magnitude times the step, so a fast approach fattens the spheres
-            // enough that the pair is not missed between frames. Floored at 0.5f.
-            const Vector3 lVelocityCarA = lpSimplePhysicsA->GetLinearVelocity();   // lvx [A+0x50]
-            const Vector3 lVelocityCarB = lpSimplePhysicsB->GetLinearVelocity();   // lvx [B+0x50]
-            f32 lfPadding =
-                rw::math::vpu::Magnitude(lVelocityCarB - lVelocityCarA) * lfTimeStep;
-
-            // 0x8261BDA4  fsubs f12, 0.5f, f13 ; fsel f1, f12, 0.5f, f13.
-            // NaN POLARITY (gotcha 4): `fsel` takes the FALSE arm for a NaN condition, so a
-            // NaN padding must survive as NaN. Spelled as the subtraction test rather than
-            // `lfPadding > 0.5f ? lfPadding : 0.5f`, which would silently return 0.5f on NaN.
-            if ((KF_MIN_CARCAR_CONTACT_PADDING - lfPadding) >= 0.0f)
+            if (!lbAIsSimpleTraffic && !lbBIsSimpleTraffic)                                   // :830
             {
-                lfPadding = KF_MIN_CARCAR_CONTACT_PADDING;
+                // ---- the SPHERE-SPHERE arm (0x8261BC68..0x8261BDC4) -----------------------------
+                liNumSpheresA = lpDefMan->GetSpheresForCar(lCarPhysicsIdA, &lpSpheresA);
+                liNumSpheresB = lpDefMan->GetSpheresForCar(lCarPhysicsIdB, &lpSpheresB);
+                CGS_ASSERT_AT(lpSpheresA != 0, "lpSpheresA", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 877);
+                CGS_ASSERT_AT(lpSpheresB != 0, "lpSpheresB", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 878);
+
+                SphereList lSphereListA;                                                      // :880
+                lSphereListA.mpSpheres    = const_cast<CgsGeometric::Sphere*>(lpSpheresA);
+                lSphereListA.miNumSpheres = liNumSpheresA - 4;
+
+                SphereList lSphereListB;                                                      // :884
+                lSphereListB.mpSpheres    = const_cast<CgsGeometric::Sphere*>(lpSpheresB);
+                lSphereListB.miNumSpheres = liNumSpheresB - 4;
+
+                // The contact padding is how far the two cars close on each other this step, floored at 0.5f
+                // (0x8261BDA4 fsubs / 0x8261BDA8 fsel: the Max of the two).
+                lVelocityCarA = lpSimplePhysicsA->GetLinearVelocity();   // lvx [A+0x50]
+                lVelocityCarB = lpSimplePhysicsB->GetLinearVelocity();   // lvx [B+0x50]
+                lfPadding = rw::math::vpu::Magnitude(lVelocityCarB - lVelocityCarA) * lfTimeStep;
+
+                lpContactGenerator->AddSphereListWithSphereListToStream(                      // :904
+                    &lSphereListA, &lSphereListB,
+                    200,        // li r6, 0xC8
+                    rw::math::vpu::Max(0.5f /* 0x82001DA0 */, lfPadding),
+                    lu16QueueID,                     // lhz r8, arg_5E -- the driver's 7 / 8 / 13
+                    0,          // li r9, 0
+                    lpSphereSphereStream);           // lwz r10, arg_54
+
+                // The pair's marker entry, carrying the ORIGINAL (global) ids -- entry i belongs to result list i,
+                // which is the lockstep AddContactResultsToQueue walks.
+                lpContactGenList->AddEntry(lCarIdA, lCarIdB,
+                                           1, 1);
             }
-
-            lpContactGenerator->AddSphereListWithSphereListToStream(
-                &lSphereListA, &lSphereListB,
-                KU16_COLLIDE_MAX_RESULTS,        // li r6, 0xC8
-                lfPadding,                       // f1
-                lu16QueueID,                     // lhz r8, arg_5E -- the driver's 7 / 8 / 13
-                KU16_CARCAR_USER_TAG_B,          // li r9, 0
-                lpSphereSphereStream);           // lwz r10, arg_54
-
-            // 0x8261BDC4: the pair's marker entry, carrying the ORIGINAL (global) ids -- entry i
-            // belongs to result list i, which is the lockstep AddContactResultsToQueue walks.
-            lpContactGenList->AddEntry(MakeEntityId( static_cast<u32>(lCarIdA) ),
-                                       MakeEntityId( static_cast<u32>(lCarIdB) ),
-                                       KU8_CARCAR_VOL_INST_OFFSET, KU8_CARCAR_VOL_INST_OFFSET);
-
-        }
-        else
-        {
-            // ---- the SIMPLE-TRAFFIC arm (0x8261BDD4..0x8261BF14) --------------------------------
-            // Box-vs-box into the builder the A-side owner selects (both are Prepared every frame by
-            // StartVehicleContactGeneration and collided at the end of its walk):
-            //   owner A == RACECAR -> +172564 mRaceCarSimpleTrafficPrimPairBuilder (`addi r3,r3,-0x5DEC`)
-            //   otherwise          -> +172552 mTrafficSimpleTrafficPrimPairBuilder (`addi r3,r3,-0x5DF8`)
-            // Tags are the two 14-bit entity indices (`extrwi ...,14,8`; A -> r7, B -> r8).
-            CgsGeometric::Box lSimpleBoxA;
-            CgsGeometric::Box lSimpleBoxB;
-            lpSimplePhysicsA->GetSimpleVehicleBox(lSimpleBoxA);   // 0x8261BDDC
-            lpSimplePhysicsB->GetSimpleVehicleBox(lSimpleBoxB);   // 0x8261BDE8
-
-            const u16 lu16IndexA = lCarPhysicsIdA.GetEntityIndex();
-            const u16 lu16IndexB = lCarPhysicsIdB.GetEntityIndex();
-
-            CgsSceneManager::CgsCollision::PrimitivePairListBuilder* lpPairBuilder =
-                &mRaceCarSimpleTrafficPrimPairBuilder;
-            if (lCarPhysicsIdA.GetOwner() != 1u)   // not E_ENTITYTYPE_RACECAR -> traffic vs traffic
+            else
             {
-                // ARTIST 0x8261BE20: both ids, both physics ids and both indices are streamed (strings 0x8209A03C,
-                // 0x82094348, 0x8209433C, 0x82094358, 0x82001CC4).
-                CGS_ASSERT_STREAM_AT(lu16IndexA != lu16IndexB,
-                           "Traffic vehicle overlapped with itself: A) ID " << static_cast<u32>(lCarIdA)
-                           << ", physics ID " << static_cast<u32>(lCarPhysicsIdA) << ", index " << lu16IndexA
-                           << ", B) ID " << static_cast<u32>(lCarIdB)
-                           << ", physics ID " << static_cast<u32>(lCarPhysicsIdB) << ", index " << lu16IndexB << "\n",
-                           CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 857);                 // :857
-                lpPairBuilder = &mTrafficSimpleTrafficPrimPairBuilder;
-            }
+                // ---- the SIMPLE-TRAFFIC arm (0x8261BDD4..0x8261BF14): box against box ------------
+                CgsGeometric::Box lSimpleBoxA;                                                // :832
+                CgsGeometric::Box lSimpleBoxB;                                                // :833
+                lpSimplePhysicsA->GetSimpleVehicleBox(lSimpleBoxA);
+                lpSimplePhysicsB->GetSimpleVehicleBox(lSimpleBoxB);
 
-            lpPairBuilder->AddPrimitivePair(&lSimpleBoxA, &lSimpleBoxB,
-                                            KF_SIMPLE_TRAFFIC_CONTACT_PADDING,
-                                            lu16IndexA, lu16IndexB);                  // 0x8261BF14
+                if (lCarPhysicsIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)               // :842
+                {
+                    mRaceCarSimpleTrafficPrimPairBuilder.AddPrimitivePair(&lSimpleBoxA, &lSimpleBoxB,
+                                                                          0.5f /* 0x82001DA0 */,
+                                                                          lCarPhysicsIdA.GetEntityIndex(),
+                                                                          lCarPhysicsIdB.GetEntityIndex());
+                }
+                else
+                {
+                    u16 lu16TrafficAIndex = lCarPhysicsIdA.GetEntityIndex();                  // :854
+                    u16 lu16TrafficBIndex = lCarPhysicsIdB.GetEntityIndex();                  // :855
+                    // Strings 0x8209A03C, 0x82094348, 0x8209433C, 0x82094358, 0x82001CC4; the ids print in hex.
+                    CGS_ASSERT_STREAM_AT(lu16TrafficAIndex != lu16TrafficBIndex,
+                               "Traffic vehicle overlapped with itself: A) ID "
+                               << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lCarIdA)
+                               << ", index " << lu16TrafficAIndex
+                               << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lCarPhysicsIdA)
+                               << ", B) ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lCarIdB)
+                               << ", index " << lu16TrafficBIndex
+                               << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lCarPhysicsIdB)
+                               << "\n",
+                               CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 857);
+                    mTrafficSimpleTrafficPrimPairBuilder.AddPrimitivePair(&lSimpleBoxA, &lSimpleBoxB,
+                                                                          0.5f /* 0x82001DA0 */,
+                                                                          lu16TrafficAIndex, lu16TrafficBIndex);
+                }
+            }
         }
     }
 
@@ -767,8 +649,7 @@ namespace Vehicle
             CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 952);                          // :952
 
             SphereList lSphereList;
-            lSphereList.mpSpheres    = reinterpret_cast<u8*>(
-                const_cast<CgsGeometric::Sphere*>(lpSpheres));
+            lSphereList.mpSpheres    = const_cast<CgsGeometric::Sphere*>(lpSpheres);
             lSphereList.miNumSpheres = liNumSpheres;
 
             TriangleList lTriList;
@@ -778,8 +659,8 @@ namespace Vehicle
 
             lpContactGenerator->AddSphereListWithTriangleListToStream(
                 &lSphereList, &lTriList,
-                KU16_COLLIDE_MAX_RESULTS,                    // li r6, 0xC8
-                KF_SPHERE_TRIANGLE_CONTACT_PADDING,          // lfs f1, flt_82001D9C (2.0f)
+                200,                    // li r6, 0xC8
+                2.0f /* 0x82001D9C */,          // lfs f1, flt_82001D9C (2.0f)
                 luResultListTag,                             // lwz r8, arg_54 (the baked `li 5`)
                 1,                                           // li r9, 1
                 lpSphereTriangleStream);                     // mr r10, r24
@@ -793,10 +674,8 @@ namespace Vehicle
 
             SweptSphereList lSphereList;
             // DWARF CgsSweptSphereList.h:48 types the member `SweptSphere* mpaSweptSpheres` (non-const) while this
-            // function's lpSpheres (:974) is `const SweptSphere*`; the tree's list still keeps a `u8*` base, hence the
-            // two casts (the in-place pass above is the same).
-            lSphereList.mpaSweptSpheres = reinterpret_cast<u8*>(
-                const_cast<CgsGeometric::SweptSphere*>(lpSpheres));
+            // function's lpSpheres (:974) is `const SweptSphere*`.
+            lSphereList.mpaSweptSpheres = const_cast<CgsGeometric::SweptSphere*>(lpSpheres);
             lSphereList.miNumSpheres    = liNumSpheres;
 
             TriangleList lTriList;
@@ -806,8 +685,8 @@ namespace Vehicle
 
             lpContactGenerator->AddSweptSphereListWithTriangleListToStream(
                 &lSphereList, &lTriList,
-                KU16_COLLIDE_MAX_RESULTS,
-                KF_SWEPT_SPHERE_TRIANGLE_CONTACT_PADDING,    // lfs f1, flt_82001DA0 (0.5f)
+                200,
+                0.5f /* 0x82001DA0 */,    // lfs f1, flt_82001DA0 (0.5f)
                 luResultListTag,
                 1,
                 lpSweptSphereTriangleStream);                // mr r10, r23
@@ -854,134 +733,134 @@ namespace Vehicle
     // return below therefore returns BEFORE the marker entry, never between the two.
     // ==============================================================================================
     void VehicleManager::DoTrafficCarWorldContactGeneration(
-        s32 liTrafficIndex, BrnPhysics::Deformation::DeformationManager* lpDeformationManager,
-        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriangleCacheInterface,
+        s32 liTrafficCarIndex, BrnPhysics::Deformation::DeformationManager* lpDefMan,
+        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriCache,
         BrnPhysics::ContactGenList* lpContactGenList,
         CgsSceneManager::CgsCollision::CollisionGenerator* lpContactGenerator,
         CgsMemory::SimpleDataStreamProducer* lpSphereTriangleStream,
-        u32 luQueueIndex, CgsMemory::LinearMalloc* lpLinearMalloc)
+        u32 luResultListTag, CgsMemory::LinearMalloc* lpMalloc)
     {
         typedef CgsSceneManager::CgsCollision::TriangleList TriangleList;
         typedef CgsSceneManager::CgsCollision::SphereList   SphereList;
         typedef CgsSceneManager::CgsCollision::SweptSphereList SweptSphereList;
         typedef CgsSceneManager::CgsCollision::PrimitivePairListBuilder PrimitivePairListBuilder;
 
-        CGS_ASSERT_AT(lpLinearMalloc != 0, "lpMalloc != NULL", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1108);                            // :1108
+        CGS_ASSERT_AT(lpMalloc != 0, "lpMalloc != NULL", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1108);                            // :1108
 
-        const CgsSceneManager::EntityId lPhysicsEntityId =
-            mPhysicalTrafficManager.GetPhysicsEntityId(liTrafficIndex);
-        PhysicalTrafficVehicle* lpTrafficVehicle =
-            mPhysicalTrafficManager.GetTrafficVehicle(liTrafficIndex);
+        const f32 kfBoxTrafficPadding = 0.0f;   // :1111, flt_82001CC0
+        s32 liNumSpheres;                                                                          // :1114
+        CgsSceneManager::EntityId lCarId;                                                          // :1115
+        PhysicalTrafficVehicle* lpTrafficVehicle;                                                  // :1116
 
-        // Traffic rides the shared triangle cache at slot 8 + index; race cars hold 0..7. GetCache
-        // inlines the "mpTriangleCacheManager != NULL" tripwire the asm carries at 0x8261BFBC.
-        const s32 liCacheSlot = liTrafficIndex + KI_TRAFFIC_TRIANGLE_CACHE_BASE;
-        const CgsGeometric::Triangle4* lpCachedTriangles = lpTriangleCacheInterface->GetCache(liCacheSlot);
-        const s32 liNumTriangleBatches =
-            lpTriangleCacheInterface->GetNumCachedTriangleBatches(liCacheSlot);
+        lCarId = mPhysicalTrafficManager.GetPhysicsEntityId(liTrafficCarIndex);
+        lpTrafficVehicle = mPhysicalTrafficManager.GetTrafficVehicle(liTrafficCarIndex);
+
+        // Traffic rides the shared triangle cache at slot 8 + index; race cars hold 0..7.
+        const CgsGeometric::Triangle4* lpCachedTriangles =                                         // :1125
+            lpTriCache->GetCache(liTrafficCarIndex + 8);
+        s32 liNumCached4TriangleStructures =                                                       // :1126
+            lpTriCache->GetNumCachedTriangleBatches(liTrafficCarIndex + 8);
         CGS_ASSERT_AT(lpCachedTriangles != 0, "lpCachedTriangles", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1128);                        // :1128
 
-        const u8 lu8PhysicalType = lpTrafficVehicle->mu8PhysicalType;              // lbz 0x32(r29)
-        lpTrafficVehicle->mbUsingBoxWithWorld = false;                             // stb 0x34(r29)
-        CGS_ASSERT_AT(lu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);     // BrnPhysicalTrafficVehicle.h:382
+        lpTrafficVehicle->SetUsingBoxWithWorld(false);                             // stb 0x34(r29)
 
-        TriangleList lTriangleList;
-        lTriangleList.mpTriangles    = const_cast<CgsGeometric::Triangle4*>(lpCachedTriangles);
-        lTriangleList.miNumTriangles = liNumTriangleBatches;
-
-        if (lu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_SIMPLE)
+        if (lpTrafficVehicle->IsSimple())
         {
             // ---- the SIMPLE arm (0x8261C064..0x8261C0CC) -- no deformation model involved ------
-            CgsGeometric::Box lBox;
-            lpTrafficVehicle->mpVehicleBody->GetSimpleVehicleBox(lBox);            // lwz 0x1C(r29)
+            CgsGeometric::Box lSimpleTrafficBox;                                                   // :1137
+            TriangleList lTriList;                                                                 // :1138
+            PrimitivePairListBuilder lPrimPairList;                                                // :1139
 
-            PrimitivePairListBuilder lBuilder;   // Prepare seeds all four base fields (no Construct)
-            lBuilder.Prepare(lpLinearMalloc, 1);
-            lBuilder.AddPrimitive(&lBox, KF_TRAFFIC_BOX_CONTACT_PADDING, 0);       // sub_82814570
-            lTriangleList.CheckAlignment();
-            lTriangleList.ValidateTriangles();
+            lpTrafficVehicle->GetPhysics()->GetSimpleVehicleBox(lSimpleTrafficBox);
+            lPrimPairList.Prepare(lpMalloc, 1);
+            lPrimPairList.AddPrimitive(&lSimpleTrafficBox, kfBoxTrafficPadding, 0);
+
+            lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
+            lTriList.CheckAlignment();
+            lTriList.ValidateTriangles();
+
             lpContactGenerator->CollidePrimitiveListAgainstTriangleList(
-                &lBuilder, &lTriangleList, KU16_TRAFFIC_BOX_MAX_RESULTS,
-                KU_TRAFFIC_BOX_WORLD_QUEUE, KU16_TRAFFIC_BOX_USER_TAG_B, true);    // li r9, 1
+                &lPrimPairList, &lTriList, 100,
+                10, 0, true);    // li r9, 1
+        }
+        else if (miNumTrafficSphereWorldTests >= 21)   // cmpwi 0x15
+        {
+            // sphere budget spent this frame: one deformed BBox against the cache instead
+            CgsGeometric::Box lDeformedBox;                                                        // :1167
+            TriangleList lTriList;                                                                 // :1168
+            PrimitivePairListBuilder lPrimPairList;                                                // :1169
+
+            lpDefMan->GetDeformedBBox(lCarId, &lDeformedBox);
+            lPrimPairList.Prepare(lpMalloc, 1);
+            lPrimPairList.AddPrimitive(&lDeformedBox, kfBoxTrafficPadding, 0);
+
+            lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
+            lTriList.CheckAlignment();
+            lTriList.ValidateTriangles();
+
+            lpContactGenerator->CollidePrimitiveListAgainstTriangleList(
+                &lPrimPairList, &lTriList, 100,
+                10, 0, true);
+            lpTrafficVehicle->SetUsingBoxWithWorld(true);                          // stb 1, 0x34(r29)
         }
         else
         {
+            ++miNumTrafficSphereWorldTests;                                        // stw @0x8261C168
 
-            if (miNumTrafficSphereWorldTests < KI_MAX_TRAFFIC_SPHERE_WORLD_TESTS)   // cmpwi 0x15
+            if (!lpDefMan->IsUsingSweptSpheres(lCarId))
             {
-                ++miNumTrafficSphereWorldTests;                                     // stw @0x8261C168
+                // in-place spheres -> this frame's sphere-triangle collide stream
+                const CgsGeometric::Sphere* lpSpheres = 0;                                         // :1200
+                liNumSpheres = lpDefMan->GetSpheresForCar(lCarId, &lpSpheres);
+                CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1205);                        // :1205
 
-                if (!lpDeformationManager->IsUsingSweptSpheres(lPhysicsEntityId))
-                {
-                    // in-place spheres -> this frame's sphere-triangle collide stream
-                    const CgsGeometric::Sphere* lpSpheres = 0;   // 0x8261C174 stw 0 -- the getter
-                    const s32 liNumSpheres =                     // may not write the slot
-                        lpDeformationManager->GetSpheresForCar(lPhysicsEntityId, &lpSpheres);
-                    CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1205);                        // :1205
+                SphereList lSphereList;                                                            // :1208
+                lSphereList.mpSpheres    = const_cast<CgsGeometric::Sphere*>(lpSpheres);
+                lSphereList.miNumSpheres = liNumSpheres;
 
-                    SphereList lSphereList;
-                    lSphereList.mpSpheres    = reinterpret_cast<u8*>(
-                        const_cast<CgsGeometric::Sphere*>(lpSpheres));
-                    lSphereList.miNumSpheres = liNumSpheres;
+                TriangleList lTriList;                                                             // :1212
+                lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
+                lTriList.CheckAlignment();
+                lTriList.ValidateTriangles();
 
-                    lTriangleList.CheckAlignment();
-                    lTriangleList.ValidateTriangles();
-                    lpContactGenerator->AddSphereListWithTriangleListToStream(
-                        &lSphereList, &lTriangleList,
-                        KU16_COLLIDE_MAX_RESULTS,                     // li r6, 0xC8
-                        KF_SPHERE_TRIANGLE_CONTACT_PADDING,           // flt_82001D9C (2.0f)
-                        luQueueIndex,                                 // r8 == the baked li 9
-                        1,                                            // li r9, 1
-                        lpSphereTriangleStream);                      // mr r10, r20
-                }
-                else
-                {
-                    // swept spheres -> one synchronous swept-sphere batch against the cache
-                    const CgsGeometric::SweptSphere* lpSweptSpheres = 0;   // zeroed before the query
-                    const s32 liNumSweptSpheres =
-                        lpDeformationManager->GetSweptSpheresForCar(lPhysicsEntityId, &lpSweptSpheres);
-                    CGS_ASSERT_AT(lpSweptSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1231);                   // :1231
-
-                    SweptSphereList lSweptSphereList;
-                    lSweptSphereList.mpaSweptSpheres = reinterpret_cast<u8*>(
-                        const_cast<CgsGeometric::SweptSphere*>(lpSweptSpheres));
-                    lSweptSphereList.miNumSpheres    = liNumSweptSpheres;
-
-                    lTriangleList.CheckAlignment();
-                    lTriangleList.ValidateTriangles();
-                    lpContactGenerator->CollideSweptSphereListWithTriangleList(
-                            &lSweptSphereList, &lTriangleList,
-                            KU16_COLLIDE_MAX_RESULTS,                 // 200
-                            KF_TRAFFIC_SWEPT_CONTACT_PADDING,         // 0.0f
-                            luQueueIndex,                             // tag A == the caller's queue (9)
-                            1);                                       // tag B
-
-                }
+                lpContactGenerator->AddSphereListWithTriangleListToStream(
+                    &lSphereList, &lTriList,
+                    200,                     // li r6, 0xC8
+                    2.0f /* 0x82001D9C */,           // flt_82001D9C (2.0f)
+                    luResultListTag,                                 // r8 == the baked li 9
+                    1,                                            // li r9, 1
+                    lpSphereTriangleStream);                      // mr r10, r20
             }
             else
             {
-                // sphere budget spent this frame: one deformed BBox against the cache instead
-                CgsGeometric::Box lBox;
-                lpDeformationManager->GetDeformedBBox(lPhysicsEntityId, &lBox);
+                // swept spheres -> one synchronous swept-sphere batch against the cache
+                const CgsGeometric::SweptSphere* lpSpheres = 0;                                    // :1226
+                liNumSpheres = lpDefMan->GetSweptSpheresForCar(lCarId, &lpSpheres);
+                CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1231);                   // :1231
 
-                PrimitivePairListBuilder lBuilder;
-                lBuilder.Prepare(lpLinearMalloc, 1);
-                lBuilder.AddPrimitive(&lBox, KF_TRAFFIC_BOX_CONTACT_PADDING, 0);
-                lTriangleList.CheckAlignment();
-                lTriangleList.ValidateTriangles();
-                lpContactGenerator->CollidePrimitiveListAgainstTriangleList(
-                    &lBuilder, &lTriangleList, KU16_TRAFFIC_BOX_MAX_RESULTS,
-                    KU_TRAFFIC_BOX_WORLD_QUEUE, KU16_TRAFFIC_BOX_USER_TAG_B, true);
-                lpTrafficVehicle->mbUsingBoxWithWorld = true;                     // stb 1, 0x34(r29)
+                SweptSphereList lSphereList;                                                       // :1234
+                lSphereList.mpaSweptSpheres = const_cast<CgsGeometric::SweptSphere*>(lpSpheres);
+                lSphereList.miNumSpheres    = liNumSpheres;
+
+                TriangleList lTriList;                                                             // :1238
+                lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructures);
+                lTriList.CheckAlignment();
+                lTriList.ValidateTriangles();
+
+                lpContactGenerator->CollideSweptSphereListWithTriangleList(
+                    &lSphereList, &lTriList,
+                    200,                 // 200
+                    0.0f /* 0x82001CC0 */,         // 0.0f
+                    luResultListTag,                             // tag A == the caller's queue (9)
+                    1);                                       // tag B
             }
         }
 
         // 0x8261C288..0x8261C2A4: the WORLD marker entry, carrying the car's GLOBAL entity id.
+        CgsSceneManager::EntityId lWorldId;                                                        // :1268
+        lWorldId.Set(BrnWorld::E_ENTITYTYPE_WORLD, 0, 0);
         lpContactGenList->AddEntry(
-            MakeEntityId( 0u ),
-            mPhysicalTrafficManager.GetGlobalTrafficEntityId(static_cast<u16>(liTrafficIndex)),
-            0, 1);
+            lWorldId, mPhysicalTrafficManager.GetGlobalTrafficEntityId(static_cast<u16>(liTrafficCarIndex)), 0, 1);
     }
 
     // VehicleManager::IsRaceCarHidden @0x825C2EA0 lives in
@@ -1011,8 +890,7 @@ namespace Vehicle
     //   muPolyTagA/B <- record.muPrimitive0Tag/muPrimitive1Tag (+0x40/+0x44)
     //   mu16PrimitiveIndexA/B <- record.muPrimitive0Index/muPrimitive1Index RAW (+0x48/+0x4A)
     // "Bad Part index" tripwire (:1317): on the part queue (UserTagA == 1) a triangle-side tag
-    // >= 50 is not a valid part index. The streamed value tail is lowered to the static prefix
-    // per the standing project rule.
+    // >= 50 is not a valid part index.
     // ==============================================================================================
     void VehicleManager::AddContactResultsToQueue(
         CgsSceneManager::CgsCollision::CollisionGenerator* lpContactGenerator,
@@ -1023,67 +901,47 @@ namespace Vehicle
         typedef CgsSceneManager::CgsCollision::PrimitiveTestResult PrimitiveTestResult;
         typedef CgsSceneManager::SceneManagerIO::PotentialContact  PotentialContact;
 
-        const s32 liNumEntries = miFirstPartContactGenEntry;                     // +172516
-        for (s32 liEntry = 0; liEntry < liNumEntries; ++liEntry)
+        s32 liNumTests = miFirstPartContactGenEntry;                                       // :1290, +172516
+        s32 liTestLoop;                                                                    // :1291
+        u32 liQueueID;                                                                     // :1292
+        for (liTestLoop = 0; liTestLoop < liNumTests; ++liTestLoop)
         {
-            // GetResultList carries the console's own bounds tripwire
-            // ("luIndex < mu16NumUsedResultLists", CgsCollisionGenerator.h:303) and returns the
-            // 16-byte list header BY VALUE, exactly as @0x825B2AE0 does.
-            const CollisionResultList lResultList =
-                lpContactGenerator->GetResultList(static_cast<u16>(liEntry));
-            const u16 lu16NumResults = lResultList.mu16NumResults;
-            if (lu16NumResults == 0)
+            CollisionResultList lResultList = lpContactGenerator->GetResultList(static_cast<u16>(liTestLoop));   // :1295
+            liQueueID = lResultList.mu32UserTagA;
+            u32 luUseNormal = lResultList.mu16UserTagB;                                    // :1298
+
+            for (u16 liResult = 0; liResult < lResultList.mu16NumResults; ++liResult)      // :1300
             {
-                continue;
-            }
+                const PrimitiveTestResult& lResult = lResultList.GetPrimitiveTestResult(liResult);               // :1302
+                PotentialContact lContact;                                                 // :1303
+                const ContactGenList::ContactGenEntry& lTestEntry = lpContactGenList->GetEntry(liTestLoop);      // :1304
 
-            // GetEntry carries "liEntry < miNumEntries" (BrnContactGenerationList.h:89 — the line
-            // both consoles assert at, per record; hoisted to the fetch here, identical failure
-            // surface for in-range counts).
-            const ContactGenList::ContactGenEntry& lrEntry = lpContactGenList->GetEntry(liEntry);
-            const u32 luEntityWordA = static_cast<u32>(lrEntry.mIdA.muId >> 32);
-            const u32 luEntityWordB = static_cast<u32>(lrEntry.mIdB.muId >> 32);
+                if (luUseNormal == 0)                                                      // :1306
+                {
+                    lContact.mNormal = -lResult.mPrimitive1Normal;
+                }
+                else
+                {
+                    lContact.mNormal = -lResult.mPrimitive0Normal;
+                }
 
-            // meResultType == 0 lists carry 80-byte PrimitiveTestResults; the console walks the
-            // records at the raw 80 stride (R31 += 80), NOT through the 112-stride GetResult.
-            const PrimitiveTestResult* lpaResults =
-                reinterpret_cast<const PrimitiveTestResult*>(lResultList.mpResults);
+                // The part queue's triangle-side tag is a part index (strings 0x8209A20C, 0x82001CC4).
+                CGS_ASSERT_STREAM_AT(!(liQueueID == 1 && lResult.muPrimitive0Tag >= 50),
+                           "Bad Part index: " << lResult.muPrimitive0Tag << "\n",
+                           CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1317);
 
-            for (u16 lu16Result = 0; lu16Result < lu16NumResults; ++lu16Result)
-            {
-                // The console's per-record cursor bound (CgsCollisionResultList.h:148).
-                CGS_ASSERT_AT(lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults", CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H, 148);
-                const PrimitiveTestResult& lrRecord = lpaResults[lu16Result];
+                lContact.mPointOnA = lResult.mPrimitive0Contact.GetVector3();   // triangle point
+                lContact.mPointOnB = lResult.mPrimitive1Contact.GetVector3();   // sphere point
+                lContact.muPolyTagA = lResult.muPrimitive0Tag;                             // :1321
+                lContact.muPolyTagB = lResult.muPrimitive1Tag;                             // :1322
+                lContact.mu16PrimitiveIndexA = lResult.muPrimitive0Index;                  // :1323
+                lContact.mu16PrimitiveIndexB = lResult.muPrimitive1Index;                  // :1324
+                lContact.muVolumeInstanceIdA.Set(lTestEntry.mIdA.GetEntityId(),
+                                                 static_cast<u8>(lTestEntry.mIdAVolInstOffset + lResult.muPrimitive0Index));
+                lContact.muVolumeInstanceIdB.Set(lTestEntry.mIdB.GetEntityId(),
+                                                 static_cast<u8>(lTestEntry.mIdBVolInstOffset + lResult.muPrimitive1Index));
 
-                PotentialContact lContact;
-                // Full 16-byte lane copies (lvx/stvx on the console) -- Vector3Plus source,
-                // Vector3 destination, w lane carried verbatim.
-                lContact.mPointOnA = lrRecord.mPrimitive0Contact.GetVector3();   // triangle point
-                lContact.mPointOnB = lrRecord.mPrimitive1Contact.GetVector3();   // sphere point
-
-                // vxor with the 0x80000000 splat == all-four-lane sign flip (the SwapEntityOrder
-                // precedent), of the tag-selected source normal.
-                const Vector3& lrNormalSrc = (lResultList.mu16UserTagB != 0)
-                    ? lrRecord.mPrimitive0Normal
-                    : lrRecord.mPrimitive1Normal;
-                lContact.mNormal = rw::math::vpu::Negate(lrNormalSrc);
-
-                CGS_ASSERT_AT(!(lResultList.mu32UserTagA == 1u && lrRecord.muPrimitive0Tag >= 50u),
-                           "Bad Part index: ", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1317);                                  // :1317
-
-                lContact.muVolumeInstanceIdA.muId = (static_cast<u64>(luEntityWordA) << 32)
-                    | static_cast<u32>(lrEntry.mIdAVolInstOffset + lrRecord.muPrimitive0Index);
-                lContact.muVolumeInstanceIdB.muId = (static_cast<u64>(luEntityWordB) << 32)
-                    | static_cast<u32>(lrEntry.mIdBVolInstOffset + lrRecord.muPrimitive1Index);
-
-                lContact.muPolyTagA          = lrRecord.muPrimitive0Tag;
-                lContact.muPolyTagB          = lrRecord.muPrimitive1Tag;
-                lContact.mu16PrimitiveIndexA = lrRecord.muPrimitive0Index;
-                lContact.mu16PrimitiveIndexB = lrRecord.muPrimitive1Index;
-
-                // sub_825E73D0 == the out-of-line PotentialContactInterface::AddEvent(u32, ...)
-                // (assert + overflow warning + bounds-gated append).
-                lpPotentialContactsInterface->AddEvent(lResultList.mu32UserTagA, lContact);
+                lpPotentialContactsInterface->AddEvent(liQueueID, lContact);               // 0x825E73D0
             }
         }
     }
@@ -1105,7 +963,7 @@ namespace Vehicle
     //        * it no longer overlaps ANY partner this frame's overlap pass paired it with. That is
     //          re-tested geometrically, not taken from the pair list: each side is turned into an
     //          oriented box from its graphics transform and its body-space half extents grown by
-    //          KF_UNHIDE_OVERLAP_EXTENT_SCALE (zero fatness), and the two are run through
+    //          KVF_BOX_SIZE_MODIFIER (zero fatness), and the two are run through
     //          CgsGeometric::BoxOverlappingTest -- so the partner bit in mOverlappingRaceCars only
     //          selects WHO to test, and a car that is merely near but no longer intersecting
     //          passes;
@@ -1126,13 +984,13 @@ namespace Vehicle
     //      mRaceCarsAddedForCollision / mNetworkCars* bookkeeping) lands.
     // ==============================================================================================
     void VehicleManager::EndVehicleContactGeneration(
-        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* /*lpTriangleCacheInterface*/,
+        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* /*lpTriCache*/,
         const CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::OutOverlapPair, 128>* /*lpOverlapPairs*/,
         f32 /*lfTimeStep*/,
-        BrnPhysics::Deformation::DeformationManager* /*lpDeformationManager*/,
-        CgsModule::IOBufferStack* /*lpIOBufferStack*/,
-        CgsMemory::LinearMalloc* /*lpLinearMalloc*/,
-        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpPotentialContactInterface)
+        BrnPhysics::Deformation::DeformationManager* /*lpDefMan*/,
+        CgsModule::IOBufferStack* /*lpInputStack*/,
+        CgsMemory::LinearMalloc* /*lpMalloc*/,
+        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface)
     {
         // ---- (1) join the three collide jobs (the console's order: sphere-tri, swept, ss) ------
         if (mpSphereTriangleStreamJob)      { mpSphereTriangleStreamJob->WaitOn(); }      // +172536
@@ -1145,89 +1003,68 @@ namespace Vehicle
         mpSphereSphereStreamProducer->End();          // +172520
 
         // ---- (3) THE HARVEST -------------------------------------------------------------------
-        AddContactResultsToQueue(mpContactGenerator, mpContactGenList, lpPotentialContactInterface);
+        AddContactResultsToQueue(mpContactGenerator, mpContactGenList, lpPotentialContactsInterface);
 
         // ---- (4) the HIDE_ONLINE unhide tail ----------------------------------------------------
-        for (s32 liHiddenCar = mHiddenRaceCars.GetFirstNonZeroBit();
-             liHiddenCar != -1;
-             liHiddenCar = mHiddenRaceCars.GetNextNonZeroBit(liHiddenCar))
+        for (s32 liHiddenRaceCarIndex = mHiddenRaceCars.GetFirstNonZeroBit();                   // :482
+             liHiddenRaceCarIndex != -1;
+             liHiddenRaceCarIndex = mHiddenRaceCars.GetNextNonZeroBit(liHiddenRaceCarIndex))
         {
-            // Re-test the geometry against every partner the overlap pass paired this car with.
-            // mOverlappingRaceCars is the symmetric 8x8 matrix StartVehicleContactGeneration fills
-            // (row-major, 8 * carA + carB), so the row for this car names its partners.
-            bool lbStillOverlapping = false;
-            for (s32 liOtherCar = 0; liOtherCar < KI_NUM_RACE_CAR_SLOTS; ++liOtherCar)
+            bool lbOverlappingSomething = false;                                                // :484
+            for (s32 liOverlappedIndex = 0; liOverlappedIndex < 8; ++liOverlappedIndex)   // :487
             {
-                if (liOtherCar == liHiddenCar)
+                // mOverlappingRaceCars is the symmetric 8x8 matrix StartVehicleContactGeneration fills (8 * carA + carB).
+                if (liHiddenRaceCarIndex != liOverlappedIndex                                   // :490
+                    && mOverlappingRaceCars.IsBitSet(liHiddenRaceCarIndex * 8 + liOverlappedIndex))   // :493
                 {
-                    continue;
-                }
-                if (!mOverlappingRaceCars.IsBitSet(
-                        static_cast<u32>(KI_NUM_RACE_CAR_SLOTS * liHiddenCar + liOtherCar)))
-                {
-                    continue;
-                }
+                    RaceCarPhysics* lpRaceCar1 = &maRaceCarVehicles[liHiddenRaceCarIndex];      // :497
+                    RaceCarPhysics* lpRaceCar2 = &maRaceCarVehicles[liOverlappedIndex];         // :498
 
-                const RaceCarPhysics& lrHiddenPhysics = maRaceCarVehicles[liHiddenCar];
-                const RaceCarPhysics& lrOtherPhysics  = maRaceCarVehicles[liOtherCar];
+                    // The boxes are grown a little, so a car does not appear the instant its hull clears its partner.
+                    Vector3 lHalfExtents1 = lpRaceCar1->GetHalfExtent() * KVF_BOX_SIZE_MODIFIER;   // :500
+                    Vector3 lHalfExtents2 = lpRaceCar2->GetHalfExtent() * KVF_BOX_SIZE_MODIFIER;   // :501
 
-                const VecFloat lvZero(0.0f);
-                CgsGeometric::Box lHiddenBox;
-                lHiddenBox.Set(lrHiddenPhysics.GetGraphicsVehicleTransform(),
-                               ScaleHalfExtentForUnhideTest(lrHiddenPhysics.GetHalfExtent()),
-                               lvZero);
+                    Matrix44Affine lTransform1 = lpRaceCar1->GetGraphicsVehicleTransform();     // :503
+                    Matrix44Affine lTransform2 = lpRaceCar2->GetGraphicsVehicleTransform();     // :504
 
-                CgsGeometric::Box lOtherBox;
-                lOtherBox.Set(lrOtherPhysics.GetGraphicsVehicleTransform(),
-                              ScaleHalfExtentForUnhideTest(lrOtherPhysics.GetHalfExtent()),
-                              lvZero);
+                    CgsGeometric::Box lCar1Box;                                                 // :507
+                    CgsGeometric::Box lCar2Box;                                                 // :508
+                    lCar1Box.Set(lTransform1, lHalfExtents1, rw::math::vpu::GetVecFloat_Zero());   // :510
+                    lCar2Box.Set(lTransform2, lHalfExtents2, rw::math::vpu::GetVecFloat_Zero());   // :511
 
-                // MaskScalar::GetBool is exactly the lane-compare-against-zero the console folds
-                // in here: any non-zero lane == the six face-axis tests all passed == overlapping.
-                if (CgsGeometric::BoxOverlappingTest(lHiddenBox, lOtherBox).GetBool())
-                {
-                    lbStillOverlapping = true;
-                    break;
+                    if (CgsGeometric::BoxOverlappingTest(lCar1Box, lCar2Box).GetBool())
+                    {
+                        lbOverlappingSomething = true;
+                        break;
+                    }
                 }
             }
 
-            const u32 luHiddenFramesRemaining = mauNetworkCarHiddenFramesRemaining[liHiddenCar];
-
-            // The gate chain, in the console's own short-circuit order: the first failure skips
-            // straight to the countdown.
-            const bool lbReadyToUnhide =
-                !lbStillOverlapping
-                && mRaceCarsAddedForCollision.IsBitSet(static_cast<u32>(liHiddenCar))
-                && !mNetworkCarsAddedForCollisionThisFrame.IsBitSet(static_cast<u32>(liHiddenCar))
-                && mNetworkCarsRecievedFirstUpdate.IsBitSet(static_cast<u32>(liHiddenCar))
-                && luHiddenFramesRemaining == 0u;
-
-            if (!lbReadyToUnhide)
+            u32 luHiddenFramesRemaining = mauNetworkCarHiddenFramesRemaining[liHiddenRaceCarIndex];   // :527
+            if (!lbOverlappingSomething                                                         // :529
+                && mRaceCarsAddedForCollision.IsBitSet(liHiddenRaceCarIndex)
+                && !mNetworkCarsAddedForCollisionThisFrame.IsBitSet(liHiddenRaceCarIndex)
+                && mNetworkCarsRecievedFirstUpdate.IsBitSet(liHiddenRaceCarIndex)
+                && luHiddenFramesRemaining == 0)
             {
-                if (luHiddenFramesRemaining != 0u)
+                // A player car in the junk yard holds the car hidden without spending a frame of the countdown.
+                if (!mbPlayerCarInJunkYard)
                 {
-                    --mauNetworkCarHiddenFramesRemaining[liHiddenCar];
+                    if (CgsDev::Message::gxMessageFilterFlags & 1)                              // :536
+                    {
+                        *CgsDev::Log::gpDebugPrint
+                            << "HIDE_ONLINE: "
+                            << "Making race car " << liHiddenRaceCarIndex
+                            << ", type " << static_cast<s32>(maeRaceCarTypes[liHiddenRaceCarIndex])
+                            << " visible and collidable\n";
+                    }
+                    mHiddenRaceCars.UnSetBit(liHiddenRaceCarIndex);
                 }
-                continue;
             }
-
-            // The junk-yard hold sits BELOW the countdown, not above it: it leaves the car hidden
-            // without spending a frame of the countdown.
-            if (mbPlayerCarInJunkYard)
+            else if (luHiddenFramesRemaining != 0)                                              // :542
             {
-                continue;
+                --mauNetworkCarHiddenFramesRemaining[liHiddenRaceCarIndex];                     // :544
             }
-
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "HIDE_ONLINE: "
-                    << "Making race car " << liHiddenCar
-                    << ", type " << static_cast<s32>(maeRaceCarTypes[liHiddenCar])
-                    << " visible and collidable\n";
-            }
-
-            mHiddenRaceCars.UnSetBit(static_cast<u32>(liHiddenCar));
         }
     }
 
@@ -1360,9 +1197,9 @@ namespace Vehicle
     // ==============================================================================================
     void VehicleManager::EndPartContactGeneration(
         f32 /*lfTimeStep*/,
-        BrnPhysics::Deformation::DeformationManager* /*lpDeformationManager*/,
-        CgsModule::IOBufferStack* /*lpIOBufferStack*/,
-        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpPotentialContactInterface)
+        BrnPhysics::Deformation::DeformationManager* /*lpDefMan*/,
+        CgsModule::IOBufferStack* /*lpInputStack*/,
+        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface)
     {
         typedef CgsSceneManager::CgsCollision::CollisionResultList CollisionResultList;
         typedef CgsSceneManager::CgsCollision::PrimitiveTestResult PrimitiveTestResult;
@@ -1373,69 +1210,50 @@ namespace Vehicle
         mpBodyPartWithWorldStream->End();                                        // +172576
 
         // ---- (2) the harvest window ---------------------------------------------------------------
-        const s32 liFirstEntry = miFirstPartContactGenEntry;                     // +172516
-        const s32 liNumEntries = mpContactGenList->GetNumEntries();
-
-        for (s32 liEntry = liFirstEntry; liEntry < liNumEntries; ++liEntry)
+        s32 liNumTests = mpContactGenList->GetNumEntries() - miFirstPartContactGenEntry;   // :682
+        s32 liTestLoop;                                                                    // :683
+        s32 liContactGenTestIndex = miFirstPartContactGenEntry;                            // :684, +172516
+        u32 liQueueID;                                                                     // :685
+        for (liTestLoop = 0; liTestLoop < liNumTests; ++liTestLoop, ++liContactGenTestIndex)
         {
-            // Result list i belongs to entry i (every Do*ContactGeneration appends exactly one entry
-            // and carves exactly one result list, so the two indices advance in lockstep). The fetch
-            // carries the console's own "luIndex < mu16NumUsedResultLists" tripwire
-            // (CgsCollisionGenerator.h:303 -- the baked `li r5, 0x12F`).
-            const CollisionResultList lResultList =
-                mpContactGenerator->GetResultList(static_cast<u16>(liEntry));
+            // Result list i belongs to entry i: every Do*ContactGeneration appends exactly one entry and carves
+            // exactly one result list.
+            CollisionResultList lResultList = mpContactGenerator->GetResultList(static_cast<u16>(liContactGenTestIndex));   // :688
+            liQueueID = lResultList.mu32UserTagA;
+            CGS_ASSERT_STREAM_AT(liQueueID < static_cast<u32>(BrnPhysics::PhysicsModuleIO::PotentialContactInterface::KI_CUSTOM_QUEUE_COUNT), "Bad queue id: " << liQueueID << "\n",
+                       CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 691);
+            u32 luUseNormal = lResultList.mu16UserTagB;                                    // :692
+            CGS_ASSERT_STREAM_AT(lResultList.mu16NumResults <= lResultList.mu16MaxNumResults,
+                       "Bad num results: " << lResultList.mu16NumResults,
+                       CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 694);
 
-            CGS_ASSERT_AT(lResultList.mu32UserTagA < KU_NUM_CUSTOM_CONTACT_QUEUES,
-                       "Bad queue id: ", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 691);                                        // :691
-            CGS_ASSERT_AT(lResultList.mu16NumResults <= lResultList.mu16MaxNumResults,
-                       "Bad num results: ", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 694);                                     // :694
-
-            const u16 lu16NumResults = lResultList.mu16NumResults;
-            if (lu16NumResults == 0)
+            for (u16 liResult = 0; liResult < lResultList.mu16NumResults; ++liResult)      // :695
             {
-                continue;
-            }
+                const PrimitiveTestResult& lResult = lResultList.GetPrimitiveTestResult(liResult);                // :697
+                PotentialContact lContact;                                                 // :698
+                const ContactGenList::ContactGenEntry& lTestEntry = mpContactGenList->GetEntry(liContactGenTestIndex);   // :699
 
-            // "liEntry < miNumEntries" (BrnContactGenerationList.h:89) rides the fetch.
-            const ContactGenList::ContactGenEntry& lrEntry = mpContactGenList->GetEntry(liEntry);
-
-            // meResultType == 0 lists carry 80-byte PrimitiveTestResults; the console walks the raw
-            // 80 stride (`R31 += 80`), not the 112-stride GetResult.
-            const PrimitiveTestResult* lpaResults =
-                reinterpret_cast<const PrimitiveTestResult*>(lResultList.mpResults);
-
-            for (u16 lu16Result = 0; lu16Result < lu16NumResults; ++lu16Result)
-            {
-                // The console's per-record cursor bound, fired at the head of this loop exactly as
-                // AddContactResultsToQueue's twin does (CgsCollisionResultList.h:148).
-                CGS_ASSERT_AT(lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults", CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H, 148);
-                const PrimitiveTestResult& lrRecord = lpaResults[lu16Result];
-
-                PotentialContact lContact;
-                lContact.mPointOnA = lrRecord.mPrimitive0Contact.GetVector3();   // +0x20, triangle point
-                lContact.mPointOnB = lrRecord.mPrimitive1Contact.GetVector3();   // +0x30, part point
-
-                // ALWAYS +0x10, negated only when tag B is zero -- see the banner.
-                if (lResultList.mu16UserTagB != 0)
+                // Always the part side's normal, negated only when tag B is zero.
+                if (luUseNormal == 0)                                                      // :701
                 {
-                    lContact.mNormal = lrRecord.mPrimitive1Normal;
+                    lContact.mNormal = -lResult.mPrimitive1Normal;                         // :703
                 }
                 else
                 {
-                    lContact.mNormal = rw::math::vpu::Negate(lrRecord.mPrimitive1Normal);
+                    lContact.mNormal = lResult.mPrimitive1Normal;                          // :707
                 }
 
-                // The two ids verbatim out of the entry (`ld`/`ld` at entry+0 and entry+8).
-                lContact.muVolumeInstanceIdA = lrEntry.mIdA;
-                lContact.muVolumeInstanceIdB = lrEntry.mIdB;
+                lContact.muPolyTagA = lResult.muPrimitive0Tag;                             // :711
+                lContact.muPolyTagB = lResult.muPrimitive1Tag;                             // :712
+                lContact.mu16PrimitiveIndexA = lResult.muPrimitive0Index;                  // :713
+                lContact.mu16PrimitiveIndexB = lResult.muPrimitive1Index;                  // :714
+                // The two ids verbatim out of the entry.
+                lContact.muVolumeInstanceIdA = lTestEntry.mIdA;
+                lContact.muVolumeInstanceIdB = lTestEntry.mIdB;
+                lContact.mPointOnA = lResult.mPrimitive0Contact.GetVector3();   // +0x20, triangle point
+                lContact.mPointOnB = lResult.mPrimitive1Contact.GetVector3();   // +0x30, part point
 
-                lContact.muPolyTagA          = lrRecord.muPrimitive0Tag;         // +0x40
-                lContact.muPolyTagB          = lrRecord.muPrimitive1Tag;         // +0x44
-                lContact.mu16PrimitiveIndexA = lrRecord.muPrimitive0Index;       // +0x48
-                lContact.mu16PrimitiveIndexB = lrRecord.muPrimitive1Index;       // +0x4A
-
-                // sub_825E73D0 == PotentialContactInterface::AddEvent(u32, const PotentialContact&).
-                lpPotentialContactInterface->AddEvent(lResultList.mu32UserTagA, lContact);
+                lpPotentialContactsInterface->AddEvent(liQueueID, lContact);                // :716, 0x825E73D0
             }
         }
 
@@ -1444,13 +1262,8 @@ namespace Vehicle
         // builds is the same embedded-manager base the already-committed GetUpdatedVehicleBodies
         // tail call uses. It produces the articulated-TRAFFIC (cab + trailer) joint contacts; it is
         // orthogonal to the detached car parts harvested above.
-        mPhysicalTrafficManager.AddArticulatedJointContacts(lpPotentialContactInterface);
+        mPhysicalTrafficManager.AddArticulatedJointContacts(lpPotentialContactsInterface);
     }
-
-    // [kerb] PC bring-up instrument -- DELETE-WHEN the kerb response is proven 1:1. Owned by the
-    // slice TU BrnVehicleManager_ValidateRaceCarWorldContact.cpp (banner + definitions there);
-    // declared locally here rather than in the manager header because a probe has no business in
-    // the class's declaration.
 
     // ==============================================================================================
     // DoRaceCarWorldContactValidation @0x825EB6C8 (416). PS3 DecFIGS 0x70FA74 (804).
@@ -1478,7 +1291,7 @@ namespace Vehicle
         BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpPotentialContactInterface,
         const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriCache,
         f32 lfTimeStep,
-        BrnPhysics::Deformation::DeformationManager* /*lpDeformationManager*/)
+        BrnPhysics::Deformation::DeformationManager* /*lpDefMan*/)
     {
         typedef CgsSceneManager::SceneManagerIO::PotentialContact PotentialContact;
         typedef BrnPhysics::PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue Queue;
@@ -1490,49 +1303,34 @@ namespace Vehicle
         CGS_ASSERT_AT(lpPotentialContactInterface->GetRaceCarWithWorldQueueValidated().GetLength() == 0,
                    "lpPotentialContactInterface->GetRaceCarWithWorldQueueValidated()->GetLength() == 0", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1384); // :1384
 
-        const Queue& lrRawQueue = lpPotentialContactInterface->GetRaceCarWithWorldQueue();   // [5]
-        const s32 liNumContacts = lrRawQueue.GetLength();
-
-        // [kerb] the shared frame counter for the three-tag probe (armed-only bump).
-
-for (s32 liContact = 0; liContact < liNumContacts; ++liContact)
+        const Queue* lpRaceCarWorldContacts = &lpPotentialContactInterface->GetRaceCarWithWorldQueue();   // :1387, [5]
+        for (s32 liEvent = 0; liEvent < lpRaceCarWorldContacts->GetLength(); ++liEvent)                   // :1390
         {
-            PotentialContact lContact = lrRawQueue.GetEvent(liContact);          // 80-byte copy
+            PotentialContact lContact = lpRaceCarWorldContacts->GetEvent(liEvent);                        // :1397, 80-byte copy
 
-            CGS_ASSERT_AT((lContact.muVolumeInstanceIdA.muId >> 56) == 0u,
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
                        "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1400);   // :1400
-            CGS_ASSERT_AT((lContact.muVolumeInstanceIdB.muId >> 56) == 1u,
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
                        "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1401); // :1401
 
             lContact.SwapEntityOrder();   // (world, car) -> (car, world); normal sign-flips
 
-            const u32 luRaceCarIndex =
-                static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 42) & 0x3FFFu;
-            CGS_ASSERT_STREAM_AT(mUsedRaceCars.IsBitSet(luRaceCarIndex),
+            s32 liRaceCar = lContact.muVolumeInstanceIdA.GetEntityId().GetEntityIndex();                  // :1407
+            CGS_ASSERT_STREAM_AT(mUsedRaceCars.IsBitSet(liRaceCar),
                 "Recieved a potential contact for an inactive race car", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1409);  // :1409 [sic]
-
-            CGS_ASSERT_AT(lContact.mNormal.GetX() == lContact.mNormal.GetX()
-                           && lContact.mNormal.GetY() == lContact.mNormal.GetY()
-                           && lContact.mNormal.GetZ() == lContact.mNormal.GetZ(),
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lContact.mNormal),
                        "Normal is invalid before call to Validate\n", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1410);            // :1410
 
-            // The console's own line-8273 bound rides inside IsRaceCarCrashing (slice TU).
-            if (!IsRaceCarCrashing(static_cast<s32>(luRaceCarIndex))
-                && !ValidateRaceCarWorldContact(&lContact, lpTriCache, lfTimeStep))
+            // A crashing car keeps every contact; otherwise Validate gates it and may rewrite it in place.
+            if (IsRaceCarCrashing(liRaceCar) || ValidateRaceCarWorldContact(&lContact, lpTriCache, lfTimeStep))   // :1413
             {
-                continue;   // rejected — nothing appended
+                CGS_ASSERT_AT(rw::math::vpu::IsValid(lContact.mNormal),
+                           "Normal is invalid after call to Validate\n", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1415);             // :1415
+                lpPotentialContactInterface->AddEvent(6u, lContact);
             }
-
-            CGS_ASSERT_AT(lContact.mNormal.GetX() == lContact.mNormal.GetX()
-                           && lContact.mNormal.GetY() == lContact.mNormal.GetY()
-                           && lContact.mNormal.GetZ() == lContact.mNormal.GetZ(),
-                       "Normal is invalid after call to Validate\n", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1415);             // :1415
-
-            // The console inlines exactly the AddEvent(6, ...) shape here (warning literal 6).
-            lpPotentialContactInterface->AddEvent(6u, lContact);
         }
 
-        CgsDev::PerfMonCpu::StopMonitor(miRaceCarWorldContactValidationPM);
+        CgsDev::PerfMonCpu::StopMonitor(miRaceCarWorldContactValidationPM);                               // :1438
     }
 
     // ==============================================================================================
@@ -1560,43 +1358,40 @@ for (s32 liContact = 0; liContact < liNumContacts; ++liContact)
     // two statements, kept separate so each keeps its own assert line pair.
     // ==============================================================================================
     void VehicleManager::DoTrafficWorldContactOrdering(
-        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpContactInterface)
+        BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpPotentialContactInterface)
     {
         typedef CgsSceneManager::SceneManagerIO::PotentialContact PotentialContact;
         typedef BrnPhysics::PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue
                 CustomPotentialContactQueue;
 
-        CGS_ASSERT_AT(lpContactInterface != 0, "lpPotentialContactInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1458);   // :1458
+        CGS_ASSERT_AT(lpPotentialContactInterface != 0, "lpPotentialContactInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1458);   // :1458
 
-        CustomPotentialContactQueue& lrSphereQueue = lpContactInterface->GetTrafficWithWorldQueue();
-        for (s32 liContact = 0; liContact < lrSphereQueue.GetLength(); ++liContact)
+        CustomPotentialContactQueue* lpTrafficWorldContacts = &lpPotentialContactInterface->GetTrafficWithWorldQueue();   // :1460
+        s32 liEvent;                                                                                             // :1466
+        for (liEvent = 0; liEvent < lpTrafficWorldContacts->GetLength(); ++liEvent)                              // :1469
         {
-            PotentialContact& lrContact = lrSphereQueue.GetEvent(liContact);
-            CGS_ASSERT_AT(lrContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_WORLD,
+            PotentialContact& lContact = lpTrafficWorldContacts->GetEvent(liEvent);                              // :1472
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
                        "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == "
                        "BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1475);                                     // :1475
-            CGS_ASSERT_AT(lrContact.muVolumeInstanceIdB.GetEntityIDOwner() == KU_OWNER_TRAFFIC_VEHICLE,
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                        "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == "
                        "BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1476);                           // :1476
-            lrContact.SwapEntityOrder();
+            lContact.SwapEntityOrder();
         }
 
-        CustomPotentialContactQueue& lrBoxQueue = lpContactInterface->GetSimpleTrafficWithWorldQueue();
-        for (s32 liContact = 0; liContact < lrBoxQueue.GetLength(); ++liContact)
+        CustomPotentialContactQueue* lpSimpleTrafficWorldContacts = &lpPotentialContactInterface->GetSimpleTrafficWithWorldQueue();   // :1483
+        for (liEvent = 0; liEvent < lpSimpleTrafficWorldContacts->GetLength(); ++liEvent)                        // :1488
         {
-            PotentialContact& lrContact = lrBoxQueue.GetEvent(liContact);
-            CGS_ASSERT_AT(lrContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_WORLD,
+            PotentialContact& lContact = lpSimpleTrafficWorldContacts->GetEvent(liEvent);                        // :1490
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
                        "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == "
                        "BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1493);                                     // :1493
-            CGS_ASSERT_AT(lrContact.muVolumeInstanceIdB.GetEntityIDOwner() == KU_OWNER_TRAFFIC_VEHICLE,
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                        "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == "
                        "BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1494);                           // :1494
-            lrContact.SwapEntityOrder();
+            lContact.SwapEntityOrder();
         }
     }
 }
 }
-
-#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H
-#undef CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H
-#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H

@@ -84,6 +84,13 @@ namespace CgsSceneManager
         static const u64 KU_RESERVED_MASK               = 0xFFFFFF00ull;
         static const u64 KU_VOLUME_INDEX_MASK           = 0xFFull;
 
+        // DWARF CgsVolumeInstanceId.h:60, body :173 (VehicleManager::AddContactResultsToQueue inlines it,
+        // 0x825EB644..0x825EB6A0): the entity id in the high word, the volume index in the low byte.
+        void Set(EntityId lEntityId, u8 lu8VolumeIndex)
+        {
+            muId = (static_cast<u64>(static_cast<u32>(lEntityId)) << KU_ENTITY_ID_START_INDEX) | lu8VolumeIndex;
+        }
+
         // DWARF CgsVolumeInstanceId.h:80 / :83 / :86: header-inline members (the locals lu64Id :201 and lEntityId :221 / :229
         // sit in the header). ARTIST keeps one out-of-line copy of SetEntityIDOwner (0x822B0E00) and of SetEntityIDEntityIndex
         // (0x822B0E70) for the callers the compiler leaves a call at, each with EntityId::SetOwner / SetEntityIndex inlined

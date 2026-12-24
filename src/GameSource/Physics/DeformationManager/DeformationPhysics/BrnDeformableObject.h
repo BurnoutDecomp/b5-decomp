@@ -120,7 +120,7 @@ namespace Vehicle { class VehiclePhysics; class RaceCarPhysics; }
 
 // The triangle-cache / contact-gen list the world-contact-generation methods feed. Owned by the
 // physics contact-gen TU; referenced by pointer only. FLAG: forward-declared (home not in-tree).
-struct ContactGenList;
+class ContactGenList;
 
 // ⭐ 2026-08-14 (walls leg 4): the REAL physics-module IO types several method signatures take per
 // the PS3 mangles (Update params 3/4, UpdateIKAndLocators/UpdateSpinningDetachment/DetachPart/

@@ -481,6 +481,8 @@ struct PhysicalTrafficVehicle
                       "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h", 382);
         return leType == E_PHYSICAL_TRAFFIC_TYPE_FULL;
     }
+    // DWARF BrnPhysicalTrafficVehicle.h:287, no ARTIST copy (DoTrafficCarWorldContactGeneration 0x8261BF28 stores +0x34 in line).
+    void SetUsingBoxWithWorld(bool lbUsingBoxWithWorld) { mbUsingBoxWithWorld = lbUsingBoxWithWorld; }
     // @0x825B3418: true iff this vehicle has an ATTACHED (non-broken) articulation joint.
     bool            HasNonBrokenJoint() const;
     // @0x825C01B8: latch the active-race-car that "checked" this vehicle (asserts not already checked).
@@ -626,6 +628,8 @@ public:
                       CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 730);
         return &mpaTrafficVehicles[liVehicle];
     }
+    // DWARF :334, no ARTIST copy.
+    const TotalPhysicalTrafficBitArray* GetUsedTrafficVehiclesArray() { return &mUsedTrafficVehicles; }
     // DWARF BrnPhysicalTrafficManager.h:221 (_compile entry, no .cpp definition): header-inline. ARTIST's asserts
     // name this header (0x8208C828) at lines 751 / 752 (0x825B492C / 0x825B4950); the out-of-line copy is 0x825B4900.
     VehicleDriver* GetTrafficDriver(s32 liVehicle)

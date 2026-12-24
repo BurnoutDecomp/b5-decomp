@@ -124,7 +124,7 @@ namespace EA { namespace Jobs { struct Job; } }            // job members (point
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsPrimitivePairListBuilder.h" // PrimitivePairListBuilder (five BY-VALUE members)
 namespace CgsSceneManager { namespace SceneManagerIO { class OutOverlapPair; } }
 namespace BrnPhysics { namespace Deformation { struct DeformationManager; } }   // class key `struct`, matching BrnDeformationManager.h:237
-namespace BrnPhysics { struct ContactGenList; }                            // BrnContactGenerationList.h
+namespace BrnPhysics { class ContactGenList; }                             // BrnContactGenerationList.h
 // The REAL namespace, pinned by the X360 mangling of FreeAllocations' DestroyIOBuffer bl target
 // (VCollisionGenerator@CgsCollision@CgsSceneManager@@) -- see the member carve note below.
 namespace CgsSceneManager { namespace CgsCollision { struct CollisionGenerator; } }
@@ -1410,6 +1410,9 @@ namespace Vehicle
         // together with their calculate/report callees below.
         void ApplyShunt(RaceCarResponseInfo* lpInfo);
         void ApplySlam(RaceCarResponseInfo* lpInfo);
+        // DWARF :1119, body BrnVehicleManager.cpp:9829.
+        EActiveRaceCarIndex GetChainedAttackerIndex(EActiveRaceCarIndex leVictimActiveRaceCarIndex,
+                                                    EActiveRaceCarIndex leAggressorActiveRaceCarIndex) const;
 
         // The slam/shunt data derivations + the network impact report (X360 CalculateSlamData
         // @0x825C7568, CalculateShuntData @0x825C7880, SendImpactMessage @0x825EACF0). Signatures

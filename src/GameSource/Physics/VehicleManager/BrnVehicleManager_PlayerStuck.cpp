@@ -373,45 +373,32 @@ namespace
     // The seat is the header's raw 16-byte model of the DWARF `Sphere` (BrnVehicleManager.h:1087);
     // it is read/written whole through memcpy BY NAME, exactly the console's lvx128/stvx128 pair.
     // =============================================================================================
-    void VehicleManager::UpdatePlayerStuckInCollisionSpheres(f32 lfTimeStep)
+    void VehicleManager::UpdatePlayerStuckInCollisionSpheres(f32 lfSimTimerTimeStep)
     {
         CGS_ASSERT_AT(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                    "mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", BRN_VEHICLEMANAGER_CPP_FILE, 3364);     // :3364
-        const u32 luPlayer = static_cast<u32>(mePlayerActiveRaceCarIndex);
-        CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(luPlayer),
+        CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(mePlayerActiveRaceCarIndex),
                    "mUsedRaceCars.IsBitSet( mePlayerActiveRaceCarIndex )", BRN_VEHICLEMANAGER_CPP_FILE, 3365);               // :3365
 
-        // 0x825C4C18: the console indexes maRaceCarVehicles with the raw value straight after the two asserts
-        // (they fall through, 0x825C4AEC..B04 / 0x825C4BFC..C14); its only caller has already checked both.
-        RaceCarPhysics& lrCar = maRaceCarVehicles[luPlayer];
-        const Matrix44Affine lGraphicsTransform = lrCar.GetGraphicsVehicleTransform();
-        const Vector3& lrPos = lGraphicsTransform.wAxis;
+        RaceCarPhysics* lpPlayerCar = &maRaceCarVehicles[mePlayerActiveRaceCarIndex];                    // PS3 :3363
+        Vector3 lCurrentPlayerPos = lpPlayerCar->GetGraphicsVehicleTransform().wAxis;                    // PS3 :3364
 
-        Vector4 lSphere;
-        std::memcpy(&lSphere, mStuckInCollisionTestCacheSphere, sizeof(lSphere));
-        lSphere.GetComponent(3) = KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS.mV.x;                      // vrlimi128 ..,1,0
-        std::memcpy(mStuckInCollisionTestCacheSphere, &lSphere, sizeof(lSphere));   // stvx128 (before the compare)
+        // BrnVehicleManager.h still models the DWARF Sphere as raw bytes, hence the casts.
+        reinterpret_cast<CgsGeometric::Sphere*>(mStuckInCollisionTestCacheSphere)->SetRadius(KVF_STUCK_IN_COLLISION_CACHE_SPHERE_RADIUS);   // PS3 :3367
 
-        const f32 lfDx = lrPos.GetComponent(0) - lSphere.GetComponent(0);
-        const f32 lfDy = lrPos.GetComponent(1) - lSphere.GetComponent(1);
-        const f32 lfDz = lrPos.GetComponent(2) - lSphere.GetComponent(2);
-        const f32 lfDistSq = (lfDx * lfDx) + (lfDy * lfDy) + (lfDz * lfDz);
-        // vrsqrtefp(0) is +inf and 0*inf is NaN, which is why the console vsel's a 0 in for an
-        // exactly-zero dot (`vcmpeqfp v12, v12(0), v0 ; vsel v0, v0, v8(0), v12`). sqrt(0) is 0.
-        const f32 lfDist = (lfDistSq == 0.0f) ? 0.0f : std::sqrt(lfDistSq);
+        Vector3 lDisplVec = lCurrentPlayerPos
+            - reinterpret_cast<const CgsGeometric::Sphere*>(mStuckInCollisionTestCacheSphere)->GetPosition();   // PS3 :3370
+        VecFloat lvfDisplMag = rw::math::vpu::Magnitude(lDisplVec);                                      // PS3 :3371
 
-        if (lfDist > lSphere.GetComponent(3))
+        if (lvfDisplMag > reinterpret_cast<const CgsGeometric::Sphere*>(mStuckInCollisionTestCacheSphere)->GetRadius())   // PS3 :3374
         {
-            lSphere.GetComponent(0) = lrPos.GetComponent(0);
-            lSphere.GetComponent(1) = lrPos.GetComponent(1);
-            lSphere.GetComponent(2) = lrPos.GetComponent(2);                                                      // w lane kept
-            std::memcpy(mStuckInCollisionTestCacheSphere, &lSphere, sizeof(lSphere));
-            lrCar.SetTimeUntilStuckInCollisionTest(KF_STUCK_IN_COLLISION_TEST_INTERVAL);
+            reinterpret_cast<CgsGeometric::Sphere*>(mStuckInCollisionTestCacheSphere)->SetPosition(lCurrentPlayerPos);
+            lpPlayerCar->SetTimeUntilStuckInCollisionTest(KF_STUCK_IN_COLLISION_TEST_INTERVAL);
         }
         else
         {
-            lrCar.SetTimeUntilStuckInCollisionTest(
-                lrCar.GetTimeUntilStuckInCollisionTest() - lfTimeStep);
+            f32 lfCurrentTime = lpPlayerCar->GetTimeUntilStuckInCollisionTest();                         // PS3 :3383
+            lpPlayerCar->SetTimeUntilStuckInCollisionTest(lfCurrentTime - lfSimTimerTimeStep);
         }
     }
 
@@ -446,65 +433,52 @@ namespace
         CGS_ASSERT_AT(lpCacheInterface != 0, "lpCacheInterface != NULL", BRN_VEHICLEMANAGER_CPP_FILE, 2058);             // :2058
         CGS_ASSERT_AT(lpDeformationManager != 0, "lpDeformationManager != NULL", BRN_VEHICLEMANAGER_CPP_FILE, 2059);     // :2059
 
-        if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        s32 liPlayerIndex = mePlayerActiveRaceCarIndex;                                                  // PS3 :2061
+
+        if (liPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && mUsedRaceCars.IsBitSet(liPlayerIndex)
+            && lpDeformationManager->GetPlayerModelIndex() != -1)                                        // PS3 :2063
         {
-            return 0;
+            RaceCarPhysics* lpPlayerCar = &maRaceCarVehicles[liPlayerIndex];                             // PS3 :2071
+            if (lpPlayerCar->GetTimeUntilStuckInCollisionTest() <= 0.0f)                                 // PS3 :2079
+            {
+                const CgsGeometric::Triangle4* lpCachedTriangles;                                        // PS3 :2081
+                s32 liNumCachedTri4s;                                                                    // PS3 :2082
+                void* lpCommandAddress;                                                                  // PS3 :2083
+                LineDesc::StreamCommand* lpCommand;                                                      // PS3 :2084
+                Vector3 laWheelTagPoints[eNumDrivenWheels];                                              // PS3 :2087
+
+                lpDeformationManager->GetPlayerCarModel()->GetWheelTagPoints(laWheelTagPoints);          // PS3 :2089
+
+                lpCachedTriangles = lpCacheInterface->GetCache(liPlayerIndex);
+                liNumCachedTri4s = lpCacheInterface->GetNumCachedTriangleBatches(liPlayerIndex);
+
+                mpTractionLineStreamProducer->AllocateCommand(&lpCommandAddress);                        // PS3 :2096
+                lpCommand = static_cast<LineDesc::StreamCommand*>(lpCommandAddress);                     // PS3 :2097
+
+                lpCommand->miNumLines = KI_NUM_STUCK_IN_COLLISION_LINE_TESTS;
+
+                // The two wheel diagonals, each in both directions.
+                lpCommand->maLineStart[0] = laWheelTagPoints[0];                                         // PS3 :2100
+                lpCommand->maLineEnd[0] = laWheelTagPoints[3];
+                lpCommand->maLineStart[1] = laWheelTagPoints[3];                                         // PS3 :2103
+                lpCommand->maLineEnd[1] = laWheelTagPoints[0];
+                lpCommand->maLineStart[2] = laWheelTagPoints[1];                                         // PS3 :2106
+                lpCommand->maLineEnd[2] = laWheelTagPoints[2];
+                lpCommand->maLineStart[3] = laWheelTagPoints[2];                                         // PS3 :2109
+                lpCommand->maLineEnd[3] = laWheelTagPoints[1];
+
+                // The command's {triangles, batch count} pair at +0xA0 is a TriangleList.
+                CgsSceneManager::CgsCollision::TriangleList& lrTriangleList =
+                    *reinterpret_cast<CgsSceneManager::CgsCollision::TriangleList*>(&lpCommand->mpTriangles);
+                lrTriangleList.SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);                   // PS3 :2115
+                lrTriangleList.CheckAlignment();
+                lrTriangleList.ValidateTriangles();
+
+                return 1;
+            }
         }
 
-        const u32 luPlayer = static_cast<u32>(mePlayerActiveRaceCarIndex);
-
-        if (!mUsedRaceCars.IsBitSet(luPlayer)
-            || lpDeformationManager->GetPlayerModelIndex() == -1
-            || (maRaceCarVehicles[luPlayer].GetTimeUntilStuckInCollisionTest() > 0.0f))
-        {
-            return 0;
-        }
-
-        // The console's four stack vectors are uninitialised before GetWheelTagPoints fills them
-        // (it skips a wheel with no tag point). Zeroed here so a tagless wheel posts a
-        // deterministic degenerate line rather than stack garbage.
-        Vector3 laTagPoints[eNumDrivenWheels];
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel) laTagPoints[liWheel].SetZero();
-        Deformation::DeformableObject* const lpPlayerModel = lpDeformationManager->GetPlayerCarModel();
-        lpPlayerModel->GetWheelTagPoints(laTagPoints);
-
-        const CgsGeometric::Triangle4* const lpTriangles = lpCacheInterface->GetCache(static_cast<s32>(luPlayer));
-        const s32 liNumBatches = lpCacheInterface->GetNumCachedTriangleBatches(static_cast<s32>(luPlayer));
-
-        LineDesc::StreamCommand* lpCommand = 0;
-        mpTractionLineStreamProducer->AllocateCommand(reinterpret_cast<void**>(&lpCommand));
-
-        lpCommand->miNumLines = KI_NUM_STUCK_IN_COLLISION_LINE_TESTS;
-
-        // {start, end} tag-point pairs per line, exactly the eight stvx128 above.
-        const s32 laiStartTag[KI_NUM_STUCK_IN_COLLISION_LINE_TESTS] = { 0, 3, 1, 2 };
-        const s32 laiEndTag[KI_NUM_STUCK_IN_COLLISION_LINE_TESTS]   = { 3, 0, 2, 1 };
-        for (s32 liLine = 0; liLine < KI_NUM_STUCK_IN_COLLISION_LINE_TESTS; ++liLine)
-        {
-            const Vector3& lrStart = laTagPoints[laiStartTag[liLine]];
-            const Vector3& lrEnd   = laTagPoints[laiEndTag[liLine]];
-            // Whole 16-byte registers move on the console; all four lanes travel.
-            lpCommand->maLineStart[liLine].GetComponent(0) = lrStart.GetComponent(0);
-            lpCommand->maLineStart[liLine].GetComponent(1) = lrStart.GetComponent(1);
-            lpCommand->maLineStart[liLine].GetComponent(2) = lrStart.GetComponent(2);
-            lpCommand->maLineStart[liLine].GetComponent(3) = lrStart.GetComponent(3);
-            lpCommand->maLineEnd[liLine].GetComponent(0)   = lrEnd.GetComponent(0);
-            lpCommand->maLineEnd[liLine].GetComponent(1)   = lrEnd.GetComponent(1);
-            lpCommand->maLineEnd[liLine].GetComponent(2)   = lrEnd.GetComponent(2);
-            lpCommand->maLineEnd[liLine].GetComponent(3)   = lrEnd.GetComponent(3);
-        }
-
-        lpCommand->mpTriangles          = lpTriangles;
-        lpCommand->miNumTriangleBatches = liNumBatches;
-
-        // The console passes &cmd->mpTriangles: the {const Triangle4*, s32} pair at +0xA0 IS a
-        // TriangleList (same seam AddRaceCarTractionLineTests uses).
-        CgsSceneManager::CgsCollision::TriangleList* const lpTriangleList =
-            reinterpret_cast<CgsSceneManager::CgsCollision::TriangleList*>(&lpCommand->mpTriangles);
-        lpTriangleList->CheckAlignment();
-        lpTriangleList->ValidateTriangles();
-
-        return 1;
+        return 0;                                                                                        // PS3 :2123
     }
 
     // =============================================================================================

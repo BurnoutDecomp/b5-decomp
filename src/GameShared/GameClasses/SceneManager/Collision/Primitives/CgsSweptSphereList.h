@@ -11,11 +11,12 @@
 // stack from DeformationManager::GetSweptSpheresForCar's {array, count} return pair
 // (DoRaceCarWorldContactGeneration @0x825EB2EC..0x825EB2F0).
 //
-// The base pointer follows the committed SphereList precedent (u8*, element layout owned by
-// the producer/consumer pair): the elements are CgsGeometric::SweptSphere records
+// The elements are CgsGeometric::SweptSphere records
 // (GameShared/GameClasses/Geometric/Primitives/CgsSweptSphere.h — pointer-free, no widening).
 
 #include "types.hpp"
+
+namespace CgsGeometric { struct SweptSphere; }
 
 namespace CgsSceneManager
 {
@@ -23,7 +24,7 @@ namespace CgsCollision
 {
     struct SweptSphereList
     {
-        u8* mpaSweptSpheres;  // +0x00  packed SweptSphere array (DWARF mpaSweptSpheres)
+        CgsGeometric::SweptSphere* mpaSweptSpheres;  // +0x00  packed SweptSphere array (DWARF mpaSweptSpheres)
         s32 miNumSpheres;     // +0x04  number of swept spheres
     };
 }

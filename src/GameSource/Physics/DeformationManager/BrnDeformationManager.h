@@ -173,7 +173,7 @@ namespace BrnPhysics
 // The triangle-cache / contact-gen list the world-contact-generation methods feed. Owned by
 // the physics contact-gen TU; referenced by pointer only. FLAG: forward-declared (home not
 // in-tree). Same spelling as BrnDeformableObject.h.
-struct ContactGenList;
+class ContactGenList;
 
 // The deformation manager's debug component type. Its full home (BrnDeformationDebugComponent.h)
 // is NOT in-tree yet; the manager touches it only by pointer/ref + a static instance, so a
@@ -811,6 +811,54 @@ namespace Deformation
         CGS_ASSERT_AT(lu16TrafficGlobalIndex < 0x258u, "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
                       CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 745);
         return ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex];
+    }
+
+    // ==========================================================================================
+    // The per-car queries -- header-inline like the lookups above: the asserts
+    // cite THIS header (:530 / :540 / :560) and DWARF's callers inline them from its lines :511..:561.
+    // ARTIST emits them with the VehicleManager code that calls them (0x825C2260 / 0x825C22D0 /
+    // 0x825C2338).
+    // ==========================================================================================
+    // The (non-swept) world-space collision spheres for the car with entity id lEntityId. A missing
+    // model returns -1 without an assert and leaves the out pointer untouched (0x825C2284).
+    inline s32 DeformationManager::GetSpheresForCar(CgsSceneManager::EntityId lEntityId,
+                                                    const CgsGeometric::Sphere** lppSpheresOut)
+    {
+        const s32 liIndex = FindModelIndexByEntityID(lEntityId);
+        // Found case first: ARTIST 0x825C2284 branches the miss to a trailing `li r3,-1`.
+        if (liIndex >= 0)
+        {
+            return mpaModels[liIndex].GetWorldSpaceSpheres(lppSpheresOut);
+        }
+        return -1;
+    }
+
+    // The continuous (swept) collision spheres for the car with entity id lEntityId.
+    inline s32 DeformationManager::GetSweptSpheresForCar(CgsSceneManager::EntityId lEntityId,
+                                                         const CgsGeometric::SweptSphere** lppSpheresOut)
+    {
+        const s32 liIndex = FindModelIndexByEntityID(lEntityId);
+        CGS_ASSERT_AT(liIndex != -1,
+            "liIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 530 /* ARTIST 0x825C22FC */);
+        return mpaModels[liIndex].GetSweptSpheres(lppSpheresOut);
+    }
+
+    // Whether the car with entity id lEntityId is frozen (assert :560, inlined at 0x8262BBF8..0x8262BC48).
+    inline bool DeformationManager::IsFrozen(CgsSceneManager::EntityId lEntityId) const
+    {
+        const s32 liIndex = FindModelIndexByEntityID(lEntityId);
+        CGS_ASSERT_AT(liIndex != -1,
+            "liIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 560);
+        return mpaModels[liIndex].GetVehiclePhysics()->IsFrozen();
+    }
+
+    // Whether the car with entity id lEntityId currently runs continuous (swept-sphere) collision.
+    inline bool DeformationManager::IsUsingSweptSpheres(CgsSceneManager::EntityId lEntityId)
+    {
+        const s32 liIndex = FindModelIndexByEntityID(lEntityId);
+        CGS_ASSERT_AT(liIndex != -1,
+            "liIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 540 /* ARTIST 0x825C2368 */);
+        return mpaModels[liIndex].IsUsingSweptSpheres();
     }
 }
 }

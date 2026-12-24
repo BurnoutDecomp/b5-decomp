@@ -10,6 +10,7 @@
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
 // containers\./CgsBitArray.h, e.g. VehicleManagerDebugComponent::DrawPlayerStuckInCollisionLineTests 0x825C9C78): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
+#include "GameSource/Physics/VehicleManager/BrnVehicleImpactConstants.h"   // KAF_SLAM_SITUATION_SCALES
 #include "GameSource/Physics/VehicleManager/BrnVehicleManagerDebugComponent.h"
 
 #include <cstddef>                                          // offsetof (layout asserts)
@@ -41,19 +42,6 @@ namespace Vehicle
     f32 gfLastShuntClosingSpeed = 0.0f;             // 0x82FB7E18; no other ARTIST data reference found
     f32 gfLastShuntAggressorSpeed = 0.0f;           // 0x82FB7E1C; no other ARTIST data reference found
 
-    // ----------------------------------------------------------------------------------------
-    // The "invalid volume instance" sentinel the two embedded PotentialContacts are seeded with.
-    //
-    // X360: `ld rN, qword_82F2A3C8` -> stored to both PotentialContact::muVolumeInstanceId{A,B}.
-    // The slot is INITIALISED IN THE IMAGE -- read directly out of BURNOUT_X360_ARTIST.XEX.id1
-    // with the self-calibrating reader (delta -1594, 9/9 witnesses):
-    //     0x82F2A3C8 = FF FF FF FF FF FF FF FF
-    // so this is NOT one of the static-init-filled slots that read zero in the image. (Its
-    // neighbour qword_82F2A3A8, the invalid RigidBodyId that VehicleManager::Construct seeds
-    // maRaceCarHandlingBodyIDs with, reads the same all-ones value.)
-    // ----------------------------------------------------------------------------------------
-    static const u64 KU64_INVALID_VOLUME_INSTANCE_ID = 0xFFFFFFFFFFFFFFFFull;   // qword_82F2A3C8
-
     // ========================================================================================
     // VehicleManagerDebugComponent::Construct   @ 0x825B5A78   (194 instructions)
     // DWARF: BrnVehicleManagerDebugComponent.cpp:87  `void Construct(VehicleManager *)`
@@ -72,93 +60,53 @@ namespace Vehicle
     // ========================================================================================
     void VehicleManagerDebugComponent::Construct(VehicleManager* lpVehicleManager)
     {
-        // 0x825B5A8C  bl <0x8284CB38>. That target is a single `blr` -- the ICF representative
-        // for every empty function in the image (IDA names it
-        // CgsSceneManager::CgsCollision::BaseCollisionGenerator::Destruct). Called with r3 ==
-        // this at the very top of a Construct, it is the base component's own Construct.
+        CgsDev::DebugComponent::Construct();                                                              // :90
 
-        // 0x825B5A90..0x825B5AB4, BrnVehicleManagerDebugComponent.cpp:92
         CGS_ASSERT_AT(lpVehicleManager != 0, "lpVehicleManager != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 92);
+        mpVehicleManager                = lpVehicleManager;                                               // :93
 
-        mbDisplayWorldContactSpies      = false;             // stb 0, 0x1D4(r31)
-        mpVehicleManager                = lpVehicleManager;  // stw r29, 0x1D8(r31)
-        mbSlamDebugRenderEnabled        = false;             // stb 0, 0x1DC(r31)
-        mbRenderResetLines              = false;             // stb 0, 0x1DD(r31)
-        mbGrindDebugRenderEnabled       = false;             // stb 0, 0x1DE(r31)
+        mbSlamDebugRenderEnabled        = false;                                                          // :95
+        mbGrindDebugRenderEnabled       = false;                                                          // :96
+        mbDisplayWorldContactSpies      = false;                                                          // :97
+        mbRenderResetLines              = false;                                                          // :98
 
-        // The eight consecutive render gates at 0x250..0x257.
-        mbDrawLastRaceCarTrafficContact  = false;            // stb 0, 0x250(r31)
-        mbDrawLastSlamInfo               = false;            // stb 0, 0x251(r31)
-        mbDrawLastShuntInfo              = false;            // stb 0, 0x252(r31)
-        mbDrawLastCrashContact           = false;            // stb 0, 0x253(r31)
-        mbDrawCatchupTargets             = false;            // stb 0, 0x254(r31)
-        mbRenderWallContacts             = false;            // stb 0, 0x255(r31)
-        mbRenderGroundContacts           = false;            // stb 0, 0x256(r31)
-        mbDrawPlayerStuckInCollisionTests = false;           // stb 0, 0x257(r31)
+        meLastSlamImpactSituation  = E_IMPACT_SITUATION_INVALID;                                          // :100
+        miLastSlamNumber           = 0;                                                                   // :101
+        mfLastSlamDuration         = 0.0f;                                                                // :102
+        mfLastSlamBaseDuration     = 0.0f;                                                                // :103
+        mfLastSlamMassFactor       = 0.0f;                                                                // :104
 
-        // ---- last race-car-vs-traffic contact -----------------------------------------------
-        // Traced store-by-store out of the interleaved stack scratch: both matrices resolve to
-        // {1,0,0,0}/{0,1,0,0}/{0,0,1,0}/{0,0,0,0}, i.e. Matrix44Affine::SetIdentity (wAxis zero,
-        // not (0,0,0,1)) -- the same identity Camera::Clear @0x8223CE70 already documents.
-        mLastTrafficContact_RaceCarTransform.SetIdentity();  // 4 x stvx128 @ r9 = this + 0x260
-        mLastTrafficContact_TrafficTransform.SetIdentity();  // 4 x stvx128 @ r8 = this + 0x2A0
-        mLastTrafficContact_RaceCarHalfExt.SetZero();        // stvx128 v0, r31, r26 (0x2E0)
-        mLastTrafficContact_TrafficHalfExt.SetZero();        // stvx128 v0, r31, r26 (0x2F0)
+        meLastShuntImpactSituation = E_IMPACT_SITUATION_INVALID;                                          // :106
+        mfLastShuntMagnitude       = 0.0f;                                                                // :107
+        mfLastShuntClosingSpeed    = 0.0f;                                                                // :108
 
-        // PotentialContact::Construct() INLINED at r10 = this + 0x320. There is no out-of-line
-        // CgsSceneManager::SceneManagerIO::PotentialContact::Construct symbol anywhere in the
-        // ARTIST export set, so (per the standing convention for inlined helpers with no
-        // out-of-line body) the expansion is transcribed store-for-store rather than invented as
-        // a body in the scene-manager group's header. The nine stores map field-for-field onto
-        // the committed CgsPotentialContact.h member sequence.
-        mLastTrafficContact_Contact.mPointOnA.SetZero();                                  // stvx128 v0, r0,  r10
-        mLastTrafficContact_Contact.mPointOnB.SetZero();                                  // stvx128 v0, r10, 0x10
-        mLastTrafficContact_Contact.mNormal.SetZero();                                    // stvx128 v0, r10, 0x20
-        mLastTrafficContact_Contact.muVolumeInstanceIdA.muId = KU64_INVALID_VOLUME_INSTANCE_ID; // std, 0x30(r10)
-        mLastTrafficContact_Contact.muVolumeInstanceIdB.muId = KU64_INVALID_VOLUME_INSTANCE_ID; // std, 0x38(r10)
-        mLastTrafficContact_Contact.muPolyTagA = 0;                                       // stw 0, 0x40(r10)
-        mLastTrafficContact_Contact.muPolyTagB = 0;                                       // stw 0, 0x44(r10)
-        mLastTrafficContact_Contact.mu16PrimitiveIndexA = 0;                              // sth 0, 0x48(r10)
-        mLastTrafficContact_Contact.mu16PrimitiveIndexB = 0;                              // sth 0, 0x4A(r10)
+        mbDrawLastRaceCarTrafficContact  = false;                                                         // :110
+        mbDrawLastSlamInfo               = false;                                                         // :111
+        mbDrawLastShuntInfo              = false;                                                         // :112
+        mbDrawLastCrashContact           = false;                                                         // :113
+        mbRenderWallContacts             = false;                                                         // :114
+        mbRenderGroundContacts           = false;                                                         // :115
 
-        // ---- last crash contact --------------------------------------------------------------
-        mLastCrashContact_RaceCarTransform.SetIdentity();    // 4 x stvx128 @ r10 = this + 0x370
-        mLastCrashContact_RaceCarHalfExt.SetZero();          // stvx128 v0, r31, r28 (0x3B0)
-        mLastCrashContact_RaceCarVelocity.SetZero();         // stvx128 v0, r31, r27 (0x3C0)
+        mLastCrashContact_RaceCarTransform.SetIdentity();
+        mLastCrashContact_RaceCarHalfExt.SetZero();
+        mLastCrashContact_RaceCarVelocity.SetZero();
+        mLastCrashContact_Contact.Construct();                                                            // :120
 
-        // The second inlined PotentialContact::Construct(), at r10 = this + 0x3D0 -- byte for byte
-        // the same nine stores as the first, which is what attests the expansion.
-        mLastCrashContact_Contact.mPointOnA.SetZero();
-        mLastCrashContact_Contact.mPointOnB.SetZero();
-        mLastCrashContact_Contact.mNormal.SetZero();
-        mLastCrashContact_Contact.muVolumeInstanceIdA.muId = KU64_INVALID_VOLUME_INSTANCE_ID;
-        mLastCrashContact_Contact.muVolumeInstanceIdB.muId = KU64_INVALID_VOLUME_INSTANCE_ID;
-        mLastCrashContact_Contact.muPolyTagA = 0;
-        mLastCrashContact_Contact.muPolyTagB = 0;
-        mLastCrashContact_Contact.mu16PrimitiveIndexA = 0;
-        mLastCrashContact_Contact.mu16PrimitiveIndexB = 0;
+        mLastTrafficContact_RaceCarTransform.SetIdentity();
+        mLastTrafficContact_RaceCarHalfExt.SetZero();
+        mLastTrafficContact_TrafficTransform.SetIdentity();
+        mLastTrafficContact_TrafficHalfExt.SetZero();
+        mLastTrafficContact_Contact.Construct();                                                          // :126
 
-        // ---- last slam / last shunt ------------------------------------------------------------
-        // The two `li r30, -1` stores are E_IMPACT_SITUATION_INVALID (BrnVehicleConstants.h).
-        meLastSlamImpactSituation  = E_IMPACT_SITUATION_INVALID;  // stw r30(-1), 0x420(r31)
-        miLastSlamNumber           = 0;                           // stw 0,       0x424(r31)
-        mfLastSlamDuration         = 0.0f;                        // stfs f0,     0x428(r31)
-        mfLastSlamBaseDuration     = 0.0f;                        // stfs f0,     0x42C(r31)
-        mfLastSlamMassFactor       = 0.0f;                        // stfs f0,     0x430(r31)
-        meLastShuntImpactSituation = E_IMPACT_SITUATION_INVALID;  // stw r30(-1), 0x434(r31)
-        mfLastShuntMagnitude       = 0.0f;                        // stfs f0,     0x438(r31)
-        mfLastShuntClosingSpeed    = 0.0f;                        // stfs f0,     0x43C(r31)
+        mbDrawCatchupTargets              = false;                                                        // :128
+        mbDrawPlayerStuckInCollisionTests = false;                                                        // :129
 
-        // ---- the stuck-in-collision line tests ------------------------------------------------
-        // The tail loop @0x825B5D58: r9 starts at this + 0x480 (== &maStuckInCollisionLineTestEnd[0])
-        // and each iteration stores a zero vector at [r9-64] (Start), [r9] (End) and [r9+64] (Point)
-        // then `stbx` a zero byte at this + 0x500 + i, advancing r9 by 16. Four iterations.
-        for (s32 liTest = 0; liTest < KI_MAX_WORLD_CONTACT_SPIES; ++liTest)
+        for (s32 liTest = 0; liTest < KI_MAX_WORLD_CONTACT_SPIES; ++liTest)                               // :132
         {
-            maStuckInCollisionLineTestStart[liTest].SetZero();   // stvx128 v0, r9, -0x40
-            maStuckInCollisionLineTestEnd[liTest].SetZero();     // stvx128 v0, r0,  r9
-            maStuckInCollisionLineTestPoint[liTest].SetZero();   // stvx128 v0, r9,  0x40
-            mabStuckInCollisionIntersection[liTest] = false;     // stbx    r11, r27, r3
+            maStuckInCollisionLineTestStart[liTest].SetZero();
+            maStuckInCollisionLineTestEnd[liTest].SetZero();
+            maStuckInCollisionLineTestPoint[liTest].SetZero();
+            mabStuckInCollisionIntersection[liTest] = false;                                              // :137
         }
     }
 
@@ -376,15 +324,11 @@ namespace Vehicle
 
     namespace
     {
-        // The impact-situation names and the slam-duration situation scales the HUD prints. The
-        // scale table holds the same image values VehicleManager's slam path multiplies the
-        // duration by (0.75 / 0.25 / 1.0 / 2.0).
+        // The impact-situation names the HUD prints.
         const char* const KAPC_IMPACT_SITUATION_NAMES[E_IMPACT_SITUATION_COUNT] =
         {
             "Player on AI", "AI on Player", "AI on AI", "Network",
         };
-
-        const f32 KAF_SLAM_SITUATION_SCALE_BRNVEHICLEMANAGERDEBUGCOMPONENT[E_IMPACT_SITUATION_COUNT] = { 0.75f, 0.25f, 1.0f, 2.0f };
 
         const f32 KF_RADIANS_TO_DEGREES = 57.2957763671875f;
 
@@ -408,6 +352,25 @@ namespace Vehicle
             lv2Result.mV.w = 0.0f;
             return lv2Result;
         }
+    }
+
+    // DWARF :890, the last slam the HUD prints.
+    void VehicleManagerDebugComponent::RecordSlam(EImpactSituation leImpactSituation, s32 liSlamNumber, f32 lfDuration,
+                                                  f32 lfBaseDuration, f32 lfMassFactor)
+    {
+        meLastSlamImpactSituation = leImpactSituation;
+        miLastSlamNumber          = liSlamNumber;
+        mfLastSlamDuration        = lfDuration;
+        mfLastSlamBaseDuration    = lfBaseDuration;
+        mfLastSlamMassFactor      = lfMassFactor;
+    }
+
+    // DWARF :912, the last shunt.
+    void VehicleManagerDebugComponent::RecordShunt(EImpactSituation leImpactSituation, f32 lfMagnitude, f32 lfClosingSpeed)
+    {
+        meLastShuntImpactSituation = leImpactSituation;
+        mfLastShuntMagnitude       = lfMagnitude;
+        mfLastShuntClosingSpeed    = lfClosingSpeed;
     }
 
     void VehicleManagerDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
@@ -435,7 +398,7 @@ namespace Vehicle
                 lStream << "Duration: " << mfLastSlamDuration << "s, ";
                 lStream << "(Base duration: " << mfLastSlamBaseDuration << ", ";
                 lStream << "Mass factor " << mfLastSlamMassFactor << ", ";
-                lStream << "Situation scale: " << KAF_SLAM_SITUATION_SCALE_BRNVEHICLEMANAGERDEBUGCOMPONENT[meLastSlamImpactSituation] << ") ";
+                lStream << "Situation scale: " << KAF_SLAM_SITUATION_SCALES[meLastSlamImpactSituation] << ") ";
             }
 
             lpRender->DrawText(lStream.GetBuffer(), KF_X, 50.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
@@ -564,19 +527,15 @@ namespace Vehicle
     }
 
     void VehicleManagerDebugComponent::RenderWorldContactSpies(
-        CgsDev::Debug3DImmediateRender* lpRender) const
+        CgsDev::Debug3DImmediateRender* lpDisplay) const
     {
-        for (s32 liSpy = 0; liSpy < miNumWorldContactSpies; ++liSpy)
+        for (s32 liContactSpyIndex = 0; liContactSpyIndex < miNumWorldContactSpies; ++liContactSpyIndex)   // :757
         {
-            const CgsPhysics::PhysicsSimulationIO::OutContactSpy& lrSpy = maWorldContactSpies[liSpy];
-            lpRender->DrawLine(lrSpy.mPointOnA, lrSpy.mPointOnB, WorldDebugColour(0xFFFFFFFFu));
-            lpRender->DrawLine(lrSpy.mPointOnA,
-                               rw::math::vpu::Add(lrSpy.mPointOnA, lrSpy.mFrictionStress),
-                               WorldDebugColour(0xFF00FF00u));
-            lpRender->DrawLine(lrSpy.mPointOnA,
-                               rw::math::vpu::Add(lrSpy.mPointOnA,
-                                                  rw::math::vpu::Mult(lrSpy.mNormalStress, 0.001f)),
-                               WorldDebugColour(0xFFFF0000u));
+            const CgsPhysics::PhysicsSimulationIO::OutContactSpy* lpSpy = &maWorldContactSpies[liContactSpyIndex];   // :759
+            lpDisplay->DrawLine(lpSpy->mPointOnA, lpSpy->mPointOnB, rw::RGBA(255, 255, 255, 255));                    // :760
+            lpDisplay->DrawLine(lpSpy->mPointOnA, lpSpy->mPointOnA + lpSpy->mFrictionStress, rw::RGBA(0, 255, 0, 255));   // :762
+            lpDisplay->DrawLine(lpSpy->mPointOnA, lpSpy->mPointOnA + lpSpy->mNormalStress / VecFloat(1000.0f),                  // :763
+                               rw::RGBA(0, 0, 255, 255));
         }
     }
 
@@ -688,23 +647,16 @@ namespace Vehicle
     // ========================================================================================
     // VehicleManagerDebugComponent::DrawLastCrashContact @0x825B7758
     // ========================================================================================
-    void VehicleManagerDebugComponent::DrawLastCrashContact(CgsDev::Debug3DImmediateRender* lpRender)
+    void VehicleManagerDebugComponent::DrawLastCrashContact(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT_AT(lpRender != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1006); // :1006
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1006); // :1006
 
-        const Vector3 lvHalfExtent = mLastCrashContact_RaceCarHalfExt;
-        const Vector3 lvMinimum = MakeVector3FromLanes(
-            -lvHalfExtent.GetVector().x, -lvHalfExtent.GetVector().y,
-            -lvHalfExtent.GetVector().z, -lvHalfExtent.GetVector().w);
-        lpRender->DrawBox(lvMinimum,
-                          lvHalfExtent, mLastCrashContact_RaceCarTransform, WorldDebugColour(0xFF0000FFu));
-
-        const CgsSceneManager::SceneManagerIO::PotentialContact& lrContact = mLastCrashContact_Contact;
-        lpRender->DrawArrow(lrContact.mPointOnB, lrContact.mPointOnB + lrContact.mNormal, WorldDebugColour(0xFF00FFFFu));
-
-        const Vector3 lvVelocityOffset = rw::math::vpu::Mult(mLastCrashContact_RaceCarVelocity, 0.1f);
-        lpRender->DrawArrow(mLastCrashContact_RaceCarTransform.wAxis,
-                            mLastCrashContact_RaceCarTransform.wAxis + lvVelocityOffset,
+        lpDisplay->DrawBox(-mLastCrashContact_RaceCarHalfExt, mLastCrashContact_RaceCarHalfExt,                       // :1015
+                          mLastCrashContact_RaceCarTransform, WorldDebugColour(0xFF0000FFu));
+        lpDisplay->DrawArrow(mLastCrashContact_Contact.mPointOnB,                                                     // :1021
+                            mLastCrashContact_Contact.mPointOnB + mLastCrashContact_Contact.mNormal, WorldDebugColour(0xFF00FFFFu));
+        lpDisplay->DrawArrow(mLastCrashContact_RaceCarTransform.wAxis,                                                // :1027
+                            mLastCrashContact_RaceCarTransform.wAxis + mLastCrashContact_RaceCarVelocity / 10.0f,
                             WorldDebugColour(0xFF0000FFu));
     }
 
@@ -883,53 +835,36 @@ namespace Vehicle
         s32 liRaceCarIndex, s32 liTrafficIndex)
     {
 
-        const u32 luEntityIdA = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdA.muId >> 32);
-        const u32 luEntityIdB = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdB.muId >> 32);
-        CGS_ASSERT_AT((luEntityIdA >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
+        CgsSceneManager::EntityId lEntityIdA = lpPotentialContact->muVolumeInstanceIdA.GetEntityId();
+        CgsSceneManager::EntityId lEntityIdB = lpPotentialContact->muVolumeInstanceIdB.GetEntityId();
+        CGS_ASSERT_AT(lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
                    "lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 845); // :845
-        CGS_ASSERT_AT((luEntityIdB >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
+        CGS_ASSERT_AT(lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                    "lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 846); // :846
 
-        const u32 luLastEntityIdA =
-            static_cast<u32>(mLastTrafficContact_Contact.muVolumeInstanceIdA.muId >> 32);
-        const u32 luLastEntityIdB =
-            static_cast<u32>(mLastTrafficContact_Contact.muVolumeInstanceIdB.muId >> 32);
-        if (luEntityIdA != luLastEntityIdA || luEntityIdB != luLastEntityIdB)
+        if (lEntityIdA != mLastTrafficContact_Contact.muVolumeInstanceIdA.GetEntityId()                              // :849
+            || lEntityIdB != mLastTrafficContact_Contact.muVolumeInstanceIdB.GetEntityId())
         {
-            CGS_ASSERT_AT(luEntityIdB != luLastEntityIdA || luEntityIdA != luLastEntityIdB,
+            CGS_ASSERT_AT(lEntityIdB != mLastTrafficContact_Contact.muVolumeInstanceIdA.GetEntityId() ||
+                          lEntityIdA != mLastTrafficContact_Contact.muVolumeInstanceIdB.GetEntityId(),
                        "lEntityIdB != mLastTrafficContact_Contact.muVolumeInstanceIdA.GetEntityId() || "
                        "lEntityIdA != mLastTrafficContact_Contact.muVolumeInstanceIdB.GetEntityId()", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 854); // :854
 
-            const RaceCarPhysics& lrRaceCar = mpVehicleManager->maRaceCarVehicles[liRaceCarIndex];
-            const PhysicalTrafficVehicle* const lpTrafficVehicle =
-                mpVehicleManager->mPhysicalTrafficManager.GetTrafficVehicle(liTrafficIndex);
-            const SimpleVehiclePhysics* const lpTrafficBody = lpTrafficVehicle->mpVehicleBody;
+            const PhysicalTrafficManager* lpTrafficManager = &mpVehicleManager->mPhysicalTrafficManager;             // :856
+            const RaceCarPhysics* lpRaceCar = &mpVehicleManager->maRaceCarVehicles[liRaceCarIndex];                  // :859
+            const PhysicalTrafficVehicle* lpTraffic = lpTrafficManager->GetTrafficVehicle(liTrafficIndex);            // :860
+            const SimpleVehiclePhysics* lpTrafficPhysics = lpTraffic->GetPhysics();                                  // :863
 
-            mLastTrafficContact_RaceCarTransform = lrRaceCar.GetTransform();
-            mLastTrafficContact_TrafficTransform = lpTrafficBody->GetTransform();
-
-            const CgsGeometric::AxisAlignedBox& lrRaceCarAABB = lrRaceCar.GetDeformableAABB();
-            {
-                const Vector3 lAggregateValue = MakeVector3FromLanes(
-                    (lrRaceCarAABB.mMax.GetVector().x - lrRaceCarAABB.mMin.GetVector().x) * 0.5f,
-                    (lrRaceCarAABB.mMax.GetVector().y - lrRaceCarAABB.mMin.GetVector().y) * 0.5f,
-                    (lrRaceCarAABB.mMax.GetVector().z - lrRaceCarAABB.mMin.GetVector().z) * 0.5f,
-                    (lrRaceCarAABB.mMax.GetVector().w - lrRaceCarAABB.mMin.GetVector().w) * 0.5f);
-                mLastTrafficContact_RaceCarHalfExt = lAggregateValue;
-            }
-            const CgsGeometric::AxisAlignedBox& lrTrafficAABB = lpTrafficBody->GetDeformableAABB();
-            {
-                const Vector3 lAggregateValue = MakeVector3FromLanes(
-                    (lrTrafficAABB.mMax.GetVector().x - lrTrafficAABB.mMin.GetVector().x) * 0.5f,
-                    (lrTrafficAABB.mMax.GetVector().y - lrTrafficAABB.mMin.GetVector().y) * 0.5f,
-                    (lrTrafficAABB.mMax.GetVector().z - lrTrafficAABB.mMin.GetVector().z) * 0.5f,
-                    (lrTrafficAABB.mMax.GetVector().w - lrTrafficAABB.mMin.GetVector().w) * 0.5f);
-                mLastTrafficContact_TrafficHalfExt = lAggregateValue;
-            }
-
-            mLastTrafficContact_RaceCarVelocity = lrRaceCar.GetLinearVelocity();
-            mLastTrafficContact_TrafficVelocity = lpTrafficBody->GetLinearVelocity();
-            mLastTrafficContact_Contact = *lpPotentialContact;
+            mLastTrafficContact_RaceCarTransform = Matrix44Affine(lpRaceCar->GetTransform());                                        // :865
+            mLastTrafficContact_RaceCarHalfExt = (lpRaceCar->GetDeformableAABB().mMax - lpRaceCar->GetDeformableAABB().mMin)   // :866
+                / rw::math::vpu::GetVecFloat_Two();
+            mLastTrafficContact_TrafficTransform = Matrix44Affine(lpTrafficPhysics->GetTransform());                                 // :867
+            mLastTrafficContact_TrafficHalfExt =                                                                     // :868
+                (lpTrafficPhysics->GetDeformableAABB().mMax - lpTrafficPhysics->GetDeformableAABB().mMin)
+                / rw::math::vpu::GetVecFloat_Two();
+            mLastTrafficContact_Contact = *lpPotentialContact;                                                       // :869
+            mLastTrafficContact_RaceCarVelocity = lpRaceCar->GetLinearVelocity();                                    // :870
+            mLastTrafficContact_TrafficVelocity = lpTrafficPhysics->GetLinearVelocity();                             // :871
         }
     }
 
@@ -979,45 +914,31 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(lpPotentialContact != 0, "lpPotentialContact != NULL", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1045);   // :1045
 
-        const u32 luEntityIdA = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdA.muId >> 32);   // r28
-        const u32 luEntityIdB = static_cast<u32>(lpPotentialContact->muVolumeInstanceIdB.muId >> 32);   // r27
-
-        CGS_ASSERT_AT((luEntityIdA >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
+        CgsSceneManager::EntityId lEntityIdA = lpPotentialContact->muVolumeInstanceIdA.GetEntityId();
+        CgsSceneManager::EntityId lEntityIdB = lpPotentialContact->muVolumeInstanceIdB.GetEntityId();
+        CGS_ASSERT_AT(lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
                    "lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1053);   // :1053
 
-        // 0x825B7904: a race-car-vs-non-world contact is simply not recorded here.
-        if ((luEntityIdB >> 24) != static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD))
-            return;
+        EActiveRaceCarIndex leRaceCarIndex = static_cast<EActiveRaceCarIndex>(lEntityIdA.GetEntityIndex());          // :1056
 
-        // 0x825B7908..0x825B7938: the player's slot only, and only before it is crashing.
-        const u32 luRaceCarIndex = (luEntityIdA >> 10) & 0x3FFFu;
-        if (luRaceCarIndex != static_cast<u32>(mpVehicleManager->mePlayerActiveRaceCarIndex))
-            return;
-
-        const RaceCarPhysics& lrRaceCar = mpVehicleManager->maRaceCarVehicles[luRaceCarIndex];
-        if (lrRaceCar.IsCrashing())
-            return;
-
-        // 0x825B793C..0x825B797C (:1065) -- the same pair, mirrored, must not already be the record.
-        CGS_ASSERT_AT(luEntityIdB != static_cast<u32>(mLastCrashContact_Contact.muVolumeInstanceIdA.muId >> 32)
-                   || luEntityIdA != static_cast<u32>(mLastCrashContact_Contact.muVolumeInstanceIdB.muId >> 32),
-                   "lEntityIdB != mLastCrashContact_Contact.muVolumeInstanceIdA.GetEntityId() || "
-                   "lEntityIdA != mLastCrashContact_Contact.muVolumeInstanceIdB.GetEntityId()", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1065);
-
-        mLastCrashContact_RaceCarTransform = lrRaceCar.GetTransform();                     // rec +0x10 -> +0x370
-
-        const CgsGeometric::AxisAlignedBox& lrBox = lrRaceCar.GetDeformableAABB();         // rec +0x6D0 / +0x6E0
+        // Only the player's world contacts, and only before that car is crashing.
+        if (lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD                                                    // :1059
+            && leRaceCarIndex == mpVehicleManager->mePlayerActiveRaceCarIndex
+            && !mpVehicleManager->maRaceCarVehicles[leRaceCarIndex].IsCrashing())
         {
-            const Vector3 lAggregateValue = MakeVector3FromLanes(
-                (lrBox.mMax.GetVector().x - lrBox.mMin.GetVector().x) / 2.0f,   // -> +0x3B0
-                (lrBox.mMax.GetVector().y - lrBox.mMin.GetVector().y) / 2.0f,
-                (lrBox.mMax.GetVector().z - lrBox.mMin.GetVector().z) / 2.0f,
-                (lrBox.mMax.GetVector().w - lrBox.mMin.GetVector().w) / 2.0f);
-            mLastCrashContact_RaceCarHalfExt = lAggregateValue;
-        }
+            CGS_ASSERT_AT(lEntityIdB != mLastCrashContact_Contact.muVolumeInstanceIdA.GetEntityId() ||
+                          lEntityIdA != mLastCrashContact_Contact.muVolumeInstanceIdB.GetEntityId(),
+                       "lEntityIdB != mLastCrashContact_Contact.muVolumeInstanceIdA.GetEntityId() || "
+                       "lEntityIdA != mLastCrashContact_Contact.muVolumeInstanceIdB.GetEntityId()", CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE, 1065);
 
-        mLastCrashContact_Contact         = *lpPotentialContact;                           // 80 bytes -> +0x3D0
-        mLastCrashContact_RaceCarVelocity = lrRaceCar.GetLinearVelocity();                 // rec +0x50 -> +0x3C0
+            const RaceCarPhysics* lpRaceCar = &mpVehicleManager->maRaceCarVehicles[leRaceCarIndex];                  // :1068
+
+            mLastCrashContact_RaceCarTransform = Matrix44Affine(lpRaceCar->GetTransform());                                          // :1070
+            mLastCrashContact_RaceCarHalfExt = (lpRaceCar->GetDeformableAABB().mMax - lpRaceCar->GetDeformableAABB().mMin)   // :1071
+                / rw::math::vpu::GetVecFloat_Two();
+            mLastCrashContact_Contact = *lpPotentialContact;                                                         // :1072
+            mLastCrashContact_RaceCarVelocity = lpRaceCar->GetLinearVelocity();                                      // :1073
+        }
     }
 
     // ========================================================================================

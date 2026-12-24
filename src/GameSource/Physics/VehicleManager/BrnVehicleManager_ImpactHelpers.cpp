@@ -1,4 +1,5 @@
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleImpactConstants.h"        // KAF_SLAM_* / KAF_SHUNT_*
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"   // RaceCarPhysics (mfSlamSteering, mSlamEffect, mbContactingWall, mass/transform accessors)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                             // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                                     // vpu::{Dot, Subtract, Normalize, Mult}
@@ -58,28 +59,27 @@ namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
 
+    f32 KAF_SLAM_SITUATION_SCALES[4]            = { 0.75f, 0.25f, 1.0f, 2.0f };   // 0x82F2A1A8
+    f32 KAF_SLAM_RECOVERY_TIMES[4]              = { 5.0f, 3.0f, 5.0f, 3.0f };     // 0x82F2A1B8
+    f32 KAF_SLAM_RECOVERY_TIMES_ROAD_RAGE[4]    = { 5.0f, 3.0f, 5.0f, 3.0f };     // 0x82F2A1C8
+    f32 KAF_SLAM_SITUATION_VULNERABLE_TIMES[4]  = { 2.0f, 2.0f, 0.0f, 2.0f };     // 0x82F2A1D8
+    f32 KAF_SHUNT_SITUATION_SCALES[4]           = { 1.0f, 1.0f, 1.5f, 2.0f };     // 0x82F2A1E8
+    f32 KAF_SHUNT_SITUATION_VULNERABLE_TIMES[4] = { 2.0f, 2.0f, 2.0f, 2.0f };     // 0x82F2A1F8
+
     namespace
     {
-        // Per-situation tuning tables (static image data, values read from the image):
-        //   0x82F2A1A8 (0.75, 0.25, 1.0, 2.0)  slam situation scale
-        //   0x82F2A1B8 (5.0, 3.0, 5.0, 3.0)    slam recovery time      (mode != 3/8)
-        //   0x82F2A1C8 (5.0, 3.0, 5.0, 3.0)    slam recovery time      (mode == 3 or 8)
-        //   0x82F2A1D8 (2.0, 2.0, 0.0, 2.0)    slam vulnerable-time base
-        //   0x82F2A1E8 (1.0, 1.0, 1.5, 2.0)    shunt situation scale
-        //   0x82F2A1F8 (2.0, 2.0, 2.0, 2.0)    shunt vulnerable time
-        const f32 KAF_SLAM_SITUATION_SCALE[4]   = { 0.75f, 0.25f, 1.0f, 2.0f };   // 0x82F2A1A8
-        const f32 KAF_SLAM_RECOVERY_TIME[4]     = { 5.0f, 3.0f, 5.0f, 3.0f };     // 0x82F2A1B8
-        const f32 KAF_SLAM_RECOVERY_TIME_ALT[4] = { 5.0f, 3.0f, 5.0f, 3.0f };     // 0x82F2A1C8
-        const f32 KAF_SLAM_VULNERABLE_BASE[4]   = { 2.0f, 2.0f, 0.0f, 2.0f };     // 0x82F2A1D8
-        const f32 KAF_SHUNT_SITUATION_SCALE[4]  = { 1.0f, 1.0f, 1.5f, 2.0f };     // 0x82F2A1E8
-        const f32 KAF_SHUNT_VULNERABLE_TIME[4]  = { 2.0f, 2.0f, 2.0f, 2.0f };     // 0x82F2A1F8
-
         // sign with zero preserved: the X360 `fcmpu ==0 ? 0 : fsel(x, 1, -1)` idiom
         // (flt_82001C98 = 1.0 / flt_820037C8 = -1.0).
         inline f32 SignOrZero(f32 lfValue)
         {
             if (lfValue == 0.0f)
                 return 0.0f;
+            return (lfValue >= 0.0f) ? 1.0f : -1.0f;
+        }
+
+        // BrnVehicleManager.cpp:524: the sign with zero counted as positive (0x825C7A5C fsel).
+        inline f32 SignNonZero(f32 lfValue)
+        {
             return (lfValue >= 0.0f) ? 1.0f : -1.0f;
         }
     }
@@ -190,30 +190,27 @@ namespace Vehicle
     // ==============================================================================================
     void VehicleManager::GenerateContactSituation(RaceCarResponseInfo* lpInfo)
     {
-        lpInfo->meImpactSitutation = E_IMPACT_SITUATION_INVALID;   // stw -1 @+0x108
+        lpInfo->meImpactSitutation = E_IMPACT_SITUATION_INVALID;                                        // :6626
 
-        const s32 liAggressor = static_cast<s32>(lpInfo->meAggressorActiveRaceCarIndex);   // +0xF8
-        const s32 liVictim    = static_cast<s32>(lpInfo->meVictimActiveRaceCarIndex);      // +0xFC
-
-        if (maeRaceCarTypes[liAggressor] == BrnWorld::E_RACE_CAR_TYPE_PLAYER
-            && maeRaceCarTypes[liVictim] == BrnWorld::E_RACE_CAR_TYPE_AI)
+        if (maeRaceCarTypes[lpInfo->meAggressorActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_PLAYER   // :6629
+            && maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_AI)
         {
             lpInfo->meImpactSitutation = E_IMPACT_SITUATION_PLAYER_ON_AI;
         }
-        if (maeRaceCarTypes[liAggressor] == BrnWorld::E_RACE_CAR_TYPE_AI
-            && maeRaceCarTypes[liVictim] == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
+        if (maeRaceCarTypes[lpInfo->meAggressorActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_AI       // :6636
+            && maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
         {
             lpInfo->meImpactSitutation = E_IMPACT_SITUATION_AI_ON_PLAYER;
         }
-        if (maeRaceCarTypes[liAggressor] == BrnWorld::E_RACE_CAR_TYPE_AI
-            && maeRaceCarTypes[liVictim] == BrnWorld::E_RACE_CAR_TYPE_AI)
+        if (maeRaceCarTypes[lpInfo->meAggressorActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_AI       // :6643
+            && maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_AI)
         {
             lpInfo->meImpactSitutation = E_IMPACT_SITUATION_AI_ON_AI;
         }
-        if ((maeRaceCarTypes[liAggressor] == BrnWorld::E_RACE_CAR_TYPE_PLAYER
-             && maeRaceCarTypes[liVictim] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
-            || (maeRaceCarTypes[liAggressor] == BrnWorld::E_RACE_CAR_TYPE_NETWORK
-                && maeRaceCarTypes[liVictim] == BrnWorld::E_RACE_CAR_TYPE_PLAYER))
+        if ((maeRaceCarTypes[lpInfo->meAggressorActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_PLAYER  // :6650
+             && maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
+            || (maeRaceCarTypes[lpInfo->meAggressorActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK
+                && maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_PLAYER))
         {
             lpInfo->meImpactSitutation = E_IMPACT_SITUATION_NETWORK;
         }
@@ -283,92 +280,90 @@ namespace Vehicle
     // and the impact situation.
     // ==============================================================================================
     void VehicleManager::CalculateShuntData(RaceCarResponseInfo* lpInfo,
-                                            Vector3* lpvWorldDirection,
-                                            VecFloat* lpvfMagnitude,
-                                            f32* lpfVulnerableTime,
+                                            Vector3* lpImpactDirection,
+                                            VecFloat* lpvfShuntMagnitude,
+                                            f32* lpfVulnerabilitySeconds,
                                             f32* lpfSteeringDirection)
     {
-        const s32 liVictim    = static_cast<s32>(lpInfo->meVictimActiveRaceCarIndex);      // +0xFC
-        const s32 liAggressor = static_cast<s32>(lpInfo->meAggressorActiveRaceCarIndex);   // +0xF8
-        const s32 liSituation = static_cast<s32>(lpInfo->meImpactSitutation);              // +0x108
+        // DWARF's locals (:8845..:8862).
+        Matrix44Affine lContactedTransform;
+        EActiveRaceCarIndex leContactedActiveRaceCarIndex = lpInfo->meVictimActiveRaceCarIndex;     // +0xFC
+        EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpInfo->meAggressorActiveRaceCarIndex;  // +0xF8
+        const Vector3 lContactNormal = lpInfo->mpContact->mNormal;                                  // contact+0x30
+        EImpactSituation leImpactSituation = lpInfo->meImpactSitutation;                            // +0x108
+        const RaceCarPhysics* lpAggressorPhysics = &maRaceCarVehicles[leAggressorActiveRaceCarIndex];
+        RaceCarPhysics* lpContactedPhysics = &maRaceCarVehicles[leContactedActiveRaceCarIndex];
+        f32 lfVulnerabilitySeconds;
+        Vector3 lImpactDirection;
+        Vector3 lJoiningVector = lpContactedPhysics->GetTransform().wAxis - lpAggressorPhysics->GetTransform().wAxis;
+        vpu::MaskScalar lNormalFacing = vpu::CompLessThan(vpu::Dot(lJoiningVector, lContactNormal), vpu::GetVecFloat_Zero());
+        VecFloat lvfContactedMass = lpContactedPhysics->GetMass();                                  // +0xE0
+        VecFloat lvfAggressorMass = lpAggressorPhysics->GetMass();
+        VecFloat lvfClosingSpeed;
+        VecFloat lvfShuntMagnitude;
+        f32 lfSteeringDirection;
+        u8 lu8RaceCarType;
+        u8 lu8AggressorRaceCarType;
 
-        RaceCarPhysics* const lpVictimCar    = &maRaceCarVehicles[liVictim];
-        RaceCarPhysics* const lpAggressorCar = &maRaceCarVehicles[liAggressor];
-
-        CGS_ASSERT_AT(liVictim != liAggressor,
+        CGS_ASSERT_AT(leContactedActiveRaceCarIndex != leAggressorActiveRaceCarIndex,
                    "leContactedActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 8873);   // :8873
-        CGS_ASSERT_AT(liSituation < E_IMPACT_SITUATION_COUNT,
+        CGS_ASSERT_AT(leImpactSituation < E_IMPACT_SITUATION_COUNT,
                    "leImpactSituation < E_IMPACT_SITUATION_COUNT", BRN_VEHICLEMANAGER_CPP_FILE, 8874);                     // :8874
 
-        const Vector3 lvNormal   = lpInfo->mpContact->mNormal;                          // contact+0x30
-        const Vector3 lvToVictim = lpVictimCar->mTransform.wAxis
-                                 - lpAggressorCar->mTransform.wAxis;                    // vsubfp (+0x40)
+        lu8AggressorRaceCarType = static_cast<u8>(maeRaceCarTypes[leAggressorActiveRaceCarIndex]);
+        lContactedTransform = lpContactedPhysics->GetTransform();
 
-        // Orient the contact normal from the aggressor toward the victim (vsel on the dot sign).
-        Vector3 lvOriented = (vpu::Dot(lvToVictim, lvNormal) >= 0.0f) ? lvNormal
-                                                                      : vpu::Negate(lvNormal);
+        // Orient the contact normal from the aggressor toward the contacted car.
+        lImpactDirection = vpu::Select(lNormalFacing, -lContactNormal, lContactNormal);
 
-        // Project out the victim's up axis and normalize -> the horizontal push direction
-        // (vmsum3fp + vrsqrtefp 2-Newton, modelled through vpu::Normalize).
-        const Vector3& lvUp = lpVictimCar->mTransform.yAxis;
-        const Vector3 lvDirection = vpu::Normalize(lvOriented - lvUp * vpu::Dot(lvUp, lvOriented));
+        // Project out the contacted car's up axis.
+        lImpactDirection -= lContactedTransform.yAxis * vpu::Dot(lContactedTransform.yAxis, lImpactDirection);
+        lImpactDirection = vpu::Normalize(lImpactDirection);
 
-        // Closing speed along the push direction.
-        const Vector3 lvClosingVel = lpAggressorCar->mLinearVelocity
-                                   - lpVictimCar->mLinearVelocity;                      // +0x50
-        const f32 lfClosingSpeed = vpu::Dot(lvDirection, lvClosingVel);
+        // The closing speed along the push, scaled and weighted by the clamped mass ratio (0x82FB9D10 / 0x82FB9D20).
+        lvfClosingSpeed = vpu::Dot(lImpactDirection,
+                                   lpAggressorPhysics->GetLinearVelocity() - lpContactedPhysics->GetLinearVelocity());
+        lvfShuntMagnitude = lvfClosingSpeed * KF_SHUNT_SPEED_SCALE
+            * vpu::Clamp(lvfAggressorMass / lvfContactedMass, KVF_MIN_SHUNT_MASS_FACTOR, KVF_MAX_SHUNT_MASS_FACTOR);   // :8881
 
-        // Steer AWAY from the impact side: -sign of the aggressor's lateral offset in the
-        // victim's frame (fsel on dot(toVictim, victim right)).
-        const f32 lfLateral = vpu::Dot(lvToVictim, lpVictimCar->mTransform.xAxis);
-        const f32 lfSteer   = -((lfLateral >= 0.0f) ? 1.0f : -1.0f);
+        // Steer away from the impact side.
+        lfSteeringDirection = -SignNonZero(vpu::Dot(lJoiningVector, lContactedTransform.xAxis));
 
-        // Mass ratio, clamped [0.9, 1.1] (vrefp + Newton against mfMass, both lanes splat).
-        f32 lfMassRatio = lpAggressorCar->GetMass().GetFloat() / lpVictimCar->GetMass().GetFloat();       // +0xE0
-        if (lfMassRatio < KVF_MIN_SHUNT_MASS_FACTOR.mV.x) lfMassRatio = KVF_MIN_SHUNT_MASS_FACTOR.mV.x;    // 0x82FB9D10 <- splat(0.9)
-        if (lfMassRatio > KVF_MAX_SHUNT_MASS_FACTOR.mV.x) lfMassRatio = KVF_MAX_SHUNT_MASS_FACTOR.mV.x;    // 0x82FB9D20 <- splat(1.1)
-
-        f32 lfMagnitude = lfClosingSpeed * lfMassRatio;
-        f32 lfVulnerableTime;
-        if (liSituation != E_IMPACT_SITUATION_INVALID)
+        if (leImpactSituation != E_IMPACT_SITUATION_INVALID)                            // :8887
         {
-            lfMagnitude     *= KAF_SHUNT_SITUATION_SCALE[liSituation];
-            lfVulnerableTime = KAF_SHUNT_VULNERABLE_TIME[liSituation];
+            lvfShuntMagnitude *= KAF_SHUNT_SITUATION_SCALES[leImpactSituation];
+            lfVulnerabilitySeconds = KAF_SHUNT_SITUATION_VULNERABLE_TIMES[leImpactSituation];   // :8890
 
-            // Boost shunt doubles the push unless the aggressor is AI.
-            if (lpInfo->meImpactType == E_IMPACT_BOOST_SHUNT
-                && maeRaceCarTypes[liAggressor] != BrnWorld::E_RACE_CAR_TYPE_AI)
+            // A boost shunt doubles the push unless the aggressor is an AI car.
+            if (lpInfo->meImpactType == E_IMPACT_BOOST_SHUNT                            // :8892
+                && lu8AggressorRaceCarType != BrnWorld::E_RACE_CAR_TYPE_AI)
             {
-                lfMagnitude *= 2.0f;   // vcfsx(2)
+                lvfShuntMagnitude *= vpu::GetVecFloat_Two();
             }
         }
         else
         {
-            lfVulnerableTime = 2.0f;   // lfs flt_82F2A1F8 (the table's first element)
+            lfVulnerabilitySeconds = KAF_SHUNT_SITUATION_VULNERABLE_TIMES[0];           // :8899
         }
 
-        // Offline, no network cars, player aggressor: soften (magnitude x0.5, vuln time x0.25).
-        if (meCurrentGameModeType == -1                        // +172380 (0x2A15C)
+        // Offline, no network cars, player aggressor: soften.
+        if (meCurrentGameModeType == -1                                                 // :8903
             && !lpInfo->mbRaceCarBIsNetworkCar                 // +0x55
             && !lpInfo->mbRaceCarAIsNetworkCar                 // +0x54
-            && maeRaceCarTypes[liAggressor] == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
+            && lu8AggressorRaceCarType == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
         {
-            lfMagnitude      *= 0.5f;    // vcfsx(1,1)
-            lfVulnerableTime *= 0.25f;   // 0.5 * 0.5
+            lvfShuntMagnitude *= vpu::GetVecFloat_Half();
+            lfVulnerabilitySeconds *= (vpu::GetVecFloat_Half() * vpu::GetVecFloat_Half()).GetFloat();
         }
 
-        const f32 lfRawClosingSpeed = lfClosingSpeed;   // the debug stamp keeps the pre-clamp value
-        if (lfMagnitude < KVF_SHUNT_MIN_ACCEL.mV.x) lfMagnitude = KVF_SHUNT_MIN_ACCEL.mV.x;     // vmaxfp vs 0x82FB9D80 <- splat(0.5)
-        if (lfMagnitude > KVF_SHUNT_MAX_ACCEL.mV.x) lfMagnitude = KVF_SHUNT_MAX_ACCEL.mV.x;     // vminfp vs 0x82FB83A0 <- splat(5.0)
+        lvfShuntMagnitude = vpu::Clamp(lvfShuntMagnitude, KVF_SHUNT_MIN_ACCEL, KVF_SHUNT_MAX_ACCEL);   // :8911, 0x82FB9D80 / 0x82FB83A0
 
-        *lpvWorldDirection    = lvDirection;                   // stvx -> out r5
-        *lpvfMagnitude        = VecFloat(lfMagnitude);       // stvx -> out r6 (uniform lanes)
-        *lpfVulnerableTime    = lfVulnerableTime;              // stfs -> out r7
-        *lpfSteeringDirection = lfSteer;                       // stfs -> out r8
+        *lpImpactDirection       = lImpactDirection;                                    // :8914
+        *lpvfShuntMagnitude      = lvfShuntMagnitude;                                   // :8915
+        *lpfVulnerabilitySeconds = lfVulnerabilitySeconds;                              // :8916
+        *lpfSteeringDirection    = lfSteeringDirection;                                 // :8917
 
-        mDebugComponent.meLastShuntImpactSituation = static_cast<EImpactSituation>(liSituation); // +0x434
-        mDebugComponent.mfLastShuntMagnitude       = lfMagnitude;                                // +0x438
-        mDebugComponent.mfLastShuntClosingSpeed    = lfRawClosingSpeed;                          // +0x43C
+        mDebugComponent.RecordShunt(leImpactSituation, lvfShuntMagnitude, lvfClosingSpeed);   // :8920
     }
 
     // ==============================================================================================
@@ -377,100 +372,108 @@ namespace Vehicle
     // steering, masses and the impact situation.
     // ==============================================================================================
     void VehicleManager::CalculateSlamData(RaceCarResponseInfo* lpInfo,
-                                           f32* lpfDuration,
-                                           f32* lpfCounterDuration,
+                                           f32* lpfSlamDuration,
+                                           f32* lpfAggressorReactionDuration,
                                            f32* lpfSteeringDirection,
                                            f32* lpfRecoveryTime,
-                                           Vector3* lpvDirection,
-                                           u8* lpu8Score,
-                                           f32* lpfVulnerableTime)
+                                           Vector3* lpSlamDirection,
+                                           u8* lpuImpactScore,
+                                           f32* lpfVulnerabilitySeconds)
     {
-        const s32 liVictim    = static_cast<s32>(lpInfo->meVictimActiveRaceCarIndex);      // +0xFC
-        const s32 liAggressor = static_cast<s32>(lpInfo->meAggressorActiveRaceCarIndex);   // +0xF8
-        const s32 liSituation = static_cast<s32>(lpInfo->meImpactSitutation);              // +0x108
-        const u8  lu8Score    = static_cast<u8>(lpInfo->muImpactScore & 0xFFu);            // clrlwi 24
+        // DWARF's locals (:8724..:8745).
+        Matrix44Affine lContactedTransform;
+        EActiveRaceCarIndex leContactedActiveRaceCarIndex = lpInfo->meVictimActiveRaceCarIndex;      // +0xFC
+        EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpInfo->meAggressorActiveRaceCarIndex;   // +0xF8
+        u8 luImpactScore = static_cast<u8>(lpInfo->muImpactScore);
+        EImpactSituation leImpactSituation = lpInfo->meImpactSitutation;                             // +0x108
+        const RaceCarPhysics* lpAggressorPhysics = &maRaceCarVehicles[leAggressorActiveRaceCarIndex];
+        RaceCarPhysics* lpContactedPhysics = &maRaceCarVehicles[leContactedActiveRaceCarIndex];
+        Vector3 lJointingVector;
+        f32 lfVulnerabilitySeconds;
+        f32 lfSlamDuration;
+        f32 lfAggressorReactionDuration = 0.0f;
+        f32 lfVictumSlamPower;
+        f32 lfSteeringDirection;
+        f32 lfSlamPower;
+        f32 lfMassFactor;
+        f32 lfRecoveryTime;
+        Vector3 lContactPoint;
+        Vector3 lSlamDirection;
+        u8 lu8RaceCarType;
+        u8 lu8AggressorRaceCarType;
 
-        RaceCarPhysics* const lpVictimCar    = &maRaceCarVehicles[liVictim];
-        RaceCarPhysics* const lpAggressorCar = &maRaceCarVehicles[liAggressor];
+        // The contacted car's next slam number, capped at 2.
+        s8 li8SlamNumber = static_cast<s8>(lpContactedPhysics->mSlamEffect.mi8SlamNumber + 1 < 2             // :8745
+                                           ? lpContactedPhysics->mSlamEffect.mi8SlamNumber + 1 : 2);
+        lu8AggressorRaceCarType = static_cast<u8>(maeRaceCarTypes[leAggressorActiveRaceCarIndex]);           // :8749
 
-        // The incoming slam number: the victim's current slam id + 1, capped at 2.
-        s32 liSlamNumber = static_cast<s32>(lpVictimCar->mSlamEffect.mi8SlamNumber) + 1;   // lbz +0x1128
-        if (liSlamNumber > 2)
-            liSlamNumber = 2;
-
-        CGS_ASSERT_AT(liVictim != liAggressor,
+        CGS_ASSERT_AT(leContactedActiveRaceCarIndex != leAggressorActiveRaceCarIndex,
                    "leContactedActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 8760);   // :8760
-        CGS_ASSERT_AT(liSituation > E_IMPACT_SITUATION_INVALID,
+        CGS_ASSERT_AT(leImpactSituation > E_IMPACT_SITUATION_INVALID,
                    "leImpactSituation > E_IMPACT_SITUATION_INVALID", BRN_VEHICLEMANAGER_CPP_FILE, 8761);                   // :8761
-        CGS_ASSERT_AT(liSituation < E_IMPACT_SITUATION_COUNT,
+        CGS_ASSERT_AT(leImpactSituation < E_IMPACT_SITUATION_COUNT,
                    "leImpactSituation < E_IMPACT_SITUATION_COUNT", BRN_VEHICLEMANAGER_CPP_FILE, 8762);                     // :8762
 
-        const f32 lfAggressorSteer = lpAggressorCar->mfSlamSteering;    // lfs +0x1404
-        const f32 lfSign           = SignOrZero(lfAggressorSteer);
-        const f32 lfAbsSteer       = lfSign * lfAggressorSteer;         // |aggressor slam steering|
-        const f32 lfVictimSteer    = lpVictimCar->mfSlamSteering;
+        lContactedTransform = maRaceCarVehicles[leContactedActiveRaceCarIndex].GetTransform();
+        lfSlamPower = lpAggressorPhysics->GetSlamSteering();
+        lfSteeringDirection = rw::math::fpu::Sgn(lfSlamPower);
 
-        // Mass ratio, clamped [0.9, 1.1] (vrefp + Newton on the splat mfMass registers).
-        // The clamp is two fsel (0x825C7764 max 0.9 flt_82005450, 0x825C7770 min 1.1 flt_82004A1C):
-        // rwmath's Clamp, whose fsel takes its ELSE operand on a NaN -- a NaN ratio comes back as 1.1.
-        const f32 lfMassRatio = rw::math::fpu::Clamp(lpAggressorCar->GetMass().GetFloat() / lpVictimCar->GetMass().GetFloat(),
-                                                     0.9f, 1.1f);                          // +0xE0
+        // The aggressor's steering power, capped at 1.2 and eased: 1 - (1 - power)^4.
+        lfSlamPower = rw::math::fpu::Min(lfSteeringDirection * lfSlamPower,                                // PS3 :8764
+                                         1.2f /* 0x82009B84 */);
+        lfSlamPower = 1.0f - lfSlamPower;                                                                    // PS3 :8766
+        lfSlamPower *= lfSlamPower;                                                                          // PS3 :8767
+        lfSlamPower *= lfSlamPower;                                                                          // PS3 :8768
+        lfSlamPower = 1.0f - lfSlamPower;                                                                    // PS3 :8769
 
-        // The steering-derived ease: cap |steer| at 1.2, then 1 - (1 - cap)^4 (the console
-        // squares the (1-cap) term twice: fmuls then the fnmsubs re-multiply).
-        f32 lfCap = lfAbsSteer;
-        if (lfCap > 1.2f) lfCap = 1.2f;                        // flt_82009B84
-        const f32 lfOneMinusSq = (1.0f - lfCap) * (1.0f - lfCap);                 // fsubs ; fmuls
-        // 0x825C7740 `fnmsubs f10, sq, sq, 1.0` == -(sq*sq - 1.0) with ONE rounding (the console fuses it).
-        const f32 lfEase       = 1.0f - lfOneMinusSq * lfOneMinusSq;
+        lfMassFactor = rw::math::fpu::Clamp(static_cast<f32>(lpAggressorPhysics->GetMass() / lpContactedPhysics->GetMass()),
+                                            0.9f /* 0x82005450 */, 1.1f /* 0x82004A1C */);
 
-        f32 lfDuration = lfEase * lfMassRatio * KAF_SLAM_SITUATION_SCALE[liSituation];
+        lSlamDirection = lContactedTransform.xAxis * -lfSteeringDirection;
 
-        // Slam direction: the victim's right axis, flipped against the aggressor's steer sign.
-        const Vector3 lvDirection = lpVictimCar->mTransform.xAxis * (-lfSign);   // +0x750 row0
+        lfSlamDuration = lfSlamPower * lfMassFactor * KAF_SLAM_SITUATION_SCALES[leImpactSituation];          // PS3 :8776
 
-        // Counter-slam (the aggressor's recoil) arms only when the victim steers AGAINST the
-        // aggressor's steer (victimSteer * sign < -0.1): clamp(|victimSteer * 0.5|, 0.1, 1.0).
-        f32 lfCounterDuration = 0.0f;
-        if (lfVictimSteer * lfSign < -0.1f)                    // flt_8200D530
+        // The aggressor recoils only when the contacted car steers against it.
+        lfVictumSlamPower = maRaceCarVehicles[leContactedActiveRaceCarIndex].GetSlamSteering();
+        if (lfSteeringDirection * lfVictumSlamPower < -0.1f /* 0x8200D530 */)                                // PS3 :8781
         {
-            // fabs then the fsel pair 0x825C77A0 / 0x825C77AC (rwmath's Clamp). The gate above only
-            // admits an ordered steer, so the NaN arm of this clamp is unreachable; the form is the
-            // console's either way.
-            lfCounterDuration = rw::math::fpu::Clamp(std::fabs(lfVictimSteer * 0.5f),   // flt_82F2A4F8
-                                                     0.1f, 1.0f);                        // flt_82F2A4F4 / F0
+            static f32 KF_VIC_MIN = 0.1f;                                                                    // PS3 :8783, 0x82F2A4F4
+            static f32 KF_VIC_MAX = 1.0f;                                                                    // PS3 :8784, 0x82F2A4F0
+            static f32 KF_VIC_SCA = 0.5f;                                                                    // PS3 :8785, 0x82F2A4F8
+            lfAggressorReactionDuration =
+                rw::math::fpu::Clamp(rw::math::fpu::Abs(lfVictumSlamPower * KF_VIC_SCA), KF_VIC_MIN, KF_VIC_MAX);   // PS3 :8788
         }
 
-        // Offline, no network cars, player aggressor: soften both durations x0.7.
-        if (meCurrentGameModeType == -1
+        // Offline, no network cars, player aggressor: soften both durations.
+        if (meCurrentGameModeType == -1                                                                      // PS3 :8792
             && !lpInfo->mbRaceCarBIsNetworkCar
             && !lpInfo->mbRaceCarAIsNetworkCar
-            && maeRaceCarTypes[liAggressor] == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
+            && lu8AggressorRaceCarType == BrnWorld::E_RACE_CAR_TYPE_PLAYER)
         {
-            lfCounterDuration *= 0.7f;   // flt_82004C68
-            lfDuration        *= 0.7f;
+            lfAggressorReactionDuration *= 0.7f /* 0x82004C68 */;                                            // PS3 :8796
+            lfSlamDuration *= 0.7f;                                                                          // PS3 :8797
         }
 
-        // Recovery time: game modes 3 and 8 read the alternate table (identical values as shipped).
-        const f32* lpfRecoveryTable =
-            (meCurrentGameModeType == 3 || meCurrentGameModeType == 8) ? KAF_SLAM_RECOVERY_TIME_ALT
-                                                                       : KAF_SLAM_RECOVERY_TIME;
-        const f32 lfRecovery       = lpfRecoveryTable[liSituation];
-        const f32 lfVulnerableTime = KAF_SLAM_VULNERABLE_BASE[liSituation] + lfDuration;
+        if (meCurrentGameModeType == 3 || meCurrentGameModeType == 8)                                        // PS3 :8801
+        {
+            lfRecoveryTime = KAF_SLAM_RECOVERY_TIMES_ROAD_RAGE[leImpactSituation];                           // PS3 :8804
+        }
+        else
+        {
+            lfRecoveryTime = KAF_SLAM_RECOVERY_TIMES[leImpactSituation];                                     // PS3 :8808
+        }
 
-        mDebugComponent.mfLastSlamDuration       = lfDuration;                                  // +0x428
-        mDebugComponent.meLastSlamImpactSituation = static_cast<EImpactSituation>(liSituation); // +0x420
-        mDebugComponent.mfLastSlamBaseDuration   = 0.0f;                                        // +0x42C
-        mDebugComponent.miLastSlamNumber         = liSlamNumber;                                // +0x424
-        mDebugComponent.mfLastSlamMassFactor     = 0.0f;                                        // +0x430
+        lfVulnerabilitySeconds = lfSlamDuration + KAF_SLAM_SITUATION_VULNERABLE_TIMES[leImpactSituation];    // PS3 :8812
 
-        *lpfDuration          = lfDuration;         // stfs -> r5 out
-        *lpfSteeringDirection = lfSign;             // stfs -> r7 out (the +/-1 steer sign)
-        *lpfCounterDuration   = lfCounterDuration;  // stfs -> r6 out
-        *lpfRecoveryTime      = lfRecovery;         // stfs -> r8 out
-        *lpu8Score            = lu8Score;           // stb  -> r10 out
-        *lpfVulnerableTime    = lfVulnerableTime;   // stfs -> stack out
-        *lpvDirection         = lvDirection;        // stvx -> r9 out
+        mDebugComponent.RecordSlam(leImpactSituation, li8SlamNumber, lfSlamDuration, 0.0f, 0.0f);            // PS3 :8816
+
+        *lpfSlamDuration              = lfSlamDuration;                                                      // PS3 :8820
+        *lpfSteeringDirection         = lfSteeringDirection;
+        *lpfAggressorReactionDuration = lfAggressorReactionDuration;
+        *lpfRecoveryTime              = lfRecoveryTime;
+        *lpuImpactScore               = luImpactScore;
+        *lpfVulnerabilitySeconds      = lfVulnerabilitySeconds;
+        *lpSlamDirection              = lSlamDirection;                                                      // PS3 :8826
     }
 
     // ==============================================================================================
@@ -480,53 +483,45 @@ namespace Vehicle
     // ==============================================================================================
     void VehicleManager::ApplyShunt(RaceCarResponseInfo* lpInfo)
     {
-        Vector3  lvWorldDirection;
-        VecFloat lvfMagnitude;
-        f32      lfVulnerableTime;
-        f32      lfSteer;
-        CalculateShuntData(lpInfo, &lvWorldDirection, &lvfMagnitude, &lfVulnerableTime, &lfSteer);
+        Vector3  lImpactDirection;                                                                           // :5870
+        VecFloat lvfShuntMagnitude;                                                                          // :5871
+        f32      lfVulnerabilitySeconds;                                                                     // :5872
+        f32      lfSteeringDirection;                                                                        // :5873
 
-        const s32 liVictim = static_cast<s32>(lpInfo->meVictimActiveRaceCarIndex);   // +0xFC
+        CalculateShuntData(lpInfo, &lImpactDirection, &lvfShuntMagnitude, &lfVulnerabilitySeconds, &lfSteeringDirection);   // :5880
 
-        if (maeRaceCarTypes[liVictim] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
+        if (maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)        // :5882
         {
-            // Report the shunt to the network victim's owner. Score 0xFF is the console's
-            // network-shunt sentinel; magnitude is the calculated vector's (uniform) lane.
-            SendImpactMessage(&lpInfo->mpVehicleOutputInterface->GetImpactEventQueue(),   // +8 -> +0x2310
-                              lpInfo->meImpactType,                                   // +0xF4
-                              mePlayerActiveRaceCarIndex,                             // +172204
+            // Report the shunt to the network victim's owner; 0xFF is the network-shunt score.
+            SendImpactMessage(&lpInfo->mpVehicleOutputInterface->GetImpactEventQueue(),                      // :5894
+                              lpInfo->meImpactType,
+                              mePlayerActiveRaceCarIndex,
                               lpInfo->meVictimActiveRaceCarIndex,
-                              lvWorldDirection,
-                              lvfMagnitude.GetFloat(),        // lfs of the magnitude vector
-                              0.2f,                  // flt_82004744 -- the fixed shunt-slam duration
-                              lfSteer,
-                              1.0f,                  // flt_82001C98 -- the fixed recovery time
+                              lImpactDirection,
+                              lvfShuntMagnitude.GetFloat(),
+                              0.2f /* 0x82004744 */,
+                              lfSteeringDirection,
+                              1.0f /* 0x82001C98 */,
                               0xFFu);
-            return;
         }
-
-        const s32 liAggressor = static_cast<s32>(lpInfo->meAggressorActiveRaceCarIndex);   // +0xF8
-        CGS_ASSERT_AT(liVictim != liAggressor,
-                   "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 9840);   // :9840
-
-        RaceCarPhysics* const lpVictimCar = &maRaceCarVehicles[liVictim];
-
-        // The physical push (speed-increase-to-quit is KVF_MAX_SHUNT_SPEED_INCREASE, splat(10.0) @0x82FB8050).
-        const s8 li8ShuntSlot = lpVictimCar->AddShunt(lvfMagnitude, lvWorldDirection,
-                                                      KVF_MAX_SHUNT_SPEED_INCREASE,
-                                                      static_cast<s8>(liAggressor));
-        maiPhysicsSlamIndex[liVictim] = li8ShuntSlot;                       // stbx @+171716
-
-        // ...and the steering slam that rides it (duration 0.2, recovery 1.0; taper only online).
-        const s8 li8SlamSlot = lpVictimCar->AddSlam(mbIsOnlineGameMode,     // lbzx @+172315
-                                                    0.2f, lfSteer, 1.0f,
-                                                    static_cast<s8>(liAggressor));
-        maiPhysicsSlamIndex[liVictim] = li8SlamSlot;                        // the slam wins the slot
-
-        if (lpInfo->meImpactType != E_IMPACT_NUDGE)   // +0xF4 != 2
+        else
         {
-            mafVulnerableTimeSeconds[liVictim] = lfVulnerableTime;          // stfsx @+171744
-            mafTotalVulnerableTime[liVictim]   = lfVulnerableTime;          // stfsx @+171808
+            s8 liAttackerIndex = static_cast<s8>(GetChainedAttackerIndex(lpInfo->meVictimActiveRaceCarIndex,   // :5898
+                lpInfo->meAggressorActiveRaceCarIndex));
+
+            // The push, then the steering slam that rides it; the slam's slot replaces the shunt's.
+            maiPhysicsSlamIndex[lpInfo->meVictimActiveRaceCarIndex] =                                        // :5908
+                maRaceCarVehicles[lpInfo->meVictimActiveRaceCarIndex].AddShunt(lvfShuntMagnitude, lImpactDirection,
+                                                                               KVF_MAX_SHUNT_SPEED_INCREASE, liAttackerIndex);
+            maiPhysicsSlamIndex[lpInfo->meVictimActiveRaceCarIndex] =                                        // :5919
+                maRaceCarVehicles[lpInfo->meVictimActiveRaceCarIndex].AddSlam(mbIsOnlineGameMode, 0.2f, lfSteeringDirection,
+                                                                              1.0f, liAttackerIndex);
+
+            if (lpInfo->meImpactType != E_IMPACT_NUDGE)                                                      // :5922
+            {
+                mafVulnerableTimeSeconds[lpInfo->meVictimActiveRaceCarIndex] = lfVulnerabilitySeconds;       // :5925
+                mafTotalVulnerableTime[lpInfo->meVictimActiveRaceCarIndex]   = lfVulnerabilitySeconds;       // :5926
+            }
         }
     }
 
@@ -538,52 +533,64 @@ namespace Vehicle
     // ==============================================================================================
     void VehicleManager::ApplySlam(RaceCarResponseInfo* lpInfo)
     {
-        f32      lfDuration, lfCounterDuration, lfSteer, lfRecoveryTime, lfVulnerableTime;
-        Vector3  lvDirection;
-        u8       lu8Score;
-        CalculateSlamData(lpInfo, &lfDuration, &lfCounterDuration, &lfSteer, &lfRecoveryTime,
-                          &lvDirection, &lu8Score, &lfVulnerableTime);
+        Vector3 lSlamDirection;                                                                              // :8613
+        f32     lfSlamDuration;                                                                              // :8614
+        f32     lfAggressorReactionDuration;                                                                 // :8615
+        f32     lfSteeringDirection;                                                                         // :8616
+        f32     lfRecoveryTime;                                                                              // :8617
+        f32     lfVulnerabilityTime;                                                                         // :8618
+        u8      luImpactScore;                                                                               // :8619
 
-        const s32 liVictim = static_cast<s32>(lpInfo->meVictimActiveRaceCarIndex);   // +0xFC
+        CalculateSlamData(lpInfo, &lfSlamDuration, &lfAggressorReactionDuration, &lfSteeringDirection, &lfRecoveryTime,   // :8628
+                          &lSlamDirection, &luImpactScore, &lfVulnerabilityTime);
 
-        if (maeRaceCarTypes[liVictim] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
+        if (maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)        // :8631
         {
-            SendImpactMessage(&lpInfo->mpVehicleOutputInterface->GetImpactEventQueue(),
+            VehicleOutputInterface::ImpactEventQueue* lpImpactEventQueue =                                   // :8612
+                &lpInfo->mpVehicleOutputInterface->GetImpactEventQueue();
+            SendImpactMessage(lpImpactEventQueue,                                                            // :8643
                               lpInfo->meImpactType,
                               mePlayerActiveRaceCarIndex,
                               lpInfo->meVictimActiveRaceCarIndex,
-                              lvDirection,
-                              0.0f,                  // flt_82001CC0 -- a slam has no push magnitude
-                              lfDuration, lfSteer, lfRecoveryTime,
-                              lu8Score);
-            return;
+                              lSlamDirection,
+                              0.0f,                  // a slam has no push magnitude
+                              lfSlamDuration, lfSteeringDirection, lfRecoveryTime,
+                              luImpactScore);
         }
-
-        const s32 liAggressor = static_cast<s32>(lpInfo->meAggressorActiveRaceCarIndex);   // +0xF8
-        CGS_ASSERT_AT(liVictim != liAggressor,
-                   "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 9840);   // :9840
-
-        RaceCarPhysics* const lpVictimCar = &maRaceCarVehicles[liVictim];
-
-        const s8 li8SlamSlot = lpVictimCar->AddSlam(mbIsOnlineGameMode,      // lbz @+172315
-                                                    lfDuration, lfSteer, lfRecoveryTime,
-                                                    static_cast<s8>(liAggressor));
-        maiPhysicsSlamIndex[liVictim] = li8SlamSlot;                         // stbx @+171716
-        lpVictimCar->ClearSlamSteering();                                    // stfs 0 @+0x1404
-
-        // Offline only: the aggressor recoils with the counter-slam (negated steer, victim id).
-        if (!mbIsOnlineGameMode)
+        else
         {
-            maRaceCarVehicles[liAggressor].AddSlam(false,
-                                                   lfCounterDuration, -lfSteer, lfRecoveryTime,
-                                                   static_cast<s8>(liVictim));
-        }
+            s8 liAwardedAggressor = static_cast<s8>(GetChainedAttackerIndex(lpInfo->meVictimActiveRaceCarIndex,   // :8647
+                lpInfo->meAggressorActiveRaceCarIndex));
 
-        if (lpInfo->meImpactType != E_IMPACT_TRADING_PAINT)   // +0xF4 != 1
-        {
-            mafVulnerableTimeSeconds[liVictim] = lfVulnerableTime;           // stfsx @+171744
-            mafTotalVulnerableTime[liVictim]   = lfVulnerableTime;           // stfsx @+171808
+            maiPhysicsSlamIndex[lpInfo->meVictimActiveRaceCarIndex] =                                        // :8658
+                maRaceCarVehicles[lpInfo->meVictimActiveRaceCarIndex].AddSlam(mbIsOnlineGameMode, lfSlamDuration,
+                                                                              lfSteeringDirection, lfRecoveryTime,
+                                                                              liAwardedAggressor);
+            maRaceCarVehicles[lpInfo->meVictimActiveRaceCarIndex].ClearSlamSteering();
+
+            // Offline only: the aggressor recoils the other way.
+            if (!mbIsOnlineGameMode)                                                                         // :8662
+            {
+                maRaceCarVehicles[lpInfo->meAggressorActiveRaceCarIndex].AddSlam(                            // :8669
+                    mbIsOnlineGameMode, lfAggressorReactionDuration, -lfSteeringDirection, lfRecoveryTime,
+                    static_cast<s8>(lpInfo->meVictimActiveRaceCarIndex));
+            }
+
+            if (lpInfo->meImpactType != E_IMPACT_TRADING_PAINT)                                              // :8672
+            {
+                mafVulnerableTimeSeconds[lpInfo->meVictimActiveRaceCarIndex] = lfVulnerabilityTime;          // :8675
+                mafTotalVulnerableTime[lpInfo->meVictimActiveRaceCarIndex]   = lfVulnerabilityTime;          // :8676
+            }
         }
+    }
+
+    // DWARF BrnVehicleManager.cpp:9829. ARTIST has no copy: ApplyShunt and ApplySlam expand it, each with its assert (line 9840).
+    EActiveRaceCarIndex VehicleManager::GetChainedAttackerIndex(EActiveRaceCarIndex leVictimActiveRaceCarIndex,
+                                                                EActiveRaceCarIndex leAggressorActiveRaceCarIndex) const
+    {
+        CGS_ASSERT_AT(leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex,
+                   "leVictimActiveRaceCarIndex != leAggressorActiveRaceCarIndex", BRN_VEHICLEMANAGER_CPP_FILE, 9840);
+        return leAggressorActiveRaceCarIndex;
     }
 }
 }

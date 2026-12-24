@@ -668,58 +668,45 @@ namespace Vehicle
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
         CgsSceneManager::EntityId lWorldEntityId)
     {
-        CgsSceneManager::EntityId lWorldId;
-        lWorldId = static_cast<u32>(lWorldEntityId);   // r9 passes through untouched
-
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar >= 0;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        for (s32 liRaceCar = mUsedRaceCars.GetFirstNonZeroBit(); liRaceCar >= 0;                   // :9324
+             liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
         {
-            RaceCarPhysics& lrCar = maRaceCarVehicles[liCar];                                       // 0x826362B8
-            if (lrCar.IsCrashing())                                                                // 0x826362C4 lbz +0x710
-                continue;
-            if (maeRaceCarTypes[liCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)                       // 0x826362D0..E0
-                continue;
-            if (maRaceCarDrivers[liCar].GetControls()->mbReset)                                    // 0x826362E4..F4 lbz +0x39
-                continue;
+            RaceCarPhysics* lpRaceCarPhysics = &maRaceCarVehicles[liRaceCar];                      // :9333
 
-            for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)                           // 0x826362F8 / 0x82636438..44
+            if (!lpRaceCarPhysics->IsCrashing()
+                && maeRaceCarTypes[liRaceCar] != BrnWorld::E_RACE_CAR_TYPE_NETWORK
+                && !maRaceCarDrivers[liRaceCar].GetControls()->mbReset)
             {
-                // The console copies the 48-byte record to the stack and reads two of its fields.
-                const Wheel::RoadContact& lRoadContact =
-                    lrCar.GetWheel(static_cast<EVehicleDrivenWheel>(liWheel)).mRoadContact;        // 0x826362FC..24
-
-                CGS_ASSERT_AT(gbReadSurfaceProperties,
-                           "Trying to read surface 'is water' property before surface properties have been loaded", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9368);   // :9368
-
-                const u16 lu16Tag      = lRoadContact.mCollisionTag.GetMaterialTag();   // lhz +0x26 (low halfword)
-                const s32 liSurfaceId  = static_cast<s32>((lu16Tag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);   // srwi 4 ; clrlwi 26
-                CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
-                           "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9374);          // :9374
-
-                // 0x826363C4 `lbzx r31, r31, r14` (r14 = byte_82FB7DF4 == KAB_SURFACE_IS_WATER, set at
-                // 0x82636298): the RAW id, no bound test -- the assert above falls through. The host
-                // `liSurfaceId < KI_MAX_NUM_SURFACES &&` guard that stood here is gone (FX-TRAFFIC3
-                // item 3): a race car's wheel tag has one writer, Wheel::SetRoadContact, fed by
-                // AddTractionPoint with the traction line tests' Triangle4 lane tags (the per-car
-                // triangle-cache window, filled only from the world polygon soups), and the low
-                // halfword read here is that tag's high one. On the shipped data (WORLDCOL.BIN, the
-                // only PolygonSoupList bundle) the id is 0..19, inside the 32-entry table --
-                // tests/run_fxtraffic3_race_surface.py pins the chain (I1..I5) and the data (D1/D2).
-                const bool lbIsWater = KAB_SURFACE_IS_WATER[liSurfaceId];   // lbzx byte_82FB7DF4
-
-                if (lRoadContact.mbIsOnGround                                                      // 0x826363C8 lbz +0x28
-                    && (lu16Tag & BrnWorld::KU_COLLISION_FLAG_FATAL) != 0                          // 0x826363D4 rlwinm 18,31,31 == bit 14 SET
-                    && (lu16Tag & BrnWorld::KU_COLLISION_FLAG_DRIVEABLE) == 0                      // 0x826363E0 rlwinm 19,31,31 == bit 13 CLEAR
-                    && !lbIsWater)                                                                 // 0x826363EC
+                for (u8 lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)                     // :9330 / :9351
                 {
-                    ForceRaceCarCrash(lpRequestOutputInterface, lpVehicleManagerOutputInterface,   // 0x82636414 @0x82635B00
-                                      lpVehicleOutputInterface, lpDeformationInterface,
-                                      static_cast<EActiveRaceCarIndex>(liCar), lWorldId);
-                }
+                    EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);      // :9354
+                    Wheel::RoadContact lRoadContact = lpRaceCarPhysics->GetWheel(leWheel).GetRoadContact();   // :9357
 
-                if (lbIsWater)                                                                     // 0x82636418
-                    mStuntOffencesManager.SetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET);   // lwz/ori 0x20/stw +0x28
+                    CGS_ASSERT_STREAM_AT(gbReadSurfaceProperties,
+                               "Trying to read surface 'is water' property before surface properties have been loaded", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9368);   // :9368
+
+                    u32 luSurfaceId = lRoadContact.mCollisionTag.GetSurfaceId();   // :9362
+                    CGS_ASSERT_AT(static_cast<s32>(luSurfaceId) < KI_NUM_USED_SURFACES,
+                               "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9374);          // :9374
+
+                    bool lbIsWaterSurface = KAB_SURFACE_IS_WATER[luSurfaceId];                     // :9368
+
+                    // A wheel on a fatal, undriveable surface that is not water crashes the car.
+                    if (lRoadContact.mbIsOnGround                                                  // :9371
+                        && lRoadContact.mCollisionTag.IsFatal()
+                        && !lRoadContact.mCollisionTag.IsDrivable()
+                        && !lbIsWaterSurface)
+                    {
+                        ForceRaceCarCrash(lpRequestOutputInterface, lpVehicleManagerOutputInterface,   // :9383
+                                          lpVehicleOutputInterface, lpDeformationInterface,
+                                          static_cast<EActiveRaceCarIndex>(liRaceCar), lWorldEntityId);
+                    }
+
+                    if (lbIsWaterSurface)                                                          // :9387
+                    {
+                        mStuntOffencesManager.SetCurrentRaceCarState(E_CURRENT_CAR_STATE_CAR_HAS_BEEN_RESET);
+                    }
+                }
             }
         }
     }
@@ -748,52 +735,42 @@ namespace Vehicle
     //   0x82619EEC..10  v2 = v11 * rsqrt(dot) (2 Newton steps) == Normalize(v11)
     //   0x82619F14  bl VehiclePhysics::AddShunt(r31, r4, v1, v2, v3)
     // =============================================================================================
-    void VehicleManager::ApplyShowtimeShunt(PhysicalTrafficVehicle* lpTrafficVehicle,
-                                            const VehiclePhysics* lpShunter,
-                                            VecFloat lvfMagnitude)
+    void VehicleManager::ApplyShowtimeShunt(PhysicalTrafficVehicle* lpVehicle,
+                                            const VehiclePhysics* lpAggressor,
+                                            VecFloat lvfSlamPower)
     {
-        const u32 luType = lpTrafficVehicle->mu8PhysicalType;                                      // lbz +0x32
-        CGS_ASSERT_AT(luType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                                      // BrnPhysicalTrafficVehicle.h:382
-        if (luType != PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL)                        // 0x82619D80
-            return;
-
-        if (lpTrafficVehicle->GetFullTrafficPhysics()->IsBeingSlamedOrShunted())                   // 0x82619D8C..9C
-            return;
-
-        TrafficPhysics* lpTraffic = lpTrafficVehicle->GetFullTrafficPhysics();                     // 0x82619DA4 (r31)
-
-        const Vector3 lvShunterPosition = lpShunter->GetGraphicsVehicleTransform().wAxis;          // 0x82619DB4/DC8 (v127)
-        const Vector3 lvTrafficPosition = lpTraffic->GetGraphicsVehicleTransform().wAxis;          // 0x82619DCC/DD4 (v12)
-        Vector3 lvOffset = vpu::Subtract(lvTrafficPosition, lvShunterPosition);                    // 0x82619DDC vsubfp
-        lvOffset.SetY(0.0f);                                                                         // 0x82619E20 vrlimi128 lane y
-
-        if (!(std::fabs(lvOffset.GetX().GetFloat()) > KF_SHOWTIME_SHUNT_MIN_HORIZONTAL_OFFSET
-              || std::fabs(lvOffset.GetZ().GetFloat()) > KF_SHOWTIME_SHUNT_MIN_HORIZONTAL_OFFSET))                 // 0x82619E24..40
-            return;
-
-        const f32 lfRatio = lpShunter->GetMass().GetFloat() / lpTraffic->GetMass().GetFloat();                       // 0x82619E54..78 (vrefp cascade)
-        f32 lfScale;
-        if (1.0f >= lfRatio)                                                                       // 0x82619E7C vcmpgefp.
+        if (lpVehicle->IsFullyPhysical() && !lpVehicle->GetFullTrafficPhysics()->IsBeingSlamedOrShunted())   // :4576
         {
-            lfScale = lfRatio * lfRatio;                                                           // 0x82619E90
-            if (lfScale < 0.0f) lfScale = 0.0f;                                                    // vmaxfp 0
-            if (lfScale > 1.0f) lfScale = 1.0f;                                                    // vminfp 1.0
-        }
-        else
-        {
-            lfScale = lfRatio;
-            if (lfScale < 0.25f) lfScale = 0.25f;                                                  // vmaxfp 0.25
-            if (lfScale > 1.5f)  lfScale = 1.5f;                                                   // vminfp 1.5
-        }
+            Vector3 lDirection;                                                                    // :4578
+            Vector3 lTrafficCentre;                                                                // :4579
+            Vector3 lAggressorPoint;                                                               // :4580
+            TrafficPhysics* lpTrafficPhysics = lpVehicle->GetFullTrafficPhysics();                 // :4581
 
-        const VecFloat lvfScaledMagnitude(__vmulfp(VecFloat(lfScale).mV, lvfMagnitude.mV));
-        const VecFloat lvfSpeedIncreaseToQuit(KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE);   // unk_82FB9C30
+            lAggressorPoint = lpAggressor->GetGraphicsVehicleTransform().wAxis;                    // :4585
+            lTrafficCentre = lpTrafficPhysics->GetGraphicsVehicleTransform().wAxis;                // :4586
+            lDirection = lTrafficCentre - lAggressorPoint;
+            lDirection.Y() = 0.0f;
 
-        lpTraffic->AddShunt(lvfScaledMagnitude,                                                    // v1
-                            vpu::Normalize(lvOffset),                                              // v2
-                            lvfSpeedIncreaseToQuit,                                                // v3
-                            static_cast<s8>(mePlayerActiveRaceCarIndex));                          // r4 extsb
+            if (!vpu::IsZero(lDirection))                                                          // :4591
+            {
+                // The mass ratio: a light aggressor's is squared, a heavy one's kept within 0.25..1.5.
+                VecFloat lvfSpeedFactor;
+                lvfSpeedFactor = lpAggressor->GetMass() / lpTrafficPhysics->GetMass();    // :4593
+                if (lvfSpeedFactor <= vpu::GetVecFloat_One())                                      // :4598
+                {
+                    lvfSpeedFactor = vpu::Clamp(lvfSpeedFactor * lvfSpeedFactor, vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());
+                }
+                else
+                {
+                    lvfSpeedFactor = vpu::Clamp(lvfSpeedFactor, vpu::GetVecFloat_Half() * vpu::GetVecFloat_Half(),
+                                                vpu::GetVecFloat_One() + vpu::GetVecFloat_Half());
+                }
+
+                lpTrafficPhysics->AddShunt(lvfSpeedFactor * lvfSlamPower, vpu::Normalize(lDirection),   // :4615
+                                           KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE,
+                                           static_cast<s8>(mePlayerActiveRaceCarIndex));
+            }
+        }
     }
 
     // =============================================================================================

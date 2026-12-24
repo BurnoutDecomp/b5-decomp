@@ -26,8 +26,10 @@
 
 namespace BrnPhysics
 {
-    struct ContactGenList : public CgsModule::IOBuffer
+    // A class: ARTIST's CreateIOBuffer instantiation is ??$CreateIOBuffer@VContactGenList@BrnPhysics@@@... (0x82614CB0).
+    class ContactGenList : public CgsModule::IOBuffer
     {
+    public:
         // DWARF miMaxEntries -- the fixed slot count.
         static const s32 KI_MAX_ENTRIES = 128;
 
@@ -43,7 +45,11 @@ namespace BrnPhysics
             u8                                mau8Pad[6];         // pad to a 24-byte stride
         };
 
-        void Construct();
+        void Construct()
+        {
+            CgsModule::IOBuffer::Construct();
+            miNumEntries = 0;
+        }
 
         // @0x825B58F0 -- append one collision-pair entry to the list.
         void AddEntry(CgsSceneManager::VolumeInstanceId lIdA,
@@ -51,7 +57,7 @@ namespace BrnPhysics
                       u8 lu8IdAVolInstOffset,
                       u8 lu8IdBVolInstOffset);
 
-        // The 4-byte EntityId overload is a separate console symbol -- declared, not homed by this TU.
+        // @0x825B59B0 -- the EntityId overload: each id goes in as a volume-instance id with volume word zero.
         void AddEntry(CgsSceneManager::EntityId lIdA, CgsSceneManager::EntityId lIdB, u8 lu8IdAVolInstOffset, u8 lu8IdBVolInstOffset);
 
         // DWARF h:84 / h:88, defined in the class: ARTIST has no copy of either and reads the count in
@@ -67,4 +73,39 @@ namespace BrnPhysics
         ContactGenEntry maEntries[KI_MAX_ENTRIES];   // +0x0008 (stride 24)
         s32             miNumEntries;                // +0x0C08 (3080)
     };
+
+    // Both AddEntry overloads assert on this header's lines :60 / :75, so their bodies are here; ARTIST keeps one
+    // out-of-line copy of each beside its callers.
+    inline void ContactGenList::AddEntry(CgsSceneManager::VolumeInstanceId lIdA,
+                                         CgsSceneManager::VolumeInstanceId lIdB,
+                                         u8 lu8IdAVolInstOffset,
+                                         u8 lu8IdBVolInstOffset)
+    {
+        CGS_ASSERT_AT(miNumEntries < KI_MAX_ENTRIES, "miNumEntries < miMaxEntries",
+                      BRN_CONTACTGENERATIONLIST_H_FILE, 60);
+
+        // No entry local: ARTIST re-reads miNumEntries and re-forms the element for every field
+        // store (0x825B5954.., 0x825B596C.., 0x825B5984..).
+        maEntries[miNumEntries].mIdA              = lIdA;
+        maEntries[miNumEntries].mIdB              = lIdB;
+        maEntries[miNumEntries].mIdAVolInstOffset = lu8IdAVolInstOffset;
+        maEntries[miNumEntries].mIdBVolInstOffset = lu8IdBVolInstOffset;
+
+        ++miNumEntries;
+    }
+
+    inline void ContactGenList::AddEntry(CgsSceneManager::EntityId lIdA, CgsSceneManager::EntityId lIdB,
+                                         u8 lu8IdAVolInstOffset, u8 lu8IdBVolInstOffset)
+    {
+        CGS_ASSERT_AT(miNumEntries < KI_MAX_ENTRIES, "miNumEntries < miMaxEntries",
+                      BRN_CONTACTGENERATIONLIST_H_FILE, 75);
+
+        // Per-field re-indexing as in the VolumeInstanceId overload (0x825B5A1C.., 0x825B5A34..).
+        maEntries[miNumEntries].mIdA.muId         = static_cast<u64>(static_cast<u32>(lIdA)) << 32;
+        maEntries[miNumEntries].mIdB.muId         = static_cast<u64>(static_cast<u32>(lIdB)) << 32;
+        maEntries[miNumEntries].mIdAVolInstOffset = lu8IdAVolInstOffset;
+        maEntries[miNumEntries].mIdBVolInstOffset = lu8IdBVolInstOffset;
+
+        ++miNumEntries;
+    }
 }
