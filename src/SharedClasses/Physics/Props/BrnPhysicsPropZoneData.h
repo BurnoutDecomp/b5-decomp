@@ -119,6 +119,16 @@ namespace Props
         // callers does not imply an instance member. No zone data is accessed.
         static PropCellId GetCellId(f32 lfX, f32 lfZ);
 
+        // DWARF :220, header-inline (the position is copied at 0x822F0030 and its lanes read at 0x822F0038).
+        static PropCellId GetCellId(Vector3 lPosition) { return GetCellId(lPosition.GetX(), lPosition.GetZ()); }
+
+        // DWARF :224, header-inline (0x822F0094..0x822F0130): the cell's minimum corner, on the ground plane.
+        static Vector3 GetCellWorldPos(PropCellId lCellId)
+        {
+            return Vector3(static_cast<f32>(lCellId.GetX() * KI_CELL_SIZE) - KI_WORLD_X_HALF_EXTENT, 0.0f,
+                           static_cast<f32>(lCellId.GetZ() * KI_CELL_SIZE) - KI_WORLD_Z_HALF_EXTENT);
+        }
+
         // ADDITIVE GROW (PropZoneManager::LoadZone group): the three trivial header-inline
         // getters LoadZone (0x822FC168) reads off the streamed record. The X360 LoadZone
         // body loads them directly (lhz 0x18 == muZoneId, lwz 0x14 == muNumberOfProps,

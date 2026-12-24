@@ -60,15 +60,8 @@
 //   * static const s32 KI_BOOST_LEVELS_IF_RED_MODE (= 5, DWARF h:160) and the
 //     twelve static const f32 tuning constants DWARF lists at h:167-185
 //     (mfTakeDownBoostReward, mfBoostAmountOnStunt,
-//     mfOnCrashBoostToLoseProportion, KF_STUNT_BOOST_*). Retail provably
-//     replaced their use sites: OnEnterInfiniteBoost @0x822C23E0 and
-//     OnStartCrashPlay @0x822D5344 derive the red-mode segment count from the
-//     runtime member miCombinedBoostLevel (+0xE8) with `addi -1` and never
-//     materialise a 4; OnStuntCompletion @0x822A6C68, OnTakedown @0x822A6F60
-//     and OnTrafficCheck @0x822A6F18 earn from the SHARED boostparamsasset
-//     tuning params in the base (+0x80/+0x88/+0x28/+0x48) rather than from a
-//     per-B5 constant. No X360 body references any of them, so none has a
-//     recoverable value -- declaring them would only add unresolvable externs.
+//     mfOnCrashBoostToLoseProportion, KF_STUNT_BOOST_*). No X360 body reads any
+//     of them; ARTIST still stores the twelve floats (0x82014A1C..0x82014A48).
 // ============================================================================
 
 #include <cstddef>   // offsetof (layout asserts)
@@ -187,6 +180,20 @@ public:
         const BrnGameState::GameStateModuleIO::CompletedStuntAction* lpAction) ;
 
 private:
+    // DWARF h:167..:185; defined in the .cpp.
+    static const f32 mfTakeDownBoostReward;                  // h:167
+    static const f32 mfBoostAmountOnStunt;                   // h:169
+    static const f32 mfOnCrashBoostToLoseProportion;         // h:170
+    static const f32 KF_STUNT_BOOST_AIR_SPIN_ANGLE;          // h:173
+    static const f32 KF_STUNT_BOOST_AIR_ROLL_ANGLE;          // h:174
+    static const f32 KF_STUNT_BOOST_HANDBREAK_MAX_TIME;      // h:175
+    static const f32 KF_STUNT_BOOST_HANDBREAK_90;            // h:177
+    static const f32 KF_STUNT_BOOST_HANDBREAK_180;           // h:178
+    static const f32 KF_STUNT_BOOST_HANDBREAK_360;           // h:179
+    static const f32 KF_STUNT_BOOST_LANDING_TIME_ELAPSED;    // h:180
+    static const f32 KF_STUNT_BOOST_MODIFIER_DOWNSCALER;     // h:184
+    static const f32 KF_STUNT_BOOST_MODIFIER;                // h:185
+
     // NON-virtual, private. @0x822A6CA8, called only from ApplyUpdate
     // @0x822C2210. Drives the blue-mode chain: cashes mfHiddenBoost on the way
     // out of blue, completes a chain link when the bar fills, and reports

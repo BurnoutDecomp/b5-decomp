@@ -9,8 +9,6 @@
 #include "SharedClasses/World/BrnCollisionTag.h"
 #include "GameSource/AttribSys/Generated/classes/surface.h"
 
-#include <math.h>
-
 namespace BrnWorld
 {
 // DWARF BrnCollisionDebugComponent.cpp:34.
@@ -34,14 +32,6 @@ namespace
         0x20FF0080u, 0x20C0C0C0u, 0x20008000u, 0x200000FFu,
         0x20800040u, 0x20000000u, 0x20FFFFFFu, 0x20C08000u,
     };
-
-    rw::RGBA RenderColour(u32 luPacked)
-    {
-        rw::RGBA lColour;
-        lColour.m_rgba = luPacked;
-        return lColour;
-    }
-
 }
 
 // ARTIST 0x822F9F40. BaseCollisionGenerator::Destruct, called at entry by the
@@ -104,7 +94,7 @@ rw::RGBA CollisionDebugComponent::GetSurfaceRenderColour(u8 luSurfaceId)
 {
     Attrib::Gen::surface lSurface;
     spWorldEntityModule->GetSurface(luSurfaceId, &lSurface);
-    const Vector4& lColour = lSurface.DebugRenderColor();
+    const Vector4 lColour = lSurface.DebugRenderColor();
 
     CGS_ASSERT_AT(lColour.GetX() >= 0.0f && lColour.GetX() <= 1.0f,
                "lColour.GetX() >= 0.0f && lColour.GetX() <= 1.0f", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 529);
@@ -113,13 +103,10 @@ rw::RGBA CollisionDebugComponent::GetSurfaceRenderColour(u8 luSurfaceId)
     CGS_ASSERT_AT(lColour.GetZ() >= 0.0f && lColour.GetZ() <= 1.0f,
                "lColour.GetZ() >= 0.0f && lColour.GetZ() <= 1.0f", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 531);
 
-    const u32 luRed = static_cast<u8>(lColour.GetX() * 255.0f);
-    const u32 luGreen = static_cast<u8>(lColour.GetY() * 255.0f);
-    const u32 luBlue = static_cast<u8>(lColour.GetZ() * 255.0f);
-    rw::RGBA lSurfaceColour;
-    lSurfaceColour.m_rgba = (static_cast<u32>(siSurfaceAlpha) << 24) |
-                            (luBlue << 16) | (luGreen << 8) | luRed;
-    return lSurfaceColour;
+    return rw::RGBA(static_cast<u8>(lColour.GetX() * 255.0f),
+                    static_cast<u8>(lColour.GetY() * 255.0f),
+                    static_cast<u8>(lColour.GetZ() * 255.0f),
+                    static_cast<u8>(siSurfaceAlpha));
 }
 
 rw::RGBA CollisionDebugComponent::GetFlagsRenderColour(CollisionTag lCollisionTag)
@@ -237,97 +224,83 @@ rw::RGBA CollisionDebugComponent::GetPolyColour(CollisionTag lCollisionTag,
     return lPolyColour;
 }
 
-// ARTIST 0x822EE728. This callback receives up to four polygon vertices. Each is
-// offset by the supplied normal*0.05 before drawing, matching the X360 VMX madds.
+// ARTIST 0x822EE728, DWARF :187. The four vertices are moved 0.05 along the normal before drawing.
 void CollisionDebugComponent::DrawCollisionPolyCallback(
     CgsDev::Debug3DImmediateRender* lpDisplay,
     void* lpUserData,
     const Vector3* lpaPolyPoints,
     s32 liNumPolyPoints,
-    Vector3 lNormal,
-    u32 luCollisionTag,
-    s32 liPolyIndex)
+    Vector3 lPolyNormal,
+    u32 luPolyTag,
+    s32 liPolySoupIndex)
 {
-    (void)lpUserData;
     CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 189);
     CGS_ASSERT_AT(lpaPolyPoints != 0, "lpaPolyPoints != NULL", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 190);
     CGS_ASSERT_AT(liNumPolyPoints >= 2, "liNumPolyPoints >= 2", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 191);
 
-    Vector3 laPoints[4];
-    const f32 lfNormalOffset = 0.05f;
-    const rw::math::vpu::VectorIntrinsic lvfNormalOffset =
-        __vspltw(__lvlx(&lfNormalOffset, 0), 0);
-    for (s32 liPoint = 0; liPoint < 4; ++liPoint)
-    {
-        laPoints[liPoint] = Vector3(__vmaddfp(lNormal.mV, lvfNormalOffset,
-                                              lpaPolyPoints[liPoint].mV));
-    }
-
-    // ARTIST 0x822EE884/0x822EE8A4 stores the high half at material +2 and
-    // the low half at group +0.
+    // DWARF :194..:202.
+    const f32 kvfDisplAlongNormal = 0.05f;   // 0x8201497C
+    rw::RGBA lPolyColour;
+    Vector3 laDisplPolyPoints[4];
+    Vector3 lAvgPoint(0.0f, 0.0f, 0.0f);
+    u16 lu16PolySurface;
+    u16 lu16PolyGroup;
     CollisionTag lCollisionTag;
-    lCollisionTag.Construct(static_cast<u16>(luCollisionTag >> 16),
-                            static_cast<u16>(luCollisionTag));
-    const rw::RGBA lPolyColour = GetPolyColour(lCollisionTag, liPolyIndex);
 
-    Vector3 lPolyCentre;
+    laDisplPolyPoints[0] = lpaPolyPoints[0] + lPolyNormal * kvfDisplAlongNormal;
+    laDisplPolyPoints[1] = lpaPolyPoints[1] + lPolyNormal * kvfDisplAlongNormal;
+    laDisplPolyPoints[2] = lpaPolyPoints[2] + lPolyNormal * kvfDisplAlongNormal;
+    laDisplPolyPoints[3] = lpaPolyPoints[3] + lPolyNormal * kvfDisplAlongNormal;
+
+    // ARTIST 0x822EE858..0x822EE8A4: the high half is the material (+2), the low half the group (+0).
+    lu16PolySurface = static_cast<u16>(luPolyTag >> 16);
+    lu16PolyGroup = static_cast<u16>(luPolyTag);
+    lCollisionTag.Construct(lu16PolySurface, lu16PolyGroup);
+
+    lPolyColour = GetPolyColour(lCollisionTag, liPolySoupIndex);
+
     if (liNumPolyPoints == 4)
     {
         if (siSurfaceAlpha != 0)
         {
-            lpDisplay->DrawSolidQuad(laPoints[0], laPoints[1], laPoints[3],
-                                     laPoints[2], lPolyColour);
+            lpDisplay->DrawSolidQuad(laDisplPolyPoints[0], laDisplPolyPoints[1], laDisplPolyPoints[3],
+                                     laDisplPolyPoints[2], lPolyColour);
         }
-        lpDisplay->DrawQuad(laPoints[0], laPoints[1], laPoints[3], laPoints[2],
-                            RenderColour(0xFFFFFFFFu));
-        const Vector3 lFirstPair(__vaddfp(laPoints[0].mV, laPoints[1].mV));
-        const Vector3 lSecondPair(__vaddfp(laPoints[2].mV, laPoints[3].mV));
-        const Vector3 lPointSum(__vaddfp(lFirstPair.mV, lSecondPair.mV));
-        const f32 lfQuarter = 0.25f;
-        lPolyCentre = Vector3(__vmulfp(lPointSum.mV, __vspltw(__lvlx(&lfQuarter, 0), 0)));
+        lpDisplay->DrawQuad(laDisplPolyPoints[0], laDisplPolyPoints[1], laDisplPolyPoints[3], laDisplPolyPoints[2],
+                            rw::RGBA(255, 255, 255, 255));
+        lAvgPoint = (laDisplPolyPoints[0] + laDisplPolyPoints[1] + laDisplPolyPoints[2] + laDisplPolyPoints[3]) / 4.0f;
     }
     else if (liNumPolyPoints == 3)
     {
         if (siSurfaceAlpha != 0)
         {
-            lpDisplay->DrawSolidTriangle(laPoints[0], laPoints[1], laPoints[2],
-                                         lPolyColour);
+            lpDisplay->DrawSolidTriangle(laDisplPolyPoints[0], laDisplPolyPoints[1], laDisplPolyPoints[2], lPolyColour);
         }
-        lpDisplay->DrawHollowTriangle(laPoints[0], laPoints[1], laPoints[2],
-                                      RenderColour(0xFFFFFFFFu));
-        const Vector3 lFirstPair(__vaddfp(laPoints[0].mV, laPoints[1].mV));
-        const Vector3 lPointSum(__vaddfp(lFirstPair.mV, laPoints[2].mV));
-        const f32 lfThird = 1.0f / 3.0f;
-        lPolyCentre = Vector3(__vmulfp(lPointSum.mV, __vspltw(__lvlx(&lfThird, 0), 0)));
+        lpDisplay->DrawHollowTriangle(laDisplPolyPoints[0], laDisplPolyPoints[1], laDisplPolyPoints[2],
+                                      rw::RGBA(255, 255, 255, 255));
+        lAvgPoint = (laDisplPolyPoints[0] + laDisplPolyPoints[1] + laDisplPolyPoints[2]) / 3.0f;
     }
     else
     {
-        CGS_FAIL(
-                   "Trying to render a polygon that isn't a triangle or quad");
+        CGS_FAIL_STREAM_AT("Trying to render a polygon that isn't a triangle or quad",
+                           CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 267);
     }
 
     if (sbDrawNormals)
     {
-        const Vector3 lNormalEnd(__vaddfp(lPolyCentre.mV, lNormal.mV));
-        lpDisplay->DrawArrow(lPolyCentre, lNormalEnd, RenderColour(0xFFFFFFFFu));
+        lpDisplay->DrawArrow(lAvgPoint, lAvgPoint + lPolyNormal, rw::RGBA(255, 255, 255, 255));
     }
 
     if (sbDrawTags)
     {
-        const Vector3 lFirstPair(__vaddfp(laPoints[0].mV, laPoints[1].mV));
-        const Vector3 lPointSum(__vaddfp(lFirstPair.mV, laPoints[2].mV));
-        const f32 lfThird = 0.333f;
-        const Vector3 lTagPosition(
-            __vmulfp(lPointSum.mV, __vspltw(__lvlx(&lfThird, 0), 0)));
-        const Vector3 lCameraPosition = lpDisplay->GetCameraPosition();
-        const f32 lfDX = lTagPosition.GetX().GetFloat() - lCameraPosition.GetX().GetFloat();
-        const f32 lfDY = lTagPosition.GetY().GetFloat() - lCameraPosition.GetY().GetFloat();
-        const f32 lfDZ = lTagPosition.GetZ().GetFloat() - lCameraPosition.GetZ().GetFloat();
-        if (sqrtf(lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ) < 20.0f)
+        const Vector3 lCenter = (laDisplPolyPoints[0] + laDisplPolyPoints[1] + laDisplPolyPoints[2]) * 0.333f;   // 0x8201DCE8
+        if (rw::math::vpu::Magnitude(lCenter - lpDisplay->GetCameraPosition()) < 20.0f)
         {
-            CgsDev::SimpleStrStream lStream;
-            lStream << "( " << static_cast<s32>(lCollisionTag.GetAISectionIndex()) << ")";
-            lpDisplay->DrawText(lTagPosition, lStream.GetBuffer(), 10.0f);
+            char lacStringBuffer[256];
+            CgsDev::StrStream lStream(lacStringBuffer, 256);
+            const u16 luAISectionIndex = lCollisionTag.GetAISectionIndex();
+            lStream << "( " << luAISectionIndex << ")";
+            lpDisplay->DrawText(lCenter, lStream.GetBuffer(), 10.0f);
         }
     }
 }

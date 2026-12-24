@@ -40,17 +40,15 @@ struct InAirEvent : public CgsModule::Event
 };
 
 // ARTIST's baked __FILE__ for the three asserts below (0x822F8CB0 .. 0x822F8F0C, lines 139 / 140 / 220).
-static const char* const KPC_ARTIST_ASSERT_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.cpp";
+#define CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.cpp"
 
 // @ 0x822F8C88
 void AirTimeManager::Update(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState,
                             f32 lfSimTimerTimeStep,
                             GameEventQueue* lpEventQueue)
 {
-    CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", KPC_ARTIST_ASSERT_FILE, 139);
-    CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", KPC_ARTIST_ASSERT_FILE, 140);
+    CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE, 139);
+    CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE, 140);
 
     // A crashed/reset car forces the machine back to CRASHING and runs the case-0 logic.
     // +0x44A mbCrashing, +0x44E mbResetCarTransform.
@@ -125,7 +123,7 @@ void AirTimeManager::Update(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarSt
             break;
 
         default:
-            CGS_FAIL_STREAM_AT("Air time manager in unknown state!", KPC_ARTIST_ASSERT_FILE, 220);
+            CGS_FAIL_STREAM_AT("Air time manager in unknown state!", CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE, 220);
             break;
     }
 }

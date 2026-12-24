@@ -188,6 +188,18 @@ private:
     // @0x822C1CC8; the value is the .cpp's to pin, not this header's.
     static const f32 KF_BOOST_CHUNK_AMOUNT;
 
+    // DWARF h:137..:150; defined in the .cpp.
+    static const f32 KF_AGGRESSION_BOOST_MODIFIER_IMPACT_SLAM;            // h:137
+    static const f32 KF_AGGRESSION_BOOST_MODIFIER_IMPACT_SHUNT;           // h:138
+    static const f32 KF_AGGRESSION_BOOST_MODIFIER_IMPACT_TRADING_PAINT;   // h:139
+    static const f32 KF_AGGRESSION_BOOST_MODIFIER_IMPACT_NUDGE;           // h:140
+    static const f32 KF_AGGRESSION_BOOST_MODIFIER_IMPACT_GRINDRUB;        // h:141
+    static const f32 KF_AGGRESSION_BOOST_MODIFIER_TRAFFIC_CHECK;          // h:143
+    static const f32 KF_AGGRESSION_BOOST_MODIFIER_TAILGATE;               // h:144
+    static const f32 KF_AGGRESSION_BOOST_MODIFIER_DOWNSCALER;             // h:147
+    static const f32 KF_BOOST_LOSS_SCALE;                                 // h:149
+    static const f32 KF_MIN_BOOST_LOSS_SCALE;                             // h:150
+
     // ------------------------------------------------------------------
     // MEMBERS -- DecFIGS DWARF order (h:152-155), X360-witnessed offsets.
     // Console offsets == host offsets (see the LAYOUT note above).

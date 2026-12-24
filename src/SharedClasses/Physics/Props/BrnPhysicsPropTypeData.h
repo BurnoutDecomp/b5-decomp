@@ -64,8 +64,8 @@ namespace Props
     public:
         const Vector3& GetOffset() const           { return mOffset; }
         const Vector3& GetInertia() const          { return mInertia; }
-        f32            GetMass() const             { return mfMass; }
-        f32            GetBoundingRadius() const   { return mfSphereRadius; }   // mfSphereRadius
+        const f32&     GetMass() const             { return mfMass; }   // 0x822DC994 reads the member in place
+        const f32&     GetBoundingRadius() const   { return mfSphereRadius; }   // by reference: ARTIST loads it at the call (0x822E09BC)
         u8             GetNumberOfVolumes() const  { return muNumberOfVolumes; }
 
         // The luIndex-th collision volume of this part. The serialised volume records are a

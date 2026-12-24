@@ -73,27 +73,6 @@ namespace BrnWorld
 {
 
 // ----------------------------------------------------------------------------
-// Namespace-level "danger boost" constants the original header defines at
-// BrnBoostBurnout2.h:144-153 (DWARF), defined in BrnBoostBurnout2.cpp:32-41.
-// Declared extern here so dependents can name them; the VALUES are not
-// recoverable from the 18 ledgered bodies (none of them loads a constant that
-// can be attributed to one of these six names), so the BrnBoostBurnout2.cpp TU
-// wave pins them from their use sites and lands the definitions.
-//
-// NOTE the two .cpp-scope constants the DWARF also shows -- KI_DEFAULT_DANGER_
-// BOOST_PARAMS_GUID = 576005 (BrnBoostBurnout2.cpp:30; X360-attested, Prepare
-// @0x822C0F74 materialises 0x0008CA05 == 576005), KF_MIN_TIME_TILL_DROP_OFF and
-// KF_MIN_DISTANCE_TILL_DROP_OFF (cpp:43,44) -- are .cpp-scope, NOT header
-// declarations. They do not belong in this file.
-// ----------------------------------------------------------------------------
-extern const f32 KF_DANGER_BOOST_MODIFIER_NEAR_MISS;      // h:144
-extern const f32 KF_DANGER_BOOST_MODIFIER_CRASH_ESCAPE;   // h:145
-extern const f32 KF_DANGER_BOOST_MODIFIER_ONCOMING;       // h:146
-extern const f32 KF_DANGER_BOOST_MODIFIERS_PERCENTAGE;    // h:149
-extern const f32 KF_DANGER_BOOST_SPEED_THRESH_HOLD;       // h:152
-extern const f32 KF_DANGER_BOOST_PROXIMITY_THRESH_HOLD;   // h:153
-
-// ----------------------------------------------------------------------------
 // DWARF BrnBoostBurnout2.h:46. Method order below is the DWARF declaration
 // order; the slot number on each line is the BASE slot it overrides (from
 // BrnBoostStrategy.h), and every signature is copied from the base declaration
@@ -190,6 +169,14 @@ public:
     virtual bool IsBoostFull() const;
 
 private:
+    // DWARF h:144..:153, class statics (PS3 0x10012C34..0x10012C20); defined in the .cpp.
+    static const f32 KF_DANGER_BOOST_MODIFIER_NEAR_MISS;      // h:144
+    static const f32 KF_DANGER_BOOST_MODIFIER_CRASH_ESCAPE;   // h:145
+    static const f32 KF_DANGER_BOOST_MODIFIER_ONCOMING;       // h:146
+    static const f32 KF_DANGER_BOOST_MODIFIERS_PERCENTAGE;    // h:149
+    static const f32 KF_DANGER_BOOST_SPEED_THRESH_HOLD;       // h:152
+    static const f32 KF_DANGER_BOOST_PROXIMITY_THRESH_HOLD;   // h:153
+
     // ------------------------------------------------------------------
     // MEMBERS. DecFIGS DWARF order and types; every offset is witnessed in
     // the X360 asm (witness quoted). Console offset == host offset: the whole

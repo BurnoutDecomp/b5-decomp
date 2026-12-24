@@ -1076,8 +1076,17 @@ namespace BrnWorld
 // compares a time or a distance against a threshold, which is what binds each
 // name to its site.
 // ----------------------------------------------------------------------------
-const f32 KF_MIN_TIME_TILL_DROP_OFF     = 20.0f;    // flt_820149CC
-const f32 KF_MIN_DISTANCE_TILL_DROP_OFF = 200.0f;   // flt_8201A1F0
+// The six class statics (DWARF h:144..:153). No body reads them; the values are ARTIST's constant run
+// 0x820149D4..0x820149E8, in the order PS3 stores them (0x10012C34..0x10012C20).
+const f32 BoostBurnout2::KF_DANGER_BOOST_MODIFIER_NEAR_MISS    = 0.75f;    // 0x820149D4
+const f32 BoostBurnout2::KF_DANGER_BOOST_MODIFIER_CRASH_ESCAPE = 2.0f;     // 0x820149D8
+const f32 BoostBurnout2::KF_DANGER_BOOST_MODIFIER_ONCOMING     = 0.75f;    // 0x820149DC
+const f32 BoostBurnout2::KF_DANGER_BOOST_MODIFIERS_PERCENTAGE  = 1.1f;     // 0x820149E0
+const f32 BoostBurnout2::KF_DANGER_BOOST_SPEED_THRESH_HOLD     = 100.0f;   // 0x820149E4
+const f32 BoostBurnout2::KF_DANGER_BOOST_PROXIMITY_THRESH_HOLD = 10.0f;    // 0x820149E8
+const f32 KF_MIN_TIME_TILL_DROP_OFF     = 20.0f;    // 0x820149EC (reads: flt_820149CC)
+// KF_MIN_DISTANCE_TILL_DROP_OFF (DWARF cpp:44) has no slot in ARTIST's run (0x820149F0 is Burnout 3's); the
+// one reader loads the pool literal at 0x8201A1F0.
 
 namespace
 {
@@ -1165,7 +1174,7 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
             // 0x822C11C4 fcmpu / bge loc_822C1224: `bge` is taken for GT, EQ
             // *and unordered*, and it leads to the reset arm -- so the earning
             // arm is the strictly-ordered-less case and plain `<` is exact.
-            if (mfTotalDistanceTraveled < KF_MIN_DISTANCE_TILL_DROP_OFF)
+            if (mfTotalDistanceTraveled < 200.0f /* 0x8201A1F0 */)
             {
                 // 0x822C11CC..0x822C11F8: accumulate, then clamp into
                 // [0, KF_MIN_TIME_TILL_DROP_OFF] (DecFIGS BrnBoostBurnout2.cpp:151/152, scalar.h

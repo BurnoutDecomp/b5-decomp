@@ -2415,10 +2415,6 @@ const VecFloat KVF_BOX_Y_PADDING( 0.05f );
 
 namespace
 {
-    // The "is this handling body sane" ceiling both AddToScene tripwires compare against
-    // (`lfs f31, flt_82009E10` == 1000.0f, splatted and fed to `vcmpgtfp. v0, v11, v0`).
-    const f32 KF_MAX_VALID_HANDLING_BODY_EXTENT = 1000.0f;
-
     // The entity-type flag word AddToScene stamps on the car's scene entity (`li r5, 0x484`
     // @0x822EB904 == 1156). The scene's entity-type FLAG space is a different enum from
     // BrnWorld::EEntityTypeID -- BrnTriggerEntityModule.cpp:47 already records that for
@@ -2659,9 +2655,9 @@ void ActiveRaceCar::AddToScene(
     // {-halfExtents, +halfExtents}: both tripwires reduce to the same magnitude test, which is
     // why the console emits the identical VMX block twice. (The transform tweak below happens
     // AFTER GetBBox, so it does not enter either test.)
-    CGS_ASSERT(KF_MAX_VALID_HANDLING_BODY_EXTENT > rw::math::vpu::Magnitude(lHalfExtents),
+    CGS_ASSERT(1000.0f /* 0x82009E10 */ > rw::math::vpu::Magnitude(lHalfExtents),
                "Invalid handling body on race car");             // X360 :1274 (bbox.Min())
-    CGS_ASSERT(KF_MAX_VALID_HANDLING_BODY_EXTENT > rw::math::vpu::Magnitude(lHalfExtents),
+    CGS_ASSERT(1000.0f /* 0x82009E10 */ > rw::math::vpu::Magnitude(lHalfExtents),
                "Invalid handling body on race car");             // X360 :1275 (bbox.Max())
 
     // `cmplwi cr6, r21, 0 ; bne` @0x822EBBB0 -- the console's own null test on Initialize's

@@ -112,14 +112,14 @@ namespace BrnWorld
         // under a world transform, in the debug colour for its type.
         void Draw(rw::collision::Volume* lpVolume,
                   CgsDev::Debug3DImmediateRender* lpDisplay,
-                  Matrix44Affine lTransform) const;
+                  Matrix44Affine::InParam lTransform) const;
 
         // ---- out-of-line private helpers (this class owns them; bodies are their own TUs) ----
         // 0x822DC3D8 -- project a world position into the 2D cell-grid map.
-        Vector2 ToCellGridScreenCoords(__vector4 lWorldPosition);
+        Vector2 ToCellGridScreenCoords(Vector3 lWorldPos);
         // 0x822C54C0 -- draw a single inertia box (called per-volume by RenderInertiaBoxes).
         void RenderInertiaBox(CgsDev::Debug3DImmediateRender* lpDisplay,
-                              Matrix44Affine lTransform, Vector3 lCentre, VecFloat lfExtent);
+                              Matrix44Affine::InParam lTransform, Vector3 lInertia, VecFloat lMass);
         // 0x822EFE48 -- the "Reset props" debug-menu action callback.
         static void ResetProps(void* lpUserData);
 

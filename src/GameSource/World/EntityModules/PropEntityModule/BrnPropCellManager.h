@@ -144,8 +144,6 @@ namespace BrnWorld
         static const u32 KU_MAX_PROP_VOLUMES_IN_SCENE  = 3200;  // 0xC80
         // Scene entity-type flag word the prop AddEntity pushes (`li r5, 0x490`).
         static const u32 KU_PROP_SCENE_ENTITY_TYPE_FLAG = 0x490;
-        // AddPropToScene transform sanity bound (`flt_8201D2BC` == 15000.0f).
-        static const f32 KF_MAX_VALID_POSITION_ALONG_AXIS;
 
         // BrnPropCellManager.h:96 -- wire the cell manager to its owner's prop/part pools
         // and zero its per-frame bookkeeping (inlined into PropZoneManager::Construct).
@@ -154,7 +152,7 @@ namespace BrnWorld
         void AddCells(const PropZoneData* lpZoneData, s32 liStartIndex);
 
         // ARTIST receives the start index in r5 and the replay flag in r9.
-        void RemoveCells(s16 li16ZoneId, u16 lu16ZoneStartIndex, const PropPhysicsDataHeader* lpTypes,
+        void RemoveCells(s16 li16ZoneId, s32 liZoneStartIndex, const PropPhysicsDataHeader* lpTypes,
                          RecentlyBrokenPropsArray* lpRecentlyBroken,
                          PropEntityIO::OutputBuffer_PreScene* lpOutput, bool lbInReplay,
                          BrnReplays::PropEntitySerialiser* lpSerialiser);
@@ -214,19 +212,19 @@ namespace BrnWorld
         void AddPropToScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
                             PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene,
                             BrnReplays::PropEntitySerialiser* lpSerialiser,
-                            u16 lu16ZoneId, s32 liPropIndexInZone);
+                            s32 liZoneId, s32 liPropIndexInZone);
         void RemovePropFromScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
                                  PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene,
                                  BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                 u16 lu16ZoneId, s32 liPropIndexInZone);
+                                 s32 liZoneId, s32 liPropIndexInZone);
         void AddPropPartsToScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
                                  PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene,
                                  BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                 u16 lu16ZoneId, s32 liPropIndexInZone);
+                                 s32 liZoneId, s32 liPropIndexInZone);
         void RemovePropPartsFromScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
                                       PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene,
                                       BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                      u16 lu16ZoneId, s32 liPropIndexInZone);
+                                      s32 liZoneId, s32 liPropIndexInZone);
 
         void AddPropToContactGeneration(PropEntityInstance* lpProp, const PropTypeData* lpType,
                                         PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene);
@@ -253,7 +251,7 @@ namespace BrnWorld
                             RecentlyBrokenPropsArray* lpRecentlyBroken,
                             PropEntityIO::OutputBuffer_PreScene* lpOutput,
                             BrnReplays::PropEntitySerialiser* lpSerialiser,
-                            s32 liZoneId, u16 lu16ZoneStartIndex);
+                            s32 liZoneId, s32 liZoneStartIndex);
 
         // X360 @0x822A9FA8 -- would this type's part volumes still fit the scene budget?
         bool CanAddPartVolumes(const PropTypeData* lpType);

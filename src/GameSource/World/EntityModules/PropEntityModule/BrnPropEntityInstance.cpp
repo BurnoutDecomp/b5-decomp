@@ -23,6 +23,7 @@
 #include "SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h"   // PropTypeData (mCOMOffset / parts / IsLamppost)
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h"          // BrnWorld::PropEntityID (by-value param -- needs complete type)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                // CGS_ASSERT
+#include "rw/math/fpu/trig.h"                                     // rw::math::fpu::ACos
 #include "rw/math/vpu/vector3_operation.h"                        // rw::math::vpu::Dot (UpdateConstraints axis dots)
 #include "rw/math/vpu/matrix44affine_operation.h"                  // rw::math::vpu::OrthoNormalize3x3 @0x82203B28 (Update)
 
@@ -58,15 +59,15 @@ namespace BrnWorld
         // flt_82001CC0 == 0.0f off-diagonal + wAxis) stored to +0/+16/+32/+48.
         // Matrix44Affine::SetIdentity() (vendor rw math home) produces exactly this
         // rodata-attested pattern (1.0-diagonal upper-3x3, all-zero wAxis).
-        mWorldTransform.SetIdentity();
-
-        muTypeId               = 0;    // +68  (sth 0x44)
-        mu16ZoneIndex          = 0;    // +70  (sth 0x46)
-        mu8Flags               = 0;    // +74  (stb 0x4A)
-        mi8RotationParamsIndex = -1;   // +75  (stb 0x4B, r31 == -1)
-        mu8PhysicsIndex        = 0;    // +76  (stb 0x4C)
-        mu8State               = 0;    // +77  (stb 0x4D)  E_NON_PHYSICAL
-        mu8NextState           = 0;    // +78  (stb 0x4E)
+        // Store order from 0x822A1B0C..0x822A1B58.
+        mu8NextState           = E_NON_PHYSICAL;
+        muTypeId               = 0;
+        mu16ZoneIndex          = 0;
+        mWorldTransform = vpu::GetMatrix44Affine_Identity();
+        mu8Flags               = 0;
+        mu8State               = E_NON_PHYSICAL;
+        mi8RotationParamsIndex = -1;
+        mu8PhysicsIndex        = 0;
     }
 
     // @ 0x822B80E8. Populate this prop instance from its loaded PropInstanceData record and
@@ -88,85 +89,43 @@ namespace BrnWorld
                                                 u16                                        lu16ZoneIndex,
                                                 s32                                        liRotationParamsIndex)
     {
-        mu16ZoneIndex = lu16ZoneIndex;   // +70 (sth 0x46)
-
-        // muTypeIdAndFlags packs { flags:6 | typeId:26 }. The X360 loads the whole word once
-        // and stores its LOW HALF into muTypeId (`lwz 0x40(r30)` / `sth 0x44(r31)`) -- the
-        // type id is 26-bit so its low half is the same value; then re-tests flag bit 0
-        // (raw 0x04000000, `rlwinm r11,r11,0,5,5`): physics is enabled when DISABLEPHYSICS
-        // is CLEAR.
-        mu8Flags = 0;                                                  // +74 (stb 0x4A, r27==0)
-        muTypeId = static_cast<u16>(lpInstanceData->GetTypeID());      // +68 (sth 0x44)
+        mu16ZoneIndex = lu16ZoneIndex;
+        muTypeId = static_cast<u16>(lpInstanceData->GetTypeID());
+        mu8Flags = 0;
         if ((lpInstanceData->GetFlags() & BrnPhysics::Props::KI_PROP_FLAG_DISABLEPHYSICS) == 0)
         {
-            mu8Flags = KU_PHYSICS_ENABLED_BIT;   // 1 == physics enabled
+            EnablePhysics();
         }
 
-        // World transform: copy the serialised affine (4 rows @ instance +0/+16/+32/+48),
-        // then shift the translation row to the prop type's centre of mass.
-        //
-        // ⚠️ OPERAND-ORDER TRAP (this block was previously transcribed backwards). IDA prints
-        // AltiVec `vmaddfp` in RAW FIELD ORDER `vD, vA, vB, vC` while the semantics are
-        // `vD = vA*vC + vB` (the convention settled three independent ways in
-        // BrnBehaviourGameplayExternal.h:419). So 0x822B8184..0x822B8194
-        //     vmulfp128 v13, v13, v9      ; v13 = xAxis * splat(com.x)
-        //     vmaddfp   v13, v12, v13, v8 ; v13 = yAxis * splat(com.y) + v13
-        //     vmaddfp   v0,  v11, v13, v0 ; v0  = zAxis * splat(com.z) + v13
-        //     vaddfp    v0,  v10, v0      ; v0  = wAxis + v0
-        // is the textbook affine point transform
-        //     wAxis += xAxis*com.x + yAxis*com.y + zAxis*com.z
-        // and NOT the nonsense nested product the field order reads as literally. The splats
-        // come from `lvx128 v0, r5, r8` (r8 == 0x10) == PropTypeData::mCOMOffset (DWARF
-        // BrnPhysicsPropTypeData.h:125, console +0x10), which is exactly what
-        // E_PHYSICAL_WITH_EXTRA_COM_OFFSET / HACKShouldMoveComOffset are about.
-        //
-        // Kept as a 4-lane expression (not vpu::TransformPoint) because the console stores
-        // the full 16-byte result: the w lane is carried through, where TransformPoint
-        // forces w = 0.
+        // The translation moves to the type's centre of mass (0x822B8134..0x822B8198).
         mWorldTransform = lpInstanceData->GetWorldTransform();
+        mWorldTransform.Pos() += vpu::TransformVector(lpTypeData->mCOMOffset, mWorldTransform);
+
+        muInstanceID = lpInstanceData->GetInstanceID();
+
+        if (lpTypeData->IsSmashable())
         {
-            const Vector3& lrComOffset = lpTypeData->GetCOMOffset();
-
-            Vector3 lvComInWorld = mWorldTransform.xAxis * lrComOffset.GetX().GetFloat();
-            lvComInWorld = mWorldTransform.yAxis * lrComOffset.GetY().GetFloat() + lvComInWorld;
-            lvComInWorld = mWorldTransform.zAxis * lrComOffset.GetZ().GetFloat() + lvComInWorld;
-
-            mWorldTransform.wAxis = mWorldTransform.wAxis + lvComInWorld;
-        }
-
-        muInstanceID = lpInstanceData->GetInstanceID();   // +64 (lwz 0x44(r30) / stw 0x40)
-
-        // Smashable == the prop type has breakable parts. The X360 folds the accessor to
-        // `lbz r11,0x5D(r5)` + a bool-ify (subfic/subfe/clrlwi), i.e. muNumberOfParts != 0
-        // (DWARF BrnPhysicsPropTypeData.h:144 / :101 PropTypeData::IsSmashable).
-        if (lpTypeData->GetNumberOfParts() != 0)
-        {
-            mu8Flags |= KU_SMASHABLE_BIT;   // 8
+            SetSmashableTrue();
         }
 
         if (lpTypeData->IsLamppost())
         {
-            mu8Flags |= KU_LAMPPOST_BIT;    // 64
+            SetIsLamppostTrue();
         }
 
-        mu8State = 0;                       // +77  E_NON_PHYSICAL (stb 0x4D)
+        mu8State = E_NON_PHYSICAL;
 
         CGS_ASSERT_AT(liRotationParamsIndex >= -1, "liRotationParamsIndex >= -1", CGS_ARTIST_FILE, 369);
         CGS_ASSERT_AT(liRotationParamsIndex < 127, "liRotationParamsIndex < 127", CGS_ARTIST_FILE, 370);
         CGS_ASSERT_AT(liRotationParamsIndex < 100,
                    "liRotationParamsIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PROPS_TO_UPDATE )", CGS_ARTIST_FILE, 371);
 
-        // A prop that carries rotation params must be animated. Note the X360 tests the
-        // member that is STILL UNASSIGNED at this point (`lbz r11,0x4B(r31)` before the
-        // `stb r28,0x4B(r31)` below), not the incoming argument -- reproduced as-is.
-        if (mi8RotationParamsIndex != -1)
-        {
-            CGS_ASSERT_AT(lpInstanceData->IsAnimated(),
-                       "(mi8RotationParamsIndex == -1) || lpInstanceData->IsAnimated()", CGS_ARTIST_FILE, 372);
-        }
+        // ARTIST tests the member before it is assigned (0x822B825C; the store is at 0x822B82B8).
+        CGS_ASSERT_AT((mi8RotationParamsIndex == -1) || lpInstanceData->IsAnimated(),
+                   "(mi8RotationParamsIndex == -1) || lpInstanceData->IsAnimated()", CGS_ARTIST_FILE, 372);
 
-        mi8RotationParamsIndex = static_cast<s8>(liRotationParamsIndex);   // +75 (stb 0x4B)
-        mu8NextState           = 0;                                        // +78 (stb 0x4E)
+        mi8RotationParamsIndex = static_cast<s8>(liRotationParamsIndex);
+        mu8NextState           = E_NON_PHYSICAL;
     }
 
     // @ 0x822B82C8. True once the prop has broken up (state >= E_SMASHED). branchless in the
@@ -366,36 +325,46 @@ namespace BrnWorld
     // Store-for-store from the X360 asm. When the min limit is numerically above the max
     // (the range wraps through 360 deg), the true/max angles are lifted by +360 so the
     // comparisons run on an unwrapped scale (rodata flt_82004928 == 360.0).
-    f32 PropEntityInstance::CalculateEaseInSpeedModulation(f32 lfTrueAngle,
-                                                           f32 lfMinAngle,
-                                                           f32 lfMaxAngle)
+    f32 PropEntityInstance::CalculateEaseInSpeedModulation(f32 lTrueAngle, f32 lMinAngle, f32 lMaxAngle)
     {
+        f32 lMidPoint;
+        f32 lRange;
+        f32 lOffset;
+        f32 lAttenuation;
+        f32 lNormalisedPos;
+
         // Unwrap a range that crosses the 360->0 seam.
-        if (lfMinAngle > lfMaxAngle)
+        if (lMinAngle > lMaxAngle)
         {
-            if (lfTrueAngle < lfMinAngle)
-                lfTrueAngle = lfTrueAngle + 360.0f;
-            lfMaxAngle = lfMaxAngle + 360.0f;
+            if (lTrueAngle < lMinAngle)
+            {
+                lTrueAngle += 360.0f;
+            }
+            lMaxAngle += 360.0f;
         }
 
-        // Normalised position of the true angle within [min,max], mapped to [-1 .. +1]:
-        //   mid = (max-min)*0.5 + min ;  pos = (true - mid) * 2 / (max - min).
-        const f32 lfRange    = lfMaxAngle - lfMinAngle;
-        const f32 lfMidPoint = lfRange * 0.5f + lfMinAngle;
-        const f32 lfNormalisedPos = ((lfTrueAngle - lfMidPoint) * 2.0f) / lfRange;
+        lRange = lMaxAngle - lMinAngle;
+        lMidPoint = lMinAngle + lRange * 0.5f;
+        lOffset = lTrueAngle - lMidPoint;
+        lNormalisedPos = (lOffset * 2.0f) / lRange;
 
-        // Central dead-band -> full speed.
-        if (lfNormalisedPos > -0.75f && lfNormalisedPos < 0.75f)
+        if (lNormalisedPos > -0.75f && lNormalisedPos < 0.75f)
+        {
             return 1.0f;
+        }
 
-        // Outside the band: ramp the attenuation back up toward 1.0 as |pos| grows past 0.75,
-        //   atten = fabs( -(( |pos| - 0.75 ) * 4 - 1) )   (rodata 4.0, 1.0), clamped [0.1,1.0].
-        f32 lfAttenuation = std::fabs(-(((std::fabs(lfNormalisedPos) - 0.75f) * 4.0f) - 1.0f));
-        if (lfAttenuation < 0.1f)
-            lfAttenuation = 0.1f;
-        else if (lfAttenuation > 1.0f)
-            lfAttenuation = 1.0f;
-        return lfAttenuation;
+        lAttenuation = rw::math::fpu::Abs(1.0f - (rw::math::fpu::Abs(lNormalisedPos) - 0.75f) * 4.0f);
+
+        if (lAttenuation < 0.1f)
+        {
+            lAttenuation = 0.1f;
+        }
+        else if (lAttenuation > 1.0f)
+        {
+            lAttenuation = 1.0f;
+        }
+
+        return lAttenuation;
     }
 
     // @ 0x822A9A30. Re-evaluate an animated prop's swing limits for this frame and decide
@@ -409,90 +378,89 @@ namespace BrnWorld
     // builds a unit axis vector on the stack and dots it against the transform rows, which
     // reduces to a single matrix element per dot. The rotation-axis selector is the top two
     // bits of PropEntityRotationParams::mnRotSpeed.
-    f32 PropEntityInstance::UpdateConstraints(f32 lfAngularSpeed,
+    f32 PropEntityInstance::UpdateConstraints(f32 lAngularSpeed,
                                               f32* lpTrueAngle,
                                               f32* lpMinAngle,
                                               f32* lpMaxAngle,
                                               const PropEntityRotationParams* lpRotationParams)
     {
+        f32 lrCosAngle;
+        f32 lrSecondaryAngle;
+        f32 lrMinAngleToTest;
+        f32 lrMaxAngleToTest;
+        f32 lrTrueAngleToTest;
+
         CGS_ASSERT_AT(lpTrueAngle != 0, "lpTrueAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 65);
         CGS_ASSERT_AT(lpMinAngle  != 0, "lpMinAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 66);
         CGS_ASSERT_AT(lpMaxAngle  != 0, "lpMaxAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 67);
 
-        // Rodata scales: acos result -> degrees, and packed 8-bit angle -> degrees (256 -> 360).
-        const f32 KF_RAD_TO_DEG  = 57.288353f;   // flt_82017B38
-        const f32 KF_BYTE_TO_DEG = 1.4117647f;   // flt_82017B34 == 360/255
-
-        const Matrix44Affine& lrTransform = mWorldTransform;
-
-        // Select the rotation axis from mnRotSpeed's top two bits and recover the true angle
-        // (acos of the aligned axis element) plus the sign-disambiguation dot.
-        const u32 luRotAxis =
-            static_cast<u8>(lpRotationParams->mnRotSpeed) & 0xC0u;
-
-        f32 lfCosAngle;
-        f32 lfSecondaryAngle;
-        if (luRotAxis == 0x40u)
+        if ((lpRotationParams->mnRotSpeed & BrnPhysics::Props::knAngularRotationBits) == BrnPhysics::Props::knYAngularRotation)
         {
-            const Vector3 lProbe( 0.0f, 0.0f, 1.0f );
-            lfCosAngle       = vpu::Dot(lProbe, lrTransform.zAxis);   // zAxis.z
-            lfSecondaryAngle = vpu::Dot(lProbe, lrTransform.xAxis);   // xAxis.z
+            lrCosAngle       = vpu::Dot(Vector3(0.0f, 0.0f, 1.0f), mWorldTransform.zAxis);
+            lrSecondaryAngle = vpu::Dot(Vector3(0.0f, 0.0f, 1.0f), mWorldTransform.xAxis);
         }
-        else if (luRotAxis == 0x00u)
+        else if ((lpRotationParams->mnRotSpeed & BrnPhysics::Props::knAngularRotationBits) == BrnPhysics::Props::knXAngularRotation)
         {
-            const Vector3 lProbe( 0.0f, 1.0f, 0.0f );
-            lfCosAngle       = vpu::Dot(lProbe, lrTransform.yAxis);   // yAxis.y
-            lfSecondaryAngle = vpu::Dot(lProbe, lrTransform.zAxis);   // zAxis.y
+            lrCosAngle       = vpu::Dot(Vector3(0.0f, 1.0f, 0.0f), mWorldTransform.yAxis);
+            lrSecondaryAngle = vpu::Dot(Vector3(0.0f, 1.0f, 0.0f), mWorldTransform.zAxis);
         }
         else
         {
-            const Vector3 lProbe( 0.0f, 1.0f, 0.0f );
-            lfCosAngle       = vpu::Dot(lProbe, lrTransform.yAxis);   // yAxis.y
-            lfSecondaryAngle = vpu::Dot(lProbe, lrTransform.xAxis);   // xAxis.y
+            lrCosAngle       = vpu::Dot(Vector3(0.0f, 1.0f, 0.0f), mWorldTransform.yAxis);
+            lrSecondaryAngle = vpu::Dot(Vector3(0.0f, 1.0f, 0.0f), mWorldTransform.xAxis);
         }
 
-        f32 lfTrueAngle = static_cast<f32>(std::acos(lfCosAngle)) * KF_RAD_TO_DEG;
-        if (lfSecondaryAngle > 0.0f)
-            lfTrueAngle = 360.0f - lfTrueAngle;
-        *lpTrueAngle = lfTrueAngle;
-
-        // Packed limit bytes (muMinAngle @+3, muMaxAngle @+4) -> degrees.
-        f32 lfMinAngleToTest = static_cast<f32>(lpRotationParams->muMinAngle) * KF_BYTE_TO_DEG;
-        *lpMinAngle = lfMinAngleToTest;
-        const f32 lfMaxDeg = static_cast<f32>(lpRotationParams->muMaxAngle) * KF_BYTE_TO_DEG;
-        *lpMaxAngle = lfMaxDeg;
-
-        // Upper limit to compare the true angle against. When the range wraps (min > max), the
-        // upper limit is lifted by +360 and the true angle is unwrapped past the midpoint seam.
-        f32 lfMaxAngleToTest = lfMaxDeg;
-        f32 lfTrueAngleToTest = *lpTrueAngle;
-        if (lfMinAngleToTest > lfMaxDeg)
+        *lpTrueAngle = rw::math::fpu::ACos(lrCosAngle) * 57.288353f;   // 0x82017B38
+        if (lrSecondaryAngle > 0.0f)
         {
-            lfMaxAngleToTest = lfMaxDeg + 360.0f;
-            const f32 lfMidPoint = (lfMinAngleToTest - lfMaxDeg) * 0.5f + lfMaxDeg;
-            if (lfTrueAngleToTest < lfMidPoint)
-                lfTrueAngleToTest = *lpTrueAngle + 360.0f;
+            *lpTrueAngle = 360.0f - *lpTrueAngle;
         }
 
-        // Direction bookkeeping: KU_ANIMATED_DIRECTION_BIT (0x10) records which end the prop is
-        // swinging toward. Flip it at the reached end stop and return the (signed) speed.
-        const u8 luFlags = mu8Flags;   // this+0x4A
-        if ((luFlags & KU_ANIMATED_DIRECTION_BIT) != 0)
+        // The packed limit bytes in degrees: 360 / 255.
+        *lpMinAngle = lpRotationParams->muMinAngle * 1.4117647f;   // 0x82017B34
+        *lpMaxAngle = lpRotationParams->muMaxAngle * 1.4117647f;
+
+        if (*lpMinAngle > *lpMaxAngle)
         {
-            if (lfTrueAngleToTest > lfMaxAngleToTest)
+            const f32 lrMidPoint = *lpMaxAngle + (*lpMinAngle - *lpMaxAngle) * 0.5f;
+
+            lrMinAngleToTest = *lpMinAngle;
+            lrMaxAngleToTest = *lpMaxAngle + 360.0f;
+            if (*lpTrueAngle < lrMidPoint)
             {
-                mu8Flags = static_cast<u8>(luFlags & ~KU_ANIMATED_DIRECTION_BIT);
-                return -lfAngularSpeed;
+                lrTrueAngleToTest = *lpTrueAngle + 360.0f;
             }
-            return lfAngularSpeed;
+            else
+            {
+                lrTrueAngleToTest = *lpTrueAngle;
+            }
+        }
+        else
+        {
+            lrMinAngleToTest  = *lpMinAngle;
+            lrMaxAngleToTest  = *lpMaxAngle;
+            lrTrueAngleToTest = *lpTrueAngle;
         }
 
-        if (lfTrueAngleToTest < lfMinAngleToTest)
+        if ((mu8Flags & KU_ANIMATED_DIRECTION_BIT) != 0)
         {
-            mu8Flags = static_cast<u8>(luFlags | KU_ANIMATED_DIRECTION_BIT);
-            return lfAngularSpeed;
+            if (lrTrueAngleToTest > lrMaxAngleToTest)
+            {
+                mu8Flags &= ~KU_ANIMATED_DIRECTION_BIT;
+                lAngularSpeed = -lAngularSpeed;
+            }
         }
-        return -lfAngularSpeed;
+        else
+        {
+            lAngularSpeed = -lAngularSpeed;
+            if (lrTrueAngleToTest < lrMinAngleToTest)
+            {
+                mu8Flags |= KU_ANIMATED_DIRECTION_BIT;
+                lAngularSpeed = -lAngularSpeed;
+            }
+        }
+
+        return lAngularSpeed;
     }
 
     // ========================================================================

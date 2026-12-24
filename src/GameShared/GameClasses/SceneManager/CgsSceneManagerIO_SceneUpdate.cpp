@@ -198,56 +198,6 @@ namespace SceneManagerIO
         mAddVolumeInstanceQueue.AddEvent(lEvent);
     }
 
-    // ----- Put a registered volume instance into the broad phase (X360 0x822B1860) -----
-    // ADDED 2026-08-18 (wave Q4, collision seam). DWARF CgsSceneManagerIO_SceneUpdate.h:418.
-    // Decoded from the raw `assembly` array of 0x822B1860.json:
-    //
-    //   arg regs: r3 this, r4 VolumeInstanceId (64-bit), r5 CullingGroup, r6 BodyState,
-    //             v1 the Vector3 padding (a vmx argument), r7 CacheOptions.
-    //             -- the Vector3 is DWARF parameter 4 yet lands in v1 while r7 carries
-    //             parameter 5, i.e. the vector argument does NOT consume a GPR slot here.
-    //             Proved by the rodata the asm pairs with each register: r7 is the operand of
-    //             the "leCacheOptions < E_NUM_CACHE_OPTIONS" compare (0x822B1890) and r6 of
-    //             "(int)leBodyState <= 0xff" (0x822B18C0).
-    //
-    //   0x822B1890  cmpwi cr6, r7, 3 ; blt skip   ; assert leCacheOptions < E_NUM_CACHE_OPTIONS
-    //                                             ; (baked line 0x426 == 1062)
-    //   0x822B18BC  std   r4, event+0x10          ; mVolumeInstanceId
-    //   0x822B18C4  stvx128 v1, event+0x00        ; mPadding (the Vector3 lane)
-    //   0x822B18C8  stw   r5, event+0x18          ; mCullGroup
-    //   0x822B18C0..EC  SetBodyState(r6)          ; tripwire line 0xBC == 188, then stb +0x1C
-    //   0x822B18F0..1918 SetCacheOptions(r7)      ; tripwire line 0xC9 == 201, then stb +0x1D
-    //   0x822B1928  lwzx  r11, this, 0x71048      ; miLength     \  "queue too small"
-    //   0x822B192C  lwzx  r10, this, 0x71044      ; miMaxLength   > tripwire, line 0x42E == 1070
-    //   0x822B1934  blt   -> skip                                /
-    //   0x822B19AC  addis r3, this, 7 ; addi r3, r3, 0x1040      ; == this + 0x71040
-    //   0x822B19B8  bl    BaseEventQueue<InEventAddForCollision>::AddEvent
-    //
-    // this+0x71040 is mAddForCollisionQueue. Console offsets are provenance only; the body
-    // reaches the queue by name.
-    //
-    void InSceneUpdateInterface::AddForCollision(VolumeInstanceId lVolumeInstanceId,
-                                                 InEventAddForCollision::CullingGroup lCullingGroup,
-                                                 rw::physics::BodyState leBodyState,
-                                                 Vector3 lPadding,
-                                                 EAddForCollisionCacheOptions leCacheOptions)
-    {
-        CGS_ASSERT_AT(leCacheOptions < E_NUM_CACHE_OPTIONS,
-                   "leCacheOptions < E_NUM_CACHE_OPTIONS", KAC_SCENE_UPDATE_ARTIST_FILE, 1062);
-
-        InEventAddForCollision lEvent;
-        lEvent.mVolumeInstanceId = lVolumeInstanceId;
-        lEvent.mPadding = lPadding;
-        lEvent.mCullGroup        = lCullingGroup;        // stw a3 @+0x18
-        lEvent.SetBodyState(leBodyState);                // stb @+0x1C, own tripwire
-        lEvent.SetCacheOptions(leCacheOptions);          // stb @+0x1D, own tripwire
-
-        CGS_ASSERT_STREAM_AT(mAddForCollisionQueue.GetLength() < mAddForCollisionQueue.GetMaxLength(),
-                   "SceneManager.mAddForCollisionQueue too small, increase value in SceneManagerConstants.h",
-                                                KAC_SCENE_UPDATE_ARTIST_FILE, 1070);
-        mAddForCollisionQueue.AddEvent(lEvent);
-    }
-
     // ----- Set an entity's bounding radius (X360 0x822B1450) -----
     // Stages { mEntityId = a2, mfRadius = a3 } and appends to mSetEntityRadiusQueue.
     void InSceneUpdateInterface::SetEntityRadius(CgsSceneManager::EntityId lEntityId, f32 lfBoundingRadius)

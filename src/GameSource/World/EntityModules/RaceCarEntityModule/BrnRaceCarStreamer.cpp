@@ -30,12 +30,9 @@
 // + Compress shape of HACKGetValidModelIds, and the per-On* log/flag idiom).
 // ============================================================================
 
-// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
-// the XDK hoists the assert literals.
+// ARTIST's baked __FILE__ is a string literal.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarStreamer.h"
-static const char KAC_ARTIST_ASSERT_SOURCE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/RaceCarEntityModule/BrnRaceCarStreamer.cpp";
+#define KAC_ARTIST_ASSERT_SOURCE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/RaceCarEntityModule/BrnRaceCarStreamer.cpp"
 
 namespace BrnWorld
 {

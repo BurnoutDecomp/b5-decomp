@@ -147,8 +147,16 @@ namespace BrnWorld
         bool Release();          // 0x...
         void Destruct();         // 0x...
 
-        u32  GetNumberOfPropsInZone(u16 lu16ZoneId) const;
-        u32  GetNumberOfPartsInZone(u16 lu16ZoneId) const;
+        // Header-inline (0x822DD8FC..0x822DD958, 0x822DECB8..0x822DECD4): an unloaded zone has no props.
+        u32  GetNumberOfPropsInZone(u16 lu16ZoneId) const
+        {
+            if (!IsZoneLoaded(lu16ZoneId))
+            {
+                return 0;
+            }
+            return mauNumberOfPropsInZone[lu16ZoneId];
+        }
+        u32  GetNumberOfPartsInZone(u16 lu16ZoneId) const { return mauNumberOfPartsInZone[lu16ZoneId]; }
 
         // 0x822A41A8 / 0x822A4298 (both emitted OUT OF LINE; DWARF :114 / :124).
         // Resolve the prop / part instance at (zone, index-within-zone).
@@ -236,7 +244,13 @@ namespace BrnWorld
                             PropEntityIO::OutputBuffer_PostPhysics* lpOutput,
                             BrnReplays::PropEntitySerialiser* lpSerialiser);
 
-        bool IsZoneLoaded(u16 lu16ZoneId) const;   // 0x822A4390 (out-of-line)
+        // 0x822A4390. A zone is loaded iff its prop start index is not the unloaded sentinel.
+        bool IsZoneLoaded(u16 lu16ZoneId) const
+        {
+            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES",
+                "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropZoneManager.h", 645);
+            return mauStartIndexOfZone[lu16ZoneId] != KU_UNLOADED_ZONE;
+        }
 
         // 0x822BC920 -- has this prop (zone + index-within-zone) already been hit?
         // DWARF BrnPropZoneManager.h:181 overload HasPropBeenHit(uint32_t,uint32_t) const.

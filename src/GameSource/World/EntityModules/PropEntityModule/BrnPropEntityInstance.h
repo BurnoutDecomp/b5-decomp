@@ -137,6 +137,21 @@ namespace BrnWorld
         // ProcessContacts 0x822FAAF8 as `lbz 0x4A(prop) ; rlwinm 0,29,29`, i.e.
         // mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT, with no tripwire.
         bool IsAddedToContactGen() const;
+
+        // DWARF :123..:213, header-inline; each is folded into its callers.
+        void EnablePhysics()             { mu8Flags |= KU_PHYSICS_ENABLED_BIT; }                 // :123
+        bool IsPhysicsEnabled() const    { return (mu8Flags & KU_PHYSICS_ENABLED_BIT) != 0; }    // :129; 0x822DFFC0
+        void SetAddedToSceneTrue()       { mu8Flags |= KU_ADDED_TO_SCENE_BIT; }                  // :134; 0x822E0298
+        void SetAddedToSceneFalse()      { mu8Flags &= ~KU_ADDED_TO_SCENE_BIT; }                 // :137; 0x822E0C74
+        void SetAddedToContactGenTrue()  { mu8Flags |= KU_ADDED_TO_CONTACT_GEN_BIT; }            // :145; 0x822DF7F0
+        void SetAddedToContactGenFalse() { mu8Flags &= ~KU_ADDED_TO_CONTACT_GEN_BIT; }           // :148; 0x822C6368
+        void SetSmashableTrue()          { mu8Flags |= KU_SMASHABLE_BIT; }                       // :155
+        void SetIsLamppostTrue()         { mu8Flags |= KU_LAMPPOST_BIT; }                        // :213
+        // :197; 0x822DFF64..0x822DFF90.
+        bool IsAddedToSim() const
+        {
+            return mu8State == E_STATIC || mu8State == E_LEANING || mu8State == E_PHYSICAL || mu8State == E_SMASHED;
+        }
         bool IsAnimated() const;
         bool IsLamppost() const;
 

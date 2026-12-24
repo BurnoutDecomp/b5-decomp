@@ -33,9 +33,8 @@ namespace BrnWorld
         // GetFirstEvent/GetNextEvent on the input and AddEvent on the output by that name.
         typedef CgsModule::VariableEventQueue<1536, 16> GameEventQueue;
 
-        // BrnTrafficCheckManager.h:49 / :53 / :57 / :61 -- declared-only (own TUs).
-        // Inlined by RaceCarEntityModule::Construct at 0x822FDA50/54.
-        void Construct() { miCurrentCheckChain = 0; mfTimeSinceLastCheck = 6.0f; }
+        // BrnTrafficCheckManager.h:49 / :53 / :57 / :61 -- defined in the .cpp (DWARF cpp:41, :55, :71, :87).
+        void Construct();
         bool Prepare();
         bool Release();
         void Destruct();

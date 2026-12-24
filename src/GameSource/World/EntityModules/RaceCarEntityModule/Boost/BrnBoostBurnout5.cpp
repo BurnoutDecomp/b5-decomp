@@ -81,6 +81,21 @@
 
 namespace BrnWorld
 {
+// The twelve class statics of DWARF BrnBoostBurnout5.h:167..:185. No body reads them; the values are ARTIST's
+// constant run 0x82014A1C..0x82014A48, in the order PS3 stores them (0x10012BF0..0x10012BC4).
+const f32 BoostBurnout5::mfTakeDownBoostReward               = 50.0f;    // 0x82014A1C
+const f32 BoostBurnout5::mfBoostAmountOnStunt                = 10.0f;    // 0x82014A20
+const f32 BoostBurnout5::mfOnCrashBoostToLoseProportion      = 0.25f;    // 0x82014A24
+const f32 BoostBurnout5::KF_STUNT_BOOST_MODIFIER_DOWNSCALER  = 0.25f;    // 0x82014A28
+const f32 BoostBurnout5::KF_STUNT_BOOST_MODIFIER             = 1.5f;     // 0x82014A2C
+const f32 BoostBurnout5::KF_STUNT_BOOST_AIR_SPIN_ANGLE       = 30.0f;    // 0x82014A30
+const f32 BoostBurnout5::KF_STUNT_BOOST_AIR_ROLL_ANGLE       = 35.0f;    // 0x82014A34
+const f32 BoostBurnout5::KF_STUNT_BOOST_HANDBREAK_MAX_TIME   = 3.0f;     // 0x82014A38
+const f32 BoostBurnout5::KF_STUNT_BOOST_HANDBREAK_90         = 25.0f;    // 0x82014A3C
+const f32 BoostBurnout5::KF_STUNT_BOOST_HANDBREAK_180        = 50.0f;    // 0x82014A40
+const f32 BoostBurnout5::KF_STUNT_BOOST_HANDBREAK_360        = 100.0f;   // 0x82014A44
+const f32 BoostBurnout5::KF_STUNT_BOOST_LANDING_TIME_ELAPSED = 0.5f;     // 0x82014A48
+
 
 // ---------------------------------------------------------------------------
 // AreWeAllowedToBoost @ 0x822A6BD8  (vtable slot 47; pure in the base)

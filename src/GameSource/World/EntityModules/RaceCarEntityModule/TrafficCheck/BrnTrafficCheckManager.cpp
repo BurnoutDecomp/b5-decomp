@@ -33,6 +33,13 @@ namespace BrnWorld
         CGS_STATIC_ASSERT((sizeof(TrafficCheckManager) == 8), "TrafficCheckManager sizeof 8");
     }
 
+    // DWARF cpp:41. Inlined by RaceCarEntityModule::Construct at 0x822FDA50/54.
+    void TrafficCheckManager::Construct()
+    {
+        miCurrentCheckChain  = 0;
+        mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
+    }
+
     void TrafficCheckManager::Update(const GameEventQueue* lpInput,
                                      BrnGameState::GameStateModuleIO::GameEventQueue* lpOutput,
                                      bool lbLocalPlayerCrashing,
@@ -96,7 +103,7 @@ namespace BrnWorld
     bool TrafficCheckManager::Release()
     {
         miCurrentCheckChain  = 0;
-        mfTimeSinceLastCheck = 6.0f;
+        mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
         return true;
     }
 
@@ -104,6 +111,6 @@ namespace BrnWorld
     void TrafficCheckManager::Destruct()
     {
         miCurrentCheckChain  = 0;
-        mfTimeSinceLastCheck = 6.0f;
+        mfTimeSinceLastCheck = KF_TIME_MAX_TIME_BETWEEN_CHECKS;
     }
 }

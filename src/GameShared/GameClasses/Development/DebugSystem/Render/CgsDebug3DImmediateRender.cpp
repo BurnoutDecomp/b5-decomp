@@ -369,7 +369,7 @@ namespace CgsDev
 
     // @ 0x8281DEE0 (DWARF cpp:948; locals liIndex :954, laVertices :957).
     void Debug3DImmediateRender::DrawBox(const Vector3 lInf, const Vector3 lSup,
-                                         const rw::math::vpu::Matrix44Affine lTransform, rw::RGBA lColourRGBA)
+                                         rw::math::vpu::Matrix44Affine::InParam lTransform, rw::RGBA lColourRGBA)
     {
         SetProjectionMode(E_PROJECTION_3D);
         SetDrawingMode(E_DRAWING_LINES);
@@ -421,7 +421,7 @@ namespace CgsDev
 
     // @ 0x8281E2A0 (DWARF cpp:1037; locals liIndex :1043, laVertices :1046).
     void Debug3DImmediateRender::DrawSolidBox(const Vector3 lInf, const Vector3 lSup,
-                                              const rw::math::vpu::Matrix44Affine lTransform, rw::RGBA lColourRGBA)
+                                              rw::math::vpu::Matrix44Affine::InParam lTransform, rw::RGBA lColourRGBA)
     {
         SetProjectionMode(E_PROJECTION_3D);
         SetDrawingMode(E_DRAWING_QUADS);

@@ -30,8 +30,9 @@ namespace CgsSceneManager
         // the low 16 (X360 0x8260A9C0..0x8260A9EC `sldi r10,r10,16 ; or r27,r10,r11`, GetOwner's twin).
         void Set(u8 luOwner, u16 luIndex) { mId = (static_cast<u64>(luOwner) << KU_OWNER_BASE) | luIndex; }
 
-        // CgsVolumeId.h:57 — the owner tag (top byte of the low word).
-        u8 GetOwner() const { return static_cast<u8>((mId >> KU_OWNER_BASE) & 0xFFu); }
+        // CgsVolumeId.h:57 — the owner tag (top byte of the low word). The narrowing alone, without a mask: ARTIST keeps the
+        // 64-bit load and shift (0x822B7C38..0x822B7C40 `ld ; rldicl 48,16 ; clrlwi 24`).
+        u8 GetOwner() const { return static_cast<u8>(mId >> KU_OWNER_BASE); }
 
         // CgsVolumeId.h:60 — the low 16 bits Set stored.
         u16 GetIndex() const { return static_cast<u16>(mId & 0xFFFFu); }

@@ -38,9 +38,7 @@ CgsDev::Log::LogChannelOutput gRaceCarLogOutput;
 // DWARF BrnRaceCarBaseComponentStreamer.h:155..:268 declare AddEntry / RemoveEntry / IsVehicleAssetLoaded / GetDesiredAsset and
 // ARTIST's out-of-line copies assert with the HEADER's path and lines (166/167, 211/212, 231, 255): the bodies are
 // header-inline on the console, emitted here.
-static const char* const KPC_ARTIST_STREAMER_HEADER_FILE =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\"
-    "BrnRaceCarBaseComponentStreamer.h";
+#define KAC_ARTIST_STREAMER_HEADER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\" "BrnRaceCarBaseComponentStreamer.h"
 
 // @ 0x822D4C08. Forward the base streamer Construct (8 slots, lbAllowFailure from the
 // caller -- the X360 always passes 1/true) and clear both per-car asset tables to 0,
@@ -96,11 +94,11 @@ void RaceCarBaseComponentStreamer::AddEntry( CgsID lAssetId, s32 liActiveRaceCar
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
                    "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-                   KPC_ARTIST_STREAMER_HEADER_FILE, 166 );
+                   KAC_ARTIST_STREAMER_HEADER_FILE, 166 );
 
     CGS_ASSERT_STREAM_AT( !mAddedEntries.IsBitSet( static_cast<u32>( liActiveRaceCar ) ),
                           "Adding a streaming asset that for a racecar that already has one, racecar=" << liActiveRaceCar,
-                          KPC_ARTIST_STREAMER_HEADER_FILE, 167 );
+                          KAC_ARTIST_STREAMER_HEADER_FILE, 167 );
 
     mAddedEntries.SetBit( static_cast<u32>( liActiveRaceCar ) );
     maDesiredAssets[liActiveRaceCar] = lAssetId;
@@ -122,11 +120,11 @@ void RaceCarBaseComponentStreamer::RemoveEntry( s32 liActiveRaceCar )
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
                    "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-                   KPC_ARTIST_STREAMER_HEADER_FILE, 211 );
+                   KAC_ARTIST_STREAMER_HEADER_FILE, 211 );
 
     CGS_ASSERT_STREAM_AT( mAddedEntries.IsBitSet( static_cast<u32>( liActiveRaceCar ) ),
                           "Removing a streaming asset that hasn't been set, racecar=" << liActiveRaceCar,
-                          KPC_ARTIST_STREAMER_HEADER_FILE, 212 );
+                          KAC_ARTIST_STREAMER_HEADER_FILE, 212 );
 
     InternalBaseStreamer::RemoveEntry( maDesiredAssets[liActiveRaceCar],
                                        static_cast<u64>( liActiveRaceCar ) );
@@ -142,7 +140,7 @@ CgsID RaceCarBaseComponentStreamer::GetDesiredAsset( s32 liActiveRaceCar ) const
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
                    "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-                   KPC_ARTIST_STREAMER_HEADER_FILE, 255 );
+                   KAC_ARTIST_STREAMER_HEADER_FILE, 255 );
 
     return maDesiredAssets[liActiveRaceCar];
 }
@@ -156,7 +154,7 @@ bool RaceCarBaseComponentStreamer::IsVehicleAssetLoaded( CgsID lAssetId, s32 liA
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
                    "liActiveRaceCar >= 0 && liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-                   KPC_ARTIST_STREAMER_HEADER_FILE, 231 );
+                   KAC_ARTIST_STREAMER_HEADER_FILE, 231 );
 
     // ARTIST tests the materialised bit first, then sets the result register to 0 and stores 1 only on a match
     // (0x822B72B8..0x822B72E8); a `&&` return or a direct `return ==` materialises the compare instead.

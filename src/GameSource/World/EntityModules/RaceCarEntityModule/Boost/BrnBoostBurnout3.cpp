@@ -758,6 +758,19 @@ void BoostBurnout3::SetCarStatBoostLevel( s32 liBoostLevel, s32 liBoostLossLevel
 namespace BrnWorld
 {
 
+// The ten class statics of DWARF h:137..:150. No body reads them; the values are ARTIST's constant run
+// 0x820149F0..0x82014A14, in the order PS3 stores them (0x10012C1C..0x10012BF8).
+const f32 BoostBurnout3::KF_AGGRESSION_BOOST_MODIFIER_IMPACT_SLAM          = 15.0f;   // 0x820149F0
+const f32 BoostBurnout3::KF_AGGRESSION_BOOST_MODIFIER_IMPACT_SHUNT         = 15.0f;   // 0x820149F4
+const f32 BoostBurnout3::KF_AGGRESSION_BOOST_MODIFIER_IMPACT_TRADING_PAINT = 10.0f;   // 0x820149F8
+const f32 BoostBurnout3::KF_AGGRESSION_BOOST_MODIFIER_IMPACT_NUDGE         = 5.0f;    // 0x820149FC
+const f32 BoostBurnout3::KF_AGGRESSION_BOOST_MODIFIER_TRAFFIC_CHECK        = 7.5f;    // 0x82014A00
+const f32 BoostBurnout3::KF_AGGRESSION_BOOST_MODIFIER_IMPACT_GRINDRUB      = 5.0f;    // 0x82014A04
+const f32 BoostBurnout3::KF_AGGRESSION_BOOST_MODIFIER_TAILGATE             = 5.0f;    // 0x82014A08
+const f32 BoostBurnout3::KF_AGGRESSION_BOOST_MODIFIER_DOWNSCALER           = 0.5f;    // 0x82014A0C
+const f32 BoostBurnout3::KF_BOOST_LOSS_SCALE                               = 0.1f;    // 0x82014A10
+const f32 BoostBurnout3::KF_MIN_BOOST_LOSS_SCALE                           = 0.1f;    // 0x82014A14
+
 // ---------------------------------------------------------------------------
 // KF_BOOST_CHUNK_AMOUNT -- DecFIGS DWARF BrnBoostBurnout3.h:135, definition at
 // BrnBoostBurnout3.cpp:41 (a private `static const float` of BoostBurnout3).

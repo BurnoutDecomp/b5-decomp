@@ -66,30 +66,6 @@ namespace BrnWorld
     // fired by GetPart (matches BrnWorld::PropZoneManager::KU_MAX_LOADED_PROP_INSTANCES).
     static const u32 KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER = 5400;
 
-    // AddPropToScene's transform sanity bound (asm `flt_8201D2BC` == 15000.0f).
-    const f32 PropCellManager::KF_MAX_VALID_POSITION_ALONG_AXIS = 15000.0f;
-
-    namespace
-    {
-        // The write-locked scene interface the prop output buffer carries. The buffer models
-        // it as an opaque sized span (BrnPropEntityModuleIO.h owns that decision), so the
-        // handle is re-typed here exactly the way PropZoneManager re-types the prop-input
-        // interface it gets from the same buffer.
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface*
-        GetSceneInterface(PropEntityIO::OutputBuffer_PreScene* lpOutput)
-        {
-            return reinterpret_cast<CgsSceneManager::SceneManagerIO::InSceneUpdateInterface*>(
-                lpOutput->GetSceneInputInterface());
-        }
-
-        BrnPhysics::Props::PropInputInterface*
-        GetPropInputInterface(PropEntityIO::OutputBuffer_PreScene* lpOutput)
-        {
-            return reinterpret_cast<BrnPhysics::Props::PropInputInterface*>(
-                lpOutput->GetPropInputInterface());
-        }
-    }
-
     // Pin the pointer-free head of the record (console offsets == host offsets there).
     void PropCellManager::_AssertLayout()
     {
@@ -192,7 +168,7 @@ namespace BrnWorld
     // @ 0x822FC7A8 (82 insns). Drop every registry entry belonging to li16ZoneId,
     // deactivating it first if it is live. Removal is a swap-with-last, so the loop index
     // steps BACK one slot after an erase to re-test the entry moved into the hole.
-    void PropCellManager::RemoveCells(s16 li16ZoneId, u16 lu16ZoneStartIndex, const PropPhysicsDataHeader* lpTypes,
+    void PropCellManager::RemoveCells(s16 li16ZoneId, s32 liZoneStartIndex, const PropPhysicsDataHeader* lpTypes,
                                       RecentlyBrokenPropsArray* lpRecentlyBroken,
                                       PropEntityIO::OutputBuffer_PreScene* lpOutput, bool /*lbInReplay*/,
                                       BrnReplays::PropEntitySerialiser* lpSerialiser)
@@ -211,7 +187,7 @@ namespace BrnWorld
             if (lrCell.IsActive())
             {
                 DeactivateCell(&lrCell, lpTypes, lpRecentlyBroken, lpOutput, lpSerialiser,
-                               li16ZoneId, lu16ZoneStartIndex);
+                               li16ZoneId, liZoneStartIndex);
             }
 
             --miNumLoadedCells;
@@ -230,41 +206,55 @@ namespace BrnWorld
     // PropZoneData::GetCellId. The cell sizes are function-local `static const f32`s (the
     // asm carries their lazy-init guard word); the division/floor pair is the `fdivs` +
     // `vrfim` (round toward -inf) sequence.
-    void PropCellManager::GenerateTargetList(Vector3 lv3Position)
+    void PropCellManager::GenerateTargetList(Vector3 lPlayerPos)
     {
-        static const f32 lfCellSizeX = static_cast<f32>(KI_CELL_SIZE);
-        static const f32 lfCellSizeZ = static_cast<f32>(KI_CELL_SIZE);
+        s32 liHorizontalNeighbour;
+        s32 liVerticalNeighbour;
 
-        const f32 lfX = lv3Position.GetX().GetFloat();
-        const f32 lfZ = lv3Position.GetZ().GetFloat();
+        f32 lfX = lPlayerPos.GetX();
+        f32 lfZ = lPlayerPos.GetZ();
 
-        CGS_ASSERT_AT(lfX > -static_cast<f32>(KI_WORLD_X_HALF_EXTENT),
+        CGS_ASSERT_AT(lfX > -KI_WORLD_X_HALF_EXTENT,
                    "lfX > -KI_WORLD_X_HALF_EXTENT", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 214);
-        CGS_ASSERT_AT(lfX < static_cast<f32>(KI_WORLD_X_HALF_EXTENT + KI_WORLD_X_EXTENSION),
+        CGS_ASSERT_AT(lfX < KI_WORLD_X_HALF_EXTENT + KI_WORLD_X_EXTENSION,
                    "lfX < KI_WORLD_X_HALF_EXTENT+KI_WORLD_X_EXTENSION", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 215);
-        CGS_ASSERT_AT(lfZ > -static_cast<f32>(KI_WORLD_Z_HALF_EXTENT),
+        CGS_ASSERT_AT(lfZ > -KI_WORLD_Z_HALF_EXTENT,
                    "lfZ > -KI_WORLD_Z_HALF_EXTENT", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 216);
-        CGS_ASSERT_AT(lfZ < static_cast<f32>(KI_WORLD_Z_HALF_EXTENT),
+        CGS_ASSERT_AT(lfZ < KI_WORLD_Z_HALF_EXTENT,
                    "lfZ < KI_WORLD_Z_HALF_EXTENT", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 217);
 
-        const f32 lfCellRatioX = (lfX + static_cast<f32>(KI_WORLD_X_HALF_EXTENT)) / lfCellSizeX;
-        const f32 lfCellRatioZ = (lfZ + static_cast<f32>(KI_WORLD_Z_HALF_EXTENT)) / lfCellSizeZ;
+        // DWARF :218 / :219: ARTIST carries their guard word at 0x82FAD9B0.
+        static const f32 KF_CELL_WIDTH = static_cast<f32>(KI_CELL_SIZE);
+        static const f32 KF_CELL_DEPTH = static_cast<f32>(KI_CELL_SIZE);
+        f32 lfGridX = (lfX + KI_WORLD_X_HALF_EXTENT) / KF_CELL_WIDTH;
+        f32 lfGridZ = (lfZ + KI_WORLD_Z_HALF_EXTENT) / KF_CELL_DEPTH;
 
-        const u16 lu16CellX = static_cast<u16>(static_cast<s64>(floorf(lfCellRatioX)));
-        const u16 lu16CellZ = static_cast<u16>(static_cast<s64>(floorf(lfCellRatioZ)));
+        u16 luPlayerGridX = static_cast<u16>(static_cast<f32>(rw::math::vpu::Floor(lfGridX)));
+        u16 luPlayerGridZ = static_cast<u16>(static_cast<f32>(rw::math::vpu::Floor(lfGridZ)));
 
-        // Which side of the cell centre the position sits on picks the neighbour.
-        const s32 liStepX = ((lfCellRatioX - static_cast<f32>(lu16CellX)) > 0.5f) ? 1 : -1;
-        const s32 liStepZ = ((lfCellRatioZ - static_cast<f32>(lu16CellZ)) > 0.5f) ? 1 : -1;
+        if ((lfGridX - luPlayerGridX) > 0.5f)
+        {
+            liHorizontalNeighbour = 1;
+        }
+        else
+        {
+            liHorizontalNeighbour = -1;
+        }
 
-        const u16 lu16NeighbourX = static_cast<u16>(lu16CellX + liStepX);
-        const u16 lu16NeighbourZ = static_cast<u16>(lu16CellZ + liStepZ);
+        if ((lfGridZ - luPlayerGridZ) > 0.5f)
+        {
+            liVerticalNeighbour = 1;
+        }
+        else
+        {
+            liVerticalNeighbour = -1;
+        }
 
         miSizeOfTargetList = 0;
-        maTargetList[miSizeOfTargetList++].Construct(lu16CellX,      lu16CellZ);
-        maTargetList[miSizeOfTargetList++].Construct(lu16NeighbourX, lu16CellZ);
-        maTargetList[miSizeOfTargetList++].Construct(lu16NeighbourX, lu16NeighbourZ);
-        maTargetList[miSizeOfTargetList++].Construct(lu16CellX,      lu16NeighbourZ);
+        maTargetList[miSizeOfTargetList++].Construct(luPlayerGridX, luPlayerGridZ);
+        maTargetList[miSizeOfTargetList++].Construct(luPlayerGridX + liHorizontalNeighbour, luPlayerGridZ);
+        maTargetList[miSizeOfTargetList++].Construct(luPlayerGridX + liHorizontalNeighbour, luPlayerGridZ + liVerticalNeighbour);
+        maTargetList[miSizeOfTargetList++].Construct(luPlayerGridX, luPlayerGridZ + liVerticalNeighbour);
     }
 
     // ========================================================================
@@ -320,7 +310,7 @@ namespace BrnWorld
             }
             if (lbInTargetList && !lpCell->IsActive())
             {
-                ActivateCell(lpCell, lpTypes, GetSceneInterface(lpOutput), lpSerialiser);
+                ActivateCell(lpCell, lpTypes, lpOutput->GetSceneInputInterface(), lpSerialiser);
             }
         }
     }
@@ -386,14 +376,15 @@ namespace BrnWorld
     // list, then take every prop in it out of the recently-broken set, the sim, contact
     // generation and the scene. As in ActivateCell, the `SetActive(false)` store sits
     // inside the per-prop loop in the shipped binary.
-    void PropCellManager::DeactivateCell(PropCellRecord* lpCell, const PropPhysicsDataHeader* lpTypes,
-                                         RecentlyBrokenPropsArray* lpRecentlyBroken,
+    void PropCellManager::DeactivateCell(PropCellRecord* lpCell, const PropPhysicsDataHeader* lpaTypes,
+                                         RecentlyBrokenPropsArray* lpRecentlyBrokenProps,
                                          PropEntityIO::OutputBuffer_PreScene* lpOutput,
                                          BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                         s32 liZoneId, u16 lu16ZoneStartIndex)
+                                         s32 liZoneId, s32 liZoneStartIndex)
     {
-        PropVolumeInstanceID lVolumeInstanceID;
-        lVolumeInstanceID.mVolumeInstanceId.muId = static_cast<u64>(E_ENTITYTYPE_PROP) << 56;
+        PropVolumeInstanceID lVolumeInstanceId;
+        const PropTypeData* lpType;
+        PropEntityInstance* lpProp;
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
@@ -414,70 +405,55 @@ namespace BrnWorld
                 break;
             }
         }
-        CGS_ASSERT_AT(lbFound, "lbFound", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 455);
+        CGS_ASSERT_AT(lbFound, "lbFound", CGS_ARTIST_FILE, 585);
 
-        s32 liPropIndexInZone = lpCell->GetStartIndex() - static_cast<s32>(lu16ZoneStartIndex);
-
-        for (s32 liProp = lpCell->GetStartIndex(); liProp < lpCell->GetEndIndex(); ++liProp)
+        for (s32 liPropIndex = lpCell->GetStartIndex(); liPropIndex < lpCell->GetEndIndex(); ++liPropIndex)
         {
-            PropEntityInstance* lpProp = &mpaProps[liProp];
+            lpProp = &mpaProps[liPropIndex];
 
-            CGS_ASSERT_AT(lpProp->mu16ZoneIndex == liZoneId, "lpProp->GetZone() == liZoneId", CGS_ARTIST_FILE, 593);
+            CGS_ASSERT_AT(lpProp->GetZone() == liZoneId, "lpProp->GetZone() == liZoneId", CGS_ARTIST_FILE, 593);
 
-            const PropTypeData* lpType = lpTypes->GetType(lpProp->muTypeId);
-            lVolumeInstanceID.SetEntityIndex(static_cast<u16>(liProp));
-            const PropEntityID lPropEntityID = lVolumeInstanceID.GetPropEntityID();
+            lpType = lpaTypes->GetType(lpProp->GetTypeId());
+            lVolumeInstanceId.SetEntityIndex(static_cast<u16>(liPropIndex));
+            PropEntityID lEntityId = lVolumeInstanceId.GetPropEntityID();
 
             // A prop leaving the world must not stay in the recently-broken replay set.
-            if (lpRecentlyBroken->Find(lPropEntityID) != RecentlyBrokenPropsArray::KU_INVALID)
+            if (lpRecentlyBrokenProps->Contains(lEntityId))
             {
-                lpRecentlyBroken->Erase(lPropEntityID);
+                lpRecentlyBrokenProps->Erase(lEntityId);
             }
 
-            CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
-
-            if (lpProp->mu8State < E_SMASHED)
+            if (!lpProp->IsSmashed())
             {
-                const u8 lu8State = lpProp->mu8State;
-                if (lu8State == E_STATIC || lu8State == E_LEANING ||
-                    lu8State == E_PHYSICAL || lu8State == E_SMASHED)
+                if (lpProp->IsAddedToSim())
                 {
-                    RemovePropFromSim(lpProp, lpType, lVolumeInstanceID,
-                                      GetPropInputInterface(lpOutput));
+                    RemovePropFromSim(lpProp, lpType, lVolumeInstanceId, lpOutput->GetPropInputInterface());
                 }
-                if ((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) != 0)
+                if (lpProp->IsAddedToContactGen())
                 {
-                    RemovePropFromContactGeneration(lpProp, lpType, lVolumeInstanceID,
-                                                    GetSceneInterface(lpOutput));
+                    RemovePropFromContactGeneration(lpProp, lpType, lVolumeInstanceId, lpOutput->GetSceneInputInterface());
                 }
-                // The scene removal is gated on BOTH the moved bit and the in-scene bit
-                // (asm tests bit 26 == KU_MOVED_BIT then bit 30 == KU_ADDED_TO_SCENE_BIT).
-                if ((lpProp->mu8Flags & KU_MOVED_BIT) != 0 &&
-                    (lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0)
+                if (lpProp->HasMoved() && lpProp->IsAddedToScene())
                 {
-                    RemovePropFromScene(lpProp, lpType, lVolumeInstanceID,
-                                        GetSceneInterface(lpOutput), lpSerialiser,
-                                        static_cast<u16>(liZoneId), liPropIndexInZone);
+                    RemovePropFromScene(lpProp, lpType, lVolumeInstanceId, lpOutput->GetSceneInputInterface(), lpSerialiser,
+                                        liZoneId, liPropIndex - liZoneStartIndex);
                 }
             }
             else
             {
-                RemovePropPartsFromSimIfPhysical(lpProp, lpType, lVolumeInstanceID, lpOutput);
-                if ((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) != 0)
+                RemovePropPartsFromSimIfPhysical(lpProp, lpType, lVolumeInstanceId, lpOutput);
+                if (lpProp->IsAddedToContactGen())
                 {
-                    RemovePropPartsFromContactGeneration(lpProp, lpType, lVolumeInstanceID,
-                                                         GetSceneInterface(lpOutput));
+                    RemovePropPartsFromContactGeneration(lpProp, lpType, lVolumeInstanceId, lpOutput->GetSceneInputInterface());
                 }
-                if ((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0)
+                if (lpProp->IsAddedToScene())
                 {
-                    RemovePropPartsFromScene(lpProp, lpType, lVolumeInstanceID,
-                                             GetSceneInterface(lpOutput), lpSerialiser,
-                                             static_cast<u16>(liZoneId), liPropIndexInZone);
+                    RemovePropPartsFromScene(lpProp, lpType, lVolumeInstanceId, lpOutput->GetSceneInputInterface(), lpSerialiser,
+                                             liZoneId, liPropIndex - liZoneStartIndex);
                 }
             }
 
             lpCell->SetActive(false);
-            ++liPropIndexInZone;
         }
     }
 
@@ -490,12 +466,12 @@ namespace BrnWorld
     // it is not already in the scene or contact generation, is not smashed and is not
     // physical. No physics involvement at load time.
     void PropCellManager::AddPropToScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
-                                         PropVolumeInstanceID lVolumeInstanceID,
-                                         InSceneUpdateInterface* lpScene,
+                                         PropVolumeInstanceID lPropVolumeInstanceID,
+                                         InSceneUpdateInterface* lpSceneInput,
                                          BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                         u16 lu16ZoneId, s32 liPropIndexInZone)
+                                         s32 liZoneId, s32 liPropIndexInZone)
     {
-        const Matrix44Affine lTransform = lpProp->mWorldTransform;
+        Matrix44Affine lTransform = lpProp->GetWorldTransform();
 
         if (mu16NumberOfPropEntitiesInScene + 1u >= KU_MAX_PROP_ENTITIES_IN_SCENE)
         {
@@ -506,100 +482,89 @@ namespace BrnWorld
             return;
         }
 
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) == 0, "!lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 736);
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 737);
+        CGS_ASSERT_AT(!lpProp->IsAddedToScene(), "!lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 736);
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 737);
         CGS_ASSERT_AT(!lpProp->IsSmashed(),  "!lpProp->IsSmashed()", CGS_ARTIST_FILE, 738);
         CGS_ASSERT_AT(!lpProp->IsPhysical(), "!lpProp->IsPhysical()", CGS_ARTIST_FILE, 739);
 
-        lpProp->mu8Flags |= KU_ADDED_TO_SCENE_BIT;
+        lpProp->SetAddedToSceneTrue();
 
         if (!lpSerialiser->IsPlaying())
         {
-            lpSerialiser->SetPropAddedToScene(lu16ZoneId, static_cast<u32>(liPropIndexInZone), 1);
+            lpSerialiser->SetPropAddedToScene(liZoneId, liPropIndexInZone, 1);
         }
 
+        static const f32 KF_MAX_VALID_POSITION_ALONG_AXIS = 15000.0f;   // DWARF :711; 0x8201D2BC
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "IsValid(lTransform)", CGS_ARTIST_FILE, 753);
-        CGS_ASSERT_AT(lTransform.Pos().GetX().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+        CGS_ASSERT_AT(lTransform.Pos().GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                    "lTransform.Pos().GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 754);
-        CGS_ASSERT_AT(lTransform.Pos().GetY().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+        CGS_ASSERT_AT(lTransform.Pos().GetY() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                    "lTransform.Pos().GetY() < KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 755);
-        CGS_ASSERT_AT(lTransform.Pos().GetZ().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+        CGS_ASSERT_AT(lTransform.Pos().GetZ() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                    "lTransform.Pos().GetZ() < KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 756);
-        CGS_ASSERT_AT(lTransform.Pos().GetX().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+        CGS_ASSERT_AT(lTransform.Pos().GetX() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
                    "lTransform.Pos().GetX() > -KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 757);
-        CGS_ASSERT_AT(lTransform.Pos().GetY().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+        CGS_ASSERT_AT(lTransform.Pos().GetY() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
                    "lTransform.Pos().GetY() > -KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 758);
-        CGS_ASSERT_AT(lTransform.Pos().GetZ().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+        CGS_ASSERT_AT(lTransform.Pos().GetZ() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
                    "lTransform.Pos().GetZ() > -KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 759);
 
         ++mu16NumberOfPropEntitiesInScene;
 
-        const PropEntityID lPropEntityID = lVolumeInstanceID.GetPropEntityID();
-        lpScene->AddEntity(lPropEntityID,
-                           KU_PROP_SCENE_ENTITY_TYPE_FLAG,
-                           lTransform.Pos(),
-                           lpType->GetBoundingRadius());
+        lpSceneInput->AddEntity(lPropVolumeInstanceID.GetPropEntityID(), KU_PROP_SCENE_ENTITY_TYPE_FLAG, lTransform.Pos(),
+                                lpType->mfSphereRadius);
     }
 
     // ========================================================================
     // @ 0x822E09F0 (100 insns). Take a whole (non-smashed, non-physical) prop back out of
     // the scene octree.
     void PropCellManager::RemovePropFromScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
-                                              PropVolumeInstanceID lVolumeInstanceID,
-                                              InSceneUpdateInterface* lpScene,
+                                              PropVolumeInstanceID lPropVolumeInstanceID,
+                                              InSceneUpdateInterface* lpSceneUpdate,
                                               BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                              u16 lu16ZoneId, s32 liPropIndexInZone)
+                                              s32 liZoneId, s32 liPropIndexInZone)
     {
-        (void)lpType;   // the shipped body never reads the type descriptor
+        CGS_ASSERT_AT(lpProp->IsAddedToScene(), "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 871);
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 872);
+        CGS_ASSERT_AT(!lpProp->IsPhysical(), "!lpProp->IsPhysical()", CGS_ARTIST_FILE, 873);
 
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0, "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 871);
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 872);
-        CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
-        CGS_ASSERT_AT(lpProp->mu8State != E_PHYSICAL, "!lpProp->IsPhysical()", CGS_ARTIST_FILE, 873);
-
-        lpProp->mu8Flags &= static_cast<u8>(~KU_ADDED_TO_SCENE_BIT);
+        lpProp->SetAddedToSceneFalse();
 
         if (!lpSerialiser->IsPlaying())
         {
-            lpSerialiser->SetPropAddedToScene(lu16ZoneId, static_cast<u32>(liPropIndexInZone), 0);
+            lpSerialiser->SetPropAddedToScene(liZoneId, liPropIndexInZone, 0);
         }
 
         --mu16NumberOfPropEntitiesInScene;
 
-        const PropEntityID lPropEntityID = lVolumeInstanceID.GetPropEntityID();
-        lpScene->RemoveEntity(lPropEntityID, 0);
+        lpSceneUpdate->RemoveEntity(lPropVolumeInstanceID.GetPropEntityID(), false);
     }
 
     // ========================================================================
     // @ 0x822E0B80 (137 insns). The smashed-prop twin: one scene entity per PART comes out.
     // Part indices are 1-based (the packed PropEntityID reserves 0 for "the whole prop").
     void PropCellManager::RemovePropPartsFromScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
-                                                   PropVolumeInstanceID lVolumeInstanceID,
-                                                   InSceneUpdateInterface* lpScene,
+                                                   PropVolumeInstanceID lPropVolumeInstanceID,
+                                                   InSceneUpdateInterface* lpSceneInput,
                                                    BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                                   u16 lu16ZoneId, s32 liPropIndexInZone)
+                                                   s32 liZoneId, s32 liPropIndexInZone)
     {
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0, "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 913);
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 914);
-        CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
-        CGS_ASSERT_AT(lpProp->mu8State >= E_SMASHED, "lpProp->IsSmashed()", CGS_ARTIST_FILE, 915);
+        CGS_ASSERT_AT(lpProp->IsAddedToScene(), "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 913);
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 914);
+        CGS_ASSERT_AT(lpProp->IsSmashed(), "lpProp->IsSmashed()", CGS_ARTIST_FILE, 915);
 
-        lpProp->mu8Flags &= static_cast<u8>(~KU_ADDED_TO_SCENE_BIT);
+        lpProp->SetAddedToSceneFalse();
 
         if (!lpSerialiser->IsPlaying())
         {
-            lpSerialiser->SetPropAddedToScene(lu16ZoneId, static_cast<u32>(liPropIndexInZone), 0);
+            lpSerialiser->SetPropAddedToScene(liZoneId, liPropIndexInZone, 0);
         }
 
-        const u32 luNumberOfParts = lpType->GetNumberOfParts();
-        for (u32 luPart = 1; luPart <= luNumberOfParts; ++luPart)
+        for (s32 liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
         {
-            lVolumeInstanceID.SetPartIndex(luPart);
-
+            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
             --mu16NumberOfPropEntitiesInScene;
-
-            const PropEntityID lPartEntityID = lVolumeInstanceID.GetPropEntityID();
-            lpScene->RemoveEntity(lPartEntityID, 0);
+            lpSceneInput->RemoveEntity(lPropVolumeInstanceID.GetPropEntityID(), false);
         }
     }
 
@@ -635,20 +600,19 @@ namespace BrnWorld
     // TransformPoint call because the console carries the w lane through, same as
     // PropEntityInstance::InitialiseFromData.
     void PropCellManager::AddPropPartsToScene(PropEntityInstance* lpProp, const PropTypeData* lpType,
-                                              PropVolumeInstanceID lVolumeInstanceID,
-                                              InSceneUpdateInterface* lpScene,
+                                              PropVolumeInstanceID lPropVolumeInstanceID,
+                                              InSceneUpdateInterface* lpSceneInput,
                                               BrnReplays::PropEntitySerialiser* lpSerialiser,
-                                              u16 lu16ZoneId, s32 liPropIndexInZone)
+                                              s32 liZoneId, s32 liPropIndexInZone)
     {
-        const u32 luNumberOfParts = lpType->GetNumberOfParts();
+        u32 luPartIndex;
+        const BrnPhysics::Props::PropPartTypeData* lpPartType;
+        PropEntityID lPartId;
+        Matrix44Affine lPartWorldTransform;
 
-        // Budget check, asm 0x822E0784-0x822E07A0: `numInScene + numParts - 1` compared
-        // UNSIGNED against 0x1D4C. Reproduced with the same unsigned arithmetic (the -1
-        // matters: it is what lets a prop whose parts exactly fill the remaining budget
-        // still go in).
-        const u32 luEntitiesAfterAdd =
-            static_cast<u32>(mu16NumberOfPropEntitiesInScene) + luNumberOfParts - 1u;
-        if (luEntitiesAfterAdd >= KU_MAX_PROP_ENTITIES_IN_SCENE)
+        // The parts replace the whole prop's entity.
+        const u32 luNumExtraEntities = lpType->muNumberOfParts - 1;
+        if (mu16NumberOfPropEntitiesInScene + luNumExtraEntities >= KU_MAX_PROP_ENTITIES_IN_SCENE)
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
@@ -657,53 +621,36 @@ namespace BrnWorld
             return;
         }
 
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) == 0, "!lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 811);
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 812);
+        CGS_ASSERT_AT(!lpProp->IsAddedToScene(), "!lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 811);
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 812);
         CGS_ASSERT_AT(lpProp->IsSmashed(), "lpProp->IsSmashed()", CGS_ARTIST_FILE, 813);
 
-        lpProp->mu8Flags |= KU_ADDED_TO_SCENE_BIT;
+        lpProp->SetAddedToSceneTrue();
 
         if (!lpSerialiser->IsPlaying())
         {
-            lpSerialiser->SetPropAddedToScene(lu16ZoneId, static_cast<u32>(liPropIndexInZone), 1);
+            lpSerialiser->SetPropAddedToScene(liZoneId, liPropIndexInZone, 1);
         }
 
-        // The asm guards the loop with `lbz 0x5D(type); cmplwi 0; beq end` and then runs it
-        // as a do-while over 1-based part indices; the guarded do-while is exactly this for.
-        const Matrix44Affine& lrPropTransform = lpProp->mWorldTransform;
-
-        for (u32 luPart = 1; luPart <= luNumberOfParts; ++luPart)
+        for (luPartIndex = 0; luPartIndex < lpType->muNumberOfParts; ++luPartIndex)
         {
-            const BrnPhysics::Props::PropPartTypeData& lrPartType =
-                lpType->GetPartVolumeGroups()[luPart - 1];
+            lpPartType = &lpType->GetParts()[luPartIndex];
 
-            lVolumeInstanceID.SetPartIndex(luPart);
+            lPropVolumeInstanceID.SetPartIndex(luPartIndex + 1);
 
-            const Vector3& lrOffset = lrPartType.GetOffset();
-            Vector3 lPartPosition = lrPropTransform.xAxis * lrOffset.GetX().GetFloat();
-            lPartPosition = lrPropTransform.yAxis * lrOffset.GetY().GetFloat() + lPartPosition;
-            lPartPosition = lrPropTransform.zAxis * lrOffset.GetZ().GetFloat() + lPartPosition;
-            lPartPosition = lrPropTransform.wAxis + lPartPosition;
+            lPartWorldTransform = lpProp->GetWorldTransform();
+            lPartWorldTransform.Pos() = lPartWorldTransform.Pos()
+                                      + rw::math::vpu::TransformVector(lpPartType->GetOffset(), lPartWorldTransform);
 
-            // The console re-applies the part index to the extracted entity id even though
-            // the volume-instance id it came from already carries it (asm 0x822E0944 then
-            // 0x822E095C). Redundant, but it is a real call in the shipped body -- and its
-            // owner tripwire is one of the ones that fires -- so it stays.
-            PropEntityID lPartEntityID = lVolumeInstanceID.GetPropEntityID();
-            lPartEntityID.SetPartIndex(luPart);
+            lPartId = lPropVolumeInstanceID.GetPropEntityID();
+            lPartId.SetPartIndex(luPartIndex + 1);
 
-            PropPartEntityInstance* lpPart = GetPart(lPartEntityID);
-            lpPart->mWorldTransform.xAxis = lrPropTransform.xAxis;
-            lpPart->mWorldTransform.yAxis = lrPropTransform.yAxis;
-            lpPart->mWorldTransform.zAxis = lrPropTransform.zAxis;
-            lpPart->mWorldTransform.wAxis = lPartPosition;
+            PropPartEntityInstance* lpPart = GetPart(lPartId);
+            lpPart->mWorldTransform = lPartWorldTransform;
 
             ++mu16NumberOfPropEntitiesInScene;
-
-            lpScene->AddEntity(lPartEntityID,
-                               KU_PROP_SCENE_ENTITY_TYPE_FLAG,
-                               lPartPosition,
-                               lrPartType.GetBoundingRadius());
+            lpSceneInput->AddEntity(lPartId, KU_PROP_SCENE_ENTITY_TYPE_FLAG, lPartWorldTransform.Pos(),
+                                    lpPartType->GetBoundingRadius());
         }
     }
 
@@ -711,26 +658,21 @@ namespace BrnWorld
     // @ 0x822DFF48 (68 insns). Release the prop's physical slot and tell the prop manager
     // to drop its rigid body; the prop drops back to E_MOVED.
     void PropCellManager::RemovePropFromSim(PropEntityInstance* lpProp, const PropTypeData* lpType,
-                                            PropVolumeInstanceID lVolumeInstanceID,
-                                            PropInputInterface* lpPropInput)
+                                            PropVolumeInstanceID lPropVolumeInstanceID,
+                                            PropInputInterface* lpPropPhysicsInterface)
     {
-        (void)lpType;   // the shipped body never reads the type descriptor
+        CGS_ASSERT_AT(lpProp->IsAddedToSim(), "lpProp->IsAddedToSim()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 661);
+        CGS_ASSERT_AT(lpProp->IsPhysicsEnabled(), "lpProp->IsPhysicsEnabled()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 662);
 
-        const u8 lu8State = lpProp->mu8State;
-        CGS_ASSERT_AT(lu8State == E_STATIC || lu8State == E_LEANING ||
-                   lu8State == E_PHYSICAL || lu8State == E_SMASHED,
-                   "lpProp->IsAddedToSim()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 661);
-        CGS_ASSERT_AT((lpProp->mu8Flags & KU_PHYSICS_ENABLED_BIT) != 0, "lpProp->IsPhysicsEnabled()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 662);
-
-        const s32 liPhysicsIndex = lpProp->mu8PhysicsIndex;
-        FreePhysicalPropSlot(liPhysicsIndex);
+        const s32 liPhysicalPropIndex = lpProp->GetPhysicsIndex();
+        FreePhysicalPropSlot(liPhysicalPropIndex);
 
         --miNumPropsInSim;
         CGS_ASSERT_AT(miNumPropsInSim >= 0, "miNumPropsInSim >= 0", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 668);
 
-        lpPropInput->RemovePropInstance(lVolumeInstanceID.GetPropEntityID(), liPhysicsIndex);
+        lpPropPhysicsInterface->RemovePropInstance(lPropVolumeInstanceID.GetPropEntityID(), liPhysicalPropIndex);
 
-        lpProp->mu8State = E_MOVED;
+        lpProp->SetState(E_MOVED);
     }
 
     // ========================================================================
@@ -739,30 +681,25 @@ namespace BrnWorld
     // part id spliced into the volume-instance id is 1-based.
     void PropCellManager::RemovePropPartsFromSimIfPhysical(PropEntityInstance* lpProp,
                                                            const PropTypeData* lpType,
-                                                           PropVolumeInstanceID lVolumeInstanceID,
+                                                           PropVolumeInstanceID lPropVolumeInstanceID,
                                                            PropEntityIO::OutputBuffer_PreScene* lpOutput)
     {
-        PropPartEntityInstance* lpaParts = &mpaPropParts[lpProp->mu16PartsIndex];
+        PropPartEntityInstance* lpaParts = &mpaPropParts[lpProp->GetFirstPartIndex()];
+        PropPartEntityInstance* lpPart;
+        PropVolumeInstanceID lPartVolumeInstanceId = lPropVolumeInstanceID;
 
-        const u32 luNumberOfParts = lpType->GetNumberOfParts();
-        for (u32 luPart = 1; luPart <= luNumberOfParts; ++luPart)
+        for (s32 liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
         {
-            PropPartEntityInstance& lrPart = lpaParts[luPart - 1];
+            lpPart = &lpaParts[liPartIndex];
+            lPartVolumeInstanceId.SetPartIndex(liPartIndex + 1);
 
-            lVolumeInstanceID.SetPartIndex(luPart);
-
-            if (!lrPart.mbPhysical)
+            if (lpPart->mbPhysical)
             {
-                continue;
+                --miNumPartsInSim;
+                FreePhysicalPartSlot(lpPart->mu8PhysicsIndex);
+                lpOutput->GetPropInputInterface()->RemovePartInstance(lPartVolumeInstanceId.GetPropEntityID(), lpPart->mu8PhysicsIndex);
+                lpPart->mbPhysical = false;
             }
-
-            --miNumPartsInSim;
-            FreePhysicalPartSlot(lrPart.mu8PhysicsIndex);
-
-            const PropEntityID lPartEntityID = lVolumeInstanceID.GetPropEntityID();
-            GetPropInputInterface(lpOutput)->RemovePartInstance(lPartEntityID,
-                                                                lrPart.mu8PhysicsIndex);
-            lrPart.mbPhysical = false;
         }
     }
 
@@ -866,101 +803,63 @@ namespace BrnWorld
     // SMASHED}), from contact generation (ADDED_TO_CONTACT_GEN flag), and from the scene
     // (ADDED_TO_SCENE flag). The two bounds asserts on the type id are inlined by the asm
     // (reproduced by GetType); the state assert follows. lvClearRadius is a broadcast VecFloat.
-    void PropCellManager::ClearPropsNearPosition(Vector3 lv3Position, VecFloat lvClearRadius,
+    void PropCellManager::ClearPropsNearPosition(Vector3 lPosition, VecFloat lRadius,
                                                  const PropPhysicsDataHeader* lpTypes,
-                                                 PropInputInterface* lpPropInput,
-                                                 InSceneUpdateInterface* lpScene,
+                                                 PropInputInterface* lpPropManagerInterface,
+                                                 InSceneUpdateInterface* lpSceneInputInterface,
                                                  BrnReplays::PropEntitySerialiser* lpSerialiser,
                                                  const u16* lpuZoneStartIndices)
     {
-        // Street-furniture prop graphics ids this sweep never clears (asm literals
-        // 0x7A4D6 / 0x7A4C2 / 0x7B8C2).
-        static const u32 KU_UNCLEARABLE_GRAPHICS_ID_0 = 500950u; // 0x7A4D6
-        static const u32 KU_UNCLEARABLE_GRAPHICS_ID_1 = 500930u; // 0x7A4C2
-        static const u32 KU_UNCLEARABLE_GRAPHICS_ID_2 = 506050u; // 0x7B8C2
-
-        for (s32 liCell = 0; liCell < miNumLoadedCells; ++liCell)
+        for (s32 liCellIndex = 0; liCellIndex < miNumLoadedCells; ++liCellIndex)
         {
-            const PropCellRecord& lrCell = maCells[liCell];
+            PropCellRecord* lpCell = &maCells[liCellIndex];
 
-            // Is this cell's id currently in the target list?
-            bool lbInTargetList = false;
-            for (s32 liTarget = 0; liTarget < miSizeOfTargetList; ++liTarget)
+            bool lbIsInTargetList = false;
+            for (s32 liTargetIndex = 0; liTargetIndex < miSizeOfTargetList; ++liTargetIndex)
             {
-                if (maTargetList[liTarget] == lrCell.GetId())
+                if (lpCell->GetId() == maTargetList[liTargetIndex])
                 {
-                    lbInTargetList = true;
+                    lbIsInTargetList = true;
                     break;
                 }
             }
 
-            if (!lrCell.IsActive() || !lbInTargetList)
+            if (lpCell->IsActive() && lbIsInTargetList)
             {
-                continue;
-            }
+                const s32 liStartIndex = lpCell->GetStartIndex();
+                const s32 liEndIndex = lpCell->GetEndIndex();
 
-            for (s32 liPropSlot = lrCell.GetStartIndex(); liPropSlot < lrCell.GetEndIndex(); ++liPropSlot)
-            {
-                PropEntityInstance& lrProp = mpaProps[liPropSlot];
-
-                const u32 luTypeId = lrProp.muTypeId;
-                const PropTypeData* lpType = lpTypes->GetType(luTypeId); // inlines the two type-id asserts
-
-                CGS_ASSERT_AT(lrProp.mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653); // BrnPropEntityInstance.h:653
-
-                // Only non-smashed props (state < E_SMASHED) are candidates.
-                if (lrProp.mu8State >= E_SMASHED)
+                for (s32 liPropIndex = liStartIndex; liPropIndex < liEndIndex; ++liPropIndex)
                 {
-                    continue;
-                }
+                    PropEntityInstance* lpProp = &mpaProps[liPropIndex];
+                    const PropTypeData* lpTypeData = lpTypes->GetType(lpProp->GetTypeId());
 
-                // Build the prop's volume-instance id: owner byte == E_ENTITYTYPE_PROP in the
-                // top byte of the embedded entity word, then splice in this prop's slot index.
-                PropVolumeInstanceID lVolumeInstanceID;
-                lVolumeInstanceID.mVolumeInstanceId.muId = static_cast<u64>(E_ENTITYTYPE_PROP) << 56;
-                lVolumeInstanceID.SetEntityIndex(static_cast<u16>(liPropSlot));
+                    if (!lpProp->IsSmashed())
+                    {
+                        PropVolumeInstanceID lVolumeInstanceId;
+                        lVolumeInstanceId.SetEntityIndex(static_cast<u16>(liPropIndex));
 
-                // Sphere overlap: (lvClearRadius + type bounding radius)^2 > |pos - propPos|^2.
-                const f32 lfCombinedRadius = lvClearRadius.GetFloat() + lpType->GetBoundingRadius();
-                const Vector3 lv3Delta = lv3Position - lrProp.mWorldTransform.Pos();
-                if (lfCombinedRadius * lfCombinedRadius <= MagnitudeSquared(lv3Delta))
-                {
-                    continue;
-                }
+                        const VecFloat lvfDistanceSquared = MagnitudeSquared(lPosition - lpProp->GetWorldTransform().Pos());
+                        const VecFloat lvfMinDistance = lRadius + lpTypeData->GetBoundingRadius();
+                        const bool lbTooClose = lvfMinDistance * lvfMinDistance > lvfDistanceSquared;
 
-                if (lpType->IsTrafficLight())
-                {
-                    continue;
-                }
-
-                const u32 luGraphicsId = lpType->GetGraphicsId();
-                if (luGraphicsId == KU_UNCLEARABLE_GRAPHICS_ID_0 ||
-                    luGraphicsId == KU_UNCLEARABLE_GRAPHICS_ID_1 ||
-                    luGraphicsId == KU_UNCLEARABLE_GRAPHICS_ID_2)
-                {
-                    continue;
-                }
-
-                // Sim removal only for the sim-resident states (asm set {1,2,4,6}).
-                const u8 lu8State = lrProp.mu8State;
-                if (lu8State == E_STATIC || lu8State == E_LEANING ||
-                    lu8State == E_PHYSICAL || lu8State == E_SMASHED)
-                {
-                    RemovePropFromSim(&lrProp, lpType, lVolumeInstanceID, lpPropInput);
-                }
-                if ((lrProp.mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) != 0)
-                {
-                    RemovePropFromContactGeneration(&lrProp, lpType, lVolumeInstanceID, lpScene);
-                }
-                if ((lrProp.mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0)
-                {
-                    // Zone id and index-within-zone both come off the PROP (asm
-                    // `lhz r9,0x46(prop)` for the zone, then start[zone] for the bias).
-                    const u16 lu16ZoneId = lrProp.mu16ZoneIndex;
-                    const s32 liPropIndexInZone =
-                        liPropSlot - static_cast<s32>(lpuZoneStartIndices[lu16ZoneId]);
-                    RemovePropFromScene(&lrProp, lpType, lVolumeInstanceID, lpScene, lpSerialiser,
-                                        lu16ZoneId, liPropIndexInZone);
+                        if (lbTooClose && !lpTypeData->IsTrafficLight() && !lpTypeData->IsOverheadSign())
+                        {
+                            if (lpProp->IsAddedToSim())
+                            {
+                                RemovePropFromSim(lpProp, lpTypeData, lVolumeInstanceId, lpPropManagerInterface);
+                            }
+                            if (lpProp->IsAddedToContactGen())
+                            {
+                                RemovePropFromContactGeneration(lpProp, lpTypeData, lVolumeInstanceId, lpSceneInputInterface);
+                            }
+                            if (lpProp->IsAddedToScene())
+                            {
+                                RemovePropFromScene(lpProp, lpTypeData, lVolumeInstanceId, lpSceneInputInterface, lpSerialiser,
+                                                    lpProp->GetZone(), liPropIndex - lpuZoneStartIndices[lpProp->GetZone()]);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1035,16 +934,9 @@ namespace BrnWorld
 
 namespace BrnWorld
 {
-    namespace
-    {
-        // See the header banner: the two prop culling-group ids, attested by the immediates
-        // at 0x822DF824 (7) / 0x822DFB14 (8) and cross-checked against the ten culling-group
-        // pairs WorldModule::Prepare posts.
-        const CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup
-            KU_PROP_CULLING_GROUP = 7;
-        const CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup
-            KU_PROP_PART_CULLING_GROUP = 8;
-    }
+    // DWARF BrnCullingGroups.h:28 / :31; ARTIST 0x822DF824 (7) and 0x822DFB14 (8).
+    const CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup K_CULLINGGROUP_PROPS = 7;
+    const CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup K_CULLINGGROUP_PROP_PARTS = 8;
 
     // ========================================================================
     // @ 0x822DF6C8. Register a whole (un-smashed) prop's collision volumes with the scene,
@@ -1072,20 +964,17 @@ namespace BrnWorld
     // later either; that is the shipped behaviour, not an oversight to smooth over.
     void PropCellManager::AddPropToContactGeneration(PropEntityInstance* lpProp,
                                                      const PropTypeData* lpType,
-                                                     PropVolumeInstanceID lVolumeInstanceID,
-                                                     InSceneUpdateInterface* lpScene)
+                                                     PropVolumeInstanceID lPropVolumeInstanceID,
+                                                     InSceneUpdateInterface* lpSceneInput)
     {
-        // Copied once, up front, exactly where the asm copies it (before the first tripwire).
-        const Matrix44Affine lTransform = lpProp->mWorldTransform;
+        PropVolumeID lVolumeId;
+        Matrix44Affine lTransform = lpProp->GetWorldTransform();
 
-        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 280);    // :280
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 280);
         CGS_ASSERT_AT(mu16NumberOfPropVolumesInScene <= KU_MAX_PROP_VOLUMES_IN_SCENE,
-                   "mu16NumberOfPropVolumesInScene <= BrnPhysics::Props::KU_MAX_PROP_COLLISION_VOLUMES_IN_SCENE", CGS_ARTIST_FILE, 282); // :282
+                   "mu16NumberOfPropVolumesInScene <= BrnPhysics::Props::KU_MAX_PROP_COLLISION_VOLUMES_IN_SCENE", CGS_ARTIST_FILE, 282);
 
-        const u32 luNumberOfVolumes = lpType->GetNumberOfVolumes();
-
-        if (luNumberOfVolumes + static_cast<u32>(mu16NumberOfPropVolumesInScene)
-                >= KU_MAX_PROP_VOLUMES_IN_SCENE)
+        if (lpType->GetNumberOfVolumes() + mu16NumberOfPropVolumesInScene >= KU_MAX_PROP_VOLUMES_IN_SCENE)
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
@@ -1094,59 +983,21 @@ namespace BrnWorld
             return;
         }
 
-        // `lbz 0x4A(prop) ; clrlwi 31` -- bit 0 == KU_PHYSICS_ENABLED_BIT. No named accessor
-        // for this bit is declared on PropEntityInstance (IsAddedToScene / IsAddedToContactGen
-        // / IsAnimated / IsLamppost are, this one is not), so the mask is spelled by name.
-        if ((lpProp->mu8Flags & KU_PHYSICS_ENABLED_BIT) == 0)
+        if (lpProp->IsPhysicsEnabled())
         {
-            return;
-        }
+            lpProp->SetAddedToContactGenTrue();
 
-        lpProp->mu8Flags |= KU_ADDED_TO_CONTACT_GEN_BIT;
+            for (s32 liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++liCollisionVolumeIndex)
+            {
+                lVolumeId.Set(lpProp->GetTypeId(), static_cast<u8>(liCollisionVolumeIndex));
+                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
+                ++mu16NumberOfPropVolumesInScene;
 
-        if (luNumberOfVolumes == 0)
-        {
-            return;
-        }
-
-        // `vspltisw128 v127, 0` at 0x822DF810 -- hoisted out of the loop, stored into every
-        // event's mPadding lane (+0x00) at 0x822DF948.
-        Vector3 lPadding;
-        lPadding.SetZero();
-
-        // Default-constructed: the ctor's fold is `lis r7,3 ; std r7,var_128(r1)` at
-        // 0x822DF704/0x822DF724 -- E_ENTITYTYPE_PROP seeded at VolumeId's owner bits [16..23],
-        // which is what PropVolumeID::Set's own owner tripwire then reads back.
-        PropVolumeID lVolumeID;
-
-        for (u32 luVolume = 0; luVolume < luNumberOfVolumes; ++luVolume)
-        {
-            // 0x822DF888/0x822DF894 -- `lhz 0x44(prop)` is PropEntityInstance::muTypeId.
-            lVolumeID.Set(lpProp->muTypeId, static_cast<u8>(luVolume));
-
-            // 0x822DF8A0/0x822DF8AC -- the splice this whole cluster was parked on.
-            lVolumeInstanceID.SetVolumeNumber(static_cast<u8>(luVolume));
-
-            // 0x822DF898/0x822DF8A4/0x822DF8B4 -- the count is bumped here, between the
-            // splice and the two owner tripwires, not after the queue writes.
-            ++mu16NumberOfPropVolumesInScene;
-
-            // The two conversions are materialised into named locals so their tripwires fire
-            // in the asm's order (VolumeId's line-387 check at 0x822DF8B8, then
-            // VolumeInstanceId's line-455 check at 0x822DF8E0). Passing the wrappers straight
-            // into the call would leave that order unspecified in C++.
-            const CgsSceneManager::VolumeId         lSceneVolumeId   = lVolumeID;
-            const CgsSceneManager::VolumeInstanceId lSceneInstanceId = lVolumeInstanceID;
-            lpScene->AddVolumeInstance(lSceneInstanceId, lSceneVolumeId, lTransform); // 0x822DF910
-
-            // 0x822DF914 -- the SECOND line-455 check: a second conversion of the same
-            // wrapper for the second producer's argument.
-            const CgsSceneManager::VolumeInstanceId lCollisionInstanceId = lVolumeInstanceID;
-            lpScene->AddForCollision(lCollisionInstanceId,
-                                     KU_PROP_CULLING_GROUP,
-                                     rw::physics::FROZEN_BODY,
-                                     lPadding,
-                                     CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
+                lpSceneInput->AddVolumeInstance(lPropVolumeInstanceID, lVolumeId, lTransform);
+                lpSceneInput->AddForCollision(lPropVolumeInstanceID, K_CULLINGGROUP_PROPS, rw::physics::FROZEN_BODY,
+                                              rw::math::vpu::GetVector3_Zero(),
+                                              CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
+            }
         }
     }
 
@@ -1172,11 +1023,17 @@ namespace BrnWorld
     // every part): `clrlwi r11, r29, 24` at 0x822DFB30 is what the `or` at 0x822DFB44
     // splices into the id's low byte.
     void PropCellManager::AddPropPartsToContactGeneration(PropEntityInstance* lpProp,
-                                                          PropPartEntityInstance* lpFirstPart,
+                                                          PropPartEntityInstance* lpaParts,
                                                           const PropTypeData* lpType,
-                                                          PropVolumeInstanceID lVolumeInstanceID,
-                                                          InSceneUpdateInterface* lpScene)
+                                                          PropVolumeInstanceID lPropVolumeInstanceID,
+                                                          InSceneUpdateInterface* lpSceneInput)
     {
+        s32 liPartsCollisionVolumeIndex;
+        s32 liCollisionVolumeIndex;
+        s32 liPartIndex;
+        PropVolumeID lVolumeId;
+        PropPartEntityInstance* lpPart;
+
         if (!CanAddPartVolumes(lpType))
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -1186,55 +1043,29 @@ namespace BrnWorld
             return;
         }
 
-        lpProp->mu8Flags |= KU_ADDED_TO_CONTACT_GEN_BIT;
+        lpProp->SetAddedToContactGenTrue();
 
-        const u32 luNumberOfParts = lpType->GetNumberOfParts();
-        if (luNumberOfParts == 0)
+        // The parts' volume numbers continue after the whole prop's.
+        liCollisionVolumeIndex = lpType->GetNumberOfVolumes();
+
+        for (liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
         {
-            return;
-        }
+            lpPart = &lpaParts[liPartIndex];
+            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
 
-        // The running PropVolumeID volume number, seeded past the whole-prop volumes.
-        u32 luVolumeNumber = lpType->GetNumberOfVolumes();
-
-        Vector3 lPadding;                 // `vspltisw128 v127, 0` @0x822DFB04
-        lPadding.SetZero();
-
-        PropVolumeID lVolumeID;           // owner seed folded at 0x822DF9F4/0x822DFA0C
-
-        const BrnPhysics::Props::PropPartTypeData* lpaPartTypes = lpType->GetParts();
-
-        for (u32 luPart = 0; luPart < luNumberOfParts; ++luPart)
-        {
-            // 0x822DFACC/0x822DFADC -- part indices inside the packed handle are 1-BASED
-            // (index 0 means "the whole prop"), so the argument is luPart + 1.
-            lVolumeInstanceID.SetPartIndex(luPart + 1u);
-
-            const u32 luPartVolumes = lpaPartTypes[luPart].GetNumberOfVolumes();
-
-            for (u32 luVolume = 0; luVolume < luPartVolumes; ++luVolume)
+            for (liPartsCollisionVolumeIndex = 0; liPartsCollisionVolumeIndex < lpType->GetParts()[liPartIndex].GetNumberOfVolumes();
+                 ++liPartsCollisionVolumeIndex)
             {
-                lVolumeInstanceID.SetVolumeNumber(static_cast<u8>(luVolume));      // 0x822DFB40/44
-                lVolumeID.Set(lpProp->muTypeId, static_cast<u8>(luVolumeNumber));  // 0x822DFB48
+                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liPartsCollisionVolumeIndex));
+                lVolumeId.Set(lpProp->GetTypeId(), static_cast<u8>(liCollisionVolumeIndex));
 
-                const CgsSceneManager::VolumeId         lSceneVolumeId   = lVolumeID;          // :387
-                const CgsSceneManager::VolumeInstanceId lSceneInstanceId = lVolumeInstanceID;  // :455
-                // r6 == var_FC, which walks lpFirstPart at the 0x50 PropPartEntityInstance
-                // stride (0x822DFC94); the part's world transform is at its offset 0.
-                lpScene->AddVolumeInstance(lSceneInstanceId, lSceneVolumeId,
-                                           lpFirstPart[luPart].mWorldTransform);   // 0x822DFBB0
+                lpSceneInput->AddVolumeInstance(lPropVolumeInstanceID, lVolumeId, lpPart->mWorldTransform);
+                lpSceneInput->AddForCollision(lPropVolumeInstanceID, K_CULLINGGROUP_PROP_PARTS, rw::physics::FROZEN_BODY,
+                                              rw::math::vpu::GetVector3_Zero(),
+                                              CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
 
-                const CgsSceneManager::VolumeInstanceId lCollisionInstanceId = lVolumeInstanceID; // :455
-                lpScene->AddForCollision(lCollisionInstanceId,
-                                         KU_PROP_PART_CULLING_GROUP,
-                                         rw::physics::FROZEN_BODY,
-                                         lPadding,
-                                         CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
-
-                // 0x822DFC54..0x822DFC64 -- here the count bump follows the queue write
-                // (the Add twin bumps it before). Transcribed per-function, not harmonised.
                 ++mu16NumberOfPropVolumesInScene;
-                ++luVolumeNumber;
+                ++liCollisionVolumeIndex;
             }
         }
     }
@@ -1253,24 +1084,18 @@ namespace BrnWorld
     // the shipped binary; both are transcribed as they are.
     void PropCellManager::RemovePropFromContactGeneration(PropEntityInstance* lpProp,
                                                           const PropTypeData* lpType,
-                                                          PropVolumeInstanceID lVolumeInstanceID,
-                                                          InSceneUpdateInterface* lpScene)
+                                                          PropVolumeInstanceID lPropVolumeInstanceID,
+                                                          InSceneUpdateInterface* lpSceneInput)
     {
-        CGS_ASSERT_AT(lpProp->IsAddedToContactGen(), "lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 435);   // :435
+        CGS_ASSERT_AT(lpProp->IsAddedToContactGen(), "lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 435);
 
-        lpProp->mu8Flags &= static_cast<u8>(~KU_ADDED_TO_CONTACT_GEN_BIT);
+        lpProp->SetAddedToContactGenFalse();
 
-        const u32 luNumberOfVolumes = lpType->GetNumberOfVolumes();
-        for (u32 luVolume = 0; luVolume < luNumberOfVolumes; ++luVolume)
+        for (s32 liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetNumberOfVolumes(); ++liCollisionVolumeIndex)
         {
-            lVolumeInstanceID.SetVolumeNumber(static_cast<u8>(luVolume));    // 0x822C63A0/A4
-
-            const CgsSceneManager::VolumeInstanceId lRemoveCollisionId = lVolumeInstanceID; // :455
-            lpScene->RemoveForCollision(lRemoveCollisionId);                 // 0x822C63D8
-
-            const CgsSceneManager::VolumeInstanceId lRemoveInstanceId = lVolumeInstanceID;  // :455
-            lpScene->RemoveVolumeInstance(lRemoveInstanceId);                // 0x822C6404
-
+            lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
+            lpSceneInput->RemoveForCollision(lPropVolumeInstanceID);
+            lpSceneInput->RemoveVolumeInstance(lPropVolumeInstanceID);
             --mu16NumberOfPropVolumesInScene;
         }
     }
@@ -1291,34 +1116,24 @@ namespace BrnWorld
     // walked at the 0x30 console stride, count at `lbz 0x2C`).
     void PropCellManager::RemovePropPartsFromContactGeneration(PropEntityInstance* lpProp,
                                                                const PropTypeData* lpType,
-                                                               PropVolumeInstanceID lVolumeInstanceID,
-                                                               InSceneUpdateInterface* lpScene)
+                                                               PropVolumeInstanceID lPropVolumeInstanceID,
+                                                               InSceneUpdateInterface* lpSceneUpdate)
     {
-        lpProp->mu8Flags &= static_cast<u8>(~KU_ADDED_TO_CONTACT_GEN_BIT);
+        s32 liCollisionVolumeIndex;
+        s32 liPartIndex;
 
-        const u32 luNumberOfParts = lpType->GetNumberOfParts();
-        if (luNumberOfParts == 0)
+        lpProp->SetAddedToContactGenFalse();
+
+        for (liPartIndex = 0; liPartIndex < lpType->muNumberOfParts; ++liPartIndex)
         {
-            return;
-        }
+            lPropVolumeInstanceID.SetPartIndex(liPartIndex + 1);
 
-        const BrnPhysics::Props::PropPartTypeData* lpaPartTypes = lpType->GetParts();
-
-        for (u32 luPart = 0; luPart < luNumberOfParts; ++luPart)
-        {
-            lVolumeInstanceID.SetPartIndex(luPart + 1u);   // 1-based, as in the Add twin
-
-            const u32 luPartVolumes = lpaPartTypes[luPart].GetNumberOfVolumes();
-            for (u32 luVolume = 0; luVolume < luPartVolumes; ++luVolume)
+            for (liCollisionVolumeIndex = 0; liCollisionVolumeIndex < lpType->GetParts()[liPartIndex].GetNumberOfVolumes();
+                 ++liCollisionVolumeIndex)
             {
-                lVolumeInstanceID.SetVolumeNumber(static_cast<u8>(luVolume));  // 0x822C64B4/B8
-
-                const CgsSceneManager::VolumeInstanceId lRemoveInstanceId = lVolumeInstanceID; // :455
-                lpScene->RemoveVolumeInstance(lRemoveInstanceId);              // 0x822C64EC
-
-                const CgsSceneManager::VolumeInstanceId lRemoveCollisionId = lVolumeInstanceID; // :455
-                lpScene->RemoveForCollision(lRemoveCollisionId);               // 0x822C6518
-
+                lPropVolumeInstanceID.SetVolumeNumber(static_cast<u8>(liCollisionVolumeIndex));
+                lpSceneUpdate->RemoveVolumeInstance(lPropVolumeInstanceID);
+                lpSceneUpdate->RemoveForCollision(lPropVolumeInstanceID);
                 --mu16NumberOfPropVolumesInScene;
             }
         }

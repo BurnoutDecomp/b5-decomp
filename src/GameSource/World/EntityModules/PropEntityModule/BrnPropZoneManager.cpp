@@ -332,37 +332,6 @@ namespace BrnWorld
     }
 
     // ========================================================================
-    // PropZoneManager::IsZoneLoaded @ 0x822A4390
-    // ------------------------------------------------------------------------
-    // A zone is loaded iff its prop start index is not the unloaded sentinel.
-    bool PropZoneManager::IsZoneLoaded(u16 lu16ZoneId) const
-    {
-        CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES,
-            "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES",
-                CGS_ARTIST_FILE, 645 /* ARTIST 0x822A43BC */);
-
-        return mauStartIndexOfZone[lu16ZoneId] != KU_UNLOADED_ZONE;
-    }
-
-    // ========================================================================
-    // PropZoneManager::GetNumberOfPropsInZone / GetNumberOfPartsInZone
-    // ------------------------------------------------------------------------
-    // DWARF BrnPropZoneManager.h:101/:105. Header inlines (the X360 folds the two `lhzx`
-    // loads at every call site -- e.g. GetProp @0x822A41A8's own bounds assert loads
-    // mauNumberOfPropsInZone the same way), so only the per-zone table read is attested.
-    u32 PropZoneManager::GetNumberOfPropsInZone(u16 lu16ZoneId) const
-    {
-        CGS_ASSERT(lu16ZoneId < KU_MAX_ZONES, "luZoneId < BrnPhysics::Props::KU_MAX_ZONES");
-        return mauNumberOfPropsInZone[lu16ZoneId];
-    }
-
-    u32 PropZoneManager::GetNumberOfPartsInZone(u16 lu16ZoneId) const
-    {
-        CGS_ASSERT(lu16ZoneId < KU_MAX_ZONES, "luZoneId < BrnPhysics::Props::KU_MAX_ZONES");
-        return mauNumberOfPartsInZone[lu16ZoneId];
-    }
-
-    // ========================================================================
     // PropZoneManager::GetProp @ 0x822A41A8
     // ------------------------------------------------------------------------
     // Resolve (zone id, index-within-zone) to its prop-pool slot. Four tripwires, then the

@@ -480,4 +480,28 @@ namespace BrnWorld
 
         CgsSceneManager::VolumeId mVolumeId;
     };
+
+    // Owner tripwire: h:387 (0x822DF8A8..0x822DF8D4). Reads the pre-existing owner byte.
+    inline void PropVolumeID::AssertIsProp() const
+    {
+        CGS_ASSERT_AT(mVolumeId.GetOwner() == E_ENTITYTYPE_PROP,
+                   "mVolumeId.GetOwner() == E_ENTITYTYPE_PROP", BRN_PROPENTITYID_H_ASSERT_FILE, 387);
+    }
+
+    // 0x822B7C20: assert owner (existing byte) == 3, then the two payload-range tripwires, then build the packed
+    // word and store it.
+    inline void PropVolumeID::Set(u16 luPropType, u8 luVolumeNumber)
+    {
+        AssertIsProp();                                                              // line 387
+        CGS_ASSERT_AT((luPropType >> KU_BITS_FOR_TYPE_ID) == 0,
+                   "(luPropType >> KU_BITS_FOR_TYPE_ID) == 0",
+                   BRN_PROPENTITYID_H_ASSERT_FILE, 311);
+        CGS_ASSERT_AT((luVolumeNumber >> KU_BITS_FOR_VOLUME_NUMBER) == 0,
+                   "(luVolumeNumber >> KU_BITS_FOR_VOLUME_NUMBER) == 0",
+                   BRN_PROPENTITYID_H_ASSERT_FILE, 312);
+
+        // DWARF lists CgsSceneManager::VolumeId::Set under PropVolumeID::Set (BrnPropCellManager.cpp call lists).
+        mVolumeId.Set(E_ENTITYTYPE_PROP,
+            static_cast<u16>(((luPropType << KU_TYPE_ID_OFFSET) & KU_TYPE_ID_MASK) | luVolumeNumber));
+    }
 }

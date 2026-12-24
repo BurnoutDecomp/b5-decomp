@@ -86,7 +86,7 @@ namespace CgsDev
         // radius, each tinted by an RGBA.
         void DrawBox(rw::math::vpu::Vector3 lMin,
                      rw::math::vpu::Vector3 lMax,
-                     rw::math::vpu::Matrix44Affine lTransform,
+                     rw::math::vpu::Matrix44Affine::InParam lTransform,
                      rw::RGBA lColour);
         void DrawBox(rw::math::vpu::Vector3 lMin, rw::math::vpu::Vector3 lMax, rw::RGBA lColour);
         void DrawSphere(rw::math::vpu::Vector3 lCentre, f32 lfRadius, rw::RGBA lColour);
@@ -127,7 +127,7 @@ namespace CgsDev
         // overlays the wire box in black. (X360 callers: PropEntityDebugComponent::Draw 0x822A9770.)
         void DrawSolidBox(rw::math::vpu::Vector3 lMin,
                           rw::math::vpu::Vector3 lMax,
-                          rw::math::vpu::Matrix44Affine lTransform,
+                          rw::math::vpu::Matrix44Affine::InParam lTransform,
                           rw::RGBA lColour);
         void DrawSolidBox(rw::math::vpu::Vector3 lMin, rw::math::vpu::Vector3 lMax, rw::RGBA lColour);
 

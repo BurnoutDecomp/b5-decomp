@@ -48,6 +48,9 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                  // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                             // CgsCore::SPrintf
 #include "rw/rwcore_structs.h"                                                      // rw::RGBA
+#include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"  // CgsDev::DebugInterface (RenderProps)
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"        // CgsDev::DebugRender::DrawText
+#include "rw/math/fpu/trig.h"                                                       // rw::math::fpu::ACos
 #include "rw/math/vpu/matrix44affine_operation.h"                                   // Matrix44Affine operator*
 #include <cstring>                                                                  // strlen
 #include <cmath>                                                                    // acosf (Lean angle stat)
@@ -69,11 +72,6 @@ namespace BrnWorld
         // Used only to fire a debug assert; resolved by ADL to rw::math::vpu::IsValid
         // (matrix44affine_operation.h), the exact four-row form the asm emits.
         using ::rw::math::vpu::IsValid;
-
-        inline Vector3 MakeVector3(f32 lfX, f32 lfY, f32 lfZ)
-        {
-            return Vector3(lfX, lfY, lfZ);
-        }
 
     }
 
@@ -181,56 +179,54 @@ namespace BrnWorld
     // prop world transform before drawing (folded into the VMX matrix multiply in the asm).
     void PropEntityDebugComponent::Draw(rw::collision::Volume* lpVolume,
                                         CgsDev::Debug3DImmediateRender* lpDisplay,
-                                        Matrix44Affine lTransform) const
+                                        Matrix44Affine::InParam lTransform) const
     {
+        // Case order from ARTIST's blocks (0x822A97E4 box, 0x822A9850 capsule, 0x822A98FC sphere, 0x822A9930 cylinder).
         switch (lpVolume->GetType())
         {
-            case rw::collision::VOLUMETYPESPHERE:
+            case rw::collision::VOLUMETYPEBOX:
             {
-                const Vector3& lrCentre = lTransform.Pos();
-                const f32 lfRadius = lpVolume->GetRadius();
-                lpDisplay->DrawSphere(lrCentre, lfRadius, rw::RGBA(255, 255, 255, 255));
-                lpDisplay->DrawHollowSphere(lrCentre, lfRadius, rw::RGBA(255, 255, 255, 255));
+                Vector3 lHalfDimensions(lpVolume->mBoxData.mfHx, lpVolume->mBoxData.mfHy, lpVolume->mBoxData.mfHz);
+                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(255, 255, 255, 255));
+                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
+                break;
             }
-            break;
 
             case rw::collision::VOLUMETYPECAPSULE:
             {
-                const f32 lfRadius     = lpVolume->GetRadius();
-                const f32 lfHalfHeight = lpVolume->mCapsuleData.mfHalfHeight;
-                const Vector3 lMin = MakeVector3(-lfRadius, -lfRadius, -lfHalfHeight);
-                const Vector3 lMax = MakeVector3( lfRadius,  lfRadius,  lfHalfHeight);
-                lpDisplay->DrawSolidBox(lMin, lMax, lTransform, rw::RGBA(255, 0, 0, 255));     // -65536  == ARGB 0xFFFF0000
-                lpDisplay->DrawBox(lMin, lMax, lTransform, rw::RGBA(0, 0, 0, 255));            // -16777216 == ARGB 0xFF000000
+                Vector3 lHalfDimensions(0.0f, 0.0f, 0.0f);
+                const f32 lfRadius = lpVolume->GetRadius();
+                lHalfDimensions.SetX(lfRadius);
+                lHalfDimensions.SetY(lfRadius);
+                lHalfDimensions.SetZ(lpVolume->mCapsuleData.mfHalfHeight);
+                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 255, 255));   // 0xFFFF0000
+                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
+                break;
             }
-            break;
 
-            case rw::collision::VOLUMETYPEBOX:
+            case rw::collision::VOLUMETYPESPHERE:
             {
-                const Vector3 lrExtent(lpVolume->mBoxData.mfHx, lpVolume->mBoxData.mfHy, lpVolume->mBoxData.mfHz);
-                const Vector3 lMin = MakeVector3(-lrExtent.GetX().GetFloat(), -lrExtent.GetY().GetFloat(), -lrExtent.GetZ().GetFloat());
-                const Vector3 lMax = MakeVector3( lrExtent.GetX().GetFloat(),  lrExtent.GetY().GetFloat(),  lrExtent.GetZ().GetFloat());
-                lpDisplay->DrawSolidBox(lMin, lMax, lTransform, rw::RGBA(255, 255, 255, 255)); // -1 == ARGB 0xFFFFFFFF
-                lpDisplay->DrawBox(lMin, lMax, lTransform, rw::RGBA(0, 0, 0, 255));
+                const f32 lfRadius = lpVolume->GetRadius();
+                lpDisplay->DrawSphere(lTransform.Pos(), lfRadius, rw::RGBA(255, 255, 255, 255));
+                lpDisplay->DrawHollowSphere(lTransform.Pos(), lfRadius, rw::RGBA(0, 0, 0, 255));   // 0x822A9918
+                break;
             }
-            break;
 
             case rw::collision::VOLUMETYPECYLINDER:
             {
-                const f32 lfRadius     = lpVolume->GetRadius();
-                const f32 lfHalfHeight = lpVolume->mCylinderData.mfHalfHeight;
-                const Vector3 lMin = MakeVector3(-lfRadius, -lfRadius, -lfHalfHeight);
-                const Vector3 lMax = MakeVector3( lfRadius,  lfRadius,  lfHalfHeight);
-                lpDisplay->DrawSolidBox(lMin, lMax, lTransform, rw::RGBA(0, 255, 0, 255));     // -16711936 == ARGB 0xFF00FF00
-                lpDisplay->DrawBox(lMin, lMax, lTransform, rw::RGBA(0, 0, 0, 255));
+                Vector3 lHalfDimensions(0.0f, 0.0f, 0.0f);
+                const f32 lfRadius = lpVolume->GetRadius();
+                lHalfDimensions.SetX(lfRadius);
+                lHalfDimensions.SetY(lfRadius);
+                lHalfDimensions.SetZ(lpVolume->mCylinderData.mfHalfHeight);
+                lpDisplay->DrawSolidBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 255, 0, 255));
+                lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(0, 0, 0, 255));
+                break;
             }
-            break;
 
             default:
-            {
                 CGS_FAIL_AT("Collision volume very confused about what type it is... corrupted?", CGS_ARTIST_FILE, 999);
-            }
-            break;
+                break;
         }
     }
 
@@ -240,108 +236,103 @@ namespace BrnWorld
     // volumes) composed with the volume's own relative transform, and a bounding hollow sphere.
     void PropEntityDebugComponent::RenderProps(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        const Vector3& lrCamera = lpDisplay->GetCameraPosition();
-        const f32 lfMaxDistSq = KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING;
-        const BrnPhysics::Props::PropPhysicsDataHeader* lpTypes = mpPropEntityModule->GetPropPhysicsDataHeader();
-        PropZoneManager& lrZoneManager = mpPropEntityModule->mZoneManager;
+        u32 luPropId;
+        u32 luZoneId;
+        u32 luPropsInZone;
+        u32 luCollisionVolumeId;
+        Matrix44Affine lMatrix;
+        u32 luTypeId;
+        const PropEntityInstance* lpPropInstance;
+        const BrnPhysics::Props::PropTypeData* lpPropTypeData;
+        const BrnPhysics::Props::PropPartTypeData* lpPartTypeData;
+        const PropPartEntityInstance* lpPartInstance;
 
-        for (u16 lu16ZoneId = 0; lu16ZoneId < KU_MAX_ZONES; ++lu16ZoneId)
+        for (luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
         {
-            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
+            luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
 
-            const u32 luPropsInZone = lrZoneManager.GetNumberOfPropsInZone(lu16ZoneId);
-            for (u32 luPropIndex = 0; luPropIndex < luPropsInZone; ++luPropIndex)
+            for (luPropId = 0; luPropId < luPropsInZone; ++luPropId)
             {
-                PropEntityInstance* lpProp = lrZoneManager.GetProp(lu16ZoneId, luPropIndex);
+                lpPropInstance = mpPropEntityModule->mZoneManager.GetProp(static_cast<u16>(luZoneId), luPropId);
 
-                const Matrix44Affine& lrTransform = lpProp->GetWorldTransform();
-                if (rw::math::vpu::MagnitudeSquared(lrCamera - lrTransform.Pos()) > lfMaxDistSq)
+                if (rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lpPropInstance->GetWorldTransform().Pos())
+                    > KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING)
                 {
                     continue;
                 }
 
-                // The prop's per-instance label: its content id, or "generated_instance".
-                const u32 luInstanceId = lpProp->GetInstanceID();
-                char lacLabel[128];
-                if (luInstanceId != 0)
+                if (lpPropInstance->GetInstanceID() != 0)
                 {
-                    CgsCore::SPrintf(lacLabel, sizeof(lacLabel), "ID: %u", luInstanceId);
+                    char lacBuffer[128];
+                    CgsCore::SPrintf(lacBuffer, 128, "ID: %u", lpPropInstance->GetInstanceID());
+                    const Vector3 lTextPos(0.0f, 2.0f, 0.0f);
+                    lpDisplay->DrawText(lpPropInstance->GetWorldTransform().Pos() + lTextPos, lacBuffer, 16.0f);
                 }
-                const Vector3 lLabelPos = lrTransform.Pos();
-                lpDisplay->DrawText(MakeVector3(lLabelPos.GetX().GetFloat(), lLabelPos.GetY().GetFloat() + 2.0f, lLabelPos.GetZ().GetFloat()),
-                                    (luInstanceId != 0) ? lacLabel : "generated_instance", 16.0f);
-
-                CGS_ASSERT_AT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE_BRNPROPENTITYINSTANCE_H, 653);
-                const bool lbBrokenIntoParts = (lpProp->GetState() >= E_SMASHED);
-
-                const u32 luTypeId = lpProp->GetTypeId();
-                CGS_ASSERT(luTypeId < BrnPhysics::Props::KU_MAX_PROP_TYPES, "liTypeId < KU_MAX_PROP_TYPES");
-                CGS_ASSERT(luTypeId < lpTypes->GetNumberOfPropTypes(), "liTypeId < muNumberOfPropTypes");
-                const BrnPhysics::Props::PropTypeData* lpType = lpTypes->GetType(luTypeId);
-
-                if (lbBrokenIntoParts)
+                else
                 {
-                    // The prop has broken up: draw the per-part collision volumes (under each
-                    // part's world transform) and a per-part "Mass:" stat + bounding sphere.
-                    const u32 luNumberOfParts = lpType->GetNumberOfParts();
-                    for (u32 luPartIndex = 0; luPartIndex < luNumberOfParts; ++luPartIndex)
+                    const Vector3 lTextPos(0.0f, 2.0f, 0.0f);
+                    lpDisplay->DrawText(lpPropInstance->GetWorldTransform().Pos() + lTextPos, "generated_instance", 16.0f);
+                }
+
+                const bool mbBroken = lpPropInstance->IsSmashed();
+                luTypeId = lpPropInstance->GetTypeId();
+                lpPropTypeData = mpPropEntityModule->mpPropPhysicsDataHeader->GetType(luTypeId);
+
+                if (mbBroken)
+                {
+                    for (s32 liPartIndex = 0; liPartIndex < lpPropTypeData->muNumberOfParts; ++liPartIndex)
                     {
-                        const BrnPhysics::Props::PropPartVolumeGroup& lrPartGroup =
-                            lpType->GetPartVolumeGroups()[luPartIndex];
+                        lpPartTypeData = &lpPropTypeData->GetParts()[liPartIndex];
+                        lpPartInstance = &mpPropEntityModule->mZoneManager.maParts[lpPropInstance->GetFirstPartIndex() + liPartIndex];
 
-                        PropPartEntityInstance* lpPart =
-                            lrZoneManager.GetPart(lu16ZoneId, static_cast<u16>(luPropIndex), static_cast<u16>(luPartIndex));
-                        CGS_ASSERT_AT(IsValid(lpPart->mWorldTransform),
+                        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPartInstance->mWorldTransform),
                                    "RwMath::IsValid(lpPartInstance->mWorldTransform)", CGS_ARTIST_FILE, 500);
-                        const Matrix44Affine& lrPartTransform = lpPart->mWorldTransform;
+                        lMatrix = lpPartInstance->mWorldTransform;
 
-                        // Per-part mass stat, drawn at text size 10.0.
-                        CgsDev::SimpleStrStream lStatStream;
-                        lStatStream.Reset();
-                        lStatStream << "Mass: " << lrPartGroup.GetMass();
-                        lpDisplay->DrawText(lrPartTransform.Pos(), lStatStream.GetBuffer(), 10.0f);
+                        CgsDev::DebugInterface lInt;
+                        CgsDev::SimpleStrStream lStr;
+                        lStr << "Mass: " << lpPartTypeData->GetMass();
+                        lInt.GetRender().DrawText(lMatrix.Pos(), lStr.GetBuffer(), 10.0f, rw::RGBA(255, 255, 255, 255));
 
-                        // Each part volume, composed with its own relative transform.
-                        const u32 luPartVolumes = lrPartGroup.GetNumberOfVolumes();
-                        for (u32 luVolumeIndex = 0; luVolumeIndex < luPartVolumes; ++luVolumeIndex)
+                        for (luCollisionVolumeId = 0; luCollisionVolumeId < lpPartTypeData->GetNumberOfVolumes(); ++luCollisionVolumeId)
                         {
-                            rw::collision::Volume* lpVolume = lrPartGroup.GetCollisionVolume(luVolumeIndex);
-                            Draw(lpVolume, lpDisplay, *lpVolume->GetRelativeTransform() * lrPartTransform);
+                            rw::collision::Volume* lpVolume = lpPartTypeData->GetCollisionVolume(luCollisionVolumeId);
+                            Matrix44Affine* lpRelativeTransform = lpVolume->GetRelativeTransform();
+                            Matrix44Affine lVolumeMatrix = *lpRelativeTransform * lMatrix;
+                            Draw(lpVolume, lpDisplay, lVolumeMatrix);
                         }
 
-                        lpDisplay->DrawHollowSphere(lrPartTransform.Pos(), lrPartGroup.GetBoundingRadius(),
-                                                    rw::RGBA(255, 255, 255, 255));
+                        lpDisplay->DrawHollowSphere(lMatrix.Pos(), lpPartTypeData->GetBoundingRadius(), rw::RGBA(255, 255, 255, 255));
                     }
                 }
                 else
                 {
-                    // Intact prop: a "Mass:" (+conditional "Lean angle:") stat, then the whole-
-                    // prop volumes composed with their relative transforms, then a bounding sphere.
-                    CGS_ASSERT_AT(IsValid(lrTransform), "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 530);
+                    CgsDev::SimpleStrStream lStr;
 
-                    CgsDev::SimpleStrStream lStatStream;
-                    lStatStream.Reset();
-                    lStatStream << "Mass: " << lpType->GetMass();
-                    lStatStream << "\n";
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPropInstance->GetWorldTransform()),
+                               "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 530);
+                    lMatrix = lpPropInstance->GetWorldTransform();
 
-                    // The lean-angle stat is emitted only for the leaning states (1 / 2).
-                    const u8 lu8LeanState = lpType->GetLeanState();
-                    if (lu8LeanState == 1 || lu8LeanState == 2)
+                    lStr << "Mass: " << lpPropTypeData->mfMass << "\n";
+
+                    if (lpPropTypeData->mu8JointType == 1 || lpPropTypeData->mu8JointType == 2)
                     {
-                        lStatStream << "Lean angle: " << acosf(lpType->GetLeanCosAngle());
-                        lpDisplay->DrawHollowSphere(lrTransform.Pos(), 1.0f, rw::RGBA(255, 255, 255, 255));
-                    }
-                    lpDisplay->DrawText(lrTransform.Pos(), lStatStream.GetBuffer(), 10.0f);
-
-                    const u32 luNumberOfVolumes = lpType->GetNumberOfVolumes();
-                    for (u32 luVolumeIndex = 0; luVolumeIndex < luNumberOfVolumes; ++luVolumeIndex)
-                    {
-                        rw::collision::Volume* lpVolume = lpType->GetCollisionVolume(luVolumeIndex);
-                        Draw(lpVolume, lpDisplay, *lpVolume->GetRelativeTransform() * lrTransform);
+                        lStr << "Lean angle: " << rw::math::fpu::ACos(lpPropTypeData->mfMaxJointAngleCos);
+                        lpDisplay->DrawHollowSphere(rw::math::vpu::TransformPoint(lpPropTypeData->mJointLocator, lMatrix), 1.0f,
+                                                    rw::RGBA(255, 255, 255, 255));
                     }
 
-                    lpDisplay->DrawHollowSphere(lrTransform.Pos(), lpType->GetBoundingRadius(),
-                                                rw::RGBA(255, 255, 255, 255));
+                    lpDisplay->DrawText(lMatrix.Pos(), lStr.GetBuffer(), 10.0f);
+
+                    for (luCollisionVolumeId = 0; luCollisionVolumeId < lpPropTypeData->GetNumberOfVolumes(); ++luCollisionVolumeId)
+                    {
+                        rw::collision::Volume* lpVolume = lpPropTypeData->GetCollisionVolume(luCollisionVolumeId);
+                        Matrix44Affine* lpRelativeTransform = lpVolume->GetRelativeTransform();
+                        Matrix44Affine lVolumeMatrix = *lpRelativeTransform * lMatrix;
+                        Draw(lpVolume, lpDisplay, lVolumeMatrix);
+                    }
+
+                    lpDisplay->DrawHollowSphere(lMatrix.Pos(), lpPropTypeData->mfSphereRadius, rw::RGBA(255, 255, 255, 255));
                 }
             }
         }
@@ -353,100 +344,86 @@ namespace BrnWorld
     // block per part instead. All read-outs are drawn at text size 12.0.
     void PropEntityDebugComponent::RenderPropStats(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        static const u32 KU_STRING_BUFFER_SIZE = 1000;
+        u32 luPropId;
+        u32 luZoneId;
+        u32 luPropsInZone;
+        Matrix44Affine lMatrix;
+        u32 luTypeId;
+        const PropEntityInstance* lpPropInstance;
+        const BrnPhysics::Props::PropTypeData* lpPropTypeData;
 
-        const Vector3& lrCamera = lpDisplay->GetCameraPosition();
-        const f32 lfMaxDistSq = KF_MAX_DIST_FOR_STAT_RENDERING * KF_MAX_DIST_FOR_STAT_RENDERING;
-        const BrnPhysics::Props::PropPhysicsDataHeader* lpTypes = mpPropEntityModule->GetPropPhysicsDataHeader();
-        PropZoneManager& lrZoneManager = mpPropEntityModule->mZoneManager;
-
-        for (u16 lu16ZoneId = 0; lu16ZoneId < KU_MAX_ZONES; ++lu16ZoneId)
+        for (luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
         {
-            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
+            luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
 
-            const u32 luPropsInZone = lrZoneManager.GetNumberOfPropsInZone(lu16ZoneId);
-            for (u32 luPropIndex = 0; luPropIndex < luPropsInZone; ++luPropIndex)
+            for (luPropId = 0; luPropId < luPropsInZone; ++luPropId)
             {
-                PropEntityInstance* lpProp = lrZoneManager.GetProp(lu16ZoneId, luPropIndex);
-                if (lpProp == 0)
+                lpPropInstance = mpPropEntityModule->mZoneManager.GetProp(static_cast<u16>(luZoneId), luPropId);
+
+                if (lpPropInstance == 0
+                    || rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lpPropInstance->GetWorldTransform().Pos())
+                       > KF_MAX_DIST_FOR_STAT_RENDERING * KF_MAX_DIST_FOR_STAT_RENDERING)
                 {
                     continue;
                 }
 
-                const Matrix44Affine& lrTransform = lpProp->GetWorldTransform();
-                if (rw::math::vpu::MagnitudeSquared(lrCamera - lrTransform.Pos()) > lfMaxDistSq)
+                luTypeId = lpPropInstance->GetTypeId();
+                lpPropTypeData = mpPropEntityModule->mpPropPhysicsDataHeader->GetType(luTypeId);
+
+                CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPropInstance->GetWorldTransform()),
+                           "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 662);
+                lMatrix = lpPropInstance->GetWorldTransform();
+
+                if (!lpPropInstance->IsSmashed())
                 {
-                    continue;
-                }
-
-                const u32 luTypeId = lpProp->GetTypeId();
-                CGS_ASSERT(luTypeId < BrnPhysics::Props::KU_MAX_PROP_TYPES, "liTypeId < KU_MAX_PROP_TYPES");
-                CGS_ASSERT(luTypeId < lpTypes->GetNumberOfPropTypes(), "liTypeId < muNumberOfPropTypes");
-                const BrnPhysics::Props::PropTypeData* lpType = lpTypes->GetType(luTypeId);
-
-                CGS_ASSERT_AT(IsValid(lrTransform), "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 662);
-                CGS_ASSERT_AT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE_BRNPROPENTITYINSTANCE_H, 653);
-
-                // The prop's global instance index (zone start slot + index-within-zone); the
-                // packed entity id is index<<10 | owner<<24 (| part for the broken path).
-                const u32 luGlobalPropIndex = lrZoneManager.mauStartIndexOfZone[lu16ZoneId] + luPropIndex;
-
-                if (lpProp->GetState() >= E_SMASHED)
-                {
-                    // Broken prop: one "Entity id / Index" stat per part.
-                    const u32 luNumberOfParts = lpType->GetNumberOfParts();
-                    for (u32 luPartIndex = 0; luPartIndex < luNumberOfParts; ++luPartIndex)
-                    {
-                        PropPartEntityInstance* lpPart =
-                            lrZoneManager.GetPart(lu16ZoneId, static_cast<u16>(luPropIndex), static_cast<u16>(luPartIndex));
-
-                        CGS_ASSERT(luGlobalPropIndex < (1u << PropEntityID::KU_NUM_BITS_FOR_ENTITY_NUM),
-                                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-                        CGS_ASSERT_AT(luPartIndex < (1u << PropEntityID::KU_NUM_BITS_FOR_PART_NUM),
-                                   "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 117);
-                        const u32 luEntityId =
-                            (luGlobalPropIndex << PropEntityID::KU_ENTITY_INDEX_BASE)
-                          | (static_cast<u32>(E_ENTITYTYPE_PROP) << PropEntityID::KU_OWNER_BASE)
-                          | luPartIndex;
-                        CGS_ASSERT(((luEntityId >> 24) & 0xFFu) == E_ENTITYTYPE_PROP,
-                                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
-
-                        char lacStringBuffer[KU_STRING_BUFFER_SIZE];
-                        CgsDev::StrStream lOutputStream(lacStringBuffer, KU_STRING_BUFFER_SIZE);
-                        lOutputStream.Reset();
-                        lOutputStream << "Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << luEntityId;
-                        lOutputStream << "\n";
-                        CGS_ASSERT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
-                                   "strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE");
-
-                        lpDisplay->DrawText(lpPart->mWorldTransform.Pos(), lOutputStream.GetBuffer(), 12.0f);
-                    }
-                }
-                else
-                {
-                    // Intact prop: one block of entity id / index / instance id / type.
-                    CGS_ASSERT(luGlobalPropIndex < (1u << PropEntityID::KU_NUM_BITS_FOR_ENTITY_NUM),
-                               "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-                    const u32 luEntityId =
-                        (luGlobalPropIndex << PropEntityID::KU_ENTITY_INDEX_BASE)
-                      | (static_cast<u32>(E_ENTITYTYPE_PROP) << PropEntityID::KU_OWNER_BASE);
-                    CGS_ASSERT(((luEntityId >> 24) & 0xFFu) == E_ENTITYTYPE_PROP,
-                               "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
+                    static const u32 KU_STRING_BUFFER_SIZE = 1000;
+                    static const f32 KF_TEXT_SIZE = 12.0f;   // 0x82014A58
 
                     char lacStringBuffer[KU_STRING_BUFFER_SIZE];
                     CgsDev::StrStream lOutputStream(lacStringBuffer, KU_STRING_BUFFER_SIZE);
-                    lOutputStream.Reset();
-                    const u32 luEntityIndex =
-                        (luEntityId >> PropEntityID::KU_ENTITY_INDEX_BASE)
-                      & ((1u << PropEntityID::KU_NUM_BITS_FOR_ENTITY_NUM) - 1u);   // (id>>10)&0x3FFF
-                    lOutputStream << "Entity id: "    << CgsDev::E_PRINTMODE_HEXONCE << luEntityId;
-                    lOutputStream << "\nIndex: "       << luEntityIndex;
-                    lOutputStream << "\nInstance id: " << lpProp->GetInstanceID();
-                    lOutputStream << "\nType: "        << luTypeId;
-                    CGS_ASSERT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
-                               "strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE");
+                    Vector3 lTextVec;
 
-                    lpDisplay->DrawText(lrTransform.Pos(), lOutputStream.GetBuffer(), 12.0f);
+                    lTextVec = lMatrix.Pos();
+                    lOutputStream.Reset();
+
+                    PropEntityID lEntityId;
+                    lEntityId.Set(mpPropEntityModule->mZoneManager.GetStartIndexOfZone(static_cast<u16>(luZoneId)) + luPropId, 0);
+
+                    lOutputStream << "Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << lEntityId.GetValue()
+                                  << "\nIndex: " << lEntityId.GetEntityIndex()
+                                  << "\nInstance id: " << lpPropInstance->GetInstanceID()
+                                  << "\nType: " << lpPropInstance->GetTypeId();
+                    CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
+                               "strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_FILE, 690);
+
+                    lpDisplay->DrawText(lTextVec, lOutputStream.GetBuffer(), KF_TEXT_SIZE);
+                }
+                else
+                {
+                    for (s32 liPartIndex = 0; liPartIndex < lpPropTypeData->muNumberOfParts; ++liPartIndex)
+                    {
+                        static const u32 KU_STRING_BUFFER_SIZE = 1000;
+                        static const f32 KF_TEXT_SIZE = 12.0f;   // 0x82014A58
+
+                        char lacStringBuffer[KU_STRING_BUFFER_SIZE];
+                        CgsDev::StrStream lOutputStream(lacStringBuffer, KU_STRING_BUFFER_SIZE);
+                        Vector3 lTextVec;
+
+                        PropPartEntityInstance* lpPart = mpPropEntityModule->mZoneManager.GetPart(
+                            static_cast<u16>(luZoneId), static_cast<u16>(luPropId), static_cast<u16>(liPartIndex));
+
+                        lTextVec = lpPart->mWorldTransform.Pos();
+                        lOutputStream.Reset();
+
+                        PropEntityID lEntityId;
+                        lEntityId.Set(mpPropEntityModule->mZoneManager.GetStartIndexOfZone(static_cast<u16>(luZoneId)) + luPropId, liPartIndex);
+
+                        lOutputStream << "Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << lEntityId.GetValue() << "\n";
+                        CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
+                                   "strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_FILE, 720);
+
+                        lpDisplay->DrawText(lTextVec, lOutputStream.GetBuffer(), KF_TEXT_SIZE);
+                    }
                 }
             }
         }
@@ -456,52 +433,53 @@ namespace BrnWorld
     // draw the inertia box of each of its (or its parts') collision volumes.
     void PropEntityDebugComponent::RenderInertiaBoxes(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        const Vector3& lrCamera = lpDisplay->GetCameraPosition();
-        const f32 lfMaxDistSq = KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING;
-        const BrnPhysics::Props::PropPhysicsDataHeader* lpTypes = mpPropEntityModule->GetPropPhysicsDataHeader();
+        u32 luPropId;
+        u32 luZoneId;
+        u32 luPropsInZone;
+        Matrix44Affine lMatrix;
+        u32 luTypeId;
+        const PropEntityInstance* lpPropInstance;
+        const BrnPhysics::Props::PropTypeData* lpPropTypeData;
+        const BrnPhysics::Props::PropPartTypeData* lpPartTypeData;
+        const PropPartEntityInstance* lpPartInstance;
 
-        for (u16 lu16ZoneId = 0; lu16ZoneId < KU_MAX_ZONES; ++lu16ZoneId)
+        for (luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
         {
-            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
+            luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
 
-            const u32 luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(lu16ZoneId);
-            for (u32 luPropIndex = 0; luPropIndex < luPropsInZone; ++luPropIndex)
+            for (luPropId = 0; luPropId < luPropsInZone; ++luPropId)
             {
-                PropEntityInstance* lpProp = mpPropEntityModule->mZoneManager.GetProp(lu16ZoneId, luPropIndex);
+                lpPropInstance = mpPropEntityModule->mZoneManager.GetProp(static_cast<u16>(luZoneId), luPropId);
 
-                const Matrix44Affine& lrTransform = lpProp->GetWorldTransform();
-                if (rw::math::vpu::MagnitudeSquared(lrCamera - lrTransform.Pos()) > lfMaxDistSq)
+                if (rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lpPropInstance->GetWorldTransform().Pos())
+                    > KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING)
                 {
                     continue;
                 }
 
-                CGS_ASSERT_AT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE_BRNPROPENTITYINSTANCE_H, 653);
-                const bool lbBrokenIntoParts = (lpProp->GetState() >= E_SMASHED);
+                const bool mbBroken = lpPropInstance->IsSmashed();
+                luTypeId = lpPropInstance->GetTypeId();
+                lpPropTypeData = mpPropEntityModule->mpPropPhysicsDataHeader->GetType(luTypeId);
 
-                const u32 luTypeId = lpProp->GetTypeId();
-                CGS_ASSERT(luTypeId < BrnPhysics::Props::KU_MAX_PROP_TYPES, "liTypeId < KU_MAX_PROP_TYPES");
-                CGS_ASSERT(luTypeId < lpTypes->GetNumberOfPropTypes(), "liTypeId < muNumberOfPropTypes");
-                const BrnPhysics::Props::PropTypeData* lpType = lpTypes->GetType(luTypeId);
-
-                if (lbBrokenIntoParts)
+                if (mbBroken)
                 {
-                    const u32 luNumberOfParts = lpType->GetNumberOfParts();
-                    for (u32 luPartIndex = 0; luPartIndex < luNumberOfParts; ++luPartIndex)
+                    for (s32 liPartIndex = 0; liPartIndex < lpPropTypeData->muNumberOfParts; ++liPartIndex)
                     {
-                        PropPartEntityInstance* lpPart =
-                            mpPropEntityModule->mZoneManager.GetPart(lu16ZoneId, static_cast<u16>(luPropIndex), static_cast<u16>(luPartIndex));
-                        CGS_ASSERT_AT(IsValid(lpPart->mWorldTransform),
-                                   "RwMath::IsValid(lpPartInstance->mWorldTransform)", CGS_ARTIST_FILE, 381);
+                        lpPartTypeData = &lpPropTypeData->GetParts()[liPartIndex];
+                        lpPartInstance = &mpPropEntityModule->mZoneManager.maParts[lpPropInstance->GetFirstPartIndex() + liPartIndex];
 
-                        const BrnPhysics::Props::PropPartVolumeGroup& lrPart = lpType->GetPartVolumeGroups()[luPartIndex];
-                        RenderInertiaBox(lpDisplay, lpPart->mWorldTransform,
-                                         lrPart.GetInertia(), VecFloat(lrPart.GetMass()));
+                        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPartInstance->mWorldTransform),
+                                   "RwMath::IsValid(lpPartInstance->mWorldTransform)", CGS_ARTIST_FILE, 381);
+                        lMatrix = lpPartInstance->mWorldTransform;
+                        RenderInertiaBox(lpDisplay, lMatrix, lpPartTypeData->GetInertia(), lpPartTypeData->GetMass());
                     }
                 }
                 else
                 {
-                    RenderInertiaBox(lpDisplay, lrTransform,
-                                     lpType->GetInertia(), VecFloat(lpType->GetMass()));
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpPropInstance->GetWorldTransform()),
+                               "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 391);
+                    lMatrix = lpPropInstance->GetWorldTransform();
+                    RenderInertiaBox(lpDisplay, lMatrix, lpPropTypeData->mInertia, lpPropTypeData->mfMass);
                 }
             }
         }
@@ -525,98 +503,61 @@ namespace BrnWorld
     // so startup registration/execution remains unresolved. Preserve a mutable source shadow and
     // the producer gap instead of treating the image-zero bytes as proof of an original no-op.
     void PropEntityDebugComponent::RenderInertiaBox(CgsDev::Debug3DImmediateRender* lpDisplay,
-                                                    Matrix44Affine lTransform, Vector3 lCentre,
-                                                    VecFloat lfExtent)
+                                                    Matrix44Affine::InParam lTransform, Vector3 lInertia,
+                                                    VecFloat lMass)
     {
-        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-        const __vector4 lZero = __vspltisw(0);
-        __vector4 lReciprocal = __vrefp(lfExtent.mV);
-        __vector4 lResidual = __vnmsubfp(lReciprocal, lfExtent.mV, lOne);
-        lReciprocal = __vmaddfp(lReciprocal, lResidual, lReciprocal);
-        lResidual = __vnmsubfp(lReciprocal, lfExtent.mV, lOne);
-        lReciprocal = __vmaddfp(lReciprocal, lResidual, lReciprocal);
-        const __vector4 lInertia = __vmulfp(lReciprocal, lCentre.mV);
-        const __vector4 lx = __vspltw(lInertia, 0);
-        const __vector4 ly = __vspltw(lInertia, 1);
-        const __vector4 lz = __vspltw(lInertia, 2);
-        const __vector4 tx = __vmulfp(lScale.mV, __vsubfp(__vaddfp(ly, lz), lx));
-        const __vector4 ty = __vmulfp(lScale.mV, __vsubfp(__vaddfp(lz, lx), ly));
-        const __vector4 tz = __vmulfp(lScale.mV, __vsubfp(__vaddfp(lx, ly), lz));
-        __vector4 rx = __vrsqrtefp(tx);
-        __vector4 ry = __vrsqrtefp(ty);
-        __vector4 rz = __vrsqrtefp(tz);
-        __vector4 ex = __vnmsubfp(tx, __vmulfp(rx, rx), lOne);
-        __vector4 ey = __vnmsubfp(ty, __vmulfp(ry, ry), lOne);
-        __vector4 ez = __vnmsubfp(tz, __vmulfp(rz, rz), lOne);
-        rx = __vmaddfp(__vmulfp(rx, lHalf), ex, rx);
-        ry = __vmaddfp(__vmulfp(ry, lHalf), ey, ry);
-        rz = __vmaddfp(__vmulfp(rz, lHalf), ez, rz);
-        ex = __vnmsubfp(tx, __vmulfp(rx, rx), lOne);
-        ey = __vnmsubfp(ty, __vmulfp(ry, ry), lOne);
-        ez = __vnmsubfp(tz, __vmulfp(rz, rz), lOne);
-        rx = __vmaddfp(__vmulfp(rx, lHalf), ex, rx);
-        ry = __vmaddfp(__vmulfp(ry, lHalf), ey, ry);
-        rz = __vmaddfp(__vmulfp(rz, lHalf), ez, rz);
-        rx = __vsel(__vmulfp(tx, rx), lZero, __vcmpeqfp(lZero, tx));
-        ry = __vsel(__vmulfp(ty, ry), lZero, __vcmpeqfp(lZero, ty));
-        rz = __vsel(__vmulfp(tz, rz), lZero, __vcmpeqfp(lZero, tz));
-        __vector4 lMaxVector = __vrlimi(lZero, rx, 8, 0);
-        lMaxVector = __vrlimi(lMaxVector, ry, 4, 0);
-        lMaxVector = __vrlimi(lMaxVector, rz, 2, 0);
-        const __vector4 lOnes = __vspltisw(-1);
-        const Vector3 lMax(lMaxVector);
-        const Vector3 lMin(__vxor(lMaxVector, __vslw(lOnes, lOnes)));
+        Vector3 lHalfDimensions;
+        Vector3 lDiag = lInertia / lMass;
+        Vector3 lExtent;
 
-        // DrawBox(lpDisplay, min, max, lTransform, white). Colour arg == -1 == ARGB 0xFFFFFFFF.
-        lpDisplay->DrawBox(lMin, lMax, lTransform, rw::RGBA(255, 255, 255, 255));
+        lHalfDimensions.SetZero();
+        lHalfDimensions.SetX(rw::math::vpu::Sqrt(lScale * (lDiag.GetY() + lDiag.GetZ() - lDiag.GetX())));
+        lHalfDimensions.SetY(rw::math::vpu::Sqrt(lScale * (lDiag.GetZ() + lDiag.GetX() - lDiag.GetY())));
+        lHalfDimensions.SetZ(rw::math::vpu::Sqrt(lScale * (lDiag.GetX() + lDiag.GetY() - lDiag.GetZ())));
+
+        lpDisplay->DrawBox(-lHalfDimensions, lHalfDimensions, lTransform, rw::RGBA(255, 255, 255, 255));
     }
 
     // @ 0x822DD868. For every prop whose type is flagged as a traffic light, within the
     // render distance, draw an "ID: %u" marker at the prop.
     void PropEntityDebugComponent::RenderTrafficLights(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        const Vector3& lrCamera = lpDisplay->GetCameraPosition();
-        const f32 lfMaxDistSq = KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING;
-        const BrnPhysics::Props::PropPhysicsDataHeader* lpTypes = mpPropEntityModule->GetPropPhysicsDataHeader();
+        u32 luPropId;
+        u32 luZoneId;
+        u32 luPropsInZone;
+        u32 luTypeId;
+        const PropEntityInstance* lpPropInstance;
+        const BrnPhysics::Props::PropTypeData* lpPropTypeData;
 
-        for (u16 lu16ZoneId = 0; lu16ZoneId < KU_MAX_ZONES; ++lu16ZoneId)
+        for (luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
         {
-            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
+            luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
 
-            const u32 luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(lu16ZoneId);
-            for (u32 luPropIndex = 0; luPropIndex < luPropsInZone; ++luPropIndex)
+            for (luPropId = 0; luPropId < luPropsInZone; ++luPropId)
             {
-                PropEntityInstance* lpProp = mpPropEntityModule->mZoneManager.GetProp(lu16ZoneId, luPropIndex);
+                lpPropInstance = mpPropEntityModule->mZoneManager.GetProp(static_cast<u16>(luZoneId), luPropId);
+                luTypeId = lpPropInstance->GetTypeId();
+                lpPropTypeData = mpPropEntityModule->mpPropPhysicsDataHeader->GetType(luTypeId);
 
-                const u32 luTypeId = lpProp->GetTypeId();
-                CGS_ASSERT(luTypeId < BrnPhysics::Props::KU_MAX_PROP_TYPES, "liTypeId < KU_MAX_PROP_TYPES");
-                CGS_ASSERT(luTypeId < lpTypes->GetNumberOfPropTypes(), "liTypeId < muNumberOfPropTypes");
-                const BrnPhysics::Props::PropTypeData* lpType = lpTypes->GetType(luTypeId);
-
-                if (!lpType->IsTrafficLight())
+                if (!lpPropTypeData->IsTrafficLight()
+                    || rw::math::vpu::MagnitudeSquared(lpDisplay->GetCameraPosition() - lpPropInstance->GetWorldTransform().Pos())
+                       > KF_MAX_DIST_FOR_VOLUME_RENDERING * KF_MAX_DIST_FOR_VOLUME_RENDERING)
                 {
                     continue;
                 }
 
-                const Matrix44Affine& lrTransform = lpProp->GetWorldTransform();
-                if (rw::math::vpu::MagnitudeSquared(lrCamera - lrTransform.Pos()) > lfMaxDistSq)
+                if (lpPropInstance->GetInstanceID() != 0)
                 {
-                    continue;
+                    char lacBuffer[128];
+                    CgsCore::SPrintf(lacBuffer, 128, "ID: %u", lpPropInstance->GetInstanceID());
+                    const Vector3 lTextPos(0.0f, 1.0f, 0.0f);
+                    lpDisplay->DrawText(lpPropInstance->GetWorldTransform().Pos() + lTextPos, lacBuffer, 16.0f);
                 }
-
-                // The traffic-light marker: its content id, or "generated_instance" when the
-                // prop has no instance id (X360 8547-8579: the SPrintf is taken only when
-                // *(prop+64) != 0, else the literal label is drawn).
-                const u32 luInstanceId = lpProp->GetInstanceID();
-                char lacLabel[128];
-                if (luInstanceId != 0)
+                else
                 {
-                    CgsCore::SPrintf(lacLabel, sizeof(lacLabel), "ID: %u", luInstanceId);
+                    const Vector3 lTextPos(0.0f, 1.0f, 0.0f);
+                    lpDisplay->DrawText(lpPropInstance->GetWorldTransform().Pos() + lTextPos, "generated_instance", 16.0f);
                 }
-                const Vector3 lLabelPos = lrTransform.Pos();
-                lpDisplay->DrawText(MakeVector3(lLabelPos.GetX().GetFloat(), lLabelPos.GetY().GetFloat() + 1.0f, lLabelPos.GetZ().GetFloat()),
-                                    (luInstanceId != 0) ? lacLabel : "generated_instance", 16.0f);
             }
         }
     }
@@ -630,94 +571,104 @@ namespace BrnWorld
     void PropEntityDebugComponent::RenderModuleStats(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
         static const u32 KU_STRING_BUFFER_SIZE = 1000;
-        static const f32 KF_TEXT_SIZE = 15.0f;
+        static const f32 KF_TEXT_SIZE = 15.0f;   // 0x82014988
 
-        typedef CgsContainers::BitArray<KU_NUM_ZONE_SLOTS> ZoneSlotBitArray;
+        char lacStringBuffer[KU_STRING_BUFFER_SIZE];
+        CgsDev::StrStream lOutputStream(lacStringBuffer, KU_STRING_BUFFER_SIZE);
+        Vector2 lPosition;
+        u32 luIndex;
+        u32 luNumberOfProps;
+        u32 luNumberOfParts;
+        const char* KAC_LOADED_ZONES_SPACING = "                 ";
 
-        PropZoneManager& lrZoneManager = mpPropEntityModule->mZoneManager;
+        lPosition.Set(500.0f, 80.0f);
 
-        // Slow-cadence refresh (asm 0x822DE440-0x822DE9A8): only one counter is recomputed per
-        // cadence tick, and each is the popcount of its slot-usage bitset, NOT a sum of the
-        // per-zone counts. The frame counter is bumped first, then keyed: 10 -> used props,
-        // 20 -> used parts, 30 -> wrap to 0.
-        const u32 luFrame = ++muFrameCountForUpdate;
-        if (luFrame == 10)
+        // One counter is recounted per tick (0x822DE440..0x822DE9A8): 10 the used props, 20 the used parts, 30 wraps.
+        ++muFrameCountForUpdate;
+        switch (muFrameCountForUpdate)
         {
-            muUsedProps = 0;
-            for (s32 liSlot = lrZoneManager.maUsedProps.GetFirstNonZeroBit();
-                 liSlot != ZoneSlotBitArray::KI_INVALID_BITINDEX;
-                 liSlot = lrZoneManager.maUsedProps.GetNextNonZeroBit(liSlot))
-            {
-                ++muUsedProps;
-            }
+            case 10:
+                muUsedProps = 0;
+                {
+                    s32 liIndex = mpPropEntityModule->mZoneManager.maUsedProps.GetFirstNonZeroBit();
+                    while (liIndex != -1)
+                    {
+                        liIndex = mpPropEntityModule->mZoneManager.maUsedProps.GetNextNonZeroBit(liIndex);
+                        ++muUsedProps;
+                    }
+                }
+                break;
+
+            case 20:
+                muUsedParts = 0;
+                {
+                    s32 liIndex = mpPropEntityModule->mZoneManager.maUsedParts.GetFirstNonZeroBit();
+                    while (liIndex != -1)
+                    {
+                        liIndex = mpPropEntityModule->mZoneManager.maUsedParts.GetNextNonZeroBit(liIndex);
+                        ++muUsedParts;
+                    }
+                }
+                break;
         }
-        else if (luFrame == 20)
-        {
-            muUsedParts = 0;
-            for (s32 liSlot = lrZoneManager.maUsedParts.GetFirstNonZeroBit();
-                 liSlot != ZoneSlotBitArray::KI_INVALID_BITINDEX;
-                 liSlot = lrZoneManager.maUsedParts.GetNextNonZeroBit(liSlot))
-            {
-                ++muUsedParts;
-            }
-        }
+
         if (muFrameCountForUpdate == 30)
         {
             muFrameCountForUpdate = 0;
         }
 
-        char lacStringBuffer[KU_STRING_BUFFER_SIZE];
-        CgsDev::StrStream lOutputStream(lacStringBuffer, KU_STRING_BUFFER_SIZE);
-
-        // --- the pool-usage / loaded-zone summary, drawn at (500, 80) ---
-        lOutputStream << " Used props: "   << muUsedProps;
-        lOutputStream << " Used parts: "   << muUsedParts;
-        lOutputStream << " Zones loaded: " << mpPropEntityModule->muNumberOfLoadedZones;
-        lpDisplay->DrawText(lOutputStream.GetBuffer(), 500.0f, 80.0f, KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
-        CGS_ASSERT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
-                   "strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE");
+        lOutputStream << " Used props: " << muUsedProps << " Used parts: " << muUsedParts
+                      << " Zones loaded: " << mpPropEntityModule->muNumberOfLoadedZones;
+        lpDisplay->DrawText(lOutputStream.GetBuffer(), lPosition.X(), lPosition.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+        CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
+                   "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_FILE, 863);
         lOutputStream.Reset();
-        lpDisplay->DrawText(lOutputStream.GetBuffer(), 500.0f, 80.0f, KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
 
-        // --- the per-zone table header, drawn at (500, 100) ---
+        lpDisplay->DrawText(lOutputStream.GetBuffer(), lPosition.X(), lPosition.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+
+        lPosition.Set(500.0f, 100.0f);
         lOutputStream.Reset();
         lOutputStream << "              Zone ID    Number of Props    Number of Parts \n";
         lOutputStream << "Loaded Zones:    ";
-        lpDisplay->DrawText(lOutputStream.GetBuffer(), 500.0f, 100.0f, KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
-        CGS_ASSERT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
-                   "strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE");
+        lpDisplay->DrawText(lOutputStream.GetBuffer(), lPosition.X(), lPosition.Y(), KF_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+        CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
+                   "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_FILE, 880);
         lOutputStream.Reset();
 
-        // --- one row per zone that has props or parts; player-heavy zones (>300 props) in
-        //     blue, all others white. Drawn one line per zone starting at (500, 90). ---
-        f32 lfRowY = 90.0f;
-        for (u32 luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
+        // The rows sit 90 to the right of the header and step down 16 (0x822DEBD0..0x822DEC0C, 0x822DEE34..0x822DEE68).
+        lPosition.X() += 90.0f;
+
+        for (luIndex = 0; luIndex < KU_MAX_ZONES; ++luIndex)
         {
-            CGS_ASSERT_AT(luZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
+            luNumberOfProps = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luIndex));
+            luNumberOfParts = mpPropEntityModule->mZoneManager.GetNumberOfPartsInZone(static_cast<u16>(luIndex));
 
-            const u32 luProps = lrZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
-            const u32 luParts = lrZoneManager.mauNumberOfPartsInZone[luZoneId];
-            if (luProps != 0 || luParts != 0)
+            if (luNumberOfProps != 0 || luNumberOfParts != 0)
             {
-                static_cast<CgsDev::StrStreamBase&>(lOutputStream)
-                    << luZoneId
-                    << "             "
-                    << luProps
-                    << "                    "
-                    << luParts
-                    << "\n"
-                    << "                 ";
+                lOutputStream << luIndex << "             " << luNumberOfProps << "                    " << luNumberOfParts << "\n"
+                              << KAC_LOADED_ZONES_SPACING;
 
-                const CgsDev::RGBA luColour = (luProps > 300u) ? rw::RGBA(255, 0, 0, 255) : rw::RGBA(255, 255, 255, 255);
-                lpDisplay->DrawText(lOutputStream.GetBuffer(), 500.0f, lfRowY, 16.0f, luColour);
-                CGS_ASSERT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
-                           "strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE");
+                lPosition.Y() += 16.0f;
+
+                CgsDev::RGBA lTextColour;
+                if (luNumberOfProps > 300)
+                {
+                    lTextColour = rw::RGBA(255, 0, 0, 255);
+                }
+                else
+                {
+                    lTextColour = rw::RGBA(255, 255, 255, 255);
+                }
+
+                lpDisplay->DrawText(lOutputStream.GetBuffer(), lPosition.X(), lPosition.Y(), KF_TEXT_SIZE, lTextColour);
+                CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
+                           "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_FILE, 910);
                 lOutputStream.Reset();
-                lfRowY += 16.0f;
             }
         }
-        CGS_ASSERT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
-                   "strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE");
+
+        CGS_ASSERT_AT(strlen(lOutputStream.GetBuffer()) < KU_STRING_BUFFER_SIZE,
+                   "strlen( lOutputStream.GetBuffer() ) < KU_STRING_BUFFER_SIZE", CGS_ARTIST_FILE, 915);
     }
 
     // @ 0x822EFF48. Loaded-cell quads, the used-slot prop markers, then the
@@ -725,93 +676,80 @@ namespace BrnWorld
     // bit directly; it does not multiply that index by the per-zone capacity.
     void PropEntityDebugComponent::RenderCellGrid(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        const f32 lfMapScale = 1000.0f / mfCellGridZoom;
-        const Vector2 lMapDimensions(lfMapScale, lfMapScale);
-        mMapDimensions = lMapDimensions;
-        const Vector2 lVirtualSize = lpDisplay->GetVirtualScreenSize();
-        const Vector2 lScreenSize = lVirtualSize;
-        mScreenSize = lScreenSize;
+        const f32 KF_CELL_WIDTH = 100.0f;
+        const f32 KF_CELL_DEPTH = 100.0f;
 
-        // The result is unused, but the original range assertions still run.
-        BrnPhysics::Props::PropZoneData::GetCellId(
-            mpPropEntityModule->mPlayerPosition.GetX().GetFloat(), mpPropEntityModule->mPlayerPosition.GetZ().GetFloat());
+        mMapDimensions.Set(1000.0f / mfCellGridZoom, 1000.0f / mfCellGridZoom);
+        mScreenSize = lpDisplay->GetVirtualScreenSize();
+        mfAspect = mScreenSize.GetX() / mScreenSize.GetY();   // 0x822EFFD4..0x822F0008
 
-        PropZoneManager& lrZoneManager = mpPropEntityModule->mZoneManager;
-        PropCellManager& lrCellManager = lrZoneManager.mCellManager;
-        for (s32 liCell = 0; liCell < lrCellManager.miNumLoadedCells; ++liCell)
+        // The id is unused, but the range asserts of GetCellId still run.
+        BrnPhysics::Props::PropCellId lPlayerCellId = BrnPhysics::Props::PropZoneData::GetCellId(mpPropEntityModule->mPlayerPosition);
+        (void)lPlayerCellId;
+
+        for (s32 liLoadedCellIndex = 0;
+             liLoadedCellIndex < mpPropEntityModule->mZoneManager.mCellManager.miNumLoadedCells;
+             ++liLoadedCellIndex)
         {
-            const PropCellRecord lCell = lrCellManager.maCells[liCell];
-            const BrnPhysics::Props::PropCellId lId = lCell.GetId();
-            const Vector3 lCorner0 = MakeVector3(
-                static_cast<f32>(100 * lId.GetX()) - 5000.0f, 0.0f,
-                static_cast<f32>(100 * lId.GetZ()) - 5000.0f);
-            // ARTIST 0x822EFF48 advances the previous corner by +X, +Z, then -X.
-            const Vector3 lCorner1 = lCorner0 + MakeVector3(100.0f, 0.0f, 0.0f);
-            const Vector3 lCorner2 = lCorner1 + MakeVector3(0.0f, 0.0f, 100.0f);
-            const Vector3 lCorner3 = lCorner2 + MakeVector3(-100.0f, 0.0f, 0.0f);
-            const Vector2 laPoints[4] = {
-                ToCellGridScreenCoords(__lvx(&lCorner0, 0)), ToCellGridScreenCoords(__lvx(&lCorner1, 0)),
-                ToCellGridScreenCoords(__lvx(&lCorner2, 0)), ToCellGridScreenCoords(__lvx(&lCorner3, 0))
-            };
+            PropCellRecord lCell = mpPropEntityModule->mZoneManager.mCellManager.maCells[liLoadedCellIndex];
+            BrnPhysics::Props::PropCellId lCellId = lCell.GetId();
+
+            Vector3 lTopLeftCellPos     = BrnPhysics::Props::PropZoneData::GetCellWorldPos(lCellId);
+            Vector3 lTopRightCellPos    = lTopLeftCellPos + Vector3(KF_CELL_WIDTH, 0.0f, 0.0f);
+            Vector3 lBottomRightCellPos = lTopRightCellPos + Vector3(0.0f, 0.0f, KF_CELL_DEPTH);
+            Vector3 lBottomLeftCellPos  = lBottomRightCellPos + Vector3(-KF_CELL_WIDTH, 0.0f, 0.0f);
+
+            Vector2 laPoints[4];
+            laPoints[0] = ToCellGridScreenCoords(lTopLeftCellPos);
+            laPoints[1] = ToCellGridScreenCoords(lTopRightCellPos);
+            laPoints[2] = ToCellGridScreenCoords(lBottomRightCellPos);
+            laPoints[3] = ToCellGridScreenCoords(lBottomLeftCellPos);
+
             if (lCell.IsActive())
-                lpDisplay->DrawSolidConvexPolygon(laPoints, 4, rw::RGBA(0, 255, 0, 50));
-            else
-                lpDisplay->DrawWirePolygon(laPoints, 4, rw::RGBA(255, 255, 255, 255));
-        }
-
-        s32 liProp = lrZoneManager.maUsedProps.GetFirstNonZeroBit();
-        if (liProp < static_cast<s32>(KU_NUM_ZONE_SLOTS))
-        {
-            while (liProp != -1)
             {
-                const PropEntityInstance& lrProp = lrZoneManager.maProps[liProp];
-                const CgsDev::RGBA luColour = (lrProp.mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT)
-                    ? rw::RGBA(255, 0, 0, 255) : rw::RGBA(255, 255, 255, 255);
-                const Vector2 lPosition = ToCellGridScreenCoords(__lvx(&lrProp.GetWorldTransform().Pos(), 0));
-                lpDisplay->DrawCircle(lPosition, 2.0f, 3, luColour);
-                liProp = lrZoneManager.maUsedProps.GetNextNonZeroBit(liProp);
+                lpDisplay->DrawSolidConvexPolygon(laPoints, 4, rw::RGBA(0, 255, 0, 50));
+            }
+            else
+            {
+                lpDisplay->DrawWirePolygon(laPoints, 4, rw::RGBA(255, 255, 255, 255));
             }
         }
-        const Vector2 lPlayer = ToCellGridScreenCoords(__lvx(&mpPropEntityModule->mPlayerPosition, 0));
-        lpDisplay->DrawCircle(lPlayer, 5.0f, 5, rw::RGBA(255, 0, 0, 255));
+
+        for (s32 liPropIndex = mpPropEntityModule->mZoneManager.maUsedProps.GetFirstNonZeroBit();
+             liPropIndex != -1;
+             liPropIndex = mpPropEntityModule->mZoneManager.maUsedProps.GetNextNonZeroBit(liPropIndex))
+        {
+            PropEntityInstance* lpProp = &mpPropEntityModule->mZoneManager.maProps[liPropIndex];
+            Vector3 lPos = lpProp->GetWorldTransform().Pos();
+
+            if ((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) != 0)
+            {
+                lpDisplay->DrawCircle(ToCellGridScreenCoords(lPos), 2.0f, 3, rw::RGBA(255, 0, 0, 255));
+            }
+            else
+            {
+                lpDisplay->DrawCircle(ToCellGridScreenCoords(lPos), 2.0f, 3, rw::RGBA(255, 255, 255, 255));
+            }
+        }
+
+        lpDisplay->DrawCircle(ToCellGridScreenCoords(mpPropEntityModule->mPlayerPosition), 5.0f, 5, rw::RGBA(255, 0, 0, 255));
     }
 
     // @ 0x822DC3D8. Translate into player-relative XZ space, shift the map by
     // half its world dimensions, normalise, then scale to the current virtual screen.
-    Vector2 PropEntityDebugComponent::ToCellGridScreenCoords(__vector4 lWorldPosition)
+    Vector2 PropEntityDebugComponent::ToCellGridScreenCoords(Vector3 lWorldPos)
     {
-        const XMVECTOR position = lWorldPosition;
-        const XMVECTOR player = __lvx(&mpPropEntityModule->mPlayerPosition, 0);
-        const XMVECTOR relative = __vsubfp(position, player);
-        XMVECTOR result = __vspltw(relative, 0);
-        result = __vrlimi(result, __vspltw(relative, 2), 4, 0);
-        const XMVECTOR dimensions = __lvx(&mMapDimensions, 0);
-        const XMVECTOR screen = __lvx(&mScreenSize, 0);
-        const XMVECTOR one = XMVectorReplicate(1.0f);
-        const XMVECTOR half = XMVectorReplicate(0.5f);
-        const XMVECTOR width = __vspltw(dimensions, 0);
-        const XMVECTOR height = __vspltw(dimensions, 1);
-        XMVECTOR shifted = __vmaddfp(width, half, result);
-        result = __vrlimi(result, shifted, 8, 0);
-        shifted = __vmaddfp(height, half, result);
-        result = __vrlimi(result, shifted, 4, 0);
-        XMVECTOR reciprocal = __vrefp(width);
-        XMVECTOR residual = __vnmsubfp(reciprocal, width, one);
-        reciprocal = __vmaddfp(reciprocal, residual, reciprocal);
-        residual = __vnmsubfp(reciprocal, width, one);
-        reciprocal = __vmaddfp(reciprocal, residual, reciprocal);
-        result = __vrlimi(result, __vmulfp(reciprocal, result), 8, 0);
-        reciprocal = __vrefp(height);
-        residual = __vnmsubfp(reciprocal, height, one);
-        reciprocal = __vmaddfp(reciprocal, residual, reciprocal);
-        residual = __vnmsubfp(reciprocal, height, one);
-        reciprocal = __vmaddfp(reciprocal, residual, reciprocal);
-        result = __vrlimi(result, __vmulfp(reciprocal, result), 4, 0);
-        result = __vrlimi(result, __vmulfp(result, __vspltw(screen, 0)), 8, 0);
-        result = __vrlimi(result, __vmulfp(result, __vspltw(screen, 1)), 4, 0);
-        Vector2 screenPosition;
-        __stvx(result, &screenPosition, 0);
-        return screenPosition;
+        Vector3 lPlayerRelative = lWorldPos - mpPropEntityModule->mPlayerPosition;
+        Vector2 lScreenPos(lPlayerRelative.GetX(), lPlayerRelative.GetZ());
+
+        lScreenPos.X() += mMapDimensions.X() * 0.5f;
+        lScreenPos.Y() += mMapDimensions.Y() * 0.5f;
+        lScreenPos.X() /= mMapDimensions.X();
+        lScreenPos.Y() /= mMapDimensions.Y();
+        lScreenPos.X() *= mScreenSize.X();
+        lScreenPos.Y() *= mScreenSize.Y();
+
+        return lScreenPos;
     }
 
     // @ 0x822A9758 -- the "Reset props" debug-menu action callback (registered in OnActivate

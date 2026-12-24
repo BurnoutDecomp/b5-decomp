@@ -12,6 +12,7 @@
 // Clear and Destruct reset those same queue counts (ARTIST 0x822B10C8 / 0x828BA280).
 // The offsets beside the members are the native Xbox 360 layout.
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                          // global Matrix44Affine typedef
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"         // CgsSceneManager::EntityId
@@ -121,17 +122,34 @@ namespace SceneManagerIO
         // Both have a REAL out-of-line X360 body, emitted in this struct's own TU, so both are
         // bodied in CgsSceneManagerIO_SceneUpdate.cpp rather than inlined here:
         //     AddVolumeInstance @0x822CB650   (58 insns)
-        //     AddForCollision   @0x822B1860   (91 insns)
         //
         // This 3-arg form is the console's only AddVolumeInstance producer; there is no
         // EntityId overload.
         void AddVolumeInstance(VolumeInstanceId lVolumeInstanceId, VolumeId lVolumeId,
                                const Matrix44Affine& lrTransform);
+        // Header-inline: the asserts carry this header's path (0x82014D00, lines 1062 / 1070), and PropCellManager
+        // inlines it at 0x822DF934..0x822DF9B0. The copy 0x822B1860 is the entity unit's.
         void AddForCollision(VolumeInstanceId lVolumeInstanceId,
                              InEventAddForCollision::CullingGroup lCullingGroup,
                              rw::physics::BodyState leBodyState,
                              Vector3 lPadding,
-                             EAddForCollisionCacheOptions leCacheOptions);
+                             EAddForCollisionCacheOptions leCacheOptions)
+        {
+            CGS_ASSERT_AT(leCacheOptions < E_NUM_CACHE_OPTIONS,
+                       "leCacheOptions < E_NUM_CACHE_OPTIONS", KAC_SCENE_UPDATE_ARTIST_FILE, 1062);
+
+            InEventAddForCollision lEvent;
+            lEvent.mVolumeInstanceId = lVolumeInstanceId;
+            lEvent.mPadding = lPadding;
+            lEvent.mCullGroup        = lCullingGroup;        // stw a3 @+0x18
+            lEvent.SetBodyState(leBodyState);                // stb @+0x1C, own tripwire
+            lEvent.SetCacheOptions(leCacheOptions);          // stb @+0x1D, own tripwire
+
+            CGS_ASSERT_STREAM_AT(mAddForCollisionQueue.GetLength() < mAddForCollisionQueue.GetMaxLength(),
+                       "SceneManager.mAddForCollisionQueue too small, increase value in SceneManagerConstants.h",
+                                                    KAC_SCENE_UPDATE_ARTIST_FILE, 1070);
+            mAddForCollisionQueue.AddEvent(lEvent);
+        }
 
         void RemoveEntity(EntityId lEntityId, bool lbRemoveVolumeInstances);
         void RemoveForCollision(VolumeInstanceId lVolumeInstanceId);
