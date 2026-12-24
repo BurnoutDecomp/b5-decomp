@@ -268,7 +268,7 @@ void AptAnimationTarget::ProcessInputs()
 extern AptValue* gpUndefinedValue;   // off_8324D814
 
 // ---------------------------------------------------------------------------
-// AptValueSet constructor @0x82AE1708: a zeroed slot table of nCapacity pointers.
+// AptValueSet constructor @0x82AE15F8 (AptValue*) / 0x82AE1708 (AptCIH*): a zeroed slot table of nCapacity pointers.
 // ---------------------------------------------------------------------------
 template <class T>
 AptValueSet<T>::AptValueSet(int nCapacity)

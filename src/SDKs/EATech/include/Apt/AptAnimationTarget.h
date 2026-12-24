@@ -44,6 +44,7 @@
 
 #include "types.hpp"
 
+#include "SDKs/EATech/include/Apt/AptCIH.h"             // IsMaskedFromInput walks the clip's parents
 #include "SDKs/EATech/include/Apt/AptDisplayList.h"     // mDisplayList (inline, +0x20)
 #include "SDKs/EATech/include/Apt/AptIntervalTimer.h"   // mpIntervalTimers element type
 #include "SDKs/EATech/include/Apt/Apt.h"                // AptTargetInitParams (the director's sizing block)
@@ -64,7 +65,7 @@ struct AptValueSet
     u16 mnCapacity;
     T* mppSlots;
 
-    // The constructor is ARTIST 0x82AE1708 (it keeps the low 16 bits of the capacity); the destructor
+    // The constructor is ARTIST 0x82AE15F8 (AptValue*) / 0x82AE1708 (AptCIH*) (it keeps the low 16 bits of the capacity); the destructor
     // 0x82AE1670 (AptValue*) / 0x82AE1780 (AptCIH*). Bodies in AptAnimationTarget.cpp.
     explicit AptValueSet(int nCapacity);
     ~AptValueSet();
