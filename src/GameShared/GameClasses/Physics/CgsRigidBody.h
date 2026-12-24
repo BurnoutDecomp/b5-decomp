@@ -28,6 +28,7 @@ namespace CgsPhysics
     {
     public:
         inline void                      Set( CgsSceneManager::EntityId lEntityId, u16 lu16UserIDA, u16 lu16UserIDB );   // DWARF h:54
+        inline void                      Set( u32 luOwner, u32 luEntityIndex, u32 luPartIndex, u16 lu16UserIDA, u16 lu16UserIDB );
         inline void                      Set( u64 lu64Id );                                                             // DWARF h:66
         inline void                      SetEntityId( CgsSceneManager::EntityId lEntityId );
         inline CgsSceneManager::EntityId GetEntityId() const;
@@ -59,6 +60,16 @@ namespace CgsPhysics
         SetEntityId( lEntityId );
         SetUserIDA( lu16UserIDA );
         SetUserIDB( lu16UserIDB );
+    }
+
+    // DWARF declares the owner / entity index / part index form; the bound check is EntityId::Set's (CgsEntityId.h:116, ARTIST
+    // 0x825DDB90..0x825DDC0C).
+    inline void
+    RigidBodyId::Set( u32 luOwner, u32 luEntityIndex, u32 luPartIndex, u16 lu16UserIDA, u16 lu16UserIDB )
+    {
+        CgsSceneManager::EntityId lEntityId;
+        lEntityId.Set( luOwner, luEntityIndex, luPartIndex );
+        Set( lEntityId, lu16UserIDA, lu16UserIDB );
     }
 
     inline void

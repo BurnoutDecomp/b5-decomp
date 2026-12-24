@@ -30,43 +30,33 @@ namespace Deformation
     void DeformationManager::OutputData(DeformationOutputInterfaceForEntityModules* lpOutputForEntityModules,
                                         DeformationOutputInterface* lpOutput)
     {
-        // First pass: for every live model slot, push its skinned-model record + locator record
-        // into the entity-module interface, and its locator record into the render-side output
-        // interface. ⭐ THE OLD "GROW DEFERRAL -- tables not homed" FLAG WAS STALE and is retired
-        // 2026-08-24: the destination tables sit at exact console offsets in
-        // SharedIO/BrnDeformationOutputInterface.h and the three count-bound asserts (:622 /
-        // :634 / :500 -- console header lines) live in the Add* inlines now. Asm sources per
-        // push (0x826256F8..0x82622600 span):
-        //   skinned: { *(model+26392) == mGlobalEntityId, model+4320 == &maVerletOffsets_Scratch[0] }
-        //   locator (both interfaces): { mGlobalEntityId, model+1152 == &mLocatorData }
-        for (s32 liModelIndex = mModelsAdded.GetFirstNonZeroBit();
-             liModelIndex != -1;
-             liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
+        // DWARF :1067, 0x82622664..0x826228E4: every slot is tested against mModelsAdded; the pool pointer is re-read
+        // for each push (0x826227B4 / 0x82622814 / 0x8262286C).
+        for (u32 liBodyIndex = 0; liBodyIndex < KU_MAX_DEFORMATION_MODELS; ++liBodyIndex)
         {
-            DeformableObject& lrModel = mpaModels[liModelIndex];
-
-            const CgsSceneManager::EntityId lEntityId = lrModel.GetGlobalEntityId();
-
-            lpOutputForEntityModules->AddSkinnedModel(lEntityId, lrModel.GetOffset_ScratchArray());
-            lpOutputForEntityModules->AddLocatorOutput(lEntityId, lrModel.GetLocatorData());
-            lpOutput->AddLocatorOutput(lEntityId, lrModel.GetLocatorData());
+            if (mModelsAdded.IsBitSet(liBodyIndex))
+            {
+                lpOutputForEntityModules->AddSkinnedModel(mpaModels[liBodyIndex].GetGlobalEntityId(),
+                                                          mpaModels[liBodyIndex].GetOffset_ScratchArray());
+                lpOutputForEntityModules->AddLocatorOutput(mpaModels[liBodyIndex].GetGlobalEntityId(),
+                                                           mpaModels[liBodyIndex].GetLocatorData());
+                lpOutput->AddLocatorOutput(mpaModels[liBodyIndex].GetGlobalEntityId(),
+                                           mpaModels[liBodyIndex].GetLocatorData());
+            }
         }
 
         // Emit the detached-PART render + current-position events for every live part.
         mDetachedPartManager.OutputEvents(lpOutputForEntityModules, lpOutput);
 
-        // Second pass: for every live model slot, re-seed its entity sphere size from the
-        // vehicle's half extent (the inline vmsum3fp/vrsqrtefp block at 0x82622A64..0x82622AC8
-        // -- previously a SILENT DROP behind a "folded into OutputWheelData" comment), then
-        // output its wheel data + update/output its joint states.
-        for (s32 liModelIndex = mModelsAdded.GetFirstNonZeroBit();
-             liModelIndex != -1;
-             liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
+        // DWARF :1088, 0x82622914..0x82622B0C.
+        for (u32 liBodyIndex = 0; liBodyIndex < KU_MAX_DEFORMATION_MODELS; ++liBodyIndex)
         {
-            mpaModels[liModelIndex].RefreshEntitySphereSizeFromVehicleExtent();
-            mpaModels[liModelIndex].OutputWheelData(liModelIndex, lpOutputForEntityModules,
-                                                    &mDetachedWheelManager);
-            mpaModels[liModelIndex].UpdateAndOutputJointStates(lpOutput, &mDetachedPartManager);
+            if (mModelsAdded.IsBitSet(liBodyIndex))
+            {
+                mpaModels[liBodyIndex].ResetEntitySphereSize();
+                mpaModels[liBodyIndex].OutputWheelData(liBodyIndex, lpOutputForEntityModules, &mDetachedWheelManager);
+                mpaModels[liBodyIndex].UpdateAndOutputJointStates(lpOutput, &mDetachedPartManager);
+            }
         }
 
         // Finally, output every live model's sensor state into the output interface.
@@ -87,6 +77,7 @@ namespace Deformation
     //      exit path including the no-live-models early-out).
     // The DeformationState members are private; the manager is its befriended owner-writer.
     // -----------------------------------------------------------------------------------
+
     void DeformationManager::OutputSensorState(DeformationOutputInterface* lpOutput)
     {
         mStateOutput.mxLiveSlots = mModelsAdded;

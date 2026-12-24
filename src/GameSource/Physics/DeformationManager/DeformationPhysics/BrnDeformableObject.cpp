@@ -4670,7 +4670,7 @@ namespace Deformation
     // ---------------------------------------------------------------------------------------------
     void DeformableObject::SetTransform(const Matrix44Affine* lpTransform)
     {
-        GetVehicleBody().SetTransform(*lpTransform);
+        mVehicleBody.GetVehiclePhysics()->SetTransform(*lpTransform);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -4682,8 +4682,7 @@ namespace Deformation
     // ---------------------------------------------------------------------------------------------
     VecFloat DeformableObject::GetWeightFactor()
     {
-        return VecFloat(__vspltw(mVehicleBody.GetVehiclePhysics()
-            ->mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.mV, 3));
+        return mVehicleBody.GetVehiclePhysics()->GetSolvePenetrationWeightFactor();
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -5939,26 +5938,6 @@ namespace Deformation
 
         // ++muNumEntries.
         lpOutEM->SetNumEntries(luEntry + 1u);
-    }
-
-    // ===========================================================================================
-    // RefreshEntitySphereSizeFromVehicleExtent  (console-INLINE slice of DeformationManager::
-    // OutputData @0x826225D8, pass-2 preamble 0x82622A64..0x82622AC8; landed 2026-08-24,
-    // deform-land wave -- this store was previously a SILENT DROP behind the "folded into
-    // OutputWheelData" comment, which OutputWheelData's body never actually carried.)
-    //
-    // The asm: load the attached vehicle's half-extent vector (vehicle + 1696 ==
-    // SimpleVehiclePhysics::mHalfExtent), compute its magnitude with the zero-guarded
-    // rsqrt-Newton idiom (vmsum3fp / vrsqrtefp / two refines / vsel 0), and merge ONLY the w
-    // lane into mLastLinearVelocityPlusEntityRadius (vrlimi128 v8, v0, 1, 0) -- i.e. the
-    // entity sphere-size seed is |halfExtent| and the xyz (last linear velocity) lanes are
-    // untouched.
-    // ===========================================================================================
-    void DeformableObject::RefreshEntitySphereSizeFromVehicleExtent()
-    {
-        const Vehicle::SimpleVehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
-        const f32 lfRadius = vpu::Magnitude(lpVehicle->GetHalfExtent());   // zero-guard folded (|0| == 0)
-        mLastLinearVelocityPlusEntityRadius.SetPlus(lfRadius);
     }
 
     // =================================================================================================

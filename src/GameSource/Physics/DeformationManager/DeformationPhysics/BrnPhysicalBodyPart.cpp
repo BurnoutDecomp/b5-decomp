@@ -157,8 +157,6 @@ namespace Deformation
     f32 kfPartMaxAngularVelocity  = 30.0f;         // RECOVERED 0x82F2A37C
     f32 kfPartMass                = 100.0f;        // RECOVERED 0x82F2A380 (NOT the 5.0)
     f32 kfPartInertiaMultiplier   = 1.2f;          // RECOVERED 0x82F2A384
-    f32 kfPartDynamicFriction     = 0.300000012f;  // RECOVERED 0x82F2A140
-    f32 kfPartStaticFriction      = 0.300000012f;  // RECOVERED 0x82F2A144
     // The two joint multipliers (K_LIMIT_STRESS_MULTIPLIER / K_COLLISION_STRESS_MULTIPLIER) are defined further down, after
     // KVF_MIN_COLLISION_MAGNITUDE: their dynamic initialisers come after it in ARTIST's table (0x82CD1978 / 0x82CD197C).
 

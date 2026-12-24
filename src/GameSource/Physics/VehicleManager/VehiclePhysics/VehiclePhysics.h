@@ -1723,6 +1723,11 @@ namespace Vehicle
         bool HasAir() const { return mbHasAir; }
         const BrnPlayerDriverControls* GetPreviousControls() const { return &mPreviousControls; }
         bool GetAllWheelsHaveTraction() const { return mbAllWheelsHaveTraction; }
+        // DWARF VehiclePhysics.h (GetSolvePenetrationWeightFactor), header-inline: DeformationManager::SolvePenetration 0x82621EDC.
+        VecFloat GetSolvePenetrationWeightFactor() const
+        {
+            return mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetW();
+        }
 
         // @+0x1370: the previous-frame physics transform, the "from" matrix of GetTransformDelta
         // (asm: `addi r11,r4,0x1370 ; lvx128` of the four rows, whose orthonormal 3x3 is inverted

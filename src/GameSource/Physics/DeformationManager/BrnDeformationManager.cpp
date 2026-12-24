@@ -42,48 +42,13 @@
 #include "GameShared/GameClasses/SceneManager/SharedIO/CgsPotentialContact.h"                    // PotentialContact (queue [12] events, walls leg 4)
 #include "rw/math/vpu/vector3_operation.h"                                                       // Negate (the `vxor` sign mask, walls leg 12)
 
+// DWARF BrnDeformationManager.cpp:32 (global scope), ARTIST 0x82F2A338 = -1; Construct is its only user.
+s32 giTrace = -1;
+
 namespace BrnPhysics
 {
 namespace Deformation
 {
-    // -----------------------------------------------------------------------------------
-    // DWARF BrnDeformationManager.h namespace-scope rodata (:57-58, :752), defined here once
-    // (the frozen header declares them extern). The friction pair is the detached-part
-    // dynamic/static friction; the padding is the swept-sphere project radius pad.
-    //
-    // ⭐⭐ THE FRICTION PAIR IS RECOVERED (2026-09-07, part-rest wave). The old banner said the
-    // X360 "loads them from a constant pool with no resolvable symbol" -- it does not. They are
-    // ordinary initialised .data, not the dyn-init VMX splats that defeated five earlier sweeps
-    // on the neighbouring 0x82FBxxxx statics, and they read straight out of the image:
-    //     0x82F2A140  kfPartDynamicFriction  raw 3E99999A  = 0.30000001192092896f
-    //     0x82F2A144  kfPartStaticFriction   raw 3E99999A  = 0.30000001192092896f
-    // The addresses come from DeformationDebugComponent::OnActivate @0x82623198, which is the
-    // only function in the whole image that names them:
-    //     0x82623BA0  addi r27, r11, kfPartStaticFriction@l      -> 0x82F2A144
-    //     0x82623BA4  raw 389BFFFC == addi r4, r27, -4           -> 0x82F2A140
-    // SECOND, INDEPENDENT ATTESTATION (required before trusting an image read): the DecFIGS PS3
-    // DWARF static-init dump carries the same bytes for the same two symbols --
-    // references/DecFIGS/dwarfdump/_compile/BrnMain.cpp:7742,7744 give [62,153,153,154] ==
-    // 0x3E99999A for both. Two builds, two mechanisms, identical bits.
-    // CALIBRATION CONTROL that the reader is on-address: the adjacent block reads
-    // kfNormalImpulseScale 0.05, kfFrictionImpulseScale 0.02, kfPartLinear/AngularDrag 0.005,
-    // kfPartMax{Linear,Angular}Velocity 30.0, kfPartMass 100.0, kfPartInertiaMultiplier 1.2 --
-    // the exact set PhysicalBodyPart::AddToSim @0x8260AD38 consumes by name -- while
-    // 0x82FB9E00 (the rotation gate, a known dyn-init splat) still reads 00000000, so the reader
-    // separates the two classes correctly.
-    //
-    // ⚠️ CONSOLE-DEAD, AND THAT IS FAITHFUL -- NOT A MISSING WIRE. An exhaustive search of all
-    // 30,084 X360 ARTIST function exports and all 35,902 DecFIGS PS3 exports for these two
-    // symbols returns exactly ONE function on each build, and it is the same one: the debug
-    // component's RegisterVariable/SetStep call. No shipped code path on either console reads
-    // them -- AddToSim sets a detached part's mass, drags, velocity caps and inertia multiplier
-    // and never a friction coefficient. So the fact that nothing in this tree consumes them is
-    // the console's own state; do not "connect" them to anything.
-    // -----------------------------------------------------------------------------------
-    // DWARF BrnDeformationManager.h:57/58: plain float32_t (ARTIST writable .data).
-    f32            KF_PART_DYNAMIC_FRICTION         = 0.30000001f;                // RECOVERED 0x82F2A140 (3E99999A)
-    f32            KF_PART_STATIC_FRICTION          = 0.30000001f;                // RECOVERED 0x82F2A144 (3E99999A)
-
     // The packed-entity-id owner tags this TU's asserts test against (BrnWorld::E_ENTITYTYPE_*;
     // the enum is not in-tree -- the high byte values are the asm-attested constants, matching
     // BrnPhysicalBodyPartPool.cpp / BrnPhysicalTrafficManager.cpp). FLAG: enum un-homed.
@@ -104,34 +69,13 @@ namespace Deformation
     // under `cl /c`; resolved at link when the owning TU lands). NONE of these are fabricated
     // behaviour -- each stands in for a single inlined X360 operation:
     //
-    //   * DeformationDebugComponent_{Construct,Register,Destruct} -- the manager touches the
-    //     FILE-SCOPE STATIC DeformationDebugComponent (frozen-header `static mDebugComponent`):
-    //     Construct constructs it with `this`; Prepare registers it with the debug menu; Destruct
-    //     asserts its manager back-pointer is wired, clears it, and destructs the base collision
-    //     generator it derives from. The component's full home (BrnDeformationDebugComponent.h) is
-    //     forward-declared in the frozen header.
     //   * AllocateDeformableModelPool -- Prepare's typed pool allocation through the rw allocator
     //     (X360 builds a 28*sizeof(DeformableObject) descriptor + calls the allocator; the call
     //     returns the pool base). The descriptor build + allocator vtable call are cross-TU.
-    //   * ResolveDeformationSpec -- ProcessAdd's resource-handle -> StreamedDeformationSpec*
-    //     resolution (X360 CreateFromHandle + the resource-resolve thunk sub_825E5210). The
-    //     resource-ptr machinery (CgsResource::BaseResourcePtr) is cross-TU.
     // ===================================================================================
-    void DeformationDebugComponent_Construct(DeformationDebugComponent* lpComponent,
-                                             DeformationManager* lpManager);   // X360: DeformationDebugComponent::Construct(&static, this)
     // (Prepare registers the static component with DebugComponent::Register directly and builds its model-pool
     // descriptor in place, on DWARF's locals: the former DeformationDebugComponent_Register /
     // AllocateDeformableModelPool stand-ins are retired.)
-
-    // ResolveDeformationSpec -- ONE dereference of the widened handle's leading pointer:
-    // DeformableObject::Prepare @0x826421C0 `lwz r27,0(evt) ; lwz r27,0(r27)` and the validate
-    // drain @0x825DB14C..164 both read *(mModelHandle.mpResourceMemory) as the fixed-up spec.
-    // The same *reinterpret_cast<T* const*>(mpResourceMemory) shape every CgsResourcePtr_* TU
-    // uses (e.g. CgsResourcePtr_BrnVehicle_GraphicsSpec.cpp).
-    StreamedDeformationSpec* ResolveDeformationSpec(ResourceHandle lModelHandle)
-    {
-        return *reinterpret_cast<StreamedDeformationSpec* const*>(lModelHandle.mpResourceMemory);
-    }
 
     // ConstructUpdate/IK/PostPhysics PerformanceMonitors are the static DeformableObject members DWARF
     // declares (ARTIST's Construct calls them with NO object): BrnDeformableObject.h declares them static
@@ -226,6 +170,7 @@ namespace Deformation
         // reachable by name" -- both members are named; the wheel manager's Prepare result is ignored
         // by the console.) Prepare does NOT touch miPlayerModelIndex (seeded to -1 once, in Construct).
         mModelsAdded.UnSetAll();
+        mModelsAdded.Prepare();
         mDetachedWheelManager.Prepare();
         mStateOutput.mxLiveSlots.UnSetAll();
         miLastBodyToHaveIKUpdate = 0;
@@ -296,166 +241,74 @@ namespace Deformation
             const DeformationInputInterface* lpInputInterface,
             CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        const CgsModule::EventQueue<AddDeformationModelEvent, 20>& lrQueue =
-            lpInputInterface->GetAddDeformationModelQueue();
+        // DWARF locals :242..:245.
+        AddDeformationModelEvent lEvent;
+        const DeformationInputInterface::AddDeformationModelEventQueue* lpAddEvents =
+            lpInputInterface->GetAddDeformationModelEventQueue();
+        s32 i;
+        s32 lModelIndex;
 
-        const s32 liNumEvents = lrQueue.GetLength();
-        for (s32 liI = 0; liI < liNumEvents; ++liI)
+        for (i = 0; i < lpAddEvents->GetLength(); ++i)
         {
-            const AddDeformationModelEvent& lrEvent = lrQueue.GetEvent(liI);
+            lEvent = lpAddEvents->GetEvent(i);
 
-            // Already simulating this entity? Skip (re-add is a no-op).
-            // ⭐ THE ID IS THE HANDLING BODY'S (LOCAL PHYSICS) ENTITY WORD, NOT mGlobalEntityId
-            // (traffic wave 3 round 3). FindModelIndexByEntityID indexes ma8TrafficToModelIndex,
-            // which is keyed by the PHYSICAL slot (0..19) -- feeding it the global traffic index
-            // (64 on the first promoted car) tripped its `lu16TrafficIndex <
-            // ku8TotalMaxNumPhysicalTraffic` bound 24x in one boot. X360 @0x82644934..0x826449D8:
-            //     ld    r9, 8(r11)     ; event+0x08 == mHandlingBodyID (the 8-byte RigidBodyId)
-            //     srdi  r9, r9, 32     ; RigidBodyId::GetEntityId() -- the HIGH dword
-            //     clrlwi r26, r9, 0
-            //     mr    r4, r26
-            //     bl    DeformationManager::FindModelIndexByEntityID
-            // mGlobalEntityId (event+0x10) is read later, for the owner assert and the
-            // ma8GlobalTrafficToModelIndex mapping -- the two ids are NOT interchangeable.
-            const CgsSceneManager::EntityId lHandlingEntityId =
-                static_cast<u32>(lrEvent.mHandlingBodyID.GetEntityId());
-            const s32 liExisting = FindModelIndexByEntityID(lHandlingEntityId);
-            if (liExisting != -1)
-                continue;
-
-            // Claim the first free model slot.
-            const s32 liModelIndex = mModelsAdded.GetFirstZeroBit();
-            CGS_ASSERT_STREAM_AT(liModelIndex != static_cast<s32>(CgsContainers::BitArray<28u>::KI_INVALID_BITINDEX),
-                "Ran out of slots to add deformation model", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 264);
-
-            // Resolve the streamed deformation spec from the event's resource handle and re-express
-            // it in the event's centre-of-mass frame (the X360 resolves + transforms unconditionally
-            // -- the handle always resolves for a queued add). FLAG: the resource-ptr resolution
-            // (CreateFromHandle -> StreamedDeformationSpec*) is declare-only cross-TU surface; the
-            // COM transform is the homed StreamedDeformationSpec call.
-            //
-            // ⭐⭐⭐ THE ARGUMENT IS NEGATED, AND THAT IS THE WHOLE POINT OF THIS CALL SITE
-            // (walls leg 12, 2026-08-16 -- this line was missing its `vxor` for eleven legs).
-            // X360 @0x82644AF0..0x82644B04, immediately before the `bl`:
-            //     vspltisw v0, -1  ;  vslw v0, v0, v0      -> 0x80000000 in every lane
-            //     lvx128   v13, r0, r11                    -> r11 == &(event copy + 0x20) == mCOMOffset
-            //     vxor     v1, v13, v0                     -> v1 = -mCOMOffset      <-- THE SIGN
-            //     bl       StreamedDeformationSpec::TransformToNewCOMSpace
-            // PS3 @0x76ADE4..0x76AE00 emits the identical five instructions
-            // (`vspltisw v2,-1 / lvx v0,r1,0xC0 / vslw v2,v2,v2 / vxor v2,v2,v0 / bl`), so the
-            // negation is double-witnessed and is not a one-build peculiarity.
-            //
-            // WHY IT MUST BE NEGATED -- TransformToNewCOMSpace itself proves it. That function moves
-            // every geometry point by `+= (new - old)` but pulls `mMeshOffset` by `-= (new - old)`
-            // (X360 0x825E31C0 vs 0x825E31E0; PS3 0x6C9920 vs 0x6C9A14). A frame change can only
-            // move one of those two ways, so the two are consistent ONLY if the incoming value is
-            // already the negated centre of mass. Two independent consumers agree:
-            //   * DeformableObject::GetBoundingBox @0x825E8620 places the handling-body box (which is
-            //     centred on the MODEL origin) at `transform.pos + *(spec+1632)`, and transform.pos
-            //     IS the COM -- so the stored mCurrentCOMOffset has to be -COM to name the model
-            //     origin;
-            //   * SimpleVehiclePhysics::SetAttributes @0x82602828 rebases the WHEELS by
-            //     `position - mCOMOffset`, and mCOMOffset is literally built as the mean of those
-            //     same wheel positions (ProcessCreateEvents @0x82616D2C..), so the wheels land in a
-            //     zero-mean COM frame. The sensors must land in the SAME frame or the two halves of
-            //     the car end up 2*COM apart -- which is exactly the 0.807 m split walls leg 11
-            //     measured, and the 0.764 m hover it produced.
-            // ⛔ The two OTHER callers (VehicleManager::ProcessCreateEvents @0x82616D00,
-            // PhysicalTrafficManager::PreparePhysicsForNewTrafficVehicle @0x82644204) pass their
-            // value UNNEGATED -- checked, no vxor at either -- but they call it with the *authored*
-            // COM tweak BEFORE the four-wheel mean is folded in, which is a different (and, for the
-            // shipped starter car, zero) quantity. Both are reproduced as the consoles have them.
-            StreamedDeformationSpec* lpSpec = ResolveDeformationSpec(lrEvent.mModelHandle);
-            lpSpec->TransformToNewCOMSpace(rw::math::vpu::Negate(lrEvent.mCOMOffset));
-
-            // CgsBitArray.h:222 bounds tripwire (the X360 SetBit path streams
-            // "Index: " << liModelIndex << ", Number of bits: " << 28 into the message buffer
-            // before FireAssert). Reduced to the static streamed wording.
-
-            // Mark the slot live, bump the live count, record the owning global entity id.
-            mModelsAdded.SetBit(static_cast<u32>(liModelIndex));
-            ++miNumUsedModels;
-            maGlobalEntityIDs[liModelIndex] = lrEvent.mGlobalEntityId;
-
-            // The handling body must be a race car or a traffic vehicle.
-            const u32 luHandlingOwner = lrEvent.mHandlingBodyID.GetEntityIDOwner();
-            CGS_ASSERT_AT(luHandlingOwner == KU_ENTITYTYPE_RACECAR || luHandlingOwner == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-                       "lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                       "lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 278);
-
-            CGS_ASSERT_AT(liModelIndex >= 0,
-                       "lModelIndex >= 0 && lModelIndex < static_cast<int32_t>( KU_MAX_DEFORMATION_MODELS )", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 280);
-
-            // Map the per-class index -> this model slot. Race cars use the handling-body index
-            // (the global id is asserted to be a race car); traffic vehicles use BOTH the physics
-            // index (handling id) and the global-traffic index (global id).
-            if (luHandlingOwner == KU_ENTITYTYPE_RACECAR)
+            // The lookup key is the handling body's (physics) entity id, 0x82644938..0x826449D8; mGlobalEntityId is
+            // the scene's. An entity that already has a model is skipped.
+            CgsSceneManager::EntityId lHandlingBodyEntityId = lEvent.mHandlingBodyID.GetEntityId();   // :253
+            if (FindModelIndexByEntityID(lHandlingBodyEntityId) == -1)
             {
-                const u32 lu16RaceCarIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
-                CGS_ASSERT_AT(lu16RaceCarIndex < static_cast<u32>(KI_MAX_NUM_RACE_CARS),
-                           "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 287);
-                ma8RaceCarToModelIndex[lu16RaceCarIndex] = static_cast<s8>(liModelIndex);
-            }
-            else
-            {
-                const u32 luGlobalOwner = static_cast<u32>(lrEvent.mGlobalEntityId) >> 24;
-                CGS_ASSERT_AT(luGlobalOwner == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-                           "lEvent.mGlobalEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 293);
+                lModelIndex = mModelsAdded.GetFirstZeroBit();
+                CGS_ASSERT_STREAM_AT(lModelIndex >= 0,
+                    "Ran out of slots to add deformation model", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 264);
 
-                const u32 lu16TrafficPhysicsIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
-                const u32 lu16TrafficGlobalIndex  = (static_cast<u32>(lrEvent.mGlobalEntityId) >> 10) & 0x3FFFu;
-                CGS_ASSERT_AT(lu16TrafficPhysicsIndex < static_cast<u32>(KI_MAX_NUM_PHYSICAL_TRAFFIC),
-                           "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 298);
-                CGS_ASSERT_AT(lu16TrafficGlobalIndex < static_cast<u32>(KI_MAX_TOTAL_TRAFFIC),
-                           "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 299);
-                ma8TrafficToModelIndex[lu16TrafficPhysicsIndex]      = static_cast<s8>(liModelIndex);
-                ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex] = static_cast<s8>(liModelIndex);
-            }
+                // The spec moves to the event's centre-of-mass frame; the offset is negated (vxor 0x82644B00).
+                CgsResource::ResourcePtr<StreamedDeformationSpec> lResPtr(lEvent.mModelHandle);   // :267
+                StreamedDeformationSpec* lpSpec = lResPtr.GetMemoryResource();                    // :268
+                lpSpec->TransformToNewCOMSpace(-lEvent.mCOMOffset);
 
-            // Bring the model up: bind its spec, ids, transforms + seed velocities, register it
-            // with the sim (mRandom passes as the last arg -- it lives at the manager's head).
-            mpaModels[liModelIndex].Prepare(lpSimInput, static_cast<u16>(liModelIndex), lrEvent,
-                                            lpSceneInterface, &mDetachedPartManager,
-                                            &mDetachedWheelManager, mRandom);
+                mModelsAdded.SetBit(lModelIndex);
+                ++miNumUsedModels;
+                maGlobalEntityIDs[lModelIndex] = lEvent.mGlobalEntityId;
 
-            // ⭐ THE LOOP-INVARIANT ROW ZERO (crash parity G24-D2, 2026-09-23). Unconditionally after
-            // Prepare (its result is ignored), both consoles zero ONE 16-byte row:
-            //     0x82644DB8 mulli r11,r31(model),0x700 ; 0x82644DBC vspltisw v0,0 ; add this ;
-            //     addi 0x60 ; 0x82644DC4..D4 an EMPTY `li r10,0x14` countdown ; 0x82644DDC stvx128 v0
-            //     == this + 0x60 + 0x700*model == mStateOutput(+0x30) + 0x6B0*model + 0x50*model + 0x30
-            // i.e. maCarStates[model].maSensors[model].mDisplacementDelta. PS3 0x76AF48..0x76AF74 is the
-            // same address, empty `bdnz 20` loop and stvx; the DWARF scopes an `int32_t liSensor` here
-            // (BrnDeformationManager.cpp:315) -- a 20-sensor clear loop whose store indexes the MODEL,
-            // so both compilers hoisted it. The empty count loop is not reproduced. Past sensor 19 the
-            // row runs off the record, and the host spells each landing BY NAME (DeformationState is
-            // pointer-free, so the console arithmetic is the host's too; the detached-part pool is not,
-            // so slot 27 is reached through accessors, never an offset):
-            //   model 0..19  -> maCarStates[m].maSensors[m] + 0x30         (mDisplacementDelta)
-            //   model 20     -> maCarStates[20] + 0x670                     (maWheelTagPoints[1])
-            //   model 21..26 -> maCarStates[m+1].maSensors[m-21] + 0x10     (mWorldScalarVector)
-            //   model 27     -> mStateOutput end + ... == DetachedPartManager+0x170 (this+0xBD60 -
-            //                   0xBBF0) == pool slot 0's mLocalGraphicsPositionPlusJointVelocity,
-            //                   whether or not slot 0 is in use (no GetPart tripwires on console).
-            // Only the model-27 arm is observable: OutputState rewrites the CarState rows before any
-            // reader, while the part row carries a live part's render offset and hinge velocity.
-            const Vector3 lZeroRow(__vspltisw(0));
-            const s32 liSensorsPerCar = static_cast<s32>(CarState::KU_MAX_SENSORS);   // 20
-            if (liModelIndex < liSensorsPerCar)
-            {
-                mStateOutput.maCarStates[liModelIndex].maSensors[liModelIndex].mDisplacementDelta = lZeroRow;
-            }
-            else if (liModelIndex == liSensorsPerCar)
-            {
-                mStateOutput.maCarStates[liModelIndex].maWheelTagPoints[1] = lZeroRow;
-            }
-            else if (liModelIndex < static_cast<s32>(KU_MAX_DEFORMATION_MODELS) - 1)
-            {
-                mStateOutput.maCarStates[liModelIndex + 1].maSensors[liModelIndex - (liSensorsPerCar + 1)].mWorldScalarVector = lZeroRow;
-            }
-            else
-            {
-                const Vector3Plus lZeroPosition(__vspltisw(0));
-                mDetachedPartManager.GetPartPool().GetPartSlot(0).SetLocalGraphicsPositionPlusJointVelocity(lZeroPosition);
+                CGS_ASSERT_AT(lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
+                              lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                           "lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
+                           "lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 278);
+                CGS_ASSERT_AT(lModelIndex >= 0 && lModelIndex < static_cast<s32>( KU_MAX_DEFORMATION_MODELS ),
+                           "lModelIndex >= 0 && lModelIndex < static_cast<int32_t>( KU_MAX_DEFORMATION_MODELS )", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 280);
+
+                if (lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+                {
+                    const u16 lu16RaceCarIndex = lHandlingBodyEntityId.GetEntityIndex();   // :285
+                    CGS_ASSERT_AT(lu16RaceCarIndex < KI_MAX_NUM_RACE_CARS,
+                               "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 287);
+                    ma8RaceCarToModelIndex[lu16RaceCarIndex] = static_cast<s8>(lModelIndex);
+                }
+                else
+                {
+                    CGS_ASSERT_AT(lEvent.mGlobalEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                               "lEvent.mGlobalEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 293);
+
+                    const u16 lu16TrafficPhysicsIndex = lHandlingBodyEntityId.GetEntityIndex();     // :295
+                    const u16 lu16TrafficGlobalIndex  = lEvent.mGlobalEntityId.GetEntityIndex();    // :296
+                    CGS_ASSERT_AT(lu16TrafficPhysicsIndex < KI_MAX_NUM_PHYSICAL_TRAFFIC,
+                               "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 298);
+                    CGS_ASSERT_AT(lu16TrafficGlobalIndex < KI_MAX_TOTAL_TRAFFIC,
+                               "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 299);
+                    ma8TrafficToModelIndex[lu16TrafficPhysicsIndex]      = static_cast<s8>(lModelIndex);
+                    ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex] = static_cast<s8>(lModelIndex);
+                }
+
+                mpaModels[lModelIndex].Prepare(lpSimInput, static_cast<u16>(lModelIndex), lEvent, lpSceneInterface,
+                                               &mDetachedPartManager, &mDetachedWheelManager, mRandom);
+
+                // The original indexes the sensor by the model: both consoles store one row, this + 0x60 + 0x700 * lModelIndex
+                // (0x82644DB8..0x82644DDC, PS3 0x76AF48..0x76AF74), beside a 20-count loop that uses nothing. Past model 19
+                // the row falls in the next records, as on the console.
+                for (s32 liSensor = 0; liSensor < static_cast<s32>(CarState::KU_MAX_SENSORS); ++liSensor)   // :315
+                {
+                    mStateOutput.maCarStates[lModelIndex].maSensors[lModelIndex].mDisplacementDelta = rw::math::vpu::GetVector3_Zero();
+                }
             }
         }
     }
@@ -730,97 +583,85 @@ namespace Deformation
 
     void DeformationManager::Update(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                                     CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpSimOutput,
-                                    const PhysicsModuleIO::InputBuffer* lpInputBuffer,
-                                    PhysicsModuleIO::OutputBuffer* lpOutputBuffer,
-                                    PhysicsModuleIO::PotentialContactInterface* lpContacts,
+                                    const PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
+                                    PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer,
+                                    PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface,
                                     VecFloat lvfTimeStep, s32 leGameMode)
     {
         CgsDev::PerfMonCpu::StartMonitor(miTotalDeformationPerfMon);
         CgsDev::PerfMonCpu::StartMonitor(miUpdatePerfMon);
 
-        // ---- (1) clear the per-frame deformed latch on every live model -------------------------
-        for ( s32 liModel = mModelsAdded.GetFirstNonZeroBit(); liModel != -1;
-              liModel = mModelsAdded.GetNextNonZeroBit(liModel) )
+        // DWARF :712..:714. The models whose Update asked for an IK solve.
+        CgsContainers::BitArray<28u> lUpdateIKNeeded;
+        s32 liNumModelsRequiringIKUpdate = 0;
+        s32 liBodyIndex;
+
+        for (liBodyIndex = mModelsAdded.GetFirstNonZeroBit(); liBodyIndex != -1;
+             liBodyIndex = mModelsAdded.GetNextNonZeroBit(liBodyIndex))
         {
-            mpaModels[liModel].ClearHasDeformedThisFrame();   // model+26408 = 0
+            mpaModels[liBodyIndex].ClearHasDeformedThisFrame();
         }
 
-        // ---- (2) per-model Update; collect who deformed -----------------------------------------
-        s32 liNumUpdated = 0;
-        CgsContainers::BitArray<28u> lUpdatedModels;
-        lUpdatedModels.UnSetAll();
-
+        lUpdateIKNeeded.UnSetAll();
         CgsDev::PerfMonCpu::StartMonitor(miUpdateModelsPerfMon);
-        for ( s32 liModel = mModelsAdded.GetFirstNonZeroBit(); liModel != -1;
-              liModel = mModelsAdded.GetNextNonZeroBit(liModel) )
+        for (liBodyIndex = mModelsAdded.GetFirstNonZeroBit(); liBodyIndex != -1;
+             liBodyIndex = mModelsAdded.GetNextNonZeroBit(liBodyIndex))
         {
-            if ( mpaModels[liModel].Update(lpSimInput, lpSimOutput, lpInputBuffer, lpOutputBuffer,
-                                           lvfTimeStep, &mDetachedPartManager, &mDetachedWheelManager,
-                                           lpContacts, mRandom, leGameMode) )
+            if (mpaModels[liBodyIndex].Update(lpSimInput, lpSimOutput, lpPhysicsModuleInputBuffer, lpPhysicsModuleOutputBuffer,
+                                              lvfTimeStep, &mDetachedPartManager, &mDetachedWheelManager,
+                                              lpPotentialContactsInterface, mRandom, leGameMode))
             {
-                lUpdatedModels.SetBit(static_cast<u32>(liModel));   // ("Index: %d, Number of bits: 28" bound assert inside)
-                ++liNumUpdated;
+                lUpdateIKNeeded.SetBit(liBodyIndex);
+                ++liNumModelsRequiringIKUpdate;
             }
         }
         CgsDev::PerfMonCpu::StopMonitor(miUpdateModelsPerfMon);
 
-        // ---- (3) the player model IK's every updated frame --------------------------------------
+        // The player's model is solved every frame it needs it. The first value is overwritten when the debug switch is
+        // compiled in; its bounds check is still there (0x8264A2A8..0x8264A3CC, then the full test 0x8264A3D4..0x8264A568).
         CgsDev::PerfMonCpu::StartMonitor(miUpdateIkAndDetachingPerfMon);
-        if ( miPlayerModelIndex != -1 )
+        bool lbUpdatePlayerIK = miPlayerModelIndex != -1 && lUpdateIKNeeded.IsBitSet(miPlayerModelIndex);   // :753
+        lbUpdatePlayerIK = miPlayerModelIndex != -1 && (lUpdateIKNeeded.IsBitSet(miPlayerModelIndex) || kbAllowDeformationDebug);
+        if (lbUpdatePlayerIK)
         {
-            if ( lUpdatedModels.IsBitSet(static_cast<u32>(miPlayerModelIndex))
-                 || kbAllowDeformationDebug )
-            {
-                mpaModels[miPlayerModelIndex].UpdateIKAndLocators(
-                    lpSimInput, lpOutputBuffer, lvfTimeStep,
-                    &mDetachedPartManager, &mDetachedWheelManager, &mRandom);
-                lUpdatedModels.UnSetBit(static_cast<u32>(miPlayerModelIndex));
-                --liNumUpdated;
-            }
+            mpaModels[miPlayerModelIndex].UpdateIKAndLocators(lpSimInput, lpPhysicsModuleOutputBuffer, lvfTimeStep,
+                                                              &mDetachedPartManager, &mDetachedWheelManager, &mRandom);
+            lUpdateIKNeeded.UnSetBit(miPlayerModelIndex);
+            --liNumModelsRequiringIKUpdate;
         }
 
-        // ---- (4) round-robin the IK budget over the remaining updated models --------------------
-        s32 liNumToUpdate = liNumUpdated;
-        if ( liNumToUpdate > KI_MAX_NUM_OF_IK_AND_LOCATOR_UPDATES )
+        // The others take turns, KI_MAX_NUM_OF_IK_AND_LOCATOR_UPDATES a frame.
+        s32 liNumBodiesToUpdateIK = rw::math::vpu::Min(liNumModelsRequiringIKUpdate, KI_MAX_NUM_OF_IK_AND_LOCATOR_UPDATES);   // :776
+        for (s32 liUpdatedBodies = 0; liUpdatedBodies < liNumBodiesToUpdateIK; ++liUpdatedBodies)   // :778
         {
-            liNumToUpdate = KI_MAX_NUM_OF_IK_AND_LOCATOR_UPDATES;
-        }
-        for ( s32 li = 0; li < liNumToUpdate; ++li )
-        {
-            miLastBodyToHaveIKUpdate = lUpdatedModels.GetNextNonZeroBit(miLastBodyToHaveIKUpdate);
-            if ( miLastBodyToHaveIKUpdate == -1 )
+            miLastBodyToHaveIKUpdate = lUpdateIKNeeded.GetNextNonZeroBit(miLastBodyToHaveIKUpdate);
+            if (miLastBodyToHaveIKUpdate == -1)
             {
-                miLastBodyToHaveIKUpdate = lUpdatedModels.GetFirstNonZeroBit();   // wrap
+                miLastBodyToHaveIKUpdate = lUpdateIKNeeded.GetFirstNonZeroBit();
             }
             CGS_ASSERT_AT(miLastBodyToHaveIKUpdate != -1,
-                       "miLastBodyToHaveIKUpdate != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 788);                         // :788
+                       "miLastBodyToHaveIKUpdate != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 788);
             CGS_ASSERT_AT(miLastBodyToHaveIKUpdate != miPlayerModelIndex,
-                       "miLastBodyToHaveIKUpdate != miPlayerModelIndex", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 789);         // :789
-            if ( miLastBodyToHaveIKUpdate == -1 )
-            {
-                break;   // host guard behind the fire-and-continue tripwire (empty set)
-            }
-            mpaModels[miLastBodyToHaveIKUpdate].UpdateIKAndLocators(
-                lpSimInput, lpOutputBuffer, lvfTimeStep,
-                &mDetachedPartManager, &mDetachedWheelManager, &mRandom);
+                       "miLastBodyToHaveIKUpdate != miPlayerModelIndex", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 789);
+
+            mpaModels[miLastBodyToHaveIKUpdate].UpdateIKAndLocators(lpSimInput, lpPhysicsModuleOutputBuffer, lvfTimeStep,
+                                                                    &mDetachedPartManager, &mDetachedWheelManager, &mRandom);
         }
         CgsDev::PerfMonCpu::StopMonitor(miUpdateIkAndDetachingPerfMon);
 
-        // ---- (5) the detached-part RW step (X360 inlines DetachedPartManager::Update) -----------
         CgsDev::PerfMonCpu::StartMonitor(miUpdateDetachedPartsPerfMon);
         mDetachedPartManager.Update(lpSimInput, lvfTimeStep);
         CgsDev::PerfMonCpu::StopMonitor(miUpdateDetachedPartsPerfMon);
 
-        // ---- (6) the used-model count tripwire (:817) -------------------------------------------
-        s32 liNumModels = 0;
-        for ( u32 lu = 0; lu < 28u; ++lu )
+        s32 liNumModels = 0;   // :808
+        for (liBodyIndex = 0; liBodyIndex < static_cast<s32>(KU_MAX_DEFORMATION_MODELS); ++liBodyIndex)
         {
-            if ( mModelsAdded.IsBitSet(lu) )
+            if (mModelsAdded.IsBitSet(liBodyIndex))
             {
                 ++liNumModels;
             }
         }
-        CGS_ASSERT_AT(miNumUsedModels == liNumModels, "miNumUsedModels == liNumModels", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 817);   // :817
+        CGS_ASSERT_AT(miNumUsedModels == liNumModels, "miNumUsedModels == liNumModels", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 817);
 
         CgsDev::PerfMonCpu::StopMonitor(miUpdatePerfMon);
         CgsDev::PerfMonCpu::StopMonitor(miTotalDeformationPerfMon);
@@ -898,41 +739,36 @@ namespace Deformation
     // Queue [12] is EMPTY offline (no articulated traffic on the junkyard path) -- a live,
     // empty walk.
     // =============================================================================================
-    void DeformationManager::AddArticulatedJointContacts(PenetrationSolver* lpSolver,
-                                                         const PhysicsModuleIO::PotentialContactInterface* lpContacts)
+    void DeformationManager::AddArticulatedJointContacts(PenetrationSolver* lpPenetrationSolver,
+                                                         const PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface)
     {
-        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue& lrQueue =
-            lpContacts->GetArticulatedJointQueue();   // maCustomEventQueues[12]
+        // DWARF :1017 / :1020. The length is re-read each time round (0x825DB400).
+        s32 liEvent;
+        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpArticulatedJointContacts =
+            &lpPotentialContactsInterface->GetArticulatedJointQueue();
 
-        const s32 liNumEvents = lrQueue.GetLength();
-        for ( s32 li = 0; li < liNumEvents; ++li )
+        for (liEvent = 0; liEvent < lpArticulatedJointContacts->GetLength(); ++liEvent)
         {
-            const CgsSceneManager::SceneManagerIO::PotentialContact& lrEvent = lrQueue.GetEvent(li);
+            const CgsSceneManager::SceneManagerIO::PotentialContact& lContact = lpArticulatedJointContacts->GetEvent(liEvent);   // :1026
+            CgsSceneManager::EntityId lCabEntityId = lContact.muVolumeInstanceIdA.GetEntityId();       // :1030
+            CgsSceneManager::EntityId lTrailerEntityId = lContact.muVolumeInstanceIdB.GetEntityId();   // :1031
+            CGS_ASSERT_AT(lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                       "lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1033);
+            CGS_ASSERT_AT(lTrailerEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                       "lTrailerEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1034);
 
-            const u32 luCabWord     = static_cast<u32>(lrEvent.muVolumeInstanceIdA.muId >> 32);
-            const u32 luTrailerWord = static_cast<u32>(lrEvent.muVolumeInstanceIdB.muId >> 32);
+            s32 liCabModelIndex = FindModelIndexByEntityID(lCabEntityId);           // :1036
+            s32 liTrailerModelIndex = FindModelIndexByEntityID(lTrailerEntityId);   // :1037
+            // The second message names the cab as well, and prints the cab's id (0x825DB368 / 0x825DB38C).
+            CGS_ASSERT_STREAM_AT(liCabModelIndex != -1,
+                                 "Failed to find deformation model for cab " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lCabEntityId) << "\n",
+                                 CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1039);
+            CGS_ASSERT_STREAM_AT(liTrailerModelIndex != -1,
+                                 "Failed to find deformation model for cab " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lCabEntityId) << "\n",
+                                 CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1040);
 
-            CGS_ASSERT_AT((luCabWord >> 24) == 2u,
-                       "lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1033);      // :1033
-            CGS_ASSERT_AT((luTrailerWord >> 24) == 2u,
-                       "lTrailerEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1034);  // :1034
-
-            const CgsSceneManager::EntityId lCabEntity = luCabWord;
-            const CgsSceneManager::EntityId lTrailerEntity = luTrailerWord;
-            const s32 liCabModel     = FindModelIndexByEntityID(lCabEntity);
-            const s32 liTrailerModel = FindModelIndexByEntityID(lTrailerEntity);
-
-            // :1039/:1040 -- the console STREAMS the failure and adds the contact anyway
-            // (fire-and-continue asserts). Reproduced: tripwire, then add.
-            CGS_ASSERT_AT(liCabModel != -1,     "Failed to find deformation model for cab ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1039);   // :1039
-            CGS_ASSERT_AT(liTrailerModel != -1, "Failed to find deformation model for cab ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1040);   // :1040
-
-            const Vector3 lvPointOnA(lrEvent.mPointOnA.mV);
-            const Vector3 lvPointOnB(lrEvent.mPointOnB.mV);
-            const Vector3 lvNormal(lrEvent.mNormal.mV);
-
-            lpSolver->AddVehicleContact(lvPointOnA, lvPointOnB, lvNormal,
-                                        liCabModel, liTrailerModel);
+            lpPenetrationSolver->AddVehicleContact(lContact.mPointOnA, lContact.mPointOnB, lContact.mNormal,
+                                                   liCabModelIndex, liTrailerModelIndex);
         }
     }
 
@@ -1047,9 +883,7 @@ namespace Deformation
 // re-derived. Same precedent as RaceCarPhysics_Construct.cpp / TrafficPhysics_Construct.cpp /
 // BrnVehicleManager_Construct.cpp. PhysicsModule::Construct calls it every boot.
 //
-// Six of the symbols Construct needs are defined in BrnDeformationConstructShims.cpp:
-//     DetachedPartManager::Construct
-//     DeformationDebugComponent_Construct
+// Four of the symbols Construct needs are defined in BrnDeformationConstructShims.cpp:
 //     DeformableObject_ConstructUpdatePerformanceMonitors
 //     DeformableObject_ConstructUpdateIKAndLocatorsPerformanceMonitors
 //     DeformableObject_ConstructPostPhysicsPerformanceMonitors
@@ -1068,11 +902,6 @@ namespace Deformation
 
 
 
-    // DECLARE-ONLY cross-TU surface this body calls (same stand-ins as BrnDeformationManager.cpp
-    // declares; see the banner there). Bodied by BrnDeformationConstructShims.cpp.
-    void DeformationDebugComponent_Construct(DeformationDebugComponent* lpComponent,
-                                             DeformationManager* lpManager);
-
     // -----------------------------------------------------------------------------------
     // Construct  @0x82621510   [EXECUTED in goal trace]
     //
@@ -1084,54 +913,36 @@ namespace Deformation
     // -----------------------------------------------------------------------------------
     void DeformationManager::Construct()
     {
-        // The static debug component (constructed at the fixed address off_82F2A440, passed
-        // `this`). Modelled via the file-scope-static mDebugComponent member.
-        DeformationDebugComponent_Construct(&mDebugComponent, this);
+        mDebugComponent.Construct(this);
 
-        // The embedded detached-PART pool: 50 PhysicalBodyPart slots (the X360 inlines the pool
-        // construct loop -- 50 iterations, 496-byte stride, then the pool count/ptr init).
+        mModelsAdded.Construct();
         mDetachedPartManager.Construct();
-
-        // The detached-WHEEL manager IS constructed here (crash parity G23-D2, 2026-09-23; the old
-        // banner said "the asm constructs only the part pool", which is false): 0x82621584/0x82621590
-        // `addis r10,this,1 ; addi r10,r10,0x2870` then 0x826215A8 `std r30(0),0(r10)` ==
-        // mDetachedWheelManager.mUsedWheels = 0 -- the inlined DetachedWheelManager::Construct. The
-        // PS3 twin (DeformationManager::Construct @0x744130) calls it out of line right after
-        // DetachedPartManager::Construct: `bl DetachedWheelManager::Construct` @0x744184.
         mDetachedWheelManager.Construct();
-
-        // Seed the private RNG (the X360 inlines Random::Construct -- the 0x..1AD0891B default seed
-        // + the 8-slot float ring fill + the index advance).
         mRandom.Construct();
 
-        // Clear the per-model live-slot set (the X360 zeroes the BitArray field; done first, with
-        // the RNG seed, in the asm).
-        mModelsAdded.UnSetAll();
+        mpaModels = 0;   // 0x8262177C
+        for (u32 i = 0; i < KU_MAX_DEFORMATION_MODELS; ++i)   // DWARF :67
+        {
+            maGlobalEntityIDs[i].SetInvalid();
+        }
 
-        // No model pool yet, and every model slot's global entity id is unmapped (crash parity
-        // G23-D2): 0x8262177C `stwx r30(0),r31,r23(0x12900)` == mpaModels = NULL, then
-        // 0x8262178C..0x82621798 `mtctr 28 ; stw r5(-1),0(r7) ; addi r7,r7,4 ; bdnz` from
-        // this+0x12888 == maGlobalEntityIDs[0..27] = 0xFFFFFFFF. PS3 0x744208 `stw 0,0x2900` and the
-        // 0x74420C..0x744228 28-word -1 loop are the same two stores.
-        mpaModels = 0;
-        for (s32 li = 0; li < static_cast<s32>(KU_MAX_DEFORMATION_MODELS); ++li)
-            maGlobalEntityIDs[li] = 0xFFFFFFFFu;
+        // Every index table starts at -1 == no model (0x8262179C..0x826217FC; DWARF :73 / :79 / :85).
+        for (u8 lu8RaceCar = 0; lu8RaceCar < KI_MAX_NUM_RACE_CARS; ++lu8RaceCar)
+        {
+            ma8RaceCarToModelIndex[lu8RaceCar] = -1;
+        }
+        for (s32 lu8Traffic = 0; lu8Traffic < KI_MAX_NUM_PHYSICAL_TRAFFIC; ++lu8Traffic)
+        {
+            ma8TrafficToModelIndex[lu8Traffic] = -1;
+        }
+        for (u32 luGlobalTraffic = 0; luGlobalTraffic < KI_MAX_TOTAL_TRAFFIC; ++luGlobalTraffic)
+        {
+            ma8GlobalTrafficToModelIndex[luGlobalTraffic] = -1;
+        }
 
-        // Index tables start fully unmapped (-1 == no model). The X360 memsets the three byte
-        // tables (8 / 20 / 600 bytes -- the global-traffic table is sized 601 but the loop writes
-        // 600; the trailing byte is initialised by the table's own clear elsewhere). Modelled as
-        // the by-name table clears across each array's extent.
-        for (s32 li = 0; li < KI_MAX_NUM_RACE_CARS; ++li)
-            ma8RaceCarToModelIndex[li] = -1;
-        for (s32 li = 0; li < KI_MAX_NUM_PHYSICAL_TRAFFIC; ++li)
-            ma8TrafficToModelIndex[li] = -1;
-        for (s32 li = 0; li < KI_MAX_TOTAL_TRAFFIC; ++li)
-            ma8GlobalTrafficToModelIndex[li] = -1;
-
-        // No live models, no player model yet, no part-IK round-robin progress.
-        miNumUsedModels          = 0;   // X360 *(this+76036) = 0
-        miPlayerModelIndex       = -1;  // X360 *(this+76040) = -1
-        miLastBodyToHaveIKUpdate = 0;   // X360 *(this+76672) = 0
+        miNumUsedModels          = 0;
+        miPlayerModelIndex       = -1;
+        miLastBodyToHaveIKUpdate = 0;
 
         // Register the CPU performance monitors in console order (page 15, minimum 0, budget
         // 10.0 ms, scaled).
@@ -1155,9 +966,10 @@ namespace Deformation
         miPostPhysicsUpdateReadTransformsFromPenSolverPerfMon    = CgsDev::PerfMonCpu::AddMonitor("       Read from Pen Solver",  CgsDev::E_PMP_15, false, 10.0f, true);
         miFixUpRaceCarTrafficContact                             = CgsDev::PerfMonCpu::AddMonitor("Fixup RaceCar Traf contact",   CgsDev::E_PMP_15, false, 10.0f, true);
 
-        // (X360: a one-shot file-static init guard `if (dword_82F2A338 == -1) dword_82F2A338 = 0;`
-        // -- the debug component's registration latch. Modelled inside the debug component's own
-        // home; no observable state on the manager.)
+        if (giTrace == -1)   // 0x82621AE8..0x82621AF8 (PS3 :124..:126)
+        {
+            giTrace = 0;
+        }
     }
 
     // ==================================================================================================
@@ -1317,15 +1129,6 @@ namespace Deformation
         // The model-pool bound (0x1C == 28) is the namespace-scope
         // BrnPhysics::Deformation::KU_MAX_DEFORMATION_MODELS homed by BrnDeformationState.h --
         // not re-declared here (a file-local copy makes every use ambiguous).
-
-        // Material constants the two bridges stamp into every record they post.
-        //   part-vs-car : 0.5 / 0.5 / 0.5        (one float, flt_82001DA0, stored three times)
-        //   wheel-vs-car: 0.9 / 0.5 / 0.8        (flt_82005450 / flt_82001DA0 / flt_8208F9C8)
-        const f32 KF_PART_CAR_FRICTION            = 0.5f;
-        const f32 KF_PART_CAR_RESTITUTION         = 0.5f;
-        const f32 KF_WHEEL_CAR_STATIC_FRICTION    = 0.89999998f;
-        const f32 KF_WHEEL_CAR_DYNAMIC_FRICTION   = 0.5f;
-        const f32 KF_WHEEL_CAR_RESTITUTION        = 0.80000001f;
     }
 }
 }
@@ -1349,62 +1152,6 @@ namespace Deformation
         const f32 KF_PART_VS_CAR_CONTACT_PADDING  = 0.5f;   // flt_82001DA0 @0x82605A88
         const f32 KF_WHEEL_VS_CAR_CONTACT_PADDING = 0.5f;   // flt_82001DA0 @0x82605DFC
         const s32 KI_MAX_PARTS_PER_MODEL          = 50;     // `cmpwi r26, 0x32` (maPartStates[50])
-
-        // Both contact bridges resolve the car side of the event the same way: take the
-        // contacted model's handling-body word (the 8-byte handle at model +0x6710), keep its
-        // 14-bit entity index, and re-stamp the owner as the car's PROP-COLLISION PROXY body --
-        // racecar -> 11, traffic -> 12 -- with a zero part index. The finished 32-bit word is
-        // then widened into the event's 8-byte B-side id as the HIGH dword, leaving the low
-        // dword zero. The console inlines this in both bodies; written once here so the two
-        // cannot drift.
-        //
-        // ⚠️ THE RETARGET IS THE POINT, not a detail: the record the simulation receives does
-        // NOT name the car's handling body, it names the car's prop-collision proxy ("dummy
-        // car") body -- the same proxy a prop-vs-car contact is routed onto.
-        inline u64 BuildProxyCarBodyId(u64 lu64HandlingBodyId)
-        {
-            const u32 luCarEntityWord  = static_cast<u32>(lu64HandlingBodyId >> 32);
-            const u32 luCarOwner       = (luCarEntityWord >> 24) & 0xFFu;
-            const u32 luCarEntityIndex = (luCarEntityWord >> 10) & 0x3FFFu;
-
-            u32 luProxyOwner = KU_OWNER_PROP_COLLISION_RACECAR;
-            if (luCarOwner != KU_OWNER_RACECAR)
-            {
-                // Fire-and-continue, exactly as the console: the traffic arm is taken either
-                // way (the tripwire does not gate the branch it sits in).
-                CGS_ASSERT(luCarOwner == KU_OWNER_TRAFFIC_VEHICLE,
-                           "lAddContactEvent.mIDB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
-                luProxyOwner = KU_OWNER_PROP_COLLISION_TRAFFIC;
-            }
-
-            // EntityId::Set carries the console's own entity-index tripwire
-            // ("luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)"), which is why the pack is
-            // spelled through it rather than as loose shifts.
-            CgsSceneManager::EntityId lProxyEntityId;
-            lProxyEntityId.Set(luProxyOwner, luCarEntityIndex, 0);
-            return static_cast<u64>(static_cast<u32>(lProxyEntityId)) << 32;
-        }
-
-        // The orthonormal-affine inverse both consoles inline in ReadPotentialContact
-        // (@0x826053F8: the vmrglw/vmrghw 3x3 word-interleave transpose of the model's rigid-body
-        // transform rows + the `vsubfp 0,T` negated translation folded through the transposed
-        // columns via three vspltw/vmaddfp steps): rotation transposed, translation -(T . R).
-        inline void BuildWorldToModel(Matrix44Affine& lrOut, const Matrix44Affine& lrTransform)
-        {
-            // ARTIST 0x82605528..0x8260558C, including the fourth lane and fused order.
-            const __vector4 zero = __vspltisw(0);
-            const __vector4 negT = __vsubfp(zero, lrTransform.wAxis.mV);
-            const __vector4 xzlo = __vmrglw(lrTransform.xAxis.mV, lrTransform.zAxis.mV);
-            const __vector4 yzlo = __vmrglw(lrTransform.yAxis.mV, zero);
-            const __vector4 xzhi = __vmrghw(lrTransform.xAxis.mV, lrTransform.zAxis.mV);
-            const __vector4 yzhi = __vmrghw(lrTransform.yAxis.mV, zero);
-            lrOut.zAxis.mV = __vmrghw(xzlo, yzlo);
-            lrOut.yAxis.mV = __vmrglw(xzhi, yzhi);
-            lrOut.xAxis.mV = __vmrghw(xzhi, yzhi);
-            __vector4 translation = __vmulfp(__vspltw(negT, 2), lrOut.zAxis.mV);
-            translation = __vmaddfp(__vspltw(negT, 1), lrOut.yAxis.mV, translation);
-            lrOut.wAxis.mV = __vmaddfp(__vspltw(negT, 0), lrOut.xAxis.mV, translation);
-        }
     }
 
     // ==========================================================================================
@@ -1465,23 +1212,12 @@ namespace Deformation
         // IsZero(Magnitude(n) - 1.0, 0.01) (0.01f from 0x82002138); the streamed message is
         // "Un-normalised vehicle-world contact: " << normal << "\n" << "Car transform: " << the car's
         // transform (0x82604888..0x82604904, five operator<< calls).
-        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lPotentialContact.mNormal) - VecFloat(1.0f), VecFloat(0.01f)),
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lPotentialContact.mNormal) - rw::math::vpu::GetVecFloat_One(), 0.01f),
                    "Un-normalised vehicle-world contact: " << lPotentialContact.mNormal << "\n" << "Car transform: " <<
-                   mpaModels[liModelIndexA].GetVehiclePhysics()->GetTransform(), CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1198);
+                   mpaModels[liModelIndexA].GetVehiclePhysics()->ExternallySimulatedBody::GetTransform(), CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1198);
 
-        // Validate + store the contact in the sensor (no other vehicle / other sensor for a
-        // vehicle-vs-world contact).
-        // FLAG (cross-TU type-namespace mismatch to reconcile at consolidation):
-        // DeformationSensor::ValidateAndAddContact declares its contact arg as the stale forward-decl
-        // CgsSceneManager::PotentialContact, whereas the canonical (DWARF) type is
-        // CgsSceneManager::SceneManagerIO::PotentialContact (homed by CgsPotentialContact.h).
-        // They are the SAME on-disk record (only the namespace differs), so the canonical record is
-        // passed through a layout-safe reference cast here; the sensor header should retype its arg to
-        // the SceneManagerIO:: home at consolidation, after which this cast can be dropped.
-        lSensor.ValidateAndAddContact(
-            lInverseVehicleTransform,
-            lPotentialContact,
-            lContactId, 0, 0);
+        // A vehicle-world contact has no other vehicle and no other sensor.
+        lSensor.ValidateAndAddContact(lInverseVehicleTransform, lPotentialContact, lContactId, 0, 0);
     }
 
     // FindModelIndexByGlobalEntityID @ 0x825B45B0: header-inline now (BrnDeformationManager.h, beside
@@ -1517,54 +1253,37 @@ namespace Deformation
     // ⇒ The race-car-vs-traffic loss is NOT here. See the retraction in
     // BrnPhysicsModuleBridgeFunctions.cpp's ProcessContactSpy banner for what it actually is.
     void DeformationManager::ReadPotentialContact(
-        const CgsSceneManager::SceneManagerIO::PotentialContact& lrPotentialContact,
+        const CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
         BrnPhysics::ContactId lContactId,
-        CgsPhysics::PhysicsSimulationIO::InputBuffer* /*lpSimInput*/)
+        CgsPhysics::PhysicsSimulationIO::InputBuffer* /*lpSimInput: never read (0x826053FC..0x82605418 keep r3 / r4 / r5)*/)
     {
-        const u32 luOwnerA = GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdA);
-        const u32 luOwnerB = GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdB);
-
-        CGS_ASSERT_AT((luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE)
-                       && (luOwnerA == KU_OWNER_RACECAR || luOwnerA == KU_OWNER_TRAFFIC_VEHICLE),
+        CGS_ASSERT_AT(( lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE) &&
+                      ( lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE ),
                    "( lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
                    "lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE) && "
                    "( lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                   "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1872);  // :1872
+                   "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1872);
 
-        // PHYSICAL-id model lookups (both entity words are already physics-local here -- the
-        // bridge rewrote them upstream).
-        const CgsSceneManager::EntityId lEntityA = static_cast<u32>(lrPotentialContact.muVolumeInstanceIdA.muId >> 32);
-        const CgsSceneManager::EntityId lEntityB = static_cast<u32>(lrPotentialContact.muVolumeInstanceIdB.muId >> 32);
-        const s32 liModelIndexA = FindModelIndexByEntityID(lEntityA);
-        const s32 liModelIndexB = FindModelIndexByEntityID(lEntityB);
+        // DWARF :1874..:1879. Both ids are the physics (handling body) ids here.
+        s32 liModelIndexA = FindModelIndexByEntityID(lPotentialContact.muVolumeInstanceIdA.GetEntityId());
+        s32 liModelIndexB = FindModelIndexByEntityID(lPotentialContact.muVolumeInstanceIdB.GetEntityId());
+        CGS_ASSERT_AT(liModelIndexA != -1, "liModelIndexA != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1885);
+        CGS_ASSERT_AT(liModelIndexB != -1, "liModelIndexB != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1886);
 
-        CGS_ASSERT_AT(liModelIndexA != -1, "liModelIndexA != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1885);   // :1885
-        CGS_ASSERT_AT(liModelIndexB != -1, "liModelIndexB != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1886);   // :1886
-        DeformableObject& lrModelA = mpaModels[liModelIndexA];
-        DeformableObject& lrModelB = mpaModels[liModelIndexB];
+        DeformableObject* lpOtherVehicleBody = &mpaModels[liModelIndexB];
+        Matrix44Affine lInverseTransformA;
+        mpaModels[liModelIndexA].GetInverseTransform(lInverseTransformA);   // before the first sensor call, 0x82605520..0x8260558C
+        DeformationSensor* lpOtherDeformationSensor =
+            &lpOtherVehicleBody->GetDeformationSensorFromVolumeInstance(lPotentialContact.muVolumeInstanceIdB);
+        DeformationSensor* lpSensorA =
+            &mpaModels[liModelIndexA].GetDeformationSensorFromVolumeInstance(lPotentialContact.muVolumeInstanceIdA);
 
-        // world -> model-A space (the inlined orthonormal-affine inverse of A's rigid-body
-        // transform; see BuildWorldToModel's asm citation).
-        Matrix44Affine lWorldToModelA;
-        BuildWorldToModel(lWorldToModelA, lrModelA.GetVehiclePhysics()->GetTransform());
-
-        // Sensor resolution: B first, then A (the console's call order).
-        DeformationSensor& lrSensorB =
-            lrModelB.GetDeformationSensorFromVolumeInstance(lrPotentialContact.muVolumeInstanceIdB);
-        DeformationSensor& lrSensorA =
-            lrModelA.GetDeformationSensorFromVolumeInstance(lrPotentialContact.muVolumeInstanceIdA);
-
-        // Same cross-TU namespace cast FLAG as ReadPotentialVehicleWorldContact above.
-        if (lrSensorA.ValidateAndAddContact(
-                lWorldToModelA,
-                lrPotentialContact,
-                lContactId, &lrModelB, &lrSensorB))
+        bool lbWillCollide = lpSensorA->ValidateAndAddContact(lInverseTransformA, lPotentialContact, lContactId,
+                                                              lpOtherVehicleBody, lpOtherDeformationSensor);   // DWARF :1896
+        if (lbWillCollide)
         {
-            // Accepted: zero BOTH cars' contact cool-down (the Y lane of the packed timer bank).
-            lrModelA.GetVehiclePhysics()
-                ->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetY() = 0.0f;
-            lrModelB.GetVehiclePhysics()
-                ->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetY() = 0.0f;
+            mpaModels[liModelIndexA].ResetCoolDown();
+            mpaModels[liModelIndexB].ResetCoolDown();
         }
     }
 
@@ -1594,90 +1313,81 @@ namespace Deformation
     //   * the queue-headroom tripwire (:2412) then the bounds-gated AddEventSafe.
     // =================================================================================================
     void DeformationManager::BridgeBodyPartCarContactsToSimulation(
-        CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
-        const BrnPhysics::PhysicsModuleIO::InputBuffer* /*lpInputBuffer*/,
-        PhysicsModuleIO::PotentialContactInterface* lpContacts)
+        CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer,
+        const BrnPhysics::PhysicsModuleIO::InputBuffer* /*lpInputBuffer: never read, ARTIST keeps r3 / r4 / r6 only*/,
+        PhysicsModuleIO::PotentialContactInterface* lpContactInterface)
     {
-        // ⛔ THE UNUSED lpInputBuffer IS FAITHFUL -- DO NOT "FIX" IT. The prologue spills only
-        // `this`, the sim input and the contact interface; the module input buffer's register is
-        // never read again across the whole body. The declaration keeps the parameter because the
-        // recovered signature and every sibling Bridge* in this family carry it.
-        typedef PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue Queue;
+        // DWARF :2350..:2353.
+        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpDetachedPartCarContactQueue =
+            &lpContactInterface->GetDetachedBodyPartCarQueue();
+        CgsSceneManager::SceneManagerIO::PotentialContact lContact;
+        s32 liNumEvents = lpDetachedPartCarContactQueue->GetLength();
 
-        const Queue& lrQueue = lpContacts->GetDetachedBodyPartCarQueue();
-
-        // The loop bound is a SNAPSHOT: the console reads the length once into a stack slot
-        // before the loop and compares against that copy at the bottom.
-        const s32 liQueueLength = lrQueue.GetLength();
-
-        for (s32 liEventIndex = 0; liEventIndex < liQueueLength; ++liEventIndex)
+        for (s32 liI = 0; liI < liNumEvents; ++liI)
         {
-            const CgsSceneManager::SceneManagerIO::PotentialContact lContact =
-                lrQueue.GetEvent(liEventIndex);   // 80-byte stack copy
-
             CgsPhysics::PhysicsSimulationIO::InAddPotentialContact lAddContactEvent;
-            lAddContactEvent.mStaticFriction  = KF_PART_CAR_FRICTION;
-            lAddContactEvent.mDynamicFriction = KF_PART_CAR_FRICTION;
-            lAddContactEvent.mRestitution     = KF_PART_CAR_RESTITUTION;
 
-            const u32 luOwnerA = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdA);
-            CGS_ASSERT_AT(luOwnerA == KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDEFORMATIONMANAGER
-                           || luOwnerA == KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDEFORMATIONMANAGER,
+            lContact = lpDetachedPartCarContactQueue->GetEvent(liI);
+            lAddContactEvent.mDynamicFriction = 0.5f;   // 0x82001DA0
+            lAddContactEvent.mStaticFriction  = 0.5f;
+            lAddContactEvent.mRestitution     = 0.5f;
+
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART ||
+                          lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
-                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2366);   // :2366
-
-            const u32 luOwnerB = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdB);
-            CGS_ASSERT_AT(luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE,
+                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2366);
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
+                          lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                        "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                       "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2369);           // :2369
-
-            const u32 luPartSlot = lContact.muPolyTagA;
-            CGS_ASSERT_AT(luPartSlot < KU_MAX_DETACHED_PARTS,
-                       "lContact.muPolyTagA < KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2373);                                                         // :2373
-
-            // A dead pool slot drops the contact -- the console's `beq` jumps straight to the
-            // loop increment.
-            if (!mDetachedPartManager.IsPartIndexUsed(static_cast<s32>(luPartSlot)))
+                       "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2369);
+            CGS_ASSERT_AT(lContact.muPolyTagA < KU_MAX_DETACHED_PARTS,
+                       "lContact.muPolyTagA < KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2373);
+            if (!mDetachedPartManager.IsPartIndexUsed(lContact.muPolyTagA))
             {
                 continue;
             }
 
-            // The part's own packed handle, read whole (the console's single `ld 0x1D0(part)`).
-            const PhysicalBodyPart* lpPart =
-                mDetachedPartManager.GetPartFromIndex(static_cast<u16>(luPartSlot));
+            PhysicalBodyPart* lpPart = mDetachedPartManager.GetPartFromIndex(static_cast<u16>(lContact.muPolyTagA));   // DWARF :2379
             lAddContactEvent.mIDA = lpPart->GetRigidBodyId().GetBaseRigidBodyID();
+            CGS_ASSERT_AT(lContact.muPolyTagB < KU_MAX_DEFORMATION_MODELS,
+                       "lContact.muPolyTagB < BrnPhysics::Deformation::KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2381);
+            CGS_ASSERT_AT(mModelsAdded.IsBitSet(lContact.muPolyTagB),
+                       "mModelsAdded.IsBitSet(lContact.muPolyTagB)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2382);
 
-            // The contacted car's deformable-model slot.
-            const u32 luModelIndex = lContact.muPolyTagB;
-            CGS_ASSERT_AT(luModelIndex < KU_MAX_DEFORMATION_MODELS,
-                       "lContact.muPolyTagB < BrnPhysics::Deformation::KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2381);                            // :2381
-            CGS_ASSERT_AT(mModelsAdded.IsBitSet(luModelIndex),
-                       "mModelsAdded.IsBitSet(lContact.muPolyTagB)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2382);                                                          // :2382
+            // The event names the car's prop-collision proxy body, not its handling body (owner 1 -> 11, 2 -> 12).
+            lAddContactEvent.mIDB = mpaModels[lContact.muPolyTagB].GetHandlingBodyID();
+            if (lAddContactEvent.mIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+            {
+                lAddContactEvent.mIDB.Set(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR,
+                                          lAddContactEvent.mIDB.GetEntityId().GetEntityIndex(), 0, 0, 0);
+            }
+            else
+            {
+                CGS_ASSERT_AT(lAddContactEvent.mIDB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                           "lAddContactEvent.mIDB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2392);
+                lAddContactEvent.mIDB.Set(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC,
+                                          lAddContactEvent.mIDB.GetEntityId().GetEntityIndex(), 0, 0, 0);
+            }
 
-            lAddContactEvent.mIDB =
-                BuildProxyCarBodyId(mpaModels[luModelIndex].GetHandlingBodyVolumeInstanceId().muId);
+            // A pair that already penetrates along the normal is sent as one point (0x825DDC50..0x825DDC64).
+            lAddContactEvent.mNormal = -lContact.mNormal;
+            f32 lfSeparation = rw::math::vpu::Dot(lContact.mPointOnB - lContact.mPointOnA, lContact.mNormal);   // DWARF :2398
+            if (lfSeparation < 0.0f)
+            {
+                lContact.mPointOnB = lContact.mPointOnA;
+            }
 
-            // Geometry. dot3(B - A, N) is the SIGNED separation along the contact normal; a
-            // negative one means the pair is penetrating, and the console then collapses the
-            // event's second point onto the first rather than shipping the crossed pair.
-            const f32 lfSeparation =
-                rw::math::vpu::Dot(lContact.mPointOnB - lContact.mPointOnA, lContact.mNormal);
+            ContactId lContactId;   // DWARF :2405
+            lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_DETACHED_BODYPART_WITH_CAR, liI, 0);
 
-            lAddContactEvent.mNormal   = rw::math::vpu::Negate(lContact.mNormal);
             lAddContactEvent.mPointOnA = lContact.mPointOnA;
-            lAddContactEvent.mPointOnB =
-                (lfSeparation < 0.0f) ? lContact.mPointOnA : lContact.mPointOnB;
+            lAddContactEvent.mPointOnB = lContact.mPointOnB;
+            lAddContactEvent.muTag     = lContactId;
 
-            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535,
-                       "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                          // BrnContactId.h:122
-            lAddContactEvent.muTag = static_cast<u32>(
-                BrnPhysics::ContactId((static_cast<u32>(liEventIndex) & 0xFFFFu) | 0x03000000u));
-
-            CGS_ASSERT_AT(lpSimInput->GetAddContactQueue()->GetLength() + 1
-                           < lpSimInput->GetAddContactQueue()->GetMaxLength(),
+            CGS_ASSERT_AT(lpSimModuleInputBuffer->GetAddContactQueue()->GetLength() + 1 < lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength(),
                        "lpSimModuleInputBuffer->GetAddContactQueue()->GetLength() + 1 < "
-                       "lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength()", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2412);                                        // :2412
-            lpSimInput->GetAddContactQueue()->AddEventSafe(lAddContactEvent);
+                       "lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength()", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2412);
+            lpSimModuleInputBuffer->GetAddContactQueue()->AddEventSafe(lAddContactEvent);
         }
     }
 
@@ -1704,103 +1414,83 @@ namespace Deformation
     //     (the part bridge's :2381) -- only the bit-array index tripwire. Reproduced as issued.
     // =================================================================================================
     void DeformationManager::BridgeDetachedWheelCarContactsToSimulation(
-        CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
-        const BrnPhysics::PhysicsModuleIO::InputBuffer* /*lpInputBuffer*/,
-        PhysicsModuleIO::PotentialContactInterface* lpContacts)
+        CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer,
+        const BrnPhysics::PhysicsModuleIO::InputBuffer* /*lpInputBuffer: never read*/,
+        PhysicsModuleIO::PotentialContactInterface* lpContactInterface)
     {
-        // Same faithful-unused-parameter note as the body above: the module input buffer's
-        // register is never read across the whole body.
-        typedef PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue Queue;
+        // DWARF :2442..:2445.
+        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpDetachedWheelCarContactQueue =
+            &lpContactInterface->GetDetachedWheelCarQueue();
+        CgsSceneManager::SceneManagerIO::PotentialContact lContact;
+        s32 liNumEvents = lpDetachedWheelCarContactQueue->GetLength();
 
-        const Queue& lrQueue = lpContacts->GetDetachedWheelCarQueue();
-        const s32 liQueueLength = lrQueue.GetLength();   // snapshot, as above
-
-        for (s32 liEventIndex = 0; liEventIndex < liQueueLength; ++liEventIndex)
+        for (s32 liI = 0; liI < liNumEvents; ++liI)
         {
-            const CgsSceneManager::SceneManagerIO::PotentialContact lContact =
-                lrQueue.GetEvent(liEventIndex);   // 80-byte stack copy
-
             CgsPhysics::PhysicsSimulationIO::InAddPotentialContact lAddContactEvent;
-            lAddContactEvent.mStaticFriction  = KF_WHEEL_CAR_STATIC_FRICTION;
-            lAddContactEvent.mDynamicFriction = KF_WHEEL_CAR_DYNAMIC_FRICTION;
-            lAddContactEvent.mRestitution     = KF_WHEEL_CAR_RESTITUTION;
 
-            const u32 luOwnerA = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdA);
-            CGS_ASSERT_AT(luOwnerA == KU_OWNER_DETACHED_RACECAR_WHEEL
-                           || luOwnerA == KU_OWNER_DETACHED_TRAFFIC_WHEEL,
+            lContact = lpDetachedWheelCarContactQueue->GetEvent(liI);
+            lAddContactEvent.mRestitution     = 0.80000001f;   // 0x8208F9C8
+            lAddContactEvent.mDynamicFriction = 0.5f;          // 0x82001DA0
+            lAddContactEvent.mStaticFriction  = 0.89999998f;   // 0x82005450
+
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL ||
+                          lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || "
-                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2458);    // :2458
-
-            const u32 luOwnerB = GetVolumeInstanceOwner(lContact.muVolumeInstanceIdB);
-            CGS_ASSERT_AT(luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE,
+                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2458);
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
+                          lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                        "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                       "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2461);           // :2461
-
+                       "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2461);
             CGS_ASSERT_AT(lContact.muPolyTagA < KU_MAX_DETACHED_WHEELS,
-                       "lContact.muPolyTagA < KU_MAX_DETACHED_WHEELS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2465);                                                        // :2465
-
-            const u16 lu16WheelSlot = static_cast<u16>(lContact.muPolyTagA);
-            if (!mDetachedWheelManager.IsSlotUsed(lu16WheelSlot))
+                       "lContact.muPolyTagA < KU_MAX_DETACHED_WHEELS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2465);
+            if (!mDetachedWheelManager.IsSlotUsed(static_cast<u16>(lContact.muPolyTagA)))
             {
                 continue;
             }
 
-            // GetWheel re-runs IsSlotUsed as its own tripwire -- that is the console's second
-            // call, not a duplicated gate.
-            const PhysicalWheel* lpWheel = mDetachedWheelManager.GetWheel(lu16WheelSlot);
+            const PhysicalWheel* lpWheel = mDetachedWheelManager.GetWheel(static_cast<u16>(lContact.muPolyTagA));   // DWARF :2471
             lAddContactEvent.mIDA = lpWheel->GetVolumeInstanceId().muId;
+            CGS_ASSERT_AT(mModelsAdded.IsBitSet(lContact.muPolyTagB),
+                       "mModelsAdded.IsBitSet(lContact.muPolyTagB)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2473);
 
-            const u32 luModelIndex = lContact.muPolyTagB;
-            CGS_ASSERT_AT(mModelsAdded.IsBitSet(luModelIndex),
-                       "mModelsAdded.IsBitSet(lContact.muPolyTagB)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2473);                                                          // :2473
-
-            DeformableObject& lrCarModel = mpaModels[luModelIndex];
-            lAddContactEvent.mIDB = BuildProxyCarBodyId(lrCarModel.GetHandlingBodyVolumeInstanceId().muId);
-
-            const f32 lfSeparation =
-                rw::math::vpu::Dot(lContact.mPointOnB - lContact.mPointOnA, lContact.mNormal);
-
-            Vector3 lNormal   = lContact.mNormal;
-            Vector3 lPointOnB = lContact.mPointOnB;
-            if (lfSeparation < -KF_MAX_PENETRATION_FIX_PER_FRAME.mV.x)
+            // The event names the car's prop-collision proxy body, not its handling body (owner 1 -> 11, 2 -> 12).
+            lAddContactEvent.mIDB = mpaModels[lContact.muPolyTagB].GetHandlingBodyID();
+            if (lAddContactEvent.mIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
             {
-                // Depth, clamped to the tolerance (the console's vminfp against the same splat;
-                // inside this branch the clamp always wins, but the min is spelled as issued).
-                const f32 lfPenetration = -lfSeparation;
-                const f32 lfDepth = (KF_MAX_PENETRATION_FIX_PER_FRAME.mV.x < lfPenetration)
-                                        ? KF_MAX_PENETRATION_FIX_PER_FRAME.mV.x : lfPenetration;
-
-                // The car's body RIGHT axis -- the first row of the vehicle-physics transform.
-                const Vector3 lCarRightAxis = lrCarModel.GetVehiclePhysics()->GetTransform().xAxis;
-
-                // sign(dot3(N, right)) via the console's two-compare vsel ladder: an unordered
-                // compare falls through to -1.0, which is why this is not written as a plain
-                // ternary on (lfAlong < 0.0f).
-                const f32 lfAlong = rw::math::vpu::Dot(lNormal, lCarRightAxis);
-                f32 lfSign = -1.0f;
-                if (lfAlong >= 0.0f)
-                {
-                    lfSign = (lfAlong > 0.0f) ? 1.0f : 0.0f;
-                }
-
-                lNormal   = lCarRightAxis * lfSign;
-                lPointOnB = lContact.mPointOnA - lNormal * lfDepth;
+                lAddContactEvent.mIDB.Set(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR,
+                                          lAddContactEvent.mIDB.GetEntityId().GetEntityIndex(), 0, 0, 0);
+            }
+            else
+            {
+                CGS_ASSERT_AT(lAddContactEvent.mIDB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                           "lAddContactEvent.mIDB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2483);
+                lAddContactEvent.mIDB.Set(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC,
+                                          lAddContactEvent.mIDB.GetEntityId().GetEntityIndex(), 0, 0, 0);
             }
 
+            // A pair deeper than the limit is moved to the car's side axis and at most the limit deep (0x825DE1FC..0x825DE274).
+            VecFloat lvfSeparation = rw::math::vpu::Dot(lContact.mPointOnB - lContact.mPointOnA, lContact.mNormal);   // DWARF :2489
+            if (lvfSeparation < -KF_MAX_PENETRATION_FIX_PER_FRAME)
+            {
+                Matrix44Affine lVehicleMat;   // DWARF :2494
+                mpaModels[lContact.muPolyTagB].GetTransform(lVehicleMat);
+                VecFloat lvfDotX = rw::math::vpu::Dot(lContact.mNormal, lVehicleMat.GetX());   // DWARF :2497
+                lContact.mNormal   = lVehicleMat.GetX() * rw::math::vpu::Sgn(lvfDotX);
+                lContact.mPointOnB = lContact.mPointOnA - lContact.mNormal * rw::math::vpu::Min(KF_MAX_PENETRATION_FIX_PER_FRAME, -lvfSeparation);
+            }
+
+            ContactId lContactId;   // DWARF :2505
+            lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_DETACHED_WHEEL_WITH_CAR, liI, 0);
+
             lAddContactEvent.mPointOnA = lContact.mPointOnA;
-            lAddContactEvent.mPointOnB = lPointOnB;
-            lAddContactEvent.mNormal   = rw::math::vpu::Negate(lNormal);
+            lAddContactEvent.mPointOnB = lContact.mPointOnB;
+            lAddContactEvent.muTag     = lContactId;
+            lAddContactEvent.mNormal   = -lContact.mNormal;
 
-            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535,
-                       "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                          // BrnContactId.h:122
-            lAddContactEvent.muTag = static_cast<u32>(
-                BrnPhysics::ContactId((static_cast<u32>(liEventIndex) & 0xFFFFu) | 0x04000000u));
-
-            CGS_ASSERT_AT(lpSimInput->GetAddContactQueue()->GetLength() + 1
-                           < lpSimInput->GetAddContactQueue()->GetMaxLength(),
+            CGS_ASSERT_AT(lpSimModuleInputBuffer->GetAddContactQueue()->GetLength() + 1 < lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength(),
                        "lpSimModuleInputBuffer->GetAddContactQueue()->GetLength() + 1 < "
-                       "lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength()", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2513);                                        // :2513
-            lpSimInput->GetAddContactQueue()->AddEventSafe(lAddContactEvent);
+                       "lpSimModuleInputBuffer->GetAddContactQueue()->GetMaxLength()", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2513);
+            lpSimModuleInputBuffer->GetAddContactQueue()->AddEventSafe(lAddContactEvent);
         }
     }
 
@@ -1950,40 +1640,48 @@ namespace Deformation
     //               (u8)wheel pool index, (u16)model)
     // Both inlined blocks are de-inlined to the named helpers per the project's inlining rule.
     // -------------------------------------------------------------------------------------------------
-    void DeformationManager::AddRaceCarWheelPair(CgsSceneManager::EntityId lEntityId,
-                                                 CgsSceneManager::VolumeInstanceId lVolumeInstanceId,
-                                                 PrimitivePairListBuilder* lpBuilder)
+    void DeformationManager::AddRaceCarWheelPair(CgsSceneManager::EntityId lRaceCarId,
+                                                 CgsSceneManager::VolumeInstanceId lWheelId,
+                                                 PrimitivePairListBuilder* lpPrimPairList)
     {
-        const u16 lu16WheelSlot = static_cast<u16>(lVolumeInstanceId.muId & 0xFFFFu);
+        BurnoutWheelBodyID lWheelBodyId;   // DWARF :2289
+        lWheelBodyId.Set(lWheelId.muId);
 
-        if (!mDetachedWheelManager.IsSlotUsed(lu16WheelSlot))
+        if (!mDetachedWheelManager.IsSlotUsed(lWheelBodyId.GetPartPoolIndex()))
         {
             return;
         }
-        const PhysicalWheel* lpWheel = mDetachedWheelManager.GetWheel(lu16WheelSlot);
+        const PhysicalWheel* lpWheel = mDetachedWheelManager.GetWheel(lWheelBodyId.GetPartPoolIndex());   // DWARF :2298
         if (lpWheel == 0)
         {
             return;
         }
 
-        const s32 liModelIndex = FindModelIndexByEntityID(lEntityId);
+        s32 liModelIndex = FindModelIndexByEntityID(lRaceCarId);   // DWARF :2303
         if (liModelIndex == -1)
         {
             return;
         }
 
-        CgsGeometric::Cylinder lWheelCylinder;
-        lpWheel->GetCylinder(lWheelCylinder);
+        CgsGeometric::Cylinder lWheelVol;   // DWARF :2312
+        lpWheel->GetCylinder(lWheelVol);
+
+        // The car's deformed box, centred in its own frame (0x82605CE8..0x82605D68).
+        CgsGeometric::AxisAlignedBox lCarAABB;   // DWARF :2315..:2320
         CgsGeometric::Box lCarBox;
-        mpaModels[liModelIndex].GetAlignedDeformedBoundingBox(&lCarBox);
+        mpaModels[liModelIndex].GetDeformedBoundingBox(&lCarAABB);
+        Matrix44Affine lCarBoxTransform;
+        mpaModels[liModelIndex].GetTransform(lCarBoxTransform);
+        Vector3 lOffset;
+        lOffset = (lCarAABB.GetMin() + lCarAABB.GetMax()) * rw::math::vpu::GetVecFloat_Half();
+        lCarBoxTransform.SetW(lCarBoxTransform.GetW() + rw::math::vpu::TransformVector(lOffset, lCarBoxTransform));
+        lCarBox.Set(lCarBoxTransform, (lCarAABB.GetMax() - lCarAABB.GetMin()) * rw::math::vpu::GetVecFloat_Half() - KVF_CAR_BBOX_SHRINK, 0.0f);
 
-        // Streamed: 0x8209897C "Bad Pool Index: " << the wheel's pool byte (`ld 0x70(r31)` ; `clrlwi r4,r28,24` @0x82605DA0/DB8,
-        // operator<<(s32) 0x821F0E50) << 0x82001CC4 "\n"; li r5,0x914 (:2324).
-        // The compare is the u8 pool byte against the u16 slot: 0x82605D70 clrlwi r10,r29,16 ; cmplw.
-        CGS_ASSERT_STREAM_AT(lpWheel->GetPoolIndex() == lu16WheelSlot, "Bad Pool Index: " << lpWheel->GetPoolIndex() << "\n", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2324);  // :2324
+        // The wheel's u8 pool byte against the id's u16 slot (0x82605D70 / 0x82605D74).
+        CGS_ASSERT_STREAM_AT(lpWheel->GetPoolIndex() == lWheelBodyId.GetPartPoolIndex(), "Bad Pool Index: " << lpWheel->GetPoolIndex() << "\n", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2324)
 
-        lpBuilder->AddPrimitivePair(&lWheelCylinder, &lCarBox, KF_WHEEL_VS_CAR_CONTACT_PADDING,
-                                    lpWheel->GetPoolIndex(), static_cast<u16>(liModelIndex));
+        lpPrimPairList->AddPrimitivePair(&lWheelVol, &lCarBox, KF_WHEEL_VS_CAR_CONTACT_PADDING,
+                                         lpWheel->GetPoolIndex(), static_cast<u16>(liModelIndex));
     }
 }
 }
@@ -2111,18 +1809,8 @@ namespace Deformation
     Vector3 DeformationManager::ProjectLineOntoPlane(Vector3 lPointOnLine, Vector3 lLineDir,
                                                      Vector3 lPointOnPlane, Vector3 lPlaneNormal)
     {
-        // ARTIST 0x82605340..0x826053B8: VMX dot products, two reciprocal
-        // refinements, multiply and fused point reconstruction (all four lanes).
-        const __vector4 dirDot = __vmsum3fp(lLineDir.mV, lPlaneNormal.mV);
-        const __vector4 pointDot = __vmsum3fp(__vsubfp(lPointOnPlane.mV, lPointOnLine.mV), lPlaneNormal.mV);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        __vector4 reciprocal = __vrefp(dirDot);
-        __vector4 error = __vnmsubfp(reciprocal, dirDot, one);
-        reciprocal = __vmaddfp(reciprocal, error, reciprocal);
-        error = __vnmsubfp(reciprocal, dirDot, one);
-        reciprocal = __vmaddfp(reciprocal, error, reciprocal);
-        const __vector4 distance = __vmulfp(reciprocal, pointDot);
-        return Vector3(__vmaddfp(lLineDir.mV, distance, lPointOnLine.mV));
+        VecFloat lvfT = rw::math::vpu::Dot(lPointOnPlane - lPointOnLine, lPlaneNormal) / rw::math::vpu::Dot(lLineDir, lPlaneNormal);   // DWARF :1432
+        return lPointOnLine + lLineDir * lvfT;
     }
 
     // ==========================================================================================
@@ -2290,102 +1978,88 @@ namespace Deformation
                                                                   Vector3* lpOutWorldPos,
                                                                   Vector3* lpInOutNormal)
     {
-        CGS_ASSERT_AT(IsValid3(*lpInOutNormal), "RwMathVPU::IsValid(*lpInOutNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1238);   // :1238
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpInOutNormal), "RwMathVPU::IsValid(*lpInOutNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1238);
 
-        const Matrix44Affine& lTransform = lpModel->GetVehiclePhysics()->GetTransform();
-        const Matrix44Affine  lInverse   = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lTransform);
-        const Vector3 lLocalPosIn    = rw::math::vpu::TransformPoint(lInverse, lWorldPosIn);
-        const Vector3 lLocalOtherPos = rw::math::vpu::TransformPoint(lInverse, lOtherSensorPos);
+        // Everything below is in the car's frame (DWARF :1241..:1247).
+        Matrix44Affine lInvTrans;
+        lpModel->GetInverseTransform(lInvTrans);
+        Vector3 lLocalPos = rw::math::vpu::TransformPoint(lWorldPosIn, lInvTrans);
+        Vector3 lBaseSpherePos = lpModel->GetDeformationSensor(liSensorIndex)->GetLocalSpaceSphere()->GetPosition();
+        Vector3 lOtherSensorPosLocal = rw::math::vpu::TransformPoint(lOtherSensorPos, lInvTrans);
 
-        const DeformationSensor& lrSensor      = lpModel->GetSensorDebug(liSensorIndex);
-        const Vector4&           lLocalSphere  = LocalSphereVec(lrSensor);
-        const Vector3            lLocalCentre  = SphereCentre(lLocalSphere);
-
-        // Neighbour pick: boundary neighbour 0, else 1, each accepted unless its sphere lies strictly
-        // on the far side from the other car. 0x82604AE8 (neighbour 0) and 0x82604B2C (neighbour 1) are
-        // `vcmpgtfp. 0 > dot ; beq accept`, and `beq` is taken when the all-true bit is CLEAR -- so the
-        // test is !(0 > dot), and a NaN dot ACCEPTS the neighbour. (`dot >= 0` refused a NaN dot and
-        // fell to the no-neighbour arm, where the console runs the tangent arm.)
-        const DeformationSensor* lpNeighbour = 0;
-        const u8 lu8Neighbour0 = lrSensor.mpSpec->mau8NextBoundarySensor[0];
-        if (static_cast<s32>(lu8Neighbour0) != liSensorIndex)
+        // The boundary neighbour on the other car's side, if there is one. A NaN dot keeps the neighbour (0x82604AE8 / 0x82604B2C).
+        s32 liNeighbourIndex = lpModel->GetDeformationSensor(liSensorIndex)->mpSpec->mau8NextBoundarySensor[0];
+        DeformationSensor* lpNeighbour = 0;
+        if (liNeighbourIndex != liSensorIndex)
         {
-            const Vector3 lToOther = lLocalOtherPos - lLocalCentre;
-
-            const DeformationSensor& lrCandidate0 = lpModel->GetSensorDebug(lu8Neighbour0);
-            if (!(0.0f > rw::math::vpu::Dot(SphereCentre(LocalSphereVec(lrCandidate0)) - lLocalCentre, lToOther)))   // 0x82604AE8
+            Vector3 lVecToNeighbour = lOtherSensorPosLocal - lBaseSpherePos;   // DWARF :1254
+            lpNeighbour = lpModel->GetDeformationSensor(liNeighbourIndex);
+            if (rw::math::vpu::Dot(lpNeighbour->GetLocalSpaceSphere()->GetPosition() - lBaseSpherePos, lVecToNeighbour) < rw::math::vpu::GetVecFloat_Zero())
             {
-                lpNeighbour = &lrCandidate0;
-            }
-            else
-            {
-                const u8 lu8Neighbour1 = lrSensor.mpSpec->mau8NextBoundarySensor[1];
-                if (static_cast<s32>(lu8Neighbour1) != liSensorIndex)
+                liNeighbourIndex = lpModel->GetDeformationSensor(liSensorIndex)->mpSpec->mau8NextBoundarySensor[1];
+                lpNeighbour = 0;
+                if (liNeighbourIndex != liSensorIndex)
                 {
-                    const DeformationSensor& lrCandidate1 = lpModel->GetSensorDebug(lu8Neighbour1);
-                    if (!(0.0f > rw::math::vpu::Dot(SphereCentre(LocalSphereVec(lrCandidate1)) - lLocalCentre, lToOther)))   // 0x82604B2C
+                    lpNeighbour = lpModel->GetDeformationSensor(liNeighbourIndex);
+                    if (rw::math::vpu::Dot(lpNeighbour->GetLocalSpaceSphere()->GetPosition() - lBaseSpherePos, lVecToNeighbour) < rw::math::vpu::GetVecFloat_Zero())
                     {
-                        lpNeighbour = &lrCandidate1;
+                        lpNeighbour = 0;
                     }
                 }
             }
         }
 
-        Vector3 lLocalPoint;
-        Vector3 lLocalNormal;
-        bool    lbInterpolated = false;
+        // DWARF :1272..:1275.
+        Vector3 lNewPos;
+        Vector3 lNormal;
+        bool lbInterpolated;
+        Matrix44Affine lCarTrans;
+        lpModel->GetTransform(lCarTrans);
 
-        if (lpNeighbour == 0)
+        if (lpNeighbour)
         {
-            // No neighbour faces the other car: plain sphere-surface point along the flattened
-            // direction from the sensor centre to the incoming point.
-            lLocalNormal = NormalizeFlattened(lLocalPosIn - lLocalCentre);
-            lLocalPoint  = lLocalCentre + lLocalNormal * lLocalSphere.mV.w;
-        }
-        else
-        {
-            const Vector4& lNeighbourSphere = LocalSphereVec(*lpNeighbour);
-            const Vector3  lNeighbourCentre = SphereCentre(lNeighbourSphere);
+            // Which of the two spheres is the other car closer to, height ignored (DWARF :1286..:1289)?
+            VecFloat lvfBaseRadius = lpModel->GetDeformationSensor(liSensorIndex)->GetLocalSpaceSphere()->GetRadius();
+            VecFloat lvfNeighbourRadius = lpNeighbour->GetLocalSpaceSphere()->GetRadius();
+            Vector3 lVecToBase = lOtherSensorPosLocal - lBaseSpherePos;
+            lVecToBase.SetY(rw::math::vpu::GetVecFloat_Zero());
+            Vector3 lVecToNeighbour = lOtherSensorPosLocal - lpNeighbour->GetLocalSpaceSphere()->GetPosition();
+            lVecToNeighbour.SetY(rw::math::vpu::GetVecFloat_Zero());
 
-            // Which sphere is the other car closer to (flattened distances to each surface)?
-            Vector3 lToThis = lLocalOtherPos - lLocalCentre;      lToThis.mV = __vrlimi(lToThis.mV, __vspltisw(0), 4, 0);
-            Vector3 lToNbr  = lLocalOtherPos - lNeighbourCentre;  lToNbr.mV = __vrlimi(lToNbr.mV, __vspltisw(0), 4, 0);
-            const f32 lfDistThisSq = rw::math::vpu::Dot(lToThis, lToThis);
-            const f32 lfDistNbrSq  = rw::math::vpu::Dot(lToNbr, lToNbr);
-            const f32 lfDistThis   = (lfDistThisSq == 0.0f ? 0.0f : std::sqrt(lfDistThisSq)) - lLocalSphere.mV.w;
-            const f32 lfDistNbr    = (lfDistNbrSq  == 0.0f ? 0.0f : std::sqrt(lfDistNbrSq))  - lNeighbourSphere.mV.w;
-
-            if (lfDistThis > lfDistNbr)
+            if (rw::math::vpu::Magnitude(lVecToNeighbour) - lvfNeighbourRadius < rw::math::vpu::Magnitude(lVecToBase) - lvfBaseRadius)
             {
-                // The other car is closer to the neighbour: keep the incoming point (FALSE arm;
-                // the console keeps lLocalPosIn verbatim, `vmr v11, v1`).
-                lLocalNormal = NormalizeFlattened(lLocalPosIn - lLocalCentre);
-                lLocalPoint  = lLocalPosIn;
+                Vector3 lOffsetFromSensor = lLocalPos - lBaseSpherePos;   // DWARF :1281
+                lOffsetFromSensor.SetY(rw::math::vpu::GetVecFloat_Zero());
+                lNormal = rw::math::vpu::Normalize(lOffsetFromSensor);
+                lNewPos = lLocalPos;
+                lbInterpolated = false;
             }
             else
             {
-                CgsGeometric::Sphere lSphereA;
-                {
-                    const Vector4 lAggregateValue(lLocalSphere.mV);
-                    lSphereA.mData.mV = lAggregateValue.mV;
-                }
-                CgsGeometric::Sphere lSphereB;
-                {
-                    const Vector4 lAggregateValue(lNeighbourSphere.mV);
-                    lSphereB.mData.mV = lAggregateValue.mV;
-                }
-
-                Vector3 lResultB;   // the neighbour-sphere touch point -- computed, unused (console keeps it stack-only)
-                CalculateTangentPoints(lSphereA, lSphereB, lLocalPosIn,
-                                       &lLocalPoint, &lResultB, &lLocalNormal);
+                // DWARF :1302..:1305.
+                Vector3 lSphereAEdge;
+                Vector3 lSphereBEdge;
+                CgsGeometric::Sphere lLocalSphereA;
+                CgsGeometric::Sphere lLocalSphereB;
+                lLocalSphereA.Set(lBaseSpherePos, lvfBaseRadius);
+                lLocalSphereB.Set(lpNeighbour->GetLocalSpaceSphere()->GetPosition(), lpNeighbour->GetLocalSpaceSphere()->GetRadius());
+                CalculateTangentPoints(lLocalSphereA, lLocalSphereB, lLocalPos, &lSphereAEdge, &lSphereBEdge, &lNormal);
+                lNewPos = lSphereAEdge;
                 lbInterpolated = true;
             }
         }
+        else
+        {
+            Vector3 lOffsetFromSensor = lLocalPos - lBaseSpherePos;   // DWARF :1327
+            lOffsetFromSensor.SetY(rw::math::vpu::GetVecFloat_Zero());
+            lNormal = rw::math::vpu::Normalize(lOffsetFromSensor);
+            lNewPos = lBaseSpherePos + lNormal * lpModel->GetDeformationSensor(liSensorIndex)->GetLocalSpaceSphere()->GetRadius();
+            lbInterpolated = false;
+        }
 
-        *lpOutWorldPos  = rw::math::vpu::TransformPoint(lTransform, lLocalPoint);
-        *lpInOutNormal  = rw::math::vpu::TransformVector(lTransform, lLocalNormal);
-
-        CGS_ASSERT_AT(IsValid3(*lpInOutNormal), "RwMathVPU::IsValid(*lpInOutNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1337);   // :1337
+        *lpOutWorldPos = rw::math::vpu::TransformPoint(lNewPos, lCarTrans);
+        *lpInOutNormal = rw::math::vpu::TransformVector(lNormal, lCarTrans);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpInOutNormal), "RwMathVPU::IsValid(*lpInOutNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1337);
         return lbInterpolated;
     }
 
@@ -2400,138 +2074,114 @@ namespace Deformation
     // both points back onto the (new-normal) contact plane along the ORIGINAL normal.
     // ==========================================================================================
     void DeformationManager::FixUpVehicleContactByInterpolation(
-        CgsSceneManager::SceneManagerIO::PotentialContact& lrContact,
+        CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
         CgsSceneManager::VolumeInstanceId lRaceCarVolInstId,
         CgsSceneManager::VolumeInstanceId lTrafficVolInstId)
     {
-        CgsDev::PerfMonCpu::StartMonitor(miFixUpRaceCarTrafficContact);   // this+76724
+        CgsDev::PerfMonCpu::StartMonitor(miFixUpRaceCarTrafficContact);
 
-        const u32 luOwnerA = static_cast<u32>(lRaceCarVolInstId.muId >> 56) & 0xFFu;
-        const u32 luOwnerB = static_cast<u32>(lTrafficVolInstId.muId >> 56) & 0xFFu;
-        CGS_ASSERT_AT(luOwnerA == 1u && (luOwnerB == 2u || luOwnerB == 1u),
+        CGS_ASSERT_AT((lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE) ||
+                      (lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR),
                    "(lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)"
-                   " || (lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1606);   // :1606
+                   " || (lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1606);
 
-        const Vector3 lNormal = lrContact.mNormal;
-
-        const CgsSceneManager::EntityId lEntityRaceCarModelIndex = static_cast<u32>(lRaceCarVolInstId.muId >> 32);
-        const s32 liRaceCarModelIndex = FindModelIndexByEntityID(lEntityRaceCarModelIndex);
-        const CgsSceneManager::EntityId lEntityTrafficModelIndex = static_cast<u32>(lTrafficVolInstId.muId >> 32);
-        const s32 liTrafficModelIndex = FindModelIndexByEntityID(lEntityTrafficModelIndex);
-        CGS_ASSERT_AT(liRaceCarModelIndex != -1, "liRaceCarModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1631);   // :1631
-        CGS_ASSERT_AT(liTrafficModelIndex != -1, "liTrafficModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1632);   // :1632
+        Vector3 lOriginalNormal = lPotentialContact.mNormal;   // DWARF :1623
+        s32 liRaceCarModelIndex = FindModelIndexByEntityID(lRaceCarVolInstId.GetEntityId());
+        s32 liTrafficModelIndex = FindModelIndexByEntityID(lTrafficVolInstId.GetEntityId());
+        CGS_ASSERT_AT(liRaceCarModelIndex != -1, "liRaceCarModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1631);
+        CGS_ASSERT_AT(liTrafficModelIndex != -1, "liTrafficModelIndex != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1632);
 
         DeformableObject* lpRaceCarModel = &mpaModels[liRaceCarModelIndex];
         DeformableObject* lpTrafficModel = &mpaModels[liTrafficModelIndex];
+        CgsGeometric::Sphere lRaceCarSphere;   // DWARF :1617 / :1618
+        CgsGeometric::Sphere lTrafficSphere;
+        lTrafficSphere = lpTrafficModel->GetDeformationSphereFromVolumeInstance(lTrafficVolInstId);
+        lRaceCarSphere = lpRaceCarModel->GetDeformationSphereFromVolumeInstance(lRaceCarVolInstId);
+        Matrix44Affine lRaceCarTransform;
+        Matrix44Affine lTrafficTransform;
+        lpRaceCarModel->GetTransform(lRaceCarTransform);
+        lpTrafficModel->GetTransform(lTrafficTransform);
 
-        const CgsGeometric::Sphere lTrafficSphere =
-            lpTrafficModel->GetDeformationSphereFromVolumeInstance(lTrafficVolInstId);
-        const CgsGeometric::Sphere lRaceCarSphere =
-            lpRaceCarModel->GetDeformationSphereFromVolumeInstance(lRaceCarVolInstId);
-
-        const Matrix44Affine& lRaceCarTransform = lpRaceCarModel->GetVehiclePhysics()->GetTransform();
-        const Matrix44Affine& lTrafficTransform = lpTrafficModel->GetVehiclePhysics()->GetTransform();
-
-        // Roll gate: either car's up row dotted with world up (0x82181510, read at 0x82604F50) under 0.5 -> boxes.
-        if (rw::math::vpu::Dot(lRaceCarTransform.yAxis, rw::math::vpu::GetVector3_YAxis()) < 0.5f ||
-            rw::math::vpu::Dot(lTrafficTransform.yAxis, rw::math::vpu::GetVector3_YAxis()) < 0.5f)
+        // A car rolled past 60 degrees goes to the box fix-up.
+        if (rw::math::vpu::Dot(lRaceCarTransform.GetY(), rw::math::vpu::GetVector3_YAxis()) < rw::math::vpu::GetVecFloat_Half() ||
+            rw::math::vpu::Dot(lTrafficTransform.GetY(), rw::math::vpu::GetVector3_YAxis()) < rw::math::vpu::GetVecFloat_Half())
         {
-            FixUpVehicleContactWithBoxes(lrContact, lRaceCarVolInstId, lTrafficVolInstId);
+            FixUpVehicleContactWithBoxes(lPotentialContact, lRaceCarVolInstId, lTrafficVolInstId);
             CgsDev::PerfMonCpu::StopMonitor(miFixUpRaceCarTrafficContact);
             return;
         }
 
-        // Defaults (overwritten by a successful interpolation on each side).
-        Vector3 lTrafficPoint  = lrContact.mPointOnB;
-        Vector3 lRaceCarPoint  = lrContact.mPointOnA;
-        Vector3 lTrafficNormal = lNormal;
-        Vector3 lRaceCarNormal = rw::math::vpu::Negate(lNormal);
-        bool    lbUseBoxes     = true;
+        // DWARF :1657..:1662.
+        bool lbFailedInterpolationChecks = true;
+        Vector3 lPointOnRaceCar    = lPotentialContact.mPointOnA;
+        Vector3 lPointOnTrafficCar = lPotentialContact.mPointOnB;
+        Vector3 lRaceCarNormal     = -lPotentialContact.mNormal;
+        Vector3 lTrafficNormal     = lPotentialContact.mNormal;
 
-        // ---- traffic side ----------------------------------------------------------------
-        const s32 liTrafficSensorIndex =
-            static_cast<s32>(static_cast<u8>(lTrafficVolInstId.muId)) - 1;
-        if (std::fabs(rw::math::vpu::Dot(lNormal, lTrafficTransform.yAxis)) < 0.5f)
+        // Each side in turn: the contact normal is near that car's horizontal and the sensor has a boundary neighbour.
+        s32 liTrafficSensorIndex = static_cast<u8>(lTrafficVolInstId.muId) - 1;   // DWARF :1664
+        if (rw::math::vpu::Abs(rw::math::vpu::Dot(lTrafficNormal, lTrafficTransform.GetY())) < rw::math::vpu::GetVecFloat_Half() &&
+            (lpTrafficModel->GetDeformationSensor(liTrafficSensorIndex)->mpSpec->mau8NextBoundarySensor[0] != liTrafficSensorIndex ||
+             lpTrafficModel->GetDeformationSensor(liTrafficSensorIndex)->mpSpec->mau8NextBoundarySensor[1] != liTrafficSensorIndex))
         {
-            const DeformationSensor& lrSensor = lpTrafficModel->GetSensorDebug(liTrafficSensorIndex);
-            if (!(static_cast<s32>(lrSensor.mpSpec->mau8NextBoundarySensor[0]) == liTrafficSensorIndex &&
-                  static_cast<s32>(lrSensor.mpSpec->mau8NextBoundarySensor[1]) == liTrafficSensorIndex))
+            lbFailedInterpolationChecks = false;
+            bool lbUsedInterpolatedTrafficNormal =   // DWARF :1655
+                GetInterpolatedContactPointAndNormal(lpTrafficModel, liTrafficSensorIndex, lPointOnTrafficCar,
+                                                     lRaceCarSphere.GetPosition(), &lPointOnTrafficCar, &lTrafficNormal);
+            if (!lbUsedInterpolatedTrafficNormal)
             {
-                lbUseBoxes = false;
-                if (!GetInterpolatedContactPointAndNormal(lpTrafficModel, liTrafficSensorIndex,
-                                                          lrContact.mPointOnB,
-                                                          SphereCentre(Vector4(lRaceCarSphere.mData.mV)),
-                                                          &lTrafficPoint, &lTrafficNormal))
-                {
-                    lTrafficNormal = NormalizeFlattened(lTrafficNormal);
-                    CGS_ASSERT_AT(IsValid3(lTrafficNormal), "RwMathVPU::IsValid(lTrafficNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1685);   // :1685
-                }
+                lTrafficNormal.SetY(rw::math::vpu::GetVecFloat_Zero());
+                lTrafficNormal = rw::math::vpu::Normalize(lTrafficNormal);
+                CGS_ASSERT_AT(rw::math::vpu::IsValid(lTrafficNormal), "RwMathVPU::IsValid(lTrafficNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1685);
             }
         }
 
-        // ---- racecar side ----------------------------------------------------------------
-        const s32 liRaceCarSensorIndex =
-            static_cast<s32>(static_cast<u8>(lRaceCarVolInstId.muId)) - 1;
-        if (std::fabs(rw::math::vpu::Dot(lRaceCarNormal, lRaceCarTransform.yAxis)) < 0.5f)
+        s32 liRaceCarSensorIndex = static_cast<u8>(lRaceCarVolInstId.muId) - 1;   // DWARF :1689
+        if (rw::math::vpu::Abs(rw::math::vpu::Dot(lRaceCarNormal, lRaceCarTransform.GetY())) < rw::math::vpu::GetVecFloat_Half() &&
+            (lpRaceCarModel->GetDeformationSensor(liRaceCarSensorIndex)->mpSpec->mau8NextBoundarySensor[0] != liRaceCarSensorIndex ||
+             lpRaceCarModel->GetDeformationSensor(liRaceCarSensorIndex)->mpSpec->mau8NextBoundarySensor[1] != liRaceCarSensorIndex))
         {
-            const DeformationSensor& lrSensor = lpRaceCarModel->GetSensorDebug(liRaceCarSensorIndex);
-            if (!(static_cast<s32>(lrSensor.mpSpec->mau8NextBoundarySensor[0]) == liRaceCarSensorIndex &&
-                  static_cast<s32>(lrSensor.mpSpec->mau8NextBoundarySensor[1]) == liRaceCarSensorIndex))
+            lbFailedInterpolationChecks = false;
+            bool lbUsedInterpolatedRaceCarNormal =   // DWARF :1656
+                GetInterpolatedContactPointAndNormal(lpRaceCarModel, liRaceCarSensorIndex, lPointOnRaceCar,
+                                                     lTrafficSphere.GetPosition(), &lPointOnRaceCar, &lRaceCarNormal);
+            if (!lbUsedInterpolatedRaceCarNormal)
             {
-                lbUseBoxes = false;
-                if (!GetInterpolatedContactPointAndNormal(lpRaceCarModel, liRaceCarSensorIndex,
-                                                          lrContact.mPointOnA,
-                                                          SphereCentre(Vector4(lTrafficSphere.mData.mV)),
-                                                          &lRaceCarPoint, &lRaceCarNormal))
-                {
-                    lRaceCarNormal = NormalizeFlattened(lRaceCarNormal);
-                    CGS_ASSERT_AT(IsValid3(lRaceCarNormal), "RwMathVPU::IsValid(lRaceCarNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1710);   // :1710
-                }
+                lRaceCarNormal.SetY(rw::math::vpu::GetVecFloat_Zero());
+                lRaceCarNormal = rw::math::vpu::Normalize(lRaceCarNormal);
+                CGS_ASSERT_AT(rw::math::vpu::IsValid(lRaceCarNormal), "RwMathVPU::IsValid(lRaceCarNormal)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1710);
             }
         }
 
-        if (lbUseBoxes)
+        if (lbFailedInterpolationChecks)
         {
-            FixUpVehicleContactWithBoxes(lrContact, lRaceCarVolInstId, lTrafficVolInstId);
+            FixUpVehicleContactWithBoxes(lPotentialContact, lRaceCarVolInstId, lTrafficVolInstId);
             CgsDev::PerfMonCpu::StopMonitor(miFixUpRaceCarTrafficContact);
             return;
         }
 
-        // ---- commit: pick the deeper side, then re-project both points ---------------------
-        const Vector3 lRaceCarCentre = SphereCentre(Vector4(lRaceCarSphere.mData.mV));
-        const Vector3 lTrafficCentre = SphereCentre(Vector4(lTrafficSphere.mData.mV));
-        const f32     lfRaceCarRadius = lRaceCarSphere.mData.mV.w;
-        const f32     lfTrafficRadius = lTrafficSphere.mData.mV.w;
+        lPotentialContact.mPointOnB = lPointOnTrafficCar;
+        lPotentialContact.mPointOnA = lPointOnRaceCar;
 
-        lrContact.mPointOnB = lTrafficPoint;
-        lrContact.mPointOnA = lRaceCarPoint;
-
-        const f32 lfDepthB = rw::math::vpu::Dot(lTrafficPoint - lRaceCarCentre,
-                                                rw::math::vpu::Negate(lTrafficNormal)) - lfRaceCarRadius;
-        const f32 lfDepthA = rw::math::vpu::Dot(lRaceCarPoint - lTrafficCentre,
-                                                rw::math::vpu::Negate(lRaceCarNormal)) - lfTrafficRadius;
-
-        Vector3 lChosenNormal;
-        if (lfDepthA > lfDepthB)
+        // The contact takes the normal of the side it is deeper in (DWARF :1726 / :1727).
+        VecFloat lvfDistUsingTraffic = rw::math::vpu::Dot(lPointOnTrafficCar - lRaceCarSphere.GetPosition(), -lTrafficNormal) - lRaceCarSphere.GetRadius();
+        VecFloat lvfDistUsingRaceCar = rw::math::vpu::Dot(lPointOnRaceCar - lTrafficSphere.GetPosition(), -lRaceCarNormal) - lTrafficSphere.GetRadius();
+        if (lvfDistUsingTraffic < lvfDistUsingRaceCar)
         {
-            lChosenNormal       = lTrafficNormal;
-            lrContact.mNormal   = lTrafficNormal;
-            lrContact.mPointOnA = lRaceCarCentre - lTrafficNormal * lfRaceCarRadius;
+            lPotentialContact.mNormal   = lTrafficNormal;
+            lPotentialContact.mPointOnA = lRaceCarSphere.GetPosition() - lTrafficNormal * lRaceCarSphere.GetRadius();
         }
         else
         {
-            lChosenNormal       = rw::math::vpu::Negate(lRaceCarNormal);
-            lrContact.mNormal   = lChosenNormal;
-            lrContact.mPointOnB = lTrafficCentre + lChosenNormal * lfTrafficRadius;
+            lPotentialContact.mNormal   = -lRaceCarNormal;
+            lPotentialContact.mPointOnB = lTrafficSphere.GetPosition() + lPotentialContact.mNormal * lTrafficSphere.GetRadius();
         }
 
-        // Both points slid onto the new contact plane ALONG THE ORIGINAL normal (the two
-        // inlined ProjectLineOntoPlane instances, vrefp + 2x Newton divides).
-        lrContact.mPointOnA = ProjectLineOntoPlane(lRaceCarCentre, rw::math::vpu::Negate(lNormal),
-                                                   lrContact.mPointOnA, lChosenNormal);
-        lrContact.mPointOnB = ProjectLineOntoPlane(lTrafficCentre, lNormal,
-                                                   lrContact.mPointOnB, rw::math::vpu::Negate(lChosenNormal));
-
+        // Both points slide along the original normal onto the new contact plane.
+        lPotentialContact.mPointOnA = ProjectLineOntoPlane(lRaceCarSphere.GetPosition(), -lOriginalNormal,
+                                                           lPotentialContact.mPointOnA, lPotentialContact.mNormal);
+        lPotentialContact.mPointOnB = ProjectLineOntoPlane(lTrafficSphere.GetPosition(), lOriginalNormal,
+                                                           lPotentialContact.mPointOnB, -lPotentialContact.mNormal);
         CgsDev::PerfMonCpu::StopMonitor(miFixUpRaceCarTrafficContact);
     }
 

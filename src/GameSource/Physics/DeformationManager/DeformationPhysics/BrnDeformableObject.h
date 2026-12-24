@@ -353,7 +353,7 @@ namespace Deformation
 
         // :341. DWARF's argument is the sim's OutUpdateRigidBody BY VALUE (declare-only here; no body in this tree).
         void UpdateHandlingBody(CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody lUpdate);                                          // :341
-        RigidBodyId GetHandlingBodyID();                                                        // :344
+        RigidBodyId GetHandlingBodyID() { return mHandlingBodyID; }                                                        // :344
 
         // The OWNER byte of the entity word packed in the handling-body id (console +26384). The
         // X360 reads it as the player/game-mode SELECTOR in UpdateAbsorptionSet /
@@ -460,14 +460,6 @@ namespace Deformation
         void UpdateAndOutputJointStates(DeformationOutputInterface* lpOut,
                                         DetachedPartManager* lpPartMgr);                         // :470
 
-        // Console-INLINE (no standalone X360 symbol): DeformationManager::OutputData
-        // @0x826225D8 emits this in line immediately before each model's OutputWheelData call
-        // (0x82622A64..0x82622AC8): re-seed the entity sphere size --
-        //   mLastLinearVelocityPlusEntityRadius.w = |vehicle->GetHalfExtent()|  (zero-guarded
-        //   rsqrt normalize-magnitude idiom, vrlimi mask 1 == w lane only).
-        // Exists so OutputData can spell the private members BY NAME. Bodied beside the other
-        // output-family members in BrnDeformableObject_GlassState.cpp.
-        void RefreshEntitySphereSizeFromVehicleExtent();                                        // (OutputData inline slice)
         void OutputState(CarState* lpCarState);                                                 // :473
         s16 GetNumPhysicalParts() const { return mi16NumPhysicalParts; }                        // :476 (inlined walls leg 4)
         s16 GetNumHingedParts() const { return mi16NumHingedParts; }                            // :480 (inlined walls leg 4)
@@ -521,10 +513,11 @@ namespace Deformation
         // Header-inline read: CheckForDetachment8263ABF4 reads this+675C
         // as the absorption profile (the same named member).
         EAbsorptionSets GetAbsorptionSet() { return meAbsorptionSet; }                          // :556
-        void ResetEntitySphereSize();                                                           // :560
+        // Header-inline (PS3 :1116): DeformationManager::OutputData 0x82622A64..0x82622AD4.
+        inline void ResetEntitySphereSize();                                                    // :560
         bool IsFrozen() const;                                                                  // :563
         void SetFrozen(bool lbFrozen);                                                          // :567
-        void ResetCoolDown();                                                                   // :570
+        void ResetCoolDown() { mVehicleBody.GetVehiclePhysics()->ResetCoolDown(); }                                                                   // :570
         // Header-inline read: Update826495CC returns the byte at this+6729.
         bool IsIKUpdateRequired() const { return mbIKUpdateRequired; }                          // :573
         void ClearStoredContacts();                                                             // :578
@@ -817,5 +810,11 @@ namespace Deformation
                                                   Vector3& lrLimitB);                            // :826
         void RenderSensors(CgsDev::Debug3DImmediateRender* lpRender, s32 liSelectedSensor) const;   // :832 (r5 = DeformationDebugComponent::miSelectedSensor)
     };
+
+    // PS3 :1116 -- the entity radius (the packed velocity's w lane) is the length of the vehicle's half extent.
+    inline void DeformableObject::ResetEntitySphereSize()
+    {
+        mLastLinearVelocityPlusEntityRadius.SetPlus(rw::math::vpu::Magnitude(mVehicleBody.GetVehiclePhysics()->GetHalfExtent()));
+    }
 }
 }

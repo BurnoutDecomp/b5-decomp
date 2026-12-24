@@ -234,7 +234,7 @@ namespace Deformation
 		// ⭐ 2026-08-23 (traffic wave 4, SOLVER wave): parameter names taken from the DWARF
 		// (BrnPhysicsUnity2.cpp:10334). The transform is the INVERSE (world -> this car), which the
 		// old name `lWorldTransform` said the opposite of; `lpOtherCar` is the DWARF's spelling.
-		bool ValidateAndAddContact(Matrix44Affine lInverseVehicleTransform,
+		bool ValidateAndAddContact(Matrix44Affine::InParam lInverseVehicleTransform,
 		                           const CgsSceneManager::SceneManagerIO::PotentialContact& lrPotential,
 		                           ContactId lContactId,
 		                           DeformableObject* lpOtherCar,

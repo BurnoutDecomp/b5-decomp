@@ -5,6 +5,7 @@
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Matrix44Affine, VecFloat
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"   // CgsDev::DebugComponent (base)
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"         // DebugUI::StringList
+#include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"             // CgsGeometric::AxisAlignedBox (DeformationAxisAlignedBox's base)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnSharedDeformationEnums.h"  // ENextSensorDirection
 
 // BrnPhysics::Deformation::DeformationDebugComponent -- the in-game debug visualiser/editor for the
@@ -38,13 +39,8 @@ namespace Deformation
     // (0x825DEC50) is a 6-case jump table: even cases read the min corner (this+0), odd cases the max
     // corner (this+16); the lane (x/y/z) is picked per axis pair. Modelled as a plain struct with the
     // two corner Vector3 lanes + the GetExtent selector (the only method the X360 ledger attests).
-    struct DeformationAxisAlignedBox
+    struct DeformationAxisAlignedBox : public CgsGeometric::AxisAlignedBox
     {
-        Vector3 mMin;   // console this+0  -- box min corner
-        Vector3 mMax;   // console this+16 -- box max corner
-
-        // X360 0x825DEC50. Return the signed extent of the box along the given direction: the min
-        // corner's lane for the POS_* directions, the max corner's lane for the NEG_* directions.
         f32 GetExtent(ENextSensorDirection leAxis) const;
     };
 

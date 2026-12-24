@@ -48,6 +48,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.h" // PhysicalWheel (array element, BY VALUE)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                            // CGS_ASSERT_AT
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                             // CgsContainers::BitArray<N>
 
 // ---- forward declarations (cross-TU types referenced only by pointer/reference) ----
@@ -58,6 +59,8 @@
 // declaration below is well-formed and matches the live convention in
 // BrnContactSpyRunList.h. FLAG: forward-declared opaque enum (full enumerator set
 // not pulled in; only the type identity is needed to size/name the array element).
+#define BRN_DETACHEDWHEELMANAGER_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnDetachedWheelManager.h"
+
 namespace BrnWorld { enum EEntityTypeID ; }
 
 namespace CgsSceneManager
@@ -190,11 +193,15 @@ namespace Deformation
 
         // BrnDetachedWheelManager.h:108 (dossier IsSlotUsed @0x825A0A10). Whether slot lu16Slot
         // is currently occupied (mUsedWheels.IsBitSet). Asserts lu16Slot < 20.
-        bool IsSlotUsed(u16 lu16Slot);
+        bool IsSlotUsed(u16 luSlot) { return mUsedWheels.IsBitSet(luSlot); }
 
         // BrnDetachedWheelManager.h:112 (dossier "Get" @0x825A0B10). The detached wheel in a raw
         // pool slot (&maWheels[lu16Slot]; asm `144*slot + this`). Asserts IsSlotUsed(lu16Slot).
-        const PhysicalWheel* GetWheel(u16 lu16Slot);
+        const PhysicalWheel* GetWheel(u16 luSlot)
+        {
+            CGS_ASSERT_AT(IsSlotUsed(luSlot), "IsSlotUsed(luSlot)", BRN_DETACHEDWHEELMANAGER_H_FILE, 114);
+            return &maWheels[luSlot];
+        }
 
     private:
         // BrnDetachedWheelManager.h:124 (dossier RemoveWheel @0x82615778). Remove the wheel in

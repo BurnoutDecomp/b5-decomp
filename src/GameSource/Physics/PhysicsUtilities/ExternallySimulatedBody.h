@@ -82,7 +82,7 @@ namespace BrnPhysics
         Vector3        GetLinearVelocity() const       { return mLinearVelocity; }
         Vector3        GetAngularVelocity() const       { return mAngularVelocity; }
         bool           IsFrozen() const               { return mbFrozen; }
-        void           SetTransform(Matrix44Affine lTransform) { mTransform = lTransform; }
+        void           SetTransform(Matrix44Affine::InParam lTransform) { mTransform = lTransform; }
         void           SetLinearVelocity(Vector3 lV)  { mLinearVelocity = lV; }
         void           SetAngularVelocity(Vector3 lV) { mAngularVelocity = lV; }
         void           SetFrozen(bool lb)             { mbFrozen = lb; }

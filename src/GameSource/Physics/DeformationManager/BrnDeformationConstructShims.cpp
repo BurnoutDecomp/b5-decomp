@@ -8,17 +8,14 @@
 
 // ==================================================================================================
 // BrnDeformationConstructShims.cpp -- the link closure of DeformationManager::Construct, and
-// nothing else. DeformationManager::Construct needs the six symbols below; this TU holds exactly
-// those six -- the same precedent as RaceCarPhysics_Construct.cpp /
+// nothing else. DeformationManager::Construct needs the symbols below; this TU holds exactly
+// those -- the same precedent as RaceCarPhysics_Construct.cpp /
 // TrafficPhysics_Construct.cpp / BrnVehicleManager_Construct.cpp.
 //
 //   1. DeformationManager::mDebugComponent  -- the static member's only out-of-line definition.
-//   2. DeformationDebugComponent_Construct  -- the declare-only stand-in BrnDeformationManager.cpp
-//      calls; forwards to the real DeformationDebugComponent::Construct.
 //   3-5. The three static DeformableObject perfmon registrations, MOVED verbatim out of
 //      BrnDeformableObject_Lifecycle.cpp. Their ten si* handles moved with them and are now
 //      EXTERNAL-linkage globals with exactly ONE definition -- see the warning below.
-//   6. DetachedPartManager::Construct       -- one line, and its only body.
 // ==================================================================================================
 
 namespace BrnPhysics
@@ -67,36 +64,6 @@ namespace Deformation
     s32 siUpdateIK                    = -1;   // dword_82F2A364
     s32 siUpdateSuspensionIK          = -1;   // dword_82F2A368
     s32 siUpdateLocators              = -1;   // dword_82F2A36C
-
-    // ----------------------------------------------------------------------------------------------
-    // (2) DeformationDebugComponent_Construct -- the declare-only stand-in that
-    // BrnDeformationManager.cpp / BrnDeformationManager_Construct.cpp call by name.
-    //
-    // X360: `DeformationDebugComponent::Construct(&off_82F2A440, this)`. The stand-in exists because
-    // BrnDeformationManager.cpp only forward-declares the component type; this TU includes the real
-    // header, so the forward is a one-line call.
-    // ----------------------------------------------------------------------------------------------
-    void DeformationDebugComponent_Construct(DeformationDebugComponent* lpComponent,
-                                             DeformationManager* lpManager)
-    {
-        lpComponent->Construct(lpManager);
-    }
-
-    // ----------------------------------------------------------------------------------------------
-    // (2b) ⭐ ADDED 2026-08-14 (walls wave): the remaining three DeformationDebugComponent_* stand-ins
-    // BrnDeformationManager.cpp's Prepare/Destruct call by name. Trial-link-measured as genuinely
-    // undefined anywhere (trial2_build.log). Same forward shape as _Construct above:
-    //   * Register  -- Prepare @0x8263024C calls the BASE CgsDev::DebugComponent::Register on the
-    //                  static component (`addi r3, off_82F2A440 ; bl DebugComponent::Register`).
-    //   * HasManager - Destruct @0x82603F78's "mpDeformationManager != NULL" assert read.
-    //   * Destruct  -- Destruct's back-pointer clear; the "base destruct" half of the console pair
-    //                  is the TRIVIAL folded body (the image folds it onto BaseCollisionGenerator::
-    //                  Destruct's address -- ICF, see the component header's Construct note), so the
-    //                  clear IS the whole observable operation.
-    // ----------------------------------------------------------------------------------------------
-    // (Register is called on the static component directly by DeformationManager::Prepare.)
-
-
 
     // ==============================================================================================
     // (3) ConstructUpdatePerformanceMonitors @ 0x825B99A0  (87 instructions)
@@ -164,18 +131,5 @@ namespace Deformation
         CGS_ASSERT_AT(siUpdateSweptSpherePerfMon >= 0, "siUpdateSweptSpherePerfMon >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 276);
     }
 
-    // ==============================================================================================
-    // (6) DetachedPartManager::Construct
-    //
-    // The X360 INLINES this inside DeformationManager::Construct @0x82621510 -- the 50-iteration,
-    // 496-byte-stride PhysicalBodyPart::Construct loop plus the pool's count/cursor init, which is
-    // exactly PhysicalBodyPartPool::Construct (BrnPhysicalBodyPartPool.cpp:70). DetachedPartManager
-    // has exactly ONE data member (mPartPool, BrnDetachedPartManager.h:136), so the whole body is
-    // that one forward. DWARF BrnDetachedPartManager.h:51.
-    // ==============================================================================================
-    void DetachedPartManager::Construct()
-    {
-        mPartPool.Construct();
-    }
 }
 }

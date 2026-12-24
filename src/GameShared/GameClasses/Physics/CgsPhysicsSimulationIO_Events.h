@@ -131,16 +131,13 @@ namespace PhysicsSimulationIO
     // The field itself is real (DWARF :208, and producers write it -- e.g.
     // BridgeSimpleTrafficWithWorldContactsToSimulation @0x825A5618 stores
     // `eventIndex | 0xA000000`); only this consumer ignores it.
-    //
-    // ⚠️ The two ids stay u64 rather than RigidBodyId for the same documented reason as
-    // InAddDrive/InAddJoint -- a ~30-TU type change that wants its own build + boot test.
     struct CGS_ALIGN(16) InAddPotentialContact : public Event
     {
         rw::math::vpu::Vector3 mPointOnA;        // @+0x00  DWARF :200 -- contact point on A
         rw::math::vpu::Vector3 mPointOnB;        // @+0x10  DWARF :201 -- contact point on B
         rw::math::vpu::Vector3 mNormal;          // @+0x20  DWARF :202
-        u64                    mIDA;             // @+0x30  DWARF :203 (a CgsPhysics::RigidBodyId handle)
-        u64                    mIDB;             // @+0x38  DWARF :204
+        RigidBodyId            mIDA;             // @+0x30  DWARF :203
+        RigidBodyId            mIDB;             // @+0x38  DWARF :204
         f32                    mStaticFriction;  // @+0x40  DWARF :205 -> Contact::mMus
         f32                    mDynamicFriction; // @+0x44  DWARF :206 -> Contact::mMud
         f32                    mRestitution;     // @+0x48  DWARF :207 -> Contact::mRes

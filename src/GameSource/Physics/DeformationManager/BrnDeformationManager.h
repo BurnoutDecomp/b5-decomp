@@ -216,10 +216,10 @@ namespace Deformation
     // ---- DWARF BrnDeformationManager.h namespace-scope constants (:57-58, :752) ----------------
     // KF_PART_DYNAMIC_FRICTION / KF_PART_STATIC_FRICTION are plain float32_t in the DWARF (:57/:58,
     // not const: ARTIST holds them in writable .data 0x82F2A140/0x82F2A144) and
-    // KVF_PROJECTSPHERE_RADIUS_PADDING a const VecFloat (:752, ARTIST 0x82C5B7E0); the DeformationManager TU defines
-    // the first two once.
-    extern f32            KF_PART_DYNAMIC_FRICTION;          // DWARF :57
-    extern f32            KF_PART_STATIC_FRICTION;           // DWARF :58
+    // KVF_PROJECTSPHERE_RADIUS_PADDING a const VecFloat (:752, ARTIST 0x82C5B7E0); each unit
+    // has its own copy (DeformationDebugComponent::OnActivate forms one address from the other, 0x82623BA0 / 0x82623BA4).
+    static f32            KF_PART_DYNAMIC_FRICTION = 0.30000001f;   // DWARF :57, 0x82F2A140
+    static f32            KF_PART_STATIC_FRICTION  = 0.30000001f;   // DWARF :58, 0x82F2A144
     const VecFloat        KVF_PROJECTSPHERE_RADIUS_PADDING(0.05f);  // DWARF :752, 0x820047C8
 
     // Pool capacity -- up to 28 deformable models (the BitArray<28> width, maGlobalEntityIDs[28],

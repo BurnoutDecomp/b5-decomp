@@ -1202,7 +1202,7 @@ namespace Deformation
 	//   [latch] WALLFACE nrm 0.512652 0 0.858597 | pen 208.821777 basis 1.000000 t 208.821747
 	//           latched 0        <- "t" was a WORLD COORDINATE, so the t <= 1.0 gate could not pass
 	// =============================================================================================
-	bool DeformationSensor::ValidateAndAddContact(Matrix44Affine lInverseVehicleTransform,
+	bool DeformationSensor::ValidateAndAddContact(Matrix44Affine::InParam lInverseVehicleTransform,
 	                                              const CgsSceneManager::SceneManagerIO::PotentialContact& lrPotential,
 	                                              ContactId lContactId,
 	                                              DeformableObject* lpOtherCar,

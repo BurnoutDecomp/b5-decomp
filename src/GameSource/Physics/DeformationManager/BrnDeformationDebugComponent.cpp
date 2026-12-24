@@ -51,6 +51,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                                // CGS_ASSERT
 #include "rw/rwcore_structs.h"                                                                    // rw::RGBA
 #include "rw/math/vpu/matrix44affine_operation.h"                                                 // OrthoNormalize3x3, TransformVector/Point
+#include "rw/math/fpu/scalar_operation.h"                                                         // rw::math::fpu::Abs
 #include "rw/math/vpu/vector3_operation.h"                                                        // Cross, Subtract, MagnitudeSquared
 
 #include <cmath>   // std::fabs
@@ -114,8 +115,6 @@ namespace Deformation
     extern f32 kfPartMaxAngularVelocity;
     extern f32 kfPartMass;
     extern f32 kfPartInertiaMultiplier;
-    extern f32 kfPartDynamicFriction;
-    extern f32 kfPartStaticFriction;
     extern VecFloat K_LIMIT_STRESS_MULTIPLIER;     // BrnPhysicalBodyPart.cpp (VecFloat slots)
     extern VecFloat K_COLLISION_STRESS_MULTIPLIER;
     extern VecFloat KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT;   // BrnDeformableObject.cpp
@@ -141,15 +140,6 @@ namespace Deformation
         const char* const KPC_GROUP_FLAGS    = "Flags..";
         const char* const KPC_GROUP_DETACH   = "Detachment..";
 
-        // ---- compression-slider tuning (X360 .rdata) ---------------------------------------------
-        const f32 KF_COMPRESS_STEP   = 0.025f;        // flt_8209AE88
-        const f32 KF_COMPRESS_MIN    = 0.0f;          // flt_82001CC0
-        const f32 KF_COMPRESS_MAX    = 1.0f;          // flt_82001C98
-        const f32 KF_POINT_STEP      = 0.05f;         // flt_820047C8
-        const f32 KF_SENSOR_STEP     = 0.1f;          // flt_82004014
-        const f32 KF_IMPULSE_STEP    = 0.001f;        // flt_82013F90
-        const f32 KF_DECAY_STEP      = 0.01f;         // flt_82002138
-
         // ---- selector ranges (X360 immediates) ---------------------------------------------------
         const s32 KI_MAX_RIG_INDEX     = 27;          // sub_8282F598(rig, 0, 27)
         const s32 KI_MAX_SENSOR_INDEX  = 19;          // (selected sensor, 0..19)
@@ -158,19 +148,6 @@ namespace Deformation
 
         // ---- compression presets ----------------------------------------------------------------
         enum ECompressPreset { E_COMPRESS_NONE = 0, E_COMPRESS_MAX_DRIVETIME = 1, E_COMPRESS_MAX_TOTAL = 2 };
-
-        // ---- CompressSelectedRig_MaxDrivetime tuning (X360 .rdata) -------------------------------
-        // ⭐ CORRECTED 2026-09-06 (driving-path 1:1 constant audit). The three symbol comments
-        // were rotated against the image and the STEP carried the wrong number. Read straight off
-        // CompressSelectedRig_MaxDrivetime @0x82607160's own prologue and loop:
-        //     0x82607198  lfs f28, flt_820224B0  == 0.99      -> the loop bound (fcmpu f0,f28)
-        //     0x826071A8  lfs f30, flt_82002138  == 0.01      -> the step   (fadds f0,f0,f30)
-        //     0x826071C8  lfs f31, flt_8208F5EC  == FLT_MAX   -> the seed   (min-updated at 0x82607364)
-        // The step was 0.05, five times the console's, so this dev tool searched a fifth of the
-        // scales the console does and reported the best of a coarser set as "the" answer.
-        const f32 KF_DRIVETIME_EXTENT_LIMIT  = FLT_MAX;  // flt_8208F5EC (FLT_MAX seed)
-        const f32 KF_DRIVETIME_COMPRESS_STEP = 0.00999999978f; // flt_82002138 (per-iteration scale add)
-        const f32 KF_DRIVETIME_SCALE_LIMIT   = 0.99000001f;    // flt_820224B0 (stop once scale >= ~0.99)
 
         // RGBA debug colours (X360 packed ARGB immediates, passed straight to the renderer).
         // rw::RGBA takes (R,G,B,A); the comment is the X360 packed 0xAARRGGBB immediate.
@@ -209,8 +186,7 @@ namespace Deformation
     // =============================================================================================
     // ARTIST copies the corner through the stack first (0x825DEC88..0x825DEC94: lvx128 this+0 / this+0x10, stvx128,
     // lfs of the lane), i.e. the by-value Vector3 AxisAlignedBox::GetMin() / GetMax() (DWARF CgsAxisAlignedBox.h:52/:55,
-    // CgsGeometric::AxisAlignedBox) that DeformationAxisAlignedBox inherits; the copy is spelt Vector3(mMin) / Vector3(mMax)
-    // while this struct still declares its own mMin / mMax (header lead: derive from CgsGeometric::AxisAlignedBox).
+    // CgsGeometric::AxisAlignedBox) that DeformationAxisAlignedBox inherits; the copy is spelt Vector3(mMin) / Vector3(mMax).
     // The default is GetVecFloat_Zero() through VecFloat::operator float (0x825DED0C vspltisw 0; stvx128; lfs).
     f32 DeformationAxisAlignedBox::GetExtent(ENextSensorDirection leAxis) const
     {
@@ -338,7 +314,7 @@ namespace Deformation
             {
                 DeformationSensor* lpSensor = &mpSelectedRig->GetSensorDebug(liSensor);
                 const SensorSpec* lpSpec = lpSensor->mpSpec;
-                Vector3 lLocalPosition;
+                Vector3 lLocalPosition = rw::math::vpu::GetVector3_Zero();   // 0x825DF0CC
                 Matrix44Affine lVehicleTransform;
                 lLocalPosition = lpSpec->GetInitialOffset();
 
@@ -351,8 +327,8 @@ namespace Deformation
                 lLocalPosition.SetZ(lLocalPosition.GetZ() + lpSpec->GetCompressionLimit(E_NSD_POS_ZAXIS) * lfCompressPosZAxis);
                 lLocalPosition.SetZ(lLocalPosition.GetZ() - lpSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS) * lfCompressNegZAxis);
 
+                mpSelectedRig->GetTransform(lVehicleTransform);   // read before the sensor is written (0x825DF270)
                 lpSensor->SetLocalPosition(lLocalPosition);
-                mpSelectedRig->GetTransform(lVehicleTransform);
                 lpSensor->UpdateWorldPosition(lVehicleTransform);
             }
         }
@@ -368,69 +344,83 @@ namespace Deformation
     // =============================================================================================
     void DeformationDebugComponent::CompressSelectedRig_MaxDrivetime()
     {
-        DeformableObject* lpRig = mpSelectedRig;
-        if ( lpRig == 0 )
+        if ( mpSelectedRig )
         {
-            return;
-        }
+            const f32 KF_COMPRESS_STEP = 0.01f;   // DWARF :1760, 0x82002138
 
-        // Helper: read the rig's current model-space deformed box into a DeformationAxisAlignedBox.
-        CgsGeometric::AxisAlignedBox lScratch;
-
-        for ( u32 luAxis = 0; luAxis < 6u; ++luAxis )
-        {
-            const ENextSensorDirection leAxis = static_cast<ENextSensorDirection>(luAxis);
-
-            // The drive-time limit box (model space).
-            DeformationAxisAlignedBox lLimitBox;
-            lLimitBox.mMin = lpRig->GetDriveTimeLimitsMin();
-            lLimitBox.mMax = lpRig->GetDriveTimeLimitsMax();
-
-            // The current deformed box.
-            lpRig->GetDeformedBoundingBox( &lScratch );
-            DeformationAxisAlignedBox lDeformedBox;
-            lDeformedBox.mMin = lScratch.mMin;
-            lDeformedBox.mMax = lScratch.mMax;
-
-            f32 lfBestExtent = KF_DRIVETIME_EXTENT_LIMIT;
-            const f32 lfLimitExtent = std::fabs( lLimitBox.GetExtent( leAxis ) );
-
-            // Only sweep this axis if the deformed box already reaches past the drive-time limit.
-            if ( std::fabs( lDeformedBox.GetExtent( leAxis ) ) <= lfLimitExtent )
+            for ( u8 lu8Axis = 0; lu8Axis < 6; ++lu8Axis )
             {
-                continue;
+                ENextSensorDirection leAxis = static_cast<ENextSensorDirection>( lu8Axis );
+                f32 lfCompression = 0.0f;
+                DeformationAxisAlignedBox lDeformedBox;
+                DeformationAxisAlignedBox lDrivetimeLimits;
+                lDrivetimeLimits.mMin = mpSelectedRig->GetDriveTimeLimitsMin();
+                lDrivetimeLimits.mMax = mpSelectedRig->GetDriveTimeLimitsMax();
+                mpSelectedRig->GetDeformedBoundingBox( &lDeformedBox );
+
+                f32 lfLastAbsDeformedBoxAlongAxis = FLT_MAX;   // 0x8208F5EC
+                f32 lfDrivetimeLimitAlongAxis = rw::math::fpu::Abs( lDrivetimeLimits.GetExtent( leAxis ) );
+                f32 lfDeformedBoxAlongAxis = lDeformedBox.GetExtent( leAxis );
+
+                // Compress this side until the box is inside the drive-time limit or stops shrinking.
+                while ( rw::math::fpu::Abs( lfDeformedBoxAlongAxis ) > lfDrivetimeLimitAlongAxis && lfCompression < 0.99000001f /* 0x820224B0 */ )
+                {
+                    lfCompression += KF_COMPRESS_STEP;
+
+                    // DWARF :1762..:1767. The rig is uncompressed first; the call overwrites the sliders, so they are put back.
+                    f32 lfCompressPosXAxis = mfCompressRightSide;
+                    f32 lfCompressNegXAxis = mfCompressLeftSide;
+                    f32 lfCompressPosYAxis = mfCompressFloor;
+                    f32 lfCompressNegYAxis = mfCompressRoof;
+                    f32 lfCompressPosZAxis = mfCompressRear;
+                    f32 lfCompressNegZAxis = mfCompressFront;
+                    CompressSelectedRig( 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f );
+                    mfCompressRightSide = lfCompressPosXAxis;
+                    mfCompressLeftSide  = lfCompressNegXAxis;
+                    mfCompressFloor     = lfCompressPosYAxis;
+                    mfCompressRoof      = lfCompressNegYAxis;
+                    mfCompressRear      = lfCompressPosZAxis;
+                    mfCompressFront     = lfCompressNegZAxis;
+
+                    switch ( leAxis )
+                    {
+                        case E_NSD_POS_XAXIS:
+                            CompressSelectedRig( lfCompression, mfCompressLeftSide, mfCompressFloor, mfCompressRoof, mfCompressRear, mfCompressFront );
+                            break;
+                        case E_NSD_NEG_XAXIS:
+                            CompressSelectedRig( mfCompressRightSide, lfCompression, mfCompressFloor, mfCompressRoof, mfCompressRear, mfCompressFront );
+                            break;
+                        case E_NSD_POS_YAXIS:
+                            CompressSelectedRig( mfCompressRightSide, mfCompressLeftSide, lfCompression, mfCompressRoof, mfCompressRear, mfCompressFront );
+                            break;
+                        case E_NSD_NEG_YAXIS:
+                            CompressSelectedRig( mfCompressRightSide, mfCompressLeftSide, mfCompressFloor, lfCompression, mfCompressRear, mfCompressFront );
+                            break;
+                        case E_NSD_POS_ZAXIS:
+                            CompressSelectedRig( mfCompressRightSide, mfCompressLeftSide, mfCompressFloor, mfCompressRoof, lfCompression, mfCompressFront );
+                            break;
+                        case E_NSD_NEG_ZAXIS:
+                            CompressSelectedRig( mfCompressRightSide, mfCompressLeftSide, mfCompressFloor, mfCompressRoof, mfCompressRear, lfCompression );
+                            break;
+                        default:
+                            break;
+                    }
+
+                    mpSelectedRig->UpdateDeformedBBoxDebug();
+                    mpSelectedRig->GetDeformedBoundingBox( &lDeformedBox );
+                    lfDeformedBoxAlongAxis = lDeformedBox.GetExtent( leAxis );
+
+                    f32 lfAbsDeformedBoxAlongAxis = rw::math::fpu::Abs( lfDeformedBoxAlongAxis );   // DWARF :1914
+                    if ( lfAbsDeformedBoxAlongAxis >= lfLastAbsDeformedBoxAlongAxis )
+                    {
+                        break;
+                    }
+                    lfLastAbsDeformedBoxAlongAxis = lfAbsDeformedBoxAlongAxis;
+                }
             }
 
-            f32 lfScale = 0.0f;
-            while ( lfScale < KF_DRIVETIME_SCALE_LIMIT )
-            {
-                lfScale += KF_DRIVETIME_COMPRESS_STEP;
-
-                // Re-read the current slider values, bump the swept axis' lane, re-apply + rebuild bbox.
-                f32 lafScales[6] = { mfCompressRightSide, mfCompressLeftSide, mfCompressFloor,
-                                     mfCompressRoof,      mfCompressRear,     mfCompressFront };
-                lafScales[luAxis] = lfScale;
-                CompressSelectedRig( lafScales[0], lafScales[1], lafScales[2],
-                                     lafScales[3], lafScales[4], lafScales[5] );
-                lpRig->UpdateDeformedBBoxDebug();
-
-                lpRig->GetDeformedBoundingBox( &lScratch );
-                lDeformedBox.mMin = lScratch.mMin;
-                lDeformedBox.mMax = lScratch.mMax;
-                const f32 lfExtent = std::fabs( lDeformedBox.GetExtent( leAxis ) );
-                if ( lfExtent >= lfBestExtent )
-                {
-                    break;   // stopped shrinking -- this axis is at its limit
-                }
-                lfBestExtent = lfExtent;
-                if ( lfExtent <= lfLimitExtent )
-                {
-                    break;   // reached the drive-time limit
-                }
-            }
+            mpSelectedRig->UpdateDeformedBBoxDebug();
         }
-
-        lpRig->UpdateDeformedBBoxDebug();
     }
 
 
@@ -574,23 +564,44 @@ namespace Deformation
     // =============================================================================================
     void DeformationDebugComponent::OnActivate()
     {
-        // (folded BaseCollisionGenerator::Destruct(this) == empty base prep -- no-op)
+        CgsDev::DebugComponent::OnActivate();   // 0x826231B0, an empty body folded at 0x8284CB38
 
-        // ---- six compression sliders -----------------------------------------------------------
-        f32* const lapCompress[6] = { &mfCompressFront, &mfCompressRear, &mfCompressRightSide,
-                                      &mfCompressLeftSide, &mfCompressFloor, &mfCompressRoof };
-        const char* const lapCompressNames[6] = { "Front", "Rear", "Right side", "Left side", "Floor", "Roof" };
-        for ( s32 li = 0; li < 6; ++li )
-        {
-            RegisterVariable( lapCompress[li], KPC_GROUP_COMPRESS, lapCompressNames[li] );
-        }
-        // The X360 sets step/range/read-only/callback in the asm's order (Right side..Front).
-        f32* const lapCompressOrder[6] = { &mfCompressRightSide, &mfCompressLeftSide, &mfCompressFloor,
-                                           &mfCompressRoof, &mfCompressRear, &mfCompressFront };
-        for ( s32 li = 0; li < 6; ++li ) { SetStep( lapCompressOrder[li], KF_COMPRESS_STEP ); }
-        for ( s32 li = 0; li < 6; ++li ) { SetRange( lapCompressOrder[li], KF_COMPRESS_MIN, KF_COMPRESS_MAX ); }
-        for ( s32 li = 0; li < 6; ++li ) { SetReadOnly( lapCompressOrder[li], true ); }
-        for ( s32 li = 0; li < 6; ++li ) { SetChangeCallback( lapCompressOrder[li], &OnCompressionChange, this ); }
+        // ---- six compression sliders (PS3 :1464..:1498, one statement each) ------------------------
+        RegisterVariable( &mfCompressFront, KPC_GROUP_COMPRESS, "Front" );
+        RegisterVariable( &mfCompressRear, KPC_GROUP_COMPRESS, "Rear" );
+        RegisterVariable( &mfCompressRightSide, KPC_GROUP_COMPRESS, "Right side" );
+        RegisterVariable( &mfCompressLeftSide, KPC_GROUP_COMPRESS, "Left side" );
+        RegisterVariable( &mfCompressFloor, KPC_GROUP_COMPRESS, "Floor" );
+        RegisterVariable( &mfCompressRoof, KPC_GROUP_COMPRESS, "Roof" );
+
+        static const f32 KF_COMPRESS_DELTA = 0.025f;   // DWARF :1471, 0x8209AE88
+        SetStep( &mfCompressRightSide, KF_COMPRESS_DELTA );
+        SetStep( &mfCompressLeftSide, KF_COMPRESS_DELTA );
+        SetStep( &mfCompressFloor, KF_COMPRESS_DELTA );
+        SetStep( &mfCompressRoof, KF_COMPRESS_DELTA );
+        SetStep( &mfCompressRear, KF_COMPRESS_DELTA );
+        SetStep( &mfCompressFront, KF_COMPRESS_DELTA );
+
+        SetRange( &mfCompressRightSide, 0.0f, 1.0f );
+        SetRange( &mfCompressLeftSide, 0.0f, 1.0f );
+        SetRange( &mfCompressFloor, 0.0f, 1.0f );
+        SetRange( &mfCompressRoof, 0.0f, 1.0f );
+        SetRange( &mfCompressRear, 0.0f, 1.0f );
+        SetRange( &mfCompressFront, 0.0f, 1.0f );
+
+        SetReadOnly( &mfCompressRightSide, true );
+        SetReadOnly( &mfCompressLeftSide, true );
+        SetReadOnly( &mfCompressFloor, true );
+        SetReadOnly( &mfCompressRoof, true );
+        SetReadOnly( &mfCompressRear, true );
+        SetReadOnly( &mfCompressFront, true );
+
+        SetChangeCallback( &mfCompressRightSide, &OnCompressionChange, this );
+        SetChangeCallback( &mfCompressLeftSide, &OnCompressionChange, this );
+        SetChangeCallback( &mfCompressFloor, &OnCompressionChange, this );
+        SetChangeCallback( &mfCompressRoof, &OnCompressionChange, this );
+        SetChangeCallback( &mfCompressRear, &OnCompressionChange, this );
+        SetChangeCallback( &mfCompressFront, &OnCompressionChange, this );
 
         // ---- compression preset selector -------------------------------------------------------
         maCompressPresetStrings[0].miValue = 0; maCompressPresetStrings[0].mpcName = "None";
@@ -643,9 +654,9 @@ namespace Deformation
         RegisterVariable( &mfPointY,        KPC_GROUP_SENSORS, "Point Y Pos" );
         RegisterVariable( &mfPointZ,        KPC_GROUP_SENSORS, "Point Z Pos" );
 
-        SetStep( &mfPointX, KF_POINT_STEP );
-        SetStep( &mfPointY, KF_POINT_STEP );
-        SetStep( &mfPointZ, KF_POINT_STEP );
+        SetStep( &mfPointX, 0.05f );
+        SetStep( &mfPointY, 0.05f );
+        SetStep( &mfPointZ, 0.05f );
 
         SetChangeCallback( &mfSensorX,       &OnSensorPositionChange, this );
         SetChangeCallback( &mfSensorY,       &OnSensorPositionChange, this );
@@ -655,10 +666,10 @@ namespace Deformation
         SetChangeCallback( &mfPointY,        &OnPointPositionChange, this );
         SetChangeCallback( &mfPointZ,        &OnPointPositionChange, this );
 
-        SetStep( &mfSensorX,       KF_SENSOR_STEP );
-        SetStep( &mfSensorY,       KF_SENSOR_STEP );
-        SetStep( &mfSensorZ,       KF_SENSOR_STEP );
-        SetStep( &mfSensorScratch, KF_SENSOR_STEP );
+        SetStep( &mfSensorX,       0.1f );
+        SetStep( &mfSensorY,       0.1f );
+        SetStep( &mfSensorZ,       0.1f );
+        SetStep( &mfSensorScratch, 0.1f );
 
         SetReadOnly( &miSelectedSensor, true );
         SetReadOnly( &mfSensorX,        true );
@@ -669,43 +680,43 @@ namespace Deformation
         // ---- impulse-scale + part + detachment tuning globals ----------------------------------
         RegisterVariable( &kfNormalImpulseScale, KPC_GROUP_IMPULSE, "Normal Impulse Scale" );
         SetRange( &kfNormalImpulseScale, 0.0f, 1.0f );
-        SetStep( &kfNormalImpulseScale, KF_IMPULSE_STEP );
+        SetStep( &kfNormalImpulseScale, 0.001f );
         RegisterVariable( &kfFrictionImpulseScale, KPC_GROUP_IMPULSE, "Friction Impulse Scale" );
         SetRange( &kfFrictionImpulseScale, 0.0f, 1.0f );
-        SetStep( &kfFrictionImpulseScale, KF_IMPULSE_STEP );
+        SetStep( &kfFrictionImpulseScale, 0.001f );
 
         RegisterVariable( &kfPartLinearDrag, KPC_GROUP_PARTS, "Part linear drag" );
-        SetStep( &kfPartLinearDrag, KF_IMPULSE_STEP );
+        SetStep( &kfPartLinearDrag, 0.001f );
         RegisterVariable( &kfPartAngularDrag, KPC_GROUP_PARTS, "Part angular drag" );
-        SetStep( &kfPartAngularDrag, KF_IMPULSE_STEP );
+        SetStep( &kfPartAngularDrag, 0.001f );
         RegisterVariable( &kfPartMaxLinearVelocity, KPC_GROUP_PARTS, "Part max linear velocity" );
-        SetStep( &kfPartMaxLinearVelocity, KF_SENSOR_STEP );
+        SetStep( &kfPartMaxLinearVelocity, 0.1f );
         RegisterVariable( &kfPartMaxAngularVelocity, KPC_GROUP_PARTS, "Part max angular velocity" );
-        SetStep( &kfPartMaxAngularVelocity, KF_SENSOR_STEP );
+        SetStep( &kfPartMaxAngularVelocity, 0.1f );
         RegisterVariable( &kfPartMass, KPC_GROUP_PARTS, "Part mass" );
-        SetStep( &kfPartMass, KF_SENSOR_STEP );
+        SetStep( &kfPartMass, 0.1f );
         RegisterVariable( &kfPartInertiaMultiplier, KPC_GROUP_PARTS, "Part inertia multiplier" );
-        SetStep( &kfPartInertiaMultiplier, KF_SENSOR_STEP );
+        SetStep( &kfPartInertiaMultiplier, 0.1f );
         RegisterVariable( &KF_PART_EXTRA_GRAVITY, KPC_GROUP_PARTS, "Part extra gravity" );
-        SetStep( &KF_PART_EXTRA_GRAVITY, KF_SENSOR_STEP );
-        RegisterVariable( &kfPartDynamicFriction, KPC_GROUP_PARTS, "Part dynamic friction" );
-        SetStep( &kfPartDynamicFriction, KF_SENSOR_STEP );
-        RegisterVariable( &kfPartStaticFriction, KPC_GROUP_PARTS, "Part static friction" );
-        SetStep( &kfPartStaticFriction, KF_SENSOR_STEP );
+        SetStep( &KF_PART_EXTRA_GRAVITY, 0.1f );
+        RegisterVariable( &KF_PART_DYNAMIC_FRICTION, KPC_GROUP_PARTS, "Part dynamic friction" );
+        SetStep( &KF_PART_DYNAMIC_FRICTION, 0.1f );
+        RegisterVariable( &KF_PART_STATIC_FRICTION, KPC_GROUP_PARTS, "Part static friction" );
+        SetStep( &KF_PART_STATIC_FRICTION, 0.1f );
 
-        mfAngularVelocityForDetachment = KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT;
-        mfAngularVelocityDecay         = KF_ANGULAR_VELOCITY_DECAY;
+        mfAngularVelocityForDetachment = KF_MAX_TOTAL_ANGULAR_VELOCITY_FOR_DETACHMENT.GetFloat();
+        mfAngularVelocityDecay         = KF_ANGULAR_VELOCITY_DECAY.GetFloat();
         RegisterVariable( &mfAngularVelocityForDetachment, KPC_GROUP_DETACH, "Angular velocity for detachment" );
-        SetStep( &mfAngularVelocityForDetachment, KF_SENSOR_STEP );
+        SetStep( &mfAngularVelocityForDetachment, 0.1f );
         RegisterVariable( &mfAngularVelocityDecay, KPC_GROUP_DETACH, "Angular velocity decay" );
-        SetStep( &mfAngularVelocityDecay, KF_DECAY_STEP );
+        SetStep( &mfAngularVelocityDecay, 0.01f );
 
         RegisterVariable( &mfPenetrationLimitMultiplier, KPC_GROUP_DETACH, "Joint penetration multiplier" );
-        SetStep( &mfPenetrationLimitMultiplier, KF_SENSOR_STEP );
-        mfPenetrationLimitMultiplier = K_LIMIT_STRESS_MULTIPLIER;
+        SetStep( &mfPenetrationLimitMultiplier, 0.1f );
+        mfPenetrationLimitMultiplier = K_LIMIT_STRESS_MULTIPLIER.GetFloat();
         RegisterVariable( &mfForceLimitMultiplier, KPC_GROUP_DETACH, "Joint force multiplier" );
-        SetStep( &mfForceLimitMultiplier, KF_SENSOR_STEP );
-        mfForceLimitMultiplier = K_COLLISION_STRESS_MULTIPLIER;
+        SetStep( &mfForceLimitMultiplier, 0.1f );
+        mfForceLimitMultiplier = K_COLLISION_STRESS_MULTIPLIER.GetFloat();
 
         SetChangeCallback( &mfPenetrationLimitMultiplier, &JointPentrationMultiplierCallback, this );
         SetChangeCallback( &mfForceLimitMultiplier,       &JointForceMultiplierCallback, this );

@@ -129,9 +129,11 @@ namespace BrnPhysics
             // class layout or its existing Construct/AddDeformationModel semantics. The
             // ValidateRaceCar / SetModelCollision / SetModelCullingGroup queues belong to the
             // sibling processors and gain their own accessors when those TUs land.
-            const CgsModule::EventQueue<AddDeformationModelEvent, 20>& GetAddDeformationModelQueue() const
+            // DWARF: the queue typedef and pointer-returning const accessor.
+            typedef CgsModule::EventQueue<AddDeformationModelEvent, 20> AddDeformationModelEventQueue;
+            const AddDeformationModelEventQueue* GetAddDeformationModelEventQueue() const
             {
-                return mAddDeformationModelQueue;
+                return &mAddDeformationModelQueue;
             }
             const CgsModule::EventQueue<RemoveDeformationModelEvent, 20>& GetRemoveDeformationModelQueue() const
             {

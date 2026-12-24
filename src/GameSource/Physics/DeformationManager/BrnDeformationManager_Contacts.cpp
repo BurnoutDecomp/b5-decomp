@@ -39,7 +39,8 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPenetrationSolver.h"        // PenetrationSolver
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.h"         // PhysicalBodyPart
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.h"            // PhysicalWheel
-#include "rw/math/vpu/vector3_operation.h"                                                        // rw::math::vpu::IsValid(Vector3)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"                                            // rw::math::vpu::GetVecFloat_Zero
+#include "rw/math/vpu/matrix44affine_operation.h"                                                 // rw::math::vpu::IsValid(Matrix44Affine)
 
 // ---- the part/wheel world-contact-generation forwarders (2026-08-27, detach-3 wave) ------------
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h"  // CollisionGenerator (the real one)
@@ -55,7 +56,6 @@ namespace Deformation
     static const u32 KU_DETACHED_WHEEL_RESULT_LIST_TAG = 0u;
 }
 }
-#define CGS_ARTIST_BRNPENETRATIONSOLVER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPenetrationSolver.h"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -94,21 +94,6 @@ namespace Deformation
         {
             return static_cast<u32>(lrId.muId >> 56) & 0xFFu;
         }
-
-        // RwMathVPU::IsValid(Vector3) -- per-lane self-compare NaN tripwire (the asm's vspltw +
-        // vcmpeqfp. over lanes x/y/z). A lane is valid iff it equals itself (not NaN).
-        inline bool IsValidVec3(const Vector3& lrV)
-        {
-            return rw::math::vpu::IsValid(lrV);
-        }
-
-        // RwMathVPU::IsValid(Matrix44Affine) -- the four affine rows' xyz lanes are each
-        // self-compared (the penetration solve validates the model transform row-by-row). Non-gating.
-        inline bool IsValidMatrix(const Matrix44Affine& lrM)
-        {
-            return IsValidVec3(lrM.xAxis) && IsValidVec3(lrM.yAxis)
-                && IsValidVec3(lrM.zAxis) && IsValidVec3(lrM.wAxis);
-        }
     }
 
     // ==========================================================================================
@@ -126,100 +111,52 @@ namespace Deformation
     // contacts, Solve(), then read the solved transforms back into each live model's rigid body.
     // The three perf-monitor regions (add / solve / read-back) bracket the three phases.
     // ==========================================================================================
-    void DeformationManager::SolvePenetration(
-        IOBufferStack* lpIOBufferStack,
-        const PhysicsModuleIO::PotentialContactInterface* lpContacts)
+    void DeformationManager::SolvePenetration(IOBufferStack* lpIOStack,
+                                              const PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface)
     {
-        // Build a PenetrationSolver in the IO-buffer stack. FLAG (cross-TU type-namespace mismatch
-        // to reconcile at consolidation): the frozen header types lpIOBufferStack as the local
-        // placeholder BrnPhysics::Deformation::IOBufferStack*, whereas the buffer-stack API lives on
-        // CgsModule::IOBufferStack (the DWARF type the asm calls CreateIOBuffer/DestroyIOBuffer on).
-        // The placeholder must be unified with CgsModule::IOBufferStack; the calls below use that API.
-        PenetrationSolver* lpSolver = 0;
-        lpIOBufferStack->CreateIOBuffer<PenetrationSolver>(&lpSolver, "PenetrationSolver");
+        PenetrationSolver* lpPenetrationSolver;   // DWARF :923
+        Matrix44Affine lTransform;                // DWARF :924
 
-        // ---- PHASE 1: add each live model + its stored contacts to the solver. ----
+        lpIOStack->CreateIOBuffer<PenetrationSolver>(&lpPenetrationSolver, "PenetrationSolver");
+
         CgsDev::PerfMonCpu::StartMonitor(miPostPhysicsUpdateAddContactsToPenSolverPerfMon);
 
-        // The WORLD pseudo-body first (crash parity G23-D1, 2026-09-23): an inlined
-        // AddObject(KI_MAX_DEFORMATION_MODELS, identity, 0) at 0x82621B44..0x82621C1C, every solve.
-        // Rows built on the stack from f13 = flt_82001C98 (1.0) and f0 = flt_82001CC0 (0.0) --
-        // (1,0,0,0) (0,1,0,0) (0,0,1,0) (0,0,0,0), every w lane 0, a zero translation -- and stored
-        // with stvx128 to solver+0x710/+0x720/+0x730/+0x740 == maObjectTransforms[28] (Solve indexes
-        // 64*idx+0x10); then `vspltisw v10,0 ; li r5,0x910 ; stvx128 v10,r21,r5` ==
-        // mavfBodyWeighting[28] (16*idx+0x750) = 0. PS3 SolvePenetration 0x74A08C makes the same
-        // stores (+1808 rows, +2320 zero). CreateIOBuffer<PenetrationSolver> writes only the two
-        // counts, so without this the slot kept whatever the IO-buffer stack held. (Today nothing
-        // reads slot 28: Solve's world loop reads only miIndexA -- 1:1 hygiene.) The SDK affine
-        // identity is exactly those rows (its wAxis is all zero).
-        Matrix44Affine lWorldTransform;
-        lWorldTransform.SetIdentity();
-        const VecFloat lvfWorldWeight(0.0f);
-        lpSolver->AddObject(KI_MAX_DEFORMATION_MODELS, lWorldTransform, lvfWorldWeight);
+        // The world is body 28: an identity transform and no weight (0x82621B44..0x82621C24).
+        lTransform.SetIdentity();
+        lpPenetrationSolver->AddObject(KI_MAX_DEFORMATION_MODELS, lTransform, rw::math::vpu::GetVecFloat_Zero());
 
-        for (s32 liModelIndex = mModelsAdded.GetFirstNonZeroBit();
-             liModelIndex >= 0;
-             liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
+        for (s32 liObject = mModelsAdded.GetFirstNonZeroBit();
+             liObject != -1;
+             liObject = mModelsAdded.GetNextNonZeroBit(liObject))
         {
-            // NOTE (asm-faithful): the Phase-1 add loop body begins directly with the model
-            // transform load + RwMathVPU::IsValid tripwire (asm @0x82621B08, BrnDeformationManager.cpp:947);
-            // there is NO 'liObjectIndex < KI_MAX_PENETRATION_BODIES' bound assert at the top of this
-            // loop. (That assert exists ONLY in the Phase-3 read-back loop below, BrnPenetrationSolver.h:221,
-            // asm guard 'v114 >= 29'.) The 'invalid index : ' FireAssert seen in the Phase-1 asm belongs to
-            // the inlined BitArray GetNextNonZeroBit walk (CgsBitArray.h:203), not the loop body.
-            DeformableObject& lrModel = mpaModels[liModelIndex];
+            mpaModels[liObject].GetTransform(lTransform);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMathVPU::IsValid( lTransform )", CGS_ARTIST_BRNDEFORMATIONMANAGER_CPP_FILE, 947);
 
-            Matrix44Affine lTransform;
-            lrModel.GetTransform(lTransform);
-            CGS_ASSERT_AT(IsValidMatrix(lTransform), "RwMathVPU::IsValid( lTransform )", CGS_ARTIST_BRNDEFORMATIONMANAGER_CPP_FILE, 947);
-
-            // The per-object weighting is the model's weight factor (the asm splats the w-lane of
-            // *(model+6476)+4176 -- the model's rigid-body weight).
-            lpSolver->AddObject(liModelIndex, lTransform, lrModel.GetWeightFactor());
-            // (lpDefObjBase = the model-pool base, liWorldObjectIndex = the WORLD pseudo-body
-            // index, liObjectIndex = this car's model index -- DWARF names; see the callee's
-            // ⭐ 2026-08-23 note, the old liBodyIndex/liWorldIndex pair was the wrong way round.)
-            lrModel.AddContactsToPenetrationSolver(lpSolver, mpaModels,
-                                                   KI_MAX_DEFORMATION_MODELS, liModelIndex);
+            lpPenetrationSolver->AddObject(liObject, lTransform, mpaModels[liObject].GetWeightFactor());
+            mpaModels[liObject].AddContactsToPenetrationSolver(lpPenetrationSolver, mpaModels, KI_MAX_DEFORMATION_MODELS, liObject);
         }
 
-        // The articulated-joint contacts (traffic joints etc.) go in after the per-model contacts.
-        AddArticulatedJointContacts(lpSolver, lpContacts);
-
+        AddArticulatedJointContacts(lpPenetrationSolver, lpPotentialContactsInterface);
         CgsDev::PerfMonCpu::StopMonitor(miPostPhysicsUpdateAddContactsToPenSolverPerfMon);
 
-        // ---- PHASE 2: solve all accumulated penetrations. ----
-        // ⭐ 2026-08-14 (walls leg 4): Solve() is called TWICE, back-to-back -- two relaxation
-        // passes. Cross-witnessed on BOTH consoles (X360 0x82622110 + 0x82622114 are consecutive
-        // `bl Solve`; the PS3 twin @0x74A08C shows the same pair). The single-call body that sat
-        // here unmounted was the under-relaxed variant; fixed at mount time.
+        // Two passes on both consoles (0x82622110 / 0x82622114, PS3 :969 / :970).
         CgsDev::PerfMonCpu::StartMonitor(miPostPhysicsUpdateSolvePenetrationPerfMon);
-        lpSolver->Solve();
-        lpSolver->Solve();
+        lpPenetrationSolver->Solve();
+        lpPenetrationSolver->Solve();
         CgsDev::PerfMonCpu::StopMonitor(miPostPhysicsUpdateSolvePenetrationPerfMon);
 
-        // ---- PHASE 3: read the solved transforms back into each live model's rigid body. ----
         CgsDev::PerfMonCpu::StartMonitor(miPostPhysicsUpdateReadTransformsFromPenSolverPerfMon);
-        for (s32 liModelIndex = mModelsAdded.GetFirstNonZeroBit();
-             liModelIndex >= 0;
-             liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
+        for (s32 liObject = mModelsAdded.GetFirstNonZeroBit();
+             liObject != -1;
+             liObject = mModelsAdded.GetNextNonZeroBit(liObject))
         {
-            CGS_ASSERT_AT(liModelIndex < KI_MAX_PENETRATION_BODIES,
-                       "liObjectIndex < KI_MAX_PENETRATION_BODIES", CGS_ARTIST_BRNPENETRATIONSOLVER_H_FILE, 221);
-
-            // The solved transform for this object; the asm validity-tests its four rows before
-            // storing it back into the model's rigid-body transform.
-            const Matrix44Affine* lpSolvedTransform = lpSolver->GetUpdatedTransform(liModelIndex);
-            CGS_ASSERT_AT(IsValidMatrix(*lpSolvedTransform), "RwMathVPU::IsValid( *lpTransform )", CGS_ARTIST_BRNDEFORMATIONMANAGER_CPP_FILE, 983);
-
-
-
-            mpaModels[liModelIndex].SetTransform(lpSolvedTransform);
+            const Matrix44Affine* lpTransform = lpPenetrationSolver->GetUpdatedTransform(liObject);   // DWARF :979
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(*lpTransform), "RwMathVPU::IsValid( *lpTransform )", CGS_ARTIST_BRNDEFORMATIONMANAGER_CPP_FILE, 983);
+            mpaModels[liObject].SetTransform(lpTransform);
         }
         CgsDev::PerfMonCpu::StopMonitor(miPostPhysicsUpdateReadTransformsFromPenSolverPerfMon);
 
-        // Tear the solver IO buffer back down.
-        lpIOBufferStack->DestroyIOBuffer<PenetrationSolver>(&lpSolver);
+        lpIOStack->DestroyIOBuffer<PenetrationSolver>(&lpPenetrationSolver);
     }
 
     // ==========================================================================================

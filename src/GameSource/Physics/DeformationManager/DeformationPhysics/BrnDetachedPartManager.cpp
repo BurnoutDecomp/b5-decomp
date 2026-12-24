@@ -76,6 +76,12 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
+    // DWARF BrnDetachedPartManager.h:51, PS3 :38. ARTIST inlines it in DeformationManager::Construct (0x82621544..0x826215A0).
+    void DetachedPartManager::Construct()
+    {
+        mPartPool.Construct();
+    }
+
     // ⛔⛔ The local re-declaration of `EmitUpdateTriangleCacheEvent` that stood here is GONE
     // (2026-08-27, detached-part collision wave). It was a FABRICATED API -- see the retirement
     // banner in BrnDetachedWheelManager.h for the three-way confirmation. UpdateTriangleCache below
