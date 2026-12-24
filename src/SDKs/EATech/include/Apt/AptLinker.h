@@ -41,52 +41,44 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"        // AptFilePtr
-#include "SDKs/EATech/include/Apt/AptLinkerThingy.h"      // AptLinkerThingy, AptSingleListNode
+#include "SDKs/EATech/include/Apt/AptLinkerThingy.h"      // AptLinkerThingy
+#include "SDKs/EATech/include/Apt/AptSingleListPolicy.h"
+#include "SDKs/EATech/include/Apt/StringAsVectorPolicy.h"
+#include "SDKs/EATech/include/Apt/CommonSense/SingleList/SingleList.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"   // EAStringC (Load's name arg)
 
-class  AptValue;
 struct AptCIH;
 struct AptFile;
 
 struct AptLinker
 {
-    // --------------------------------------------------------------
-    // mPendingFiles -- the EA BasicString<StringAsVectorEncoding<AptFilePtr>>
-    // reconstructed as a typed vector of owned AptFilePtr. Inline SBO buffer of
-    // 2 elements (the ctor's initial capacity). Members by NAME.
-    // --------------------------------------------------------------
-    struct PendingFileVector
-    {
-        int32_t    mnSize;              // [+0x04] logical count
-        int32_t    mnCapacity;          // [+0x08] allocated slots
-        AptFilePtr* mpData;             // [+0x0C] storage (-> mInlineStorage when small)
-        AptFilePtr mInlineStorage[2];   // [+0x10] inline SBO buffer (ctor zeroes both)
+    // The linked files not yet mounted: EA's string template used as a vector of owned AptFilePtr.
+    typedef EA::String::BasicString<StringAsVectorEncoding<AptFilePtr>, StringAsVectorPolicy> PendingFileVector;
 
-        PendingFileVector();
-        ~PendingFileVector();
+    // One counted record per file being linked: PushFront 0x82AF4F88, PopFront 0x82AF50B8, Erase 0x82AF83A0.
+    typedef CommonSense::SingleList::SingleList<AptLinkerThingyPtr, AptSingleListPolicy> ThingyList;
 
-        AptFilePtr*       begin()       { return mpData; }
-        AptFilePtr*       end()         { return mpData + mnSize; }
-        const AptFilePtr* begin() const { return mpData; }
-        const AptFilePtr* end()   const { return mpData + mnSize; }
-        int32_t           size()  const { return mnSize; }
-
-        // push_back sub_82B00498 -> BasicString<...>::Insert at end (grow if full).
-        void PushBack(const AptFilePtr& rFile);
-        // swap with another (the X360 swap-assign sub_82AFF018; SBO-aware).
-        void Swap(PendingFileVector& rOther);
-    };
-
-    AptSingleListNode* mpThingyListHead;   // [+0x00] linker thingy list head
+    ThingyList         mThingies;          // [+0x00]
     PendingFileVector  mPendingFiles;      // [+0x04 .. +0x17]
+
+    // The record of the file being linked into pCIH (the search of 0x82B00A40, 0x82B06880 and 0x82AFAE24), or the end.
+    ThingyList::Iterator FindThingy(AptCIH* pCIH)
+    {
+        for (ThingyList::Iterator it = mThingies.Begin(); it != mThingies.End(); ++it)
+        {
+            if ((*it)->mpCIH == pCIH)
+                return it;
+        }
+        return mThingies.End();
+    }
 
     // ctor: inline in AptTarget::AptTarget @0x82B00160 (head=0; empty SBO vector).
     AptLinker();
 
-    // X360 @0x82B00D50 -- MSVC `scalar deleting destructor`. Destroys mPendingFiles
-    // (BasicString dtor on this+4), drains the thingy list (pop_front until empty),
-    // then (flags&1) frees the 24-byte block. Returns `this`.
-    void* ScalarDeletingDestructor(char flags);
+    // The deleting destructor 0x82B00D50 runs ~mPendingFiles, then ~mThingies (PopFront until empty).
+    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void* operator new(size_t, void* pStorage) { return pStorage; }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 
     // @0x82B06660 -- resolve a loadMovie: getVariable(name) for the target CIH,
     // (re)load the AptFile through the loader, and -- when it is ready -- enqueue a
@@ -102,18 +94,18 @@ struct AptLinker
     // node to a zombie), then clear mPendingFiles + run the queued actions.
     void Update();
 
-    // @0x82B00A18 -- convert pValue's node to a "zombie": if it is mid-transition
+    // @0x82B00A18 -- convert pCIH to a "zombie": if it is mid-transition
     // (flags 0x60000000==0x20000000) find its thingy, allocate a replacement AptCIH,
     // splice it into the parent/display list, fix up references, and drop the thingy.
-    // Returns the replacement AptCIH (or pValue when no transition is pending).
-    AptCIH* ConvertToZombie(AptValue* pValue);
+    // Returns the replacement AptCIH (or pCIH when no transition is pending).
+    AptCIH* ConvertToZombie(AptCIH* pCIH);
 
-    // @0x82AFAE18 -- cancel a pending load for pValue: find the thingy keyed on
-    // pValue and pop it from the list (releasing its file ref). No-op if not found.
-    void CancelLoad(AptValue* pValue);
+    // @0x82AFAE18 -- cancel a pending load for pCIH: find the thingy keyed on
+    // pCIH and pop it from the list (releasing its file ref). No-op if not found.
+    void CancelLoad(AptCIH* pCIH);
 
     // isFileImported @0x82AECC58 (AptLinker__isFileImported) -- true when
     // the candidate file is imported by any movie the linker tracks. Each
     // AptFile::isFileImported call receives its own counted copy.
-    bool isFileImported(AptFilePtr candidate);
+    int isFileImported(AptFilePtr candidate);   // the caller tests the whole word (0x82AFEB58)
 };

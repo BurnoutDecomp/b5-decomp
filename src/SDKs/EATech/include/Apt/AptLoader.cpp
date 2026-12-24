@@ -127,23 +127,15 @@ AptFilePtr AptLoader::findFile(const EAStringC& fileName)
 // ---------------------------------------------------------------------------
 AptFilePtr AptLoader::IsLoaded(const EAStringC& fileName)
 {
-    AptFilePtr result;
-
     MutexAptLoader.Lock();
-    AptFilePtr found = findFile(fileName);
-
-    int state;
-    if (found.pData && ((state = found.pData->mnState) == 4 || state == 5))
+    AptFilePtr pFile = findFile(fileName);
+    if (pFile.pData && (pFile->mnState == AptFile::Resolved || pFile->mnState == AptFile::Zombie))
     {
         MutexAptLoader.Unlock();
-        result = found;
+        return pFile;
     }
-    else
-    {
-        MutexAptLoader.Unlock();
-    }
-
-    return result;
+    MutexAptLoader.Unlock();
+    return AptFilePtr();
 }
 
 // ---------------------------------------------------------------------------
@@ -152,37 +144,19 @@ AptFilePtr AptLoader::IsLoaded(const EAStringC& fileName)
 // ---------------------------------------------------------------------------
 AptFilePtr AptLoader::Load(const EAStringC& fileName)
 {
-    AptFilePtr result;
-
     MutexAptLoader.Lock();
-    AptFilePtr found = findFile(fileName);
-
-    if (found.pData)
+    AptFilePtr pFile = findFile(fileName);
+    if (pFile.pData)
     {
-        // Already registered -- hand back a counted reference.
         MutexAptLoader.Unlock();
-        result = found;
+        return pFile;
     }
-    else
-    {
-        // Register a fresh AptFile in the "requested" state.
-        AptFile* f = static_cast<AptFile*>(gpNonGCPoolManager->Allocate(sizeof(AptFile)));
-        f->mnRefCount = 0;
-        new (&f->mFileName) EAStringC(fileName);   // copy ctor: share buffer + IncreaseInternalRefCount
-        f->mpResolveContext = 0;
-        f->mnField12        = 1;
-        f->mnState          = 1;                    // requested
-        f->mpData           = 0;
-        f->mpDataBlock      = 0;
-        AptFilePtr requested(f);
 
-        mFiles.PushFront(f);
-
-        MutexAptLoader.Unlock();
-
-        result = requested;
-    }
-    return result;
+    AptFile* pNew = new AptFile(fileName);
+    AptFilePtr pRequested(pNew);
+    mFiles.PushFront(pNew);
+    MutexAptLoader.Unlock();
+    return pRequested;
 }
 
 // ---------------------------------------------------------------------------
@@ -192,13 +166,13 @@ void AptLoader::Invalidate(AptFile* pFile)
 {
     MutexAptLoader.Lock();
 
-    RawFileList::Iterator previous = mFiles.Begin();
-    if (previous != mFiles.End() && *previous == pFile)
+    if (*mFiles.Begin() == pFile)
     {
         mFiles.PopFront();
     }
     else
     {
+        RawFileList::Iterator previous = mFiles.Begin();
         while (previous != mFiles.End())
         {
             RawFileList::Iterator next = previous;
@@ -240,33 +214,23 @@ void AptLoader::CompleteLoad(AptFilePtr filePtr, void* pBase, AptConstFile* pCon
     if (!pBase)
         return;
 
-    if (pConstFile->mnDataRootOffset != 0)
-        pConstFile->mnDataRootOffset += reinterpret_cast<uintptr_t>(pBase);
+    uint32_t nRoot = pConstFile->mnDataRootOffset;
+    if (nRoot)
+        nRoot += reinterpret_cast<uintptr_t>(pBase);
+    pConstFile->mnDataRootOffset = nRoot;
+    AptGetMovieCharacterAnimation(reinterpret_cast<AptCharacter*>(nRoot))->Resolve(pBase, pConstFile, pBlock);
+
     void* pRoot = reinterpret_cast<void*>(pConstFile->mnDataRootOffset);
-    const unsigned int luHdrSize = 16u;
+    AptFile* f = filePtr.Get();
+    f->mpResolveContext = pBase;
+    f->mpDataBlock = pBlock;
+    f->mpData = pRoot;
+    filePtr->setState(AptFile::WaitingForImports);
 
-    AptCharacterAnimation* pCharAnim =
-        reinterpret_cast<AptCharacterAnimation*>(static_cast<char*>(pRoot) + luHdrSize);
-
-    // (The XB1's `mov qword ptr [r10+50h], 0` appears in ITS CompleteLoad only because that
-    // build INLINED Resolve into it. The X360 CompleteLoad @0x82AFF9E8 has no such store --
-    // it is the first thing Resolve @0x82AFF5E0 does, and that is where we keep it, so the
-    // def+0x50 accumulator has exactly one writer.)
-
-    // Resolve the (serialised) movie root against the load base. a5 (pBlock == the
-    // AptDataHeader) is threaded through Resolve -> Fixup faithfully.
-    pCharAnim->Resolve(pBase, pConstFile, pBlock);
-
-    AptFile* f = filePtr.pData;
-    f->mpResolveContext = pBase;    // f[4]  (+0x10)  = pBase
-    f->mpDataBlock      = pBlock;   // f[6]  (+0x18)  = a5 (the AptDataHeader)  <-- item 2 fix
-    f->mpData           = pRoot;    // f[5]  (+0x14)  = the movie root
-    f->mnField12        = f->mnState;   // record the previous state
-    f->mnState          = 3;            // loaded / resolved
-
-    if (pConstFile->mnDataRootOffset != 0)
-        pConstFile->mnDataRootOffset -= reinterpret_cast<uintptr_t>(pBase);
-
+    nRoot = pConstFile->mnDataRootOffset;
+    if (nRoot)
+        nRoot -= reinterpret_cast<uintptr_t>(pBase);
+    pConstFile->mnDataRootOffset = nRoot;
     gAptFuncs.pfnFreeConstantTable(pConstFile);
 }
 
@@ -295,25 +259,14 @@ void AptCompleteAnimationAsyncLoad(AptFilePtr handle, void* pBase, AptConstFile*
 bool AptLoader::AllImportsAvailable(AptFilePtr file)
 {
     bool bAllAvailable = true;
-
-    const AptCharacterAnimation* pMovie = AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(file.pData->mpData));
-    if (pMovie->mnImportCount > 0)
+    for (int32_t i = 0; i < AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(file->mpData))->mnImportCount; ++i)
     {
-        for (int32_t iImport = 0; iImport < pMovie->mnImportCount; ++iImport)
+        if (!IsLoaded(EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(file->mpData))->mpImportTable[i].mpImportFileName)))
         {
-            // Temporary EAStringC around the import file name (ctor InitFromBuffer /
-            // dtor DecreaseInternalRefCount = the asm's per-iteration bracket).
-            EAStringC importName(pMovie->mpImportTable[iImport].mpImportFileName);
-            const bool bLoaded = (IsLoaded(importName).pData != 0);
-
-            if (!bLoaded)
-            {
-                bAllAvailable = false;
-                break;
-            }
+            bAllAvailable = false;
+            break;
         }
     }
-
     return bAllAvailable;
 }
 
@@ -414,46 +367,31 @@ void AptLoader::Update()
 void AptLoader::CancelPreloadedAnimation(const EAStringC& fileName)
 {
     MutexAptLoader.Lock();
-
     {
-        AptFilePtr found = findFile(fileName);
-        AptFile* pFile = found.pData;
-        if (pFile)
+        AptFilePtr pFile = findFile(fileName);
+        if (pFile.pData)
         {
-            const int32_t nState = pFile->mnState;   // [c:+0x08]
-            if (nState != 1)
+            if (pFile->mnState == AptFile::Queued)
             {
-                if (nState == 2)
+                // Nothing has been streamed yet.
+            }
+            else if (pFile->mnState == AptFile::WaitingForData)
+            {
+                if (pFile->GetDataBlock())
+                    gAptFuncs.pfnFreeAnimation(pFile->GetDataBlock());
+            }
+            else if (pFile->mnState == AptFile::WaitingForImports || pFile->mnState == AptFile::Resolved || pFile->mnState == AptFile::Zombie)
+            {
+                // Cancel the imports no other linked movie needs.
+                for (int32_t i = 0; i < AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mnImportCount; ++i)
                 {
-                    // In-flight stream: hand its pending data block back to the host.
-                    if (pFile->mpDataBlock)              // [c:+0x18]
-                        gAptFuncs.pfnFreeAnimation(pFile->mpDataBlock);
-                }
-                else if (nState == 3 || nState == 4 || nState == 5)
-                {
-                    // Resolved: walk this movie's import table and recurse on imports
-                    // no other linked movie still needs.
-                    const AptCharacterAnimation* pMovie = AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData));   // [c:+0x14]
-                    if (pMovie->mnImportCount > 0)                                                  // [c:+0x30]
-                    {
-                        for (int32_t iImport = 0; iImport < pMovie->mnImportCount; ++iImport)       // [c:+0x34]
-                        {
-                            EAStringC importName(pMovie->mpImportTable[iImport].mpImportFileName);
-                            AptFilePtr imp = findFile(importName);
-
-                            if (imp.pData && !GetTargetSim()->mpLinker->isFileImported(imp))
-                            {
-                                const AptCharacterAnimation* pSelfMovie =
-                                    AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData));
-                                EAStringC recurseName(pSelfMovie->mpImportTable[iImport].mpImportFileName);
-                                CancelPreloadedAnimation(recurseName);
-                            }
-                        }
-                    }
+                    AptFilePtr pImport = findFile(EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mpImportTable[i].mpImportFileName));
+                    if (pImport.pData && !GetTargetSim()->mpLinker->isFileImported(pImport))
+                        CancelPreloadedAnimation(EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData))->mpImportTable[i].mpImportFileName));
                 }
             }
         }
-    } // found is released while the loader lock is still held.
+    }   // the handle is released while the loader lock is held
     MutexAptLoader.Unlock();
 }
 

@@ -101,6 +101,16 @@ struct AptRenderTreeManager
     // The Update_* facade below is otherwise stateless.
     _AptRenderItemRootList* mpRootList;
 
+    // Free the root chain. PS3 AptRenderTreeManager::Render_Shutdown; ARTIST expands it at 0x82AE56C8..0x82AE56D8.
+    void Render_Shutdown()
+    {
+        if (mpRootList)
+        {
+            _AptRenderItemRootList::Shutdown(mpRootList);
+            mpRootList = 0;
+        }
+    }
+
     // ---- UPDATE side (called by AptCharacterInst / AptCIH) -----------------
     // @0x814254 -- create the render item for a character.
     AptRenderItem* Update_CreateItem(AptCharacter* pCharacter, int nTick)

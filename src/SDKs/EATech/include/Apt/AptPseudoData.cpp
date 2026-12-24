@@ -2,7 +2,7 @@
 
 // ARTIST @0x82AD9910: conditional captures from the resident place command.
 AptPseudoData_t::AptPseudoData_t(const AptPlaceObjectInfo_t* lpSource,
-                                 s16                          li16CharacterId,
+                                 s32                          liCharacterId,
                                  void*                        lpData)
 {
     // ARTIST addi r11,r4,4: the body immediately follows the tag.
@@ -10,7 +10,7 @@ AptPseudoData_t::AptPseudoData_t(const AptPlaceObjectInfo_t* lpSource,
 
     // The frame / clip-depth word (two 16-bit bitfields, see the header) is stored first (0x82AD9914), the
     // record's flags are re-read from the command at each test (0x82AD9918, 0x82AD992C, 0x82AD9944, ...).
-    mnFrameCreated  = li16CharacterId;
+    mnFrameCreated  = liCharacterId;
     muxFlags        = lpBody->muxFlags;
     mpData          = lpData;
     // ARTIST LWZ command+0x38, then STH snapshot+0x1A.

@@ -21,6 +21,8 @@
 #include "SDKs/EATech/include/Apt/AptDefine.h"            // gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                // DOGMA_PoolManager
 
+#include "SDKs/EATech/Apt/AptMath.h"                       // the clip-transform stack
+
 #include <xtl.h>   // _InterlockedIncrement/Decrement/_InterlockedExchange
 #include <new>        // placement new (lazy colour-matrix construct)
 
@@ -88,63 +90,76 @@ static AptRenderItem* LatestRevision(AptRenderItem* p)
 // manager link chased to its latest revision and reference-counted).
 // ---------------------------------------------------------------------------
 AptRenderItem::AptRenderItem(const AptRenderItem* pSource, int nCreatedOnTick, bool bCopyExtended)
+    : mpCharacter(pSource->mpCharacter)
+    , mpMaskPositionMatrix(0)
+    , mDepth(-1)
+    , mClipDepth(-1)
+    , mbIsVisible(1)
+    , mbIsMask(0)
+    , mbHasMask(0)
+    , mbIsDeletionMark(0)
+    , mbCreatedDynamic(pSource->mbCreatedDynamic)
+    , mbPendingHiddenByTree(0)
+    , mbIsHiddenByTree(0)
+    , mbRootNonVisibleItem(0)
+    , meCharacterType(0)
+    , mpMask(0)
+    , mCreatedOnTick(nCreatedOnTick)
+    , mRefCount(0)
+    , mpManagerNextRevision(0)
+    , mpManagerNextSibling(0)
+    , mpManagerFirstChild(0)
 {
-    mpCharacter           = pSource->mpCharacter;
-    mpPositionMatrix      = 0;
-    mpColorMatrix         = 0;
-    mpMaskPositionMatrix  = 0;
-    mDepth                = -1;
-    mClipDepth            = -1;
-    mpMask                = 0;
-    mCreatedOnTick        = nCreatedOnTick;
-    mRefCount             = 0;
-    mpManagerNextRevision = 0;
-    mpManagerNextSibling  = 0;
-    mpManagerFirstChild   = 0;
+    mpPositionMatrix = 0;
+    mpColorMatrix = 0;
 
-    // isVisible (bit31) set; render-type bits (18..23) cleared for the subtype to
-    // stamp; bit27 carried over from the source.
-    mFlags = 0x80000000u | (pSource->mFlags & 0x08000000u);
-
-    // Deep-copy the lazily-allocated transforms.
+    // The same two steps as CopyRenderDataFrom (0x82AEBA24..0x82AEBAFC).
     if (pSource->mpPositionMatrix)
     {
-        AptMatrix* p = static_cast<AptMatrix*>(gpNonGCPoolManager->Allocate(sizeof(AptMatrix)));
-        if (p)
-        {
-            p->a = 0.0f; p->b = 0.0f; p->c = 0.0f; p->d = 0.0f; p->tx = 0.0f; p->ty = 0.0f;
-            p->AptMatrixCopy(pSource->mpPositionMatrix);
-        }
-        mpPositionMatrix = p;
+        if (!mpPositionMatrix)
+            mpPositionMatrix = new AptMatrix();
+        mpPositionMatrix->AptMatrixCopy(pSource->mpPositionMatrix);
     }
+    else if (mpPositionMatrix)
+    {
+        mpPositionMatrix->AptMatrixCopy(&gAptIdentityMatrix);
+    }
+
     if (pSource->mpColorMatrix)
     {
-        mpColorMatrix = new AptCXForm(pSource->mpColorMatrix);   // pool class operator new
+        if (!mpColorMatrix)
+            mpColorMatrix = new AptCXForm(pSource->mpColorMatrix);
+    }
+    else if (mpColorMatrix)
+    {
+        mpColorMatrix->AptCXFormCopy(&gAptNullCXForm);
     }
 
-    // Extended copy: mask, depth, manager links + the source's state-flag bits.
     if (bCopyExtended)
     {
-        mDepth     = pSource->mDepth;
+        mDepth = pSource->mDepth;
         mClipDepth = pSource->mClipDepth;
-        mFlags = (mFlags & ~0x80000000u) | (pSource->mFlags & 0x80000000u);   // isVisible (bit31)
-        mFlags = (mFlags & ~0x40000000u) | (pSource->mFlags & 0x40000000u);   // isMask   (bit30)
-        mFlags = (mFlags & ~0x20000000u) | (pSource->mFlags & 0x20000000u);   // hasMask  (bit29)
+        mbIsVisible = pSource->mbIsVisible;
+        mbIsMask = pSource->mbIsMask;
+        mbHasMask = pSource->mbHasMask;
         SetMaskMatrix(pSource->mpMaskPositionMatrix);
-        mFlags = (mFlags & ~0x10000000u) | (pSource->mFlags & 0x10000000u);   // deletion mark (bit28)
+        mbIsDeletionMark = pSource->mbIsDeletionMark;
 
-        mpMask                = LatestRevision(pSource->mpMask);
+        mpMask = LatestRevision(pSource->mpMask);
         mpManagerNextRevision = 0;
-        mpManagerNextSibling  = LatestRevision(pSource->mpManagerNextSibling);
-        mpManagerFirstChild   = LatestRevision(pSource->mpManagerFirstChild);
+        mpManagerNextSibling = LatestRevision(pSource->mpManagerNextSibling);
+        mpManagerFirstChild = LatestRevision(pSource->mpManagerFirstChild);
 
-        if (mpManagerNextSibling) mpManagerNextSibling->AddReference();
-        if (mpManagerFirstChild)  mpManagerFirstChild->AddReference();
-        if (mpMask)               mpMask->AddReference();
+        if (mpManagerNextSibling)
+            mpManagerNextSibling->AddReference();
+        if (mpManagerFirstChild)
+            mpManagerFirstChild->AddReference();
+        if (mpMask)
+            mpMask->AddReference();
 
-        if (pSource->mFlags & 0x04000000u)
-            mFlags |= 0x02000000u;                                          // writable-revision (bit25) from source bit26
-        mFlags = (mFlags & ~0x01000000u) | (pSource->mFlags & 0x01000000u);  // bit24
+        if (pSource->mbPendingHiddenByTree)
+            mbIsHiddenByTree = 1;
+        mbRootNonVisibleItem = pSource->mbRootNonVisibleItem;
     }
 
     if (mpCharacter)
@@ -215,22 +230,15 @@ void AptRenderItem::CopyRenderDataFrom(const AptRenderItem* pSource)
 // the ARTIST asm).
 AptRenderItem::~AptRenderItem()
 {
-    // The manager next-revision / next-sibling / first-child chain teardown
-    // (console a1[10]/[11]/[12]), skipped once the render system is shutting down
-    // (byte_8324E56C). Each chain collapses through its own same-kind link: pop
-    // links this dtor holds the LAST reference to (mRefCount <= 1) and delete them
-    // directly (the console's virtual deleting-dtor call, flags=1), re-linking to
-    // the popped link's own next; stop at the first link someone else still
-    // references and Release it instead.
     if (!gbRenderItemShuttingDown)
     {
-        while (AptRenderItem* pRev = mpManagerNextRevision)
+        while (mpManagerNextRevision)
         {
-            if (pRev->mRefCount > 1)
+            if (mpManagerNextRevision->mRefCount > 1)
                 break;
-            AptRenderItem* pNext = pRev->mpManagerNextRevision;   // the link's own [c:0x28]
-            pRev->mpManagerNextRevision = 0;
-            delete pRev;                                          // (*vtbl)(link, 1)
+            AptRenderItem* pNext = mpManagerNextRevision->mpManagerNextRevision;
+            mpManagerNextRevision->mpManagerNextRevision = 0;
+            delete mpManagerNextRevision;
             mpManagerNextRevision = pNext;
         }
         if (mpManagerNextRevision)
@@ -240,13 +248,13 @@ AptRenderItem::~AptRenderItem()
             pOld->ReleaseReference();
         }
 
-        while (AptRenderItem* pSib = mpManagerNextSibling)
+        while (mpManagerNextSibling)
         {
-            if (pSib->mRefCount > 1)
+            if (mpManagerNextSibling->mRefCount > 1)
                 break;
-            AptRenderItem* pNext = pSib->mpManagerNextSibling;    // the link's own [c:0x2C]
-            pSib->mpManagerNextSibling = 0;
-            delete pSib;
+            AptRenderItem* pNext = mpManagerNextSibling->mpManagerNextSibling;
+            mpManagerNextSibling->mpManagerNextSibling = 0;
+            delete mpManagerNextSibling;
             mpManagerNextSibling = pNext;
         }
         if (mpManagerNextSibling)
@@ -256,13 +264,13 @@ AptRenderItem::~AptRenderItem()
             pOld->ReleaseReference();
         }
 
-        while (AptRenderItem* pChild = mpManagerFirstChild)
+        while (mpManagerFirstChild)
         {
-            if (pChild->mRefCount > 1)
+            if (mpManagerFirstChild->mRefCount > 1)
                 break;
-            AptRenderItem* pNext = pChild->mpManagerFirstChild;   // the link's own [c:0x30]
-            pChild->mpManagerFirstChild = 0;
-            delete pChild;
+            AptRenderItem* pNext = mpManagerFirstChild->mpManagerFirstChild;
+            mpManagerFirstChild->mpManagerFirstChild = 0;
+            delete mpManagerFirstChild;
             mpManagerFirstChild = pNext;
         }
         if (mpManagerFirstChild)
@@ -274,10 +282,9 @@ AptRenderItem::~AptRenderItem()
     }
 
     if (mpCharacter)
-    {
         mpCharacter->ReleaseCharacterReference();
-        mpCharacter = 0;
-    }
+    mpCharacter = 0;
+
     if (mpMask)
     {
         AptRenderItem* pMask = mpMask;
@@ -286,18 +293,17 @@ AptRenderItem::~AptRenderItem()
     }
     if (mpMaskPositionMatrix)
     {
-        gpNonGCPoolManager->Deallocate(mpMaskPositionMatrix, sizeof(AptMatrix));
+        delete mpMaskPositionMatrix;
         mpMaskPositionMatrix = 0;
     }
     if (mpPositionMatrix)
     {
-        gpNonGCPoolManager->Deallocate(mpPositionMatrix, sizeof(AptMatrix));
+        delete mpPositionMatrix;
         mpPositionMatrix = 0;
     }
     if (mpColorMatrix)
     {
-        mpColorMatrix->~AptCXForm();   // resets the AptColorHelper vptrs (console inlined this)
-        gpNonGCPoolManager->Deallocate(mpColorMatrix, sizeof(AptCXForm));
+        delete mpColorMatrix;
         mpColorMatrix = 0;
     }
     --sItemsAllocated;
@@ -576,21 +582,6 @@ void AptRenderItem::PropagateTreeIsVisible(bool bVisible)
 #if defined(_XBOX) && defined(_MSC_VER)
 #endif
 
-namespace
-{
-    // Both ARTIST revision bodies inline the complete acquisition loop.
-    __forceinline void LockAptRenderTreeRevision()
-    {
-        while (static_cast<unsigned long>(_InterlockedCompareExchange(&gAptRenderTreeRevisionLock, 1, 0)) != 0u)
-        {
-        }
-    }
-
-    inline void UnlockAptRenderTreeRevision()
-    {
-        _InterlockedExchange(&gAptRenderTreeRevisionLock, 0);
-    }
-}
 
 // Manager_CloneNewItem @0x82ADAAE8 -- under the render-tree lock, virtual-Clone
 // THIS item into a fresh non-extended revision, install it as our next revision
@@ -972,66 +963,190 @@ void AptRenderItem::SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
 #endif
 
 // ---------------------------------------------------------------------------
-// Render-traversal helpers (PS3 External PushMatrices @0x7F21E4 / PopMatrices
-// @0x7ECA68). Push: save + concat the item's colour transform and position
-// matrix onto the render context; Pop: restore both. The subtypes bracket their
-// geometry draw with these.
-//
-// RESOLVED (2026-08-07, the _data_opti_flags_word dump): the console PushMatrices
-// @0x82AEF150 gates on dword_82F73008 & 4 -> drawCharacterInstOpti @0x82ADFA90 (a
-// clip-stack fast path; the PopMatrices twin just decrements the clip index). The
-// gate word's SHIPPED .data value is 0x2 (the neighbouring dumped words are the
-// "FSCommand:" string pointer + its 0x17/0x1A literal lengths, anchoring the read)
-// and no writer exists in the export set, so bit2 is clear for the whole run: the
-// opti fast path is DEAD on the shipped ARTIST build, and the standard push/append
-// path below IS the shipped behaviour (not a de-opt). Gate constant pinned below.
+// The render walk's matrix and colour stacks. The option word picks one of two forms: with bit 2 set the transforms go
+// to AptMath's clip-transform stack, without it to the rendering context's own stacks. It is 2 in the image (0x82F73008)
+// and PS3 names it.
 // ---------------------------------------------------------------------------
+int gAptOptFlags = 2;   // dword_82F73008
 
-// dword_82F73008 -- the Apt render opti-flags config word, pinned at its shipped
-// .data value (the _data_opti_flags_word dump; bit2 == the dead
-// drawCharacterInstOpti gate -- see the note above).
-static const unsigned int KU_AptOptiFlagsWord = 0x2u;   // dword_82F73008 (shipped)
+// Push the item's position matrix and colour transform, combined with the entry below. ARTIST 0x82ADFA90, PS3 @0x7F1F08.
+void _drawCharacterInstOpti(const AptRenderItem* pItem)
+{
+    AptMath::ClipTransformT* pCurrent = AptMath::ClipStackGetTop();
+    AptMath::ClipTransformT* pNew = AptMath::ClipStackPush();
+    const AptMatrix* pMatrix = pItem->GetPositionMatrixConst();
 
+    pNew->mafMatrix[0] = pMatrix->a;
+    pNew->mafMatrix[1] = pMatrix->b;
+    pNew->mafMatrix[2] = 0.0f;
+    pNew->mafMatrix[3] = 0.0f;
+    pNew->mafMatrix[4] = pMatrix->c;
+    pNew->mafMatrix[5] = pMatrix->d;
+    pNew->mafMatrix[6] = 0.0f;
+    pNew->mafMatrix[7] = 0.0f;
+    pNew->mafMatrix[8] = 0.0f;
+    pNew->mafMatrix[9] = 0.0f;
+    pNew->mafMatrix[10] = 1.0f;
+    pNew->mafMatrix[11] = 0.0f;
+    pNew->mafMatrix[12] = pMatrix->tx;
+    pNew->mafMatrix[13] = pMatrix->ty;
+    pNew->mafMatrix[14] = 0.0f;
+    pNew->mafMatrix[15] = 1.0f;
+    AptMath::MatMul2d(pNew->mafMatrix, pCurrent->mafMatrix, pNew->mafMatrix);
+
+    if (pItem->GetColorMatrixConst() == &gAptNullCXForm)
+    {
+        pNew->vColorMul4 = pCurrent->vColorMul4;
+        pNew->vColorAdd4 = pCurrent->vColorAdd4;
+    }
+    else
+    {
+        pNew->vColorMul4 = pItem->GetColorMatrixConst()->scale;
+        pNew->vColorAdd4 = pItem->GetColorMatrixConst()->translate;
+
+        pNew->vColorMul4.SetValuef(AptColorHelper::Alpha,
+            pCurrent->vColorMul4.GetValuef(AptColorHelper::Alpha) * pNew->vColorMul4.GetValuef(AptColorHelper::Alpha) * (1.0f / 255.0f));
+        pNew->vColorMul4.SetValuef(AptColorHelper::Red,
+            pCurrent->vColorMul4.GetValuef(AptColorHelper::Red) * pNew->vColorMul4.GetValuef(AptColorHelper::Red) * (1.0f / 255.0f));
+        pNew->vColorMul4.SetValuef(AptColorHelper::Green,
+            pCurrent->vColorMul4.GetValuef(AptColorHelper::Green) * pNew->vColorMul4.GetValuef(AptColorHelper::Green) * (1.0f / 255.0f));
+        pNew->vColorMul4.SetValuef(AptColorHelper::Blue,
+            pCurrent->vColorMul4.GetValuef(AptColorHelper::Blue) * pNew->vColorMul4.GetValuef(AptColorHelper::Blue) * (1.0f / 255.0f));
+
+        pNew->vColorAdd4.SetValuef(AptColorHelper::Alpha,
+            pCurrent->vColorAdd4.GetValuef(AptColorHelper::Alpha) + pNew->vColorAdd4.GetValuef(AptColorHelper::Alpha));
+        pNew->vColorAdd4.SetValuef(AptColorHelper::Red,
+            pCurrent->vColorAdd4.GetValuef(AptColorHelper::Red) + pNew->vColorAdd4.GetValuef(AptColorHelper::Red));
+        pNew->vColorAdd4.SetValuef(AptColorHelper::Green,
+            pCurrent->vColorAdd4.GetValuef(AptColorHelper::Green) + pNew->vColorAdd4.GetValuef(AptColorHelper::Green));
+        pNew->vColorAdd4.SetValuef(AptColorHelper::Blue,
+            pCurrent->vColorAdd4.GetValuef(AptColorHelper::Blue) + pNew->vColorAdd4.GetValuef(AptColorHelper::Blue));
+    }
+}
+
+// The same for a matrix and colour transform of the caller's. ARTIST 0x82ADFDB0, PS3 @0x7F2518.
+void _drawCharacterInstOpti(const AptMatrix* pMatrix, const AptCXForm* pCXForm)
+{
+    AptMath::ClipTransformT* pCurrent = AptMath::ClipStackGetTop();
+    AptMath::ClipTransformT* pNew = AptMath::ClipStackPush();
+
+    pNew->mafMatrix[0] = pMatrix->a;
+    pNew->mafMatrix[1] = pMatrix->b;
+    pNew->mafMatrix[2] = 0.0f;
+    pNew->mafMatrix[3] = 0.0f;
+    pNew->mafMatrix[4] = pMatrix->c;
+    pNew->mafMatrix[5] = pMatrix->d;
+    pNew->mafMatrix[6] = 0.0f;
+    pNew->mafMatrix[7] = 0.0f;
+    pNew->mafMatrix[8] = 0.0f;
+    pNew->mafMatrix[9] = 0.0f;
+    pNew->mafMatrix[10] = 1.0f;
+    pNew->mafMatrix[11] = 0.0f;
+    pNew->mafMatrix[12] = pMatrix->tx;
+    pNew->mafMatrix[13] = pMatrix->ty;
+    pNew->mafMatrix[14] = 0.0f;
+    pNew->mafMatrix[15] = 1.0f;
+    AptMath::MatMul2d(pNew->mafMatrix, pCurrent->mafMatrix, pNew->mafMatrix);
+
+    if (pCXForm == &gAptNullCXForm)
+    {
+        pNew->vColorMul4 = pCurrent->vColorMul4;
+        pNew->vColorAdd4 = pCurrent->vColorAdd4;
+    }
+    else
+    {
+        pNew->vColorMul4 = pCXForm->scale;
+        pNew->vColorAdd4 = pCXForm->translate;
+
+        pNew->vColorMul4.SetValuef(AptColorHelper::Alpha,
+            pCurrent->vColorMul4.GetValuef(AptColorHelper::Alpha) * pNew->vColorMul4.GetValuef(AptColorHelper::Alpha) * (1.0f / 255.0f));
+        pNew->vColorMul4.SetValuef(AptColorHelper::Red,
+            pCurrent->vColorMul4.GetValuef(AptColorHelper::Red) * pNew->vColorMul4.GetValuef(AptColorHelper::Red) * (1.0f / 255.0f));
+        pNew->vColorMul4.SetValuef(AptColorHelper::Green,
+            pCurrent->vColorMul4.GetValuef(AptColorHelper::Green) * pNew->vColorMul4.GetValuef(AptColorHelper::Green) * (1.0f / 255.0f));
+        pNew->vColorMul4.SetValuef(AptColorHelper::Blue,
+            pCurrent->vColorMul4.GetValuef(AptColorHelper::Blue) * pNew->vColorMul4.GetValuef(AptColorHelper::Blue) * (1.0f / 255.0f));
+
+        pNew->vColorAdd4.SetValuef(AptColorHelper::Alpha,
+            pCurrent->vColorAdd4.GetValuef(AptColorHelper::Alpha) + pNew->vColorAdd4.GetValuef(AptColorHelper::Alpha));
+        pNew->vColorAdd4.SetValuef(AptColorHelper::Red,
+            pCurrent->vColorAdd4.GetValuef(AptColorHelper::Red) + pNew->vColorAdd4.GetValuef(AptColorHelper::Red));
+        pNew->vColorAdd4.SetValuef(AptColorHelper::Green,
+            pCurrent->vColorAdd4.GetValuef(AptColorHelper::Green) + pNew->vColorAdd4.GetValuef(AptColorHelper::Green));
+        pNew->vColorAdd4.SetValuef(AptColorHelper::Blue,
+            pCurrent->vColorAdd4.GetValuef(AptColorHelper::Blue) + pNew->vColorAdd4.GetValuef(AptColorHelper::Blue));
+    }
+}
+
+// Push the item's mask matrix and colour transform as they are. ARTIST 0x82AE00A8, PS3 @0x7F27D4.
+void _drawCharacterInstAbsoluteOpti(const AptRenderItem* pItem)
+{
+    AptMath::ClipTransformT* pNew = AptMath::ClipStackPush();
+    const AptMatrix* pMatrix = pItem->GetMaskPositionMatrixConst();
+
+    pNew->mafMatrix[0] = pMatrix->a;
+    pNew->mafMatrix[1] = pMatrix->b;
+    pNew->mafMatrix[2] = 0.0f;
+    pNew->mafMatrix[3] = 0.0f;
+    pNew->mafMatrix[4] = pMatrix->c;
+    pNew->mafMatrix[5] = pMatrix->d;
+    pNew->mafMatrix[6] = 0.0f;
+    pNew->mafMatrix[7] = 0.0f;
+    pNew->mafMatrix[8] = 0.0f;
+    pNew->mafMatrix[9] = 0.0f;
+    pNew->mafMatrix[10] = 1.0f;
+    pNew->mafMatrix[11] = 0.0f;
+    pNew->mafMatrix[12] = pMatrix->tx;
+    pNew->mafMatrix[13] = pMatrix->ty;
+    pNew->mafMatrix[14] = 0.0f;
+    pNew->mafMatrix[15] = 1.0f;
+    pNew->vColorMul4 = pItem->GetColorMatrixConst()->scale;
+    pNew->vColorAdd4 = pItem->GetColorMatrixConst()->translate;
+}
+
+// ARTIST 0x82AEF150, PS3 @0x7F21E4.
 void PushMatrices(AptRenderingContext* pCtx, const AptRenderItem* pItem)
 {
-    pCtx->pushColourTransform();
-    pCtx->appendColourTransform(const_cast<AptCXForm*>(pItem->GetColorMatrixConst()));
-    pCtx->pushVertexMatrix();
-    pCtx->appendVertexMatrix(const_cast<AptMatrix*>(pItem->GetPositionMatrixConst()));
+    if (gAptOptFlags & 4)
+    {
+        _drawCharacterInstOpti(pItem);
+    }
+    else
+    {
+        pCtx->pushColourTransform();
+        pCtx->appendColourTransform(const_cast<AptCXForm*>(pItem->GetColorMatrixConst()));
+        pCtx->pushVertexMatrix();
+        pCtx->appendVertexMatrix(const_cast<AptMatrix*>(pItem->GetPositionMatrixConst()));
+    }
 }
 
+// ARTIST 0x82AEB950, PS3 @0x7ECA68.
 void PopMatrices(AptRenderingContext* pCtx, const AptRenderItem* /*pItem*/)
 {
-    pCtx->popColourTransform();
-    pCtx->popVertexMatrix();
+    if (gAptOptFlags & 4)
+    {
+        AptMath::ClipStackPop();
+    }
+    else
+    {
+        pCtx->popColourTransform();
+        pCtx->popVertexMatrix();
+    }
 }
 
-// PushMatricesAbsolute (PS3 External @0x7F28B8) -- the absolute (world-space) push
-// variant. Like PushMatrices it pushes + appends the item's colour transform and
-// saves the current vertex matrix, but then RESETS the current vertex matrix to the
-// world-space identity (setVertexMatrix(&gAptIdentityMatrix)) and appends the item's
-// MASK position matrix (GetMaskPositionMatrixConst, console *(a2+4)) -- so the item
-// draws at an absolute screen transform independent of its parents' matrices. Used
-// by PushRenderDataAbsolute (sprite/button/etc.).
-//
-// RESOLVED (2026-08-07): the console fast-paths dword_82F73008&4 -> _drawCharacterInstAbsoluteOpti
-// @0x82AE00A8 -- dead on the shipped build (the gate word ships as 0x2, bit2 clear;
-// see KU_AptOptiFlagsWord above), so the standard push/append path IS the shipped
-// behaviour (matching PushMatrices, whose opti fast-path is likewise dead config).
+// The item's mask matrix replaces its parents' transforms. ARTIST 0x82AEF200, PS3 @0x7F28B8.
 void PushMatricesAbsolute(AptRenderingContext* pCtx, const AptRenderItem* pItem)
 {
-    pCtx->pushColourTransform();
-    pCtx->appendColourTransform(const_cast<AptCXForm*>(pItem->GetColorMatrixConst()));
-    pCtx->pushVertexMatrix();
-    pCtx->setVertexMatrix(&gAptIdentityMatrix);
-    pCtx->appendVertexMatrix(const_cast<AptMatrix*>(pItem->GetMaskPositionMatrixConst()));
+    if (gAptOptFlags & 4)
+    {
+        _drawCharacterInstAbsoluteOpti(pItem);
+    }
+    else
+    {
+        pCtx->pushColourTransform();
+        pCtx->appendColourTransform(const_cast<AptCXForm*>(pItem->GetColorMatrixConst()));
+        pCtx->pushVertexMatrix();
+        pCtx->setVertexMatrix(&gAptIdentityMatrix);
+        pCtx->appendVertexMatrix(const_cast<AptMatrix*>(pItem->GetMaskPositionMatrixConst()));
+    }
 }
-
-// ---------------------------------------------------------------------------
-// RETIRED (2026-07-06): the AptRenderItem_GetDepth/SetDepth/CopyVisualFrom and
-// AptCharacter_render free-function shims. The X360 inlines these as raw field
-// reads/writes + a vtbl-slot dispatch, so the callers now invoke the named members
-// directly (AptLinker.cpp: GetDepth()/SetDepth()/CopyRenderDataFrom(); the render-
-// item subtypes AptRenderItemShape/Morph::Render: pCharacter->render()) -- no
-// free-function stand-in remains.
-// ---------------------------------------------------------------------------

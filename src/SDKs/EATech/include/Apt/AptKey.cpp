@@ -356,22 +356,18 @@ AptValue* AptKey::sMethod_addListener(AptValue*, int nArgCount)
 // ---------------------------------------------------------------------------
 AptValue* AptKey::sMethod_getAnalogStickInfo()
 {
-    int          nPad     = 0;
-    unsigned int nStickId = 501;
+    int nPad = 0;
+    int nStickId = 501;
     if (gAptActionInterpreter.mnInput)
     {
         nStickId = gAptActionInterpreter.mnInput >> 17;
-        nPad     = (int)((gAptActionInterpreter.mnInput >> 2) & 0xFF);
+        nPad = (gAptActionInterpreter.mnInput >> 2) & 0xFF;
     }
+    const int nController = nPad - 2;
 
-    AptObject* pResult = AptObject::Create(8);
+    AptObject* pResult = new AptObject(AptVFT_Object, 8);
+    pResult->Set(StringPool::saConstant[StringPool::KU_NAME_CONTROLLER], AptInteger::Create(nController));
 
-    pResult->Set(StringPool::saConstant[StringPool::KU_NAME_CONTROLLER], AptInteger::Create(nPad - 2));
-
-    // Select the left (501) or right (502) stick snapshot record, indexed by pad
-    // -- the live 16-byte AptAnalogInputEvent records AddAnalogInput memcpy's
-    // (record {x@+0, y@+4}), reached through the homed accessors (X360:
-    // &unk_8324D750/&unk_8324E2D8 + 16*pad).
     const float* pStick = 0;
     if (nStickId == 501)
         pStick = reinterpret_cast<const float*>(GetTargetSim()->GetAnimationTarget()->GetAStickLeft(nPad));
@@ -381,9 +377,10 @@ AptValue* AptKey::sMethod_getAnalogStickInfo()
     AptValue* pXValue = AptFloat::Create(pStick[0]);
     AptValue* pYValue = AptFloat::Create(pStick[1]);
 
-    pResult->Set("fXAxisValue", pXValue);
-    pResult->Set("fYAxisValue", pYValue);
-
+    EAStringC name("fXAxisValue");
+    pResult->Set(name, pXValue);
+    name = EAStringC("fYAxisValue");
+    pResult->Set(name, pYValue);
     return pResult;
 }
 
@@ -401,16 +398,17 @@ AptValue* AptKey::sMethod_getAnalogTriggerInfo()
 {
     int nPad = 2;
     if (gAptActionInterpreter.mnInput)
-        nPad = (int)((gAptActionInterpreter.mnInput >> 2) & 0xFF);
+        nPad = (gAptActionInterpreter.mnInput >> 2) & 0xFF;
 
-    AptObject* pResult = AptObject::Create(8);
-
+    AptObject* pResult = new AptObject(AptVFT_Object, 8);
     pResult->Set(StringPool::saConstant[StringPool::KU_NAME_CONTROLLER], AptInteger::Create(nPad - 2));
 
     // The controller's trigger record (0x8324E200, 16 bytes each): x is the left trigger, y the right.
-    pResult->Set("fLeftTrigger",  AptFloat::Create(GetTargetSim()->GetAnimationTarget()->GetATriggers(nPad)->fXAxisValue));
-    pResult->Set("fRightTrigger", AptFloat::Create(GetTargetSim()->GetAnimationTarget()->GetATriggers(nPad)->fYAxisValue));
-
+    const AptAnalogStickInfo* pTrigger = GetTargetSim()->GetAnimationTarget()->GetATriggers(nPad);
+    EAStringC name("fLeftTrigger");
+    pResult->Set(name, AptFloat::Create(pTrigger->fXAxisValue));
+    name = EAStringC("fRightTrigger");
+    pResult->Set(name, AptFloat::Create(pTrigger->fYAxisValue));
     return pResult;
 }
 

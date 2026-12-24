@@ -116,12 +116,7 @@ void AptRenderingContext::popVertexMatrix()
 // here, then appends the item's mask position matrix which performs the flush.
 void AptRenderingContext::setVertexMatrix(const AptMatrix* pMatrix)
 {
-    mCurrentVertexMatrix.a  = pMatrix->a;
-    mCurrentVertexMatrix.b  = pMatrix->b;
-    mCurrentVertexMatrix.c  = pMatrix->c;
-    mCurrentVertexMatrix.d  = pMatrix->d;
-    mCurrentVertexMatrix.tx = pMatrix->tx;
-    mCurrentVertexMatrix.ty = pMatrix->ty;
+    mCurrentVertexMatrix = *pMatrix;   // one memcpy of 24 bytes (0x82AEF27C..0x82AEF288)
 }
 
 // ---- appendColourTransform @ 0x82AE0558 ----------------------------------

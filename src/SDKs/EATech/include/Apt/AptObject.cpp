@@ -90,9 +90,9 @@ AptObject::~AptObject()
 // X360 build uses, then store the count in the first byte of the class word.
 void AptObject::SetImplementedObjects(AptArray* pImplementedArray, int nCount)
 {
-    // EAStringC key("__INTERFACEs__") = InitFromBuffer; ~EAStringC =
+    // EAStringC key("__INTERFACES__") = InitFromBuffer; ~EAStringC =
     // DecreaseInternalRefCount (the ctor/dtor pair the asm inlines around Set).
-    EAStringC key("__INTERFACEs__");
+    EAStringC key("__INTERFACES__");
     mHash.Set(key, pImplementedArray);
     mClassFlags.mnImplementedCount = static_cast<unsigned char>(nCount);
 }
@@ -124,38 +124,26 @@ AptArray* AptObject::GetImplementedObjects(int* pnCountOut) const
 // array for pTarget.
 bool AptObject::DoesImplementObject(AptValue* pTarget) const
 {
-    // ---- __proto__ chain walk (r31 = i, seeded from mHash.mp__Proto__) -------
-    for (AptValue* i = mHash.mp__Proto__; i != 0; )
+    AptValue* pProto = mHash.mp__Proto__;
+    while (pProto)
     {
-        if (i == pTarget)
-            return true;                         // loc_82AE6A54
-        if (!i->ContainsNativeHashVirtual())     // vtbl+0xC; break when no hash
+        if (pProto == pTarget)
+            return true;
+        if (!pProto->ContainsNativeHashVirtual())
             break;
-        i = i->GetNativeHashVirtual()->mp__Proto__;   // vtbl+8 -> +8
+        pProto = pProto->GetNativeHashVirtual()->mp__Proto__;
     }
 
-    // ---- implemented-interfaces scan ----------------------------------------
-    const uint8_t nCount = mClassFlags.mnImplementedCount;
-    if (nCount == 0)
-        return false;
-
-    EAStringC key("__INTERFACES__");
-    AptArray* pInterfaces = static_cast<AptArray*>(mHash.Lookup(key));
-
-    // The X360 re-reads the count after the Lookup; if it went to zero, bail.
-    const uint8_t nCount2 = mClassFlags.mnImplementedCount;
-    if (nCount2 == 0)
-        return false;   // LABEL_14: DecreaseInternalRefCount + return 0
-
-    for (uint32_t nIndex = 0; nIndex < nCount2; ++nIndex)
+    if (mClassFlags.mnImplementedCount > 0)
     {
-        // *(v5+40) = mnLength, *(v5+32) = mpArray; past the length, the asm
-        // substitutes the shared "undefined" sentinel (which never matches).
-        AptValue* pEntry = (nIndex < (uint32_t)pInterfaces->mnLength)
-                               ? pInterfaces->mpArray[nIndex]
-                               : gpUndefinedValue;
-        if (pEntry == pTarget)
-            return true;   // loc_82AE6A4C
+        EAStringC key("__INTERFACES__");
+        AptArray* pInterfaces = static_cast<AptArray*>(mHash.Lookup(key));
+        const uint32_t nCount = mClassFlags.mnImplementedCount;
+        for (uint32_t i = 0; i < nCount; ++i)
+        {
+            if (pInterfaces->GetAt(i) == pTarget)
+                return true;
+        }
     }
     return false;
 }

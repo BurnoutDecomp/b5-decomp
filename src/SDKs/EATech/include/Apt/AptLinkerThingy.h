@@ -33,32 +33,32 @@
 #include "SDKs/EATech/Apt/DogmaAllocator.h"          // DOGMA_PoolManager, gpAptSharedPtrPool
 
 struct AptFile;
-class  AptValue;
+struct AptCIH;
 
 // 16-byte ref-counted per-linked-file record.
 struct AptLinkerThingy
 {
     int32_t    mnRefCount;   // [0x00] intrusive ref count (FIRST member)
     AptFilePtr mpFile;       // [0x04] owned AptFile shared reference (disposed by dtor)
-    AptValue*  mpValue;      // [0x08] the linked AptValue (list key; null == inactive)
+    AptCIH*    mpCIH;        // [0x08] the linked node (list key; null == inactive)
     bool       mbLinked;     // [0x0C] "already linked into the scene" flag (+3 pad)
 
-    AptLinkerThingy(AptFilePtr file, AptValue* pValue);
+    AptLinkerThingy(AptFilePtr file, AptCIH* pCIH);   // @0x82ADBF58
 
-    // X360 @0x82AE5128 -- MSVC scalar deleting destructor: dispose+zero mpFile,
-    // then (flags&1) free the 16-byte block. Returns `this`.
-    void* ScalarDeletingDestructor(char flags);
+    // By value: every caller takes a counted copy (0x82B00A90..0x82B00AE0, 0x82B0CD18..0x82B0CD98).
+    AptFilePtr GetFile() const { return mpFile; }
+
+    AptCIH* GetCIH() const { return mpCIH; }
+
+    // Allocations 0x82B068D4 (0x10 bytes), deleting destructor 0x82AE5128.
+    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 };
 
-// 8-byte external pool node forming the linker's thingy list (head is
-// AptLinker::mpThingyListHead). Owns a COUNTED reference to its thingy.
-struct AptSingleListNode
-{
-    AptLinkerThingy*   mpThingy;   // [0x00] counted held thingy
-    AptSingleListNode* mpNext;     // [0x04] next node
-};
+// PS3 names them beside the AptFile forms: @0x7E9228, @0x7E9258, @0x80CDB8.
+int  AptSharedPtrIncRef(AptLinkerThingy* pData);
+int  AptSharedPtrDecRef(AptLinkerThingy* pData);
+void AptSharedPtrDelete(AptLinkerThingy* pData);
 
-// MakeLinkerThingy -- the AptLinkerThingy::AptLinkerThingy ctor @0x82ADBF58 wrapped
-// as the AptLinker::Load factory. Form the constructor's owning copy after the
-// pool allocation succeeds.
-AptLinkerThingy* MakeLinkerThingy(const AptFilePtr& file, AptValue* pValue);
+typedef AptSharedPtr<AptLinkerThingy> AptLinkerThingyPtr;
+

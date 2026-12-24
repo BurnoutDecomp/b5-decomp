@@ -81,10 +81,10 @@ struct AptPseudoCIH_t
 
     // ctor @ 0x82AE47C0. Stores the source and depth, and -- iff the source is a
     // placeable display object (tag == 3) -- pool-allocates and constructs an
-    // AptPseudoData_t snapshot from it. li16CharacterId / lpData feed the
+    // AptPseudoData_t snapshot from it. liCharacterId / lpData feed the
     // snapshot. Returns *this in the X360 fastcall convention.
     AptPseudoCIH_t(AptCharacterInfo_t* lpSource,
-                   s16                 li16CharacterId,
+                   s32                 liCharacterId,
                    s32                 liDepth,
                    void*               lpData);
 

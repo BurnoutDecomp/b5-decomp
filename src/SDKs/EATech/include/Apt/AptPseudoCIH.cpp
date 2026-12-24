@@ -4,7 +4,6 @@
 
 #include "SDKs/EATech/include/Apt/AptPseudoCIH.h"
 
-#include <new>   // placement new
 
 // ===========================================================================
 //  AptPseudoCIH_t -- ctor/dtor.
@@ -51,34 +50,18 @@
 
 // ctor @ 0x82AE47C0
 AptPseudoCIH_t::AptPseudoCIH_t(AptCharacterInfo_t* lpSource,
-                               s16                 li16CharacterId,
+                               s32                 liCharacterId,
                                s32                 liDepth,
                                void*               lpData)
+    : mpSource(lpSource)
+    , mnDepth(liDepth)
 {
-    mpSource  = lpSource;    // *this     = a2
-    mnDepth   = liDepth;     // *(this+8) = a4
-
     if (lpSource && lpSource->GetTypeTag() == AptCharacterInfo_t::KU_TypePlaceableDisplayObject)
-    {
-        void* lpBlock = gpAptPseudoDataPool->Allocate(sizeof(AptPseudoData_t));  // Allocate(off_8324D808, 0x1C)
-        if (lpBlock)
-        {
-            // The X360 ctor returns the constructed object pointer in r3 and stores
-            // it; placement-new on the pool block reproduces that.
-            mpPseudoData = ::new (lpBlock) AptPseudoData_t(lpSource, li16CharacterId, lpData);
-        }
-        else
-        {
-            mpPseudoData = 0;
-        }
-    }
+        mpPseudoData = new AptPseudoData_t(lpSource, liCharacterId, lpData);
     else
-    {
         mpPseudoData = 0;
-    }
-
-    mpNext = 0;   // this[3] = 0
-    mpPrev = 0;   // this[4] = 0
+    mpNext = 0;
+    mpPrev = 0;
 }
 
 // dtor @ 0x82AE5AA0

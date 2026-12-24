@@ -1,7 +1,6 @@
 #include "SDKs/EATech/include/Apt/AptLinker.h"
 
-#include <new>   // placement new for the pool-allocated AptCIH/AptCharacterInst
-#include <xtl.h>   // X360 interlocked refcount intrinsics
+#include <cstring>   // strcpy
 
 #include "SDKs/EATech/include/Apt/AptFile.h"
 #include "SDKs/EATech/include/Apt/AptLoader.h"
@@ -25,9 +24,7 @@
 #include "SDKs/EATech/include/Apt/AptDefine.h"               // gpGCPoolManager (off_8324D834)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
 #include "SDKs/EATech/include/Apt/Apt.h"                      // AptUserFunctions -- the gAptFuncs link-notify slots
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"    // [aptlife] CgsDev::Log::WriteToLog
 #include "eathread/eathread_storage.h"                        // EA::Thread::ThreadLocalStorage (gAptTargetTls)
-#include <cstdio>                                             // [aptlife] snprintf
 
 // =====================================================================
 //  Sibling-owned callees/globals referenced below; declared here so this TU
@@ -38,30 +35,14 @@
 // AptGlobals.cpp.
 extern AptActionInterpreter gAptActionInterpreter;            // &dword_8324E760
 
-// @0x82AD85D8 -- the case-sensitive EAStringC equality test (the ICF-folded
-// EAStringC::operator== twin, called here by its IDA name: length@+2 compare then
-// a bytewise buffer scan). HOMED in AptString/EAString.cpp.
-bool Burnout_X360_Artist_0040_0(EAStringC* pName, EAStringC* pReference);
-
-// FLAG (un-homed AptCIH behavioural surface): set the character instance on a CIH
-// (@0x82B00548) and tick it (@0x82B0BED8). Declared so Update/ConvertToZombie
-// compile; bodies in the AptCIH behavioural cluster.
-// AptCIH::SetCharacterInst is now called directly as a member (AptCIH.h is included).
-// AptCIH::tick is now called directly as a member (AptCIH.h is included).
-
 // @0x82AE4DF0 / PS3 _Z17ReplaceReferencesP8AptValueS0_PS0_i --
 // ReplaceReferences(pOld, pNew, ppTable, nCount): retarget every live reference
 // from pOld to pNew across the value graph. HOMED at the bottom of this TU (with
 // the ReferenceReplaceCb / AptRegisterGlobalReferences machinery it drives).
-int ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nCount);
+void ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nCount);
 
 // AptAnimationTarget::RunActions @0x82B0C9B0 -- flush the queued deferred ActionScript
 // actions for the director; now called directly on the member (the AptAnimationTarget_RunActions shim is retired).
-
-// The X360 reads/writes the int16 placed depth at AptRenderItem+0x14 and dispatches
-// a vtbl slot (+0x14 == CopyRenderDataFrom) to copy visual state during a zombie
-// swap; the reconstructed C++ calls the named AptRenderItem members directly
-// (GetDepth()/SetDepth()/CopyRenderDataFrom()).
 
 // The saved-input playback stream base -- non-null while a recorded session replays
 // (gates Update's checkpoint logic). Defined in AptGlobals.cpp (null = replay off,
@@ -69,77 +50,23 @@ int ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nC
 extern const unsigned char* gpAptSavedInputStream;
 
 // The host user-function table (X360 dword_8324E818). Defined once in CgsAptAux.cpp.
-// FireLinkNotifyCallbacks below reaches its +0x2C / +0x18 slots -- the two the X360
-// AptLinker::Update body loads base-relative off r25 (see that function's note).
 extern AptUserFunctions gAptFuncs;                             // dword_8324E818
 
-// The saved-input RECORDER arm's two globals (AptGlobals.cpp). dword_8324E518 is
-// "recording enabled" (0 at the shipped default, so the arm below is inert);
+// The saved-input recorder's two globals: dword_8324E518 is "recording enabled" (0 at the shipped default),
 // dword_8324D820 is the frame tag stamped into each record.
 extern int      gAptInputRecorderEnabled;                      // dword_8324E518
 extern uint32_t gAptInputRecorderTag;                          // dword_8324D820
 
-// X360 increments/decrements AptLinkerThingy::mnRefCount inline with lwarx/stwcx.
-// Use the native interlocked intrinsics directly at each typed member access; these
-// operations are not standalone AptSharedPtr API symbols.
-
-// The singly-linked thingy-list ops (the compiler-emitted SingleList<>); bodies
-// below in this TU:
-//   ListPushFront == AptSingleLis @0x82AF4F88 (alloc 8-byte node, AddRef thingy, link head)
-//   ListErase     == sub_82AF83A0 (find+unlink the node, release its thingy, free the node)
-void ListPushFront(AptSingleListNode** ppHead, AptLinkerThingy* pThingy);
-void ListErase(AptSingleListNode** ppHead, AptSingleListNode** ppNode);
-
-// Pool-allocate-and-construct factories (now HOMED next to their classes; also
-// declared in the corresponding headers this TU includes -- re-declared here for the
-// address documentation). MakeLinkerThingy -> AptLinkerThingy.cpp (ctor @0x82ADBF58);
-// MakeAptFile -> AptFile.cpp (AptFile::AptFile @0x82AE6268, a2 = the .apt name);
-// MakeCharacterAnimationInst -> AptCharacterAnimationInst.cpp (ctor @0x82AFFDE8).
-AptFile*                   MakeAptFile(void* pMem, EAStringC* pName);               // AptFile::AptFile @0x82AE6268 (a2 = the .apt name)
-
-void EnsureAnimFrameRateCached(AptCharacterAnimationInst* pInst);                   // dword_8324E530 lazy init
-void FireLinkNotifyCallbacks(AptFile* pFile, AptCIH* pCIH);                         // gAptFuncs +0x2C / +0x18
+unsigned int AptGetSwfVersion();
+void AptSetSwfVersion(int nVersion);
 
 // ---------------------------------------------------------------------
 // AptLinker::AptLinker -- inline body emitted inside AptTarget::AptTarget
 // @0x82B00160 (head=null; mPendingFiles is an empty SBO vector pointing at its
 // own inline buffer). Reproduced here as the standalone ctor.
 // ---------------------------------------------------------------------
-AptLinker::AptLinker() : mpThingyListHead(0)
+AptLinker::AptLinker()
 {
-}
-
-// ---------------------------------------------------------------------
-// AptLinker::ScalarDeletingDestructor -- @0x82B00D50.
-//   Strin(this+1)            -> mPendingFiles (BasicString-as-vector) dtor
-//   while(*this) sub_82AF50B8(this)  -> pop_front the thingy list until empty
-//   if(flags&1) Deallocate(pool, this, 24)
-// ---------------------------------------------------------------------
-void* AptLinker::ScalarDeletingDestructor(char flags)
-{
-    // ~PendingFileVector: release every owned AptFilePtr + free any heap block.
-    // (The X360 `Strin(a1+1)` is the BasicString<...> dtor over this+4.)
-    mPendingFiles.~PendingFileVector();
-
-    // Drain the singly-linked thingy list: pop_front releases each node's counted
-    // thingy ref (and destroys the thingy at count 0).
-    while (mpThingyListHead != 0)
-    {
-        AptSingleListNode* pHead = mpThingyListHead;          // result = *a1
-        AptSingleListNode* pNext = pHead->mpNext;             // v3 = *(result+4)
-        // node dtor (AptSingleL): release node[0] -> at 0, AptLinkerThingy dtor;
-        // then free the 8-byte node.
-        AptLinkerThingy* pThingy = pHead->mpThingy;
-        if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-            pThingy->ScalarDeletingDestructor(1);
-        gpAptSharedPtrPool->Deallocate(pHead, sizeof(AptSingleListNode));
-        mpThingyListHead = pNext;                             // *a1 = v3
-    }
-
-    if (flags & 1)
-        gpAptSharedPtrPool->Deallocate(this, sizeof(AptLinker));   // Deallocate(pool,this,0x18)
-
-    return this;
 }
 
 // ---------------------------------------------------------------------
@@ -151,9 +78,11 @@ void* AptLinker::ScalarDeletingDestructor(char flags)
 // ---------------------------------------------------------------------
 void AptLinker::Notify(AptFilePtr file)
 {
-    for (AptFilePtr* pEntry = mPendingFiles.begin(); pEntry != mPendingFiles.end(); ++pEntry)
+    PendingFileVector::DbgIterator it = mPendingFiles.Begin();
+    const PendingFileVector::DbgIterator itEnd = mPendingFiles.End();
+    for (; it != itEnd; ++it)
     {
-        if (pEntry->pData == file.pData)
+        if (it->Get() == file.Get())
             return;
     }
 
@@ -184,608 +113,277 @@ void GlobalNotificationFunction(AptFilePtr file)
 
 // ---------------------------------------------------------------------
 // AptLinker::CancelLoad -- @0x82AFAE18.
-//   Find the node keyed on pValue (node->mpThingy->mpValue == pValue) and
-//   pop it from the list. No-op if not found.
+//   Drop the record of the file being linked into pCIH, if there is one.
 // ---------------------------------------------------------------------
-void AptLinker::CancelLoad(AptValue* pValue)
+void AptLinker::CancelLoad(AptCIH* pCIH)
 {
-    AptSingleListNode* pNode = mpThingyListHead;
-    for (; pNode != 0; pNode = pNode->mpNext)
-    {
-        if (pNode->mpThingy->mpValue == pValue)
-            break;
-    }
+    ThingyList::Iterator it = FindThingy(pCIH);
 
-    // ARTIST materializes the search result at 0x82AFAE48 for ListErase.
-    AptSingleListNode* pFound = pNode;
-    if (pFound != 0)
-        ListErase(&mpThingyListHead, &pFound);
+    if (it != mThingies.End())
+        mThingies.Erase(it);
 }
 
 // ---------------------------------------------------------------------
 // AptLinker::ConvertToZombie -- @0x82B00A18.
-//   When pValue is mid-transition (CIH flags 0x60000000 == 0x20000000): find its
-//   thingy, mark its file resolved, build a replacement AptCIH, splice it in for
-//   the old node (via the parent's ReplaceZombieChild, or directly into the root
-//   display list), fix up every reference, and drop the thingy. Otherwise set the
-//   transition bits and return pValue unchanged.
+//   A node whose file is not linked yet (state 1) becomes a zombie: its file is marked, a new empty node takes its
+//   place in the parent or in the root display list, and every reference moves to the new node. Any other node is
+//   only marked as waiting for its file (state 3) and returned unchanged.
 // ---------------------------------------------------------------------
-AptCIH* AptLinker::ConvertToZombie(AptValue* pValue)
+AptCIH* AptLinker::ConvertToZombie(AptCIH* pCIH)
 {
-    AptCIH* pCIH = static_cast<AptCIH*>(pValue);
-    const uint32_t nFlags = pCIH->mFlagsA;                            // v4 = *(a2+12)
-
-    if ((nFlags & 0x60000000u) != 0x20000000u)                                     // not transitioning (ARTIST CIHState bits 1-2)
+    if (pCIH->GetCIHState() == 1)
     {
-        pCIH->mFlagsA = nFlags | 0x60000000u;                               // CIHState = 3 (ARTIST 0x60000000)
-        return pCIH;                                                  // result = a2
-    }
+        ThingyList::Iterator it = FindThingy(pCIH);
+        AptLinkerThingyPtr pThingy(*it);
+        AptFile* pFile = pThingy->GetFile().Get();
+        if (pFile->mnState != AptFile::Zombie)
+        {
+            mThingies.Erase(it);
+            pFile->setState(AptFile::Zombie);
+        }
 
-    // Find the node keyed on pValue.
-    AptSingleListNode* pNode = mpThingyListHead;
-    while (pNode != 0 && pNode->mpThingy->mpValue != pValue)    // *(*i+8) != a2
-        pNode = pNode->mpNext;                                        // i = i[1]
-    AptLinkerThingy* pThingy = pNode->mpThingy;                       // _R27 = *i
+        AptCIH* pNew = new AptCIH(0, pCIH->GetDisplayListParent());
+        if (pCIH->mpDisplayListParent)
+        {
+            pCIH->GetDisplayListParent()->ReplaceZombieChild(pNew, pCIH);
+            pCIH->AddRef();
+            pCIH->setIsDefined(true);
+        }
+        else
+        {
+            pNew->GetCharacterInst()->CopyRenderDataFrom(pCIH->GetCharacterInst());
+            pNew->GetCharacterInst()->SetDepth(pCIH->GetDepth());
 
-    // Pin the thingy across the work (it may be popped below).
-    if (pThingy != 0)
-        _InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount));
+            AptCIH* pPrevious = pCIH->GetDisplayListPrevious();
+            GetTargetSim()->mpAnimationTarget->GetRootDisplayList()->removeObject(pCIH);
+            pCIH->AddRef();
+            pCIH->setIsDefined(true);
+            GetTargetSim()->mpAnimationTarget->GetRootDisplayList()->AsState()->insert(pPrevious, pNew);
+        }
 
-    // Resolve the owned file: bump+drop its ref (a balanced touch the X360 emits)
-    // and read its state.
-    AptFile* pFile;
-    {
-        AptFilePtr held(pThingy->mpFile);
-        pFile = held.pData;
-    }
-
-    // Mark the file "linked/zombified" (state 5) once, recording the prior state.
-    if (pFile->mnState != 5)                                         // *(_R30+8) != 5
-    {
-        ListErase(&mpThingyListHead, &pNode);                       // sub_82AF83A0(a1,&v31)
-        pFile->mnField12 = pFile->mnState;                          // *(_R30+12) = *(_R30+8)
-        pFile->mnState   = 5;                                       // *(_R30+8) = 5
-    }
-
-    // Build the replacement AptCIH (parent == pValue's parent CIH).
-    AptCIH* pParent = pCIH->mpDisplayListParent;                    // *(a2+28)  (== AptCIH[7])
-    AptCIH* pNew    = 0;
-    void* pMem = AptCIH::operator new(40);                          // AptCIH::operator new(0x28)
-    if (pMem != 0)
-        pNew = ::new (pMem) AptCIH(0, pParent);                 // AptCIH::AptCIH(mem,0,parent)
-
-    if (pParent != 0)
-    {
-        // Swap the new node in for the zombie within the parent's child list.
-        pParent->ReplaceZombieChild(pNew, pCIH);                    // (parent, new, zombie)
-        pValue->Release();                                          // (**a2)(a2) -- vtbl[?] Release/destroy step
-        pValue->setIsDefined(true);                                 // AptValue::setIsDefined(a2,1)
+        pNew->AddRef();
+        pCIH->setGCRoot(1);
+        ReplaceReferences(pCIH, pNew, 0, 0);
+        return pNew;
     }
     else
     {
-        // Top-level node: hand the visual state across + reseat in the root list.
-        AptRenderItem* pNewItem = pNew->mpCharacterInst->GetRenderItemWritable();   // *(v20+32)
-        pNewItem->CopyRenderDataFrom(pCIH->mpCharacterInst->mpRenderItem);          // (*item->vtbl[+0x14])(item, *(v22+4))
-        const int16_t nDepth = pCIH->mpCharacterInst->mpRenderItem->GetDepth();     // *(*(*(a2+32)+4)+20)
-        pNew->mpCharacterInst->GetRenderItemWritable()->SetDepth(nDepth);
-
-        const int nInsertDepth = pCIH->GetDepth();                 // v24 = *(a2+20) (placed index/depth)
-        AptDisplayList* pRoot = GetTargetSim()->mpAnimationTarget->GetRootDisplayList();  // *(off_8324E574+6)+0x20
-        pRoot->removeObject(pCIH);                                  // AptDisplayList::removeObject(root, a2)
-        pValue->Release();                                          // (**a2)(a2)
-        pValue->setIsDefined(true);                                 // AptValue::setIsDefined(a2,1)
-        pRoot->AsState()->insert(nInsertDepth, pNew);              // AptDisplayListState::insert(root, v24, v20)
+        pCIH->SetCIHState(3);
+        return pCIH;
     }
-
-    pNew->Release();                                                // (**v20)(v20)
-    pValue->setGCRoot(1);                                           // v25 = AptValue::setGCRoot(a2,1)
-    ReplaceReferences(pValue, pNew, 0, 0);                          // ReplaceReferences(v25, v20, 0, 0)
-
-    // Drop our pin on the thingy; destroy at count 0.
-    if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-        pThingy->ScalarDeletingDestructor(1);
-
-    return pNew;                                                    // result = v20
 }
 
 // ---------------------------------------------------------------------
 // AptLinker::Load -- @0x82B06660.
-//   Resolve the loadMovie target value; if it is a movie-clip/CIH placeholder,
-//   (re)load the AptFile through the loader and, when it is ready, enqueue a
-//   Notify + an AptLinkerThingy linking the file to the value. Mirrors the X360
-//   control flow (the lwarx/stwcx. blocks are AptFilePtr AddRef/Release, the
-//   v96/v97/v98/v99 locals are temporary AptFilePtrs).
+//   loadMovie / unloadMovie: resolve the target node, find or request the file, and record the pair for Update. An
+//   empty name unloads: the node gets a file that is already in the unloaded state.
 // ---------------------------------------------------------------------
 void AptLinker::Load(EAStringC* pName, EAStringC lFileName)
 {
-    AptCIH* pAnim = _AptGetAnimationAtLevel(0);                                       // _AptGetAnimationAtLevel(0)
-    AptValue* pVar = gAptActionInterpreter.getVariable(pAnim, 0, &lFileName,
+    AptValue* pVar = gAptActionInterpreter.getVariable(_AptGetAnimationAtLevel(0), 0, &lFileName,
                                                        1, 1, 0);   // ARTIST 0x82B06694..0x82B066A0: r7 = 1, r8 = 1, r9 = 0
-    AptValue* pValue = pVar;
-    // [aptlife] opt-in witness: which target this loadMovie/unloadMovie resolved to.
-    // An EMPTY name is the UNMOUNT half (StateInterface::PlayAptMovie("", level)), and
-    // it is exactly the arm that silently does nothing when the level variable does not
-    // resolve -- so print the resolution, not just the request.
-    if (pValue == 0)
-        goto done;
-
-    // Accept only a DEFINED CIH-handle (type 12), or a CIH-none (37). The console's
-    // `(v9 >> 27) & 1` is bit 27 of the big-endian-packed value bitfield == mbIsDefined
-    // (MSB-first packing: bits 31..27 = IsAllocated / HasRegisterReferenceMark /
-    // IsInDeferredVector / DestroyedGC / IsDefined; the low 7 bits it masks with
-    // (v9<<25)>>25 are meValueType, confirming the packing). The prior
-    // mbAllowsDelayedDeletion read was bit 26 -- it rejected every level placeholder.
+    if (pVar && pVar->isCIH())
     {
-        const AptVirtualFunctionTable_Indices eType = pValue->getVtblIndex();
-        bool bAccept = false;
-        if (eType == AptVFT_CharacterInstHandle &&
-            pValue->getIsDefined() /* console (v9>>27)&1 == mbIsDefined */ )
-            bAccept = true;
-        else if (eType == AptVFT_CIHNone)
-            bAccept = true;
-        if (!bAccept)
-            goto done;
-    }
+        AptCIH* pCIH = static_cast<AptCIH*>(pVar);
+        AptFilePtr pFile;
 
-    {
-        AptFilePtr   filePtr;                               // v96 (the load result handle)
-        AptFile*     pLinkedFile = 0;                       // _R28
-        EAStringC    skipName;                                    // v97 scratch
-
-        // (skipName is an empty RAII EAStringC; the X360 InitFromBuffer + the
-        //  manual DecreaseInternalRefCount below are the dtor's job in this model.)
-        const bool bSkip = Burnout_X360_Artist_0040_0(pName, &skipName);
-
-        if (!bSkip)
+        const bool bUnload = (*pName == EAStringC(""));
+        if (!bUnload)
         {
-            // Already loaded?  -> grab its handle. The loader is keyed by the MOVIE
-            // NAME (X360 a2 == pName) -- NOT the "_level%d" target string (a3), which
-            // only names the destination variable resolved above.
-            filePtr = GetTargetSim()->mpLoader->IsLoaded(*pName);     // AptLoader::IsLoaded(&v98, loader, a2) + operator=
-            pLinkedFile = filePtr.pData;
-            if (pLinkedFile != 0)
+            pFile = GetTargetSim()->mpLoader->IsLoaded(*pName);
+            if (!pFile)
             {
-                Notify(filePtr);
-            }
-            else
-            {
-                // Not loaded yet: kick a load request (by the movie NAME, X360 a2).
-                filePtr = GetTargetSim()->mpLoader->Load(*pName);     // AptLoader::Load(&v99, loader, a2)
-                pLinkedFile = filePtr.pData;
-                // If the request just completed (state 6 -> swap state/field12 to 4),
-                // notify immediately.
-                if (pLinkedFile->mnState == 6)                       // v96[2] == 6
+                pFile = GetTargetSim()->mpLoader->Load(*pName);
+                if (pFile->mnState == AptFile::Unloaded)
                 {
-                    const int32_t nNew = pLinkedFile->mnField12;           // v28 = v96[3]
-                    const int32_t nOld = pLinkedFile->mnState;             // v29 = v96[2]
-                    pLinkedFile->mnState   = nNew;                         // v96[2] = v28
-                    pLinkedFile->mnField12 = nOld;                         // _R28[3] = v29
-                    if (nNew == 4)
-                        Notify(filePtr);
+                    pFile->setState(static_cast<AptFile::State>(pFile->mnField12));
+                    if (pFile->mnState == AptFile::Resolved)
+                        Notify(pFile);
                 }
             }
-        }
-
-        // Mark the placeholder value defined + transitioning, dirty it.
-        pValue->setIsDefined(true);                                        // AptValue::setIsDefined(v8,1)
-        static_cast<AptCIH*>(pValue)->mFlagsA |= 0x60000000u;                     // CIHState = 3 (ARTIST bits 1-2)
-        static_cast<AptCIH*>(pValue)->SetDirtyState(false, false);         // AptCIH::SetDirtyState(IsDefined,0,0)
-
-        // Drop any existing thingy keyed on this value (re-load supersedes it).
-        {
-            AptSingleListNode* pNode = mpThingyListHead;
-            while (pNode != 0 && pNode->mpThingy->mpValue != pValue) // *(*i+8) == v8
-                pNode = pNode->mpNext;
-            if (pNode != 0)
-                ListErase(&mpThingyListHead, &pNode);                      // sub_82AF83A0(a1, &v97)
-        }
-
-        if (pLinkedFile != 0)
-        {
-            // Create + push a thingy linking pLinkedFile to pValue.
-            AptLinkerThingy* pThingy = MakeLinkerThingy(filePtr, pValue);
-            if (pThingy != 0)
-                _InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount));
-            ListPushFront(&mpThingyListHead, pThingy);                     // AptSingleLis(a1, &v97)
-            if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-                pThingy->ScalarDeletingDestructor(1);
-        }
-        else
-        {
-            // No loaded file: synthesize a stub AptFile for unloaded/level cases.
-            const uint32_t nTypeTag =
-                static_cast<AptCIH*>(pValue)->mpCharacterInst->GetTypeTag();   // *(*(v8+32)+8) >> 26
-            if (nTypeTag == 15)                                               // level inst -> give up
-                goto consume_name;
-
-            if (nTypeTag != 9)                                               // non-animation
+            else
             {
-                AptFile* pStub = 0;
-                void* pMem = gpAptSharedPtrPool->Allocate(sizeof(AptFile));   // X360 Allocate(28)
-                if (pMem != 0)
-                    pStub = MakeAptFile(pMem, pName);                        // AptFile::AptFile(mem, a2)
-                AptFilePtr stubPtr(pStub);
-                filePtr = stubPtr;                                           // AptFile_::operator=(&v96, &v97)
-                pLinkedFile = filePtr.pData;
-                const int32_t nPrev = pLinkedFile->mnState;                  // v55 = v96[2]
-                pLinkedFile->mnState   = 6;                                  // v96[2] = 6
-                pLinkedFile->mnField12 = nPrev;                              // _R28[3] = v55
+                Notify(pFile);
+            }
+        }
 
-                AptLinkerThingy* pThingy = MakeLinkerThingy(filePtr, pValue);
-                if (pThingy != 0) _InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount));
-                ListPushFront(&mpThingyListHead, pThingy);
-                if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-                    pThingy->ScalarDeletingDestructor(1);
+        pCIH->setIsDefined(true);
+        pCIH->SetCIHState(3);
+        pCIH->SetDirtyState(false, false);
 
+        // A new load replaces the one still pending for this node.
+        ThingyList::Iterator it = FindThingy(pCIH);
+        if (it != mThingies.End())
+            mThingies.Erase(it);
+
+        if (pFile.Get())
+        {
+            mThingies.PushFront(new AptLinkerThingy(pFile, pCIH));
+        }
+        else if (!pCIH->GetCharacterInst()->IsLevelInst())
+        {
+            if (!pCIH->IsAnimationInst())
+            {
+                AptFilePtr pUnloaded(new AptFile(*pName));
+                pFile = pUnloaded;
+                pFile->setState(AptFile::Unloaded);
+                mThingies.PushFront(new AptLinkerThingy(pFile, pCIH));
             }
             else
             {
-                // Animation inst: same stub path, slightly different ordering.
-                AptFile* pStub = 0;
-                void* pMem = gpAptSharedPtrPool->Allocate(sizeof(AptFile));   // X360 Allocate(28)
-                if (pMem != 0)
-                    pStub = MakeAptFile(pMem, pName);
-                AptFilePtr stubPtr(pStub);
-                pStub->mnField12 = pStub->mnState;                          // *(_R31+12) = *(_R31+8)
-                pStub->mnState   = 6;                                       // *(_R31+8) = 6
-
-                AptLinkerThingy* pThingy = MakeLinkerThingy(stubPtr, pValue);
-                if (pThingy != 0) _InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount));
-                ListPushFront(&mpThingyListHead, pThingy);
-                if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-                    pThingy->ScalarDeletingDestructor(1);
-
+                AptFilePtr pUnloaded(new AptFile(*pName));
+                pUnloaded->setState(AptFile::Unloaded);
+                mThingies.PushFront(new AptLinkerThingy(pUnloaded, pCIH));
             }
         }
-
     }
-
-consume_name:
-done:
-    // (pFileName is owned by the caller; its internal refcount is released by the
-    //  caller's RAII EAStringC dtor -- the X360's manual drop here is unnecessary.)
-    ;
 }
 
 // ---------------------------------------------------------------------
 // AptLinker::Update -- @0x82B0CC68.
-//   (1) Tick the loader. (2) Optionally gate on the saved-input checkpoint list.
-//   (3) Walk the thingy list: for each thingy whose linked value is active and
-//       whose file is ready (state 6), either ConvertToZombie the old node or
-//       build a fresh AptCharacterInst and link it in, then drop the thingy.
-//   (4) Walk mPendingFiles: for each pending file not already linked, build an
-//       AptCharacterAnimationInst, attach it, mark dirty/defined, fire the
-//       callbacks, and clear the thingy. (5) Clear mPendingFiles + run actions.
-//   The lwarx/stwcx. blocks are AptFilePtr/AptLinkerThingy AddRef/Release; the
-//   per-element refcount bookkeeping is de-optimised to balanced inc/dec here.
+//   Tick the loader. Unload the nodes whose file is in the unloaded state: they become zombies or get an empty level
+//   instance. Then give every node waiting for a pending file its animation instance, tell the host, and at the end
+//   empty the pending list and run the actions the new movies queued.
 // ---------------------------------------------------------------------
 void AptLinker::Update()
 {
-    GetTargetSim()->mpLoader->Update();                                 // AptLoader::Update(off_8324E574->mpLoader)
+    GetTargetSim()->mpLoader->Update();
 
     if (gpAptSavedInputStream &&
         !AptSavedInputCheckpoints::CanLinkPendingFiles(*gpAptSavedInputCheckpoints))
-        return;                                                      // gate: not all pending files ready
+        return;
 
-    // ---- pass 1: resolve thingies whose files just finished loading ----
-    for (AptSingleListNode* pNode = mpThingyListHead; pNode != 0; )
+    ThingyList::Iterator it = mThingies.Begin();
+    int32_t nPending = mPendingFiles.Size();
+    PendingFileVector::DbgIterator itPending = mPendingFiles.Begin();
+
+    for (; it != mThingies.End(); ++it)
     {
-        AptLinkerThingy* pThingy = pNode->mpThingy;                 // _R28 = *v5
-        if (pThingy != 0) _InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount));
+        AptLinkerThingyPtr pThingy(*it);
 
-        bool bReady = false;
-        if (pThingy->mpValue != 0)                            // *(_R28+8) != 0 (active)
+        if (pThingy->GetCIH() != NULL && pThingy->GetFile()->mnState == AptFile::Unloaded)
         {
-            AptFilePtr file(pThingy->mpFile);
-            bReady = (file.pData->mnState == 6);
-        }
+            AptCIH* pCIH = pThingy->mpCIH;
+            const int32_t nDepth = pCIH->GetDepth();
+            pCIH->SetCIHState(0);
+            pCIH->ClearCIH(false);
 
-        if (bReady)
-        {
-            AptCIH* pCIH = static_cast<AptCIH*>(pThingy->mpValue);          // v24 = *(_R28+8)
-            const int16_t nDepth =
-                pCIH->mpCharacterInst->mpRenderItem->GetDepth();            // v25 = *(*(*(v24+32)+4)+20)
-            pCIH->mFlagsA &= ~0x60000000u;                                        // clear transition bits (ARTIST CIHState bits 1-2)
-            pCIH->ClearCIH(false);                                         // AptCIH::ClearCIH(v24,0)
-
-            if ((pCIH->mFlagsA & 0x60000000u) == 0x20000000u)                           // still transitioning
+            if (pCIH->GetCIHState() == 1)
             {
-                AptCIH* pZombie = ConvertToZombie(pCIH);                   // AptLinker::ConvertToZombie(a1, v24)
-                pZombie->mpCharacterInst->GetRenderItemWritable()->SetDepth(nDepth);
+                ConvertToZombie(pCIH)->GetCharacterInst()->SetDepth(nDepth);
             }
             else
             {
-                // The character-less (level) instance, built in line (ARTIST allocates 16 bytes from the pool,
-                // runs AptCharacterInst::AptCharacterInst(mem, 0) and stamps the level vtable 0x82145FD0).
-                AptCharacterInst* pInst = new AptCharacterLevelInst(NULL);
-                pCIH->SetCharacterInst(pInst, true);                       // AptCIH::SetCharacterInst(v24, v29, 1)
-                pCIH->mpCharacterInst->GetRenderItemWritable()->SetDepth(nDepth);
-                ListErase(&mpThingyListHead, &pNode);                     // sub_82AF83A0(a1, &v82) -- v82 == the CURRENT node
+                pCIH->SetCharacterInst(new AptCharacterLevelInst(NULL), true);
+                pCIH->GetCharacterInst()->SetDepth(nDepth);
+                mThingies.Erase(it);
             }
-            pNode = mpThingyListHead;                                      // v5 = *a1 (the console RELOADS the head after handling; the handled node was just erased)
-            if (pNode == 0)
+
+            it = mThingies.Begin();
+            if (it == mThingies.End())
                 break;
         }
-
-        // Release + (at 0) destroy this thingy, then advance.
-        AptSingleListNode* pNext = pNode->mpNext;                          // v5 = v5[1]
-        if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-            pThingy->ScalarDeletingDestructor(1);
-        pNode = pNext;
     }
 
-    // ---- pass 2: link any still-unlinked pending file into the scene ----
-    for (AptFilePtr* pEntry = mPendingFiles.begin(); pEntry != mPendingFiles.end(); )
+    while (itPending != mPendingFiles.End())
     {
-        AptFilePtr file(*pEntry);
-        AptFile* pFile = file.pData;
-        bool bAdvance = true;
+        bool bRestart = false;
+        AptFilePtr pFile(*itPending);
 
-        for (AptSingleListNode* pNode = mpThingyListHead; pNode != 0; pNode = pNode->mpNext)
+        for (ThingyList::Iterator itFile = mThingies.Begin(); itFile != mThingies.End(); ++itFile)
         {
-            AptLinkerThingy* pThingy = pNode->mpThingy;                    // _R29 = *i
-            if (pThingy != 0) _InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount));
+            AptLinkerThingyPtr pThingy(*itFile);
 
-            bool bMatch;
+            if (pThingy->GetFile().Get() == pFile.Get() && !pThingy->mbLinked)
             {
-                AptFilePtr thingyFile(pThingy->mpFile);
-                bMatch = (thingyFile.pData == pFile) && !pThingy->mbLinked;
-            }
+                AptCharacterAnimationInst* pInst =
+                    new AptCharacterAnimationInst(static_cast<AptCharacter*>(pFile->mpData), pFile);
+                AptCIH* pCIH = pThingy->mpCIH;
 
-            if (bMatch)
-            {
-                // The X360's Allocate(off_8324D808, 44) IS the ctor's memory (its r3
-                // threads straight into the ctor) and the r5 IncRef is the held-copy
-                // build MakeCharacterAnimationInst models internally -- a separate
-                // probe Allocate leaks a pool block and a second IncRef leaks one
-                // AptFile ref per link.
-                AptCharacterAnimationInst* pAnimInst = MakeCharacterAnimationInst(file);
-                AptCIH* pCIH = static_cast<AptCIH*>(pThingy->mpValue);     // v61 = *(_R29+8)
+                if (static_cast<int>(AptGetSwfVersion()) == 0)
+                    AptSetSwfVersion(pInst->GetSwfVersion());
 
-                EnsureAnimFrameRateCached(pAnimInst);                      // dword_8324E530 lazy init (the SWF-version cache, homed below)
-
-                if (pCIH->mpCharacterInst->mpProperties != 0)        // *(v61[8]+12)
+                if (pCIH->GetCharacterInst()->GetNativeHash() != NULL)
                 {
-                    pCIH->ClearCIH(true);                                  // AptCIH::ClearCIH(v61,1)
-                    pCIH->ForceCleanNativeHash();                          // AptCIH::ForceCleanNativeHash(v61)
+                    pCIH->ClearCIH(true);
+                    pCIH->ForceCleanNativeHash();
                 }
-                pCIH->mFlagsA &= ~0x60000000u;                                    // clear CIHState (ARTIST bits 1-2)
-                pCIH->SetCharacterInst(/*as inst*/reinterpret_cast<AptCharacterInst*>(pAnimInst), true);
-                pCIH->setIsDefined(true);                                  // AptValue::setIsDefined(v61,1)
-                // SetCharacterInst installed the new AptCharacterAnimationInst -- an
-                // AptCharacterSpriteInstBase. Reset its pending goto-frame to "none"
-                // (-1) and OR in bJustLoaded (x64 bit 24; the console's reversed bit 7).
-                // The console writes both through mpCharacterInst (v61[8]).
-                AptCharacterSpriteInstBase* pSpriteInst =
-                    static_cast<AptCharacterSpriteInstBase*>(pCIH->mpCharacterInst);
-                pSpriteInst->mnGotoFrame        = -1;           // *(v61[8]+16) = -1
-                pSpriteInst->mbJustLoaded = 1;   // bJustLoaded (X360 form |= 0x80)
-                pCIH->SetDirtyState(false, false);                        // AptCIH::SetDirtyState(...,0)
-                pCIH->tick();                                            // AptCIH::tick
-                pCIH->SetDirtyState(true, true);                          // AptCIH::SetDirtyState(v61,1,1)
-                pThingy->mbLinked = true;                                 // *(_R29+12) = 1
 
-                // The console saves the pending vector's data base before firing the
-                // host notify hooks (whose re-entrant Notify can grow / reallocate
-                // mPendingFiles) and restarts the scan when the base moved (`v7 != *v6`).
-                const int32_t lnSizeSnapshot = mPendingFiles.mnSize;       // v7 == *(a1+4): the SIZE word, not the data base
-                // ⭐ gAptFuncs.pfnLoadAnimationCompleted (+0x2C) -- the ONLY live-frame
-                // producer of gbAptZombiesDirty, i.e. the only thing that ever asks
-                // AptUpdate to run AptGC::CleanUnreachable. Homed below.
-                FireLinkNotifyCallbacks(pFile, pCIH);                     // gAptFuncs +0x2C / +0x18
+                pCIH->SetCIHState(0);
+                pCIH->SetCharacterInst(pInst, true);
+                pCIH->setIsDefined(true);
+                pCIH->GetSpriteInstBase()->mnGotoFrame = -1;
+                pCIH->GetSpriteInstBase()->mbJustLoaded = 1;
+                pCIH->SetDirtyState(true, false);
+                pCIH->tick();
+                pCIH->SetDirtyState(true, true);
+                pThingy->mbLinked = true;
 
-                // If the pending vector's COUNT changed mid-link, restart the scan
-                // from the (possibly reallocated) base (X360: v7 != *v6 -> v8 = *(a1+12)).
-                if (lnSizeSnapshot != mPendingFiles.mnSize)               // v7 != *v6
+                if (gAptFuncs.pfnLoadAnimationCompleted)
+                    gAptFuncs.pfnLoadAnimationCompleted(pFile->mFileName.GetBuffer(), pCIH->GetInstanceName().GetBuffer());
+
+                // The saved-input record of a linked file: the tick, tag 6, then the file name; its size is a multiple of 4.
+                if (gAptInputRecorderEnabled)
                 {
-                    pEntry = mPendingFiles.begin();                       // v8 = *(a1+12) (bAdvance=false keeps it at begin)
-                    bAdvance = false;
-                    if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-                        pThingy->ScalarDeletingDestructor(1);
+                    struct LinkCheckpointRecord
+                    {
+                        int32_t mnTick;        // var_1A0  <- dword_8324D820
+                        char    mcTag;         // var_19C
+                        char    macName[256];  // var_19B
+                    } lRecord;
+
+                    int32_t nLength = pFile->mFileName.GetLength();
+                    lRecord.mnTick = static_cast<int32_t>(gAptInputRecorderTag);
+                    lRecord.mcTag = 6;
+                    strcpy(lRecord.macName, pFile->mFileName.GetBuffer());
+
+                    nLength += 6;
+                    if ((nLength & 3) != 0)
+                        nLength = (nLength + 4) & ~3;
+
+                    gAptFuncs.pfnDebugAddSavedInput(reinterpret_cast<AptSavedInputRecord*>(&lRecord), nLength);
+                }
+
+                // The host's callback may have loaded another file: start over on the changed list.
+                if (nPending != mPendingFiles.Size())
+                {
+                    nPending = mPendingFiles.Size();
+                    itPending = mPendingFiles.Begin();
+                    bRestart = true;
                     break;
                 }
             }
-
-            if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-                pThingy->ScalarDeletingDestructor(1);
         }
 
-        if (bAdvance) ++pEntry;
+        if (!bRestart)
+            ++itPending;
     }
 
     if (gpAptSavedInputStream)
         AptSavedInputCheckpoints::AllLinked(*gpAptSavedInputCheckpoints);
 
-    // ---- finish: if anything was pending, clear the vector + run actions ----
-    if (mPendingFiles.mnSize > 0)
+    if (nPending > 0)
     {
-        PendingFileVector empty;
-        mPendingFiles.Swap(empty);                                        // sub_82AFF018(a1+4, v83)
-        GetTargetSim()->mpAnimationTarget->RunActions();    // AptAnimationTarget::RunActions(off_8324E574->mpAnimationTarget)
-        // ~empty (Strin(v83)) releases the swapped-out elements.
+        PendingFileVector lLinked;
+        mPendingFiles.Swap(lLinked);
+        GetTargetSim()->mpAnimationTarget->RunActions();
     }
 }
 
-
 // ---------------------------------------------------------------------
-// ListPushFront -- push a new node holding a COUNTED reference to pThingy onto the
-// front of the thingy list. X360 AptSingleLis @0x82AF4F88:
-//   node = Allocate(pool, 8); if(node){ node[0]=thingy; if(thingy) AddRef(thingy);
-//   node[1]=0; } v10=node; v10[1]=*head; *head=v10;
-// The console inlines the lwarx/+1/stwcx. AddRef on the named mnRefCount; this
-// source uses the equivalent interlocked intrinsic on that member.
+// The SWF version of the running movies (dword_8324E530), 0 until AptLinker::Update links the first file. The
+// ActionScript operators test it for 7, whose undefined values compare and convert differently.
 // ---------------------------------------------------------------------
-void ListPushFront(AptSingleListNode** ppHead, AptLinkerThingy* pThingy)
-{
-    AptSingleListNode* pNode =
-        static_cast<AptSingleListNode*>(gpAptSharedPtrPool->Allocate(sizeof(AptSingleListNode)));   // Allocate(pool,8)
-    if (pNode != 0)
-    {
-        pNode->mpThingy = pThingy;                 // *result = *a2
-        if (pThingy != 0)
-            _InterlockedIncrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount));     // the lwarx/+1/stwcx. AddRef loop
-        pNode->mpNext = 0;                   // result[1] = 0
-    }
-    pNode->mpNext = *ppHead;                        // v10[1] = *a1   (== old head)
-    *ppHead       = pNode;                          // *a1 = v10
-}
-
-// ---------------------------------------------------------------------
-// ListErase -- find the node *ppNode in the list headed by *ppHead, unlink it,
-// release its counted thingy (destroy the thingy at count 0), and free the 8-byte
-// node. X360 sub_82AF83A0; the body is attested verbatim by the PS3 DecFIGS inline
-// in AptLinker::CancelLoad @0xF431D0 (find-or-pop-front, then Release the thingy
-// via DecRef + AptSharedPtrDelete(thingy) and Deallocate the node).
-// ---------------------------------------------------------------------
-void ListErase(AptSingleListNode** ppHead, AptSingleListNode** ppNode)
-{
-    AptSingleListNode* pTarget = *ppNode;          // the node to remove
-    AptSingleListNode* pCur    = *ppHead;
-    if (pCur == 0)
-        return;
-
-    if (pCur == pTarget)
-    {
-        // Pop front: head = head->next, then release + free the old head.
-        *ppHead = pCur->mpNext;                     // *v2 = v9
-    }
-    else
-    {
-        // Walk to the node whose next == pTarget, then splice it out.
-        AptSingleListNode* pPrev = pCur;
-        while (pPrev != 0 && pPrev->mpNext != pTarget)
-            pPrev = pPrev->mpNext;
-        if (pPrev == 0)
-            return;
-        pPrev->mpNext = pTarget->mpNext;            // v3[1] = *(v10+4)
-    }
-
-    // Release the unlinked node's counted thingy (destroy at 0), then free the node.
-    AptLinkerThingy* pThingy = pTarget->mpThingy;   // *node
-    pTarget->mpThingy = 0;                     // *node = 0
-    if (pThingy != 0 && _InterlockedDecrement(reinterpret_cast<volatile LONG*>(&pThingy->mnRefCount)) == 0)
-        pThingy->ScalarDeletingDestructor(1);        // == PS3 AptSharedPtrDelete(AptLinkerThingy*) @0xF43114 (dispose file + free 16-byte block)
-    gpAptSharedPtrPool->Deallocate(pTarget, sizeof(AptSingleListNode));   // Deallocate(pool,node,8)
-}
-
-
-// ---------------------------------------------------------------------
-// EnsureAnimFrameRateCached -- HOMED 2026-07-02: the global is NOT a frame
-// rate; dword_8324E530 is the module SWF-VERSION cache (the AS interpreter's
-// AptGetSwfVersion() == 7 semantic switches read it -- undefined-compare /
-// string-coercion behaviour changed in SWF7). The lazy init parses the .apt
-// text header the file's resolve context points at -- "Apt Data:1:7:8" --
-// where byte 0xA is the ':' before the version digit and byte 0xB is the
-// digit itself ('7' - 48 == 7); a header without the tag defaults to 6.
-//   X360: if(!dword_8324E530){ v62=*(*(animInst+40)+16); if(*(v62+10)==58)
-//          v63=*(v62+11)-48; else v63=6; dword_8324E530=v63; }
-// (animInst+40 == mAnimationFilePtr; file+16 == mpResolveContext.) The old
-// misreading deferred this as "the frame-rate cache"; the misnomered function
-// name is kept for the call-site contract.
-// ---------------------------------------------------------------------
-int gnAptSwfVersion = 0;   // dword_8324E530 (the module SWF-version cache)
+int gnAptSwfVersion = 0;   // dword_8324E530
 
 unsigned int AptGetSwfVersion()
 {
     return static_cast<unsigned int>(gnAptSwfVersion);
 }
 
-void EnsureAnimFrameRateCached(AptCharacterAnimationInst* pInst)
+void AptSetSwfVersion(int nVersion)
 {
-    if (gnAptSwfVersion == 0)
-    {
-        const unsigned char* const pHeader =
-            static_cast<const unsigned char*>(
-                pInst->mAnimationFilePtr.pData->mpResolveContext);
-        gnAptSwfVersion = (pHeader != 0 && pHeader[0xA] == 58)
-                              ? (pHeader[0xB] - 48)
-                              : 6;
-    }
-}
-
-// ---------------------------------------------------------------------
-// ⭐⭐ FireLinkNotifyCallbacks -- HOMED 2026-08-28, RETIRING AN EMPTY BODY THAT
-// WAS THE ONLY PRODUCER OF THE PARTIAL GC.
-//
-// The note that stood here called dword_8324E844 / dword_8324E830 "host
-// link-notify fn-ptr slots, un-installed on the PC title path", so the empty body
-// looked like the shipped behaviour. It is NOT: they are not standalone globals at
-// all. The X360 materialises the gAptFuncs BASE once, outside the loop --
-//   0x82B0CED4  lis   r11, dword_8324E818@ha
-//   0x82B0CEE4  addi  r25, r11, dword_8324E818@l          ; r25 = &gAptFuncs
-// -- and IDA then prints both loads as base-relative displacements off it:
-//   0x82B0D108  lwz   r11, (dword_8324E844 - 0x8324E818)(r25)   ; gAptFuncs+0x2C
-//   0x82B0D18C  lwz   r11, (dword_8324E830 - 0x8324E818)(r25)   ; gAptFuncs+0x18
-// gAptFuncs == dword_8324E818 (already established by AptInit/DogmaAllocator), so
-// +0x2C is pfnLoadAnimationCompleted and +0x18 is pfnDebugAddSavedInput -- BOTH
-// installed by AptAux::ConstructApt (CgsAptAux.cpp). This is the identical defect
-// the 2026-08-11 pass fixed one family over at gAptFuncs+0x88 (dword_8324E8A0 was
-// aliased to a never-installed gpAptCIHPreDestroyHook, killing pfnOnUnload).
-//
-// WHAT THE EMPTY BODY COST: pfnLoadAnimationCompleted is
-// CgsGui::AptCallbackFile::LoadAnimationCompleted @0x828495B8, whose whole body is
-// AptPartialGarbageCollection() + AptFlushInputQueue(). AptPartialGarbageCollection
-// only raises gbAptZombiesDirty -- the ONE flag AptUpdate @0x82B0DB68 consumes to
-// run AptGC::CleanUnreachable. With this body empty, nothing on a live frame ever
-// raised it (the only other producers are the zombie-conversion paths, which a
-// mount/unmount cycle never enters), so the partial sweep NEVER RAN, no AptCIH was
-// ever destroyed, AptCIH::PreDestroy's pfnOnUnload never fired, and the
-// AptCommunicator's hard 256-entry component table filled up across pause cycles.
-// The SDK drop corroborates the shape exactly (AptLoad.cpp AptLinker::Update: the
-// pfnLoadAnimationCompleted call keyed on AptFileType_Animation, then the
-// gbSavedInputsEnabled checkpoint record).
-//
-// Arguments, from the asm (NOT from the SDK -- the widths are ours):
-//   r3 = *(pFile+4) + 8   == pFile->mFileName.m_pData + sizeof(StringDataC)
-//                         == mFileName.GetBuffer()      (f->GetName().ConstRawPtr())
-//   r4 = *(pCIH+8) + 8    == pCIH->mInstanceName's buffer. Console +8 is the x64
-//                            +0x10 mInstanceName (AptCIH.h's XB1 static_assert).
-// The console does NOT null-guard the E830 call (only the recorder flag gates it);
-// no guard is invented here -- both slots are installed by ConstructApt.
-// ---------------------------------------------------------------------
-void FireLinkNotifyCallbacks(AptFile* pFile, AptCIH* pCIH)
-{
-    // gAptFuncs+0x2C -- the console's `if (dword_8324E844)` slot guard is the
-    // engine's own optional-callback test (Apt.cpp value-inits the table to 0).
-    if (gAptFuncs.pfnLoadAnimationCompleted != 0)
-    {
-        gAptFuncs.pfnLoadAnimationCompleted(pFile->mFileName.GetBuffer(),      // r3
-                                            pCIH->GetInstanceName().GetBuffer()); // r4
-    }
-
-    // The saved-input checkpoint record. Inert at the shipped default
-    // (gAptInputRecorderEnabled == dword_8324E518 == 0), homed for completeness.
-    if (gAptInputRecorderEnabled)
-    {
-        // X360 stack frame: var_1A0 = nTick (stw, +0), var_19C = tag byte (stb, +4),
-        // var_19B.. = the inlined strcpy of the file name (+5).
-        struct LinkCheckpointRecord
-        {
-            int32_t mnTick;        // var_1A0  <- dword_8324D820
-            char    macBuf[257];   // var_19C: [0] = tag, [1..] = the name + NUL
-        } lRecord;
-
-        lRecord.mnTick    = static_cast<int32_t>(gAptInputRecorderTag);   // stw dword_8324D820
-        lRecord.macBuf[0] = 6;   // li r11,6 == SET_CHECKPOINT_INPUT(1) (INPUT_CHECKPOINT|4)
-
-        // `do { c = *src; dst[src++] = c; } while (c);` -- the inlined strcpy at
-        // 0x82B0D164..0x82B0D174, copying the NUL too.
-        const char* lpacName = pFile->mFileName.GetBuffer();
-        char*       lpcDst   = &lRecord.macBuf[1];
-        while ((*lpcDst++ = *lpacName++) != '\0')
-        {
-        }
-
-        // r4 = (lhz 2(name) == m_uSize) + 6, then rounded UP to a multiple of 4
-        // (clrlwi./addi 4/clrrwi 2) -- the console's big-endian record alignment.
-        int32_t lnLength = static_cast<int32_t>(pFile->mFileName.Size()) + 6;
-        if ((lnLength & 3) != 0)
-            lnLength = (lnLength + 4) & ~3;
-
-        // gAptFuncs+0x18 -- pfnDebugAddSavedInput(&record, length).
-        gAptFuncs.pfnDebugAddSavedInput(
-            reinterpret_cast<AptSavedInputRecord*>(&lRecord), lnLength);
-    }
+    gnAptSwfVersion = nVersion;
 }
 
 // ---------------------------------------------------------------------
@@ -795,19 +393,15 @@ void FireLinkNotifyCallbacks(AptFile* pFile, AptCIH* pCIH)
 // answers true. Either way the ORIGINAL candidate handle is consumed at exit
 // (Dispose + null), matching the asm's shared tail.
 // ---------------------------------------------------------------------
-bool AptLinker::isFileImported(AptFilePtr candidate)
+int AptLinker::isFileImported(AptFilePtr candidate)
 {
-    for (AptSingleListNode* pNode = mpThingyListHead; pNode != 0; pNode = pNode->mpNext)
+    for (ThingyList::Iterator it = mThingies.Begin(); it != mThingies.End(); ++it)
     {
-        if (pNode->mpThingy->mpFile.pData->isFileImported(candidate))
+        if ((*it)->mpFile->isFileImported(candidate))
             return true;
     }
     return false;
 }
-
-// RestartPendingScanIfGrew RETIRED (this pass): the real console guard -- snapshot
-// mPendingFiles.mpData before FireLinkNotifyCallbacks, restart the scan when the
-// base moved (`v7 != *v6`) -- is inlined at the Update call site above.
 
 // =====================================================================
 // ReplaceReferences @0x82AE4DF0 / PS3 _Z17ReplaceReferencesP8AptValueS0_PS0_i
@@ -879,112 +473,76 @@ void AptRegisterGlobalReferences()
 static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
                                 const char* /*pDebugName*/, int nFlag)
 {
-    AptValue* const lpOld = slot;
-
-    // Only a slot still holding the value under replacement is touched; the
-    // flag-2 registration class (the display-list-item weak form) never is.
-    if (lpOld != gpRefernceValue || nFlag == 2)
-        return;
-
-    const AptVirtualFunctionTable_Indices leOldType = lpOld->getVtblIndex();
-    const bool lbOldIsCIH = (leOldType == AptVFT_CharacterInstHandle
-                          || leOldType == AptVFT_CIHNone);
-
-    // Is the registering owner a defined script function (type 34..36)?
-    const AptScriptFunctionBase* lpOwnerFn = 0;
-    if (pOwner != 0
-        && (static_cast<u32>(pOwner->getVtblIndex()) - AptVFT_ScriptFunction1) <= 2u
-        && pOwner->getIsDefined())
+    AptValue* const pOld = slot;
+    if (pOld == gpRefernceValue && nFlag != 2)
     {
-        lpOwnerFn = static_cast<const AptScriptFunctionBase*>(pOwner);
-    }
-
-    AptValue* const lpNew = gpRefernceValueReplace;
-
-    if (lbOldIsCIH)
-    {
-        if (lpNew == 0)
+        if (pOld->isCIH(true))
         {
-            // Dropping a CIH reference. A script function whose ParentAnim slot
-            // this is balances the animation's zombie count (DecZombieCount reaps
-            // at zero -- the console's inline dec + AptUpdateZombieVector(0)); the
-            // slot falls back to the pinned EmptyCIH, or -- for a plain non-flag-1
-            // holder -- the shared undefined sentinel.
-            if (lpOwnerFn != 0)
+            if (gpRefernceValueReplace == 0)
             {
-                if (lpOwnerFn->GetParentAnim() == lpOld)                 // v5[9] == v6
-                    static_cast<AptCIH*>(lpOld)->DecZombieCount();
-                slot = gpAptEmptyCIH;                                // dword_8324D700
-            }
-            else
-            {
-                slot = (nFlag == 1)
-                    ? static_cast<AptValue*>(gpAptEmptyCIH)
-                    : gpUndefinedValue;                                  // off_8324D814
-            }
-        }
-        else
-        {
-            // Is the replacement itself a live CIH-family value?
-            const AptVirtualFunctionTable_Indices leNewType = lpNew->getVtblIndex();
-            const bool lbNewIsCIH =
-                (leNewType == AptVFT_CharacterInstHandle && lpNew->getIsDefined())
-                || leNewType == AptVFT_CIHNone;
-
-            if (lpOwnerFn != 0)
-            {
-                // A script function's CIH reference: only its ParentAnim slot is
-                // retargeted, and never while the old node is zombie-pinned
-                // (console (v6[3] & 0x60000000) == 0x20000000 == CIHState 1).
-                if (lpOwnerFn->GetParentAnim() != lpOld
-                    || static_cast<AptCIH*>(lpOld)->GetCIHState() == 1u)
-                    return;                                        // untouched exit
-
-                static_cast<AptCIH*>(lpOld)->DecZombieCount();           // dec + reap-at-0
-
-                if (lbNewIsCIH)
+                if (pOwner && pOwner->isScriptFunction())
                 {
-                    slot = lpNew;
-                    lpNew->AddRef();                                     // vtbl[0]
+                    // ARTIST tests the owner's type once more here (0x82AE4BCC, 0x82AE4C6C).
+                    if (pOwner->isScriptFunction())
+                    {
+                        if (static_cast<const AptScriptFunctionBase*>(pOwner)->GetParentAnim() == pOld)
+                            static_cast<AptCIH*>(pOld)->DecZombieCount();
+                        slot = gpAptEmptyCIH;
+                    }
                 }
-                else
-                {
-                    slot = gpAptEmptyCIH;                            // stand-in
-                }
-            }
-            else
-            {
-                // Plain CIH slot: flag 1 accepts only a live CIH-family value.
-                if (nFlag != 1 || lbNewIsCIH)
-                {
-                    slot = lpNew;                                    // LABEL_51
-                    lpNew->AddRef();
-                    --pnRefCount;                                        // one reference retargeted
-                }
-                else
+                else if (nFlag == 1)
                 {
                     slot = gpAptEmptyCIH;
                 }
+                else
+                {
+                    slot = gpUndefinedValue;
+                }
             }
-        }
-    }
-    else
-    {
-        // Non-CIH value: straight swap (or drop to the undefined sentinel).
-        if (lpNew != 0)
-        {
-            slot = lpNew;
-            lpNew->AddRef();
+            else
+            {
+                if (pOwner && pOwner->isScriptFunction())
+                {
+                    if (pOwner->isScriptFunction())
+                    {
+                        if (static_cast<const AptScriptFunctionBase*>(pOwner)->GetParentAnim() == pOld
+                            && static_cast<AptCIH*>(pOld)->GetCIHState() != 1)
+                        {
+                            static_cast<AptCIH*>(pOld)->DecZombieCount();
+                            slot = !gpRefernceValueReplace->isCIH() ? gpAptEmptyCIH : gpRefernceValueReplace;
+                            if (slot == gpRefernceValueReplace)
+                                gpRefernceValueReplace->AddRef();
+                        }
+                    }
+                }
+                else if (nFlag == 1 && !gpRefernceValueReplace->isCIH())
+                {
+                    slot = gpAptEmptyCIH;
+                }
+                else
+                {
+                    slot = gpRefernceValueReplace;
+                    gpRefernceValueReplace->AddRef();
+                    --pnRefCount;
+                }
+            }
         }
         else
         {
-            slot = gpUndefinedValue;                                 // LABEL_53
+            if (gpRefernceValueReplace == 0)
+            {
+                slot = gpUndefinedValue;
+            }
+            else
+            {
+                slot = gpRefernceValueReplace;
+                gpRefernceValueReplace->AddRef();
+            }
         }
-    }
 
-    // Every path that repointed the slot releases the old reference (LABEL_57).
-    if (slot != lpOld)
-        lpOld->Release();                                                // vtbl[1]
+        if (slot != pOld)
+            pOld->Release();
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -996,21 +554,14 @@ static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
 // drain. Finally the replacement inherits the retargeted count and the mark
 // callback is restored.
 // ---------------------------------------------------------------------
-int ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nCount)
+void ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nCount)
 {
     const u32 lnOldRefs = pOld->getRefCount();               // console (v+4 >> 14) & 0xFFF
     gpRefernceValue        = pOld;                           // dword_8324E554
     gpRefernceValueReplace = pNew;                           // off_8324E558
     pnRefCount             = static_cast<int>(lnOldRefs);    // dword_8324E55C
 
-    // The console fetches the pool head HERE, unconditionally, before the mode branch
-    // (@0x82AE4E24 `lwz r3, off_8324D834`; @0x82AE4E30 `bl ...GetFirstAptValue`). The
-    // null test is the PC pre-init guard only (see the gpGCPoolManager note above); a
-    // null pool yields a null head, so the pool-mode loop below simply does not run and
-    // needs no further test.
-    AptValue* lpWalk = (gpGCPoolManager != 0)
-                           ? gpGCPoolManager->GetFirstAptValue()   // off_8324D834
-                           : 0;
+    AptValue* lpWalk = gpGCPoolManager->GetFirstAptValue();   // before the branch on the mode, 0x82AE4E30
 
     // Swap in the replace callback (dword_8324E4E8), saving the mark form.
     AptValue::ReferenceRegistrationCb const lpSavedCb = AptValue::sReferenceRegistrationCb;
@@ -1069,99 +620,4 @@ int ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nC
     gpRefernceValue        = 0;
     gpRefernceValueReplace = 0;
     pnRefCount             = 0;
-    return 0;   // console r3 pass-through; every caller discards it
-}
-
-// =====================================================================
-//  AptLinker::PendingFileVector -- the EA BasicString<StringAsVectorEncoding<
-//  AptFilePtr>> reconstructed as a typed SBO vector of owned AptFilePtr. The two
-//  mutators the linker spine names: PushBack (append, taking a counted ref) and Swap
-//  (SBO-aware swap-assign). Decompiled faithfully from the X360 ARTIST.XEX:
-//      PushBack -> sub_82B00498 (BasicString<...>::Insert at end, grow if full)
-//      Swap     -> sub_82AFF018 (swap-assign, SBO-aware, releases temporaries)
-//  AptFilePtr is a single counted AptFile* (AptSharedPtr<AptFile>); its operator=
-//  carries the reference (incref new / decref+delete old), so the element copies below
-//  maintain the refcount exactly as the X360 does.
-// =====================================================================
-
-AptLinker::PendingFileVector::PendingFileVector()
-    : mnSize(0), mnCapacity(0), mpData(mInlineStorage)
-{
-}
-
-// ARTIST @0x82AFFB08. The pool array is destroyed before the inline members.
-AptLinker::PendingFileVector::~PendingFileVector()
-{
-    if (mpData != mInlineStorage)
-        StringAsVectorPolicy::ReAlloc(mpData, 0, 0);
-}
-
-// ARTIST Insert @0x82AFFBA8 and reserve @0x82AFF1A0.
-void AptLinker::PendingFileVector::PushBack(const AptFilePtr& rFile)
-{
-    const int32_t newSize = mnSize + 1;
-    if (newSize >= mnCapacity)
-    {
-        int32_t newCapacity = mnCapacity * 2;
-        if (newCapacity < newSize)
-            newCapacity = newSize;
-        if (newCapacity == newSize)
-            newCapacity *= 2;
-
-        // The heap array includes the empty terminator slot.
-        AptFilePtr* pNew = StringAsVectorPolicy::ReAlloc<AptFilePtr>(0, 0, newCapacity + 1);
-        for (int32_t i = 0; i < mnSize; ++i)
-            pNew[i] = mpData[i];
-
-        if (mpData != mInlineStorage)
-            StringAsVectorPolicy::ReAlloc(mpData, 0, 0);
-
-        mpData = pNew;
-        mnCapacity = newCapacity;
-    }
-
-    mpData[mnSize] = rFile;
-    mpData[newSize] = AptFilePtr();
-    mnSize = newSize;
-}
-
-// Swap -- sub_82AFF018. Exchange this vector's {size, capacity, data} triple with
-// rOther's. SBO-aware: when either side's data pointer aliases its own inline buffer,
-// the raw pointer swap would leave the other vector pointing at this object's inline
-// storage, so the X360 relocates the inline elements element-by-element (AptFilePtr
-// operator=) through a scratch buffer and releases the temporaries. The non-SBO case
-// (both on the heap) is a plain pointer swap.
-void AptLinker::PendingFileVector::Swap(PendingFileVector& rOther)
-{
-    const bool bOtherInline = (rOther.mpData == rOther.mInlineStorage);   // a2+3 == a2[2]
-    const bool bThisInline  = (mpData == mInlineStorage);                 // result+3 == v9
-
-    // Swap the {size, capacity} scalars (v6/v7/v8 dance in the X360).
-    const int32_t nTmpSize = rOther.mnSize;
-    rOther.mnSize = mnSize;
-    const int32_t nTmpCap  = rOther.mnCapacity;
-    rOther.mnCapacity = mnCapacity;
-    AptFilePtr* const pTmpData = mpData;       // v9 = result[2] (this->mpData, captured pre-swap)
-    mnSize     = nTmpSize;
-    mnCapacity = nTmpCap;
-
-    // Re-point each data slot: an inline-owning side must keep pointing at its OWN
-    // inline buffer after the swap (the X360 v10 / `result+3==v9` tests).
-    mpData        = bOtherInline ? mInlineStorage        : rOther.mpData;
-    rOther.mpData = bThisInline  ? rOther.mInlineStorage : pTmpData;
-
-    // When either side was inline, the two inline buffers themselves must be exchanged
-    // (their contents, not their addresses). Relocate through a scratch pair, copying
-    // this <- other and other <- this via AptFilePtr operator= (refcount-correct), then
-    // release the scratch temporaries (the X360's two-iteration decref loop).
-    if (bThisInline || bOtherInline)
-    {
-        AptFilePtr scratch[2];
-        scratch[0] = mInlineStorage[0];
-        scratch[1] = mInlineStorage[1];
-        mInlineStorage[0] = rOther.mInlineStorage[0];
-        mInlineStorage[1] = rOther.mInlineStorage[1];
-        rOther.mInlineStorage[0] = scratch[0];
-        rOther.mInlineStorage[1] = scratch[1];
-    }
 }

@@ -16,6 +16,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptRenderManagerQueue.h"
+#include "eathread/eathread_atomic.h"
 #include "SDKs/EATech/Apt/DogmaAllocator.h"            // DOGMA_PoolManager + DOGMA_SpinLock
 // gpAptRenderManagerPool (off_8324D808) comes from AptRenderManagerItem.h (pulled
 // in via AptRenderManagerQueue.h) -- the render-manager family shares one alias of
@@ -24,7 +25,14 @@
 // The render-manager-queue spin lock (X360 global unk_8324E6E4). One lock guards
 // every Add/Clean mutation of the head/tail list; defined here as the single
 // shared instance (mirrors DogmaAllocator.cpp's per-free-list locks).
-static DOGMA_SpinLock gAptRenderManagerQueueLock;   // unk_8324E6E4
+EA::Thread::AtomicInt32 gAptTargetShutdownGuard;   // unk_8324E6E4, PS3's name
+
+__forceinline static void LockAptTargetShutdownGuard()
+{
+    while (!gAptTargetShutdownGuard.SetValueConditional(1, 0))
+    {
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Add @ 0x82AE5700
@@ -35,30 +43,21 @@ static DOGMA_SpinLock gAptRenderManagerQueueLock;   // unk_8324E6E4
 // new node (the X360 returns the raw allocation in r3 -- null when the pool is
 // exhausted; the link still runs in that case, exactly as the console does).
 // ---------------------------------------------------------------------------
-AptRenderManagerItem* AptRenderManagerQueue::Add(AptRenderTreeManager::_AptRenderItemRootList** ppRootListHead)
+void AptRenderManagerQueue::Add(AptRenderTreeManager* pTreeManager)
 {
-    gAptRenderManagerQueueLock.Lock();
-
-    AptRenderManagerItem* lpNode =
-        static_cast<AptRenderManagerItem*>(gpAptRenderManagerPool->Allocate(sizeof(AptRenderManagerItem)));
-    if (lpNode)
+    LockAptTargetShutdownGuard();
+    AptRenderManagerItem* lpNode = new AptRenderManagerItem(pTreeManager);
+    if (mpHead == 0)
     {
-        lpNode->mppRootListHead = ppRootListHead;   // result[1] = a2  (+0x04)
-        lpNode->mpNext          = 0;          // *result   = 0   (+0x00)
-    }
-
-    // Tail-append. Empty list -> the node becomes the head; otherwise link it
-    // after the current tail. Either way it is the new tail. (X360: when alloc
-    // failed lpNode == null and a null node is appended, matching the asm, which
-    // does not guard the link on the allocation succeeding.)
-    if (mpHead)
-        mpTail->mpNext = lpNode;
-    else
         mpHead = lpNode;
-    mpTail = lpNode;
-
-    gAptRenderManagerQueueLock.Unlock();
-    return lpNode;
+        mpTail = lpNode;
+    }
+    else
+    {
+        mpTail->mpNext = lpNode;
+        mpTail = mpTail->mpNext;
+    }
+    gAptTargetShutdownGuard.SetValue(0);
 }
 
 // ---------------------------------------------------------------------------
@@ -70,21 +69,22 @@ AptRenderManagerItem* AptRenderManagerQueue::Add(AptRenderTreeManager::_AptRende
 // ---------------------------------------------------------------------------
 void AptRenderManagerQueue::Clean()
 {
-    gAptRenderManagerQueueLock.Lock();
-
-    AptRenderManagerItem* lpNode = mpHead;   // v8 = *result
-    mpHead = 0;                        // *result     = 0
-    mpTail = 0;                        // *(result+4) = 0
-
-    while (lpNode)
+    LockAptTargetShutdownGuard();
+    AptRenderManagerItem* lpNode = mpHead;
+    mpHead = 0;
+    mpTail = 0;
+    if (lpNode)
     {
-        AptRenderManagerItem* lpNext = lpNode->mpNext;   // v9 = *v8 (read next first)
-        lpNode->Clean();                                 // AptRenderManagerItem::Clean(v8)
-        gpAptRenderManagerPool->Deallocate(lpNode, sizeof(AptRenderManagerItem));  // free 8 bytes
-        lpNode = lpNext;
+        do
+        {
+            AptRenderManagerItem* lpNext = lpNode->mpNext;
+            lpNode->Clean();
+            delete lpNode;
+            lpNode = lpNext;
+        }
+        while (lpNode);
     }
-
-    gAptRenderManagerQueueLock.Unlock();
+    gAptTargetShutdownGuard.SetValue(0);
 }
 
 // ---------------------------------------------------------------------------

@@ -8,7 +8,6 @@
 #include "SDKs/EATech/include/Apt/Apt.h"   // gAptFuncs render flag callbacks
 #include "SDKs/EATech/include/Apt/AptDefine.h"   // gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"             // DOGMA_PoolManager
-#include <new>                                     // placement new
 
 // ctor @0x810B6C -- base render item + an empty instance name + the sprite
 // render-type flag.
@@ -18,7 +17,7 @@ AptRenderItemSprite::AptRenderItemSprite(AptCharacter* pCharacter, int nCreatedO
 {
     // Console encoding: rotate-mask of mFlags, 0x140000 == 5 << 18 (the X360
     // render-type field); the x64 twin is the bits-8-13 field, XB1-verified.
-    mFlags = (mFlags & ~0xFC0000u) | 0x140000u;   // sprite=5; ARTIST type field bits 18-23
+    meCharacterType = 5;
 }
 
 // Clone copy-ctor @0x82AEC040 -- base copy + the instance name + (re)stamp the
@@ -28,16 +27,13 @@ AptRenderItemSprite::AptRenderItemSprite(const AptRenderItemSprite* pSource, int
     : AptRenderItem(pSource, nCreatedOnTick, bCopyExtended)
     , mInstanceName(pSource->mInstanceName)
 {
-    mFlags = (mFlags & ~0xFC0000u) | 0x140000u;   // sprite=5; ARTIST type field bits 18-23
+    meCharacterType = 5;
 }
 
 // Clone @0x82AEC890 -- pool-allocate a fresh sprite copy-initialised from this one.
 AptRenderItem* AptRenderItemSprite::Clone(int nCreatedOnTick, bool bCopyExtended)
 {
-    void* p = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemSprite));
-    if (!p)
-        return 0;
-    return new (p) AptRenderItemSprite(this, nCreatedOnTick, bCopyExtended);
+    return new AptRenderItemSprite(this, nCreatedOnTick, bCopyExtended);
 }
 
 // Render @0x7E49AC -- empty: a movie-clip draws nothing itself; its display-list

@@ -74,7 +74,13 @@ struct AptFile
     // hook in ~AptFile.
     void*     mpDataBlock;
 
+    AptFile(const EAStringC& name);   // @0x82AE6268
     ~AptFile();
+    void* GetDataBlock() const { return mpDataBlock; }
+
+    // Allocations of 0x1C bytes at 0x82B069B0 and 0x82B06B0C; AptSharedPtrDelete's Deallocate at 0x82AFAEA0.
+    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 
     // FindExport @0x82AD9DF0 (PS3 @0x7E3920) -- linear-search the loaded movie's export
     // table for the export named pName; returns the exported AptCharacter, or null if the
@@ -84,17 +90,9 @@ struct AptFile
     // isFileImported @0x82AEB1C8 -- true when (*ppCandidate)'s file name appears in this
     // movie's import table. CONSUMES the candidate either way: disposes the AptFile and
     // nulls *ppCandidate (matching the asm). Called by AptLinker::isFileImported.
-    bool isFileImported(AptFilePtr candidate);
+    int isFileImported(AptFilePtr candidate);   // the caller tests the whole word (0x82AECCB4)
 };
 
-// ---------------------------------------------------------------------------
-// MakeAptFile -- the AptFile::AptFile ctor @0x82AE6268 wrapped as the loader/linker
-// factory (pool-allocate 28 bytes, then construct). The X360 ctor is folded (no own
-// export symbol); body in AptFile.cpp, decompiled from the decrypted ARTIST.XEX.
-// pName is the .apt file name (an EAStringC, copied into mFileName with a refcount
-// bump). Returns the constructed AptFile (the ctor's `this`).
-// ---------------------------------------------------------------------------
-AptFile* MakeAptFile(void* pMem, EAStringC* pName);
 
 // Loaded movie fields use the canonical AptCharacterAnimation immediately after
 // the AptCharacter header. AptGetMovieCharacterAnimation reaches that definition;

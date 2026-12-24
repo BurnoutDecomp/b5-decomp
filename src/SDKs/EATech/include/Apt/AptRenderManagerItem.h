@@ -55,8 +55,18 @@ extern DOGMA_PoolManager* gpAptRenderManagerPool;   // off_8324D808
 
 struct AptRenderManagerItem
 {
+    explicit AptRenderManagerItem(AptRenderTreeManager* pTreeManager)
+    {
+        mpTreeManager = pTreeManager;
+        mpNext = 0;
+    }
+
+    // Pool blocks of 8 bytes (0x82AE576C, 0x82AEFBD0).
+    static void* operator new(size_t size) { return gpAptRenderManagerPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptRenderManagerPool->Deallocate(p, size); }
+
     AptRenderManagerItem*                          mpNext;          // +0x00 [0]
-    AptRenderTreeManager::_AptRenderItemRootList** mppRootListHead; // +0x04 [1]
+    AptRenderTreeManager* mpTreeManager;   // +0x04 [1] the render tree of a closed target
 
     // SetNext @ 0x82AD5778 -- set the forward link. Returns `this` (the X360
     // leaves r3 unchanged), matching the chainable-setter idiom used across the

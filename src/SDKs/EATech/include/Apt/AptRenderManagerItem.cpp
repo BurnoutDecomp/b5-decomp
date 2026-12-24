@@ -57,21 +57,8 @@ AptRenderManagerItem* AptRenderManagerItem::SetNext(AptRenderManagerItem* pNext)
 // ---------------------------------------------------------------------------
 void AptRenderManagerItem::Clean()
 {
-    // Tear the render-root chain down (if the anchor still holds a live head),
-    // then clear the cell -- the same work AptTarget::Shutdown does inline on the
-    // render thread.
-    if (*mppRootListHead)
-    {
-        AptRenderTreeManager::_AptRenderItemRootList::Shutdown(*mppRootListHead);
-        *mppRootListHead = 0;
-    }
-
-    // Free the 4-byte anchor cell itself back to the shared Apt pool (X360: the
-    // literal size 4 == one console pointer; modelled portably as the pointer's
-    // PC width so it matches however AptTarget allocated the cell).
-    gpAptRenderManagerPool->Deallocate(
-        mppRootListHead, sizeof(AptRenderTreeManager::_AptRenderItemRootList*));
-
-    mppRootListHead = 0;
-    mpNext          = 0;
+    mpTreeManager->Render_Shutdown();
+    gpAptRenderManagerPool->Deallocate(mpTreeManager, sizeof(AptRenderTreeManager));
+    mpTreeManager = 0;
+    mpNext = 0;
 }

@@ -38,7 +38,6 @@
 #include "SDKs/EATech/include/Apt/AptStd/AptCXForm.h"         // AptUint32CXForm (the place record packed colour)
 #include "SDKs/EATech/include/Apt/Apt.h"                      // gAptFuncs (tag-5 BackgroundColour -> pfnSetBackgroundColour @+0x10)
 
-#include <new>   // placement new (the pool-allocated AptPseudoCIH_t nodes)
 
 // ===========================================================================
 // The timeline driver / relocate methods.   DECOMPILED FAITHFULLY from the X360
@@ -216,45 +215,44 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
 // ARTIST 0x82AEEB98: merge move commands into the temporary display list.
 void AptMovie::DoTemporaryFrameControls(AptPseudoDisplayList* list, int frameNumber) const
 {
-    if (frameNumber < 0) return;
+    if (frameNumber < 0)
+        return;
+
     AptCIH* owner = list->mpOwner;
     for (int32_t i = 0; i < mpFrames[frameNumber].mnCommandCount; ++i)
     {
         AptTimelineCommand* command = static_cast<AptTimelineCommand*>(mpFrames[frameNumber].mpCommands[i]);
-        if (command->mnTag == 3)
+        switch (command->mnTag)
         {
-            AptPlaceObjectInfo_t* place = reinterpret_cast<AptPlaceObjectInfo_t*>(command);
+        case 3:
+        {
+            AptCharacterInfo_t* place = reinterpret_cast<AptCharacterInfo_t*>(command);
             AptPlaceObjectBody_t* body = place->GetBody();
             AptPseudoCIH_t* previous;
             AptPseudoCIH_t* existing;
-            list->FindInst(body->mi32Depth, &previous, &existing);
+            list->FindInst(place->GetBody()->mi32Depth, &previous, &existing);
             AptCharacter* character = 0;
-            if (body->mi32CharacterId != -1)
+            if (place->GetBody()->mi32CharacterId != -1)
+                character = AptGetMovieCharacterAnimation(owner->mpCharacterInst->mpRenderItem->mpCharacter->mpFixupLink)->mpCharacterTable[place->GetBody()->mi32CharacterId];
+
+            if (existing && place->GetBody()->mi32CharacterId == -1)
             {
-                AptCharacter* root = owner->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink;
-                character = AptGetMovieCharacterAnimation(root)->mpCharacterTable[body->mi32CharacterId];
-            }
-            if (existing && body->mi32CharacterId == -1)
-            {
-                AptPseudoData_t* snapshot = existing->mpPseudoData;
-                if (body->muxFlags & 4u) snapshot->mpMatrix = body->maMatrix;
-                if (body->muxFlags & 8u) snapshot->mpColorTransform = &body->maColorTransform;
-                if (body->muxFlags & 0x80u) snapshot->mpClipActions = body->mpClipActions;
-                if (body->muxFlags & 0x10u) snapshot->mfRatio = body->mfRatio;
-                snapshot->muxFlags |= body->muxFlags;
+                // A move without a character changes the fields its flags name and keeps the others.
+                existing->mpPseudoData->mpMatrix = (body->muxFlags & 4) ? body->maMatrix : existing->mpPseudoData->mpMatrix;
+                existing->mpPseudoData->mpColorTransform = (body->muxFlags & 8) ? &body->maColorTransform : existing->mpPseudoData->mpColorTransform;
+                existing->mpPseudoData->mpClipActions = (body->muxFlags & 0x80) ? body->mpClipActions : existing->mpPseudoData->mpClipActions;
+                existing->mpPseudoData->mfRatio = (body->muxFlags & 0x10) ? body->mfRatio : existing->mpPseudoData->mfRatio;
+                existing->mpPseudoData->muxFlags |= body->muxFlags;
             }
             else
             {
-                void* memory = gpAptPseudoDataPool->Allocate(sizeof(AptPseudoCIH_t));
-                AptPseudoCIH_t* node = memory ? ::new (memory) AptPseudoCIH_t(reinterpret_cast<AptCharacterInfo_t*>(place), static_cast<s16>(frameNumber), body->mi32Depth, character) : 0;
-                list->Insert(node);
+                list->Insert(new AptPseudoCIH_t(place, frameNumber, place->GetBody()->mi32Depth, character));
             }
+            break;
         }
-        else if (command->mnTag == 4)
-        {
-            void* memory = gpAptPseudoDataPool->Allocate(sizeof(AptPseudoCIH_t));
-            AptPseudoCIH_t* node = memory ? ::new (memory) AptPseudoCIH_t(reinterpret_cast<AptCharacterInfo_t*>(command), static_cast<s16>(frameNumber), reinterpret_cast<AptTimelineWord*>(command)->mnValue, 0) : 0;
-            list->Insert(node);
+        case 4:
+            list->Insert(new AptPseudoCIH_t(reinterpret_cast<AptCharacterInfo_t*>(command), frameNumber, reinterpret_cast<AptTimelineWord*>(command)->mnValue, 0));
+            break;
         }
     }
 }
@@ -272,66 +270,61 @@ void AptMovie::DoTemporaryFrameControls(AptPseudoDisplayList* list, int frameNum
 namespace
 {
     // Native command records: ARTIST 0x82AF80B0 and 0x82AF4830.
-    template<class T> void AptTimelineRelocate(T*& p, intptr_t base, bool unresolve)
+    // A file offset becomes an address, and back; a null field stays null (0x82AF810C..0x82AF812C, 0x82AF4ABC..0x82AF4AD4).
+    template<class T> T* AptTimelineRelocate(T* p, int nBase)
     {
-        if (p) p = reinterpret_cast<T*>(unresolve ? reinterpret_cast<intptr_t>(p) - base : reinterpret_cast<intptr_t>(p) + base);
+        return p ? reinterpret_cast<T*>(reinterpret_cast<int>(p) + nBase) : 0;
+    }
+    template<class T> T* AptTimelineUnrelocate(T* p, int nBase)
+    {
+        return p ? reinterpret_cast<T*>(reinterpret_cast<int>(p) - nBase) : 0;
     }
 }
 
 void AptMovie::resolve(int nBase, AptConstFile* pConstFile, int32_t* pValueCount)
 {
     mpLabelHash = new AptNativeHash(2);
-    AptTimelineRelocate(mpFrames, nBase, false);
+    mpFrames = AptTimelineRelocate(mpFrames, nBase);
+
     for (int32_t f = 0; f < mnFrameCount; ++f)
     {
-        AptMovieFrame& frame = mpFrames[f];
-        AptTimelineRelocate(frame.mpCommands, nBase, false);
-        for (int32_t i = 0; i < frame.mnCommandCount; ++i)
+        mpFrames[f].mpCommands = AptTimelineRelocate(mpFrames[f].mpCommands, nBase);
+        for (int32_t i = 0; i < mpFrames[f].mnCommandCount; ++i)
         {
-            AptTimelineRelocate(frame.mpCommands[i], nBase, false);
-            AptTimelineCommand* command = static_cast<AptTimelineCommand*>(frame.mpCommands[i]);
-            switch (command->mnTag)
+            mpFrames[f].mpCommands[i] = AptTimelineRelocate(mpFrames[f].mpCommands[i], nBase);
+            switch (static_cast<AptTimelineCommand*>(mpFrames[f].mpCommands[i])->mnTag)
             {
             case 1:
-            {
-                AptTimelineAction* action = reinterpret_cast<AptTimelineAction*>(command);
-                AptTimelineRelocate(action->mActions.aActionStream, nBase, false);
-                AptActionInterpreter::_parseStream(action->mActions.aActionStream, nBase, pConstFile, pValueCount);
+                static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream = AptTimelineRelocate(static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream, nBase);
+                AptActionInterpreter::_parseStream(static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream, nBase, pConstFile, pValueCount);
                 break;
-            }
             case 2:
             {
-                AptTimelineLabel* label = reinterpret_cast<AptTimelineLabel*>(command);
-                AptTimelineRelocate(label->mpLabel, nBase, false);
-                EAStringC name(label->mpLabel);
+                static_cast<AptTimelineLabel*>(mpFrames[f].mpCommands[i])->mpLabel = AptTimelineRelocate(static_cast<AptTimelineLabel*>(mpFrames[f].mpCommands[i])->mpLabel, nBase);
+                EAStringC name(static_cast<AptTimelineLabel*>(mpFrames[f].mpCommands[i])->mpLabel);
                 mpLabelHash->Set(name, AptInteger::Create(f));
                 break;
             }
             case 3:
             {
-                AptPlaceObjectBody_t* place = reinterpret_cast<AptPlaceObjectInfo_t*>(command)->GetBody();
-                AptTimelineRelocate(place->mpName, nBase, false);
-                AptTimelineRelocate(place->mpClipActions, nBase, false);
-                AptClipEventHandlerList* list = static_cast<AptClipEventHandlerList*>(place->mpClipActions);
-                if (list)
+                static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpName = AptTimelineRelocate(static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpName, nBase);
+                static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpClipActions = AptTimelineRelocate(static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpClipActions, nBase);
+                AptClipEventHandlerList* pList = static_cast<AptClipEventHandlerList*>(static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpClipActions);
+                if (pList)
                 {
-                    AptTimelineRelocate(list->mpHandlers, nBase, false);
-                    for (int32_t k = 0; k < list->mnCount; ++k)
+                    pList->mpHandlers = AptTimelineRelocate(pList->mpHandlers, nBase);
+                    for (int32_t k = 0; k < pList->mnCount; ++k)
                     {
-                        AptTimelineRelocate(list->mpHandlers[k].mActions.aActionStream, nBase, false);
-                        AptActionInterpreter::_parseStream(list->mpHandlers[k].mActions.aActionStream, nBase, pConstFile, pValueCount);
+                        pList->mpHandlers[k].mActions.aActionStream = AptTimelineRelocate(pList->mpHandlers[k].mActions.aActionStream, nBase);
+                        AptActionInterpreter::_parseStream(pList->mpHandlers[k].mActions.aActionStream, nBase, pConstFile, pValueCount);
                     }
                 }
                 break;
             }
             case 8:
-            {
-                AptTimelineInitAction* action = reinterpret_cast<AptTimelineInitAction*>(command);
-                AptTimelineRelocate(action->mpStream, nBase, false);
-                AptActionInterpreter::_parseStream(action->mpStream, nBase, pConstFile, pValueCount);
+                static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream = AptTimelineRelocate(static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream, nBase);
+                AptActionInterpreter::_parseStream(static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream, nBase, pConstFile, pValueCount);
                 break;
-            }
-            default: break;
             }
         }
     }
@@ -342,54 +335,46 @@ void AptMovie::unresolve(int nBase, int32_t* pValueCount)
 {
     for (int32_t f = 0; f < mnFrameCount; ++f)
     {
-        AptMovieFrame& frame = mpFrames[f];
-        for (int32_t i = 0; i < frame.mnCommandCount; ++i)
+        for (int32_t i = 0; i < mpFrames[f].mnCommandCount; ++i)
         {
-            AptTimelineCommand* command = static_cast<AptTimelineCommand*>(frame.mpCommands[i]);
-            switch (command->mnTag)
+            switch (static_cast<AptTimelineCommand*>(mpFrames[f].mpCommands[i])->mnTag)
             {
             case 1:
-            {
-                AptTimelineAction* action = reinterpret_cast<AptTimelineAction*>(command);
-                AptActionInterpreter::_parseStream(action->mActions.aActionStream, nBase, 0, pValueCount);
-                AptTimelineRelocate(action->mActions.aActionStream, nBase, true);
+                AptActionInterpreter::_parseStream(static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream, nBase, 0, pValueCount);
+                static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream = AptTimelineUnrelocate(static_cast<AptTimelineAction*>(mpFrames[f].mpCommands[i])->mActions.aActionStream, nBase);
                 break;
-            }
             case 2:
-                AptTimelineRelocate(reinterpret_cast<AptTimelineLabel*>(command)->mpLabel, nBase, true);
+                static_cast<AptTimelineLabel*>(mpFrames[f].mpCommands[i])->mpLabel = AptTimelineUnrelocate(static_cast<AptTimelineLabel*>(mpFrames[f].mpCommands[i])->mpLabel, nBase);
                 break;
             case 3:
             {
-                AptPlaceObjectBody_t* place = reinterpret_cast<AptPlaceObjectInfo_t*>(command)->GetBody();
-                AptClipEventHandlerList* list = static_cast<AptClipEventHandlerList*>(place->mpClipActions);
-                if (list)
+                AptClipEventHandlerList* pList = static_cast<AptClipEventHandlerList*>(static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpClipActions);
+                if (pList)
                 {
-                    for (int32_t k = 0; k < list->mnCount; ++k)
+                    for (int32_t k = 0; k < pList->mnCount; ++k)
                     {
-                        AptActionInterpreter::_parseStream(list->mpHandlers[k].mActions.aActionStream, nBase, 0, pValueCount);
-                        AptTimelineRelocate(list->mpHandlers[k].mActions.aActionStream, nBase, true);
+                        AptActionInterpreter::_parseStream(pList->mpHandlers[k].mActions.aActionStream, nBase, 0, pValueCount);
+                        pList->mpHandlers[k].mActions.aActionStream = AptTimelineUnrelocate(pList->mpHandlers[k].mActions.aActionStream, nBase);
                     }
-                    AptTimelineRelocate(list->mpHandlers, nBase, true);
+                    pList->mpHandlers = AptTimelineUnrelocate(pList->mpHandlers, nBase);
                 }
-                AptTimelineRelocate(place->mpName, nBase, true);
-                AptTimelineRelocate(place->mpClipActions, nBase, true);
+                static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpName = AptTimelineUnrelocate(static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpName, nBase);
+                static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpClipActions = AptTimelineUnrelocate(static_cast<AptPlaceObjectInfo_t*>(mpFrames[f].mpCommands[i])->GetBody()->mpClipActions, nBase);
                 break;
             }
             case 8:
-            {
-                AptTimelineInitAction* action = reinterpret_cast<AptTimelineInitAction*>(command);
-                AptActionInterpreter::_parseStream(action->mpStream, nBase, 0, pValueCount);
-                AptTimelineRelocate(action->mpStream, nBase, true);
-                if (action->mnIndicator < 0) action->mnIndicator = -action->mnIndicator;
+                AptActionInterpreter::_parseStream(static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream, nBase, 0, pValueCount);
+                static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream = AptTimelineUnrelocate(static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mpStream, nBase);
+                if (static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator < 0)
+                    static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator = -static_cast<AptTimelineInitAction*>(mpFrames[f].mpCommands[i])->mnIndicator;
                 break;
             }
-            default: break;
-            }
-            AptTimelineRelocate(frame.mpCommands[i], nBase, true);
+            mpFrames[f].mpCommands[i] = AptTimelineUnrelocate(mpFrames[f].mpCommands[i], nBase);
         }
-        AptTimelineRelocate(frame.mpCommands, nBase, true);
+        mpFrames[f].mpCommands = AptTimelineUnrelocate(mpFrames[f].mpCommands, nBase);
     }
-    AptTimelineRelocate(mpFrames, nBase, true);
+    mpFrames = AptTimelineUnrelocate(mpFrames, nBase);
+
     if (mpLabelHash)
     {
         mpLabelHash->DestroyGCPointers();

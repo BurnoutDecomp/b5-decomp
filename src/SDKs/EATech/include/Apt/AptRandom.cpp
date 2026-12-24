@@ -55,13 +55,12 @@ namespace
 // (623 words); countdown = 0 so the next draw regenerates.
 void AptSeedRand(unsigned int nSeed)
 {
-    gnAptRandCountdown = 0;
     unsigned int nWord = nSeed | 1u;
-    gaAptRandState[0] = nWord;
-    for (int i = 1; i < KN_APT_MT_N; ++i)
+    unsigned int* pState = gaAptRandState;
+    int nLeft = KN_APT_MT_N;
+    gnAptRandCountdown = 0;
+    for (*pState++ = nWord; --nLeft; *pState++ = (nWord *= 69069u))
     {
-        nWord *= 0x10DCDu;
-        gaAptRandState[i] = nWord;
     }
 }
 

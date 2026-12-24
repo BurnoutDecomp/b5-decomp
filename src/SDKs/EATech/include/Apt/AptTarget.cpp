@@ -337,7 +337,7 @@ void AptTarget::Shutdown()
 
     // ---- destroy + free the linker (its MSVC scalar-deleting destructor) ----
     if (mpLinker)                                   // v6 = *(this + 0x20)
-        mpLinker->ScalarDeletingDestructor(1);      // flags&1 -> also frees the 24-byte block
+        delete mpLinker;   // 0x82B00D50
 
     // ---- destroy + free the animation director ----
     AptAnimationTarget* pAnim = mpAnimationTarget;  // v7 = *(this + 0x18)
@@ -374,7 +374,7 @@ void AptTarget::Shutdown()
         }
         else
         {
-            gAptRenderManagerQueue.Add(mppRenderRootAnchor);             // defer to the render thread
+            gAptRenderManagerQueue.Add(reinterpret_cast<AptRenderTreeManager*>(mppRenderRootAnchor));             // defer to the render thread
         }
         mppRenderRootAnchor = 0;              // *(this + 0x2C) = 0
     }

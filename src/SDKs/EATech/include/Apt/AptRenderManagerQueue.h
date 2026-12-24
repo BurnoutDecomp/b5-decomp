@@ -45,7 +45,7 @@ struct AptRenderManagerQueue
     // exhausted). The payload is AptTarget::Shutdown's `*(target+44)` anchor cell
     // (a _AptRenderItemRootList** -- see AptRenderManagerItem.h), NOT a render
     // item: the queue defers that cell's teardown to AptRenderManagerItem::Clean.
-    AptRenderManagerItem* Add(AptRenderTreeManager::_AptRenderItemRootList** ppRootListHead);
+    void Add(AptRenderTreeManager* pTreeManager);
 
     // Clean @0x82AEFB48 -- detach and drain the whole queue: Clean() each node
     // then free it back to the pool, leaving the queue empty.

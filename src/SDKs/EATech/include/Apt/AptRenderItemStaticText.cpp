@@ -8,6 +8,7 @@
 #endif
 
 #include "SDKs/EATech/include/Apt/AptRenderItemStaticText.h"
+#include "SDKs/EATech/Apt/AptMath.h"                          // the clip-transform stack
 #include "SDKs/EATech/include/Apt/AptCharacterAnimation.h"   // the def base (the font resolvers)
 #include "SDKs/EATech/include/Apt/AptCIH.h"                    // KU_AptEmbeddedMovieOff
 #include "SDKs/EATech/include/Apt/AptCharacterStaticText.h"  // the baked paragraph/glyph layout
@@ -60,14 +61,14 @@ static const float KF_GLYPH_ADVANCE_SCALE = 0.05f;
 AptRenderItemStaticText::AptRenderItemStaticText(AptCharacter* pCharacter, int nCreatedOnTick)
     : AptRenderItem(pCharacter, nCreatedOnTick)
 {
-    mFlags = (mFlags & ~0xFC0000u) | 0x280000u;   // static-text=10; ARTIST type field bits 18-23
+    meCharacterType = 10;
 }
 
 // Clone copy-ctor -- base clone copy + re-stamp the static-text render-type flag.
 AptRenderItemStaticText::AptRenderItemStaticText(const AptRenderItemStaticText* pSource, int nCreatedOnTick, bool bCopyExtended)
     : AptRenderItem(pSource, nCreatedOnTick, bCopyExtended)
 {
-    mFlags = (mFlags & ~0xFC0000u) | 0x280000u;   // static-text=10; ARTIST type field bits 18-23
+    meCharacterType = 10;
 }
 
 // Clone @0x82AEC950 -- pool-allocate a fresh static-text render item copy-init'd
@@ -87,69 +88,52 @@ AptRenderItem* AptRenderItemStaticText::Clone(int nCreatedOnTick, bool bCopyExte
 // the origin moves.
 void AptRenderItemStaticText::Render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick) const
 {
-    const AptCharacterStaticText* pChar =
-        static_cast<const AptCharacterStaticText*>(mpCharacter);
+    const AptCharacterStaticText* pChar = static_cast<const AptCharacterStaticText*>(mpCharacter);
+    AptMatrix glyphMatrix = gAptIdentityMatrix;
+    float fPrevX = -100000000.0f;
+    float fPrevY = -100000000.0f;
+    float fAdvance = 0.0f;
 
-    // Item colour transform + position matrix, then the character's base transform.
     PushMatrices(pCtx, this);
     pCtx->pushVertexMatrix();
     pCtx->appendVertexMatrix(const_cast<AptMatrix*>(&pChar->mTransform));
 
-    // The pen tracks the previous paragraph's origin: a paragraph that repeats the
-    // same (x,y) continues the running pen; a new origin resets it. The console
-    // seeds the previous origin to a sentinel far outside any layout.
-    float fPrevX   = -100000000.0f;
-    float fPrevY   = -100000000.0f;
-    float fAdvance = 0.0f;
-
-    // Reused per-glyph vertex matrix, seeded from identity (b/c stay 0 throughout;
-    // a/d/tx/ty are re-stamped per glyph).
-    AptMatrix glyphMatrix = gAptIdentityMatrix;
-
-    for (int32_t p = 0; p < pChar->miNumParagraphs; ++p)
+    for (int32_t i = 0; i < pChar->miNumParagraphs; ++i)
     {
-        const AptStaticTextParagraph& para = pChar->mpParagraphs[p];
-
-        // Per-paragraph colour transform pushed onto the context.
         pCtx->pushColourTransform();
         AptCXForm cxform;
-        cxform.AptFloatArrayCXFormCopy(&para.mColourTransform);
+        cxform.AptFloatArrayCXFormCopy(&pChar->mpParagraphs[i].mColourTransform);
         pCtx->appendColourTransform(&cxform);
 
-        // Resolve the paragraph's font character once for the whole run.
-        AptCharacter* pFontChar =
-            AptResolveTextFontCharacter(pChar->mpFixupLink, para.miFontIndex);
+        AptCharacter* pFontChar = AptResolveTextFontCharacter(pChar->mpFixupLink, pChar->mpParagraphs[i].miFontIndex);
 
-        // Reset the running pen when the paragraph origin moves.
-        if (fPrevX != para.mfX || fPrevY != para.mfY)
+        // A paragraph at a new position starts a new line; otherwise it goes on where the last one ended.
+        if (fPrevX != pChar->mpParagraphs[i].mfX || fPrevY != pChar->mpParagraphs[i].mfY)
             fAdvance = 0.0f;
-        fPrevX = para.mfX;
-        fPrevY = para.mfY;
+        fPrevX = pChar->mpParagraphs[i].mfX;
+        fPrevY = pChar->mpParagraphs[i].mfY;
+        const float fScale = pChar->mpParagraphs[i].mfFontScale;
 
-        for (int32_t g = 0; g < para.miNumGlyphs; ++g)
+        for (int32_t j = 0; j < pChar->mpParagraphs[i].miNumGlyphs; ++j)
         {
-            const AptStaticTextGlyph& glyph = para.mpGlyphs[g];
+            glyphMatrix.tx = fAdvance + fPrevX;
+            glyphMatrix.ty = fPrevY;
+            glyphMatrix.a = fScale;
+            glyphMatrix.d = fScale;
+            const AptStaticTextGlyph* pGlyph = &pChar->mpParagraphs[i].mpGlyphs[j];
 
-            // Per-glyph transform: uniform font scale, positioned at the running pen.
-            glyphMatrix.a  = para.mfFontScale;
-            glyphMatrix.d  = para.mfFontScale;
-            glyphMatrix.tx = fAdvance + para.mfX;
-            glyphMatrix.ty = para.mfY;
+            if (gAptOptFlags & 4)
+                _drawCharacterInstOpti(&glyphMatrix, &cxform);
 
-            // RESOLVED (2026-08-07): when (dword_82F73008 & 4) the console takes the
-            // _drawCharacterInstOpti clip-stack fast-path here (sub_82ADFDB0 pushes a
-            // clip entry; the matching gsnClipStackIndex pop runs after the draw). The
-            // gate word SHIPS as 0x2 (bit2 clear -- the _data_opti_flags_word dump; see
-            // AptRenderItem.cpp KU_AptOptiFlagsWord), so the fast path is dead on the
-            // shipped build and the standard append/draw path below IS the shipped
-            // behaviour.
             pCtx->pushVertexMatrix();
             pCtx->appendVertexMatrix(&glyphMatrix);
-            AptCharacter* pGlyphChar = AptResolveFontGlyph(pFontChar, glyph.miGlyphIndex);
-            pGlyphChar->render(pCtx, eOp, nTick);
+            AptResolveFontGlyph(pFontChar, pGlyph->miGlyphIndex)->render(pCtx, eOp, nTick);
             pCtx->popVertexMatrix();
 
-            fAdvance += static_cast<float>(glyph.miAdvance) * KF_GLYPH_ADVANCE_SCALE;
+            if (gAptOptFlags & 4)
+                AptMath::ClipStackPop();
+
+            fAdvance += static_cast<float>(pGlyph->miAdvance) * KF_GLYPH_ADVANCE_SCALE;
         }
 
         pCtx->popColourTransform();

@@ -41,42 +41,16 @@ AptFile::~AptFile()
     }
 }
 
-// ---------------------------------------------------------------------------
-// MakeAptFile -- AptFile::AptFile @0x82AE6268 (the constructor the loader/linker
-// run over a pool-allocated 28-byte block). The X360 ctor is not exported as its
-// own symbol (it folds into AptScriptFunctionByteCodeBlock::operator new's range);
-// disassembled directly from the decrypted ARTIST.XEX @0x82AE6268:
-//   *(this+0)    = 0;                 // mnRefCount = 0
-//   *(this+4)    = *(pName+0);        // mFileName.m_pData = pName->m_pData ...
-//   if (*(pName+0) != &s_EmptyData)   //   (the EAStringC copy-construct; bump the
-//       interrupt-masked lwarx/+0x10000/stwcx. on *m_pData;   // shared refcount
-//   *(this+0x10) = 0;                 // mpResolveContext = 0
-//   *(this+0x14) = 0;                 // mpData = 0
-//   *(this+0x18) = 0;                 // mpDataBlock = 0
-//   *(this+8)    = 1;                 // mnState = 1   (requested)
-//   *(this+0xC)  = 1;                 // mnField12 = 1
-// The EAStringC member copy + its refcount increment (the +0x10000 add on the
-// StringDataC refcount, with the empty-string sentinel guard) is exactly the
-// EAStringC copy constructor, so it is expressed here as a placement-construct of
-// the member from *pName -- semantic parity with the asm, x64-native widths.
-// ---------------------------------------------------------------------------
-AptFile* MakeAptFile(void* pMem, EAStringC* pName)
+// AptFile::AptFile @0x82AE6268: a file starts out queued, with a copy of its name.
+AptFile::AptFile(const EAStringC& name)
+    : mnRefCount(0)
+    , mFileName(name)
+    , mnState(Queued)
+    , mnField12(Queued)
+    , mpResolveContext(0)
+    , mpData(0)
+    , mpDataBlock(0)
 {
-    AptFile* pFile = static_cast<AptFile*>(pMem);
-
-    pFile->mnRefCount = 0;                                  // *(this+0) = 0
-
-    // mFileName = *pName: copy the shared StringDataC pointer + bump its internal
-    // refcount (the empty-string sentinel guard is inside the EAStringC copy ctor).
-    ::new (static_cast<void*>(&pFile->mFileName)) EAStringC(*pName);   // *(this+4) = *(pName+0) + IncRef
-
-    pFile->mpResolveContext = 0;                     // *(this+0x10) = 0
-    pFile->mpData           = 0;                     // *(this+0x14) = 0
-    pFile->mpDataBlock      = 0;                     // *(this+0x18) = 0
-    pFile->mnState          = 1;                           // *(this+8)   = 1 (requested)
-    pFile->mnField12        = 1;                           // *(this+0xC) = 1
-
-    return pFile;                                          // ctor returns `this`
 }
 
 // ---------------------------------------------------------------------------
@@ -99,7 +73,7 @@ AptCharacter* AptFile::FindExport(const char* pName) const
 // name equals the candidate's, then DISPOSE the candidate (consuming the passed
 // reference) regardless of the result. Returns whether the file was an import.
 // ---------------------------------------------------------------------------
-bool AptFile::isFileImported(AptFilePtr candidate)
+int AptFile::isFileImported(AptFilePtr candidate)
 {
     for (int32_t i = 0; i < AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mnImportCount; ++i)
     {

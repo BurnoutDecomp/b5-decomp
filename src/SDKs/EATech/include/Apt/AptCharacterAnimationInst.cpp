@@ -13,7 +13,6 @@
 // source .apt file plus the teardown of that imported movie's character table.
 // ===========================================================================
 
-#include <new>   // placement new for MakeCharacterAnimationInst
 
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h"
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h"  // base dtor (chained)
@@ -121,9 +120,4 @@ AptCharacterAnimationInst::AptCharacterAnimationInst(AptCharacter* pCharacter, A
 
     mAnimationFilePtr = file;
     AptGetMovieCharacterAnimation(mpRenderItem->mpCharacter)->IncCharacterList(file);
-}
-
-AptCharacterAnimationInst* MakeCharacterAnimationInst(const AptFilePtr& file)
-{
-    return new AptCharacterAnimationInst(static_cast<AptCharacter*>(file.pData->mpData), file);
 }

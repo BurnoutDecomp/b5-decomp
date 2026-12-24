@@ -412,7 +412,7 @@ void AptAnimationTarget::AddToRemList(AptCIH* pItem)
 #if defined(_XBOX) && defined(_MSC_VER)
 #endif
 
-int ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nCount);   // @0x82AE4DF0 (AptLinker.cpp)
+void ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nCount);   // @0x82AE4DF0 (AptLinker.cpp)
 
 // AptCIH::tick and AptCIH::queueClipEvents are called directly as members
 // (AptCIH.h is included above; bodies in AptCIHBehaviour.cpp).

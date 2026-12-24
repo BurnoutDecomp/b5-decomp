@@ -87,10 +87,6 @@ struct TextFormat
     };
 
     // ctor @0x82AEC320 -- seed the inherit sentinels then copyTextFormatObj(pSource).
-    // The records live in the non-GC pool: 0x82AED4D8, 0x82AFBA38 (32 bytes from 0x8324D808).
-    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
-    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
-
     explicit TextFormat(const TextFormat* pSource);
 
     // The AS `TextFormat(...)` field ctor -- stamp every field from the call's
@@ -112,6 +108,11 @@ struct TextFormat
     // unwritten exactly like the console's raw block; mFontName still
     // default-constructs (an EAStringC cannot be raw).
     TextFormat() {}
+
+    // Pool blocks of 0x20 bytes from 0x8324D808 (0x82AEF81C, 0x82AED4D8, 0x82AFBA38, 0x82AEC1FC).
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void* operator new(size_t, void* pStorage) { return pStorage; }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
 };
 
 // ---------------------------------------------------------------------------

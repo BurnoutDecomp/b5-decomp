@@ -7,36 +7,15 @@
 // template as a generic growable vector:
 //     BasicString<StringAsVectorEncoding<T>, StringAsVectorPolicy>
 // StringAsVectorPolicy is the storage policy; ReAlloc<T> is the one growth /
-// re-home primitive the compiler stamps out per element type T. Given the old
-// element array, the number of live elements to carry over, and the new element
-// count, it:
-//   1. allocates a fresh count-prefixed backing block sized for the new count
-//      (with the console's saturating overflow guard),
-//   2. default-constructs every new element,
-//   3. copy-assigns the first min(newCount, carryCount) elements from the old
-//      array,
-//   4. tears the old array down (its per-element destructors + frees the block),
-//   5. returns the new element base.
+// re-home primitive the compiler stamps out per element type T.
 //
-// DECOMPILED from BURNOUT_X360_ARTIST.XEX (asm authoritative). This TU owns the
-// two instantiations the shipped build emits:
+// The mangled names fix the prototype: `static T* ReAlloc(const T*, int, int)`.
 //     StringAsVectorPolicy::ReAlloc<AptFileSavedInputState>   @ 0x82AEFC00
 //     StringAsVectorPolicy::ReAlloc<AptSharedPtr<AptFile> >   @ 0x82AFD5E0
-// The two bodies differ in the ways the compiler specialised them per T -- the
-// element stride (8 vs 4), the default-construct/copy/destroy per element, and
-// (materially) the allocator: the AptFileSavedInputState array comes from the
-// global operator new with a one-word count prefix, while the AptSharedPtr array
-// comes from the Apt shared-pointer DOGMA pool with a {blockSize,count} two-word
-// prefix (so its teardown can size the pool free). Each instantiation is
-// therefore reconstructed as its own explicit specialisation, faithful to its
-// own asm; the primary template is intentionally left undefined (only these two
-// instantiations have an attested body).
-//
-// The count-prefixed raw block, the saturating size guard, and the per-element
-// construct/copy/destruct are exactly what the asm performs; they are the
-// storage template's own logic, de-optimised to human C++. No named struct is
-// laid out here (ReAlloc traffics in raw element arrays), so there is no LLP64
-// offset to pin.
+// Both bodies are one template: the count prefix, the saturated byte size and the
+// element loops are the compiler's `new T[n]` / `delete[]`, and the allocators are
+// the element types' own (the global operator new[] for the record, the pool for
+// the shared pointer).
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
@@ -46,28 +25,208 @@
 #include "SDKs/EATech/include/Apt/AptFileSavedInputState.h"   // element type (@0x82AEFC00)
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"             // AptSharedPtr<AptFile> element (@0x82AFD5E0)
 
-// ---------------------------------------------------------------------------
-// StringAsVectorPolicy -- the string-as-vector storage policy. ReAlloc<T> is a
-// static member template (the X360 symbols carry no `this`: the old array is the
-// first __fastcall arg, r3). Only the two shipped instantiations are defined; the
-// primary template is declared but deliberately left without a body.
-// ---------------------------------------------------------------------------
 struct StringAsVectorPolicy
 {
-    // pOld       -- the current element array (nullptr when growing from empty).
-    // nCarryCount-- how many live elements the old array holds (elements to carry
-    //               over; the copy is capped to min(newCount, this)).
-    // nNewCount  -- the requested new element count / capacity.
-    // returns    -- the new element base (nullptr on an empty/failed allocation).
+    // pOld    -- the current element array (null when growing from empty).
+    // nLength -- how many elements to carry over (capped to nSize).
+    // nSize   -- the new element count; 0 only frees pOld.
     template <typename T>
-    static T* ReAlloc(T* pOld, int32_t nCarryCount, uint32_t nNewCount);
+    static T* ReAlloc(const T* pOld, int32_t nLength, int32_t nSize)
+    {
+        T* pNew = 0;
+        if (pOld == 0)
+            return new T[nSize];
+
+        if (nSize != 0)
+        {
+            pNew = new T[nSize];
+            if (nSize >= nLength)
+                nSize = nLength;
+            for (T* pDest = pNew; nSize != 0; --nSize)
+                *pDest++ = *pOld++;
+        }
+        // The copy moves pOld, and ARTIST frees the moved pointer (r28 at 0x82AFD740 / 0x82AFD758): only a call
+        // that carries nothing over is safe, which is how both callers use it.
+        delete[] pOld;
+        return pNew;
+    }
 };
 
-// The two shipped explicit specialisations (bodies in StringAsVectorPolicy.cpp).
-template <>
-AptFileSavedInputState* StringAsVectorPolicy::ReAlloc<AptFileSavedInputState>(
-    AptFileSavedInputState* pOld, int32_t nCarryCount, uint32_t nNewCount);
+template <typename T>
+struct StringAsVectorEncoding
+{
+    typedef T CharType;
+};
 
-template <>
-AptSharedPtr<AptFile>* StringAsVectorPolicy::ReAlloc<AptSharedPtr<AptFile> >(
-    AptSharedPtr<AptFile>* pOld, int32_t nCarryCount, uint32_t nNewCount);
+namespace EA { namespace String {
+
+// ---------------------------------------------------------------------------
+// The string template used as a vector: {size, capacity, data} and an inline buffer for one element and the
+// terminator. Members and names are the PS3 symbols' (Reserve @0x811A34, Insert @0x811DB4, DbgIterator).
+// ---------------------------------------------------------------------------
+template <typename Encoding, typename Policy>
+class BasicString
+{
+public:
+    typedef typename Encoding::CharType CharType;
+    enum { KI_INLINE_CAPACITY = 1 };
+
+    // A position with the bounds of its string (three words: 0x82B0D204, 0x82AFFD1C..0x82AFFD28).
+    struct DbgIterator
+    {
+        DbgIterator(CharType* pPos, CharType* pBegin, CharType* pEnd) : mpPos(pPos), mpBegin(pBegin), mpEnd(pEnd) {}
+
+        CharType& operator*() const { return *mpPos; }
+        CharType* operator->() const { return mpPos; }
+        DbgIterator& operator++() { ++mpPos; return *this; }
+        DbgIterator operator++(int) { DbgIterator result(*this); ++mpPos; return result; }
+        DbgIterator& operator--() { --mpPos; return *this; }
+        bool operator==(const DbgIterator& other) const { return mpPos == other.mpPos; }
+        bool operator!=(const DbgIterator& other) const { return mpPos != other.mpPos; }
+        int32_t operator-(const DbgIterator& other) const { return static_cast<int32_t>(mpPos - other.mpPos); }
+
+        CharType* mpPos;
+        CharType* mpBegin;
+        CharType* mpEnd;
+    };
+
+    BasicString() : mnSize(0), mnCapacity(0), mpData(mInlineStorage) {}
+
+    // ARTIST 0x82AFFB08.
+    ~BasicString()
+    {
+        if (mpData != mInlineStorage)
+            Policy::ReAlloc(mpData, 0, 0);
+    }
+
+    DbgIterator Begin() const { return DbgIterator(mpData, mpData, mpData + mnSize); }
+    DbgIterator End() const { return DbgIterator(mpData + mnSize, mpData, mpData + mnSize); }
+    int32_t Size() const { return mnSize; }
+
+    // ARTIST 0x82AFF1A0.
+    void Reserve(int32_t nCapacity)
+    {
+        if (nCapacity > mnCapacity)
+        {
+            if (nCapacity <= KI_INLINE_CAPACITY)
+            {
+                mnCapacity = nCapacity;
+            }
+            else
+            {
+                CharType* pData = Policy::ReAlloc(static_cast<CharType*>(0), 0, nCapacity + 1);
+                Copy(Begin(), End(), pData);
+                mnCapacity = nCapacity;
+                if (mpData != mInlineStorage)
+                    Policy::ReAlloc(mpData, 0, 0);
+                mpData = pData;
+                Terminate();
+            }
+        }
+    }
+
+    // ARTIST 0x82AFFBA8.
+    template <typename Iterator>
+    void Insert(const Iterator& first, const Iterator& last, const DbgIterator& position)
+    {
+        const int32_t nCount = static_cast<int32_t>(last - first);
+        if (nCount == 0)
+            return;
+
+        const int32_t nSize = mnSize + nCount;
+        if (nSize < mnCapacity)
+        {
+            if (position == End())
+            {
+                Copy(first, last, mpData + mnSize);
+            }
+            else
+            {
+                Move(position, End(), mpData + (position - Begin()) + nCount);
+                Copy(first, last, position);
+            }
+            mnSize = nSize;
+            Terminate();
+        }
+        else
+        {
+            int32_t nCapacity = static_cast<int32_t>(mnCapacity * 2.0f /* 0x82001D9C */);
+            if (nCapacity < nSize)
+                nCapacity = nSize;
+            const int32_t nOffset = position - Begin();
+            Reserve(nCapacity);
+            Insert(first, last, DbgIterator(mpData + nOffset, mpData, mpData + mnSize));
+        }
+    }
+
+    // ARTIST 0x82B00498.
+    void PushBack(const CharType& value)
+    {
+        Insert(&value, &value + 1, End());
+    }
+
+    // ARTIST 0x82AFF018: the data pointers change sides only when they do not point into an inline buffer.
+    void Swap(BasicString& other)
+    {
+        const int32_t nSize = other.mnSize;
+        other.mnSize = mnSize;
+        mnSize = nSize;
+
+        const int32_t nCapacity = other.mnCapacity;
+        other.mnCapacity = mnCapacity;
+        mnCapacity = nCapacity;
+
+        CharType* const pData = mpData;
+        const bool bInline = (pData == mInlineStorage);
+        const bool bOtherInline = (other.mpData == other.mInlineStorage);
+        mpData = bOtherInline ? mInlineStorage : other.mpData;
+        other.mpData = bInline ? other.mInlineStorage : pData;
+
+        if (bInline || bOtherInline)
+        {
+            CharType saved[KI_INLINE_CAPACITY + 1];
+            Terminate(saved[KI_INLINE_CAPACITY]);
+            Copy(mInlineStorage, mInlineStorage + KI_INLINE_CAPACITY + 1, saved);
+            Copy(other.mInlineStorage, other.mInlineStorage + KI_INLINE_CAPACITY + 1, mInlineStorage);
+            Copy(saved, saved + KI_INLINE_CAPACITY + 1, other.mInlineStorage);
+        }
+    }
+
+private:
+    // ARTIST 0x82AFD770, 0x82AFD7E0, 0x82AFD850: assignments one element at a time, Move from the back.
+    template <typename Source, typename Destination>
+    static Destination Copy(Source first, Source last, Destination destination)
+    {
+        while (first != last)
+            *destination++ = *first++;
+        return destination;
+    }
+
+    template <typename Source>
+    static CharType* Move(Source first, Source last, CharType* pDestination)
+    {
+        int32_t nCount = static_cast<int32_t>(last - first);
+        CharType* pSource = &*last - 1;
+        CharType* pTarget = pDestination + nCount - 1;
+        while (nCount != 0)
+        {
+            *pTarget-- = *pSource--;
+            --nCount;
+        }
+        return pTarget;
+    }
+
+    static void Terminate(CharType& element)
+    {
+        void* pNull = 0;
+        element = reinterpret_cast<const CharType&>(pNull);
+    }
+    void Terminate() { Terminate(mpData[mnSize]); }
+
+    int32_t   mnSize;
+    int32_t   mnCapacity;
+    CharType* mpData;
+    CharType  mInlineStorage[KI_INLINE_CAPACITY + 1];
+};
+
+}}

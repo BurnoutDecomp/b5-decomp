@@ -3,6 +3,7 @@
 #endif
 
 #include "SDKs/EATech/include/Apt/AptIntervalTimer.h"
+#include "eathread/eathread_atomic.h"
 
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"   // AptValueVector + gpAptOperandStackPool
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                    // DOGMA_PoolManager::Deallocate
@@ -59,8 +60,9 @@ AptIntervalTimer::~AptIntervalTimer()
 // counter (function-local-static init guard) and returns an atomic pre-increment.
 s32 AptIntervalTimer::GenerateId()
 {
-    static s32 siNextId = 0;   // X360: module counter, atomically incremented
-    return ++siNextId;
+    static EA::Thread::AtomicInt32 snId(0);   // PS3 names it; 0x8324E8F0, its guard 0x8324E8F4
+    ++snId;
+    return snId;
 }
 
 // ===========================================================================

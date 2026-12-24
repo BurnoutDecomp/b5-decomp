@@ -17,14 +17,14 @@ AptRenderItemShape::AptRenderItemShape(AptCharacter* pCharacter, int nCreatedOnT
 {
     // Console encoding: rotate-mask of mFlags, 0x40000 == 1 << 18 (the X360
     // render-type field); the x64 twin is the bits-8-13 field, XB1-verified.
-    mFlags = (mFlags & ~0xFC0000u) | 0x40000u;   // shape=1; ARTIST type field bits 18-23
+    meCharacterType = 1;
 }
 
 // Clone copy-ctor -- base copy + (re)stamp the shape render-type bits.
 AptRenderItemShape::AptRenderItemShape(const AptRenderItemShape* pSource, int nCreatedOnTick, bool bCopyExtended)
     : AptRenderItem(pSource, nCreatedOnTick, bCopyExtended)
 {
-    mFlags = (mFlags & ~0xFC0000u) | 0x40000u;   // shape=1; ARTIST type field bits 18-23
+    meCharacterType = 1;
 }
 
 // Clone @0x82AECB10 -- pool-allocate a fresh shape render item copy-initialised
@@ -37,8 +37,8 @@ AptRenderItem* AptRenderItemShape::Clone(int nCreatedOnTick, bool bCopyExtended)
 // Render @0x8113C0 -- push the item's transforms, draw the shape geometry, pop.
 void AptRenderItemShape::Render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick) const
 {
+    AptCharacter* pCharacter = mpCharacter;
     PushMatrices(pCtx, this);
-    if (mpCharacter)
-        mpCharacter->render(pCtx, eOp, nTick);   // AptCharacter::render @0x810E74 -> AptHook_DrawShape
+    pCharacter->render(pCtx, eOp, nTick);
     PopMatrices(pCtx, this);
 }

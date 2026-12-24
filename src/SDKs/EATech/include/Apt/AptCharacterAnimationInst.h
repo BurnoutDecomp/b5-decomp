@@ -63,6 +63,7 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h"   // base (36 bytes)
+#include "SDKs/EATech/include/Apt/AptFile.h"
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"                  // AptFilePtr (the source-file ref)
 
 struct AptCharacter;
@@ -115,18 +116,16 @@ struct AptCharacterAnimationInst : public AptCharacterSpriteInstBase
     //     the AptCharacterInst base teardown, emitted by the compiler).
     virtual ~AptCharacterAnimationInst();
 
+    // PS3 GetSwfVersion: the digit after "Apt Data:" in the file's header, 6 without it (0x82B0D050..0x82B0D074).
+    int GetSwfVersion() const
+    {
+        const char* const pHeader = static_cast<const char*>(mAnimationFilePtr.pData->mpResolveContext);
+        return (pHeader[10] == ':') ? pHeader[11] - '0' : 6;
+    }
+
     // AptLinker::Update allocates 0x2C bytes before the constructor 0x82AFFDE8; the deleting destructor 0x82B00858's
     // Deallocate(pool, this, 0x2C): the pool is off_8324D808.
     static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
     static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 };
 
-// ---------------------------------------------------------------------------
-// MakeCharacterAnimationInst -- the AptCharacterAnimationInst::AptCharacterAnimationInst
-// ctor @0x82AFFDE8 wrapped as the AptLinker::Update factory: pool-allocate the 44-byte
-// instance, then construct it over the pending file's loaded movie root (the ctor's
-// AptCharacter a2 = pFile->mpData) with an incref'd hold of pFile (the ctor's a3).
-// Body in AptCharacterAnimationInst.cpp (the X360 ctor is folded -- no own export
-// symbol -- disassembled from the decrypted ARTIST.XEX, cross-checked vs the PS3 lift).
-// ---------------------------------------------------------------------------
-AptCharacterAnimationInst* MakeCharacterAnimationInst(const AptFilePtr& file);

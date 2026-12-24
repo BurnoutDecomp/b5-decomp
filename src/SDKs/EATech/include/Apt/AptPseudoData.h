@@ -4,6 +4,8 @@
 // 32-bit place command; the snapshot borrows its matrix, colour and handler data.
 #include <cstddef>
 #include "types.hpp"
+#include "SDKs/EATech/include/Apt/AptDefine.h"           // gpNonGCPoolManager
+#include "SDKs/EATech/Apt/DogmaAllocator.h"
 #include "SDKs/EATech/include/Apt/AptStd/AptCXForm.h"   // AptUint32CXForm (the record's packed colour)
 
 struct AptPlaceObjectBody_t
@@ -58,8 +60,12 @@ struct AptPseudoData_t
     s32 mnFrameCreated : 16;  // +0x18 the placing character id / frame
     s32 mnClipDepth : 16;     // +0x1A captured clip depth
 
+    // Pool blocks of 0x1C bytes (0x82AE4804).
+    static void* operator new(size_t luSize) { return gpNonGCPoolManager->Allocate(luSize); }
+    static void  operator delete(void* lpBlock, size_t luSize) { gpNonGCPoolManager->Deallocate(lpBlock, luSize); }
+
     AptPseudoData_t(const AptPlaceObjectInfo_t* lpSource,
-                    s16 li16CharacterId, void* lpData);
+                    s32 liCharacterId, void* lpData);
 };
 CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, mpData) == 0x00), "ARTIST snapshot data");
 CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, mpMatrix) == 0x04), "ARTIST snapshot matrix");

@@ -67,21 +67,19 @@ void AptLoaderMutexUnlock();
 // ---------------------------------------------------------------------------
 extern DOGMA_PoolManager* gpAptSharedPtrPool;   // off_8324D808
 
+// The members and their order are DWARF's (Apt.h:19, AptSharedPtr.h:56-118); AptLinkerThingy is the second pointee
+// (ARTIST 0x82AF5020, PS3 AptSharedPtrDelete(AptLinkerThingy*) @0x80CDB8).
 template <typename T>
-struct AptSharedPtr;
-
-template <>
-struct AptSharedPtr<AptFile>
+class AptSharedPtr
 {
-    AptFile* pData;
-
-    AptSharedPtr(AptFile* value = 0) : pData(value)
+public:
+    AptSharedPtr(T* value = 0) : pData(value)
     {
         if (pData)
             AptSharedPtrIncRef(pData);
     }
 
-    AptSharedPtr(const AptSharedPtr<AptFile>& rhs) : pData(rhs.pData)
+    AptSharedPtr(const AptSharedPtr<T>& rhs) : pData(rhs.pData)
     {
         if (pData)
             AptSharedPtrIncRef(pData);
@@ -91,22 +89,49 @@ struct AptSharedPtr<AptFile>
     // its address and destroys it in the callee (e.g. 0x82AFFD98..0x82AFFDD0).
     ~AptSharedPtr()
     {
-        AptFile* oldp = pData;
-        pData = 0;
-        Dispose(oldp);
+        Reset();
+    }
+
+    // X360 @0x82AFD548. Reference-counted copy assignment.
+    AptSharedPtr<T>& operator=(const AptSharedPtr<T>& rhs)
+    {
+        if (&rhs != this)
+        {
+            T* newp = rhs.pData;
+            T* oldp = pData;
+            pData = rhs.pData;
+
+            if (newp)
+                AptSharedPtrIncRef(newp);
+
+            if (oldp)
+            {
+                if (AptSharedPtrDecRef(oldp) == 0)
+                    AptSharedPtrDelete(oldp);
+            }
+        }
+        return *this;
     }
 
     void Reset()
     {
-        AptFile* oldp = pData;
+        T* oldp = pData;
         pData = 0;
         Dispose(oldp);
     }
 
+    T& operator*() const { return *pData; }
+    T* operator->() const { return pData; }
+    T* Get() const { return pData; }
+    bool operator!() const { return pData == 0; }
+    bool operator==(const AptSharedPtr<T>& rhs) const { return Get() == rhs.Get(); }
+
+    T* pData;
+
     // DWARF AptSharedPtr.h:118: header-inline, so every caller's unit expands it. X360 @0x8284D158 is the out-of-line copy
     // the XDK kept for the Apt library's callers. Static: the asm takes the AptFile object pointer directly in r3 (no
     // AptSharedPtr `this`).
-    static void Dispose(AptFile* tempData)
+    static void Dispose(T* tempData)
     {
         AptLoaderMutexLock();
 
@@ -121,14 +146,21 @@ struct AptSharedPtr<AptFile>
         AptLoaderMutexUnlock();
     }
 
-    // X360 @0x82AFD548. Reference-counted copy assignment.
-    AptSharedPtr<AptFile>& operator=(const AptSharedPtr<AptFile>& rhs);
-
-    // X360 @0x82AEC678. MSVC array deleting destructor over a heap array of
-    // AptSharedPtr<AptFile> (each element is a single pointer). `flags` is the
-    // hidden MSVC second parameter: bit1 = array form, bit0 = also free the
-    // backing block.
-    void* VectorDeletingDestructor(char flags);
+    // Pool storage. An array block keeps its byte size in front of the compiler's element count (ReAlloc
+    // 0x82AFD630..0x82AFD650); the vector deleting destructor 0x82AEC678 reads it back.
+    static void* operator new(size_t size)             { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
+    static void* operator new[](size_t size)
+    {
+        size_t* const pBlock = static_cast<size_t*>(gpAptSharedPtrPool->Allocate(size + sizeof(size_t)));
+        *pBlock = size;
+        return pBlock + 1;
+    }
+    static void  operator delete[](void* p)
+    {
+        size_t* const pBlock = static_cast<size_t*>(p) - 1;
+        gpAptSharedPtrPool->Deallocate(pBlock, *pBlock + sizeof(size_t));
+    }
 };
 
 typedef AptSharedPtr<AptFile> AptFilePtr;

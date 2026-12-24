@@ -36,7 +36,6 @@
 #include "SDKs/EATech/include/Apt/AptDefine.h"                  // gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                     // DOGMA_PoolManager
 
-#include <new>   // placement new
 
 // ---------------------------------------------------------------------------
 // Host text-render hooks + sentinels (the X360 .data function-pointer slots the
@@ -66,40 +65,29 @@ extern bool gAptDefaultTextMouseWheelEnabled;                                   
 // ---------------------------------------------------------------------------
 AptRenderItemDynamicText::AptRenderItemDynamicText(AptCharacter* pCharacter, int nCreatedOnTick)
     : AptRenderItem(pCharacter, nCreatedOnTick)
+    , mZID(0)
+    , mTextColor(static_cast<AptCharacterDynamicText*>(pCharacter)->mnAuthoredReserved1)
+    , mScroll(1)
+    , mnBackColor(0xFFFFFF)
+    , mbBackground(0)
+    , meAlignment(static_cast<AptStringAlignment>(static_cast<AptCharacterDynamicText*>(pCharacter)->mnAuthoredReserved0))
+    , mnBorderColor(0)
+    , mbBorder(0)
+    , mbMouseWheelEnabled(gAptDefaultTextMouseWheelEnabled)
+    , meBoxAlignment(AptStringAlignment_None)
+    , mbWordWrap(0)
+    , mbMultiline(0)
+    , mBounds()
+    , mFontSize(static_cast<AptCharacterDynamicText*>(pCharacter)->mfFontSize)
+    , mFontID(static_cast<AptCharacterDynamicText*>(pCharacter)->mnDefaultGlyphIndex)
+    , mpTextFormat(0)
+    , mStateFlags(4)
 {
-    const AptCharacterDynamicText* pText = static_cast<const AptCharacterDynamicText*>(pCharacter);
-
-    // Dynamic-text render-type flag: bit 19 (console __ROR4__(1,13) & 0x00FC0000).
-    mFlags = (mFlags & ~0xFC0000u) | 0x80000u;   // dynamic-text=2; ARTIST type field bits 18-23
-
-    mZID         = 0;          // no render-data handle yet
-    mScroll      = 1;          // console seeds the scroll offset to 1
-    mpTextFormat = 0;    // no TextFormat object yet
-    mStateFlags  = 4;          // console seeds the state flags to 4
-
-    // Authored colour + font from the character.
-    mTextColor = static_cast<uint32_t>(pText->mnAuthoredReserved1);   // char +0x28
-    mFontSize  = pText->mfFontSize;                                   // char +0x2C
-    mFontID    = pText->mnDefaultGlyphIndex;                          // char +0x20
-
-    // Packed back-colour dword: background colour forced white (bits 8-31), the
-    // alignment field (ARTIST bits 3-6) from the character's authored align dword.
-    // The console preserved the (uninitialised) draws-background bit here; it is
-    // initialised deterministically to 0 (the portable de-opt).
-    mFlagsAndBackColor = 0xFFFFFF00u;                                 // ARTIST white RGB, low flag byte
-    SetAlignment(pText->mnAuthoredReserved0);                         // char +0x24
-
-    // Packed border-colour dword: border colour + draws-border 0, box alignment 3
-    // (ARTIST bits 2-5), mouse-wheel flag (bit 6) from the global authored default.
-    mFlagsAndBorderColor = 0u;
-    SetBoxAlignment(3);
-    SetMouseWheelEnabled(gAptDefaultTextMouseWheelEnabled);
-
-    // Layout bounds rect = the character's four field-edge margins.
-    mBounds.fLeft   = pText->mfMarginLeft;     // char +0x10
-    mBounds.fTop    = pText->mfMarginTop;      // char +0x14
-    mBounds.fRight  = pText->mfMarginRight;    // char +0x18
-    mBounds.fBottom = pText->mfMarginBottom;   // char +0x1C
+    meCharacterType = 2;
+    mBounds.fBottom = static_cast<AptCharacterDynamicText*>(pCharacter)->mfMarginBottom;
+    mBounds.fLeft = static_cast<AptCharacterDynamicText*>(pCharacter)->mfMarginLeft;
+    mBounds.fRight = static_cast<AptCharacterDynamicText*>(pCharacter)->mfMarginRight;
+    mBounds.fTop = static_cast<AptCharacterDynamicText*>(pCharacter)->mfMarginTop;
 }
 
 // ---------------------------------------------------------------------------
@@ -115,30 +103,29 @@ AptRenderItemDynamicText::AptRenderItemDynamicText(AptCharacter* pCharacter, int
 AptRenderItemDynamicText::AptRenderItemDynamicText(const AptRenderItemDynamicText* pSource,
                                                    int nCreatedOnTick, bool bCopyExtended)
     : AptRenderItem(pSource, nCreatedOnTick, bCopyExtended)
+    , mTextValue(pSource->mTextValue)
+    , mVarValue(pSource->mVarValue)
+    , mZID(0)
+    , mTextColor(pSource->mTextColor)
+    , mScroll(pSource->mScroll)
+    , mnBackColor(pSource->mnBackColor)
+    , mbBackground(pSource->mbBackground)
+    , meAlignment(pSource->meAlignment)
+    , mnBorderColor(pSource->mnBorderColor)
+    , mbBorder(pSource->mbBorder)
+    , mbMouseWheelEnabled(pSource->mbMouseWheelEnabled)
+    , meBoxAlignment(pSource->meBoxAlignment)
+    , mbWordWrap(pSource->mbWordWrap)
+    , mbMultiline(pSource->mbMultiline)
+    , mBounds(pSource->mBounds)
+    , mFontSize(pSource->mFontSize)
+    , mFontID(pSource->mFontID)
+    , mpTextFormat(0)
+    , mStateFlags(4)   // not the source's (0x82AEF7F8)
 {
-    mFlags = (mFlags & ~0xFC0000u) | 0x80000u;   // dynamic-text=2; ARTIST type field bits 18-23
-
-    mTextValue           = pSource->mTextValue;
-    mVarValue            = pSource->mVarValue;
-    mTextColor           = pSource->mTextColor;
-    mScroll              = pSource->mScroll;
-    mFlagsAndBackColor   = pSource->mFlagsAndBackColor;
-    mFlagsAndBorderColor = pSource->mFlagsAndBorderColor;
-    mBounds              = pSource->mBounds;
-    mFontSize            = pSource->mFontSize;
-    mFontID              = pSource->mFontID;
-    mStateFlags          = 4;          // console (sub_82AEF678 @0x82AEF7F8) hard-codes 4, NOT a source copy
-
-    mZID = 0;                  // asm stores 0 to 0x3C (the render-data handle re-resolves)
-
-    // Deep-copy the source's TextFormat record (asm tail @0x82AEF80C): non-null
-    // source -> pool-Allocate a fresh record (console 0x20 == its sizeof) and
-    // copy-construct via TextFormat::TextFormat(const TextFormat*) @0x82AEC320;
-    // pool exhaustion (or a null source) leaves null.
+    meCharacterType = 2;
     if (pSource->mpTextFormat)
         mpTextFormat = reinterpret_cast<AptValue*>(new TextFormat(reinterpret_cast<const TextFormat*>(pSource->mpTextFormat)));
-    else
-        mpTextFormat = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -164,8 +151,7 @@ AptRenderItemDynamicText::~AptRenderItemDynamicText()
         // The TextFormat record embeds an EAStringC at offset 0; its dtor drops that
         // shared string's internal refcount, then the record block returns to the
         // pool (x64 sizeof(TextFormat) == the console 0x20 size-class).
-        reinterpret_cast<EAStringC*>(mpTextFormat)->~EAStringC();
-        gpNonGCPoolManager->Deallocate(mpTextFormat, sizeof(TextFormat));
+        delete reinterpret_cast<TextFormat*>(mpTextFormat);
         mpTextFormat = 0;                              // stw 0 -> +0x68
     }
 
@@ -185,10 +171,7 @@ AptRenderItemDynamicText::~AptRenderItemDynamicText()
 // ---------------------------------------------------------------------------
 AptRenderItem* AptRenderItemDynamicText::Clone(int nCreatedOnTick, bool bCopyExtended)
 {
-    void* p = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemDynamicText));
-    if (!p)
-        return 0;
-    return new (p) AptRenderItemDynamicText(this, nCreatedOnTick, bCopyExtended);
+    return new AptRenderItemDynamicText(this, nCreatedOnTick, bCopyExtended);
 }
 
 // ---------------------------------------------------------------------------
@@ -231,8 +214,7 @@ void AptRenderItemDynamicText::SetTextFormat(AptValue* pTextFormat)
         // The TextFormat record embeds an EAStringC at offset 0; its dtor drops that
         // shared string's internal refcount (console: EAStringC::DecreaseInternalRefCount
         // on *mpTextFormat, inlined), then the record block returns to the non-GC pool.
-        reinterpret_cast<EAStringC*>(mpTextFormat)->~EAStringC();
-        gpNonGCPoolManager->Deallocate(mpTextFormat, sizeof(TextFormat));
+        delete reinterpret_cast<TextFormat*>(mpTextFormat);
     }
     mpTextFormat = pTextFormat;
 }

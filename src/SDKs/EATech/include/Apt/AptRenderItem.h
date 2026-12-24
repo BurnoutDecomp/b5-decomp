@@ -263,3 +263,24 @@ void PushMatricesAbsolute(AptRenderingContext* pCtx, const AptRenderItem* pItem)
 // (GetDepth()/SetDepth()/CopyRenderDataFrom()) called directly -- the X360 inlines
 // them as raw field reads/writes + a vtbl-slot copy dispatch; the free-function shims
 // (AptRenderItem_GetDepth/SetDepth/CopyVisualFrom) are retired.
+
+// The option word of the render walk and its clip-transform stack forms (AptRenderItem.cpp).
+extern int gAptOptFlags;   // dword_82F73008
+void _drawCharacterInstOpti(const AptRenderItem* pItem);
+void _drawCharacterInstOpti(const AptMatrix* pMatrix, const AptCXForm* pCXForm);
+void _drawCharacterInstAbsoluteOpti(const AptRenderItem* pItem);
+
+// The spin lock around the revision links of the render tree (unk_8324E7CC).
+extern volatile long gAptRenderTreeRevisionLock;
+
+__forceinline void LockAptRenderTreeRevision()
+{
+    while (static_cast<unsigned long>(_InterlockedCompareExchange(&gAptRenderTreeRevisionLock, 1, 0)) != 0u)
+    {
+    }
+}
+
+inline void UnlockAptRenderTreeRevision()
+{
+    _InterlockedExchange(&gAptRenderTreeRevisionLock, 0);
+}

@@ -10,22 +10,20 @@
 #include "SDKs/EATech/include/Apt/AptStd/AptCXForm.h"
 #include "SDKs/EATech/include/Apt/AptDefine.h"             // gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"             // DOGMA_PoolManager
-#include <new>                                              // placement new
 
 // ctor -- base render item + the morph render-type flag.
 AptRenderItemMorph::AptRenderItemMorph(AptCharacter* pCharacter, int nCreatedOnTick)
     : AptRenderItem(pCharacter, nCreatedOnTick)
     , mfRatio(0.0f)
 {
-    mFlags = (mFlags & ~0xFC0000u) | 0x200000u;   // morph=8; ARTIST type field bits 18-23
+    meCharacterType = 8;
 }
 
 // Clone copy-ctor -- base clone copy + re-stamp the morph render-type flag.
 AptRenderItemMorph::AptRenderItemMorph(const AptRenderItemMorph* pSource, int nCreatedOnTick, bool bCopyExtended)
     : AptRenderItem(pSource, nCreatedOnTick, bCopyExtended)
-    , mfRatio(0.0f)
 {
-    mFlags = (mFlags & ~0xFC0000u) | 0x200000u;   // morph=8; ARTIST type field bits 18-23
+    meCharacterType = 8;
 }
 
 AptRenderItemMorph::~AptRenderItemMorph() {}
@@ -34,10 +32,7 @@ AptRenderItemMorph::~AptRenderItemMorph() {}
 // from this one (null on pool exhaustion).
 AptRenderItem* AptRenderItemMorph::Clone(int nCreatedOnTick, bool bCopyExtended)
 {
-    void* p = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemMorph));
-    if (!p)
-        return 0;
-    return new (p) AptRenderItemMorph(this, nCreatedOnTick, bCopyExtended);
+    return new AptRenderItemMorph(this, nCreatedOnTick, bCopyExtended);
 }
 
 // GetRatio @0x82AD5058
@@ -53,23 +48,14 @@ void AptRenderItemMorph::Render(AptRenderingContext* pCtx, AptMaskRenderOperatio
     AptCharacterMorph* pMorph = static_cast<AptCharacterMorph*>(mpCharacter);
 
     pCtx->pushColourTransform();
-    AptCXForm& cxCurrent = pCtx->GetCurrentColourTransform();
 
-    float fStartAlpha = -((mfRatio * 255.0f) - 255.0f);   // (1 - ratio) * 255
-    if (fStartAlpha < -255.0f) fStartAlpha = -255.0f;
-    if (fStartAlpha >  255.0f) fStartAlpha =  255.0f;
-    cxCurrent.scale.SetValuef(AptColorHelper::Alpha, fStartAlpha);
-    gAptFuncs.pfnSetColourTransform(&cxCurrent);
-    if (pMorph->mpStartCharacter)
-        pMorph->mpStartCharacter->render(pCtx, eOp, nTick);   // AptCharacter::render @0x810E74
+    pCtx->GetCurrentColourTransform().scale.SetValuef(AptColorHelper::Alpha, 255.0f - mfRatio * 255.0f);
+    gAptFuncs.pfnSetColourTransform(&pCtx->GetCurrentColourTransform());
+    pMorph->mpStartCharacter->render(pCtx, eOp, nTick);
 
-    float fEndAlpha = mfRatio * 255.0f;
-    if (fEndAlpha < -255.0f) fEndAlpha = -255.0f;
-    if (fEndAlpha >  255.0f) fEndAlpha =  255.0f;
-    cxCurrent.scale.SetValuef(AptColorHelper::Alpha, fEndAlpha);
-    gAptFuncs.pfnSetColourTransform(&cxCurrent);
-    if (pMorph->mpEndCharacter)
-        pMorph->mpEndCharacter->render(pCtx, eOp, nTick);     // AptCharacter::render @0x810E74
+    pCtx->GetCurrentColourTransform().scale.SetValuef(AptColorHelper::Alpha, mfRatio * 255.0f);
+    gAptFuncs.pfnSetColourTransform(&pCtx->GetCurrentColourTransform());
+    pMorph->mpEndCharacter->render(pCtx, eOp, nTick);
 
     pCtx->popColourTransform();
 }

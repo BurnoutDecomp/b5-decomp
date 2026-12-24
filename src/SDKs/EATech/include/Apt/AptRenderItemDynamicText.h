@@ -71,7 +71,7 @@ struct AptRenderItemDynamicText : public AptRenderItem
             uint32_t mnBackColor : 24;
             uint32_t mbBackground : 1;
             AptStringAlignment meAlignment : 4;
-        } mBackground;
+        };
     };
     union
     {
@@ -84,7 +84,7 @@ struct AptRenderItemDynamicText : public AptRenderItem
             AptStringAlignment meBoxAlignment : 4;
             uint32_t mbWordWrap : 1;
             uint32_t mbMultiline : 1;
-        } mBorder;
+        };
     };
     AptRect   mBounds;                // [c:0x50] (16 bytes)
     float     mFontSize;              // [c:0x60]
@@ -114,24 +114,24 @@ struct AptRenderItemDynamicText : public AptRenderItem
     // ARTIST packs RGB in bits 8..31 and flags in the low byte.
     int GetTextColor() const { return static_cast<int>(mTextColor); }
     void SetTextColor(int nColor) { mTextColor = static_cast<uint32_t>(nColor); }   // stored inline by 0x82AE1E58
-    uint32_t GetBackgroundColor() const { return mBackground.mnBackColor | 0xFF000000u; }
-    void SetBackgroundColor(uint32_t uColor) { mBackground.mnBackColor = uColor; }
-    uint32_t GetBorderColor() const { return mBorder.mnBorderColor | 0xFF000000u; }
-    void SetBorderColor(uint32_t uColor) { mBorder.mnBorderColor = uColor; }
-    int GetAlignment() const { return mBackground.meAlignment; }
-    void SetAlignment(int nAlignment) { mBackground.meAlignment = static_cast<AptStringAlignment>(nAlignment); }
-    bool GetDrawsBackground() const { return mBackground.mbBackground; }
-    void SetDrawsBackground(bool bDraw) { mBackground.mbBackground = bDraw; }
-    bool GetDrawsBorder() const { return mBorder.mbBorder; }
-    void SetDrawsBorder(bool bDraw) { mBorder.mbBorder = bDraw; }
-    bool GetMultiline() const { return mBorder.mbMultiline; }
-    void SetMultiline(bool bMultiline) { mBorder.mbMultiline = bMultiline; }
-    bool GetWordWrap() const { return mBorder.mbWordWrap; }
-    void SetWordWrap(bool bWrap) { mBorder.mbWordWrap = bWrap; }
-    void SetBoxAlignment(int nBoxAlignment) { mBorder.meBoxAlignment = static_cast<AptStringAlignment>(nBoxAlignment); }
-    int GetBoxAlignment() const { return mBorder.meBoxAlignment; }
-    bool GetMouseWheelEnabled() const { return mBorder.mbMouseWheelEnabled; }
-    void SetMouseWheelEnabled(bool bEnabled) { mBorder.mbMouseWheelEnabled = bEnabled; }
+    uint32_t GetBackgroundColor() const { return mnBackColor | 0xFF000000u; }
+    void SetBackgroundColor(uint32_t uColor) { mnBackColor = uColor; }
+    uint32_t GetBorderColor() const { return mnBorderColor | 0xFF000000u; }
+    void SetBorderColor(uint32_t uColor) { mnBorderColor = uColor; }
+    int GetAlignment() const { return meAlignment; }
+    void SetAlignment(int nAlignment) { meAlignment = static_cast<AptStringAlignment>(nAlignment); }
+    bool GetDrawsBackground() const { return mbBackground; }
+    void SetDrawsBackground(bool bDraw) { mbBackground = bDraw; }
+    bool GetDrawsBorder() const { return mbBorder; }
+    void SetDrawsBorder(bool bDraw) { mbBorder = bDraw; }
+    bool GetMultiline() const { return mbMultiline; }
+    void SetMultiline(bool bMultiline) { mbMultiline = bMultiline; }
+    bool GetWordWrap() const { return mbWordWrap; }
+    void SetWordWrap(bool bWrap) { mbWordWrap = bWrap; }
+    void SetBoxAlignment(int nBoxAlignment) { meBoxAlignment = static_cast<AptStringAlignment>(nBoxAlignment); }
+    int GetBoxAlignment() const { return meBoxAlignment; }
+    bool GetMouseWheelEnabled() const { return mbMouseWheelEnabled; }
+    void SetMouseWheelEnabled(bool bEnabled) { mbMouseWheelEnabled = bEnabled; }
 
     // ---- scroll -----------------------------------------------------------
     int  GetScroll() const { return mScroll; }                 // @0x82AD5860

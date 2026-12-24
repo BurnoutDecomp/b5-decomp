@@ -16,6 +16,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptRenderItemCustomControl.h"
+#include "SDKs/EATech/include/Apt/AptCharacterShape.h"     // the child's rendering unit
 #include "SDKs/EATech/include/Apt/AptRenderHooks.h"        // custom-control host hooks
 #include "SDKs/EATech/Apt/AptInit.h"                       // gAptInitParms (bCustomControlUseZid, byte 0x82F733F6)
 #include "SDKs/EATech/include/Apt/AptDefine.h"             // gpNonGCPoolManager
@@ -25,7 +26,6 @@
 extern int gnCurrRenderTickConsumed;   // dword_8324E524 (AptGlobals.cpp; the Render-side tick)
 
 #include <xtl.h>   // _InterlockedExchange (the render-tree spin lock)
-#include <new>        // placement new
 
    // X360 unk_8324E7CC
 
@@ -37,17 +37,12 @@ extern int gnCurrRenderTickConsumed;   // dword_8324E524 (AptGlobals.cpp; the Re
 AptRenderItemCustomControl::AptRenderItemCustomControl(const AptRenderItemCustomControl* pSource,
                                                        int nCreatedOnTick, bool bCopyExtended)
     : AptRenderItemSprite(pSource, nCreatedOnTick, bCopyExtended)
+    , mTypeStr(pSource->mTypeStr)
+    , mTargetStr(pSource->mTargetStr)
+    , mCustomPropertiesStr(pSource->mCustomPropertiesStr)
+    , mZId(0)
 {
-    // Copy the descriptor strings (the EAStringC assignment takes a reference on
-    // the source's shared buffer -- the console did the raw pointer copy + atomic
-    // +0x10000 refcount bump inline, skipping the bump for the empty sentinel).
-    mTypeStr             = pSource->mTypeStr;
-    mTargetStr           = pSource->mTargetStr;
-    mCustomPropertiesStr = pSource->mCustomPropertiesStr;
-
-    // Custom-control render-type flag: bit 22 (console __ROR4__(1,10) & 0xFC0000).
-    mFlags = (mFlags & ~0xFC0000u) | 0x400000u;   // custom-control=16; ARTIST type field bits 18-23
-    mZId = 0;
+    meCharacterType = 16;
 }
 
 // ---------------------------------------------------------------------------
@@ -59,11 +54,9 @@ AptRenderItemCustomControl::AptRenderItemCustomControl(const AptRenderItemCustom
 AptRenderItemCustomControl::AptRenderItemCustomControl(const AptRenderItemSprite* pSourceSprite,
                                                        int nCreatedOnTick, bool bCopyExtended)
     : AptRenderItemSprite(pSourceSprite, nCreatedOnTick, bCopyExtended)
-    // mTypeStr / mTargetStr / mCustomPropertiesStr default-construct to the shared
-    // empty string -- left empty (a plain sprite has no descriptor).
+    , mZId(0)
 {
-    mFlags = (mFlags & ~0xFC0000u) | 0x400000u;   // custom-control=16; ARTIST type field bits 18-23
-    mZId = 0;
+    meCharacterType = 16;
 }
 
 // ---------------------------------------------------------------------------
@@ -77,9 +70,11 @@ AptRenderItemCustomControl::~AptRenderItemCustomControl()
 {
     if (gAptInitParms.bCustomControlUseZid)
     {
-        // gAptFuncs.pfnDestroyCustomControlZid is the slot at 0x8324E898 (gAptFuncs + 0x80), read at 0x82AEF5FC.
         if (gAptFuncs.pfnDestroyCustomControlZid && mZId)
+        {
             gAptFuncs.pfnDestroyCustomControlZid(mZId);
+            mZId = 0;
+        }
         mZId = 0;
     }
 }
@@ -90,10 +85,7 @@ AptRenderItemCustomControl::~AptRenderItemCustomControl()
 // ---------------------------------------------------------------------------
 AptRenderItem* AptRenderItemCustomControl::Clone(int nCreatedOnTick, bool bCopyExtended)
 {
-    void* pMem = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemCustomControl));
-    if (!pMem)
-        return 0;
-    return new (pMem) AptRenderItemCustomControl(this, nCreatedOnTick, bCopyExtended);
+    return new AptRenderItemCustomControl(this, nCreatedOnTick, bCopyExtended);
 }
 
 // ---------------------------------------------------------------------------
@@ -105,20 +97,12 @@ AptRenderItem* AptRenderItemCustomControl::Clone(int nCreatedOnTick, bool bCopyE
 AptRenderItem* AptRenderItemCustomControl::CopyFromSprite(AptRenderItem* pSourceSprite,
                                                           int nCreatedOnTick, bool bCopyExtended)
 {
-
-    void* pMem = gpNonGCPoolManager->Allocate(sizeof(AptRenderItemCustomControl));
-    AptRenderItemCustomControl* pNew = pMem
-        ? new (pMem) AptRenderItemCustomControl(
-              static_cast<const AptRenderItemSprite*>(pSourceSprite), nCreatedOnTick, bCopyExtended)
-        : 0;
-
-    // Install the new control as the source sprite's next render revision.
+    LockAptRenderTreeRevision();
+    AptRenderItem* pNew = new AptRenderItemCustomControl(static_cast<const AptRenderItemSprite*>(pSourceSprite),
+                                                         nCreatedOnTick, bCopyExtended);
     pSourceSprite->Manager_SetNextRevision(pNew);
-
-    // Take the revision's reference (the console bumps mRefCount atomically).
-    if (pNew)
-        pNew->AddReference();
-
+    pNew->AddReference();
+    UnlockAptRenderTreeRevision();
     return pNew;
 }
 
@@ -150,42 +134,23 @@ AptRenderItem* AptRenderItemCustomControl::CopyFromSprite(AptRenderItem* pSource
 // skips a draw the console would have crashed on.
 void AptRenderItemCustomControl::Render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick) const
 {
-    AptRenderItemCustomControl* pThis = const_cast<AptRenderItemCustomControl*>(this);
+    const_cast<AptRenderItemCustomControl*>(this)->Manager_UpdateFirstChild(
+        mpManagerFirstChild->Manager_GetRenderRevision(gnCurrRenderTickConsumed));
 
-    if (pThis->mpManagerFirstChild != 0)
-    {
-        AptRenderItem* pRevision =
-            pThis->mpManagerFirstChild->Manager_GetRenderRevision(gnCurrRenderTickConsumed);
-        pThis->Manager_UpdateFirstChild(pRevision);
-    }
-
-    AptRenderItem* pChild = pThis->mpManagerFirstChild;
-    if (pChild == 0 || pChild->mpCharacter == 0)
-        return;
-
-    // The child rect shape's host render unit -- the same +0x20 slot AptHook_DrawShape reads.
-    void* pRenderingUnit = *reinterpret_cast<void**>(
-        reinterpret_cast<char*>(pChild->mpCharacter) + 0x20);
+    AptRenderItem* pChild = mpManagerFirstChild;
+    AptCharacterShape* pShape = static_cast<AptCharacterShape*>(pChild->mpCharacter);
 
     PushMatrices(pCtx, this);
     PushMatrices(pCtx, pChild);
 
     if (gAptInitParms.bCustomControlUseZid && mTypeStr.IsEmpty())
     {
-        if (gAptFuncs.pfnCustomControlRenderWithZid != 0)
-        {
-            gAptFuncs.pfnCustomControlRenderWithZid(
-                mZId, pRenderingUnit, eOp, nTick);
-        }
+        gAptFuncs.pfnCustomControlRenderWithZid(mZId, pShape->mRenderingUnit, eOp, nTick);
     }
-    else if (gAptFuncs.pfnCustomControlRender != 0)
+    else
     {
-        gAptFuncs.pfnCustomControlRender(
-            const_cast<char*>(mTypeStr.GetBuffer()),
-            const_cast<char*>(mTargetStr.GetBuffer()),
-            pRenderingUnit,
-            mCustomPropertiesStr.GetBuffer(),
-            eOp, nTick);
+        gAptFuncs.pfnCustomControlRender(const_cast<char*>(mTypeStr.GetBuffer()), const_cast<char*>(mTargetStr.GetBuffer()),
+                                         pShape->mRenderingUnit, mCustomPropertiesStr.GetBuffer(), eOp, nTick);
     }
 
     PopMatrices(pCtx, pChild);
