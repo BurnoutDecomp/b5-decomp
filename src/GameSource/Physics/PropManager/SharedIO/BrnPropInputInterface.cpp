@@ -28,7 +28,7 @@ namespace Props
             BrnWorld::PropEntityID lEntityId,
             s32                    liPropTypeId,
             s32                    liSlot,
-            Matrix44Affine         lTransform,
+            const Matrix44Affine&  lTransform,
             bool                   lbAddExtraComOffset,
             BrnWorld::EPropState   leState)
     {
@@ -61,7 +61,7 @@ namespace Props
             BrnWorld::PropEntityID lEntityId,
             s32                    liPropTypeId,
             s32                    liPartId,
-            Matrix44Affine         lTransform,
+            const Matrix44Affine&  lTransform,
             s32                    liSlot)
     {
         lEntityId.AssertIsProp();   // BrnPropEntityID.h:278
