@@ -382,18 +382,18 @@ void DebugComponent::OnActivate()
     RegisterVariable(&mpDirectorModule->GetMainDirector().mbAllowHardStopMoment, "Moment Options", "Allow Hard Stop Moment");
 
     // ---- debug output -------------------------------------------------------------------------
-    RegisterVariable(&lrMainDirector.mDefaultDebugPrinter.mbEnabled,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mDefaultDebugPrinter.mbEnabled,
                      "Debug Ouput", "Enable Default Debug Output");
-    RegisterVariable(&lrMainDirector.mBehaviourDebugPrinter.mbEnabled,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mBehaviourDebugPrinter.mbEnabled,
                      "Debug Ouput", "Enable Behaviour Debug Output");
-    RegisterVariable(&lrMainDirector.mMomentDebugPrinter.mbEnabled,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mMomentDebugPrinter.mbEnabled,
                      "Debug Ouput", "Enable Moment Debug Output");
     RegisterVariable(&mbShowCameraPos, "Debug Ouput", "Draw camera pos");
-    RegisterVariable(&lrMainDirector.mbShowAllCameraNames, "Debug Ouput", "Show all camera names");
-    RegisterVariable(&lrMainDirector.mbShowDebugCameraNames, "Debug Ouput", "Show debug camera names");
-    RegisterVariable(&lrMainDirector.mbShowWorldMapDebug,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbShowAllCameraNames, "Debug Ouput", "Show all camera names");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbShowDebugCameraNames, "Debug Ouput", "Show debug camera names");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbShowWorldMapDebug,
                      "Debug Ouput", "Show World Map debug");
-    RegisterVariable(&lrMainDirector.mbShowCameraStateFlags,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbShowCameraStateFlags,
                      "Debug Ouput", "Show Camera state flags");
     RegisterVariable(&mbShowCrashShotInfo, "Debug Ouput", "Show Shot Selection Info");
     RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateCrashing.mbDebugDisplayActive, "Debug Ouput", "Show Crash Info");
@@ -407,25 +407,25 @@ void DebugComponent::OnActivate()
                      "Crash Thresholds", "Min Speed below Max MPH for Fast Crashes");
 
     // ---- misc flags ---------------------------------------------------------------------------
-    RegisterVariable(&lrMainDirector.mbAlwaysSuperWide,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbAlwaysSuperWide,
                      "Misc Flags", "Always anamorphic");
-    RegisterVariable(&lrMainDirector.mbDisableAftertouchCamera,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDisableAftertouchCamera,
                      "Misc Flags", "Disable Aftertouch camera");
-    RegisterVariable(&lrMainDirector.mbForceSloMoNotAllowed,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbForceSloMoNotAllowed,
                      "Misc Flags", "Force slomo not allowed");
-    RegisterVariable(&lrMainDirector.mbDebugAssertNoIllegalSlomo, "Misc Flags", "Assert no illegal slomo usage");
-    RegisterVariable(&lrMainDirector.mbForceCutsceneBarsOn,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDebugAssertNoIllegalSlomo, "Misc Flags", "Assert no illegal slomo usage");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbForceCutsceneBarsOn,
                      "Misc Flags", "Force cutscene bars on");
-    RegisterVariable(&lrArbitrator.mbDoAttractMode, "Misc Flags", "Do attract mode");
-    RegisterVariable(&lrMainDirector.mbForceSuperSloMoInCrashes,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().mbDoAttractMode, "Misc Flags", "Do attract mode");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbForceSuperSloMoInCrashes,
                      "Misc Flags", "Force super slomo in crashes");
-    RegisterVariable(&lrStates.mArbStateTakedown.mbUseTakedownDebugCam, "Misc Flags", "Use debug takedown camera");
-    RegisterVariable(&lrStates.mArbStateTakedown.mbAlwaysUseShutdownCam, "Misc Flags", "Always do shutdown TD camera");
-    RegisterVariable(&lrStates.mArbStateCrashMode.mbAllowCloseup, "Misc flags", "Allow Showtime closeups");
-    RegisterVariable(&lrStates.mArbStateRoaming.mbPlayRaceEndEffect, "Misc flags", "Play race end effect");
-    RegisterVariable(&lrMainDirector.mbDebugTestFinishLines,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateTakedown.mbUseTakedownDebugCam, "Misc Flags", "Use debug takedown camera");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateTakedown.mbAlwaysUseShutdownCam, "Misc Flags", "Always do shutdown TD camera");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateCrashMode.mbAllowCloseup, "Misc flags", "Allow Showtime closeups");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateRoaming.mbPlayRaceEndEffect, "Misc flags", "Play race end effect");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDebugTestFinishLines,
                      "Misc Flags", "Enable finish line testing");
-    RegisterVariable(&lrMainDirector.mbDebugForceEventStateToActive,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDebugForceEventStateToActive,
                      "Misc Flags", "Force event state to active");
 
     // ---- clipping -----------------------------------------------------------------------------
@@ -437,14 +437,14 @@ void DebugComponent::OnActivate()
     SetStep(&Camera::Camera::KF_DEFAULT_FAR_CLIP_DISTANCE, 100.0f);
 
     // ---- page-root toggles --------------------------------------------------------------------
-    RegisterVariable(&lrMainDirector.mbDebugZeroTimestep, "Zero Timestep");
-    RegisterVariable(&lrMainDirector.mbDebugSingleTimestep,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDebugZeroTimestep, "Zero Timestep");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDebugSingleTimestep,
                      "Single Non-Zero Timestep");
     RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().mArbStateRoaming.mbDisablePictureParadise, "Disable Idle Pic Paradise");
     RegisterVariable(&ArbStateRoaming::KF_IDLE_TIME_BEFORE_PICTURE_PARADISE, "Pic Paradise Delay Secs");
-    RegisterVariable(&lrMainDirector.mbForceNextWorldCrashToBeFastTopDown,
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbForceNextWorldCrashToBeFastTopDown,
                      "Force next crash to fast topdown");
-    RegisterVariable(&lrMainDirector.mbDisableDOF, "Disable DOF");
+    RegisterVariable(&mpDirectorModule->GetMainDirector().mbDisableDOF, "Disable DOF");
     RegisterFunction(&TakePanorama, this, "", "Take Panorama");
     RegisterVariable(&mpDirectorModule->GetMainDirector().GetArbitrator().mbDoRenderMetrics, "RenderMetricsMode");
 
