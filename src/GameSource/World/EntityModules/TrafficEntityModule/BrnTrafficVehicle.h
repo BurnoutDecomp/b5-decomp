@@ -31,12 +31,7 @@ struct Axle
     Vector3Plus mPosAndWheelRadius;
     Vector3Plus mUpAndDebug;
 
-    void Initialise()
-    {
-        mPosAndWheelRadius.SetZero();
-        const Vector3Plus lUpAndDebug(0.0f, 1.0f, 0.0f, 0.0f);
-        mUpAndDebug = lUpAndDebug;
-    }
+    void Initialise();
 
     bool TryIntersectWithLane(const LaneRung& lRung0, const LaneRung& lRung1);
     void ForceIntersectWithLane(const LaneRung& lRung0, const LaneRung& lRung1);
@@ -312,7 +307,7 @@ public:
 
     void SetSteering(VecFloat lfValue);
     void SetWheelRot(VecFloat lfValue);
-    void SetSwerveAmount(f32 lfValue);
+    void SetSwerveAmount(VecFloat lfValue);
     void SetSwerveTime(f32 lfValue);
     void SetTargetPos(Vector3 lTargetPos);
     void SetLinearVelocity(Vector3 lLinearVelocity);
@@ -555,6 +550,72 @@ inline bool Vehicle::IsLeftIndicatorOn() const
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1729);
     return ((mxEffectState >> 1) & 1) != 0;
+}
+
+// DWARF BrnTrafficVehicle.h:1496 (ARTIST 0x8270FC10): any change clears the flash, the indicators and the horn.
+inline void Vehicle::SetAlarmOn(bool lbOn)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1498);
+    if (IsAlarmOn() != lbOn)
+    {
+        if (lbOn)
+        {
+            mxEffectState |= 0x10;
+            mfIndicatorTimeToFlash = KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
+            SetHeadlightsFlashed(false);
+            SetLeftIndicatorOn(false);
+            SetRightIndicatorOn(false);
+            SetHornOn(false);
+        }
+        else
+        {
+            mxEffectState &= 0xEF;
+            SetHeadlightsFlashed(false);
+            SetLeftIndicatorOn(false);
+            SetRightIndicatorOn(false);
+            SetHornOn(false);
+        }
+    }
+}
+
+// DWARF BrnTrafficVehicle.h:348 (ARTIST 0x8271BA80, in BrnTrafficUnity).
+inline void Vehicle::StartGiveUpManoeuvre()
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 860 /* ARTIST 0x8271BAAC */);
+    if (miManoeuvre != E_MANOEUVRE_GIVE_UP)
+    {
+        miManoeuvrePhase = 0;
+    }
+    mfManoeuvreTime = 0.0f;
+    miManoeuvre = E_MANOEUVRE_GIVE_UP;
+    mfIndicatorTimeToFlash = KF_VEHICLE_MAX_INDICATOR_FLASH_TIME;
+    SetHeadlightsFlashed(false);
+    SetLeftIndicatorOn(false);
+    SetRightIndicatorOn(false);
+}
+
+// DWARF BrnTrafficVehicle.h:374 (ARTIST 0x8271BB30, in BrnTrafficUnity): the flag and the vehicle's bit change together.
+inline void Vehicle::SetCollidable(bool lbCollidable,
+                                   const CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES>::Iterator& lItVehicle,
+                                   VehicleSoaData& lSoaData)
+{
+    CGS_ASSERT_AT(lSoaData.mCollidableVehicles.IsBitSet(lItVehicle) == IsCollidable(),
+                  "lSoaData.mCollidableVehicles.IsBitSet( lItVehicle ) == IsCollidable()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1004);
+
+    if (lbCollidable)
+    {
+        CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1008);
+        CGS_ASSERT_AT(lSoaData.mAliveVehicles.IsBitSet(lItVehicle), "lSoaData.mAliveVehicles.IsBitSet( lItVehicle )",
+                      CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1009);
+        mxFlags |= E_FLAG_COLLIDABLE;
+        lSoaData.mCollidableVehicles.SetBit(lItVehicle);
+    }
+    else
+    {
+        mxFlags &= ~E_FLAG_COLLIDABLE;
+        lSoaData.mCollidableVehicles.UnSetBit(lItVehicle);
+    }
 }
 
 }

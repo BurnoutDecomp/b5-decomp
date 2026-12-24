@@ -321,6 +321,14 @@ namespace vpu
             zAxis.Set(m6, m7, m8);
             wAxis.Set(m9, m10, m11);
         }
+        // DecFIGS matrix44affine.h:67: the four rows (ARTIST BrnTraffic::Vehicle::UpdateMatrix 0x82757B7C..0x82757C24).
+        void Set(Vector3::InParam row0, Vector3::InParam row1, Vector3::InParam row2, Vector3::InParam row3)
+        {
+            SetX(row0);
+            SetY(row1);
+            SetZ(row2);
+            SetW(row3);
+        }
         void SetZero() { xAxis.SetZero(); yAxis.SetZero(); zAxis.SetZero(); wAxis.SetZero(); }
         // rwmath matrix44affine_type_inline.h:47 / :72 (DecFIGS matrix44affine.h:64; always_inline in the SDK): the
         // identity is the twelve-float Set, each row a Vector3::Set (ARTIST inlines it, four three-lane fills with

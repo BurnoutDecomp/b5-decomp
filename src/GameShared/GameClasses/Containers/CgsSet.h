@@ -21,8 +21,8 @@
 // @0x822E5440 (227, 257/258, 332).
 //
 // FixUp/FixDown (h:428 / h:451, asserts 430 / 453 in BrnTraffic::Pvs::FixUp @0x827623E8) byte-
-// swap the live elements and the length word with rw::EndianSwap, which lands with a later
-// TU, so they are declared only. Union is not in the DWARF (no instantiation uses it); it
+// swap the live elements and the length word with rw::EndianSwap, which is empty on the X360:
+// only their asserts stay. Union is not in the DWARF (no instantiation uses it); it
 // follows the DWARF members so that they keep their lines.
 //
 namespace CgsContainers
@@ -88,7 +88,7 @@ public:
     inline const T& operator[](u32 luIndex) const;
     inline T& operator[](u32 luIndex);
 
-    // FixUp h:428 / FixDown h:451: the big-endian fix-up shims (declared only, see above).
+    // FixUp h:428 / FixDown h:451: the big-endian fix-up shims (see above).
     void FixUp();
     void FixDown();
 
@@ -423,6 +423,13 @@ Set<T, N>::operator[](u32 luIndex)
 
 
 
+template <typename T, u32 N>
+inline void
+Set<T, N>::FixUp()
+{
+    CGS_ASSERT_AT(muLength != KU_INVALID, "Set used before Construct/Clear was called", CGS_ARTIST_CGSSET_FILE, 430);
+    // DWARF then walks luElement with rw::EndianSwap, and swaps muLength: no code on the big-endian console.
+}
 
 
 
@@ -439,20 +446,13 @@ Set<T, N>::operator[](u32 luIndex)
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+template <typename T, u32 N>
+inline void
+Set<T, N>::FixDown()
+{
+    CGS_ASSERT_AT(muLength != KU_INVALID, "Set used before Construct/Clear was called", CGS_ARTIST_CGSSET_FILE, 453);
+    // DWARF then walks luElement with rw::EndianSwap, and swaps muLength: no code on the big-endian console.
+}
 
 
 

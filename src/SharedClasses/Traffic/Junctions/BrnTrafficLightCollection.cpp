@@ -11,9 +11,6 @@
 //   GetInstanceIndexForInstanceID     @ 0x8274F590
 //   GetInstanceType                   @ 0x8274F438
 //   GetTrafficLightType               @ 0x8274F4A0
-//   BrnTraffic::ExpandPosPlusYRotToTransform @ 0x823610B8
-//                                     declared in BrnTrafficSharedMaths.h and defined here
-//                                     (see its own banner below)
 //
 // The type + member offsets are homed in BrnTrafficLightCollection.h. Assert
 // strings are the X360 rodata literals, verbatim (file/line args dropped).
@@ -31,96 +28,9 @@
 #define CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\Junctions/BrnTrafficLightCollection.h"  // the original's __FILE__ literal (one per member: the unity holds several)
 
 #define CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/Junctions/BrnTrafficLightCollection.cpp"
-#define CGS_ARTIST_FILE_BRNTRAFFICSHAREDMATHS_H "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficSharedMaths.h"
 
 namespace BrnTraffic
 {
-    namespace
-    {
-        // ARTIST 0x823611A8..0x8236135C uses the SDK VMX SinCos kernel.
-        void TrafficSinCos(f32 lfAngle, f32& lrfSin, f32& lrfCos)
-        {
-            XMVECTOR lSin, lCos;
-            XMVectorSinCos(&lSin, &lCos, XMVectorReplicate(lfAngle));
-            lrfSin = lSin.x;
-            lrfCos = lCos.x;
-        }
-
-    }
-
-    // -- BrnTraffic::ExpandPosPlusYRotToTransform @ 0x823610B8 (183 insns) ---------
-    //
-    // ⚠️ HOME. The DWARF declares this in SharedClasses/Traffic/BrnTrafficSharedMaths.h:81
-    //    (`extern Matrix44Affine ExpandPosPlusYRotToTransform(Vector3Plus)`), and the
-    //    console's own baked assert file literal agrees verbatim:
-    //    "..\..\..\SharedClasses\Traffic/BrnTrafficSharedMaths.h" (rodata 0x8202D714),
-    //    with the two assert lines 0x53 == 83 and 0x54 == 84 -- i.e. the body is defined
-    //    in that header, two lines below its declaration. The declaration is homed in
-    //    BrnTrafficSharedMaths.h; this out-of-line body remains beside its collection
-    //    caller. The trigger caller also uses that shared declaration.
-    //
-    //
-    //
-    // SIGNATURE. DecFIGS declares Vector3Plus by value. ARTIST passes that packed value
-    //    in v1 and supplies the Matrix44Affine result pointer in r3. Both real callers
-    //    follow that convention; the genuine SDK Vector3Plus supplies the value ABI.
-    //
-    //
-    //
-    // WHAT IT DOES: expand a packed (position.xyz, yRotation.w) into the affine that
-    // places a traffic-light instance -- a rotation about Y by the packed angle, with the
-    // packed vector itself as the translation row.
-    //
-    // MEASURED, store for store (asm 0x823610B8..0x82361390):
-    //   0x823610C8..0x8236115C  IsValid(lPosPlusYRot.GetVector3()) -- three `vspltw`+
-    //       `vcmpeqfp.` self-equality NaN tests on lanes 0/1/2, AND'ed, assert line 0x53.
-    //   0x82361168..0x8236119C  IsValid(lPosPlusYRot.GetPlus())    -- the same test on
-    //       lane 3, assert line 0x54.  (TWO asserts, not four: the three lane compares of
-    //       the first are one IsValid(Vector3).)
-    //   0x823611A8..0x8236135C  ONE inlined XMVectorSinCos of lane 3 -- see TrafficSinCos.
-    //   0x82361340..0x82361388  the row assembly, all through one permute control vector
-    //       at 0x82CDA350 = { 00 01 02 03 | 14 15 16 17 | 00 01 02 03 | 00 01 02 03 },
-    //       i.e. vperm(A,B,mask) == { A.x, B.y, A.x, A.x }, each row then getting its z
-    //       lane overwritten by `vrlimi128 <dst>, <src>, 2, 0` (mask 2 == the z lane):
-    //         yAxis (+0x10) = vperm(0, 1.0)         -> ( 0,  1,  0,  0 )
-    //         zAxis (+0x20) = vperm(sin, 0), z<-cos -> ( sin, 0, cos, sin )
-    //         xAxis (+0x00) = vperm(cos, 0), z<--sin-> ( cos, 0, -sin, cos )
-    //         wAxis (+0x30) = lPosPlusYRot           (`stvx128 v1,r0,r11` @0x82361388)
-    //       The sign flip is `vxor v13,v13,v12` @0x82361364 against the 0x80000000 mask
-    //       `vspltisw v12,-1 ; vslw v12,v12,v12`.
-    //
-    // ⚠️ THE W LANES OF xAxis AND zAxis ARE NOT ZERO. The permute leaves A.x in lanes 0, 2
-    //    and 3 and only lane 2 is then overwritten, so the console really does store
-    //    xAxis.w == cos and zAxis.w == sin. Reproduced rather than tidied: an affine's row
-    //    w lanes are don't-care to every consumer here, but "faithful" means faithful.
-    // ⚠️ The console ALSO stores a zero vector to +0x30 at 0x82361370, before overwriting
-    //    it with the input at 0x82361388 -- a dead store from the row-assembly macro.
-    //    Only the surviving value is written here.
-    Matrix44Affine ExpandPosPlusYRotToTransform(Vector3Plus lPosPlusYRot)
-    {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosPlusYRot.GetVector3()),
-                   "RwMath::IsValid( lPosPlusYRot.GetVector3() )",
-                   CGS_ARTIST_FILE_BRNTRAFFICSHAREDMATHS_H, 83);
-        // The SDK's SCALAR IsValid has no home in this tree (rw::math::vpu only homes the
-        // Vector3 / Quaternion forms, and growing that vendor header is out of this
-        // cluster's ownership), so the console's `vcmpeqfp.` self-equality NaN test on
-        // lane 3 is written out directly. Same predicate, same assert string.
-        CGS_ASSERT_AT(lPosPlusYRot.GetPlus() == lPosPlusYRot.GetPlus(),
-                   "RwMath::IsValid( lPosPlusYRot.GetPlus() )",
-                   CGS_ARTIST_FILE_BRNTRAFFICSHAREDMATHS_H, 84);
-
-        f32 lfSin = 0.0f;
-        f32 lfCos = 0.0f;
-        TrafficSinCos(lPosPlusYRot.GetPlus(), lfSin, lfCos);
-
-        Matrix44Affine lResult;
-        lResult.xAxis = Vector3(XMVectorSet(lfCos, 0.0f, -lfSin, lfCos));
-        lResult.yAxis = Vector3(XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
-        lResult.zAxis = Vector3(XMVectorSet(lfSin, 0.0f, lfCos, lfSin));
-        lResult.wAxis = Vector3(__lvx(&lPosPlusYRot, 0));
-        return lResult;
-    }
-
     // -- CalcInstanceTransform @ 0x82753910 ---------------------------------------
     Matrix44Affine TrafficLightCollection::CalcInstanceTransform(u32 luInstance) const
     {
@@ -254,80 +164,62 @@ namespace BrnTraffic
         return &mpaTrafficLightTypes[luType];
     }
 
-    // -- RenderCoronasForInstance @ 0x827571B8 ------------------------------------
-    // Submit this instance's coronas (one per active-state corona) to the world
-    // corona buffer. Back-face + distance culled against the camera, with a gentle
-    // distance-based size boost so distant lights stay legible.
+    // DWARF BrnTrafficLightCollection.cpp:56, ARTIST 0x827571B8: submit the coronas of the instance whose colour is active,
+    // unless it faces away from the camera or is too far. The coronas grow with the distance.
     void TrafficLightCollection::RenderCoronasForInstance(
         u32 luInstance,
         u32 luActiveStates,
         BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface,
         Vector3 lCameraPosition,
         Vector3 lCameraDirection,
-        VecFloat lfCullDistSq) const
+        VecFloat lCullDistSq) const
     {
-        // corona colour state -> corona archetype (RED->Red=7, AMBER->Amber=6, GREEN->Green=5).
-        static const BrnCoronaType KAE_STATE_TO_CORONATYPE_MAPPING[E_TRAFFICLIGHTSTATE_COUNT] =
+        const BrnCoronaType KAE_STATE_TO_CORONATYPE_MAPPING[E_TRAFFICLIGHTSTATE_COUNT] =
         {
-            eCoronaTypeTrafficLightRed,    // E_TRAFFICLIGHTSTATE_RED
-            eCoronaTypeTrafficLightAmber,  // E_TRAFFICLIGHTSTATE_AMBER
-            eCoronaTypeTrafficLightGreen,  // E_TRAFFICLIGHTSTATE_GREEN
+            eCoronaTypeTrafficLightRed,
+            eCoronaTypeTrafficLightAmber,
+            eCoronaTypeTrafficLightGreen,
         };
-        // corona colour state -> active-mask bit (1 << state); AND'd with luActiveStates to gate.
-        static const u8 KAU_TRAFFICLIGHTSTATE_BITS[E_TRAFFICLIGHTSTATE_COUNT] = { 1, 2, 4 };
+        const u8 KAU_TRAFFICLIGHTSTATE_BITS[E_TRAFFICLIGHTSTATE_COUNT] = { 1, 2, 4 };
 
         CGS_ASSERT_AT(luInstance < muNumTrafficLights, "luInstance < muNumTrafficLights",
                       CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_CPP_FILE, 72);
 
-        const Matrix44Affine lInstanceTransform = CalcInstanceTransform(luInstance);
+        Matrix44Affine lInstanceTransform = CalcInstanceTransform(luInstance);
+        Vector3 lDir = lInstanceTransform.Pos() - lCameraPosition;
 
-        // Camera -> instance delta (the affine's translation row is the instance world pos).
-        const Vector3 lDir = rw::math::vpu::operator-(lInstanceTransform.Pos(), lCameraPosition);
-
-        // Back-face cull: skip the instance when it faces away from the camera view direction.
-        if (rw::math::vpu::Dot(lCameraDirection, lDir) <= 0.0f)
-            return;
-
-        // Distance cull.
-        if (rw::math::vpu::MagnitudeSquared(lDir) > static_cast<f32>(lfCullDistSq.mV.x))
-            return;
-
-        // Distance-based size boost: scale = Lerp(1, 2, max(dist - 8, 0) * K).
-        // K is the console's lazily-cached broadcast of 1/142 (flt_820BE730).
-        static const f32 KF_CORONA_SCALE_CONSTANT = 0.0070422534f;
-        const f32 lfDistFromCamera = rw::math::vpu::Magnitude(lDir);
-        const f32 lfClampedDist    = (lfDistFromCamera - 8.0f) > 0.0f ? (lfDistFromCamera - 8.0f) : 0.0f;
-        const f32 lfSizeParam      = lfClampedDist * KF_CORONA_SCALE_CONSTANT;
-        // Lerp(1.0f, 2.0f, lfSizeParam) == 1.0f + (2.0f - 1.0f) * lfSizeParam.
-        const f32 lfLightScale     = 1.0f + (2.0f - 1.0f) * lfSizeParam;
-
-        const u32 luType = GetInstanceType(luInstance);
-        const TrafficLightType* lpType = GetTrafficLightType(luType);
-
-        const u32 luGlobalCoronaBegin = lpType->muCoronaOffset;
-        const u32 luGlobalCoronaEnd   = static_cast<u32>(lpType->muCoronaOffset) + lpType->muNumCoronas;
-
-        for (u32 luGlobalCorona = luGlobalCoronaBegin; luGlobalCorona < luGlobalCoronaEnd; ++luGlobalCorona)
+        if (rw::math::vpu::Dot(lCameraDirection, lDir) <= rw::math::vpu::GetVecFloat_Zero())
         {
-            const ETrafficLightState leState = GetCoronaState(luGlobalCorona);
-            if ((KAU_TRAFFICLIGHTSTATE_BITS[leState] & luActiveStates) != 0)
+            return;
+        }
+
+        if (rw::math::vpu::MagnitudeSquared(lDir) > lCullDistSq)
+        {
+            return;
+        }
+
+        static const VecFloat K_CORONA_SCALE_CONSTANT(1.0f / 142.0f);   // 0x820BE730
+
+        VecFloat lDistFromCamera = rw::math::vpu::Magnitude(lInstanceTransform.Pos() - lCameraPosition);
+        VecFloat lClampedDist = rw::math::vpu::Max<VecFloat>(lDistFromCamera - 8.0f, rw::math::vpu::GetVecFloat_Zero());
+        VecFloat lSizeParam = lClampedDist * K_CORONA_SCALE_CONSTANT;
+        VecFloat lSizeScale = rw::math::vpu::Lerp(rw::math::vpu::GetVecFloat_One(), rw::math::vpu::GetVecFloat_Two(), lSizeParam);
+        f32 lfLightScale = lSizeScale;
+
+        const TrafficLightType* lpType = GetTrafficLightType(GetInstanceType(luInstance));
+        u32 luGlobalCorona = lpType->muCoronaOffset;
+        u32 luGlobalCoronaEnd = luGlobalCorona + lpType->muNumCoronas;
+
+        for (; luGlobalCorona < luGlobalCoronaEnd; luGlobalCorona++)
+        {
+            if ((KAU_TRAFFICLIGHTSTATE_BITS[GetCoronaState(luGlobalCorona)] & luActiveStates) != 0)
             {
-                const Vector3 lLocalCoronaPos = GetCoronaPosition(luGlobalCorona);
-                const ETrafficLightState leCoronaState = GetCoronaState(luGlobalCorona);
+                Vector3 lLocalCoronaPos = GetCoronaPosition(luGlobalCorona);
+                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint(lLocalCoronaPos, lInstanceTransform);
 
-                const Vector3 lCoronaPosition =
-                    rw::math::vpu::TransformPoint(lInstanceTransform, lLocalCoronaPos);
-
-                // Direction = the instance's forward (transform zAxis); opacity fixed at 1.0f.
-                lpCoronaSubmissionInterface->AddCorona(
-                    lCoronaPosition,
-                    lInstanceTransform.zAxis,
-                    lfLightScale,
-                    1.0f,
-                    KAE_STATE_TO_CORONATYPE_MAPPING[leCoronaState]);
+                lpCoronaSubmissionInterface->AddCorona(lCoronaPosition, lInstanceTransform.At(), lfLightScale, 1.0f,
+                                                       KAE_STATE_TO_CORONATYPE_MAPPING[GetCoronaState(luGlobalCorona)]);
             }
         }
     }
 }
-
-#undef CGS_ARTIST_FILE_BRNTRAFFICSHAREDMATHS_H

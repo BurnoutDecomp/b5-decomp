@@ -192,8 +192,18 @@ namespace Deformation
 
         // Batch (all bounds-assert luTag < muNumLocators, non-gating tripwires):
         LocatorPointSpec       CreateLo(u32 luTag) const;      // X360 0x825E32F0 return-by-value copy (BrnStreamedDeformationSpec.cpp:481)
-        ETagPointType          GetLocatorTy(u32 luTag) const;  // X360 0x82704930 meTagPointType at element +64 (.h:94)
-        const Matrix44Affine*  GetLocatorXf(u32 luTag) const;  // X360 0x825B31E0 &element.mLocatorMatrix (.h:98)
+        // DWARF h:94 / h:98, header-inline (out-of-line copies 0x82704930 / 0x825B31E0): ARTIST expands both in
+        // VehicleTypeRuntime::Prepare (0x82761E8C / 0x82761ECC).
+        ETagPointType GetLocatorTy(u32 luTag) const
+        {
+            CGS_ASSERT_AT(luTag < muNumLocators, "luTag < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 94);
+            return mpaLocatorPoints[luTag].meTagPointType;
+        }
+        const Matrix44Affine* GetLocatorXf(u32 luTag) const
+        {
+            CGS_ASSERT_AT(luTag < muNumLocators, "luTag < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 98);
+            return &mpaLocatorPoints[luTag].mLocatorMatrix;
+        }
 
         // Streamed record: count then a 32-bit array slot (asm count @ +0, ptr @ +4 -- eight
         // bytes per list, which is what puts mHandlingBodyDimensions at +64 and the wheel
@@ -272,6 +282,8 @@ namespace Deformation
         // DWARF BrnStreamedDeformationSpec.h:210 / :213, header-inline: DeformableObject::UpdateLocators reads each list
         // through them (PS3 cpp:4204 / :4236).
         const LocatorPointSpecList& GetGenericLocators() const { return mGenericTags; }
+        // DWARF BrnStreamedDeformationSpec.h:267, header-inline (VehicleTypeRuntime::Prepare 0x82761E04).
+        const Matrix44Affine& GetCarModelSpaceToHandlingBodySpaceTransform() const { return mCarModelSpaceToHandlingBodySpaceTransform; }
         const LocatorPointSpecList& GetCameraLocators() const { return mCameraTags; }
 
         // BrnStreamedDeformationSpec.h:281 -- fill an axis-aligned bounding box that contains every

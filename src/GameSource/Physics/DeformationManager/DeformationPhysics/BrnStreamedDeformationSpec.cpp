@@ -181,25 +181,6 @@ namespace Deformation
         return lResult;
     }
 
-    // X360 @ 0x82704930. Return the locator's tag-point type. Bounds-asserts luTag < muNumLocators
-    // (BrnStreamedDeformationSpec.h:94, non-gating tripwire), then loads meTagPointType (element +64).
-    ETagPointType LocatorPointSpecList::GetLocatorTy(u32 luTag) const
-    {
-        CGS_ASSERT_AT(luTag < muNumLocators,
-            "luTag < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 94 /* ARTIST 0x82704960 */);   // BrnStreamedDeformationSpec.h:94
-        return mpaLocatorPoints[luTag].meTagPointType;
-    }
-
-    // X360 @ 0x825B31E0. Return a pointer to the locator's 4x4 affine transform. The matrix is the
-    // first member, so the element address IS the matrix address (asm returns the element base, no
-    // added offset). Bounds-asserts luTag < muNumLocators (BrnStreamedDeformationSpec.h:98).
-    const Matrix44Affine* LocatorPointSpecList::GetLocatorXf(u32 luTag) const
-    {
-        CGS_ASSERT_AT(luTag < muNumLocators,
-            "luTag < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 98 /* ARTIST 0x825B3210 */);   // BrnStreamedDeformationSpec.h:98
-        return &mpaLocatorPoints[luTag].mLocatorMatrix;
-    }
-
     // X360 @ 0x825BA9E8 (DWARF BrnStreamedDeformationSpec.cpp:576..586). Fill an axis-aligned bounding box that
     // encloses every deformation-sensor sphere: both accumulators start at GetVector3_Zero(); each sensor expands
     // them by its offset +/- its radius (vaddfp / vsubfp, then vmaxfp / vminfp); min -> box+0, max -> box+16.

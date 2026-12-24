@@ -441,152 +441,139 @@ namespace BrnTraffic
 
 namespace BrnTraffic
 {
-    namespace
-    {
-        // The console's all-lanes self-equality test on a VecFloat (vcmpeqfp. v, v, v).
-        inline bool IsValidVecFloat(VecFloat lfValue)
-        {
-            return lfValue.mV.x == lfValue.mV.x && lfValue.mV.y == lfValue.mV.y
-                && lfValue.mV.z == lfValue.mV.z && lfValue.mV.w == lfValue.mV.w;
-        }
-
-        // Every lane of lfLhs strictly greater than the same lane of lfRhs (vcmpgtfp. "all true").
-        inline bool AllGreater(VecFloat lfLhs, VecFloat lfRhs)
-        {
-            return lfLhs.mV.x > lfRhs.mV.x && lfLhs.mV.y > lfRhs.mV.y && lfLhs.mV.z > lfRhs.mV.z && lfLhs.mV.w > lfRhs.mV.w;
-        }
-
-        inline VecFloat SplatScalar(f32 lfValue) { return VecFloat(lfValue); }
-    }
-
-    // BrnTrafficData.h. Search the hull under lPosition plus the hulls under the four
-    // points lfMaxDistance away along +Z, +X, -Z and -X (each hull once), for the lane segment
-    // whose start rung is nearest to lPosition within lfMaxDistance and whose direction is within
-    // lfMinCosAngleToDir of lDirection. Each hull searched shrinks the radius to the best distance
-    // so far. Sole caller: TrafficEntityModule::UpdateParams_TryToReinsertParam.
+    // DWARF BrnTrafficData.cpp:326, X360 0x82760208. Search the hull under lPosition and the hulls under the four points
+    // lfMaxDistance away from it along Z and X, each hull once, for the nearest lane segment that runs along lDirection.
+    // Each hull searched shrinks the distance to the best one so far.
     bool TrafficData::FindNearestLaneForPoint(Vector3 lPosition, VecFloat lfMaxDistance, Vector3 lDirection,
                                               VecFloat lfMinCosAngleToDir, u32* lpuOutHull, u32* lpuOutSection,
                                               f32* lpfOutParam, u32* lpuOutSegment) const
     {
+        CgsContainers::Array<u16, 400> lHullsToLookIn;
+        Vector3 laDirections[4];
+        u32 luDirection;
+        u32 luHullToLookForIndex;
+        u32 luHull;
+        u32 luSection;
+        f32 lfParam;
+        u32 luSegment;
+        VecFloat lfDistance;
+        bool lbFoundLane;
+
         CGS_ASSERT_AT(lpuOutHull != 0, "lpuOutHull", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 339);
         CGS_ASSERT_AT(lpuOutSection != 0, "lpuOutSection", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 340);
         CGS_ASSERT_AT(lpfOutParam != 0, "lpfOutParam", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 341);
         CGS_ASSERT_AT(lpuOutSegment != 0, "lpuOutSegment", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 342);
-        CGS_ASSERT_AT(AllGreater(mpPvs->GetCellSize(), lfMaxDistance), "lfMaxDistance < mpPvs->GetCellSize()",
+        CGS_ASSERT_AT(lfMaxDistance < mpPvs->GetCellSize(), "lfMaxDistance < mpPvs->GetCellSize()",
                       CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 343);
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosition), "RwMath::IsValid( lPosition )",
                       CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 344);
-        CGS_ASSERT_AT(IsValidVecFloat(lfMaxDistance), "RwMath::IsValid( lfMaxDistance )",
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lfMaxDistance), "RwMath::IsValid( lfMaxDistance )",
                       CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 345);
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lDirection), "RwMath::IsValid( lDirection )",
                       CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 346);
-        CGS_ASSERT_AT(IsValidVecFloat(lfMinCosAngleToDir), "RwMath::IsValid( lfMinCosAngleToDir )",
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lfMinCosAngleToDir), "RwMath::IsValid( lfMinCosAngleToDir )",
                       CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 347);
 
-        static const s32 KI_NUM_PROBES = 4;
-        const Vector3 laProbeDirections[KI_NUM_PROBES] =
-        {
-            rw::math::vpu::GetVector3_ZAxis(),
-            rw::math::vpu::GetVector3_XAxis(),
-            -rw::math::vpu::GetVector3_ZAxis(),
-            -rw::math::vpu::GetVector3_XAxis(),
-        };
+        lHullsToLookIn.Construct();
 
-        CgsContainers::Array<u16, 400> lHulls;
-        lHulls.Clear();
-        lHulls.Append(static_cast<u16>(mpPvs->GetHullIndexForPoint(lPosition)));
+        laDirections[0] = rw::math::vpu::GetVector3_ZAxis();
+        laDirections[1] = rw::math::vpu::GetVector3_XAxis();
+        laDirections[2] = -rw::math::vpu::GetVector3_ZAxis();
+        laDirections[3] = -rw::math::vpu::GetVector3_XAxis();
 
-        for (s32 liProbe = 0; liProbe < KI_NUM_PROBES; ++liProbe)
+        lHullsToLookIn.Append(mpPvs->GetHullIndexForPoint(lPosition));
+        for (luDirection = 0; luDirection < 4; luDirection++)
         {
-            const Vector3& lrDirection = laProbeDirections[liProbe];
-            const rw::math::vpu::VectorIntrinsic lProbeLanes = {
-                lfMaxDistance.mV.x * lrDirection.mV.x + lPosition.mV.x,
-                lfMaxDistance.mV.y * lrDirection.mV.y + lPosition.mV.y,
-                lfMaxDistance.mV.z * lrDirection.mV.z + lPosition.mV.z,
-                lfMaxDistance.mV.w * lrDirection.mV.w + lPosition.mV.w
-            };
-            const Vector3 lProbe(lProbeLanes);
-            const u16 luHull = static_cast<u16>(mpPvs->GetHullIndexForPoint(lProbe));
-            if (lHulls.FindFirstInstanceOf(luHull) == lHulls.KU_INVALID)
-                lHulls.Append(luHull);
-        }
-
-        bool lbFound = false;
-        VecFloat lfSearchDistance = lfMaxDistance;
-        for (u32 luIndex = 0; luIndex < lHulls.GetLength(); ++luIndex)
-        {
-            const u32 luHull = lHulls.GetItem(luIndex);
-            u32 luSection = 0;
-            f32 lfParam = 0.0f;
-            u32 luSegment = 0;
-            if (FindNearestLaneForPointInHull(luHull, lPosition, lfSearchDistance, lDirection, lfMinCosAngleToDir,
-                                              &luSection, &lfParam, &luSegment, lfSearchDistance))
+            luHull = mpPvs->GetHullIndexForPoint(lPosition + laDirections[luDirection] * lfMaxDistance);
+            if (!lHullsToLookIn.Contains(luHull))
             {
-                lbFound        = true;
-                *lpuOutHull    = luHull;
-                *lpuOutSection = luSection;
-                *lpfOutParam   = lfParam;
-                *lpuOutSegment = luSegment;
+                lHullsToLookIn.Append(luHull);
             }
         }
-        return lbFound;
+
+        lbFoundLane = false;
+        lfDistance = lfMaxDistance;
+        for (luHullToLookForIndex = 0; luHullToLookForIndex < lHullsToLookIn.GetLength(); luHullToLookForIndex++)
+        {
+            luHull = lHullsToLookIn[luHullToLookForIndex];
+            if (FindNearestLaneForPointInHull(luHull, lPosition, lfDistance, lDirection, lfMinCosAngleToDir,
+                                              &luSection, &lfParam, &luSegment, lfDistance))
+            {
+                *lpuOutHull = luHull;
+                *lpuOutSection = luSection;
+                *lpfOutParam = lfParam;
+                *lpuOutSegment = luSegment;
+                lbFoundLane = true;
+            }
+        }
+
+        return lbFoundLane;
     }
 
-    // BrnTrafficData.h. Within one hull: for every lane segment (rung i -> rung i+1 of
-    // every section) measure the squared distance from lPosition to the segment's start rung
-    // point; a candidate nearer than the best so far (initially lfMaxDistance squared) counts
-    // when the segment's direction makes a cosine of at least lfMinCosAngleToDir with lDirection
-    // (a zero-length segment scores -1). On success the section, segment, the segment index as
-    // the parameter, and the best distance (0 for a coincident point) are handed back.
+    // DWARF BrnTrafficData.cpp:407, X360 0x82752298. Within one hull: the lane segment whose start is nearest to
+    // lPosition (under lfMaxDistance) and whose direction is within lfMinCosAngleToDir of lDirection.
     bool TrafficData::FindNearestLaneForPointInHull(u32 luHull, Vector3 lPosition, VecFloat lfMaxDistance,
                                                     Vector3 lDirection, VecFloat lfMinCosAngleToDir,
                                                     u32* lpuOutSection, f32* lpfOutParam, u32* lpuOutSegment,
                                                     VecFloat& lfOutDistance) const
     {
         const Hull* lpHull = mpapHulls[luHull];
+        u32 luSection;
+        bool lbFoundLane;
+        f32 lfMinDistanceSquared;
+        u32 luBestSection;
+        u32 luBestSegment;
 
-        f32  lfBestDistanceSquared = lfMaxDistance.mV.x * lfMaxDistance.mV.x;
-        u32  luBestSection = 255;
-        u32  luBestSegment = 0xFFFFFFFFu;
-        bool lbFound = false;
+        lfMinDistanceSquared = lfMaxDistance * lfMaxDistance;
+        luBestSection = 0xFF;          // ARTIST 0x827522F4
+        luBestSegment = 0xFFFFFFFF;    // ARTIST 0x827522F8
+        lbFoundLane = false;
 
-        for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
+        for (luSection = 0; luSection < lpHull->muNumSections; luSection++)
         {
             const Section* lpSection = lpHull->GetSection(luSection);
-            const LaneRung* lpRung = &lpHull->mpaRungs[lpSection->muRungOffset];
+            const LaneRung* lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset];
+            const LaneRung* lpRung1 = lpRung0 + 1;
+            u32 luSegment;
 
-            for (u32 luSegment = 0; luSegment < lpSection->GetNumSegments(); ++luSegment, ++lpRung)
+            for (luSegment = 0; luSegment < lpSection->GetNumSegments(); luSegment++, lpRung0++, lpRung1++)
             {
-                const Vector3 lToPosition = lPosition - lpRung[0].maPoints[0];
-                const f32 lfDistanceSquared = rw::math::vpu::Dot(lToPosition, lToPosition);
-                if (!(lfDistanceSquared >= lfBestDistanceSquared))
+                const Vector3 lLanePos = lpRung0->maPoints[0];
+                const VecFloat lfDistanceSquared = rw::math::vpu::MagnitudeSquared(lPosition - lLanePos);
+
+                if (lfDistanceSquared >= lfMinDistanceSquared)
                 {
-                    const Vector3 lSegment = lpRung[1].maPoints[0] - lpRung[0].maPoints[0];
-                    const f32 lfSegmentLengthSquared = rw::math::vpu::Dot(lSegment, lSegment);
-                    const f32 lfCosAngle = (lfSegmentLengthSquared == 0.0f)
-                                         ? -1.0f
-                                         : rw::math::vpu::Dot(rw::math::vpu::Normalize(lSegment), lDirection);
-                    if (!AllGreater(lfMinCosAngleToDir, SplatScalar(lfCosAngle)))
-                    {
-                        lfBestDistanceSquared = lfDistanceSquared;
-                        luBestSection = luSection;
-                        luBestSegment = luSegment;
-                        lbFound = true;
-                    }
+                    continue;
                 }
+
+                const Vector3 lLaneDir = lpRung1->maPoints[0] - lLanePos;
+                // A segment without length has no direction and never matches.
+                const VecFloat lfCosAngle = rw::math::vpu::Select(
+                    rw::math::vpu::CompNotEqual(rw::math::vpu::MagnitudeSquared(lLaneDir), rw::math::vpu::GetVecFloat_Zero()),
+                    rw::math::vpu::Dot(rw::math::vpu::Normalize(lLaneDir), lDirection),
+                    rw::math::vpu::GetVecFloat_NegativeOne());
+
+                if (lfCosAngle < lfMinCosAngleToDir)
+                {
+                    continue;
+                }
+
+                luBestSection = luSection;
+                luBestSegment = luSegment;
+                lbFoundLane = true;
+                lfMinDistanceSquared = lfDistanceSquared;
             }
         }
 
-        if (lbFound)
+        if (lbFoundLane)
         {
             *lpuOutSection = luBestSection;
             *lpuOutSegment = luBestSegment;
-            *lpfOutParam   = static_cast<f32>(luBestSegment);
-
-            const f32 lfDistance = (lfBestDistanceSquared == 0.0f) ? 0.0f : std::sqrt(lfBestDistanceSquared);
-            lfOutDistance = SplatScalar(lfDistance);
+            *lpfOutParam = static_cast<f32>(luBestSegment);
+            lfOutDistance = rw::math::vpu::Sqrt(lfMinDistanceSquared);
         }
-        return lbFound;
+
+        return lbFoundLane;
     }
 }
 

@@ -438,8 +438,9 @@ FastBitArray<NUMBITS>::SetBit( const int32_t liIndex )
     maxBits[liMaskIndex] = maxBits[liMaskIndex] | (0x1ULL << static_cast<uint64_t>(liBitIndex));
 }
 
+// The Iterator forms of SetBit and UnSetBit on the same terms: ARTIST expands both in Vehicle::SetCollidable 0x8271BB30.
 template<int NUMBITS>
-inline void
+__forceinline void
 FastBitArray<NUMBITS>::SetBit( const Iterator& lrIterator )
 {
     CGS_ASSERT_STREAM_AT(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 442);
@@ -460,7 +461,7 @@ FastBitArray<NUMBITS>::UnSetBit( const int32_t liIndex )
 }
 
 template<int NUMBITS>
-inline void
+__forceinline void
 FastBitArray<NUMBITS>::UnSetBit( const Iterator& lrIterator )
 {
     CGS_ASSERT_STREAM_AT(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 463);

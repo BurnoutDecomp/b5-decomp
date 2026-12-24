@@ -11,8 +11,11 @@
 
 #include "SharedClasses/Traffic/BrnTrafficPvs.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-#include "types.hpp"   // uintptr_t (relocation arithmetic)
+#include "types.hpp"   // uintptr_t
+#include "rw/core/stdc/util.h"   // rw::core::stdc::Max / Min
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 #define CGS_ARTIST_FILE_BRNTRAFFICPVS_H "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficPvs.h"
+#define CGS_ARTIST_FILE_BRNTRAFFICPVS_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficPvs.cpp"
 
 namespace BrnTraffic
 {
@@ -28,26 +31,13 @@ u32 Pvs::GetHullIndexForPoint(Vector3 lPoint) const
     const Vector3 lGridSpace = lPoint - mGridMin;
     const Vector3 lScaled = rw::math::vpu::Mult(lGridSpace, mRecipCellSize);
 
-    s32 liIndexX = static_cast<s32>(lScaled.mV.x);
-    s32 liIndexZ = static_cast<s32>(lScaled.mV.z);
+    s32 liIndexX = static_cast<s32>(lScaled.GetX());
+    s32 liIndexZ = static_cast<s32>(lScaled.GetZ());
 
-    if (liIndexX <= 0)
-    {
-        liIndexX = 0;
-    }
-    if (liIndexX >= static_cast<s32>(muNumCells_X) - 1)
-    {
-        liIndexX = static_cast<s32>(muNumCells_X) - 1;
-    }
-
-    if (liIndexZ <= 0)
-    {
-        liIndexZ = 0;
-    }
-    if (liIndexZ >= static_cast<s32>(muNumCells_Z) - 1)
-    {
-        liIndexZ = static_cast<s32>(muNumCells_Z) - 1;
-    }
+    liIndexX = rw::core::stdc::Max(liIndexX, 0);
+    liIndexX = rw::core::stdc::Min(liIndexX, static_cast<s32>(muNumCells_X) - 1);
+    liIndexZ = rw::core::stdc::Max(liIndexZ, 0);
+    liIndexZ = rw::core::stdc::Min(liIndexZ, static_cast<s32>(muNumCells_Z) - 1);
 
     const u32 luIndex = muNumCells_X * static_cast<u32>(liIndexZ) + static_cast<u32>(liIndexX);
 
@@ -69,32 +59,21 @@ u32 Pvs::GetHullIndexForPoint(Vector3 lPoint) const
 // ----------------------------------------------------------------------------
 u32 Pvs::GetHullIndexForPoint(Vector3 lPoint, s32& lriOutX, s32& lriOutZ) const
 {
-    const f32 lfScaledX = (lPoint.mV.x - mGridMin.mV.x) * mRecipCellSize.mV.x;
-    const f32 lfScaledZ = (lPoint.mV.z - mGridMin.mV.z) * mRecipCellSize.mV.z;
+    // DWARF BrnTrafficPvs.h:158 / :159 / :170 locals.
+    const Vector3 lGridSpace = lPoint - mGridMin;
+    const Vector3 lScaled = rw::math::vpu::Mult(lGridSpace, mRecipCellSize);
 
-    lriOutX = static_cast<s32>(lfScaledX);
-    if (lriOutX <= 0)
-    {
-        lriOutX = 0;
-    }
-    if (lriOutX >= static_cast<s32>(muNumCells_X) - 1)
-    {
-        lriOutX = static_cast<s32>(muNumCells_X) - 1;
-    }
+    lriOutX = static_cast<s32>(lScaled.GetX());
+    lriOutZ = static_cast<s32>(lScaled.GetZ());
 
-    lriOutZ = static_cast<s32>(lfScaledZ);
-    if (lriOutZ <= 0)
-    {
-        lriOutZ = 0;
-    }
-    if (lriOutZ >= static_cast<s32>(muNumCells_Z) - 1)
-    {
-        lriOutZ = static_cast<s32>(muNumCells_Z) - 1;
-    }
+    lriOutX = rw::core::stdc::Max(lriOutX, 0);
+    lriOutX = rw::core::stdc::Min(lriOutX, static_cast<s32>(muNumCells_X) - 1);
+    lriOutZ = rw::core::stdc::Max(lriOutZ, 0);
+    lriOutZ = rw::core::stdc::Min(lriOutZ, static_cast<s32>(muNumCells_Z) - 1);
 
     const u32 luIndex = muNumCells_X * static_cast<u32>(lriOutZ) + static_cast<u32>(lriOutX);
 
-    CGS_ASSERT(luIndex < muNumCells, "luIndex < muNumCells");
+    CGS_ASSERT_AT(luIndex < muNumCells, "luIndex < muNumCells", CGS_ARTIST_FILE_BRNTRAFFICPVS_H, 171);
 
     return luIndex;
 }
@@ -110,34 +89,32 @@ u32 Pvs::GetHullIndexForPoint(Vector3 lPoint, s32& lriOutX, s32& lriOutZ) const
 // -----------------------------------------------------------------------------
 void Pvs::FixUp(const void* lpBaseData)
 {
-    CGS_ASSERT((reinterpret_cast<uintptr_t>(this) & 0xFu) == 0u, "Pvs is not 16-byte aligned");
+    u32 luHull;   // DWARF BrnTrafficPvs.cpp:42
 
-    mpaHullPvs = reinterpret_cast<CgsContainers::Set<u16, 8>*>(
-        reinterpret_cast<uintptr_t>(mpaHullPvs) + reinterpret_cast<uintptr_t>(lpBaseData));
+    CGS_ASSERT_AT(( reinterpret_cast<uintptr_t>( this ) & 0xf ) == 0,
+        "( reinterpret_cast<uint32_t>( this ) & 0xf ) == 0", CGS_ARTIST_FILE_BRNTRAFFICPVS_CPP, 45);
 
-    for (u32 luCell = 0; luCell < muNumCells; ++luCell)
+    mpaHullPvs = rw::RwPtrAddBasePtr(mpaHullPvs, lpBaseData);
+
+    for (luHull = 0; luHull < muNumCells; ++luHull)
     {
-        // Local typedef because `Set<u16, 8>` inside a macro argument splits on its comma.
-        typedef CgsContainers::Set<u16, 8> HullPvsSet;
-        CGS_ASSERT(mpaHullPvs[luCell].GetLength() != HullPvsSet::KU_INVALID,
-                   "Set used before Construct/Clear was called");
+        mpaHullPvs[luHull].FixUp();
     }
 }
 
 void Pvs::FixDown(const void* lpBaseData)
 {
-    for (u32 luCell = 0; luCell < muNumCells; ++luCell)
+    u32 luHull;   // DWARF BrnTrafficPvs.cpp:74
+
+    for (luHull = 0; luHull < muNumCells; ++luHull)
     {
-        // Local typedef because `Set<u16, 8>` inside a macro argument splits on its comma.
-        typedef CgsContainers::Set<u16, 8> HullPvsSet;
-        CGS_ASSERT(mpaHullPvs[luCell].GetLength() != HullPvsSet::KU_INVALID,
-                   "Set used before Construct/Clear was called");
+        mpaHullPvs[luHull].FixDown();
     }
 
-    mpaHullPvs = reinterpret_cast<CgsContainers::Set<u16, 8>*>(
-        reinterpret_cast<uintptr_t>(mpaHullPvs) - reinterpret_cast<uintptr_t>(lpBaseData));
+    mpaHullPvs = rw::RwPtrSubtractBasePtr(mpaHullPvs, lpBaseData);
 }
 
 }
 
+#undef CGS_ARTIST_FILE_BRNTRAFFICPVS_CPP
 #undef CGS_ARTIST_FILE_BRNTRAFFICPVS_H

@@ -89,7 +89,7 @@ namespace BrnTraffic
             BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface,
             Vector3 lCameraPosition,
             Vector3 lCameraDirection,
-            VecFloat lfCullDistSq) const;
+            VecFloat lCullDistSq) const;
 
         // GetInstanceIndexForInstanceID @ 0x8274F590
         s32 GetInstanceIndexForInstanceID(u32 luInstanceID) const;

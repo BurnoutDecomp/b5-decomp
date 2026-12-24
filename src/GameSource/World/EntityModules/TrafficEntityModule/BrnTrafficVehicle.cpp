@@ -44,9 +44,6 @@ const f32 KF_TRIANGLE_INTERSECT_EDGE_EPSILONlhs = 1.0e-5f;
 const VecFloat KF_TRIANGLE_INTERSECT_EPSILON(KF_TRIANGLE_INTERSECT_EPSILONlhs);
 const VecFloat KF_TRIANGLE_INTERSECT_EDGE_EPSILON(KF_TRIANGLE_INTERSECT_EDGE_EPSILONlhs);
 const VecFloat KF_MIN_CORRECTION_DIST_SQ(2.5e-5f);
-// Stand-in for the un-dumped flt_820C0BC0 (see ForceIntersectWithLane's FLAG); the value is
-// the SDK's default IsZero tolerance.
-const f32 KF_AXLE_LANE_NORMAL_EPSILON = 1.0e-6f;
 // flt_82004270, splatted by InitialiseAsStandard @0x8275F828; LegacySrc spells it
 // KF_VEHICLE_START_DISTANCE_FROM_TARGET.
 // (now defined in its DWARF home, BrnTrafficTweakConstants.h:101.)
@@ -57,131 +54,145 @@ const f32 KF_AXLE_LANE_NORMAL_EPSILON = 1.0e-6f;
 // indicator bits (hazards). Masks read straight off 0x82756DEC / 0x82756E5C.
 const u8  KX_EFFECT_ALARM_TOGGLE_MASK  = 0x0F;
 const u8  KX_EFFECT_HAZARD_TOGGLE_MASK = 0x06;
-const s32 KI_BULB_WARMTH_MAX = 255;
 
-bool TriangleLineSegIntersect(
-    Vector3 lV0,
-    Vector3 lV1,
-    Vector3 lV2,
-    Vector3 lLineStart,
-    Vector3 lLineDelta,
-    Vector3& lPosition,
-    Vector3& lTriNormal)
+}
+
+// DWARF BrnTrafficVehicle.cpp:58.
+void Axle::Initialise()
 {
-    const Vector3 lEdge1 = lV1 - lV0;
-    const Vector3 lEdge2 = lV2 - lV0;
-    const Vector3 lPVec = rw::math::vpu::Cross(lLineDelta, lEdge2);
-    const f32 lfDeterminant = rw::math::vpu::Dot(lEdge1, lPVec);
-
-    if (lfDeterminant <= KF_TRIANGLE_INTERSECT_EPSILON)
-    {
-        return false;
-    }
-
-    const f32 lfLow = -lfDeterminant * KF_TRIANGLE_INTERSECT_EDGE_EPSILON;
-    const f32 lfHigh = lfDeterminant - lfLow;
-    const Vector3 lTVec = lLineStart - lV0;
-    const f32 lfU = rw::math::vpu::Dot(lTVec, lPVec);
-    if (lfU < lfLow || lfU > lfHigh)
-    {
-        return false;
-    }
-
-    const Vector3 lQVec = rw::math::vpu::Cross(lTVec, lEdge1);
-    const f32 lfV = rw::math::vpu::Dot(lLineDelta, lQVec);
-    if (lfV < lfLow || lfU + lfV > lfHigh)
-    {
-        return false;
-    }
-
-    f32 lfLineParam = rw::math::vpu::Dot(lEdge2, lQVec);
-    if (lfLineParam < lfLow || lfLineParam > lfHigh)
-    {
-        return false;
-    }
-
-    const f32 lfReciprocalDeterminant = 1.0f / lfDeterminant;
-    lfLineParam *= lfReciprocalDeterminant;
-    lPosition = lLineStart + lLineDelta * lfLineParam;
-    lTriNormal = rw::math::vpu::Normalize(rw::math::vpu::Cross(lEdge1, lEdge2));
-    return true;
-}
+    mPosAndWheelRadius.SetZero();
+    mUpAndDebug.SetVector(rw::math::vpu::GetVector3_YAxis());
 }
 
+// DWARF BrnTrafficVehicle.cpp:85, ARTIST 0x82751F30: where a line segment crosses a triangle. The position and the normal
+// are always written; the result (RwBool, unsigned: both callers test it with cmplwi) says whether they are of use.
+u32 _TriangleLineSegIntersect(Vector3 v0, Vector3 v1, Vector3 v2, Vector3 lineStart, Vector3 lineDelta,
+                              Vector3& position, Vector3& triNormal)
+{
+    VecFloat det, u, v;
+    Vector3 edge1 = v1 - v0;
+    Vector3 edge2 = v2 - v0;
+    Vector3 tVec, pVec, qVec;
+    VecFloat lo, hi;
+
+    pVec = rw::math::vpu::Cross(lineDelta, edge2);
+    det = rw::math::vpu::Dot(edge1, pVec);
+    rw::math::vpu::MaskScalar detValid = rw::math::vpu::CompGreaterThan(det, KF_TRIANGLE_INTERSECT_EPSILON);
+
+    // ARTIST 0x82751F58 reads KF_TRIANGLE_INTERSECT_EPSILON (0x8300D1F0) for the edge tolerance too.
+    lo = -det * KF_TRIANGLE_INTERSECT_EPSILON;
+    hi = det - lo;
+
+    tVec = lineStart - v0;
+    u = rw::math::vpu::Dot(tVec, pVec);
+    rw::math::vpu::MaskScalar uValid = rw::math::vpu::And(rw::math::vpu::CompGreaterEqual(u, lo), rw::math::vpu::CompLessEqual(u, hi));
+
+    qVec = rw::math::vpu::Cross(tVec, edge1);
+    v = rw::math::vpu::Dot(lineDelta, qVec);
+    rw::math::vpu::MaskScalar vValid = rw::math::vpu::And(rw::math::vpu::CompGreaterEqual(v, lo), rw::math::vpu::CompLessEqual(u + v, hi));
+
+    VecFloat t = rw::math::vpu::Dot(edge2, qVec);
+    rw::math::vpu::MaskScalar tValid = rw::math::vpu::And(rw::math::vpu::CompGreaterEqual(t, lo), rw::math::vpu::CompLessEqual(t, hi));
+
+    rw::math::vpu::MaskScalar intersects = rw::math::vpu::And(rw::math::vpu::And(uValid, vValid), rw::math::vpu::And(detValid, tValid));
+
+    VecFloat invDet = rw::math::vpu::Reciprocal(det);
+    VecFloat lineParam = t * invDet;
+
+    position = lineStart + lineDelta * lineParam;
+    triNormal = rw::math::vpu::Normalize(rw::math::vpu::Cross(v0 - v1, v0 - v2));
+
+    return intersects.GetBool();
+}
+
+// DWARF BrnTrafficVehicle.cpp:156, ARTIST 0x8275EB50: move the axle onto the lane quad between two rungs.
 bool Axle::TryIntersectWithLane(const LaneRung& lRung0, const LaneRung& lRung1)
 {
-    const Vector3 lOldPos = mPosAndWheelRadius.GetVector3();
-    const Vector3 lUp = GetUp();
-    const Vector3 lLineTop = lOldPos + lUp * KF_AXLE_LINE_TEST_HALF_HEIGHT;
-    const Vector3 lLineBottom = lOldPos - lUp * KF_AXLE_LINE_TEST_HALF_HEIGHT;
-    const Vector3 lLineDelta = lLineBottom - lLineTop;
-
+    Vector3 lLineTop;
+    Vector3 lLineBottom;
+    Vector3 lLineDelta;
+    Vector3 lCorner0;
+    Vector3 lCorner1;
+    Vector3 lCorner2;
+    Vector3 lCorner3;
     Vector3 lNewPos;
     Vector3 lNormal;
-    if (!TriangleLineSegIntersect(
-            lRung0.maPoints[0],
-            lRung1.maPoints[1],
-            lRung0.maPoints[1],
-            lLineTop,
-            lLineDelta,
-            lNewPos,
-            lNormal)
-        && !TriangleLineSegIntersect(
-            lRung0.maPoints[0],
-            lRung1.maPoints[0],
-            lRung1.maPoints[1],
-            lLineTop,
-            lLineDelta,
-            lNewPos,
-            lNormal))
+
+    lLineTop = mPosAndWheelRadius.GetVector3() + GetUp() * KF_AXLE_LINE_TEST_HALF_HEIGHT;
+    lLineBottom = mPosAndWheelRadius.GetVector3() - GetUp() * KF_AXLE_LINE_TEST_HALF_HEIGHT;
+    lLineDelta = lLineBottom - lLineTop;
+
+    lCorner0 = lRung0.maPoints[0];
+    lCorner1 = lRung0.maPoints[1];
+    lCorner2 = lRung1.maPoints[0];
+    lCorner3 = lRung1.maPoints[1];
+
+    if (!_TriangleLineSegIntersect(lCorner0, lCorner3, lCorner1, lLineTop, lLineDelta, lNewPos, lNormal))
     {
-        return false;
+        if (!_TriangleLineSegIntersect(lCorner0, lCorner2, lCorner3, lLineTop, lLineDelta, lNewPos, lNormal))
+        {
+            return false;
+        }
     }
 
-    if (rw::math::vpu::MagnitudeSquared(lNewPos - lOldPos) > KF_MIN_CORRECTION_DIST_SQ)
-    {
-        mPosAndWheelRadius.SetVector3(lNewPos);
-    }
+    // A correction under KF_MIN_CORRECTION_DIST_SQ keeps the old position.
+    const Vector3 lOldPos = mPosAndWheelRadius.GetVector3();
+    const Vector3 lDiff = lNewPos - lOldPos;
+    const VecFloat lfDistSq = rw::math::vpu::MagnitudeSquared(lDiff);
+    mPosAndWheelRadius.SetVector3(rw::math::vpu::Select(rw::math::vpu::CompGreaterThan(lfDistSq, KF_MIN_CORRECTION_DIST_SQ), lNewPos, lOldPos));
 
-    CGS_ASSERT_AT(BrnMath::IsNormal(lNormal),
-               "Non unit-length normal returned from line-tri intersection", KAC_ARTIST_ASSERT_SOURCE, 200);
-    CGS_ASSERT_AT(lNormal.mV.y > 0.0f,
-               "Upside-down normal being returned from axle-lane intersection", KAC_ARTIST_ASSERT_SOURCE, 201);
+    CGS_ASSERT_STREAM_AT(BrnMath::IsNormal(lNormal),
+                         "Non unit-length normal returned from line-tri intersection: " << lNormal, CGS_ARTIST_FILE, 200);
+    CGS_ASSERT_STREAM_AT(lNormal.GetY() > 0.0f,
+                         "Upside-down normal being returned from axle-lane intersection " << lNormal, CGS_ARTIST_FILE, 201);
     SetUp(lNormal);
     return true;
 }
 
-// Axle::ForceIntersectWithLane @0x8275ED98. Drop the axle onto the plane of the lane
-// quad, along the axle's own up vector, and adopt the lane normal as the new up.
-// Reached by Vehicle::InitialiseAsStandard @0x8275F3A0 AND ::InitialiseAsTrailer, so it is
-// NOT trailer-only; the ship form takes two rungs, not (hull, segment) as LegacySrc did.
-// The ship dropped LegacySrc's Abs(normal.y) and the +/-KF_AXLE_MAX_ADJUST_DISTANCE clamp:
-// neither appears anywhere between the normal assert and the store.
+// DWARF BrnTrafficVehicle.cpp:222, ARTIST 0x8275ED98: move the axle along its up vector onto the plane of the lane quad,
+// and take the lane normal as the new up vector.
 void Axle::ForceIntersectWithLane(const LaneRung& lRung0, const LaneRung& lRung1)
 {
-    const Vector3 lCorner0 = lRung0.maPoints[0];
-    const Vector3 lEdge0   = lRung0.maPoints[1] - lCorner0;
-    const Vector3 lEdge1   = lRung1.maPoints[1] - lCorner0;
+    Vector3 lCorner0;
+    Vector3 lCorner1;
+    Vector3 lCorner2;
+    Vector3 lEdge0;
+    Vector3 lEdge1;
+    Vector3 lNormal;
+    VecFloat lPlaneDist;
+    VecFloat lfIsectParam;
+    Vector3 lOldPos;
+    Vector3 lNewPos;
 
-    const Vector3 lNormal = rw::math::vpu::Normalize(rw::math::vpu::Cross(lEdge1, lEdge0));
-    CGS_ASSERT(rw::math::vpu::IsValid(lNormal), "Invalid normal on lane");
+    lCorner0 = lRung0.maPoints[0];
+    lCorner1 = lRung0.maPoints[1];
+    lCorner2 = lRung1.maPoints[1];
 
-    const f32 lfPlaneDist   = rw::math::vpu::Dot(lNormal, lCorner0);
-    const Vector3 lUp       = GetUp();
-    const f32 lfUpDotNormal = rw::math::vpu::Dot(lNormal, lUp);
+    lEdge0 = lCorner1 - lCorner0;
+    lEdge1 = lCorner2 - lCorner0;
+    lNormal = rw::math::vpu::Normalize(rw::math::vpu::Cross(lEdge1, lEdge0));
 
-    // FLAG (assert-only): the console compares |lfUpDotNormal| against rodata flt_820C0BC0,
-    // which is un-dumped; the SDK default tolerance stands in, as it already does for
-    // UpdateMatrix's "Bad AT vector" guard. DELETE-WHEN that literal is dumped.
-    CGS_ASSERT(lfUpDotNormal > KF_AXLE_LANE_NORMAL_EPSILON
-                   || lfUpDotNormal < -KF_AXLE_LANE_NORMAL_EPSILON,
-               "Traffic vehicle has axle at right angles to the lane");
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lNormal),
+                         "Invalid normal on lane: " << lNormal << ". e0 = " << lEdge0 << ", e1 = " << lEdge1
+                             << "\nv0 = " << lCorner0 << "\nv1 = " << lCorner1 << "\nv2 = " << lCorner2,
+                         CGS_ARTIST_FILE, 244);
+    CGS_ASSERT_STREAM_AT(lNormal.GetY() > 0.0f,
+                         "Upside-down normal being returned from forced axle-lane intersection " << lNormal
+                             << "\nv0 = " << lCorner0 << "\nv1 = " << lCorner1 << "\nv2 = " << lCorner2
+                             << "\ne0 = " << lEdge0 << "\ne1 = " << lEdge1,
+                         CGS_ARTIST_FILE, 245);
 
-    const Vector3 lOldPos = mPosAndWheelRadius.GetVector3();
-    const f32 lfIsectParam =
-        (lfPlaneDist - rw::math::vpu::Dot(lNormal, lOldPos)) / lfUpDotNormal;
+    lPlaneDist = rw::math::vpu::Dot(lNormal, lCorner0);
+    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(rw::math::vpu::Dot(GetUp(), lNormal)),
+                         "Traffic vehicle has axle at right angles to the lane. mUp = " << GetUp()
+                             << ". lNormal = " << lNormal,
+                         CGS_ARTIST_FILE, 250);
 
-    mPosAndWheelRadius.SetVector3(lOldPos + lUp * lfIsectParam);
+    lOldPos = mPosAndWheelRadius.GetVector3();
+    lfIsectParam = (lPlaneDist - rw::math::vpu::Dot(lNormal, lOldPos)) * rw::math::vpu::ReciprocalFast(rw::math::vpu::Dot(lNormal, GetUp()));
+    lNewPos = lOldPos + GetUp() * lfIsectParam;
+
+    mPosAndWheelRadius.SetVector3(lNewPos);
     SetUp(lNormal);
 }
 
@@ -529,56 +540,45 @@ void Vehicle::OnPhysical(BrnPhysics::Vehicle::eCrashTrafficType leCrashTrafficTy
     }
 }
 
-// Vehicle::UpdateMatrix (X360 @0x82757768) -- rebuild a traffic car's world transform from
-// its two axle positions and axle up-vectors. DWARF BrnTrafficVehicle.h:310; the ship grew
-// the `Vector3 lOldUp` fourth parameter the LegacySrc three-parameter form lacked.
-//
-// Lane facts, in asm order: At = Normalize(frontPos - backPos); Up = Normalize(lOldUp*K +
-// frontUp + backUp); Pos = frontPos - At*GetForwardAxleOffset(); Right = Normalize(Cross(Up,
-// At)); matrix Up = Normalize(Cross(At, Right)); mLinearVelocity = At * GetSpeed(). Both
-// crosses use the vpermwi 0x63 (yzx) form, i.e. right-handed Gram-Schmidt for Right/Up/At
-// row order.
-//
-// FLAG (assert-only, behaviour-neutral): the "Bad AT vector" guard compares each |lAxleDelta|
-// lane against an explicit epsilon at rodata flt_820C0BC0, which is unread. Reproduced with
-// the SDK's default-tolerance IsZero() rather than a made-up constant. DELETE-WHEN that
-// literal is dumped out of the .i64.
+// DWARF BrnTrafficVehicle.h:1440, ARTIST 0x82757768: rebuild the transform from the two axles.
 void Vehicle::UpdateMatrix(const VehicleAxles* lpAxles,
                            Matrix44Affine& lOutMatrix,
                            const VehicleTypeRuntime* lpVehicleTypeRuntime,
                            Vector3 lOldUp)
 {
+    Vector3 lAt;
+    Vector3 lUp;
+    Vector3 lRight;
+    Vector3 lPos;
+
     CGS_ASSERT_AT(lpAxles != 0, "lpAxles", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1447);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lOldUp), "IsValid(lOldUp)", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1448);
 
-    const Vector3 lFrontAxlePos = lpAxles->mFrontAxle.mPosAndWheelRadius.GetVector3();
-    const Vector3 lBackAxlePos  = lpAxles->mBackAxle.mPosAndWheelRadius.GetVector3();
-    const Vector3 lAxleDelta    = lFrontAxlePos - lBackAxlePos;
+    const Vector3& lFrontAxlePos = lpAxles->mFrontAxle.mPosAndWheelRadius.GetVector3();
+    const Vector3& lBackAxlePos = lpAxles->mBackAxle.mPosAndWheelRadius.GetVector3();
+    lAt = lFrontAxlePos - lBackAxlePos;
+    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lAt),
+                         "Bad AT vector in traffic. Vehicle type = " << muVehicleType << ", front axle = " << lFrontAxlePos
+                             << ", back axle = " << lBackAxlePos,
+                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1454);
 
-    // X360 streams "Bad AT vector in traffic. Vehicle type <t>, front axle = <v>, back axle
-    // = <v>"; the stringized condition carries the same guard.
-    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lAxleDelta), "Bad AT vector in traffic", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1454);
+    lAt = rw::math::vpu::Normalize(lAt);
+    const Vector3 lFrontAxleDiff = lAt * lpVehicleTypeRuntime->GetForwardAxleOffset();
+    lPos = lFrontAxlePos - lFrontAxleDiff;
 
-    const Vector3 lAt = rw::math::vpu::Normalize(lAxleDelta);
+    lUp = rw::math::vpu::Normalize(lpAxles->mFrontAxle.GetUp() + lpAxles->mBackAxle.GetUp()
+                                   + lOldUp * KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lUp),
+                         "Invalid UP calculating traffic matrix: " << lUp << " (front axle UP = " << lpAxles->mFrontAxle.GetUp()
+                             << ", rear axle UP = " << lpAxles->mBackAxle.GetUp() << " )",
+                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1461);
 
-    const Vector3 lAxleUpSum = lpAxles->mFrontAxle.GetUp() + lpAxles->mBackAxle.GetUp();
-    const Vector3 lUp = rw::math::vpu::Normalize(
-        lOldUp * KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR + lAxleUpSum);
+    lRight = rw::math::vpu::Normalize(rw::math::vpu::Cross(lUp, lAt));
+    lUp = rw::math::vpu::Normalize(rw::math::vpu::Cross(lAt, lRight));
+    lOutMatrix.Set(lRight, lUp, lAt, lPos);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lOutMatrix), "Invalid traffic vehicle transform: " << lOutMatrix,
+                         CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1470);
 
-    // X360 streams "Invalid UP calculating traffic matrix: <up> (front axle UP = <v>,
-    // rear axle UP = <v> )".
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lUp), "Invalid UP calculating traffic matrix", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1461);
-
-    lOutMatrix.At() = lAt;
-    lOutMatrix.Pos() = lFrontAxlePos - lAt * lpVehicleTypeRuntime->GetForwardAxleOffset();
-    lOutMatrix.Right() = rw::math::vpu::Normalize(rw::math::vpu::Cross(lUp, lAt));
-    lOutMatrix.Up() =
-        rw::math::vpu::Normalize(rw::math::vpu::Cross(lAt, lOutMatrix.Right()));
-
-    // X360 streams "Invalid traffic vehicle transform: <matrix>".
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(lOutMatrix), "Invalid traffic vehicle transform", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1470);
-
-    // The asm calls the checked GetSpeed() accessor here (bl @0x82757E1C).
     mLinearVelocity = lAt * GetSpeed();
 }
 
@@ -673,13 +673,11 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
     s32 liHeadlightWarmth = muHeadlightWarmth;
     if (AreHeadlightsFlashed())
     {
-        liHeadlightWarmth -= liBulbWarmthDelta;
-        if (liHeadlightWarmth < 0) { liHeadlightWarmth = 0; }
+        liHeadlightWarmth = BrnMath::IntMax(liHeadlightWarmth - liBulbWarmthDelta, 0);
     }
     else
     {
-        liHeadlightWarmth += liBulbWarmthDelta;
-        if (liHeadlightWarmth > KI_BULB_WARMTH_MAX) { liHeadlightWarmth = KI_BULB_WARMTH_MAX; }
+        liHeadlightWarmth = BrnMath::IntMin(liHeadlightWarmth + liBulbWarmthDelta, 255);
     }
     muHeadlightWarmth = static_cast<u8>(liHeadlightWarmth);
 
@@ -688,13 +686,11 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
         || (IsIndicatingLeft() && IsLeftIndicatorOn())
         || (IsIndicatingRight() && IsRightIndicatorOn()))
     {
-        liIndicatorWarmth += liBulbWarmthDelta;
-        if (liIndicatorWarmth > KI_BULB_WARMTH_MAX) { liIndicatorWarmth = KI_BULB_WARMTH_MAX; }
+        liIndicatorWarmth = BrnMath::IntMin(liIndicatorWarmth + liBulbWarmthDelta, 255);
     }
     else
     {
-        liIndicatorWarmth -= liBulbWarmthDelta;
-        if (liIndicatorWarmth < 0) { liIndicatorWarmth = 0; }
+        liIndicatorWarmth = BrnMath::IntMax(liIndicatorWarmth - liBulbWarmthDelta, 0);
     }
     muIndicatorBulbWarmth = static_cast<u8>(liIndicatorWarmth);
 }
@@ -714,8 +710,8 @@ VecFloat Vehicle::GetSpeed() const
 
 VecFloat Vehicle::GetDistAcrossLane() const
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
-    return VecFloat(__vspltw(mSpeed_DistAcrossLane_SwerveAmount_W.mV, 1));
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 626);
+    return mSpeed_DistAcrossLane_SwerveAmount_W.GetY();
 }
 
 VecFloat Vehicle::GetSwerveAmount() const
@@ -748,7 +744,7 @@ Vector3 Vehicle::GetLinearVelocity() const
 
 f32 Vehicle::GetSwerveTime() const
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 803);
     return mfSwerveTime;
 }
 
@@ -1004,16 +1000,16 @@ void Vehicle::SetWheelRot(VecFloat lfValue)
     mPitch_Roll_Steering_WheelRot.SetW(lfValue);
 }
 
-void Vehicle::SetSwerveAmount(f32 lfValue)
+void Vehicle::SetSwerveAmount(VecFloat lfValue)   // DWARF BrnTrafficVehicle.h:323
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
-    CGS_ASSERT(lfValue == lfValue, "RwMath::IsValid( lfValue )");
-    mSpeed_DistAcrossLane_SwerveAmount_W.mV.z = lfValue;
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 684);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfValue), "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 685);
+    mSpeed_DistAcrossLane_SwerveAmount_W.SetZ(lfValue);
 }
 
 void Vehicle::SetSwerveTime(f32 lfValue)
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 795);
     mfSwerveTime = lfValue;
 }
 
@@ -1033,10 +1029,8 @@ void Vehicle::SetLinearVelocity(Vector3 lLinearVelocity)
 
 void Vehicle::SetPitch_Roll_Steering_WheelRot(Vector4 lValues)
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
-    CGS_ASSERT(lValues.mV.x == lValues.mV.x && lValues.mV.y == lValues.mV.y
-                   && lValues.mV.z == lValues.mV.z && lValues.mV.w == lValues.mV.w,
-               "RwMath::IsValid( lValues )");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 708);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lValues), "RwMath::IsValid( lValues )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 709);
     mPitch_Roll_Steering_WheelRot = lValues;
 }
 
@@ -1052,29 +1046,6 @@ void Vehicle::SetHornOn(bool lbOn)
     else
     {
         mxEffectState &= 0xFE;
-    }
-}
-
-// Vehicle::SetAlarmOn @0x8270FC10. Bit 0x10 of mxEffectState; turning the alarm ON also seeds
-// mfIndicatorTimeToFlash (+0x34) = 0.4f; any change clears flash/indicators/horn.
-void Vehicle::SetAlarmOn(bool lbOn)
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1498);   // BrnTrafficVehicle.h:1498
-    if (IsAlarmOn() != lbOn)
-    {
-        if (lbOn)
-        {
-            mxEffectState |= 0x10;
-            mfIndicatorTimeToFlash = 0.4f;
-        }
-        else
-        {
-            mxEffectState &= 0xEF;
-        }
-        SetHeadlightsFlashed(false);
-        SetLeftIndicatorOn(false);
-        SetRightIndicatorOn(false);
-        SetHornOn(false);
     }
 }
 
@@ -1137,7 +1108,7 @@ void Vehicle::ToggleRightIndicatorOn()
 // Brakelight state is a signed [-6,6] hysteresis counter.
 void Vehicle::SetBrakelightsOn(bool lbOn)
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1597);
     if (lbOn)
     {
         miBrakelightState = static_cast<s8>(miBrakelightState + 1);
@@ -1265,22 +1236,6 @@ void Vehicle::SetWantsToExtremeSwerve(bool lbWants)
     }
 }
 
-void Vehicle::StartGiveUpManoeuvre()
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 860 /* ARTIST 0x8271BAAC */);
-    if (miManoeuvre != E_MANOEUVRE_GIVE_UP)
-    {
-        miManoeuvrePhase = 0;
-    }
-    mfManoeuvreTime = 0.0f;
-    miManoeuvre = E_MANOEUVRE_GIVE_UP;
-    mfIndicatorTimeToFlash = 0.40000001f;
-    SetHeadlightsFlashed(false);
-    SetLeftIndicatorOn(false);
-    SetRightIndicatorOn(false);
-}
-
 // Physical-state transitions. Each keeps an mxFlags bit and the matching FastBitArray bit in
 // the shared VehicleSoaData in lockstep, which is what the paired asserts enforce.
 // The asserts are the header's own lines (ARTIST's assert file and lines, BrnTrafficVehicle.h).
@@ -1323,59 +1278,6 @@ void Vehicle::SetDead(u32 luVehicle, VehicleSoaData& lSoaData)
 
     mxFlags &= 0xDE;
     lSoaData.mAliveVehicles.UnSetBit(luVehicle);
-}
-
-// ----------------------------------------------------------------------------
-// Vehicle::SetCollidable @0x8271BB30 -- the COLLISION twin of SetHasEntity below, and the
-// blocker that kept TrafficEntityModule::UpdateCollidableVehicles out of the tree.
-//
-// Store map off the asm:
-//   set   arm 0x82731xxx..: `*(this+5) |= 4`   then  field |= mask   at soa+160+8*(idx>>6)
-//   clear arm 0x82732530..: `*(this+5) &= ~4`  then  field &= ~mask  (`v70 = a4 + 160`)
-// soa+160 is mCollidableVehicles, the third FastBitArray<601> member (0/80/160/240 = alive /
-// withEntities / collidable / physical, and 0x282D0+0xA0 == the 0x506E*8 field base the
-// caller's own out-of-sync check reads).
-//
-// The iterator, not an index: r5 is a FastBitArray<600>::Iterator by reference. miIndex is the
-// vehicle index, mxMask is the precomputed 1<<(miIndex&63), and the console ORs/ANDCs THAT
-// mask rather than recomputing it. SetBit/UnSetBit(miIndex) is value-identical --
-// Iterator::Advance maintains mxMask as exactly 1<<(miIndex%64) -- so the bit math is written
-// through the container's own named API here and the iterator supplies the index.
-//
-// The four "Index N is out of range (max bits: 600)" CgsFastBitArray.h asserts the asm carries
-// (h:235/374/415/442/463) are the container's own inlined bounds checks, which this tree's
-// FastBitArray deliberately does not reproduce; the ONE bound that is not the container's --
-// the caller-visible `miIndex < KU_MAX_TOTAL_TRAFFIC` -- is kept.
-// ----------------------------------------------------------------------------
-void Vehicle::SetCollidable(bool lbCollidable,
-                            const CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES>::Iterator& lrVehicleIt,
-                            VehicleSoaData& lSoaData)
-{
-    const u32 luVehicle = static_cast<u32>(lrVehicleIt.GetIndex());
-    CGS_ASSERT(luVehicle < 600u, "luIndex < KU_MAX_TOTAL_TRAFFIC");
-
-    // 0x8271BE4C-ish: the SoA bit and the flag must agree BEFORE the write (the console's
-    // `((field & mask) != 0) != ((mxFlags >> 2) & 1)` tripwire).
-    CGS_ASSERT(lSoaData.mCollidableVehicles.IsBitSet(luVehicle) == IsCollidable(),
-               "lSoaData.mCollidableVehicles.IsBitSet( luVehicle ) == IsCollidable()");
-
-    if (lbCollidable)
-    {
-        CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1008);
-        CGS_ASSERT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
-                   "lSoaData.mAliveVehicles.IsBitSet( luVehicle )");
-
-        mxFlags |= static_cast<u8>(E_FLAG_COLLIDABLE);
-        lSoaData.mCollidableVehicles.SetBit(luVehicle);
-    }
-    else
-    {
-        // `andi.` clears only bit 2; unlike SetDead / SetNotPhysical this arm touches no
-        // other flag, and it does NOT assert IsAlive() -- the console clears the collision
-        // state of a vehicle that is on its way out.
-        mxFlags &= static_cast<u8>(~static_cast<u8>(E_FLAG_COLLIDABLE));
-        lSoaData.mCollidableVehicles.UnSetBit(luVehicle);
-    }
 }
 
 // Vehicle::SetHasEntity @0x8270EB38 -- the scene-entity twin of SetPhysical/SetDead above.
