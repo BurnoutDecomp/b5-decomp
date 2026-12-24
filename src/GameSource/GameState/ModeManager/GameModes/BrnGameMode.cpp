@@ -491,18 +491,6 @@ bool GameMode::ShouldExit(const ScoringSystem* lpScoringSystem) const
 }
 
 // ===========================================================================
-// X360: BrnGameState::GameMode::GetOutroTimeout (0x827DFBC8).
-//
-// The base post-race outro hold time. The X360 body is a single constant return
-// (KF_OUTRO_TIME_SECONDS == 0.1 s). Derived modes override this for longer outros.
-// ===========================================================================
-f32 GameMode::GetOutroTimeout() const
-{
-    const f32 KF_OUTRO_TIME_SECONDS = 0.1f;
-    return KF_OUTRO_TIME_SECONDS;
-}
-
-// ===========================================================================
 // X360: BrnGameState::GameMode::SetCurrentState (0x82327238).
 //
 // The single entry point for state transitions. Validates the requested state, and

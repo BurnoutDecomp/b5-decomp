@@ -66,6 +66,7 @@
 #include "GameSource/Director/SharedIO/BrnDirectorVehicleInputInterface.h"                         // BrnDirector::BrnDirectorVehicleInputInterface
 #include "GameSource/Effects/SharedIO/BrnEffectsEnvironmentInterface.h"                            // BrnEffects::EffectsEnvironmentInterface
 #include "GameSource/Replays/BrnReplayRequestInterface.h"                                          // BrnReplays::ReplayIO::RequestInterface
+#include "GameSource/Director/Camera/Utils/BrnDebugController.h"                                   // BrnDirector::Camera::Utils::DebugController
 #include "GameSource/Replays/BrnReplayStatusInterface.h"                                           // BrnReplays::ReplayIO::StatusInterface
 #include "GameSource/Sound/Module/SharedIO/BrnSoundRootSharedIO.h"                                 // BrnSound::Module::Io::SoundWorldLoadEvent
 #include "GameSource/World/AI/SharedIO/BrnAICarOutputInterface.h"                                  // BrnAI::AIModuleIO::AICarOutputInterface

@@ -30,8 +30,8 @@ namespace BrnWorld
         // fcmpu/bgt: unordered also takes the request path, as on the console.
         if (!(mxFlags & 1) && !(mfTimeTillClearup > 0.0f))
         {
-            mxFlags |= 1;
             mfTimeTillClearup = 1.0f; // flt_82001C98: one grace period, never restarted here
+            mxFlags |= 1;
         }
     }
 

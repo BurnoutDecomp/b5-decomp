@@ -1,5 +1,6 @@
 #include "BrnEnvScatteringData.h"
 
+#include "rw/math/vpu/vector3_operation.h"
 #include <string.h>
 
 // Holds functions of SharedClasses/World/BrnEnvironmentData.cpp.
@@ -34,33 +35,12 @@ const float ScatteringData::kafDefScattDist[2] = { 100.0f, 6000.0f };   // 0x820
 const float ScatteringData::kfDefScattPow = 0.31f;          // 0x820A4658
 const float ScatteringData::kfDefScattCap = 0.9f;           // 0x820A465C
 
-namespace
-{
-    // The 4-lane weighted sum SetToBlend runs on every colour member. The guest
-    // emits it as vmulfp128 + three vmaddfp on a 16-byte register; the original
-    // source wrote it with rw::math Vector3 operator* / operator+ (LegacySrc
-    // SharedClasses/World/BrnEnvironmentData.h). All four lanes are written --
-    // the guest's stvx128 stores the whole register, w lane included.
-    void BlendVec4(float* lpfDst,
-                   const float* lpfA0, float lfWeightA0,
-                   const float* lpfA1, float lfWeightA1,
-                   const float* lpfB0, float lfWeightB0,
-                   const float* lpfB1, float lfWeightB1)
-    {
-        for (int i = 0; i < 4; ++i)
-        {
-            lpfDst[i] = lpfA0[i] * lfWeightA0 + lpfA1[i] * lfWeightA1
-                      + lpfB0[i] * lfWeightB0 + lpfB1[i] * lfWeightB1;
-        }
-    }
-}
-
 // ARTIST 0x82674FD0 copies the six vectors whole and the distance pair as one doubleword.
 void ScatteringData::Construct()
 {
-    memcpy(mv3SkyTopColour, &kv3DefSkyTopColour, sizeof(mv3SkyTopColour));
-    memcpy(mv3SkyHorColour, &kv3DefSkyHorColour, sizeof(mv3SkyHorColour));
-    memcpy(mv3SkySunColour, &kv3DefSkySunColour, sizeof(mv3SkySunColour));
+    mv3SkyTopColour = kv3DefSkyTopColour;
+    mv3SkyHorColour = kv3DefSkyHorColour;
+    mv3SkySunColour = kv3DefSkySunColour;
     mfSkyHorPow      = kfDefSkyHorPow;
     mfSkySunPow      = kfDefSkySunPow;
     mfSkyDrk         = kfDefSkyDrk;
@@ -68,9 +48,9 @@ void ScatteringData::Construct()
     mfSkyHorBleedPow = kfDefSkyHorBleedPow;
     mfSkySunBleedPow = kfDefSkySunBleedPow;
 
-    memcpy(mv3ScattTopColour, &kv3DefScattTopColour, sizeof(mv3ScattTopColour));
-    memcpy(mv3ScattHorColour, &kv3DefScattHorColour, sizeof(mv3ScattHorColour));
-    memcpy(mv3ScattSunColour, &kv3DefScattSunColour, sizeof(mv3ScattSunColour));
+    mv3ScattTopColour = kv3DefScattTopColour;
+    mv3ScattHorColour = kv3DefScattHorColour;
+    mv3ScattSunColour = kv3DefScattSunColour;
     mfScattHorPow      = kfDefScattHorPow;
     mfScattSunPow      = kfDefScattSunPow;
     mfScattDrk         = kfDefScattDrk;
@@ -119,15 +99,12 @@ void ScatteringData::SetToBlend( const ScatteringData& lValueA0, float lfWeightA
                                  const ScatteringData& lValueB1, float lfWeightB1 )
 {
     // +0x00 / +0x10 / +0x20 -- the three sky colours (stvx128, all four lanes).
-    BlendVec4( mv3SkyTopColour,
-               lValueA0.mv3SkyTopColour, lfWeightA0, lValueA1.mv3SkyTopColour, lfWeightA1,
-               lValueB0.mv3SkyTopColour, lfWeightB0, lValueB1.mv3SkyTopColour, lfWeightB1 );
-    BlendVec4( mv3SkyHorColour,
-               lValueA0.mv3SkyHorColour, lfWeightA0, lValueA1.mv3SkyHorColour, lfWeightA1,
-               lValueB0.mv3SkyHorColour, lfWeightB0, lValueB1.mv3SkyHorColour, lfWeightB1 );
-    BlendVec4( mv3SkySunColour,
-               lValueA0.mv3SkySunColour, lfWeightA0, lValueA1.mv3SkySunColour, lfWeightA1,
-               lValueB0.mv3SkySunColour, lfWeightB0, lValueB1.mv3SkySunColour, lfWeightB1 );
+    mv3SkyTopColour = lValueA0.mv3SkyTopColour * lfWeightA0 + lValueA1.mv3SkyTopColour * lfWeightA1
+        + lValueB0.mv3SkyTopColour * lfWeightB0 + lValueB1.mv3SkyTopColour * lfWeightB1;
+    mv3SkyHorColour = lValueA0.mv3SkyHorColour * lfWeightA0 + lValueA1.mv3SkyHorColour * lfWeightA1
+        + lValueB0.mv3SkyHorColour * lfWeightB0 + lValueB1.mv3SkyHorColour * lfWeightB1;
+    mv3SkySunColour = lValueA0.mv3SkySunColour * lfWeightA0 + lValueA1.mv3SkySunColour * lfWeightA1
+        + lValueB0.mv3SkySunColour * lfWeightB0 + lValueB1.mv3SkySunColour * lfWeightB1;
 
     // +0x30 .. +0x44 -- the six sky shape scalars.
     mfSkyHorPow      = lValueA0.mfSkyHorPow * lfWeightA0 + lValueA1.mfSkyHorPow * lfWeightA1
@@ -146,15 +123,12 @@ void ScatteringData::SetToBlend( const ScatteringData& lValueA0, float lfWeightA
     // mPad48 (+0x48..+0x4F) is deliberately left alone -- the guest never writes it.
 
     // +0x50 / +0x60 / +0x70 -- the three scattering colours.
-    BlendVec4( mv3ScattTopColour,
-               lValueA0.mv3ScattTopColour, lfWeightA0, lValueA1.mv3ScattTopColour, lfWeightA1,
-               lValueB0.mv3ScattTopColour, lfWeightB0, lValueB1.mv3ScattTopColour, lfWeightB1 );
-    BlendVec4( mv3ScattHorColour,
-               lValueA0.mv3ScattHorColour, lfWeightA0, lValueA1.mv3ScattHorColour, lfWeightA1,
-               lValueB0.mv3ScattHorColour, lfWeightB0, lValueB1.mv3ScattHorColour, lfWeightB1 );
-    BlendVec4( mv3ScattSunColour,
-               lValueA0.mv3ScattSunColour, lfWeightA0, lValueA1.mv3ScattSunColour, lfWeightA1,
-               lValueB0.mv3ScattSunColour, lfWeightB0, lValueB1.mv3ScattSunColour, lfWeightB1 );
+    mv3ScattTopColour = lValueA0.mv3ScattTopColour * lfWeightA0 + lValueA1.mv3ScattTopColour * lfWeightA1
+        + lValueB0.mv3ScattTopColour * lfWeightB0 + lValueB1.mv3ScattTopColour * lfWeightB1;
+    mv3ScattHorColour = lValueA0.mv3ScattHorColour * lfWeightA0 + lValueA1.mv3ScattHorColour * lfWeightA1
+        + lValueB0.mv3ScattHorColour * lfWeightB0 + lValueB1.mv3ScattHorColour * lfWeightB1;
+    mv3ScattSunColour = lValueA0.mv3ScattSunColour * lfWeightA0 + lValueA1.mv3ScattSunColour * lfWeightA1
+        + lValueB0.mv3ScattSunColour * lfWeightB0 + lValueB1.mv3ScattSunColour * lfWeightB1;
 
     // +0x80 .. +0xA4 -- the ten scattering scalars.
     mfScattHorPow      = lValueA0.mfScattHorPow * lfWeightA0 + lValueA1.mfScattHorPow * lfWeightA1

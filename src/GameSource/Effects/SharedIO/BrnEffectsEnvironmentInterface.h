@@ -23,7 +23,7 @@ namespace BrnEffects
     struct EffectsEnvironmentInterface
     {
         // ---- methods (DWARF :43-:53; bodies belong to this type's own TU) ----
-        void Clear();                                        // :43
+        void Clear() { mWindVelocity.SetZero(); }   // :43, inlined at ARTIST 0x827CA2CC / 0x827CA2E4
         void SetWindVelocity(Vector2);                       // :48
         const rw::math::vpu::Vector2& GetWindVelocity() const; // :53
 

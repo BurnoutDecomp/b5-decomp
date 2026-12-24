@@ -76,6 +76,15 @@ namespace CrashIO
             mRaceCarCrashCompleteEventQueue.Clear();
         }
 
+        // DWARF :88; inlined by CrashModule::ResetRaceCarFromCrashIndex (0x827C6CFC..0x827C6D08).
+        void AddRaceCarCompletedCrash(CgsSceneManager::VolumeInstanceId lRaceCarVolumeInstanceId, bool lbNetworkCarCrashTimeOut)
+        {
+            RaceCarCrashCompleteEvent lEvent;
+            lEvent.mRaceCarVolumeInstanceId = lRaceCarVolumeInstanceId;
+            lEvent.mbRemoveRaceCar          = lbNetworkCarCrashTimeOut;
+            mRaceCarCrashCompleteEventQueue.AddEvent(lEvent);
+        }
+
         const RaceCarCrashCompleteEventQueue* GetRaceCarCrashCompleteEventQueue() const
         {
             return &mRaceCarCrashCompleteEventQueue;

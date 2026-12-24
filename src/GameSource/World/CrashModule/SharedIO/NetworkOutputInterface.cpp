@@ -27,7 +27,7 @@ const u32 KU_MAX_TOTAL_TRAFFIC = 600;
 // the 4 matrix rows into a stack CrashingTrafficUpdateEvent and forwards to the queue's AddEvent
 // (the queue is at offset 0, so the asm passes `this` straight through). Both asserts are
 // non-gating tripwires.
-void NetworkOutputInterface::AddOwnedTrafficUpdate(u32 luVehicleIndex, Matrix44Affine lTransform)
+void NetworkOutputInterface::AddOwnedTrafficUpdate(u32 luVehicleIndex, Matrix44Affine::InParam lTransform)
 {
     CGS_ASSERT_AT(luVehicleIndex < KU_MAX_TOTAL_TRAFFIC,
                "luVehicleIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_ABS_BRNCRASHMODULENETWORKIOINTERFACES_H_FILE, 308);

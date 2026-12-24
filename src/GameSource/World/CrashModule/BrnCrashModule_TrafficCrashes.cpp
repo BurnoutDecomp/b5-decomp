@@ -1,5 +1,6 @@
 #include "GameSource/World/CrashModule/BrnCrashModule.h"
 #include "GameSource/World/CrashModule/SharedIO/BrnCrashModuleIO.h"
+#include "GameSource/World/BrnEntityTypes.h"   // E_ENTITYTYPE_*
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // BrnCrashModule.cpp assert lines
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId (ClearUpRecycledTraffic)
@@ -8,6 +9,11 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/CrashModule/BrnCrashModule.cpp"
 namespace BrnWorld
 {
+    // DWARF BrnCrashModule.cpp:30..:32.
+    const f32 KF_STANDARD_CRASH_REMAIN_SECONDS    = 3.5f;     // 0x820CA59C
+    const f32 KF_CHECK_CRASH_REMAIN_SECONDS       = 8.0f;     // 0x820CA5A0
+    const f32 KF_SPONTANEOUS_CRASH_REMAIN_SECONDS = 8.0f;     // 0x820CA5A4
+
     // ARTIST827C6BB0, DWARF const search. First matching record wins.
     u32 CrashModule::FindCrashForTrafficVehicle(u32 luVehicleIndex) const
     {
@@ -18,88 +24,124 @@ namespace BrnWorld
     }
 
     // ARTIST827CD098: r4 is a full VolumeInstanceId, r5 the crasher EntityId, r6 the type.
-    void CrashModule::AddCrashingTrafficVehicle(CgsSceneManager::VolumeInstanceId lVehicle,
-                                                CgsSceneManager::EntityId lCrasher, BrnPhysics::Vehicle::eCrashTrafficType leType)
+    void CrashModule::AddCrashingTrafficVehicle(CgsSceneManager::VolumeInstanceId lVictimVolumeID,
+                                                CgsSceneManager::EntityId lCauserEntityID,
+                                                BrnPhysics::Vehicle::eCrashTrafficType leCrashTrafficType)
     {
-        const u32 vehicle = lVehicle.GetEntityIDEntityIndex();
-        CGS_ASSERT(static_cast<u32>(lVehicle.muId >> 32) != static_cast<u32>(lCrasher),
-                   "Traffic vehicle was crashed by itself");
-        CGS_ASSERT(vehicle < 600, "Index is out of range (max bits: 600)");
-        CGS_ASSERT_AT(!mCrashingTraffic.IsBitSet(vehicle) || mCrashingNetworkTraffic.IsBitSet(vehicle),
-                   "!mCrashingTraffic.IsBitSet( luVehicleIndex ) || mCrashingNetworkTraffic.IsBitSet( luVehicleIndex )", CGS_ARTIST_FILE, 1543);
-        s32 owner = -1;
-        if (maiSlammedTrafficOwners[vehicle] != -1)
+        bool lbCauserIsTraffic = false;
+        s32  liOwner           = -1;
+        u32  luVehicleIndex    = lVictimVolumeID.GetEntityIDEntityIndex();
+
+        CGS_ASSERT_STREAM_AT(lVictimVolumeID.GetEntityId() != lCauserEntityID,
+            "Traffic vehicle " << luVehicleIndex << " was crashed by itself: vic=" << CgsDev::E_PRINTMODE_HEX
+                               << static_cast<u64>(lVictimVolumeID) << ", perp=" << static_cast<u32>(lCauserEntityID), CGS_ARTIST_FILE, 1540);
+        CGS_ASSERT_AT(!mCrashingTraffic.IsBitSet(luVehicleIndex) || mCrashingNetworkTraffic.IsBitSet(luVehicleIndex),
+            "!mCrashingTraffic.IsBitSet( luVehicleIndex ) || mCrashingNetworkTraffic.IsBitSet( luVehicleIndex )", CGS_ARTIST_FILE, 1543);
+
+        if (maiSlammedTrafficOwners[luVehicleIndex] != -1)
         {
-            owner = maiSlammedTrafficOwners[vehicle];
-            CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic changing from slammed to crashed");
-            CGS_ASSERT(static_cast<u32>(owner) < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-            lCrasher = 0x01000000u | (static_cast<u32>(owner) << 10);
-            maiSlammedTrafficOwners[vehicle] = -1;
+            liOwner = maiSlammedTrafficOwners[luVehicleIndex];
+            CGS_ASSERT_STREAM_AT(liOwner >= 0 && liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "Got bonkers crash owner for traffic " << luVehicleIndex << " changing from slammed to crashed: " << liOwner, CGS_ARTIST_FILE, 1549);
+            lCauserEntityID.Set(E_ENTITYTYPE_RACECAR, liOwner, 0);
+            maiSlammedTrafficOwners[luVehicleIndex] = -1;
         }
-        u32 type = static_cast<u32>(lCrasher) >> 24;
-        CGS_ASSERT(type == 0 || type == 1 || type == 2, "Traffic vehicle crashed by something weird: entity id");
-        if (mCrashingNetworkTraffic.IsBitSet(vehicle))
+
+        CGS_ASSERT_STREAM_AT(lCauserEntityID.GetOwner() == E_ENTITYTYPE_RACECAR || lCauserEntityID.GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE ||
+                             lCauserEntityID.GetOwner() == E_ENTITYTYPE_WORLD,
+            "Traffic vehicle " << luVehicleIndex << " crashed by something weird: entity id: " << CgsDev::E_PRINTMODE_HEXONCE
+                               << static_cast<u32>(lCauserEntityID) << "\n", CGS_ARTIST_FILE, 1563);
+
+        if (mCrashingNetworkTraffic.IsBitSet(luVehicleIndex))
+        {
             return;
-        bool trafficCrasher = type == 2;
-        if (trafficCrasher)
+        }
+
+        if (lCauserEntityID.GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE)
         {
-            const u32 other = (static_cast<u32>(lCrasher) >> 10) & 0x3fffu;
-            if (maiSlammedTrafficOwners[other] != -1)
+            lbCauserIsTraffic = true;
+        }
+
+        if (lbCauserIsTraffic && maiSlammedTrafficOwners[lCauserEntityID.GetEntityIndex()] != -1)
+        {
+            liOwner = maiSlammedTrafficOwners[lCauserEntityID.GetEntityIndex()];
+            CGS_ASSERT_STREAM_AT(liOwner >= 0 && liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "Got bonkers crash owner for traffic " << luVehicleIndex << " by slammed traffic " << lCauserEntityID.GetEntityIndex()
+                                                       << ": " << liOwner, CGS_ARTIST_FILE, 1585);
+            lCauserEntityID.Set(E_ENTITYTYPE_RACECAR, liOwner, 0);
+            lbCauserIsTraffic = false;
+        }
+
+        if (lbCauserIsTraffic && !mCrashingTraffic.IsBitSet(lCauserEntityID.GetEntityIndex()))
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
-                owner = maiSlammedTrafficOwners[other];
-                CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic by slammed traffic");
-                CGS_ASSERT(static_cast<u32>(owner) < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-                lCrasher = 0x01000000u | (static_cast<u32>(owner) << 10);
-                trafficCrasher = false;
+                *CgsDev::Log::gpDebugPrint << "TRAF_WARN: The traffic and crash modules seem to be out of sync - vehicle " << luVehicleIndex
+                                           << " was crashed by vehicle " << lCauserEntityID.GetEntityIndex() << ", which isn't crashing or slammed\n";
+            }
+            liOwner = meLocalActiveRaceCarIndex;
+            CGS_ASSERT_STREAM_AT(liOwner >= 0 && liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "Got bonkers crash owner for traffic " << luVehicleIndex << " by out-of-sync player " << lCauserEntityID.GetEntityIndex()
+                                                       << ": " << liOwner, CGS_ARTIST_FILE, 1599);
+            lCauserEntityID.Set(E_ENTITYTYPE_RACECAR, liOwner, 0);
+        }
+
+        if (lCauserEntityID.GetOwner() == E_ENTITYTYPE_WORLD)
+        {
+            lCauserEntityID.Set(E_ENTITYTYPE_RACECAR, meLocalActiveRaceCarIndex, 0);
+        }
+
+        if (lCauserEntityID.GetOwner() == E_ENTITYTYPE_RACECAR)
+        {
+            liOwner = lCauserEntityID.GetEntityIndex();
+            CGS_ASSERT_STREAM_AT(liOwner >= 0 && liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "Got bonkers crash owner for traffic " << luVehicleIndex << " by racecar " << lCauserEntityID.GetEntityIndex()
+                                                       << ": " << liOwner, CGS_ARTIST_FILE, 1620);
+        }
+        else if (lCauserEntityID.GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE)
+        {
+            u32 luCauserCrash = FindCrashForTrafficVehicle(lCauserEntityID.GetEntityIndex());
+            if (luCauserCrash != KU_INVALID_CRASH)
+            {
+                liOwner = mTrafficCrashes[luCauserCrash].GetOwner();
+                CGS_ASSERT_STREAM_AT(liOwner >= 0 && liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                    "Got bonkers crash owner for traffic " << luVehicleIndex << " by traffic " << lCauserEntityID.GetEntityIndex()
+                                                           << ": " << liOwner, CGS_ARTIST_FILE, 1631);
             }
         }
-        if (trafficCrasher)
+
+        CGS_ASSERT_STREAM_AT(liOwner >= 0, "Failed to find owner for crashing traffic vehicle " << luVehicleIndex, CGS_ARTIST_FILE, 1635);
+
+        bool lbUnconfirmedNetwork = false;
+        if (mbIsOnlineGameMode && liOwner != meLocalActiveRaceCarIndex)
         {
-            const u32 other = (static_cast<u32>(lCrasher) >> 10) & 0x3fffu;
-            CGS_ASSERT(other < 600, "Index is out of range (max bits: 600)");
-            if (!mCrashingTraffic.IsBitSet(other))
-            {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint)
-                    *CgsDev::Log::gpDebugPrint << "TRAF_WARN: The traffic and crash modules seem to be out of sync - vehicle "
-                        << vehicle << " was crashed by vehicle " << other << ", which isn't crashing or slammed\n";
-                owner = meLocalActiveRaceCarIndex;
-                CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic by out-of-sync player");
-                CGS_ASSERT(static_cast<u32>(owner) < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-                lCrasher = 0x01000000u | (static_cast<u32>(owner) << 10);
-            }
+            lbUnconfirmedNetwork = true;
         }
-        type = static_cast<u32>(lCrasher) >> 24;
-        if (type == 0)
+
+        f32 lfDurationForNewCrash;
+        switch (leCrashTrafficType)
         {
-            CGS_ASSERT(static_cast<u32>(meLocalActiveRaceCarIndex) < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-            lCrasher = 0x01000000u | (static_cast<u32>(meLocalActiveRaceCarIndex) << 10);
-            type = 1;
+        case BrnPhysics::Vehicle::eCrashTrafficType_Standard:
+            lfDurationForNewCrash = KF_STANDARD_CRASH_REMAIN_SECONDS;
+            break;
+        case BrnPhysics::Vehicle::eCrashTrafficType_Checked:
+            lfDurationForNewCrash = KF_CHECK_CRASH_REMAIN_SECONDS;
+            break;
+        case BrnPhysics::Vehicle::eCrashTrafficType_Spontaneous:
+            lfDurationForNewCrash = KF_SPONTANEOUS_CRASH_REMAIN_SECONDS;
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("Bad crash traffic type: " << leCrashTrafficType, CGS_ARTIST_FILE, 1660);
+            lfDurationForNewCrash = -1.0f;
         }
-        if (type == 1)
-        {
-            owner = (static_cast<u32>(lCrasher) >> 10) & 0x3fff;
-            CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic by racecar");
-        }
-        else if (type == 2)
-        {
-            const u32 index = FindCrashForTrafficVehicle((static_cast<u32>(lCrasher) >> 10) & 0x3fff);
-            if (index != KU_INVALID_CRASH)
-            {
-                owner = mTrafficCrashes.GetItem(index).GetOwner();
-                CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers crash owner for traffic by traffic");
-            }
-        }
-        CGS_ASSERT(owner >= 0, "Failed to find owner for crashing traffic vehicle");
-        f32 time = -1.0f;
-        if (leType == 0) time = 3.5f;
-        else if (static_cast<u32>(leType) <= 2) time = 8.0f;
-        else CGS_FAIL("Bad crash traffic type");
-        CGS_ASSERT(static_cast<u32>(owner) < 8, "Ended up without a crash owner for traffic");
-        // 827CDAFC..827CDB1C: remote ownership in an online mode starts unconfirmed.
-        const bool network = mbIsOnlineGameMode && owner != meLocalActiveRaceCarIndex;
-        mTrafficCrashes.Grow()->Construct(owner, static_cast<u16>(vehicle), time, network);
-        mCrashingTraffic.SetBit(vehicle);
-        maCrashingTrafficForPlayers[owner].Insert(static_cast<u16>(vehicle));
+
+        CGS_ASSERT_STREAM_AT(liOwner >= 0 && liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            "Ended up without a crash owner for traffic " << luVehicleIndex, CGS_ARTIST_FILE, 1665);
+
+        TrafficCrash* lpTrafficCrash = mTrafficCrashes.Grow();
+        lpTrafficCrash->Construct(liOwner, luVehicleIndex, lfDurationForNewCrash, lbUnconfirmedNetwork);
+        mCrashingTraffic.SetBit(luVehicleIndex);
+        maCrashingTrafficForPlayers[liOwner].Insert(luVehicleIndex);
     }
 
     // ARTIST827D0F80.
@@ -118,48 +160,60 @@ namespace BrnWorld
     // ARTIST827CB080: ownership follows a direct race car, a slammed car, or a crash chain.
     void CrashModule::ProcessSlammedTrafficEvents(const CrashIO::InputBuffer_PostPhysics* lpInput)
     {
-        CGS_ASSERT(lpInput, "lpInput != NULL");
-        const CrashIO::InputBuffer_PostPhysics::VehicleManagerOutputInterface* output = lpInput->GetVehicleManagerOutputInterface();
-        CGS_ASSERT(output, "lpVehicleManagerOutputInterface != NULL");
-        const BrnPhysics::Vehicle::VehicleManagerOutputInterface::TrafficSlammedEventQueue* events = output->GetSlammedTrafficEventQueue();
-        CGS_ASSERT_AT(events, "lpSlammedTrafficEvents", CGS_ARTIST_FILE, 965);
-        for (s32 i = 0; i < events->GetLength(); ++i)
+        const CrashIO::InputBuffer_PostPhysics::VehicleManagerOutputInterface*              lpVehicleManagerOutputInterface;
+        const BrnPhysics::Vehicle::VehicleManagerOutputInterface::TrafficSlammedEventQueue* lpSlammedTrafficEvents;
+        s32                                                                                 liEvent;
+
+        CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 959);
+        lpVehicleManagerOutputInterface = lpInput->GetVehicleManagerOutputInterface();
+        CGS_ASSERT_AT(lpVehicleManagerOutputInterface, "lpVehicleManagerOutputInterface", CGS_ARTIST_FILE, 962);
+        lpSlammedTrafficEvents = lpInput->GetVehicleManagerOutputInterface()->GetSlammedTrafficEventQueue();
+        CGS_ASSERT_AT(lpSlammedTrafficEvents, "lpSlammedTrafficEvents", CGS_ARTIST_FILE, 965);
+
+        for (liEvent = 0; liEvent < lpSlammedTrafficEvents->GetLength(); ++liEvent)
         {
-            const BrnPhysics::Vehicle::TrafficSlammedEvent& event = events->GetEvent(i);
-            CGS_ASSERT((static_cast<u32>(event.mTrafficId) >> 24) == 2, "Slammed traffic event not referring to traffic");
-            const u32 vehicle = (static_cast<u32>(event.mTrafficId) >> 10) & 0x3fff;
-            CGS_ASSERT(vehicle < 600, "Slammed traffic event referring to invalid traffic vehicle");
-            if (mCrashingTraffic.IsBitSet(vehicle)) continue;
-            s32 owner = meLocalActiveRaceCarIndex;
-            const u32 type = static_cast<u32>(event.mEntityThatSlammedIt) >> 24;
-            const u32 other = (static_cast<u32>(event.mEntityThatSlammedIt) >> 10) & 0x3fff;
-            if (type == 2)
+            CgsSceneManager::EntityId lTrafficId           = lpSlammedTrafficEvents->GetEvent(liEvent).mTrafficId;
+            CgsSceneManager::EntityId lEntityThatSlammedIt = lpSlammedTrafficEvents->GetEvent(liEvent).mEntityThatSlammedIt;
+            CGS_ASSERT_STREAM_AT(lTrafficId.GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                "Slammed traffic event not referring to traffic - entity id was " << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lTrafficId), CGS_ARTIST_FILE, 973);
+
+            u32 luVehicle = lTrafficId.GetEntityIndex();
+            CGS_ASSERT_STREAM_AT(luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC,
+                "Slammed traffic event referring to invalid traffic vehicle - entity id was " << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lTrafficId), CGS_ARTIST_FILE, 976);
+
+            if (!mCrashingTraffic.IsBitSet(luVehicle))
             {
-                if (maiSlammedTrafficOwners[other] != -1)
+                s32 liOwner = meLocalActiveRaceCarIndex;
+                if (lEntityThatSlammedIt.GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE)
                 {
-                    owner = maiSlammedTrafficOwners[other];
-                    CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers slam owner by slammed traffic");
-                }
-                else
-                {
-                    CGS_ASSERT(other < 600, "Index is out of range (max bits: 600)");
-                    if (mCrashingTraffic.IsBitSet(other))
+                    if (maiSlammedTrafficOwners[lEntityThatSlammedIt.GetEntityIndex()] != -1)
                     {
-                        const u32 index = FindCrashForTrafficVehicle(other);
-                        if (index != KU_INVALID_CRASH)
+                        liOwner = maiSlammedTrafficOwners[lEntityThatSlammedIt.GetEntityIndex()];
+                        CGS_ASSERT_STREAM_AT(liOwner >= 0 && liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                            "Got bonkers slam owner for traffic " << luVehicle << " by slammed traffic " << lEntityThatSlammedIt.GetEntityIndex()
+                                                                  << ": " << liOwner, CGS_ARTIST_FILE, 993);
+                    }
+                    else if (mCrashingTraffic.IsBitSet(lEntityThatSlammedIt.GetEntityIndex()))
+                    {
+                        u32 luCauserCrash = FindCrashForTrafficVehicle(lEntityThatSlammedIt.GetEntityIndex());
+                        if (luCauserCrash != KU_INVALID_CRASH)
                         {
-                            owner = mTrafficCrashes.GetItem(index).GetOwner();
-                            CGS_ASSERT(static_cast<u32>(owner) < 8, "Got bonkers slam owner by traffic");
+                            liOwner = mTrafficCrashes[luCauserCrash].GetOwner();
+                            CGS_ASSERT_STREAM_AT(liOwner >= 0 && liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                "Got bonkers slam owner for traffic " << luVehicle << " by traffic " << lEntityThatSlammedIt.GetEntityIndex()
+                                                                      << ": " << liOwner, CGS_ARTIST_FILE, 1002);
                         }
                     }
                 }
+                else
+                {
+                    liOwner = lEntityThatSlammedIt.GetEntityIndex();
+                    CGS_ASSERT_STREAM_AT(lEntityThatSlammedIt.GetOwner() == E_ENTITYTYPE_RACECAR,
+                        "Traffic vehicle got slammed by weird entity type " << lEntityThatSlammedIt.GetOwner(), CGS_ARTIST_FILE, 1009);
+                }
+
+                maiSlammedTrafficOwners[luVehicle] = liOwner;
             }
-            else
-            {
-                owner = other;
-                CGS_ASSERT(type == 1, "Traffic vehicle got slammed by weird entity type");
-            }
-            maiSlammedTrafficOwners[vehicle] = static_cast<s8>(owner);
         }
     }
 
@@ -181,39 +235,43 @@ namespace BrnWorld
     void CrashModule::HandleCleanedUpTrafficEvents(const CrashIO::InputBuffer_PostPhysics* lpInput)
     {
         CGS_ASSERT_AT(lpInput, "lpInput != NULL", CGS_ARTIST_FILE, 1291);
-        // ARTIST calls GetTrafficInputInterface separately for the queue (0x827CCBA0) and the physical bits (0x827CCC6C).
+
         const CrashIO::TrafficInputInterface::RemoveCrashedTrafficEventQueue* lpCleanedUpTrafficQueue =
-            lpInput->GetTrafficInputInterface()->GetRemoveCrashedTrafficEventQueue();   // DWARF :1294
-        s32 liEvent;   // DWARF :1297
+            lpInput->GetTrafficInputInterface()->GetRemoveCrashedTrafficEventQueue();
+        s32 liEvent;
         for (liEvent = 0; liEvent < lpCleanedUpTrafficQueue->GetLength(); ++liEvent)
         {
-            const u32 luVehicle = lpCleanedUpTrafficQueue->GetEvent(liEvent).muVehicleId;   // DWARF :1300
+            u32 luVehicle = lpCleanedUpTrafficQueue->GetEvent(liEvent).muVehicleId;
             CGS_ASSERT_AT(luVehicle < 600, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 1302);
-            const u32 luTrafficCrash = FindCrashForTrafficVehicle(luVehicle);   // DWARF :1305
+
+            u32 luTrafficCrash = FindCrashForTrafficVehicle(luVehicle);
             if (luTrafficCrash == KU_INVALID_CRASH)
-                OnTrafficCarRemovedFromCrash(luVehicle, E_ACTIVE_RACE_CAR_INDEX_INVALID);   // ARTIST 0x827CCC08 li r5, -1
+            {
+                OnTrafficCarRemovedFromCrash(luVehicle, E_ACTIVE_RACE_CAR_INDEX_INVALID);
+            }
             else
             {
-                const EActiveRaceCarIndex leOwner = mTrafficCrashes.GetItem(luTrafficCrash).GetOwner();   // DWARF :1319
+                EActiveRaceCarIndex leOwner = mTrafficCrashes[luTrafficCrash].GetOwner();
                 mTrafficCrashes.EraseFast(luTrafficCrash);
                 OnTrafficCarRemovedFromCrash(luVehicle, leOwner);
             }
         }
+
         const CrashIO::TrafficInputInterface::TrafficVehicleBits* lpPhysicalBits =
-            lpInput->GetTrafficInputInterface()->GetPhysicalBits();   // DWARF :1326
+            lpInput->GetTrafficInputInterface()->GetPhysicalBits();
         CGS_ASSERT_AT(lpPhysicalBits, "lpPhysicalBits", CGS_ARTIST_FILE, 1327);
-        u32 luTrafficCrash;   // DWARF :1328
-        for (luTrafficCrash = 0; luTrafficCrash < mTrafficCrashes.GetLength();)
+
+        u32 luTrafficCrash;
+        for (luTrafficCrash = 0; luTrafficCrash < mTrafficCrashes.GetLength(); ++luTrafficCrash)
         {
-            const u32 luVehicle = mTrafficCrashes.GetItem(luTrafficCrash).GetVehicleIndex();   // DWARF :1331
+            u32 luVehicle = mTrafficCrashes[luTrafficCrash].GetVehicleIndex();
             if (!lpPhysicalBits->IsBitSet(luVehicle))
             {
-                const EActiveRaceCarIndex leOwner = mTrafficCrashes.GetItem(luTrafficCrash).GetOwner();   // DWARF :1336
+                EActiveRaceCarIndex leOwner = mTrafficCrashes[luTrafficCrash].GetOwner();
                 mTrafficCrashes.EraseFast(luTrafficCrash);
+                --luTrafficCrash;
                 OnTrafficCarRemovedFromCrash(luVehicle, leOwner);
             }
-            else
-                ++luTrafficCrash;
         }
     }
 

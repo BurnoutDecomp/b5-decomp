@@ -1,5 +1,6 @@
 #include "BrnEnvLightingData.h"
 
+#include "rw/math/vpu/vector3_operation.h"
 #include <string.h>
 
 // Holds functions of SharedClasses/World/BrnEnvironmentData.cpp.
@@ -20,35 +21,16 @@ const rw::math::vpu::Vector3 LightingData::kv3DefUpFillColour(0.3f, 0.4f, 0.48f)
 const rw::math::vpu::Vector3 LightingData::kv3DefDownFillColour(0.95f, 0.97f, 0.97f);     // 0x82FFAE40: 0x82004FDC, 0x82094B68
 const float LightingData::kfDefAmbientIrradianceScale = 0.2f;                              // ARTIST LightingData::Construct 0x826750E0
 
-namespace
-{
-    // See the twin helper in BrnEnvScatteringData.cpp: the de-inlined 4-lane
-    // weighted sum the guest emits as vmulfp128 + three vmaddfp. It has its own name because the
-    // shared classes unity includes both files.
-    void BlendLightingVec4(float* lpfDst,
-                   const float* lpfA0, float lfWeightA0,
-                   const float* lpfA1, float lfWeightA1,
-                   const float* lpfB0, float lfWeightB0,
-                   const float* lpfB1, float lfWeightB1)
-    {
-        for (int i = 0; i < 4; ++i)
-        {
-            lpfDst[i] = lpfA0[i] * lfWeightA0 + lpfA1[i] * lfWeightA1
-                      + lpfB0[i] * lfWeightB0 + lpfB1[i] * lfWeightB1;
-        }
-    }
-}
-
 void LightingData::Construct()
 {
-    memcpy(mv3KeyLightColour, &kv3DefKeyLightColour, sizeof(mv3KeyLightColour));
-    memcpy(mv3SpecularColour, &kv3DefSpecularColour, sizeof(mv3SpecularColour));
-    memcpy(mv3KeyFillColour, &kv3DefKeyFillColour, sizeof(mv3KeyFillColour));
-    memcpy(mv3ShadowFillColour, &kv3DefShadowFillColour, sizeof(mv3ShadowFillColour));
-    memcpy(mv3RightFillColour, &kv3DefRightFillColour, sizeof(mv3RightFillColour));
-    memcpy(mv3LeftFillColour, &kv3DefLeftFillColour, sizeof(mv3LeftFillColour));
-    memcpy(mv3UpFillColour, &kv3DefUpFillColour, sizeof(mv3UpFillColour));
-    memcpy(mv3DownFillColour, &kv3DefDownFillColour, sizeof(mv3DownFillColour));
+    mv3KeyLightColour = kv3DefKeyLightColour;
+    mv3SpecularColour = kv3DefSpecularColour;
+    mv3KeyFillColour = kv3DefKeyFillColour;
+    mv3ShadowFillColour = kv3DefShadowFillColour;
+    mv3RightFillColour = kv3DefRightFillColour;
+    mv3LeftFillColour = kv3DefLeftFillColour;
+    mv3UpFillColour = kv3DefUpFillColour;
+    mv3DownFillColour = kv3DefDownFillColour;
     mfAmbientIrradianceScale = kfDefAmbientIrradianceScale;
 }
 
@@ -81,30 +63,22 @@ void LightingData::SetToBlend( const LightingData& lValueA0, float lfWeightA0,
                                const LightingData& lValueB0, float lfWeightB0,
                                const LightingData& lValueB1, float lfWeightB1 )
 {
-    BlendLightingVec4( mv3KeyLightColour,
-               lValueA0.mv3KeyLightColour, lfWeightA0, lValueA1.mv3KeyLightColour, lfWeightA1,
-               lValueB0.mv3KeyLightColour, lfWeightB0, lValueB1.mv3KeyLightColour, lfWeightB1 );
-    BlendLightingVec4( mv3SpecularColour,
-               lValueA0.mv3SpecularColour, lfWeightA0, lValueA1.mv3SpecularColour, lfWeightA1,
-               lValueB0.mv3SpecularColour, lfWeightB0, lValueB1.mv3SpecularColour, lfWeightB1 );
-    BlendLightingVec4( mv3KeyFillColour,
-               lValueA0.mv3KeyFillColour, lfWeightA0, lValueA1.mv3KeyFillColour, lfWeightA1,
-               lValueB0.mv3KeyFillColour, lfWeightB0, lValueB1.mv3KeyFillColour, lfWeightB1 );
-    BlendLightingVec4( mv3ShadowFillColour,
-               lValueA0.mv3ShadowFillColour, lfWeightA0, lValueA1.mv3ShadowFillColour, lfWeightA1,
-               lValueB0.mv3ShadowFillColour, lfWeightB0, lValueB1.mv3ShadowFillColour, lfWeightB1 );
-    BlendLightingVec4( mv3RightFillColour,
-               lValueA0.mv3RightFillColour, lfWeightA0, lValueA1.mv3RightFillColour, lfWeightA1,
-               lValueB0.mv3RightFillColour, lfWeightB0, lValueB1.mv3RightFillColour, lfWeightB1 );
-    BlendLightingVec4( mv3LeftFillColour,
-               lValueA0.mv3LeftFillColour, lfWeightA0, lValueA1.mv3LeftFillColour, lfWeightA1,
-               lValueB0.mv3LeftFillColour, lfWeightB0, lValueB1.mv3LeftFillColour, lfWeightB1 );
-    BlendLightingVec4( mv3UpFillColour,
-               lValueA0.mv3UpFillColour, lfWeightA0, lValueA1.mv3UpFillColour, lfWeightA1,
-               lValueB0.mv3UpFillColour, lfWeightB0, lValueB1.mv3UpFillColour, lfWeightB1 );
-    BlendLightingVec4( mv3DownFillColour,
-               lValueA0.mv3DownFillColour, lfWeightA0, lValueA1.mv3DownFillColour, lfWeightA1,
-               lValueB0.mv3DownFillColour, lfWeightB0, lValueB1.mv3DownFillColour, lfWeightB1 );
+    mv3KeyLightColour = lValueA0.mv3KeyLightColour * lfWeightA0 + lValueA1.mv3KeyLightColour * lfWeightA1
+        + lValueB0.mv3KeyLightColour * lfWeightB0 + lValueB1.mv3KeyLightColour * lfWeightB1;
+    mv3SpecularColour = lValueA0.mv3SpecularColour * lfWeightA0 + lValueA1.mv3SpecularColour * lfWeightA1
+        + lValueB0.mv3SpecularColour * lfWeightB0 + lValueB1.mv3SpecularColour * lfWeightB1;
+    mv3KeyFillColour = lValueA0.mv3KeyFillColour * lfWeightA0 + lValueA1.mv3KeyFillColour * lfWeightA1
+        + lValueB0.mv3KeyFillColour * lfWeightB0 + lValueB1.mv3KeyFillColour * lfWeightB1;
+    mv3ShadowFillColour = lValueA0.mv3ShadowFillColour * lfWeightA0 + lValueA1.mv3ShadowFillColour * lfWeightA1
+        + lValueB0.mv3ShadowFillColour * lfWeightB0 + lValueB1.mv3ShadowFillColour * lfWeightB1;
+    mv3RightFillColour = lValueA0.mv3RightFillColour * lfWeightA0 + lValueA1.mv3RightFillColour * lfWeightA1
+        + lValueB0.mv3RightFillColour * lfWeightB0 + lValueB1.mv3RightFillColour * lfWeightB1;
+    mv3LeftFillColour = lValueA0.mv3LeftFillColour * lfWeightA0 + lValueA1.mv3LeftFillColour * lfWeightA1
+        + lValueB0.mv3LeftFillColour * lfWeightB0 + lValueB1.mv3LeftFillColour * lfWeightB1;
+    mv3UpFillColour = lValueA0.mv3UpFillColour * lfWeightA0 + lValueA1.mv3UpFillColour * lfWeightA1
+        + lValueB0.mv3UpFillColour * lfWeightB0 + lValueB1.mv3UpFillColour * lfWeightB1;
+    mv3DownFillColour = lValueA0.mv3DownFillColour * lfWeightA0 + lValueA1.mv3DownFillColour * lfWeightA1
+        + lValueB0.mv3DownFillColour * lfWeightB0 + lValueB1.mv3DownFillColour * lfWeightB1;
 
     mfAmbientIrradianceScale =
           lValueA0.mfAmbientIrradianceScale * lfWeightA0

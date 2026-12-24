@@ -37,91 +37,44 @@ void UpdateOutputBuffer::_AssertLayout()
 
 // ---- lifecycle -----------------------------------------------------------------
 
-// @ 0x827CA0F8 -- construct the buffer: the IOBuffer base status (X360 `*this = 1` ==
-// eStatusConstructed), then the member-wise Construct/Clear chain over the ~25 output
-// interfaces/queues (X360 order documented inline).
-//
-// PARTIAL SLICE (FLAG): the members whose committed types expose Construct/Clear run the
-// REAL call; the interface interiors whose Construct/Clear bodies are not committed yet
-// (the two RCEntityActiveRaceCarOutputInterface Clears, TriggerEntity/DirectorVehicle/RaceCarGlobal/
-// VehicleManager/ContactSpy/TrafficNetwork/Crash/Deformation interfaces, the
-// AICarOutputInterface 35-slot {DIST_MAX, 0x7FFF} splat, and the StatusInterface
-// {0,0,0,1,1} seed, which StatusInterface::Construct now carries but this body does not yet
-// call) are covered by the
-// leading zero-fill stand-in below [marked deviation] and listed here so each lands with
-// its type's own pass. The zero-fill starts at the first member (offset 16, pinned by
-// _AssertLayout) so the IOBuffer base/lock state is never touched.
+// @ 0x827CA0F8 -- the IOBuffer status, then every member in ARTIST's order. Members the console leaves unwritten stay unwritten.
 void UpdateOutputBuffer::Construct()
 {
-    memset(&mVehicleOutputInterface, 0,
-           sizeof(UpdateOutputBuffer) - offsetof(UpdateOutputBuffer, mVehicleOutputInterface));
+    CgsModule::IOBuffer::Construct();
 
-    CgsModule::IOBuffer::Construct();                       // X360 *this = 1
-
-    // -- the committed queue constructs, in the X360 call order --
-    // ⭐⭐ THE VEHICLE-OUTPUT INTERFACE, FIRST -- and it is the console's first act too. The
-    // console loads the +0x10 seat into a register before anything else and emits the interface's
-    // interior inline over it: PhysicalTrafficState<20>::Construct (+0x2620), ImpactEvent<16>::
-    // Construct (+0x2310), VariableEventQueue<1536,16>::Construct (+0x65F0), one 8-byte zero over
-    // the used-cars head, then the five aggressive-driving bytes -- i.e. exactly the committed
-    // VehicleOutputInterface::Construct, which is the same body the physics module's own output
-    // buffer construct emits over its own seat. The whole run lands BEFORE the
-    // VehicleManagerOutputInterface::Construct below, which is where the console emits it.
-    //
-    // ⚠️ THE NEVER-CONSTRUCTED-QUEUE TRAP, and this buffer was the destination it applied to: the
-    // zero-fill above leaves all three interior queues with a null event pointer, so the moment
-    // BridgePhysicsToOutput's leg 1 (the vehicle-output fan-in, landed 2026-09-13) carries a live
-    // event the Append writes through it. Every element of the interface is constructed here now.
     mVehicleOutputInterface.Construct();                    // +0x10
-
-    // [road-rage wave 2026-09-02] ONE MORE of the banner's "covered by the zero-fill" interfaces made
-    // real -- and, as with the director vehicle interface below, a zero-fill is exactly wrong for it:
-    // VehicleManagerOutputInterface is eight EventQueues whose mpEvents must point at their own
-    // inline buffers (VehicleManagerOutputInterface::Construct @0x822E6790). BridgePhysicsToOutput
-    // leg 3 now operator=s the physics interface onto this one every frame, and that operator
-    // Appends into these queues. X360 UpdateOutputBuffer::Construct calls it at 0x827CA14C, the
-    // fourth `bl` of the chain (after the +16 VehicleOutputInterface interior constructs).
-    mVehicleManagerOutputInterface.Construct();             // X360 +27680 (0x827CA14C)
-    mTriggerEntityOutputInterface.Construct();              // X360 VEQ<1024,16> +50816 (Construct+Clear)
-    mRouteResponseQueue.Construct();                        // X360 RouteResponse<16> +60440
-    mResourceRequestInterface.mRequestQueue.Construct();    // X360 VEQ<4096,16> +146660 (Construct+Clear)
-    mResourceRequestInterface.mRequestQueue.Clear();
-    mAttribSysVaultRequestInterface.mRequestQueue.Construct(); // X360 VEQ<2048,16> +150832 (Construct+Clear)
+    mVehicleManagerOutputInterface.Construct();             // +27680 (0x827CA14C)
+    mActiveRaceCarOutputInterface.Clear();                  // +29856
+    mReplayActiveRaceCarOutputInterface.Clear();            // +40336
+    mTriggerEntityOutputInterface.Construct();              // VEQ<1024,16> +50816 (Construct+Clear)
+    mTriggerEntityOutputInterface.Clear();
+    mDirectorVehicleInputInterface.Construct();             // NewVehicleEvent<50> +51856
+    mRaceCarGlobalOutputInterface.Clear();                  // +52672
+    mAICarOutputInterface.Construct();                      // +55088
+    mRouteResponseQueue.Construct();                        // RouteResponse<16> +60440
+    mContactSpyInterface.Construct();                       // +146656
+    mResourceRequestInterface.Construct();                  // VEQ<4096,16> +146660 (Construct+Clear)
+    mPlayerVehicleControls.Construct();                     // +150772
+    mAttribSysVaultRequestInterface.mRequestQueue.Construct(); // VEQ<2048,16> +150832 (Construct+Clear)
     mAttribSysVaultRequestInterface.mRequestQueue.Clear();
-    // X360 0x827CA278..0x827CA280 `addis r3,r31,2 ; addi r3,r3,0x5540 ; bl 0x82592830` ==
-    // TrafficNetworkOutputInterface::Construct(this + 152896): binds the ActivateHull queue to its
-    // inline storage and seeds the active-hull table invalid. Without it the leg-13 copy
-    // (SetTrafficNetworkOutputInterface, whose operator= Clears + Appends that queue) would
-    // write a traffic hull broadcast through an unbound mpEvents (crash parity FX-NETCRASH).
-    mTrafficNetworkOutputInterface.Construct();             // X360 +152896 (0x827CA280)
-    mTrafficTypeResponseQueue.Construct();                  // X360 TrafficTypeResponse<32> +155616
+    mTrafficNetworkOutputInterface.Construct();             // +152896 (0x827CA280)
+    mTrafficSoundOutputInterface.Construct();               // +153040
+    mTrafficDirectorOutputInterface.Construct();            // +143040
+    mTrafficTypeResponseQueue.Construct();                  // TrafficTypeResponse<32> +155616
     mCrashNetworkOutputInterface.Construct();               // CrashingTrafficUpdateEvent<24> +156144
-    // X360 0x827CA2B8..0x827CA2C4 `addis r3,r31,2 ; addi r3,r3,0x6980 ; bl 0x8228F1B0` ==
-    // DeformationOutputInterface::Construct(this+0x26980 == +158080): binds its five queues
-    // (capacities 10/50/50/20/50) to their inline buffers. The zero-fill left them NULL/0, which
-    // was inert only while BridgePhysicsToOutput's leg 4 (SetDeformationOutputInterface, whose
-    // operator= Clears + Appends into them) was parked.
-    mDeformationOutputInterface.Construct();                // X360 +158080 (0x827CA2C4)
-    mSoundWorldLoadInterface.Construct();                   // X360 SoundWorldLoadEvent<25> +169096
-    mGameEventQueue.Construct();                            // X360 VEQ<1536,16> +216116
-    mPropVFXLocatorQueue.Construct();                       // X360 PropVFXLocatorEvent<10> +169360
-    mAudioCarLoadedDataQueue.Construct();                   // X360 AudioCarDataLoadedEvent<16> +142632
-    mPropBecamePhysicalEventQueue.Construct();              // X360 PropBecamePhysicalEvent<20> +202960
-    mPropUpdateNotificationQueue.Construct();               // X360 PropUpdateNotification<200> +203296
-    mGuiEventQueue.Construct();                             // X360 VEQ<32768,16> +170176 (the tail call)
-
-    // ⭐ ADDED 2026-08-02 (camera parameter-chain wave). One of the interfaces the banner
-    // above lists as "covered by the zero-fill" -- and a zero-fill is exactly wrong for it:
-    // BrnDirectorVehicleInputInterface wraps an EventQueue<NewVehicleEvent,50> whose mpEvents
-    // must point at its own inline buffer. SetDirectorVehicleInputInterface (below) Appends
-    // into it, and BridgeWorldToDirector step 6 reads it out; both would have gone through a
-    // NULL mpEvents.
-    mDirectorVehicleInputInterface.Construct();
-
-    // X360 zero stores covered by the zero-fill: mPlayerVehicleControls (+150772, 60 B),
-    // mEffectsEnvironmentInterface (+169072, 16 B vspltisw), mReplayRequestInterface
-    // (+169308, 11 words), mTriangleCacheInterface (+216112, pointer), and
-    mbWorldWantsDebugControllerFocus = false;               // X360 +217668
+    mDeformationOutputInterface.Construct();                // +158080 (0x827CA2C4)
+    mEffectsEnvironmentInterface.Clear();                   // +169072
+    mWorldEntityStatusInterface.Construct();                // +169088
+    mSoundWorldLoadInterface.Construct();                   // SoundWorldLoadEvent<25> +169096
+    mReplayRequestInterface.Construct();                    // +169308
+    mGameEventQueue.Construct();                            // VEQ<1536,16> +216116
+    mPropVFXLocatorQueue.Construct();                       // PropVFXLocatorEvent<10> +169360
+    mbWorldWantsDebugControllerFocus = false;               // +217668
+    mAudioCarLoadedDataQueue.Construct();                   // AudioCarDataLoadedEvent<16> +142632
+    mTriangleCacheInterface.mpTriangleCacheManager = 0;     // +216112
+    mPropBecamePhysicalEventQueue.Construct();              // PropBecamePhysicalEvent<20> +202960
+    mPropUpdateNotificationQueue.Construct();               // PropUpdateNotification<200> +203296
+    mGuiEventQueue.Construct();                             // VEQ<32768,16> +170176
 }
 
 // @ 0x827C4A08 -- tear the buffer down. BODIED 2026-08-15 (IO-buffer zero-fill removal

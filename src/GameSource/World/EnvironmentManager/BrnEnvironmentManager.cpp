@@ -1,6 +1,9 @@
 #define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x827C3048 and 0x827C30E8 use the absolute ResourcePtr assertion path.
 #include "GameSource/World/EnvironmentManager/BrnEnvironmentManager.h"
 #include <vectorintrinsics.h>
+#include "rw/math/vpu/vector2_operation.h"
+#include "rw/math/vpu/vector3_operation.h"
+#include "rw/math/vpu/vector4_operation.h"
 #include "GameSource/World/EnvironmentSettings/BrnEnvironmentSettings.h"  // ParseEnvironmentFile
 #include "SharedClasses/World/BrnEnvironmentUtil.h"                       // ComputeKeyLightDirection
 #include "SharedClasses/Graphics/BrnEffectsData.h"                        // BrnEffectsFrame + BrnEffects::{Bloom,Vignette,Tint}Data
@@ -12,6 +15,7 @@
 // ---- the streaming half (envstream, wave 2026-08-16) -----------------------------------
 #include "SharedClasses/World/BrnEnvironmentDictionary.h"   // Dictionary + SeasonData/LocationData
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"        // RequestInterface<4096>
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"    // RequestInterface<N>::AcquireResource (header-inline)
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"  // AcquireResourceRequest/Response
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"        // CgsResource::ID::HashString
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                  // CgsCore::SPrintf
@@ -35,13 +39,8 @@ namespace
     const f32 KF_SUN_RIG_ROTATION              = 45.0f;          // flt_820CA58C  (degrees)
     const f32 KF_SUN_TILT_AT_HORIZON           = 20.0f;          // flt_820CA5A8  (degrees)
     const f32 KF_SUN_TILT_AT_MIDDAY            = 50.0f;          // flt_820138DC  (degrees)
-    const f32 KF_DEF_TIME_OF_DAY_UPPER_BOUND   = 61200.0f;       // flt_820CAB98  (17:00)
-    const f32 KF_DEF_TIME_OF_DAY_LOWER_BOUND   = 28800.0f;       // flt_820CC768  (08:00)
-    const f32 KF_SUN_ELEV_TOD_LOWER_BOUND      = 32400.0f;       // flt_8201C214  (09:00)
-    const f32 KF_SUN_ELEV_TOD_UPPER_BOUND      = 57600.0f;       // flt_820CC764  (16:00)
     const f32 KF_DEF_WHITE_LEVEL               = 0.5f;           // flt_82001DA0
-    const f32 KF_JUNKYARD_TIME_OF_DAY_SECONDS  = 64800.0f;       // flt_82F307F0  (18:00)
-    const f32 KF_JUNKYARD_NEAREST_DISTANCE_SENTINEL = 100000.0f; // flt_820080E8
+
     // ARTIST CRT initializer 82C6AA08..AA44 writes unk_8300F410.
     // The Y lane comes from 820CBDB0 (BF7D2F1B); the other lanes are zero.
     const Vector3 K_DEFAULT_JUNKYARD_KEY_LIGHT_DIRECTION(0.0f, -0.9890000224113464f, 0.0f);
@@ -106,6 +105,11 @@ namespace BrnWorld
 namespace EnvironmentSettings
 {
 
+// DWARF BrnEnvironmentManager.cpp:49 (ARTIST 0x82F307EC).
+static const char* KAC_JUNKYARD_LIGHTING_DATA_FILENAME = "ENVIRONMENTSETTINGS/JUNKYARDLIGHTING.DAT";
+// DWARF BrnEnvironmentManager.cpp:51; ARTIST reads the variable at 0x82F307F0.
+static f32 KF_JUNKYARD_TIME_OF_DAY_SECONDS = 64800.0f;
+
 EnvironmentManager::EnvironmentManager()
 {
     // ARTIST 827DE8A8 constructs the four ResourcePtr members and mAsyncOp.
@@ -118,7 +122,16 @@ EnvironmentManager::EnvironmentManager()
 // E_BLENDMODE_PAUSED value (2), while the tool refresh uses the unnamed value 3.
 bool EnvironmentManager::Pause(bool lbPause)
 {
-    if (meBlendMode >= E_BLENDMODE_PAUSED)
+    if (meBlendMode < E_BLENDMODE_PAUSED)
+    {
+        if (lbPause)
+        {
+            meBlendModePaused = meBlendMode;
+            meBlendMode = E_BLENDMODE_PAUSED;
+        }
+        return false;
+    }
+    else
     {
         if (!lbPause)
         {
@@ -127,13 +140,6 @@ bool EnvironmentManager::Pause(bool lbPause)
         }
         return true;
     }
-
-    if (lbPause)
-    {
-        meBlendModePaused = meBlendMode;
-        meBlendMode = E_BLENDMODE_PAUSED;
-    }
-    return false;
 }
 
 // @ 0x827B0DA8. Tool-driven blend/pause transition.
@@ -145,30 +151,29 @@ bool EnvironmentManager::Pause(bool lbPause)
 //                         report not-blocking (false).
 bool EnvironmentManager::UpdateFromTool(bool lbPause)
 {
-    // The tool's "blocking operation" state is the value 3 -- one PAST the DWARF EBlendMode's
-    // last enumerator (E_BLENDMODE_PAUSED == 2). The X360 stores the literal 3 into the same
-    // word, so the enum simply has an unnamed reserved state; spelled with an explicit cast
-    // (the value is inside the enum's underlying bit range, so this is well defined) rather
-    // than by inventing an enumerator name the DWARF does not have.
+    // The tool's blocking state is 3, one past the DWARF EBlendMode's last enumerator, and it
+    // saves the interrupted mode in its own word (0x500), not in meBlendModePaused (0x4FC).
     const EBlendMode KE_BLENDMODE_TOOL_BLOCKING = static_cast<EBlendMode>(3);
 
-    if (meBlendMode >= KE_BLENDMODE_TOOL_BLOCKING)
+    if (meBlendMode < KE_BLENDMODE_TOOL_BLOCKING)
+    {
+        if (lbPause)
+        {
+            meBlendModeBeforeTool    = meBlendMode;
+            meBlendMode              = KE_BLENDMODE_TOOL_BLOCKING;
+            miToolUpdateFrameCounter = 0;
+        }
+        return false;
+    }
+    else
     {
         if (!lbPause)
         {
             CGS_ASSERT_AT(meBlendMode == KE_BLENDMODE_TOOL_BLOCKING, "Tyring to unpause a blocking op", CGS_ARTIST_FILE, 675);
-            meBlendMode = meBlendModePaused;
+            meBlendMode = meBlendModeBeforeTool;
         }
         return true;
     }
-
-    if (lbPause)
-    {
-        meBlendModePaused        = meBlendMode;
-        meBlendMode              = KE_BLENDMODE_TOOL_BLOCKING;
-        miToolUpdateFrameCounter = 0;
-    }
-    return false;
 }
 
 // @ 0x827B0E50. Commit the pending season swap once the stream-in has finished.
@@ -221,7 +226,7 @@ void EnvironmentManager::PerformBlend(BlendFrame& lrBlendFrame)
 // re-parse the light-setup text file into a fresh keyframe and stamp four copies of it
 // into the manager's tool-keyframe slots; then point the blend frame at those four slots
 // with an equal 0.25 weight each. Returns whether the file was re-read this frame.
-bool EnvironmentManager::SetupUpdateFromToolBlend(BlendFrame& lrBlendFrame)
+bool EnvironmentManager::SetupUpdateFromToolBlend(BlendFrame& lrBlendFrame, BrnWorldIO::UpdateOutputBuffer* lpOutput)
 {
     const bool lbReloaded = (miToolUpdateFrameCounter == 0);
     miToolUpdateFrameCounter = (miToolUpdateFrameCounter + 1u) % 30u;
@@ -308,77 +313,6 @@ namespace BrnWorld
 namespace EnvironmentSettings
 {
 
-namespace
-{
-    // flt_82001C98 (0x3F800000) -- the numerator of the ScattCoeffs reciprocal. The console does a
-    // real `lfs`/`fdivs`, not a vrefp estimate, so this is an exact 1.0f divide.
-    const f32 KF_SCATT_RANGE_NUMERATOR = 1.0f;
-
-    // flt_820CD130 (0x3903126F) -- exactly the float nearest 1/8000. Converts a cloud layer's world
-    // -space scale into the shader's UV scale.
-    const f32 KF_CLOUD_SCALE_TO_UV = 0.000125000006f;
-
-    // The X360 builds every 16-byte constant by writing lanes into a stack quad and storing it with
-    // one stvx128. These helpers are that quad-build spelled out; they are templates only because
-    // rw::math::vpu::Vector2 / Vector3 / Vector4 are distinct types with the same four lanes.
-    inline __vector4 LoadQuad(const f32 lafLanes[4])
-    {
-        __vector4 lValue;
-        memcpy(&lValue, lafLanes, sizeof(lValue));
-        return lValue;
-    }
-
-    inline __vector4 SplatQuad(f32 lfValue)
-    {
-        CGS_ALIGN(16) const f32 lafLanes[4] = { lfValue, lfValue, lfValue, lfValue };
-        return LoadQuad(lafLanes);
-    }
-
-    template <typename T>
-    inline void SetQuad(T& lrOut, f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
-    {
-        CGS_ALIGN(16) const f32 lafLanes[4] = { lfX, lfY, lfZ, lfW };
-        lrOut.mV = LoadQuad(lafLanes);
-    }
-
-    template <typename T>
-    inline void CopyQuad(T& lrOut, const f32 lafLanes[4])
-    {
-        lrOut.mV = LoadQuad(lafLanes);
-    }
-
-    inline void StoreQuad(f32 lafLanes[4], const Vector3& lrValue)
-    {
-        memcpy(lafLanes, &lrValue.mV, sizeof(lrValue.mV));
-    }
-
-    inline Vector3 MakeScaledVector3(const f32 lafLanes[4], f32 lfScale)
-    {
-        return Vector3(__vmulfp(LoadQuad(lafLanes), SplatQuad(lfScale)));
-    }
-
-    template <typename T>
-    inline void ScaleQuad(T& lrValue, f32 lfScale)
-    {
-        lrValue.mV = __vmulfp(lrValue.mV, SplatQuad(lfScale));
-    }
-
-    template <typename T>
-    inline void ScaleQuadRGB(T& lrValue, f32 lfScale)
-    {
-        CGS_ALIGN(16) const f32 lafScale[4] = { lfScale, lfScale, lfScale, 1.0f };
-        lrValue.mV = __vmulfp(lrValue.mV, LoadQuad(lafScale));
-    }
-
-    inline void ScaleMatrixRows(Matrix44& lrMatrix, f32 lfScale)
-    {
-        ScaleQuad(lrMatrix.xAxis, lfScale);
-        ScaleQuad(lrMatrix.yAxis, lfScale);
-        ScaleQuad(lrMatrix.zAxis, lfScale);
-        ScaleQuad(lrMatrix.wAxis, lfScale);
-    }
-}
-
 // =============================================================================================
 // @ 0x827D0098  BrnWorld::EnvironmentSettings::EnvironmentManager::GenerateShaderConstants
 //
@@ -464,74 +398,32 @@ void EnvironmentManager::GenerateShaderConstants(
         Vector3&  lOutputAverageIrradianceColour,
         Vector3&  lOutputUnbiasedKeyLightDirection)
 {
-    // ---- the SKY half of the scattering block ------------------------------------------------
-    // Each of these is four `lfs` into one stack quad + one `stvx128`: the .w lane carries the
-    // matching exponent / darkening scalar, which is what the "...ColourPow" / "...ColourDrk"
-    // halves of the names refer to.
-    SetQuad(lOutputSkyTopColourDrk,
-            mScattering.mv3SkyTopColour[0], mScattering.mv3SkyTopColour[1],
-            mScattering.mv3SkyTopColour[2], mScattering.mfSkyDrk);
-    SetQuad(lOutputSkyHorColourPow,
-            mScattering.mv3SkyHorColour[0], mScattering.mv3SkyHorColour[1],
-            mScattering.mv3SkyHorColour[2], mScattering.mfSkyHorPow);
-    SetQuad(lOutputSkySunColourPow,
-            mScattering.mv3SkySunColour[0], mScattering.mv3SkySunColour[1],
-            mScattering.mv3SkySunColour[2], mScattering.mfSkySunPow);
-    // 0x827D0184 `stw r30, 0(r11)` writes the fourth lane of this one as 0.
-    SetQuad(lOutputSkyHorBleedSclPow,
-            mScattering.mfSkyHorBleedScl, mScattering.mfSkyHorBleedPow,
-            mScattering.mfSkySunBleedPow, 0.0f);
+    lOutputSkyTopColourDrk = Vector4(mScattering.mv3SkyTopColour.X(), mScattering.mv3SkyTopColour.Y(), mScattering.mv3SkyTopColour.Z(), mScattering.mfSkyDrk);
+    lOutputSkyHorColourPow = Vector4(mScattering.mv3SkyHorColour.X(), mScattering.mv3SkyHorColour.Y(), mScattering.mv3SkyHorColour.Z(), mScattering.mfSkyHorPow);
+    lOutputSkySunColourPow = Vector4(mScattering.mv3SkySunColour.X(), mScattering.mv3SkySunColour.Y(), mScattering.mv3SkySunColour.Z(), mScattering.mfSkySunPow);
+    lOutputSkyHorBleedSclPow = Vector3(mScattering.mfSkyHorBleedScl, mScattering.mfSkyHorBleedPow, mScattering.mfSkySunBleedPow);
 
-    // ---- debug/tool override: drive the scattering colours from the sky colours ---------------
-    // 0x827D0194. FALSE at Construct, and only the environment DebugComponent / the light-setup
-    // tool flip it, so this arm is off in the shipped flow -- but it is real console code and it
-    // WRITES THROUGH to mScattering (three `stvx128 v, r31, 0x590 / 0x5A0 / 0x5B0` plus six `stfs`),
-    // so the members read below see the copy. The vector copies move all four lanes.
     if (mbSetScattColsFromSky)
     {
-        for (u32 luLane = 0u; luLane < 4u; ++luLane)
-        {
-            mScattering.mv3ScattTopColour[luLane] = mScattering.mv3SkyTopColour[luLane];
-            mScattering.mv3ScattHorColour[luLane] = mScattering.mv3SkyHorColour[luLane];
-            mScattering.mv3ScattSunColour[luLane] = mScattering.mv3SkySunColour[luLane];
-        }
+        mScattering.mv3ScattTopColour  = mScattering.mv3SkyTopColour;
         mScattering.mfScattDrk         = mScattering.mfSkyDrk;
+        mScattering.mv3ScattHorColour  = mScattering.mv3SkyHorColour;
         mScattering.mfScattHorPow      = mScattering.mfSkyHorPow;
+        mScattering.mv3ScattSunColour  = mScattering.mv3SkySunColour;
         mScattering.mfScattSunPow      = mScattering.mfSkySunPow;
         mScattering.mfScattHorBleedScl = mScattering.mfSkyHorBleedScl;
         mScattering.mfScattHorBleedPow = mScattering.mfSkyHorBleedPow;
         mScattering.mfScattSunBleedPow = mScattering.mfSkySunBleedPow;
     }
 
-    // ---- the SCATTERING (fog / aerial perspective) half ---------------------------------------
-    SetQuad(lOutputScattTopColourDrk,
-            mScattering.mv3ScattTopColour[0], mScattering.mv3ScattTopColour[1],
-            mScattering.mv3ScattTopColour[2], mScattering.mfScattDrk);
-    SetQuad(lOutputScattHorColourPow,
-            mScattering.mv3ScattHorColour[0], mScattering.mv3ScattHorColour[1],
-            mScattering.mv3ScattHorColour[2], mScattering.mfScattHorPow);
-    SetQuad(lOutputScattSunColourPow,
-            mScattering.mv3ScattSunColour[0], mScattering.mv3ScattSunColour[1],
-            mScattering.mv3ScattSunColour[2], mScattering.mfScattSunPow);
-    SetQuad(lOutputScattHorBleedSclPow,
-            mScattering.mfScattHorBleedScl, mScattering.mfScattHorBleedPow,
-            mScattering.mfScattSunBleedPow, 0.0f);
+    lOutputScattTopColourDrk = Vector4(mScattering.mv3ScattTopColour.X(), mScattering.mv3ScattTopColour.Y(), mScattering.mv3ScattTopColour.Z(), mScattering.mfScattDrk);
+    lOutputScattHorColourPow = Vector4(mScattering.mv3ScattHorColour.X(), mScattering.mv3ScattHorColour.Y(), mScattering.mv3ScattHorColour.Z(), mScattering.mfScattHorPow);
+    lOutputScattSunColourPow = Vector4(mScattering.mv3ScattSunColour.X(), mScattering.mv3ScattSunColour.Y(), mScattering.mv3ScattSunColour.Z(), mScattering.mfScattSunPow);
+    lOutputScattHorBleedSclPow = Vector3(mScattering.mfScattHorBleedScl, mScattering.mfScattHorBleedPow, mScattering.mfScattSunBleedPow);
 
-    // 0x827D02A8-0x827D02E8. The shader evaluates
-    //     CalculateScattering = pow(saturate(d*x - y), z) * w
-    // so .x = 1/(far - near), .y = near/(far - near), .z = ScattPow, .w = ScattCap.
-    const f32 lfInverseScattRange =
-        KF_SCATT_RANGE_NUMERATOR / (mScattering.mafScattDist[1] - mScattering.mafScattDist[0]);
-    SetQuad(lOutputScattCoeffs,
-            lfInverseScattRange,
-            mScattering.mafScattDist[0] * lfInverseScattRange,
-            mScattering.mfScattPow,
-            mScattering.mfScattCap);
+    const f32 lfInverseScattRange = 1.0f / (mScattering.mafScattDist[1] - mScattering.mafScattDist[0]);
+    lOutputScattCoeffs = Vector4(lfInverseScattRange, mScattering.mafScattDist[0] * lfInverseScattRange, mScattering.mfScattPow, mScattering.mfScattCap);
 
-    // ---- the key light (sun) direction --------------------------------------------------------
-    // 0x827D02EC. Same shape as CalcKeyLightDirection @0x827B0638, except that this one publishes
-    // BOTH the clamped direction (what the world is lit by) and the UNBIASED one (the raw time of
-    // day; the caller stores it at BrnShaderConstantsFrame+0x300).
     if (mbOverrideKeyLightDirection)
     {
         lOutputKeyLightDirection         = mOverrideKeyLightDirection;
@@ -539,174 +431,83 @@ void EnvironmentManager::GenerateShaderConstants(
     }
     else
     {
-        // fsel pair @0x827D0350 / 0x827D0358: min against the upper bound, then max against the
-        // lower bound -- clamp into the sun-elevation window (09:00..16:00 by default), so the
-        // published sun never sits low enough to light the world from the side.
-        f32 lfClampedTimeOfDay = mfTimeOfDay;
-        if (lfClampedTimeOfDay > mfSunElevTodUBound)
-        {
-            lfClampedTimeOfDay = mfSunElevTodUBound;
-        }
-        if (lfClampedTimeOfDay < mfSunElevTodLBound)
-        {
-            lfClampedTimeOfDay = mfSunElevTodLBound;
-        }
+        // ARTIST 0x827D0318..0x827D0388: the upper bound first, then the lower bound, as CalcKeyLightDirection.
+        const f32 lfClampedSunAngleRad =
+            (rw::math::fpu::Max(rw::math::fpu::Min(mfSunElevTodUBound, mfTimeOfDay), mfSunElevTodLBound)
+                - 23400.0f /* 0x820CAA7C */) * 0.000072722054f /* 0x820CAA78 */;
 
-        // The RAW call goes first in the asm (its result is stored to the sp+0xE4 out-param before
-        // the second call is set up). The two calls are independent; the order is kept anyway.
         lOutputUnbiasedKeyLightDirection =
-            ComputeKeyLightDirection((mfTimeOfDay - 23400.0f /* 0x820CAA7C */)
-                                         * 0.000072722054f /* 0x820CAA78 */,
+            ComputeKeyLightDirection((mfTimeOfDay - 23400.0f /* 0x820CAA7C */) * 0.000072722054f /* 0x820CAA78 */,
                                      mfSunRigRotation, mfSunTiltAtHorizon, mfSunTiltAtMidday);
         lOutputKeyLightDirection =
-            ComputeKeyLightDirection((lfClampedTimeOfDay - 23400.0f /* 0x820CAA7C */)
-                                         * 0.000072722054f /* 0x820CAA78 */,
+            ComputeKeyLightDirection(lfClampedSunAngleRad,
                                      mfSunRigRotation, mfSunTiltAtHorizon, mfSunTiltAtMidday);
     }
 
-    // ---- lighting + clouds: straight 16-byte copies out of the blended sub-blocks --------------
-    // (`lvx128 v0, r31, <offset>` / `stvx128 v0, r0, <out>` -- ALL FOUR lanes, which matters
-    // because the white-level pass below multiplies all four of them.)
-    CopyQuad(lOutputKeyLightColour,         mLighting.mv3KeyLightColour);
-    CopyQuad(lOutputKeyLightSpecularColour, mLighting.mv3SpecularColour);
-    CopyQuad(lOutputCloud0LiteColour,       reinterpret_cast<const f32*>(&mClouds.mav3LayerLiteColour[0]));
-    CopyQuad(lOutputCloud1LiteColour,       reinterpret_cast<const f32*>(&mClouds.mav3LayerLiteColour[1]));
-    CopyQuad(lOutputCloud0DarkColour,       reinterpret_cast<const f32*>(&mClouds.mav3LayerDarkColour[0]));
-    CopyQuad(lOutputCloud1DarkColour,       reinterpret_cast<const f32*>(&mClouds.mav3LayerDarkColour[1]));
+    lOutputKeyLightColour         = mLighting.mv3KeyLightColour;
+    lOutputKeyLightSpecularColour = mLighting.mv3SpecularColour;
 
-    // The three per-layer scalar pairs; `std r30, 0(rX)` zeroes the upper half of each quad.
-    SetQuad(lOutputCloudOpacity,
-            mClouds.mafLayerOpacity[0],    mClouds.mafLayerOpacity[1],    0.0f, 0.0f);
-    SetQuad(lOutputCloudDensity,
-            mClouds.mafLayerDensity[0],    mClouds.mafLayerDensity[1],    0.0f, 0.0f);
-    SetQuad(lOutputCloudFeathering,
-            mClouds.mafLayerFeathering[0], mClouds.mafLayerFeathering[1], 0.0f, 0.0f);
+    lOutputCloud0LiteColour = mClouds.mav3LayerLiteColour[0];
+    lOutputCloud1LiteColour = mClouds.mav3LayerLiteColour[1];
+    lOutputCloud0DarkColour = mClouds.mav3LayerDarkColour[0];
+    lOutputCloud1DarkColour = mClouds.mav3LayerDarkColour[1];
+    lOutputCloudOpacity     = Vector2(mClouds.mafLayerOpacity[0], mClouds.mafLayerOpacity[1]);
+    lOutputCloudDensity     = Vector2(mClouds.mafLayerDensity[0], mClouds.mafLayerDensity[1]);
+    lOutputCloudFeathering  = Vector2(mClouds.mafLayerFeathering[0], mClouds.mafLayerFeathering[1]);
 
-    // 0x827D046C-0x827D04C8. THE ONE REAL SHUFFLE IN THIS FUNCTION, decoded from the two permute
-    // masks in .data (DATA_DUMP.md; vperm takes byte i from (vA||vB)[mask[i] & 0x1F]):
-    //     unk_82CDA400 = 08090A0B 1C1D1E1F 00010203 00010203
-    //     unk_82CDA3C0 = 00010203 00010203 00010203 14151617
-    //   v12 = splat(mCloud0Disp.x)                        (vspltw .., 0)
-    //   v13 = splat(mCloud0Disp.y)                        (vspltw .., 1)
-    //   vperm v13, v12, v13, unk_82CDA3C0     -> (x, x, x, y)
-    //   v0  = splat(mafLayerScale[0] * 1/8000)            (lvlx + vspltw .., 0)
-    //   vperm v0,  v0,  v0,  unk_82CDA400     -> (s, s, s, s)     [a no-op on a splat]
-    //   vsldoi v0, v13, v0, 8                 -> (v13.w2, v13.w3, v0.w0, v0.w1) == (x, y, s, s)
-    // so .xy is the accumulated cloud-layer-0 UV OFFSET and .zw its SCALE -- exactly what the name
-    // says. (The same vsldoi-8 idiom re-appears at 0x827D0738 over the white level; decoding it
-    // there yields (w, w, w, 1), which is the only shape that leaves the ".w is a power, do not
-    // scale it" constants intact -- an independent check that this mask decode is right.)
-    const f32 lfCloud0Scale = mClouds.mafLayerScale[0] * KF_CLOUD_SCALE_TO_UV;
-    SetQuad(lOutputCloud0ScaleAndOffset,
-            mCloud0Disp.mV.x, mCloud0Disp.mV.y, lfCloud0Scale, lfCloud0Scale);
+    const VecFloat lfCloud0Scale(mClouds.mafLayerScale[0] * 0.000125000006f);   // 0x820CD130
+    lOutputCloud0ScaleAndOffset.Set(VecFloat(mCloud0Disp.X()), VecFloat(mCloud0Disp.Y()), lfCloud0Scale, lfCloud0Scale);
 
-    // ---- the irradiance rig -------------------------------------------------------------------
-    // 0x827D04CC. Also FALSE at Construct (only the debug component flips it), so it is off in the
-    // shipped flow; reconstructed because it is real console code. It OVERWRITES the six fill
-    // colours in mLighting that the ComputeIrradiance block below then reads.
-    //
-    // ARGUMENT ORDER IS FROM THE ASM, NOT FROM MEMORY ORDER: r3..r8 are loaded at 0x827D0500 /
-    // 0x827D04F8 / 0x827D04F0 / 0x827D04E8 / 0x827D04E0 / 0x827D04D8 with this+0x610, +0x620,
-    // +0x640, +0x630, +0x650, +0x660 -- note r5 = 0x640 (LEFT fill) and r6 = 0x630 (RIGHT fill),
-    // i.e. the third and fourth references are swapped relative to the LightingData member order.
-    //
-    // [FLAG type-bridge] LightingData still stores its colours as `f32[4]`, so the six `Vector3&`
-    // out-references the DWARF declares cannot be formed without a reinterpret cast. The six locals
-    // below are seeded from the members and written back, which is identical to passing the members
-    // directly (nothing else can observe them across the call). RETIRE when LightingData's members
-    // are retyped to Vector3 -- see the CROSS-GROUP note in this group's report; the retype also
-    // has to move the three keyframe/manager tail pads, so it is deliberately not done here.
     if (mbSetIrradianceFromSky)
     {
-        Vector3 lKeyFillColour;     CopyQuad(lKeyFillColour,    mLighting.mv3KeyFillColour);
-        Vector3 lShadowFillColour;  CopyQuad(lShadowFillColour, mLighting.mv3ShadowFillColour);
-        Vector3 lLeftFillColour;    CopyQuad(lLeftFillColour,   mLighting.mv3LeftFillColour);
-        Vector3 lRightFillColour;   CopyQuad(lRightFillColour,  mLighting.mv3RightFillColour);
-        Vector3 lUpFillColour;      CopyQuad(lUpFillColour,     mLighting.mv3UpFillColour);
-        Vector3 lDownFillColour;    CopyQuad(lDownFillColour,   mLighting.mv3DownFillColour);
-
-        ComputeIrradianceRigFromSky(lKeyFillColour, lShadowFillColour,
-                                    lLeftFillColour, lRightFillColour,
-                                    lUpFillColour, lDownFillColour,
-                                    lOutputSkyTopColourDrk,      // v1
-                                    lOutputSkyHorColourPow,      // v2
-                                    lOutputSkySunColourPow,      // v3
-                                    lOutputSkyHorBleedSclPow,    // v4
-                                    lOutputKeyLightDirection);   // v5
-
-        StoreQuad(mLighting.mv3KeyFillColour,    lKeyFillColour);
-        StoreQuad(mLighting.mv3ShadowFillColour, lShadowFillColour);
-        StoreQuad(mLighting.mv3LeftFillColour,   lLeftFillColour);
-        StoreQuad(mLighting.mv3RightFillColour,  lRightFillColour);
-        StoreQuad(mLighting.mv3UpFillColour,     lUpFillColour);
-        StoreQuad(mLighting.mv3DownFillColour,   lDownFillColour);
+        ComputeIrradianceRigFromSky(mLighting.mv3KeyFillColour, mLighting.mv3ShadowFillColour,
+                                    mLighting.mv3LeftFillColour, mLighting.mv3RightFillColour,
+                                    mLighting.mv3UpFillColour, mLighting.mv3DownFillColour,
+                                    lOutputSkyTopColourDrk, lOutputSkyHorColourPow, lOutputSkySunColourPow,
+                                    lOutputSkyHorBleedSclPow, lOutputKeyLightDirection);
     }
 
-    // 0x827D0508-0x827D0620. The six fill colours, each scaled by the ambient scale (the console
-    // splats mfAmbientIrradianceScale into six separate stack quads and issues six vmulfp128s),
-    // plus the key light direction. Vector-register order v1..v7 = direction, key, shadow, right,
-    // left, up, down -- MEMORY order this time (v4 = 0x630 right, v5 = 0x640 left), the opposite of
-    // the ComputeIrradianceRigFromSky call above.
-    const f32 lfAmbientIrradianceScale = mLighting.mfAmbientIrradianceScale;
-    mGlobalIrradianceManager.ComputeIrradiance(
-            lOutputKeyLightDirection,
-            MakeScaledVector3(mLighting.mv3KeyFillColour,    lfAmbientIrradianceScale),
-            MakeScaledVector3(mLighting.mv3ShadowFillColour, lfAmbientIrradianceScale),
-            MakeScaledVector3(mLighting.mv3RightFillColour,  lfAmbientIrradianceScale),
-            MakeScaledVector3(mLighting.mv3LeftFillColour,   lfAmbientIrradianceScale),
-            MakeScaledVector3(mLighting.mv3UpFillColour,     lfAmbientIrradianceScale),
-            MakeScaledVector3(mLighting.mv3DownFillColour,   lfAmbientIrradianceScale));
-
-    // 0x827D0624-0x827D06C4. Three calls, colour channel 0/1/2, each into a 64-byte stack matrix
-    // that is then copied out four rows at a time. The console alternates between two stack buffers
-    // (var_120 for R and B, var_E0 for G) -- pure temporary reuse, no aliasing.
+    mGlobalIrradianceManager.ComputeIrradiance(lOutputKeyLightDirection,
+                                               mLighting.mv3KeyFillColour * mLighting.mfAmbientIrradianceScale,
+                                               mLighting.mv3ShadowFillColour * mLighting.mfAmbientIrradianceScale,
+                                               mLighting.mv3RightFillColour * mLighting.mfAmbientIrradianceScale,
+                                               mLighting.mv3LeftFillColour * mLighting.mfAmbientIrradianceScale,
+                                               mLighting.mv3UpFillColour * mLighting.mfAmbientIrradianceScale,
+                                               mLighting.mv3DownFillColour * mLighting.mfAmbientIrradianceScale);
     lOutputIrradianceMatrixR = mGlobalIrradianceManager.GetIrradianceMatrix(0u);
     lOutputIrradianceMatrixG = mGlobalIrradianceManager.GetIrradianceMatrix(1u);
     lOutputIrradianceMatrixB = mGlobalIrradianceManager.GetIrradianceMatrix(2u);
-
-    // 0x827D070C. `lvx128 v0, r31, 0x7C0` == mGlobalIrradianceManager + 0xC0 == its average colour
-    // (DWARF BrnGlobalIrradianceManager.h:91 mAverageIrradianceColour, accessor at :60).
     lOutputAverageIrradianceColour = mGlobalIrradianceManager.GetAverageIrradianceColour();
 
-    // ---- the white-level pass -----------------------------------------------------------------
-    // 0x827D0718-0x827D088C. TWO different broadcasts of mfWhiteLevel, and which constant gets which
-    // is load-bearing:
-    //   (w, w, w, 1)  for the six sky/scattering Vector4s, so the exponent / darkening scalar in .w
-    //                 survives untouched;
-    //   (w, w, w, w)  for everything that is a pure colour -- key light, specular, the four cloud
-    //                 colours, all twelve irradiance-matrix rows and the average irradiance colour.
-    // The two BleedSclPow vectors, ScattCoeffs, the three cloud scalar pairs, the cloud scale/offset
-    // and BOTH key-light directions are deliberately NOT scaled.
-    const f32 lfWhiteLevel = mfWhiteLevel;
+    // The white level scales the colours and leaves the packed fourth lane alone.
+    const VecFloat lfWhiteLevel(mfWhiteLevel);
+    Vector4        lWhiteLevelRGB;
+    lWhiteLevelRGB.Set(lfWhiteLevel, lfWhiteLevel, lfWhiteLevel, rw::math::vpu::GetVecFloat_One());
 
-    ScaleQuadRGB(lOutputSkyTopColourDrk,   lfWhiteLevel);
-    ScaleQuadRGB(lOutputSkyHorColourPow,   lfWhiteLevel);
-    ScaleQuadRGB(lOutputSkySunColourPow,   lfWhiteLevel);
-    ScaleQuadRGB(lOutputScattTopColourDrk, lfWhiteLevel);
-    ScaleQuadRGB(lOutputScattHorColourPow, lfWhiteLevel);
-    ScaleQuadRGB(lOutputScattSunColourPow, lfWhiteLevel);
+    lOutputSkyTopColourDrk   = lOutputSkyTopColourDrk * lWhiteLevelRGB;
+    lOutputSkyHorColourPow   = lOutputSkyHorColourPow * lWhiteLevelRGB;
+    lOutputSkySunColourPow   = lOutputSkySunColourPow * lWhiteLevelRGB;
+    lOutputScattTopColourDrk = lOutputScattTopColourDrk * lWhiteLevelRGB;
+    lOutputScattHorColourPow = lOutputScattHorColourPow * lWhiteLevelRGB;
+    lOutputScattSunColourPow = lOutputScattSunColourPow * lWhiteLevelRGB;
 
-    ScaleQuad(lOutputKeyLightColour,         lfWhiteLevel);
-    ScaleQuad(lOutputKeyLightSpecularColour, lfWhiteLevel);
-    ScaleQuad(lOutputCloud0LiteColour,       lfWhiteLevel);
-    ScaleQuad(lOutputCloud1LiteColour,       lfWhiteLevel);
-    ScaleQuad(lOutputCloud0DarkColour,       lfWhiteLevel);
-    ScaleQuad(lOutputCloud1DarkColour,       lfWhiteLevel);
+    lOutputKeyLightColour         = lOutputKeyLightColour * lfWhiteLevel;
+    lOutputKeyLightSpecularColour = lOutputKeyLightSpecularColour * lfWhiteLevel;
+    lOutputCloud0LiteColour       = lOutputCloud0LiteColour * lfWhiteLevel;
+    lOutputCloud1LiteColour       = lOutputCloud1LiteColour * lfWhiteLevel;
+    lOutputCloud0DarkColour       = lOutputCloud0DarkColour * lfWhiteLevel;
+    lOutputCloud1DarkColour       = lOutputCloud1DarkColour * lfWhiteLevel;
 
-    ScaleMatrixRows(lOutputIrradianceMatrixR, lfWhiteLevel);
-    ScaleMatrixRows(lOutputIrradianceMatrixG, lfWhiteLevel);
-    ScaleMatrixRows(lOutputIrradianceMatrixB, lfWhiteLevel);
+    lOutputIrradianceMatrixR = Matrix44(lfWhiteLevel * lOutputIrradianceMatrixR.xAxis, lfWhiteLevel * lOutputIrradianceMatrixR.yAxis,
+                                        lfWhiteLevel * lOutputIrradianceMatrixR.zAxis, lfWhiteLevel * lOutputIrradianceMatrixR.wAxis);
+    lOutputIrradianceMatrixG = Matrix44(lfWhiteLevel * lOutputIrradianceMatrixG.xAxis, lfWhiteLevel * lOutputIrradianceMatrixG.yAxis,
+                                        lfWhiteLevel * lOutputIrradianceMatrixG.zAxis, lfWhiteLevel * lOutputIrradianceMatrixG.wAxis);
+    lOutputIrradianceMatrixB = Matrix44(lfWhiteLevel * lOutputIrradianceMatrixB.xAxis, lfWhiteLevel * lOutputIrradianceMatrixB.yAxis,
+                                        lfWhiteLevel * lOutputIrradianceMatrixB.zAxis, lfWhiteLevel * lOutputIrradianceMatrixB.wAxis);
+    lOutputAverageIrradianceColour = lOutputAverageIrradianceColour * lfWhiteLevel;
 
-    ScaleQuad(lOutputAverageIrradianceColour, lfWhiteLevel);
+    lOutputKeyLightSpecularColour = lOutputKeyLightSpecularColour * gfSpecularScale;
 
-    // 0x827D0870-0x827D08B4. One more multiply, on the specular colour only, by the file-scope
-    // tweakable gfSpecularScale (X360 0x82F307E8; 1.0f in the shipped image). The console builds the
-    // splat through a stack quad whose upper three lanes are zeroed and then `vspltw ..,0`, so it is
-    // a full four-lane multiply by the scalar.
-    ScaleQuad(lOutputKeyLightSpecularColour, gfSpecularScale);
-
-    // 0x827D08B8. Published last and unscaled: the caller needs it to build HDRConstants
-    // (w, 1/w, 0, 0) and to put the white level in .w of the fog colour constant.
     lfOutputWhiteLevel = mfWhiteLevel;
 }
 
@@ -786,60 +587,61 @@ void EnvironmentManager::Construct()
     mfSunTiltAtMidday        = KF_SUN_TILT_AT_MIDDAY;
     meSetupSeasonsBlendStage = E_SETUPSEASONSBLEND_DONE;
 
-    // BlendFrame::Construct, inlined as a 4-iteration loop.
-    for (int liIndex = 0; liIndex < 4; ++liIndex)
-    {
-        mBlendFrame.mapKeyframes[liIndex] = 0;
-        mBlendFrame.mafWeights[liIndex]   = 0.0f;
-    }
+    mBlendFrame.Construct();
 
     mScattering.Construct();
     mLighting.Construct();
     mClouds.Construct();
 
-    mfCloudDistanceCurve   = 1.0f;
     mbSetScattColsFromSky  = false;
     mbSetIrradianceFromSky = false;
 
-    mbUseDefaultEffects     = false;
+    mfTimeOfDayLowerBound = 28800.0f;   // 0x820CC768 (08:00)
+    mfTimeOfDayUpperBound = 61200.0f;   // 0x820CAB98 (17:00)
+    mfSunElevTodLBound    = 32400.0f;   // 0x8201C214 (09:00)
+    mfSunElevTodUBound    = 57600.0f;   // 0x820CC764 (16:00)
+
+    mbUseDefaultEffects         = false;
+    mbJunkyardLightingSetup     = false;
+    mbOverrideKeyLightDirection = false;
+
+    mfCloudDistanceCurve = 1.0f;
+
     mbOverrideSeason        = false;
     miOverrideCurrentSeason = 1;
     miOverrideNextSeason    = 1;
     miOverrideKeyframe      = 1;
 
-    mfTimeOfDayUpperBound = KF_DEF_TIME_OF_DAY_UPPER_BOUND;
-    mfTimeOfDayLowerBound = KF_DEF_TIME_OF_DAY_LOWER_BOUND;
-    mfSunElevTodLBound    = KF_SUN_ELEV_TOD_LOWER_BOUND;
-    mfSunElevTodUBound    = KF_SUN_ELEV_TOD_UPPER_BOUND;
+    mfWhiteLevel = KF_DEF_WHITE_LEVEL;
 
-    mbJunkyardLightingSetup     = false;
-    mbOverrideKeyLightDirection = false;
-    mfWhiteLevel                = KF_DEF_WHITE_LEVEL;
+    mCloud0Disp = Vector2(0.0f, 0.0f);
 
-    mCloud0Disp.mV.x = 0.0f;
-    mCloud0Disp.mV.y = 0.0f;
-    mCloud0Disp.mV.z = 0.0f;
-    mCloud0Disp.mV.w = 0.0f;
+    // ARTIST @0x827CA7B0..0x827CA960; register the actual engine values.
+    {
+        CgsDev::DebugInterface lDebugInterface;
+        lDebugInterface.RegisterVariable(&mbOverrideSeason, "Environment", "Override season");
+        lDebugInterface.RegisterVariable(&miOverrideNextSeason, "Environment", "Season to use");
+        lDebugInterface.RegisterVariable(&miOverrideKeyframe, "Environment", "Keyframe to use");
+        lDebugInterface.SetRange(&miOverrideNextSeason, 1, 99);
+        lDebugInterface.SetRange(&miOverrideKeyframe, 1, 99);
+        lDebugInterface.RegisterVariable(&mfWhiteLevel, "Environment", "HDR white level");
+        lDebugInterface.SetRange(&mfWhiteLevel, 0.025f, 1.0f);
+        lDebugInterface.SetStep(&mfWhiteLevel, 0.025f);
 
-    // ARTIST @0x827CA7DC..0x827CA94C; register the actual engine values.
-    CgsDev::DebugInterface lDebugInterface;
-    lDebugInterface.RegisterVariable(&mbOverrideSeason, "Environment", "Override season");
-    lDebugInterface.RegisterVariable(&miOverrideNextSeason, "Environment", "Season to use");
-    lDebugInterface.RegisterVariable(&miOverrideKeyframe, "Environment", "Keyframe to use");
-    lDebugInterface.SetRange(&miOverrideNextSeason, 1, 99);
-    lDebugInterface.SetRange(&miOverrideKeyframe, 1, 99);
-    lDebugInterface.RegisterVariable(&mfWhiteLevel, "Environment", "HDR white level");
-    lDebugInterface.SetRange(&mfWhiteLevel, 0.025f, 1.0f);
-    lDebugInterface.SetStep(&mfWhiteLevel, 0.025f);
-    lDebugInterface.RegisterVariable(&gfBloomLuminanceScale, "Environment", "Bloom luminance scale");
-    lDebugInterface.RegisterVariable(&gfBloomThresholdScale, "Environment", "Bloom threshold scale");
-    lDebugInterface.RegisterVariable(&gfSpecularScale, "Environment", "Specular scale");
-    lDebugInterface.SetRange(&gfBloomLuminanceScale, 0.0f, 5.0f);
-    lDebugInterface.SetRange(&gfBloomThresholdScale, 0.0f, 5.0f);
-    lDebugInterface.SetRange(&gfSpecularScale, 0.0f, 5.0f);
-    lDebugInterface.SetStep(&gfBloomLuminanceScale, 0.1f);
-    lDebugInterface.SetStep(&gfBloomThresholdScale, 0.1f);
-    lDebugInterface.SetStep(&gfSpecularScale, 0.1f);
+        lDebugInterface.RegisterVariable(&gfBloomLuminanceScale, "Environment", "Bloom luminance scale");
+        lDebugInterface.SetRange(&gfBloomLuminanceScale, 0.0f, 5.0f);
+        lDebugInterface.SetStep(&gfBloomLuminanceScale, 0.1f);
+
+        lDebugInterface.RegisterVariable(&gfBloomThresholdScale, "Environment", "Bloom threshold scale");
+        lDebugInterface.SetRange(&gfBloomThresholdScale, 0.0f, 5.0f);
+        lDebugInterface.SetStep(&gfBloomThresholdScale, 0.1f);
+
+        lDebugInterface.RegisterVariable(&gfSpecularScale, "Environment", "Specular scale");
+        lDebugInterface.SetRange(&gfSpecularScale, 0.0f, 5.0f);
+        lDebugInterface.SetStep(&gfSpecularScale, 0.1f);
+
+        mrTimeStep = 0.0f;   // 0x827CA950
+    }
 }
 
 // @ 0x827B0638. The world-space key-light (sun) direction for this frame.
@@ -868,35 +670,23 @@ Vector3 EnvironmentManager::CalcKeyLightDirection() const
 void EnvironmentManager::EnableJunkyardLightingSetup()
 {
     CGS_ASSERT_AT(!mbJunkyardLightingSetup, "!mbJunkyardLightingSetup", CGS_ARTIST_FILE, 1828);
-
+    mbJunkyardLightingSetup      = true;
     mfTimeBeforeEnteringJunkyard = mfTimeOfDay;
+    mbOverrideKeyLightDirection  = true;
 
-    f32 lfNearestDistance = KF_JUNKYARD_NEAREST_DISTANCE_SENTINEL;
-
-    mbJunkyardLightingSetup     = true;
-    mbOverrideKeyLightDirection = true;
-    mfTimeOfDayUpperBound       = KF_JUNKYARD_TIME_OF_DAY_SECONDS;
+    mfTimeOfDayUpperBound = KF_JUNKYARD_TIME_OF_DAY_SECONDS;
     SetTimeOfDay_Seconds(KF_JUNKYARD_TIME_OF_DAY_SECONDS);
-    mOverrideKeyLightDirection  = K_DEFAULT_JUNKYARD_KEY_LIGHT_DIRECTION;
 
-    for (u32 luIndex = 0; luIndex < muNumJunkyardLightingSetupsLoaded; ++luIndex)
+    mOverrideKeyLightDirection = K_DEFAULT_JUNKYARD_KEY_LIGHT_DIRECTION;
+
+    VecFloat lNearestDistance = 100000.0f /* 0x820080E8 */;
+    for (u32 luI = 0; luI < muNumJunkyardLightingSetupsLoaded; ++luI)
     {
-        const JunkyardLighting& lrSetup = maJunkyardLighting[luIndex];
-
-        // Magnitude(camera - setupPosition). The X360 does vmsum3fp128 + vrsqrtefp with two
-        // Newton-Raphson refinements and a vsel that maps a zero-length difference to 0
-        // rather than NaN; lowered here to the equivalent scalar length.
-        const f32 lfDeltaX = mCurrentCameraPosition.mV.x - lrSetup.mJunkyardPosition.mV.x;
-        const f32 lfDeltaY = mCurrentCameraPosition.mV.y - lrSetup.mJunkyardPosition.mV.y;
-        const f32 lfDeltaZ = mCurrentCameraPosition.mV.z - lrSetup.mJunkyardPosition.mV.z;
-        const f32 lfDistanceSquared =
-            (lfDeltaX * lfDeltaX) + (lfDeltaY * lfDeltaY) + (lfDeltaZ * lfDeltaZ);
-        const f32 lfDistance = (lfDistanceSquared == 0.0f) ? 0.0f : sqrtf(lfDistanceSquared);
-
-        if (lfNearestDistance > lfDistance)
+        VecFloat lDistance = rw::math::vpu::Magnitude(mCurrentCameraPosition - maJunkyardLighting[luI].mJunkyardPosition);
+        if (lDistance < lNearestDistance)
         {
-            lfNearestDistance          = lfDistance;
-            mOverrideKeyLightDirection = lrSetup.mKeyLightDirection;
+            lNearestDistance           = lDistance;
+            mOverrideKeyLightDirection = maJunkyardLighting[luI].mKeyLightDirection;
         }
     }
 }
@@ -909,7 +699,7 @@ void EnvironmentManager::DisableJunkyardLightingSetup()
         "mbJunkyardLightingSetup", CGS_ARTIST_FILE, 1855 /* ARTIST 0x827B1110 */);
 
     SetTimeOfDay_Seconds(mfTimeBeforeEnteringJunkyard);
-    mfTimeOfDayUpperBound       = KF_DEF_TIME_OF_DAY_UPPER_BOUND;
+    mfTimeOfDayUpperBound       = 61200.0f;   // 0x820CAB98 (17:00)
     mbJunkyardLightingSetup     = false;
     mbOverrideKeyLightDirection = false;
 }
@@ -975,43 +765,32 @@ void EnvironmentManager::DisableJunkyardLightingSetup()
 // gGameModule -- which is also what BrnEffects::TintData::Construct() writes -- so the read stays
 // deterministic and the null propagates to a null cube, never to a bogus address.
 // ============================================================================================
-void EnvironmentManager::GenerateEffects(BrnEffectsFrame* lpFrame0, BrnEffectsFrame* lpFrame1,
-                                         BrnEffectsFrame* lpFrame2, BrnEffectsFrame* lpFrame3)
+void EnvironmentManager::GenerateEffects(BrnEffectsFrame* lpEffectsFrameA0, BrnEffectsFrame* lpEffectsFrameA1,
+                                         BrnEffectsFrame* lpEffectsFrameB0, BrnEffectsFrame* lpEffectsFrameB1) const
 {
-    BrnEffectsFrame* const lapFrames[4] = { lpFrame0, lpFrame1, lpFrame2, lpFrame3 };
+    BrnEffectsFrame* lapEffectsFrames[4] = { lpEffectsFrameA0, lpEffectsFrameA1, lpEffectsFrameB0, lpEffectsFrameB1 };
 
-    for (u32 luSlot = 0; luSlot < 4; ++luSlot)
+    for (u32 luFrame = 0; luFrame < 4; ++luFrame)
     {
-        BrnEffectsFrame* const lpFrame    = lapFrames[luSlot];
-        const Keyframe*  const lpKeyframe = mBlendFrame.mapKeyframes[luSlot];
-        const f32              lfWeight   = mBlendFrame.mafWeights[luSlot];
+        const Keyframe*  lpKeyframe     = mBlendFrame.mapKeyframes[luFrame];
+        f32              lfWeight       = mBlendFrame.mafWeights[luFrame];
+        BrnEffectsFrame* lpEffectsFrame = lapEffectsFrames[luFrame];
 
-        BrnEffects::TintData lTintData;
-
-        if (mbUseDefaultEffects || lpKeyframe == 0)
+        if (!mbUseDefaultEffects && lpKeyframe != 0)
         {
-            BrnEffects::BloomData lBloomData;
-            lBloomData.Construct();
-
-            BrnEffects::VignetteData lVignetteData;
-            lVignetteData.Construct();
-
-            lTintData.mpColourCube = mpDefTintData;
-
-            lpFrame->SetBloomData(lBloomData, KF_DEF_EFFECTS_LAYER_WEIGHT);
-            lpFrame->SetVignetteData(lVignetteData, KF_DEF_EFFECTS_LAYER_WEIGHT);
-            lpFrame->SetTintData(lTintData, KF_DEF_EFFECTS_LAYER_TINT_WEIGHT);
+            lpEffectsFrame->SetBloomData(lpKeyframe->mBloom, lfWeight);
+            lpEffectsFrame->SetVignetteData(lpKeyframe->mVignette, lfWeight);
+            lpEffectsFrame->SetTintData(lpKeyframe->mTintData, lfWeight);
         }
         else
         {
-            // The keyframe's +0x80 import slot, widened to the host pointer on read (Ptr32::Get(),
-            // the project's low-4 GB convention -- see BrnEnvironmentKeyframe.h). One word in, one
-            // pointer out; the console's `lwz r11, 0x80(kf)` / `stw r11, 0x110(frame)` verbatim.
-            lTintData.mpColourCube = lpKeyframe->mpColourCube.Get();
-
-            lpFrame->SetBloomData(lpKeyframe->mBloom, lfWeight);
-            lpFrame->SetVignetteData(lpKeyframe->mVignette, lfWeight);
-            lpFrame->SetTintData(lTintData, lfWeight);
+            BrnEffects::BloomData    lBloomData;
+            BrnEffects::VignetteData lVignetteData;
+            lBloomData.Construct();
+            lVignetteData.Construct();
+            lpEffectsFrame->SetBloomData(lBloomData, 0.0f);
+            lpEffectsFrame->SetVignetteData(lVignetteData, 0.0f);
+            lpEffectsFrame->SetTintData(mDefTintData, 0.25f);
         }
     }
 }
@@ -1058,44 +837,29 @@ void EnvironmentManager::GenerateEffects(BrnEffectsFrame* lpFrame0, BrnEffectsFr
 //     world input's sim TimerStatus -- see the BrnWorldModule.cpp edit this group ships.
 // ==============================================================================================
 
-// ---------------------------------------------------------------------------------------------
-// The three helpers the X360 compiler inlined. DWARF BrnEnvironmentManager.h:228/:233/:238 makes
-// them private members of EnvironmentManager; they touch no member state, and declaring them in
-// the header would force it to #include SharedClasses/World/BrnEnvironmentTimeLine.h (group
-// envdata's file), so they are file-local here. Promote them with that include.
-// ---------------------------------------------------------------------------------------------
-namespace
+// BrnEnvironmentManager.cpp:1780
+void EnvironmentManager::FindKeyframes( const Keyframe*& lpKeyframe0, f32& lfWeight0,
+                                        const Keyframe*& lpKeyframe1, f32& lfWeight1,
+                                        const TimeLine::LocationData& lLocation, f32 lfTime )
 {
-    // DWARF :228. Bracket lfTime in the location's ascending keyframe-time array and hand back
-    // the two keyframes and their two weights. X360: inlined at 0x827D36BC-0x827D36FC and
-    // 0x827D3700-0x827D3748 -- FindKeyframeInds on (mpfKeyframeTimes, muKeyframeCnt, lfTime),
-    // then each returned index used to look up mppKeyframes.
-    void FindKeyframes( Keyframe*& lrpKeyframeA, f32& lrfWeightA,
-                        Keyframe*& lrpKeyframeB, f32& lrfWeightB,
-                        const TimeLine::LocationData& lrLocation, f32 lfTime )
-    {
-        u32 luIndexA = 0u;
-        u32 luIndexB = 0u;
+    u32 luKeyframe0, luKeyframe1;
+    FindKeyframeInds( &luKeyframe0, &lfWeight0, &luKeyframe1, &lfWeight1,
+                      lLocation.mpfKeyframeTimes, lLocation.muKeyframeCnt, lfTime );
 
-        FindKeyframeInds( &luIndexA, &lrfWeightA, &luIndexB, &lrfWeightB,
-                          lrLocation.mpfKeyframeTimes, lrLocation.muKeyframeCnt, lfTime );
+    lpKeyframe0 = lLocation.mppKeyframes[ luKeyframe0 ];
+    lpKeyframe1 = lLocation.mppKeyframes[ luKeyframe1 ];
+}
 
-        lrpKeyframeA = lrLocation.mppKeyframes[ luIndexA ];
-        lrpKeyframeB = lrLocation.mppKeyframes[ luIndexB ];
-    }
+// BrnEnvironmentManager.cpp:1804
+void EnvironmentManager::FirstKeyframe( const Keyframe*& lpKeyframe, const TimeLine::LocationData& lLocation )
+{
+    lpKeyframe = lLocation.mppKeyframes[ 0 ];
+}
 
-    // DWARF :233. X360: inlined at 0x827D39D0-0x827D39F8 -- `lwz r8, 8(entry); lwz r8, 0(r8)`.
-    void FirstKeyframe( Keyframe*& lrpKeyframe, const TimeLine::LocationData& lrLocation )
-    {
-        lrpKeyframe = lrLocation.mppKeyframes[ 0 ];
-    }
-
-    // DWARF :238. X360: inlined at 0x827D3910-0x827D3968 -- `slwi r7, cnt, 2; add; lwz r8, -4(r8)`,
-    // i.e. mppKeyframes[muKeyframeCnt - 1].
-    void LastKeyframe( Keyframe*& lrpKeyframe, const TimeLine::LocationData& lrLocation )
-    {
-        lrpKeyframe = lrLocation.mppKeyframes[ lrLocation.muKeyframeCnt - 1u ];
-    }
+// BrnEnvironmentManager.cpp:1820
+void EnvironmentManager::LastKeyframe( const Keyframe*& lpKeyframe, const TimeLine::LocationData& lLocation )
+{
+    lpKeyframe = lLocation.mppKeyframes[ lLocation.muKeyframeCnt - 1 ];
 }
 
 // =============================================================================================
@@ -1141,69 +905,41 @@ namespace
 // it is not wired yet, so the accumulator is currently write-only -- the observable half of this
 // arm is the wind velocity, which the effects module reads. Stated, not worked around.
 // =============================================================================================
-void EnvironmentManager::Update( f32 lfPlayerSpeed, BrnWorldIO::UpdateOutputBuffer* lpOutput,
-                                 Vector3 lCameraPosition )
+void EnvironmentManager::Update( f32 lfPlayerCarSpeed, BrnWorldIO::UpdateOutputBuffer* lpOutput,
+                                 Vector3 lCurrentCameraPosition )
 {
     lpOutput->LockForWrite();
+    mCurrentCameraPosition = lCurrentCameraPosition;
+    BrnEffects::EffectsEnvironmentInterface& lEffectsInterface = *lpOutput->GetEffectsEnvironmentInterface();
 
-    mCurrentCameraPosition = lCameraPosition;
-
-    BrnEffects::EffectsEnvironmentInterface* const lpEffectsEnvironment =
-        lpOutput->GetEffectsEnvironmentInterface();
-
-    if ( meBlendMode == E_BLENDMODE_PAUSED )
+    if ( meBlendMode != E_BLENDMODE_PAUSED )
     {
-        // Paused: the clouds do not move, so the published wind is exactly zero
-        // (flt_82001CC0 stored into all four lanes, 0x827D6374-0x827D6398).
-        Vector2 lWindVelocity;
-        lWindVelocity.mV.x = KF_ZERO;
-        lWindVelocity.mV.y = KF_ZERO;
-        lWindVelocity.mV.z = KF_ZERO;
-        lWindVelocity.mV.w = KF_ZERO;
-        lpEffectsEnvironment->SetWindVelocity( lWindVelocity );
-    }
-    else
-    {
-        const f32 lfAngleRadians = mClouds.GetDirectionAngle() * KF_DEGREES_TO_RADIANS;
-        const f32 lfCosAngle     = std::cos( lfAngleRadians );
-        const f32 lfSinAngle     = std::sin( lfAngleRadians );
+        VecFloat lvfSinDirection;
+        VecFloat lvfCosDirection;
+        rw::math::vpu::SinCos( mClouds.GetDirectionAngle() * KF_DEGREES_TO_RADIANS, lvfSinDirection, lvfCosDirection );
 
-        // The scale chain in the console's multiply order: trig * layer-0 speed, then the
-        // clouds' per-frame delta, then the frame time step.
-        const f32 lfLayerSpeed = mClouds.GetLayerSpeed( 0 );
+        Vector2 lCloud0Delta = Vector2( lvfCosDirection, lvfSinDirection ) * mClouds.GetLayerSpeed( 0 ) * mfCloudDelta * mrTimeStep;
+        mCloud0Disp += lCloud0Delta;
 
-        Vector3 lCloudStep;
-        lCloudStep.mV.x = ( ( lfCosAngle * lfLayerSpeed ) * mfCloudDelta ) * mrTimeStep;
-        lCloudStep.mV.y = ( ( lfSinAngle * lfLayerSpeed ) * mfCloudDelta ) * mrTimeStep;
-        lCloudStep.mV.z = lCloudStep.mV.x;   // the vperm control repeats the COSINE in lanes z and w
-        lCloudStep.mV.w = lCloudStep.mV.x;
-
-        mCloud0Disp.mV.x += lCloudStep.mV.x;
-        mCloud0Disp.mV.y += lCloudStep.mV.y;
-        mCloud0Disp.mV.z += lCloudStep.mV.z;
-        mCloud0Disp.mV.w += lCloudStep.mV.w;
-
-        Vector2 lWindVelocity;
-        lWindVelocity.mV.x = lCloudStep.mV.x / KF_CLOUD_WIND_DIVISOR;
-        lWindVelocity.mV.y = lCloudStep.mV.y / KF_CLOUD_WIND_DIVISOR;
-        lWindVelocity.mV.z = lCloudStep.mV.z / KF_CLOUD_WIND_DIVISOR;
-        lWindVelocity.mV.w = lCloudStep.mV.w / KF_CLOUD_WIND_DIVISOR;
-        lpEffectsEnvironment->SetWindVelocity( lWindVelocity );
+        Vector2 lvCloudVelocity = lCloud0Delta / KF_CLOUD_WIND_DIVISOR;
+        lEffectsInterface.SetWindVelocity( lvCloudVelocity );
 
         if ( mbJunkyardLightingSetup )
         {
             SetTimeOfDay_Seconds( KF_JUNKYARD_TIME_OF_DAY_SECONDS );
         }
     }
+    else
+    {
+        lEffectsInterface.SetWindVelocity( Vector2( 0.0f, 0.0f ) );
+    }
 
     lpOutput->UnlockForWrite();
 
-    const bool lbBlendSetUp = SetupBlend( mBlendFrame, lfPlayerSpeed, lpOutput );
-    if ( lbBlendSetUp )
+    if ( SetupBlend( mBlendFrame, lfPlayerCarSpeed, lpOutput ) )
     {
         PerformBlend( mBlendFrame );
     }
-
 }
 
 // =============================================================================================
@@ -1232,10 +968,10 @@ void EnvironmentManager::Update( f32 lfPlayerSpeed, BrnWorldIO::UpdateOutputBuff
 // round twice (`cmplwi r16,2 / addi r16,r16,1 / blt`, compare BEFORE the increment) and then
 // branches back into the switch anyway (0x827D5268 `b loc_827D504C`). Reproduced exactly.
 // =============================================================================================
-bool EnvironmentManager::SetupBlend( BlendFrame& lrBlendFrame, f32 lfTimeStep,
+bool EnvironmentManager::SetupBlend( BlendFrame& lRes, f32 lfCarSpeed,
                                      BrnWorldIO::UpdateOutputBuffer* lpOutput )
 {
-    u32 luRetries = 0u;
+    u32 luNumIts = 0;
 
     for ( ;; )
     {
@@ -1244,49 +980,42 @@ bool EnvironmentManager::SetupBlend( BlendFrame& lrBlendFrame, f32 lfTimeStep,
         case E_BLENDMODE_TIMEOFDAY:
             if ( mbOverrideSeason )
             {
-                // DEBUG-ONLY ARM: Construct clears mbOverrideSeason and only the debug menu's
-                // "Override season" toggle sets it.
-                const TimeLine* const lpTimeLine =
-                    ResourcePointerAssertThingy( maSeasonPtrs[ miCurrSeason ] );
-                const TimeLine::LocationData& lrLocation =
-                    lpTimeLine->mpLocationDatii[ maiLocations[ miCurrLocation ] ];
+                const TimeLine* lpTimeLine = ResourcePointerAssertThingy( maSeasonPtrs[ miCurrSeason ] );
+                s32 liLocation = maiLocations[ miCurrLocation ];
+                const TimeLine::LocationData& lLocation = lpTimeLine->mpLocationDatii[ liLocation ];
 
-                // The "Keyframe to use" debug variable's menu range is re-set to
-                // [1, keyframe count of the current location] every frame the override is on.
-                // The stack handle holds the debug section until the end of this arm, across
-                // the SetupTimeOfDayBlend call below.
                 CgsDev::DebugInterface lDebugInterface;
-                lDebugInterface.SetRange( &miOverrideKeyframe, 1,
-                                          static_cast<s32>( lrLocation.muKeyframeCnt ) );
+                lDebugInterface.SetRange( &miOverrideKeyframe, 1, static_cast<s32>( lLocation.muKeyframeCnt ) );
 
-                mfTimeOfDay = lrLocation.mpfKeyframeTimes[ miOverrideKeyframe - 1 ];
+                mfTimeOfDay = lLocation.mpfKeyframeTimes[ miOverrideKeyframe - 1 ];
 
-                if ( miOverrideCurrentSeason != miOverrideNextSeason )
+                if ( miOverrideCurrentSeason == miOverrideNextSeason )
                 {
-                    CGS_ASSERT_AT( miOverrideNextSeason > 0, "miOverrideNextSeason > 0" , CGS_ARTIST_FILE, 1420);
-                    CGS_ASSERT_AT( miOverrideNextSeason
-                                    <= static_cast<s32>( mDictionaryPtr.GetMemoryResource()->muSeasonCnt ),
-                                "miOverrideNextSeason <= (int32_t)((const Dictionary*)"
-                                "mDictionaryPtr.GetMemoryResource())->muSeasonCnt" , CGS_ARTIST_FILE, 1421);
+                    if ( SetupTimeOfDayBlend( lRes, lpOutput, lfCarSpeed ) )
+                    {
+                        return true;
+                    }
+                }
+                else
+                {
+                    CGS_ASSERT_AT( miOverrideNextSeason > 0, "miOverrideNextSeason > 0", CGS_ARTIST_FILE, 1420 );
+                    CGS_ASSERT_AT( miOverrideNextSeason <= static_cast<s32>( mDictionaryPtr.GetMemoryResource()->muSeasonCnt ),
+                                   "miOverrideNextSeason <= (int32_t)((const Dictionary*)mDictionaryPtr.GetMemoryResource())->muSeasonCnt",
+                                   CGS_ARTIST_FILE, 1421 );
                     miOverrideCurrentSeason = miOverrideNextSeason;
                 }
-                else if ( SetupTimeOfDayBlend( lrBlendFrame, lpOutput, lfTimeStep ) )
-                {
-                    return true;
-                }
             }
-            else if ( SetupTimeOfDayBlend( lrBlendFrame, lpOutput, lfTimeStep ) )
+            else if ( SetupTimeOfDayBlend( lRes, lpOutput, lfCarSpeed ) )
             {
                 return true;
             }
 
             meSetupSeasonsBlendStage = E_SETUPSEASONSBLEND_START;
             meBlendMode              = E_BLENDMODE_SEASONS;
-            // FALL THROUGH -- the console drops straight into the seasons arm (0x827D51E8)
-            // without re-reading meBlendMode.
+            // fall through
 
         case E_BLENDMODE_SEASONS:
-            if ( SetupSeasonsBlend( lrBlendFrame, lpOutput ) )
+            if ( SetupSeasonsBlend( lRes, lpOutput ) )
             {
                 return true;
             }
@@ -1297,17 +1026,11 @@ bool EnvironmentManager::SetupBlend( BlendFrame& lrBlendFrame, f32 lfTimeStep,
             return false;
 
         case KI_BLENDMODE_TOOL:
-            SetupUpdateFromToolBlend( lrBlendFrame );
+            SetupUpdateFromToolBlend( lRes, lpOutput );
             return true;
-
-        default:
-            break;
         }
 
-        if ( luRetries++ >= 2u )
-        {
-            CGS_FAIL_AT( "Incorrect time keys fed to the environment manager" , CGS_ARTIST_FILE, 1455);
-        }
+        CGS_ASSERT_STREAM_AT( luNumIts++ < 2, "Incorrect time keys fed to the environment manager", CGS_ARTIST_FILE, 1455 );
     }
 }
 
@@ -1342,62 +1065,53 @@ bool EnvironmentManager::SetupBlend( BlendFrame& lrBlendFrame, f32 lfTimeStep,
 // padding, so the index MUST go through the typed array, which is what the line below does.
 // Nothing here reaches a member by offset.
 // =============================================================================================
-bool EnvironmentManager::SetupTimeOfDayBlend( BlendFrame& lrBlendFrame,
+bool EnvironmentManager::SetupTimeOfDayBlend( BlendFrame& lBlendFrame,
                                               BrnWorldIO::UpdateOutputBuffer* lpOutput,
-                                              f32 lfTimeStep )
+                                              f32 lfCarSpeed )
 {
-    // The console passes this and never reads it (see the banner); named to keep the DWARF
-    // signature honest.
-    (void)lfTimeStep;
-
     if ( StreamOut( lpOutput ) )
     {
         StreamIn( lpOutput );
     }
 
-    const f32 lfTimeOfDayDelta   = mfTimeOfDayDelta;
-    const f32 lfAdvancedTimeOfDay = ( lfTimeOfDayDelta * mrTimeStep ) + mfTimeOfDay;
+    mfTimeOfDay += mfTimeOfDayDelta * mrTimeStep;
 
-    mfTimeOfDay = lfAdvancedTimeOfDay;
-
-    if ( lfAdvancedTimeOfDay < mfTimeOfDayLowerBound )
+    if ( mfTimeOfDay < mfTimeOfDayLowerBound )
     {
-        // REFLECT, not wrap: clamp to the bound and reverse the direction of time.
         mfTimeOfDay      = mfTimeOfDayLowerBound;
-        mfTimeOfDayDelta = -lfTimeOfDayDelta;
+        mfTimeOfDayDelta = -mfTimeOfDayDelta;
     }
-    else if ( lfAdvancedTimeOfDay > mfTimeOfDayUpperBound )
+    else if ( mfTimeOfDay > mfTimeOfDayUpperBound )
     {
         mfTimeOfDay      = mfTimeOfDayUpperBound;
-        mfTimeOfDayDelta = -lfTimeOfDayDelta;
+        mfTimeOfDayDelta = -mfTimeOfDayDelta;
     }
 
-    if ( mfTimeOfDayLowerBound > mfTimeOfDay || mfTimeOfDay > mfTimeOfDayUpperBound )
+    if ( mfTimeOfDayLowerBound <= mfTimeOfDay && mfTimeOfDay <= mfTimeOfDayUpperBound )
     {
-        return false;
+        const TimeLine* lpTimeLine = ResourcePointerAssertThingy( maSeasonPtrs[ miCurrSeason ] );
+
+        s32 liLocationA = maiLocations[ miCurrLocation ], liLocationB = maiLocations[ 1 - miCurrLocation ];
+
+        const TimeLine::LocationData& lLocationA = lpTimeLine->mpLocationDatii[ liLocationA ];
+        const TimeLine::LocationData& lLocationB = lpTimeLine->mpLocationDatii[ liLocationB ];
+
+        FindKeyframes( lBlendFrame.mapKeyframes[ 0 ], lBlendFrame.mafWeights[ 0 ],
+                       lBlendFrame.mapKeyframes[ 1 ], lBlendFrame.mafWeights[ 1 ],
+                       lLocationA, mfTimeOfDay );
+        FindKeyframes( lBlendFrame.mapKeyframes[ 2 ], lBlendFrame.mafWeights[ 2 ],
+                       lBlendFrame.mapKeyframes[ 3 ], lBlendFrame.mafWeights[ 3 ],
+                       lLocationB, mfTimeOfDay );
+
+        lBlendFrame.mafWeights[ 0 ] *= 1.0f - mfLocationBlend;
+        lBlendFrame.mafWeights[ 1 ] *= 1.0f - mfLocationBlend;
+        lBlendFrame.mafWeights[ 2 ] *= mfLocationBlend;
+        lBlendFrame.mafWeights[ 3 ] *= mfLocationBlend;
+
+        return true;
     }
 
-    const TimeLine* const lpTimeLine = ResourcePointerAssertThingy( maSeasonPtrs[ miCurrSeason ] );
-
-    const TimeLine::LocationData& lrLocationA =
-        lpTimeLine->mpLocationDatii[ maiLocations[ miCurrLocation ] ];
-    const TimeLine::LocationData& lrLocationB =
-        lpTimeLine->mpLocationDatii[ maiLocations[ 1 - miCurrLocation ] ];
-
-    FindKeyframes( lrBlendFrame.mapKeyframes[ 0 ], lrBlendFrame.mafWeights[ 0 ],
-                   lrBlendFrame.mapKeyframes[ 1 ], lrBlendFrame.mafWeights[ 1 ],
-                   lrLocationA, mfTimeOfDay );
-
-    FindKeyframes( lrBlendFrame.mapKeyframes[ 2 ], lrBlendFrame.mafWeights[ 2 ],
-                   lrBlendFrame.mapKeyframes[ 3 ], lrBlendFrame.mafWeights[ 3 ],
-                   lrLocationB, mfTimeOfDay );
-
-    lrBlendFrame.mafWeights[ 0 ] = ( KF_ONE - mfLocationBlend ) * lrBlendFrame.mafWeights[ 0 ];
-    lrBlendFrame.mafWeights[ 1 ] = ( KF_ONE - mfLocationBlend ) * lrBlendFrame.mafWeights[ 1 ];
-    lrBlendFrame.mafWeights[ 2 ] = mfLocationBlend * lrBlendFrame.mafWeights[ 2 ];
-    lrBlendFrame.mafWeights[ 3 ] = mfLocationBlend * lrBlendFrame.mafWeights[ 3 ];
-
-    return true;
+    return false;
 }
 
 // =============================================================================================
@@ -1433,18 +1147,17 @@ bool EnvironmentManager::SetupTimeOfDayBlend( BlendFrame& lrBlendFrame,
 //   w0 = (1-loc)*(1-season)   w1 = (1-loc)*season   w2 = (1-season)*loc   w3 = season*loc
 // (0x827D39FC-0x827D3A4C, in that expression order).
 // =============================================================================================
-bool EnvironmentManager::SetupSeasonsBlend( BlendFrame& lrBlendFrame,
+bool EnvironmentManager::SetupSeasonsBlend( BlendFrame& lBlendFrame,
                                             BrnWorldIO::UpdateOutputBuffer* lpOutput )
 {
-    const TimeLine* const lpCurrTimeLine =
-        ResourcePointerAssertThingy( maSeasonPtrs[ miCurrSeason ] );
-    const TimeLine*       lpNextTimeLine = lpCurrTimeLine;
+    const TimeLine* lpTimeLine0 = ResourcePointerAssertThingy( maSeasonPtrs[ miCurrSeason ] );
+    const TimeLine* lpTimeLine1 = lpTimeLine0;
 
     switch ( meSetupSeasonsBlendStage )
     {
     case E_SETUPSEASONSBLEND_START:
-        mfSeasonBlend = KF_ZERO;
-        // FALL THROUGH
+        mfSeasonBlend = 0.0f;
+        // fall through
 
     case E_SETUPSEASONSBLEND_WF_STREAMOUT:
         meSetupSeasonsBlendStage = E_SETUPSEASONSBLEND_WF_STREAMOUT;
@@ -1452,7 +1165,7 @@ bool EnvironmentManager::SetupSeasonsBlend( BlendFrame& lrBlendFrame,
         {
             break;
         }
-        // FALL THROUGH
+        // fall through
 
     case E_SETUPSEASONSBLEND_WF_STREAMIN:
         meSetupSeasonsBlendStage = E_SETUPSEASONSBLEND_WF_STREAMIN;
@@ -1460,69 +1173,74 @@ bool EnvironmentManager::SetupSeasonsBlend( BlendFrame& lrBlendFrame,
         {
             break;
         }
-        // FALL THROUGH
+        // fall through
 
     case E_SETUPSEASONSBLEND_BLEND:
         meSetupSeasonsBlendStage = E_SETUPSEASONSBLEND_BLEND;
-
-        // The debug override drives the cross-fade straight to the end in one frame.
-        mfSeasonBlend = mbOverrideSeason ? ( mfSeasonBlend + KF_ONE )
-                                         : ( mfSeasonBlendDelta + mfSeasonBlend );
-
-        if ( mfSeasonBlend > KF_ONE )
+        if ( mbOverrideSeason )
         {
-            DiscardCurrSeason();
-            miCurrSeason = 1 - miCurrSeason;
-
-            if ( !mbOverrideSeason )
-            {
-                // The new season starts at the far end of the day, and time reverses --
-                // this is the other half of SetupTimeOfDayBlend's reflection.
-                mfTimeOfDay = ( mfTimeOfDayDelta > KF_ZERO ) ? mfTimeOfDayUpperBound
-                                                             : mfTimeOfDayLowerBound;
-            }
-            mfTimeOfDayDelta = -mfTimeOfDayDelta;
-
-            meSetupSeasonsBlendStage = E_SETUPSEASONSBLEND_DONE;
-            return false;
+            mfSeasonBlend += 1.0f;
+        }
+        else
+        {
+            mfSeasonBlend += mfSeasonBlendDelta;
         }
 
-        lpNextTimeLine = ResourcePointerAssertThingy( maSeasonPtrs[ 1 - miCurrSeason ] );
-        break;
+        if ( mfSeasonBlend <= 1.0f )
+        {
+            lpTimeLine1 = ResourcePointerAssertThingy( maSeasonPtrs[ 1 - miCurrSeason ] );
+            break;
+        }
+
+        DiscardCurrSeason();
+        miCurrSeason = 1 - miCurrSeason;
+
+        if ( !mbOverrideSeason )
+        {
+            // A new season starts where the old one's day ended.
+            if ( mfTimeOfDayDelta > 0.0f )
+            {
+                mfTimeOfDay = mfTimeOfDayUpperBound;
+            }
+            else
+            {
+                mfTimeOfDay = mfTimeOfDayLowerBound;
+            }
+        }
+        mfTimeOfDayDelta = -mfTimeOfDayDelta;
+        // fall through
 
     case E_SETUPSEASONSBLEND_DONE:
         meSetupSeasonsBlendStage = E_SETUPSEASONSBLEND_DONE;
         return false;
-
-    default:
-        break;
     }
 
-    const TimeLine::LocationData* const lpCurrLocations = lpCurrTimeLine->mpLocationDatii;
-    const TimeLine::LocationData* const lpNextLocations = lpNextTimeLine->mpLocationDatii;
+    s32 liLocationA = maiLocations[ miCurrLocation ], liLocationB = maiLocations[ 1 - miCurrLocation ];
 
-    const s32 liLocationA = maiLocations[ miCurrLocation ];
-    const s32 liLocationB = maiLocations[ 1 - miCurrLocation ];
+    const TimeLine::LocationData& lLocationA0 = lpTimeLine0->mpLocationDatii[ liLocationA ];
+    const TimeLine::LocationData& lLocationB0 = lpTimeLine0->mpLocationDatii[ liLocationB ];
+    const TimeLine::LocationData& lLocationA1 = lpTimeLine1->mpLocationDatii[ liLocationA ];
+    const TimeLine::LocationData& lLocationB1 = lpTimeLine1->mpLocationDatii[ liLocationB ];
 
-    if ( mfTimeOfDayDelta > KF_ZERO )
+    if ( mfTimeOfDayDelta > 0.0f )
     {
-        LastKeyframe( lrBlendFrame.mapKeyframes[ 0 ], lpCurrLocations[ liLocationA ] );
-        LastKeyframe( lrBlendFrame.mapKeyframes[ 1 ], lpNextLocations[ liLocationA ] );
-        LastKeyframe( lrBlendFrame.mapKeyframes[ 2 ], lpCurrLocations[ liLocationB ] );
-        LastKeyframe( lrBlendFrame.mapKeyframes[ 3 ], lpNextLocations[ liLocationB ] );
+        LastKeyframe( lBlendFrame.mapKeyframes[ 0 ], lLocationA0 );
+        LastKeyframe( lBlendFrame.mapKeyframes[ 1 ], lLocationA1 );
+        LastKeyframe( lBlendFrame.mapKeyframes[ 2 ], lLocationB0 );
+        LastKeyframe( lBlendFrame.mapKeyframes[ 3 ], lLocationB1 );
     }
     else
     {
-        FirstKeyframe( lrBlendFrame.mapKeyframes[ 0 ], lpCurrLocations[ liLocationA ] );
-        FirstKeyframe( lrBlendFrame.mapKeyframes[ 1 ], lpNextLocations[ liLocationA ] );
-        FirstKeyframe( lrBlendFrame.mapKeyframes[ 2 ], lpCurrLocations[ liLocationB ] );
-        FirstKeyframe( lrBlendFrame.mapKeyframes[ 3 ], lpNextLocations[ liLocationB ] );
+        FirstKeyframe( lBlendFrame.mapKeyframes[ 0 ], lLocationA0 );
+        FirstKeyframe( lBlendFrame.mapKeyframes[ 1 ], lLocationA1 );
+        FirstKeyframe( lBlendFrame.mapKeyframes[ 2 ], lLocationB0 );
+        FirstKeyframe( lBlendFrame.mapKeyframes[ 3 ], lLocationB1 );
     }
 
-    lrBlendFrame.mafWeights[ 0 ] = ( KF_ONE - mfLocationBlend ) * ( KF_ONE - mfSeasonBlend );
-    lrBlendFrame.mafWeights[ 1 ] = ( KF_ONE - mfLocationBlend ) * mfSeasonBlend;
-    lrBlendFrame.mafWeights[ 2 ] = ( KF_ONE - mfSeasonBlend ) * mfLocationBlend;
-    lrBlendFrame.mafWeights[ 3 ] = mfSeasonBlend * mfLocationBlend;
+    lBlendFrame.mafWeights[ 0 ] = ( 1.0f - mfLocationBlend ) * ( 1.0f - mfSeasonBlend );
+    lBlendFrame.mafWeights[ 1 ] = ( 1.0f - mfLocationBlend ) * mfSeasonBlend;
+    lBlendFrame.mafWeights[ 2 ] = ( 1.0f - mfSeasonBlend ) * mfLocationBlend;
+    lBlendFrame.mafWeights[ 3 ] = mfSeasonBlend * mfLocationBlend;
 
     return true;
 }
@@ -1544,99 +1262,17 @@ bool EnvironmentManager::SetupSeasonsBlend( BlendFrame& lrBlendFrame,
 
 namespace
 {
-    // ---- Prepare's baked resource paths / ids (X360 rodata, verbatim) ----------------------
-    // aPostfxColourcu  (Prepare @0x827D4A78)
-    const char* const KAC_COLOUR_CUBE_DICTIONARY_BUNDLE = "PostFx/colourcubedictionary.bin";
-    // aGamedbBurnout5_12 (Prepare @0x827D4B3C)
-    const char* const KAC_DEFAULT_COLOUR_CUBE_RESOURCE =
-        "gamedb://burnout5/Playground/PostFx/ColourCubeDictionary/rgb_colourcube.tga.ImageFile?ID=217407";
-    // aEnvironmentset_0 (Prepare @0x827D4C2C) -- the console's backslash is kept verbatim.
-    const char* const KAC_ENVIRONMENT_DICTIONARY_BUNDLE = "EnvironmentSettings\\Dictionary.Bundle";
-    // off_82F307EC (Prepare @0x827D4E4C) -- the pointer the AsyncOp::Open call loads.
-    const char* const KAC_JUNKYARD_LIGHTING_DATA_PATH = "ENVIRONMENTSETTINGS/JUNKYARDLIGHTING.DAT";
-    // aDSeasonTxt / aR / aS (RequestNextSeason @0x827C4F08 / @0x827C4F00 / @0x827C4F28)
+    // The X360 artist override file RequestNextSeason reads (0x820CC2C0).
     const char* const KAC_SEASON_OVERRIDE_FILE = "d:\\Season.txt";
 
-    // Pool ids -- X360 immediates (Prepare `li r6,0xA` / `li r6,0x10`, StreamIn/StreamOut `li r6,0x10`).
+    // The two resource pools the environment assets live in (the `li r6` of each request).
     const s32 KI_POOL_POSTFX      = 10;
     const s32 KI_POOL_ENVIRONMENT = 16;
 
-    // Receiver-queue event ids (see the TU banner for both attestations).
+    // The event ids the resource module posts back on the receiver queue.
     const s32 KI_EVENT_LOAD_BUNDLE_RESPONSE      = 2;
     const s32 KI_EVENT_UNLOAD_BUNDLE_RESPONSE    = 3;
     const s32 KI_EVENT_ACQUIRE_RESOURCE_RESPONSE = 4;
-
-    // The pool request-queue tag an AcquireResourceRequest is posted under
-    // (CgsModule::VariableEventQueue<4096,16>::AddEvent(..., 4, 24) in the X360).
-    const s32 KI_REQUEST_ACQUIRE_RESOURCE = 4;
-
-    // Prepare stage 7 builds the dictionary's resource name into a stack buffer and hashes it.
-    // The console's slot spans to the top of the frame (Hex-Rays sizes it 384); the only writer,
-    // Dictionary::BuildResourceName @0x827B03B8, memcpy's the 15-byte literal "ENV_DICTIONARY".
-    // 128 == Dictionary::SeasonData::macResourceName, the sibling name buffer. FLAG: the exact
-    // console array size is not attested, only that it is >= 15.
-    const s32 KI_ENV_RESOURCE_NAME_MAX = 128;
-
-    // The 3 * sizeof(Matrix44) the switch's shared not-finished tail clears (X360 `li r5, 0xC0`).
-    const size_t KU_IRRADIANCE_MATRICES_BYTES = 192u;
-
-    // The X360's shared "Prepare has not finished this frame" tail (def_827D4A14 @0x827D4FCC):
-    //     memset(this + 0x700, 0, 0xC0);  return 0;
-    // this+0x700 is mGlobalIrradianceManager and 0xC0 is exactly its maIrradianceMatrix[3]
-    // (the array stops before mAverageIrradianceColour @+0xC0). GlobalIrradianceManager::Construct
-    // has NO standalone export -- it is inlined here -- so this IS that Construct, and the
-    // manager's three matrices are held at zero for every frame the environment is not yet
-    // prepared. Written against the header's CURRENT opaque byte-array member.
-    // (envconst re-typed +0x700 to `BrnWorld::GlobalIrradianceManager mGlobalIrradianceManager` in
-    // this same wave, so the memset lands on the manager BY NAME -- the console's `li r5,0xC0 /
-    // li r4,0 / addi r3,r31,0x700 / bl memset` @0x827D4FCC zeroes exactly the three 64-byte
-    // irradiance matrices at the FRONT of that object, KU_IRRADIANCE_MATRICES_BYTES.)
-    bool PrepareNotFinished(BrnWorld::GlobalIrradianceManager& lrGlobalIrradianceManager)
-    {
-        CGS_STATIC_ASSERT((KU_IRRADIANCE_MATRICES_BYTES <= sizeof(BrnWorld::GlobalIrradianceManager)),
-                      "the console memsets 0xC0 bytes at +0x700 -- must stay inside the manager");
-        memset(&lrGlobalIrradianceManager, 0, KU_IRRADIANCE_MATRICES_BYTES);
-        return false;
-    }
-
-    // Read the type word of the receiver queue's first event. The X360 open-codes this as
-    //     lwz r11, 0x14(this)   ; miStartOffset
-    //     lwz r10, 0x08(this)   ; mpBuffer
-    //     lwzx r11, r11, r10    ; *(mpBuffer + miStartOffset) == the record's [type] word
-    // which is exactly BaseEventReceiverQueue::GetFirstEvent's return value.
-    s32 FirstEventId(const CgsModule::BaseEventReceiverQueue& lrQueue)
-    {
-        const CgsModule::Event* lpEventData = 0;
-        s32 liSize = 0;
-        return lrQueue.GetFirstEvent(&lpEventData, &liSize);
-    }
-
-    // The first event's payload as an acquire reply, or null when the queue is empty / the reply
-    // is not an acquire. (The console reads the payload at record+8 and the ResourceHandle pair at
-    // payload+0x18; on the host the response is read BY NAME off
-    // CgsResource::Events::AcquireResourceResponse -- see the report's note that the committed
-    // response type is missing the console's echoed mResourceId, which is why the host offset of
-    // the handle pair is 0x10 rather than 0x18. Producer and consumer are both host code using
-    // the same names, so the pair still matches.)
-    const CgsResource::Events::AcquireResourceResponse*
-    FirstAcquireResponse(const CgsModule::BaseEventReceiverQueue& lrQueue)
-    {
-        const CgsModule::Event* lpEventData = 0;
-        s32 liSize = 0;
-        const s32 liType = lrQueue.GetFirstEvent(&lpEventData, &liSize);
-        if (liType != KI_EVENT_ACQUIRE_RESOURCE_RESPONSE || lpEventData == 0)
-            return 0;
-        return reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEventData);
-    }
-
-
-   // 5 s at 60 Hz
-
-    void EnvLogLine(const char* lpcLine)
-    {
-        if (CgsDev::Message::gxMessageFilterFlags & 1)
-            *CgsDev::Log::gpDebugPrint << lpcLine;
-    }
 }
 
 
@@ -1645,62 +1281,96 @@ namespace
 // ARTIST827D2EB0: unload the current season and its optional colour cubes.
 bool EnvironmentManager::StreamOut(BrnWorldIO::UpdateOutputBuffer* lpOutput)
 {
+    const CgsModule::Event* lpEvent;
+    s32                     liEventSize;
+
     switch (meStreamOutStage)
     {
     case E_STREAMOUT_START:
     case E_STREAMOUT_DISCARD_SEASON:
         meStreamOutStage = E_STREAMOUT_DISCARD_SEASON;
-        {
-            CgsResource::ResourcePtr<TimeLine> lEmpty;
-            maSeasonPtrs[muStreamOutTarget] = lEmpty;
-        }
+        maSeasonPtrs[muStreamOutTarget] = CgsResource::ResourcePtr<TimeLine>();
+        // fall through
+
     case E_STREAMOUT_UNLOAD_SEASON:
         meStreamOutStage = E_STREAMOUT_UNLOAD_SEASON;
         lpOutput->LockForWrite();
         miResourceCnt = 0;
         {
-            const Dictionary::SeasonData& lrSeason = mDictionaryPtr.GetMemoryResource()->mpSeasonDatii[maiSeasons[muStreamOutTarget]];
-            const s32 liEventId = miResourceCnt++;
-            lpOutput->GetResourceRequestResourceInterface()->UnloadBundle(&mReceiverQueue, liEventId, KI_POOL_ENVIRONMENT, lrSeason.macBundle);
+            const Dictionary* lpDictionary = mDictionaryPtr.GetMemoryResource();
+            s32 liTgtSeasonIdx = maiSeasons[muStreamOutTarget];
+            const Dictionary::SeasonData& lTgtSeasonData = lpDictionary->mpSeasonDatii[liTgtSeasonIdx];
+
+            lpOutput->GetResourceRequestResourceInterface()->UnloadBundle(&mReceiverQueue, miResourceCnt++, KI_POOL_ENVIRONMENT, lTgtSeasonData.macBundle);
         }
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_STREAMOUT_WF_UNLOAD_SEASON:
         meStreamOutStage = E_STREAMOUT_WF_UNLOAD_SEASON;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return false;
-        CGS_ASSERT(miResourceCnt <= 0 || (mReceiverQueue.GetLength() > 0 && FirstEventId(mReceiverQueue) == KI_EVENT_UNLOAD_BUNDLE_RESPONSE), "Invalid event id received\n");
+        if (mReceiverQueue.GetCount() < miResourceCnt)
+        {
+            break;
+        }
+        if (miResourceCnt > 0)
+        {
+            CGS_ASSERT_STREAM_AT(mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize) == KI_EVENT_UNLOAD_BUNDLE_RESPONSE,
+                                 "Invalid event id received\n", CGS_ARTIST_FILE, 1025);
+        }
+        // fall through
+
     case E_STREAMOUT_UNLOAD_SEASON_COLOURCUBES:
         meStreamOutStage = E_STREAMOUT_UNLOAD_SEASON_COLOURCUBES;
         lpOutput->LockForWrite();
         miResourceCnt = 0;
         {
-            const Dictionary::SeasonData& lrSeason = mDictionaryPtr.GetMemoryResource()->mpSeasonDatii[maiSeasons[muStreamOutTarget]];
-            if (lrSeason.macColourCubesBundle[0])
+            const Dictionary* lpDictionary = mDictionaryPtr.GetMemoryResource();
+            s32 liTgtSeasonIdx = maiSeasons[muStreamOutTarget];
+            const Dictionary::SeasonData& lTgtSeasonData = lpDictionary->mpSeasonDatii[liTgtSeasonIdx];
+
+            if (strlen(lTgtSeasonData.macColourCubesBundle) > 0)
             {
-                const s32 liEventId = miResourceCnt++;
-                lpOutput->GetResourceRequestResourceInterface()->UnloadBundle(&mReceiverQueue, liEventId, KI_POOL_ENVIRONMENT, lrSeason.macColourCubesBundle);
+                lpOutput->GetResourceRequestResourceInterface()->UnloadBundle(&mReceiverQueue, miResourceCnt++, KI_POOL_ENVIRONMENT, lTgtSeasonData.macColourCubesBundle);
             }
         }
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_STREAMOUT_WF_UNLOAD_SEASON_COLOURCUBES:
         meStreamOutStage = E_STREAMOUT_WF_UNLOAD_SEASON_COLOURCUBES;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return false;
-        CGS_ASSERT(miResourceCnt <= 0 || (mReceiverQueue.GetLength() > 0 && FirstEventId(mReceiverQueue) == KI_EVENT_UNLOAD_BUNDLE_RESPONSE), "Invalid event id received\n");
+        if (mReceiverQueue.GetCount() < miResourceCnt)
+        {
+            break;
+        }
+        if (miResourceCnt > 0)
+        {
+            CGS_ASSERT_STREAM_AT(mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize) == KI_EVENT_UNLOAD_BUNDLE_RESPONSE,
+                                 "Invalid event id received\n", CGS_ARTIST_FILE, 1074);
+        }
+        // fall through
+
     case E_STREAMOUT_REQUEST_NEXT_SEASON:
         meStreamOutStage = E_STREAMOUT_REQUEST_NEXT_SEASON;
         RequestNextSeason();
+        // fall through
+
     case E_STREAMOUT_DONE:
         meStreamOutStage = E_STREAMOUT_DONE;
         return true;
-    default:
-        return false;
     }
+
+    return false;
 }
 
 // ARTIST827D31E8: load colour cubes and the season bundle, then bind its timeline.
 bool EnvironmentManager::StreamIn(BrnWorldIO::UpdateOutputBuffer* lpOutput)
 {
+    const CgsModule::Event* lpEvent;
+    s32                     liEventId;
+    s32                     liEventSize;
+
     switch (meStreamInStage)
     {
     case E_STREAMIN_START:
@@ -1709,201 +1379,277 @@ bool EnvironmentManager::StreamIn(BrnWorldIO::UpdateOutputBuffer* lpOutput)
         lpOutput->LockForWrite();
         miResourceCnt = 0;
         {
-            const Dictionary::SeasonData& lrSeason = mDictionaryPtr.GetMemoryResource()->mpSeasonDatii[maiSeasons[muStreamInTarget]];
-            if (lrSeason.macColourCubesBundle[0])
+            const Dictionary* lpDictionary = mDictionaryPtr.GetMemoryResource();
+            s32 liTgtSeasonIdx = maiSeasons[muStreamInTarget];
+            const Dictionary::SeasonData& lTgtSeasonData = lpDictionary->mpSeasonDatii[liTgtSeasonIdx];
+
+            if (strlen(lTgtSeasonData.macColourCubesBundle) > 0)
             {
-                const s32 liEventId = miResourceCnt++;
-                lpOutput->GetResourceRequestResourceInterface()->LoadBundle(&mReceiverQueue, liEventId, KI_POOL_ENVIRONMENT, lrSeason.macColourCubesBundle, false);
+                lpOutput->GetResourceRequestResourceInterface()->LoadBundle(&mReceiverQueue, miResourceCnt++, KI_POOL_ENVIRONMENT, lTgtSeasonData.macColourCubesBundle, false);
             }
         }
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_STREAMIN_WF_LOAD_SEASON_COLOURCUBES:
         meStreamInStage = E_STREAMIN_WF_LOAD_SEASON_COLOURCUBES;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return false;
-        CGS_ASSERT(miResourceCnt <= 0 || (mReceiverQueue.GetLength() > 0 && FirstEventId(mReceiverQueue) == KI_EVENT_LOAD_BUNDLE_RESPONSE), "Invalid event id received\n");
+        if (mReceiverQueue.GetCount() < miResourceCnt)
+        {
+            break;
+        }
+        if (miResourceCnt > 0)
+        {
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == KI_EVENT_LOAD_BUNDLE_RESPONSE, "Invalid event id received\n", CGS_ARTIST_FILE, 1165);
+        }
+        // fall through
+
     case E_STREAMIN_LOAD_SEASON:
         meStreamInStage = E_STREAMIN_LOAD_SEASON;
         lpOutput->LockForWrite();
         miResourceCnt = 0;
         {
-            const Dictionary::SeasonData& lrSeason = mDictionaryPtr.GetMemoryResource()->mpSeasonDatii[maiSeasons[muStreamInTarget]];
-            const s32 liEventId = miResourceCnt++;
-            lpOutput->GetResourceRequestResourceInterface()->LoadBundle(&mReceiverQueue, liEventId, KI_POOL_ENVIRONMENT, lrSeason.macBundle, false);
+            const Dictionary* lpDictionary = mDictionaryPtr.GetMemoryResource();
+            s32 liTgtSeasonIdx = maiSeasons[muStreamInTarget];
+            const Dictionary::SeasonData& lTgtSeasonData = lpDictionary->mpSeasonDatii[liTgtSeasonIdx];
+
+            lpOutput->GetResourceRequestResourceInterface()->LoadBundle(&mReceiverQueue, miResourceCnt++, KI_POOL_ENVIRONMENT, lTgtSeasonData.macBundle, false);
         }
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_STREAMIN_WF_LOAD_SEASON:
         meStreamInStage = E_STREAMIN_WF_LOAD_SEASON;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return false;
-        CGS_ASSERT(miResourceCnt <= 0 || (mReceiverQueue.GetLength() > 0 && FirstEventId(mReceiverQueue) == KI_EVENT_LOAD_BUNDLE_RESPONSE), "Invalid event id received\n");
+        if (mReceiverQueue.GetCount() < miResourceCnt)
+        {
+            break;
+        }
+        if (miResourceCnt > 0)
+        {
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == KI_EVENT_LOAD_BUNDLE_RESPONSE, "Invalid event id received\n", CGS_ARTIST_FILE, 1211);
+        }
+        // fall through
+
     case E_STREAMIN_ACQUIRE_SEASON:
         meStreamInStage = E_STREAMIN_ACQUIRE_SEASON;
         lpOutput->LockForWrite();
         miResourceCnt = 0;
         {
-            const Dictionary::SeasonData& lrSeason = mDictionaryPtr.GetMemoryResource()->mpSeasonDatii[maiSeasons[muStreamInTarget]];
-            CgsResource::Events::AcquireResourceRequest lRequest;
-            lRequest.mpUser = &mReceiverQueue;
-            lRequest.miEventId = miResourceCnt++;
-            lRequest.miPoolId = KI_POOL_ENVIRONMENT;
-            lRequest.mResourceId.SetHash(static_cast<u64>(static_cast<u32>(CgsResource::ID::HashString(reinterpret_cast<const u8*>(lrSeason.macResourceName)))));
-            lpOutput->GetResourceRequestResourceInterface()->mRequestQueue.AddEvent(lRequest, KI_REQUEST_ACQUIRE_RESOURCE);
+            const Dictionary* lpDictionary = mDictionaryPtr.GetMemoryResource();
+            s32 liSeasonIdx = maiSeasons[muStreamInTarget];
+            const Dictionary::SeasonData& lSeasonData = lpDictionary->mpSeasonDatii[liSeasonIdx];
+
+            lpOutput->GetResourceRequestResourceInterface()->AcquireResource(&mReceiverQueue, miResourceCnt++, KI_POOL_ENVIRONMENT, lSeasonData.macResourceName);
         }
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_STREAMIN_WF_ACQUIRE_SEASON:
         meStreamInStage = E_STREAMIN_WF_ACQUIRE_SEASON;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return false;
+        if (mReceiverQueue.GetCount() < miResourceCnt)
         {
-            const CgsModule::Event* lpPayload = 0;
-            s32 liSize = 0;
-            const s32 liEvent = mReceiverQueue.GetFirstEvent(&lpPayload, &liSize);
-            CGS_ASSERT(lpPayload != 0 && liEvent == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n");
-            const CgsResource::Events::AcquireResourceResponse* lpResponse = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpPayload);
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpResponse->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            maSeasonPtrs[muStreamInTarget] = lHandle;
+            break;
         }
+        {
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n", CGS_ARTIST_FILE, 1254);
+
+            const CgsResource::Events::AcquireResourceResponse* lpAquireResourceResponse =
+                reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            maSeasonPtrs[muStreamInTarget] = lpAquireResourceResponse->GetHandle();
+        }
+        // fall through
+
     case E_STREAMIN_DONE:
         meStreamInStage = E_STREAMIN_DONE;
         return true;
-    default:
-        return false;
     }
+
+    return false;
 }
 
 // ARTIST827D49A8: original asynchronous dependency and junkyard file state machine.
 bool EnvironmentManager::Prepare(BrnWorldIO::UpdateOutputBuffer* lpOutput)
 {
+    const CgsModule::Event* lpEvent;
+    s32                     liEventId;
+    s32                     liEventSize;
+
     switch (mePrepareStage)
     {
     case E_PREPARE_START:
     case E_PREPARE_LOAD_DEPENDENCIES:
         mePrepareStage = E_PREPARE_LOAD_DEPENDENCIES;
-        mbJunkyardLightingSetup = false;
+        mbJunkyardLightingSetup     = false;
         mbOverrideKeyLightDirection = false;
+
         lpOutput->LockForWrite();
-        miResourceCnt = 1;
-        lpOutput->GetResourceRequestResourceInterface()->LoadBundle(&mReceiverQueue, 0, KI_POOL_POSTFX, KAC_COLOUR_CUBE_DICTIONARY_BUNDLE, false);
+        miResourceCnt = 0;
+        lpOutput->GetResourceRequestResourceInterface()->LoadBundle(&mReceiverQueue, miResourceCnt++, KI_POOL_POSTFX, "PostFx/colourcubedictionary.bin", false);
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_PREPARE_WF_LOAD_DEPENDENCIES:
         mePrepareStage = E_PREPARE_WF_LOAD_DEPENDENCIES;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return PrepareNotFinished(mGlobalIrradianceManager);
-        CGS_ASSERT(mReceiverQueue.GetLength() > 0 && FirstEventId(mReceiverQueue) == KI_EVENT_LOAD_BUNDLE_RESPONSE, "Invalid event id received\n");
+        if (mReceiverQueue.GetCount() < miResourceCnt)
+        {
+            break;
+        }
+        liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        CGS_ASSERT_STREAM_AT(liEventId == KI_EVENT_LOAD_BUNDLE_RESPONSE, "Invalid event id received\n", CGS_ARTIST_FILE, 253);
+        // fall through
+
     case E_PREPARE_ACQUIRE_DEPENDENCIES:
         mePrepareStage = E_PREPARE_ACQUIRE_DEPENDENCIES;
         lpOutput->LockForWrite();
-        miResourceCnt = 1;
-        {
-            CgsResource::Events::AcquireResourceRequest lRequest;
-            lRequest.mpUser = &mReceiverQueue;
-            lRequest.miEventId = 0;
-            lRequest.miPoolId = KI_POOL_POSTFX;
-            lRequest.mResourceId.SetHash(static_cast<u64>(static_cast<u32>(CgsResource::ID::HashString(reinterpret_cast<const u8*>(KAC_DEFAULT_COLOUR_CUBE_RESOURCE)))));
-            lpOutput->GetResourceRequestResourceInterface()->mRequestQueue.AddEvent(lRequest, KI_REQUEST_ACQUIRE_RESOURCE);
-        }
+        miResourceCnt = 0;
+        lpOutput->GetResourceRequestResourceInterface()->AcquireResource(&mReceiverQueue, miResourceCnt++, KI_POOL_POSTFX,
+            "gamedb://burnout5/Playground/PostFx/ColourCubeDictionary/rgb_colourcube.tga.ImageFile?ID=217407");
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_PREPARE_WF_ACQUIRE_DEPENDENCIES:
         mePrepareStage = E_PREPARE_WF_ACQUIRE_DEPENDENCIES;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return PrepareNotFinished(mGlobalIrradianceManager);
+        if (mReceiverQueue.GetCount() < miResourceCnt)
         {
-            const CgsModule::Event* lpPayload = 0;
-            s32 liSize = 0;
-            const s32 liEvent = mReceiverQueue.GetFirstEvent(&lpPayload, &liSize);
-            CGS_ASSERT(lpPayload != 0 && liEvent == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n");
-            const CgsResource::Events::AcquireResourceResponse* lpResponse = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpPayload);
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpResponse->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            mDefColourCubePtr = lHandle;
-            mpDefTintData = mDefColourCubePtr.GetMemoryResource();
+            break;
         }
+        {
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n", CGS_ARTIST_FILE, 290);
+
+            const CgsResource::Events::AcquireResourceResponse* lpAquireResourceResponse =
+                reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            mDefColourCubePtr = lpAquireResourceResponse->GetHandle();
+            mDefTintData.mpColourCube = mDefColourCubePtr.GetMemoryResource();
+        }
+        // fall through
+
     case E_PREPARE_LOAD_DICTIONARY:
         mePrepareStage = E_PREPARE_LOAD_DICTIONARY;
         lpOutput->LockForWrite();
-        miResourceCnt = 1;
-        lpOutput->GetResourceRequestResourceInterface()->LoadBundle(&mReceiverQueue, 0, KI_POOL_ENVIRONMENT, KAC_ENVIRONMENT_DICTIONARY_BUNDLE, false);
+        miResourceCnt = 0;
+        lpOutput->GetResourceRequestResourceInterface()->LoadBundle(&mReceiverQueue, miResourceCnt++, KI_POOL_ENVIRONMENT, "EnvironmentSettings\\Dictionary.Bundle", false);
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_PREPARE_WF_LOAD_DICTIONARY:
         mePrepareStage = E_PREPARE_WF_LOAD_DICTIONARY;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return PrepareNotFinished(mGlobalIrradianceManager);
-        CGS_ASSERT(mReceiverQueue.GetLength() > 0 && FirstEventId(mReceiverQueue) == KI_EVENT_LOAD_BUNDLE_RESPONSE, "Invalid event id received\n");
+        if (mReceiverQueue.GetCount() < miResourceCnt)
+        {
+            break;
+        }
+        liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        CGS_ASSERT_STREAM_AT(liEventId == KI_EVENT_LOAD_BUNDLE_RESPONSE, "Invalid event id received\n", CGS_ARTIST_FILE, 333);
+        // fall through
+
     case E_PREPARE_ACQUIRE_DICTIONARY:
         mePrepareStage = E_PREPARE_ACQUIRE_DICTIONARY;
         lpOutput->LockForWrite();
         {
-            char lacResourceName[KI_ENV_RESOURCE_NAME_MAX];
+            char lacResourceName[256];
             Dictionary::BuildResourceName(lacResourceName);
-            miResourceCnt = 1;
-            CgsResource::Events::AcquireResourceRequest lRequest;
-            lRequest.mpUser = &mReceiverQueue;
-            lRequest.miEventId = 0;
-            lRequest.miPoolId = KI_POOL_ENVIRONMENT;
-            lRequest.mResourceId.SetHash(static_cast<u64>(static_cast<u32>(CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacResourceName)))));
-            lpOutput->GetResourceRequestResourceInterface()->mRequestQueue.AddEvent(lRequest, KI_REQUEST_ACQUIRE_RESOURCE);
+
+            miResourceCnt = 0;
+            lpOutput->GetResourceRequestResourceInterface()->AcquireResource(&mReceiverQueue, miResourceCnt++, KI_POOL_ENVIRONMENT, lacResourceName);
         }
         mReceiverQueue.Clear();
         lpOutput->UnlockForWrite();
+        // fall through
+
     case E_PREPARE_WF_ACQUIRE_DICTIONARY:
         mePrepareStage = E_PREPARE_WF_ACQUIRE_DICTIONARY;
-        if (mReceiverQueue.GetLength() < miResourceCnt) return PrepareNotFinished(mGlobalIrradianceManager);
+        if (mReceiverQueue.GetCount() < miResourceCnt)
         {
-            const CgsModule::Event* lpPayload = 0;
-            s32 liSize = 0;
-            const s32 liEvent = mReceiverQueue.GetFirstEvent(&lpPayload, &liSize);
-            CGS_ASSERT(lpPayload != 0 && liEvent == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n");
-            const CgsResource::Events::AcquireResourceResponse* lpResponse = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpPayload);
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpResponse->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            mDictionaryPtr = lHandle;
+            break;
         }
+        {
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == KI_EVENT_ACQUIRE_RESOURCE_RESPONSE, "Invalid event id received\n", CGS_ARTIST_FILE, 374);
+
+            const CgsResource::Events::AcquireResourceResponse* lpAquireResourceResponse =
+                reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            mDictionaryPtr = lpAquireResourceResponse->GetHandle();
+        }
+        // fall through
+
     case E_PREPARE_STREAMIN:
         mePrepareStage = E_PREPARE_STREAMIN;
         maiSeasons[miCurrSeason] = miSeasonCurrentlyPlaying;
-        if (mbOverrideSeason) maiSeasons[miCurrSeason] = miOverrideCurrentSeason - 1;
-        meStreamInStage = E_STREAMIN_START;
+        if (mbOverrideSeason)
+        {
+            maiSeasons[miCurrSeason] = miOverrideCurrentSeason - 1;
+        }
+        meStreamInStage  = E_STREAMIN_START;
         muStreamInTarget = static_cast<u8>(miCurrSeason);
+        // fall through
+
     case E_PREPARE_WF_STREAMIN:
         mePrepareStage = E_PREPARE_WF_STREAMIN;
-        if (!StreamIn(lpOutput)) return PrepareNotFinished(mGlobalIrradianceManager);
+        if (!StreamIn(lpOutput))
+        {
+            break;
+        }
         RequestNextSeason();
+        // fall through
+
     case E_PREPARE_OPEN_JUNKYARD_LIGHTING_DATA:
         mePrepareStage = E_PREPARE_OPEN_JUNKYARD_LIGHTING_DATA;
-        mAsyncOp.Open(KAC_JUNKYARD_LIGHTING_DATA_PATH, 0, 0, 0, 0);
+        mAsyncOp.Open(KAC_JUNKYARD_LIGHTING_DATA_FILENAME, 0, 0, 0, 0);
+        // fall through
+
     case E_PREPARE_WF_OPEN_JUNKYARD_LIGHTING_DATA:
         mePrepareStage = E_PREPARE_WF_OPEN_JUNKYARD_LIGHTING_DATA;
-        if (!mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate)) return PrepareNotFinished(mGlobalIrradianceManager);
-        CGS_ASSERT(mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate) == 1, "mAsyncOp.GetStatus() == rw::core::filesys::AsyncOp::OPSTATUS_COMPLETE");
+        if (!mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate))
+        {
+            break;
+        }
+        CGS_ASSERT_AT(mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate) == 1,
+                      "mAsyncOp.GetStatus() == rw::core::filesys::AsyncOp::OPSTATUS_COMPLETE", CGS_ARTIST_FILE, 476);
         mpFileHandle = static_cast<rw::core::filesys::Handle*>(mAsyncOp.GetResultHandle());
-        CGS_ASSERT_AT(static_cast<u32>(rw::core::filesys::GetSize(mpFileHandle)) < K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE - 1, "(uint32_t)rw::core::filesys::GetSize(mpFileHandle) < K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE-1", CGS_ARTIST_FILE, 479);
+        CGS_ASSERT_AT(static_cast<u32>(rw::core::filesys::GetSize(mpFileHandle)) < K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE - 1,
+                      "(uint32_t)rw::core::filesys::GetSize(mpFileHandle) < K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE-1", CGS_ARTIST_FILE, 479);
+        // fall through
+
     case E_PREPARE_READ_JUNKYARD_LIGHTING_DATA:
         mePrepareStage = E_PREPARE_READ_JUNKYARD_LIGHTING_DATA;
         mAsyncOp.Read(mpFileHandle, macJunkyardLightingBuffer, 0, K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE - 1, 0, 0, 0);
+        // fall through
+
     case E_PREPARE_WF_READ_JUNKYARD_LIGHTING_DATA:
         mePrepareStage = E_PREPARE_WF_READ_JUNKYARD_LIGHTING_DATA;
-        if (!mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate)) return PrepareNotFinished(mGlobalIrradianceManager);
-        CGS_ASSERT(mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate) == 1, "mAsyncOp.GetStatus() == rw::core::filesys::AsyncOp::OPSTATUS_COMPLETE");
+        if (!mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate))
         {
-            const u32 luSize = static_cast<u32>(mAsyncOp.GetResultSize());
-            mAsyncOp.Close(mpFileHandle, 0, 0, 0);
-            macJunkyardLightingBuffer[luSize] = '\0';
-            ReadJunkyardLightingData(macJunkyardLightingBuffer, luSize);
-            mfTimeOfDayLowerBound = KF_DEF_TIME_OF_DAY_LOWER_BOUND;
-            mfTimeOfDayUpperBound = KF_DEF_TIME_OF_DAY_UPPER_BOUND;
+            break;
         }
+        CGS_ASSERT_AT(mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate) == 1,
+                      "mAsyncOp.GetStatus() == rw::core::filesys::AsyncOp::OPSTATUS_COMPLETE", CGS_ARTIST_FILE, 498);
+        {
+            u32 luFileSize = static_cast<u32>(mAsyncOp.GetResultSize());
+            mAsyncOp.Close(mpFileHandle, 0, 0, 0);
+            macJunkyardLightingBuffer[luFileSize] = 0;
+            ReadJunkyardLightingData(macJunkyardLightingBuffer, luFileSize);
+        }
+        mfTimeOfDayLowerBound = 28800.0f;   // 0x820CC768 (08:00)
+        mfTimeOfDayUpperBound = 61200.0f;   // 0x820CAB98 (17:00)
+        // fall through
+
     case E_PREPARE_DONE:
+        // ARTIST stores 5 here (0x827D4FAC), so a second Prepare starts at the dictionary.
         mePrepareStage = E_PREPARE_LOAD_DICTIONARY;
         meReleaseStage = E_RELEASE_START;
         return true;
-    default:
-        return PrepareNotFinished(mGlobalIrradianceManager);
     }
+
+    CGS_ASSERT_AT(mGlobalIrradianceManager.Prepare(), "mGlobalIrradianceManager.Prepare()", CGS_ARTIST_FILE, 521);
+    return false;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1927,29 +1673,23 @@ void EnvironmentManager::RequestNextSeason()
     CGS_ASSERT_AT( meStreamOutStage >= E_STREAMOUT_REQUEST_NEXT_SEASON,
                 "meStreamOutStage >= E_STREAMOUT_REQUEST_NEXT_SEASON" , CGS_ARTIST_FILE, 1305);
 
-    const s32 liNextSlot = 1 - miCurrSeason;
-
     meStreamInStage  = E_STREAMIN_START;
-    muStreamInTarget = static_cast<u8>( liNextSlot );
+    muStreamInTarget = static_cast<u8>( 1 - miCurrSeason );
 
-    const Dictionary* const lpDictionary = mDictionaryPtr.GetMemoryResource();
+    Dictionary* lpDictionary = mDictionaryPtr.GetMemoryResource();
 
-    // 1. the artist override file. (The console reads it with the C runtime, exactly like the
-    // committed SetupUpdateFromToolBlend reads d:\LightSetup.txt; on PC the open simply fails.)
-    std::FILE* const lpSeasonFile = std::fopen( KAC_SEASON_OVERRIDE_FILE, "r" );
+    // The artist override file (X360 only: PS3 has no such block).
+    std::FILE* lpSeasonFile = std::fopen( KAC_SEASON_OVERRIDE_FILE, "r" );
     if ( lpSeasonFile != 0 )
     {
-        char lacSeasonName[ KI_ENV_RESOURCE_NAME_MAX ];
-        lacSeasonName[ 0 ] = '\0';
+        char lacSeasonName[ 256 ];
         std::fscanf( lpSeasonFile, "%s", lacSeasonName );
 
-        const s32 liSeasonCnt = static_cast<s32>( lpDictionary->muSeasonCnt );
-        for ( s32 liSeason = 0; liSeason < liSeasonCnt; ++liSeason )
+        for ( s32 liSeason = 0; liSeason < static_cast<s32>( lpDictionary->muSeasonCnt ); ++liSeason )
         {
-            if ( strcmp( lacSeasonName,
-                         lpDictionary->mpSeasonDatii[ liSeason ].macResourceName ) == 0 )
+            if ( strcmp( lacSeasonName, lpDictionary->mpSeasonDatii[ liSeason ].macResourceName ) == 0 )
             {
-                maiSeasons[ liNextSlot ] = liSeason;
+                maiSeasons[ 1 - miCurrSeason ] = liSeason;
                 std::fclose( lpSeasonFile );
                 return;
             }
@@ -1957,19 +1697,16 @@ void EnvironmentManager::RequestNextSeason()
         std::fclose( lpSeasonFile );
     }
 
-    // 2. the debug var.
     if ( mbOverrideSeason )
     {
         miSeasonCurrentlyPlaying = miOverrideNextSeason;
+        maiSeasons[ 1 - miCurrSeason ] = miSeasonCurrentlyPlaying;
     }
-    // 3. the shipped path: advance and wrap.
     else
     {
-        miSeasonCurrentlyPlaying =
-            static_cast<s32>( static_cast<u32>( miSeasonCurrentlyPlaying + 1 ) %
-                              lpDictionary->muSeasonCnt );
+        miSeasonCurrentlyPlaying = ( miSeasonCurrentlyPlaying + 1 ) % lpDictionary->muSeasonCnt;
+        maiSeasons[ 1 - miCurrSeason ] = miSeasonCurrentlyPlaying;
     }
-    maiSeasons[ liNextSlot ] = miSeasonCurrentlyPlaying;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1994,109 +1731,92 @@ void EnvironmentManager::RequestNextSeason()
 // ---------------------------------------------------------------------------------------------
 void EnvironmentManager::ReadJunkyardLightingData( const char* lpcBuffer, u32 luSize )
 {
-    muNumJunkyardLightingSetupsLoaded = 0u;
+    muNumJunkyardLightingSetupsLoaded = 0;
+    u32 luComponent = 0;
 
-    s32  liComponent      = 0;       // r21  the {x,y,z} index inside the current vector
-    bool lbInsideBraces   = false;   // r22
-    bool lbInsideComment  = false;   // r20
-    bool lbReadANumber    = false;   // r27
-    bool lbExpectPosition = true;    // r25  (initialised to 1 -- the FIRST '}' is the position)
+    bool lbInBrackets    = false;
+    bool lbInComment     = false;
+    bool lbReadThisFloat = false;
 
-    Vector3 lVector; // ARTIST leaves the parser stack vector uninitialized.
+    bool lbReadingJunkyardPosition = true;
 
-    for ( u32 luIndex = 0u; luIndex < luSize; ++luIndex )
+    Vector3 lCurrentVector;
+
+    for ( u32 luI = 0; luI < luSize; ++luI )
     {
-        const char lcChar = lpcBuffer[ luIndex ];
+        char lc = lpcBuffer[ luI ];
 
-        if ( lbInsideComment )
+        if ( lbInComment )
         {
-            if ( lcChar == '\n' )
-                lbInsideComment = false;
-            continue;
-        }
-
-        if ( lcChar == '#' )
-        {
-            lbInsideComment = true;
-            continue;
-        }
-
-        if ( !lbInsideBraces )
-        {
-            if ( lcChar == '{' )
+            if ( lc == '\n' )
             {
-                lbInsideBraces = true;
-                liComponent    = 0;
-                lbReadANumber  = false;
+                lbInComment = false;
             }
-            continue;
         }
-
-        if ( lcChar == ',' )
+        else if ( lc == '#' )
         {
-            ++liComponent;
-            CGS_ASSERT( liComponent < 3, "Error parsing junkyard lighting data" );
-            CGS_ASSERT( lbReadANumber,   "Error parsing junkyard lighting data" );
-            lbReadANumber = false;
-            continue;
+            lbInComment = true;
         }
-
-        if ( lcChar == '}' )
+        else if ( lbInBrackets )
         {
-            CGS_ASSERT( lbReadANumber,     "Error parsing junkyard lighting data" );
-            CGS_ASSERT( liComponent == 2,  "Error parsing junkyard lighting data" );
-            lbInsideBraces = false;
-
-            if ( lbExpectPosition )
+            if ( lc == ',' )
             {
-                maJunkyardLighting[ muNumJunkyardLightingSetupsLoaded ].mJunkyardPosition = lVector;
-                lbExpectPosition = false;
+                ++luComponent;
+                CGS_ASSERT_AT( luComponent < 3, "Error parsing junkyard lighting data", CGS_ARTIST_FILE, 1904 );
+                CGS_ASSERT_AT( lbReadThisFloat, "Error parsing junkyard lighting data", CGS_ARTIST_FILE, 1905 );
+                lbReadThisFloat = false;
+            }
+            else if ( lc == '}' )
+            {
+                CGS_ASSERT_AT( lbReadThisFloat, "Error parsing junkyard lighting data", CGS_ARTIST_FILE, 1910 );
+                CGS_ASSERT_AT( luComponent == 2, "Error parsing junkyard lighting data", CGS_ARTIST_FILE, 1911 );
+                lbInBrackets = false;
+
+                if ( lbReadingJunkyardPosition )
+                {
+                    maJunkyardLighting[ muNumJunkyardLightingSetupsLoaded ].mJunkyardPosition = lCurrentVector;
+                    lbReadingJunkyardPosition = false;
+                }
+                else
+                {
+                    lCurrentVector = rw::math::vpu::Normalize( lCurrentVector );
+
+                    // Keep the key light off the vertical.
+                    if ( lCurrentVector.Y() > 0.98900002f /* 0x820CBD70 */ )
+                    {
+                        lCurrentVector.SetY( 0.98900002f /* 0x820CBD70 */ );
+                    }
+                    else if ( lCurrentVector.Y() < -0.98900002f /* 0x820CBDB0 */ )
+                    {
+                        lCurrentVector.SetY( -0.98900002f /* 0x820CBDB0 */ );
+                    }
+
+                    maJunkyardLighting[ muNumJunkyardLightingSetupsLoaded ].mKeyLightDirection = lCurrentVector;
+                    lbReadingJunkyardPosition = true;
+                    ++muNumJunkyardLightingSetupsLoaded;
+                    CGS_ASSERT_AT( muNumJunkyardLightingSetupsLoaded < KU_MAX_JUNKYARD_LIGHTING_SETUPS,
+                                   "muNumJunkyardLightingSetupsLoaded < KU_MAX_NUM_JUNKYARDS", CGS_ARTIST_FILE, 1938 );
+                }
             }
             else
             {
-                // Normalise (X360: vmsum3fp128 + vrsqrtefp with two Newton-Raphson refinements,
-                // lowered here to the equivalent scalar reciprocal square root).
-                const f32 lfLengthSquared =
-                    ( lVector.mV.x * lVector.mV.x ) + ( lVector.mV.y * lVector.mV.y ) + ( lVector.mV.z * lVector.mV.z );
-                const f32 lfInverseLength = 1.0f / sqrtf( lfLengthSquared );
+                char* lpcEndPtr;
+                f32   lfCurrentValue = static_cast<f32>( std::strtod( &lpcBuffer[ luI ], &lpcEndPtr ) );
+                CGS_ASSERT_AT( lpcEndPtr != &lpcBuffer[ luI ], "Error parsing junkyard lighting data", CGS_ARTIST_FILE, 1946 );
+                lbReadThisFloat = true;
 
-                Vector3 lDirection;
-                lDirection.mV.x = lVector.mV.x * lfInverseLength;
-                lDirection.mV.y = lVector.mV.y * lfInverseLength;
-                lDirection.mV.z = lVector.mV.z * lfInverseLength;
-                lDirection.mV.w = lVector.mV.w * lfInverseLength;
-
-                // Clamp the ELEVATION only (component 1), so a straight-down key light still casts
-                // a shadow. X360: vspltw v13, v0, 1 then the two vcmpgtfp./vsel pairs.
-                if ( lDirection.mV.y > 0.98900002f /* 0x820CBD70 */ )
-                    lDirection.mV.y = 0.98900002f /* 0x820CBD70 */;
-                else if ( lDirection.mV.y < -0.98900002f /* 0x820CBDB0 */ )
-                    lDirection.mV.y = -0.98900002f /* 0x820CBDB0 */;
-
-                maJunkyardLighting[ muNumJunkyardLightingSetupsLoaded ].mKeyLightDirection = lDirection;
-
-                ++muNumJunkyardLightingSetupsLoaded;
-                CGS_ASSERT_AT( muNumJunkyardLightingSetupsLoaded < KU_MAX_JUNKYARD_LIGHTING_SETUPS,
-                            "muNumJunkyardLightingSetupsLoaded < KU_MAX_NUM_JUNKYARDS" , CGS_ARTIST_FILE, 1938);
-
-                lbExpectPosition = true;
+                s32 liFloatLength = static_cast<s32>( lpcEndPtr - &lpcBuffer[ luI ] );
+                CGS_ASSERT_AT( liFloatLength > 0, "liFloatLength > 0", CGS_ARTIST_FILE, 1951 );
+                lCurrentVector.SetComponent( luComponent, lfCurrentValue );
+                luI += liFloatLength - 1;
             }
-            continue;
         }
-
-        // A number. strtod consumes it and reports where it stopped; the loop resumes at the
-        // character AFTER the number (X360: `v12 = liFloatLength + v12 - 1` then the ++).
-        char* lpcEnd = 0;
-        const f32 lfValue = static_cast<f32>( strtod( &lpcBuffer[ luIndex ], &lpcEnd ) );
-
-        CGS_ASSERT( lpcEnd != &lpcBuffer[ luIndex ], "Error parsing junkyard lighting data" );
-        lbReadANumber = true;
-
-        const s32 liFloatLength = static_cast<s32>( lpcEnd - &lpcBuffer[ luIndex ] );
-        CGS_ASSERT_AT( liFloatLength > 0, "liFloatLength > 0" , CGS_ARTIST_FILE, 1951);
-
-        ( &lVector.mV.x )[ liComponent ] = lfValue;
-        luIndex += static_cast<u32>( liFloatLength - 1 );
+        else if ( lc == '{' )
+        {
+            lbInBrackets    = true;
+            luComponent     = 0;
+            lbReadThisFloat = false;
+        }
     }
 }
 

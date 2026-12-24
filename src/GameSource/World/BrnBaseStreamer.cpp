@@ -335,29 +335,18 @@ s32 InternalBaseStreamer::AttemptLoad()
 // ---------------------------------------------------------------------------
 s32 InternalBaseStreamer::AttemptUnload()
 {
-    if ( CalculatePotentialUnloadList() <= 0 )
+    if ( CalculatePotentialUnloadList() > 0 )
     {
-        return -1;
+        s32 liIndexToUnload = QueryUnload( mpPotentialList, miPotentialListLength );
+        if ( liIndexToUnload >= 0 )
+        {
+            // The pick comes from the current list, so ARTIST does not test the find (0x827BE478 stores through -1).
+            s32 liEntryIndex = FindInCurrentList( mpPotentialList[liIndexToUnload].mResourceId, mpPotentialList[liIndexToUnload].muUserId );
+            mpCurrentEntryList[liEntryIndex].meStatus = StreamerCurrentEntry::E_STATUS_UNLOADING;
+            return liEntryIndex;
+        }
     }
-
-    const s32 liPick = QueryUnload( mpPotentialList, miPotentialListLength );
-    if ( liPick < 0 )
-    {
-        return -1;
-    }
-
-    const s32 liEntry = FindInCurrentList( mpPotentialList[liPick].mResourceId,
-                                           mpPotentialList[liPick].muUserId );
-    // The X360 falls straight through the not-found path into the status store, i.e.
-    // it writes mpCurrentEntryList[-1].meStatus when the picked potential entry has
-    // no current-list slot -- a genuine console out-of-bounds store (unreachable in
-    // practice: the potential list is built FROM the current list). Guarded here
-    // [documented X360 defect]; the return value is identical.
-    if ( liEntry >= 0 )
-    {
-        mpCurrentEntryList[liEntry].meStatus = StreamerCurrentEntry::E_STATUS_UNLOADING;
-    }
-    return liEntry;
+    return -1;
 }
 
 // ---------------------------------------------------------------------------
@@ -595,7 +584,9 @@ bool InternalBaseStreamer::UpdateUnloading()
 // ---------------------------------------------------------------------------
 void InternalBaseStreamer::Update()
 {
-    mGDRequestInterface.mRequestQueue.Clear();
+    bool lbUpdateLoopFinished;
+
+    mGDRequestInterface.Clear();
 
     switch ( meCurrentStreamMode )
     {
@@ -604,21 +595,23 @@ void InternalBaseStreamer::Update()
         break;
 
     case E_STREAMMODE_LOADING:
-        if ( UpdateLoading() )
+        lbUpdateLoopFinished = UpdateLoading();
+        if ( lbUpdateLoopFinished )
         {
             meCurrentStreamMode = E_STREAMMODE_IDLE;
         }
         break;
 
     case E_STREAMMODE_UNLOADING:
-        if ( UpdateUnloading() )
+        lbUpdateLoopFinished = UpdateUnloading();
+        if ( lbUpdateLoopFinished )
         {
             meCurrentStreamMode = E_STREAMMODE_IDLE;
         }
         break;
 
     default:
-        CGS_FAIL_AT( "Invalid stream mode" , CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 472);
+        CGS_FAIL_STREAM_AT( "Invalid stream mode\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 472 );
         break;
     }
 }

@@ -2946,9 +2946,9 @@ WorldModule::CalculateVehicleLODs(
     for ( u32 luIndex = 0; luIndex < KU_NUM_VEHICLE_LODS; luIndex++ )
     {
         lafLODDistances[ luIndex ] =
-            Lerp( VecFloat( KA_VEHICLE_QUALITY_LOD_DISTANCE[ luIndex ] ),
-                  VecFloat( KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[ luIndex ] ),
-                  VecFloat( lfAlpha ) );
+            rw::math::vpu::Lerp( KA_VEHICLE_QUALITY_LOD_DISTANCE[ luIndex ],
+                  KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[ luIndex ],
+                  lfAlpha );
         lafLODDistances[ luIndex ] *= lfZoomFactor;
     }
 
@@ -3247,6 +3247,13 @@ WorldModule::GenerateDispatchLists(
 {
     using namespace CgsDev;
 
+    CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2939);
+    CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2940);
+
+    // Refresh the shader-LOD policy block (the broadcast splat of the near
+    // distance -- ShaderLodInfo::Update()).
+    mShaderLodInfo.Update();
+
     Matrix44 lCameraViewProjection;                                                          // :2931
     Vector3 lCameraPosition;                                                                 // :2932
     Vector3 lCameraDirection;                                                                // :2933
@@ -3262,13 +3269,6 @@ WorldModule::GenerateDispatchLists(
     Matrix44 lQuadricIrradianceB;                                                            // :2942
     f32 lfWhiteLevel;                                                                        // :2943
     u32 lxRendererFlags;                                                                     // :2972
-
-    CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2939);
-    CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2940);
-
-    // Refresh the shader-LOD policy block (the broadcast splat of the near
-    // distance -- ShaderLodInfo::Update()).
-    mShaderLodInfo.Update();
 
     lpInput->LockForRead();
 
@@ -3832,11 +3832,16 @@ WorldModule::GenerateShadowMapDispatchLists(
 
         // :4333..:4336. Front-face lists are the map's index + 2; the back-face lists are the index
         // itself for the first two maps and index + 2 for the third (ARTIST 0x827C9C8C..0x827C9CB0).
-        u32 luModelBackFaceCullList = luShadowMapIndex;
+        u32 luModelBackFaceCullList;
         u32 luModelFrontFaceCullList = luShadowMapIndex + 2;
-        u32 luMeshBackFaceCullList = luShadowMapIndex;
+        u32 luMeshBackFaceCullList;
         u32 luMeshFrontFaceCullList = luShadowMapIndex + 2;
-        if ( luShadowMapIndex >= 2 )
+        if ( luShadowMapIndex < 2 )
+        {
+            luModelBackFaceCullList = luShadowMapIndex;
+            luMeshBackFaceCullList = luShadowMapIndex;
+        }
+        else
         {
             luModelBackFaceCullList = luShadowMapIndex + 2;
             luMeshBackFaceCullList = luShadowMapIndex + 2;

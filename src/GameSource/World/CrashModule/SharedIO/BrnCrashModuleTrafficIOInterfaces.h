@@ -200,7 +200,13 @@ namespace CrashIO
             mCleanupTrafficEventQueue.Construct();
             mStartCrashingNetworkTrafficQueue.Construct();
         }
-        void AddTrafficToCleanup(CgsSceneManager::VolumeInstanceId lVolumeInstanceId);
+        // Header inline: ForceClearupAllCrashes (0x827CDE60) and ClearupCrashes (0x827CE5A8) expand it.
+        void AddTrafficToCleanup(CgsSceneManager::VolumeInstanceId lVolumeInstanceId)
+        {
+            CleanupTrafficEvent lEvent;
+            lEvent.mVolumeInstanceId = lVolumeInstanceId;
+            mCleanupTrafficEventQueue.AddEvent(lEvent);
+        }
 
         // DWARF-declared (crash parity FX-NETCRASH 2026-09-24, G64-D2; it was declared with no
         // body). No out-of-line X360 symbol: inlined at its one caller,

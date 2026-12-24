@@ -66,6 +66,9 @@ public:
     // ComputeIrradiance @ 0x827CA978. DWARF :54.
     // Runs ComputeFrameCoeffs over the six fills, then builds one irradiance matrix per
     // colour channel and caches the constant (n-independent) term as the average colour.
+    // DWARF :43 (body cpp:87).
+    bool Prepare();
+
     void ComputeIrradiance( Vector3 lKeyLightDirection,
                             Vector3 lSunFillColour,
                             Vector3 lShadowFillColour,

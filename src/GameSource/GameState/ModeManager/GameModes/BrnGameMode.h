@@ -322,7 +322,8 @@ public:
     virtual bool        ShouldFinish(ScoringSystem* lpScoringSystem);                 // slot 14 vtbl+56  base FALSE
     virtual void        FillInGameModeSpecificResults(const ScoringSystem* lpScoringSystem,
                                                       GameStateModuleIO::FinishedModeAction* lpAction); // slot 15 vtbl+60
-    virtual f32         GetOutroTimeout() const;                                      // slot 16 vtbl+64  base 0.1f
+    // slot 16 vtbl+64. Header-inline: ARTIST's copy 0x827DFBC8 lies outside this unit. The base outro hold time.
+    virtual f32         GetOutroTimeout() const { return 0.1f; }
     virtual ::EGlobalRaceCarIndex GetGlobalRivalToShow() const;                       // slot 17 vtbl+68  base -1
     virtual ::EActiveRaceCarIndex GetActiveRivalToShow() const;                       // slot 18 vtbl+72  base -1
     virtual void        PlayerHasSpawned(::EActiveRaceCarIndex leActiveRaceCarIndex); // slot 19 vtbl+76  base empty

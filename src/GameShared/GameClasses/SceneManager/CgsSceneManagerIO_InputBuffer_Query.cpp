@@ -211,3 +211,11 @@ void CgsSceneManager::SceneManagerIO::InputBuffer_Query::Destruct()
 {
     CgsModule::IOBuffer::Destruct();
 }
+
+// ARTIST 0x828C7B80, in the range of CgsSceneManagerModuleIO.cpp (DWARF CgsSceneManagerModuleIO.h:452).
+void CgsSceneManager::SceneManagerIO::InputBuffer_Update::Construct()
+{
+    CgsModule::IOBuffer::Construct();
+    mInSceneUpdateInterface.Construct();
+    Clear();
+}

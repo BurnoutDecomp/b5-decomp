@@ -63,19 +63,18 @@ public:
 public:
     static const NamedField kaNamedFields[22];   // ARTIST 0x820A4690 (DecFIGS BrnEnvironmentData.h:100)
 
-    float mv3SkyTopColour[4];     // 0x00 (Vector3)
-    float mv3SkyHorColour[4];     // 0x10 (Vector3)
-    float mv3SkySunColour[4];     // 0x20 (Vector3)
+    rw::math::vpu::Vector3 mv3SkyTopColour;     // 0x00
+    rw::math::vpu::Vector3 mv3SkyHorColour;     // 0x10
+    rw::math::vpu::Vector3 mv3SkySunColour;     // 0x20
     float mfSkyHorPow;            // 0x30
     float mfSkySunPow;            // 0x34
     float mfSkyDrk;               // 0x38
     float mfSkyHorBleedScl;       // 0x3C
     float mfSkyHorBleedPow;       // 0x40
     float mfSkySunBleedPow;       // 0x44
-    u8    mPad48[8];              // 0x48 padding
-    float mv3ScattTopColour[4];   // 0x50 (Vector3)
-    float mv3ScattHorColour[4];   // 0x60 (Vector3)
-    float mv3ScattSunColour[4];   // 0x70 (Vector3)
+    rw::math::vpu::Vector3 mv3ScattTopColour;   // 0x50
+    rw::math::vpu::Vector3 mv3ScattHorColour;   // 0x60
+    rw::math::vpu::Vector3 mv3ScattSunColour;   // 0x70
     float mfScattHorPow;          // 0x80
     float mfScattSunPow;          // 0x84
     float mfScattDrk;             // 0x88

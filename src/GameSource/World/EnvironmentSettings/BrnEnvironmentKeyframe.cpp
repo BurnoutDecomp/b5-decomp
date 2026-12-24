@@ -80,13 +80,7 @@ void Keyframe::Construct()
     mBloom.Construct();       // BrnEffects::BloomData::Construct    (inlined on X360)
     mVignette.Construct();    // BrnEffects::VignetteData::Construct (inlined on X360)
 
-    // BrnEffects::TintData::Construct -- inlined on X360 to the single
-    // `stw 0, 0x80(this)`. The tree models the keyframe's tint sub-block as the
-    // SERIALISED (4-byte) colour-cube import slot rather than an embedded host
-    // BrnEffects::TintData -- see the long note on BrnEnvironmentKeyframe.h's
-    // mpColourCube for why the on-disk width has to stay the console's -- so the
-    // de-inlined call is spelled as that one store, on the slot itself.
-    mpColourCube.muSlot = 0;
+    mTintData.Construct();    // BrnEffects::TintData::Construct     (inlined on X360: `stw 0, 0x80(this)`)
 
     mScattering.Construct();
     mLighting.Construct();

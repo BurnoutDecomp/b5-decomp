@@ -89,7 +89,6 @@ namespace CrashIO
         {
             CgsModule::IOBuffer::Construct();
             mNetworkOutputInterface.Construct();
-            mNetworkOutputInterface.Clear();
             mGameEventQueue.Construct();
         }
 

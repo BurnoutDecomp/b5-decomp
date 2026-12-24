@@ -26,7 +26,7 @@ namespace BrnWorld
             {} // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
 
         void Construct(WorldModule* lpWorldModule);
-        void Update(const BrnWorldIO::DebugController* lpDebugController);
+        void Update(const BrnDirector::Camera::Utils::DebugController* lpDebugController);
 
         void RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay) ;
         void RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay) ;

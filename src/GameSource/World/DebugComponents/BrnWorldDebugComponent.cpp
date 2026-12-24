@@ -45,14 +45,6 @@ namespace
     };
 
     typedef BrnDirector::Camera::Utils::DebugController CameraDebugController;
-
-    const CameraDebugController* AsCameraDebugController(
-        const BrnWorldIO::DebugController* lpController)
-    {
-        CGS_STATIC_ASSERT((sizeof(BrnWorldIO::DebugController) == sizeof(CameraDebugController)),
-                      "the world IO controller is the director debug-controller snapshot");
-        return reinterpret_cast<const CameraDebugController*>(lpController);
-    }
 }
 
 // @0x827B1828.
@@ -132,7 +124,7 @@ void WorldDebugComponent::OnRegister()
 }
 
 // @0x827BF818.
-void WorldDebugComponent::Update(const BrnWorldIO::DebugController* lpDebugControls)
+void WorldDebugComponent::Update(const BrnDirector::Camera::Utils::DebugController* lpDebugControls)
 {
     if (mbAIDrivesPlayer)
     {
@@ -145,27 +137,27 @@ void WorldDebugComponent::Update(const BrnWorldIO::DebugController* lpDebugContr
         mpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_AI_MODULE;
     }
 
-    mbHaveDebugController = AsCameraDebugController(lpDebugControls)->GetIsPressed(CameraDebugController::E_CONTROL_RIGHT_BUTTON);
+    mbHaveDebugController = lpDebugControls->GetIsPressed(CameraDebugController::E_CONTROL_RIGHT_BUTTON);
     if (!mbHaveDebugController)
         return;
 
-    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_LOWER_TRIGGER_LEFT))
+    if (lpDebugControls->GetJustPressed(CameraDebugController::E_CONTROL_LOWER_TRIGGER_LEFT))
     {
         mfVehicleVelocity += KF_VELOCITY_STEP;
         if (mfVehicleVelocity > KF_VELOCITY_MAX)
             mfVehicleVelocity = KF_VELOCITY_MAX;
     }
-    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_UPPER_TRIGGER_LEFT))
+    if (lpDebugControls->GetJustPressed(CameraDebugController::E_CONTROL_UPPER_TRIGGER_LEFT))
     {
         mfVehicleVelocity -= KF_VELOCITY_STEP;
         if (mfVehicleVelocity < KF_VELOCITY_MIN)
             mfVehicleVelocity = KF_VELOCITY_MIN;
     }
-    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_UPPER_TRIGGER_RIGHT))
+    if (lpDebugControls->GetJustPressed(CameraDebugController::E_CONTROL_UPPER_TRIGGER_RIGHT))
         PrimeGun();
-    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_LOWER_TRIGGER_RIGHT))
+    if (lpDebugControls->GetJustPressed(CameraDebugController::E_CONTROL_LOWER_TRIGGER_RIGHT))
         FireGun();
-    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_DOWN_DPAD))
+    if (lpDebugControls->GetJustPressed(CameraDebugController::E_CONTROL_DOWN_DPAD))
         UnPrimeGun();
 }
 

@@ -102,6 +102,16 @@ const VecFloat KF_COMPUTE_MATRIX_C4 = 0.886227f;  // 3F62DFC6 @0x820CD71C -> 0x8
 const VecFloat KF_COMPUTE_MATRIX_C5 = 0.247708f;  // 3E7DA72A @0x820CD720 -> 0x8300FAB0
 
 // ---------------------------------------------------------------------------------------------
+// Prepare (DWARF cpp:87). ARTIST inlines it into EnvironmentManager::Prepare (0x827D4FCC).
+// ---------------------------------------------------------------------------------------------
+bool
+GlobalIrradianceManager::Prepare()
+{
+    memset( maIrradianceMatrix, 0, sizeof( maIrradianceMatrix ) );
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
 // ComputeIrradiance @0x827CA978 (DWARF cpp:113)
 //
 // The coefficient pointer is set once (0x827CA990): the XDK knows ComputeIrradianceMatrix, compiled

@@ -15,7 +15,8 @@
 #include "GameSource/World/EntityModules/WorldEntityModule/PVSModule/BrnPVSModule.h"
 #include "GameSource/Resource/SharedIO/BrnAssetIds.h"
 
-#include <cmath>   // sqrtf (the X360's vmsum3fp + vrsqrtefp Newton sequence == a 3D length)
+#include "rw/math/vpu/vector2_operation.h"
+#include "rw/math/vpu/vector3_operation.h"
 
 namespace BrnWorld
 {
@@ -40,54 +41,34 @@ namespace BrnWorld
         bool _mbShowCollisionZones = false;   // byte_8300E117 - "Show collision zones"
         s32  _miColourMode         = 0;       // dword_8300E11C - "Colours" (0 = by player-zone, 1 = by streaming status)
         f32  _mrDrawCollisionRadius = 200.0f; // flt_82F307F4 - "Draw collision zone radius"
-
-        // KI_BOUNDING_SPHERE_SEGMENTS (DWARF :48) - circle tessellation for the collision-zone discs.
-        const s32 KI_BOUNDING_SPHERE_SEGMENTS = 32;
-
-        // Bounding-sphere label size (DWARF :47, KR_BOUNDING_SPHERE_TEXT_SIZE). flt_820CA5A8 == 20.0
-        // is the X360 scale passed to CalcTextWidth / the label draw.
-        const f32 KF_BOUNDING_SPHERE_TEXT_SIZE = 20.0f;
-
-        const CgsDev::RGBA KAU_ZONE_COLOUR_WHEEL[8] =
-        {
-            rw::RGBA(255, 0, 0, 255),
-            rw::RGBA(0, 255, 0, 255),
-            rw::RGBA(0, 0, 255, 255),
-            rw::RGBA(255, 0, 255, 255),
-            rw::RGBA(255, 255, 0, 255),
-            rw::RGBA(0, 255, 255, 255),
-            rw::RGBA(255, 255, 255, 255),
-            rw::RGBA(255, 136, 0, 255),
-        };
-
-        // INFERRED projection constants. The X360 maps the world XZ plane to the debug overlay with a
-        // SINGLE fixed scale (flt_82F30E30, @0x827C74FC) that it applies to BOTH the world->screen
-        // projection of the zone centre AND the zone-disc radius (asm: sphereRadius * flt_82F30E30).
-        // It centres the overlay on the virtual screen and halves the label width with a single 0.5
-        // half-factor (flt_82001DA0, @0x827C73B0 into f30) used in BOTH places.
-        // ⭐ THE FLAG IS RETIRED 2026-09-06 (driving-path 1:1 constant audit). The scale magnitude
-        // was never inferred-only: flt_82F30E30 is plain initialised image data that reads
-        // 0x3E4CCCCD == 0.2, and nothing in the CRT init bank writes it, so the load at
-        // 0x827C74FC (`lfs f0, 0xE30(r24)`, r24 = 0x82F30000) takes exactly that. The inferred
-        // 0.05 was four times too small, i.e. this overlay drew the whole PVS zone map at a
-        // quarter scale.
-        const f32 KF_WORLD_TO_SCREEN_SCALE = 0.200000003f;  // flt_82F30E30 (world units AND sphere radius -> overlay pixels)
-        const f32 KF_OVERLAY_HALF          = 0.5f;   // flt_82001DA0 (screen-centre origin + label-width halving)
-
-        // ARTIST RenderPVS indexes off_82F30CF4 directly. The raw table pins these eight strings,
-        // including the empty second entry and the abbreviated PENDLOAD / ABORTING / PENDUNLOAD.
-        const char* const KAPC_ASSET_STATUS_NAMES[8] =
-        {
-            "UNKNOWN",
-            "",
-            "PENDLOAD",
-            "LOADING",
-            "READY",
-            "ABORTING",
-            "UNLOADING",
-            "PENDUNLOAD",
-        };
     }
+
+    // DWARF BrnPVSDebugComponent.cpp:35 and :55: both are BrnWorld names.
+    // ARTIST RenderPVS indexes off_82F30CF4 directly. The raw table pins these eight strings,
+    // including the empty second entry and the abbreviated PENDLOAD / ABORTING / PENDUNLOAD.
+    const char* kacStreamerStatusStrings[8] =
+    {
+        "UNKNOWN",
+        "",
+        "PENDLOAD",
+        "LOADING",
+        "READY",
+        "ABORTING",
+        "UNLOADING",
+        "PENDUNLOAD",
+    };
+
+    CgsDev::RGBA kauZoneColours[8] =
+    {
+        rw::RGBA(255, 0, 0, 255),
+        rw::RGBA(0, 255, 0, 255),
+        rw::RGBA(0, 0, 255, 255),
+        rw::RGBA(255, 0, 255, 255),
+        rw::RGBA(255, 255, 0, 255),
+        rw::RGBA(0, 255, 255, 255),
+        rw::RGBA(255, 255, 255, 255),
+        rw::RGBA(255, 136, 0, 255),
+    };
 
     // @ 0x827B2108. Bind the world-entity module this component debugs and clear the collision-zone
     // table. The X360's leading bl is CgsDev::DebugComponent::Construct() (an empty COMDAT-folded
@@ -173,94 +154,112 @@ namespace BrnWorld
     // @ 0x827C6E58. Project every loaded PVS polygon around the current PVS
     // centre, colour it either by response membership or streaming state, and
     // optionally draw the wire/label pass.
-    void PVSDebugComponent::RenderPVS(CgsDev::Debug2DImmediateRender* lpRender)
+    const f32 PVSDebugComponent::KR_BOUNDING_SPHERE_TEXT_SIZE = 20.0f;   // 0x820CA5A8
+
+    void PVSDebugComponent::RenderPVS(CgsDev::Debug2DImmediateRender* lpRenderer)
     {
-        if (!mbCanRender || !_mbShowPVS)
+        if (!mbCanRender)
             return;
 
-        PVSModule& lrPVSModule = mpWorldEntityModule->mPVSModule;
-        if (!lrPVSModule.mZoneList.HasMemoryResource())
+        if (!_mbShowPVS)
             return;
 
-        const CgsSceneManager::ZoneList* lpZoneList = lrPVSModule.mZoneList.operator->();
-        const CgsSceneManager::Zone* lpZones = lpZoneList->GetZones();
-        const u32 luZoneCount = lpZoneList->GetTotalZones();
-        const Vector2 lScreenSize = lpRender->GetVirtualScreenSize();
-        const Vector2 lScreenCentre(
-            lScreenSize.mV.x * KF_OVERLAY_HALF,
-            lScreenSize.mV.y * KF_OVERLAY_HALF);
+        Vector2 lScreenSize = lpRenderer->GetVirtualScreenSize();
+        char    lacBuffer[256];
 
-        for (u32 luZoneIndex = 0; luZoneIndex < luZoneCount; ++luZoneIndex)
+        const PVSModule* lpPVSModule = &mpWorldEntityModule->mPVSModule;
+
+        u32                          luNumZones = lpPVSModule->mZoneList->GetTotalZones();
+        const CgsSceneManager::Zone* lpZones    = lpPVSModule->mZoneList->GetZones();
+
+        u32 luIndex;
+        s16 liPointIndex;
+
+        Vector2 lPvsCentrePos;
+        lPvsCentrePos.SetZero();
+        lPvsCentrePos.SetX(mPvsCentrePosition.GetX());
+        lPvsCentrePos.SetY(mPvsCentrePosition.GetZ());
+
+        Vector2 lScreenCentre = lScreenSize * 0.5f;
+        Vector2 laPointsToRender[32];
+
+        static f32 lrScale = 0.2f;   // 0x82F30E2C
+
+        for (luIndex = 0; luIndex < luNumZones; ++luIndex)
         {
-            const CgsSceneManager::Zone& lrZone = lpZones[luZoneIndex];
-            const s32 liPointCount = lrZone.GetNumPoints();
-            if (liPointCount <= 0 || liPointCount > 32)
-                continue;
-
-            Vector2 laPoints[32];
-            Vector2 lMinimum(100000000.0f, 100000000.0f);
-            for (s32 liPoint = 0; liPoint < liPointCount; ++liPoint)
+            if (lpZones[luIndex].GetNumPoints() <= 32)
             {
-                const Vector2 lWorldPoint = lrZone.GetPoint(static_cast<s16>(liPoint));
-                laPoints[liPoint] = Vector2(
-                    (lWorldPoint.mV.x - mPvsCentrePosition.GetX()) * KF_WORLD_TO_SCREEN_SCALE + lScreenCentre.mV.x,
-                    (lWorldPoint.mV.y - mPvsCentrePosition.GetZ()) * KF_WORLD_TO_SCREEN_SCALE + lScreenCentre.mV.y);
-                if (laPoints[liPoint].mV.x < lMinimum.mV.x) lMinimum.mV.x = laPoints[liPoint].mV.x;
-                if (laPoints[liPoint].mV.y < lMinimum.mV.y) lMinimum.mV.y = laPoints[liPoint].mV.y;
-            }
+                s32 liPVSZoneIndex = -1;
 
-            s32 liPvsIndex = -1;
-            const s32 liPvsCount = mpWorldEntityModule->mPlayerZoneResponse.GetZoneCount();
-            for (s32 liIndex = 0; liIndex < liPvsCount; ++liIndex)
-            {
-                if (lrZone.GetId() == mpWorldEntityModule->mPlayerZoneResponse.GetZoneId(liIndex))
+                Vector2 lMin;
+                lMin.SetZero();
+                lMin.SetX(100000000.0f);
+                lMin.SetY(100000000.0f);
+
+                for (liPointIndex = 0; liPointIndex < lpZones[luIndex].GetNumPoints(); ++liPointIndex)
                 {
-                    liPvsIndex = liIndex;
-                    break;
+                    laPointsToRender[liPointIndex] = lpZones[luIndex].GetPoint(liPointIndex) - lPvsCentrePos;
+                    laPointsToRender[liPointIndex] *= lrScale;
+                    laPointsToRender[liPointIndex] += lScreenCentre;
+                    lMin = rw::math::vpu::Min(lMin, laPointsToRender[liPointIndex]);
+
+                    for (s32 liViewingPVSZone = 0; liViewingPVSZone < mpWorldEntityModule->mPlayerZoneResponse.GetZoneCount(); ++liViewingPVSZone)
+                    {
+                        if (lpZones[luIndex].GetId() == mpWorldEntityModule->mPlayerZoneResponse.GetZoneId(liViewingPVSZone))
+                        {
+                            liPVSZoneIndex = liViewingPVSZone;
+                        }
+                    }
                 }
-            }
 
-            const InternalBaseStreamer::EAssetStatus leStatus =
-                mpWorldEntityModule->mWorldGraphicsStreamer.DebugGetAssetStatus(
-                    BrnResource::MakeTrackUnitId(static_cast<u32>(lrZone.GetId())));
+                CgsDev::RGBA lColour;
 
-            CgsDev::RGBA lFillColour(0, 0, 0, 0);
-            if (_miColourMode == 0)
-            {
-                if (liPvsIndex == 0)
-                    lFillColour = rw::RGBA(0, 255, 0, 20);
-                else if (liPvsIndex > 0)
-                    lFillColour = rw::RGBA(0, 0, 255, 20);
-            }
-            else
-            {
-                switch (leStatus)
+                InternalBaseStreamer::EAssetStatus leStatus =
+                    mpWorldEntityModule->mWorldGraphicsStreamer.DebugGetAssetStatus(
+                        BrnResource::MakeTrackUnitId(static_cast<u32>(lpZones[luIndex].GetId())));
+
+                if (_miColourMode == 0)
                 {
-                    case InternalBaseStreamer::E_AS_PENDING_LOAD:       lFillColour = rw::RGBA(255, 0, 0, 20); break;
-                    case InternalBaseStreamer::E_AS_LOADING:            lFillColour = rw::RGBA(255, 255, 0, 20); break;
-                    case InternalBaseStreamer::E_AS_READY:
-                    case InternalBaseStreamer::E_AS_UNLOADING:          lFillColour = rw::RGBA(0, 0, 255, 20); break;
-                    case InternalBaseStreamer::E_AS_PENDING_ABORT_LOAD: lFillColour = rw::RGBA(255, 0, 255, 20); break;
-                    case InternalBaseStreamer::E_AS_PENDING_UNLOAD:     lFillColour = rw::RGBA(0, 255, 255, 20); break;
-                    default:                                             lFillColour = rw::RGBA(0, 0, 0, 0); break;
+                    if (liPVSZoneIndex != -1)
+                    {
+                        if (liPVSZoneIndex == 0)
+                            lColour = rw::RGBA(0, 255, 0, 20);
+                        else
+                            lColour = rw::RGBA(0, 0, 255, 20);
+
+                        lpRenderer->DrawSolidConvexPolygon(laPointsToRender, lpZones[luIndex].GetNumPoints(), lColour);
+                    }
                 }
-            }
-
-            if (lFillColour.GetAlpha() != 0)
-                lpRender->DrawSolidConvexPolygon(laPoints, static_cast<u32>(liPointCount), lFillColour);
-
-            if (mbDrawPVSWireFrame)
-            {
-                lpRender->DrawWirePolygon(laPoints, static_cast<u32>(liPointCount), rw::RGBA(255, 255, 255, 255));
-
-                if (lMinimum.mV.x >= 0.0f && lMinimum.mV.x <= 1000.0f &&
-                    lMinimum.mV.y >= 0.0f && lMinimum.mV.y <= 1000.0f)
+                else
                 {
-                    char lacLabel[256];
-                    const char* lpcStatus = KAPC_ASSET_STATUS_NAMES[static_cast<s32>(leStatus)];
-                    CgsCore::SPrintf(lacLabel, sizeof(lacLabel), "%d: %s",
-                                     static_cast<s32>(static_cast<u32>(lrZone.GetId())), lpcStatus);
-                    lpRender->DrawText(lacLabel, lMinimum.mV.x, lMinimum.mV.y, 15.0f, rw::RGBA(255, 255, 255, 255));
+                    switch (leStatus)
+                    {
+                        case InternalBaseStreamer::E_AS_PENDING_LOAD:       lColour = rw::RGBA(255, 0, 0, 20); break;
+                        case InternalBaseStreamer::E_AS_LOADING:            lColour = rw::RGBA(255, 255, 0, 20); break;
+                        case InternalBaseStreamer::E_AS_READY:              lColour = rw::RGBA(0, 0, 255, 20); break;
+                        case InternalBaseStreamer::E_AS_PENDING_ABORT_LOAD: lColour = rw::RGBA(255, 0, 255, 20); break;
+                        case InternalBaseStreamer::E_AS_UNLOADING:          lColour = rw::RGBA(0, 0, 255, 20); break;
+                        case InternalBaseStreamer::E_AS_PENDING_UNLOAD:     lColour = rw::RGBA(0, 255, 255, 20); break;
+                        case InternalBaseStreamer::E_AS_UNKNOWN:
+                        case InternalBaseStreamer::E_AS_NOT_IN_LIST:        lColour = rw::RGBA(0, 0, 0, 0); break;
+                        default:                                            lColour = rw::RGBA(0, 0, 0, 0); break;
+                    }
+
+                    if (lColour.GetAlpha() != 0)
+                    {
+                        lpRenderer->DrawSolidConvexPolygon(laPointsToRender, lpZones[luIndex].GetNumPoints(), lColour);
+                    }
+                }
+
+                if (mbDrawPVSWireFrame)
+                {
+                    lpRenderer->DrawWirePolygon(laPointsToRender, lpZones[luIndex].GetNumPoints(), rw::RGBA(255, 255, 255, 255));
+
+                    if (lMin.X() >= 0.0f && lMin.X() <= 1000.0f && lMin.Y() >= 0.0f && lMin.Y() <= 1000.0f)
+                    {
+                        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d: %s", lpZones[luIndex].GetId(), kacStreamerStatusStrings[leStatus]);
+                        lpRenderer->DrawText(lacBuffer, lMin.X(), lMin.Y(), 15.0f, rw::RGBA(255, 255, 255, 255));
+                    }
                 }
             }
         }
@@ -284,68 +283,66 @@ namespace BrnWorld
     // The X360 `MaybeDrawText(render, text, .., x, y, scale, .., colour, ..)` is
     // Debug2DImmediateRender::DrawText(text, x, y, scale, RGBA); the extra register args are
     // decompiler artifacts (confirmed against the sibling RoadRules/Trigger reconstructions).
-    void PVSDebugComponent::RenderCollisionZones(CgsDev::Debug2DImmediateRender* lpRender)
+    void PVSDebugComponent::RenderCollisionZones(CgsDev::Debug2DImmediateRender* lpRenderer)
     {
-        // Overlay origin: centre the map on the virtual screen (screenSize * 0.5). The X360 reads the
-        // render's virtual screen size at render+0x34/+0x38 (GetVirtualScreenSize) and multiplies by
-        // flt_82001DA0 == 0.5 -- vmulfp128 v123, screenSize, splat(0.5) @0x827C7424.
-        const Vector2 lScreenSize   = lpRender->GetVirtualScreenSize();
-        const f32     lfScreenOffX  = lScreenSize.mV.x * KF_OVERLAY_HALF;
-        const f32     lfScreenOffY  = lScreenSize.mV.y * KF_OVERLAY_HALF;
+        s32 liI;
 
-        for (s32 liIndex = 0; liIndex < miNumCollisionZones; ++liIndex)
+        Vector2 lScreenSize   = lpRenderer->GetVirtualScreenSize();
+        Vector2 lScreenCentre = lScreenSize * 0.5f;
+        Vector2 lPvsCentrePos;
+        lPvsCentrePos.SetZero();
+        lPvsCentrePos.SetX(mPvsCentrePosition.GetX());
+        lPvsCentrePos.SetY(mPvsCentrePosition.GetZ());
+
+        static f32 lrScale = 0.2f;   // 0x82F30E30
+
+        for (liI = 0; liI < miNumCollisionZones; ++liI)
         {
-            const CollisionZone& lrZone     = maCollisionZones[liIndex];
-            const Vector3        lZoneCentre = lrZone.GetSpherePosition();
+            CollisionZone* lpCollisionZone    = &maCollisionZones[liI];
+            Vector3        lPlayerToSpherePos = lpCollisionZone->GetSpherePosition() - mPvsCentrePosition;
 
-            // Distance from the PVS centre to this zone (3-component length of the delta).
-            const f32 lfDeltaX   = lZoneCentre.GetX() - mPvsCentrePosition.GetX();
-            const f32 lfDeltaY   = lZoneCentre.GetY() - mPvsCentrePosition.GetY();
-            const f32 lfDeltaZ   = lZoneCentre.GetZ() - mPvsCentrePosition.GetZ();
-            const f32 lfDistance = sqrtf(lfDeltaX * lfDeltaX + lfDeltaY * lfDeltaY + lfDeltaZ * lfDeltaZ);
-
-            // Only draw zones inside the configured draw radius of the PVS centre.
-            if (_mrDrawCollisionRadius <= lfDistance)
+            // Only the zones inside the configured draw radius of the PVS centre.
+            if (rw::math::vpu::Magnitude(lPlayerToSpherePos) < _mrDrawCollisionRadius)
             {
-                continue;
+                // The zone centre (world XZ) on the overlay.
+                Vector2      lSpherePos2D;
+                f32          lrSphereRadius2D = lpCollisionZone->GetSphereRadius() * lrScale;
+                CgsDev::RGBA lColour          = kauZoneColours[lpCollisionZone->GetZoneNumber() % 8];
+
+                lSpherePos2D.SetX(lpCollisionZone->GetSpherePosition().GetX());
+                lSpherePos2D.SetY(lpCollisionZone->GetSpherePosition().GetZ());
+                lSpherePos2D = (lSpherePos2D - lPvsCentrePos) * lrScale + lScreenCentre;
+
+                lpRenderer->DrawCircle(lSpherePos2D, lrSphereRadius2D, KI_BOUNDING_SPHERE_SEGMENTS, lColour);
+
+                char lacTemp[8];
+                CgsCore::SPrintf(lacTemp, sizeof(lacTemp), "%d", lpCollisionZone->GetZoneNumber());
+
+                f32 lrTextWidth = lpRenderer->CalcTextWidth(lacTemp, KR_BOUNDING_SPHERE_TEXT_SIZE);
+                lpRenderer->DrawText(lacTemp, lSpherePos2D.X() - lrTextWidth * 0.5f, lSpherePos2D.Y() - 10.0f, KR_BOUNDING_SPHERE_TEXT_SIZE, lColour);
             }
-
-            // Project the zone centre (world XZ) to the overlay and draw the bounding-sphere disc.
-            const Vector2 lScreenPos(
-                (lZoneCentre.GetX() - mPvsCentrePosition.GetX()) * KF_WORLD_TO_SCREEN_SCALE + lfScreenOffX,
-                (lZoneCentre.GetZ() - mPvsCentrePosition.GetZ()) * KF_WORLD_TO_SCREEN_SCALE + lfScreenOffY);
-
-            const s32          liZoneNumber  = lrZone.GetZoneNumber();
-            const f32          lfScreenRadius = lrZone.GetSphereRadius() * KF_WORLD_TO_SCREEN_SCALE;
-            const CgsDev::RGBA lColour        = KAU_ZONE_COLOUR_WHEEL[liZoneNumber % 8];
-
-            lpRender->DrawCircle(lScreenPos, lfScreenRadius, KI_BOUNDING_SPHERE_SEGMENTS, lColour);
-
-            // Label the disc with the zone number, centred on the disc.
-            char lacLabel[8];
-            CgsCore::SPrintf(lacLabel, sizeof(lacLabel), "%d", liZoneNumber);
-
-            const f32     lfLabelWidth = lpRender->CalcTextWidth(lacLabel, KF_BOUNDING_SPHERE_TEXT_SIZE);
-            const Vector2 lLabelPos(
-                lScreenPos.mV.x - lfLabelWidth * KF_OVERLAY_HALF,
-                lScreenPos.mV.y - KF_BOUNDING_SPHERE_TEXT_SIZE * 0.5f);
-
-            lpRender->DrawText(lacLabel, lLabelPos.mV.x, lLabelPos.mV.y, KF_BOUNDING_SPHERE_TEXT_SIZE, lColour);
         }
 
-        RenderPvsCentrePosition(lpRender);
+        RenderPvsCentrePosition(lpRenderer);
     }
 
     // @ 0x827BFB08. The original marker is a 10-by-20 white rectangle centred
     // on the virtual screen.
-    void PVSDebugComponent::RenderPvsCentrePosition(CgsDev::Debug2DImmediateRender* lpRender)
+    void PVSDebugComponent::RenderPvsCentrePosition(CgsDev::Debug2DImmediateRender* lpRenderer)
     {
-        const Vector2 lScreenSize = lpRender->GetVirtualScreenSize();
-        const Vector2 lMinimum(lScreenSize.mV.x * 0.5f - 5.0f,
-                               lScreenSize.mV.y * 0.5f - 10.0f);
-        const Vector2 lMaximum(lScreenSize.mV.x * 0.5f + 5.0f,
-                               lScreenSize.mV.y * 0.5f + 10.0f);
-        // ARTIST 827BFC68 uses the scalar two-corner wrapper.
-        lpRender->DrawBox(lMinimum.mV.x, lMinimum.mV.y, lMaximum.mV.x, lMaximum.mV.y, rw::RGBA(255, 255, 255, 255));
+        static const Vector2 lPlayerBoxHalfDims(5.0f, 10.0f);   // 0x8300FB20, guard bit 0x8300FB30
+
+        Vector2 lScreenCentre = lpRenderer->GetVirtualScreenSize();
+        lScreenCentre /= 2.0f;
+
+        Vector2 lTopLeft;
+        Vector2 lBottomRight;
+        lTopLeft.SetX(lScreenCentre.X() - lPlayerBoxHalfDims.X());
+        lTopLeft.SetY(lScreenCentre.Y() - lPlayerBoxHalfDims.Y());
+        lBottomRight.SetX(lScreenCentre.X() + lPlayerBoxHalfDims.X());
+        lBottomRight.SetY(lScreenCentre.Y() + lPlayerBoxHalfDims.Y());
+
+        // ARTIST 0x827BFC68 uses the scalar two-corner wrapper; the colour word is 0x82F30DF8.
+        lpRenderer->DrawBox(lTopLeft.X(), lTopLeft.Y(), lBottomRight.X(), lBottomRight.Y(), rw::RGBA(255, 255, 255, 255));
     }
 }

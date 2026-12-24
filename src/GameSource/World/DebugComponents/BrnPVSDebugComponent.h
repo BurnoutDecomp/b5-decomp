@@ -104,6 +104,9 @@ namespace BrnWorld
         virtual bool        IsSimple() const { return false; }
 
     private:
+        static const f32 KR_BOUNDING_SPHERE_TEXT_SIZE;       // DWARF :47, 20.0f
+        static const s32 KI_BOUNDING_SPHERE_SEGMENTS = 32;   // DWARF :48
+
         WorldEntityModule* mpWorldEntityModule;                       // +0x0C
         CollisionZone      maCollisionZones[KI_MAX_NUM_COLLISION_ZONES]; // +0x10
         s32                miNumCollisionZones;                       // +0x2010

@@ -49,8 +49,8 @@ namespace BrnTrafficIO
         static const u32 KU_MAX_ENTITIES = 32;
 
         // ---- methods (DWARF :87-:98; bodies belong to this type's own TU) ----
-        void Construct();                                                       // :87
-        void Clear();                                                           // :91
+        void Construct() { maActiveEntityArray.Construct(); Clear(); }          // :87, inlined at ARTIST 0x827CA2A0
+        void Clear() { maActiveEntityArray.Clear(); }                           // :91
         void AddTrafficEntity(const TrafficDirectorEntity&);                    // :95
         // :98, header-inline: ARTIST holds no out-of-line copy and every reader computes interface + 0x10 (the array's seat
         // after the u16 head): MainDirector::PreSceneQueryUpdate 0x8225BC4C, ReplayDirector::FillInSharedInfo 0x82250694,

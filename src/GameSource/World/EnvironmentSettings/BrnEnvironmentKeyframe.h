@@ -87,12 +87,12 @@ struct Keyframe
     // (CgsResourcePool.cpp:648-664), and CgsGraphics::Ptr32<T> is the project's committed name
     // for that slot (CgsSerialisedPtr.h; same convention as CgsModel/CgsInstance). So the
     // on-disk record is untouched and the reader still gets a real, complete host pointer.
-    CgsGraphics::Ptr32<rw::graphics::postfx::ColourCube> mpColourCube;   // 0x080
+    typedef BrnEffects::TintData TintData;
+
+    TintData                  mTintData;      // 0x080  the imported colour cube
     u8                        mPad84[0xC];    // 0x084  DoF/blur sub-blocks (deferred)
-    ScatteringData            mScattering;    // 0x090  (0xA8)
-    u8                        mPad138[0x8];   // 0x138
-    LightingData              mLighting;      // 0x140  (0x84)
-    u8                        mPad1C4[0xC];   // 0x1C4
+    ScatteringData            mScattering;    // 0x090  (0xB0)
+    LightingData              mLighting;      // 0x140  (0x90)
     CloudsData                mClouds;        // 0x1D0  (0x70)
 };
 
@@ -100,8 +100,8 @@ struct Keyframe
 // pin them so a future layout change to those types breaks here loudly.
 CGS_STATIC_ASSERT((sizeof(BrnEffects::BloomData)    == 0x20), "BloomData size drift breaks Keyframe layout");
 CGS_STATIC_ASSERT((sizeof(BrnEffects::VignetteData) == 0x50), "VignetteData size drift breaks Keyframe layout");
-CGS_STATIC_ASSERT((sizeof(ScatteringData)           == 0xA8), "ScatteringData size drift breaks Keyframe layout");
-CGS_STATIC_ASSERT((sizeof(LightingData)             == 0x84), "LightingData size drift breaks Keyframe layout");
+CGS_STATIC_ASSERT((sizeof(ScatteringData)           == 0xB0), "ScatteringData size drift breaks Keyframe layout");
+CGS_STATIC_ASSERT((sizeof(LightingData)             == 0x90), "LightingData size drift breaks Keyframe layout");
 CGS_STATIC_ASSERT((sizeof(CloudsData)               == 0x70), "CloudsData size drift breaks Keyframe layout");
 CGS_STATIC_ASSERT((sizeof(Keyframe)                 == 0x240), "Keyframe serialised size must be 0x240");
 

@@ -55,7 +55,7 @@ void KeyframeResourceType::FixUp(void* lpResource, const rw::Resource&) const
         CGS_ARTIST_ENVIRONMENT_KEYFRAME_RESOURCE_FILE, 180);
 
     // ARTIST 0x82678CD4 and 0x82678CE4 clear the colour-cube import slot at +0x80.
-    lpData->mpColourCube.muSlot = 0;
+    lpData->mTintData.mpColourCube = 0;
 }
 
 }

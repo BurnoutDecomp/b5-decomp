@@ -48,7 +48,6 @@ void UpdateInputBuffer::_AssertLayout()
 // payload by offset [FLAG: serialized-opaque payload, interior owned by its own TU].
 void OnlineScoringInterface::Construct()
 {
-    std::memset(maData, 0, sizeof(maData));
     s32* lpiSlots = reinterpret_cast<s32*>(maData + 32);
     for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
         lpiSlots[liSlot] = -1;
@@ -70,9 +69,6 @@ void OnlineScoringInterface::Construct()
 // base status/lock byte is never touched.
 void UpdateInputBuffer::Construct()
 {
-    std::memset(&mau16RaceCarColourIndex, 0,
-                sizeof(UpdateInputBuffer) - offsetof(UpdateInputBuffer, mau16RaceCarColourIndex));
-
     CgsModule::IOBuffer::Construct();                       // X360 *this = 1
 
     // -- the member chain, in the X360 call order (console offsets cited) --
@@ -95,36 +91,14 @@ void UpdateInputBuffer::Construct()
     mCrashNetworkInterface.Construct();                     // +301760  CrashIO::NetworkInputInterface
     // +317264: the 13 floats and the first seven flags are zeroed in place (mbBoostBounce is
     // not written).
-    mPlayerVehicleControls.mfXAxis1       = 0.0f;
-    mPlayerVehicleControls.mfXAxis0       = 0.0f;
-    mPlayerVehicleControls.mfYAxis1       = 0.0f;
-    mPlayerVehicleControls.mfYAxis0       = 0.0f;
-    mPlayerVehicleControls.mfXSensor      = 0.0f;
-    mPlayerVehicleControls.mfYSensor      = 0.0f;
-    mPlayerVehicleControls.mfZSensor      = 0.0f;
-    mPlayerVehicleControls.mfGSensor      = 0.0f;
-    mPlayerVehicleControls.mfAcceleration = 0.0f;
-    mPlayerVehicleControls.mfBraking      = 0.0f;
-    mPlayerVehicleControls.mfHandBrake    = 0.0f;
-    mPlayerVehicleControls.mfSteering     = 0.0f;
-    mPlayerVehicleControls.mfSpin         = 0.0f;
-    mPlayerVehicleControls.mbHorn         = false;
-    mPlayerVehicleControls.mbChangeView   = false;
-    mPlayerVehicleControls.mbStart        = false;
-    mPlayerVehicleControls.mbReset        = false;
-    mPlayerVehicleControls.mbToggle       = false;
-    mPlayerVehicleControls.mbBoost        = false;
-    mPlayerVehicleControls.mbIsWheel      = false;
+    mPlayerVehicleControls.Construct();                     // +317264
     mDebugController.Clear();                               // +317324  DebugController::Clear
     mRaceCarRaceDistanceInterface.Clear();                  // +317496  RaceCarRaceDistanceInterface::Clear
     mScoringInterface.Clear();                              // +317536  memset(.., 0, 2736)
     mbControllerActive = false;                             // +320272
     // +320273/+320274 == the two RequestInterface flags (covered by the member's own ctor and
     // the zero-fill; named here to keep the X360 store order visible).
-    mWorldEntityRequestInterface.mbInvalidateCollisionWorld = false;
-    mWorldEntityRequestInterface.mbValidateCollisionWorld   = false;
-    // +320276 the replay status: flag word, the six reels' in-use flags, the two current-reel
-    // indices (-1) and the trailing float (header-inline StatusInterface::Construct).
+    mWorldEntityRequestInterface.Construct();               // +320273
     mReplayStatusInterface.Construct();
     mAudioCarDataLoadedQueue.Construct();                   // +321840  AudioCarDataLoadedEvent<16>
     mRaceRouteRequestQueue.Construct();                     // +322240  RaceRouteRequest<1>

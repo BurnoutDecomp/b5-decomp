@@ -225,7 +225,17 @@ namespace RaceCarEntityModuleIO
             XMemCpy(this, &lRhs, sizeof(RCEntityActiveRaceCarOutputInterface));
         }
         void Clear();                                                                        // :216 (own TU)
-        const RaceCarState* GetRaceCarState(EActiveRaceCarIndex) const;                       // :220 (own TU)
+        // :220 -- header-inline (PS3 inlines it from h:769-773); ARTIST calls the COMDAT copy 0x8227D690.
+        const RaceCarState* GetRaceCarState(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 790);
+            CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 791);
+            CGS_ASSERT_AT(IsRaceCarActive(leActiveRaceCarIndex),
+                "IsRaceCarActive( leActiveRaceCarIndex )", BRN_RCEMOI_H_ASSERT_FILE, 792);
+            return &maRaceCarStates[leActiveRaceCarIndex];
+        }
         const RwRGBAReal&   GetRaceCarColour(EActiveRaceCarIndex) const;                      // :224 (own TU)
         u16  GetRaceCarAISection(EActiveRaceCarIndex) const;                                 // :228 (own TU)
         // :232 -- header-inline (PS3 body h:803..806): ARTIST expands it twice in GameStateModule::ProcessTakedownEvents

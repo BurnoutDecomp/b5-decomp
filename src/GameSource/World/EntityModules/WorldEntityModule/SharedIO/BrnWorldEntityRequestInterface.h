@@ -45,6 +45,13 @@ namespace WorldEntityIO
 
         // 0x823A7DC8 -- request the collision world be invalidated. Asserts a validate request
         // is not already pending, then raises the invalidate flag.
+        // Inlined by UpdateInputBuffer::Construct (ARTIST 0x827CA014 / 0x827CA018).
+        void Construct()
+        {
+            mbInvalidateCollisionWorld = false;
+            mbValidateCollisionWorld   = false;
+        }
+
         void InvalidateCollisionWorld();
 
         // 0x823A7E70 -- request the collision world be (re)validated. Asserts an invalidate

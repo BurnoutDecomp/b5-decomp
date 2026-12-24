@@ -85,9 +85,10 @@ namespace BrnTrafficIO
         // BrnTrafficSoundInterfaces.h:113
         static const u32 KU_MAX_ENTITIES = 32;
 
-        // BrnTrafficSoundInterfaces.h:117 / :121 / :125 / :128 / :131 -- attested in the
+        // BrnTrafficSoundInterfaces.h:117; inlined by BrnWorldIO::UpdateOutputBuffer::Construct (ARTIST 0x827CA29C).
+        void Construct() { mu16EntityCount = 0; }
+        // BrnTrafficSoundInterfaces.h:121 / :125 / :128 / :131 -- attested in the
         // DWARF; bodied by their own TUs. Declared-only so the home is faithful.
-        void Construct();
         void Clear();
         // Header-inline (assert :217; ARTIST TrafficStateManager::UpdateParams 0x8270303C..0x8270306C).
         const TrafficSoundEntity& GetTrafficEntity(u16 lu16Index) const

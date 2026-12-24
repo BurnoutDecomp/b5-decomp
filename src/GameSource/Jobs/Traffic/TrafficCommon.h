@@ -113,7 +113,7 @@ union JobParams
 };
 
 // DWARF TrafficCommon.h:81, body at PS3 lines 202 / 203 (inlined into UpdateVehiclesJobParams::Construct).
-inline void BaseTrafficJobParams::Construct(JobProcess leProcess, DebugRenderStreamReader* lpDebugStream)
+inline void BaseTrafficJobParams::Construct(JobProcess leProcess, CgsDev::DebugRenderStreamReader* lpDebugStream)
 {
     meProcess     = leProcess;
     mpDebugStream = lpDebugStream;

@@ -48,14 +48,14 @@ public:
 public:
     static const NamedField kaNamedFields[9];   // ARTIST 0x820A5D40 (DecFIGS BrnEnvironmentData.h:150)
 
-    float mv3KeyLightColour[4];      // 0x00 (Vector3)
-    float mv3SpecularColour[4];      // 0x10 (Vector3)
-    float mv3KeyFillColour[4];       // 0x20 (Vector3)
-    float mv3ShadowFillColour[4];    // 0x30 (Vector3)
-    float mv3RightFillColour[4];     // 0x40 (Vector3)
-    float mv3LeftFillColour[4];      // 0x50 (Vector3)
-    float mv3UpFillColour[4];        // 0x60 (Vector3)
-    float mv3DownFillColour[4];      // 0x70 (Vector3)
+    rw::math::vpu::Vector3 mv3KeyLightColour;      // 0x00
+    rw::math::vpu::Vector3 mv3SpecularColour;      // 0x10
+    rw::math::vpu::Vector3 mv3KeyFillColour;       // 0x20
+    rw::math::vpu::Vector3 mv3ShadowFillColour;    // 0x30
+    rw::math::vpu::Vector3 mv3RightFillColour;     // 0x40
+    rw::math::vpu::Vector3 mv3LeftFillColour;      // 0x50
+    rw::math::vpu::Vector3 mv3UpFillColour;        // 0x60
+    rw::math::vpu::Vector3 mv3DownFillColour;      // 0x70
     float mfAmbientIrradianceScale;  // 0x80
 };
 }

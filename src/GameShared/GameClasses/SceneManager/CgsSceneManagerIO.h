@@ -62,12 +62,7 @@ namespace SceneManagerIO
         // ARTIST's out-of-line copy 0x828C7B80 (DWARF CgsSceneManagerModuleIO.h:452) is
         // `stb 1, 0(r3)` (IOBuffer::Construct inlined), InSceneUpdateInterface::Construct 0x822E6550
         // and InSceneUpdateInterface::Clear 0x822B10C8 on this + 0x10: the Clear (DWARF :460) follows.
-        void Construct()
-        {
-            CgsModule::IOBuffer::Construct();
-            mInSceneUpdateInterface.Construct();
-            Clear();
-        }
+        void Construct();   // out of line: CreateIOBuffer 0x827B59F0 calls it
 
         // DWARF CgsSceneManagerModuleIO.h:456; ARTIST 0x828BAD00: InSceneUpdateInterface::Destruct
         // 0x828BA280 on this + 0x10, then IOBuffer::Destruct 0x82216E60.

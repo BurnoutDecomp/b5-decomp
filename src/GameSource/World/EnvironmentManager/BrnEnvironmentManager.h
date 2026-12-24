@@ -12,6 +12,7 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                // CgsNumeric::Random
 #include "GameSource/World/EnvironmentManager/BrnGlobalIrradianceManager.h"  // embedded BY VALUE @0x700
 #include "SDKs/EATech/rwcore/filesys/asyncop.h"
+#include "SharedClasses/World/BrnEnvironmentTimeLine.h"      // TimeLine::LocationData
 
 namespace BrnWorldIO { struct UpdateOutputBuffer; }
 class BrnEffectsFrame;
@@ -200,8 +201,8 @@ public:
         // Declaration-only; bodies with the env-manager TU.
         void EnableJunkyardLightingSetup();
         void DisableJunkyardLightingSetup();
-        void GenerateEffects( BrnEffectsFrame* lpFrame0, BrnEffectsFrame* lpFrame1,
-                              BrnEffectsFrame* lpFrame2, BrnEffectsFrame* lpFrame3 );
+        void GenerateEffects( BrnEffectsFrame* lpEffectsFrameA0, BrnEffectsFrame* lpEffectsFrameA1,
+                              BrnEffectsFrame* lpEffectsFrameB0, BrnEffectsFrame* lpEffectsFrameB1 ) const;
 
     // A blend frame: four source keyframes and their four blend weights. Built by
     // SetupTimeOfDayBlend / SetupSeasonsBlend / SetupUpdateFromToolBlend and consumed
@@ -209,8 +210,18 @@ public:
     // (pointers @+0x00.., weights @+0x10..) and PerformBlend's reads.
     struct BlendFrame
     {
-        Keyframe* mapKeyframes[4];   // 0x00  four bracketing source keyframes
-        float     mafWeights[4];     // 0x10  their blend weights (sum to 1)
+        const Keyframe* mapKeyframes[4];   // 0x00  four bracketing source keyframes
+        float           mafWeights[4];     // 0x10  their blend weights (sum to 1)
+
+        // DWARF BrnEnvironmentManager.h (BlendFrame::Construct); inlined at 0x827CA6A8..0x827CA6FC.
+        void Construct()
+        {
+            for (int liIndex = 0; liIndex < 4; ++liIndex)
+            {
+                mapKeyframes[liIndex] = 0;
+                mafWeights[liIndex]   = 0.0f;
+            }
+        }
     };
 
 
@@ -324,7 +335,8 @@ private:
     // @ 0x827C5018. Tool path: re-read d:\LightSetup.txt once every 30 frames, then set
     // the blend frame to a uniform 0.25-weight blend of four copies of the parsed
     // keyframe. Returns whether the file was re-read this call.
-    bool SetupUpdateFromToolBlend(BlendFrame& lrBlendFrame);
+    // The caller passes the output buffer in r5 (0x827D527C); the body never reads it.
+    bool SetupUpdateFromToolBlend(BlendFrame& lrBlendFrame, BrnWorldIO::UpdateOutputBuffer* lpOutput);
 
     // ---- STEP 9 "the environment manager goes live", BLEND half (group envblend) ----
     // The three blend-setup bodies Update @0x827D6060 drives. Signatures are the DecFIGS
@@ -356,13 +368,12 @@ private:
     bool SetupSeasonsBlend(BlendFrame& lrBlendFrame,
                            BrnWorldIO::UpdateOutputBuffer* lpOutput);
 
-    // The three helpers the X360 compiler INLINED into the two Setup*Blend bodies --
-    // FindKeyframes / FirstKeyframe / LastKeyframe (DWARF :228 / :233 / :238) -- are
-    // de-inlined in BrnEnvironmentManager.cpp under their DWARF names. They are kept
-    // FILE-LOCAL there rather than declared here because their TimeLine::LocationData
-    // parameter would need this header to #include SharedClasses/World/
-    // BrnEnvironmentTimeLine.h, which group `envdata` owns; promote them to private members
-    // (the DWARF shape) in the same change that adds that include.
+    // DWARF :228 / :233 / :238. ARTIST inlines all three into the two Setup*Blend bodies.
+    void FindKeyframes( const Keyframe*& lpKeyframe0, f32& lfWeight0,
+                        const Keyframe*& lpKeyframe1, f32& lfWeight1,
+                        const TimeLine::LocationData& lLocation, f32 lfTime );
+    void FirstKeyframe( const Keyframe*& lpKeyframe, const TimeLine::LocationData& lLocation );
+    void LastKeyframe( const Keyframe*& lpKeyframe, const TimeLine::LocationData& lLocation );
 
 public:
     // Inlined into WorldModule::Update @0x827D63E8 (`stfsx f0, r31, 0x1E8124`, i.e. the
@@ -444,8 +455,8 @@ private:
     s32            miCurrLocation;              // 0x4F0  :330
     f32            mfLocationBlend;             // 0x4F4  :331
     EBlendMode     meBlendMode;                 // 0x4F8  :343  2 = E_BLENDMODE_PAUSED
-    u8             mPad4FC[4];                  // 0x4FC  (no DWARF member here; asm-attested gap)
-    EBlendMode     meBlendModePaused;           // 0x500  :344  meBlendMode saved across a tool blocking op
+    EBlendMode     meBlendModePaused;           // 0x4FC  :344  meBlendMode saved by Pause (ARTIST 0x827B0D38 / 0x827B0D88)
+    EBlendMode     meBlendModeBeforeTool;       // 0x500  X360 only, no build names it: meBlendMode saved by UpdateFromTool
     // --- named members proven by PerformBlend (0x827B0EB8) / SetupUpdateFromToolBlend (0x827C5018) ---
     f32            mfTimeOfDay;                 // 0x504  current time-of-day, SECONDS of day
     f32            mfTimeOfDayDelta;            // 0x508
@@ -456,9 +467,7 @@ private:
     ESetupSeasonsBlendStage meSetupSeasonsBlendStage;  // 0x51C  :369  Construct: E_SETUPSEASONSBLEND_DONE
     BlendFrame     mBlendFrame;                 // 0x520  the live 4-keyframe blend frame
     ScatteringData mScattering;                 // 0x540  blended scattering target (PerformBlend dst @+0x540)
-    u8             mPad5E8[0x8];                // 0x5E8
     LightingData   mLighting;                   // 0x5F0  blended lighting target   (PerformBlend dst @+0x5F0)
-    u8             mPad674[0xC];                // 0x674
     CloudsData     mClouds;                     // 0x680  blended clouds target     (PerformBlend dst @+0x680)
     f32            mfCloudDistanceCurve;        // 0x6F0  Construct: 1.0f
     bool           mbSetScattColsFromSky;       // 0x6F4  GenerateShaderConstants @0x827D0098 `lbz r11,0x6F4`
@@ -500,14 +509,14 @@ private:
     // member is now the pointer the DWARF declares, so this one is too and Prepare's publish is
     // no longer HELD. Unlike the KEYFRAME's slot this is a plain runtime member of a
     // heap-constructed manager -- nothing serialises it -- so it simply widens.
-    rw::graphics::postfx::ColourCube* mpDefTintData;   // 0x1194  :412  Keyframe::TintData
+    Keyframe::TintData mDefTintData;            // 0x1194  :412
     bool           mbOverrideSeason;            // 0x1198  debug var "Override season"
     u8             mPad1199[3];                 // 0x1199
     s32            miOverrideCurrentSeason;     // 0x119C
     s32            miOverrideNextSeason;        // 0x11A0  debug var "Season to use"   [1,99]
     s32            miOverrideKeyframe;          // 0x11A4  debug var "Keyframe to use" [1,99]
     u8             mPad11A8[8];                 // 0x11A8
-    Vector3        mCloud0Disp;                 // 0x11B0  accumulated cloud-layer-0 UV displacement
+    Vector2        mCloud0Disp;                 // 0x11B0  accumulated cloud-layer-0 UV displacement
     f32            mfWhiteLevel;                // 0x11C0  debug var "HDR white level" [0.025, 1.0]
     f32            mrTimeStep;                  // 0x11C4
     rw::core::filesys::AsyncOp mAsyncOp;         // 0x11C8  DWARF :428

@@ -24,11 +24,10 @@ namespace EnvironmentSettings
 {
 namespace
 {
-    const f32 KF_SECONDS_PER_MINUTE = 60.0f;
     f32 ClockToSeconds(u32 luHours, u32 luMinutes, u32 luSeconds)
     {
-        return (static_cast<f32>(luHours) * KF_SECONDS_PER_MINUTE
-              + static_cast<f32>(luMinutes)) * KF_SECONDS_PER_MINUTE
+        return (static_cast<f32>(luHours) * 60.0f
+              + static_cast<f32>(luMinutes)) * 60.0f   // 0x82004C6C
               + static_cast<f32>(luSeconds);
     }
 }
@@ -221,112 +220,67 @@ void DebugComponent::OnActivate()
 // @0x827B3B28. Copy every menu scalar into the live blended environment.
 void DebugComponent::DebugToManager()
 {
-    EnvironmentManager& lrManager = *mpEnvironmentManager;
-    ScatteringData& lrScattering = lrManager.mScattering;
-    LightingData& lrLighting = lrManager.mLighting;
-    CloudsData& lrClouds = lrManager.mClouds;
-
-    lrManager.mfTimeOfDay = ClockToSeconds(muTimeOfDay_HH, muTimeOfDay_MM, muTimeOfDay_SS);
+    mpEnvironmentManager->mfTimeOfDay = ClockToSeconds(muTimeOfDay_HH, muTimeOfDay_MM, muTimeOfDay_SS);
     // ARTIST branches only for a positive old delta; unordered values negate.
-    lrManager.mfTimeOfDayDelta = lrManager.mfTimeOfDayDelta > 0.0f
-                               ? mfTimeOfDayDelta : -mfTimeOfDayDelta;
-    lrManager.mfCloudDelta = mfCloudDelta;
+    if (mpEnvironmentManager->mfTimeOfDayDelta > 0.0f)
+        mpEnvironmentManager->mfTimeOfDayDelta = mfTimeOfDayDelta;
+    else
+        mpEnvironmentManager->mfTimeOfDayDelta = -mfTimeOfDayDelta;
+    mpEnvironmentManager->mfCloudDelta = mfCloudDelta;
 
-    lrScattering.mv3SkyTopColour[0] = mfSkyTopColour_r;
-    lrScattering.mv3SkyTopColour[1] = mfSkyTopColour_g;
-    lrScattering.mv3SkyTopColour[2] = mfSkyTopColour_b;
-    lrScattering.mv3SkyTopColour[3] = 0.0f;
-    lrScattering.mv3SkyHorColour[0] = mfSkyHorColour_r;
-    lrScattering.mv3SkyHorColour[1] = mfSkyHorColour_g;
-    lrScattering.mv3SkyHorColour[2] = mfSkyHorColour_b;
-    lrScattering.mv3SkyHorColour[3] = 0.0f;
-    lrScattering.mv3SkySunColour[0] = mfSkySunColour_r;
-    lrScattering.mv3SkySunColour[1] = mfSkySunColour_g;
-    lrScattering.mv3SkySunColour[2] = mfSkySunColour_b;
-    lrScattering.mv3SkySunColour[3] = 0.0f;
-    lrScattering.mfSkyHorPow = mfSkyHorPow;
-    lrScattering.mfSkySunPow = mfSkySunPow;
-    lrScattering.mfSkyDrk = mfSkyDrk;
-    lrScattering.mfSkyHorBleedScl = mfSkyHorBleedScl;
-    lrScattering.mfSkyHorBleedPow = mfSkyHorBleedPow;
-    lrScattering.mfSkySunBleedPow = mfSkySunBleedPow;
+    mpEnvironmentManager->mScattering.mv3SkyTopColour = Vector3(mfSkyTopColour_r, mfSkyTopColour_g, mfSkyTopColour_b);
+    mpEnvironmentManager->mScattering.mv3SkyHorColour = Vector3(mfSkyHorColour_r, mfSkyHorColour_g, mfSkyHorColour_b);
+    mpEnvironmentManager->mScattering.mv3SkySunColour = Vector3(mfSkySunColour_r, mfSkySunColour_g, mfSkySunColour_b);
+    mpEnvironmentManager->mScattering.mfSkyHorPow = mfSkyHorPow;
+    mpEnvironmentManager->mScattering.mfSkySunPow = mfSkySunPow;
+    mpEnvironmentManager->mScattering.mfSkyDrk = mfSkyDrk;
+    mpEnvironmentManager->mScattering.mfSkyHorBleedScl = mfSkyHorBleedScl;
+    mpEnvironmentManager->mScattering.mfSkyHorBleedPow = mfSkyHorBleedPow;
+    mpEnvironmentManager->mScattering.mfSkySunBleedPow = mfSkySunBleedPow;
 
-    lrScattering.mv3ScattTopColour[0] = mfScattTopColour_r;
-    lrScattering.mv3ScattTopColour[1] = mfScattTopColour_g;
-    lrScattering.mv3ScattTopColour[2] = mfScattTopColour_b;
-    lrScattering.mv3ScattTopColour[3] = 0.0f;
-    lrScattering.mv3ScattHorColour[0] = mfScattHorColour_r;
-    lrScattering.mv3ScattHorColour[1] = mfScattHorColour_g;
-    lrScattering.mv3ScattHorColour[2] = mfScattHorColour_b;
-    lrScattering.mv3ScattHorColour[3] = 0.0f;
-    lrScattering.mv3ScattSunColour[0] = mfScattSunColour_r;
-    lrScattering.mv3ScattSunColour[1] = mfScattSunColour_g;
-    lrScattering.mv3ScattSunColour[2] = mfScattSunColour_b;
-    lrScattering.mv3ScattSunColour[3] = 0.0f;
-    lrScattering.mfScattHorPow = mfScattHorPow;
-    lrScattering.mfScattSunPow = mfScattSunPow;
-    lrScattering.mfScattDrk = mfScattDrk;
-    lrScattering.mfScattHorBleedScl = mfScattHorBleedScl;
-    lrScattering.mfScattHorBleedPow = mfScattHorBleedPow;
-    lrScattering.mfScattSunBleedPow = mfScattSunBleedPow;
-    lrScattering.mafScattDist[0] = mafScattDist[0];
-    lrScattering.mafScattDist[1] = mafScattDist[1];
-    lrScattering.mfScattPow = mfScattPow;
-    lrScattering.mfScattCap = mfScattCap;
+    mpEnvironmentManager->mScattering.mv3ScattTopColour.Set(mfScattTopColour_r, mfScattTopColour_g, mfScattTopColour_b);
+    mpEnvironmentManager->mScattering.mv3ScattHorColour.Set(mfScattHorColour_r, mfScattHorColour_g, mfScattHorColour_b);
+    mpEnvironmentManager->mScattering.mv3ScattSunColour.Set(mfScattSunColour_r, mfScattSunColour_g, mfScattSunColour_b);
+    mpEnvironmentManager->mScattering.mfScattHorPow = mfScattHorPow;
+    mpEnvironmentManager->mScattering.mfScattSunPow = mfScattSunPow;
+    mpEnvironmentManager->mScattering.mfScattDrk = mfScattDrk;
+    mpEnvironmentManager->mScattering.mfScattHorBleedScl = mfScattHorBleedScl;
+    mpEnvironmentManager->mScattering.mfScattHorBleedPow = mfScattHorBleedPow;
+    mpEnvironmentManager->mScattering.mfScattSunBleedPow = mfScattSunBleedPow;
+    mpEnvironmentManager->mScattering.mafScattDist[0] = mafScattDist[0];
+    mpEnvironmentManager->mScattering.mafScattDist[1] = mafScattDist[1];
+    mpEnvironmentManager->mScattering.mfScattPow = mfScattPow;
+    mpEnvironmentManager->mScattering.mfScattCap = mfScattCap;
 
-    lrLighting.mv3KeyLightColour[0] = mfKeyLightColour_r;
-    lrLighting.mv3KeyLightColour[1] = mfKeyLightColour_g;
-    lrLighting.mv3KeyLightColour[2] = mfKeyLightColour_b;
-    lrLighting.mv3KeyLightColour[3] = 0.0f;
-    lrLighting.mv3SpecularColour[0] = mfSpecularColour_r;
-    lrLighting.mv3SpecularColour[1] = mfSpecularColour_g;
-    lrLighting.mv3SpecularColour[2] = mfSpecularColour_b;
-    lrLighting.mv3SpecularColour[3] = 0.0f;
-    lrLighting.mv3KeyFillColour[0] = mfKeyFillColour_r;
-    lrLighting.mv3KeyFillColour[1] = mfKeyFillColour_g;
-    lrLighting.mv3KeyFillColour[2] = mfKeyFillColour_b;
-    lrLighting.mv3KeyFillColour[3] = 0.0f;
-    lrLighting.mv3ShadowFillColour[0] = mfShadowFillColour_r;
-    lrLighting.mv3ShadowFillColour[1] = mfShadowFillColour_g;
-    lrLighting.mv3ShadowFillColour[2] = mfShadowFillColour_b;
-    lrLighting.mv3ShadowFillColour[3] = 0.0f;
-    lrLighting.mv3RightFillColour[0] = mfRightFillColour_r;
-    lrLighting.mv3RightFillColour[1] = mfRightFillColour_g;
-    lrLighting.mv3RightFillColour[2] = mfRightFillColour_b;
-    lrLighting.mv3RightFillColour[3] = 0.0f;
-    lrLighting.mv3LeftFillColour[0] = mfLeftFillColour_r;
-    lrLighting.mv3LeftFillColour[1] = mfLeftFillColour_g;
-    lrLighting.mv3LeftFillColour[2] = mfLeftFillColour_b;
-    lrLighting.mv3LeftFillColour[3] = 0.0f;
-    lrLighting.mv3UpFillColour[0] = mfUpFillColour_r;
-    lrLighting.mv3UpFillColour[1] = mfUpFillColour_g;
-    lrLighting.mv3UpFillColour[2] = mfUpFillColour_b;
-    lrLighting.mv3UpFillColour[3] = 0.0f;
-    lrLighting.mv3DownFillColour[0] = mfDownFillColour_r;
-    lrLighting.mv3DownFillColour[1] = mfDownFillColour_g;
-    lrLighting.mv3DownFillColour[2] = mfDownFillColour_b;
-    lrLighting.mv3DownFillColour[3] = 0.0f;
-    lrLighting.mfAmbientIrradianceScale = mfAmbientIrradianceScale;
+    mpEnvironmentManager->mLighting.mv3KeyLightColour = Vector3(mfKeyLightColour_r, mfKeyLightColour_g, mfKeyLightColour_b);
+    mpEnvironmentManager->mLighting.mv3SpecularColour = Vector3(mfSpecularColour_r, mfSpecularColour_g, mfSpecularColour_b);
+    mpEnvironmentManager->mLighting.mv3KeyFillColour = Vector3(mfKeyFillColour_r, mfKeyFillColour_g, mfKeyFillColour_b);
+    mpEnvironmentManager->mLighting.mv3ShadowFillColour = Vector3(mfShadowFillColour_r, mfShadowFillColour_g, mfShadowFillColour_b);
+    mpEnvironmentManager->mLighting.mv3RightFillColour = Vector3(mfRightFillColour_r, mfRightFillColour_g, mfRightFillColour_b);
+    mpEnvironmentManager->mLighting.mv3LeftFillColour.Set(mfLeftFillColour_r, mfLeftFillColour_g, mfLeftFillColour_b);
+    mpEnvironmentManager->mLighting.mv3UpFillColour.Set(mfUpFillColour_r, mfUpFillColour_g, mfUpFillColour_b);
+    mpEnvironmentManager->mLighting.mv3DownFillColour.Set(mfDownFillColour_r, mfDownFillColour_g, mfDownFillColour_b);
+    mpEnvironmentManager->mLighting.mfAmbientIrradianceScale = mfAmbientIrradianceScale;
 
-    lrClouds.mafLayerDensity[0] = mafCloudLayerDensity[0];
-    lrClouds.mafLayerDensity[1] = mafCloudLayerDensity[1];
-    lrClouds.mafLayerFeathering[0] = mafCloudLayerFeathering[0];
-    lrClouds.mafLayerFeathering[1] = mafCloudLayerFeathering[1];
-    lrClouds.mafLayerOpacity[0] = mafCloudLayerOpacity[0];
-    lrClouds.mafLayerOpacity[1] = mafCloudLayerOpacity[1];
-    lrClouds.mav3LayerDarkColour[0].Set(mfCloudLayerDarkColourR, mfCloudLayerDarkColourG, mfCloudLayerDarkColourB);
-    lrClouds.mav3LayerLiteColour[0].Set(mfCloudLayerLiteColourR, mfCloudLayerLiteColourG, mfCloudLayerLiteColourB);
+    mpEnvironmentManager->mClouds.mafLayerDensity[0] = mafCloudLayerDensity[0];
+    mpEnvironmentManager->mClouds.mafLayerDensity[1] = mafCloudLayerDensity[1];
+    mpEnvironmentManager->mClouds.mafLayerFeathering[0] = mafCloudLayerFeathering[0];
+    mpEnvironmentManager->mClouds.mafLayerFeathering[1] = mafCloudLayerFeathering[1];
+    mpEnvironmentManager->mClouds.mafLayerOpacity[0] = mafCloudLayerOpacity[0];
+    mpEnvironmentManager->mClouds.mafLayerOpacity[1] = mafCloudLayerOpacity[1];
+    mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].Set(mfCloudLayerDarkColourR, mfCloudLayerDarkColourG, mfCloudLayerDarkColourB);
+    mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].Set(mfCloudLayerLiteColourR, mfCloudLayerLiteColourG, mfCloudLayerLiteColourB);
 
-    lrManager.mfSunTiltAtHorizon = mfSunTiltAtHorizon;
-    lrManager.mfSunTiltAtMidday = mfSunTiltAtMidday;
+    mpEnvironmentManager->mfSunTiltAtHorizon = mfSunTiltAtHorizon;
+    mpEnvironmentManager->mfSunTiltAtMidday = mfSunTiltAtMidday;
 
     // ARTIST only publishes the clamp when the lower-bound hour is non-zero.
     if (muSunElevTodLBoundHH != 0)
     {
-        lrManager.mfSunElevTodLBound = ClockToSeconds(muSunElevTodLBoundHH,
+        mpEnvironmentManager->mfSunElevTodLBound = ClockToSeconds(muSunElevTodLBoundHH,
                                                       muSunElevTodLBoundMM,
                                                       muSunElevTodLBoundSS);
-        lrManager.mfSunElevTodUBound = ClockToSeconds(muSunElevTodUBoundHH,
+        mpEnvironmentManager->mfSunElevTodUBound = ClockToSeconds(muSunElevTodUBoundHH,
                                                       muSunElevTodUBoundMM,
                                                       muSunElevTodUBoundSS);
     }
@@ -341,15 +295,15 @@ void DebugComponent::ManagerToDebug()
     mfTimeOfDayDelta = std::fabs(mpEnvironmentManager->mfTimeOfDayDelta);
     mfCloudDelta = mpEnvironmentManager->mfCloudDelta;
 
-    mfSkyTopColour_r = mpEnvironmentManager->mScattering.mv3SkyTopColour[0];
-    mfSkyTopColour_g = mpEnvironmentManager->mScattering.mv3SkyTopColour[1];
-    mfSkyTopColour_b = mpEnvironmentManager->mScattering.mv3SkyTopColour[2];
-    mfSkyHorColour_r = mpEnvironmentManager->mScattering.mv3SkyHorColour[0];
-    mfSkyHorColour_g = mpEnvironmentManager->mScattering.mv3SkyHorColour[1];
-    mfSkyHorColour_b = mpEnvironmentManager->mScattering.mv3SkyHorColour[2];
-    mfSkySunColour_r = mpEnvironmentManager->mScattering.mv3SkySunColour[0];
-    mfSkySunColour_g = mpEnvironmentManager->mScattering.mv3SkySunColour[1];
-    mfSkySunColour_b = mpEnvironmentManager->mScattering.mv3SkySunColour[2];
+    mfSkyTopColour_r = mpEnvironmentManager->mScattering.mv3SkyTopColour.X();
+    mfSkyTopColour_g = mpEnvironmentManager->mScattering.mv3SkyTopColour.Y();
+    mfSkyTopColour_b = mpEnvironmentManager->mScattering.mv3SkyTopColour.Z();
+    mfSkyHorColour_r = mpEnvironmentManager->mScattering.mv3SkyHorColour.X();
+    mfSkyHorColour_g = mpEnvironmentManager->mScattering.mv3SkyHorColour.Y();
+    mfSkyHorColour_b = mpEnvironmentManager->mScattering.mv3SkyHorColour.Z();
+    mfSkySunColour_r = mpEnvironmentManager->mScattering.mv3SkySunColour.X();
+    mfSkySunColour_g = mpEnvironmentManager->mScattering.mv3SkySunColour.Y();
+    mfSkySunColour_b = mpEnvironmentManager->mScattering.mv3SkySunColour.Z();
     mfSkyHorPow = mpEnvironmentManager->mScattering.mfSkyHorPow;
     mfSkySunPow = mpEnvironmentManager->mScattering.mfSkySunPow;
     mfSkyDrk = mpEnvironmentManager->mScattering.mfSkyDrk;
@@ -357,15 +311,15 @@ void DebugComponent::ManagerToDebug()
     mfSkyHorBleedPow = mpEnvironmentManager->mScattering.mfSkyHorBleedPow;
     mfSkySunBleedPow = mpEnvironmentManager->mScattering.mfSkySunBleedPow;
 
-    mfScattTopColour_r = mpEnvironmentManager->mScattering.mv3ScattTopColour[0];
-    mfScattTopColour_g = mpEnvironmentManager->mScattering.mv3ScattTopColour[1];
-    mfScattTopColour_b = mpEnvironmentManager->mScattering.mv3ScattTopColour[2];
-    mfScattHorColour_r = mpEnvironmentManager->mScattering.mv3ScattHorColour[0];
-    mfScattHorColour_g = mpEnvironmentManager->mScattering.mv3ScattHorColour[1];
-    mfScattHorColour_b = mpEnvironmentManager->mScattering.mv3ScattHorColour[2];
-    mfScattSunColour_r = mpEnvironmentManager->mScattering.mv3ScattSunColour[0];
-    mfScattSunColour_g = mpEnvironmentManager->mScattering.mv3ScattSunColour[1];
-    mfScattSunColour_b = mpEnvironmentManager->mScattering.mv3ScattSunColour[2];
+    mfScattTopColour_r = mpEnvironmentManager->mScattering.mv3ScattTopColour.X();
+    mfScattTopColour_g = mpEnvironmentManager->mScattering.mv3ScattTopColour.Y();
+    mfScattTopColour_b = mpEnvironmentManager->mScattering.mv3ScattTopColour.Z();
+    mfScattHorColour_r = mpEnvironmentManager->mScattering.mv3ScattHorColour.X();
+    mfScattHorColour_g = mpEnvironmentManager->mScattering.mv3ScattHorColour.Y();
+    mfScattHorColour_b = mpEnvironmentManager->mScattering.mv3ScattHorColour.Z();
+    mfScattSunColour_r = mpEnvironmentManager->mScattering.mv3ScattSunColour.X();
+    mfScattSunColour_g = mpEnvironmentManager->mScattering.mv3ScattSunColour.Y();
+    mfScattSunColour_b = mpEnvironmentManager->mScattering.mv3ScattSunColour.Z();
     mfScattHorPow = mpEnvironmentManager->mScattering.mfScattHorPow;
     mfScattSunPow = mpEnvironmentManager->mScattering.mfScattSunPow;
     mfScattDrk = mpEnvironmentManager->mScattering.mfScattDrk;
@@ -377,30 +331,30 @@ void DebugComponent::ManagerToDebug()
     mfScattPow = mpEnvironmentManager->mScattering.mfScattPow;
     mfScattCap = mpEnvironmentManager->mScattering.mfScattCap;
 
-    mfKeyLightColour_r = mpEnvironmentManager->mLighting.mv3KeyLightColour[0];
-    mfKeyLightColour_g = mpEnvironmentManager->mLighting.mv3KeyLightColour[1];
-    mfKeyLightColour_b = mpEnvironmentManager->mLighting.mv3KeyLightColour[2];
-    mfSpecularColour_r = mpEnvironmentManager->mLighting.mv3SpecularColour[0];
-    mfSpecularColour_g = mpEnvironmentManager->mLighting.mv3SpecularColour[1];
-    mfSpecularColour_b = mpEnvironmentManager->mLighting.mv3SpecularColour[2];
-    mfKeyFillColour_r = mpEnvironmentManager->mLighting.mv3KeyFillColour[0];
-    mfKeyFillColour_g = mpEnvironmentManager->mLighting.mv3KeyFillColour[1];
-    mfKeyFillColour_b = mpEnvironmentManager->mLighting.mv3KeyFillColour[2];
-    mfShadowFillColour_r = mpEnvironmentManager->mLighting.mv3ShadowFillColour[0];
-    mfShadowFillColour_g = mpEnvironmentManager->mLighting.mv3ShadowFillColour[1];
-    mfShadowFillColour_b = mpEnvironmentManager->mLighting.mv3ShadowFillColour[2];
-    mfRightFillColour_r = mpEnvironmentManager->mLighting.mv3RightFillColour[0];
-    mfRightFillColour_g = mpEnvironmentManager->mLighting.mv3RightFillColour[1];
-    mfRightFillColour_b = mpEnvironmentManager->mLighting.mv3RightFillColour[2];
-    mfLeftFillColour_r = mpEnvironmentManager->mLighting.mv3LeftFillColour[0];
-    mfLeftFillColour_g = mpEnvironmentManager->mLighting.mv3LeftFillColour[1];
-    mfLeftFillColour_b = mpEnvironmentManager->mLighting.mv3LeftFillColour[2];
-    mfUpFillColour_r = mpEnvironmentManager->mLighting.mv3UpFillColour[0];
-    mfUpFillColour_g = mpEnvironmentManager->mLighting.mv3UpFillColour[1];
-    mfUpFillColour_b = mpEnvironmentManager->mLighting.mv3UpFillColour[2];
-    mfDownFillColour_r = mpEnvironmentManager->mLighting.mv3DownFillColour[0];
-    mfDownFillColour_g = mpEnvironmentManager->mLighting.mv3DownFillColour[1];
-    mfDownFillColour_b = mpEnvironmentManager->mLighting.mv3DownFillColour[2];
+    mfKeyLightColour_r = mpEnvironmentManager->mLighting.mv3KeyLightColour.X();
+    mfKeyLightColour_g = mpEnvironmentManager->mLighting.mv3KeyLightColour.Y();
+    mfKeyLightColour_b = mpEnvironmentManager->mLighting.mv3KeyLightColour.Z();
+    mfSpecularColour_r = mpEnvironmentManager->mLighting.mv3SpecularColour.X();
+    mfSpecularColour_g = mpEnvironmentManager->mLighting.mv3SpecularColour.Y();
+    mfSpecularColour_b = mpEnvironmentManager->mLighting.mv3SpecularColour.Z();
+    mfKeyFillColour_r = mpEnvironmentManager->mLighting.mv3KeyFillColour.X();
+    mfKeyFillColour_g = mpEnvironmentManager->mLighting.mv3KeyFillColour.Y();
+    mfKeyFillColour_b = mpEnvironmentManager->mLighting.mv3KeyFillColour.Z();
+    mfShadowFillColour_r = mpEnvironmentManager->mLighting.mv3ShadowFillColour.X();
+    mfShadowFillColour_g = mpEnvironmentManager->mLighting.mv3ShadowFillColour.Y();
+    mfShadowFillColour_b = mpEnvironmentManager->mLighting.mv3ShadowFillColour.Z();
+    mfRightFillColour_r = mpEnvironmentManager->mLighting.mv3RightFillColour.X();
+    mfRightFillColour_g = mpEnvironmentManager->mLighting.mv3RightFillColour.Y();
+    mfRightFillColour_b = mpEnvironmentManager->mLighting.mv3RightFillColour.Z();
+    mfLeftFillColour_r = mpEnvironmentManager->mLighting.mv3LeftFillColour.X();
+    mfLeftFillColour_g = mpEnvironmentManager->mLighting.mv3LeftFillColour.Y();
+    mfLeftFillColour_b = mpEnvironmentManager->mLighting.mv3LeftFillColour.Z();
+    mfUpFillColour_r = mpEnvironmentManager->mLighting.mv3UpFillColour.X();
+    mfUpFillColour_g = mpEnvironmentManager->mLighting.mv3UpFillColour.Y();
+    mfUpFillColour_b = mpEnvironmentManager->mLighting.mv3UpFillColour.Z();
+    mfDownFillColour_r = mpEnvironmentManager->mLighting.mv3DownFillColour.X();
+    mfDownFillColour_g = mpEnvironmentManager->mLighting.mv3DownFillColour.Y();
+    mfDownFillColour_b = mpEnvironmentManager->mLighting.mv3DownFillColour.Z();
     mfAmbientIrradianceScale = mpEnvironmentManager->mLighting.mfAmbientIrradianceScale;
 
     mafCloudLayerDensity[0] = mpEnvironmentManager->mClouds.mafLayerDensity[0];
@@ -409,12 +363,12 @@ void DebugComponent::ManagerToDebug()
     mafCloudLayerFeathering[1] = mpEnvironmentManager->mClouds.mafLayerFeathering[1];
     mafCloudLayerOpacity[0] = mpEnvironmentManager->mClouds.mafLayerOpacity[0];
     mafCloudLayerOpacity[1] = mpEnvironmentManager->mClouds.mafLayerOpacity[1];
-    mfCloudLayerDarkColourR = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].GetX();
-    mfCloudLayerDarkColourG = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].GetY();
-    mfCloudLayerDarkColourB = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].GetZ();
-    mfCloudLayerLiteColourR = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].GetX();
-    mfCloudLayerLiteColourG = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].GetY();
-    mfCloudLayerLiteColourB = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].GetZ();
+    mfCloudLayerDarkColourR = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].X();
+    mfCloudLayerDarkColourG = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].Y();
+    mfCloudLayerDarkColourB = mpEnvironmentManager->mClouds.mav3LayerDarkColour[0].Z();
+    mfCloudLayerLiteColourR = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].X();
+    mfCloudLayerLiteColourG = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].Y();
+    mfCloudLayerLiteColourB = mpEnvironmentManager->mClouds.mav3LayerLiteColour[0].Z();
 
     mfSunTiltAtHorizon = mpEnvironmentManager->mfSunTiltAtHorizon;
     mfSunTiltAtMidday = mpEnvironmentManager->mfSunTiltAtMidday;

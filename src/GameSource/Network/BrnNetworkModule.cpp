@@ -73,8 +73,7 @@ namespace BrnNetwork
         mTrafficNetworkInputInterface.Construct();       // inlined: queue Construct + mbDiverged = false
         mCrashNetworkInputInterface.Construct();
         mNetworkToGameStateInterface.Construct();        // inlined: the five queue Constructs + frame counter 0
-        mCrashNetworkOutputInterface.Construct();        // the queue Construct...
-        mCrashNetworkOutputInterface.Clear();            // ...then a second length reset
+        mCrashNetworkOutputInterface.Construct();        // the queue Construct, then a second length reset
         mVehicleOutputInterface.Construct();             // inlined: three queues, used-cars bitset, flags
         mActiveRaceCarInterface.Clear();
         mGameStateToNetworkInterface.Construct();        // inlined: dirty-trick queue Construct + Clear()

@@ -464,17 +464,7 @@ bool RCEntityActiveRaceCarOutputInterface::IsCarDisconnected(EActiveRaceCarIndex
 // ============================================================================
 // DecFIGS BrnRaceCarEntityModuleOutputInterface.h:220 declares the const getter.
 // ARTIST 0x8227D690 checks the two index bounds and the existing active-state query.
-const RCEntityActiveRaceCarOutputInterface::RaceCarState*
-RCEntityActiveRaceCarOutputInterface::GetRaceCarState(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 790);
-    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 791);
-    CGS_ASSERT_AT(IsRaceCarActive(leActiveRaceCarIndex),
-        "IsRaceCarActive( leActiveRaceCarIndex )", KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE, 792);
-    return &maRaceCarStates[leActiveRaceCarIndex];
-}
+// It is header-inline now.
 
 // ============================================================================
 // ---- ADDITIVE 2026-08-12 (prop-spawn wave, agent B6) -----------------------

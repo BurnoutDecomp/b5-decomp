@@ -110,6 +110,7 @@ namespace CrashIO
         void Construct()
         {
             mCrashingTrafficUpdateQueue.Construct();
+            Clear();   // ARTIST 0x827CA2BC / 0x827CEEB8
         }
 
         // Drop all queued updates (queue length reset).
@@ -121,7 +122,7 @@ namespace CrashIO
         // Build a CrashingTrafficUpdateEvent{ (u16)luVehicleIndex, lTransform } and append it
         // to the queue. The X360 body asserts the vehicle index is in range and that the
         // transform is valid (both non-gating tripwires), then forwards to the queue's AddEvent.
-        void AddOwnedTrafficUpdate(u32 luVehicleIndex, Matrix44Affine lTransform);
+        void AddOwnedTrafficUpdate(u32 luVehicleIndex, Matrix44Affine::InParam lTransform);
 
         // Read-only access to the queued updates.
         const CrashingTrafficUpdateQueue* GetCrashingTrafficUpdateQueue() const

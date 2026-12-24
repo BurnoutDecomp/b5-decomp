@@ -125,7 +125,6 @@ namespace BrnNetworkModuleIO
         mActiveRaceCarInterface.Clear();
         mTrafficNetworkOutputInterface.Construct();
         mCrashNetworkOutputInterface.Construct();
-        mCrashNetworkOutputInterface.Clear();
         mGameStateToNetworkInterface.Construct();
         mStatsInputInterface.Construct();
         mStatsInputInterface.Clear();
