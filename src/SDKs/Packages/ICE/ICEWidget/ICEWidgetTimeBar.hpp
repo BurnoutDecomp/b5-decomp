@@ -121,6 +121,27 @@ namespace ICE
         // ------------------------------------------------------------------
         void Reset();
 
+        // ARTIST expands both in ICEController::JoyHandler
+        // (0x8253F0A0..0x8253F0A4, 0x8253F0D0..0x8253F10C). A mark before the first one replaces it.
+        void SetMarkIn(f32 lfParameter, s32 liFrame)
+        {
+            mfLoopStart = lfParameter;
+            miLoopStartFrame = liFrame;
+        }
+        void SetMarkOut(f32 lfParameter, s32 liFrame)
+        {
+            if (mfLoopStart < lfParameter)
+            {
+                mfLoopEnd = lfParameter;
+                miLoopEndFrame = liFrame;
+            }
+            else
+            {
+                mfLoopStart = lfParameter;
+                miLoopStartFrame = liFrame;
+            }
+        }
+
         // ------------------------------------------------------------------
         // Format the "min:sec.ms / min:sec" caption from a (time, totalTime) pair
         // into the read-out text buffer. `lfTime` is the current time and

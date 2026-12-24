@@ -250,19 +250,15 @@ void ICEAuthor::SwitchLookSpace(u16 lu16Interval, u8 lu8SpaceA, u8 lu8SpaceB)
 // ---------------------------------------------------------------------------
 bool ICEAuthor::AdvanceAnimation(f32 lfTimeStep)
 {
-    if (mEditTake.GetData() != 0 && mEditTake.GetLength() > 0.0f)
-    {
-        const f32 lfLength = mEditTake.GetLength();
-        mEditTake.SetParameter((lfTimeStep / lfLength) + mEditTake.GetParameter(), false, false);
-    }
+    if (mEditTake.GetLength() > 0.0f)
+        mEditTake.SetParameter(lfTimeStep / mEditTake.GetLength() + mEditTake.GetParameter(), false, false);
 
-    if (mEditTake.GetParameter() < mfRangeHi)
+    if (mEditTake.GetParameter() >= mfRangeHi)
     {
-        return true;
+        mEditTake.SetParameter(mfRangeLo, false, false);
+        return false;
     }
-
-    mEditTake.SetParameter(mfRangeLo, false, false);
-    return false;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -279,28 +275,14 @@ bool ICEAuthor::AdvanceAnimation(f32 lfTimeStep)
 // ---------------------------------------------------------------------------
 bool ICEAuthor::AdvanceAssemblyAnimation(f32 lfTimeStep)
 {
-    // Active sub-range: the zoom window in the assembly-mark state, else the play
-    // range. (mfZoomLo/mfZoomHi and mfRangeLo/mfRangeHi are adjacent 2-float
-    // windows; the build selects the zoom pair when miState == ASSEMBLY_MARK.)
-    const f32 lfRangeLo = (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK) ? mfZoomLo : mfRangeLo;
-    const f32 lfRangeHi = (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK) ? mfZoomHi : mfRangeHi;
+    mEditTake.SetParameter(mEditTake.GetParameter() + GetShuttleSpeed() * lfTimeStep, false, false);
 
-    f32 lfSpeed = 1.0f;
-    if (mEditTake.GetData() != 0 && mEditTake.GetLength() > 0.0f)
+    if (mEditTake.GetParameter() >= mfRangeHi)
     {
-        const f32 lfLength = mEditTake.GetLength();
-        lfSpeed = (lfRangeHi - lfRangeLo) / lfLength;
+        mEditTake.SetParameter(mfRangeLo, false, false);
+        return false;
     }
-
-    mEditTake.SetParameter((lfSpeed * lfTimeStep) + mEditTake.GetParameter(), false, false);
-
-    if (mEditTake.GetParameter() < mfRangeHi)
-    {
-        return true;
-    }
-
-    mEditTake.SetParameter(mfRangeLo, false, false);
-    return false;
+    return true;
 }
 
 } // namespace ICE

@@ -97,6 +97,25 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
         // ------------------------------------------------------------------
         f32 GetWidth() const;
 
+        // ARTIST expands both in ICEController::JoyHandler (the "<Invalid lineID>" string at 0x8253E258, the
+        // bounds test and the store at 0x8253ECE8..0x8253ED00).
+        const char* GetValueAt(s32 liLine, s32 liColume) const
+        {
+            if (liLine >= miNumRows || liLine < 0)
+                return "<Invalid lineID>";
+            return mpRows[liLine].GetEntryAtColume(liColume);
+        }
+        void SetValueAt(s32 liLine, s32 liColume, const char* lpcText)
+        {
+            if (liLine < miNumRows && liLine >= 0)
+                mpRows[liLine].SetEntryAtColume(liColume, lpcText);
+        }
+        void SetSelectedItemIndex(s32 liLine)
+        {
+            if (liLine < miNumRows && liLine >= 0)
+                miSelectedRow = liLine;
+        }
+
         // ------------------------------------------------------------------
         // The count of rows that contain at least one non-empty cell, scanning
         // from the last row down (used as the selectable-row count / wrap bound).

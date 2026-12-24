@@ -125,7 +125,7 @@ void ICEManager::Update()
         // rw::math::fpu::IsZero, GetParameter. The movie length comes from the playback take's bound take data.
         const f32 lfPlaybackLength = mPlaybackTake.GetLength();
 
-        CGS_ASSERT_AT(lfPlaybackLength != 0.0f, "playing back a ICE movie of zero length", CGS_ARTIST_ICEMANAGER_FILE, 323);
+        CGS_ASSERT_AT(lfPlaybackLength != 0.0, "playing back a ICE movie of zero length", CGS_ARTIST_ICEMANAGER_FILE, 323);
 
         f32 lfParameter = mPlaybackTake.GetParameter();
         const f32 lfIncrement = (1.0f / lfPlaybackLength) * mpTimer->GetTimestep();
@@ -134,13 +134,15 @@ void ICEManager::Update()
         CGS_ASSERT_AT(!rw::math::fpu::IsZero((1.0f / lfPlaybackLength) * mpTimer->GetTimestep()), "ICE movie is too long to playback", CGS_ARTIST_ICEMANAGER_FILE, 327);
 
         lfParameter += lfIncrement;
-        if (lfParameter >= 1.0f)
+        if (lfParameter < 1.0f)
         {
-            lfParameter       = 1.0f;
-            mbPlaybackDataSet = false;   // movie finished -> stop playing back
+            mPlaybackTake.SetParameter(lfParameter, false, false);
         }
-
-        mPlaybackTake.SetParameter(lfParameter, false, false);
+        else
+        {
+            mbPlaybackDataSet = false;   // the movie is over
+            mPlaybackTake.SetParameter(1.0f, false, false);
+        }
     }
 }
 

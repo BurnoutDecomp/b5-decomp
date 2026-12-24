@@ -2,6 +2,7 @@
 #define SDKS_PACKAGES_ICE_ICEPOINT_HPP
 
 #include "types.hpp"
+#include "rw/math/vpu/types.h"   // rw::math::vpu::Vector3 (Cubic3D::SetValDesired)
 
 // ============================================================================
 // SDKs/Packages/ICE/ICEPoint.hpp
@@ -59,7 +60,16 @@ struct Cubic1D
     //     (Update / ClampDerivative / ClampSecondDerivative) have bodies; the
     //     rest are declaration-only until their own TUs land. ---
 
-    Cubic1D(s16 state, f32 duration);
+    // DWARF ICEPoint.hpp:42 `Cubic1D(short int, float32_t)`: the short is the flags, as Cubic3D's.
+    Cubic1D(s16 li16Flags, f32 lfDuration)
+        : Val(0.0f), dVal(0.0f), ValDesired(0.0f), dValDesired(0.0f),
+          time(0.0f), duration(lfDuration), state(0), flags(li16Flags)
+    {
+        Coeff[0] = 0.0f;
+        Coeff[1] = 0.0f;
+        Coeff[2] = 0.0f;
+        Coeff[3] = 0.0f;
+    }
 
     // Default-init applied to every Cubic1D in a fresh ICETake: all scalars zero,
     // the duration set to 1.0, the flags set to 1, the state cleared.
@@ -67,16 +77,23 @@ struct Cubic1D
         : Val(0.0f), dVal(0.0f), ValDesired(0.0f), dValDesired(0.0f),
           time(0.0f), duration(1.0f), state(0), flags(1)
     {
-        for (int li = 0; li < 4; ++li) Coeff[li] = 0.0f;
+        // DWARF ICEPoint.hpp:52..:55, one statement each.
+        Coeff[0] = 0.0f;
+        Coeff[1] = 0.0f;
+        Coeff[2] = 0.0f;
+        Coeff[3] = 0.0f;
     }
 
     void Update(f32 dt, f32 derivativeLimit, f32 secondDerivativeLimit);
     void Snap();
 
-    void SetVal(f32 val);
-    void SetdVal(f32 dval);
-    void SetValDesired(f32 valDesired);
-    void SetdValDesired(f32 dvalDesired);
+    // DWARF ICEPoint.hpp:61..:64 (in-class; PS3 attributes the compares to these lines). A new current value or slope
+    // restarts the seek when it differs from the target, a new target when it differs from the current value.
+    // ARTIST expands all four in ICETake::SetParameter (0x82530798..0x82530814, 0x825308E4..0x82530920).
+    void SetVal(f32 val)                 { Val = val; if (val != ValDesired) state = 2; }
+    void SetdVal(f32 dval)               { dVal = dval; if (dval != dValDesired) state = 2; }
+    void SetValDesired(f32 valDesired)   { ValDesired = valDesired; if (valDesired != Val) state = 2; }
+    void SetdValDesired(f32 dvalDesired) { dValDesired = dvalDesired; }
 
     void SetDuration(f32 duration);
     void SetState(s16 state);
@@ -119,7 +136,30 @@ struct Cubic1D
 // ============================================================================
 struct Cubic3D
 {
-    Cubic1D maComponents[3];   // @0x00 X, @0x2C Y, @0x58 Z   (3 * 44 = 132 bytes)
+    Cubic1D x;   // @0x00 (DWARF ICEPoint.hpp:155..:157)
+    Cubic1D y;   // @0x2C
+    Cubic1D z;   // @0x58 (3 * 44 = 132 bytes)
+
+    Cubic3D() {}
+
+    // DWARF ICEPoint.hpp:143 `Cubic3D(short int, float32_t)`. ARTIST expands it in ICECameraMover::Construct: the short is
+    // the component's flags (+0x2A: 1 at 0x8252B774, 0 at 0x8252B7F8), the float its duration.
+    Cubic3D(s16 li16Flags, f32 lfDuration)
+        : x(li16Flags, lfDuration), y(li16Flags, lfDuration), z(li16Flags, lfDuration) {}
+
+    // DWARF ICEPoint.hpp:170 SetValDesired(const Vector3 *) and :159 Update(float, float, float), one call per component.
+    void SetValDesired(const rw::math::vpu::Vector3* lpValDesired)
+    {
+        x.SetValDesired(lpValDesired->mV.x);
+        y.SetValDesired(lpValDesired->mV.y);
+        z.SetValDesired(lpValDesired->mV.z);
+    }
+    void Update(f32 lfTimeStep, f32 lfDerivativeLimit, f32 lfSecondDerivativeLimit)
+    {
+        x.Update(lfTimeStep, lfDerivativeLimit, lfSecondDerivativeLimit);
+        y.Update(lfTimeStep, lfDerivativeLimit, lfSecondDerivativeLimit);
+        z.Update(lfTimeStep, lfDerivativeLimit, lfSecondDerivativeLimit);
+    }
 };
 
 } // namespace ICE

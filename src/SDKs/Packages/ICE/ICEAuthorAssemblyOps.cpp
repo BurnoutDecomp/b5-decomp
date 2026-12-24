@@ -199,53 +199,26 @@ void ICEAuthor::LoadCurrentAssembly()
 // key table; each key index k maps to the parameter (k * KF_ICE_KEY_TO_PARAMETER),
 // boundary 0 -> parameter 0, the final boundary -> parameter 1.
 // ---------------------------------------------------------------------------
-void ICEAuthor::ChangeAssemTakeLength(f32 lfDeltaSeconds)
+bool ICEAuthor::ChangeAssemTakeLength(f32 lfDeltaSeconds)
 {
     if (lfDeltaSeconds == 0.0f)
-    {
-        return;
-    }
+        return false;
 
-    ICETakeData* lpData = mEditTake.GetData();           // *(this+44) == mEditTake.mpTakeData
-    const f32 lfCurrentLength = (lpData != NULL) ? lpData->GetLength() : 0.0f;
-
-    f32 lfNewLength = (lfDeltaSeconds * KF_ICE_FRAMES_PER_SECOND) + lfCurrentLength;
+    f32 lfNewLength = mEditTake.GetLength() + lfDeltaSeconds * KF_ICE_FRAMES_PER_SECOND;
     if (lfNewLength < 1.0f)
-    {
         lfNewLength = 1.0f;
-    }
 
-    // Walk every assembly-channel interval boundary (index 1 .. numKeys-1) and rescale
-    // it to the new length. The boundary's old normalised parameter is read from the
-    // key table; the new MoveParameter delta is (oldBoundaryParam * scaledByOldLength)
-    // re-expressed against the new length, minus the old normalised parameter.
-    const u32 luNumKeys = (u32)mEditTake.GetNumKeys(KI_ICE_ASSEMBLY_CHANNEL); // *(this+414)
-    if (luNumKeys > 1)
+    // Every inner boundary keeps its time: its parameter shrinks as the take grows.
+    const s32 liNumIntervals = mEditTake.GetNumIntervals(KI_ICE_ASSEMBLY_CHANNEL);
+    for (s32 liInterval = 1; liInterval < liNumIntervals; ++liInterval)
     {
-        const u16* lpu16Keys = mEditTake.GetKeyData(KI_ICE_ASSEMBLY_CHANNEL); // *(this+424)
-        for (s32 liKey = 1; liKey < (s32)luNumKeys; ++liKey)
-        {
-            f32 lfBoundaryParam;
-            if (liKey < (s32)mEditTake.GetNumKeys(KI_ICE_ASSEMBLY_CHANNEL))
-            {
-                const u16 lu16KeyIndex = lpu16Keys[liKey - 1]; // 2*v9 + base - 2
-                lfBoundaryParam = (f32)lu16KeyIndex * KF_ICE_KEY_TO_PARAMETER;
-            }
-            else
-            {
-                lfBoundaryParam = 1.0f;
-            }
-
-            const f32 lfOldLength = (lpData != NULL) ? lpData->GetLength() : 0.0f;
-            const f32 lfMove = ((lfOldLength * lfBoundaryParam) * (1.0f / lfNewLength)) - lfBoundaryParam;
-            mEditTake.MoveParameter(KI_ICE_ASSEMBLY_CHANNEL, (u16)liKey, 0, lfMove);
-        }
+        const f32 lfStart = mEditTake.GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, liInterval);
+        mEditTake.MoveParameter(KI_ICE_ASSEMBLY_CHANNEL, liInterval, 0,
+                                (mEditTake.GetLength() * lfStart) * (1.0f / lfNewLength) - lfStart);
     }
 
-    if (lpData != NULL)
-    {
-        lpData->SetLength(lfNewLength);                  // *(*(this+44) + 44) = newLength
-    }
+    mEditTake.SetLength(lfNewLength);
+    return true;
 }
 
 // ---------------------------------------------------------------------------

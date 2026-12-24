@@ -95,13 +95,9 @@ namespace BrnDirector
         // The Ice raw bank (BrnMemoryMapData.h KAC_MEMORY_MAP_RAW_ALLOCATORS: bank 34, "Ice").
         const s32 KI_ICE_RAW_BANK = 34;   // li r4, 0x22 @0x8253DDF0 / 0x8253DE08
 
-        const u32 luStage = static_cast<u32>(miICELoadStateB);
-        if (luStage > 1u)
+        switch (miICELoadStateB)
         {
-            return true;
-        }
-
-        if (luStage == 0u)
+        case 0:
         {
             miICELoadStateB = 0;
             mpResourceManager = const_cast<DirectorResourceManager*>(lpResourceManager);   // stwx @0x8253DDFC
@@ -132,13 +128,18 @@ namespace BrnDirector
             ICE::InitICEDescriptions();
             ICE::InitICEDescriptions();
         }
+        // fall through
 
-        miICELoadStateB = 1;
+        case 1:
+            miICELoadStateB = 1;
 
-        // The stage-1 leg re-Constructs the mover, every call, with the same arguments (@0x8253DF14).
-        mCameraMover.Construct(1, &mICECameraAnchor, &mICECamera, mICEManager.GetCameraTake(), 0,
-                               lpResourceManager->GetIceResourceManager());
+            // The stage-1 leg re-Constructs the mover, every call, with the same arguments (@0x8253DF14).
+            mCameraMover.Construct(1, &mICECameraAnchor, &mICECamera, mICEManager.GetCameraTake(), 0,
+                                   lpResourceManager->GetIceResourceManager());
+            return true;
 
-        return true;
+        default:
+            return true;
+        }
     }
 }

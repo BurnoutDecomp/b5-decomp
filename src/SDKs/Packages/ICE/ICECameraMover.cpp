@@ -76,12 +76,7 @@ namespace
     const s32 KI_HARD_CUT_ELEMENT = 0;
 
     // The constants, read from the image (x360rd):
-    const f32 KF_PERCENT_TO_UNIT      = 0.01f;         // flt_82002138 == 0x3C23D70A (also SimTime's floor)
-    const f32 KF_BLOOM_THRESHOLD_BASE = 0.2f;          // flt_82004744 == 0x3E4CCCCD
-    const f32 KF_BLOOM_THRESHOLD_GAIN = -2.0f;         // flt_82006D70 == 0xC0000000
-    const f32 KF_BLOOM_LUMINANCE_GAIN = 0.02f;         // flt_82005574 == 0x3CA3D70A
     const f32 KF_TWO_PI               = 6.2831855f;    // flt_82001C94 == 0x40C90FDB (the dutch is authored in turns)
-    const f32 KF_DOT_FLIP             = -2.0f;         // flt_82006D70 == 0xC0000000 (UpdateForwardVector)
 
     // ICECameraMover.cpp:18 / :19 (DWARF names): flt_8207AC98 == 0x42480000, flt_8207AC9C == 0x3A83126F.
     const f32 KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE = 50.0f;
@@ -111,6 +106,18 @@ namespace
 Vector3 ICECameraAnchor::GetGeometryPosition()
 {
     return mSpace.GetCarToWorld().wAxis;
+}
+
+// DWARF ICECameraMover.cpp: the anchor does not move here. ARTIST folds both into UpdateForwardVector (a zero vector at
+// 0x82533C40..0x82533C50, a zero magnitude in the drift at 0x82533CC4 / 0x82533CF0).
+Vector3 ICECameraAnchor::GetVelocity()
+{
+    return Vector3(0.0f, 0.0f, 0.0f);
+}
+
+f32 ICECameraAnchor::GetVelocityMagnitude()
+{
+    return 0.0f;
 }
 
 Vector3 ICECameraAnchor::GetForwardVector()
@@ -143,21 +150,10 @@ void ICECameraMover::Construct(s32 /*liViewIndex*/, ICECameraAnchor* lpCar, ICEC
     muOldTag          = 0;
     mpICECamera       = lpICECamera;
 
-    for (s32 liComponent = 0; liComponent < 3; ++liComponent)
-    {
-        const Cubic1D lRest;                       // Val..time 0, duration 1.0, state 0, flags 1
-        mAccelOffset.maComponents[liComponent] = lRest;
-        mForward.maComponents[liComponent]     = lRest;
-        mForward.maComponents[liComponent].flags = 0;
-    }
+    mAccelOffset = Cubic3D(1, 1.0f);
+    mForward     = Cubic3D(0, 1.0f);
 
-    for (s32 liRow = 0; liRow < 4; ++liRow)
-    {
-        mWorldToCamera.maRows[liRow].mV.x = (liRow == 0) ? 1.0f : 0.0f;
-        mWorldToCamera.maRows[liRow].mV.y = (liRow == 1) ? 1.0f : 0.0f;
-        mWorldToCamera.maRows[liRow].mV.z = (liRow == 2) ? 1.0f : 0.0f;
-        mWorldToCamera.maRows[liRow].mV.w = 0.0f;
-    }
+    mWorldToCamera.SetIdentity();
 
     // stb 1, 4(camera). FLAG (the setter's polarity): see ICECamera::SetHideOverlay.
     mpICECamera->SetHideOverlay(false);
@@ -225,7 +221,7 @@ void ICECameraMover::UpdateEventTag(f32 /*lfTimeStep*/)
 void ICECameraMover::UpdateSimTime(f32 /*lfTimeStep*/)
 {
     mfSimTime = GetElementFloat(mpTake, E_ICE_TIME_SCALE);
-    mfSimTime = rw::math::fpu::Clamp(mfSimTime * KF_PERCENT_TO_UNIT, KF_PERCENT_TO_UNIT, 1.0f);
+    mfSimTime = rw::math::fpu::Clamp(mfSimTime * 0.01f, 0.01f, 1.0f);
     mpICECamera->SetSimTimeMultiplier(mfSimTime);
 }
 
@@ -270,66 +266,35 @@ void ICECameraMover::UpdateFrameEnd(f32 lfTimeStep)
 // ============================================================================
 void ICECameraMover::UpdateTransformationMatrix(f32 /*lfTimeStep*/)
 {
-    Vector3 lEye;
-    lEye.mV.x = GetElementFloat(mpTake, E_ICE_EYE_X);
-    lEye.mV.y = GetElementFloat(mpTake, E_ICE_EYE_Y);
-    lEye.mV.z = GetElementFloat(mpTake, E_ICE_EYE_Z);
-    lEye.mV.w = 0.0f;
+    const f32 eyeX = mpTake->GetValueFloat(E_ICE_EYE_X);
+    const f32 eyeY = mpTake->GetValueFloat(E_ICE_EYE_Y);
+    const f32 eyeZ = mpTake->GetValueFloat(E_ICE_EYE_Z);
+    const Vector3 vEye(eyeX, eyeY, eyeZ);
 
-    Vector3 lLook;
-    lLook.mV.x = GetElementFloat(mpTake, E_ICE_LOOK_X);
-    lLook.mV.y = GetElementFloat(mpTake, E_ICE_LOOK_Y);
-    lLook.mV.z = GetElementFloat(mpTake, E_ICE_LOOK_Z);
-    lLook.mV.w = 0.0f;
+    const f32 lookX = mpTake->GetValueFloat(E_ICE_LOOK_X);
+    const f32 lookY = mpTake->GetValueFloat(E_ICE_LOOK_Y);
+    const f32 lookZ = mpTake->GetValueFloat(E_ICE_LOOK_Z);
+    const Vector3 vLook(lookX, lookY, lookZ);
 
-    const CameraSpaceHandler& lrSpace = mpCar->GetSpace();
+    const s32     space      = mpTake->GetValueInt(E_ICE_SPACE_EYE);
+    const Vector3 lWorldEye  = mpCar->GetSpace().TransformToWorld(vEye, ToSpace(space));
+    const Vector3 lWorldLook = mpCar->GetSpace().TransformToWorld(vLook, ToSpace(mpTake->GetValueInt(E_ICE_SPACE_LOOK)));
 
-    const s32     liEyeSpace = mpTake->GetValueInt(E_ICE_SPACE_EYE);
-    const Vector3 lWorldEye  = lrSpace.TransformToWorld(lEye, ToSpace(liEyeSpace));
-    const Vector3 lWorldLook = lrSpace.TransformToWorld(lLook, ToSpace(mpTake->GetValueInt(E_ICE_SPACE_LOOK)));
+    // In the car's own space the car's up axis is the camera's.
+    const rw::math::vpu::Matrix44Affine lCameraXform =
+        (space == 0) ? BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook, mpCar->GetSpace().GetCarToWorld().yAxis)
+                     : BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook);
 
-    rw::math::vpu::Matrix44Affine lLookAt;
-    if (liEyeSpace != 0)
-    {
-        lLookAt = BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook);
-    }
-    else
-    {
-        lLookAt = BrnDirector::Camera::Utils::CreateLookAt(lWorldEye, lWorldLook,
-                                                           lrSpace.GetCarToWorld().yAxis);
-    }
+    // The dutch, in turns (0x82001C94 == 2 pi), rolls the camera round its forward axis.
+    const f32 lfDutch = mpTake->GetValueFloat(E_ICE_DUTCH) * KF_TWO_PI;
+    rw::math::vpu::VecFloat lvSin, lvCos;
+    rw::math::vpu::SinCos(rw::math::vpu::VecFloat(lfDutch), lvSin, lvCos);
 
-    const f32 lfDutch = GetElementFloat(mpTake, E_ICE_DUTCH) * KF_TWO_PI;
-    f32 lfSin = 0.0f;
-    f32 lfCos = 0.0f;
-    XboxMath::XMVectorSinCos(&lfSin, &lfCos, lfDutch);
-
-    const Vector3& lrX = lLookAt.xAxis;
-    const Vector3& lrY = lLookAt.yAxis;
-
-    Vector4& lrRow0 = mWorldToCamera.maRows[0];
-    lrRow0.mV.x = BrnDirector::Camera::Utils::ConsoleVpu::MultiplyAdd(lrY.mV.x, lfSin, lrX.mV.x * lfCos);
-    lrRow0.mV.y = BrnDirector::Camera::Utils::ConsoleVpu::MultiplyAdd(lrY.mV.y, lfSin, lrX.mV.y * lfCos);
-    lrRow0.mV.z = BrnDirector::Camera::Utils::ConsoleVpu::MultiplyAdd(lrY.mV.z, lfSin, lrX.mV.z * lfCos);
-    lrRow0.mV.w = BrnDirector::Camera::Utils::ConsoleVpu::MultiplyAdd(lrY.mV.w, lfSin, lrX.mV.w * lfCos);
-
-    Vector4& lrRow1 = mWorldToCamera.maRows[1];
-    lrRow1.mV.x = (lrY.mV.x * lfCos) - (lrX.mV.x * lfSin);
-    lrRow1.mV.y = (lrY.mV.y * lfCos) - (lrX.mV.y * lfSin);
-    lrRow1.mV.z = (lrY.mV.z * lfCos) - (lrX.mV.z * lfSin);
-    lrRow1.mV.w = (lrY.mV.w * lfCos) - (lrX.mV.w * lfSin);
-
-    Vector4& lrRow2 = mWorldToCamera.maRows[2];
-    lrRow2.mV.x = lLookAt.zAxis.mV.x;
-    lrRow2.mV.y = lLookAt.zAxis.mV.y;
-    lrRow2.mV.z = lLookAt.zAxis.mV.z;
-    lrRow2.mV.w = lLookAt.zAxis.mV.w;
-
-    Vector4& lrRow3 = mWorldToCamera.maRows[3];
-    lrRow3.mV.x = lLookAt.wAxis.mV.x;
-    lrRow3.mV.y = lLookAt.wAxis.mV.y;
-    lrRow3.mV.z = lLookAt.wAxis.mV.z;
-    lrRow3.mV.w = lLookAt.wAxis.mV.w;
+    mWorldToCamera.maRows[2].mV = lCameraXform.zAxis.mV;
+    mWorldToCamera.maRows[3].mV = lCameraXform.wAxis.mV;
+    mWorldToCamera.maRows[0].mV = __vmaddfp(lCameraXform.yAxis.mV, lvSin.mV, __vmulfp(lCameraXform.xAxis.mV, lvCos.mV));
+    mWorldToCamera.maRows[1].mV =
+        __vsubfp(__vmulfp(lCameraXform.yAxis.mV, lvCos.mV), __vmulfp(lCameraXform.xAxis.mV, lvSin.mV));
 }
 
 // ============================================================================
@@ -354,62 +319,26 @@ void ICECameraMover::UpdateTransformationMatrix(f32 /*lfTimeStep*/)
 // ============================================================================
 void ICECameraMover::UpdateForwardVector(f32 lfTimeStep)
 {
-    const f32 KF_HALF  = 0.5f;   // vcfsx(vspltisw 1, 1)
-    const f32 KF_ONE   = 1.0f;   // vcfsx(vspltisw 1, 0)
-    const f32 fDrift   = 0.0f;   // the 0.0 splat (flt_82001CC0)
-
-    Vector3 v;
-    v.mV.x = 0.0f;
-    v.mV.y = 0.0f;
-    v.mV.z = 0.0f;
-    v.mV.w = 0.0f;
-
+    Vector3 v = mpCar->GetVelocity();
     const Vector3 lFwd = mpCar->GetForwardVector();
 
-    const f32 fDot = BrnDirector::Camera::Utils::ConsoleVpu::Dot3(v, lFwd);
-    if (!(fDot >= 0.0f))
+    // Going backwards: turn the velocity round to the forward side (0x82006D70 == -2.0).
+    const f32 fDot = ICEMath::Dot(&v, &lFwd);
+    if (fDot < 0.0f)
     {
-        const f32 lfScale = fDot * KF_DOT_FLIP;
-        v.mV.x = (v.mV.x + lFwd.mV.x) * lfScale;
-        v.mV.y = (v.mV.y + lFwd.mV.y) * lfScale;
-        v.mV.z = (v.mV.z + lFwd.mV.z) * lfScale;
-        v.mV.w = (v.mV.w + lFwd.mV.w) * lfScale;
+        ICEMath::Add(&v, &v, &lFwd);
+        ICEMath::Scale(&v, &v, fDot * -2.0f);
     }
+    ICEMath::Normalize(&v, &v);
 
-    // The original keeps all four lanes through the hardware estimate and
-    // both Newton refinements, including the zero-vector NaN behavior.
-    const __vector4 lvLengthSquared = __vmsum3fp(v.mV, v.mV);
-    const __vector4 lvOne = XMVectorReplicate(KF_ONE);
-    const __vector4 lvHalf = XMVectorReplicate(KF_HALF);
-    __vector4 lvEstimate = __vrsqrtefp(lvLengthSquared);
-    for (s32 liStep = 0; liStep < 2; ++liStep)
-    {
-        const __vector4 lvSquare = __vmulfp(lvEstimate, lvEstimate);
-        const __vector4 lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-        const __vector4 lvResidual = __vnmsubfp(lvLengthSquared, lvSquare, lvOne);
-        lvEstimate = __vmaddfp(lvHalfEstimate, lvResidual, lvEstimate);
-    }
-    const __vector4 lvNormal = __vmulfp(v.mV, lvEstimate);
-    const __vector4 lvBlended = __vmaddfp(lvNormal, XMVectorReplicate(fDrift), lFwd.mV);
-    v.mV = __vmulfp(lvBlended, XMVectorReplicate(KF_ONE - fDrift));
+    // PS3 (:689) also scales and clamps the magnitude into the drift. ARTIST folds that whole step to zero, so the two
+    // factors are not in its image.
+    const f32 fDrift = mpCar->GetVelocityMagnitude();
+    ICEMath::ScaleAdd(&v, &lFwd, &v, fDrift);
+    ICEMath::Scale(&v, &v, 1.0f - fDrift);
 
-    const f32 lafDesired[3] = { v.mV.x, v.mV.y, v.mV.z };
-    for (s32 liComponent = 0; liComponent < 3; ++liComponent)
-    {
-        Cubic1D& lrCubic = mForward.maComponents[liComponent];
-        const f32 lfDesired = lafDesired[liComponent];
-        lrCubic.ValDesired = lfDesired;
-        if (lfDesired != lrCubic.Val)
-        {
-            lrCubic.state = 2;
-        }
-    }
-
-    const f32 lfSimStep = mfSimTime * lfTimeStep;
-    for (s32 liComponent = 0; liComponent < 3; ++liComponent)
-    {
-        mForward.maComponents[liComponent].Update(lfSimStep, 0.0f, 0.0f);
-    }
+    mForward.SetValDesired(&v);
+    mForward.Update(mfSimTime * lfTimeStep, 0.0f, 0.0f);
 }
 
 // ============================================================================
@@ -445,39 +374,40 @@ void ICECameraMover::UpdateLens(f32 /*lfTimeStep*/)
 // ============================================================================
 void ICECameraMover::UpdateFocus(f32 /*lfTimeStep*/)
 {
-    if (mpTake->GetValueInt(E_ICE_RAWFOCUS_OVERRIDE) == 0)
+    if (mpTake->GetValueInt(E_ICE_RAWFOCUS_OVERRIDE) != 0)
     {
-        mpICECamera->SetDepthOfField(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-        return;
+        f32 lfBlurriness = mpTake->GetValueFloat(E_ICE_BLUR_INTENSITY);
+        if (lfBlurriness > 0.0f)
+        {
+            const f32 lfFocusFalloff              = mpTake->GetValueFloat(E_ICE_BLUR_FALLOFF);
+            f32 lfPerfectFocusStartDistanceMeters = mpTake->GetValueFloat(E_ICE_NEAR_FOCUS);
+            f32 lfPerfectFocusEndDistanceMeters   = mpTake->GetValueFloat(E_ICE_FAR_FOCUS);
+
+            f32 lfFocusStartDistanceMeters =
+                lfPerfectFocusStartDistanceMeters - lfFocusFalloff * KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE;
+            f32 lfFocusEndDistanceMeters =
+                lfFocusFalloff * KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE + lfPerfectFocusEndDistanceMeters;
+
+            lfBlurriness = rw::math::fpu::Min(1.0f, rw::math::fpu::Max(0.0f, lfBlurriness));
+            // Each distance stays past the one before it.
+            lfFocusStartDistanceMeters = rw::math::fpu::Max(0.0f, lfFocusStartDistanceMeters);
+            lfPerfectFocusStartDistanceMeters =
+                rw::math::fpu::Max(lfFocusStartDistanceMeters + KI_DEPTH_OF_FIELD_MIN_FALLOFF_DISTANCE,
+                                   lfPerfectFocusStartDistanceMeters);
+            lfPerfectFocusEndDistanceMeters =
+                rw::math::fpu::Max(lfPerfectFocusStartDistanceMeters, lfPerfectFocusEndDistanceMeters);
+            lfFocusEndDistanceMeters =
+                rw::math::fpu::Max(lfPerfectFocusEndDistanceMeters + KI_DEPTH_OF_FIELD_MIN_FALLOFF_DISTANCE,
+                                   lfFocusEndDistanceMeters);
+
+            mpICECamera->SetDepthOfField(lfFocusStartDistanceMeters, lfPerfectFocusStartDistanceMeters,
+                                         lfPerfectFocusEndDistanceMeters, lfFocusEndDistanceMeters,
+                                         lfBlurriness);
+            return;
+        }
     }
 
-    f32 lfBlurriness = GetElementFloat(mpTake, E_ICE_BLUR_INTENSITY);
-    if (!(lfBlurriness > 0.0f))
-    {
-        mpICECamera->SetDepthOfField(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-        return;
-    }
-
-    const f32 lfFocusFalloff                    = GetElementFloat(mpTake, E_ICE_BLUR_FALLOFF);
-    const f32 lfPerfectFocusStartDistanceMeters = GetElementFloat(mpTake, E_ICE_NEAR_FOCUS);
-    const f32 lfPerfectFocusEndDistanceMeters   = GetElementFloat(mpTake, E_ICE_FAR_FOCUS);
-
-    lfBlurriness = rw::math::fpu::Min(1.0f, rw::math::fpu::Max(0.0f, lfBlurriness));
-
-    const f32 lfFalloffMeters = lfFocusFalloff * KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE;
-
-    const f32 lfFocusStartDistanceMeters =
-        rw::math::fpu::Max(0.0f, lfPerfectFocusStartDistanceMeters - lfFalloffMeters);
-    const f32 lfPerfectStart =
-        rw::math::fpu::Max(lfFocusStartDistanceMeters + KI_DEPTH_OF_FIELD_MIN_FALLOFF_DISTANCE,
-                           lfPerfectFocusStartDistanceMeters);
-    const f32 lfPerfectEnd = rw::math::fpu::Max(lfPerfectStart, lfPerfectFocusEndDistanceMeters);
-    const f32 lfFocusEndDistanceMeters =
-        rw::math::fpu::Max(lfPerfectEnd + KI_DEPTH_OF_FIELD_MIN_FALLOFF_DISTANCE,
-                           lfFalloffMeters + lfPerfectFocusEndDistanceMeters);
-
-    mpICECamera->SetDepthOfField(lfFocusStartDistanceMeters, lfPerfectStart, lfPerfectEnd,
-                                 lfFocusEndDistanceMeters, lfBlurriness);
+    mpICECamera->SetDepthOfField(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 // ============================================================================
@@ -515,7 +445,7 @@ void ICECameraMover::UpdateHardCuts(f32 /*lfTimeStep*/)
 // ============================================================================
 void ICECameraMover::UpdateFade(f32 /*lfTimeStep*/)
 {
-    const f32 fade = ICEMath::Clamp(GetElementFloat(mpTake, E_ICE_FADE) * KF_PERCENT_TO_UNIT, 0.0f, 1.0f);
+    const f32 fade = ICEMath::Clamp(GetElementFloat(mpTake, E_ICE_FADE) * 0.01f, 0.0f, 1.0f);
 
     const s32 color = mpTake->GetValueInt(E_ICE_FADE_TO_COLOR);
     switch (color)
@@ -587,10 +517,10 @@ void ICECameraMover::UpdateOverlay(f32 /*lfTimeStep*/)
 // ============================================================================
 void ICECameraMover::UpdateBloom(f32 /*lfTimeStep*/)
 {
-    const f32 lfLevel = ICEMath::Clamp(GetElementFloat(mpTake, E_ICE_FADE) * KF_PERCENT_TO_UNIT,
-                                       KF_BLOOM_THRESHOLD_BASE, 1.0f);
-    const f32 lfBloomthreshold = (lfLevel - KF_BLOOM_THRESHOLD_BASE) * KF_BLOOM_THRESHOLD_GAIN;
-    const f32 lfBloomLuminance = GetElementFloat(mpTake, E_ICE_FADE) * KF_BLOOM_LUMINANCE_GAIN;
+    // The bloom rises with the fade past 20% (0x82002138, 0x82004744, 0x82006D70, 0x82005574).
+    const f32 lfBloomthreshold =
+        (ICEMath::Clamp(mpTake->GetValueFloat(E_ICE_FADE) * 0.01f, 0.2f, 1.0f) - 0.2f) * -2.0f;
+    const f32 lfBloomLuminance = mpTake->GetValueFloat(E_ICE_FADE) * 0.02f;
 
     mpICECamera->SetBloom(lfBloomthreshold, lfBloomLuminance);
 }

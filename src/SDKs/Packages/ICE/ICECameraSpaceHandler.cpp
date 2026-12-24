@@ -70,6 +70,18 @@ void CameraSpaceHandler::Construct(
     mpGamePlayCam = lpGamePlayCam;
 }
 
+// ARTIST 0x82533E70, DWARF ICECameraSpaceHandler.cpp:87: the world-to-space matrix of a space, the inverse of its
+// space-to-world one. The avatar (r6) is not read.
+void CameraSpaceHandler::GetWorldOrientationMatrix(Matrix4* orientMat, u8 space, u8 /*avatar*/) const
+{
+    const Matrix44Affine lInverse =
+        rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(GetTransformToWorld((eICESpace)space));
+    orientMat->maRows[0].mV = lInverse.xAxis.mV;
+    orientMat->maRows[1].mV = lInverse.yAxis.mV;
+    orientMat->maRows[2].mV = lInverse.zAxis.mV;
+    orientMat->maRows[3].mV = lInverse.wAxis.mV;
+}
+
 // ---------------------------------------------------------------------------
 // GetTakedownToWorld / GetReverseTakedownToWorld (DWARF ICECameraSpaceHandler.cpp:95
 // and :103; private). The takedown frame looks from one car to the other. Both are
@@ -135,80 +147,54 @@ const Matrix44Affine CameraSpaceHandler::GetReverseTakedownToWorld() const
 // ---------------------------------------------------------------------------
 const Matrix44Affine CameraSpaceHandler::GetTransformToWorld(eICESpace leSpace) const
 {
-    Matrix44Affine lMatrix;
-
     switch (leSpace)
     {
     case eICE_CAR_SPACE:
     case eICE_BYSTANDER_SPACE:
-        // Both spaces share one jump-table slot on the console.
-        lMatrix = mCarToWorld;
-        break;
-
-    case eICE_WORLD_SPACE:
-        lMatrix.SetIdentity();
-        break;
+        return mCarToWorld;
 
     case eICE_HYBRID_SPACE:
-        // World-aligned axes carried on the car's position.
-        lMatrix.SetIdentity();
-        lMatrix.wAxis = mCarToWorld.wAxis;
-        break;
+        return Matrix44Affine(rw::math::vpu::detail::gIVector, rw::math::vpu::detail::gJVector,
+                              rw::math::vpu::detail::gKVector, mCarToWorld.wAxis.mV);
 
     case eICE_SCENE_SPACE:
-        lMatrix = mSceneToWorld;
-        break;
+        return mSceneToWorld;
+
+    case eICE_WORLD_SPACE:
+        return rw::math::vpu::GetMatrix44Affine_Identity();
 
     case eICE_CAR2_SPACE:
-        lMatrix = mCar2ToWorld;
-        break;
+        return mCar2ToWorld;
 
     case eICE_TRAFFIC_LIGHT_SPACE:
-        lMatrix = mTrafficLightToWorld;
-        break;
+        return mTrafficLightToWorld;
 
     case eICE_TAKEDOWN_SPACE:
-        lMatrix = GetTakedownToWorld();
-        break;
+        return GetTakedownToWorld();
 
     case eICE_IMPACT_SPACE:
-        lMatrix = mImpactToWorld;
-        break;
+        return mImpactToWorld;
 
     case eICE_REVERSE_TAKEDOWN_SPACE:
-        lMatrix = GetReverseTakedownToWorld();
-        break;
+        return GetReverseTakedownToWorld();
 
     case eICE_GAMEPLAY_SPACE:
-        // The live gameplay camera's own transform. The X360 asserts the back-pointer,
-        // then calls the handle's produced-camera accessor (sub_82212288, pinned by its
-        // "IsAllocated()" tripwire at BrnBehaviourManager.h:610 = BehaviourHandle::
-        // GetProducedCamera) and reads the camera's transform -- the `addi r3, r3, 0x10`
-        // on the returned pointer is Camera::GetTransform's own member offset, i.e. the
-        // console spells this as two chained accessors, not one raw address.
         CGS_ASSERT_AT(mpGamePlayCam != 0, "mpGamePlayCam != NULL", CGS_ARTIST_FILE_ICECAMERASPACEHANDLER_CPP, 176);
-        lMatrix = mpGamePlayCam->GetCamera().GetTransform();
-        break;
+        return mpGamePlayCam->GetCamera().GetTransform();
 
     case eICE_HEADING_SPACE:
-        lMatrix = mHeadingToWorld;
-        break;
-
-    case eICE_HEADING2_SPACE:
-        lMatrix = mHeading2ToWorld;
-        break;
+        return mHeadingToWorld;
 
     case eICE_LOOSE_HEADING_SPACE:
-        lMatrix = mLooseHeadingToWorld;
-        break;
+        return mLooseHeadingToWorld;
+
+    case eICE_HEADING2_SPACE:
+        return mHeading2ToWorld;
 
     default:
         CGS_FAIL_AT("Unknown Camera Space", CGS_ARTIST_FILE_ICECAMERASPACEHANDLER_CPP, 207);
-        lMatrix.SetIdentity();
-        break;
+        return rw::math::vpu::GetMatrix44Affine_Identity();
     }
-
-    return lMatrix;
 }
 
 // ---------------------------------------------------------------------------

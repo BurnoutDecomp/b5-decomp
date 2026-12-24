@@ -46,17 +46,17 @@ void ICEAuthor::ToggleKey()
 
     // The current interval of the current channel (the channel's own cached
     // current-interval) is the boundary being toggled.
-    const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
+    const s32 liInterval = mEditTake.GetCurrentInterval(miCurrentChannel);
 
     // A hard cut at this boundary for the active edge -> soften it; a soft boundary
     // -> harden it. ICEChannel::IsHardCut takes the edge offset (0 start / 1 end).
     if (mEditTake.IsHardCut(miCurrentChannel, lbEndKey))
     {
-        mEditTake.Soften(miCurrentChannel, lu16Interval, lbEndKey);
+        mEditTake.Soften(miCurrentChannel, liInterval, lbEndKey);
     }
     else
     {
-        mEditTake.Harden(miCurrentChannel, lu16Interval, lbEndKey);
+        mEditTake.Harden(miCurrentChannel, liInterval, lbEndKey);
     }
 }
 
@@ -155,7 +155,7 @@ void ICEAuthor::SetKeyElementValue(s32 liElement, f32 lfValue)
 // the active key edge -- same key-edge resolution as SetKeyElementValue. liChange is
 // the schema-token disambiguator carried by callers.
 // ---------------------------------------------------------------------------
-void ICEAuthor::SetKeyElementValueChange(s32 liElement, s32 /*liChange*/, f32 lfDelta)
+void ICEAuthor::SetKeyElementValueChange(s32 liElement, f32 lfDelta)
 {
     if (lfDelta == 0.0f)
     {

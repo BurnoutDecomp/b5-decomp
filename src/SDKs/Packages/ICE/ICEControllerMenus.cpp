@@ -36,18 +36,14 @@ static const s32 KI_ICE_MENU_STYLE_CANCEL        = 5;   // 0xF94
 static const s32 KI_ICE_MENU_STYLE_ICON          = 6;   // 0xF98
 
 // ARTIST 82531F80..825320C0 loads these initial menu origins into f1/f2.
-static const f32 KF_ICE_MENU_PAIR_A_X = 150.0f;
-static const f32 KF_ICE_MENU_PAIR_A_Y = 195.0f;
-static const f32 KF_ICE_MENU_PAIR_B_X = 130.0f;
-static const f32 KF_ICE_MENU_PAIR_B_Y = 235.0f;
-static const f32 KF_ICE_MENU_COMMIT_Y = 130.0f;
+
 static const f32 KF_ICE_MENU_CANCEL_X = 32.0f;
 static const f32 KF_ICE_MENU_CANCEL_Y = 32.0f;
 static const f32 KF_ICE_MENU_ICON_X   = 50.0f;
-static const f32 KF_ICE_MENU_ICON_Y   = 10.0f;
+
 
 // ARTIST 82004FD8 supplies both the copy-menu offset and info-list inset.
-static const f32 KF_ICE_MENU_Y_SPACING = 25.0f;
+
 
 // ARTIST 825320C8/825320EC seed r7 after the three float arguments.
 static const u8  KU_ICE_TIMEBAR_FLAG_MAIN = 0;
@@ -57,69 +53,11 @@ static const u8  KU_ICE_TIMEBAR_FLAG_2    = 1;
 // 8207B5FC=560. The second origin adds f31=32 (loaded at 82532088).
 static f32 KF_ICE_TIMEBAR_X             = 32.0f;    // .data 0x82F28848: read from memory, so not a literal const
 static f32 KF_ICE_TIMEBAR_Y             = 418.0f;   // .data 0x82F2884C
-static const f32 KF_ICE_TIMEBAR_START   = 560.0f;
+
 static const f32 KF_ICE_TIMEBAR2_Y_STEP = 32.0f;
 
 // The menu-string clamp diagnostic KPC_ICE_MENU_TOO_LONG (ICEWidgetMenu.hpp): RefreshMenu substitutes it for any candidate
 // label whose length exceeds the cell stride (kept faithful to the body's guard).
-
-// The fixed editor-action labels RefreshMenu writes for the commit / cancel menus
-// (cases 4 and 5). These ARE recoverable verbatim from the body (they are inline
-// string literals, not data-segment table content).
-static const char* const KPC_ICE_LABEL_COPY_CHECKED  = "Copy Checked Elements";
-static const char* const KPC_ICE_LABEL_COMMIT        = "Commit Changes";
-static const char* const KPC_ICE_LABEL_DISCARD       = "Discard Changes";
-static const char* const KPC_ICE_LABEL_RESET_TAKE    = "Reset Take";
-static const char* const KPC_ICE_LABEL_CANCEL        = "Cancel";
-static const char* const KPC_ICE_LABEL_DELETE        = "Delete";
-static const char* const KPC_ICE_LABEL_NO_DATA       = "No data";
-
-// One row of the per-state MENU-CONTENT plan table (the per-element rows the case-1
-// state menu walks): the displayed label, the channel the row belongs to, the
-// element-description index whose live value selects the token, and the optional
-// token table.
-//
-// FLAG (placeholder): the real per-state plan rows live in the ICE data segment and
-// are NOT recoverable. This table is intentionally EMPTY -- the case-1 fill loop
-// below iterates over zero rows, so the menu is left empty rather than seeded with
-// invented label strings. The structure preserves the field shape the loop reads.
-struct ICEMenuPlanRow
-{
-    const char*  mpcLabel;     // row label (source spine: the v6[-19] string)
-    s32          miChannel;    // owning channel (source spine: the v6[-18] match key)
-    s32          miElement;    // element-description index (the GetValueInt key)
-    const char** mppTokens;    // discreet-value token table, or null
-};
-static const ICEMenuPlanRow  KA_ICE_MENU_PLAN[1]  = { { 0, -1, 0, 0 } };
-static const s32             KI_ICE_MENU_PLAN_ROWS = 0;   // FLAG: empty placeholder
-
-// One row of the per-channel element-plan table the case-3 (copy-elements) menu
-// walks: the element-description index whose display name is the cell label.
-//
-// FLAG (placeholder): the real per-channel element-plan rows live in the ICE data
-// segment and are NOT recoverable. This table is intentionally EMPTY (zero rows per
-// channel), so the case-3 fill loop emits only the trailing "Copy Checked Elements"
-// action row. The structure preserves the per-channel count + element-index shape.
-struct ICEChannelElementPlan
-{
-    s32 miElementCount;         // rows for this channel (source spine: unk@+51*ch+1)
-    s32 maiElement[1];          // element-description indices (source spine: unk@+204*ch)
-};
-static const s32 KI_ICE_NUM_CHANNEL_PLANS = 1;
-static const ICEChannelElementPlan KA_ICE_CHANNEL_PLAN[1] = { { 0, { 0 } } };
-
-// ---------------------------------------------------------------------------
-// Helper: clamp a candidate cell label to the diagnostic when it would overflow the
-// menu cell stride, then copy it into the cell. Mirrors the body's per-cell guard
-// (StringLength > 40 -> "<Menu String is too long!>").
-// ---------------------------------------------------------------------------
-static void WriteMenuCell(char* lpcCell, const char* lpcLabel)
-{
-    const char* lpcFill = lpcLabel;
-    if (rw::core::stdc::StringLength(lpcLabel) > KI_ICE_MENU_ITEM_TEXT_LENGTH)
-        lpcFill = KPC_ICE_MENU_TOO_LONG;
-    rw::core::stdc::StringCopy(lpcCell, lpcFill);
-}
 
 // ---------------------------------------------------------------------------
 // ConstructMenus
@@ -144,32 +82,29 @@ void ICEController::ConstructMenus()
     // screen origin. mpMenuIntervalMain + mpMenuCopy share PAIR_A; mpMenuMain
     // + mpMenuAssembly share PAIR_B.
     mpMenuIntervalMain = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
-    mpMenuIntervalMain->Construct(mpMenuC, KI_ICE_MENU_STYLE_INTERVAL_MAIN,
-                                  KF_ICE_MENU_PAIR_A_X, KF_ICE_MENU_PAIR_A_Y);
+    mpMenuIntervalMain->Construct(mpMenuC, KI_ICE_MENU_STYLE_INTERVAL_MAIN, 150.0f, 195.0f);
 
     mpMenuCopy = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
-    mpMenuCopy->Construct(mpMenuC, KI_ICE_MENU_STYLE_COPY,
-                          KF_ICE_MENU_PAIR_A_X, KF_ICE_MENU_PAIR_A_Y);
+    mpMenuCopy->Construct(mpMenuC, KI_ICE_MENU_STYLE_COPY, 150.0f, 195.0f);
 
     // Position the copy menu to the right of the interval-main menu: its left edge =
     // interval-main left + interval-main width, and its top = interval-main top + a
     // fixed vertical offset. The width comes from the just-built interval-main menu;
     // the mfX/mfY stores (+0x34/+0x38 == +52/+56) are the copy menu's screen position.
-    const f32 lfIntervalMainWidth = mpMenuIntervalMain->GetWidth();
-    mpMenuCopy->mfX = lfIntervalMainWidth + mpMenuIntervalMain->mfX;
-    mpMenuCopy->mfY = mpMenuIntervalMain->mfY + KF_ICE_MENU_Y_SPACING;
+    const f32 lfY = mpMenuIntervalMain->mfY + 25.0f;
+    const f32 lfX = mpMenuIntervalMain->GetWidth() + mpMenuIntervalMain->mfX;
+    mpMenuCopy->mfY = lfY;
+    mpMenuCopy->mfX = lfX;
 
     mpMenuMain = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
-    mpMenuMain->Construct(mpMenuC, KI_ICE_MENU_STYLE_MAIN,
-                          KF_ICE_MENU_PAIR_B_X, KF_ICE_MENU_PAIR_B_Y);
+    mpMenuMain->Construct(mpMenuC, KI_ICE_MENU_STYLE_MAIN, 130.0f, 235.0f);
 
     mpMenuAssembly = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
-    mpMenuAssembly->Construct(mpMenuC, KI_ICE_MENU_STYLE_ASSEMBLY,
-                              KF_ICE_MENU_PAIR_B_X, KF_ICE_MENU_PAIR_B_Y);
+    mpMenuAssembly->Construct(mpMenuC, KI_ICE_MENU_STYLE_ASSEMBLY, 130.0f, 235.0f);
 
     mpMenuCommit = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
     mpMenuCommit->Construct(mpMenuC, KI_ICE_MENU_STYLE_COMMIT,
-                            220.0f, KF_ICE_MENU_COMMIT_Y); // 220 is the pooled literal ARTIST 0x82013FB8, not a named constant
+                            220.0f, 130.0f);   // 0x82013FB8, 0x8200544C
 
     mpMenuCancel = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
     mpMenuCancel->Construct(mpMenuC, KI_ICE_MENU_STYLE_CANCEL,
@@ -177,7 +112,7 @@ void ICEController::ConstructMenus()
 
     mpMenuIcon = static_cast<ICEWidgetMenu*>(mpMenuC->GetMemory(64));
     mpMenuIcon->Construct(mpMenuC, KI_ICE_MENU_STYLE_ICON,
-                          KF_ICE_MENU_ICON_X, KF_ICE_MENU_ICON_Y);
+                          KF_ICE_MENU_ICON_X, 10.0f);
 
     // The two embedded time bars (built in place, NOT heap-allocated -- they live by
     // value inside the controller). The main bar takes the fixed HUD origin + start;
@@ -185,13 +120,13 @@ void ICEController::ConstructMenus()
     // 0 for the main bar and 1 for the second bar (the recovered per-bar immediate).
     // The trailing byte occupies r7 after the three float arguments (ARTIST
     // 825320C8 and 825320EC); there are no intervening integer arguments.
-    mTimeBar.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y, KF_ICE_TIMEBAR_START,
+    mTimeBar.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y, 560.0f,
                        KU_ICE_TIMEBAR_FLAG_MAIN);
     mTimeBar2.Construct(KF_ICE_TIMEBAR_X, KF_ICE_TIMEBAR_Y + KF_ICE_TIMEBAR2_Y_STEP,
-                        KF_ICE_TIMEBAR_START, KU_ICE_TIMEBAR_FLAG_2);
+                        560.0f, KU_ICE_TIMEBAR_FLAG_2);
 
     // ARTIST 82532108/1C/20 initializes the info-list fields.
-    mInfoList.mfFirstLineY = KF_ICE_TIMEBAR_Y - KF_ICE_MENU_Y_SPACING;
+    mInfoList.mfFirstLineY = KF_ICE_TIMEBAR_Y - 25.0f;
     mInfoList.miItemCount = 0;
     mInfoList.mfX = KF_ICE_TIMEBAR_X + 415.0f;
 
@@ -201,6 +136,10 @@ void ICEController::ConstructMenus()
     mColorPicker.Construct(532.0f, 358.0f, 50.0f);   // 50: 8207AC98
 
     // ARTIST 82532170-AC constructs the four-float HUD rectangle.
+    mfHudRectX = 0.0f;
+    mfHudRectY = 0.0f;
+    mfHudRectWidth = 0.0f;
+    mfHudRectHeight = 0.0f;
     mfHudRectX = KF_ICE_TIMEBAR_X + 2.0f;
     mfHudRectY = KF_ICE_TIMEBAR_Y - 34.0f;
     mfHudRectWidth = 28.0f;
@@ -372,186 +311,85 @@ void ICEController::RefreshInfoList()
 // ---------------------------------------------------------------------------
 void ICEController::RefreshMenu(s32 liMenuKind)
 {
-    // FLAG (ICEAuthor base): the current channel/value-group key (miCurrentChannel)
-    // is the author's current channel, read on this same `this`.
-
-    ICEWidgetMenu* lpMenu = 0;
-    const ICEMenuPlanRow* lpPlan = 0;
-    s32 liPlanRows = 0;
-    s32 liFirstElement = 0;   // the GetValueInt key the first plan row uses
-    bool lbTableDriven = false;
-
     switch (liMenuKind)
     {
         case 1:
         {
-            // The main state menu: clear it, then walk the per-state plan rows.
-            lpMenu = mpMenuIntervalMain;
+            // The interval menu: a line for each interval element of the current channel, its name and its token.
+            ICEWidgetMenu* lpMenu = mpMenuIntervalMain;
             lpMenu->ClearMenuContent();
-            lpPlan = KA_ICE_MENU_PLAN;
-            liPlanRows = KI_ICE_MENU_PLAN_ROWS;   // FLAG: empty placeholder table
-            liFirstElement = 28;                  // source-spine first element key
-            lbTableDriven = true;
+
+            s32 liLine = 0;
+            for (s32 liInterval = 0; liInterval < eICE_NUM_ELEMENTS - KI_ICE_AUTHOR_ELEMENTS; ++liInterval)
+            {
+                const s32 liElement = KI_ICE_AUTHOR_ELEMENTS + liInterval;
+                const ICEElementDescription& lrDescription = ICEElementDescriptions[liElement];
+                if (lrDescription.miChannelNumber == miCurrentChannel)
+                {
+                    lpMenu->SetValueAt(liLine, 0, lrDescription.mpDisplayName);
+
+                    const u32 luValue = mEditTake.GetValueInt(liElement);
+                    if (lrDescription.mpTokens != 0)
+                    {
+                        lpMenu->SetValueAt(liLine, 1, lrDescription.mpTokens[luValue]);
+                    }
+                    else
+                    {
+                        switch (liElement)
+                        {
+                            case 32:   // the avatars and the event tag show no value
+                            case 33:
+                            case 41:
+                                break;
+                            case 42:   // the overlay has no tokens, its pictures' names instead
+                                lpMenu->SetValueAt(liLine, 1, luValue <= 2 ? gacICEOverlayNames[luValue] : gacICEOverlayNames[0]);
+                                break;
+                        }
+                    }
+                    ++liLine;
+                }
+            }
+
+            if (lpMenu->GetNumNonEmptyItems() == 0)
+                lpMenu->SetValueAt(0, 0, "No data");
             break;
         }
+
         case 3:
         {
-            // The copy-elements menu: clear it, then list this channel's element rows
-            // followed by the "Copy Checked Elements" action row.
-            lpMenu = mpMenuCommit;
+            // The copy menu: the current channel's key elements, then the action.
+            ICEWidgetMenu* lpMenu = mpMenuCommit;
             lpMenu->ClearMenuContent();
 
-            // Per-channel element plan (placeholder -> zero rows). The element label is
-            // the element-description display name from the committed schema.
-            const s32 liChannel = miCurrentChannel;
-            const ICEChannelElementPlan& lrPlan =
-                KA_ICE_CHANNEL_PLAN[(liChannel >= 0 && liChannel < KI_ICE_NUM_CHANNEL_PLANS) ? liChannel : 0];
-
-            s32 liRow = 0;
-            for (; liRow < lrPlan.miElementCount; ++liRow)
-            {
-                // FLAG (element-plan placeholder): zero rows in the placeholder table,
-                // so this loop body does not execute; it is kept for control-flow
-                // parity. The cell label would be the element's display name.
-                const s32 liElement = lrPlan.maiElement[liRow];
-                if (liRow < lpMenu->miNumRows && liRow >= 0)
-                {
-                    ICEWidgetMenuItem& lrItem = lpMenu->mpRows[liRow];
-                    if (lrItem.miItemCount > 0)
-                    {
-                        const char* lpcName = ICEElementDescriptions[liElement].mpDisplayName;
-                        WriteMenuCell(lrItem.macItemText[0], lpcName);
-                    }
-                }
-            }
-
-            // The trailing "Copy Checked Elements" action row.
-            if (liRow < lpMenu->miNumRows && liRow >= 0)
-            {
-                ICEWidgetMenuItem& lrItem = lpMenu->mpRows[liRow];
-                if (lrItem.miItemCount > 0)
-                    WriteMenuCell(lrItem.macItemText[0], KPC_ICE_LABEL_COPY_CHECKED);
-            }
+            const ICEElementChannel& lrChannel = gaICEElementChannels[miCurrentChannel];
+            const s32 liNumKeyElements = lrChannel.miNumKeyElements;
+            for (s32 liLine = 0; liLine < liNumKeyElements; ++liLine)
+                lpMenu->SetValueAt(liLine, 0, ICEElementDescriptions[lrChannel.maiKeyElements[liLine]].mpDisplayName);
+            lpMenu->SetValueAt(liNumKeyElements, 0, "Copy Checked Elements");
             break;
         }
+
         case 4:
         {
-            // The commit menu: up to three fixed action rows.
-            lpMenu = mpMenuAssembly;
-            if (lpMenu->miNumRows > 0)
-            {
-                ICEWidgetMenuItem& lrItem = lpMenu->mpRows[0];
-                if (lrItem.miItemCount > 0)
-                    WriteMenuCell(lrItem.macItemText[0], KPC_ICE_LABEL_COMMIT);
-            }
-            if (lpMenu->miNumRows > 1)
-            {
-                ICEWidgetMenuItem& lrItem = lpMenu->mpRows[1];
-                if (lpMenu->mpRows[0].miItemCount > 0)
-                    WriteMenuCell(lrItem.macItemText[0], KPC_ICE_LABEL_DISCARD);
-            }
-            if (lpMenu->miNumRows > 2)
-            {
-                ICEWidgetMenuItem& lrItem = lpMenu->mpRows[2];
-                if (lrItem.miItemCount > 0)
-                    WriteMenuCell(lrItem.macItemText[0], KPC_ICE_LABEL_RESET_TAKE);
-            }
-            return;
+            ICEWidgetMenu* lpMenu = mpMenuAssembly;
+            lpMenu->SetValueAt(0, 0, "Commit Changes");
+            lpMenu->SetValueAt(1, 0, "Discard Changes");
+            lpMenu->SetValueAt(2, 0, "Reset Take");
+            break;
         }
+
         case 5:
         {
-            // The cancel menu: position it (right of its anchor) then fill two rows.
-            lpMenu = mpMenuCancel;
-            const f32 lfWidth = lpMenu->GetWidth();
-            // FLAG (positioning): the source spine offsets the cancel menu's screen
-            // origin by the menu width (the +52/+56 == mfX/mfY stores). The anchor
-            // left/top come from the menu's own position floats.
-            lpMenu->mfX = lfWidth + lpMenu->mfX;
-
-            if (lpMenu->miNumRows > 0)
-            {
-                ICEWidgetMenuItem& lrItem = lpMenu->mpRows[0];
-                if (lrItem.miItemCount > 0)
-                    WriteMenuCell(lrItem.macItemText[0], KPC_ICE_LABEL_CANCEL);
-            }
-            if (lpMenu->miNumRows > 1)
-            {
-                ICEWidgetMenuItem& lrItem = lpMenu->mpRows[1];
-                if (lrItem.miItemCount > 0)
-                    WriteMenuCell(lrItem.macItemText[0], KPC_ICE_LABEL_DELETE);
-            }
-            return;
+            // The cancel menu opens beside its line of the main menu: the sixth in assembly mode, the fourth otherwise
+            // (0x82532620..0x82532678; a line is 20 high, 0x820054CC, and the first one 5 down, 0x8207ABAC).
+            ICEWidgetMenu* lpMenu = mpMenuCancel;
+            const s32 liLine = mbAssemblyMode ? 5 : 3;
+            lpMenu->mfX = mpMenuMain->GetWidth() + mpMenuMain->mfX;
+            lpMenu->mfY = (f32)liLine * 20.0f + mpMenuMain->mfY + 5.0f;
+            lpMenu->SetValueAt(0, 0, "Cancel");
+            lpMenu->SetValueAt(1, 0, "Delete");
+            break;
         }
-        default:
-            return;
-    }
-
-    // Table-driven fill (kinds 1 and 3 fall through here for the main state-menu plan
-    // walk). The per-state plan rows that match the current channel/value group print
-    // their label into row `liRow`, and the token selected by the row element's live
-    // take value into the row's second cell.
-    if (lbTableDriven && liMenuKind == 1)
-    {
-        s32 liRow = 0;
-        s32 liByteRow = 0;   // parity with the source-spine row-stride walk
-        (void)liByteRow;
-        s32 liElement = liFirstElement;
-
-        for (s32 li = 0; li < liPlanRows; ++li, ++liElement)
-        {
-            const ICEMenuPlanRow& lrRow = lpPlan[li];
-
-            // Only rows belonging to the current channel/value group are shown.
-            if (lrRow.miChannel != miCurrentChannel)
-                continue;
-
-            // The row label cell.
-            if (liRow < lpMenu->miNumRows && liRow >= 0)
-            {
-                ICEWidgetMenuItem& lrItem = lpMenu->mpRows[liRow];
-                if (lrItem.miItemCount > 0)
-                    WriteMenuCell(lrItem.macItemText[0], lrRow.mpcLabel);
-            }
-
-            // The live take value for this row's element selects the token cell.
-            const u32 luValue = static_cast<u32>(mEditTake.GetValueInt(liElement));
-            const char* lpcToken;
-            if (lrRow.mppTokens == 0)
-            {
-                // No token table: the special element 42 prints one of three tokens or
-                // "None"; everything else leaves the token cell untouched.
-                if (liElement != 42)
-                {
-                    ++liRow;
-                    continue;
-                }
-                // FLAG (token table): the three element-42 tokens are data-segment
-                // content; >2 maps to "None" (the recoverable default).
-                lpcToken = (luValue > 2u) ? "None" : "None";
-            }
-            else
-            {
-                lpcToken = lrRow.mppTokens[luValue];
-            }
-
-            // The token cell is the row's second column (macItemText[1]).
-            if (liRow < lpMenu->miNumRows && liRow >= 0)
-            {
-                ICEWidgetMenuItem& lrItem = lpMenu->mpRows[liRow];
-                if (lrItem.miItemCount > 1)
-                    WriteMenuCell(lrItem.macItemText[1], lpcToken);
-            }
-            ++liRow;
-        }
-    }
-
-    // Fallback: when the table-driven fill left every row empty, show a single
-    // "No data" row.
-    if (lpMenu->GetNumNonEmptyItems() == 0 && lpMenu->miNumRows > 0)
-    {
-        ICEWidgetMenuItem& lrItem = lpMenu->mpRows[0];
-        if (lrItem.miItemCount > 0)
-            WriteMenuCell(lrItem.macItemText[0], KPC_ICE_LABEL_NO_DATA);
     }
 }
 

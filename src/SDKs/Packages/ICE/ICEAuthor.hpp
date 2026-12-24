@@ -294,7 +294,7 @@ struct ICEAuthor
     // uses the register footprint of a plain out-of-line one. The editor has no DWARF; ARTIST's layout is the evidence.
     void GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const { mEditTake.GetIntervalBracket(miCurrentChannel, lu16Interval, lpfStart, lpfEnd); }
     f32  GetIntervalEnd(u16 lu16Interval) const { return mEditTake.GetIntervalEnd(miCurrentChannel, lu16Interval); }
-    s16  GetIntervalKey(u16 lu16Interval) const { return mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval); }
+    u16  GetIntervalKey(u16 lu16Interval) const { return mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval); }
     f32  GetIntervalStart(u16 lu16Interval) const { return mEditTake.GetIntervalStart(miCurrentChannel, lu16Interval); }
     // The same four with the channel named: ARTIST holds one standalone copy of each, with `this` the author (the take's
     // channel table read at author + 0x28 + 0xD4 + 16 * channel): GetIntervalKey 0x8252DAB8 (InsertTakeSegment),
@@ -303,7 +303,7 @@ struct ICEAuthor
     // forms above (no DWARF for the editor; the ARTIST copies and the callers' saved registers across them are the evidence).
     void GetIntervalBracket(s32 liChannel, u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const { mEditTake.GetIntervalBracket(liChannel, lu16Interval, lpfStart, lpfEnd); }
     f32  GetIntervalEnd(s32 liChannel, u16 lu16Interval) const { return mEditTake.GetIntervalEnd(liChannel, lu16Interval); }
-    s16  GetIntervalKey(s32 liChannel, u16 lu16Interval) const { return mEditTake.GetIntervalKey(liChannel, lu16Interval); }
+    u16  GetIntervalKey(s32 liChannel, u16 lu16Interval) const { return mEditTake.GetIntervalKey(liChannel, lu16Interval); }
     f32  GetIntervalStart(s32 liChannel, u16 lu16Interval) const { return mEditTake.GetIntervalStart(liChannel, lu16Interval); }
 
     // --- transform / space ---
@@ -327,7 +327,7 @@ struct ICEAuthor
     // --- assembly ops ---
     void CommitCurrentAssembly();
     void LoadCurrentAssembly();
-    void ChangeAssemTakeLength(f32 lfDeltaSeconds);
+    bool ChangeAssemTakeLength(f32 lfDeltaSeconds);
     void SetAssemblySourceTake(s32 liGuid);
 
     // --- key element ops ---
@@ -335,7 +335,8 @@ struct ICEAuthor
     bool CopyKeyElements();
     bool PasteKeyElements();
     void SetKeyElementValue(s32 liElement, f32 lfValue);
-    void SetKeyElementValueChange(s32 liElement, s32 liChange, f32 lfDelta);
+    // ARTIST 0x8252DE50 reads r4 and f1 only and no caller sets r5 (0x8253F8C0, 0x8253FA1C, 0x825327A8).
+    void SetKeyElementValueChange(s32 liElement, f32 lfDelta);
     s32  GetElementIndexByTag(const char* lpcTag) const;
 
     // --- segment ops ---

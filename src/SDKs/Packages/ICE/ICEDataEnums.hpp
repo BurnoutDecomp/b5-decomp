@@ -172,14 +172,14 @@ private:
 
 public:
     ICEValue()                  { Value.liInt = 0; }
-    ICEValue(f32 lfValue)       { Value.lfFloat = lfValue; }
-    ICEValue(s32 liValue)       { Value.liInt = liValue; }
+    ICEValue(f32 lfValue)       { Set(lfValue); }
+    ICEValue(s32 liValue)       { Set(liValue); }
     ICEValue(u32 luValue)       { Value.liInt = (s32)luValue; }
 
     void Set(s32 liValue)       { Value.liInt = liValue; }
     void Set(f32 lfValue)       { Value.lfFloat = lfValue; }
 
-    bool GetBool() const        { return Value.liInt != 0; }
+    bool GetBool() const        { return 0 != Value.liInt; }
     f32  GetFloat() const       { return Value.lfFloat; }
     s32  GetSignedInt() const   { return Value.liInt; }
     u32  GetUnsignedInt() const { return (u32)Value.liInt; }
@@ -259,10 +259,10 @@ public:
             return mu16Keys - 2;
         return mpKeyIndices[lu16Interval - 1];
     }
-    void SetIntervalKey(u16 lu16Interval, s16 li16Key);
+    void SetIntervalKey(u16 lu16Interval, s16 li16Key);                 // ICEData.cpp
 
     f32  GetIntervalParameter(u16 lu16Interval) const;
-    void SetIntervalParameter(u16 lu16Interval, f32 lfParameter);
+    void SetIntervalParameter(u16 lu16Interval, f32 lfParameter);       // ICEData.cpp
 
     bool IsHardCut(u16 lu16Interval, s32 liElement) const;   // ICEData.cpp
     bool IsHardCut(s32 liWhichEnd) const { return IsHardCut(mu16CurrentInterval, liWhichEnd); }   // the current interval
@@ -270,7 +270,9 @@ public:
     f32  GetIntervalSize(u16 lu16Interval) const;            // ICEData.cpp
     void GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const; // ICEData.cpp
     f32  GetIntervalSize() const;
-    void GetIntervalBracket(f32* lpfStart, f32* lpfEnd) const;
+    // Header-inline (no ICEData.cpp line in DWARF): ARTIST's copy 0x8252D6B8 is what ICETake::Delete calls, and Delete keeps
+    // the interval count in the saved r30 across it.
+    void GetIntervalBracket(f32* lpfStart, f32* lpfEnd) const { GetIntervalBracket(mu16CurrentInterval, lpfStart, lpfEnd); }
 
     f32  GetIntervalEnd() const;
     // ARTIST 0x82531810 is its out-of-line copy (called by ICETake::SetParameter at 0x825341F8).
@@ -385,10 +387,16 @@ public:
     // so the bug was observable through one channel only, and it was the TIME channel.
     f32 GetDefaultFloat() const
     {
-        if (IsFloat())
-            return mDefault.GetFloat();
-
-        return (f32)mDefault.GetSignedInt();
+        switch (mDataType)
+        {
+            case eICE_INT:
+                return ICEMath::IntToFloat(mDefault.GetSignedInt());
+            case eICE_UINT:
+            case eICE_HASH:
+                return ICEMath::IntToFloat(mDefault.GetUnsignedInt());
+            default:
+                return mDefault.GetFloat();
+        }
     }
     s32 GetDefaultSignedInt() const { return mDefault.GetSignedInt(); }
 
@@ -397,7 +405,8 @@ public:
     void     SetRawInt(u8* lpElementData, s32 liIndex, u32 luValue) const;
     ICEValue GetValue(u8* lpElementData, s32 liIndex) const;
     void     SetValue(u8* lpElementData, s32 liIndex, const ICEValue& lrValue) const;
-    u32      GetDataSize(s32 liNumElements) const;
+    // The packed run of liNumElements values, whole 32-bit words (ARTIST expands it: ICETake::ChangeSize 0x8253C1F0..0x8253C208).
+    u32      GetDataSize(s32 liNumElements) const { return ((miDataBits * liNumElements + 31) >> 3) & ~3; }
 };
 
 // The element schema: eICE_NUM_ELEMENTS descriptions, one per element index. The

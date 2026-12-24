@@ -631,24 +631,9 @@ void ICEController::RenderTargetBox()
     const Matrix44Affine lTransform =
         lpAuthor->mpCameraSpaceHandler->GetTransformToWorld((eICESpace)liSpace);
 
-    // Resolve the look-at key edge for the current state (the END-key states bias the
-    // key by +1), then add it to the channel's current interval key.
-    const s32 liChannel = miCurrentChannel;
-
-    // The current interval's key for this channel (0 when the channel has no keys).
-    u16 lu16Key = 0;
-    const u16 lu16Interval = mEditTake.GetCurrentInterval(liChannel);
-    if (lu16Interval != 0)
-    {
-        const u16 lu16NumIntervals = mEditTake.GetNumIntervals(liChannel);
-        if ((u16)(lu16Interval + 1) < lu16NumIntervals)
-            lu16Key = mEditTake.GetIntervalKey(liChannel, lu16Interval);
-        else
-            lu16Key = (u16)(mEditTake.GetNumKeys(liChannel) - 2);
-    }
-
-    const s32 liEndEdge = IsEndKeyState(-1);
-    const u16 lu16SampleKey = (u16)(lu16Key + liEndEdge);
+    // The key the state edits: the current interval's first, or its last in the END-key states.
+    const u16 lu16Key = GetIntervalKey(mEditTake.GetCurrentInterval(miCurrentChannel));
+    const u16 lu16SampleKey = (u16)(lu16Key + IsEndKeyState(-1));
 
     // Sample the look-at target offset (elements 3/4/5) at the resolved key.
     const Vector3 lLookAt(mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_X, lu16SampleKey),

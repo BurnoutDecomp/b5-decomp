@@ -500,26 +500,24 @@ ICEElementChannel gaICEElementChannels[eICE_NUM_CHANNELS];
 // -----------------------------------------------------------------------------
 void InitICEDescriptions()
 {
-    // Loop 1: clear each per-channel record and seed its name.
-    for (s32 liChannel = 0; liChannel < eICE_NUM_CHANNELS; ++liChannel)
+    // Name the channels and empty their element lists.
+    for (s32 i = 0; i < eICE_NUM_CHANNELS; ++i)
     {
-        ICEElementChannel& lrChannel = gaICEElementChannels[liChannel];
-        lrChannel.mpName               = KAPC_ICE_CHANNEL_NAMES[liChannel];
-        lrChannel.miNumKeyElements     = 0;
-        lrChannel.miNumIntervalElements = 0;
+        gaICEElementChannels[i].mpName = KAPC_ICE_CHANNEL_NAMES[i];
+        gaICEElementChannels[i].miNumIntervalElements = 0;
+        gaICEElementChannels[i].miNumKeyElements = 0;
     }
 
-    // Loop 2: prepare every element and file its index under its channel.
-    for (s32 liElement = 0; liElement < eICE_NUM_ELEMENTS; ++liElement)
+    // Prepare every element and file it under its channel: the first 28 are key elements, the rest interval elements.
+    for (s32 liLoop = 0; liLoop < eICE_NUM_ELEMENTS; ++liLoop)
     {
-        ICEElementDescription& lrDescription = ICEElementDescriptions[liElement];
-        lrDescription.Prepare();
-
-        ICEElementChannel& lrChannel = gaICEElementChannels[lrDescription.miChannelNumber];
-        if (liElement >= 28)
-            lrChannel.maiIntervalElements[lrChannel.miNumIntervalElements++] = liElement;
+        ICEElementDescriptions[liLoop].Prepare();
+        s32 liChannelNumber = ICEElementDescriptions[liLoop].miChannelNumber;
+        ICEElementChannel& lDescription = gaICEElementChannels[liChannelNumber];
+        if (liLoop < 28)
+            lDescription.maiKeyElements[lDescription.miNumKeyElements++] = liLoop;
         else
-            lrChannel.maiKeyElements[lrChannel.miNumKeyElements++] = liElement;
+            lDescription.maiIntervalElements[lDescription.miNumIntervalElements++] = liLoop;
     }
 }
 
@@ -556,27 +554,11 @@ namespace ICE
 // ---------------------------------------------------------------------------
 u32 ICEElementDescription::Encode(f32 lfValue) const
 {
-    const f32 lfMin     = mMin.GetFloat();
-    const f32 lfMax     = mMax.GetFloat();
-    const f32 lfDefault = mDefault.GetFloat();
+    const f32 lfVal = ICEMath::Clamp(lfValue, mMin.GetFloat(), mMax.GetFloat()) - mDefault.GetFloat();
 
-    // Clamp into [mMin, mMax] (low bound then high bound, branchless selects).
-    f32 lfClamped = (lfMin - lfValue >= 0.0f) ? lfMin : lfValue;
-    lfClamped = (lfMax - lfClamped >= 0.0f) ? lfClamped : lfMax;
-
-    const f32 lfOffset = lfClamped - lfDefault;
-
-    f32 lfSlot;
-    if (lfOffset >= 0.0f)
-    {
-        lfSlot = (mfQuantSlotsHi * lfOffset) / mfQuantRangeHi + mfQuantSlotsLo;
-    }
-    else
-    {
-        lfSlot = (mfQuantSlotsLo * lfOffset) / mfQuantRangeLo + mfQuantSlotsLo;
-    }
-
-    return (u32)ICEMath::RoundFloatToInt(lfSlot);
+    if (lfVal < 0.0f)
+        return ICEMath::RoundFloatToInt((mfQuantSlotsLo * lfVal) / mfQuantRangeLo + mfQuantSlotsLo);
+    return ICEMath::RoundFloatToInt((mfQuantSlotsHi * lfVal) / mfQuantRangeHi + mfQuantSlotsLo);
 }
 
 // ---------------------------------------------------------------------------
@@ -927,6 +909,33 @@ void ICEElementDescription::Prepare()
 namespace ICE
 {
 
+// ICE::ICEChannel::Prepare   (DWARF ICEData.cpp:399): back to "no data, no current interval". ARTIST expands it in
+// ICETake::SetDataPointers (0x8252FDC4..0x8252FDD4).
+void ICEChannel::Prepare()
+{
+    mu16Keys = 0;
+    mu16Intervals = 0;
+    mpKeyIndices = 0;
+    mpParameters = 0;
+    mu16CurrentInterval = ICE_INVALID_INTERVAL;
+}
+
+// ICE::ICEChannel::SetIntervalKey(u16, s16)   (DWARF ICEData.cpp:554): only the inner boundaries but the last store their
+// key. ARTIST expands it in ICETake::ChangeSize (0x8253B810..0x8253B83C, 0x8253BF9C..0x8253BFC4).
+void ICEChannel::SetIntervalKey(u16 lu16Interval, s16 li16Key)
+{
+    if (lu16Interval > 0 && lu16Interval < mu16Intervals - 1)
+        mpKeyIndices[lu16Interval - 1] = li16Key;
+}
+
+// ICE::ICEChannel::SetIntervalParameter(u16, f32)   (DWARF ICEData.cpp:589): the outer boundaries are implicit. ARTIST
+// expands it in ICETake::ChangeSize (0x8253B7D0..0x8253B7F8) and MoveParameter (0x8252C8E4..0x8252C908).
+void ICEChannel::SetIntervalParameter(u16 lu16Interval, f32 lfParam)
+{
+    if (lu16Interval > 0 && lu16Interval < mu16Intervals)
+        mpParameters[lu16Interval - 1].SetValue(lfParam);
+}
+
 // ICE::ICEChannel::GetIntervalParameter(u16) const
 //
 // The unit-interval parameter (in [0,1]) at the boundary indexed by lu16Interval.
@@ -965,21 +974,7 @@ f32 ICEChannel::GetIntervalParameter(u16 lu16Interval) const
 //
 // The console writes the END first (the 0x8252D708 call returns into `stfs f1,
 // 0(r5)`) and the START second; order preserved.
-void ICEChannel::GetIntervalBracket(f32* lpfStart, f32* lpfEnd) const
-{
-    const u16 lu16Current = mu16CurrentInterval;
-
-    if (lu16Current == 0xFFFF)
-    {
-        *lpfStart = 0.0f;
-        *lpfEnd   = 1.0f;
-    }
-    else
-    {
-        *lpfEnd   = GetIntervalParameter((u16)(lu16Current + 1));
-        *lpfStart = GetIntervalParameter(lu16Current);
-    }
-}
+// (Its body is in the class, ICEDataEnums.hpp.)
 
 // ICE::ICEChannel::GetIntervalBracket(u16, f32*, f32*) const   (DWARF ICEData.cpp:624, parameters lu16Interval / lpOne / lpTwo)
 //
@@ -1071,9 +1066,9 @@ bool ICEChannel::SetParameter(f32 lfParam, f32* lpStart, f32* lpEnd)
         // FAST PATH: the cached interval, when it is in range and still brackets lfParam.
         if ((s32)mu16CurrentInterval == ICEMath::Clamp((s32)mu16CurrentInterval, 0, (s32)mu16Intervals - 1))
         {
-            const ICEParameter lMin(GetIntervalParameter(mu16CurrentInterval));
-            const ICEParameter lMax(GetIntervalParameter((u16)(mu16CurrentInterval + 1)));
-            if (lMax >= lIceParam && lIceParam >= lMin)
+            const ICEParameter& lMin = GetIntervalParameter(mu16CurrentInterval);
+            const ICEParameter& lMax = GetIntervalParameter(mu16CurrentInterval + 1);
+            if (lIceParam <= lMax && lIceParam >= lMin)
             {
                 lIceParamMin = lMin;
                 lIceParamMax = lMax;
@@ -1094,24 +1089,20 @@ bool ICEChannel::SetParameter(f32 lfParam, f32* lpStart, f32* lpEnd)
                 lIceParamMin.SetValue(lfParamMin);
                 lIceParamMax.SetValue(lfParamMax);
 
-                if (lIntervalMax != 0)
+                while (lIntervalMin < lIntervalMax)
                 {
-                    do
+                    u16 lIntervalMid = (u16)(lIntervalMin + ((lIntervalMax - lIntervalMin) >> 1));
+                    const ICEParameter& lIceParamMid = GetIntervalParameter(lIntervalMid + 1);
+                    if (lIceParam < lIceParamMid)
                     {
-                        u16 lIntervalMid = (u16)(lIntervalMin + ((lIntervalMax - lIntervalMin) >> 1));
-                        const ICEParameter lIceParamMid(GetIntervalParameter((u16)(lIntervalMid + 1)));
-                        if (lIceParam < lIceParamMid)
-                        {
-                            lIceParamMax = lIceParamMid;
-                            lIntervalMax = lIntervalMid;
-                        }
-                        else
-                        {
-                            lIceParamMin = lIceParamMid;
-                            lIntervalMin = (u16)(lIntervalMid + 1);
-                        }
+                        lIceParamMax = lIceParamMid;
+                        lIntervalMax = lIntervalMid;
                     }
-                    while (lIntervalMin < lIntervalMax);
+                    else
+                    {
+                        lIceParamMin = lIceParamMid;
+                        lIntervalMin = (u16)(lIntervalMid + 1);
+                    }
                 }
 
                 lNewInterval = lIntervalMin;
@@ -1119,8 +1110,8 @@ bool ICEChannel::SetParameter(f32 lfParam, f32* lpStart, f32* lpEnd)
         }
     }
 
-    *lpStart = lIceParamMin.GetValue();
     *lpEnd   = lIceParamMax.GetValue();
+    *lpStart = lIceParamMin.GetValue();
 
     if (mu16CurrentInterval != lNewInterval)
     {
@@ -1355,18 +1346,35 @@ void ICETakeData::FixDown(const CgsResource::Resource&)
     ICETake lTake;
     lTake.SetDataPointers(this, false);    // bind live pointers over this take's data
 
-    for ( s32 liElement = 0; liElement < eICE_NUM_ELEMENTS; ++liElement )
+    // The console's byte-swap loops (DWARF j at ICEData.cpp:1214 / :1227 / :1229) are empty on a big-endian host.
+    for (s32 i = 0; i < eICE_NUM_ELEMENTS; ++i)
     {
-        const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
-
-        // Only FLOAT-typed elements are range-checked here (mDataType == eICE_FLOAT).
-        if ( lrDesc.mDataType == eICE_FLOAT )
+        const ICEElementDescription& element_description = ICEElementDescriptions[i];
+        if (element_description.mDataType == eICE_FLOAT)
         {
-            const s32 liChannel = lrDesc.miChannelNumber;
-            const u16 lu16NumData = (liElement >= 28)
-                                  ? mElementCounts[liChannel].mu16Intervals
-                                  : mElementCounts[liChannel].mu16Keys;
-            CGS_ASSERT_AT(lu16NumData < 5000, "num_data < 5000", CGS_ARTIST_FILE_ICEDATA_CPP, 1213);
+            f32* data = (f32*)lTake.GetElementData(i);   // DWARF ICEData.cpp:1210
+            s32 channel = element_description.miChannelNumber;
+            s32 num_data = i < 28 ? GetNumKeys(channel) : GetNumIntervals(channel);
+            CGS_ASSERT_AT(num_data < 5000, "num_data < 5000", CGS_ARTIST_FILE_ICEDATA_CPP, 1213);
+            for (s32 j = 0; j < num_data; ++j)
+            {
+            }
+            (void)data;
+        }
+    }
+
+    for (s32 i = 0; i < 12; ++i)
+    {
+        ICE_KEY_INDEX num_intervals = lTake.GetNumIntervals(i);
+        ICE_KEY_INDEX num_keyIndices = ICEMath::Max(0, num_intervals - 2);
+        ICE_KEY_INDEX num_Parameters = ICEMath::Max(0, num_intervals - 1);
+        ICEParameter* pParameters = lTake.GetParameterData(i);
+        for (s32 j = 0; j < num_Parameters; ++j)
+        {
+        }
+        ICE_KEY_INDEX* pKeyIndices = lTake.GetKeyData(i);
+        for (s32 j = 0; j < num_keyIndices; ++j)
+        {
         }
     }
 
@@ -1525,146 +1533,83 @@ void ICETake::FreeEditBuffer()
 // 2*totalIndices); value base = 4-align(parameter base + 2*totalParameters)). Each
 // element's value run advances the cursor by ((miDataBits * count + 31) >> 3) & ~3.
 // ---------------------------------------------------------------------------
-void ICETake::SetDataPointers(ICETakeData* lpTakeData, bool lbEdit)
+void ICETake::SetDataPointers(ICETakeData* lpTakeData, bool lbIsSubTake)
 {
     mxSubTakeChannels = 0;
 
     if (lpTakeData == 0)
     {
-        // ---- Unbind: reset every channel and element pointer ----
-        for (s32 liChannel = 0; liChannel < 12; ++liChannel)
+        for (s32 i = 0; i < 12; ++i)
         {
-            // In edit mode, a channel already flagged as sub-take-sourced, OR
-            // channel 10 (assembly), OR a channel whose primary take has data is
-            // left bound to the sub-take; others are cleared.
-            if (lbEdit)
+            // A sub-take drives only the channels the primary take leaves empty, never the assembly channel.
+            if (lbIsSubTake)
             {
-                if (liChannel == 10 || mpTakeData->GetElementCounts()[liChannel].mu16Intervals != 0)
+                if (i == KI_ICE_ASSEMBLY_CHANNEL || mpTakeData->HasChannelData(i))
                     continue;
-                MarkChannelFromSubTake(liChannel);
+                MarkChannelFromSubTake(i);
             }
-
-            mChannels[liChannel].SetNumKeys(0);
-            mChannels[liChannel].SetNumIntervals(0);
-            mChannels[liChannel].SetKeyData(0);
-            mChannels[liChannel].SetParameterData(0);
-            mChannels[liChannel].SetCurrentInterval(ICE_INVALID_INTERVAL);
+            mChannels[i].Prepare();
         }
 
-        // Clear each element's data pointer (and the parallel value slot) unless,
-        // in edit mode, the element's channel is sourced from the sub-take.
-        for (s32 liElement = 0; liElement < eICE_NUM_ELEMENTS; ++liElement)
+        for (s32 i = 0; i < eICE_NUM_ELEMENTS; ++i)
         {
-            const s32 liChannel = ICEElementDescriptions[liElement].miChannelNumber;
-            if (!lbEdit || (mxSubTakeChannels & (1 << liChannel)) != 0)
+            s32 channel_number = ICEElementDescriptions[i].miChannelNumber;
+            if (!lbIsSubTake || (mxSubTakeChannels & (1 << channel_number)) != 0)
             {
-                mValues[liElement] = (s32)0;
-                mpElementData[liElement] = 0;
+                mValues[i] = (s32)0;
+                mpElementData[i] = 0;
             }
         }
     }
     else
     {
-        const ICEElementCount* lpCounts = lpTakeData->GetElementCounts();
-
-        // ---- Pass 1: total index + parameter counts over all 12 channels ----
-        s32 liTotalIndices    = 0;
+        s32 liTotalIndices = 0;
         s32 liTotalParameters = 0;
-        for (s32 liChannel = 0; liChannel < 12; ++liChannel)
+        for (s32 i = 0; i < 12; ++i)
         {
-            const s32 liIntervals = lpCounts[liChannel].mu16Intervals;
-
-            s32 liIdx = liIntervals - 2;
-            if (liIdx < 0) liIdx = 0;
-            liTotalIndices += liIdx;
-
-            s32 liPar = liIntervals - 1;
-            if (liPar < 0) liPar = 0;
-            liTotalParameters += liPar;
+            s32 liNumIntervals = lpTakeData->GetNumIntervals(i);
+            liTotalIndices += ICEMath::Max(0, liNumIntervals - 2);
+            liTotalParameters += ICEMath::Max(0, liNumIntervals - 1);
         }
 
-        // ---- Base pointers into the variable-data block ----
-        u8* lpBase = (u8*)lpTakeData;
-        u16*          lpIndexBase = (u16*)(lpBase + 100);
-        // Parameter list starts after the index list, 2-byte aligned. (The align is
-        // 32-bit integer math; use uintptr_t so the same alignment is
-        // pointer-width-correct on the 64-bit PC host -- identical low-bit semantics.)
-        ICEParameter* lpParamBase = reinterpret_cast<ICEParameter*>(
-            (reinterpret_cast<uintptr_t>(lpBase + 100) + 2 * liTotalIndices + 1) & ~static_cast<uintptr_t>(1));
-        // Value region starts after the parameter list, 4-byte aligned.
-        u8* lpValueCursor = reinterpret_cast<u8*>(
-            (reinterpret_cast<uintptr_t>(lpParamBase) + 2 * liTotalParameters + 3) & ~static_cast<uintptr_t>(3));
+        // The key indices follow the 100-byte header, then the parameters (2-byte aligned), then the element data
+        // (4-byte aligned).
+        ICETakeData::ICE_KEY_INDEX* lpKeyIndices = (ICETakeData::ICE_KEY_INDEX*)((u8*)lpTakeData + 100);
+        ICEParameter* lpKeyParameters = (ICEParameter*)(((uintptr_t)(lpKeyIndices + liTotalIndices) + 1) & ~1);
+        u8* lpElementData = (u8*)(((uintptr_t)(lpKeyParameters + liTotalParameters) + 3) & ~3);
 
-        // ---- Pass 2: bind each channel's key-index / parameter pointers ----
-        u16*          lpIndexCursor = lpIndexBase;
-        ICEParameter* lpParamCursor = lpParamBase;
-        for (s32 liChannel = 0; liChannel < 12; ++liChannel)
+        for (s32 i = 0; i < 12; ++i)
         {
-            const u16 lu16Intervals = lpCounts[liChannel].mu16Intervals;
-            const u16 lu16Keys      = lpCounts[liChannel].mu16Keys;
+            ICETakeData::ICE_KEY_INDEX lu16NumIntervals = lpTakeData->GetNumIntervals(i);
+            ICETakeData::ICE_KEY_INDEX lu16NumKeys = lpTakeData->GetNumKeys(i);
 
-            // ⭐ BIND SENSE CORRECTED 2026-08-05 (the junkyard-reveal wave). The console's
-            // edit-mode branch (@0x8252FD50, the `v48 != 10 && *(primary counts) == 0` test
-            // whose mark FALLS THROUGH INTO the bind at LABEL_46) binds a channel to the
-            // sub-take ONLY when the channel is not 10/assembly AND the primary take has no
-            // intervals for it -- i.e. exactly the channels the sub-take is supplying.
-            // Channels the primary supplies, and the assembly channel itself, are LEFT
-            // BOUND to the primary. The previous reconstruction inverted this (bound the
-            // complement), so binding a sub-take REBOUND the assembly channel onto the
-            // sub-take's empty channel 10: on the next public SetParameter the assembly
-            // track read 0 intervals, CONTAINS_SUBTAKE evaluated 0, the whole sub-take arm
-            // was skipped, and NO channel was ever driven again -- the authored game-intro
-            // reveal froze on its first sub-take frame (measured: subParam pinned at
-            // 0.001662 while param swept 0->1).
-            bool lbBind = !lbEdit;
-            if (lbEdit && liChannel != 10 &&
-                mpTakeData->GetElementCounts()[liChannel].mu16Intervals == 0)
+            if (!lbIsSubTake || (i != KI_ICE_ASSEMBLY_CHANNEL && !mpTakeData->HasChannelData(i)))
             {
-                CGS_ASSERT_AT(liChannel < 32, "liChannel<32", CGS_ARTIST_FILE_ICEDATA_HPP, 336);
-                mxSubTakeChannels |= (1 << liChannel);
-                lbBind = true;
+                if (lbIsSubTake)
+                    MarkChannelFromSubTake(i);
+
+                mChannels[i].SetParameterData(lpKeyParameters);
+                mChannels[i].SetNumIntervals(lu16NumIntervals);
+                mChannels[i].SetKeyData(lpKeyIndices);
+                mChannels[i].SetNumKeys(lu16NumKeys);
             }
 
-            if (lbBind)
-            {
-                mChannels[liChannel].SetNumKeys((s16)lu16Keys);
-                mChannels[liChannel].SetNumIntervals((s16)lu16Intervals);
-                mChannels[liChannel].SetKeyData(lpIndexCursor);
-                mChannels[liChannel].SetParameterData(lpParamCursor);
-            }
-
-            // Advance the index/parameter cursors regardless (the layout is fixed).
-            s32 liIdx = lu16Intervals - 2;
-            if (liIdx < 0) liIdx = 0;
-            lpIndexCursor += liIdx;
-
-            s32 liPar = lu16Intervals - 1;
-            if (liPar < 0) liPar = 0;
-            lpParamCursor += liPar;
+            lpKeyIndices += ICEMath::Max(0, lu16NumIntervals - 2);
+            lpKeyParameters += ICEMath::Max(0, lu16NumIntervals - 1);
         }
 
-        // ---- Pass 3: bind each element's packed-value-data pointer ----
-        for (s32 liElement = 0; liElement < eICE_NUM_ELEMENTS; ++liElement)
+        for (s32 i = 0; i < eICE_NUM_ELEMENTS; ++i)
         {
-            const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
-            const s32 liChannel = lrDesc.miChannelNumber;
+            s32 channel_number = ICEElementDescriptions[i].miChannelNumber;
+            if (!lbIsSubTake || (mxSubTakeChannels & (1 << channel_number)) != 0)
+                mpElementData[i] = lpElementData;
 
-            if (!lbEdit || (mxSubTakeChannels & (1 << liChannel)) != 0)
-            {
-                mpElementData[liElement] = lpValueCursor;
-            }
-
-            // Interval elements (index >= 28) use mu16Intervals; key elements use
-            // mu16Keys. Advance the value cursor by the packed run size.
-            const u16 lu16Count = (liElement >= 28)
-                                ? lpCounts[liChannel].mu16Intervals
-                                : lpCounts[liChannel].mu16Keys;
-            lpValueCursor += ((lrDesc.miDataBits * lu16Count + 31) >> 3) & ~3u;
+            s32 liNumEntries = i < 28 ? lpTakeData->GetNumKeys(channel_number) : lpTakeData->GetNumIntervals(channel_number);
+            lpElementData += ((ICEElementDescriptions[i].miDataBits * liNumEntries + 31) >> 3) & ~3;
         }
     }
 
-    // ---- Store the take pointers ----
-    if (lbEdit)
+    if (lbIsSubTake)
     {
         mpSubTakeData = lpTakeData;
     }
@@ -1828,9 +1773,7 @@ s32 ICETake::GetValueInt(s32 liChannel, u16 lu16Key) const
     ICEValue lValue = GetValue(liChannel, lu16Key);
     const ICEElementDescription& lElement = ICEElementDescriptions[liChannel];
 
-    if (lElement.IsFloat())
-        return ICEMath::RoundFloatToInt(lValue.GetFloat());
-    return lValue.GetSignedInt();
+    return lElement.IsFloat() ? ICEMath::RoundFloatToInt(lValue.GetFloat()) : lValue.GetSignedInt();
 }
 
 // ---------------------------------------------------------------------------
@@ -1863,165 +1806,70 @@ f32 ICETake::GetValueFloat(s32 liChannel) const
 // ---------------------------------------------------------------------------
 s32 ICETake::GetValueInt(s32 liChannel) const
 {
-    const ICEValue& lrValue = mValues[liChannel];
+    const ICEValue& lValue = mValues[liChannel];
+    const ICEElementDescription& lElement = ICEElementDescriptions[liChannel];
 
-    if (ICEElementDescriptions[liChannel].IsFloat())
-        return ICEMath::RoundFloatToInt(lrValue.GetFloat());
-    return lrValue.GetSignedInt();
+    return lElement.IsFloat() ? ICEMath::RoundFloatToInt(lValue.GetFloat()) : lValue.GetSignedInt();
 }
 
 // ---------------------------------------------------------------------------
-// ICETake::GetSlope(s32 liChannel, s32 liElement, u16 lu16Key, s32 liSide) const
-//   (private)
+// ICETake::GetSlope   (private; DWARF ICEData.cpp:2350 to :2400 names the parameters and locals)
 //
-// Compute the tangent (slope) for element liChannel's Hermite cubic at interval
-// lu16Key on the requested side (liSide == 0 -> incoming/left, else outgoing/right).
-//
-// FLAG (tangent math): the base slope contribution is the CUBIC value delta
-// (ValDesired-Val), the gate is miCubicLinear (+0x30) not miTangentScale,
-// and the FINAL multiply is the miTangentScale (+0x34) partner sample. The internal
-// float value-sampler (an inlined GetValueFloat-by-element) is modelled via
-// GetValueFloat.
-//
-// ⭐ THE "focused review of this one function is recommended" NOTE HAS BEEN ACTED ON
-// (2026-08-02) AND IT FOUND TWO REAL DEFECTS -- see the corrected block at (3) below.
-// Both were in the finite-difference sample: the wrong index space (channel where the
-// console passes the element) and the wrong key (liSampleKey where the console passes
-// li16KeyNeighbour, an off-by-one on the incoming side). Between them they produced the
-// entire ICEData.cpp:1851 key-bounds assert family. The parameter NAMES here are the
-// frozen declaration's and are misleading: liChannel is the ELEMENT index (it indexes
-// ICEElementDescriptions) and liElement is the CHANNEL index (it indexes mChannels).
-// The X360 pins both: `dword_82F28880[22*a2]` vs `16*a3 + a1` @0x825303C0.
+// The tangent of element liElement's cubic at one end of an interval of its channel (which_key 0: the start key, 1: the
+// end key). The base slope is the cubic's own value delta; at a shared key it blends with the neighbour interval's, and the
+// element's tangent-scale partner multiplies the result.
 // ---------------------------------------------------------------------------
-f32 ICETake::GetSlope(s32 liChannel, s32 liElement, u16 lu16Key, s32 liSide) const
+f32 ICETake::GetSlope(s32 liElement, s32 channel, ICETakeData::ICE_KEY_INDEX interval, s32 which_key) const
 {
-    const ICEElementDescription& lrDesc = ICEElementDescriptions[liChannel];
+    // The follower's own value delta is the slope of a linear element and the fallback at a hard cut.
+    f32 lfSlope = mCubics[liElement].GetValDesired() - mCubics[liElement].GetVal();
+    s32 liCubicLinearElement = ICEElementDescriptions[liElement].miCubicLinear;
+    bool lbUseCubic = liCubicLinearElement != -2;
 
-    // (1) The cubic's value delta is the base slope contribution.
-    const Cubic1D& lrCubic = mCubics[liChannel];
-    const f32 lfCubicDelta = lrCubic.ValDesired - lrCubic.Val;
+    if (IsElementValid(liCubicLinearElement))
+        lbUseCubic &= GetValue(liCubicLinearElement, interval).GetBool();
 
-    // (2) Cubic-linear gate (description field +0x30, the per-channel cubic-linear
-    // table indexed by liChannel).
-    // When the gate FAILS the function returns the raw cubic delta with no further
-    // processing (no blend, no tangent-scale multiply) -- matches the asm early-out.
-    const u32 luCubicLinear = (u32)lrDesc.miCubicLinear;
-    bool lbGate = (luCubicLinear != 0xFFFFFFFEu);
-    if (lbGate && luCubicLinear <= 0x2F)
+    if (lbUseCubic)
     {
-        // Gate PASSES (proceed with the blend/tangent math) iff the gating element's
-        // value is NON-zero; a zero gating value early-returns the raw cubic delta.
-        // (The gate is the `!= 0` predicate on the gating element's value.)
-        lbGate = (GetValue((s32)luCubicLinear, lu16Key).GetSignedInt() != 0);
-    }
-    if (!lbGate)
-    {
-        return lfCubicDelta;
-    }
+        s32 neighbour_interval = interval + (which_key ? 1 : -1);
+        ICETakeData::ICE_KEY_INDEX current_key = mChannels[channel].GetKeyIndex(interval) + which_key;
 
-    const ICEChannel& lrChannel = mChannels[liElement];
-    const s32 liStep = (liSide == 0) ? -1 : 1;
-
-    // Left-edge value key of interval lu16Key (is_key bracket selection), offset by
-    // the side. Computed unconditionally -- it feeds both the blend and the final
-    // tangent-scale sample (r24 in the asm).
-    const s16 li16KeyHere = lrChannel.GetKeyIndex(lu16Key);
-
-    const s32 liSampleKey = (s32)(u16)li16KeyHere + liSide;   // r24
-    const s32 liNeighbour = (s32)lu16Key + liStep;            // v15
-
-    // (3) Blend a finite difference with the interval-size ratio. The hard-cut guard
-    // only blends when the neighbour interval is in range and its bracket key is
-    // contiguous with this one; otherwise the slope stays at the raw cubic delta.
-    f32 lfSlope = lfCubicDelta;
-    bool lbInRange = true;
-    const s32 liLastInterval = (s32)lrChannel.GetNumIntervals() - 1;
-
-    // The NEIGHBOUR interval's left-edge key (the X360's v21). Hoisted out of the
-    // range test 2026-08-02 because the blend below samples it -- which is what the
-    // console does too: v21 is computed at LABEL_15, reached BOTH by falling through the
-    // range test and by the `numIntervals - 1 < 0` goto that skips it.
-    const s16 li16KeyNeighbour = lrChannel.GetKeyIndex(liNeighbour);
-
-    if (liLastInterval >= 0)
-    {
-        s32 liClamped = (liNeighbour >= 0) ? liNeighbour : 0;
-        if (liLastInterval < liClamped) liClamped = liLastInterval;
-
-        if (liNeighbour != liClamped ||
-            (u16)liSampleKey != (u16)((liSide ^ 1) + (s32)(u16)li16KeyNeighbour))
-            lbInRange = false;
-    }
-
-    if (lbInRange)
-    {
-        // Finite difference of the sampled element across the NEIGHBOUR's bracket key.
-        //
-        // ⭐⭐ CORRECTED 2026-08-02 -- BOTH ARGUMENTS WERE WRONG, AND THEY WERE THE WHOLE
-        // ICEData.cpp:1851 ASSERT FAMILY (12 of the 15 whole-run asserts). The X360 body
-        // @0x825303C0 is unambiguous about both:
-        //     sub_8252F848(a1, a2, (v21 + 1));   // GetValueFloat(element, keyNeighbour + 1)
-        //     sub_8252F848(a1, a2, v21);         // GetValueFloat(element, keyNeighbour)
-        // where the register roles are pinned by the two table indexings earlier in the same
-        // body: `dword_82F28880[22*a2]` is the ELEMENT-description table (so a2 == liChannel,
-        // the element index) and `16*a3 + a1` is mChannels[] (so a3 == liElement, the channel
-        // index), and v21 is EdgeKey(liNeighbour) == li16KeyNeighbour.
-        //
-        //   (1) ELEMENT vs CHANNEL. This passed liElement -- the CHANNEL index -- where
-        //       GetValueFloat wants an ELEMENT index. GetValue then bounds the read against
-        //       ICEElementDescriptions[channelIndex].miChannelNumber, i.e. a DIFFERENT
-        //       channel from the one whose key indices produced the index. Measured:
-        //       "[ice-bounds] element 3 channel 0 key 2 limit 2 (numKeys 2, numIntervals 1)"
-        //       -- element 3 is what channel index 3 decodes to, and its channel 0 has 2 keys.
-        //   (2) WHICH KEY. This sampled {liSampleKey, liSampleKey + 1}; the console samples
-        //       {li16KeyNeighbour, li16KeyNeighbour + 1}. Under the guard just above
-        //       (liSampleKey == (liSide ^ 1) + li16KeyNeighbour) the two agree on the
-        //       OUTGOING side (liSide == 1) and are OFF BY ONE on the INCOMING side
-        //       (liSide == 0), where liSampleKey == li16KeyNeighbour + 1 -- so the incoming
-        //       tangent read one key past the end of a 2-key channel. That is exactly the
-        //       "key 2, limit 2" the diagnostic captured.
-        const f32 lfValNext = GetValueFloat(liChannel, (u16)(li16KeyNeighbour + 1));
-        const f32 lfValPrev = GetValueFloat(liChannel, (u16)li16KeyNeighbour);
-
-        // Interval sizes: this interval (lu16Key) and the neighbour interval.
-        const f32 lfSizeThis  = lrChannel.GetIntervalSize(lu16Key);
-        const f32 lfSizeOther = lrChannel.GetIntervalSize((u16)liNeighbour);
-
-        // weight = (1 - sizeOther/sum) * (sizeThis/sizeOther), guarded against zero
-        // sizes; the cubicDelta is folded in scaled by (sizeOther/sum).
-        //
-        // CORRECTED 2026-08-01: both guards were transcribed as the literal
-        // 0.00000099999997f (== 1e-6f, 0x358637BD) -- one decimal place too small.
-        // The X360 loads flt_8207AB94 for BOTH compares (0x825305D4/0x825305DC and
-        // 0x825305EC), and that slot is ICE_EPSILON == 1e-5f (0x3727C5AC); see its
-        // definition at the top of this TU. Spelled through the named constant, as
-        // the console does.
-        f32 lfWeight = 1.0f;
-        f32 lfRatio  = 0.0f;   // f10 = sizeOther / sum
-        const f32 lfSum = lfSizeThis + lfSizeOther;
-        if (lfSum > ICE_EPSILON)
+        if (neighbour_interval == ICEMath::Clamp(neighbour_interval, 0, mChannels[channel].GetNumIntervals() - 1))
         {
-            lfRatio  = lfSizeOther / lfSum;
-            lfWeight = 1.0f - lfRatio;
-        }
-        if (lfSizeOther > ICE_EPSILON)
-        {
-            lfWeight *= (lfSizeThis / lfSizeOther);
+            ICETakeData::ICE_KEY_INDEX neighbour_start_key = mChannels[channel].GetKeyIndex(neighbour_interval);
+            ICETakeData::ICE_KEY_INDEX adjacent_key = neighbour_start_key + (which_key ^ 1);
+
+            // Shared key, no cut: blend the two intervals' slopes by their sizes.
+            if (current_key == adjacent_key)
+            {
+                f32 v1 = GetValueFloat(liElement, neighbour_start_key + 1);
+                f32 v0 = GetValueFloat(liElement, neighbour_start_key);
+
+                f32 current_weight = 0.0f;
+                f32 neighbour_weight = 1.0f;
+                f32 current_interval_size = mChannels[channel].GetIntervalSize(interval);
+                f32 neighbour_interval_size = mChannels[channel].GetIntervalSize(neighbour_interval);
+                f32 total_interval_size = current_interval_size + neighbour_interval_size;
+                if (total_interval_size > ICE_EPSILON)
+                {
+                    neighbour_weight = neighbour_interval_size / total_interval_size;
+                    current_weight = 1.0f - neighbour_weight;
+                }
+                if (neighbour_interval_size > ICE_EPSILON)
+                    current_weight *= current_interval_size / neighbour_interval_size;
+
+                lfSlope = lfSlope * neighbour_weight + (v1 - v0) * current_weight;
+            }
         }
 
-        lfSlope = (lfValNext - lfValPrev) * lfWeight + lfRatio * lfCubicDelta;
-    }
+        f32 tangent_scale = 1.0f;
+        s32 tangent_scale_element = ICEElementDescriptions[liElement].miTangentScale;
+        if (IsElementValid(tangent_scale_element))
+            tangent_scale = GetValueFloat(tangent_scale_element, current_key);
 
-    // (4) Tangent-scale partner multiply (description field +0x34, the per-channel
-    // tangent-scale table indexed by liChannel). Sample the partner element at the bracket key.
-    f32 lfScale = 1.0f;
-    const u32 luTangentScale = (u32)lrDesc.miTangentScale;
-    if (luTangentScale <= 0x2F)
-    {
-        lfScale = GetValueFloat((s32)luTangentScale, (u16)liSampleKey);
+        return lfSlope * tangent_scale;
     }
-
-    return lfSlope * lfScale;
+    return lfSlope;
 }
 
 // ---------------------------------------------------------------------------
@@ -2039,122 +1887,69 @@ f32 ICETake::GetSlope(s32 liChannel, s32 liElement, u16 lu16Key, s32 liSide) con
 // models as ICE::gaICEElementChannels -- referenced here so consolidation links to
 // one definition (do NOT re-fork; move + grow when its real home lands).
 // ---------------------------------------------------------------------------
-bool ICETake::SetParameter(s32 liChannel, f32 lfParameter, bool lbForce)
+bool ICETake::SetParameter(s32 channel_number, f32 param, bool force_refresh)
 {
-    ICEChannel& lrChannel = mChannels[liChannel];
+    f32 start, end;
+    ICEChannel& channel = mChannels[channel_number];
+    const ICEElementChannel& channel_description = gaICEElementChannels[channel_number];
+    bool new_interval = channel.SetParameter(param, &start, &end);
 
-    // Per-channel element schedule: lists the channel's KEY elements (desc index < 28)
-    // at miNumKeyElements/maiKeyElements and its INTERVAL elements (index >= 28) at
-    // miNumIntervalElements/maiIntervalElements.
-    const ICEElementChannel& lrSched = gaICEElementChannels[liChannel];
-
-    // Advance the channel's current interval; start/end of the new interval come
-    // back through the out-params (ICEChannel::SetParameter fills them).
-    f32 lfStart = 0.0f;
-    f32 lfEnd   = 0.0f;
-    const bool lbChanged = lrChannel.SetParameter(lfParameter, &lfStart, &lfEnd);
-
-    if (lbChanged || lbForce)
+    if (new_interval || force_refresh)
     {
-        const u16 lu16IntervalKey = (u16)lrChannel.GetCurrentInterval();
-
-        if (lrChannel.GetNumIntervals() > 0)
+        s32 num_keys = channel_description.miNumKeyElements;
+        if (channel.HasData())
         {
-            // Resolve the key index sitting at the current interval's left edge.
-            const s16 li16BracketKey = lrChannel.GetKeyIndex(lu16IntervalKey);
-
-            // Build a Hermite cubic follower for every KEY element of this channel.
-            for (s32 liElem = 0; liElem < lrSched.miNumKeyElements; ++liElem)
+            // Fit every key element's cubic across the interval that holds the parameter.
+            ICETakeData::ICE_KEY_INDEX interval_number = channel.GetCurrentInterval();
+            ICETakeData::ICE_KEY_INDEX key_number = channel.GetKeyIndex(interval_number);
+            for (s32 i = 0; i < num_keys; ++i)
             {
-                const s32 liElement = lrSched.maiKeyElements[liElem];
-                Cubic1D& lrCubic = mCubics[liElement];
-
-                const f32 lfStartVal = GetValueFloat(liElement, (u16)li16BracketKey);
-                if (lfStartVal != lrCubic.ValDesired) lrCubic.state = 2;
-                lrCubic.Val = lfStartVal;
-
-                const f32 lfEndVal = GetValueFloat(liElement, (u16)(li16BracketKey + 1));
-                if (lfEndVal != lrCubic.Val)          lrCubic.state = 2;
-                lrCubic.ValDesired = lfEndVal;
-
-                const f32 lfSlopeIn = GetSlope(liElement, liChannel, lu16IntervalKey, 0);
-                if (lfSlopeIn != lrCubic.dValDesired) lrCubic.state = 2;
-                lrCubic.dVal = lfSlopeIn;
-
-                const f32 lfSlopeOut = GetSlope(liElement, liChannel, lu16IntervalKey, 1);
-                lrCubic.dValDesired = lfSlopeOut;
-
-                // Hermite coefficients: h(t) = C0 t^3 + C1 t^2 + C2 t + C3 through
-                // (Val, dVal) -> (ValDesired, dValDesired).
-                const f32 lfDelta  = lrCubic.ValDesired - lrCubic.Val;
-                const f32 lfdStart = lrCubic.dVal;
-                lrCubic.Coeff[3] = lrCubic.Val;
-                lrCubic.Coeff[2] = lfdStart;
-                lrCubic.Coeff[0] = -((lfDelta * 2.0f) - (lfdStart + lfSlopeOut));
-                lrCubic.Coeff[1] = -((lfdStart * 2.0f) - ((lfDelta * 3.0f) - lfSlopeOut));
+                s32 element_number = channel_description.maiKeyElements[i];
+                mCubics[element_number].SetVal(GetValueFloat(element_number, key_number));
+                mCubics[element_number].SetValDesired(GetValueFloat(element_number, key_number + 1));
+                mCubics[element_number].SetdVal(GetSlope(element_number, channel_number, interval_number, 0));
+                mCubics[element_number].SetdValDesired(GetSlope(element_number, channel_number, interval_number, 1));
+                mCubics[element_number].MakeCoeffs();
             }
         }
         else
         {
-            // Degenerate (no interval): collapse every key follower to the default.
-            for (s32 liElem = 0; liElem < lrSched.miNumKeyElements; ++liElem)
+            // No data: a flat cubic at the element's default.
+            for (s32 i = 0; i < num_keys; ++i)
             {
-                const s32 liElement = lrSched.maiKeyElements[liElem];
-                const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
-                Cubic1D& lrCubic = mCubics[liElement];
-
-                const f32 lfDefault = lrDesc.GetDefaultFloat();
-                if (lfDefault != lrCubic.Val)        lrCubic.state = 2;
-                lrCubic.ValDesired = lfDefault;
-                if (lfDefault != lrCubic.ValDesired) lrCubic.state = 2;
-                lrCubic.Val         = lfDefault;
-                lrCubic.dValDesired = 0.0f;
-                lrCubic.dVal        = 0.0f;
-
-                const f32 lfDelta  = lrCubic.ValDesired - lrCubic.Val;
-                const f32 lfdStart = lrCubic.dVal;
-                const f32 lfdEnd   = lrCubic.dValDesired;
-                lrCubic.Coeff[3] = lrCubic.Val;
-                lrCubic.Coeff[2] = lfdStart;
-                lrCubic.Coeff[0] = -((lfDelta * 2.0f) - (lfdStart + lfdEnd));
-                lrCubic.Coeff[1] = -((lfdStart * 2.0f) - ((lfDelta * 3.0f) - lfdEnd));
+                s32 element_number = channel_description.maiKeyElements[i];
+                f32 default_value = ICEElementDescriptions[element_number].GetDefaultFloat();
+                mCubics[element_number].SetValDesired(default_value);
+                mCubics[element_number].SetVal(default_value);
+                mCubics[element_number].SetdValDesired(0.0f);
+                mCubics[element_number].SetdVal(0.0f);
+                mCubics[element_number].MakeCoeffs();
             }
         }
 
-        // Interval elements: resample directly at the current interval index.
-        for (s32 liElem = 0; liElem < lrSched.miNumIntervalElements; ++liElem)
+        s32 num_intervals = channel_description.miNumIntervalElements;
+        for (s32 i = 0; i < num_intervals; ++i)
         {
-            const s32 liElement = lrSched.maiIntervalElements[liElem];
-            mValues[liElement] = GetValue(liElement, (u16)lrChannel.GetCurrentInterval());
+            s32 element_number = channel_description.maiIntervalElements[i];
+            mValues[element_number] = GetValue(element_number, channel.GetCurrentInterval());
         }
     }
 
-    // ---- Evaluate every KEY element at the normalised position in the interval ----
-    const f32 lfSize = lfEnd - lfStart;
-    CGS_ASSERT_AT(lfSize > ICE_EPSILON, "size > ICE_EPSILON", CGS_ARTIST_FILE_ICEDATA_CPP, 2473);
-    const f32 lfPos = (lfParameter - lfStart) / lfSize;
-
-    for (s32 liElem = 0; liElem < lrSched.miNumKeyElements; ++liElem)
+    f32 size = end - start;
+    CGS_ASSERT_AT(size > ICE_EPSILON, "size > ICE_EPSILON", CGS_ARTIST_FILE_ICEDATA_CPP, 2473);
+    f32 norm_param = (param - start) / size;
+    s32 num_keys = channel_description.miNumKeyElements;
+    for (s32 i = 0; i < num_keys; ++i)
     {
-        const s32 liElement = lrSched.maiKeyElements[liElem];
-        const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
-        const Cubic1D& lrCubic = mCubics[liElement];
-
-        // Horner evaluation of the cubic at lfPos.
-        const f32 lfValue = ((((lrCubic.Coeff[0] * lfPos) + lrCubic.Coeff[1]) * lfPos)
-                              + lrCubic.Coeff[2]) * lfPos + lrCubic.Coeff[3];
-
-        if (lrDesc.mDataType == eICE_FIXED || lrDesc.mDataType == eICE_FLOAT)
-        {
-            mValues[liElement] = lfValue;
-        }
+        s32 element_number = channel_description.maiKeyElements[i];
+        f32 value_float = mCubics[element_number].GetVal(norm_param);
+        if (ICEElementDescriptions[element_number].IsFloat())
+            mValues[element_number].Set(value_float);
         else
-        {
-            mValues[liElement] = ICEMath::RoundFloatToInt(lfValue);
-        }
+            mValues[element_number].Set(ICEMath::RoundFloatToInt(value_float));
     }
 
-    return lbChanged;
+    return new_interval;
 }
 
 // ---------------------------------------------------------------------------
@@ -2351,16 +2146,15 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
     // ---- Per-channel descriptions ----
     for (s32 liChannel = 0; liChannel < 12; ++liChannel)
     {
-        const ICEElementCount& lrCount = mElementCounts[liChannel];
-        if (lrCount.mu16Intervals != 0)
+        if (GetNumIntervals(liChannel) != 0)
         {
             lpHandler->FilePrintf(
                 "<CHANNEL_DESCRIPTION name=\"%s\" index=\"%d\"> <NUMINTERVALS>%d</NUMINTERVALS>"
                 "  <NUMKEYS>%d</NUMKEYS></CHANNEL_DESCRIPTION>\n",
                 gaICEElementChannels[liChannel].mpName,
                 liChannel,
-                lrCount.mu16Intervals,
-                lrCount.mu16Keys);
+                GetNumIntervals(liChannel),
+                GetNumKeys(liChannel));
         }
     }
 
@@ -2380,54 +2174,20 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
 
         // --- KEY_INDICIES: the key index at the left edge of each interval ---
         lpHandler->FilePrintf("<KEY_INDICIES>");
-        for (u32 luInterval = 0; luInterval < lu16Intervals; ++luInterval)
+        for (u16 lu16Interval = 0; lu16Interval < lu16Intervals; ++lu16Interval)
         {
-            // Interval-key bracket (== ICETake::GetIntervalKey(channel, interval)):
-            //   interval 0          -> key 0
-            //   interior interval n -> mpKeyIndices[n-1]
-            //   final interval      -> mu16Keys - 2
-            u16 lu16Key;
-            if (luInterval == 0)
-            {
-                lu16Key = 0;
-            }
-            else if ((luInterval + 1) < (u32)(u16)lTake.GetNumIntervals(liChannel))
-            {
-                lu16Key = lTake.GetKeyData(liChannel)[luInterval - 1];
-            }
-            else
-            {
-                lu16Key = (u16)(lTake.GetNumKeys(liChannel) - 2);
-            }
-
             lpHandler->FilePrintf("<INTERVAL_KEY interval=\"%d\">%d</INTERVAL_KEY>\n",
-                                  luInterval, lu16Key);
+                                  lu16Interval, lTake.GetIntervalKey(liChannel, lu16Interval));
         }
         lpHandler->FilePrintf("</KEY_INDICIES>");
 
         // --- PARAMETERS: the unit-interval parameter at each interval start ---
-        // (== ICEChannel::GetIntervalParameter: 0 -> 0.0, >= numIntervals -> 1.0, else
-        //  mpParameters[n-1]/65535). Note the bound is `j <= lu16Intervals` -- the final
-        //  pass prints the implicit 1.0 end parameter.
+        // The last pass (interval == count) prints the implicit 1.0 end parameter.
         lpHandler->FilePrintf("<PARAMETERS>");
-        for (u32 luInterval = 0; luInterval <= lu16Intervals; ++luInterval)
+        for (u16 lu16Interval = 0; lu16Interval <= lu16Intervals; ++lu16Interval)
         {
-            f32 lfParameter;
-            if (luInterval == 0)
-            {
-                lfParameter = 0.0f;
-            }
-            else if (luInterval < (u32)(u16)lTake.GetNumIntervals(liChannel))
-            {
-                lfParameter = lTake.GetParameterData(liChannel)[luInterval - 1].GetValue();
-            }
-            else
-            {
-                lfParameter = 1.0f;
-            }
-
             lpHandler->FilePrintf("<INTERVAL_START interval=\"%d\">%f</INTERVAL_START>",
-                                  luInterval, lfParameter);
+                                  lu16Interval, lTake.GetIntervalStart(liChannel, lu16Interval));
         }
         lpHandler->FilePrintf("</PARAMETERS>");
 
@@ -2438,19 +2198,17 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
     for (s32 liElement = 0; liElement < eICE_NUM_ELEMENTS; ++liElement)
     {
         const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
-        const s32 liChannel = lrDesc.miChannelNumber;
 
-        // Value count: interval elements (index >= 28) use mu16Intervals, key elements
-        // use mu16Keys (same key/interval rule as the on-disk sizing).
-        const u16 lu16Count = (liElement >= 28)
-                            ? mElementCounts[liChannel].mu16Intervals
-                            : mElementCounts[liChannel].mu16Keys;
-        if (lu16Count == 0)
+        // An interval element (index >= 28) has a value per interval, a key element one per key.
+        const s32 liChannel = lrDesc.miChannelNumber;
+        const s32 liCount   = (liElement < 28) ? GetNumKeys(liChannel) : GetNumIntervals(liChannel);
+        if (liCount <= 0)
             continue;
 
-        lpHandler->FilePrintf("<ELEMENT name=\"%s\" index=\"%d\">\n", lrDesc.mpTag, liElement);
+        const char* lpcName = lrDesc.mpTag;
+        lpHandler->FilePrintf("<ELEMENT name=\"%s\" index=\"%d\">\n", lpcName, liElement);
 
-        for (s32 liValue = 0; liValue < (s32)lu16Count; ++liValue)
+        for (s32 liValue = 0; liValue < liCount; ++liValue)
         {
             lpHandler->FilePrintf("<VALUE index=\"%d\">", liValue);
 
@@ -2463,11 +2221,10 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
                                   ? lValue.GetFloat()
                                   : (f32)lValue.GetSignedInt();
 
-                // ICE::Precision returns the number of significant decimal digits to
-                // display for the value; cast to f32 to fit the <FLOAT> tag's %f field.
-                const f32 lfPrecision = (f32)Precision(lfValue);
+                // ARTIST passes the digit count as an int to the first %f (r5, 0x82533154) and the value's bits to the %x
+                // (r7, 0x8253314C).
                 lpHandler->FilePrintf("<FLOAT precision=\"%f\" string=\"%f\">%x</FLOAT>",
-                                      lfPrecision, lfValue);
+                                      Precision(lfValue), lfValue, reinterpret_cast<const u32&>(lfValue));
             }
             else if (lrDesc.mDataType == eICE_HASH)
             {
@@ -2488,21 +2245,15 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
 
                 if (lrDesc.mpTokens != 0)
                 {
-                    if (liRaw >= lrDesc.miTokens)
+                    if (liRaw < lrDesc.miTokens)
                     {
-                        // Out-of-range token index -> assert. (Builds the
-                        // "Could not find token value ... saving <name>." message into
-                        // the assert stream and fires it.)
-                        // FLAG: the CgsDev::Assert::StrStreamBase machinery is out of
-                        // scope here; modeled as a single CGS_ASSERT carrying the message.
-                        // ARTIST 0x825332DC (li r5,0x579 = ICEData.cpp:1401), streamed.
-                        CGS_FAIL_AT("Could not find token value", CGS_ARTIST_FILE_ICEDATA_CPP, 1401);
+                        lpHandler->FilePrintf("<INT text=\"%s\">%d</INT>", lrDesc.mpTokens[liRaw], liRaw);
+                        lbPrinted = true;
                     }
                     else
                     {
-                        lpHandler->FilePrintf("<INT text=\"%s\">%d</INT>",
-                                              lrDesc.mpTokens[liRaw], liRaw);
-                        lbPrinted = true;
+                        CGS_FAIL_STREAM_AT("Could not find token value" << liRaw << "saving" << lpcName << ".\n",
+                                           CGS_ARTIST_FILE_ICEDATA_CPP, 1401);
                     }
                 }
 

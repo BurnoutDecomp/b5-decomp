@@ -143,9 +143,11 @@ struct ICETakeData : public bTNode<ICETakeData>
     u32  ComputeActualSize() const;
     u8*  GetVariableData() const;
     u32  GetVariableDataSize() const;
-    bool HasChannelData(s32 liChannel) const;
-    ICE_KEY_INDEX GetNumKeys(s32 liChannel) const;
-    ICE_KEY_INDEX GetNumIntervals(s32 liChannel) const;
+    // Inlined everywhere in ARTIST: ICETake::SetDataPointers 0x8252FD9C..0x8252FDAC materialises the bool from the
+    // interval count, 0x825300C8..0x825300E0 reads both counts.
+    bool HasChannelData(s32 liChannel) const              { return mElementCounts[liChannel].mu16Intervals > 0; }
+    ICE_KEY_INDEX GetNumKeys(s32 liChannel) const         { return mElementCounts[liChannel].mu16Keys; }
+    ICE_KEY_INDEX GetNumIntervals(s32 liChannel) const    { return mElementCounts[liChannel].mu16Intervals; }
     void SetNumKeys(s32 liChannel, s32 liNumKeys);
     void SetNumIntervals(s32 liChannel, s32 liNumIntervals);
     void SetName(const char* lpcName);
@@ -240,11 +242,8 @@ private:
     u32                     muUndoUsedBytes;      // @0x734  undo-list byte accumulator
 
 public:
-    // Default constructor: zeros the decoded value table and default-inits the
-    // per-element Cubic1D followers (the data pointers / channels are bound later by
-    // SetData / SetDataPointers). Body in ICEDataICETake.cpp.
-    ICETake();
-
+    // No declared constructor (DWARF attributes it to the struct's own line, ICEData.hpp:236): the implicit one runs the
+    // 48 ICEValue and the 28 Cubic1D constructors (0x822145E8). SetData / SetDataPointers bind the rest later.
     // --- DECLARE-ONLY (lifecycle / edit buffer; bodies in ICEData.cpp) ---
     void Construct(const IResourceManager* lpResourceManager);
     void Destruct();
@@ -285,7 +284,8 @@ public:
     void SetSubTake(s32 liGuid, bool lbForce);
     void SetSubTake(const ICETakeData* lpSubTakeData, bool lbForce);
 
-    void SetLength(f32 lfLength);
+    // Inlined into ICEAuthor::ChangeAssemTakeLength (0x8252E304..0x8252E310).
+    void SetLength(f32 lfLength) { if (0 != mpTakeData) mpTakeData->SetLength(lfLength); }
     // ARTIST 8252B1C8..8252B1E0 and 8253F01C..8253F038 inline this null guard.
     f32  GetSubTakeLength() const { return (0 == mpSubTakeData) ? 0.0f : mpSubTakeData->GetLength(); }
 
@@ -307,7 +307,8 @@ public:
     bool IsHardCut(s32 liChannel, s32 liWhichEnd) const { return mChannels[liChannel].IsHardCut(liWhichEnd); }
     bool IsHardCut(s32 liChannel, u16 lu16Interval, s32 liWhichEnd) const { return mChannels[liChannel].IsHardCut(lu16Interval, liWhichEnd); }
 
-    u8*           GetElementData(s32 liChannel) const;
+    // DWARF ICEData.hpp:284; the argument indexes the elements.
+    u8*           GetElementData(s32 liElement) const { return mpElementData[liElement]; }
 
     u16 GetCurrentInterval(s32 liChannel) const { return mChannels[liChannel].GetCurrentInterval(); }
 
@@ -357,8 +358,9 @@ public:
     // inserted interval-index run for hard-cut boundaries. Rebuilds a fresh edit
     // buffer, snapshots the prior take onto the undo list, copies it back over the
     // live take and rebinds. Returns true if the take was resized.
-    bool ChangeSize(s32 liChannel, s32 liKeyDelta, s32 liKeyAt,
-                    s32 liIntervalDelta, s32 liIntervalAt,
+    // The two positions are u16: the callers narrow them for the call (ICETake::Insert 0x8253C50C / 0x8253C510).
+    bool ChangeSize(s32 liChannel, s32 liKeyDelta, u16 lu16KeyAt,
+                    s32 liIntervalDelta, u16 lu16IntervalAt,
                     s32 liLeftHardCut, s32 liRightHardCut);
     // Set channel liChannel to exactly liNumKeys keys / liNumIntervals intervals by
     // delegating the per-count deltas to ChangeSize.
@@ -376,13 +378,13 @@ public:
     bool DeleteLeftSideKey(s32 liChannel);
     // Collapse the soft-key run spanning intervals (liFirst, lu16Last) of the
     // assembly channel (10) to a single interval.
-    bool DeleteAssemblySoftKeys(s32 liFirst, u16 lu16Last);
+    bool DeleteAssemblySoftKeys(u16 lu16First, u16 lu16Last);
     // Split a soft interval boundary into a hard cut by inserting one key (no-op if
     // already a hard cut for this element).
-    bool Harden(s32 liChannel, s32 liInterval, s32 liElement);
+    bool Harden(s32 liChannel, u16 lu16Interval, s32 liElement);
     // Merge a hard-cut boundary back into a soft one by removing one key (no-op
     // unless it is a hard cut whose duplicated key pair matches).
-    bool Soften(s32 liChannel, s32 liInterval, s32 liElement);
+    bool Soften(s32 liChannel, u16 lu16Interval, s32 liElement);
     // Copy this take's current-interval element into a destination take (sizes the
     // destination channel to one interval, then copies the bracket-key value).
     bool CopyElement(ICETake* lpDest, s32 liChannel, s32 liOffset, s32 liElement);
@@ -394,7 +396,7 @@ public:
 private:
     // --- DECLARE-ONLY (private machinery; bodies elsewhere) ---
     bool SetParameter(s32 liChannel, f32 lfParameter, bool lbForce);
-    f32  GetSlope(s32 liChannel, s32 liElement, u16 lu16Key, s32 liSide) const;
+    f32  GetSlope(s32 liElement, s32 channel, ICETakeData::ICE_KEY_INDEX interval, s32 which_key) const;
     void MarkChannelFromSubTake(s32 liChannel);
     void FlushUndo();
 

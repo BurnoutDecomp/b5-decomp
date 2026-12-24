@@ -94,10 +94,12 @@ bool ICEController::IsShakeEditing() const
 // ---------------------------------------------------------------------------
 void ICEController::SetJoyVelocities(s32 liAxis, f32 lfMagnitude)
 {
+    f32 lfVelocity;
     if (lfMagnitude > 0.5f)
-        JoyVelocity(liAxis) = ((lfMagnitude - 0.5f) * 1.6f) + 0.2f;
+        lfVelocity = (lfMagnitude - 0.5f) * 1.6f /* 0x8200C6C8 */ + 0.2f;
     else
-        JoyVelocity(liAxis) = lfMagnitude * 0.2f;
+        lfVelocity = lfMagnitude * 0.2f;
+    maChangeBuffer[liAxis] = lfVelocity;
 }
 
 // ---------------------------------------------------------------------------
@@ -132,9 +134,10 @@ void ICEController::BarFlipping(bool lbForward)
                 s32 liChannel = miCurrentChannel;
                 do
                 {
-                    while (liChannel <= 0)
+                    if (liChannel > 0)
+                        --liChannel;
+                    else
                         liChannel = 11;
-                    --liChannel;
                 }
                 while (liChannel == 11 || liChannel == 10);
                 miCurrentChannel = liChannel;
@@ -146,16 +149,14 @@ void ICEController::BarFlipping(bool lbForward)
             if (lbForward)
             {
                 s32 liChannel = miCurrentChannel;
-                while (liChannel < 11)
+                do
                 {
-                    if (++liChannel == 11)
-                    {
+                    if (liChannel < 11)
+                        ++liChannel;
+                    else
                         liChannel = 0;
-                        break;
-                    }
-                    if (liChannel != 10)
-                        break;
                 }
+                while (liChannel == 11 || liChannel == 10);
                 miCurrentChannel = liChannel;
             }
         }
@@ -186,50 +187,29 @@ void ICEController::BarFlipping(bool lbForward)
 // ---------------------------------------------------------------------------
 void ICEController::MoveCursor()
 {
-    const f32 lfParameter = mEditTake.GetParameter();
+    f32 lfParameter = mEditTake.GetParameter();
+    const f32 lfSpeed = GetShuttleSpeed();
+    mfCursorRatio = lfSpeed;
+    mfCursorParam = lfParameter;
 
-    // Pick the visible-window pair (shake vs non-shake) by editor state.
-    f32* lpWindow = (miState == 8) ? &mfZoomLo : &mfRangeLo;
+    const f32 lfDelta = (JoyVelocity(34) - JoyVelocity(33)) * mpMenuB->GetTimestep() * mfBarFade * lfSpeed;
+    const bool lbApply = JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD;
+    SetParameterChange(lfDelta, lbApply);
 
-    // Window ratio = window span / take length, or 1.0 when the take has no length.
-    f32 lfRatio = 1.0f;
-    const ICETakeData* lpTakeData = mEditTake.GetData();
-    if (lpTakeData && lpTakeData->GetLength() > 0.0f)
+    // The visible range follows the cursor over either edge.
+    lfParameter = mEditTake.GetParameter();
+    f32* lpfRange = (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK) ? &mfZoomLo : &mfRangeLo;
+    if (lfParameter < lpfRange[0])
     {
-        const f32 lfLength = lpTakeData->GetLength();
-        lfRatio = (lpWindow[1] - lpWindow[0]) / lfLength;
+        const f32 lfShift = lpfRange[0] - lfParameter;
+        lpfRange[0] = lfParameter;
+        lpfRange[1] -= lfShift;
     }
-
-    mfCursorRatio = lfRatio;       // this+29272
-    mfCursorParam = lfParameter;   // this+29268
-
-    // Request the parameter change through the author base. The per-frame delta is the
-    // horizontal shuttle velocity scaled by the frame timestep, the bar fade and the
-    // window ratio; the engage gate is set when the engage axis exceeds the threshold.
-    const f32 lfTimestep = mpMenuB->GetTimestep();
-    const f32 lfMove = (JoyVelocity(34) - JoyVelocity(33)) * lfTimestep * mfBarFade * lfRatio; // 29424-29420
-    const bool lbApply = JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD;                      // 29360
-    ICEAuthor::SetParameterChange(lfMove, lbApply);
-
-    // Re-fetch the window pair (the author call may have re-selected it) and expand it
-    // if the parameter scrubbed outside [lo, hi].
-    f32* lpWindow2 = (miState == 8) ? &mfZoomLo : &mfRangeLo;
-    const f32 lfP = mEditTake.GetParameter();
-    if (lfP >= lpWindow2[0])
+    else if (lfParameter > lpfRange[1])
     {
-        if (lfP > lpWindow2[1])
-        {
-            const f32 lfShift = lfP - lpWindow2[1];
-            lpWindow2[1] = lfP;
-            lpWindow2[0] = lfShift + lpWindow2[0];
-        }
-    }
-    else
-    {
-        const f32 lfShift = lpWindow2[0] - lfP;
-        const f32 lfHi = lpWindow2[1];
-        lpWindow2[0] = lfP;
-        lpWindow2[1] = lfHi - lfShift;
+        const f32 lfShift = lfParameter - lpfRange[1];
+        lpfRange[1] = lfParameter;
+        lpfRange[0] += lfShift;
     }
 }
 
@@ -245,63 +225,45 @@ void ICEController::MoveCursor()
 // ---------------------------------------------------------------------------
 void ICEController::SetZoomRange()
 {
-    // Frame timestep (mpMenuB points directly at the per-frame timestep float).
-    const f32 lfTimestep = mpMenuB->GetTimestep();
+    const f32 lfZoomDelta = (JoyVelocity(35) - JoyVelocity(36)) * mpMenuB->GetTimestep();
+    const s32 liState = miState;
+    const f32 lfParameter = mEditTake.GetParameter();
+    const bool lbChangeLength = JoyVelocity(18) > 0.1f /* 0x82004014 */;
 
-    // Zoom velocity delta this frame. 29428 -> velocity index 35; 29432 -> index 36.
-    const f32 lfZoomDelta = (JoyVelocity(35) - JoyVelocity(36)) * lfTimestep;
-
-    // 29360 is the zoom-trigger sample (change-buffer float view, index 18).
-    const f32 lfZoomTrigger = JoyVelocity(18);   // this+29360
-
-    if (lfZoomTrigger > 0.1f && miState == 7)
+    if (lbChangeLength && liState == E_ICE_AUTHOR_STATE_SCRUBBER)
     {
-        // Zoom-active: nudge the bound take length directly.
-        ICETakeData* lpTakeData = mEditTake.GetData();
-        f32 lfLength = lpTakeData ? lpTakeData->GetLength() : 0.0f;
-        if (lpTakeData)
-            lpTakeData->SetLength(lfLength + lfZoomDelta);
+        // The trigger held: change the take's length instead of the visible window.
+        mEditTake.SetLength(mEditTake.GetLength() + lfZoomDelta);
         return;
     }
 
-    // Otherwise grow/shrink the visible window. Pick the shake pair in state 8.
     f32 lfLo, lfHi;
-    if (miState == 8)
+    if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK)
     {
-        lfLo = mfZoomLo;   // this+3876
-        lfHi = mfZoomHi;   // this+3880
+        lfLo = mfZoomLo;
+        lfHi = mfZoomHi;
     }
     else
     {
-        lfLo = mfRangeLo;        // this+3868
-        lfHi = mfRangeHi;        // this+3872
+        lfLo = mfRangeLo;
+        lfHi = mfRangeHi;
     }
 
-    // Only adjust when the delta is meaningful and the window keeps a minimum span,
-    // or when zooming out (negative delta).
-    if ((lfZoomDelta != 0.0f && (lfHi - lfLo) >= 0.02f) || lfZoomDelta < 0.0f)
+    // A window at its narrowest only grows (0x82005574 == 0.02).
+    if ((lfZoomDelta != 0.0f && lfHi - lfLo >= 0.02f) || lfZoomDelta < 0.0f)
     {
-        const f32 lfParameter = mEditTake.GetParameter();   // this+48
+        lfLo = ICEMath::Clamp((lfParameter - lfLo) * lfZoomDelta + lfLo, 0.0f, 1.0f);
+        lfHi = ICEMath::Clamp(lfHi - (lfHi - lfParameter) * lfZoomDelta, 0.0f, 1.0f);
 
-        // Scale each edge toward the cursor by the zoom delta, clamped to [0,1].
-        f32 lfNewLo = ((lfParameter - lfLo) * lfZoomDelta) + lfLo;
-        f32 lfNewHi = lfHi - ((lfHi - lfParameter) * lfZoomDelta);
-
-        // Clamp the new edges into the unit range (the source-spine fsel-clamps to 0..1).
-        if (lfNewLo < 0.0f) lfNewLo = 0.0f;
-        if (lfNewLo > 1.0f) lfNewLo = 1.0f;
-        if (lfNewHi < 0.0f) lfNewHi = 0.0f;
-        if (lfNewHi > 1.0f) lfNewHi = 1.0f;
-
-        if (miState == 8)
+        if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK)
         {
-            mfZoomLo = lfNewLo;
-            mfZoomHi = lfNewHi;
+            mfZoomLo = lfLo;
+            mfZoomHi = lfHi;
         }
         else
         {
-            mfRangeLo = lfNewLo;
-            mfRangeHi = lfNewHi;
+            mfRangeLo = lfLo;
+            mfRangeHi = lfHi;
         }
     }
 }
@@ -319,33 +281,20 @@ void ICEController::SetZoomRange()
 // The per-element channel id and the bound check come from the element-description
 // table (the source-spine indexes the element-description table for the destination channel).
 // ---------------------------------------------------------------------------
-void ICEController::SetCurrentIntervalValue(s32 liElement, s32 liValue)
+void ICEController::SetCurrentIntervalValue(s32 liElement, ICEValue lValue)
 {
-    // Only the interval element-description range (28..48 inclusive == (liElement-28)
-    // unsigned <= 0x14).
-    const u32 luRange = static_cast<u32>(liElement - 28);
-    if (luRange > 0x14u)
-        return;
+    // Only the interval elements, 28 to 48 (0x8253AB94..0x8253ABA4).
+    if (liElement >= 28 && liElement <= 48)
+    {
+        const s32 liInterval     = mEditTake.GetCurrentInterval(miCurrentChannel);
+        const s32 liNumIntervals = mEditTake.GetNumIntervals(ICEElementDescriptions[liElement].miChannelNumber);
 
-    // FLAG (element-description table): the destination channel for liElement and the
-    // bound check read the element-description table (source spine the element-description table[22*liElement]
-    // and the channel's interval count at this+254-indexed by it). That table is a
-    // file-local static in the fan-out edit-ops TU; here the channel id is taken from
-    // the current channel as the conservative stand-in and FLAGged. The current key is
-    // the channel's current interval key.
-    const s32 liChannel  = miCurrentChannel;
-    const u16 lu16Key     = mEditTake.GetCurrentInterval(liChannel);
-
-    // Write the value at the current interval key.
-    mEditTake.SetValue(liElement, lu16Key, static_cast<ICEValue>(liValue));
-
-    // Re-apply the interval spacing/harden pass for the touched element at the current
-    // take parameter (the source-spine calls the `this+40` interval-spacing thunk with the take
-    // parameter; the modelled ICETake equivalent is MoveParameter on the element's
-    // channel, biased to re-snap the boundary).
-    // FLAG (interval-spacing thunk): the unnamed interval thunk is the ICETake interval
-    // re-spacing helper; reconstructed here as the modelled ICETake interval op.
-    mEditTake.MoveParameter(liElement, lu16Key, 1, mEditTake.GetParameter());
+        if (liNumIntervals != 0 && liInterval <= liNumIntervals)
+        {
+            mEditTake.SetValue(liElement, (u16)liInterval, lValue);
+            mEditTake.SetParameter(mEditTake.GetParameter(), true, false);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -359,29 +308,22 @@ void ICEController::SetCurrentIntervalValue(s32 liElement, s32 liValue)
 // ---------------------------------------------------------------------------
 void ICEController::RefreshIntervalMenu()
 {
-    bool lbInsertedTemp = false;
-    const s32 liChannel = miCurrentChannel;
-    const f32 lfParameter = mEditTake.GetParameter();   // this+48
+    const f32 lfParameter = mEditTake.GetParameter();
+    bool lbInserted = false;
 
-    // A single-key (count == 1) current interval needs a temporary second key to span.
-    // The source spine tests `*(16*channel + this + 254) == 1` -- the channel's interval count.
-    if (mEditTake.GetNumIntervals(liChannel) == 1)
+    // A channel with a single interval takes a second one while the take is re-read.
+    if (mEditTake.GetNumIntervals(miCurrentChannel) == 1)
     {
-        mEditTake.Insert(liChannel, 0);
-        lbInsertedTemp = true;
+        mEditTake.Insert(miCurrentChannel, 0);
+        lbInserted = true;
     }
 
-    // Re-space the window endpoints and the current parameter.
-    // FLAG (interval-spacing thunk): the unnamed interval thunk (edit take, time, channel)
-    // is the ICETake interval re-spacing helper; reconstructed here as the modelled
-    // ICETake interval op at the window start (0.0), end (1.0) and current parameter.
-    const u16 lu16Key = mEditTake.GetCurrentInterval(liChannel);
-    mEditTake.MoveParameter(liChannel, lu16Key, 0, 0.0f);
-    mEditTake.MoveParameter(liChannel, lu16Key, 0, 1.0f);
-    mEditTake.MoveParameter(liChannel, lu16Key, 0, lfParameter);
+    // Seek to the start, the end and back, so every channel re-reads its current values.
+    mEditTake.SetParameter(0.0f, false, false);
+    mEditTake.SetParameter(1.0f, false, false);
+    mEditTake.SetParameter(lfParameter, false, false);
 
-    // Undo the temporary key.
-    if (lbInsertedTemp)
+    if (lbInserted)
         mEditTake.Delete(miCurrentChannel);
 }
 

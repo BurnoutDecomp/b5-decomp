@@ -111,8 +111,15 @@ struct ICEController : public ICEAuthor
     void Construct(ICEPointers* lpICEPointers);
     bool IsMarked() const;
     bool IsShakeEditing() const;
+    // ARTIST expands it before every state change of JoyHandler and Update (the 37-word clear, then +0x73B8).
+    void ResetJoyVelocities()
+    {
+        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
+            maChangeBuffer[li] = 0;
+        miMenuTimer = 0;
+    }
     void SetZoomRange();
-    void SetCurrentIntervalValue(s32 liElement, s32 liValue);
+    void SetCurrentIntervalValue(s32 liElement, ICEValue lValue);
     void SetJoyVelocities(s32 liAxis, f32 lfMagnitude);
     void MoveCursor();
     void BarFlipping(bool lbForward);

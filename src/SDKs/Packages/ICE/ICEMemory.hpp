@@ -100,8 +100,8 @@ struct ICEPointers
                    const IResourceManager* lpResourceManager)
     {
         mpICEMemory       = lpICEMemory;
-        mpICEFileHandler  = lpFileHandler;
         mpActionQueue     = lpActionQueue;
+        mpICEFileHandler  = lpFileHandler;
         mpICECameraAnchor = lpCameraAnchor;
         mpICETimer        = lpTimer;
         mpResourceManager = lpResourceManager;

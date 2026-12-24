@@ -88,78 +88,62 @@ static inline f32 SegmentAbs(f32 lfValue)
 // ===========================================================================
 bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
 {
-    const f32 lfCurrentParam = mEditTake.GetParameter();
+    const f32 lfParameter = mEditTake.GetParameter();
 
-    const f32 lfSegmentEnd   = lfCurrentParam + lfSegmentLength;
-
-    // Reject: at the take end, negative tangent, segment runs off the end, or a
-    // non-positive segment length.
-    if (lfCurrentParam == 1.0f
+    // No room at the take end, and no empty or overlong segment.
+    if (lfParameter == 1.0f
         || lfTangent < 0.0f
-        || lfSegmentEnd >= 1.0f
+        || lfParameter + lfSegmentLength >= 1.0f
         || lfSegmentLength <= 0.0f)
     {
         return false;
     }
 
-    // ---- first boundary: insert a key at the current parameter, then pick the
-    // interval whose boundary parameter is nearest the current parameter ----
-    u16 lu16FirstInterval;
-    if (mEditTake.Insert(KI_ICE_ASSEMBLY_CHANNEL, 0) == false)
+    // The segment start: a new boundary when Insert made one (the interval after the current), else the nearer edge of the
+    // interval the parameter already sits on (0x8253D480..0x8253D504).
+    s32 liFirstKey;
+    if (mEditTake.Insert(KI_ICE_ASSEMBLY_CHANNEL, 0))
     {
-        // Insert was a no-op (parameter already on a boundary): the boundary is the
-        // interval after the current one.
-        lu16FirstInterval = (u16)(mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL) + 1);
+        liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL) + 1);
     }
     else
     {
-        const u16 lu16Current = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
-        // |currentParam - boundary(current)|  vs  |currentParam - boundary(current+1)|;
-        // pick the closer interval (tie goes to the lower index).
-        const f32 lfDistLo = SegmentAbs(lfCurrentParam - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Current));
-        const f32 lfDistHi = SegmentAbs(lfCurrentParam - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, (u16)(lu16Current + 1)));
-        lu16FirstInterval = (lfDistLo <= lfDistHi) ? lu16Current : (u16)(lu16Current + 1);
+        const u16 lu16Interval = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
+        if (ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval))
+            > ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1)))
+            liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1);
+        else
+            liFirstKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval);
     }
-    const u16 lu16FirstKey = (u16)GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16FirstInterval);
 
-    // ---- second boundary: move the parameter to the segment end and insert there,
-    // picking the nearest interval the same way ----
-    mEditTake.SetParameter(lfSegmentEnd, false, false);
-
-    u16 lu16SecondInterval;
-    if (mEditTake.Insert(KI_ICE_ASSEMBLY_CHANNEL, 0) == false)
+    // The segment end, in the same way.
+    mEditTake.SetParameter(lfParameter + lfSegmentLength, false, false);
+    s32 liLastKey;
+    if (mEditTake.Insert(KI_ICE_ASSEMBLY_CHANNEL, 0))
     {
-        lu16SecondInterval = (u16)(mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL) + 1);
+        liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL) + 1);
     }
     else
     {
-        const u16 lu16Current = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
-        const f32 lfDistLo = SegmentAbs(lfCurrentParam - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Current));
-        const f32 lfDistHi = SegmentAbs(lfCurrentParam - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, (u16)(lu16Current + 1)));
-        lu16SecondInterval = (lfDistLo <= lfDistHi) ? lu16Current : (u16)(lu16Current + 1);
+        const u16 lu16Interval = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
+        if (ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval))
+            > ICEMath::Abs(lfParameter - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1)))
+            liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval + 1);
+        else
+            liLastKey = GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval);
     }
-    const u16 lu16SecondKey = (u16)GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16SecondInterval);
 
-    // Collapse any soft-key run that opened between the two inserted boundaries.
-    if ((s32)((u16)(lu16SecondKey - lu16FirstKey)) > 1)
-    {
-        mEditTake.DeleteAssemblySoftKeys(lu16FirstKey, lu16SecondKey);
-    }
+    // Whatever lay between the two boundaries goes.
+    if (liLastKey - liFirstKey > 1)
+        mEditTake.DeleteAssemblySoftKeys(liFirstKey, liLastKey);
 
     JumpToPreviousKey();
 
-    // ---- stamp the segment metadata onto the assembly element at the first
-    // inserted interval (TAKE_START / TAKE_NUMBER / CONTAINS_SUBTAKE) ----
-    // ICETake::SetValue forwards to ICEElementDescription::SetValue with the channel's
-    // element data and asserts the index is in range (the inlined line-870 bounds
-    // check). TAKE_START carries the tangent arg; TAKE_NUMBER the saved insert
-    // sub-take GUID miSubTakeGuid (@0x1C); CONTAINS_SUBTAKE the flag value 1.
-    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_START,       lu16FirstKey, ICEValue(lfTangent));
-    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_NUMBER,      lu16FirstKey, ICEValue(miSubTakeGuid));
-    mEditTake.SetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, lu16FirstKey, ICEValue((s32)1));
+    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_START, liFirstKey, lfTangent);
+    mEditTake.SetValue(KI_ICE_ELEMENT_TAKE_NUMBER, liFirstKey, miSubTakeGuid);
+    mEditTake.SetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, liFirstKey, 1);
 
-    // Force the parameter back onto the segment start.
-    mEditTake.SetParameter(lfCurrentParam, true, false);
+    mEditTake.SetParameter(lfParameter, true, false);
     return true;
 }
 
@@ -195,87 +179,42 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
 // ===========================================================================
 bool ICEAuthor::DeleteTakeSegment()
 {
-    const s32 liInterval     = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
-    const f32 lfCurrentParam = mEditTake.GetParameter();
+    const s32 liInterval  = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
+    const f32 lfParameter = mEditTake.GetParameter();
 
-    // Bracket the boundary by one interval on each side, clamped to the channel ends.
-    u16 lu16BracketLo = (u16)(liInterval - 1);
-    if (liInterval == 0)
-    {
-        lu16BracketLo = 0;
-    }
+    // Nothing to delete while the parameter sits on a boundary of the current interval or its neighbours.
     const s32 liNumIntervals = mEditTake.GetNumIntervals(KI_ICE_ASSEMBLY_CHANNEL);
-    s32 liBracketHi = liInterval + 1;
-    if (liInterval >= liNumIntervals - 1)
+    const s32 liFirst = (liInterval > 0) ? liInterval - 1 : 0;
+    const s32 liLast  = (liInterval < liNumIntervals - 1) ? liInterval + 1 : liNumIntervals - 1;
+    for (u16 lu16Interval = liFirst; lu16Interval <= liLast; ++lu16Interval)
     {
-        liBracketHi = liNumIntervals - 1;
+        f32 lfTolerance = ICE_EPSILON;
+        const f32 lfBoundary = mEditTake.GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Interval);
+        if (lfParameter == ICEMath::Clamp(lfParameter, lfBoundary - lfTolerance, lfBoundary + lfTolerance))
+            return false;
     }
 
-    // Scan the bracketed intervals: if the parameter already lands within one
-    // frame-epsilon of a boundary parameter, the parameter is pinned to a boundary
-    // and there is nothing to delete.
-    if ((u16)lu16BracketLo <= (u16)liBracketHi)
-    {
-        for (u16 lu16Probe = lu16BracketLo; ; ++lu16Probe)
-        {
-            const f32 lfBoundary = mEditTake.GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Probe);
-
-            // clamp(currentParam, boundary - eps, boundary + eps): first the lower
-            // bound (max against boundary-eps), then the upper bound (min against boundary+eps).
-            f32 lfClamped = lfBoundary - KF_ICE_SEGMENT_EPSILON;
-            if (lfClamped < lfCurrentParam) { lfClamped = lfCurrentParam; }
-            const f32 lfUpper = lfBoundary + KF_ICE_SEGMENT_EPSILON;
-            if (lfClamped > lfUpper) { lfClamped = lfUpper; }
-
-            if (lfCurrentParam == lfClamped)
-            {
-                // The parameter sits on this boundary -- nothing to delete.
-                return false;
-            }
-            if (lu16Probe >= (u16)liBracketHi)
-            {
-                break;
-            }
-        }
-    }
-
-    // ---- delete the boundary ----
-    // Probe whether each in-range neighbour is a hard cut (a subtake boundary).
-    bool lbLeftHardCut  = true;
-    bool lbRightHardCut = true;
+    // A missing neighbour counts as a sub-take: its boundary stays.
+    bool lbPreviousContainsSubTake = true;
+    bool lbNextContainsSubTake = true;
     if (liInterval > 0)
-    {
-        lbLeftHardCut = mEditTake.GetValueInt(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, (u16)(liInterval - 1)) != 0;
-    }
-    if (liInterval < liNumIntervals - 1)
-    {
-        lbRightHardCut = mEditTake.GetValueInt(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, (u16)(liInterval + 1)) != 0;
-    }
+        lbPreviousContainsSubTake = mEditTake.GetValueInt(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, liInterval - 1) != 0;
+    if (liInterval < mEditTake.GetNumIntervals(KI_ICE_ASSEMBLY_CHANNEL) - 1)
+        lbNextContainsSubTake = mEditTake.GetValueInt(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, liInterval + 1) != 0;
 
-    // Clear the CONTAINS_SUBTAKE flag on this boundary when at least one neighbour is
-    // a hard cut and the index is in range (the inlined line-870 bounds assert).
-    if (lbLeftHardCut || lbRightHardCut)
-    {
-        CGS_ASSERT_AT((u16)liInterval < (u16)mEditTake.GetNumIntervals(KI_ICE_ASSEMBLY_CHANNEL),
-                   "lu16Index < ( lbIsKey ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())", CGS_ARTIST_FILE_ICEDATA_CPP, 870);
-        mEditTake.SetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, (u16)liInterval, ICEValue((s32)0));
-    }
+    if (lbPreviousContainsSubTake || lbNextContainsSubTake)
+        mEditTake.SetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, liInterval, 0);
 
-    // If this boundary is a subtake boundary, drop the soft neighbours and restore
-    // the parameter.
+    // Merge with the neighbours that hold no sub-take.
     if (mEditTake.GetValueInt(KI_ICE_ELEMENT_CONTAINS_SUBTAKE) != 0)
     {
         JumpToPreviousKey();
-        if (lbLeftHardCut == false)
-        {
+        if (!lbPreviousContainsSubTake)
             mEditTake.Delete(miCurrentChannel);
-        }
         JumpToNextKey();
-        if (lbRightHardCut == false)
-        {
+        if (!lbNextContainsSubTake)
             mEditTake.Delete(miCurrentChannel);
-        }
-        mEditTake.SetParameter(lfCurrentParam, false, false);
+        mEditTake.SetParameter(lfParameter, false, false);
     }
     return true;
 }

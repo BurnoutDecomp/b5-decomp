@@ -21,8 +21,33 @@
 // at the end of the curve and the second derivative at both endpoints.
 // ============================================================================
 
+// DWARF ICEPoint.cpp:8; 0x8207AB94 == 0x3727C5AC.
+const f32 ICE_SMALL_FLOAT = 0.00001f;
+
 namespace ICE
 {
+
+// ICEPoint.cpp:11 (PS3 0x5AFB64, statements :13..:16). Fit the cubic so that f(0) = Val, f'(0) = dVal,
+// f(1) = ValDesired, f'(1) = dValDesired. ARTIST expands it in Update (0x8252CED8..0x8252CF0C).
+void Cubic1D::MakeCoeffs()
+{
+    Coeff[0] = (dVal + dValDesired) - (ValDesired - Val) * 2.0f;
+    Coeff[1] = ((ValDesired - Val) * 3.0f - dValDesired) - dVal * 2.0f;
+    Coeff[2] = dVal;
+    Coeff[3] = Val;
+}
+
+// ICEPoint.cpp:20 (PS3 0x5AFF7C); expanded in Update (0x8252CF80..0x8252CFA4).
+f32 Cubic1D::GetVal(f32 t) const
+{
+    return t * (t * (t * Coeff[0] + Coeff[1]) + Coeff[2]) + Coeff[3];
+}
+
+// ICEPoint.cpp:25 (PS3 0x5B0400); expanded in Update (0x8252CF80..0x8252CFAC).
+f32 Cubic1D::GetdVal(f32 t) const
+{
+    return t * (3.0f * t * Coeff[0] + 2.0f * Coeff[1]) + Coeff[2];
+}
 
 // ICE::Cubic1D::ClampDerivative  @0x8252CD30
 //
@@ -48,6 +73,17 @@ void Cubic1D::ClampDerivative(f32 limit)
         const f32 lfSign = lfMagnitude / lfDerivative;
         dValDesired = lfSign * duration * limit;
     }
+}
+
+// DWARF ICEPoint.cpp:34 / :39: ICETake::GetSlope expands both (0x8253040C..0x82530420).
+f32 Cubic1D::GetVal() const
+{
+    return Val;
+}
+
+f32 Cubic1D::GetValDesired() const
+{
+    return ValDesired;
 }
 
 // ICE::Cubic1D::ClampSecondDerivative  @0x8252CD98

@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include <cstddef>                                       // offsetof
+#include "rw/core/stdc/stdc.h"                          // rw::core::stdc::StringLength / StringCopy
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidget.hpp"     // ICE::ICEWidget base
 
 // ============================================================================
@@ -46,6 +47,24 @@ namespace ICE
         // OWNED here (body in ICEWidgetMenuItem.cpp).
         // ------------------------------------------------------------------
         void Prepare(s32 liItemCount);
+
+        // ARTIST expands it in ICEController::JoyHandler (the "<Invalid colume ID>" string at 0x8253E24C).
+        const char* GetEntryAtColume(s32 liColume) const
+        {
+            if (liColume >= miItemCount || liColume < 0)
+                return "<Invalid colume ID>";
+            return macItemText[liColume];
+        }
+        // ARTIST expands it in ICEController::RefreshMenu (0x82532254..0x825322A0 and every later cell).
+        void SetEntryAtColume(s32 liColume, const char* lpcText)
+        {
+            if (liColume < miItemCount && liColume >= 0)
+            {
+                rw::core::stdc::StringCopy(macItemText[liColume],
+                                           rw::core::stdc::StringLength(lpcText) <= KI_ICE_MENU_ITEM_TEXT_LENGTH
+                                               ? lpcText : "<Menu String is too long!>");
+            }
+        }
 
         // --- layout -------------------------------------------------------
         char macItemText[KI_ICE_MENU_MAX_ITEMS][KI_ICE_MENU_ITEM_TEXT_LENGTH]; // +0x00  four entry text buffers

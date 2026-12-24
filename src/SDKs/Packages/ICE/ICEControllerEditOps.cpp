@@ -11,49 +11,24 @@ namespace ICE
 {
 
 // ---------------------------------------------------------------------------
-// RampElementVelocity (file-local helper for the accelerated input path)
+// InputNewVelocity   (the PS3 symbol table's ICEController::InputNewVelocity, five floats; kept file-local here because
+// ARTIST holds no copy: it expands both calls)
 //
-// Advance one velocity-ramp slot toward a target driven by lfVelocity, then clamp to
-// the per-pass envelope. With no drive (lfVelocity == 0) the ramp decays toward zero
-// by mfIncDecDecel (flooring at zero, from either side). With drive it integrates
-// mfIncDecAccel*lfVelocity into the ramp and clamps the result to [-mfIncDecSpeed,
-// +mfIncDecSpeed]. Returns the new ramp value (also written back into the slot).
-// Mirrors both symmetric branches of the input-type-3 maths.
+// One accelerated input's new velocity. Let go (lfInput == 0) it decays to zero by the deceleration, from either side;
+// held it gathers the acceleration, within +-lfSpeed. ARTIST expands it twice in ChangeKeyElementValue
+// (0x825327C0..0x82532834 and 0x8253283C..0x82532898).
 // ---------------------------------------------------------------------------
-static f32 RampElementVelocity(f32& lrRamp, f32 lfVelocity, const ICEElementDescription& lrDesc)
+static inline f32 InputNewVelocity(f32 lfInput, f32 lfVelocity, f32 lfSpeed, f32 lfAccel, f32 lfDecel)
 {
-    const f32 lfSpeed = lrDesc.mfIncDecSpeed;   // description +0x44 (ramp clamp magnitude)
-    const f32 lfAccel = lrDesc.mfIncDecAccel;   // description +0x48 (drive integrator gain)
-    const f32 lfDecel = lrDesc.mfIncDecDecel;   // description +0x4C (idle decay step)
-
-    f32 lfRamp = lrRamp;
-
-    if (lfVelocity == 0.0f)
+    if (lfInput == 0.0f)
     {
-        // Idle: decay toward zero by lfDecel from whichever side the ramp sits on.
-        if (lfRamp >= 0.0f)
-        {
-            // Decrement a positive ramp by lfDecel, flooring at zero.
-            lfRamp = (lfRamp <= 0.0f) ? 0.0f
-                   : ((lfRamp - lfDecel) <= 0.0f ? 0.0f : (lfRamp - lfDecel));
-        }
-        else
-        {
-            // Increment a negative ramp toward zero by lfDecel, capping at zero.
-            const f32 lfStepped = lfRamp + lfDecel;
-            lfRamp = (lfStepped <= 0.0f) ? lfStepped : 0.0f;
-        }
+        if (lfVelocity < 0.0f)
+            return rw::math::vpu::Min(0.0f, lfDecel + lfVelocity);
+        if (lfVelocity > 0.0f)
+            return rw::math::vpu::Max(0.0f, lfVelocity - lfDecel);
+        return 0.0f;
     }
-    else
-    {
-        // Driven: integrate accel*velocity into the ramp, then clamp to +/- speed.
-        lfRamp = (lfAccel * lfVelocity) + lfRamp;
-        if (lfRamp < -lfSpeed) { lfRamp = -lfSpeed; }   // floor at -mfIncDecSpeed
-        if (lfRamp >  lfSpeed) { lfRamp =  lfSpeed; }   // ceiling at +mfIncDecSpeed
-    }
-
-    lrRamp = lfRamp;
-    return lfRamp;
+    return ICEMath::Clamp(lfInput * lfAccel + lfVelocity, -lfSpeed, lfSpeed);
 }
 
 // ---------------------------------------------------------------------------
@@ -68,102 +43,45 @@ static f32 RampElementVelocity(f32& lrRamp, f32 lfVelocity, const ICEElementDesc
 // ---------------------------------------------------------------------------
 void ICEController::ChangeKeyElementValue(s32 liChangeIndex)
 {
-    const ICEElementDescription& lrDesc = ICEElementDescriptions[liChangeIndex];
-
-    const s32 liVelA = lrDesc.miIncButton;   // description +0x3C (first velocity slot)
-    const s32 liVelB = lrDesc.miDecButton;   // description +0x40 (second velocity slot)
-
-    // The change buffer's f32 view holds the per-axis joystick velocities. The second
-    // axis is taken negated (the dec axis opposes the inc axis).
-    const f32 lfVelA =  JoyVelocity(liVelA);
-    const f32 lfVelB = -JoyVelocity(liVelB);
-
+    const f32 lfIncVelocity = JoyVelocity(ICEElementDescriptions[liChangeIndex].miIncButton);
+    const f32 lfDecVelocity = -JoyVelocity(ICEElementDescriptions[liChangeIndex].miDecButton);
     f32 lfDelta = 0.0f;
 
-    switch (lrDesc.mInputType)
+    if (ICEElementDescriptions[liChangeIndex].mInputType == eICE_INPUT_ANALOG)
     {
-        case eICE_INPUT_ANALOG:
+        const f32 lfVelocity = lfDecVelocity + lfIncVelocity;
+        if (lfVelocity != 0.0f)
+            lfDelta = ICEElementDescriptions[liChangeIndex].mfIncDecSpeed * mpMenuB->GetTimestep() * lfVelocity;
+        SetKeyElementValueChange(liChangeIndex, lfDelta);
+    }
+    else if (ICEElementDescriptions[liChangeIndex].mInputType == eICE_INPUT_ACCELERATED)
+    {
+        const f32 lfNewInc = InputNewVelocity(lfIncVelocity, maRampAccum[ICEElementDescriptions[liChangeIndex].miIncButton],
+                                              ICEElementDescriptions[liChangeIndex].mfIncDecSpeed, ICEElementDescriptions[liChangeIndex].mfIncDecAccel, ICEElementDescriptions[liChangeIndex].mfIncDecDecel);
+        const f32 lfNewDec = InputNewVelocity(lfDecVelocity, maRampAccum[ICEElementDescriptions[liChangeIndex].miDecButton],
+                                              ICEElementDescriptions[liChangeIndex].mfIncDecSpeed, ICEElementDescriptions[liChangeIndex].mfIncDecAccel, ICEElementDescriptions[liChangeIndex].mfIncDecDecel);
+        lfDelta = (lfNewDec + lfNewInc) * mpMenuB->GetTimestep();
+        maRampAccum[ICEElementDescriptions[liChangeIndex].miIncButton] = lfNewInc;
+        maRampAccum[ICEElementDescriptions[liChangeIndex].miDecButton] = lfNewDec;
+        SetKeyElementValueChange(liChangeIndex, lfDelta);
+    }
+    else if (ICEElementDescriptions[liChangeIndex].mInputType == eICE_INPUT_DISCREET)
+    {
+        const f32 lfVelocity = lfDecVelocity + lfIncVelocity;
+        const bool lbPressed = ICEMath::Abs(lfVelocity) > 0.1f /* 0x82004014 */;
+        if (lbPressed)
         {
-            // Direct velocity delta scaled by the current timestep, applied only when
-            // the two opposing axes do not cancel.
-            const f32 lfSum = lfVelB + JoyVelocity(liVelA);
-            if (lfSum != 0.0f)
-            {
-                const f32 lfTimestep = mpMenuB->GetTimestep();   // mpMenuB->GetTimestep() (this+0xF70 points at the timestep)
-                lfDelta = (lrDesc.mfIncDecSpeed * lfTimestep) * lfSum;       // description +0x44
-            }
-            // Apply the change through the author base.
-            ICEAuthor::SetKeyElementValueChange(liChangeIndex, liChangeIndex, lfDelta);
-            break;
+            const s32 liDirection = lfVelocity > 0.0f ? 1 : -1;
+            const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
+            const bool lbEndKey = IsEndKeyState(-1);
+            const u16 lu16Key = (u16)(GetIntervalKey(lu16Interval) + lbEndKey);
+
+            const s32 liOldValue = mEditTake.GetValueInt(liChangeIndex, lu16Key);
+            const s32 liValue = ICEMath::Clamp(
+                liOldValue + (s32)ICEElementDescriptions[liChangeIndex].mfIncDecSpeed * liDirection,
+                ICEElementDescriptions[liChangeIndex].mMin.GetSignedInt(), ICEElementDescriptions[liChangeIndex].mMax.GetSignedInt());
+            mEditTake.SetValue(liChangeIndex, lu16Key, liValue);
         }
-
-        case eICE_INPUT_ACCELERATED:
-        {
-            // The native second velocity bank follows the first37 floats.
-            f32* lpRamp = maRampAccum;
-
-            // Ramp each axis' slot from its joystick velocity, sum the two ramps, then
-            // scale by the timestep. The second axis uses the negated velocity (lfVelB).
-            const f32 lfRampA = RampElementVelocity(lpRamp[liVelA], lfVelA, lrDesc);
-            const f32 lfRampB = RampElementVelocity(lpRamp[liVelB], lfVelB, lrDesc);
-
-            const f32 lfTimestep = mpMenuB->GetTimestep();   // mpMenuB->GetTimestep() (this+0xF70 points at the timestep)
-            lfDelta = (lfRampB + lfRampA) * lfTimestep;
-
-            // Apply the change through the author base.
-            ICEAuthor::SetKeyElementValueChange(liChangeIndex, liChangeIndex, lfDelta);
-            break;
-        }
-
-        case eICE_INPUT_DISCREET:
-        {
-            // Stepped integer increment: take the absolute combined drive and require it
-            // to clear a 0.1 dead-zone before stepping once per pass.
-            const f32 lfSum = lfVelB + JoyVelocity(liVelA);
-            const f32 lfMagnitude = (lfSum >= 0.0f) ? lfSum : -lfSum;
-            if (lfMagnitude > 0.1f)
-            {
-                const s32 liStepSign = (lfSum > 0.0f) ? 1 : -1;
-
-                // Resolve whether the current state edits the END key edge.
-                const bool lbEndKey = ICEAuthor::IsEndKeyState(-1);
-
-                // The interval whose key edge is edited is the current interval for the
-                // channel, read from an author-base interval table (16-byte records at
-                // this+0x100 indexed by channel; the field read is the leading u16).
-                // FLAG (unmodelled author-base member): this per-channel interval table
-                // is not named in any present header, so it is read by byte offset here
-                // (this + 16*(miCurrentChannel+16)). Replace with the named accessor once
-                // the author-base interval table lands.
-                const u16 lu16Interval = *reinterpret_cast<const u16*>(
-                    reinterpret_cast<const u8*>(this) + (16 * (miCurrentChannel + 16)));
-                // FLAG (ICEAuthor base): this->GetIntervalKey via the base cast.
-                const s32 liIntervalKey = ICEAuthor::GetIntervalKey(lu16Interval);
-
-                const u16 lu16Key = (u16)(liIntervalKey + (lbEndKey ? 1 : 0));
-
-                // Current stored int value at that key, plus one quant step in the drive
-                // direction; quant step is the description's inc/dec base speed truncated.
-                const s32 liCurrent = mEditTake.GetValueInt(liChangeIndex, lu16Key);
-                s32 liValue = ((s32)lrDesc.mfIncDecSpeed * liStepSign) + liCurrent;
-
-                // Clamp to the description's [mMin, mMax] read as raw int bits, gated on
-                // mMax >= mMin (both read as int bits): lower-bound then upper-bound.
-                const s32 liMin = lrDesc.mMin.GetSignedInt();   // description +0x18 (int view)
-                const s32 liMax = lrDesc.mMax.GetSignedInt();   // description +0x1C (int view)
-                if (liMax >= liMin)
-                {
-                    if (liMin > liValue) { liValue = liMin; }
-                    if (liMax < liValue) { liValue = liMax; }
-                }
-
-                mEditTake.SetValue(liChangeIndex, lu16Key, ICEValue(liValue));
-            }
-            break;
-        }
-
-        default:
-            break;
     }
 }
 

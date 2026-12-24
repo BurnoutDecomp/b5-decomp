@@ -8,6 +8,7 @@
 #include "SDKs/Packages/ICE/ICEMath.hpp"                // ICE::ICEMath::Angles::DegToAng / SinCos / Identity, Matrix4
 #include "SDKs/Packages/ICE/ICECameraSpaceHandler.hpp"  // ICE::CameraSpaceHandler::GetWorldOrientationMatrix
 #include "SDKs/Packages/ICE/ICEActionQueue.hpp"         // ICE::ActionQueue / ActionRef (the pending-action stack)
+#include "rw/math/vpu/matrix44affine_operation.h"          // rw::math::vpu::TransformVector
 #include "GameShared/GameClasses/Core/CgsAssert.h"      // CGS_ASSERT
 
 namespace ICE
@@ -28,8 +29,10 @@ enum EICEAction
     E_ICE_ACTION_NEXT_KEY      = 9,    // jump to next key / move menu down
     E_ICE_ACTION_UP            = 0x0B, // menu up / insert / mark-out
     E_ICE_ACTION_DOWN          = 0x0D, // menu down / delete-left-key
-    E_ICE_ACTION_LEFT          = 0x0E, // value decrement / shuttle-left enter
-    E_ICE_ACTION_RIGHT         = 0x10, // value increment / shuttle-right enter
+    E_ICE_ACTION_LEFT          = 0x0E, // shuttle-left enter
+    E_ICE_ACTION_VALUE_DOWN    = 0x0F, // interval menu: previous value (ARTIST's switch, 0x8253E8E8)
+    E_ICE_ACTION_RIGHT         = 0x10, // shuttle-right enter
+    E_ICE_ACTION_VALUE_UP      = 0x11, // interval menu: next value
     E_ICE_ACTION_PASTE         = 0x15, // toggle key / paste elements / shake enter
     E_ICE_ACTION_UNDO          = 0x17, // pop undo
     E_ICE_ACTION_SCRUB         = 0x19, // enter scrubber
@@ -66,787 +69,487 @@ enum EICEAction
 // ===========================================================================
 void ICEController::JoyHandler()
 {
-    // The pending-action stack (mpMenuA @0xF74 is the ICE::ActionQueue).
-    ActionQueue* lpQueue = reinterpret_cast<ActionQueue*>(mpMenuA);
+    ResetJoyVelocities();
 
-    // Fresh edit frame: zero the 37-entry value-change / joystick-velocity buffer and
-    // the menu-auto-advance timer.
-    for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-        maChangeBuffer[li] = 0;
-    miMenuTimer = 0;
-
-    if (mpMenuA == 0)
-        return;
-
-    while (true)
+    if (mpMenuA != 0)
     {
-        // The stack must be non-empty to continue; an empty stack ends the drain. The "Stack used before Construct/Clear
-        // was called" assert is the one inside the stack's own inline accessors (ARTIST 0x8253E2DC, CgsStack.h:177): the
-        // function itself carries none.
-        if (lpQueue->IsEmpty())
-            break;
-
-        // Peek the pending action: id selects the op, magnitude scales the velocity.
-        const ActionRef& lrAction = lpQueue->Peek();
-        const s32 liState     = miState;
-        const s32 liAction    = lrAction.ID();
-        const f32 lfMagnitude = lrAction.Data();
-
-        // Two-segment joystick response -> per-axis velocity slot (the action id is the
-        // axis index; this+0x7268 + id*4 == JoyVelocity(id)).
-        const f32 lfVelocity = (lfMagnitude <= 0.5f)
-                                   ? (lfMagnitude * 0.2f)
-                                   : (((lfMagnitude - 0.5f) * 1.6f) + 0.2f);
-        JoyVelocity(liAction) = lfVelocity;
-
-        // Helper: clear the value-change buffer (each transition case re-zeroes it
-        // before SetState). Inlined as the 37-word clear the spine repeats per case.
-        switch (liState)
+        while (!mpMenuA->IsEmpty())
         {
-            // -----------------------------------------------------------------
-            // EXIT_CONFIRM (2): the exit/commit confirm menu.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_EXIT_CONFIRM:
-            {
-                ICEWidgetMenu* lpMenu = mpMenuAssembly;          // +0xF90 confirm menu
-                if (liAction == E_ICE_ACTION_SELECT)
-                {
-                    const s32 liSelected = lpMenu->miSelectedRow; // +0x14
-                    s32 liNextState;
-                    if (liSelected == 0)
-                    {
-                        // Commit the current take/assembly and leave.
-                        if (miFlagOrient /* spine *(this+32): edit-assembly flag */)
-                            ICEAuthor::CommitCurrentAssembly();
-                        else
-                            ICEAuthor::CommitCurrentTake();
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        liNextState = 0;
-                    }
-                    else if (liSelected == 1)
-                    {
-                        // Discard: just clear the edit frame and return to browser.
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        liNextState = 0;
-                    }
-                    else if (liSelected == 2)
-                    {
-                        // Reset: clear the edit take, then return to the scrubber-side
-                        // state (7 or 8 by the edit-assembly flag, the same selector the
-                        // BACK/id-5 path uses).
-                        ICEAuthor::ClearEditTake();
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        liNextState = miFlagOrient ? 8 : 7;
-                    }
-                    else
-                    {
-                        // selected >= 3 is out of range -> ignore and Pop.
-                        lpQueue->Pop();
-                        continue;
-                    }
-                    miMenuTimer = 0;
-                    ICEAuthor::SetState(liNextState);
-                    continue;
-                }
-                if (liAction == E_ICE_ACTION_BACK)
-                {
-                    // Back-out: clear-edit-take confirm; the next state is 7 or 8 by the
-                    // edit-assembly flag (the spine's branchless flag select).
-                    for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                        maChangeBuffer[li] = 0;
-                    miMenuTimer = 0;
-                    ICEAuthor::SetState(miFlagOrient ? 8 : 7);
-                    continue;
-                }
-                if (liAction == E_ICE_ACTION_UP)    { mpMenuAssembly->MoveDown(); lpQueue->Pop(); continue; }
-                if (liAction == E_ICE_ACTION_DOWN)  { mpMenuAssembly->MoveUp();   lpQueue->Pop(); continue; }
-                lpQueue->Pop();
-                continue;
-            }
+            ActionRef lAction = mpMenuA->Peek();
+            const s32 liState = miState;
+            SetJoyVelocities(lAction.ID(), lAction.Data());
 
-            // -----------------------------------------------------------------
-            // DELETE_CONFIRM (3): the delete confirm menu (+0xF94 cancel menu).
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_DELETE_CONFIRM:
+            switch (liState)
             {
-                ICEWidgetMenu* lpMenu = mpMenuCancel;            // +0xF94
-                if (liAction == E_ICE_ACTION_SELECT)
+                case E_ICE_AUTHOR_STATE_EXIT_CONFIRM:
                 {
-                    if (lpMenu->miSelectedRow == 1)
+                    ICEWidgetMenu* lpMenu = mpMenuAssembly;
+                    switch (lAction.ID())
                     {
-                        // Confirm load (the spine LoadCurrentAssembly / LoadCurrentTake).
-                        if (miFlagOrient)
-                            ICEAuthor::LoadCurrentAssembly();
-                        else
-                            ICEAuthor::LoadCurrentTake();
-                    }
-                    else if (lpMenu->miSelectedRow != 0)
-                    {
-                        lpQueue->Pop();
-                        continue;
-                    }
-                    for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                        maChangeBuffer[li] = 0;
-                    miMenuTimer = 0;
-                    ICEAuthor::SetState(E_ICE_AUTHOR_STATE_BROWSER);
-                    continue;
-                }
-                if (liAction == E_ICE_ACTION_BACK)
-                {
-                    for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                        maChangeBuffer[li] = 0;
-                    miMenuTimer = 0;
-                    ICEAuthor::SetState(E_ICE_AUTHOR_STATE_BROWSER);
-                    continue;
-                }
-                if (liAction == E_ICE_ACTION_UP)   { mpMenuCancel->MoveDown(); lpQueue->Pop(); continue; }
-                if (liAction == E_ICE_ACTION_DOWN) { mpMenuCancel->MoveUp();   lpQueue->Pop(); continue; }
-                lpQueue->Pop();
-                continue;
-            }
-
-            // -----------------------------------------------------------------
-            // PLAYING_ANIMATION (5): enter-assembly / toggle paths.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_PLAYING_ANIMATION:
-            {
-                if (liAction == E_ICE_ACTION_ASSEMBLY_ENTER)
-                {
-                    for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                        maChangeBuffer[li] = 0;
-                    miMenuTimer = 0;
-                    ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-                    continue;
-                }
-                if (liAction == E_ICE_ACTION_ASSEMBLY_TOGGLE)
-                {
-                    // Toggle the show-UI flag and Pop (shared "toggle UI" path).
-                    miShowUi = (miShowUi == 0);
-                    lpQueue->Pop();
-                    continue;
-                }
-                lpQueue->Pop();
-                continue;
-            }
-
-            // -----------------------------------------------------------------
-            // SCRUBBER (7): the take scrubber.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_SCRUBBER:
-            {
-                bool lbHandledTransition = false;
-                switch (liAction)
-                {
-                    case E_ICE_ACTION_BACK:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_EXIT_CONFIRM);
-                        break;
-                    case E_ICE_ACTION_UP:
-                        // Insert a key at the current channel; bias the insert side by the
-                        // sub-take parameter sign (spine *(this+29368) <= 0 -> before).
-                        if (JoyVelocity(20) /* +0x7268+20*4 == this+29368 sub-take param */ <= 0.0f)
-                            mEditTake.Insert(miCurrentChannel, 0);
-                        else
-                            mEditTake.Insert(miCurrentChannel, 1u);
-                        break;
-                    case E_ICE_ACTION_UNDO:
-                        mEditTake.PopUndo();
-                        break;
-                    case E_ICE_ACTION_SCRUB:
-                        if (miFlagReset)        // +0x7253 one-shot reset latch
-                            miFlagReset = 0;
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_PLAYING_ANIMATION);
-                        break;
-                    case E_ICE_ACTION_TOGGLE_UI:
-                        // Toggle show-UI in place (no Pop fall-through; the spine flips
-                        // *(this+29264) and falls into the interval-menu test).
-                        miShowUi = (miShowUi == 0);
-                        break;
-                    case E_ICE_ACTION_BUBBLE_ON:
-                        miFlagReset = 1;       // +0x7253 set the reset request
-                        break;
-                    case E_ICE_ACTION_BUBBLE_OFF:
-                        miFlagReset = 0;
-                        miShowUi     = 0;
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCREENSHOT);
-                        break;
-                    default:
-                        break;
-                }
-
-                // If the current channel HAS an interval (spine `*(16*channel + this + 252)`
-                // -- the channel's interval count), the scrubber also reacts to the
-                // interval-edit actions.
-                // FLAG (channel interval count): the `this+252`-indexed channel-interval
-                // count is an mEditTake channel-table read; modelled via the take's
-                // per-channel interval count.
-                if (mEditTake.GetNumIntervals(miCurrentChannel) != 0)
-                {
-                    switch (liAction)
-                    {
-                        case E_ICE_ACTION_SELECT:
-                            for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                                maChangeBuffer[li] = 0;
-                            miMenuTimer = 0;
-                            ICEAuthor::SetState(E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS);
-                            // Reset the interval-main menu selection (spine *(menu+20)=0)
-                            // only when it has rows.
-                            if (mpMenuIntervalMain->miNumRows > 0)
-                            {
-                                mpMenuIntervalMain->miSelectedRow = 0;
-                                lpQueue->Pop();
-                            }
-                            continue;
-                        case E_ICE_ACTION_PREV_KEY:
-                            ICEAuthor::JumpToPreviousKey();
-                            lpQueue->Pop();
-                            continue;
-                        case E_ICE_ACTION_NEXT_KEY:
-                            ICEAuthor::JumpToNextKey();
-                            lpQueue->Pop();
-                            continue;
                         case E_ICE_ACTION_DOWN:
-                            mEditTake.DeleteLeftSideKey(miCurrentChannel);
-                            lpQueue->Pop();
-                            continue;
-                        case E_ICE_ACTION_LEFT:
-                            // Enter the start-key edit only if the magnitude is positive.
-                            if (lfMagnitude <= 0.0f) { lpQueue->Pop(); continue; }
-                            for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                                maChangeBuffer[li] = 0;
-                            miMenuTimer = 0;
-                            ICEAuthor::SetState(E_ICE_AUTHOR_STATE_START_KEY_SELECTED);
-                            continue;
-                        case E_ICE_ACTION_RIGHT:
-                            if (lfMagnitude <= 0.0f) { lpQueue->Pop(); continue; }
-                            for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                                maChangeBuffer[li] = 0;
-                            miMenuTimer = 0;
-                            ICEAuthor::SetState(E_ICE_AUTHOR_STATE_END_KEY_SELECTED);
-                            continue;
-                        default:
+                            lpMenu->MoveUp();
+                            break;
+                        case E_ICE_ACTION_UP:
+                            lpMenu->MoveDown();
+                            break;
+                        case E_ICE_ACTION_SELECT:
+                            switch (lpMenu->miSelectedRow)
+                            {
+                                case 2:
+                                    ClearEditTake();
+                                    {
+                                        const u8 lu8AssemblyMode = mbAssemblyMode;
+                                        ResetJoyVelocities();
+                                        SetState(lu8AssemblyMode ? E_ICE_AUTHOR_STATE_ASSEMBLY_MARK : E_ICE_AUTHOR_STATE_SCRUBBER);
+                                    }
+                                    break;
+                                case 1:
+                                    ResetJoyVelocities();
+                                    SetState(E_ICE_AUTHOR_STATE_OFF);
+                                    break;
+                                case 0:
+                                    if (mbAssemblyMode)
+                                        CommitCurrentAssembly();
+                                    else
+                                        CommitCurrentTake();
+                                    ResetJoyVelocities();
+                                    SetState(E_ICE_AUTHOR_STATE_OFF);
+                                    break;
+                            }
+                            break;
+                        case E_ICE_ACTION_BACK:
+                            {
+                                const u8 lu8AssemblyMode = mbAssemblyMode;
+                                ResetJoyVelocities();
+                                SetState(lu8AssemblyMode ? E_ICE_AUTHOR_STATE_ASSEMBLY_MARK : E_ICE_AUTHOR_STATE_SCRUBBER);
+                            }
                             break;
                     }
+                    break;
                 }
-                lbHandledTransition = lbHandledTransition; // (no-op; keeps structure explicit)
-                lpQueue->Pop();
-                continue;
-            }
 
-            // -----------------------------------------------------------------
-            // ASSEMBLY_MARK (8): the assembly mark-in/mark-out state.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_ASSEMBLY_MARK:
-            {
-                switch (liAction)
+                case E_ICE_AUTHOR_STATE_DELETE_CONFIRM:
                 {
-                    case E_ICE_ACTION_BACK:
-                        // Cancel the mark unless a drag is in progress.
-                        if (mTimeBar.mfLoopStart >= 0.0f || mTimeBar.mfLoopEnd >= 0.0f)
-                        {
-                            // A drag is active -> clear it and Pop (the cancel-drag path).
-                            mTimeBar.mfLoopStart = -0.1f;
-                            mTimeBar.mfLoopEnd = -0.1f;
-                            lpQueue->Pop();
-                            continue;
-                        }
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_EXIT_CONFIRM);
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_EXIT_CONFIRM);
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_PREV_KEY:
-                        ICEAuthor::JumpToPreviousKey();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_NEXT_KEY:
-                        ICEAuthor::JumpToNextKey();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_UP:
+                    ICEWidgetMenu* lpMenu = mpMenuCancel;
+                    switch (lAction.ID())
                     {
-                        // ARTIST 8253F01C..8253F134 uses the optional sub-take
-                        // at controller+38, then fmadds/fctiwz for frame indices.
-                        const f32 lfParameter = mEditTake.GetParameter();
-                        const f32 lfSubTime = mEditTake.GetSubTakeLength() * lfParameter;
-                        const s32 liFrame = (s32)((lfSubTime * 30.0f) + 0.00050000002f);
-
-                        if (mTimeBar.mfLoopStart >= 0.0f && mTimeBar.mfLoopEnd >= 0.0f)
-                        {
-                            mTimeBar.mfLoopStart = -0.1f;
-                            mTimeBar.mfLoopEnd = -0.1f;
-                            mfMarkIn = -1.0f;
-                            mfMarkOut = -1.0f;
-                            mTimeBar.mfLoopStart = lfParameter;
-                            mTimeBar.miLoopStartFrame = liFrame;
-                        }
-                        else if (mTimeBar.mfLoopStart >= 0.0f)
-                        {
-                            if (mTimeBar.mfLoopStart < lfParameter)
+                        case E_ICE_ACTION_DOWN:
+                            lpMenu->MoveUp();
+                            break;
+                        case E_ICE_ACTION_UP:
+                            lpMenu->MoveDown();
+                            break;
+                        case E_ICE_ACTION_SELECT:
+                            switch (lpMenu->miSelectedRow)
                             {
-                                mTimeBar.mfLoopEnd = lfParameter;
-                                mTimeBar.miLoopEndFrame = liFrame;
+                                case 1:
+                                    if (mbAssemblyMode)
+                                        LoadCurrentAssembly();
+                                    else
+                                        LoadCurrentTake();
+                                    ResetJoyVelocities();
+                                    SetState(E_ICE_AUTHOR_STATE_BROWSER);
+                                    break;
+                                case 0:
+                                    ResetJoyVelocities();
+                                    SetState(E_ICE_AUTHOR_STATE_BROWSER);
+                                    break;
+                            }
+                            break;
+                        case E_ICE_ACTION_BACK:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_BROWSER);
+                            break;
+                    }
+                    break;
+                }
+
+                case E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS:
+                {
+                    ICEWidgetMenu* lpMenu = mpMenuIntervalMain;
+                    switch (lAction.ID())
+                    {
+                        case E_ICE_ACTION_DOWN:
+                            lpMenu->MoveUp();
+                            break;
+                        case E_ICE_ACTION_UP:
+                            lpMenu->MoveDown();
+                            break;
+                        case E_ICE_ACTION_VALUE_DOWN:
+                        case E_ICE_ACTION_VALUE_UP:
+                        {
+                            const s32 liStep = (lAction.ID() == E_ICE_ACTION_VALUE_DOWN) ? -1 : 1;
+                            const s32 liElement = GetElementIndexByTag(
+                                lpMenu->GetValueAt(lpMenu->miSelectedRow, 0));
+                            if (liElement != -1)
+                            {
+                                const u32 luOldValue = mEditTake.GetValueInt(liElement);
+                                u32 luNewValue = luOldValue;
+
+                                // The avatars (32 / 33) stay; the overlay (42) wraps over its three pictures, the rest over their tokens.
+                                if (liElement != 32 && liElement != 33)
+                                {
+                                    if (liElement == 42)
+                                    {
+                                        luNewValue += liStep;
+                                        if (luNewValue >= 3)
+                                            luNewValue = 0;
+                                    }
+                                    else
+                                    {
+                                        luNewValue = ICEMath::SignedMod(luOldValue + liStep, ICEElementDescriptions[liElement].miTokens);
+                                    }
+
+                                    // A changed value needs its interval cut off from the neighbours.
+                                    if (luOldValue != luNewValue)
+                                    {
+                                        mEditTake.Harden(miCurrentChannel, mEditTake.GetCurrentInterval(miCurrentChannel), 0);
+                                        mEditTake.Harden(miCurrentChannel, mEditTake.GetCurrentInterval(miCurrentChannel), 1);
+                                    }
+                                }
+
+                                if (liElement == 30)
+                                    SwitchEyeSpace(mEditTake.GetCurrentInterval(0), luNewValue, mEditTake.GetValueInt(32));
+                                else if (liElement == 31)
+                                    SwitchLookSpace(mEditTake.GetCurrentInterval(0), luNewValue, mEditTake.GetValueInt(33));
+                                else if (liElement == 32)
+                                    SwitchEyeSpace(mEditTake.GetCurrentInterval(0), mEditTake.GetValueInt(30), luNewValue);
+                                else if (liElement == 33)
+                                    SwitchLookSpace(mEditTake.GetCurrentInterval(0), mEditTake.GetValueInt(31), luNewValue);
+
+                                mEditTake.SetValue(liElement, mEditTake.GetCurrentInterval(miCurrentChannel), luNewValue);
+                                RefreshIntervalMenu();
+                            }
+                            break;
+                        }
+                        case E_ICE_ACTION_SELECT:
+                        case E_ICE_ACTION_BACK:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
+                            break;
+                    }
+                    break;
+                }
+
+                case E_ICE_AUTHOR_STATE_SELECT_COPY_MODE:
+                {
+                    ICEWidgetMenu* lpMenu = mpMenuCommit;
+                    switch (lAction.ID())
+                    {
+                        case E_ICE_ACTION_DOWN:
+                            lpMenu->MoveUp();
+                            break;
+                        case E_ICE_ACTION_UP:
+                            lpMenu->MoveDown();
+                            break;
+                        case E_ICE_ACTION_BACK:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
+                            break;
+                        case E_ICE_ACTION_SELECT:
+                            // A key element's line toggles it; the line after them copies the enabled ones.
+                        {
+                            const ICEElementChannel& lrChannel = gaICEElementChannels[miCurrentChannel];
+                            if (lpMenu->miSelectedRow < lrChannel.miNumKeyElements)
+                            {
+                                const s32 liElement = lrChannel.maiKeyElements[lpMenu->miSelectedRow];
+                                mabElementEnabled[liElement] = !mabElementEnabled[liElement];
                             }
                             else
                             {
-                                mTimeBar.mfLoopStart = lfParameter;
-                                mTimeBar.miLoopStartFrame = liFrame;
+                                CopyKeyElements();
+                                ResetJoyVelocities();
+                                SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
                             }
-                            mfMarkIn = mTimeBar.mfLoopStart;
-                            mfMarkOut = mTimeBar.mfLoopEnd;
+                            break;
                         }
-                        else
-                        {
-                            mTimeBar.mfLoopStart = lfParameter;
-                            mTimeBar.miLoopStartFrame = liFrame;
-                        }
-                        lpQueue->Pop();
-                        continue;
                     }
-                    case E_ICE_ACTION_PASTE:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
-                        mTimeBar.mfLoopStart = -0.1f;
-                        mTimeBar.mfLoopEnd = -0.1f;
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_TOGGLE_UI:
-                        miShowUi = (miShowUi == 0);
-                        lpQueue->Pop();
-                        continue;
-                    default:
-                        lpQueue->Pop();
-                        continue;
+                    break;
                 }
-            }
 
-            // -----------------------------------------------------------------
-            // ASSEMBLY_EDIT (9): the assembly editor (segment ops + mark insert).
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT:
-            {
-                switch (liAction)
-                {
-                    case E_ICE_ACTION_BACK:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_EXIT_CONFIRM);
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_PREV_KEY:
-                        ICEAuthor::JumpToPreviousKey();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_NEXT_KEY:
-                        ICEAuthor::JumpToNextKey();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_UP:
+                case E_ICE_AUTHOR_STATE_SCRUBBER:
+                    switch (lAction.ID())
                     {
-                        // Insert the marked assembly segment (only when a full mark exists).
-                        if (!this->IsMarked()) { lpQueue->Pop(); continue; }
-                        const f32 lfMarkedParam = mfMarkIn;                          // this+29632
-                        const f32 lfSubAssemRatio = ICEAuthor::GetSubAssemRatio();
-                        // Corrected signature: InsertTakeSegment(lfTangent, lfSegmentLength);
-                        // the caller passes (markedParam, subAssemRatio*(markOut-markIn)).
-                        if (!ICEAuthor::InsertTakeSegment(
-                                lfMarkedParam, lfSubAssemRatio * (mfMarkOut - lfMarkedParam)))
-                        {
-                            lpQueue->Pop();
-                            continue;
-                        }
-                        mfMarkIn  = -1.0f;
-                        mfMarkOut = -1.0f;
-                        lpQueue->Pop();
-                        continue;
+                        case E_ICE_ACTION_UP:
+                            if (JoyVelocity(20) > 0.0f)
+                                mEditTake.Insert(miCurrentChannel, 1);
+                            else
+                                mEditTake.Insert(miCurrentChannel, 0);
+                            break;
+                        case E_ICE_ACTION_BACK:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_EXIT_CONFIRM);
+                            break;
+                        case E_ICE_ACTION_SCRUB:
+                            if (miBarFlipSub)
+                                miBarFlipSub = 0;
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_PLAYING_ANIMATION);
+                            break;
+                        case E_ICE_ACTION_BUBBLE_OFF:
+                            miBarFlipSub = 0;
+                            miShowUi = 0;
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_SCREENSHOT);
+                            break;
+                        case E_ICE_ACTION_BUBBLE_ON:
+                            miBarFlipSub = 1;
+                            break;
+                        case E_ICE_ACTION_TOGGLE_UI:
+                            miShowUi = !miShowUi;
+                            break;
+                        case E_ICE_ACTION_UNDO:
+                            mEditTake.PopUndo();
+                            break;
                     }
-                    case E_ICE_ACTION_DOWN:
-                        ICEAuthor::DeleteTakeSegment();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_LEFT:
-                        if (lfMagnitude <= 0.0f) { lpQueue->Pop(); continue; }
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_START);
-                        continue;
-                    case E_ICE_ACTION_RIGHT:
-                        if (lfMagnitude <= 0.0f) { lpQueue->Pop(); continue; }
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
-                        continue;
-                    case E_ICE_ACTION_PASTE:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_MARK);
-                        continue;
-                    case E_ICE_ACTION_SCRUB:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING);
-                        continue;
-                    case E_ICE_ACTION_TOGGLE_UI:
-                        miShowUi = (miShowUi == 0);
-                        lpQueue->Pop();
-                        continue;
-                    default:
-                        lpQueue->Pop();
-                        continue;
-                }
-            }
 
-            // -----------------------------------------------------------------
-            // ASSEMBLY_EDIT_PLAYING (10): assembly-playback; enter/toggle.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING:
-            {
-                if (liAction == E_ICE_ACTION_ASSEMBLY_ENTER)
-                {
-                    for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                        maChangeBuffer[li] = 0;
-                    miMenuTimer = 0;
-                    ICEAuthor::SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
-                    continue;
-                }
-                if (liAction == E_ICE_ACTION_ASSEMBLY_TOGGLE)
-                {
-                    miShowUi = (miShowUi == 0);
-                    lpQueue->Pop();
-                    continue;
-                }
-                lpQueue->Pop();
-                continue;
-            }
-
-            // -----------------------------------------------------------------
-            // INTERVAL_SETTINGS (11): the per-interval settings menu.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS:
-            {
-                ICEWidgetMenu* lpMenu = mpMenuIntervalMain;      // +0xF84
-                switch (liAction)
-                {
-                    case E_ICE_ACTION_SELECT:
-                    case E_ICE_ACTION_BACK:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-                        continue;
-                    case E_ICE_ACTION_UP:
-                        lpMenu->MoveDown();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_DOWN:
-                        lpMenu->MoveUp();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_LEFT:
-                    case E_ICE_ACTION_RIGHT:
+                    // The key operations need a channel with keys.
+                    if (mEditTake.GetNumKeys(miCurrentChannel) != 0)
                     {
-                        // Step the selected interval element value left/right. The element
-                        // id comes from the menu's selected line via the per-line element-
-                        // description table; the value cycles within the element's range.
-                        const s32 liDir = (liAction == E_ICE_ACTION_LEFT) ? -1 : 1;
-
-                        // FLAG (menu-line -> element-description): the selected menu line's
-                        // element id and its column-text validity come from the menu row
-                        // buffer + the file-local element-description table (spine
-                        // `164*selected + menu[12]` is the row record, `menu[12]` == mpRows;
-                        // the element tag is then looked up). Resolved here through the
-                        // author's tag lookup; the row-record column text is FLAGged.
-                        const s32 liSelected = lpMenu->miSelectedRow;            // +0x14
-                        const char* lpcTag = "<Invalid lineID>";
-                        if (liSelected >= 0 && liSelected < lpMenu->miNumRows)
+                        switch (lAction.ID())
                         {
-                            // FLAG (row-cell text): the per-row first-column text pointer
-                            // (the spine reads the row's column-0 string + its length) is an
-                            // ICEWidgetMenuItem internal; modelled as the row tag passed to
-                            // GetElementIndexByTag. A zero-length cell becomes the diagnostic.
-                            lpcTag = "<Invalid colume ID>";
-                        }
-
-                        const s32 liElement = ICEAuthor::GetElementIndexByTag(lpcTag);
-                        if (liElement == -1) { lpQueue->Pop(); continue; }
-
-                        const s32 liOldValue = mEditTake.GetValueInt(liElement);
-                        s32 liNewValue = liOldValue;
-
-                        if (liElement == 32 || liElement == 33)
-                        {
-                            // Eye/look-space pair: stepped together below; value unchanged
-                            // here (the spine jumps straight to the space switch).
-                        }
-                        else if (liElement == 42)
-                        {
-                            // 3-way cycle (the spine's mod-3 wrap).
-                            liNewValue = liOldValue + liDir;
-                            if (liNewValue >= 3 || liNewValue < 0)
-                                liNewValue = 0;
-                        }
-                        else
-                        {
-                            // General cycle within the element's value count.
-                            // FLAG (element value count): the per-element value-range count
-                            // (spine `dword..[22*element]`) is the element-description table;
-                            // modelled as a no-wrap step clamped to >= 0 with a FLAG (the
-                            // table's modulus is not reproduced here).
-                            s32 liStep = liOldValue + liDir;
-                            if (liStep < 0)
-                                liStep = 0;
-                            liNewValue = liStep;
-                        }
-
-                        // A changed value hardens both bracket sides of the touched interval.
-                        if (liOldValue != liNewValue)
-                        {
-                            const u16 lu16Key = mEditTake.GetCurrentInterval(miCurrentChannel);
-                            mEditTake.Harden(miCurrentChannel, lu16Key, 0);
-                            mEditTake.Harden(miCurrentChannel, lu16Key, 1);
-                        }
-
-                        // Eye/look-space switches keep the paired element in sync.
-                        switch (liElement)
-                        {
-                            case 30:
-                            {
-                                const u16 lu16Look = static_cast<u16>(mEditTake.GetCurrentInterval(miCurrentChannel));
-                                ICEAuthor::SwitchEyeSpace(
-                                    lu16Look, miPrevState /* spine *(this+256) */, liNewValue);
+                            case E_ICE_ACTION_LEFT:
+                                if (lAction.Data() > 0.0f)
+                                {
+                                    ResetJoyVelocities();
+                                    SetState(E_ICE_AUTHOR_STATE_START_KEY_SELECTED);
+                                }
                                 break;
-                            }
-                            case 31:
-                            {
-                                const s32 liEye = mEditTake.GetValueInt(33);
-                                const u16 lu16Look = static_cast<u16>(mEditTake.GetCurrentInterval(miCurrentChannel));
-                                ICEAuthor::SwitchLookSpace(
-                                    lu16Look, miPrevState, liNewValue);
-                                (void)liEye;
+                            case E_ICE_ACTION_RIGHT:
+                                if (lAction.Data() > 0.0f)
+                                {
+                                    ResetJoyVelocities();
+                                    SetState(E_ICE_AUTHOR_STATE_END_KEY_SELECTED);
+                                }
                                 break;
-                            }
-                            case 32:
-                            {
-                                const s32 liEye = mEditTake.GetValueInt(30);
-                                const u16 lu16Look = static_cast<u16>(mEditTake.GetCurrentInterval(miCurrentChannel));
-                                ICEAuthor::SwitchEyeSpace(
-                                    lu16Look, miPrevState, liEye);
+                            case E_ICE_ACTION_DOWN:
+                                mEditTake.DeleteLeftSideKey(miCurrentChannel);
                                 break;
-                            }
-                            case 33:
-                            {
-                                const s32 liLook = mEditTake.GetValueInt(31);
-                                const u16 lu16Look = static_cast<u16>(mEditTake.GetCurrentInterval(miCurrentChannel));
-                                ICEAuthor::SwitchLookSpace(
-                                    lu16Look, miPrevState, liLook);
+                            case E_ICE_ACTION_PREV_KEY:
+                                JumpToPreviousKey();
                                 break;
-                            }
-                            default:
+                            case E_ICE_ACTION_NEXT_KEY:
+                                JumpToNextKey();
+                                break;
+                            case E_ICE_ACTION_SELECT:
+                                ResetJoyVelocities();
+                                SetState(E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS);
+                                mpMenuIntervalMain->SetSelectedItemIndex(0);
                                 break;
                         }
-
-                        mEditTake.SetValue(liElement, mEditTake.GetCurrentInterval(miCurrentChannel),
-                                           static_cast<ICEValue>(liNewValue));
-                        this->RefreshIntervalMenu();
-                        lpQueue->Pop();
-                        continue;
                     }
-                    default:
-                        lpQueue->Pop();
-                        continue;
-                }
-            }
+                    break;
 
-            // -----------------------------------------------------------------
-            // START_KEY_SELECTED (12) / END_KEY_SELECTED (13): key-edit entries.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_START_KEY_SELECTED:
-            case E_ICE_AUTHOR_STATE_END_KEY_SELECTED:
-            {
-                const bool lbIsEndKey = (liState != E_ICE_AUTHOR_STATE_START_KEY_SELECTED);
-                ICEWidgetMenu* lpMenu = mpMenuIntervalMain;      // +0xF84
-                switch (liAction)
+                case E_ICE_AUTHOR_STATE_START_KEY_SELECTED:
+                case E_ICE_AUTHOR_STATE_END_KEY_SELECTED:
                 {
-                    case E_ICE_ACTION_SELECT:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        // Enter the orientation edit (14 from start-key, 15 from end-key).
-                        ICEAuthor::SetState(lbIsEndKey ? 15 : 14);
-                        // On the head channel, drop into the bubble cursor.
-                        if (miCurrentChannel) { lpQueue->Pop(); continue; }
-                        this->ToBubble();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_PREV_KEY:
+                    const s32 liWhichEnd = liState != E_ICE_AUTHOR_STATE_START_KEY_SELECTED;
+                    switch (lAction.ID())
                     {
-                        // Open the copy menu over the assembly menu's selected line.
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SELECT_COPY_MODE);
-                        ICEWidgetMenu* lpCopyMenu = mpMenuCommit;            // +0xF8C
-                        const s32 liLine = lpCopyMenu->miSelectedRow;
-                        // FLAG (copy-menu line table): the spine `dword..[51*channel]` is the
-                        // per-channel copy-line table; the selected line is clamped to the
-                        // menu row count. Modelled via the menu's selected row.
-                        if (liLine >= lpCopyMenu->miNumRows || liLine < 0) { lpQueue->Pop(); continue; }
-                        lpCopyMenu->miSelectedRow = liLine;
-                        lpQueue->Pop();
-                        continue;
+                        case E_ICE_ACTION_PREV_KEY:
+                            SetState(E_ICE_AUTHOR_STATE_SELECT_COPY_MODE);
+                            mpMenuCommit->SetSelectedItemIndex(gaICEElementChannels[miCurrentChannel].miNumKeyElements);
+                            break;
+                        case E_ICE_ACTION_NEXT_KEY:
+                            PasteKeyElements();
+                            break;
+                        case E_ICE_ACTION_SELECT:
+                            ResetJoyVelocities();
+                            SetState(liWhichEnd ? E_ICE_AUTHOR_STATE_EDIT_END_KEY : E_ICE_AUTHOR_STATE_EDIT_START_KEY);
+                            if (miCurrentChannel == 0)
+                                ToBubble();
+                            break;
+                        case E_ICE_ACTION_PASTE:
+                            ToggleKey();
+                            break;
+                        case E_ICE_ACTION_LEFT:
+                            // Letting go of the button that picked the key drops the selection.
+                            if (lAction.Data() == 0.0f && liState == E_ICE_AUTHOR_STATE_START_KEY_SELECTED)
+                            {
+                                ResetJoyVelocities();
+                                SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
+                            }
+                            break;
+                        case E_ICE_ACTION_RIGHT:
+                            if (lAction.Data() == 0.0f && liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)
+                            {
+                                ResetJoyVelocities();
+                                SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
+                            }
+                            break;
                     }
-                    case E_ICE_ACTION_NEXT_KEY:
-                        ICEAuthor::PasteKeyElements();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_LEFT:
-                        if (lfMagnitude != 0.0f || liState != E_ICE_AUTHOR_STATE_START_KEY_SELECTED)
-                        { lpQueue->Pop(); continue; }
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-                        continue;
-                    case E_ICE_ACTION_RIGHT:
-                        if (lfMagnitude != 0.0f || liState != E_ICE_AUTHOR_STATE_END_KEY_SELECTED)
-                        { lpQueue->Pop(); continue; }
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-                        continue;
-                    case E_ICE_ACTION_PASTE:
-                        ICEAuthor::ToggleKey();
-                        lpQueue->Pop();
-                        continue;
-                    default:
-                        lpQueue->Pop();
-                        continue;
+                    break;
                 }
-                (void)lpMenu;
-            }
 
-            // -----------------------------------------------------------------
-            // EDIT_START_KEY (14) / EDIT_END_KEY (15): the orientation edit.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_EDIT_START_KEY:
-            case E_ICE_AUTHOR_STATE_EDIT_END_KEY:
-            {
-                switch (liAction)
-                {
-                    case E_ICE_ACTION_SELECT:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-                        continue;
-                    case E_ICE_ACTION_BACK:
-                        miFlagOrient = (miFlagOrient == 0);   // +0x7251 toggle orientation edit
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_TOGGLE_UI:
-                        miFlagAux = (miFlagAux == 0);         // +0x7252 toggle aux flag
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_BUBBLE_ON:
-                        miFlagReset = 1;                      // +0x7253 reset request
-                        lpQueue->Pop();
-                        continue;
-                    default:
-                        lpQueue->Pop();
-                        continue;
-                }
-            }
-
-            // -----------------------------------------------------------------
-            // SELECT_COPY_MODE (16): the copy-elements menu.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_SELECT_COPY_MODE:
-            {
-                ICEWidgetMenu* lpMenu = mpMenuCommit;            // +0xF8C
-                switch (liAction)
-                {
-                    case E_ICE_ACTION_SELECT:
+                case E_ICE_AUTHOR_STATE_EDIT_START_KEY:
+                case E_ICE_AUTHOR_STATE_EDIT_END_KEY:
+                    switch (lAction.ID())
                     {
-                        const s32 liSelected = lpMenu->miSelectedRow;
-                        // FLAG (copy element-enable line table): the spine compares the
-                        // selected line against the per-channel copy line count
-                        // (`unk..[204*channel + 1]`); a line below the count toggles that
-                        // element's enable byte, otherwise it copies the checked elements.
-                        const ICEElementChannel& lrChannel = gaICEElementChannels[miCurrentChannel];
-                        if (liSelected < lrChannel.miNumKeyElements)
-                        {
-                            const s32 liElement = lrChannel.maiKeyElements[liSelected];
-                            mabElementEnabled[liElement] = (mabElementEnabled[liElement] == 0);
-                            lpQueue->Pop();
-                            continue;
-                        }
-                        ICEAuthor::CopyKeyElements();
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-                        continue;
+                        case E_ICE_ACTION_BACK:
+                            miFlagOrient = !miFlagOrient;
+                            break;
+                        case E_ICE_ACTION_BUBBLE_ON:
+                            miFlagReset = 1;
+                            break;
+                        case E_ICE_ACTION_TOGGLE_UI:
+                            miFlagAux = !miFlagAux;
+                            break;
+                        case E_ICE_ACTION_SELECT:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
+                            break;
                     }
-                    case E_ICE_ACTION_BACK:
-                        for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                            maChangeBuffer[li] = 0;
-                        miMenuTimer = 0;
-                        ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-                        continue;
-                    case E_ICE_ACTION_UP:
-                        lpMenu->MoveDown();
-                        lpQueue->Pop();
-                        continue;
-                    case E_ICE_ACTION_DOWN:
-                        lpMenu->MoveUp();
-                        lpQueue->Pop();
-                        continue;
-                    default:
-                        lpQueue->Pop();
-                        continue;
-                }
+                    break;
+
+                case E_ICE_AUTHOR_STATE_PLAYING_ANIMATION:
+                    switch (lAction.ID())
+                    {
+                        case E_ICE_ACTION_SCRUB:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
+                            break;
+                        case E_ICE_ACTION_TOGGLE_UI:
+                            miShowUi = !miShowUi;
+                            break;
+                    }
+                    break;
+
+                case E_ICE_AUTHOR_STATE_ASSEMBLY_MARK:
+                    switch (lAction.ID())
+                    {
+                        case E_ICE_ACTION_BACK:
+                            if ((mTimeBar.mfLoopStart >= 0.0f ? true : false) || (mTimeBar.mfLoopEnd >= 0.0f ? true : false))
+                            {
+                                mTimeBar.mfLoopStart = -0.1f;
+                                mTimeBar.mfLoopEnd = -0.1f;
+                            }
+                            else
+                            {
+                                ResetJoyVelocities();
+                                SetState(E_ICE_AUTHOR_STATE_EXIT_CONFIRM);
+                            }
+                            break;
+                        case E_ICE_ACTION_UP:
+                        {
+                            const f32 lfParameter = mEditTake.GetParameter();
+                            const s32 liFrame = (s32)(mEditTake.GetSubTakeLength() * lfParameter * 30.0f + 0.00050000002f /* 0x82029250 */);
+                            if ((mTimeBar.mfLoopStart >= 0.0f ? true : false) && (mTimeBar.mfLoopEnd >= 0.0f ? true : false))
+                            {
+                                // Both marks set: start over.
+                                mTimeBar.mfLoopStart = -0.1f;
+                                mTimeBar.mfLoopEnd = -0.1f;
+                                mfMarkIn = -1.0f;
+                                mfMarkOut = -1.0f;
+                                mTimeBar.SetMarkIn(lfParameter, liFrame);
+                            }
+                            else if (mTimeBar.mfLoopStart >= 0.0f ? true : false)
+                            {
+                                mTimeBar.SetMarkOut(lfParameter, liFrame);
+                                mfMarkIn = mTimeBar.mfLoopStart;
+                                mfMarkOut = mTimeBar.mfLoopEnd;
+                            }
+                            else
+                            {
+                                mTimeBar.SetMarkIn(lfParameter, liFrame);
+                            }
+                            break;
+                        }
+                        case E_ICE_ACTION_PASTE:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
+                            mTimeBar.mfLoopStart = -0.1f;
+                            mTimeBar.mfLoopEnd = -0.1f;
+                            break;
+                        case E_ICE_ACTION_TOGGLE_UI:
+                            miShowUi = !miShowUi;
+                            break;
+                        case E_ICE_ACTION_PREV_KEY:
+                            JumpToPreviousKey();
+                            break;
+                        case E_ICE_ACTION_NEXT_KEY:
+                            JumpToNextKey();
+                            break;
+                    }
+                    break;
+
+                case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT:
+                    switch (lAction.ID())
+                    {
+                        case E_ICE_ACTION_BACK:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_EXIT_CONFIRM);
+                            break;
+                        case E_ICE_ACTION_UP:
+                            if (IsMarked())
+                            {
+                                if (InsertTakeSegment(mfMarkIn, GetSubAssemRatio() * (mfMarkOut - mfMarkIn)))
+                                {
+                                    mfMarkIn = -1.0f;
+                                    mfMarkOut = -1.0f;
+                                }
+                            }
+                            break;
+                        case E_ICE_ACTION_DOWN:
+                            DeleteTakeSegment();
+                            break;
+                        case E_ICE_ACTION_PASTE:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_MARK);
+                            break;
+                        case E_ICE_ACTION_SCRUB:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING);
+                            break;
+                        case E_ICE_ACTION_LEFT:
+                            if (lAction.Data() > 0.0f)
+                            {
+                                ResetJoyVelocities();
+                                SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_START);
+                            }
+                            break;
+                        case E_ICE_ACTION_RIGHT:
+                            if (lAction.Data() > 0.0f)
+                            {
+                                ResetJoyVelocities();
+                                SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
+                            }
+                            break;
+                        case E_ICE_ACTION_TOGGLE_UI:
+                            miShowUi = !miShowUi;
+                            break;
+                        case E_ICE_ACTION_PREV_KEY:
+                            JumpToPreviousKey();
+                            break;
+                        case E_ICE_ACTION_NEXT_KEY:
+                            JumpToNextKey();
+                            break;
+                    }
+                    break;
+
+                case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_START:
+                case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END:
+                    if (lAction.ID() == E_ICE_ACTION_SELECT && lAction.Data() > 0.0f)
+                    {
+                        ResetJoyVelocities();
+                        SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
+                    }
+                    break;
+
+                case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING:
+                    switch (lAction.ID())
+                    {
+                        case E_ICE_ACTION_SCRUB:
+                            ResetJoyVelocities();
+                            SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
+                            break;
+                        case E_ICE_ACTION_TOGGLE_UI:
+                            miShowUi = !miShowUi;
+                            break;
+                    }
+                    break;
             }
 
-            // -----------------------------------------------------------------
-            // ASSEMBLY_EDIT_START (17) / ASSEMBLY_EDIT_END (18): shuttle-into-
-            // assembly states. Only a positive SELECT advances them to ASSEMBLY_EDIT.
-            // -----------------------------------------------------------------
-            case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_START:
-            case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END:
-            {
-                if (liAction != E_ICE_ACTION_SELECT || lfMagnitude <= 0.0f)
-                {
-                    lpQueue->Pop();
-                    continue;
-                }
-                for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                    maChangeBuffer[li] = 0;
-                miMenuTimer = 0;
-                ICEAuthor::SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
-                continue;
-            }
-
-            default:
-                lpQueue->Pop();
-                continue;
+            mpMenuA->Pop();
         }
     }
 }
@@ -872,357 +575,242 @@ void ICEController::JoyHandler()
 // ===========================================================================
 void ICEController::Update()
 {
-    if (miState <= 0)
+    if (!AreMenusActive())
         return;
 
-    // Drain queued input first.
     JoyHandler();
 
     const s32 liState = miState;
     switch (liState)
     {
-        // -----------------------------------------------------------------
-        // BROWSER (1): the menu auto-advance countdown.
-        // -----------------------------------------------------------------
+        case E_ICE_AUTHOR_STATE_PLAYING_ANIMATION:
+            if (!AdvanceAnimation(mpMenuB->GetTimestep()))
+            {
+                ResetJoyVelocities();
+                SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
+            }
+            break;
+
+        case E_ICE_AUTHOR_STATE_SCREENSHOT:
+            miShowUi = 1;
+            ResetJoyVelocities();
+            SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
+            break;
+
         case E_ICE_AUTHOR_STATE_BROWSER:
-        {
-            // The two held-direction samples (the spine reads this+29344 / this+29352
-            // == change-buffer float view indices 14 and 16).
-            const f32 lfDirA = JoyVelocity(14);   // this+29344
-            const f32 lfDirB = JoyVelocity(16);   // this+29352
-            if (lfDirA == 1.0f)
+            // A full push repeats at half speed, 15 frames later.
+            if (JoyVelocity(14) == 1.0f)
             {
-                this->SetJoyVelocities(14, 0.5f);
+                SetJoyVelocities(14, 0.5f);
                 miMenuTimer = 15;
             }
-            else if (lfDirB == 1.0f)
+            else if (JoyVelocity(16) == 1.0f)
             {
-                this->SetJoyVelocities(16, 0.5f);
+                SetJoyVelocities(16, 0.5f);
                 miMenuTimer = 15;
             }
-            else if (lfDirA == 0.1f || lfDirB == 0.1f)
+            else if (JoyVelocity(14) == 0.1f || JoyVelocity(16) == 0.1f)
             {
                 if (miMenuTimer > 0)
-                    miMenuTimer = miMenuTimer - 1;
+                    --miMenuTimer;
             }
             break;
-        }
 
-        // -----------------------------------------------------------------
-        // PLAYING_ANIMATION (5): advance the take; finish -> scrubber.
-        // -----------------------------------------------------------------
-        case E_ICE_AUTHOR_STATE_PLAYING_ANIMATION:
-        {
-            const f32 lfTimestep = mpMenuB->GetTimestep();   // *(this+0xF70) per-frame timestep
-            if (!ICEAuthor::AdvanceAnimation(lfTimestep))
-            {
-                for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                    maChangeBuffer[li] = 0;
-                miMenuTimer = 0;
-                ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-            }
-            break;
-        }
-
-        // -----------------------------------------------------------------
-        // SCREENSHOT (6): freeze UI, return to scrubber.
-        // -----------------------------------------------------------------
-        case E_ICE_AUTHOR_STATE_SCREENSHOT:
-        {
-            miShowUi = 1;
-            for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                maChangeBuffer[li] = 0;
-            miMenuTimer = 0;
-            ICEAuthor::SetState(E_ICE_AUTHOR_STATE_SCRUBBER);
-            break;
-        }
-
-        // -----------------------------------------------------------------
-        // SCRUBBER (7) / ASSEMBLY_MARK (8) / ASSEMBLY_EDIT (9): the zoom-cursor +
-        // bar-flip pass. The bar-fade decays toward 20.0 (clamped at the floor 1.0),
-        // and the channel-flip runs for 7/8 (state 9 only runs the cursor pass).
-        // -----------------------------------------------------------------
         case E_ICE_AUTHOR_STATE_SCRUBBER:
-        case E_ICE_AUTHOR_STATE_ASSEMBLY_MARK:
-        case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT:
-        {
-            this->SetZoomRange();
-            this->MoveCursor();
-
-            // Bar fade: decay by (zoomVelDelta * timestep * 3) toward [1.0, 20.0].
-            const f32 lfDelta = (JoyVelocity(35) - JoyVelocity(36)) * (mpMenuB->GetTimestep()) * 3.0f;
-            f32 lfFade = mfBarFade - lfDelta;             // 1.0 - (delta + fade) form
-            if (lfFade < 1.0f)  lfFade = 1.0f;
-            if (lfFade > 20.0f) lfFade = 20.0f;
-            mfBarFade = lfFade;
-
-            if (liState == E_ICE_AUTHOR_STATE_SCRUBBER)
-                this->BarFlipping(true);
-            else if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK)
-                this->BarFlipping(false);
-            // state 9 runs only the cursor pass above.
+            SetZoomRange();
+            MoveCursor();
+            mfBarFade = ICEMath::Clamp(mfBarFade + (JoyVelocity(30) - JoyVelocity(29)) * mpMenuB->GetTimestep() * 3.0f, 1.0f, 20.0f);
+            BarFlipping(true);
             break;
-        }
 
-        // -----------------------------------------------------------------
-        // ASSEMBLY_EDIT_PLAYING (10): advance the assembly anim; finish -> assembly edit.
-        // -----------------------------------------------------------------
-        case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING:
-        {
-            const f32 lfTimestep = mpMenuB->GetTimestep();
-            if (!ICEAuthor::AdvanceAssemblyAnimation(lfTimestep))
-            {
-                for (s32 li = 0; li < KI_ICE_NUM_CHANGE_ELEMENTS; ++li)
-                    maChangeBuffer[li] = 0;
-                miMenuTimer = 0;
-                ICEAuthor::SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
-            }
-            break;
-        }
-
-        // -----------------------------------------------------------------
-        // START_KEY_SELECTED (12) / END_KEY_SELECTED (13): shuttle the parameter, then
-        // seed every interval element that the channel's element-description list names
-        // with a fresh value-change from its joystick velocity.
-        // -----------------------------------------------------------------
         case E_ICE_AUTHOR_STATE_START_KEY_SELECTED:
         case E_ICE_AUTHOR_STATE_END_KEY_SELECTED:
         {
-            const f32 lfShuttle = ICEAuthor::GetShuttleSpeed();
-            const f32 lfTimestep = mpMenuB->GetTimestep();
-            mfCursorRatio = lfShuttle;   // this+29272 (cursor-display shuttle read-out)
+            const f32 lfShuttleSpeed = GetShuttleSpeed();
+            mfCursorRatio = lfShuttleSpeed;
+            const f32 lfMove = (JoyVelocity(34) - JoyVelocity(33)) * mpMenuB->GetTimestep() * lfShuttleSpeed;
+            const bool lbSnap = JoyVelocity(18) > 0.1f ? true : false;
+            MoveParameter(lfMove, lbSnap);
 
-            // Move the take parameter by the horizontal velocity * timestep * shuttle.
-            // The engage gate is set when the engage axis exceeds the engage threshold.
-            const f32 lfMove = (JoyVelocity(34) - JoyVelocity(33)) * lfTimestep * lfShuttle; // 29424-29420
-            const bool lbApply = JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD;            // 29360
-            ICEAuthor::MoveParameter(lfMove, lbApply);
+            f32 lfStart, lfEnd;
+            GetIntervalBracket(mEditTake.GetCurrentInterval(miCurrentChannel), &lfStart, &lfEnd);
+            mEditTake.SetParameter(IsEndKeyState(-1) ? lfEnd : lfStart, false, false);
+            AdjustZoomRange();
 
-            // Snap the interval bracket: pick the start or end edge by the end-key state.
-            f32 lfBracketStart, lfBracketEnd;
-            const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-            ICEAuthor::GetIntervalBracket(lu16Interval, &lfBracketStart, &lfBracketEnd);
-
-            const bool lbEndKeyState = ICEAuthor::IsEndKeyState(-1);
-
-            const f32 lfSnap = lbEndKeyState ? lfBracketEnd : lfBracketStart;
-
-            // Re-space the channel at the snapped boundary.
-            // FLAG (interval-spacing thunk): the spine's `this+40` interval-spacing thunk
-            // is the ICETake interval re-spacing helper; reconstructed as the modelled
-            // ICETake MoveParameter at the snapped boundary.
-            mEditTake.MoveParameter(miCurrentChannel, lu16Interval, 0, lfSnap);
-            ICEAuthor::AdjustZoomRange();
-
-            // Seed each named interval element with its per-axis value change (skip ids
-            // already seeded this pass).
-            // FLAG (channel element-description list): the spine walks the per-channel
-            // element-description list (`unk..+204*channel`, count at +1, ids at `+8`) and
-            // its per-element velocity index / gain (`dword..[22*element]` / `flt..`). That
-            // list is the file-local element-description table in the edit-ops TU. The walk
-            // is summarised here as the value-change push for the current channel's named
-            // elements; the table lookups are FLAGged.
-            const f32 lfZoomDelta = JoyVelocity(35) - JoyVelocity(36);   // 29408-29404
-            const f32 lfStep = mpMenuB->GetTimestep();
-            (void)lfZoomDelta;
-            (void)lfStep;
+            // Scale the tangents of the channel's key elements, each tangent element once (elements can share one).
+            const ICEElementChannel& lrChannel = gaICEElementChannels[miCurrentChannel];
+            s32 laiDone[KI_ICE_AUTHOR_ELEMENTS];
+            s32 liNumDone = 1;
+            laiDone[0] = -1;
+            const s32 liNumKeyElements = lrChannel.miNumKeyElements;
+            for (s32 li = 0; li < liNumKeyElements; ++li)
+            {
+                const s32 liTangent = ICEElementDescriptions[lrChannel.maiKeyElements[li]].miTangentScale;
+                bool lbDone = false;
+                for (s32 liDone = 0; liDone < liNumDone; ++liDone)
+                {
+                    if (liTangent == laiDone[liDone])
+                    {
+                        lbDone = true;
+                        break;
+                    }
+                }
+                if (!lbDone)
+                {
+                    laiDone[liNumDone] = liTangent;
+                    ++liNumDone;
+                    SetKeyElementValueChange(liTangent, (JoyVelocity(30) - JoyVelocity(29)) *
+                                                            ICEElementDescriptions[liTangent].mfIncDecSpeed *
+                                                            mpMenuB->GetTimestep());
+                }
+            }
             break;
         }
 
-        // -----------------------------------------------------------------
-        // EDIT_START_KEY (14) / EDIT_END_KEY (15): the orientation / look edit.
-        // -----------------------------------------------------------------
         case E_ICE_AUTHOR_STATE_EDIT_START_KEY:
         case E_ICE_AUTHOR_STATE_EDIT_END_KEY:
         {
-            this->ChangeKeyElementValues();
-            if (miCurrentChannel)
+            ChangeKeyElementValues();
+            if (miCurrentChannel != 0)
                 break;
 
-            const s32 liLookA = mEditTake.GetValueInt(31);
-            const s32 liLookB = mEditTake.GetValueInt(30);
-            if (liLookB == liLookA && miFlagOrient)
+            // The bubble's radius when the eye and the look-at share a space, the eye's height otherwise.
+            if (miFlagOrient && (u32)mEditTake.GetValueInt(31) == (u32)mEditTake.GetValueInt(30))
             {
-                // Orientation-bubble edit: integrate the bubble radius from the vertical
-                // velocity, clamped to [0.5, 1000.0] (the spine min/max clamp).
-                const f32 lfRadDelta = (JoyVelocity(33) - JoyVelocity(36)) * (mpMenuB->GetTimestep()) * 20.0f; // 29376-29384
-                f32 lfRadius = mfBubbleRadius - lfRadDelta;
-                if (lfRadius < 0.5f)    lfRadius = 0.5f;
-                if (lfRadius > 1000.0f) lfRadius = 1000.0f;
-                mfBubbleRadius = lfRadius;
-            }
-            else if (miFlagOrient)
-            {
-                // Non-matched look spaces: a plain pitch value-change.
-                ICEAuthor::SetKeyElementValueChange(
-                    1, 0, ((JoyVelocity(36) - JoyVelocity(35)) * (mpMenuB->GetTimestep())) * 5.0f);  // 29384-29376
-            }
-
-            const s32 liLook = mEditTake.GetValueInt(31);
-            const s32 liEye  = mEditTake.GetValueInt(30);
-
-            if (liLook == liEye)
-            {
-                // -------------------------------------------------------------
-                // Orientation-matrix block (reconstructed). Build a look-direction
-                // delta from the two bubble angles + the joystick yaw/pitch/zoom
-                // velocities, run it through the take's world-orientation matrix, and
-                // push the resulting per-element value changes.
-                // FLAG (orientation SIMD block): the spine builds two angle deltas via
-                // ICEMath::Angles::DegToAng + SinCos, integrates the bubble yaw/pitch
-                // (clamped to +/-85 degrees), fetches the world-orientation matrix from
-                // the camera-space handler, then applies the matrix to the velocity
-                // vector. The per-lane multiply-accumulate transform is summarised as the
-                // named-member math below; the exact lane shuffles are not transcribed.
-                // -------------------------------------------------------------
-                const f32 lfTimestep = mpMenuB->GetTimestep();
-
-                // Two 90-degree reference angles -> sin/cos scale factors for the yaw and
-                // pitch velocity contributions.
-                const Angle lAng90A = ICEMath::Angles::DegToAng(90.0f);
-                const Angle lAng90B = ICEMath::Angles::DegToAng(90.0f);
-                const f32 lfScaleYaw = lAng90A.ConvertToFloatRad();
-                const f32 lfScalePitch = lAng90B.ConvertToFloatRad();
-
-                // Yaw / pitch velocity deltas (the spine's 29420-29424 / 29432-29428).
-                f32 lfYawDelta = -(((JoyVelocity(33) - JoyVelocity(34)) * lfScaleYaw) * lfTimestep);
-                const f32 lfPitchDelta = -(((JoyVelocity(36) - JoyVelocity(35)) * lfScalePitch) * lfScaleYaw);
-                if (miFlagOrient == 0)
-                    lfYawDelta = lfYawDelta * -1.0f;
-
-                // Integrate the bubble yaw, then clamp the bubble pitch into +/-85 deg.
-                const f32 lfZoomU = (((JoyVelocity(31) - JoyVelocity(32)) * lfTimestep) * -20.0f); // 29404-29408
-                const f32 lfZoomV = (((JoyVelocity(33) - JoyVelocity(31)) * lfTimestep) *  20.0f); // 29416-29412
-                mi16BubbleYaw = static_cast<s16>(mi16BubbleYaw + static_cast<s16>(lfYawDelta));
-
-                const Angle lAngLo = ICEMath::Angles::DegToAng(-85.0f);
-                const Angle lAngHi = ICEMath::Angles::DegToAng(85.0f);
-                f32 lfPitch = static_cast<f32>(mi16BubblePitch) + lfPitchDelta;
-                if (lfPitch > static_cast<f32>(static_cast<u16>(lAngHi))) lfPitch = static_cast<f32>(static_cast<u16>(lAngHi));
-                if (lfPitch < static_cast<f32>(static_cast<u16>(lAngLo))) lfPitch = static_cast<f32>(static_cast<u16>(lAngLo));
-                mi16BubblePitch = static_cast<s16>(lfPitch);
-
-                // Sin/cos of the integrated bubble yaw -> rotate the (zoomU, zoomV) plane.
-                f32 lfSin, lfCos;
-                ICEMath::SinCos(&lfSin, &lfCos, Angle(static_cast<u16>(mi16BubbleYaw)));
-                f32 laPlane[3];
-                laPlane[0] = (lfCos * lfZoomU) - (lfSin * lfZoomV);
-                laPlane[1] = -((lfCos * lfZoomV) - -(lfSin * lfZoomU));
-                laPlane[2] = 0.0f;
-
-                // Fetch the world-orientation matrix for the eye/look spaces, then apply
-                // it to the planar delta. mpCameraSpaceHandler is the author base's
-                // camera-space handler (spine *(this+8)).
-                // FLAG (camera-space handler access): the spine reads the author-base
-                // camera-space handler pointer (this+8); reached here through the author
-                // base, whose mpCameraSpaceHandler member owns it.
-                const s32 liEyeSpace  = miFlagOrient ? mEditTake.GetValueInt(31) : mEditTake.GetValueInt(30);
-                const s32 liLookSpace = miFlagOrient ? mEditTake.GetValueInt(33) : mEditTake.GetValueInt(32);
-                Matrix4 lOrient;
-                ICEMath::Identity(&lOrient);
-                ICEAuthor::GetWorldTransformationMatrix(
-                    &lOrient, static_cast<u8>(liEyeSpace));
-                (void)liLookSpace;
-
-                // Push the rotated planar delta as the key-element value changes (the
-                // start/end element triple is 0..2 vs 3..5 by the orientation flag).
-                const f32 lfV = laPlane[1];
-                s32 liBaseElement;
-                if (miFlagOrient)
-                {
-                    ICEAuthor::SetKeyElementValueChange(5, 0, lfV);
-                    liBaseElement = 3;
-                }
-                else
-                {
-                    ICEAuthor::SetKeyElementValueChange(2, 0, lfV);
-                    liBaseElement = 0;
-                }
-                ICEAuthor::SetKeyElementValueChange(liBaseElement, 0, laPlane[0]);
-                this->FromBubble();
+                mfBubbleRadius = ICEMath::Clamp(
+                    mfBubbleRadius + (JoyVelocity(22) - JoyVelocity(24)) * mpMenuB->GetTimestep() * 20.0f, 0.5f, 1000.0f);
             }
             else
             {
-                // Look spaces differ: drive the three orientation elements straight from
-                // the joystick velocities (no bubble transform).
-                const f32 lfTimestep = mpMenuB->GetTimestep();
-                ICEAuthor::SetKeyElementValueChange(
-                    0, 0, ((JoyVelocity(31) - JoyVelocity(32)) * lfTimestep) * -20.0f);   // 29404-29408
-                ICEAuthor::SetKeyElementValueChange(
-                    2, 0, ((JoyVelocity(32) - JoyVelocity(31)) * lfTimestep) *  20.0f);   // 29416-29412
-                ICEAuthor::SetKeyElementValueChange(
-                    3, 0, ((JoyVelocity(33) - JoyVelocity(34)) * lfTimestep) * -20.0f);   // 29420-29424
-                ICEAuthor::SetKeyElementValueChange(
-                    5, 0, ((JoyVelocity(36) - JoyVelocity(35)) * lfTimestep) * -20.0f);   // 29432-29428
+                SetKeyElementValueChange(1, (JoyVelocity(24) - JoyVelocity(22)) * mpMenuB->GetTimestep() * 5.0f);
             }
 
-            // One-shot reset request: zero the orientation elements and re-enter the bubble.
-            if (miFlagReset)
+            if ((u32)mEditTake.GetValueInt(31) != (u32)mEditTake.GetValueInt(30))
             {
-                if (!mEditTake.GetValueInt(31))
+                const f32 lfTimeStep   = mpMenuB->GetTimestep();
+                const f32 lfForwardInc = JoyVelocity(32);
+                const f32 lfForwardDec = JoyVelocity(31);
+                const f32 lfTurnInc    = JoyVelocity(33);
+                const f32 lfTurnDec    = JoyVelocity(34);
+                const f32 lfPitchInc   = JoyVelocity(36);
+                const f32 lfPitchDec   = JoyVelocity(35);
+                SetKeyElementValueChange(0, (JoyVelocity(29) - JoyVelocity(30)) * lfTimeStep * -20.0f);
+                SetKeyElementValueChange(2, (lfForwardInc - lfForwardDec) * lfTimeStep * 20.0f);
+                SetKeyElementValueChange(3, (lfTurnInc - lfTurnDec) * lfTimeStep * -20.0f);
+                SetKeyElementValueChange(5, (lfPitchInc - lfPitchDec) * lfTimeStep * -20.0f);
+            }
+            else
+            {
+                // Turn the bubble and move it over the ground, along the eye's or the look-at's axes.
+                const f32 lfTurnInc  = JoyVelocity(33);
+                const f32 lfTurnDec  = JoyVelocity(34);
+                const f32 lfPitchInc = JoyVelocity(36);
+                const f32 lfPitchDec = JoyVelocity(35);
+                f32 lfYaw = -((lfTurnInc - lfTurnDec) * (f32)(u16)ICEMath::Angles::DegToAng(90.0f) *
+                              mpMenuB->GetTimestep());
+                const f32 lfPitch = -((lfPitchInc - lfPitchDec) *
+                                      (f32)(u16)ICEMath::Angles::DegToAng(90.0f) * mpMenuB->GetTimestep());
+                if (!miFlagOrient)
+                    lfYaw *= -1.0f;
+
+                const f32 lfTimeStep = mpMenuB->GetTimestep();
+                const f32 lfRight    = (JoyVelocity(29) - JoyVelocity(30)) * lfTimeStep * -20.0f;
+                const f32 lfForward  = (JoyVelocity(32) - JoyVelocity(31)) * lfTimeStep * 20.0f;
+
+                mi16BubbleYaw = (s16)(u16)(mi16BubbleYaw + lfYaw);
+                const s16 li16Lowest  = (s16)(u16)ICEMath::Angles::DegToAng(-85.0f);
+                const s16 li16Highest = (s16)(u16)ICEMath::Angles::DegToAng(85.0f);
+                mi16BubblePitch = (s16)(u16)ICEMath::Clamp(mi16BubblePitch + lfPitch, (f32)li16Lowest, (f32)li16Highest);
+
+                f32 lfSin, lfCos;
+                ICEMath::SinCos(&lfSin, &lfCos, Angle((u16)mi16BubbleYaw));
+                Vector3 lMove(lfCos * lfRight - lfSin * lfForward, 0.0f, -(lfCos * lfForward - -(lfSin * lfRight)));
+
+                const s32 liSpace  = mEditTake.GetValueInt(!miFlagOrient ? 30 : 31);
+                const s32 liAvatar = mEditTake.GetValueInt(!miFlagOrient ? 32 : 33);
+                Matrix4 lOrient;
+                ICEMath::Identity(&lOrient);
+                mpCameraSpaceHandler->GetWorldOrientationMatrix(&lOrient, (u8)liSpace, (u8)liAvatar);
+                lMove = rw::math::vpu::TransformVector(
+                    lMove, Matrix44Affine(lOrient.maRows[0].mV, lOrient.maRows[1].mV, lOrient.maRows[2].mV, lOrient.maRows[3].mV));
+
+                if (!miFlagOrient)
                 {
-                    ICEAuthor::SetKeyElementValue(3, 0.0f);
-                    ICEAuthor::SetKeyElementValue(4, 0.0f);
-                    ICEAuthor::SetKeyElementValue(5, 0.0f);
-                    miFlagReset = 0;
-                    this->ToBubble();
+                    SetKeyElementValueChange(2, lMove.mV.z);
+                    SetKeyElementValueChange(0, lMove.mV.x);
                 }
+                else
+                {
+                    SetKeyElementValueChange(5, lMove.mV.z);
+                    SetKeyElementValueChange(3, lMove.mV.x);
+                }
+                FromBubble();
+            }
+
+            // Bring the look-at back to the centre of the space.
+            if (miFlagReset && (u32)mEditTake.GetValueInt(31) == 0)
+            {
+                SetKeyElementValue(3, 0.0f);
+                SetKeyElementValue(4, 0.0f);
+                SetKeyElementValue(5, 0.0f);
+                miFlagReset = 0;
+                ToBubble();
             }
             break;
         }
 
-        // -----------------------------------------------------------------
-        // ASSEMBLY_EDIT_START (17) / ASSEMBLY_EDIT_END (18): shuttle the assembly
-        // parameter; on the end state at the last interval also grow the assembly length.
-        // -----------------------------------------------------------------
+        case E_ICE_AUTHOR_STATE_ASSEMBLY_MARK:
+            SetZoomRange();
+            MoveCursor();
+            mfBarFade = ICEMath::Clamp(mfBarFade + (JoyVelocity(30) - JoyVelocity(29)) * mpMenuB->GetTimestep() * 3.0f, 1.0f, 20.0f);
+            BarFlipping(false);
+            break;
+
+        case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT:
+            SetZoomRange();
+            MoveCursor();
+            mfBarFade = ICEMath::Clamp(mfBarFade + (JoyVelocity(30) - JoyVelocity(29)) * mpMenuB->GetTimestep() * 3.0f, 1.0f, 20.0f);
+            break;
+
+        case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_PLAYING:
+            if (!AdvanceAssemblyAnimation(mpMenuB->GetTimestep()))
+            {
+                ResetJoyVelocities();
+                SetState(E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT);
+            }
+            break;
+
         case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_START:
         case E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END:
         {
-            const f32 lfShuttle = ICEAuthor::GetShuttleSpeed();
-            const f32 lfTimestep = mpMenuB->GetTimestep();
-            mfCursorRatio = lfShuttle;   // this+29272 (cursor-display shuttle read-out)
+            const f32 lfShuttleSpeed = GetShuttleSpeed();
+            mfCursorRatio = lfShuttleSpeed;
+            const f32 lfMove = (JoyVelocity(34) - JoyVelocity(33)) * mpMenuB->GetTimestep() * lfShuttleSpeed;
+            const bool lbSnap = JoyVelocity(18) > 0.1f ? true : false;
+            MoveParameter(lfMove, lbSnap);
 
-            const f32 lfMove = ((JoyVelocity(34) - JoyVelocity(33)) * lfTimestep) * lfShuttle; // 29424-29420
-            const bool lbApply = JoyVelocity(18) > KF_ICE_PARAM_ENGAGE_THRESHOLD;              // 29360
-            ICEAuthor::MoveParameter(lfMove, lbApply);
-
-            // On the end state at the final interval, grow the assembly take length.
-            // FLAG (assembly end-of-take test): the spine compares two channel-key
-            // indices (this+416 == this+414 - 1); reconstructed as the end-key state test.
-            if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END
-                && ICEAuthor::IsEndKeyState(miPrevState))
+            // The end of the last interval is the end of the assembly.
+            if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END &&
+                mEditTake.GetCurrentInterval(10) == mEditTake.GetNumIntervals(10) - 1)
             {
-                ICEAuthor::ChangeAssemTakeLength(lfMove);
+                ChangeAssemTakeLength(lfMove);
             }
 
-            f32 lfBracketStart, lfBracketEnd;
-            const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-            ICEAuthor::GetIntervalBracket(lu16Interval, &lfBracketStart, &lfBracketEnd);
-
-            const bool lbEndKeyState = ICEAuthor::IsEndKeyState(-1);
-
-            const f32 lfSnap = lbEndKeyState ? lfBracketEnd : lfBracketStart;
-            mEditTake.MoveParameter(miCurrentChannel, lu16Interval, 0, lfSnap);
-            ICEAuthor::AdjustZoomRange();
+            f32 lfStart, lfEnd;
+            GetIntervalBracket(mEditTake.GetCurrentInterval(miCurrentChannel), &lfStart, &lfEnd);
+            mEditTake.SetParameter(IsEndKeyState(-1) ? lfEnd : lfStart, false, false);
+            AdjustZoomRange();
             break;
         }
-
-        default:
-            break;
     }
 
-    // Re-snap interval spacing for the key/interval-edit states (11..15).
     if (liState == E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS
         || liState == E_ICE_AUTHOR_STATE_START_KEY_SELECTED
         || liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED
         || liState == E_ICE_AUTHOR_STATE_EDIT_START_KEY
         || liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)
     {
-        // FLAG (interval-spacing thunk): the spine's `this+40` spacing thunk with the
-        // current take parameter (the "snap to current" pass, flag arg 1) is the ICETake
-        // interval re-spacing helper; reconstructed as the modelled ICETake op.
-        const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-        mEditTake.MoveParameter(miCurrentChannel, lu16Interval, 1, mEditTake.GetParameter());
+        mEditTake.SetParameter(mEditTake.GetParameter(), true, false);
     }
 }
 

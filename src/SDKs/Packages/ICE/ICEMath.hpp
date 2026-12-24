@@ -50,6 +50,20 @@ namespace ICE
     struct CGS_ALIGN(16) Matrix4
     {
         Vector4 maRows[4];
+
+        // DWARF: ICECameraMover::Construct calls SetIdentity on its matrix. ARTIST builds the rows from four Vector3
+        // temporaries there (0x8252B88C..0x8252B920), as in ICEMath::Identity.
+        __forceinline void SetIdentity()   // always_inline in the SDK, as rw::math::vpu::Matrix44Affine's
+        {
+            const Vector3 lRow0(1.0f, 0.0f, 0.0f);
+            const Vector3 lRow1(0.0f, 1.0f, 0.0f);
+            const Vector3 lRow2(0.0f, 0.0f, 1.0f);
+            const Vector3 lRow3(0.0f, 0.0f, 0.0f);
+            maRows[0].mV = lRow0.mV;
+            maRows[1].mV = lRow1.mV;
+            maRows[2].mV = lRow2.mV;
+            maRows[3].mV = lRow3.mV;
+        }
     };
 
     // VecFloat: a scalar broadcast through a SIMD float register (DWARF ICEMath.hpp:101 names
@@ -119,6 +133,30 @@ namespace ICEMath
 {
     // === Scalar conversion / rounding =======================================
 
+    // Signed-int to float and back (DWARF ICEMath.hpp:154 / :143). Plain numeric casts -> inline.
+    inline f32 IntToFloat(s32 liValue)
+    {
+        return (f32)liValue;
+    }
+    inline s32 FloatToInt(f32 lfValue)
+    {
+        return (s32)lfValue;
+    }
+
+    // DWARF ICEMath.hpp:270 / :271 (Floor's local t): toward zero, and the true floor on top of it. PS3 attributes the
+    // `trunc > a -> - 1.0f` step of every rounding to :271; ARTIST has it inside Round (0x8252AAD0..0x8252AB04).
+    inline f32 Truncate(f32 a)
+    {
+        return IntToFloat(FloatToInt(a));
+    }
+    inline f32 Floor(f32 a)
+    {
+        f32 t = Truncate(a);
+        if (t > a)
+            t -= 1.0f;
+        return t;
+    }
+
     // Round-to-nearest: truncate toward zero, bias down for an already-larger result (a true floor), then +1 when the
     // fractional part is >= 0.5. Keystone call site: ICEElementDescription::Prepare (0x8252F120, the only caller).
     // Header-defined: DWARF lists Round's local `floor` under ICEMath.hpp:273 (_compile/BrnICEUnity.cpp:1418), i.e. the
@@ -127,42 +165,21 @@ namespace ICEMath
     // ARTIST's Prepare keeps lfSlotsTotal in the saved f31 across the call (0x8252F114).
     inline f32 Round(f32 a)
     {
-        f32 floor = (f32)(s32)a;   // truncate toward zero (fctiwz / fcfid / frsp, 0x8252AAD4..0x8252AAF8)
-        if (floor > a)
-        {
-            floor -= 1.0f;         // convert truncation into a true floor
-        }
+        f32 floor = Floor(a);
         if ((a - floor) < 0.5f)
             return floor;
         return floor + 1.0f;
     }
 
-    // Truncate toward zero / floor / round-to-int. DECLARATION-ONLY (TU bodies).
-    f32 Truncate(f32 lfValue);
-    f32 Floor(f32 lfValue);
+
     // ICEMath.hpp:274 (DWARF: parameter f, locals frac / ret; _compile/BrnICEUnity.cpp:1449). ARTIST
     // holds no out-of-line copy: the rounding sits inside every caller (ICETake::GetValueInt's two
     // overloads 0x8252C120 / 0x8252F8F0, ICEElementDescription::Prepare, ...), so it is header-inline.
     inline s32 RoundFloatToInt(f32 f)
     {
-        s32 ret = (s32)f;
-        f32 frac = (f32)ret;
-        if (frac > f)
-            frac -= 1.0f;
-        frac = f - frac;
-        if (frac >= 0.5f)
-            return ret + 1;
-        return ret;
-    }
-
-    // Signed-int to float. Plain numeric cast -> inline (keystone-era, kept).
-    inline f32 IntToFloat(s32 liValue)
-    {
-        return (f32)liValue;
-    }
-    inline s32 FloatToInt(f32 lfValue)
-    {
-        return (s32)lfValue;
+        f32 frac = f - Floor(f);
+        s32 ret = FloatToInt(f);
+        return (frac < 0.5f) ? ret : ret + 1;
     }
     inline u32 FloatToUInt(f32 lfValue)
     {
@@ -199,8 +216,18 @@ namespace ICEMath
     f32 Max(f32 lfA, f32 lfB);
     f32 Min(f32 lfA, f32 lfB);
 
-    // Integer signed modulo. DECLARATION-ONLY.
-    s32 SignedMod(s32 liA, s32 liB);
+    // liA modulo liB in [0, liB), 0 for an empty range. ARTIST expands it in ICEController::JoyHandler (the interval menu's
+    // discreet elements, 0x8253E9D8..0x8253EA10).
+    inline s32 SignedMod(s32 liA, s32 liB)
+    {
+        if (liB > 0)
+        {
+            while (liA < 0)
+                liA = liB + liA;
+            return liA % liB;
+        }
+        return 0;
+    }
 
     // === Trig over the fixed-point ICE::Angle ===============================
     // Sin @0x8252AA50 / Cos: angle -> revolutions (*1/65536) -> radians (*2*pi),
@@ -228,13 +255,18 @@ namespace ICEMath
 
     // === Vector3 helpers (DECLARATION-ONLY; surfaced from the DWARF) =========
     void  Copy(Vector3* lpDst, const Vector3* lpSrc);
-    void  Normalize(Vector3* lpDst, const Vector3* lpSrc);
-    f32   Dot(const Vector3* lpA, const Vector3* lpB);
+    // DWARF ICEMath.hpp:287, :297, :304, :313, :319: header inlines over rwmath's Vector3 operations; ARTIST expands them in
+    // ICECameraMover::UpdateForwardVector (0x82533C60..0x82533D58) and keeps no copy.
+    inline void Normalize(Vector3* lpDst, const Vector3* lpSrc) { *lpDst = rw::math::vpu::Normalize(*lpSrc); }
+    inline f32  Dot(const Vector3* lpA, const Vector3* lpB) { return rw::math::vpu::Dot(*lpA, *lpB); }
     void  Cross(Vector3* lpDst, const Vector3* lpA, const Vector3* lpB);
-    void  Add(Vector3* lpDst, const Vector3* lpA, const Vector3* lpB);
+    inline void Add(Vector3* lpDst, const Vector3* lpA, const Vector3* lpB) { *lpDst = *lpA + *lpB; }
     void  Sub(Vector3* lpDst, const Vector3* lpA, const Vector3* lpB);
-    void  Scale(Vector3* lpDst, const Vector3* lpSrc, f32 lfScale);
-    void  ScaleAdd(Vector3* lpDst, const Vector3* lpA, const Vector3* lpB, f32 lfScale);
+    inline void Scale(Vector3* lpDst, const Vector3* lpSrc, f32 lfScale) { *lpDst = rw::math::vpu::Mult(*lpSrc, lfScale); }
+    inline void ScaleAdd(Vector3* lpDst, const Vector3* lpA, const Vector3* lpB, f32 lfScale)
+    {
+        *lpDst = *lpA + rw::math::vpu::Mult(*lpB, lfScale);
+    }
     f32   Length(const Vector3* lpVec);
     f32   DistBetween(const Vector3* lpA, const Vector3* lpB);
     // ICEMath.hpp:281: ARTIST calls rw::core::stdc::MemCompare itself (ICETakeData::operator== inlined in
