@@ -144,22 +144,46 @@ namespace CgsNetwork
     static const s32 KI_VOIP_CONTROL_PORT             = 0x706F7274;
     static const s32 KI_VOIP_CONTROL_VOLUME           = 0x706C766C;
 
+    // ---- Construct / Destruct (DWARF :71, :94) ----------------------------------
+    // Inline on the console (the network manager's Construct and Destruct carry the
+    // copies). Construct latches the owner, clears the service pointers and the controller
+    // port, sets the volume to 100 percent, then resets the talkers.
+    void VoIPManager::Construct(NetworkManager* lpNetworkManager)
+    {
+        mpNetworkManager              = lpNetworkManager;
+        miControllerPort              = 0;
+        mpTimeManager                 = 0;
+        mpPlayerManager               = 0;
+        miVoipVolumePercent           = 100;
+        mbGameIsHandlingHeadsetStatus = false;
+        ClearData();
+    }
+
+    void VoIPManager::Destruct()
+    {
+        mbGameIsHandlingHeadsetStatus = false;
+        ClearData();
+    }
+
     // ---- ClearData --------------------------------------------------------------
     // No voice ref, no local headset state, unprepared, and every talker slot free
     // with both headset messages reset. The blocked flag is left alone.
     void VoIPManager::ClearData()
     {
-        meVoIPOutput            = E_NETWORK_HEADSET_OUTPUT_MODE_COUNT;
         mpVoiceRef              = 0;
         mbIsVoiceAllowed        = false;
         mbLocalPlayerHasHeadset = false;
         mbIsLocalPlayerInGame   = false;
         mbIsChatRestricted      = false;
+        meVoIPOutput            = E_NETWORK_HEADSET_OUTPUT_MODE_COUNT;
         mu8HeadsetStatus        = E_NETWORK_HEADSET_PLAYER_STATUS_NONE;
         meStatus                = E_VOIP_MANAGER_STATUS_UNPREPARED;
 
-        for (s32 liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
+        s32 liIndex;   // DWARF CgsVoIPManagerDirtySock.cpp:113
+        for (liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
         {
+            // Indexed through maRegisteredTalkers this loop is ARTIST's 140 bytes, but NetworkManager::Construct
+            // (0x8289B340) then keeps a zero in r4 across the call where ARTIST uses r30: open question.
             VoIPClient& lClient = maRegisteredTalkers[liIndex];
             lClient.mPlayerID      = K_INVALID_PLAYER_ID;
             lClient.miConnectionID = -1;
@@ -241,7 +265,7 @@ namespace CgsNetwork
     }
 
     // ---- Update -----------------------------------------------------------------
-    void VoIPManager::Update(bool lbIsLocalPlayerInGame)
+    void VoIPManager::Update(bool lbAreWePlaying)
     {
         if (meStatus == E_VOIP_MANAGER_STATUS_UNPREPARED)
         {
@@ -252,7 +276,7 @@ namespace CgsNetwork
             "mpVoiceRef", CGS_ARTIST_FILE, 269 /* ARTIST 0x8289B2F4 */);
 
         UpdateLocalPlayer();
-        UpdateHeadsetStatusMessages(lbIsLocalPlayerInGame);
+        UpdateHeadsetStatusMessages(lbAreWePlaying);
     }
 
     // ---- UpdateLocalPlayer ------------------------------------------------------
@@ -314,8 +338,10 @@ namespace CgsNetwork
     // ---- UpdateHeadsetStatusMessages --------------------------------------------
     // Unless the game sends headset status itself, queue our status to each player
     // whose round-robin turn it is. Then consume every received status.
-    void VoIPManager::UpdateHeadsetStatusMessages(bool lbIsLocalPlayerInGame)
+    void VoIPManager::UpdateHeadsetStatusMessages(bool lbAreWePlaying)
     {
+        s32 liIndex;            // DWARF CgsVoIPManagerDirtySock.cpp:386, :387
+        u8  lu8HeadsetStatus;
         if (!mbGameIsHandlingHeadsetStatus)
         {
             CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 396);
@@ -326,30 +352,23 @@ namespace CgsNetwork
             NetworkPlayerID lPlayerID = K_INVALID_PLAYER_ID;
             while (mpPlayerManager->GetNextPlayerID(&lPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
             {
-                if (mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, lbIsLocalPlayerInGame, 0))
+                if (mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, lbAreWePlaying, 0))
                 {
-                    HeadsetStatusMessage& lMessage = maRegisteredTalkers[GetIndexFromID(lPlayerID)].mHeadsetSendMsg;
-                    if (!lMessage.IsMessageValid())
-                    {
-                        lMessage.PrepareForSend(lu16FrameCount, mu8HeadsetStatus);
-                    }
+                    liIndex = GetIndexFromID(lPlayerID);
+                    maRegisteredTalkers[liIndex].mHeadsetSendMsg.PrepareForSend(lu16FrameCount, mu8HeadsetStatus);
                 }
             }
         }
 
-        for (s32 liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
+        for (liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
         {
-            VoIPClient& lClient = maRegisteredTalkers[liIndex];
-            if (lClient.mPlayerID == K_INVALID_PLAYER_ID)
+            if (maRegisteredTalkers[liIndex].mPlayerID != K_INVALID_PLAYER_ID)
             {
-                continue;
-            }
-
-            u8 lu8HeadsetStatus;
-            if (lClient.mHeadsetRecMsg.Retrieve(&lu8HeadsetStatus))
-            {
-                HandleReceivedHeadsetStatus(lClient.mPlayerID,
-                                            static_cast<ENetworkHeadsetPlayerStatus>(lu8HeadsetStatus));
+                if (maRegisteredTalkers[liIndex].mHeadsetRecMsg.Retrieve(&lu8HeadsetStatus))
+                {
+                    HandleReceivedHeadsetStatus(maRegisteredTalkers[liIndex].mPlayerID,
+                                                static_cast<ENetworkHeadsetPlayerStatus>(lu8HeadsetStatus));
+                }
             }
         }
     }

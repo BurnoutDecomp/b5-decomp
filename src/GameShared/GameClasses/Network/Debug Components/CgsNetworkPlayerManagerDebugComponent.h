@@ -76,6 +76,11 @@ namespace CgsNetwork
                      f32 lfMaxValue, f32 lfActualValue, CgsDev::Debug2DImmediateRender* lpDisplay);
 
     private:
+        // DWARF CgsNetworkPlayerManagerDebugComponent.h:177, inline in DrawRow and RenderHUD.
+        // Times 8.0f (0x82004C88), over 1000.0f: ARTIST multiplies by its inverse (0x82013F90, 0.001f; two fmuls at
+        // 0x82893D18 / 0x82893D1C), PS3 divides.
+        f32 BytesToKiloBits(s32 liBytes) { return (static_cast<f32>(liBytes) * 8.0f) / 1000.0f; }
+
         // @0x8287F370 -- qsort comparator: order MessageTypeAndMax by miMaxBytes descending.
         static int _QSortMessageAndMax(const void* lpA, const void* lpB);
 

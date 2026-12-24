@@ -263,16 +263,11 @@ namespace CgsNetwork
     // (ARTIST keeps no copy: the first iteration's state is `li r27,0 / li r30,4 / li r28,0`).
     void ServerInterfaceBroadcastMessages::Update()
     {
-        for (;;)
+        ServerInterfaceBroadcastMessage lMessage;
+
+        lMessage.Construct();
+        while (GetLastMessage(&lMessage))
         {
-            ServerInterfaceBroadcastMessage lMessage;
-            lMessage.Construct();
-
-            if (!GetLastMessage(&lMessage))
-            {
-                break;
-            }
-
             // ARTIST 0x82886140..0x828861C4 streams the type on the net log channel
             // (ServerInterfaceDirtySock::mNetStreamLogChannelOutput, 0x82F335C8).
             CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
@@ -284,6 +279,8 @@ namespace CgsNetwork
 
             if (mapRegisteredCallbacks[lMessage.meType])
                 mapRegisteredCallbacks[lMessage.meType](lMessage.mpData, lMessage.miSize, mapRegisteredCallbacksUserData[lMessage.meType]);
+
+            lMessage.Construct();
         }
     }
 }

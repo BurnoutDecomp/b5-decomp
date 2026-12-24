@@ -53,11 +53,6 @@ struct LobbyApiRefT;       // opaque DirtySDK lobby API ref (matches CgsServerIn
 
 namespace CgsNetwork
 {
-    // The shared debug-log stream (X360 off_82F335C8). Bodied in the base games TU
-    // (CgsServerInterfaceGames.cpp); declared here so the leaf's EndGame call sites
-    // link. Declared-not-defined in this TU is acceptable under the compile gate.
-    void DirtySockDebugLog(const char* lpcText);
-
     namespace
     {
         // The shared message-buffer size (mirrors the base component's anon-namespace
@@ -202,10 +197,6 @@ namespace CgsNetwork
         const ServerInterfaceQuickJoinParamsX360* lpParams =
             static_cast<const ServerInterfaceQuickJoinParamsX360*>(lpQuickJoinParams);
 
-        // QuickJoinGame / SearchForGames stay at 76.3 / 64.3 (STUCK, logs/net.md round 27): ARTIST holds
-        // the context count in the parameters (reloaded at each use, done here) but names its saved registers
-        // lpParams = r28, buffer = r29 (ours the other way round), walks the contexts with a pointer
-        // biased to the value word (`lwz r6,-4(r30)` / `0(r30)`) and builds XNRANK as a branch, not cntlzw.
         // The search-context count (+0x9C) is read from the parameters at each use, as ARTIST reloads it
         // (0x8288C348 / 0x8288C390 / 0x8288C3C0 / 0x8288C430): no hoisted local.
         CGS_ASSERT_AT(static_cast<s32>(lpParams->muX360Field_9C) < KI_MAX_SEARCH_PARAMS,
@@ -213,19 +204,24 @@ namespace CgsNetwork
         *lpcBuffer = 0;
 
         TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNCONTEXTS", static_cast<s32>(lpParams->muX360Field_9C));
-        TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK", lpParams->IsRanked() ? 1 : 0); // +0x48
-
-        if (static_cast<s32>(lpParams->muX360Field_9C) > 0)
+        // ARTIST 0x8288C3AC..0x8288C3BC chooses the value by a branch over `li r6, 0`.
+        if (lpQuickJoinParams->IsRanked())   // +0x48
         {
-            // Context {id,value} array begins at maX360Payload[0] (+0x4C); stride 8.
-            for (s32 i = 0; i < static_cast<s32>(lpParams->muX360Field_9C); ++i)
-            {
-                char lacKey[32];
-                CgsCore::SPrintf(lacKey, 32, "XNCONTEXTID%d", i);
-                TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muContextId);
-                CgsCore::SPrintf(lacKey, 32, "XNCONTEXTVALUE%d", i);
-                TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muValue);
-            }
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK", 1);
+        }
+        else
+        {
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK", 0);
+        }
+
+        // Context {id,value} array begins at maX360Payload[0] (+0x4C); stride 8.
+        for (s32 i = 0; i < static_cast<s32>(lpParams->muX360Field_9C); ++i)
+        {
+            char lacKey[32];
+            CgsCore::SPrintf(lacKey, 32, "XNCONTEXTID%d", i);
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muContextId);
+            CgsCore::SPrintf(lacKey, 32, "XNCONTEXTVALUE%d", i);
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muValue);
         }
 
         ServerInterfaceGames::QuickJoinGame(lpQuickJoinParams, lpPlayerParams);
@@ -247,20 +243,24 @@ namespace CgsNetwork
                    "lpSearchParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS", CGS_ARTIST_FILE, 328);
 
         TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNCONTEXTS", static_cast<s32>(lpParams->muX360Field_68));
-        TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK",
-                          ((lpParams->GetGameFlagsValue() >> 10) & 1) != 0 ? 1 : 0);
-
-        if (static_cast<s32>(lpParams->muX360Field_68) > 0)
+        // ARTIST 0x8288C50C..0x8288C51C chooses the value by a branch over `li r6, 0`.
+        if (lpSearchParams->IsRanked())
         {
-            // Context {id,value} array at maX360Payload (+0x18); stride 8.
-            for (s32 i = 0; i < static_cast<s32>(lpParams->muX360Field_68); ++i)
-            {
-                char lacKey[32];
-                CgsCore::SPrintf(lacKey, 32, "XNCONTEXTID%d", i);
-                TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muContextId);
-                CgsCore::SPrintf(lacKey, 32, "XNCONTEXTVALUE%d", i);
-                TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muValue);
-            }
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK", 1);
+        }
+        else
+        {
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK", 0);
+        }
+
+        // Context {id,value} array at maX360Payload (+0x18); stride 8.
+        for (s32 i = 0; i < static_cast<s32>(lpParams->muX360Field_68); ++i)
+        {
+            char lacKey[32];
+            CgsCore::SPrintf(lacKey, 32, "XNCONTEXTID%d", i);
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muContextId);
+            CgsCore::SPrintf(lacKey, 32, "XNCONTEXTVALUE%d", i);
+            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, lacKey, lpParams->maX360Payload[i].muValue);
         }
 
         ServerInterfaceGames::SearchForGames(lpSearchParams);
@@ -309,27 +309,23 @@ namespace CgsNetwork
                 continue;
 
             s32 liIndex = 0;
-            if (lpClientList->iNumClients > 0)
+            for (; liIndex < lpClientList->iNumClients; ++liIndex)
             {
-                for (; liIndex < lpClientList->iNumClients; ++liIndex)
+                if (LobbyNameCmp(lpcName,
+                                 lpClientList->Clients[liIndex].UserInfo.strName) == 0)
                 {
-                    if (LobbyNameCmp(lpcName,
-                                     lpClientList->Clients[liIndex].UserInfo.strName) == 0)
-                    {
-                        // 'skil' == 0x736B696C: post the record's id for this client.
-                        ConnApiControl(GetServerInterface()->GetConnAPIRef(), KI_CONN_CTRL_SKILL,
-                                       liIndex, liPlayerID, 0);
-                        break;
-                    }
+                    // 'skil' == 0x736B696C: post the record's id for this client.
+                    ConnApiControl(GetServerInterface()->GetConnAPIRef(), KI_CONN_CTRL_SKILL,
+                                   liIndex, liPlayerID, 0);
+                    break;
                 }
             }
 
             if (liIndex == lpClientList->iNumClients)
             {
-                DirtySockDebugLog("CgsNetwork::ServerInterfaceGamesX360::EndGame");
-                DirtySockDebugLog(": Failed to find ");
-                DirtySockDebugLog(lpcName);
-                DirtySockDebugLog(" in the client list\n");
+                ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "CgsNetwork::ServerInterfaceGamesX360::EndGame" << ": Failed to find " << lpcName
+                    << " in the client list\n";
             }
         }
 

@@ -353,10 +353,10 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
                 lHeader.mu16Frame = lppMessagesToPack[liMessageIndex]->mu16Frame;
             }
 
-            ++liPackedTypesOffset;
             ++lHeader.mu8NumTypes;
-            lau8PackedTypes[liPackedTypesOffset - 1] =
+            lau8PackedTypes[liPackedTypesOffset] =
                 static_cast<u8>(lppMessagesToPack[liMessageIndex]->GetType());
+            ++liPackedTypesOffset;
         }
         else
         {
@@ -370,13 +370,14 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
     {
         liBytesUsed = static_cast<s32>(sizeof(ReliablePackedPacketHeader));
         CgsCore::MemCpy(lpacBufferToPackInto + *lpiBufferUsed, &lHeader, sizeof(ReliablePackedPacketHeader));
+        *lpiBufferUsed += liBytesUsed;
     }
     else
     {
         liBytesUsed = static_cast<s32>(sizeof(PackedPacketHeader));
         CgsCore::MemCpy(lpacBufferToPackInto + *lpiBufferUsed, &lHeader, sizeof(PackedPacketHeader));
+        *lpiBufferUsed += liBytesUsed;
     }
-    *lpiBufferUsed += liBytesUsed;
     RecordBitsTransmitted(E_SEND_BANDWIDTH, liPlayerID, KE_HEADER, liBytesUsed * 8);
 
     CgsCore::MemCpy(lpacBufferToPackInto + *lpiBufferUsed, lau8PackedTypes, liPackedTypesOffset);

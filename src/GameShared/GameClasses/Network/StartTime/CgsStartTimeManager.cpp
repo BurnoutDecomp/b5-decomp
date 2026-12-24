@@ -268,7 +268,7 @@ void StartTimeManager::OnHostMigration(const CgsSystem::TimerStatus* lpTimerStat
         "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
         CGS_ARTIST_FILE, 498 /* ARTIST 0x82898A7C */);
 
-    mpTimeManager->OnHostMigration(lOldHostID, lNewHostID, lLocalPlayerID == lNewHostID);
+    mpTimeManager->OnHostMigration(lOldHostID, lNewHostID, lNewHostID == lLocalPlayerID);
 
     switch (meStatus)
     {
@@ -310,12 +310,17 @@ void StartTimeManager::OnHostMigration(const CgsSystem::TimerStatus* lpTimerStat
 // player other than ourselves.
 void StartTimeManager::AddPlayer(NetworkPlayerID lPlayerID)
 {
+    bool lbIAmHost;   // DWARF CgsStartTimeManager.cpp:756
+
     CGS_ASSERT_AT(mpTimeManager, "mpTimeManager", CGS_ARTIST_FILE, 839);
 
     NetworkPlayerID lLocalPlayerID = K_INVALID_PLAYER_ID;
     mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
-    bool lbIAmHost = false;
-    if (lLocalPlayerID != K_INVALID_PLAYER_ID)   // the id, not the result (ARTIST 0x82898E04)
+    if (lLocalPlayerID == K_INVALID_PLAYER_ID)   // the id, not the result (ARTIST 0x82898E04)
+    {
+        lbIAmHost = false;
+    }
+    else
     {
         lbIAmHost = mpPlayerManager->AmIHost();
     }

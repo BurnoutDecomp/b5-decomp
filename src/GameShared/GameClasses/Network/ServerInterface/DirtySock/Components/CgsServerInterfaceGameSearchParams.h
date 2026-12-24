@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "../CgsServerInterfaceStructureInterface.h"
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceGameFlags.h"   // KU_GAME_FLAGS_RANKED
 
 // ===========================================================================
 // CgsNetwork::ServerInterfaceGameSearchParamsBase
@@ -53,12 +54,9 @@ namespace CgsNetwork
         // CgsServerInterfaceGameSearchParams.h:126
         bool ReturnPlayers() const { return mbReturnPlayers; }
 
-        // ADDITIVE GROW (flagged by the ServerInterfaceGamesX360 group): read accessor
-        // for the game-flags value word (+0x10). The X360 games leaf SearchForGames
-        // (X360 0x8288C460) reads it to derive the XNRANK matchmaking tagfield (bit 10).
-        // Exposed by name so the read goes through the named member rather than a
-        // raw-offset hack; layout unchanged.
-        u32 GetGameFlagsValue() const { return muGameFlagsValue; }
+        // CgsServerInterfaceGameSearchParams.h:132 (header inline). SearchForGames
+        // (ARTIST 0x8288C4F4..0x8288C514) tests bit 10 of the flags value.
+        bool IsRanked() const { return (muGameFlagsValue & KU_GAME_FLAGS_RANKED) != 0; }
 
     protected:
         // CgsServerInterfaceGameSearchParams.h:83

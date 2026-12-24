@@ -985,10 +985,10 @@ bool PlayersConnectionManager::Prepare(PlayerManager* lpPlayerManager, ServerInt
                                        void* lpPlayerDisconnectedCallbackData)
 {
     mpPlayerManager                  = lpPlayerManager;
-    mpfPlayerDisconnectedCallback    = lpfPlayerDisconnectedCallback;
-    mpPlayerDisconnectedCallbackData = lpPlayerDisconnectedCallbackData;
     mpfConnectionFinalisedCallback   = lpfConnectionFinalisedCallback;
     mpConnectionFinalisedUserData    = lpConnectionFinalisedUserData;
+    mpfPlayerDisconnectedCallback    = lpfPlayerDisconnectedCallback;
+    mpPlayerDisconnectedCallbackData = lpPlayerDisconnectedCallbackData;
     mpServerInterface                = lpServerInterface;
     muLocalPlayerIPAddress           = 0;
 

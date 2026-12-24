@@ -834,10 +834,10 @@ void NetworkPlayer::ReceiveMessage(u8* lpacMessageData, s32 liLength,
 
     CGS_ASSERT_AT(lpacMessageData, "lpacMessageData", CGS_ARTIST_FILE, 622);
 
-    for (liMsgArrayIndex = 0; liMsgArrayIndex < miNumberMessagesRegistered; ++liMsgArrayIndex)
+    for (; liMsgArrayIndex < miNumberMessagesRegistered; ++liMsgArrayIndex)
     {
         laMessageData[liMsgArrayIndex].mpMessage = maRecvMessageData[liMsgArrayIndex].mpMsg;
-        maRecvMessageData[liMsgArrayIndex].mpMsg->SetType(static_cast<::EMessageType>(maRecvMessageData[liMsgArrayIndex].meType));
+        laMessageData[liMsgArrayIndex].mpMessage->SetType(static_cast<::EMessageType>(maRecvMessageData[liMsgArrayIndex].meType));
         laMessageData[liMsgArrayIndex].mpMsgUnpackedCallback = OnMessageUnpackedCallback;
         laMessageData[liMsgArrayIndex].mpCallbackUserData    = this;
     }

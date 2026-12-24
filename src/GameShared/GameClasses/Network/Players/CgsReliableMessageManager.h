@@ -28,6 +28,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"   // Message::Construct (BufferedSendMessageData::Construct)
 
 // The header's recorded assert path (ARTIST 0x82899C50 loads this string at lines 313 / 314 of the header). A unit may
 // predefine another spelling before including the header.
@@ -66,6 +67,17 @@ namespace CgsNetwork
             u16             mu16FrameFirstSent; // +0x08
             u16             mu16FrameLastSent;  // +0x0A  (GetNext reads elem+0x0A == asm 0x12)
             Message*        mpMsg;              // +0x0C
+
+            // DWARF CgsReliableMessageManager.h:74; PS3 lines :232..:239.
+            void Construct(Message* lpMsgData)
+            {
+                mPlayerID          = -1;
+                miLength           = -1;
+                mu16FrameFirstSent = 0xFFFF;
+                mu16FrameLastSent  = 0xFFFF;
+                mpMsg              = lpMsgData;
+                mpMsg->Construct();
+            }
         };
 
         // One remembered received reliable message, for duplicate rejection
@@ -76,6 +88,15 @@ namespace CgsNetwork
             u16             mu16FrameSent;       // +0x04
             s32             miType;              // +0x08
             s32             miValidCountdown;    // +0x0C
+
+            // DWARF CgsReliableMessageManager.h:169; PS3 lines :283..:286 are its four stores.
+            void Construct()
+            {
+                mPlayerID        = -1;
+                mu16FrameSent    = 0xFFFF;
+                miType           = -1;
+                miValidCountdown = -1;
+            }
         };
 
         // ---- layout (frozen; byte offsets above) ----
@@ -148,11 +169,7 @@ namespace CgsNetwork
         {
             for (s32 liIndex = 0; liIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER; ++liIndex)
             {
-                StoredRcvdMessageData& lData = maReliableMessagesRcvdData[liIndex];
-                lData.mPlayerID        = -1;
-                lData.mu16FrameSent    = 0xFFFF;
-                lData.miType           = -1;
-                lData.miValidCountdown = -1;
+                maReliableMessagesRcvdData[liIndex].Construct();
             }
             miReliableMessagesRecvdBufferIndex = 0;
         }

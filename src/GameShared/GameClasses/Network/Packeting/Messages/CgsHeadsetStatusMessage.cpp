@@ -34,24 +34,28 @@ namespace CgsNetwork
     // (The voice manager's status sender inlines it.)
     void HeadsetStatusMessage::PrepareForSend(u16 lu16CurrentFrame, u8 lu8HeadsetStatus)
     {
-        mu8HeadsetStatus = lu8HeadsetStatus;
-        Message::PrepareForSend(E_MESSAGE_TYPE_HEADSET_STATUS, lu16CurrentFrame);
-        CGS_ASSERT_AT(!IsReliable(), "!IsReliable()", CGS_ARTIST_FILE_CGSHEADSETSTATUSMESSAGE_CPP, 90);
+        // PS3 line :81 holds the test (ARTIST 0x8289936C, inlined): a pending message is left alone.
+        if (!IsMessageValid())
+        {
+            mu8HeadsetStatus = lu8HeadsetStatus;
+            Message::PrepareForSend(E_MESSAGE_TYPE_HEADSET_STATUS, lu16CurrentFrame);
+            CGS_ASSERT_AT(!IsReliable(), "!IsReliable()", CGS_ARTIST_FILE_CGSHEADSETSTATUSMESSAGE_CPP, 90);
+        }
     }
 
     // Hand out a received status once and consume the message; false when none arrived.
     // (The voice manager's status receiver inlines it.)
     bool HeadsetStatusMessage::Retrieve(u8* lpu8HeadsetStatus)
     {
-        if (!IsMessageValid())
+        if (IsMessageValid())
         {
-            return false;
+            *lpu8HeadsetStatus = mu8HeadsetStatus;
+            SetMessageInvalid();
+            CGS_ASSERT_AT(!Message::IsMessageValid(), "!CgsNetwork::Message::IsMessageValid()", CGS_ARTIST_FILE_CGSHEADSETSTATUSMESSAGE_CPP, 113);
+            return true;
         }
 
-        SetMessageInvalid();
-        *lpu8HeadsetStatus = mu8HeadsetStatus;
-        CGS_ASSERT_AT(!Message::IsMessageValid(), "!CgsNetwork::Message::IsMessageValid()", CGS_ARTIST_FILE_CGSHEADSETSTATUSMESSAGE_CPP, 113);
-        return true;
+        return false;
     }
 
     s32 HeadsetStatusMessage::GetPackedMessageSize()

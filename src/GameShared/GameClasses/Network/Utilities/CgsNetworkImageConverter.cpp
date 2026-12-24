@@ -278,20 +278,18 @@ namespace CgsNetwork
             // DWARF :265/:266 type lpu16Dest / lpuSource over the char* texture buffers (ARTIST 0x8288EF68-0x8288EF70).
             lpu16Dest = reinterpret_cast<u16*>(lpDstTexture->GetTexture()) + liStartColumn;
             lpuSource = reinterpret_cast<u32*>(lpSrcTexture->GetTexture());
-            // DWARF :267/:268. ARTIST divides these 8.8 coordinates with signed divw (+ twi checks) and shifts the
-            // quotient with srwi: the numerators below are the int products (liSourceWidth << 8) * n, the strength-reduced
-            // step being luIncrementX/Y (ARTIST 0x8288EF88 / 0x8288F038: slwi r5,r28,8 / slwi r18,r23,8).
-            luIncrementX = liSourceWidth << 8;
-            luIncrementY = liSourceHeight << 8;
+            // ARTIST divides the 8.8 coordinates below with signed divw (+ twi checks) and shifts the quotient with
+            // srwi: the numerators are int products of n and the size << 8 (0x8288EF88 / 0x8288F038: slwi r5,r28,8 /
+            // slwi r18,r23,8).
 
             for (liDestY = 0; liDestY < liDestHeight; ++liDestY)
             {
                 lauSourceY[0] = (liSourceHeight << 8) * liDestY / liDestHeight;
                 lauSourceY[1] = (liSourceHeight << 8) * (liDestY + 1) / liDestHeight;
+                luIncrementY = (lauSourceY[1] >> 8) - (lauSourceY[0] >> 8);   // PS3 line :293
                 luSourceYFraction = lauSourceY[1] & 0xFF;
-                luTest = luSourceYFraction * ((lauSourceY[1] >> 8) - (lauSourceY[0] >> 8));
-                luTest = rw::core::stdc::Min(1u, luTest);
-                lauRatioY[0] = (luSourceYFraction - 0x100) * luTest + 0x100;
+                luTest = rw::core::stdc::Min(1u, luIncrementY * luSourceYFraction);
+                lauRatioY[0] = luTest * luSourceYFraction + ((1 - luTest) << 8);
                 lauRatioY[1] = 0x100 - lauRatioY[0];
 
                 lauSourceX[1] = 0;
@@ -299,10 +297,10 @@ namespace CgsNetwork
                 {
                     lauSourceX[0] = lauSourceX[1];
                     lauSourceX[1] = (liSourceWidth << 8) * (liDestX + 1) / liDestWidth;
+                    luIncrementX = (lauSourceX[1] >> 8) - (lauSourceX[0] >> 8);   // PS3 line :306
                     luSourceXFraction = lauSourceX[1] & 0xFF;
-                    luTest = luSourceXFraction * ((lauSourceX[1] >> 8) - (lauSourceX[0] >> 8));
-                    luTest = rw::core::stdc::Min(1u, luTest);
-                    lauRatioX[0] = (luSourceXFraction - 0x100) * luTest + 0x100;
+                    luTest = rw::core::stdc::Min(1u, luIncrementX * luSourceXFraction);
+                    lauRatioX[0] = luTest * luSourceXFraction + ((1 - luTest) << 8);
                     lauRatioX[1] = 0x100 - lauRatioX[0];
 
                     luRatio00 = lauRatioX[0] * lauRatioY[0];
@@ -342,12 +340,12 @@ namespace CgsNetwork
 
                     *lpu16Dest = static_cast<u16>(((luDestR + 32) * 32 + luDestG) * 32 + luDestB);
                     ++lpu16Dest;
-                    lpuSource += (lauSourceX[1] >> 8) - (lauSourceX[0] >> 8);
+                    lpuSource += luIncrementX;
                 }
 
                 lpu16Dest += luDestRowIncrement;
-                lpuSource += ((lauSourceY[1] >> 8) - (lauSourceY[0] >> 8)) * luSourceRowIncrement +
-                             (((lauSourceY[1] >> 8) - (lauSourceY[0] >> 8)) - 1) * liSourceWidth;
+                // ARTIST 0x8288F228..0x8288F238: the product with (1 - luIncrementY) is subtracted.
+                lpuSource += luIncrementY * luSourceRowIncrement - (1 - luIncrementY) * liSourceWidth;
             }
         }
         else
@@ -363,9 +361,9 @@ namespace CgsNetwork
             s32 liDstPixel;               // :388
 
             liColumnsFromEnd = lpDstTexture->GetWidth() - liEndColumn;
-            lfWidthRatio = static_cast<f32>(liSourceWidth) /
+            lfWidthRatio = static_cast<f32>(lpSrcTexture->GetWidth()) /
                            static_cast<f32>(lpDstTexture->GetWidth() - liColumnsFromEnd - liStartColumn);
-            lfHeightRatio = static_cast<f32>(liSourceHeight) / static_cast<f32>(liDestHeight);
+            lfHeightRatio = static_cast<f32>(lpSrcTexture->GetHeight()) / static_cast<f32>(lpDstTexture->GetHeight());
             lpcSrcBuffer = lpSrcTexture->GetTexture();
             lpcDstBuffer = lpDstTexture->GetTexture();
             CGS_ASSERT_AT(0 == (lpSrcTexture->GetBitsPerPixel() % 8), "0 == (lpSrcTexture->GetBitsPerPixel() % 8)", CGS_ARTIST_FILE, 382);

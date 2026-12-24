@@ -157,21 +157,24 @@ namespace CgsNetwork
     void
     SyncTimeClient::Update(u16 lu16FrameNum, CgsSystem::Time* lpNetworkTime, const CgsSystem::Time* lpGlobalTime)
     {
+        SyncTimeMessage* lpMessage;              // DWARF CgsSyncTimeClient.cpp:142..:145
+        u8               lu8Index;
+        NetworkPlayerID  lClientPlayerID = KI_INVALID_PLAYER_ID;
+        f32              lfAverageDelay  = 0.0f;
+
         // Identify our own (local client) player id; if there is no local player there is
         // nothing for the client sync to do this frame.
-        NetworkPlayerID lClientPlayerID = KI_INVALID_PLAYER_ID;
         if (!mpPlayerManager->GetNextLocalPlayerID(&lClientPlayerID))
         {
             return;
         }
 
-        SyncTimeMessage* lpMessage;
         if (mpSyncTimeMessageManager->GetNextRecievedMessage(&lpMessage))
         {
+            NetworkPlayerID lMessageHostPlayerID;    // DWARF CgsSyncTimeClient.cpp:156..:159
             NetworkPlayerID lMessageClietPlayerID;
-            NetworkPlayerID lMessageHostPlayerID;
-            CgsSystem::Time lMessageClientTime;
             CgsSystem::Time lMessageHostTime;
+            CgsSystem::Time lMessageClientTime;
 
             CGS_ASSERT_AT(lpMessage != 0, "lpMessage", CGS_ARTIST_FILE, 161);
 
@@ -187,10 +190,10 @@ namespace CgsNetwork
             {
                 // Round-trip delay = (now) - (the time we originally stamped on the request).
                 // ARTIST 0x828924F8..0x828925C8 streams the times and ids that name the failing round trip.
-                CGS_ASSERT_STREAM_AT((*lpGlobalTime - lMessageClientTime) >= CgsSystem::Time(0.0f),
+                CGS_ASSERT_STREAM_AT((*lpGlobalTime - lMessageClientTime) >= 0.0f,
                     "Current Time is " << lpGlobalTime->GetFloatVal()
                     << " and message was sent at time " << lMessageClientTime.GetFloatVal()
-                    << " client is " << lMessageClietPlayerID << " host is " << mHostPlayerID,
+                    << " client is " << lClientPlayerID << " host is " << mHostPlayerID,
                     CGS_ARTIST_FILE, 169);
 
                 mafDelays[mu8DelayHead] = (*lpGlobalTime - lMessageClientTime).GetFloatVal();
@@ -202,8 +205,7 @@ namespace CgsNetwork
                 ++miNumTimePackets;
 
                 // One-way delay estimate = half the averaged round trip.
-                f32 lfAverageDelay = 0.0f;
-                for (u8 lu8Index = 0; lu8Index < mu8NumTimePacketsStored; ++lu8Index)
+                for (lu8Index = 0; lu8Index < mu8NumTimePacketsStored; ++lu8Index)
                 {
                     CGS_ASSERT_AT(mafDelays[lu8Index] >= 0.0f, "mafDelays[lu8Index] >= 0.0f", CGS_ARTIST_FILE, 182);
                     lfAverageDelay += mafDelays[lu8Index];
@@ -214,14 +216,14 @@ namespace CgsNetwork
                 // asm 0x828926F4: operator-(this=lpNetworkTime, rhs=lEstimatedHostNow), read
                 // BEFORE the SetFloatVal publish below overwrites *lpNetworkTime.
                 mafTimeDifference[mu8TimeDifferenceHead] =
-                    (*lpNetworkTime - (lMessageHostTime + CgsSystem::Time(lfAverageDelay))).GetFloatVal();
+                    (*lpNetworkTime - (lMessageHostTime + lfAverageDelay)).GetFloatVal();
                 mu8TimeDifferenceHead = static_cast<u8>((mu8TimeDifferenceHead + 1) % KI_NUM_TIME_DIFFS_STORE);
                 if (mu8NumTimeDifferenceStored < KI_NUM_TIME_DIFFS_STORE)
                 {
                     ++mu8NumTimeDifferenceStored;
                 }
 
-                CGS_ASSERT_AT(lMessageHostTime >= CgsSystem::Time(0.0f), "lMessageHostTime >= 0.0f", CGS_ARTIST_FILE, 196);
+                CGS_ASSERT_AT(lMessageHostTime >= 0.0f, "lMessageHostTime >= 0.0f", CGS_ARTIST_FILE, 196);
 
                 // Publish the estimated host clock = host stamp + one-way delay.
                 lpNetworkTime->SetFloatVal(lMessageHostTime.GetFloatVal() + lfAverageDelay);

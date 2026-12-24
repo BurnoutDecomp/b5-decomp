@@ -451,11 +451,15 @@ namespace CgsNetwork
     TimeManager::CalculateFrameCountAndWrapCount(u32 luFrameCount, u16* lpu16FrameCount, s32* lpiWrapCount) const
     {
         // The top-bit test is unsigned: ARTIST compares the count with 0x80000000 (cmplw,
-        // GetFrameWrapCountSinceStart 0x82893318) and falls through into the rounding-down arm.
+        // GetFrameWrapCountSinceStart 0x82893318) and falls through into the rounding-down arm. That arm
+        // steps the count itself back, so the frame below is taken from the stepped value (ARTIST
+        // 0x82893200 `addi r11,r11,-1`, read again at 0x82893240; PS3 lines :538..:547).
         s32 liNumWraps;
         if (luFrameCount >= 0x80000000u)
         {
-            liNumWraps = static_cast<s32>((luFrameCount - 1) / KU_FRAME_WRAP_MODULUS) - 0x10001;
+            --luFrameCount;
+            liNumWraps  = static_cast<s32>(luFrameCount / KU_FRAME_WRAP_MODULUS);
+            liNumWraps -= 0x10001;
         }
         else
         {

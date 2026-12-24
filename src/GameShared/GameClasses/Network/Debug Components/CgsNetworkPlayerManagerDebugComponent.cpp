@@ -164,14 +164,8 @@ namespace CgsNetwork
 
         lStringStream << " (kbps)\n";
 
-        // 8.0f 0x82004C88, 0.001f 0x82013F90 (ARTIST 0x82893C54..0x82893C74). The two locals are not DWARF's:
-        // a single expression moved the fmuls past the constant load and lost the exact (trial t6).
-        // Open question: x * 8.0f * 0.001f, a static_cast<f32> round of the product, and / 1000.0f all
-        // fold 8 * 0.001 into one 0.008f fmuls (95.4); only a named f32 keeps ARTIST's two fmuls.
-        const f32 lfBits = static_cast<f32>(liBytesUsedForMessage) * 8.0f;
-        const f32 lfKilobits = lfBits * 0.001f;
         DrawBar(liBarIndex, lacBuffer, 0.0f, mfMaxBandwidth, mfMaxBandwidthForGraph,
-                lfKilobits, lpDisplay);
+                BytesToKiloBits(liBytesUsedForMessage), lpDisplay);
     }
 
     // ================================================================================================
@@ -202,22 +196,21 @@ namespace CgsNetwork
             liAppUsed = mCompressionUtils.GetBandwidthUsedInBytes(
                 CompressionAndEncryptionUtils::E_AVERAGE_OVER_SECOND, meBandwidthType, miPlayerIndex,
                 CompressionAndEncryptionUtils::KE_ALL_MESSAGE_TYPES);
-            // 8.0f 0x82004C88, 0.001f 0x82013F90 (ARTIST 0x82893D08 / 0x82893D14), as in DrawRow.
-            const f32 lfBits0 = static_cast<f32>(liAppUsed) * 8.0f;
             DrawBar(0, "CompAndEnc Application Bandwidth (kpbs)", 0.0f,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits0 * 0.001f, lpDisplay);
+                    mfMaxBandwidth, mfMaxBandwidthForGraph, BytesToKiloBits(liAppUsed), lpDisplay);
 
-            const f32 lfBits1 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentToDirtySock())) * 8.0f;   // 8.0f 0x82004C88
+            // PS3 lines :230..:232: each tally is read in the bar's own statement.
             DrawBar(1, "DirtySock Application Bandwidth (kpbs)", 0.0f,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits1 * 0.001f, lpDisplay);   // 0.001f 0x82013F90
+                    mfMaxBandwidth, mfMaxBandwidthForGraph,
+                    BytesToKiloBits(mpPlayerManager->GetTotalBytesSentToDirtySock()), lpDisplay);
 
-            const f32 lfBits2 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSent())) * 8.0f;   // 8.0f 0x82004C88
             DrawBar(2, "DirtySock Actual Bandwidth (kbps)", 0.0f,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits2 * 0.001f, lpDisplay);   // 0.001f 0x82013F90
+                    mfMaxBandwidth, mfMaxBandwidthForGraph,
+                    BytesToKiloBits(mpPlayerManager->GetTotalBytesSent()), lpDisplay);
 
-            const f32 lfBits3 = static_cast<f32>(static_cast<s32>(mpPlayerManager->GetTotalBytesSentWithOverhead())) * 8.0f;   // 8.0f 0x82004C88
             DrawBar(3, "DirtySock Estimated Bandwidth with estimated overhead (kbps)", 0.0f,
-                    mfMaxBandwidth, mfMaxBandwidthForGraph, lfBits3 * 0.001f, lpDisplay);   // 0.001f 0x82013F90
+                    mfMaxBandwidth, mfMaxBandwidthForGraph,
+                    BytesToKiloBits(mpPlayerManager->GetTotalBytesSentWithOverhead()), lpDisplay);
 
             liBarIndex = 4;
         }
@@ -289,10 +282,8 @@ namespace CgsNetwork
     // The marker line is at (screen - 100) * (target / max) (0x8288BC24..0x8288BC84), start (x, row y),
     // end (x, bottom y) (DrawLine's v1 / v2 at 0x8288BCB8 / 0x8288BCC0). lfMinValue is never read.
     //
-    // UNRESOLVED 39.8: ARTIST subtracts the 100.0 inset as a splatted lane (DWARF operator-<VectorAxisX>,
-    // 0x8288BAB8..0x8288BAF0: stfs 100 + three zero words, lvx128, vspltw); the SDK has no such Vector2
-    // operator here, so the inset is a Vector2(100, 100) (the same value in x, the only lane read).
-    // ARTIST also stores each line vector's y lane before the x is known (0x8288BC6C stfs 0x64).
+    // The 100.0 inset is subtracted from the x lane as a VecFloat (DWARF operator-<VectorAxisX>, ARTIST
+    // 0x8288BAB8..0x8288BAF0: stfs 100 + three zero words, lvx128, vspltw, vsubfp).
     // ================================================================================================
     void PlayerManagerDebugComponent::DrawBar(s32 liBarIndex, const char* lpBarText, f32 lfMinValue,
                                               f32 lfTargetValue, f32 lfMaxValue, f32 lfActualValue,
@@ -300,34 +291,50 @@ namespace CgsNetwork
     {
         // DWARF CgsNetworkPlayerManagerDebugComponent.cpp:317-319; values read from the image:
         // 50.0f 0x820138DC, 100.0f 0x820049E0, 15.0f 0x820EEA40.
-        const f32 KI_MIN_OFFSET = 50.0f;
-        const f32 KI_BAR_WIDTH  = 100.0f;
-        const f32 KI_TEXT_WIDTH = 15.0f;
+        // ARTIST reloads 50.0 and 15.0 at each use (0x8288BB6C, 0x8288BB94, 0x8288BBBC, 0x8288BBFC) and keeps 100.0 in
+        // f25 (0x8288BA5C): the first two are static constants.
+        static const f32 KI_MIN_OFFSET = 50.0f;
+        const f32        KI_BAR_WIDTH  = 100.0f;
+        static const f32 KI_TEXT_WIDTH = 15.0f;
 
         f32 lfBandwidthAsFractionOfMax = lfActualValue / lfMaxValue;
         Vector2 lfScreenSize = lpDisplay->GetVirtualScreenSize();
         f32 lfUpperBarPosition =
-            ((lfScreenSize - Vector2(KI_BAR_WIDTH, KI_BAR_WIDTH)) * lfBandwidthAsFractionOfMax).mV.x;
+            (lfScreenSize.X() - KI_BAR_WIDTH) * lfBandwidthAsFractionOfMax;
         char lacBuffer[128];
         CgsDev::StrStream lStringStream(lacBuffer, sizeof(lacBuffer));
-        CgsDev::RGBA lColour = (lfActualValue >= lfTargetValue) ? rw::RGBA(255, 0, 0, 255) : rw::RGBA(0, 128, 0, 255);
+        CgsDev::RGBA lColour;
         CgsDev::RGBA lWhite(255, 255, 255, 255);
 
-        lpDisplay->DrawText(lpBarText, KI_MIN_OFFSET, liBarIndex * KI_TEXT_WIDTH * 2.0f + KI_MIN_OFFSET,
+        // Green under the target, red from it on (ARTIST 0x8288BB3C bge -> 0xFF0000FF).
+        if (lfActualValue < lfTargetValue)
+        {
+            lColour = rw::RGBA(0, 128, 0, 255);
+        }
+        else
+        {
+            lColour = rw::RGBA(255, 0, 0, 255);
+        }
+
+        lpDisplay->DrawText(lpBarText, KI_MIN_OFFSET,
+                            KI_MIN_OFFSET + (liBarIndex * KI_TEXT_WIDTH) + (liBarIndex * KI_TEXT_WIDTH),
                             KI_TEXT_WIDTH, lWhite);
-        lpDisplay->DrawBox(KI_MIN_OFFSET, (liBarIndex + 1) * KI_TEXT_WIDTH + liBarIndex * KI_TEXT_WIDTH + KI_MIN_OFFSET,
-                           lfUpperBarPosition + KI_MIN_OFFSET, (liBarIndex + 1) * KI_TEXT_WIDTH * 2.0f + KI_MIN_OFFSET,
+        lpDisplay->DrawBox(KI_MIN_OFFSET,
+                           KI_MIN_OFFSET + (liBarIndex * KI_TEXT_WIDTH) + ((liBarIndex + 1) * KI_TEXT_WIDTH),
+                           lfUpperBarPosition + KI_MIN_OFFSET,
+                           KI_MIN_OFFSET + ((liBarIndex + 1) * KI_TEXT_WIDTH) + ((liBarIndex + 1) * KI_TEXT_WIDTH),
                            lColour);
         lStringStream << lfActualValue << "\n";
         lpDisplay->DrawText(lacBuffer, KI_MIN_OFFSET,
-                            (liBarIndex + 1) * KI_TEXT_WIDTH + liBarIndex * KI_TEXT_WIDTH + KI_MIN_OFFSET,
+                            KI_MIN_OFFSET + (liBarIndex * KI_TEXT_WIDTH) + ((liBarIndex + 1) * KI_TEXT_WIDTH),
                             KI_TEXT_WIDTH, lWhite);
 
         f32 lfTargetLineXPosScreenSpace =
-            ((lfScreenSize - Vector2(KI_BAR_WIDTH, KI_BAR_WIDTH)) * (lfTargetValue / lfMaxValue)).mV.x;
+            (lfScreenSize.X() - KI_BAR_WIDTH) * (lfTargetValue / lfMaxValue);
         Vector2 lLineStart(lfTargetLineXPosScreenSpace,
-                           (liBarIndex + 1) * KI_TEXT_WIDTH + liBarIndex * KI_TEXT_WIDTH + KI_MIN_OFFSET);
-        Vector2 lLineFinish(lfTargetLineXPosScreenSpace, (liBarIndex + 1) * KI_TEXT_WIDTH * 2.0f + KI_MIN_OFFSET);
+                           KI_MIN_OFFSET + (liBarIndex * KI_TEXT_WIDTH) + ((liBarIndex + 1) * KI_TEXT_WIDTH));
+        Vector2 lLineFinish(lfTargetLineXPosScreenSpace,
+                            KI_MIN_OFFSET + ((liBarIndex + 1) * KI_TEXT_WIDTH) + ((liBarIndex + 1) * KI_TEXT_WIDTH));
         lpDisplay->DrawLine(lLineStart, lLineFinish, rw::RGBA(0, 0, 255, 255));
     }
 }

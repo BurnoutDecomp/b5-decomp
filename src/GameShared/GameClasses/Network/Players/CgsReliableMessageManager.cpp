@@ -248,26 +248,17 @@ bool ReliableMessageManager::Prepare(PlayerManager* lpPlayerManager,
         KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER * KI_MAX_RELIABLE_MESSAGE_SIZE, 4));
     CGS_ASSERT_AT(mpReliableMessageBuffer, "mpReliableMessageBuffer", CGS_ARTIST_FILE, 98);
 
-    for (s32 liIndex = 0; liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER; ++liIndex)
+    s32 liMessageIndex;
+    for (liMessageIndex = 0; liMessageIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER; ++liMessageIndex)
     {
-        BufferedSendMessageData& lData = maReliableMessageSendData[liIndex];
-        lData.mPlayerID          = -1;
-        lData.miLength           = -1;
-        lData.mu16FrameFirstSent = 0xFFFF;
-        lData.mu16FrameLastSent  = 0xFFFF;
-        lData.mpMsg = reinterpret_cast<Message*>(mpReliableMessageBuffer
-                                                 + liIndex * KI_MAX_RELIABLE_MESSAGE_SIZE);
-        lData.mpMsg->Construct();
+        maReliableMessageSendData[liMessageIndex].Construct(
+            reinterpret_cast<Message*>(mpReliableMessageBuffer + liMessageIndex * KI_MAX_RELIABLE_MESSAGE_SIZE));
     }
 
     // The received window is cleared without touching its ring cursor here.
-    for (s32 liIndex = 0; liIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER; ++liIndex)
+    for (liMessageIndex = 0; liMessageIndex < KI_MAX_RELIABLE_MESSAGES_RECV_TO_BUFFER; ++liMessageIndex)
     {
-        StoredRcvdMessageData& lData = maReliableMessagesRcvdData[liIndex];
-        lData.mPlayerID        = -1;
-        lData.mu16FrameSent    = 0xFFFF;
-        lData.miType           = -1;
-        lData.miValidCountdown = -1;
+        maReliableMessagesRcvdData[liMessageIndex].Construct();
     }
 
     mabValidSendData.UnSetAll();
@@ -462,10 +453,7 @@ void ReliableMessageManager::UpdateReliableMessagesReceived()
                                            << maReliableMessagesRcvdData[i].miType << " from player " << maReliableMessagesRcvdData[i].mPlayerID
                                            << " with frame " << static_cast<s32>(maReliableMessagesRcvdData[i].mu16FrameSent)
                                            << "\n";
-                maReliableMessagesRcvdData[i].mPlayerID        = -1;
-                maReliableMessagesRcvdData[i].mu16FrameSent    = 0xFFFF;
-                maReliableMessagesRcvdData[i].miType           = -1;
-                maReliableMessagesRcvdData[i].miValidCountdown = -1;
+                maReliableMessagesRcvdData[i].Construct();
             }
         }
     }

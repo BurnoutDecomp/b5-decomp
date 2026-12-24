@@ -140,7 +140,7 @@ namespace CgsNetwork
                      bool lbIsVoiceAllowed);
         bool Release();
         void Destruct();
-        void Update(bool lbIsLocalPlayerInGame);
+        void Update(bool lbAreWePlaying);
 
         // --- talkers ---
         bool AddPlayer(VoIPNetworkPlayerID lPlayerID);
@@ -179,7 +179,7 @@ namespace CgsNetwork
     private:
         void ClearData();
         void UpdateLocalPlayer();
-        void UpdateHeadsetStatusMessages(bool lbIsLocalPlayerInGame);
+        void UpdateHeadsetStatusMessages(bool lbAreWePlaying);
         void RegisterMessage(VoIPNetworkPlayerID lPlayerID);
         void UnregisterMessage(VoIPNetworkPlayerID lPlayerID);
         bool DoesLocalPlayerHaveHeadset();
@@ -188,26 +188,6 @@ namespace CgsNetwork
         s32  GetIndexFromPlayerName(const char* lpcName) const;
         void UpdateConnectionIDsAndSendMask(ServerInterface* lpServerInterface);
     };
-
-    // Inline on the console (the network manager's Construct and Destruct carry the
-    // copies). Construct latches the owner, clears the service pointers and the controller
-    // port, sets the volume to 100 percent, then resets the talkers.
-    inline void VoIPManager::Construct(NetworkManager* lpNetworkManager)
-    {
-        mpNetworkManager              = lpNetworkManager;
-        miControllerPort              = 0;
-        mpTimeManager                 = 0;
-        mpPlayerManager               = 0;
-        miVoipVolumePercent           = 100;
-        mbGameIsHandlingHeadsetStatus = false;
-        ClearData();
-    }
-
-    inline void VoIPManager::Destruct()
-    {
-        mbGameIsHandlingHeadsetStatus = false;
-        ClearData();
-    }
 } // namespace CgsNetwork
 
 #endif // CGS_VOIP_MANAGER_DIRTYSOCK_H
