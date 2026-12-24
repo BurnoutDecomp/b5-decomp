@@ -101,15 +101,6 @@ namespace
 
 
 
-    // The X360 reuses one stack region for ids 93, 333, and 239. Default-initialize this
-    // union without braces so stores remain limited to the exact native fields.
-    union WorstCaseHudSharedPayload
-    {
-        BrnGui::GuiEventPrepareForModeStart mPrepareForModeStart;
-        BrnGui::GuiEventRoadRuleEnter mRoadRuleEnter;
-        BrnGui::GuiEventRaceDistanceRemaining mRaceDistanceRemaining;
-    };
-    CGS_STATIC_ASSERT((sizeof(WorstCaseHudSharedPayload) == 152), "shared native stack region is 152 bytes");
     CGS_STATIC_ASSERT((sizeof(BrnGui::GuiEventRoadRuleEnter) == 112), "ARTIST id-333 payload is 112 bytes");
 }
 
@@ -261,12 +252,38 @@ void GuiDebugComponent::Destruct()
 // and its queue/payload contract independently reviewable until that wrapper is recovered.
 void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInputBuffer)
 {
-    WorstCaseHudSharedPayload lSharedPayload;
-
+    // DWARF's block-scoped records (cpp:410 .. :558), each posted through AddGuiEvent<T>.
     CGS_ASSERT_AT(lpGuiInputBuffer,
         "lpGuiInputBuffer", CGS_ARTIST_FILE, 403);
 
-    if (mbWorstCaseHudActive)
+    if (!mbWorstCaseHudActive)
+    {
+        if (mbWorstCaseHudAlreadyActive == true)   // ARTIST 0x8250CC20 compares with 1
+        {
+            CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
+                lpGuiInputBuffer->GetGuiEvents();
+            CGS_ASSERT_AT(lpEventQueue,
+                "lpEventQueue != NULL", CGS_ARTIST_FILE, 411);
+
+            {
+                GuiEventRunFsm lGuiEventRunFsm;
+                lGuiEventRunFsm.mInitialStateId = 0;
+                lGuiEventRunFsm.mFsmId = CgsIDCompress("BRNFBFSM");
+                lGuiEventRunFsm.meFsmToRun = E_GUI_HUD_EVENT;
+                lGuiEventRunFsm.meFlowToUse = E_GUIFLOW_HUD;
+                lpEventQueue->AddGuiEvent(lGuiEventRunFsm);
+            }
+
+            GuiEventUpdateSatNav::msbForceWorstCase = false;
+            GuiEventRoadRuleUpdate::msfWorstCaseTimeElapsed = 0.0f;
+            GuiEventNetworkPlayerList::msbWorstCaseHudActive = false;
+            GuiEventNetworkPlayerStatus::msbWorstCaseHudActive = false;
+            GuiEventRoadRuleUpdate::msbWorstCaseHudActive = false;
+            GuiRaceCarInfoEvent::msbForceWorstCase = false;
+        }
+        mbWorstCaseHudAlreadyActive = false;
+    }
+    else
     {
         CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
             lpGuiInputBuffer->GetGuiEvents();
@@ -278,30 +295,35 @@ void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* 
             mbWorstCaseHudAlreadyActive = true;
             mfWorstCaseUpdateTime = 0.0f;
 
-            GuiEventRunFsm lRunFsm;
-            lRunFsm.mFsmId = CgsIDCompress("BRNEVENTFSM");
-            lRunFsm.mInitialStateId = 0;
-            lRunFsm.meFsmToRun = E_GUI_HUD_EVENT;
-            lRunFsm.meFlowToUse = E_GUIFLOW_HUD;
-            lpEventQueue->AddEvent(lRunFsm, 144);
+            {
+                GuiEventRunFsm lGuiEventRunFsm;
+                lGuiEventRunFsm.mInitialStateId = 0;
+                lGuiEventRunFsm.mFsmId = CgsIDCompress("BRNEVENTFSM");
+                lGuiEventRunFsm.meFsmToRun = E_GUI_HUD_EVENT;
+                lGuiEventRunFsm.meFlowToUse = E_GUIFLOW_HUD;
+                lpEventQueue->AddGuiEvent(lGuiEventRunFsm);
+            }
 
-            lSharedPayload.mPrepareForModeStart.mPursuedCarId = 0;
-            lSharedPayload.mPrepareForModeStart.miCurrentRound = 0;
-            lSharedPayload.mPrepareForModeStart.meGameModeType = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY; // 15
-            lSharedPayload.mPrepareForModeStart.muEventJunctionID = 0;
-            lSharedPayload.mPrepareForModeStart.muJunctionID = 0;
-            // Checkpoint arrays, road-rage threshold, and tail bytes are untouched.
-            lSharedPayload.mPrepareForModeStart.mfNeedForBronze = 0.0f;
-            lSharedPayload.mPrepareForModeStart.mfNeedForSilver = 0.0f;
-            lSharedPayload.mPrepareForModeStart.mfNeedForGold = 0.0f;
-            lSharedPayload.mPrepareForModeStart.mfModeTimeLimit = 0.0f;
-            lSharedPayload.mPrepareForModeStart.miPursuitRivalTotalDamage = -1;
-            lSharedPayload.mPrepareForModeStart.mu8CheckpointCount = 0;
-            lSharedPayload.mPrepareForModeStart.mu8DifficultyLevel = 0;
-            lSharedPayload.mPrepareForModeStart.mu8CarCount = 8;
-            lSharedPayload.mPrepareForModeStart.mbIsOnline = 1;
-            lSharedPayload.mPrepareForModeStart.mbOnlineLobbyTransition = 0;
-            lpEventQueue->AddEvent(lSharedPayload.mPrepareForModeStart, 93);
+            {
+                GuiEventPrepareForModeStart lPrepareModeStart;
+                // Checkpoint arrays, road-rage threshold, and tail bytes are untouched.
+                lPrepareModeStart.mfModeTimeLimit = 0.0f;
+                lPrepareModeStart.mfNeedForBronze = 0.0f;
+                lPrepareModeStart.mfNeedForSilver = 0.0f;
+                lPrepareModeStart.mfNeedForGold = 0.0f;
+                lPrepareModeStart.meGameModeType = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY; // 15
+                lPrepareModeStart.miCurrentRound = 0;
+                lPrepareModeStart.mbIsOnline = 1;
+                lPrepareModeStart.mu8CheckpointCount = 0;
+                lPrepareModeStart.muEventJunctionID = 0;
+                lPrepareModeStart.mu8CarCount = 8;
+                lPrepareModeStart.muJunctionID = 0;
+                lPrepareModeStart.mPursuedCarId = 0;
+                lPrepareModeStart.mu8DifficultyLevel = 0;
+                lPrepareModeStart.mbOnlineLobbyTransition = 0;
+                lPrepareModeStart.miPursuitRivalTotalDamage = -1;
+                lpEventQueue->AddGuiEvent(lPrepareModeStart);
+            }
 
             GuiEventUpdateSatNav::msbForceWorstCase = true;
             GuiEventNetworkPlayerList::msbWorstCaseHudActive = true;
@@ -311,51 +333,51 @@ void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* 
         }
 
         mfWorstCaseUpdateTime += mpGuiModule->mGuiCache.GetTimeStep();
-        for (s32 liSchedule = 0; liSchedule < 4; ++liSchedule)
+
+        for (s32 i = 0; i < 4; ++i)
         {
-            WorstCaseHudScheduleEntry& lrSchedule =
-                gaWorstCaseHudSchedule[liSchedule];
-            if (mfWorstCaseUpdateTime > lrSchedule.mfThreshold)
+            if (mfWorstCaseUpdateTime > gaWorstCaseHudSchedule[i].mfThreshold)
             {
-                switch (lrSchedule.miEventId)
+                switch (gaWorstCaseHudSchedule[i].miEventId)
                 {
                 case 6:
                 {
-                    CgsGui::GuiEventControllerInputPressed lButton;
-                    lButton.miButtonId = 40;
-                    lpEventQueue->AddEvent(lButton, 6);
-                    lrSchedule.mfThreshold = FLT_MAX;
-                    break;
-                }
-                case 333:
-                {
-                    lSharedPayload.mRoadRuleEnter.mRoadId = static_cast<CgsID>(0x60DA2);
-                    lSharedPayload.mRoadRuleEnter.maAILeaderId[0] = 0;
-                    lSharedPayload.mRoadRuleEnter.maeRoadRuleLeaderType[0] =
-                        E_ROADRULELEADERTYPE_FRIEND;
-                    lSharedPayload.mRoadRuleEnter.maiBestValues[0] = 0x147260;
-                    lSharedPayload.mRoadRuleEnter.miRoadIndex =
-                        static_cast<BrnStreetData::RoadIndex>(1);
-                    lSharedPayload.mRoadRuleEnter.maFriendLeader[0].Construct("sk8trMhole");
-                    lSharedPayload.mRoadRuleEnter.mabChallenge[0] = false;
-                    lpEventQueue->AddEvent(lSharedPayload.mRoadRuleEnter, 333);
+                    CgsGui::GuiEventControllerInputPressed lActivateList;
+                    lActivateList.miButtonId = 40;
+                    lpEventQueue->AddGuiEvent(lActivateList);
+                    gaWorstCaseHudSchedule[i].mfThreshold = rw::math::fpu::MAX_FLOAT;   // 0x8206F11C
                     break;
                 }
                 case 343:
                 {
-                    BrnGui::GuiEventRoadRuleChangeMode lChangeMode;
-                    lChangeMode.meScoreType =
-                        BrnGameState::E_ACTIVE_ROAD_RULE_OFFLINE_TIME;
-                    lpEventQueue->AddEvent(lChangeMode, 343);
-                    lrSchedule.mfThreshold = FLT_MAX;
+                    GuiEventRoadRuleChangeMode lStartTimeRule;
+                    lStartTimeRule.meScoreType = BrnGameState::E_ACTIVE_ROAD_RULE_OFFLINE_TIME;
+                    lpEventQueue->AddGuiEvent(lStartTimeRule);
+                    gaWorstCaseHudSchedule[i].mfThreshold = rw::math::fpu::MAX_FLOAT;   // 0x8206F11C
+                    break;
+                }
+                case 333:
+                {
+                    PlayerName lRoadPlayer;
+                    lRoadPlayer.Construct("sk8trMhole");
+
+                    GuiEventRoadRuleEnter lSetRoadTimeBoundaries;
+                    lSetRoadTimeBoundaries.maFriendLeader[0] = lRoadPlayer;
+                    lSetRoadTimeBoundaries.maAILeaderId[0] = 0;
+                    lSetRoadTimeBoundaries.maeRoadRuleLeaderType[0] = E_ROADRULELEADERTYPE_FRIEND;
+                    lSetRoadTimeBoundaries.mabChallenge[0] = false;
+                    lSetRoadTimeBoundaries.maiBestValues[0] = 0x147260;
+                    lSetRoadTimeBoundaries.mRoadId = static_cast<CgsID>(0x60DA2);
+                    lSetRoadTimeBoundaries.miRoadIndex = static_cast<BrnStreetData::RoadIndex>(1);
+                    lpEventQueue->AddGuiEvent(lSetRoadTimeBoundaries);
                     break;
                 }
                 case 335:
                 {
-                    BrnGui::GuiEventRoadRuleBegin lRoadRuleBegin;
-                    lRoadRuleBegin.meRuleType = BrnStreetData::E_SCORE_TYPE_TIME;
-                    lpEventQueue->AddEvent(lRoadRuleBegin, 335);
-                    lrSchedule.mfThreshold = FLT_MAX;
+                    GuiEventRoadRuleBegin lBeginFakeRoad;
+                    lBeginFakeRoad.meRuleType = BrnStreetData::E_SCORE_TYPE_TIME;
+                    lpEventQueue->AddGuiEvent(lBeginFakeRoad);
+                    gaWorstCaseHudSchedule[i].mfThreshold = rw::math::fpu::MAX_FLOAT;   // 0x8206F11C
                     break;
                 }
                 }
@@ -365,35 +387,10 @@ void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* 
         GuiEventRoadRuleUpdate::msfWorstCaseTimeElapsed = mfWorstCaseUpdateTime;
         GuiEventNetworkPlayerStatus::msbStatusSwitch =
             !GuiEventNetworkPlayerStatus::msbStatusSwitch;
-        // Original id 239 posts the shared stack bytes without refreshing this record.
-        lpEventQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lSharedPayload), 239,
-            static_cast<s32>(sizeof(BrnGui::GuiEventRaceDistanceRemaining)));
-    }
-    else
-    {
-        if (mbWorstCaseHudAlreadyActive)
-        {
-            CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
-                lpGuiInputBuffer->GetGuiEvents();
-            CGS_ASSERT_AT(lpEventQueue,
-                "lpEventQueue != NULL", CGS_ARTIST_FILE, 411);
 
-            GuiEventRunFsm lRunFsm;
-            lRunFsm.mFsmId = CgsIDCompress("BRNFBFSM");
-            lRunFsm.mInitialStateId = 0;
-            lRunFsm.meFsmToRun = E_GUI_HUD_EVENT;
-            lRunFsm.meFlowToUse = E_GUIFLOW_HUD;
-            lpEventQueue->AddEvent(lRunFsm, 144);
-
-            GuiEventUpdateSatNav::msbForceWorstCase = false;
-            GuiEventRoadRuleUpdate::msfWorstCaseTimeElapsed = 0.0f;
-            GuiEventNetworkPlayerList::msbWorstCaseHudActive = false;
-            GuiEventNetworkPlayerStatus::msbWorstCaseHudActive = false;
-            GuiEventRoadRuleUpdate::msbWorstCaseHudActive = false;
-            GuiRaceCarInfoEvent::msbForceWorstCase = false;
-        }
-        mbWorstCaseHudAlreadyActive = false;
+        // Posted without being filled: ARTIST 0x8250CF18..0x8250CF3C writes no field of the record.
+        GuiEventRaceDistanceRemaining lUpdatePlayerTable;
+        lpEventQueue->AddGuiEvent(lUpdatePlayerTable);
     }
 }
 
@@ -682,65 +679,69 @@ void GuiDebugComponent::ToggleGenericHUDPriorityOverrideCallback(void* lpUserDat
 
 // ARTIST824F7CF0. Decode the actual VMADD fields as VA*VC+VB;
 // their last two printed IDA operands are in physical-field order.
-void GuiDebugComponent::DrawDebugFrame1280(CgsDev::Debug2DImmediateRender* lpRender,
-    Vector4 lvFrame, CgsDev::RGBA lColour, f32 lfBorderSize)
+void GuiDebugComponent::DrawDebugFrame1280(CgsDev::Debug2DImmediateRender* lpDisplay,
+    Vector4 lv4Rect, CgsDev::RGBA lColour, f32 lfBorderSize)
 {
-    const Vector2 lvScreen = lpRender->GetVirtualScreenSize();
-    const f32 lfScaledFrameX = 0.0007812500116415322f * lvFrame.mV.x;
-    const f32 lfScaledFrameY = 0.0013888889225199819f * lvFrame.mV.y;
-    const Vector4 lvFrameScale(
-        lfScaledFrameX, lfScaledFrameY, lfScaledFrameX, lfScaledFrameY);
-    const Vector4 lvScreenScale(
-        lvScreen.mV.x, lvScreen.mV.y, lvScreen.mV.x, lvScreen.mV.y);
-    const Vector4 lvOne(1.0f, 1.0f, 1.0f, 1.0f);
-    const Vector4 lvTopLeft(__vmaddfp(lvFrameScale.mV, lvScreenScale.mV, lvOne.mV));
-    const f32 lfX0 = lvTopLeft.mV.x;
-    const f32 lfY0 = lvTopLeft.mV.y;
-    const f32 lfX1 = (0.0007812500116415322f * lvFrame.mV.z) * lvScreen.mV.x - 1.0f;
-    const f32 lfY1 = (0.0013888889225199819f * lvFrame.mV.w) * lvScreen.mV.y - 1.0f;
-    lpRender->DrawFrame(lfX0, lfY0, lfX1, lfY1, lColour, lfBorderSize);
+    // DWARF cpp:780 lv2DebugScreen / :782 lfX1 / :783 lfY1 / :784 lfX2 / :785 lfY2: the 1280x720 rectangle scaled
+    // to the virtual screen, one unit inside it. The SDK's operator / multiplies by the reciprocal (0x8203A46C is
+    // 1 / 1280, 0x82057DD0 is 1 / 720).
+    Vector2 lv2DebugScreen = lpDisplay->GetVirtualScreenSize();
+
+    float lfX1 = lv4Rect[0] / 1280.0f * lv2DebugScreen.X() + 1.0f;
+    float lfY1 = lv4Rect[1] / 720.0f * lv2DebugScreen.Y() + 1.0f;
+    float lfX2 = lv4Rect[2] / 1280.0f * lv2DebugScreen.X() - 1.0f;
+    float lfY2 = lv4Rect[3] / 720.0f * lv2DebugScreen.Y() - 1.0f;
+
+    lpDisplay->DrawFrame(lfX1, lfY1, lfX2, lfY2, lColour, lfBorderSize);
 }
 
 // ARTIST824FD010. Function-local rectangle constants are native1280x720 coordinates.
-void GuiDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
+void GuiDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
 {
-    static const Vector4 lFullArea(0.0f, 0.0f, 1280.0f, 720.0f);
-    static const Vector4 lFourThreeArea(160.0f, 0.0f, 1120.0f, 720.0f);
+    static const Vector4 sv4RectWidescreen(0.0f, 0.0f, 1280.0f, 720.0f);
+    static const Vector4 sv4Rect43(160.0f, 0.0f, 1120.0f, 720.0f);
+
     if (mbShow43Area)
-        DrawDebugFrame1280(lpRender, lFourThreeArea, rw::RGBA(0, 255, 0, 255), 1.0f);
+    {
+        DrawDebugFrame1280(lpDisplay, sv4Rect43, rw::RGBA(0, 255, 0, 255), 1.0f);
+    }
+
     if (mbShowSafeArea)
     {
-        const Vector4& lrArea = mbShow43Area ? lFourThreeArea : lFullArea;
-        const f32 lfHalfWidth = (lFullArea.mV.z - lFullArea.mV.x) * 0.5f;
-        const f32 lfHalfHeight = (lFullArea.mV.w - lFullArea.mV.y) * 0.5f;
-        const f32 lfPercent = mfSafePercent * 0.01f;
-        const Vector4 lvSafeAreaOffsets(
-            lrArea.mV.x - lfHalfWidth, lrArea.mV.y - lfHalfHeight,
-            lrArea.mV.z - lfHalfWidth, lrArea.mV.w - lfHalfHeight);
-        const Vector4 lvSafeAreaOrigins(
-            lfHalfWidth, lfHalfHeight, lfHalfWidth, lfHalfHeight);
-        const Vector4 lvSafePercent(lfPercent, lfPercent, lfPercent, lfPercent);
-        const Vector4 lvSafeArea(
-            __vmaddfp(lvSafeAreaOffsets.mV, lvSafePercent.mV, lvSafeAreaOrigins.mV));
-        DrawDebugFrame1280(lpRender, lvSafeArea, rw::RGBA(255, 0, 0, 255), 1.0f);
+        // DWARF cpp:582 lv4ScreenRect / :585 lv4Offset / :588 lv4SafeRect: the rectangle shrunk about the centre of
+        // the full screen (ARTIST 0x824FD17C..0x824FD258 takes the half sizes from sv4RectWidescreen in both cases).
+        Vector4 lv4ScreenRect = mbShow43Area ? sv4Rect43 : sv4RectWidescreen;
+        Vector4 lv4Offset((sv4RectWidescreen[2] - sv4RectWidescreen[0]) * 0.5f,
+                          (sv4RectWidescreen[3] - sv4RectWidescreen[1]) * 0.5f,
+                          (sv4RectWidescreen[2] - sv4RectWidescreen[0]) * 0.5f,
+                          (sv4RectWidescreen[3] - sv4RectWidescreen[1]) * 0.5f);
+        Vector4 lv4SafeRect = (lv4ScreenRect - lv4Offset) * (mfSafePercent * 0.01f) + lv4Offset;
+        DrawDebugFrame1280(lpDisplay, lv4SafeRect, rw::RGBA(255, 0, 0, 255), 1.0f);
     }
+
     if (mpGuiModule->mScreenFlow.mpStateOnlineInstantResults && mbDebugOnlineInstantResults)
-        mpGuiModule->mScreenFlow.mpStateOnlineInstantResults->RenderDebug(lpRender);
+        mpGuiModule->mScreenFlow.mpStateOnlineInstantResults->RenderDebug(lpDisplay);
     if (mpGuiModule->mScreenFlow.mpStateOfflineInstantResults && mbDebugOfflineInstantResults)
-        mpGuiModule->mScreenFlow.mpStateOfflineInstantResults->RenderDebug(lpRender);
+        mpGuiModule->mScreenFlow.mpStateOfflineInstantResults->RenderDebug(lpDisplay);
     if (mbSpeedoVisible)
     {
+        const f32 KF_SPEEDO_X_POS = 50.0f;           // 0x820138DC
+        const f32 KF_SPEEDO_Y_POS_SPEED = 50.0f;     // 0x820138DC
+        const f32 KF_SPEEDO_Y_POS_RPM = 80.0f;       // 0x82004A18
+        const f32 KF_SPEEDO_Y_POS_GEAR = 110.0f;     // 0x820199F8
+        const f32 KF_SPEEDO_TEXT_SIZE = 30.0f;       // 0x82004F5C
+
         char lacBuffer[1024];
-        CgsDev::StrStream lStream(lacBuffer, sizeof(lacBuffer));
-        lStream << "SPEED : " << mSpeedoInfo.miPlayerMPH << "mph \n";
-        lpRender->DrawText(lStream.GetBuffer(), 50.0f, 50.0f, 30.0f, rw::RGBA(200, 255, 255, 255));
-        lStream.Reset();
-        lStream << "RPM : " << mSpeedoInfo.miPlayerRPM << " \n";
-        lpRender->DrawText(lStream.GetBuffer(), 50.0f, 80.0f, 30.0f, rw::RGBA(200, 255, 255, 255));
-        lStream.Reset();
-        lStream << "GEAR : " << mSpeedoInfo.miPlayerGear << " \n";
-        lpRender->DrawText(lStream.GetBuffer(), 50.0f, 110.0f, 30.0f, rw::RGBA(200, 255, 255, 255));
-        lStream.Reset();
+        CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));
+        lStrStream << "SPEED : " << mSpeedoInfo.miPlayerMPH << "mph \n";
+        lpDisplay->DrawText(lStrStream.GetBuffer(), KF_SPEEDO_X_POS, KF_SPEEDO_Y_POS_SPEED, KF_SPEEDO_TEXT_SIZE, rw::RGBA(200, 255, 255, 255));
+        lStrStream.Reset();
+        lStrStream << "RPM : " << mSpeedoInfo.miPlayerRPM << " \n";
+        lpDisplay->DrawText(lStrStream.GetBuffer(), KF_SPEEDO_X_POS, KF_SPEEDO_Y_POS_RPM, KF_SPEEDO_TEXT_SIZE, rw::RGBA(200, 255, 255, 255));
+        lStrStream.Reset();
+        lStrStream << "GEAR : " << mSpeedoInfo.miPlayerGear << " \n";
+        lpDisplay->DrawText(lStrStream.GetBuffer(), KF_SPEEDO_X_POS, KF_SPEEDO_Y_POS_GEAR, KF_SPEEDO_TEXT_SIZE, rw::RGBA(200, 255, 255, 255));
+        lStrStream.Reset();
     }
 }
 
@@ -841,15 +842,7 @@ void GuiDebugComponent::LoadProfile()
 // ARTIST825238E0: same original manager/handler and autosave latch/time owners.
 void GuiDebugComponent::AutosaveProfile()
 {
-    if (mpGuiModule->mSystemUserProfile.miState == 1)
-    {
-        if (mpGuiModule->mProfileHost.GetProfileManager().AutosaveIsEnabled())
-        {
-            mpGuiModule->mProfileHost.GetProfileManager().Autosave(&mpGuiModule->mProfileHost, 0, 0);
-            mpGuiModule->mbProfileAutosavePending = false;
-            mpGuiModule->mfLastProfileAutosaveTime = mpGuiModule->mGuiCache.GetTime();
-        }
-    }
+    mpGuiModule->AutosaveProfile(0);   // PS3 cpp:957; ARTIST expands it (0x825238F0..0x82523958)
 }
 
 // ARTIST82523970; original assertion and continuation into the real command.

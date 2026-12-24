@@ -1,5 +1,7 @@
 #include <float.h>
 #include "GameSource/Gui/BrnGuiCache.h"
+#include "GameSource/Gui/Events/BrnGuiEventReplayStatus.h"     // GuiReplayStatusEvent (524)
+#include "GameSource/Gui/Events/BrnGuiMugshotControlEvent.h"   // GuiMugshotControlEvent (325)
 #include "GameSource/Gui/BrnGuiRaceCarInfoEvent.h"      // [H3b] GuiRaceCarInfoEvent (207)
 #include "GameSource/Gui/BrnGuiShared.h"               // BrnGui::EGuiResourceId + gGuiResourceIdentifier (this TU defines the table)
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"   // BrnGui::OptionsDataProfile (types the opaque +0xB878 reservation)
@@ -234,219 +236,227 @@ namespace BrnGui
         // The console's two prologue asserts, in its order and with its own literals. Both
         // are NON-GATING (CgsDev::Assert::FireAssert returns and the stores run regardless),
         // so they are reproduced as plain CGS_ASSERTs ahead of the stores.
+        s32 liIndex;   // DWARF cpp:1221
+
         CGS_ASSERT_STREAM_AT(lpGuiTracker != 0, "Invalid tracker pointer", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1226);       // BrnGuiCache.cpp:1226
         CGS_ASSERT_AT(lpSystemUserProfile != 0, "lpSystemUserProfile", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1227);    // BrnGuiCache.cpp:1227
 
-        // `stw r25, 0x4054(r31)` @0x82505934 -- THE ONLY WRITER of mpGuiTracker in the whole
-        // image. GetGuiTracker() (BrnGuiCache.h) returns this, and the three wave-J sat-nav
-        // publishers in BrnGuiCache_wJ_01.cpp hand their GuiEventSetTracker record to it.
-        mpGuiTracker = lpGuiTracker;
-
-        // `stw r24, 0x4058(r31)` @0x8250593C.
-        mpSystemUserProfile = lpSystemUserProfile;
-
-        // ARTIST82505970..74: clear the world-data and progression-profile pointers.
-        mpWorldDataController = 0;
-        mpProfile = 0;
-
-        // ARTIST Construct 0x82505A68: freeburn is E_MODE_NONE, not race (zero).
-        meGameModeType = BrnGameState::GameStateModuleIO::E_MODE_NONE;
-        mbAreRoadRulesAvailable = false; // 0x82505A3C
-        mu8EasyDriveGateState = 0; // ARTIST82505A24
-        mu8EATraxChyronActive = 0; // ARTIST82505A54
-        mbGameplayHudReadyC = false;
-        mbReplayExporting = false;
-        mbFriendsListOpen = false;
-        mbFriendsListChangePending = false;
-
-        // ARTIST825061D0/D8: retain the real pre-notification defaults.
-        mSku = CgsLanguage::E_SKU_DEFAULT;
-        mLanguage = CgsLanguage::E_LANGUAGE_INVALID;
-
+        // The statements are in PS3 cpp:1226..:1480's order; the members ARTIST alone has (the lobby total, the replay block,
+        // the DLC1 options) stand where its stores fall (0x82505930..0x825062A8).
+        mpGuiTracker           = lpGuiTracker;
+        mpSystemUserProfile    = lpSystemUserProfile;
+        mCurrentLandmarkIndex  = BrnGameState::K_INVALID_LANDMARK;
+        miNumPresetRaces       = 0;
+        miOnlinePlayerCount    = 0;
+        miTotalNumberPlayers   = 0;
+        mpHudMessageController = 0;
+        mpHudMessageDirector   = 0;
+        mpPopupController      = 0;
+        mpWorldDataController  = 0;
+        mpProfile              = 0;
         mStateLoadingHelper.Construct();
-        // X360 0x82505860 mid-body: BrnGui::OptionsDataProfile::Construct(this + 47224)
-        // -- default the embedded player-options profile (brightness/contrast 50, the
-        // volume/trax defaults) so its range-asserted getters hold before any save
-        // overwrites it (ScreenLoading's ApplyOptionsDataProfileSettings reads it on
-        // the world-load hand-off).
-        GetMenuOptionsData()->Construct();
 
-        // X360 0x825060EC..0x82506110 (immediately after that call): seed the live DLC1
-        // options block that sits directly behind the options profile at cache+76776 --
-        // version 1, reserved 0, all eight flags clear. ReadProfileData @0x824FF298 copies
-        // those four words into the stored image, so this is what lets a FIRST boot (no
-        // save present) pass ProfileManager::ValidateProfiles' DLC1-options check instead
-        // of logging "Options Data Profile version mismatch, expected 1, got 0".
-        mOptionsDataProfileDLC1.Construct();
+        mCachedDistrictEvent.meDistrict  = BrnWorld::E_DISTRICT_INVALID;
+        mCachedDistrictEvent.meCounty    = BrnWorld::WorldRegion::DistrictToCounty(BrnWorld::E_DISTRICT_INVALID);
+        mCachedDistrictEvent.mu8Consumed = 0;
+        muNumActiveLandmarks = 0;
 
-        // ARTIST 0x82506028 / 0x82506034: clear the junkyard-unlock flag and its
-        // adjacent eight-byte car ID (r30 is zero at both stores).
-        mbJunkyardCarUnlockPending = false;
-        mCarUnlockNewCarId = 0;
+        std::memset(&mOfflinePostEventData, 0, sizeof(mOfflinePostEventData));
+        std::memset(&mLobbyPlayerInfoList, 0, sizeof(mLobbyPlayerInfoList));
 
-        // ⛔ FLAG GameState stand-in (2026-08-02, car-select wave).
-        // CONSOLE CHAIN: meCarSelectType is latched by RecEvent's `case 77` (see the switch
-        // below) from a 4-byte GAME-STATE event that carries the running car-select flavour;
-        // the game-state module raises it when CarSelectManager::StartCarSelectState
-        // @0x823872D0 enters E_STATE_CAR_SELECT.
-        // WHY A STAND-IN: that action -> GUI-event bridge does not exist on this build
-        // (BrnGameModule's GameState bridge is still a placeholder -- see the event-137 /
-        // event-350 stand-ins in BrnGameModule.cpp), so the field stayed at
-        // E_CAR_SELECT_TYPE_NONE (0) and the console's own
-        // GetCurrentCarSelectType() assert -- "meCarSelectType >
-        // GsmIO::E_CAR_SELECT_TYPE_NONE", inlined into CarSelectMain::OnEnter @0x824C8B34
-        // and ExitCarSelection @0x824C8CF4 -- fired the moment BrnGui::CarSelectVehicle was
-        // re-homed onto CarSelectMain and its OnEnter started running. A dev assert BLOCKS
-        // the sim, so it would stall the very screen this wave brings up.
-        // WHY JUNKYARD: E_CAR_SELECT_TYPE_JUNKYARD is the only value this build can reach --
-        // the sibling E_CAR_SELECT_TYPE_ONLINE_EVENT_START needs an online lobby, and it is
-        // the value ExitCarSelection's `== 1` branch tests for when it posts the junkyard
-        // GuiEventActivateCarSelect. Replace this seed with the real event when the
-        // GameState->Gui bridge lands (RecEvent's case 77 already consumes it).
-        meCarSelectType = BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD;
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+        {
+            maPlayerInfo[liIndex].Clear();
+        }
 
-        mbIsAllowingSignInOutEvents = false; // ARTIST 0x82505AC0
+        macOnlineGameName[0]            = 0;
+        mbIsOnlineHost                  = false;
+        mu8GameFlowByte_4B34            = 0;
+        miActiveControllerIndex         = -1;
+        miConsecutiveLosses             = 0;
+        mfAspectRatio                   = 0.0f;
+        meLastDisconnectedError         = 0;
+        mbIsGamePaused                  = false;
+        mbIsNewProfile                  = true;
+        mbInEventColouringGate          = false;
+        mbInShortcut                    = false;
+        mbOnlineStartInProgress         = false;
+        mbInviteInProgress              = false;
+        mbPerformingInvite              = false;
+        mbIsStartingGameDueToPlayerJoin = false;
+        mbRoadRuleFriendScoresAvailable = false;
+        mbOnlineMatchRanked             = false;
+        mbOnlineMatchUnranked           = false;
+        mbOnlineStartPending            = false;
+        mbGameplayUpdateActive          = false;
+        mbIsAllowingSignInOutEvents     = false;
+        mbGameplayHudReadyB             = false;
+        mbGameplayHudReadyC             = false;
+        mbFreeBurnMenuLocked            = false;
+        mu8EATraxChyronActive           = 0;
+        mu8EasyDriveGateState           = 0;
+        mbAreRoadRulesAvailable         = false;
+        mbPlayerSignInReported          = false;
+        mbPlayerSignOutReported         = false;
+        mbFreeBurnInputDisabled         = false;
+        mbOnlineEventCompleted          = false;
+        mbImageExportInProgress         = false;
+        meGameModeType                  = BrnGameState::GameStateModuleIO::E_MODE_NONE;
+        muEventID                       = 0;
+        muJunctionID                    = 0;
+        miNumDriveThroughs              = 0;
+        meSatNavEventFilter             = 6;      // RaceEventData::E_MODE_COUNT
+        mbSatNavEventFilterEnabled      = true;
+        mbCarUnlockPending              = false;
+        mbCarUnlockDetermined           = false;
+        mbSuppressPostEventPresentation = false;
+        meCurrentMedalTarget            = 3;
 
-        // [profile-save] X360 GuiCache::Construct @0x82505AF0: `stb r11, 0x4B78(r31)` with
-        // r11 == 1 -- the post-title intro video plays by default, and only a LOADED profile
-        // whose mbIsNewProfile is clear turns it off (ProfileManager::ReportTaskCompleted's
-        // PROFILE_LOADED arm mirrors that byte here). See the member's carve note.
-        mbIsNewProfile = true;
-
-        // The console Construct's replay stores: the option bytes and the slot cursor (the
-        // info-visible, exporting and camera words take the zero-fill above).
-        miReplayCurrentSlot          = -1;
+        mbReplayInfoVisible          = false;
+        mbReplayExporting            = false;
         mbReplayDisplayHud           = true;
         mbReplayExportMaximumQuality = true;
+        miReplayCamera               = 0;
         mbRenderReplayPlayerNames    = true;
         mbReplayShowCredits          = true;
+        miReplayCurrentSlot          = -1;
+        miReplaySlotsUsed            = 0;
+        for (liIndex = 0; liIndex < 6; ++liIndex)
+        {
+            maReplayReelForSlot[liIndex] = 0;
+        }
 
-        // X360 0x82505860 mid-body (h1_dump2.txt): seed the district-marker source words --
-        // district INVALID, county derived from it (== E_COUNTY_INVALID -> the "Anywhere"
-        // icon), consumed byte clear. The clear consumed byte is what makes
-        // FBurnMainHudState's first RUNNING frame run the marker refresh even before the
-        // world posts its first region change.
-        mCachedDistrictEvent.meDistrict  = BrnWorld::E_DISTRICT_INVALID;
-        mCachedDistrictEvent.meCounty    =
-            BrnWorld::WorldRegion::DistrictToCounty(BrnWorld::E_DISTRICT_INVALID);
-        mCachedDistrictEvent.mu8Consumed = 0;
+        mfEventTime  = -1.0f;
+        mfTargetTime = -1.0f;
+        for (liIndex = 0; liIndex < 4; ++liIndex)
+        {
+            mafTargetScores[liIndex] = 0.0f;
+        }
+        for (liIndex = 0; liIndex < 16; ++liIndex)
+        {
+            maCheckpointLandmarks[liIndex] = 0;
+            maCheckpointDistricts[liIndex] = BrnWorld::E_DISTRICT_INVALID;
+        }
+        for (liIndex = 0; liIndex < 34; ++liIndex)
+        {
+            mRivalInfo.maRivalIds[liIndex] = 0;
+            mRivalInfo.maRivalCarIds[liIndex] = 0;
+            mRivalInfo.maRivalryStatus[liIndex] = 0;
+        }
 
-        // ⭐⭐ THE TWO ARRAY COUNTS THE SAT-NAV ICON PATH READS AS **UNSIGNED**.
-        // X360 GuiCache::Construct @0x82505860 zeroes both -- `*(this + 40532) = 0` and
-        // `*(this + 80724) = 0`, two stores apart in the same far-member run as the +79320
-        // and +80728 stores -- AFTER the ctor @0x827E05B8 has seeded +40532 with the CgsArray
-        // "used before Construct/Clear" sentinel -1. This slice reproduced the ctor's -1
-        // (see GuiCache::GuiCache above) and not Construct's 0, so on this build
-        // mEventsCtorSentinel stayed -1 for the whole session.
-        //
-        // ⛔ WHY THAT IS A LOADED GUN, not a cosmetic gap. SatNavRenderer::GetNumIcons
-        // @0x82451400 returns these counts AS u32:
-        //     display type 1 (ONLINE_EVENT_STARTS) -> GuiCache::GetNumPresetEvents,
-        //                                             which returns mEventsCtorSentinel
-        //     display type 0 (OFFLINE_EVENTS)      -> GuiCache::GetNumProfileEvents,
-        //                                             which returns (u32)miProfileEventsCount
-        // and InitSatNavIcons @0x824514B0 then loops `for (u32 i = 0; i < count; ++i)
-        // GetIconInformation(i, &maCachedSatNavIcons[i])` over a 150-entry array. -1 read as
-        // u32 is 0xFFFFFFFF: ~4 billion 32-byte writes straight off the end of the renderer.
-        // The console's own `luNumberOfIcons <= KU_MAX_SATNAV_ICONS` assert fires first and
-        // does NOT gate -- it is a CGS_ASSERT, and the loop runs regardless, exactly as on
-        // the X360.
-        // ⚠️ MEASURED, NOT ASSUMED, WHICH HALF IS LIVE: the MOUNTED ctor is the memset form in
-        // this file (BrnGuiCache_wB_12.cpp, which sets BOTH to -1, is not in the exe source
-        // list), so miProfileEventsCount already starts 0 and only the PRESET/display-type-1
-        // half was armed. Both stores are restored anyway, because both are the console's and
-        // whichever ctor is mounted must not change the answer.
-        // It has been inert only because RenderIconsForSatNav returns at !mbRenderEventStarts
-        // -- i.e. it was one enable event away from live.
-        // (The rest of Construct's far-member run -- +18736/+18744/+18752, +42996/+43000,
-        //  +77576/+77577, +79320, +80728..+80734, the +80736 eight-entry seed, +80788 --
-        //  remains the documented partial this slice always was; these two are the pair the
-        //  icon path reads.)
-        mEvents.mEvents.Construct();   // X360 `*(v47 + 40532) = 0`  (mEvents / GetNumPresetEvents)
-        mPreRaceData.Construct();   // ARTIST Construct count+0x135D8.
-        mProfileEventState.maEvents.Construct();   // X360 `*(v47 + 80724) = 0`  (GetNumProfileEvents)
+        mfDistanceInEvent              = -1.0f;
+        mEventDestinationLandmarkIndex = BrnGameState::K_INVALID_LANDMARK;
+        mEventDestinationDistrict      = BrnWorld::E_DISTRICT_INVALID;
+        muCheckpointsInEvent           = 0;
+        miCheckpointReached            = -1;
+        miOpponentsInEvent             = -1;
+        miTakedownsCurrent             = -1;
+        miTakedownTarget               = -1;
+        miScoreCurrent                 = -1;
+        miScoreTarget                  = -1;
+        miScoreCombo                   = -1;
+        miComboMultiplier              = -1;
+        miLastStuntScore               = -1;
+        miLastStuntMultiplier          = -1;
+        miPursuitRivalDamageLeft_9FE8  = -1;
+        miPursuitRivalTotalDamage      = -1;
+        mPursuedCarID                  = 0;
+        meTrophyCarUnlockType          = 0;
+        mTrophyCarID                   = 0;
+        miShowTimeComboMultiplier      = -1;
+        miShowTimeCarsCrashed          = -1;
+        mfShowTimeDistanceTravelled    = -1.0f;
+        miOnlineRoundIndex             = 0;
+        mbEventPreparedForModeStart    = false;
+        mbIsPreRaceFlyByActive         = false;
+        mPFXHookEnumeration.miHookNameCount = -1;
+        miGameFlowState                = 1;
+        ClearReplayPlayerActive();
 
-        // ⭐⭐ [minimap blips, issue #9, 2026-09-07] THE SAT-NAV EVENT-FILTER SEED, and it was the
-        // reason the minimap showed no EVENT icons. The console's Construct, in the same far-member
-        // run as the stores above, writes the filter pair and the drive-thru count:
-        //     +0x8038 mbSatNavEventFilterEnabled = true
-        //     +0x8034 meSatNavEventFilter        = 6   (RaceEventData::E_MODE_COUNT: every mode,
-        //                                               the same value the DISABLE post carries)
-        //     +0x8030 miNumDriveThroughs         = 0
-        // FBurnMainHudState::UpdateSetupState mirrors the pair and calls EnableSatNavEventsFilter
-        // or DisableSatNavEventsFilter on the byte; the ENABLE posts the id-204
-        // GuiEventEnableSatNavIcons {displayType 0, filter, show 1} that raises
-        // SatNavRenderer::mbRenderEventStarts, and RenderIconsForSatNav returns at !that flag.
-        // With this seed missing the byte was the allocation's zero, the HUD always chose
-        // DISABLE, and the renderer never drew a single event icon -- the "events" half of #9.
-        // The 120-record event-start table it draws from has been reaching the cache since the
-        // event-starts wave (case 203 below); it was one enable byte away from live.
-        mbSatNavEventFilterEnabled = true;
-        meSatNavEventFilter        = 6;      // RaceEventData::E_MODE_COUNT
-        miNumDriveThroughs         = 0;
+        mRaceCarInfo.Construct();
+        mTrafficCarInfo.Construct();
+        mVisibleOverheadSignArray.Construct();
 
-        // ⭐⭐⭐ THE GAME-FLOW-STATE SEED, and it is not cosmetic -- it is the single word that
-        // was suppressing EVERY HUD MESSAGE IN THE BUILD.
-        //   X360 GuiCache::Construct @0x82505860: `li r11, 1` @0x82505AB4 (the same 1 the
-        //   +0x4B78 mbPlayIntroVideo store above uses) then `stw r11, 0x4B30(r31)` @0x82505C68,
-        //   and `stb r30, 0x4B34(r31)` @0x825059E8 with r30 == 0. Traced as the LAST definition
-        //   of r11 before that store; there is exactly one store to +0x4B30 in the body.
-        // This slice omitted both, so miGameFlowState sat at whatever the allocation left --
-        // ZERO -- for the entire session, because RecEvent's case 132 is the only other writer
-        // and nothing in this build posts GUI event 132.
-        // ⛔ WHY THAT KILLS THE HUD MESSAGES. HudMessageDirector::CheckMessageIsAvailable
-        // @0x824F2B28 treats flow states 0 and 2 as "the player is crashed" and passes only
-        // messages carrying KU_AVAILABLE_WHILE_CRASHED. At 0, every ordinary message is
-        // rejected -- MEASURED 2026-08-29: a successful gas-station drive-thru resolved its
-        // message, found it in the controller table, and was dropped one gate later with
-        // "Not available while crashed". The same word gates the ANALYZER's four parked passes
-        // (online winner / crash boundary / challenge triggered / challenge ended), which fire
-        // only on 1 or 3, so those were dead too.
-        // ⚠️ Read the header's carve note with this: it records "values observed: -1 / 1 / 3"
-        // and calls -1 the invalid one. 1 is what Construct seeds -- so the HUD is meant to be
-        // in a message-eligible state from the moment the cache is built.
-        mPFXHookEnumeration.miHookNameCount = -1; // ARTIST82505C60
-        miGameFlowState      = 1;   // X360 stw r11(==1), 0x4B30(r31)  @0x82505C68
-        mu8GameFlowByte_4B34 = 0;   // X360 stb r30(==0), 0x4B34(r31)  @0x825059E8
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+        {
+            maRivalryStatus[liIndex]      = 0;
+            maiCheckpointReached[liIndex] = 0;
+        }
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+        {
+            maCurrentPlayerTeam[liIndex]        = 0;
+            maOnlinePlayerDisconnected[liIndex] = false;
+        }
+        for (EActiveRaceCarIndex leCurrentARCI = E_ACTIVE_RACE_CAR_INDEX_0; leCurrentARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCurrentARCI++)
+        {
+            maOnlinePlayerEliminated[leCurrentARCI]  = false;
+            maOnlinePlayerInCarSelect[leCurrentARCI] = false;
+        }
 
-        // ⭐ [showtime score wave 2026-08-29] The showtime readout triple's CHANGE SENTINELS.
-        //   X360 GuiCache::Construct @0x82505D30..0x82505D64, in the same far-member run as the
-        //   +0xA000/+0xA014/+0xA015 stores this slice already reproduces:
-        //     ori r9,  0xA008 ; stwx  r29   (r29 == -1, `li r29, -1` @0x82505A40)
-        //     ori r7,  0xA004 ; stwx  r29
-        //     ori r8,  0xA00C ; stfsx f0    (f0 <- flt_820037C8 @0x82505BB8, image 0xBF800000 == -1.0f)
-        // ⛔ NOT COSMETIC, and not zero. Both consumers of these words act only on a CHANGE --
-        // EventInfoComponent::UpdateCrash @0x82412E98 compares each against its own cached copy
-        // (itself seeded -1 / -1.0f by ClearEventSpecificData @0x82412CA8, BrnEventInfo.cpp:186)
-        // and only then touches the text field. Seeding 0 here would make the first genuine
-        // "0 cars crashed / 0 m" frame of a showtime run look unchanged, so the panel would
-        // keep whatever the previous mode left in it until the player's first crash.
-        miShowTimeCarsCrashed       = -1;      // stwx  r29  +0xA004
-        miShowTimeComboMultiplier   = -1;      // stwx  r29  +0xA008
-        mfShowTimeDistanceTravelled = -1.0f;   // stfsx f0   +0xA00C  (flt_820037C8)
+        mGuiPlayerInfo.Construct();
+        mePaybackAvailableType      = BrnNetwork::E_PAYBACK_TYPE_COUNT;
+        mePaybackVictimRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        mbPaybackAvailable          = false;
+        mu16NumGoldMedals           = 0;
+        mu16NumSilverMedals         = 0;
+        mu16NumBronzeMedals         = 0;
+        mu16LicencePointsToNextRank = 0;
+        mu16NumTotalToNextReward    = 0;
+        for (liIndex = 0; liIndex < 2; ++liIndex)
+        {
+            mabRoadRulesActive[liIndex] = false;
+        }
+        meActiveRoadRule                  = 0;
+        meRoadRuleScoreMode               = static_cast<GuiEventSetRoadRuleScoreMode::ERoadPanelModes>(2);
+        mbRoadRuleShotActive              = false;
+        mbRoadRuleShotLocalPlayerNewRuler = false;
+        mbRoadRuleShotTaken               = false;
+        meRoadRuleShotOpponentARCI        = -1;
+        mRoadRuleShotRoadId               = 0;
+        mbIsRoadRuleShotTime              = true;
+        mbJunkyardCarUnlockPending        = false;
+        mCarUnlockNewCarId                = 0;
+        // E_CAR_SELECT_TYPE_JUNKYARD is ARTIST's own seed (0x82506038 `stw 1`), as on the PS3 (cpp:1421).
+        meCarSelectType                   = BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD;
+        mbFriendsListOpen                 = false;
+        mbFriendsListChangePending        = false;
+        meFriendListWaitReason            = E_FRIENDS_LIST_WAIT_REASON_NONE;
+        // ARTIST clears the profile pointer latched above (0x82506058); event 506 brings the real one.
+        mpSystemUserProfile               = 0;
+        mTimeInfo.Set(0.0f, -FLT_MAX);
+        mGameOptions.Construct();
+        GetMenuOptionsData()->Construct();
+        mOptionsDataProfileDLC1.Construct();
+        mbOnlineGameOptionsChanged        = false;
 
-        // ARTIST 0x82505F08/44: no player race car until the ID event arrives.
-        mGuiPlayerInfo.mePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        mGuiPlayerInfo.mePlayerGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_INVALID;
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+        {
+            maShowtimeScoreData[liIndex].mNetworkPlayerID = -1;
+            maShowtimeScoreData[liIndex].miShowtimeScore  = -1;
+        }
 
-        // ⚠️ THE CONSOLE'S OWN SECOND STORE TO mpSystemUserProfile, reproduced rather than
-        // dropped. `stw r30, 0x4058(r31)` @0x82506058, with r30 == 0 for the whole body
-        // (`li r30, 0` @0x82505888 / @0x82505FB0, no other definition) and r31 reloaded from
-        // the saved `this` at @0x82505F9C -- so the argument latched at the top of Construct
-        // is deliberately cleared again here, in the same far-member reset run that clears
-        // +0x47F8/+0xB828 and immediately before the `stfs f31, 0(r31)` mfTimeStep store.
-        // It is not a decompiler artefact and it is not a contradiction: GuiCache::RecEvent
-        // @0x8250DDF0's case-126 arm is the live publisher (`stw r11, 0x4058(r31)`
-        // @0x82510D9C after the "lpSystemUserProfileEvent->mpSystemUserProfile" assert), so
-        // the console really does construct with the pointer, null it, and take the real one
-        // from the sign-in event. NOTHING in this tree reads mpSystemUserProfile yet, so
-        // reproducing the console exactly costs no behaviour -- and diverging would be the
-        // invention.
-        // ⛔ NOT the same for mpGuiTracker (+0x4054): it is stored ONCE and never cleared
-        // (the only two stores to that word in the image are @0x82505934 here and none
-        // elsewhere), which is why the tracker binding above is permanent.
-        mpSystemUserProfile = 0;   // stw r30(==0), 0x4058(r31)  @0x82506058
-        miSatNavZoomLevel = 0; // ARTIST 0x825062A8
+        maStuntToDisplay[0].miStuntId = -1;
+        muCurrentStunts               = 0;
+        muAllStunts                   = 0;
+        mfComboWarningTimeActive      = 0.0f;
+        mbComboWarningActive          = false;
+        mbComboInProgress             = false;
+        mbAutoSaveEnabled             = false;
+        mPreRaceData.Construct();
+        mProfileEventState.maEvents.Construct();
+        mEvents.mEvents.Construct();
+        mbOnlineTimeoutPending        = false;
+        mSku                          = CgsLanguage::E_SKU_DEFAULT;
+        mLanguage                     = CgsLanguage::E_LANGUAGE_INVALID;
+        mInGameMessagesQueue.Construct();
+        miCamStatus                   = 0;
+        mbGetCircleAsSelect           = false;
+        mbCarSelectTransitionAlreadyShown = false;
+        mbIsLoadingScreenVisible      = false;
+        mRandom.Construct();
+        mfDistanceDriven              = 0.0f;
+        mbAutosaveIconVisible         = false;
+        miSatNavZoomLevel             = 0;
     }
 
     // @0x8250DC30 -- publish the queue selected on the previous frame, clear it,
@@ -458,39 +468,39 @@ namespace BrnGui
     {
         s32 liRequestQueueToFill;
 
-        lpInputBuffer->GetLoadRequests()->Append(mLoadRequestQueues[miCurrentLoadRequestQueue]);
+        lpInputBuffer->GetLoadRequests()->AppendGuiQueue(mLoadRequestQueues[miCurrentLoadRequestQueue]);
         mLoadRequestQueues[miCurrentLoadRequestQueue].Clear();
         liRequestQueueToFill = miCurrentLoadRequestQueue;
         miCurrentLoadRequestQueue = (miCurrentLoadRequestQueue + 1) % KI_NUM_LOAD_REQUEST_QUEUES;
 
         for (u32 luIndex = 0; luIndex < maRequestDirtyList.GetLength(); ++luIndex)
         {
-            u32 luId = maRequestDirtyList.GetItem(luIndex);
-            ResourceInfo& lResourceInfo = maResources[luId];
-
+            // DWARF cpp:132 luId / :133 lResourceInfo (const) / :135 lLoadRequest; one AddGuiEvent per arm (PS3 cpp:147 / :156).
+            u32 luId = maRequestDirtyList[luIndex];
+            const ResourceInfo& lResourceInfo = maResources[luId];
             CgsGui::GuiEventLoadRequest lLoadRequest;
+
             lLoadRequest.meRequestType   = lResourceInfo.meType;
             lLoadRequest.mpacFileToLoad  = gGuiResourceIdentifier[luId];
             lLoadRequest.muLoadRequestId = luId;
+
             switch (lResourceInfo.meState)
             {
             case E_STATE_UNLOAD_REQUESTED:
                 lLoadRequest.meLoadUnload = CgsGui::E_GUI_RESOURCEREQUEST_UNLOAD;
-                lResourceInfo.meState = E_STATE_UNLOADING;
+                maResources[luId].meState = E_STATE_UNLOADING;
+                mLoadRequestQueues[liRequestQueueToFill].AddGuiEvent(lLoadRequest);
                 break;
 
             case E_STATE_LOAD_REQUESTED:
                 lLoadRequest.meLoadUnload = CgsGui::E_GUI_RESOURCEREQUEST_LOAD;
-                lResourceInfo.meState = E_STATE_LOADING;
+                maResources[luId].meState = E_STATE_LOADING;
+                mLoadRequestQueues[liRequestQueueToFill].AddGuiEvent(lLoadRequest);
                 break;
 
             default:
-                continue;
+                break;
             }
-
-            mLoadRequestQueues[liRequestQueueToFill].AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lLoadRequest), 39,
-                static_cast<s32>(sizeof(lLoadRequest)));
         }
         maRequestDirtyList.Clear();
     }
@@ -1235,7 +1245,7 @@ namespace BrnGui
         {
             s32 miDisplayType;   // +0x00
             s32 miModeFilter;    // +0x04  -> meSatNavEventFilter (+0x8034)
-            u8  mu8Show;         // +0x08  -> mbSatNavEventFilterEnabled (+0x8038)
+            bool mbShow;         // +0x08  -> mbSatNavEventFilterEnabled (+0x8038)
             u8  mau8Pad[3];      // +0x09
         };
         CGS_STATIC_ASSERT((sizeof(GuiEventSatNavEventFilterPayload) == 12),
@@ -1331,209 +1341,8 @@ namespace BrnGui
 
     void GuiCache::RecEvent(const CgsModule::Event* lpEvent, s32 liEventId, s32 liEventSize)
     {
-        // Preserve this original case's assert-and-continue before the
-        // older host-wide null guard.501 carries the canonical flat payload.
-        if (liEventId == 501)
-        {
-            CGS_ASSERT_AT(lpEvent,
-                "lpEnumeration != NULL", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2694);
-            std::memcpy(&mPFXHookEnumeration, lpEvent, sizeof(mPFXHookEnumeration));
-            return;
-        }
-        if (lpEvent == 0)
-            return;
-
         switch (liEventId)
         {
-        case 26: // ARTIST 0x8250E768: cache the frame delta and game time.
-            mTimeInfo = *reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
-            break;
-
-        // ARTIST8250F1F8..F220; native jump index is event id minus4.
-        // CP15's canonical notifications are raw enum payloads at+0.
-        case 27:
-            mSku = reinterpret_cast<const CgsGui::GuiEventSetSku*>(lpEvent)->meSku;
-            break;
-        case 29:
-            mLanguage = reinterpret_cast<const CgsGui::GuiEventSetLanguageNotification*>(lpEvent)->meLanguage;
-            break;
-        // ARTIST 0x82510E7C..0x82510EC0: player-car change, whole CgsID
-        // stores to both cache members consumed by the map and minimap.
-        case 415:
-        {
-            const CgsID lCarId = *reinterpret_cast<const CgsID*>(lpEvent);
-            CGS_ASSERT_AT(lCarId != 0, "lpChangeCarEvent->mCarId != kCGSID_NULL", CGS_ARTIST_FILE, 1554);
-            mGuiPlayerInfo.mSelectedCarId = lCarId;
-            mGuiPlayerInfo.mOriginalCarId = GetOriginalCarId(lCarId);
-            break;
-        }
-        // ARTIST8250F154..F16C: copy all1744 bytes, then enter event colouring.
-        case 159:
-        {
-            mPreRaceData = *reinterpret_cast<const GuiEventPreRaceMessages*>(lpEvent);
-            mbInEventColouringGate = true;
-            break;
-        }
-        case 162:   // ARTIST8250F17C..F188: clear count, retain message rows.
-            mPreRaceData.miNumMessages = 0;
-            break;
-        case 307: // GuiEventMedalUpdate; ARTIST 0x8250FEB8..0x8250FEF4.
-        {
-            const u16* lpMedals = reinterpret_cast<const u16*>(lpEvent);
-            mu16NumGoldMedals = lpMedals[0];
-            mu16NumSilverMedals = lpMedals[1];
-            mu16NumBronzeMedals = lpMedals[2];
-            mu16LicencePointsToNextRank = lpMedals[3];
-            break;
-        }
-        // ARTIST RecEvent 94 / 106: EasyDrive's open state and pending-change icon.
-        // ARTIST8250DDF0: both payloads write one cache byte.
-        case 96:
-            mu8EasyDriveGateState = *reinterpret_cast<const u8*>(lpEvent);
-            break;
-        case 592: // ARTIST 0x82510F1C: rendered replay car, indexed by the payload word.
-            maReplayARCRendered[*reinterpret_cast<const s32*>(lpEvent)] = true;
-            break;
-        case 471:
-            mu8EATraxChyronActive = *reinterpret_cast<const u8*>(lpEvent);
-            break;
-        case 94:
-            mbFriendsListOpen = *reinterpret_cast<const u8*>(lpEvent) != 0;
-            mbFriendsListChangePending = false;
-            break;
-        case 106:
-            if (!mbFriendsListOpen) mbFriendsListChangePending = true;
-            break;
-        case 109:
-            // ARTIST table index 105 reaches 0x8250EF90 and latches this+0x4B4E.
-            // NetworkOutStartingGameDueToPlayerJoin already publishes GUI event 109.
-            mbIsStartingGameDueToPlayerJoin = true;
-            break;
-        case 128:
-        case 129:
-            // ARTIST table indices 124/125 share 0x8250EEE8:
-            // preparing for invite on, invite-received flag off.
-            mbInviteInProgress = true;
-            mbPerformingInvite = false;
-            break;
-        case 131:
-            // ARTIST 0x8250EF04 clears the named eight-player tables in this order:
-            // disconnected, then eliminated/in-car-select interleaved per player.
-            for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
-                maOnlinePlayerDisconnected[liPlayer] = false;
-            for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
-            {
-                maOnlinePlayerEliminated[liPlayer] = false;
-                maOnlinePlayerInCarSelect[liPlayer] = false;
-            }
-            mbInviteInProgress = false;
-            mbPerformingInvite = true;
-            break;
-        case 132:
-            // ARTIST 0x8250EF78 clears both invite-state bytes.
-            mbInviteInProgress = false;
-            mbPerformingInvite = false;
-            break;
-        case 14:
-            mStateLoadingHelper.OnLoadNotification(
-                reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent));
-            break;
-        case 16:
-            mStateLoadingHelper.OnUnloadNotification(
-                reinterpret_cast<const CgsGui::GuiEventUnloadNotification*>(lpEvent));
-            break;
-        case 21:
-        {
-            const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-                reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-            if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
-                mStateLoadingHelper.MarkAptComponentInitialised(lpTrigger);
-            break;
-        }
-        case 377:
-            // ⭐ [boost-bar gate 2026-08-25] X360 @0x8250F58C. Latch the new state word
-            // (+0x4B30), DROP the gameplay-HUD-active gate (+0x407C -- the flow states'
-            // UpdateWFInit/UpdateSetupState re-raise it, see the header's SetGameplayHudActive
-            // note), clear the +0x4B34 byte when the new state is 1 or 3, and reset the
-            // +0x9FD4/+0x9FD8 last-score pair to -1.
-            // ⛔ RE-ATTRIBUTED 2026-09-17: this arm is the console's `case 377` (GuiPlayer-
-            //   CrashingStateChangeEvent -- the CRASH-BAR state 0..3, which is what the
-            //   "+0x4B30 game flow state" word holds: HudMessageDirector::CheckMessageIsAvailable
-            //   reads it as 'crashed' for 0/2), NOT case 132 (GuiEventInviteComplete, whose
-            //   console arm is two byte clears at +0x4B4D/+0x4B4F). Under 132 it never ran, so
-            //   mbGameplayHudActive was never dropped on a crash bar, HudMessageAnalyzer's
-            //   crash-boundary deferral never deferred, and every leave-crash message (the
-            //   road-rage "RRDamCrit" among them) was fired while the crash HUD was still up and
-            //   cancelled by its OnExit. 377 is forwarded to RecEvent by GuiModule::Update.
-            {
-                const s32 liNewFlowState = *reinterpret_cast<const s32*>(lpEvent);
-                miGameFlowState     = liNewFlowState;             // stw +0x4B30
-                mbGameplayHudActive = false;                      // stb 0 +0x407C
-                if (liNewFlowState == 1 || liNewFlowState == 3)
-                    mu8GameFlowByte_4B34 = 0;                     // stb 0 +0x4B34
-                miLastStuntScore          = -1;                   // stwx -1 +0x9FD4
-                miLastStuntMultiplier  = -1;                   // stwx -1 +0x9FD8
-            }
-            break;
-        case 147:
-            // [hud H3b tracking slice 2026-08-25] X360 case 147 @0x8250DDF0 (h1_dump.txt):
-            // the three HUD words {speed, rpm, gear} -> +19208/+19212/+19216. The producer
-            // is the bridge's GuiEventUpdateHud post; the satnav component's GuiPlayerInfo
-            // view reads miPlayerSpeedMph (@+0x4B08) for its view-distance/zoom math.
-            {
-                const BrnGui::GuiEventUpdateHud* lpHudEvent =
-                    reinterpret_cast<const BrnGui::GuiEventUpdateHud*>(lpEvent);
-                mGuiPlayerInfo.miPlayerMPH = lpHudEvent->miPlayerMPH;   // +19208
-                mGuiPlayerInfo.miPlayerRPM      = lpHudEvent->miPlayerRPM;   // +19212
-                mGuiPlayerInfo.miPlayerGear     = lpHudEvent->miPlayerGear;  // +19216, full signed word
-            }
-            break;
-
-        // ARTIST 0x8250DDF0: these notifications carry no cache payload; they maintain the
-        // event-opponent count consumed by GetOpponentsInEvent and HandleEliminatedEvent.
-        case 150:
-            ++miOpponentsInEvent;
-            break;
-        case 151:
-            --miOpponentsInEvent;
-            break;
-
-        // ARTIST8250DDF0, event 192: completing car select owns the final HUD-ready byte.
-        case 192:
-        {
-            if (*reinterpret_cast<const s32*>(lpEvent) != 4)
-                break;
-            meCarSelectType = BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_NONE;
-            if (mpProfile)
-            {
-                CGS_ASSERT(mGuiPlayerInfo.mOriginalCarId != 0, "mGuiPlayerInfo.mOriginalCarId != kCGSID_NULL");
-                if (mpProfile->FindCar(mGuiPlayerInfo.mOriginalCarId))
-                    mGuiPlayerInfo.mbShowNearestBodyShop = mpProfile->FindCar(mGuiPlayerInfo.mOriginalCarId)->GetUnlockDeformationAmount() > 0.0f;
-                else
-                    mGuiPlayerInfo.mbShowNearestBodyShop = true;
-            }
-            mbGameplayHudReadyC = true;
-            break;
-        }
-        case 194:
-            // [map-event exit wave 2026-09-12] the preset-race response
-            // (BrnGui::GuiEventSpecificPresetRaces): the payload is a whole per-mode
-            // preset-event interface, copied verbatim out of the game-state output buffer
-            // by the game-state to GUI bridge, and adopted by value into the cache's
-            // mEvents storage, after which the online finish-point bitmask is rebuilt.
-            // ⚠️ The id is 194, and 194 is what this switch (which reads the RAW event id)
-            // must carry: the first sub-switch rebases by -4, so a jump-table case N is GUI
-            // event id N + 4 -- the same convention the 199 and 203 arms below already use.
-            // The producer bakes it: AddGuiEvent<GuiEventSpecificPresetRaces> passes id 194
-            // with a 7704-byte record. 190 is GuiOverlayShowingNotification, an 8-byte
-            // record (BrnGuiEventTypeDefs.h:1152), and is NOT this.
-            // Body: GameSource/Gui/BrnGuiCache_wB_13.cpp.
-            HandleSpecificPreSetRacesEvent(
-                reinterpret_cast<
-                    const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface*>(
-                    lpEvent));
-            break;
-
         case 199:
             // [hud H3b tracking slice 2026-08-25] X360 case 199 @0x8250DDF0: the per-frame
             // GuiEventUpdateSatNav icon array (count @+0x900, clamped to 48). The PLAYER
@@ -1558,12 +1367,11 @@ namespace BrnGui
                     const BrnGui::GuiEventUpdateSatNav::SatNavIconInfo& lrIcon =
                         lpSatNavEvent->maIconInfo[liIcon];
 
-                    switch (lrIcon.GetIconTypeByte())
+                    switch (lrIcon.GetIconType())
                     {
                     case BrnGui::GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR:
                         if (mGuiPlayerInfo.mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                            IsActiveRaceCarIndexUsed(static_cast<EActiveRaceCarIndex>(
-                                mGuiPlayerInfo.mePlayerActiveRaceCarIndex)))
+                            IsActiveRaceCarIndexUsed(mGuiPlayerInfo.mePlayerActiveRaceCarIndex) == true)
                         {
                             mGuiPlayerInfo.mv3PlayerCarPosition = Vector3(lrIcon.GetPositionLane().mV);   // stvx +19168
                             mGuiPlayerInfo.mfRotation    = lrIcon.GetRotation();       // +19220 (lfs icon+24)
@@ -1625,6 +1433,38 @@ namespace BrnGui
             }
             break;
 
+        case 201:
+        {
+            // GuiEventHideDriveThru: find the drive-thru row carrying the event's CgsID (whole
+            // 64-bit compare) and hide its map icon. An id with no row is ignored.
+            CgsID lDriveThruId;
+            std::memcpy(&lDriveThruId, lpEvent, sizeof(lDriveThruId));
+            for (s32 liDriveThrough = 0; liDriveThrough < miNumDriveThroughs; ++liDriveThrough)
+            {
+                if (maDriveThroughInfo[liDriveThrough].GetCgsId() == lDriveThruId)
+                {
+                    maDriveThroughInfo[liDriveThrough].SetHiddenDriveThru(true);
+
+                    break;
+                }
+            }
+            break;
+        }
+
+        case 203:
+            // X360 case 203 @0x8250DDF0: `memcpy(this + 22160, payload, 8416)` -- 22160 == 0x5690,
+            // mCachedEventStarts (DWARF h:1714), and 8416 == the whole GuiEventUpdateEventStarts
+            // (the game state's SetUpAllEventStartsInterface, queued with no GuiEvent header in
+            // front of it: see BrnGuiEventTypeDefs.h for the asm that settles that). THIS ARM IS
+            // WHAT SILENCES "Unable to find event start with event id: ": the GetEventStartInfoFrom*
+            // lookups walk what it copies in.
+            mCachedEventStarts = *reinterpret_cast<const BrnGui::GuiEventUpdateEventStarts*>(lpEvent);
+            break;
+
+        case 207:   // DWARF cpp:1654 lpRaceCarInfo; ARTIST copies the 240-byte record (0x8250E4A4)
+            mRaceCarInfo = *reinterpret_cast<const GuiRaceCarInfoEvent*>(lpEvent);
+            break;
+
         case 208:
             // ARTIST 8250E4C4 copies 656 bytes to mTrafficCarInfo. The jump
             // table subtracts four from the event id before indexing.
@@ -1637,178 +1477,10 @@ namespace BrnGui
                 reinterpret_cast<const GuiOverheadSignInfoEvent*>(lpEvent)->mVisibleOverheadSignArray;
             break;
 
-        case 207:
-            // [hud H3b tracking slice 2026-08-25] X360 case 207: memcpy(this+0xA020,
-            // payload, 240) -- the whole GuiRaceCarInfoEvent over the mRaceCarInfo SoA.
-            // Reproduced MEMBER-WISE (the x64 layouts match field for field; a raw byte
-            // copy would silently couple the two layouts). This is THE producer of
-            // maRaceCarUsed/maRaceCarPositions -- IsActiveRaceCarIndexUsed's backing.
-            {
-                const BrnGui::GuiRaceCarInfoEvent* lpInfoEvent =
-                    reinterpret_cast<const BrnGui::GuiRaceCarInfoEvent*>(lpEvent);
-                for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
-                {
-                    maRaceCarPositions[liSlot]    = lpInfoEvent->GetPosition(liSlot);     // +0xA020
-                    maRaceCarIdentities[liSlot]   = lpInfoEvent->GetIdentity(liSlot);     // +0xA0A0
-                    maRaceCarUsed[liSlot]         = lpInfoEvent->GetUsedFlag(liSlot);     // +0xA0E4
-                    maRaceCarConnecting[liSlot]   = lpInfoEvent->GetConnectingFlag(liSlot);   // +0xA0EC
-                    maRaceCarDisconnected[liSlot] = lpInfoEvent->GetDisconnectedFlag(liSlot); // +0xA0F4
-                    maRaceCarInRange[liSlot]      = lpInfoEvent->GetInRangeFlag(liSlot);  // +0xA0FC
-                    maRaceCarCrashing[liSlot]     = lpInfoEvent->GetCrashingFlag(liSlot); // +0xA104
-                }
-                miNumRaceCarsInInfo = lpInfoEvent->GetNumEntries();                        // +0xA0E0
-            }
-            break;
-
-        case 203:
-            // X360 case 203 @0x8250DDF0: `memcpy(this + 22160, payload, 8416)` -- 22160 == 0x5690,
-            // mCachedEventStarts (DWARF h:1714), and 8416 == the whole GuiEventUpdateEventStarts
-            // (the game state's SetUpAllEventStartsInterface, queued with no GuiEvent header in
-            // front of it: see BrnGuiEventTypeDefs.h for the asm that settles that). THIS ARM IS
-            // WHAT SILENCES "Unable to find event start with event id: ": the GetEventStartInfoFrom*
-            // lookups walk what it copies in.
-            mCachedEventStarts = *reinterpret_cast<const BrnGui::GuiEventUpdateEventStarts*>(lpEvent);
-            break;
-
-        case 204:
-            // [hud H3b tracking slice 2026-08-25] X360 case 204: the sat-nav event-filter
-            // pair -- `+32824 (mbSatNavEventFilterEnabled) = payload[8];
-            // +32820 (meSatNavEventFilter) = payload word @+4`. The producer is the FBurn
-            // HUD state's Enable/DisableSatNavEventsFilter (the record rides channel 40
-            // into the module input; its channel-41 twin feeds the custom-renderer path).
-            {
-                const GuiEventSatNavEventFilterPayload* lpFilter =
-                    reinterpret_cast<const GuiEventSatNavEventFilterPayload*>(lpEvent);
-                mbSatNavEventFilterEnabled = lpFilter->mu8Show != 0;                       // +32824
-                meSatNavEventFilter        = lpFilter->miModeFilter;                        // +32820
-            }
-            break;
-
-        case 289:
-            // ⭐⭐ [results-screen wave 2026-08-29] THE OFFLINE EVENT-RESULT RECORD. X360:
-            //     case 289: memcpy(a1 + 40552, a2, 192);
-            // Measured, not deduced: with this arm missing, InstantResultsState copied an
-            // ALL-ZERO record out of the cache and its own reconstructed SetupComponents
-            // printed the console's own "Unhandled game mode! (0)" -- correct behaviour on a
-            // zero record, and indistinguishable in a frame sweep from the screen being
-            // broken. The record's home (+40552 == +0x9E68) and its 192-byte extent are
-            // pinned three independent ways now: this store, the consumer's own
-            // memcpy(this + 0x2278, cache + 40552, 192) @0x824DBAD8, and the fact that the
-            // consumer's next member sits exactly 192 bytes on.
-            mOfflinePostEventData = *reinterpret_cast<
-                const GuiEventOfflinePostEvent::OfflinePostEventData*>(lpEvent);
-            break;
-
-        // ---- X360 case 322 (GuiEventStopMode) @0x82510110..0x825101F4, then the shared tail ------
-        // LANDED 2026-09-10. Until then NOTHING on this build ever took the cache out of an event:
-        // meGameModeType stayed at the finished event's type (so MapIconManager::UpdateWorldIcons
-        // kept drawing the event's checkpoint / finish landmarks on the minimap after the results
-        // screen), the tracker kept its route, and the in-event colouring gate stayed up.
-        case 322:
-        {
-            CGS_ASSERT(lpEvent != 0, "lpStopModeEvent");                                   // cpp:2337
-            const GuiEventStopModePayload* lpStop =
-                reinterpret_cast<const GuiEventStopModePayload*>(lpEvent);
-
-            mbOnlineEventCompleted            = false;                                        // stb 0, +0x4B5A
-            miConsecutiveLosses               = lpStop->miNumConsecutiveLosses;               // stw, +0x4B3C
-            mbEventPreparedForModeStart       = false;                                        // stb 0, +0xA014
-
-            // `lbz 0xA(rec) || lbz 8(rec)` -- a region start or a timed-out stop drops the eight
-            // cached online player records and their two counters.
-            if (lpStop->mbModeStartedFromRegion != 0 || lpStop->mbTimedOut != 0)
-            {
-                for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)                             // +0xAC80, stride 312
-                {
-                    maPlayerInfo[liPlayer].Clear();
-                }
-                miOnlinePlayerCount  = 0;                                                    // stw 0, +0xAC74
-                miTotalNumberPlayers = 0;                                                    // stw 0, +0xAC78
-            }
-
-            // `stb 0, +0x7790 + 0x30*i + 0x23` for i < miNumDriveThroughs -- every drive-thru icon
-            // un-hidden again -- then the sat-nav zoom back to 0.
-            for (s32 liDriveThrough = 0; liDriveThrough < miNumDriveThroughs; ++liDriveThrough)
-            {
-                maDriveThroughInfo[liDriveThrough].SetHiddenDriveThru(false);
-            }
-            miSatNavZoomLevel = 0;                                                            // stw 0, +0x803C
-        }
-        // FALLS THROUGH into the tail case 321 shares (the console's LABEL_232).
-
-        // ---- X360 case 321 (GuiEventFinishedModeResults, the bridge's action-38 copy) is the tail
-        // alone: `goto LABEL_232` @0x8250DE3C jumptable. Both ends of an event converge here.
-        case 321:
-        {
-            GuiTracker* lpGuiTracker = GetGuiTracker();      // lwz +0x4054, read BEFORE the stores
-
-            mbInEventColouringGate      = false;                                              // stb 0,  +0x4B4A
-            mbOnlineStartInProgress     = false;                                              // stb 0,  +0x4B4C
-            mbPaybackAvailable          = false;                                              // stb 0,  +0x4B64
-            mePaybackVictimRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;                    // stw -1, +0x4B60
-            meGameModeType              = BrnGameState::GameStateModuleIO::E_MODE_NONE;       // stw -1, +0x9E58
-            mePaybackAvailableType      = BrnNetwork::E_PAYBACK_TYPE_COUNT;       // stw 3,  +0x4B5C
-
-            CGS_ASSERT_AT(lpGuiTracker != 0, "GetGuiTracker() != NULL", CGS_ARTIST_FILE__, 2381);                        // cpp:2381
-            // The seven inlined stores @0x825101D0..0x825101F0 (+0 / +1 / +2 / +4 / +0x65050 /
-            // +0x65068 / +0x65060) ARE GuiTracker::ClearTracker @0x824FA0A8, store for store.
-            lpGuiTracker->ClearTracker();
-            break;
-        }
-
-        // ---- X360 case 556 (GuiEventEventStateResponse): `memcpy(this + 79324, payload, 1404)` --
-        // the game state's Array<ProfileEvent,175> of DISCOVERED events lands in mProfileEventState
-        // (1400 bytes of records + the count word GetNumProfileEvents / GetProfileEvent read).
-        // SatNavRenderer and CrashNavIconRenderer refresh their icon caches on the same event id.
-        // LANDED 2026-09-10 -- see E_EVENT_EVENT_STATE_REQUEST for the whole chain.
-        case 556:
-            mProfileEventState = *reinterpret_cast<const BrnGui::GuiEventEventStateResponse*>(lpEvent);
-            break;
-
-        case 292:
-            // X360 case 292: the post-event teardown. If more than one car is queued in the
-            // record's unlock array, re-run the car-unlock determination; then CLEAR the
-            // record and drop the presentation-suppressed byte.
-            // ⭐ `Array<__int64,8>::GetLength(a1 + 40600)` in the X360 is this record's
-            // maCarsToUnlockFromSpecialEvent -- 40600 == 40552 + 48 -- which independently
-            // re-confirms that member's +0x30 placement from a SECOND function.
-            if (mOfflinePostEventData.maCarsToUnlockFromSpecialEvent.GetLength() > 1)
-                DetermineCarUnlockPending(mpProfile);
-            // ARTIST zero-fills the 192 bytes (`memset(+40552, 0, 192)`); a default-
-            // constructed record would instead leave the arrays' -1 "unconstructed"
-            // sentinels behind, which the console's cleared record never has.
-            std::memset(&mOfflinePostEventData, 0, sizeof(mOfflinePostEventData));
-            mbSuppressPostEventPresentation = false;   // stb 0, +19319
-            break;
-
-        case 304:
-            // X360 case 304: `*(a1 + 19319) = 1`. ⭐ This is the PRODUCER of the byte
-            // InstantResultsState::SelectSubstates and ::WillShowCredits gate on, which
-            // upgrades mbSuppressPostEventPresentation from consumer-named to
-            // producer-attested: 304 raises it, 292 clears it.
-            mbSuppressPostEventPresentation = true;    // stb 1, +19319
-            break;
-
-        case 376:
-            // [hud H3b tracking slice 2026-08-25] X360 case 376: the player race-car index
-            // pair, with the console's four range asserts (BrnGuiCache.cpp:1904-1907).
-            // This pair GATES the case-199 player store above.
-            {
-                const BrnGui::GuiPlayerRaceCarIdEvent* lpRaceCarIdEvent =
-                    reinterpret_cast<const BrnGui::GuiPlayerRaceCarIdEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                           "lpRaceCarIdEvent->mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1904); // :1904
-                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "lpRaceCarIdEvent->mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1905);   // :1905
-                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID,
-                           "lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1906); // :1906
-                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                           "lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1907);   // :1907
-                mGuiPlayerInfo.mePlayerActiveRaceCarIndex =
-                    static_cast<EActiveRaceCarIndex>(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex); // +19200
-                mGuiPlayerInfo.mePlayerGlobalRaceCarIndex =
-                    static_cast<EGlobalRaceCarIndex>(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex); // +19204
-            }
+        // GUI 108 GuiEventOnlineTimeout: a timeout is pending while the posted time is not
+        // negative (`fcmpu` + `bge`, so a NaN counts as pending).
+        case 108:
+            mbOnlineTimeoutPending = !(*reinterpret_cast<const f32*>(lpEvent) < 0.0f);   // +0x13B5C
             break;
 
         // ---- X360 case 237 (GuiGameModeStarted): `*(a1 + 40980) = 0` -- the mode is PLAYING, so
@@ -1819,50 +1491,83 @@ namespace BrnGui
             mbEventPreparedForModeStart = false;   // stb 0, +0xA014
             break;
 
-        case 238: // ARTIST0x8250ED20..0x8250EDE4.
-        {
-            const GuiEventRacePositionInfo* positions = reinterpret_cast<const GuiEventRacePositionInfo*>(lpEvent);
-            std::memcpy(maEventPositionOfRaceCar, positions->maiPositions, sizeof(maEventPositionOfRaceCar));
-            std::memcpy(maRaceCarFinished, positions->mabFinished, sizeof(maRaceCarFinished));
-            std::memcpy(maEventPositionValid, positions->mabValid, sizeof(maEventPositionValid));
-            if (mGuiPlayerInfo.mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        case 166:   // ARTIST 0x8250E554: the landmark half-word of the payload.
+            mCurrentLandmarkIndex = *reinterpret_cast<const BrnGameState::LandmarkIndex*>(
+                reinterpret_cast<const u8*>(lpEvent) + 4);
+            break;
+
+        case 169:
+            // ADDITIVE (HUD H1 wave, 2026-08-25). X360 case 169 @0x8250DDF0 (h1_dump.txt):
+            // three word copies of the GuiEventChangeDistrict record into the marker source
+            // words. BOTH producers route here -- the game bridge's fresh region change
+            // (consumed byte 0) and FBurnMainHudState's own consumed-marking write-back
+            // (the state calls RecEvent directly with the byte set).
             {
-                CGS_ASSERT_AT(mGuiPlayerInfo.mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "lePlayerActiveRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2407);
-                if (maEventPositionValid[mGuiPlayerInfo.mePlayerActiveRaceCarIndex])
-                {
-                    const u8 position = static_cast<u8>(maEventPositionOfRaceCar[mGuiPlayerInfo.mePlayerActiveRaceCarIndex]);
-                    mGuiPlayerInfo.mbPlayerRacePositionchanged = mGuiPlayerInfo.muPlayerRacePosition != position;
-                    mGuiPlayerInfo.muPlayerRacePosition = position;
-                }
-                else
-                {
-                    mGuiPlayerInfo.mbPlayerRacePositionchanged = false;
-                    mGuiPlayerInfo.muPlayerRacePosition = 0;
-                }
+                mCachedDistrictEvent = *reinterpret_cast<const BrnGui::GuiEventChangeDistrict*>(lpEvent);
+            }
+            break;
+
+        // GUI 239 GuiEventRaceDistanceRemaining: the per-car eliminated bytes.
+        case 239:
+        {
+            const GuiEventRaceDistanceRemainingPayload* lpDistance =
+                reinterpret_cast<const GuiEventRaceDistanceRemainingPayload*>(lpEvent);
+            for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+            {
+                maOnlinePlayerEliminated[liIndex] = lpDistance->mabPlayerEliminated[liIndex];
             }
             break;
         }
 
-        case 380: // ARTIST0x82510624..28: player entered/left a shortcut.
-            mbInShortcut = *reinterpret_cast<const u8*>(lpEvent) != 0;
+        case 170:
+        {
+            const GuiEventSetAvailablePresetRaces* lpRaces =
+                reinterpret_cast<const GuiEventSetAvailablePresetRaces*>(lpEvent);
+            miNumPresetRaces = lpRaces->miNumPresetRaces;
+            CGS_ASSERT_AT(miNumPresetRaces >= 0 && miNumPresetRaces <= 6,
+                       "miNumPresetRaces >= 0 && miNumPresetRaces <= KI_MAX_RACES_AT_LANDMARK", CGS_ARTIST_FILE, 1786);
+            // Only the live rows are copied. The original refresh reads row0 even at count0.
+            std::memcpy(maPresetRaces, lpRaces->maPresetRaces,
+                        static_cast<size_t>(miNumPresetRaces) * sizeof(PresetRace));
+            // DWARF cpp:3811 takes `const LandmarkIndex*`; the committed layouts spell these arrays u16 (same 2 bytes,
+            // see the declaration), hence the view at each call.
+            UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(
+                                  lpRaces->maPresetRaces[0].GetLandmarkIndexArray()),
+                              lpRaces->maPresetRaces[0].GetNumLandmarks());
+            break;
+        }
+
+        case 14:
+            mStateLoadingHelper.OnLoadNotification(
+                reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent));
             break;
 
-        // ---- [FX-FLOW 2026-09-24, crash-parity G13-X5 remainder] the free-burn rival shutdown ----
-        // The jump table at 0x8250F34C is indexed `id - 0xF5` (`addi r11, r5, -0xF5` @0x8250F320),
-        // so its entries 128 / 129 are GUI 373 / 374:
-        //   373 (GuiShutdownEvent, the 8-byte {CgsID mVictimCarID} TranslateGameActionsToGuiEvents
-        //       posts from action 120): `ld r11, 0(r30) ; stdx r11, r31, 0x9FF0` (0x8250FFA8..B4) --
-        //       mShutdownCarID, which OfflineRivalShutdown reads through GetShutdownCarID() (its
-        //       kCGSID_NULL assert is why this writer had to land before the 120 arm).
-        //   374 (GuiShutdownFinishedEvent, 1 byte, from action 121): `li r11, 1 ; stb r11, 0x4B75(r31)`
-        //       (0x8250FFC4..C8) -- mbCarUnlockPending raised without reading the payload.
-        case 373:
-            mShutdownCarID = *reinterpret_cast<const CgsID*>(lpEvent);   // +0x9FF0
+        case 16:
+            mStateLoadingHelper.OnUnloadNotification(
+                reinterpret_cast<const CgsGui::GuiEventUnloadNotification*>(lpEvent));
             break;
 
-        case 374:
-            mbCarUnlockPending = true;                                     // +0x4B75
+        case 21:
+        {
+            const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
+                reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
+            if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
+                mStateLoadingHelper.MarkAptComponentInitialised(lpTrigger);
+            break;
+        }
+
+        case 147:
+            // [hud H3b tracking slice 2026-08-25] X360 case 147 @0x8250DDF0 (h1_dump.txt):
+            // the three HUD words {speed, rpm, gear} -> +19208/+19212/+19216. The producer
+            // is the bridge's GuiEventUpdateHud post; the satnav component's GuiPlayerInfo
+            // view reads miPlayerSpeedMph (@+0x4B08) for its view-distance/zoom math.
+            {
+                const BrnGui::GuiEventUpdateHud* lpHudEvent =
+                    reinterpret_cast<const BrnGui::GuiEventUpdateHud*>(lpEvent);
+                mGuiPlayerInfo.miPlayerMPH = lpHudEvent->miPlayerMPH;   // +19208
+                mGuiPlayerInfo.miPlayerRPM      = lpHudEvent->miPlayerRPM;   // +19212
+                mGuiPlayerInfo.miPlayerGear     = lpHudEvent->miPlayerGear;  // +19216, full signed word
+            }
             break;
 
         // ---- the network arms: the online roster, the game params and the connection state ----
@@ -1875,7 +1580,7 @@ namespace BrnGui
         // network id and no race car yet (id 245 fills in the rest by id).
         case 243:
         {
-            CGS_ASSERT(lpEvent != 0, "lpNetworkPlayerList");
+            CGS_ASSERT_AT(lpEvent != 0, "lpNetworkPlayerList", CGS_ARTIST_FILE, 1953);
             const GuiEventNetworkPlayerListPayload* lpNetworkPlayerList =
                 reinterpret_cast<const GuiEventNetworkPlayerListPayload*>(lpEvent);
 
@@ -1899,98 +1604,8 @@ namespace BrnGui
             break;
         }
 
-        // GUI 244 publishes the whole cached lobby roster.
-        case 244:
-        {
-            CGS_STATIC_ASSERT(offsetof(GuiCache, mLobbyPlayerInfoList) == 0xB640,
-                              "ARTIST lobby roster offset");
-            CGS_STATIC_ASSERT(offsetof(GuiCache, maCurrentPlayerTeam) == 0xB808,
-                              "ARTIST lobby roster tail");
-            const GuiEventNetworkLobbyPlayerList* lpNetworkPlayerList =
-                reinterpret_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);
-            CGS_ASSERT_AT(lpNetworkPlayerList != 0, "lpNetworkPlayerList", CGS_ARTIST_FILE, 1943);
-            std::memcpy(&mLobbyPlayerInfoList, lpNetworkPlayerList, sizeof(mLobbyPlayerInfoList));
-            break;
-        }
-
-        // GUI 245 GuiEventNetworkPlayerStatus: the per-frame in-game status, taken only while the
-        // cache is in an online event (+0x4B4C, raised by id 93). Each status record overwrites
-        // the cached record with the same network id; then the host byte and the game name.
-        case 245:
-        {
-            if (!mbOnlineStartInProgress)
-                break;
-
-            CGS_ASSERT(lpEvent != 0, "lpNetworkPlayerStatus");
-            const GuiEventNetworkPlayerStatusPayload* lpNetworkPlayerStatus =
-                reinterpret_cast<const GuiEventNetworkPlayerStatusPayload*>(lpEvent);
-
-            for (s32 liIndex = 0; liIndex < lpNetworkPlayerStatus->miNumPlayers; ++liIndex)
-            {
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData& lrStatus =
-                    lpNetworkPlayerStatus->maPlayerInfo[liIndex];
-                const BrnNetwork::NetworkPlayerID lNetworkPlayerID = lrStatus.mNetworkPlayerID;
-                CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                           "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1990);
-
-                BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpData = 0;
-                for (s32 liSlot = 0; liSlot < 8; ++liSlot)
-                {
-                    BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpSlot =
-                        &maPlayerInfo[liSlot];
-                    if (lpSlot->mNetworkPlayerID == lNetworkPlayerID)
-                    {
-                        lpData = lpSlot;
-                        break;
-                    }
-                }
-                CGS_ASSERT_AT(lpData != 0, "lpData", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1993);
-                // [PC GUARD] -- not in the console image: a status record whose id the id-243
-                // roster never listed has no cache slot, and the console goes on to read and
-                // copy through the null record. Skip it after the assert has fired.
-                if (lpData == 0)
-                    continue;
-
-                CGS_ASSERT_AT((lpData->mPlayerName.macName[0] == 0) ||
-                               (LobbyNameCmp(lpData->mPlayerName.macName, lrStatus.mPlayerName.macName) == 0),
-                           "( lpData->mPlayerName.IsEmpty() ) || ( lpData->mPlayerName.IsEqualTo( lpNetworkPlayerStatus->maPlayerInfo[liIndex].mPlayerName ) )", CGS_ARTIST_FILE, 1997);
-                std::memcpy(lpData, &lrStatus, sizeof(*lpData));   // XMemCpy, 312 bytes
-            }
-
-            mbIsOnlineHost = lpNetworkPlayerStatus->mbLocalPlayerIsHost;   // +0xB864 <- +0x9E8
-            CgsCore::StrnCpy(macOnlineGameName, lpNetworkPlayerStatus->macGameName, sizeof(macOnlineGameName));   // ARTIST 0x8250F8E4 (inlined StrnCpy assert, CgsStringUtils.h:55)
-            break;
-        }
-
-        // GUI 257 copies the whole 480-byte payload into its cached game-options owner.
-        case 257:
-            CGS_STATIC_ASSERT(offsetof(GuiCache, mGameOptions) == 0xA800,
-                              "ARTIST online game options offset");
-            CGS_STATIC_ASSERT(offsetof(GuiCache, mbOnlineGameOptionsChanged) == 0xA9E0,
-                              "ARTIST online game options tail");
-            std::memcpy(&mGameOptions, lpEvent, sizeof(mGameOptions));
-            break;
-
-        // GUI 273 GuiEventNetworkLeftGame: the mirror's game security back to public (0).
-        case 273:
-            mGameOptions.meSecurity = 0;                                          // stwx 0, +0xA9C0
-            break;
-
-        // GUI 44 GuiEventNetworkDisconnected: the local player is marked disconnected, the
-        // +0x4B50 byte (mbIsConnectedToNetwork in the reference member run) drops, the params mirror's
-        // security goes back to public and the friends-panel branch mirror is cleared.
-        case 44:
-            // [PC GUARD] -- not in the console image: the console indexes the table with the
-            // player's active race-car index unchecked; with no race car (-1) its store lands on
-            // the byte before the table. Skipped here.
-            if (mGuiPlayerInfo.mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 &&
-                mGuiPlayerInfo.mePlayerActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT)
-            {
-                maOnlinePlayerDisconnected[mGuiPlayerInfo.mePlayerActiveRaceCarIndex] = true;   // stbx 1, +0xB84C + idx
-            }
-            mbRoadRuleFriendScoresAvailable = false;                       // stb 0,  +0x4B50
-            mGameOptions.meSecurity         = 0;                           // stwx 0, +0xA9C0
-            meFriendListWaitReason          = E_FRIENDS_LIST_WAIT_REASON_NONE;   // stwx 0, +0xB868
+        case 26: // ARTIST 0x8250E768: cache the frame delta and game time.
+            mTimeInfo = *reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
             break;
 
         // GUI 58: the game launched -- nobody is disconnected or eliminated yet.
@@ -2004,346 +1619,6 @@ namespace BrnGui
                  leIndex++)
             {
                 maOnlinePlayerEliminated[leIndex] = false;
-            }
-            break;
-
-        // GUI 108 GuiEventOnlineTimeout: a timeout is pending while the posted time is not
-        // negative (`fcmpu` + `bge`, so a NaN counts as pending).
-        case 108:
-            mbOnlineTimeoutPending = !(*reinterpret_cast<const f32*>(lpEvent) < 0.0f);   // +0x13B5C
-            break;
-
-        // GUI 239 GuiEventRaceDistanceRemaining: the per-car eliminated bytes.
-        case 239:
-        {
-            const GuiEventRaceDistanceRemainingPayload* lpDistance =
-                reinterpret_cast<const GuiEventRaceDistanceRemainingPayload*>(lpEvent);
-            for (s32 liIndex = 0; liIndex < 8; ++liIndex)
-            {
-                maOnlinePlayerEliminated[liIndex] = lpDistance->mabPlayerEliminated[liIndex];
-            }
-            break;
-        }
-
-        // GUI 240 GuiEventRaceDistanceToCheckpoint: the player's distance to the next checkpoint.
-        case 240:
-            mfDistanceToCheckpoint = *reinterpret_cast<const f32*>(lpEvent);   // stfsx +0xA010
-            break;
-
-        // GUI 317 GuiEventOnlineEventFinishingOrder: keep the finishing order, then (log
-        // filter bit 0) print the eight car indices on one line.
-        case 317:
-        {
-            mOnlineFinishingOrder = *reinterpret_cast<const GuiEventOnlineEventFinishingOrder*>(lpEvent);
-            for (s32 liPosition = 0; liPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liPosition)
-            {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1))
-                    *CgsDev::Log::gpDebugPrint
-                        << static_cast<s32>(mOnlineFinishingOrder.maeActiveRaceCarIndexForFinishPosition[liPosition])
-                        << " ";
-            }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1))
-                *CgsDev::Log::gpDebugPrint << "\n";
-            break;
-        }
-
-        // GUI 318 GuiEventOnlinePostEvent: keep the whole post-event record.
-        case 318:
-            mOnlinePostEventData = *reinterpret_cast<const GuiEventOnlinePostEvent*>(lpEvent);
-            break;
-
-        // GUI 320: an online showtime event (mode 16) has completed.
-        case 320:
-            if (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
-                mbOnlineEventCompleted = true;                             // stb 1, +0x4B5A
-            break;
-
-        case 379:
-            // [hud reveal gate 2026-08-25] X360 case 379 -- the IGNITION latch, and the
-            // whole free-burn HUD reveal gate. The console arm is one store, and it is the
-            // ONLY store to +0x4B20 in this entire ~180-case switch:
-            //     0x8251017C  stw  r11, 0x4B20(r31)
-            //     (Hex-Rays: `else if ( a3 == 379 ) *(a1 + 19232) = *a2;`)
-            // The payload is GuiPlayerEngineEvent's single word -- 0 == E_ENGINE_OFF,
-            // 1 == E_ENGINE_ON (BrnGuiDemangledEventTypes.h:267, id 379 size 4). The three
-            // readers of the word are FBurnMainHudState::UpdateWFInit (compose visible vs
-            // stay on the invisible transition frame), FBurnMainHudState::UpdateRunning
-            // (the case-215 boost-bar arm) and RaceMainHudState::RevealHud.
-            //
-            // Note the console does NOT range-assert here -- it asserts at the CONSUMER
-            // (UpdateWFInit's `< 2`, BrnFBurnMainHudState.cpp:1536). Reproduced as-is: adding
-            // a producer-side assert would be an invented arm.
-            mGuiPlayerInfo.meCurrentEngineState =
-                static_cast<GuiPlayerEngineEvent::EEngineState>(*reinterpret_cast<const s32*>(lpEvent));              // +19232
-            break;
-
-        case 350:
-            // ADDITIVE (HUD H1 wave, 2026-08-25 -- landed as the fix for the odometer's
-            // mpProfile assert storm: the odometer TU reads the cache profile every frame,
-            // and the PC cache never consumed the event that carries it). X360 case 350
-            // @0x8250DDF0 (h1_dump.txt), the load-bearing store:
-            //     assert lpProfileEvent (cpp:2977)
-            //     mpProfile = payload->mpProfile;               // +16476 <- *(payload+0)
-            //     *(byte*)(this+80794) = payload->flag;         // the road-rules byte
-            //     [gated] DetermineCarUnlockPending(mpProfile);
-            //     [gated] word@44096 refinement off Profile+42517
-            // Reproduced: the profile and road-rules availability stores. Remaining
-            // deferrals: DetermineCarUnlockPending (bodied in
-            // BrnGuiCache_wB_10.cpp but its two gate bytes +19318/+19316 are un-homed
-            // here), and the +44096 refinement (un-homed). The PC producer is the
-            // event-350 stand-in in BrnGameModule.cpp, which posts a REAL Profile*.
-            {
-                const BrnGui::GuiEventProgressionProfileData* lpProfileEvent =
-                    reinterpret_cast<const BrnGui::GuiEventProgressionProfileData*>(lpEvent);
-                CGS_ASSERT(lpProfileEvent != 0, "lpProfileEvent");   // cpp:2977
-                mpProfile = lpProfileEvent->mpProfile;
-                mbAreRoadRulesAvailable = lpProfileEvent->mbRoadRulesAvailable;
-            }
-            break;
-        // The road-rule state the HUD, the ticker and the road panels read back. All four
-        // records are flat; 336 reads its rule type at +0x08.
-        case 330:   // GuiEventSetRoadRuleScoreMode -> the panel scoring mode (+44096)
-            meRoadRuleScoreMode =
-                reinterpret_cast<const GuiEventSetRoadRuleScoreMode*>(lpEvent)->meNewRoadRuleScoreMode;
-            break;
-        case 335:   // GuiEventRoadRuleBegin -> that score type's rule is running (+44100)
-            mabRoadRulesActive[reinterpret_cast<const GuiEventRoadRuleBegin*>(lpEvent)->meRuleType] = true;
-            break;
-        case 336:   // GuiEventRoadRuleEnd -> that score type's rule is over
-            mabRoadRulesActive[reinterpret_cast<const GuiEventRoadRuleEnd*>(lpEvent)->meRuleType] = false;
-            break;
-        case 343:   // GuiEventRoadRuleChangeMode -> the active road rule (+44092, GetActiveRoadRule)
-            meActiveRoadRule = reinterpret_cast<const GuiEventRoadRuleChangeMode*>(lpEvent)->meScoreType;
-            break;
-        case 170:
-        {
-            const GuiEventSetAvailablePresetRaces* lpRaces =
-                reinterpret_cast<const GuiEventSetAvailablePresetRaces*>(lpEvent);
-            miNumPresetRaces = lpRaces->miNumPresetRaces;
-            CGS_ASSERT_AT(miNumPresetRaces >= 0 && miNumPresetRaces <= 6,
-                       "miNumPresetRaces >= 0 && miNumPresetRaces <= KI_MAX_RACES_AT_LANDMARK", CGS_ARTIST_FILE, 1786);
-            // Only the live rows are copied. The original refresh reads row0 even at count0.
-            std::memcpy(maPresetRaces, lpRaces->maPresetRaces,
-                        static_cast<size_t>(miNumPresetRaces) * sizeof(PresetRace));
-            // DWARF cpp:3811 takes `const LandmarkIndex*`; the committed layouts spell these arrays u16 (same 2 bytes,
-            // see the declaration), hence the view at each call.
-            UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(
-                                  lpRaces->maPresetRaces[0].GetLandmarkIndexArray()),
-                              lpRaces->maPresetRaces[0].GetNumLandmarks());
-            break;
-        }
-
-        case 169:
-            // ADDITIVE (HUD H1 wave, 2026-08-25). X360 case 169 @0x8250DDF0 (h1_dump.txt):
-            // three word copies of the GuiEventChangeDistrict record into the marker source
-            // words. BOTH producers route here -- the game bridge's fresh region change
-            // (consumed byte 0) and FBurnMainHudState's own consumed-marking write-back
-            // (the state calls RecEvent directly with the byte set).
-            {
-                const BrnGui::GuiEventChangeDistrict* lpChangeDistrict =
-                    reinterpret_cast<const BrnGui::GuiEventChangeDistrict*>(lpEvent);
-                mCachedDistrictEvent.meCounty    = lpChangeDistrict->meCounty;
-                mCachedDistrictEvent.meDistrict  = lpChangeDistrict->meDistrict;
-                mCachedDistrictEvent.mu8Consumed = lpChangeDistrict->mu8Consumed;
-            }
-            break;
-        // ================================================================================
-        // ⭐⭐ [E1 event-status wave 2026-08-26] THE EVENT SCORE / TIMER FEED, consumer half.
-        // Three arms of the console's third RecEvent sub-switch (`addi r11, r5, -0x17C` +
-        // jpt_825101AC @0x8251018C, so jump-table case N == GUI event id 380 + N). Producer
-        // for all three: BrnGameModule::BridgeGameStateToGui @0x823EE880, landed as the
-        // stunt slice in GameSource/Game/GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
-        // Until this wave NOTHING wrote mfEventTime / miScoreCurrent / miScoreTarget /
-        // miScoreCombo / miComboMultiplier, so every event readout rendered 0 / x1 / 0m00s.
-        // ================================================================================
-
-        case 492:
-        {
-            // ARTIST 82510540..10600: map the remaining checkpoint indices in every
-            // mode; only a changed count in online Burning Home Run republishes the tracker.
-            const GuiEventCurrentStatus* lpStatus =
-                reinterpret_cast<const GuiEventCurrentStatus*>(lpEvent);
-            const bool lbCountChanged =
-                miNumTargetLandmarks != lpStatus->miNumRemainingCheckpoints;
-            miNumTargetLandmarks = lpStatus->miNumRemainingCheckpoints;
-            for (s32 liCheckpoint = 0; liCheckpoint < miNumTargetLandmarks; ++liCheckpoint)
-                maTargetLandmarkIndices[liCheckpoint] =
-                    mau16ActiveLandmarks[lpStatus->maiRemainingCheckpointIndexes[liCheckpoint]];
-            mfDistanceDriven = lpStatus->mfDistanceDrivenInCurrentCar;
-            for (s32 liCar = 0; liCar < 8; ++liCar)
-                maCurrentPlayerTeam[liCar] = lpStatus->maePlayerTeam[liCar];
-            if (meGameModeType == 13 && lbCountChanged)
-                // DWARF cpp:3811 takes `const LandmarkIndex*`: the u16 array is viewed as it (see the declaration).
-                UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(maTargetLandmarkIndices),
-                                  miNumTargetLandmarks);
-            break;
-        }
-
-        case 424:
-            // X360 jpt_825101AC case 44 @0x82510780..0x82510884 -- GuiEventScoreUpdate.
-            // THE EVENT TIMER. The two time words are gated on the record's mbTimerActive
-            // byte (`lbz r11, 0x10(r30) ; cmplwi 0 ; beq` @0x82510804), so a stopped event
-            // timer FREEZES the displayed value rather than zeroing it -- console behaviour,
-            // not an oversight. The distance word carries a sentinel: FLT_MAX means "no
-            // checkpoint distance this frame", and the console then only lifts a NEGATIVE
-            // cached distance back to zero.
-            {
-                const BrnGui::GuiEventScoreUpdate* lpScoreUpdate =
-                    reinterpret_cast<const BrnGui::GuiEventScoreUpdate*>(lpEvent);
-
-                // @0x8251078C `cmpwi r11, 0x12 ; blt` -- the console streams
-                // "Mode is " << meGameModeType << "\n" into the message before firing.
-                // ⚠️ The literal is the ASM's (< 18). BrnGameStateSharedIO.h's committed
-                // EGameModeType spells E_MODE_COUNT == 17 (aliased onto
-                // E_MODE_ONLINE_MODE_END); the console's is 18, or this assert would fire
-                // on its own last mode. Written as the asm's bound, not the enum's.
-                CGS_ASSERT_AT(meGameModeType < 18,
-                           "BrnGameState::GameStateModuleIO::E_MODE_COUNT > meGameModeType", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2189); // cpp:2227
-
-                meCurrentMedalTarget = lpScoreUpdate->meCurrentMedalTarget;        // stwx +0x9F28
-                if (lpScoreUpdate->mbTimerActive)
-                {
-                    mfEventTime   = lpScoreUpdate->mfModeTime;                     // stfsx +0x9F2C
-                    mfTargetTime  = lpScoreUpdate->mfCurrentTargetModeTime;        // stfsx +0x9F30
-                }
-
-                // flt_82F27EFC, read from the image rodata at VA 0x82F27EFC: 7F 7F FF FF
-                // == FLT_MAX. The console compares the payload float against it for EQUALITY
-                // (`fcmpu ; beq`), so it is a sentinel, not a clamp.
-                const f32 KF_NO_CHECKPOINT_DISTANCE = 3.4028234663852886e+38f;
-                const f32 lfDistance = lpScoreUpdate->mfDistanceToNextCheckpoint;
-                if (lfDistance != KF_NO_CHECKPOINT_DISTANCE)
-                {
-                    mfDistanceInEvent = lfDistance;                                // stfsx +0x9F48
-                }
-                else if (mfDistanceInEvent < 0.0f)   // flt_82001CC0 == 0.0f (image.bin @0x82001CC0)
-                {
-                    mfDistanceInEvent = 0.0f;
-                }
-            }
-            break;
-
-        case 428:
-            // X360 jpt_825101AC case 48 @0x825108E8..0x82510A3C -- GuiAttackScoreUpdate.
-            // THE STUNT-RUN SCORE READOUT: current / target / banked combo / multiplier,
-            // the stunt-count pair, the combo-warning timer and its two flag bytes, plus
-            // the single "stunt to display" record. The tail latch (@0x82510A0C) mirrors the
-            // live combo pair into the last-stunt pair ONLY while a combo is banked -- the
-            // same +0x9FD4/+0x9FD8 words the case-132 flow-state change resets to -1.
-            {
-                const BrnGui::GuiAttackScoreUpdate* lpAttack =
-                    reinterpret_cast<const BrnGui::GuiAttackScoreUpdate*>(lpEvent);
-
-                // @0x825108F4..0x8251093C -- the console accepts E_MODE_TRAFFIC_ATTACK (9),
-                // E_MODE_STUNT_ATTACK (7), the three IsOnlineStuntRun modes
-                // E_MODE_ONLINE_FUGITIVE (12) / E_MODE_ONLINE_FREE_BURN (14) /
-                // E_MODE_ONLINE_MODE_END (17), E_MODE_ONLINE_FREE_BURN_LOBBY (15) and
-                // E_MODE_NONE (-1); anything else fires. Values are spelled as literals
-                // because this TU cannot include BrnGameStateSharedIO.h (see the header
-                // note at the top of this file) -- each one is read off the asm's `cmpwi`.
-                CGS_ASSERT(meGameModeType == 9  || meGameModeType == 7  ||
-                           meGameModeType == 12 || meGameModeType == 14 ||
-                           meGameModeType == 17 || meGameModeType == 15 ||
-                           meGameModeType == -1,
-                           "BrnGameState::GameStateModuleIO::E_MODE_TRAFFIC_ATTACK == meGameModeType"
-                           " || BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK == meGameModeType"
-                           " || GsmIO::IsOnlineStuntRun( meGameModeType )"
-                           " || BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY == meGameModeType"
-                           " || BrnGameState::GameStateModuleIO::E_MODE_NONE == meGameModeType"); // cpp:2271
-
-                miScoreCurrent    = lpAttack->miCurrentScore;             // stwx +0x9FC4
-                miScoreTarget     = lpAttack->miTargetScore;              // stwx +0x9FC8
-                miScoreCombo      = lpAttack->miComboScore;               // stw  +0x9FCC
-                miComboMultiplier = lpAttack->miComboMultiplier;          // stw  +0x9FD0
-
-                muCurrentStunts          = lpAttack->muCurrentStunts;          // stwx  +0xAC64
-                muAllStunts              = lpAttack->muAllStunts;              // stwx  +0xAC68
-                mfComboWarningTimeActive = lpAttack->mfComboWarningTimeActive; // stfsx +0xAC6C
-                mbComboWarningActive     = lpAttack->mbComboWarningActive;     // stbx  +0xAC70
-                mbComboInProgress        = lpAttack->mbComboInProgress;        // stbx  +0xAC71
-
-                // the merged 8-byte ScoringOutputInterface::maStunts[0] pair
-                maStuntToDisplay[0].miStuntId  = lpAttack->maStunts[0].meStuntType;   // stw +0xAC5C
-                maStuntToDisplay[0].miField_04 = lpAttack->maStunts[0].miStuntScore;  // stw +0xAC60
-
-                // @0x82510A0C: both words are RELOADED from the cache, not reused from the
-                // payload -- reproduced as written.
-                if (miScoreCombo != 0)
-                {
-                    miLastStuntScore         = miScoreCombo;        // stwx +0x9FD4
-                    miLastStuntMultiplier = miComboMultiplier;   // stwx +0x9FD8
-                }
-            }
-            break;
-
-        // ================================================================================
-        // ⭐⭐ [road-rage wave 2026-09-02] THE ROAD RAGE TAKEDOWN FEED, consumer half.
-        //
-        // X360 jpt_825101AC case 46 @0x82510888..0x825108E4 -- GuiRoadRageScoreUpdate. The
-        // third sub-switch rebases by 0x17C (380), so case 46 == GUI event id 426. Producer:
-        // BridgeGameStateToGui's mode-3 arm @0x823EEDD8, landed in
-        // GameSource/Game/GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
-        //
-        // ⛔ THE ID IS 426, NOT THE DWARF'S 421 (see the type's banner in BrnGuiEventTypeDefs.h).
-        //
-        // Two stores, in the console's own order:
-        //     lwz r11, 0(r30) ; ori r10, 0x9FBC ; stwx    -- miTakedownsCurrent
-        //     lwz r11, 4(r30) ; ori r9,  0x9FC0 ; stwx    -- miTakedownTarget
-        // These are the two words GetCurrentTakedownsInEvent / GetTargetTakedownsInEvent
-        // (@0x8240F4B0 / @0x8240F550, below) hand the HUD.
-        // ================================================================================
-        case 426:
-            {
-                const BrnGui::GuiRoadRageScoreUpdate* lpRoadRageScore =
-                    reinterpret_cast<const BrnGui::GuiRoadRageScoreUpdate*>(lpEvent);
-
-                // @0x82510888..0x825108B8 -- `cmpwi r11, 3` on meGameModeType. Spelled as a
-                // literal for the same reason every other assert in this switch is: this TU
-                // cannot include BrnGameStateSharedIO.h (see the header note at the top of the
-                // file). Non-gating, exactly like the console's: it fires and then stores anyway.
-                CGS_ASSERT_AT(meGameModeType == 3,
-                           "BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE == meGameModeType", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2256); // cpp:2256
-
-                miTakedownsCurrent = lpRoadRageScore->miCurrentTakedowns;   // stwx +0x9FBC
-                miTakedownTarget   = lpRoadRageScore->miTargetTakedowns;    // stwx +0x9FC0
-            }
-            break;
-
-        // ================================================================================
-        // ⭐⭐⭐ [showtime score wave 2026-08-29] THE SHOWTIME SCORE FEED, consumer half.
-        //
-        // X360 jpt_825101AC case 54 @0x82510AA0..0x82510B28 -- GuiCrashScoreUpdate. The third
-        // sub-switch rebases by 0x17C (380), so case 54 == GUI event id 434. Producer:
-        // BridgeGameStateToGui's mode-{2,16} arm @0x823EEE18, landed in
-        // GameSource/Game/GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
-        //
-        // ⛔ THE ID IS 434, NOT THE DWARF'S 429 (see the type's banner in
-        // BrnGuiEventTypeDefs.h). 429-380 == 49 lands in this switch's DEFAULT case list, so a
-        // producer built from the DWARF id would post into silence.
-        //
-        // Three stores, in the console's own order (+0x04 first, then +0x00, then the float):
-        //     lwz r11, 4(r30) ; ori r10, 0xA008 ; stwx    -- miShowTimeComboMultiplier
-        //     lwz r11, 0(r30) ; ori r9,  0xA004 ; stwx    -- miShowTimeCarsCrashed
-        //     lfs f0, 0xC(r30); ori r8,  0xA00C ; stfsx   -- mfShowTimeDistanceTravelled
-        // ⚠️ The record's +0x08 (miScoreMultiplier) IS NOT CONSUMED. The console has no store
-        // for it here and no cache member to store it in; that is transcribed, not an omission.
-        // ================================================================================
-        case 434:
-            {
-                const BrnGui::GuiCrashScoreUpdate* lpCrashScoreUpdate =
-                    reinterpret_cast<const BrnGui::GuiCrashScoreUpdate*>(lpEvent);
-
-                // @0x82510AA0..0x82510AEC -- GsmIO::IsShowtimeGameMode(meGameModeType), i.e.
-                // `== 2 || == 0x10`. Spelled as literals for the same reason every other assert
-                // in this switch is: this TU cannot include BrnGameStateSharedIO.h (see the
-                // header note at the top of the file). Both values are read off the asm's cmpwi.
-                // Non-gating, exactly like the console's: it fires and then stores anyway.
-                CGS_ASSERT_AT(meGameModeType == 2 || meGameModeType == 16,
-                           "GsmIO::IsShowtimeGameMode(meGameModeType)", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2312);   // cpp:2312
-
-                miShowTimeComboMultiplier   = lpCrashScoreUpdate->miComboMultiplier;    // stwx  +0xA008
-                miShowTimeCarsCrashed       = lpCrashScoreUpdate->miCarsCrashed;        // stwx  +0xA004
-                mfShowTimeDistanceTravelled = lpCrashScoreUpdate->mfDistanceTravelled;  // stfsx +0xA00C
             }
             break;
 
@@ -2382,7 +1657,7 @@ namespace BrnGui
 
             // `lbz 0x90(payload) ; stb 0x4B4C` @0x8250E8FC/0x8250E904. The SAME byte this arm
             // gates its own online tail on, five statements down.
-            mbOnlineStartInProgress = (lpPrepare->mbIsOnline != 0);  // stb  +0x4B4C
+            mbOnlineStartInProgress = lpPrepare->mbIsOnline;  // stb  +0x4B4C
 
             // ---- the timers + the medal score targets --------------------------------
             // ⚠️ mfEventTime and mfTargetTime take the SAME payload word (+0x84,
@@ -2399,7 +1674,6 @@ namespace BrnGui
             // (mafTargetScores[3] @+0x9F40 is NOT written by this arm.)
 
             // ---- the "nothing scored yet" reset run (r29 == -1 throughout) ------------
-            miPursuitRivalDamageLeft_9FE8 = -1;                      // stwx +0x9FE8
             miTakedownsCurrent            = -1;                      // stwx +0x9FBC
             // flt_820037C8, read from the image rodata at VA 0x820037C8: BF 80 00 00 == -1.0f.
             // The NEGATIVE sentinel is load-bearing: RecEvent's case-424 arm only lifts the
@@ -2409,14 +1683,15 @@ namespace BrnGui
             miScoreTarget                 = -1;                      // stwx +0x9FC8
             miScoreCombo                  = -1;                      // stwx +0x9FCC
             miComboMultiplier             = -1;                      // stwx +0x9FD0
+            miPursuitRivalDamageLeft_9FE8 = -1;                      // stwx +0x9FE8
 
             // ---- the per-mode scalars carried straight off the wire -------------------
             miPursuitRivalTotalDamage = lpPrepare->miPursuitRivalTotalDamage;  // stwx +0x9FEC
             mPursuedCarID             = lpPrepare->mPursuedCarId;              // stdx +0x9FE0 (8B)
-            miCheckpointReached       = 0;                                     // stwx +0x9FB4
             // BYTE store on the console (`lbz 0x8C ; stbx 0x9FB8`) into a u8 member -- see
             // the width correction on muCheckpointsInEvent in BrnGuiCache.h.
             muCheckpointsInEvent      = lpPrepare->mu8CheckpointCount;         // stbx +0x9FB8
+            miCheckpointReached       = 0;                                     // stwx +0x9FB4
             // ⚠️ SIGN-EXTENDED, not zero-extended: `lbz r11, 0x8F(r30) ; extsb r11, r11 ;
             // stwx r11, r31, r19` @0x8250E97C..0x8250E984. A road-rage threshold of 0xFF on
             // the wire means -1 ("no target"), which a zero-extending read would turn into
@@ -2427,8 +1702,8 @@ namespace BrnGui
             // Every mode start forgets the previous online post-event record.
             mOnlinePostEventData.Clear();
 
-            mbOnlineTimeoutPending      = false;                     // stbx +0x13B5C (r24 == 0)
             mbEventPreparedForModeStart = true;                      // stbx +0xA014 (r20 == 1)
+            mbOnlineTimeoutPending      = false;                     // stbx +0x13B5C (r24 == 0)
             // @0x8250E9B8..0x8250E9C8: `addi r11, r31, 0x4B7C ; mtctr 8 ; stw ; addi 4 ; bdnz`.
             for (s32 liLane = 0; liLane < 8; ++liLane)
                 maiCheckpointReached[liLane] = 0;
@@ -2465,28 +1740,40 @@ namespace BrnGui
                            "KU_MAX_ONLINE_ROUNDS_IN_MODE", CGS_ARTIST_FILE, 2115);        // cpp:2115 (`cmplwi r11, 0xA`)
 
                 // ARTIST 8250EAE8..EB04 indexes the 44-byte round record.
-                typedef BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event
-                    OnlineModeEvent;
-                const OnlineModeEvent* lpOnlineGameModeOptions =
-                    mGameOptions.maEvents;
-                UpdateTrackerInfo(&lpOnlineGameModeOptions[miOnlineRoundIndex]);
+                UpdateTrackerInfo(&mGameOptions.maEvents[miOnlineRoundIndex]);
 
-                // Remaining pre-existing online destination/lobby-reset recovery:
-                //   (b) the meGameModeType 10/11 arm: mEventDestinationLandmarkIndex <- the
-                //       round's first event index, then mEventDestinationDistrict <-
-                //       WorldDataController::GetLandmarkInfoFromIndex(...)+50, behind the
-                //       console's own `mpWorldDataController` (cpp:2126) and `lpLandmark`
-                //       (cpp:2129) asserts. The ELSE half of that arm IS reproduced below.
-                //   (c) the free-burn-lobby reset (meGameModeType 15/16 AND the wire's
-                //       mbOnlineLobbyTransition byte clear): zeroes cache+47180 (8 words) and
-                //       cache+47196[0..7], both inside unmodelled padding, then falls out of
-                //       the arm early.
-                // DELETE-WHEN GetLandmarkInfoFromIndex / UpdateTrackerInfo land and the
-                // +47180 lobby run is carved.
-                mEventDestinationDistrict      = 18;                     // stw  +0x9F50 (E_DISTRICT_INVALID)
-                // word_82F27F00, read from the image rodata at VA 0x82F27F00: FF FF == the
-                // invalid LandmarkIndex sentinel.
-                mEventDestinationLandmarkIndex = BrnGameState::K_INVALID_LANDMARK; // sth  +0x9F4C
+                // ARTIST 0x8250EB0C..0x8250EBDC: the race modes 10 and 11 head for the round's first landmark.
+                if (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE
+                    || meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+                {
+                    CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 2126);
+                    mEventDestinationLandmarkIndex = mGameOptions.maEvents[miOnlineRoundIndex].GetLandmark(0);
+                    const BrnTrigger::Landmark* lpLandmark =
+                        mpWorldDataController->GetLandmarkInfoFromIndex(mEventDestinationLandmarkIndex);
+                    CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 2129);
+                    mEventDestinationDistrict = lpLandmark->GetDistrict();
+                }
+                else
+                {
+                    mEventDestinationLandmarkIndex = BrnGameState::K_INVALID_LANDMARK;
+                    mEventDestinationDistrict      = BrnWorld::E_DISTRICT_INVALID;
+                }
+
+                // ARTIST 0x8250EBE0..0x8250EC7C: a free-burn round that is no lobby transition forgets who had disconnected
+                // and who was eliminated.
+                if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(meGameModeType) && !lpPrepare->mbOnlineLobbyTransition)
+                {
+                    for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
+                    {
+                        maOnlinePlayerDisconnected[liPlayer] = false;
+                    }
+                    for (EActiveRaceCarIndex leCurrentARCI = E_ACTIVE_RACE_CAR_INDEX_0;
+                         leCurrentARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                         leCurrentARCI++)
+                    {
+                        maOnlinePlayerEliminated[leCurrentARCI] = false;
+                    }
+                }
             }
             else
             {
@@ -2500,8 +1787,8 @@ namespace BrnGui
                 }
                 else
                 {
-                    mEventDestinationDistrict      = 18;      // stw +0x9F50 (E_DISTRICT_INVALID)
                     mEventDestinationLandmarkIndex = BrnGameState::K_INVALID_LANDMARK; // sth +0x9F4C (word_82F27F00)
+                    mEventDestinationDistrict      = 18;      // stw +0x9F50 (E_DISTRICT_INVALID)
                 }
                 // ARTIST 8250ECD8..ECE4 also publishes an empty tracker when count is zero. DWARF cpp:3811 takes
                 // `const LandmarkIndex*`: the u16 array is viewed as it (see the declaration).
@@ -2513,13 +1800,162 @@ namespace BrnGui
             break;
         }
 
-        case 375:
+        // GUI 240 GuiEventRaceDistanceToCheckpoint: the player's distance to the next checkpoint.
+        case 240:
+            mfDistanceToCheckpoint = *reinterpret_cast<const f32*>(lpEvent);   // stfsx +0xA010
+            break;
+
+        // ARTIST RecEvent 94 / 106: EasyDrive's open state and pending-change icon.
+        // ARTIST8250DDF0: both payloads write one cache byte.
+        case 96:
+            mu8EasyDriveGateState = *reinterpret_cast<const u8*>(lpEvent);
+            break;
+
+        case 238: // ARTIST0x8250ED20..0x8250EDE4.
         {
-            // GuiEventTrophyCarUnlock: the award screen's unlock type (+0xA000) and car (+0x9FF8).
-            const GuiEventTrophyCarUnlock* lpTrophyEvent =
-                reinterpret_cast<const GuiEventTrophyCarUnlock*>(lpEvent);
-            meTrophyCarUnlockType = lpTrophyEvent->meUnlockType;
-            mTrophyCarID          = lpTrophyEvent->mTrophyCarID;
+            const GuiEventRacePositionInfo* positions = reinterpret_cast<const GuiEventRacePositionInfo*>(lpEvent);
+            // One copy of the 24-byte record over the three tables (0x8250ED38..0x8250ED4C).
+            CGS_STATIC_ASSERT(offsetof(GuiCache, maEventPositionValid) + sizeof(maEventPositionValid) - offsetof(GuiCache, maEventPositionOfRaceCar) == sizeof(GuiEventRacePositionInfo),
+                              "the race position record");
+            std::memcpy(maEventPositionOfRaceCar, positions, sizeof(GuiEventRacePositionInfo));
+            if (mGuiPlayerInfo.mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            {
+                CGS_ASSERT_AT(mGuiPlayerInfo.mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                           "lePlayerActiveRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2407);
+                if (maEventPositionValid[mGuiPlayerInfo.mePlayerActiveRaceCarIndex])
+                {
+                    const u8 position = static_cast<u8>(maEventPositionOfRaceCar[mGuiPlayerInfo.mePlayerActiveRaceCarIndex]);
+                    mGuiPlayerInfo.mbPlayerRacePositionchanged = mGuiPlayerInfo.muPlayerRacePosition != position;
+                    mGuiPlayerInfo.muPlayerRacePosition = position;
+                }
+                else
+                {
+                    mGuiPlayerInfo.mbPlayerRacePositionchanged = false;
+                    mGuiPlayerInfo.muPlayerRacePosition = 0;
+                }
+            }
+            break;
+        }
+
+        case 171:
+            HandleSetActiveLandmarksEvent(reinterpret_cast<const GuiEventSetActiveLandmarks*>(lpEvent));
+            break;
+
+        case 79:
+            // ARTIST 0x8250EE0C copies GuiEnteredJunkyard's bool to +0x4B57.
+            mbFreeBurnMenuLocked = *reinterpret_cast<const bool*>(lpEvent);
+            break;
+
+        case 81:
+            // Event 81 (table index 77) reaches 0x8250EE20 and copies payload word 0 to
+            // this+0x4B70 (meCarSelectType).
+            meCarSelectType = *reinterpret_cast<const BrnGameState::GameStateModuleIO::ECarSelectType*>(lpEvent);
+            break;
+
+        // ARTIST8250DDF0, event 192: completing car select owns the final HUD-ready byte.
+        case 192:
+        {
+            if (*reinterpret_cast<const s32*>(lpEvent) != 4)
+                break;
+            meCarSelectType = BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_NONE;
+            if (mpProfile)
+            {
+                CGS_ASSERT_AT(mGuiPlayerInfo.mOriginalCarId != 0, "mGuiPlayerInfo.mOriginalCarId != kCGSID_NULL", CGS_ARTIST_FILE, 2554);
+                if (mpProfile->FindCar(mGuiPlayerInfo.mOriginalCarId))
+                    mGuiPlayerInfo.mbShowNearestBodyShop = mpProfile->FindCar(mGuiPlayerInfo.mOriginalCarId)->GetUnlockDeformationAmount() > 0.0f;
+                else
+                    mGuiPlayerInfo.mbShowNearestBodyShop = true;
+            }
+            mbGameplayHudReadyC = true;
+            break;
+        }
+
+        case 128:
+        case 129:
+            // ARTIST table indices 124/125 share 0x8250EEE8:
+            // preparing for invite on, invite-received flag off.
+            mbInviteInProgress = true;
+            mbPerformingInvite = false;
+            break;
+
+        case 131:
+            // ARTIST 0x8250EF04 clears the named eight-player tables in this order:
+            // disconnected, then eliminated/in-car-select interleaved per player.
+            for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
+                maOnlinePlayerDisconnected[liPlayer] = false;
+            for (EActiveRaceCarIndex leCurrentARCI = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leCurrentARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leCurrentARCI++)
+            {
+                maOnlinePlayerEliminated[leCurrentARCI]  = false;
+                maOnlinePlayerInCarSelect[leCurrentARCI] = false;
+            }
+            mbInviteInProgress = false;
+            mbPerformingInvite = true;
+            break;
+
+        case 132:
+            // ARTIST 0x8250EF78 clears both invite-state bytes.
+            mbInviteInProgress = false;
+            mbPerformingInvite = false;
+            break;
+
+        case 109:
+            // ARTIST table index 105 reaches 0x8250EF90 and latches this+0x4B4E.
+            // NetworkOutStartingGameDueToPlayerJoin already publishes GUI event 109.
+            mbIsStartingGameDueToPlayerJoin = true;
+            break;
+
+        case 4:
+        {
+            const CgsGui::GuiEventActiveUserIndex* lpActiveUserIndex =
+                reinterpret_cast<const CgsGui::GuiEventActiveUserIndex*>(lpEvent);
+            CGS_ASSERT_AT(lpActiveUserIndex != 0, "lpActiveUserIndex", CGS_ARTIST_FILE, 2624);
+            miActiveControllerIndex = lpActiveUserIndex->miActiveUserIndex;
+            break;
+        }
+
+        // GUI 44 GuiEventNetworkDisconnected: the local player is marked disconnected, the
+        // +0x4B50 byte (mbIsConnectedToNetwork in the reference member run) drops, the params mirror's
+        // security goes back to public and the friends-panel branch mirror is cleared.
+        case 44:
+            maOnlinePlayerDisconnected[mGuiPlayerInfo.mePlayerActiveRaceCarIndex] = true;   // stbx 1, +0xB84C + idx, unchecked (0x8250F008)
+            mbRoadRuleFriendScoresAvailable = false;                       // stb 0,  +0x4B50
+            mGameOptions.meSecurity         = 0;                           // stwx 0, +0xA9C0
+            meFriendListWaitReason          = E_FRIENDS_LIST_WAIT_REASON_NONE;   // stwx 0, +0xB868
+            break;
+
+        // ARTIST 0x8250DDF0: these notifications carry no cache payload; they maintain the
+        // event-opponent count consumed by GetOpponentsInEvent and HandleEliminatedEvent.
+        case 150:
+            ++miOpponentsInEvent;
+            break;
+
+        case 151:
+            --miOpponentsInEvent;
+            break;
+
+        case 177:
+        {
+            const GuiDirtyTrickNewEvent* lpDTNewEvent = reinterpret_cast<const GuiDirtyTrickNewEvent*>(lpEvent);
+            if (lpDTNewEvent->meAggressorActiveRaceCarIndex == mGuiPlayerInfo.mePlayerActiveRaceCarIndex)
+            {
+                mePaybackAvailableType      = lpDTNewEvent->meTrickType;
+                mePaybackVictimRaceCarIndex = lpDTNewEvent->meVictimActiveRaceCarIndex;
+            }
+            break;
+        }
+
+        case 179:
+        {
+            const GuiDirtyTrickTriggerEvent* lpDirtyTrickTriggeredEvent =
+                reinterpret_cast<const GuiDirtyTrickTriggerEvent*>(lpEvent);
+            if (lpDirtyTrickTriggeredEvent->meAggressorActiveRaceCarIndex == mGuiPlayerInfo.mePlayerActiveRaceCarIndex)
+            {
+                mePaybackAvailableType      = BrnNetwork::E_PAYBACK_TYPE_COUNT;
+                mePaybackVictimRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                mbPaybackAvailable          = false;
+            }
             break;
         }
 
@@ -2537,42 +1973,881 @@ namespace BrnGui
             mCarUnlockNewCarId = 0;
             break;
 
-        case 79:
-            // ARTIST 0x8250EE0C copies GuiEnteredJunkyard's bool to +0x4B57.
-            mbFreeBurnMenuLocked = *reinterpret_cast<const bool*>(lpEvent);
+        case 94:
+            mbFriendsListOpen = *reinterpret_cast<const bool*>(lpEvent);
+            mbFriendsListChangePending = false;
             break;
 
-        case 201:
+        case 106:
+            if (!mbFriendsListOpen) mbFriendsListChangePending = true;
+            break;
+
+        // ARTIST8250F154..F16C: copy all1744 bytes, then enter event colouring.
+        case 159:
         {
-            // GuiEventHideDriveThru: find the drive-thru row carrying the event's CgsID (whole
-            // 64-bit compare) and hide its map icon. An id with no row is ignored.
-            CgsID lDriveThruId;
-            std::memcpy(&lDriveThruId, lpEvent, sizeof(lDriveThruId));
+            mPreRaceData = *reinterpret_cast<const GuiEventPreRaceMessages*>(lpEvent);
+            mbInEventColouringGate = true;
+            break;
+        }
+
+        case 162:   // ARTIST8250F17C..F188: clear count, retain message rows.
+            mPreRaceData.miNumMessages = 0;
+            break;
+
+        case 194:
+            // [map-event exit wave 2026-09-12] the preset-race response
+            // (BrnGui::GuiEventSpecificPresetRaces): the payload is a whole per-mode
+            // preset-event interface, copied verbatim out of the game-state output buffer
+            // by the game-state to GUI bridge, and adopted by value into the cache's
+            // mEvents storage, after which the online finish-point bitmask is rebuilt.
+            // ⚠️ The id is 194, and 194 is what this switch (which reads the RAW event id)
+            // must carry: the first sub-switch rebases by -4, so a jump-table case N is GUI
+            // event id N + 4 -- the same convention the 199 and 203 arms below already use.
+            // The producer bakes it: AddGuiEvent<GuiEventSpecificPresetRaces> passes id 194
+            // with a 7704-byte record. 190 is GuiOverlayShowingNotification, an 8-byte
+            // record (BrnGuiEventTypeDefs.h:1152), and is NOT this.
+            // Body: GameSource/Gui/BrnGuiCache_wB_13.cpp.
+            HandleSpecificPreSetRacesEvent(
+                reinterpret_cast<
+                    const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface*>(
+                    lpEvent));
+            break;
+
+        case 145:   // ARTIST 0x8250F1B0
+            mbGameplayHudReadyB     = true;
+            mu8GameFlowByte_4B34    = 0;
+            mbPlayerSignInReported  = false;
+            mbPlayerSignOutReported = false;
+            break;
+
+        case 89:   // ARTIST 0x8250F1E4
+            mbGameplayHudReadyB = false;
+            break;
+
+        // ARTIST8250F1F8..F220; native jump index is event id minus4.
+        // CP15's canonical notifications are raw enum payloads at+0.
+        case 27:
+            mSku = reinterpret_cast<const CgsGui::GuiEventSetSku*>(lpEvent)->meSku;
+            break;
+
+        case 29:
+            mLanguage = reinterpret_cast<const CgsGui::GuiEventSetLanguageNotification*>(lpEvent)->meLanguage;
+            break;
+
+        case 87:
+            // ARTIST table index 83 reaches 0x8250F230 and stores 1 at this+0x12F0A.
+            mbPlayerSignInReported = true;
+            break;
+
+        case 86:
+            // ARTIST table index 82 reaches 0x8250F24C and stores 1 at this+0x12F0B.
+            mbPlayerSignOutReported = true;
+            break;
+
+        case 32:   // ARTIST 0x8250F268
+            mbGetCircleAsSelect = true;
+            break;
+
+        case 33:   // ARTIST 0x8250F284
+            mbIsLoadingScreenVisible = *reinterpret_cast<const bool*>(lpEvent);
+            break;
+
+        case 204:
+            // [hud H3b tracking slice 2026-08-25] X360 case 204: the sat-nav event-filter
+            // pair -- `+32824 (mbSatNavEventFilterEnabled) = payload[8];
+            // +32820 (meSatNavEventFilter) = payload word @+4`. The producer is the FBurn
+            // HUD state's Enable/DisableSatNavEventsFilter (the record rides channel 40
+            // into the module input; its channel-41 twin feeds the custom-renderer path).
+            {
+                const GuiEventSatNavEventFilterPayload* lpFilter =
+                    reinterpret_cast<const GuiEventSatNavEventFilterPayload*>(lpEvent);
+                mbSatNavEventFilterEnabled = lpFilter->mbShow;                       // +32824
+                meSatNavEventFilter        = lpFilter->miModeFilter;                        // +32820
+            }
+            break;
+
+        // GUI 244 publishes the whole cached lobby roster.
+        case 244:
+        {
+            CGS_STATIC_ASSERT(offsetof(GuiCache, mLobbyPlayerInfoList) == 0xB640,
+                              "ARTIST lobby roster offset");
+            CGS_STATIC_ASSERT(offsetof(GuiCache, maCurrentPlayerTeam) == 0xB808,
+                              "ARTIST lobby roster tail");
+            const GuiEventNetworkLobbyPlayerList* lpNetworkPlayerList =
+                reinterpret_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);
+            CGS_ASSERT_AT(lpNetworkPlayerList != 0, "lpNetworkPlayerList", CGS_ARTIST_FILE, 1943);
+            std::memcpy(&mLobbyPlayerInfoList, lpNetworkPlayerList, sizeof(mLobbyPlayerInfoList));
+            break;
+        }
+
+        // GUI 320: an online showtime event (mode 16) has completed.
+        case 320:
+            if (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+                mbOnlineEventCompleted = true;                             // stb 1, +0x4B5A
+            break;
+
+        case 377:
+            // ⭐ [boost-bar gate 2026-08-25] X360 @0x8250F58C. Latch the new state word
+            // (+0x4B30), DROP the gameplay-HUD-active gate (+0x407C -- the flow states'
+            // UpdateWFInit/UpdateSetupState re-raise it, see the header's SetGameplayHudActive
+            // note), clear the +0x4B34 byte when the new state is 1 or 3, and reset the
+            // +0x9FD4/+0x9FD8 last-score pair to -1.
+            // ⛔ RE-ATTRIBUTED 2026-09-17: this arm is the console's `case 377` (GuiPlayer-
+            //   CrashingStateChangeEvent -- the CRASH-BAR state 0..3, which is what the
+            //   "+0x4B30 game flow state" word holds: HudMessageDirector::CheckMessageIsAvailable
+            //   reads it as 'crashed' for 0/2), NOT case 132 (GuiEventInviteComplete, whose
+            //   console arm is two byte clears at +0x4B4D/+0x4B4F). Under 132 it never ran, so
+            //   mbGameplayHudActive was never dropped on a crash bar, HudMessageAnalyzer's
+            //   crash-boundary deferral never deferred, and every leave-crash message (the
+            //   road-rage "RRDamCrit" among them) was fired while the crash HUD was still up and
+            //   cancelled by its OnExit. 377 is forwarded to RecEvent by GuiModule::Update.
+            {
+                const s32 liNewFlowState = *reinterpret_cast<const s32*>(lpEvent);
+                miGameFlowState     = liNewFlowState;             // stw +0x4B30
+                mbGameplayHudActive = false;                      // stb 0 +0x407C
+                if (liNewFlowState == 1 || liNewFlowState == 3)
+                    mu8GameFlowByte_4B34 = 0;                     // stb 0 +0x4B34
+                miLastStuntScore          = -1;                   // stwx -1 +0x9FD4
+                miLastStuntMultiplier  = -1;                   // stwx -1 +0x9FD8
+            }
+            break;
+
+        // GUI 317 GuiEventOnlineEventFinishingOrder: keep the finishing order, then (log
+        // filter bit 0) print the eight car indices on one line.
+        case 317:
+        {
+            mOnlineFinishingOrder = *reinterpret_cast<const GuiEventOnlineEventFinishingOrder*>(lpEvent);
+            for (s32 liPosition = 0; liPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liPosition)
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1))
+                    *CgsDev::Log::gpDebugPrint
+                        << static_cast<s32>(mOnlineFinishingOrder.maeActiveRaceCarIndexForFinishPosition[liPosition])
+                        << " ";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1))
+                *CgsDev::Log::gpDebugPrint << "\n";
+            break;
+        }
+
+        // GUI 318 GuiEventOnlinePostEvent: keep the whole post-event record.
+        case 318:
+            mOnlinePostEventData = *reinterpret_cast<const GuiEventOnlinePostEvent*>(lpEvent);
+            break;
+
+        case 376:
+            // [hud H3b tracking slice 2026-08-25] X360 case 376: the player race-car index
+            // pair, with the console's four range asserts (BrnGuiCache.cpp:1904-1907).
+            // This pair GATES the case-199 player store above.
+            {
+                const BrnGui::GuiPlayerRaceCarIdEvent* lpRaceCarIdEvent =
+                    reinterpret_cast<const BrnGui::GuiPlayerRaceCarIdEvent*>(lpEvent);
+                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                           "lpRaceCarIdEvent->mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1904); // :1904
+                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                           "lpRaceCarIdEvent->mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1905);   // :1905
+                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID,
+                           "lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1906); // :1906
+                CGS_ASSERT_AT(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                           "lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1907);   // :1907
+                mGuiPlayerInfo.mePlayerActiveRaceCarIndex =
+                    static_cast<EActiveRaceCarIndex>(lpRaceCarIdEvent->mePlayerActiveRaceCarIndex); // +19200
+                mGuiPlayerInfo.mePlayerGlobalRaceCarIndex =
+                    static_cast<EGlobalRaceCarIndex>(lpRaceCarIdEvent->mePlayerGlobalRaceCarIndex); // +19204
+            }
+            break;
+
+        // GUI 245 GuiEventNetworkPlayerStatus: the per-frame in-game status, taken only while the
+        // cache is in an online event (+0x4B4C, raised by id 93). Each status record overwrites
+        // the cached record with the same network id; then the host byte and the game name.
+        case 245:
+        {
+            if (!mbOnlineStartInProgress)
+                break;
+
+            CGS_ASSERT_AT(lpEvent != 0, "lpNetworkPlayerStatus", CGS_ARTIST_FILE, 1984);
+            const GuiEventNetworkPlayerStatusPayload* lpNetworkPlayerStatus =
+                reinterpret_cast<const GuiEventNetworkPlayerStatusPayload*>(lpEvent);
+
+            for (s32 liIndex = 0; liIndex < lpNetworkPlayerStatus->miNumPlayers; ++liIndex)
+            {
+                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData& lrStatus =
+                    lpNetworkPlayerStatus->maPlayerInfo[liIndex];
+                const BrnNetwork::NetworkPlayerID lNetworkPlayerID = lrStatus.mNetworkPlayerID;
+                CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+                           "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1990);
+
+                BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpData = 0;
+                for (s32 liSlot = 0; liSlot < 8; ++liSlot)
+                {
+                    BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpSlot =
+                        &maPlayerInfo[liSlot];
+                    if (lpSlot->mNetworkPlayerID == lNetworkPlayerID)
+                    {
+                        lpData = lpSlot;
+                        break;
+                    }
+                }
+                CGS_ASSERT_AT(lpData != 0, "lpData", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1993);
+
+                CGS_ASSERT_AT((lpData->mPlayerName.macName[0] == 0) ||
+                               (LobbyNameCmp(lpData->mPlayerName.macName, lrStatus.mPlayerName.macName) == 0),
+                           "( lpData->mPlayerName.IsEmpty() ) || ( lpData->mPlayerName.IsEqualTo( lpNetworkPlayerStatus->maPlayerInfo[liIndex].mPlayerName ) )", CGS_ARTIST_FILE, 1997);
+                std::memcpy(lpData, &lrStatus, sizeof(*lpData));   // XMemCpy, 312 bytes
+            }
+
+            mbIsOnlineHost = lpNetworkPlayerStatus->mbLocalPlayerIsHost;   // +0xB864 <- +0x9E8
+            CgsCore::StrnCpy(macOnlineGameName, lpNetworkPlayerStatus->macGameName, sizeof(macOnlineGameName));   // ARTIST 0x8250F8E4 (inlined StrnCpy assert, CgsStringUtils.h:55)
+            break;
+        }
+
+        // GUI 257 copies the whole 480-byte payload into its cached game-options owner.
+        case 257:
+            CGS_STATIC_ASSERT(offsetof(GuiCache, mGameOptions) == 0xA800,
+                              "ARTIST online game options offset");
+            CGS_STATIC_ASSERT(offsetof(GuiCache, mbOnlineGameOptionsChanged) == 0xA9E0,
+                              "ARTIST online game options tail");
+            std::memcpy(&mGameOptions, lpEvent, sizeof(mGameOptions));
+            break;
+
+        case 289:
+            // ⭐⭐ [results-screen wave 2026-08-29] THE OFFLINE EVENT-RESULT RECORD. X360:
+            //     case 289: memcpy(a1 + 40552, a2, 192);
+            // Measured, not deduced: with this arm missing, InstantResultsState copied an
+            // ALL-ZERO record out of the cache and its own reconstructed SetupComponents
+            // printed the console's own "Unhandled game mode! (0)" -- correct behaviour on a
+            // zero record, and indistinguishable in a frame sweep from the screen being
+            // broken. The record's home (+40552 == +0x9E68) and its 192-byte extent are
+            // pinned three independent ways now: this store, the consumer's own
+            // memcpy(this + 0x2278, cache + 40552, 192) @0x824DBAD8, and the fact that the
+            // consumer's next member sits exactly 192 bytes on.
+            mOfflinePostEventData = *reinterpret_cast<
+                const GuiEventOfflinePostEvent::OfflinePostEventData*>(lpEvent);
+            break;
+
+        // ---- X360 case 322 (GuiEventStopMode) @0x82510110..0x825101F4, then the shared tail ------
+        // LANDED 2026-09-10. Until then NOTHING on this build ever took the cache out of an event:
+        // meGameModeType stayed at the finished event's type (so MapIconManager::UpdateWorldIcons
+        // kept drawing the event's checkpoint / finish landmarks on the minimap after the results
+        // screen), the tracker kept its route, and the in-event colouring gate stayed up.
+        case 322:
+        {
+            CGS_ASSERT_AT(lpEvent != 0, "lpStopModeEvent", CGS_ARTIST_FILE, 2337);                                   // cpp:2337
+            const GuiEventStopModePayload* lpStop =
+                reinterpret_cast<const GuiEventStopModePayload*>(lpEvent);
+
+            mbOnlineEventCompleted            = false;                                        // stb 0, +0x4B5A
+            miConsecutiveLosses               = lpStop->miNumConsecutiveLosses;               // stw, +0x4B3C
+            mbEventPreparedForModeStart       = false;                                        // stb 0, +0xA014
+
+            // `lbz 0xA(rec) || lbz 8(rec)` -- a region start or a timed-out stop drops the eight
+            // cached online player records and their two counters.
+            if (lpStop->mbModeStartedFromRegion != 0 || lpStop->mbTimedOut != 0)
+            {
+                for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)                             // +0xAC80, stride 312
+                {
+                    maPlayerInfo[liPlayer].Clear();
+                }
+                miOnlinePlayerCount  = 0;                                                    // stw 0, +0xAC74
+                miTotalNumberPlayers = 0;                                                    // stw 0, +0xAC78
+            }
+
+            // `stb 0, +0x7790 + 0x30*i + 0x23` for i < miNumDriveThroughs -- every drive-thru icon
+            // un-hidden again -- then the sat-nav zoom back to 0.
             for (s32 liDriveThrough = 0; liDriveThrough < miNumDriveThroughs; ++liDriveThrough)
             {
-                if (maDriveThroughInfo[liDriveThrough].GetCgsId() == lDriveThruId)
-                {
-                    maDriveThroughInfo[liDriveThrough].SetHiddenDriveThru(true);
+                maDriveThroughInfo[liDriveThrough].SetHiddenDriveThru(false);
+            }
+            miSatNavZoomLevel = 0;                                                            // stw 0, +0x803C
+        }
 
+        // FALLS THROUGH into the tail case 321 shares (the console's LABEL_232).
+
+        // ---- X360 case 321 (GuiEventFinishedModeResults, the bridge's action-38 copy) is the tail
+        // alone: `goto LABEL_232` @0x8250DE3C jumptable. Both ends of an event converge here.
+        case 321:
+        {
+            GuiTracker* lpGuiTracker = GetGuiTracker();      // lwz +0x4054, read BEFORE the stores
+
+            mbInEventColouringGate      = false;                                              // stb 0,  +0x4B4A
+            mbOnlineStartInProgress     = false;                                              // stb 0,  +0x4B4C
+            mbPaybackAvailable          = false;                                              // stb 0,  +0x4B64
+            mePaybackVictimRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;                    // stw -1, +0x4B60
+            meGameModeType              = BrnGameState::GameStateModuleIO::E_MODE_NONE;       // stw -1, +0x9E58
+            mePaybackAvailableType      = BrnNetwork::E_PAYBACK_TYPE_COUNT;       // stw 3,  +0x4B5C
+
+            CGS_ASSERT_AT(lpGuiTracker != 0, "GetGuiTracker() != NULL", CGS_ARTIST_FILE, 2381);                        // cpp:2381
+            // The seven inlined stores @0x825101D0..0x825101F0 (+0 / +1 / +2 / +4 / +0x65050 /
+            // +0x65068 / +0x65060) ARE GuiTracker::ClearTracker @0x824FA0A8, store for store.
+            lpGuiTracker->ClearTracker();
+            break;
+        }
+
+        case 325:   // the road-rule mugshot (ARTIST 0x8250FB54..0x8250FD90)
+        {
+            const GuiMugshotControlEvent* lpControlEvent = reinterpret_cast<const GuiMugshotControlEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpControlEvent != 0, "lpControlEvent", CGS_ARTIST_FILE, 2441);
+
+            if (lpControlEvent->meImageType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT ||
+                lpControlEvent->meImageType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT)
+            {
+                switch (lpControlEvent->meResponse)
+                {
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_CAPTURE:
+                    mRoadRuleShotRoadId                = lpControlEvent->mRoadId;
+                    mbRoadRuleShotActive               = true;
+                    mbRoadRuleShotLocalPlayerNewRuler  = !lpControlEvent->mbLocalAggressor;
+                    mbRoadRuleShotTaken                = false;
+                    meRoadRuleShotOpponentARCI         = lpControlEvent->meOpponentARCI;
+                    mbIsRoadRuleShotTime               = lpControlEvent->meImageType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT;
                     break;
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_TAKE:
+                    mbRoadRuleShotTaken = true;
+                    break;
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_SHOW:
+                    mRoadRuleShotRoadId                = lpControlEvent->mRoadId;
+                    mbRoadRuleShotActive               = true;
+                    mbRoadRuleShotLocalPlayerNewRuler  = !lpControlEvent->mbLocalAggressor;
+                    mbRoadRuleShotTaken                = true;
+                    meRoadRuleShotOpponentARCI         = lpControlEvent->meOpponentARCI;
+                    mbIsRoadRuleShotTime               = lpControlEvent->meImageType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT;
+                    break;
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT:
+                case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT:
+                    mRoadRuleShotRoadId               = 0;
+                    mbRoadRuleShotActive              = false;
+                    mbRoadRuleShotLocalPlayerNewRuler = false;
+                    mbRoadRuleShotTaken               = false;
+                    meRoadRuleShotOpponentARCI        = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                    mbIsRoadRuleShotTime              = true;
+                    break;
+                default:
+                    break;
+                }
+            }
+
+            if (lpControlEvent->meResponse == BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT ||
+                lpControlEvent->meResponse == BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT)
+            {
+                mRoadRuleShotRoadId               = 0;
+                mbRoadRuleShotActive              = false;
+                mbRoadRuleShotLocalPlayerNewRuler = false;
+                mbRoadRuleShotTaken               = false;
+                meRoadRuleShotOpponentARCI        = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                mbIsRoadRuleShotTime              = true;
+                mbFreeBurnInputDisabled           = false;
+            }
+
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "Setting a mugshot state (Gui Cache) at " << GetTime()
+                                           << "\nImage type : " << static_cast<s32>(lpControlEvent->meImageType)
+                                           << "\nMugshot response : " << static_cast<s32>(lpControlEvent->meResponse) << "\n";
+
+            if (!lpControlEvent->mbLocalAggressor)
+            {
+                if (lpControlEvent->meResponse == BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_CAPTURE)
+                    mbFreeBurnInputDisabled = true;
+                if (lpControlEvent->meResponse == BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT)
+                    mbFreeBurnInputDisabled = false;
+            }
+            break;
+        }
+
+        case 267:
+        {
+            const GuiNetworkRemotePlayerDisconnectEvent* lpRemotePlayerDisconnectEvent =
+                reinterpret_cast<const GuiNetworkRemotePlayerDisconnectEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpRemotePlayerDisconnectEvent != 0, "lpRemotePlayerDisconnectEvent", CGS_ARTIST_FILE, 2648);
+            maOnlinePlayerDisconnected[lpRemotePlayerDisconnectEvent->GetActiveRaceCarIndex()] = true;
+            maShowtimeScoreData[lpRemotePlayerDisconnectEvent->GetActiveRaceCarIndex()].meActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+            maShowtimeScoreData[lpRemotePlayerDisconnectEvent->GetActiveRaceCarIndex()].mNetworkPlayerID = -1;
+            maShowtimeScoreData[lpRemotePlayerDisconnectEvent->GetActiveRaceCarIndex()].miShowtimeScore = -1;
+            break;
+        }
+
+        case 370:   // ARTIST 0x8250FE3C
+            mbPaybackAvailable = true;
+            break;
+
+        // The road-rule state the HUD, the ticker and the road panels read back. All four
+        // records are flat; 336 reads its rule type at +0x08.
+        case 330:   // GuiEventSetRoadRuleScoreMode -> the panel scoring mode (+44096)
+            meRoadRuleScoreMode =
+                reinterpret_cast<const GuiEventSetRoadRuleScoreMode*>(lpEvent)->meNewRoadRuleScoreMode;
+            break;
+
+        case 335:   // GuiEventRoadRuleBegin -> that score type's rule is running (+44100)
+            mabRoadRulesActive[reinterpret_cast<const GuiEventRoadRuleBegin*>(lpEvent)->meRuleType] = true;
+            break;
+
+        case 336:   // GuiEventRoadRuleEnd -> that score type's rule is over
+            mabRoadRulesActive[reinterpret_cast<const GuiEventRoadRuleEnd*>(lpEvent)->meRuleType] = false;
+            break;
+
+        case 343:   // GuiEventRoadRuleChangeMode -> the active road rule (+44092, GetActiveRoadRule)
+            meActiveRoadRule = reinterpret_cast<const GuiEventRoadRuleChangeMode*>(lpEvent)->meScoreType;
+            break;
+
+        case 307: // GuiEventMedalUpdate; ARTIST 0x8250FEB8..0x8250FEF4.
+        {
+            const u16* lpMedals = reinterpret_cast<const u16*>(lpEvent);
+            mu16NumGoldMedals = lpMedals[0];
+            mu16NumSilverMedals = lpMedals[1];
+            mu16NumBronzeMedals = lpMedals[2];
+            mu16LicencePointsToNextRank = lpMedals[3];
+            break;
+        }
+
+        case 350:
+            // ADDITIVE (HUD H1 wave, 2026-08-25 -- landed as the fix for the odometer's
+            // mpProfile assert storm: the odometer TU reads the cache profile every frame,
+            // and the PC cache never consumed the event that carries it). X360 case 350
+            // @0x8250DDF0 (h1_dump.txt), the load-bearing store:
+            //     assert lpProfileEvent (cpp:2977)
+            //     mpProfile = payload->mpProfile;               // +16476 <- *(payload+0)
+            //     *(byte*)(this+80794) = payload->flag;         // the road-rules byte
+            //     DetermineCarUnlockPending when it has not run yet or a junkyard unlock waits;
+            //     the road panel mode, while still unset, from AreGoldCarsUnlocked.
+            {
+                const BrnGui::GuiEventProgressionProfileData* lpProfileEvent =
+                    reinterpret_cast<const BrnGui::GuiEventProgressionProfileData*>(lpEvent);
+                CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 2977);   // cpp:2977
+                mpProfile = lpProfileEvent->mpProfile;
+                mbAreRoadRulesAvailable = lpProfileEvent->mbRoadRulesAvailable;
+
+                // ARTIST 0x8250FF44..0x8250FF98
+                if (!mbCarUnlockDetermined || mbJunkyardCarUnlockPending)
+                    DetermineCarUnlockPending(lpProfileEvent->mpProfile);
+                if (meRoadRuleScoreMode == 2)   // Construct's seed: no panel mode chosen yet
+                    meRoadRuleScoreMode = static_cast<GuiEventSetRoadRuleScoreMode::ERoadPanelModes>(mpProfile->AreGoldCarsUnlocked() == true);
+            }
+            break;
+
+        // ---- [FX-FLOW 2026-09-24, crash-parity G13-X5 remainder] the free-burn rival shutdown ----
+        // The jump table at 0x8250F34C is indexed `id - 0xF5` (`addi r11, r5, -0xF5` @0x8250F320),
+        // so its entries 128 / 129 are GUI 373 / 374:
+        //   373 (GuiShutdownEvent, the 8-byte {CgsID mVictimCarID} TranslateGameActionsToGuiEvents
+        //       posts from action 120): `ld r11, 0(r30) ; stdx r11, r31, 0x9FF0` (0x8250FFA8..B4) --
+        //       mShutdownCarID, which OfflineRivalShutdown reads through GetShutdownCarID() (its
+        //       kCGSID_NULL assert is why this writer had to land before the 120 arm).
+        //   374 (GuiShutdownFinishedEvent, 1 byte, from action 121): `li r11, 1 ; stb r11, 0x4B75(r31)`
+        //       (0x8250FFC4..C8) -- mbCarUnlockPending raised without reading the payload.
+        case 373:
+            mShutdownCarID = *reinterpret_cast<const CgsID*>(lpEvent);   // +0x9FF0
+            break;
+
+        case 374:
+            mbCarUnlockPending = true;                                     // +0x4B75
+            break;
+
+        case 375:
+        {
+            // GuiEventTrophyCarUnlock: the award screen's unlock type (+0xA000) and car (+0x9FF8).
+            const GuiEventTrophyCarUnlock* lpTrophyEvent =
+                reinterpret_cast<const GuiEventTrophyCarUnlock*>(lpEvent);
+            meTrophyCarUnlockType = lpTrophyEvent->meUnlockType;
+            mTrophyCarID          = lpTrophyEvent->mTrophyCarID;
+            break;
+        }
+
+        case 304:
+            // X360 case 304: `*(a1 + 19319) = 1`. ⭐ This is the PRODUCER of the byte
+            // InstantResultsState::SelectSubstates and ::WillShowCredits gate on, which
+            // upgrades mbSuppressPostEventPresentation from consumer-named to
+            // producer-attested: 304 raises it, 292 clears it.
+            mbSuppressPostEventPresentation = true;    // stb 1, +19319
+            break;
+
+        case 292:
+            // X360 case 292: the post-event teardown. If more than one car is queued in the
+            // record's unlock array, re-run the car-unlock determination; then CLEAR the
+            // record and drop the presentation-suppressed byte.
+            // ⭐ `Array<__int64,8>::GetLength(a1 + 40600)` in the X360 is this record's
+            // maCarsToUnlockFromSpecialEvent -- 40600 == 40552 + 48 -- which independently
+            // re-confirms that member's +0x30 placement from a SECOND function.
+            if (mOfflinePostEventData.maCarsToUnlockFromSpecialEvent.GetLength() > 1)
+                DetermineCarUnlockPending(mpProfile);
+            // ARTIST zero-fills the 192 bytes (`memset(+40552, 0, 192)`); a default-
+            // constructed record would instead leave the arrays' -1 "unconstructed"
+            // sentinels behind, which the console's cleared record never has.
+            std::memset(&mOfflinePostEventData, 0, sizeof(mOfflinePostEventData));
+            mbSuppressPostEventPresentation = false;   // stb 0, +19319
+            break;
+
+        case 366:   // ARTIST 0x82510060: a body shop visit refreshes the nearest-body-shop flag.
+        {
+            const GuiDriveThroughEvent* lpGuiDriveThroughEvent = reinterpret_cast<const GuiDriveThroughEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpGuiDriveThroughEvent != 0, "lpGuiDriveThroughEvent", CGS_ARTIST_FILE, 3098);
+            if (lpGuiDriveThroughEvent->meDriveThroughType == GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_BODY_SHOP)
+            {
+                if (mpProfile)
+                {
+                    CGS_ASSERT_AT(mGuiPlayerInfo.mOriginalCarId != 0, "mGuiPlayerInfo.mOriginalCarId != kCGSID_NULL", CGS_ARTIST_FILE, 3105);
+                    CGS_ASSERT_AT(mpProfile->FindCar(mGuiPlayerInfo.mOriginalCarId) != 0,
+                                  "mpProgressionProfile->FindCar( mGuiPlayerInfo.mOriginalCarId )", CGS_ARTIST_FILE, 3106);
+                    if (mpProfile->FindCar(mGuiPlayerInfo.mOriginalCarId))
+                        mGuiPlayerInfo.mbShowNearestBodyShop = mpProfile->FindCar(mGuiPlayerInfo.mOriginalCarId)->GetUnlockDeformationAmount() > 0.0f;
+                    else
+                        mGuiPlayerInfo.mbShowNearestBodyShop = true;
                 }
             }
             break;
         }
 
-        case 81:
-            // Event 81 (table index 77) reaches 0x8250EE20 and copies payload word 0 to
-            // this+0x4B70 (meCarSelectType).
-            meCarSelectType = *reinterpret_cast<const BrnGameState::GameStateModuleIO::ECarSelectType*>(lpEvent);
+        // GUI 273 GuiEventNetworkLeftGame: the mirror's game security back to public (0).
+        case 273:
+            mGameOptions.meSecurity = 0;                                          // stwx 0, +0xA9C0
             break;
-        case 86:
-            // ARTIST table index 82 reaches 0x8250F24C and stores 1 at this+0x12F0B.
-            mbPlayerSignOutReported = true;
+
+        case 379:
+            // [hud reveal gate 2026-08-25] X360 case 379 -- the IGNITION latch, and the
+            // whole free-burn HUD reveal gate. The console arm is one store, and it is the
+            // ONLY store to +0x4B20 in this entire ~180-case switch:
+            //     0x8251017C  stw  r11, 0x4B20(r31)
+            //     (Hex-Rays: `else if ( a3 == 379 ) *(a1 + 19232) = *a2;`)
+            // The payload is GuiPlayerEngineEvent's single word -- 0 == E_ENGINE_OFF,
+            // 1 == E_ENGINE_ON (BrnGuiDemangledEventTypes.h:267, id 379 size 4). The three
+            // readers of the word are FBurnMainHudState::UpdateWFInit (compose visible vs
+            // stay on the invisible transition frame), FBurnMainHudState::UpdateRunning
+            // (the case-215 boost-bar arm) and RaceMainHudState::RevealHud.
+            //
+            // Note the console does NOT range-assert here -- it asserts at the CONSUMER
+            // (UpdateWFInit's `< 2`, BrnFBurnMainHudState.cpp:1536). Reproduced as-is: adding
+            // a producer-side assert would be an invented arm.
+            mGuiPlayerInfo.meCurrentEngineState =
+                static_cast<GuiPlayerEngineEvent::EEngineState>(*reinterpret_cast<const s32*>(lpEvent));              // +19232
             break;
-        case 87:
-            // ARTIST table index 83 reaches 0x8250F230 and stores 1 at this+0x12F0A.
-            mbPlayerSignInReported = true;
+
+        case 505:
+            CGS_ASSERT_AT(lpEvent != 0, "lpPausedEvent", CGS_ARTIST_FILE, 1554);
+            mbIsGamePaused = reinterpret_cast<const bool*>(lpEvent)[4];   // GuiGamePausedEvent + 4 (ARTIST 0x8251052C)
             break;
+
+        // ================================================================================
+        // ⭐⭐ [E1 event-status wave 2026-08-26] THE EVENT SCORE / TIMER FEED, consumer half.
+        // Three arms of the console's third RecEvent sub-switch (`addi r11, r5, -0x17C` +
+        // jpt_825101AC @0x8251018C, so jump-table case N == GUI event id 380 + N). Producer
+        // for all three: BrnGameModule::BridgeGameStateToGui @0x823EE880, landed as the
+        // stunt slice in GameSource/Game/GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
+        // Until this wave NOTHING wrote mfEventTime / miScoreCurrent / miScoreTarget /
+        // miScoreCombo / miComboMultiplier, so every event readout rendered 0 / x1 / 0m00s.
+        // ================================================================================
+        case 492:
+        {
+            // ARTIST 82510540..10600: map the remaining checkpoint indices in every
+            // mode; only a changed count in online Burning Home Run republishes the tracker.
+            const GuiEventCurrentStatus* lpStatus =
+                reinterpret_cast<const GuiEventCurrentStatus*>(lpEvent);
+            const bool lbCountChanged =
+                miNumTargetLandmarks != lpStatus->miNumRemainingCheckpoints;
+            miNumTargetLandmarks = lpStatus->miNumRemainingCheckpoints;
+            for (s32 liCheckpoint = 0; liCheckpoint < miNumTargetLandmarks; ++liCheckpoint)
+                maTargetLandmarkIndices[liCheckpoint] =
+                    mau16ActiveLandmarks[lpStatus->maiRemainingCheckpointIndexes[liCheckpoint]];
+            mfDistanceDriven = lpStatus->mfDistanceDrivenInCurrentCar;
+            for (s32 liCar = 0; liCar < 8; ++liCar)
+                maCurrentPlayerTeam[liCar] = lpStatus->maePlayerTeam[liCar];
+            if (meGameModeType == 13 && lbCountChanged)
+                // DWARF cpp:3811 takes `const LandmarkIndex*`: the u16 array is viewed as it (see the declaration).
+                UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(maTargetLandmarkIndices),
+                                  miNumTargetLandmarks);
+            break;
+        }
+
+        case 548:   // ARTIST 0x82510610
+            mu8GameFlowByte_4B34 = 1;
+            break;
+
+        case 380: // ARTIST0x82510624..28: player entered/left a shortcut.
+            mbInShortcut = *reinterpret_cast<const bool*>(lpEvent);
+            break;
+
+        case 425:
+        {
+            const GuiRaceCheckpointReached* lpCheckpointReached = reinterpret_cast<const GuiRaceCheckpointReached*>(lpEvent);
+            CGS_ASSERT_AT(static_cast<s32>(meGameModeType) < 18,   // ARTIST's E_MODE_COUNT (0x82510644 `cmpwi 0x12`)
+                          "BrnGameState::GameStateModuleIO::E_MODE_COUNT > meGameModeType", CGS_ARTIST_FILE, 2189);
+            if (meGameModeType > BrnGameState::GameStateModuleIO::E_MODE_NONE)
+            {
+                CGS_ASSERT_AT(lpCheckpointReached->meGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID,
+                              "lpCheckpointReached->meGlobalRaceCarIndex > E_GLOBAL_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 2200);
+                CGS_ASSERT_AT(lpCheckpointReached->meGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                              "lpCheckpointReached->meGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2201);
+                if (lpCheckpointReached->meGlobalRaceCarIndex == mGuiPlayerInfo.mePlayerGlobalRaceCarIndex)
+                {
+                    miCheckpointReached = lpCheckpointReached->miCheckpointIndex;
+                    if (!mbOnlineStartInProgress && miCheckpointReached < muCheckpointsInEvent)
+                    {
+                        mEventDestinationLandmarkIndex = BrnGameState::LandmarkIndex(maCheckpointLandmarks[miCheckpointReached]);
+                        mEventDestinationDistrict      = maCheckpointDistricts[miCheckpointReached];
+                    }
+                }
+                maiCheckpointReached[lpCheckpointReached->meActiveRaceCarIndex] = lpCheckpointReached->miCheckpointIndex + 1;
+                if (meGameModeType == 13)
+                    UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(maTargetLandmarkIndices),
+                                      miNumTargetLandmarks);
+            }
+            break;
+        }
+
+        case 424:
+            // X360 jpt_825101AC case 44 @0x82510780..0x82510884 -- GuiEventScoreUpdate.
+            // THE EVENT TIMER. The two time words are gated on the record's mbTimerActive
+            // byte (`lbz r11, 0x10(r30) ; cmplwi 0 ; beq` @0x82510804), so a stopped event
+            // timer FREEZES the displayed value rather than zeroing it -- console behaviour,
+            // not an oversight. The distance word carries a sentinel: FLT_MAX means "no
+            // checkpoint distance this frame", and the console then only lifts a NEGATIVE
+            // cached distance back to zero.
+            {
+                const BrnGui::GuiEventScoreUpdate* lpScoreUpdate =
+                    reinterpret_cast<const BrnGui::GuiEventScoreUpdate*>(lpEvent);
+
+                // @0x8251078C `cmpwi r11, 0x12 ; blt` -- the console streams
+                // "Mode is " << meGameModeType << "\n" into the message before firing.
+                // ⚠️ The literal is the ASM's (< 18). BrnGameStateSharedIO.h's committed
+                // EGameModeType spells E_MODE_COUNT == 17 (aliased onto
+                // E_MODE_ONLINE_MODE_END); the console's is 18, or this assert would fire
+                // on its own last mode. Written as the asm's bound, not the enum's.
+                CGS_ASSERT_STREAM_AT(static_cast<s32>(meGameModeType) < 18,
+                                     "Mode is " << static_cast<s32>(meGameModeType) << "\n", CGS_ARTIST_FILE, 2227);   // ARTIST 0x825107E0
+
+                meCurrentMedalTarget = lpScoreUpdate->meCurrentMedalTarget;        // stwx +0x9F28
+                if (lpScoreUpdate->mbTimerActive)
+                {
+                    mfEventTime   = lpScoreUpdate->mfModeTime;                     // stfsx +0x9F2C
+                    mfTargetTime  = lpScoreUpdate->mfCurrentTargetModeTime;        // stfsx +0x9F30
+                }
+
+                // flt_82F27EFC, read from the image rodata at VA 0x82F27EFC: 7F 7F FF FF
+                // == FLT_MAX. The console compares the payload float against it for EQUALITY
+                // (`fcmpu ; beq`), so it is a sentinel, not a clamp.
+                const f32 KF_NO_CHECKPOINT_DISTANCE = 3.4028234663852886e+38f;
+                const f32 lfDistance = lpScoreUpdate->mfDistanceToNextCheckpoint;
+                if (lfDistance != KF_NO_CHECKPOINT_DISTANCE)
+                {
+                    mfDistanceInEvent = lfDistance;                                // stfsx +0x9F48
+                }
+                else if (mfDistanceInEvent < 0.0f)   // flt_82001CC0 == 0.0f (image.bin @0x82001CC0)
+                {
+                    mfDistanceInEvent = 0.0f;
+                }
+            }
+            break;
+
+        // ================================================================================
+        // ⭐⭐ [road-rage wave 2026-09-02] THE ROAD RAGE TAKEDOWN FEED, consumer half.
+        //
+        // X360 jpt_825101AC case 46 @0x82510888..0x825108E4 -- GuiRoadRageScoreUpdate. The
+        // third sub-switch rebases by 0x17C (380), so case 46 == GUI event id 426. Producer:
+        // BridgeGameStateToGui's mode-3 arm @0x823EEDD8, landed in
+        // GameSource/Game/GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
+        //
+        // ⛔ THE ID IS 426, NOT THE DWARF'S 421 (see the type's banner in BrnGuiEventTypeDefs.h).
+        //
+        // Two stores, in the console's own order:
+        //     lwz r11, 0(r30) ; ori r10, 0x9FBC ; stwx    -- miTakedownsCurrent
+        //     lwz r11, 4(r30) ; ori r9,  0x9FC0 ; stwx    -- miTakedownTarget
+        // These are the two words GetCurrentTakedownsInEvent / GetTargetTakedownsInEvent
+        // (@0x8240F4B0 / @0x8240F550, below) hand the HUD.
+        // ================================================================================
+        case 426:
+            {
+                const BrnGui::GuiRoadRageScoreUpdate* lpRoadRageScore =
+                    reinterpret_cast<const BrnGui::GuiRoadRageScoreUpdate*>(lpEvent);
+
+                // @0x82510888..0x825108B8 -- `cmpwi r11, 3` on meGameModeType. Spelled as a
+                // literal for the same reason every other assert in this switch is: this TU
+                // cannot include BrnGameStateSharedIO.h (see the header note at the top of the
+                // file). Non-gating, exactly like the console's: it fires and then stores anyway.
+                CGS_ASSERT_AT(meGameModeType == 3,
+                           "BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE == meGameModeType", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2256); // cpp:2256
+
+                miTakedownsCurrent = lpRoadRageScore->miCurrentTakedowns;   // stwx +0x9FBC
+                miTakedownTarget   = lpRoadRageScore->miTargetTakedowns;    // stwx +0x9FC0
+            }
+            break;
+
+        case 428:
+            // X360 jpt_825101AC case 48 @0x825108E8..0x82510A3C -- GuiAttackScoreUpdate.
+            // THE STUNT-RUN SCORE READOUT: current / target / banked combo / multiplier,
+            // the stunt-count pair, the combo-warning timer and its two flag bytes, plus
+            // the single "stunt to display" record. The tail latch (@0x82510A0C) mirrors the
+            // live combo pair into the last-stunt pair ONLY while a combo is banked -- the
+            // same +0x9FD4/+0x9FD8 words the case-132 flow-state change resets to -1.
+            {
+                const BrnGui::GuiAttackScoreUpdate* lpAttack =
+                    reinterpret_cast<const BrnGui::GuiAttackScoreUpdate*>(lpEvent);
+
+                // @0x825108F4..0x8251093C -- the console accepts E_MODE_TRAFFIC_ATTACK (9),
+                // E_MODE_STUNT_ATTACK (7), the three IsOnlineStuntRun modes
+                // E_MODE_ONLINE_FUGITIVE (12) / E_MODE_ONLINE_FREE_BURN (14) /
+                // E_MODE_ONLINE_MODE_END (17), E_MODE_ONLINE_FREE_BURN_LOBBY (15) and
+                // E_MODE_NONE (-1); anything else fires. Values are spelled as literals
+                // because this TU cannot include BrnGameStateSharedIO.h (see the header
+                // note at the top of this file) -- each one is read off the asm's `cmpwi`.
+                CGS_ASSERT_AT(meGameModeType == 9 || meGameModeType == 7 ||
+                           BrnGameState::GameStateModuleIO::IsOnlineStuntRun(meGameModeType) || meGameModeType == 15 || meGameModeType == -1,
+                           "BrnGameState::GameStateModuleIO::E_MODE_TRAFFIC_ATTACK == meGameModeType"
+                           " || BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK == meGameModeType"
+                           " || GsmIO::IsOnlineStuntRun( meGameModeType )"
+                           " || BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY == meGameModeType"
+                           " || BrnGameState::GameStateModuleIO::E_MODE_NONE == meGameModeType", CGS_ARTIST_FILE, 2271); // cpp:2271
+
+                miScoreCurrent    = lpAttack->miCurrentScore;             // stwx +0x9FC4
+                miScoreTarget     = lpAttack->miTargetScore;              // stwx +0x9FC8
+                miScoreCombo      = lpAttack->miComboScore;               // stw  +0x9FCC
+                miComboMultiplier = lpAttack->miComboMultiplier;          // stw  +0x9FD0
+
+                muCurrentStunts          = lpAttack->muCurrentStunts;          // stwx  +0xAC64
+                muAllStunts              = lpAttack->muAllStunts;              // stwx  +0xAC68
+                mfComboWarningTimeActive = lpAttack->mfComboWarningTimeActive; // stfsx +0xAC6C
+                mbComboWarningActive     = lpAttack->mbComboWarningActive;     // stbx  +0xAC70
+                mbComboInProgress        = lpAttack->mbComboInProgress;        // stbx  +0xAC71
+        // ⭐⭐ [road-rage wave 2026-09-02] THE ROAD RAGE TAKEDOWN FEED, consumer half.
+        //
+        // X360 jpt_825101AC case 46 @0x82510888..0x825108E4 -- GuiRoadRageScoreUpdate. The
+        // third sub-switch rebases by 0x17C (380), so case 46 == GUI event id 426. Producer:
+        // BridgeGameStateToGui's mode-3 arm @0x823EEDD8, landed in
+        // GameSource/Game/GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
+        //
+        // ⛔ THE ID IS 426, NOT THE DWARF'S 421 (see the type's banner in BrnGuiEventTypeDefs.h).
+        //
+        // Two stores, in the console's own order:
+        //     lwz r11, 0(r30) ; ori r10, 0x9FBC ; stwx    -- miTakedownsCurrent
+        //     lwz r11, 4(r30) ; ori r9,  0x9FC0 ; stwx    -- miTakedownTarget
+        // These are the two words GetCurrentTakedownsInEvent / GetTargetTakedownsInEvent
+        // (@0x8240F4B0 / @0x8240F550, below) hand the HUD.
+        // ================================================================================
+        case 426:
+            {
+                const BrnGui::GuiRoadRageScoreUpdate* lpRoadRageScore =
+                    reinterpret_cast<const BrnGui::GuiRoadRageScoreUpdate*>(lpEvent);
+=======
+
+                // the merged 8-byte ScoringOutputInterface::maStunts[0] pair
+                maStuntToDisplay[0].miStuntId  = lpAttack->maStunts[0].meStuntType;   // stw +0xAC5C
+                maStuntToDisplay[0].miField_04 = lpAttack->maStunts[0].miStuntScore;  // stw +0xAC60
+
+                // @0x82510A0C: both words are RELOADED from the cache, not reused from the
+                // payload -- reproduced as written.
+                if (miScoreCombo != 0)
+                {
+                    miLastStuntScore         = miScoreCombo;        // stwx +0x9FD4
+                    miLastStuntMultiplier = miComboMultiplier;   // stwx +0x9FD8
+                }
+            }
+            break;
+
+        case 432:   // DWARF cpp:2240 lpScoreUpdate; the payload word is the rival's damage.
+            CGS_ASSERT_AT(meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_PURSUIT,
+                          "BrnGameState::GameStateModuleIO::E_MODE_PURSUIT == meGameModeType", CGS_ARTIST_FILE, 2302);
+            miPursuitRivalDamageLeft_9FE8 = miPursuitRivalTotalDamage - *reinterpret_cast<const s32*>(lpEvent);
+            break;
+
+        // ================================================================================
+        // ⭐⭐⭐ [showtime score wave 2026-08-29] THE SHOWTIME SCORE FEED, consumer half.
+        //
+        // X360 jpt_825101AC case 54 @0x82510AA0..0x82510B28 -- GuiCrashScoreUpdate. The third
+        // sub-switch rebases by 0x17C (380), so case 54 == GUI event id 434. Producer:
+        // BridgeGameStateToGui's mode-{2,16} arm @0x823EEE18, landed in
+        // GameSource/Game/GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
+        //
+        // ⛔ THE ID IS 434, NOT THE DWARF'S 429 (see the type's banner in
+        // BrnGuiEventTypeDefs.h). 429-380 == 49 lands in this switch's DEFAULT case list, so a
+        // producer built from the DWARF id would post into silence.
+        //
+        // Three stores, in the console's own order (+0x04 first, then +0x00, then the float):
+        //     lwz r11, 4(r30) ; ori r10, 0xA008 ; stwx    -- miShowTimeComboMultiplier
+        //     lwz r11, 0(r30) ; ori r9,  0xA004 ; stwx    -- miShowTimeCarsCrashed
+        //     lfs f0, 0xC(r30); ori r8,  0xA00C ; stfsx   -- mfShowTimeDistanceTravelled
+        // ⚠️ The record's +0x08 (miScoreMultiplier) IS NOT CONSUMED. The console has no store
+        // for it here and no cache member to store it in; that is transcribed, not an omission.
+        // ================================================================================
+        case 434:
+            {
+                const BrnGui::GuiCrashScoreUpdate* lpCrashScoreUpdate =
+                    reinterpret_cast<const BrnGui::GuiCrashScoreUpdate*>(lpEvent);
+
+                // @0x82510AA0..0x82510AEC -- GsmIO::IsShowtimeGameMode(meGameModeType), i.e.
+                // `== 2 || == 0x10`. Spelled as literals for the same reason every other assert
+                // in this switch is: this TU cannot include BrnGameStateSharedIO.h (see the
+                // header note at the top of the file). Both values are read off the asm's cmpwi.
+                // Non-gating, exactly like the console's: it fires and then stores anyway.
+                CGS_ASSERT_AT(BrnGameState::GameStateModuleIO::IsShowtimeGameMode(meGameModeType),
+                           "GsmIO::IsShowtimeGameMode(meGameModeType)", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2312);   // cpp:2312
+
+                miShowTimeComboMultiplier   = lpCrashScoreUpdate->miComboMultiplier;    // stwx  +0xA008
+                miShowTimeCarsCrashed       = lpCrashScoreUpdate->miCarsCrashed;        // stwx  +0xA004
+                mfShowTimeDistanceTravelled = lpCrashScoreUpdate->mfDistanceTravelled;  // stfsx +0xA00C
+            }
+            break;
+
+        case 471:
+            mu8EATraxChyronActive = *reinterpret_cast<const u8*>(lpEvent);
+            break;
+
+        case 451:   // the local player was eliminated
+            maOnlinePlayerEliminated[mGuiPlayerInfo.mePlayerActiveRaceCarIndex] = true;
+            break;
+
+        case 450:   // DWARF cpp:2558 lpEliminated: the payload is the race car index.
+            maOnlinePlayerEliminated[*reinterpret_cast<const EActiveRaceCarIndex*>(lpEvent)] = true;
+            break;
+
+        case 563:   // DWARF cpp:2602 GuiOnlineCarStatusEvent {race car index, in-car-select flag}
+            CGS_ASSERT_AT(lpEvent != 0, "lpCarSelectStatusEvent", CGS_ARTIST_FILE, 2682);
+            CGS_ASSERT_AT(*reinterpret_cast<const EActiveRaceCarIndex*>(lpEvent) >= E_ACTIVE_RACE_CAR_INDEX_0,
+                          "lpCarSelectStatusEvent->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2685);
+            CGS_ASSERT_AT(*reinterpret_cast<const EActiveRaceCarIndex*>(lpEvent) < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                          "lpCarSelectStatusEvent->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2686);
+            maOnlinePlayerInCarSelect[*reinterpret_cast<const EActiveRaceCarIndex*>(lpEvent)] = reinterpret_cast<const bool*>(lpEvent)[4];
+            break;
+
+        case 501:
+        {
+            const GuiPFXHookEnumeration* lpEnumeration = reinterpret_cast<const GuiPFXHookEnumeration*>(lpEvent);
+            CGS_ASSERT_AT(lpEnumeration != 0, "lpEnumeration != NULL", CGS_ARTIST_FILE, 2694);
+            mPFXHookEnumeration = *lpEnumeration;
+            break;
+        }
+
+        case 524:   // the replay module's status: keep the reels in use (ARTIST 0x82510C48..0x82510CB8)
+            mReplayStatusInterface = reinterpret_cast<const GuiReplayStatusEvent*>(lpEvent)->mInterface;
+            miReplaySlotsUsed = 0;
+            for (s32 liReel = 0; liReel < BrnReplays::ReplayIO::KI_NUMREELS; ++liReel)
+            {
+                maReplayReelForSlot[miReplaySlotsUsed] = mReplayStatusInterface.GetReel(liReel);
+                if (maReplayReelForSlot[miReplaySlotsUsed]->mbUsed == true)
+                    ++miReplaySlotsUsed;
+            }
+            break;
+
+        case 442:
+        {
+            const GuiEventRivalryFullInfoResponse* lpRival = reinterpret_cast<const GuiEventRivalryFullInfoResponse*>(lpEvent);
+            mRivalInfo = *lpRival;
+            for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++)
+            {
+                if (mGuiPlayerInfo.mePlayerActiveRaceCarIndex != leActiveRaceCarIndex)
+                {
+                    const CgsID lNetworkPlayerID = mRaceCarInfo.mauRivalID[leActiveRaceCarIndex];
+                    for (s32 liRival = 0; liRival < lpRival->miRivalsReturned; ++liRival)
+                    {
+                        if (lpRival->maRivalIds[liRival] == lNetworkPlayerID)
+                            maRivalryStatus[leActiveRaceCarIndex] = lpRival->maRivalryStatus[liRival];
+                    }
+                }
+            }
+            break;
+        }
+
+        case 506:   // DWARF cpp:2754 lpSystemUserProfileEvent
+            CGS_ASSERT_AT(*reinterpret_cast<CgsGui::SystemUserProfile* const*>(lpEvent) != 0,
+                          "lpSystemUserProfileEvent->mpSystemUserProfilePointer", CGS_ARTIST_FILE, 2850);
+            mpSystemUserProfile = *reinterpret_cast<CgsGui::SystemUserProfile* const*>(lpEvent);
+            break;
+
         case 396:
         {
             const GuiShowtimeScoreUpdate* lpUpdate = reinterpret_cast<const GuiShowtimeScoreUpdate*>(lpEvent);
@@ -2583,26 +2858,43 @@ namespace BrnGui
             maShowtimeScoreData[lpUpdate->meActiveRaceCarIndex] = *lpUpdate;
             break;
         }
-        case 442:
-        {
-            const GuiEventRivalryFullInfoResponse* lpRival = reinterpret_cast<const GuiEventRivalryFullInfoResponse*>(lpEvent);
-            mRivalInfo = *lpRival;
-            for (s32 liCar = 0; liCar < 8; ++liCar)
-            {
-                if (mGuiPlayerInfo.mePlayerActiveRaceCarIndex != liCar)
-                {
-                    for (s32 liRival = 0; liRival < lpRival->miRivalsReturned; ++liRival)
-                    {
-                        if (lpRival->maRivalIds[liRival] == maRaceCarIdentities[liCar])
-                            maRivalryStatus[liCar] = lpRival->maRivalryStatus[liRival];
-                    }
-                }
-            }
-            break;
-        }
+
         case 553:
             mbAutoSaveEnabled = *reinterpret_cast<const bool*>(lpEvent);
             break;
+
+        // ---- X360 case 556 (GuiEventEventStateResponse): `memcpy(this + 79324, payload, 1404)` --
+        // the game state's Array<ProfileEvent,175> of DISCOVERED events lands in mProfileEventState
+        // (1400 bytes of records + the count word GetNumProfileEvents / GetProfileEvent read).
+        // SatNavRenderer and CrashNavIconRenderer refresh their icon caches on the same event id.
+        // LANDED 2026-09-10 -- see E_EVENT_EVENT_STATE_REQUEST for the whole chain.
+        case 556:
+            mProfileEventState = *reinterpret_cast<const BrnGui::GuiEventEventStateResponse*>(lpEvent);
+            break;
+
+        // ARTIST 0x82510E7C..0x82510EC0: player-car change, whole CgsID
+        // stores to both cache members consumed by the map and minimap.
+        case 415:
+        {
+            CGS_ASSERT_AT(*reinterpret_cast<const CgsID*>(lpEvent) != 0, "lpChangeCarEvent->mCarId != kCGSID_NULL", CGS_ARTIST_FILE, 3056);
+            mGuiPlayerInfo.mSelectedCarId = *reinterpret_cast<const CgsID*>(lpEvent);
+            mGuiPlayerInfo.mOriginalCarId = GetOriginalCarId(*reinterpret_cast<const CgsID*>(lpEvent));
+            break;
+        }
+
+        case 570:
+            miCamStatus = reinterpret_cast<const GuiEventCamStatus*>(lpEvent)->meCamStatus;
+            break;
+
+        case 445:   // an online team change restarts the burning home run's checkpoints
+            if (meGameModeType == 13)
+                miCheckpointReached = 0;
+            break;
+
+        case 592: // ARTIST 0x82510F1C: rendered replay car, indexed by the payload word.
+            maReplayARCRendered[*reinterpret_cast<const s32*>(lpEvent)] = true;
+            break;
+
         default:
             break;
         }

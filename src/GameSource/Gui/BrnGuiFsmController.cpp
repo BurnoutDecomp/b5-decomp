@@ -190,14 +190,13 @@ void GuiFsmController::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
                 // fall through
 
             case E_FLOWLOADSTAGE_WFUNLOAD:
-                if (mapUnloadNotification[leFlowIterator] != 0)
-                {
-                    if (mbFsmTransitionPending[leFlowIterator])
-                        RunQueuedFsm(leFlowIterator);
-                    mapUnloadNotification[leFlowIterator] = 0;
-                    maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_TRIGGERLOAD;
-                }
-                break;
+                if (mapUnloadNotification[leFlowIterator] == 0)
+                    break;
+                if (mbFsmTransitionPending[leFlowIterator])
+                    RunQueuedFsm(leFlowIterator);
+                mapUnloadNotification[leFlowIterator] = 0;
+                maeFlowLoadState[leFlowIterator] = E_FLOWLOADSTAGE_TRIGGERLOAD;
+                // fall through: ARTIST 0x82514B9C runs straight into the load arm at 0x82514BA0
 
             case E_FLOWLOADSTAGE_TRIGGERLOAD:
                 mapLoadNotification[leFlowIterator] = 0;
@@ -206,9 +205,7 @@ void GuiFsmController::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
             // fall through
 
             case E_FLOWLOADSTAGE_WFLOAD:
-            {
-                const CgsGui::GuiEventLoadNotification* lpLoadNotification = mapLoadNotification[leFlowIterator];
-                if (lpLoadNotification != 0)
+                if (mapLoadNotification[leFlowIterator] != 0)
                 {
                     if (mbFsmTransitionPending[leFlowIterator])
                     {
@@ -218,11 +215,13 @@ void GuiFsmController::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
                     }
                     else
                     {
-                        CgsResource::SafeResourceHandle<CgsResource::LuaCodeResource> lLuaCodeHandle;
-                        lLuaCodeHandle.mpResourceMemory = lpLoadNotification->mResourceHandle.mpResourceMemory;
-                        lLuaCodeHandle.mpSourceEntry = lpLoadNotification->mResourceHandle.mpSourceEntry;
+                        // DWARF cpp:336 lpLuaStateMachineData. The notification's handle is read raw, twice
+                        // dereferenced with no null test (ARTIST 0x82514C98 / 0x82514CA8, PS3 :341).
+                        CgsResource::LuaCodeResource* lpLuaStateMachineData =
+                            static_cast<CgsResource::LuaCodeResource*>(
+                                mapLoadNotification[leFlowIterator]->mResourceHandle.GetResource()->GetMemoryResource());
 
-                        mapFlows[leFlowIterator]->PrepareLua(lLuaCodeHandle.Get(),
+                        mapFlows[leFlowIterator]->PrepareLua(lpLuaStateMachineData,
                                                              mpFSMAllocator,
                                                              mInitialStateId[leFlowIterator]);
                         mapLoadNotification[leFlowIterator] = 0;
@@ -231,7 +230,6 @@ void GuiFsmController::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
                     }
                 }
                 break;
-            }
 
             default:
                 CGS_FAIL_STREAM_AT("Invalid case in FsmController Update for Fsm(" << leFlowIterator << ")",

@@ -129,7 +129,7 @@ namespace BrnGui
         bool GetInRangeFlag(s32 liIndex) const        { return mabIsInRange[liIndex]; }
         bool GetCrashingFlag(s32 liIndex) const       { return mabIsCrashing[liIndex]; }
 
-    private:
+        // Public in DWARF (:1923 .. :1930): GuiCache's accessors read mRaceCarInfo's arrays by name.
         Vector3 mav3CarPositions[KI_NUM_ENTRIES];  // @0x00 -- DWARF :1923
         CgsID   mauRivalID[KI_NUM_ENTRIES];        // @0x80 -- DWARF :1924
         s32     miCarUsedCount;                    // @0xC0 -- DWARF :1930

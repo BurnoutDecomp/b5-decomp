@@ -245,7 +245,7 @@ namespace BrnGui
 
             luLine += 2;
             luIndex = 0;
-            do
+            while (luIndex < KU_MAX_COMPONENTS_TO_WATCH)
             {
                 ++luLine;
                 lfCurrentColumnPosition = static_cast<f32>(luIndex % KI_NO_OF_COLUMNS) * KF_X_OFFSET + KF_X_POS;
@@ -273,11 +273,11 @@ namespace BrnGui
                     lColour = lUnloadedColour;
                     lStrStream << "U";
                 }
-                lStrStream << "\t-\t" << luHash << "\t-\t"
-                           << mpGuiModule->mpGuiView->GetAptAux()->GetAptCommunicatorInstance()->GetComponentNameForHash(luHash);
+                lStrStream << "\t-\t" << luHash << "\t-\t";
+                lStrStream << mpGuiModule->mpGuiView->GetAptAux()->GetAptCommunicatorInstance()->GetComponentNameForHash(luHash);
                 lpDisplay->DrawText(lStrStream.GetBuffer(), lfCurrentColumnPosition, lfCurrentLine, KF_SIZE, lColour);
                 lStrStream.Reset();
-            } while (luIndex < KU_MAX_COMPONENTS_TO_WATCH);
+            }
 
             luLine += 2;
         }

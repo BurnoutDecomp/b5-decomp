@@ -1028,7 +1028,7 @@ struct GuiEventActivateCrashNav : public CgsGui::GuiEvent<191>
 {
     // DWARF BrnGuiEventTypeDefs.h:985/986 (meActivateDeactivate, meCrashNavType; no
     // constructor); ARTIST OutputGuiEvent<GuiEventActivateCrashNav> 0x82493938.
-    u32 muActivate;   // +0x00 payload word 0: nonzero = activate CrashNav
+    s32 muActivate;   // +0x00 payload word 0, a signed (enum) word: ARTIST 0x825098F0 `cmpwi`; nonzero = activate CrashNav
     u32 muParam;      // +0x04 payload word 1 (role not recovered; posted as 0)
 };
 
@@ -3456,7 +3456,7 @@ public:
     u8    mu8CarCount;                     // +0x8E  mbIsOnline ? miNumNetworkPlayers : miNumRivals
     s8    mi8RoadRageThreshold;            // +0x8F  (s8)GameModeParams::miRoadRageThreshold
                                            //        ⚠️ SIGNED: RecEvent widens it with `extsb`.
-    u8    mbIsOnline;                      // +0x90  GameModeParams::mbIsOnline
+    bool  mbIsOnline;                      // +0x90  GameModeParams::mbIsOnline
     u8    mbOnlineLobbyTransition;         // +0x91  (name FLAGGED at the producer)
     u8    maPad92[6];                      // +0x92..+0x97 tail padding to the attested 152
 

@@ -5,24 +5,6 @@
 
 namespace BrnGui
 {
-// Outlined from BrnGui::GuiCache::Construct @0x82505860 (asm 0x825060EC..0x82506110):
-// the cache's live DLC1 options block is initialised to {version 1, reserved 0, flags 0}.
-// Identical store set to ValidateProfile's uninitialised-sentinel reset arm below, which
-// is why the X360 emits the sequence twice rather than calling a shared helper.
-void OptionsDataProfileDLC1::Construct()
-{
-    miVersion  = KI_VERSION_CURRENT;
-    miReserved = 0;
-    maFlags[0] = 0;
-    maFlags[1] = 0;
-    maFlags[2] = 0;
-    maFlags[3] = 0;
-    maFlags[4] = 0;
-    maFlags[5] = 0;
-    maFlags[6] = 0;
-    maFlags[7] = 0;
-}
-
 // 0x824F0C38  BrnGui::OptionsDataProfileDLC1::ValidateProfile
 // Semantic parity with the X360 body:
 //   liVersion = miVersion;                                  // 0(r31)

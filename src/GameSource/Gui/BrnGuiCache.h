@@ -28,6 +28,7 @@
 // that header pulls only types.hpp / BrnCommonTypes.h / BrnGameStateSharedIO.h /
 // BrnGuiFlaptComponent.h / BrnFlaptTextFieldRef.h / BrnHudMessageController.h, and none of
 // them (transitively) includes BrnGuiCache.h.
+#include "GameSource/Gui/BrnGuiRaceCarInfoEvent.h"   // GuiRaceCarInfoEvent (mRaceCarInfo, by value)
 #include "GameSource/Gui/Flow/HUD/Components/BrnInGameMessagesComponent.h" // BrnGui::InGameMessagesQueue (by value)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"   // CgsNumeric::Random (by value: mRandom)
 #include "GameSource/Gui/Events/BrnGuiEventNetworkGameParams.h"
@@ -100,6 +101,25 @@ namespace BrnGui
         u8                                 muPlayerRacePosition;  // +0x44
         bool                               mbPlayerRacePositionchanged;  // +0x45
         bool                               mbShowNearestBodyShop;  // +0x46
+
+        // DWARF BrnGuiCache.h:120, the stores on PS3 h:122..:135; ARTIST expands it in GuiCache::Construct.
+        void Construct()
+        {
+            mePlayerActiveRaceCarIndex  = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+            mePlayerGlobalRaceCarIndex  = E_GLOBAL_RACE_CAR_INDEX_INVALID;
+            muPlayerRacePosition        = 0;
+            mbPlayerRacePositionchanged = false;
+            miPlayerMPH                 = 0;
+            miPlayerRPM                 = 0;
+            miPlayerGear                = 0;
+            mfRotation                  = 0.0f;
+            mv3PlayerCarPosition.SetZero();
+            meCurrentCounty             = BrnWorld::E_COUNTY_INVALID;
+            meCurrentDistrict           = BrnWorld::E_DISTRICT_INVALID;
+            meCurrentEngineState        = GuiPlayerEngineEvent::E_ENGINE_OFF;
+            mSelectedCarId              = 0;
+            mbShowNearestBodyShop       = false;
+        }
     };
 
     // Pointer-only members of the GuiCache layout (forward-declared; the cache never
@@ -1660,7 +1680,7 @@ namespace BrnGui
         // SetDoDisconnectPopup(0)). Raw s32 per
         // this boundary header's enum convention (see GetCurrentGameModeType).
         s32  meLastDisconnectedError;                     // +0x4B40 (19264) 0 == none
-        u8   mPad_4B44[4];                                // +0x4B44..+0x4B47
+        f32  mfAspectRatio;                               // +0x4B44, DWARF h:1661 (Construct 0x82505A48 stores 0.0f)
         bool mbIsGamePaused;                             // +0x4B48; DecFIGS h:1659, ARTIST825295E0.
         // ADDITIVE CARVE (pause wave, 2026-08-28) from the TAIL of the former
         // mPad_4B44[6] -- the cache's HIGH-DEFINITION byte. Five consumers read it, all
@@ -2055,28 +2075,9 @@ namespace BrnGui
         // writers and no recovered reader exists yet. No member is shifted (17 + 1 + 10 == 28).
         bool mbIsPreRaceFlyByActive;                     // +0xA015 (40981)
         u8  mPad_A016[10];                               // +0xA016..+0xA01F
-        Vector4 maRaceCarPositions[8];                   // +0xA020 (40992) GetRaceCarPosition @0x82443750 (16*(idx+2562)+this)
-        // [hud H3b tracking slice 2026-08-25] the middle of the SoA block carved from
-        // the former mPad_A0A0[68]: the identity qwords + entry count the case-207 copy
-        // lands (`memcpy(cache+0xA020, GuiRaceCarInfoEvent, 240)` on the console --
-        // record maIdentity @0x80 -> +0xA0A0, miNumEntries @0xC0 -> +0xA0E0). No member
-        // is shifted (64 + 4 == 68).
-        u64  maRaceCarIdentities[8];                     // +0xA0A0 (41120) case-207 identity qwords
-        s32  miNumRaceCarsInInfo;                        // +0xA0E0 (41184) case-207 entry count
-        bool maRaceCarUsed[8];                           // +0xA0E4 (41188) IsActiveRaceCarIndexUsed @0x82443A00 / GetRaceCarPosition used-gate
-        bool maRaceCarConnecting[8];                     // +0xA0EC (41196) IsActiveRaceCarConnecting @0x82443B28
-        // [gateui r3] ADDITIVE CARVE from the head of the former mPad_A0F4[16] -- the
-        // per-active-race-car "disconnected from the network" flags, the third table in the
-        // maRaceCarUsed / maRaceCarConnecting run above. X360-attested by
-        // GuiCache::IsActiveRaceCarDisconnected @0x82443C50, whose whole body is the two range
-        // asserts plus `lbzx r3, index, 0xA0F4`. HudMessageAnalyzer::HandleEventFinisher
-        // @0x824F2FB0 also walks all eight bytes (+0xA0F4..+0xA0FB) for its debug dump.
-        // No member is shifted (8 + 8 == 16).
-        bool maRaceCarDisconnected[8];                   // +0xA0F4 (41204) IsActiveRaceCarDisconnected @0x82443C50
-        // [hud H3b] case-207 flag-D lane (GuiRaceCarInfoEvent maFlagD @0xDC == in-range).
-        bool maRaceCarInRange[8];                        // +0xA0FC (41212) case-207 in-range bytes
-        bool maRaceCarCrashing[8];                       // +0xA104 (41220) IsRaceCarCrashing @0x824438A8
-        u8 mPad_A10C[4];
+        // DWARF h:1783. The record of event 207, copied whole (ARTIST memcpy of 240 bytes, 0x8250E4A4) and cleared by its own
+        // Construct (0x82505D7C..0x82505DC4). ARTIST's assert text names it: "true == mRaceCarInfo.mabCarsUsed[..]" (0x82443880).
+        GuiRaceCarInfoEvent mRaceCarInfo;                // +0xA020, 240 bytes
         s32 maRivalryStatus[8];                         // ARTIST +0xA110
         s8  maEventPositionOfRaceCar[8];                 // +0xA130 (41264) GetEventPositionOfRaceCar @0x82443D78 (place; gated on @0xA140)
         bool maRaceCarFinished[8];                       // +0xA138 (41272) HasRaceCarFinished @0x824EC4C8 (gated on @0xA140)
@@ -2225,7 +2226,7 @@ namespace BrnGui
         // console loads it with lhzx, not lwz. No member is shifted (6 + 2 + 2 == 10).
         // Updated from GUI event 307, payload halfword +6 (ARTIST 0x8250FEF0).
         u16 mu16LicencePointsToNextRank;                 // +0xB874 (47220)
-        u8 mPad_B876[2];                                 // +0xB876..+0xB877
+        u16 mu16NumTotalToNextReward;                    // +0xB876, DWARF h:1858
         OptionsDataProfile mOptionsData;                 // ARTIST +0xB878
         // +0x12BE8 (76776) -- the live DLC-pack-1 options block, which the X360 lays
         // immediately after the options profile (47224 + 0x7370 == 76776). Unlike the block
@@ -2284,7 +2285,7 @@ namespace BrnGui
         // FLAG: NAME INFERRED from that single consumer (no DWARF row, no console accessor).
         // No member is shifted (1 + 1 == 2).
         bool mbOnlineTimeoutPending;                     // +0x13B5C (80732) FLAG: name inferred
-        u8  mPad_13B5D[1];                               // +0x13B5D
+        bool mbGetCircleAsSelect;                        // +0x13B5D, DWARF h:1887 (RecEvent 32, 0x8250F268)
         // +0x13B5E (80734). Carved out of the old mPad_13B5C span (2 + 1 + 53 == 56, so the
         // layout is unchanged). The one-shot "skip the car-select presentation" gate; every
         // access image-verified 2026-08-24:
@@ -2728,9 +2729,9 @@ namespace BrnGui
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3812 /* ARTIST 0x824437E4 */);
         CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3813 /* ARTIST 0x8244384C */);
-        CGS_ASSERT_AT(true == maRaceCarUsed[leActiveRaceCarIndex],
+        CGS_ASSERT_AT(true == mRaceCarInfo.mabCarsUsed[leActiveRaceCarIndex],
             "true == mRaceCarInfo.mabCarsUsed[leActiveRaceCarIndex]", CGS_ARTIST_BRNGUICACHE_H_FILE, 3814 /* ARTIST 0x82443880 */);
-        return maRaceCarPositions[leActiveRaceCarIndex];
+        return reinterpret_cast<const Vector4&>(mRaceCarInfo.mav3CarPositions[leActiveRaceCarIndex]);
     }
 
     // @ 0x824438A8 -- maRaceCarCrashing @+0xA104, used-gate maRaceCarUsed @+0xA0E4.
@@ -2740,9 +2741,9 @@ namespace BrnGui
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3848);
         CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3849);
-        CGS_ASSERT_AT(true == maRaceCarUsed[leActiveRaceCarIndex],
+        CGS_ASSERT_AT(true == mRaceCarInfo.mabCarsUsed[leActiveRaceCarIndex],
             "true == mRaceCarInfo.mabCarsUsed[leActiveRaceCarIndex]", CGS_ARTIST_BRNGUICACHE_H_FILE, 3850 /* ARTIST 0x824439D8 */);
-        return maRaceCarCrashing[leActiveRaceCarIndex];
+        return mRaceCarInfo.mabIsCrashing[leActiveRaceCarIndex];
     }
 
     // @ 0x82443A00 -- maRaceCarUsed @+0xA0E4.
@@ -2752,7 +2753,7 @@ namespace BrnGui
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3868);
         CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3869);
-        return maRaceCarUsed[leActiveRaceCarIndex];
+        return mRaceCarInfo.mabCarsUsed[leActiveRaceCarIndex];
     }
 
     // @ 0x82443B28 -- maRaceCarConnecting @+0xA0EC.
@@ -2762,7 +2763,7 @@ namespace BrnGui
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3886);
         CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3887);
-        return maRaceCarConnecting[leActiveRaceCarIndex];
+        return mRaceCarInfo.mabConnecting[leActiveRaceCarIndex];
     }
 
     // @ 0x82443C50 -- maRaceCarDisconnected @+0xA0F4.
@@ -2772,7 +2773,7 @@ namespace BrnGui
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3904);
         CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "Invalid EActiveRaceCarIndex : " << leActiveRaceCarIndex, CGS_ARTIST_BRNGUICACHE_H_FILE, 3905 /* ARTIST 0x82443D4C */);
-        return maRaceCarDisconnected[leActiveRaceCarIndex];
+        return mRaceCarInfo.mabDisconnected[leActiveRaceCarIndex];
     }
 
     // @ 0x82443D78 -- maEventPositionOfRaceCar @+0xA130, gated on maEventPositionValid @+0xA140.

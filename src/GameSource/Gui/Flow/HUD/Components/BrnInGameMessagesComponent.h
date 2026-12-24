@@ -62,6 +62,15 @@ namespace BrnGui
         u64                          muCurrentEventEndTime;// +0x8B8 (h:90)
         u8                           muCurrentMessageIndex;// +0x8C0 (h:91)
 
+        // The stores on PS3 h:165..:169; ARTIST expands it in GuiCache::Construct (0x825061E4..0x825061F8).
+        void Construct()
+        {
+            muCurrentMessageIndex = 0;
+            muCurrentEventEndTime = 0;
+            maeMessageState[0] = E_MESSAGESTATE_NOMESSAGE;
+            maeMessageState[1] = E_MESSAGESTATE_NOMESSAGE;
+        }
+
         // DWARF h:99, header-inline with no locals: cancel the slots still waiting to start and
         // the current end time (GuiModule's 291/320 arm).
         void ClearWaiting()
