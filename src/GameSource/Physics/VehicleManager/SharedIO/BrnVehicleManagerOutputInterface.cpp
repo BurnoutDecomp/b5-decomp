@@ -15,29 +15,15 @@ namespace Vehicle
     //   event is always appended to the FIRST member, mCrashedTrafficEventQueue (offset 0), and the
     //   freshly-added slot index (miLength - 1) is returned.
     //
-    //   The X360 builds the diagnostic with a CgsDev::StrStream and passes it to FireAssert --
-    //   reproduced here per the committed streamed-assert precedent (CgsID.cpp), which keeps the
-    //   file/line args for dynamically-built messages rather than collapsing to CGS_ASSERT.
     s32 VehicleManagerOutputInterface::AddCrashedTrafficEvent(VolumeInstanceId lVolumeInstanceID,
                                                               CgsSceneManager::EntityId         lCrasherEntityID)
     {
-        // srdi/cmplw: compare hi32(volumeInstanceId) against crasherEntityID.
-        const u32 luTrafficEntityWord = static_cast<u32>(lVolumeInstanceID.muId >> 32);
-        if (luTrafficEntityWord == static_cast<u32>(lCrasherEntityID))
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Traffic entity " << static_cast<s32>(lVolumeInstanceID.muId)
-                    << " crashed into itself. Other=" << static_cast<s32>(static_cast<u32>(lCrasherEntityID));
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                                       445));
-            CgsDev::Assert::EndAssert();
-        }
+        TrafficCrashedEvent lEvent;                                                             // :443
+        CGS_ASSERT_STREAM_AT(static_cast<u32>(lVolumeInstanceID.muId >> 32) != static_cast<u32>(lCrasherEntityID),
+                             "Traffic entity " << CgsDev::E_PRINTMODE_HEX << lVolumeInstanceID.muId
+                                 << " crashed into itself. Other=" << static_cast<u32>(lCrasherEntityID),
+                             CGS_ARTIST_FILE, 445);
 
-        // Always append the event.
-        TrafficCrashedEvent lEvent;
         lEvent.mTrafficVolumeInstanceID = lVolumeInstanceID;
         lEvent.mCrasherEntityID         = lCrasherEntityID;
         mCrashedTrafficEventQueue.AddEvent(lEvent);
@@ -60,32 +46,13 @@ namespace Vehicle
     s32 VehicleManagerOutputInterface::AddTrafficRemovedEvent(CgsSceneManager::EntityId     lRemovedVehicleEntityId,
                                                               ETrafficType leTrafficType)
     {
-        if (mRemovedTrafficEventQueue.GetLength() >= mRemovedTrafficEventQueue.GetMaxLength())
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Trying to recycle more than " << mRemovedTrafficEventQueue.GetMaxLength()
-                    << " traffic vehicles in a single frame";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                                       481));
-            CgsDev::Assert::EndAssert();
-        }
-
-        // `srwi r11, r22, 24 ; cmplwi r11, 2` -- the owner byte of the 32-bit entity word.
-        if ((static_cast<u32>(lRemovedVehicleEntityId) >> 24) != KU_ENTITYTYPE_TRAFFIC_VEHICLE)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Trying to remove non-traffic vehicle in AddTrafficRemovedEvent()";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                                       482));
-            CgsDev::Assert::EndAssert();
-        }
-
+        CGS_ASSERT_STREAM_AT(mRemovedTrafficEventQueue.GetLength() < mRemovedTrafficEventQueue.GetMaxLength(),
+                             "Trying to recycle more than " << mRemovedTrafficEventQueue.GetMaxLength()
+                                 << " traffic vehicles in a single frame",
+                             CGS_ARTIST_FILE, 481);
+        CGS_ASSERT_STREAM_AT(lRemovedVehicleEntityId.GetOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+                             "Trying to remove non-traffic vehicle in AddTrafficRemovedEvent()",
+                             CGS_ARTIST_FILE, 482);
         CGS_ASSERT_AT(leTrafficType < E_TRAFFIC_TYPE_COUNT, "leTrafficType < E_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE, 484); // :484
 
         TrafficRemovedEvent lEvent;

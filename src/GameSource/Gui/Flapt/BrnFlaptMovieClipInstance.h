@@ -61,7 +61,7 @@ namespace BrnFlapt
         // by FlaptFileInstance::Update @0x82471820 / Render @0x82472480 on the
         // root clip.
         void Update(f32 lfTimeStep);
-        void Render(FlaptRenderer* lpRenderer);
+        void Render(FlaptRenderer* lpRenderer) const;
 
         // BrnFlaptTypes.h:36 -- per-frame trigger callback signature
         // (DWARF: void (*)(void*, uint16_t)).
@@ -115,6 +115,35 @@ namespace BrnFlapt
         s32 GetCurrentFrame() const { return muCurrentFrame; }
 
         // SetFrameTriggerCallback @ 0x8246CAB8 call site.
+        bool IsVisible() const { return (mxFlags & 2) != 0; }   // DWARF h:182
+
+        // DWARF h:183, PS3 body h:299..:305.
+        void SetVisible(bool lbVisible)
+        {
+            if (lbVisible)
+            {
+                mxFlags |= 2;
+            }
+            else
+            {
+                mxFlags &= ~2;
+            }
+        }
+
+        // DWARF h:228..:239, private there.
+        bool IsStopped() const      { return (mxFlags & 1) != 0; }
+        void SetStopped()           { mxFlags |= 1; }
+        void ClearStopped()         { mxFlags &= ~1; }
+        bool DidFrameChange() const { return (mxFlags & 0x10) != 0; }
+        void SetChangedFrame()      { mxFlags |= 0x10; }
+        void ClearChangedFrame()    { mxFlags &= ~0x10; }
+        void SetParameterIndex(const u16 luParameterIndex) { muParameterIndex = luParameterIndex; }
+        u16 GetParameterIndex() const { return muParameterIndex; }
+
+        // DWARF h:245 / h:250: both bodies are empty in the PS3 build; ARTIST keeps the argument's call (0x8246F170).
+        void DEBUGSetTransformsInvalid(u32 luKeyFrame);
+        void DEBUGCheckTransformsValid(u32 luKeyFrame);
+
         void SetFrameTriggerCallback(FrameTriggerCallback lpCallback,
                                      void* lpUserData);
 
@@ -126,7 +155,7 @@ namespace BrnFlapt
 
         void ApplyKeyFrame(u32 luKeyFrameIndex);
         void ProcessFScript(const struct FScriptCommand* lpStream,
-                            u32 luCommandCount, u32 luCurrentKeyFrame);
+                            u32 luStreamLength, u32 luKeyFrameIndex);
         void FireTrigger(s32 leTriggerType, u16 luArg) const;
 
         static SoundTriggerCallback gpSoundTriggerCallback;
@@ -147,9 +176,6 @@ namespace BrnFlapt
         u16 muParameterIndex;
         u8 mxFlags;
 
-    private:
-        void ProcessFScriptCommand(const struct FScriptCommand& lrCommand,
-                                   u32 luCurrentKeyFrame);
     };
 }
 

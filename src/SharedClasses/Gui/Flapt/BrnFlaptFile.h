@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // ARTIST: VEC_EPSILON is the Flapt unity's last start-up constant (0x82CD0B78)
+#include "rw/math/vpu/types.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector2Template (DWARF SmoothStep::Vector2)
 
 namespace rw { struct Resource; }
@@ -19,10 +20,22 @@ namespace BrnFlapt
 {
     struct FlaptFile;
 
+    // DWARF BrnFlaptFile.h:45..:53
+    const u32 KU_MAX_MOVIECLIPS_PER_LAYER = 32;
+    const u32 KU_MAX_MESHES_PER_LAYER = 32;
+    const u32 KU_MAX_TEXTFIELDS_PER_LAYER = 32;
+    const u32 KU_MAX_MOVIECLIP_NESTING = 32;
+    const u32 KU_SIZE_PLACED_CHILDREN_BITFIELD = 3;
+    const u32 KU_MAX_CHILDREN_PER_MOVIECLIP = 96;
+    const u32 KU_MAX_TRIGGER_PARAMETERS = 4;   // DWARF :55
+
     struct HashedString
     {
         u32         muHash;
         const char* mpacDEBUGString;
+
+        void FixDown(const void* lpBaseData);
+        void FixUp(const void* lpBaseData);
     };
 
     struct TextField
@@ -36,6 +49,9 @@ namespace BrnFlapt
         // members use Vector2Template<f32>: BrnActiveRaceCar.h:685); read through X() / Y().
         rw::math::fpu::Vector2Template<f32> mTopLeft;
         rw::math::fpu::Vector2Template<f32> mBottomRight;
+
+        void FixDown(const void* lpBaseData);
+        void FixUp(const void* lpBaseData);
     };
 
     struct FontStyle
@@ -43,6 +59,9 @@ namespace BrnFlapt
         char* mpacFontName;
         u32   muColour;
         f32   mfFontHeight;
+
+        void FixDown(const void* lpBaseData);
+        void FixUp(const void* lpBaseData);
     };
 
     struct Mesh
@@ -50,30 +69,26 @@ namespace BrnFlapt
         s8  miTextureId;
         u8  muNumVerts;
         u16 muVertOffset;
+
+        void EndianSwap();
     };
 
-    struct FloatVector4
+    // DWARF BrnFlaptFile.h:97/:98 and :112/:113: two Vector4 lanes each (ARTIST ApplyKeyFrame copies them with
+    // lvx128 / stvx128, 0x8246F004..0x8246F020).
+    struct Transform
     {
-        f32 x;
-        f32 y;
-        f32 z;
-        f32 w;
+        rw::math::vpu::Vector4 mRightUp;
+        rw::math::vpu::Vector4 mOriginXYZ;
+
+        void EndianSwap();
     };
 
-    // The authored transform and colour-transform records are both two packed
-    // Vector4 lanes (32 bytes, 16-byte aligned) in the serialised image. They
-    // are distinct records in the DecFIGS declaration and feed different rows
-    // of the live Im2dTransform.
-    struct CGS_ALIGN(16) Transform
+    struct ColourTransform
     {
-        FloatVector4 mRightUp;
-        FloatVector4 mOriginXYZ;
-    };
+        rw::math::vpu::Vector4 mScale;
+        rw::math::vpu::Vector4 mTranslate;
 
-    struct CGS_ALIGN(16) ColourTransform
-    {
-        FloatVector4 mScale;
-        FloatVector4 mTranslate;
+        void EndianSwap();
     };
 
     struct RenderLayer
@@ -85,6 +100,9 @@ namespace BrnFlapt
         u8 muMeshCount;
         u8 muTextFieldOffset;
         u8 muTextFieldCount;
+
+        bool IsMask() const             { return (mxFlags & 1) != 0; }   // DWARF h:263
+        bool ShouldPopMaskAfter() const { return (mxFlags & 2) != 0; }   // DWARF h:264
     };
 
     struct RenderLayerKeyFrame
@@ -92,6 +110,8 @@ namespace BrnFlapt
         u32 mxEnabledMovieClips;
         u32 mxEnabledMeshes;
         u32 mxEnabledTextFields;
+
+        void EndianSwap();
     };
 
     struct FScriptCommand
@@ -106,6 +126,8 @@ namespace BrnFlapt
         u8  muCommand;
         u8  muParam8;
         u16 muParam16;
+
+        void EndianSwap();
     };
 
     struct KeyFrameAnims
@@ -119,6 +141,9 @@ namespace BrnFlapt
         Transform*      mpaTransforms;
         u8*             mpauColourTransformObjects;
         ColourTransform* mpaColourTransforms;
+
+        void FixDown(const void* lpBaseData);
+        void FixUp(const void* lpBaseData);
     };
 
     struct IndexPath
@@ -130,16 +155,24 @@ namespace BrnFlapt
     struct TriggerParameters
     {
         const char* mapcParameters[4];
+
+        void FixDown(const void* lpBaseData);
+        void FixUp(const void* lpBaseData);
     };
 
     struct FileDebugData
     {
-        u32          muNumStrings;
-        const char** mpapStrings;
+        u32    muNumStrings;
+        char** mpapStrings;
+
+        void FixDown(const void* lpBaseData);
+        void FixUp(const void* lpBaseData);
     };
 
     struct MovieClip
     {
+        u32 GetNumObjects() const { return muNumChildren + muNumMeshes + muNumTextFields; }   // DWARF h:422
+        bool IsComponent() const  { return (mxFlags & 1) != 0; }                              // DWARF h:424
         u32 GetKeyframeForFrame(u32 luFrame) const;
         s32 FindLabelledFrameIndex(u32 luLabelHash, const char* lpcDEBUGName) const;
         void FixUp(const void* lpBaseData);
@@ -169,7 +202,7 @@ namespace BrnFlapt
         HashedString*       mpaTextFieldNames;
         HashedString*       mpaFrameLabels;
         u16*                mpauLabelledFrameIds;
-        const char*         mpcComponentName;
+        char*               mpcComponentName;
     };
 
     struct FlaptFile
@@ -183,6 +216,7 @@ namespace BrnFlapt
                                       const char* lpcSpecialTextureName);
 
         static FlaptFile* mpFlaptFile;
+        static const u32 KU_VERSION = 12;   // DWARF
 
         u8   muVersion;
         u8   mau8Pad01[3];
@@ -204,9 +238,9 @@ namespace BrnFlapt
         u32          muNumTriggerParameters;
         TriggerParameters* mpaTriggerParameters;
         u32          muNumStrings;
-        const CgsUnicode::CgsUtf8** mpapStrings;
+        CgsUnicode::CgsUtf8** mpapStrings;
         u32          muNumSpecialTextures;
-        const char** mpapSpecialTextureNames;
+        CgsUnicode::CgsUtf8** mpapSpecialTextureNames;
         FileDebugData mDEBUGData;
     };
 

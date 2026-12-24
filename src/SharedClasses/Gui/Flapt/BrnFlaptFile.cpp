@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #include "types.hpp"
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 #include <cstring>
 
 // BrnFlapt::MovieClip member functions, reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -28,206 +29,372 @@ namespace BrnFlapt
 
 FlaptFile* FlaptFile::mpFlaptFile = 0;
 
-namespace
+// Relocation of the serialised image, from the PS3 line table (BrnFlaptFile.cpp :66..:1067) and ARTIST 0x82470B08..0x8247160C. Each
+// record relocates its own pointers. The EndianSwap calls and their loops emit no code in ARTIST beyond Mesh's alignment assert;
+// the PS3 build keeps the loops over the frames, the vertices and the placed children empty as well.
+void HashedString::FixDown(const void* lpBaseData)
 {
-    template <class T>
-    void FixPointer(T*& lrpPointer, const void* lpBaseData)
-    {
-        // ARTIST 0x824713CC adds the image address to a serialized offset.
-        lrpPointer = reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lrpPointer) + reinterpret_cast<uintptr_t>(lpBaseData));
-    }
+    mpacDEBUGString = rw::RwPtrSubtractBasePtr(mpacDEBUGString, lpBaseData);
+}
 
-    template <class T>
-    void FixPointerIfPresent(T*& lrpPointer, const void* lpBaseData)
-    {
-        if (lrpPointer != 0)
-            FixPointer(lrpPointer, lpBaseData);
-    }
+void HashedString::FixUp(const void* lpBaseData)
+{
+    mpacDEBUGString = rw::RwPtrAddBasePtr(mpacDEBUGString, lpBaseData);
+}
 
-    template <class T>
-    void FixPointerDown(T*& lrpPointer, const void* lpBaseData)
-    {
-        // ARTIST 0x82471104 subtracts the image address from a live pointer.
-        lrpPointer = reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lrpPointer) - reinterpret_cast<uintptr_t>(lpBaseData));
-    }
+void Transform::EndianSwap()
+{
+}
 
-    template <class T>
-    void FixPointerDownIfPresent(T*& lrpPointer, const void* lpBaseData)
+void ColourTransform::EndianSwap()
+{
+}
+
+void TextField::FixDown(const void* lpBaseData)
+{
+    mName.FixDown(lpBaseData);
+}
+
+void TextField::FixUp(const void* lpBaseData)
+{
+    mName.FixUp(lpBaseData);
+}
+
+void Mesh::EndianSwap()
+{
+    CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(this) & 0x1) == 0, "(((uint32_t)this) & (0x1)) == 0", CGS_ARTIST_BRNFLAPTFILE_FILE, 209);
+}
+
+void RenderLayerKeyFrame::EndianSwap()
+{
+}
+
+void FScriptCommand::EndianSwap()
+{
+}
+
+void KeyFrameAnims::FixDown(const void* lpBaseData)
+{
+    for (u32 luTransform = 0; luTransform < muNumTransforms; ++luTransform)
     {
-        if (lrpPointer != 0)
-            FixPointerDown(lrpPointer, lpBaseData);
+        mpaTransforms[luTransform].EndianSwap();
+    }
+    for (u32 luColourTransform = 0; luColourTransform < muNumColourTransforms; ++luColourTransform)
+    {
+        mpaColourTransforms[luColourTransform].EndianSwap();
+    }
+    mpauTransformObjects = rw::RwPtrSubtractBasePtr(mpauTransformObjects, lpBaseData);
+    mpaTransforms = rw::RwPtrSubtractBasePtr(mpaTransforms, lpBaseData);
+    mpauColourTransformObjects = rw::RwPtrSubtractBasePtr(mpauColourTransformObjects, lpBaseData);
+    mpaColourTransforms = rw::RwPtrSubtractBasePtr(mpaColourTransforms, lpBaseData);
+    for (u32 luIndex = 0; luIndex < KU_SIZE_PLACED_CHILDREN_BITFIELD; ++luIndex)
+    {
     }
 }
 
-// ---- MovieClip::FixUp @ 0x82470D70 --------------------------------------
-// Relocate the complete authored subgraph. MovieClip::mpFile is serialised as
-// zero and deliberately fixes to the image base (the owning FlaptFile).
-// DecFIGS BrnFlaptFile.cpp:142/:222 declares both clip fixups with the base pointer.
-void MovieClip::FixUp(const void* lpBaseData)
+void KeyFrameAnims::FixUp(const void* lpBaseData)
 {
-    // ARTIST 0x82470D70 stores the same image address in the mutable owner field.
-    mpFile = const_cast<FlaptFile*>(static_cast<const FlaptFile*>(lpBaseData));
-    FixPointerIfPresent(mpauFrameToKeyFrameMap, lpBaseData);
-    FixPointer(mpaRenderLayers, lpBaseData);
-    FixPointer(mpaKeyFrames, lpBaseData);
-    FixPointer(mpaKeyFrameAnims, lpBaseData);
-    FixPointerIfPresent(mpaFScriptStream, lpBaseData);
-    FixPointer(mpauChildMovieClips, lpBaseData);
-    FixPointer(mpaChildNames, lpBaseData);
-    FixPointer(mpaMeshes, lpBaseData);
-    FixPointer(mpaTextFields, lpBaseData);
-    FixPointer(mpaTextFieldNames, lpBaseData);
-    FixPointer(mpaFrameLabels, lpBaseData);
-    FixPointer(mpauLabelledFrameIds, lpBaseData);
-    FixPointerIfPresent(mpcComponentName, lpBaseData);
-
-    for (u32 luKeyFrame = 0; luKeyFrame < muNumKeyFrames; ++luKeyFrame)
+    for (u32 luIndex = 0; luIndex < KU_SIZE_PLACED_CHILDREN_BITFIELD; ++luIndex)
     {
-        KeyFrameAnims& lrAnims = mpaKeyFrameAnims[luKeyFrame];
-        FixPointer(lrAnims.mpauTransformObjects, lpBaseData);
-        FixPointer(lrAnims.mpaTransforms, lpBaseData);
-        FixPointer(lrAnims.mpauColourTransformObjects, lpBaseData);
-        FixPointer(lrAnims.mpaColourTransforms, lpBaseData);
     }
-
-    for (u32 luChild = 0; luChild < muNumChildren; ++luChild)
-        FixPointer(mpaChildNames[luChild].mpacDEBUGString, lpBaseData);
-
-    for (u32 luText = 0; luText < muNumTextFields; ++luText)
+    mpauTransformObjects = rw::RwPtrAddBasePtr(mpauTransformObjects, lpBaseData);
+    mpaTransforms = rw::RwPtrAddBasePtr(mpaTransforms, lpBaseData);
+    mpauColourTransformObjects = rw::RwPtrAddBasePtr(mpauColourTransformObjects, lpBaseData);
+    mpaColourTransforms = rw::RwPtrAddBasePtr(mpaColourTransforms, lpBaseData);
+    for (u32 luTransform = 0; luTransform < muNumTransforms; ++luTransform)
     {
-        FixPointer(mpaTextFields[luText].mName.mpacDEBUGString, lpBaseData);
-        FixPointer(mpaTextFieldNames[luText].mpacDEBUGString, lpBaseData);
+        mpaTransforms[luTransform].EndianSwap();
     }
-
-    for (u32 luLabel = 0; luLabel < muNumLabelledFrames; ++luLabel)
-        FixPointer(mpaFrameLabels[luLabel].mpacDEBUGString, lpBaseData);
+    for (u32 luColourTransform = 0; luColourTransform < muNumColourTransforms; ++luColourTransform)
+    {
+        mpaColourTransforms[luColourTransform].EndianSwap();
+    }
 }
 
 // ---- MovieClip::FixDown @ 0x82470B08 ------------------------------------
 void MovieClip::FixDown(const void* lpBaseData)
 {
-    FixPointerDownIfPresent(mpauFrameToKeyFrameMap, lpBaseData);
+    if (mpauFrameToKeyFrameMap != 0)
+    {
+        for (u32 luFrame = 0; luFrame < muNumFramesInTimeline; ++luFrame)
+        {
+        }
+        mpauFrameToKeyFrameMap = rw::RwPtrSubtractBasePtr(mpauFrameToKeyFrameMap, lpBaseData);
+    }
 
     for (u32 luKeyFrame = 0; luKeyFrame < muNumKeyFrames; ++luKeyFrame)
     {
-        KeyFrameAnims& lrAnims = mpaKeyFrameAnims[luKeyFrame];
-        FixPointerDown(lrAnims.mpauTransformObjects, lpBaseData);
-        FixPointerDown(lrAnims.mpaTransforms, lpBaseData);
-        FixPointerDown(lrAnims.mpauColourTransformObjects, lpBaseData);
-        FixPointerDown(lrAnims.mpaColourTransforms, lpBaseData);
+        for (u32 luRenderLayer = 0; luRenderLayer < muNumRenderLayers; ++luRenderLayer)
+        {
+            mpaKeyFrames[luKeyFrame * muNumRenderLayers + luRenderLayer].EndianSwap();
+        }
+        mpaKeyFrameAnims[luKeyFrame].FixDown(lpBaseData);
     }
 
-    FixPointerDownIfPresent(mpaFScriptStream, lpBaseData);
+    if (mpaFScriptStream != 0)
+    {
+        for (u32 luCommand = 0; luCommand < muNumFScriptCommands; ++luCommand)
+        {
+            mpaFScriptStream[luCommand].EndianSwap();
+        }
+        mpaFScriptStream = rw::RwPtrSubtractBasePtr(mpaFScriptStream, lpBaseData);
+    }
 
     for (u32 luChild = 0; luChild < muNumChildren; ++luChild)
-        FixPointerDown(mpaChildNames[luChild].mpacDEBUGString, lpBaseData);
-
-    for (u32 luText = 0; luText < muNumTextFields; ++luText)
     {
-        FixPointerDown(mpaTextFields[luText].mName.mpacDEBUGString, lpBaseData);
-        FixPointerDown(mpaTextFieldNames[luText].mpacDEBUGString, lpBaseData);
+        mpaChildNames[luChild].FixDown(lpBaseData);
+    }
+    for (u32 luMesh = 0; luMesh < muNumMeshes; ++luMesh)
+    {
+        mpaMeshes[luMesh].EndianSwap();
+    }
+    for (u32 luTextField = 0; luTextField < muNumTextFields; ++luTextField)
+    {
+        mpaTextFields[luTextField].FixDown(lpBaseData);
+        mpaTextFieldNames[luTextField].FixDown(lpBaseData);
+    }
+    for (u32 luLabelledFrame = 0; luLabelledFrame < muNumLabelledFrames; ++luLabelledFrame)
+    {
+        mpaFrameLabels[luLabelledFrame].FixDown(lpBaseData);
     }
 
-    for (u32 luLabel = 0; luLabel < muNumLabelledFrames; ++luLabel)
-        FixPointerDown(mpaFrameLabels[luLabel].mpacDEBUGString, lpBaseData);
+    if (mpcComponentName != 0)
+    {
+        mpcComponentName = rw::RwPtrSubtractBasePtr(mpcComponentName, lpBaseData);
+    }
 
-    FixPointerDownIfPresent(mpcComponentName, lpBaseData);
-    FixPointerDown(mpaRenderLayers, lpBaseData);
-    FixPointerDown(mpaKeyFrames, lpBaseData);
-    FixPointerDown(mpaKeyFrameAnims, lpBaseData);
-    FixPointerDown(mpauChildMovieClips, lpBaseData);
-    FixPointerDown(mpaChildNames, lpBaseData);
-    FixPointerDown(mpaMeshes, lpBaseData);
-    FixPointerDown(mpaTextFields, lpBaseData);
-    FixPointerDown(mpaTextFieldNames, lpBaseData);
-    FixPointerDown(mpaFrameLabels, lpBaseData);
-    FixPointerDown(mpauLabelledFrameIds, lpBaseData);
-    FixPointerDown(mpFile, lpBaseData);
+    mpFile = rw::RwPtrSubtractBasePtr(mpFile, lpBaseData);
+    mpaRenderLayers = rw::RwPtrSubtractBasePtr(mpaRenderLayers, lpBaseData);
+    mpaKeyFrames = rw::RwPtrSubtractBasePtr(mpaKeyFrames, lpBaseData);
+    mpaKeyFrameAnims = rw::RwPtrSubtractBasePtr(mpaKeyFrameAnims, lpBaseData);
+    mpauChildMovieClips = rw::RwPtrSubtractBasePtr(mpauChildMovieClips, lpBaseData);
+    mpaChildNames = rw::RwPtrSubtractBasePtr(mpaChildNames, lpBaseData);
+    mpaMeshes = rw::RwPtrSubtractBasePtr(mpaMeshes, lpBaseData);
+    mpaTextFields = rw::RwPtrSubtractBasePtr(mpaTextFields, lpBaseData);
+    mpaTextFieldNames = rw::RwPtrSubtractBasePtr(mpaTextFieldNames, lpBaseData);
+    mpaFrameLabels = rw::RwPtrSubtractBasePtr(mpaFrameLabels, lpBaseData);
+    mpauLabelledFrameIds = rw::RwPtrSubtractBasePtr(mpauLabelledFrameIds, lpBaseData);
 }
 
-// ---- FlaptFile::FixUp @ 0x824712F0 --------------------------------------
-void FlaptFile::FixUp(const void* lpBaseData)
+// ---- MovieClip::FixUp @ 0x82470D70 --------------------------------------
+void MovieClip::FixUp(const void* lpBaseData)
 {
-    // ARTIST 0x82471310 streams the expected version as u32 and the byte field as s32.
-    CGS_ASSERT_STREAM_AT(muVersion == 12,
-        "Bad FlaptFile version when fixing up. Expected=" << 12u << ", actual=" << muVersion,
-        CGS_ARTIST_BRNFLAPTFILE_FILE, 979);
-    // DecFIGS BrnFlaptFile.cpp names lpBaseData. ARTIST 0x824713CC adds
-    // the base pointer itself to the first serialized offset.
+    mpFile = rw::RwPtrAddBasePtr(mpFile, lpBaseData);
+    mpaRenderLayers = rw::RwPtrAddBasePtr(mpaRenderLayers, lpBaseData);
+    mpaKeyFrames = rw::RwPtrAddBasePtr(mpaKeyFrames, lpBaseData);
+    mpaKeyFrameAnims = rw::RwPtrAddBasePtr(mpaKeyFrameAnims, lpBaseData);
+    mpauChildMovieClips = rw::RwPtrAddBasePtr(mpauChildMovieClips, lpBaseData);
+    mpaChildNames = rw::RwPtrAddBasePtr(mpaChildNames, lpBaseData);
+    mpaMeshes = rw::RwPtrAddBasePtr(mpaMeshes, lpBaseData);
+    mpaTextFields = rw::RwPtrAddBasePtr(mpaTextFields, lpBaseData);
+    mpaTextFieldNames = rw::RwPtrAddBasePtr(mpaTextFieldNames, lpBaseData);
+    mpaFrameLabels = rw::RwPtrAddBasePtr(mpaFrameLabels, lpBaseData);
+    mpauLabelledFrameIds = rw::RwPtrAddBasePtr(mpauLabelledFrameIds, lpBaseData);
 
-    mpFlaptFile = this;
-
-    FixPointer(mpaMovieClips, lpBaseData);
-    FixPointer(mpapTextures, lpBaseData);
-    FixPointer(mpaVerts, lpBaseData);
-    FixPointer(mpaFontStyles, lpBaseData);
-    FixPointer(mpaComponentNames, lpBaseData);
-    FixPointer(mpaComponentPaths, lpBaseData);
-    FixPointer(mpaTriggerParameters, lpBaseData);
-    FixPointer(mpapStrings, lpBaseData);
-    FixPointerIfPresent(mpapSpecialTextureNames, lpBaseData);
-    FixPointer(mDEBUGData.mpapStrings, lpBaseData);
-
-    for (u32 luClip = 0; luClip < muNumMovieClips; ++luClip)
-        mpaMovieClips[luClip].FixUp(lpBaseData);
-
-    for (u32 luFont = 0; luFont < muNumFontStyles; ++luFont)
-        FixPointer(mpaFontStyles[luFont].mpacFontName, lpBaseData);
-
-    for (u32 luComponent = 0; luComponent < muNumComponents; ++luComponent)
-        FixPointer(mpaComponentNames[luComponent].mpacDEBUGString, lpBaseData);
-
-    for (u32 luTrigger = 0; luTrigger < muNumTriggerParameters; ++luTrigger)
+    if (mpcComponentName != 0)
     {
-        for (u32 luParameter = 0; luParameter < 4; ++luParameter)
-            FixPointerIfPresent(mpaTriggerParameters[luTrigger].mapcParameters[luParameter], lpBaseData);
+        mpcComponentName = rw::RwPtrAddBasePtr(mpcComponentName, lpBaseData);
     }
 
+    if (mpauFrameToKeyFrameMap != 0)
+    {
+        mpauFrameToKeyFrameMap = rw::RwPtrAddBasePtr(mpauFrameToKeyFrameMap, lpBaseData);
+        for (u32 luFrame = 0; luFrame < muNumFramesInTimeline; ++luFrame)
+        {
+        }
+    }
+
+    for (u32 luKeyFrame = 0; luKeyFrame < muNumKeyFrames; ++luKeyFrame)
+    {
+        for (u32 luRenderLayer = 0; luRenderLayer < muNumRenderLayers; ++luRenderLayer)
+        {
+            mpaKeyFrames[luKeyFrame * muNumRenderLayers + luRenderLayer].EndianSwap();
+        }
+        mpaKeyFrameAnims[luKeyFrame].FixUp(lpBaseData);
+    }
+
+    if (mpaFScriptStream != 0)
+    {
+        mpaFScriptStream = rw::RwPtrAddBasePtr(mpaFScriptStream, lpBaseData);
+        for (u32 luCommand = 0; luCommand < muNumFScriptCommands; ++luCommand)
+        {
+            mpaFScriptStream[luCommand].EndianSwap();
+        }
+    }
+
+    for (u32 luChild = 0; luChild < muNumChildren; ++luChild)
+    {
+        mpaChildNames[luChild].FixUp(lpBaseData);
+    }
+    for (u32 luMesh = 0; luMesh < muNumMeshes; ++luMesh)
+    {
+        mpaMeshes[luMesh].EndianSwap();
+    }
+    for (u32 luTextField = 0; luTextField < muNumTextFields; ++luTextField)
+    {
+        mpaTextFields[luTextField].FixUp(lpBaseData);
+        mpaTextFieldNames[luTextField].FixUp(lpBaseData);
+    }
+    for (u32 luLabelledFrame = 0; luLabelledFrame < muNumLabelledFrames; ++luLabelledFrame)
+    {
+        mpaFrameLabels[luLabelledFrame].FixUp(lpBaseData);
+    }
+}
+
+void FileDebugData::FixDown(const void* lpBaseData)
+{
     for (u32 luString = 0; luString < muNumStrings; ++luString)
-        FixPointer(mpapStrings[luString], lpBaseData);
-    for (u32 luSpecial = 0; luSpecial < muNumSpecialTextures; ++luSpecial)
-        FixPointer(mpapSpecialTextureNames[luSpecial], lpBaseData);
-    for (u32 luDebug = 0; luDebug < mDEBUGData.muNumStrings; ++luDebug)
-        FixPointer(mDEBUGData.mpapStrings[luDebug], lpBaseData);
+    {
+        mpapStrings[luString] = rw::RwPtrSubtractBasePtr(mpapStrings[luString], lpBaseData);
+    }
+    mpapStrings = rw::RwPtrSubtractBasePtr(mpapStrings, lpBaseData);
+}
+
+void FileDebugData::FixUp(const void* lpBaseData)
+{
+    mpapStrings = rw::RwPtrAddBasePtr(mpapStrings, lpBaseData);
+    for (u32 luString = 0; luString < muNumStrings; ++luString)
+    {
+        mpapStrings[luString] = rw::RwPtrAddBasePtr(mpapStrings[luString], lpBaseData);
+    }
+}
+
+void TriggerParameters::FixDown(const void* lpBaseData)
+{
+    u32 luIndex;
+    for (luIndex = 0; luIndex < KU_MAX_TRIGGER_PARAMETERS; ++luIndex)
+    {
+        if (mapcParameters[luIndex] != 0)
+        {
+            mapcParameters[luIndex] = rw::RwPtrSubtractBasePtr(mapcParameters[luIndex], lpBaseData);
+        }
+    }
+}
+
+void TriggerParameters::FixUp(const void* lpBaseData)
+{
+    u32 luIndex;
+    for (luIndex = 0; luIndex < KU_MAX_TRIGGER_PARAMETERS; ++luIndex)
+    {
+        if (mapcParameters[luIndex] != 0)
+        {
+            mapcParameters[luIndex] = rw::RwPtrAddBasePtr(mapcParameters[luIndex], lpBaseData);
+        }
+    }
+}
+
+void FontStyle::FixDown(const void* lpBaseData)
+{
+    mpacFontName = rw::RwPtrSubtractBasePtr(mpacFontName, lpBaseData);
+}
+
+void FontStyle::FixUp(const void* lpBaseData)
+{
+    mpacFontName = rw::RwPtrAddBasePtr(mpacFontName, lpBaseData);
 }
 
 // ---- FlaptFile::FixDown @ 0x82470FD8 ------------------------------------
 void FlaptFile::FixDown(const void* lpBaseData)
 {
     // ARTIST 0x82470FF8 streams the expected version as u32 and the byte field as s32.
-    CGS_ASSERT_STREAM_AT(muVersion == 12,
-        "Bad FlaptFile version when fixing down. Expected=" << 12u << ", actual=" << muVersion,
+    CGS_ASSERT_STREAM_AT(muVersion == KU_VERSION,
+        "Bad FlaptFile version when fixing down. Expected=" << KU_VERSION << ", actual=" << muVersion,
         CGS_ARTIST_BRNFLAPTFILE_FILE, 880);
-    // ARTIST 0x82471104 subtracts lpBaseData directly from the live pointer.
 
-    for (u32 luClip = 0; luClip < muNumMovieClips; ++luClip)
-        mpaMovieClips[luClip].FixDown(lpBaseData);
-    for (u32 luFont = 0; luFont < muNumFontStyles; ++luFont)
-        FixPointerDown(mpaFontStyles[luFont].mpacFontName, lpBaseData);
-    for (u32 luComponent = 0; luComponent < muNumComponents; ++luComponent)
-        FixPointerDown(mpaComponentNames[luComponent].mpacDEBUGString, lpBaseData);
-    for (u32 luTrigger = 0; luTrigger < muNumTriggerParameters; ++luTrigger)
+    for (u32 luMovieClip = 0; luMovieClip < muNumMovieClips; ++luMovieClip)
     {
-        for (u32 luParameter = 0; luParameter < 4; ++luParameter)
-            FixPointerDownIfPresent(mpaTriggerParameters[luTrigger].mapcParameters[luParameter], lpBaseData);
+        mpaMovieClips[luMovieClip].FixDown(lpBaseData);
+    }
+    for (u32 luVert = 0; luVert < muNumVerts; ++luVert)
+    {
+    }
+    for (u32 luFontStyle = 0; luFontStyle < muNumFontStyles; ++luFontStyle)
+    {
+        mpaFontStyles[luFontStyle].FixDown(lpBaseData);
+    }
+    for (u32 luComponent = 0; luComponent < muNumComponents; ++luComponent)
+    {
+        mpaComponentNames[luComponent].FixDown(lpBaseData);
+    }
+    for (u32 luTriggerParameter = 0; luTriggerParameter < muNumTriggerParameters; ++luTriggerParameter)
+    {
+        mpaTriggerParameters[luTriggerParameter].FixDown(lpBaseData);
     }
     for (u32 luString = 0; luString < muNumStrings; ++luString)
-        FixPointerDown(mpapStrings[luString], lpBaseData);
-    for (u32 luSpecial = 0; luSpecial < muNumSpecialTextures; ++luSpecial)
-        FixPointerDown(mpapSpecialTextureNames[luSpecial], lpBaseData);
-    for (u32 luDebug = 0; luDebug < mDEBUGData.muNumStrings; ++luDebug)
-        FixPointerDown(mDEBUGData.mpapStrings[luDebug], lpBaseData);
+    {
+        mpapStrings[luString] = rw::RwPtrSubtractBasePtr(mpapStrings[luString], lpBaseData);
+    }
+    for (u32 luSpecialTextures = 0; luSpecialTextures < muNumSpecialTextures; ++luSpecialTextures)
+    {
+        mpapSpecialTextureNames[luSpecialTextures] = rw::RwPtrSubtractBasePtr(mpapSpecialTextureNames[luSpecialTextures], lpBaseData);
+    }
+    mDEBUGData.FixDown(lpBaseData);
 
-    FixPointerDown(mDEBUGData.mpapStrings, lpBaseData);
-    FixPointerDownIfPresent(mpapSpecialTextureNames, lpBaseData);
-    FixPointerDown(mpapStrings, lpBaseData);
-    FixPointerDown(mpaTriggerParameters, lpBaseData);
-    FixPointerDown(mpaComponentPaths, lpBaseData);
-    FixPointerDown(mpaComponentNames, lpBaseData);
-    FixPointerDown(mpaFontStyles, lpBaseData);
-    FixPointerDown(mpaVerts, lpBaseData);
-    FixPointerDown(mpapTextures, lpBaseData);
-    FixPointerDown(mpaMovieClips, lpBaseData);
+    mpaMovieClips = rw::RwPtrSubtractBasePtr(mpaMovieClips, lpBaseData);
+    mpapTextures = rw::RwPtrSubtractBasePtr(mpapTextures, lpBaseData);
+    mpaVerts = rw::RwPtrSubtractBasePtr(mpaVerts, lpBaseData);
+    mpaFontStyles = rw::RwPtrSubtractBasePtr(mpaFontStyles, lpBaseData);
+    mpaComponentNames = rw::RwPtrSubtractBasePtr(mpaComponentNames, lpBaseData);
+    mpaComponentPaths = rw::RwPtrSubtractBasePtr(mpaComponentPaths, lpBaseData);
+    mpaTriggerParameters = rw::RwPtrSubtractBasePtr(mpaTriggerParameters, lpBaseData);
+    mpapStrings = rw::RwPtrSubtractBasePtr(mpapStrings, lpBaseData);
+    if (mpapSpecialTextureNames != 0)
+    {
+        mpapSpecialTextureNames = rw::RwPtrSubtractBasePtr(mpapSpecialTextureNames, lpBaseData);
+    }
+}
+
+// ---- FlaptFile::FixUp @ 0x824712F0 --------------------------------------
+void FlaptFile::FixUp(const void* lpBaseData)
+{
+    // ARTIST 0x82471310 streams the expected version as u32 and the byte field as s32.
+    CGS_ASSERT_STREAM_AT(muVersion == KU_VERSION,
+        "Bad FlaptFile version when fixing up. Expected=" << KU_VERSION << ", actual=" << muVersion,
+        CGS_ARTIST_BRNFLAPTFILE_FILE, 979);
+
+    mpFlaptFile = this;
+
+    mpaMovieClips = rw::RwPtrAddBasePtr(mpaMovieClips, lpBaseData);
+    mpapTextures = rw::RwPtrAddBasePtr(mpapTextures, lpBaseData);
+    mpaVerts = rw::RwPtrAddBasePtr(mpaVerts, lpBaseData);
+    mpaFontStyles = rw::RwPtrAddBasePtr(mpaFontStyles, lpBaseData);
+    mpaComponentNames = rw::RwPtrAddBasePtr(mpaComponentNames, lpBaseData);
+    mpaComponentPaths = rw::RwPtrAddBasePtr(mpaComponentPaths, lpBaseData);
+    mpaTriggerParameters = rw::RwPtrAddBasePtr(mpaTriggerParameters, lpBaseData);
+    mpapStrings = rw::RwPtrAddBasePtr(mpapStrings, lpBaseData);
+    if (mpapSpecialTextureNames != 0)
+    {
+        mpapSpecialTextureNames = rw::RwPtrAddBasePtr(mpapSpecialTextureNames, lpBaseData);
+    }
+
+    for (u32 luMovieClip = 0; luMovieClip < muNumMovieClips; ++luMovieClip)
+    {
+        mpaMovieClips[luMovieClip].FixUp(lpBaseData);
+    }
+    for (u32 luVert = 0; luVert < muNumVerts; ++luVert)
+    {
+    }
+    for (u32 luFontStyle = 0; luFontStyle < muNumFontStyles; ++luFontStyle)
+    {
+        mpaFontStyles[luFontStyle].FixUp(lpBaseData);
+    }
+    for (u32 luComponent = 0; luComponent < muNumComponents; ++luComponent)
+    {
+        mpaComponentNames[luComponent].FixUp(lpBaseData);
+    }
+    for (u32 luTriggerParameter = 0; luTriggerParameter < muNumTriggerParameters; ++luTriggerParameter)
+    {
+        mpaTriggerParameters[luTriggerParameter].FixUp(lpBaseData);
+    }
+    for (u32 luString = 0; luString < muNumStrings; ++luString)
+    {
+        mpapStrings[luString] = rw::RwPtrAddBasePtr(mpapStrings[luString], lpBaseData);
+    }
+    mDEBUGData.FixUp(lpBaseData);
+    for (u32 luSpecialTextures = 0; luSpecialTextures < muNumSpecialTextures; ++luSpecialTextures)
+    {
+        mpapSpecialTextureNames[luSpecialTextures] = rw::RwPtrAddBasePtr(mpapSpecialTextureNames[luSpecialTextures], lpBaseData);
+    }
 }
 
 // ---- FlaptFile::SetSpecialTexture @ 0x8246D750 ---------------------------
@@ -244,7 +411,7 @@ void FlaptFile::SetSpecialTexture(GuiTexture* lpFLAptCustomTexture,
          luSpecialTexture < mpFlaptFile->muNumSpecialTextures;
          ++luSpecialTexture)
     {
-        if (std::strcmp(mpFlaptFile->mpapSpecialTextureNames[luSpecialTexture],
+        if (std::strcmp(reinterpret_cast<const char*>(mpFlaptFile->mpapSpecialTextureNames[luSpecialTexture]),
                         lpcSpecialTextureName) == 0)
         {
             const u32 luTexture = mpFlaptFile->muNumTextures

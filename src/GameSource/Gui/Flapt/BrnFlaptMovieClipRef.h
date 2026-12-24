@@ -4,6 +4,11 @@
 #include "types.hpp"
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"
+#include "rw/math/vpu/vector2_operation.h"
 #include "BrnCommonTypes.h"   // Vector2, Vector4, VecFloat (the transform accessors take these by value)
 
 // ============================================================================
@@ -24,19 +29,12 @@
 // This is the single declaration home for the type so the various MovieClipRef
 // TUs share one definition (no ODR fork).
 //
-// The accessors bodied in BrnFlaptMovieClipRef.cpp are the navigation / lookup /
-// playback forwarders PLUS the TRANSFORM-mutating accessors -- SetPosition,
-// SetPositionY, SetColour, SetColourScale, SetSizeScale, SetRotation and
-// GetPosition (the "class:BrnFlapt::MovieClipRef" TU). The latter take
-// Vector2 / Vector4 / VecFloat by value and rewrite the four Vector4 rows of the
-// referenced CgsGraphics::Im2dTransform (held in mpTransform). The X360 emitted
-// those rewrites as VMX (vperm/vrlimi/vrsqrtefp/cos/sin); they are reconstructed
-// in the .cpp as ordinary named-component math on the Im2dTransform rows. The
-// math-param types are aliased in BrnCommonTypes.h; mpTransform stays an opaque
-// void* in this widely-included declaration home and is cast to
-// CgsGraphics::Im2dTransform* in the .cpp (which includes CgsIm2dTransform.h), so
-// no Im2d/RenderWare cascade is forced on this header's many includers.
+// The navigation, lookup and playback forwarders are in BrnFlaptMovieClipRef.cpp; the transform accessors are inline here.
 // ============================================================================
+
+#ifndef CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE
+#define CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.h"   // 0x8204D3A0
+#endif
 
 namespace BrnFlapt
 {
@@ -128,43 +126,83 @@ namespace BrnFlapt
         const TriggerParameters* GetTriggerParameters();
 
         // ---- transform accessors -------------------------------------------
-        // These mutate / read the referenced Im2dTransform (mpTransform). Each
-        // asserts mpMovieClipInst and mpTransform non-null, then reads/writes the
-        // named .x/.y/.z/.w lanes of the transform's Vector4 rows. Signatures are
-        // taken from the DecFIGS DWARF (BrnFlaptMovieClipRef.h) and gated on the
-        // X360 ledger. (X360 addresses noted per method.)
+        // Header-inline: the PS3 build expands every one, ARTIST's copies sit in the GUI component unity (0x8240E588..0x82428518) and
+        // 0x827DD618, and their asserts name this header.
 
-        // GetPosition @ 0x8241E340 : return the clip's origin position
-        // (mOriginXYZ.x, mOriginXYZ.y) by value.
-        Vector2 GetPosition() const;
+        // ARTIST 0x8241DFC0.
+        void SetPosition(const rw::math::vpu::Vector2 lPosition)
+        {
+            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 288);
+            CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 289);
+            mpTransform->mOriginXYZ.Set(lPosition.GetX(), lPosition.GetY(),
+                                        rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero());
+        }
 
-        // SetPosition @ 0x8241DFC0 : set the origin position to lPosition
-        // (mOriginXYZ.x/.y; the z/w lanes are cleared).
-        void SetPosition(Vector2 lPosition);
+        // ARTIST 0x8241E228.
+        void SetPositionY(const VecFloat lPositionY)
+        {
+            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 343);
+            CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 344);
+            mpTransform->mOriginXYZ.Set(VecFloat(mpTransform->mOriginXYZ.GetX()), lPositionY,
+                                        rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero());
+        }
 
-        // SetPositionY @ 0x8241E228 : set only the origin's Y (mOriginXYZ.y),
-        // preserving X; the z/w lanes are cleared.
-        void SetPositionY(VecFloat lvfPositionY);
+        // ARTIST 0x8241E0D0: a flat colour. Both alpha lanes are kept.
+        void SetColour(const rw::math::vpu::Vector4 lv4RGBAColour)
+        {
+            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 304);
+            CGS_ASSERT_AT(mpTransform != 0, "mpTransform", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 305);
+            mpTransform->mColourScale.SetX(VecFloat(0.0f));
+            mpTransform->mColourScale.SetY(VecFloat(0.0f));
+            mpTransform->mColourScale.SetZ(VecFloat(0.0f));
+            mpTransform->mColourShift.SetX(lv4RGBAColour.GetX());
+            mpTransform->mColourShift.SetY(lv4RGBAColour.GetY());
+            mpTransform->mColourShift.SetZ(lv4RGBAColour.GetZ());
+        }
 
-        // SetRotation @ 0x827DD618 : build the right/up basis (mRightUp) from the
-        // rotation angle: Right=(cos,sin), Up=(-sin,cos).
-        void SetRotation(f32 lfAngle);
+        // ARTIST 0x8241E340.
+        rw::math::vpu::Vector2 GetPosition() const
+        {
+            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 358);
+            CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 359);
+            rw::math::vpu::Vector2 lPosition(mpTransform->mOriginXYZ.GetX(), mpTransform->mOriginXYZ.GetY());
+            return lPosition;
+        }
 
-        // SetSizeScale @ 0x82428518 : normalise the existing right/up basis to
-        // unit length, then scale Right by lScale.x and Up by lScale.y (mRightUp).
-        void SetSizeScale(Vector2 lScale);
+        // ARTIST 0x827DD618: right = (cos, sin), up = (-sin, cos).
+        void SetRotation(const f32 lfRotation)
+        {
+            CGS_ASSERT_AT(mpMovieClipInst != 0, "NULL != mpMovieClipInst", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 497);
+            CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 498);
+            f32 lfCosRotation = rw::math::vpu::Cos(VecFloat(lfRotation));
+            f32 lfSinRotation = rw::math::vpu::Sin(VecFloat(lfRotation));
+            mpTransform->mRightUp.Set(lfCosRotation, lfSinRotation, -lfSinRotation, lfCosRotation);
+        }
 
-        // SetColour @ 0x8241E0D0 : set a flat colour -- write lColour.rgb into the
-        // additive colour shift (mColourShift) and zero the colour scale's rgb
-        // (mColourScale); both alpha (w) lanes are preserved.
-        void SetColour(Vector4 lColour);
+        // ARTIST 0x82428518: both basis directions are normalised, then scaled.
+        void SetSizeScale(const rw::math::vpu::Vector2 lv2NewSizeScale)
+        {
+            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 434);
+            CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 435);
+            rw::math::vpu::Vector2 lXAxis(mpTransform->mRightUp.GetX(), mpTransform->mRightUp.GetY());
+            rw::math::vpu::Vector2 lYAxis(mpTransform->mRightUp.GetZ(), mpTransform->mRightUp.GetW());
+            lXAxis = rw::math::vpu::Normalize(lXAxis);
+            lYAxis = rw::math::vpu::Normalize(lYAxis);
+            lXAxis = lXAxis * VecFloat(lv2NewSizeScale.GetX());
+            lYAxis = lYAxis * VecFloat(lv2NewSizeScale.GetY());
+            mpTransform->mRightUp.Set(lXAxis.GetX(), lXAxis.GetY(), lYAxis.GetX(), lYAxis.GetY());
+        }
 
-        // SetColourScale @ 0x8240E588 : set the multiplicative colour scale
-        // (mColourScale) to lColourScale (all four lanes).
-        void SetColourScale(Vector4 lColourScale);
+        // ARTIST 0x8240E588.
+        void SetColourScale(const rw::math::vpu::Vector4 lv4NewColourScale)
+        {
+            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 394);
+            CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 395);
+            mpTransform->mColourScale = lv4NewColourScale;
+        }
 
         BrnFlapt::MovieClipInstance* mpMovieClipInst;   // +0x00
-        void*                        mpTransform;        // +0x04  Im2dTransform*
+        CgsGraphics::Im2dTransform*  mpTransform;       // +0x04
     };
 }
 

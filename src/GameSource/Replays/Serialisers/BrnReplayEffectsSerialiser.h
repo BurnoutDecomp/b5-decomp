@@ -42,12 +42,12 @@ namespace BrnReplays
         bool mbShowtimeBouncePending;
         Vector3 mShowtimeBouncePosition;
         Vector3 mShowtimeBounceAngle;
-        s32 mNumGlassEvents;
+        u32 mNumGlassEvents;
         s32 mNumCarContacts;
         u32 maGlassEventIds[8];
         Matrix44Affine maGlassEventTransforms[8];
-        Vector4 maGlassEventVectors[8];
-        Vector4 maGlassEventData[8][4];
+        Vector3 maGlassEventVectors[8];
+        rw::math::vpu::Vector3Plus maGlassEventData[8][4];   // corner; the first three carry the normal in the fourth lane
         u8 maBoostActive[8];
         s32 maBoostType[8];
         f32 maBoostValue[8];
@@ -57,7 +57,7 @@ namespace BrnReplays
         u32 maContactEntityB[32];
         u32 maContactTagB[32];
         Vector4 maContactNormals[32];
-        Vector4 maContactPoints[32];
+        rw::math::vpu::Vector3Plus maContactPoints[32];   // fourth lane: one when the contact is car B's
 
         // ---- Buffer geometry (X360-attested) -------------------------------
         // The static layout is an opaque 4784-byte (0x12B0) serialised buffer addressed by
@@ -113,12 +113,12 @@ namespace BrnReplays
         // X360 0x822789D0. Read the recorded boost locators for a race car: writes the
         // live locator count into lruCount (asserts < 16) and copies the 4 boost-locator
         // world transforms into lpLocators[0..3]. luRaceCarIndex asserted < 8.
-        void GetBoostLocators(u32 luRaceCarIndex, u8& lruCount, Matrix44Affine* lpLocators);
+        void GetBoostLocators(s32 liRaceCarIndex, u8& lruCount, Matrix44Affine* lpLocators);
 
         // X360 0x82278B08. Record the boost locators for a race car: stores luActiveMask
         // (the live-locator bit count, asserted < 16) and copies the 4 boost-locator world
         // transforms from lpLocators[0..3] back into the buffer. luRaceCarIndex asserted < 8.
-        void SetBoostLocators(u32 luRaceCarIndex, u8 luActiveMask, const Matrix44Affine* lpLocators);
+        void SetBoostLocators(s32 liRaceCarIndex, u8 luActiveMask, const Matrix44Affine* lpLocators);
 
         // X360 0x82278868. Record a race car's boost data into the static buffer:
         // active flag (+0x4E0+index), boost type (+0x4E8+4*index), value (+0x508+4*index).
@@ -131,27 +131,20 @@ namespace BrnReplays
         void GetCarContact(s32 liContactIndex, bool* lpbActive, u32* lpuField1, u32* lpuField2,
                            u16* lpaField3, Vector4* lpVecA, Vector4* lpVecB);
 
-        // X360 0x822785F0. Mark the newest race-car contact active: write the caller's contact
-        // Vector4 (X360 VMX arg) into its slot (+0x10A0+16*count) and force lane 0 to 1.0f.
-        // Asserts the car-contact count (+0x34) > 0. The pointer is an opaque 16-byte input
-        // standing in for the X360 VMX register argument.
-        int UpdateCarContact(const void* lpContactVector);
+        // X360 0x822785F0. Replace the newest contact's point (v1) and set its car B flag.
+        void UpdateCarContact(rw::math::vpu::Vector3::InParam lContactPoint);
 
         // X360 0x82287A48. Read a glass-smash event record (index < glass-event count).
-        // UNCERTAIN: out-param field semantics + the vperm/vrlimi packed vector (lpVpermPacked,
-        // mask rodata unk_82CDB450) are not attested; reconstructed as opaque quadword copies.
-        void GetGlassEventData(u8 luEventIndex, u32* lpuField, void* lpBlock0, void* lpBlock1,
-                               void* lpBlock2, void* lpBlock3, void* lpBlock4,
-                               void* lpVpermPacked, void* lpVec260);
+        void GetGlassEventData(u8 luEventIndex, u32* lpuVehicleEntityId, Matrix44Affine* lpTransform,
+                               rw::math::vpu::Vector3* lpCorner0, rw::math::vpu::Vector3* lpCorner1,
+                               rw::math::vpu::Vector3* lpCorner2, rw::math::vpu::Vector3* lpCorner3,
+                               rw::math::vpu::Vector3* lpNormal, rw::math::vpu::Vector3* lpLinearVelocity);
 
-        // X360 0x8227ED88. Append a recorded glass-smash event into the static buffer
-        // (event id + a 64-byte fragment matrix copied FROM lpMatrix + four glass-event
-        // Vector4s assembled from the caller's vector args), bumping the glass-event count
-        // (+0x30). No-ops once the buffer holds 8 events. NOTE: the four Vector4 writes are
-        // hand-scheduled vrlimi128 lane-splices over multiple VMX register args in the original;
-        // the pointer params here are opaque 16-byte inputs (data-movement model only).
-        int SetGlassEventData(int liEventId, const void* lpMatrix, const void* lpVec1,
-                              const void* lpVec2, const void* lpVec3, const void* lpVec4);
+        // X360 0x8227ED88. Append a glass-smash event; the six vectors arrive in v1..v6. No-op once eight are held.
+        void SetGlassEventData(u32 luVehicleEntityId, const Matrix44Affine& lTransform,
+                               rw::math::vpu::Vector3::InParam lCorner0, rw::math::vpu::Vector3::InParam lCorner1,
+                               rw::math::vpu::Vector3::InParam lCorner2, rw::math::vpu::Vector3::InParam lCorner3,
+                               rw::math::vpu::Vector3::InParam lNormal, rw::math::vpu::Vector3::InParam lLinearVelocity);
     };
 
     // The effects replay-serialiser channel (DWARF BrnReplayEffectsSerialiser.h; a

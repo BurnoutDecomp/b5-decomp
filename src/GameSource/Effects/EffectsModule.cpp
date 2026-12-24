@@ -2424,7 +2424,7 @@ void EffectsModule::ProcessRaceCarContacts(
                     if (!IsReplayPlayback(mEffectsSerialiser.GetMode()))
                         lvPoint = lContact.mPointOnB;
                     if (IsReplayRecording(mEffectsSerialiser.GetMode()))
-                        mEffectsSerialiser.GetStaticLayout()->UpdateCarContact(&lvPoint);
+                        mEffectsSerialiser.GetStaticLayout()->UpdateCarContact(lvPoint);
                 }
 
                 if (!(mafTimeUntilNextDebrisBurst[leDebrisCar] > 0.0f))
@@ -2874,8 +2874,9 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
             {
                 // Called as declared: the normal and the velocity have no slot (see the banner).
                 mEffectsSerialiser.GetStaticLayout()->SetGlassEventData(
-                    static_cast<int>(static_cast<u32>(lEvent.mVehicleEntityId)), &lEvent.mTransform,
-                    &lEvent.maCorners[0], &lEvent.maCorners[1], &lEvent.maCorners[2], &lEvent.maCorners[3]);
+                    static_cast<u32>(lEvent.mVehicleEntityId), lEvent.mTransform,
+                    lEvent.maCorners[0], lEvent.maCorners[1], lEvent.maCorners[2], lEvent.maCorners[3],
+                    lEvent.mNormal, lEvent.mLinearVelocity);
             }
         }
 

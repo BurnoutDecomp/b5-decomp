@@ -50,6 +50,18 @@ namespace vpu
         return VecFloat(__vcfsx(__vspltisw(-1), 0));
     }
 
+    // DecFIGS constants_operation_inline.h:143 / :148: the unit-axis registers. ARTIST FlaptRenderer::Construct 0x82472414 / 0x82472428
+    // loads 0x82181510 and 0x82181500.
+    inline Vector2 GetVector2_XAxis()
+    {
+        return Vector2(detail::gIVector);
+    }
+
+    inline Vector2 GetVector2_YAxis()
+    {
+        return Vector2(detail::gJVector);
+    }
+
     // DecFIGS constants_operation_inline.h:184 (the SDK text, rwmath constants_operation_inline.h: `Vector4(vspltisw(0))`),
     // the zero register as GetVecFloat_Zero builds it. ARTIST BrnWorldModule::GenerateDispatchLists passes two of them
     // (0x827C9CF8, one vspltisw 0).

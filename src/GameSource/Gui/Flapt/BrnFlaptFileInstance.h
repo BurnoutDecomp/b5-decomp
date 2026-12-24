@@ -54,14 +54,13 @@ namespace BrnFlapt
         // pre-hashed name and write a MovieClipRef onto it into lpOutRef. Declared
         // here (asm-attested arg order this/hash/out/name from the BrnFlaptFileRef.cpp
         // call site, r3..r6) so callers compile; the body lands with this class's TU.
-        MovieClipRef* FindComponent(u32 luHash, MovieClipRef* lpOutRef,
-                                    const char* lpcName) const;
+        void FindComponent(u32 luHashedName, MovieClipRef* lpOutRef, const char* lpcDEBUGName);
 
         // Update / Render : the per-frame drive (called by FlaptManager::Update/Render
         // on the active instance). Declared here so the manager's drive compiles; the
         // bodies land with this class's own TUs.
         void Update(f32 lfTimeStep);
-        void Render(FlaptRenderer* lpRenderer);
+        void Render(FlaptRenderer* lpRenderer) const;
 
         // DWARF BrnFlaptFileInstance.h:104, in-class; no ARTIST copy (FlaptManager::GetFile
         // 0x8247309C reads the flag in line for its h:185 assert).

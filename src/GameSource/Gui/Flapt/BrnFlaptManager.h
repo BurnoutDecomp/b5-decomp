@@ -93,7 +93,7 @@ namespace BrnFlapt
 
         // @0x82472188 RegisterFlaptFile : bind a loaded resource handle to a flapt file
         // slot (already-active assert + FlaptFileInstance::SetData with the embedded renderer).
-        void RegisterFlaptFile(FlaptFiles leFile, CgsResource::ResourceHandle lResourceHandle);
+        void RegisterFlaptFile(FlaptFiles leFile, CgsResource::ResourceHandle lHandle);
 
         void SetSoundTriggerHandler(MovieClipInstance::SoundTriggerCallback lpCallback,
                                     void* lpUserData);

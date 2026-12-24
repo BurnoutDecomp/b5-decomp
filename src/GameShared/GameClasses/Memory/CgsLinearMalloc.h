@@ -17,6 +17,9 @@ namespace CgsMemory
         void Construct(); // ARTIST 0x828690E0; leaves mpLastAlloc unchanged
         void Create(void* lpBuffer, size_t lnSize); // ARTIST 0x82869108; borrowed backing
         void* Malloc(size_t lnSize);   // 0x82866DC0 - align the bump pointer, advance, return it (null if it overflows the region)
+        // DWARF CgsLinearMalloc.h:223
+        template <class T>
+        T* MallocArray(s32 liCount) { return static_cast<T*>(Malloc(sizeof(T) * liCount)); }
         void FreeAll();                // 0x82866E60 - reset the bump pointer to the start (frees every allocation)
         void Destruct(); // ARTIST 0x828691C8; stop RW association, then release owned backing
         void StartRWAllocation();

@@ -117,7 +117,9 @@ namespace vpu
         // 0x82713114 (`vrlimi128` mask 1 of the splatted VecFloat, then stvx128).
         void SetPlus(VecFloat::InParam value) { mV = __vrlimi(mV, value.mV, 1, 0); }
         void SetPlus(VecFloatRefIndex::InParam value) { SetComponent(3, value); }
-        template<VectorAxis I> void SetPlus(VecFloatRef<I> value) { SetComponent(3, value); }
+        // ARTIST EffectsSerialiserStaticLayout::SetGlassEventData 0x8227EE70 / 0x8227EE94 / 0x8227EEB8: the lane insert with
+        // the source lane rotated in, as Vector4's setters.
+        template<VectorAxis I> void SetPlus(VecFloatRef<I> value) { mV = __vrlimi(mV, value.mV, 1, (static_cast<int>(I) - 3) & 3); }
         void SetZero() { mV = __vspltisw(0); }
 
         // The real SDK aliases the complete register as Vector3; the plus lane is

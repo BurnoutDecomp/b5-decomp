@@ -42,13 +42,11 @@ namespace ReplayIO
         miCurrentRecordReel   = rOther.miCurrentRecordReel;
         mfPlaybackTimeRemaining = rOther.mfPlaybackTimeRemaining;
 
-        for (s32 liReel = 0; liReel < KI_NUMREELS; ++liReel)
+        s32 liIndex;   // DWARF BrnReplayStatusInterface.h:132
+        for (liIndex = 0; liIndex < KI_NUMREELS; ++liIndex)
         {
-            const char* lpcSrcName = rOther.maReels[liReel].macName;
-
-            maReels[liReel].mbUsed = rOther.maReels[liReel].mbUsed;
-            // CgsCore::StrCpy: the CgsStringUtils.h:65 length assert, then the strcpy.
-            CgsCore::StrCpy(maReels[liReel].macName, sizeof(maReels[liReel].macName), lpcSrcName);
+            maReels[liIndex].mbUsed = rOther.maReels[liIndex].mbUsed;
+            CgsCore::StrCpy(maReels[liIndex].macName, sizeof(maReels[liIndex].macName), rOther.maReels[liIndex].macName);
         }
 
         return *this;

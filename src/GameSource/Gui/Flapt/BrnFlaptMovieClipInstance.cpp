@@ -6,11 +6,11 @@
 #include "GameSource/Gui/Flapt/BrnFlaptRenderer.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"
+#include "GameShared/GameClasses/Numeric/CgsBranchlessOperations.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"
 #define CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipInstance.cpp"
-#define CGS_ARTIST_FILE_BRNFLAPTRENDERER_CPP "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptRenderer.cpp"
 // The live FLApt clip node. Construct and GetNthChild are reconstructed from
 // ARTIST @0x82470040 / @0x8246C450; declaration names come from DecFIGS.
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipInstance.cpp".
@@ -20,65 +20,6 @@ namespace BrnFlapt
 
 MovieClipInstance::SoundTriggerCallback MovieClipInstance::gpSoundTriggerCallback = 0;
 void* MovieClipInstance::gpSoundTriggerUserData = 0;
-
-namespace
-{
-    void CopyVector(rw::math::vpu::Vector4& lrDestination,
-                    const FloatVector4& lrSource)
-    {
-        lrDestination.Set(lrSource.x, lrSource.y, lrSource.z, lrSource.w);
-    }
-
-    // Compose a draw item's local Im2dTransform onto the renderer's current (parent)
-    // world transform and push the product as the new stack top. This is the de-optimised
-    // form of the VMX128 compose the X360 inlines at every MovieClipInstance::Render draw
-    // site (the lvx128/vmaddfp/vperm/stvx128 block around 0x82471960): an affine 2x2 +
-    // translation concatenation (parent applied after child) plus the Flapt colour
-    // transform (scale multiplies, shift adds). Written as named-component scalar math per
-    // the project's x64 semantic-parity-by-named-members rule.
-    //
-    // mRightUp lane order: {m00, m10, m01, m11} -- the SERIALISED flapt/apt 2x2 {a,b,c,d}
-    // raw (right basis = (.x,.y), up basis = (.z,.w)), the same packing the Apt path uses
-    // (AptCallbackRender::SetVertexMatrix + the dispatch fold). Point fold (CgsIm2d.cpp):
-    //   out.x = mOriginXYZ.x + mRightUp.x*p.x + mRightUp.z*p.y
-    //   out.y = mOriginXYZ.y + mRightUp.y*p.x + mRightUp.w*p.y
-    // GROUND-TRUTHED via the FLAPTHUD save-icon spin keyframes (2026-07-20): the serialised
-    // lanes are byte-identical to the GUIAPT B5SAVEICONCOMPONENT apt matrices ({a,b,c,d} SWF
-    // order, +12.3 deg/frame CLOCKWISE); the earlier transposed reading ({m00,m01,m10,m11},
-    // inferred from the diagonal-only screen-transform vperm, which cannot distinguish the
-    // two) spun every flapt rotation BACKWARDS while leaving axis-aligned content intact.
-    void ComposeDrawTransform(FlaptRenderer* lpRenderer,
-                              const CgsGraphics::Im2dTransform& lrLocal)
-    {
-        const CgsGraphics::Im2dTransform& lrParent = lpRenderer->maTransformStack.Peek();
-        CgsGraphics::Im2dTransform* const lpWorld  = lpRenderer->maTransformStack.Grow();
-
-        // Affine basis: world 2x2 = parent 2x2 * child 2x2 (column-vector convention,
-        // M = [x z; y w]).
-        lpWorld->mRightUp.SetX(lrParent.mRightUp.GetX().GetFloat() * lrLocal.mRightUp.GetX().GetFloat()
-                            + lrParent.mRightUp.GetZ().GetFloat() * lrLocal.mRightUp.GetY().GetFloat());
-        lpWorld->mRightUp.SetY(lrParent.mRightUp.GetY().GetFloat() * lrLocal.mRightUp.GetX().GetFloat()
-                            + lrParent.mRightUp.GetW().GetFloat() * lrLocal.mRightUp.GetY().GetFloat());
-        lpWorld->mRightUp.SetZ(lrParent.mRightUp.GetX().GetFloat() * lrLocal.mRightUp.GetZ().GetFloat()
-                            + lrParent.mRightUp.GetZ().GetFloat() * lrLocal.mRightUp.GetW().GetFloat());
-        lpWorld->mRightUp.SetW(lrParent.mRightUp.GetY().GetFloat() * lrLocal.mRightUp.GetZ().GetFloat()
-                            + lrParent.mRightUp.GetW().GetFloat() * lrLocal.mRightUp.GetW().GetFloat());
-
-        // Translation: world origin = parent 2x2 * child origin + parent origin.
-        lpWorld->mOriginXYZ.SetX(lrParent.mRightUp.GetX().GetFloat() * lrLocal.mOriginXYZ.GetX().GetFloat()
-                              + lrParent.mRightUp.GetZ().GetFloat() * lrLocal.mOriginXYZ.GetY().GetFloat()
-                              + lrParent.mOriginXYZ.GetX().GetFloat());
-        lpWorld->mOriginXYZ.SetY(lrParent.mRightUp.GetY().GetFloat() * lrLocal.mOriginXYZ.GetX().GetFloat()
-                              + lrParent.mRightUp.GetW().GetFloat() * lrLocal.mOriginXYZ.GetY().GetFloat()
-                              + lrParent.mOriginXYZ.GetY().GetFloat());
-        lpWorld->mOriginXYZ.SetZ(lrParent.mOriginXYZ.GetZ().GetFloat());   // 2D depth inherited from parent
-        lpWorld->mOriginXYZ.SetW(0.0f);
-
-        // Colour transform: scale multiplies, shift adds (component-wise).
-        lpWorld->mColourScale.Set(lrParent.mColourScale.GetX().GetFloat() * lrLocal.mColourScale.GetX().GetFloat(), lrParent.mColourScale.GetY().GetFloat() * lrLocal.mColourScale.GetY().GetFloat(), lrParent.mColourScale.GetZ().GetFloat() * lrLocal.mColourScale.GetZ().GetFloat(), lrParent.mColourScale.GetW().GetFloat() * lrLocal.mColourScale.GetW().GetFloat());
-        lpWorld->mColourShift.Set(lrParent.mColourShift.GetX().GetFloat() + lrLocal.mColourShift.GetX().GetFloat(), lrParent.mColourShift.GetY().GetFloat() + lrLocal.mColourShift.GetY().GetFloat(), lrParent.mColourShift.GetZ().GetFloat() + lrLocal.mColourShift.GetZ().GetFloat(), lrParent.mColourShift.GetW().GetFloat() + lrLocal.mColourShift.GetW().GetFloat());
-    }
-}
 
 void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcName,
                                   MovieClipInstance* lpParent,
@@ -96,8 +37,7 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
 
     if (mpMovieClip->muNumChildren != 0)
     {
-        mpaChildInstances = static_cast<MovieClipInstance*>(
-            lpAlloc->Malloc(sizeof(MovieClipInstance) * mpMovieClip->muNumChildren));
+        mpaChildInstances = lpAlloc->MallocArray<MovieClipInstance>(mpMovieClip->muNumChildren);
         CGS_ASSERT_AT(mpaChildInstances != 0, "mpaChildInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 88);
     }
     else
@@ -105,13 +45,9 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
         mpaChildInstances = 0;
     }
 
-    const u32 luNumTransforms = static_cast<u32>(mpMovieClip->muNumChildren)
-                              + static_cast<u32>(mpMovieClip->muNumMeshes)
-                              + static_cast<u32>(mpMovieClip->muNumTextFields);
-    if (luNumTransforms != 0)
+    if (mpMovieClip->GetNumObjects() != 0)
     {
-        mpaTransforms = static_cast<CgsGraphics::Im2dTransform*>(
-            lpAlloc->Malloc(sizeof(CgsGraphics::Im2dTransform) * luNumTransforms));
+        mpaTransforms = lpAlloc->MallocArray<CgsGraphics::Im2dTransform>(mpMovieClip->GetNumObjects());
         CGS_ASSERT_AT(mpaTransforms != 0, "mpaTransforms", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 99);
     }
     else
@@ -121,8 +57,7 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
 
     if (mpMovieClip->muNumTextFields != 0)
     {
-        mpaTextFieldInstances = static_cast<TextFieldInstance*>(
-            lpAlloc->Malloc(sizeof(TextFieldInstance) * mpMovieClip->muNumTextFields));
+        mpaTextFieldInstances = lpAlloc->MallocArray<TextFieldInstance>(mpMovieClip->muNumTextFields);
         CGS_ASSERT_AT(mpaTextFieldInstances != 0, "mpaTextFieldInstances", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 110);
     }
     else
@@ -132,47 +67,44 @@ void MovieClipInstance::Construct(const MovieClip* lpMovieClip, const char* lpcN
 
     if (mpMovieClip->muNumChildren != 0)
     {
-        CGS_ASSERT_AT(mpMovieClip->mpauChildMovieClips != 0,
-                   "mpMovieClip->mpauChildMovieClips", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 120);
+        CGS_ASSERT_AT(mpMovieClip->mpauChildMovieClips != 0, "mpMovieClip->mpauChildMovieClips", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 120);
         for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
         {
-            const u32 luChildMovieClip = mpMovieClip->mpauChildMovieClips[luChild];
+            u32 luChildMovieClip = mpMovieClip->mpauChildMovieClips[luChild];
             CGS_ASSERT_AT(luChildMovieClip < mpMovieClip->mpFile->muNumMovieClips,
-                       "luChildMovieClip < mpMovieClip->mpFile->muNumMovieClips", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 125);
-            mpaChildInstances[luChild].Construct(
-                &mpMovieClip->mpFile->mpaMovieClips[luChildMovieClip],
-                mpMovieClip->mpaChildNames[luChild].mpacDEBUGString,
-                this, lpAlloc, lpRenderer, lpAlternateTextColours,
-                liNumAlternateColours);
+                          "luChildMovieClip < mpMovieClip->mpFile->muNumMovieClips", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 125);
+            mpaChildInstances[luChild].Construct(&mpMovieClip->mpFile->mpaMovieClips[luChildMovieClip],
+                                                 mpMovieClip->mpaChildNames[luChild].mpacDEBUGString,
+                                                 this,
+                                                 lpAlloc,
+                                                 lpRenderer,
+                                                 lpAlternateTextColours,
+                                                 liNumAlternateColours);
         }
     }
 
-    for (u32 luText = 0; luText < mpMovieClip->muNumTextFields; ++luText)
+    for (u32 luTextField = 0; luTextField < mpMovieClip->muNumTextFields; ++luTextField)
     {
-        mpaTextFieldInstances[luText].Construct(
-            mpMovieClip, luText, lpRenderer, lpAlternateTextColours,
-            liNumAlternateColours);
+        mpaTextFieldInstances[luTextField].Construct(mpMovieClip, luTextField, lpRenderer, lpAlternateTextColours,
+                                                     liNumAlternateColours);
     }
 
-    // ARTIST copies the four-vector identity constant into every transform.
-    for (u32 luTransform = 0; luTransform < luNumTransforms; ++luTransform)
+    for (u32 luObject = 0; luObject < mpMovieClip->GetNumObjects(); ++luObject)
     {
-        CgsGraphics::Im2dTransform& lrTransform = mpaTransforms[luTransform];
-        lrTransform.mOriginXYZ.Set(0.0f, 0.0f, 0.0f, 0.0f);
-        lrTransform.mRightUp.Set(1.0f, 0.0f, 0.0f, 1.0f);
-        lrTransform.mColourShift.Set(0.0f, 0.0f, 0.0f, 0.0f);
-        lrTransform.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
+        mpaTransforms[luObject] = CgsGraphics::Im2dTransform::GetIdentity();
     }
 
-    mfTimeTillNextFrame   = mpMovieClip->mpFile->mfTimePerFrame;
-    muCurrentFrame        = static_cast<u16>(-1);
-    muLastKeyFrameApplied = static_cast<u16>(-1);
+    mfTimeTillNextFrame = mpMovieClip->mpFile->mfTimePerFrame;
+    muCurrentFrame = 0xFFFF;
+    muLastKeyFrameApplied = 0xFFFF;
     mpFrameTriggerCallback = 0;
     mpFrameTriggerUserData = 0;
-    for (u32 luWord = 0; luWord < 3; ++luWord)
-        maxPlacedChildren[luWord] = 0;
+    for (u32 luPlacedChildren = 0; luPlacedChildren < KU_SIZE_PLACED_CHILDREN_BITFIELD; ++luPlacedChildren)
+    {
+        maxPlacedChildren[luPlacedChildren] = 0;
+    }
     mxFlags = 2;
-    muParameterIndex = static_cast<u16>(-1);
+    muParameterIndex = 0xFFFF;
 }
 
 void MovieClipInstance::GetNthChild(u32 luChild, MovieClipRef* lpOutRef) const
@@ -276,20 +208,23 @@ bool MovieClipInstance::TryFindChildComponentRecursively(
 
     for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
     {
-        if (mpMovieClip->mpaChildNames[luChild].muHash == luNameHash)
+        if (mpMovieClip->mpaChildNames[luChild].muHash != luNameHash)
         {
-            CGS_ASSERT_STREAM_AT((mpaChildInstances[luChild].mpMovieClip->mxFlags & 1u) != 0,
+            if (!mpaChildInstances[luChild].mpMovieClip->IsComponent())
+            {
+                if (mpaChildInstances[luChild].TryFindChildComponentRecursively(luNameHash, lpOutRef, lpcName))
+                {
+                    return true;
+                }
+            }
+        }
+        else
+        {
+            CGS_ASSERT_STREAM_AT(mpaChildInstances[luChild].mpMovieClip->IsComponent(),
                 "Found a child movieclip with the right component name '" << lpcName
                     << "', but it isn't a component.", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1203);
-            const u32 luTransform = luChild;   // DWARF :1180
+            u32 luTransform = luChild;   // DWARF :1180
             lpOutRef->Construct(&mpaChildInstances[luChild], &mpaTransforms[luTransform]);
-            return true;
-        }
-
-        if ((mpaChildInstances[luChild].mpMovieClip->mxFlags & 1u) == 0
-            && mpaChildInstances[luChild].TryFindChildComponentRecursively(luNameHash,
-                                                                           lpOutRef, lpcName))
-        {
             return true;
         }
     }
@@ -309,9 +244,9 @@ void MovieClipInstance::GetParent(MovieClipRef* lpOutRef)
                "mpParentInstance->mpParentInstance->mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1229);
 
     // DWARF :1206 luParentIndex, :1207 lpGrandParent, :1208 lpGrandParentClip.
+    u32 luParentIndex;
     MovieClipInstance* lpGrandParent = mpParentInstance->mpParentInstance;
     const MovieClip* lpGrandParentClip = lpGrandParent->mpMovieClip;
-    u32 luParentIndex;
     for (luParentIndex = 0; luParentIndex < lpGrandParentClip->muNumChildren; ++luParentIndex)
     {
         if (&lpGrandParent->mpaChildInstances[luParentIndex] == mpParentInstance)
@@ -335,31 +270,43 @@ MovieClipInstance* MovieClipInstance::GetNthChild(u32 luChild) const
 void MovieClipInstance::GotoFrame(u32 luFrame)
 {
     CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 592);
-    CGS_ASSERT_AT(luFrame < mpMovieClip->muNumFramesInTimeline,
-               "luFrame < mpMovieClip->muNumFramesInTimeline", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 593);
+    CGS_ASSERT_AT(luFrame < mpMovieClip->muNumFramesInTimeline, "luFrame < mpMovieClip->muNumFramesInTimeline", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 593);
+
+    DEBUGSetTransformsInvalid(mpMovieClip->GetKeyframeForFrame(luFrame));
 
     muCurrentFrame = static_cast<u16>(luFrame);
-    const u32 luNumObjects = static_cast<u32>(mpMovieClip->muNumChildren)
-                           + static_cast<u32>(mpMovieClip->muNumMeshes)
-                           + static_cast<u32>(mpMovieClip->muNumTextFields);
-    for (u32 luObject = 0; luObject < luNumObjects; ++luObject)
+
+    const rw::math::vpu::Vector4 K_IDENT_COLOUR_SCALE = CgsGraphics::Im2dTransform::GetIdentity().mColourScale;
+    const rw::math::vpu::Vector4 K_IDENT_COLOUR_SHIFT = CgsGraphics::Im2dTransform::GetIdentity().mColourShift;
+    for (u32 luObject = 0; luObject < mpMovieClip->GetNumObjects(); ++luObject)
     {
-        CgsGraphics::Im2dTransform& lrTransform = mpaTransforms[luObject];
-        lrTransform.mColourShift.Set(0.0f, 0.0f, 0.0f, 0.0f);
-        lrTransform.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
+        mpaTransforms[luObject].mColourScale = K_IDENT_COLOUR_SCALE;
+        mpaTransforms[luObject].mColourShift = K_IDENT_COLOUR_SHIFT;
     }
 
-    ApplyKeyFrame(mpMovieClip->GetKeyframeForFrame(luFrame));
-    mxFlags = static_cast<u8>(mxFlags | 0x10u);
+    u32 luKeyFrame = mpMovieClip->GetKeyframeForFrame(luFrame);
+    ApplyKeyFrame(luKeyFrame);
+    SetChangedFrame();
 }
 
 void MovieClipInstance::ResetTimeline()
 {
-    muLastKeyFrameApplied = static_cast<u16>(-1);
-    mxFlags = static_cast<u8>(mxFlags & 0xFEu);
-    for (u32 luWord = 0; luWord < 3; ++luWord)
-        maxPlacedChildren[luWord] = 0;
+    muLastKeyFrameApplied = 0xFFFF;
+    ClearStopped();
+    for (u32 luPlacedChildren = 0; luPlacedChildren < KU_SIZE_PLACED_CHILDREN_BITFIELD; ++luPlacedChildren)
+    {
+        maxPlacedChildren[luPlacedChildren] = 0;
+    }
     GotoFrame(0);
+}
+
+// DWARF :703 and :799. The PS3 build holds both with empty bodies.
+void MovieClipInstance::DEBUGSetTransformsInvalid(u32 luKeyFrame)
+{
+}
+
+void MovieClipInstance::DEBUGCheckTransformsValid(u32 luKeyFrame)
+{
 }
 
 void MovieClipInstance::GotoAndPlayLabel(u32 luLabelHash,
@@ -374,7 +321,7 @@ void MovieClipInstance::GotoAndPlayLabel(u32 luLabelHash,
             CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1303 /* ARTIST 0x8246F29C */);
 
     muLastKeyFrameApplied = static_cast<u16>(-1);
-    mxFlags = static_cast<u8>(mxFlags & 0xFEu);
+    ClearStopped();
     GotoFrame(luFrame);
 }
 
@@ -390,7 +337,7 @@ void MovieClipInstance::GotoAndStopLabel(u32 luLabelHash,
             CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1334 /* ARTIST 0x8246F34C */);
 
     muLastKeyFrameApplied = static_cast<u16>(-1);
-    mxFlags = static_cast<u8>(mxFlags | 1u);
+    SetStopped();
     GotoFrame(luFrame);
 }
 
@@ -438,85 +385,95 @@ const TriggerParameters* MovieClipInstance::GetTriggerParameters() const
     return &mpMovieClip->mpFile->mpaTriggerParameters[muParameterIndex];
 }
 
-void MovieClipInstance::ProcessFScript(const FScriptCommand* lpStream,
-                                       u32 luCommandCount,
-                                       u32 luCurrentKeyFrame)
+void MovieClipInstance::ProcessFScript(const FScriptCommand* lpStream, u32 luStreamLength, u32 luKeyFrameIndex)
 {
     CGS_ASSERT_AT(lpStream != 0, "lpStream", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 414);
 
-    for (u32 luCommand = 0; luCommand < luCommandCount; ++luCommand)
+    const FScriptCommand* lpCommand;
+    const FScriptCommand* lpStreamEnd = lpStream + luStreamLength;
+    for (lpCommand = lpStream; lpCommand != lpStreamEnd; ++lpCommand)
     {
-        const FScriptCommand& lrCommand = lpStream[luCommand];
-        ProcessFScriptCommand(lrCommand, luCurrentKeyFrame);
-    }
-}
-
-void MovieClipInstance::ProcessFScriptCommand(
-    const FScriptCommand& lrCommand, u32 luCurrentKeyFrame)
-{
-    switch (lrCommand.muCommand)
-    {
-    case 0:
-        mxFlags = static_cast<u8>(mxFlags | 1u);
-        break;
-
-    case 1:
-    case 2:
-    {
-        MovieClipInstance* lpTarget = this;
-        if (lrCommand.muParam8 != 0xFFu)
+        switch (lpCommand->muCommand)
         {
-            CGS_ASSERT(lrCommand.muParam8 < mpMovieClip->muNumChildren,
-                       "lpCommand->muParam8 < mpMovieClip->muNumChildren");
-            lpTarget = &mpaChildInstances[lrCommand.muParam8];
+        case 0:
+            SetStopped();
+            break;
+
+        case 1:
+            {
+                MovieClipInstance* lpMovie;
+                if (lpCommand->muParam8 == 0xFF)
+                {
+                    lpMovie = this;
+                }
+                else
+                {
+                    CGS_ASSERT_AT(lpCommand->muParam8 < mpMovieClip->muNumChildren,
+                                  "lpCommand->muParam8 < mpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 438);
+                    lpMovie = &mpaChildInstances[lpCommand->muParam8];
+                }
+                lpMovie->ClearStopped();
+                CGS_ASSERT_STREAM_AT(lpMovie->mpMovieClip->GetKeyframeForFrame(lpCommand->muParam16) != luKeyFrameIndex,
+                                     "MovieClip tried to jump to the frame it's already on", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 447);
+                lpMovie->GotoFrame(lpCommand->muParam16);
+            }
+            break;
+
+        case 2:
+            {
+                MovieClipInstance* lpMovie;
+                if (lpCommand->muParam8 == 0xFF)
+                {
+                    lpMovie = this;
+                }
+                else
+                {
+                    CGS_ASSERT_AT(lpCommand->muParam8 < mpMovieClip->muNumChildren,
+                                  "lpCommand->muParam8 < mpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 461);
+                    lpMovie = &mpaChildInstances[lpCommand->muParam8];
+                }
+                lpMovie->SetStopped();
+                CGS_ASSERT_STREAM_AT(lpMovie->mpMovieClip->GetKeyframeForFrame(lpCommand->muParam16) != luKeyFrameIndex,
+                                     "MovieClip tried to jump to the frame it's already on", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 470);
+                lpMovie->GotoFrame(lpCommand->muParam16);
+            }
+            break;
+
+        case 3:
+            {
+                CGS_ASSERT_AT(lpCommand->muParam8 == 0 || lpCommand->muParam8 == 1,
+                              "lpCommand->muParam8 == 0 || lpCommand->muParam8 == 1", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 477);
+                bool lbVisible = (lpCommand->muParam8 != 0);
+                if (lpCommand->muParam16 != 0xFFFF)
+                {
+                    CGS_ASSERT_AT(lpCommand->muParam16 < mpMovieClip->muNumChildren,
+                                  "lpCommand->muParam16 < mpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 484);
+                    mpaChildInstances[lpCommand->muParam16].SetVisible(lbVisible);
+                }
+                else
+                {
+                    SetVisible(lbVisible);
+                }
+            }
+            break;
+
+        case 4:
+            CGS_ASSERT_AT(lpCommand->muParam8 < FScriptCommand::E_TRIGGERTYPE_COUNT,
+                          "lpCommand->muParam8 < FScriptCommand::E_TRIGGERTYPE_COUNT", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 497);
+            FireTrigger(static_cast<FScriptCommand::TriggerTypes>(lpCommand->muParam8), lpCommand->muParam16);
+            break;
+
+        case 5:
+            CGS_ASSERT_STREAM_AT(mpaChildInstances != 0, "Child movie clip pointer is NULL", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 504);
+            CGS_ASSERT_STREAM_AT(lpCommand->muParam8 < mpMovieClip->muNumChildren,
+                                 "Trying to set animation parameters on a child movie clip that does NOT exist", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 505);
+            mpaChildInstances[lpCommand->muParam8].SetParameterIndex(lpCommand->muParam16);
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT("Got invalid keyframe command: " << lpCommand->muCommand, CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 512);
+            break;
         }
-
-        if (lrCommand.muCommand == 1)
-            lpTarget->mxFlags = static_cast<u8>(lpTarget->mxFlags & 0xFEu);
-        else
-            lpTarget->mxFlags = static_cast<u8>(lpTarget->mxFlags | 1u);
-
-        CGS_ASSERT(lpTarget->mpMovieClip->GetKeyframeForFrame(
-                       lrCommand.muParam16) != luCurrentKeyFrame,
-                   "MovieClip tried to jump to the frame it's already on");
-        lpTarget->GotoFrame(lrCommand.muParam16);
-        break;
-    }
-
-    case 3:
-    {
-        CGS_ASSERT(lrCommand.muParam8 == 0 || lrCommand.muParam8 == 1,
-                   "lpCommand->muParam8 == 0 || lpCommand->muParam8 == 1");
-        MovieClipInstance* lpTarget = this;
-        if (lrCommand.muParam16 != 0xFFFFu)
-        {
-            CGS_ASSERT(lrCommand.muParam16 < mpMovieClip->muNumChildren,
-                       "lpCommand->muParam16 < mpMovieClip->muNumChildren");
-            lpTarget = &mpaChildInstances[lrCommand.muParam16];
-        }
-        lpTarget->mxFlags = lrCommand.muParam8 != 0
-            ? static_cast<u8>(lpTarget->mxFlags | 0x02u)
-            : static_cast<u8>(lpTarget->mxFlags & 0xFDu);
-        break;
-    }
-
-    case 4:
-        CGS_ASSERT(lrCommand.muParam8 < FScriptCommand::E_TRIGGERTYPE_COUNT,
-                   "lpCommand->muParam8 < FScriptCommand::E_TRIGGERTYPE_COUNT");
-        FireTrigger(lrCommand.muParam8, lrCommand.muParam16);
-        break;
-
-    case 5:
-        CGS_ASSERT(mpaChildInstances != 0, "Child movie clip pointer is NULL");
-        CGS_ASSERT(lrCommand.muParam8 < mpMovieClip->muNumChildren,
-                   "Trying to set animation parameters on a missing child movie clip");
-        mpaChildInstances[lrCommand.muParam8].muParameterIndex =
-            lrCommand.muParam16;
-        break;
-
-    default:
-        CGS_FAIL("Got invalid keyframe command");
-        break;
     }
 }
 
@@ -540,33 +497,31 @@ void MovieClipInstance::FireTrigger(s32 leTriggerType, u16 luArg) const
         return;
     }
 
-    switch (leTriggerType)
-    {
-    case FScriptCommand::E_TRIGGER_SOUND:
+    if (leTriggerType == FScriptCommand::E_TRIGGER_SOUND)
     {
         CGS_ASSERT_AT(gpSoundTriggerCallback != 0, "gpSoundTriggerCallback", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 548);
         CGS_ASSERT_AT(gpSoundTriggerUserData != 0, "gpSoundTriggerUserData", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 549);
         CGS_ASSERT_AT(luArg < mpMovieClip->mpFile->muNumTriggerParameters,
-                   "luArg < mpMovieClip->mpFile->muNumTriggerParameters", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 550);
+                      "luArg < mpMovieClip->mpFile->muNumTriggerParameters", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 550);
         CGS_ASSERT_AT(mpMovieClip->mpFile->mpaTriggerParameters != 0,
-                   "mpMovieClip->mpFile->mpaTriggerParameters", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 551);
+                      "mpMovieClip->mpFile->mpaTriggerParameters", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 551);
         CGS_ASSERT_AT(lpComponent->mpMovieClip->mpcComponentName != 0,
-                   "lpComponent->mpMovieClip->mpcComponentName", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 552);
-        const TriggerParameters& lrParameters =
-            mpMovieClip->mpFile->mpaTriggerParameters[luArg];
-        gpSoundTriggerCallback(gpSoundTriggerUserData,
-                               lpComponent->mpMovieClip->mpcComponentName,
-                               lrParameters.mapcParameters[0],
-                               lrParameters.mapcParameters[1],
-                               lrParameters.mapcParameters[2]);
-        break;
-    }
+                      "lpComponent->mpMovieClip->mpcComponentName", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 552);
 
-    case FScriptCommand::E_TRIGGER_TRANSITIONCOMPLETE:
+        // The parameters come from the component's own file (0x8246B608).
+        const TriggerParameters* lpParams = &lpComponent->mpMovieClip->mpFile->mpaTriggerParameters[luArg];
+        const char* lpcComponentName = lpComponent->mpMovieClip->mpcComponentName;
+        gpSoundTriggerCallback(gpSoundTriggerUserData,
+                               lpcComponentName,
+                               lpParams->mapcParameters[0],
+                               lpParams->mapcParameters[1],
+                               lpParams->mapcParameters[2]);
+    }
+    else if (leTriggerType == FScriptCommand::E_TRIGGER_TRANSITIONCOMPLETE)
+    {
         if (lpComponent->mpFrameTriggerCallback != 0)
         {
-            lpComponent->mpFrameTriggerCallback(
-                lpComponent->mpFrameTriggerUserData, luArg);
+            lpComponent->mpFrameTriggerCallback(lpComponent->mpFrameTriggerUserData, luArg);
         }
         else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
@@ -574,117 +529,134 @@ void MovieClipInstance::FireTrigger(s32 leTriggerType, u16 luArg) const
                 << lpComponent->mpcDEBUGName
                 << " doesn't have a callback to receive a frame trigger\n";
         }
-        break;
-
-    default:
+    }
+    else
+    {
         CGS_FAIL_STREAM_AT("Invalid trigger type for FLApt: " << leTriggerType, CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 577);
-        break;
     }
 }
 
 void MovieClipInstance::ApplyKeyFrame(u32 luKeyFrameIndex)
 {
-    CGS_ASSERT_AT(luKeyFrameIndex < mpMovieClip->muNumKeyFrames,
-               "luKeyFrameIndex < mpMovieClip->muNumKeyFrames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 260);
-    CGS_ASSERT_AT(mpMovieClip->mpaKeyFrameAnims != 0,
-               "mpMovieClip->mpaKeyFrameAnims", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 261);
+    CGS_ASSERT_AT(luKeyFrameIndex < mpMovieClip->muNumKeyFrames, "luKeyFrameIndex < mpMovieClip->muNumKeyFrames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 260);
+    CGS_ASSERT_AT(mpMovieClip->mpaKeyFrameAnims != 0, "mpMovieClip->mpaKeyFrameAnims", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 261);
 
-    if (muLastKeyFrameApplied == luKeyFrameIndex)
-        return;
-
-    mxFlags = static_cast<u8>(mxFlags & 0xEFu);
-    const KeyFrameAnims& lrAnims =
-        mpMovieClip->mpaKeyFrameAnims[luKeyFrameIndex];
-    if (lrAnims.muCommandCount != 0)
+    if (muLastKeyFrameApplied != luKeyFrameIndex)
     {
-        ProcessFScript(&mpMovieClip->mpaFScriptStream[lrAnims.muCommandOffset],
-                       lrAnims.muCommandCount, luKeyFrameIndex);
-    }
-
-    if ((mxFlags & 0x10u) != 0)
-        return;
-
-    CGS_ASSERT_AT(mpMovieClip->muNumChildren < 96,
-               "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 284);
-    for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
-    {
-        const u32 luMask = 1u << (luChild % 32u);
-        const u32 luWord = luChild / 32u;
-        if ((lrAnims.maxPlacedChildren[luWord] & luMask) != 0
-            && (maxPlacedChildren[luWord] & luMask) == 0)
+        const KeyFrameAnims* lpAnims = &mpMovieClip->mpaKeyFrameAnims[luKeyFrameIndex];
+        ClearChangedFrame();
+        if (lpAnims->muCommandCount != 0)
         {
-            mpaChildInstances[luChild].ResetTimeline();
+            ProcessFScript(&mpMovieClip->mpaFScriptStream[lpAnims->muCommandOffset], lpAnims->muCommandCount, luKeyFrameIndex);
+        }
+
+        // A command may have moved this clip to another frame, which has then applied its own key frame.
+        if (!DidFrameChange())
+        {
+            const u32* lpaxCurrentPlacedChildren = lpAnims->maxPlacedChildren;
+            CGS_ASSERT_AT(mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP,
+                          "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 284);
+
+            u32 luPlacedChildren32;
+            u32 luChild = 0;
+            for (luPlacedChildren32 = 0; luPlacedChildren32 < KU_SIZE_PLACED_CHILDREN_BITFIELD; ++luPlacedChildren32)
+            {
+                u32 lxNewlyPlacedChildren = lpaxCurrentPlacedChildren[luPlacedChildren32] & ~maxPlacedChildren[luPlacedChildren32];
+                u32 luMaxChildThisLoop = (luPlacedChildren32 + 1) * 32;
+                if (lxNewlyPlacedChildren != 0)
+                {
+                    u32 lxMask = 1;
+                    u32 luNumChildrenThisLoop = CgsNumeric::Min(static_cast<u32>(mpMovieClip->muNumChildren), luMaxChildThisLoop);
+                    for (; luChild < luNumChildrenThisLoop; ++luChild, lxMask <<= 1)
+                    {
+                        if ((lxMask & lxNewlyPlacedChildren) != 0)
+                        {
+                            MovieClipInstance* lpChild = &mpaChildInstances[luChild];
+                            lpChild->ResetTimeline();
+                        }
+                    }
+                }
+                else
+                {
+                    luChild += 32;
+                }
+                maxPlacedChildren[luPlacedChildren32] = lpaxCurrentPlacedChildren[luPlacedChildren32];
+            }
+
+            for (u32 luTransform = 0; luTransform < lpAnims->muNumTransforms; ++luTransform)
+            {
+                u32 luObject = lpAnims->mpauTransformObjects[luTransform];
+                CGS_ASSERT_AT(NULL != lpAnims->mpauTransformObjects, "NULL != lpAnims->mpauTransformObjects", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 375);
+                CGS_ASSERT_AT(luObject < mpMovieClip->GetNumObjects(), "luObject < mpMovieClip->GetNumObjects()", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 376);
+                mpaTransforms[luObject].mOriginXYZ = lpAnims->mpaTransforms[luTransform].mOriginXYZ;
+                mpaTransforms[luObject].mRightUp = lpAnims->mpaTransforms[luTransform].mRightUp;
+            }
+
+            for (u32 luColourTransform = 0; luColourTransform < lpAnims->muNumColourTransforms; ++luColourTransform)
+            {
+                u32 luObject = lpAnims->mpauColourTransformObjects[luColourTransform];
+                // The console tests the transform list here too (0x8246F048 reads +0x10).
+                CGS_ASSERT_AT(NULL != lpAnims->mpauTransformObjects, "NULL != lpAnims->mpauTransformObjects", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 386);
+                CGS_ASSERT_AT(luObject < mpMovieClip->GetNumObjects(), "luObject < mpMovieClip->GetNumObjects()", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 387);
+                mpaTransforms[luObject].mColourScale = lpAnims->mpaColourTransforms[luColourTransform].mScale;
+                mpaTransforms[luObject].mColourShift = lpAnims->mpaColourTransforms[luColourTransform].mTranslate;
+            }
+
+            muLastKeyFrameApplied = static_cast<u16>(luKeyFrameIndex);
         }
     }
-    for (u32 luWord = 0; luWord < 3; ++luWord)
-        maxPlacedChildren[luWord] = lrAnims.maxPlacedChildren[luWord];
-
-    const u32 luNumObjects = static_cast<u32>(mpMovieClip->muNumChildren)
-                           + static_cast<u32>(mpMovieClip->muNumMeshes)
-                           + static_cast<u32>(mpMovieClip->muNumTextFields);
-    for (u32 luTransform = 0; luTransform < lrAnims.muNumTransforms;
-         ++luTransform)
-    {
-        CGS_ASSERT(lrAnims.mpauTransformObjects != 0,
-                   "NULL != lpAnims->mpauTransformObjects");
-        const u32 luObject = lrAnims.mpauTransformObjects[luTransform];
-        CGS_ASSERT_AT(luObject < luNumObjects,
-                   "luObject < mpMovieClip->GetNumObjects()", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 376);
-        CopyVector(mpaTransforms[luObject].mOriginXYZ,
-                   lrAnims.mpaTransforms[luTransform].mOriginXYZ);
-        CopyVector(mpaTransforms[luObject].mRightUp,
-                   lrAnims.mpaTransforms[luTransform].mRightUp);
-    }
-
-    for (u32 luColour = 0; luColour < lrAnims.muNumColourTransforms;
-         ++luColour)
-    {
-        CGS_ASSERT(lrAnims.mpauColourTransformObjects != 0,
-                   "NULL != lpAnims->mpauColourTransformObjects");
-        const u32 luObject = lrAnims.mpauColourTransformObjects[luColour];
-        CGS_ASSERT_AT(luObject < luNumObjects,
-                   "luObject < mpMovieClip->GetNumObjects()", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 387);
-        CopyVector(mpaTransforms[luObject].mColourScale,
-                   lrAnims.mpaColourTransforms[luColour].mScale);
-        CopyVector(mpaTransforms[luObject].mColourShift,
-                   lrAnims.mpaColourTransforms[luColour].mTranslate);
-    }
-
-    muLastKeyFrameApplied = static_cast<u16>(luKeyFrameIndex);
 }
 
 void MovieClipInstance::Update(f32 lfTimeStep)
 {
-    if ((mxFlags & 1u) == 0)
+    if (!IsStopped())
     {
         CGS_ASSERT_AT(muCurrentFrame < mpMovieClip->muNumFramesInTimeline,
-                   "muCurrentFrame < mpMovieClip->muNumFramesInTimeline", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 187);
+                      "muCurrentFrame < mpMovieClip->muNumFramesInTimeline", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 187);
         mfTimeTillNextFrame -= lfTimeStep;
         if (mfTimeTillNextFrame <= 0.0f)
         {
-            ++muCurrentFrame;
             mfTimeTillNextFrame += mpMovieClip->mpFile->mfTimePerFrame;
-            CGS_ASSERT(mfTimeTillNextFrame > 0.0f,
-                       "Skipped a frame in FLApt anim");
+            ++muCurrentFrame;
+            CGS_ASSERT_STREAM_AT(mfTimeTillNextFrame > 0.0f,
+                                 "Skipped a frame in FLApt anim, time is " << mfTimeTillNextFrame
+                                     << ", tpf=" << mpMovieClip->mpFile->mfTimePerFrame << ", timestep=" << lfTimeStep, CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 197);
             if (muCurrentFrame >= mpMovieClip->muNumFramesInTimeline)
             {
-                mxFlags = static_cast<u8>(mxFlags | 1u);
+                SetStopped();
                 return;
             }
             ApplyKeyFrame(mpMovieClip->GetKeyframeForFrame(muCurrentFrame));
         }
     }
 
-    CGS_ASSERT_AT(mpMovieClip->muNumChildren < 96,
-               "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 212);
-    for (u32 luChild = 0; luChild < mpMovieClip->muNumChildren; ++luChild)
+    CGS_ASSERT_AT(mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP,
+                  "mpMovieClip->muNumChildren < KU_MAX_CHILDREN_PER_MOVIECLIP", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 212);
+    u32 luPlacedChildren32;
+    u32 luChild = 0;
+    for (luPlacedChildren32 = 0; luPlacedChildren32 < KU_SIZE_PLACED_CHILDREN_BITFIELD; ++luPlacedChildren32)
     {
-        const u32 luMask = 1u << (luChild % 32u);
-        MovieClipInstance& lrChild = mpaChildInstances[luChild];
-        if ((maxPlacedChildren[luChild / 32u] & luMask) != 0
-            && (lrChild.mxFlags & 0x02u) != 0)
+        u32 luMaxChildThisLoop = (luPlacedChildren32 + 1) * 32;
+        u32 lxPlacedChildren32 = maxPlacedChildren[luPlacedChildren32];
+        if (lxPlacedChildren32 != 0)
         {
-            lrChild.Update(lfTimeStep);
+            u32 lxMask = 1;
+            u32 luNumChildrenThisLoop = CgsNumeric::Min(static_cast<u32>(mpMovieClip->muNumChildren), luMaxChildThisLoop);
+            for (; luChild < luNumChildrenThisLoop; ++luChild, lxMask <<= 1)
+            {
+                if ((lxMask & lxPlacedChildren32) != 0)
+                {
+                    MovieClipInstance* lpChild = &mpaChildInstances[luChild];
+                    if (lpChild->IsVisible())
+                    {
+                        lpChild->Update(lfTimeStep);
+                    }
+                }
+            }
+        }
+        else
+        {
+            luChild += 32;
         }
     }
 }
@@ -703,141 +675,117 @@ MovieClipRef* MovieClipRef::SetVisible(bool lbVisible)
 }
 
 // ---- Render @0x824718F0 ---------------------------------------------------
-// Draw this clip node and (recursively) its children into the Flapt render buffer. Walk
-// the clip's render layers in order; within each layer, for the current keyframe's
-// per-category enabled bitmask, draw the layer's child clips, meshes, and text fields --
-// each through its own local Im2dTransform composed onto the renderer's transform stack
-// (peek parent, grow a slot for the world transform, render, pop). A layer may bracket
-// its contents in a stencil mask: StartDrawingMask flags the renderer so RenderMesh
-// routes the mask-shape meshes to RenderMask; the walk clears the mask bit once the shape
-// is drawn (so the layer's content draws clipped), then PopMask closes it.
-//
-// mpaTransforms is the flat [children | meshes | text fields] slot array Construct builds
-// (numChildren + numMeshes + numTextFields entries), so a mesh's local transform lives at
-// numChildren + meshIndex and a text field's at numChildren + numMeshes + fieldIndex.
-// Children are additionally culled when their local transform is fully transparent
-// (colour alpha scale+shift <= 0) or their instance visible-flag (mxFlags bit1, set by
-// MovieClipRef::SetVisible) is clear -- both tests the X360 makes before recursing.
-void MovieClipInstance::Render(FlaptRenderer* lpRenderer)
+// Draws the render layers in order: the enabled child clips, meshes and text fields of the current key frame, each
+// under its own transform. A layer may bracket its contents in a stencil mask. mpaTransforms holds one slot per object,
+// children first, then meshes, then text fields.
+void MovieClipInstance::Render(FlaptRenderer* lpRenderer) const
 {
     CGS_ASSERT_AT(lpRenderer != 0, "lpRenderer", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 895);
     CGS_ASSERT_AT(mpMovieClip != 0, "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 896);
     CGS_ASSERT_AT(mpMovieClip->mpaRenderLayers != 0, "mpMovieClip->mpaRenderLayers", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 897);
     CGS_ASSERT_AT(mpMovieClip->mpaKeyFrames != 0, "mpMovieClip->mpaKeyFrames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 898);
     CGS_ASSERT_AT(mpMovieClip->mpaMeshes != 0, "mpMovieClip->mpaMeshes", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 899);
-    CGS_ASSERT_AT(muLastKeyFrameApplied < mpMovieClip->muNumKeyFrames,
-               "muLastKeyFrameApplied < mpMovieClip->muNumKeyFrames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 902);
+    CGS_ASSERT_AT(muLastKeyFrameApplied < mpMovieClip->muNumKeyFrames, "muLastKeyFrameApplied < mpMovieClip->muNumKeyFrames", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 902);
 
-    const MovieClip* const lpClip = mpMovieClip;
-    const u32 luNumLayers = lpClip->muNumRenderLayers;
+    const MovieClip* __restrict lpMovieClip = mpMovieClip;
+    const CgsGraphics::Im2dTransform* lpTransforms = mpaTransforms;
+    const MovieClipInstance* lpChildInstances = mpaChildInstances;
+    TextFieldInstance* lpTextFieldInstances = mpaTextFieldInstances;
 
-    for (u32 luLayer = 0; luLayer < luNumLayers; ++luLayer)
+    const uintptr_t KU_CACHE_LOOK_AHEAD = 128;
+
+    for (u32 luLayer = 0; luLayer < lpMovieClip->muNumRenderLayers; ++luLayer)
     {
-        const RenderLayer* const lpLayer = &lpClip->mpaRenderLayers[luLayer];
-        const RenderLayerKeyFrame* const lpKeyFrame =
-            &lpClip->mpaKeyFrames[muLastKeyFrameApplied * luNumLayers + luLayer];
+        const RenderLayer* __restrict lpRenderLayer = &lpMovieClip->mpaRenderLayers[luLayer];
+        const RenderLayerKeyFrame* __restrict lpLayerKeyFrame =
+            &lpMovieClip->mpaKeyFrames[muLastKeyFrameApplied * lpMovieClip->muNumRenderLayers + luLayer];
+        __dcbt(KU_CACHE_LOOK_AHEAD, lpRenderLayer);
+        __dcbt(KU_CACHE_LOOK_AHEAD, lpLayerKeyFrame);
 
-        const bool lbLayerOpensMask = (lpLayer->mxFlags & 1u) != 0;
-        if (lbLayerOpensMask)
+        if (lpRenderLayer->IsMask())
         {
             lpRenderer->StartDrawingMask();
         }
 
-        // --- child movie clips ---
         {
-            const u32 luFirst = lpLayer->muMovieClipOffset;
-            const u32 luEnd   = luFirst + lpLayer->muMovieClipCount;
-            u32 luBit = 1u;
-            for (u32 luChild = luFirst; luChild < luEnd; ++luChild, luBit <<= 1)
+            u32 luMovieClip;
+            u32 lxMovieClipMask = 1;
+            u32 luBaseTransform = 0;
+            for (luMovieClip = lpRenderLayer->muMovieClipOffset;
+                 luMovieClip < static_cast<u32>(lpRenderLayer->muMovieClipOffset + lpRenderLayer->muMovieClipCount);
+                 ++luMovieClip)
             {
-                CGS_ASSERT_AT(luChild < lpClip->muNumChildren,
-                           "luMovieClip < lpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 939);
-                if ((lpKeyFrame->mxEnabledMovieClips & luBit) == 0)
+                __dcbt(KU_CACHE_LOOK_AHEAD, &lpChildInstances[luMovieClip]);
+                __dcbt(KU_CACHE_LOOK_AHEAD, &lpTransforms[luBaseTransform + luMovieClip]);
+                CGS_ASSERT_AT(luMovieClip < lpMovieClip->muNumChildren, "luMovieClip < lpMovieClip->muNumChildren", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 939);
+                if ((lpLayerKeyFrame->mxEnabledMovieClips & lxMovieClipMask) != 0)
                 {
-                    continue;
+                    const VecFloat lfCombinedAlpha = lpTransforms[luBaseTransform + luMovieClip].mColourScale.GetW()
+                                                   + lpTransforms[luBaseTransform + luMovieClip].mColourShift.GetW();
+                    if (lfCombinedAlpha > rw::math::vpu::GetVecFloat_Zero())
+                    {
+                        if (lpChildInstances[luMovieClip].IsVisible())
+                        {
+                            lpRenderer->PushTransform(lpTransforms[luBaseTransform + luMovieClip]);
+                            lpChildInstances[luMovieClip].Render(lpRenderer);
+                            lpRenderer->PopTransform();
+                        }
+                    }
                 }
-
-                MovieClipInstance* const lpChild = &mpaChildInstances[luChild];
-                const CgsGraphics::Im2dTransform& lrLocal = mpaTransforms[luChild];
-
-                // Cull fully-transparent (colour alpha scale+shift <= 0) or hidden children.
-                const f32 lfAlpha = lrLocal.mColourScale.GetW().GetFloat() + lrLocal.mColourShift.GetW().GetFloat();
-                if (lfAlpha > 0.0f && (lpChild->mxFlags & 2u) != 0)
-                {
-                    ComposeDrawTransform(lpRenderer, lrLocal);
-                    lpChild->Render(lpRenderer);
-                    CGS_ASSERT(lpRenderer->maTransformStack.GetLength() > 1,
-                               "mTransformStack.GetLength() > 1");
-                    lpRenderer->maTransformStack.Pop();
-                }
+                lxMovieClipMask <<= 1;
             }
         }
 
-        // --- meshes ---
         {
-            const u32 luFirst = lpLayer->muMeshOffset;
-            const u32 luEnd   = luFirst + lpLayer->muMeshCount;
-            u32 luBit = 1u;
-            for (u32 luMesh = luFirst; luMesh < luEnd; ++luMesh, luBit <<= 1)
+            u32 luMesh;
+            u32 lxMeshMask = 1;
+            u32 luBaseTransform = lpMovieClip->muNumChildren;
+            for (luMesh = lpRenderLayer->muMeshOffset;
+                 luMesh < static_cast<u32>(lpRenderLayer->muMeshOffset + lpRenderLayer->muMeshCount);
+                 ++luMesh)
             {
-                CGS_ASSERT_AT(luMesh < lpClip->muNumMeshes,
-                           "luMesh < lpMovieClip->muNumMeshes", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 978);
-                if ((lpKeyFrame->mxEnabledMeshes & luBit) == 0)
+                __dcbt(KU_CACHE_LOOK_AHEAD, &lpMovieClip->mpaMeshes[luMesh]);
+                __dcbt(KU_CACHE_LOOK_AHEAD, &lpTransforms[luBaseTransform + luMesh]);
+                CGS_ASSERT_AT(luMesh < lpMovieClip->muNumMeshes, "luMesh < lpMovieClip->muNumMeshes", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 978);
+                if ((lpLayerKeyFrame->mxEnabledMeshes & lxMeshMask) != 0)
                 {
-                    continue;
+                    lpRenderer->PushTransform(lpTransforms[luBaseTransform + luMesh]);
+                    lpRenderer->RenderMesh(&lpMovieClip->mpaMeshes[luMesh], lpMovieClip->mpFile);
+                    lpRenderer->PopTransform();
                 }
-
-                const Mesh* const lpMesh = &lpClip->mpaMeshes[luMesh];
-                const CgsGraphics::Im2dTransform& lrLocal =
-                    mpaTransforms[lpClip->muNumChildren + luMesh];
-
-                ComposeDrawTransform(lpRenderer, lrLocal);
-                lpRenderer->RenderMesh(lpMesh, lpClip->mpFile);
-                CGS_ASSERT(lpRenderer->maTransformStack.GetLength() > 1,
-                           "mTransformStack.GetLength() > 1");
-                lpRenderer->maTransformStack.Pop();
+                lxMeshMask <<= 1;
             }
         }
 
-        // --- text fields ---
         {
-            const u32 luFirst = lpLayer->muTextFieldOffset;
-            const u32 luEnd   = luFirst + lpLayer->muTextFieldCount;
-            u32 luBit = 1u;
-            for (u32 luText = luFirst; luText < luEnd; ++luText, luBit <<= 1)
+            u32 luTextField;
+            u32 lxTextFieldMask = 1;
+            u32 luBaseTransform = lpMovieClip->muNumChildren + lpMovieClip->muNumMeshes;
+            for (luTextField = lpRenderLayer->muTextFieldOffset;
+                 luTextField < static_cast<u32>(lpRenderLayer->muTextFieldOffset + lpRenderLayer->muTextFieldCount);
+                 ++luTextField)
             {
-                CGS_ASSERT_AT(luText < lpClip->muNumTextFields,
-                           "luTextField < lpMovieClip->muNumTextFields", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1004);
-                if ((lpKeyFrame->mxEnabledTextFields & luBit) == 0)
+                __dcbt(KU_CACHE_LOOK_AHEAD, &lpTextFieldInstances[luTextField]);
+                __dcbt(KU_CACHE_LOOK_AHEAD, &lpTransforms[luBaseTransform + luTextField]);
+                CGS_ASSERT_AT(luTextField < lpMovieClip->muNumTextFields, "luTextField < lpMovieClip->muNumTextFields", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1004);
+                if ((lpLayerKeyFrame->mxEnabledTextFields & lxTextFieldMask) != 0)
                 {
-                    continue;
+                    lpRenderer->PushTransform(lpTransforms[luBaseTransform + luTextField]);
+                    lpRenderer->RenderTextField(&lpTextFieldInstances[luTextField].GetTextObject());
+                    lpRenderer->PopTransform();
                 }
-
-                TextFieldInstance* const lpText = &mpaTextFieldInstances[luText];
-                const CgsGraphics::Im2dTransform& lrLocal =
-                    mpaTransforms[lpClip->muNumChildren + lpClip->muNumMeshes + luText];
-
-                ComposeDrawTransform(lpRenderer, lrLocal);
-                lpRenderer->RenderTextField(&lpText->GetTextObject());
-                CGS_ASSERT(lpRenderer->maTransformStack.GetLength() > 1,
-                           "mTransformStack.GetLength() > 1");
-                lpRenderer->maTransformStack.Pop();
+                lxTextFieldMask <<= 1;
             }
         }
 
-        // --- close the layer's mask, if it opened one ---
-        if (lbLayerOpensMask)
+        if (lpRenderLayer->IsMask())
         {
-            CGS_ASSERT_AT((lpRenderer->mxFlags & 1u) != 0, "IsRenderingMask()", CGS_ARTIST_FILE_BRNFLAPTRENDERER_CPP, 409);
-            lpRenderer->mxFlags &= ~1u;
+            lpRenderer->StopDrawingMask();
         }
-        if ((lpLayer->mxFlags & 2u) != 0)
+        if (lpRenderLayer->ShouldPopMaskAfter())
         {
             lpRenderer->PopMask();
         }
     }
 }
-
 }
-
-#undef CGS_ARTIST_FILE_BRNFLAPTRENDERER_CPP

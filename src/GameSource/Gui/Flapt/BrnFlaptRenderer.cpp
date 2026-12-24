@@ -5,7 +5,8 @@
 #include "GameShared/GameClasses/Graphics/Font/CgsFontRenderer.h"     // CgsGraphics::TextRenderer / TextObject (RenderTextField submission)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT, CgsDev::Assert::MessageAt
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"                     // BrnFlapt::Mesh / FlaptFile / FlaptFile::GuiTexture / GuiVertex
-#include <cmath>
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVector2_XAxis / GetVector2_YAxis
+#include "rw/math/vpu/vector2_operation.h"
 #define CGS_ARTIST_BRNFLAPTRENDERER_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptRenderer.cpp"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptRenderer.cpp".
 
@@ -60,9 +61,17 @@ void FlaptRenderer::StartRenderingFrame()
     mpImRenderSet->mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
 }
 
+// DWARF BrnFlaptRenderer.cpp:120: ARTIST expands it in FlaptManager::Render 0x82472958..0x82472970.
+void FlaptRenderer::EndRenderingFrame()
+{
+    mpImRenderSet->mpIm2dRenderBuffer->EndRendering();
+    mpCurrentTexture = 0;
+    mpCurrentBlendState = 0;
+}
+
 // ---- SetShader @ 0x82470718 ----------------------------------------------
 // Cache-then-set the immediate-mode render buffer's vertex/pixel program. The X360
-// compares the requested program id against the cached miShaderProgram (a signed
+// compares the requested program id against the cached miCurrentShader (a signed
 // word, initialised to -1 by Construct); only on a change does it push the
 // SetProgram command and update the cache - so a redundant SetShader is a no-op.
 //
@@ -75,10 +84,10 @@ void FlaptRenderer::StartRenderingFrame()
 // extsb before the call); the cache is the full word the caller passed.
 void FlaptRenderer::SetShader(s32 liProgramId)
 {
-    if (liProgramId != miShaderProgram)
+    if (liProgramId != miCurrentShader)
     {
         mpImRenderSet->mpIm2dRenderBuffer->SetProgram(static_cast<s8>(liProgramId));
-        miShaderProgram = liProgramId;
+        miCurrentShader = liProgramId;
     }
 }
 
@@ -88,7 +97,7 @@ void FlaptRenderer::SetShader(s32 liProgramId)
 // (X360: `stw r4, 0x1C(r3); blr`).
 void FlaptRenderer::SetSpecialTextureShaderProgram(s32 liShaderProgram)
 {
-    miSpecialTextureShaderProgram = liShaderProgram;
+    miSpecialTextureShader = liShaderProgram;
 }
 
 // ---- RenderMesh @ 0x82470770 ---------------------------------------------
@@ -106,85 +115,70 @@ void FlaptRenderer::RenderMesh(const Mesh* lpMesh, const FlaptFile* lpFile)
     CGS_ASSERT_AT(mpImRenderSet->mpIm2dRenderBuffer != 0, "mpImRenderSet->mpIm2dRenderBuffer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 200);
     CGS_ASSERT_AT(lpFile->mpaVerts != 0, "lpFile->mpaVerts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 201);
 
+    const FlaptFile::GuiTexture* lpTexture;
     bool lbIsSpecialTexture = false;
-    renderengine::Texture* lpTexture;
-
-    const s32 liTextureId = lpMesh->miTextureId;   // signed: <0 means "no texture"
-    if (liTextureId < 0)
+    if (lpMesh->miTextureId >= 0)
     {
-        lpTexture = CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White;
-        if (miShaderProgram != 0)
+        CGS_ASSERT_AT(static_cast<u32>(lpMesh->miTextureId) < lpFile->muNumTextures,
+                      "(uint32_t)lpMesh->miTextureId < lpFile->muNumTextures", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 210);
+        lpTexture = lpFile->mpapTextures[lpMesh->miTextureId];
+
+        // The special textures occupy the last muNumSpecialTextures slots; the console tests the first of those only.
+        if (static_cast<u32>(lpMesh->miTextureId) != lpFile->muNumTextures - lpFile->muNumSpecialTextures)
         {
-            // Force the program back to 0 directly (bypassing SetShader's cache, then
-            // re-syncing the cache), matching the X360.
-            mpImRenderSet->mpIm2dRenderBuffer->SetProgram(static_cast<s8>(0));
-            miShaderProgram = 0;
+            SetShader(0);
+        }
+        else
+        {
+            lbIsSpecialTexture = true;
+            SetShader(miSpecialTextureShader);
         }
     }
     else
     {
-        CGS_ASSERT_AT(static_cast<u32>(liTextureId) < lpFile->muNumTextures,
-                   "(uint32_t)lpMesh->miTextureId < lpFile->muNumTextures", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 210);
+        lpTexture = CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White;
+        SetShader(0);
+    }
 
-        lpTexture = lpFile->mpapTextures[liTextureId];
-
-        // The special textures occupy the trailing muNumSpecialTextures slots; the X360
-        // tests equality against the first of those slots.
-        if (liTextureId == static_cast<s32>(lpFile->muNumTextures - lpFile->muNumSpecialTextures))
+    // A special texture may still be unbound: its provider has not produced a frame yet.
+    CGS_ASSERT_AT(lbIsSpecialTexture || lpTexture, "lbIsSpecialTexture || lpTexture", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 233);
+    if (lpTexture != 0)
+    {
+        if (!IsRenderingMask())
         {
-            lbIsSpecialTexture = true;
-            SetShader(miSpecialTextureShaderProgram);
+            CGS_ASSERT_AT(static_cast<u32>(lpMesh->muVertOffset + lpMesh->muNumVerts) <= lpFile->muNumVerts,
+                          "(uint32_t)( lpMesh->muVertOffset + lpMesh->muNumVerts ) <= lpFile->muNumVerts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 240);
+
+            const renderengine::BlendState* lpNewBlendState = CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard;
+            renderengine::Texture* lpNewTexture = const_cast<renderengine::Texture*>(lpTexture);
+
+            // Only re-bind the texture / blend state that changes.
+            u8 luFlags = 0;
+            if (mpCurrentBlendState != lpNewBlendState)
+            {
+                luFlags |= KU_BATCH_FLAG_SETBLEND;
+                mpCurrentBlendState = lpNewBlendState;
+            }
+            if (mpCurrentTexture != lpNewTexture)
+            {
+                luFlags |= KU_BATCH_FLAG_SETTEXTURE;
+                mpCurrentTexture = lpNewTexture;
+            }
+
+            mpImRenderSet->mpIm2dRenderBuffer->BatchTransformTextureBlendRenderStatic(
+                mTransformStack.Peek(),
+                lpNewTexture,
+                lpNewBlendState,
+                static_cast<renderengine::PrimitiveType>(CgsGraphics::KU_PRIMITIVE_TRIANGLE_STRIP),
+                &lpFile->mpaVerts[lpMesh->muVertOffset],
+                lpMesh->muNumVerts,
+                luFlags);
         }
         else
         {
-            SetShader(0);
+            RenderMask(lpMesh, lpFile, lpTexture);
         }
     }
-
-    // A non-special mesh must resolve to a real texture; any mesh without one is
-    // skipped (the special texture may legitimately be unbound while its provider
-    // component has not produced a frame yet).
-    CGS_ASSERT_AT(lbIsSpecialTexture || lpTexture != 0, "lbIsSpecialTexture || lpTexture", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 233);
-    if (lpTexture == 0)
-    {
-        return;
-    }
-
-    if ((mxFlags & 1u) != 0)
-    {
-        RenderMask(lpMesh, lpFile, lpTexture);
-        return;
-    }
-
-    CGS_ASSERT_AT(static_cast<u32>(lpMesh->muVertOffset + lpMesh->muNumVerts) <= lpFile->muNumVerts,
-               "(uint32_t)( lpMesh->muVertOffset + lpMesh->muNumVerts ) <= lpFile->muNumVerts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 240);
-
-    const renderengine::BlendState* lpBlendState = CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard;
-
-    // Only re-bind the texture/blend state the batch command actually changes.
-    u8 luFlags = 0;
-    if (mpCurrentBlendState != lpBlendState)
-    {
-        luFlags = KU_BATCH_FLAG_SETBLEND;
-        mpCurrentBlendState = const_cast<renderengine::BlendState*>(lpBlendState);
-    }
-    if (mpCurrentTexture != lpTexture)
-    {
-        mpCurrentTexture = lpTexture;
-        luFlags |= KU_BATCH_FLAG_SETTEXTURE;
-    }
-
-    const FlaptFile::GuiVertex* lpVerts = &lpFile->mpaVerts[lpMesh->muVertOffset];
-    const CgsGraphics::Im2dTransform& lrTransform = maTransformStack.Peek();
-
-    mpImRenderSet->mpIm2dRenderBuffer->BatchTransformTextureBlendRenderStatic(
-        lrTransform,
-        lpTexture,
-        lpBlendState,
-        static_cast<renderengine::PrimitiveType>(CgsGraphics::KU_PRIMITIVE_TRIANGLE_STRIP),
-        lpVerts,
-        lpMesh->muNumVerts,
-        luFlags);
 }
 
 // ---- RenderTextField @ 0x82470A10 ----------------------------------------
@@ -199,7 +193,7 @@ void FlaptRenderer::RenderTextField(const CgsGraphics::TextObject* lpTextObject)
                "mpImRenderSet->mpIm2dRenderBuffer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 364);
     CGS_ASSERT_AT(mpTextRenderer != 0, "mpTextRenderer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 365);
 
-    const CgsGraphics::Im2dTransform& lrTransform = maTransformStack.Peek();
+    const CgsGraphics::Im2dTransform& lrTransform = mTransformStack.Peek();
     mpImRenderSet->mpIm2dRenderBuffer->SetTransform(lrTransform);
 
     // the TextRenderer builds is in the field's LOCAL box space; this transform is what
@@ -209,10 +203,10 @@ void FlaptRenderer::RenderTextField(const CgsGraphics::TextObject* lpTextObject)
     // of each other in the screen's top-left corner (both boxes author top-left (-2,-2)).
     // Printed in NDC, so a non-degenerate basis and an origin away from (-1,+1) is proof.
 
-    if (miShaderProgram != 0)
+    if (miCurrentShader != 0)
     {
         mpImRenderSet->mpIm2dRenderBuffer->SetProgram(static_cast<s8>(0));
-        miShaderProgram = 0;
+        miCurrentShader = 0;
     }
 
     // The text path leaves the buffer's bound texture/blend state cleared so the next
@@ -253,41 +247,28 @@ void FlaptRenderer::Construct(FlaptRenderSet* lpImRenderSet, void* lpTextRendere
     mpImRenderSet     = lpImRenderSet;
     mpTextRenderer    = lpTextRenderer;
     mpLanguageManager = lpLanguageManager;
-    mpFonts           = const_cast<void*>(lpFonts);
+    mpFonts           = lpFonts;
 
+    mxFlags             = 0;
     mpCurrentTexture    = 0;
     mpCurrentBlendState = 0;
-    mxFlags             = 0;
-    miShaderProgram     = -1;
+    miCurrentShader     = -1;
 
     // The fixed-capacity stacks both start empty-but-constructed.
-    maTransformStack.Construct();
+    mTransformStack.Construct();
     mMaskMeshCounts.Construct();
 
-    // Build the default screen->NDC transform by named components, then fold the
-    // display aspect ratio into it in place.
-    const f32 KF_NDC_PER_HALF_WIDTH  =  1.0f / 640.0f;   // 0.0015625
-    const f32 KF_NDC_PER_HALF_HEIGHT = -1.0f / 360.0f;   // -0.0027777778 (Y flipped)
-
+    // A 1280 x 720 screen in normalised device coordinates: origin top left, y down.
     CgsGraphics::Im2dTransform lScreenXForm;
-
-    // Origin: NDC top-left corner.
-    lScreenXForm.mOriginXYZ.Set(-1.0f, 1.0f, 0.0f, 0.0f);
-
-    // Right/Up basis interleaved as {right.x, right.y, up.x, up.y}: a pure scale, so the
-    // off-diagonal lanes (right.y, up.x) are zero.
-    lScreenXForm.mRightUp.SetX(KF_NDC_PER_HALF_WIDTH);    // right.x (m00)
-    lScreenXForm.mRightUp.SetY(0.0f);                     // right.y (m10)
-    lScreenXForm.mRightUp.SetZ(0.0f);                     // up.x    (m01)
-    lScreenXForm.mRightUp.SetW(KF_NDC_PER_HALF_HEIGHT);   // up.y    (m11)
-
-    // Identity colour transform.
-    lScreenXForm.mColourShift.Set(0.0f, 0.0f, 0.0f, 0.0f);
-    lScreenXForm.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
-
+    lScreenXForm.Construct(rw::math::vpu::Vector2(-1.0f, 1.0f),
+                           rw::math::vpu::GetVector2_XAxis() * (2.0f / 1280.0f),    // 0x8203A474
+                           rw::math::vpu::GetVector2_YAxis() * (-2.0f / 720.0f),    // 0x8203A478
+                           0.0f,
+                           rw::math::vpu::GetVector4_Zero(),
+                           rw::math::vpu::GetVector4_One());
     lScreenXForm.TransformByAspectRatio();
 
-    maTransformStack.Push(lScreenXForm);
+    mTransformStack.Push(lScreenXForm);
 }
 
 // ---- RenderMask @ 0x8246F900 ---------------------------------------------
@@ -307,58 +288,42 @@ void FlaptRenderer::RenderMask(const Mesh* lpMesh, const FlaptFile* lpFile,
     CGS_ASSERT_AT(lpMesh != 0, "lpMesh", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 294);
     CGS_ASSERT_AT(lpFile != 0, "lpFile", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 295);
     CGS_ASSERT_AT(lpTexture != 0, "lpTexture", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 296);
-    CGS_ASSERT_AT((mxFlags & 1u) != 0, "IsRenderingMask()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 297);
+    CGS_ASSERT_AT(IsRenderingMask(), "IsRenderingMask()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 297);
     CGS_ASSERT_AT(!mMaskMeshCounts.IsEmpty(), "!mMaskMeshCounts.IsEmpty()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 298);
 
-    // Mask meshes must be quads (the strip is a single 4-vertex rectangle).
-    CGS_ASSERT_AT(lpMesh->muNumVerts == 4, "Mask meshes need to be quads", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 305);
+    const FlaptFile::GuiVertex* lpMeshVerts = &lpFile->mpaVerts[lpMesh->muVertOffset];
+    CGS_ASSERT_STREAM_AT(lpMesh->muNumVerts == 4, "Mask meshes need to be quads; this one has " << lpMesh->muNumVerts << " verts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 305);
 
-    const FlaptFile::GuiVertex* lpVerts = &lpFile->mpaVerts[lpMesh->muVertOffset];
+    FlaptFile::GuiVertex laMaskVerts[2];
 
-    // Min-corner (smallest x AND y) and max-corner (largest x AND y), seeded from vertex 0.
-    FlaptFile::GuiVertex lMinVert = lpVerts[0];
-    FlaptFile::GuiVertex lMaxVert = lpVerts[0];
-    for (u32 luVert = 1; luVert < lpMesh->muNumVerts; ++luVert)
+    // The corner with the smallest x and y, and the one with the largest.
+    u32 luVert;
+    FlaptFile::GuiVertex lMinVert = lpMeshVerts[0];
+    FlaptFile::GuiVertex lMaxVert = lpMeshVerts[0];
+    for (luVert = 1; luVert < lpMesh->muNumVerts; ++luVert)
     {
-        const FlaptFile::GuiVertex& lrVert = lpVerts[luVert];
-        if (lrVert.mv2Pos.x <= lMinVert.mv2Pos.x && lrVert.mv2Pos.y <= lMinVert.mv2Pos.y)
+        const FlaptFile::GuiVertex* lpVert = &lpMeshVerts[luVert];
+        if (lpVert->mv2Pos.X() <= lMinVert.mv2Pos.X() && lpVert->mv2Pos.Y() <= lMinVert.mv2Pos.Y())
         {
-            lMinVert = lrVert;
+            lMinVert = *lpVert;
         }
-        else if (lrVert.mv2Pos.x >= lMaxVert.mv2Pos.x && lrVert.mv2Pos.y >= lMaxVert.mv2Pos.y)
+        else if (lpVert->mv2Pos.X() >= lMaxVert.mv2Pos.X() && lpVert->mv2Pos.Y() >= lMaxVert.mv2Pos.Y())
         {
-            lMaxVert = lrVert;
+            lMaxVert = *lpVert;
         }
     }
 
-    const CgsGraphics::Im2dTransform& lrTransform = maTransformStack.Peek();
+    // The mask corners are written in screen space: diagonal scale times the corner, plus the origin (0x8246FC68..FC80).
+    const CgsGraphics::Im2dTransform& lTransform = mTransformStack.Peek();
+    lMinVert.mv2Pos.Set(lMinVert.mv2Pos.X() * lTransform.mRightUp.GetX() + lTransform.mOriginXYZ.GetX(),
+                        lMinVert.mv2Pos.Y() * lTransform.mRightUp.GetW() + lTransform.mOriginXYZ.GetY());
+    lMaxVert.mv2Pos.Set(lMaxVert.mv2Pos.X() * lTransform.mRightUp.GetX() + lTransform.mOriginXYZ.GetX(),
+                        lMaxVert.mv2Pos.Y() * lTransform.mRightUp.GetW() + lTransform.mOriginXYZ.GetY());
+    laMaskVerts[0] = lMinVert;
+    laMaskVerts[1] = lMaxVert;
 
-    CgsGraphics::Basic2dColouredTexturedVertex laMaskVerts[2];
+    mpImRenderSet->mpIm2dRenderBuffer->PushMask(const_cast<renderengine::Texture*>(lpTexture), laMaskVerts);
 
-    __vector4 lMinPosition = __vspltisw(0);
-    lMinPosition.x = lMinVert.mv2Pos.x;
-    lMinPosition.y = lMinVert.mv2Pos.y;
-    __vector4 lMaxPosition = __vspltisw(0);
-    lMaxPosition.x = lMaxVert.mv2Pos.x;
-    lMaxPosition.y = lMaxVert.mv2Pos.y;
-    __vector4 lScale = __vspltisw(0);
-    lScale.x = lrTransform.mRightUp.GetX().GetFloat();
-    lScale.y = lrTransform.mRightUp.GetW().GetFloat();
-    const __vector4 lMinTransformed = __vmaddfp(lScale, lMinPosition, lrTransform.mOriginXYZ.GetVector());
-    const __vector4 lMaxTransformed = __vmaddfp(lScale, lMaxPosition, lrTransform.mOriginXYZ.GetVector());
-    laMaskVerts[0].mv2Pos.x = lMinTransformed.x;
-    laMaskVerts[0].mv2Pos.y = lMinTransformed.y;
-    laMaskVerts[0].mv4Colour = lMinVert.mv4Colour;
-    laMaskVerts[0].mv2Tex0UV = lMinVert.mv2Tex0UV;
-    laMaskVerts[1].mv2Pos.x = lMaxTransformed.x;
-    laMaskVerts[1].mv2Pos.y = lMaxTransformed.y;
-    laMaskVerts[1].mv4Colour  = lMaxVert.mv4Colour;
-    laMaskVerts[1].mv2Tex0UV  = lMaxVert.mv2Tex0UV;
-
-    mpImRenderSet->mpIm2dRenderBuffer->PushMask(
-        const_cast<renderengine::Texture*>(lpTexture), laMaskVerts);
-
-    // Count this mesh against the currently-open mask.
     ++mMaskMeshCounts[mMaskMeshCounts.GetLength() - 1];
 }
 
@@ -375,6 +340,13 @@ void FlaptRenderer::StartDrawingMask()
     CGS_ASSERT_STREAM_AT(!mMaskMeshCounts.IsFull(), "Run out of masks to add!", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 391);
     mxFlags |= 1u;
     mMaskMeshCounts.Push(static_cast<u16>(0));
+}
+
+// DWARF BrnFlaptRenderer.cpp:407 (PS3 :409): ARTIST expands it in MovieClipInstance::Render 0x824720A0..0x824720D0.
+void FlaptRenderer::StopDrawingMask()
+{
+    CGS_ASSERT_AT(IsRenderingMask(), "IsRenderingMask()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 409);
+    mxFlags &= ~1;
 }
 
 // 8246FF4C..FF8C: emit exactly the top layer's mesh count, then pop that tally.

@@ -2,6 +2,7 @@
 
 #include "rw/math/vpu/types.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
+#include "SDKs/EATech/include/rw/math/vpl/vec_operation.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Matrix33Template<float> (aspect-correction matrix)
 
 // The two asserts of Transform name this header (0x82038770).
@@ -15,6 +16,11 @@
 // folds the current display aspect ratio into the transform in place.
 namespace CgsGraphics
 {
+    // DecFIGS CgsIm2dTransform.h:228..:230, defined in CgsIm2dTransform.cpp (ARTIST 0x83011150, 0x830110D0, 0x83011160).
+    extern rw::math::vpu::VectorIntrinsic KV_IM2DTRANSFORMPERMUTECONST_LHSRIGHT;
+    extern rw::math::vpu::VectorIntrinsic KV_IM2DTRANSFORMPERMUTECONST_LHSUP;
+    extern rw::math::vpu::VectorIntrinsic KV_IM2DTRANSFORMPERMUTECONST_LHSOUTRIGHTUP;
+
     struct Im2dTransform
     {
         typedef rw::math::fpu::Matrix33Template<float> Matrix33;
@@ -81,6 +87,43 @@ namespace CgsGraphics
         // DecFIGS CgsIm2dTransform.h:108, ARTIST 0x823DB448: folds the display's aspect ratio into the transform in place.
         void TransformByAspectRatio() { Transform(mgAspectRatioCorrection, *this); }
         static void SetAspectCorrectionMatrix(const Matrix33& lAspectRatioCorrection);
+
+        // DecFIGS CgsIm2dTransform.h:103, locals :276..:314, stores :319..:322: this transform placed under lLhs.
+        // ARTIST expands it in MovieClipInstance::Render 0x82471C50..0x82471CCC.
+        __forceinline void Transform(const Im2dTransform& lLhs, Im2dTransform& lOutTransform) const
+        {
+            using namespace rw::math::vpl;
+
+            const VectorIntrinsic lvLhsRightUp = lLhs.mRightUp.GetVector();
+            const VectorIntrinsic lvRightUp = mRightUp.GetVector();
+            const VectorIntrinsic lvLhsRight = VecPermute(lvLhsRightUp, VecGetZero(), KV_IM2DTRANSFORMPERMUTECONST_LHSRIGHT);
+            const VectorIntrinsic lvLhsUp = VecPermute(lvLhsRightUp, VecGetZero(), KV_IM2DTRANSFORMPERMUTECONST_LHSUP);
+
+            const VectorIntrinsic lvRX = VecSplat_Word<0>(lvRightUp);
+            const VectorIntrinsic lvRY = VecSplat_Word<1>(lvRightUp);
+            const VectorIntrinsic lvUX = VecSplat_Word<2>(lvRightUp);
+            const VectorIntrinsic lvUY = VecSplat_Word<3>(lvRightUp);
+            const VectorIntrinsic lvRXTimesRight = VecMult(lvRX, lvLhsRight);
+            const VectorIntrinsic lvRYTimesUp = VecMult(lvRY, lvLhsUp);
+            const VectorIntrinsic lvUXTimesRight = VecMult(lvUX, lvLhsRight);
+            const VectorIntrinsic lvUYTimesUp = VecMult(lvUY, lvLhsUp);
+            const VectorIntrinsic lvNewRight = VecAdd(lvRXTimesRight, lvRYTimesUp);
+            const VectorIntrinsic lvNewUp = VecAdd(lvUXTimesRight, lvUYTimesUp);
+            const VectorIntrinsic lvOutRightUp = VecPermute(lvNewRight, lvNewUp, KV_IM2DTRANSFORMPERMUTECONST_LHSOUTRIGHTUP);
+
+            const VectorIntrinsic lvOriginX = VecSplat_Word<0>(mOriginXYZ.GetVector());
+            const VectorIntrinsic lvOriginY = VecSplat_Word<1>(mOriginXYZ.GetVector());
+            const VectorIntrinsic lvXTimesRight = VecMult(lvOriginX, lvLhsRight);
+            const VectorIntrinsic lvYTimesUp = VecMult(lvOriginY, lvLhsUp);
+            const VectorIntrinsic lvOutOrigin = VecAdd(VecAdd(lvXTimesRight, lvYTimesUp), lLhs.mOriginXYZ.GetVector());
+            const VectorIntrinsic lvOutColourScale = VecMult(mColourScale.GetVector(), lLhs.mColourScale.GetVector());
+            const VectorIntrinsic lvOutColourShift = VecAdd(mColourShift.GetVector(), lLhs.mColourShift.GetVector());
+
+            lOutTransform.mRightUp.SetVector(lvOutRightUp);
+            lOutTransform.mOriginXYZ.SetVector(lvOutOrigin);
+            lOutTransform.mColourScale.SetVector(lvOutColourScale);
+            lOutTransform.mColourShift.SetVector(lvOutColourShift);
+        }
 
         // ARTIST830112D0 and83011090; native callers use these shared transforms.
         static const Im2dTransform& GetDefault() { return mgDefault; }

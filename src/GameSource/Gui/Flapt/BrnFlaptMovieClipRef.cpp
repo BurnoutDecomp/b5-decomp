@@ -7,8 +7,6 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"            // CGS_ASSERT
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"  // CgsGraphics::Im2dTransform
 
-#include <cmath>   // std::sqrt, std::cos, std::sin (de-SIMD'd rsqrt/cos/sin)
-
 // ============================================================================
 // BrnFlapt::MovieClipRef member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX.
@@ -25,29 +23,12 @@
 // the instance method and returned. The X360-baked source file/line cites are
 // discarded per project convention; CGS_ASSERT supplies __FILE__/__LINE__.
 //
-// The transform-mutating accessors (SetPosition / SetPositionY / SetColour /
-// SetColourScale / SetSizeScale / SetRotation / GetPosition) read/write the
-// referenced CgsGraphics::Im2dTransform (the Ref's mpTransform slot, +0x04). The
-// X360 emitted those row rewrites as VMX (vperm with the
-// KV_IM2DTRANSFORMPERMUTECONST_* permute tables, vrlimi field-inserts, a
-// vrsqrtefp+Newton-Raphson normalise, and XMVectorCos/XMVectorSin). They are
-// de-optimised here into ordinary named-component math on the transform's four
-// Vector4 rows.
-//
-// Lane mapping (ground truth from the X360 SetRotation store, which lays down
-// {cos, sin, -sin, cos} into mRightUp):
-//   mOriginXYZ = { posX, posY, z, w }           -- 2D position in lanes x,y
-//   mRightUp   = { Right.x, Right.y, Up.x, Up.y } -- the 2x2 basis, Right=x,y / Up=z,w
-//   mColourShift / mColourScale = RGBA in x,y,z,w (additive shift / mult. scale)
-// The X360's permute constants (LHSRIGHT/LHSUP/LHSOUTRIGHTUP) just gather/scatter
-// those named lanes; with semantic-parity-by-named-members the constants drop out.
+// The transform accessors are inline in the header (DWARF declares them there).
 // ============================================================================
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.cpp".
 
 #define CGS_ARTIST_FLAPT_REF_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.cpp"
-#define CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.h"
-#define CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H2 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h"
 
 namespace BrnFlapt
 {
@@ -186,152 +167,4 @@ const TriggerParameters* MovieClipRef::GetTriggerParameters()
     return mpMovieClipInst->GetTriggerParameters();
 }
 
-// ===========================================================================
-// Transform accessors -- read/write the referenced Im2dTransform's rows by name.
-// mpTransform is stored opaquely (void*) in the header; cast it to the real type
-// here. The non-null asserts on mpMovieClipInst and mpTransform mirror the X360
-// (a root movieclip has a null transform; mutating it is the asserted error).
-// ===========================================================================
-
-// ---- GetPosition @ 0x8241E340 --------------------------------------------
-// Return the clip's origin position (mOriginXYZ.x/.y). The X360 sret-returns a
-// Vector2; the permute (LHSRIGHT) on mOriginXYZ just gathers the x,y lanes.
-Vector2 MovieClipRef::GetPosition() const
-{
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 358);
-    CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
-
-    const CgsGraphics::Im2dTransform* lpTransform =
-        static_cast<const CgsGraphics::Im2dTransform*>(mpTransform);
-
-    Vector2 lPosition;
-    lPosition.mV.x = lpTransform->mOriginXYZ.GetX().GetFloat();
-    lPosition.mV.y = lpTransform->mOriginXYZ.GetY().GetFloat();
-    lPosition.mV.z = 0.0f;
-    lPosition.mV.w = 0.0f;
-    return lPosition;
 }
-
-// ---- SetPosition @ 0x8241DFC0 --------------------------------------------
-// Overwrite the whole origin row with the new position; the z and w lanes are
-// cleared (the X360 builds the row from the arg lanes merged with a zero vector).
-void MovieClipRef::SetPosition(Vector2 lPosition)
-{
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 288);
-    CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
-
-    CgsGraphics::Im2dTransform* lpTransform =
-        static_cast<CgsGraphics::Im2dTransform*>(mpTransform);
-
-    lpTransform->mOriginXYZ.Set(lPosition.mV.x, lPosition.mV.y, 0.0f, 0.0f);
-}
-
-// ---- SetPositionY @ 0x8241E228 -------------------------------------------
-// Set only the origin's Y, keeping X (the X360 re-splats the existing origin.x
-// and merges it with the broadcast arg). The z/w lanes are cleared as above.
-void MovieClipRef::SetPositionY(VecFloat lvfPositionY)
-{
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 343);
-    CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
-
-    CgsGraphics::Im2dTransform* lpTransform =
-        static_cast<CgsGraphics::Im2dTransform*>(mpTransform);
-
-    // VecFloat is a broadcast scalar; its x lane carries the value.
-    lpTransform->mOriginXYZ.SetY(lvfPositionY.GetFloat());
-    lpTransform->mOriginXYZ.SetZ(0.0f);
-    lpTransform->mOriginXYZ.SetW(0.0f);
-    // mOriginXYZ.x is preserved (the X360 reloads and re-stores it).
-}
-
-// ---- SetRotation @ 0x827DD618 --------------------------------------------
-// Build the 2x2 right/up basis from the rotation angle. The X360 calls
-// XMVectorCos/XMVectorSin on the broadcast angle and lays down {cos, sin, -sin,
-// cos} into mRightUp; in named terms Right = (cos, sin), Up = (-sin, cos).
-void MovieClipRef::SetRotation(f32 lfAngle)
-{
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "NULL != mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H2, 497);
-    CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
-
-    CgsGraphics::Im2dTransform* lpTransform =
-        static_cast<CgsGraphics::Im2dTransform*>(mpTransform);
-
-    const f32 lfCos = std::cos(lfAngle);
-    const f32 lfSin = std::sin(lfAngle);
-
-    lpTransform->mRightUp.SetX(lfCos);    // Right.x
-    lpTransform->mRightUp.SetY(lfSin);    // Right.y
-    lpTransform->mRightUp.SetZ(-lfSin);   // Up.x
-    lpTransform->mRightUp.SetW(lfCos);    // Up.y
-}
-
-// ---- SetSizeScale @ 0x82428518 -------------------------------------------
-// Normalise the existing right/up basis directions to unit length, then scale
-// Right by lScale.mV.x and Up by lScale.mV.y, writing the result back to mRightUp. The
-// X360 uses vrsqrtefp + a Newton-Raphson step for the 1/sqrt; the semantic intent
-// is the unit-length normalise, so std::sqrt is used here.
-void MovieClipRef::SetSizeScale(Vector2 lScale)
-{
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 434);
-    CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
-
-    CgsGraphics::Im2dTransform* lpTransform =
-        static_cast<CgsGraphics::Im2dTransform*>(mpTransform);
-
-    // Right = (mRightUp.x, mRightUp.y), Up = (mRightUp.z, mRightUp.w).
-    const f32 lfRightX = lpTransform->mRightUp.GetX().GetFloat();
-    const f32 lfRightY = lpTransform->mRightUp.GetY().GetFloat();
-    const f32 lfUpX    = lpTransform->mRightUp.GetZ().GetFloat();
-    const f32 lfUpY    = lpTransform->mRightUp.GetW().GetFloat();
-
-    // Reciprocal lengths (de-SIMD'd vrsqrtefp + Newton-Raphson refinement).
-    const f32 lfInvRightLen = 1.0f / std::sqrt(lfRightX * lfRightX + lfRightY * lfRightY);
-    const f32 lfInvUpLen    = 1.0f / std::sqrt(lfUpX * lfUpX + lfUpY * lfUpY);
-
-    // Unit basis directions, then scaled by the requested size.
-    lpTransform->mRightUp.SetX(lfRightX * lfInvRightLen * lScale.mV.x);   // Right.x
-    lpTransform->mRightUp.SetY(lfRightY * lfInvRightLen * lScale.mV.x);   // Right.y
-    lpTransform->mRightUp.SetZ(lfUpX * lfInvUpLen * lScale.mV.y);         // Up.x
-    lpTransform->mRightUp.SetW(lfUpY * lfInvUpLen * lScale.mV.y);         // Up.y
-}
-
-// ---- SetColour @ 0x8241E0D0 ----------------------------------------------
-// Set a flat colour: write the colour's RGB into the additive colour shift and
-// zero the colour scale's RGB; both alpha (w) lanes are preserved (the X360
-// vrlimi-inserts lanes 0..2 only, leaving lane 3 untouched).
-void MovieClipRef::SetColour(Vector4 lColour)
-{
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 304);
-    CGS_ASSERT_AT(mpTransform != 0, "mpTransform", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 305);
-
-    CgsGraphics::Im2dTransform* lpTransform =
-        static_cast<CgsGraphics::Im2dTransform*>(mpTransform);
-
-    // Zero the multiplicative scale's RGB (alpha preserved).
-    lpTransform->mColourScale.SetX(0.0f);
-    lpTransform->mColourScale.SetY(0.0f);
-    lpTransform->mColourScale.SetZ(0.0f);
-
-    // Write the flat colour into the additive shift's RGB (alpha preserved).
-    lpTransform->mColourShift.SetX(lColour.GetX().GetFloat());
-    lpTransform->mColourShift.SetY(lColour.GetY().GetFloat());
-    lpTransform->mColourShift.SetZ(lColour.GetZ().GetFloat());
-}
-
-// ---- SetColourScale @ 0x8240E588 -----------------------------------------
-// Set the multiplicative colour scale to the given value (all four RGBA lanes).
-void MovieClipRef::SetColourScale(Vector4 lColourScale)
-{
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 394);
-    CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
-
-    CgsGraphics::Im2dTransform* lpTransform =
-        static_cast<CgsGraphics::Im2dTransform*>(mpTransform);
-
-    lpTransform->mColourScale.Set(lColourScale.GetX().GetFloat(), lColourScale.GetY().GetFloat(), lColourScale.GetZ().GetFloat(), lColourScale.GetW().GetFloat());
-}
-
-}
-
-#undef CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H
-#undef CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H2

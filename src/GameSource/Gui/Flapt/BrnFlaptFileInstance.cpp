@@ -50,14 +50,9 @@ void FlaptFileInstance::Prepare(CgsMemory::LinearMalloc* lpFlaptAllocator)
 
 void FlaptFileInstance::Destruct()
 {
-    // The X360 tears an instance down only if it is live (lbz/beq guard
-    // @0x8246E2AC): deactivate, unbind the file, drop the allocator.
-    if (mbIsActive)
-    {
-        mbIsActive = false;
-        mpFile = CgsResource::NULLResourcePtr;   // ARTIST 0x8246E298
-        mpLinearAlloc = 0;
-    }
+    mbIsActive = false;
+    mpFile = CgsResource::NULLResourcePtr;   // ARTIST 0x8246E298
+    mpLinearAlloc = 0;
 }
 
 // ---- SetData @ 0x82471620 --------------------------------------------------
@@ -111,7 +106,7 @@ void FlaptFileInstance::Update(f32 lfTimeStep)
 // ---- Render @ 0x82472480 ---------------------------------------------------
 // Per-frame draw: same three guards, then draw the root clip tree through the
 // manager's renderer.
-void FlaptFileInstance::Render(FlaptRenderer* lpRenderer)
+void FlaptFileInstance::Render(FlaptRenderer* lpRenderer) const
 {
     CGS_ASSERT_AT(mbIsActive, "IsActive()", CGS_ARTIST_FILE, 162 /* ARTIST 0x824724BC */);
     CGS_ASSERT_AT(mpFile->muNumMovieClips > 0, "mpFile->muNumMovieClips > 0", CGS_ARTIST_FILE, 163 /* ARTIST 0x824724EC */);
@@ -134,38 +129,38 @@ MovieClipRef FlaptFileInstance::GetRootMovieClip() const
 }
 
 // ---- FindComponent @ 0x8246E958 -----------------------------------------
-// Resolve the component hash through FlaptFile's authored IndexPath table,
-// walking the already-constructed live clip tree from the root.
-MovieClipRef* FlaptFileInstance::FindComponent(u32 luHash, MovieClipRef* lpOutRef,
-                                                const char* lpcName) const
+// Resolve the component hash through FlaptFile's authored IndexPath table, walking the live clip tree from the root.
+void FlaptFileInstance::FindComponent(u32 luHashedName, MovieClipRef* lpOutRef, const char* lpcDEBUGName)
 {
-    CGS_ASSERT_AT(mbIsActive, "IsActive()", CGS_ARTIST_FILE, 182);
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 182);
     CGS_ASSERT_AT(mpFile->muNumMovieClips > 0, "mpFile->muNumMovieClips > 0", CGS_ARTIST_FILE, 183);
     CGS_ASSERT_AT(mpFile->muNumComponents > 0, "mpFile->muNumComponents > 0", CGS_ARTIST_FILE, 184);
     CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 185);
     CGS_ASSERT_AT(lpOutRef != 0, "lpOutRef", CGS_ARTIST_FILE, 186);
-    CGS_ASSERT_AT(mpFile->mpaComponentNames != 0, "lpName", CGS_ARTIST_FILE, 191);
+
+    u32 luComponent;
+    const HashedString* lpName = mpFile->mpaComponentNames;
+    CGS_ASSERT_AT(lpName != 0, "lpName", CGS_ARTIST_FILE, 191);
     CGS_ASSERT_AT(mpFile->mpaComponentPaths != 0, "mpFile->mpaComponentPaths", CGS_ARTIST_FILE, 192);
-
-    for (u32 luComponent = 0; luComponent < mpFile->muNumComponents; ++luComponent)
+    for (luComponent = 0; luComponent < mpFile->muNumComponents; ++luComponent, ++lpName)
     {
-        if (mpFile->mpaComponentNames[luComponent].muHash != luHash)
-            continue;
-
-        const IndexPath& lrPath = mpFile->mpaComponentPaths[luComponent];
-        CGS_ASSERT_AT(lrPath.muDepth > 0, "lpPath->muDepth > 0", CGS_ARTIST_FILE, 202);
-
-        MovieClipInstance* lpInstance = mpRootMovieClipInstance;
-        for (u32 luDepth = 0; luDepth + 1u < lrPath.muDepth; ++luDepth)
-            lpInstance = lpInstance->GetNthChild(lrPath.mauPath[luDepth]);
-
-        lpInstance->GetNthChild(lrPath.mauPath[lrPath.muDepth - 1u], lpOutRef);
-        return lpOutRef;
+        if (lpName->muHash == luHashedName)
+        {
+            const IndexPath* lpPath = &mpFile->mpaComponentPaths[luComponent];
+            CGS_ASSERT_AT(lpPath->muDepth > 0, "lpPath->muDepth > 0", CGS_ARTIST_FILE, 202);
+            MovieClipInstance* lpCurrentInst = mpRootMovieClipInstance;
+            u32 luDepth;
+            for (luDepth = 0; luDepth + 1 < lpPath->muDepth; ++luDepth)
+            {
+                lpCurrentInst = lpCurrentInst->GetNthChild(lpPath->mauPath[luDepth]);
+            }
+            lpCurrentInst->GetNthChild(lpPath->mauPath[luDepth], lpOutRef);
+            return;
+        }
     }
 
-    (void)lpcName; // only decorates ARTIST's streamed assertion text
-    CGS_FAIL_AT("Unable to find FLApt component", CGS_ARTIST_FILE, 214);
-    return lpOutRef;
+    CGS_FAIL_STREAM_AT("Unable to find FLApt component with hash " << luHashedName << ", name " << lpcDEBUGName,
+                       CGS_ARTIST_FILE, 214);
 }
 
 }

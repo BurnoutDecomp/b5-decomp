@@ -33,6 +33,8 @@ namespace math
 {
 namespace vpu
 {
+    inline Vector2 GetVector2_XAxis();
+    inline Vector2 GetVector2_YAxis();
     inline Vector4 GetVector4_Zero();
     __forceinline Matrix44 GetMatrix44_Identity();
 }

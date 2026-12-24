@@ -11,6 +11,7 @@
 // the geometry helpers remain in BrnGripCurveDebugGraph.cpp.
 
 #include "types.hpp"
+#include "rw/math/vpu/vector2_operation.h"
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Vector2 (16-byte, 4 named lanes)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"   // BrnPhysics::Vehicle::Wheel::TireGripCurve
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"
@@ -57,21 +58,13 @@ namespace Vehicle
         void PlotCurrentValue(CgsDev::Debug2DImmediateRender* lpDisplay, f32 lfSlipRatio,
                               CgsDev::RGBA lColour);
 
-        // Screen-space origin of the inset axes. X360 GetOrigin @0x825E8D00 returns
-        // {topLeft.x + 36, topLeft.y + height - 36}. (The console emits this purely in VMX -- splat /
-        // sub / add / rlimi-insert lanes; the recovered math is reproduced scalar over the
-        // named Vector2 lanes, since the rw vpu SIMD ops have no PC implementation.)
-        // Out-of-line in the .cpp so this ledger func (real X360 address) has a definition site.
-        rw::math::vpu::Vector2 GetOrigin() const;
+        // DWARF B5PhysicsHandlingDebugComponent.h:213 / :216: the box less the 36-unit label inset (ARTIST 0x825E8D64, 0x825E8E88).
+        f32 GetXAxisLength() const { return mAxisDimensions.X() - 36.0f; }
+        f32 GetYAxisLength() const { return mAxisDimensions.Y() - 36.0f; }
 
-        // Map a grip-curve sample (slip ratio along X, grip coefficient along Y) into screen
-        // space. X360 GetPointOnGraph @0x825E8DB8 normalises the inputs by the axis ranges
-        // (slip / mAxisRanges.x at +0x20, grip / mAxisRanges.y at +0x24), scales by the axis
-        // box dimensions minus the 36-unit label insets, and offsets from GetOrigin. The Y screen axis points down,
-        // so grip grows upward (negative screen-Y): the console negates the Y term with a
-        // vxor sign-mask. (Recovered scalar over the named Vector2 lanes; the rw vpu SIMD ops
-        // have no PC implementation.) Out-of-line in the .cpp (ledger func definition site).
-        rw::math::vpu::Vector2 GetPointOnGraph(f32 lfSlipRatio, f32 lfGripCoefficient) const;
+        // GetOrigin @0x825E8D00 and GetPointOnGraph @0x825E8DB8: header-inline, defined below the class.
+        rw::math::vpu::Vector2 GetOrigin() const;
+        rw::math::vpu::Vector2 GetPointOnGraph(f32 lfSlipRatio, f32 lfCoefficient) const;
 
         // @+0x00 (DWARF B5PhysicsHandlingDebugComponent.h:221): the grip curve this graph plots,
         // set by Prepare(). Read by GripCurveDebugWindow::GetCoefficientRange/GetSlipRatioRange.
@@ -89,5 +82,22 @@ namespace Vehicle
         rw::math::vpu::Vector2 mAxisDimensions;  // +0x30: .x = box width (px), .y = box height (px)
 
     };
+
+    // GetOrigin @0x825E8D00 (DWARF B5PhysicsHandlingDebugComponent.h:586): the 36-unit insets leave room for the labels.
+    inline rw::math::vpu::Vector2 GripCurveDebugGraph::GetOrigin() const
+    {
+        rw::math::vpu::Vector2 lOrigin = mAxisTopLeft;
+        lOrigin.X() += 36.0f;   // 0x82093AB4
+        lOrigin.Y() += GetYAxisLength();
+        return lOrigin;
+    }
+
+    // GetPointOnGraph @0x825E8DB8 (DWARF :642): the sample in axis units, y down, from the origin.
+    inline rw::math::vpu::Vector2 GripCurveDebugGraph::GetPointOnGraph(f32 lfSlipRatio, f32 lfCoefficient) const
+    {
+        rw::math::vpu::Vector2 lGraphPointLocal((lfSlipRatio / mAxisRanges.X()) * GetXAxisLength(),
+                                                -(lfCoefficient / mAxisRanges.Y()) * GetYAxisLength());
+        return GetOrigin() + lGraphPointLocal;
+    }
 }
 }

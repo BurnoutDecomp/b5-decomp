@@ -69,13 +69,13 @@ __forceinline s32 Min(s32 li0, s32 li1)
 // PreDispatchUpdate 0x8274E484 load line 86 with the relative header path). ARTIST subtracts the
 // zero-extended operands in 64 bits (`clrldi` / `addi -8`), takes the 64-bit arithmetic shift (`sradi 31`),
 // truncates both words (`slwi 0`) and masks.
-inline u32 Min(u32 lu0, u32 lu1)
+__forceinline u32 Min(u32 lu0, u32 lu1)
 {
     const s64 li64_0 = lu0;
     const s64 li64_1 = lu1;
     const s64 li64Diff = li64_0 - li64_1;
     const s64 li64Sign = li64Diff >> 31;
-    const u32 luResult = lu1 + (static_cast<u32>(li64Sign) & static_cast<u32>(li64Diff));
+    const u32 luResult = static_cast<u32>(li64_1) + (static_cast<u32>(li64Sign) & static_cast<u32>(li64Diff));
 
     CGS_ASSERT_AT(luResult == ((lu0 < lu1) ? lu0 : lu1),
                "luResult == rw::core::stdc::Min( lu0, lu1 )",

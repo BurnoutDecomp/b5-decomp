@@ -154,23 +154,22 @@ bool FlaptManager::Release()
 void FlaptManager::Destruct()
 {
     for (u32 luFile = 0; luFile < E_FLAPTFILES_COUNT; ++luFile)
-        maFlaptFileInstances[luFile].Destruct();
+    {
+        if (maFlaptFileInstances[luFile].IsActive())
+        {
+            maFlaptFileInstances[luFile].Destruct();
+        }
+    }
 }
 
 // ---- RegisterFlaptFile @ 0x82472188 ---------------------------------------
-// Bind a loaded FlaptFile resource handle to a flapt file slot: assert the slot
-// is not already live (the X360 streams the slot index into the message; the
-// StrStream-built text collapses to the plain string per project convention),
-// then hand the handle + the embedded renderer to the instance's SetData.
-void FlaptManager::RegisterFlaptFile(FlaptFiles leFile,
-                                     CgsResource::ResourceHandle lResourceHandle)
+// Bind a loaded FlaptFile resource handle to a flapt file slot that is not live yet.
+void FlaptManager::RegisterFlaptFile(FlaptFiles leFile, CgsResource::ResourceHandle lHandle)
 {
-    FlaptFileInstance* lpFileInst = &maFlaptFileInstances[leFile];
+    CGS_ASSERT_STREAM_AT(!maFlaptFileInstances[leFile].IsActive(),
+                         "Tried to register FLApt file " << leFile << " more than once", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 281);
 
-    CGS_ASSERT_AT(!lpFileInst->mbIsActive,
-               "Tried to register FLApt file  more than once", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 281);
-
-    lpFileInst->SetData(lResourceHandle, &mRenderer);
+    maFlaptFileInstances[leFile].SetData(lHandle, &mRenderer);
 }
 
 // ---- SetSoundTriggerHandler @ 0x8246D6D0 --------------------------------
@@ -233,11 +232,7 @@ void FlaptManager::Render()
     if (maFlaptFileInstances[0].mbIsActive)
         maFlaptFileInstances[0].Render(&mRenderer);
 
-    mRenderer.mpImRenderSet->mpIm2dRenderBuffer->EndRendering();
-
-    // Clear the renderer's per-frame bound-texture / blend-state cache (X360 a1+0x50/0x54).
-    mRenderer.mpCurrentTexture    = 0;
-    mRenderer.mpCurrentBlendState = 0;
+    mRenderer.EndRenderingFrame();
 
     CgsDev::PerfMonCpu::StopMonitor(BrnGui::GuiPerfmons::miFlaptRender);
 }

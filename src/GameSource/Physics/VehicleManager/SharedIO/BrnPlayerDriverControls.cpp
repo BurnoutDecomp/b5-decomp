@@ -65,56 +65,10 @@ namespace Vehicle
     // crasher, and neither snap nor crash.
     void BrnNetworkDriverControls::Clear()
     {
-        miVehicleID                = -1;
-        mfGas                      = 0.0f;
-        mfBrake                    = 0.0f;
-        mfHandBrake                = 0.0f;
-        mfSteering                 = 0.0f;
-        mfForwardSteering          = 0.0f;
-        mfSpin                     = 0.0f;
-        mfRequestedGas             = 0.0f;
-        mfAftertouchLevel          = 0.0f;
-        mfXSensor                  = 0.0f;
-        mfYSensor                  = 0.0f;
-        mfZSensor                  = 0.0f;
-        mfGSensor                  = 0.0f;
-        mfBoostMaxSpeedScale       = 1.0f;
-        miVehicleIDToMerge         = -1;
-        mbReset                    = false;
-        mbBoost                    = false;
-        mbIsInvulnerableToVehicles = false;
-        mbIsInvulnerableToWorld    = false;
-        mbForceDrift               = false;
-        mbBoostBounce              = false;
-        mbIsOnStartLine            = false;
-        mbIsSteeringWheel          = false;
-        mbHorn                     = false;
-
-        {
-            const Vector3 lAggregateValue(1.0f, 0.0f, 0.0f);
-            mTransform.xAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 1.0f, 0.0f);
-            mTransform.yAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 1.0f);
-            mTransform.zAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mTransform.wAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mLinearVelocity = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mAngularVelocity = lAggregateValue;
-        }
-
+        BrnPlayerDriverControls::Clear();
+        mTransform.SetIdentity();
+        mLinearVelocity.SetZero();
+        mAngularVelocity.SetZero();
         mfCatchupTime         = 0.0f;
         meCrasherRaceCarIndex = -1;
         mbSnap                = false;

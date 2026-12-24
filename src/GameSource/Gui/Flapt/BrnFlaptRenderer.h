@@ -25,10 +25,10 @@
 //   +0x0C  mpFonts           (Construct: *(this+12) = lpFonts)
 //   +0x10  mpCurrentTexture  (Construct: 0; RenderMesh v4[4]: current bound texture)
 //   +0x14  mpCurrentBlendState (Construct: 0; RenderMesh v4[5]: current blend state)
-//   +0x18  miShaderProgram   (Construct: -1; SetShader subject; RenderMesh v4[6])
-//   +0x1C  miSpecialTextureShaderProgram (RenderMesh v4[7]; SetSpecialTextureShaderProgram writes it)
+//   +0x18  miCurrentShader   (Construct: -1; SetShader subject; RenderMesh v4[6])
+//   +0x1C  miSpecialTextureShader (RenderMesh v4[7]; SetSpecialTextureShaderProgram writes it)
 //   +0x20  mxFlags           (Construct: 0; bit0 = "drawing mask"; RenderMesh tests it)
-//   +0x30  maTransformStack  (Construct: Push(this+48); Stack<Im2dTransform,33>, miLength at +0x870)
+//   +0x30  mTransformStack  (Construct: Push(this+48); Stack<Im2dTransform,33>, miLength at +0x870)
 //   +0x880 mMaskMeshCounts   (Construct: 0; Stack<u16,2>, miLength at +0x884; per-active-mask mesh tally)
 //
 // Grow this header additively as the sibling FlaptRenderer TUs (Construct /
@@ -42,6 +42,7 @@ namespace CgsGraphics
 }
 
 namespace CgsGui { struct ImRendererSet; }
+namespace renderengine { class BlendState; }
 
 namespace BrnFlapt
 {
@@ -64,7 +65,7 @@ namespace BrnFlapt
                        void* lpLanguageManager, const void* lpFonts);
 
         // SetShader @ 0x82470718 : if liProgramId differs from the cached
-        // miShaderProgram, push a SetProgram command onto the render buffer and
+        // miCurrentShader, push a SetProgram command onto the render buffer and
         // cache the new id. Returns the render buffer (the X360 returns r3, the
         // SetProgram result / the renderer pointer); modeled as void since no
         // caller consumes the value.
@@ -95,6 +96,7 @@ namespace BrnFlapt
         // by FlaptManager::Render before the movie draws). Declared here so the manager's
         // Render compiles; the body lands with this class's own TU.
         void StartRenderingFrame();
+        void EndRenderingFrame();   // DWARF h:108
 
         // StartDrawingMask / PopMask : open and close one stencil-mask region. The Flapt
         // render walk (MovieClipInstance::Render) brackets a mask render layer with these:
@@ -103,18 +105,36 @@ namespace BrnFlapt
         // the bit once the shape is drawn, then PopMask undoes the region and drops the
         // tally.
         void StartDrawingMask();
+        void StopDrawingMask();   // DWARF h:137
         void PopMask();
+
+        // DWARF h:125, body :222 / :223 (ARTIST expands it in MovieClipInstance::Render 0x82471C28).
+        __forceinline void PushTransform(const CgsGraphics::Im2dTransform& lTransform)
+        {
+            CgsGraphics::Im2dTransform lCurrentTransform = mTransformStack.Peek();
+            CgsGraphics::Im2dTransform* lpDestTransform = mTransformStack.Grow();
+            lTransform.Transform(lCurrentTransform, *lpDestTransform);
+        }
+
+        // DWARF h:129, body :239 (ARTIST 0x82471CD4..0x82471D20).
+        __forceinline void PopTransform()
+        {
+            CGS_ASSERT_AT(mTransformStack.GetLength() > 1, "mTransformStack.GetLength() > 1", "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptRenderer.h", 239);
+            mTransformStack.Pop();
+        }
+
+        bool IsRenderingMask() const { return (mxFlags & 1) != 0; }   // DWARF h:203
 
         FlaptRenderSet* mpImRenderSet;                // +0x00 (X360 asserted name "mpImRenderSet")
         void*           mpTextRenderer;               // +0x04 (CgsGraphics::TextRenderer*; opaque here)
         void*           mpLanguageManager;            // +0x08
-        void*           mpFonts;                      // +0x0C
-        void*           mpCurrentTexture;             // +0x10 (renderengine::Texture*; last bound texture)
-        void*           mpCurrentBlendState;          // +0x14 (const BlendState*; last bound blend state)
-        s32             miShaderProgram;              // +0x18  (Construct: -1)
-        s32             miSpecialTextureShaderProgram;// +0x1C
+        const void*           mpFonts;                      // +0x0C
+        const FlaptFile::GuiTexture*           mpCurrentTexture;             // +0x10 (last bound texture)
+        const renderengine::BlendState*           mpCurrentBlendState;          // +0x14 (last bound blend state)
+        s32             miCurrentShader;              // +0x18  (Construct: -1)
+        s32             miSpecialTextureShader;// +0x1C
         u8              mxFlags;                       // +0x20  (flags byte; bit0 = mask path)
-        CgsContainers::Stack<CgsGraphics::Im2dTransform, 33> maTransformStack; // +0x30 (miLength at +0x870)
+        CgsContainers::Stack<CgsGraphics::Im2dTransform, 33> mTransformStack; // +0x30 (miLength at +0x870)
         CgsContainers::Stack<u16, 2> mMaskMeshCounts; // +0x880 (miLength at +0x884; meshes drawn into each live mask)
     };
 }
