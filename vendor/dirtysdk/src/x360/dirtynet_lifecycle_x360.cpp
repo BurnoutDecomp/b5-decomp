@@ -66,6 +66,7 @@ static void SocketRecvComplete(SocketT* socket)
 // ARTIST82B2B750: retain the native asynchronous receive and error state.
 static s32 SocketRecvStart(SocketT* socket)
 {
+    s32 result = 0;
     if (socket->recvSize || socket->recvPending == 1 || socket->virtualSocket == 1) return 0;
     WSABUF buffer;
     // WSABUF::buf is a `char*` (winsockx.h) over the receive area at socket+0xb4 (ARTIST 0x82B2B790 addi r9,r31,0xb4, stored at 0x82B2B7B0).
@@ -84,14 +85,11 @@ static s32 SocketRecvStart(SocketT* socket)
     if (error)
     {
         socket->recvSize = error;
-        socket->recvError = WSAGetLastError();
-        if (socket->recvError == WSA_IO_PENDING) socket->recvPending = 1;
+        if ((socket->recvError = WSAGetLastError()) == WSA_IO_PENDING) socket->recvPending = 1;
         else NetPrintfCode("dirtynetwin: error %d trying to receive from socket %d\n", socket->recvError, socket->socket);
-        return 0;
     }
-    const s32 received = socket->recvSize;
-    if (received > 0) SocketRecvComplete(socket);
-    return received;
+    else if ((result = socket->recvSize) > 0) SocketRecvComplete(socket);
+    return result;
 }
 
 // ARTIST82B2B860: the event lock serializes wait snapshots with close.
@@ -273,7 +271,7 @@ extern "C" s32 SocketCreate(s32 priority)
     WSADATA data;
     memset(&data, 0, sizeof(data));
     WSAStartup(0x202, &data);
-    state->wsaVersion = (data.wVersion >> 8) | ((data.wVersion & 255) << 8);
+    state->wsaVersion = (static_cast<u32>(LOBYTE(data.wVersion)) << 8) | HIBYTE(data.wVersion);
     state->recvEvent = CreateEventA(0, FALSE, FALSE, 0);
     NetCritInit(&state->recvEventCrit, "recv-event-crit");
     state->recvRun = reinterpret_cast<HANDLE>(1);

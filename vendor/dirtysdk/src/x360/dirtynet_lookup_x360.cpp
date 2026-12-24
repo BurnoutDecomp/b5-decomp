@@ -14,9 +14,9 @@ char* ds_strnzcpy(char*, const char*, s32);
 
 // The XDK's public sockaddr (sa_family, then sa_data[14] as char): ARTIST reads and writes the port (sa_data[0..1]) and the
 // IPv4 address (sa_data[2..5]) as individual network-order bytes (SocketMapAddress 0x82B2B170..0x82B2B2C4).
-static u16 SocketReadPort(const sockaddr* value)
+static s32 SocketReadPort(const sockaddr* value)
 {
-    return static_cast<u16>((static_cast<u16>(static_cast<u8>(value->sa_data[0])) << 8) | static_cast<u8>(value->sa_data[1]));
+    return (static_cast<u8>(value->sa_data[0]) << 8) | static_cast<u8>(value->sa_data[1]);
 }
 static void SocketWriteAddr(sockaddr* value, u32 address)
 {
@@ -33,20 +33,25 @@ static void SocketWritePort(sockaddr* value, u32 port)
 // ARTIST82B2AF40: wildcard supported only at the start or end.
 static u32 SocketNameMatch(const char* name, const char* pattern)
 {
+    u32 match;
     const char* end = pattern + strlen(pattern) - 1;
     if (*pattern == '*')
     {
-        const char* tail = name + strlen(name);
-        while (--tail != name && end != pattern && *tail == *end) --end;
+        const char* tail;
+        for (tail = name + strlen(name) - 1; tail != name && end != pattern && *end == *tail; --end, --tail) {}
         if (*end == '*') { ++tail; ++end; }
-        return strcmp(tail, end) == 0;
+        match = strcmp(tail, end) == 0;
     }
-    if (*end == '*')
+    else if (*end == '*')
     {
-        while (*name && *pattern && *name == *pattern) { ++name; ++pattern; }
-        return *pattern == '*';
+        const char* source;
+        const char* wild;
+        for (source = name, wild = pattern; *source && *wild && *source == *wild; ++source, ++wild) {}
+        match = *wild == '*';
     }
-    return strcmp(name, pattern) == 0;
+    else
+        match = strcmp(name, pattern) == 0;
+    return match;
 }
 
 // ARTIST82B2B0A0: first matching nonempty name-map record.
@@ -70,19 +75,20 @@ static SocketNameMapX360* SocketFindName(SocketStateX360* state, const char* nam
 // ARTIST82B2B150: name remapping precedes the native address/port map.
 const sockaddr* SocketMapAddress(sockaddr* output, const sockaddr* input)
 {
+    SocketStateX360* state = _Socket_pState;
+    SocketAddrMapX360* map = state->addressMap; // ARTIST 0x82B2B1AC, before the first call
     u32 address = (static_cast<u32>(static_cast<u8>(input->sa_data[2])) << 24) | (static_cast<u32>(static_cast<u8>(input->sa_data[3])) << 16) |
                   (static_cast<u32>(static_cast<u8>(input->sa_data[4])) << 8) | static_cast<u8>(input->sa_data[5]);
     const u32 port = (static_cast<u32>(static_cast<u8>(input->sa_data[0])) << 8) | static_cast<u8>(input->sa_data[1]);
     char text[16];
     SockaddrInGetAddrText(input, text, sizeof(text));
-    SocketStateX360* state = _Socket_pState;
     SocketNameMapX360* named = SocketFindName(state, text);
     if (named)
     {
         if (named->remapAddress) address = named->remapAddress;
         else NetPrintfCode("dirtynetwin: warning -- could not map address %s using name map, as remap address is not yet specified\n", text);
     }
-    for (SocketAddrMapX360* map = state->addressMap; map->remap; ++map)
+    for (; map->remap; ++map)
     {
         if (map->address == (map->mask & address) && (!map->port || !port || map->port == port))
         {
@@ -90,9 +96,10 @@ const sockaddr* SocketMapAddress(sockaddr* output, const sockaddr* input)
             NetPrintfCode("dirtynetwin: addr remap %s:%d", SocketInAddrGetText(address), port);
             NetPrintfCode(" to %s:%d\n", SocketInAddrGetText(map->remap), newPort);
             memcpy(output, input, 16);
+            input = output;
             SocketWritePort(output, newPort);
             SocketWriteAddr(output, map->remap);
-            return output;
+            break;
         }
     }
     return input;
@@ -244,6 +251,7 @@ s32 _XlatError(s32 iErr)
 extern "C" s32 SocketControl(SocketT* pSocket, s32 iOption, s32 iData, void* pData2, void* pData3)
 {
     SocketStateX360* pState = _Socket_pState;
+    s32 iResult;
 
     if (iOption == 0x6c616472) // ladr
     {
@@ -261,7 +269,8 @@ extern "C" s32 SocketControl(SocketT* pSocket, s32 iOption, s32 iData, void* pDa
         if (pSocket && pSocket->type == 1)
         {
             // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `iData` argument by address (ARTIST 0x82B2C6E8).
-            return _XlatError(setsockopt(pSocket->socket, 6, 1, reinterpret_cast<const char*>(&iData), 4));
+            iResult = setsockopt(pSocket->socket, 6, 1, reinterpret_cast<const char*>(&iData), 4);
+            return _XlatError(iResult);
         }
         return -1;
     }
@@ -271,10 +280,10 @@ extern "C" s32 SocketControl(SocketT* pSocket, s32 iOption, s32 iData, void* pDa
         fd_set ReadSet, ErrorSet;
         s32 iCount;
 
-        Timeout.tv_sec = iData / 1000;
-        Timeout.tv_usec = iData % 1000;
         FD_ZERO(&ReadSet);
         FD_ZERO(&ErrorSet);
+        Timeout.tv_sec = iData / 1000;
+        Timeout.tv_usec = iData % 1000;
         if (pData2)
         {
             SocketT** ppSocket = static_cast<SocketT**>(pData2);
@@ -325,7 +334,8 @@ extern "C" s32 SocketControl(SocketT* pSocket, s32 iOption, s32 iData, void* pDa
     if (iOption == 0x72616472) // radr
     {
         // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `iData` argument by address (ARTIST 0x82B2C6E8).
-        return _XlatError(setsockopt(pSocket->socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&iData), 4));
+        iResult = setsockopt(pSocket->socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&iData), 4);
+        return _XlatError(iResult);
     }
     if (iOption == 0x73646362) // sdcb
     {

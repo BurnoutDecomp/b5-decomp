@@ -1,23 +1,29 @@
 #include "types.hpp"
 
 // ARTIST 0x82B302C8. Emits one UCS-2 code point without a terminator.
-extern "C" s32 Utf8EncodeFromUCS2CodePt(char* pOut, u16 uCodePoint)
+// DWARF lobbyutf8.c:166 (iCodeSize :167). The lead and trail marks are char constants, sign-extended in ARTIST (0x82B302F0, 0x82B3030C, 0x82B30330).
+extern "C" s32 Utf8EncodeFromUCS2CodePt(char* pOutPtr, u16 uCodePt)
 {
-    if (uCodePoint < 0x80)
+    s32 iCodeSize;
+    if (uCodePt < 0x80)
     {
-        pOut[0] = static_cast<char>(uCodePoint);
-        return 1;
+        pOutPtr[0] = (char)uCodePt;
+        iCodeSize = 1;
     }
-    if (uCodePoint < 0x800)
+    else if (uCodePt < 0x800)
     {
-        pOut[1] = static_cast<char>(0x80 | (uCodePoint & 0x3f));
-        pOut[0] = static_cast<char>(0xc0 | (uCodePoint >> 6));
-        return 2;
+        pOutPtr[0] = '\xC0' | (uCodePt >> 6);
+        pOutPtr[1] = '\x80' | (uCodePt & 0x3f);
+        iCodeSize = 2;
     }
-    pOut[2] = static_cast<char>(0x80 | (uCodePoint & 0x3f));
-    pOut[1] = static_cast<char>(0x80 | ((uCodePoint >> 6) & 0x3f));
-    pOut[0] = static_cast<char>(0xe0 | (uCodePoint >> 12));
-    return 3;
+    else
+    {
+        pOutPtr[0] = '\xE0' | (uCodePt >> 12);
+        pOutPtr[1] = '\x80' | ((uCodePt >> 6) & 0x3f);
+        pOutPtr[2] = '\x80' | (uCodePt & 0x3f);
+        iCodeSize = 3;
+    }
+    return iCodeSize;
 }
 
 // ARTIST 0x82B30340. The return count includes the terminating byte.

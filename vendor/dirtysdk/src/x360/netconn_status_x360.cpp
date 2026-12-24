@@ -9,8 +9,6 @@ extern "C" u32 SocketGetLocalAddr(void);
 extern "C" u32 SocketNtohl(u32 uAddress);
 extern "C" s32 SocketInfo(void* pSocket, s32 iInfo, s32 iData, void* pBuffer, s32 iBufSize);
 
-namespace
-{
 struct LocalePair { u16 uId; u16 uText; };
 static const LocalePair kLanguage[] =
 {
@@ -139,36 +137,9 @@ static const LocalePair kCountry[] =
     { 0, 0x0000 },
 };
 
-u32 NetConnX360Locale(const GET_USER_INFO_RESPONSE* pInfo)
-{
-    u16 uLanguage = 0x7a7a;
-    u16 uCountry = 0x5a5a;
-    u32 i;
-    for (i = 0; i < sizeof(kLanguage) / sizeof(kLanguage[0]); ++i)
-    {
-        if (kLanguage[i].uId == pInfo->wLanguageId)
-        {
-            uLanguage = kLanguage[i].uText;
-            break;
-        }
-    }
-    for (i = 0; i < sizeof(kCountry) / sizeof(kCountry[0]); ++i)
-    {
-        if (kCountry[i].uId == pInfo->bCountryId)
-        {
-            uCountry = kCountry[i].uText;
-            break;
-        }
-    }
-    u32 a = uLanguage >> 8, b = uLanguage & 0xff;
-    u32 c = uCountry >> 8, d = uCountry & 0xff;
-    if ((a >= 'A') && (a <= 'Z')) a |= 0x20;
-    if ((b >= 'A') && (b <= 'Z')) b |= 0x20;
-    if ((c >= 'a') && (c <= 'z')) c &= ~0x20;
-    if ((d >= 'a') && (d <= 'z')) d &= ~0x20;
-    return (a << 24) | (b << 16) | (c << 8) | d;
-}
-}
+// ARTIST 0x82B135E4..0x82B136F8: the two codes as text, language in lower case and country in upper case.
+#define NETCONN_CHARTOLOWER(_uChar) ((((u8)(_uChar) >= 'A') && ((u8)(_uChar) <= 'Z')) ? ((u8)(_uChar) | 0x20) : (_uChar))
+#define NETCONN_CHARTOUPPER(_uChar) ((((u8)(_uChar) >= 'a') && ((u8)(_uChar) <= 'z')) ? ((u8)(_uChar) & ~0x20) : (_uChar))
 
 extern "C" s32 NetConnStatus(s32 iKind, s32 iData, void* pBuffer, s32 iBufSize)
 {
@@ -183,126 +154,223 @@ extern "C" s32 NetConnStatus(s32 iKind, s32 iData, void* pBuffer, s32 iBufSize)
     {
         NetConnX360Idle(pState, NetTick());
     }
-    switch (iKind)
+    if (iKind == 0x61646472) return SocketGetLocalAddr(); // addr
+    if (iKind == 0x62626e64) return 1; // bbnd
+    if (iKind == 0x62707364) return pState->iDownstream; // bpsd
+    if (iKind == 0x62707375) return pState->iUpstream; // bpsu
+    if ((iKind == 0x636f6e6e) || (iKind == 0x73746172)) return pState->iConnectionStatus; // conn, star
+    if (iKind == 0x66726e64) // frnd, ARTIST 0x82B13364..0x82B1339C
     {
-    case 0x61646472: return SocketGetLocalAddr();
-    case 0x62626e64: return 1;
-    case 0x62707364: return pState->iDownstream;
-    case 0x62707375: return pState->iUpstream;
-    case 0x636f6e6e:
-    case 0x73746172: return pState->iConnectionStatus;
-    case 0x66726e64: return NetConnX360FriendsStatus(pState, iData, pBuffer, iBufSize);
-    case 0x66726e76: return pState->iFriendVersion;
-    case 0x67617465: return pState->bGatewayConnected;
+        if ((static_cast<u32>(iData) <= 3) && (iBufSize >= pState->aFriendCount[iData] * static_cast<s32>(sizeof(pState->aFriends[0][0]))))
+        {
+            memcpy(pBuffer, pState->aFriends[iData], pState->aFriendCount[iData] * sizeof(pState->aFriends[0][0]));
+            return pState->aFriendCount[iData];
+        }
+        return -1;
     }
+    if (iKind == 0x66726e76) return pState->iFriendVersion; // frnv
+    if (iKind == 0x67617465) return pState->bGatewayConnected; // gate
 
-    const u32 aLegacy[] = { 0x67746167, 0x696e7674, 0x6c6f636c, 0x73657276, 0x786e666f, 0x78756964 };
-    for (u32 i = 0; i < sizeof(aLegacy) / sizeof(aLegacy[0]); ++i)
+    // ARTIST 0x82B133D8..0x82B1348C: the list ends at its zero entry (0x82B13430).
+    const u32 aLegacy[] = { 0x67746167, 0x696e7674, 0x6c6f636c, 0x73657276, 0x786e666f, 0x78756964, 0 };
+    u32 uKind = static_cast<u32>(iKind);
+    for (u32 i = 0; aLegacy[i] != 0; ++i)
     {
-        u32 uKind = static_cast<u32>(iKind);
         if ((uKind > aLegacy[i]) && (uKind <= aLegacy[i] + 4))
         {
             NetPrintfCode("netconnxenon: warning ---------------------------------------------\n");
             NetPrintfCode("netconnxenon: warning -- old-style selector+index usage detected!\n");
             NetPrintfCode("netconnxenon: warning -- this usage has been deprecated and will be\n");
             NetPrintfCode("netconnxenon: warning -- removed in a future SDK revision.\n");
-            iData = uKind - aLegacy[i];
+            iData = iKind - aLegacy[i];
             iKind = aLegacy[i];
         }
     }
-    switch (iKind)
+    if (iKind == 0x67746167) // gtag
     {
-    case 0x67746167: // gtag
-        if ((pBuffer != 0) && (static_cast<u32>(iBufSize) >= 16))
+        if ((pBuffer != 0) && (static_cast<u32>(iBufSize) >= sizeof(pState->aUsers[iData].strName)))
         {
-            memcpy(pBuffer, pState->aUsers[iData].strName, 16);
+            memcpy(pBuffer, pState->aUsers[iData].strName, sizeof(pState->aUsers[iData].strName));
             return 1;
         }
         return 0;
-    case 0x686f7374: // host
-        return (pState->bOnline && pState->bSecure) ? SocketNtohl(pState->aServices[0].serviceIP.s_addr) : 0;
-    case 0x696e7674: // invt
-        if (pState->iInviteCount == 0) return 0;
+    }
+    if (iKind == 0x686f7374) // host
+    {
+        if (pState->bOnline && pState->bSecure)
         {
-            union { XINVITE_INFO info; u8 bytes[224]; } invite;
-            if (XInviteGetAcceptedInfo(iData, &invite.info) != 0) return -1;
-            if (pBuffer != 0) memcpy(pBuffer, invite.bytes, iBufSize);
-            --pState->iInviteCount;
-            return 1;
+            return SocketNtohl(pState->aServices[0].serviceIP.s_addr);
         }
-    case 0x69736672: // isfr: the original reads pBuffer before validating iData
+        return 0;
+    }
+    if (iKind == 0x696e7674) // invt
+    {
+        if (pState->iInviteCount != 0)
         {
-            XUID xuid = *static_cast<XUID*>(pBuffer);
-            if (static_cast<u32>(iData) <= 3)
+            XINVITE_INFO InviteInfo;
+            if ((s32)XInviteGetAcceptedInfo(iData, &InviteInfo) == 0)
             {
-                for (u32 i = 0; i < static_cast<u32>(pState->aFriendCount[iData]); ++i)
+                if (pBuffer != 0)
                 {
-                    XONLINE_FRIEND* pFriend = &pState->aFriends[iData][i];
-                    if ((pFriend->xuid == xuid) && ((pFriend->dwFriendState & 0xc0000000u) == 0)) return 1;
+                    memcpy(pBuffer, &InviteInfo, iBufSize);
+                }
+                --pState->iInviteCount;
+                return 1;
+            }
+            return -1;
+        }
+        return 0;
+    }
+    if (iKind == 0x69736672) // isfr: the original reads pBuffer before validating iData
+    {
+        XUID xuid = *static_cast<XUID*>(pBuffer);
+        if (static_cast<u32>(iData) <= 3)
+        {
+            for (u32 i = 0; i < static_cast<u32>(pState->aFriendCount[iData]); ++i)
+            {
+                if ((pState->aFriends[iData][i].xuid == xuid) && ((pState->aFriends[iData][i].dwFriendState & 0xc0000000u) == 0))
+                {
+                    return 1;
                 }
             }
-            return 0;
         }
-    case 0x6c6f636c: // locl
+        return 0;
+    }
+    if (iKind == 0x6c6f636c) // locl
+    {
+        const NetConnX360User* pUser = &pState->aUsers[iData];
+        if ((pUser->pInfo != 0) && (pUser->iInfoState == 3))
         {
-            NetConnX360User* pUser = &pState->aUsers[iData];
-            return ((pUser->pInfo != 0) && (pUser->iInfoState == 3)) ? NetConnX360Locale(pUser->pInfo) : 0x7a7a5a5a;
+            u16 uLanguage = 0x7a7a;
+            u16 uCountry = 0x5a5a;
+            u32 i;
+            for (i = 0; i < sizeof(kLanguage) / sizeof(kLanguage[0]); ++i)
+            {
+                if (kLanguage[i].uId == pUser->pInfo->wLanguageId)
+                {
+                    uLanguage = kLanguage[i].uText;
+                    break;
+                }
+            }
+            for (i = 0; i < sizeof(kCountry) / sizeof(kCountry[0]); ++i)
+            {
+                if (kCountry[i].uId == pUser->pInfo->bCountryId)
+                {
+                    uCountry = kCountry[i].uText;
+                    break;
+                }
+            }
+            return ((u16)((NETCONN_CHARTOLOWER((uLanguage >> 8) & 0xff) << 8) + NETCONN_CHARTOLOWER(uLanguage & 0xff)) << 16) +
+                    (u16)((NETCONN_CHARTOUPPER((uCountry >> 8) & 0xff) << 8) + NETCONN_CHARTOUPPER(uCountry & 0xff));
         }
-    case 0x6d616378: // macx
-        if ((pState->bAddressReady == 1) && (pBuffer != 0) && (static_cast<u32>(iBufSize) >= 6))
+        return 0x7a7a5a5a;
+    }
+    if (iKind == 0x6d616378) // macx
+    {
+        if ((pState->bAddressReady == 1) && (pBuffer != 0) && (static_cast<u32>(iBufSize) >= sizeof(pState->LocalAddress.abEnet)))
         {
-            memcpy(pBuffer, pState->LocalAddress.abEnet, 6);
+            memcpy(pBuffer, pState->LocalAddress.abEnet, sizeof(pState->LocalAddress.abEnet));
             return 1;
         }
         return 0;
-    case 0x6d727474: return pState->iRtt;
-    case 0x6f6e6c6e: return ((pState->bOnline == 1) && (pState->iConnectionState == 0)) ? 1 : 0;
-    case 0x706c7567: return XNetGetEthernetLinkStatus() & 1;
-    case 0x73616472: // sadr
+    }
+    if (iKind == 0x6d727474) return pState->iRtt; // mrtt
+    if (iKind == 0x6f6e6c6e) // onln
+    {
+        return ((pState->bOnline == 1) && (pState->iConnectionState == 0)) ? 1 : 0;
+    }
+    if (iKind == 0x706c7567) return XNetGetEthernetLinkStatus() & 1; // plug
+    if (iKind == 0x73616472) // sadr
+    {
         for (s32 i = 0; i < 4; ++i)
         {
-            if (pState->aServices[i].serviceIP.s_addr == static_cast<u32>(iData)) return pState->aServices[i].dwServiceID;
+            if (pState->aServices[i].serviceIP.s_addr == static_cast<u32>(iData))
+            {
+                return pState->aServices[i].dwServiceID;
+            }
         }
         return 0;
-    case 0x73656375: return pState->bSecure;
-    case 0x73657276: // serv
-        if (static_cast<u32>(iData) > 3)
+    }
+    if (iKind == 0x73656375) return pState->bSecure; // secu
+    if (iKind == 0x73657276) // serv
+    {
+        if (static_cast<u32>(iData) <= 3)
         {
-            return (XOnlineGetServiceInfo(iData, static_cast<XONLINE_SERVICE_INFO*>(pBuffer)) == 0) ? iData : -1;
+            if ((pState->bOnline == 0) || (pState->bSecure == 0))
+            {
+                return -1;
+            }
+            if (pBuffer != 0)
+            {
+                memcpy(pBuffer, &pState->aServices[iData], iBufSize);
+            }
+            return pState->aServices[iData].dwServiceID;
         }
-        if ((pState->bOnline == 0) || (pState->bSecure == 0)) return -1;
-        if (pBuffer != 0) memcpy(pBuffer, &pState->aServices[iData], iBufSize);
-        return pState->aServices[iData].dwServiceID;
-    case 0x736c6e6b: return pState->bSyslink;
-    case 0x74737276:
-    case 0x786c7370: return 0x45410805;
-    case 0x74797065:
-        return (pState->bAddressReady == 1) ? ((pState->uAddressStatus & 0x10) ? 20 : 4) : -1;
-    case 0x78616464: // xadd
-        if ((pBuffer == 0) || (static_cast<u32>(iBufSize) < 0x24)) return -1;
-        memcpy(pBuffer, &pState->LocalAddress, 0x24);
-        return 0;
-    case 0x786e666f: // xnfo
+        if (XOnlineGetServiceInfo(iData, static_cast<XONLINE_SERVICE_INFO*>(pBuffer)) == 0)
         {
-            NetConnX360User* pUser = &pState->aUsers[iData];
-            if ((pBuffer == 0) || (pUser->pInfo == 0) || (pUser->iInfoState != 3) || (iBufSize != 4)) return -1;
-            memcpy(pBuffer, &pUser->pInfo, 4);
+            return iData;
+        }
+        return -1;
+    }
+    if (iKind == 0x736c6e6b) return pState->bSyslink; // slnk
+    if ((iKind == 0x74737276) || (iKind == 0x786c7370)) return 0x45410805; // tsrv, xlsp
+    if (iKind == 0x74797065) // type
+    {
+        if (pState->bAddressReady == 1)
+        {
+            if ((pState->uAddressStatus & 0x10) == 0)
+            {
+                return 4;
+            }
+            return 20;
+        }
+        return -1;
+    }
+    if (iKind == 0x78616464) // xadd
+    {
+        if ((pBuffer != 0) && (static_cast<u32>(iBufSize) >= sizeof(pState->LocalAddress)))
+        {
+            memcpy(pBuffer, &pState->LocalAddress, sizeof(pState->LocalAddress));
             return 0;
         }
-    case 0x786b6579: // xkey
-        if (pState->bSyslink != 1) break;
-        if ((pBuffer == 0) || (static_cast<u32>(iBufSize) < 16)) return -1;
-        memcpy(pBuffer, &pState->LocalKey, 16);
-        return 0;
-    case 0x786b6964: // xkid
-        if (pState->bSyslink != 1) break;
-        if ((pBuffer == 0) || (static_cast<u32>(iBufSize) < 8)) return -1;
-        memcpy(pBuffer, &pState->LocalKeyId, 8);
-        return 0;
-    case 0x78756964: // xuid
-        if ((pBuffer == 0) || (static_cast<u32>(iBufSize) < 8)) return -1;
-        memcpy(pBuffer, &pState->aUsers[iData].xuid, 8);
-        return 0;
+        return -1;
+    }
+    if (iKind == 0x786e666f) // xnfo
+    {
+        const NetConnX360User* pUser = &pState->aUsers[iData];
+        if ((pBuffer != 0) && (pUser->pInfo != 0) && (pUser->iInfoState == 3) && (iBufSize == sizeof(pUser->pInfo)))
+        {
+            memcpy(pBuffer, &pState->aUsers[iData].pInfo, sizeof(pState->aUsers[iData].pInfo));
+            return 0;
+        }
+        return -1;
+    }
+    if ((iKind == 0x786b6579) && (pState->bSyslink == 1)) // xkey
+    {
+        if ((pBuffer != 0) && (static_cast<u32>(iBufSize) >= sizeof(pState->LocalKey)))
+        {
+            memcpy(pBuffer, &pState->LocalKey, sizeof(pState->LocalKey));
+            return 0;
+        }
+        return -1;
+    }
+    if ((iKind == 0x786b6964) && (pState->bSyslink == 1)) // xkid
+    {
+        if ((pBuffer != 0) && (static_cast<u32>(iBufSize) >= sizeof(pState->LocalKeyId)))
+        {
+            memcpy(pBuffer, &pState->LocalKeyId, sizeof(pState->LocalKeyId));
+            return 0;
+        }
+        return -1;
+    }
+    if (iKind == 0x78756964) // xuid
+    {
+        if ((pBuffer != 0) && (static_cast<u32>(iBufSize) >= sizeof(pState->aUsers[iData].xuid)))
+        {
+            memcpy(pBuffer, &pState->aUsers[iData].xuid, sizeof(pState->aUsers[iData].xuid));
+            return 0;
+        }
+        return -1;
     }
     return SocketInfo(0, iKind, iData, pBuffer, iBufSize);
 }

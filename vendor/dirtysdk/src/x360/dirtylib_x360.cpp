@@ -11,14 +11,20 @@ extern "C"
 s32 (*_NetLib_pPrintf)(const char* pFormat, ...) = NetPrintfCode;
 }
 
-namespace {
-NetCritT gGlobalCrit;
-NetCritT gIdleCrit;
-volatile LONG gThreadActive = -1;
-HANDLE volatile gThreadRun;
-LARGE_INTEGER gCounterTicksPerMs;
-u32 (*gTickProc)();
+// File statics on one anchor in ARTIST (0x8324EAD0..0x8324EB2C), as the PS3 platform file's _NetLib_GlobalCrit, _NetLib_IdleCrit,
+// g_idlelife and g_idlethread (DWARF dirtylibps3.c:51..59); the tick source is X360 only.
+static NetCritT _NetLib_GlobalCrit;
+static LARGE_INTEGER gCounterTicksPerMs;
+static NetCritT _NetLib_IdleCrit;
+static HANDLE g_idlethread;
+static u32 (*gTickProc)();
+// DecFIGS dirtylib.c:24 declares `extern NetCritT * _NetLib_pIdleCrit`; ARTIST's NetIdleDone / NetIdleCall
+// load it from .data (0x82F7F8B8 holds the address of the crit object at 0x8324EB00) on every use.
+extern "C" NetCritT* _NetLib_pIdleCrit = &_NetLib_IdleCrit;
+static volatile LONG g_idlelife = -1;  // 0x82F7F8BC
+static u32 gCounterEnabled = 1;        // 0x82F7F8C0, tested by NetLibCreate before the performance counter is used
 
+namespace {
 u32 CounterTick()
 {
     LARGE_INTEGER counter;
@@ -62,7 +68,7 @@ extern "C" s32 NetPrintfCode(const char* pFormat, ...)
 
 extern "C" void NetCritInit(NetCritT* crit, const char*)
 {
-    if (!crit) crit = &gGlobalCrit;
+    if (!crit) crit = &_NetLib_GlobalCrit;
     crit->owner = 0;
     crit->count = 0;
     crit->lock = 0;
@@ -73,14 +79,15 @@ extern "C" void NetCritInit(NetCritT* crit, const char*)
 // ARTIST82B29A90: the native kill operation only releases the spin flag.
 extern "C" void NetCritKill(NetCritT* crit)
 {
-    NetCritT* pCrit = (crit != NULL) ? crit : &gGlobalCrit;
+    NetCritT* pCrit = (crit != NULL) ? crit : &_NetLib_GlobalCrit;
     pCrit->lock = 0;
 }
 
 extern "C" s32 NetCritTry(NetCritT* crit)
 {
-    NetCritT* pCrit = (crit != 0) ? crit : &gGlobalCrit;   // ARTIST 0x82B29AC0 tests the argument
-    if (pCrit->owner != GetCurrentThreadId())
+    NetCritT* pCrit = (crit != 0) ? crit : &_NetLib_GlobalCrit;   // ARTIST 0x82B29AC0 tests the argument
+    DWORD iThreadId = GetCurrentThreadId(); // DWARF dirtylibps3.c:380
+    if (pCrit->owner != iThreadId)
     {
         if (InterlockedExchange(&pCrit->lock, 1) != 0) return 0;
         EnterCriticalSection(&pCrit->section);
@@ -92,7 +99,7 @@ extern "C" s32 NetCritTry(NetCritT* crit)
 
 extern "C" void NetCritEnter(NetCritT* crit)
 {
-    NetCritT* actual = crit ? crit : &gGlobalCrit;
+    NetCritT* actual = crit ? crit : &_NetLib_GlobalCrit;
     if (!NetCritTry(crit))
     {
         // No DWARF covers the Xenon platform file. ARTIST keeps the exchange result in a register that both the
@@ -117,7 +124,7 @@ extern "C" void NetCritEnter(NetCritT* crit)
 
 extern "C" void NetCritLeave(NetCritT* crit)
 {
-    if (!crit) crit = &gGlobalCrit;
+    if (!crit) crit = &_NetLib_GlobalCrit;
     // ARTIST 0x82B29C24 tests the nested count first.
     if (crit->count > 1)
     {
@@ -132,20 +139,16 @@ extern "C" void NetCritLeave(NetCritT* crit)
     }
 }
 
-// DecFIGS dirtylib.c:24 declares `extern NetCritT * _NetLib_pIdleCrit`; ARTIST's NetIdleDone / NetIdleCall
-// load it from .data (0x82F7F8B8 holds the address of the crit object at 0x8324EB00) on every use.
-extern "C" NetCritT* _NetLib_pIdleCrit = &gIdleCrit;
-
 namespace {
 DWORD WINAPI IdleThread(void*)
 {
-    gThreadActive = 1;
-    while (gThreadRun)
+    g_idlelife = 1;
+    while (g_idlethread)
     {
         NetIdleCall();
         Sleep(50);
     }
-    gThreadActive = 0;
+    g_idlelife = 0;
     return 0;
 }
 }
@@ -155,24 +158,18 @@ extern "C" u32 NetTick(void) { return gTickProc(); }
 extern "C" void NetLibCreate(s32 priority)
 {
     NetIdleReset();
-    gGlobalCrit.owner = 0;
-    gGlobalCrit.count = 0;
-    gThreadActive = -1;
-    gGlobalCrit.lock = 0;
-    InitializeCriticalSection(&gGlobalCrit.section);
-    gIdleCrit.owner = 0;
-    gIdleCrit.count = 0;
-    gIdleCrit.lock = 0;
-    InitializeCriticalSection(&gIdleCrit.section);
-    gThreadRun = reinterpret_cast<HANDLE>(1);
+    g_idlelife = -1;
+    NetCritInit(&_NetLib_GlobalCrit, "lib-global"); // 0x82F7F8C4
+    NetCritInit(&_NetLib_IdleCrit, "lib-idle"); // 0x82F7F8D0
+    g_idlethread = reinterpret_cast<HANDLE>(1);
     DWORD threadId;
-    gThreadRun = CreateThread(0, 0, IdleThread, 0, 0, &threadId);
-    if (gThreadRun)
+    g_idlethread = CreateThread(0, 0, IdleThread, 0, 0, &threadId);
+    if (g_idlethread)
     {
-        SetThreadPriority(gThreadRun, priority);
-        CloseHandle(gThreadRun);
+        SetThreadPriority(g_idlethread, priority);
+        CloseHandle(g_idlethread);
     }
-    if (QueryPerformanceFrequency(&gCounterTicksPerMs))
+    if (gCounterEnabled && QueryPerformanceFrequency(&gCounterTicksPerMs))
     {
         gTickProc = CounterTick;
         gCounterTicksPerMs.QuadPart /= 1000;
@@ -182,8 +179,8 @@ extern "C" void NetLibCreate(s32 priority)
 
 extern "C" void NetLibDestroy(void)
 {
-    gThreadRun = 0;
-    while (gThreadActive > 0) Sleep(1);
-    gGlobalCrit.lock = 0;
-    gIdleCrit.lock = 0;
+    g_idlethread = 0;
+    while (g_idlelife > 0) Sleep(1);
+    NetCritKill(&_NetLib_GlobalCrit);
+    NetCritKill(&_NetLib_IdleCrit);
 }

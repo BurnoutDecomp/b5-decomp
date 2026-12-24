@@ -19,7 +19,7 @@ static const char _NetConn_HexEncode[16] = { '0', '1', '2', '3', '4', '5', '6', 
                                              '8', '9', 'a', 'b', 'c', 'd', 'e', 'f' };
 
 // netconn.c:55
-static u32 _NetConn_uNextIdleTick;
+static u32 _NetConn_uNextIdleTick = 0;
 
 // netconn.c:77 (ARTIST has no out-of-line copy: NetConnIdle expands the loop, 0x82B1E13C)
 static void _NetConnIdleProcs(u32 uCurTick)
@@ -36,7 +36,7 @@ static void _NetConnIdleProcs(u32 uCurTick)
 const char* NetConnMAC(void)
 {
     static union { u8 uMac[16]; } Stack;
-    static char strMAC[16];
+    static char strMAC[16] = ""; // PS3: strMAC is initialised data, Stack is not
     if (strMAC[0] == 0 && NetConnStatus(0x6d616378, 0, &Stack, 16) > 0)
     {
         strMAC[0] = '$';

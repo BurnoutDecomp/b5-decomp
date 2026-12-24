@@ -4,46 +4,49 @@
 #include "cryptmd5.h"
 static s32 _Cheat_uMinRange = 0x00100000;
 static s32 _Cheat_uMaxRange = 0x02000000;
-static const char* _CheatParseHex(const char* p, s32* pValue)
+// DWARF lobbycheat.c:67 (cDigit :68, uValue :69).
+static const char* _CheatParseHex(const char* pStrRange, s32* puValue)
 {
-    u32 value = 0;
-    char c;
-    while ((c = *p) != 0 && ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
+    char cDigit;
+    s32 uValue = 0;
+    while ((((cDigit = *pStrRange) >= '0') && (cDigit <= '9')) || ((cDigit >= 'a') && (cDigit <= 'f')) || ((cDigit >= 'A') && (cDigit <= 'F')))
     {
-        if (c > '9') c = static_cast<char>(c + 9);
-        value = (value << 4) | (c & 15);
-        ++p;
+        if (cDigit > '9') cDigit += 9;
+        uValue = (uValue << 4) | (cDigit & 15);
+        ++pStrRange;
     }
-    *pValue = static_cast<s32>(value);
-    return p;
+    *puValue = uValue;
+    return pStrRange;
 }
-static const char* _CheatParseRange(const char* p, s32* pStart, s32* pEnd)
+// DWARF lobbycheat.c:119.
+static const char* _CheatParseRange(const char* pStrRange, s32* puRangeStart, s32* puRangeEnd)
 {
-    p = _CheatParseHex(p, pStart);
-    if (*p != ':') return 0;
-    p = _CheatParseHex(p + 1, pEnd);
-    return *p == ',' ? p + 1 : p;
+    pStrRange = _CheatParseHex(pStrRange, puRangeStart);
+    if (*pStrRange != ':') return 0;
+    pStrRange = _CheatParseHex(pStrRange + 1, puRangeEnd);
+    if (*pStrRange == ',') ++pStrRange;
+    return pStrRange;
 }
+// DWARF lobbycheat.c:164 (CryptContext :165, uRangeStart / uRangeEnd :166, pStartRange :167).
 extern "C" void CheatCalcResponse(const char* pStrRange, u32 uStrSize, unsigned char* pOutput, u32 uOutputSize)
 {
-    CryptMD5T ctx;
-    CryptMD5Init(&ctx);
-    CryptMD5Update(&ctx, pStrRange, static_cast<s32>(uStrSize));
-    const char* pNext = pStrRange;
+    CryptMD5T CryptContext;
     // ARTIST 82B34744 loads the end value without initialization; a malformed
     // range without ':' can reach the same indeterminate comparison.
-    s32 iEnd;
-    while (pNext)
+    s32 uRangeStart, uRangeEnd;
+    const char* pStartRange = pStrRange;
+    CryptMD5Init(&CryptContext);
+    CryptMD5Update(&CryptContext, pStrRange, static_cast<s32>(uStrSize));
+    while (pStrRange != 0)
     {
-        s32 iStart;
-        pNext = _CheatParseRange(pNext, &iStart, &iEnd);
-        if (!iStart || !iEnd) break;
-        NetPrintfCode("CheatCalcResponse: Range to check: [%08X:%08X]\n", iStart, iEnd);
-        if (iStart < _Cheat_uMinRange || iEnd >= _Cheat_uMaxRange || iStart >= iEnd)
-            NetPrintfCode("CheatCalcReponse: WARNING, invalid range [0x%08x, 0x%08x) rejected.\n", iStart, iEnd);
+        pStrRange = _CheatParseRange(pStrRange, &uRangeStart, &uRangeEnd);
+        if (uRangeStart == 0 || uRangeEnd == 0) break;
+        NetPrintfCode("CheatCalcResponse: Range to check: [%08X:%08X]\n", uRangeStart, uRangeEnd);
+        if (uRangeStart >= _Cheat_uMinRange && uRangeEnd < _Cheat_uMaxRange && uRangeStart < uRangeEnd)
+            CryptMD5Update(&CryptContext, reinterpret_cast<const void*>(uRangeStart), uRangeEnd - uRangeStart);
         else
-            CryptMD5Update(&ctx, reinterpret_cast<const void*>(iStart), iEnd - iStart);
+            NetPrintfCode("CheatCalcReponse: WARNING, invalid range [0x%08x, 0x%08x) rejected.\n", uRangeStart, uRangeEnd);
     }
-    CryptMD5Update(&ctx, pStrRange, static_cast<s32>(uStrSize));
-    CryptMD5Final(&ctx, pOutput, static_cast<s32>(uOutputSize));
+    CryptMD5Update(&CryptContext, pStartRange, static_cast<s32>(uStrSize));
+    CryptMD5Final(&CryptContext, pOutput, static_cast<s32>(uOutputSize));
 }

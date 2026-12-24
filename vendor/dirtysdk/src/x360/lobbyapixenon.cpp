@@ -485,7 +485,7 @@ extern "C" s32 LobbyApiXenonSnoopResponse(LobbyApiXenonRefT* pXenon,
 extern "C" s32 LobbyApiXenonUpdate(LobbyApiXenonRefT* pXenon)
 {
     s32 iResult = 0;
-    for (s32 iIndex = 0; iIndex < 2; ++iIndex)
+    for (u32 iIndex = 0; iIndex < sizeof(pXenon->aFilterRequests) / sizeof(pXenon->aFilterRequests[0]); ++iIndex)
     {
         LobbyApiXenonFilterRequestT* pRequest = &pXenon->aFilterRequests[iIndex];
         if (pRequest->bPending != 0)
@@ -515,9 +515,7 @@ extern "C" s32 LobbyApiXenonUpdate(LobbyApiXenonRefT* pXenon)
         if (uSearchStatus != ERROR_IO_INCOMPLETE)
         {
             NetPrintfCode("lobbyapixenon: search complete\n");
-            XSESSION_SEARCHRESULT_HEADER* pResults =
-                (XSESSION_SEARCHRESULT_HEADER*)pSearch->pResultsBuffer;
-            const s32 iResultCount = (s32)pResults->dwSearchResults;
+            const s32 iResultCount = (s32)((XSESSION_SEARCHRESULT_HEADER*)pSearch->pResultsBuffer)->dwSearchResults;
             if (iResultCount >= 0)
             {
                 TagFieldPrintf(pSearch->strRequest,
@@ -526,7 +524,7 @@ extern "C" s32 LobbyApiXenonUpdate(LobbyApiXenonRefT* pXenon)
                 {
                     char strMachineAddress[16];
                     const BYTE* pEthernet =
-                        pResults->pResults[iIndex].info.hostAddress.abEnet;
+                        ((XSESSION_SEARCHRESULT_HEADER*)pSearch->pResultsBuffer)->pResults[iIndex].info.hostAddress.abEnet;
                     ds_snzprintf(strMachineAddress, sizeof(strMachineAddress),
                                  "$%02x%02x%02x%02x%02x%02x",
                                  pEthernet[0], pEthernet[1], pEthernet[2],

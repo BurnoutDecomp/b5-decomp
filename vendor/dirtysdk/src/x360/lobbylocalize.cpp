@@ -109,14 +109,14 @@ static s32 _LobbyLocalizeFormatTime(const LangMapT* pRule, const char* pInBuf,
     }
     const char cSep = pRule->cTimeSep;
     if (pRule->bUse24Hour)
-        _snprintf_c(pOutBuf, iBufLen, "%02d%c%02d%c%02d", iHour, cSep, iMinute, cSep, iSecond);
+        _snprintf(pOutBuf, iBufLen, "%02d%c%02d%c%02d", iHour, cSep, iMinute, cSep, iSecond);
     else
     {
         char strAmPm[6];
         std::strncpy(strAmPm, iHour < 12 ? "AM" : "PM", sizeof(strAmPm));
         if (iHour > 12) iHour -= 12;
         else if (!iHour) iHour = 12;
-        _snprintf_c(pOutBuf, iBufLen, "%02d%c%02d%c%02d %s", iHour, cSep, iMinute, cSep, iSecond, strAmPm);
+        _snprintf(pOutBuf, iBufLen, "%02d%c%02d%c%02d %s", iHour, cSep, iMinute, cSep, iSecond, strAmPm);
     }
     if (std::strlen(pOutBuf) >= static_cast<u32>(iBufLen))
     {
@@ -137,18 +137,18 @@ static s32 _LobbyLocalizeFormatDate(const LangMapT* pRule, const char* pInBuf,
     ds_secstotime(&Date, static_cast<u32>(std::atoi(pInBuf)));
     const char cSep = pRule->cDateSep;
     if (pRule->eDateFormat == _DF_YMD)
-        _snprintf_c(strDate, sizeof(strDate), "%04d%c%02d%c%02d", Date.tm_year + 1900, cSep, Date.tm_mon + 1, cSep, Date.tm_mday);
+        _snprintf(strDate, sizeof(strDate), "%04d%c%02d%c%02d", Date.tm_year + 1900, cSep, Date.tm_mon + 1, cSep, Date.tm_mday);
     else if (pRule->eDateFormat == _DF_MDY)
-        _snprintf_c(strDate, sizeof(strDate), "%02d%c%02d%c%04d", Date.tm_mon + 1, cSep, Date.tm_mday, cSep, Date.tm_year + 1900);
+        _snprintf(strDate, sizeof(strDate), "%02d%c%02d%c%04d", Date.tm_mon + 1, cSep, Date.tm_mday, cSep, Date.tm_year + 1900);
     else
     {
         if (pRule->eDateFormat != _DF_DMY) iResult = -6;
-        _snprintf_c(strDate, sizeof(strDate), "%02d%c%02d%c%04d", Date.tm_mday, cSep, Date.tm_mon + 1, cSep, Date.tm_year + 1900);
+        _snprintf(strDate, sizeof(strDate), "%02d%c%02d%c%04d", Date.tm_mday, cSep, Date.tm_mon + 1, cSep, Date.tm_year + 1900);
     }
     if (bTimeToo)
     {
         iResult = _LobbyLocalizeFormatTime(pRule, 0, Date, sizeof(strTime), strTime);
-        _snprintf_c(pOutBuf, iBufLen, "%s%c%s", strDate, ' ', strTime);
+        _snprintf(pOutBuf, iBufLen, "%s%c%s", strDate, ' ', strTime);
     }
     else
         std::strncpy(pOutBuf, strDate, iBufLen);
@@ -203,70 +203,97 @@ extern "C" s32 Utf8EncodeFromUCS2CodePt(char*, u16);
 extern "C" s32 LobbyLocalizeData(LobbyLocalizeT* pLocalize, s32 iType, char* pBuffer,
                                   s32 iBufLen, const char* pSource)
 {
-    if (!pLocalize) return -8;
-    if (iBufLen <= 0 || !pBuffer || !pSource) return -6;
     s32 iResult = 0;
+    struct tm DummyDate = {0, 0, 0};
+
+    if (pLocalize == 0)
+        return -8;
+    if ((iBufLen <= 0) || (pBuffer == 0) || (pSource == 0))
+        return -6;
+
     switch (iType)
     {
-    case 0x7e637572: // ~cur
-    {
-        char strCurrency[32];
-        const s32 iLength = Utf8EncodeFromUCS2CodePt(strCurrency, static_cast<u16>(pLocalize->iCurrency));
-        if (iLength < 32) strCurrency[iLength] = 0;
-        const char* pFormat = pLocalize->LangRules.bCurrSpace ? "%s %s" : "%s%s";
-        if (pLocalize->LangRules.bCurrEnd)
-            _snprintf_c(pBuffer, iBufLen, pFormat, pSource, strCurrency);
-        else if (*pSource == '-')
-        {
-            *pBuffer = '-';
-            _snprintf_c(pBuffer + 1, iBufLen - 1, pFormat, strCurrency, pSource + 1);
-        }
-        else
-            _snprintf_c(pBuffer, iBufLen, pFormat, strCurrency, pSource);
-        break;
-    }
-    case 0x7e646174: // ~dat
-        iResult = _LobbyLocalizeFormatDate(&pLocalize->LangRules, pSource, iBufLen, pBuffer, 0);
-        break;
-    case 0x7e64746d: // ~dtm
-        iResult = _LobbyLocalizeFormatDate(&pLocalize->LangRules, pSource, iBufLen, pBuffer, 1);
-        break;
     case 0x7e6e756d: // ~num
     case 0x7e736570: // ~sep
         iResult = _LobbyLocalizeFormatNum(&pLocalize->LangRules, iType, pSource, iBufLen, pBuffer);
         break;
-    case 0x7e706374: // ~pct
-        if (std::strcmp(pSource, "-") == 0 || std::strcmp(pSource, "") == 0)
-            _snprintf_c(pBuffer, iBufLen, "%s", pSource);
-        else if (pLocalize->LangRules.bPercentInFront)
-            _snprintf_c(pBuffer, iBufLen, pLocalize->LangRules.bPercentSpace ? "%% %s" : "%%%s", pSource);
-        else
-            _snprintf_c(pBuffer, iBufLen, pLocalize->LangRules.bPercentSpace ? "%s %%" : "%s%%", pSource);
+    case 0x7e74696d: // ~tim
+        iResult = _LobbyLocalizeFormatTime(&pLocalize->LangRules, pSource, DummyDate, iBufLen, pBuffer);
         break;
+    case 0x7e64746d: // ~dtm
+        iResult = _LobbyLocalizeFormatDate(&pLocalize->LangRules, pSource, iBufLen, pBuffer, 1);
+        break;
+    case 0x7e646174: // ~dat
+        iResult = _LobbyLocalizeFormatDate(&pLocalize->LangRules, pSource, iBufLen, pBuffer, 0);
+        break;
+    case 0x7e706374: // ~pct
+        if ((std::strcmp(pSource, "-") == 0) || (std::strcmp(pSource, "") == 0))
+        {
+            _snprintf(pBuffer, iBufLen, "%s", pSource);
+        }
+        else if (pLocalize->LangRules.bPercentInFront)
+        {
+            if (pLocalize->LangRules.bPercentSpace)
+                _snprintf(pBuffer, iBufLen, "%% %s", pSource);
+            else
+                _snprintf(pBuffer, iBufLen, "%%%s", pSource);
+        }
+        else
+        {
+            if (pLocalize->LangRules.bPercentSpace)
+                _snprintf(pBuffer, iBufLen, "%s %%", pSource);
+            else
+                _snprintf(pBuffer, iBufLen, "%s%%", pSource);
+        }
+        break;
+    case 0x7e637572: // ~cur
+    {
+        char strUtf[32];
+        char strSpec[32];
+        s32 i = Utf8EncodeFromUCS2CodePt(strUtf, static_cast<u16>(pLocalize->iCurrency));
+        if (i < static_cast<s32>(sizeof(strUtf)))
+            strUtf[i] = 0;
+        // the format string itself is built first (82F83B20 / 82F83B28)
+        if (pLocalize->LangRules.bCurrSpace)
+            ds_snzprintf(strSpec, sizeof(strSpec), "%%s %%s");
+        else
+            ds_snzprintf(strSpec, sizeof(strSpec), "%%s%%s");
+        if (pLocalize->LangRules.bCurrEnd)
+        {
+            _snprintf(pBuffer, iBufLen, strSpec, pSource, strUtf);
+        }
+        else if (pSource[0] == '-')
+        {
+            pBuffer[0] = '-';
+            _snprintf(pBuffer + 1, iBufLen - 1, strSpec, strUtf, pSource + 1);
+        }
+        else
+        {
+            _snprintf(pBuffer, iBufLen, strSpec, strUtf, pSource);
+        }
+        break;
+    }
     case 0x7e726177: // ~raw
     case 0x7e737472: // ~str
         std::strncpy(pBuffer, pSource, iBufLen);
         break;
-    case 0x7e74696d: // ~tim
-    {
-        struct tm DummyDate = {0};
-        iResult = _LobbyLocalizeFormatTime(&pLocalize->LangRules, pSource, DummyDate, iBufLen, pBuffer);
-        break;
-    }
     default:
-        if (pLocalize->pCallback)
+        if (pLocalize->pCallback != 0)
+        {
             iResult = pLocalize->pCallback(iType, pBuffer, iBufLen, pSource, pLocalize->pUserData);
+        }
         else
         {
+            iResult = -4;
             std::strncpy(pBuffer, pSource, iBufLen);
-            return -4;
         }
         break;
     }
-    if (!iResult && std::strlen(pBuffer) >= static_cast<u32>(iBufLen))
+
+    if ((iResult == 0) && (static_cast<s32>(std::strlen(pBuffer)) >= iBufLen))
     {
-        iResult = -5;
         pBuffer[iBufLen - 1] = 0;
+        iResult = -5;
     }
     return iResult;
 }

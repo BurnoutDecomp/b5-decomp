@@ -166,51 +166,55 @@ extern "C" ProtoSSLRefT* ProtoSSLAccept(ProtoSSLRefT* state, s32 secure, sockadd
 }
 
 // ARTIST 82B36FA0: start the native socket/resolver transition.
-extern "C" s32 ProtoSSLConnect(ProtoSSLRefT* state, s32 secure, const char* address, u32 numericAddress, s32 port)
+extern "C" s32 ProtoSSLConnect(ProtoSSLRefT* pState, s32 iSecure, const char* pAddr, u32 uAddr, s32 iPort)
 {
-    const s32 reset = ResetState(state, secure);
-    if (reset != 0)
-        return reset;
-    state->pSock = SocketOpen(2, 1, 0);
-    if (!state->pSock)
+    s32 iIndex;
+    s32 iError;
+    iError = ResetState(pState, iSecure);
+    if (iError != 0)
+        return iError;
+    pState->pSock = SocketOpen(AF_INET, SOCK_STREAM, 0);
+    if (pState->pSock == 0)
         return -9;
-    state->PeerAddr.sa_family = 2;
-    std::memset(state->PeerAddr.sa_data, 0, sizeof(state->PeerAddr.sa_data));
-    if (!address)
-        address = "";
-    u32 i = 0;
-    while (address[i] && address[i] != ':' && i < 255)
+    // ARTIST 0x82B36FFC..0x82B3700C: the typed clears of SockaddrInit.
+    pState->PeerAddr.sa_family = AF_INET;
+    *reinterpret_cast<u16*>(pState->PeerAddr.sa_data) = 0; // typed store: ARTIST 0x82B36FFC
+    *reinterpret_cast<u32*>(&pState->PeerAddr.sa_data[2]) = 0; // typed store: ARTIST 0x82B37004
+    *reinterpret_cast<u32*>(&pState->PeerAddr.sa_data[6]) = 0; // typed store: ARTIST 0x82B37008
+    *reinterpret_cast<u32*>(&pState->PeerAddr.sa_data[10]) = 0; // typed store: ARTIST 0x82B3700C
+    if (pAddr == 0)
+        pAddr = "";
+    for (iIndex = 0; (pAddr[iIndex] != 0) && (pAddr[iIndex] != ':') && (static_cast<u32>(iIndex) < sizeof(pState->strHost) - 1); ++iIndex)
+        pState->strHost[iIndex] = pAddr[iIndex];
+    pState->strHost[iIndex] = 0;
+    SockaddrInSetAddrText(&pState->PeerAddr, pState->strHost);
+    if (((static_cast<u32>(static_cast<u8>(pState->PeerAddr.sa_data[2])) << 24) | (static_cast<u32>(static_cast<u8>(pState->PeerAddr.sa_data[3])) << 16) |
+         (static_cast<u32>(static_cast<u8>(pState->PeerAddr.sa_data[4])) << 8) | static_cast<u8>(pState->PeerAddr.sa_data[5])) == 0)
     {
-        state->strHost[i] = address[i];
-        ++i;
+        u32 val2 = uAddr; // DWARF protossl.c:1780
+        pState->PeerAddr.sa_data[5] = static_cast<char>(val2); val2 >>= 8;
+        pState->PeerAddr.sa_data[4] = static_cast<char>(val2); val2 >>= 8;
+        pState->PeerAddr.sa_data[3] = static_cast<char>(val2); val2 >>= 8;
+        pState->PeerAddr.sa_data[2] = static_cast<char>(val2);
     }
-    state->strHost[i] = 0;
-    SockaddrInSetAddrText(&state->PeerAddr, state->strHost);
-    u8* const bytes = reinterpret_cast<u8*>(state->PeerAddr.sa_data);
-    if ((u32(bytes[2]) | u32(bytes[3]) | u32(bytes[4]) | u32(bytes[5])) == 0)
+    if (pAddr[iIndex] == ':')
     {
-        bytes[2] = static_cast<u8>(numericAddress >> 24);
-        bytes[3] = static_cast<u8>(numericAddress >> 16);
-        bytes[4] = static_cast<u8>(numericAddress >> 8);
-        bytes[5] = static_cast<u8>(numericAddress);
-    }
-    if (address[i] == ':')
-    {
-        bytes[0] = static_cast<u8>(std::atoi(address + i + 1) >> 8);
-        bytes[1] = static_cast<u8>(std::atoi(address + i + 1));
+        pState->PeerAddr.sa_data[0] = static_cast<char>(std::atoi(pAddr + iIndex + 1) >> 8);
+        pState->PeerAddr.sa_data[1] = static_cast<char>(std::atoi(pAddr + iIndex + 1));
     }
     else
     {
-        bytes[0] = static_cast<u8>(port >> 8);
-        bytes[1] = static_cast<u8>(port);
+        pState->PeerAddr.sa_data[0] = static_cast<char>(iPort >> 8);
+        pState->PeerAddr.sa_data[1] = static_cast<char>(iPort);
     }
-    if ((u32(bytes[2]) | u32(bytes[3]) | u32(bytes[4]) | u32(bytes[5])) != 0)
-        state->iState = 2;
-    else
+    if (((static_cast<u32>(static_cast<u8>(pState->PeerAddr.sa_data[2])) << 24) | (static_cast<u32>(static_cast<u8>(pState->PeerAddr.sa_data[3])) << 16) |
+         (static_cast<u32>(static_cast<u8>(pState->PeerAddr.sa_data[4])) << 8) | static_cast<u8>(pState->PeerAddr.sa_data[5])) == 0)
     {
-        state->pHost = SocketLookup(state->strHost, 30000);
-        state->iState = 1;
+        pState->pHost = SocketLookup(pState->strHost, 30 * 1000);
+        pState->iState = 1;
     }
+    else
+        pState->iState = 2;
     return 0;
 }
 
@@ -473,6 +477,19 @@ static const u8* RecvHandshake(ProtoSSLRefT* state, u8 type)
     return record + 4;
 }
 
+// DWARF protossl.c:311 / :319, ARTIST 82146EB0 / 82146EE0.
+static const u8 _SSL3_Pad1[48] =
+{
+    0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36,
+    0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36,
+    0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36, 0x36,
+};
+static const u8 _SSL3_Pad2[48] =
+{
+    0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c,
+    0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c,
+    0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c,
+};
 // Original cipher suite records at ARTIST 82146F10, each five bytes.
 static const CipherSuiteT kCipherSuites[2] = {
     { { 0, 5 }, 1, 1, 20 }, { { 0, 4 }, 1, 1, 16 }
@@ -527,254 +544,333 @@ static s32 RecvServerCert(ProtoSSLRefT* state, const u8* data)
     return 21;
 }
 
-// ARTIST 82B37938: resolver and socket transitions followed by record dispatch.
-extern "C" void ProtoSSLUpdate(ProtoSSLRefT* state)
+// DWARF protossl.c:1882, expanded in ProtoSSLUpdate (ARTIST 0x82B37AA8..0x82B37B5C).
+static s32 _ProtoSSLUpdateSendClientHello(ProtoSSLRefT* pState)
 {
-    SecureStateT* const secure = state->pSecure;
-    if (state->iState == 1)
+    s32 iResult;
+    u8 strHead[4];
+    u8 strBody[256];
+    u8* pData = strBody;
+    SecureStateT* pSecure = pState->pSecure;
+    *pData++ = 3;
+    *pData++ = 0;
+    ProtoSSLGenerateRandom(pSecure->ClientRandom, sizeof(pSecure->ClientRandom), &pSecure->ReadArc4);
+    std::memcpy(pData, pSecure->ClientRandom, sizeof(pSecure->ClientRandom));
+    pData += 32;
+    *pData++ = 0; // no session id
+    *pData++ = 0;
+    *pData++ = 2 * (sizeof(kCipherSuites) / sizeof(kCipherSuites[0]));
+    for (iResult = 0; iResult < static_cast<s32>(sizeof(kCipherSuites) / sizeof(kCipherSuites[0])); ++iResult)
     {
-        HostentT* const host = state->pHost;
-        if (host->Done(host))
-        {
-            if (host->addr == 0)
-                state->iState = 4097;
-            else
-            {
-                state->iState = 2;
-                u8* const bytes = reinterpret_cast<u8*>(state->PeerAddr.sa_data);
-                bytes[2] = static_cast<u8>(host->addr >> 24);
-                bytes[3] = static_cast<u8>(host->addr >> 16);
-                bytes[4] = static_cast<u8>(host->addr >> 8);
-                bytes[5] = static_cast<u8>(host->addr);
-            }
-            host->Free(host);
-            state->pHost = 0;
-        }
+        *pData++ = kCipherSuites[iResult].uIdent[0];
+        *pData++ = kCipherSuites[iResult].uIdent[1];
     }
-    if (state->iState == 2)
-    {
-        SocketConnect(state->pSock, &state->PeerAddr, 16);
-        state->iState = 3;
-    }
-    if (state->iState == 3)
-    {
-        const s32 result = SocketInfo(state->pSock, 0x73746174, 0, 0, 0);
-        if (result > 0)
-        {
-            state->iClosed = 0;
-            state->iState = secure ? 20 : 31;
-        }
-        if (result < 0)
-        {
-            state->iClosed = 1;
-            state->iState = 4098;
-        }
-    }
-    if (!state->pSock)
-        return;
-    do
-    {
-        const s32 current = state->iState;
-        if (current < 20 || current > 30)
-            break;
-        bool progress = false;
-        if (secure->iSendProg == secure->iSendSize)
-        {
-            if (current == 20)
-            {
-                u8 body[43];
-                body[0] = 3; body[1] = 0;
-                ProtoSSLGenerateRandom(secure->ClientRandom, 32, &secure->ReadArc4);
-                std::memcpy(body + 2, secure->ClientRandom, 32);
-                body[34] = 0; body[35] = 0; body[36] = 4;
-                body[37] = kCipherSuites[0].uIdent[0]; body[38] = kCipherSuites[0].uIdent[1];
-                body[39] = kCipherSuites[1].uIdent[0]; body[40] = kCipherSuites[1].uIdent[1];
-                body[41] = 1; body[42] = 0;
-                const u8 header[4] = { 1, 0, 0, 43 };
-                SendPacket(state, 22, header, 4, body, 43);
-                state->iState = 21;
-            }
-            else if (current == 22)
-                state->iState = ProtoSSLUpdateSendClientKey(state);
-            else if (current == 23)
-            {
-                CryptArc4Init(&secure->WriteArc4, secure->pClientKey, 16, 1);
-                const u8 change = 1;
-                SendPacket(state, 20, &change, 1, 0, 0);
-                secure->uSendSeqn = 0;
-                state->iState = 24;
-            }
-            else if (current == 24)
-                state->iState = ProtoSSLUpdateSendClientFinish(state);
-        }
-        if (secure->iSendProg < secure->iSendSize)
-        {
-            const s32 sent = SocketSendto(state->pSock,
-                reinterpret_cast<const char*>(secure->SendData + secure->iSendProg),
-                secure->iSendSize - secure->iSendProg, 0, 0, 0);
-            if (sent > 0)
-            {
-                progress = true;
-                secure->iSendProg += sent;
-            }
-            if (secure->iSendProg == secure->iSendSize)
-            {
-                secure->iSendSize = 0;
-                secure->iSendProg = 0;
-            }
-        }
-        if (secure->iRecvSize < 5)
-        {
-            const s32 received = SocketRecvfrom(state->pSock,
-                reinterpret_cast<char*>(secure->RecvData + secure->iRecvSize),
-                5 - secure->iRecvSize, 0, 0, 0);
-            if (received > 0)
-            {
-                secure->iRecvSize += received;
-                secure->iRecvProg = secure->iRecvSize;
-            }
-            if (received < 0) state->iClosed = 1;
-        }
-        if (secure->iRecvSize == 5)
-        {
-            if (secure->RecvData[1] != 3 || secure->RecvData[2] != 0)
-                secure->RecvData[3] = secure->RecvData[4] = 0;
-            secure->iRecvSize = (s32(secure->RecvData[3]) << 8) | secure->RecvData[4];
-            secure->iRecvSize += 5;
-        }
-        if (secure->iRecvProg < secure->iRecvSize)
-        {
-            const s32 received = SocketRecvfrom(state->pSock,
-                reinterpret_cast<char*>(secure->RecvData + secure->iRecvProg),
-                secure->iRecvSize - secure->iRecvProg, 0, 0, 0);
-            if (received > 0)
-            {
-                progress = true;
-                secure->iRecvProg += received;
-                if (secure->iRecvProg == secure->iRecvSize)
-                    RecvPacket(state);
-            }
-            if (received < 0) state->iClosed = 1;
-        }
-        if (secure->iRecvProg == secure->iRecvSize && secure->iRecvBase < secure->iRecvSize)
-        {
-            const u8 type = secure->RecvData[0];
-            if (type == 21)
-            {
-                if (secure->RecvData[5] != 1 || secure->RecvData[6] != 0)
-                {
-                    NetPrintfCode("protossl: ALERT: level=%d, type=%d\n", secure->RecvData[5], secure->RecvData[6]);
-                    state->iState = 4100;
-                }
-                else
-                {
-                    state->iClosed = 1;
-                    secure->iRecvBase = 0;
-                    secure->iRecvSize = 0;
-                    secure->iRecvProg = 0;
-                }
-            }
-            else if (state->iState == 21)
-            {
-                const u8* message = RecvHandshake(state, 2);
-                if (message)
-                    state->iState = RecvServerHello(state, message);
-                else if ((message = RecvHandshake(state, 11)) != 0)
-                    state->iState = RecvServerCert(state, message);
-                else if ((message = RecvHandshake(state, 12)) != 0)
-                {
-                    if (message[0] == 1)
-                        state->iState = 21;
-                    else
-                    {
-                        NetPrintfCode("protossl: _ServerKey: wrong key alg %d\n", message[0]);
-                        state->iState = 4100;
-                    }
-                }
-                else if (RecvHandshake(state, 13))
-                {
-                    NetPrintfCode("protossl: server wants our cert\n");
-                    state->iState = 4100;
-                }
-                else if (RecvHandshake(state, 14))
-                    state->iState = 22;
-            }
-            else if (state->iState == 25 && type == 20)
-            {
-                CryptArc4Init(&secure->ReadArc4, secure->pServerKey, 16, 1);
-                secure->uRecvSeqn = 0;
-                state->iState = 26;
-                secure->iRecvBase = secure->iRecvSize;
-            }
-            else if (state->iState == 26)
-            {
-                const u8* const message = RecvHandshake(state, 20);
-                if (message)
-                    state->iState = ProtoSSLUpdateRecvServerFinish(state, message);
-            }
-            if (secure->iRecvBase >= secure->iRecvSize)
-            {
-                secure->iRecvBase = 0;
-                secure->iRecvSize = 0;
-                secure->iRecvProg = 0;
-            }
-        }
-        if (!progress || !state->pSock)
-            break;
-    } while (true);
+    *pData++ = 1; // no compression
+    *pData++ = 0;
+    strHead[0] = 1;
+    strHead[1] = 0;
+    strHead[2] = static_cast<u8>((pData - strBody) >> 8);
+    strHead[3] = static_cast<u8>(pData - strBody);
+    SendPacket(pState, 22, strHead, 4, strBody, static_cast<s32>(pData - strBody));
+    return 21;
 }
 
-// ARTIST 82B37580/82B37720: SSLv3 finished hash over a copy of the transcript.
-static void MakeFinished(SecureStateT* secure, const char* sender, u8 output[36])
+// DWARF protossl.c:2027 (ARTIST 0x82B37DF8..0x82B37E18).
+static s32 _ProtoSSLUpdateRecvServerKey(ProtoSSLRefT* pState, const u8* pData)
 {
-    u8 innerPad[48], outerPad[48], digest[20];
-    std::memset(innerPad, 0x36, sizeof(innerPad));
-    std::memset(outerPad, 0x5c, sizeof(outerPad));
-    CryptMD5T md5 = secure->HandshakeMD5;
-    CryptMD5Update(&md5, sender, 4);
-    CryptMD5Update(&md5, secure->MasterKey, 48);
-    CryptMD5Update(&md5, innerPad, 48);
-    CryptMD5Final(&md5, digest, 16);
-    CryptMD5Init(&md5);
-    CryptMD5Update(&md5, secure->MasterKey, 48);
-    CryptMD5Update(&md5, outerPad, 48);
-    CryptMD5Update(&md5, digest, 16);
-    CryptMD5Final(&md5, output, 16);
-    CryptSha1T sha = secure->HandshakeSHA;
-    CryptSha1Update(&sha, reinterpret_cast<const u8*>(sender), 4);
-    CryptSha1Update(&sha, secure->MasterKey, 48);
-    CryptSha1Update(&sha, innerPad, 40);
-    CryptSha1Final(&sha, digest, 20);
-    CryptSha1Init(&sha);
-    CryptSha1Update(&sha, secure->MasterKey, 48);
-    CryptSha1Update(&sha, outerPad, 40);
-    CryptSha1Update(&sha, digest, 20);
-    CryptSha1Final(&sha, output + 16, 20);
+    (void)pState;
+    if (pData[0] != 1)
+    {
+        NetPrintfCode("protossl: _ServerKey: wrong key alg %d\n", pData[0]);
+        return 4100;
+    }
+    return 21;
 }
 
-extern "C" s32 ProtoSSLUpdateSendClientFinish(ProtoSSLRefT* state)
+// DWARF protossl.c:2044.
+static s32 _ProtoSSLUpdateRecvServerDone(ProtoSSLRefT* pState, const u8* pData)
 {
-    u8 body[36];
-    MakeFinished(state->pSecure, "CLNT", body);
-    const u8 header[4] = { 20, 0, 0, 36 };
-    SendPacket(state, 22, header, 4, body, 36);
+    (void)pState;
+    (void)pData;
+    return 22;
+}
+
+// DWARF protossl.c:2153 (ARTIST 0x82B37B80..0x82B37BBC).
+static s32 _ProtoSSLUpdateSendChange(ProtoSSLRefT* pState)
+{
+    u8 strHead[4];
+    SecureStateT* pSecure = pState->pSecure;
+    CryptArc4Init(&pSecure->WriteArc4, pSecure->pClientKey, 16, 1);
+    strHead[0] = 1;
+    SendPacket(pState, 20, strHead, 1, 0, 0);
+    pSecure->uSendSeqn = 0;
+    return 24;
+}
+
+// ARTIST 82B37580; DWARF protossl.c:2175.
+extern "C" s32 ProtoSSLUpdateSendClientFinish(ProtoSSLRefT* pState)
+{
+    u8 strHead[4];
+    u8 strBody[256];
+    CryptMD5T MD5Context;
+    CryptSha1T SHAContext;
+    u8 MacTemp[20];
+    SecureStateT* pSecure = pState->pSecure;
+    // finish the MD5 of the handshake (PS3 lines of _ProtoSSLUpdateRecvServerFinish)
+    std::memcpy(&MD5Context, &pSecure->HandshakeMD5, sizeof(MD5Context));
+    CryptMD5Update(&MD5Context, "CLNT", 4);
+    CryptMD5Update(&MD5Context, pSecure->MasterKey, sizeof(pSecure->MasterKey));
+    CryptMD5Update(&MD5Context, _SSL3_Pad1, 48);
+    CryptMD5Final(&MD5Context, MacTemp, 16);
+    CryptMD5Init(&MD5Context);
+    CryptMD5Update(&MD5Context, pSecure->MasterKey, sizeof(pSecure->MasterKey));
+    CryptMD5Update(&MD5Context, _SSL3_Pad2, 48);
+    CryptMD5Update(&MD5Context, MacTemp, 16);
+    CryptMD5Final(&MD5Context, strBody, 16);
+    // finish the SHA1 of the handshake
+    std::memcpy(&SHAContext, &pSecure->HandshakeSHA, sizeof(SHAContext));
+    CryptSha1Update(&SHAContext, reinterpret_cast<const u8*>("CLNT"), 4);
+    CryptSha1Update(&SHAContext, pSecure->MasterKey, sizeof(pSecure->MasterKey));
+    CryptSha1Update(&SHAContext, _SSL3_Pad1, 40);
+    CryptSha1Final(&SHAContext, MacTemp, 20);
+    CryptSha1Init(&SHAContext);
+    CryptSha1Update(&SHAContext, pSecure->MasterKey, sizeof(pSecure->MasterKey));
+    CryptSha1Update(&SHAContext, _SSL3_Pad2, 40);
+    CryptSha1Update(&SHAContext, MacTemp, 20);
+    CryptSha1Final(&SHAContext, strBody + 16, 20);
+    strHead[0] = 20;
+    strHead[1] = 0;
+    strHead[2] = 0;
+    strHead[3] = 16 + 20;
+    SendPacket(pState, 22, strHead, 4, strBody, 16 + 20);
     return 25;
 }
 
-extern "C" void NetPrintMemCode(const void*, s32, const char*);
-extern "C" s32 ProtoSSLUpdateRecvServerFinish(ProtoSSLRefT* state, const u8* data)
+// DWARF protossl.c:2231 (ARTIST 0x82B37E70..0x82B37E90).
+static s32 _ProtoSSLUpdateRecvChange(ProtoSSLRefT* pState, const u8* pData)
 {
-    u8 expected[36];
-    MakeFinished(state->pSecure, "SRVR", expected);
-    if (std::memcmp(expected, data, 16) != 0 || std::memcmp(expected + 16, data + 16, 20) != 0)
+    SecureStateT* pSecure = pState->pSecure;
+    (void)pData;
+    CryptArc4Init(&pSecure->ReadArc4, pSecure->pServerKey, 16, 1);
+    pSecure->uRecvSeqn = 0;
+    return 26;
+}
+
+extern "C" void NetPrintMemCode(const void*, s32, const char*);
+// ARTIST 82B37720; DWARF protossl.c:2250.
+extern "C" s32 ProtoSSLUpdateRecvServerFinish(ProtoSSLRefT* pState, const u8* pData)
+{
+    CryptMD5T MD5Context;
+    CryptSha1T SHAContext;
+    u8 MacTemp[20];
+    u8 strMD5[16];
+    u8 strSHA[20];
+    SecureStateT* pSecure = pState->pSecure;
+    // finish the MD5 of the handshake (PS3 lines 2263..2285)
+    std::memcpy(&MD5Context, &pSecure->HandshakeMD5, sizeof(MD5Context));
+    CryptMD5Update(&MD5Context, "SRVR", 4);
+    CryptMD5Update(&MD5Context, pSecure->MasterKey, sizeof(pSecure->MasterKey));
+    CryptMD5Update(&MD5Context, _SSL3_Pad1, 48);
+    CryptMD5Final(&MD5Context, MacTemp, 16);
+    CryptMD5Init(&MD5Context);
+    CryptMD5Update(&MD5Context, pSecure->MasterKey, sizeof(pSecure->MasterKey));
+    CryptMD5Update(&MD5Context, _SSL3_Pad2, 48);
+    CryptMD5Update(&MD5Context, MacTemp, 16);
+    CryptMD5Final(&MD5Context, strMD5, 16);
+    // finish the SHA1 of the handshake
+    std::memcpy(&SHAContext, &pSecure->HandshakeSHA, sizeof(SHAContext));
+    CryptSha1Update(&SHAContext, reinterpret_cast<const u8*>("SRVR"), 4);
+    CryptSha1Update(&SHAContext, pSecure->MasterKey, sizeof(pSecure->MasterKey));
+    CryptSha1Update(&SHAContext, _SSL3_Pad1, 40);
+    CryptSha1Final(&SHAContext, MacTemp, 20);
+    CryptSha1Init(&SHAContext);
+    CryptSha1Update(&SHAContext, pSecure->MasterKey, sizeof(pSecure->MasterKey));
+    CryptSha1Update(&SHAContext, _SSL3_Pad2, 40);
+    CryptSha1Update(&SHAContext, MacTemp, 20);
+    CryptSha1Final(&SHAContext, strSHA, 20);
+    if (std::memcmp(strMD5, pData, 16) != 0 || std::memcmp(strSHA, pData + 16, 20) != 0)
     {
-        NetPrintMemCode(expected, 16, "Server Final MD5 Calc");
-        NetPrintMemCode(data, 16, "Server Final MD5 Recv");
-        NetPrintMemCode(expected + 16, 20, "Server Final SHA Calc");
-        NetPrintMemCode(data + 16, 20, "Server Final SHA Recv");
+        NetPrintMemCode(strMD5, 16, "Server Final MD5 Calc");
+        NetPrintMemCode(pData, 16, "Server Final MD5 Recv");
+        NetPrintMemCode(strSHA, 20, "Server Final SHA Calc");
+        NetPrintMemCode(pData + 16, 20, "Server Final SHA Recv");
         return 4100;
     }
     return 30;
+}
+
+// ARTIST 82B37938; DWARF protossl.c:2311 (iXfer, iResult, pData, pSecure, val2), statements after the PS3 lines 2318..2544.
+extern "C" void ProtoSSLUpdate(ProtoSSLRefT* pState)
+{
+    s32 iXfer;
+    s32 iResult;
+    const u8* pData;
+    SecureStateT* pSecure = pState->pSecure;
+
+    // resolving the host name
+    if (pState->iState == 1)
+    {
+        if (pState->pHost->Done(pState->pHost))
+        {
+            if (pState->pHost->addr == 0)
+                pState->iState = 4097;
+            else
+            {
+                u32 val2;
+                pState->iState = 2;
+                val2 = pState->pHost->addr;
+                pState->PeerAddr.sa_data[5] = static_cast<char>(val2); val2 >>= 8;
+                pState->PeerAddr.sa_data[4] = static_cast<char>(val2); val2 >>= 8;
+                pState->PeerAddr.sa_data[3] = static_cast<char>(val2); val2 >>= 8;
+                pState->PeerAddr.sa_data[2] = static_cast<char>(val2);
+            }
+            pState->pHost->Free(pState->pHost);
+            pState->pHost = 0;
+        }
+    }
+    if (pState->iState == 2)
+    {
+        SocketConnect(pState->pSock, &pState->PeerAddr, sizeof(pState->PeerAddr));
+        pState->iState = 3;
+    }
+    if (pState->iState == 3)
+    {
+        iResult = SocketInfo(pState->pSock, 0x73746174, 0, 0, 0); // stat
+        if (iResult > 0)
+        {
+            pState->iState = (pSecure != 0) ? 20 : 31;
+            pState->iClosed = 0;
+        }
+        if (iResult < 0)
+        {
+            pState->iState = 4098;
+            pState->iClosed = 1;
+        }
+    }
+
+    while ((pState->pSock != 0) && (pState->iState >= 20) && (pState->iState <= 30))
+    {
+        iXfer = 0;
+
+        // see if there is something to send
+        if (pSecure->iSendProg == pSecure->iSendSize)
+        {
+            if (pState->iState == 20)
+                pState->iState = _ProtoSSLUpdateSendClientHello(pState);
+            else if (pState->iState == 22)
+                pState->iState = ProtoSSLUpdateSendClientKey(pState);
+            else if (pState->iState == 23)
+                pState->iState = _ProtoSSLUpdateSendChange(pState);
+            else if (pState->iState == 24)
+                pState->iState = ProtoSSLUpdateSendClientFinish(pState);
+        }
+        if (pSecure->iSendProg < pSecure->iSendSize)
+        {
+            iResult = SocketSendto(pState->pSock, reinterpret_cast<const char*>(pSecure->SendData + pSecure->iSendProg),
+                                   pSecure->iSendSize - pSecure->iSendProg, 0, 0, 0);
+            if (iResult > 0)
+            {
+                pSecure->iSendProg += iResult;
+                iXfer = 1;
+            }
+            if (pSecure->iSendProg == pSecure->iSendSize)
+                pSecure->iSendProg = pSecure->iSendSize = 0;
+        }
+
+        // the packet head
+        if (pSecure->iRecvSize < 5)
+        {
+            iResult = SocketRecvfrom(pState->pSock, reinterpret_cast<char*>(pSecure->RecvData + pSecure->iRecvSize),
+                                     5 - pSecure->iRecvSize, 0, 0, 0);
+            if (iResult > 0)
+            {
+                pSecure->iRecvSize += iResult;
+                pSecure->iRecvProg = pSecure->iRecvSize;
+            }
+            if (iResult < 0)
+                pState->iClosed = 1;
+        }
+        if (pSecure->iRecvSize == 5)
+        {
+            if ((pSecure->RecvData[1] != 3) || (pSecure->RecvData[2] != 0))
+            {
+                pSecure->RecvData[3] = 0;
+                pSecure->RecvData[4] = 0;
+            }
+            pSecure->iRecvSize += (pSecure->RecvData[3] << 8) | pSecure->RecvData[4];
+        }
+
+        // the packet body
+        if (pSecure->iRecvProg < pSecure->iRecvSize)
+        {
+            iResult = SocketRecvfrom(pState->pSock, reinterpret_cast<char*>(pSecure->RecvData + pSecure->iRecvProg),
+                                     pSecure->iRecvSize - pSecure->iRecvProg, 0, 0, 0);
+            if (iResult > 0)
+            {
+                pSecure->iRecvProg += iResult;
+                iXfer = 1;
+                if (pSecure->iRecvProg == pSecure->iRecvSize)
+                    RecvPacket(pState);
+            }
+            if (iResult < 0)
+                pState->iClosed = 1;
+        }
+
+        // a whole packet is there
+        if ((pSecure->iRecvProg == pSecure->iRecvSize) && (pSecure->iRecvBase < pSecure->iRecvSize))
+        {
+            if (pSecure->RecvData[0] == 21)
+            {
+                if ((pSecure->RecvData[5] == 1) && (pSecure->RecvData[6] == 0))
+                {
+                    pState->iClosed = 1;
+                    pSecure->iRecvProg = pSecure->iRecvSize = pSecure->iRecvBase = 0;
+                }
+                else
+                {
+                    NetPrintfCode("protossl: ALERT: level=%d, type=%d\n", pSecure->RecvData[5], pSecure->RecvData[6]);
+                    pState->iState = 4100;
+                }
+            }
+            else if (pState->iState == 21)
+            {
+                if ((pData = RecvHandshake(pState, 2)) != 0)
+                    pState->iState = RecvServerHello(pState, pData);
+                else if ((pData = RecvHandshake(pState, 11)) != 0)
+                    pState->iState = RecvServerCert(pState, pData);
+                else if ((pData = RecvHandshake(pState, 12)) != 0)
+                    pState->iState = _ProtoSSLUpdateRecvServerKey(pState, pData);
+                else if ((pData = RecvHandshake(pState, 13)) != 0)
+                {
+                    pState->iState = 4100;
+                    NetPrintfCode("protossl: server wants our cert\n");
+                }
+                else if ((pData = RecvHandshake(pState, 14)) != 0)
+                    pState->iState = _ProtoSSLUpdateRecvServerDone(pState, pData);
+            }
+            else if (pState->iState == 25)
+            {
+                if (pSecure->RecvData[0] == 20)
+                {
+                    pState->iState = _ProtoSSLUpdateRecvChange(pState, pSecure->RecvData + 5);
+                    pSecure->iRecvBase = pSecure->iRecvSize;
+                }
+            }
+            else if (pState->iState == 26)
+            {
+                if ((pData = RecvHandshake(pState, 20)) != 0)
+                    pState->iState = ProtoSSLUpdateRecvServerFinish(pState, pData);
+            }
+
+            // everything in the packet was used
+            if (pSecure->iRecvBase >= pSecure->iRecvSize)
+                pSecure->iRecvProg = pSecure->iRecvSize = pSecure->iRecvBase = 0;
+        }
+
+        // nothing moved
+        if (iXfer == 0)
+            break;
+    }
 }
 
 CGS_STATIC_ASSERT((offsetof(SecureStateT, Cert) + offsetof(X509CertificateT, iKeyModSize) == 1992), "ARTIST certificate modulus size");

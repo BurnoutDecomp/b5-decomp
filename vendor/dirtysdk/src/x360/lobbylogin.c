@@ -131,7 +131,7 @@ static LobbyLoginContextE _LobbyLoginCurContext(LobbyLoginRefT* pLogin);
 static void _LobbyLoginParseNameList(LobbyLoginNameListT* pPersList, const char* pFieldName, const char* pData);
 static void _LobbyLoginSetAlert(LobbyLoginRefT* pLogin, LobbyLoginContextE eAlertContext);
 static void _LobbyLoginSetCallback(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext, LobbyLoginCallbackT* pCallbackProc, void* pCallbackData);
-static void _LobbyLoginSetContext(LobbyLoginRefT* pLogin, s32 eContext, u32 bPushContext);
+static void _LobbyLoginSetContext(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext, u32 bPushContext);
 u32 _LobbyLoginGetServiceAddr(LobbyLoginRefT* pLogin, u32 uServiceId);
 static u32 _LobbyLoginIsDecimalDigit(char value);
 static u16 _LobbyLoginReadPortStart(const char** ppCursor);
@@ -272,31 +272,41 @@ static void _LobbyLoginSetCallback(LobbyLoginRefT* pLogin, LobbyLoginContextE eC
 
 // DWARF lobbylogin.c:501. ARTIST 0x82B20D20: the PS3 body's shape, a valid context first (<= 12 or PREVIOUS) with
 // the unknown-context message last, and the OFFLINE arm walking back through _LobbyLoginTransitionBack.
-static void _LobbyLoginSetContext(LobbyLoginRefT* pLogin, s32 eContext, u32 bPushContext)
+static void _LobbyLoginSetContext(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext, u32 bPushContext)
 {
+    // PS3 lines 503..549: every special case prints or steps and returns.
     if (eContext >= LOBBYLOGIN_NUMCONTEXTS && eContext != LOBBYLOGIN_CONTEXT_PREVIOUS)
+    {
         NetPrintfCode("lobbylogin: ignoring unknown context");
-    else if (eContext == LOBBYLOGIN_CONTEXT_PREVIOUS)
+        return;
+    }
+    if (eContext == LOBBYLOGIN_CONTEXT_PREVIOUS)
     {
         if (pLogin->iContextDepth <= 0)
-            NetPrintfCode("lobbylogin: warning, attempt to go to previous context when there is no previous context.\n");
-        else
         {
-            NetPrintfCode("_LobbyLoginSetContext back from [%d] to [%d]\n", pLogin->iContextDepth, pLogin->iContextDepth - 1);
-            --pLogin->iContextDepth;
+            NetPrintfCode("lobbylogin: warning, attempt to go to previous context when there is no previous context.\n");
+            return;
         }
+        NetPrintfCode("_LobbyLoginSetContext back from [%d] to [%d]\n", pLogin->iContextDepth, pLogin->iContextDepth - 1);
+        --pLogin->iContextDepth;
+        return;
     }
-    else if (eContext == LOBBYLOGIN_CONTEXT_OFFLINE)
-        _LobbyLoginTransitionBack(pLogin, LobbyLoginGetContext(pLogin), LOBBYLOGIN_CONTEXT_OFFLINE);
-    else if (pLogin->iContextDepth >= 15)
-        NetPrintfCode("lobbylogin: exceeded max context depth");
-    else
+    if (eContext == LOBBYLOGIN_CONTEXT_OFFLINE)
     {
-        if (bPushContext == 1)
-            ++pLogin->iContextDepth;
-        NetPrintfCode("_LobbyLoginSetContext from [%d] to [%d]\n", pLogin->iContextDepth - 1, eContext);
-        pLogin->eContextStack[pLogin->iContextDepth] = ((LobbyLoginContextE)(eContext));
+        _LobbyLoginTransitionBack(pLogin, LobbyLoginGetContext(pLogin), LOBBYLOGIN_CONTEXT_OFFLINE);
+        return;
     }
+    if (pLogin->iContextDepth >= 15)
+    {
+        NetPrintfCode("lobbylogin: exceeded max context depth");
+        return;
+    }
+    if (bPushContext == 1)
+    {
+        ++pLogin->iContextDepth;
+    }
+    NetPrintfCode("_LobbyLoginSetContext from [%d] to [%d]\n", pLogin->iContextDepth - 1, eContext);
+    pLogin->eContextStack[pLogin->iContextDepth] = eContext;
 }
 
 // Maps an Xbox LIVE service id to its address ("could not map serviceID" fallback: 'host').
@@ -358,45 +368,29 @@ static void _LobbyLoginReadPortRange(const char** ppCursor,
 // X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
 // without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
 // digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
-// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
-// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
-// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
-// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
-// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
-// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
-// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
-// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
-// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
-// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
-// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
-// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
 void _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText)
 {
     SocketAddrMapX360 aMappings[9];
     SocketAddrMapX360* pMapping;
     s32 iMappingCount;
-    const char* pRule;
     s32 iIndex;
     NetPrintfCode("lobbylogin: parsing new-style remap table\n");
     memset(aMappings, 0, sizeof(aMappings));
 
     iMappingCount = 0;
     pMapping = aMappings;
-    pRule = pText;
     do
     {
-        const char* pDelimiter;
         const char* pPortList;
         const char* pMask;
         const char* pServiceID;
-        u32 uAddress = SocketInTextGetAddr(pRule);
+        u32 uAddress = SocketInTextGetAddr(pText);
         u32 uMask;
         u32 uServiceAddress;
-        pDelimiter = pRule;
-        while (*pDelimiter != ':' && *pDelimiter != '/')
-            ++pDelimiter;
-        pMask = pDelimiter + 1;
-        if (*pDelimiter == ':')
+        while (*pText != ':' && *pText != '/')
+            ++pText;
+        pMask = pText + 1;
+        if (*pText == ':')
         {
             pPortList = pMask;
             do
@@ -418,13 +412,12 @@ void _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText)
                 pMapping->mask = uMask;
                 pMapping->remap = uServiceAddress;
                 pMapping->port = 0;
-                for (;;)
+                while (isdigit(*pPortList))
                 {
-                    char cValue = *pPortList++;
-                    if (!isdigit(cValue))
-                        break;
-                    pMapping->port = (u16)(10 * pMapping->port + cValue - '0');
+                    pMapping->port = (u16)(10 * pMapping->port + *pPortList - '0');
+                    ++pPortList;
                 }
+                ++pPortList;
                 pMapping->remapPort = 0;
                 while (isdigit(*pPortList))
                 {
@@ -451,7 +444,7 @@ void _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText)
             ++pServiceID;
         if (*pServiceID == 0)
             break;
-        pRule = pServiceID + 1;
+        pText = pServiceID + 1;
     } while (iMappingCount < 8);
 
     for (iIndex = 0; iIndex < iMappingCount; ++iIndex)
@@ -472,25 +465,17 @@ void _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText)
 // X360-only (no DWARF entry). ARTIST 0x82B20070 (800 B), the same parser as the address table's: the match and the
 // replacement names are copied up to their delimiters without a length bound, the entry is the 104-byte
 // SocketNameMapX360 and the result is not returned.
-// X360-only (no DWARF entry). ARTIST 0x82B20070 (800 B), the same parser as the address table's: the match and the
-// replacement names are copied up to their delimiters without a length bound, the entry is the 104-byte
-// SocketNameMapX360 and the result is not returned.
-// X360-only (no DWARF entry). ARTIST 0x82B20070 (800 B), the same parser as the address table's: the match and the
-// replacement names are copied up to their delimiters without a length bound, the entry is the 104-byte
-// SocketNameMapX360 and the result is not returned.
 void _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText)
 {
     SocketNameMapX360 aMappings[9];
     SocketNameMapX360* pMapping;
     s32 iMappingCount;
-    const char* pRule;
     s32 iIndex;
     NetPrintfCode("lobbylogin: parsing new-style remap table\n");
     memset(aMappings, 0, sizeof(aMappings));
 
     iMappingCount = 0;
     pMapping = aMappings;
-    pRule = pText;
     do
     {
         char strMatch[64];
@@ -500,15 +485,15 @@ void _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText)
         const char* pRemap;
         u32 uRemapAddress;
         pOut = strMatch;
-        while (*pRule != '/')
+        while (*pText != '/')
         {
-            if (*pRule == ':')
+            if (*pText == ':')
                 break;
-            *pOut++ = *pRule++;
+            *pOut++ = *pText++;
         }
         *pOut = 0;
-        pRemap = pRule + 1;
-        if (*pRule == ':')
+        pRemap = pText + 1;
+        if (*pText == ':')
         {
             pPortList = pRemap;
             do
@@ -543,13 +528,12 @@ void _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText)
                 ds_strnzcpy(pMapping->remapName, strRemapName, sizeof(pMapping->remapName));
                 pMapping->remapAddress = uRemapAddress;
                 pMapping->port = 0;
-                for (;;)
+                while (isdigit(*pPortList))
                 {
-                    char cValue = *pPortList++;
-                    if (!isdigit(cValue))
-                        break;
-                    pMapping->port = (u16)(10 * pMapping->port + cValue - '0');
+                    pMapping->port = (u16)(10 * pMapping->port + *pPortList - '0');
+                    ++pPortList;
                 }
+                ++pPortList;
                 pMapping->remapPort = 0;
                 while (isdigit(*pPortList))
                 {
@@ -576,7 +560,7 @@ void _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText)
             ++pRemap;
         if (*pRemap == 0)
             break;
-        pRule = pRemap + 1;
+        pText = pRemap + 1;
     } while (iMappingCount < 8);
 
     for (iIndex = 0; iIndex < iMappingCount; ++iIndex)

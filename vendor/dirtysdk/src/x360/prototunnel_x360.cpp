@@ -65,214 +65,7 @@ s32 ProtoTunnelRecvCallback(SocketT*,s32,void*); // 82B2F078
 s32 ProtoTunnelSendCallback(SocketT*,s32,const u8*,s32,const sockaddr*,void*); // 82B2DDD0
 void NetPrintfVerboseCode(s32,s32,const char*,...);
 void ProtoTunnelBufferSend(ProtoTunnelRefT*,ProtoTunnelT*); // 82B2D878
-}
-// ARTIST 82B2E6D0. The original accepts the caller's packet length without
-// checking it against this local buffer; retain that inherited input behavior.
-extern "C" s32 ProtoTunnelValidatePacket(ProtoTunnelRefT* pRef,ProtoTunnelT* pTunnel,
-    u8* pOutput,const u8* pPacket,s32 iLength,const char* pKey)
-{
-    if (pRef->eMode) {
-        if (pOutput) memcpy(pOutput,pPacket,iLength);
-        s32 packetLength=iLength-2;
-        const u8* pHeader=pPacket+2;
-        s32 count=0;
-        s32 decoded=0;
-        while (decoded<packetLength) {
-            s32 len=((u32)pHeader[0]<<4)|(pHeader[1]>>4);
-            ++count; pHeader+=2; decoded+=len+2;
-        }
-        if (decoded!=packetLength) {
-            NetPrintf(("prototunnel: [recv] mismatched size in received packet (%d received, %d decoded)\n",packetLength,decoded));
-            return -1;
-        }
-        return count;
-    }
-    u8 packet[1264]; memcpy(packet,pPacket,iLength);
-    u32 offset=((u32)packet[0]<<8)|packet[1];
-    CryptArc4T cipher; CryptArc4Init(&cipher,(const u8*)pKey,(s32)strlen(pKey),1);
-    if (offset) { NetPrintf(("prototunnel: stream skip %d bytes\n",offset*4)); CryptArc4Advance(&cipher,offset*4); }
-    u8* pHeader=packet+2;
-    s32 decoded=2, count=0, encryptedData=0;
-    while (decoded<iLength) {
-        CryptArc4Apply(&cipher,pHeader,2);
-        u32 len=((u32)pHeader[0]<<4)|(pHeader[1]>>4);
-        decoded+=len+2;
-        if (pTunnel->Info.aPortFlags[pHeader[1]&15]&1) encryptedData+=len;
-        pHeader+=2; ++count;
-    }
-    if (decoded!=iLength) {
-        NetPrintf(("prototunnel: [recv] mismatched size in received packet (%d received, %d decoded)\n",iLength,decoded));
-        return -1;
-    }
-    if (pOutput) {
-        if (encryptedData>0) CryptArc4Apply(&cipher,pHeader,encryptedData);
-        memcpy(pOutput,packet,iLength);
-    }
-    return count;
-}
-// ARTIST 82B2DF50: trial decrypt and commit the stream only on packet match.
-extern "C" s32 ProtoTunnelDecryptPacket(ProtoTunnelT* pTunnel,u8* pPacket,s32 iLength)
-{
-    u8 saved[36]; memcpy(saved,pPacket,sizeof(saved));
-    s32 offset=((u32)pPacket[0]<<8)|pPacket[1];
-    CryptArc4T cipher; memcpy(&cipher,&pTunnel->CryptRecvState,sizeof(cipher));
-    if (offset!=pTunnel->uRecvOffset) {
-        s32 diff=offset-pTunnel->uRecvOffset;
-        if (diff<0) {
-            if (diff>=-16384) { NetPrintf(("prototunnel: received out of order packet (off=%d); discarding\n",diff)); return 0; }
-            NetPrintf(("prototunnel: stream window wrap in sync\n")); diff+=0x10000;
-        }
-        NetPrintf(("prototunnel: stream skip %d bytes\n",4*diff));
-        CryptArc4Advance(&cipher,4*diff); pTunnel->uRecvOffset+=(u16)diff;
-    }
-    u8* pHeader=pPacket+2;
-    u32 encrypted=0;
-    s32 decoded=2, count=0, encryptedData=0;
-    while (decoded<iLength) {
-        CryptArc4Apply(&cipher,pHeader,2); encrypted+=2;
-        u32 len=((u32)pHeader[0]<<4)|(pHeader[1]>>4);
-        if (pTunnel->Info.aPortFlags[pHeader[1]&15]&1) encryptedData+=len;
-        decoded+=len+2; pHeader+=2; ++count;
-    }
-    if (decoded!=iLength) {
-        NetPrintf(("prototunnel: [recv] mismatched size in received packet (%d received, %d decoded)\n",iLength,decoded));
-        memcpy(pPacket,saved,sizeof(saved)); return -1;
-    }
-    if (encryptedData>0) { CryptArc4Apply(&cipher,pHeader,encryptedData); encrypted+=encryptedData; }
-    memcpy(&pTunnel->CryptRecvState,&cipher,sizeof(cipher));
-    pTunnel->uRecvOffset+=(u16)(encrypted>>2);
-    if (encrypted&3) { CryptArc4Advance(&pTunnel->CryptRecvState,4-(encrypted&3)); ++pTunnel->uRecvOffset; }
-    return count;
-}
-// ARTIST 82B2EAA8: identify the key and control packet for a tunnel.
-static s32 ProtoTunnelMatch(ProtoTunnelRefT* pRef,ProtoTunnelT* pTunnel,const u8* pPacket,s32 iLength)
-{
-    u8 packet[1264]; s32 key=0, count=0;
-    for (;key<8;++key) if (pTunnel->aKeyList[key][0]) {
-        count=ProtoTunnelValidatePacket(pRef,pTunnel,packet,pPacket,iLength,pTunnel->aKeyList[key]);
-        if (count>0) break;
-    }
-    if (key==8) return 0;
-    if (pTunnel->uActive) {
-        NetPrintf(("prototunnel: successful rematch to key %d (%s)\n",key,pTunnel->aKeyList[key]));
-        CryptArc4Init(&pTunnel->CryptRecvState,(const u8*)pTunnel->aKeyList[key],(s32)strlen(pTunnel->aKeyList[key]),1);
-        pTunnel->uRecvKey=(u8)key; pTunnel->uRecvOffset=0; return count;
-    }
-    u8* pHeader=packet+2; u8* pData=packet+2*(count+1); u8* pControl=0;
-    for (s32 i=0;i<count;++i) {
-        u32 value=((u32)pHeader[0]<<8)|pHeader[1];
-        if ((value&15)==7) { pControl=pData; break; }
-        pHeader+=2; pData+=value>>4;
-    }
-    if (pControl) {
-        u32 client=((u32)pControl[1]<<24)|((u32)pControl[2]<<16)|((u32)pControl[3]<<8)|pControl[4];
-        if (client==pTunnel->Info.uRemoteClientId) {
-            if (key) NetPrintf(("prototunnel: matched key with index=%d\n",key));
-            CryptArc4Init(&pTunnel->CryptRecvState,(const u8*)pTunnel->aKeyList[key],(s32)strlen(pTunnel->aKeyList[key]),1);
-            pTunnel->uRecvKey=(u8)key; pTunnel->uRecvOffset=0; return 1;
-        }
-        NetPrintf(("prototunnel: packet clientId 0x%08x does not match tunnel clientId 0x%08x\n",client,pTunnel->Info.uRemoteClientId));
-        if (pRef->iVerbosity>2) NetPrintMemCode(packet,iLength<64?iLength:64,"prototunnel-recv-decrypt");
-    } else NetPrintf(("prototunnel: no control data included in packet on inactive tunnel\n"));
-    return 0;
-}
-// ARTIST 82B2ECE0: match source, decrypt and account the received datagram.
-static s32 ProtoTunnelRecvData(ProtoTunnelRefT* pRef,u16* pPorts,s32 iPortBytes,u8* pPacket,s32 iLength,sockaddr* pFrom)
-{
-    NetCritEnter(&pRef->TunnelsCritR);
-    u8* a=(u8*)pFrom;
-    u32 port=((u32)a[2]<<8)|a[3];
-    u32 addr=((u32)a[4]<<24)|((u32)a[5]<<16)|((u32)a[6]<<8)|a[7];
-    s32 i=0;
-    for (;i<pRef->iNumTunnels;++i) {
-        ProtoTunnelT* p=&pRef->Tunnels[i];
-        if (p->Info.uRemoteAddr==addr && p->Info.uRemotePort==port &&
-            (p->uActive || ProtoTunnelMatch(pRef,p,pPacket,iLength))) break;
-    }
-    if (i==pRef->iNumTunnels) {
-        i=0;
-        for (;i<pRef->iNumTunnels;++i) {
-            ProtoTunnelT* p=&pRef->Tunnels[i];
-            if (!p->uActive && ProtoTunnelMatch(pRef,p,pPacket,iLength)) break;
-        }
-    }
-    if (i>=pRef->iNumTunnels) { NetCritLeave(&pRef->TunnelsCritR); return -2; }
-    ProtoTunnelT* p=&pRef->Tunnels[i];
-    if (!p->uActive) {
-        p->Info.uRemoteAddr=addr; p->Info.uRemotePort=(u16)port; p->uActive=1;
-        NetPrintf(("prototunnel: matched incoming data from %s:%d to tunnelId 0x%08x / clientId 0x%08x\n",SocketInAddrGetText(addr),port,p->uVirtualAddr,p->Info.uRemoteClientId));
-    }
-    memcpy(pPorts,p->Info.aRemotePortList,iPortBytes);
-    NetPrintfVerboseCode(pRef->iVerbosity,1,"prototunnel: [recv] received %d bytes on tunnel 0x%08x from %s:%d\n",iLength,p->uVirtualAddr,SocketInAddrGetText(addr),port);
-    s32 count;
-    if (pRef->eMode) {
-        s32 left=iLength-2, decoded=0; count=0; u8* h=pPacket+2;
-        while (decoded<left) { s32 len=((u32)h[0]<<4)|(h[1]>>4); ++count; h+=2; decoded+=len+2; }
-        if (decoded!=left) { NetPrintf(("prototunnel: [recv] mismatched size in received packet (%d received, %d decoded)\n",left,decoded)); count=-1; }
-    } else count=ProtoTunnelDecryptPacket(p,pPacket,iLength);
-    if (count<=0) {
-        NetPrintf(("prototunnel: attempting to rematch tunnel key\n"));
-        ProtoTunnelMatch(pRef,p,pPacket,iLength);
-        NetCritLeave(&pRef->TunnelsCritR); return count;
-    }
-    p->RecvStat.uNumBytes+=iLength; p->RecvStat.uNumSubpacketBytes+=iLength-2*count-2;
-    ++p->RecvStat.uNumPackets; p->RecvStat.uNumSubpackets+=(u16)count;
-    u8* h=pPacket+2; u8* data=pPacket+2*count+2; u8* control=0;
-    for (s32 j=0;j<count;++j) {
-        u32 value=((u32)h[0]<<8)|h[1];
-        if ((value&15)==7) { control=data; break; }
-        h+=2; data+=value>>4;
-    }
-    if ((control && control[5]==1) || (!control && p->bSendCtrlInfo && p->uActive==1)) {
-        NetPrintf(("prototunnel: connection is active; disabling control packets\n")); p->bSendCtrlInfo=0;
-    }
-    u32 virt=p->uVirtualAddr;
-    a[4]=(u8)(virt>>24); a[5]=(u8)(virt>>16); a[6]=(u8)(virt>>8); a[7]=(u8)virt;
-    NetCritLeave(&pRef->TunnelsCritR); return count;
-}
-// ARTIST 82B2F078: dispatch tunnel subpackets into the bound native sockets.
-extern "C" s32 ProtoTunnelRecvCallback(SocketT* pSocket,s32,void* pUserData)
-{
-    ProtoTunnelRefT* pRef=(ProtoTunnelRefT*)pUserData;
-    u8 packet[1328]; sockaddr from; s32 fromLen=16;
-    s32 len=SocketRecvfrom(pSocket,(char*)packet,1264,0,&from,&fromLen);
-    if (len<=0) return 0;
-    if (pRef->iPacketDrop>0) { --pRef->iPacketDrop; NetPrintf(("prototunnel: dropping received packet\n")); return 0; }
-    u16 ports[8];
-    s32 count=ProtoTunnelRecvData(pRef,ports,16,packet,len,&from);
-    if (count==-1) count=ProtoTunnelRecvData(pRef,ports,16,packet,len,&from);
-    u8* a=(u8*)&from;
-    u32 remote=((u32)a[4]<<24)|((u32)a[5]<<16)|((u32)a[6]<<8)|a[7];
-    u32 port=((u32)a[3]<<8)|a[2];
-    if (count==-2) {
-        NetPrintf(("prototunnel: [recv] received %d byte packet on tunnel socket from unmapped source %s:%d\n",len,SocketInAddrGetText(remote),port));
-        if (pRef->pCallback) pRef->pCallback(pRef,0,(const char*)packet,len,&from,pRef->pUserData);
-    }
-    if (count<=0) {
-        NetPrintf(("prototunnel: [recv] received unhandled %d bytes from %s:%d\n",len,SocketInAddrGetText(remote),port));
-        if (pRef->iVerbosity>2) NetPrintMemCode(packet,len<64?len:64,"prototunnel-recv-nomatch");
-        return 0;
-    }
-    if (pRef->iVerbosity>2) NetPrintMemCode(packet,len<64?len:64,"prototunnel-recv");
-    u8* h=packet+2; u8* data=packet+2+2*count;
-    for (s32 i=0;i<count;++i) {
-        u32 header=((u32)h[0]<<8)|h[1]; u32 index=header&15; u32 size=header>>4;
-        u32 destPort=ports[index];
-        if (index==7) NetPrintf(("prototunnel: [recv] received control packet\n"));
-        else {
-            SocketT* target=0;
-            if (SocketInfo(0,0x62696e64,destPort,&target,4))
-                NetPrintf(("prototunnel: [recv] warning, got data for port %d with no socket bound to that port\n",destPort));
-            else {
-                a[2]=(u8)(destPort>>8); a[3]=(u8)destPort;
-                NetPrintfVerboseCode(pRef->iVerbosity,1,"prototunnel: [recv] %db->%d\n",size,destPort);
-                if (SocketInfo(target,0x70726f74,0,0,0)==254) { data-=2; size+=2; }
-                SocketControl(target,0x70757368,size,data,&from);
-            }
-        }
-        h+=2; data+=size;
-    }
-    return 0;
+s32 ProtoTunnelValidatePacket(ProtoTunnelRefT*,ProtoTunnelT*,u8*,const u8*,s32,const char*); // 82B2E6D0
 }
 // ARTIST 82B2D7A8: copy queued headers and payloads of one flag class.
 static s32 ProtoTunnelCollect(ProtoTunnelT* pTunnel,u8** ppHeader,u8** ppData,s32 iClass)
@@ -409,6 +202,187 @@ extern "C" s32 ProtoTunnelSendCallback(SocketT* pSocket,s32 iType,const u8* pDat
     NetCritLeave(&pRef->TunnelsCritS);
     return result;
 }
+// ARTIST 82B2DF50: trial decrypt and commit the stream only on packet match.
+extern "C" s32 ProtoTunnelDecryptPacket(ProtoTunnelT* pTunnel,u8* pPacket,s32 iLength)
+{
+    u8 saved[36]; memcpy(saved,pPacket,sizeof(saved));
+    s32 offset=((u32)pPacket[0]<<8)|pPacket[1];
+    CryptArc4T cipher; memcpy(&cipher,&pTunnel->CryptRecvState,sizeof(cipher));
+    if (offset!=pTunnel->uRecvOffset) {
+        s32 diff=offset-pTunnel->uRecvOffset;
+        if (diff<0) {
+            if (diff>=-16384) { NetPrintf(("prototunnel: received out of order packet (off=%d); discarding\n",diff)); return 0; }
+            NetPrintf(("prototunnel: stream window wrap in sync\n")); diff+=0x10000;
+        }
+        NetPrintf(("prototunnel: stream skip %d bytes\n",4*diff));
+        CryptArc4Advance(&cipher,4*diff); pTunnel->uRecvOffset+=(u16)diff;
+    }
+    u8* pHeader=pPacket+2;
+    u32 encrypted=0;
+    s32 decoded=2, count=0, encryptedData=0;
+    while (decoded<iLength) {
+        CryptArc4Apply(&cipher,pHeader,2); encrypted+=2;
+        u32 len=((u32)pHeader[0]<<4)|(pHeader[1]>>4);
+        if (pTunnel->Info.aPortFlags[pHeader[1]&15]&1) encryptedData+=len;
+        decoded+=len+2; pHeader+=2; ++count;
+    }
+    if (decoded!=iLength) {
+        NetPrintf(("prototunnel: [recv] mismatched size in received packet (%d received, %d decoded)\n",iLength,decoded));
+        memcpy(pPacket,saved,sizeof(saved)); return -1;
+    }
+    if (encryptedData>0) { CryptArc4Apply(&cipher,pHeader,encryptedData); encrypted+=encryptedData; }
+    memcpy(&pTunnel->CryptRecvState,&cipher,sizeof(cipher));
+    pTunnel->uRecvOffset+=(u16)(encrypted>>2);
+    if (encrypted&3) { CryptArc4Advance(&pTunnel->CryptRecvState,4-(encrypted&3)); ++pTunnel->uRecvOffset; }
+    return count;
+}
+// Inlined at ARTIST 82B2E714 and in 82B2ECE0; both load the one string at 82F820E8.
+static s32 ProtoTunnelCountPackets(const u8* pPacket,s32 iLength)
+{
+    s32 packetLength=iLength-2;
+    const u8* pHeader=pPacket+2;
+    s32 count=0;
+    s32 decoded=0;
+    while (decoded<packetLength) {
+        s32 len=((u32)pHeader[0]<<4)|(pHeader[1]>>4);
+        ++count; pHeader+=2; decoded+=len+2;
+    }
+    if (decoded!=packetLength) {
+        NetPrintf(("prototunnel: [recv] mismatched size in received packet (%d received, %d decoded)\n",packetLength,decoded));
+        count=-1;
+    }
+    return count;
+}
+// ARTIST 82B2EAA8: identify the key and control packet for a tunnel.
+static s32 ProtoTunnelMatch(ProtoTunnelRefT* pRef,ProtoTunnelT* pTunnel,const u8* pPacket,s32 iLength)
+{
+    u8 packet[1264]; s32 key=0, count=0;
+    for (;key<8;++key) if (pTunnel->aKeyList[key][0]) {
+        count=ProtoTunnelValidatePacket(pRef,pTunnel,packet,pPacket,iLength,pTunnel->aKeyList[key]);
+        if (count>0) break;
+    }
+    if (key==8) return 0;
+    if (pTunnel->uActive) {
+        NetPrintf(("prototunnel: successful rematch to key %d (%s)\n",key,pTunnel->aKeyList[key]));
+        CryptArc4Init(&pTunnel->CryptRecvState,(const u8*)pTunnel->aKeyList[key],(s32)strlen(pTunnel->aKeyList[key]),1);
+        pTunnel->uRecvKey=(u8)key; pTunnel->uRecvOffset=0; return count;
+    }
+    u8* pHeader=packet+2; u8* pData=packet+2*(count+1); u8* pControl=0;
+    for (s32 i=0;i<count;++i) {
+        u32 value=((u32)pHeader[0]<<8)|pHeader[1];
+        if ((value&15)==7) { pControl=pData; break; }
+        pHeader+=2; pData+=value>>4;
+    }
+    if (pControl) {
+        u32 client=((u32)pControl[1]<<24)|((u32)pControl[2]<<16)|((u32)pControl[3]<<8)|pControl[4];
+        if (client==pTunnel->Info.uRemoteClientId) {
+            if (key) NetPrintf(("prototunnel: matched key with index=%d\n",key));
+            CryptArc4Init(&pTunnel->CryptRecvState,(const u8*)pTunnel->aKeyList[key],(s32)strlen(pTunnel->aKeyList[key]),1);
+            pTunnel->uRecvKey=(u8)key; pTunnel->uRecvOffset=0; return 1;
+        }
+        NetPrintf(("prototunnel: packet clientId 0x%08x does not match tunnel clientId 0x%08x\n",client,pTunnel->Info.uRemoteClientId));
+        if (pRef->iVerbosity>2) NetPrintMemCode(packet,iLength<64?iLength:64,"prototunnel-recv-decrypt");
+    } else NetPrintf(("prototunnel: no control data included in packet on inactive tunnel\n"));
+    return 0;
+}
+// ARTIST 82B2ECE0: match source, decrypt and account the received datagram.
+static s32 ProtoTunnelRecvData(ProtoTunnelRefT* pRef,u16* pPorts,s32 iPortBytes,u8* pPacket,s32 iLength,sockaddr* pFrom)
+{
+    NetCritEnter(&pRef->TunnelsCritR);
+    u8* a=(u8*)pFrom;
+    u32 port=((u32)a[2]<<8)|a[3];
+    u32 addr=((u32)a[4]<<24)|((u32)a[5]<<16)|((u32)a[6]<<8)|a[7];
+    s32 i=0;
+    for (;i<pRef->iNumTunnels;++i) {
+        ProtoTunnelT* p=&pRef->Tunnels[i];
+        if (p->Info.uRemoteAddr==addr && p->Info.uRemotePort==port &&
+            (p->uActive || ProtoTunnelMatch(pRef,p,pPacket,iLength))) break;
+    }
+    if (i==pRef->iNumTunnels) {
+        i=0;
+        for (;i<pRef->iNumTunnels;++i) {
+            ProtoTunnelT* p=&pRef->Tunnels[i];
+            if (!p->uActive && ProtoTunnelMatch(pRef,p,pPacket,iLength)) break;
+        }
+    }
+    if (i>=pRef->iNumTunnels) { NetCritLeave(&pRef->TunnelsCritR); return -2; }
+    ProtoTunnelT* p=&pRef->Tunnels[i];
+    if (!p->uActive) {
+        p->Info.uRemoteAddr=addr; p->Info.uRemotePort=(u16)port; p->uActive=1;
+        NetPrintf(("prototunnel: matched incoming data from %s:%d to tunnelId 0x%08x / clientId 0x%08x\n",SocketInAddrGetText(addr),port,p->uVirtualAddr,p->Info.uRemoteClientId));
+    }
+    memcpy(pPorts,p->Info.aRemotePortList,iPortBytes);
+    NetPrintfVerboseCode(pRef->iVerbosity,1,"prototunnel: [recv] received %d bytes on tunnel 0x%08x from %s:%d\n",iLength,p->uVirtualAddr,SocketInAddrGetText(addr),port);
+    s32 count;
+    if (pRef->eMode) count=ProtoTunnelCountPackets(pPacket,iLength);
+    else count=ProtoTunnelDecryptPacket(p,pPacket,iLength);
+    if (count>0) {
+        p->RecvStat.uNumBytes+=iLength; p->RecvStat.uNumSubpacketBytes+=iLength-2*count-2;
+        ++p->RecvStat.uNumPackets; p->RecvStat.uNumSubpackets+=(u16)count;
+        u8* h=pPacket+2; u8* data=pPacket+2*count+2; u8* control=0;
+        for (s32 j=0;j<count;++j) {
+            u32 value=((u32)h[0]<<8)|h[1];
+            if ((value&15)==7) { control=data; break; }
+            h+=2; data+=value>>4;
+        }
+        // ARTIST 82F822E4 and 82F82324: one copy of the message for each case.
+        if (control) {
+            if (control[5]==1) {
+                NetPrintf(("prototunnel: connection is active; disabling control packets\n")); p->bSendCtrlInfo=0;
+            }
+        } else if (p->bSendCtrlInfo && p->uActive==1) {
+            NetPrintf(("prototunnel: connection is active; disabling control packets\n")); p->bSendCtrlInfo=0;
+        }
+        u32 virt=p->uVirtualAddr;
+        a[4]=(u8)(virt>>24); a[5]=(u8)(virt>>16); a[6]=(u8)(virt>>8); a[7]=(u8)virt;
+    } else {
+        NetPrintf(("prototunnel: attempting to rematch tunnel key\n"));
+        ProtoTunnelMatch(pRef,p,pPacket,iLength);
+    }
+    NetCritLeave(&pRef->TunnelsCritR); return count;
+}
+// ARTIST 82B2F078: dispatch tunnel subpackets into the bound native sockets.
+extern "C" s32 ProtoTunnelRecvCallback(SocketT* pSocket,s32,void* pUserData)
+{
+    ProtoTunnelRefT* pRef=(ProtoTunnelRefT*)pUserData;
+    u8 packet[1328]; sockaddr from; s32 fromLen=16;
+    s32 len=SocketRecvfrom(pSocket,(char*)packet,1264,0,&from,&fromLen);
+    if (len<=0) return 0;
+    if (pRef->iPacketDrop>0) { --pRef->iPacketDrop; NetPrintf(("prototunnel: dropping received packet\n")); return 0; }
+    u16 ports[8];
+    s32 count=ProtoTunnelRecvData(pRef,ports,16,packet,len,&from);
+    if (count==-1) count=ProtoTunnelRecvData(pRef,ports,16,packet,len,&from);
+    u8* a=(u8*)&from;
+    u32 remote=((u32)a[4]<<24)|((u32)a[5]<<16)|((u32)a[6]<<8)|a[7];
+    u32 port=((u32)a[3]<<8)|a[2];
+    if (count==-2) {
+        NetPrintf(("prototunnel: [recv] received %d byte packet on tunnel socket from unmapped source %s:%d\n",len,SocketInAddrGetText(remote),port));
+        if (pRef->pCallback) pRef->pCallback(pRef,0,(const char*)packet,len,&from,pRef->pUserData);
+    }
+    if (count<=0) {
+        NetPrintf(("prototunnel: [recv] received unhandled %d bytes from %s:%d\n",len,SocketInAddrGetText(remote),port));
+        if (pRef->iVerbosity>2) NetPrintMemCode(packet,len<64?len:64,"prototunnel-recv-nomatch");
+        return 0;
+    }
+    if (pRef->iVerbosity>2) NetPrintMemCode(packet,len<64?len:64,"prototunnel-recv");
+    u8* h=packet+2; u8* data=packet+2+2*count;
+    for (s32 i=0;i<count;++i) {
+        u32 header=((u32)h[0]<<8)|h[1]; u32 index=header&15; u32 size=header>>4;
+        u32 destPort=ports[index];
+        if (index!=7) {
+            SocketT* target=0;
+            if (!SocketInfo(0,0x62696e64,destPort,&target,4)) {
+                a[2]=(u8)(destPort>>8); a[3]=(u8)destPort;
+                NetPrintfVerboseCode(pRef->iVerbosity,1,"prototunnel: [recv] %db->%d\n",size,destPort);
+                if (SocketInfo(target,0x70726f74,0,0,0)==254) { data-=2; size+=2; }
+                SocketControl(target,0x70757368,size,data,&from);
+            } else
+                NetPrintf(("prototunnel: [recv] warning, got data for port %d with no socket bound to that port\n",destPort));
+        } else NetPrintf(("prototunnel: [recv] received control packet\n"));
+        h+=2; data+=size;
+    }
+    return 0;
+}
 static s32 ProtoTunnelSocketInit(ProtoTunnelRefT* pRef, s32 iPort)
 {
     pRef->pSocket=SocketOpen(2,2,254);
@@ -541,23 +515,57 @@ extern "C" void ProtoTunnelFree(ProtoTunnelRefT* pRef,u32 id,const char* key)
     if (pRef->iNumTunnels>0 && !bFound) NetPrintf(("prototunnel: could not find tunnel with id 0x%08x to free\n",id));
     NetCritLeave(&pRef->TunnelsCritR); NetCritLeave(&pRef->TunnelsCritS);
 }
+// ARTIST 82B2E6D0. The original accepts the caller's packet length without
+// checking it against this local buffer; retain that inherited input behavior.
+extern "C" s32 ProtoTunnelValidatePacket(ProtoTunnelRefT* pRef,ProtoTunnelT* pTunnel,
+    u8* pOutput,const u8* pPacket,s32 iLength,const char* pKey)
+{
+    if (pRef->eMode) {
+        if (pOutput) memcpy(pOutput,pPacket,iLength);
+        return ProtoTunnelCountPackets(pPacket,iLength);
+    }
+    u8 packet[1264]; memcpy(packet,pPacket,iLength);
+    u32 offset=((u32)packet[0]<<8)|packet[1];
+    CryptArc4T cipher; CryptArc4Init(&cipher,(const u8*)pKey,(s32)strlen(pKey),1);
+    if (offset) { NetPrintf(("prototunnel: stream skip %d bytes\n",offset*4)); CryptArc4Advance(&cipher,offset*4); }
+    u8* pHeader=packet+2;
+    s32 decoded=2, count=0, encryptedData=0;
+    while (decoded<iLength) {
+        CryptArc4Apply(&cipher,pHeader,2);
+        s32 len=(pHeader[0]<<4)|(pHeader[1]>>4);
+        decoded+=len+2;
+        if (pTunnel->Info.aPortFlags[pHeader[1]&15]&1) encryptedData+=len;
+        pHeader+=2; ++count;
+    }
+    if (decoded!=iLength) {
+        NetPrintf(("prototunnel: [recv] mismatched size in received packet (%d received, %d decoded)\n",iLength,decoded));
+        return -1;
+    }
+    if (pOutput) {
+        if (encryptedData>0) CryptArc4Apply(&cipher,pHeader,encryptedData);
+        memcpy(pOutput,packet,iLength);
+    }
+    return count;
+}
 extern "C" s32 ProtoTunnelControl(ProtoTunnelRefT* pRef,s32 select,s32 value,s32,const void*)
 {
-    switch (select) {
-    case 0x636c6964: NetPrintf(("prototunnel: setting local clientId=0x%08x\n",value)); pRef->uLocalClientId=value; return 0;
-    case 0x64726f70: pRef->iPacketDrop=value; return 0;
-    case 0x666c7368:
+    if (select==0x636c6964) { NetPrintf(("prototunnel: setting local clientId=0x%08x\n",value)); pRef->uLocalClientId=value; return 0; }
+    if (select==0x64726f70) { pRef->iPacketDrop=value; return 0; }
+    if (select==0x666c7368) {
         NetCritEnter(&pRef->TunnelsCritS); NetCritEnter(&pRef->TunnelsCritR);
-        for (s32 i=0;i<pRef->iNumTunnels;++i) if (pRef->Tunnels[i].uVirtualAddr==(u32)value) {
-            NetPrintf(("prototunnel: explicitly flushing tunnel 0x%08x\n",pRef->Tunnels[i].uVirtualAddr));
-            ProtoTunnelBufferSend(pRef,&pRef->Tunnels[i]); break;
+        for (s32 i=0;i<pRef->iNumTunnels;++i) {
+            ProtoTunnelT* pTunnel=&pRef->Tunnels[i];
+            if (pTunnel->uVirtualAddr==(u32)value) {
+                NetPrintf(("prototunnel: explicitly flushing tunnel 0x%08x\n",pTunnel->uVirtualAddr));
+                ProtoTunnelBufferSend(pRef,pTunnel); break;
+            }
         }
         NetCritLeave(&pRef->TunnelsCritR); NetCritLeave(&pRef->TunnelsCritS); return 0;
-    case 0x6d6f6465: pRef->eMode=value; return 0;
-    case 0x72617465: pRef->uFlushRate=value; return 0;
-    case 0x7370616d: pRef->iVerbosity=(s8)value; return 0;
-    default: return SocketControl(0,select,value,0,0);
     }
+    if (select==0x6d6f6465) { pRef->eMode=value; return 0; }
+    if (select==0x72617465) { pRef->uFlushRate=value; return 0; }
+    if (select==0x7370616d) { pRef->iVerbosity=(s8)value; return 0; }
+    return SocketControl(0,select,value,0,0);
 }
 extern "C" void ProtoTunnelUpdate(ProtoTunnelRefT* pRef)
 {

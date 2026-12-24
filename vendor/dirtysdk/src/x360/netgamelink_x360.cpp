@@ -36,23 +36,24 @@ CGS_STATIC_ASSERT((offsetof(NetGameLinkRefT, crit) == 0x1b8), "link crit");
 CGS_STATIC_ASSERT((offsetof(NetGameLinkRefT, m_recvprocct) == 0x1f0), "link receive processing count");
 CGS_STATIC_ASSERT((sizeof(NetGameLinkRefT) == 0x1f8), "ARTIST link allocation");
 
-// ARTIST 0x82B1DBE0.
-extern "C" const NetGameLinkStatT* NetGameLinkStatus(NetGameLinkRefT* link)
+// ARTIST 0x82B1DBE0; DWARF netgamelink.c:812 (locals: volatile seqn :814, portstat :815).
+extern "C" const NetGameLinkStatT* NetGameLinkStatus(NetGameLinkRefT* ref)
 {
-    u32 seq;
+    volatile u32 seqn; // DWARF netgamelink.c:814 `uint32_t volatile seqn`; ARTIST keeps it in memory at 0x50(r1)
+    u32 portstat;
     do
     {
-        seq = link->m_stats.tickseqn;
-        link->m_stats.tick = NetTick();
+        seqn = ref->m_stats.tickseqn;
+        ref->m_stats.tick = NetTick();
     }
-    while (link->m_stats.tickseqn != seq);
-    s32 status = link->m_port->Status(link->m_port);
-    link->m_stats.isconn = (status == 2);
-    link->m_stats.isopen = (status == 2 || status == 3);
-    link->m_stats.aTransport[0] = link->m_port->packsent;
-    link->m_stats.aTransport[1] = link->m_port->packrcvd;
-    link->m_stats.aTransport[2] = link->m_port->packlost;
-    return &link->m_stats;
+    while (ref->m_stats.tickseqn != seqn);
+    portstat = ref->m_port->Status(ref->m_port);
+    ref->m_stats.isconn = (portstat == 2);
+    ref->m_stats.isopen = ((portstat == 2) || (portstat == 3)) ? 1 : 0;
+    ref->m_stats.aTransport[0] = ref->m_port->packsent;
+    ref->m_stats.aTransport[1] = ref->m_port->packrcvd;
+    ref->m_stats.aTransport[2] = ref->m_port->packlost;
+    return &ref->m_stats;
 }
 
 extern "C" u32 SocketHtonl(u32);
@@ -354,50 +355,76 @@ extern "C" s32 NetGameLinkSend(NetGameLinkRefT* ref, NetGamePacketT* pkt, s32 le
     return consumed;
 }
 
-// ARTIST 0x82B1DD78.
-extern "C" s32 NetGameLinkRecv(NetGameLinkRefT* ref, NetGamePacketT* buffer, s32 len)
+// DWARF netgamelink.c:465 (local retval): one receive at a time.
+static s32 _NetGameLinkRecvPacket(NetGameLinkRefT* ref, u32 currtick)
 {
-    u32 tick = NetTick();
-    NetCritEnter(&ref->crit);
-    if (!ref->m_buflen)
+    s32 retval;
+    if (ref->m_recvprocct > 0)
     {
-        while (ref->m_recvprocct <= 0)
+        return 0;
+    }
+    ref->m_recvprocct = 1;
+    retval = RecvPacket(ref, currtick);
+    ref->m_recvprocct = 0;
+    return retval;
+}
+
+// ARTIST 0x82B1DD78; PS3 lines 982..1047.
+extern "C" s32 NetGameLinkRecv(NetGameLinkRefT* ref, NetGamePacketT* buf, s32 len)
+{
+    NetGamePacketT* pkt; // DWARF netgamelink.c:983
+    u32 currtick = NetTick();
+    s32 idx;
+    NetCritEnter(&ref->crit);
+    if (ref->m_buflen == 0)
+    {
+        while (_NetGameLinkRecvPacket(ref, currtick) > 0)
         {
-            ref->m_recvprocct = 1;
-            s32 result = RecvPacket(ref, tick);
-            ref->m_recvprocct = 0;
-            if (result <= 0) break;
         }
     }
-    s32 copied = 0;
-    if (ref->m_buflen)
+    if (ref->m_buflen == 0)
     {
-        if (len == 1) len = *reinterpret_cast<s32*>(ref->m_buffer);
-        if (ref->m_buflen > len)
+        len = 0;
+    }
+    else
+    {
+        if (len == 1)
         {
-            s32 stride = *reinterpret_cast<s32*>(ref->m_buffer);
-            if (stride <= len)
+            len = reinterpret_cast<NetGamePacketT*>(ref->m_buffer)->head.size;
+        }
+        if (ref->m_buflen <= len)
+        {
+            if (buf != NULL)
             {
-                do
-                {
-                    copied += stride;
-                    stride = *reinterpret_cast<s32*>(ref->m_buffer + copied);
-                } while (stride + copied <= len);
-                if (copied > 0)
-                {
-                    if (buffer) std::memcpy(buffer, ref->m_buffer, copied);
-                    std::memmove(ref->m_buffer, ref->m_buffer + copied, ref->m_buflen - copied);
-                    ref->m_buflen -= copied;
-                }
+                std::memcpy(buf, ref->m_buffer, ref->m_buflen);
             }
+            len = ref->m_buflen;
+            ref->m_buflen = 0;
         }
         else
         {
-            if (buffer) std::memcpy(buffer, ref->m_buffer, ref->m_buflen);
-            copied = ref->m_buflen;
-            ref->m_buflen = 0;
+            idx = 0;
+            for (;;)
+            {
+                pkt = reinterpret_cast<NetGamePacketT*>(ref->m_buffer + idx);
+                if (idx + static_cast<s32>(pkt->head.size) > len)
+                {
+                    break;
+                }
+                idx += pkt->head.size;
+            }
+            if (idx > 0)
+            {
+                if (buf != NULL)
+                {
+                    std::memcpy(buf, ref->m_buffer, idx);
+                }
+                std::memmove(ref->m_buffer, ref->m_buffer + idx, ref->m_buflen - idx);
+                ref->m_buflen -= idx;
+            }
+            len = idx;
         }
     }
     NetCritLeave(&ref->crit);
-    return copied;
+    return len;
 }

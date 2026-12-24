@@ -238,107 +238,106 @@ leave:
     return result;
 }
 
-// ARTIST 0x82B2F9A0
+// ARTIST 0x82B2F9A0; DWARF netgameutil.c:465 (i :466, conn :467, tick :468; text :479, peer / host :480).
 void* NetGameUtilComplete(NetGameUtilRefT* ref)
 {
-    u32 now;
-    s32 winner;
-    CommRef* comm;
     s32 i;
-    if (ref->find && !ref->port[0].comm && !ref->port[1].comm &&
-        !ref->port[2].comm && !ref->port[3].comm)
+    s32 conn = -1;
+    u32 tick = 0;
+
+    // see if we have a discovery in progress and no transport yet
+    if (ref->find != 0)
     {
-        u32 localAddress;
-        const u32 remoteAddress = ProtoAdvtLocate(ref->find, "GmUtil", ref->addr, &localAddress, 0);
-        if (remoteAddress != 0)
+        for (i = 0; (i < 4) && (ref->port[i].comm == 0); ++i)
+            ;
+        if (i == sizeof(ref->port) / sizeof(ref->port[0]))
         {
-            char connectAddress[256];
-            s32 connection;
-            NetPrintfCode("netgameutil: located peer=%08x, host=%08x\n", remoteAddress, localAddress);
-            if (remoteAddress > localAddress)
+            char text[256];
+            u32 peer, host;
+            peer = ProtoAdvtLocate(ref->find, "GmUtil", ref->addr, &host, 0);
+            if (peer != 0)
             {
-                ref->peerip = localAddress;
-                ref->hostip = remoteAddress;
-                ds_snzprintf(connectAddress, sizeof(connectAddress), "%d.%d.%d.%d%s",
-                             remoteAddress >> 24, (remoteAddress >> 16) & 0xff,
-                             (remoteAddress >> 8) & 0xff, remoteAddress & 0xff, ref->addr);
-                connection = ref->proto | 2;
+                NetPrintfCode("netgameutil: located peer=%08x, host=%08x\n", peer, host);
+                if (peer > host)
+                {
+                    ref->hostip = peer;
+                    ref->peerip = host;
+                    ds_snzprintf(text, sizeof(text), "%d.%d.%d.%d%s",
+                                 (u8)(peer >> 24), (u8)(peer >> 16), (u8)(peer >> 8), (u8)peer, ref->addr);
+                    NetGameUtilConnect(ref, ref->proto | 2, text);
+                }
+                else
+                {
+                    ref->hostip = host;
+                    ref->peerip = peer;
+                    ds_strnzcpy(text, ref->addr, sizeof(text));
+                    NetGameUtilConnect(ref, ref->proto | 1, text);
+                }
             }
-            else
-            {
-                ref->hostip = localAddress;
-                ref->peerip = remoteAddress;
-                ds_strnzcpy(connectAddress, ref->addr, sizeof(connectAddress));
-                connection = ref->proto | 1;
-            }
-            NetGameUtilConnect(ref, connection, connectAddress);
         }
     }
-
-    now = 0;
-    winner = 0;
-    for (; winner < 4; ++winner)
-    {
-        if (!ref->port[winner].comm)
-            continue;
-        if (now == 0)
-            now = ref->port[winner].comm->Tick(ref->port[winner].comm);
-        if (ref->port[winner].comm->Status(ref->port[winner].comm) != 3)
-            continue;
-        if (ref->port[winner].tick == 0)
-            ref->port[winner].tick = now;
-        if (now >= ref->port[winner].tick + ref->port[winner].wait)
-            break;
-    }
-    if (winner == 4)
-        return 0;
-
-    comm = ref->port[winner].comm;
-    ref->hostip = comm->hostip;
-    ref->hostport = comm->hostport;
-    ref->peerip = comm->peerip;
-    ref->peerport = comm->peerport;
-    NetPrintfCode("netgameutil: connection complete\n");
 
     for (i = 0; i < 4; ++i)
     {
-        if (i != winner && ref->port[i].comm)
+        if (ref->port[i].comm != 0)
         {
-            ref->port[i].comm->Destroy(ref->port[i].comm);
-            ref->port[i].comm = 0;
+            if (tick == 0)
+                tick = ref->port[i].comm->Tick(ref->port[i].comm);
+            if (ref->port[i].comm->Status(ref->port[i].comm) == 3)
+            {
+                if (ref->port[i].tick == 0)
+                    ref->port[i].tick = tick;
+                if (tick >= ref->port[i].tick + ref->port[i].wait)
+                {
+                    conn = i;
+                    ref->hostip = ref->port[i].comm->hostip;
+                    ref->hostport = ref->port[i].comm->hostport;
+                    ref->peerip = ref->port[i].comm->peerip;
+                    ref->peerport = ref->port[i].comm->peerport;
+                    NetPrintfCode("netgameutil: connection complete\n");
+                    break;
+                }
+            }
         }
     }
-    if (ref->advt)
+
+    if (conn >= 0)
     {
-        ProtoAdvtDestroy(ref->advt);
-        ref->advt = 0;
+        for (i = 0; i < 4; ++i)
+        {
+            if ((i != conn) && (ref->port[i].comm != 0))
+            {
+                ref->port[i].comm->Destroy(ref->port[i].comm);
+                ref->port[i].comm = 0;
+            }
+        }
+        if (ref->advt != 0)
+        {
+            ProtoAdvtDestroy(ref->advt);
+            ref->advt = 0;
+        }
+        if (ref->find != 0)
+        {
+            ProtoAdvtDestroy(ref->find);
+            ref->find = 0;
+        }
     }
-    if (ref->find)
-    {
-        ProtoAdvtDestroy(ref->find);
-        ref->find = 0;
-    }
-    return ref->port[winner].comm;
+    return (conn >= 0) ? ref->port[conn].comm : 0;
 }
 
-// ARTIST 0x82B2FBD8
-s32 NetGameUtilStatus(NetGameUtilRefT* ref, s32 selector, void* pBuffer, s32 size)
+// ARTIST 0x82B2FBD8; PS3 lines 600..629: the selectors one after the other.
+s32 NetGameUtilStatus(NetGameUtilRefT* ref, s32 iSelect, void* pBuf, s32 iBufSize)
 {
-    switch (selector)
+    if (iSelect == 0x686f7374) return ref->hosting == 0;   // host
+    if (iSelect == 0x6a6f696e) return ref->hosting == 1;   // join
+    if (iSelect == 0x686f6970) return (s32)ref->hostip;    // hoip
+    if (iSelect == 0x68707274) return (s32)ref->hostport;  // hprt
+    if (iSelect == 0x70656970) return (s32)ref->peerip;    // peip
+    if (iSelect == 0x70707274) return (s32)ref->peerport;  // pprt
+    if ((iSelect == 0x736f636b) && (iBufSize == (s32)sizeof(ref->pSocket))) // sock
     {
-    case 0x686f7374: return ref->hosting == 0; // host
-    case 0x6a6f696e: return ref->hosting == 1; // join
-    case 0x686f6970: return (s32)ref->hostip;   // hoip
-    case 0x68707274: return (s32)ref->hostport; // hprt
-    case 0x70656970: return (s32)ref->peerip;   // peip
-    case 0x70707274: return (s32)ref->peerport; // pprt
-    case 0x736f636b: // sock
-        if (size == sizeof(ref->pSocket))
-        {
-            memcpy(pBuffer, &ref->pSocket, sizeof(ref->pSocket));
-            return sizeof(ref->pSocket);
-        }
-        break;
+        memcpy(pBuf, &ref->pSocket, sizeof(ref->pSocket));
+        return sizeof(ref->pSocket);
     }
     return -1;
 }

@@ -16,9 +16,9 @@ extern "C" void NetConnIdleShutdown(void);
 
 extern "C" s32 NetConnStartup(const char* pParams)
 {
-    s32 iSyslink = 0;
-    s32 iInsecure = 0;
-    u8 uMaxKey = 4;
+    u8 bSyslink = 0;
+    u8 bInsecure = 0;
+    s32 iMaxKey = 4;
     NetConnX360State* pOldState = _NetConn_pRef;
     s32 iMemGroup = DirtyMemGroupQuery();
     if (pParams == 0)
@@ -28,21 +28,20 @@ extern "C" s32 NetConnStartup(const char* pParams)
     if (strstr(pParams, "-syslink") != 0)
     {
         NetPrintfCode("netconnxenon: starting up in syslink mode\n");
-        iSyslink = 1;
+        bSyslink = 1;
     }
     if (strstr(pParams, "-coop") != 0)
     {
-        iInsecure = 1;
+        bInsecure = 1;
     }
     if (strstr(pParams, "-nosecure") != 0)
     {
-        iInsecure = 1;
+        bInsecure = 1;
     }
     const char* pMaxKey = strstr(pParams, "-maxkey=");
     if (pMaxKey != 0)
     {
-        s32 iMaxKey = strtol(pMaxKey + 8, 0, 10);
-        uMaxKey = static_cast<u8>(iMaxKey);
+        iMaxKey = strtol(pMaxKey + 8, 0, 10);
         NetPrintfCode("netconnxenon: setting maxkey=%d\n", iMaxKey);
     }
     if (pOldState != 0)
@@ -59,12 +58,12 @@ extern "C" s32 NetConnStartup(const char* pParams)
     memset(pState, 0, 0x13430);
     pState->iMemGroup = iMemGroup;
     pState->bSecure = 1;
-    pState->bSyslink = static_cast<u8>(iSyslink);
+    pState->bSyslink = bSyslink;
     XNetStartupParams xnetParams;
     memset(&xnetParams, 0, sizeof(xnetParams));
-    xnetParams.cfgSizeOfStruct = 0x0d;
-    xnetParams.cfgKeyRegMax = uMaxKey;
-    if (iInsecure == 1)
+    xnetParams.cfgSizeOfStruct = sizeof(xnetParams);
+    xnetParams.cfgKeyRegMax = static_cast<u8>(iMaxKey);
+    if (bInsecure == 1)
     {
         NetPrintfCode("netconnxenon: starting up in insecure mode\n");
         xnetParams.cfgFlags = 1;
@@ -125,8 +124,8 @@ extern "C" s32 NetConnShutdown(u32 uShutdownFlags)
         RtlLeaveCriticalSection(&_NetConn_pRef->CloseLock);
     }
     while (iStop != 0);
-    _NetConn_pRef->hCloseThread = INVALID_HANDLE_VALUE;
     _NetConn_pRef->uCloseThreadId = 0;
+    _NetConn_pRef->hCloseThread = INVALID_HANDLE_VALUE;
     CloseHandle(_NetConn_pRef->hNotify);
     NetConnIdleDel(NetConnX360Idle, _NetConn_pRef);
     NetConnIdleShutdown();

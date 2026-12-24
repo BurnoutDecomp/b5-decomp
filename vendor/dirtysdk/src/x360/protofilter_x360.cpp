@@ -65,6 +65,24 @@ CGS_STATIC_ASSERT(offsetof(ProtoFilterRefT, aRequests) == 36,
 static const s32 KI_PROTOFILTER_MEMID = 0x70666c74; // pflt
 static const s32 KI_PROTOFILTER_REQUEST_COUNT = 2;
 
+// Inlined twice into ProtoFilterRequestCancel (ARTIST 0x82B4069C..0x82B406CC and 0x82B406E4..0x82B40724), each with its own
+// range test; the message is the unit's first string (0x82F85824), before ProtoFilterCreate's.
+static void _ProtoFilterRequestCancel(ProtoFilterRefT* pFilter, s32 iRequest)
+{
+    if (iRequest < KI_PROTOFILTER_REQUEST_COUNT)
+    {
+        ProtoFilterSlotT* pSlot = &pFilter->aRequests[iRequest];
+        if (pSlot->bPending != 0)
+        {
+            if (XCancelOverlapped(&pSlot->Overlapped) != 0)
+            {
+                NetPrintfCode("protofilter: error cancelling overlapped operatation\n");
+            }
+            pSlot->bPending = 0;
+        }
+    }
+}
+
 extern "C" ProtoFilterRefT* ProtoFilterCreate(void)
 {
     const s32 iMemGroup = DirtyMemGroupQuery();
@@ -95,24 +113,22 @@ extern "C" s32 ProtoFilterRequest(ProtoFilterRefT* pFilter, const char* pText,
 
         // ARTIST widens each source byte by sign-extending it before storing the
         // UTF-16 code unit. The XDK STRING_DATA points into this slot-owned buffer.
-        const u8* pSource = (const u8*)pText;
+        const char* pSource = pText;
         WCHAR* pTarget = pSlot->aString;
-        s32 iChar = *pSource;
-        while (iChar != 0)
+        while (*pSource != 0)
         {
-            *pTarget++ = (WCHAR)(s16)(s8)iChar;
-            iChar = *++pSource;
+            *pTarget++ = *pSource++;
         }
-        *pTarget = 0;
+        *pTarget = *pSource;
 
-        pSlot->StringData.wStringSize = (WORD)wcslen((const wchar_t*)pSlot->aString);
         pSlot->StringData.pszString = pSlot->aString;
-        pSlot->uResultsSize = 12;
+        pSlot->StringData.wStringSize = (WORD)wcslen((const wchar_t*)pSlot->aString);
         memset(&pSlot->Results, 0, 12);
         pSlot->Results.pStringResult = &pSlot->iStringResult;
+        pSlot->uResultsSize = 12;
 
         const DWORD uResult = XStringVerify(
-            0, "en-us", 1, &pSlot->StringData, pSlot->uResultsSize,
+            0, "en-us", 1, &pSlot->StringData, 12,
             &pSlot->Results, &pSlot->Overlapped);
         if (uResult == ERROR_IO_PENDING)
         {
@@ -132,28 +148,12 @@ extern "C" void ProtoFilterRequestCancel(ProtoFilterRefT* pFilter, s32 iRequest)
     {
         for (s32 iIndex = 0; iIndex < KI_PROTOFILTER_REQUEST_COUNT; ++iIndex)
         {
-            ProtoFilterSlotT* pSlot = &pFilter->aRequests[iIndex];
-            if (pSlot->bPending != 0)
-            {
-                if (XCancelOverlapped(&pSlot->Overlapped) != 0)
-                {
-                    NetPrintfCode("protofilter: error cancelling overlapped operatation\n");
-                }
-                pSlot->bPending = 0;
-            }
+            _ProtoFilterRequestCancel(pFilter, iIndex);
         }
     }
-    else if (iRequest < KI_PROTOFILTER_REQUEST_COUNT)
+    else
     {
-        ProtoFilterSlotT* pSlot = &pFilter->aRequests[iRequest];
-        if (pSlot->bPending != 0)
-        {
-            if (XCancelOverlapped(&pSlot->Overlapped) != 0)
-            {
-                NetPrintfCode("protofilter: error cancelling overlapped operatation\n");
-            }
-            pSlot->bPending = 0;
-        }
+        _ProtoFilterRequestCancel(pFilter, iRequest);
     }
 }
 
@@ -172,7 +172,7 @@ extern "C" s32 ProtoFilterResult(ProtoFilterRefT* pFilter, u32 uRequest)
     if (XGetOverlappedExtendedError(&pSlot->Overlapped) != ERROR_IO_INCOMPLETE)
     {
         pSlot->bPending = 0;
-        return (pSlot->iStringResult != 0) ? 1 : 0;
+        return pSlot->iStringResult != S_OK;
     }
     return -1;
 }

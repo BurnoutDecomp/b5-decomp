@@ -145,43 +145,66 @@ static void PingStartPeer(ProtoPingRefT* ref, ProtoPingRequestT* item)
 // ARTIST82B38578: resolve local, service-id, or mapped server address.
 static void PingStartServer(ProtoPingRefT* ref, ProtoPingRequestT* item)
 {
-    if (item->state) return;
-    IN_ADDR address; DWORD service;
-    if (!item->address)
+    if (item->state == 0)
     {
-        address.s_addr = NetConnStatus(0x686f7374, 0, 0, 0); // host
-        service = NetConnStatus(0x73657276, 0, 0, 0); // serv
-    }
-    else if ((item->address & 0xffff0000u) == 0x45410000u)
-    {
-        XONLINE_SERVICE_INFO info;
-        if (NetConnStatus(0x73657276, item->address, &info, 12) < 0)
+        IN_ADDR address;
+        DWORD service;
+        s32 result;
+        if (item->address == 0)
         {
-            NetPrintfCode("protopingxenon: failed to lookup service 0x%08x\n", item->address);
-            item->state = 4; return;
+            address.s_addr = NetConnStatus(0x686f7374, 0, 0, 0); // host
+            service = NetConnStatus(0x73657276, 0, 0, 0); // serv
         }
-        address.s_addr = SocketNtohl(info.serviceIP.s_addr); service = info.dwServiceID;
-    }
-    else
-    {
-        sockaddr input, mapped;
-        memset(&input, 0, sizeof(input)); input.sa_family = AF_INET;
-        volatile u8* in = reinterpret_cast<volatile u8*>(&input);
-        in[7] = item->address; in[6] = item->address >> 8;
-        in[5] = item->address >> 16; in[4] = item->address >> 24;
-        if (NetConnControl(0x6d616472, 0, 0, &input, &mapped))
+        else if ((item->address & 0xffff0000u) == 0x45410000u)
         {
-            NetPrintfCode("protopingxenon: failed to resolve secure address 0x%08x\n", item->address);
-            item->state = 4; return;
+            XONLINE_SERVICE_INFO info;
+            if (NetConnStatus(0x73657276, item->address, &info, sizeof(info)) < 0)
+            {
+                NetPrintfCode("protopingxenon: failed to lookup service 0x%08x\n", item->address);
+                item->state = 4;
+                return;
+            }
+            address.s_addr = SocketNtohl(info.serviceIP.s_addr);
+            service = info.dwServiceID;
         }
-        const volatile u8* out = reinterpret_cast<const volatile u8*>(&mapped);
-        address.s_addr = (u32(out[4]) << 24) | (u32(out[5]) << 16) | (u32(out[6]) << 8) | out[7];
-        service = NetConnStatus(0x73616472, address.s_addr, 0, 0); // sadr
-        if (!service) service = NetConnStatus(0x786c7370, 0, 0, 0); // xlsp
+        else
+        {
+            sockaddr input, mapped;
+            u32 val2 = item->address;
+            // ARTIST 0x82B38628..0x82B38670: the typed clears of SockaddrInit, then the address a byte at a time, low byte first.
+            input.sa_family = AF_INET;
+            *reinterpret_cast<u16*>(input.sa_data) = 0; // typed store: ARTIST 0x82B3863C
+            *reinterpret_cast<u32*>(&input.sa_data[2]) = 0; // typed store: ARTIST 0x82B38628
+            *reinterpret_cast<u32*>(&input.sa_data[6]) = 0; // typed store: ARTIST 0x82B38644
+            *reinterpret_cast<u32*>(&input.sa_data[10]) = 0; // typed store: ARTIST 0x82B3864C
+            input.sa_data[5] = static_cast<char>(val2); val2 >>= 8;
+            input.sa_data[4] = static_cast<char>(val2); val2 >>= 8;
+            input.sa_data[3] = static_cast<char>(val2); val2 >>= 8;
+            input.sa_data[2] = static_cast<char>(val2);
+            if (NetConnControl(0x6d616472, 0, 0, &input, &mapped) == 0) // madr
+            {
+                address.s_addr = (((((static_cast<u8>(mapped.sa_data[2]) << 8) | static_cast<u8>(mapped.sa_data[3])) << 8) |
+                                   static_cast<u8>(mapped.sa_data[4])) << 8) | static_cast<u8>(mapped.sa_data[5]);
+                service = NetConnStatus(0x73616472, address.s_addr, 0, 0); // sadr
+                if (service == 0)
+                {
+                    service = NetConnStatus(0x786c7370, 0, 0, 0); // xlsp
+                }
+            }
+            else
+            {
+                NetPrintfCode("protopingxenon: failed to resolve secure address 0x%08x\n", item->address);
+                item->state = 4;
+                return;
+            }
+        }
+        result = XNetQosLookup(0, 0, 0, 0, 1, &address, &service, ref->probes, 0, 0, 0, &item->qos);
+        if (result != 0)
+        {
+            NetPrintfCode("protopingxenon: [%d] QoS returned error 0x%08x\n", item->sequence, result);
+        }
+        item->state = (result != 0) ? 4 : 2;
     }
-    s32 result = XNetQosLookup(0, 0, 0, 0, 1, &address, &service, ref->probes, 0, 0, 0, &item->qos);
-    if (result) NetPrintfCode("protopingxenon: [%d] QoS returned error 0x%08x\n", item->sequence, result);
-    item->state = result ? 4 : 2;
 }
 // ARTIST82B38770: progress outstanding native QoS work until one completes.
 static ProtoPingRequestT* PingPoll(ProtoPingRefT* ref)

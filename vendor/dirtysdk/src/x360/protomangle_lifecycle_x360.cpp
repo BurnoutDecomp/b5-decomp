@@ -93,29 +93,32 @@ CGS_STATIC_ASSERT((offsetof(XINVITE_INFO, hostInfo) == 20), "ARTIST invite sessi
 
 namespace
 {
-    // ARTIST 82B164B0, reused for the 'nonc' selector.
-    void EncodeNonce(char* out, s32 size, const u8* input)
+    // ARTIST 82B164B0: seven bits per output byte, bit 7 set; returns the next output position.
+    char* Encode7(char* pOutput, s32 iOutputLen, const u8* pInput, s32 iInputLen, s32 bTerminate)
     {
-        if (size < 11)
+        u32 uBits = 0;
+        s32 iNumBits = 0;
+        if (iOutputLen < ((8 * iInputLen + 6) / 7) + bTerminate)
         {
             NetPrintfCode("protomanglexenon: not enough room to encode system link advert\n");
-            return;
+            return 0;
         }
-        u32 bits = 0;
-        s32 count = 0;
-        for (s32 i = 0; i < 8; ++i)
+        for (; iInputLen > 0; --iInputLen)
         {
-            bits |= static_cast<u32>(input[i]) << count;
-            count += 8;
-            while (count >= 7)
+            uBits |= static_cast<u32>(*pInput++) << iNumBits;
+            iNumBits += 8;
+            while (iNumBits >= 7)
             {
-                *out++ = static_cast<char>((bits & 0x7f) | 0x80);
-                bits >>= 7;
-                count -= 7;
+                *pOutput++ = static_cast<char>((uBits & 0x7f) | 0x80);
+                uBits >>= 7;
+                iNumBits -= 7;
             }
         }
-        if (count) *out++ = static_cast<char>((bits & 0x7f) | 0x80);
-        *out = 0;
+        if (iNumBits > 0)
+            *pOutput++ = static_cast<char>((uBits & 0x7f) | 0x80);
+        if (bTerminate)
+            *pOutput = 0;
+        return pOutput;
     }
 
     // ARTIST 82B16590: decode 7-bit text into the native XNADDR.
@@ -188,46 +191,61 @@ extern "C" void ProtoMangleDestroy(ProtoMangleRefT* ref)
 // ARTIST 82B17D30: status returns the live X360 session state, not a NAT estimate.
 extern "C" s32 ProtoMangleStatus(ProtoMangleRefT* ref, s32 select, void* buffer, s32 size)
 {
-    if (select == 0x6661696c) return ref->eState == 17; // fail
-    if (select == 0x69646c65) return ref->eState == 0;  // idle
+    if (select == 0x6661696c) // fail
+        return ref->eState == 17;
+    if (select == 0x69646c65) // idle
+        return ref->eState == 0;
     if (select == 0x696e7674) // invt
     {
         XINVITE_INFO invite;
-        s32 user = 0;
-        while (NetConnStatus(select, user, &invite, 84) <= 0)
-            if (++user >= 4) return 0;
-        if (buffer) ProtoMangleEncodeSession(static_cast<char*>(buffer), size, &invite.hostInfo);
-        return 1;
+        s32 user;
+        for (user = 0; user < 4; ++user)
+        {
+            if (NetConnStatus(0x696e7674, user, &invite, sizeof(invite)) > 0)
+            {
+                if (buffer != 0)
+                    ProtoMangleEncodeSession(static_cast<char*>(buffer), size, &invite.hostInfo);
+                return 1;
+            }
+        }
+        return 0;
     }
     if (select == 0x6e6f6e63 || select == 0x73657373) // nonc, sess
     {
-        if ((ref->eState >= 1 && ref->eState <= 5) || (ref->eState >= 11 && ref->eState <= 13)) return 0;
-        if (ref->eState == 17 || ref->strSession[0] != '$') return -1;
+        if ((ref->eState >= 1 && ref->eState <= 5) || ref->eState == 11 || ref->eState == 12 || ref->eState == 13)
+            return 0;
+        if (ref->eState == 17 || ref->strSession[0] != '$')
+            return -1;
         if (select == 0x73657373)
+        {
             ds_strnzcpy(static_cast<char*>(buffer), ref->strSession, size);
+        }
         else
         {
-            NetPrintMemCode(ref->aNonce, 8, "sessionNonce");
-            EncodeNonce(static_cast<char*>(buffer), size, ref->aNonce);
+            NetPrintMemCode(ref->aNonce, sizeof(ref->aNonce), "sessionNonce");
+            Encode7(static_cast<char*>(buffer), size, ref->aNonce, sizeof(ref->aNonce), 1);
         }
         return 1;
     }
-    if (select == 0x73666c67) return ref->uSessionFlags; // sflg
+    if (select == 0x73666c67) // sflg
+        return ref->uSessionFlags;
     if (select == 0x73726368) // srch
     {
-        if (ref->eState == 2) return -1;
         s32 count = -2;
-        if (ref->pSearchResults)
+        if (ref->eState == 2)
+            return -1;
+        if (ref->pSearchResults != 0)
         {
             count = ref->pSearchResults->dwSearchResults;
-            if (count > 0 && buffer)
+            if (count > 0 && buffer != 0)
             {
                 u8* output = static_cast<u8*>(buffer);
-                s32 i = 0;
-                while (i < count && size >= 6)
+                s32 i;
+                for (i = 0; i < count && size >= 6; ++i)
                 {
                     std::memcpy(output, ref->pSearchResults->pResults[i].info.hostAddress.abEnet, 6);
-                    ++i; output += 6; size -= 6;
+                    output += 6;
+                    size -= 6;
                 }
                 count = i;
             }
@@ -276,12 +294,12 @@ extern "C" void ProtoMangleConnect(ProtoMangleRefT* ref, s32 port, const char* p
 namespace
 {
     // Persistent argument storage used by the original asynchronous XSession calls.
-    DWORD gLocalUserIndex;
-    BOOL gLocalPrivateSlot;
-    XUID gLeaveUser;
-    XUSER_CONTEXT gSearchContexts[2];
-    XUID gInviteUser;
-    BOOL gRemotePrivateSlot;
+    static DWORD gLocalUserIndex;
+    static BOOL gLocalPrivateSlot;
+    static XUID gLeaveUser;
+    static XUSER_CONTEXT gSearchContexts[2];
+    static XUID gInviteUser;
+    static BOOL gRemotePrivateSlot;
 
     void DecodeSession(ProtoMangleRefT* ref, const char* session)
     {
@@ -561,11 +579,19 @@ extern "C" void ProtoMangleUpdate(ProtoMangleRefT* ref)
             ProtoMangleEncodeSession(ref->strSession, 256, &ref->SessionInfo);
             NetPrintfCode("protomanglexenon: session=%s (len=%d)\n", ref->strSession, std::strlen(ref->strSession));
         }
-        gLocalUserIndex = NetConnQuery(0, &ref->xuidSelf);
-        std::memset(&ref->Overlapped, 0, sizeof(ref->Overlapped));
-        gLocalPrivateSlot = ref->iPrivateSlots != 0;
-        const DWORD result = XSessionJoinLocal(ref->hSession, 1, &gLocalUserIndex, &gLocalPrivateSlot, &ref->Overlapped);
-        StartResult(ref, result, 0, 5, 17, "XSessionJoinLocal()");
+        // the index is unsigned, so the test is always true and only its literal is left (ARTIST 82F7C7B8)
+        if ((gLocalUserIndex = NetConnQuery(0, &ref->xuidSelf)) >= 0)
+        {
+            DWORD result;
+            std::memset(&ref->Overlapped, 0, sizeof(ref->Overlapped));
+            gLocalPrivateSlot = ref->iPrivateSlots != 0;
+            result = XSessionJoinLocal(ref->hSession, 1, &gLocalUserIndex, &gLocalPrivateSlot, &ref->Overlapped);
+            StartResult(ref, result, 0, 5, 17, "XSessionJoinLocal()");
+        }
+        else
+        {
+            NetPrintfCode("protomanglexenon: unable to dereference user index for local join - user not currently logged in?\n");
+        }
     }
     if (ref->eState == 13)
     {
@@ -605,52 +631,91 @@ extern "C" void ProtoMangleUpdate(ProtoMangleRefT* ref)
 extern "C" s32 ProtoMangleControl(ProtoMangleRefT* ref, s32 select, s32 value, s32 value2, const void* data)
 {
     const DirtyAddrT* addr = static_cast<const DirtyAddrT*>(data);
-    switch (select)
+    DWORD result;
+    // ARTIST 82B17718..82B17874 tests the selectors one after the other, without a jump tree
+    if (select == 0x686f7374) // host
     {
-    case 0x686f7374: DirtyAddrToHostAddr(&ref->xuidCreate, 8, addr); return 0; // host
-    case 0x73656c66: DirtyAddrToHostAddr(&ref->xuidSelf, 8, addr); return 0; // self
-    case 0x73756964: DirtyAddrToHostAddr(&ref->xuidSession, 8, addr); return 0; // suid
-    case 0x69747874: DecodeInviteText(reinterpret_cast<u16*>(ref->strInviteMessage), 256, static_cast<const char*>(data)); return 0;
-    case 0x6d6f6465: ref->iGameMode = value; return 0;
-    case 0x6e6f6e63:
-        DecodeAddress(ref->aNonce, 8, static_cast<const u8*>(data));
-        NetPrintMemCode(ref->aNonce, 8, "sessionNonce");
+        DirtyAddrToHostAddr(&ref->xuidCreate, sizeof(ref->xuidCreate), addr);
         return 0;
-    case 0x736c6f74:
-        NetPrintfCode("protomanglexenon: setting slot count (pub=%d, prv=%d)\n", value, value2);
-        ref->iPublicSlots = value; ref->iPrivateSlots = value2; return 0;
-    case 0x74696d65: ref->iTimeout = value; return 0;
-    case 0x73666c67:
-        if (!ref->hSession)
-        {
-            NetPrintfCode("protomanglexenon: setting session flags to 0x%08x\n", value);
-            ref->uSessionFlags = value;
-            return 0;
-        }
-        break;
     }
+    if (select == 0x69747874) // itxt
+    {
+        DecodeInviteText(reinterpret_cast<u16*>(ref->strInviteMessage), 256, static_cast<const char*>(data));
+        return 0;
+    }
+    if (select == 0x6d6f6465) // mode
+    {
+        ref->iGameMode = value;
+        return 0;
+    }
+    if (select == 0x6e6f6e63) // nonc
+    {
+        DecodeAddress(ref->aNonce, sizeof(ref->aNonce), static_cast<const u8*>(data));
+        NetPrintMemCode(ref->aNonce, sizeof(ref->aNonce), "sessionNonce");
+        return 0;
+    }
+    if (select == 0x73656c66) // self
+    {
+        DirtyAddrToHostAddr(&ref->xuidSelf, sizeof(ref->xuidSelf), addr);
+        return 0;
+    }
+    if (select == 0x73666c67 && ref->hSession == 0) // sflg, before the session exists
+    {
+        NetPrintfCode("protomanglexenon: setting session flags to 0x%08x\n", value);
+        ref->uSessionFlags = value;
+        return 0;
+    }
+    if (select == 0x736c6f74) // slot
+    {
+        NetPrintfCode("protomanglexenon: setting slot count (pub=%d, prv=%d)\n", value, value2);
+        ref->iPublicSlots = value;
+        ref->iPrivateSlots = value2;
+        return 0;
+    }
+    if (select == 0x73756964) // suid
+    {
+        DirtyAddrToHostAddr(&ref->xuidSession, sizeof(ref->xuidSession), addr);
+        return 0;
+    }
+    if (select == 0x74696d65) // time
+    {
+        ref->iTimeout = value;
+        return 0;
+    }
+
+    // everything below is asynchronous: let the operation in progress end first
     WaitForAsync(ref, 0);
-    if (select == 0x73657373) return CreateSession(ref, value, static_cast<const char*>(data));
-    if (select == 0x73726368) return SearchSessions(ref, value, value2);
-    if (!ref->hSession)
+    if (select == 0x73657373) // sess
+        return CreateSession(ref, value, static_cast<const char*>(data));
+    if (select == 0x73726368) // srch
+        return SearchSessions(ref, value, value2);
+    if (ref->hSession == 0)
     {
         NetPrintfCode("protomanglexenon: can't initiate async op without a session\n");
         return -1;
     }
-    DWORD result;
-    switch (select)
+    if (select == 0x636f6e6e) // conn
     {
-    case 0x636f6e6e: // conn
-        ds_strnzcpy(ref->strPeerAddress, static_cast<const char*>(data), 64);
-        DirtyAddrToHostAddr(&ref->xuidPeer, 8, addr);
-        ref->iPeerPort = value;
-        NetPrintfCode("protomanglexenon: adding remote player %s\n", static_cast<const char*>(data));
-        std::memset(&ref->Overlapped, 0, sizeof(ref->Overlapped));
-        gRemotePrivateSlot = ref->iPrivateSlots != 0;
-        result = XSessionJoinRemote(ref->hSession, 1, &ref->xuidPeer, &gRemotePrivateSlot, &ref->Overlapped);
-        StartResult(ref, result, 0, 5, 17, "XSessionJoinRemote()");
+        // hSession was tested above, so the compiler drops this test; the literal of the other arm is at ARTIST 82F7CB14
+        if (ref->hSession != 0)
+        {
+            ds_strnzcpy(ref->strPeerAddress, static_cast<const char*>(data), 64);
+            DirtyAddrToHostAddr(&ref->xuidPeer, 8, addr);
+            ref->iPeerPort = value;
+            NetPrintfCode("protomanglexenon: adding remote player %s\n", static_cast<const char*>(data));
+            std::memset(&ref->Overlapped, 0, sizeof(ref->Overlapped));
+            gRemotePrivateSlot = ref->iPrivateSlots != 0;
+            result = XSessionJoinRemote(ref->hSession, 1, &ref->xuidPeer, &gRemotePrivateSlot, &ref->Overlapped);
+            StartResult(ref, result, 0, 5, 17, "XSessionJoinRemote()");
+        }
+        else
+        {
+            NetPrintfCode("protomanglexenon: cannot connect with no session\n");
+        }
         return 0;
-    case 0x64656c65: // dele
+    }
+    if (select == 0x64656c65) // dele
+    {
         if (ref->aFlags[4] == 1)
         {
             ProtoMangleControl(ref, 0x73746f70, 0, 0, 0);
@@ -661,7 +726,9 @@ extern "C" s32 ProtoMangleControl(ProtoMangleRefT* ref, s32 select, s32 value, s
         result = XSessionDelete(ref->hSession, &ref->Overlapped);
         StartResult(ref, result, 0, 15, 17, "XSessionDelete()");
         return 0;
-    case 0x696e7674: // invt
+    }
+    if (select == 0x696e7674) // invt
+    {
         if (ref->aFlags[2])
         {
             const s32 user = NetConnQuery(0, &ref->xuidSelf);
@@ -677,22 +744,30 @@ extern "C" s32 ProtoMangleControl(ProtoMangleRefT* ref, s32 select, s32 value, s
             StartResult(ref, result, 0, 7, 17, "XSessionInvite()");
             return 0;
         }
+        // ARTIST 82B17ADC prints and goes on with the remaining tests, none of which matches
         NetPrintfCode("protomanglexenon: can't invite when not hosting\n");
-        return -1;
-    case 0x6d696772: // migr
+    }
+    if (select == 0x6d696772) // migr
+    {
         MigrateSession(ref, value, static_cast<const char*>(data));
         return 0;
-    case 0x72656d76: // remv: native path does not clear Overlapped here.
+    }
+    if (select == 0x72656d76) // remv: native path does not clear Overlapped here.
+    {
         DirtyAddrToHostAddr(&gLeaveUser, 8, addr);
         result = XSessionLeaveRemote(ref->hSession, 1, &gLeaveUser, &ref->Overlapped);
         StartResult(ref, result, 0, 6, 17, "XSessionLeaveRemote()");
         return 0;
-    case 0x73666c67: // sflg, modify an existing session
+    }
+    if (select == 0x73666c67) // sflg, modify an existing session
+    {
         result = XSessionModify(ref->hSession, (value & 0xf00) | (ref->uSessionLiveFlags & ~0xf00u),
             ref->iPublicSlots, ref->iPrivateSlots, &ref->Overlapped);
         StartResult(ref, result, 0, 4, 17, "XSessionModify()");
         return 0;
-    case 0x736b696c: // skil, build the exact XDK view/property records
+    }
+    if (select == 0x736b696c) // skil, build the exact XDK view/property records
+    {
         ref->SkillProperties[0].dwPropertyId = 0x1000800a;
         ref->SkillProperties[0].value.type = 1;
         ref->SkillProperties[0].value.nData = value2;
@@ -705,27 +780,19 @@ extern "C" s32 ProtoMangleControl(ProtoMangleRefT* ref, s32 select, s32 value, s
         NetPrintfCode("protomanglexenon: skill leaderboard: user %d score %d\n", value, value2);
         value = 1;
         data = &ref->SkillView;
-        // fall through to the common stat write
-    case 0x73746174:
+        select = 0x73746174; // continue with the common stat write
+    }
+    if (select == 0x73746174) // stat
+    {
         std::memset(&ref->Overlapped, 0, sizeof(ref->Overlapped));
         result = XSessionWriteStats(ref->hSession, ref->xuidSession, value,
             static_cast<const XSESSION_VIEW_PROPERTIES*>(data), &ref->Overlapped);
         StartResult(ref, result, 0, 10, 17, "XSessionWriteStats()");
         return 0;
-    case 0x73746f70: // stop
-        if (ref->aFlags[4] != 1) return 0;
-        if (NetConnStatus(0x6f6e6c6e, 0, 0, 0) != 1)
-        {
-            NetPrintfCode("protomangle: offline -- skipping XSessionEnd()\n");
-            ref->aFlags[4] = 0;
-            return 0;
-        }
-        std::memset(&ref->Overlapped, 0, sizeof(ref->Overlapped));
-        result = XSessionEnd(ref->hSession, &ref->Overlapped);
-        StartResult(ref, result, 14, 14, 17, "XSessionEnd()");
-        return 0;
-    case 0x73747274: // strt
-        if (!ref->aFlags[3])
+    }
+    if (select == 0x73747274) // strt
+    {
+        if (ref->aFlags[3] == 0)
         {
             std::memset(&ref->Overlapped, 0, sizeof(ref->Overlapped));
             result = XSessionStart(ref->hSession, 0, &ref->Overlapped);
@@ -739,6 +806,24 @@ extern "C" s32 ProtoMangleControl(ProtoMangleRefT* ref, s32 select, s32 value, s
             ref->eState = 8;
         }
         return 0;
-    default: return -1;
     }
+    if (select == 0x73746f70) // stop
+    {
+        if (ref->aFlags[4] == 1)
+        {
+            if (NetConnStatus(0x6f6e6c6e, 0, 0, 0) == 1) // onln
+            {
+                std::memset(&ref->Overlapped, 0, sizeof(ref->Overlapped));
+                result = XSessionEnd(ref->hSession, &ref->Overlapped);
+                StartResult(ref, result, 14, 14, 17, "XSessionEnd()");
+            }
+            else
+            {
+                NetPrintfCode("protomangle: offline -- skipping XSessionEnd()\n");
+                ref->aFlags[4] = 0;
+            }
+        }
+        return 0;
+    }
+    return -1;
 }

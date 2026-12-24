@@ -107,7 +107,7 @@ static s32 _ProtoAdvtCallback(SocketT* sock, s32 flags, void* context)
         SocketHost(&local, 16, &source, 16);
         sameHost = local.sa_family == source.sa_family && source.sa_family == AF_INET &&
             memcmp((const u8*)&source + 2, (const u8*)&local + 2, 6) == 0;
-        if (packet.ident[0] != 'g' || packet.ident[1] != 'E' || packet.ident[2] != 'A') continue;
+        if (packet.ident[0] != "gEA"[0] || packet.ident[1] != "gEA"[1] || packet.ident[2] != "gEA"[2]) continue;
         if (packet.kind[0] == '?' && !packet.kind[1])
         {
             u32 soon = NetTick() + 1000;
@@ -180,6 +180,60 @@ static s32 _ProtoAdvtCallback(SocketT* sock, s32 flags, void* context)
             item->timeout = now + 1000 * item->packet.freq;
         }
     }
+    NetCritLeave(&ref->crit);
+    return 0;
+}
+s32 ProtoAdvtAnnounce(ProtoAdvtRefT* ref, const char* kind, const char* name,
+                                  const char* note, const char* address, s32 frequency)
+{
+    ServListT *item, *list;
+    u32 tick;
+    if (!frequency) frequency = 30;
+    if (frequency < 2) frequency = 2;
+    if (frequency > 250) frequency = 250;
+    if (!kind || !*kind) { NetPrintfCode("protoadvt: error, invalid kind\n"); return -1; }
+    if (!name || !*name) { NetPrintfCode("protoadvt: error, invalid name\n"); return -2; }
+    if (!note) { NetPrintfCode("protoadvt: error, invalid note\n"); return -3; }
+    if (!address) { NetPrintfCode("protoadvt: error, invalid addr\n"); return -4; }
+    for (list = ref->announced; list; list = list->next)
+    {
+        if (!ds_stricmp(kind, list->packet.kind) && !ds_stricmp(name, list->packet.name))
+        {
+            if (ds_stricmp(address, list->packet.addr))
+            {
+                ds_strnzcpy(list->packet.addr, address, sizeof(list->packet.addr));
+                list->timeout = NetTick() - 1;
+            }
+            if (ds_stricmp(note, list->packet.note))
+            {
+                ds_strnzcpy(list->packet.note, note, sizeof(list->packet.note));
+                list->timeout = NetTick() - 1;
+            }
+            return 0;
+        }
+    }
+
+    item = (ServListT*)DirtyMemAlloc(sizeof(*item), ADVT_MEM_ID, ref->memGroup);
+    tick = NetTick();
+    item->timeout = tick;
+    item->packet.ident[0] = "gEA"[0];
+    item->packet.ident[1] = "gEA"[1];
+    item->packet.ident[2] = "gEA"[2];
+    item->packet.freq = frequency;
+    item->packet.seqn[0] = tick >> 24;
+    item->packet.seqn[1] = tick >> 16;
+    item->packet.seqn[2] = tick >> 8;
+    item->packet.seqn[3] = tick;
+    ds_strnzcpy(item->packet.kind, kind, sizeof(item->packet.kind));
+    ds_strnzcpy(item->packet.name, name, sizeof(item->packet.name));
+    ds_strnzcpy(item->packet.addr, address, sizeof(item->packet.addr));
+    ds_strnzcpy(item->packet.note, note, sizeof(item->packet.note));
+    NetPrintfCode("protoadvt: broadcasting new announcement name=%s freq=%d\n", item->packet.name, item->packet.freq);
+    SocketSendto(ref->socket, (const char*)&item->packet, sizeof(item->packet), 0, &ref->destination, 16);
+    item->timeout = NetTick() + 250;
+    NetCritEnter(&ref->crit);
+    item->next = ref->announced;
+    ref->announced = item;
     NetCritLeave(&ref->crit);
     return 0;
 }
@@ -260,60 +314,6 @@ void ProtoAdvtDestroy(ProtoAdvtRefT* ref)
     SocketClose(socket); NetCritKill(&ref->crit);
     DirtyMemFree(ref->first, ADVT_MEM_ID, ref->memGroup);
     DirtyMemFree(ref, ADVT_MEM_ID, ref->memGroup);
-}
-s32 ProtoAdvtAnnounce(ProtoAdvtRefT* ref, const char* kind, const char* name,
-                                  const char* note, const char* address, s32 frequency)
-{
-    ServListT *item, *list;
-    u32 tick;
-    if (!frequency) frequency = 30;
-    if (frequency < 2) frequency = 2;
-    if (frequency > 250) frequency = 250;
-    if (!kind || !*kind) { NetPrintfCode("protoadvt: error, invalid kind\n"); return -1; }
-    if (!name || !*name) { NetPrintfCode("protoadvt: error, invalid name\n"); return -2; }
-    if (!note) { NetPrintfCode("protoadvt: error, invalid note\n"); return -3; }
-    if (!address) { NetPrintfCode("protoadvt: error, invalid addr\n"); return -4; }
-    for (list = ref->announced; list; list = list->next)
-    {
-        if (!ds_stricmp(kind, list->packet.kind) && !ds_stricmp(name, list->packet.name))
-        {
-            if (ds_stricmp(address, list->packet.addr))
-            {
-                ds_strnzcpy(list->packet.addr, address, sizeof(list->packet.addr));
-                list->timeout = NetTick() - 1;
-            }
-            if (ds_stricmp(note, list->packet.note))
-            {
-                ds_strnzcpy(list->packet.note, note, sizeof(list->packet.note));
-                list->timeout = NetTick() - 1;
-            }
-            return 0;
-        }
-    }
-
-    item = (ServListT*)DirtyMemAlloc(sizeof(*item), ADVT_MEM_ID, ref->memGroup);
-    tick = NetTick();
-    item->timeout = tick;
-    item->packet.ident[0] = "gEA"[0];
-    item->packet.ident[1] = "gEA"[1];
-    item->packet.ident[2] = "gEA"[2];
-    item->packet.freq = frequency;
-    item->packet.seqn[0] = tick >> 24;
-    item->packet.seqn[1] = tick >> 16;
-    item->packet.seqn[2] = tick >> 8;
-    item->packet.seqn[3] = tick;
-    ds_strnzcpy(item->packet.kind, kind, sizeof(item->packet.kind));
-    ds_strnzcpy(item->packet.name, name, sizeof(item->packet.name));
-    ds_strnzcpy(item->packet.addr, address, sizeof(item->packet.addr));
-    ds_strnzcpy(item->packet.note, note, sizeof(item->packet.note));
-    NetPrintfCode("protoadvt: broadcasting new announcement name=%s freq=%d\n", item->packet.name, item->packet.freq);
-    SocketSendto(ref->socket, (const char*)&item->packet, sizeof(item->packet), 0, &ref->destination, 16);
-    item->timeout = NetTick() + 250;
-    NetCritEnter(&ref->crit);
-    item->next = ref->announced;
-    ref->announced = item;
-    NetCritLeave(&ref->crit);
-    return 0;
 }
 u32 ProtoAdvtLocate(ProtoAdvtRefT* ref, const char* kind, const char* name, u32* localAddress, u32 fallback)
 {

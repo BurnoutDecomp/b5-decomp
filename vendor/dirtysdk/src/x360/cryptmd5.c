@@ -13,10 +13,10 @@ static char* _MD5_HexChars = "0123456789abcdef";
 #define MD5_G(x, y, z) (((x) ^ (y)) & (z) ^ (y))
 #define MD5_H(x, y, z) ((x) ^ (y) ^ (z))
 #define MD5_I(x, y, z) ((y) ^ ((x) | (~z)))
-#define FF(a, b, c, d, x, s, ac) { (a) += MD5_F(b, c, d) + (x) + (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
-#define GG(a, b, c, d, x, s, ac) { (a) += MD5_G(b, c, d) + (x) + (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
-#define HH(a, b, c, d, x, s, ac) { (a) += MD5_H(b, c, d) + (x) + (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
-#define II(a, b, c, d, x, s, ac) { (a) += MD5_I(b, c, d) + (x) + (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
+#define FF(a, b, c, d, x, s, ac) { (a) += MD5_F(b, c, d); (a) += (x); (a) += (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
+#define GG(a, b, c, d, x, s, ac) { (a) += MD5_G(b, c, d); (a) += (x); (a) += (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
+#define HH(a, b, c, d, x, s, ac) { (a) += MD5_H(b, c, d); (a) += (x); (a) += (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
+#define II(a, b, c, d, x, s, ac) { (a) += MD5_I(b, c, d); (a) += (x); (a) += (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
 
 // ARTIST 0x82B408B8, cryptmd5.c:135. The 64 steps are the unrolled RFC 1321 rounds; every step reads its word through
 // DWARF's volatile pVector (one lwz per use, in step order). The word loop (0x82B408C8..0x82B40910) decrements the

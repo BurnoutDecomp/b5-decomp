@@ -151,103 +151,176 @@ s32 ProtoAriesStatus(ProtoAriesRefT* ref, s32 select, void* buffer, s32 length)
     return -1;
 }
 
-static void AriesConnectedRecord(ProtoAriesRefT* ref, u8 code)
+// ARTIST 0x82B2A0A0; DWARF protoaries.c:572 (pHdr, SockAddr, iLen, pSsl, iStat), statements after the PS3 lines 578..822.
+void ProtoAriesUpdate(ProtoAriesRefT* pProtoAries)
 {
-    ref->inputLen = ref->inputOffset = 12;
-    Write32(ref->input, 0xffffffff); Write32(ref->input + 4, code == 0xfe ? 0xfefefefe : 0xffffffff);
-    Write32(ref->input + 8, 12);
-}
-void ProtoAriesUpdate(ProtoAriesRefT* ref)
-{
-    if (ref->state == 3 && !ref->ssl) { AriesConnectedRecord(ref, 0xfe); ref->state = 4; }
-    if (ref->state == 4 && ref->outputLen > 0) { ref->retryTick = 0; ref->state = 2; }
-    if (ref->state == 1)
+    ProtoAriesMsgHdrT* pHdr;
+    struct sockaddr_in SockAddr;
+    s32 iLen;
+
+    // the connection is gone: tell the client with a disconnect record
+    if ((pProtoAries->state == 3) && (pProtoAries->ssl == 0))
     {
-        struct sockaddr address; s32 size = 16;
-        ProtoSSLRefT* accepted = ProtoSSLAccept(ref->ssl, 0, &address, &size);
-        if (!accepted) return;
-        ProtoSSLDestroy(ref->ssl); ref->ssl = accepted; ref->state = 3; ref->outputOffset = 0;
-        AriesConnectedRecord(ref, 0xff);
+        pProtoAries->inputOffset = pProtoAries->inputLen = sizeof(*pHdr);
+        pHdr = (ProtoAriesMsgHdrT*)pProtoAries->input;
+        pHdr->kind[0] = pHdr->kind[1] = pHdr->kind[2] = pHdr->kind[3] = 0xff;
+        pHdr->code[0] = pHdr->code[1] = pHdr->code[2] = pHdr->code[3] = 0xfe;
+        pHdr->size[0] = pHdr->size[1] = pHdr->size[2] = 0;
+        pHdr->size[3] = sizeof(*pHdr);
+        pProtoAries->state = 4;
     }
-    if (ref->state == 2)
+
+    // data waits to be sent: connect again
+    if ((pProtoAries->state == 4) && (pProtoAries->outputLen > 0))
     {
-        s32 status;
-        struct sockaddr_in local;
-        if (NetTick() > ref->retryTick)
+        pProtoAries->retryTick = 0;
+        pProtoAries->state = 2;
+    }
+
+    // an incoming connection
+    if (pProtoAries->state == 1)
+    {
+        ProtoSSLRefT* pSsl;
+        iLen = sizeof(SockAddr);
+        pSsl = ProtoSSLAccept(pProtoAries->ssl, 0, (struct sockaddr*)&SockAddr, &iLen);
+        if (pSsl == 0)
+            return;
+        ProtoSSLDestroy(pProtoAries->ssl);
+        pProtoAries->ssl = pSsl;
+        pProtoAries->state = 3;
+        pProtoAries->outputOffset = 0;
+        pProtoAries->inputOffset = pProtoAries->inputLen = sizeof(*pHdr);
+        pHdr = (ProtoAriesMsgHdrT*)pProtoAries->input;
+        pHdr->kind[0] = pHdr->kind[1] = pHdr->kind[2] = pHdr->kind[3] = 0xff;
+        pHdr->code[0] = pHdr->code[1] = pHdr->code[2] = pHdr->code[3] = 0xff;
+        pHdr->size[0] = pHdr->size[1] = pHdr->size[2] = 0;
+        pHdr->size[3] = sizeof(*pHdr);
+    }
+
+    // an outgoing connection
+    if (pProtoAries->state == 2)
+    {
+        s32 iStat;
+        if (NetTick() > pProtoAries->retryTick)
         {
-            if (ref->ssl) ProtoSSLDestroy(ref->ssl);
-            DirtyMemGroupEnter(ref->memGroup); ref->ssl = ProtoSSLCreate(); DirtyMemGroupLeave();
-            if (!ref->ssl) return;
-            if (ProtoSSLConnect(ref->ssl, ref->secure != 0, ref->host,
-                SocketNtohl(ref->peer.sin_addr.s_addr), SocketNtohs(ref->peer.sin_port)) < 0) return;
-            ref->retryTick = NetTick() + 30000;
-            CryptStp1UseSecret(&ref->crypt, 0);
+            if (pProtoAries->ssl != 0)
+                ProtoSSLDestroy(pProtoAries->ssl);
+            DirtyMemGroupEnter(pProtoAries->memGroup);
+            pProtoAries->ssl = ProtoSSLCreate();
+            DirtyMemGroupLeave();
+            if (pProtoAries->ssl == 0)
+                return;
+            if (ProtoSSLConnect(pProtoAries->ssl, pProtoAries->secure != 0, pProtoAries->host, SocketNtohl(pProtoAries->peer.sin_addr.s_addr), SocketNtohs(pProtoAries->peer.sin_port)) < 0)
+                return;
+            pProtoAries->retryTick = NetTick() + 30 * 1000;
+            CryptStp1UseSecret(&pProtoAries->crypt, 0);
         }
-        if (!ref->ssl) return;
-        ProtoSSLUpdate(ref->ssl);
-        status = ProtoSSLStat(ref->ssl, 0x73746174, 0, 0);
-        if (status < 0)
+        if (pProtoAries->ssl == 0)
+            return;
+        ProtoSSLUpdate(pProtoAries->ssl);
+        iStat = ProtoSSLStat(pProtoAries->ssl, 0x73746174, 0, 0); // stat
+        if (iStat < 0)
         {
             NetPrintfCode("protoaries: socket disconnection during connect\n");
-            ProtoAriesUnconnect(ref); return;
+            ProtoAriesUnconnect(pProtoAries);
+            return;
         }
-        if (!status) return;
-        if (!ref->peer.sin_addr.s_addr) ProtoSSLStat(ref->ssl, 0x70656572, &ref->peer, 16);
-        if (!ProtoSSLStat(ref->ssl, 0x62696e64, &local, 16))
+        if (iStat == 0)
+            return;
+        if (pProtoAries->peer.sin_addr.s_addr == 0)
+            ProtoSSLStat(pProtoAries->ssl, 0x70656572, &pProtoAries->peer, sizeof(pProtoAries->peer)); // peer
+        if (ProtoSSLStat(pProtoAries->ssl, 0x62696e64, &SockAddr, sizeof(SockAddr)) == 0) // bind
         {
-            ref->localAddr = SocketNtohl(local.sin_addr.s_addr);
-            ref->localPort = SocketNtohs(local.sin_port);
+            pProtoAries->localAddr = SocketNtohl(SockAddr.sin_addr.s_addr);
+            pProtoAries->localPort = SocketNtohs(SockAddr.sin_port);
         }
-        ref->state = 3; ref->outputOffset = 0; AriesConnectedRecord(ref, 0xff);
+        pProtoAries->state = 3;
+        pProtoAries->outputOffset = 0;
+        pProtoAries->inputOffset = pProtoAries->inputLen = sizeof(*pHdr);
+        pHdr = (ProtoAriesMsgHdrT*)pProtoAries->input;
+        pHdr->kind[0] = pHdr->kind[1] = pHdr->kind[2] = pHdr->kind[3] = 0xff;
+        pHdr->code[0] = pHdr->code[1] = pHdr->code[2] = pHdr->code[3] = 0xff;
+        pHdr->size[0] = pHdr->size[1] = pHdr->size[2] = 0;
+        pHdr->size[3] = sizeof(*pHdr);
     }
-    if (!ref->ssl) return;
-    ProtoSSLUpdate(ref->ssl);
-    if (ref->outputLen > 0 && ref->outputOffset != ref->outputLen)
+
+    if (pProtoAries->ssl == 0)
+        return;
+    ProtoSSLUpdate(pProtoAries->ssl);
+
+    // send
+    if ((pProtoAries->outputLen > 0) && (pProtoAries->outputOffset != pProtoAries->outputLen))
     {
-        s32 sent = ProtoSSLSend(ref->ssl, (char*)(ref->output + ref->outputOffset), ref->outputLen - ref->outputOffset);
-        if (sent < 0) { ProtoSSLDestroy(ref->ssl); ref->ssl = 0; return; }
-        if (sent > 0) ref->outputOffset += sent;
-        if (ref->outputOffset == ref->outputLen) ref->outputOffset = ref->outputLen = 0;
-    }
-    if (!ref->inputLen)
-    {
-        s32 received = ProtoSSLRecv(ref->ssl, (char*)(ref->header + ref->inputOffset), 12 - ref->inputOffset);
-        if (received < 0) { ProtoSSLDestroy(ref->ssl); ref->ssl = 0; return; }
-        if (received > 0) ref->inputOffset += received;
-        if (ref->inputOffset == 12)
+        iLen = ProtoSSLSend(pProtoAries->ssl, (char*)(pProtoAries->output + pProtoAries->outputOffset), pProtoAries->outputLen - pProtoAries->outputOffset);
+        if (iLen < 0)
         {
-            CryptStp1DecryptData(&ref->crypt, ref->header, 12);
-            ref->inputLen = (s32)(Read32(ref->header + 8));
-            if (ref->inputLen < 12 || ref->inputLen > ref->inputMax)
+            ProtoSSLDestroy(pProtoAries->ssl);
+            pProtoAries->ssl = 0;
+            return;
+        }
+        if (iLen > 0)
+            pProtoAries->outputOffset += iLen;
+        if (pProtoAries->outputOffset == pProtoAries->outputLen)
+            pProtoAries->outputOffset = pProtoAries->outputLen = 0;
+    }
+
+    // receive the header
+    if (pProtoAries->inputLen == 0)
+    {
+        iLen = ProtoSSLRecv(pProtoAries->ssl, (char*)(pProtoAries->header + pProtoAries->inputOffset), sizeof(pProtoAries->header) - pProtoAries->inputOffset);
+        if (iLen < 0)
+        {
+            ProtoSSLDestroy(pProtoAries->ssl);
+            pProtoAries->ssl = 0;
+            return;
+        }
+        if (iLen > 0)
+            pProtoAries->inputOffset += iLen;
+        if (pProtoAries->inputOffset == sizeof(pProtoAries->header))
+        {
+            pHdr = (ProtoAriesMsgHdrT*)pProtoAries->header;
+            CryptStp1DecryptData(&pProtoAries->crypt, (u8*)pHdr, sizeof(*pHdr));
+            pProtoAries->inputLen = (s32)Read32(pHdr->size);
+            if ((pProtoAries->inputLen < 12) || (pProtoAries->inputLen > pProtoAries->inputMax))
             {
                 NetPrintfCode("protoaries: recv error -- invalid header\n");
-                ProtoSSLDestroy(ref->ssl); ref->ssl = 0; return;
+                ProtoSSLDestroy(pProtoAries->ssl);
+                pProtoAries->ssl = 0;
+                return;
             }
-            memcpy(ref->input, ref->header, ref->inputOffset);
-            if (ref->inputOffset == ref->inputLen && ref->outputLen > 0 && ref->outputOffset == ref->outputLen)
-                ref->outputOffset = ref->outputLen = 0;
+            memcpy(pProtoAries->input, pHdr, pProtoAries->inputOffset);
+            if ((pProtoAries->inputOffset == pProtoAries->inputLen) && (pProtoAries->outputLen > 0) && (pProtoAries->outputOffset == pProtoAries->outputLen))
+                pProtoAries->outputLen = pProtoAries->outputOffset = 0;
         }
     }
-    if (ref->inputLen > 0 && ref->inputOffset < ref->inputLen)
+
+    // receive the body
+    if ((pProtoAries->inputLen > 0) && (pProtoAries->inputOffset < pProtoAries->inputLen))
     {
-        s32 received = ProtoSSLRecv(ref->ssl, (char*)(ref->input + ref->inputOffset), ref->inputLen - ref->inputOffset);
-        s32 compareResult;
-        if (received < 0) { ProtoSSLDestroy(ref->ssl); ref->ssl = 0; return; }
-        if (received > 0) ref->inputOffset += received;
-        compareResult = received;
-        if (ref->inputOffset == ref->inputLen)
+        iLen = ProtoSSLRecv(pProtoAries->ssl, (char*)(pProtoAries->input + pProtoAries->inputOffset), pProtoAries->inputLen - pProtoAries->inputOffset);
+        if (iLen < 0)
         {
-            CryptStp1DecryptData(&ref->crypt, ref->input + 12, ref->inputOffset - 12);
-            if (CryptStp1DecryptHash(&ref->crypt, ref->input, ref->inputLen) < 0)
-            { ProtoSSLDestroy(ref->ssl); ref->ssl = 0; return; }
-            compareResult = CryptStp1DecryptSize(&ref->crypt, ref->inputLen);
-            ref->inputLen = ref->inputOffset = compareResult;
+            ProtoSSLDestroy(pProtoAries->ssl);
+            pProtoAries->ssl = 0;
+            return;
         }
-        if (compareResult == ref->inputLen && ref->outputLen > 0 && ref->outputOffset == ref->outputLen)
-            ref->outputOffset = ref->outputLen = 0;
+        if (iLen > 0)
+            pProtoAries->inputOffset += iLen;
+        if (pProtoAries->inputOffset == pProtoAries->inputLen)
+        {
+            CryptStp1DecryptData(&pProtoAries->crypt, pProtoAries->input + sizeof(*pHdr), pProtoAries->inputOffset - sizeof(*pHdr));
+            if (CryptStp1DecryptHash(&pProtoAries->crypt, pProtoAries->input, pProtoAries->inputLen) < 0)
+            {
+                ProtoSSLDestroy(pProtoAries->ssl);
+                pProtoAries->ssl = 0;
+                return;
+            }
+            pProtoAries->inputLen = pProtoAries->inputOffset = CryptStp1DecryptSize(&pProtoAries->crypt, pProtoAries->inputLen);
+        }
+        if ((pProtoAries->inputOffset == pProtoAries->inputLen) && (pProtoAries->outputLen > 0) && (pProtoAries->outputOffset == pProtoAries->outputLen))
+            pProtoAries->outputLen = pProtoAries->outputOffset = 0;
     }
 }
-
 s32 ProtoAriesSend(ProtoAriesRefT* ref, s32 kind, s32 code, const char* data, s32 length)
 {
     ProtoAriesMsgHdrT* pHdr;

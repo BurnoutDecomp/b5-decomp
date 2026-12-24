@@ -182,7 +182,7 @@ static s32 _GameManagerPersInPlayRecord(const LobbyApiPlayT* pPlay, const char* 
 
 static void _GameManagerDisconnect(GameManagerRefT* pGameManager)
 {
-    const bool bInGame = (u8)ConnApiStatus(pGameManager->pConnApi, FourCC('i', 'n', 'g', 'm'), NULL, 0) != 0;
+    const u8 bInGame = (u8)ConnApiStatus(pGameManager->pConnApi, FourCC('i', 'n', 'g', 'm'), NULL, 0);
     ConnApiDisconnect(pGameManager->pConnApi);
     pGameManager->eState = ST_IDLE;
     if (pGameManager->uOldGamePort != 0)

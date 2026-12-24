@@ -63,58 +63,76 @@ void ProtoAriesUpdate(ProtoAriesRefT*);
 s32 ProtoAriesPeek(ProtoAriesRefT*, s32*, s32*, char**);
 s32 ProtoAriesRecv(ProtoAriesRefT*, s32*, s32*, char*, s32);
 
+// The characters a module, a group and the entry prepender may hold (PS3 lines 1662, 1800, 1823; ARTIST tests each range in turn).
+#define TELEMETRY_ALPHANUMERIC(_c) ((((_c) >= '0') && ((_c) <= '9')) || (((_c) >= 'A') && ((_c) <= 'Z')) || (((_c) >= 'a') && ((_c) <= 'z')))
+
 // DWARF telemetryapi.c:230 (inlined at every ARTIST call site).
-static void _TelemetryApiTriggerCallback(TelemetryApiRefT* pRef, TelemetryApiCBTypeE eType)
+static void _TelemetryApiTriggerCallback(TelemetryApiRefT* pTelemetryRef, TelemetryApiCBTypeE eType)
 {
-    if (pRef->callbacks[eType].pCallback != NULL)
-        pRef->callbacks[eType].pCallback(pRef, pRef->callbacks[eType].pUserData);
+    if (pTelemetryRef->callbacks[eType].pCallback != NULL)
+        pTelemetryRef->callbacks[eType].pCallback(pTelemetryRef, pTelemetryRef->callbacks[eType].pUserData);
 }
 
-static u32 _TelemetryApiNumEvents(const TelemetryApiRefT* pRef)
+static u32 _TelemetryApiNumEvents(const TelemetryApiRefT* pTelemetryRef)
 {
-    if (!pRef || (pRef->uEventState & 1)) return 0;
-    if (pRef->uEventState & 2) return pRef->uEventBufSize;
-    return (pRef->uEventTail < pRef->uEventHead ? pRef->uEventBufSize - pRef->uEventHead + pRef->uEventTail : pRef->uEventTail - pRef->uEventHead) + 1;
+    if (!pTelemetryRef || (pTelemetryRef->uEventState & 1)) return 0;
+    if (pTelemetryRef->uEventState & 2) return pTelemetryRef->uEventBufSize;
+    return (pTelemetryRef->uEventTail < pTelemetryRef->uEventHead ? pTelemetryRef->uEventBufSize - pTelemetryRef->uEventHead + pTelemetryRef->uEventTail : pTelemetryRef->uEventTail - pTelemetryRef->uEventHead) + 1;
 }
 
-static void _TelemetryApiSendData(TelemetryApiRefT* pRef, s32 iKind)
+// DWARF telemetryapi.c:363 (pRule, bEnabled, uLoop), expanded in TelemetryApiEvent (ARTIST 0x82B11AB8..0x82B11B10).
+static u32 _TelemetryApiFilterEvent(TelemetryApiRefT* pTelemetryRef, u32 uModuleID, u32 uGroupID)
 {
-    if (ProtoAriesStatus(pRef->pAries, 0x73746174, 0, 0) != 3)
+    TelemetryApiFilterRuleT* pRule;
+    s32 bEnabled = 1;
+    u32 uLoop;
+    for (uLoop = 0; uLoop < pTelemetryRef->uNumFilters; ++uLoop)
     {
-        TagFieldSetString(pRef->pTagString, pRef->uTagStringSize, "AUTH", pRef->strAuth);
-        ProtoAriesConnect(pRef->pAries, 0, pRef->uAddr, pRef->iPort);
+        pRule = &pTelemetryRef->Filters[uLoop];
+        if ((pRule->uModuleID == 0x2a2a2a2a || pRule->uModuleID == uModuleID) &&
+            (pRule->uGroupID == 0x2a2a2a2a || pRule->uGroupID == uGroupID)) bEnabled = pRule->iEnable;
     }
-    ProtoAriesSend(pRef->pAries, iKind, 0, pRef->pTagString, -1);
+    return bEnabled == 1;
 }
 
-static void _TelemetryApiTrySendToServer(TelemetryApiRefT* pRef)
+static void _TelemetryApiSendData(TelemetryApiRefT* pTelemetryRef, s32 iKind)
+{
+    if (ProtoAriesStatus(pTelemetryRef->pAries, 0x73746174, 0, 0) != 3)
+    {
+        TagFieldSetString(pTelemetryRef->pTagString, pTelemetryRef->uTagStringSize, "AUTH", pTelemetryRef->strAuth);
+        ProtoAriesConnect(pTelemetryRef->pAries, 0, pTelemetryRef->uAddr, pTelemetryRef->iPort);
+    }
+    ProtoAriesSend(pTelemetryRef->pAries, iKind, 0, pTelemetryRef->pTagString, -1);
+}
+
+static void _TelemetryApiTrySendToServer(TelemetryApiRefT* pTelemetryRef)
 {
     u32 uNow;
     char* pOut;
     u32 i;
-    if (!pRef) { NetPrintfCode("TelemetryApi: error - module reference is NULL\n"); return; }
-    if (!pRef->strAuth[0]) return;
+    if (!pTelemetryRef) { NetPrintfCode("TelemetryApi: error - module reference is NULL\n"); return; }
+    if (!pTelemetryRef->strAuth[0]) return;
     uNow = NetTick();
-    if (!_TelemetryApiNumEvents(pRef)) { pRef->uLastServerSendTime = uNow; return; }
-    if (!pRef->uAddr || !pRef->iPort) return;
-    if (!pRef->bCanConnect || !pRef->pAries)
+    if (!_TelemetryApiNumEvents(pTelemetryRef)) { pTelemetryRef->uLastServerSendTime = uNow; return; }
+    if (!pTelemetryRef->uAddr || !pTelemetryRef->iPort) return;
+    if (!pTelemetryRef->bCanConnect || !pTelemetryRef->pAries)
     {
         NetPrintfCode("telemetryapi: TrySendToServer not allowed to connect; try calling TelemetryApiConnect");
         return;
     }
-    pOut = pRef->pServerString;
+    pOut = pTelemetryRef->pServerString;
     for (i = 0; i < 21; ++i)
     {
-        const u32 uStartSeconds = pRef->uTickStartTime / 1000;
+        const u32 uStartSeconds = pTelemetryRef->uTickStartTime / 1000;
         TelemetryApiEventT event;
         const char* pText;
         s32 iLength;
         NetTick();
-        if (!TelemetryApiPopFront(pRef, &event)) break;
+        if (!TelemetryApiPopFront(pTelemetryRef, &event)) break;
         event.iTimestamp -= uStartSeconds;
         pText = event.strEvent[0] ? event.strEvent : "-";
         iLength = ds_snzprintf(pOut, 38, "%08X/%c/%c%c%c%c/%c%c%c%c/%s",
-            event.iTimestamp, pRef->cEntryPrepender ? pRef->cEntryPrepender : '-',
+            event.iTimestamp, pTelemetryRef->cEntryPrepender ? pTelemetryRef->cEntryPrepender : '-',
             (signed char)(event.uModuleID >> 24), (signed char)(event.uModuleID >> 16),
             (signed char)(event.uModuleID >> 8), (signed char)event.uModuleID,
             (signed char)(event.uGroupID >> 24), (signed char)(event.uGroupID >> 16),
@@ -123,11 +141,11 @@ static void _TelemetryApiTrySendToServer(TelemetryApiRefT* pRef)
         pOut += iLength + 1;
     }
     pOut[-1] = 0;
-    pRef->pTagString[0] = 0;
-    TagFieldSetString(pRef->pTagString, pRef->uTagStringSize, "STR", pRef->pServerString);
-    _TelemetryApiSendData(pRef, 0x266c6772);
+    pTelemetryRef->pTagString[0] = 0;
+    TagFieldSetString(pTelemetryRef->pTagString, pTelemetryRef->uTagStringSize, "STR", pTelemetryRef->pServerString);
+    _TelemetryApiSendData(pTelemetryRef, 0x266c6772);
     NetPrintfCode("telemetryapi: sending [%u] telemetry entries to the server.\n", i);
-    pRef->uLastServerSendTime = uNow;
+    pTelemetryRef->uLastServerSendTime = uNow;
 }
 
 // Filter token parser and event-buffer compaction: ARTIST 82B102E8/82B10480/82B10710.
@@ -143,7 +161,7 @@ static s32 _TelemetryApiGetFilterTokenFromChars(const char* pChars, u32* pToken)
     {
         const signed char c = pChars[i];
         if (!c) return -1;
-        if (c != '*' && !TelemetryAlphaNumeric(c)) return -2;
+        if (c != '*' && !TELEMETRY_ALPHANUMERIC(c)) return -2;
         if (c == '*') bWildcard = 1;
         uValue = (uValue << 8) + c;
     }
@@ -153,15 +171,15 @@ static s32 _TelemetryApiGetFilterTokenFromChars(const char* pChars, u32* pToken)
 
 static s32 TelemetryFilterCharacter(char c)
 {
-    return c == '*' || TelemetryAlphaNumeric((signed char)c);
+    return c == '*' || TELEMETRY_ALPHANUMERIC(c);
 }
 
-static void _TelemetryApiSetFilter(TelemetryApiRefT* pRef, const char* pRule)
+static void _TelemetryApiSetFilter(TelemetryApiRefT* pTelemetryRef, const char* pRule)
 {
     s32 iState;
     TelemetryApiFilterRuleT rule = {0, 0, 0};
-    if (!pRule || !*pRule) { pRef->uNumFilters = 0; memset(pRef->Filters, 0, sizeof(pRef->Filters)); }
-    pRef->uNumFilters = 0;
+    if (!pRule || !*pRule) { pTelemetryRef->uNumFilters = 0; memset(pTelemetryRef->Filters, 0, sizeof(pTelemetryRef->Filters)); }
+    pTelemetryRef->uNumFilters = 0;
     iState = 0;
     while (*pRule)
     {
@@ -169,7 +187,7 @@ static void _TelemetryApiSetFilter(TelemetryApiRefT* pRef, const char* pRule)
         {
             while (*pRule && *pRule != '+' && *pRule != '-') ++pRule;
             if (!*pRule) break;
-            if (pRef->uNumFilters >= 32) { NetPrintfCode("Too many server rules.  Remaining rules dropped: [%s]\n", pRule); break; }
+            if (pTelemetryRef->uNumFilters >= 32) { NetPrintfCode("Too many server rules.  Remaining rules dropped: [%s]\n", pRule); break; }
             rule.iEnable = 0; rule.uModuleID = rule.uGroupID = 0;
             iState = 1;
         }
@@ -194,7 +212,7 @@ static void _TelemetryApiSetFilter(TelemetryApiRefT* pRef, const char* pRule)
             if (!_TelemetryApiGetFilterTokenFromChars(pRule, &rule.uGroupID))
             {
                 pRule += 4;
-                pRef->Filters[pRef->uNumFilters++] = rule;
+                pTelemetryRef->Filters[pTelemetryRef->uNumFilters++] = rule;
                 while (*pRule) { const char c = *pRule++; if (c == ',') break; }
             }
             iState = 0;
@@ -202,19 +220,19 @@ static void _TelemetryApiSetFilter(TelemetryApiRefT* pRef, const char* pRule)
     }
 }
 
-static void _TelemetryApiEventBufferApplyFilter(TelemetryApiRefT* pRef)
+static void _TelemetryApiEventBufferApplyFilter(TelemetryApiRefT* pTelemetryRef)
 {
     s32 bKept = 0, bRemoved = 0;
-    u32 uCapacity = pRef->uEventBufSize, uRead = pRef->uEventHead, uWrite = uCapacity;
+    u32 uCapacity = pTelemetryRef->uEventBufSize, uRead = pTelemetryRef->uEventHead, uWrite = uCapacity;
     u32 n;
     for (n = 0; n < uCapacity; ++n)
     {
-        TelemetryApiEventT* pEvent = &pRef->Events[uRead];
+        TelemetryApiEventT* pEvent = &pTelemetryRef->Events[uRead];
         s32 iEnabled = 1;
         u32 i;
-        for (i = 0; i < pRef->uNumFilters; ++i)
+        for (i = 0; i < pTelemetryRef->uNumFilters; ++i)
         {
-            const TelemetryApiFilterRuleT* r = &pRef->Filters[i];
+            const TelemetryApiFilterRuleT* r = &pTelemetryRef->Filters[i];
             if ((r->uModuleID == 0x2a2a2a2a || r->uModuleID == pEvent->uModuleID) &&
                 (r->uGroupID == 0x2a2a2a2a || r->uGroupID == pEvent->uGroupID)) iEnabled = r->iEnable;
         }
@@ -222,8 +240,8 @@ static void _TelemetryApiEventBufferApplyFilter(TelemetryApiRefT* pRef)
         {
             if (uWrite != uCapacity)
             {
-                memcpy(&pRef->Events[uWrite], pEvent, sizeof(*pEvent));
-                if (++uWrite == pRef->uEventBufSize) uWrite = 0;
+                memcpy(&pTelemetryRef->Events[uWrite], pEvent, sizeof(*pEvent));
+                if (++uWrite == pTelemetryRef->uEventBufSize) uWrite = 0;
                 memset(pEvent, 0, sizeof(*pEvent));
             }
             bKept = 1;
@@ -234,414 +252,511 @@ static void _TelemetryApiEventBufferApplyFilter(TelemetryApiRefT* pRef)
             bRemoved = 1;
             memset(pEvent, 0, sizeof(*pEvent));
         }
-        if (uRead == pRef->uEventTail) break;
-        uCapacity = pRef->uEventBufSize;
+        if (uRead == pTelemetryRef->uEventTail) break;
+        uCapacity = pTelemetryRef->uEventBufSize;
         if (++uRead == uCapacity) uRead = 0;
     }
     if (bRemoved)
     {
-        pRef->uEventState &= ~2u;
-        if (!uWrite) uWrite = pRef->uEventBufSize;
-        pRef->uEventTail = uWrite - 1;
+        pTelemetryRef->uEventState &= ~2u;
+        if (!uWrite) uWrite = pTelemetryRef->uEventBufSize;
+        pTelemetryRef->uEventTail = uWrite - 1;
     }
     if (!bKept)
     {
-        pRef->uEventHead = pRef->uEventTail = 0;
-        pRef->uEventState |= 1;
-        _TelemetryApiTriggerCallback(pRef, TELEMETRY_CBTYPE_SENDCOMPLETE);
+        pTelemetryRef->uEventHead = pTelemetryRef->uEventTail = 0;
+        pTelemetryRef->uEventState |= 1;
+        _TelemetryApiTriggerCallback(pTelemetryRef, TELEMETRY_CBTYPE_SENDCOMPLETE);
     }
 }
 
-static void _TelemetryApiSetCountryDisabledFlag(TelemetryApiRefT* pRef)
+static void _TelemetryApiSetCountryDisabledFlag(TelemetryApiRefT* pTelemetryRef)
 {
-    if (!pRef->strUserLocale[0])
+    if (!pTelemetryRef->strUserLocale[0])
         NetPrintfCode("telemetryapi: user locale has not been set.\n");
     else
     {
-        const char* pCountry = pRef->strDisabledCountries;
+        const char* pCountry = pTelemetryRef->strDisabledCountries;
         while (*pCountry)
         {
             char strCountry[3];
             TagFieldGetString(pCountry, strCountry, sizeof(strCountry), "");
-            if (!ds_strnicmp(pRef->strUserLocale, strCountry, 2))
+            if (!ds_strnicmp(pTelemetryRef->strUserLocale, strCountry, 2))
             {
                 NetPrintfCode("telemetryapi: user locale found in list of disabled countries; telemetry is disabled.\n");
-                pRef->bCountryDisabled = 1;
+                pTelemetryRef->bCountryDisabled = 1;
                 return;
             }
             pCountry += 3;
         }
         NetPrintfCode("telemetryapi: user locale is not restricted.\n");
     }
-    pRef->bCountryDisabled = 0;
+    pTelemetryRef->bCountryDisabled = 0;
+}
+
+// DWARF telemetryapi.c:932.
+static s32 _TelemetryApiCanSendTelemetry(TelemetryApiRefT* pTelemetryRef)
+{
+    if ((pTelemetryRef->uEventState & 4) || pTelemetryRef->bCountryDisabled == 1 || pTelemetryRef->bUserDisabled == 1) return 0;
+    return 1;
+}
+
+// DWARF telemetryapi.c:961 (iRetVal): takes the next message off the connection.
+static s32 _TelemetryApiGetMessage(TelemetryApiRefT* pTelemetryRef, s32* pKind, s32* pCode, char** pData)
+{
+    s32 iRetVal = -1;
+    if (pTelemetryRef->pAries)
+    {
+        iRetVal = ProtoAriesPeek(pTelemetryRef->pAries, pKind, pCode, pData);
+        if (iRetVal >= 0) ProtoAriesRecv(pTelemetryRef->pAries, 0, 0, 0, 0);
+    }
+    return iRetVal;
 }
 
 TelemetryApiRefT* TelemetryApiCreate(u32 uNumEvents, s32 eBufferType)
 {
     const s32 iMemGroup = DirtyMemGroupQuery();
     u32 uSize;
-    TelemetryApiRefT* pRef;
+    TelemetryApiRefT* pTelemetryRef;
     NetPrintfCode("telemetryapi: create %d events buffertype %d\n", uNumEvents, eBufferType);
     if (!uNumEvents) uNumEvents = 64;
     uSize = sizeof(TelemetryApiRefT) + 2048 + sizeof(TelemetryApiEventT) * uNumEvents;
-    pRef = (TelemetryApiRefT*)(DirtyMemAlloc(uSize, 0x74656c6d, iMemGroup));
-    if (pRef)
+    pTelemetryRef = (TelemetryApiRefT*)(DirtyMemAlloc(uSize, 0x74656c6d, iMemGroup));
+    if (pTelemetryRef)
     {
-        memset(pRef, 0, uSize);
-        pRef->iMemGroup = iMemGroup;
-        pRef->uEventBufSize = uNumEvents;
-        pRef->eBufferType = (TelemetryApiBufferTypeE)eBufferType;
-        pRef->uTagStringSize = pRef->uServerStringSize = 1024;
-        pRef->pServerString = (char*)(pRef + 1);
-        pRef->pTagString = pRef->pServerString + 1024;
-        pRef->Events = (TelemetryApiEventT*)(pRef->pTagString + 1024);
-        pRef->uEventState = 5;
-        pRef->uEventTimeout = 15000;
-        pRef->uEventThreshold = 75 * uNumEvents / 100;
+        memset(pTelemetryRef, 0, uSize);
+        pTelemetryRef->iMemGroup = iMemGroup;
+        pTelemetryRef->uEventBufSize = uNumEvents;
+        pTelemetryRef->eBufferType = (TelemetryApiBufferTypeE)eBufferType;
+        pTelemetryRef->uTagStringSize = pTelemetryRef->uServerStringSize = 1024;
+        pTelemetryRef->pServerString = (char*)(pTelemetryRef + 1);
+        pTelemetryRef->pTagString = pTelemetryRef->pServerString + 1024;
+        pTelemetryRef->Events = (TelemetryApiEventT*)(pTelemetryRef->pTagString + 1024);
+        pTelemetryRef->uEventState = 5;
+        pTelemetryRef->uEventTimeout = 15000;
+        pTelemetryRef->uEventThreshold = 75 * uNumEvents / 100;
     }
-    return pRef;
+    return pTelemetryRef;
 }
 
-void TelemetryApiDestroy(TelemetryApiRefT* pRef)
+void TelemetryApiDestroy(TelemetryApiRefT* pTelemetryRef)
 {
-    NetPrintfCode("telemetryapi: destroy [0x%08x]\n", pRef);
-    if (pRef->pAries)
+    NetPrintfCode("telemetryapi: destroy [0x%08x]\n", pTelemetryRef);
+    if (pTelemetryRef->pAries)
     {
         NetPrintfCode("telemetryapi: Warning - Destroy called before Disconnecting.  Calling Disconnect automatically.\n");
-        TelemetryApiDisconnect(pRef);
+        TelemetryApiDisconnect(pTelemetryRef);
     }
-    DirtyMemFree(pRef, 0x74656c6d, pRef->iMemGroup);
+    DirtyMemFree(pTelemetryRef, 0x74656c6d, pTelemetryRef->iMemGroup);
 }
 
-void TelemetryApiDisconnect(TelemetryApiRefT* pRef)
+void TelemetryApiDisconnect(TelemetryApiRefT* pTelemetryRef)
 {
-    NetPrintfCode("telemetryapi: disconnect [0x%08x]\n", pRef);
-    pRef->uLastServerSendTime = 0;
-    TelemetryApiUpdate(pRef);
-    pRef->bCanConnect = 0;
-    if (pRef->pAries)
+    NetPrintfCode("telemetryapi: disconnect [0x%08x]\n", pTelemetryRef);
+    pTelemetryRef->uLastServerSendTime = 0;
+    TelemetryApiUpdate(pTelemetryRef);
+    pTelemetryRef->bCanConnect = 0;
+    if (pTelemetryRef->pAries)
     {
-        ProtoAriesUnconnect(pRef->pAries);
-        ProtoAriesDestroy(pRef->pAries);
-        pRef->pAries = 0;
+        ProtoAriesUnconnect(pTelemetryRef->pAries);
+        ProtoAriesDestroy(pTelemetryRef->pAries);
+        pTelemetryRef->pAries = 0;
     }
 }
 
-s32 TelemetryApiAuthent(TelemetryApiRefT* pRef, const char* pAuth)
+s32 TelemetryApiAuthent(TelemetryApiRefT* pTelemetryRef, const char* pAuth)
 {
     const char* p;
     const char* pLocaleField;
     char* pComma;
-    NetPrintfCode("telemetryapi: AuthEnt [0x%08x] (%s)\n", pRef, pAuth);
-    pRef->uAddr = TagFieldGetAddress(pAuth, 0);
+    NetPrintfCode("telemetryapi: AuthEnt [0x%08x] (%s)\n", pTelemetryRef, pAuth);
+    pTelemetryRef->uAddr = TagFieldGetAddress(pAuth, 0);
     p = strchr(pAuth, ',');
     if (!p) { NetPrintfCode("telemetryapi: AuthEnt data does not contain port number\n"); return 0x6d697373; }
     ++p;
-    pRef->iPort = TagFieldGetNumber(p, 0);
+    pTelemetryRef->iPort = TagFieldGetNumber(p, 0);
     p = strchr(p, ',');
     if (!p) { NetPrintfCode("telemetryapi: AuthEnt data does not contain user locale\n"); return 0x6d697373; }
     pLocaleField = p;
-    TagFieldGetString(p + 3, pRef->strUserLocale, sizeof(pRef->strUserLocale), "");
-    pComma = strchr(pRef->strUserLocale, ',');
+    TagFieldGetString(p + 3, pTelemetryRef->strUserLocale, sizeof(pTelemetryRef->strUserLocale), "");
+    pComma = strchr(pTelemetryRef->strUserLocale, ',');
     if (pComma) *pComma = 0;
-    _TelemetryApiSetCountryDisabledFlag(pRef);
+    _TelemetryApiSetCountryDisabledFlag(pTelemetryRef);
     p = strchr(pLocaleField + 1, ',');
     if (!p) { NetPrintfCode("telemetryapi: AuthEnt data does not contain auth string\n"); return 0x6d697373; }
-    TagFieldGetString(p + 1, pRef->strAuth, sizeof(pRef->strAuth), "");
-    pRef->uTickStartTime = NetTick();
+    TagFieldGetString(p + 1, pTelemetryRef->strAuth, sizeof(pTelemetryRef->strAuth), "");
+    pTelemetryRef->uTickStartTime = NetTick();
     return 0;
 }
 
-void TelemetryApiUpdate(TelemetryApiRefT* pRef)
+void TelemetryApiUpdate(TelemetryApiRefT* pTelemetryRef)
 {
-    char* pData;
     s32 iKind, iCode;
-    if (!pRef->bCanConnect || !pRef->pAries) return;
-    ProtoAriesUpdate(pRef->pAries);
-    while (pRef->pAries && ProtoAriesPeek(pRef->pAries, &iKind, &iCode, &pData) >= 0)
+    char* pData;
+    u32 uCurrentTime, uCurrentNumOfMessages;
+    if (!pTelemetryRef->bCanConnect || !pTelemetryRef->pAries) return;
+    ProtoAriesUpdate(pTelemetryRef->pAries);
+    while (_TelemetryApiGetMessage(pTelemetryRef, &iKind, &iCode, &pData) >= 0)
     {
-        ProtoAriesRecv(pRef->pAries, 0, 0, 0, 0);
-        if (iKind == 0x26626567)
+        switch (iKind)
         {
-            const s32 iIdent = TagFieldGetNumber(TagFieldFind(pData, "IDENT"), -1);
-            if (pRef->bTransactionBegPending && pRef->pTransactionBegCB)
-            {
-                pRef->bTransactionBegPending = 0;
-                pRef->pTransactionBegCB(pRef, pRef->pTransactionBegUserData, iIdent);
-            }
-        }
-        else if (iKind == 0x266c6772)
-        {
-            if (iCode)
+        case 0x266c6772: // &lgr
+            if (iCode == 0)
+                NetPrintfCode("telemetryapi: TelemetryApi successfully completed send of telemetry data to server.\n");
+            else
                 NetPrintfCode("telemetryapi: TelemetryApi failed to send data to the telemetry server, result code '%c%c%c%c'\n",
-                    (signed char)(iCode >> 24), (signed char)(iCode >> 16),
-                    (signed char)(iCode >> 8), (signed char)iCode);
-            else NetPrintfCode("telemetryapi: TelemetryApi successfully completed send of telemetry data to server.\n");
-            if (_TelemetryApiNumEvents(pRef)) _TelemetryApiTrySendToServer(pRef);
+                    (char)(iCode >> 24), (char)(iCode >> 16), (char)(iCode >> 8), (char)iCode);
+            if (_TelemetryApiNumEvents(pTelemetryRef) > 0) _TelemetryApiTrySendToServer(pTelemetryRef);
+            break;
+        case 0x26626567: // &beg
+        {
+            s32 iTransactionId = TagFieldGetNumber(TagFieldFind(pData, "IDENT"), -1);
+            if (pTelemetryRef->bTransactionBegPending && pTelemetryRef->pTransactionBegCB)
+            {
+                pTelemetryRef->bTransactionBegPending = 0;
+                pTelemetryRef->pTransactionBegCB(pTelemetryRef, pTelemetryRef->pTransactionBegUserData, iTransactionId);
+            }
+            break;
+        }
         }
     }
-    if (pRef->bFullSendPending && !_TelemetryApiNumEvents(pRef) && !ProtoAriesStatus(pRef->pAries, 0x6f627566, 0, 0))
+    if (pTelemetryRef->bFullSendPending && _TelemetryApiNumEvents(pTelemetryRef) == 0 && ProtoAriesStatus(pTelemetryRef->pAries, 0x6f627566, 0, 0) == 0) // obuf
     {
-        pRef->bFullSendPending = 0;
-        _TelemetryApiTriggerCallback(pRef, TELEMETRY_CBTYPE_FULLSENDCOMPLETE);
+        pTelemetryRef->bFullSendPending = 0;
+        _TelemetryApiTriggerCallback(pTelemetryRef, TELEMETRY_CBTYPE_FULLSENDCOMPLETE);
     }
-    if (!(pRef->uEventState & 4) && pRef->bCountryDisabled != 1 && pRef->bUserDisabled != 1)
+    if (_TelemetryApiCanSendTelemetry(pTelemetryRef))
     {
-        const u32 uNow = NetTick();
-        if (_TelemetryApiNumEvents(pRef) >= pRef->uEventThreshold || uNow - pRef->uLastServerSendTime > pRef->uEventTimeout)
-            _TelemetryApiTrySendToServer(pRef);
+        uCurrentTime = NetTick();
+        uCurrentNumOfMessages = _TelemetryApiNumEvents(pTelemetryRef);
+        if (uCurrentNumOfMessages >= pTelemetryRef->uEventThreshold || uCurrentTime - pTelemetryRef->uLastServerSendTime > pTelemetryRef->uEventTimeout)
+            _TelemetryApiTrySendToServer(pTelemetryRef);
     }
 }
 
-void TelemetryApiSetCallback(TelemetryApiRefT* pRef, s32 iType, TelemetryApiCallbackT* pCallback, void* pUserData)
+// The three print functions below have no copy in the linked image; their literals are in ARTIST's data (0x82F7A210..0x82F7A313, between
+// TelemetryApiUpdate's and TelemetryApiSetCallback's). Bodies from the PS3 build (0xEC3144, 0xEC352C, 0xEC35E4). DWARF telemetryapi.c:1325.
+void TelemetryApiEventPrint(TelemetryApiEventT* pEvent, u32 uEventNum)
 {
-    NetPrintfCode("telemetryapi: setcallback [0x%08x] type=%d callback=[0x%08x]\n", pRef, iType, pCallback);
-    if (pRef != 0)
+    if (pEvent == NULL)
+        NetPrintfCode("\t[----][    /    ][ts:        ][ %16s ]\n", "<NULL PTR>");
+    else if ((pEvent->uGroupID == 0) && (pEvent->uModuleID == 0))
+        NetPrintfCode("\t[%04u][    /    ][ts:        ][ %16s ]\n", uEventNum, "<no entry>");
+    else if (pEvent->strEvent[0] == 0)
+        NetPrintfCode("\t[%04u][%c%c%c%c/%c%c%c%c][ts:%08X][ %16s ]\n", uEventNum,
+            (char)(pEvent->uModuleID >> 24), (char)(pEvent->uModuleID >> 16), (char)(pEvent->uModuleID >> 8), (char)pEvent->uModuleID,
+            (char)(pEvent->uGroupID >> 24), (char)(pEvent->uGroupID >> 16), (char)(pEvent->uGroupID >> 8), (char)pEvent->uGroupID,
+            pEvent->iTimestamp, "<empty string>");
+    else
+        NetPrintfCode("\t[%04u][%c%c%c%c/%c%c%c%c][ts:%08X][ %16s ]\n", uEventNum,
+            (char)(pEvent->uModuleID >> 24), (char)(pEvent->uModuleID >> 16), (char)(pEvent->uModuleID >> 8), (char)pEvent->uModuleID,
+            (char)(pEvent->uGroupID >> 24), (char)(pEvent->uGroupID >> 16), (char)(pEvent->uGroupID >> 8), (char)pEvent->uGroupID,
+            pEvent->iTimestamp, pEvent->strEvent);
+}
+
+// DWARF telemetryapi.c:1369 (uLoop).
+void TelemetryApiEventsPrint(TelemetryApiRefT* pTelemetryRef)
+{
+    u32 uLoop;
+    if (pTelemetryRef != NULL)
+    {
+        for (uLoop = 0; uLoop < pTelemetryRef->uEventBufSize; ++uLoop)
+        {
+            TelemetryApiEventPrint(&pTelemetryRef->Events[uLoop], uLoop);
+        }
+    }
+}
+
+// DWARF telemetryapi.c:1403 (uLoop, cEnable, pRule).
+void TelemetryApiFiltersPrint(TelemetryApiRefT* pTelemetryRef)
+{
+    u32 uLoop;
+    char cEnable;
+    const TelemetryApiFilterRuleT* pRule;
+    if (pTelemetryRef != NULL)
+    {
+        for (uLoop = 0; uLoop < pTelemetryRef->uNumFilters; ++uLoop)
+        {
+            pRule = &pTelemetryRef->Filters[uLoop];
+            switch (pRule->iEnable)
+            {
+            case 1: cEnable = '+'; break;
+            case -1: cEnable = '-'; break;
+            default: cEnable = '?'; break;
+            }
+            NetPrintfCode("\t[%02u][ %c %c%c%c%c / %c%c%c%c ]\n", uLoop, cEnable,
+                (char)(pRule->uModuleID >> 24), (char)(pRule->uModuleID >> 16), (char)(pRule->uModuleID >> 8), (char)pRule->uModuleID,
+                (char)(pRule->uGroupID >> 24), (char)(pRule->uGroupID >> 16), (char)(pRule->uGroupID >> 8), (char)pRule->uGroupID);
+        }
+    }
+}
+
+void TelemetryApiSetCallback(TelemetryApiRefT* pTelemetryRef, s32 iType, TelemetryApiCallbackT* pCallback, void* pUserData)
+{
+    NetPrintfCode("telemetryapi: setcallback [0x%08x] type=%d callback=[0x%08x]\n", pTelemetryRef, iType, pCallback);
+    if (pTelemetryRef != 0)
     {
         if (iType < 3)
         {
-            pRef->callbacks[iType].pCallback = pCallback;
-            pRef->callbacks[iType].pUserData = pUserData;
+            pTelemetryRef->callbacks[iType].pCallback = pCallback;
+            pTelemetryRef->callbacks[iType].pUserData = pUserData;
         }
         else
             NetPrintfCode("TelemetryApi: Unhandled telemtry callback type [%d]\n", iType);
     }
 }
 
-s32 TelemetryApiConnect(TelemetryApiRefT* pRef)
+s32 TelemetryApiConnect(TelemetryApiRefT* pTelemetryRef)
 {
-    NetPrintfCode("telemetryapi: connect [0x%08x]\n", pRef);
-    DirtyMemGroupEnter(pRef->iMemGroup);
-    pRef->pAries = ProtoAriesCreate(0x2000);
+    NetPrintfCode("telemetryapi: connect [0x%08x]\n", pTelemetryRef);
+    DirtyMemGroupEnter(pTelemetryRef->iMemGroup);
+    pTelemetryRef->pAries = ProtoAriesCreate(0x2000);
     DirtyMemGroupLeave();
-    if (!pRef->pAries) return 0;
-    pRef->bCanConnect = 1;
+    if (!pTelemetryRef->pAries) return 0;
+    pTelemetryRef->bCanConnect = 1;
     return 1;
 }
 
-s32 TelemetryApiStatus(TelemetryApiRefT* pRef, s32 iSelect, void* pBuf, s32 iBufSize)
+s32 TelemetryApiStatus(TelemetryApiRefT* pTelemetryRef, s32 iSelect, void* pBuf, s32 iBufSize)
 {
-    if (!pRef) return -1;
+    if (!pTelemetryRef) return -1;
     switch (iSelect)
     {
-    case 1835428980: return 32;
-    case 1668575865: return pRef->bCountryDisabled == 0;
-    case 1702261864: return pRef->uEventHead;
-    case 1702261876: return pRef->uEventTail;
-    case 1718971500: return (pRef->uEventState >> 1) & 1;
-    case 1751215220: return (pRef->uEventState >> 2) & 1;
-    case 1819239276:
-        if (!pBuf || !pRef->strUserLocale[0]) return -1;
-        ds_strnzcpy((char*)pBuf, pRef->strUserLocale, iBufSize);
-        return 0;
-    case 1835104357: return pRef->uEventBufSize;
-    case 1836086393: return pRef->uEventState & 1;
-    case 1851875948: return !(pRef->uEventState & 4) && pRef->bCountryDisabled != 1 && pRef->bUserDisabled != 1;
-    case 1852206196: return pRef->uNumFilters;
-    case 1853189477:
-        if (pRef->uEventState & 1) return 0;
-        if (pRef->uEventState & 2) return pRef->uEventBufSize;
-        return (pRef->uEventTail < pRef->uEventHead ? pRef->uEventBufSize - pRef->uEventHead + pRef->uEventTail : pRef->uEventTail - pRef->uEventHead) + 1;
-    case 1936943482: return 28 * pRef->uEventBufSize + 12;
-    case 1953066341: return pRef->uEventTimeout;
-    default: return -1;
+    case 0x6d617865: return pTelemetryRef->uEventBufSize; // maxe
+    case 0x6e756d65: return _TelemetryApiNumEvents(pTelemetryRef); // nume
+    case 0x66756c6c: return (pTelemetryRef->uEventState & 2) != 0; // full
+    case 0x6d707479: return (pTelemetryRef->uEventState & 1) != 0; // mpty
+    case 0x68616c74: return (pTelemetryRef->uEventState & 4) != 0; // halt
+    case 0x6e666c74: return pTelemetryRef->uNumFilters; // nflt
+    case 0x6d666c74: return 32; // mflt
+    case 0x65767468: return pTelemetryRef->uEventHead; // evth
+    case 0x65767474: return pTelemetryRef->uEventTail; // evtt
+    case 0x74696d65: return pTelemetryRef->uEventTimeout; // time
+    case 0x6e61626c: return _TelemetryApiCanSendTelemetry(pTelemetryRef); // nabl
+    case 0x7373697a: return sizeof(TelemetryApiEventT) * pTelemetryRef->uEventBufSize + 12; // ssiz
+    case 0x63747279: return pTelemetryRef->bCountryDisabled == 0; // ctry
+    case 0x6c6f636c: // locl
+        if (pBuf && pTelemetryRef->strUserLocale[0])
+        {
+            ds_strnzcpy((char*)pBuf, pTelemetryRef->strUserLocale, iBufSize);
+            return 0;
+        }
+        break;
     }
+    return -1;
 }
 
-s32 TelemetryApiControl(TelemetryApiRefT* pRef, s32 iKind, s32 iValue, void* pValue)
+s32 TelemetryApiControl(TelemetryApiRefT* pTelemetryRef, s32 iKind, s32 iValue, void* pValue)
 {
-    if (!pRef) return 0;
-    NetPrintfCode("telemetryapi: control [0x%08x] %c%c%c%c %d\n", pRef,
-        (signed char)(iKind >> 24), (signed char)(iKind >> 16),
-        (signed char)(iKind >> 8), (signed char)iKind, iValue);
+    s32 iReturn = 0; // DWARF telemetryapi.c:1620
+    if (!pTelemetryRef) return 0;
+    NetPrintfCode("telemetryapi: control [0x%08x] %c%c%c%c %d\n", pTelemetryRef,
+        (char)(iKind >> 24), (char)(iKind >> 16), (char)(iKind >> 8), (char)iKind, iValue);
     switch (iKind)
     {
-    case 0x6364626c:
-        if (pValue) { strncpy(pRef->strDisabledCountries, (const char*)pValue, sizeof(pRef->strDisabledCountries)); _TelemetryApiSetCountryDisabledFlag(pRef); }
-        break;
-    case 0x68616c74:
-        if (iValue) { NetPrintfCode("telemetryapi: telemetry has been halted.\n"); pRef->uEventState |= 4; }
-        else { NetPrintfCode("telemetryapi: telemetry has been un-halted.\n"); pRef->uEventState &= ~4u; }
-        break;
-    case 0x6c6f6763:
-        if (iValue)
+    case 0x6364626c: // cdbl
+        if (pValue)
         {
-            const signed char c = (signed char)iValue;
-            if (c != '+' && c != '-' && c != '~' && c != '=' && !TelemetryAlphaNumeric(c))
-            { NetPrintfCode("Illegal prepend character [%c]\n", c); return -1; }
-            pRef->cEntryPrepender = c;
+            strncpy(pTelemetryRef->strDisabledCountries, (const char*)pValue, sizeof(pTelemetryRef->strDisabledCountries));
+            _TelemetryApiSetCountryDisabledFlag(pTelemetryRef);
         }
-        else pRef->cEntryPrepender = 0;
         break;
-    case 0x74687273:
-        if ((u32)iValue <= 100) pRef->uEventThreshold = pRef->uEventBufSize * (u32)iValue / 100;
-        if (!pRef->uEventThreshold) pRef->uEventThreshold = 1;
-        break;
-    case 0x74696d65:
-        if (iValue >= 0) pRef->uEventTimeout = iValue;
-        break;
-    case 0x756e626c:
-        if (iValue <= 0) { NetPrintfCode("telemetryapi: telemetry user-setting set to disabled; telemetry data is suspended.\n"); pRef->bUserDisabled = 1; }
-        else { NetPrintfCode("telemetryapi: telemetry user-setting set to enabled.\n"); pRef->bUserDisabled = 0; }
-        break;
-    }
-    return 0;
-}
-
-void TelemetryApiFilter(TelemetryApiRefT* pRef, const char* pRule)
-{
-    if (pRef) { _TelemetryApiSetFilter(pRef, pRule); _TelemetryApiEventBufferApplyFilter(pRef); }
-}
-
-static s32 TelemetryAlphaNumeric(s32 c)
-{
-    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-}
-
-void TelemetryApiEvent(TelemetryApiRefT* pRef, u32 uModuleID, u32 uGroupID, const char* pEvent)
-{
-    s32 i;
-    s32 iEnabled;
-    TelemetryApiEventT event;
-    NetPrintfCode("telemetryapi: event [0x%08x] %c%c%c%c/%c%c%c%c %s\n", pRef,
-        (signed char)(uModuleID >> 24), (signed char)(uModuleID >> 16),
-        (signed char)(uModuleID >> 8), (signed char)uModuleID,
-        (signed char)(uGroupID >> 24), (signed char)(uGroupID >> 16),
-        (signed char)(uGroupID >> 8), (signed char)uGroupID, pEvent);
-    if (!pRef) { NetPrintfCode("WARNING: TelemetryApiEvent() - must provide a valid telemetry pointer with the event.  No event logged.\n"); return; }
-    for (i = 0; i < 4; ++i)
-    {
-        if (!TelemetryAlphaNumeric((signed char)(uModuleID >> (24 - i * 8))) ||
-            !TelemetryAlphaNumeric((signed char)(uGroupID >> (24 - i * 8)))) return;
-    }
-    iEnabled = 1;
-    for (i = 0; i < pRef->uNumFilters; ++i)
-    {
-        const TelemetryApiFilterRuleT* r = &pRef->Filters[i];
-        if ((r->uModuleID == 0x2a2a2a2a || r->uModuleID == uModuleID) &&
-            (r->uGroupID == 0x2a2a2a2a || r->uGroupID == uGroupID)) iEnabled = r->iEnable;
-    }
-    if (iEnabled != 1) return;
-    memset(&event, 0, sizeof(event));
-    if (pEvent)
-    {
-        u32 i;
-        for (i = 0; i < 15 && pEvent[i]; ++i)
+    case 0x68616c74: // halt
+        if (iValue == 0)
         {
-            const signed char c = pEvent[i];
-            event.strEvent[i] = TelemetryAlphaNumeric(c) || c == '.' || c == '/' || c == '+' || c == '-' || c == '=' || c == '_' || c == '~' ? c : '_';
+            NetPrintfCode("telemetryapi: telemetry has been un-halted.\n");
+            pTelemetryRef->uEventState &= ~4u;
         }
+        else
+        {
+            NetPrintfCode("telemetryapi: telemetry has been halted.\n");
+            pTelemetryRef->uEventState |= 4;
+        }
+        break;
+    case 0x6c6f6763: // logc
+        if (iValue == 0)
+            pTelemetryRef->cEntryPrepender = 0;
+        else if ((char)iValue == '+' || (char)iValue == '-' || (char)iValue == '~' || (char)iValue == '=' || TELEMETRY_ALPHANUMERIC((char)iValue))
+            pTelemetryRef->cEntryPrepender = (char)iValue;
+        else
+        {
+            NetPrintfCode("Illegal prepend character [%c]\n", (char)iValue);
+            iReturn = -1;
+        }
+        break;
+    case 0x74696d65: // time
+        if (iValue >= 0) pTelemetryRef->uEventTimeout = iValue;
+        break;
+    case 0x74687273: // thrs
+        if (iValue <= 100 && iValue >= 0) pTelemetryRef->uEventThreshold = pTelemetryRef->uEventBufSize * iValue / 100;
+        if (pTelemetryRef->uEventThreshold == 0) pTelemetryRef->uEventThreshold = 1;
+        break;
+    case 0x756e626c: // unbl
+        if (iValue > 0)
+        {
+            NetPrintfCode("telemetryapi: telemetry user-setting set to enabled.\n");
+            pTelemetryRef->bUserDisabled = 0;
+        }
+        else
+        {
+            NetPrintfCode("telemetryapi: telemetry user-setting set to disabled; telemetry data is suspended.\n");
+            pTelemetryRef->bUserDisabled = 1;
+        }
+        break;
     }
-    event.uModuleID = uModuleID; event.uGroupID = uGroupID;
-    event.iTimestamp = NetTick() / 1000;
-    TelemetryApiPushBack(pRef, &event);
+    return iReturn;
+}
+
+void TelemetryApiFilter(TelemetryApiRefT* pTelemetryRef, const char* pRule)
+{
+    if (pTelemetryRef) { _TelemetryApiSetFilter(pTelemetryRef, pRule); _TelemetryApiEventBufferApplyFilter(pTelemetryRef); }
+}
+
+void TelemetryApiEvent(TelemetryApiRefT* pTelemetryRef, u32 uModuleID, u32 uGroupID, const char* pEvent)
+{
+    NetPrintfCode("telemetryapi: event [0x%08x] %c%c%c%c/%c%c%c%c %s\n", pTelemetryRef,
+        (char)(uModuleID >> 24), (char)(uModuleID >> 16), (char)(uModuleID >> 8), (char)uModuleID,
+        (char)(uGroupID >> 24), (char)(uGroupID >> 16), (char)(uGroupID >> 8), (char)uGroupID, pEvent);
+    if (!pTelemetryRef)
+    {
+        NetPrintfCode("WARNING: TelemetryApiEvent() - must provide a valid telemetry pointer with the event.  No event logged.\n");
+        return;
+    }
+    // ARTIST 0x82B11938..0x82B11AB4: the eight characters one after the other.
+    if (TELEMETRY_ALPHANUMERIC((char)(uModuleID >> 24)) && TELEMETRY_ALPHANUMERIC((char)(uModuleID >> 16)) &&
+        TELEMETRY_ALPHANUMERIC((char)(uModuleID >> 8)) && TELEMETRY_ALPHANUMERIC((char)uModuleID) &&
+        TELEMETRY_ALPHANUMERIC((char)(uGroupID >> 24)) && TELEMETRY_ALPHANUMERIC((char)(uGroupID >> 16)) &&
+        TELEMETRY_ALPHANUMERIC((char)(uGroupID >> 8)) && TELEMETRY_ALPHANUMERIC((char)uGroupID) &&
+        _TelemetryApiFilterEvent(pTelemetryRef, uModuleID, uGroupID))
+    {
+        TelemetryApiEventT NewEvent;
+        memset(&NewEvent, 0, sizeof(NewEvent));
+        if (pEvent)
+        {
+            u32 uLoop;
+            char cTemp;
+            for (uLoop = 0; uLoop < sizeof(NewEvent.strEvent) - 1; ++uLoop)
+            {
+                cTemp = *pEvent++;
+                if (cTemp == 0) break;
+                if (!(TELEMETRY_ALPHANUMERIC(cTemp) || cTemp == '.' || cTemp == '/' || cTemp == '+' || cTemp == '-' ||
+                      cTemp == '=' || cTemp == '_' || cTemp == '~'))
+                    cTemp = '_';
+                NewEvent.strEvent[uLoop] = cTemp;
+            }
+        }
+        NewEvent.uModuleID = uModuleID;
+        NewEvent.uGroupID = uGroupID;
+        NewEvent.iTimestamp = NetTick() / 1000;
+        TelemetryApiPushBack(pTelemetryRef, &NewEvent);
+    }
 }
 
 // ARTIST 82B11088, 82B10250 and 82B11498.
 // PopFront/PopBack: DWARF local pPoppedEvent (telemetryapi.c:1872 / :1938); statement order from
 // the PS3 -O0 bodies (0xEC4C50 / 0xEC4DC8).
-TelemetryApiEventT* TelemetryApiPopFront(TelemetryApiRefT* pRef, TelemetryApiEventT* pEvent)
+TelemetryApiEventT* TelemetryApiPopFront(TelemetryApiRefT* pTelemetryRef, TelemetryApiEventT* pEvent)
 {
     TelemetryApiEventT* pPoppedEvent;
-    if (pRef == NULL) return NULL;
-    if (pRef->uEventState & 1) return NULL;
-    pRef->uEventState &= ~2u;
-    pPoppedEvent = &pRef->Events[pRef->uEventHead];
+    if (pTelemetryRef == NULL) return NULL;
+    if (pTelemetryRef->uEventState & 1) return NULL;
+    pTelemetryRef->uEventState &= ~2u;
+    pPoppedEvent = &pTelemetryRef->Events[pTelemetryRef->uEventHead];
     if (pEvent != NULL) memcpy(pEvent, pPoppedEvent, sizeof(*pEvent));
-    if (pRef->uEventTail == pRef->uEventHead)   // ARTIST cmplw tail, head (0x82B110DC)
+    if (pTelemetryRef->uEventTail == pTelemetryRef->uEventHead)   // ARTIST cmplw tail, head (0x82B110DC)
     {
-        pRef->uEventState |= 1;
-        _TelemetryApiTriggerCallback(pRef, TELEMETRY_CBTYPE_SENDCOMPLETE);
+        pTelemetryRef->uEventState |= 1;
+        _TelemetryApiTriggerCallback(pTelemetryRef, TELEMETRY_CBTYPE_SENDCOMPLETE);
     }
     else
     {
-        pRef->uEventHead++;
-        if (pRef->uEventHead == pRef->uEventBufSize) pRef->uEventHead = 0;
+        pTelemetryRef->uEventHead++;
+        if (pTelemetryRef->uEventHead == pTelemetryRef->uEventBufSize) pTelemetryRef->uEventHead = 0;
     }
     return pEvent;
 }
 
-TelemetryApiEventT* TelemetryApiPopBack(TelemetryApiRefT* pRef, TelemetryApiEventT* pEvent)
+TelemetryApiEventT* TelemetryApiPopBack(TelemetryApiRefT* pTelemetryRef, TelemetryApiEventT* pEvent)
 {
     TelemetryApiEventT* pPoppedEvent;
-    if (pRef == NULL) return NULL;
-    if (pRef->uEventState & 1) return NULL;
-    pRef->uEventState &= ~2u;
-    pPoppedEvent = &pRef->Events[pRef->uEventTail];
+    if (pTelemetryRef == NULL) return NULL;
+    if (pTelemetryRef->uEventState & 1) return NULL;
+    pTelemetryRef->uEventState &= ~2u;
+    pPoppedEvent = &pTelemetryRef->Events[pTelemetryRef->uEventTail];
     if (pEvent != NULL) memcpy(pEvent, pPoppedEvent, sizeof(*pEvent));
-    if (pRef->uEventTail == pRef->uEventHead)
+    if (pTelemetryRef->uEventTail == pTelemetryRef->uEventHead)
     {
-        pRef->uEventState |= 1;
-        _TelemetryApiTriggerCallback(pRef, TELEMETRY_CBTYPE_SENDCOMPLETE);
+        pTelemetryRef->uEventState |= 1;
+        _TelemetryApiTriggerCallback(pTelemetryRef, TELEMETRY_CBTYPE_SENDCOMPLETE);
     }
     else
     {
-        if (pRef->uEventTail == 0) pRef->uEventTail = pRef->uEventBufSize;
-        pRef->uEventTail--;
+        if (pTelemetryRef->uEventTail == 0) pTelemetryRef->uEventTail = pTelemetryRef->uEventBufSize;
+        pTelemetryRef->uEventTail--;
     }
     return pEvent;
 }
 
 // PushFront/PushBack: statement order from the PS3 -O0 bodies (0xEC4FB8 / 0xEC531C): the event
 // is copied inside each branch of the empty test, and no local caches the state word.
-s32 TelemetryApiPushFront(TelemetryApiRefT* pRef, const TelemetryApiEventT* pEvent)
+s32 TelemetryApiPushFront(TelemetryApiRefT* pTelemetryRef, const TelemetryApiEventT* pEvent)
 {
-    if (pRef == NULL || pEvent == NULL) return -1;
-    if (pRef->uEventState & 2)
+    if (pTelemetryRef == NULL || pEvent == NULL) return -1;
+    if (pTelemetryRef->uEventState & 2)
     {
-        if (pRef->eBufferType == TELEMETRY_BUFFERTYPE_FILLANDSTOP) return -2;
-        if (pRef->uEventTail == 0) pRef->uEventTail = pRef->uEventBufSize;
-        pRef->uEventTail--;
+        if (pTelemetryRef->eBufferType == TELEMETRY_BUFFERTYPE_FILLANDSTOP) return -2;
+        if (pTelemetryRef->uEventTail == 0) pTelemetryRef->uEventTail = pTelemetryRef->uEventBufSize;
+        pTelemetryRef->uEventTail--;
     }
-    if (pRef->uEventState & 1)
+    if (pTelemetryRef->uEventState & 1)
     {
-        pRef->uEventTail = 0;
-        pRef->uEventHead = 0;
-        pRef->uEventState &= ~1u;
-        memcpy(&pRef->Events[pRef->uEventHead], pEvent, sizeof(*pEvent));
+        pTelemetryRef->uEventTail = 0;
+        pTelemetryRef->uEventHead = 0;
+        pTelemetryRef->uEventState &= ~1u;
+        memcpy(&pTelemetryRef->Events[pTelemetryRef->uEventHead], pEvent, sizeof(*pEvent));
     }
     else
     {
-        if (pRef->uEventHead == 0) pRef->uEventHead = pRef->uEventBufSize;
-        pRef->uEventHead--;
-        memcpy(&pRef->Events[pRef->uEventHead], pEvent, sizeof(*pEvent));
+        if (pTelemetryRef->uEventHead == 0) pTelemetryRef->uEventHead = pTelemetryRef->uEventBufSize;
+        pTelemetryRef->uEventHead--;
+        memcpy(&pTelemetryRef->Events[pTelemetryRef->uEventHead], pEvent, sizeof(*pEvent));
     }
-    pRef->bFullSendPending = 1;
-    if ((pRef->uEventTail + 1) % pRef->uEventBufSize == pRef->uEventHead)
+    pTelemetryRef->bFullSendPending = 1;
+    if ((pTelemetryRef->uEventTail + 1) % pTelemetryRef->uEventBufSize == pTelemetryRef->uEventHead)
     {
-        pRef->uEventState |= 2;
-        _TelemetryApiTriggerCallback(pRef, TELEMETRY_CBTYPE_BUFFERFULL);
+        pTelemetryRef->uEventState |= 2;
+        _TelemetryApiTriggerCallback(pTelemetryRef, TELEMETRY_CBTYPE_BUFFERFULL);
     }
     return 0;
 }
 
-s32 TelemetryApiPushBack(TelemetryApiRefT* pRef, const TelemetryApiEventT* pEvent)
+s32 TelemetryApiPushBack(TelemetryApiRefT* pTelemetryRef, const TelemetryApiEventT* pEvent)
 {
-    if (pRef == NULL || pEvent == NULL) return -1;
-    if (pRef->uEventState & 2)
+    if (pTelemetryRef == NULL || pEvent == NULL) return -1;
+    if (pTelemetryRef->uEventState & 2)
     {
-        if (pRef->eBufferType == TELEMETRY_BUFFERTYPE_FILLANDSTOP) return -2;
-        pRef->uEventHead++;
-        if (pRef->uEventHead == pRef->uEventBufSize) pRef->uEventHead = 0;
+        if (pTelemetryRef->eBufferType == TELEMETRY_BUFFERTYPE_FILLANDSTOP) return -2;
+        pTelemetryRef->uEventHead++;
+        if (pTelemetryRef->uEventHead == pTelemetryRef->uEventBufSize) pTelemetryRef->uEventHead = 0;
     }
-    if (pRef->uEventState & 1)
+    if (pTelemetryRef->uEventState & 1)
     {
-        pRef->uEventTail = 0;
-        pRef->uEventHead = 0;
-        pRef->uEventState &= ~1u;
-        memcpy(&pRef->Events[pRef->uEventTail], pEvent, sizeof(*pEvent));
+        pTelemetryRef->uEventTail = 0;
+        pTelemetryRef->uEventHead = 0;
+        pTelemetryRef->uEventState &= ~1u;
+        memcpy(&pTelemetryRef->Events[pTelemetryRef->uEventTail], pEvent, sizeof(*pEvent));
     }
     else
     {
-        pRef->uEventTail++;
-        if (pRef->uEventTail == pRef->uEventBufSize) pRef->uEventTail = 0;
-        memcpy(&pRef->Events[pRef->uEventTail], pEvent, sizeof(*pEvent));
+        pTelemetryRef->uEventTail++;
+        if (pTelemetryRef->uEventTail == pTelemetryRef->uEventBufSize) pTelemetryRef->uEventTail = 0;
+        memcpy(&pTelemetryRef->Events[pTelemetryRef->uEventTail], pEvent, sizeof(*pEvent));
     }
-    pRef->bFullSendPending = 1;
-    if ((pRef->uEventTail + 1) % pRef->uEventBufSize == pRef->uEventHead)
+    pTelemetryRef->bFullSendPending = 1;
+    if ((pTelemetryRef->uEventTail + 1) % pTelemetryRef->uEventBufSize == pTelemetryRef->uEventHead)
     {
-        pRef->uEventState |= 2;
-        _TelemetryApiTriggerCallback(pRef, TELEMETRY_CBTYPE_BUFFERFULL);
+        pTelemetryRef->uEventState |= 2;
+        _TelemetryApiTriggerCallback(pTelemetryRef, TELEMETRY_CBTYPE_BUFFERFULL);
     }
     return 0;
 }
