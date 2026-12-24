@@ -859,17 +859,20 @@ public:
     // X360 folds them into StreetManager::GetNumberOfParShowTimeRoadsRuledByLocalPlayer
     // @0x8233F230 (+133456), GetNumberOfParTimeTrialRoadsRuledByLocalPlayer @0x8233F2C0
     // (+133460), GetNumberOfCompleteRoadsRuledByLocalPlayer @0x8233F350 (+133464) and
-    // FillInRoadRulesQuery @0x823365A8 (the >= 64 owns-all-roads read). The "only if
-    // greater" max-updates are the StreetManager callsites' own attested branches, not
-    // these accessors'. DWARF constness kept verbatim (the Complete getter is non-const).
+    // FillInRoadRulesQuery @0x823365A8 (the >= 64 owns-all-roads read).
+    // DWARF constness kept verbatim (the Complete getter is non-const).
     // ------------------------------------------------------------------------
     u32  GetNumberOfParCrashRoadRulesRuledByPlayer() const
     {
         return static_cast<u32>(miNumberOfParCrashRoadRulesRuledByPlayer);
     }
+    // The tally only ever grows: the test is the setter's own (ARTIST 0x8233F2A4, inlined in StreetManager).
     void SetNumberOfParCrashRoadRulesRuledByPlayer(u32 luNumber)
     {
-        miNumberOfParCrashRoadRulesRuledByPlayer = static_cast<s32>(luNumber);
+        if (static_cast<s32>(luNumber) > miNumberOfParCrashRoadRulesRuledByPlayer)
+        {
+            miNumberOfParCrashRoadRulesRuledByPlayer = static_cast<s32>(luNumber);
+        }
     }
     u32  GetNumberOfParTimeRoadRulesRuledByPlayer() const
     {
@@ -877,7 +880,10 @@ public:
     }
     void SetNumberOfParTimeRoadRulesRuledByPlayer(u32 luNumber)
     {
-        miNumberOfParTimeRoadRulesRuledByPlayer = static_cast<s32>(luNumber);
+        if (static_cast<s32>(luNumber) > miNumberOfParTimeRoadRulesRuledByPlayer)
+        {
+            miNumberOfParTimeRoadRulesRuledByPlayer = static_cast<s32>(luNumber);
+        }
     }
     u32  GetNumberOfCompleteRoadRulesRuledByPlayer()
     {

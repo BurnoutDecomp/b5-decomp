@@ -100,6 +100,21 @@ namespace BrnStreetData
         mDirty.UnSetBit( leScoreType );
         mValidScores.UnSetBit( leScoreType );
     }
+
+    // X360 0x8231C7E0. The par record's accessor lives in this header: DWARF defines it here, and ARTIST's copy
+    // loads this header's path (0x82024318) with lines 204 / 205.
+    inline void
+    ChallengeParScoresEntry::GetScore(
+        ScoreType leScoreType,
+        int32_t*  lpiScore,
+        ::CgsID*  lpRivalId ) const
+    {
+        CGS_ASSERT_AT( lpiScore, "lpiScore != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 204 );
+        CGS_ASSERT_AT( lpRivalId, "lpRivalId != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 205 );
+
+        *lpiScore  = ChallengeData::GetScore( leScoreType );
+        *lpRivalId = mRivals[ leScoreType ];
+    }
 }
 
 #undef CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE

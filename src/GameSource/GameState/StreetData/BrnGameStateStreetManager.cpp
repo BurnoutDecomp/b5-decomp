@@ -13,6 +13,8 @@
 #include "GameSource/GameState/Progression/BrnProgressionManager.h"
 #include "GameSource/GameState/BrnGameStateModule.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
+#include "rw/math/fpu/vector3_operation.h"                           // operator- / Magnitude / Normalize / Cross
+#include "rw/math/fpu/trig.h"                                        // ASin
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                       // OutputBuffer::GetResourceRequestInterface
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"          // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into LoadDistrictMap)
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"         // EventReceiverQueue<3072,16>::Clear/GetCount/GetFirstEvent
@@ -744,7 +746,7 @@ s32 StreetManager::GetNumberOfParShowTimeRoadsRuledByLocalPlayer()
     s32 liNumberOfParShowTimeRoadsRuledByLocalPlayer = 0;
     s32 liChallengeIndex;
 
-    for ( liChallengeIndex = 0; liChallengeIndex < GetStreetData()->GetRoadCount(); ++liChallengeIndex )
+    for ( liChallengeIndex = 0; liChallengeIndex < GetRoadCount(); ++liChallengeIndex )
     {
         if ( HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_CRASH )
              == E_ROAD_RULE_COMPLETION_STATUS_BEATEN )
@@ -753,11 +755,7 @@ s32 StreetManager::GetNumberOfParShowTimeRoadsRuledByLocalPlayer()
         }
     }
 
-    if ( liNumberOfParShowTimeRoadsRuledByLocalPlayer >
-         static_cast<s32>( mpProgressionManager->GetNumberOfParCrashRoadRulesRuledByPlayer() ) )
-    {
-        mpProgressionManager->SetNumberOfParCrashRoadRulesRuledByPlayer( liNumberOfParShowTimeRoadsRuledByLocalPlayer );
-    }
+    mpProgressionManager->SetNumberOfParCrashRoadRulesRuledByPlayer( liNumberOfParShowTimeRoadsRuledByLocalPlayer );
 
     return liNumberOfParShowTimeRoadsRuledByLocalPlayer;
 }
@@ -770,7 +768,7 @@ s32 StreetManager::GetNumberOfParTimeTrialRoadsRuledByLocalPlayer()
     s32 liNumberOfParTimeTrialRoadsRuledByLocalPlayer = 0;
     s32 liChallengeIndex;
 
-    for ( liChallengeIndex = 0; liChallengeIndex < GetStreetData()->GetRoadCount(); ++liChallengeIndex )
+    for ( liChallengeIndex = 0; liChallengeIndex < GetRoadCount(); ++liChallengeIndex )
     {
         if ( HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_TIME )
              == E_ROAD_RULE_COMPLETION_STATUS_BEATEN )
@@ -779,11 +777,7 @@ s32 StreetManager::GetNumberOfParTimeTrialRoadsRuledByLocalPlayer()
         }
     }
 
-    if ( liNumberOfParTimeTrialRoadsRuledByLocalPlayer >
-         static_cast<s32>( mpProgressionManager->GetNumberOfParTimeRoadRulesRuledByPlayer() ) )
-    {
-        mpProgressionManager->SetNumberOfParTimeRoadRulesRuledByPlayer( liNumberOfParTimeTrialRoadsRuledByLocalPlayer );
-    }
+    mpProgressionManager->SetNumberOfParTimeRoadRulesRuledByPlayer( liNumberOfParTimeTrialRoadsRuledByLocalPlayer );
 
     return liNumberOfParTimeTrialRoadsRuledByLocalPlayer;
 }
@@ -1217,17 +1211,6 @@ namespace BrnGameState
 // direction, the reference-position vector is the player position).
 // ===========================================================================
 
-// The scalar (fpu) vector-similarity helper the X360 walk calls out-of-line
-// (rw::math::fpu::IsSimilar<float> @ the EATech reconstruction; the frozen
-// RwMathVectorTemplates.h declares the sibling IsValid<T> but this helper's
-// body lands with the rwmath follow-on). Declare-only call, matching the asm bl.
-namespace rw { namespace math { namespace fpu {
-    template <typename Type>
-    bool IsSimilar( const Vector3Template<Type>& lrA,
-                    const Vector3Template<Type>& lrB,
-                    Type lEpsilon );
-} } }
-
 namespace BrnGameState
 {
     // -----------------------------------------------------------------------
@@ -1271,94 +1254,115 @@ namespace BrnGameState
         return false;
     }
 
+    // DWARF BrnGameStateStreetManager.cpp:1640: any of the four interstate sections (ARTIST WalkAISection
+    // 0x8233EB8C..0x8233EBB0 has it in place).
+    bool StreetManager::IsRoadOnTheInterState( BrnStreetData::RoadIndex lCurrentRoadIndex )
+    {
+        return lCurrentRoadIndex == KI_INTERSTATE_SECTION_1
+            || lCurrentRoadIndex == KI_INTERSTATE_SECTION_2
+            || lCurrentRoadIndex == KI_INTERSTATE_SECTION_3
+            || lCurrentRoadIndex == KI_INTERSTATE_SECTION_4;
+    }
+
     // -----------------------------------------------------------------------
     // @ 0x8233EAE8. Recursive, breadth-limited AI-section portal walk. Collects
     // the section's onward portals into a stack SectionWalkData array, records a
-    // left / right / forward road candidate when a real road (not a follow-on of
-    // the current road) is reached, then recurses through the portals (sorted by
+    // left / right road candidate when a real road (not a follow-on of the
+    // current road) is reached, then recurses through the portals (sorted by
     // absolute entry angle) up to KI_MAX_SECTION_WALK_DEPTH deep.
     // -----------------------------------------------------------------------
-    void StreetManager::WalkAISection( const rw::math::fpu::Vector3Template<f32>& lrEntryPos,
-                                       const rw::math::fpu::Vector3Template<f32>& lrEntryDir,
-                                       const BrnAI::AISection* lpSection, u16 luSectionIndex,
-                                       const rw::math::fpu::Vector3Template<f32>& lrPortalPos,
-                                       const rw::math::fpu::Vector3Template<f32>& lrExitRight,
+    void StreetManager::WalkAISection( const rw::math::fpu::Vector3Template<f32>& lOriginalEntryDir,
+                                       const rw::math::fpu::Vector3Template<f32>& lPlayerPos,
+                                       const BrnAI::AISection* lpSection, u16 luAISectionIndex,
+                                       const rw::math::fpu::Vector3Template<f32>& lEntryPos,
+                                       const rw::math::fpu::Vector3Template<f32>& lEntryAt,
                                        ESectionEntryDirection leEntryDirection,
-                                       s32 liDepth, s32 liDirectionPersistance, bool lbFirst )
+                                       s32 liDirectionPersistenceCount, s32 liOverallDepthCount, bool lbHasLeftOriginalRoad )
     {
+        // DWARF BrnGameStateStreetManager.cpp:915 .. :919.
+        BrnStreetData::RoadIndex liCurrentRoadIndex;
+        s32                      liPortalIndex;
+        bool                     lbSectionIsNotOnOriginalRoad;
+        bool                     lbCurrentSectionIsValid;
+        bool                     lbNewRoadIsInterStateExit;
+
         // Both onward road candidates already resolved -- nothing more to do.
-        if ( miNewestLeftPlayerRoadIndex != -1 && miNewestRightPlayerRoadIndex != -1 )
-            return;
-
-        PushSectionIndex( luSectionIndex );
-
-        BrnStreetData::RoadIndex liRoadIndex = GetRoadIndexFromAISectionIndex( luSectionIndex );
-        if ( AreRoadsAFollowOnPair( liRoadIndex, miCurrentPlayerRoadIndex ) )
-            return;
-
-        // Interstate-exit section: fold this section's road into the interstate
-        // slot, stamp the first junction position, and mark the road sentinel -2.
-        if ( lpSection->mx8Flags & 0x80 )
+        if ( miNewestLeftPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX
+          && miNewestRightPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
         {
-            bool lbCurrentRoadIsInterState = false;
-            if ( miCurrentPlayerRoadIndex == KI_INTERSTATE_SECTION_1
-              || miCurrentPlayerRoadIndex == KI_INTERSTATE_SECTION_2
-              || miCurrentPlayerRoadIndex == KI_INTERSTATE_SECTION_3
-              || miCurrentPlayerRoadIndex == KI_INTERSTATE_SECTION_4 )
-                lbCurrentRoadIsInterState = true;
+            return;
+        }
 
-            if ( lbCurrentRoadIsInterState )
+        PushSectionIndex( luAISectionIndex );
+
+        liCurrentRoadIndex = GetRoadIndexFromAISectionIndex( luAISectionIndex );
+        if ( AreRoadsAFollowOnPair( liCurrentRoadIndex, miCurrentPlayerRoadIndex ) )
+        {
+            return;
+        }
+
+        // Interstate exit: keep this section's road aside, stamp the first junction position, and mark the road -2.
+        lbNewRoadIsInterStateExit = lpSection->IsInterstateExit();
+        if ( lbNewRoadIsInterStateExit )
+        {
+            if ( IsRoadOnTheInterState( miCurrentPlayerRoadIndex ) )
             {
-                const bool lbJunctionAlreadySet = mbJunctionPosSet;
-                miOriginalInterStateRoadIndex = liRoadIndex;
-                liRoadIndex = -2;
-                if ( !lbJunctionAlreadySet )
+                miOriginalInterStateRoadIndex = liCurrentRoadIndex;
+                liCurrentRoadIndex            = -2;
+
+                if ( !mbJunctionPosSet )
                 {
-                    mFirstJunctionPosition.Set( lrPortalPos.X(), lrPortalPos.Y(), lrPortalPos.Z() );
-                    mbJunctionPosSet = true;
+                    mFirstJunctionPosition = lEntryPos;
+                    mbJunctionPosSet       = true;
                 }
             }
         }
 
-        const bool lbRoadIsNewToPlayer = ( miCurrentPlayerRoadIndex != liRoadIndex );
-        const bool lbSectionHasRoad    = ( liRoadIndex != -1 );
+        lbSectionIsNotOnOriginalRoad = ( liCurrentRoadIndex != miCurrentPlayerRoadIndex );
+        lbCurrentSectionIsValid      = ( liCurrentRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX );
 
-        if ( lbFirst )
+        if ( lbHasLeftOriginalRoad && !lbSectionIsNotOnOriginalRoad )
         {
-            if ( miCurrentPlayerRoadIndex == liRoadIndex )
-                return;
+            return;
         }
 
-        if ( miCurrentPlayerRoadIndex != -1 && !lbSectionHasRoad && !mbJunctionPosSet )
+        if ( miCurrentPlayerRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX && !lbCurrentSectionIsValid && !mbJunctionPosSet )
         {
-            mFirstJunctionPosition.Set( lrPortalPos.X(), lrPortalPos.Y(), lrPortalPos.Z() );
-            mbJunctionPosSet = true;
+            mFirstJunctionPosition = lEntryPos;
+            mbJunctionPosSet       = true;
         }
 
-        // Record the onward road candidate (unless there's no real road or it's
-        // still the player's current road -- both fall through to the walk).
-        if ( lbSectionHasRoad && lbRoadIsNewToPlayer )
+        if ( lbCurrentSectionIsValid && lbSectionIsNotOnOriginalRoad )
         {
             switch ( leEntryDirection )
             {
                 case E_SECTION_ENTRY_DIRECTION_LEFT:
                 case E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT:
-                    if ( miNewestLeftPlayerRoadIndex == -1 && !mbPlayerOnInterstateExit )
+                    if ( miNewestLeftPlayerRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
                     {
-                        miNewestLeftPlayerRoadIndex = liRoadIndex;
-                        return;
+                        if ( !mbPlayerOnInterstateExit )
+                        {
+                            miNewestLeftPlayerRoadIndex = liCurrentRoadIndex;
+                            return;
+                        }
                     }
                     break;
-                case E_SECTION_ENTRY_DIRECTION_FORWARDS:
-                    break;
+
                 case E_SECTION_ENTRY_DIRECTION_RIGHT:
                 case E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT:
-                    if ( miNewestRightPlayerRoadIndex == -1 && !mbPlayerOnInterstateExit )
+                    if ( miNewestRightPlayerRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
                     {
-                        miNewestRightPlayerRoadIndex = liRoadIndex;
-                        return;
+                        if ( !mbPlayerOnInterstateExit )
+                        {
+                            miNewestRightPlayerRoadIndex = liCurrentRoadIndex;
+                            return;
+                        }
                     }
                     break;
+
+                case E_SECTION_ENTRY_DIRECTION_FORWARDS:
+                    break;
+
                 default:
                     CGS_FAIL_AT( "How did it get here?", CGS_ARTIST_FILE, 1050 );
                     break;
@@ -1366,187 +1370,153 @@ namespace BrnGameState
         }
 
         // ---- walk the section's portals -----------------------------------
-        if ( miNextFreeSectionSlot >= KI_MAX_SECTIONS_TO_WALK || liDepth >= KI_MAX_SECTION_WALK_DEPTH )
-            return;
-        if ( lpSection->mu8NumPortals == 0 )
-            return;
-
-        SectionWalkData laSectionWalkData[KI_MAX_SECTIONS_TO_WALK];
-        s32 liNumPortalsToExplore = 0;
-
-        for ( s32 liPortalIndex = 0; liPortalIndex < lpSection->mu8NumPortals; ++liPortalIndex )
+        if ( CanContinueWalking() )
         {
-            const BrnAI::Portal* lpPortal = lpSection->GetPortal( static_cast<u8>( liPortalIndex ) );
-            const u16 luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
-            CGS_ASSERT_AT( luLinkSectionIndex != 0x7FFF, "luLinkSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 1084 );
-
-            // HasSectionAlreadyBeenWalked (inlined scan of mauWalkedSections).
-            bool lbAlreadyWalked = false;
-            if ( miNextFreeSectionSlot > 0 )
+            if ( liOverallDepthCount < KI_MAX_SECTION_WALK_DEPTH )
             {
-                for ( s32 liWalked = 0; liWalked < miNextFreeSectionSlot; ++liWalked )
+                s32             liNumPortalsToExplore = 0;   // DWARF :1049
+                SectionWalkData laSectionWalkData[5];        // DWARF :1051
+
+                for ( liPortalIndex = 0; liPortalIndex < lpSection->GetPortalCount(); ++liPortalIndex )
                 {
-                    if ( luLinkSectionIndex == mauWalkedSections[liWalked] )
+                    // DWARF :1056 .. :1061.
+                    u16                                 luLinkSectionIndex;
+                    const BrnAI::AISection*             lpLinkSection;
+                    const BrnAI::Portal*                lpPortal;
+                    rw::math::fpu::Vector3Template<f32> lEntryCrossProduct;
+                    rw::math::fpu::Vector3Template<f32> lPlayerPosToNewPortal;
+                    rw::math::fpu::Vector3Template<f32> lPortalPosition;
+
+                    lpPortal           = lpSection->GetPortal( static_cast<u8>( liPortalIndex ) );
+                    luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
+                    CGS_ASSERT_AT( luLinkSectionIndex != 0x7FFF, "luLinkSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 1084 );
+
+                    if ( !HasSectionAlreadyBeenWalked( luLinkSectionIndex ) )
                     {
-                        lbAlreadyWalked = true;
-                        break;
+                        lpLinkSection = mpAISectionData->GetAISection( luLinkSectionIndex );
+                        if ( !lpLinkSection->IsUnsuitableForRoadSigns() )
+                        {
+                            lPortalPosition       = rw::math::fpu::Vector3Template<f32>( lpPortal->GetPosition() );
+                            lPlayerPosToNewPortal = lPlayerPos - lPortalPosition;
+
+                            if ( rw::math::fpu::Magnitude( lPlayerPosToNewPortal ) <= KF_MAX_ROAD_LOOKAHEAD_DIST )
+                            {
+                                if ( !rw::math::fpu::IsSimilar<f32>( lPortalPosition, lEntryPos, rw::math::fpu::SMALL_FLOAT ) )
+                                {
+                                    laSectionWalkData[liNumPortalsToExplore].mEntryPos = lPortalPosition;
+                                    laSectionWalkData[liNumPortalsToExplore].mEntryDir = rw::math::fpu::Normalize( laSectionWalkData[liNumPortalsToExplore].mEntryPos - lEntryPos );
+
+                                    // Accept only portals ahead of the player along the original entry direction.
+                                    if ( lOriginalEntryDir.X() * ( laSectionWalkData[liNumPortalsToExplore].mEntryPos.X() - lPlayerPos.X() )
+                                       + lOriginalEntryDir.Y() * ( laSectionWalkData[liNumPortalsToExplore].mEntryPos.Y() - lPlayerPos.Y() )
+                                       + lOriginalEntryDir.Z() * ( laSectionWalkData[liNumPortalsToExplore].mEntryPos.Z() - lPlayerPos.Z() ) >= 0.0f )
+                                    {
+                                        laSectionWalkData[liNumPortalsToExplore].mpLinkPortal   = lpPortal;
+                                        laSectionWalkData[liNumPortalsToExplore].muSectionIndex = luLinkSectionIndex;
+                                        laSectionWalkData[liNumPortalsToExplore].mpLinkSection  = lpLinkSection;
+
+                                        // Signed entry angle: the turn from the entry direction to the portal.
+                                        lEntryCrossProduct = rw::math::fpu::Cross( laSectionWalkData[liNumPortalsToExplore].mEntryDir, lEntryAt );
+                                        laSectionWalkData[liNumPortalsToExplore].mfEntryAngle =
+                                            rw::math::fpu::ASin( rw::math::fpu::Sgn( lEntryCrossProduct.Y() ) * rw::math::fpu::Magnitude( lEntryCrossProduct ) );
+
+                                        ++liNumPortalsToExplore;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if ( liNumPortalsToExplore != 0 )
+                {
+                    if ( lpSection->GetPortalCount() == 2 && liNumPortalsToExplore == 1 )
+                    {
+                        // The only way onward: no sort, and the direction persists one section longer.
+                        ESectionEntryDirection leEntryDirectionToNextPortal = E_SECTION_ENTRY_DIRECTION_FORWARDS;   // DWARF :1147
+                        if ( liDirectionPersistenceCount < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE )
+                        {
+                            leEntryDirectionToNextPortal = leEntryDirection;
+                        }
+
+                        WalkAISection( lOriginalEntryDir, lPlayerPos,
+                                       laSectionWalkData[0].mpLinkSection, laSectionWalkData[0].muSectionIndex,
+                                       laSectionWalkData[0].mEntryPos, laSectionWalkData[0].mEntryDir,
+                                       leEntryDirectionToNextPortal, liDirectionPersistenceCount + 1, liOverallDepthCount + 1,
+                                       lbSectionIsNotOnOriginalRoad );
+                    }
+                    else
+                    {
+                        s32 liSectionWalkIndex;   // DWARF :1168
+
+                        CGS_ASSERT_AT( liNumPortalsToExplore > 0, "liNumPortalsToExplore > 0", CGS_ARTIST_FILE, 1187 );
+
+                        CgsDev::PerfMonCpu::StartMonitor( miUpcomingRoadsQSortPM );
+                        qsort( laSectionWalkData, liNumPortalsToExplore, sizeof( SectionWalkData ), CompareSectionWalkData );
+                        CgsDev::PerfMonCpu::StopMonitor( miUpcomingRoadsQSortPM );
+
+                        for ( liSectionWalkIndex = 0; liSectionWalkIndex < liNumPortalsToExplore; ++liSectionWalkIndex )
+                        {
+                            ESectionEntryDirection leNextDirection;   // DWARF :1181
+
+                            if ( lbSectionIsNotOnOriginalRoad && laSectionWalkData[liSectionWalkIndex].mfEntryAngle < -KF_UPCOMING_ROAD_SIDEWAYS_ANGLE )
+                            {
+                                if ( leEntryDirection == E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT )
+                                {
+                                    continue;
+                                }
+                                else if ( leEntryDirection == E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT
+                                       && liDirectionPersistenceCount < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE )
+                                {
+                                    leNextDirection = E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT;
+                                }
+                                else if ( laSectionWalkData[liSectionWalkIndex].mfEntryAngle < -KF_UPCOMING_ROAD_SIGNIFICANT_ANGLE )
+                                {
+                                    leNextDirection = E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT;
+                                }
+                                else
+                                {
+                                    leNextDirection = E_SECTION_ENTRY_DIRECTION_LEFT;
+                                }
+                            }
+                            else if ( lbSectionIsNotOnOriginalRoad && laSectionWalkData[liSectionWalkIndex].mfEntryAngle > KF_UPCOMING_ROAD_SIDEWAYS_ANGLE )
+                            {
+                                if ( leEntryDirection == E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT )
+                                {
+                                    continue;
+                                }
+                                else if ( leEntryDirection == E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT
+                                       && liDirectionPersistenceCount < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE )
+                                {
+                                    leNextDirection = E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT;
+                                }
+                                else if ( laSectionWalkData[liSectionWalkIndex].mfEntryAngle > KF_UPCOMING_ROAD_SIGNIFICANT_ANGLE )
+                                {
+                                    leNextDirection = E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT;
+                                }
+                                else
+                                {
+                                    leNextDirection = E_SECTION_ENTRY_DIRECTION_RIGHT;
+                                }
+                            }
+                            else
+                            {
+                                leNextDirection = ( liDirectionPersistenceCount < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE ) ? leEntryDirection : E_SECTION_ENTRY_DIRECTION_FORWARDS;
+                            }
+
+                            WalkAISection( lOriginalEntryDir, lPlayerPos,
+                                           laSectionWalkData[liSectionWalkIndex].mpLinkSection, laSectionWalkData[liSectionWalkIndex].muSectionIndex,
+                                           laSectionWalkData[liSectionWalkIndex].mEntryPos, laSectionWalkData[liSectionWalkIndex].mEntryDir,
+                                           leNextDirection, 0, liOverallDepthCount + 1, lbSectionIsNotOnOriginalRoad );
+
+                            if ( !CanContinueWalking() )
+                            {
+                                break;
+                            }
+                        }
                     }
                 }
             }
-            if ( lbAlreadyWalked )
-                continue;
-
-            const BrnAI::AISection* lpLinkSection = mpAISectionData.operator->()->GetAISection( luLinkSectionIndex );
-            const u8 lu8LinkFlags = lpLinkSection->mx8Flags;
-            if ( ( lu8LinkFlags & 1 ) || ( lu8LinkFlags & 0x40 ) || ( lu8LinkFlags & 4 ) || ( lu8LinkFlags & 0x20 ) )
-                continue;
-
-            const f32 lfPortalX = lpPortal->GetPositionX();
-            const f32 lfPortalY = lpPortal->GetPositionY();
-            const f32 lfPortalZ = lpPortal->GetPositionZ();
-
-            rw::math::fpu::Vector3Template<f32> lPortalPosition;
-            lPortalPosition.Set( lfPortalX, lfPortalY, lfPortalZ );
-
-            const f32 lfToPortalY = lrEntryDir.Y() - lfPortalY;
-            const f32 lfToPortalX = lrEntryDir.X() - lfPortalX;
-            const f32 lfToPortalZ = lrEntryDir.Z() - lfPortalZ;
-            const f32 lfDistanceToPortal = sqrtf( lfToPortalY * lfToPortalY
-                                                + lfToPortalX * lfToPortalX
-                                                + lfToPortalZ * lfToPortalZ );
-
-            if ( lfDistanceToPortal > KF_MAX_ROAD_LOOKAHEAD_DIST )
-                continue;
-            if ( rw::math::fpu::IsSimilar<f32>( lPortalPosition, lrPortalPos, 0.0000152587890625f ) )
-                continue;
-
-            // Build the walk record: portal position + normalised entry direction.
-            SectionWalkData& lRecord = laSectionWalkData[liNumPortalsToExplore];
-            lRecord.mEntryPos.Set( lfPortalX, lfPortalY, lfPortalZ );
-
-            const f32 lfEntryDirX = lfPortalX - lrPortalPos.X();
-            const f32 lfEntryDirY = lfPortalY - lrPortalPos.Y();
-            const f32 lfEntryDirZ = lfPortalZ - lrPortalPos.Z();
-            const f32 lfEntryInvLen = 1.0f / sqrtf( lfEntryDirX * lfEntryDirX
-                                                  + lfEntryDirY * lfEntryDirY
-                                                  + lfEntryDirZ * lfEntryDirZ );
-            const f32 lfNormEntryX = lfEntryDirX * lfEntryInvLen;
-            const f32 lfNormEntryY = lfEntryDirY * lfEntryInvLen;
-            const f32 lfNormEntryZ = lfEntryDirZ * lfEntryInvLen;
-            lRecord.mEntryDir.Set( lfNormEntryX, lfNormEntryY, lfNormEntryZ );
-
-            // Accept only portals ahead of the section-entry vector.
-            const f32 lfAheadDot = lrEntryPos.Y() * ( lfPortalY - lrEntryDir.Y() )
-                                 + lrEntryPos.Z() * ( lfPortalZ - lrEntryDir.Z() )
-                                 + lrEntryPos.X() * ( lfPortalX - lrEntryDir.X() );
-            if ( lfAheadDot < 0.0f )
-                continue;
-
-            lRecord.mpLinkPortal   = lpPortal;
-            lRecord.muSectionIndex = luLinkSectionIndex;
-            lRecord.mpLinkSection  = lpLinkSection;
-
-            // Signed entry angle = asin( sign(crossY) * |entryDir x exitRight| ).
-            const f32 lfCrossY = lfNormEntryZ * lrExitRight.X() - lfNormEntryX * lrExitRight.Z();
-            const f32 lfCrossZ = lfNormEntryX * lrExitRight.Y() - lfNormEntryY * lrExitRight.X();
-            const f32 lfCrossX = lfNormEntryY * lrExitRight.Z() - lfNormEntryZ * lrExitRight.Y();
-            const f32 lfCrossMag = sqrtf( lfCrossY * lfCrossY + lfCrossZ * lfCrossZ + lfCrossX * lfCrossX );
-
-            f32 lfSign;
-            if ( lfCrossY == 0.0f )
-                lfSign = 0.0f;
-            else
-                lfSign = ( lfCrossY >= 0.0f ) ? 1.0f : -1.0f;
-            lRecord.mfEntryAngle = static_cast<f32>( asin( static_cast<double>( lfSign * lfCrossMag ) ) );
-
-            ++liNumPortalsToExplore;
-        }
-
-        if ( liNumPortalsToExplore == 0 )
-            return;
-
-        // Two-portal straight-through: the only onward portal -- recurse without
-        // the qsort, deepening the direction persistance.
-        if ( lpSection->mu8NumPortals == 2 && liNumPortalsToExplore == 1 )
-        {
-            ESectionEntryDirection leNextDirection = E_SECTION_ENTRY_DIRECTION_FORWARDS;
-            if ( liDirectionPersistance < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE )
-                leNextDirection = leEntryDirection;
-
-            WalkAISection( lrEntryPos, lrEntryDir,
-                           laSectionWalkData[0].mpLinkSection, laSectionWalkData[0].muSectionIndex,
-                           laSectionWalkData[0].mEntryPos, laSectionWalkData[0].mEntryDir,
-                           leNextDirection, liDepth + 1, liDirectionPersistance + 1, lbRoadIsNewToPlayer );
-            return;
-        }
-
-        CGS_ASSERT_AT( liNumPortalsToExplore > 0, "liNumPortalsToExplore > 0", CGS_ARTIST_FILE, 1187 );
-
-        CgsDev::PerfMonCpu::StartMonitor( miUpcomingRoadsQSortPM );
-        qsort( laSectionWalkData, static_cast<size_t>( liNumPortalsToExplore ),
-               sizeof( SectionWalkData ), CompareSectionWalkData );
-        CgsDev::PerfMonCpu::StopMonitor( miUpcomingRoadsQSortPM );
-
-        for ( s32 liExplore = 0; liExplore < liNumPortalsToExplore; ++liExplore )
-        {
-            SectionWalkData& lRecord = laSectionWalkData[liExplore];
-
-            bool lbSkipPortal = false;
-            ESectionEntryDirection leNextDirection = E_SECTION_ENTRY_DIRECTION_FORWARDS;
-
-            if ( lbRoadIsNewToPlayer )
-            {
-                const f32 lfEntryAngle = lRecord.mfEntryAngle;
-                if ( lfEntryAngle < -KF_UPCOMING_ROAD_SIDEWAYS_ANGLE )
-                {
-                    if ( leEntryDirection == E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT )
-                        lbSkipPortal = true;
-                    else if ( leEntryDirection == E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT
-                           && liDirectionPersistance < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE )
-                        leNextDirection = E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT;
-                    else if ( lfEntryAngle < -KF_UPCOMING_ROAD_SIGNIFICANT_ANGLE )
-                        leNextDirection = E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT;
-                    else
-                        leNextDirection = E_SECTION_ENTRY_DIRECTION_LEFT;
-                }
-                else if ( lfEntryAngle > KF_UPCOMING_ROAD_SIDEWAYS_ANGLE )
-                {
-                    if ( leEntryDirection == E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_LEFT )
-                        lbSkipPortal = true;
-                    else if ( leEntryDirection == E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT
-                           && liDirectionPersistance < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE )
-                        leNextDirection = E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT;
-                    else if ( lfEntryAngle > KF_UPCOMING_ROAD_SIGNIFICANT_ANGLE )
-                        leNextDirection = E_SECTION_ENTRY_DIRECTION_SIGNIFICANT_RIGHT;
-                    else
-                        leNextDirection = E_SECTION_ENTRY_DIRECTION_RIGHT;
-                }
-                else
-                {
-                    if ( liDirectionPersistance < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE )
-                        leNextDirection = leEntryDirection;
-                    else
-                        leNextDirection = E_SECTION_ENTRY_DIRECTION_FORWARDS;
-                }
-            }
-            else
-            {
-                if ( liDirectionPersistance < KI_MAX_PORTAL_WALK_DIRECTION_PERSISTANCE )
-                    leNextDirection = leEntryDirection;
-                else
-                    leNextDirection = E_SECTION_ENTRY_DIRECTION_FORWARDS;
-            }
-
-            if ( lbSkipPortal )
-                continue;
-
-            WalkAISection( lrEntryPos, lrEntryDir,
-                           lRecord.mpLinkSection, lRecord.muSectionIndex,
-                           lRecord.mEntryPos, lRecord.mEntryDir,
-                           leNextDirection, liDepth + 1, 0, lbRoadIsNewToPlayer );
-
-            if ( !CanContinueWalking() )
-                break;
         }
     }
 
@@ -1829,8 +1799,7 @@ namespace BrnGameState
 {
     // -----------------------------------------------------------------------
     // @ 0x823172F0. Planar (y-dropped) distance from the player to the current
-    // route's turn node (this->miNewRoadNodeIndex - 2). Returns 0.0f (flt_82001CC0)
-    // on the no-route / empty-route early-outs.
+    // route's turn node (miNewRoadNodeIndex - 2); 0 (0x82001CC0) without one.
     // -----------------------------------------------------------------------
     f32 StreetManager::CalculateDistanceToTurning(
             BrnAI::AIModuleIO::AICarOutputInterface* lpLastAICarOutputInterface,
@@ -1838,152 +1807,126 @@ namespace BrnGameState
     {
         CGS_ASSERT_AT( lpLastAICarOutputInterface != NULL, "lpLastAICarOutputInterface != NULL", CGS_ARTIST_FILE, 1934 );
 
-        const s32 liPlayerRoadTargetNodeIndex = miNewRoadNodeIndex - 2;
-        if ( liPlayerRoadTargetNodeIndex >= 0 )
+        // DWARF BrnGameStateStreetManager.cpp:1919 .. :1947.
+        BrnStreetData::RoadIndex liRoadRoadIndexToMarkDistance = miNewRoadNodeIndex - KI_NUM_END_OF_ROUTE_IGNORE_NODES;
+        if ( liRoadRoadIndexToMarkDistance < 0 )
         {
-            // GetPlayerRoute() folds to the interface pointer itself (mPlayerRoute @ +0);
-            // view it as the now-committed BrnAI::Route (same address the X360 asserts twice).
-            const BrnAI::Route* lpPlayerRoute =
-                reinterpret_cast<const BrnAI::Route*>( lpLastAICarOutputInterface->GetPlayerRoute() );
-            CGS_ASSERT_AT( lpPlayerRoute != NULL, "lpPlayerRoute != NULL", CGS_ARTIST_FILE, 1946 );
-
-            if ( lpPlayerRoute->GetNodeCount() >= 1 )
-            {
-                const BrnAI::RouteNode* lpPlayerRoadTargetRouteNode =
-                    lpPlayerRoute->GetNode( liPlayerRoadTargetNodeIndex );
-                CGS_ASSERT_AT( lpPlayerRoadTargetRouteNode != NULL, "lpPlayerRoadTargetRouteNode != NULL", CGS_ARTIST_FILE, 1955 );
-
-                // Node position onto the ground plane: (x, 0, y).
-                const f32 lfTargetNodeX = lpPlayerRoadTargetRouteNode->GetX();
-                const f32 lfTargetNodeZ = lpPlayerRoadTargetRouteNode->GetY();
-
-                // Player position with its vertical lane dropped (v15[1] = 0).
-                Vector3 lPlayerPosition = lpActiveRaceCarInterface->GetPlayerPosition();
-                lPlayerPosition.mV.y = 0.0f;
-
-                const f32 lfDeltaX = lPlayerPosition.mV.x - lfTargetNodeX;
-                const f32 lfDeltaY = lPlayerPosition.mV.y - 0.0f;
-                const f32 lfDeltaZ = lPlayerPosition.mV.z - lfTargetNodeZ;
-                const f32 lfDistanceSquared = ( lfDeltaX * lfDeltaX )
-                                            + ( lfDeltaY * lfDeltaY )
-                                            + ( lfDeltaZ * lfDeltaZ );
-                // vsel zero-guard: a zero squared-length selects 0 rather than 0 * (1/0).
-                const f32 lfDistanceToTurning = ( lfDistanceSquared == 0.0f ) ? 0.0f : sqrtf( lfDistanceSquared );
-                return lfDistanceToTurning;
-            }
+            return 0.0f;
         }
 
-        return 0.0f;   // flt_82001CC0
+        const BrnAI::Route*     lpPlayerRoute;
+        const BrnAI::RouteNode* lpPlayerRoadTargetRouteNode;
+
+        lpPlayerRoute = lpLastAICarOutputInterface->GetPlayerRoute();
+        CGS_ASSERT_AT( lpPlayerRoute != NULL, "lpPlayerRoute != NULL", CGS_ARTIST_FILE, 1946 );
+
+        if ( lpPlayerRoute->GetNodeCount() < 1 )
+        {
+            return 0.0f;
+        }
+
+        lpPlayerRoadTargetRouteNode = lpPlayerRoute->GetNode( liRoadRoadIndexToMarkDistance );
+        CGS_ASSERT_AT( lpPlayerRoadTargetRouteNode != NULL, "lpPlayerRoadTargetRouteNode != NULL", CGS_ARTIST_FILE, 1955 );
+
+        Vector3 lPlayerRoadTargetRouteNodePosition = lpPlayerRoadTargetRouteNode->GetPositionWithZeroY();
+        Vector3 lCurrentPlayerPosition             = lpActiveRaceCarInterface->GetPlayerPosition();
+        lCurrentPlayerPosition.SetY( 0.0f );
+
+        f32 lfResult = rw::math::vpu::Magnitude( lCurrentPlayerPosition - lPlayerRoadTargetRouteNodePosition );
+        return lfResult;
     }
 
     // -----------------------------------------------------------------------
     // @ 0x82350A88. Per-frame upcoming-streets pump: resolve the player's AI
     // section -> road index, junction-timeout bookkeeping, then the recursive /
-    // route walks and the shortcut-flag game action (type 287).
+    // route walks and the shortcut-flag game action.
     // -----------------------------------------------------------------------
     void StreetManager::UpdateUpcomingStreets(
             BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface,
             BrnAI::AIModuleIO::AICarOutputInterface* lpLastAICarOutputInterface,
             GameStateModuleIO::OutputBuffer* lpOutput,
             f32 lfSimTimeStep,
-            bool lbUseRoute )
+            bool lbCurrentGameModeHasRoute )
     {
-        bool lbFoundRoad = false;
+        // DWARF BrnGameStateStreetManager.cpp:529 .. :533.
+        const BrnAI::AISection*  lpCurrentSection;
+        BrnStreetData::RoadIndex liCurrentRoadIndex;
+        ::EActiveRaceCarIndex    lePlayerActiveRaceCarIndex;
+        u16                      luAISectionIndex;
+        bool                     lbNeedToUpdateUpcoming = false;
 
-        CGS_ASSERT_AT( lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 967 );
-
-        const ::EActiveRaceCarIndex lePlayerActiveRaceCarIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
-        bool lbPlayerCarActive = false;
-        if ( lePlayerActiveRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID )
+        if ( lpActiveRaceCarInterface->IsPlayerCarActive() )
         {
-            lbPlayerCarActive = lpActiveRaceCarInterface->IsPlayerCarActive();
-        }
-
-        if ( lbPlayerCarActive )
-        {
-            CGS_ASSERT_AT( lePlayerActiveRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                        "Player car index hasn't been set", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 980 );
+            lePlayerActiveRaceCarIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
             CGS_ASSERT_AT( lePlayerActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
                         "lePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 561 );
             CGS_ASSERT_AT( lePlayerActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
                         "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 562 );
 
-            const u16 luRaceCarAISection = lpActiveRaceCarInterface->GetRaceCarAISection( lePlayerActiveRaceCarIndex );
-            const BrnStreetData::RoadIndex liRoadIndex = GetRoadIndexFromAISectionIndex( luRaceCarAISection );
-            miCurrentPlayerRoadIndex = liRoadIndex;
+            luAISectionIndex   = lpActiveRaceCarInterface->GetRaceCarAISection( lePlayerActiveRaceCarIndex );
+            liCurrentRoadIndex = GetRoadIndexFromAISectionIndex( luAISectionIndex );
+            miCurrentPlayerRoadIndex = liCurrentRoadIndex;
 
-            if ( liRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
+            if ( liCurrentRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
             {
-                // Junction path: invalidate the upcoming/hopeful roads and age the junction timer.
-                const f32 lfNewTimeInJunction = mfTimeInJunction + lfSimTimeStep;
-
+                miLastPlayerRoadIndex  = liCurrentRoadIndex;
+                lbNeedToUpdateUpcoming = true;
+                mfTimeInJunction       = 0.0f;
+            }
+            else
+            {
+                // In a junction: drop the upcoming roads, and take the signs down after a while.
                 ClearSectionWalkingData();
                 ClearUpcomingRoadStickiness();
                 ClearUpcomingRoadIds();
-                mfTimeInJunction               = lfNewTimeInJunction;
 
-                if ( lfNewTimeInJunction > KF_TIME_IN_JUNCTION_TO_KILL_UPCOMING )
+                mfTimeInJunction += lfSimTimeStep;
+                if ( mfTimeInJunction > KF_TIME_IN_JUNCTION_TO_KILL_UPCOMING )
                 {
                     SendUpcomingRoadMessage( lpOutput, lpLastAICarOutputInterface, false, lpActiveRaceCarInterface );
                 }
             }
-            else
+
+            if ( luAISectionIndex != 0x7FFF )
             {
-                miLastPlayerRoadIndex = liRoadIndex;
-                lbFoundRoad           = true;
-                mfTimeInJunction      = 0.0f;
-            }
+                CGS_ASSERT_STREAM_AT( luAISectionIndex < mpAISectionData->GetAISectionCount(),
+                    "AI section index too large. Section = " << luAISectionIndex
+                    << " count = " << mpAISectionData->GetAISectionCount() << "\n", CGS_ARTIST_FILE, 595 );
 
-            if ( luRaceCarAISection != 0x7FFF )
-            {
-                if ( luRaceCarAISection >= mpAISectionData->muNumSections )
+                lpCurrentSection = mpAISectionData->GetAISection( luAISectionIndex );
+
+                if ( lbNeedToUpdateUpcoming )
                 {
-                    char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                    CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-                    lStrStream << "AI section index too large. Section = ";
-                    lStrStream << static_cast<u32>( luRaceCarAISection );
-                    lStrStream << " count = ";
-                    lStrStream << mpAISectionData->muNumSections;
-                    lStrStream << "\n";
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert( lacMessage, __FILE__, __LINE__ );
-                    CgsDev::Assert::EndAssert();
-                }
-
-                const BrnAI::AISection* lpAISection = mpAISectionData->GetAISection( luRaceCarAISection );
-
-                if ( lbFoundRoad )
-                {
-                    mbPlayerOnInterstateExit = ( lpAISection->mx8Flags >> 7 ) != 0;
+                    mbPlayerOnInterstateExit = lpCurrentSection->IsInterstateExit();
                     FindUpcomingStreetsByRecursiveWalking( lpActiveRaceCarInterface, lpOutput,
                                                            lpLastAICarOutputInterface, lfSimTimeStep,
-                                                           luRaceCarAISection, !lbUseRoute );
-                    if ( lbUseRoute )
+                                                           luAISectionIndex, !lbCurrentGameModeHasRoute );
+                    if ( lbCurrentGameModeHasRoute )
                     {
                         FindUpcomingStreetsFromRoute( lpActiveRaceCarInterface, lpLastAICarOutputInterface,
                                                       lpOutput, lfSimTimeStep );
                     }
                 }
 
-                // Shortcut-flag GUI game action (type 287): toggle when the player's
-                // shortcut membership changes (AISection flag bit 0).
                 if ( mbPlayerIsInAShortcut )
                 {
-                    if ( ( lpAISection->mx8Flags & 1 ) == 0 )
+                    if ( !lpCurrentSection->IsShortcut() )
                     {
-                        const u8 lu8InShortcut = 0;
-                        CgsModule::VariableEventQueue<13312, 16>* lpQueue = lpOutput->GetGuiOutputQueue();
-                        lpQueue->AddEvent( reinterpret_cast<const CgsModule::Event*>( &lu8InShortcut ), 287, 1 );
+                        GameStateModuleIO::PlayerInShortcutAction lPlayerInShortcutAction;   // DWARF :611
+                        lPlayerInShortcutAction.mbIsEnteringShortcut = false;
+                        lpOutput->GetGameActionQueue()->AddGameAction( lPlayerInShortcutAction );
                         mbPlayerIsInAShortcut = false;
                     }
                 }
-                else if ( ( lpAISection->mx8Flags & 1 ) != 0 )
+                else
                 {
-                    const u8 lu8InShortcut = 1;
-                    CgsModule::VariableEventQueue<13312, 16>* lpQueue = lpOutput->GetGuiOutputQueue();
-                    lpQueue->AddEvent( reinterpret_cast<const CgsModule::Event*>( &lu8InShortcut ), 287, 1 );
-                    mbPlayerIsInAShortcut = true;
+                    if ( lpCurrentSection->IsShortcut() )
+                    {
+                        GameStateModuleIO::PlayerInShortcutAction lPlayerInShortcutAction;   // DWARF :626
+                        lPlayerInShortcutAction.mbIsEnteringShortcut = true;
+                        lpOutput->GetGameActionQueue()->AddGameAction( lPlayerInShortcutAction );
+                        mbPlayerIsInAShortcut = true;
+                    }
                 }
             }
         }
@@ -2283,259 +2226,136 @@ namespace BrnGameState
 // frozen-header named fields (never raw-offset casts).
 // ===========================================================================
 
-namespace
-{
-    // -----------------------------------------------------------------------
-    // The contiguous 368-byte upcoming-road GUI message the X360 builds on the
-    // stack and hands to VariableEventQueue<13312,16>::AddEvent(&msg, 276, 368).
-    //
-    // FLAG: the FIELD NAMES below are ours -- this GUI message has no DWARF
-    // declaration and the X360 never names it. The offsets, widths, store order
-    // and the (276, 368) post literals are byte-exact from the asm frame
-    // (payload base = 0x270+var_200 == sp+0x70; see the per-field comments for
-    // the matching `0x270+var_XX` slots).
-    //
-    // The two 16-byte vector slots are the two lvx128/stvx128 pairs at
-    // 0x82348868 / 0x82348874 -- both fed from the SAME staging copy of
-    // mFirstJunctionPosition (w lane zeroed).
-    // -----------------------------------------------------------------------
-    typedef BrnGameState::GameStateModuleIO::UpcomingRoadChangeAction UpcomingRoadMessage;
-
-    // The interstate sentinel road id both sides store for a -2 road index. The
-    // X360 materialises it inline (lis 0x6845 / ori 0x61A1 / lis 0x6800 /
-    // insrdi 32,0 at 0x82348A14 and 0x82348BB4).
-    // KU_INTERSTATE_ROAD_ID: the literal 0x684561A168000000ULL at its uses (no DWARF name)
-
-    // The road-index value the walk stores for "the player is leaving the
-    // interstate" (miOriginalInterStateRoadIndex holds the real road; see
-    // FindUpcomingStreetsFromRoute, which writes -2 into mLeft/mRightRoadIndex).
-    // Compared as a raw immediate by the X360 (cmpwi r29, -2).
-    const BrnStreetData::RoadIndex KI_INTERSTATE_EXIT_ROAD_INDEX = -2;
-}
-
 namespace BrnGameState
 {
     // -----------------------------------------------------------------------
-    // @ 0x82348798. Packs the upcoming-road GUI message -- the left/right road
-    // ids plus each side's par / friend / user score records -- and posts it on
-    // the GUI output queue. Perf-monitored end to end with
-    // miUpcomingRoadsSentMessagePM.
-    //
-    // NOTE the frozen X360 arity: lpLastAICarOutputInterface (r5) and
-    // lpActiveRaceCarInterface (r7) are carried but never read by this body.
+    // @ 0x82348798. Packs the upcoming-road game action -- the left/right road
+    // ids plus each side's par / friend / user score records -- and posts it.
+    // Perf-monitored end to end with miUpcomingRoadsSentMessagePM. The two car
+    // interfaces are carried but never read by this body. A road index of -2 is
+    // the interstate exit (FindUpcomingStreetsFromRoute writes it).
     // -----------------------------------------------------------------------
     void StreetManager::SendUpcomingRoadMessage(
             GameStateModuleIO::OutputBuffer* lpOutput,
             BrnAI::AIModuleIO::AICarOutputInterface* lpLastAICarOutputInterface,
-            bool lbForce,
+            bool lbDoRoadHighlighting,
             BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface )
     {
-        (void)lpLastAICarOutputInterface;
-        (void)lpActiveRaceCarInterface;
-
         CgsDev::PerfMonCpu::StartMonitor( miUpcomingRoadsSentMessagePM );
 
-        // The message is deliberately NOT cleared: the -1 / -2 road-index paths
-        // below leave their side's score records as whatever the stack held, and
-        // the X360 does exactly the same (no memset in the prologue).
-        UpcomingRoadMessage lMessage;
+        GameStateModuleIO::UpcomingRoadChangeAction lRoadChangeAction;   // DWARF BrnGameStateStreetManager.cpp:1786
+        lRoadChangeAction.Construct();
 
-        // The two 16-byte vector slots: mFirstJunctionPosition promoted to a
-        // 4-lane vector twice (the two staging buffers at var_210 and var_220).
-        Vector3 lJunctionPosition(mFirstJunctionPosition.X(), mFirstJunctionPosition.Y(), mFirstJunctionPosition.Z());
+        lRoadChangeAction.mJunctionPosition       = Vector3( mFirstJunctionPosition );
+        lRoadChangeAction.mSecondJunctionPosition = Vector3( mFirstJunctionPosition );
 
-        Vector3 lSecondJunctionPosition(mFirstJunctionPosition.X(), mFirstJunctionPosition.Y(), mFirstJunctionPosition.Z());
-
-        lMessage.miCurrentRoadIndex = miLastPlayerRoadIndex;
-        lMessage.miLeftRoadIndex    = mLeftRoadIndex;
-        lMessage.miRightRoadIndex   = mRightRoadIndex;
-
-        lMessage.mLeftRoadId  = 0;
-        lMessage.mRightRoadId = 0;
-        lMessage.mu8LeftRoadIsInterstate  = 0;
-        lMessage.mu8RightRoadIsInterstate = 0;
-        lMessage.mfLeftSignValue  = 0.0f;
-        lMessage.mfRightSignValue = 0.0f;
-        lMessage.miCurrentRoadHighlightState = -1;
-        lMessage.miLeftRoadHighlightState    = -1;
-
-        lMessage.mJunctionPosition       = lJunctionPosition;
-        lMessage.mSecondJunctionPosition = lSecondJunctionPosition;
+        lRoadChangeAction.miCurrentRoadIndex = miLastPlayerRoadIndex;
+        lRoadChangeAction.miLeftRoadIndex    = mLeftRoadIndex;
+        lRoadChangeAction.miRightRoadIndex   = mRightRoadIndex;
 
         // ---- left side ------------------------------------------------------
-        const BrnStreetData::RoadIndex liLeftRoadIndex = mLeftRoadIndex;
-        if ( liLeftRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
+        if ( mLeftRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
         {
-            lMessage.mLeftRoadId  = 0;
-            mbLeftRoadHighlighted = false;
-        }
-        else if ( liLeftRoadIndex == KI_INTERSTATE_EXIT_ROAD_INDEX )
-        {
-            lMessage.mu8LeftRoadIsInterstate = 1;
-            lMessage.mLeftRoadId             = 0x684561A168000000ULL;
-        }
-        else
-        {
-            const BrnStreetData::Road* lpRoad = GetStreetData()->GetRoad( liLeftRoadIndex );
-            const ::CgsID lLeftRoadId = lpRoad->GetId();
-
-            lMessage.mu8LeftRoadIsInterstate = 0;
-            lMessage.mLeftRoadId             = lLeftRoadId;
-
-            // Persisted save-game challenge slot for this road (miss -> -1, which
-            // makes the user/friend getters early out).
-            BrnStreetData::ChallengeIndex liSaveGameSlotIndex = -1;
+            if ( mLeftRoadIndex != -2 )
             {
-                BrnStreetData::ChallengeIndex liSlot = 0;
-                const ::CgsID* lpSlotRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS;
-                while ( *lpSlotRoadId != lLeftRoadId )
-                {
-                    ++lpSlotRoadId;
-                    ++liSlot;
-                    if ( lpSlotRoadId >= &KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[KI_MAX_CHALLENGES] )
-                    {
-                        liSlot = -1;
-                        break;
-                    }
-                }
-                liSaveGameSlotIndex = liSlot;
-            }
+                s32 liChallengeIndex;   // DWARF :1803
 
-            // Par scores index by the ROAD index; the user/friend tables by the
-            // save-game slot (lbByRoadIndex == false).
-            GetChallengeParScore( mLeftRoadIndex, &lMessage.mLeftParScore );
-            GetChallengeUserScore( liSaveGameSlotIndex, &lMessage.mLeftUserScore, false );
-            GetChallengeFriendHighScore( liSaveGameSlotIndex, &lMessage.mLeftFriendHighScore, false );
+                lRoadChangeAction.mLeftRoadId             = mpStreetData->GetRoad( mLeftRoadIndex )->GetId();
+                lRoadChangeAction.mu8LeftRoadIsInterstate = false;
 
-            if ( !lMessage.mLeftParScore.ContainsData( BrnStreetData::E_SCORE_TYPE_TIME ) )
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-                lStrStream << "Failed to find time road rule scores for upcoming road on left side: ";
-                lStrStream << lMessage.mLeftRoadId;
-                lStrStream << "\n";
-                CgsDev::Assert::FireAssert( lacMessage, __FILE__, __LINE__ );
-                CgsDev::Assert::EndAssert();
-            }
+                // Par scores are indexed by the road; the user and friend tables by the save-game slot.
+                liChallengeIndex = GetSaveGameChallengeIndexByRoadID( lRoadChangeAction.mLeftRoadId );
+                GetChallengeParScore( mLeftRoadIndex, &lRoadChangeAction.mLeftParScore );
+                GetChallengeUserScore( liChallengeIndex, &lRoadChangeAction.mLeftUserScore, false );
+                GetChallengeFriendHighScore( liChallengeIndex, &lRoadChangeAction.mLeftFriendHighScore, false );
 
-            if ( !lMessage.mLeftParScore.ContainsData( BrnStreetData::E_SCORE_TYPE_CRASH ) )
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-                lStrStream << "Failed to find crash road rule scores for upcoming road on left side: ";
-                lStrStream << lMessage.mLeftRoadId;
-                lStrStream << "\n";
-                CgsDev::Assert::FireAssert( lacMessage, __FILE__, __LINE__ );
-                CgsDev::Assert::EndAssert();
-            }
-        }
-
-        // ---- right side -----------------------------------------------------
-        // (the right-hand warnings ALSO read "on left side" in the retail image --
-        //  a copy-paste in the original source; kept verbatim.)
-        const BrnStreetData::RoadIndex liRightRoadIndex = mRightRoadIndex;
-        if ( liRightRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
-        {
-            lMessage.mRightRoadId  = 0;
-            mbRightRoadHighlighted = false;
-        }
-        else if ( liRightRoadIndex == KI_INTERSTATE_EXIT_ROAD_INDEX )
-        {
-            lMessage.mu8RightRoadIsInterstate = 1;
-            lMessage.mRightRoadId             = 0x684561A168000000ULL;
-        }
-        else
-        {
-            const BrnStreetData::Road* lpRoad = GetStreetData()->GetRoad( liRightRoadIndex );
-            const ::CgsID lRightRoadId = lpRoad->GetId();
-
-            lMessage.mu8RightRoadIsInterstate = 0;
-            lMessage.mRightRoadId             = lRightRoadId;
-
-            BrnStreetData::ChallengeIndex liSaveGameSlotIndex = -1;
-            {
-                BrnStreetData::ChallengeIndex liSlot = 0;
-                const ::CgsID* lpSlotRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS;
-                while ( *lpSlotRoadId != lRightRoadId )
-                {
-                    ++lpSlotRoadId;
-                    ++liSlot;
-                    if ( lpSlotRoadId >= &KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[KI_MAX_CHALLENGES] )
-                    {
-                        liSlot = -1;
-                        break;
-                    }
-                }
-                liSaveGameSlotIndex = liSlot;
-            }
-
-            GetChallengeParScore( mRightRoadIndex, &lMessage.mRightParScore );
-            GetChallengeUserScore( liSaveGameSlotIndex, &lMessage.mRightUserScore, false );
-            GetChallengeFriendHighScore( liSaveGameSlotIndex, &lMessage.mRightFriendHighScore, false );
-
-            if ( !lMessage.mRightParScore.ContainsData( BrnStreetData::E_SCORE_TYPE_TIME ) )
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-                lStrStream << "Failed to find time road rule scores for upcoming road on left side: ";
-                lStrStream << lMessage.mRightRoadId;
-                lStrStream << "\n";
-                CgsDev::Assert::FireAssert( lacMessage, __FILE__, __LINE__ );
-                CgsDev::Assert::EndAssert();
-            }
-
-            if ( !lMessage.mRightParScore.ContainsData( BrnStreetData::E_SCORE_TYPE_CRASH ) )
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-                lStrStream << "Failed to find crash road rule scores for upcoming road on left side: ";
-                lStrStream << lMessage.mRightRoadId;
-                lStrStream << "\n";
-                CgsDev::Assert::FireAssert( lacMessage, __FILE__, __LINE__ );
-                CgsDev::Assert::EndAssert();
-            }
-        }
-
-        // ---- highlight states ------------------------------------------------
-        if ( !lbForce )
-        {
-            lMessage.mfLeftSignValue             = 0.0f;
-            lMessage.miLeftRoadHighlightState    = 0;
-            lMessage.miRightRoadHighlightState   = 0;
-            lMessage.miCurrentRoadHighlightState = 0;
-        }
-        else if ( mbLeftRoadHighlighted )
-        {
-            lMessage.miRightRoadHighlightState   = 1;
-            lMessage.mRightRoadId                = 0;
-            lMessage.miLeftRoadHighlightState    = 2;
-            lMessage.miCurrentRoadHighlightState = 0;
-        }
-        else
-        {
-            lMessage.miCurrentRoadHighlightState = 0;
-            lMessage.miLeftRoadHighlightState    = 1;
-            lMessage.mLeftRoadId                 = 0;
-
-            if ( mbRightRoadHighlighted )
-            {
-                lMessage.miRightRoadHighlightState = 2;
+                CGS_ASSERT_STREAM_AT( lRoadChangeAction.mLeftParScore.ContainsData( BrnStreetData::E_SCORE_TYPE_TIME ),
+                    "Failed to find time road rule scores for upcoming road on left side: " << lRoadChangeAction.mLeftRoadId << "\n", CGS_ARTIST_FILE, 1830 );
+                CGS_ASSERT_STREAM_AT( lRoadChangeAction.mLeftParScore.ContainsData( BrnStreetData::E_SCORE_TYPE_CRASH ),
+                    "Failed to find crash road rule scores for upcoming road on left side: " << lRoadChangeAction.mLeftRoadId << "\n", CGS_ARTIST_FILE, 1831 );
             }
             else
             {
-                lMessage.mfLeftSignValue           = 0.0f;
-                lMessage.miRightRoadHighlightState = 1;
-                lMessage.mRightRoadId              = 0;
-                lMessage.mfRightSignValue          = -1.0f;
+                lRoadChangeAction.mu8LeftRoadIsInterstate = true;
+                lRoadChangeAction.mLeftRoadId             = 0x684561A168000000ULL;   // ARTIST 0x82348A14
             }
         }
+        else
+        {
+            lRoadChangeAction.mLeftRoadId = 0;
+            mbLeftRoadHighlighted         = false;
+        }
 
-        CgsModule::VariableEventQueue<13312, 16>* lpQueue = lpOutput->GetGuiOutputQueue();
-        lpQueue->AddEvent( reinterpret_cast<const CgsModule::Event*>( &lMessage ), 276, 368 );
+        // ---- right side -----------------------------------------------------
+        // (ARTIST's messages read "on left side" here too.)
+        if ( mRightRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX )
+        {
+            if ( mRightRoadIndex != -2 )
+            {
+                s32 liChallengeIndex;   // DWARF :1832
+
+                lRoadChangeAction.mRightRoadId             = mpStreetData->GetRoad( mRightRoadIndex )->GetId();
+                lRoadChangeAction.mu8RightRoadIsInterstate = false;
+
+                liChallengeIndex = GetSaveGameChallengeIndexByRoadID( lRoadChangeAction.mRightRoadId );
+                GetChallengeParScore( mRightRoadIndex, &lRoadChangeAction.mRightParScore );
+                GetChallengeUserScore( liChallengeIndex, &lRoadChangeAction.mRightUserScore, false );
+                GetChallengeFriendHighScore( liChallengeIndex, &lRoadChangeAction.mRightFriendHighScore, false );
+
+                CGS_ASSERT_STREAM_AT( lRoadChangeAction.mRightParScore.ContainsData( BrnStreetData::E_SCORE_TYPE_TIME ),
+                    "Failed to find time road rule scores for upcoming road on left side: " << lRoadChangeAction.mRightRoadId << "\n", CGS_ARTIST_FILE, 1859 );
+                CGS_ASSERT_STREAM_AT( lRoadChangeAction.mRightParScore.ContainsData( BrnStreetData::E_SCORE_TYPE_CRASH ),
+                    "Failed to find crash road rule scores for upcoming road on left side: " << lRoadChangeAction.mRightRoadId << "\n", CGS_ARTIST_FILE, 1860 );
+            }
+            else
+            {
+                lRoadChangeAction.mu8RightRoadIsInterstate = true;
+                lRoadChangeAction.mRightRoadId             = 0x684561A168000000ULL;   // ARTIST 0x82348BB4
+            }
+        }
+        else
+        {
+            lRoadChangeAction.mRightRoadId = 0;
+            mbRightRoadHighlighted         = false;
+        }
+
+        // ---- sign states ------------------------------------------------------
+        if ( lbDoRoadHighlighting )
+        {
+            if ( mbLeftRoadHighlighted )
+            {
+                lRoadChangeAction.miCurrentRoadHighlightState = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_GREEN;
+                lRoadChangeAction.miLeftRoadHighlightState    = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_FLASHING;
+                lRoadChangeAction.miRightRoadHighlightState   = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_RED;
+                lRoadChangeAction.mRightRoadId                = 0;
+            }
+            else if ( mbRightRoadHighlighted )
+            {
+                lRoadChangeAction.miCurrentRoadHighlightState = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_GREEN;
+                lRoadChangeAction.miLeftRoadHighlightState    = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_RED;
+                lRoadChangeAction.miRightRoadHighlightState   = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_FLASHING;
+                lRoadChangeAction.mLeftRoadId                 = 0;
+            }
+            else
+            {
+                lRoadChangeAction.miCurrentRoadHighlightState = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_GREEN;
+                lRoadChangeAction.miLeftRoadHighlightState    = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_RED;
+                lRoadChangeAction.miRightRoadHighlightState   = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_RED;
+                lRoadChangeAction.mLeftRoadId                 = 0;
+                lRoadChangeAction.mRightRoadId                = 0;
+                lRoadChangeAction.mfLeftSignValue             = 0.0f;
+                lRoadChangeAction.mfRightSignValue            = -1.0f;
+            }
+        }
+        else
+        {
+            lRoadChangeAction.miCurrentRoadHighlightState = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_GREEN;
+            lRoadChangeAction.miLeftRoadHighlightState    = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_GREEN;
+            lRoadChangeAction.miRightRoadHighlightState   = GameStateModuleIO::UpcomingRoadChangeAction::E_SIGN_STATE_GREEN;
+            lRoadChangeAction.mfLeftSignValue             = 0.0f;
+        }
+
+        lpOutput->GetGameActionQueue()->AddGameAction( lRoadChangeAction );
 
         CgsDev::PerfMonCpu::StopMonitor( miUpcomingRoadsSentMessagePM );
     }
@@ -2611,13 +2431,10 @@ s32 StreetManager::FindRivalsByDistrict( s32 leDistrict, ::CgsID* lpaRivalIds, s
     s32 liRivalIndex;
     const BrnProgression::ProgressionData* lpProgressionData = mpProgressionManager->GetProgressionData();
 
-    for ( liRivalIndex = 0; liRivalIndex < lpProgressionData->GetRivalCount(); ++liRivalIndex )
+    for ( liRivalIndex = 0;
+          liRivalIndex < lpProgressionData->GetRivalCount() && liRivalCount < liMaxRivalCount;
+          ++liRivalIndex )
     {
-        if ( liRivalCount >= liMaxRivalCount )
-        {
-            break;
-        }
-
         const BrnProgression::Rival* lpRival = lpProgressionData->GetRival( liRivalIndex );
 
         if ( static_cast<s32>( lpRival->GetDistrict() ) == leDistrict )
@@ -2905,52 +2722,41 @@ void StreetManager::SetupParRivals( const TriggerQueryManager* lpTriggerQueryMan
             // compared 64-bit-wide against the sign-extended 32-bit GenericRegion::mId.
             if ( lpGenericRegion->GetId() == lpRoad->GetRoadLimitId0() )
             {
-                // ⚠️ THE SWIZZLE IS THE CALL SITE'S, AND IT IS NOT (x, y).
-                // The console loads the region's three position floats into consecutive stack
-                // slots (0x8233F770/84/88 -> var_100/var_FC/var_F8), lvx128's them into v0, and
-                // then does `vperm v1, v0, v0, v7` (0x8233F7A8) BEFORE the bl to
-                // WorldMap2D::GetValue -- i.e. GetValue(Vector3)'s ground-plane swizzle, inlined
-                // here. GetValue itself reads only lanes 0 and 1 (`vspltw v10,v1,0` /
-                // `vspltw v9,v1,1` @0x82907FF8), so if the wanted lanes were already 0 and 1 the
-                // compiler would have passed v0 straight through and emitted no vperm at all.
-                // The permute therefore PROVES the sampled pair is not (x, y); a 2D world map
-                // over a Y-up world samples (x, z), which is also what the map's own rectangle
-                // says (origin (-4208, -3846), size (8270, 6101) -- Paradise City's x/z extents,
-                // not its height range).
-                // FLAG: the control vector itself (unk_82CDA450) is data the exports do not
-                // carry, so the ORDER (x, z) rather than (z, x) is inferred from that rectangle,
-                // not read out of the image. Built explicitly here rather than through
-                // CgsWorldMap2D.cpp's Vector3 overload, which flattens to (.x, .y).
-                const Vector3 lRegionPosition = lpGenericRegion->GetBoxRegion()->GetPosition();
-                const Vector2 lSamplePosition(lRegionPosition.mV.x, lRegionPosition.mV.z);
+                // Locals: DWARF BrnGameStateStreetManager.cpp:3969 .. :3972.
+                s32     liRivalCount = 0;
+                u8      luValue;
+                ::CgsID laRivalIds[BrnStreetData::E_SCORE_TYPE_COUNT];
+                s32     liScoreTypeIndex;
 
-                const u8 luDistrict = lWorldMap.GetValue( lSamplePosition );
+                luValue = lWorldMap.GetValue( lpGenericRegion->GetBoxRegion()->GetPosition() );
 
-                ::CgsID laRivalIds[2];
-                s32     liRivalsFound = 0;
-
-                if ( luDistrict != CgsWorld::KU_INVALID_WORLD_MAP_VALUE
-                  && ( liRivalsFound = FindRivalsByDistrict( luDistrict, laRivalIds, 2 ) ) != 0 )
+                if ( luValue != CgsWorld::KU_INVALID_WORLD_MAP_VALUE )
                 {
-                    for ( s32 liParRival = 0; liParRival < BrnStreetData::E_SCORE_TYPE_COUNT; ++liParRival )
-                    {
-                        // RandomInt owns the baked "liMax >= liMin" / "luMod > 0" asserts
-                        // (CgsRandom.h:320/:323 -- the console fires them once per pick, which
-                        // is why the call is inside the loop rather than hoisted).
-                        maaParRivalIds[liRoadIndex][liParRival] =
-                            laRivalIds[ lRandom.RandomInt( 0, liRivalsFound - 1 ) ];
-                    }
+                    liRivalCount = FindRivalsByDistrict( luValue, laRivalIds, BrnStreetData::E_SCORE_TYPE_COUNT );
                 }
-                else
+
+                // ARTIST 0x8233F7D4: the rival-0 fallback comes first, the random picks second.
+                if ( liRivalCount == 0 )
                 {
                     CGS_ASSERT_AT( lpProgressionData->GetRivalCount() > 0,
                                 "lpProgressionData->GetRivalCount() > 0" , CGS_ARTIST_FILE, 4012);
 
-                    for ( s32 liParRival = 0; liParRival < BrnStreetData::E_SCORE_TYPE_COUNT; ++liParRival )
+                    for ( liScoreTypeIndex = 0; liScoreTypeIndex < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreTypeIndex )
                     {
                         // GetRival(0) is re-evaluated per pick -- its "liIndex < miRivalCount"
                         // bounds assert fires once per stored id in the asm.
-                        maaParRivalIds[liRoadIndex][liParRival] = lpProgressionData->GetRival( 0 )->GetId();
+                        maaParRivalIds[liRoadIndex][liScoreTypeIndex] = lpProgressionData->GetRival( 0 )->GetId();
+                    }
+                }
+                else
+                {
+                    for ( liScoreTypeIndex = 0; liScoreTypeIndex < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreTypeIndex )
+                    {
+                        // RandomInt owns the baked "liMax >= liMin" / "luMod > 0" asserts
+                        // (CgsRandom.h:320/:323 -- the console fires them once per pick, which
+                        // is why the call is inside the loop rather than hoisted).
+                        maaParRivalIds[liRoadIndex][liScoreTypeIndex] =
+                            laRivalIds[ lRandom.RandomInt( 0, liRivalCount - 1 ) ];
                     }
                 }
             }
@@ -3404,107 +3210,93 @@ namespace BrnGameState
     // the merge produced a new high score AND the record is for the road the player
     // is currently on, re-post the road-score game action (type 280).
     // -----------------------------------------------------------------------
-    void StreetManager::UpdateFriendHighScores( const void* lpDownloadedQueue,
+    void StreetManager::UpdateFriendHighScores( const CgsModule::EventQueue<BrnNetwork::RoadRulesDownloadEvent, 40>* lpRoadRulesDownloadedQueue,
                                                 GameStateModuleIO::OutputBuffer* lpOutput )
     {
+        // DWARF BrnGameStateStreetManager.cpp:1962 .. :1969. The high-score locals feed nothing on either console
+        // (only the name's Construct and Clear are left, ARTIST 0x82348CD0..0x82348CE8).
+        CgsNetwork::PlayerName        lHighScorePlayerName;
+        BrnStreetData::ChallengeIndex lHighScoreChallengeIndex;
+        BrnStreetData::ScoreType      leHighScoreType;
+        BrnStreetData::ScoreType      leScoreType;
+        s32                           liIndex;
+        s32                           liNumNewHighScores;
+        bool                          lbHighScoreWhollyOwned;
+        bool                          lbWasRulePlayersBefore;
+
         CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 1988 );   // ARTIST 0x82348CB4
 
-        // X360 builds an empty scratch player name up front (Construct("") then a
-        // redundant macName[0] = 0). It is unreferenced past construction -- kept for
-        // fidelity with the retail body.
-        CgsNetwork::PlayerName lEmptyName;
-        lEmptyName.Construct( "" );
-        lEmptyName.macName[0] = '\0';
+        lHighScorePlayerName.Construct( "" );
+        lHighScorePlayerName.Clear();
 
-        const CgsModule::EventQueue<BrnNetwork::RoadRulesDownloadEvent, 40>* lpQueue =
-            static_cast<const CgsModule::EventQueue<BrnNetwork::RoadRulesDownloadEvent, 40>*>( lpDownloadedQueue );
-
-        for ( s32 liRecord = 0; liRecord < lpQueue->GetLength(); ++liRecord )
+        if ( lpRoadRulesDownloadedQueue->GetLength() > 0 )
         {
-            // 56-byte record copy (X360 copies the queue element to the stack before use).
-            BrnNetwork::RoadRulesDownloadEvent lDownloadRecord = lpQueue->GetEvent( liRecord );
-
-            const BrnStreetData::RoadIndex liRoadIndex = lDownloadRecord.mRoadRulesData.mChallengeIndex;
-            const BrnStreetData::Road* lpRoad = mpStreetData->GetRoad( liRoadIndex );   // carries its own bounds assert
-
-            // Inlined save-game challenge-slot scan (the qword_82029FA0 walk): a road
-            // that has no persisted challenge slot skips the merge but still runs the
-            // last-slot bookkeeping below.
-            bool lbRoadHasSaveSlot = false;
-            const ::CgsID* lpSlotRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS;
-            while ( true )
+            for ( liIndex = 0; liIndex < lpRoadRulesDownloadedQueue->GetLength(); ++liIndex )
             {
-                if ( *lpSlotRoadId == lpRoad->GetId() )
-                {
-                    lbRoadHasSaveSlot = true;
-                    break;
-                }
-                ++lpSlotRoadId;
-                if ( lpSlotRoadId >= &KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[KI_MAX_CHALLENGES] )
-                {
-                    break;
-                }
-            }
+                // DWARF :1988 / :1989 / :1990.
+                BrnStreetData::ChallengeHighScoreEntry   lNewHighScoreEntry;
+                const BrnNetwork::RoadRulesDownloadEvent lRecvDataEvent = lpRoadRulesDownloadedQueue->GetEvent( liIndex );
+                BrnStreetData::ChallengeIndex            lChallengeIndex = lRecvDataEvent.mRoadRulesData.mChallengeIndex;
 
-            if ( lbRoadHasSaveSlot )
-            {
-                BrnStreetData::ChallengeHighScoreEntry lDownloadedEntry =
-                    CreateHighScoreEntryFromDownloadData( lDownloadRecord.maPlayerNames,
-                                                          &lDownloadRecord.mRoadRulesData );
-
-                // X360 re-materializes the road count AFTER building the downloaded entry
-                // (0x82348E18-0x82348E28) and early-outs the whole merge, the (280,104)
-                // post AND the last-slot bookkeeping below for an out-of-range index
-                // (reachable via the continue-on-assert path of the GetRoad bounds check).
-                if ( liRoadIndex >= mpStreetData->GetRoadCount() )
+                // A road without a persisted challenge slot skips the merge but still runs the
+                // last-slot bookkeeping below.
+                if ( GetSaveGameChallengeIndexByRoadID( mpStreetData->GetRoad( lChallengeIndex )->GetId() ) >= 0 )
                 {
-                    continue;
-                }
+                    bool lbNewHighScore;   // DWARF :1997
 
-                const bool lbIsNewHighScore = CheckForNewHighScore( liRoadIndex, &lDownloadedEntry );
+                    lNewHighScoreEntry = CreateHighScoreEntryFromDownloadData( lRecvDataEvent.maPlayerNames,
+                                                                               &lRecvDataEvent.mRoadRulesData );
 
-                for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
-                      leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
-                      leScoreType++ )
-                {
-                    if ( lDownloadedEntry.ContainsData( leScoreType ) )
+                    // ARTIST 0x82348E28 branches to the loop's increment, past the last-slot bookkeeping.
+                    if ( lChallengeIndex >= mpStreetData->GetRoadCount() )
                     {
-                        int32_t                liScore;
-                        CgsNetwork::PlayerName lScoreName;
-                        lDownloadedEntry.GetScore( leScoreType, &liScore, &lScoreName );
-                        maNetworkChallengeData[liRoadIndex].SetScore( leScoreType, liScore, &lScoreName );
+                        continue;
                     }
-                    else
+
+                    lbNewHighScore = CheckForNewHighScore( lChallengeIndex, &lNewHighScoreEntry );
+
+                    for ( leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+                          leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
+                          leScoreType++ )
                     {
-                        maNetworkChallengeData[liRoadIndex].ClearScore( leScoreType );
+                        CgsNetwork::PlayerName lPlayerName;   // DWARF :2018
+                        s32                    liScore;       // DWARF :2019
+
+                        if ( !lNewHighScoreEntry.ContainsData( leScoreType ) )
+                        {
+                            maNetworkChallengeData[lChallengeIndex].ClearScore( leScoreType );
+                        }
+                        else
+                        {
+                            lNewHighScoreEntry.GetScore( leScoreType, &liScore, &lPlayerName );
+                            maNetworkChallengeData[lChallengeIndex].SetScore( leScoreType, liScore, &lPlayerName );
+                        }
                     }
-                }
 
-                if ( lbIsNewHighScore )
-                {
-                    CGS_ASSERT_AT( mpRoadRulesManager, "mpRoadRulesManager", CGS_ARTIST_FILE, 2055 );
-
-                    if ( mpRoadRulesManager->GetCurrentRoadID() == KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liRoadIndex] )
+                    if ( lbNewHighScore )
                     {
-                        GameStateModuleIO::RoadRulesUpdateTargetScoreAction lAction;
-                        GetChallengeUserScore( liRoadIndex, &lAction.mUserScores, false );
-                        GetChallengeFriendHighScore( liRoadIndex, &lAction.mFriendScores, false );
-                        lAction.mRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liRoadIndex];
+                        CGS_ASSERT_AT( mpRoadRulesManager, "mpRoadRulesManager", CGS_ARTIST_FILE, 2055 );
 
-                        CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 2067 );   // ARTIST 0x82348F44
-                        CGS_ASSERT_AT( lpOutput->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 2068 );
+                        if ( mpRoadRulesManager->GetCurrentRoadID() == KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[lChallengeIndex] )
+                        {
+                            GameStateModuleIO::RoadRulesUpdateTargetScoreAction lAction;   // DWARF :2041
+                            GetChallengeUserScore( lChallengeIndex, &lAction.mUserScores, false );
+                            GetChallengeFriendHighScore( lChallengeIndex, &lAction.mFriendScores, false );
+                            lAction.mRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[lChallengeIndex];
 
-                        lpOutput->GetGuiOutputQueue()->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>( &lAction ),
-                            GameStateModuleIO::E_ACTION_ROAD_RULES_UPDATE_TARGET_ROAD_SCORE, sizeof( lAction ) );
+                            CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 2067 );   // ARTIST 0x82348F44
+                            CGS_ASSERT_AT( lpOutput->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 2068 );
+
+                            lpOutput->GetGameActionQueue()->AddGameAction( lAction );
+                        }
                     }
                 }
-            }
 
-            // The last challenge slot having been reached clears the first-download flag.
-            if ( liRoadIndex == 63 )
-            {
-                mbFirstDownload = false;
+                // The last challenge slot having been reached clears the first-download flag.
+                if ( lChallengeIndex == KI_MAX_CHALLENGES - 1 )
+                {
+                    mbFirstDownload = false;
+                }
             }
         }
     }
@@ -3624,7 +3416,7 @@ void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutp
     if ( liSaveGameChallengeIndex >= 0 )
     {
         GetChallengeUserScore( lChallengeIndex, &lUserChallengeData, true );
-        lParScoreData.Copy( mpStreetData->GetChallengeParScore( lChallengeIndex ) );
+        GetChallengeParScore( lChallengeIndex, &lParScoreData );
         GetChallengeFriendHighScore( lChallengeIndex, &lHighScoreEntry, true );
         lUserPersonalBest.Construct();
         lbNewHighScore = false;
@@ -3788,7 +3580,7 @@ void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutp
             lpOutputBuffer->GetGameActionQueue()->AddGameAction( lRequestTraining );
 
             mpProgressionManager->CheckForSpecialCarUnlocks();
-            mpProgressionManager->SendGameCompletionResults( lpOutputBuffer->GetGuiOutputQueue() );
+            mpProgressionManager->SendGameCompletionResults( lpOutputBuffer->GetGameActionQueue() );
         }
     }
 }
@@ -3928,129 +3720,125 @@ namespace BrnGameState
 // ---------------------------------------------------------------------------
 void StreetManager::ProcessScoreRequestEvent(
         GameStateModuleIO::OutputBuffer* lpOutput,
-        const GameStateModuleIO::RoadRulesScoreRequestEvent* lpScoreRequestEvent )
+        const GameStateModuleIO::RoadRulesScoreRequestEvent* lpRequestEvent )
 {
-    if ( meActiveRoadRuleType == BrnStreetData::E_SCORE_TYPE_COUNT )
+    if ( meActiveRoadRuleType != BrnStreetData::E_SCORE_TYPE_COUNT )
     {
-        return;
-    }
+        // DWARF BrnGameStateStreetManager.cpp:3096 .. :3101.
+        BrnStreetData::ChallengeHighScoreEntry       lHighScoreEntry;
+        BrnStreetData::ChallengePlayerScoreEntry     lPlayerScoreEntry;
+        BrnStreetData::ChallengeParScoresEntry       lParScoresEntry;
+        GameStateModuleIO::RoadRulesRoadScoreAction  lRoadRulesScoreAction;
+        ::CgsID                                      lRivalId;
+        s32                                          liParScore;
 
-    CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 3128 );
-    CGS_ASSERT_AT( lpScoreRequestEvent, "lpRequestEvent", CGS_ARTIST_FILE, 3129 );
+        CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 3128 );
+        CGS_ASSERT_AT( lpRequestEvent, "lpRequestEvent", CGS_ARTIST_FILE, 3129 );
 
-    GameStateModuleIO::RoadRulesRoadScoreAction lResponse;
-    lResponse.mPlayerName.Construct( "" );
+        lRoadRulesScoreAction.mPlayerName.Construct( "" );
+        lRoadRulesScoreAction.mChallengeIndex        = lpRequestEvent->mRoadChallengeIndex;
+        lRoadRulesScoreAction.mbAIRulesRoadOffline   = false;
+        lRoadRulesScoreAction.mbAIRulesRoadOnline    = false;
+        lRoadRulesScoreAction.mbLocalPlayerRulesRoad = false;
+        lRoadRulesScoreAction.mRoadID                = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[lpRequestEvent->mRoadChallengeIndex];
 
-    const BrnStreetData::ChallengeIndex liChallengeIndex = lpScoreRequestEvent->mRoadChallengeIndex;
-
-    lResponse.mChallengeIndex        = liChallengeIndex;
-    lResponse.mbAIRulesRoadOffline   = false;
-    lResponse.mbAIRulesRoadOnline    = false;
-    lResponse.mbLocalPlayerRulesRoad = false;
-    lResponse.mRoadID               = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[liChallengeIndex];
-
-    if ( meActiveRoadRuleType == BrnStreetData::E_SCORE_TYPE_TIME )
-    {
-        lResponse.meActiveRoadRule = E_ACTIVE_ROAD_RULE_OFFLINE_TIME;
-    }
-    else if ( meActiveRoadRuleType == BrnStreetData::E_SCORE_TYPE_CRASH )
-    {
-        lResponse.meActiveRoadRule = E_ACTIVE_ROAD_RULE_OFFLINE_CRASH;
-    }
-    else
-    {
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStrStream << "Unhandled road rule type ";
-        lStrStream << static_cast<s32>( meActiveRoadRuleType );
-        lStrStream << " in StreetManager::ProcessScoreRequestEvent\n";
-        // 0x8234A34C-58: r4 = the recovered path literal, r5 = 0xC54 (line 3156). Passed
-        // verbatim (CgsID.cpp:80 precedent) so the recovered X360 site is not discarded.
-        CgsDev::Assert::FireAssert(
-            lacMessage,
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-            3156) );
-        CgsDev::Assert::EndAssert();
-    }
-
-    BrnStreetData::ChallengeHighScoreEntry lHighScoreEntry;
-    GetHighScoreEntry( liChallengeIndex, &lHighScoreEntry, false );
-
-    BrnStreetData::ChallengePlayerScoreEntry lUserScoreEntry;
-    GetChallengeUserScore( liChallengeIndex, &lUserScoreEntry, false );
-
-    BrnStreetData::ChallengeParScoresEntry lParScoresEntry;
-    lParScoresEntry.Copy( mpStreetData->GetChallengeParScore( liChallengeIndex ) );
-
-    s32     liParScore   = 0;
-    ::CgsID lParRivalId  = 0;
-    lParScoresEntry.GetScore( meActiveRoadRuleType, &liParScore, &lParRivalId );
-
-    // ---- user score ------------------------------------------------------
-    bool lbUserScoreBeatsPar = false;
-    s32  liUserScore         = 0;
-    if ( lUserScoreEntry.ContainsData( meActiveRoadRuleType ) )
-    {
-        liUserScore = lUserScoreEntry.GetScore( meActiveRoadRuleType );
-        lbUserScoreBeatsPar =
-            ( lUserScoreEntry.CompareScores( meActiveRoadRuleType, liUserScore, liParScore ) < 0 );
-    }
-
-    if ( lbUserScoreBeatsPar )
-    {
-        lResponse.miOfflineScore = liUserScore;
-    }
-    else
-    {
-        char lacRivalName[13];
-        CgsCore::SPrintf( lacRivalName, 12, "%llu", GetParRivalId( liChallengeIndex, meActiveRoadRuleType ) );
-        lacRivalName[12] = 0;
-        lResponse.mPlayerName.Construct( lacRivalName );
-
-        lResponse.miOfflineScore       = liParScore;
-        lResponse.mbAIRulesRoadOffline = true;
-    }
-
-    // ---- high score ------------------------------------------------------
-    CgsNetwork::PlayerName lHighScoreHolderName;
-    s32  liHighScore          = 0;
-    bool lbHighScoreBeatsPar  = false;
-    if ( lHighScoreEntry.ContainsData( meActiveRoadRuleType ) )
-    {
-        lHighScoreEntry.GetScore( meActiveRoadRuleType, &liHighScore, &lHighScoreHolderName );
-        lbHighScoreBeatsPar =
-            ( lHighScoreEntry.CompareScores( meActiveRoadRuleType, liHighScore, liParScore ) < 0 );
-    }
-
-    if ( lbHighScoreBeatsPar )
-    {
-        if ( strnicmp( lHighScoreHolderName.macName, KAC_LOCAL_PLAYER_NAME_TEXT, 16 ) != 0 )
+        switch ( meActiveRoadRuleType )
         {
-            lResponse.mPlayerName.Construct( lHighScoreHolderName.macName );
+            case BrnStreetData::E_SCORE_TYPE_TIME:
+                lRoadRulesScoreAction.meActiveRoadRule = E_ACTIVE_ROAD_RULE_OFFLINE_TIME;
+                break;
+
+            case BrnStreetData::E_SCORE_TYPE_CRASH:
+                lRoadRulesScoreAction.meActiveRoadRule = E_ACTIVE_ROAD_RULE_OFFLINE_CRASH;
+                break;
+
+            default:
+                CGS_FAIL_STREAM_AT( "Unhandled road rule type " << static_cast<s32>( meActiveRoadRuleType )
+                                    << " in StreetManager::ProcessScoreRequestEvent\n", CGS_ARTIST_FILE, 3156 );
+                break;
+        }
+
+        GetHighScoreEntry( lpRequestEvent->mRoadChallengeIndex, &lHighScoreEntry, false );
+        GetChallengeUserScore( lpRequestEvent->mRoadChallengeIndex, &lPlayerScoreEntry, false );
+        GetChallengeParScore( lpRequestEvent->mRoadChallengeIndex, &lParScoresEntry );
+        lParScoresEntry.GetScore( meActiveRoadRuleType, &liParScore, &lRivalId );
+
+        // ---- the player's own score against par ------------------------------
+        if ( lPlayerScoreEntry.ContainsData( meActiveRoadRuleType ) )
+        {
+            s32 liScore = lPlayerScoreEntry.GetScore( meActiveRoadRuleType );   // DWARF :3149
+
+            if ( lPlayerScoreEntry.CompareScores( meActiveRoadRuleType, liScore, liParScore ) < 0 )
+            {
+                lRoadRulesScoreAction.miOfflineScore = liScore;
+            }
+            else
+            {
+                char lacRulerName[13];   // DWARF :3162
+                CgsCore::SPrintf( lacRulerName, sizeof( lacRulerName ) - 1, "%llu",
+                                  GetParRivalId( lpRequestEvent->mRoadChallengeIndex, meActiveRoadRuleType ) );
+                lacRulerName[12] = 0;
+                lRoadRulesScoreAction.mPlayerName.Construct( lacRulerName );
+                lRoadRulesScoreAction.mbAIRulesRoadOffline = true;
+                lRoadRulesScoreAction.miOfflineScore       = liParScore;
+            }
         }
         else
         {
-            lResponse.mbLocalPlayerRulesRoad = true;
+            char lacRulerName[13];   // DWARF :3177
+            CgsCore::SPrintf( lacRulerName, sizeof( lacRulerName ) - 1, "%llu",
+                              GetParRivalId( lpRequestEvent->mRoadChallengeIndex, meActiveRoadRuleType ) );
+            lacRulerName[12] = 0;
+            lRoadRulesScoreAction.mPlayerName.Construct( lacRulerName );
+            lRoadRulesScoreAction.mbAIRulesRoadOffline = true;
+            lRoadRulesScoreAction.miOfflineScore       = liParScore;
         }
-        lResponse.miOnlineScore = liHighScore;
+
+        // ---- the high score against par ----------------------------------------
+        if ( lHighScoreEntry.ContainsData( meActiveRoadRuleType ) )
+        {
+            CgsNetwork::PlayerName lPlayerName;   // DWARF :3193
+            s32                    liScore;       // DWARF :3194
+
+            lHighScoreEntry.GetScore( meActiveRoadRuleType, &liScore, &lPlayerName );
+
+            if ( lHighScoreEntry.CompareScores( meActiveRoadRuleType, liScore, liParScore ) < 0 )
+            {
+                if ( strnicmp( lPlayerName.GetPlayerName(), KAC_LOCAL_PLAYER_NAME_TEXT, 16 ) == 0 )
+                {
+                    lRoadRulesScoreAction.mbLocalPlayerRulesRoad = true;
+                }
+                else
+                {
+                    lRoadRulesScoreAction.mPlayerName.Construct( lPlayerName.GetPlayerName() );
+                }
+                lRoadRulesScoreAction.miOnlineScore = liScore;
+            }
+            else
+            {
+                char lacRulerName[13];   // DWARF :3219
+                CgsCore::SPrintf( lacRulerName, sizeof( lacRulerName ) - 1, "%llu",
+                                  GetParRivalId( lpRequestEvent->mRoadChallengeIndex, meActiveRoadRuleType ) );
+                lacRulerName[12] = 0;
+                lRoadRulesScoreAction.mPlayerName.Construct( lacRulerName );
+                lRoadRulesScoreAction.mbAIRulesRoadOnline = true;
+                lRoadRulesScoreAction.miOnlineScore       = liParScore;
+            }
+        }
+        else
+        {
+            char lacRulerName[13];   // DWARF :3234
+            CgsCore::SPrintf( lacRulerName, sizeof( lacRulerName ) - 1, "%llu",
+                              GetParRivalId( lpRequestEvent->mRoadChallengeIndex, meActiveRoadRuleType ) );
+            lacRulerName[12] = 0;
+            lRoadRulesScoreAction.mPlayerName.Construct( lacRulerName );
+            lRoadRulesScoreAction.mbAIRulesRoadOnline = true;
+            lRoadRulesScoreAction.miOnlineScore       = liParScore;
+        }
+
+        CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 3272 );
+        lpOutput->GetGameActionQueue()->AddGameAction( lRoadRulesScoreAction );
     }
-    else
-    {
-        char lacRivalName[13];
-        CgsCore::SPrintf( lacRivalName, 12, "%llu", GetParRivalId( liChallengeIndex, meActiveRoadRuleType ) );
-        lacRivalName[12] = 0;
-        lResponse.mPlayerName.Construct( lacRivalName );
-
-        lResponse.miOnlineScore       = liParScore;
-        lResponse.mbAIRulesRoadOnline = true;
-    }
-
-    CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 3272 );
-
-    CgsModule::VariableEventQueue<13312, 16>* lpQueue = lpOutput->GetGuiOutputQueue();
-    lpQueue->AddEvent( reinterpret_cast<const CgsModule::Event*>( &lResponse ),
-                       GameStateModuleIO::E_ACTION_ROAD_RULES_ROAD_SCORE, sizeof( lResponse ) );
 }
 
 } // namespace BrnGameState
@@ -4168,114 +3956,93 @@ namespace BrnGameState
     // credited to the "PUSMC01" car and marked clean (it is already on the
     // server, so it must not be re-uploaded).
     // -----------------------------------------------------------------------
-    void StreetManager::UpdateUserScoresFromServerRecords( const void* lpLocalDownloadedQueue,
+    void StreetManager::UpdateUserScoresFromServerRecords( const CgsModule::EventQueue<BrnNetwork::RoadRulesMessageData, 40>* lpRoadRulesDownloadedQueue,
                                                            GameStateModuleIO::OutputBuffer* lpOutput )
     {
-        bool lbDroppedForeignRecords = false;
+        // DWARF BrnGameStateStreetManager.cpp:2173 / :2174 / :2175.
+        GameStateModuleIO::RoadRulesChallengeScoresAction lUserChallengeScoresAction;
+        s32  liIndex;
+        bool lbForceRoadUpload = false;
 
-        const CgsModule::EventQueue<BrnNetwork::RoadRulesMessageData, 40>* lpQueue =
-            static_cast<const CgsModule::EventQueue<BrnNetwork::RoadRulesMessageData, 40>*>( lpLocalDownloadedQueue );
-
-        if ( lpQueue->GetLength() > 0 )
+        if ( lpRoadRulesDownloadedQueue->GetLength() > 0 )
         {
             CGS_ASSERT_AT( mpProgressionManager, "mpProgressionManager", CGS_ARTIST_FILE, 2198 );
             CGS_ASSERT_AT( mpProgressionManager->GetProfile(), "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 2199 );
 
-            for ( s32 liRecord = 0; liRecord < lpQueue->GetLength(); ++liRecord )
+            for ( liIndex = 0; liIndex < lpRoadRulesDownloadedQueue->GetLength(); ++liIndex )
             {
-                // 24-byte record copy (the X360 copies the queue element to the
-                // stack before touching it); GetEvent carries its own asserts.
-                BrnNetwork::RoadRulesMessageData lRecord = lpQueue->GetEvent( liRecord );
+                // DWARF :2186 .. :2190.
+                BrnStreetData::ChallengePlayerScoreEntry lDownloadedUserChallengeData;
+                BrnStreetData::ChallengePlayerScoreEntry lUserChallengeData;
+                const BrnNetwork::RoadRulesMessageData   lDownloadedRecord = lpRoadRulesDownloadedQueue->GetEvent( liIndex );
+                BrnStreetData::ScoreType                 leScoreType;
+                ::CgsID                                  lDefaultCarID;
 
-                if ( lRecord.mu64RoadRulesID != mpProgressionManager->GetProfile()->GetRoadRulesID() )
+                if ( mpProgressionManager->GetProfile()->GetRoadRulesID() == lDownloadedRecord.mu64RoadRulesID )
                 {
-                    lbDroppedForeignRecords = true;
-                    continue;
-                }
+                    lDefaultCarID = CgsIDCompress( "PUSMC01" );
 
-                const ::CgsID lPusmc01Car = CgsIDCompress( "PUSMC01" );
-
-                const BrnStreetData::ChallengeIndex liRoadIndex = lRecord.mChallengeIndex;
-                const ::CgsID lRoadId = mpStreetData->GetRoad( liRoadIndex )->GetId();   // GetRoad owns its bounds assert
-
-                // Inlined GetSaveGameChallengeIndexByRoadID: the save-game slot
-                // scan is a pure gate here -- a road with no persisted challenge
-                // slot is skipped, the slot value itself is never used.
-                s32 liSaveGameSlotIndex = 0;
-                const ::CgsID* lpSlotRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS;
-                while ( *lpSlotRoadId != lRoadId )
-                {
-                    ++lpSlotRoadId;
-                    ++liSaveGameSlotIndex;
-                    if ( lpSlotRoadId >= &KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[KI_MAX_CHALLENGES] )
+                    // A road with no persisted challenge slot is skipped.
+                    if ( GetSaveGameChallengeIndexByRoadID( mpStreetData->GetRoad( lDownloadedRecord.mChallengeIndex )->GetId() ) >= 0 )
                     {
-                        liSaveGameSlotIndex = -1;
-                        break;
-                    }
-                }
-                if ( liSaveGameSlotIndex < 0 )
-                {
-                    continue;
-                }
+                        lDownloadedUserChallengeData = CreateUserChallengeScoreFromRoadRulesData( &lDownloadedRecord );
 
-                BrnStreetData::ChallengePlayerScoreEntry lServerEntry =
-                    CreateUserChallengeScoreFromRoadRulesData( &lRecord );
+                        lUserChallengeData.Construct();
+                        GetChallengeUserScore( lDownloadedRecord.mChallengeIndex, &lUserChallengeData, false );
 
-                BrnStreetData::ChallengePlayerScoreEntry lLocalEntry;
-                lLocalEntry.Construct();
-                GetChallengeUserScore( liRoadIndex, &lLocalEntry, false );
-
-                for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
-                      leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
-                      leScoreType++ )
-                {
-                    if ( lServerEntry.ContainsData( leScoreType ) )
-                    {
-                        const int32_t liServerScore = lServerEntry.GetScore( leScoreType );
-
-                        if ( !lLocalEntry.ContainsData( leScoreType )
-                             || lServerEntry.CompareScores( leScoreType,
-                                                            liServerScore,
-                                                            lLocalEntry.GetScore( leScoreType ) ) < 0 )
+                        for ( leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+                              leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
+                              leScoreType++ )
                         {
-                            lLocalEntry.SetScore( leScoreType, liServerScore );
-                            lLocalEntry.SetCarID( leScoreType, lPusmc01Car );
-                            lLocalEntry.SetClean( leScoreType );
+                            if ( lDownloadedUserChallengeData.ContainsData( leScoreType ) )
+                            {
+                                s32 liScore = lDownloadedUserChallengeData.GetScore( leScoreType );   // DWARF :2214
+
+                                if ( lUserChallengeData.ContainsData( leScoreType ) )
+                                {
+                                    if ( lUserChallengeData.CompareScores( leScoreType, liScore, lUserChallengeData.GetScore( leScoreType ) ) < 0 )
+                                    {
+                                        lUserChallengeData.SetScore( leScoreType, liScore );
+                                        lUserChallengeData.SetCarID( leScoreType, lDefaultCarID );
+                                        lUserChallengeData.SetClean( leScoreType );
+                                    }
+                                }
+                                else
+                                {
+                                    lUserChallengeData.SetScore( leScoreType, liScore );
+                                    lUserChallengeData.SetCarID( leScoreType, lDefaultCarID );
+                                    lUserChallengeData.SetClean( leScoreType );
+                                }
+                            }
+                            else if ( lUserChallengeData.ContainsData( leScoreType ) )
+                            {
+                                // The server has nothing for this type: store the local score again.
+                                lUserChallengeData.SetScore( leScoreType, lUserChallengeData.GetScore( leScoreType ) );
+                            }
                         }
-                    }
-                    else if ( lLocalEntry.ContainsData( leScoreType ) )
-                    {
-                        // Server has nothing for this type: re-store the local score.
-                        lLocalEntry.SetScore( leScoreType, lLocalEntry.GetScore( leScoreType ) );
+
+                        SetChallengeUserScore( lDownloadedRecord.mChallengeIndex, &lUserChallengeData, false );
                     }
                 }
-
-                SetChallengeUserScore( liRoadIndex, &lLocalEntry, false );
+                else
+                {
+                    lbForceRoadUpload = true;
+                }
             }
 
-            GameStateModuleIO::RoadRulesChallengeScoresAction lUserChallengeScoresAction;
-            lUserChallengeScoresAction.Construct( mpProgressionManager->GetProfile()->GetRoadRulesID(),
-                0, this );
+            lUserChallengeScoresAction.Construct( mpProgressionManager->GetProfile()->GetRoadRulesID(), 0, this );
+            lpOutput->GetGameActionQueue()->AddGameAction( lUserChallengeScoresAction );
 
-            GameStateModuleIO::GameActionQueue* lpQueue = lpOutput->GetGameActionQueue();
-            lpQueue->AddEvent( &lUserChallengeScoresAction,
-                GameStateModuleIO::E_ACTION_ROAD_RULES_CHALLENGE_SCORES, sizeof( lUserChallengeScoresAction ) );
-
-            if ( lbDroppedForeignRecords )
+            if ( lbForceRoadUpload )
             {
-                // FLAG: the X360 posts a stack byte it never writes (the type-234
-                // notification carries no payload); zero-initialised here so the
-                // reconstruction has no indeterminate read.
-                u8 lu8ForeignRecordsNotification = 0;
-                lpOutput->GetGameActionQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>( &lu8ForeignRecordsNotification ), 234, 1 );
+                lpOutput->GetGameActionQueue()->AddGameAction( GameStateModuleIO::OverwriteServerRoadRulesRecordAction() );
             }
 
             UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_TIME );
             UpdateTrophyUnlockOnRoadRuleWin( BrnStreetData::E_SCORE_TYPE_CRASH );
 
             mpProgressionManager->CheckForSpecialCarUnlocks();
-            mpProgressionManager->SendGameCompletionResults( lpOutput->GetGuiOutputQueue() );
+            mpProgressionManager->SendGameCompletionResults( lpOutput->GetGameActionQueue() );
         }
     }
 }

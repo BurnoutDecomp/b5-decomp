@@ -40,6 +40,14 @@ namespace fpu
         return Vector3Template<T>(a.X() + b.X(), a.Y() + b.Y(), a.Z() + b.Z());
     }
 
+    // DWARF rw::math::fpu::operator-<float>(const Vector3Template<float> &, const Vector3Template<float> &): the lane differences
+    // (ARTIST SoundWorldScene::QuerySoundMap 0x826D1A2C..0x826D1A38).
+    template <class T>
+    inline Vector3Template<T> operator-(const Vector3Template<T>& a, const Vector3Template<T>& b)
+    {
+        return Vector3Template<T>(a.X() - b.X(), a.Y() - b.Y(), a.Z() - b.Z());
+    }
+
     // vector3_operation.h:155 -- x*x + y*y + z*z.
     template <class T>
     inline T MagnitudeSquared(const Vector3Template<T>& vec)
@@ -52,6 +60,34 @@ namespace fpu
     inline T Magnitude(const Vector3Template<T>& vec)
     {
         return Sqrt(vec.X() * vec.X() + vec.Y() * vec.Y() + vec.Z() * vec.Z());
+    }
+
+    // vector3_operation.h:192 -- one over the length.
+    template <class T>
+    inline T MagnitudeRecip(const Vector3Template<T>& vec)
+    {
+        return static_cast<T>(1) / Sqrt(vec.X() * vec.X() + vec.Y() * vec.Y() + vec.Z() * vec.Z());
+    }
+
+    // vector3_operation.h:206 -- the cross product (ARTIST CgsGraphics::Camera::LookAt 0x827F95A8..0x827F95BC).
+    template <class T>
+    inline Vector3Template<T> Cross(const Vector3Template<T>& a, const Vector3Template<T>& b)
+    {
+        return Vector3Template<T>(a.Y() * b.Z() - a.Z() * b.Y(), a.Z() * b.X() - a.X() * b.Z(), a.X() * b.Y() - a.Y() * b.X());
+    }
+
+    // vector3_operation.h:276 -- each lane scaled.
+    template <class T>
+    inline Vector3Template<T> Mult(const Vector3Template<T>& vec, T scale)
+    {
+        return Vector3Template<T>(vec.X() * scale, vec.Y() * scale, vec.Z() * scale);
+    }
+
+    // vector3_operation.h:323 -- Mult by MagnitudeRecip (ARTIST 0x827F9580..0x827F95A4).
+    template <class T>
+    inline Vector3Template<T> Normalize(const Vector3Template<T>& vec)
+    {
+        return Mult(vec, MagnitudeRecip(vec));
     }
 
     // vector3_operation.h:198 -- the dot product x*x' + y*y' + z*z'.

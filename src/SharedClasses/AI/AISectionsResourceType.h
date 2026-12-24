@@ -131,6 +131,12 @@ struct AISection
     // KX_SECTION_FLAG_JUNCTION = 16 (:69). ResetOnTrackManager::ScanForwardsAndAlongJunction
     // tests it inline at 0x82785488..0x82785494 (`lbz 0x17 ; rlwinm r11,r11,0,27,27`).
     bool IsJunction() const   { return (mx8Flags & 0x10) != 0; }   // :290
+    // DWARF AISectionsData.h:392 (flag 32, h:72) / :395 (flag 128, h:78) / :371, header-inline: StreetManager::WalkAISection
+    // tests bits 0x01, 0x40, 0x04 and 0x20 in place, UpdateUpcomingStreets bit 0x80 (0x82350D10..0x82350D20).
+    u8 GetPortalCount() const { return mu8NumPortals; }   // DWARF h:358, header-inline (WalkAISection 0x8233F01C)
+    bool IsTerminator() const { return (mx8Flags & 0x20) != 0; }
+    bool IsInterstateExit() const { return (mx8Flags & 0x80) != 0; }
+    bool IsUnsuitableForRoadSigns() const { return IsShortcut() || IsAIShortcut() || IsInAir() || IsTerminator(); }
 };
 
 // KU_AI_SECTIONS_DATA_VERSION (DWARF AISectionsData.h). NOTE the console's

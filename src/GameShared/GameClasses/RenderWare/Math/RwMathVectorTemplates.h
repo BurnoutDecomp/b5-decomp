@@ -76,6 +76,9 @@ public:
     // DecFIGS vector3.h:38/45; preserve the genuine scalar copy operation.
     Vector3Template(const Vector3Template& lrOther)
         : mX(lrOther.mX), mY(lrOther.mY), mZ(lrOther.mZ) {}
+    // DecFIGS vector3.h:52, the SIMD vector's lanes widened (ARTIST Camera::LookAt 0x827F9544..0x827F957C: three lfs per vector).
+    explicit Vector3Template(const rw::math::vpu::Vector3& lrVector)
+        : mX(lrVector.GetX().GetFloat()), mY(lrVector.GetY().GetFloat()), mZ(lrVector.GetZ().GetFloat()) {}
     Vector3Template(Type lX, Type lY, Type lZ) : mX(lX), mY(lY), mZ(lZ) {}
 
     // DecFIGS fpu/vector3.h:69 declares the copy assignment (the dump prints the <double> instance of the same

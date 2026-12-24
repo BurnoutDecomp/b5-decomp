@@ -49,7 +49,7 @@
 
 // ---- pointer-only / declaration-only dependencies -------------------------
 namespace BrnProgression { class ProgressionManager; }
-namespace BrnNetwork { class RoadRulesMessageData; }
+namespace BrnNetwork { class RoadRulesMessageData; class RoadRulesDownloadEvent; }
 namespace BrnAI
 {
     struct AISectionsData;   // SharedClasses/AI/AISectionsResourceType.h (full def for the ResourcePtr<T> template param; fwd ok -- only named, never sized here)
@@ -59,6 +59,7 @@ namespace BrnAI
 namespace CgsModule
 {
     template <s32, s32> class EventReceiverQueue;   // <3072,16> used by pointer only
+    template <typename T, s32 N> class EventQueue;  // the two road-rules download queues, by pointer only
 }
 namespace BrnWorld
 {
@@ -523,13 +524,15 @@ namespace BrnGameState
 
         // @ 0x8233EAE8. Recursive breadth-limited portal walk collecting left/right/
         // forward road candidates (SectionWalkData + CompareSectionWalkData qsort).
-        void WalkAISection( const rw::math::fpu::Vector3Template<f32>& lrEntryPos,
-                            const rw::math::fpu::Vector3Template<f32>& lrEntryDir,
-                            const BrnAI::AISection* lpSection, u16 luSectionIndex,
-                            const rw::math::fpu::Vector3Template<f32>& lrPortalPos,
-                            const rw::math::fpu::Vector3Template<f32>& lrExitRight,
+        // ARTIST reads the direction persistence count at +0x294 (against 5, 0x8233F050) and the depth count at +0x29C
+        // (against 11, 0x8233ED5C), as DWARF orders them.
+        void WalkAISection( const rw::math::fpu::Vector3Template<f32>& lOriginalEntryDir,
+                            const rw::math::fpu::Vector3Template<f32>& lPlayerPos,
+                            const BrnAI::AISection* lpSection, u16 luAISectionIndex,
+                            const rw::math::fpu::Vector3Template<f32>& lEntryPos,
+                            const rw::math::fpu::Vector3Template<f32>& lEntryAt,
                             ESectionEntryDirection leEntryDirection,
-                            s32 liDepth, s32 liDirectionPersistance, bool lbFirst );
+                            s32 liDirectionPersistenceCount, s32 liOverallDepthCount, bool lbHasLeftOriginalRoad );
 
         // @ 0x8234EF90. Route-guided variant: walk the player's route nodes ahead,
         // classify the upcoming turn (interstate special cases), set hopeful roads.
@@ -557,7 +560,7 @@ namespace BrnGameState
         // DWARF :711 (not in this wave's ledger). Param is the BrnNetworkSharedIO
         // RoadRulesDownloadedQueue (EventQueue<RoadRulesDownloadEvent,40>).
         // UpdateFriendHighScores IS in this wave -- @ 0x82348C80.
-        void UpdateFriendHighScores( const void* lpDownloadedQueue,
+        void UpdateFriendHighScores( const CgsModule::EventQueue<BrnNetwork::RoadRulesDownloadEvent, 40>* lpRoadRulesDownloadedQueue,
                                      GameStateModuleIO::OutputBuffer* lpOutput );
 
         // @ 0x823172F0. Distance from the player to the current route's turn node
@@ -567,7 +570,7 @@ namespace BrnGameState
 
         // @ 0x82348FC0. Param is the BrnNetworkSharedIO LocalRoadRulesDownloadedQueue
         // (EventQueue<RoadRulesMessageData,40>).
-        void UpdateUserScoresFromServerRecords( const void* lpLocalDownloadedQueue,
+        void UpdateUserScoresFromServerRecords( const CgsModule::EventQueue<BrnNetwork::RoadRulesMessageData, 40>* lpRoadRulesDownloadedQueue,
                                                 GameStateModuleIO::OutputBuffer* lpOutput );
 
         // Bodies: UpdateBufferedHighScores in _wC_00 (it shares the
@@ -627,7 +630,20 @@ namespace BrnGameState
 
         bool ClearAllChallengeDataForBuddy( const CgsNetwork::PlayerName* lpBuddyName );   // :823
         void PushSectionIndex( u16 luSectionIndex );                     // :827
-        bool HasSectionAlreadyBeenWalked( u16 luSectionIndex );          // :831
+        // :831, header-inline (PS3 h:1075 / :1077): ARTIST has no copy, WalkAISection scans the walked list in place
+        // (0x8233EDDC..0x8233EE14).
+        bool HasSectionAlreadyBeenWalked( u16 luSectionIndex )
+        {
+            for ( s32 liIndex = 0; liIndex < miNextFreeSectionSlot; ++liIndex )
+            {
+                if ( luSectionIndex == mauWalkedSections[liIndex] )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
         bool CanContinueWalking();                                       // :834
         s32  GetSaveGameChallengeIndexByRoadID( ::CgsID lRoadID ) const; // :839
 

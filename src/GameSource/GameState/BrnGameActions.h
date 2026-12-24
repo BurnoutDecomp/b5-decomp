@@ -676,6 +676,7 @@ enum EGameActionType
     E_ACTION_ROAD_RULES_ROAD_SCORE                       = 284,  // StreetManager::ProcessScoreRequestEvent; size 48
     E_ACTION_ROAD_RULES_NEW_RULERS                       = 285,  // StreetManager::ProcessNewRoadScore / UpdateBufferedHighScores; size 8
     E_ACTION_ROAD_RULES_MODE_SWITCH                      = 286,  // SendActiveRuleState; size 1
+    E_ACTION_PLAYER_IN_SHORTCUT                          = 287,  // StreetManager::UpdateUpcomingStreets; size 1
     // ⭐ [stuntrace wave D, D3] "you are in the wrong car for this challenge". Producer
     // GameStateModule::StartModeAtLights @0x82396CF8: when the junction's RaceEventData carries a
     // mSpecialEventCarId (+0x10) that does not match GetOriginalCarId(mCurrentCarId), it posts
@@ -1530,8 +1531,38 @@ struct RoadRulesEnterRoadAction
 };
 
 // ARTIST StreetManager::SendUpcomingRoadMessage 0x82348798, action 276.
-struct UpcomingRoadChangeAction
+struct UpcomingRoadChangeAction : public GameAction<E_ACTION_UPCOMING_ROAD_CHANGE>
 {
+    // DWARF BrnGameActions.h:4829.
+    enum ESignState
+    {
+        E_SIGN_STATE_INVALID  = -1,
+        E_SIGN_STATE_GREEN    = 0,
+        E_SIGN_STATE_RED      = 1,
+        E_SIGN_STATE_FLASHING = 2,
+        E_SIGN_STATE_COUNT    = 3,
+    };
+
+    // DWARF h:4842 (PS3 header lines 4880 .. 4895), inlined in SendUpcomingRoadMessage. ARTIST stores the straight and
+    // the left state only (0x82348850 / 0x82348854): the right one keeps what the stack held.
+    void Construct()
+    {
+        mLeftRoadId  = 0;
+        mRightRoadId = 0;
+
+        mu8LeftRoadIsInterstate  = false;
+        mu8RightRoadIsInterstate = false;
+
+        mJunctionPosition.SetZero();
+        mSecondJunctionPosition.SetZero();
+
+        mfLeftSignValue  = 0.0f;
+        mfRightSignValue = 0.0f;
+
+        miCurrentRoadHighlightState = E_SIGN_STATE_INVALID;
+        miLeftRoadHighlightState    = E_SIGN_STATE_INVALID;
+    }
+
     CgsID mLeftRoadId, mRightRoadId;
     Vector3 mJunctionPosition, mSecondJunctionPosition;
     f32 mfLeftSignValue, mfRightSignValue;
@@ -1541,9 +1572,9 @@ struct UpcomingRoadChangeAction
     BrnStreetData::ChallengeParScoresEntry mRightParScore;
     BrnStreetData::ChallengeHighScoreEntry mRightFriendHighScore;
     BrnStreetData::ChallengePlayerScoreEntry mRightUserScore;
-    s32 miCurrentRoadHighlightState, miLeftRoadHighlightState, miRightRoadHighlightState;
+    ESignState miCurrentRoadHighlightState, miLeftRoadHighlightState, miRightRoadHighlightState;
     BrnStreetData::RoadIndex miCurrentRoadIndex, miLeftRoadIndex, miRightRoadIndex;
-    u8 mu8LeftRoadIsInterstate, mu8RightRoadIsInterstate;
+    bool mu8LeftRoadIsInterstate, mu8RightRoadIsInterstate;
 };
 CGS_STATIC_ASSERT((sizeof(RoadRulesEnterRoadAction) == 168), "ARTIST road-enter action");
 CGS_STATIC_ASSERT((sizeof(UpcomingRoadChangeAction) == 368), "ARTIST upcoming-road action");
@@ -1670,6 +1701,13 @@ struct RoadRulesNewHighScoreAction : public GameAction<E_ACTION_ROAD_RULES_NEW_H
 CGS_STATIC_ASSERT((sizeof(RoadRulesNewHighScoreAction) == 48), "action 281 wire size (posted size 0x30)");
 CGS_STATIC_ASSERT((offsetof(RoadRulesNewHighScoreAction, mPlayerName) == 0x14), "action 281 +0x14");
 CGS_STATIC_ASSERT((offsetof(RoadRulesNewHighScoreAction, mbOnlineLossButOfflineWin) == 0x28), "action 281 +0x28");
+
+// Action 287, 1 byte (DWARF h:5141). UpdateUpcomingStreets: `stb` of the entered / left flag (0x82350D84 / 0x82350DB8).
+struct PlayerInShortcutAction : public GameAction<E_ACTION_PLAYER_IN_SHORTCUT>
+{
+    bool mbIsEnteringShortcut;
+};
+CGS_STATIC_ASSERT((sizeof(PlayerInShortcutAction) == 1), "action 287 wire size (posted size 1)");
 
 // Action 284, 48 bytes: one road's ticker line. The offline score is the local player's best
 // (or par when par still stands), the online score the road's best (or par); the two AI bytes
@@ -4477,6 +4515,9 @@ private:
     u32            muTimeStampOfLastRoadRulesDownload;         // +0x08
     StreetManager* mpStreetManager;                            // +0x0C (console 4 bytes)
 };
+
+// 234 -- the server holds another profile's record: overwrite it. DWARF h:4303 (ARTIST 0x823493A4 posts size 1).
+typedef GameAction<E_ACTION_ROAD_RULES_OVERWRITE_SERVER_RECORD> OverwriteServerRoadRulesRecordAction;
 
 // 233 -- a new road-rules personal best.
 struct RoadRulesPersonalBestAction : public GameAction<E_ACTION_ROAD_RULES_PERSONAL_BEST>

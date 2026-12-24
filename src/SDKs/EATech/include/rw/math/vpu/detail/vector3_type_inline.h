@@ -193,12 +193,12 @@ inline Vector3::Vector3(VecFloatRef<XSRC_INDEX> x,
 }
 
 template<class T>
-inline Vector3::Vector3(const fpu::Vector3Template<T>& v)
+inline Vector3::Vector3(const rw::math::fpu::Vector3Template<T>& v)
 {
-    // VectorIntrinsicUnion u; u.scalarFloat[0..2] = (float)v.x,y,z; mV = u.vector;
-    mV.mafLane[0] = static_cast<float>(v.x);
-    mV.mafLane[1] = static_cast<float>(v.y);
-    mV.mafLane[2] = static_cast<float>(v.z);
+    // DWARF vector3_type_inline.h:219: the float3 constructor's three-lane fill, each lane read as it is stored
+    // (ARTIST StreetManager::SendUpcomingRoadMessage 0x823487C8..0x823487F4).
+    const VectorIntrinsic lValue = { static_cast<float>(v.X()), static_cast<float>(v.Y()), static_cast<float>(v.Z()) };
+    mV = lValue;
 }
 
 inline Vector3::Vector3()

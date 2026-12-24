@@ -11,10 +11,10 @@ namespace rw
 {
 namespace math
 {
+namespace fpu { template<class T> class Vector3Template; }
+
 namespace vpu
 {
-    namespace fpu { template<class T> class Vector3Template; }
-
     class __declspec(passinreg) Vector3
     {
     public:
@@ -29,7 +29,7 @@ namespace vpu
         template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX, VectorAxis ZSRC_INDEX>
         Vector3(VecFloatRef<XSRC_INDEX> x, VecFloatRef<YSRC_INDEX> y, VecFloatRef<ZSRC_INDEX> z);
         template<class T>
-        Vector3(const fpu::Vector3Template<T>& v);
+        Vector3(const rw::math::fpu::Vector3Template<T>& v);
         explicit Vector3(const float xyz[3]);
         Vector3(VectorIntrinsicInParam v);
 

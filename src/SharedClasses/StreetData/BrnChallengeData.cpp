@@ -7,7 +7,7 @@
 //   BrnStreetData::ChallengeData::Construct             @ 0x8267D7C0
 //   BrnStreetData::ChallengeData::Copy                  @ 0x82676610
 //   BrnStreetData::ChallengeParScoresEntry::Copy        @ 0x82676700
-//   BrnStreetData::ChallengeParScoresEntry::GetScore    @ 0x8231C7E0
+
 //   BrnStreetData::ChallengePlayerScoreEntry::Construct @ 0x8267D7E8
 //   BrnStreetData::ChallengePlayerScoreEntry::Copy      @ 0x82676668
 //   BrnStreetData::ChallengeData::GetScore              @ 0x8231B760
@@ -18,8 +18,7 @@
 // SharedClasses/StreetData/BrnChallengeData.h (no more file-local fork). The derived
 // ChallengePlayerScoreEntry / ChallengeParScoresEntry are local to this TU.
 
-// Assertion file loaded by ARTIST 0x8231C7E0, lines 204 and 205.
-#define CGS_ARTIST_CHALLENGE_HIGH_SCORE_ENTRY_H "..\\..\\..\\GameSource\\GameState/StreetData/BrnChallengeHighScoreEntry.h"
+
 static const char KAC_ARTIST_ASSERT_SOURCE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/StreetData/BrnChallengeData.cpp";
 
@@ -122,27 +121,7 @@ namespace BrnStreetData
         mRivals[1] = lpSource->mRivals[1];
     }
 
-    // X360 BrnStreetData::ChallengeParScoresEntry::GetScore @ 0x8231C7E0.
-    // Returns the base score for leScoreType plus the rival id stored in mRivals.
-    // The X360 build baked the assert file/line as
-    // ..\GameSource\GameState\StreetData\BrnChallengeHighScoreEntry.h:204/205 (this
-    // accessor was emitted from that header alongside ChallengeHighScoreEntry); the
-    // baked path/line are discarded per project convention. `*a4 = *(8*(a2+3)+a1)`
-    // resolves to mRivals[leScoreType] (this + 24 + 8*idx). The PPC r3 `return result`
-    // is an ABI artifact of the inlined base call and is dropped (source return is void).
-    void ChallengeParScoresEntry::GetScore( ScoreType leScoreType,
-                                            int32_t*  lpiScore,
-                                            ::CgsID*  lpRivalId ) const
-    {
-        CGS_ASSERT_AT( lpiScore,
-            "lpiScore != NULL", CGS_ARTIST_CHALLENGE_HIGH_SCORE_ENTRY_H, 204 /* ARTIST 0x8231C814 */);
-        CGS_ASSERT_AT( lpRivalId,
-            "lpRivalId != NULL", CGS_ARTIST_CHALLENGE_HIGH_SCORE_ENTRY_H, 205 /* ARTIST 0x8231C838 */);
-
-        *lpiScore  = ChallengeData::GetScore( leScoreType );
-        *lpRivalId = mRivals[ leScoreType ];
-    }
-
+    // ChallengeParScoresEntry::GetScore (0x8231C7E0) is an inline of BrnChallengeHighScoreEntry.h.
 
     // ========================================================================
     // ACCESSOR CLOSURE (2026-08-26). The two ChallengeData score accessors the whole
