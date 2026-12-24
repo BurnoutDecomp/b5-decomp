@@ -236,6 +236,8 @@ namespace BrnNetwork
         // ---- session / game-mode helpers ------------------------------------------------
         void  CreateGame(const BrnGui::GuiEventNetworkCreateGame* lpGameParamsEvent, bool lbCreatedFromMenus);
         void  ModifyGame(const BrnGui::GuiEventNetworkGameParams* lpGameParamsEvent);
+        void  StartEndOfRound();
+        void  StartEndOfGame(bool lbAborted, bool lbLeaveGame);
         void  PostRoundProcessingFinished();
         void  PostGameProcessingFinished();
         void  OutputPlayerTexture();

@@ -230,10 +230,12 @@ namespace BrnNetwork
     }
 
     // BrnNetwork::MarkedManManager::MarkingFinished  @ BrnNetworkMarkedManManager.cpp:306
-    // No out-of-line console copy: the state manager's GUI-event handler inlines it as an
-    // increment of the +0x2C0 counter.
+    // No out-of-line console copy: the state manager's GUI-event handler inlines it (ARTIST
+    // 0x825798C0..0x825798DC): the final decision goes to everyone (PS3 line 308), then the
+    // +0x2C0 counter steps (line 311).
     void MarkedManManager::MarkingFinished()
     {
+        SendMarkedManDataToAll(true);
         ++miNumberOfPlayersFinishedMarking;
     }
 

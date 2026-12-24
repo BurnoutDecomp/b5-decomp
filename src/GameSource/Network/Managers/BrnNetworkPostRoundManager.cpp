@@ -107,37 +107,41 @@ namespace BrnNetwork
 
         // E_PROCESS_END_GAME_HOST    : send results, end game, resume, wait unstart,
         //                              change game params, change player params.
-        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[0] = E_ACTION_SEND_RESULTS;
-        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[1] = E_ACTION_END_GAME;
-        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[2] = E_ACTION_RESUME;
-        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[3] = E_ACTION_WAIT_UNSTART_GAME;
-        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[4] = E_ACTION_CHANGE_GAME_PARMS;
-        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[5] = E_ACTION_CHANGE_PLAYER_PARMS;
+        liActionIndex = 0;
+        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[liActionIndex++] = E_ACTION_SEND_RESULTS;
+        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[liActionIndex++] = E_ACTION_END_GAME;
+        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[liActionIndex++] = E_ACTION_RESUME;
+        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[liActionIndex++] = E_ACTION_WAIT_UNSTART_GAME;
+        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[liActionIndex++] = E_ACTION_CHANGE_GAME_PARMS;
+        maProcessActions[E_PROCESS_END_GAME_HOST].maeAction[liActionIndex++] = E_ACTION_CHANGE_PLAYER_PARMS;
 
         // E_PROCESS_END_GAME_CLIENT  : send results, end game, resume, wait unstart,
         //                              change player params.
-        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[0] = E_ACTION_SEND_RESULTS;
-        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[1] = E_ACTION_END_GAME;
-        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[2] = E_ACTION_RESUME;
-        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[3] = E_ACTION_WAIT_UNSTART_GAME;
-        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[4] = E_ACTION_CHANGE_PLAYER_PARMS;
+        liActionIndex = 0;
+        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[liActionIndex++] = E_ACTION_SEND_RESULTS;
+        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[liActionIndex++] = E_ACTION_END_GAME;
+        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[liActionIndex++] = E_ACTION_RESUME;
+        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[liActionIndex++] = E_ACTION_WAIT_UNSTART_GAME;
+        maProcessActions[E_PROCESS_END_GAME_CLIENT].maeAction[liActionIndex++] = E_ACTION_CHANGE_PLAYER_PARMS;
 
         // E_PROCESS_END_GAME_LEAVE_HOST : send results, end game, resume, wait unstart,
         //                                 change game params, leave game.
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[0] = E_ACTION_SEND_RESULTS;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[1] = E_ACTION_END_GAME;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[2] = E_ACTION_RESUME;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[3] = E_ACTION_WAIT_UNSTART_GAME;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[4] = E_ACTION_CHANGE_GAME_PARMS;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[5] = E_ACTION_LEAVE_GAME;
+        liActionIndex = 0;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[liActionIndex++] = E_ACTION_SEND_RESULTS;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[liActionIndex++] = E_ACTION_END_GAME;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[liActionIndex++] = E_ACTION_RESUME;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[liActionIndex++] = E_ACTION_WAIT_UNSTART_GAME;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[liActionIndex++] = E_ACTION_CHANGE_GAME_PARMS;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_HOST].maeAction[liActionIndex++] = E_ACTION_LEAVE_GAME;
 
         // E_PROCESS_END_GAME_LEAVE_CLIENT : send results, end game, resume, wait unstart,
         //                                   leave game.
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[0] = E_ACTION_SEND_RESULTS;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[1] = E_ACTION_END_GAME;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[2] = E_ACTION_RESUME;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[3] = E_ACTION_WAIT_UNSTART_GAME;
-        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[4] = E_ACTION_LEAVE_GAME;
+        liActionIndex = 0;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[liActionIndex++] = E_ACTION_SEND_RESULTS;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[liActionIndex++] = E_ACTION_END_GAME;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[liActionIndex++] = E_ACTION_RESUME;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[liActionIndex++] = E_ACTION_WAIT_UNSTART_GAME;
+        maProcessActions[E_PROCESS_END_GAME_LEAVE_CLIENT].maeAction[liActionIndex++] = E_ACTION_LEAVE_GAME;
 
         for (liProcessIndex = 0; liProcessIndex < E_PROCESS_COUNT; ++liProcessIndex)
         {

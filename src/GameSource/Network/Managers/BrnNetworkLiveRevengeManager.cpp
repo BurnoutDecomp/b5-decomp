@@ -612,27 +612,29 @@ namespace BrnNetwork
             lpProfile->maRelationshipTable.Append(lRelationship);
             return static_cast<s32>(lpProfile->maRelationshipTable.GetLength()) - 1;
         }
-
-        // DWARF BrnNetworkLiveRevengeManager.cpp:571..:574 declare the four locals together.
-        CgsSystem::DateAndTime lOldestDateAndTime;
-        s32 liOldestIndex;
-        s32 liRivalIndex;
-        s32 liNumberOfRivals;
-
-        lOldestDateAndTime = lpProfile->maRelationshipTable[0].GetLastChangedTime();
-        liOldestIndex = 0;
-        liNumberOfRivals = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
-        for (liRivalIndex = 1; liRivalIndex < liNumberOfRivals; ++liRivalIndex)
+        else
         {
-            if (lpProfile->maRelationshipTable[static_cast<u32>(liRivalIndex)].GetLastChangedTime() < lOldestDateAndTime)
-            {
-                lOldestDateAndTime = lpProfile->maRelationshipTable[static_cast<u32>(liRivalIndex)].GetLastChangedTime();
-                liOldestIndex      = liRivalIndex;
-            }
-        }
+            // DWARF BrnNetworkLiveRevengeManager.cpp:571..:574 declare the four locals in this block.
+            CgsSystem::DateAndTime lOldestDateAndTime;
+            s32 liOldestIndex;
+            s32 liRivalIndex;
+            s32 liNumberOfRivals;
 
-        lpProfile->maRelationshipTable[static_cast<u32>(liOldestIndex)] = lRelationship;
-        return liOldestIndex;
+            lOldestDateAndTime = lpProfile->maRelationshipTable[0].GetLastChangedTime();
+            liOldestIndex = 0;
+            liNumberOfRivals = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
+            for (liRivalIndex = 1; liRivalIndex < liNumberOfRivals; ++liRivalIndex)
+            {
+                if (lpProfile->maRelationshipTable[static_cast<u32>(liRivalIndex)].GetLastChangedTime() < lOldestDateAndTime)
+                {
+                    lOldestDateAndTime = lpProfile->maRelationshipTable[static_cast<u32>(liRivalIndex)].GetLastChangedTime();
+                    liOldestIndex      = liRivalIndex;
+                }
+            }
+
+            lpProfile->maRelationshipTable[static_cast<u32>(liOldestIndex)] = lRelationship;
+            return liOldestIndex;
+        }
     }
 
     s32 LiveRevengeManager::GetNumberOfRelationships()

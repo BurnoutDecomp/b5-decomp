@@ -455,6 +455,8 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------
     void NetworkImageManager::HandleRoundResults(const BrnGameState::GameStateModuleIO::OnlineRoundResults* lpRoundResults)
     {
+        NetworkPlayerID lRoundWinnerID;
+
         if ( !mpNetworkModule->GetNetworkManager()->GetServerInterface()->GetConnectionComponent()->IsLoggedIn() )
             return;
 
@@ -462,8 +464,8 @@ namespace BrnNetwork
             "lpRoundResults",
             CGS_ARTIST_FILE, 2022 /* ARTIST 0x825737CC */);
 
-        const NetworkPlayerID lRoundWinnerID = lpRoundResults->GetWinner();
-        if ( lRoundWinnerID != -1 )
+        lRoundWinnerID = lpRoundResults->GetWinner();
+        if ( lRoundWinnerID != CgsNetwork::K_INVALID_PLAYER_ID )
         {
             MugshotData* lpMugshotDataEntry = GetMugshotDataEntry(lRoundWinnerID);
             CGS_ASSERT_AT(lpMugshotDataEntry,
@@ -472,10 +474,15 @@ namespace BrnNetwork
 
             if ( !lpMugshotDataEntry->mbPhotoFinishValid )
             {
+                // DWARF BrnNetworkImageManager.cpp:2037..:2039.
+                NetworkPlayerID          lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+                MugshotData*             lpLocalMugshotData;
+                GamerPictureManagerX360* lpGamerPicManager;
+
                 CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
                     "mpNetworkModule->GetNetworkManager()",
                     CGS_ARTIST_FILE, 2041 /* ARTIST 0x82573844 */);
-                GamerPictureManagerX360* lpGamerPicManager = mpNetworkModule->GetNetworkManager()->GetGamerPictureManager();
+                lpGamerPicManager = mpNetworkModule->GetNetworkManager()->GetGamerPictureManager();
                 CGS_ASSERT_AT(lpGamerPicManager,
                     "lpGamerPicManager",
                     CGS_ARTIST_FILE, 2043 /* ARTIST 0x82573878 */);
@@ -483,10 +490,10 @@ namespace BrnNetwork
                 CGS_ASSERT_AT(mpPlayerManager,
                     "mpPlayerManager",
                     CGS_ARTIST_FILE, 2047 /* ARTIST 0x825738A0 */);
-                const NetworkPlayerID lLocalPlayerID = mpPlayerManager->GetLocalPlayerID();
-                if ( lLocalPlayerID != -1 )
+                mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
+                if ( lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID )
                 {
-                    MugshotData* lpLocalMugshotData = GetMugshotDataEntry(lLocalPlayerID);
+                    lpLocalMugshotData = GetMugshotDataEntry(lLocalPlayerID);
                     CGS_ASSERT_AT(lpLocalMugshotData,
                         "lpLocalMugshotData",
                         CGS_ARTIST_FILE, 2055 /* ARTIST 0x825738E0 */);
@@ -1052,11 +1059,11 @@ namespace BrnNetwork
 
             mpNetworkModule->GetNetworkManager()->PackTextureAndSendDisplayEventToGui(0, -1);
 
-            mbBroadcastCurrentImage    = false;
-            mRoadRuleBeatenID          = 0;
             mTakedownAggressorPlayerID = -1;
             mTakedownVictimPlayerID    = -1;
             meState                    = E_IMAGE_MANAGER_STATE_COUNT;
+            mbBroadcastCurrentImage    = false;
+            mRoadRuleBeatenID          = 0;
             for ( s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_MUGSHOT_PLAYERS; ++liPlayerIndex )
                 maMugshotData[liPlayerIndex].miNumberOfPacketsToSend = 0;
             break;
@@ -1066,11 +1073,11 @@ namespace BrnNetwork
             {
                 mpNetworkModule->GetNetworkManager()->PackTextureAndSendDisplayEventToGui(0, -1);
 
-                mbBroadcastCurrentImage    = false;
-                mRoadRuleBeatenID          = 0;
                 mTakedownAggressorPlayerID = -1;
                 mTakedownVictimPlayerID    = -1;
                 meState                    = E_IMAGE_MANAGER_STATE_COUNT;
+                mbBroadcastCurrentImage    = false;
+                mRoadRuleBeatenID          = 0;
                 for ( s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_MUGSHOT_PLAYERS; ++liPlayerIndex )
                     maMugshotData[liPlayerIndex].miNumberOfPacketsToSend = 0;
             }
@@ -1393,10 +1400,13 @@ namespace BrnNetwork
 
             if ( lpMugshotData->mReceivedPhotoPackets.GetFirstZeroBit() >= lu16TotalNumberOfPhotoPackets )
             {
+                BrnNetworkModuleIO::NetworkOutImageReceivedEvent lImageReceivedEvent;
+                BrnServerInterface*                              lpServerInterface;
+
                 lpMugshotData->mReceivedPhotoPackets.UnSetAll();
                 HandleReceivedCameraPic(lSendingPlayerID, lpMugshotData, leReceivedImageType);
 
-                BrnServerInterface* lpServerInterface = mpNetworkModule->GetNetworkManager()->GetServerInterface();
+                lpServerInterface = mpNetworkModule->GetNetworkManager()->GetServerInterface();
                 CGS_ASSERT_AT(lpServerInterface, "lpServerInterface", CGS_ARTIST_FILE, 1420);
 
                 if ( lLocalPlayerID == lpMugshotData->mTakedownAggressorPlayerID &&
@@ -1409,36 +1419,35 @@ namespace BrnNetwork
                 lePaybackVictimRaceCarIndex    = mpNetworkModule->GetActiveRaceCarIndex(lTakedownVictimPlayerID);
                 lePaybackAggressorRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lTakedownAggressorPlayerID);
 
-                BrnNetworkModuleIO::NetworkOutImageReceivedEvent lImageReceivedEvent;
-                lImageReceivedEvent.mRoadID                   = lRoadRuleBeatenID;
                 lImageReceivedEvent.meImageSenderRaceCarIndex = lePaybackVictimRaceCarIndex;
                 lImageReceivedEvent.meReceivedImageType       = leReceivedImageType;
+                lImageReceivedEvent.mRoadID                   = lRoadRuleBeatenID;
                 mpNetworkModule->GetNetworkEventQueue()->AddEvent(lImageReceivedEvent);
             }
             else if ( lu16PhotoPacketNumber == 0 &&
                       meState == E_IMAGE_MANAGER_STATE_COUNT &&
                       leReceivedImageType != BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT )
             {
-                lePaybackVictimRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lTakedownVictimPlayerID);
-
                 BrnNetworkModuleIO::NetworkOutCapturingTheirImageEvent lCapturingImageEvent;
+
                 lCapturingImageEvent.mRoadId      = lRoadRuleBeatenID;
                 lCapturingImageEvent.meImageType  = leReceivedImageType;
-                lCapturingImageEvent.meVictimARCI = lePaybackVictimRaceCarIndex;
+                lCapturingImageEvent.meVictimARCI = mpNetworkModule->GetActiveRaceCarIndex(lTakedownVictimPlayerID);
                 mpNetworkModule->GetNetworkEventQueue()->AddEvent(lCapturingImageEvent);
             }
         }
         else
         {
+            BrnNetworkModuleIO::NetworkOutImageReceivedEvent lImageReceivedEvent;
+
             mTakedownVictimPlayerID = lTakedownVictimPlayerID;
 
             lePaybackVictimRaceCarIndex    = mpNetworkModule->GetActiveRaceCarIndex(lTakedownVictimPlayerID);
             lePaybackAggressorRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lTakedownAggressorPlayerID);
 
-            BrnNetworkModuleIO::NetworkOutImageReceivedEvent lImageReceivedEvent;
-            lImageReceivedEvent.mRoadID                   = lRoadRuleBeatenID;
             lImageReceivedEvent.meImageSenderRaceCarIndex = lePaybackVictimRaceCarIndex;
             lImageReceivedEvent.meReceivedImageType       = leReceivedImageType;
+            lImageReceivedEvent.mRoadID                   = lRoadRuleBeatenID;
             mpNetworkModule->GetNetworkEventQueue()->AddEvent(lImageReceivedEvent);
         }
 
@@ -1542,6 +1551,8 @@ namespace BrnNetwork
     void NetworkImageManager::RequestMugshotSave(MugshotData* lpLocalMugshotData, NetworkPlayerID lImageSenderPlayerID,
                                                  BrnGameState::GameStateModuleIO::EImageType leMugshotType)
     {
+        BrnNetworkModuleIO::NetworkOutMugshotToSaveEvent lMugshotToSaveEvent;
+
         CGS_ASSERT_AT(lpLocalMugshotData,
             "lpLocalMugshotData",
             CGS_ARTIST_FILE, 2152 /* ARTIST 0x8256FC58 */);
@@ -1551,8 +1562,6 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpLocalMugshotData->mPicture.GetTexture() != NULL,
             "lpLocalMugshotData->mPicture.GetTexture() != NULL",
             CGS_ARTIST_FILE, 2154 /* ARTIST 0x8256FCA4 */);
-
-        BrnNetworkModuleIO::NetworkOutMugshotToSaveEvent lMugshotToSaveEvent;
 
         if ( leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_FREEBURN_MUGSHOT ||
              leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_MUGSHOT ||
@@ -1598,7 +1607,8 @@ namespace BrnNetwork
             "lpImageManager",
             CGS_ARTIST_FILE, 2221 /* ARTIST 0x82564F70 */);
 
-        lpMugshotData = lpImageManager->GetMugshotDataEntry(lpImageManager->mTakedownAggressorPlayerID);
+        lTakedownAggressorPlayerID = lpImageManager->mTakedownAggressorPlayerID;
+        lpMugshotData = lpImageManager->GetMugshotDataEntry(lTakedownAggressorPlayerID);
         CGS_ASSERT_AT(lpMugshotData,
             "lpMugshotData",
             CGS_ARTIST_FILE, 2237 /* ARTIST 0x82564FA4 */);
@@ -1618,7 +1628,7 @@ namespace BrnNetwork
         lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
         lpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
         if ( lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID &&
-             lpImageManager->mTakedownAggressorPlayerID != -1 )
+             lpImageManager->mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID )
         {
             lTakedownAggressorPlayerID = lpImageManager->mTakedownAggressorPlayerID;
             if ( lpImageManager->mbBroadcastCurrentImage )

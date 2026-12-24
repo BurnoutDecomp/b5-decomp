@@ -195,17 +195,14 @@ namespace BrnNetwork
     //
     // A freeburn challenge was completed: remember the new completed-challenge count and
     // publish it as the local player's challenges-completed stat. (Inlined into the state
-    // manager's network-event pump on the console.)
+    // manager's network-event pump on the console; the caller tests the challenge status.)
     // -----------------------------------------------------------------------------
     void NetworkPlayerStatsManager::HandleFreeburnChallengeEvent(
         const BrnNetworkModuleIO::NetworkInFreeburnChallengeEvent* lpEvent)
     {
-        if (lpEvent->meChallengeStatus == BrnGameState::E_CHALLENGE_STATUS_SUCCESS)
-        {
-            miCachedNumberOfChallegesCompleted = lpEvent->miNumberOfCompletedChallenges;
-            UpdateLocalPlayersStat(NetworkPlayerStats::E_STATS_VALUE_CHALLENGES_COMPLETED,
-                                   lpEvent->miNumberOfCompletedChallenges);
-        }
+        miCachedNumberOfChallegesCompleted = lpEvent->miNumberOfCompletedChallenges;
+        UpdateLocalPlayersStat(NetworkPlayerStats::E_STATS_VALUE_CHALLENGES_COMPLETED,
+                               miCachedNumberOfChallegesCompleted);
     }
 
     // -----------------------------------------------------------------------------

@@ -238,7 +238,7 @@ namespace BrnNetwork
         for (s32 liSlot = 0; liSlot < CurrentPlayerXUIDs::KI_NUM_SLOTS; ++liSlot)
         {
             mCurrentPlayerXUIDs.maSlots[liSlot].miPlayerId = CurrentPlayerXUIDs::KI_FREE_SLOT;
-            mCurrentPlayerXUIDs.maSlots[liSlot].mu64XUID   = 0;
+            memset(&mCurrentPlayerXUIDs.maSlots[liSlot].mu64XUID, 0, sizeof(mCurrentPlayerXUIDs.maSlots[liSlot].mu64XUID));
         }
 
         return true;
@@ -2113,30 +2113,48 @@ namespace BrnNetwork
 
         if (meOutputPlayerTexture == OutputPlayerTextureEvent::E_OUTPUT_PLAYER_IMAGE)
         {
-            // The console evaluates IsLocalPlayerInGame here and enables the camera either way.
-            mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame();
-            mpNetworkManager->GetCamera()->SetGameEnabled(true);
+            // DWARF :3808..:3811.
+            s32                               liPlayerIndex;
+            PlayerParams                      lPlayerParams;
+            CgsNetwork::ServerInterfaceGames* lpGamesComponent;
+            const CgsNetwork::NetworkTexture* lpTextureToDisplay;
 
-            const CgsNetwork::NetworkTexture* lpTextureToDisplay = mpNetworkManager->GetCamera()->GetRequestedCameraPicture();
+            // The console tests IsLocalPlayerInGame here (ARTIST 0x825695B8..0x825695C0) and enables the
+            // camera either way.
+            lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
+            if (lpGamesComponent->IsLocalPlayerInGame())
+            {
+                mpNetworkManager->GetCamera()->SetGameEnabled(true);
+            }
+            else
+            {
+                mpNetworkManager->GetCamera()->SetGameEnabled(true);
+            }
+
+            lpTextureToDisplay = mpNetworkManager->GetCamera()->GetRequestedCameraPicture();
             if (lpTextureToDisplay == 0)
             {
                 lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(
                     mpNetworkManager->GetCamera()->GetRequestedPlayerID());
             }
             mpNetworkManager->PackTextureAndSendDisplayEventToGui(lpTextureToDisplay, 0);
-            for (s32 liPlayerIndex = 1; liPlayerIndex < 3; ++liPlayerIndex)
+            for (liPlayerIndex = 1; liPlayerIndex < 3; ++liPlayerIndex)
             {
                 mpNetworkManager->PackTextureAndSendDisplayEventToGui(0, liPlayerIndex);
             }
         }
         else if (meOutputPlayerTexture == OutputPlayerTextureEvent::E_OUTPUT_WINNER_IMAGE)
         {
+            // DWARF :3853 / :3854.
+            s32                               liDisplayedImageIndex;
+            CgsNetwork::ServerInterfaceGames* lpGamesComponent;
+
             CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 4011);
             CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 4012);
-            CgsNetwork::ServerInterfaceGames* lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
+            lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
             CGS_ASSERT_AT(lpGamesComponent != 0, "lpGamesComponent", CGS_ARTIST_FILE, 4014);
 
-            s32 liDisplayedImageIndex = 0;
+            liDisplayedImageIndex = 0;
             if (lpGamesComponent->IsLocalPlayerInGame())
             {
                 bool                              lbAlreadyShowingPhotoFinish = false;
@@ -2171,54 +2189,62 @@ namespace BrnNetwork
                 }
             }
 
-            for (s32 liPlayerIndex = liDisplayedImageIndex; liPlayerIndex < 3; ++liPlayerIndex)
+            for (; liDisplayedImageIndex < 3; ++liDisplayedImageIndex)
             {
-                mpNetworkManager->PackTextureAndSendDisplayEventToGui(0, liPlayerIndex);
+                mpNetworkManager->PackTextureAndSendDisplayEventToGui(0, liDisplayedImageIndex);
             }
         }
         else if (meOutputPlayerTexture == OutputPlayerTextureEvent::E_OUTPUT_SCALP_IMAGE)
         {
-            // BitArray's own index tripwires (inlined on the console) cannot fire here: the set
-            // index is asserted below E_ACTIVE_RACE_CAR_INDEX_COUNT and the clear loop stops at 8.
-            CgsContainers::BitArray<8u> lRaceCarsWithScalps;
+            // DWARF :3919..:3925.
+            CgsContainers::BitArray<8u>       lRaceCarsWithScalps;
+            NetworkPlayerID                   lVictimID;
+            NetworkPlayerID                   lPlayerID;
+            s32                               liPlayerIndex;
+            EActiveRaceCarIndex               leActiveRaceCarIndex;
+            CgsNetwork::ServerInterfaceGames* lpGamesComponent;
+            const CgsNetwork::NetworkTexture* lpTextureToDisplay;
+
+            // The console stores the zero three times (ARTIST 0x82569800..0x82569810); the PS3 build calls
+            // Construct and Prepare and inlines UnSetAll (lines 3927..3929).
+            lRaceCarsWithScalps.Construct();
+            lRaceCarsWithScalps.Prepare();
             lRaceCarsWithScalps.UnSetAll();
 
-            CgsNetwork::ServerInterfaceGames* lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
+            lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
             CGS_ASSERT_AT(lpGamesComponent != 0, "lpGamesComponent", CGS_ARTIST_FILE, 4086);
 
             if (lpGamesComponent->IsLocalPlayerInGame())
             {
-                NetworkPlayerID lPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+                lPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
                 while (mpNetworkManager->GetPlayerManager()->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
                 {
-                    if (!lpGamesComponent->IsPlayerInGame(lPlayerID))
+                    if (lpGamesComponent->IsPlayerInGame(lPlayerID))
                     {
-                        continue;
-                    }
-
-                    const CgsNetwork::NetworkTexture* lpTextureToDisplay = 0;
-                    const NetworkPlayerID lVictimID = mpNetworkManager->GetNetworkImageManager()->GetMugshotVictimID(lPlayerID);
-                    if (lVictimID != CgsNetwork::K_INVALID_PLAYER_ID)
-                    {
-                        lpTextureToDisplay = mpNetworkManager->GetNetworkImageManager()->GetMugshotImageByAggressor(lPlayerID);
-                        if (lpTextureToDisplay == 0)
+                        lpTextureToDisplay = 0;
+                        lVictimID = mpNetworkManager->GetNetworkImageManager()->GetMugshotVictimID(lPlayerID);
+                        if (lVictimID != CgsNetwork::K_INVALID_PLAYER_ID)
                         {
-                            lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(lVictimID);
+                            lpTextureToDisplay = mpNetworkManager->GetNetworkImageManager()->GetMugshotImageByAggressor(lPlayerID);
+                            if (lpTextureToDisplay == 0)
+                            {
+                                lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(lVictimID);
+                            }
                         }
-                    }
 
-                    const EActiveRaceCarIndex leActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lPlayerID);
-                    if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                    {
-                        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 4121);
-                        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 4122);
-                        lRaceCarsWithScalps.SetBit(static_cast<u32>(leActiveRaceCarIndex));
-                        mpNetworkManager->PackTextureAndSendDisplayEventToGui(lpTextureToDisplay, leActiveRaceCarIndex);
+                        leActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lPlayerID);
+                        if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                        {
+                            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 4121);
+                            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 4122);
+                            lRaceCarsWithScalps.SetBit(static_cast<u32>(leActiveRaceCarIndex));
+                            mpNetworkManager->PackTextureAndSendDisplayEventToGui(lpTextureToDisplay, leActiveRaceCarIndex);
+                        }
                     }
                 }
             }
 
-            for (s32 liPlayerIndex = 0; liPlayerIndex < 8; ++liPlayerIndex)
+            for (liPlayerIndex = 0; liPlayerIndex < 8; ++liPlayerIndex)
             {
                 if (!lRaceCarsWithScalps.IsBitSet(static_cast<u32>(liPlayerIndex)))
                 {
@@ -2228,7 +2254,11 @@ namespace BrnNetwork
         }
         else if (meOutputPlayerTexture == OutputPlayerTextureEvent::E_OUTPUT_GAMERPIC)
         {
-            const CgsNetwork::NetworkTexture* lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(
+            // DWARF :3994 / :3995.
+            s32                               liPlayerIndex;
+            const CgsNetwork::NetworkTexture* lpTextureToDisplay;
+
+            lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(
                 mpNetworkManager->GetCamera()->GetRequestedPlayerID());
             if (lpTextureToDisplay != 0)
             {
@@ -2241,19 +2271,23 @@ namespace BrnNetwork
                 BrnNetworkModuleIO::NetworkOutNoPhotoBoothGamerPic lNoPhotoBoothGamerPicEvent;
                 mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNoPhotoBoothGamerPicEvent);
             }
-            for (s32 liPlayerIndex = 1; liPlayerIndex < 3; ++liPlayerIndex)
+            for (liPlayerIndex = 1; liPlayerIndex < 3; ++liPlayerIndex)
             {
                 mpNetworkManager->PackTextureAndSendDisplayEventToGui(0, liPlayerIndex);
             }
         }
         else if (meOutputPlayerTexture == OutputPlayerTextureEvent::E_OUTPUT_GAMERPIC_LICENCE)
         {
-            for (s32 liPlayerIndex = 0; liPlayerIndex < 3; ++liPlayerIndex)
+            // DWARF :4030 / :4031.
+            s32                               liPlayerIndex;
+            const CgsNetwork::NetworkTexture* lpTextureToDisplay;
+
+            for (liPlayerIndex = 0; liPlayerIndex < 3; ++liPlayerIndex)
             {
                 mpNetworkManager->PackTextureAndSendDisplayEventToGui(0, liPlayerIndex);
             }
 
-            const CgsNetwork::NetworkTexture* lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(
+            lpTextureToDisplay = mpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(
                 mpNetworkManager->GetCamera()->GetRequestedPlayerID());
             if (lpTextureToDisplay != 0)
             {
@@ -2634,8 +2668,8 @@ namespace BrnNetwork
                 const BrnNetworkModuleIO::NetworkInPaybackIntialised* lpPaybackEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInPaybackIntialised*>(lpEvent);
                 CGS_ASSERT_AT(lpPaybackEvent != 0, "lpPaybackEvent", CGS_ARTIST_FILE, 2360);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2374);
-                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2375);
+                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2362);
+                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2363);
                 mpNetworkManager->GetLiveRevengeManager()->HandlePaybackInitialisedEvent(lpPaybackEvent);
                 break;
             }
@@ -2645,8 +2679,8 @@ namespace BrnNetwork
                 const BrnNetworkModuleIO::NetworkInPaybackSucceeded* lpPaybackEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInPaybackSucceeded*>(lpEvent);
                 CGS_ASSERT_AT(lpPaybackEvent != 0, "lpPaybackEvent", CGS_ARTIST_FILE, 2372);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2386);
-                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2387);
+                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2374);
+                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2375);
                 mpNetworkManager->GetLiveRevengeManager()->HandlePaybackSucceededEvent(lpPaybackEvent);
                 break;
             }
@@ -2656,8 +2690,8 @@ namespace BrnNetwork
                 const BrnNetworkModuleIO::NetworkInLiveRevengeProfileLoaded* lpLoadedEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInLiveRevengeProfileLoaded*>(lpEvent);
                 CGS_ASSERT_AT(lpLoadedEvent != 0, "lpLoadedEvent", CGS_ARTIST_FILE, 2384);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2362);
-                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2363);
+                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2386);
+                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2387);
                 mpNetworkManager->GetLiveRevengeManager()->HandleLiveRevengeProfileLoadedEvent(lpLoadedEvent->mpLiveRevengeProfile);
                 break;
             }
@@ -2716,8 +2750,9 @@ namespace BrnNetwork
                 case BrnNetworkModuleIO::NetworkInBurnoutSkillzEvent::E_EVENT_TYPE_SEND_TO_ALL_PLAYERS:
                 {
                     // The local player's skillz changed: send them to every remote player.
-                    NetworkPlayerID lNetworkPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
-                    if (lNetworkPlayerID != -1 && lpBurnoutSkillzEvent->mPlayerID == lNetworkPlayerID)
+                    NetworkPlayerID lNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+                    if (mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lNetworkPlayerID)
+                        && lpBurnoutSkillzEvent->mPlayerID == lNetworkPlayerID)
                     {
                         lNetworkPlayerID = -1;
                         while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
@@ -2762,8 +2797,9 @@ namespace BrnNetwork
                 if (lpShowtimeUpdateEvent->mPlayerID != -1)
                 {
                     // The local score goes out round-robin, one remote player per turn.
-                    NetworkPlayerID lNetworkPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
-                    if (lNetworkPlayerID != -1 && lpShowtimeUpdateEvent->mPlayerID == lNetworkPlayerID)
+                    NetworkPlayerID lNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+                    if (mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lNetworkPlayerID)
+                        && lpShowtimeUpdateEvent->mPlayerID == lNetworkPlayerID)
                     {
                         lNetworkPlayerID = -1;
                         while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
@@ -2790,8 +2826,9 @@ namespace BrnNetwork
 
                 if (lpShowtimeModeSwitchEvent->mPlayerID != -1)
                 {
-                    NetworkPlayerID lNetworkPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
-                    if (lNetworkPlayerID != -1 && lpShowtimeModeSwitchEvent->mPlayerID == lNetworkPlayerID)
+                    NetworkPlayerID lNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+                    if (mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lNetworkPlayerID)
+                        && lpShowtimeModeSwitchEvent->mPlayerID == lNetworkPlayerID)
                     {
                         lNetworkPlayerID = -1;
                         while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
@@ -2840,7 +2877,11 @@ namespace BrnNetwork
                     }
                 }
 
-                mpNetworkManager->GetStatsManager()->HandleFreeburnChallengeEvent(lpFreeburnChallengeEvent);
+                // PS3 lines 2524 / 2526; ARTIST tests the status before it loads the manager (0x825724C8).
+                if (lpFreeburnChallengeEvent->meChallengeStatus == BrnGameState::E_CHALLENGE_STATUS_SUCCESS)
+                {
+                    mpNetworkManager->GetStatsManager()->HandleFreeburnChallengeEvent(lpFreeburnChallengeEvent);
+                }
                 break;
             }
 
@@ -2893,7 +2934,7 @@ namespace BrnNetwork
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInReqCamPicEvent*>(lpEvent);
                 CGS_ASSERT_AT(renderengine::PIXELFORMAT_DXT1 == lpReqCompPicEvent->meCompressedFormat,
                            "rw::graphics::core::PIXELFORMAT_LIN_DXT1 == lpReqCompPicEvent->meCompressedFormat", CGS_ARTIST_FILE, 2688);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2830);
+                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2691);
                 CGS_ASSERT_AT(mpNetworkManager->GetCamera() != 0, "mpNetworkManager->GetCamera()", CGS_ARTIST_FILE, 2692);
                 mpNetworkManager->GetCamera()->GetCompressedLocalCameraPicture(
                     lpReqCompPicEvent->mpTextureToCompressedInto, lpReqCompPicEvent->miQualitySetting,
@@ -2902,7 +2943,7 @@ namespace BrnNetwork
             }
 
             case BrnNetworkModuleIO::NetworkInDxtDecodeImageEvent::KI_EVENT_TYPE:
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2805);
+                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2704);
                 mpNetworkManager->ProcessNetworkTextureDecodeEvent(
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInDxtDecodeImageEvent*>(lpEvent));
                 break;
@@ -2929,8 +2970,14 @@ namespace BrnNetwork
                 const BrnNetworkModuleIO::NetworkInAccountUpdate* lpAccountUpdateEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInAccountUpdate*>(lpEvent);
 
-                if (mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->GetStatus() ==
+                if (mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->GetStatus() !=
                     CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE)
+                {
+                    // The player-info component is busy: report the update as done (unchanged).
+                    BrnNetworkModuleIO::NetworkOutAccountUpdateComplete lNetworkUpdateAccountCompleteEvent;
+                    mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNetworkUpdateAccountCompleteEvent);
+                }
+                else
                 {
                     CGS_ASSERT_AT(lpAccountUpdateEvent != 0, "lpAccountUpdateEvent", CGS_ARTIST_FILE, 2744);
                     mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->EditAccount(
@@ -2938,12 +2985,6 @@ namespace BrnNetwork
                         lpAccountUpdateEvent->mbAgreeToShareInfoPartners,
                         lpAccountUpdateEvent->mbTelemetryEnable);
                     meState = E_STATE_WAIT_UPDATE_ACCOUNT;
-                }
-                else
-                {
-                    // The player-info component is busy: report the update as done (unchanged).
-                    BrnNetworkModuleIO::NetworkOutAccountUpdateComplete lNetworkUpdateAccountCompleteEvent;
-                    mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNetworkUpdateAccountCompleteEvent);
                 }
                 break;
             }
@@ -2965,7 +3006,7 @@ namespace BrnNetwork
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInLocalPlayerReachesCheckpoint*>(lpEvent);
                 CGS_ASSERT_AT(lpLandmarkEvent != 0, "lpEvent", CGS_ARTIST_FILE, 2776);
                 NetworkPlayerID lNetworkPlayerID = -1;
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2691);
+                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2780);
                 CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2781);
 
                 while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
@@ -2984,7 +3025,7 @@ namespace BrnNetwork
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInStuntScoreUpdatedEvent*>(lpEvent);
                 CGS_ASSERT_AT(lpStuntScoreUpdatedEvent != 0, "lpStuntScoreUpdatedEvent", CGS_ARTIST_FILE, 2801);
                 NetworkPlayerID lNetworkPlayerID = -1;
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2704);
+                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2805);
                 CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2806);
 
                 while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
@@ -3003,7 +3044,7 @@ namespace BrnNetwork
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInStuntMultiplierEvent*>(lpEvent);
                 CGS_ASSERT_AT(lpStuntMultiplierEvent != 0, "lpStuntMultiplierEvent", CGS_ARTIST_FILE, 2826);
                 NetworkPlayerID lNetworkPlayerID = -1;
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2780);
+                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2830);
                 CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2831);
 
                 while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
@@ -3108,6 +3149,21 @@ namespace BrnNetwork
         }
     }
 
+    // DWARF declares both (cpp:3633 / cpp:3650; PS3 lines 3636 / 3653); ARTIST inlines them in
+    // ProcessGameStateActions (0x82574B08..0x82574B44).
+    void StateManager::StartEndOfRound()
+    {
+        meState = E_STATE_WAIT_POST_ROUND;
+        mpNetworkManager->GetPostRoundManager()->StartProcess(PostRoundManager::E_PROCESS_END_ROUND,
+                                                              PostRoundFinishedCallback, this);
+    }
+
+    void StateManager::StartEndOfGame(bool lbAborted, bool lbLeaveGame)
+    {
+        meState = E_STATE_WAIT_POST_ROUND;
+        mpNetworkManager->GetPostRoundManager()->StartEndOfGame(lbAborted, lbLeaveGame, PostGameFinishedCallback, this);
+    }
+
     // ---------------------------------------------------------------------------------
     // ProcessGameStateActions
     //
@@ -3131,7 +3187,7 @@ namespace BrnNetwork
                 const GsmIO::ResetPlayerCarAction* lpResetPlayerCarAction =
                     reinterpret_cast<const GsmIO::ResetPlayerCarAction*>(lpAction);
 
-                if (lpResetPlayerCarAction->mCarModelId != 0)
+                if (lpResetPlayerCarAction->HasToChangeCar())
                 {
                     if (!mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame() ||
                         !mpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
@@ -3209,8 +3265,7 @@ namespace BrnNetwork
                 if (lpPrepareForModeAction->IsFirstPrepareForMode() &&
                     lpPrepareForModeAction->GetGameModeParams()->GetGameModeType() >= GsmIO::E_MODE_ONLINE_MODE_START)
                 {
-                    if (!(lpPrepareForModeAction->IsMovingBetweenOnlineLobbyModes() &&
-                          GsmIO::IsOnlineFreeBurnLobby(lpPrepareForModeAction->GetGameModeParams()->GetGameModeType())))
+                    if (!lpPrepareForModeAction->IsMovingBetweenOnlineLobbyModes())
                     {
                         mpNetworkManager->GetStartTimeManager()->PrepareStartTime();
 
@@ -3321,9 +3376,7 @@ namespace BrnNetwork
                 if (lpShowModeResultsAction->mbIsOnlinePostEvent &&
                     !GsmIO::IsOnlineFreeBurnLobby(lpShowModeResultsAction->meGameModeType))
                 {
-                    meState = E_STATE_WAIT_POST_ROUND;
-                    mpNetworkManager->GetPostRoundManager()->StartProcess(PostRoundManager::E_PROCESS_END_ROUND,
-                                                                          PostRoundFinishedCallback, this);
+                    StartEndOfRound();
                 }
 
                 mpNetworkManager->GetTrafficManager()->SuppressTrafficRestart(false);
@@ -3349,11 +3402,8 @@ namespace BrnNetwork
                     if (lpStopModeAction->mu8Field12 || lpStopModeAction->mu8Field11 || lpStopModeAction->mu8Field13)
                     {
                         // Last round played (or the game is being left): end the game.
-                        meState = E_STATE_WAIT_POST_ROUND;
-                        mpNetworkManager->GetPostRoundManager()->StartEndOfGame(
-                            lpStopModeAction->mu8Field11 != 0,
-                            lpStopModeAction->mu8Field11 != 0 || lpStopModeAction->mu8Field13 != 0,
-                            PostGameFinishedCallback, this);
+                        StartEndOfGame(lpStopModeAction->mu8Field11,
+                                       lpStopModeAction->mu8Field11 || lpStopModeAction->mu8Field13);
                         mpNetworkModule->GetNetworkManager()->SetRound(-1);
                     }
                     else
@@ -3410,7 +3460,7 @@ namespace BrnNetwork
                     const NetworkPlayerID lLocalPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
                     if (lLocalPlayerID != -1)
                     {
-                        PlayerParamsBase lPlayerParams;
+                        PlayerParams lPlayerParams;   // ARTIST 0x82574D08 stores its vtable, 0x82083550
                         CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 1969);
                         CgsNetwork::ServerInterfaceGames* lpGames = mpNetworkManager->GetServerInterface()->GetGameComponent();
                         CGS_ASSERT_AT(lpGames != 0, "lpGames", CGS_ARTIST_FILE, 1971);
@@ -3473,8 +3523,8 @@ namespace BrnNetwork
                 CGS_ASSERT_AT(lpMenuData != 0, "lpMenuData", CGS_ARTIST_FILE, 2035);
 
                 // Record the choice on the local menu data, then tell every player.
-                lpMenuData->mWheelId             = 0;
                 lpMenuData->mCarId               = lpSelectCarAction->mCarID;
+                lpMenuData->mWheelId             = 0;
                 lpMenuData->mu16CarColourIndex   = lpSelectCarAction->mu16ColourIndex;
                 lpMenuData->mu16PaintFinishIndex = lpSelectCarAction->mu16PaintFinishIndex;
                 lpMenuData->mfUnknown48          = lpSelectCarAction->mfDeformationAmount;
@@ -4162,8 +4212,7 @@ namespace BrnNetwork
     {
         if (meState == E_STATE_WAIT_CAR_SELECT || meState == E_STATE_WAIT_TEAM_SELECTION)
         {
-            meState = E_STATE_WAIT_POST_ROUND;
-            mpNetworkManager->GetPostRoundManager()->StartEndOfGame(true, true, PostGameFinishedCallback, this);
+            StartEndOfGame(true, true);
             mpNetworkModule->GetNetworkManager()->SetRound(-1);
         }
         else if (meState == E_STATE_COUNT)
@@ -4337,7 +4386,7 @@ namespace BrnNetwork
         for (s32 liSlot = 0; liSlot < CurrentPlayerXUIDs::KI_NUM_SLOTS; ++liSlot)
         {
             mCurrentPlayerXUIDs.maSlots[liSlot].miPlayerId = CurrentPlayerXUIDs::KI_FREE_SLOT;
-            mCurrentPlayerXUIDs.maSlots[liSlot].mu64XUID   = 0;
+            memset(&mCurrentPlayerXUIDs.maSlots[liSlot].mu64XUID, 0, sizeof(mCurrentPlayerXUIDs.maSlots[liSlot].mu64XUID));
         }
 
         lGameParams.Prepare();
@@ -4657,69 +4706,71 @@ namespace BrnNetwork
                 if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerHost())
                 {
                     // The host launches once there are enough players, all connected, all with
-                    // the routes, in enough teams and none still playing.
-                    GameParams                               lGameParams;
+                    // the routes, in enough teams and none still playing. Each refusal leaves the
+                    // case by itself (ARTIST has one exit copy per test, 0x82578930..0x82578AFC).
+                    GameParams                                lGameParams;
                     BrnNetworkModuleIO::NetworkOutLaunchEvent lNetworkLaunchEvent;
-                    CgsGui::GuiEventNetworkLaunched          lLaunchedEvent;
-                    bool                                     lbPlayerStillPlaying = false;
-                    PlayerParams                             lPlayerParams;
+                    CgsGui::GuiEventNetworkLaunched           lLaunchedEvent;
+                    s32                                       liPlayerIndex;
+                    bool                                      lbPlayerStillPlaying = false;
+                    PlayerParams                              lPlayerParams;
 
-                    if (mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame()
-                        < 2)
+                    if (mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame() < 2)
                     {
                         SetPayloadWord(&lLaunchedEvent, KI_LAUNCHED_STATUS_NOT_ENOUGH_PLAYERS);
                         mpNetworkModule->AddOutputGuiEvent(lLaunchedEvent);
+                        break;
                     }
-                    else if (!mpNetworkManager->GetPlayersConnectionManager()->AreAllConnectionsSuccessful())
+                    if (!mpNetworkManager->GetPlayersConnectionManager()->AreAllConnectionsSuccessful())
                     {
                         SetPayloadWord(&lLaunchedEvent, KI_LAUNCHED_STATUS_STILL_CONNECTING);
                         mpNetworkModule->AddOutputGuiEvent(lLaunchedEvent);
+                        break;
                     }
-                    else if (!mpNetworkManager->GetSelectedRoutesManager()->HaveAllPlayersReceivedRoutes())
+                    if (!mpNetworkManager->GetSelectedRoutesManager()->HaveAllPlayersReceivedRoutes())
                     {
                         SetPayloadWord(&lLaunchedEvent, KI_LAUNCHED_STATUS_WAITING_FOR_ROUTES);
                         mpNetworkModule->AddOutputGuiEvent(lLaunchedEvent);
+                        break;
                     }
-                    else if (!GameModeHasEnoughTeams())
+                    if (!GameModeHasEnoughTeams())
                     {
                         SetPayloadWord(&lLaunchedEvent, KI_LAUNCHED_STATUS_NOT_ENOUGH_TEAMS);
                         mpNetworkModule->AddOutputGuiEvent(lLaunchedEvent);
+                        break;
                     }
-                    else
+
+                    for (liPlayerIndex = 0;
+                         liPlayerIndex < mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame();
+                         ++liPlayerIndex)
                     {
-                        for (s32 liPlayerIndex = 0;
-                             liPlayerIndex < mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame();
-                             ++liPlayerIndex)
+                        lPlayerParams.Prepare();
+                        mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByIndex(
+                            liPlayerIndex, &lPlayerParams);
+                        if (lPlayerParams.IsPlaying())
                         {
-                            lPlayerParams.Prepare();
-                            mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByIndex(
-                                liPlayerIndex, &lPlayerParams);
-                            if (lPlayerParams.IsPlaying())
-                            {
-                                lbPlayerStillPlaying = true;
-                                break;
-                            }
-                        }
-
-                        if (lbPlayerStillPlaying)
-                        {
-                            SetPayloadWord(&lLaunchedEvent, KI_LAUNCHED_STATUS_STILL_PLAYING);
-                            mpNetworkModule->AddOutputGuiEvent(lLaunchedEvent);
-                        }
-                        else
-                        {
-                            lGameParams.Prepare();
-                            mpNetworkManager->GetServerInterface()->GetGameComponent()->GetGameParameters(&lGameParams);
-                            lNetworkLaunchEvent.meGameModeType = static_cast<GsmIO::EGameModeType>(lGameParams.GameMode());
-                            lNetworkLaunchEvent.mHostPlayerID  = mpNetworkManager->GetPlayerManager()->GetHostPlayerID();
-                            mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNetworkLaunchEvent);
-
-                            mpNetworkManager->GetLaunchManager()->Start();
-                            mpNetworkManager->OnGameLaunching();
-                            meState = E_STATE_LAUNCHING;
-                            mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_STARTED, 0);
+                            lbPlayerStillPlaying = true;
+                            break;
                         }
                     }
+
+                    if (lbPlayerStillPlaying)
+                    {
+                        SetPayloadWord(&lLaunchedEvent, KI_LAUNCHED_STATUS_STILL_PLAYING);
+                        mpNetworkModule->AddOutputGuiEvent(lLaunchedEvent);
+                        break;
+                    }
+
+                    lGameParams.Prepare();
+                    mpNetworkManager->GetServerInterface()->GetGameComponent()->GetGameParameters(&lGameParams);
+                    lNetworkLaunchEvent.meGameModeType = static_cast<GsmIO::EGameModeType>(lGameParams.GameMode());
+                    lNetworkLaunchEvent.mHostPlayerID  = mpNetworkManager->GetPlayerManager()->GetHostPlayerID();
+                    mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNetworkLaunchEvent);
+
+                    mpNetworkManager->GetLaunchManager()->Start();
+                    mpNetworkManager->OnGameLaunching();
+                    meState = E_STATE_LAUNCHING;
+                    mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_GAME_STARTED, 0);
                 }
                 else if (mpNetworkManager->GetServerInterface()->NativeServerInterface::GetStatus(
                              CgsNetwork::E_COMPONENTS_GAMES) == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE)
@@ -4728,8 +4779,8 @@ namespace BrnNetwork
                     PlayerParams    lPlayerParams;
                     NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
 
-                    const bool lbHaveLocalPlayer = mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
-                    CGS_ASSERT_AT(lbHaveLocalPlayer, "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )", CGS_ARTIST_FILE, 1162);
+                    CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID),
+                                  "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )", CGS_ARTIST_FILE, 1162);
                     lPlayerParams.Prepare();
                     mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(
                         lLocalNetworkPlayerID, &lPlayerParams);
@@ -4778,95 +4829,6 @@ namespace BrnNetwork
 
                 switch (lpSelectedPlayerOptionEvent->meOptionSelected)
                 {
-                case BrnGui::GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_MARK_PLAYER:
-                    if (!mpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
-                    {
-                        // In the lobby the mark lives in the player parameters: marking the
-                        // player already marked clears it.
-                        PlayerParams    lLocalPlayerParams;
-                        PlayerParams    lPlayerParams;
-                        NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-
-                        const bool lbHaveLocalPlayer = mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
-                        CGS_ASSERT_AT(lbHaveLocalPlayer, "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )", CGS_ARTIST_FILE, 1250);
-                        lLocalPlayerParams.Prepare();
-                        mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(
-                            lLocalNetworkPlayerID, &lLocalPlayerParams);
-                        lPlayerParams.Prepare();
-                        mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(
-                            lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lPlayerParams);
-
-                        if (lLocalPlayerParams.GetMarkedPlayerID() == lPlayerParams.GetID())
-                        {
-                            UpdateMarkedMan(CgsNetwork::K_INVALID_PLAYER_ID);
-                        }
-                        else
-                        {
-                            UpdateMarkedMan(lPlayerParams.GetID());
-                        }
-                    }
-                    else if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
-                    {
-                        // In a game the mark lives in the local menu data and goes to everyone.
-                        NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-                        PlayerMenuData* lpMenuData;
-
-                        const bool lbHaveLocalPlayer = mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
-                        CGS_ASSERT_AT(lbHaveLocalPlayer, "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )", CGS_ARTIST_FILE, 1274);
-                        lpMenuData = static_cast<PlayerMenuData*>(
-                            mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lLocalNetworkPlayerID));
-                        CGS_ASSERT_AT(lpMenuData, "lpMenuData", CGS_ARTIST_FILE, 1276);
-
-                        if (lpMenuData->mMarkedManID == lpSelectedPlayerOptionEvent->mSelectedPlayerID)
-                        {
-                            lpMenuData->mMarkedManID = CgsNetwork::K_INVALID_PLAYER_ID;
-                        }
-                        else
-                        {
-                            lpMenuData->mMarkedManID = lpSelectedPlayerOptionEvent->mSelectedPlayerID;
-                        }
-                        mpNetworkManager->GetMarkedManManager()->SendMarkedManDataToAll(false);
-                    }
-                    break;
-
-                case BrnGui::GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_VIEW_GAMERCARD:
-                {
-                    u64 lu64XUID;
-                    if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
-                        && mpNetworkManager->GetServerInterface()->GetGameComponent()->IsPlayerInGame(
-                               lpSelectedPlayerOptionEvent->mSelectedPlayerID))
-                    {
-                        static_cast<CgsNetwork::ServerInterfaceGamesX360*>(
-                            mpNetworkManager->GetServerInterface()->GetGameComponent())
-                            ->GetPlayerXUIDByID(lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lu64XUID);
-                    }
-                    else
-                    {
-                        mCurrentPlayerXUIDs.GetXUID(lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lu64XUID);
-                    }
-                    XShowGamerCardUI(static_cast<u32>(mpNetworkManager->GetActiveControllerPort()), lu64XUID);
-                    break;
-                }
-
-                case BrnGui::GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_SUBMIT_REVIEW:
-                {
-                    u64 lu64XUID;
-                    if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
-                        && mpNetworkManager->GetServerInterface()->GetGameComponent()->IsPlayerInGame(
-                               lpSelectedPlayerOptionEvent->mSelectedPlayerID))
-                    {
-                        static_cast<CgsNetwork::ServerInterfaceGamesX360*>(
-                            mpNetworkManager->GetServerInterface()->GetGameComponent())
-                            ->GetPlayerXUIDByID(lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lu64XUID);
-                    }
-                    else
-                    {
-                        mCurrentPlayerXUIDs.GetXUID(lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lu64XUID);
-                    }
-                    XShowPlayerReviewUI(static_cast<u32>(mpNetworkManager->GetActiveControllerPort()), lu64XUID);
-                    break;
-                }
-
                 case BrnGui::GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_KICK_PLAYER:
                 {
                     // A player in our userset is kicked from the userset, anyone else from the game.
@@ -4893,6 +4855,95 @@ namespace BrnNetwork
                         lpGames->KickPlayerByID(lpSelectedPlayerOptionEvent->mSelectedPlayerID,
                                                 CgsNetwork::E_KICKREASON_HOSTKICK, false);
                     }
+                    break;
+                }
+
+                case BrnGui::GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_MARK_PLAYER:
+                    if (!mpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
+                    {
+                        // In the lobby the mark lives in the player parameters: marking the
+                        // player already marked clears it.
+                        PlayerParams    lLocalPlayerParams;
+                        PlayerParams    lPlayerParams;
+                        NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+
+                        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID),
+                                      "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )", CGS_ARTIST_FILE, 1250);
+                        lLocalPlayerParams.Prepare();
+                        mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(
+                            lLocalNetworkPlayerID, &lLocalPlayerParams);
+                        lPlayerParams.Prepare();
+                        mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(
+                            lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lPlayerParams);
+
+                        if (lLocalPlayerParams.GetMarkedPlayerID() == lPlayerParams.GetID())
+                        {
+                            UpdateMarkedMan(CgsNetwork::K_INVALID_PLAYER_ID);
+                        }
+                        else
+                        {
+                            UpdateMarkedMan(lPlayerParams.GetID());
+                        }
+                    }
+                    else if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsGameStarted())
+                    {
+                        // In a game the mark lives in the local menu data and goes to everyone.
+                        NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+                        PlayerMenuData* lpMenuData;
+
+                        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID),
+                                      "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )", CGS_ARTIST_FILE, 1274);
+                        lpMenuData = static_cast<PlayerMenuData*>(
+                            mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lLocalNetworkPlayerID));
+                        CGS_ASSERT_AT(lpMenuData, "lpMenuData", CGS_ARTIST_FILE, 1276);
+
+                        if (lpMenuData->mMarkedManID == lpSelectedPlayerOptionEvent->mSelectedPlayerID)
+                        {
+                            lpMenuData->mMarkedManID = CgsNetwork::K_INVALID_PLAYER_ID;
+                        }
+                        else
+                        {
+                            lpMenuData->mMarkedManID = lpSelectedPlayerOptionEvent->mSelectedPlayerID;
+                        }
+                        mpNetworkManager->GetMarkedManManager()->SendMarkedManDataToAll(false);
+                    }
+                    break;
+
+                case BrnGui::GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_SUBMIT_REVIEW:
+                {
+                    u64 lu64XUID;
+                    if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
+                        && mpNetworkManager->GetServerInterface()->GetGameComponent()->IsPlayerInGame(
+                               lpSelectedPlayerOptionEvent->mSelectedPlayerID))
+                    {
+                        static_cast<CgsNetwork::ServerInterfaceGamesX360*>(
+                            mpNetworkManager->GetServerInterface()->GetGameComponent())
+                            ->GetPlayerXUIDByID(lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lu64XUID);
+                    }
+                    else
+                    {
+                        mCurrentPlayerXUIDs.GetXUID(lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lu64XUID);
+                    }
+                    XShowPlayerReviewUI(static_cast<u32>(mpNetworkManager->GetActiveControllerPort()), lu64XUID);
+                    break;
+                }
+
+                case BrnGui::GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_VIEW_GAMERCARD:
+                {
+                    u64 lu64XUID;
+                    if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
+                        && mpNetworkManager->GetServerInterface()->GetGameComponent()->IsPlayerInGame(
+                               lpSelectedPlayerOptionEvent->mSelectedPlayerID))
+                    {
+                        static_cast<CgsNetwork::ServerInterfaceGamesX360*>(
+                            mpNetworkManager->GetServerInterface()->GetGameComponent())
+                            ->GetPlayerXUIDByID(lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lu64XUID);
+                    }
+                    else
+                    {
+                        mCurrentPlayerXUIDs.GetXUID(lpSelectedPlayerOptionEvent->mSelectedPlayerID, &lu64XUID);
+                    }
+                    XShowGamerCardUI(static_cast<u32>(mpNetworkManager->GetActiveControllerPort()), lu64XUID);
                     break;
                 }
 
@@ -5115,8 +5166,8 @@ namespace BrnNetwork
                     PlayerParams    lPlayerParams;
 
                     lPlayerParams.Prepare();
-                    const bool lbHaveLocalPlayer = mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
-                    CGS_ASSERT_AT(lbHaveLocalPlayer, "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalPlayerID )", CGS_ARTIST_FILE, 1539);
+                    CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID),
+                                  "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalPlayerID )", CGS_ARTIST_FILE, 1539);
                     mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(
                         lLocalPlayerID, &lPlayerParams);
 
@@ -5177,7 +5228,6 @@ namespace BrnNetwork
                     if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame()
                         && mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID))
                     {
-                        mpNetworkManager->GetMarkedManManager()->SendMarkedManDataToAll(true);
                         mpNetworkManager->GetMarkedManManager()->MarkingFinished();
                     }
                 }

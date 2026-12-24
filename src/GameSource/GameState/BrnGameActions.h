@@ -1797,6 +1797,9 @@ struct CGS_ALIGN(16) ResetPlayerCarAction : public GameAction<E_ACTION_RESET_PLA
     void SetKeepResetSection(bool lbKeepResetSection) { mbKeepResetSection = lbKeepResetSection; }
 
     bool HasToChangeLocation() const;
+    // DWARF BrnGameActions.h:572; ARTIST StateManager::ProcessGameStateActions 0x82574424..0x8257443C
+    // inlines it as a bool over the 64-bit id at +0x20.
+    bool HasToChangeCar() const { return mCarModelId != 0; }
 };
 CGS_STATIC_ASSERT((sizeof(ResetPlayerCarAction) == 80),
               "ResetPlayerCarAction must be the 80-byte image every AddEvent(.., 0, 80) posts");
@@ -2334,7 +2337,11 @@ struct PrepareForModeAction : public GameAction<E_ACTION_PREPARE_FOR_MODE>
     // BrnGameActions TU if it ever defines them out-of-line (it does not today: BrnGameActions.cpp
     // defines only Construct / GetGameModeParams / Get+SetPlayerDisconnected).
     s32                   GetCurrentRound() const { return miCurrentRound; }
-    bool                  IsMovingBetweenOnlineLobbyModes() const { return mbComingFromOnlineLobbyMode; }
+    // Both halves are the accessor's (PS3 h:1140; ARTIST 0x82574640..0x82574678).
+    bool                  IsMovingBetweenOnlineLobbyModes() const
+    {
+        return mbComingFromOnlineLobbyMode && IsOnlineFreeBurnLobby(GetGameModeParams()->GetGameModeType());
+    }
     void                  SetPlayerScoringIndex(s32 liIndex, EPlayerScoringIndex leIndex); // declared-only
     EPlayerScoringIndex   GetPlayerScoringIndex(s32 liIndex) const;      // declared-only
     bool                  GetPlayerDisconnected(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const; // X360 0x822A0198 (defined)
@@ -3553,7 +3560,7 @@ struct StopModeAction : public GameAction<E_ACTION_STOP_MODE>
                                    //       round-accessor ruling (BrnNetworkRoundManager.cpp).
     s32  miField0C;                // +0x0C ModeManager+3496; copied to GuiEventStopMode+0x04
                                    //       (`lwz r9, 0xDA8(r28) / stw r9, var_104` @0x8234BF10/28)
-    u8   mu8Field10;               // +0x10 IDENTITY CLEARED: mpCurrentGameMode ? mode->IsOnline() : 0
+    bool mu8Field10;               // +0x10 IDENTITY CLEARED: mpCurrentGameMode ? mode->IsOnline() : 0
                                    //       (`lwz r11,0xD98 / lbz r11,0xAC(r11)` @0x8234BF3C-4C, then
                                    //       `stb r16(1), var_100` / `stb r20(0), var_100`).
                                    //       [x] SETTLED 2026-08-26 (closure round): that +0xAC byte
@@ -3562,19 +3569,19 @@ struct StopModeAction : public GameAction<E_ACTION_STOP_MODE>
                                    //       Construct bodies now write it by that name. The producer
                                    //       (BrnModeManager_Start.cpp:621/:626) posts the real
                                    //       IsOnline() -- this field no longer posts a forced 0.
-    u8   mu8Field11;               // +0x11 SendModeStopMessages' `a3`; -> GuiEventStopMode+0x08
+    bool mu8Field11;               // +0x11 SendModeStopMessages' `a3`; -> GuiEventStopMode+0x08
                                    //       (`stb r15, var_FF` @0x8234BF1C)
-    u8   mu8Field12;               // +0x12 IDENTITY CLEARED: (NetworkRoundManager::miRoundsRemaining
+    bool mu8Field12;               // +0x12 IDENTITY CLEARED: (NetworkRoundManager::miRoundsRemaining
                                    //       == 0), i.e. "this was the last round".
                                    //       `lwz r11, 0x128(nrm) / subf r11,r20(0),r11 / cntlzw /
                                    //        extrwi 1,26 / stb r11, var_FE` @0x8234C0CC..0x8234C0DC.
                                    //       -> GuiEventStopMode+0x09
-    u8   mu8Field13;               // +0x13 ModeManager+38144 (forced true for a <2-player mode)
+    bool mu8Field13;               // +0x13 ModeManager+38144 (forced true for a <2-player mode)
                                    //       -> GuiEventStopMode+0x0A  FLAG (name still unrecovered)
-    u8   mu8Field14;               // +0x14 IDENTITY CLEARED: (leNextGameModeType == 2 ||
+    bool mu8Field14;               // +0x14 IDENTITY CLEARED: (leNextGameModeType == 2 ||
                                    //       leNextGameModeType == 16), the showtime pair, tested on
                                    //       r14 at 0x8234BF90..0x8234BFA4 -> `stb r10, var_FC`.
-    u8   mu8Field15;               // +0x15 IDENTITY CLEARED: NetworkRoundManager+0x130 ==
+    bool mu8Field15;               // +0x15 IDENTITY CLEARED: NetworkRoundManager+0x130 ==
                                    //       mbStartingGameDueToPlayerJoin
                                    //       (`lbz r10, 0x130(r10) / stb r10, var_FB` @0x8234BF20/2C).
     u8   maPad16[2];               // +0x16 tail padding to the attested 24

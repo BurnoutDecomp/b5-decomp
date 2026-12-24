@@ -627,14 +627,7 @@ namespace BrnNetwork
             CGS_ASSERT_AT(lpLiveRevengeRelationship != 0, "lpLiveRevengeRelationship", CGS_ARTIST_FILE, 590);
 
             liLocalPlayerLiveRevengeScore = lpLiveRevengeRelationship->GetCurrentScoreForLocalPlayer();
-            if ((liLocalPlayerLiveRevengeScore > 0 && lbVictim) || (liLocalPlayerLiveRevengeScore < 0 && lbAggressor))
-            {
-                lbScoreSettled = true;
-            }
-            else
-            {
-                lbScoreSettled = false;
-            }
+            lbScoreSettled = (liLocalPlayerLiveRevengeScore > 0 && lbVictim) || (liLocalPlayerLiveRevengeScore < 0 && lbAggressor);
         }
 
         // Buffer the takedown move against every tracked player.
@@ -663,16 +656,18 @@ namespace BrnNetwork
 
                 lAggressorNetworkPlayerID =
                     mpNetworkModule->GetNetworkPlayerID(static_cast<EActiveRaceCarIndex>(leAggressorActiveRaceCarIndex));
-                lNewMove.Clear();
-                lNewMove.meAggressiveMoveType      = E_AGGRESSIVE_MOVE_TAKE_DOWN;
-                lNewMove.mAggressorNetworkPlayerID = lAggressorNetworkPlayerID;
                 lVictimNetworkPlayerID =
                     mpNetworkModule->GetNetworkPlayerID(static_cast<EActiveRaceCarIndex>(leVictimActiveRaceCarIndex));
-                lNewMove.mVictimNetworkPlayerID    = lVictimNetworkPlayerID;
-                lNewMove.meTakedownType            = lpTakedownEvent->meType;
-                lNewMove.mbMarkedMan               = lpTakedownEvent->mbMarkedManTakeDown;
-                lNewMove.mbSettledScore            = lbScoreSettled;
+
+                // The assignment order is the PS3 build's (lines 624..632).
+                lNewMove.Clear();
+                lNewMove.meAggressiveMoveType       = E_AGGRESSIVE_MOVE_TAKE_DOWN;
+                lNewMove.mAggressorNetworkPlayerID  = lAggressorNetworkPlayerID;
+                lNewMove.mVictimNetworkPlayerID     = lVictimNetworkPlayerID;
+                lNewMove.mbMarkedMan                = lpTakedownEvent->mbMarkedManTakeDown;
+                lNewMove.mbSettledScore             = lbScoreSettled;
                 lNewMove.miNumberOfTimesTriedToSend = 0;
+                lNewMove.meTakedownType             = lpTakedownEvent->meType;
 
                 // ARTIST 0x82570EB4..0x82570EE0: the move's type goes to the log channel as an integer.
                 CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput

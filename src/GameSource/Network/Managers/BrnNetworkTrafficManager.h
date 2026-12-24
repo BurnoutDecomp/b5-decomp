@@ -80,8 +80,6 @@ namespace BrnNetwork
             NetworkPlayerID     mOwningNetworkPlayerID;                                 // +0x04
             s32                 miCrashingTrafficDataCount;                             // +0x08
             CrashingTrafficData maCrashingTrafficData[KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE]; // +0x10
-
-            BufferedMessage& operator=(const BufferedMessage& lOther);
         };
 
         // The pending traffic-restart request (console 18 bytes).
@@ -116,6 +114,7 @@ namespace BrnNetwork
         void RemovePlayer(NetworkPlayerID lPlayerID);
         void Disconnected();
         void ClearCrashingTraffic();
+        void ClearHullSyncData();
         void OnGameLaunching();
         void OnGameStart();
         void OnRoundStart(bool lbSuppressHullSyncsUntilReset);

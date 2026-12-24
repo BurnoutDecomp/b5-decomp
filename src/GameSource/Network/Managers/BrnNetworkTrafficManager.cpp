@@ -88,24 +88,6 @@ namespace BrnNetwork
     static const Vector2  K_TRAFFIC_RESTART_PENDING_TEXT_POS(KF_TRAFFIC_RESTART_PENDING_TEXT_POS_X, KF_TRAFFIC_RESTART_PENDING_TEXT_POS_Y);
 
     // =========================================================================
-    // BufferedMessage::operator=
-    // A plain whole-object copy: the head (frame, owner, count) then all 24 records.
-    // =========================================================================
-    TrafficManager::BufferedMessage& TrafficManager::BufferedMessage::operator=(const BufferedMessage& lOther)
-    {
-        mu16FramesSinceRoundStart  = lOther.mu16FramesSinceRoundStart;
-        mOwningNetworkPlayerID     = lOther.mOwningNetworkPlayerID;
-        miCrashingTrafficDataCount = lOther.miCrashingTrafficDataCount;
-
-        for (s32 liIndex = 0; liIndex < KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE; ++liIndex)
-        {
-            maCrashingTrafficData[liIndex].mu16VehicleID = lOther.maCrashingTrafficData[liIndex].mu16VehicleID;
-            maCrashingTrafficData[liIndex].mMatrix       = lOther.maCrashingTrafficData[liIndex].mMatrix;
-        }
-        return *this;
-    }
-
-    // =========================================================================
     // Constructor
     // Per slot the console installs the message vtables, marks the two hull-sync arrays and
     // the slot's own buffered-hull array unconstructed (-1) and default-constructs the two
@@ -242,6 +224,20 @@ namespace BrnNetwork
             maBufferedCrashingTrafficMessages[liIndex].miCrashingTrafficDataCount = -1;
             CgsCore::MemSet(maBufferedCrashingTrafficMessages[liIndex].maCrashingTrafficData, 0,
                             sizeof(maBufferedCrashingTrafficMessages[liIndex].maCrashingTrafficData));
+        }
+    }
+
+    // =========================================================================
+    // ClearHullSyncData -- forgets every player's buffered hull activations (DWARF :482; the
+    // loop is inlined in Update at ARTIST 0x8256D618).
+    // =========================================================================
+    void TrafficManager::ClearHullSyncData()
+    {
+        s32 liIndex;   // DWARF :484
+
+        for (liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
+        {
+            maTrafficData[liIndex].mBufferedHullActivates.Clear();
         }
     }
 
@@ -1403,10 +1399,7 @@ namespace BrnNetwork
         if (mbSyncingTime || IsTrafficSystemResetPending())
         {
             ClearCrashingTraffic();
-            for (s32 liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
-            {
-                maTrafficData[liIndex].mBufferedHullActivates.Clear();
-            }
+            ClearHullSyncData();
             mbLastHashDataValid = false;
             maStoredTrafficHashes.Clear();
         }

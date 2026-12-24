@@ -417,8 +417,7 @@ namespace BrnNetwork
     // (no search time stamped yet) runs straight away.
     void MatchMakingManager::UpdateWaitToSearch()
     {
-        if ((mpNetworkManager->GetTime() - mLastSearchTime) >= CgsSystem::Time(KF_SEARCH_INTERVAL)
-            || mLastSearchTime <= CgsSystem::Time(0.0f))
+        if ((mpNetworkManager->GetTime() - mLastSearchTime) >= KF_SEARCH_INTERVAL || mLastSearchTime <= 0.0f)
         {
             if (ServerInterfaceIdle())
             {

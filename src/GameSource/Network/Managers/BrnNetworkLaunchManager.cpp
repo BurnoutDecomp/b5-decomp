@@ -250,11 +250,18 @@ namespace BrnNetwork
             }
 
             if (lpGames->IsLocalPlayerHost())
+            {
                 lpGames->LockGame();
-
-            meSubState             = E_SUBSTATE_LOCKING;
-            miNumPlayersSetPlaying = 0;
-            leStatus               = E_STATUS_LAUNCHING;
+                meSubState             = E_SUBSTATE_LOCKING;
+                miNumPlayersSetPlaying = 0;
+                leStatus               = E_STATUS_LAUNCHING;
+            }
+            else
+            {
+                meSubState             = E_SUBSTATE_LOCKING;
+                miNumPlayersSetPlaying = 0;
+                leStatus               = E_STATUS_LAUNCHING;
+            }
         }
 
         return leStatus;
