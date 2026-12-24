@@ -60,15 +60,6 @@ namespace Deformation
         // console kept them inline in this header; the old "declared only; bodies elsewhere" note
         // pointed at bodies that never existed anywhere (trial2_build.log named three of them as
         // unresolved). Inlined here as the member reads they are.
-        // DWARF BrnTagPoint.h:66, body :159..:163: inlined by DeformableObject::UpdateIK 0x8260887C..0x826088F0.
-        void Update(VecFloat lfAmount)
-        {
-            Vector3 lTargetPos = (mpSensorA->GetLocalPosition() + mpSpec->GetOffsetFromDeformationSensorA()) * mpSpec->GetWeightAVec()
-                               + (mpSensorB->GetLocalPosition() + mpSpec->GetOffsetFromDeformationSensorB()) * mpSpec->GetWeightBVec();
-            mPos += (lTargetPos - mPos) * lfAmount;
-            mfScratchAmount = mpSensorA->GetScratchAmount() * mpSpec->GetWeightA() + mpSensorB->GetScratchAmount() * mpSpec->GetWeightB();
-        }
-
         const Vector3&           GetPosition() const             { return mPos; }
         const DeformationSensor* GetDeformationSensorA() const   { return mpSensorA; }
         const DeformationSensor* GetDeformationSensorB() const   { return mpSensorB; }

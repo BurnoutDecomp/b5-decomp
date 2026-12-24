@@ -885,7 +885,8 @@ public:
     // VehicleManager::GetPhysicsEntityIDFromGlobalEntityID inlines for its TRAFFIC arm.
     CgsSceneManager::EntityId GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId lGlobalEntityID) const;
 
-    // DWARF BrnPhysicalTrafficManager.h:999 (local lPhysicsEntityId), header-inline: UpdateTrafficDriver 0x825CA96C..0x825CAA08.
+    // __forceinline: DWARF homes it here (local lPhysicsEntityId h:999); its one caller, UpdateTrafficDriver, expands it in ARTIST
+    // (0x825CA96C..0x825CAA08) and on PS3 (0x711D80..0x711D9C, lines h:944..:947), and neither build keeps a copy.
     __forceinline bool IsTrafficVehiclePhysical(CgsSceneManager::EntityId lTrafficGlobalEntityId) const
     {
         CgsSceneManager::EntityId lPhysicsEntityId;
@@ -1224,6 +1225,9 @@ __forceinline bool PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID_
 // (0x825A6248: the message through the stream's vtable operator<<, the global id through AppendFormat
 // "0x%X"). The result starts as K_INVALID_ENTITY_ID (ARTIST loads 0x82F2A07C into the result register
 // at 0x825A61C4, before the lookup).
+// __forceinline: the PS3 line table expands h:1022 / h:1030 in every caller (0x6AC834, 0x711D1C, 0x7282FC, 0x7A064C), ARTIST expands
+// it, message included, in all five functions that carry the message (0x825A5618, 0x825A6010, 0x825A99E8, 0x825CA8A0, 0x82629F20),
+// and neither build keeps a copy.
 __forceinline CgsSceneManager::EntityId PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID(
     CgsSceneManager::EntityId lGlobalEntityID) const
 {
