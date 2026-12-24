@@ -376,6 +376,25 @@ bool EAStringC::operator>=(const char* const pStrText) const
     return strcmp(GetInternalBuffer(), pStrText) >= 0;
 }
 
+// @ 0x82AD8650 / 0x82AD86A8: one shared buffer compares equal, otherwise the inline strcmp of the two buffers.
+bool EAStringC::operator<(const EAStringC& strText) const
+{
+    if (m_pData == strText.m_pData)
+        return false;
+    return strcmp(GetInternalBuffer(), strText.GetInternalBuffer()) < 0;
+}
+
+bool EAStringC::operator<=(const EAStringC& strText) const
+{
+    if (m_pData == strText.m_pData)
+        return true;
+    return strcmp(GetInternalBuffer(), strText.GetInternalBuffer()) <= 0 ? true : false;
+}
+
+// @ 0x82ADC190 (calls 0x82AD86A8) and 0x82ADC1C0 (calls 0x82AD8650).
+bool EAStringC::operator>(const EAStringC& strText) const { return !(*this <= strText); }
+bool EAStringC::operator>=(const EAStringC& strText) const { return !(*this < strText); }
+
 uint32_t EAStringC::operator[](const int32_t index) const
 {
     return static_cast<uint32_t>(static_cast<int32_t>(GetInternalBuffer()[index]));
@@ -637,23 +656,18 @@ EAStringC EAStringC::Mid(const int32_t iFirst, const int32_t iCount) const
 {
     int32_t iStart = iFirst;
     int32_t iLen   = iCount;
-    if (iFirst < 0)
+    if (iStart < 0)
     {
-        iLen += iFirst;                          // a negative start eats into the count
+        iLen += iStart;                          // a negative start eats into the count
         iStart = 0;
-        if (iLen <= 0)
-            return EAStringC(EMPTY_STRING);
     }
-    else if (iCount <= 0)
-    {
+    if (iLen <= 0)
         return EAStringC(EMPTY_STRING);
-    }
 
     const int32_t iAvail = static_cast<int32_t>(m_pData->m_uSize) - iStart;
     if (iAvail <= 0)
         return EAStringC(EMPTY_STRING);
-    if (iLen > iAvail)
-        iLen = iAvail;
+    iLen = iLen < iAvail ? iLen : iAvail;
 
     EAStringC temp(*this);
     temp.ChangeBuffer(iLen, static_cast<uint32_t>(iFirst), iLen, CB_PUSH_ZERO, iLen);
@@ -674,6 +688,22 @@ int32_t EAStringC::Find(const char* const pStrText, const int32_t iStart) const
         iPos = 0;
 
     const char* pFound = strstr(GetBuffer() + iPos, pStrText);
+    if (pFound)
+        return static_cast<int32_t>(pFound - GetBuffer());
+    return -1;
+}
+
+// @ 0x82AD8B80: the character form, through strchr.
+int32_t EAStringC::Find(const char cChar, const int32_t iStart) const
+{
+    if (iStart >= static_cast<int32_t>(GetLength()))
+        return -1;
+
+    int32_t iPos = iStart;
+    if (iPos < 0)
+        iPos = 0;
+
+    const char* pFound = strchr(GetBuffer() + iPos, cChar);
     if (pFound)
         return static_cast<int32_t>(pFound - GetBuffer());
     return -1;

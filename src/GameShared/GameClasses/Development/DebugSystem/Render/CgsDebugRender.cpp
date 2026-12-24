@@ -4,7 +4,9 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"  // the immediate renderer Dispatch2D replays into
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
+#include "rw/math/vpu/vector2_operation.h"
 #include "rw/math/vpu/vector3_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"
 
 #include <cmath>
 #include <cstring>
@@ -667,15 +669,15 @@ namespace CgsDev
         Draw2DArrowHead(lv2End, lfAngleRad, lfLength * 0.25f, lColour);
     }
 
-    // X360 0x8282B940. Convert the endpoint displacement to the console's screen-space angle,
-    // then forward to the angle/length overload. The PPC body negates delta-Y before atan.
-    void DebugRender::Draw2DArrow(Vector2 lv2Start, Vector2 lv2End, RGBA lColour)
+    // @ 0x8282B940. DWARF CgsDebugRender.cpp:650 lDisplacement, :651 lfLength, :652 lfAngleRad (the Y component is
+    // negated: screen space points down).
+    void DebugRender::Draw2DArrow(const Vector2 lStartPosition, const Vector2 lEndPosition, RGBA lColourRGBA)
     {
-        const f32 lfDeltaX = lv2End.mV.x - lv2Start.mV.x;
-        const f32 lfDeltaY = lv2End.mV.y - lv2Start.mV.y;
-        const f32 lfLength = std::sqrt(lfDeltaX * lfDeltaX + lfDeltaY * lfDeltaY);
-        const f32 lfAngleRad = std::atan2(-lfDeltaY, lfDeltaX);
-        Draw2DArrow(lv2Start, lfAngleRad, lfLength, lColour);
+        const Vector2 lDisplacement = lEndPosition - lStartPosition;
+        const f32 lfLength = rw::math::vpu::Magnitude(lDisplacement);
+        const f32 lfAngleRad = rw::math::vpu::ATan2(-lDisplacement.Y(), lDisplacement.X());
+
+        Draw2DArrow(lStartPosition, lfAngleRad, lfLength, lColourRGBA);
     }
 
     // ARTIST 8282B2D8: v1 is position and v2 is size, copied without subtraction.

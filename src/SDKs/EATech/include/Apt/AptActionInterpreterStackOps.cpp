@@ -1359,19 +1359,19 @@ AptValue* AptActionInterpreter::_createObject(AptValue* pScope, AptValue* pTarge
         // (X360 sub_82AFB2A8 -> the TextFormat field ctor sub_82AFAEB8), in the
         // console's coercion order (descending 12..2, then size, then font).
         // Integer defaults are -1 ("inherit"); url (r26) / target (r25) default 0
-        // (li r15,0 @0x82B0809C) and are coerced for side effect only -- the record
-        // never stores them; leading (r19) is likewise coerced-then-dropped. font
+        // (li r15,0 @0x82B0809C); they and leading (r19) are passed on, and the record
+        // never stores them. font
         // (r4) and align (r24, stack slot var_C4) pass as raw AptValues defaulting
         // to off_8324D814 (`undefined`); size rides fp1 (default -1.0,
         // flt_820037C8). Asm-verified against the @0x82B08088 call setup
         // (@0x82B08414..0x82B08674).
-        if (nArgs > 12) (void)stackAt(12)->toInteger();                                // leading (r19) -- coerced, dropped
+        const s32       nLeading     = (nArgs > 12) ? stackAt(12)->toInteger() : -1;   // r19
         const s32       nIndent      = (nArgs > 11) ? stackAt(11)->toInteger() : -1;   // r20
         const s32       nRightMargin = (nArgs > 10) ? stackAt(10)->toInteger() : -1;   // r21
         const s32       nLeftMargin  = (nArgs > 9)  ? stackAt(9)->toInteger()  : -1;   // r23
         AptValue* const pAlign       = (nArgs > 8)  ? stackAt(8) : gpUndefinedValue;   // r24 (raw value, no coercion)
-        if (nArgs > 7)  (void)stackAt(7)->toInteger();                                 // target (r25) -- coerced, unused
-        if (nArgs > 6)  (void)stackAt(6)->toInteger();                                 // url    (r26) -- coerced, unused
+        const s32       nTarget      = (nArgs > 7)  ? stackAt(7)->toInteger() : 0;     // r25
+        const s32       nUrl         = (nArgs > 6)  ? stackAt(6)->toInteger() : 0;     // r26
         const s32       nUnderline   = (nArgs > 5)  ? stackAt(5)->toInteger() : -1;    // r27
         const s32       nItalic     = (nArgs > 4)  ? stackAt(4)->toInteger() : -1;     // r29
         const s32       nBold       = (nArgs > 3)  ? stackAt(3)->toInteger() : -1;     // r30
@@ -1380,7 +1380,7 @@ AptValue* AptActionInterpreter::_createObject(AptValue* pScope, AptValue* pTarge
         AptValue* const pFont       = (nArgs > 0)  ? stackAt(0) : gpUndefinedValue;    // r4
 
         pNew = new AptTextFormat(pFont, fSize, nColor, nBold, nItalic, nUnderline,
-                                 nLeftMargin, nRightMargin, nIndent, pAlign);   // operator new(64) + sub_82AFB2A8
+                                 nUrl, nTarget, pAlign, nLeftMargin, nRightMargin, nIndent, nLeading);   // 0x82AFB2A8
     }
     else if (_stricmp(pClassStr, "Color") == 0)
     {
@@ -1424,13 +1424,7 @@ AptValue* AptActionInterpreter::_createObject(AptValue* pScope, AptValue* pTarge
             // Error, then assign its message (and the "Error" name).
             EAStringC scratch;                                  // console v53 (&unk_82F72FF8 seed)
             const EAStringC* pMsg = AptValue::Get_ToString(stackAt(0), &scratch);
-            EAStringC message(*pMsg);                           // console: copy + IncreaseInternalRefCount
-
-            pNew = new AptError();                              // operator new(40) + sub_82AF0C50(v37, msg)
-            // FLAG: the message-bearing AptError ctor (console sub_82AF0C50 -- stores
-            // mMessage from `message` and mName = "Error") is the follow-on message form;
-            // AptError.h only declares the default ctor, so the message is not stored yet.
-            (void)message;
+            pNew = new AptError(*pMsg);                         // operator new(40) + 0x82AF0C50 with a copy of the message
         }
         else
         {

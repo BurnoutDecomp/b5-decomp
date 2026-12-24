@@ -27,13 +27,6 @@ namespace CgsDev
         // at 0x82F319B0 to the string at 0x820DBD84.
         const char* MenuWindow::KPC_EMPTYMENU = "(empty)";
 
-        // Pool element ctor: a freshly pooled window owns no menu until Prepare pairs it with one.
-        MenuWindow::MenuWindow()
-            : Window()
-            , mpMenu(0)
-        {
-        }
-
         // MenuManager pairs the pooled window with the Menu it displays. The window is sized 10x10
         // and takes the menu's caption; an empty caption suppresses the caption bar (X360 0x8282EAA8:
         // Window::Prepare(10, 10, macCaption, *macCaption ? 0 : KX_FLAGNOCAPTION) then store mpMenu).

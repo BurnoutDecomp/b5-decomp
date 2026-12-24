@@ -301,6 +301,23 @@ namespace CgsNetwork
         return LobbyNameCmp(lpSet->strOwner, lLobbyUser.name) == 0;
     }
 
+    // DWARF CgsServerInterfaceUsersets.cpp:364 / :387 / :406 / :430. ARTIST expands ConvertError and EndAction in
+    // DefaultCallback 0x82889450.
+    EServerInterfaceError ServerInterfaceUsersets::ConvertError(int liErrorCode, EAction leAction)
+    {
+        const DSErrorToServerInterfaceError* lpMappingTable = KA_DS_ERROR_TABLE_LOOKUP[leAction].mpMappingTable;   // :366
+        int liNumMappings = KA_DS_ERROR_TABLE_LOOKUP[leAction].miNumMappings;                                     // :367
+
+        return ServerInterfaceComponent::ConvertError(liErrorCode, lpMappingTable, liNumMappings);
+    }
+
+    void ServerInterfaceUsersets::DefaultCallback(LobbyApiRefT* /*lpApiRef*/, LobbyApiMsgT* lpMsg, void* lpData)
+    {
+        ServerInterfaceUsersets* lpLobbyComponent = static_cast<ServerInterfaceUsersets*>(lpData);   // :389
+
+        lpLobbyComponent->EndAction(lpMsg->code);
+    }
+
     void ServerInterfaceUsersets::StartAction(EAction leAction)
     {
         meCurrentAction = leAction;
@@ -310,15 +327,10 @@ namespace CgsNetwork
                           mpServerInterface->GetMessageBuffer(), DefaultCallback, this);
     }
 
-    void ServerInterfaceUsersets::DefaultCallback(LobbyApiRefT* /*lpLobbyApi*/, LobbyApiMsgT* lpMsg,
-                                                  void* lpUserData)
+    void ServerInterfaceUsersets::EndAction(int liErrorCode)
     {
-        ServerInterfaceUsersets* lpThis = static_cast<ServerInterfaceUsersets*>(lpUserData);
-
-        const DSErrorToServerInterfaceErrorTable& lrTable = KA_DS_ERROR_TABLE_LOOKUP[lpThis->meCurrentAction];
-        lpThis->ServerInterfaceComponent::EndActionCore(
-            lpThis->ConvertError(lpMsg->code, lrTable.mpMappingTable, lrTable.miNumMappings));
-        lpThis->meCurrentAction = E_ACTION_COUNT;
+        ServerInterfaceComponent::EndActionCore(ConvertError(liErrorCode, meCurrentAction));
+        meCurrentAction = E_ACTION_COUNT;
     }
 
     void ServerInterfaceUsersets::CreateUserset(ServerInterfaceUsersetParamsBase* lpParams)

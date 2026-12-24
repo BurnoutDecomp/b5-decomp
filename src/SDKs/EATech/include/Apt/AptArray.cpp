@@ -649,27 +649,25 @@ static EAStringC gAptSortOnField;   // off_82F73384
 //        v5 = get(0);  length -= 1;
 //        if (oldLen != 1) memmove(mpArray, mpArray+1, 4*(oldLen-1));
 //        mpArray[length] = 0;  return v5;
-// The console memmove strides 4-byte pointers; widened here to sizeof(AptValue*).
+// @ 0x82AD6CD8: the pop sibling's shape, one result local seeded with `undefined`.
 // ---------------------------------------------------------------------------
 AptValue* AptArray::sMethod_shift(AptArray* pThis)
 {
-    if (!pThis->isArray())
-        return gpUndefinedValue;
+    AptValue* pRet = gpUndefinedValue;
 
-    const int nOldLen = pThis->mnLength;   // *(this+10)
-    if (nOldLen <= 0)
-        return gpUndefinedValue;
+    if (pThis->isArray())
+    {
+        if (pThis->mnLength > 0)
+        {
+            pRet = pThis->get(0);
+            pThis->mnLength--;
+            if (pThis->mnLength)
+                memmove(pThis->mpArray, pThis->mpArray + 1, sizeof(AptValue*) * pThis->mnLength);
+            pThis->mpArray[pThis->mnLength] = 0;
+        }
+    }
 
-    // The first element (handed to the caller; ref ownership transfers out).
-    AptValue* pElement = pThis->get(0);    // AptArray::get(this, 0)
-
-    pThis->mnLength = nOldLen - 1;         // *(this+10) = v4 - 1
-    if (nOldLen != 1)
-        std::memmove(pThis->mpArray, pThis->mpArray + 1,
-                     sizeof(AptValue*) * static_cast<size_t>(nOldLen - 1));   // 4*(v4-1) -> x64 stride
-    pThis->mpArray[pThis->mnLength] = 0;   // *(4*length + mpArray) = 0 -- transfer ref out
-
-    return pElement;
+    return pRet;
 }
 
 // ---------------------------------------------------------------------------

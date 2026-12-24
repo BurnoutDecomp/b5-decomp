@@ -89,6 +89,7 @@ AptValue*  AptCharacterTextInst::GetTextFormatWritable()  { return GetTextItemWr
 // ---------------------------------------------------------------------------
 // writes (through the tick-writable render item)
 // ---------------------------------------------------------------------------
+void AptCharacterTextInst::SetTextColor(int nColor)           { GetTextItemWritable()->SetTextColor(nColor); }                // @0x82AE1E58
 void AptCharacterTextInst::SetBackgroundColor(int nColor)     { GetTextItemWritable()->SetBackgroundColor(static_cast<uint32_t>(nColor)); }  // @0x82AE1EB8
 void AptCharacterTextInst::SetBorderColor(int nColor)         { GetTextItemWritable()->SetBorderColor(static_cast<uint32_t>(nColor)); }      // @0x82AE1EF8
 void AptCharacterTextInst::SetAlignment(int nAlignment)       { GetTextItemWritable()->SetAlignment(nAlignment); }            // @0x82AE1F70

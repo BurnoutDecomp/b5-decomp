@@ -186,7 +186,7 @@ namespace CgsNetwork
         virtual void InviteArrived(const PlayerName* lpPlayerName);
         virtual void InviteSent(bool lbSuccess);
 
-        s32 _SortBuddyFunction(const void* lpA, const void* lpB);
+        static s32 _SortBuddyFunction(const void* lpBuddyName1, const void* lpBuddyName2);   // @ 0x8287DCF0, a qsort comparator
 
     private:
         // Inlined into GetNumFullBuddies: the indexed buddy exists and is a real

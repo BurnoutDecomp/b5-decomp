@@ -64,26 +64,29 @@ namespace CgsDev
                 Clear();
         }
 
-        void LogWindow::Render(Debug2DImmediateRender* lpRender)
+        // @ 0x8282A010. DWARF CgsLogWindow.cpp:169 liIndex, :170 liCount, :171 lfY, :174 lColour; the metrics are
+        // asked for at each use (PS3 0xB3938C lines 171 / 187 / 196).
+        void LogWindow::Render(Debug2DImmediateRender* lp2dRender)
         {
-            Window::Render(lpRender);
+            Window::Render(lp2dRender);
 
-            const Metrics& lrMetrics = GetMetrics();
+            s32 liIndex = miLineHead;
+            s32 liCount = miLineCount - 1;
+            f32 lfY = GetY() + GetHeight() - GetMetrics().mfTextSize;
+
             RGBA lColour = GetPalette().mColourText;
             if (GetFlags() & KX_FLAGNOBACKGROUND)
                 lColour = GetPalette().mColourTextScreen;
 
-            f32 lfY = GetY() + GetHeight() - lrMetrics.mfTextSize;
-            s32 liIndex = miLineHead;
-            for (s32 liCount = 0; liCount < static_cast<s32>(miLineCount) - 1; ++liCount)
+            while (liCount--)
             {
-                liIndex = (liIndex + static_cast<s32>(miLineCount) - 1) % static_cast<s32>(miLineCount);
-                lpRender->DrawText(mpLinesArray[liIndex].macText,
-                                   GetX() + lrMetrics.mfWindowBorderSize + mfHorizontalIndent,
-                                   lfY, lrMetrics.mfTextSize, lColour);
+                liIndex = (liIndex + miLineCount - 1) % miLineCount;
+                lp2dRender->DrawText(mpLinesArray[liIndex].macText,
+                                     GetX() + GetMetrics().mfWindowBorderSize + mfHorizontalIndent,
+                                     lfY, GetMetrics().mfTextSize, lColour);
                 if (lfY < 0.0f)
                     break;
-                lfY -= lrMetrics.mfTextSize;
+                lfY -= GetMetrics().mfTextSize;
             }
         }
 

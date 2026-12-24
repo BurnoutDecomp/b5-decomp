@@ -289,22 +289,17 @@ void ClassExportPolicy::PrepareToClean(Vault& v)
     template const Definition* eastl::lower_bound(const Definition*, const Definition*, const Definition&);
 
 // @ 0x8280CB78. Release this vault's registry references; deletion stays deferred.
-void ClassExportPolicy::PrepareToDeinitialize(Vault& lrVault)
+// DWARF locals db :279, classkey :280, c :283.
+void ClassExportPolicy::PrepareToDeinitialize(Vault& v)
 {
-    ClassTable& lrClasses = GetDatabasePrivate()->mClasses;
-    u64 luKey = ScanForValidKey(lrClasses, 0xFFFFFFFFu);
-    while (luKey != 0)
+    const Database& db = Database::Get();
+    u64 classkey = db.GetFirstClass();
+    while (classkey != 0)
     {
-        ClassPrivate* lpClass = static_cast<ClassPrivate*>(lrClasses.Find(luKey));
-        if (lpClass->mSource == &lrVault)
-        {
-            lpClass->Release();
-        }
-
-        const u32 luIndex = lrClasses.FindIndex(luKey);
-        if (!lrClasses.ValidIndex(luIndex))
-            break;
-        luKey = ScanForValidKey(lrClasses, luIndex);
+        ClassPrivate* c = static_cast<ClassPrivate*>(db.GetClass(classkey));
+        if (c->GetSource() == &v)
+            c->Release();
+        classkey = db.GetNextClass(classkey);
     }
 }
 // Database::GetClass / GetFirstClass / GetNextClass (attribdatabase.cpp:451 / :461 / :466): the class key walk.

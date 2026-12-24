@@ -19,8 +19,6 @@ namespace CgsDev
         {
             static const char* KPC_EMPTYMENU;
 
-            MenuWindow();
-
             void Prepare(Menu* lpMenu);
 
             virtual void Update(f32 lfTimeStep, InputEvent leEvent);

@@ -137,9 +137,6 @@ namespace BrnNetwork
         static void _GetFriendsListFromServerComplete(void* lpBuddyManager, void* lpResult, bool lbSuccess);
         static void _UploadFriendsToServerComplete(void* lpBuddyManager, void* lpResult, bool lbSuccess);
 
-        // qsort comparator over PlayerName (X360 sub_8287DCF0 == LobbyNameCmp wrapper).
-        static int _SortPlayerNames(const void* lpA, const void* lpB);
-
         // ---- members (offsets pinned by the asm; see header comment) ---------
         BuddyManagerDebugComponent mDebugComponent;                  // +80160
         CgsNetwork::PlayerName     maServerBuddyList[KI_MAX_BUDDIES]; // +80868

@@ -80,6 +80,14 @@ AptError::AptError()
 {
 }
 
+// ctor @0x82AF0C50 -- the message comes by value (its reference is dropped at 0x82AF0CE4); the name is "Error" (0x820AE890).
+AptError::AptError(EAStringC strMessage)
+    : AptObject(AptVFT_Error, 8)
+    , mMessage(strMessage)
+    , mName("Error")
+{
+}
+
 // ---------------------------------------------------------------------------
 // objectMemberLookup @0x82AFD8C8
 //

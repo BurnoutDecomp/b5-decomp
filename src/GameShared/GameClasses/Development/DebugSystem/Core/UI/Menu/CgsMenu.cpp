@@ -17,14 +17,6 @@ namespace CgsDev
 {
     namespace DebugUI
     {
-        Menu::Menu()
-            : mpParent(0)
-            , mpCurrentMenuItem(0)
-        {
-            macCaption[0] = '\0';
-            mMenuItems.Clear();
-        }
-
         // ARTIST inlines it in MenuManager::CreateMenu 0x828295B8: the caption is a SafeStringCopy
         // (strncpy of KI_MAXMENUNAME - 1 bytes and a terminator, or an empty string for a null caption).
         void Menu::Prepare(const char* lpcCaption, Menu* lpParent)

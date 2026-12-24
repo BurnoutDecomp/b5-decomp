@@ -98,6 +98,7 @@ struct AptCharacterTextInst : public AptCharacterInst
     AptValue* GetTextFormatWritable();          // @0x82AE2050
 
     // ---- writes (through the writable render item) ----------------------------
+    void SetTextColor(int nColor);              // @0x82AE1E58
     void SetBackgroundColor(int nColor);        // @0x82AE1EB8
     void SetBorderColor(int nColor);            // @0x82AE1EF8
     void SetAlignment(int nAlignment);          // @0x82AE1F70

@@ -63,6 +63,8 @@ struct AptError : public AptObject
     // operator new); modelled as the obvious AptObject(AptVFT_Error, ...) base init
     // with empty members, consistent with the sibling object ctors.
     AptError();
+    // @0x82AF0C50: the message form (`new Error(message)`): stores the message and names the object "Error".
+    explicit AptError(EAStringC strMessage);
 
     // dtor @0x82AF0DD0 -- releases mName then mMessage (the two EAStringC member
     // destructors) and chains to ~AptObject. With RAII members + the AptObject base

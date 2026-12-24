@@ -1203,8 +1203,9 @@ namespace CgsNetwork
 
     void ServerInterfaceGames::OnEvent(EServerInterfaceEvent leEvent, void* /*lpData*/)
     {
-        if (leEvent == static_cast<EServerInterfaceEvent>(0))   // lobby API created
+        switch (leEvent)
         {
+        case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_CREATED:
             AllocDisplayLists();
             if (mpSearchSortCallback != 0)
             {
@@ -1226,9 +1227,9 @@ namespace CgsNetwork
             }
             GameManagerSetCallback(mpServerInterface->GetGameManagerRef(),
                                    &GameManagerCallback, this);
-        }
-        else if (leEvent == static_cast<EServerInterfaceEvent>(1))   // lobby API destroying
-        {
+            break;
+
+        case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_DESTROYING:
             if (miEventCallback != -1)
             {
                 LobbyApiClearCallback(mpServerInterface->GetLobbyAPIRef(), miEventCallback);
@@ -1240,11 +1241,15 @@ namespace CgsNetwork
                 miRespCallback = -1;
             }
             FreeDisplayLists();
-        }
-        else if (leEvent == static_cast<EServerInterfaceEvent>(5))   // disconnected
-        {
+            break;
+
+        case E_SERVER_INTERFACE_CONNECTION_EVENT_DISCONNECTED:
             meCurrentAction = E_ACTION_COUNT;
             XMemSet(&mLastGameRecord, 0, KI_PLAYER_RECORD_SIZE);
+            break;
+
+        default:
+            break;
         }
     }
 

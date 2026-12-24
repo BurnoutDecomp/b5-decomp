@@ -23,7 +23,7 @@ namespace PoolIO
 {
     // InputBuffer lifecycle + accessors (mirror of OutputBuffer; one embedded request queue at +4).
     void InputBuffer::Construct() { CgsModule::IOBuffer::Construct(); mPoolInputQueue.Construct(); }
-    void InputBuffer::Destruct()  { mPoolInputQueue.Clear(); }
+    void InputBuffer::Destruct()  { CgsModule::IOBuffer::Destruct(); mPoolInputQueue.Destruct(); }
     const InputBuffer::PoolInputQueue* InputBuffer::GetPoolInputQueue() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 233);

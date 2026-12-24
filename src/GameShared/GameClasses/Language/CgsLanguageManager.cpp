@@ -1734,7 +1734,7 @@ namespace CgsLanguage
     bool LanguageManager::FormatAndAddText(const char* lpcStringId, const char* lpcSourceText)
     {
         const u8* lpUtf8 = FindString(lpcSourceText);
-        CGS_ASSERT(lpUtf8 != 0, "lpUtf8");
+        CGS_ASSERT_AT(lpUtf8 != 0, "lpUtf8", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 676 /* ARTIST 0x82864C18 */);
         return AddString(lpcStringId, lpUtf8);
     }
 }

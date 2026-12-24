@@ -90,9 +90,10 @@ struct TextFormat
     // The AS `TextFormat(...)` field ctor -- stamp every field from the call's
     // arguments (X360 sub_82AFAEB8; the ctor SHAPE is attested by the PS3 DecFIGS
     // symbol _ZN10TextFormatC1EP8AptValuefjiiiiiS1_iiii -- a real TextFormat ctor).
-    TextFormat(AptValue* pFont, float fSize, s32 nColor, s32 nBold, s32 nItalic,
-               s32 nUnderline, s32 nLeftMargin, s32 nRightMargin, s32 nIndent,
-               AptValue* pAlign);   // sub_82AFAEB8
+    // url, target and leading are passed and never stored.
+    TextFormat(AptValue* pFont, float fSize, u32 nColor, s32 nBold, s32 nItalic,
+               s32 nUnderline, s32 nUrl, s32 nTarget, AptValue* pAlign, s32 nLeftMargin,
+               s32 nRightMargin, s32 nIndent, s32 nLeading);   // @0x82AFAEB8
 
     // copyTextFormatObj @0x82AE5820 -- SELECTIVE overlay: copy each of pSource's
     // fields only when it is NOT at its inherit sentinel (align 3 / color -1 /
@@ -126,9 +127,9 @@ struct AptTextFormat : public AptObject
     explicit AptTextFormat(const TextFormat* pSource);   // @0x82AF1730
     // The AS-object field ctor (X360 sub_82AFB2A8): the AptObject base + the embedded
     // record built by the TextFormat field ctor.
-    AptTextFormat(AptValue* pFont, float fSize, s32 nColor, s32 nBold, s32 nItalic,
-                  s32 nUnderline, s32 nLeftMargin, s32 nRightMargin, s32 nIndent,
-                  AptValue* pAlign);   // sub_82AFB2A8
+    AptTextFormat(AptValue* pFont, float fSize, u32 nColor, s32 nBold, s32 nItalic,
+                  s32 nUnderline, s32 nUrl, s32 nTarget, AptValue* pAlign, s32 nLeftMargin,
+                  s32 nRightMargin, s32 nIndent, s32 nLeading);   // @0x82AFB2A8
     AptTextFormat() : AptObject(AptVFT_TextFormat, 8) {}
     virtual ~AptTextFormat() {}                          // @0x82AF17F8
 

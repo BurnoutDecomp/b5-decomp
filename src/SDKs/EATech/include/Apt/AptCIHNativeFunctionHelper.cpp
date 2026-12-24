@@ -38,6 +38,7 @@
 #include "SDKs/EATech/include/Apt/AptObject.h"                    // AptObject (the getBounds result object)
 #include "SDKs/EATech/include/Apt/AptString/StringPool.h"          // StringPool::GetString (getBounds member names)
 #include "SDKs/EATech/include/Apt/AptTextFormat.h"                // TextFormat record (setTextFormat) + AptTextFormat
+#include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"          // getTextFormat's align argument
 #include "SDKs/EATech/include/Apt/AptCharacterTextInst.h"         // SetCreatedDynamic / SetStateFlags / GetBoundsWritable (createTextField)
 #include "SDKs/EATech/include/Apt/AptRenderItemDynamicText.h"     // mpTextFormat / mStateFlags / SetAlignment / SetTextFormat
 #include "SDKs/EATech/include/Apt/AptDisplayListState.h"          // findInst / ChangeDepth / swapDepths (swapDepths)
@@ -1145,7 +1146,7 @@ static void EnsureFieldTextFormat(AptCIH* pNode, AptRenderItemDynamicText* pFiel
     TextFormat* pDefault = 0;
     if (void* pBlock = gpAptPseudoDataPool->Allocate(sizeof(TextFormat)))   // X360 Allocate(32)
         pDefault = ::new (pBlock) TextFormat(
-            gpUndefinedValue, KF_TEXTFORMAT_INHERIT_SIZE, -1, -1, -1, -1, -1, -1, -1, gpUndefinedValue);
+            gpUndefinedValue, KF_TEXTFORMAT_INHERIT_SIZE, 0xFFFFFFFFu, -1, -1, -1, 0, 0, gpUndefinedValue, -1, -1, -1, -1);
     static_cast<AptRenderItemDynamicText*>(pNode->GetCharacterInst()->GetRenderItemWritable())
         ->SetTextFormat(reinterpret_cast<AptValue*>(pDefault));
 }
@@ -1220,7 +1221,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getTextFormat(AptValue* pContext, 
     AptTextFormat* pResult = 0;
     if (void* pBlock = AptTextFormat::operator new(sizeof(AptTextFormat)))   // X360 operator new(64)
         pResult = ::new (pBlock) AptTextFormat(   // sub_82AFB2A8 (the AS-object field ctor)
-            gpUndefinedValue, 0.0f, -1, -1, -1, -1, -1, -1, -1, gpUndefinedValue);
+            gpUndefinedValue, 0.0f, 0xFFFFFFFFu, 0, 0, 0, 0, 0, AptBoolean::Create(true), 0, 0, 0, 0);   // 0x82AFBC00..0x82AFBC3C
 
     EnsureFieldTextFormat(pNode, pField);
 

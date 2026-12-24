@@ -278,6 +278,14 @@ AptMatrix* AptCharacterInst::GetPositionMatrixWritable()
 }
 
 // ---------------------------------------------------------------------------
+// GetColorMatrixWritable @0x82AE6678 -- the same for the colour matrix (0x82AE5290).
+// ---------------------------------------------------------------------------
+AptCXForm* AptCharacterInst::GetColorMatrixWritable()
+{
+    return GetRenderItemWritable()->GetColorMatrixWritable();
+}
+
+// ---------------------------------------------------------------------------
 // ItemFirstChildChanged @0x82AE1C78
 //   return AptRenderTreeManager::Update_ItemFirstChildChanged(
 //              gpCurrentTargetSim[11], a1, dword_8324E520);

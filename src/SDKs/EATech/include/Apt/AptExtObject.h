@@ -104,6 +104,8 @@ public:
     // X360 CreateNewAptObject @0x82AF07E0 (inlines AptObject::operator new(32) +
     // AptValueWithHash(AptVFT_Object,8) + the AptObject vtable). Null on exhaustion.
     static AptObject* CreateNewAptObject();
+    // @0x82AF0850: the same object with the caller's hash capacity (r3, handed to AptValueWithHash as r5).
+    static AptObject* CreateNewAptObject(int nHashSize);
 
     // Allocate a fresh AS native-function value wrapping pAptExtFnc from the GC pool.
     // X360 CreateNewAptFunction @0x82AF08D0. Null on exhaustion.

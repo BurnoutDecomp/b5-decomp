@@ -99,7 +99,7 @@ namespace CgsNetwork
 
                 if (mpBuddies)
                 {
-                    // &_SortBuddyFunction is overloaded (member + static); select the
+                    // &_SortBuddyFunction is overloaded (two statics); select the
                     // static 4-arg comparator the HLB API expects.
                     s32 (*lpfnSort)(void*, s32, void*, void*) = &BuddyManagerBase::_SortBuddyFunction;
                     HLBApiSetSortFunction(mpBuddies, reinterpret_cast<void*>(lpfnSort));
@@ -320,6 +320,19 @@ namespace CgsNetwork
         const char* lpcName2 = HLBBudGetName(static_cast<HLBBudT*>(lpHLBBuddy2));
         const char* lpcName1 = HLBBudGetName(static_cast<HLBBudT*>(lpHLBBuddy1));
         return LobbyNameCmp(lpcName1, lpcName2);
+    }
+
+    // @ 0x8287DCF0 (DWARF cpp:1322, locals :1324 / :1325): the player name comparator
+    // BrnNetwork::BuddyManagerBase hands to qsort (0x825544BC).
+    s32 BuddyManagerBase::_SortBuddyFunction(const void* lpBuddyName1, const void* lpBuddyName2)
+    {
+        const PlayerName* lpPlayerName1 = static_cast<const PlayerName*>(lpBuddyName1);
+        const PlayerName* lpPlayerName2 = static_cast<const PlayerName*>(lpBuddyName2);
+
+        CGS_ASSERT_AT(lpPlayerName1, "lpPlayerName1", CGS_ARTIST_FILE, 1330 /* ARTIST 0x8287DD1C */);
+        CGS_ASSERT_AT(lpPlayerName2, "lpPlayerName2", CGS_ARTIST_FILE, 1331 /* ARTIST 0x8287DD40 */);
+
+        return UsernameCompare(lpPlayerName1->macName, lpPlayerName2->macName);
     }
 
     // =========================================================================

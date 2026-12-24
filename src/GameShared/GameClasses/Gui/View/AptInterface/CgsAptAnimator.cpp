@@ -195,7 +195,7 @@ namespace CgsGui
     // push one channel value onto the animated apt object.
     void Animator::SetAptValue(const char* lpacVariable, f32 lfValue)
     {
-        CGS_ASSERT(lpacVariable != 0, "Invalid variable name");
+        CGS_ASSERT_STREAM_AT(lpacVariable != 0, "Invalid variable name", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 303);
 
         mpObjectController->SetObjectVariableFloat(lpacVariable, lfValue);
     }

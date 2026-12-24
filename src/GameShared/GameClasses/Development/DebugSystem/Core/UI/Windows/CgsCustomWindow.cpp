@@ -42,12 +42,9 @@ namespace CgsDev
 
         bool CustomWindowMenuItem::IsUseful() const { return true; }
 
-        void CustomWindowMenuItem::GetDisplayName(char* lpcBuffer, s32 liBufferLen) const
+        void CustomWindowMenuItem::GetDisplayName(char* lpcDisplayName, s32 liSize) const
         {
-            if (liBufferLen <= 0)
-                return;
-            std::strncpy(lpcBuffer, mpWindow->GetCaption(), static_cast<size_t>(liBufferLen - 1));
-            lpcBuffer[liBufferLen - 1] = '\0';
+            DebugUI::SafeStringCopy(lpcDisplayName, mpWindow->GetCaption(), liSize);
         }
 
         Window* CustomWindowMenuItem::OpenAsWindow()

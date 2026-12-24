@@ -314,10 +314,10 @@ namespace BrnNetwork
     }
 
     // DWARF BrnNetworkBuddyManagerBase.h:142: no ARTIST copy (inlined at its one caller); the PS3 body
-    // (DecFIGS 0x6171E0 call) orders the server list alphabetically with the _SortPlayerNames comparator.
+    // (DecFIGS 0x6171E0 call) orders the server list alphabetically with CgsNetwork's _SortBuddyFunction (ARTIST 0x8287DCF0).
     void BuddyManagerBase::SortServerBuddyList()
     {
-        qsort(maServerBuddyList, miNumServerBuddies, sizeof(CgsNetwork::PlayerName), _SortPlayerNames);
+        qsort(maServerBuddyList, miNumServerBuddies, sizeof(CgsNetwork::PlayerName), _SortBuddyFunction);
     }
 
     // =======================================================================
@@ -983,14 +983,6 @@ namespace BrnNetwork
         }
 
         lpBuddyManager->meState = E_BUDDY_MANAGER_STATE_SERVER_BUDDIES_UPDATED;
-    }
-
-    // -- sort comparator used by GetBuddiesToAddAndRemoveFromServer's qsort
-    //    (X360 sub_8287DCF0 -- a LobbyNameCmp wrapper over two PlayerName slots).
-    int BuddyManagerBase::_SortPlayerNames(const void* lpA, const void* lpB)
-    {
-        return LobbyNameCmp(reinterpret_cast<const CgsNetwork::PlayerName*>(lpA)->macName,
-                            reinterpret_cast<const CgsNetwork::PlayerName*>(lpB)->macName);
     }
 
     // =======================================================================

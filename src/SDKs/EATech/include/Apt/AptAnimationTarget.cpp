@@ -250,67 +250,44 @@ void AptAnimationTarget::ProcessInputs()
 extern AptValue* gpUndefinedValue;   // off_8324D814
 
 // ---------------------------------------------------------------------------
-// The AptAnimationTargetSet ctor/dtor helpers. The two inline listener/input
-// "set" sub-objects are built + torn down by these unnamed X360 subs
-// (sub_82AE16xx build the table, sub_82AE17xx free it). They take the set
-// sub-object + a u16 capacity; all three bodies are HOMED directly below.
+// AptValueSet constructor @0x82AE1708: a zeroed slot table of nCapacity pointers.
 // ---------------------------------------------------------------------------
-// AptAnimationTargetSetConstruct: build the set's
-// slot table. DECOMPILED FAITHFULLY from the X360 ARTIST.XEX:
-//   *(a1+2) = a2 (mnCapacity); if (a2) { mppSlots = Allocate(4*a2); mnCount = 0; memset(slots,0); }
-//   else { mnCount = 0; mppSlots = 0; }
-// The pointer array has one entry for each slot. ARTIST uses a four-byte
-// stride. Allocate using the pointer width used by the typed slot table
-// so the following slot writes stay within the allocation.
 template <class T>
-void AptAnimationTargetSetConstruct(AptValueSet<T>* pSet, u16 nCapacity)
+AptValueSet<T>::AptValueSet(int nCapacity)
 {
-    pSet->mnCapacity = nCapacity;
-    if (nCapacity != 0)
+    mnCapacity = static_cast<u16>(nCapacity);
+    if (mnCapacity == 0)
     {
-        pSet->mppSlots = static_cast<T*>(
-            gpAptPseudoDataPool->Allocate(sizeof(void*) * nCapacity));
-        pSet->mnCount = 0;
-        memset(pSet->mppSlots, 0, sizeof(void*) * nCapacity);
+        mnCount  = 0;
+        mppSlots = 0;
     }
     else
     {
-        pSet->mnCount  = 0;
-        pSet->mppSlots = 0;
+        mppSlots = static_cast<T*>(gpAptPseudoDataPool->Allocate(sizeof(T) * mnCapacity));
+        mnCount  = 0;
+        memset(mppSlots, 0, sizeof(T) * mnCapacity);
     }
-}
-// ---------------------------------------------------------------------------
-// The set destructors sub_82AE1670 (listener set) / sub_82AE1780 (input set) --
-// the two console bodies are INSTRUCTION-
-// IDENTICAL ICF twins: Release (vtbl[1]) each non-null slot -- early-out once
-// mnCount live entries have been dropped -- then Deallocate the slot array
-// (console 4*capacity; native-8 sizeof(void*)*capacity) back to the pseudo pool.
-// ---------------------------------------------------------------------------
-template <class T>
-void AptAnimationTargetSetDestruct(AptValueSet<T>* pSet)
-{
-    u16 nLive = pSet->mnCount;                     // lhz 0(r31)
-    const u16 nCapacity = pSet->mnCapacity;        // lhz 2(r31)
-    if (nCapacity != 0)
-    {
-        for (u16 i = 0; i < nCapacity; ++i)        // the slot scan (loc_82AE1698)
-        {
-            T pSlot = pSet->mppSlots[i];
-            if (pSlot == 0)
-                continue;
-            pSlot->Release();                      // vtbl[1]
-            if (--nLive == 0)
-                break;                             // addic. r29,-1; beq exit
-        }
-    }
-    if (pSet->mppSlots != 0)
-        gpAptPseudoDataPool->Deallocate(pSet->mppSlots,
-                                        sizeof(void*) * pSet->mnCapacity);   // native-8 stride (console 4*cap)
 }
 
-void AptAnimationTargetSetDestruct2(AptAnimationInputSet* pSet)
+// ---------------------------------------------------------------------------
+// AptValueSet destructor @0x82AE1670 (AptValue*) / 0x82AE1780 (AptCIH*): Release each live
+// slot, stopping once the live count is used up, then free the slot table.
+// ---------------------------------------------------------------------------
+template <class T>
+AptValueSet<T>::~AptValueSet()
 {
-    AptAnimationTargetSetDestruct(pSet);   // sub_82AE1780 == sub_82AE1670 (ICF twins)
+    int nLive = mnCount;
+    for (int i = 0; i < mnCapacity; ++i)
+    {
+        if (mppSlots[i] != 0)
+        {
+            mppSlots[i]->Release();
+            if (--nLive == 0)
+                break;
+        }
+    }
+    if (mppSlots != 0)
+        gpAptPseudoDataPool->Deallocate(mppSlots, sizeof(T) * mnCapacity);
 }
 
 // ---------------------------------------------------------------------------
@@ -520,14 +497,11 @@ extern AptCIH* _AptGetAnimationAtLevel(int nLevel);
 // ctor @ 0x82AFF648
 // ---------------------------------------------------------------------------
 AptAnimationTarget::AptAnimationTarget(const AptTargetInitParams* pParams)
+    : mnNumIntervalTimers(pParams->iMaxIntervalFunctions)      // a1[1] = *a2
+    , mnQueuedInputsCap(pParams->iMaxQueuedInputs)             // a1[2] = a2[1]
+    , mListenerSet(pParams->iListenerSetSize)                     // +0x10, params[2]
+    , mInputSet(pParams->iInputSetSize)                           // +0x18, params[3]
 {
-    mnNumIntervalTimers = pParams->iMaxIntervalFunctions;   // a1[1] = *a2
-    mnQueuedInputsCap   = pParams->iMaxQueuedInputs;        // a1[2] = a2[1]
-
-    AptAnimationTargetSetConstruct(&mListenerSet,
-        static_cast<u16>(pParams->iListenerSetSize));   // __(a1+4, a2[2]) -- low u16 of the word
-    AptAnimationTargetSetConstruct(&mInputSet,
-        static_cast<u16>(pParams->iInputSetSize));      // sub_82AE1708(a1+6, a2[3])
 
     // The root display list (a1+0x20) is the inline member mDisplayList; its ctor
     // (AptDisplayList::AptDisplayList) is invoked automatically as a member
@@ -627,12 +601,8 @@ AptAnimationTarget::~AptAnimationTarget()
         gpAptPseudoDataPool->Deallocate(lpQueue, sizeof(AptActionQueueC));   // 20
     }
 
-    // The X360 dtor calls AptDisplayList::~AptDisplayList(a1+0x20) here; mDisplayList
-    // is an inline member with a user dtor, so its destruction is emitted
-    // automatically at scope exit (a benign reorder relative to the set-destructs,
-    // which do not touch the display list).
-    AptAnimationTargetSetDestruct2(&mInputSet);     // sub_82AE1780(a1+0x18)
-    AptAnimationTargetSetDestruct (&mListenerSet);  // sub_82AE1670(a1+0x10)
+    // The members follow in reverse order: ~AptDisplayList (+0x20), the input set's destructor
+    // (+0x18, 0x82AE1780), the listener set's (+0x10, 0x82AE1670).
 }
 
 // ---------------------------------------------------------------------------

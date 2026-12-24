@@ -158,12 +158,13 @@ AptTextFormat::AptTextFormat(const TextFormat* pSource)
 // byte (the AptObject base ctor), then build the embedded record via the
 // TextFormat field ctor (sub_82AFAEB8) from the forwarded arguments.
 // ---------------------------------------------------------------------------
-AptTextFormat::AptTextFormat(AptValue* pFont, float fSize, s32 nColor, s32 nBold,
-                             s32 nItalic, s32 nUnderline, s32 nLeftMargin,
-                             s32 nRightMargin, s32 nIndent, AptValue* pAlign)
+AptTextFormat::AptTextFormat(AptValue* pFont, float fSize, u32 nColor, s32 nBold,
+                             s32 nItalic, s32 nUnderline, s32 nUrl, s32 nTarget,
+                             AptValue* pAlign, s32 nLeftMargin, s32 nRightMargin,
+                             s32 nIndent, s32 nLeading)
     : AptObject(AptVFT_TextFormat, 8)
-    , mFormat(pFont, fSize, nColor, nBold, nItalic, nUnderline,
-              nLeftMargin, nRightMargin, nIndent, pAlign)
+    , mFormat(pFont, fSize, nColor, nBold, nItalic, nUnderline, nUrl, nTarget,
+              pAlign, nLeftMargin, nRightMargin, nIndent, nLeading)
 {
 }
 
@@ -425,50 +426,51 @@ bool AptTextFormat::objectMemberSet(AptValue* const pThis,
 // objectMemberLookup masks never read (it only tests the *_DEFINED/*_VALUE bits), so
 // it is reproduced by the explicit base store to keep the word bit-identical.
 // ---------------------------------------------------------------------------
-TextFormat::TextFormat(AptValue* pFont, float fSize, s32 nColor, s32 nBold,
-                       s32 nItalic, s32 nUnderline, s32 nLeftMargin,
-                       s32 nRightMargin, s32 nIndent, AptValue* pAlign)
-    : mFontName()   // *a1 = &s_EmptyInternalData (empty == inherit)
+TextFormat::TextFormat(AptValue* pFont, float fSize, u32 nColor, s32 nBold,
+                       s32 nItalic, s32 nUnderline, s32 /*nUrl*/, s32 /*nTarget*/,
+                       AptValue* pAlign, s32 nLeftMargin, s32 nRightMargin,
+                       s32 nIndent, s32 /*nLeading*/)
 {
-    mfSize  = fSize;                  // *(a1+4) = a3
-    mnColor = nColor;                 // *(a1+8) = a5
+    mfSize       = fSize;
+    mnColor      = nColor;
+    mnStyleFlags = 2;
 
-    // ---- pack the bold/italic/underline style flags (base 2, then per-attr) ----
-    uint32_t uStyle = 2u;                                  // *(a1+16) = 2
-    if (nBold == 0)        uStyle  = 0x00010002u;          // !a6  -> 65538
-    else if (nBold == 1)   uStyle |= 0x00010001u;          // a6==1
-    if (nItalic == 0)      uStyle |= 0x00100000u;          // !a7
-    else if (nItalic == 1) uStyle |= 0x00100010u;          // a7==1
-    if (nUnderline == 0)   uStyle |= 0x01000000u;          // !a8
-    else if (nUnderline == 1) uStyle |= 0x01000100u;       // a8==1
-    mnStyleFlags = static_cast<int32_t>(uStyle);           // *(a1+16)
+    // Each attribute is tested against 0, then against 1 (0x82AFAED8..0x82AFAF7C); anything else stays inherited.
+    if (nBold == 0)
+        mnStyleFlags |= KU_BOLD_DEFINED;
+    if (nBold == 1)
+        mnStyleFlags |= KU_BOLD_DEFINED | KU_BOLD_VALUE;
+    if (nItalic == 0)
+        mnStyleFlags |= KU_ITALIC_DEFINED;
+    if (nItalic == 1)
+        mnStyleFlags |= KU_ITALIC_DEFINED | KU_ITALIC_VALUE;
+    if (nUnderline == 0)
+        mnStyleFlags |= KU_UNDERLINE_DEFINED;
+    if (nUnderline == 1)
+        mnStyleFlags |= KU_UNDERLINE_DEFINED | KU_UNDERLINE_VALUE;
 
-    mnIndent      = nIndent;       // *(a1+20) = a37 (mnIndent)
-    mnLeftMargin  = nLeftMargin;   // *(a1+24) = a33 (mnLeftMargin)
-    mnRightMargin = nRightMargin;  // *(a1+28) = a35 (mnRightMargin)
+    mnIndent      = nIndent;
+    mnLeftMargin  = nLeftMargin;
+    mnRightMargin = nRightMargin;
 
-    // ---- font: render the value to mFontName only when it is a defined value ----
-    if (pFont->getIsDefined())                              // (*(a2+4)>>27)&1
-        pFont->toString(&mFontName);                        // AptValue::toString(a2, a1)
+    if (pFont->getIsDefined())
+        pFont->toString(&mFontName);
 
-    // ---- align: undefined -> inherit (3); else keyword-classify ----------------
-    if (!pAlign->getIsDefined())                            // (*(a31+4)>>27)&1 == 0
+    if (pAlign->getIsDefined())
     {
-        mnAlign = 3;                                        // *(a1+12) = 3
-        return;
+        EAStringC lAlign;
+        pAlign->toString(&lAlign);
+        if (lAlign == "left" || lAlign == "true")
+            mnAlign = 0;
+        else if (lAlign == "center")
+            mnAlign = 2;
+        else if (lAlign == "right")
+            mnAlign = 1;
+        else
+            mnAlign = 3;
     }
-
-    EAStringC lAlign;
-    pAlign->toString(&lAlign);                              // AptValue::toString(a31, &v53)
-    const char* szAlign = lAlign.GetBuffer();
-    if (std::strcmp(szAlign, "left") == 0 || std::strcmp(szAlign, "true") == 0)
-        mnAlign = 0;                                        // "left"/"true" -> 0
-    else if (std::strcmp(szAlign, "center") == 0)
-        mnAlign = 2;                                        // "center" -> 2
-    else if (std::strcmp(szAlign, "right") == 0)
-        mnAlign = 1;                                        // "right" -> 1
     else
-        mnAlign = 3;                                        // anything else -> inherit
-    // (lAlign's internal-ref drop is the X360's DecreaseInternalRefCount; the
-    //  EAStringC dtor performs it at scope end.)
+    {
+        mnAlign = 3;
+    }
 }

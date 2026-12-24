@@ -716,7 +716,8 @@ namespace CgsGui
     // CgsGui::AptCallbackDeprecated::LoadVariables (gAptFuncs pfnLoadVariables). Guarded not-yet-implemented.
     AptValue* AptCallbackDeprecated::LoadVariables(const char* /*lpacUrl*/)
     {
-        CGS_FAIL("LoadVariables() has not been implemented but is being used, please implement before utilising.");
+        CGS_FAIL_AT(
+            "LoadVariables() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 1141 /* ARTIST 0x82849774 */);
         return 0;
     }
 

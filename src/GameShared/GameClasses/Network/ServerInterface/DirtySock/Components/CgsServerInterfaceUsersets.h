@@ -83,8 +83,10 @@ namespace CgsNetwork
 
     private:
         void AllocDisplayLists();
+        EServerInterfaceError ConvertError(int liErrorCode, EAction leAction);
         void StartAction(EAction leAction);
-        static void DefaultCallback(LobbyApiRefT* lpLobbyApi, LobbyApiMsgT* lpMsg, void* lpUserData);
+        void EndAction(int liErrorCode);
+        static void DefaultCallback(LobbyApiRefT* lpApiRef, LobbyApiMsgT* lpMsg, void* lpData);
 
         static const s32 KAI_ACTION_CODE_MAPPING[E_ACTION_COUNT];
         static const DSErrorToServerInterfaceErrorTable KA_DS_ERROR_TABLE_LOOKUP[E_ACTION_COUNT];

@@ -703,13 +703,7 @@ namespace CgsNetwork
             static_cast<ServerInterfacePlayerInfo*>(lpData);
         CGS_ASSERT_AT(lpPlayerInfoComponent, "lpPlayerInfoComponent", CGS_ARTIST_FILE, 1079 /* ARTIST 0x8287940C */);
 
-        const DSErrorToServerInterfaceErrorTable& lEntry =
-            KA_DS_ERROR_TABLE_LOOKUP[lpPlayerInfoComponent->meCurrentAction];
-        EServerInterfaceError leError =
-            lpPlayerInfoComponent->ServerInterfaceComponent::ConvertError(
-                liResult, lEntry.mpMappingTable, lEntry.miNumMappings);
-        lpPlayerInfoComponent->ServerInterfaceComponent::EndActionCore(static_cast<int>(leError));
-        lpPlayerInfoComponent->meCurrentAction = E_ACTION_COUNT;
+        lpPlayerInfoComponent->EndAction(liResult);
     }
 
     // -----------------------------------------------------------------------------------

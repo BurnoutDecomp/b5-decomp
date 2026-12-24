@@ -56,16 +56,9 @@ namespace CgsDev
             return mpFunction->GetFunction() != &CgsDev::DebugComponent::DebugUISectionCallback;
         }
 
-        void MenuItemFunction::GetDisplayName(char* lpcBuffer, s32 liBufferLen) const
+        void MenuItemFunction::GetDisplayName(char* lpcDisplayName, s32 liSize) const
         {
-            const char* lpcName = mpFunction->GetName();
-            if (lpcName && liBufferLen > 1)
-            {
-                strncpy(lpcBuffer, lpcName, liBufferLen - 1);
-                lpcBuffer[liBufferLen - 1] = '\0';
-            }
-            else if (liBufferLen > 0)
-                lpcBuffer[0] = '\0';
+            DebugUI::SafeStringCopy(lpcDisplayName, mpFunction->GetName(), liSize);
         }
 
         // X360 0x828163A8: copy the bound function's name into the caller buffer (truncating).

@@ -277,20 +277,20 @@ namespace Attrib
         return 0;
     }
 
-    static void ModifyMemory(unsigned char* lpDest, unsigned int luSize, const char* lpcHex)
+    static void ModifyMemory(unsigned char* dataptr, unsigned int size, const char* info)
     {
         CgsCore::SPrintf(sacModifyMemoryMessage, sizeof(sacModifyMemoryMessage),
                          "DecodeEditMessage data content is too short (%d instead of %d)\n",
-                         static_cast<int>(strlen(lpcHex) / 2), static_cast<int>(luSize));
+                         strlen(info) / 2, size);
         // ARTIST sub_82802F70 0x82802FF8: li r5,0x128 with the file string 0x820D8E30 (this file), after the SPrintf at 0x82802FC8.
-        CGS_ASSERT_AT(strlen(lpcHex) / 2 >= luSize, sacModifyMemoryMessage, CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 296);
+        CGS_ASSERT_AT(strlen(info) / 2 >= size, sacModifyMemoryMessage, CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 296);
 
-        for (; luSize != 0; --luSize)
+        // DWARF attriblivelink.cpp:297 index, :299 hiNibbleText, :300 loNibbleText.
+        for (unsigned int index = 0; index < size; ++index)
         {
-            const unsigned char luHigh = TextToHex(lpcHex[0]);
-            const unsigned char luLow  = TextToHex(lpcHex[1]);
-            lpcHex += 2;
-            *lpDest++ = static_cast<unsigned char>((luHigh << 4) | luLow);
+            char hiNibbleText = *info++;
+            char loNibbleText = *info++;
+            *dataptr++ = static_cast<unsigned char>((TextToHex(hiNibbleText) << 4) | TextToHex(loNibbleText));
         }
     }
 

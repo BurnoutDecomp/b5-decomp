@@ -64,6 +64,11 @@ struct AptValueSet
     u16 mnCapacity;
     T* mppSlots;
 
+    // The constructor is ARTIST 0x82AE1708 (it keeps the low 16 bits of the capacity); the destructor
+    // 0x82AE1670 (AptValue*) / 0x82AE1780 (AptCIH*). Bodies in AptAnimationTarget.cpp.
+    explicit AptValueSet(int nCapacity);
+    ~AptValueSet();
+
     void add(T pValue);
     int remove(T pValue);
     bool has(T pValue) const

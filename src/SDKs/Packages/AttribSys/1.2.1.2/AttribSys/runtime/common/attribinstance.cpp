@@ -119,23 +119,20 @@ namespace Attrib
         }
     }
 
-    // Copy construct. NOT an X360 out-of-line symbol (the console inlines it everywhere);
-    // the PS3 DWARF attests the SDK declares it at attribinstance.cpp:37. The body is
-    // DERIVED from the refcount invariant ~Instance @0x8280D100 enforces -- it releases
-    // mpCollection unconditionally, so a copy that shared the pointer without taking a
-    // reference would give one AddRef and two Releases. Shape and the bounded-AddRef
-    // spelling follow the attested sibling RefSpec::RefSpec(const RefSpec&) @0x82803560
-    // just above. mpAttributeData is copied rather than re-derived: it is already the
-    // source's `collection->mpData` (or its DefaultDataArea override, which re-deriving
-    // would throw away).
-    Instance::Instance(const Instance& lrOther)
-        : mpCollection(lrOther.mpCollection)
-        , mpAttributeData(lrOther.mpAttributeData)
-        , mpOwner(lrOther.mpOwner)
-        , muFlags(lrOther.muFlags)
+    // Attrib::Instance::Instance(const Instance&) @ 0x82802E60 (DWARF attribinstance.cpp:37): copy the four
+    // words, then, as in the Collection* constructor, mark a collection without a source vault as modified,
+    // take the collection's own data block and AddRef it (0x82802EA4..0x82802EF4).
+    Instance::Instance(const Instance& src)
+        : mpCollection(src.mpCollection)
+        , mpAttributeData(src.mpAttributeData)
+        , mpOwner(src.mpOwner)
+        , muFlags(src.muFlags)
     {
         if (mpCollection)
         {
+            if (mpCollection->mpSource == 0)
+                muFlags |= 1;
+            mpAttributeData = mpCollection->mpData;
             mpCollection->HashMap::AddRef();
         }
     }

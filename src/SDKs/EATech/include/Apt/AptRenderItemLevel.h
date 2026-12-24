@@ -27,5 +27,9 @@ struct AptRenderItemLevel : public AptRenderItem
     // Clone copy-ctor: base clone copy + the level render-type flag.
     AptRenderItemLevel(const AptRenderItemLevel* pSource, int nCreatedOnTick, bool bCopyExtended);
 
+    // ARTIST's scalar deleting destructor 0x82AEC828 stamps this class's vtable (0x8214587C) before the base
+    // destructor 0x82AEBCE0, as an own destructor does.
+    virtual ~AptRenderItemLevel() {}
+
     virtual AptRenderItem* Clone(int nCreatedOnTick, bool bCopyExtended) ;   // @0x82AEC7B0
 };

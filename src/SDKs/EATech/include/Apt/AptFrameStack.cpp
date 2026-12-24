@@ -102,12 +102,31 @@ void AptFrameStack::DestroyGCPointers()
 }
 
 // ---------------------------------------------------------------------------
+// RegisterReferences @0x82AF0310 (vtable slot 0x82145A84) -- report the enclosing
+// scope under the name "ParentScope" (0x82145A8C), then the local-variable hash.
+// ---------------------------------------------------------------------------
+void AptFrameStack::RegisterReferences()
+{
+    if (mpEnclosingScope != 0)
+        AptValue::sReferenceRegistrationCb(this, reinterpret_cast<AptValue*&>(mpEnclosingScope), "ParentScope", 0);
+    mHash.RegisterReferences(this);
+}
+
+// ---------------------------------------------------------------------------
 // ClearScope @0x82AECC50 -- empty this frame's locals but keep the bucket array
 // allocated (tail-call into the hash's ClearDataNoDelete).
 // ---------------------------------------------------------------------------
 void AptFrameStack::ClearScope()
 {
     mHash.ClearDataNoDelete();
+}
+
+// ---------------------------------------------------------------------------
+// ExistsInLocalScope @0x82AE18A8 -- look key up in this frame's own table only.
+// ---------------------------------------------------------------------------
+bool AptFrameStack::ExistsInLocalScope(const EAStringC& key)
+{
+    return mHash.Lookup(key) != 0;
 }
 
 // ---------------------------------------------------------------------------

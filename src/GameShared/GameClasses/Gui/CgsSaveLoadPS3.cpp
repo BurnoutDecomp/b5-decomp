@@ -311,20 +311,33 @@ void SaveLoadSystem::LoadHandleConfirmLoad(u32 option)
 void SaveLoadSystem::SaveDone(u32 result, u32, const char*)
 {
     ShowAutosaveIcon(false);
-    if (result == 0)
+    switch (result)
     {
+    case 0:
+    {
+        // lpThis: the adjusted pointer is materialised once for the call and the handler read after it
+        // (`addi r30,r31,-4` at 0x82859D04, `lwz r3,0x130(r30)`), as in BootupCheckDone and LoadDone.
+        SaveLoadSystem* const lpThis = this;
         mbField180 = true;
-        EnableAutosave(-1);
-        mpResultHandler->HandleSaveLoadTaskResult(E_SAVELOADTASKRESULT_SUCCESS);
+        lpThis->EnableAutosave(-1);
+        lpThis->mpResultHandler->HandleSaveLoadTaskResult(E_SAVELOADTASKRESULT_SUCCESS);
+        break;
     }
-    else if (result < 3)
+
+    case 1:
+    case 2:
     {
+        const char* options[2] = { maOptions[1] /* SAVELOAD_RETRY */,
+                                   maRealmemcardStringIDs[4] /* SAVELOAD_CONTINUE_WITHOUT_SAVING */ };
         mMessageDisplayOptionFunc = &SaveLoadSystem::SaveHandleRetry;
-        const char* options[2] = { "SAVELOAD_RETRY", "SAVELOAD_CONTINUE_WITHOUT_SAVING" };
-        mpMessageDisplay->ShowMessage(this, "SAVELOAD_RETRY_BOOT", options, 2);
+        mpMessageDisplay->ShowMessage(this, maMessages[1] /* SAVELOAD_RETRY_BOOT */, options, 2);
+        break;
     }
-    else
-        CGS_FAIL("Should not get here");
+
+    default:
+        CGS_FAIL_AT("Should not get here", CGS_ARTIST_SAVELOAD_FILE, 956 /* ARTIST 0x82859C78 */);
+        break;
+    }
 }
 // Folded bodies in table820CF148, not synthesized defaults.
 void SaveLoadSystem::SaveCheckDone(u32, u32, u32, u32, const int*, s32) {} // 8284CB38
@@ -333,7 +346,7 @@ void SaveLoadSystem::Callback3C(u32, u32, const void*) {}               // 8284C
 void SaveLoadSystem::SetActiveCardDone(u32, u32) {}                    // 8284CB38
 void SaveLoadSystem::ClearEntries()                                  // 8284CB40
 {
-    CGS_FAIL("ClearEntries called");
+    CGS_FAIL_AT("ClearEntries called", CGS_ARTIST_SAVELOAD_FILE, 1239 /* ARTIST 0x8284CB54 */);
 }
 void SaveLoadSystem::LoadImageFiles(SaveLoadTaskResultHandler* /*lpResultHandler*/,
                                         const void* /*lpMetadata*/, s32 liNumberOfImageFiles,

@@ -78,6 +78,9 @@ struct AptFrameStack : public AptValueWithHash
     virtual ~AptFrameStack();
 
     // ---- GC virtual override ---------------------------------------------------
+    // RegisterReferences @0x82AF0310 -- report the enclosing scope ("ParentScope"), then the locals.
+    virtual void RegisterReferences();
+
     // DestroyGCPointers @0x82AF0438 -- release the enclosing scope, then tear down
     // the local-variable hash.
     virtual void DestroyGCPointers();
@@ -86,6 +89,9 @@ struct AptFrameStack : public AptValueWithHash
     // ClearScope @0x82AECC50 -- empty this frame's locals, keeping the bucket array
     // allocated for reuse (ClearDataNoDelete).
     void ClearScope();
+
+    // ExistsInLocalScope @0x82AE18A8 -- is key bound in this frame's own locals?
+    bool ExistsInLocalScope(const EAStringC& key);
 
     // GetInScopeChain @0x82AE18D8 -- resolve key by walking this frame and each
     // enclosing scope; returns the first frame's value holding it, else null.

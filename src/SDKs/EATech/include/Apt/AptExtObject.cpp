@@ -110,6 +110,12 @@ AptObject* AptExtObject::CreateNewAptObject()
     return new AptObject(AptVFT_Object, 8);
 }
 
+// ARTIST 0x82AF0850. The hash capacity comes from the caller.
+AptObject* AptExtObject::CreateNewAptObject(int nHashSize)
+{
+    return new AptObject(AptVFT_Object, nHashSize);
+}
+
 // ---------------------------------------------------------------------------
 // CreateNewAptFunction @0x82AF08D0 -- a fresh AS native-function value wrapping
 // pAptExtFnc. X360: AptNativeFunction::operator new(36); if non-null, construct it

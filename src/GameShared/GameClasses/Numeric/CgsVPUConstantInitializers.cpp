@@ -16,21 +16,60 @@ namespace CgsNumeric
 {
     VectorIntrinsic CreateIntegerVector(u32 luX, u32 luY, u32 luZ, u32 luW)
     {
-        rw::math::vpu::detail::VectorIntrinsicUnion lUnion;
-        lUnion.scalarUInt[0] = luX;
-        lUnion.scalarUInt[1] = luY;
-        lUnion.scalarUInt[2] = luZ;
-        lUnion.scalarUInt[3] = luW;
-        return lUnion.vector;
+        rw::math::vpu::detail::VectorIntrinsicUnion result;
+        result.scalarUInt[0] = luX;
+        result.scalarUInt[1] = luY;
+        result.scalarUInt[2] = luZ;
+        result.scalarUInt[3] = luW;
+        return result.vector;
     }
 
+    // DWARF :59 (declared by the header; ARTIST keeps no copy). Same body as the integer form.
+    VectorIntrinsic CreateFloatVector(f32 lfX, f32 lfY, f32 lfZ, f32 lfW)
+    {
+        rw::math::vpu::detail::VectorIntrinsicUnion result;
+        result.scalarFloat[0] = lfX;
+        result.scalarFloat[1] = lfY;
+        result.scalarFloat[2] = lfZ;
+        result.scalarFloat[3] = lfW;
+        return result.vector;
+    }
+
+    // @ 0x8289CE00 (DWARF :79, no local).
+    VectorIntrinsic CreateIntegerVector(u32 luValue)
+    {
+        return CreateIntegerVector(luValue, luValue, luValue, luValue);
+    }
+
+    // @ 0x8289CE20 (DWARF :94, no local).
     VectorIntrinsic CreateFloatVector(f32 lfValue)
     {
-        rw::math::vpu::detail::VectorIntrinsicUnion lUnion;
-        lUnion.scalarFloat[0] = lfValue;
-        lUnion.scalarFloat[1] = lfValue;
-        lUnion.scalarFloat[2] = lfValue;
-        lUnion.scalarFloat[3] = lfValue;
-        return lUnion.vector;
+        return CreateFloatVector(lfValue, lfValue, lfValue, lfValue);
+    }
+
+    // DWARF :119. One lvx / vperm select byte per argument, five bits each (PS3 0xC2E964). ARTIST expands it in
+    // CreateSwizzlePermuteVector.
+    VectorIntrinsic CreatePermuteVector(u32 lu0, u32 lu1, u32 lu2, u32 lu3, u32 lu4, u32 lu5, u32 lu6, u32 lu7,
+                                        u32 lu8, u32 lu9, u32 lu10, u32 lu11, u32 lu12, u32 lu13, u32 lu14, u32 lu15)
+    {
+        return CreateIntegerVector(
+            ((lu0 & 0x1F) << 24) | ((lu1 & 0x1F) << 16) | ((lu2 & 0x1F) << 8) | (lu3 & 0x1F),
+            ((lu4 & 0x1F) << 24) | ((lu5 & 0x1F) << 16) | ((lu6 & 0x1F) << 8) | (lu7 & 0x1F),
+            ((lu8 & 0x1F) << 24) | ((lu9 & 0x1F) << 16) | ((lu10 & 0x1F) << 8) | (lu11 & 0x1F),
+            ((lu12 & 0x1F) << 24) | ((lu13 & 0x1F) << 16) | ((lu14 & 0x1F) << 8) | (lu15 & 0x1F));
+    }
+
+    // @ 0x8289CE40 (DWARF :145, locals :147 .. :150): the four bytes of each selected word.
+    VectorIntrinsic CreateSwizzlePermuteVector(u32 luXSrc, u32 luYSrc, u32 luZSrc, u32 luWSrc)
+    {
+        u32 lu4X = luXSrc * 4;
+        u32 lu4Y = luYSrc * 4;
+        u32 lu4Z = luZSrc * 4;
+        u32 lu4W = luWSrc * 4;
+
+        return CreatePermuteVector(lu4X, lu4X + 1, lu4X + 2, lu4X + 3,
+                                   lu4Y, lu4Y + 1, lu4Y + 2, lu4Y + 3,
+                                   lu4Z, lu4Z + 1, lu4Z + 2, lu4Z + 3,
+                                   lu4W, lu4W + 1, lu4W + 2, lu4W + 3);
     }
 }

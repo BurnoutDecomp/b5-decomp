@@ -20,8 +20,6 @@ namespace CgsDev
 
             static const s32 KI_MAXMENUNAME = 25;
 
-            Menu();
-
             void Prepare(const char* lpcCaption, Menu* lpParent);
 
             virtual void    Update(f32 lfTimeStep, InputEvent leEvent);

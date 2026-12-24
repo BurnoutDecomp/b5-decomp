@@ -113,6 +113,7 @@ struct AptRenderItemDynamicText : public AptRenderItem
 
     // ARTIST packs RGB in bits 8..31 and flags in the low byte.
     int GetTextColor() const { return static_cast<int>(mTextColor); }
+    void SetTextColor(int nColor) { mTextColor = static_cast<uint32_t>(nColor); }   // stored inline by 0x82AE1E58
     uint32_t GetBackgroundColor() const { return mBackground.mnBackColor | 0xFF000000u; }
     void SetBackgroundColor(uint32_t uColor) { mBackground.mnBackColor = uColor; }
     uint32_t GetBorderColor() const { return mBorder.mnBorderColor | 0xFF000000u; }

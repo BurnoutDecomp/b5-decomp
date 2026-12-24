@@ -147,6 +147,7 @@ struct AptCharacterInst
     // The writable character / position matrix (through the tick-writable render item).
     AptCharacter* GetCharacterWritable();                // @0x82AE1CC0
     AptMatrix*    GetPositionMatrixWritable();           // @0x82AE6650
+    AptCXForm*    GetColorMatrixWritable();              // @0x82AE6678
 
     // MoveRenderDataFrom @0x82AF4630 -- transfer pSource's render data (visual
     // state via the render item + the clip depth) and steal its property hash.

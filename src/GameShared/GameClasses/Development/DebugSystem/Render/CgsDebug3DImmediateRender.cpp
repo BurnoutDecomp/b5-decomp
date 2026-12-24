@@ -454,32 +454,65 @@ namespace CgsDev
         AddTriangle(lA, lB, lC, lColour);
     }
 
-    void Debug3DImmediateRender::DrawBox(rw::math::vpu::Vector3 lMin,
-                                         rw::math::vpu::Vector3 lMax,
-                                         rw::math::vpu::Matrix44Affine lTransform,
-                                         rw::RGBA lColour)
+    // DWARF CgsDebug3DImmediateRender.h:191. ARTIST 0x8281E108 / 0x8281E250 use the 24
+    // bytes at 0x820DC294.
+    const s8 Debug3DImmediateRender::KAI_WIREFRAMECUBEINDICES[24] =
     {
-        Vector3 laCorners[8];
-        for (s32 i = 0; i < 8; ++i)
-        {
-            const rw::math::vpu::VectorIntrinsic lvLocal = { (i & 1) ? lMax.mV.x : lMin.mV.x,
-                                     (i & 2) ? lMax.mV.y : lMin.mV.y,
-                                     (i & 4) ? lMax.mV.z : lMin.mV.z, 0.0f };
-            const Vector3 lLocal(lvLocal);
-            laCorners[i] = rw::math::vpu::TransformPoint(lTransform, lLocal);
-        }
+        0, 1, 1, 2, 2, 3, 3, 0,
+        0, 4, 1, 5, 2, 6, 3, 7,
+        4, 5, 5, 6, 6, 7, 7, 4
+    };
 
-        static const u8 KAU_EDGE_INDICES[24] = {
-            0,1, 1,3, 3,2, 2,0, 4,5, 5,7, 7,6, 6,4, 0,4, 1,5, 2,6, 3,7,
-        };
-        for (s32 i = 0; i < 24; i += 2)
-            DrawLine(laCorners[KAU_EDGE_INDICES[i]], laCorners[KAU_EDGE_INDICES[i + 1]], lColour);
+    // @ 0x8281DEE0 (DWARF cpp:948; locals liIndex :954, laVertices :957).
+    void Debug3DImmediateRender::DrawBox(const Vector3 lInf, const Vector3 lSup,
+                                         const rw::math::vpu::Matrix44Affine lTransform, rw::RGBA lColourRGBA)
+    {
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+
+        s32 liIndex;
+        Vector3 laVertices[8];
+        laVertices[0].Set(lInf.X(), lInf.Y(), lInf.Z());
+        laVertices[1].Set(lSup.X(), lInf.Y(), lInf.Z());
+        laVertices[2].Set(lSup.X(), lInf.Y(), lSup.Z());
+        laVertices[3].Set(lInf.X(), lInf.Y(), lSup.Z());
+        laVertices[4].Set(lInf.X(), lSup.Y(), lInf.Z());
+        laVertices[5].Set(lSup.X(), lSup.Y(), lInf.Z());
+        laVertices[6].Set(lSup.X(), lSup.Y(), lSup.Z());
+        laVertices[7].Set(lInf.X(), lSup.Y(), lSup.Z());
+
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+            laVertices[liIndex] = rw::math::vpu::TransformPoint(laVertices[liIndex], lTransform);
+
+        for (liIndex = 0; liIndex < 24; liIndex += 2)
+        {
+            AddLine(laVertices[KAI_WIREFRAMECUBEINDICES[liIndex]],
+                    laVertices[KAI_WIREFRAMECUBEINDICES[liIndex + 1]], lColourRGBA);
+        }
     }
 
-    void Debug3DImmediateRender::DrawBox(rw::math::vpu::Vector3 lMin,
-                                         rw::math::vpu::Vector3 lMax, rw::RGBA lColour)
+    // @ 0x8281E158 (DWARF cpp:993; locals liIndex :999, laVertices :1002).
+    void Debug3DImmediateRender::DrawBox(const Vector3 lInf, const Vector3 lSup, rw::RGBA lColourRGBA)
     {
-        DrawBox(lMin, lMax, IdentityAffine(), lColour);
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+
+        s32 liIndex;
+        Vector3 laVertices[8];
+        laVertices[0].Set(lInf.X(), lInf.Y(), lInf.Z());
+        laVertices[1].Set(lSup.X(), lInf.Y(), lInf.Z());
+        laVertices[2].Set(lSup.X(), lInf.Y(), lSup.Z());
+        laVertices[3].Set(lInf.X(), lInf.Y(), lSup.Z());
+        laVertices[4].Set(lInf.X(), lSup.Y(), lInf.Z());
+        laVertices[5].Set(lSup.X(), lSup.Y(), lInf.Z());
+        laVertices[6].Set(lSup.X(), lSup.Y(), lSup.Z());
+        laVertices[7].Set(lInf.X(), lSup.Y(), lSup.Z());
+
+        for (liIndex = 0; liIndex < 24; liIndex += 2)
+        {
+            AddLine(laVertices[KAI_WIREFRAMECUBEINDICES[liIndex]],
+                    laVertices[KAI_WIREFRAMECUBEINDICES[liIndex + 1]], lColourRGBA);
+        }
     }
 
     void Debug3DImmediateRender::DrawSolidBox(rw::math::vpu::Vector3 lMin,
