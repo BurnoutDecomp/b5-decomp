@@ -40,11 +40,12 @@ namespace BrnWorld
 // "leEnumIndex <= E_PLAYER_SCORING_INDEX_COUNT" assert when the index runs past the end.
 void RaceCarEntityModule::ClearAllActiveRaceCarToPlayerScoringMappings()
 {
-    for (s32 liPlayerScoringIndex = 0;
-         liPlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
-         ++liPlayerScoringIndex)
+    for (BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex =
+             BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
+         lePlayerScoringIndex++)
     {
-        maActiveRaceCarForPlayerScoringIndex[liPlayerScoringIndex] =
+        maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] =
             E_ACTIVE_RACE_CAR_INDEX_COUNT;
     }
 }
@@ -61,13 +62,14 @@ void RaceCarEntityModule::ClearActiveRaceCarToPlayerScoringMapping(
                "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
                "(leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 1182);
 
-    for (s32 liPlayerScoringIndex = 0;
-         liPlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
-         ++liPlayerScoringIndex)
+    for (BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex =
+             BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
+         lePlayerScoringIndex++)
     {
-        if (maActiveRaceCarForPlayerScoringIndex[liPlayerScoringIndex] == leActiveRaceCarIndex)
+        if (maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] == leActiveRaceCarIndex)
         {
-            maActiveRaceCarForPlayerScoringIndex[liPlayerScoringIndex] =
+            maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] =
                 E_ACTIVE_RACE_CAR_INDEX_COUNT;
             return;
         }

@@ -522,15 +522,7 @@ namespace CgsModule
     template <typename EventT, s32 SRCN>
     bool VariableEventQueue<BUFSIZE, ALIGN>::Append(const EventQueue<EventT, SRCN>& lrSource, s32 liType)
     {
-        if (!mbIsConstructed)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Not Constructed\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(detail::KAC_VEQ_FILE, 841));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(mbIsConstructed, "Not Constructed\n", detail::KAC_VEQ_FILE, 841);
 
         for (s32 liIndex = 0; liIndex < lrSource.GetLength(); ++liIndex)
         {

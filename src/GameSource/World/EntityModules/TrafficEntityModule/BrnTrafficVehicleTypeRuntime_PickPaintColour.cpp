@@ -2,6 +2,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
 
 #include <cstddef>   // offsetof, for the never-called _AssertLayout pin below
+#include "rw/core/stdc/util.h"
 
 // BrnTraffic::VehicleTypeRuntime::PickPaintColourForVehicle @ 0x827049A8
 //
@@ -56,16 +57,7 @@ Vector4 VehicleTypeRuntime::PickPaintColourForVehicle(u32 luSeed,
 
     CGS_ASSERT_AT(miNumPaintColours != 0, "miNumPaintColours != 0", CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE, 135);
 
-    const u32 luCount = static_cast<u32>(miNumPaintColours);   // (s8)->extsb, then unsigned
-    const u32 luWhich = luSeed % luCount;
-
-    s32 liIndex = maiPaintColours[luWhich];                    // (s8)->extsb sign-extend
-    const s32 liMaxIndex = liNumAvailableColours - 1;
-    if (liIndex > liMaxIndex)
-    {
-        liIndex = liMaxIndex;                                  // min(idx, max)
-    }
-
+    const s32 liIndex = rw::core::stdc::Min(static_cast<s32>(maiPaintColours[luSeed % static_cast<u32>(miNumPaintColours)]), liNumAvailableColours - 1);
     return lpaPaintColours[liIndex];
 }
 

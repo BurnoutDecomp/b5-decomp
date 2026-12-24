@@ -222,6 +222,43 @@ void WorldModule::BridgeInputToEntityModules(
     {
         switch (liType)
         {
+        case KI_GAME_ACTION_SEND_PROP_PROGRESSION:
+            lpPropEntityInputBuffer_PreScene->SendingPropProgression();
+            break;
+        case KI_GAME_ACTION_PROP_SMASH_REPORT:    // :125 lpPropHitReport
+        {
+            // ⭐ RETYPED 2026-08-12 (prop-spawn wave, agent B5) -- CONSEQUENTIAL EDIT.
+            // This used to read the action's leading word as a `u32` and hand it to a
+            // `SetHitPropsBitArray(u32)`. The word is a POINTER: BrnGameActions.h:5156
+            // types the PropSmashReport action's first member
+            // `const Profile::HitPropsBitArray* mpabHitPropBitArray`, the X360 bridge
+            // stores it verbatim (`lwz r11,0(r31) ; stw r11,0x780(r30)`), and
+            // PropEntityModule::PreSceneUpdate @0x82309A40 DEREFERENCES it
+            // (`memcpy(&mZoneManager.maPreviouslyHitProps, *(lpInput+0x780), 37504)`)
+            // behind the buffer's own "mpabHitPropBitArray != NULL" tripwire. On x64 a
+            // u32 seat truncates the pointer, so the setter is now the DWARF's
+            // `SetHitPropsBitArray(const HitPropsBitArray&)` and the word is read at
+            // pointer width. Same raw-offset action-record access as the neighbouring
+            // cases (the action records' own homes are still unreconstructed -- see the
+            // FLAG above the switch).
+            typedef BrnWorld::PropEntityIO::InputBuffer_PreScene::HitPropsBitArray HitPropsBitArray;
+            const HitPropsBitArray* const* lppPropHitReport =
+                reinterpret_cast<const HitPropsBitArray* const*>(lpGameAction);
+            lpPropEntityInputBuffer_PreScene->SetHitPropsBitArray(**lppPropHitReport);
+            break;
+        }
+        case KI_GAME_ACTION_STOP_MODE:            // :133 lpStopModeEvent
+        {
+            // NOTE (asm-pinned, the pseudocode mis-decompiled this case): IsOnline is
+            // cleared ONLY when the stopped mode id is an online one (>= 10);
+            // EasySmashProps clears and PropProgressionEnabled sets unconditionally.
+            const s32* lpStopModeEvent = reinterpret_cast<const s32*>(lpGameAction);
+            if (*lpStopModeEvent >= 10)
+                lpPropEntityInputBuffer_PreScene->SetIsOnline(false);
+            lpPropEntityInputBuffer_PreScene->SetEasySmashProps(false);
+            lpPropEntityInputBuffer_PreScene->SetPropProgressionEnabled(true);
+            break;
+        }
         case KI_GAME_ACTION_PREPARE_FOR_MODE:     // :148 lpPrepareForModeEvent
         {
             // ⭐ [gateui] ROUND-8 FIX -- A LATENT OUT-OF-BOUNDS READ, repaired. Scope corrected
@@ -306,9 +343,30 @@ void WorldModule::BridgeInputToEntityModules(
                 const bool lbDisablePropProgession =                                   // :158
                     lpGameModeParams->GetFlag(
                         BrnGameState::GameModeParams::KU_FLAG_DISABLE_PROP_PROGRESSION);
-                lpPropEntityInputBuffer_PreScene->SetIsOnline(lbOnlineMode);
-                lpPropEntityInputBuffer_PreScene->SetEasySmashProps(lbEasySmashProps);
-                lpPropEntityInputBuffer_PreScene->SetPropProgressionEnabled(!lbDisablePropProgession);
+                if (lbOnlineMode)
+                {
+                    lpPropEntityInputBuffer_PreScene->SetIsOnline(true);
+                }
+                else
+                {
+                    lpPropEntityInputBuffer_PreScene->SetIsOnline(false);
+                }
+                if (lbEasySmashProps)
+                {
+                    lpPropEntityInputBuffer_PreScene->SetEasySmashProps(true);
+                }
+                else
+                {
+                    lpPropEntityInputBuffer_PreScene->SetEasySmashProps(false);
+                }
+                if (!lbDisablePropProgession)
+                {
+                    lpPropEntityInputBuffer_PreScene->SetPropProgressionEnabled(true);
+                }
+                else
+                {
+                    lpPropEntityInputBuffer_PreScene->SetPropProgressionEnabled(false);
+                }
                 lpPropEntityInputBuffer_PreScene->ResetProps();
 
                 // [DIAG] NOT IN THE X360 BINARY. One-shot behind BRN_PROP_DIAG, the same idiom
@@ -323,43 +381,6 @@ void WorldModule::BridgeInputToEntityModules(
                     static bool sbLoggedFirstPrepareForMode = false;
                 }
             }
-            break;
-        }
-        case KI_GAME_ACTION_STOP_MODE:            // :133 lpStopModeEvent
-        {
-            // NOTE (asm-pinned, the pseudocode mis-decompiled this case): IsOnline is
-            // cleared ONLY when the stopped mode id is an online one (>= 10);
-            // EasySmashProps clears and PropProgressionEnabled sets unconditionally.
-            const s32* lpStopModeEvent = reinterpret_cast<const s32*>(lpGameAction);
-            if (*lpStopModeEvent >= 10)
-                lpPropEntityInputBuffer_PreScene->SetIsOnline(false);
-            lpPropEntityInputBuffer_PreScene->SetEasySmashProps(false);
-            lpPropEntityInputBuffer_PreScene->SetPropProgressionEnabled(true);
-            break;
-        }
-        case KI_GAME_ACTION_SEND_PROP_PROGRESSION:
-            lpPropEntityInputBuffer_PreScene->SendingPropProgression();
-            break;
-        case KI_GAME_ACTION_PROP_SMASH_REPORT:    // :125 lpPropHitReport
-        {
-            // ⭐ RETYPED 2026-08-12 (prop-spawn wave, agent B5) -- CONSEQUENTIAL EDIT.
-            // This used to read the action's leading word as a `u32` and hand it to a
-            // `SetHitPropsBitArray(u32)`. The word is a POINTER: BrnGameActions.h:5156
-            // types the PropSmashReport action's first member
-            // `const Profile::HitPropsBitArray* mpabHitPropBitArray`, the X360 bridge
-            // stores it verbatim (`lwz r11,0(r31) ; stw r11,0x780(r30)`), and
-            // PropEntityModule::PreSceneUpdate @0x82309A40 DEREFERENCES it
-            // (`memcpy(&mZoneManager.maPreviouslyHitProps, *(lpInput+0x780), 37504)`)
-            // behind the buffer's own "mpabHitPropBitArray != NULL" tripwire. On x64 a
-            // u32 seat truncates the pointer, so the setter is now the DWARF's
-            // `SetHitPropsBitArray(const HitPropsBitArray&)` and the word is read at
-            // pointer width. Same raw-offset action-record access as the neighbouring
-            // cases (the action records' own homes are still unreconstructed -- see the
-            // FLAG above the switch).
-            typedef BrnWorld::PropEntityIO::InputBuffer_PreScene::HitPropsBitArray HitPropsBitArray;
-            const HitPropsBitArray* const* lppPropHitReport =
-                reinterpret_cast<const HitPropsBitArray* const*>(lpGameAction);
-            lpPropEntityInputBuffer_PreScene->SetHitPropsBitArray(**lppPropHitReport);
             break;
         }
         default:

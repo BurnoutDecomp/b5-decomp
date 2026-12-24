@@ -16,6 +16,7 @@
 // (FixUp/FixDown, the position getters/setters, SetNumBoundaryLines, ...) are
 // declared here and bodied in their own TUs.
 
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"

@@ -51,10 +51,12 @@ int System::Unlock() { ::ReleaseMutex(gMutexHandle); return 0; }
 // ARTIST 82B0F2A8: native header +28hex followed by 12/12/16-byte records.
 int System::Subscribe(SystemContent* content)
 {
-    content->pFunctionDesc = reinterpret_cast<CsisDef::FunctionDesc*>(content + 1);
-    content->pClassDesc = content->pFunctionDesc + content->numFunctions;
-    content->pGlobalVariableDesc = reinterpret_cast<CsisDef::GlobalVariableDesc*>(
-        content->pClassDesc + content->numClasses);
+    char* lp = reinterpret_cast<char*>(content + 1);
+    content->pFunctionDesc = reinterpret_cast<CsisDef::FunctionDesc*>(lp);
+    lp += content->numFunctions * sizeof(CsisDef::FunctionDesc);
+    content->pClassDesc = reinterpret_cast<CsisDef::ClassDesc*>(lp);
+    lp += content->numClasses * sizeof(CsisDef::ClassDesc);
+    content->pGlobalVariableDesc = reinterpret_cast<CsisDef::GlobalVariableDesc*>(lp);
     for (int i = 0; i < content->numFunctions; ++i)
     {
         // The stored string id is an offset from the record until subscription: ARTIST 0x82B0F2F4..0x82B0F2FC adds the record's address.
@@ -97,7 +99,7 @@ int System::Unsubscribe(SystemContent* content)
 // the dumps); the loop shape is ARTIST's: the next system is read from the record's own link (`lwz r11,0x20(r3)`,
 // 0x82B0F84C), and the match returns the descriptor by index (`mulli r11,r31,0xc ; add`, 0x82B0F868).
 template <class THandle, class TId, class TDesc>
-Result SetHandle(THandle* handle, const TId* id, TDesc*, TDesc* SystemContent::* pmDescriptors, u16 SystemContent::* pmCount)
+Result SetHandle(THandle* handle, const TId* id, TDesc* descriptors, TDesc* SystemContent::* pmDescriptors, u16 SystemContent::* pmCount)
 {
     bool lbAnySystem = false;
     for (;;)
@@ -109,7 +111,7 @@ Result SetHandle(THandle* handle, const TId* id, TDesc*, TDesc* SystemContent::*
             // (`addi r3,r11,-0x20`, 0x82B0F7C8).
             content = reinterpret_cast<SystemContent*>(
                 reinterpret_cast<char*>(node) - offsetof(SystemContent, linkNode));
-            TDesc* descriptors = content->*pmDescriptors;
+            descriptors = content->*pmDescriptors;
             int count = content->*pmCount;
             if (content->crc == id->systemCrc || lbAnySystem)
             {

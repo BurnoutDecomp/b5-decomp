@@ -37,17 +37,14 @@ void TrafficSoundOutputInterface::AddTrafficEntity(const TrafficSoundEntity& lrE
 // Callers: BrnSound::Logic::Collision::CollisionStateManager::FindEntity, ::MapEntityIdToMaterial.
 const TrafficSoundEntity* TrafficSoundOutputInterface::GetTrafficEntityIndex(u16 lu16Index) const
 {
-    if (mu16EntityCount == 0)
-        return 0;
-
-    u32 luIndex = 0;
-    while (maActiveEntityList[luIndex].mu16EntityIndex != lu16Index)
+    for (u16 luIndex = 0; luIndex < mu16EntityCount; ++luIndex)
     {
-        ++luIndex;
-        if (luIndex >= mu16EntityCount)
-            return 0;
+        if (maActiveEntityList[luIndex].mu16EntityIndex == lu16Index)
+        {
+            return &maActiveEntityList[luIndex];
+        }
     }
-    return &maActiveEntityList[luIndex];
+    return 0;
 }
 
 // X360 @ 0x823A7F18. TrafficSoundOutputInterface copy-assignment. Copies the live count

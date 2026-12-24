@@ -27,12 +27,7 @@ namespace TriggerEntityModuleIO
 
         // event +0x50: abs(box dimensions). X360 loads [dimX,dimY,dimZ,0] then `vandc` clears each
         // lane's sign bit -> fabs per lane (the 4th lane stays 0.0).
-        Vector3 lDimensions = lpBox->GetDimensions();
-        const Vector3 lPackedDimensions(static_cast<f32>(lDimensions.GetX()),
-                                        static_cast<f32>(lDimensions.GetY()),
-                                        static_cast<f32>(lDimensions.GetZ()));
-        const __vector4 lSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-        lEvent.mDimensions = __vandc(lPackedDimensions.mV, lSign);
+        lEvent.mDimensions = rw::math::vpu::Abs(lpBox->GetDimensions());
 
         // event +0x40: (queryFlags << 24) | sign-extended region index (asm: slwi r8,r4,24 /
         // lhz+extsh r9 / or r9,r8,r9). GetRegionIndex() is the sign-extended 16-bit index.
@@ -48,14 +43,14 @@ namespace TriggerEntityModuleIO
 
         // event +0x45: 0xFF when the region IS a generic region, else the GenericRegion category
         // byte at +0x36 (asm: cmplwi meType,2 -> beq set -1, else lbz 0x36). Reproduced exactly.
-        if (lpRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
-        {
-            lEvent.miGenericRegionType = 0xFFu;
-        }
-        else
+        if (lpRegion->GetType() != BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
         {
             lEvent.miGenericRegionType =
                 static_cast<u8>(static_cast<const BrnTrigger::GenericRegion*>(lpRegion)->GetType());
+        }
+        else
+        {
+            lEvent.miGenericRegionType = 0xFFu;
         }
 
         // X360 tail call: AddEvent<InAddBoxTriggerEvent>(this, &event, 2). mAddTriggerEventQueue is

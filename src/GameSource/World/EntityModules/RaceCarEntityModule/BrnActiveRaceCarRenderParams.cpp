@@ -296,28 +296,18 @@ void ActiveRaceCar::RenderParams::Reset()
 {
     PIN_RP_OFFSETS();   // compile-time layout pin (no runtime cost)
 
-    // Body render transform -> identity (the console writes rows [1,0,0,0][0,1,0,0]
-    // [0,0,1,0][0,0,0,0]; SetIdentity is the semantic-parity reset used throughout).
-    mBodyTransform.SetIdentity();
-
-    // Identity wheel transforms + scale matrices (console unrolls this 6-iteration
-    // loop; re-rolled here).
     for (u32 luWheel = 0; luWheel < 6; ++luWheel)
     {
-        mWheelTransforms[luWheel].SetIdentity();
         mWheelScaleTransforms[luWheel].SetIdentity();
+        mWheelTransforms[luWheel].SetIdentity();
+        mabWheelExists[luWheel] = false;
     }
 
     // The two colour vectors seed to white (the paint / pearlescent shader tints).
-    mPaintColour.mV.x = mPaintColour.mV.y = mPaintColour.mV.z = mPaintColour.mV.w = 1.0f;
-    mPearlescentColour.mV.x = mPearlescentColour.mV.y = mPearlescentColour.mV.z = mPearlescentColour.mV.w = 1.0f;
+    mPaintColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
+    mPearlescentColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
 
-    // Six wheel-exists bytes cleared (the console clears one per wheel inside the
-    // matrix loop above).
-    for (u32 luByte = 0; luByte < 6; ++luByte)
-    {
-        mabWheelExists[luByte] = false;
-    }
+    mBodyTransform.SetIdentity();
 
     // Body-part visibility -> ALL PARTS VISIBLE (both 64-bit fields to -1).
     //
@@ -345,19 +335,18 @@ void ActiveRaceCar::RenderParams::Reset()
     // index only 0..31 and could not tell the two seeds apart.
     mBodyPartVisibility.SetAll();
 
+    // Blues-and-twos strobe: the light flip-flop zeroed, switching armed, strobe off.
+    mfLightOpacityFlipFlop       = 0.0f;
+    mbCrashing           = false;
+    mbIsHidden           = false;
+    mbBluesAndTwosCanSwitchState = true;
+    mbBluesAndTwosActive         = false;
+
     // Detached-part render queue: empty, pointing at its embedded storage.
     maDetachedParts.Construct();
 
-    // The just-spawned visual state.
-    mLOD                 = static_cast<CgsGraphics::Model::State>(4);
-    mbCrashing           = false;
-    mbIsHidden           = false;
     mu8RenderDamageFlags = 0;
-
-    // Blues-and-twos strobe: the light flip-flop zeroed, switching armed, strobe off.
-    mfLightOpacityFlipFlop       = 0.0f;
-    mbBluesAndTwosCanSwitchState = true;
-    mbBluesAndTwosActive         = false;
+    mLOD                 = static_cast<CgsGraphics::Model::State>(4);
 
     // Clear all 8 cracked-glass fracture amounts (console unrolls 8x; re-rolled).
     for (u32 luPane = 0; luPane < 8; ++luPane)
@@ -389,9 +378,7 @@ void ActiveRaceCar::RenderParams::DEBUG_OverrideScratchAmount(f32 lfScratchAmoun
 {
     for (u32 luVector = 0; luVector < 128; ++luVector)
     {
-        Vector3Plus lvValue = maVerletOffsets[luVector];  // lvx128: whole register
-        lvValue.mV.w = lfScratchAmount;                     // stfs f1 -> byte 12 (lane W)
-        maVerletOffsets[luVector] = lvValue;             // stvx128: all 16 bytes back
+        maVerletOffsets[luVector].SetPlus(lfScratchAmount);
     }
 }
 

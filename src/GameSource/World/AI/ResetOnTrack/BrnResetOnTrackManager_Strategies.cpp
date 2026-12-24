@@ -58,6 +58,8 @@
 #include "GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager.h"
 
 #include "GameSource/World/AI/BrnAICar.h"                              // AICar (section/portal members)
+#include "GameSource/World/AI/BrnAIUtils.h"                            // Convert3DVectorTo2D
+#include "rw/math/vpu/vector2_operation.h"
 #include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::KI_INVALID_SECTION_INDEX (DWARF h:45)
 #include "GameSource/World/AI/BrnAIPortal.h"                           // BrnAI::Portal / BoundaryLine
 #include "GameSource/World/AI/RacingLine/BrnRacingLineGenerator.h"     // ExtrapolateRoute* + ExtrapolatedIndexArray
@@ -531,7 +533,6 @@ bool ResetOnTrackManager::ScanForwardsAlongExtrapolatedRoute(const RouteNode*& l
 // =================================================================================================
 f32 ResetOnTrackManager::GetRoadSideForStartingLine(const RouteNode* lpNextNode, s32 liRaceCarIndex)
 {
-    CGS_ASSERT(lpNextNode != 0, "lpNextNode != NULL");
     const AISection* lpNextSection =
         mpAISectionData.operator->()->GetAISection(lpNextNode->muSectionIndex);
     const Portal* lNextPortal = lpNextSection->GetPortal(GetHelperNodePortalIndex(*lpNextNode));
@@ -554,10 +555,7 @@ f32 ResetOnTrackManager::GetRoadSideForStartingLine(const RouteNode* lpNextNode,
     // (0x82784498..0x827844B0): t = (-0.25 - x >= 0) ? -0.25 : x, then (0.25 - t >= 0) ? t : 0.25.
     // fsel takes its THIRD operand on an unordered test, so a NaN comes back as +0.25
     // (FX-AINAN2); the old `if (x < lo) x = lo; if (x > hi) x = hi;` kept the NaN.
-    lfInterp = ((-KF_STARTING_LINE_MAX_OFFSET - lfInterp) >= 0.0f) ? -KF_STARTING_LINE_MAX_OFFSET
-                                                                  : lfInterp;
-    lfInterp = ((KF_STARTING_LINE_MAX_OFFSET - lfInterp) >= 0.0f) ? lfInterp
-                                                                 : KF_STARTING_LINE_MAX_OFFSET;
+    lfInterp = rw::math::fpu::Clamp(lfInterp, -KF_STARTING_LINE_MAX_OFFSET, KF_STARTING_LINE_MAX_OFFSET);
 
     if ((liRaceCarIndex & 1) != 0)
     {
@@ -589,24 +587,31 @@ Vector3 ResetOnTrackManager::DeterminePositionBetweenNodes(Vector3 lPrevPortalPo
                                                            const AICar* lpPlayerAICar,
                                                            f32 lfResetDistance)
 {
-    const Vector2 lPlayerPosition2D  = BrnMath::Flatten(lpPlayerAICar->GetPosition());
-    const Vector2 lPlayerDirection2D = BrnMath::Flatten(lpPlayerAICar->GetDirection());
+    Vector2 lPlayerDirection;
+    Vector2 lPlayerPosition;
+    lPlayerDirection.SetZero();
+    lPlayerPosition.SetZero();
+    {
+        const Vector3 lPosition = lpPlayerAICar->GetPosition();
+        lPlayerPosition.SetX(lPosition.X());
+        lPlayerPosition.SetY(lPosition.Z());
+    }
+    {
+        const Vector3 lDirection = lpPlayerAICar->GetDirection();
+        lPlayerDirection.SetX(lDirection.X());
+        lPlayerDirection.SetY(lDirection.Z());
+    }
 
-    const Vector2 lPrev2D = BrnMath::Flatten(lPrevPortalPosition);
-    const Vector2 lNext2D = BrnMath::Flatten(lNextPortalPosition);
+    Vector2 lRelativePosition = BrnMath::Flatten(lPrevPortalPosition) - lPlayerPosition;
+    const f32 lfSeparationFromPrev = rw::math::vpu::Dot(lRelativePosition, lPlayerDirection);
 
-    const Vector2 lPrevRelative(lPrev2D.mV.x - lPlayerPosition2D.mV.x,
-                                    lPrev2D.mV.y - lPlayerPosition2D.mV.y);
-    const Vector2 lNextRelative(lNext2D.mV.x - lPlayerPosition2D.mV.x,
-                                    lNext2D.mV.y - lPlayerPosition2D.mV.y);
+    lRelativePosition = BrnMath::Flatten(lNextPortalPosition) - lPlayerPosition;
+    const f32 lfSeparationFromNext = rw::math::vpu::Dot(lRelativePosition, lPlayerDirection);
 
-    const f32 lfPrevAheadness = Dot2D(lPrevRelative, lPlayerDirection2D);
-    const f32 lfNextAheadness = Dot2D(lNextRelative, lPlayerDirection2D);
-
-    if ((lfNextAheadness - lfPrevAheadness) == 0.0f)
+    const f32 lfGap = lfSeparationFromNext - lfSeparationFromPrev;
+    if (lfGap == 0.0f)
     {
         // `ld gxMessageFilterFlags ; clrldi 63 ; cmpldi ; beq` 0x82785E9C..0x82785EB4: bit 0 gates the line.
-        // [FX-TAILS-A item 8 2026-09-24: printed whenever gpDebugPrint was set]
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "<AI> Nodes in same place\n";
@@ -614,29 +619,24 @@ Vector3 ResetOnTrackManager::DeterminePositionBetweenNodes(Vector3 lPrevPortalPo
         return lPrevPortalPosition;
     }
 
-    const f32 lfInterp = (lfResetDistance - lfPrevAheadness) / (lfNextAheadness - lfPrevAheadness);
+    const f32 lfStep = (lfResetDistance - lfSeparationFromPrev) / lfGap;
 
-    // 0x82785ED4..0x82785F38, the same bit-0 gate: "Lerping " t " from " prev " to " next "\n" (f31 / f30 /
-    // f28, StrStreamBase::operator<<(float) sub_821F0F40 = "%f"). [FX-TAILS-A item 8: this line was absent]
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        *CgsDev::Log::gpDebugPrint << "Lerping " << lfInterp << " from " << lfPrevAheadness
-                                   << " to " << lfNextAheadness << "\n";
+        *CgsDev::Log::gpDebugPrint << "Lerping " << lfStep << " from " << lfSeparationFromPrev
+                                   << " to " << lfSeparationFromNext << "\n";
     }
 
-    if (lfInterp < 0.0f)
+    if (lfStep < 0.0f)
     {
         return lPrevPortalPosition;
     }
-    if (lfInterp > 1.0f)
+    if (lfStep > 1.0f)
     {
         return lNextPortalPosition;
     }
 
-    { const Vector3 lResult(Vector4((lNextPortalPosition.mV.x - lPrevPortalPosition.mV.x) * lfInterp + lPrevPortalPosition.mV.x,
-                    (lNextPortalPosition.mV.y - lPrevPortalPosition.mV.y) * lfInterp + lPrevPortalPosition.mV.y,
-                    (lNextPortalPosition.mV.z - lPrevPortalPosition.mV.z) * lfInterp + lPrevPortalPosition.mV.z,
-                    0.0f).mV); return lResult; }
+    return (lNextPortalPosition - lPrevPortalPosition) * rw::math::vpu::VecFloat(lfStep) + lPrevPortalPosition;
 }
 
 // =================================================================================================

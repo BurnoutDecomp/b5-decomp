@@ -510,8 +510,9 @@ struct StreamingCompleteEvent : public GameEvent<E_EVENT_STREAMING_COMPLETE>
     CgsID   mUserId;    // :758
 };
 
-struct RecordPropHitEvent : public GameEvent<E_EVENT_RECORD_PROP_HIT>
+class RecordPropHitEvent : public GameEvent<E_EVENT_RECORD_PROP_HIT>
 {
+public:
     Vector3 mPosition;   // 0x00 (rw::math::vpu, 16-byte SIMD)
     u16     muZoneId;    // 0x10
     u16     muPropId;    // 0x12
