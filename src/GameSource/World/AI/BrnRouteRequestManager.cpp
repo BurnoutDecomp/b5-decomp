@@ -378,7 +378,7 @@ void RouteRequestManager::GenerateExtrapolatedRouteRequest(
                "lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 481);
 
     lRouteRequest.Construct(RouteMapModuleIO::E_OWNER_AI, static_cast<u16>(lpAICar->GetRaceCarIndex()),
-                            KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS, lpAICar->GetPosition(),
+                            RouteMapModuleIO::KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS, lpAICar->GetPosition(),
                             lpAICar->GetUsefulDirection(), lpAICar->GetBestSectionIndex(), RouteMapModuleIO::E_EXTRAPOLATED_NORMAL);
 
     lpRouteInputBuffer->GetExtrapolatedRouteRequestQueue()->AddEventSafe(lRouteRequest);
@@ -411,7 +411,7 @@ void RouteRequestManager::GenerateRouteFleeingRouteRequest(
                "lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 542);
 
     lRouteRequest.Construct(RouteMapModuleIO::E_OWNER_AI, static_cast<u16>(lpAICar->GetRaceCarIndex()),
-                            KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS, lpAICar->GetPosition(),
+                            RouteMapModuleIO::KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS, lpAICar->GetPosition(),
                             GetFleeVector(lpCarToAvoid, lpAICar), lpAICar->GetBestSectionIndex(), RouteMapModuleIO::E_EXTRAPOLATED_NORMAL);
 
     lpRouteInputBuffer->GetExtrapolatedRouteRequestQueue()->AddEventSafe(lRouteRequest);

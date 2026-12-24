@@ -8,6 +8,7 @@
 #include "GameSource/World/AI/BrnAIAggression.h"
 #include "GameSource/World/AI/BrnAIPortal.h"
 #include "GameSource/World/AI/BrnAIDebugUtils.h"
+#include "GameSource/World/AI/BrnAIUtils.h"                                       // Convert2DVectorTo3D
 #include "SDKs/XboxMath/XMVectorACos.h"
 #include <cmath>
 #include "GameSource/World/AI/BrnAIBuzzBy.h"

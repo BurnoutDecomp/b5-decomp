@@ -292,6 +292,7 @@ TrafficEntityModule::PreDispatchUpdate( const BrnTrafficIO::InputBuffer_PreDispa
     }
     else
     {
+        typedef CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> TrafficBitArray;
         const TrafficBitArray* lpAliveVehicles = &mTrafficEntitySerialiser.GetStaticLayout()->mVehicleUpdateBits;
         CGS_ASSERT_AT( lpAliveVehicles != 0, "lpAliveVehicles", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 13944 );
 

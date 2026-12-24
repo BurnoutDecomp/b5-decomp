@@ -29,6 +29,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                 // Vector2 / Vector3 (rw::math::vpu, 16-byte SIMD)
 #include "GameSource/BurnoutConstants.h"    // EGlobalRaceCarIndex
+#include "rw/core/base/detail/hosttype.h"   // rw::RGBA
 
 namespace BrnAI
 {

@@ -10701,7 +10701,7 @@ void TrafficEntityModule::GenerateVehicleCrashedEvents(BrnTrafficIO::OutputBuffe
             lpCrashInfo->mbNeedsToBeSentToCrashModule = false;
 
             CGS_ASSERT_STREAM_AT(leCrashTrafficType != BrnPhysics::Vehicle::eCrashTrafficType_Slammed,
-                "Someone has requested to send slammed traffic vehicle " << static_cast<u32>(lVictimId.GetEntityIndex())
+                "Someone has requested to send slammed traffic vehicle " << lVictimId.GetEntityIndex()
                     << " to the crash module",
                 CGS_ARTIST_FILE, 14466);
 
