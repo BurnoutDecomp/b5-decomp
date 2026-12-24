@@ -122,8 +122,7 @@ namespace BrnGui
 
         // Log the visit (no parameters).
         GuiTelemetryEvent lTelemetry;
-        lTelemetry.miTelemetryType = KI_TELEMETRY_TYPE_NEWS;
-        lTelemetry.macParams[0] = 0;
+        lTelemetry.mEventData.Construct(static_cast<BrnNetwork::ETelemetryHook>(KI_TELEMETRY_TYPE_NEWS));
         mpStateInterface->OutputGuiEvent(lTelemetry);
     }
 

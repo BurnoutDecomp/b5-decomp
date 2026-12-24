@@ -741,8 +741,8 @@ namespace GameStateModuleIO
         //             `addis r3, r29, 3 / addi r3, r3, -0x4F10` == out + 0x2B0F0 (176368), 0x20E0 in
         //   consumer  BridgeGameStateToGui           @0x823EF1B8  the identical adjust, 0x20E0 out
         // De-inlined to this named pair so neither side pokes the buffer at an absolute offset.
-        SetUpAllEventStartsInterface&       GetSetUpAllEventStartsInterface();
-        const SetUpAllEventStartsInterface& GetSetUpAllEventStartsInterface() const;
+        SetUpAllEventStartsInterface&       GetSetUpAllEventStartsInterface()       { return mSetUpAllEventStartsInterface; }
+        const SetUpAllEventStartsInterface& GetSetUpAllEventStartsInterface() const { return mSetUpAllEventStartsInterface; }
 
         // SpecificGameModeEvent interface valid flag (mbSpecificGameModeEventInterfaceIsValid @+192489)
         bool GetSpecificGameModeEventInterfaceIsValid() const;       // 0x823BA190 read, line 334
@@ -753,8 +753,8 @@ namespace GameStateModuleIO
         // (producer memcpy dst
         // `out + 0x2D1D0`, bridge memcpy src at the identical adjust, 0x1E18 both ways), so
         // there is no console symbol to match and neither side pokes an absolute offset.
-        SpecificGameModeEventInterface&       GetSpecificGameModeEventInterface();
-        const SpecificGameModeEventInterface& GetSpecificGameModeEventInterface() const;
+        SpecificGameModeEventInterface&       GetSpecificGameModeEventInterface()       { return mSpecificGameModeEventInterface; }
+        const SpecificGameModeEventInterface& GetSpecificGameModeEventInterface() const { return mSpecificGameModeEventInterface; }
 
     private:
         // --- data members at exact X360 byte offsets (absolute from `this`) ----

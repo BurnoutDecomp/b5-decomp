@@ -56,30 +56,6 @@ namespace BrnGame
         const CgsModule::Event* lpAction,
         CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput);
 
-    // [stuntrace wave E1, 2026-08-26] The event score/timer slice of BridgeGameStateToGui
-    // (GuiEventCurrentStatus 492 / GuiEventScoreUpdate 424 / GuiAttackScoreUpdate
-    // 428). Called in BrnGameModule's GUI leg inside the read/write-locked bracket, BEFORE
-    // TranslateGameActionsToGuiEvents (the console's own order: the status builds run after the
-    // queue Append and before the translate call).
-    // Body: GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
-    void BridgeGameStateToGui_EventStatus(
-        const CgsSystem::TimerStatusInterface*               lpTimerStatusInterface,
-        const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput,
-        CgsGui::CgsGuiModuleIO::InputBuffer*                 lpGuiInput);
-
-    // ⭐⭐ [event-starts producer wave 2026-08-27] The EVENT-START TABLE slice of
-    // BridgeGameStateToGui -- its event-start-table arm:
-    //     if (lpGameStateOutput->GetSetUpAllEventStartsInterfaceIsValid())
-    //         { memcpy(local, out + 0x2B0F0, 0x20E0); AddGuiEvent<GuiEventUpdateEventStarts>(...); }
-    // i.e. the ONE hop that carries the table GameStateModule::SendSetUpAllEventStartsMessage
-    // publishes over to GuiCache::RecEvent's case-203 arm. Called from BrnGameModule's GUI leg
-    // inside the same read/write-locked bracket as the status slice above, in the console's own
-    // order (this arm sits between the online-post-event build and TranslateGameActionsToGuiEvents).
-    // Body: GameBridgeGameStateToX_EventStartsGuiEvents.cpp.
-    void BridgeGameStateToGui_EventStarts(
-        const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput,
-        CgsGui::CgsGuiModuleIO::InputBuffer*                 lpGuiInput);
-
 } // namespace BrnGame
 
 #include "GameShared/GameClasses/Gui/CgsGuiModuleIO.h"   // CgsGui::CgsGuiModuleIO::InputBuffer::GetGuiEvents()

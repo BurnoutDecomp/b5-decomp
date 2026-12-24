@@ -822,7 +822,7 @@ namespace BrnGui
                 const GuiEventNetworkPostGameProcessingFinished* lpFinished =
                     reinterpret_cast<const GuiEventNetworkPostGameProcessingFinished*>(lpEvent);
                 mbPlayerCanLeave = true;
-                mbAbortDueToDisconnects = lpFinished->maData[0] == 0;
+                mbAbortDueToDisconnects = !lpFinished->mbIsStillInGame;
                 mButtonAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_BUTTON_ANIMATION_STATES[2], false);
                 break;
             }

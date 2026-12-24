@@ -77,16 +77,16 @@ namespace BrnNetwork
             // fills the record. The car / wheel ids and the two colour words are left alone.
             void Clear()
             {
-                mPlayerID            = -1;
-                meReadyStatus        = E_READY_STATUS_COUNT;
-                mePlayerTeam         = 0;
-                meGameConnectionType = 0;
-                meVoipConnectionType = 0;
-                miPlayerColourIndex  = -1;
-                mbLocalPlayer        = false;
-                mbIsHost             = false;
-                mbFinalSelection     = false;
-                mbIsCriterion        = false;
+                mPlayerID            = -1;                     // :88
+                mbLocalPlayer        = false;                  // :89
+                mbIsHost             = false;                  // :90
+                mbFinalSelection     = false;                  // :91
+                mbIsCriterion        = false;                  // :92
+                meReadyStatus        = E_READY_STATUS_COUNT;   // :93
+                mePlayerTeam         = 0;                      // :94
+                meGameConnectionType = 0;                      // :95
+                meVoipConnectionType = 0;                      // :96
+                miPlayerColourIndex  = -1;                     // :97
             }
         };
 

@@ -905,7 +905,7 @@ namespace BrnGame
         // game-state module's post-world input GameEventQueue (VariableEventQueue<1536,16>). A handful of
         // events also drive the training manager (RequestTraining / OnEnableTrainingTips). Returns the
         // final queue-walk status. Called by DoUpdate_GameStatePostWorld / LoadingScriptedState::Update.
-        int BridgeGuiToGameState(BrnGameState::GameStateModuleIO::PostWorldInputBuffer* lpGameStateInput,
+        void BridgeGuiToGameState(BrnGameState::GameStateModuleIO::PostWorldInputBuffer* lpGameStateInput,
                                  const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput);
 
         // X360 0x823C54D8 [P1 sim-pause] -- walk the game-state output buffer's game-action
@@ -919,7 +919,7 @@ namespace BrnGame
         // X360 0x823DEEB8 -- drain a GUI event queue (VariableEventQueue<18432,16>) and translate each
         // network-bound GUI event into the matching network IN-event, AddEvent'd into the network module's
         // in-event queue (VariableEventQueue<14000,16>). Called by DoUpdate_NetworkPostSim.
-        void TranslateGuiEventsToNetworkEvents(CgsModule::VariableEventQueue<14000, 16>* lpNetworkInputQueue,
+        void TranslateGuiEventsToNetworkEvents(BrnNetwork::BrnNetworkModuleIO::NetworkEventQueue* lpNetworkInputEventQueue,
                                               const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue);
 
         // ---- network-output bridge family (GameSource/Unity/../Game/GameBridgeNetworkToX.cpp) -----
@@ -1035,15 +1035,6 @@ namespace BrnGame
         // event onto the post-sim network-event queue.
         void BridgeWorldToNetwork(BrnNetwork::BrnNetworkModuleIO::PostSimulationInputBuffer* lpNetworkInput,
                                   const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput);
-
-    private:
-        // Case-52 helper for TranslateNetworkEventsToGuiEvents: scoreboard-response heading sub-switch
-        // (category/variation/index) -- copy the per-name string list into the matching scoreboard event
-        // (with the CgsStringUtils "String too long" guard) and push it. Not a distinct X360 function
-        // (inlined into 0x823E0900); factored out here for the switch's readability.
-        void TranslateScoreboardResponse(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
-                                         const BrnNetwork::BrnNetworkModuleIO::NetworkOutScoreboardHeadingList* lpHeadingList);
-    public:
 
         // ---- sound-output bridge family (GameSource/Unity/../Game/GameBridgeSoundToX.cpp) ---------
         // X360 0x823C63C0 (DWARF BrnGameModule.h:799 / GameBridgeSoundToX.cpp:103) -- walk the sound

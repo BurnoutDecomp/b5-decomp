@@ -2255,8 +2255,8 @@ namespace BrnGui
                 mbComboInProgress        = lpAttack->mbComboInProgress;        // stbx  +0xAC71
 
                 // the merged 8-byte ScoringOutputInterface::maStunts[0] pair
-                maStuntToDisplay[0].miStuntId  = lpAttack->meStuntToDisplayType;   // stw +0xAC5C
-                maStuntToDisplay[0].miField_04 = lpAttack->miStuntToDisplayScore;  // stw +0xAC60
+                maStuntToDisplay[0].miStuntId  = lpAttack->maStunts[0].meStuntType;   // stw +0xAC5C
+                maStuntToDisplay[0].miField_04 = lpAttack->maStunts[0].miStuntScore;  // stw +0xAC60
 
                 // @0x82510A0C: both words are RELOADED from the cache, not reused from the
                 // payload -- reproduced as written.

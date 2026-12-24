@@ -77,29 +77,6 @@ namespace BrnNetwork
 namespace BrnNetworkModuleIO
 {
     // ----------------------------------------------------------------------------------------
-    // AddParameter(const char*) -- X360 0x82354010.
-    //   0x82354010..  strlen(lpcParam) + strlen(macBuffer) > 16 -> the :680 assert
-    //   then, if macBuffer is not empty, StrCat(macBuffer, 16, ".") (its CgsStringUtils.h:75
-    //   assert inlined: strlen(".") + strlen(macBuffer) < 15), then StrCat(macBuffer, 16, lpcParam)
-    //   (same inlined assert). Parameters are dot-separated inside the 16-byte buffer.
-    // ----------------------------------------------------------------------------------------
-    void TelemetryData::AddParameter(const char* lpcParam)
-    {
-        // ARTIST's assert names the header (0x820026F0, line 680): the original body is a header
-        // inline whose COMDAT copies ARTIST scatters (0x82354010, 0x823A6208, 0x823A6290); kept out
-        // of line here, with the original location recorded.
-        CGS_ASSERT_AT(static_cast<s32>(std::strlen(lpcParam) + std::strlen(macBuffer)) <= CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE,
-                      "static_cast< int32_t >( strlen( lpcParam ) + strlen( macBuffer ) ) <= CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE",
-                      CGS_ARTIST_SHAREDIO_HEADER, 680);
-
-        if (std::strlen(macBuffer) != 0)
-        {
-            CgsCore::StrCat(macBuffer, static_cast<u32>(sizeof(macBuffer)), ".");
-        }
-        CgsCore::StrCat(macBuffer, static_cast<u32>(sizeof(macBuffer)), lpcParam);
-    }
-
-    // ----------------------------------------------------------------------------------------
     // AddParameter(Vector3) -- X360 sub_8236A8B8. The vector arrives in v1; the X and Z lanes are
     // range-checked against +-10000.0f (flt_82005D9C == 10000.0f, flt_82006C48 == -10000.0f, both
     // read from the image) with `vcmpgtfp.` splats:
@@ -131,49 +108,5 @@ namespace BrnNetworkModuleIO
         AddParameter(lacBuffer);
     }
 
-    // ----------------------------------------------------------------------------------------
-    // AddParameter(s32) -- SPrintf(buf, 16, "%i", liParam), then the string overload.
-    // ----------------------------------------------------------------------------------------
-    void TelemetryData::AddParameter(s32 liParam)
-    {
-        char lacParam[16];
-        CgsCore::SPrintf(lacParam, static_cast<u32>(sizeof(lacParam)), "%i", liParam);
-        AddParameter(lacParam);
-    }
-
-    // ----------------------------------------------------------------------------------------
-    // AddParameter(f32) -- the value in hundredths: `fmuls` by the 100.0f constant, `fctiwz`
-    // (truncate toward zero, the C cast), then "%i".
-    // ----------------------------------------------------------------------------------------
-    void TelemetryData::AddParameter(f32 lfParam)
-    {
-        char lacParam[16];
-        CgsCore::SPrintf(lacParam, static_cast<u32>(sizeof(lacParam)), "%i",
-                         static_cast<s32>(lfParam * 100.0f));
-        AddParameter(lacParam);
-    }
-
-    // ----------------------------------------------------------------------------------------
-    // AddParameter(CgsID) -- the id handed straight to SPrintf with "%x" (the low word is what
-    // the conversion prints).
-    // ----------------------------------------------------------------------------------------
-    void TelemetryData::AddParameter(CgsID lID)
-    {
-        char lacParam[16];
-        CgsCore::SPrintf(lacParam, static_cast<u32>(sizeof(lacParam)), "%x", lID);
-        AddParameter(lacParam);
-    }
-
-    // ----------------------------------------------------------------------------------------
-    // AddParameter(CgsSystem::Time) -- the time in hundredths of a second: the whole seconds
-    // (+0x00) converted to float plus the fraction (+0x04), times 100.0f, truncated, "%i".
-    // ----------------------------------------------------------------------------------------
-    void TelemetryData::AddParameter(CgsSystem::Time lTime)
-    {
-        char lacParam[16];
-        CgsCore::SPrintf(lacParam, static_cast<u32>(sizeof(lacParam)), "%i",
-                         static_cast<s32>(lTime.GetFloatVal() * 100.0f));
-        AddParameter(lacParam);
-    }
 }
 }

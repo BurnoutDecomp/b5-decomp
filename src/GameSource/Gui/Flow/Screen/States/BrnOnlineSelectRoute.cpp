@@ -1600,14 +1600,8 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                 // ARTIST OutputGuiEvent<GuiNetworkCustomRouteCreated> @82493F38:
                 // {8,286,12,<checkpoint count,round>} on channel 40, twenty bytes.
                 GuiNetworkCustomRouteCreated lCreatedRoute;
-                const s32 laiRouteParams[2] =
-                {
-                    mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound()),
-                    mSelectRoutes.GetCurrentRound()
-                };
-                CGS_STATIC_ASSERT((sizeof(lCreatedRoute.maData) == sizeof(laiRouteParams)),
-                              "custom-route-created payload");
-                std::memcpy(lCreatedRoute.maData, laiRouteParams, sizeof(laiRouteParams));
+                lCreatedRoute.miNumberCheckpoints = mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
+                lCreatedRoute.miRoundNumber = mSelectRoutes.GetCurrentRound();
                 CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiNetworkCustomRouteCreated>) == 20), "custom-route-created wrapper");
                 mpStateInterface->OutputGuiEvent(lCreatedRoute);
             }

@@ -970,20 +970,14 @@ namespace BrnGui
                               "event 323 payload is 20 bytes");
                 CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiTelemetryEvent>) == 32),
                               "event 323 record is the three wrapper words plus the payload");
-                CGS_STATIC_ASSERT((offsetof(GuiTelemetryEvent, macParams) == 4),
-                              "event 323 parameter string follows the payload type word");
                 GuiTelemetryEvent lTelemetry;
-                lTelemetry.miTelemetryType = KI_TELEMETRY_TYPE_SCOREBOARD_TABLE;
-                lTelemetry.macParams[0] = 0;
-                BrnNetwork::BrnNetworkModuleIO::TelemetryData* lpTelemetry =
-                    reinterpret_cast<BrnNetwork::BrnNetworkModuleIO::TelemetryData*>(
-                        &lTelemetry.miTelemetryType);
+                lTelemetry.mEventData.Construct(static_cast<BrnNetwork::ETelemetryHook>(KI_TELEMETRY_TYPE_SCOREBOARD_TABLE));
 
                 // ARTIST 0x8249F630 / 0x8249F63C / 0x8249F648: `bl 0x82354200`, TelemetryData::AddParameter(s32)
                 // (the "%i" overload, defined in the network lane's BrnNetworkSharedIO.cpp).
-                lpTelemetry->AddParameter(miCurrentCategory);
-                lpTelemetry->AddParameter(miCurrentIndex);
-                lpTelemetry->AddParameter(liTargetVariation);
+                lTelemetry.mEventData.AddParameter(miCurrentCategory);
+                lTelemetry.mEventData.AddParameter(miCurrentIndex);
+                lTelemetry.mEventData.AddParameter(liTargetVariation);
 
                 mpStateInterface->OutputGuiEvent(lTelemetry);
             }

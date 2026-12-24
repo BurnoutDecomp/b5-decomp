@@ -956,38 +956,6 @@ void OutputBuffer::SetSetUpAllEventStartsInterfaceIsValid(bool lbValid)
     mbSetUpAllEventStartsInterfaceIsValid = lbValid;
 }
 
-// ⭐ [event-starts producer wave 2026-08-27] The interface the two flag accessors above guard.
-// X360-INLINED at both ends (the raw `out + 0x2B0F0` adjust the producer's memcpy destination and
-// the bridge's memcpy source both spell), so there is no console symbol here -- this pair IS that
-// adjust and nothing more, the same de-inlining GetLastActiveRaceCarInterface already carries.
-// NO LOCK ASSERT: the console does not lock-check the adjust itself, only the valid flag beside it,
-// and both call sites take the buffer's lock around the flag read/write that gates the copy.
-SetUpAllEventStartsInterface& OutputBuffer::GetSetUpAllEventStartsInterface()
-{
-    return mSetUpAllEventStartsInterface;
-}
-
-const SetUpAllEventStartsInterface& OutputBuffer::GetSetUpAllEventStartsInterface() const
-{
-    return mSetUpAllEventStartsInterface;
-}
-
-// ⭐ [preset-races producer wave 2026-09-12] The interface the two flag accessors below guard.
-// INLINED at both ends of the shipped build (the producer's memcpy destination and the bridge's
-// memcpy source are
-// the same `out + 0x2D1D0` adjust, 0x1E18 in both directions), so there is no console symbol here
-// -- this pair IS that adjust, exactly as GetSetUpAllEventStartsInterface above. NO LOCK ASSERT,
-// for the same reason: the console lock-checks only the valid flag beside it.
-SpecificGameModeEventInterface& OutputBuffer::GetSpecificGameModeEventInterface()
-{
-    return mSpecificGameModeEventInterface;
-}
-
-const SpecificGameModeEventInterface& OutputBuffer::GetSpecificGameModeEventInterface() const
-{
-    return mSpecificGameModeEventInterface;
-}
-
 // X360 0x823BA190 - read-lock getter for mbSpecificGameModeEventInterfaceIsValid (this+192489).
 bool OutputBuffer::GetSpecificGameModeEventInterfaceIsValid() const
 {

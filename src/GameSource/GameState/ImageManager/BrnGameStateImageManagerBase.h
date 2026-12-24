@@ -63,7 +63,7 @@ namespace BrnGameState
 // ---------------------------------------------------------------------------
 
 // ARTIST 0x82391C08-14 passes all 24 bytes to Profile::AddMugshot.
-struct ImageToSaveEvent
+struct ImageToSaveEvent : public GameStateModuleIO::GameEvent<GameStateModuleIO::E_EVENT_IMAGE_TO_SAVE>
 {
     CgsNetwork::UniquePlayerIDX360 mUniquePlayerID;  // +0x00
     GameStateModuleIO::EImageType meImageType;       // +0x18
@@ -72,8 +72,9 @@ struct ImageToSaveEvent
 
 // Read by HandleImageFilesLoadedEvent (X360 0x82384548). One per-slot file-info record (the X360
 // walks 3 of them, each 16 bytes / 4 words): miFileID@+0x00 (>-1 == valid), miSize@+0x04,
-// mpBuffer@+0x08, and a trailing word. The event leads with a count word (a2[0]) then the records.
-struct ImageFilesLoadedEvent
+// mpBuffer@+0x08, and a trailing word. The records start at +0x00: ARTIST walks them from event + 4 and reads the id at -4 (0x82384684),
+// and the GUI bridge posts exactly the three records, 0x30 bytes (0x823DECEC).
+struct ImageFilesLoadedEvent : public GameStateModuleIO::GameEvent<static_cast<GameStateModuleIO::EGameEventType>(161)>
 {
     struct ImageFileInfo
     {
@@ -82,12 +83,11 @@ struct ImageFilesLoadedEvent
         char* mpBuffer;  // +0x08
         s32  miWord0C;   // +0x0C
     };
-    s32           miUnused00;        // +0x00 (a2[0]; the X360 reads from a2+4 onward)
-    ImageFileInfo maFileInfos[3];    // +0x04 (3 * 0x10)
+    ImageFileInfo maFileInfos[3];    // +0x00 (3 * 0x10)
 };
 
 // Read by HandleImageFilesSavedEvent (X360 0x82357CD8). A count word then that many saved-file ids.
-struct ImageFilesSavedEvent
+struct ImageFilesSavedEvent : public GameStateModuleIO::GameEvent<static_cast<GameStateModuleIO::EGameEventType>(157)>
 {
     s32 miNumSavedFiles;     // +0x00
     s32 maSavedFileInfos[3 * 4]; // each saved entry is 4 words (the X360 strides a2 by 16); id @ entry+0
@@ -96,13 +96,13 @@ struct ImageFilesSavedEvent
 namespace GameStateModuleIO { struct WorldRegionChangeEvent; }
 
 // Read by HandleImageGalleryCountRequest (X360 0x82385E78). The gallery (image) type to count.
-struct ImageGalleryCountRequestEvent
+struct ImageGalleryCountRequestEvent : public GameStateModuleIO::GameEvent<static_cast<GameStateModuleIO::EGameEventType>(159)>
 {
     GameStateModuleIO::EImageGalleryType meImageGalleryImageType; // +0x00 (validated < COUNT(5))
 };
 
 // Read by HandleImageGalleryDataRequest: the gallery type whose image bits are wanted.
-struct ImageGalleryDataRequestEvent
+struct ImageGalleryDataRequestEvent : public GameStateModuleIO::GameEvent<static_cast<GameStateModuleIO::EGameEventType>(160)>
 {
     GameStateModuleIO::EImageGalleryType meImageGalleryImageType; // +0x00
 };
@@ -112,7 +112,7 @@ struct ImageGalleryDataRequestEvent
 //   a2[1]     miSlotIndex     (0..2; the on-screen gallery slot)
 //   a2[2]     meImageGalleryRequest (the request kind; switch in HandleImageGalleryRequest)
 //   a2[3]     meImageGalleryImageType (the gallery image type, validated < COUNT(5))
-struct ImageGalleryRequestEvent
+struct ImageGalleryRequestEvent : public GameStateModuleIO::GameEvent<static_cast<GameStateModuleIO::EGameEventType>(158)>
 {
     s32                                  miImageIndex;            // +0x00
     s32                                  miSlotIndex;             // +0x04

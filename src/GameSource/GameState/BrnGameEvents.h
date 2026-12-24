@@ -19,6 +19,10 @@
 #define CGS_ARTIST_FILE_BRNGAMEEVENTS_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameEvents.h"
 #endif
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Network/CgsNetworkConstants.h"   // CgsNetwork::K_INVALID_PLAYER_ID
+#include "SharedClasses/Progression/BrnRace.h"   // BrnProgression::Race (AddCustomRaceEvent)
+
+namespace BrnProgression { class Profile; }
 
 // Owning header for the BrnGameState::GameStateModuleIO GameEvent<> family slices reconstructed
 // by the GameMode/ModeManager leaf batch. Minimal slices: only members the reconstructed bodies
@@ -590,7 +594,14 @@ struct ChangeNetworkCarEvent : public GameEvent<E_EVENT_CHANGE_NETWORK_CAR>
     CgsID                       mWheelModelId;     // 0x10
     f32                         mf18;              // 0x18 (console-only member; unnamed)
 
-    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID);
+    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID)   // ARTIST 0x823A78F0
+    {
+        CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                      CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3362);
+        mNetworkPlayerID = lNetworkPlayerID;
+    }
+    void SetModelID(CgsID lModelID) { mCarModelId = lModelID; }
+    void SetWheelID(CgsID lWheelID) { mWheelModelId = lWheelID; }
 };
 
 // mNetworkPlayerID at offset 0x10 (after two CgsID). 40 bytes: ProcessGameEvents
@@ -607,7 +618,18 @@ struct OnlinePlayerAddedEvent : public GameEvent<E_EVENT_ONLINE_PLAYER_ADDED>
     u16                         mu16CarPaintFinishIndex;  // 0x1E
     bool                        mbIsLocalPlayer;          // 0x20
 
-    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID);
+    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID)   // ARTIST 0x823A77D0
+    {
+        CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                      CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3207);
+        mNetworkPlayerID = lNetworkPlayerID;
+    }
+    void SetModelID(CgsID lModelID) { mModelID = lModelID; }
+    void SetWheelID(CgsID lWheelID) { mWheelID = lWheelID; }
+    void SetTeam(EPlayerTeam leTeam) { meTeam = leTeam; }
+    void SetLocalPlayer(bool lbIsLocalPlayer) { mbIsLocalPlayer = lbIsLocalPlayer; }
+    void SetCarColourIndex(u16 lu16CarColourIndex) { mu16CarColourIndex = lu16CarColourIndex; }
+    void SetCarPaintFinishIndex(u16 lu16CarPaintFinishIndex) { mu16CarPaintFinishIndex = lu16CarPaintFinishIndex; }
 };
 
 // X360 0x823A7830. mNetworkPlayerID at offset 0.
@@ -615,7 +637,12 @@ struct OnlinePlayerFinalisedEvent : public GameEvent<E_EVENT_ONLINE_PLAYER_FINAL
 {
     BrnNetwork::NetworkPlayerID mNetworkPlayerID;
 
-    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID);
+    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID)   // ARTIST 0x823A7830
+    {
+        CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                      CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3221);
+        mNetworkPlayerID = lNetworkPlayerID;
+    }
 
     // DWARF BrnGameEvents.h:3075, header-inline (BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld 0x82345CF8).
     BrnNetwork::NetworkPlayerID GetNetworkPlayerID() const { return mNetworkPlayerID; }
@@ -627,7 +654,13 @@ struct OnlinePlayerRemovedEvent : public GameEvent<E_EVENT_ONLINE_PLAYER_REMOVED
     BrnNetwork::NetworkPlayerID mNetworkPlayerID;        // 0x00
     bool                        mbIsLocalPlayerInGame;   // 0x04
 
-    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID);
+    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID)   // ARTIST 0x823A7890
+    {
+        CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                      CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3331);
+        mNetworkPlayerID = lNetworkPlayerID;
+    }
+    void SetIsLocalPlayerInGame(bool lbIsLocalPlayerInGame) { mbIsLocalPlayerInGame = lbIsLocalPlayerInGame; }
 };
 
 // The three records above are pointer-free, so the console offsets and sizes hold on the host.
@@ -649,7 +682,12 @@ struct RemotePlayerDisconnectedEvent : public GameEvent<E_EVENT_REMOTE_PLAYER_DI
 {
     BrnNetwork::NetworkPlayerID mNetworkPlayerID;
 
-    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID);
+    void SetNetworkPlayerID(BrnNetwork::NetworkPlayerID lNetworkPlayerID)   // ARTIST 0x823A7770
+    {
+        CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                      CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3189);
+        mNetworkPlayerID = lNetworkPlayerID;
+    }
 };
 
 // ===== Online lobby events (ProcessGameEvents cases 122 / 124 / 125 / 139 / 140) =====
@@ -982,7 +1020,7 @@ struct InstantFreeburnEvent : public GameEvent<E_EVENT_INSTANT_FREEBURN>
 // info, so they carry no GameEvent<> tag. Each struct is named after the local the arm asserts on.
 
 // Id 104 ("lpEventDataRequest"): the GUI asks for the target score stored for one event.
-struct EventDataRequestEvent
+struct EventDataRequestEvent : public GameEvent<static_cast<EGameEventType>(104)>
 {
     CgsID mEventId;   // 0x00
 };
@@ -990,7 +1028,7 @@ struct EventDataRequestEvent
 // Id 152 ("lpTargetEventScore"): a target score to store for an event, or to remove. The first
 // 24 bytes are the record head Profile::SetTargetEventScore takes by value; its first bytes are
 // the target holder's name, which the arm hands to CgsNetwork::PlayerName::Construct.
-struct TargetEventScoreEvent
+struct TargetEventScoreEvent : public GameEvent<static_cast<EGameEventType>(152)>
 {
     TargetEventScore::OpaqueHead mHead;      // 0x00
     CgsID                        mEventId;   // 0x18
@@ -1000,13 +1038,13 @@ struct TargetEventScoreEvent
 
 // Id 153 ("lpDldScoreboardEvent"): a downloaded scoreboard names the event whose target holder
 // the GUI shows.
-struct DldScoreboardEvent
+struct DldScoreboardEvent : public GameEvent<static_cast<EGameEventType>(153)>
 {
     CgsID mEventId;   // 0x00
 };
 
 // Id 175 ("lpUploadedModeScoresEvent"): the events whose pending score uploads completed.
-struct UploadedModeScoresEvent
+struct UploadedModeScoresEvent : public GameEvent<static_cast<EGameEventType>(175)>
 {
     CgsContainers::Array<s64, 15> maEventIds;   // 0x00 (count word at +0x78)
 };
@@ -1326,6 +1364,11 @@ struct FreeburnChallengeActionSuccessEvent : public GameEvent<E_EVENT_FREEBURN_C
 // -- both assert "lpResetEvent" and 64-bit-compare mChallengeID vs the current challenge's
 // (Hex-Rays renders that cmpld as a nonsense self-compare of the entry's id halves; the raw
 // asm is `ld +0(event); ld +0xC0(challenge); cmpld`).
+struct FreeburnChallengeResetAllActionsEvent : public GameEvent<E_EVENT_FREEBURN_CHALLENGE_RESET_ALL_ACTIONS>
+{
+    CgsID mChallengeID;    // 0x00
+    s32   miActionIndex;   // 0x08
+};
 struct FreeburnChallengeResetEvent : public GameEvent<E_EVENT_FREEBURN_CHALLENGE_RESET>
 {
     CgsID mChallengeID;  // 0x00 (:2524)
@@ -1621,7 +1664,7 @@ struct BurningHomeRunSwitchRunnerEvent : public GameEvent<E_EVENT_BURNING_HOME_R
 // bridge's copies of the network OUT records 47 (StuntScoreUpdated), 34 (StuntMultiplier) and 21
 // (TeamSelection), and the structs are named after those.
 // Id 142: a remote player's online stunt score.
-struct StuntScoreUpdatedEvent
+struct StuntScoreUpdatedEvent : public GameEvent<static_cast<EGameEventType>(142)>
 {
     BrnNetwork::NetworkPlayerID mNetworkPlayerID;   // +0x00
     s32                         miStuntScore;       // +0x04
@@ -1629,7 +1672,7 @@ struct StuntScoreUpdatedEvent
 CGS_STATIC_ASSERT((sizeof(StuntScoreUpdatedEvent) == 8), "posted with size 8");
 
 // Id 143: a remote player's stunt multiplier.
-struct StuntMultiplierEvent
+struct StuntMultiplierEvent : public GameEvent<static_cast<EGameEventType>(143)>
 {
     s64                         mi64MultiplierData;   // +0x00
     s32                         miStuntMultiplier;    // +0x08
@@ -1639,11 +1682,52 @@ CGS_STATIC_ASSERT((sizeof(StuntMultiplierEvent) == 16), "posted with size 16");
 CGS_STATIC_ASSERT((offsetof(StuntMultiplierEvent, mNetworkPlayerID) == 0x0C), "player read with lwz 0xC");
 
 // Id 154: the host's team for each active race car.
-struct TeamSelectionEvent
+struct TeamSelectionEvent : public GameEvent<static_cast<EGameEventType>(154)>
 {
     EPlayerTeam maePlayerTeam[E_ACTIVE_RACE_CAR_INDEX_COUNT];   // +0x00, one word per car
 };
 CGS_STATIC_ASSERT((sizeof(TeamSelectionEvent) == 32), "posted with size 32");
+
+// The remaining payload records BridgeGuiToGameState posts (ARTIST 0x823DDB78; DWARF line per member, X360 ids).
+struct ConfigControllerEvent : public GameEvent<static_cast<EGameEventType>(11)> { bool mbSixAxisShowtime; bool mbSixAxisSteering; bool mbForceFeedback; };   // h:786
+struct StartOfflineGameModeEvent : public GameEvent<static_cast<EGameEventType>(56)> { bool mbConfirm; };                                                  // h:1373
+struct CarSelectionRequestEvent : public GameEvent<static_cast<EGameEventType>(88)> { bool mbUnlocked; bool mbDummy; };                                    // h:1757
+struct AddCustomRaceEvent : public GameEvent<static_cast<EGameEventType>(90)> { BrnProgression::Race mRace; };                                             // h:1826
+struct RemoveCustomRaceEvent : public GameEvent<static_cast<EGameEventType>(92)> { CgsID mRaceId; };                                                       // h:1855
+struct ProgressionProfileLoadedEvent : public GameEvent<E_EVENT_PROGRESSION_PROFILE_LOADED> { BrnProgression::Profile* mpProgressionProfile; };   // h:1910
+struct RequestFreeRoamTrackerEvent : public GameEvent<static_cast<EGameEventType>(116)> { Vector3 mTargetPosition; u16 muTargetSectionId; };                // h:1950
+
+// The empty events (DWARF line per name; ARTIST posts each as one byte under the id given).
+struct CheckGameCompleteEvent : public GameEvent<E_EVENT_CHECK_FOR_COMPLETION> {};   // h:468, id 114
+struct PlayerEntersRaceMap : public GameEvent<E_EVENT_PLAYER_ENTERS_RACE_MAP> {};   // h:701, id 15
+struct PrepareForOnlineEvent : public GameEvent<E_EVENT_PREPARE_FOR_ONLINE> {};   // h:731, id 29
+struct MarkedManLoadedEvent : public GameEvent<E_EVENT_MARKED_MAN_LOADED> {};   // h:998, id 21
+struct RivalShutDownDisplayFinshedEvent : public GameEvent<E_EVENT_RIVAL_SHUTDOWN_DISPLAY_FINSHED> {};   // h:1040, id 149
+struct PostEventLeaveEvent : public GameEvent<E_EVENT_RESULTS_FINISHED> {};   // h:1311, id 26 (PS3 27, E_EVENT_POST_EVENT_LEAVE: the X360 enum lacks PS3's RESULTS_FINISHED)
+struct PrepareForInviteEvent : public GameEvent<E_EVENT_PREPARE_FOR_INVITE> {};   // h:1399, id 58
+struct EventStateRequestEvent : public GameEvent<E_EVENT_EVENT_STATE_REQUEST> {};   // h:1628, id 77
+struct GuiStartedGameEvent : public GameEvent<E_GUI_HAS_STARTED_GAME> {};   // h:1639, id 78
+struct GameStatsRequestEvent : public GameEvent<E_EVENT_GAME_STATS_REQUEST> {};   // h:1651, id 79
+struct RankInfoRequestEvent : public GameEvent<E_EVENT_RANK_INFO_REQUEST> {};   // h:1663, id 80
+struct CarPersistentInfoRequestEvent : public GameEvent<E_EVENT_CAR_PERSISTENT_INFO_REQUEST> {};   // h:1719, id 86
+struct PlayerInfoRequest : public GameEvent<E_EVENT_PLAYER_INFO_REQUEST> {};   // h:1731, id 81
+struct CarVariableInfoRequestEvent : public GameEvent<E_EVENT_CAR_VARIABLE_INFO_REQUEST> {};   // h:1743, id 87
+struct CarUnlockTickerClosed : public GameEvent<E_EVENT_CAR_UNLOCK_TICKER_CLOSED> {};   // h:1798, id 83
+struct GuiAwardSequenceStartEvent : public GameEvent<E_EVENT_GUI_AWARD_SEQUENCE_START> {};   // h:1881, id 107
+struct GuiAwardSequenceEndEvent : public GameEvent<E_EVENT_GUI_AWARD_SEQUENCE_END> {};   // h:1894, id 108
+struct ResetProfileRequestEvent : public GameEvent<E_EVENT_RESET_PROFILE_REQUEST> {};   // h:1922, id 110
+struct RoadRulesBatchDataRequestEvent : public GameEvent<E_EVENT_ROAD_RULE_BATCH_DATA_REQUEST> {};   // h:2075, id 98
+struct RivalriesAllDataRequestEvent : public GameEvent<E_EVENT_ALL_RIVALRY_DATA_REQUEST> {};   // h:2118, id 101
+struct LeftOnlinePostEventEvent : public GameEvent<E_EVENT_LEFT_ONLINE_POST_EVENT> {};   // h:2256, id 145
+struct OnlineCaptureWinnerPhotoFinishEvent : public GameEvent<E_EVENT_ONLINE_CAPTURE_WINNER_PHOTO_FINISH> {};   // h:2581, id 137
+struct OnlineCaughtFever : public GameEvent<E_EVENT_ONLINE_CAUGHT_FEVER> {};   // h:2969, id 146
+struct OnlineMugshotSent : public GameEvent<E_EVENT_ONLINE_MUGSHOT_SENT> {};   // h:2980, id 147
+struct OnlineCreatedCustomRouteEvent : public GameEvent<E_EVENT_ONLINE_CREATED_CUSTOM_ROUTE> {};   // h:2992, id 148
+typedef GameEvent<E_EVENT_LOADING_SCREEN_LOADED> LoadingScreenLoadedEvent;   // h:690, id 14
+typedef GameEvent<E_EVENT_FINISHED_SPLASH> FinishedSplashEvent;   // h:1010, id 23
+typedef GameEvent<E_EVENT_FINISHED_MAP_PAN> FinishedMapPanEvent;   // h:1020, id 24
+typedef GameEvent<E_EVENT_GUI_FINISHED_OFFLINE_PRE_EVENT> GuiFinishedOfflinePreEventEvent;   // h:1030, id 25
+typedef GameEvent<E_EVENT_PAYBACK_TRIGGERABLE> PaybackTriggerableEvent;   // h:1117, id 34
 
 // DWARF BrnGameEvents.h:3463; LegacySrc BrnGameEvents.h:1625.
 template <class DerivedGameEvent>

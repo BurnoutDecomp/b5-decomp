@@ -70,7 +70,7 @@ namespace BrnGameState
 //   *(a2+8)   -> a u64 (CgsID image id) stored into mRoadRuleMugshotBeatenRoadID
 // Modelled as the leading words the consumer touches; widen with the real BrnNetworkImageManager
 // type when that TU lands (offsets must not move).
-struct OnlineImageReceivedEvent
+struct OnlineImageReceivedEvent : public GameStateModuleIO::GameEvent<GameStateModuleIO::E_EVENT_ONLINE_IMAGE_RECEIVED>
 {
     s32                           miCaptureCarWord;   // +0x00 (stored to mRoadRuleMugshotBeatenRoadID low via meMugshotShowRaceCarIndex path)
     GameStateModuleIO::EImageType meImageType;        // +0x04 (validated in [0,4], -> meShowMugshotType)
@@ -79,7 +79,7 @@ struct OnlineImageReceivedEvent
 
 // OnlineImageCaptureAbortedEvent (read by ProcessAbortCaptureEvent @ 0x82363DE0). The X360 reads
 // only the leading byte (*a2): true selects the CAPTURE machine reset, false the SHOW machine reset.
-struct OnlineImageCaptureAbortedEvent
+struct OnlineImageCaptureAbortedEvent : public GameStateModuleIO::GameEvent<GameStateModuleIO::E_EVENT_ONLINE_IMAGE_SEND_ABORTED>
 {
     bool mbAbortCaptureMachine;   // +0x00 (true -> reset capture FSM; false -> reset show FSM)
 };

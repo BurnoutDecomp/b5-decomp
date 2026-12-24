@@ -101,9 +101,24 @@ namespace BrnNetworkModuleIO
         }
 
         void GetCategories() { meType = E_TYPE_GET_CATEGORY; }
-        void GetIndexes(s32 liCategory);
-        void GetVariations(s32 liIndex);
-        void GetScoreboard(s32 liVariation);
+        void GetIndexes(s32 liCategory)   // ARTIST 0x823A6350
+        {
+            CGS_ASSERT_AT(liCategory >= 0, "liCategory >= 0", CGS_ARTIST_FILE_BRNNETWORKINEVENTTYPEDEFS_H, 1031);
+            miCategory = liCategory;
+            meType = E_TYPE_GET_INDEX;
+        }
+        void GetVariations(s32 liIndex)   // ARTIST 0x823A63B8
+        {
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_FILE_BRNNETWORKINEVENTTYPEDEFS_H, 1048);
+            miIndex = liIndex;
+            meType = E_TYPE_GET_VARIATION;
+        }
+        void GetScoreboard(s32 liVariation)   // ARTIST 0x823A6420
+        {
+            CGS_ASSERT_AT(liVariation >= 0, "liVariation >= 0", CGS_ARTIST_FILE_BRNNETWORKINEVENTTYPEDEFS_H, 1065);
+            miVariation = liVariation;
+            meType = E_TYPE_GET_SCOREBOARD;
+        }
         void PageUp()        { meType = E_TYPE_PAGE_UP; }
         void PageDown()      { meType = E_TYPE_PAGE_DOWN; }
 
@@ -377,8 +392,30 @@ namespace BrnNetworkModuleIO
     // are the translator's AddEvent immediates) and StateManager::ProcessNetworkEvents drains.
     // ====================================================================================
 
+    // The buddy requests (DWARF h:71..h:82; empty records).
+    struct NetworkInBuddyCountRequest : public NetworkEvent<1> {};
+    struct NetworkInGetBuddies : public NetworkEvent<2> {};
+
     // The Guide's friends UI closed. Empty signal, queued as one byte.
     struct NetworkInFriendsUtilShut : public NetworkEvent<6> {};
+
+    struct NetworkInAcceptInvite : public NetworkEvent<10>        // DWARF h:167
+    {
+        CgsNetwork::PlayerName mBuddyName;                        // +0x00
+    };
+    struct NetworkInDeclineInvite : public NetworkEvent<11>       // DWARF h:181
+    {
+        CgsNetwork::PlayerName mBuddyToDecline;                   // +0x00
+    };
+    struct NetworkInJoinBuddy : public NetworkEvent<12>           // DWARF h:259
+    {
+        CgsNetwork::PlayerName mBuddyToJoin;                      // +0x00
+    };
+    struct NetworkInShowProfile : public NetworkEvent<13>         // DWARF h:195
+    {
+        CgsNetwork::PlayerName mBuddyToShowProfile;               // +0x00
+    };
+    struct NetworkInReqPostEventScalpsEvent : public NetworkEvent<21> {};
 
     // Invite a buddy (an empty name: sign in and create a game first). 16 bytes.
     struct NetworkInSendInvite : public NetworkEvent<8>

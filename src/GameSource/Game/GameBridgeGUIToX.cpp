@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"          // CgsDev::StrStream (the invite-action assert)
 #include "GameSource/GameState/BrnCgsPlayerName.h"                    // CgsNetwork::PlayerName
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"           // TelemetryData, ETelemetryHook
+#include "GameSource/Network/BrnNetworkModuleIO.h"                     // NetworkEventQueue
 #include "GameSource/Network/BrnNetworkInEventTypeDefs.h"             // the typed network IN-event leaves
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeGUIToX.cpp"
 #include <cstring>   // std::memcpy (the console's memcpy block-copies)
@@ -19,9 +20,6 @@
 // GetGuiOutEventQueue) and republishes or translates the queued GUI events into a downstream
 // module's INPUT buffer.
 //
-// Siblings split out so they could mount first: BridgeGuiToGameState lives in
-// GameBridgeGUIToX_GameState.cpp and BridgeGuiToSound in GameBridgeGUIToX_Sound.cpp.
-// This TU keeps BridgeGuiToReplay_PostSim and TranslateGuiEventsToNetworkEvents.
 
 namespace BrnGame
 {
@@ -35,350 +33,354 @@ namespace BrnGame
         CGS_ASSERT_AT(lpReplayModuleInputBuffer != 0 && lpGuiOutputBuffer != 0,
                    "lpReplayModuleInputBuffer && lpGuiOutputBuffer", CGS_ARTIST_FILE, 1721);
 
-        const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue =
-            GetGuiOutEventQueue(lpGuiOutputBuffer);
+        const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue = lpGuiOutputBuffer->GetOutEventQueue();
         CGS_ASSERT_AT(lpGuiEventQueue != 0, "lpGuiEventQueue", CGS_ARTIST_FILE, 1726);
 
         const CgsModule::Event* lpEvent;
-        s32 liSize = 0;
-        s32 liType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-        while (lpEvent)
+        s32 liEventSize;
+        s32 liEventType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            switch (liType)
+            switch (liEventType)
             {
                 case 349: case 525: case 526: case 527: case 528: case 529:
                 case 530: case 531: case 532: case 533: case 594:
-                {
-                    BrnReplays::ReplayIO::InputBuffer_PostSim::GuiEventQueue* lpDestQueue =
-                        lpReplayModuleInputBuffer->GetGuiEventQueue();
-                    lpDestQueue->AddEvent(lpEvent, liType, liSize);
+                    lpReplayModuleInputBuffer->GetGuiEventQueue()->AddEvent(lpEvent, liEventType, liEventSize);
                     break;
-                }
-                case 595:
-                {
-                    const BrnGui::GuiReplayRegisterSerialiser* lpRegistration =
-                        reinterpret_cast<const BrnGui::GuiReplayRegisterSerialiser*>(lpEvent);
-                    BrnReplays::ReplayIO::RequestInterface* lpRequestInterface =
-                        lpReplayModuleInputBuffer->GetRequestInterface();
-                    lpRequestInterface->RegisterSerialiser(lpRegistration->mpSerialiser);
+
+                case 595:   // register the event's serialiser
+                    lpReplayModuleInputBuffer->GetRequestInterface()->RegisterSerialiser(
+                        static_cast<const BrnGui::GuiReplayRegisterSerialiser*>(lpEvent)->mpSerialiser);
                     break;
-                }
-                default: break;
+
+                default:
+                    break;
             }
-            liType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+
+            liEventType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 
-    // =========================================================================
-    // TranslateGuiEventsToNetworkEvents
-    //
-    // Drain the GUI out-event queue and translate each network-bound GUI event into the
-    // matching network IN-event, AddEvent'd into the network module's in-event queue
-    // (VariableEventQueue<14000,16>). Called by DoUpdate_NetworkPostSim; `this` is unused.
-    //
-    // Leaves with a typed home (select-scoreboard, telemetry, camera-picture request) are
-    // built by name and queued at sizeof(); the rest are copied as the console's byte spans.
-    // The one-byte "signal" events queue an unwritten stack byte, as the console does.
-    // FLAG: the 353 -> 24 word is, by the reference's naming, a LiveRevengeProfile pointer
-    // (NetworkInLiveRevengeProfileLoaded); it stays a 4-byte copy until its GUI producer and
-    // network consumer have host homes.
-    //
+    // ARTIST 0x823DEEB8 (DWARF GameBridgeGUIToX.cpp:870): translate each network-bound GUI event into its network event.
     void BrnGameModule::TranslateGuiEventsToNetworkEvents(
-        CgsModule::VariableEventQueue<14000, 16>* lpNetworkInputEventQueue,
+        BrnNetwork::BrnNetworkModuleIO::NetworkEventQueue* lpNetworkInputEventQueue,
         const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue)
     {
-        namespace IO = BrnNetwork::BrnNetworkModuleIO;
+        using namespace BrnNetwork::BrnNetworkModuleIO;
 
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
         s32 liEventId = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
-        while (lpEvent)
+        while (lpEvent != 0)
         {
-            // ---- resolve (command, payload, payload size) -- the PC-ABI adapter above ----
-            const u8* lp            = reinterpret_cast<const u8*>(lpEvent);
-            s32       liCommand     = liEventId;
-            s32       liPayloadSize = liEventSize;
-            if (liEventId == 40 && liEventSize >= 12)
+            switch (liEventId)
             {
-                const u32* lpuRecord = reinterpret_cast<const u32*>(lpEvent);
-                liCommand = static_cast<s32>(lpuRecord[1]);
-                const u32 luOffset = lpuRecord[2];
-                if (luOffset >= 12u && static_cast<s32>(luOffset) < liEventSize)
+                case 270:
                 {
-                    lp            = reinterpret_cast<const u8*>(lpEvent) + luOffset;
-                    liPayloadSize = static_cast<s32>(lpuRecord[0]);
-                }
-            }
-            const s32* lpW = reinterpret_cast<const s32*>(lp);
-
-            u8 lSignal;   // the one-byte signal events' payload (never written)
-
-            switch (liCommand)
-            {
-                case 49:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 27, 1);
-                    break;
-                case 80:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 28, 1);
-                    break;
-                case 94:   // easy-drive opened: a parameterless telemetry event, only when the flag byte is set
-                {
-                    if (lp[0] == 0)
-                        break;
-                    IO::NetworkInTelemetryEvent lTelemetryEvent;
-                    lTelemetryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_EASY_DRIVE_OPENED);
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTelemetryEvent),
-                                                       IO::NetworkInTelemetryEvent::KI_EVENT_TYPE,
-                                                       sizeof(lTelemetryEvent));
+                    NetworkInReqPostEventScalpsEvent lReqPostEventScalps;
+                    lpNetworkInputEventQueue->AddEvent(lReqPostEventScalps);
                     break;
                 }
+
                 case 97:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 1, 1);
-                    break;
-                case 98:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 2, 1);
-                    break;
-                case 99:   // show profile: the friend's PlayerName
                 {
-                    CGS_ASSERT(lp != 0, "lpGuiProfileEvent");
-                    CgsNetwork::PlayerName lShowProfile;
-                    std::memcpy(&lShowProfile, lp, sizeof(lShowProfile));
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowProfile), 13,
-                                                       sizeof(lShowProfile));
+                    NetworkInBuddyCountRequest lReqBuddyCount;
+                    lpNetworkInputEventQueue->AddEvent(lReqBuddyCount);
                     break;
                 }
-                case 100:  // invite action (payload word 0), the friend's PlayerName at +4
-                    switch (lpW[0])
+
+                case 98:
+                {
+                    NetworkInGetBuddies lNetworkGetBuddies;
+                    lpNetworkInputEventQueue->AddEvent(lNetworkGetBuddies);
+                    break;
+                }
+
+                case 99:
+                {
+                    const BrnGui::GuiEventOnlineShowProfile* lpGuiProfileEvent = static_cast<const BrnGui::GuiEventOnlineShowProfile*>(lpEvent);
+                    CGS_ASSERT_AT(lpGuiProfileEvent != 0, "lpGuiProfileEvent", CGS_ARTIST_FILE, 949);
+                    NetworkInShowProfile lShowProfileEvent;
+                    lShowProfileEvent.mBuddyToShowProfile = lpGuiProfileEvent->mFriendToView;
+                    lpNetworkInputEventQueue->AddEvent(lShowProfileEvent);
+                    break;
+                }
+
+                case 100:
+                {
+                    const BrnGui::GuiEventOnlineInviteEvent* lGuiInviteEvent = static_cast<const BrnGui::GuiEventOnlineInviteEvent*>(lpEvent);
+                    switch (lGuiInviteEvent->meRequestedAction)
                     {
-                        case 0:   // send
+                        case BrnGui::GuiEventOnlineInviteEvent::E_INVITEACTION_SEND:
                         {
-                            CgsNetwork::PlayerName lSendInvite;
-                            std::memcpy(&lSendInvite, lp + 4, sizeof(lSendInvite));
-                            lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSendInvite), 8,
-                                                               sizeof(lSendInvite));
+                            NetworkInSendInvite lNtWorkSendInvite;
+                            lNtWorkSendInvite.mBuddyToSendTo = lGuiInviteEvent->mFriendToAddress;
+                            lpNetworkInputEventQueue->AddEvent(lNtWorkSendInvite);
                             break;
                         }
-                        case 1:   // revoke: the name + the has-the-online-game-started byte at +20
+
+                        case BrnGui::GuiEventOnlineInviteEvent::E_INVITEACTION_REVOKE:
                         {
-                            u8 lacRevokeInvite[17];
-                            std::memcpy(lacRevokeInvite, lp + 4, 16);
-                            lacRevokeInvite[16] = lp[20];
-                            lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacRevokeInvite), 9,
-                                                               sizeof(lacRevokeInvite));
+                            NetworkInRevokeInvite lNtWorkRevokeInvite;
+                            lNtWorkRevokeInvite.mBuddyToRevokeInviteTo = lGuiInviteEvent->mFriendToAddress;
+                            lNtWorkRevokeInvite.mbHasOnlineGameBeenStarted = lGuiInviteEvent->mbHasOnlineGameBeenStarted;
+                            lpNetworkInputEventQueue->AddEvent(lNtWorkRevokeInvite);
                             break;
                         }
-                        case 2:   // accept
+
+                        case BrnGui::GuiEventOnlineInviteEvent::E_INVITEACTION_ACCEPT:
                         {
-                            CgsNetwork::PlayerName lAcceptInvite;
-                            std::memcpy(&lAcceptInvite, lp + 4, sizeof(lAcceptInvite));
-                            lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAcceptInvite), 10,
-                                                               sizeof(lAcceptInvite));
+                            NetworkInAcceptInvite lNtWorkAcceptInvite;
+                            lNtWorkAcceptInvite.mBuddyName = lGuiInviteEvent->mFriendToAddress;
+                            lpNetworkInputEventQueue->AddEvent(lNtWorkAcceptInvite);
                             break;
                         }
-                        case 3:   // decline
+
+                        case BrnGui::GuiEventOnlineInviteEvent::E_INVITEACTION_DECLINE:
                         {
-                            CgsNetwork::PlayerName lDeclineInvite;
-                            std::memcpy(&lDeclineInvite, lp + 4, sizeof(lDeclineInvite));
-                            lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lDeclineInvite), 11,
-                                                               sizeof(lDeclineInvite));
+                            NetworkInDeclineInvite lNtWorkDeclineInvite;
+                            lNtWorkDeclineInvite.mBuddyToDecline = lGuiInviteEvent->mFriendToAddress;
+                            lpNetworkInputEventQueue->AddEvent(lNtWorkDeclineInvite);
                             break;
                         }
-                        case 4:   // join
+
+                        case BrnGui::GuiEventOnlineInviteEvent::E_INVITEACTION_JOIN:
                         {
-                            CgsNetwork::PlayerName lJoinBuddy;
-                            std::memcpy(&lJoinBuddy, lp + 4, sizeof(lJoinBuddy));
-                            lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lJoinBuddy), 12,
-                                                               sizeof(lJoinBuddy));
+                            NetworkInJoinBuddy lNtWorkJoinBuddy;
+                            lNtWorkJoinBuddy.mBuddyToJoin = lGuiInviteEvent->mFriendToAddress;
+                            lpNetworkInputEventQueue->AddEvent(lNtWorkJoinBuddy);
                             break;
                         }
-                        case 5:   // send, to an empty name
+
+                        case BrnGui::GuiEventOnlineInviteEvent::E_INVITEACTION_SIGN_IN:
                         {
-                            CgsNetwork::PlayerName lSendInvite;
-                            lSendInvite.Construct("");
-                            lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSendInvite), 8,
-                                                               sizeof(lSendInvite));
+                            NetworkInSendInvite lNtWorkSendInvite;
+                            lNtWorkSendInvite.mBuddyToSendTo.Construct("");
+                            lpNetworkInputEventQueue->AddEvent(lNtWorkSendInvite);
                             break;
                         }
-                        case 6:
-                            lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 14, 1);
+
+                        case BrnGui::GuiEventOnlineInviteEvent::E_INVITEACTION_INSTANT_FREEBURN:
+                        {
+                            NetworkInInstantFreeburn lNtWorkInstantFreeburn;
+                            lpNetworkInputEventQueue->AddEvent(lNtWorkInstantFreeburn);
                             break;
+                        }
+
                         default:
-                        {
-                            CgsDev::Assert::BeginAssert();
-                            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                            CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                            lStream << "Invalid invite action : " << lpW[0] << "\n";
-                            CgsDev::Assert::FireAssert(lStream.GetBuffer(), __FILE__, __LINE__);
-                            CgsDev::Assert::EndAssert();
+                            CGS_FAIL_STREAM_AT("Invalid invite action : " << lGuiInviteEvent->meRequestedAction << "\n", CGS_ARTIST_FILE, 1020);
                             break;
-                        }
                     }
                     break;
-                case 110:  // scoreboard: list the categories
-                {
-                    IO::NetworkInSelectScoreboardEvent lScoreboardEvent;
-                    lScoreboardEvent.Prepare();
-                    lScoreboardEvent.GetCategories();
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreboardEvent),
-                                                       IO::NetworkInSelectScoreboardEvent::KI_EVENT_TYPE,
-                                                       sizeof(lScoreboardEvent));
-                    break;
                 }
-                case 111:  // scoreboard: list the indexes of a category
-                {
-                    IO::NetworkInSelectScoreboardEvent lScoreboardEvent;
-                    lScoreboardEvent.Prepare();
-                    lScoreboardEvent.GetIndexes(lpW[0]);
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreboardEvent),
-                                                       IO::NetworkInSelectScoreboardEvent::KI_EVENT_TYPE,
-                                                       sizeof(lScoreboardEvent));
-                    break;
-                }
-                case 112:  // scoreboard: list the variations of an index
-                {
-                    IO::NetworkInSelectScoreboardEvent lScoreboardEvent;
-                    lScoreboardEvent.Prepare();
-                    lScoreboardEvent.GetVariations(lpW[0]);
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreboardEvent),
-                                                       IO::NetworkInSelectScoreboardEvent::KI_EVENT_TYPE,
-                                                       sizeof(lScoreboardEvent));
-                    break;
-                }
-                case 113:  // scoreboard: show a variation's table
-                {
-                    IO::NetworkInSelectScoreboardEvent lScoreboardEvent;
-                    lScoreboardEvent.Prepare();
-                    lScoreboardEvent.GetScoreboard(lpW[0]);
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreboardEvent),
-                                                       IO::NetworkInSelectScoreboardEvent::KI_EVENT_TYPE,
-                                                       sizeof(lScoreboardEvent));
-                    break;
-                }
-                case 114:  // scoreboard: page up
-                {
-                    IO::NetworkInSelectScoreboardEvent lScoreboardEvent;
-                    lScoreboardEvent.Prepare();
-                    lScoreboardEvent.PageUp();
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreboardEvent),
-                                                       IO::NetworkInSelectScoreboardEvent::KI_EVENT_TYPE,
-                                                       sizeof(lScoreboardEvent));
-                    break;
-                }
-                case 115:  // scoreboard: page down
-                {
-                    IO::NetworkInSelectScoreboardEvent lScoreboardEvent;
-                    lScoreboardEvent.Prepare();
-                    lScoreboardEvent.PageDown();
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreboardEvent),
-                                                       IO::NetworkInSelectScoreboardEvent::KI_EVENT_TYPE,
-                                                       sizeof(lScoreboardEvent));
-                    break;
-                }
-                case 120:  // scoreboard gamercard: the highlighted PlayerName
-                {
-                    CGS_ASSERT_AT(lp != 0, "lpGuiGamercardEvent", CGS_ARTIST_FILE, 1154);
-                    CgsNetwork::PlayerName lShowGamerCard;
-                    std::memcpy(&lShowGamerCard, lp, sizeof(lShowGamerCard));
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowGamerCard), 47,
-                                                       sizeof(lShowGamerCard));
-                    break;
-                }
-                case 121:  // scoreboard score target: payload {score, category, index, variation, name[16], flag}
-                {          // -> {name[16], score, category, index, variation, flag}, 36 bytes
-                    CGS_ASSERT_AT(lp != 0, "lpGuiReqScoreTargetEvent", CGS_ARTIST_FILE, 1169);
-                    s32 laiScoreTarget[9];
-                    u8* lpScoreTarget = reinterpret_cast<u8*>(laiScoreTarget);
-                    std::memcpy(lpScoreTarget, lp + 16, 16);
-                    laiScoreTarget[4] = lpW[0];
-                    laiScoreTarget[5] = lpW[1];
-                    laiScoreTarget[6] = lpW[2];
-                    laiScoreTarget[7] = lpW[3];
-                    lpScoreTarget[32] = lp[32];
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(laiScoreTarget), 50, 36);
-                    break;
-                }
-                case 124:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 51, 1);
-                    break;
-                case 126:  // three flag bytes
-                {
-                    u8 lacAccountUpdate[3];
-                    lacAccountUpdate[0] = lp[0];
-                    lacAccountUpdate[1] = lp[1];
-                    lacAccountUpdate[2] = lp[2];
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacAccountUpdate), 52,
-                                                       sizeof(lacAccountUpdate));
-                    break;
-                }
-                case 270:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 21, 1);
-                    break;
-                case 278:
-                {
-                    s32 liValue = lpW[0];
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 23, 4);
-                    break;
-                }
-                case 281:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 25, 1);
-                    break;
-                case 286:  // custom route created: telemetry with the payload's second then first word
-                {
-                    IO::NetworkInTelemetryEvent lTelemetryEvent;
-                    lTelemetryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_CUSTOM_ROUTE_CREATED);
 
-                    char lacParameter0[16];
-                    CgsCore::SPrintf(lacParameter0, 16, "%i", lpW[1]);
-                    lTelemetryEvent.mEventData.AddParameter(lacParameter0);
-
-                    char lacParameter1[16];
-                    CgsCore::SPrintf(lacParameter1, 16, "%i", lpW[0]);
-                    lTelemetryEvent.mEventData.AddParameter(lacParameter1);
-
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTelemetryEvent),
-                                                       IO::NetworkInTelemetryEvent::KI_EVENT_TYPE,
-                                                       sizeof(lTelemetryEvent));
-                    break;
-                }
-                case 287:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 6, 1);
-                    break;
-                case 293:
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignal), 26, 1);
-                    break;
-                case 323:  // a ready-made telemetry record
+                case 323:
                 {
-                    IO::NetworkInTelemetryEvent lTelemetryEvent;
-                    std::memcpy(&lTelemetryEvent.mEventData, lp, sizeof(lTelemetryEvent.mEventData));
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTelemetryEvent),
-                                                       IO::NetworkInTelemetryEvent::KI_EVENT_TYPE,
-                                                       sizeof(lTelemetryEvent));
+                    NetworkInTelemetryEvent lNetworkIn;
+                    const BrnGui::GuiTelemetryEvent* lpTelemetryEvent = static_cast<const BrnGui::GuiTelemetryEvent*>(lpEvent);
+                    lNetworkIn.mEventData = lpTelemetryEvent->mEventData;
+                    lpNetworkInputEventQueue->AddEvent(lNetworkIn);
                     break;
                 }
-                case 353:
-                {
-                    s32 liValue = lpW[0];
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 24, 4);
-                    break;
-                }
+
                 case 474:
                 {
-                    s32 liValue = lpW[0];
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 17, 4);
+                    NetworkInVoipEvent lNetworkIn;
+                    const BrnGui::GuiEventVoipSettings* lpVoipSettingsEvent = static_cast<const BrnGui::GuiEventVoipSettings*>(lpEvent);
+                    lNetworkIn.miVoipVolume = lpVoipSettingsEvent->miVoipVolume;
+                    lpNetworkInputEventQueue->AddEvent(lNetworkIn);
                     break;
                 }
-                case 568:  // compressed camera-picture request: {quality, format, target texture}
+
+                case 278:
                 {
-                    CGS_ASSERT_AT(lp != 0, "lpReqCompCamPicEvent", CGS_ARTIST_FILE, 1218);
-                    IO::NetworkInReqCamPicEvent lReqCamPicEvent;
-                    lReqCamPicEvent.miQualitySetting   = lpW[0];
-                    lReqCamPicEvent.meCompressedFormat = static_cast<renderengine::PixelFormat>(lpW[1]);
-                    lpNetworkInputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lReqCamPicEvent),
-                                                       IO::NetworkInReqCamPicEvent::KI_EVENT_TYPE,
-                                                       sizeof(lReqCamPicEvent));
+                    NetworkInSettingsUpdateEvent lNetworkIn;
+                    const BrnGui::GuiEventNetworkSettingsUpdate* lpNetworkUpdate = static_cast<const BrnGui::GuiEventNetworkSettingsUpdate*>(lpEvent);
+                    lNetworkIn.meCameraFeedSetting = static_cast<ECameraUserOptions>(lpNetworkUpdate->meCameraFeedSetting);
+                    lpNetworkInputEventQueue->AddEvent(lNetworkIn);
                     break;
                 }
+
+                case 281:
+                {
+                    NetworkInLoadingScreenShown lNetworkIn;
+                    lpNetworkInputEventQueue->AddEvent(lNetworkIn);
+                    break;
+                }
+
+                case 353:
+                {
+                    NetworkInLiveRevengeProfileLoaded lNetworkIn;
+                    const BrnGui::GuiEventLiveRevengeProfileData* lpLoadedEvent = reinterpret_cast<const BrnGui::GuiEventLiveRevengeProfileData*>(lpEvent);
+                    lNetworkIn.mpLiveRevengeProfile = lpLoadedEvent->mpLiveRevengeProfile;
+                    lpNetworkInputEventQueue->AddEvent(lNetworkIn);
+                    break;
+                }
+
+                case 110:
+                {
+                    NetworkInSelectScoreboardEvent lScoreboardEvent;
+                    lScoreboardEvent.Prepare();
+                    lScoreboardEvent.GetCategories();
+                    lpNetworkInputEventQueue->AddEvent(lScoreboardEvent);
+                    break;
+                }
+
+                case 111:
+                {
+                    const BrnGui::GuiEventScoreboardRequestIndexEvent* lpRequestEvent = static_cast<const BrnGui::GuiEventScoreboardRequestIndexEvent*>(lpEvent);
+                    NetworkInSelectScoreboardEvent lScoreboardEvent;
+                    lScoreboardEvent.Prepare();
+                    lScoreboardEvent.GetIndexes(lpRequestEvent->miCategory);
+                    lpNetworkInputEventQueue->AddEvent(lScoreboardEvent);
+                    break;
+                }
+
+                case 112:
+                {
+                    const BrnGui::GuiEventScoreboardRequestVariationEvent* lpRequestEvent = static_cast<const BrnGui::GuiEventScoreboardRequestVariationEvent*>(lpEvent);
+                    NetworkInSelectScoreboardEvent lScoreboardEvent;
+                    lScoreboardEvent.Prepare();
+                    lScoreboardEvent.GetVariations(lpRequestEvent->miIndex);
+                    lpNetworkInputEventQueue->AddEvent(lScoreboardEvent);
+                    break;
+                }
+
+                case 113:
+                {
+                    const BrnGui::GuiEventScoreboardRequestTableEvent* lpRequestEvent = static_cast<const BrnGui::GuiEventScoreboardRequestTableEvent*>(lpEvent);
+                    NetworkInSelectScoreboardEvent lScoreboardEvent;
+                    lScoreboardEvent.Prepare();
+                    lScoreboardEvent.GetScoreboard(lpRequestEvent->miVariation);
+                    lpNetworkInputEventQueue->AddEvent(lScoreboardEvent);
+                    break;
+                }
+
+                case 114:
+                {
+                    NetworkInSelectScoreboardEvent lScoreboardEvent;
+                    lScoreboardEvent.Prepare();
+                    lScoreboardEvent.PageUp();
+                    lpNetworkInputEventQueue->AddEvent(lScoreboardEvent);
+                    break;
+                }
+
+                case 115:
+                {
+                    NetworkInSelectScoreboardEvent lScoreboardEvent;
+                    lScoreboardEvent.Prepare();
+                    lScoreboardEvent.PageDown();
+                    lpNetworkInputEventQueue->AddEvent(lScoreboardEvent);
+                    break;
+                }
+
+                case 120:
+                {
+                    NetworkInShowGamerCard lShowGamerCardEvent;
+                    const BrnGui::GuiEventScoreboardRequestGamercardEvent* lpGuiGamercardEvent = static_cast<const BrnGui::GuiEventScoreboardRequestGamercardEvent*>(lpEvent);
+                    CGS_ASSERT_AT(lpGuiGamercardEvent != 0, "lpGuiGamercardEvent", CGS_ARTIST_FILE, 1154);
+                    lShowGamerCardEvent.mPlayerName = lpGuiGamercardEvent->mPlayerName;
+                    lpNetworkInputEventQueue->AddEvent(lShowGamerCardEvent);
+                    break;
+                }
+
+                case 121:
+                {
+                    NetworkInScoreTargetEvent lScoreTargetEvent;
+                    const BrnGui::GuiEventScoreboardRequestEvScoreTarget* lpGuiReqScoreTargetEvent = static_cast<const BrnGui::GuiEventScoreboardRequestEvScoreTarget*>(lpEvent);
+                    CGS_ASSERT_AT(lpGuiReqScoreTargetEvent != 0, "lpGuiReqScoreTargetEvent", CGS_ARTIST_FILE, 1169);
+                    lScoreTargetEvent.mPlayerName = lpGuiReqScoreTargetEvent->mPlayerName;
+                    lScoreTargetEvent.miScore = lpGuiReqScoreTargetEvent->miScore;
+                    lScoreTargetEvent.miCategory = lpGuiReqScoreTargetEvent->miCategory;
+                    lScoreTargetEvent.miIndex = lpGuiReqScoreTargetEvent->miIndex;
+                    lScoreTargetEvent.miVariation = lpGuiReqScoreTargetEvent->miVariation;
+                    lScoreTargetEvent.mbIsCurrentTarget = lpGuiReqScoreTargetEvent->mbIsCurrentTarget;
+                    lpNetworkInputEventQueue->AddEvent(lScoreTargetEvent);
+                    break;
+                }
+
+                case 124:
+                {
+                    NetworkInRequestAccountSettings lRequestAccountSettings;
+                    lpNetworkInputEventQueue->AddEvent(lRequestAccountSettings);
+                    break;
+                }
+
+                case 126:
+                {
+                    const BrnGui::GuiEventOnlineAccountUpdate* lpAccountUpdateEvent = static_cast<const BrnGui::GuiEventOnlineAccountUpdate*>(lpEvent);
+                    NetworkInAccountUpdate lAccountUpdate;
+                    lAccountUpdate.mbAgreeToShareInfoEA = lpAccountUpdateEvent->mbAgreeToShareInfoEA;
+                    lAccountUpdate.mbAgreeToShareInfoPartners = lpAccountUpdateEvent->mbAgreeToShareInfoPartners;
+                    lAccountUpdate.mbTelemetryEnable = lpAccountUpdateEvent->mbTelemetryEnable;
+                    lpNetworkInputEventQueue->AddEvent(lAccountUpdate);
+                    break;
+                }
+
+                case 568:
+                {
+                    NetworkInReqCamPicEvent lReqCamPicEvent;
+                    const BrnGui::GuiEventRequestCompressedCamPic* lpReqCompCamPicEvent = static_cast<const BrnGui::GuiEventRequestCompressedCamPic*>(lpEvent);
+                    CGS_ASSERT_AT(lpReqCompCamPicEvent != 0, "lpReqCompCamPicEvent", CGS_ARTIST_FILE, 1218);
+                    lReqCamPicEvent.miQualitySetting = lpReqCompCamPicEvent->miQualitySetting;
+                    lReqCamPicEvent.meCompressedFormat = lpReqCompCamPicEvent->meCompressedFormat;
+                    lReqCamPicEvent.mpTextureToCompressedInto = lpReqCompCamPicEvent->mpTextureToCompressedInto;
+                    lpNetworkInputEventQueue->AddEvent(lReqCamPicEvent);
+                    break;
+                }
+
+                case 293:
+                {
+                    NetworkInLeftPostEvent lLeftPostEvent;
+                    lpNetworkInputEventQueue->AddEvent(lLeftPostEvent);
+                    break;
+                }
+
+                case 49:
+                {
+                    NetworkInCancelLogin lNetworkIn;
+                    lpNetworkInputEventQueue->AddEvent(lNetworkIn);
+                    break;
+                }
+
+                case 286:
+                {
+                    const BrnGui::GuiNetworkCustomRouteCreated* lpRouteCreatedEvent = static_cast<const BrnGui::GuiNetworkCustomRouteCreated*>(lpEvent);
+                    NetworkInTelemetryEvent lTelemetryEvent;
+                    lTelemetryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_CUSTOM_ROUTE_CREATED);
+                    lTelemetryEvent.mEventData.AddParameter(lpRouteCreatedEvent->miRoundNumber);
+                    lTelemetryEvent.mEventData.AddParameter(lpRouteCreatedEvent->miNumberCheckpoints);
+                    lpNetworkInputEventQueue->AddEvent(lTelemetryEvent);
+                    break;
+                }
+
+                case 94:
+                {
+                    const BrnGui::GuiEventFriendListShowing* lpFriendListEvent = static_cast<const BrnGui::GuiEventFriendListShowing*>(lpEvent);
+                    if (lpFriendListEvent->mbNowShowing)
+                    {
+                        NetworkInTelemetryEvent lTelemetry;
+                        lTelemetry.mEventData.Construct(BrnNetwork::E_TELEMETRY_EASY_DRIVE_OPENED);
+                        lpNetworkInputEventQueue->AddEvent(lTelemetry);
+                    }
+                    break;
+                }
+
+                case 287:
+                {
+                    NetworkInFriendsUtilShut lUtilShutEvent;
+                    lpNetworkInputEventQueue->AddEvent(lUtilShutEvent);
+                    break;
+                }
+
+                case 80:
+                {
+                    NetworkInLeavingJunkyard lEvent;
+                    lpNetworkInputEventQueue->AddEvent(lEvent);
+                    break;
+                }
+
                 default:
                     break;
             }
@@ -402,408 +404,694 @@ namespace BrnGame
 
 #include <cstring>   // std::memcpy (models the Xbox XMemCpy block-copies)
 
-// ============================================================================================
-// BrnGame::BrnGameModule::BridgeGuiToGameState  @ 0x823DDB78
-//
-// SIBLING SPLIT (2026-08-25, P1 sim-pause) -- the same pattern as
-// GameBridgeGameStateToX_TrainingStringIds.cpp. This function was MOVED here (not copied)
-// out of GameBridgeGUIToX.cpp so it could mount before that TU's other two members had
-// their callees homed. Folding it back later is a delete, not a merge.
-//
-// BridgeGuiToGameState is the ONE producer of game event 93 (the crash-nav activate/
-// deactivate pause event) and therefore the head of the sim-pause spine:
-//   GUI 191 -> game event 93 -> RequestPause/RequestUnpause(reason 4) -> game actions 86/87
-//   -> BrnGameModule::CheckGameActions -> mbSimPaused + the sim timer.
-// ============================================================================================
+#include "GameSource/Gui/SatNav/BrnGuiTracker.h"                       // GuiEventSetTracker
+#include "GameSource/GameState/ImageManager/BrnGameStateImageManagerBase.h"   // the image gallery events
+#include "SharedClasses/World/BrnCollisionTag.h"                      // BrnWorld::KI_INVALID_SECTION_INDEX
 
 namespace BrnGame
 {
-    // =========================================================================
-    // BridgeGuiToGameState  (X360 0x823DDB78)
-    //
-    // Drain the GUI out-event queue and translate each recognised GUI event
-    // into the matching game-state event, AddEvent'd into the game-state module's post-world
-    // input GameEventQueue (VariableEventQueue<1536,16>, via GameStateModuleIO::PostWorldInput).
-    // Two events (94 / 473) additionally drive the training manager; two (191 / 494)
-    // build/emit their game-state event inline. Returns the final queue-walk status.
-    // Called by DoUpdate_GameStatePostWorld / LoadingScriptedState::Update.
-    // =========================================================================
-    int BrnGameModule::BridgeGuiToGameState(
+    // ARTIST 0x823DDB78 (DWARF GameBridgeGUIToX.cpp:48): drain the GUI's out-event queue and post the matching game events. GUI 191 is
+    // the one source of game event 93, which pauses and unpauses the simulation for the crash nav.
+    void BrnGameModule::BridgeGuiToGameState(
         BrnGameState::GameStateModuleIO::PostWorldInputBuffer* lpGameStateInput,
         const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput)
     {
-        const CgsModule::VariableEventQueue<18432, 16>* const lpGuiEventQueue =
-            lpGuiOutput->GetOutEventQueue();
-        CgsModule::VariableEventQueue<1536, 16>* const lpGameEventQueue =
-            lpGameStateInput->GetGameEventQueue();
-        BrnGameState::TrainingManager* const lpTrainingManager = mGameStateModule.GetTrainingManager();
+        using namespace BrnGameState::GameStateModuleIO;
+
+        const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue = lpGuiOutput->GetOutEventQueue();
+        GameEventQueue* lpGameEventQueue = lpGameStateInput->GetGameEventQueue();
 
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
-        int liResult = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        s32 liEventType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
-        while (lpEvent)
+        while (lpEvent != 0)
         {
-            const unsigned char* lp = reinterpret_cast<const unsigned char*>(lpEvent);
-            const s32* lpW = reinterpret_cast<const s32*>(lp);
-
-            CGS_ALIGN(16) unsigned char lBuf[512];
-            unsigned char* lpOut = lBuf;
-            s32 liType = 0;
-            s32 liSize = 0;
-            bool lbEmit = false;
-
-            switch (liResult)
+            switch (liEventType)
             {
-                // ---- switch A (65..191) ----
-                case 65:
-                    lpOut[0] = lp[0];
-                    liType = 106; liSize = 1; lbEmit = true;
+                case 469:
+                {
+                    const BrnGui::GuiEvent100PerCentComplete* lpCompletionSequenceEvent = reinterpret_cast<const BrnGui::GuiEvent100PerCentComplete*>(lpEvent);
+                    if (lpCompletionSequenceEvent->maData[0] == true)
+                    {
+                        GuiAwardSequenceStartEvent lEvent;
+                        lpGameEventQueue->AddGameEvent(lEvent);
+                    }
+                    else
+                    {
+                        GuiAwardSequenceEndEvent lEvent;
+                        lpGameEventQueue->AddGameEvent(lEvent);
+                    }
                     break;
-                case 77:
-                    liType = 83; liSize = 1; lbEmit = true;   // signal (uninitialised payload byte)
+                }
+
+                case 470:
+                {
+                    const BrnGui::GuiEventCarbonCarSequence* lpCarbonSequenceEvent = static_cast<const BrnGui::GuiEventCarbonCarSequence*>(lpEvent);
+                    if (lpCarbonSequenceEvent->mbEntered == true)
+                    {
+                        GuiAwardSequenceStartEvent lEvent;
+                        lpGameEventQueue->AddGameEvent(lEvent);
+                    }
+                    else
+                    {
+                        GuiAwardSequenceEndEvent lEvent;
+                        lpGameEventQueue->AddGameEvent(lEvent);
+                    }
                     break;
-                case 78:
-                    CGS_ASSERT_AT(lp != 0, "lpGuiRequestCarUnlockEvent != NULL", CGS_ARTIST_FILE, 342);
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
-                    liType = 105; liSize = 8; lbEmit = true;
-                    break;
+                }
+
                 case 86:
                 case 87:
-                    liType = 110; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 92:
-                    liType = 14; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 94:
-                    // X360 reads a SINGLE BYTE lp[0] (lbz r11,0(r31); cmplwi r11,0) for both the
-                    // emitted payload and the training gate -- not the 32-bit word (Hex-Rays _R31 is u8*).
-                    lpOut[0] = (lp[0] == 0) ? 1 : 0;
-                    // ARTIST 823DDFC8 reads the saved profile's first training word.
-                    if (lp[0] != 0)
-                    {
-                        const BrnProgression::Profile* const lpProfile =
-                            mGameStateModule.GetProgressionManager()->GetProfile();
-                        if (!lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_INTRO_TO_ONLINE_1))
-                            lpTrainingManager->RequestTraining(BrnProgression::E_TRAINING_TYPE_ACTIVATED_EASY_DRIVE);
-                    }
-                    liType = 99; liSize = 1; lbEmit = true;
-                    break;
-                case 135:
-                    reinterpret_cast<s32*>(lpOut)[0] = 3;
-                    liType = 9; liSize = 16; lbEmit = true;
-                    break;
-                case 145:
-                    liType = 78; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 146:
-                    liType = 27; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 161:
-                    liType = 24; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 163:
-                    liType = 25; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 167:
-                    // 80-byte repack: [0..39]=src[0..39], [40..43]=0, [44..75]=src[40..71], [76]=src[72].
-                    std::memcpy(lpOut, lp, 40);
-                    reinterpret_cast<s32*>(lpOut + 40)[0] = 0;
-                    std::memcpy(lpOut + 44, lp + 40, 32);
-                    lpOut[76] = lp[72];
-                    liType = 20; liSize = 80; lbEmit = true;
-                    break;
-                case 172:
-                    std::memcpy(lpOut, lp, 120);
-                    liType = 90; liSize = 120; lbEmit = true;
-                    break;
-                case 174:
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp + 32);   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                    liType = 92; liSize = 8; lbEmit = true;
-                    break;
-                case 189:
-                    CGS_ASSERT_AT(lp != 0, "lpCompleteEvent", CGS_ARTIST_FILE, 484);
-                    if (*reinterpret_cast<const u64*>(lp) == CgsIDCompress("GMInvAccept") && lpW[2] == 1)
-                    {
-                        liType = 58; liSize = 1; lbEmit = true;   // signal
-                    }
-                    else if (*reinterpret_cast<const u64*>(lp) == CgsIDCompress("GMStrOffline"))
-                    {
-                        lpOut[0] = (lpW[2] == 1) ? 1 : 0;
-                        liType = 56; liSize = 1; lbEmit = true;
-                    }
-                    break;
-                case 191:
-                    if (lpW[0] == 0 && lpW[1] == 1)
-                    {
-                        unsigned char lSignal;   // 1 uninitialised payload byte (matches &v48)
-                        lpGameEventQueue->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>(&lSignal), 15, 1);
-                    }
-                    lpOut[0] = (lpW[0] == 0) ? 1 : 0;
-                    liType = 93; liSize = 1; lbEmit = true;
-                    break;
-
-                // ---- result == 192 ----
-                case 192:
-                    reinterpret_cast<s32*>(lpOut)[0] = lpW[0];
-                    reinterpret_cast<s32*>(lpOut)[1] = lpW[1];
-                    liType = 94; liSize = 8; lbEmit = true;
-                    break;
-
-                // ---- switch B (193..327) ----
-                case 193:
-                    reinterpret_cast<s32*>(lpOut)[0] = lpW[0];
-                    liType = 28; liSize = 4; lbEmit = true;
-                    break;
-                case 195:
-                    std::memcpy(lpOut, lp, 16);
-                    liType = 95; liSize = 16; lbEmit = true;
-                    break;
-                case 197:
-                    *reinterpret_cast<u16*>(lpOut) = *reinterpret_cast<const u16*>(lp);
-                    liType = 89; liSize = 2; lbEmit = true;
-                    break;
-                case 231:
-                    lpOut[0] = 0; lpOut[1] = 0; lpOut[2] = 1;
-                    liType = 32; liSize = 3; lbEmit = true;
-                    break;
-                case 232:
-                    CGS_ASSERT_AT(*reinterpret_cast<const u16*>(lp + 32) != 0x7FFF,   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                               "lEvent.muTargetSectionId != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 396);
-                    std::memcpy(lpOut, lp + 16, 16);
-                    *reinterpret_cast<u16*>(lpOut + 16) = *reinterpret_cast<const u16*>(lp + 32);   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                    liType = 116; liSize = 32; lbEmit = true;
-                    break;
-                case 268:
-                    liType = 29; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 269:
-                    if (lpW[0] != 2)
-                        break;
-                    liType = 23; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 282:
-                    liType = 21; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 286:
-                    liType = 148; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 292:
-                    liType = 26; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 293:
-                    liType = 145; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 295:
-                    liType = 149; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 308:
-                    liType = 114; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 324:
-                    liType = 137; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 326:
-                    if (lp[4] != 0)
-                        reinterpret_cast<s32*>(lpOut)[0] = (lpW[0] != 0) ? 2 : 1;
-                    else
-                        reinterpret_cast<s32*>(lpOut)[0] = 0;
-                    liType = 103; liSize = 4; lbEmit = true;
-                    break;
-                case 327:
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
-                    liType = 96; liSize = 8; lbEmit = true;
-                    break;
-
-                // ---- result == 328 ----
-                case 328:
-                    liType = 98; liSize = 1; lbEmit = true;    // signal
-                    break;
-
-                // ---- switch C (329..580) ----
-                case 329:
-                    CGS_ASSERT_AT(lp != 0, "lpScoreRequestEvent", CGS_ARTIST_FILE, 655);
-                    reinterpret_cast<s32*>(lpOut)[0] = lpW[0];
-                    liType = 97; liSize = 4; lbEmit = true;
-                    break;
-                case 330:
-                    lpOut[0] = 0;
-                    liType = 100; liSize = 1; lbEmit = true;
-                    break;
-                case 331:
-                    CGS_ASSERT_AT(lp != 0, "lpRequest", CGS_ARTIST_FILE, 562);
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
-                    liType = 104; liSize = 8; lbEmit = true;
-                    break;
-                case 352:
-                    // The loaded profile's pointer (console size 4); the host copies all of it.
-                    std::memcpy(lpOut, lp, sizeof(const void*));
-                    liType = 109; liSize = static_cast<s32>(sizeof(const void*)); lbEmit = true;
-                    break;
-                case 354:
-                    liType = 110; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 357:
                 {
-                    CGS_ASSERT_AT(lp != 0, "lpAutosaveCompletedEvent", CGS_ARTIST_FILE, 670);
-                    const s32 liCount = lpW[0];
-                    if (liCount <= 0)
-                        break;
-                    reinterpret_cast<s32*>(lpOut)[0] = liCount;
-                    std::memcpy(lpOut + 4, lp + 4, 48 * static_cast<size_t>(liCount));
-                    liType = 157; liSize = 52; lbEmit = true;
+                    ResetProfileRequestEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
                 }
-                case 360:
-                    CGS_ASSERT_AT(lp != 0, "lpImagesLoadedEvent", CGS_ARTIST_FILE, 695);
-                    std::memcpy(lpOut, lp, 48);
-                    liType = 161; liSize = 48; lbEmit = true;
+
+                case 167:
+                {
+                    const BrnGui::GuiEventAcceptEventStart* lpEventStartInfo = reinterpret_cast<const BrnGui::GuiEventAcceptEventStart*>(lpEvent);
+                    PlayerAcceptedModeEvent lAcceptModeEvent;
+                    lAcceptModeEvent.mRaceId = lpEventStartInfo->mId;
+                    memcpy(lAcceptModeEvent.mauLandmarkSectionIds, lpEventStartInfo->mauAiSectionIndices, sizeof(lAcceptModeEvent.mauLandmarkSectionIds));
+                    memcpy(lAcceptModeEvent.maLandmarkIndices, lpEventStartInfo->maLandmarkIndices, sizeof(lAcceptModeEvent.maLandmarkIndices));
+                    lAcceptModeEvent.meModeType = E_MODE_OFFLINE_RACE;
+                    lAcceptModeEvent.muNumLandmarks = lpEventStartInfo->muNumLandmarks;
+                    lpGameEventQueue->AddGameEvent(lAcceptModeEvent);
                     break;
-                case 370:
-                    liType = 34; liSize = 1; lbEmit = true;    // signal
+                }
+
+                case 161:
+                {
+                    FinishedMapPanEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
-                case 405:
-                    liType = 81; liSize = 1; lbEmit = true;    // signal
+                }
+
+                case 163:
+                {
+                    GuiFinishedOfflinePreEventEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
-                case 407:
-                    liType = 86; liSize = 1; lbEmit = true;    // signal
+                }
+
+                case 295:
+                {
+                    RivalShutDownDisplayFinshedEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
-                case 408:
-                    liType = 87; liSize = 1; lbEmit = true;    // signal
+                }
+
+                case 292:
+                {
+                    PostEventLeaveEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
-                case 409:
-                    lpOut[0] = lp[0]; lpOut[1] = 0;
-                    liType = 88; liSize = 2; lbEmit = true;
+                }
+
+                case 146:
+                {
+                    PlayerExitedModeEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
-                case 410:
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
-                    liType = 82; liSize = 8; lbEmit = true;
+                }
+
+                case 324:
+                {
+                    OnlineCaptureWinnerPhotoFinishEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
-                case 411:
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
-                    liType = 6; liSize = 8; lbEmit = true;
+                }
+
+                case 65:
+                {
+                    const BrnGui::GuiRequestCarControlChangeEvent* lpChangeEvent = static_cast<const BrnGui::GuiRequestCarControlChangeEvent*>(lpEvent);
+                    CarControlChangeRequestEvent lEvent;
+                    lEvent.mbPlayerShouldHaveControl = lpChangeEvent->mbPlayerShouldHaveControl;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
-                case 415:
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
-                    liType = 4; liSize = 16; lbEmit = true;
+                }
+
+                case 352:
+                {
+                    const BrnGui::GuiEventProgressionProfileLoaded* lpLoadedEvent = static_cast<const BrnGui::GuiEventProgressionProfileLoaded*>(lpEvent);
+                    ProgressionProfileLoadedEvent lProgressionLoadedEvent;
+                    lProgressionLoadedEvent.mpProgressionProfile = lpLoadedEvent->mpProgressionProfile;
+                    lpGameEventQueue->AddGameEvent(lProgressionLoadedEvent);
                     break;
-                case 416:
-                    reinterpret_cast<s32*>(lpOut)[0] = lpW[0];
-                    reinterpret_cast<s32*>(lpOut)[1] = lpW[1];
-                    liType = 5; liSize = 8; lbEmit = true;
+                }
+
+                case 354:
+                {
+                    ResetProfileRequestEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
                     break;
-                case 435:
-                    liType = 79; liSize = 1; lbEmit = true;    // signal
+                }
+
+                case 191:
+                {
+                    const BrnGui::GuiEventActivateCrashNav* lpActivateCrashNav = static_cast<const BrnGui::GuiEventActivateCrashNav*>(lpEvent);
+                    if (static_cast<s32>(lpActivateCrashNav->muActivate) == 0 && static_cast<s32>(lpActivateCrashNav->muParam) == 1)
+                    {
+                        PlayerEntersRaceMap lEvent;
+                        lpGameEventQueue->AddGameEvent(lEvent);
+                    }
+                    CrashNavStateChangedEvent lCrashNavEvent;
+                    lCrashNavEvent.mbActivated = (static_cast<s32>(lpActivateCrashNav->muActivate) == 0);
+                    lpGameEventQueue->AddGameEvent(lCrashNavEvent);
                     break;
-                case 437:
-                    liType = 80; liSize = 1; lbEmit = true;    // signal
+                }
+
+                case 94:
+                {
+                    const BrnGui::GuiEventFriendListShowing* lpShowingEvent = static_cast<const BrnGui::GuiEventFriendListShowing*>(lpEvent);
+                    RoadRuleInteractionChangeEvent lToggleRRInteractionEvent;
+                    lToggleRRInteractionEvent.mbSwitchRoadRulesEnabled = !lpShowingEvent->mbNowShowing;
+                    if (lpShowingEvent->mbNowShowing &&
+                        !mGameStateModule.GetProgressionManager()->GetProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_INTRO_TO_ONLINE_1))
+                    {
+                        mGameStateModule.GetTrainingManager()->RequestTraining(BrnProgression::E_TRAINING_TYPE_ACTIVATED_EASY_DRIVE);
+                    }
+                    lpGameEventQueue->AddGameEvent(lToggleRRInteractionEvent);
                     break;
-                case 441:
-                    liType = 101; liSize = 1; lbEmit = true;   // signal
+                }
+
+                case 192:
+                {
+                    const BrnGui::GuiEventActivateCarSelect* lpActivateCarSelect = static_cast<const BrnGui::GuiEventActivateCarSelect*>(lpEvent);
+                    CarSelectStateChangedEvent lCarSelectEvent;
+                    lCarSelectEvent.meCarSelectType = lpActivateCarSelect->meCarSelectType;
+                    lCarSelectEvent.meState = lpActivateCarSelect->meState;
+                    lpGameEventQueue->AddGameEvent(lCarSelectEvent);
                     break;
-                case 443:
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
-                    liType = 102; liSize = 8; lbEmit = true;
-                    break;
-                case 469:
-                    liType = (lp[0] == 1) ? 107 : 108; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 470:
-                    liType = (lp[0] == 1) ? 107 : 108; liSize = 1; lbEmit = true;   // signal
-                    break;
-                case 472:
-                    lpOut[0] = lp[0]; lpOut[1] = lp[1]; lpOut[2] = lp[2];
-                    liType = 11; liSize = 3; lbEmit = true;
-                    break;
-                case 473:
-                    lpTrainingManager->OnEnableTrainingTips(lp[0] != 0);
-                    break;   // no emit
+                }
+
                 case 494:
                 {
-                    // 80-byte structured repack of the two per-lane sub-records (event type 84).
-                    for (s32 k = 0; k < 2; ++k)
+                    const BrnGui::CalculateRoute* lpCalculateRouteEvent = reinterpret_cast<const BrnGui::CalculateRoute*>(lpEvent);
+                    LandmarkRouteRequestEvent lRouteRequest;
+                    for (s32 liIndex = 0; liIndex < LandmarkRouteRequestEvent::KI_MAX_POINTS; ++liIndex)
                     {
-                        std::memcpy(lpOut + k * 16, lp + k * 16, 16);
-                        const s32 liAction = *reinterpret_cast<const s32*>(lp + 48 + k * 4);   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                        if (liAction == 0)
-                            reinterpret_cast<s32*>(lpOut + 32)[k] = 0;
-                        else if (liAction == 1 || liAction == 2)
-                            reinterpret_cast<s32*>(lpOut + 32)[k] = liAction;
-                        reinterpret_cast<s32*>(lpOut + 40)[k] =
-                            *reinterpret_cast<const s32*>(lp + 56 + k * 4);   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                        reinterpret_cast<u64*>(lpOut + 48)[k] =
-                            *reinterpret_cast<const u64*>(lp + 32 + k * 8);   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                        reinterpret_cast<u16*>(lpOut + 64)[k] =
-                            *reinterpret_cast<const u16*>(lp + 64 + k * 2);   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                    }
-                    *reinterpret_cast<u16*>(lpOut + 68) = *reinterpret_cast<const u16*>(lp + 68);   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                    lpGameEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lpOut), 84, 80);
-                    break;   // no standard emit
-                }
-                case 517:
-                    CGS_ASSERT_AT(lp != 0, "lpGuiImageGalleryRequest", CGS_ARTIST_FILE, 607);
-                    std::memcpy(lpOut, lp, 16);
-                    liType = 158; liSize = 16; lbEmit = true;
-                    break;
-                case 519:
-                    reinterpret_cast<s32*>(lpOut)[0] = lpW[0];
-                    liType = 159; liSize = 4; lbEmit = true;
-                    break;
-                case 521:
-                    reinterpret_cast<s32*>(lpOut)[0] = lpW[0];
-                    liType = 160; liSize = 4; lbEmit = true;
-                    break;
-                case 555:
-                    liType = 77; liSize = 1; lbEmit = true;    // signal
-                    break;
-                case 572:
-                    reinterpret_cast<s32*>(lpOut)[0] = lpW[0];
-                    liType = 113; liSize = 4; lbEmit = true;
-                    break;
-                case 573:
-                {
-                    CGS_ASSERT_AT(lp != 0, "lpChallengeSelectedEvent", CGS_ARTIST_FILE, 727);
-                    *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
-                    reinterpret_cast<s32*>(lpOut)[3] = lpW[3];
-                    const s32 liSelector = lpW[2];
-                    switch (liSelector)
-                    {
-                        case 0: reinterpret_cast<s32*>(lpOut)[2] = 0; break;
-                        case 1: reinterpret_cast<s32*>(lpOut)[2] = 1; break;
-                        case 2: reinterpret_cast<s32*>(lpOut)[2] = 2; break;
-                        case 3: reinterpret_cast<s32*>(lpOut)[2] = 3; break;
-                        default:
+                        lRouteRequest.maPositions[liIndex] = lpCalculateRouteEvent->maPositions[liIndex];
+                        if (lpCalculateRouteEvent->mePointTypes[liIndex] == BrnGui::CalculateRoute::E_ROUTE_END_POINT_TYPE_LANDMARK)
                         {
-                            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                            CgsDev::StrStream lStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                            lStream << "Unknown freeburn challenge selector action " << lpW[2];
-                            CgsDev::Assert::BeginAssert();
-                            CgsDev::Assert::FireAssert(lStream.GetBuffer(), __FILE__, __LINE__);
-                            CgsDev::Assert::EndAssert();
-                            break;
+                            lRouteRequest.mePointTypes[liIndex] = LandmarkRouteRequestEvent::E_ROUTE_END_POINT_TYPE_LANDMARK;
+                        }
+                        else if (lpCalculateRouteEvent->mePointTypes[liIndex] == BrnGui::CalculateRoute::E_ROUTE_END_POINT_TYPE_JUNCTION)
+                        {
+                            lRouteRequest.mePointTypes[liIndex] = LandmarkRouteRequestEvent::E_ROUTE_END_POINT_TYPE_JUNCTION;
+                        }
+                        else if (lpCalculateRouteEvent->mePointTypes[liIndex] == BrnGui::CalculateRoute::E_ROUTE_END_POINT_TYPE_PLAYERPOS)
+                        {
+                            lRouteRequest.mePointTypes[liIndex] = LandmarkRouteRequestEvent::E_ROUTE_END_POINT_TYPE_PLAYERPOS;
+                        }
+                        lRouteRequest.muJunctionIDs[liIndex] = lpCalculateRouteEvent->muJunctionIDs[liIndex];
+                        lRouteRequest.maLandmarkIDs[liIndex] = lpCalculateRouteEvent->maLandmarkIDs[liIndex];
+                        lRouteRequest.maSectionIndices[liIndex] = lpCalculateRouteEvent->maSectionIndices[liIndex];
+                    }
+                    lRouteRequest.mu16EventID = lpCalculateRouteEvent->mu16EventID;
+                    lpGameEventQueue->AddGameEvent(lRouteRequest);
+                    break;
+                }
+
+                case 193:
+                {
+                    const BrnGui::GuiEventRequestSpecificPreSetRaces* lpRequest = static_cast<const BrnGui::GuiEventRequestSpecificPreSetRaces*>(lpEvent);
+                    RequestSpecificPreSetRaces lEvent;
+                    lEvent.meRequiredGameMode = lpRequest->meRequiredGameMode;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 135:
+                {
+                    StreamingCompleteEvent lEvent;
+                    lEvent.meModule = StreamingCompleteEvent::E_MODULE_GUI_SCREEN;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 405:
+                {
+                    PlayerInfoRequest lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 410:
+                {
+                    const BrnGui::GuiCarUnlockedLiveryRequest* lpRequest = static_cast<const BrnGui::GuiCarUnlockedLiveryRequest*>(lpEvent);
+                    UnlockedLiveryRequest lEvent;
+                    lEvent.mCgsID = lpRequest->mCgsID;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 77:
+                {
+                    CarUnlockTickerClosed lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 407:
+                {
+                    CarPersistentInfoRequestEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 408:
+                {
+                    CarVariableInfoRequestEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 409:
+                {
+                    const BrnGui::GuiCarSelectionRequest* lpCarSelection = static_cast<const BrnGui::GuiCarSelectionRequest*>(lpEvent);
+                    CarSelectionRequestEvent lEvent;
+                    lEvent.mbUnlocked = lpCarSelection->mbUnlocked;
+                    lEvent.mbDummy = false;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 308:
+                {
+                    CheckGameCompleteEvent lIsGameCompleteEvent;
+                    lpGameEventQueue->AddGameEvent(lIsGameCompleteEvent);
+                    break;
+                }
+
+                case 78:
+                {
+                    const BrnGui::GuiRequestCarUnlockEvent* lpGuiRequestCarUnlockEvent = static_cast<const BrnGui::GuiRequestCarUnlockEvent*>(lpEvent);
+                    CGS_ASSERT_AT(lpGuiRequestCarUnlockEvent != 0, "lpGuiRequestCarUnlockEvent != NULL", CGS_ARTIST_FILE, 342);
+                    RequestCarUnlockEvent lRequestCarUnlockEvent;
+                    lRequestCarUnlockEvent.mCarModelId = lpGuiRequestCarUnlockEvent->mCarModelId;
+                    lpGameEventQueue->AddGameEvent(lRequestCarUnlockEvent);
+                    break;
+                }
+
+                case 415:
+                {
+                    const BrnGui::GuiChangeCarEvent* lpChangeCar = static_cast<const BrnGui::GuiChangeCarEvent*>(lpEvent);
+                    SelectPlayerCarEvent lEvent;
+                    lEvent.mCarModelId = lpChangeCar->mCarId;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 416:
+                {
+                    const BrnGui::GuiChangePlayerCarColourEvent* lpChangeColour = static_cast<const BrnGui::GuiChangePlayerCarColourEvent*>(lpEvent);
+                    ChangePlayerCarColourEvent lEvent;
+                    lEvent.muPaletteIndex = lpChangeColour->muPaletteIndex;
+                    lEvent.muColourIndex = lpChangeColour->muColourIndex;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 411:
+                {
+                    const BrnGui::GuiPlayerCarColourRequest* lpCarColourRequest = static_cast<const BrnGui::GuiPlayerCarColourRequest*>(lpEvent);
+                    PlayerCarColourRequestEvent lPlayerCarColourRequestEvent;
+                    lPlayerCarColourRequestEvent.mCarId = lpCarColourRequest->mCarId;
+                    lpGameEventQueue->AddGameEvent(lPlayerCarColourRequestEvent);
+                    break;
+                }
+
+                case 232:
+                {
+                    const BrnGui::GuiEventSetTracker* lpSetTrackerEvent = reinterpret_cast<const BrnGui::GuiEventSetTracker*>(lpEvent);
+                    RequestFreeRoamTrackerEvent lEvent;
+                    lEvent.mTargetPosition = lpSetTrackerEvent->mTrackedDataInfo[0].mv3Position;
+                    lEvent.muTargetSectionId = lpSetTrackerEvent->mTrackedDataInfo[0].muTargetSectionId;
+                    CGS_ASSERT_AT(lEvent.muTargetSectionId != BrnWorld::KI_INVALID_SECTION_INDEX,
+                                  "lEvent.muTargetSectionId != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 396);
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 172:
+                {
+                    const BrnGui::GuiEventCustomeEventCreate* lpCreateEvent = reinterpret_cast<const BrnGui::GuiEventCustomeEventCreate*>(lpEvent);
+                    AddCustomRaceEvent lAddCustomEvent;
+                    lAddCustomEvent.mRace = lpCreateEvent->mRace;
+                    lpGameEventQueue->AddGameEvent(lAddCustomEvent);
+                    break;
+                }
+
+                case 174:
+                {
+                    const BrnGui::GuiEventCustomeEventDelete* lpDeleteEvent = reinterpret_cast<const BrnGui::GuiEventCustomeEventDelete*>(lpEvent);
+                    RemoveCustomRaceEvent lDeleteCustomEvent;
+                    lDeleteCustomEvent.mRaceId = lpDeleteEvent->mRace.GetId();
+                    lpGameEventQueue->AddGameEvent(lDeleteCustomEvent);
+                    break;
+                }
+
+                case 197:
+                {
+                    const BrnGui::GuiEventRequestLandmarkRaceData* lpRequest = static_cast<const BrnGui::GuiEventRequestLandmarkRaceData*>(lpEvent);
+                    LandmarkInfoRequestEvent lLandmarkInfoRequest;
+                    lLandmarkInfoRequest.mLandmarkIndex = lpRequest->mLandmarkIndex;
+                    lpGameEventQueue->AddGameEvent(lLandmarkInfoRequest);
+                    break;
+                }
+
+                case 195:
+                {
+                    const BrnGui::GuiEventRequestDistrict* lpGuiRequest = static_cast<const BrnGui::GuiEventRequestDistrict*>(lpEvent);
+                    RegionFromPositionRequestEvent lRequest;
+                    lRequest.mPosition = lpGuiRequest->mv3WorldPos;
+                    lpGameEventQueue->AddGameEvent(lRequest);
+                    break;
+                }
+
+                case 268:
+                {
+                    PrepareForOnlineEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 269:
+                {
+                    const BrnGui::GuiEventNetworkSplashEvent* lpSplashEvent = reinterpret_cast<const BrnGui::GuiEventNetworkSplashEvent*>(lpEvent);
+                    if (lpSplashEvent->meSplashState == BrnGui::GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED)
+                    {
+                        FinishedSplashEvent lEvent;
+                        lpGameEventQueue->AddGameEvent(lEvent);
+                    }
+                    break;
+                }
+
+                case 282:
+                {
+                    MarkedManLoadedEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 189:
+                {
+                    const BrnGui::GuiOverlayCompleteEvent* lpCompleteEvent = static_cast<const BrnGui::GuiOverlayCompleteEvent*>(lpEvent);
+                    CGS_ASSERT_AT(lpCompleteEvent != 0, "lpCompleteEvent", CGS_ARTIST_FILE, 484);
+                    if (lpCompleteEvent->mOverlayId == CgsIDCompress("GMInvAccept") &&
+                        lpCompleteEvent->meLeaveMethod == BrnGui::GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
+                    {
+                        PrepareForInviteEvent lEvent;
+                        lpGameEventQueue->AddGameEvent(lEvent);
+                    }
+                    else if (lpCompleteEvent->mOverlayId == CgsIDCompress("GMStrOffline"))
+                    {
+                        StartOfflineGameModeEvent lStartOfflineGameModeEvent;
+                        lStartOfflineGameModeEvent.mbConfirm = (lpCompleteEvent->meLeaveMethod == BrnGui::GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK);
+                        lpGameEventQueue->AddGameEvent(lStartOfflineGameModeEvent);
+                    }
+                    break;
+                }
+
+                case 326:
+                {
+                    const BrnGui::GuiEventRoadRuleModeRequest* lpRequest = static_cast<const BrnGui::GuiEventRoadRuleModeRequest*>(lpEvent);
+                    GUISwitchRoadRuleStateEvent lRoadRuleStateEvent;
+                    if (lpRequest->mbRoadRulesOn)
+                    {
+                        if (lpRequest->meNewMode == BrnStreetData::E_SCORE_TYPE_TIME)
+                        {
+                            lRoadRuleStateEvent.meRoadRuleState = GUISwitchRoadRuleStateEvent::E_ROAD_RULE_STATE_TIME;
+                        }
+                        else
+                        {
+                            lRoadRuleStateEvent.meRoadRuleState = GUISwitchRoadRuleStateEvent::E_ROAD_RULE_STATE_CRASH;
                         }
                     }
-                    liType = 162; liSize = 16; lbEmit = true;
+                    else
+                    {
+                        lRoadRuleStateEvent.meRoadRuleState = GUISwitchRoadRuleStateEvent::E_ROAD_RULE_STATE_OFF;
+                    }
+                    lpGameEventQueue->AddGameEvent(lRoadRuleStateEvent);
                     break;
                 }
-                case 580:
-                    liType = 170; liSize = 1; lbEmit = true;   // signal
+
+                case 330:
+                {
+                    const BrnGui::GuiEventSetRoadRuleScoreMode* lpScoreModeChange = reinterpret_cast<const BrnGui::GuiEventSetRoadRuleScoreMode*>(lpEvent);
+                    RoadRuleModeSwitchEvent lRoadRuleModeSwitchEvent;
+                    lRoadRuleModeSwitchEvent.mbIsOnline = false;
+                    lpGameEventQueue->AddGameEvent(lRoadRuleModeSwitchEvent);
                     break;
+                }
+
+                case 327:
+                {
+                    const BrnGui::GuiEventRoadRuleDataRequest* lpRequest = reinterpret_cast<const BrnGui::GuiEventRoadRuleDataRequest*>(lpEvent);
+                    RoadRulesDataRequestEvent lRoadRulesDataRequestEvent;
+                    lRoadRulesDataRequestEvent.mRoadId = *reinterpret_cast<const CgsID*>(lpRequest->maData);
+                    lpGameEventQueue->AddGameEvent(lRoadRulesDataRequestEvent);
+                    break;
+                }
+
+                case 331:
+                {
+                    const BrnGui::GuiEventChallengedEventDataRequest* lpRequest = reinterpret_cast<const BrnGui::GuiEventChallengedEventDataRequest*>(lpEvent);
+                    CGS_ASSERT_AT(lpRequest != 0, "lpRequest", CGS_ARTIST_FILE, 562);
+                    EventDataRequestEvent lEvent;
+                    lEvent.mEventId = *reinterpret_cast<const CgsID*>(lpRequest->maData);
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 435:
+                {
+                    GameStatsRequestEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 437:
+                {
+                    RankInfoRequestEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 441:
+                {
+                    RivalriesAllDataRequestEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 443:
+                {
+                    const BrnGui::GuiEventRivalInfoRequest* lpRivalryRequest = static_cast<const BrnGui::GuiEventRivalInfoRequest*>(lpEvent);
+                    RivalriesOneDataRequestEvent lRivalInfoRequest;
+                    lRivalInfoRequest.mRivalID = lpRivalryRequest->mRivalID;
+                    lpGameEventQueue->AddGameEvent(lRivalInfoRequest);
+                    break;
+                }
+
+                case 517:
+                {
+                    const BrnGui::GuiImageGalleryRequestEvent* lpGuiImageGalleryRequest = static_cast<const BrnGui::GuiImageGalleryRequestEvent*>(lpEvent);
+                    CGS_ASSERT_AT(lpGuiImageGalleryRequest != 0, "lpGuiImageGalleryRequest", CGS_ARTIST_FILE, 607);
+                    BrnGameState::ImageGalleryRequestEvent lImageGalleryRequestEvent;
+                    lImageGalleryRequestEvent.meImageGalleryRequest = lpGuiImageGalleryRequest->meImageGalleryRequest;
+                    lImageGalleryRequestEvent.meImageGalleryImageType = lpGuiImageGalleryRequest->meImageGalleryImageType;
+                    lImageGalleryRequestEvent.miImageIndex = lpGuiImageGalleryRequest->miImageIndex;
+                    lImageGalleryRequestEvent.miSlotIndex = lpGuiImageGalleryRequest->miSlotIndex;
+                    lpGameEventQueue->AddGameEvent(lImageGalleryRequestEvent);
+                    break;
+                }
+
+                case 519:
+                {
+                    const BrnGui::GuiImageGalleryRequestCollectedCountEvent* lpGuiRequest = static_cast<const BrnGui::GuiImageGalleryRequestCollectedCountEvent*>(lpEvent);
+                    BrnGameState::ImageGalleryCountRequestEvent lRequestEvent;
+                    lRequestEvent.meImageGalleryImageType = lpGuiRequest->meImageGalleryImageType;
+                    lpGameEventQueue->AddGameEvent(lRequestEvent);
+                    break;
+                }
+
+                case 521:
+                {
+                    const BrnGui::GuiImageGalleryRequestCollectedDataEvent* lpGuiRequest = static_cast<const BrnGui::GuiImageGalleryRequestCollectedDataEvent*>(lpEvent);
+                    BrnGameState::ImageGalleryDataRequestEvent lRequestEvent;
+                    lRequestEvent.meImageGalleryImageType = lpGuiRequest->meImageGalleryImageType;
+                    lpGameEventQueue->AddGameEvent(lRequestEvent);
+                    break;
+                }
+
+                case 370:
+                {
+                    PaybackTriggerableEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 329:
+                {
+                    const BrnGui::GuiEventRoadRuleTickerScoreRequest* lpScoreRequestEvent = static_cast<const BrnGui::GuiEventRoadRuleTickerScoreRequest*>(lpEvent);
+                    CGS_ASSERT_AT(lpScoreRequestEvent != 0, "lpScoreRequestEvent", CGS_ARTIST_FILE, 655);
+                    RoadRulesScoreRequestEvent lRoadRulesScoreRequestEvent;
+                    lRoadRulesScoreRequestEvent.mRoadChallengeIndex = lpScoreRequestEvent->mRoadChallengeIndex;
+                    lpGameEventQueue->AddGameEvent(lRoadRulesScoreRequestEvent);
+                    break;
+                }
+
+                case 357:
+                {
+                    const BrnGui::GuiEventAutosaveCompleted* lpAutosaveCompletedEvent = static_cast<const BrnGui::GuiEventAutosaveCompleted*>(lpEvent);
+                    CGS_ASSERT_AT(lpAutosaveCompletedEvent != 0, "lpAutosaveCompletedEvent", CGS_ARTIST_FILE, 670);
+                    if (lpAutosaveCompletedEvent->miNumberOfImageFiles > 0)
+                    {
+                        BrnGameState::ImageFilesSavedEvent lImageFileSavedEvent;
+                        lImageFileSavedEvent.miNumSavedFiles = lpAutosaveCompletedEvent->miNumberOfImageFiles;
+                        CgsCore::MemCpy(lImageFileSavedEvent.maSavedFileInfos, lpAutosaveCompletedEvent->mImageFileInfo,
+                                        lpAutosaveCompletedEvent->miNumberOfImageFiles * sizeof(lpAutosaveCompletedEvent->mImageFileInfo));
+                        lpGameEventQueue->AddGameEvent(lImageFileSavedEvent);
+                    }
+                    break;
+                }
+
+                case 360:
+                {
+                    const BrnGui::GuiEventImageFilesLoaded* lpImagesLoadedEvent = static_cast<const BrnGui::GuiEventImageFilesLoaded*>(lpEvent);
+                    CGS_ASSERT_AT(lpImagesLoadedEvent != 0, "lpImagesLoadedEvent", CGS_ARTIST_FILE, 695);
+                    BrnGameState::ImageFilesLoadedEvent lImagesLoadedEvent;
+                    CgsCore::MemCpy(lImagesLoadedEvent.maFileInfos, lpImagesLoadedEvent->mImageFileInfo, sizeof(lImagesLoadedEvent.maFileInfos));
+                    lpGameEventQueue->AddGameEvent(lImagesLoadedEvent);
+                    break;
+                }
+
+                case 555:
+                {
+                    EventStateRequestEvent lEventStateRequestEvent;
+                    lpGameEventQueue->AddGameEvent(lEventStateRequestEvent);
+                    break;
+                }
+
+                case 145:
+                {
+                    GuiStartedGameEvent lGuiStartedGameEvent;
+                    lpGameEventQueue->AddGameEvent(lGuiStartedGameEvent);
+                    break;
+                }
+
+                case 573:
+                {
+                    const BrnGui::GuiChallengeSelectedEvent* lpChallengeSelectedEvent = reinterpret_cast<const BrnGui::GuiChallengeSelectedEvent*>(lpEvent);
+                    CGS_ASSERT_AT(lpChallengeSelectedEvent != 0, "lpChallengeSelectedEvent", CGS_ARTIST_FILE, 727);
+                    FreeburnChallengeSelectedEvent lSelectedChallenge;
+                    lSelectedChallenge.mChallengeID = lpChallengeSelectedEvent->mChallengeID;
+                    lSelectedChallenge.meFreeburnChallengeStyle = lpChallengeSelectedEvent->meFreeburnChallengeStyle;
+                    switch (lpChallengeSelectedEvent->meAction)
+                    {
+                        case BrnGui::GuiChallengeSelectedEvent::E_ACTION_CHOSEN:
+                            lSelectedChallenge.meAction = FreeburnChallengeSelectedEvent::E_ACTION_CHOSEN;
+                            break;
+                        case BrnGui::GuiChallengeSelectedEvent::E_ACTION_SHOWN:
+                            lSelectedChallenge.meAction = FreeburnChallengeSelectedEvent::E_ACTION_SHOWN;
+                            break;
+                        case BrnGui::GuiChallengeSelectedEvent::E_ACTION_HIDDEN:
+                            lSelectedChallenge.meAction = FreeburnChallengeSelectedEvent::E_ACTION_HIDDEN;
+                            break;
+                        case BrnGui::GuiChallengeSelectedEvent::E_ACTION_CANCELED:
+                            lSelectedChallenge.meAction = FreeburnChallengeSelectedEvent::E_ACTION_CANCELED;
+                            break;
+                        default:
+                            CGS_FAIL_STREAM_AT("Unknown freeburn challenge selector action " << lpChallengeSelectedEvent->meAction, CGS_ARTIST_FILE, 756);
+                            break;
+                    }
+                    lpGameEventQueue->AddGameEvent(lSelectedChallenge);
+                    break;
+                }
+
+                case 580:
+                {
+                    FreeburnChallengeRequestEveryPlayerStatusEvent lRequestStatus;
+                    lpGameEventQueue->AddGameEvent(lRequestStatus);
+                    break;
+                }
+
+                case 92:
+                {
+                    LoadingScreenLoadedEvent lEvent;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
+
+                case 472:
+                {
+                    const BrnGui::GuiEventControllerSettings* lpControllerSettingsEvent = static_cast<const BrnGui::GuiEventControllerSettings*>(lpEvent);
+                    ConfigControllerEvent lConfigController;
+                    lConfigController.mbSixAxisShowtime = lpControllerSettingsEvent->mbSixAxisShowtime;
+                    lConfigController.mbSixAxisSteering = lpControllerSettingsEvent->mbSixAxisSteering;
+                    lConfigController.mbForceFeedback = lpControllerSettingsEvent->mbForceFeedback;
+                    lpGameEventQueue->AddGameEvent(lConfigController);
+                    break;
+                }
+
+                case 473:
+                {
+                    const BrnGui::GuiEventGameOptionsSettings* lpGameOptionsSettingsEvent = static_cast<const BrnGui::GuiEventGameOptionsSettings*>(lpEvent);
+                    mGameStateModule.GetTrainingManager()->OnEnableTrainingTips(lpGameOptionsSettingsEvent->mbGameTips);
+                    break;
+                }
+
+                case 328:
+                {
+                    RoadRulesBatchDataRequestEvent lRoadRulesBatchDataRequestEvent;
+                    lpGameEventQueue->AddGameEvent(lRoadRulesBatchDataRequestEvent);
+                    break;
+                }
+
+                case 572:
+                {
+                    const BrnGui::GuiEventRequestTraining* lpGuiEventRequestTraining = reinterpret_cast<const BrnGui::GuiEventRequestTraining*>(lpEvent);
+                    RequestGameTrainingEvent lRequestTraining;
+                    lRequestTraining.meTrainingType = lpGuiEventRequestTraining->meTrainingType;
+                    lpGameEventQueue->AddGameEvent(lRequestTraining);
+                    break;
+                }
+
+                case 293:
+                {
+                    LeftOnlinePostEventEvent lLeftPostEvent;
+                    lpGameEventQueue->AddGameEvent(lLeftPostEvent);
+                    break;
+                }
+
+                case 286:
+                {
+                    OnlineCreatedCustomRouteEvent lCustomRouteEvent;
+                    lpGameEventQueue->AddGameEvent(lCustomRouteEvent);
+                    break;
+                }
+
+                case 231:
+                {
+                    PlayerFinishedModeEvent lEvent;
+                    lEvent.mbCarDestroyed = false;
+                    lEvent.mbTimedOut = false;
+                    lEvent.mbCrossedFinishLine = true;
+                    lpGameEventQueue->AddGameEvent(lEvent);
+                    break;
+                }
 
                 default:
                     break;
             }
 
-            if (lbEmit)
-                lpGameEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lpOut), liType, liSize);
-
-            liResult = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+            liEventType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
-
-        return liResult;
     }
-
 }
 
 // FOLDED FROM GameBridgeGUIToX_Sound.cpp

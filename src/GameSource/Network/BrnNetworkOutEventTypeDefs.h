@@ -364,7 +364,7 @@ namespace BrnNetworkModuleIO
         CgsNetwork::UniquePlayerIDX360 mPlayerID;           // +0x00 (24)
         u64                            mScoreboardSlot;     // +0x18
         s32                            miValue;             // +0x20
-        u8                             muChallengeType;     // +0x24
+        bool                           mbRemove;            // +0x24 (the game-state record 152 copies it; true removes the score)
     };
 
     // 54 -- a downloaded event became challengeable. 8 bytes. Console-only record; the
@@ -580,7 +580,7 @@ namespace BrnNetworkModuleIO
         CGS_STATIC_ASSERT((sizeof(NetworkOutScoreboardEvent) == 2924), "tag 51 size");
         CGS_STATIC_ASSERT((offsetof(NetworkOutTargetScoreEvent, mScoreboardSlot) == 0x18), "tag 53 +0x18");
         CGS_STATIC_ASSERT((offsetof(NetworkOutTargetScoreEvent, miValue) == 0x20), "tag 53 +0x20");
-        CGS_STATIC_ASSERT((offsetof(NetworkOutTargetScoreEvent, muChallengeType) == 0x24), "tag 53 +0x24");
+        CGS_STATIC_ASSERT((offsetof(NetworkOutTargetScoreEvent, mbRemove) == 0x24), "tag 53 +0x24");
         CGS_STATIC_ASSERT((sizeof(NetworkOutTargetScoreEvent) == 40), "tag 53 size");
         CGS_STATIC_ASSERT((sizeof(NetworkOutDldChallengeableEvent) == 8), "tag 54 size");
         CGS_STATIC_ASSERT((sizeof(NetworkOutGetOfflineProgression) == 1), "tag 55 size");

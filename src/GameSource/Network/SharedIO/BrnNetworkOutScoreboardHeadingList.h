@@ -86,6 +86,7 @@ namespace BrnNetworkModuleIO
 
         // DWARF BrnNetworkOutEventTypeDefs.h:1116 (header inline; no ARTIST copy): heading slot liIndex.
         const char* GetHeading(s32 liIndex) const { return maHeadings[liIndex]; }
+        s32         GetNumberOfHeadings() const { return miLength; }   // DWARF BrnNetworkOutEventTypeDefs.h (same class)
 
         // DWARF BrnNetworkOutEventTypeDefs.h:1124 / :1128 (header inlines). Clear also resets the
         // console-only mb807: ARTIST CopyVariations 0x825626D8 stores +0, +0x806, +0x807, then

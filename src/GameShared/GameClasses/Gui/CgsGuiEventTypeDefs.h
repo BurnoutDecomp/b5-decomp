@@ -191,19 +191,12 @@ namespace CgsGui
     {
     };
 
-    // GuiEventNetworkLaunching -- the "network session is launching" GUI event. The only
-    // CgsGui AddGuiEvent instance absent from any prior home: CgsGui::GuiModule::AddGuiEvent<
-    // GuiEventNetworkLaunching> @0x823CFCB0 -> AddEvent(&event, 57, 8). The 8-byte record is
-    // smaller than the 12-byte GuiEvent<N> header, so it is a raw payload carrying its own
-    // GetEventType()==57 (honest placeholder -- the total size 8 + id 57 are the X360 facts;
-    // the inner field breakdown is not recovered). A sibling of the other CgsGui network GUI
-    // events (Connected 43 / Disconnected 44 / InGame 50 / Launched 58) which are OutputGuiEvent
-    // instances homed by their own task.
-    class GuiEventNetworkLaunching
+    // The network session is launching (DWARF CgsGuiEventTypeDefs.h:335). ARTIST's
+    // AddGuiEvent<GuiEventNetworkLaunching> 0x823CFCB0 queues 8 bytes under id 57.
+    struct GuiEventNetworkLaunching : public GuiEvent<57>
     {
-    public:
-        u8  maData[8];
-        s32 GetEventType() const { return 57; }
+        s32 miGameModeType;   // +0x00 (h:337)
+        s32 mHostPlayerID;    // +0x04 (h:339, NetworkPlayerID)
     };
 
     // ============================================================================

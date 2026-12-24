@@ -3104,12 +3104,11 @@ CGS_STATIC_ASSERT((offsetof(GuiEventBoostInfo, mbIsTailgating)          == 0x19)
 class GuiEventCurrentStatus
 {
 public:
-    s32 miGameTimeSeconds;                   // +0x00  <- TimerStatus::GetTime().GetSeconds()
-    f32 mfGameTimeFraction;                  // +0x04  <- TimerStatus::GetTime().GetFraction()
-    f32 mfGameTimeStep;                      // +0x08  <- TimerStatus::GetCurrentTimeStep()
+    CgsSystem::Time mTime;                   // +0x00  DWARF h:2256
+    f32 mfTimestep;                          // +0x08  DWARF h:2257
     f32 mfDistanceToFinishLive;              // +0x0C  <- maCarScoreData[player].mfDistanceToFinishLive
     f32 mfDistanceDrivenInCurrentCar;        // +0x10  -> GuiCache::mfDistanceDriven (+0x13B94)
-    s32 maePlayerTeam[8];                    // +0x14  -> GuiCache::maCurrentPlayerTeam (+0xB808)
+    BrnGameState::GameStateModuleIO::EPlayerTeam maePlayerTeam[8];   // +0x14  -> GuiCache::maCurrentPlayerTeam (+0xB808)
     s32 miNumRemainingCheckpoints;           // +0x34  -> GuiCache +0x4F9C
     s32 maiRemainingCheckpointIndexes[16];   // +0x38  (GetAllRemainingCheckpointIndexes OUT)
 
@@ -3299,8 +3298,7 @@ public:
     u32  muCurrentStunts;            // +0x10  <- ::muCurrentStunts
     u32  muAllStunts;                // +0x14  <- ::muAllStunts
     f32  mfComboWarningTimeActive;   // +0x18  <- ::mfComboWarningTimeActive
-    s32  meStuntToDisplayType;       // +0x1C  <- ::maStunts[0].meStuntType
-    s32  miStuntToDisplayScore;      // +0x20  <- ::maStunts[0].miStuntScore
+    BrnGameState::StuntToDisplay maStunts[1];   // +0x1C  DWARF h:4909 (ARTIST 0x823EEEA0 copies the 8-byte record whole)
     bool mbComboWarningActive;       // +0x24  <- ::mbComboWarningActive
     bool mbComboInProgress;          // +0x25  <- ::mbComboInProgress
     u8   maPad26[2];                 // +0x26..+0x27 (the console posts 40 bytes)
@@ -3309,7 +3307,7 @@ public:
 };
 CGS_STATIC_ASSERT((sizeof(GuiAttackScoreUpdate) == 40), "X360 AddGuiEvent size 40 (id 428) @0x823D1188");
 CGS_STATIC_ASSERT((offsetof(GuiAttackScoreUpdate, mfComboWarningTimeActive) == 0x18 &&
-              offsetof(GuiAttackScoreUpdate, meStuntToDisplayType)     == 0x1C &&
+              offsetof(GuiAttackScoreUpdate, maStunts)                 == 0x1C &&
               offsetof(GuiAttackScoreUpdate, mbComboWarningActive)     == 0x24),
               "GuiAttackScoreUpdate wire drift (RecEvent case 48 @0x825109E4/0x825109FC/0x825109EC)");
 

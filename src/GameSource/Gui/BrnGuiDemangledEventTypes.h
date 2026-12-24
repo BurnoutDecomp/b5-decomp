@@ -16,7 +16,9 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h" // image-gallery occupancy response (522)
 #include "GameSource/Network/SharedIO/BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h"
+#include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"   // InGamePlayerStatusData (GuiEventNetworkPlayerStatus)
 #include "GameSource/Network/SharedIO/BrnBuddyInformation.h"
+#include "GameSource/Network/Managers/BrnNetworkScoreboard.h"   // BrnNetwork::Scoreboard (GuiEventScoreboardResponseTableEvent)
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"   // CgsGui::GuiEvent<N> (12-byte event header)
 #include "GameShared/GameClasses/Gui/CgsImageFileInfo.h" // native-width image-load payload records
 #include "GameShared/GameClasses/System/Timer/PS3/CgsDateAndTimePS3.h" // image-gallery capture date (518)
@@ -134,7 +136,32 @@ namespace BrnGui
     // word at +0x40, which CarSelectLivery::HandleUnlockedLiveryResponseEvent 0x824BBA80 reads through GetLength / GetItem.
     class GuiCarUnlockedLiveryEvent : public CgsGui::GuiEvent<413> { public: CgsContainers::Array<CgsID, 8u> maCars; };
     CGS_STATIC_ASSERT((sizeof(GuiCarUnlockedLiveryEvent) == 72), "GuiCarUnlockedLiveryEvent posts 72 bytes (id 413)");
-    class GuiChallengeNotActiveStartEvent : public CgsGui::GuiEvent<583> { public: u8 maPayload[40]; };  // id 583 size 40 (opaque payload)
+    // The events without data are typedefs (DWARF BrnGuiEventTypeDefs.h line per name; the X360 ids).
+    typedef CgsGui::GuiEvent<95> GuiFriendListWaitEndEvent;   // h:561
+    typedef CgsGui::GuiEvent<103> GuiEventOnlineFriendListChanged;   // h:625
+    typedef CgsGui::GuiEvent<109> GuiOnlineStartGameDueToPlayerJoinEvent;   // h:654
+    typedef CgsGui::GuiEvent<271> GuiEventNetworkShowSignInGui;   // h:2909
+    typedef CgsGui::GuiEvent<280> GuiEventNetworkShowLoadingScreen;   // h:2910
+    typedef CgsGui::GuiEvent<285> GuiEventInstantFreeburnSearchFailed;   // h:5511
+    typedef CgsGui::GuiEvent<571> GuiEventNoPhotoBoothGamerPic;   // h:6534
+    typedef CgsGui::GuiEvent<127> GuiEventOnlineAccountUpdateComplete;   // h:6536
+    // DWARF BrnGuiEventTypeDefs.h:5545; ARTIST puts the challenge id first (0x823E17D8) and queues 40 bytes.
+    struct GuiChallengeNotActiveStartEvent : public CgsGui::GuiEvent<583>
+    {
+        CgsID               mChallengeID;                   // +0x00
+        EActiveRaceCarIndex maePlayersInChallengeARCI[7];   // +0x08
+        s32                 miNumPlayersInChallenge;        // +0x24
+    };
+    CGS_STATIC_ASSERT(sizeof(GuiChallengeNotActiveStartEvent) == 40, "ARTIST AddGuiEvent size 40 (id 583)");
+    // The GUI requests BridgeGuiToGameState translates (ARTIST 0x823DDB78; DWARF BrnGuiEventTypeDefs.h line per member).
+    struct GuiRequestCarUnlockEvent : public CgsGui::GuiEvent<78> { CgsID mCarModelId; };               // h:511
+    struct GuiEventRequestDistrict : public CgsGui::GuiEvent<195> { Vector3 mv3WorldPos; };              // h:1422
+    struct GuiEventRequestLandmarkRaceData : public CgsGui::GuiEvent<197> { BrnGameState::LandmarkIndex mLandmarkIndex; };   // h:1436
+    struct GuiCarUnlockedLiveryRequest : public CgsGui::GuiEvent<410> { CgsID mCgsID; };                 // h:4635
+    struct GuiChangePlayerCarColourEvent : public CgsGui::GuiEvent<416> { u32 muPaletteIndex; u32 muColourIndex; };   // h:4697
+    struct GuiEventRivalInfoRequest : public CgsGui::GuiEvent<443> { CgsID mRivalID; };                  // h:5177
+    struct GuiEventCarbonCarSequence : public CgsGui::GuiEvent<470> { bool mbEntered; };                 // h:4183
+
     // DWARF BrnGuiEventTypeDefs.h: GuiChangeCarEvent : GuiEvent<410 on PS3> { CgsID mCarId; }. X360 id 415 (0x19F):
     // ARTIST OutputGuiEvent<GuiChangeCarEvent> 0x82493B98 copies it with one ld/std at wrapper +0x10, size 0x18.
     class GuiChangeCarEvent : public CgsGui::GuiEvent<415> { public: CgsID mCarId; };
@@ -276,7 +303,7 @@ namespace BrnGui
     class GuiEventGameCompletedOnline { public: u8 maData[2]; s32 GetEventType() const { return 310; } };  // id 310 size 2 (raw; size not GuiEvent-shaped)
     class GuiEventHideDriveThru { public: u8 maData[8]; s32 GetEventType() const { return 201; } };  // id 201 size 8 (raw; size not GuiEvent-shaped)
     class GuiEventInviteComplete { public: u8 maData[1]; s32 GetEventType() const { return 132; } };  // id 132 size 1 (raw; size not GuiEvent-shaped)
-    class GuiEventInviteFailed { public: u8 maData[4]; s32 GetEventType() const { return 133; } };  // id 133 size 4 (raw; size not GuiEvent-shaped)
+    class GuiEventInviteFailed { public: union { u8 maData[4]; s32 meInviteFailedReason; }; s32 GetEventType() const { return 133; } };  // id 133 size 4; DWARF BrnGuiEventTypeDefs.h:5584 meInviteFailedReason (EInviteFailReason); BrnGuiModule reads maData
     class GuiEventJumpStarted { public: u8 maData[8]; s32 GetEventType() const { return 216; } };  // id 216 size 8 (raw; size not GuiEvent-shaped)
     // The loaded live-revenge profile, by pointer (network -> GUI). The console record is the
     // one 4-byte pointer; it is native width here.
@@ -297,7 +324,12 @@ namespace BrnGui
     class GuiEventMedalUpdate { public: u8 maData[8]; s32 GetEventType() const { return 307; } };  // id 307 size 8 (raw; size not GuiEvent-shaped)
     class GuiEventMiniMapSwitch { public: union { u8 maData[1]; bool mbVisible; }; s32 GetEventType() const { return 205; } };  // id 205 size 1; DWARF BrnGuiEventTypeDefs.h:2135 mbVisible (maData stays for the GameBridge producers)
     class GuiEventMustFixCarFirst { public: u8 maData[1]; s32 GetEventType() const { return 552; } };  // id 552 size 1 (raw; size not GuiEvent-shaped)
-    class GuiEventNetworkLeftGame { public: u8 maData[8]; s32 GetEventType() const { return 273; } };  // id 273 size 8 (raw; size not GuiEvent-shaped)
+    // DWARF BrnGuiEventTypeDefs.h:2929; id 273 size 8.
+    struct GuiEventNetworkLeftGame : public CgsGui::GuiEvent<273>
+    {
+        s32 meLeftGameReason;   // +0x00 (h:2932, BrnNetwork::ELeftGameReason)
+        s32 meKickReason;       // +0x04 (h:2933, CgsNetwork::EKickReason)
+    };
     // ARTIST 0x823CF4C8 queues the eight rows and live player count as one 456-byte payload.
     class GuiEventNetworkLobbyPlayerList : public CgsGui::GuiEvent<244>
     {
@@ -328,19 +360,48 @@ namespace BrnGui
     };  // id 258 size 8 on X360 (4-byte pointer); native-width here
     // The two roster records carry the debug worst-case-HUD switches as static members; only
     // GuiDebugComponent::UpdateWorstCaseHUD writes them and the network bridge reads them.
+    // DWARF BrnGuiEventTypeDefs.h:3036 (PlayerNameInfo h:3039, maPlayerNameInfo h:3045,
+    // miNumPlayers h:3046). ARTIST's BridgeNetworkToGui (0x823E9518) stores a second count,
+    // the interface's miTotalNumberPlayers, at +0xA4 and queues 168 bytes.
     class GuiEventNetworkPlayerList : public CgsGui::GuiEvent<243>
     {
     public:
-        u8 maPayload[168];
+        struct PlayerNameInfo
+        {
+            BrnNetwork::NetworkPlayerID mNetworkPlayerID;   // +0x00
+            CgsNetwork::PlayerName      mPlayerName;        // +0x04
+        };
+
+        PlayerNameInfo maPlayerNameInfo[8];     // +0x00
+        s32            miNumPlayers;            // +0xA0
+        s32            miTotalNumberPlayers;    // +0xA4 (X360 only)
         static bool msbWorstCaseHudActive;
-    };  // id 243 size 168 (opaque payload)
+    };
+    CGS_STATIC_ASSERT(sizeof(GuiEventNetworkPlayerList) == 168, "ARTIST AddGuiEvent size 168 (id 243)");
+    // DWARF BrnGuiEventTypeDefs.h:3062. ARTIST keeps the count before the game name: Clear
+    // (h:7518..7524, inlined at 0x823E9768..0x823E9790) zeroes +0x9C4, +0x9E8 and +0x9C0.
     class GuiEventNetworkPlayerStatus : public CgsGui::GuiEvent<245>
     {
     public:
-        u8 maPayload[2544];
+        BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData maPlayerInfo[8];   // +0x000
+        s32  miNumPlayers;           // +0x9C0
+        char macGameName[36];        // +0x9C4
+        bool mbLocalPlayerIsHost;    // +0x9E8
         static bool msbWorstCaseHudActive;
         static bool msbStatusSwitch;
-    };  // id 245 size 2544 (opaque payload)
+
+        void Clear()
+        {
+            macGameName[0] = 0;
+            mbLocalPlayerIsHost = false;
+            miNumPlayers = 0;
+            for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+            {
+                maPlayerInfo[liIndex].Clear();
+            }
+        }
+    };
+    CGS_STATIC_ASSERT(sizeof(GuiEventNetworkPlayerStatus) == 2544, "ARTIST AddGuiEvent size 2544 (id 245)");
     // The roster row the player highlighted (GUI -> network). The network state manager reads
     // the player id at +0 and outputs that player's stats.
     struct GuiEventNetworkHighlightedPlayer
@@ -348,7 +409,11 @@ namespace BrnGui
         BrnNetwork::NetworkPlayerID mPlayerID;   // +0x00
         s32 GetEventType() const { return 247; }
     };
-    class GuiEventNetworkPostGameProcessingFinished { public: u8 maData[1]; s32 GetEventType() const { return 274; } };  // id 274 size 1 (raw; size not GuiEvent-shaped)
+    // DWARF BrnGuiEventTypeDefs.h:2937; id 274 size 1.
+    struct GuiEventNetworkPostGameProcessingFinished : public CgsGui::GuiEvent<274>
+    {
+        bool mbIsStillInGame;   // +0x00 (h:2940)
+    };
     // id 279 size 2 (raw; size not GuiEvent-shaped). The two bytes GuiOverlaysDirector::
     // HandleShowFreeBurnIntroRequest reads: +0x00 the finished-online-event byte (return vs
     // enter wording), +0x01 the show byte (show an overlay vs wave the four online
@@ -393,7 +458,19 @@ namespace BrnGui
     };  // id 125 size 3
     CGS_STATIC_ASSERT((sizeof(GuiEventOnlineAccountSettings) == 3), "GuiEventOnlineAccountSettings is three bytes");
     class GuiEventOnlineNumFriendsCount { public: union { u8 maData[4]; s32 miFriendCount; }; s32 GetEventType() const { return 101; } };  // id 101 size 4; DWARF BrnGuiEventTypeDefs.h:610 miFriendCount (maData stays for the GameBridge producers)
-    class GuiEventOnlinePostEventScalps : public CgsGui::GuiEvent<319> { public: u8 maPayload[68]; };  // id 319 size 68 (opaque payload)
+    // DWARF BrnGuiEventTypeDefs.h:2355 (OnlineScalp h:2357..2360, maOnlineScalps h:2363, miNumScalpsWon h:2364); id 319 size 68.
+    class GuiEventOnlinePostEventScalps : public CgsGui::GuiEvent<319>
+    {
+    public:
+        struct OnlineScalp
+        {
+            EActiveRaceCarIndex meAggressorActiveRaceCarIndex;   // +0x00
+            EActiveRaceCarIndex meVictimActiveRaceCarIndex;      // +0x04
+        };
+
+        OnlineScalp maOnlineScalps[8];   // +0x00
+        s32         miNumScalpsWon;      // +0x40
+    };
     // ARTIST 0x823CF9D0: raw 672-byte payload. DecFIGS supplies member names.
     class GuiEventOnlineReceiveFriendInfo
     {
@@ -502,11 +579,49 @@ namespace BrnGui
     // now lives in BrnGuiEventTypeDefs.h with its real flat wire shape. Same reason for the
     // move as GuiAttackScoreUpdate above. Deleted rather than left to shadow it.
     class GuiEventScoreboardDownloadedChallengeable : public CgsGui::GuiEvent<123> { public: u8 maPayload[16]; };  // id 123 size 16 (opaque payload)
-    class GuiEventScoreboardResponseCategoryEvent : public CgsGui::GuiEvent<116> { public: u8 maPayload[472]; };  // id 116 size 472 (opaque payload)
+    // DWARF BrnGuiEventTypeDefs.h:690. ARTIST keeps the count first (0x823E11C4) and room for 15 names (0x823E11C0).
+    class GuiEventScoreboardResponseCategoryEvent : public CgsGui::GuiEvent<116>
+    {
+    public:
+        static const s32 KI_MAX_CATEGORIES             = 15;
+        static const s32 KI_SINGLE_CATEGORY_MAX_LENGTH = 31;
+
+        s32  miNumberOfCategories;                                               // +0x000
+        char maacCategories[KI_MAX_CATEGORIES][KI_SINGLE_CATEGORY_MAX_LENGTH];   // +0x004
+    };
+    CGS_STATIC_ASSERT(sizeof(GuiEventScoreboardResponseCategoryEvent) == 472, "ARTIST AddGuiEvent size 472 (id 116)");
     class GuiEventScoreboardResponseEvScoreTarget { public: u8 maData[17]; s32 GetEventType() const { return 122; } };  // id 122 size 17 (raw; size not GuiEvent-shaped)
-    class GuiEventScoreboardResponseIndexEvent : public CgsGui::GuiEvent<117> { public: u8 maPayload[316]; };  // id 117 size 316 (opaque payload)
-    class GuiEventScoreboardResponseTableEvent : public CgsGui::GuiEvent<119> { public: u8 maPayload[2924]; };  // id 119 size 2924 (opaque payload)
-    class GuiEventScoreboardResponseVariationEvent : public CgsGui::GuiEvent<118> { public: u8 maPayload[2052]; };  // id 118 size 2052 (opaque payload)
+    // DWARF BrnGuiEventTypeDefs.h:703; the count first (0x823E1098).
+    class GuiEventScoreboardResponseIndexEvent : public CgsGui::GuiEvent<117>
+    {
+    public:
+        static const s32 KI_MAX_INDEXES             = 10;
+        static const s32 KI_SINGLE_INDEX_MAX_LENGTH = 31;
+
+        s32  miNumberOfIndexes;                                         // +0x000
+        char maacIndexes[KI_MAX_INDEXES][KI_SINGLE_INDEX_MAX_LENGTH];   // +0x004
+    };
+    CGS_STATIC_ASSERT(sizeof(GuiEventScoreboardResponseIndexEvent) == 316, "ARTIST AddGuiEvent size 316 (id 117)");
+    // DWARF BrnGuiEventTypeDefs.h:730; id 119 size 2924.
+    struct GuiEventScoreboardResponseTableEvent : public CgsGui::GuiEvent<119>
+    {
+        BrnNetwork::Scoreboard mScoreboard;   // +0x000 (h:733)
+    };
+    CGS_STATIC_ASSERT(sizeof(GuiEventScoreboardResponseTableEvent) == 2924, "ARTIST AddGuiEvent size 2924 (id 119)");
+    // DWARF BrnGuiEventTypeDefs.h:716; the count first (0x823E0F5C), and a second byte after mbPerRoadLeaderboard that
+    // the network bridge copies from the heading list's +0x807 (0x823E1080..0x823E1084).
+    class GuiEventScoreboardResponseVariationEvent : public CgsGui::GuiEvent<118>
+    {
+    public:
+        static const s32 KI_MAX_VARIATIONS             = 66;
+        static const s32 KI_SINGLE_VARIATION_MAX_LENGTH = 31;
+
+        s32  miNumberOfVariations;                                               // +0x000
+        char maacVariations[KI_MAX_VARIATIONS][KI_SINGLE_VARIATION_MAX_LENGTH];   // +0x004
+        bool mbPerRoadLeaderboard;                                               // +0x802
+        bool mb803;                                                              // +0x803 (X360 only; unnamed)
+    };
+    CGS_STATIC_ASSERT(sizeof(GuiEventScoreboardResponseVariationEvent) == 2052, "ARTIST AddGuiEvent size 2052 (id 118)");
     class GuiEventShowFreeburnChallenge { public: CgsID mChallengeID; s32 GetEventType() const { return 582; } };  // id 582 size 8; DWARF BrnGuiEventTypeDefs.h:5560 mChallengeID
     // DWARF BrnGuiEventTypeDefs.h:1528..1530: GuiEvent<146> on PS3; id 148 on the X360
     // (OutputInternalState<GuiEventShowHideHud> @0x82493C98 `li r11, 0x94`).
@@ -800,7 +915,12 @@ namespace BrnGui
     // [boost-msg wave] RECOVERED: DWARF BrnGuiEventTypeDefs.h:4472 {f32 mfDistance};
     // RecvEvent case 388 latches it with a single float load (@0x82420B38).
     class GuiOncomingEvent { public: f32 mfDistance; s32 GetEventType() const { return 388; } };  // id 388 size 4
-    class GuiOnlineCarStatusEvent { public: u8 maData[8]; s32 GetEventType() const { return 563; } };  // id 563 size 8 (raw; size not GuiEvent-shaped)
+    // DWARF BrnGuiEventTypeDefs.h:5911; id 563 size 8.
+    struct GuiOnlineCarStatusEvent : public CgsGui::GuiEvent<563>
+    {
+        EActiveRaceCarIndex meActiveRaceCarIndex;   // +0x00 (h:5913)
+        bool                mbInCarSelect;          // +0x04 (h:5914)
+    };
     // [FX-FLOW 2026-09-24] GuiOvertakeEvent (371) has been RECOVERED and now lives in
     // BrnGuiEventTypeDefs.h with its DWARF fields (:3875 {meActiveRaceCarIndex, muNewPosition},
     // 8 bytes). The opaque u8[8] placeholder that stood here was DELETED rather than left to
@@ -1300,7 +1420,7 @@ namespace BrnGui
         BrnNetwork::NetworkPlayerID mSelectedPlayerID;   // +0x04
         s32 GetEventType() const { return 246; }
     };  // id 246 size 8
-    struct GuiEventOnlineInviteEvent
+    struct GuiEventOnlineInviteEvent : public CgsGui::GuiEvent<100>
     {
         // DWARF BrnGuiEventTypeDefs.h:588.
         enum EInviteRequestedAction
@@ -1317,13 +1437,11 @@ namespace BrnGui
         EInviteRequestedAction meRequestedAction;
         CgsNetwork::PlayerName mFriendToAddress;
         bool mbHasOnlineGameBeenStarted;
-        s32 GetEventType() const { return 100; }
     }; // ARTIST 0x824369C0: 24-byte payload
 
-    struct GuiEventOnlineShowProfile
+    struct GuiEventOnlineShowProfile : public CgsGui::GuiEvent<99>
     {
         CgsNetwork::PlayerName mFriendToView;
-        s32 GetEventType() const { return 99; }
     }; // ARTIST 0x82436B30: 16-byte payload
 
     // GuiEventPostEventRankUpSequenceStart (303): DWARF miPlayerNewRank / mbIsOneHundredPercentComplete, homed in
@@ -1401,7 +1519,9 @@ namespace BrnGui
     {
         s32 miVoipVolume;
     };
-    struct GuiImageGalleryRequestCollectedDataEvent { u8 maData[4]; s32 GetEventType() const { return 521; } };  // id 521 size 4
+    // DWARF BrnGuiEventTypeDefs.h:6190 / :6221 (ids 519 / 521 on the X360).
+    struct GuiImageGalleryRequestCollectedCountEvent : public CgsGui::GuiEvent<519> { BrnGameState::GameStateModuleIO::EImageGalleryType meImageGalleryImageType; };
+    struct GuiImageGalleryRequestCollectedDataEvent : public CgsGui::GuiEvent<521> { BrnGameState::GameStateModuleIO::EImageGalleryType meImageGalleryImageType; };
     // DWARF BrnGuiEventTypeDefs.h: four word members; ARTIST OutputGuiEvent<GuiImageGalleryRequestEvent> 0x82493AD8
     // copies them as four lwz/stw pairs (id 0x205, size 16).
     struct GuiImageGalleryRequestEvent : public CgsGui::GuiEvent<517>
@@ -1412,7 +1532,17 @@ namespace BrnGui
         BrnGameState::GameStateModuleIO::EImageGalleryType meImageGalleryImageType;
     };
     struct GuiMuteDac { u8 maData[1]; s32 GetEventType() const { return 88; } };  // id 88 size 1
-    struct GuiNetworkCustomRouteCreated { u8 maData[8]; s32 GetEventType() const { return 286; } };  // id 286 size 8
+    // DWARF BrnGuiEventTypeDefs.h:5887; id 286 size 8.
+    struct GuiNetworkCustomRouteCreated : public CgsGui::GuiEvent<286>
+    {
+        s32 miNumberCheckpoints;   // +0x00 (h:5889)
+        s32 miRoundNumber;         // +0x04 (h:5890)
+    };
+    // DWARF BrnGuiEventTypeDefs.h:2987 (id 278 on the X360).
+    struct GuiEventNetworkSettingsUpdate : public CgsGui::GuiEvent<278>
+    {
+        s32 meCameraFeedSetting;   // +0x00 (h:2989, BrnNetworkModuleIO::ECameraUserOptions)
+    };
     class GuiReplayDeleteReelEvent : public CgsGui::GuiEvent<527>
     {
     public:
@@ -1427,10 +1557,9 @@ namespace BrnGui
     // ARTIST82518E7C..82518E8C and8252A0D0..8252A0DC publish the
     // contained GUI serialiser; BridgeGuiToReplay_PostSim823CCEB8 reads that
     // same pointer and registers it through the actual replay request owner.
-    struct GuiReplayRegisterSerialiser
+    struct GuiReplayRegisterSerialiser : public CgsGui::GuiEvent<595>
     {
         BrnReplays::BaseSerialiser* mpSerialiser;
-        s32 GetEventType() const { return 595; }
     };
     CGS_STATIC_ASSERT((sizeof(GuiReplayRegisterSerialiser) == sizeof(BrnReplays::BaseSerialiser*)),
                   "GUI replay registration carries one full native pointer");
@@ -1460,8 +1589,7 @@ namespace BrnGui
     // BrnNetwork::BrnNetworkModuleIO::TelemetryData::AddParameter appends).
     struct GuiTelemetryEvent : public CgsGui::GuiEvent<323>
     {
-        s32  miTelemetryType;   // payload +0x00
-        char macParams[16];     // payload +0x04
+        BrnNetwork::BrnNetworkModuleIO::TelemetryData mEventData;   // +0x00 (DWARF BrnGuiEventTypeDefs.h:6063)
     };
 
     // ============================================================================

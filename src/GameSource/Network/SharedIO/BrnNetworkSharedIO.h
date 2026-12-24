@@ -4,6 +4,9 @@
 #include "BrnCommonTypes.h"
 #include "GameSource/BurnoutConstants.h"   // ::EActiveRaceCarIndex (the one and only)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"   // CgsModule::EventQueue<T,N> (the road-rules queue typedefs)
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"     // CgsCore::SPrintf / StrCat (TelemetryData::AddParameter)
+#include "GameShared/GameClasses/Network/CgsNetworkConstants.h"   // CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE
+#include "GameShared/GameClasses/System/Timer/CgsTime.h"   // CgsSystem::Time (TelemetryData::AddParameter)
 #include "GameSource/GameState/BrnCgsPlayerName.h"          // CgsNetwork::PlayerName (the records' 16-byte name)
 // CgsCore::MemSet (RoadRulesMessageData::Construct). The header pulls in <xtl.h>, whose windows.h min / max
 // macros would break every includer that spells std::min / std::max (DECISIONS D11): keep their state.
@@ -13,7 +16,8 @@
 #pragma pop_macro("max")
 #pragma pop_macro("min")
 
-namespace CgsSystem { class Time; }   // GameShared/GameClasses/System/Timer/CgsTime.h (TelemetryData::AddParameter by value)
+
+#define CGS_ARTIST_SHAREDIO_HEADER "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkSharedIO.h"
 
 namespace BrnNetwork
 {
@@ -301,12 +305,45 @@ namespace BrnNetwork
                 meHook       = leHook;
                 macBuffer[0] = 0;
             }
-            void AddParameter(const char* lpcParam);     // DWARF :553 -- X360 0x82354010
+            // The overloads are header inlines too (DWARF :553..): ARTIST emits a copy in each unit that calls one
+            // (0x82354010, 0x82354200, 0x82354250, 0x823A6208, 0x823A6290). Parameters are dot-separated in the buffer.
+            void AddParameter(const char* lpcParam)
+            {
+                CGS_ASSERT_AT(static_cast<s32>(strlen(lpcParam) + strlen(macBuffer)) <= CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE,
+                              "static_cast< int32_t >( strlen( lpcParam ) + strlen( macBuffer ) ) <= CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE",
+                              CGS_ARTIST_SHAREDIO_HEADER, 680);
+
+                if (strlen(macBuffer) != 0)
+                {
+                    CgsCore::StrCat(macBuffer, sizeof(macBuffer), ".");
+                }
+                CgsCore::StrCat(macBuffer, sizeof(macBuffer), lpcParam);
+            }
             void AddParameter(Vector3 lVector);          // DWARF :575 -- X360 sub_8236A8B8 ("%i.%i" of X and Z)
-            void AddParameter(s32 liParam);              // "%i"
-            void AddParameter(f32 lfParam);              // "%i" of (int)(value * 100)
-            void AddParameter(CgsID lID);                // "%x"
-            void AddParameter(CgsSystem::Time lTime);    // "%i" of (int)(seconds * 100)
+            void AddParameter(s32 liParam)
+            {
+                char lacParam[16];
+                CgsCore::SPrintf(lacParam, sizeof(lacParam), "%i", liParam);
+                AddParameter(lacParam);
+            }
+            void AddParameter(f32 lfParam)               // hundredths
+            {
+                char lacParam[16];
+                CgsCore::SPrintf(lacParam, sizeof(lacParam), "%i", static_cast<s32>(lfParam * 100.0f));
+                AddParameter(lacParam);
+            }
+            void AddParameter(CgsID lID)
+            {
+                char lacParam[16];
+                CgsCore::SPrintf(lacParam, sizeof(lacParam), "%x", lID);
+                AddParameter(lacParam);
+            }
+            void AddParameter(CgsSystem::Time lTime)     // hundredths of a second
+            {
+                char lacParam[16];
+                CgsCore::SPrintf(lacParam, sizeof(lacParam), "%i", static_cast<s32>(lTime.GetFloatVal() * 100.0f));
+                AddParameter(lacParam);
+            }
 
             ETelemetryHook meHook;                       // +0x00
             char           macBuffer[16];                // +0x04
@@ -314,3 +351,5 @@ namespace BrnNetwork
         CGS_STATIC_ASSERT((sizeof(TelemetryData) == 20), "X360 posts TelemetryData as 20 bytes (li r6, 0x14 @0x8238FF7C)");
     }
 }
+
+#undef CGS_ARTIST_SHAREDIO_HEADER

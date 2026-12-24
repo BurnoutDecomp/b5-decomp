@@ -9,6 +9,7 @@
 #include "GameSource/Game/GameBridgeControllerToX.h"                // CgsGui::GuiModule + AddGuiEvent<T> (established placeholder home)
 
 // [gateui] the real GUI-event payload homes (the two placeholders this TU used to fork live here).
+#include "GameSource/Gui/Events/BrnGuiEventOnlinePostEvent.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                    // BrnGui::GuiTakedownEvent / GuiSoftTakedownEvent
 // GameSource/Gui/BrnGuiDemangledEventTypes.h is DELIBERATELY NOT INCLUDED HERE, and that is a
 // MEASURED blocker, not a preference. It re-defines two payload types that are ALSO forked in
@@ -35,52 +36,294 @@
 
 namespace BrnGame
 {
-    // ARTIST 0x823EE880: r3=this, r4=GUI input, r5=GameState output.
-    // The AddGuiEvent instantiations do not read their CgsGui::GuiModule this;
-    // PushGuiEvent follows their existing whole-record queue boundary.
+    // DWARF GameBridgeGameStateToX.cpp:318. The first valid blue-team car runs the burning home run
+    // (ARTIST inlines it at 0x823EEBC0..0x823EEC0C).
+    inline EActiveRaceCarIndex GetOnlineRunnerRaceCarIndex(
+        const BrnGameState::GameStateModuleIO::ScoringOutputInterface* lpScoringOutputInterface,
+        const BrnGameState::GameStateModuleIO::OnlineScoringOutputInterface* lpOnlScoringOutputInterface)
+    {
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
+        {
+            if (lpScoringOutputInterface->mabValid[leActiveRaceCarIndex] &&
+                lpOnlScoringOutputInterface->maePlayerTeam[leActiveRaceCarIndex] == BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
+            {
+                return leActiveRaceCarIndex;
+            }
+        }
+
+        return E_ACTIVE_RACE_CAR_INDEX_INVALID;
+    }
+
+    // ARTIST 0x823EE880.
     void BrnGameModule::BridgeGameStateToGui(
         CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
         const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput)
     {
+        using namespace BrnGameState::GameStateModuleIO;
+
         CGS_ASSERT_AT(lpGuiInput != 0, "lpGuiInput", CGS_ARTIST_FILE, 423);
         CGS_ASSERT_AT(lpGameStateOutput != 0, "lpGameStateOutput", CGS_ARTIST_FILE, 424);
-        const BrnGameState::GameStateModuleIO::ScoringOutputInterface* lpScoringOutputInterface =
-            lpGameStateOutput->GetScoringOutputInterface();
-        const BrnGameState::GameStateModuleIO::OnlineScoringOutputInterface* lpOnlScoringOutputInterface =
-            lpGameStateOutput->GetOnlineScoringOutputInterface();
+
+        const ScoringOutputInterface* lpScoringOutputInterface = lpGameStateOutput->GetScoringOutputInterface();
+        const OnlineScoringOutputInterface* lpOnlScoringOutputInterface = lpGameStateOutput->GetOnlineScoringOutputInterface();
+        s32 liIndex;
+        EActiveRaceCarIndex leRunnerActiveRaceCarIndex;
+
         CGS_ASSERT_AT(lpScoringOutputInterface != 0, "lpScoringOutputInterface", CGS_ARTIST_FILE, 431);
         CGS_ASSERT_AT(lpOnlScoringOutputInterface != 0, "lpOnlScoringOutputInterface", CGS_ARTIST_FILE, 432);
         CGS_ASSERT_AT(lpGuiInput->GetGuiEvents() != 0, "lpGuiInput->GetGuiEvents()", CGS_ARTIST_FILE, 434);
         CGS_ASSERT_AT(lpGameStateOutput->GetGuiEventQueue() != 0, "lpGameStateOutput->GetGuiEventQueue()", CGS_ARTIST_FILE, 435);
 
-        // 823EE9C4: the Append result is ignored. It neither clears nor retires its source.
         lpGuiInput->GetGuiEvents()->Append(*lpGameStateOutput->GetGuiEventQueue());
-        BridgeGameStateToGui_EventStatus(&mTimerStatusInterface, lpGameStateOutput, lpGuiInput);
-        BridgeGameStateToGui_EventStarts(lpGameStateOutput, lpGuiInput);
+
+        BrnGui::GuiEventRaceDistanceRemaining lDistanceRemainingEvent;
+        EActiveRaceCarIndex leActiveRaceCarIndex;
+        for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
+        {
+            if (lpScoringOutputInterface->mabValid[leActiveRaceCarIndex] == true)
+            {
+                if (IsOnlineFreeBurnLobby(lpScoringOutputInterface->meGameModeType))
+                {
+                    lDistanceRemainingEvent.mafDistanceToFinish[leActiveRaceCarIndex] =
+                        static_cast<f32>(lpScoringOutputInterface->maiNumRoadsRuled[leActiveRaceCarIndex]);
+                }
+                else
+                {
+                    lDistanceRemainingEvent.mafDistanceToFinish[leActiveRaceCarIndex] =
+                        lpScoringOutputInterface->maCarScoreData[leActiveRaceCarIndex].GetDistanceToFinishLive();
+                }
+
+                lDistanceRemainingEvent.maCarId[leActiveRaceCarIndex] = lpScoringOutputInterface->maCarIds[leActiveRaceCarIndex];
+                lDistanceRemainingEvent.mabPlayerEliminated[leActiveRaceCarIndex] = lpScoringOutputInterface->mabPlayerEliminated[leActiveRaceCarIndex];
+                lDistanceRemainingEvent.mabValid[leActiveRaceCarIndex] = true;
+                lDistanceRemainingEvent.maiOnlineStuntScore[leActiveRaceCarIndex] = lpScoringOutputInterface->maCarScoreData[leActiveRaceCarIndex].GetOnlineStuntScore();
+            }
+            else
+            {
+                lDistanceRemainingEvent.mafDistanceToFinish[leActiveRaceCarIndex] = 0.0f;
+                lDistanceRemainingEvent.maCarId[leActiveRaceCarIndex] = 0;
+                lDistanceRemainingEvent.mabPlayerEliminated[leActiveRaceCarIndex] = false;
+                lDistanceRemainingEvent.mabValid[leActiveRaceCarIndex] = false;
+                lDistanceRemainingEvent.maiOnlineStuntScore[leActiveRaceCarIndex] = 0;
+            }
+        }
+        mGuiModule.AddGuiEvent(lDistanceRemainingEvent, lpGuiInput);
+
+        BrnGui::GuiEventRaceDistanceToCheckpoint lDistanceToCheckpoint;
+        lDistanceToCheckpoint.mfDistanceToCheckpoint =
+            lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].GetDistanceToNextCheckpointLive();
+        mGuiModule.AddGuiEvent(lDistanceToCheckpoint, lpGuiInput);
+
+        CGS_ASSERT_AT(mTimerStatusInterface.GetGameTimerStatus() != 0, "mTimerStatusInterface.GetGameTimerStatus()", CGS_ARTIST_FILE, 481);
+        BrnGui::GuiEventCurrentStatus lCurrentStatusEvent;
+        lCurrentStatusEvent.mTime = mTimerStatusInterface.GetGameTimerStatus()->GetTime();
+        lCurrentStatusEvent.mfTimestep = mTimerStatusInterface.GetGameTimerStatus()->GetCurrentTimeStep();
+        lCurrentStatusEvent.mfDistanceToFinishLive =
+            lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].GetDistanceToFinishLive();
+        lCurrentStatusEvent.mfDistanceDrivenInCurrentCar = lpScoringOutputInterface->mfDistanceDrivenInCurrentCar;
+        memcpy(lCurrentStatusEvent.maePlayerTeam, lpOnlScoringOutputInterface->maePlayerTeam, sizeof(lCurrentStatusEvent.maePlayerTeam));
+
+        leRunnerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        if (lpScoringOutputInterface->meGameModeType == E_MODE_ONLINE_BURNING_HOME_RUN)
+        {
+            leRunnerActiveRaceCarIndex = GetOnlineRunnerRaceCarIndex(lpScoringOutputInterface, lpOnlScoringOutputInterface);
+        }
+
+        if (leRunnerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        {
+            CGS_ASSERT_AT(E_ACTIVE_RACE_CAR_INDEX_COUNT > leRunnerActiveRaceCarIndex,
+                          "E_ACTIVE_RACE_CAR_INDEX_COUNT > leRunnerActiveRaceCarIndex", CGS_ARTIST_FILE, 505);
+            CGS_ASSERT_AT(E_ACTIVE_RACE_CAR_INDEX_0 <= leRunnerActiveRaceCarIndex,
+                          "E_ACTIVE_RACE_CAR_INDEX_0 <= leRunnerActiveRaceCarIndex", CGS_ARTIST_FILE, 506);
+            lCurrentStatusEvent.miNumRemainingCheckpoints =
+                lpScoringOutputInterface->maCarCheckpointData[leRunnerActiveRaceCarIndex].GetAllRemainingCheckpointIndexes(
+                    lCurrentStatusEvent.maiRemainingCheckpointIndexes);
+        }
+        else
+        {
+            lCurrentStatusEvent.miNumRemainingCheckpoints = 0;
+        }
+        mGuiModule.AddGuiEvent(lCurrentStatusEvent, lpGuiInput);
+
+        if (IsShowtimeGameMode(lpScoringOutputInterface->meGameModeType) || lpScoringOutputInterface->meGameModeType != E_MODE_NONE)
+        {
+            BrnGui::GuiEventScoreUpdate lScoreUpdate;
+            lScoreUpdate.meCurrentMedalTarget = lpScoringOutputInterface->meCurrentMedalTarget;
+            lScoreUpdate.mfDistanceToNextCheckpoint =
+                lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].GetDistanceToNextCheckpointLive();
+            lScoreUpdate.mfModeTime = lpScoringOutputInterface->mfModeTimeElapsed;
+            switch (lpScoringOutputInterface->meGameModeType)
+            {
+                case E_MODE_ROAD_RAGE:
+                case E_MODE_STUNT_ATTACK:
+                case E_MODE_ONLINE_FUGITIVE:
+                case E_MODE_ONLINE_FREE_BURN:
+                case E_MODE_ONLINE_MODE_END:
+                    lScoreUpdate.mfModeTime = rw::math::fpu::Max(lpScoringOutputInterface->mfModeTimeRemaining, 0.0f);
+                    break;
+
+                default:
+                    break;
+            }
+            lScoreUpdate.mfCurrentTargetModeTime = lpScoringOutputInterface->mfCurrentTargetModeTime;
+            lScoreUpdate.mbTimerActive = lpScoringOutputInterface->mbTimerActive;
+            mGuiModule.AddGuiEvent(lScoreUpdate, lpGuiInput);
+
+            switch (lpScoringOutputInterface->meGameModeType)
+            {
+                case E_MODE_ROAD_RAGE:
+                {
+                    BrnGui::GuiRoadRageScoreUpdate lRoadRageUpdate;
+                    lRoadRageUpdate.miCurrentTakedowns = lpScoringOutputInterface->miRoadRageNumTakedowns;
+                    lRoadRageUpdate.miTargetTakedowns = lpScoringOutputInterface->miRoadRageTakedownTarget;
+                    mGuiModule.AddGuiEvent(lRoadRageUpdate, lpGuiInput);
+                    break;
+                }
+
+                case E_MODE_PURSUIT:
+                {
+                    BrnGui::GuiPursuitScoreUpdate lPursuitUpdate;
+                    lPursuitUpdate.miRivalDamage = lpScoringOutputInterface->miPursuitCarDamageLeft;
+                    mGuiModule.AddGuiEvent(lPursuitUpdate, lpGuiInput);
+                    break;
+                }
+
+                case E_MODE_OFFLINE_SHOWTIME:
+                case E_MODE_ONLINE_SHOWTIME:
+                {
+                    BrnGui::GuiCrashScoreUpdate lCrashUpdate;
+                    lCrashUpdate.miCarsCrashed = lpScoringOutputInterface->miShowtimeCarsCrashed;
+                    lCrashUpdate.mfDistanceTravelled = lpScoringOutputInterface->mfShowtimeDistanceTravelled;
+                    lCrashUpdate.miComboMultiplier = lpScoringOutputInterface->miShowtimeComboMultiplier;
+                    lCrashUpdate.miScoreMultiplier = lpScoringOutputInterface->miShowtimeScoreMultiplier;
+                    mGuiModule.AddGuiEvent(lCrashUpdate, lpGuiInput);
+                    break;
+                }
+
+                case E_MODE_STUNT_ATTACK:
+                case E_MODE_TRAFFIC_ATTACK:
+                case E_MODE_ONLINE_FUGITIVE:
+                case E_MODE_ONLINE_FREE_BURN:
+                case E_MODE_ONLINE_MODE_END:
+                {
+                    BrnGui::GuiAttackScoreUpdate lAttackUpdate;
+                    lAttackUpdate.miCurrentScore = lpScoringOutputInterface->miCurrentScore;
+                    lAttackUpdate.mfComboWarningTimeActive = lpScoringOutputInterface->mfComboWarningTimeActive;
+                    lAttackUpdate.miTargetScore = lpScoringOutputInterface->miTargetScore;
+                    lAttackUpdate.miComboScore = lpScoringOutputInterface->miComboScore;
+                    lAttackUpdate.miComboMultiplier = lpScoringOutputInterface->miComboMultiplier;
+                    lAttackUpdate.muCurrentStunts = lpScoringOutputInterface->muCurrentStunts;
+                    lAttackUpdate.muAllStunts = lpScoringOutputInterface->muAllStunts;
+                    lAttackUpdate.mbComboWarningActive = lpScoringOutputInterface->mbComboWarningActive;
+                    lAttackUpdate.mbComboInProgress = lpScoringOutputInterface->mbComboInProgress;
+                    for (s32 liIndex = 0; liIndex < 1; ++liIndex)
+                    {
+                        lAttackUpdate.maStunts[liIndex] = lpScoringOutputInterface->maStunts[liIndex];
+                    }
+                    mGuiModule.AddGuiEvent(lAttackUpdate, lpGuiInput);
+                    break;
+                }
+
+                default:
+                    break;
+            }
+        }
+
+        if (lpScoringOutputInterface->mbIsOnlineGameMode && lpScoringOutputInterface->miNumPlayersInGame > 0)
+        {
+            BrnGui::GuiEventOnlinePostEvent lOnlinePostEvent;
+            CarScoreData lCarScoreData;
+            BrnGameState::EOnlineAwardID leOnlineAwardID;
+            s32 liAwardParameter;
+
+            for (EPlayerTeam leTeam = E_PLAYER_TEAM_NONE; leTeam < E_PLAYER_TEAM_COUNT; leTeam++)
+            {
+                lOnlinePostEvent.maHeader[leTeam] = lpScoringOutputInterface->maiTeamStuntScores[leTeam];
+            }
+
+            lOnlinePostEvent.miNumPlayersInEvent = lpScoringOutputInterface->miNumPlayersInGame;
+            lOnlinePostEvent.miNumPlayersFinishedEvent = 0;
+            lOnlinePostEvent.miNumAwardsGiven = 0;
+
+            EActiveRaceCarIndex leOnlinePlayerActiveRaceCarIndex;
+            s32 liOnlinePlayerIndex = 0;
+            for (leOnlinePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leOnlinePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leOnlinePlayerActiveRaceCarIndex++)
+            {
+                if (lpScoringOutputInterface->mabValid[leOnlinePlayerActiveRaceCarIndex])
+                {
+                    lCarScoreData = lpScoringOutputInterface->maCarScoreData[leOnlinePlayerActiveRaceCarIndex];
+                    leOnlineAwardID = lpOnlScoringOutputInterface->maOnlineAwards[leOnlinePlayerActiveRaceCarIndex];
+                    liAwardParameter = lpOnlScoringOutputInterface->maiOnlineAwardVariables[leOnlinePlayerActiveRaceCarIndex];
+
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].meActiveRaceCarIndex = leOnlinePlayerActiveRaceCarIndex;
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mfFinishingTime = lCarScoreData.GetFinishTime().GetFloatVal();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mFinishingTime = lCarScoreData.GetFinishTime();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mfDistanceFromFinish = lCarScoreData.GetDistanceToFinish();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].muValue14 = lCarScoreData.GetOnlineStuntScore();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miPointsFromThisRound = lCarScoreData.GetOnlineFinishPositionScore();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miResultsTablePosition = lCarScoreData.GetOnlineStandingsPosition();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miTotalPoints = lpScoringOutputInterface->maiCumulativeScoreData[leOnlinePlayerActiveRaceCarIndex];
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasTimedOut = lCarScoreData.GetTimedOut();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasDisconnected = lCarScoreData.GetDisconnected();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbWasEliminated = (lCarScoreData.GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID);
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miEliminations = lCarScoreData.GetNumEliminations();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].muValue28 = lCarScoreData.GetOnlinePostEventValueC0();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].muValue30 = lCarScoreData.GetCumulativeCheckpoints();
+
+                    if (lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mfFinishingTime > 0.0f ||
+                        lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasTimedOut ||
+                        lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasDisconnected)
+                    {
+                        ++lOnlinePostEvent.miNumPlayersFinishedEvent;
+                    }
+
+                    if (leOnlineAwardID != BrnGameState::E_ONLINE_AWARD_INVALID)
+                    {
+                        lOnlinePostEvent.maOnlineAwards[lOnlinePostEvent.miNumAwardsGiven].meOnlineAwardID = leOnlineAwardID;
+                        lOnlinePostEvent.maOnlineAwards[lOnlinePostEvent.miNumAwardsGiven].mePlayerActiveRaceCarIndex = leOnlinePlayerActiveRaceCarIndex;
+                        lOnlinePostEvent.maOnlineAwards[lOnlinePostEvent.miNumAwardsGiven].miAwardVariable = liAwardParameter;
+                        ++lOnlinePostEvent.miNumAwardsGiven;
+                    }
+
+                    ++liOnlinePlayerIndex;
+                }
+            }
+            mGuiModule.AddGuiEvent(lOnlinePostEvent, lpGuiInput);
+        }
+
+        if (lpGameStateOutput->GetSetUpAllEventStartsInterfaceIsValid())
+        {
+            const SetUpAllEventStartsInterface* lpSetUpAllEventStartsInterface = &lpGameStateOutput->GetSetUpAllEventStartsInterface();
+            BrnGui::GuiEventUpdateEventStarts lEventStarts;
+            lEventStarts.mEventStarts = *lpSetUpAllEventStartsInterface;
+            mGuiModule.AddGuiEvent(lEventStarts, lpGuiInput);
+        }
+
         if (lpGameStateOutput->GetSpecificGameModeEventInterfaceIsValid())
         {
-            BrnGui::GuiEventSpecificPresetRaces lEvents;
-            const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface& lrEvents =
-                lpGameStateOutput->GetSpecificGameModeEventInterface();
-            std::memcpy(&lEvents.mEvents, &lrEvents, sizeof(lEvents.mEvents));
-            PushGuiEvent(lEvents, lpGuiInput); // 194 / 7704, 823D13B0; no GuiEvent header
+            const SpecificGameModeEventInterface* lpSpecificGameModeEventInterface = &lpGameStateOutput->GetSpecificGameModeEventInterface();
+            BrnGui::GuiEventSpecificPresetRaces lSpecificPresetRaces;
+            lSpecificPresetRaces.mEvents = *lpSpecificGameModeEventInterface;
+            mGuiModule.AddGuiEvent(lSpecificPresetRaces, lpGuiInput);
         }
+
         TranslateGameActionsToGuiEvents(lpGuiInput, lpGameStateOutput);
+
         CGS_ASSERT_AT(lpGameStateOutput->GetTakedownEventOutputQueue() != 0,
                    "lpGameStateOutput->GetTakedownEventOutputQueue()", CGS_ARTIST_FILE, 727);
         TranslateTakedownsToGuiEvents(lpGuiInput, lpGameStateOutput->GetTakedownEventOutputQueue(),
-                                     static_cast<s32>(lpScoringOutputInterface->mePlayerRaceCarIndex));
+                                      lpScoringOutputInterface->mePlayerRaceCarIndex);
+
         CGS_ASSERT_AT(lpGameStateOutput->GetGameStateToGuiInterface() != 0,
                    "lpGameStateOutput->GetGameStateToGuiInterface()", CGS_ARTIST_FILE, 731);
         TranslateGuiInterfaceToGuiEvents(lpGuiInput, lpGameStateOutput->GetGameStateToGuiInterface());
 
-        // 823EF2C0..823EF300: status snapshot, not the live game timer.
-        const CgsSystem::TimerStatus* lpGameTimerStatus = mTimerStatusInterface.GetGameTimerStatus();
-        const CgsSystem::Time lGameTime = lpGameTimerStatus->GetTime();
         CgsGui::GuiEventTimeInfo lTimeInfo;
-        lTimeInfo.Set(lpGameTimerStatus->GetCurrentTimeStep(),
-                      static_cast<f32>(lGameTime.GetSeconds()) + lGameTime.GetFraction());
-        PushGuiEvent(lTimeInfo, lpGuiInput); // 26 / 8
+        lTimeInfo.Set(mTimerStatusInterface.GetGameTimerStatus()->GetCurrentTimeStep(),
+                      mTimerStatusInterface.GetGameTimerStatus()->GetTime().GetFloatVal());
+        mGuiModule.AddGuiEvent(lTimeInfo, lpGuiInput);
     }
 
     void BrnGameModule::TranslateGuiInterfaceToGuiEvents(
@@ -125,7 +368,7 @@ namespace BrnGame
             lGuiDirtyTrickNewEvent.meAggressorActiveRaceCarIndex = lDirtyTrickNew.meAggressorActiveRaceCarIndex;
             lGuiDirtyTrickNewEvent.meVictimActiveRaceCarIndex    = lDirtyTrickNew.meVictimActiveRaceCarIndex;
             lGuiDirtyTrickNewEvent.meTrickType                   = lDirtyTrickNew.meTrickType;
-            PushGuiEvent(lGuiDirtyTrickNewEvent, lpGuiInput);                   // 177 / 12
+            mGuiModule.AddGuiEvent(lGuiDirtyTrickNewEvent, lpGuiInput);                   // 177 / 12
         }
 
         for (liIndex = 0; liIndex < liDTTriggeredLength; ++liIndex)
@@ -136,7 +379,7 @@ namespace BrnGame
             lGuiDirtyTrickTriggerEvent.meAggressorActiveRaceCarIndex = lDirtyTrickTriggered.meAggressorActiveRaceCarIndex;
             lGuiDirtyTrickTriggerEvent.meVictimActiveRaceCarIndex    = lDirtyTrickTriggered.meVictimActiveRaceCarIndex;
             lGuiDirtyTrickTriggerEvent.meTrickType                   = lDirtyTrickTriggered.meTrickType;
-            PushGuiEvent(lGuiDirtyTrickTriggerEvent, lpGuiInput);               // 179 / 12
+            mGuiModule.AddGuiEvent(lGuiDirtyTrickTriggerEvent, lpGuiInput);               // 179 / 12
         }
 
         for (liIndex = 0; liIndex < liDTEndedLength; ++liIndex)
@@ -148,7 +391,7 @@ namespace BrnGame
             lGuiDirtyTrickEndedEvent.meVictimActiveRaceCarIndex    = lDirtyTrickEnding.meVictimActiveRaceCarIndex;
             lGuiDirtyTrickEndedEvent.meTrickType                   = lDirtyTrickEnding.meTrickType;
             lGuiDirtyTrickEndedEvent.mbSurvived                    = lDirtyTrickEnding.mbSurvived;  // `lbz 0x7c` -> `stb 0x6c`
-            PushGuiEvent(lGuiDirtyTrickEndedEvent, lpGuiInput);                 // 181 / 16
+            mGuiModule.AddGuiEvent(lGuiDirtyTrickEndedEvent, lpGuiInput);                 // 181 / 16
         }
 
         for (liIndex = 0; liIndex < liOvertakeLength; ++liIndex)
@@ -158,7 +401,7 @@ namespace BrnGame
             BrnGui::GuiOvertakeEvent lGuiOvertakeEvent;
             lGuiOvertakeEvent.muNewPosition        = lOvertake.mu8NewPosition;          // rec +0 -> +4 (`stb`)
             lGuiOvertakeEvent.meActiveRaceCarIndex = lOvertake.meActiveRaceCarIndex;    // rec +4 -> +0
-            PushGuiEvent(lGuiOvertakeEvent, lpGuiInput);                        // 371 / 8
+            mGuiModule.AddGuiEvent(lGuiOvertakeEvent, lpGuiInput);                        // 371 / 8
         }
 
         for (liIndex = 0; liIndex < liFinishRaceLength; ++liIndex)
@@ -168,7 +411,7 @@ namespace BrnGame
             BrnGui::GuiFinishRaceEvent lGuiFinishRaceEvent;
             lGuiFinishRaceEvent.meFinishType         = lFinishRace.meFinishType;         // rec +0 -> +4
             lGuiFinishRaceEvent.meActiveRaceCarIndex = lFinishRace.meActiveRaceCarIndex; // rec +4 -> +0
-            PushGuiEvent(lGuiFinishRaceEvent, lpGuiInput);                      // 372 / 8
+            mGuiModule.AddGuiEvent(lGuiFinishRaceEvent, lpGuiInput);                      // 372 / 8
         }
 
         for (liIndex = 0; liIndex < liTookLeadLength; ++liIndex)
@@ -178,7 +421,7 @@ namespace BrnGame
             BrnGui::GuiTookLeadEvent lGuiTookLeadEvent;
             lGuiTookLeadEvent.meLeadActiveRaceCarIndex = lTookLeadEvent.meActiveRaceCarIndex;  // rec +8 -> +8
             lGuiTookLeadEvent.mOfflineRivalCarID       = lTookLeadEvent.mOfflineRivalCarID;    // rec +0 -> +0
-            PushGuiEvent(lGuiTookLeadEvent, lpGuiInput);                        // 484 / 16
+            mGuiModule.AddGuiEvent(lGuiTookLeadEvent, lpGuiInput);                        // 484 / 16
         }
 
         for (liIndex = 0; liIndex < liTookLastLength; ++liIndex)
@@ -188,7 +431,7 @@ namespace BrnGame
             BrnGui::GuiTookLastEvent lGuiTookLastEvent;
             lGuiTookLastEvent.meLastActiveRaceCarIndex = lTookLastEvent.meActiveRaceCarIndex;  // rec +8 -> +8
             lGuiTookLastEvent.mOfflineRivalCarID       = lTookLastEvent.mOfflineRivalCarID;    // rec +0 -> +0
-            PushGuiEvent(lGuiTookLastEvent, lpGuiInput);                        // 485 / 16
+            mGuiModule.AddGuiEvent(lGuiTookLastEvent, lpGuiInput);                        // 485 / 16
         }
 
         for (liIndex = 0; liIndex < liOnTailQueueLength; ++liIndex)
@@ -198,7 +441,7 @@ namespace BrnGame
             BrnGui::GuiNetworkPlayerOnTailEvent lGuiOnTailEvent;
             lGuiOnTailEvent.meOnTailActiveRaceCarIndex = lOnTailEvent.meOnTailActiveRaceCarIndex;  // rec +8 -> +8
             lGuiOnTailEvent.mOfflineRivalCarID         = lOnTailEvent.mOfflineRivalCarID;          // rec +0 -> +0
-            PushGuiEvent(lGuiOnTailEvent, lpGuiInput);                          // 486 / 16
+            mGuiModule.AddGuiEvent(lGuiOnTailEvent, lpGuiInput);                          // 486 / 16
         }
 
     }
@@ -2016,271 +2259,6 @@ namespace
         }
     }
 } // namespace BrnGame
-
-// FOLDED FROM GameBridgeGameStateToX_EventStartsGuiEvents.cpp
-// ARTIST 0x823EF1A0..0x823EF1DC: the valid flag is the only gate.
-#include "GameSource/Game/GameBridgeGameStateToX.h"
-#include "GameSource/GameState/BrnGameStateModuleIO.h"
-#include "GameSource/Gui/BrnGuiEventTypeDefs.h"
-#include <cstring>
-
-namespace BrnGame
-{
-void BridgeGameStateToGui_EventStarts(
-    const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput,
-    CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput)
-{
-    if (lpGameStateOutput->GetSetUpAllEventStartsInterfaceIsValid())
-    {
-        BrnGui::GuiEventUpdateEventStarts lEvent;
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface& lrInterface =
-            lpGameStateOutput->GetSetUpAllEventStartsInterface();
-        std::memcpy(&lEvent.mEventStarts, &lrInterface, sizeof(lEvent.mEventStarts));
-        PushGuiEvent(lEvent, lpGuiInput); // 203 / 8416, including a valid empty/same-count table
-    }
-}
-}
-
-// FOLDED FROM GameBridgeGameStateToX_EventStatusGuiEvents.cpp
-// ARTIST 0x823EE9C8..0x823EF19C: direct status/output-building portion of
-// BrnGameModule::BridgeGameStateToGui. The wrapper performs the original input
-// assertions and raw GUI-queue append before entering this portion.
-#include "GameSource/Game/GameBridgeGameStateToX.h"
-#include "GameSource/BurnoutConstants.h"
-#include "GameSource/GameState/BrnGameStateModuleIO.h"
-#include "GameSource/GameState/BrnGameStateSharedIO.h"
-#include "GameSource/Gui/BrnGuiEventTypeDefs.h"
-#include "GameSource/Gui/Events/BrnGuiEventOnlinePostEvent.h"
-#include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"
-#include "GameShared/GameClasses/System/Timer/CgsTime.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h"
-#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-
-namespace BrnGame
-{
-namespace
-{
-    using namespace BrnGameState::GameStateModuleIO;
-
-    // DecFIGS names this inline helper. ARTIST 0x823EEBB4..0x823EEC10:
-    // the first valid blue-team lane is the runner in mode 13.
-    EActiveRaceCarIndex GetOnlineRunnerRaceCarIndex(
-        const ScoringOutputInterface* lpScoringOutputInterface,
-        const OnlineScoringOutputInterface* lpOnlineScoringOutputInterface)
-    {
-        for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0;
-             leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
-        {
-            if (lpScoringOutputInterface->mabValid[leCar] &&
-                lpOnlineScoringOutputInterface->maePlayerTeam[leCar] == E_PLAYER_TEAM_BLUE_TEAM)
-                return leCar;
-        }
-        return E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    }
-
-    // Existing PC boundary retained pending the below-stage-8 owner/index trace.
-    // ARTIST has bare player-indexed reads at 823EEB14, 823EEB74 and 823EEC78.
-    // This guard is not asserted to be original behavior.
-    bool IsPlayerRaceCarIndexInRange(s32 liIndex)
-    {
-        return liIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-    }
-}
-
-void BridgeGameStateToGui_EventStatus(
-    const CgsSystem::TimerStatusInterface* lpTimerStatusInterface,
-    const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput,
-    CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput)
-{
-    using namespace BrnGameState::GameStateModuleIO;
-    const ScoringOutputInterface* lpScoringOutputInterface = lpGameStateOutput->GetScoringOutputInterface();
-    const OnlineScoringOutputInterface* lpOnlineScoringOutputInterface = lpGameStateOutput->GetOnlineScoringOutputInterface();
-
-    BrnGui::GuiEventRaceDistanceRemaining lDistanceRemaining;
-    for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0;
-         leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
-    {
-        if (lpScoringOutputInterface->mabValid[leCar] == 1)
-        {
-            const EGameModeType leMode = lpScoringOutputInterface->meGameModeType;
-            lDistanceRemaining.mafDistanceToFinish[leCar] =
-                (leMode == E_MODE_ONLINE_FREE_BURN_LOBBY || leMode == E_MODE_ONLINE_SHOWTIME)
-                ? static_cast<f32>(lpScoringOutputInterface->maiNumRoadsRuled[leCar])
-                : lpScoringOutputInterface->maCarScoreData[leCar].GetDistanceToFinishLive();
-            lDistanceRemaining.maCarId[leCar] = lpScoringOutputInterface->maCarIds[leCar];
-            lDistanceRemaining.mabPlayerEliminated[leCar] = lpScoringOutputInterface->mabPlayerEliminated[leCar];
-            lDistanceRemaining.mabValid[leCar] = true;
-            lDistanceRemaining.maiOnlineStuntScore[leCar] = lpScoringOutputInterface->maCarScoreData[leCar].GetOnlineStuntScore();
-        }
-        else
-        {
-            lDistanceRemaining.mafDistanceToFinish[leCar] = 0.0f;
-            lDistanceRemaining.maCarId[leCar] = 0;
-            lDistanceRemaining.mabPlayerEliminated[leCar] = false;
-            lDistanceRemaining.mabValid[leCar] = false;
-            lDistanceRemaining.maiOnlineStuntScore[leCar] = 0;
-        }
-    }
-    PushGuiEvent(lDistanceRemaining, lpGuiInput); // 239 / 144
-
-    const s32 liPlayer = static_cast<s32>(lpScoringOutputInterface->mePlayerRaceCarIndex);
-    BrnGui::GuiEventRaceDistanceToCheckpoint lDistanceToCheckpoint;
-    lDistanceToCheckpoint.mfDistanceToCheckpoint = 0.0f;
-    if (IsPlayerRaceCarIndexInRange(liPlayer))
-        lDistanceToCheckpoint.mfDistanceToCheckpoint = lpScoringOutputInterface->maCarScoreData[liPlayer].GetDistanceToNextCheckpointLive();
-    PushGuiEvent(lDistanceToCheckpoint, lpGuiInput); // 240 / 4
-
-    const CgsSystem::TimerStatus* lpGameTimerStatus = lpTimerStatusInterface->GetGameTimerStatus();
-    CGS_ASSERT_AT(lpGameTimerStatus != 0, "mTimerStatusInterface.GetGameTimerStatus()", CGS_ARTIST_FILE, 481);
-    const EGameModeType leGameMode = lpScoringOutputInterface->meGameModeType;
-    BrnGui::GuiEventCurrentStatus lCurrentStatus;
-    const CgsSystem::Time lGameTime = lpGameTimerStatus->GetTime();
-    lCurrentStatus.miGameTimeSeconds = lGameTime.GetSeconds();
-    lCurrentStatus.mfGameTimeFraction = lGameTime.GetFraction();
-    lCurrentStatus.mfGameTimeStep = lpGameTimerStatus->GetCurrentTimeStep();
-    lCurrentStatus.mfDistanceToFinishLive = 0.0f;
-    if (IsPlayerRaceCarIndexInRange(liPlayer))
-        lCurrentStatus.mfDistanceToFinishLive = lpScoringOutputInterface->maCarScoreData[liPlayer].GetDistanceToFinishLive();
-    lCurrentStatus.mfDistanceDrivenInCurrentCar = lpScoringOutputInterface->mfDistanceDrivenInCurrentCar;
-    for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
-        lCurrentStatus.maePlayerTeam[liCar] = static_cast<s32>(lpOnlineScoringOutputInterface->maePlayerTeam[liCar]);
-
-    // No blanket zero fill: original unused checkpoint-tail bytes are not initialized.
-    EActiveRaceCarIndex leRunner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    if (leGameMode == E_MODE_ONLINE_BURNING_HOME_RUN)
-        leRunner = GetOnlineRunnerRaceCarIndex(lpScoringOutputInterface, lpOnlineScoringOutputInterface);
-    if (leRunner == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-        lCurrentStatus.miNumRemainingCheckpoints = 0;
-    else
-    {
-        CGS_ASSERT_AT(E_ACTIVE_RACE_CAR_INDEX_COUNT > leRunner, "E_ACTIVE_RACE_CAR_INDEX_COUNT > leRunnerActiveRaceCarIndex", CGS_ARTIST_FILE, 505);
-        CGS_ASSERT_AT(E_ACTIVE_RACE_CAR_INDEX_0 <= leRunner, "E_ACTIVE_RACE_CAR_INDEX_0 <= leRunnerActiveRaceCarIndex", CGS_ARTIST_FILE, 506);
-        lCurrentStatus.miNumRemainingCheckpoints = lpScoringOutputInterface->maCarCheckpointData[leRunner]
-            .GetAllRemainingCheckpointIndexes(lCurrentStatus.maiRemainingCheckpointIndexes);
-    }
-    PushGuiEvent(lCurrentStatus, lpGuiInput); // 492 / 120
-
-    const bool lbShowtime = leGameMode == E_MODE_OFFLINE_SHOWTIME || leGameMode == E_MODE_ONLINE_SHOWTIME;
-    if (lbShowtime || leGameMode != E_MODE_NONE)
-    {
-        BrnGui::GuiEventScoreUpdate lScore;
-        lScore.meCurrentMedalTarget = static_cast<s32>(lpScoringOutputInterface->meCurrentMedalTarget);
-        lScore.mfModeTime = lpScoringOutputInterface->mfModeTimeElapsed;
-        lScore.mfDistanceToNextCheckpoint = 0.0f;
-        if (IsPlayerRaceCarIndexInRange(liPlayer))
-            lScore.mfDistanceToNextCheckpoint = lpScoringOutputInterface->maCarScoreData[liPlayer].GetDistanceToNextCheckpointLive();
-        switch (leGameMode)
-        {
-        case E_MODE_ROAD_RAGE: case E_MODE_STUNT_ATTACK: case E_MODE_ONLINE_FUGITIVE:
-        case E_MODE_ONLINE_FREE_BURN: case E_MODE_ONLINE_MODE_END:
-            lScore.mfModeTime = lpScoringOutputInterface->mfModeTimeRemaining >= 0.0f
-                ? lpScoringOutputInterface->mfModeTimeRemaining : 0.0f;
-            break;
-        default: break;
-        }
-        lScore.mfCurrentTargetModeTime = lpScoringOutputInterface->mfCurrentTargetModeTime;
-        lScore.mbTimerActive = lpScoringOutputInterface->mbTimerActive;
-        PushGuiEvent(lScore, lpGuiInput); // 424 / 20; native padding is not zero-filled
-
-        switch (leGameMode)
-        {
-        case E_MODE_OFFLINE_SHOWTIME: case E_MODE_ONLINE_SHOWTIME:
-        {
-            BrnGui::GuiCrashScoreUpdate lScore;
-            lScore.miCarsCrashed = lpScoringOutputInterface->miShowtimeCarsCrashed;
-            lScore.mfDistanceTravelled = lpScoringOutputInterface->mfShowtimeDistanceTravelled;
-            lScore.miComboMultiplier = lpScoringOutputInterface->miShowtimeComboMultiplier;
-            lScore.miScoreMultiplier = lpScoringOutputInterface->miShowtimeScoreMultiplier;
-            PushGuiEvent(lScore, lpGuiInput); // 434 / 16
-            break;
-        }
-        case E_MODE_ROAD_RAGE:
-        {
-            BrnGui::GuiRoadRageScoreUpdate lScore;
-            lScore.miCurrentTakedowns = lpScoringOutputInterface->miRoadRageNumTakedowns;
-            lScore.miTargetTakedowns = lpScoringOutputInterface->miRoadRageTakedownTarget;
-            PushGuiEvent(lScore, lpGuiInput); // 426 / 8
-            break;
-        }
-        case E_MODE_PURSUIT:
-        {
-            BrnGui::GuiPursuitScoreUpdate lScore;
-            lScore.miRivalDamage = lpScoringOutputInterface->miPursuitCarDamageLeft;
-            PushGuiEvent(lScore, lpGuiInput); // 432 / 4
-            break;
-        }
-        case E_MODE_STUNT_ATTACK: case E_MODE_TRAFFIC_ATTACK: case E_MODE_ONLINE_FUGITIVE:
-        case E_MODE_ONLINE_FREE_BURN: case E_MODE_ONLINE_MODE_END:
-        {
-            BrnGui::GuiAttackScoreUpdate lScore;
-            lScore.miCurrentScore = lpScoringOutputInterface->miCurrentScore;
-            lScore.mfComboWarningTimeActive = lpScoringOutputInterface->mfComboWarningTimeActive;
-            lScore.miTargetScore = lpScoringOutputInterface->miTargetScore;
-            lScore.miComboScore = lpScoringOutputInterface->miComboScore;
-            lScore.miComboMultiplier = lpScoringOutputInterface->miComboMultiplier;
-            lScore.muCurrentStunts = lpScoringOutputInterface->muCurrentStunts;
-            lScore.muAllStunts = lpScoringOutputInterface->muAllStunts;
-            lScore.mbComboWarningActive = lpScoringOutputInterface->mbComboWarningActive;
-            lScore.mbComboInProgress = lpScoringOutputInterface->mbComboInProgress;
-            lScore.meStuntToDisplayType = static_cast<s32>(lpScoringOutputInterface->maStunts[0].meStuntType);
-            lScore.miStuntToDisplayScore = lpScoringOutputInterface->maStunts[0].miStuntScore;
-            PushGuiEvent(lScore, lpGuiInput); // 428 / 40
-            break;
-        }
-        default: break;
-        }
-    }
-
-    if (lpScoringOutputInterface->mbIsOnlineGameMode && lpScoringOutputInterface->miNumPlayersInGame > 0)
-    {
-        // Do not call Clear(): this stack instance only initializes its Time members
-        // before the original assignments; +2C, unused records/awards and padding remain unwritten.
-        BrnGui::GuiEventOnlinePostEvent lPostEvent;
-        CarScoreData lCarScoreData;
-        for (s32 liTeam = 0; liTeam < E_PLAYER_TEAM_COUNT; ++liTeam)
-            lPostEvent.maHeader[liTeam] = static_cast<u32>(lpScoringOutputInterface->maiTeamStuntScores[liTeam]);
-        lPostEvent.miNumPlayersInEvent = lpScoringOutputInterface->miNumPlayersInGame;
-        lPostEvent.miNumPlayersFinishedEvent = 0;
-        lPostEvent.miNumAwardsGiven = 0;
-        BrnGui::GuiEventOnlinePostEvent::Record* lpRecord = lPostEvent.maRecords;
-        for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0;
-             leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
-        {
-            if (lpScoringOutputInterface->mabValid[leCar])
-            {
-                lCarScoreData = lpScoringOutputInterface->maCarScoreData[leCar];
-                const CgsSystem::Time lFinishTime = lCarScoreData.GetFinishTime();
-                lpRecord->meActiveRaceCarIndex = leCar;
-                lpRecord->mfFinishingTime = static_cast<f32>(lFinishTime.GetSeconds()) + lFinishTime.GetFraction();
-                lpRecord->mFinishingTime = lFinishTime;
-                lpRecord->mfDistanceFromFinish = lCarScoreData.GetDistanceToFinish();
-                lpRecord->muValue14 = static_cast<u32>(lCarScoreData.GetOnlineStuntScore());
-                lpRecord->miPointsFromThisRound = static_cast<s32>(lCarScoreData.GetOnlineFinishPositionScore());
-                lpRecord->miResultsTablePosition = static_cast<s32>(lCarScoreData.GetOnlineStandingsPosition());
-                lpRecord->miTotalPoints = static_cast<s32>(lpScoringOutputInterface->maiCumulativeScoreData[leCar]);
-                lpRecord->mbHasTimedOut = lCarScoreData.GetTimedOut();
-                lpRecord->mbHasDisconnected = lCarScoreData.GetDisconnected();
-                lpRecord->mbWasEliminated = lCarScoreData.GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                lpRecord->miEliminations = static_cast<s32>(lCarScoreData.GetNumEliminations());
-                lpRecord->muValue28 = lCarScoreData.GetOnlinePostEventValueC0();
-                lpRecord->muValue30 = static_cast<u32>(lCarScoreData.GetCumulativeCheckpoints());
-                if (lpRecord->mfFinishingTime > 0.0f || lpRecord->mbHasTimedOut || lpRecord->mbHasDisconnected)
-                    ++lPostEvent.miNumPlayersFinishedEvent;
-                if (static_cast<s32>(lpOnlineScoringOutputInterface->maOnlineAwards[leCar]) != -1)
-                {
-                    BrnGui::GuiEventOnlinePostEvent::OnlineAward& lrAward = lPostEvent.maOnlineAwards[lPostEvent.miNumAwardsGiven];
-                    lrAward.meOnlineAwardID = static_cast<s32>(lpOnlineScoringOutputInterface->maOnlineAwards[leCar]);
-                    lrAward.mePlayerActiveRaceCarIndex = leCar;
-                    lrAward.miAwardVariable = lpOnlineScoringOutputInterface->maiOnlineAwardVariables[leCar];
-                    ++lPostEvent.miNumAwardsGiven;
-                }
-                ++lpRecord;
-            }
-        }
-        PushGuiEvent(lPostEvent, lpGuiInput); // 318 / 568
-    }
-}
-}
 
 // FOLDED FROM GameBridgeGameStateToX_Sound.cpp
 // ============================================================================
@@ -5358,11 +5336,11 @@ namespace BrnGame
         CGS_ASSERT_AT(lpInQueue, "lpInQueue", CGS_ARTIST_FILE, 4284);
         CGS_ASSERT_AT(lpOutQueue, "lpOutQueue", CGS_ARTIST_FILE, 4285);
 
-        const CgsModule::Event* lpAction = 0;
-        s32 liActionSize = 0;
+        const CgsModule::Event* lpAction;
+        s32 liActionSize;
         s32 liActionType = lpInQueue->GetFirstEvent(&lpAction, &liActionSize);
 
-        while (lpAction)
+        while (lpAction != 0)
         {
             // ---- 1. actions the network module reads straight off its own game-action queue ----
             switch (liActionType)
@@ -5395,17 +5373,15 @@ namespace BrnGame
             // ---- 2. actions translated into network IN-events ----------------------------------
             switch (liActionType)
             {
-                case GsmIO::E_ACTION_GUI_UPDATE_PLAYER_CAR_ID:
+                case GsmIO::E_ACTION_UPDATE_RICH_PRESENCE:
                 {
-                    const GsmIO::GuiUpdatePlayerCarIDAction* lpCarUpdateAction =
-                        reinterpret_cast<const GsmIO::GuiUpdatePlayerCarIDAction*>(lpAction);
+                    const GsmIO::UpdateRichPresence* lpRichPresenceAction =
+                        reinterpret_cast<const GsmIO::UpdateRichPresence*>(lpAction);
 
-                    NetIO::NetworkInTelemetryEvent lTeleEvent;
-                    lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_EVENT_CAR_MODEL);
-                    char lacCarID[KI_CGSID_STRING_LEN];
-                    CgsIDConvertToString(lpCarUpdateAction->mPlayerCarID, lacCarID);
-                    lTeleEvent.mEventData.AddParameter(lacCarID);
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent, lTeleEvent.GetEventType());
+                    NetIO::NetworkInUpdateRichPresence lEvent;
+                    CgsCore::StrnCpy(lEvent.macRichPresenceString, lpRichPresenceAction->macNewPresenceData,
+                                     sizeof(lEvent.macRichPresenceString));
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lEvent);
                     break;
                 }
 
@@ -5433,29 +5409,8 @@ namespace BrnGame
                             lTeleEvent.mEventData.AddParameter(liGameModeType);
                             lTeleEvent.mEventData.AddParameter(lpGameParams->mfProgressionRankAsRatio);
                         }
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent, lTeleEvent.GetEventType());
+                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent);
                     }
-                    break;
-                }
-
-                case GsmIO::E_ACTION_FINISHED_MODE:
-                {
-                    const GsmIO::FinishedModeAction* lpModeResultsAction =
-                        reinterpret_cast<const GsmIO::FinishedModeAction*>(lpAction);
-                    CGS_ASSERT_AT(lpModeResultsAction, "lpModeResultsAction", CGS_ARTIST_FILE, 4497);
-
-                    NetIO::NetworkInTelemetryEvent lTeleEvent;
-                    if (lpModeResultsAction->mbTimedOut)
-                    {
-                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_GAME_FINISH_TIMEOUT);
-                        lTeleEvent.mEventData.AddParameter(static_cast<s32>(lpModeResultsAction->mfDistanceFromFinish));
-                    }
-                    else
-                    {
-                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_GAME_FINISH_TIME);
-                        lTeleEvent.mEventData.AddParameter(lpModeResultsAction->mFinishTime);
-                    }
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent, lTeleEvent.GetEventType());
                     break;
                 }
 
@@ -5466,358 +5421,21 @@ namespace BrnGame
 
                     // +0x13 is the abort-due-to-disconnects flag, +0x11 the has-aborted flag
                     // (reference member order of StopModeAction).
-                    BrnNetwork::ETelemetryHook leHook;
+                    NetIO::NetworkInTelemetryEvent lTeleEvent;
                     if (lpStopAction->mu8Field13)
                     {
-                        leHook = BrnNetwork::E_TELEMETRY_EVENT_DISCONNECT;
+                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_EVENT_DISCONNECT);
                     }
                     else if (lpStopAction->mu8Field11)
                     {
-                        leHook = BrnNetwork::E_TELEMETRY_EVENT_QUIT;
+                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_EVENT_QUIT);
                     }
                     else
                     {
-                        leHook = BrnNetwork::E_TELEMETRY_EVENT_FINISHED;
+                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_EVENT_FINISHED);
                     }
-
-                    NetIO::NetworkInTelemetryEvent lTeleEvent;
-                    lTeleEvent.mEventData.Construct(leHook);
                     lTeleEvent.mEventData.AddParameter(static_cast<s32>(lpStopAction->meGameModeType));
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent, lTeleEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_BODY_SHOP_DRIVE_THRU:
-                {
-                    NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
-                    lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_DRIVE_THRU_BODY_SHOP);
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent, lTelemeteryEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_PAINT_SHOP_DRIVE_THRU:
-                {
-                    NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
-                    lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_DRIVE_THRU_PAINT_SHOP);
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent, lTelemeteryEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_DRIVE_THRU_JUNK_YARD:
-                {
-                    const GsmIO::DriveThruJunkYardAction* lpJunkYardAction =
-                        reinterpret_cast<const GsmIO::DriveThruJunkYardAction*>(lpAction);
-                    if (lpJunkYardAction->mbIsInJunkYard)
-                    {
-                        NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
-                        lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_DRIVE_THRU_JUNK_YARD);
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent, lTelemeteryEvent.GetEventType());
-                    }
-                    break;
-                }
-
-                case GsmIO::E_ACTION_GAS_STATION_DRIVE_THRU:
-                {
-                    NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
-                    lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_DRIVE_THRU_GAS_STATION);
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent, lTelemeteryEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_WORLD_REGION_CHANGE:
-                {
-                    const GsmIO::WorldRegionChangeAction* lpWorldRegionChangeAction =
-                        reinterpret_cast<const GsmIO::WorldRegionChangeAction*>(lpAction);
-
-                    NetIO::NetworkInChangeDistrictEvent lChangeDistrict;
-                    lChangeDistrict.mNewWorldRegion = lpWorldRegionChangeAction->mNewWorldRegion;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lChangeDistrict, lChangeDistrict.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_RACE_CAR_REACHED_CHECKPOINT:
-                {
-                    const GsmIO::RaceCarReachedCheckpointAction* lpCheckpointAction =
-                        reinterpret_cast<const GsmIO::RaceCarReachedCheckpointAction*>(lpAction);
-                    CGS_ASSERT_AT(lpCheckpointAction, "lpCheckpointAction", CGS_ARTIST_FILE, 4880);
-
-                    if (lpCheckpointAction->mbIsLocalPlayer)
-                    {
-                        NetIO::NetworkInLocalPlayerReachesCheckpoint lCheckpointEvent;
-                        lCheckpointEvent.miCheckpointIndex = lpCheckpointAction->miCheckPointIndex;
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lCheckpointEvent, lCheckpointEvent.GetEventType());
-                    }
-                    break;
-                }
-
-                case GsmIO::E_ACTION_SHOWTIME_UPDATE:
-                {
-                    const GsmIO::ShowtimeUpdateAction* lpShowtimeUpdateAction =
-                        reinterpret_cast<const GsmIO::ShowtimeUpdateAction*>(lpAction);
-                    CGS_ASSERT_AT(lpShowtimeUpdateAction, "lpShowtimeUpdateAction", CGS_ARTIST_FILE, 4677);
-
-                    NetIO::NetworkInShowtimeUpdateEvent lNetworkShowtimeUpdateEvent;
-                    lNetworkShowtimeUpdateEvent.mPlayerID       = lpShowtimeUpdateAction->mNetworkPlayerID;
-                    lNetworkShowtimeUpdateEvent.miShowtimeScore = lpShowtimeUpdateAction->miShowtimeScore;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkShowtimeUpdateEvent,
-                                                                     lNetworkShowtimeUpdateEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_SHOWTIME_MODE_SWITCH:
-                {
-                    const GsmIO::ShowtimeModeSwitchAction* lpShowtimeModeSwitchAction =
-                        reinterpret_cast<const GsmIO::ShowtimeModeSwitchAction*>(lpAction);
-                    CGS_ASSERT_AT(lpShowtimeModeSwitchAction, "lpShowtimeModeSwitchAction", CGS_ARTIST_FILE, 4693);
-
-                    NetIO::NetworkInShowtimeSwitchEvent lNetworkShowtimeModeSwitchEvent;
-                    lNetworkShowtimeModeSwitchEvent.mPlayerID             = lpShowtimeModeSwitchAction->mNetworkPlayerID;
-                    lNetworkShowtimeModeSwitchEvent.miFinalShowtimeScore = lpShowtimeModeSwitchAction->miFinalShowtimeScore;
-                    lNetworkShowtimeModeSwitchEvent.mbEnteringShowtime   = lpShowtimeModeSwitchAction->mbEnteringShowtime;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkShowtimeModeSwitchEvent,
-                                                                     lNetworkShowtimeModeSwitchEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_FREEBURN_CHALLENGE:
-                {
-                    const GsmIO::FreeburnChallengeAction* lpChallengeAction =
-                        reinterpret_cast<const GsmIO::FreeburnChallengeAction*>(lpAction);
-                    CGS_ASSERT_AT(lpChallengeAction, "lpChallengeAction", CGS_ARTIST_FILE, 4707);
-
-                    if (!lpChallengeAction->mbAbortingToStartNewChallenge &&
-                        lpChallengeAction->meEventType != NetIO::E_CHALLENGE_EVENT_RESULTS_FINISHED)
-                    {
-                        // mPlayerID is left unset: the network side stamps it.
-                        NetIO::NetworkInFreeburnChallengeEvent lChallengeEvent;
-                        lChallengeEvent.mChallengeID                   = lpChallengeAction->mChallengeID;
-                        lChallengeEvent.meEventType                    =
-                            static_cast<NetIO::EChallengeEventType>(lpChallengeAction->meEventType);
-                        lChallengeEvent.meChallengeStatus              = lpChallengeAction->meChallengeStatus;
-                        lChallengeEvent.miActionIndex                  = lpChallengeAction->miActionIndex;
-                        lChallengeEvent.miNumberOfCompletedChallenges  = lpChallengeAction->miNumChallengesComplete;
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lChallengeEvent, lChallengeEvent.GetEventType());
-                    }
-
-                    if (lpChallengeAction->meEventType == NetIO::E_CHALLENGE_EVENT_TRIGGERED)
-                    {
-                        NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
-                        lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_NETWORK_CHALLENGE_STARTED);
-                        lTelemeteryEvent.mEventData.AddParameter(lpChallengeAction->mChallengeID);
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent, lTelemeteryEvent.GetEventType());
-                    }
-                    else if (lpChallengeAction->meEventType == NetIO::E_CHALLENGE_EVENT_ENDED)
-                    {
-                        NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
-                        lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_NETWORK_CHALLENGE_FINISHED);
-                        lTelemeteryEvent.mEventData.AddParameter(lpChallengeAction->mChallengeID);
-                        lTelemeteryEvent.mEventData.AddParameter(static_cast<s32>(lpChallengeAction->meChallengeStatus));
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent, lTelemeteryEvent.GetEventType());
-                    }
-                    break;
-                }
-
-                case GsmIO::E_ACTION_FREEBURN_CHALLENGE_COMPLETION_STATUS:
-                {
-                    const GsmIO::FburnChallengeStatusAction* lpFburnChallengeStatusAction =
-                        reinterpret_cast<const GsmIO::FburnChallengeStatusAction*>(lpAction);
-                    CGS_ASSERT_AT(lpFburnChallengeStatusAction, "lpFburnChallengeStatusAction", CGS_ARTIST_FILE, 4760);
-
-                    NetIO::NetworkInFburnChallengeStatusEvent lFburnChallengeStatusEvent;
-                    lFburnChallengeStatusEvent.mCompletedChallenges = lpFburnChallengeStatusAction->mCompletedChallenges;
-                    lFburnChallengeStatusEvent.mPlayerID            = lpFburnChallengeStatusAction->mPlayerID;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lFburnChallengeStatusEvent,
-                                                                     lFburnChallengeStatusEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_FREEBURN_CHALLENGE_SUCCESS_UPDATE:
-                {
-                    const GsmIO::FburnChallengeSuccessUpdateAction* lpFburnChallengeSuccessUpdateAction =
-                        reinterpret_cast<const GsmIO::FburnChallengeSuccessUpdateAction*>(lpAction);
-                    CGS_ASSERT_AT(lpFburnChallengeSuccessUpdateAction, "lpFburnChallengeSuccessUpdateAction", CGS_ARTIST_FILE, 4777);
-
-                    NetIO::NetworkInFburnSuccessUpdateEvent lFburnChallengeSuccessUpdateEvent;
-                    lFburnChallengeSuccessUpdateEvent.mChallengeSuccessUpdate =
-                        lpFburnChallengeSuccessUpdateAction->mChallengeSuccessUpdate;
-                    lFburnChallengeSuccessUpdateEvent.miActionIndex = lpFburnChallengeSuccessUpdateAction->miActionIndex;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lFburnChallengeSuccessUpdateEvent,
-                                                                     lFburnChallengeSuccessUpdateEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_FREEBURN_CHALLENGE_SUCCESS:
-                {
-                    const GsmIO::FburnChallengeSuccessAction* lpFburnChallengeSuccessAction =
-                        reinterpret_cast<const GsmIO::FburnChallengeSuccessAction*>(lpAction);
-                    CGS_ASSERT_AT(lpFburnChallengeSuccessAction, "lpFburnChallengeSuccessAction", CGS_ARTIST_FILE, 4794);
-
-                    NetIO::NetworkInFburnChallengeSuccessEvent lFburnChallengeSuccessEvent;
-                    std::memcpy(lFburnChallengeSuccessEvent.mafActionScores,
-                                lpFburnChallengeSuccessAction->mafActionScores,
-                                sizeof(lFburnChallengeSuccessEvent.mafActionScores));
-                    std::memcpy(lFburnChallengeSuccessEvent.mabSuccessfulActions,
-                                lpFburnChallengeSuccessAction->mabSuccessfulActions,
-                                sizeof(lFburnChallengeSuccessEvent.mabSuccessfulActions));
-                    std::memcpy(lFburnChallengeSuccessEvent.mabAccumulationThisFrame,
-                                lpFburnChallengeSuccessAction->mabAccumulationThisFrame,
-                                sizeof(lFburnChallengeSuccessEvent.mabAccumulationThisFrame));
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lFburnChallengeSuccessEvent,
-                                                                     lFburnChallengeSuccessEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_ACTIVE_FREEBURN_CHALLENGE:
-                {
-                    const GsmIO::ActiveFburnChallengeAction* lpActiveFburnChallengeAction =
-                        reinterpret_cast<const GsmIO::ActiveFburnChallengeAction*>(lpAction);
-                    CGS_ASSERT_AT(lpActiveFburnChallengeAction, "lpActiveFburnChallengeAction", CGS_ARTIST_FILE, 4818);
-
-                    NetIO::NetworkInActiveFburnChallengeEvent lActiveFburnChallengeEvent;
-                    lActiveFburnChallengeEvent.mChallengeID             = lpActiveFburnChallengeAction->mChallengeID;
-                    lActiveFburnChallengeEvent.mPlayerToSendToID        = lpActiveFburnChallengeAction->mPlayerToSendToID;
-                    lActiveFburnChallengeEvent.miNumPlayersInChallenge  = lpActiveFburnChallengeAction->miNumPlayersInChallenge;
-                    std::memcpy(lActiveFburnChallengeEvent.maePlayersInChallengeARCI,
-                                lpActiveFburnChallengeAction->maePlayersInChallengeARCI,
-                                sizeof(lActiveFburnChallengeEvent.maePlayersInChallengeARCI));
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lActiveFburnChallengeEvent,
-                                                                     lActiveFburnChallengeEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_SWITCH_BURNING_HOME_RUN_RUNNER:
-                {
-                    const GsmIO::SwitchBurningHomeRunRunnerAction* lpSwitchAction =
-                        reinterpret_cast<const GsmIO::SwitchBurningHomeRunRunnerAction*>(lpAction);
-                    CGS_ASSERT_AT(lpSwitchAction, "lpSwitchAction", CGS_ARTIST_FILE, 4639);
-
-                    NetIO::NetworkInSwitchBurningHomeRunRunner lNetworkSwitchEvent;
-                    lNetworkSwitchEvent.mNewRunnerID = lpSwitchAction->mNewRunnerPlayerID;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkSwitchEvent, lNetworkSwitchEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_BURNOUT_SKILLZ:
-                {
-                    const GsmIO::BurnoutSkillzAction* lpGameStateSkillzAction =
-                        reinterpret_cast<const GsmIO::BurnoutSkillzAction*>(lpAction);
-                    CGS_ASSERT_AT(lpGameStateSkillzAction, "lpGameStateSkillzAction", CGS_ARTIST_FILE, 4653);
-
-                    NetIO::NetworkInBurnoutSkillzEvent lNetworkSkillzEvent;
-                    lNetworkSkillzEvent.mPlayerID      = lpGameStateSkillzAction->mNetworkPlayerID;
-                    lNetworkSkillzEvent.mNewSkillzData = lpGameStateSkillzAction->mBurnoutSkillzData;
-
-                    const s32 liActionFlags = lpGameStateSkillzAction->miActionFlags;
-                    if ((liActionFlags & GsmIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_SINGLE_PLAYER) ==
-                        GsmIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_SINGLE_PLAYER)
-                    {
-                        lNetworkSkillzEvent.meEventType =
-                            NetIO::NetworkInBurnoutSkillzEvent::E_EVENT_TYPE_SEND_TO_A_SPECIFIC_PLAYER;
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkSkillzEvent, lNetworkSkillzEvent.GetEventType());
-                    }
-                    else if ((liActionFlags & GsmIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_ALL_PLAYERS) ==
-                             GsmIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_ALL_PLAYERS)
-                    {
-                        lNetworkSkillzEvent.meEventType =
-                            NetIO::NetworkInBurnoutSkillzEvent::E_EVENT_TYPE_SEND_TO_ALL_PLAYERS;
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkSkillzEvent, lNetworkSkillzEvent.GetEventType());
-                    }
-                    break;
-                }
-
-                case GsmIO::E_ACTION_GAME_STATS_RESPONSE:
-                {
-                    // The action's payload is the GameStats record itself (see the enumerator's
-                    // note in BrnGameActions.h).
-                    typedef GsmIO::GameStats GS;
-                    const GS* lpGameStats = reinterpret_cast<const GS*>(lpAction);
-
-                    NetIO::NetworkInOfflineProgression lNetworkProgressionEvent;
-                    BrnNetwork::ServerGeneratedTypes::OfflineProgressionT& lrProgression =
-                        lNetworkProgressionEvent.mOfflineProgression;
-                    lrProgression.miTotalTime          = lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_TIME_PLAYED);
-                    lrProgression.miTotalDistance      = lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_DISTANCE_DRIVEN_OFFLINE);
-                    lrProgression.miTakedowns          = lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_TAKEDOWNS);
-                    lrProgression.mi16Jumps            = static_cast<s16>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_JUMPS));
-                    lrProgression.mi16Smashes          = static_cast<s16>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_SMASHES));
-                    lrProgression.mi16Stunts           = static_cast<s16>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_STUNTS));
-                    lrProgression.mi8CarsCollected     = static_cast<s8>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_CARS_COLLECTED));
-                    lrProgression.mi8TimeRoadRulesWon  = static_cast<s8>(lpGameStats->GetRoadsRuledCount(BrnStreetData::E_SCORE_TYPE_TIME));
-                    lrProgression.mi8CrashRoadRulesWon = static_cast<s8>(lpGameStats->GetRoadsRuledCount(BrnStreetData::E_SCORE_TYPE_CRASH));
-                    lrProgression.mi8AchievementsEarnt = static_cast<s8>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_ACHIEVEMENTS));
-                    CgsIDConvertToString(lpGameStats->GetValue(GS::E_ID_VALUE_TYPE_FAVOURITE_CAR), lrProgression.macFavouriteCar);
-                    CgsIDConvertToString(lpGameStats->GetValue(GS::E_ID_VALUE_TYPE_FORGOTTEN_CAR), lrProgression.macForgottenCar);
-                    CgsIDConvertToString(lpGameStats->GetValue(GS::E_ID_VALUE_TYPE_NEMESIS), lrProgression.macNemesis);
-                    lNetworkProgressionEvent.miFreeburnChallengeSuccessCount =
-                        lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_FREEBURN_CHALLENGES_COMPLETE);
-
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkProgressionEvent,
-                                                                     lNetworkProgressionEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_PAYBACK_MUGSHOT:
-                {
-                    const GsmIO::PaybackMugshotAction* lpPaybackMugshotAction =
-                        reinterpret_cast<const GsmIO::PaybackMugshotAction*>(lpAction);
-                    CGS_ASSERT_AT(lpPaybackMugshotAction, "lpPaybackMugshotAction", CGS_ARTIST_FILE, 4558);
-
-                    NetIO::NetworkInPaybackMugshotEvent lPaybackMugshotEvent;
-                    lPaybackMugshotEvent.meTakedownAggressorIndex         = lpPaybackMugshotAction->meTakedownAggressorIndex;
-                    lPaybackMugshotEvent.meTakedownVictimIndex            = lpPaybackMugshotAction->meTakedownVictimIndex;
-                    lPaybackMugshotEvent.meMugshotResponse                = lpPaybackMugshotAction->meMugshotResponse;
-                    lPaybackMugshotEvent.meMugshotType                    = lpPaybackMugshotAction->meImageType;
-                    lPaybackMugshotEvent.mRoadRuleBeatenRoadID            = lpPaybackMugshotAction->mRoadRuleBeatenRoadID;
-                    lPaybackMugshotEvent.mbIsTakedownAggressorLocalPlayer = lpPaybackMugshotAction->mbIsTakedownAggressorLocalPlayer;
-                    lPaybackMugshotEvent.mbMugshotRequiresBroadcast       = lpPaybackMugshotAction->mbMugshotRequiresBroadcast;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lPaybackMugshotEvent, lPaybackMugshotEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_ABORT_MUGSHOT_CAPTURE:
-                {
-                    // An empty signal event; its single byte is never written.
-                    NetIO::NetworkInAbortMugshotCaptureEvent lAbortCaptureEvent;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lAbortCaptureEvent, lAbortCaptureEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_PAYBACK_ACTIVATED:
-                {
-                    const GsmIO::PaybackActivatedAction* lpPaybackAction =
-                        reinterpret_cast<const GsmIO::PaybackActivatedAction*>(lpAction);
-                    CGS_ASSERT_AT(lpPaybackAction, "lpPaybackAction", CGS_ARTIST_FILE, 4625);
-
-                    NetIO::NetworkInPaybackIntialised lNetworkPaybackEvent;
-                    lNetworkPaybackEvent.mePaybackAggressorIndex = lpPaybackAction->mePaybackAggressorIndex;
-                    lNetworkPaybackEvent.mePaybackVictimIndex    = lpPaybackAction->mePaybackVictimIndex;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkPaybackEvent, lNetworkPaybackEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_PAYBACK_SUCCEEDED:
-                {
-                    CGS_ASSERT_AT(lpAction, "lpAction", CGS_ARTIST_FILE, 4866);
-                    const GsmIO::PaybackSucceededAction* lpPaybackAction =
-                        reinterpret_cast<const GsmIO::PaybackSucceededAction*>(lpAction);
-
-                    NetIO::NetworkInPaybackSucceeded lPaybackSucceededEvent;
-                    lPaybackSucceededEvent.mePaybackAggressorIndex = lpPaybackAction->mePaybackAggressorIndex;
-                    lPaybackSucceededEvent.mePaybackVictimIndex    = lpPaybackAction->mePaybackVictimIndex;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lPaybackSucceededEvent, lPaybackSucceededEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_UPDATE_RICH_PRESENCE:
-                {
-                    const GsmIO::UpdateRichPresence* lpRichPresenceAction =
-                        reinterpret_cast<const GsmIO::UpdateRichPresence*>(lpAction);
-
-                    NetIO::NetworkInUpdateRichPresence lEvent;
-                    CgsCore::StrCpy(lEvent.macRichPresenceString,
-                                    static_cast<u32>(sizeof(lEvent.macRichPresenceString)),
-                                    lpRichPresenceAction->macNewPresenceData);
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lEvent, lEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent);
                     break;
                 }
 
@@ -5828,7 +5446,7 @@ namespace BrnGame
 
                     NetIO::NetworkInTelemetryEvent lTeleEvent;
                     lTeleEvent.mEventData = lpTeleAction->mEventData;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent, lTeleEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent);
                     break;
                 }
 
@@ -5842,7 +5460,7 @@ namespace BrnGame
                     lRoadRulesScoresEvent.Construct(lpRoadRulesScoresAction->GetRoadRulesID(),
                                                     luTimestamp,
                                                     lpRoadRulesScoresAction->GetStreetManager());
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lRoadRulesScoresEvent, lRoadRulesScoresEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lRoadRulesScoresEvent);
                     break;
                 }
 
@@ -5855,8 +5473,7 @@ namespace BrnGame
                     lRoadRulesPersonalBestEvent.mPersonalBestScore.Copy(&lpRoadRulesPersonalBestAction->mPersonalBestScore);
                     lRoadRulesPersonalBestEvent.mChallengeIndex      = lpRoadRulesPersonalBestAction->mChallengeIndex;
                     lRoadRulesPersonalBestEvent.mbLobbyPersonalBest  = lpRoadRulesPersonalBestAction->mbLobbyPersonalBest;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lRoadRulesPersonalBestEvent,
-                                                                     lRoadRulesPersonalBestEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lRoadRulesPersonalBestEvent);
 
                     // One telemetry record per score type the new personal best carries.
                     for (BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
@@ -5878,35 +5495,342 @@ namespace BrnGame
                                 lTelemetryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_ROAD_RULES_NEW_PB_CRASH);
                                 break;
                             default:
-                                CGS_FAIL("Telemetry can't report this unknown road rules type");
+                                CGS_FAIL_STREAM_AT("Telemetry can't report this unknown road rules type", CGS_ARTIST_FILE, 4462);
                                 break;
                         }
                         lTelemetryEvent.mEventData.AddParameter(static_cast<s32>(lpRoadRulesPersonalBestAction->mChallengeIndex));
                         lTelemetryEvent.mEventData.AddParameter(
                             lRoadRulesPersonalBestEvent.mPersonalBestScore.GetScore(leScoreType));
-                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemetryEvent, lTelemetryEvent.GetEventType());
+                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemetryEvent);
                     }
                     break;
                 }
 
-                case GsmIO::E_ACTION_ROAD_RULES_OVERWRITE_SERVER_RECORD:
+                case GsmIO::E_ACTION_GUI_UPDATE_PLAYER_CAR_ID:
                 {
-                    // An empty signal event; its single byte is never written.
-                    NetIO::NetworkInRoadRulesOverwriteServerRecord lOverwriteServerRoadRulesEvent;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lOverwriteServerRoadRulesEvent,
-                                                                     lOverwriteServerRoadRulesEvent.GetEventType());
+                    const GsmIO::GuiUpdatePlayerCarIDAction* lpCarUpdateAction =
+                        reinterpret_cast<const GsmIO::GuiUpdatePlayerCarIDAction*>(lpAction);
+
+                    NetIO::NetworkInTelemetryEvent lTeleEvent;
+                    lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_EVENT_CAR_MODEL);
+                    char lacCarID[KI_CGSID_STRING_LEN];
+                    CgsIDConvertToString(lpCarUpdateAction->mPlayerCarID, lacCarID);
+                    lTeleEvent.mEventData.AddParameter(lacCarID);
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent);
                     break;
                 }
 
-                case GsmIO::E_ACTION_REQUEST_GAMERCARD:
+                case GsmIO::E_ACTION_FINISHED_MODE:
                 {
-                    const GsmIO::RequestGamerCardAction* lpGamerCardAction =
-                        reinterpret_cast<const GsmIO::RequestGamerCardAction*>(lpAction);
-                    CGS_ASSERT(lpGamerCardAction, "lpGamerCardAction");
+                    const GsmIO::FinishedModeAction* lpModeResultsAction =
+                        reinterpret_cast<const GsmIO::FinishedModeAction*>(lpAction);
+                    CGS_ASSERT_AT(lpModeResultsAction, "lpModeResultsAction", CGS_ARTIST_FILE, 4497);
 
-                    NetIO::NetworkInShowGamerCard lShowGamerCardEvent;
-                    lShowGamerCardEvent.mPlayerName = lpGamerCardAction->mPlayerName;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lShowGamerCardEvent, lShowGamerCardEvent.GetEventType());
+                    NetIO::NetworkInTelemetryEvent lTeleEvent;
+                    if (lpModeResultsAction->mbTimedOut)
+                    {
+                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_GAME_FINISH_TIMEOUT);
+                        lTeleEvent.mEventData.AddParameter(static_cast<s32>(lpModeResultsAction->mfDistanceFromFinish));
+                    }
+                    else
+                    {
+                        lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_GAME_FINISH_TIME);
+                        lTeleEvent.mEventData.AddParameter(lpModeResultsAction->mFinishTime);
+                    }
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTeleEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_BODY_SHOP_DRIVE_THRU:
+                {
+                    NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
+                    lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_DRIVE_THRU_BODY_SHOP);
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_PAINT_SHOP_DRIVE_THRU:
+                {
+                    NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
+                    lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_DRIVE_THRU_PAINT_SHOP);
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_DRIVE_THRU_JUNK_YARD:
+                {
+                    const GsmIO::DriveThruJunkYardAction* lpJunkYardAction =
+                        reinterpret_cast<const GsmIO::DriveThruJunkYardAction*>(lpAction);
+                    if (lpJunkYardAction->mbIsInJunkYard)
+                    {
+                        NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
+                        lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_DRIVE_THRU_JUNK_YARD);
+                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent);
+                    }
+                    break;
+                }
+
+                case GsmIO::E_ACTION_GAS_STATION_DRIVE_THRU:
+                {
+                    NetIO::NetworkInTelemetryEvent lTelemeteryEvent;
+                    lTelemeteryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_DRIVE_THRU_GAS_STATION);
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemeteryEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_PAYBACK_MUGSHOT:
+                {
+                    const GsmIO::PaybackMugshotAction* lpPaybackMugshotAction =
+                        reinterpret_cast<const GsmIO::PaybackMugshotAction*>(lpAction);
+                    CGS_ASSERT_AT(lpPaybackMugshotAction, "lpPaybackMugshotAction", CGS_ARTIST_FILE, 4558);
+
+                    NetIO::NetworkInPaybackMugshotEvent lPaybackMugshotEvent;
+                    lPaybackMugshotEvent.meMugshotResponse                = lpPaybackMugshotAction->meMugshotResponse;
+                    lPaybackMugshotEvent.meTakedownAggressorIndex         = lpPaybackMugshotAction->meTakedownAggressorIndex;
+                    lPaybackMugshotEvent.meTakedownVictimIndex            = lpPaybackMugshotAction->meTakedownVictimIndex;
+                    lPaybackMugshotEvent.meMugshotType                    = lpPaybackMugshotAction->meImageType;
+                    lPaybackMugshotEvent.mbIsTakedownAggressorLocalPlayer = lpPaybackMugshotAction->mbIsTakedownAggressorLocalPlayer;
+                    lPaybackMugshotEvent.mbMugshotRequiresBroadcast       = lpPaybackMugshotAction->mbMugshotRequiresBroadcast;
+                    lPaybackMugshotEvent.mRoadRuleBeatenRoadID            = lpPaybackMugshotAction->mRoadRuleBeatenRoadID;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lPaybackMugshotEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_ABORT_MUGSHOT_CAPTURE:
+                {
+                    // An empty signal event; its single byte is never written.
+                    NetIO::NetworkInAbortMugshotCaptureEvent lAbortCaptureEvent;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lAbortCaptureEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_GAME_STATS_RESPONSE:
+                {
+                    // The action's payload is the GameStats record itself (see the enumerator's
+                    // note in BrnGameActions.h).
+                    typedef GsmIO::GameStats GS;
+                    const GS* lpGameStats = reinterpret_cast<const GS*>(lpAction);
+
+                    NetIO::NetworkInOfflineProgression lNetworkProgressionEvent;
+                    lNetworkProgressionEvent.mOfflineProgression.miTotalTime = lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_TIME_PLAYED);
+                    lNetworkProgressionEvent.mOfflineProgression.miTotalDistance = lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_DISTANCE_DRIVEN_OFFLINE);
+                    lNetworkProgressionEvent.mOfflineProgression.miTakedowns = lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_TAKEDOWNS);
+                    lNetworkProgressionEvent.mOfflineProgression.mi16Jumps = static_cast<s16>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_JUMPS));
+                    lNetworkProgressionEvent.mOfflineProgression.mi16Smashes = static_cast<s16>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_SMASHES));
+                    lNetworkProgressionEvent.mOfflineProgression.mi16Stunts = static_cast<s16>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_STUNTS));
+                    lNetworkProgressionEvent.mOfflineProgression.mi8CarsCollected = static_cast<s8>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_CARS_COLLECTED));
+                    lNetworkProgressionEvent.mOfflineProgression.mi8TimeRoadRulesWon = static_cast<s8>(lpGameStats->GetRoadsRuledCount(BrnStreetData::E_SCORE_TYPE_TIME));
+                    lNetworkProgressionEvent.mOfflineProgression.mi8CrashRoadRulesWon = static_cast<s8>(lpGameStats->GetRoadsRuledCount(BrnStreetData::E_SCORE_TYPE_CRASH));
+                    lNetworkProgressionEvent.mOfflineProgression.mi8AchievementsEarnt = static_cast<s8>(lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_ACHIEVEMENTS));
+                    CgsIDConvertToString(lpGameStats->GetValue(GS::E_ID_VALUE_TYPE_FAVOURITE_CAR), lNetworkProgressionEvent.mOfflineProgression.macFavouriteCar);
+                    CgsIDConvertToString(lpGameStats->GetValue(GS::E_ID_VALUE_TYPE_FORGOTTEN_CAR), lNetworkProgressionEvent.mOfflineProgression.macForgottenCar);
+                    CgsIDConvertToString(lpGameStats->GetValue(GS::E_ID_VALUE_TYPE_NEMESIS), lNetworkProgressionEvent.mOfflineProgression.macNemesis);
+                    lNetworkProgressionEvent.miFreeburnChallengeSuccessCount =
+                        lpGameStats->GetValue(GS::E_INT_VALUE_TYPE_FREEBURN_CHALLENGES_COMPLETE);
+
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkProgressionEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_PAYBACK_ACTIVATED:
+                {
+                    const GsmIO::PaybackActivatedAction* lpPaybackAction =
+                        reinterpret_cast<const GsmIO::PaybackActivatedAction*>(lpAction);
+                    CGS_ASSERT_AT(lpPaybackAction, "lpPaybackAction", CGS_ARTIST_FILE, 4625);
+
+                    NetIO::NetworkInPaybackIntialised lNetworkPaybackEvent;
+                    lNetworkPaybackEvent.mePaybackAggressorIndex = lpPaybackAction->mePaybackAggressorIndex;
+                    lNetworkPaybackEvent.mePaybackVictimIndex    = lpPaybackAction->mePaybackVictimIndex;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkPaybackEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_SWITCH_BURNING_HOME_RUN_RUNNER:
+                {
+                    const GsmIO::SwitchBurningHomeRunRunnerAction* lpSwitchAction =
+                        reinterpret_cast<const GsmIO::SwitchBurningHomeRunRunnerAction*>(lpAction);
+                    CGS_ASSERT_AT(lpSwitchAction, "lpSwitchAction", CGS_ARTIST_FILE, 4639);
+
+                    NetIO::NetworkInSwitchBurningHomeRunRunner lNetworkSwitchEvent;
+                    lNetworkSwitchEvent.mNewRunnerID = lpSwitchAction->mNewRunnerPlayerID;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkSwitchEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_BURNOUT_SKILLZ:
+                {
+                    const GsmIO::BurnoutSkillzAction* lpGameStateSkillzAction =
+                        reinterpret_cast<const GsmIO::BurnoutSkillzAction*>(lpAction);
+                    CGS_ASSERT_AT(lpGameStateSkillzAction, "lpGameStateSkillzAction", CGS_ARTIST_FILE, 4653);
+
+                    NetIO::NetworkInBurnoutSkillzEvent lNetworkSkillzEvent;
+                    lNetworkSkillzEvent.mPlayerID      = lpGameStateSkillzAction->mNetworkPlayerID;
+                    lNetworkSkillzEvent.mNewSkillzData = lpGameStateSkillzAction->mBurnoutSkillzData;
+
+                    const s32 liActionFlags = lpGameStateSkillzAction->miActionFlags;
+                    if ((liActionFlags & GsmIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_SINGLE_PLAYER) ==
+                        GsmIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_SINGLE_PLAYER)
+                    {
+                        lNetworkSkillzEvent.meEventType =
+                            NetIO::NetworkInBurnoutSkillzEvent::E_EVENT_TYPE_SEND_TO_A_SPECIFIC_PLAYER;
+                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkSkillzEvent);
+                    }
+                    else if ((liActionFlags & GsmIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_ALL_PLAYERS) ==
+                             GsmIO::BurnoutSkillzAction::KI_ACTION_TYPE_SEND_TO_ALL_PLAYERS)
+                    {
+                        lNetworkSkillzEvent.meEventType =
+                            NetIO::NetworkInBurnoutSkillzEvent::E_EVENT_TYPE_SEND_TO_ALL_PLAYERS;
+                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkSkillzEvent);
+                    }
+                    break;
+                }
+
+                case GsmIO::E_ACTION_SHOWTIME_UPDATE:
+                {
+                    const GsmIO::ShowtimeUpdateAction* lpShowtimeUpdateAction =
+                        reinterpret_cast<const GsmIO::ShowtimeUpdateAction*>(lpAction);
+                    CGS_ASSERT_AT(lpShowtimeUpdateAction, "lpShowtimeUpdateAction", CGS_ARTIST_FILE, 4677);
+
+                    NetIO::NetworkInShowtimeUpdateEvent lNetworkShowtimeUpdateEvent;
+                    lNetworkShowtimeUpdateEvent.mPlayerID       = lpShowtimeUpdateAction->mNetworkPlayerID;
+                    lNetworkShowtimeUpdateEvent.miShowtimeScore = lpShowtimeUpdateAction->miShowtimeScore;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkShowtimeUpdateEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_SHOWTIME_MODE_SWITCH:
+                {
+                    const GsmIO::ShowtimeModeSwitchAction* lpShowtimeModeSwitchAction =
+                        reinterpret_cast<const GsmIO::ShowtimeModeSwitchAction*>(lpAction);
+                    CGS_ASSERT_AT(lpShowtimeModeSwitchAction, "lpShowtimeModeSwitchAction", CGS_ARTIST_FILE, 4693);
+
+                    NetIO::NetworkInShowtimeSwitchEvent lNetworkShowtimeModeSwitchEvent;
+                    lNetworkShowtimeModeSwitchEvent.mPlayerID             = lpShowtimeModeSwitchAction->mNetworkPlayerID;
+                    lNetworkShowtimeModeSwitchEvent.miFinalShowtimeScore = lpShowtimeModeSwitchAction->miFinalShowtimeScore;
+                    lNetworkShowtimeModeSwitchEvent.mbEnteringShowtime   = lpShowtimeModeSwitchAction->mbEnteringShowtime;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNetworkShowtimeModeSwitchEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_FREEBURN_CHALLENGE:
+                {
+                    const GsmIO::FreeburnChallengeAction* lpChallengeAction =
+                        reinterpret_cast<const GsmIO::FreeburnChallengeAction*>(lpAction);
+                    CGS_ASSERT_AT(lpChallengeAction, "lpChallengeAction", CGS_ARTIST_FILE, 4707);
+
+                    if (!lpChallengeAction->mbAbortingToStartNewChallenge &&
+                        lpChallengeAction->meEventType != NetIO::E_CHALLENGE_EVENT_RESULTS_FINISHED)
+                    {
+                        // mPlayerID is left unset: the network side stamps it.
+                        NetIO::NetworkInFreeburnChallengeEvent lChallengeEvent;
+                        lChallengeEvent.mChallengeID                   = lpChallengeAction->mChallengeID;
+                        lChallengeEvent.meEventType                    =
+                            static_cast<NetIO::EChallengeEventType>(lpChallengeAction->meEventType);
+                        lChallengeEvent.meChallengeStatus              = lpChallengeAction->meChallengeStatus;
+                        lChallengeEvent.miActionIndex                  = lpChallengeAction->miActionIndex;
+                        lChallengeEvent.miNumberOfCompletedChallenges  = lpChallengeAction->miNumChallengesComplete;
+                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lChallengeEvent);
+                    }
+
+                    switch (lpChallengeAction->meEventType)
+                    {
+                        case NetIO::E_CHALLENGE_EVENT_TRIGGERED:
+                        {
+                            NetIO::NetworkInTelemetryEvent lTelemetryEvent;
+                            lTelemetryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_NETWORK_CHALLENGE_STARTED);
+                            lTelemetryEvent.mEventData.AddParameter(lpChallengeAction->mChallengeID);
+                            lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemetryEvent);
+                            break;
+                        }
+
+                        case NetIO::E_CHALLENGE_EVENT_ENDED:
+                        {
+                            NetIO::NetworkInTelemetryEvent lTelemetryEvent;
+                            lTelemetryEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_NETWORK_CHALLENGE_FINISHED);
+                            lTelemetryEvent.mEventData.AddParameter(lpChallengeAction->mChallengeID);
+                            lTelemetryEvent.mEventData.AddParameter(static_cast<s32>(lpChallengeAction->meChallengeStatus));
+                            lpNetworkInput->GetNetworkEventQueue()->AddEvent(lTelemetryEvent);
+                            break;
+                        }
+
+                        default:
+                            break;
+                    }
+                    break;
+                }
+
+                case GsmIO::E_ACTION_FREEBURN_CHALLENGE_COMPLETION_STATUS:
+                {
+                    const GsmIO::FburnChallengeStatusAction* lpFburnChallengeStatusAction =
+                        reinterpret_cast<const GsmIO::FburnChallengeStatusAction*>(lpAction);
+                    CGS_ASSERT_AT(lpFburnChallengeStatusAction, "lpFburnChallengeStatusAction", CGS_ARTIST_FILE, 4760);
+
+                    NetIO::NetworkInFburnChallengeStatusEvent lFburnChallengeStatusEvent;
+                    lFburnChallengeStatusEvent.mCompletedChallenges = lpFburnChallengeStatusAction->mCompletedChallenges;
+                    lFburnChallengeStatusEvent.mPlayerID            = lpFburnChallengeStatusAction->mPlayerID;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lFburnChallengeStatusEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_FREEBURN_CHALLENGE_SUCCESS_UPDATE:
+                {
+                    const GsmIO::FburnChallengeSuccessUpdateAction* lpFburnChallengeSuccessUpdateAction =
+                        reinterpret_cast<const GsmIO::FburnChallengeSuccessUpdateAction*>(lpAction);
+                    CGS_ASSERT_AT(lpFburnChallengeSuccessUpdateAction, "lpFburnChallengeSuccessUpdateAction", CGS_ARTIST_FILE, 4777);
+
+                    NetIO::NetworkInFburnSuccessUpdateEvent lFburnChallengeSuccessUpdateEvent;
+                    lFburnChallengeSuccessUpdateEvent.mChallengeSuccessUpdate =
+                        lpFburnChallengeSuccessUpdateAction->mChallengeSuccessUpdate;
+                    lFburnChallengeSuccessUpdateEvent.miActionIndex = lpFburnChallengeSuccessUpdateAction->miActionIndex;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lFburnChallengeSuccessUpdateEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_FREEBURN_CHALLENGE_SUCCESS:
+                {
+                    const GsmIO::FburnChallengeSuccessAction* lpFburnChallengeSuccessAction =
+                        reinterpret_cast<const GsmIO::FburnChallengeSuccessAction*>(lpAction);
+                    CGS_ASSERT_AT(lpFburnChallengeSuccessAction, "lpFburnChallengeSuccessAction", CGS_ARTIST_FILE, 4794);
+
+                    NetIO::NetworkInFburnChallengeSuccessEvent lFburnChallengeSuccessEvent;
+                    CgsCore::MemCpy(lFburnChallengeSuccessEvent.mafActionScores,
+                                lpFburnChallengeSuccessAction->mafActionScores,
+                                sizeof(lFburnChallengeSuccessEvent.mafActionScores));
+                    CgsCore::MemCpy(lFburnChallengeSuccessEvent.mabSuccessfulActions,
+                                lpFburnChallengeSuccessAction->mabSuccessfulActions,
+                                sizeof(lFburnChallengeSuccessEvent.mabSuccessfulActions));
+                    CgsCore::MemCpy(lFburnChallengeSuccessEvent.mabAccumulationThisFrame,
+                                lpFburnChallengeSuccessAction->mabAccumulationThisFrame,
+                                sizeof(lFburnChallengeSuccessEvent.mabAccumulationThisFrame));
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lFburnChallengeSuccessEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_ACTIVE_FREEBURN_CHALLENGE:
+                {
+                    const GsmIO::ActiveFburnChallengeAction* lpActiveFburnChallengeAction =
+                        reinterpret_cast<const GsmIO::ActiveFburnChallengeAction*>(lpAction);
+                    CGS_ASSERT_AT(lpActiveFburnChallengeAction, "lpActiveFburnChallengeAction", CGS_ARTIST_FILE, 4818);
+
+                    NetIO::NetworkInActiveFburnChallengeEvent lActiveFburnChallengeEvent;
+                    lActiveFburnChallengeEvent.mChallengeID             = lpActiveFburnChallengeAction->mChallengeID;
+                    lActiveFburnChallengeEvent.mPlayerToSendToID        = lpActiveFburnChallengeAction->mPlayerToSendToID;
+                    lActiveFburnChallengeEvent.miNumPlayersInChallenge  = lpActiveFburnChallengeAction->miNumPlayersInChallenge;
+                    CgsCore::MemCpy(lActiveFburnChallengeEvent.maePlayersInChallengeARCI,
+                                lpActiveFburnChallengeAction->maePlayersInChallengeARCI,
+                                sizeof(lActiveFburnChallengeEvent.maePlayersInChallengeARCI));
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lActiveFburnChallengeEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_WORLD_REGION_CHANGE:
+                {
+                    const GsmIO::WorldRegionChangeAction* lpWorldRegionChangeAction =
+                        reinterpret_cast<const GsmIO::WorldRegionChangeAction*>(lpAction);
+
+                    NetIO::NetworkInChangeDistrictEvent lChangeDistrict;
+                    lChangeDistrict.mNewWorldRegion = lpWorldRegionChangeAction->mNewWorldRegion;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lChangeDistrict);
                     break;
                 }
 
@@ -5919,7 +5843,67 @@ namespace BrnGame
                     NetIO::NetworkInDxtDecodeImageEvent lDxtDecodeImageEvent;
                     lDxtDecodeImageEvent.mpTextureToDecode = lpDxtDecodeImageAction->mpTextureToDecode;
                     lDxtDecodeImageEvent.mPlayerName       = lpDxtDecodeImageAction->mPlayerName;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lDxtDecodeImageEvent, lDxtDecodeImageEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lDxtDecodeImageEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_PAYBACK_SUCCEEDED:
+                {
+                    CGS_ASSERT_AT(lpAction, "lpAction", CGS_ARTIST_FILE, 4866);
+                    const GsmIO::PaybackSucceededAction* lpPaybackAction =
+                        reinterpret_cast<const GsmIO::PaybackSucceededAction*>(lpAction);
+
+                    NetIO::NetworkInPaybackSucceeded lPaybackSucceededEvent;
+                    lPaybackSucceededEvent.mePaybackVictimIndex    = lpPaybackAction->mePaybackVictimIndex;
+                    lPaybackSucceededEvent.mePaybackAggressorIndex = lpPaybackAction->mePaybackAggressorIndex;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lPaybackSucceededEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_RACE_CAR_REACHED_CHECKPOINT:
+                {
+                    const GsmIO::RaceCarReachedCheckpointAction* lpCheckpointAction =
+                        reinterpret_cast<const GsmIO::RaceCarReachedCheckpointAction*>(lpAction);
+                    CGS_ASSERT_AT(lpCheckpointAction, "lpCheckpointAction", CGS_ARTIST_FILE, 4880);
+
+                    if (lpCheckpointAction->mbIsLocalPlayer)
+                    {
+                        NetIO::NetworkInLocalPlayerReachesCheckpoint lCheckpointEvent;
+                        lCheckpointEvent.miCheckpointIndex = lpCheckpointAction->miCheckPointIndex;
+                        lpNetworkInput->GetNetworkEventQueue()->AddEvent(lCheckpointEvent);
+                    }
+                    break;
+                }
+
+                case GsmIO::E_ACTION_REQUEST_GAMERCARD:
+                {
+                    const GsmIO::RequestGamerCardAction* lpGamerCardAction =
+                        reinterpret_cast<const GsmIO::RequestGamerCardAction*>(lpAction);
+                    CGS_ASSERT_AT(lpGamerCardAction, "lpGamerCardAction", CGS_ARTIST_FILE, 4911);
+
+                    NetIO::NetworkInShowGamerCard lShowGamerCardEvent;
+                    lShowGamerCardEvent.mPlayerName = lpGamerCardAction->mPlayerName;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lShowGamerCardEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_ROAD_RULES_OVERWRITE_SERVER_RECORD:
+                {
+                    // An empty signal event; its single byte is never written.
+                    NetIO::NetworkInRoadRulesOverwriteServerRecord lOverwriteServerRoadRulesEvent;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lOverwriteServerRoadRulesEvent);
+                    break;
+                }
+
+                case GsmIO::E_ACTION_STUNT_SCORE_UPDATED:
+                {
+                    // No assert on this arm.
+                    const GsmIO::StuntScoreUpdatedAction* lpStuntScoreAction =
+                        reinterpret_cast<const GsmIO::StuntScoreUpdatedAction*>(lpAction);
+
+                    NetIO::NetworkInStuntScoreUpdatedEvent lStuntScoreUpdatedEvent;
+                    lStuntScoreUpdatedEvent.miStuntScore = lpStuntScoreAction->miStuntScore;
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lStuntScoreUpdatedEvent);
                     break;
                 }
 
@@ -5933,8 +5917,7 @@ namespace BrnGame
                     lScoreLeaderboardEvent.mEventID       = lpModeScoreLeaderboardAction->mEventID;
                     lScoreLeaderboardEvent.meGameModeType = static_cast<s32>(lpModeScoreLeaderboardAction->meGameModeType);
                     lScoreLeaderboardEvent.miScore        = lpModeScoreLeaderboardAction->miScore;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lScoreLeaderboardEvent,
-                                                                     lScoreLeaderboardEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lScoreLeaderboardEvent);
                     break;
                 }
 
@@ -5946,21 +5929,7 @@ namespace BrnGame
 
                     NetIO::NetworkInNonUploadedScoresEvent lNonUploadedScoresEvent;
                     lNonUploadedScoresEvent.mpNonUploadedScores = lpNonUploadedModeScoresAction->mpNonUploadedScores;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNonUploadedScoresEvent,
-                                                                     lNonUploadedScoresEvent.GetEventType());
-                    break;
-                }
-
-                case GsmIO::E_ACTION_STUNT_SCORE_UPDATED:
-                {
-                    // No assert on this arm.
-                    const GsmIO::StuntScoreUpdatedAction* lpStuntScoreAction =
-                        reinterpret_cast<const GsmIO::StuntScoreUpdatedAction*>(lpAction);
-
-                    NetIO::NetworkInStuntScoreUpdatedEvent lStuntScoreUpdatedEvent;
-                    lStuntScoreUpdatedEvent.miStuntScore = lpStuntScoreAction->miStuntScore;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lStuntScoreUpdatedEvent,
-                                                                     lStuntScoreUpdatedEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lNonUploadedScoresEvent);
                     break;
                 }
 
@@ -5968,13 +5937,12 @@ namespace BrnGame
                 {
                     const GsmIO::StuntMultiplierAction* lpStuntMultiplierAction =
                         reinterpret_cast<const GsmIO::StuntMultiplierAction*>(lpAction);
-                    CGS_ASSERT(lpStuntMultiplierAction, "lpStuntMultiplierAction");
+                    CGS_ASSERT_AT(lpStuntMultiplierAction, "lpStuntMultiplierAction", CGS_ARTIST_FILE, 4977);
 
                     // One 8-byte copy on the console.
                     NetIO::NetworkInStuntMultiplierEvent lStuntMultiplierEvent;
                     lStuntMultiplierEvent.mMultiplierInfo = lpStuntMultiplierAction->mMultiplierInfo;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lStuntMultiplierEvent,
-                                                                     lStuntMultiplierEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lStuntMultiplierEvent);
                     break;
                 }
 
@@ -5982,11 +5950,11 @@ namespace BrnGame
                 {
                     const GsmIO::ShowGamerCardForXuidAction* lpGamerCardAction =
                         reinterpret_cast<const GsmIO::ShowGamerCardForXuidAction*>(lpAction);
-                    CGS_ASSERT(lpGamerCardAction, "lpGamerCardAction");
+                    CGS_ASSERT_AT(lpGamerCardAction, "lpGamerCardAction", CGS_ARTIST_FILE, 4995);
 
                     NetIO::NetworkInShowGamerCardForXuidEvent lShowGamerCardEvent;
                     lShowGamerCardEvent.mu64Xuid = lpGamerCardAction->mu64Xuid;
-                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lShowGamerCardEvent, lShowGamerCardEvent.GetEventType());
+                    lpNetworkInput->GetNetworkEventQueue()->AddEvent(lShowGamerCardEvent);
                     break;
                 }
 
