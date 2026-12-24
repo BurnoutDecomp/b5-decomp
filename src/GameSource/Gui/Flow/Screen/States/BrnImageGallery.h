@@ -92,6 +92,7 @@ namespace BrnGui
         void HandleLoadNotification(const char* lpacComponentName);
         void HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent);
         void HandleImageInfoEvent(const CgsModule::Event* lpEvent);
+        void HandleCollectedCountEvent(const GuiImageGalleryCollectedCountEvent* lpCountEvent); // DWARF cpp:1404
         void HandleCollectedDataEvent(const GuiImageGalleryCollectedDataEvent* lpDataEvent);   // DWARF cpp:1458
 
         EGuiImageCategories GetCurrentCategory();

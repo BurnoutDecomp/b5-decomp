@@ -359,7 +359,7 @@ namespace BrnGui
         if (mpGuiCache != 0 && mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN)
             && meSubState == E_SUBSTATE_LOADING_ROUTE_INFO)
         {
-            mRouteInfoDisplay.miNumComponentsLoaded = GuiNetworkRouteInfo::KI_NUM_COMPONENTS_TO_LOAD;
+            mRouteInfoDisplay.SetComponentLoaded();
             mRouteInfoDisplay.SetState(GuiNetworkRouteInfo::E_STATE_VISIBLE);
             meSubState = E_SUBSTATE_MAIN;
 
@@ -426,16 +426,15 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 737 /* ARTIST 0x82485754 */);
 
-        for (s32 liPlayer = 0; liPlayer < KI_MAX_PLAYERS; ++liPlayer)
+        for (s32 liPlayerUsedCount = 0; liPlayerUsedCount < KI_MAX_PLAYERS; ++liPlayerUsedCount)
         {
-            OnlineLoadingPlayer& lrPlayer = maPlayer[liPlayer];
-            lrPlayer.Hide();
-            lrPlayer.SetCameraConnected(false);
-            lrPlayer.SetCrown(false);
-            lrPlayer.SetGamertag("");
-            lrPlayer.SetLiveRevenge(0);
-            lrPlayer.SetTeam(BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE);
-            lrPlayer.SetVOIPActive(false);
+            maPlayer[liPlayerUsedCount].Hide();
+            maPlayer[liPlayerUsedCount].SetCameraConnected(false);
+            maPlayer[liPlayerUsedCount].SetCrown(false);
+            maPlayer[liPlayerUsedCount].SetGamertag("");
+            maPlayer[liPlayerUsedCount].SetLiveRevenge(0);
+            maPlayer[liPlayerUsedCount].SetTeam(BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE);
+            maPlayer[liPlayerUsedCount].SetVOIPActive(false);
         }
     }
 
@@ -445,39 +444,37 @@ namespace BrnGui
     // ================================================================================
     void OnlineLoading::UpdatePlayerList()
     {
+        s32 liPlayerUsedCount = 0;
+        s32 liPlayerInfoIndex;
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo;
+
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 629);
 
-
-        for (s32 liPlayerInfoIndex = 0; liPlayerInfoIndex < KI_MAX_PLAYERS; ++liPlayerInfoIndex)
+        // The rows are packed: only an occupied record takes the next row (0x824854CC jumps past the row step 0x824855CC).
+        for (liPlayerInfoIndex = 0; liPlayerInfoIndex < KI_MAX_PLAYERS; ++liPlayerInfoIndex)
         {
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
-                mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayerInfoIndex);
+            lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayerInfoIndex);
             CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 636);
 
-            if (lpPlayerInfo->mNetworkPlayerID == -1)
+            if (lpPlayerInfo->mNetworkPlayerID != -1)
             {
-                continue;
+                CGS_ASSERT_AT(lpPlayerInfo->mNetworkPlayerID ==
+                                  mLobbyPlayerInfoList.maPlayerLobbyInfo[liPlayerInfoIndex].mPlayerID,
+                              "lpPlayerInfo->mNetworkPlayerID == mLobbyPlayerInfoList.maPlayerLobbyInfo"
+                              "[ liPlayerInfoIndex ].mPlayerID", CGS_ARTIST_FILE, 644);
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 647);
+
+                BrnGameState::GameStateModuleIO::EPlayerTeam leTeam =
+                    mpGuiCache->GetGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN
+                        ? BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE
+                        : static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(
+                              mLobbyPlayerInfoList.maPlayerLobbyInfo[liPlayerInfoIndex].mePlayerTeam);
+
+                maPlayer[liPlayerUsedCount].SetCameraConnected(lpPlayerInfo->meCameraStatus == KI_CAMERA_STATUS_SHOWN_CONNECTED);
+                maPlayer[liPlayerUsedCount].SetTeam(leTeam);
+                maPlayer[liPlayerUsedCount].SetVOIPActive(lpPlayerInfo->meVOIPStatus == KI_HEADSET_STATUS_TALKING);
+                ++liPlayerUsedCount;
             }
-
-            CGS_ASSERT_AT(lpPlayerInfo->mNetworkPlayerID ==
-                              mLobbyPlayerInfoList.maPlayerLobbyInfo[liPlayerInfoIndex].mPlayerID,
-                          "lpPlayerInfo->mNetworkPlayerID == mLobbyPlayerInfoList.maPlayerLobbyInfo"
-                          "[ liPlayerInfoIndex ].mPlayerID", CGS_ARTIST_FILE, 644);
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 647);
-
-            BrnGameState::GameStateModuleIO::EPlayerTeam leTeam =
-                BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE;
-            if (mpGuiCache->GetGameMode() !=
-                BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN)
-            {
-                leTeam = static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(
-                    mLobbyPlayerInfoList.maPlayerLobbyInfo[liPlayerInfoIndex].mePlayerTeam);
-            }
-
-            OnlineLoadingPlayer& lrPlayer = maPlayer[liPlayerInfoIndex];
-            lrPlayer.SetCameraConnected(lpPlayerInfo->meCameraStatus == KI_CAMERA_STATUS_SHOWN_CONNECTED);
-            lrPlayer.SetTeam(leTeam);
-            lrPlayer.SetVOIPActive(lpPlayerInfo->meVOIPStatus == KI_HEADSET_STATUS_TALKING);
         }
     }
 

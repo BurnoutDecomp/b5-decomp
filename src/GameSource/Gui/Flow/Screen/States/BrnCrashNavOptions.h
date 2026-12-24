@@ -11,6 +11,7 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuToggleGroup.h"   // MenuToggleGroupVarSize<4> (EMBEDDED, this+0x40)
 #include "GameSource/Gui/Flow/Shared/Components/BrnHelpItem.h"          // HelpItem (EMBEDDED, this+0x3CF8)
 #define CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavOptions.cpp"
+#define CGS_ARTIST_BRNCRASHNAVOPTIONS_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavOptions.h"
 
 // BrnGui::CrashNavOptionsData + the CrashNav "options" screen state -- owning
 // header (DWARF home BrnCrashNavOptions.h). This HEADER TU owns the three
@@ -79,6 +80,17 @@ namespace BrnGui
     // voip / music / sfx / sixaxis / force-feedback / tips / default-camera).
     struct CrashNavOptionsData
     {
+        // DWARF :50. ARTIST has four rows (jump table 0x824C0330, bound 0x824C055C): the voip volume, the two
+        // motion-controller rows and the force-feedback row of the later console build are absent.
+        enum EOptions
+        {
+            E_OPTION_CAMERAS      = 0,
+            E_OPTION_MUSIC_VOLUME = 1,
+            E_OPTION_SFX_VOLUME   = 2,
+            E_OPTION_TIPS         = 3,
+            E_OPTION_COUNT        = 4,
+        };
+
         // DWARF :93.
         enum EOptionsVoipVolumes
         {
@@ -155,6 +167,12 @@ namespace BrnGui
         friend struct OnlineGameRoomPlayerInfo;
 
     private:
+        // DWARF BrnCrashNavOptions.cpp:52 / :71 / :77 / :99, private static arrays of (non-const) pointers.
+        static const char* KAPC_OPTIONS[4];                // ARTIST 0x82F26F5C
+        static const char* KAPC_OPTION_LABELS[2];          // ARTIST 0x82F26F6C
+        static const char* KAPC_USB_CAMERA_LABELS[3];      // ARTIST 0x82F26F74
+        static const char* KAPC_OPTION_SOUND_VOLUMES[12];  // ARTIST 0x82F26FAC
+
         // DWARF :228-:236 -- the field set, verbatim. (meCameraUserOption's real type
         // is BrnNetwork::BrnNetworkModuleIO::ECameraUserOptions; kept as its s32
         // underlying pending that home.)
@@ -169,89 +187,82 @@ namespace BrnGui
         bool                 mbDefaultGameCamera;   // :236
     };
 
+    // DWARF BrnCrashNavOptions.h:239.
+    inline CrashNavOptionsData::EOptions operator++(CrashNavOptionsData::EOptions& leEnumIndex, int)
+    {
+        CrashNavOptionsData::EOptions leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<CrashNavOptionsData::EOptions>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= CrashNavOptionsData::E_OPTION_COUNT,
+                      "leEnumIndex <= CrashNavOptionsData::E_OPTION_COUNT", CGS_ARTIST_BRNCRASHNAVOPTIONS_H_FILE, 240);
+        return leOldEnumIndex;
+    }
+
     // ------------------------------------------------------------------------
     // CrashNavOptionsData::SetUpComponent<4>  @0x824C0210
     //
-    // Fill a four-row toggle group from this model. Defined in the header because the
-    // template has two instantiating TUs (CrashNavOptions::UpdateWFInit and
-    // OnlineGameRoomPlayerInfo::ShowSettingsOptions) and had NO definition at all, which
-    // made every call a silent drop: the rows were never configured, so the options tab
-    // showed nothing and could not be moved.
-    //
-    // Recovered from the RAW ASM: the Hex-Rays output for 0x824C0210 is prefixed "local
-    // variable allocation has failed, the output may be wrong!". The console runs rows
-    // 0..3 through a jump table inside a loop; the four arms are spelled out here in row
-    // order, which is the same store sequence.
-    //
-    // ⚠️ ROWS 1 AND 2 ARE SET INACTIVE ON THE CONSOLE (`li r6, 0` at 0x824C0394 and
-    // 0x824C03F4, against `li r6, 1` for rows 0 and 3). That is the X360's own argument and
-    // it is reproduced as-is -- HandleOptionChanged still has live arms for both volume
-    // rows, so "active" here is not "reachable".
+    // Fill a four-row toggle group from this model: one switch arm per row inside a loop over the options
+    // (jump table 0x824C0330). Defined in the header because the template has two instantiating files
+    // (CrashNavOptions::UpdateWFInit and OnlineGameRoomPlayerInfo::ShowSettingsOptions).
+    // The two volume rows are set inactive on the console (`li r6, 0` at 0x824C0390 and 0x824C03F4).
     // ------------------------------------------------------------------------
     template <s32 TI_SIZE>
-    inline void CrashNavOptionsData::SetUpComponent(MenuToggleGroupVarSize<TI_SIZE>* lpMenuToggleGroup)
+    void CrashNavOptionsData::SetUpComponent(MenuToggleGroupVarSize<TI_SIZE>* lpMenuToggleGroup)
     {
-        CGS_ASSERT_AT(lpMenuToggleGroup != 0, "lpMenuToggleGroup", CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP, 1063);   // cpp:1063
-        if (lpMenuToggleGroup == 0)
+        CGS_ASSERT_AT(lpMenuToggleGroup != 0, "lpMenuToggleGroup", CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP, 1063);
+
+        for (EOptions leOption = E_OPTION_CAMERAS; leOption < E_OPTION_COUNT; leOption++)   // DWARF cpp:1060
         {
-            return;
+            switch (leOption)
+            {
+                case E_OPTION_CAMERAS:
+                {
+                    u64 lToggleOptionIds[3] = { 0, 1, 2 };   // DWARF cpp:1071
+                    lpMenuToggleGroup->SetupToggle(leOption, 3, true, KAPC_OPTIONS[leOption],
+                                                   KAPC_USB_CAMERA_LABELS, lToggleOptionIds);
+                    lpMenuToggleGroup->HighlightItem(leOption, meCameraUserOption);
+                    break;
+                }
+
+                case E_OPTION_MUSIC_VOLUME:
+                {
+                    u64 lVolumeOptionIds[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };   // DWARF cpp:1119
+                    lpMenuToggleGroup->SetupToggle(leOption, E_OPTION_SOUND_VOLUMES_COUNT, false, KAPC_OPTIONS[leOption],
+                                                   KAPC_OPTION_SOUND_VOLUMES, lVolumeOptionIds);
+                    lpMenuToggleGroup->HighlightItem(leOption, meMusicVolume);
+                    break;
+                }
+
+                case E_OPTION_SFX_VOLUME:
+                {
+                    u64 lVolumeOptionIds[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };   // DWARF cpp:1147
+                    lpMenuToggleGroup->SetupToggle(leOption, E_OPTION_SOUND_VOLUMES_COUNT, false, KAPC_OPTIONS[leOption],
+                                                   KAPC_OPTION_SOUND_VOLUMES, lVolumeOptionIds);
+                    lpMenuToggleGroup->HighlightItem(leOption, meSFXVolume);
+                    break;
+                }
+
+                case E_OPTION_TIPS:
+                {
+                    // The labels are { ON, OFF }, so tips ON highlights 0.
+                    u64 lToggleOptionIds[2] = { 0, 1 };   // DWARF cpp:1257
+                    lpMenuToggleGroup->SetupToggle(leOption, 2, true, KAPC_OPTIONS[leOption],
+                                                   KAPC_OPTION_LABELS, lToggleOptionIds);
+                    if (mbTips)
+                    {
+                        lpMenuToggleGroup->HighlightItem(leOption, 0);
+                    }
+                    else
+                    {
+                        lpMenuToggleGroup->HighlightItem(leOption, 1);
+                    }
+                    break;
+                }
+
+                default:
+                    CGS_ASSERT_STREAM_AT(false, "Unknown option " << leOption, CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP, 1282);
+                    break;
+            }
         }
-
-        // .rdata 0x82F26F5C -- the four row captions.
-        static const char* const KAPC_ROW_TEXT[4] =
-        {
-            "$OPTIONS_MENU_CAMERA",         // 0x820649E8
-            "$OPTIONS_MENU_MUSIC_VOLUME",   // 0x820649CC
-            "$OPTIONS_MENU_SFX_VOLUME",     // 0x820649B0
-            "$OPTIONS_MENU_TIPS",           // 0x8206499C
-        };
-
-        // .rdata 0x82F26F74 -- row 0's three camera options.
-        static const char* const KAPC_CAMERA_OPTIONS[3] =
-        {
-            "$GENERAL_OPTION_OFF",
-            "$GENERAL_OPTION_ON",
-            "$CAMERA_OPTION_FRIENDS_ONLY",
-        };
-
-        // .rdata 0x82F26FAC -- the twelve volume steps shared by rows 1 and 2. The first
-        // entry is the letter "O", not a zero: it is the authored glyph for the off step.
-        static const char* const KAPC_VOLUME_OPTIONS[12] =
-        {
-            "O", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11",
-        };
-
-        // .rdata 0x82F26F6C -- row 3's two tips options, ON first.
-        static const char* const KAPC_TIPS_OPTIONS[2] =
-        {
-            "$GENERAL_OPTION_ON",
-            "$GENERAL_OPTION_OFF",
-        };
-
-        // The id arrays the console builds on the stack alongside each call.
-        static u64 KAU_IDS_3[3]   = { 0, 1, 2 };
-        static u64 KAU_IDS_12[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
-        static u64 KAU_IDS_2[2]   = { 0, 1 };
-
-        // row 0 -- camera (active)
-        lpMenuToggleGroup->SetupToggle(0, 3, true, KAPC_ROW_TEXT[0],
-                                       const_cast<const char**>(KAPC_CAMERA_OPTIONS), KAU_IDS_3);
-        lpMenuToggleGroup->HighlightItem(0, meCameraUserOption);
-
-        // row 1 -- music volume (inactive; see the banner)
-        lpMenuToggleGroup->SetupToggle(1, 12, false, KAPC_ROW_TEXT[1],
-                                       const_cast<const char**>(KAPC_VOLUME_OPTIONS), KAU_IDS_12);
-        lpMenuToggleGroup->HighlightItem(1, static_cast<s32>(meMusicVolume));
-
-        // row 2 -- sfx volume (inactive; see the banner)
-        lpMenuToggleGroup->SetupToggle(2, 12, false, KAPC_ROW_TEXT[2],
-                                       const_cast<const char**>(KAPC_VOLUME_OPTIONS), KAU_IDS_12);
-        lpMenuToggleGroup->HighlightItem(2, static_cast<s32>(meSFXVolume));
-
-        // row 3 -- tips (active). The options are { ON, OFF }, so tips ON highlights 0.
-        lpMenuToggleGroup->SetupToggle(3, 2, true, KAPC_ROW_TEXT[3],
-                                       const_cast<const char**>(KAPC_TIPS_OPTIONS), KAU_IDS_2);
-        lpMenuToggleGroup->HighlightItem(3, mbTips ? 0 : 1);
     }
 
     // ------------------------------------------------------------------------

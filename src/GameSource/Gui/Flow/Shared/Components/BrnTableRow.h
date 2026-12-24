@@ -30,6 +30,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT_STREAM_AT
 #include "GameSource/Gui/Flow/Shared/Components/BrnSelectableGroup.h"   // base (by inheritance)
 #include "GameSource/Gui/Flow/Shared/Components/BrnTableCell.h"         // BrnGui::TableCell (by value)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"     // CgsGui::StateInterface / GuiComponent
@@ -61,7 +62,16 @@ namespace BrnGui
         s32  GetColourValue(s32 liCell) const;   // reads maiCellInt[liCell]   (@0x824E4678)
         bool GetUseColour(s32 liCell) const;     // reads mabCellFlags[liCell] (@0x824E4728)
         void SetText(s32 liCell, const char* lpacText);
-        void SetInteger(s32 liCell, s32 liValue);
+        // @0x824834F0 -- store the cell value as an int. Header inline: the assert names this header, and
+        // OnlineInstantResultsState::OnEnter inlines it (0x82494680..0x82494694).
+        void SetInteger(s32 liCell, s32 liValue)
+        {
+            CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
+                "TableRowDataSet::SetInteger() invalid index specified",
+                "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTableRow.h", 513);
+
+            maCellData[liCell].miInt = liValue;
+        }
         void SetColourValue(s32 liCell, s32 liValue);   // writes maiCellInt[liCell]   (@0x824835A0)
         void SetUseColour(s32 liCell, bool lbUseColour);  // writes mabCellFlags[liCell] (@0x82483658)
 

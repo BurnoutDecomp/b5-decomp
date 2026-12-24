@@ -40,10 +40,14 @@ namespace BrnGui
         // (the console materialises the flag and picks the invisible table on true).
         void SetImageType(EGuiImageCategories leCategory, bool lbInvisible)
         {
-            AddOutputAptViewState("apt_state",
-                                  lbInvisible ? KAPC_CAROUSEL_INVISIBLE_FRAMES[leCategory]
-                                              : KAPC_CAROUSEL_FRAMES[leCategory],
-                                  false);
+            if (!lbInvisible)
+            {
+                AddOutputAptViewState("apt_state", KAPC_CAROUSEL_FRAMES[leCategory], false);
+            }
+            else
+            {
+                AddOutputAptViewState("apt_state", KAPC_CAROUSEL_INVISIBLE_FRAMES[leCategory], false);
+            }
         }
 
         void InvalidateImageType() { AddOutputAptViewState("apt_state", "invisible", false); }

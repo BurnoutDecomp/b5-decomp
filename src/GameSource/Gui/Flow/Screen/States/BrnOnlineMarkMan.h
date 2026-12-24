@@ -76,6 +76,8 @@ namespace BrnGui
         void UpdateSetup();
         bool UpdateSyncing();
         void UpdatePermanent();
+        void HandleControllerInputPressed(const CgsModule::Event* lpEvent);   // DWARF cpp:410
+        void HandleAptTriggers(const CgsModule::Event* lpEvent);              // DWARF cpp:425
 
         void SetExpectedAptComponentList();
 

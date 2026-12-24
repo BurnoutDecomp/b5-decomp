@@ -68,10 +68,12 @@ namespace BrnGui
         void HandleInGameEvent(const CgsModule::Event* lpEvent);                // @0x8249C9D0
         void HandleInGameFailedEvent(const CgsModule::Event* lpEvent);          // @0x8249CAE0
         void HandleGuiCacheEvent(const CgsModule::Event* lpEvent);              // @0x824A85E8
+        void HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent);   // DWARF cpp:2293; ARTIST inlines it into Update
         void CheckForCompletedLoads();                                          // @0x824A7758
         void SetupCommonCreateGameOptions();                                    // @0x82490598
         void SetupGameModeOptions();                                            // @0x82490630
         void SetupOptions(s32 liToggleIndex, CreateMatchOptions::EOption leOption); // @0x8248EB60
+        s32  GetToggleIndex(CreateMatchOptions::EOption leOption);               // DWARF cpp:1211; ARTIST inlines it (0x82492CAC, 0x824909B8)
         s32  GetOptionIndex(CreateMatchOptions::EOption leOption);               // @0x8248ED50
         s32  GetSelectedGameMode() const;                                       // @0x82485A88
         s32  GetNumberOptions();                                                // @0x82485B08

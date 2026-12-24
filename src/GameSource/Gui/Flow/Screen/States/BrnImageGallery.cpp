@@ -116,21 +116,9 @@ namespace BrnGui
         // The three response views share the canonical flat wire types with the
         // GameState-to-GUI translator; the queue's type/size header is separate from payload bytes.
         typedef GuiImageGalleryImageInfoEvent ImageInfoPayload;
-        typedef GuiImageGalleryCollectedCountEvent CollectedCountPayload;
         typedef GuiImageGalleryCollectedDataEvent CollectedDataPayload;
 
         // ---- out-queue payloads (boxed by GuiEventWrapper<T, 40>) ---------------------------
-        // Id 517: { image index, on-screen slot, request kind, gallery type } (28-byte record).
-        struct ImageGalleryRequestPayload
-        {
-            s32                                     miImageIndex;
-            s32                                     miSlotIndex;
-            GameStateModuleIO::EImageGalleryRequest meImageGalleryRequest;
-            GameStateModuleIO::EImageGalleryType    meImageGalleryImageType;
-
-            s32 GetEventType() const { return KI_GUI_EVENT_IMAGE_GALLERY_REQUEST; }
-        };
-
         // Ids 519 / 521: one gallery type (16-byte records).
         template <s32 N>
         struct ImageGalleryTypePayload
@@ -140,20 +128,8 @@ namespace BrnGui
             s32 GetEventType() const { return N; }
         };
 
-        // Id 361: { vignette flag, player name } (17 payload bytes, 32-byte record).
-        struct ImageExportRequestedPayload
-        {
-            bool                   mbVignette;
-            CgsNetwork::PlayerName mPlayerName;
-
-            s32 GetEventType() const { return KI_GUI_EVENT_IMAGE_EXPORT_REQUESTED; }
-        };
-
-        CGS_STATIC_ASSERT((sizeof(ImageGalleryRequestPayload) == 16), "request payload is 16 bytes");
-        CGS_STATIC_ASSERT((sizeof(ImageExportRequestedPayload) == 17), "export payload is 17 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<ImageGalleryRequestPayload, 40>) == 28),
-                      "request record is 28 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<ImageExportRequestedPayload, 40>) == 32),
+        CGS_STATIC_ASSERT((sizeof(GuiSaveLoadImageExportRequested) == 17), "export payload is 17 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiSaveLoadImageExportRequested, 40>) == 32),
                       "export record is 32 bytes");
 
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventShowHideHud>) == 16), "show/hide hud record is 16 bytes");
@@ -167,18 +143,6 @@ namespace BrnGui
         void PostWrapped(CgsGui::StateInterface* lpStateInterface, TPayload& lrPayload)
         {
             lpStateInterface->OutputGuiEvent(lrPayload);
-        }
-
-        void PostImageGalleryRequest(CgsGui::StateInterface* lpStateInterface, s32 liImageIndex,
-                                     s32 liSlotIndex, GameStateModuleIO::EImageGalleryRequest leRequest,
-                                     GameStateModuleIO::EImageGalleryType leType)
-        {
-            ImageGalleryRequestPayload lRequest;
-            lRequest.miImageIndex            = liImageIndex;
-            lRequest.miSlotIndex             = liSlotIndex;
-            lRequest.meImageGalleryRequest   = leRequest;
-            lRequest.meImageGalleryImageType = leType;
-            PostWrapped(lpStateInterface, lRequest);
         }
 
         template <s32 N>
@@ -391,13 +355,10 @@ namespace BrnGui
     // groups, then run the delayed snapshot export when one is pending.
     void ImageGalleryState::UpdateRunning()
     {
-
-
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0 && meInternalState != E_INTERNALSTATE_LEFT;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0 && meInternalState != E_INTERNALSTATE_LEFT)
         {
             switch (liEventId)
             {
@@ -405,22 +366,13 @@ namespace BrnGui
                     HandleControllerInputPressed(lpEvent);
                     break;
 
-                case KI_EVENT_OVERLAY_COMPLETE:
-                    HandleOverlayComplete(lpEvent);
-                    break;
-
                 case KI_EVENT_IMAGE_INFO:
                     HandleImageInfoEvent(lpEvent);
                     break;
 
                 case KI_EVENT_COLLECTED_COUNT:
-                {
-                    const CollectedCountPayload* lpCount =
-                        reinterpret_cast<const CollectedCountPayload*>(lpEvent);
-                    SetupCountForCategory(GetGuiCategoryFromGsmIOEnum(lpCount->meImageGalleryImageType),
-                                          lpCount->miCollectedCount);
+                    HandleCollectedCountEvent(static_cast<const GuiImageGalleryCollectedCountEvent*>(lpEvent));
                     break;
-                }
 
                 case KI_EVENT_COLLECTED_DATA:
                     // DWARF types the handler's parameter as the event record (the queue hands out a CgsModule::Event base).
@@ -434,9 +386,15 @@ namespace BrnGui
                     maCarouselItems[2].HideLoading();
                     break;
 
+                case KI_EVENT_OVERLAY_COMPLETE:
+                    HandleOverlayComplete(lpEvent);
+                    break;
+
                 default:
                     break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mCategorySelectableGroup.Update();
@@ -449,7 +407,7 @@ namespace BrnGui
             {
                 mbPendingSnapShotRequest = false;
 
-                ImageExportRequestedPayload lImageRequest;   // DWARF cpp:492 (GuiSaveLoadImageExportRequested)
+                GuiSaveLoadImageExportRequested lImageRequest;   // DWARF cpp:492
                 lImageRequest.mbVignette  = (GetCurrentCategory() == E_GUI_IMAGE_CATEGORIES_PHOTO_FINISH);
                 lImageRequest.mPlayerName = mSelectedPlayerName;
                 mpStateInterface->OutputGuiEvent(lImageRequest);
@@ -547,95 +505,16 @@ namespace BrnGui
             return;
         }
 
-        const EGameInputActions leAction =
+        const EGameInputActions leButtonId =   // DWARF cpp:567
             static_cast<EGameInputActions>(reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent)->miButtonId);
-        switch (leAction)
+        switch (leButtonId)
         {
-            case E_GAMEINPUTACTIONS_GUI_UP:
-            case E_GAMEINPUTACTIONS_GUI_DOWN:
-            {
-                if (miRequestsLeftPending > 0)
-                {
-                    break;
-                }
-
-                const bool lbMoved = (leAction == E_GAMEINPUTACTIONS_GUI_UP)
-                                         ? mCategorySelectableGroup.HighlightPrevious(false)
-                                         : mCategorySelectableGroup.HighlightNext(false);
-                if (!lbMoved)
-                {
-                    break;
-                }
-
-                mCarouselAnimator.AddOutputAptViewState("apt_Transition", "transin", false);
-                miCurrentlySelectedCarouselItem = 0;
-                mCarouselOverviewSelectableGroup.HighlightIndex(0);
-                RefreshCarousel(GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_NEW_IMAGES);
-
-                PostImageGalleryTypeRequest<KI_GUI_EVENT_REQUEST_COLLECTED_DATA>(
-                    mpStateInterface, GetGsmIOCategoryFromGuiEnum(GetCurrentCategory()));
-
-                if (maiPhotoCountPerCategory[GetCurrentCategory()] > 0)
-                {
-                    mImageInfoAnimator.AddOutputAptViewState("apt_Transition", "info", false);
-                    SetIntegerText(mTotalImageText, maiPhotoCountPerCategory[GetCurrentCategory()]);
-                }
-                else
-                {
-                    mImageInfoAnimator.AddOutputAptViewState("apt_Transition", "invisible", false);
-                }
-
-                SetupButtons();
-                TriggerSound(leAction);
-                break;
-            }
-
-            case E_GAMEINPUTACTIONS_GUI_LEFT:
-                if (miRequestsLeftPending > 0 || miCurrentlySelectedCarouselItem <= 0)
-                {
-                    break;
-                }
-                --miCurrentlySelectedCarouselItem;
-                mCarouselOverviewSelectableGroup.HighlightIndex(miCurrentlySelectedCarouselItem);
-                RefreshCarousel(GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT);
-                TriggerSound(leAction);
-                break;
-
-            case E_GAMEINPUTACTIONS_GUI_RIGHT:
-            {
-                if (miRequestsLeftPending > 0)
-                {
-                    break;
-                }
-                const s32 liCurrent = miCurrentlySelectedCarouselItem;
-                if (liCurrent >= maiPhotoCountPerCategory[GetCurrentCategory()] - 1)
-                {
-                    break;
-                }
-                miCurrentlySelectedCarouselItem = liCurrent + 1;
-                mCarouselOverviewSelectableGroup.HighlightIndex(miCurrentlySelectedCarouselItem);
-                RefreshCarousel(GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT);
-                TriggerSound(leAction);
-                break;
-            }
-
-            case E_GAMEINPUTACTIONS_GUI_SELECT:
-                if (miRequestsLeftPending > 0)
-                {
-                    break;
-                }
-                PostImageGalleryRequest(mpStateInterface, miCurrentlySelectedCarouselItem, 1,
-                                        GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_LOCK,
-                                        GetGsmIOCategoryFromGuiEnum(GetCurrentCategory()));
-                ++miRequestsLeftPending;
-                break;
-
             case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                 {
-                    CgsGui::GuiEventNetworkSuspension lSuspension;
-                    lSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-                    mpStateInterface->OutputGuiEvent(lSuspension);
+                    CgsGui::GuiEventNetworkSuspension lSuspensionEvent;   // DWARF cpp:576
+                    lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                    mpStateInterface->OutputGuiEvent(lSuspensionEvent);
                     mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                     SendStateEvent("GO_BACK_EASY");
                 }
@@ -645,25 +524,123 @@ namespace BrnGui
                 }
                 break;
 
-            case E_GAMEINPUTACTIONS_GUI_OPTION0:
-                if (miRequestsLeftPending > 0 || mbIsCurrentLocked == true)
+            case E_GAMEINPUTACTIONS_GUI_UP:
+                if (miRequestsLeftPending <= 0 && mCategorySelectableGroup.HighlightPrevious(false) == true)
                 {
-                    break;
+                    mCarouselAnimator.Run("transin");
+                    miCurrentlySelectedCarouselItem = 0;
+                    mCarouselOverviewSelectableGroup.HighlightIndex(0);
+                    RefreshCarousel(GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_NEW_IMAGES);
+
+                    GuiImageGalleryRequestCollectedDataEvent lRequestEvent;   // DWARF cpp:613
+                    lRequestEvent.meImageGalleryImageType = GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
+                    mpStateInterface->OutputGuiEvent(lRequestEvent);
+
+                    if (maiPhotoCountPerCategory[GetCurrentCategory()] > 0)
+                    {
+                        mImageInfoAnimator.Run("info");
+
+                        char lacBuffer[64];   // DWARF cpp:621
+                        CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "%d", maiPhotoCountPerCategory[GetCurrentCategory()]);
+                        mTotalImageText.SetLocalisedText(lacBuffer, LanguageManager::E_FORMAT_INTEGER);
+                    }
+                    else
+                    {
+                        mImageInfoAnimator.Run("invisible");
+                    }
+
+                    SetupButtons();
+                    TriggerSound(leButtonId);
                 }
-                PostImageGalleryRequest(mpStateInterface, miCurrentlySelectedCarouselItem, 1,
-                                        GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_ASK_DELETE,
-                                        GetGsmIOCategoryFromGuiEnum(GetCurrentCategory()));
-                ++miRequestsLeftPending;
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
+                if (miRequestsLeftPending <= 0 && mCategorySelectableGroup.HighlightNext(false) == true)
+                {
+                    mCarouselAnimator.Run("transin");
+                    miCurrentlySelectedCarouselItem = 0;
+                    mCarouselOverviewSelectableGroup.HighlightIndex(0);
+                    RefreshCarousel(GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_NEW_IMAGES);
+
+                    GuiImageGalleryRequestCollectedDataEvent lRequestEvent;   // DWARF cpp:659
+                    lRequestEvent.meImageGalleryImageType = GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
+                    mpStateInterface->OutputGuiEvent(lRequestEvent);
+
+                    if (maiPhotoCountPerCategory[GetCurrentCategory()] > 0)
+                    {
+                        mImageInfoAnimator.Run("info");
+
+                        char lacBuffer[64];   // DWARF cpp:667
+                        CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "%d", maiPhotoCountPerCategory[GetCurrentCategory()]);
+                        mTotalImageText.SetLocalisedText(lacBuffer, LanguageManager::E_FORMAT_INTEGER);
+                    }
+                    else
+                    {
+                        mImageInfoAnimator.Run("invisible");
+                    }
+
+                    SetupButtons();
+                    TriggerSound(leButtonId);
+                }
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
+                if (miRequestsLeftPending <= 0 && miCurrentlySelectedCarouselItem > 0)
+                {
+                    --miCurrentlySelectedCarouselItem;
+                    mCarouselOverviewSelectableGroup.HighlightIndex(miCurrentlySelectedCarouselItem);
+                    RefreshCarousel(GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT);
+                    TriggerSound(leButtonId);
+                }
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
+                if (miRequestsLeftPending <= 0 &&
+                    miCurrentlySelectedCarouselItem < maiPhotoCountPerCategory[GetCurrentCategory()] - 1)
+                {
+                    ++miCurrentlySelectedCarouselItem;
+                    mCarouselOverviewSelectableGroup.HighlightIndex(miCurrentlySelectedCarouselItem);
+                    RefreshCarousel(GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT);
+                    TriggerSound(leButtonId);
+                }
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
+                if (miRequestsLeftPending <= 0)
+                {
+                    GuiImageGalleryRequestEvent lImageRequest; // DWARF cpp:750
+                    lImageRequest.meImageGalleryRequest   = GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_LOCK;
+                    lImageRequest.meImageGalleryImageType = GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
+                    lImageRequest.miImageIndex            = miCurrentlySelectedCarouselItem;
+                    lImageRequest.miSlotIndex             = 1;
+                    mpStateInterface->OutputGuiEvent(lImageRequest);
+                    ++miRequestsLeftPending;
+                }
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_OPTION0:
+                if (miRequestsLeftPending <= 0 && mbIsCurrentLocked != true)
+                {
+                    GuiImageGalleryRequestEvent lImageRequest; // DWARF cpp:763
+                    lImageRequest.meImageGalleryRequest   = GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_ASK_DELETE;
+                    lImageRequest.meImageGalleryImageType = GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
+                    lImageRequest.miImageIndex            = miCurrentlySelectedCarouselItem;
+                    lImageRequest.miSlotIndex             = 1;
+                    mpStateInterface->OutputGuiEvent(lImageRequest);
+                    ++miRequestsLeftPending;
+                }
                 break;
 
             case E_GAMEINPUTACTIONS_GUI_OPTION1:
-                if (miRequestsLeftPending > 0)
+                if (miRequestsLeftPending <= 0)
                 {
-                    break;
+                    GuiImageGalleryRequestEvent lImageRequest;
+                    lImageRequest.meImageGalleryRequest   = GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SHOW_GAMERCARD;
+                    lImageRequest.meImageGalleryImageType = GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
+                    lImageRequest.miImageIndex            = miCurrentlySelectedCarouselItem;
+                    lImageRequest.miSlotIndex             = 1;
+                    mpStateInterface->OutputGuiEvent(lImageRequest);
                 }
-                PostImageGalleryRequest(mpStateInterface, miCurrentlySelectedCarouselItem, 1,
-                                        GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SHOW_GAMERCARD,
-                                        GetGsmIOCategoryFromGuiEnum(GetCurrentCategory()));
                 break;
 
             default:
@@ -818,6 +795,13 @@ namespace BrnGui
         }
     }
 
+    // A category's photo count arrived.
+    void ImageGalleryState::HandleCollectedCountEvent(const GuiImageGalleryCollectedCountEvent* lpCountEvent)
+    {
+        const EGuiImageCategories leCategory = GetGuiCategoryFromGsmIOEnum(lpCountEvent->meImageGalleryImageType);
+        SetupCountForCategory(leCategory, lpCountEvent->miCollectedCount);
+    }
+
     // Mirror the gallery's occupancy bits onto the overview strip (dirtying every slot whose
     // used flag changes), dirty the strip, then count the images for that category.
     // DWARF cpp:1458..:1461: the parameter is the typed record, the locals are liIndex and liImageCount.
@@ -873,43 +857,52 @@ namespace BrnGui
 
         if (miCurrentlySelectedCarouselItem > 0)
         {
-            mCarouselLeftArrowAnimator.AddOutputAptViewState(
-                "apt_Transition",
-                (leRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT) ? "animate" : "visible",
-                false);
+            if (leRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT)
+            {
+                mCarouselLeftArrowAnimator.Run("animate");
+            }
+            else
+            {
+                mCarouselLeftArrowAnimator.Run("visible");
+            }
             maCarouselItems[0].SetImageType(leCategory, false);
         }
         else
         {
-            mCarouselLeftArrowAnimator.AddOutputAptViewState("apt_Transition", "invisible", false);
+            mCarouselLeftArrowAnimator.Run("invisible");
             maCarouselItems[0].InvalidateImageType();
         }
 
-        const s32 liCount = maiPhotoCountPerCategory[leCategory];
-        maCarouselItems[1].SetImageType(leCategory, liCount <= 0);
+        maCarouselItems[1].SetImageType(leCategory, maiPhotoCountPerCategory[leCategory] <= 0);
 
-        if (miCurrentlySelectedCarouselItem < liCount - 1)
+        if (miCurrentlySelectedCarouselItem < maiPhotoCountPerCategory[leCategory] - 1)
         {
-            mCarouselRightArrowAnimator.AddOutputAptViewState(
-                "apt_Transition",
-                (leRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT) ? "animate" : "visible",
-                false);
+            if (leRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT)
+            {
+                mCarouselRightArrowAnimator.Run("animate");
+            }
+            else
+            {
+                mCarouselRightArrowAnimator.Run("visible");
+            }
             maCarouselItems[2].SetImageType(leCategory, false);
         }
         else
         {
-            mCarouselRightArrowAnimator.AddOutputAptViewState("apt_Transition", "invisible", false);
+            mCarouselRightArrowAnimator.Run("invisible");
             maCarouselItems[2].InvalidateImageType();
         }
 
-        SetIntegerText(mCurrentImageText, miCurrentlySelectedCarouselItem + 1);
+        char lacBuffer[64];   // DWARF cpp:1116
+        CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "%d", miCurrentlySelectedCarouselItem + 1);
+        lacBuffer[sizeof(lacBuffer) - 1] = 0;
+        mCurrentImageText.SetLocalisedText(lacBuffer, LanguageManager::E_FORMAT_INTEGER);
 
-        const GameStateModuleIO::EImageGalleryType leType = GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
         // DWARF cpp:1121 lImageRequest: one record, its request and type set once (0x8249635C / 0x82496370), the
         // index and slot rewritten per post (0x82496394 / 0x824963AC / 0x824963E0).
         GuiImageGalleryRequestEvent lImageRequest;
         lImageRequest.meImageGalleryRequest   = leRequest;
-        lImageRequest.meImageGalleryImageType = leType;
+        lImageRequest.meImageGalleryImageType = GetGsmIOCategoryFromGuiEnum(GetCurrentCategory());
         if (leRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_NEW_IMAGES)
         {
             lImageRequest.miImageIndex = miCurrentlySelectedCarouselItem - 1;
@@ -949,16 +942,33 @@ namespace BrnGui
     GameStateModuleIO::EImageGalleryType
     ImageGalleryState::GetGsmIOCategoryFromGuiEnum(EGuiImageCategories leImageCategory)
     {
+        GameStateModuleIO::EImageGalleryType leGsmIOType;
+
         switch (leImageCategory)
         {
-            case E_CUI_IMAGE_CATEGORIES_MUGSHOTS:     return GameStateModuleIO::E_IMAGE_GALLERY_TYPE_MUGSHOT;
-            case E_GUI_IMAGE_CATEGORIES_PHOTO_FINISH: return GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT;
-            case E_GUI_IMAGE_CATEGORIES_RULEBREAKER:  return GameStateModuleIO::E_IMAGE_GALLERY_TYPE_ROAD_RULE_MUGSHOT;
+            case E_GUI_IMAGE_CATEGORIES_TAKEDOWNS:
+                leGsmIOType = GameStateModuleIO::E_IMAGE_GALLERY_TYPE_FREEBURN_MUGSHOT;
+                break;
+
+            case E_CUI_IMAGE_CATEGORIES_MUGSHOTS:
+                leGsmIOType = GameStateModuleIO::E_IMAGE_GALLERY_TYPE_MUGSHOT;
+                break;
+
+            case E_GUI_IMAGE_CATEGORIES_PHOTO_FINISH:
+                leGsmIOType = GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT;
+                break;
+
+            case E_GUI_IMAGE_CATEGORIES_RULEBREAKER:
+                leGsmIOType = GameStateModuleIO::E_IMAGE_GALLERY_TYPE_ROAD_RULE_MUGSHOT;
+                break;
+
             default:
                 CGS_FAIL_STREAM_AT("Invalid image category in Image Gallery : " << leImageCategory << "\n", CGS_ARTIST_FILE, 1217);
-                // falls through: ARTIST answers the takedown type
-            case E_GUI_IMAGE_CATEGORIES_TAKEDOWNS:    return GameStateModuleIO::E_IMAGE_GALLERY_TYPE_FREEBURN_MUGSHOT;
+                leGsmIOType = GameStateModuleIO::E_IMAGE_GALLERY_TYPE_FREEBURN_MUGSHOT;
+                break;
         }
+
+        return leGsmIOType;
     }
 
     // The reverse map (inlined at both of its console call sites, UpdateRunning's

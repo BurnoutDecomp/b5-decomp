@@ -99,17 +99,19 @@ namespace BrnGui
             if (meTeam != leTeam)
             {
                 meTeam = leTeam;
-                if (leTeam == BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
+                switch (leTeam)
                 {
+                case BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM:
                     mTeamIcon.SetState("red");
-                }
-                else if (leTeam == BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
-                {
+                    break;
+
+                case BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM:
                     mTeamIcon.SetState("blue");
-                }
-                else
-                {
+                    break;
+
+                default:
                     mTeamIcon.SetState("invisible");
+                    break;
                 }
             }
         }

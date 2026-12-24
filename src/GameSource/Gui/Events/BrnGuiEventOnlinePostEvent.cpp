@@ -39,7 +39,7 @@ namespace BrnGui
             maRecords[liIndex].mbHasDisconnected  = 0;      // +0x35  (stb r30=0)
             maRecords[liIndex].miEliminations = 0;      // +0x24  (stw r30=0)
             maRecords[liIndex].mbWasEliminated  = 0;      // +0x36  (stb r30=0)
-            maRecords[liIndex].muValue28 = 0;      // +0x28  (stw r30=0)
+            maRecords[liIndex].miLandmarksVisited = 0;      // +0x28  (stw r30=0)
         }
 
         // Second loop: anchored at +0x1E8 (== maOnlineAwards[0].mePlayerActiveRaceCarIndex),

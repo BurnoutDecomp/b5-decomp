@@ -47,30 +47,6 @@ namespace BrnGui
 {
 namespace
 {
-    // ARTIST 8249E6C4, 8249EA2C and 8249EBC4: dot3 and the two
-    // reciprocal-root refinements are VMX operations, including the zero select.
-    static bool IsWithinRouteExclusion(const void* lpPoint, const void* lpPeer)
-    {
-        const __vector4 delta = __vsubfp(__lvx(lpPoint, 0), __lvx(lpPeer, 0));
-        const __vector4 squared = __vmsum3fp(delta, delta);
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        __vector4 estimate = __vrsqrtefp(squared);
-        for (int i = 0; i < 2; ++i)
-        {
-            const __vector4 square = __vmulfp(estimate, estimate);
-            const __vector4 halfEstimate = __vmulfp(estimate, half);
-            const __vector4 residual = __vnmsubfp(squared, square, one);
-            estimate = __vmaddfp(halfEstimate, residual, estimate);
-        }
-        const __vector4 length = __vsel(__vmulfp(squared, estimate), zero,
-                                         __vcmpeqfp(squared, zero));
-        CGS_ALIGN(16) f32 lanes[4];
-        __stvx(length, lanes, 0);
-        return lanes[0] < SelectRoutes::KF_MIN_CHECKPOINT_DISTANCE;   // 0x8204CA54
-    }
-
     // The shortest route an online event accepts is SelectRoutes::KF_MIN_ROUTE_DISTANCE (DWARF
     // BrnSelectRoutes.h:51; ARTIST reads its symbol 0x8204CA50 here and in the main-option handler).
 
@@ -1286,9 +1262,12 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         // the sum divided by two (the reciprocal refinement, 0x8248F480..0x8248F4A4).
         s32 liBBCoordIndex;
         s32 liNumBBCoords;
-        Vector2 lv2Pos1 = MapTransform::Flatten(GetZoomBoundingBoxCoord(0));
-        Vector2 lBBPos1 = lv2Pos1;
-        Vector2 lBBPos2 = lv2Pos1;
+        Vector2 lv2Pos1;
+        Vector2 lBBPos1;
+        Vector2 lBBPos2;
+
+        lBBPos1 = MapTransform::Flatten(GetZoomBoundingBoxCoord(0));
+        lBBPos2 = lBBPos1;
         liNumBBCoords = GetNumBoundingBoxCoords();
         for (liBBCoordIndex = 1; liBBCoordIndex < liNumBBCoords; ++liBBCoordIndex)
         {
@@ -1308,74 +1287,61 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
     void OnlineSelectRoute::PlaceCursorOnLandmark()
     {
-        if (mpGuiCache == 0)
-            return;
-
-        // DWARF cpp:2078 leMenuType; each arm holds its own lv2LandmarkPosInScreenSpace (:2092 / :2108 / the preset
-        // arm's): the world position is flattened, then carried from the main map's world rect into the view rect
-        // composed with the device space (ARTIST 0x8248F598..0x8248F81C: view matrix, its product with the device
-        // space, the world matrix, then the two-matrix Transform).
-        switch (meSubState)
+        // Each arm flattens the world position, then carries it from the main map's world rect into the view rect
+        // composed with the device space (ARTIST 0x8248F598..0x8248F81C).
+        if (mpGuiCache != 0)
         {
-        case E_SUBSTATE_SELECTING_CHECKPOINT:
-        case E_SUBSTATE_SELECTING_POINT:
-        {
-            const SelectRoutes::EMenuItemType leMenuType = mSelectRoutes.GetCurrentMenuItemType();
-            if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT ||
-                leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_CHECKPOINT ||
-                leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
+            if (meSubState == E_SUBSTATE_SELECTING_CHECKPOINT || meSubState == E_SUBSTATE_SELECTING_POINT)
             {
-                mCursor.SetActive();
-                if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT)
+                const SelectRoutes::EMenuItemType leMenuType = mSelectRoutes.GetCurrentMenuItemType();   // DWARF cpp:2078
+                if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT ||
+                    leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_CHECKPOINT ||
+                    leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
                 {
-                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(   // DWARF cpp:2089
-                        mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
-                    CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2155);   // ARTIST 0x8248F6D4 li r5,0x86b (DWARF :2089 + 66)
-                    const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2092
-                        MapTransform::Flatten(lpEventStart->GetPosition()),
-                        MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
-                        MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
-                    mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
+                    mCursor.SetActive();
+                    if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT)
+                    {
+                        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:2089
+                            mpGuiCache->GetEventStartInfoFromLightTriggerID(
+                                mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
+                        CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2155);   // ARTIST 0x8248F6D4
+                        const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2092
+                            MapTransform::Flatten(lpEventStart->GetPosition()),
+                            MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
+                            MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
+                        mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
+                    }
+                    else
+                    {
+                        BrnGameState::LandmarkIndex lLandmarkIndex;             // DWARF cpp:2102
+                        GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;     // DWARF cpp:2103
+                        lLandmarkIndex = mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(mSelectRoutes.GetCurrentRound());
+                        mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lLandmarkInfo);
+                        const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2108
+                            MapTransform::Flatten(Vector3(lLandmarkInfo.mv4Position.GetVector())),
+                            MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
+                            MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
+                        mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
+                    }
                 }
                 else
                 {
-                    const BrnGameState::LandmarkIndex lLandmarkIndex =   // DWARF cpp:2102
-                        mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(mSelectRoutes.GetCurrentRound());
-                    GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;   // DWARF cpp:2103
-                    mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lLandmarkInfo);
-                    const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2108
-                        MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector())),
-                        MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
-                        MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
-                    mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
+                    mCursor.SetInactive();   // ARTIST 0x8248F680
                 }
             }
-            else
+            else if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
             {
-                mCursor.SetInactive();   // ARTIST 0x8248F680: GuiCursor::SetInactive for the other menu item types
+                // The preset pointer has no assert of its own: ARTIST holds exactly two FireAssert sites.
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:2123
+                    mpGuiCache->GetEventStartInfoFromLightTriggerID(
+                        mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID)->GetTrafficLightTriggerId());
+                CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2189);
+                const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2126
+                    MapTransform::Flatten(lpEventStart->GetPosition()),
+                    MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
+                    MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
+                mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
             }
-            break;
-        }
-
-        case E_SUBSTATE_SELECTING_PRESET_EVENT:
-        {
-            // ARTIST asserts only lpEventStart here (0x8248F534, line 2189) and in the start-point arm (0x8248F6CC,
-            // line 2155): the function holds exactly two FireAssert sites, so the preset pointer has no assert of
-            // its own.
-            const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID);
-            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:2123
-                mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
-            CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2189);
-            const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(
-                MapTransform::Flatten(lpEventStart->GetPosition()),
-                MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
-                MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
-            mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
-            break;
-        }
-
-        default:
-            break;
         }
     }
 
@@ -1579,191 +1545,200 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         case SelectRoutes::E_CHANGED_ITEM_LANDMARK:
             SetupPreSetRaceToggle();
             SetActiveLandmarks();
-            return;
-
-        case SelectRoutes::E_CHANGED_ITEM_CHECKPOINT:
-            SetupHelpBar(true);
-            SetupPreSetRaceToggle();
-            SetActiveLandmarks();
-            return;
+            break;
 
         case SelectRoutes::E_CHANGED_ITEM_EDIT_NEW_CHECKPOINT:
             mbEditingNewCheckpoint = true;
-            break;
+            // fall through
 
         case SelectRoutes::E_CHANGED_ITEM_EDIT_CHECKPOINT:
-            break;
-
-        case SelectRoutes::E_CHANGED_ITEM_FINISHED_EDIT:
-            if (mbRouteEdited)
+            if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() == 0)
             {
-                // ARTIST OutputGuiEvent<GuiNetworkCustomRouteCreated> @82493F38:
-                // {8,286,12,<checkpoint count,round>} on channel 40, twenty bytes.
-                GuiNetworkCustomRouteCreated lCreatedRoute;
-                lCreatedRoute.miNumberCheckpoints = mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
-                lCreatedRoute.miRoundNumber = mSelectRoutes.GetCurrentRound();
-                CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiNetworkCustomRouteCreated>) == 20), "custom-route-created wrapper");
-                mpStateInterface->OutputGuiEvent(lCreatedRoute);
-            }
-            ShowMainMenu();
-            return;
+                // Start-point editing hides starts too close to the first checkpoint.
+                u32 lauIconsToIgnore[GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE];   // DWARF cpp:1059
+                s32 liNumIconsToIgnore = 0;                                            // :1060
+                Vector3 lFirstCheckpointPosition;                                      // :1063
+                Vector3 lDistance;                                                     // :1064
+                GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;                        // :1065
 
-        default:
-            return;
-        }
+                mpGuiCache->GetLandmarkInfoFromIndex(
+                    mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), 1), &lIconInfo);
+                lFirstCheckpointPosition = Vector3(lIconInfo.mv4Position.GetVector());
 
-        u32 lauIconsToIgnore[GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE];
-        s32 liNumIconsToIgnore = 0;
-        if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() == 0)
-        {
-            // Start-point editing hides starts too close to the first checkpoint.
-            GuiEventUpdateSatNav::SatNavIconInfo lFirstCheckpointInfo;
-            mpGuiCache->GetLandmarkInfoFromIndex(
-                mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), 1),
-                &lFirstCheckpointInfo);
-
-            if (mpGuiCache->GetNumEventStarts() != 0)
-            {
-                u32 luEventStart = 0;
-                do
+                for (u32 luStartpointIndex = 0; luStartpointIndex < mpGuiCache->GetNumEventStarts(); ++luStartpointIndex)   // :1062
                 {
-                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromIndex(luEventStart);
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // :1066
+                        mpGuiCache->GetEventStartInfoFromIndex(luStartpointIndex);
                     CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1096);
-                    if (IsWithinRouteExclusion(&lpEventStart->GetPosition(), &lFirstCheckpointInfo.GetPositionLane()))
+
+                    lDistance = lpEventStart->GetPosition() - lFirstCheckpointPosition;
+                    if (rw::math::vpu::Magnitude(lDistance) < SelectRoutes::KF_MIN_CHECKPOINT_DISTANCE)
                     {
                         lauIconsToIgnore[liNumIconsToIgnore++] = lpEventStart->GetEventID();
                         CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
                             "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE", CGS_ARTIST_FILE, 1102);
                     }
+
                     if (liNumIconsToIgnore == GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE)
-                        break;
-                    ++luEventStart;
-                }
-                while (luEventStart < mpGuiCache->GetNumEventStarts());
-            }
-
-            mpGuiCache->GetMapIconManager()->SetUseEventIcons(
-                GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS,
-                mpStateInterface, 0.5f, lauIconsToIgnore, liNumIconsToIgnore);
-            muSavedCheckpointId = mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound());
-        }
-        else
-        {
-            const SelectRoutes::EMenuItemType leMenuType = mSelectRoutes.GetCurrentMenuItemType();
-            s32 liPreviousCheckpointOffset = 1;
-            if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT &&
-                mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound()) < SelectRoutes::KI_MAX_CHECKPOINTS)
-            {
-                liPreviousCheckpointOffset = 2;
-            }
-
-            if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() > liPreviousCheckpointOffset)
-            {
-                lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(
-                    mSelectRoutes.GetCheckpointLandmark(
-                        mSelectRoutes.GetCurrentRound(),
-                        mSelectRoutes.GetCurrentlySelectedCheckpointIndex() - liPreviousCheckpointOffset)));
-                CGS_ASSERT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
-                    "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE");
-            }
-
-            bool lbIgnoreNextCheckpoint = true;
-            if (mpGuiCache->GetOnlineGameMode() ==
-                BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
-            {
-                if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() >=
-                    mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound()) - 1)
-                {
-                    lbIgnoreNextCheckpoint = false;
-                }
-            }
-            else if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
-            {
-                lbIgnoreNextCheckpoint = false;
-            }
-            if (lbIgnoreNextCheckpoint)
-            {
-                lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(
-                    mSelectRoutes.GetCheckpointLandmark(
-                        mSelectRoutes.GetCurrentRound(),
-                        mSelectRoutes.GetCurrentlySelectedCheckpointIndex() + 1)));
-                CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
-                    "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE", CGS_ARTIST_FILE, 1141);
-            }
-
-            if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
-            {
-                // Finish-point editing additionally hides finish points near the start.
-                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(
-                    mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
-                CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1154);
-                if (static_cast<s32>(mpGuiCache->GetNumOnlineFinishPoints()) > 0)
-                {
-                    s32 liFinishPoint = 0;
-                    do
                     {
-                        GuiEventUpdateSatNav::SatNavIconInfo lFinishInfo;
-                        mpGuiCache->GetOnlineFinishPoint(liFinishPoint, &lFinishInfo);
-                        if (IsWithinRouteExclusion(&lFinishInfo.GetPositionLane(), &lpEventStart->GetPosition()))
+                        break;
+                    }
+                }
+
+                mpGuiCache->GetMapIconManager()->SetUseEventIcons(
+                    GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_EVENT_STARTS,
+                    mpStateInterface, 0.5f, lauIconsToIgnore, liNumIconsToIgnore);
+                muSavedCheckpointId = mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound());
+            }
+            else
+            {
+                SelectRoutes::EMenuItemType leMenuItemType;                             // DWARF cpp:1094
+                u32 lauIconsToIgnore[GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE];   // :1095
+                s32 liNumIconsToIgnore = 0;                                             // :1096
+                s32 liOffset = 1;                                                       // :1097
+
+                leMenuItemType = mSelectRoutes.GetCurrentMenuItemType();
+                if (leMenuItemType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT &&
+                    mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound()) < SelectRoutes::KI_MAX_CHECKPOINTS)
+                {
+                    liOffset = 2;
+                }
+
+                if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() > liOffset)
+                {
+                    lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(
+                        mSelectRoutes.GetCheckpointLandmark(
+                            mSelectRoutes.GetCurrentRound(),
+                            mSelectRoutes.GetCurrentlySelectedCheckpointIndex() - liOffset)));
+                }
+
+                if ((mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN &&
+                     mSelectRoutes.GetCurrentlySelectedCheckpointIndex() <
+                         mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound()) - 1) ||
+                    (mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN &&
+                     leMenuItemType != SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT))
+                {
+                    lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(
+                        mSelectRoutes.GetCheckpointLandmark(
+                            mSelectRoutes.GetCurrentRound(),
+                            mSelectRoutes.GetCurrentlySelectedCheckpointIndex() + 1)));
+                    CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
+                        "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE", CGS_ARTIST_FILE, 1141);
+                }
+
+                if (leMenuItemType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
+                {
+                    // Finish-point editing additionally hides finish points near the start.
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                        mpGuiCache->GetEventStartInfoFromLightTriggerID(
+                            mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
+                    CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1154);
+
+                    const Vector3 lStartPosition = lpEventStart->GetPosition();
+                    Vector3 lDistance;
+                    GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
+                    for (s32 liFinishPointIndex = 0; liFinishPointIndex < static_cast<s32>(mpGuiCache->GetNumOnlineFinishPoints()); ++liFinishPointIndex)
+                    {
+                        mpGuiCache->GetOnlineFinishPoint(liFinishPointIndex, &lIconInfo);
+
+                        lDistance = Vector3(lIconInfo.mv4Position.GetVector()) - lStartPosition;
+                        if (rw::math::vpu::Magnitude(lDistance) < SelectRoutes::KF_MIN_CHECKPOINT_DISTANCE)
                         {
-                            lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lFinishInfo.GetLandmarkIndexHalf()));
+                            lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lIconInfo.GetLandmarkIndexHalf()));
                             CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
                                 "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE", CGS_ARTIST_FILE, 1167);
                         }
+
                         if (liNumIconsToIgnore == GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE)
-                            break;
-                        ++liFinishPoint;
-                    }
-                    while (liFinishPoint < static_cast<s32>(mpGuiCache->GetNumOnlineFinishPoints()));
-                }
-            }
-            else if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() == liPreviousCheckpointOffset)
-            {
-                // The first checkpoint additionally excludes every landmark near the start.
-                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(
-                    mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
-                CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1186);
-                if (mpGuiCache->GetWorldDataController()->GetTotalNumberOfLandmarks() > 0)
-                {
-                    s32 liLandmark = 0;
-                    do
-                    {
-                        GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-                        mpGuiCache->GetLandmarkInfoAtPositionInList(liLandmark, &lLandmarkInfo);
-                        if (IsWithinRouteExclusion(&lLandmarkInfo.GetPositionLane(), &lpEventStart->GetPosition()))
                         {
-                            lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lLandmarkInfo.GetLandmarkIndexHalf()));
+                            break;
+                        }
+                    }
+                }
+                else if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() == liOffset)
+                {
+                    // The first checkpoint additionally excludes every landmark near the start.
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                        mpGuiCache->GetEventStartInfoFromLightTriggerID(
+                            mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
+                    CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1186);
+
+                    const Vector3 lStartPosition = lpEventStart->GetPosition();
+                    Vector3 lDistance;
+                    GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
+                    for (s32 liLandmarkIndex = 0; liLandmarkIndex < mpGuiCache->GetWorldDataController()->GetTotalNumberOfLandmarks(); ++liLandmarkIndex)
+                    {
+                        mpGuiCache->GetLandmarkInfoAtPositionInList(liLandmarkIndex, &lIconInfo);
+
+                        lDistance = Vector3(lIconInfo.mv4Position.GetVector()) - lStartPosition;
+                        if (rw::math::vpu::Magnitude(lDistance) < SelectRoutes::KF_MIN_CHECKPOINT_DISTANCE)
+                        {
+                            lauIconsToIgnore[liNumIconsToIgnore++] = static_cast<u32>(static_cast<s32>(lIconInfo.GetLandmarkIndexHalf()));
                             CGS_ASSERT_AT(liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE,
                                 "liNumIconsToIgnore <= GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE", CGS_ARTIST_FILE, 1199);
                         }
+
                         if (liNumIconsToIgnore == GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE)
+                        {
                             break;
-                        ++liLandmark;
+                        }
                     }
-                    while (liLandmark < mpGuiCache->GetWorldDataController()->GetTotalNumberOfLandmarks());
                 }
+
+                if (leMenuItemType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
+                {
+                    mpGuiCache->GetMapIconManager()->SetUseEventIcons(
+                        GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_FINISH_POINTS,
+                        mpStateInterface, 0.5f, lauIconsToIgnore, liNumIconsToIgnore);
+                }
+                else
+                {
+                    mpGuiCache->GetMapIconManager()->SetUseEventIcons(
+                        GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_CHECKPOINTS,
+                        mpStateInterface, 0.5f, lauIconsToIgnore, liNumIconsToIgnore);
+                }
+                muSavedCheckpointId = static_cast<u32>(static_cast<s32>(
+                    mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(mSelectRoutes.GetCurrentRound())));
             }
 
-            mpGuiCache->GetMapIconManager()->SetUseEventIcons(
-                leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT
-                    ? GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_FINISH_POINTS
-                    : GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_ONLINE_CHECKPOINTS,
-                mpStateInterface, 0.5f, lauIconsToIgnore, liNumIconsToIgnore);
-            muSavedCheckpointId = static_cast<u32>(static_cast<s32>(
-                mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(mSelectRoutes.GetCurrentRound())));
-        }
+            meSubState = E_SUBSTATE_SELECTING_POINT;
 
-        meSubState = E_SUBSTATE_SELECTING_POINT;
-        const f32 lfZoomFactor = CalculateZoomFactor();
-        mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM, lfZoomFactor, false);
-        SetupHelpBar(true);
-        SetActiveLandmarks();
-        mCheckpointMenuAnimator.AddOutputAptViewState("apt_Transition", "inactive", false);
-        mCursorAnimator.AddOutputAptViewState("apt_Transition", "active", false);
-        mEventNameAnimator.AddOutputAptViewState("apt_Transition", "inactive", false);
-        mMainMapComponent.mbIsActive = true;
-        if (mpIconManager)
-            mpIconManager->mbIsActive = true;
+            mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM, CalculateZoomFactor(), false);
+            SetupHelpBar(true);
+            SetActiveLandmarks();
+
+            mCheckpointMenuAnimator.Run(KPC_ANIMATION_STATES[1]);
+            mCursorAnimator.Run(KPC_ANIMATION_STATES[0]);
+            mEventNameAnimator.Run(KPC_ANIMATION_STATES[1]);
+
+            mMainMapComponent.mbIsActive = true;
+            if (mpIconManager)
+            {
+                mpIconManager->mbIsActive = true;
+            }
+            break;
+
+        case SelectRoutes::E_CHANGED_ITEM_CHECKPOINT:
+            SetupHelpBar(true);
+            SetupPreSetRaceToggle();
+            SetActiveLandmarks();
+            break;
+
+        case SelectRoutes::E_CHANGED_ITEM_FINISHED_EDIT:
+            if (mbRouteEdited)
+            {
+                GuiNetworkCustomRouteCreated lNetworkCustomRouteCreated;   // DWARF cpp:1232
+                lNetworkCustomRouteCreated.miNumberCheckpoints =
+                    mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
+                lNetworkCustomRouteCreated.miRoundNumber = mSelectRoutes.GetCurrentRound();
+                mpStateInterface->OutputGuiEvent(lNetworkCustomRouteCreated);
+            }
+            ShowMainMenu();
+            break;
+
+        default:
+            break;
+        }
     }
 
     // Publish the current route length and the minimum as the two small-distance strings

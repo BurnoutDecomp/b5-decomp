@@ -358,15 +358,6 @@ namespace BrnGui
         CgsCore::SPrintf(maCellData[liCell].macText, KU_MAX_NAME_LENGTH, "%s", lpacText);
     }
 
-    // @0x824834F0 -- store the cell value as an int (through the CellData union's leading word).
-    void TableRowDataSet::SetInteger(s32 liCell, s32 liValue)
-    {
-        CGS_ASSERT_STREAM_AT(liCell >= 0 && liCell < KI_MAX_CELLS_PER_ROW,
-            "TableRowDataSet::SetInteger() invalid index specified", CGS_ARTIST_FILE, 513); // X360 line 513
-
-        maCellData[liCell].miInt = liValue;
-    }
-
     // @0x824835A0 -- store a colour value into the per-cell secondary int word maiCellInt[liCell]
     // (byte 0x400 + liCell*4).
     void TableRowDataSet::SetColourValue(s32 liCell, s32 liValue)

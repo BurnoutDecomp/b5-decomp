@@ -118,6 +118,7 @@ namespace BrnGui
         void SetupCategories();                                       // @0x8248F838 cpp:1277
         void SetupIndexes();                                          // @0x8248F8D8 cpp:1299
         void SetupVariations();                                       // @0x8248F998 cpp:1330
+        void SetLoading(bool lbOn);                                   // cpp:1362; ARTIST inlines it
         void ShowTableEmpty(bool lbShow);                             // @0x82486A08 cpp:1390
         void BuildAlphabeticalRoadIndexes();                          // @0x82486860 cpp:183
         void TriggerSound(s32 leGameInputAction);                     // @0x8249F710 cpp:1418 (EGameInputActions)

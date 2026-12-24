@@ -71,6 +71,8 @@ namespace BrnGui
         void Destruct();
         void SetState(EState leState);
         void AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache);
+        // DWARF h:240; ARTIST inlines it at every screen (0x824A41D0).
+        void SetComponentLoaded() { miNumComponentsLoaded = KI_NUM_COMPONENTS_TO_LOAD; }
         bool IsComponentLoaded() const { return miNumComponentsLoaded == KI_NUM_COMPONENTS_TO_LOAD; }
         void Update(InputBuffer::GuiEventQueue* lpInGuiEventQueue);
         void SetInfo(s32 liCurrentRound, const GuiEventNetworkGameParams* lpCreateMatchEvent);

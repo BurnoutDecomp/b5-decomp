@@ -489,7 +489,7 @@ public:
         u8   GetDesignIndex() const        { return mu8DesignIndex; }       // @0x22
         void SetDesignIndex(u8 lu8Design)  { mu8DesignIndex = lu8Design; }  // @0x22
 
-    private:
+    public:
         // ---- leading payload (PS3 DWARF :1699-1707) ----
         // The DWARF-documented head order is, at byte offsets: Vector3 mv3Position
         // @0x00; CgsID mCgsId @0x10; f32 mfRotation @0x18; f32 mfSpeedMph @0x1C;
@@ -515,6 +515,7 @@ public:
         u8      mu8DesignIndex;       // @0x22  (DWARF :1705)
         bool    mbIsHiddenDriveThru;  // @0x23  (DWARF head tail; MapIconManager drive-thru skip)
 
+    private:
         // ---- trailing bytes, X360-pinned (offsets proven by the four accessors) ----
         u8      mu8County;          // @0x24  (GetCounty / DoWorstCase write)
         u8      mu8District;        // @0x25  (GetDistrict / DoWorstCase write)

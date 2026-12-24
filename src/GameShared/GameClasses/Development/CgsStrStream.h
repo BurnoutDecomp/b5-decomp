@@ -42,6 +42,15 @@ namespace CgsDev
             return *this;
         }
 
+        // DWARF CgsStrStream.h:708: operator<<(Vector2). ARTIST's out-of-line copy is 0x82449768.
+        StrStreamBase& operator<<(rw::math::vpu::Vector2::InParam lVec)
+        {
+            const f32 lfX = lVec.GetX();
+            const f32 lfY = lVec.GetY();
+            AppendFormat(KAC_VECTOR2, lfX, lfY);
+            return *this;
+        }
+
         StrStreamBase& operator<<(rw::math::vpu::Vector4::InParam lVec)
         {
             const f32 lfX = lVec.X();

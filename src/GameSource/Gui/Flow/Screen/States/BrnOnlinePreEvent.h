@@ -43,6 +43,8 @@ namespace BrnGui
         bool UpdateLoadResources();
         void UpdateRunning();
         void UpdatePermanent();
+        void HandleControllerInputPressed(const CgsModule::Event* lpEvent);   // DWARF cpp:359
+        void HandleAptTriggers(const CgsModule::Event* lpEvent);   // DWARF cpp:398
 
         static const s32                    maiEventToObserve[6];
         static const s32                    miNumEventsObserved;   // == 6

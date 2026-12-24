@@ -126,38 +126,35 @@ namespace BrnGui
     // Drain the in-queue, then update the menu and step the load sequencer.
     void OnlinePause::Update()
     {
-
-
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
                 case KI_EVENT_ROUND_FINISHED:
-                {
                     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 128);
                     CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 129);
                     mpGuiCache->GetGuiTracker()->ClearTracker();
 
-                    SendStateEvent(BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode())
-                                       ? "TO_ST_POST" : "TO_ON_POST");
+                    if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))
+                    {
+                        SendStateEvent("TO_ST_POST");
+                    }
+                    else
+                    {
+                        SendStateEvent("TO_ON_POST");
+                    }
                     break;
-                }
 
                 case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                     HandleControllerInput(lpEvent);
                     break;
 
-                case KI_EVENT_OVERLAY_COMPLETE:
-                    HandleOverlayComplete(lpEvent);
-                    break;
-
                 case KI_EVENT_GUI_CACHE:
                 {
-                    const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+                    const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // DWARF cpp:153
                     CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 154);
                     if (mpGuiCache == 0)
                     {
@@ -170,16 +167,20 @@ namespace BrnGui
 
                 case KI_EVENT_LEAVE_GAME:
                 {
-                    GuiOverlayRequest lLeavingOverlayRequest;   // DWARF local cpp:168
+                    GuiOverlayRequest lLeavingOverlayRequest;   // DWARF cpp:168
                     lLeavingOverlayRequest.Construct("CNOnlLvgGame");
                     mpStateInterface->OutputGuiEvent(lLeavingOverlayRequest);
                     SendStateEvent("ADVANCE");
                     break;
                 }
 
+                case KI_EVENT_OVERLAY_COMPLETE:
+                    HandleOverlayComplete(lpEvent);
+                    break;
+
                 case KI_EVENT_NETWORK_DISCONNECTED:
                 {
-                    GuiOverlayRequest lLostConnectionOverlayReq;   // DWARF local cpp:190
+                    GuiOverlayRequest lLostConnectionOverlayReq;   // DWARF cpp:190
                     lLostConnectionOverlayReq.Construct("OnLostConn");
                     mpStateInterface->OutputGuiEvent(lLostConnectionOverlayReq);
                     break;
@@ -189,6 +190,8 @@ namespace BrnGui
                     CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 199 << "\n", CGS_ARTIST_FILE, 199);
                     break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mpInGuiEventQueue->Clear();

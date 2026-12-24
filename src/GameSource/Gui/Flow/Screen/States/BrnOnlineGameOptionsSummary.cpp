@@ -78,6 +78,14 @@ namespace BrnGui
         "$ONLINE_GAME_OPTION_DONE", "$ONLINE_GAME_OPTION_SAVE_DONE"
     };
 
+    // 0x8205F25C: back, select, save.
+    const OnlineGameOptionsSummary::HelpBarItem OnlineGameOptionsSummary::KA_HELPBAR_ITEMS[3] =
+    {
+        { "$CAPS_BUTTON_BACK_UP", ButtonIconComponent::E_PADBUTTON_BACK },
+        { "$CAPS_BUTTON_SELECT",  ButtonIconComponent::E_PADBUTTON_SELECT },
+        { "$CAPS_BUTTON_SAVE",    ButtonIconComponent::E_PADBUTTON_SELECT }
+    };
+
     const char OnlineGameOptionsSummary::KPC_EMPTY_SLOT_STRING_IDS[30] = "ONLINE_GAME_OPTION_EMPTY_SLOT";
     const char OnlineGameOptionsSummary::KPC_SLOT_STRING_FORMAT_ID[24] = "ONLINE_GAME_OPTION_SLOT";
     const char OnlineGameOptionsSummary::KPC_SLOT_STRING_ID[28]        = "$ONLINE_GAME_OPTION_SLOT_%d";
@@ -181,13 +189,10 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::Update()
     {
-
-
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -228,6 +233,8 @@ namespace BrnGui
                 CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 215 << "\n", CGS_ARTIST_FILE, 215);
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mRouteInfoDisplay.Update(mpInGuiEventQueue);
@@ -267,7 +274,7 @@ namespace BrnGui
             if (mpGuiCache != 0 && mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
             {
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-                mRouteInfoDisplay.miNumComponentsLoaded = GuiNetworkRouteInfo::KI_NUM_COMPONENTS_TO_LOAD;
+                mRouteInfoDisplay.SetComponentLoaded();
                 ShowGameOptionsScreen();
                 mHelpBar.SetupComponent();
             }
@@ -302,21 +309,38 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 714 /* ARTIST 0x82485F2C */);
 
-        // DWARF cpp:716 lapcHelpBarText, :717 laButtons, :719 liIndex (87.3: ARTIST keeps the buttons at 0x50(r1)
-        // and the texts at 0x58(r1), 0x82485F40..0x82485F80, ours the reverse).
-        const char* lapcHelpBarText[KI_MAX_HELP_BAR_ITEMS] =
+        const char*                     lapcHelpBarText[KI_MAX_HELP_BAR_ITEMS];
+        ButtonIconComponent::EPadButton laButtons[KI_MAX_HELP_BAR_ITEMS];
+        s32                             liIndex;
+        s32                             liHelpBarItemCount = 0;
+
+        switch (meSubState)
         {
-            (meSubState != E_SUBSTATE_SELECTING_PARAMS && meSubState == E_SUBSTATE_SAVE_OPTIONS)
-                ? "$CAPS_BUTTON_SAVE" : "$CAPS_BUTTON_SELECT",
-            "$CAPS_BUTTON_BACK_UP"
-        };
-        const ButtonIconComponent::EPadButton laButtons[KI_MAX_HELP_BAR_ITEMS] =
-        {
-            ButtonIconComponent::E_PADBUTTON_SELECT, ButtonIconComponent::E_PADBUTTON_BACK
-        };
+        case E_SUBSTATE_SELECTING_PARAMS:
+            lapcHelpBarText[liHelpBarItemCount] = KA_HELPBAR_ITEMS[1].mpcText;
+            laButtons[liHelpBarItemCount]       = KA_HELPBAR_ITEMS[1].meButton;
+            ++liHelpBarItemCount;
+            break;
+
+        case E_SUBSTATE_SAVE_OPTIONS:
+            lapcHelpBarText[liHelpBarItemCount] = KA_HELPBAR_ITEMS[2].mpcText;
+            laButtons[liHelpBarItemCount]       = KA_HELPBAR_ITEMS[2].meButton;
+            ++liHelpBarItemCount;
+            break;
+
+        default:
+            lapcHelpBarText[liHelpBarItemCount] = KA_HELPBAR_ITEMS[1].mpcText;
+            laButtons[liHelpBarItemCount]       = KA_HELPBAR_ITEMS[1].meButton;
+            ++liHelpBarItemCount;
+            break;
+        }
+
+        lapcHelpBarText[liHelpBarItemCount] = KA_HELPBAR_ITEMS[0].mpcText;
+        laButtons[liHelpBarItemCount]       = KA_HELPBAR_ITEMS[0].meButton;
+        ++liHelpBarItemCount;
 
         mHelpBar.Clear();
-        for (s32 liIndex = 0; liIndex < KI_MAX_HELP_BAR_ITEMS; ++liIndex)   // DWARF :719
+        for (liIndex = 0; liIndex < KI_MAX_HELP_BAR_ITEMS; ++liIndex)
         {
             mHelpBar.AppendHelpBarItem(lapcHelpBarText[liIndex], laButtons[liIndex],
                                        ButtonIconComponent::E_PADBUTTON_INVISIBLE);
@@ -796,8 +820,8 @@ namespace BrnGui
             if (mMenuOptions.HighlightPrevious())
             {
                 const s32 liSlot = mMenuOptions.GetHighlightedIndex() + miStartSaveItem;
-                miCurrentRound = 0;
                 lbChanged = true;
+                miCurrentRound = 0;
 
                 mRouteInfoDisplay.SetState(GuiNetworkRouteInfo::E_STATE_VISIBLE);
                 GuiEventNetworkGameParams lSavedParams;

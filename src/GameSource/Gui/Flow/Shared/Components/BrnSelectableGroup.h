@@ -86,6 +86,18 @@ namespace BrnGui
         virtual bool HighlightNext(bool lbQuiet);
         // @ 0x824E3A78 -- as HighlightNext, toward the previous item. Slot 11.
         virtual bool HighlightPrevious(bool lbQuiet);
+        // DWARF h:339, header inline (OnlineInstantResultsState::OnEnter 0x824946E8): returns whether the flag changed.
+        bool SetWrapped(bool lbWrapped)
+        {
+            if (mbWrapped != lbWrapped)
+            {
+                mbWrapped = lbWrapped;
+                SetDirty();
+                return true;
+            }
+            return false;
+        }
+
         // @ 0x824E3CE0 -- highlight the item at index (un-highlight the previous; -1 clears the
         // highlight). Returns true when the highlight changed. Slot 12.
         virtual bool HighlightIndex(s32 liIndex);

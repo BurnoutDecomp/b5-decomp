@@ -17,6 +17,7 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"    // StateInterface
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h" // GuiEventAptTriggerPayload
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"            // VariableEventQueue<18432,16> (the in-queue view)
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                       // GuiEventNetworkSplashEvent
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                             // GuiOverlayRequest
 #include "GameSource/Gui/BrnGuiShared.h"                                    // gGuiResourceIdentifier
 #include "GameSource/Gui/SatNav/BrnGuiTracker.h"                            // GuiEventCachePointer (event 64)
@@ -54,15 +55,6 @@ namespace
         "$MARK_MAN_WAITING", "$MARK_MAN_WAITING", "$MARK_MAN_WAITING_STUNT_RUN",
     };
 
-    // { 4, 269, 12, 2 }: the advance record this screen posts on its way out.
-    struct GuiEventOnlineScreenAdvance : public CgsGui::GuiEvent<KI_EVENT_ONLINE_SCREEN_ADVANCE>
-    {
-        s32 miValue;   // +0x0C
-
-        GuiEventOnlineScreenAdvance()
-            : miValue(2) {}
-    };
-
     // DWARF BrnGuiEventTypeDefs.h:5571 `GuiEventNetworkMarkedManLoadedEvent : GuiEvent<280> {}`
     // (PS3 280 -> X360 282): posted once the screen's movie is up; empty, no constructor.
     struct GuiEventNetworkMarkedManLoadedEvent : public CgsGui::GuiEvent<282>
@@ -70,11 +62,6 @@ namespace
     };
 
 
-    void PostOnlineScreenAdvance(CgsGui::StateInterface* lpStateInterface)
-    {
-        GuiEventOnlineScreenAdvance lAdvance;
-        lpStateInterface->OutputGuiEvent(lAdvance);
-    }
 }
 
 const CgsGui::sResourceTuple OnlineMarkMan::maResourcesToLoad[1] =
@@ -292,7 +279,9 @@ const s32 OnlineMarkMan::miNumEventsObserved = 5;
         if (mpGuiCache->GetOnlinePlayerDisconnected(
                 static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex())))
         {
-            PostOnlineScreenAdvance(mpStateInterface);
+            GuiEventNetworkSplashEvent lSplashEvent;
+            lSplashEvent.meSplashState = GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED;
+            mpStateInterface->OutputGuiEvent(lSplashEvent);
             SendStateEvent("ADVANCE");
         }
         return false;
@@ -304,40 +293,65 @@ const s32 OnlineMarkMan::miNumEventsObserved = 5;
     // event advances.
     void OnlineMarkMan::UpdatePermanent()
     {
-
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            if (liEventId == KI_EVENT_APT_TRIGGER)
+            switch (liEventId)
             {
-                const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-                    reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-                if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD &&
-                    std::strcmp(lpTrigger->mpacComponentName, mTimeField.GetName()) == 0)
-                {
-                    mTimeField.RefreshText();
-                }
+            case KI_EVENT_CONTROLLER_ACTION:
+                HandleControllerInputPressed(lpEvent);
+                break;
+
+            case KI_EVENT_APT_TRIGGER:
+                HandleAptTriggers(lpEvent);
+                break;
+
+            case KI_EVENT_ONLINE_SCREEN_ADVANCE:
+            {
+                GuiEventNetworkSplashEvent lSplashEvent;   // DWARF cpp:354
+                lSplashEvent.meSplashState = GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED;
+                mpStateInterface->OutputGuiEvent(lSplashEvent);
+                SendStateEvent("ADVANCE");
+                break;
             }
-            else if (liEventId == KI_EVENT_CONNECTION_LOST)
-            {
+
+            case KI_EVENT_CONNECTION_LOST:
                 if (mpGuiCache != 0 && mpGuiCache->IsOnline())
                 {
-                    GuiOverlayRequest lWire;
-                    lWire.Construct("OnLostConn");
-                    mpStateInterface->OutputGuiEvent(lWire);
+                    GuiOverlayRequest lLostConnectionOverlayReq;   // DWARF cpp:371
+                    GuiEventNetworkSplashEvent lSplashEvent;       // DWARF cpp:372
+                    lLostConnectionOverlayReq.Construct("OnLostConn");
+                    mpStateInterface->OutputGuiEvent(lLostConnectionOverlayReq);
 
-                    PostOnlineScreenAdvance(mpStateInterface);
+                    lSplashEvent.meSplashState = GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED;
+                    mpStateInterface->OutputGuiEvent(lSplashEvent);
                     SendStateEvent("ADVANCE");
                 }
+                break;
+
+            default:
+                break;
             }
-            else if (liEventId == KI_EVENT_ONLINE_SCREEN_ADVANCE)
-            {
-                PostOnlineScreenAdvance(mpStateInterface);
-                SendStateEvent("ADVANCE");
-            }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+        }
+    }
+
+    // The screen takes no input (0x824A0D7C tests the event and goes to the loop tail).
+    void OnlineMarkMan::HandleControllerInputPressed(const CgsModule::Event* /*lpEvent*/)
+    {
+    }
+
+    void OnlineMarkMan::HandleAptTriggers(const CgsModule::Event* lpEvent)
+    {
+        const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
+            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
+        if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD &&
+            std::strcmp(lpTrigger->mpacComponentName, mTimeField.GetName()) == 0)
+        {
+            mTimeField.RefreshText();
         }
     }
 

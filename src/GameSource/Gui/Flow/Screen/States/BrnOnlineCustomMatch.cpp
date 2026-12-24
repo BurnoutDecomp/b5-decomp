@@ -498,45 +498,21 @@ namespace BrnGui
     // ================================================================================
     void OnlineCustomMatch::HighlightLastSearchParams()
     {
-        // ---- resolve the stored mode value back to its row in the option table --------
-        // Linear scan; the console walks a pointer over the table and counts, so a miss
-        // leaves the index sitting one past the end.
-        s32 liGameModeIndex = 0;
-        while (liGameModeIndex < KI_NUM_GAME_MODE_SEARCH_OPTIONS &&
-               KA_GAME_MODE_SEARCH_OPTION_STRING_IDS[liGameModeIndex].meGameMode !=
-                   mLastSearchParams.meGameMode)
+        // Resolve the stored mode back to its row in the option table; a miss leaves the index one past the end.
+        const s32 liEntries = KI_NUM_GAME_MODE_SEARCH_OPTIONS;   // DWARF cpp:1351
+        s32 liIndex;                                             // DWARF cpp:1350
+        for (liIndex = 0; liIndex < liEntries; ++liIndex)
         {
-            ++liGameModeIndex;
+            if (KA_GAME_MODE_SEARCH_OPTION_STRING_IDS[liIndex].meGameMode == mLastSearchParams.meGameMode)
+            {
+                break;
+            }
         }
 
-        // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out): the console
-        // highlights with the out-of-range index anyway when the mode is not in the table.
-        CGS_ASSERT_STREAM_AT(liGameModeIndex < KI_NUM_GAME_MODE_SEARCH_OPTIONS,
-    "Invalid game mode", CGS_ARTIST_FILE, 1377);   // cpp:1377
+        CGS_ASSERT_STREAM_AT(liIndex < liEntries, "Invalid game mode", CGS_ARTIST_FILE, 1377);
 
-        // ---- row 0: the game-mode toggle ---------------------------------------------
-        // The console inlines SelectableGroup::GetSelectable (its bounds assert and its
-        // queried-flag store are the inlined body) and calls the BASE, not the group's own
-        // covariant override -- so the base is named explicitly here and the row type is
-        // recovered by the downcast the console's use of the pointer implies.
-        MenuToggle* lpGameModeRow = static_cast<MenuToggle*>(
-            mSearchParms.SelectableGroup::GetSelectable(KI_SEARCH_ROW_GAME_MODE));
-        if (lpGameModeRow->mItemText.HighlightIndex(liGameModeIndex))
-        {
-            // The highlight actually moved: the row has to repaint.
-            lpGameModeRow->SetDirty();
-        }
-
-        // ---- row 1: the opponents toggle ---------------------------------------------
-        // Read before the second GetSelectable, exactly as the console orders it.
-        const s32 liOpponentIndex = mLastSearchParams.meSearchOpponentTypes;
-
-        MenuToggle* lpOpponentRow = static_cast<MenuToggle*>(
-            mSearchParms.SelectableGroup::GetSelectable(KI_SEARCH_ROW_OPPONENTS));
-        if (lpOpponentRow->mItemText.HighlightIndex(liOpponentIndex))
-        {
-            lpOpponentRow->SetDirty();
-        }
+        mSearchParms.HighlightItem(KI_SEARCH_ROW_GAME_MODE, liIndex);
+        mSearchParms.HighlightItem(KI_SEARCH_ROW_OPPONENTS, mLastSearchParams.meSearchOpponentTypes);
     }
 }
 
@@ -749,7 +725,8 @@ namespace BrnGui
         // The visible row count is the result count clamped to the table height.
         const s32 liMin = rw::core::stdc::Min(mSearchResults.miNumGames, KI_NUM_TABLE_ROWS);
 
-        for (s32 liButtonIndex = 0; liButtonIndex < liMin; ++liButtonIndex)
+        s32 liButtonIndex;   // DWARF cpp:1198
+        for (liButtonIndex = 0; liButtonIndex < liMin; ++liButtonIndex)
         {
             // Table::GetSelectable hands back the TableRow; slot 0 of its component vtable
             // is Selectable::SetActive (ocm_rodata.txt:169), called with 1.
@@ -801,43 +778,46 @@ namespace BrnGui
             // re-loads the same flags word for each of the two tests, and masks it with the
             // record's own KI_HAS_FRIENDS / KI_HAS_RIVALS bits (`rlwinm r11, r11, 0,30,30`
             // == &2 at 0x8248BC88, `rlwinm r11, r11, 0,29,29` == &4 at 0x8248BCC4).
-            mTable.SetIconState(liButtonIndex, KI_COLUMN_FRIENDS_ICON,
-                                ((mSearchResults.maiGameFlags[miFirstRow + liButtonIndex] &
-                                  GuiEventNetworkCustomMatchResults::KI_HAS_FRIENDS)
-                                     == GuiEventNetworkCustomMatchResults::KI_HAS_FRIENDS)
-                                    ? KI_ICON_STATE_FRIENDS : KI_ICON_STATE_EMPTY);
-            mTable.SetIconState(liButtonIndex, KI_COLUMN_RIVALS_ICON,
-                                ((mSearchResults.maiGameFlags[miFirstRow + liButtonIndex] &
-                                  GuiEventNetworkCustomMatchResults::KI_HAS_RIVALS)
-                                     == GuiEventNetworkCustomMatchResults::KI_HAS_RIVALS)
-                                    ? KI_ICON_STATE_RIVALS : KI_ICON_STATE_EMPTY);
+            if ((mSearchResults.maiGameFlags[miFirstRow + liButtonIndex] &
+                 GuiEventNetworkCustomMatchResults::KI_HAS_FRIENDS) == GuiEventNetworkCustomMatchResults::KI_HAS_FRIENDS)
+            {
+                mTable.SetIconState(liButtonIndex, KI_COLUMN_FRIENDS_ICON, KI_ICON_STATE_FRIENDS);
+            }
+            else
+            {
+                mTable.SetIconState(liButtonIndex, KI_COLUMN_FRIENDS_ICON, KI_ICON_STATE_EMPTY);
+            }
+            if ((mSearchResults.maiGameFlags[miFirstRow + liButtonIndex] &
+                 GuiEventNetworkCustomMatchResults::KI_HAS_RIVALS) == GuiEventNetworkCustomMatchResults::KI_HAS_RIVALS)
+            {
+                mTable.SetIconState(liButtonIndex, KI_COLUMN_RIVALS_ICON, KI_ICON_STATE_RIVALS);
+            }
+            else
+            {
+                mTable.SetIconState(liButtonIndex, KI_COLUMN_RIVALS_ICON, KI_ICON_STATE_EMPTY);
+            }
         }
 
         // ---- column 0: the scroll-position badge on the highlighted row ---------------
         // The absolute index of the highlighted result inside the whole list.
-        const s32 liHighlighted  = mTable.miHighlightedIndex;
-        const s32 liAbsoluteRow  = miFirstRow + liHighlighted;
-
-        s32 liScrollIconState;
-        if (liAbsoluteRow == 0)
+        if (miFirstRow + mTable.miHighlightedIndex == 0)
         {
-            liScrollIconState = KI_ICON_STATE_TOP;
+            mTable.SetIconState(mTable.miHighlightedIndex, KI_COLUMN_SCROLL_ICON, KI_ICON_STATE_TOP);
+        }
+        else if (miFirstRow + mTable.miHighlightedIndex == mSearchResults.miNumGames)
+        {
+            mTable.SetIconState(mTable.miHighlightedIndex, KI_COLUMN_SCROLL_ICON, KI_ICON_STATE_MIDDLE);
         }
         else
         {
-            liScrollIconState = KI_ICON_STATE_MIDDLE;
-            if (liAbsoluteRow != mSearchResults.miNumGames)
-            {
-                liScrollIconState = KI_ICON_STATE_BOTTOM;
-            }
+            mTable.SetIconState(mTable.miHighlightedIndex, KI_COLUMN_SCROLL_ICON, KI_ICON_STATE_BOTTOM);
         }
-        mTable.SetIconState(liHighlighted, KI_COLUMN_SCROLL_ICON, liScrollIconState);
 
         // ---- blank the rows the window no longer covers -------------------------------
         // miLastRow is read once (0x8248BD30) and the loop runs to the table height.
-        for (s32 liRow = miLastRow; liRow < KI_NUM_TABLE_ROWS; ++liRow)
+        for (liButtonIndex = miLastRow; liButtonIndex < KI_NUM_TABLE_ROWS; ++liButtonIndex)
         {
-            mTable.GetSelectable(liRow)->SetActive(false);
+            mTable.GetSelectable(liButtonIndex)->SetActive(false);
         }
     }
 
@@ -1502,26 +1482,6 @@ namespace BrnGui
         // HandleControllerInputSelectGame raises the very same overlay id, so that
         // partfile carries its own copy -- keep exactly one on merge.
 
-        // ---- out-queue wire record -----------------------------------------------------
-        // The id-188 "this wait overlay has finished" request. Its payload is the homed
-        // BrnGui::GuiOverlayWaitFinishRequest -- one compressed overlay id, 8-aligned, so
-        // it seats at +0x10 and the record totals the console's 24 bytes.
-        struct GuiOverlayWaitFinishRequestWire : public CgsGui::GuiEvent<188>
-        {
-            GuiOverlayWaitFinishRequest mRequest;   // +0x10
-
-            explicit GuiOverlayWaitFinishRequestWire(const char* lpcOverlayName)
-            {
-                mRequest.Construct(lpcOverlayName);
-            }
-            GuiOverlayWaitFinishRequestWire() {}
-        };
-
-        // Layout pins: the console publishes payload-size 8, payload-offset 16, record 24.
-        typedef char KAC_ASSERT_WAIT_FINISH_PAYLOAD_SIZE[
-            sizeof(GuiOverlayWaitFinishRequest) == 8 ? 1 : -1];
-        typedef char KAC_ASSERT_WAIT_FINISH_WIRE_SIZE[
-            sizeof(CgsGui::GuiEventOut<GuiOverlayWaitFinishRequestWire>) == 24 ? 1 : -1];
     }
 
     // ------------------------------------------------- HandleInGameFailedEvent @0x82497F50
@@ -1533,9 +1493,9 @@ namespace BrnGui
     "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 1032);   // cpp:1032
 
         // Take down the "entering game" wait overlay.
-        GuiOverlayWaitFinishRequestWire lRequest("CNOnlEntGame");
-
-        mpStateInterface->OutputGuiEvent(lRequest);   // X360 record size 24
+        GuiOverlayWaitFinishRequest lOverlayFinishRequest;
+        lOverlayFinishRequest.Construct("CNOnlEntGame");
+        mpStateInterface->OutputGuiEvent(lOverlayFinishRequest);
 
         // ...and put the screen back to where it started.
         ShowInitialScreen();
@@ -2039,31 +1999,29 @@ namespace BrnGui
         // Every cell gets its own component named "CellComponent_<column>" parented on the
         // row's "FoundGames_<row>". Icons and text fields are drawn from the two flat member
         // arrays in column order, so the counters run across rows rather than restarting.
+        char lacThisRowName[KU_COMPONENT_NAME_BUFFER_LEN];         // DWARF cpp:195
+        char lacThisComponentName[KU_COMPONENT_NAME_BUFFER_LEN];   // :196
         s8 liTextFieldCount = 0;
         s8 liIconCount      = 0;
 
         for (s8 liRow = 0; liRow < miTableNumRows; ++liRow)
         {
-            char lacRowName[KU_COMPONENT_NAME_BUFFER_LEN];
-            CgsCore::SPrintf(lacRowName, KU_COMPONENT_NAME_BUFFER_LEN, "%s_%d",
+            CgsCore::SPrintf(lacThisRowName, KU_COMPONENT_NAME_BUFFER_LEN, "%s_%d",
                              macTableName, liRow);
 
             for (s8 liColumn = 0; liColumn < miTableNumColumns; ++liColumn)
             {
-                char lacCellName[KU_COMPONENT_NAME_BUFFER_LEN];
-                CgsCore::SPrintf(lacCellName, KU_COMPONENT_NAME_BUFFER_LEN, "%s_%d",
+                CgsCore::SPrintf(lacThisComponentName, KU_COMPONENT_NAME_BUFFER_LEN, "%s_%d",
                                  "CellComponent", liColumn);
-
-                CgsGui::GuiComponent* lpCellComponent = 0;
 
                 if (maTableRowComponentTypes[liColumn] == TableCell::E_TABLECELLCOMPONENTTYPES_ICON)
                 {
                     CGS_ASSERT_AT(liIconCount < Table::KI_MAX_ROWS_PER_TABLE,
                                "liIconCount < Table::KI_MAX_ROWS_PER_TABLE", CGS_ARTIST_FILE, 215);   // X360 cpp:215
 
-                    maIcons[liIconCount].Construct(lacCellName, mpStateInterface,
-                                                   maIconStates, lacRowName);
-                    lpCellComponent = &maIcons[liIconCount];
+                    maIcons[liIconCount].Construct(lacThisComponentName, mpStateInterface,
+                                                   maIconStates, lacThisRowName);
+                    maapTableCellComponentPtrs[liRow][liColumn] = &maIcons[liIconCount];
                     ++liIconCount;
                 }
                 else if (maTableRowComponentTypes[liColumn] ==
@@ -2074,19 +2032,11 @@ namespace BrnGui
                     CGS_ASSERT_AT(liTextFieldCount < KI_NUM_ONLINE_INSTANT_RESULTS_TEXT_FIELDS,
                                "liTextFieldCount < KI_NUM_ONLINE_INSTANT_RESULTS_TEXT_FIELDS", CGS_ARTIST_FILE, 222); // X360 cpp:222
 
-                    maTextFields[liTextFieldCount].Construct(lacCellName, mpStateInterface,
-                                                             lacRowName);
-                    lpCellComponent = &maTextFields[liTextFieldCount];
+                    maTextFields[liTextFieldCount].Construct(lacThisComponentName, mpStateInterface,
+                                                             lacThisRowName);
+                    maapTableCellComponentPtrs[liRow][liColumn] = &maTextFields[liTextFieldCount];
                     ++liTextFieldCount;
                 }
-                else
-                {
-                    // A NOTYPE column would build nothing AND store nothing (the X360 skips
-                    // the pointer store entirely). No such column exists in the table above.
-                    continue;
-                }
-
-                maapTableCellComponentPtrs[liRow][liColumn] = lpCellComponent;
             }
         }
 
@@ -2095,22 +2045,20 @@ namespace BrnGui
         // blanked, and the two badge icon columns parked on maIconStates "Empty".
         mTableData.Construct();
 
-        for (s8 liRowData = 0; liRowData < miTableNumRows; ++liRowData)
+        for (s8 liIndex = 0; liIndex < miTableNumRows; ++liIndex)   // DWARF cpp:228
         {
-            char lacBlankText[KU_EMPTY_TEXT_BUFFER_LEN];
-            CgsCore::SPrintf(lacBlankText, KU_EMPTY_TEXT_BUFFER_LEN, "");
+            char lacText[KU_EMPTY_TEXT_BUFFER_LEN];   // DWARF cpp:231
+            CgsCore::SPrintf(lacText, KU_EMPTY_TEXT_BUFFER_LEN, "");
 
-            TableRowDataSet* lpRowData = &maTableRowDataSets[liRowData];
+            maTableRowDataSets[liIndex].SetInteger(0, 0);
+            maTableRowDataSets[liIndex].SetText(1, lacText);
+            maTableRowDataSets[liIndex].SetText(2, lacText);
+            maTableRowDataSets[liIndex].SetText(3, lacText);
+            maTableRowDataSets[liIndex].SetText(4, lacText);
+            maTableRowDataSets[liIndex].SetInteger(5, KI_ICON_STATE_EMPTY);
+            maTableRowDataSets[liIndex].SetInteger(6, KI_ICON_STATE_EMPTY);
 
-            lpRowData->SetInteger(0, 0);
-            lpRowData->SetText(1, lacBlankText);
-            lpRowData->SetText(2, lacBlankText);
-            lpRowData->SetText(3, lacBlankText);
-            lpRowData->SetText(4, lacBlankText);
-            lpRowData->SetInteger(5, KI_ICON_STATE_EMPTY);
-            lpRowData->SetInteger(6, KI_ICON_STATE_EMPTY);
-
-            mTableData.AddRowData(lpRowData);
+            mTableData.AddRowData(&maTableRowDataSets[liIndex]);
         }
 
         // The cell components and the row data are both in place, so the table itself can
@@ -2122,12 +2070,11 @@ namespace BrnGui
         // ---- the search state the screen re-enters with ---------------------------------
         // ShowInitialScreen / HandleControllerInputSelectParams overwrite all four before
         // they post a search; OnEnter only has to leave them in a defined state.
-        mLastSearchParams.meGameMode       = 0;
-        mLastSearchParams.meSearchOpponentTypes = 0;
-        mLastSearchParams.mbRanked         = true;
-        mLastSearchParams.mbFreeburn       = true;
-
         mbHasRecievedSearchResults = false;
+        mLastSearchParams.mbRanked   = true;
+        mLastSearchParams.mbFreeburn = true;
+        mLastSearchParams.meGameMode = 0;
+        mLastSearchParams.meSearchOpponentTypes = 0;
 
         // ---- the two entry-time records, both on channel 40 ------------------------------
         // Take the front-end map (CrashNav) down while the custom-match page owns the screen.
@@ -2224,17 +2171,6 @@ namespace BrnGui
 
 // (fold: an identical definition of "CNOnlEntGame" was dropped here -- this TU defines it once, above)
 
-        // Id 44: the server-interface error the disconnect popup shows (`lwz 0(r21)`).
-        // Same shape as BrnOnlineGameRoomPlayerInfo_wH_00.cpp's.
-        struct NetworkDisconnectedPayload : public CgsModule::Event
-        {
-            s32 meError;   // +0x00
-        };
-
-
-// (fold: an identical definition of GuiOverlayWaitFinishRequestWire was dropped here -- this TU defines it once, above)
-
-        typedef char KAC_ASSERT_WAIT_FINISH_WIRE_SIZE[sizeof(CgsGui::GuiEventOut<GuiOverlayWaitFinishRequestWire>) == 24 ? 1 : -1];
         // The 604-byte AddOutputGuiEvent record IS the member (headerless on both sides).
         typedef char KAC_ASSERT_RESULTS_RECORD_SIZE[sizeof(GuiEventNetworkCustomMatchResults) == 604 ? 1 : -1];
     }
@@ -2266,13 +2202,10 @@ namespace BrnGui
     // ================================================================================
     void OnlineCustomMatch::Update()
     {
-
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -2284,29 +2217,18 @@ namespace BrnGui
             case KI_EVENT_OBSERVED_NO_ARM_21:
                 break;
 
-            case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 316);   // cpp:344
-                // 0x824ACDB0..0x824ACDD8: a null event still writes the slot (0).
-                if (lpEvent != 0)
-                {
-                    mpGuiCache->meLastDisconnectedError =
-                        reinterpret_cast<const NetworkDisconnectedPayload*>(lpEvent)->meError;
-                }
-                else
-                {
-                    mpGuiCache->meLastDisconnectedError = 0;
-                }
-                SendStateEvent("DISCONNECT");
+            case KI_EVENT_GUI_CACHE:
+                HandleGuiCacheEvent(lpEvent);
                 break;
 
             case KI_EVENT_ENTER_GAME:
             {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 344);   // cpp:316
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 316);
 
                 // Take down the "entering game" wait overlay, then advance the flow.
-                GuiOverlayWaitFinishRequestWire lRequest("CNOnlEntGame");
-                mpStateInterface->OutputGuiEvent(lRequest);   // X360 record size 24
-
+                GuiOverlayWaitFinishRequest lOverlayFinishRequest;   // DWARF cpp:313
+                lOverlayFinishRequest.Construct("CNOnlEntGame");
+                mpStateInterface->OutputGuiEvent(lOverlayFinishRequest);
                 SendStateEvent("ADVANCE");
                 break;
             }
@@ -2315,14 +2237,19 @@ namespace BrnGui
                 HandleInGameFailedEvent(lpEvent);
                 break;
 
-            case KI_EVENT_GUI_CACHE:
-                HandleGuiCacheEvent(lpEvent);
-                break;
-
             case KI_EVENT_CUSTOM_MATCH_RESULTS:
-                // 0x824ACD7C `stbx 1` then the 604-byte memcpy of the headerless record.
+            {
+                const GuiEventNetworkCustomMatchResults* lpSearchResults =
+                    reinterpret_cast<const GuiEventNetworkCustomMatchResults*>(lpEvent);   // DWARF cpp:331
                 mbHasRecievedSearchResults = true;
-                std::memcpy(&mSearchResults, lpEvent, sizeof(GuiEventNetworkCustomMatchResults));
+                mSearchResults = *lpSearchResults;
+                break;
+            }
+
+            case KI_EVENT_NETWORK_DISCONNECTED:
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 344);
+                mpGuiCache->SetDoDisconnectPopup(lpEvent);
+                SendStateEvent("DISCONNECT");
                 break;
 
             default:
@@ -2331,6 +2258,8 @@ namespace BrnGui
                 CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 353 << "\n", CGS_ARTIST_FILE, 353);
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mpInGuiEventQueue->Clear();

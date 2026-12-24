@@ -109,6 +109,25 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerWire) == 112), "audio trigger record is 112 bytes");
     }
 
+    // ---- SetLoading ----------------------------------------------------------------
+    // Show or hide the loading icon when the flag changes.
+    void OnlineScoreboards::SetLoading(bool lbOn)
+    {
+        if (mbCurrentlyLoading != lbOn)
+        {
+            mbCurrentlyLoading = lbOn;
+
+            if (lbOn)
+            {
+                mLoadingIcon.SetState("loading");
+            }
+            else
+            {
+                mLoadingIcon.SetState("invisible");
+            }
+        }
+    }
+
     // ---- ShowTableEmpty @ 0x82486A08 -----------------------------------------------
     // Raise or drop the "no scores to show" overlay. The state is latched so the
     // transition is only pushed when it actually changes (the X360 returns straight out of
@@ -895,12 +914,7 @@ namespace BrnGui
                 mpStateInterface->OutputGuiEvent(lScoreboardRequestEvent);        // X360 record size 16
 
                 mTable.SetupScoreboard(0);
-                // SetLoading(true) inlined, DWARF cpp:1362
-                if (mbCurrentlyLoading != true)
-                {
-                    mbCurrentlyLoading = true;
-                    mLoadingIcon.SetState("loading");
-                }
+                SetLoading(true);
                 ShowTableEmpty(false);
             }
             // X360 falls straight through into the WF_CATEGORIES arm, which is the shared
@@ -917,12 +931,7 @@ namespace BrnGui
                 mpStateInterface->OutputGuiEvent(lIndexRequest);
 
                 mTable.SetupScoreboard(0);
-                // SetLoading(true) inlined, DWARF cpp:1362
-                if (mbCurrentlyLoading != true)
-                {
-                    mbCurrentlyLoading = true;
-                    mLoadingIcon.SetState("loading");
-                }
+                SetLoading(true);
                 ShowTableEmpty(false);
             }
             // fall through
@@ -937,12 +946,7 @@ namespace BrnGui
                 mpStateInterface->OutputGuiEvent(lVariationRequest);
 
                 mTable.SetupScoreboard(0);
-                // SetLoading(true) inlined, DWARF cpp:1362
-                if (mbCurrentlyLoading != true)
-                {
-                    mbCurrentlyLoading = true;
-                    mLoadingIcon.SetState("loading");
-                }
+                SetLoading(true);
                 ShowTableEmpty(false);
             }
             // fall through
@@ -1008,35 +1012,13 @@ namespace BrnGui
     // ================================================================================
     void OnlineScoreboards::UpdatePermanent()
     {
-
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
-                case KI_EVENT_TIME_INFO:
-                    // The table is asked for a short beat after the variation list arrives, so
-                    // a player scrolling the filters does not fire a request per row.
-                    if (mfCurrentTableWaitTime > 0.0f)
-                    {
-                        mfCurrentTableWaitTime -=
-                            reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent)
-                                ->GetTimeStep();
-
-                        // PPC NaN polarity: the X360 skips the store on `bgt` alone, so an
-                        // unordered compare falls INTO it. `<= 0.0f` is false for a NaN and
-                        // would invert that path, hence the negated ordered predicate.
-                        if (!(mfCurrentTableWaitTime > 0.0f))
-                        {
-                            meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_GET_TABLE;
-                        }
-                    }
-                    break;
-
                 case KI_EVENT_NETWORK_DISCONNECTED:
                     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 614);
 
@@ -1049,9 +1031,9 @@ namespace BrnGui
                     {
                         // A session start was already in flight, so let the network layer run
                         // again on the way out and take the quiet exit.
-                        CgsGui::GuiEventNetworkSuspension lResumeNetwork;
-                        lResumeNetwork.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-                        mpStateInterface->OutputGuiEvent(lResumeNetwork);   // X360 record size 16
+                        CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                        lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                        mpStateInterface->OutputGuiEvent(lSuspensionEvent);   // X360 record size 16
 
                         mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                         SendStateEvent("GO_BACK_EASY");
@@ -1059,6 +1041,22 @@ namespace BrnGui
                     else
                     {
                         SendStateEvent("GO_BACK");
+                    }
+                    break;
+
+                case KI_EVENT_TIME_INFO:
+                    // The table is asked for a short beat after the variation list arrives, so
+                    // a player scrolling the filters does not fire a request per row.
+                    if (mfCurrentTableWaitTime > 0.0f)
+                    {
+                        const CgsGui::GuiEventTimeInfo* lpTimeEvent =
+                            reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);   // DWARF cpp:631
+                        mfCurrentTableWaitTime -= lpTimeEvent->GetTimeStep();
+
+                        if (mfCurrentTableWaitTime <= 0.0f)
+                        {
+                            meLeaderboardRequestState = E_LEADERBOARD_REQUEST_STATE_GET_TABLE;
+                        }
                     }
                     break;
 
@@ -1079,13 +1077,7 @@ namespace BrnGui
                     // request is armed on a timer and the table goes back to its loading look.
                     mfCurrentTableWaitTime = KF_DELAY_TO_REQUEST_TABLE;
                     mTable.SetupScoreboard(0);
-                    // SetLoading(true) inlined, DWARF cpp:1362
-                    if (mbCurrentlyLoading != true)
-                    {
-                        mbCurrentlyLoading = true;
-                        mLoadingIcon.SetState("loading");
-                    }
-                    // The X360 inlines ShowTableEmpty's body here; the method is its home.
+                    SetLoading(true);
                     ShowTableEmpty(false);
                     break;
 
@@ -1149,6 +1141,8 @@ namespace BrnGui
                 default:
                     break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // Whatever the replies changed, the ladder gets its turn at the end of the pass.
@@ -1650,11 +1644,7 @@ namespace BrnGui
                             // A new road: wait a moment before asking for its table.
                             mfCurrentTableWaitTime = KF_DELAY_TO_REQUEST_TABLE;
                             mTable.SetupScoreboard(0);
-                            if (mbCurrentlyLoading != true)
-                            {
-                                mbCurrentlyLoading = true;
-                                mLoadingIcon.SetState("loading");
-                            }
+                            SetLoading(true);
                             ShowTableEmpty(false);
                             miCurrentVariation =
                                 mFilterToggleGroup.GetSelectable(mFilterToggleGroup.GetHighlightedIndex())->mItemText.GetHighlightedIndex();
@@ -1693,11 +1683,7 @@ namespace BrnGui
                             // A new road: wait a moment before asking for its table.
                             mfCurrentTableWaitTime = KF_DELAY_TO_REQUEST_TABLE;
                             mTable.SetupScoreboard(0);
-                            if (mbCurrentlyLoading != true)
-                            {
-                                mbCurrentlyLoading = true;
-                                mLoadingIcon.SetState("loading");
-                            }
+                            SetLoading(true);
                             ShowTableEmpty(false);
                             miCurrentVariation =
                                 mFilterToggleGroup.GetSelectable(mFilterToggleGroup.GetHighlightedIndex())->mItemText.GetHighlightedIndex();

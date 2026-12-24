@@ -46,6 +46,13 @@ namespace BrnGui
         }
 
     private:
+        // One help-bar button: its text id and its pad button.
+        struct HelpBarItem
+        {
+            const char*                     mpcText;
+            ButtonIconComponent::EPadButton meButton;
+        };
+
         static const s32 KI_MAX_CREATE_GAME_OPTIONS = 7;
         static const s32 KI_NUM_MAIN_MENU_OPTIONS   = 2;
         static const s32 KI_MAX_HELP_BAR_ITEMS      = 2;
@@ -81,6 +88,7 @@ namespace BrnGui
         static const char                   KAC_SUMMARY_TITLE_STRING_ID[34];
         static const char                   KAC_SAVE_OPTIONS_TITLE_STRING_ID[32];
         static const char* KPC_MAIN_MENU_OPTION_STRING_IDS[KI_NUM_MAIN_MENU_OPTIONS];
+        static const HelpBarItem            KA_HELPBAR_ITEMS[3];                   // @ 0x8205F25C
         static const char                   KPC_EMPTY_SLOT_STRING_IDS[30];         // "ONLINE_GAME_OPTION_EMPTY_SLOT"
         static const char                   KPC_SLOT_STRING_FORMAT_ID[24];         // "ONLINE_GAME_OPTION_SLOT"
         static const char                   KPC_SLOT_STRING_ID[28];                // "$ONLINE_GAME_OPTION_SLOT_%d"

@@ -429,12 +429,10 @@ void OnlinePlay::ShowMainMenuScreen()
 // ------------------------------------------------ Update
 void OnlinePlay::Update()
 {
-
-
     const CgsModule::Event* lpEvent;
     s32 liEventSize;
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize); lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
         switch (liEventId)
         {
@@ -449,39 +447,28 @@ void OnlinePlay::Update()
             case 44:
                 break;
 
+            case KI_EVENT_PLAYER_STATS:
+                HandlePlayerStatsEvent(lpEvent);
+                break;
+
             case KI_EVENT_GUI_CACHE:
                 HandleGuiCacheEvent(reinterpret_cast<const GuiEventCache*>(lpEvent));
                 break;
 
             case KI_EVENT_OVERLAY_COMPLETE:
-            {
-                // The "start online?" question was answered: OK selects the highlighted option.
-                const EMainMenuOptions leOption =
-                    static_cast<EMainMenuOptions>(mMainMenuComponent.GetHighlightedIndex());
-                CGS_ASSERT_AT(lpEvent != NULL, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 770);
-
-                const GuiOverlayCompletePayload* lpComplete =
-                    static_cast<const GuiOverlayCompletePayload*>(lpEvent);
-                if (lpComplete->mOverlayId == CgsIDCompress("CNOnlStrtQn") &&
-                    lpComplete->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
-                {
-                    SelectOnlineMenuOption(leOption);
-                }
-                break;
-            }
-
-            case KI_EVENT_PLAYER_STATS:
-                HandlePlayerStatsEvent(lpEvent);
+                HandleOverlayCompleteEvent(lpEvent);
                 break;
 
             case 493:
-                CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 794);
+                HandleCollisionWorldEvent(lpEvent);
                 break;
 
             default:
                 CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 235 << "\n", CGS_ARTIST_FILE, 235);
                 break;
         }
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
     mpInGuiEventQueue->Clear();
 
@@ -492,12 +479,18 @@ void OnlinePlay::Update()
     // Waiting on the sign-in guide ShowFriendsMenu opened.
     if (meSubState == E_SUBSTATE_WAIT_SIGN_IN_FINISH)
     {
-        DWORD luNotificationId    = 0;
-        ULONG_PTR luNotificationParam = 0;
+        DWORD luNotificationId;
+        ULONG_PTR luNotificationParam;
         if (XNotifyGetNext(mpNotifyListenerHandle, 0, &luNotificationId, &luNotificationParam))
         {
-            if (luNotificationId == XN_SYS_UI)
+            switch (luNotificationId)
             {
+            case XN_LIVE_INVITE_ACCEPTED:
+                CGS_FAIL_STREAM_AT("Invite notification processed by Online main menu screen. This could break cross game invites\n",
+    CGS_ARTIST_FILE, 279);
+                break;
+
+            case XN_SYS_UI:
                 if (luNotificationParam == 0)
                 {
                     CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 266);
@@ -508,14 +501,31 @@ void OnlinePlay::Update()
                     }
                     meSubState = E_SUBSTATE_MAIN;
                 }
-            }
-            else if (luNotificationId == XN_LIVE_INVITE_ACCEPTED)
-            {
-                CGS_FAIL_STREAM_AT("Invite notification processed by Online main menu screen. This could break cross game invites\n",
-    CGS_ARTIST_FILE, 279);
+                break;
             }
         }
     }
+}
+
+void OnlinePlay::HandleOverlayCompleteEvent(const CgsModule::Event* lpOverlayCompleteEvent)
+{
+    const EMainMenuOptions leMainMenuOption =
+        static_cast<EMainMenuOptions>(mMainMenuComponent.GetHighlightedIndex());
+
+    CGS_ASSERT_AT(lpOverlayCompleteEvent != NULL, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 770);
+
+    const GuiOverlayCompletePayload* lpComplete =
+        static_cast<const GuiOverlayCompletePayload*>(lpOverlayCompleteEvent);
+    if (lpComplete->mOverlayId == CgsIDCompress("CNOnlStrtQn") &&
+        lpComplete->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
+    {
+        SelectOnlineMenuOption(leMainMenuOption);
+    }
+}
+
+void OnlinePlay::HandleCollisionWorldEvent(const CgsModule::Event* lpEvent)
+{
+    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 794);
 }
 
 // ------------------------------------------------ CheckForCompletedLoads

@@ -269,8 +269,8 @@ namespace BrnGame
                     lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasDisconnected = lCarScoreData.GetDisconnected();
                     lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbWasEliminated = (lCarScoreData.GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID);
                     lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miEliminations = lCarScoreData.GetNumEliminations();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].muValue28 = lCarScoreData.GetOnlinePostEventValueC0();
-                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].muValue30 = lCarScoreData.GetCumulativeCheckpoints();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miLandmarksVisited = lCarScoreData.GetOnlinePostEventValueC0();
+                    lOnlinePostEvent.maRecords[liOnlinePlayerIndex].miCumulativeLandmarksVisited = lCarScoreData.GetCumulativeCheckpoints();
 
                     if (lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mfFinishingTime > 0.0f ||
                         lOnlinePostEvent.maRecords[liOnlinePlayerIndex].mbHasTimedOut ||

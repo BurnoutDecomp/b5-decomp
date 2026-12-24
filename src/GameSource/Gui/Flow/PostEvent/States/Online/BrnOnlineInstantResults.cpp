@@ -82,9 +82,9 @@ namespace BrnGui
     {
         // Exact ARTIST XEX tables: evidence/original_data_receipt.json.
         const u32 KAU_TEAM_COLOURS[9] = { 0x00000000u, 0x00FF1000u, 0x000094FFu, 0x00FFFC00u, 0x00FD75FFu, 0x0060E924u, 0x00F47F18u, 0x00973AE1u, 0x001BF9E2u };
-        const char* const KAPC_TEAM_NAMES[9] =
+        const char* KAPC_TEAM_NAMES[9] =   // 0x82F265B4 (.data)
         { "", "$TEAM_RED", "$TEAM_BLUE", "$TEAM_YELLOW", "$TEAM_PINK", "$TEAM_GREEN", "$TEAM_ORANGE", "$TEAM_PURPLE", "$TEAM_CYAN" };
-        const f32 KF_TABLE_DATA_MIN_DURATION = 0.5f;         // 82001DA0
+        const f32 KF_TABLE_HAD_DATA_MIN_DURATION = 0.5f;         // 82001DA0
 
         bool IsStuntRunResultsMode(s32 liMode)
         {
@@ -308,76 +308,88 @@ namespace BrnGui
     // ARTIST82494418. Build every owned component before accepting a cache/load completion.
     void OnlineInstantResultsState::OnEnter()
     {
+        s32  liIndex;                    // DWARF cpp:329
+        char lacThisRowName[64];         // :349
+        char lacThisComponentName[64];   // :350
+        s8   liTextFieldCount;           // :351
+        s8   liIconCount;                // :352
+        u32  luIndex;                    // :386
+
         mOnlinePostEvent.Clear();
         meCurrentState = E_ONLINE_INSTANT_RESULTS_LOADING_SCREEN;
         mpGuiCache = 0;
-        for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
-            mOnlineFinishingOrder.maeActiveRaceCarIndexForFinishPosition[liPlayer] =
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+            mOnlineFinishingOrder.maeActiveRaceCarIndexForFinishPosition[liIndex] =
                 E_ACTIVE_RACE_CAR_INDEX_INVALID;
         mpStateInterface->RegisterForEvents(maiEventToObserve, 12);
 
-        s8 liTextFieldCount = 0;
-        s8 liIconCount = 0;
+        liTextFieldCount = 0;
+        liIconCount = 0;
         muNumTextFilesToLoad = 0;
-        for (s32 liRow = 0; liRow < 8; ++liRow)
+
+        for (u32 liRow = 0; liRow < 8; ++liRow)   // DWARF :353, unsigned (0x82494600 cmplwi)
         {
-            char lacRowName[64];
-            CgsCore::SPrintf(lacRowName, 64, "%s_%d", "NameRow", liRow);
-            lacRowName[63] = 0;
-            for (s32 liColumn = 0; liColumn < 6; ++liColumn)
+            CgsCore::SPrintf(lacThisRowName, 64, "%s_%d", "NameRow", liRow);
+            lacThisRowName[63] = 0;
+
+            for (u32 liColumn = 0; liColumn < 6; ++liColumn)   // :357
             {
-                char lacComponentName[64];
-                CgsCore::SPrintf(lacComponentName, 64, "%s_%d", "CellComponent", liColumn);
-                lacComponentName[63] = 0;
+                CgsCore::SPrintf(lacThisComponentName, 64, "%s_%d", "CellComponent", liColumn);
+                lacThisComponentName[63] = 0;
+
                 if (maTableRowComponentTypes[liColumn] == TableCell::E_TABLECELLCOMPONENTTYPES_ICON)
                 {
                     CGS_ASSERT_AT(liIconCount < Table::KI_MAX_ROWS_PER_TABLE,
                                "liIconCount < Table::KI_MAX_ROWS_PER_TABLE", CGS_ARTIST_FILE, 429);
-                    IconComponent* lpIcon = &maIcons[liIconCount++];
-                    lpIcon->Construct(lacComponentName, mpStateInterface, maIconStates, lacRowName);
-                    maapTableCellComponentPtrs[liRow][liColumn] = lpIcon;
+                    maIcons[liIconCount].Construct(lacThisComponentName, mpStateInterface, maIconStates, lacThisRowName);
+                    maapTableCellComponentPtrs[liRow][liColumn] = &maIcons[liIconCount];
+                    ++liIconCount;
                 }
                 else if (maTableRowComponentTypes[liColumn] == TableCell::E_TABLECELLCOMPONENTTYPES_TEXTFIELD)
                 {
                     CGS_ASSERT_AT(liTextFieldCount < 40,
                                "liTextFieldCount < KI_NUM_ONLINE_INSTANT_RESULTS_TEXT_FIELDS", CGS_ARTIST_FILE, 436);
-                    TextField* lpText = &maTextFields[liTextFieldCount++];
-                    lpText->Construct(lacComponentName, mpStateInterface, lacRowName);
-                    maapTableCellComponentPtrs[liRow][liColumn] = lpText;
+                    maTextFields[liTextFieldCount].Construct(lacThisComponentName, mpStateInterface, lacThisRowName);
+                    maapTableCellComponentPtrs[liRow][liColumn] = &maTextFields[liTextFieldCount];
+                    ++liTextFieldCount;
                 }
             }
         }
+
         muNumTextFilesToLoad = liTextFieldCount;
+
         mTableData.Construct();
-        for (s32 liRow = 0; liRow < 8; ++liRow)
+        for (luIndex = 0; luIndex < 8; ++luIndex)
         {
-            char lacRow[8];
-            CgsCore::SPrintf(lacRow, 8, "Row_%d", liRow);
-            lacRow[7] = 0;
-            maTableRowDataSets[liRow].Clear();
-            maTableRowDataSets[liRow].SetText(0, lacRow);
-            for (s32 liColumn = 0; liColumn < 6; ++liColumn)
-                maTableRowDataSets[liRow].SetInteger(liColumn, liColumn);
-            mTableData.AddRowData(&maTableRowDataSets[liRow]);
+            char lacText[8];   // DWARF :389
+            CgsCore::SPrintf(lacText, 8, "Row_%d", luIndex);
+            lacText[7] = 0;
+
+            maTableRowDataSets[luIndex].Clear();
+            maTableRowDataSets[luIndex].SetText(0, lacText);
+            maTableRowDataSets[luIndex].SetInteger(0, 0);
+            maTableRowDataSets[luIndex].SetInteger(1, 1);
+            maTableRowDataSets[luIndex].SetInteger(2, 2);
+            maTableRowDataSets[luIndex].SetInteger(3, 3);
+            maTableRowDataSets[luIndex].SetInteger(4, 4);
+            maTableRowDataSets[luIndex].SetInteger(5, 5);
+            mTableData.AddRowData(&maTableRowDataSets[luIndex]);
         }
+
         mTable.Construct("NameRow", mpStateInterface, "Cell", maapTableCellComponentPtrs,
                          maTableRowComponentTypes, 8, 6, 0, 0xFFFFFFFFull);
-        if (mTable.mbWrapped)
-        {
-            mTable.mbWrapped = false;
-            mTable.SetDirty();
-        }
+        mTable.SetWrapped(false);
         mTable.SetEnableShowingAnim(true);
-        mfUpdateTimer = 0.0f;
         mfTableHadDataDuration = 0.0f;
+        mfUpdateTimer = 0.0f;
         miItemsLoaded = 0;
         mbLeaveNextUpdate = false;
         meCurrentGameMode = BrnGameState::GameStateModuleIO::E_MODE_NONE;
         mbPlayerCanLeave = false;
         mbAbortDueToDisconnects = false;
         mbCachedDisconnectEvent = false;
-        for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
-            mabDirty[liPlayer] = false;
+        for (liIndex = 0; liIndex < 8; ++liIndex)
+            mabDirty[liIndex] = false;
 
         GuiEventTickerClearMessages lClearTickerMessagesEvent;
         lClearTickerMessagesEvent.mbForceFadeOut = true;
@@ -397,8 +409,8 @@ namespace BrnGui
         mYourTeamScore.Construct("YourTeamScore_mc", mpStateInterface, 0);
         mRivalTeamScore.Construct("RivalTeamScore_mc", mpStateInterface, 0);
         mYourTeamIs.Construct("YourTeamIs_mc", mpStateInterface, 0);
-        PostEventTag290 lEntered;
-        mpStateInterface->OutputGuiEvent(lEntered);
+        PostEventTag290 lEnteredOnlinePostEvent;
+        mpStateInterface->OutputGuiEvent(lEnteredOnlinePostEvent);
         mbReceivedFinishedModeResults = false;
     }
 
@@ -730,15 +742,16 @@ namespace BrnGui
     // ARTIST824AB808. Process the registered original events, then loading/timer/leave work.
     void OnlineInstantResultsState::Update()
     {
-
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-        for (s32 liPlayer = 0; liPlayer < mOnlinePostEvent.miNumPlayersInEvent; ++liPlayer)
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        s32 liPositionIndex;
+
+        for (liPositionIndex = 0; liPositionIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liPositionIndex)
         {
-            CGS_ASSERT_AT(static_cast<s32>(mOnlinePostEvent.maRecords[liPlayer].miResultsTablePosition) >= 0,
+            CGS_ASSERT_AT(static_cast<s32>(mOnlinePostEvent.maRecords[liPositionIndex].miResultsTablePosition) >= 0,
                        "mOnlinePostEvent.maOnlinePlayers[liPositionIndex].miResultsTablePosition >= 0", CGS_ARTIST_FILE, 541);
-            CGS_ASSERT_AT(static_cast<s32>(mOnlinePostEvent.maRecords[liPlayer].miResultsTablePosition) < mOnlinePostEvent.miNumPlayersInEvent,
+            CGS_ASSERT_AT(static_cast<s32>(mOnlinePostEvent.maRecords[liPositionIndex].miResultsTablePosition) < mOnlinePostEvent.miNumPlayersInEvent,
                        "mOnlinePostEvent.maOnlinePlayers[liPositionIndex].miResultsTablePosition < mOnlinePostEvent.miNumPlayersInEvent", CGS_ARTIST_FILE, 542);
         }
         mTable.Update();
@@ -746,27 +759,33 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case 6:
+            case 318:
             {
-                // The queue delivers the header-free GuiEventControllerInputPressed record
-                // (DWARF h:522: HandleControllerInputPressed takes the event by pointer).
-                HandleControllerInputPressed(static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
+                const GuiEventOnlinePostEvent* lpOnlinePostEvent =
+                    reinterpret_cast<const GuiEventOnlinePostEvent*>(lpEvent);   // DWARF cpp:482
+                if (meCurrentState != E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE &&
+                    meCurrentState != E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS)
+                    PopulateNameAndTimeTableCells(lpOnlinePostEvent);
                 break;
             }
-            case 21: break;
+
             case 26:
+            {
+                const CgsGui::GuiEventTimeInfo* lpTimeInfo =
+                    reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);   // DWARF cpp:500
                 if (meCurrentState == E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE ||
                     meCurrentState == E_ONLINE_INSTANT_RESULTS_CURRENT_STANDINGSUPDATE ||
                     meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE)
-                    mfUpdateTimer += reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent)->GetTimeStep();
+                    mfUpdateTimer += lpTimeInfo->GetTimeStep();
                 break;
-            case 44:
-                HandleDisconnectedEvent(reinterpret_cast<const CgsGui::GuiEventNetworkDisconnected*>(lpEvent));
-                break;
+            }
+
             case 64:
+            {
+                const GuiEventCache* lpGuiEventCache = static_cast<const GuiEventCache*>(lpEvent);   // DWARF cpp:510
                 if (!mpGuiCache)
                 {
-                    mpGuiCache = static_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
+                    mpGuiCache = lpGuiEventCache->mpCachePointer;
                     meCurrentGameMode = static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
                         mpGuiCache->GetGameMode());
                     CGS_ASSERT_AT(meCurrentGameMode != BrnGameState::GameStateModuleIO::E_MODE_NONE,
@@ -784,78 +803,49 @@ namespace BrnGui
                     mTable.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache);
                 }
                 break;
+            }
+
+            case 321:
+                if (meCurrentState <= E_ONLINE_INSTANT_RESULTS_LOADING_COMPONENTS)
+                {
+                    mbReceivedFinishedModeResults = true;
+                }
+                else
+                {
+                    meCurrentState = E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE;
+                    FillOutTicker();
+                }
+                break;
+
             case 133:
             {
                 CGS_ASSERT_AT(lpEvent, "lpInviteFailedEvent", CGS_ARTIST_FILE, 634);
                 const s32 liFailure = *reinterpret_cast<const s32*>(lpEvent);
                 if (liFailure == 1)
                 {
-                    GuiOverlayRequest lOverlay;
-                    lOverlay.Construct("CNInvSmGame");
-                    mpStateInterface->OutputGuiEvent(lOverlay);
+                    GuiOverlayRequest lInviteFailedOverlayRequest;   // DWARF cpp:551
+                    lInviteFailedOverlayRequest.Construct("CNInvSmGame");
+                    mpStateInterface->OutputGuiEvent(lInviteFailedOverlayRequest);
                 }
                 break;
             }
-            case 189:
-            {
-                CGS_ASSERT_AT(lpEvent, "lpCompleteEvent", CGS_ARTIST_FILE, 695);
-                const GuiOverlayCompleteEvent* lpComplete = static_cast<const GuiOverlayCompleteEvent*>(lpEvent);
-                if ((lpComplete->mOverlayId == CgsIDCompress("GMModeDisc") ||
-                     lpComplete->mOverlayId == CgsIDCompress("GMModeNoPlys") ||
-                     lpComplete->mOverlayId == CgsIDCompress("CNLobbyDiscD") ||
-                     lpComplete->mOverlayId == CgsIDCompress("CNLobbyDisc")) &&
-                    lpComplete->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
-                    SendStateEvent("DISCONNECT");
-                break;
-            }
-            case 269:
-                if (reinterpret_cast<const GuiEventNetworkSplashEvent*>(lpEvent)->meSplashState ==
-                    GuiEventNetworkSplashEvent::E_SPLASH_STATE_STOP)
-                {
-                    GuiEventNetworkSplashEvent lSplash = { GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED };
-                    mpStateInterface->OutputGuiEvent(lSplash);
-                }
-                break;
-            case 274:
-            {
-                CGS_ASSERT_AT(lpEvent, "lpPostGameProcessingFinished", CGS_ARTIST_FILE, 750);
-                const GuiEventNetworkPostGameProcessingFinished* lpFinished =
-                    reinterpret_cast<const GuiEventNetworkPostGameProcessingFinished*>(lpEvent);
-                mbPlayerCanLeave = true;
-                mbAbortDueToDisconnects = !lpFinished->mbIsStillInGame;
-                mButtonAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_BUTTON_ANIMATION_STATES[2], false);
-                break;
-            }
-            case 318:
-                if (meCurrentState != E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE &&
-                    meCurrentState != E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS)
-                    PopulateNameAndTimeTableCells(reinterpret_cast<const GuiEventOnlinePostEvent*>(lpEvent));
-                break;
-            case 321:
-                if (meCurrentState > E_ONLINE_INSTANT_RESULTS_LOADING_COMPONENTS)
-                {
-                    meCurrentState = E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE;
-                    FillOutTicker();
-                }
-                else
-                    mbReceivedFinishedModeResults = true;
-                break;
+
             case 322:
             {
-                const GuiEventStopMode* lpStopped = static_cast<const GuiEventStopMode*>(lpEvent);
-                if (lpStopped->meStoppedGameModeType < 10 || lpStopped->meStoppedGameModeType == 15 || lpStopped->meStoppedGameModeType == 16)
+                const GuiEventStopMode* lpStopMode = static_cast<const GuiEventStopMode*>(lpEvent);
+                if (lpStopMode->meStoppedGameModeType < 10 || lpStopMode->meStoppedGameModeType == 15 || lpStopMode->meStoppedGameModeType == 16)
                 {
                     mbPlayerCanLeave = true;
                     mbAbortDueToDisconnects = true;
-                    mButtonAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_BUTTON_ANIMATION_STATES[2], false);
+                    mButtonAnimationComponent.Run(KAPC_BUTTON_ANIMATION_STATES[2]);
                     GuiRequestCarControlChangeEvent lChangeEvent;
                     lChangeEvent.mbPlayerShouldHaveControl = false;
                     mpStateInterface->OutputGuiEvent(lChangeEvent);
                 }
-                else if (lpStopped->mbAbortDueToDisconnects || lpStopped->mbIsLastRound)
+                else if (lpStopMode->mbAbortDueToDisconnects || lpStopMode->mbIsLastRound)
                 {
                     mbPlayerCanLeave = false;
-                    mbAbortDueToDisconnects = lpStopped->mbAbortDueToDisconnects;
+                    mbAbortDueToDisconnects = lpStopMode->mbAbortDueToDisconnects;
                     GuiRequestCarControlChangeEvent lChangeEvent;
                     lChangeEvent.mbPlayerShouldHaveControl = false;
                     mpStateInterface->OutputGuiEvent(lChangeEvent);
@@ -864,11 +854,64 @@ namespace BrnGui
                     SendStateEvent("TO_ON_PLAY");
                 break;
             }
+
+            case 189:
+            {
+                CGS_ASSERT_AT(lpEvent, "lpCompleteEvent", CGS_ARTIST_FILE, 695);
+                const GuiOverlayCompleteEvent* lpCompleteEvent = static_cast<const GuiOverlayCompleteEvent*>(lpEvent);
+                if ((lpCompleteEvent->mOverlayId == CgsIDCompress("GMModeDisc") ||
+                     lpCompleteEvent->mOverlayId == CgsIDCompress("GMModeNoPlys") ||
+                     lpCompleteEvent->mOverlayId == CgsIDCompress("CNLobbyDiscD") ||
+                     lpCompleteEvent->mOverlayId == CgsIDCompress("CNLobbyDisc")) &&
+                    lpCompleteEvent->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
+                    SendStateEvent("DISCONNECT");
+                break;
+            }
+
+            case 269:
+            {
+                const GuiEventNetworkSplashEvent* lpNetworkSplashEvent =
+                    reinterpret_cast<const GuiEventNetworkSplashEvent*>(lpEvent);   // DWARF cpp:633
+                if (lpNetworkSplashEvent->meSplashState == GuiEventNetworkSplashEvent::E_SPLASH_STATE_STOP)
+                {
+                    GuiEventNetworkSplashEvent lFinishedSplashEvent;   // DWARF cpp:638
+                    lFinishedSplashEvent.meSplashState = GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED;
+                    mpStateInterface->OutputGuiEvent(lFinishedSplashEvent);
+                }
+                break;
+            }
+
+            case 6:
+            {
+                // The queue delivers the header-free GuiEventControllerInputPressed record
+                // (DWARF h:522: HandleControllerInputPressed takes the event by pointer).
+                HandleControllerInputPressed(static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
+                break;
+            }
+
+            case 44:
+                HandleDisconnectedEvent(reinterpret_cast<const CgsGui::GuiEventNetworkDisconnected*>(lpEvent));
+                break;
+
+            case 21:
+                break;
+
+            case 274:
+            {
+                CGS_ASSERT_AT(lpEvent, "lpPostGameProcessingFinished", CGS_ARTIST_FILE, 750);
+                const GuiEventNetworkPostGameProcessingFinished* lpPostGameProcessingFinished =
+                    reinterpret_cast<const GuiEventNetworkPostGameProcessingFinished*>(lpEvent);
+                mbPlayerCanLeave = true;
+                mbAbortDueToDisconnects = !lpPostGameProcessingFinished->mbIsStillInGame;
+                mButtonAnimationComponent.Run(KAPC_BUTTON_ANIMATION_STATES[2]);
+                break;
+            }
+
             default:
                 CGS_FAIL_AT("Unexpected event in OnlineInstantResultsState::Update", CGS_ARTIST_FILE, 765);
                 break;
             }
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
         mpInGuiEventQueue->Clear();
         CheckForCompletedLoads();
@@ -881,7 +924,7 @@ namespace BrnGui
             {
                 if (mpGuiCache->miOnlineRoundIndex == mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1)
                     mfUpdateTimer = 16.0f; // ARTIST82004000, deliberately passes the 15-second leg below.
-                mButtonAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_BUTTON_ANIMATION_STATES[2], false);
+                mButtonAnimationComponent.Run(KAPC_BUTTON_ANIMATION_STATES[2]);
                 mbPlayerCanLeave = true;
             }
             else
@@ -915,12 +958,11 @@ namespace BrnGui
         }
         if (mpGuiCache)
         {
-            for (s32 liPlayer = 0; liPlayer < mpGuiCache->GetLobbyPlayerList()->miNumberOfPlayers; ++liPlayer)
+            const GuiEventNetworkLobbyPlayerList* lpPlayerList = mpGuiCache->GetLobbyPlayerList();   // DWARF cpp:744
+            for (s32 liPlayerIndex = 0; liPlayerIndex < lpPlayerList->miNumberOfPlayers; ++liPlayerIndex)   // :745
             {
-                // A typed copy from the existing pointer-free cache mirror; no console offsets.
-                BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData lLobbyPlayer;
-                lLobbyPlayer = mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[liPlayer];
-                if (lLobbyPlayer.meReadyStatus == BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_HOST)
+                if (lpPlayerList->maPlayerLobbyInfo[liPlayerIndex].meReadyStatus ==
+                    BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_HOST)
                 {
                     mbLeaveNextUpdate = true;
                     break;
@@ -961,7 +1003,7 @@ namespace BrnGui
         }
         if ((meCurrentState == E_ONLINE_INSTANT_RESULTS_UPDATING ||
              meCurrentState == E_ONLINE_INSTANT_RESULTS_SHOWING) &&
-            mfTableHadDataDuration > KF_TABLE_DATA_MIN_DURATION)
+            mfTableHadDataDuration > KF_TABLE_HAD_DATA_MIN_DURATION)
         {
             s32 liFinishedPlayers = 0;
             s32 liUnfinishedPlayers = 0;
@@ -1006,147 +1048,235 @@ namespace BrnGui
     }
 
     // ARTIST8248A808. r6=this-round, r7=hide repeated team, r8=team results.
-    void OnlineInstantResultsState::SetAptData(s32 liRow, const GuiEventOnlinePostEvent::Record* lpPlayer,
+    void OnlineInstantResultsState::SetAptData(s32 liTablePositionIndex, const GuiEventOnlinePostEvent::Record* lpPostEventOnlinePlayer,
                                                bool lbResultsForThisRoundOnly, bool lbHideRepeatedTeam,
                                                bool lbTeamResults)
     {
-        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1586);
-        CGS_ASSERT_AT(lpPlayer, "lpPostEventOnlinePlayer", CGS_ARTIST_FILE, 1588);
-        CGS_ASSERT_AT(lpPlayer->meActiveRaceCarIndex >= 0, "lpPostEventOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1589);
-        CGS_ASSERT_AT(lpPlayer->meActiveRaceCarIndex < 8, "lpPostEventOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1590);
-        const OnlinePlayerStatus* lpStatus = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex));
-        CGS_ASSERT_AT(lpStatus, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 1593);
-        CGS_ASSERT_AT(mTable.HasData(), "mTable.HasData() == true", CGS_ARTIST_FILE, 1595);
-        mTable.GetSelectable(liRow)->SetActive(true);
-        const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex));
-        if (IsStuntRunResultsMode(meCurrentGameMode))
-            mTable.SetColourValue(liRow, 0, KAU_TEAM_COLOURS[liTeam]);
-        mTable.SetText(liRow, 0, lpStatus->mPlayerName.GetPlayerName());
+        s32  liRivalryLevel;       // DWARF cpp:1189
+        char lacRivalryLevel[8];   // :1190
+        char lacPoints[8];         // :1191
+        char lacString[64];        // :1192
 
-        CgsLanguage::LanguageManager* lpLanguage = mpStateInterface->GetLanguageManager();
-        const char* lpcStat = KAPC_FINISH_STAT_STRINGID[liRow];
-        char lacValue[64];
-        if (lpPlayer->mbHasDisconnected)
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1586);
+        CGS_ASSERT_AT(lpPostEventOnlinePlayer, "lpPostEventOnlinePlayer", CGS_ARTIST_FILE, 1588);
+        CGS_ASSERT_AT(lpPostEventOnlinePlayer->meActiveRaceCarIndex >= 0, "lpPostEventOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1589);
+        CGS_ASSERT_AT(lpPostEventOnlinePlayer->meActiveRaceCarIndex < 8, "lpPostEventOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1590);
+        const OnlinePlayerStatus* lpInGamePlayerStatusData = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpPostEventOnlinePlayer->meActiveRaceCarIndex));
+        CGS_ASSERT_AT(lpInGamePlayerStatusData, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 1593);
+        CGS_ASSERT_AT(mTable.HasData(), "mTable.HasData() == true", CGS_ARTIST_FILE, 1595);
+        mTable.GetSelectable(liTablePositionIndex)->SetActive(true);
+        const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpPostEventOnlinePlayer->meActiveRaceCarIndex));
+        if (IsStuntRunResultsMode(meCurrentGameMode))
+            mTable.SetColourValue(liTablePositionIndex, 0, KAU_TEAM_COLOURS[liTeam]);
+        mTable.SetText(liTablePositionIndex, 0, lpInGamePlayerStatusData->mPlayerName.GetPlayerName());
+
+        if (lpPostEventOnlinePlayer->mbHasDisconnected)
         {
-            lpLanguage->AddString(lpcStat + 1, lpLanguage->FindString("EVENT_POSITION_DISCONNECTED"));
+            const CgsUnicode::CgsUtf8* lpcString =   // DWARF cpp:1212
+                mpStateInterface->GetLanguageManager()->FindString("EVENT_POSITION_DISCONNECTED");
+            mpStateInterface->GetLanguageManager()->AddString(KAPC_FINISH_STAT_STRINGID[liTablePositionIndex] + 1, lpcString);
         }
         else if (meCurrentGameMode == 13)
         {
-            if (lpPlayer->muValue2C == 0)
-                lpLanguage->AddString(lpcStat + 1, lpLanguage->FindString("ONLINE_RESULTS_HOME_RUN"));
+            if (lpPostEventOnlinePlayer->miLandmarksNotVisited == 0)
+            {
+                const CgsUnicode::CgsUtf8* lpcString =   // DWARF cpp:1223
+                    mpStateInterface->GetLanguageManager()->FindString("ONLINE_RESULTS_HOME_RUN");
+                mpStateInterface->GetLanguageManager()->AddString(KAPC_FINISH_STAT_STRINGID[liTablePositionIndex] + 1, lpcString);
+            }
             else
             {
-                const char* lpcSource = lpPlayer->muValue28 == 1 ? "ONLINE_RESULTS_NUM_LANDMARK" : "ONLINE_RESULTS_NUM_LANDMARKS";
-                CgsCore::SPrintf(lacValue, 64, "%d", static_cast<s32>(lpPlayer->muValue30));
-                lpLanguage->FormatAndAddText(lpcStat + 1, lpcSource,
-                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lacValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                const char* lpcLandmarkStringID;   // DWARF cpp:1219
+                if (lpPostEventOnlinePlayer->miLandmarksVisited == 1)
+                {
+                    lpcLandmarkStringID = "ONLINE_RESULTS_NUM_LANDMARK";
+                }
+                else
+                {
+                    lpcLandmarkStringID = "ONLINE_RESULTS_NUM_LANDMARKS";
+                }
+
+                CgsCore::SPrintf(lacString, 64, "%d", lpPostEventOnlinePlayer->miCumulativeLandmarksVisited);
+                mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                    KAPC_FINISH_STAT_STRINGID[liTablePositionIndex] + 1, lpcLandmarkStringID,
+                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1,
+                    lacString, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             }
         }
         else if (meCurrentGameMode == 11 &&
-                 mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex)) == 1)
+                 mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpPostEventOnlinePlayer->meActiveRaceCarIndex)) == 1)
         {
-            const char* lpcSource = lpPlayer->miEliminations == 1 ? "ONLINE_RESULTS_NUM_ELIMINATION" : "ONLINE_RESULTS_NUM_ELIMINATIONS";
-            CgsCore::SPrintf(lacValue, 64, "%d", static_cast<s32>(lpPlayer->miEliminations));
-            lpLanguage->FormatAndAddText(lpcStat + 1, lpcSource,
-                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lacValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-        }
-        else if (IsStuntRunResultsMode(meCurrentGameMode))
-        {
-            CgsCore::SPrintf(lacValue, 64, "%d", static_cast<s32>(
-                lbTeamResults ? mOnlinePostEvent.maHeader[liTeam] : lpPlayer->muValue14));
-            lpLanguage->FormatAndAddText(lpcStat + 1, "%1", CgsLanguage::LanguageManager::E_FORMAT_TEXT,
-                1, lacValue, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-        }
-        else if (lpPlayer->mbWasEliminated || lpPlayer->mbHasTimedOut)
-        {
-            CgsCore::SPrintf(lacValue, 64, "%f", static_cast<double>(lpPlayer->mfDistanceFromFinish));
-            lpLanguage->FormatAndAddText(lpcStat + 1,
-                lpPlayer->mbWasEliminated ? "ONLINE_RESULTS_ELIMINATED" : "ONLINE_RESULTS_DID_NOT_FINISH",
-                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1, lacValue, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
-        }
-        else
-        {
-            CgsCore::SPrintf(lacValue, 64, "%f", static_cast<double>(lpPlayer->mFinishingTime.GetFloatVal()));
-            lpLanguage->FormatAndAddText(lpcStat + 1, "%1", CgsLanguage::LanguageManager::E_FORMAT_TEXT,
-                1, lacValue, CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
-        }
-        const bool lbHideStat = lbHideRepeatedTeam ||
-            (meCurrentState == E_ONLINE_INSTANT_RESULTS_CURRENT_STANDINGSUPDATE && !lbTeamResults) ||
-            meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE ||
-            meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS;
-        mTable.SetText(liRow, 3, lbHideStat ? "" : lpcStat);
-
-        if (lbHideRepeatedTeam || meCurrentGameMode == 13)
-        {
-            mTable.SetIconState(liRow, 1, 2);
-            mTable.SetText(liRow, 2, " ");
-        }
-        else
-        {
-            char lacRevenge[8];
-            const s32 liRevenge = lpStatus->mLiveRevengeRelationship.GetCurrentScoreForLocalPlayer();
-            s32 liIcon;
-            if (liRevenge > 0)
+            const char* lpcEliminationStringID;   // DWARF cpp:1256
+            if (lpPostEventOnlinePlayer->miEliminations == 1)
             {
-                CgsCore::SPrintf(lacRevenge, 8, "%d", liRevenge);
-                liIcon = 0;
-            }
-            else if (liRevenge < 0)
-            {
-                CgsCore::SPrintf(lacRevenge, 8, "%d", -liRevenge);
-                liIcon = 1;
+                lpcEliminationStringID = "ONLINE_RESULTS_NUM_ELIMINATION";
             }
             else
             {
-                CgsCore::SPrintf(lacRevenge, 8, " ");
-                liIcon = 2;
+                lpcEliminationStringID = "ONLINE_RESULTS_NUM_ELIMINATIONS";
             }
-            mTable.SetIconState(liRow, 1, liIcon);
-            lacRevenge[7] = 0;
-            mTable.SetText(liRow, 2, lacRevenge);
+
+            CgsCore::SPrintf(lacString, 64, "%d", static_cast<s32>(lpPostEventOnlinePlayer->miEliminations));
+            mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                KAPC_FINISH_STAT_STRINGID[liTablePositionIndex] + 1, lpcEliminationStringID,
+                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1,
+                lacString, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
-        char lacPoints[8];
-        CgsCore::SPrintf(lacPoints, 8, "%d", static_cast<s32>(
-            lbResultsForThisRoundOnly ? lpPlayer->miPointsFromThisRound : lpPlayer->miTotalPoints));
+        else if (IsStuntRunResultsMode(meCurrentGameMode))
+        {
+            if (lbTeamResults)
+            {
+                CgsCore::SPrintf(lacString, 64, "%d", static_cast<s32>(mOnlinePostEvent.maHeader[liTeam]));
+            }
+            else
+            {
+                CgsCore::SPrintf(lacString, 64, "%d", static_cast<s32>(lpPostEventOnlinePlayer->muValue14));
+            }
+            mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                KAPC_FINISH_STAT_STRINGID[liTablePositionIndex] + 1, "%1",
+                CgsLanguage::LanguageManager::E_FORMAT_TEXT, 1,
+                lacString, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+        }
+        else if (lpPostEventOnlinePlayer->mbWasEliminated)
+        {
+            CgsCore::SPrintf(lacString, 64, "%f", static_cast<double>(lpPostEventOnlinePlayer->mfDistanceFromFinish));
+            mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                KAPC_FINISH_STAT_STRINGID[liTablePositionIndex] + 1, "ONLINE_RESULTS_ELIMINATED",
+                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1,
+                lacString, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
+        }
+        else if (lpPostEventOnlinePlayer->mbHasTimedOut)
+        {
+            CgsCore::SPrintf(lacString, 64, "%f", static_cast<double>(lpPostEventOnlinePlayer->mfDistanceFromFinish));
+            mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                KAPC_FINISH_STAT_STRINGID[liTablePositionIndex] + 1, "ONLINE_RESULTS_DID_NOT_FINISH",
+                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1,
+                lacString, CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
+        }
+        else
+        {
+            CgsCore::SPrintf(lacString, 64, "%f", static_cast<double>(lpPostEventOnlinePlayer->mFinishingTime.GetFloatVal()));
+            mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                KAPC_FINISH_STAT_STRINGID[liTablePositionIndex] + 1, "%1",
+                CgsLanguage::LanguageManager::E_FORMAT_TEXT, 1,
+                lacString, CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS);
+        }
+
+        if (lbHideRepeatedTeam ||
+            (meCurrentState == E_ONLINE_INSTANT_RESULTS_CURRENT_STANDINGSUPDATE && !lbTeamResults) ||
+            meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE ||
+            meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS)
+        {
+            mTable.SetText(liTablePositionIndex, 3, "");
+        }
+        else
+        {
+            mTable.SetText(liTablePositionIndex, 3, KAPC_FINISH_STAT_STRINGID[liTablePositionIndex]);
+        }
+
+        if (lbHideRepeatedTeam || meCurrentGameMode == 13)
+        {
+            mTable.SetIconState(liTablePositionIndex, 1, 2);
+            mTable.SetText(liTablePositionIndex, 2, " ");
+        }
+        else
+        {
+            liRivalryLevel = lpInGamePlayerStatusData->mLiveRevengeRelationship.GetCurrentScoreForLocalPlayer();
+            if (liRivalryLevel > 0)
+            {
+                CgsCore::SPrintf(lacRivalryLevel, 8, "%d", liRivalryLevel);
+                mTable.SetIconState(liTablePositionIndex, 1, 0);
+            }
+            else if (liRivalryLevel < 0)
+            {
+                CgsCore::SPrintf(lacRivalryLevel, 8, "%d", -liRivalryLevel);
+                mTable.SetIconState(liTablePositionIndex, 1, 1);
+            }
+            else
+            {
+                CgsCore::SPrintf(lacRivalryLevel, 8, " ");
+                mTable.SetIconState(liTablePositionIndex, 1, 2);
+            }
+
+            lacRivalryLevel[7] = 0;
+            mTable.SetText(liTablePositionIndex, 2, lacRivalryLevel);
+        }
+
+        if (lbResultsForThisRoundOnly)
+        {
+            CgsCore::SPrintf(lacPoints, 8, "%d", static_cast<s32>(lpPostEventOnlinePlayer->miPointsFromThisRound));
+        }
+        else
+        {
+            CgsCore::SPrintf(lacPoints, 8, "%d", static_cast<s32>(lpPostEventOnlinePlayer->miTotalPoints));
+        }
         lacPoints[7] = 0;
-        const bool lbHidePoints = lbHideRepeatedTeam ||
-            ((meCurrentGameMode == 12 || meCurrentGameMode == 17) && meCurrentState <= E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE);
-        mTable.SetText(liRow, 4, lbHidePoints ? "" : lacPoints);
-        const bool lbShowPosition = (lbHideRepeatedTeam && !IsStuntRunResultsMode(meCurrentGameMode)) ||
-            meCurrentState < E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE;
-        mTable.SetText(liRow, 5, lbShowPosition ? KAC_POSITION_NAMES[liRow + 1] : "");
+
+        if (lbHideRepeatedTeam ||
+            ((meCurrentGameMode == 12 || meCurrentGameMode == 17) && meCurrentState <= E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE))
+        {
+            mTable.SetText(liTablePositionIndex, 4, "");
+        }
+        else
+        {
+            mTable.SetText(liTablePositionIndex, 4, lacPoints);
+        }
+
+        if ((!lbHideRepeatedTeam || IsStuntRunResultsMode(meCurrentGameMode)) &&
+            meCurrentState >= E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE)
+        {
+            mTable.SetText(liTablePositionIndex, 5, "");
+        }
+        else
+        {
+            mTable.SetText(liTablePositionIndex, 5, KAC_POSITION_NAMES[liTablePositionIndex + 1]);
+        }
+
         if (!lbHideRepeatedTeam && lbTeamResults && meCurrentGameMode == 12 &&
             meCurrentState >= E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE)
         {
-            mTable.SetColourValue(liRow, 5, KAU_TEAM_COLOURS[liTeam]);
-            mTable.SetText(liRow, 5, KAPC_TEAM_NAMES[liTeam]);
+            mTable.SetColourValue(liTablePositionIndex, 5, KAU_TEAM_COLOURS[liTeam]);
+            mTable.SetText(liTablePositionIndex, 5, KAPC_TEAM_NAMES[liTeam]);
         }
-        if (mTable.GetSelectable(liRow)->IsHighlighted())
-            mTable.GetSelectable(liRow)->SetHighlighted(false);
+        if (mTable.GetSelectable(liTablePositionIndex)->IsHighlighted())
+            mTable.GetSelectable(liTablePositionIndex)->SetHighlighted(false);
     }
 
     // ARTIST8248AFF8: descending cumulative points; original team repetition/tie rules.
     void OnlineInstantResultsState::ReorderResultsTable()
     {
-        for (s32 liPlayer = 0; liPlayer < mOnlinePostEvent.miNumPlayersInEvent; ++liPlayer)
-            maiOnlinePlayersIndexFromTablePosition[liPlayer] = liPlayer;
-        for (s32 liRow = 0; liRow < mOnlinePostEvent.miNumPlayersInEvent; ++liRow)
-            for (s32 liOther = liRow + 1; liOther < mOnlinePostEvent.miNumPlayersInEvent; ++liOther)
-                if (static_cast<s32>(GetOnlinePlayerFromSortedTablePosition(liRow)->miTotalPoints) <
-                    static_cast<s32>(GetOnlinePlayerFromSortedTablePosition(liOther)->miTotalPoints))
+        GuiEventOnlinePostEvent::Record* lpFirstOnlinePlayer = 0;   // DWARF cpp:1389
+        const OnlinePlayerStatus* lpFirstPlayerStatusData = 0;      // :1390
+
+        for (s32 liDriverIndex = 0; liDriverIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liDriverIndex)   // :1396
+        {
+            maiOnlinePlayersIndexFromTablePosition[liDriverIndex] = liDriverIndex;
+        }
+
+        for (s32 liDriverIndex = 0; liDriverIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liDriverIndex)   // :1402
+        {
+            for (s32 liComparisonDriverIndex = liDriverIndex + 1;   // :1404
+                 liComparisonDriverIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liComparisonDriverIndex)
+            {
+                if (static_cast<s32>(GetOnlinePlayerFromSortedTablePosition(liDriverIndex)->miTotalPoints) <
+                    static_cast<s32>(GetOnlinePlayerFromSortedTablePosition(liComparisonDriverIndex)->miTotalPoints))
                 {
-                    const s32 liIndex = maiOnlinePlayersIndexFromTablePosition[liRow];
-                    maiOnlinePlayersIndexFromTablePosition[liRow] = maiOnlinePlayersIndexFromTablePosition[liOther];
-                    maiOnlinePlayersIndexFromTablePosition[liOther] = liIndex;
+                    const s32 liTempOnlinePlayersIndex = maiOnlinePlayersIndexFromTablePosition[liDriverIndex];   // :1409
+                    maiOnlinePlayersIndexFromTablePosition[liDriverIndex] =
+                        maiOnlinePlayersIndexFromTablePosition[liComparisonDriverIndex];
+                    maiOnlinePlayersIndexFromTablePosition[liComparisonDriverIndex] = liTempOnlinePlayersIndex;
                 }
+            }
+        }
+
         if (mpGuiCache)
         {
             mTable.SetupTable(&mTableData, true, true);
-            for (s32 liRow = 0; liRow < 8; ++liRow)
+            for (s32 liCell = 0; liCell < 8; ++liCell)   // :1419
             {
-                mTable.GetSelectable(liRow)->SetActive(false);
-                mTable.GetSelectable(liRow)->SetHighlighted(false);
-                mTable.SetIconState(liRow, 1, 2);
+                mTable.GetSelectable(liCell)->SetActive(false);
+                mTable.GetSelectable(liCell)->SetHighlighted(false);
+                mTable.SetIconState(liCell, 1, 2);
             }
             mTable.Update();
             if (mOnlinePostEvent.miNumPlayersInEvent > 0)
@@ -1155,38 +1285,42 @@ namespace BrnGui
                 {
                     mTitleTextfield.SetText("$ONLINE_RESULTS_FINAL_STANDINGS_TITLE");
                     if (!IsStuntRunResultsMode(meCurrentGameMode))
-                        mButtonAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_BUTTON_ANIMATION_STATES[0], false);
+                        mButtonAnimationComponent.Run(KAPC_BUTTON_ANIMATION_STATES[0]);
                     meCurrentState = E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE;
                     if (meCurrentGameMode != 13)
                     {
                         mRevengeColumnHeading.SetLocalisedText("REVENGE_RESULTS", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-                        for (s32 liRow = 0; liRow < mOnlinePostEvent.miNumPlayersInEvent; ++liRow)
+                        s32  liRivalryLevel;       // DWARF :1443
+                        char lacRivalryLevel[8];   // :1444
+                        for (s8 liTablePositionIndex = 0;   // :1445
+                             liTablePositionIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liTablePositionIndex)
                         {
-                            const GuiEventOnlinePostEvent::Record* lpPlayer = GetOnlinePlayerFromSortedTablePosition(liRow);
-                            CGS_ASSERT_AT(lpPlayer, "lpPostEventOnlinePlayer", CGS_ARTIST_FILE, 1921);
-                            const OnlinePlayerStatus* lpStatus = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex));
-                            CGS_ASSERT_AT(lpStatus, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 1924);
-                            const s32 liRevenge = lpStatus->mLiveRevengeRelationship.GetCurrentScoreForLocalPlayer();
-                            char lacRevenge[8];
-                            s32 liIcon;
-                            if (liRevenge > 0)
+                            GuiEventOnlinePostEvent::Record* lpPostEventOnlinePlayer =
+                                GetOnlinePlayerFromSortedTablePosition(liTablePositionIndex);
+                            CGS_ASSERT_AT(lpPostEventOnlinePlayer, "lpPostEventOnlinePlayer", CGS_ARTIST_FILE, 1921);
+                            const OnlinePlayerStatus* lpInGamePlayerStatusData =
+                                mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpPostEventOnlinePlayer->meActiveRaceCarIndex));
+                            CGS_ASSERT_AT(lpInGamePlayerStatusData, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 1924);
+
+                            liRivalryLevel = lpInGamePlayerStatusData->mLiveRevengeRelationship.GetCurrentScoreForLocalPlayer();
+                            if (liRivalryLevel > 0)
                             {
-                                CgsCore::SPrintf(lacRevenge, 8, "%d", liRevenge);
-                                liIcon = 0;
+                                CgsCore::SPrintf(lacRivalryLevel, 8, "%d", liRivalryLevel);
+                                mTable.SetIconState(liTablePositionIndex, 1, 0);
                             }
-                            else if (liRevenge < 0)
+                            else if (liRivalryLevel < 0)
                             {
-                                CgsCore::SPrintf(lacRevenge, 8, "%d", -liRevenge);
-                                liIcon = 1;
+                                CgsCore::SPrintf(lacRivalryLevel, 8, "%d", -liRivalryLevel);
+                                mTable.SetIconState(liTablePositionIndex, 1, 1);
                             }
                             else
                             {
-                                CgsCore::SPrintf(lacRevenge, 8, " ");
-                                liIcon = 2;
+                                CgsCore::SPrintf(lacRivalryLevel, 8, " ");
+                                mTable.SetIconState(liTablePositionIndex, 1, 2);
                             }
-                            mTable.SetIconState(liRow, 1, liIcon);
-                            lacRevenge[7] = 0;
-                            mTable.SetText(liRow, 2, lacRevenge);
+
+                            lacRivalryLevel[7] = 0;
+                            mTable.SetText(liTablePositionIndex, 2, lacRivalryLevel);
                         }
                     }
                 }
@@ -1196,45 +1330,49 @@ namespace BrnGui
                     meCurrentState = E_ONLINE_INSTANT_RESULTS_CURRENT_STANDINGSUPDATE;
                 }
             }
-            const GuiEventOnlinePostEvent::Record* lpFirstPlayer = 0;
-            const OnlinePlayerStatus* lpFirstStatus = 0;
             s32 liPreviousTeam = 0;
-            for (s32 liRow = 0; liRow < mOnlinePostEvent.miNumPlayersInEvent; ++liRow)
+            for (s8 liTablePositionIndex = 0;   // DWARF :1486
+                 liTablePositionIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liTablePositionIndex)
             {
-                GuiEventOnlinePostEvent::Record* lpPlayer = GetOnlinePlayerFromSortedTablePosition(liRow);
-                if (!lpPlayer->mbHasDisconnected && !lpPlayer->mbHasTimedOut && lpPlayer->mFinishingTime.GetFloatVal() == 0.0f)
-                    lpPlayer->mbHasTimedOut = true;
+                GuiEventOnlinePostEvent::Record* lpPostEventOnlinePlayer = GetOnlinePlayerFromSortedTablePosition(liTablePositionIndex);
+                if (!lpPostEventOnlinePlayer->mbHasDisconnected && !lpPostEventOnlinePlayer->mbHasTimedOut && lpPostEventOnlinePlayer->mFinishingTime.GetFloatVal() == 0.0f)
+                    lpPostEventOnlinePlayer->mbHasTimedOut = true;
                 bool lbHideRepeatedTeam = false;
                 bool lbTeamResults = false;
                 if (meCurrentGameMode == 12)
                 {
                     lbTeamResults = true;
-                    const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex));
-                    if (liTeam == liPreviousTeam)
-                        lbHideRepeatedTeam = true;
-                    else
+                    const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpPostEventOnlinePlayer->meActiveRaceCarIndex));
+                    if (liTeam != liPreviousTeam)
+                    {
+                        lbHideRepeatedTeam = false;
                         liPreviousTeam = liTeam;
+                    }
+                    else
+                    {
+                        lbHideRepeatedTeam = true;
+                    }
                 }
-                SetAptData(liRow, lpPlayer, false, lbHideRepeatedTeam, lbTeamResults);
+                SetAptData(liTablePositionIndex, lpPostEventOnlinePlayer, false, lbHideRepeatedTeam, lbTeamResults);
                 CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1998);
-                const OnlinePlayerStatus* lpStatus = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex));
-                CGS_ASSERT_AT(lpStatus, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 2001);
-                if (liRow == 0)
+                const OnlinePlayerStatus* lpInGamePlayerStatusData = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpPostEventOnlinePlayer->meActiveRaceCarIndex));
+                CGS_ASSERT_AT(lpInGamePlayerStatusData, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 2001);
+                if (liTablePositionIndex == 0)
                 {
-                    lpFirstPlayer = lpPlayer;
-                    lpFirstStatus = lpStatus;
+                    lpFirstOnlinePlayer = lpPostEventOnlinePlayer;
+                    lpFirstPlayerStatusData = lpInGamePlayerStatusData;
                 }
-                else if (liRow == 1 && lpPlayer->miTotalPoints == lpFirstPlayer->miTotalPoints)
-                    lpFirstPlayer = 0;
-                mTable.GetSelectable(liRow)->SetHighlightable(true);
-                TableRow* lpRow = mTable.GetSelectable(liRow);
-                lpRow->SetId(static_cast<u64>(static_cast<s64>(lpStatus->mNetworkPlayerID)));
+                else if (liTablePositionIndex == 1 && lpPostEventOnlinePlayer->miTotalPoints == lpFirstOnlinePlayer->miTotalPoints)
+                    lpFirstOnlinePlayer = 0;
+                mTable.GetSelectable(liTablePositionIndex)->SetHighlightable(true);
+                TableRow* lpRow = mTable.GetSelectable(liTablePositionIndex);
+                lpRow->SetId(static_cast<u64>(static_cast<s64>(lpInGamePlayerStatusData->mNetworkPlayerID)));
                 lpRow->SetDirty();
             }
-            if (lpFirstPlayer)
+            if (lpFirstOnlinePlayer)
             {
-                CGS_ASSERT_AT(lpFirstStatus, "lpFirstPlayerStatusData", CGS_ARTIST_FILE, 2024);
-                mWinnerGamertag.SetText(lpFirstStatus->mPlayerName.GetPlayerName());
+                CGS_ASSERT_AT(lpFirstPlayerStatusData, "lpFirstPlayerStatusData", CGS_ARTIST_FILE, 2024);
+                mWinnerGamertag.SetText(lpFirstPlayerStatusData->mPlayerName.GetPlayerName());
             }
             else
                 mWinnerGamertag.SetText("$ONLINE_RESULTS_TIED");
@@ -1257,21 +1395,7 @@ namespace BrnGui
         const s32 liScoreTarget = mpGuiCache->GetTargetScoreInEvent();
         s32 liYourTeamTotal = 0;
         s32 liRivalTeamTotal = 0;
-        if (meCurrentState < E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE)
-        {
-            if (meCurrentState >= E_ONLINE_INSTANT_RESULTS_UPDATING)
-            {
-                mPointsColumnHeading.SetText("");
-                const GuiEventOnlinePostEvent::Record* lpWinner = GetOnlinePlayerFromTablePosition(0);
-                const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpWinner->meActiveRaceCarIndex));
-                mWinnerGamertag.SetColour(KAU_TEAM_COLOURS[liTeam]);
-                mYourTeamScore.SetLocalisedText(liScoreCurrent, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                mYourTeamScoreHeading.SetText("$RESULTS_YOURTEAM_POINTS_HEADING");
-                mRivalTeamScore.SetLocalisedText(liScoreTarget, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                mRivalTeamScoreHeading.SetText("$RESULTS_RIVALTEAM_POINTS_HEADING");
-            }
-        }
-        else
+        if (meCurrentState >= E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE)
         {
             mPointsColumnHeading.SetText("$POINTS_RESULTS");
             for (s32 liRow = 0; liRow < mOnlinePostEvent.miNumPlayersInEvent; ++liRow)
@@ -1284,15 +1408,34 @@ namespace BrnGui
                     static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
                 if (liTeam == liLocalTeam)
                 {
-                    if (liTotal > liYourTeamTotal) liYourTeamTotal = liTotal;
+                    if (liTotal > liYourTeamTotal)
+                    {
+                        liYourTeamTotal = liTotal;
+                    }
                 }
-                else if (liTotal > liRivalTeamTotal)
-                    liRivalTeamTotal = liTotal;
+                else
+                {
+                    if (liTotal > liRivalTeamTotal)
+                    {
+                        liRivalTeamTotal = liTotal;
+                    }
+                }
             }
             mYourTeamScore.SetLocalisedText(liYourTeamTotal, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             mYourTeamScoreHeading.SetText("$RESULTS_YOURTEAM_POINTS_HEADING");
             mRivalTeamScoreHeading.SetText("$RESULTS_RIVALTEAM_POINTS_HEADING");
             mRivalTeamScore.SetLocalisedText(liRivalTeamTotal, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+        }
+        else if (meCurrentState >= E_ONLINE_INSTANT_RESULTS_UPDATING)
+        {
+            mPointsColumnHeading.SetText("");
+            const GuiEventOnlinePostEvent::Record* lpWinner = GetOnlinePlayerFromTablePosition(0);
+            const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpWinner->meActiveRaceCarIndex));
+            mWinnerGamertag.SetColour(KAU_TEAM_COLOURS[liTeam]);
+            mYourTeamScore.SetLocalisedText(liScoreCurrent, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+            mYourTeamScoreHeading.SetText("$RESULTS_YOURTEAM_POINTS_HEADING");
+            mRivalTeamScore.SetLocalisedText(liScoreTarget, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+            mRivalTeamScoreHeading.SetText("$RESULTS_RIVALTEAM_POINTS_HEADING");
         }
         const s32 liLocalTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(
             static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
@@ -1300,12 +1443,36 @@ namespace BrnGui
         mRivalTeamScoreHeading.SetColour(KAU_TEAM_COLOURS[(liLocalTeam == 1) + 1]);
         if (meCurrentState == E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE ||
             meCurrentState == E_ONLINE_INSTANT_RESULTS_CURRENT_STANDINGSUPDATE)
-            mYourTeamIs.SetText(liYourTeamTotal == liRivalTeamTotal ? "$ONLINE_STANDINGS_STUNTRUN_TIED" :
-                (liYourTeamTotal > liRivalTeamTotal ? "$ONLINE_STANDINGS_STUNTRUN_WINNING" : "$ONLINE_STANDINGS_STUNTRUN_LOSING"));
+        {
+            if (liYourTeamTotal == liRivalTeamTotal)
+            {
+                mYourTeamIs.SetText("$ONLINE_STANDINGS_STUNTRUN_TIED");
+            }
+            else if (liYourTeamTotal > liRivalTeamTotal)
+            {
+                mYourTeamIs.SetText("$ONLINE_STANDINGS_STUNTRUN_WINNING");
+            }
+            else
+            {
+                mYourTeamIs.SetText("$ONLINE_STANDINGS_STUNTRUN_LOSING");
+            }
+        }
         else if (meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGSUPDATE ||
                  meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS)
-            mYourTeamIs.SetText(liYourTeamTotal == liRivalTeamTotal ? "$ONLINE_RESULTS_STUNTRUN_TIED" :
-                (liYourTeamTotal > liRivalTeamTotal ? "$ONLINE_RESULTS_STUNTRUN_WON" : "$ONLINE_RESULTS_STUNTRUN_LOST"));
+        {
+            if (liYourTeamTotal == liRivalTeamTotal)
+            {
+                mYourTeamIs.SetText("$ONLINE_RESULTS_STUNTRUN_TIED");
+            }
+            else if (liYourTeamTotal > liRivalTeamTotal)
+            {
+                mYourTeamIs.SetText("$ONLINE_RESULTS_STUNTRUN_WON");
+            }
+            else
+            {
+                mYourTeamIs.SetText("$ONLINE_RESULTS_STUNTRUN_LOST");
+            }
+        }
         mTitleTextfield.SetText("$ONLINE_RESULTS_RESULTS_TITLE");
         SetResultColumnHeading();
         SetRoundText();

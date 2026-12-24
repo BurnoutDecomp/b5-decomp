@@ -59,8 +59,8 @@ namespace BrnGui
             // Names/types: DWARF GuiEventOnlinePostEvent::OnlinePlayer (BrnGuiEventTypeDefs.h:2276-
             // 2291), each corroborated by the producer's getter (GameBridgeGameStateToX) and the
             // consumers' assert texts ("lpOnlinePlayer->meActiveRaceCarIndex >= ..."). +0x14 has no
-            // PS3 counterpart (the producer stores GetOnlineStuntScore there); the +0x28..+0x30 roles
-            // are not pinned one-to-one, so those keep their offset names.
+            // PS3 counterpart (the producer stores GetOnlineStuntScore there); the +0x28..+0x30 words
+            // are read by SetAptData as landmarks reached, landmarks left and the running total.
             s32             meActiveRaceCarIndex;   // +0x00  DWARF :2278 (Clear -> -1)
             f32             mfFinishingTime;        // +0x04  DWARF :2279 (Clear -> 0.0f)
             CgsSystem::Time mFinishingTime;         // +0x08  DWARF :2280 (Clear -> SetFloatVal(0.0f))
@@ -70,9 +70,9 @@ namespace BrnGui
             s32             miResultsTablePosition; // +0x1C  DWARF :2283 (Clear -> 0; signed: cmpw @0x82483DB8)
             s32             miTotalPoints;          // +0x20  DWARF :2284 (Clear -> 0)
             s32             miEliminations;         // +0x24  DWARF :2285 (Clear -> 0)
-            u32             muValue28;              // +0x28  (Clear -> 0)
-            u32             muValue2C;              // +0x2C  (copied by operator=; Clear leaves it)
-            u32             muValue30;              // +0x30  (copied by operator=; Clear leaves it)
+            s32             miLandmarksVisited;           // +0x28  DWARF :2286 (Clear -> 0; signed: cmpwi @0x8248AAD8)
+            s32             miLandmarksNotVisited;        // +0x2C  DWARF :2287 (cmpwi @0x8248AA80; copied by operator=; Clear leaves it)
+            s32             miCumulativeLandmarksVisited; // +0x30  DWARF :2288 (copied by operator=; Clear leaves it)
             bool            mbHasTimedOut;          // +0x34  DWARF :2289 (Clear -> 0)
             bool            mbHasDisconnected;      // +0x35  DWARF :2290 (Clear -> 0)
             bool            mbWasEliminated;        // +0x36  DWARF :2291 (Clear -> 0)

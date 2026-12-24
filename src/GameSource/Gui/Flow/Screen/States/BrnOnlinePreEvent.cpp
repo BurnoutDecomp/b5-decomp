@@ -210,52 +210,69 @@ namespace BrnGui
     // ================================================================================
     void OnlinePreEvent::UpdatePermanent()
     {
-
-
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
-            case KI_EVENT_APT_TRIGGER:
-            {
-                const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-                    reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-                if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
-                {
-                    mMessageComponent.HandleLoadNotification(lpTrigger->mpacComponentName);
-                }
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
+                HandleControllerInputPressed(lpEvent);
                 break;
-            }
-
-            case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 303);
-                if (mpGuiCache->IsOnline())
-                {
-                    GuiOverlayRequest lLostConnectionOverlay;
-                    lLostConnectionOverlay.Construct("OnLostConn");
-                    mpStateInterface->OutputGuiEvent(lLostConnectionOverlay);
-                }
-                break;
-
-            case KI_EVENT_PRE_EVENT_FLY_BY:
-            {
-                const FlyByPayload* lpFlyBy = static_cast<const FlyByPayload*>(lpEvent);
-                mfTimeToRemove = lpFlyBy->mfDisplayTime + mpGuiCache->GetTime();
-                mMessageComponent.Show(mpGuiCache->GetPreEventInfo(miCurrentFlyByIndex));
-                break;
-            }
 
             case KI_EVENT_PRE_EVENT_ADVANCE:
                 SendStateEvent("ADVANCE");
                 break;
 
+            case KI_EVENT_NETWORK_DISCONNECTED:
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 303);
+                if (mpGuiCache->IsOnline())
+                {
+                    GuiOverlayRequest lLostConnectionOverlayReq;
+                    lLostConnectionOverlayReq.Construct("OnLostConn");
+                    mpStateInterface->OutputGuiEvent(lLostConnectionOverlayReq);
+                }
+                break;
+
+            case KI_EVENT_APT_TRIGGER:
+                HandleAptTriggers(lpEvent);
+                break;
+
+            case KI_EVENT_PRE_EVENT_FLY_BY:
+            {
+                const FlyByPayload* lpTrigger = static_cast<const FlyByPayload*>(lpEvent);
+                mfTimeToRemove = lpTrigger->mfDisplayTime + mpGuiCache->GetTime();
+                mMessageComponent.Show(mpGuiCache->GetPreEventInfo(miCurrentFlyByIndex));
+                break;
+            }
+
             default:
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+        }
+    }
+
+    // ================================================================================
+    //  HandleControllerInputPressed -- the screen takes no input (0x824A10AC sends the event
+    //  to the loop tail).
+    // ================================================================================
+    void OnlinePreEvent::HandleControllerInputPressed(const CgsModule::Event* /*lpEvent*/)
+    {
+    }
+
+    // ================================================================================
+    //  HandleAptTriggers
+    // ================================================================================
+    void OnlinePreEvent::HandleAptTriggers(const CgsModule::Event* lpEvent)
+    {
+        const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
+            reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
+        if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
+        {
+            mMessageComponent.HandleLoadNotification(lpTrigger->mpacComponentName);
         }
     }
 }

@@ -23,7 +23,31 @@
 
 namespace BrnGui
 {
-#define CGS_ARTIST_BRNCRASHNAVOPTIONS_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavOptions.h"
+    // DWARF BrnCrashNavOptions.cpp:52 / :71 / :77 / :99.
+    const char* CrashNavOptionsData::KAPC_OPTIONS[4] =   // ARTIST 0x82F26F5C
+    {
+        "$OPTIONS_MENU_CAMERA",         // 0x820649E8
+        "$OPTIONS_MENU_MUSIC_VOLUME",   // 0x820649CC
+        "$OPTIONS_MENU_SFX_VOLUME",     // 0x820649B0
+        "$OPTIONS_MENU_TIPS",           // 0x8206499C
+    };
+    const char* CrashNavOptionsData::KAPC_OPTION_LABELS[2] =   // ARTIST 0x82F26F6C
+    {
+        "$GENERAL_OPTION_ON",
+        "$GENERAL_OPTION_OFF",
+    };
+    const char* CrashNavOptionsData::KAPC_USB_CAMERA_LABELS[3] =   // ARTIST 0x82F26F74
+    {
+        "$GENERAL_OPTION_OFF",
+        "$GENERAL_OPTION_ON",
+        "$CAMERA_OPTION_FRIENDS_ONLY",
+    };
+    // The first entry is the letter "O", not a zero (0x8204B414).
+    const char* CrashNavOptionsData::KAPC_OPTION_SOUND_VOLUMES[12] =   // ARTIST 0x82F26FAC
+    {
+        "O", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11",
+    };
+
 
     // @ 0x82482A28 -- pull the whole option model out of the persisted profile block.
     // Asserts the profile non-null (non-gating), then copies field by field via the

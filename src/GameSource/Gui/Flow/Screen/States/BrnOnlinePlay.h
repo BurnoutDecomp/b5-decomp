@@ -134,6 +134,12 @@ namespace BrnGui
         // Latch a player-stats record (event 248) and, once the stats panel is loaded, show it.
         void HandlePlayerStatsEvent(const CgsModule::Event* lpEvent);
 
+        // Select the highlighted option once its "start online?" question is answered with OK.
+        void HandleOverlayCompleteEvent(const CgsModule::Event* lpOverlayCompleteEvent);
+
+        // The console only checks the event.
+        void HandleCollisionWorldEvent(const CgsModule::Event* lpEvent);
+
         // Open the guide's friends list, or ask the player to sign in first.
         void ShowFriendsMenu();
 

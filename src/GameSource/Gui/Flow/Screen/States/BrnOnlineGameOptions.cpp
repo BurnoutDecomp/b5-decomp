@@ -167,6 +167,12 @@ namespace BrnGui
 //    invented guard.
 //  * Both comparisons are integer (`cmpw` / `cmpwi ... 0x3C`); no floats in this
 //    function, so there is no NaN-polarity decision to make.
+    // DWARF cpp:1211 -- the toggle row that shows leOption, -1 when it is not on screen.
+    s32 OnlineGameOptions::GetToggleIndex(CreateMatchOptions::EOption leOption)
+    {
+        return mCreateGameToggles.GetIndexFromId(leOption);
+    }
+
     // @0x8248ED50 -- the position of leOption within its own option group. maOptions is
     // the flat {name, option} row list BuildGameOptions produced, laid out as repeated
     // groups of "terminator, group title, value rows...". So the row's index inside its
@@ -182,13 +188,11 @@ namespace BrnGui
         }
 
         s32 liOptionIndex = liCurrentOption;
-        for (; liCurrentOption >= 0; --liCurrentOption)
+        while (liCurrentOption >= 0
+               && maOptions.GetItem(static_cast<u32>(liCurrentOption)).meOption
+                      != CreateMatchOptions::E_OPTION_TERMINATOR)
         {
-            if (maOptions.GetItem(static_cast<u32>(liCurrentOption)).meOption
-                    == CreateMatchOptions::E_OPTION_TERMINATOR)
-            {
-                break;
-            }
+            --liCurrentOption;
         }
 
         return liOptionIndex - liCurrentOption - 2;
@@ -985,8 +989,7 @@ namespace BrnGui
 
                 // The route panel's components came up with the rest of the screen, so
                 // mark it fully loaded rather than counting them again.
-                mRouteInfoDisplay.miNumComponentsLoaded =
-                    GuiNetworkRouteInfo::KI_NUM_COMPONENTS_TO_LOAD;
+                mRouteInfoDisplay.SetComponentLoaded();
 
                 mHelpBar.SetupComponent();
 
@@ -1425,7 +1428,7 @@ namespace BrnGui
             // DWARF lists no option local (only leHighlightedOption, cpp:1720): ARTIST re-reads the table entry for the
             // lookup (0x82492CC4), the highlighted-option call and the switch (0x82492CCC).
             // The console sign-extends the id word into the 64-bit id argument (`extsw`).
-            if (mCreateGameToggles.GetIndexFromId(*lpeGameModeOptions) != -1)
+            if (GetToggleIndex(*lpeGameModeOptions) != -1)
             {
                 const CreateMatchOptions::EOption leHighlightedOption = GetHighlightedOption(*lpeGameModeOptions);
 
@@ -1608,11 +1611,16 @@ namespace BrnGui
                         break;
 
                     case CreateMatchOptions::E_OPTION_INFINITE_BOOST:            // 34
-                        mCreateGameToggles.HighlightItem(
-                            liToggleIndex,
-                            GetOptionIndex(mGameOptions.mbInfiniteBoost
-                                               ? CreateMatchOptions::E_OPTION_INFINITE_BOOST_ON
-                                               : CreateMatchOptions::E_OPTION_INFINITE_BOOST_OFF));
+                        if (mGameOptions.mbInfiniteBoost)
+                        {
+                            mCreateGameToggles.HighlightItem(
+                                liToggleIndex, GetOptionIndex(CreateMatchOptions::E_OPTION_INFINITE_BOOST_ON));
+                        }
+                        else
+                        {
+                            mCreateGameToggles.HighlightItem(
+                                liToggleIndex, GetOptionIndex(CreateMatchOptions::E_OPTION_INFINITE_BOOST_OFF));
+                        }
                         break;
 
                     case CreateMatchOptions::E_OPTION_VEHICLE_CHOICE:            // 8
@@ -1624,19 +1632,29 @@ namespace BrnGui
                         break;
 
                     case CreateMatchOptions::E_OPTION_TRAFFIC:                   // 37
-                        mCreateGameToggles.HighlightItem(
-                            liToggleIndex,
-                            GetOptionIndex(mGameOptions.mbTrafficOn
-                                               ? CreateMatchOptions::E_OPTION_TRAFFIC_ON
-                                               : CreateMatchOptions::E_OPTION_TRAFFIC_OFF));
+                        if (mGameOptions.mbTrafficOn)
+                        {
+                            mCreateGameToggles.HighlightItem(
+                                liToggleIndex, GetOptionIndex(CreateMatchOptions::E_OPTION_TRAFFIC_ON));
+                        }
+                        else
+                        {
+                            mCreateGameToggles.HighlightItem(
+                                liToggleIndex, GetOptionIndex(CreateMatchOptions::E_OPTION_TRAFFIC_OFF));
+                        }
                         break;
 
                     case CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING:          // 40
-                        mCreateGameToggles.HighlightItem(
-                            liToggleIndex,
-                            GetOptionIndex(mGameOptions.mbTrafficCheckingOn
-                                               ? CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING_ON
-                                               : CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING_OFF));
+                        if (mGameOptions.mbTrafficCheckingOn)
+                        {
+                            mCreateGameToggles.HighlightItem(
+                                liToggleIndex, GetOptionIndex(CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING_ON));
+                        }
+                        else
+                        {
+                            mCreateGameToggles.HighlightItem(
+                                liToggleIndex, GetOptionIndex(CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING_OFF));
+                        }
                         break;
 
                     case CreateMatchOptions::E_OPTION_BOOST_TYPE:                // 43
@@ -1833,6 +1851,7 @@ namespace BrnGui
         s32 liIndex;
         s32 liNumOptions;
         s32 liCurrentItem;
+        GuiEventNetworkGameParams lGameOptions;
 
         if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
         {
@@ -1893,7 +1912,6 @@ namespace BrnGui
         // Preview the first route of the selected family. The X360 inlined both profile
         // accessors (their "lpGuiCache" asserts are what survives at
         // BrnGuiOptionsDataProfile.h:611 and :632); restored as the real calls.
-        GuiEventNetworkGameParams lGameOptions;
         if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
         {
             mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(0, mpGuiCache, &lGameOptions);
@@ -2633,6 +2651,7 @@ namespace BrnGui
     void OnlineGameOptions::HandleCarInfoResponseEvent(const CgsModule::Event* lpEvent)
     {
         s32 leSavedSecurity;   // DWARF cpp:2351 (BrnNetwork::EBrnGameSecurity), read after the loop (ARTIST 0x824911E8)
+        s32 liMaxVehicleClass = 0;   // DWARF cpp:2353
 
         CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 2349);
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2350);
@@ -2646,20 +2665,19 @@ namespace BrnGui
         const GuiEventCarInfoResponsePayload* lpResponse =
             static_cast<const GuiEventCarInfoResponsePayload*>(lpEvent);
 
-        s32 liMaxVehicleClass = 0;   // DWARF cpp:2353
         for (u32 luCar = 0; luCar < lpResponse->maCarIds.GetLength(); ++luCar)   // DWARF cpp:2361
         {
             u8 luVehicleStat;   // DWARF cpp:2364
             const BrnResource::VehicleListEntry* lpVehicleEntry =
-                lpVehicleList->GetVehicleData(lpResponse->maCarIds.GetItem(luCar));   // DWARF cpp:2365
+                lpVehicleList->GetVehicleData(lpResponse->maCarIds[luCar]);   // DWARF cpp:2365
             // ARTIST 0x82490FBC..0x824910B4: the car id is streamed again (a second GetItem) between the two texts.
             CGS_ASSERT_STREAM_AT(lpVehicleEntry != 0,
-                "No vehicle data for " << lpResponse->maCarIds.GetItem(luCar) << ".\n", CGS_ARTIST_FILE, 2365);
+                "No vehicle data for " << lpResponse->maCarIds[luCar] << ".\n", CGS_ARTIST_FILE, 2365);
 
             const BrnResource::VehicleListEntryGamePlayData* lpVehicleGameplayData =
                 lpVehicleEntry->GetGamePlayData();   // DWARF cpp:2366
             CGS_ASSERT_STREAM_AT(lpVehicleGameplayData != 0,
-                "No gameplay data for vehicle: " << lpResponse->maCarIds.GetItem(luCar) << ".\n", CGS_ARTIST_FILE, 2368);
+                "No gameplay data for vehicle: " << lpResponse->maCarIds[luCar] << ".\n", CGS_ARTIST_FILE, 2368);
 
             // ARTIST 0x824911B8: byte +9 of the gameplay block (muStats[1], the speed stat, GetUnlockRank's byte).
             luVehicleStat = lpVehicleGameplayData->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_SPEED);
@@ -2754,20 +2772,178 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineGameOptions::HandleControllerInputLoadOptions", CGS_ARTIST_FILE, 714);
 
-        const s32 leAction = static_cast<const OptionsButtonPayload*>(lpEvent)->miButtonId;
-        s32 liOption = mMenuOptions.GetHighlightedIndex() + miStartItem;
+        s32 liSelectedSlot = mMenuOptions.GetHighlightedIndex() + miStartItem;                // DWARF cpp:790
+        const s32 leButtonId = static_cast<const OptionsButtonPayload*>(lpEvent)->miButtonId;   // :794
 
-        // DWARF lists no profile pointer (lpProfile is not among its locals): ARTIST reaches the profile through
-        // mpGuiCache at every use.
-        GuiEventNetworkGameParams lParams;
-
-        switch (leAction)
+        switch (leButtonId)
         {
-            case E_GAMEINPUTACTIONS_GUI_UP:
-            case E_GAMEINPUTACTIONS_GUI_DOWN:
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
+                // Load the highlighted slot into the screen's parameters.
+                if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
+                {
+                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSelectedSlot, mpGuiCache, &mGameOptions);
+                }
+                else
+                {
+                    mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liSelectedSlot, mpGuiCache, &mGameOptions);
+                }
+                ShowGameOptionsScreen();
+                TriggerSound(leButtonId);
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
+                ShowGameOptionsScreen();
+                TriggerSound(leButtonId);
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
+                // Swap to the other list when it has entries.
+                if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED &&
+                    mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 0)
+                {
+                    meOptionsToLoad = E_OPTIONS_TO_LOAD_RECENT;
+                    miStartItem     = 0;
+                    ShowLoadOptions();
+                    mMenuOptions.HighlightIndex(0);
+
+                    if (mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 1)
+                    {
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE]);
+                    }
+                    else
+                    {
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+                    }
+                    mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+
+                    mLoadHeaderText.SetText(KAC_RECENT_OPTIONS_STRING_ID);
+                }
+                else if (meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT &&
+                         mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 0)
+                {
+                    meOptionsToLoad = E_OPTIONS_TO_LOAD_SAVED;
+                    miStartItem     = 0;
+                    ShowLoadOptions();
+                    mMenuOptions.HighlightIndex(0);
+
+                    if (mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 1)
+                    {
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE]);
+                    }
+                    else
+                    {
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+                    }
+                    mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+
+                    mLoadHeaderText.SetText(KAC_CREATED_OPTIONS_STRING_ID);
+                }
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
+                // Swap to the other list when it has entries.
+                if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED &&
+                    mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 0)
+                {
+                    meOptionsToLoad = E_OPTIONS_TO_LOAD_RECENT;
+                    miStartItem     = 0;
+                    ShowLoadOptions();
+                    mMenuOptions.HighlightIndex(0);
+
+                    if (mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 1)
+                    {
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE]);
+                    }
+                    else
+                    {
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+                    }
+                    mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+
+                    mLoadHeaderText.SetText(KAC_RECENT_OPTIONS_STRING_ID);
+                }
+                else if (meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT &&
+                         mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 0)
+                {
+                    meOptionsToLoad = E_OPTIONS_TO_LOAD_SAVED;
+                    miStartItem     = 0;
+                    ShowLoadOptions();
+                    mMenuOptions.HighlightIndex(0);
+
+                    if (mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 1)
+                    {
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE]);
+                    }
+                    else
+                    {
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+                    }
+                    mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+
+                    mLoadHeaderText.SetText(KAC_CREATED_OPTIONS_STRING_ID);
+                }
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_LEFT:
+                // Previous round of the highlighted slot (road rage steps in pairs).
+                if (miCurrentRound > 0)
+                {
+                    GuiEventNetworkGameParams lGameOptions;   // DWARF cpp:912
+                    if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
+                    {
+                        mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                    }
+                    else
+                    {
+                        mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                    }
+
+                    if (lGameOptions.meGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE)
+                    {
+                        miCurrentRound -= 2;
+                    }
+                    else
+                    {
+                        miCurrentRound -= 1;
+                    }
+
+                    mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
+                }
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_RIGHT:
             {
-                bool lbChanged = false;
+                // Next round of the highlighted slot (road rage steps in pairs).
+                GuiEventNetworkGameParams lGameOptions;   // DWARF cpp:940
+                s32 liOffset = 1;                         // :941
+                if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
+                {
+                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                }
+                else
+                {
+                    mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                }
+
+                if (lGameOptions.meGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE)
+                {
+                    liOffset = 2;
+                }
+
+                if (miCurrentRound < lGameOptions.miNumRounds - liOffset)
+                {
+                    miCurrentRound += liOffset;
+                    mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
+                }
+                break;
+            }
+
+            case E_GAMEINPUTACTIONS_GUI_UP:
+            {
+                bool lbChanged = false;                    // DWARF cpp:968
                 s32 liNumOptions;
+                GuiEventNetworkGameParams lGameOptions;
+
                 if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
                 {
                     liNumOptions = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions();
@@ -2779,173 +2955,128 @@ namespace BrnGui
                     liNumOptions = mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions();
                 }
 
-                if (leAction == E_GAMEINPUTACTIONS_GUI_UP)
+                if (mMenuOptions.HighlightPrevious())
                 {
-                    if (mMenuOptions.HighlightPrevious())
-                    {
-                        lbChanged      = true;
-                        miCurrentRound = 0;
-                        liOption       = mMenuOptions.GetHighlightedIndex() + miStartItem;
-                    }
-                    else if (miStartItem > 0)
-                    {
-                        // Scroll the window up one slot.
-                        --miStartItem;
-                        lbChanged = true;
-                        liOption  = mMenuOptions.GetHighlightedIndex() + miStartItem;
-                        ShowLoadOptions();
-                    }
-                    else if (liNumOptions > 1)
-                    {
-                        // Wrap to the bottom of the list.
-                        miStartItem = liNumOptions - KI_MAX_LOAD_OPTIONS;
-                        if (miStartItem < 0)
-                            miStartItem = 0;
-                        liOption  = liNumOptions - 1;
-                        lbChanged = true;
-                        ShowLoadOptions();
-                        mMenuOptions.HighlightIndex(liNumOptions - 1 - miStartItem);
-                    }
+                    liSelectedSlot = mMenuOptions.GetHighlightedIndex() + miStartItem;
+                    lbChanged      = true;
+                    miCurrentRound = 0;
                 }
-                else
+                else if (miStartItem > 0)
                 {
-                    if (mMenuOptions.HighlightNext())
+                    // Scroll the window up one slot.
+                    miStartItem    = miStartItem - 1;
+                    liSelectedSlot = mMenuOptions.GetHighlightedIndex() + miStartItem;
+                    lbChanged      = true;
+                    ShowLoadOptions();
+                }
+                else if (liNumOptions > 1)
+                {
+                    // Wrap to the bottom of the list.
+                    miStartItem    = rw::core::stdc::Max(static_cast<s32>(0), liNumOptions - KI_MAX_LOAD_OPTIONS);
+                    liSelectedSlot = liNumOptions - 1;
+                    lbChanged      = true;
+                    ShowLoadOptions();
+                    mMenuOptions.HighlightIndex(liSelectedSlot - miStartItem);
+                }
+
+                if (lbChanged)
+                {
+                    TriggerSound(leButtonId);
+
+                    if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
                     {
-                        lbChanged      = true;
-                        miCurrentRound = 0;
-                        liOption       = mMenuOptions.GetHighlightedIndex() + miStartItem;
-                    }
-                    else if (miStartItem + KI_MAX_LOAD_OPTIONS >= liNumOptions)
-                    {
-                        // Wrap to the top of the list.
-                        if (liNumOptions > 1)
-                        {
-                            miStartItem = 0;
-                            lbChanged   = true;
-                            liOption    = 0;
-                            ShowLoadOptions();
-                            mMenuOptions.HighlightIndex(0);
-                        }
+                        mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
                     }
                     else
                     {
-                        // Scroll the window down one slot.
-                        ++miStartItem;
-                        lbChanged = true;
-                        liOption  = mMenuOptions.GetHighlightedIndex() + miStartItem;
-                        ShowLoadOptions();
+                        mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                    }
+                    mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
+
+                    // The arrow on the side the list moved animates; both hide for a single slot.
+                    if (liNumOptions > 1)
+                    {
+                        mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_ANIMATE]);
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE]);
+                    }
+                    else
+                    {
+                        mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
                     }
                 }
-
-                if (!lbChanged)
-                    break;
-
-                TriggerSound(leAction);
-                if (meOptionsToLoad != E_OPTIONS_TO_LOAD_SAVED)
-                    mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
-                else
-                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
-                mRouteInfoDisplay.SetInfo(miCurrentRound, &lParams);
-
-                // The arrow on the side the list moved animates; both hide for a single slot.
-                const char* lpacUpState;
-                const char* lpacDownState;
-                if (liNumOptions > 1)
-                {
-                    const bool lbUp = (leAction == E_GAMEINPUTACTIONS_GUI_UP);
-                    lpacUpState   = KPC_ARROW_ANIMATION_STATES[lbUp ? KI_ARROW_ANIMATE : KI_ARROW_VISIBLE];
-                    lpacDownState = KPC_ARROW_ANIMATION_STATES[lbUp ? KI_ARROW_VISIBLE : KI_ARROW_ANIMATE];
-                }
-                else
-                {
-                    lpacUpState   = KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE];
-                    lpacDownState = KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE];
-                }
-                mUpArrowAnimator.AddOutputAptViewState("apt_Transition", lpacUpState, false);
-                mDownArrowAnimator.AddOutputAptViewState("apt_Transition", lpacDownState, false);
                 break;
             }
 
-            case E_GAMEINPUTACTIONS_GUI_LEFT:
-                // Previous round of the highlighted slot (road rage steps in pairs).
-                if (miCurrentRound > 0)
-                {
-                    if (meOptionsToLoad != E_OPTIONS_TO_LOAD_SAVED)
-                        mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
-                    else
-                        mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
-                    miCurrentRound -= (lParams.meGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE) ? 2 : 1;
-                    mRouteInfoDisplay.SetInfo(miCurrentRound, &lParams);
-                }
-                break;
-
-            case E_GAMEINPUTACTIONS_GUI_RIGHT:
+            case E_GAMEINPUTACTIONS_GUI_DOWN:
             {
-                // Next round of the highlighted slot (road rage steps in pairs).
-                if (meOptionsToLoad != E_OPTIONS_TO_LOAD_SAVED)
-                    mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
-                else
-                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
-                const s32 liStep = (lParams.meGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE) ? 2 : 1;
-                if (miCurrentRound < lParams.miNumRounds - liStep)
+                bool lbChanged = false;                    // DWARF cpp:1037
+                s32 liNumOptions;
+                GuiEventNetworkGameParams lGameOptions;
+
+                if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
                 {
-                    miCurrentRound += liStep;
-                    mRouteInfoDisplay.SetInfo(miCurrentRound, &lParams);
+                    liNumOptions = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions();
+                }
+                else
+                {
+                    CGS_ASSERT_AT(meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT,
+                               "meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT", CGS_ARTIST_FILE, 972);
+                    liNumOptions = mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions();
+                }
+
+                if (mMenuOptions.HighlightNext())
+                {
+                    liSelectedSlot = mMenuOptions.GetHighlightedIndex() + miStartItem;
+                    lbChanged      = true;
+                    miCurrentRound = 0;
+                }
+                else if (miStartItem + KI_MAX_LOAD_OPTIONS < liNumOptions)
+                {
+                    // Scroll the window down one slot.
+                    miStartItem    = miStartItem + 1;
+                    liSelectedSlot = mMenuOptions.GetHighlightedIndex() + miStartItem;
+                    lbChanged      = true;
+                    ShowLoadOptions();
+                }
+                else if (liNumOptions > 1)
+                {
+                    // Wrap to the top of the list.
+                    miStartItem    = 0;
+                    liSelectedSlot = 0;
+                    lbChanged      = true;
+                    ShowLoadOptions();
+                    mMenuOptions.HighlightIndex(0);
+                }
+
+                if (lbChanged)
+                {
+                    TriggerSound(leButtonId);
+
+                    if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
+                    {
+                        mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                    }
+                    else
+                    {
+                        mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liSelectedSlot, mpGuiCache, &lGameOptions);
+                    }
+                    mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
+
+                    // The arrow on the side the list moved animates; both hide for a single slot.
+                    if (liNumOptions > 1)
+                    {
+                        mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE]);
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_ANIMATE]);
+                    }
+                    else
+                    {
+                        mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+                        mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE]);
+                    }
                 }
                 break;
             }
-
-            case E_GAMEINPUTACTIONS_GUI_SELECT:
-                // Load the highlighted slot into the screen's parameters.
-                if (meOptionsToLoad != E_OPTIONS_TO_LOAD_SAVED)
-                    mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &mGameOptions);
-                else
-                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &mGameOptions);
-                ShowGameOptionsScreen();
-                TriggerSound(leAction);
-                break;
-
-            case E_GAMEINPUTACTIONS_GUI_CANCEL:
-                ShowGameOptionsScreen();
-                TriggerSound(leAction);
-                break;
-
-            case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
-            case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
-                // Swap to the other list when it has entries.
-                if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED &&
-                    mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 0)
-                {
-                    miStartItem     = 0;
-                    meOptionsToLoad = E_OPTIONS_TO_LOAD_RECENT;
-                    ShowLoadOptions();
-                    mMenuOptions.HighlightIndex(0);
-                    mDownArrowAnimator.AddOutputAptViewState(
-                        "apt_Transition",
-                        KPC_ARROW_ANIMATION_STATES[(mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() <= 1)
-                                                       ? KI_ARROW_INVISIBLE : KI_ARROW_VISIBLE],
-                        false);
-                    mUpArrowAnimator.AddOutputAptViewState(
-                        "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE], false);
-                    mLoadHeaderText.SetText(KAC_RECENT_OPTIONS_STRING_ID);
-                }
-                else if (meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT &&
-                         mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 0)
-                {
-                    meOptionsToLoad = E_OPTIONS_TO_LOAD_SAVED;
-                    miStartItem     = 0;
-                    ShowLoadOptions();
-                    mMenuOptions.HighlightIndex(0);
-                    mDownArrowAnimator.AddOutputAptViewState(
-                        "apt_Transition",
-                        KPC_ARROW_ANIMATION_STATES[(mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() <= 1)
-                                                       ? KI_ARROW_INVISIBLE : KI_ARROW_VISIBLE],
-                        false);
-                    mUpArrowAnimator.AddOutputAptViewState(
-                        "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE], false);
-                    mLoadHeaderText.SetText(KAC_CREATED_OPTIONS_STRING_ID);
-                }
-                break;
 
             default:
                 break;
@@ -2972,6 +3103,20 @@ namespace BrnGui
                 case 21:
                     break;
 
+                case KI_EVENT_GUI_CACHE:
+                    HandleGuiCacheEvent(lpEvent);
+                    break;
+
+                case KI_EVENT_LOBBY_PLAYER_LIST:
+                    // An empty lobby means this player is creating the match.
+                    {
+                        const GuiEventNetworkLobbyPlayerList* lpLobbyList =
+                            static_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);   // :364
+                        CGS_ASSERT_AT(lpLobbyList != 0, "lpLobbyList", CGS_ARTIST_FILE, 290);
+                        mbIsCreating = lpLobbyList->miNumberOfPlayers == 0;
+                    }
+                    break;
+
                 case KI_EVENT_DISCONNECTED:
                     // Latch the disconnect reason for the popup and leave the screen.
                     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 300);
@@ -2988,21 +3133,7 @@ namespace BrnGui
                     break;
 
                 case KI_EVENT_OVERLAY_COMPLETE:
-                    CGS_ASSERT_AT(lpEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 2283);
-                    break;
-
-                case KI_EVENT_GUI_CACHE:
-                    HandleGuiCacheEvent(lpEvent);
-                    break;
-
-                case KI_EVENT_LOBBY_PLAYER_LIST:
-                    // An empty lobby means this player is creating the match.
-                    {
-                        const GuiEventNetworkLobbyPlayerList* lpLobbyList =
-                            static_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);   // :364
-                        CGS_ASSERT_AT(lpEvent != 0, "lpLobbyList", CGS_ARTIST_FILE, 290);
-                        mbIsCreating = lpLobbyList->miNumberOfPlayers == 0;
-                    }
+                    HandleOverlayComplete(lpEvent);
                     break;
 
                 case KI_EVENT_CAR_INFO_RESPONSE:
@@ -3035,6 +3166,11 @@ namespace BrnGui
         {
             mHelpBar.Update(mpGuiCache->GetTime());
         }
+    }
+
+    void OnlineGameOptions::HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent)
+    {
+        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 2283);
     }
 }
 
