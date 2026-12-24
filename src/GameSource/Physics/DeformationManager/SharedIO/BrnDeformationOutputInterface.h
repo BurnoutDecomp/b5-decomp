@@ -127,6 +127,9 @@ namespace BrnPhysics
             CgsSceneManager::EntityId                         maBaseEntityIDs[28];               // +0x0000
             const DeformationState*          mpDeformationState;                // +0x0070
             JointedPartStateQueue            mJointedPartStateQueue;            // +0x0074
+            // DWARF h:154 (body :446), the event by value: ARTIST PhysicalBodyPart::TestJointForBreaking 0x8260C4E8..0x8260C514.
+            void AddDetachedPartNotification(DetachedPartNotificationEvent lEvent) { mDetachedPartNotificationQueue.AddEventSafe(lEvent); }
+
             DetachedPartNotificationQueue    mDetachedPartNotificationQueue;    // +0x03A0
             BrokenJointNotificationQueue     mBrokenJointNotificationQueue;     // +0x09F0
             DetachedPartCurrentPositionQueue mDetachedPartCurrentPositionQueue; // +0x0B40

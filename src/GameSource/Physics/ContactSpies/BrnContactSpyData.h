@@ -167,7 +167,9 @@ namespace BrnPhysics
             void AddContact(const PhysicalCarPartContact& lrContact);
             void AddContact(const PropContact& lrContact);
             void AddContact(const DiscardedContact& lrContact);
-            void AddContact(const HingedPartContact& lrContact);
+            // Header-inline and unconditional: ARTIST PhysicalBodyPart::AddContactSpy 0x8260C0D0..0x8260C0DC calls
+            // BaseEventQueue<HingedPartContact>::AddEvent on the member queue (+0x151E0); no out-of-line copy exists.
+            void AddContact(const HingedPartContact& lrContact) { mHingedPartContactQueue.AddEvent(lrContact); }
 
         private:
             // ---- Members (byte offsets X360-attested; DWARF declaration order) ----

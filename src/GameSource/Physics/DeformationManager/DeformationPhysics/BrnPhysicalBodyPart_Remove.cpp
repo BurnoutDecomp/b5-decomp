@@ -168,68 +168,29 @@ namespace Deformation
     // =============================================================================================
     void PhysicalBodyPart::AddToScene(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput)
     {
-        // ---- 1. build the oriented box ----------------------------------------------------------
-        // The console clears five resource words and puts the static buffer in word 0;
-        // the native rw::Resource constructor clears the five slots before this assignment.
-        // BoxVolume::Initialize reads word 0 (`lwz r3, 0(r3)`).
-        rw::Resource lVolumeResource;
-        lVolumeResource.m_baseResources[0] = maBoxInitialiseBuffer;
+        // The static buffer goes in resource word 0, which BoxVolume::Initialize reads.
+        rw::Resource lResource;
+        lResource.m_baseResources[0] = maBoxInitialiseBuffer;
 
-        // The ctor spills v1 and re-reads it as three scalar floats, so the 3-float overload is the
-        // faithful spelling (the same one BrnActiveRaceCar_wQ5_01.cpp's AddToScene uses).
-        rw::collision::BoxVolume* lpVolume = rw::collision::BoxVolume::Initialize(
-            lVolumeResource,
-            mBoundingBoxHalfDimensions);
-        // The four `lvx128 part+0x120.. / stvx128 volume+0x00..` row copies: the box is expressed
-        // in the part's own oriented-bbox basis, replacing the identity frame the ctor stamped.
-        *lpVolume->GetRelativeTransform() = mBBoxOrientation;
+        rw::collision::BoxVolume* lpBox = rw::collision::BoxVolume::Initialize(lResource, mBoundingBoxHalfDimensions);
+        *lpBox->GetRelativeTransform() = mBBoxOrientation;
 
-        // ---- 2. the five scene posts -------------------------------------------------------------
-        // Every id derives from the ONE `ld 0x1D0(part)` the console performs (three times, but it
-        // is the same packed handle each time).
-        const CgsSceneManager::VolumeInstanceId lVolumeInstanceId = GetContactVolumeInstanceId();
-        const u64 luHandle     = lVolumeInstanceId.muId;
-        const u32 luEntityWord = static_cast<u32>(luHandle >> 32);
-        const CgsSceneManager::VolumeId lVolumeId = GetVolumeId();
+        CgsSceneManager::VolumeId lVolumeId = GetVolumeId();
+        lpSceneInput->AddDynamicVolume(lVolumeId, lpBox, KU8_PART_VOLUME_TYPE_FLAG);
 
-        // The console's r4 here is the 32-bit repacked volume word left in a 64-bit register whose
-        // upper dword the repack has already cleared, so the DWARF's 64-bit VolumeId form is the
-        // faithful spelling and posts exactly those bits.
-        lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_PART_VOLUME_TYPE_FLAG);
+        CgsSceneManager::VolumeInstanceId lVolumeInstanceID = GetContactVolumeInstanceId();
+        lpSceneInput->AddEntity(lVolumeInstanceID.GetEntityId(), KU_PART_SCENE_ENTITY_TYPE_FLAG,
+                                GetRigidBodyTransform().wAxis, KF_PART_SCENE_ENTITY_RADIUS);
+        lpSceneInput->AddVolumeInstance(lVolumeInstanceID, lVolumeId, GetRigidBodyTransform());
+        lpSceneInput->AddForCollision(lVolumeInstanceID,
+            static_cast<CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup>(KI_CULLING_GROUP_DEFORMABLE_PART),
+            rw::physics::ACTIVE_BODY, Vector3(0.0f, 0.0f, 0.0f), CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
+        lpSceneInput->SetVolumeInstanceCullingGroup(lVolumeInstanceID, KI_CULLING_GROUP_DEFORMABLE_PART);
 
-        // The bounding-sphere CENTRE is the body's world translation row (part+0x30), i.e. the
-        // rigid-body transform's wAxis -- NOT the bbox orientation's.
-        const Matrix44Affine lBodyTransform = GetRigidBodyTransform();
-        lpSceneInput->AddEntity(CgsSceneManager::EntityId(luEntityWord),
-                                KU_PART_SCENE_ENTITY_TYPE_FLAG,
-                                lBodyTransform.wAxis,
-                                KF_PART_SCENE_ENTITY_RADIUS);
+        // The triangle-cache slot: the manager starts fetching the world triangles around the part.
+        lpSceneInput->AddCachedObject(GetTriangleCacheSlot(), GetSphereRadius() + KF_PART_CACHE_SPHERE_PADDING);
 
-        // The volume instance carries the body's four transform rows (part+0x00/0x10/0x20/0x30).
-        lpSceneInput->AddVolumeInstance(lVolumeInstanceId, lVolumeId, lBodyTransform);
-
-        const Vector3 lZeroVelocity(0.0f, 0.0f, 0.0f);
-        lpSceneInput->AddForCollision(
-            lVolumeInstanceId,
-            static_cast<CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup>(
-                KI_CULLING_GROUP_DEFORMABLE_PART),                           // li r8, 9
-            rw::physics::ACTIVE_BODY,                                        // li r8, 4
-            lZeroVelocity,                               // the zeroed vmx lane
-            CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER); // li r8, 2
-
-        lpSceneInput->SetVolumeInstanceCullingGroup(lVolumeInstanceId,
-                                                    KI_CULLING_GROUP_DEFORMABLE_PART);
-
-        // ---- 3. claim the triangle-cache slot ----------------------------------------------------
-        // The part tells the cache manager to start fetching world triangles around it. Without
-        // this the broad phase has a volume instance with no cached geometry to test against, which
-        // is precisely why a shed panel used to pass through the road.
-        CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache lAddEvent;
-        lAddEvent.miCacheSlot = GetTriangleCacheSlot();
-        lAddEvent.mfCacheSphereRadius = GetSphereRadius() + KF_PART_CACHE_SPHERE_PADDING;
-        lpSceneInput->mAddToCacheQueue.AddEvent(lAddEvent);
-
-        mbAddedToScene = true;   // stb 1 -> part+0x1E5
+        mbAddedToScene = true;
     }
 
 }

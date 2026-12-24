@@ -292,9 +292,7 @@ namespace Deformation
         }
 
         // ---- (3) resolve the still-joined parts' contacts ----
-        mPartPool.UpdateJoinedParts(
-            // FLAG (fork seam, header note): the pool still models the interface locally.
-            reinterpret_cast<const PhysicsModuleIO::PotentialContactInterfaceModel*>(lpPotentialContactsInterface), lpContactSpyData, lvfTimeStep);
+        mPartPool.UpdateJoinedParts(lpPotentialContactsInterface, lpContactSpyData, lvfTimeStep);
 
         // ---- (4) recompute + republish one part's bounding box this frame ----
         mPartPool.UpdateABoundingBox(lpSceneInterface);

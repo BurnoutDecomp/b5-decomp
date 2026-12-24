@@ -238,19 +238,6 @@ namespace Vehicle
         return lfCarGroundDistanceCheck;
     }
 
-    // @0x825B2EF8  BrnPhysics::Vehicle::VehiclePhysics::GetTransformDelta
-    //   r11 = this+0x1370 (mPreviousTransform) ; r10 = this+0x10 (mTransform)
-    //   The X360 builds the inverse of mPreviousTransform inline: the orthonormal 3x3 is transposed
-    //   with vmrglw/vmrghw lane merges, and the inverse translation is the transpose applied to the
-    //   negated position (vsubfp v10,0,wAxis then the vmaddfp cascade). That inverse is then matrix-
-    //   multiplied by the current mTransform and the four affine rows are stored to the return buffer
-    //   (stvx128 -> result+0/+0x10/+0x20/+0x30).
-    //   So: delta = inverse(mPreviousTransform) * mTransform, in mPreviousTransform's local space.
-    Matrix44Affine VehiclePhysics::GetTransformDelta() const
-    {
-        return vpu::InverseOfMatrixWithOrthonormal3x3(mPreviousTransform) * mTransform;
-    }
-
     // @0x825C0000  BrnPhysics::Vehicle::VehiclePhysics::UpdateLinearVelocityMagnitude
     //   r9 = this+0x50 (mLinearVelocity) ; r10 = this+0x1340 (mNormLinearVelocityMag)
     //   0x825C0028 vmsum3fp128 v0,v10,v10 -> |v|^2 (dot3) ; 0x825C003C stvx128 v12(=0) zeroes +0x1340.

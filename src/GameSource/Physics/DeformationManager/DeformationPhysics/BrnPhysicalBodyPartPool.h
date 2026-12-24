@@ -85,51 +85,7 @@ namespace Deformation
 
 namespace PhysicsModuleIO
 {
-    // The per-frame potential-contact source UpdateJoinedParts reads the hinged-body-part
-    // contact queues from (DWARF: BrnPhysics::PhysicsModuleIO::PotentialContactInterface).
-    //
-    // ⛔ RENAMED 2026-08-06 (bridge de-facade wave): this modelled slice used to CLAIM the real
-    // class's name (`class BrnPhysics::PhysicsModuleIO::PotentialContactInterface`) while the
-    // AUTHORITATIVE type -- `struct PotentialContactInterface : CgsModule::IOBuffer` with 14
-    // EventQueue<CgsSceneManager PotentialContact,2048> custom queues -- is homed in
-    // BrnPhysicsModuleIO_PotentialContactInterface.h. The moment one TU included both headers
-    // (the de-facaded bridge TU does, through BrnPhysicsModule.h -> BrnDeformationManager.h ->
-    // this header), the fork met as a hard C2011 -- the predicted collision in both headers'
-    // own NOTEs. Renamed to ...Model so the fork can never meet again; UpdateJoinedParts'
-    // DWARF-real signature is restored when this model is rehomed onto the authoritative type
-    // (whose maCustomEventQueues[1]/[2] seats -- +163872/+327728 -- are exactly the two queue
-    // bases the pool asm reads).
-    //
-    // ADDITIVE GROW (own family): the X360 asm walks each queue as {count @ +8, PotentialContact
-    // array @ +0} and reads the two queues at fixed offsets off the interface base (the world
-    // queue and the car queue). This minimal definition models exactly that shape so
-    // UpdateJoinedParts can iterate it through declared accessors. FLAG: reconstructed-from-asm,
-    // member offsets best-effort.
-    class PotentialContactInterfaceModel
-    {
-    public:
-        struct CustomPotentialContactQueue
-        {
-            const BrnPhysics::Deformation::PotentialContact* GetContact(s32 liIndex) const
-            {
-                return &mpContacts[liIndex];
-            }
-            s32 GetNumContacts() const { return miNumContacts; }
-
-            // The three BaseEventQueue<T> members, in DWARF order: the events pointer, the
-            // capacity, then the live length. The host pointer is 8 bytes wide, so the two s32s
-            // land at +8/+12 here where the console has them at +4/+8 -- the member ORDER is what
-            // this model reproduces, and every read goes through the accessors above.
-            const BrnPhysics::Deformation::PotentialContact* mpContacts;  // BaseEventQueue::mpEvents
-            s32 mu32MaxContacts;                                          // BaseEventQueue::miMaxLength
-            s32 miNumContacts;                                            // BaseEventQueue::miLength
-        };
-
-        // The two hinged-body-part potential-contact queues (still-joined parts vs. the world,
-        // and vs. other cars). X360 reads them at the interface's two fixed sub-offsets.
-        const CustomPotentialContactQueue* GetHingedBodyPartWithWorldQueue() const;
-        const CustomPotentialContactQueue* GetHingedBodyPartWithCarQueue() const;
-    };
+    struct PotentialContactInterface;   // BrnPhysicsModuleIO_PotentialContactInterface.h
 }
 
 namespace Deformation
@@ -172,8 +128,8 @@ namespace Deformation
         PhysicalBodyPart* CreatePart(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                                      u16 lu16IKPartIndex, const DeformableObject* lpDeformableObject,
                                      RigidBodyId lRigidBodyId, CgsSceneManager::EntityId lGlobalVehicleId, s32 liMeshIndex,
-                                     const IKBodyPart* lpIKPart, Matrix44Affine lGraphicsTransform,
-                                     Matrix44Affine lVehicleTransform, Vector3 lLinearVelocity,
+                                     const IKBodyPart* lpIKPart, Matrix44Affine::InParam lGraphicsTransform,
+                                     Matrix44Affine::InParam lVehicleTransform, Vector3 lLinearVelocity,
                                      Vector3 lAngularVelocity);
 
         // BrnPhysicalBodyPartPool.h:82. Release the part in slot lu8Index back to the pool,
@@ -221,7 +177,7 @@ namespace Deformation
         // BrnPhysicalBodyPartPool.h:117. Resolve the still-joined parts: pull the per-part
         // potential contacts from the contact interface, accumulate them (PhysicalBodyPart::
         // AddContact), integrate each active joint, and forward to the contact spy.
-        void UpdateJoinedParts(const PhysicsModuleIO::PotentialContactInterfaceModel* lpPotentialContactsInterface,
+        void UpdateJoinedParts(const PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface,
                                BrnPhysics::ContactSpy::ContactSpyData* lpContactSpyData, VecFloat lvfTimeStep);
 
         // BrnPhysicalBodyPartPool.h:120. Whether the given slot index is currently in use.

@@ -1631,49 +1631,20 @@ namespace Props
         Vector3                              lNormal,
         Vector3                              lPointOnCar )
     {
-        namespace vpu = rw::math::vpu;
+        Vector3  lRelativeVelocity         = lpProp->GetLinearVelocity() - lpRaceCar->GetLocalVelocity( lPointOnCar, rw::physics::WORLD_SPACE );
+        VecFloat lRelativeSpeedAlongNormal = rw::math::vpu::Max( rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::Dot( lRelativeVelocity, lNormal ) );
 
-        // 0x825E3580..0x825E35B0. The velocity of the prop relative to the point of the car it
-        // struck. The car side is ExternalPhysicsBody::GetLocalVelocity, which the X360
-        // inlined into the cross-product chain transcribed in the banner.
-        const Vector3 lRelativeVelocity =
-            vpu::Subtract( lpProp->GetLinearVelocity(),
-                           lpRaceCar->GetLocalVelocity( lPointOnCar, rw::physics::WORLD_SPACE ) );
-
-        // 0x825E35B4 / 0x825E35B8. Only separation counts: a prop moving away from the car
-        // along the contact normal contributes nothing. Operand order matches `vmaxfp v13,
-        // v11, v13` (zero first).
-        const Vector4 lRelativeSpeedAlongNormal =
-            vpu::Max( vpu::Splat( 0.0f ),
-                      Vector4( vpu::Dot( lRelativeVelocity, lNormal ).GetVector() ) );
-
-        // 0x825E356C / 0x825E3574 / 0x825E35BC / 0x825E35C0. The debug mass override wins over
-        // the prop type's own mass.
         f32 lfPropMass = lpType->GetMass();
         if ( mbUseOverides )
         {
             lfPropMass = mfMassOverride;
         }
 
-        // 0x825E35C4 / 0x825E3600 / 0x825E3610 / 0x825E3614. A fast-moving prop hands the car
-        // proportionally less back. See the CONSOLE-VALUE WARNING in the banner: with the
-        // shipped (zero) constant this modifier is identically zero.
-        const Vector4 lSquaredPropSpeed =
-            Vector4( vpu::MagnitudeSquared( lpProp->GetLinearVelocity() ).GetVector() );
-
-        const Vector4 lPropSpeedModifier =
-            vpu::Clamp( KVF_MAX_PROP_SPEED_MPS - lSquaredPropSpeed,
-                        vpu::Splat( 0.0f ),
-                        vpu::GetVector4_One() );
-
-        // 0x825E360C / 0x825E3618 / 0x825E361C.
-        const Vector4 lImpulseMagnitude =
-            lRelativeSpeedAlongNormal * vpu::Splat( lfPropMass ) * lPropSpeedModifier;
-
-        const Vector3 lImpulse = vpu::Mult( lNormal, lImpulseMagnitude.GetVector().x );
-
-        // 0x825E35E8/0x825E35FC/0x825E361C/0x825E3620 -- the inlined
-        // `mPropCollisionImpulseSum += lImpulse`, flushed later by ApplyPropCollisionImpulseSum.
+        VecFloat lSquaredPropSpeed  = rw::math::vpu::MagnitudeSquared( lpProp->GetLinearVelocity() );
+        VecFloat lPropSpeedModifier = rw::math::vpu::Clamp( KVF_MAX_PROP_SPEED_MPS - lSquaredPropSpeed,
+                                                            rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One() );
+        VecFloat lImpulseMagnitude  = lRelativeSpeedAlongNormal * lfPropMass * lPropSpeedModifier;
+        Vector3  lImpulse           = lNormal * lImpulseMagnitude;
         lpRaceCar->AddPropCollisionImpulse( lImpulse );
     }
 }
@@ -3374,70 +3345,36 @@ void PropManager::ClampAcceleration( Vector3                                    
                                      VecFloat                                                   lvfOneOverTimeStep,
                                      CgsPhysics::PhysicsSimulationIO::InputBuffer*              lpSimModuleInputBuffer )
 {
-    namespace vpu = rw::math::vpu;
-
-    // :1191
     bool lbUpdateBody = false;
 
-    // ---- linear block @0x82627F20 ---------------------------------------------------------------
+    Vector3  lAcceleration = ( lUpdatedLinearVelocity - lLinearVelocity ) * lvfOneOverTimeStep;
+    VecFloat lvfAccelerationMagnitudeSquared = rw::math::vpu::MagnitudeSquared( lAcceleration );
+    if ( lvfAccelerationMagnitudeSquared > KVF_MAX_LINEAR_ACCELERATION_SQ )
     {
-        // :1193 / :1194
-        const Vector3  lAcceleration =
-            vpu::Mult(vpu::Subtract(lUpdatedLinearVelocity, lLinearVelocity), lvfOneOverTimeStep.GetVector().x);
-        const Vector4 lvfAccelerationMagnitudeSquared = vpu::Splat(vpu::MagnitudeSquared(lAcceleration));
-
-        if (lvfAccelerationMagnitudeSquared.GetVector().x > KVF_MAX_LINEAR_ACCELERATION_SQ.GetVector().x)
-        {
-            // :1199  accel * (MAX / |accel|) * dt + lastVelocity -- see the "renormalise" note.
-            // vpu::Magnitude is an UNGUARDED std::sqrt; the branch above is what makes the
-            // zero-length lane unreachable.
-            const f32 lfClampScale =
-                KVF_MAX_LINEAR_ACCELERATION.GetVector().x / vpu::Magnitude(lAcceleration);
-
-            lUpdatedLinearVelocity =
-                vpu::Add(vpu::Mult(vpu::Mult(lAcceleration, lfClampScale), lvfTimeStep.GetVector().x),
-                         lLinearVelocity);
-            lbUpdateBody = true;
-        }
+        VecFloat lvfAccelerationMagnitude = rw::math::vpu::Magnitude( lAcceleration );
+        lAcceleration *= KVF_MAX_LINEAR_ACCELERATION / lvfAccelerationMagnitude;
+        lUpdatedLinearVelocity = lLinearVelocity + lAcceleration * lvfTimeStep;
+        lbUpdateBody = true;
     }
 
-    // ---- angular block @0x82627FD8 --------------------------------------------------------------
+    Vector3  lAngularAcceleration = ( lUpdatedAngularVelocity - lAngularVelocity ) * lvfOneOverTimeStep;
+    VecFloat lvfAngularAccelerationMagnitudeSquared = rw::math::vpu::MagnitudeSquared( lAngularAcceleration );
+    if ( lvfAngularAccelerationMagnitudeSquared > KVF_MAX_ANGULAR_ACCELERATION_SQ )
     {
-        // :1211 / :1212
-        const Vector3  lAngularAcceleration =
-            vpu::Mult(vpu::Subtract(lUpdatedAngularVelocity, lAngularVelocity), lvfOneOverTimeStep.GetVector().x);
-        const Vector4 lvfAngularAccelerationMagnitudeSquared =
-            vpu::Splat(vpu::MagnitudeSquared(lAngularAcceleration));
-
-        if (lvfAngularAccelerationMagnitudeSquared.GetVector().x > KVF_MAX_ANGULAR_ACCELERATION_SQ.GetVector().x)
-        {
-            // :1217
-            const f32 lfClampScale =
-                KVF_MAX_ANGULAR_ACCELERATION.GetVector().x / vpu::Magnitude(lAngularAcceleration);
-
-            lUpdatedAngularVelocity =
-                vpu::Add(vpu::Mult(vpu::Mult(lAngularAcceleration, lfClampScale), lvfTimeStep.GetVector().x),
-                         lAngularVelocity);
-            lbUpdateBody = true;
-        }
+        VecFloat lvfAngularAccelerationMagnitude = rw::math::vpu::Magnitude( lAngularAcceleration );
+        lAngularAcceleration *= KVF_MAX_ANGULAR_ACCELERATION / lvfAngularAccelerationMagnitude;
+        lUpdatedAngularVelocity = lAngularVelocity + lAngularAcceleration * lvfTimeStep;
+        lbUpdateBody = true;
     }
 
-    // ---- the corrected re-post @0x8262808C ------------------------------------------------------
-    if (lbUpdateBody)
+    if ( lbUpdateBody )
     {
-        // :1231
         CgsPhysics::PhysicsSimulationIO::InUpdateRigidBody lOutUpdateRigidBodyEvent;
-
-        lOutUpdateRigidBodyEvent.mID        = lRigidBodyId;                     // `std r29, sp+0x60`
-        lOutUpdateRigidBodyEvent.mRigidBody = lpUpdateBodyEvent->mRigidBody;    // RigidBody::operator= @0x825E3410
-
-        // The two `vrlimi128 ...,1,0` splices: xyz from the clamped velocities, w preserved.
-        lOutUpdateRigidBodyEvent.mRigidBody.SetLinearVelocity(lUpdatedLinearVelocity);
-        lOutUpdateRigidBodyEvent.mRigidBody.SetAngularVelocity(lUpdatedAngularVelocity);
-
-        // @0x826280E0 `bl sub_825BCCB8` then @0x826280E8 the one-arg AddEvent. The accessor is the
-        // NON-const twin landed at CgsPhysicsSimulationModuleIO.h:190 this round.
-        lpSimModuleInputBuffer->GetUpdateRigidBodyQueue()->AddEvent(lOutUpdateRigidBodyEvent);
+        lOutUpdateRigidBodyEvent.mID        = lRigidBodyId;
+        lOutUpdateRigidBodyEvent.mRigidBody = lpUpdateBodyEvent->mRigidBody;
+        lOutUpdateRigidBodyEvent.mRigidBody.SetLinearVelocity( lUpdatedLinearVelocity );
+        lOutUpdateRigidBodyEvent.mRigidBody.SetAngularVelocity( lUpdatedAngularVelocity );
+        lpSimModuleInputBuffer->GetUpdateRigidBodyQueue()->AddEvent( lOutUpdateRigidBodyEvent );
     }
 }
 
@@ -3595,93 +3532,50 @@ void PropManager::ApplyAntiHerdingForce( CgsPhysics::PhysicsSimulationIO::InputB
                                          Vector3                                       lPropLinearVelocity,
                                          Vector3                                       /*lCollisionNormal*/ )
 {
-    namespace vpu = rw::math::vpu;
-
-    // NOTE: `this` is deliberately unread -- the X360 body overwrites r3 with r4 (the input
-    // buffer) at 0x82611558 before its only call and never touches a member. Measured, not
-    // an omission.
-
-    // :2120  |speedMPH| clamped -- `vandc` (sign-bit clear) then `vminfp`.
-    const Vector4 lvfRaceCarSpeed =
-        vpu::Min(vpu::Splat(std::fabs(lpRaceCar->GetSpeedMPH().GetFloat())),
-                 Vector4(KVF_SPEED_CLAMP.GetVector()));
-
-    // :2116  the car basis, with the centre-of-mass offset taken back out of the position
-    // (`Pos() -= TransformVector(transform, mCOMOffset)`).
-    // ⚠️ WHY THE HOMED HELPER *IS* CALLED HERE, WHERE ReadUpdatedBodies' decode (G) declines it:
-    // the committed vpu::TransformVector (matrix44affine_operation.h:41-53) forces `lvResult.w = 0`,
-    // whereas the console's cascade at 0x826114A8..0x826114B0 is full 4-lane and carries the basis
-    // rows' packed w scalars through. At THIS site the w lane is provably DEAD: the mutated Pos() is
-    // consumed only by the 3-lane `vmsum3fp128 v8,v8,v13` @0x826114C0 (Dot #1), by the `vspltw` of
-    // lanes 0/1/2 @0x826114C4..0x826114CC, and by InverseOfMatrixWithOrthonormal3x3, which reads
-    // lrPos.x/.y/.z only (same header, :199-215) and writes its own wAxis.w = 0. So the two policies
-    // in this file are deliberate, not a contradiction -- decode (G)'s site keeps a LIVE w lane.
-    Matrix44Affine lCarTransform = lpRaceCar->GetTransform();
-    lCarTransform.Pos() = vpu::Subtract(
-        lCarTransform.Pos(),
-        vpu::TransformVector(lCarTransform, lpRaceCar->GetSimpleAttribs()->mCOMOffset));
-
-    // :2123  vpu::Sgn of the prop's sideways offset along the car's right axis.
-    // Emitted as its own `vmsum3fp128` at 0x826114C0, ahead of (and separate from) the full
-    // inverse transform below -- reproduced as its own Dot for that reason. Numerically it is
-    // the same value as lPropRelativePosition.x.
-    const f32 lfSidewaysOffset =
-        vpu::Dot(vpu::Subtract(lPropWorldPos, lCarTransform.Pos()), lCarTransform.Right());
-    const f32 lSidewaysDirection =
-        (lfSidewaysOffset >= 0.0f) ? ((lfSidewaysOffset > 0.0f) ? 1.0f : 0.0f) : -1.0f;
-
-    // :2165 / :2124  the prop's position in the car's frame.
-    const Matrix44Affine lInverseCarTransform =
-        vpu::InverseOfMatrixWithOrthonormal3x3(lCarTransform);
-    const Vector3 lPropRelativePosition = vpu::TransformPoint(lInverseCarTransform, lPropWorldPos);
-
-    // :2121 / :2122  is the prop riding ABOVE the car's roof line? (only lane .y is read)
-    // The DWARF's type for this is MaskScalar; the scalar bool is exact -- see the banner's
-    // helper-by-helper note.
-    const Vector4 lvfPropHeightAboveCar =
-        vpu::Splat(lPropRelativePosition.GetVector().y - lpRaceCar->GetHalfExtent().GetVector().y);
-    const bool lAboveRaceCar = (lvfPropHeightAboveCar.GetVector().x > 0.0f);
-
-    // :2114 / :2125  the sideways shove, before either scale.
-    const Vector3 lForceDirection = vpu::Mult(lCarTransform.Right(), lSidewaysDirection);
-    const Vector3 lSideForce      =
-        vpu::Mult(vpu::Mult(lForceDirection, lvfRaceCarSpeed.GetVector().x), lvfPropMass.GetVector().x);
-
-    // :2117..:2119 / :2115  the upward component: only ever pushes the prop up towards the target
-    // relative velocity, never down (`vmaxfp` against zero).
-    const Vector3  lCarsWorldLinearVelocity = lpRaceCar->GetLinearVelocity();
-    const Vector4 lvfPropsUpwardVelocity   = vpu::Splat(
-        vpu::Dot(vpu::Subtract(lPropLinearVelocity, lCarsWorldLinearVelocity), lCarTransform.Up()));
-    const Vector4 lvfTargetUpwardVel =
-        vpu::Splat(lvfRaceCarSpeed.GetVector().x * KVF_ANTI_HERD_UPWARD_SCALE.GetVector().x);
-    const Vector4 lForceMagnitude = vpu::Splat(
-        vpu::Max(vpu::Splat(lvfTargetUpwardVel.GetVector().x - lvfPropsUpwardVelocity.GetVector().x), vpu::Splat(0.0f)).GetVector().x
-        * lvfPropMass.GetVector().x);
-
-    // :2126  the two `vsel`s, in the console's order.
-    Vector3 lFinalForce =
-        (lvfRaceCarSpeed.GetVector().x > KVF_MAX_SPEED_FOR_SIDE_FORCE.GetVector().x)
-            ? vpu::Add(vpu::Mult(lCarTransform.Up(), lForceMagnitude.GetVector().x),
-                       vpu::Mult(lSideForce, KVF_ANTI_HERD_HIGH_SPEED_SIDE_SCALE.GetVector().x))
-            : vpu::Mult(lSideForce, KVF_ANTI_HERD_SIDE_SCALE.GetVector().x);
-
-    if (lAboveRaceCar)
-    {
-        {
-    const Vector3 lAggregateValue( 0.0f, 0.0f, 0.0f );
-            lFinalForce = lAggregateValue;
-        }
-    }
-
-    // :2113  the event: the 8-byte handle at +0x00, the force at +0x10 (`std r6, sp+0x70`,
-    // `stvx128 v0, sp+0x80`). AddEventSafe, not AddEvent.
     CgsPhysics::PhysicsSimulationIO::InApplyForce lApplyForceEvent;
+    Vector3        lForceDirection;
+    VecFloat       lForceMagnitude;
+    Matrix44Affine lCarTransform;
+    VecFloat       lvfPropsUpwardVelocity;
+    Vector3        lCarsWorldLinearVelocity;
+    VecFloat       lvfTargetUpwardVel;
+    VecFloat       lvfRaceCarSpeed;
+    VecFloat       lvfPropHeightAboveCar;
+    rw::math::vpu::MaskScalar lAboveRaceCar;
+    VecFloat       lSidewaysDirection;
+    Vector3        lPropRelativePosition;
+    Vector3        lSideForce;
+    Vector3        lFinalForce;
+
+    lvfRaceCarSpeed = rw::math::vpu::Min( rw::math::vpu::Abs( lpRaceCar->GetSpeedMPH() ), KVF_SPEED_CLAMP );
+
+    lCarTransform = lpRaceCar->GetTransform();
+    lCarTransform.Pos() -= rw::math::vpu::TransformVector( lpRaceCar->GetSimpleAttribs()->mCOMOffset, lCarTransform );
+
+    lSidewaysDirection = rw::math::vpu::Sgn( rw::math::vpu::Dot( lPropWorldPos - lCarTransform.Pos(), lCarTransform.Right() ) );
+    lForceDirection    = lCarTransform.Right() * lSidewaysDirection;
+    lSideForce         = lForceDirection * lvfRaceCarSpeed * lvfPropMass;
+
+    // The upward part: hold the prop at a rising speed that follows the car's.
+    lCarsWorldLinearVelocity = lpRaceCar->GetLinearVelocity();
+    lvfPropsUpwardVelocity   = rw::math::vpu::Dot( lPropLinearVelocity - lCarsWorldLinearVelocity, lCarTransform.Up() );
+    lvfTargetUpwardVel       = lvfRaceCarSpeed * KVF_ANTI_HERD_UPWARD_SCALE;
+    lForceMagnitude          = rw::math::vpu::Max( lvfTargetUpwardVel - lvfPropsUpwardVelocity, rw::math::vpu::GetVecFloat_Zero() ) * lvfPropMass;
+
+    lFinalForce = rw::math::vpu::Select( rw::math::vpu::CompGreaterThan( lvfRaceCarSpeed, KVF_MAX_SPEED_FOR_SIDE_FORCE ),
+                                         lCarTransform.Up() * lForceMagnitude + lSideForce * KVF_ANTI_HERD_HIGH_SPEED_SIDE_SCALE,
+                                         lSideForce * KVF_ANTI_HERD_SIDE_SCALE );
+
+    // Nothing is applied to a prop that is above the car.
+    Matrix44Affine lInverseCarTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3( lCarTransform );
+    lPropRelativePosition = rw::math::vpu::TransformPoint( lPropWorldPos, lInverseCarTransform );
+    lvfPropHeightAboveCar = lPropRelativePosition.GetY() - lpRaceCar->GetHalfExtent().GetY();
+    lAboveRaceCar         = rw::math::vpu::CompGreaterThan( lvfPropHeightAboveCar, rw::math::vpu::GetVecFloat_Zero() );
+    lFinalForce           = rw::math::vpu::Select( lAboveRaceCar, rw::math::vpu::GetVector3_Zero(), lFinalForce );
+
     lApplyForceEvent.mID    = lPropRigidBodyId;
     lApplyForceEvent.mForce = lFinalForce;
-
-    // @0x826115A0 `bl sub_825BCD60` -> the NON-const accessor landed at
-    // CgsPhysicsSimulationModuleIO.h:201 this round; @0x826115A8 the bounds-gated post.
-    lpSimInputBuffer->GetApplyForceQueue()->AddEventSafe(lApplyForceEvent);
+    lpSimInputBuffer->GetApplyForceQueue()->AddEventSafe( lApplyForceEvent );
 }
 
 // =================================================================================================
@@ -4673,104 +4567,41 @@ void PropManager::AddContactResultsToQueue(
     CgsSceneManager::CgsCollision::CollisionGenerator*      lpCollisionGenerator,
     CgsSceneManager::EntityId                               lWorldEntityId )
 {
-    typedef CgsSceneManager::CgsCollision::CollisionResultList CollisionResultList;
-    typedef CgsSceneManager::CgsCollision::PrimitiveTestResult PrimitiveTestResult;
-    typedef CgsSceneManager::SceneManagerIO::PotentialContact  PotentialContact;
-
-    // :2813 -- non-gating. s32 member against a u16 accessor under the console's SIGNED compare;
-    // the cast keeps that signedness rather than letting the comparison go unsigned.
-    CGS_ASSERT_AT( miNumPropsAddedToContactGen
-                    == static_cast<s32>( lpCollisionGenerator->GetNumUsedResultLists() ),
+    CGS_ASSERT_AT( miNumPropsAddedToContactGen == static_cast<s32>( lpCollisionGenerator->GetNumUsedResultLists() ),
                 "miNumPropsAddedToContactGen == lpContactGenerator->GetNumUsedResultLists()", CGS_ARTIST_BRNPROPMANAGER_FILE, 2813);
 
-    // The bound is re-read every iteration (lhz through r29 at 0x82612F7C and 0x826131B4).
-    for ( s32 liResultsList = 0;
-          liResultsList < static_cast<s32>( lpCollisionGenerator->GetNumUsedResultLists() );
-          ++liResultsList )
+    for ( s32 liResultsList = 0; liResultsList < lpCollisionGenerator->GetNumUsedResultLists(); ++liResultsList )
     {
-        // Carries the console's own "luIndex < mu16NumUsedResultLists" tripwire
-        // (CgsCollisionGenerator.h:303) and returns the 16-byte header BY VALUE, as @0x825B2AE0.
-        const CollisionResultList lResultList =
+        CgsSceneManager::CgsCollision::CollisionResultList lResultList =
             lpCollisionGenerator->GetResultList( static_cast<u16>( liResultsList ) );
 
-        const u16 lu16NumResults = lResultList.mu16NumResults;
-        if ( lu16NumResults == 0 )
+        for ( u16 lu16Result = 0; lu16Result < lResultList.mu16NumResults; ++lu16Result )
         {
-            continue;                                                   // 0x82613028 beq
-        }
+            const CgsSceneManager::CgsCollision::PrimitiveTestResult& lResult = lResultList.GetPrimitiveTestResult( lu16Result );
 
-        // 0x82613038 -- hoisted out of the record loop by the console, once per result list.
-        const u64 lu64WorldEntityWord = static_cast<u64>( static_cast<u32>( lWorldEntityId ) ) << 32;
+            CgsSceneManager::SceneManagerIO::PotentialContact lContact;
+            lContact.mNormal             = lResult.mPrimitive0Normal;
+            lContact.mPointOnA           = lResult.mPrimitive0Contact.GetVector3();
+            lContact.mPointOnB           = lResult.mPrimitive1Contact.GetVector3();
+            lContact.muPolyTagA          = lResult.muPrimitive0Tag;
+            lContact.muPolyTagB          = lResult.muPrimitive1Tag;
+            lContact.mu16PrimitiveIndexA = lResult.muPrimitive0Index;
+            lContact.mu16PrimitiveIndexB = lResult.muPrimitive1Index;
 
-        // meResultType == 0 lists carry 80-byte PrimitiveTestResults; the console walks them at
-        // that raw stride off mpResults (`index*80`), NOT through the 112-stride GetResult.
-        // Identical to the committed twin, BrnVehicleManagerContactGeneration.cpp:713-715.
-        const PrimitiveTestResult* lpaResults =
-            reinterpret_cast<const PrimitiveTestResult*>( lResultList.mpResults );
-
-        for ( u16 lu16Result = 0; lu16Result < lu16NumResults; ++lu16Result )
-        {
-            // The per-record cursor bound (CgsCollisionResultList.h:148), at the top of the body.
-            CGS_ASSERT_AT( lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults" , CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H, 148);
-            const PrimitiveTestResult& lrResult = lpaResults[lu16Result];
-
-            // 0x8261306C..0x826130D0 -- GetValue() carries the E_ENTITYTYPE_PROP owner tripwire
-            // (BrnPropEntityID.h:278) the console re-runs per record.
-            const u32 luPropEntityWord =
-                maPropsAddedToContactGen[liResultsList].GetValue();
-
-            PotentialContact lContact;
-
-            // Full 16-byte lane copies (lvx/stvx on the console): Vector3Plus source, Vector3
-            // destination, w lane carried verbatim -- the committed twin's spelling.
-            {
-                const Vector3 lAggregateValue( lrResult.mPrimitive0Contact.GetVector() );
-                lContact.mPointOnA = lAggregateValue;
-            }
-            {
-                const Vector3 lAggregateValue( lrResult.mPrimitive1Contact.GetVector() );
-                lContact.mPointOnB = lAggregateValue;
-            }
-
-            // ⚠️ UNMODIFIED -- no sign flip and no tag selection on this path. See difference (3)
-            // in the ICF block above; the vehicle twin's negation must NOT be copied here.
-            lContact.mNormal = lrResult.mPrimitive0Normal;
-
-            // The 8-bit truncations are the console's (`clrlwi rN,rN,24`), not a tidy-up.
-            lContact.muVolumeInstanceIdA.muId =
-                ( static_cast<u64>( luPropEntityWord ) << 32 )
-                | static_cast<u64>( lrResult.muPrimitive0Index & 0x00FFu );
-            lContact.muVolumeInstanceIdB.muId =
-                lu64WorldEntityWord
-                | static_cast<u64>( lrResult.muPrimitive1Index & 0x00FFu );
-
-            lContact.muPolyTagA          = lrResult.muPrimitive0Tag;
-            lContact.muPolyTagB          = lrResult.muPrimitive1Tag;
-            lContact.mu16PrimitiveIndexA = lrResult.muPrimitive0Index;   // RAW u16, not truncated
-            lContact.mu16PrimitiveIndexB = lrResult.muPrimitive1Index;
-
-            // 0x82613104 -- the SINGLE-argument overload (r3/r4 only).
+            // The volume index of each id is the low byte of the primitive index.
+            const CgsSceneManager::EntityId lPropEntityId = maPropsAddedToContactGen[ liResultsList ];
+            lContact.muVolumeInstanceIdA.muId = ( static_cast<u64>( static_cast<u32>( lPropEntityId ) ) << 32 )
+                                              | static_cast<u8>( lResult.muPrimitive0Index );
+            lContact.muVolumeInstanceIdB.muId = ( static_cast<u64>( static_cast<u32>( lWorldEntityId ) ) << 32 )
+                                              | static_cast<u8>( lResult.muPrimitive1Index );
             lpContactInterface->AddEvent( lContact );
 
-            // 0x82613108 -- the debug ring, null-guarded. Store order in the asm is
-            // mNormal / mPoint0 / mPoint1; written in struct order here (three independent field
-            // stores to the same record, no aliasing between them).
             if ( mpDebugWorldContacts != NULL )
             {
-                DebugWorldContactInfo& lrDebugContact =
-                    mpDebugWorldContacts[miNumDebugWorldContacts % KI_MAX_DEBUG_WORLD_CONTACTS];
-
-                {
-                    const Vector3 lAggregateValue( lrResult.mPrimitive0Contact.GetVector() );
-                    lrDebugContact.mPoint0 = lAggregateValue;
-                }
-                {
-                    const Vector3 lAggregateValue( lrResult.mPrimitive1Contact.GetVector() );
-                    lrDebugContact.mPoint1 = lAggregateValue;
-                }
-                lrDebugContact.mNormal = lrResult.mPrimitive0Normal;
-
-                ++miNumDebugWorldContacts;                              // 0x82613190, unwrapped
+                mpDebugWorldContacts[ miNumDebugWorldContacts % KI_MAX_DEBUG_WORLD_CONTACTS ].mNormal = lContact.mNormal;
+                mpDebugWorldContacts[ miNumDebugWorldContacts % KI_MAX_DEBUG_WORLD_CONTACTS ].mPoint0 = lContact.mPointOnA;
+                mpDebugWorldContacts[ miNumDebugWorldContacts % KI_MAX_DEBUG_WORLD_CONTACTS ].mPoint1 = lContact.mPointOnB;
+                ++miNumDebugWorldContacts;
             }
         }
     }
@@ -5556,50 +5387,35 @@ void PropManager::BeginPropWorldContactGeneration(
     CgsMemory::LinearMalloc*                                       lpLinearMalloc,
     VecFloat                                                       lvfTimeStep )
 {
-    // 0x82628CE8 -- the derived no-arg override feeding its own embedded arena
-    // (console: generator + 0x12400, size 0x200000). Result dropped by the console.
     lpCollisionGenerator->Prepare();
+    miNumJobsAdded = 0;
 
-    miNumJobsAdded = 0;                                                     // stw 0x9C
-
-    mpPrimitiveWithTriangleStream =
-        lpCollisionGenerator->CreateCollidePrimitiveListWithTriangleListStream( 100 );  // li r4,0x64
+    mpPrimitiveWithTriangleStream = lpCollisionGenerator->CreateCollidePrimitiveListWithTriangleListStream( 100 );
     CGS_ASSERT_AT( mpPrimitiveWithTriangleStream != NULL,
-                "mpPrimitiveWithTriangleStream", CGS_ARTIST_BRNPROPMANAGER_FILE, 2346);                          // :2346, non-gating
+                "mpPrimitiveWithTriangleStream", CGS_ARTIST_BRNPROPMANAGER_FILE, 2346);
 
-    miNumPropsAddedToContactGen = 0;                                        // stw 0x6570
+    miNumPropsAddedToContactGen = 0;
 
-    // The bound is re-read every iteration (lwz 0x688 at both 0x82628D30 and 0x82628DA0).
     for ( s32 liEvent = 0; liEvent < mUpdatedProps.GetLength(); ++liEvent )
     {
-        const UpdatePropEvent& lrEvent = mUpdatedProps.GetEvent( liEvent );
-
-        if ( lrEvent.mbFrozen )
+        const UpdatePropEvent& lEvent = mUpdatedProps.GetEvent( liEvent );
+        if ( !lEvent.mbFrozen )
         {
-            continue;                                                       // lbz 0x68 / bne
-        }
-
-        // 0x82628D6C -- bare `clrlwi r11,r11,22`; see the divergence note above.
-        if ( lrEvent.mEntityId.GetPartIndex() != 0u )
-        {
-            DoPartWorldContactGeneration( lpCollisionGenerator, lpTriangleCacheInterface,
-                                          lrEvent, miNumJobsAdded, lpLinearMalloc, lvfTimeStep );
-        }
-        else
-        {
-            DoPropInstanceWorldContactGeneration( lpCollisionGenerator, lpTriangleCacheInterface,
-                                                  lrEvent, miNumJobsAdded, lpLinearMalloc,
-                                                  lvfTimeStep );
+            if ( lEvent.mEntityId.IsPart() )
+            {
+                DoPartWorldContactGeneration( lpCollisionGenerator, lpTriangleCacheInterface, lEvent, miNumJobsAdded,
+                                              lpLinearMalloc, lvfTimeStep );
+            }
+            else
+            {
+                DoPropInstanceWorldContactGeneration( lpCollisionGenerator, lpTriangleCacheInterface, lEvent, miNumJobsAdded,
+                                                      lpLinearMalloc, lvfTimeStep );
+            }
         }
     }
 
-    // 0x82628DB0..0x82628DF4 -- SimpleDataStreamProducer::Begin() inlined by the console.
     mpPrimitiveWithTriangleStream->Begin();
-
-    // 0x82628E00 -- the last call before the epilogue (tail POSITION, an ordinary `bl`); the
-    // returned EA::Jobs::Job* is dropped (no store for it exists in the 89 instructions).
-    lpCollisionGenerator->RunCollidePrimitiveListWithTriangleListStream(
-        mpPrimitiveWithTriangleStream );
+    lpCollisionGenerator->RunCollidePrimitiveListWithTriangleListStream( mpPrimitiveWithTriangleStream );
 }
 
 // =================================================================================================
@@ -6060,280 +5876,73 @@ namespace Props
 void PropManager::CreatePart( PropEntityID                                             lEntityId,
                               u32                                                      luPropTypeIndex,
                               s16                                                      li16PartIndex,
-                              Matrix44Affine                                           lTransform,
+                              Matrix44Affine::InParam                                  lTransform,
                               Vector3                                                  lLinearVelocity,
                               Vector3                                                  lAngularVelocity,
                               s32                                                      liSlotIndex,
                               CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput,
                               CgsPhysics::PhysicsSimulationIO::InputBuffer*            lpSimModuleInputBuffer )
 {
-    // :839 -- the DWARF's own name for the slot this part takes (see the banner).
-    const s32 liPropPartIndex = liSlotIndex;
+    s32                                             liPropPartIndex;
+    CgsPhysics::RigidBodyId                         lRigidBodyId;
+    CgsPhysics::PhysicsSimulationIO::InAddRigidBody lSimulationAddBodyEvent;
+    Vector3                                         lInverseInertia;
+    const PropTypeData*                             lpType;
+    const PropPartTypeData*                         lpPartType;
+    PropPartInstance*                               lpPropPart;
 
-    // :851. 0x82627900 `clrlwi r11, r17, 22` == lEntityId & 0x3FF == the part-index field, then
-    // the standard subfic/subfe/clrlwi-31 (x != 0) boolean idiom -> `IsPart()`.
-    // ⚠️ DIVERGENCE, STATED NOT HIDDEN: the console open-codes that mask with NO `bl` between
-    // 0x826278FC and 0x82627928 -- i.e. no owner tripwire. The tree's only accessor for the field,
-    // PropEntityID::GetPartIndex(), is out-of-line and opens with AssertIsProp(), so calling it
-    // here adds one call + one owner assert the console does not emit at this point. The VALUE is
-    // identical and the owner is asserted twelve instructions later anyway (see the RigidBodyId
-    // build below), so this is a note, not a bug. The DWARF-declared `bool IsPart() const`
-    // (BrnPropEntityID.h:27) is what this line wants; it is not declared in this tree yet.
-    CGS_ASSERT_AT( lEntityId.GetPartIndex() != 0u, "lEntityId.IsPart()", CGS_ARTIST_BRNPROPMANAGER_FILE, 851);
+    CGS_ASSERT_AT( lEntityId.IsPart(), "lEntityId.IsPart()", CGS_ARTIST_BRNPROPMANAGER_FILE, 851);
 
-    // :856. 0x82627964 `cmpwi cr6, r30, -1` -- SIGNED, against the class's own
-    // KI_PROP_INDEX_NOT_FOUND == -1.
+    liPropPartIndex = liSlotIndex;
     CGS_ASSERT_AT( liPropPartIndex != KI_PROP_INDEX_NOT_FOUND, "liPropPartIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 856);
-
-    // :857. mUsedParts is the BitArray<30> at console this+0x90; reached by name.
-    // The console emits IsBitSet's OWN bound tripwire inline first (0x826279A8..0x82627A30:
-    // StrStream "invalid index : " << liPropPartIndex << " < " << 30, fired at CgsBitArray.h:203).
-    // CgsBitArray.h's banner (:15-17) states that tripwire is the CALLER's to emit because the
-    // container header carries no assert-system dependency, and BrnPropManager_PropInstanceQueries
-    // .cpp:59/:78 is the committed precedent for spelling it as a plain "invalid index" here.
-    // Note the console's compare is `cmplwi ... 0x1E` -- UNSIGNED -- which is why a -1 index falls
-    // straight through the :856 assert into this one (the emission literally branches from the
-    // :856 assert into the bound-assert block at 0x8262799C).
-    CGS_ASSERT_AT( !mUsedParts.IsBitSet( static_cast<u32>( liPropPartIndex ) ),
+    CGS_ASSERT_AT( !mUsedParts.IsBitSet( liPropPartIndex ),
                 "!mUsedParts.IsBitSet( liPropPartIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 857);
-
-    // :858. SetBit's own bound tripwire first (0x82627A94..0x82627B1C: StrStream "Index: " <<
-    // liPropPartIndex << ", Number of bits: " << 30, fired at CgsBitArray.h:222 -- a DIFFERENT
-    // line from IsBitSet's :203 and from UnSetBit's :241), then the ld/or/std at
-    // 0x82627B28..0x82627B30.
-    CGS_ASSERT( static_cast<u32>( liPropPartIndex ) < mUsedParts.GetCapacity(), "Index" );
-    mUsedParts.SetBit( static_cast<u32>( liPropPartIndex ) );
-
-    // :859. ⚠️ MEASURED ORDER, not a transcription slip: the bit is SET at 0x82627B30 and the
-    // ceiling is asserted afterwards (the `cmpwi cr6, r30, 0x1E` at 0x82627B24 is scheduled into
-    // the middle of the bit math but its `blt` is at 0x82627B34, after the `stdx`). This compare is
-    // SIGNED (`cmpwi`), unlike the container's unsigned one above. The DWARF's `CgsDev::StrStream
-    // lStrStream @859` independently confirms the stream lives on this line.
-    // `<< liPropPartIndex` binds the s32 overload -- the console calls the "%d" formatter (0x821F0E50) here, not the
-    // "%u" one it uses for the bound messages above.
+    mUsedParts.SetBit( liPropPartIndex );
     CGS_ASSERT_STREAM_AT( liPropPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ),
                           "Too many physical parts: " << liPropPartIndex << "\n",
-                          CGS_ARTIST_FILE, 859 );
+                          CGS_ARTIST_BRNPROPMANAGER_FILE, 859 );
 
-    // :849. `lwz r11, 0x8C(r16)` + `slwi r10, r30, 6` == mpaPartInstances + idx*64 (CONSOLE
-    // stride); the host sizeof strides the array.
-    PropPartInstance* lpPropPart = &mpaPartInstances[ liPropPartIndex ];
-
-    // 0x82627BD4..0x82627BE8 -- SIX stores into the slot, all plain and inline (no `bl`), in the
-    // emission's own order:
-    //     stb 0x39 = 0            mbUpdated        <- no setter exists on PropPartInstance
-    //     stvx +0x10 = {0,0,0,0}  mLinearVelocity  <- SetLinearVelocity is a `bl`; this is not it
-    //     stw  0x30 = r17         mEntityId        -> SetEntityId
-    //     stvx +0x20 = {0,0,0,0}  mAngularVelocity <- ALSO Construct's store; this body never calls
-    //                                                  SetAngularVelocity (there is no such `bl`)
-    //     stw  0x34 = r19         muTypeId         -> SetType
-    //     stb  0x38 = r15         mu8PartId        -> SetPartId (the low byte of li16PartIndex)
-    // and NOTHING is stored to +0x00 (mPos) -- SetPosition writes it two instructions later.
-    //
-    // ⚠️ INFERENCE, FLAGGED: the three fields with no matching named setter (mbUpdated and the two
-    // zeroed velocity lanes) are written here as PropPartInstance::Construct(). What is MEASURED
-    // is the three plain stores; what is INFERRED is that they are that DWARF-declared method
-    // inlined (the DecFIGS callee list for CreatePart names PropPartInstance::Construct, which is
-    // what makes the inference more than a guess). It IS load-bearing for the link:
-    // PropPartInstance::Construct (BrnPropPartInstance.h:37) is declaration-only in this tree, so
-    // this call is an unresolved external and is reported as such rather than stubbed.
-    //
-    // ⚠️⚠️ CONTRACT FOR WHOEVER BODIES PropPartInstance::Construct (round-2 MUST_FIX -- the earlier
-    // "even a Construct() that zeroed the whole record would be indistinguishable" argument covered
-    // only a Construct that zeroes MORE, and the dangerous direction is one that zeroes LESS):
-    // at this call site the console zeroes mLinearVelocity (+0x10), mAngularVelocity (+0x20) and
-    // mbUpdated (+0x39), and does NOT write mPos (+0x00). NOTHING ELSE IN CreatePart WRITES +0x20 --
-    // measured: the only store to it in all 382 instructions is `stvx128 v0, r31, r24` @0x82627BE0
-    // with v0 == vspltisw 0 and r24 == 0x20 -- so a Construct() that omits the mAngularVelocity zero
-    // leaves stale garbage from the previously recycled part slot where the console guarantees zero.
-    // That IS observable. mLinearVelocity is re-written by SetLinearVelocity below, mPos by
-    // SetPosition, so those two are the forgiving ones; +0x20 and +0x39 are not.
+    lpPropPart = &mpaPartInstances[ liPropPartIndex ];
     lpPropPart->Construct();
     lpPropPart->SetEntityId( lEntityId );
     lpPropPart->SetType( luPropTypeIndex );
     lpPropPart->SetPartId( static_cast<u8>( li16PartIndex ) );
-
-    // 0x82627BEC `lvx128 v1, r0, r25` with r25 == &lTransform + 0x30 == the affine's translation
-    // row, then `bl PropPartInstance::SetPosition @0x825DE798`.
     lpPropPart->SetPosition( lTransform.Pos() );
-    // 0x82627BF4 `vmr128 v1, v127` then `bl PropPartInstance::SetLinearVelocity @0x825DE860`.
-    // ⚠️ MEASURED ASYMMETRY, stated exactly (round-2 MUST_FIX -- the earlier wording said "the
-    // ANGULAR velocity is NOT written to the instance", which contradicts the zero store above):
-    // the lAngularVelocity PARAMETER is never stored into the instance. mAngularVelocity (+0x20) IS
-    // written, with ZERO, by Construct() above; lAngularVelocity itself (v126) survives untouched to
-    // the InAddRigidBody record below and nowhere else -- there is no second `bl` and no `stvx` of
-    // v126 into lpPropPart anywhere in the body (the only two stvx of v126 are the prologue spill
-    // @0x826278E0 and the event record @0x82627D04).
     lpPropPart->SetLinearVelocity( lLinearVelocity );
 
-    // :874. `cmplwi cr6, r19, 0x1F4` == 500 == KU_MAX_PROP_TYPES.
     CGS_ASSERT_AT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES", CGS_ARTIST_BRNPROPMANAGER_FILE, 874);
-
-    // :847. 0x82627C28 `addi r3, r16, 0x54` -> CgsResource::ResourcePtr<T>::operator-> (0x822868E0,
-    // identified by its baked assert "Can not instance resource pointer..." at CgsResourcePtr.h:544,
-    // the NON-const overload's line), then `bl PropPhysicsDataHeader::GetType @0x82277C50` with
-    // r4 = luPropTypeIndex. mpPhysicsData is the ResourcePtr at console this+0x54.
-    const PropTypeData* lpType = mpPhysicsData->GetType( luPropTypeIndex );
-
-    // :876. `extsh r31, r15` (li16PartIndex SIGN-extended) vs `lbz r11, 0x5D(r29)`
-    // (muNumberOfParts, zero-extended), compared with `cmpw` -- a SIGNED compare of the two.
-    CGS_ASSERT_AT( static_cast<s32>( li16PartIndex ) < static_cast<s32>( lpType->GetNumberOfParts() ),
+    lpType = mpPhysicsData->GetType( luPropTypeIndex );
+    CGS_ASSERT_AT( li16PartIndex < lpType->GetNumberOfParts(),
                 "li16PartIndex < lpType->muNumberOfParts", CGS_ARTIST_BRNPROPMANAGER_FILE, 876);
 
-    // :880 / :881. The same two conditions again, on two further source lines. Both are in the
-    // emission in full (0x82627C6C..0x82627CAC) and both re-load `lbz 0x5D(r29)`.
     CGS_ASSERT_AT( luPropTypeIndex < KU_MAX_PROP_TYPES, "luPropTypeIndex < KU_MAX_PROP_TYPES", CGS_ARTIST_BRNPROPMANAGER_FILE, 880);
-    CGS_ASSERT_AT( static_cast<s32>( li16PartIndex ) < static_cast<s32>( lpType->GetNumberOfParts() ),
+    CGS_ASSERT_AT( li16PartIndex < lpType->GetNumberOfParts(),
                 "li16PartIndex < lpType->muNumberOfParts", CGS_ARTIST_BRNPROPMANAGER_FILE, 881);
+    lpPartType = &lpType->GetParts()[ li16PartIndex ];
 
-    // :848. `lwz r10, 0x40(r29)` == PropTypeData::maParts (console +0x40, host +0x48) and
-    // partIdx*48 == the CONSOLE PropPartTypeData stride; indexed by name here.
-    const PropPartTypeData* lpPartType = &lpType->GetParts()[ li16PartIndex ];
+    lpSceneInput->AddCachedObject( KI_PROP_PART_CACHE_START_INDEX + liPropPartIndex, lpPartType->GetBoundingRadius() );
 
-    // 0x82627CD4..0x82627CE4 -- register this part's triangle-cache slot with the scene.
-    // `addi r11, r30, 0x2B` == KI_PROP_PART_CACHE_START_INDEX + liPropPartIndex, and
-    // `lfs f0, 0x28(r31)` == PropPartTypeData::mfSphereRadius (console +0x28, host +0x30).
-    // ⚠️ MEASURED: the radius is the RAW GetBoundingRadius() -- there is NO KF_TRIANGLE_CACHE_PADDING
-    //    add here, unlike the two UpdateCachedObjectPosition producers
-    //    (BrnDetachedWheelManager.cpp:260 / BrnDetachedPartManager.cpp:299). No `fadds` and no
-    //    rodata float load between 0x82627CD8 and 0x82627CE4.
-    // ⚠️ The DWARF names an `AddCachedObject` producer on InSceneUpdateInterface
-    //    (CgsSceneManagerIO_SceneUpdate.h:472) that this tree does not declare; the console inlines
-    //    it, so the emission is a bare `bl BaseEventQueue<InEventAddToCache>::AddEvent @0x825E4620`
-    //    on the queue itself. Appending to the named queue member reproduces that call exactly and
-    //    invents no API. The queue's own "Reached Max length" tripwire lives in AddEvent
-    //    (CgsBaseEventQueue.h:313); the caller emits no separate producer assert -- measured, there
-    //    is no length compare between 0x82627CD0 and the `bl`.
-    {
-        CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache lAddToCacheEvent;
-        lAddToCacheEvent.miCacheSlot         = KI_PROP_PART_CACHE_START_INDEX + liPropPartIndex;
-        lAddToCacheEvent.mfCacheSphereRadius = lpPartType->GetBoundingRadius();
-
-        lpSceneInput->mAddToCacheQueue.AddEvent( lAddToCacheEvent );
-    }
-
-    // ---- :844, the InAddRigidBody record ---------------------------------------------------------
-    // OFFSET MAP, from the stack slots the emission fills (record base == var_180, the pointer
-    // handed to AddEvent). Each console offset is matched to the member a committed static_assert
-    // already pins, so nothing here is an offset cast:
-    //   +0x00 mID                                   `std` 0x82627D84
-    //   +0x10..+0x40 mRigidBody.mTransform          four lvx/stvx pairs 0x82627E68..0x82627E9C
-    //   +0x50 mRigidBody.mVelocity                  `stvx128 v127` 0x82627CF4
-    //   +0x60 mRigidBody.mAngularVelocity           `stvx128 v126` 0x82627D04
-    //   +0x70 mRigidBody.mInertia.mInvTens          `stvx128 v0`   0x82627E44
-    //   +0x80 mRigidBody.mInertia.mInvMass          `stfs`         0x82627D7C
-    //   +0x84 mRigidBody.mInertia.mSpherical        `stfs`         0x82627E70
-    //   +0x88 mRigidBody.mInertia.mMaxVelocity      `stfs`         0x82627D28
-    //   +0x8C mRigidBody.mInertia.mMaxOmega         `stfs`         0x82627D30
-    //   +0x90 mRigidBody.mInertia.mLinearDrag       `stfs`         0x82627D20
-    //   +0x94 mRigidBody.mInertia.mAngularDrag      `stfs`         0x82627D18
-    //   +0xA0 mRigidBody.mbSpy                      `stb 0`        0x82627D0C
-    //   +0xB0 meState                               `stw 4`        0x82627CFC
-    // (NewRigidBody sits at InAddRigidBody+0x10 and Inertia at NewRigidBody+0x60, so
-    //  Inertia+0x18 == record+0x88 and so on -- CgsPhysicsSimulationIO_Events.h:279-282/:102-106
-    //  and rw/physics/inertia.h:_rw_physics_Inertia_AssertLayout pin every one of them.)
-    // Nothing writes +0x98/+0x9C (Inertia's tail padding) or the +0xA1..+0xAF gap -- so the record
-    // ships with those bytes as stack garbage, exactly as it does on the console.
-    CgsPhysics::PhysicsSimulationIO::InAddRigidBody lSimulationAddBodyEvent;
-
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mVelocity        = lLinearVelocity;
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mAngularVelocity = lAngularVelocity;
-
-    // ⚠️⚠️ MEASURED CROSS-WIRING -- transcribed as it is, NOT "corrected". Two independent facts
-    // meet here and both are solid:
-    //   (a) the ADDRESS -> NAME map: PropDebugComponent::OnActivate @0x825E3628 hands
-    //       flt_82F2A390 to RegisterVariable with the label "Max Angular Velocity" and
-    //       flt_82F2A394 with "Max Linear Velocity" (re-read this round at 0x825E391C..0x825E3970),
-    //       which is where KF_PROP_MAX_ANGULAR_VEL == 27.0f / KF_PROP_MAX_LINEAR_VEL == 30.0f come
-    //       from (BrnPropManager.cpp:184-185).
-    //   (b) the OFFSET -> MEMBER map: Inertia+0x18 is mMaxVelocity and +0x1C is mMaxOmega, by DWARF
-    //       declaration order and by rw::physics::RigidBody::DynamicUpdate @0x82BC2B78, which
-    //       clamps the ANGULAR magnitude first from `lfs 0x1C` (0x82BC2DF8) and the linear one
-    //       second from `lfs 0x18` (0x82BC2EA8) -- I re-read both loads this round.
-    // The emission puts flt_82F2A390 (the ANGULAR constant) into +0x18 (the LINEAR clamp) and
-    // flt_82F2A394 (the LINEAR constant) into +0x1C (the ANGULAR clamp). AddPropToSim @0x826274D8
-    // does exactly the same (0x82627598/0x826275A0 into its record's +0x88/+0x8C), so it is not a
-    // one-off. Whether the shipped SOURCE crossed the two arguments or one of the two name maps
-    // above is mislabelled is NOT decidable from the asm, and this file does not decide it: what is
-    // reproduced is the stores. If a later wave settles it, fix it in ONE place with the evidence.
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetMaxLinearVelocity(  KF_PROP_MAX_ANGULAR_VEL ); // -> +0x18
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetMaxAngularVelocity( KF_PROP_MAX_LINEAR_VEL );  // -> +0x1C
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetLinearDrag(  KF_PROP_LINEAR_DRAG );            // -> +0x20
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetAngularDrag( KF_PROP_ANGULAR_DRAG );           // -> +0x24
-    // (KF_PROP_RESTITUTION @0x82F2A398 is the fifth of that rodata run and is NOT read anywhere in
-    //  these 382 instructions -- stated because the sibling AddPropToSim banner says "the five
-    //  KF_PROP_* scalars"; here it is four.)
-
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mbSpy = false;                       // `stb 0` 0x82627D0C
-    // `stw r11(=4)` 0x82627CFC. 4 == rw::physics::ACTIVE_BODY (rigidbody.h:79).
+    CgsPhysics::NewRigidBody* lpNewRigidBody = lSimulationAddBodyEvent.mRigidBody.GetObjectPointer();
+    lpNewRigidBody->mVelocity        = lLinearVelocity;
+    lpNewRigidBody->mAngularVelocity = lAngularVelocity;
+    lpNewRigidBody->mInertia.SetMaxLinearVelocity( KF_PROP_MAX_ANGULAR_VEL );   // ARTIST 0x82627D24: the two limits are crossed
+    lpNewRigidBody->mInertia.SetMaxAngularVelocity( KF_PROP_MAX_LINEAR_VEL );   // ARTIST 0x82627D2C
+    lpNewRigidBody->mInertia.SetLinearDrag( KF_PROP_LINEAR_DRAG );
+    lpNewRigidBody->mInertia.SetAngularDrag( KF_PROP_ANGULAR_DRAG );
+    lpNewRigidBody->mbSpy           = false;
     lSimulationAddBodyEvent.meState = rw::physics::ACTIVE_BODY;
 
-    // :842. `sldi r9, r17, 32 ; clrlwi r11, r30, 16 ; or ; std` == (entityWord << 32) | (idx & 0xFFFF)
-    // -- the packed CgsPhysics::RigidBodyId (high dword = the EntityId, low 16 bits = the index;
-    // CgsRigidBody.h's banner and GetIndex() both say so).
-    // ⚠️ HEADER REQUEST (round-2 NIT; do NOT change the expressions -- they are bit-exact):
-    // `CgsPhysics::RigidBodyId::Set(EntityId, u16)` is DWARF-attested as an inlined callee of ALL
-    // THREE bodies in this file, but CgsRigidBody.h has SetEntityId and GetIndex and no index
-    // setter, so it could not be used. Until it lands, the packing is open-coded three times here
-    // (this site plus RemovePart's and RemoveProp's); when it lands, collapse all three onto it --
-    // CgsRigidBody.h:58-63 states that convention explicitly ("so the bit arithmetic lives in ONE
-    // place each"). The owner tripwire at 0x82627CEC..
-    // 0x82627D54 (`srwi r10,r17,24 ; cmplwi 3`, fired at BrnPropEntityID.h:278) is
-    // PropEntityID::AssertIsProp() inlined -- reached here by calling GetValue(), whose committed
-    // body (BrnPropEntityID.cpp:50) is exactly "AssertIsProp() then return the raw word".
-    const CgsPhysics::RigidBodyId lRigidBodyId(
-        ( static_cast<u64>( lEntityId.GetValue() ) << 32 )
-        | static_cast<u64>( static_cast<u16>( liPropPartIndex ) ) );
-
+    lRigidBodyId.Set( lEntityId, 0, static_cast<u16>( liPropPartIndex ) );
     lSimulationAddBodyEvent.mID = lRigidBodyId;
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mTransform = lTransform;
+    lpNewRigidBody->mInertia.SetInverseMass( 1.0f / lpPartType->GetMass() );
 
-    // 0x82627D5C/0x82627D78 `lfs f0, 0x20(r31)` == PropPartTypeData::mfMass (console +0x20) then
-    // `fdivs f0, f31, f0` with f31 == flt_82001C98 == 1.0f (byte-verified in the tree at
-    // rw/physics/inertia.h:63).
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetInverseMass( 1.0f / lpPartType->GetMass() );
+    Vector3 lInertia = GetPartInertia( lpPartType );
+    lInverseInertia.Set( 1.0f / ( lInertia.GetX() * KVF_INERTIA_SCALE ),
+                         1.0f / ( lInertia.GetY() * KVF_INERTIA_SCALE ),
+                         1.0f / ( lInertia.GetZ() * KVF_INERTIA_SCALE ) );
+    lpNewRigidBody->mInertia.SetInverseInertia( lInverseInertia );
+    lpNewRigidBody->mTransform = lTransform;
 
-    // :914 / :845. `bl PropManager::GetPartInertia @0x82612AC8` returns Vector3 through the hidden
-    // pointer in r3 (r4 = this, r5 = lpPartType) -- a normal by-value return here.
-    // ✅ CORRECTED 2026-08-19 (wave Q6 A2): the "⛔ GetPartInertia HAS NO BODY IN THE TREE ...
-    //    Link-red, gate-green" note that stood here is STALE. It is REAL at
-    //    PropManager_wQ4_03.cpp:520 and mounted (build_game_exe.bat:1783).
-    const Vector3 lInertia = GetPartInertia( lpPartType );
-
-    // 0x82627DA4..0x82627E30. Each axis is splatted, multiplied by the WHOLE KVF_INERTIA_SCALE
-    // register (`lvx128 v0, flt_82FB9400` -> vmulfp128 x3), and only LANE 0 of each product is read
-    // back (`stvx` then `lfs` at offset 0) before `fdivs f0, f31(1.0f), f0`. So the scalar taken
-    // from the VecFloat is its lane 0, and the result is the per-axis reciprocal of the scaled
-    // inertia. The vperm/vrlimi128 at 0x82627E28/0x82627E2C is just how the compiler reassembles
-    // the three scalars into one register; lane 3 of the assembled vector is a copy of one of the
-    // splats and is never read.
-    // ⭐ KVF_INERTIA_SCALE == Splat(3.0f), RECOVERED 2026-08-18 round 3b (thunk 0x82C5E6C0,
-    //    rodata flt_82004270 = 0x40400000; provenance on the declaration in BrnPropManager.h). The
-    //    warning that stood here -- "reads all-zero on disk and has no recovered initialiser ...
-    //    every division below is 1.0f/0.0f" -- rested on a claim that was measured false: the disk
-    //    bytes are zero, but the initialiser is a dynamic-initialiser thunk outside every IDA
-    //    function. The divisions are now by 3x the raw inertia.
-    Vector3 lInverseInertia;
-    lInverseInertia.GetVector().x = 1.0f / ( lInertia.GetVector().x * KVF_INERTIA_SCALE.GetVector().x );
-    lInverseInertia.GetVector().y = 1.0f / ( lInertia.GetVector().y * KVF_INERTIA_SCALE.GetVector().x );
-    lInverseInertia.GetVector().z = 1.0f / ( lInertia.GetVector().z * KVF_INERTIA_SCALE.GetVector().x );
-
-    // 0x82627E38..0x82627E70 -- mInvTens := lInverseInertia, then
-    // mSpherical := 1.0f / min(x, min(y, z)), which is rw::physics::Inertia::SetInverseInertia
-    // (inertia.h:117) exactly. GOTCHA 4: both selects are `fcmpu ; blt <skip> ; fmr`, i.e.
-    // `(a < b) ? a : b` with the UNORDERED case taking the `fmr` -- the committed inline spells it
-    // with the same ternaries, so the NaN behaviour matches lane for lane.
-    // ⚠️ ONE MEASURED DIFFERENCE, harmless: the committed inline stores the intermediate min(x,y)
-    //    to +0x14 before the second compare (the console does that at the site inertia.h's banner
-    //    quotes); HERE the intermediate store is optimised away and only the final `stfs` at
-    //    0x82627E70 lands. Same final value, one fewer dead store. Not a reason to hand-spell the
-    //    two lines instead of calling the named setter.
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetInverseInertia( lInverseInertia );
-
-    // 0x82627EA0 `bl CgsPhysics::PhysicsSimulationIO::InputBuffer::GetAddRigidBodyQueue @0x825BCE08`
-    // (the write-lock-guarded producer overload -- its "Not locked for writing\n" assert bakes
-    // CgsPhysicsSimulationModuleIO.h:1059 and it returns this+0x10), then
-    // `bl BaseEventQueue<InAddRigidBody>::AddEvent @0x825A3000`.
     lpSimModuleInputBuffer->GetAddRigidBodyQueue()->AddEvent( lSimulationAddBodyEvent );
 }
 
@@ -6760,7 +6369,7 @@ namespace Props
 // =================================================================================================
 void PropManager::AddPropToSim( PropEntityID                                  lEntityId,
                                 s32                                           liPropIndex,
-                                Matrix44Affine                                lTransform,
+                                Matrix44Affine::InParam                       lTransform,
                                 const PropTypeData*                           lpType,
                                 bool                                          lbStatic,
                                 bool                                          lbAddExtraComOffset,
@@ -6768,173 +6377,41 @@ void PropManager::AddPropToSim( PropEntityID                                  lE
                                 Vector3                                       lLinearVelocity,
                                 Vector3                                       lAngularVelocity )
 {
-    // 0x82627508..0x82627548 -- `srwi r11, r31, 24 ; cmplwi cr6, r11, 3`, fired at
-    // BrnPropEntityID.h:278 with "mEntityId.GetOwner() == E_ENTITYTYPE_PROP". That is
-    // PropEntityID::AssertIsProp() inlined; the console HOISTED it to the prologue, ahead of every
-    // other instruction in the body, but the only thing that consumes the entity word is the
-    // RigidBodyId packing below, whose GetValue() carries exactly this assert
-    // (BrnPropEntityID.cpp:48-52 -- "AssertIsProp() then return the raw word"). Reaching it through
-    // GetValue() reproduces the assert without adding a second copy of the owner test.
-    // ⚠️ WHICH ACCESSOR THE SOURCE USED (round-2 NIT): the DWARF names
-    // `BrnWorld::PropEntityID::operator CgsSceneManager::EntityId()` in this body's local block
-    // (dumpfile BrnPropManager.cpp:452), not GetValue(). GetValue() is the STAND-IN, chosen because
-    // it runs the same AssertIsProp() while returning the raw word the packing needs; behaviourally
-    // identical, so nothing is dropped -- but the DWARF grounding is the conversion operator.
-
+    CgsPhysics::RigidBodyId                         lRigidBodyId;
     CgsPhysics::PhysicsSimulationIO::InAddRigidBody lSimulationAddBodyEvent;
+    Vector3                                         lInverseInertia;
 
-    // 0x82627568 / 0x82627574 -- the two parameter vectors go straight into the record.
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mVelocity        = lLinearVelocity;
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mAngularVelocity = lAngularVelocity;
-
-    // ⚠️⚠️ MEASURED CROSS-WIRING -- transcribed as it is, NOT "corrected". The identical pair of
-    // stores exists in CreatePart, and PropManager_wQ2_04.cpp's banner records the full two-sided
-    // evidence (the address->name map from PropDebugComponent::OnActivate's RegisterVariable
-    // labels, and the offset->member map from rw::physics::RigidBody::DynamicUpdate @0x82BC2B78).
-    // Re-measured HERE this round: `lfs f0, (flt_82F2A390)` @0x82627598 -> `stfs var_A8`
-    // (record+0x88 == Inertia+0x18 == mMaxVelocity, the LINEAR clamp), and
-    // `lfs f0, (flt_82F2A394)` @0x826275A0 -> `stfs var_A4` (record+0x8C == Inertia+0x1C ==
-    // mMaxOmega, the ANGULAR clamp). So the ANGULAR-named constant lands on the LINEAR clamp and
-    // vice versa, in this body too. Whether the shipped SOURCE crossed the arguments or one of the
-    // two name maps is mislabelled is NOT decidable from the asm; this file reproduces the stores.
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetMaxLinearVelocity(  KF_PROP_MAX_ANGULAR_VEL ); // -> +0x18
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetMaxAngularVelocity( KF_PROP_MAX_LINEAR_VEL );  // -> +0x1C
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetLinearDrag(  KF_PROP_LINEAR_DRAG );            // -> +0x20
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetAngularDrag( KF_PROP_ANGULAR_DRAG );           // -> +0x24
-    // ⚠️ KF_PROP_RESTITUTION @0x82F2A398 is the fifth constant of that rodata run and is NOT read
-    //    anywhere in these 167 instructions -- stated because BrnPropManager.h's AddPropToSim banner describes this
-    //    body as reading "the five KF_PROP_* drag/limit scalars". It is FOUR. Measured: the only
-    //    loads off the flt_82F2A394 anchor are at -0xC / -0x8 / -0x4 / 0, i.e. 0x82F2A388,
-    //    0x82F2A38C, 0x82F2A390 and 0x82F2A394. There is no load of +0x4.
-
-    // :570. `sldi r7, r31, 32 ; clrlwi r6, r28, 16 ; or ; std` == (entityWord << 32) | (idx & 0xFFFF)
-    // -- the packed CgsPhysics::RigidBodyId (high dword = the EntityId, low 16 bits = the index;
-    // CgsRigidBody.h's banner and GetIndex() both say so). The DWARF names the packer
-    // CgsPhysics::RigidBodyId::Set; that multi-argument setter is deliberately NOT declared in this
-    // tree (CgsRigidBody.h's banner says why), so the shift/or is spelled here, exactly as the
-    // three committed siblings in PropManager_wQ2_04.cpp do.
-    const CgsPhysics::RigidBodyId lRigidBodyId(
-        ( static_cast<u64>( lEntityId.GetValue() ) << 32 )
-        | static_cast<u64>( static_cast<u16>( liPropIndex ) ) );
-
-    lSimulationAddBodyEvent.mID = lRigidBodyId;
-
-    // 0x82627558 `lfs f13, 0x38(r29)` == PropTypeData::mfMass (console +0x38), then
-    // 0x826275BC `fdivs f0, f31, f13` with f31 == flt_82001C98. That constant was byte-dumped this
-    // round as 3f800000 == 1.0f (scratchpad/waveQ2/probe_wQ2_05/ida_basis.txt), which is also what
-    // rw/physics/inertia.h:63 already records.
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetInverseMass( 1.0f / lpType->GetMass() );
-
-    // 0x82627550..0x826275C8 -- `clrlwi r11, r27, 24 ; subfic r11, r11, 0 ; subfe r8, r11, r11 ;
-    // rlwinm r10, r8, 0,31,29 ; addi r11, r10, 4`. Worked through: subfic leaves CA==1 exactly when
-    // lbStatic is 0, so subfe yields 0 for a dynamic prop and -1 for a static one; the rlwinm mask
-    // (MB=31 > ME=29) is 0xFFFFFFFD, so r10 is 0 or 0xFFFFFFFD; +4 gives 4 or 1. That is the
-    // branchless form of `lbStatic ? STATIC_BODY : ACTIVE_BODY` (rigidbody.h:77-80 -- STATIC_BODY
-    // == 1, ACTIVE_BODY == 4).
+    lRigidBodyId.Set( lEntityId, 0, static_cast<u16>( liPropIndex ) );
+    lSimulationAddBodyEvent.mID     = lRigidBodyId;
     lSimulationAddBodyEvent.meState = lbStatic ? rw::physics::STATIC_BODY : rw::physics::ACTIVE_BODY;
 
-    // 0x826275C8/0x826275CC `li r11,1 ; stb r11, var_90` == mbSpy = TRUE.
-    // ⚠️ MEASURED DIFFERENCE FROM CreatePart, stated rather than harmonised: the PART path
-    //    (PropManager_wQ2_04.cpp, `stb 0` @0x82627D0C) sets mbSpy FALSE. Whole props are spied,
-    //    shed parts are not. Both are transcriptions, not choices.
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mbSpy = true;
+    CgsPhysics::NewRigidBody* lpNewRigidBody = lSimulationAddBodyEvent.mRigidBody.GetObjectPointer();
+    lpNewRigidBody->mInertia.SetMaxLinearVelocity( KF_PROP_MAX_ANGULAR_VEL );   // ARTIST 0x82627598: the two limits are crossed
+    lpNewRigidBody->mInertia.SetMaxAngularVelocity( KF_PROP_MAX_LINEAR_VEL );   // ARTIST 0x826275A0
+    lpNewRigidBody->mInertia.SetInverseMass( 1.0f / lpType->GetMass() );
+    lpNewRigidBody->mInertia.SetLinearDrag( KF_PROP_LINEAR_DRAG );
+    lpNewRigidBody->mInertia.SetAngularDrag( KF_PROP_ANGULAR_DRAG );
+    lpNewRigidBody->mVelocity        = lLinearVelocity;
+    lpNewRigidBody->mAngularVelocity = lAngularVelocity;
+    lpNewRigidBody->mbSpy            = true;
 
-    // 0x82627550 `lbz r9, 0x49(r30)` == mbUseOverides, tested at 0x82627570 and branched at
-    // 0x826275D0; the taken arm reloads `lfs f0, 0x4C(r30)` == mfMassOverride and OVERWRITES the
-    // inverse mass just stored (the console really does compute both -- there are two `stfs` into
-    // the same slot). Two SetInverseMass calls is exactly what the DWARF callee list shows.
     if ( mbUseOverides )
     {
-        lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetInverseMass( 1.0f / mfMassOverride );
+        lpNewRigidBody->mInertia.SetInverseMass( 1.0f / mfMassOverride );
     }
 
-    // :628. 0x826275EC `bl PropManager::GetPropInertia` with r3 = &result (the hidden sret
-    // pointer), r4 = this, r5 = lpType -- a normal by-value return here.
-    // ⛔ GetPropInertia HAS NO BODY IN THE TREE (BrnPropManager.h's GetPropInertia/GetPartInertia block declares it; its round-1 body
-    //    is parked on the rw::collision::AABBox include clash). Link-red, gate-green.
-    const Vector3 lInertia = GetPropInertia( lpType );
+    Vector3 lInertia = GetPropInertia( lpType );
+    lInverseInertia.Set( 1.0f / ( lInertia.GetX() * KVF_INERTIA_SCALE ),
+                         1.0f / ( lInertia.GetY() * KVF_INERTIA_SCALE ),
+                         1.0f / ( lInertia.GetZ() * KVF_INERTIA_SCALE ) );
+    lpNewRigidBody->mInertia.SetInverseInertia( lInverseInertia );
 
-    // :572. 0x826275F0..0x82627694. Each axis is splatted, multiplied by the WHOLE
-    // KVF_INERTIA_SCALE register (`lvx128 v0, flt_82FB9400` -> three vmulfp128), and only LANE 0 of
-    // each product is read back (`stvx` then `lfs` at offset 0) before `fdivs f0, f31(1.0f), f0`.
-    // So the scalar taken from the VecFloat is its lane 0, and the result is the per-axis
-    // reciprocal of the scaled inertia -- identical to CreatePart's block.
-    // The vperm/vrlimi128 pair at 0x8262768C/0x82627690 is how the compiler reassembles the three
-    // scalars: the control vector unk_82CDA350 was byte-dumped this round as
-    // `00 01 02 03 | 14 15 16 17 | 00 01 02 03 | 00 01 02 03`, i.e. dest word0 = vA word0 and dest
-    // word1 = vB word1, and the vrlimi128 then drops the third scalar into lane 2. Lane 3 is a
-    // duplicate of lane 0 and is never read.
-    // ⭐ KVF_INERTIA_SCALE == Splat(3.0f), RECOVERED 2026-08-18 round 3b (thunk 0x82C5E6C0,
-    //    rodata flt_82004270 = 0x40400000; see BrnPropManager.h). The warning that stood here --
-    //    "reads all-zero on disk and has no recovered initialiser ... every division below is
-    //    1.0f/0.0f" -- was half right: the disk bytes really are zero, but the initialiser exists
-    //    as a dynamic-initialiser thunk. The divisions are now by 3x the raw inertia, which is what
-    //    an INERTIA SCALE of 3 means: props resist spin three times as hard as their box tensor.
-    Vector3 lInverseInertia;
-    lInverseInertia.GetVector().x = 1.0f / ( lInertia.GetVector().x * KVF_INERTIA_SCALE.GetVector().x );
-    lInverseInertia.GetVector().y = 1.0f / ( lInertia.GetVector().y * KVF_INERTIA_SCALE.GetVector().x );
-    lInverseInertia.GetVector().z = 1.0f / ( lInertia.GetVector().z * KVF_INERTIA_SCALE.GetVector().x );
-
-    // :617. 0x82627698..0x826276EC -- mInvTens := lInverseInertia, then
-    // mSpherical := 1.0f / min(x, min(y, z)), which IS rw::physics::Inertia::SetInverseInertia
-    // (inertia.h:117) inlined. GOTCHA 4: both selects are `fcmpu ; blt <skip> ; fmr`, i.e.
-    // `(a < b) ? a : b` with the UNORDERED case taking the `fmr`; the committed inline spells it
-    // with the same ternaries, so the NaN behaviour matches lane for lane.
-    // ⚠️ Same harmless scheduling difference CreatePart records: the committed inline stores the
-    //    intermediate min(x,y) to +0x14 before the second compare, and here that intermediate store
-    //    is optimised away (only the final `stfs` at 0x826276EC lands). Same final value.
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetInverseInertia( lInverseInertia );
-
-    // 0x826276C8..0x8262770C -- four lvx/stvx pairs off r26 at +0/+0x10/+0x20/+0x30.
-    lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mTransform = lTransform;
-
-    // 0x82627710..0x82627740, gated on `clrlwi r8, r25, 24 ; cmplwi cr6, r8, 0`.
-    // The arm splats K_PROP_EXTRA_COM_OFFSET's three lanes and folds
-    //     vmulfp128 v13, row0, splat(off.x)                 == row0 * off.x
-    //     vmaddfp   v13, row1, v13, splat(off.y)            == row1 * off.y + that
-    //     vmaddfp   v0,  row2, v13, splat(off.z)            == row2 * off.z + that
-    //     vaddfp    v0,  row3, v0                           == Pos + that
-    // (AltiVec vmaddfp vD,vA,vB,vC is vD = vA*vC + vB -- vB is the ADDEND, vC the second multiplier.
-    //  Getting that backwards is the operand-order defect wave Q round 1 shipped once already.)
-    // So the body origin is shifted by the offset ROTATED into world space by the transform's 3x3,
-    // written back over the record's mTransform.wAxis only. ReadUpdatedBodies @0x82632A7C undoes
-    // exactly this on the way back, gated on PropInstance::KU_HAS_EXTRA_COM_OFFSET_FLAG.
-    // ⚠️ The console writes the shifted position into the RECORD (record+0x40 == mTransform.wAxis);
-    //    the caller's lTransform is a by-value copy and is not the storage being written. Spelled
-    //    through the record member so that is unambiguous.
-    // ⭐ K_PROP_EXTRA_COM_OFFSET == (0, 0, -0.2), RECOVERED 2026-08-18 round 3b (Vector3 thunk
-    //    0x82C5E7F0, z from rodata flt_82020A84 = 0xBE4CCCCD; see BrnPropManager.h). The note that
-    //    stood here said it "reads all-zero on disk ... this whole arm is a no-op today"; the disk
-    //    bytes are zero but the initialiser exists, and this arm is live: a 20 cm centre-of-mass
-    //    shift along the prop's own -Z, rotated into world space by the transform below.
-    // ⭐ SPELLED THROUGH THE HOMED HELPER (round-2 MUST_FIX, applied): the cascade above IS
-    //    rw::math::vpu::TransformVector, which has a real vendor home at
-    //    vendor/renderware/include/rw/math/vpu/matrix44affine_operation.h:41 -- a header this file
-    //    already includes -- and the DWARF names exactly `Matrix44Affine::Pos` / `TransformVector` /
-    //    `operator+=` for this body (dwarfdump BrnPropManager.cpp:501/:502/:503). It was previously
-    //    hand-inlined here, which forked a homed helper silently; AGENTS.md's "inlining reversal"
-    //    rule says to spell the call. (`operator+=` has no vendor home, so the `Pos() = Pos() + ...`
-    //    long form stands in for it; Pos() is types.h:81, a reference to wAxis.)
-    // ⚠️ THE ONE LANE THIS CHANGES, RECORDED SO IT IS NOT RE-DERIVED AS A BUG: the console's
-    //    `vaddfp v0, v10, v0` @0x8262773C is 4-lane, so its w is wAxis.w + xAxis.w*off.x +
-    //    yAxis.w*off.y + zAxis.w*off.z, whereas the committed TransformVector forces its result's
-    //    w = 0.0f and the add therefore leaves wAxis.w unchanged. For a well-formed affine -- rows'
-    //    w == 0, which is what Matrix44Affine::SetIdentity seeds and what every producer of this
-    //    transform ships -- the two are identical. Contrast ReadUpdatedBodies' decode (G)
-    //    (PropManager_wQ2_01.cpp), where the mirror-image undo keeps the longhand precisely because
-    //    the packed w scalars there are LIVE.
+    lpNewRigidBody->mTransform = lTransform;
     if ( lbAddExtraComOffset )
     {
-        lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mTransform.Pos() =
-            lSimulationAddBodyEvent.mRigidBody.GetObjectPointer()->mTransform.Pos()
-            + rw::math::vpu::TransformVector( lTransform, K_PROP_EXTRA_COM_OFFSET );
+        lpNewRigidBody->mTransform.Pos() += rw::math::vpu::TransformVector( K_PROP_EXTRA_COM_OFFSET, lTransform );
     }
 
-    // 0x8262774C `bl CgsPhysics::PhysicsSimulationIO::InputBuffer::GetAddRigidBodyQueue`
-    // (IDA truncates the symbol to `CgsPhysics__Ph`; it is 0x825BCE08, the write-lock-guarded
-    // producer overload whose "Not locked for writing\n" assert bakes
-    // CgsPhysicsSimulationModuleIO.h:1059 -- the same callee CreatePart uses), then
-    // 0x82627754 `bl BaseEventQueue<InAddRigidBody>::AddEvent`.
     lpSimModuleInputBuffer->GetAddRigidBodyQueue()->AddEvent( lSimulationAddBodyEvent );
 }
 
@@ -6967,100 +6444,32 @@ void PropManager::AddPropToSim( PropEntityID                                  lE
 // =================================================================================================
 void PropManager::BreakJoint( PropEntityID                                  lEntityId,
                               s32                                           liPropIndex,
-                              Matrix44Affine                                lTransform,
+                              Matrix44Affine::InParam                       lTransform,
                               const PropTypeData*                           lpType,
                               CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer )
 {
-    // :2057 / :2058. 0x82628AD8..0x82628AEC -- the same `sldi r10, r25, 32 ; clrlwi r11, r26, 16 ;
-    // or ; std` packing every sibling uses, and the owner tripwire fired at 0x82628AB8 is
-    // PropEntityID::AssertIsProp() inlined and hoisted to the prologue -- reached through GetValue().
-    // ⚠️ Same DWARF caveat as AddPropToSim's (round-2 NIT): this body's DWARF local block names
-    // `BrnWorld::PropEntityID::operator CgsSceneManager::EntityId()`, not GetValue(); GetValue() is
-    // the stand-in that carries the same AssertIsProp().
     CgsPhysics::PhysicsSimulationIO::InRemoveRigidBody lSimulationRemoveBodyEvent;
-    const CgsPhysics::RigidBodyId lPropRigidBodyId(
-        ( static_cast<u64>( lEntityId.GetValue() ) << 32 )
-        | static_cast<u64>( static_cast<u16>( liPropIndex ) ) );
+    CgsPhysics::RigidBodyId                            lPropRigidBodyId;
 
+    lPropRigidBodyId.Set( lEntityId, 0, static_cast<u16>( liPropIndex ) );
     lSimulationRemoveBodyEvent.mID = lPropRigidBodyId;
-    // Same as RemovePart / RemoveProp: the 16-byte stack record's mbFailIfRigidBodyNotFound byte at +8 is never
-    // written (the only store into it is the `std` at 0x82628AEC), so the source never assigned it.
-
-    // 0x82628AF0 `bl sub_825BCF58` == InputBuffer::GetRemoveRigidBodyQueue() (the write-lock
-    // producer overload; identified in PropManager_wQ2_04.cpp's `PropManager::RemovePart` by its baked
-    // CgsPhysicsSimulationModuleIO.h:1080 assert), then
-    // 0x82628AF8 `bl BaseEventQueue<InRemoveRigidBody>::AddEvent`.
     lpSimModuleInputBuffer->GetRemoveRigidBodyQueue()->AddEvent( lSimulationRemoveBodyEvent );
 
-    // :2064. `lwz r10, 0x7C(r28)` + `mulli r11, r26, 0x70` == mpaPropInstances + idx*112 (CONSOLE
-    // stride); indexed by name here.
     PropInstance* lpProp = &mpaPropInstances[ liPropIndex ];
-
-    // :2065 / :2066. The console reads `lbz 0x6C(r30)` TWICE -- once at 0x82628B08 for
-    // GetJointIndex's own "IsJointed()" tripwire (BrnPropInstance.h:326, and note its polarity:
-    // `cmplwi 0xFF ; bne <skip>` fires the assert when the slot IS the KU_NOT_JOINTED sentinel),
-    // and once at 0x82628B34 for the value plus the .cpp:2066 assert. Calling the committed
-    // GetJointIndex() (BrnPropInstance.cpp:66, which carries that exact assert) and then the
-    // separate CGS_ASSERT reproduces both, in order.
-    const s32 liJointIndex = lpProp->GetJointIndex();
+    s32 liJointIndex = lpProp->GetJointIndex();
     CGS_ASSERT_AT( lpProp->IsJointed(), "lpProp->IsJointed()", CGS_ARTIST_BRNPROPMANAGER_FILE, 2066);
+    mUsedPropJoints.UnSetBit( liJointIndex );
 
-    // UnSetBit's own bound tripwire (CgsBitArray.h:241, `cmplwi cr6, r31, 0xF` at 0x82628B64 --
-    // 15 == mUsedPropJoints' capacity), then the ld/andc/std at 0x82628BB8..0x82628BC4. The message
-    // is the binary's own. `addi r29, r28, 0x670` == &mUsedPropJoints, reached by name.
-    mUsedPropJoints.UnSetBit( static_cast<u32>( liJointIndex ) );
-
-    // 0x82628BCC `stb r8(=0xFF), 0x6C(r30)` then 0x82628BDC `stb r11(=0), 0x6D(r30)` -- in that
-    // order. +0x6C is mu8JointIndex (SetNotJointed writes KU_NOT_JOINTED == 255) and +0x6D is
-    // mbIsStatic; both offsets are pinned by BrnPropInstance.h's offsetof block.
     lpProp->SetNotJointed();
     lpProp->SetIsStatic( false );
 
-    // :2072. 0x82628BF0/0x82628C08 -- `lvx128 v11, r5, r28` with r5 == (liJointIndex + 27) * 16 ==
-    // 0x1B0 + liJointIndex*16 == &maLastJointRotation[liJointIndex] (CONSOLE offsets; reached by
-    // name), multiplied lane-by-lane by the whole KVF_BREAK_JOINT_ANGULAR_VEL register. The
-    // constant is a broadcast VecFloat, so taking lane 0 is identical -- the same treatment
-    // PropManager_wQ2_04.cpp gives KVF_INERTIA_SCALE.
-    const Vector3 lAngularVelocity = maLastJointRotation[ liJointIndex ] * KVF_BREAK_JOINT_ANGULAR_VEL.GetVector().x;
+    Vector3 lAngularVelocity = maLastJointRotation[ liJointIndex ] * KVF_BREAK_JOINT_ANGULAR_VEL;
+    Vector3 lLinearVelocity  = rw::math::vpu::Cross( lAngularVelocity, lpProp->GetTransform().Pos() - maPropJointPositions[ liJointIndex ] )
+                             * KVF_BREAK_JOINT_LINEAR_VEL;
 
-    // :2073. 0x82628BD0..0x82628C28. `lvx128 v0, r30, 0x30` is the prop's own world position
-    // (PropInstance::mWorldTransform.wAxis, +0x30 inside the affine at +0x00) and
-    // `lvx128 v12, r7, r28` with r7 == (liJointIndex + 12) * 16 == 0xC0 + liJointIndex*16 ==
-    // &maPropJointPositions[liJointIndex]; `vsubfp` gives the joint->prop lever arm.
-    //
-    // The five instructions at 0x82628C14..0x82628C24 are the textbook AltiVec cross product, and
-    // it was decoded rather than assumed: `vpermwi128 v,v,0x63` is the (y,z,x,w) word rotation
-    // (0x63 == 01 10 00 11), and `vnmsubfp vD,vA,vB,vC` is vD = vB - vA*vC, so the pair computes
-    //     (v2*lever.yzx - v2.yzx*lever) == (cross.z, cross.x, cross.y)
-    // which the final vpermwi128 rotates back to (cross.x, cross.y, cross.z) -- i.e. exactly
-    // Cross(lAngularVelocity, lever), with lAngularVelocity FIRST. The DWARF callee list for this
-    // body names rw::math::vpu::Cross once, between the two operator* calls, which agrees.
-    const Vector3 lLinearVelocity =
-        Cross( lAngularVelocity,
-               lpProp->GetTransform().Pos() - maPropJointPositions[ liJointIndex ] )
-        * KVF_BREAK_JOINT_LINEAR_VEL.GetVector().x;
-
-    // 0x82628C04..0x82628C60 -- `lwz r11, 0x58(r27)` == PropTypeData::muSceneUriId, compared
-    // against 0x6894C == 428364 and 0x68964 == 428388, and the boolean drives an OR-2 / AND-~2 on
-    // `lbz 0x6F(r30)` == PropInstance::mu8Flags bit 1 == KU_HAS_EXTRA_COM_OFFSET_FLAG. That id pair
-    // is PropTypeData::HACKShouldMoveComOffset() (BrnPhysicsPropTypeData.h:222), and the DWARF
-    // callee list names it TWICE in this body -- which is what the emission does: it re-loads
-    // +0x58 and redoes the same compare at 0x82628C64 for the AddPropToSim argument, rather than
-    // reusing the value. Both calls are spelled.
     lpProp->SetExtraComOffsetFlag( lpType->HACKShouldMoveComOffset() );
-
-    // 0x82628C80..0x82628CA0 -- the tail call. r6 is the ORIGINAL lTransform parameter (r23), NOT
-    // the prop's own transform; r8 == 0 is lbStatic (a broken prop is dynamic by construction);
-    // r9 is the second HACKShouldMoveComOffset(); v1/v2 already hold the two velocities.
-    AddPropToSim( lEntityId,
-                  liPropIndex,
-                  lTransform,
-                  lpType,
-                  false,
-                  lpType->HACKShouldMoveComOffset(),
-                  lpSimModuleInputBuffer,
-                  lLinearVelocity,
-                  lAngularVelocity );
+    AddPropToSim( lEntityId, liPropIndex, lTransform, lpType, false, lpType->HACKShouldMoveComOffset(),
+                  lpSimModuleInputBuffer, lLinearVelocity, lAngularVelocity );
 }
 
 // =================================================================================================

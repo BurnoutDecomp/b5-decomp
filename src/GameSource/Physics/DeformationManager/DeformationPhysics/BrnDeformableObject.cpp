@@ -6003,7 +6003,7 @@ namespace Deformation
                 lpPartMgr->GetPartFromIndex(static_cast<u16>(maIKParts[liPartIndex].GetPartPoolIndex()));
             // First product: physical part transform with local graphics minus initial COM
             // offset rotated into world. Second product: world to vehicle graphics space.
-            lrTransform = rw::math::vpu::Mult(lrTransform, lpPart->GetEventRenderTransform());
+            lrTransform = rw::math::vpu::Mult(lrTransform, lpPart->GetRenderTransform());
             lrTransform = rw::math::vpu::Mult(lrTransform, lrInverseVehicleGraphics);
         }
 

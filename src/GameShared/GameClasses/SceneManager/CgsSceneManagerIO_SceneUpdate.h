@@ -1,4 +1,5 @@
 #pragma once
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 
 // CgsSceneManager::SceneManagerIO::InSceneUpdateInterface -- the scene-input write
 // interface embedded BY VALUE in the world entity-module IO output buffers
@@ -119,7 +120,7 @@ namespace SceneManagerIO
         //  unit that saw the header; :949/:1312/:1675/:2051 spell CullingGroup through the
         //  InEventAddForCollision typedef instead -- the same u32.)
         //
-        // Both have a REAL out-of-line X360 body, emitted in this struct's own TU, so both are
+        // AddVolumeInstance has a REAL out-of-line X360 body, emitted in this struct's own TU, so it is
         // bodied in CgsSceneManagerIO_SceneUpdate.cpp rather than inlined here:
         //     AddVolumeInstance @0x822CB650   (58 insns)
         //
@@ -215,6 +216,16 @@ namespace SceneManagerIO
                                            InEventAddForCollision::CullingGroup lCullingGroup);
         void AddVolumeInstanceForCaching(VolumeInstanceId lVolumeInstanceId,
                                          EAddForCollisionCacheOptions leCacheOptions);
+
+        // DWARF CgsSceneManagerIO_SceneUpdate.h:472, header-inline: PhysicalBodyPart::AddToScene has it at
+        // 0x8260AB7C..0x8260AB98 and PhysicalWheel::AddToScene at 0x8260C770..0x8260C798. No length tripwire.
+        void AddCachedObject(s32 liCacheSlot, f32 lfSphereRadius)
+        {
+            TriangleCacheManagerIO::InEventAddToCache lAddEvent;
+            lAddEvent.miCacheSlot = liCacheSlot;
+            lAddEvent.mfCacheSphereRadius = lfSphereRadius;
+            mAddToCacheQueue.AddEvent(lAddEvent);
+        }
 
         // ---- the TRIANGLE-CACHE reposition producer ------------------------------------------
         // ADDED 2026-08-18 (wave Q round 2, shared-header owner). DWARF

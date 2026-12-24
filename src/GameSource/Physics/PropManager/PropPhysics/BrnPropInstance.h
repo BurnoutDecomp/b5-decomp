@@ -157,8 +157,14 @@ namespace Props
         // re-reads it (`lbz +0x6F ; andi 2`) to undo the offset on the way back.
         void SetExtraComOffsetFlag(bool lbSet)
         {
-            mu8Flags = static_cast<uint8_t>(lbSet ? (mu8Flags | KU_HAS_EXTRA_COM_OFFSET_FLAG)
-                                                  : (mu8Flags & ~KU_HAS_EXTRA_COM_OFFSET_FLAG));
+            if (lbSet)
+            {
+                mu8Flags |= KU_HAS_EXTRA_COM_OFFSET_FLAG;
+            }
+            else
+            {
+                mu8Flags &= ~KU_HAS_EXTRA_COM_OFFSET_FLAG;
+            }
         }
         bool HasExtraComOffset()
         {

@@ -92,61 +92,31 @@ namespace Deformation
     // ------------------------------------------------------------------------------------------
     PhysicalBodyPart* PhysicalBodyPartPool::CreatePart(
         CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
-        u16 lu16IKPartIndex, const DeformableObject* lpDeformableObject,
-        RigidBodyId lRigidBodyId, CgsSceneManager::EntityId lGlobalVehicleId, s32 liMeshIndex,
-        const IKBodyPart* lpIKPart, Matrix44Affine lGraphicsTransform,
-        Matrix44Affine lVehicleTransform, Vector3 lLinearVelocity,
-        Vector3 lAngularVelocity)
+        u16 liDeformableObjectIndex, const DeformableObject* lpDeformableObject,
+        RigidBodyId lHandlingBodyId, CgsSceneManager::EntityId lGlobalCarId, s32 liPartIndex,
+        const IKBodyPart* lpPart, Matrix44Affine::InParam lLocalRenderTransform,
+        Matrix44Affine::InParam lVehicleTransform, Vector3 lInitialLinearVelocity,
+        Vector3 lInitialAngularVelocity)
     {
-        // Lowest free slot, or KI_INVALID_BITINDEX(-1) / >=50 when the pool is full.
-        const s32 liFreeSlot = mUsedParts.GetFirstZeroBit();
-        if (liFreeSlot < 0 || static_cast<u32>(liFreeSlot) >= KU_MAX_DETACHED_PARTS)
+        s32 liFreePart = mUsedParts.GetFirstZeroBit();
+        if ( liFreePart != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX )
         {
-            return 0;
+            BurnoutBodyPartID lPartRigidBodyId;
+            PhysicalBodyPart* lpPhysicalPart = &maParts[liFreePart];
+
+            lPartRigidBodyId.Set(lHandlingBodyId.GetEntityId(), static_cast<u16>(liPartIndex), liDeformableObjectIndex, static_cast<u16>(liFreePart));
+            lpPhysicalPart->Prepare(lPartRigidBodyId, lGlobalCarId, lpDeformableObject, lpPart, lLocalRenderTransform, lVehicleTransform);
+
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsOrthogonal3x3(lpPhysicalPart->GetRigidBodyTransform(), 0.01f /* 0x82002138 */),
+                                 lpPhysicalPart->GetRigidBodyTransform(), KAC_BRNPHYSICALBODYPARTPOOL_CPP, 106);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsNormal3x3(lpPhysicalPart->GetRigidBodyTransform(), 0.01f),
+                                 lpPhysicalPart->GetRigidBodyTransform(), KAC_BRNPHYSICALBODYPARTPOOL_CPP, 107);
+
+            mUsedParts.SetBit(liFreePart);
+            ++mu8NumDetachedParts;
+            return lpPhysicalPart;
         }
-
-        const u32 luSlot = static_cast<u32>(liFreeSlot);
-        PhysicalBodyPart* lpPart = &maParts[luSlot];
-
-        // ⭐⭐ THE ID PACK, RE-READ FROM THE ASM 2026-08-27 (detach wave). The banner that stood here
-        // claimed the asm passes "only THREE value args" and packed 0 into the partIndex field. It
-        // passes FOUR, and the partIndex field is the MESH/IK part index. The register setup at
-        // 0x82626A44..0x82626A64, immediately before `bl BurnoutBodyPartID::Set @0x825C1A10`:
-        //     0x82626A44  rldicl r10, r7, 32, 0    ; r7 == lRigidBodyId (8 bytes) -> its HIGH dword
-        //     0x82626A4C  mr     r6, r5            ; luSubA = lu16IKPartIndex  (saved BEFORE r5 is
-        //                                          ;          overwritten two instructions later)
-        //     0x82626A50  rlwinm r4, r10, 0,0,31   ; luOwningVehicleID = (u32)(lRigidBodyId >> 32)
-        //     0x82626A54  rlwinm r7, r25, 0,16,31  ; luSubB = the free POOL SLOT (r25 -- the value
-        //                                          ;          `cmpwi r25, 50` bounds just above)
-        //     0x82626A58  rlwinm r5, r9, 0,16,31   ; luPartIndex = liMeshIndex
-        //
-        // ⛔ AND THE OLD MAPPING WAS A LIVE DEFECT, caught by the CONSOLE'S OWN ASSERT the first
-        // time a part was ever detached on this build: DeformableObject::DetachPart asserts
-        //     lpPhysicalBodyPart->GetIKPartIndex() == liPartIndex
-        // and GetIKPartIndex() reads muEntityWord & 0x3FF -- the partIndex field. With 0 packed
-        // there that assert can only pass for part 0. The in-image assert is independent evidence
-        // for this reading: the console REQUIRES partIndex == the IK part index.
-        // (`lRigidBodyId >> 32` is the same `ld` + `srdi 32` idiom every other RigidBodyId consumer
-        // in this subsystem uses; spelled through GetEntityId() so the shift lives in one place.)
-        BurnoutBodyPartID lPartId;
-        lPartId.Set(static_cast<u32>(lRigidBodyId.GetEntityId()),
-                    static_cast<u16>(liMeshIndex),
-                    lu16IKPartIndex,
-                    static_cast<u16>(luSlot));
-
-        // Bind the part to its vehicle + IK spec, building the joint/graphics/COM/bbox frames.
-        lpPart->Prepare(lPartId, lGlobalVehicleId, lpDeformableObject, lpIKPart,
-                        lGraphicsTransform, lVehicleTransform);
-
-        // Non-gating bbox finite/handedness tripwires (X360 BrnPhysicalBodyPartPool.cpp:106/107).
-        // The asm evaluates `vcmpgtfp(epsilon^2, |axis|^2)` over the built axes and fires the
-        // assert when a degenerate axis is detected; it then falls straight through. Modelled as
-        // the unconditional fall-through below (the boolean result is not load-bearing here).
-
-        // Mark the slot used + bump the live-part count, then hand back the slot.
-        mUsedParts.SetBit(luSlot);
-        ++mu8NumDetachedParts;
-        return lpPart;
+        return 0;
     }
 
     // ------------------------------------------------------------------------------------------
@@ -239,104 +209,73 @@ namespace Deformation
     //   the frozen-header signature is authoritative.
     // ------------------------------------------------------------------------------------------
     void PhysicalBodyPartPool::UpdateJoinedParts(
-        const PhysicsModuleIO::PotentialContactInterfaceModel* lpPotentialContactsInterface,
+        const PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface,
         BrnPhysics::ContactSpy::ContactSpyData* lpContactSpyData, VecFloat lvfTimeStep)
     {
-        // ---- phase (1): post-vehicle bookkeeping over the still-joined parts ----
-        for (s32 liPart = mUsedParts.GetFirstNonZeroBit();
-             liPart != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
-             liPart = mUsedParts.GetNextNonZeroBit(liPart))
+        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpWorldContactQueue = &lpPotentialContactsInterface->GetHingedBodyPartWithWorldQueue();
+        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpCarContactQueue   = &lpPotentialContactsInterface->GetHingedBodyPartWithCarQueue();
+        BurnoutBodyPartID lBodyPartId;
+        s32 liNumWorldContacts;
+        s32 liNumCarContacts;
+        s32 liWorldContactIndex;
+        s32 liCarContactIndex;
+
+        for ( s32 liPartIndex = mUsedParts.GetFirstNonZeroBit();
+              liPartIndex != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
+              liPartIndex = mUsedParts.GetNextNonZeroBit(liPartIndex) )
         {
-            if (maParts[liPart].IsJoinedToVehicle())
+            if ( maParts[liPartIndex].IsJoinedToVehicle() )
             {
-                maParts[liPart].PostVehicleUpdate();
+                maParts[liPartIndex].PostVehicleUpdate();
             }
         }
 
-        // ---- phase (2): accumulate the world + car potential contacts ----
-        const PhysicsModuleIO::PotentialContactInterfaceModel::CustomPotentialContactQueue*
-            lpWorldContactQueue = lpPotentialContactsInterface->GetHingedBodyPartWithWorldQueue();
-        const PhysicsModuleIO::PotentialContactInterfaceModel::CustomPotentialContactQueue*
-            lpCarContactQueue = lpPotentialContactsInterface->GetHingedBodyPartWithCarQueue();
-
-        // WORLD contacts (asm: queue base v20 = a2 + 163872; count @ +8; CgsScen(queue, i)).
-        const s32 liNumWorldContacts = lpWorldContactQueue->GetNumContacts();
-        for (s32 liWorldContactIndex = 0; liWorldContactIndex < liNumWorldContacts; ++liWorldContactIndex)
+        liNumWorldContacts = lpWorldContactQueue->GetLength();
+        for ( liWorldContactIndex = 0; liWorldContactIndex < liNumWorldContacts; ++liWorldContactIndex )
         {
-            const PotentialContact& lContact = *lpWorldContactQueue->GetContact(liWorldContactIndex);
+            const PotentialContact& lContact = lpWorldContactQueue->GetEvent(liWorldContactIndex);
+            s32 liPartIndex = lContact.muPolyTagA;
 
-            // `ld r11, 0x30(contact) ; srdi 32 ; srwi 24` -- the id's TOP byte.
-            const u32 luOwner = static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 56) & 0xFFu;
-            CGS_ASSERT_AT(luOwner == KU_OWNER_RACECAR_DEFORMABLE_PART
-                       || luOwner == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
-                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == "
-                       "BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
-                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == "
-                       "BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 246);
-
-            // ⭐ 2026-09-05: the destination slot is the record's byte +64 -- muPolyTagA -- which
-            // is what `lwz r29, 0x40(r27)` reads and what `cmpwi r29, 0x32` bounds against 50.
-            // It used to be a member named muPartIndex on a 48-byte fork, at byte +12. See the
-            // banner over the retired fork in BrnPhysicalBodyPartPool.h.
-            const s32 liPartIndex = static_cast<s32>(lContact.muPolyTagA);
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_RACECAR_DEFORMABLE_PART
+                       || lContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
+                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
+                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 246);
             CGS_ASSERT_AT(liPartIndex < static_cast<s32>(KU_MAX_DETACHED_PARTS),
                        "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 248);
-            CGS_ASSERT_AT(mUsedParts.IsBitSet(static_cast<u32>(liPartIndex)),
+            CGS_ASSERT_AT(mUsedParts.IsBitSet(liPartIndex),
                        "mUsedParts.IsBitSet( liPartIndex )", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 249);
-
             maParts[liPartIndex].AddContact(lContact);
         }
 
-        // CAR contacts (asm: queue base v21 = a2 + 327728). The copied contact record's leading
-        // 4-vector is sign-flipped (`vxor128 v127, 1.0, -1<<31` builds the negate mask, applied by
-        // `vmulfp128`) before AddContact -- the car-side contact is mirrored onto the joined part.
-        const s32 liNumCarContacts = lpCarContactQueue->GetNumContacts();
-        for (s32 liCarContactIndex = 0; liCarContactIndex < liNumCarContacts; ++liCarContactIndex)
+        liNumCarContacts = lpCarContactQueue->GetLength();
+        for ( liCarContactIndex = 0; liCarContactIndex < liNumCarContacts; ++liCarContactIndex )
         {
-            // Copy the record so the local sign-flip does not mutate the queue's stored contact.
-            // ⭐ 2026-09-05: the copy is `li r9, 0xA ; ld/std ; bdnz` at 0x8260D734..0x8260D74C --
-            // TEN DOUBLEWORDS, 80 bytes, which is sizeof(PotentialContact) exactly and is the
-            // measurement that settles which record type this queue carries.
-            PotentialContact lContact = *lpCarContactQueue->GetContact(liCarContactIndex);
+            PotentialContact lContact = lpCarContactQueue->GetEvent(liCarContactIndex);
+            s32 liPartIndex = lContact.muPolyTagA;
 
-            const u32 luOwner = static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 56) & 0xFFu;
-            CGS_ASSERT_AT(luOwner == KU_OWNER_RACECAR_DEFORMABLE_PART
-                       || luOwner == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
-                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == "
-                       "BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
-                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == "
-                       "BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 261);
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_RACECAR_DEFORMABLE_PART
+                       || lContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
+                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
+                       "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 261);
 
-            const s32 liPartIndex = static_cast<s32>(lContact.muPolyTagA);
-
-            // ⭐ 2026-09-05 -- THE NEGATE IS RESOLVED, and it happens here, between the two
-            // asserts, exactly where the asm puts it (0x8260D788 loads the index, 0x8260D790..9C
-            // negates, 0x8260D7A0 branches to the index assert). `vspltisw v13,1 ; vcfsx v13,v13,0`
-            // builds 1.0f, `vspltisw v0,-1 ; vslw v0,v0,v0` builds the 0x80000000 lane mask,
-            // `vxor128 v127,v13,v0` makes -1.0f, and `vmulfp128 v0, v0, v127` applies it to the
-            // vector at copy+0x20 == mNormal. It is the CONTACT NORMAL that is mirrored onto the
-            // joined part -- not "the leading 4-vector" the previous FLAG guessed at, which with a
-            // 48-byte forked record was unreachable anyway.
-            const VecFloat lvfNegativeOne(-1.0f);
-            lContact.mNormal.SetVector(__vmulfp(lContact.mNormal.mV, lvfNegativeOne.mV));
+            // The contact's normal points the other way in the car queue.
+            lContact.mNormal *= -rw::math::vpu::GetVecFloat_One();
 
             CGS_ASSERT_AT(liPartIndex < static_cast<s32>(KU_MAX_DETACHED_PARTS),
                        "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 266);
-            CGS_ASSERT_AT(mUsedParts.IsBitSet(static_cast<u32>(liPartIndex)),
+            CGS_ASSERT_AT(mUsedParts.IsBitSet(liPartIndex),
                        "mUsedParts.IsBitSet( liPartIndex )", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 267);
-
             maParts[liPartIndex].AddContact(lContact);
         }
 
-        // ---- phase (3): integrate each still-joined part's joint + emit its contact-spy ----
-        for (s32 liPart = mUsedParts.GetFirstNonZeroBit();
-             liPart != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
-             liPart = mUsedParts.GetNextNonZeroBit(liPart))
+        for ( s32 liPartIndex = mUsedParts.GetFirstNonZeroBit();
+              liPartIndex != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
+              liPartIndex = mUsedParts.GetNextNonZeroBit(liPartIndex) )
         {
-            if (maParts[liPart].IsJoinedToVehicle())
+            if ( maParts[liPartIndex].IsJoinedToVehicle() )
             {
-                maParts[liPart].UpdateJoint(lvfTimeStep);
-                maParts[liPart].AddContactSpy(lpContactSpyData);
+                maParts[liPartIndex].UpdateJoint(lvfTimeStep);
+                maParts[liPartIndex].AddContactSpy(lpContactSpyData);
             }
         }
     }
@@ -550,52 +489,23 @@ namespace Deformation
     {
         lpOutputForEntityModules->GetDetachedPartRenderQueue().Clear();
 
-        for (s32 liSlot = mUsedParts.GetFirstNonZeroBit();
-             liSlot != -1;
-             liSlot = mUsedParts.GetNextNonZeroBit(liSlot))
+        for ( s32 liPartIndex = mUsedParts.GetFirstNonZeroBit();
+              liPartIndex != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
+              liPartIndex = mUsedParts.GetNextNonZeroBit(liPartIndex) )
         {
-            const PhysicalBodyPart& lrPart = maParts[liSlot];
-            const Matrix44Affine lTransform = lrPart.GetEventRenderTransform();
+            Deformation::DetachedPartRenderEvent lDetachedPartEvent;
+            lDetachedPartEvent.mTransform       = maParts[liPartIndex].GetRenderTransform();
+            lDetachedPartEvent.mVehicleEntityId = maParts[liPartIndex].GetGlobalEntityId();
+            lDetachedPartEvent.miPartIndex      = maParts[liPartIndex].GetIKPart()->GetMeshId();
+            lDetachedPartEvent.mbIsAttached     = maParts[liPartIndex].IsJoinedToVehicle();
+            lpOutputForEntityModules->GetDetachedPartRenderQueue().AddEvent(lDetachedPartEvent);
 
-            Deformation::DetachedPartRenderEvent lRenderEvent;
-            lRenderEvent.mTransform       = lTransform;
-            lRenderEvent.mVehicleEntityId = lrPart.GetGlobalEntityId();
-            lRenderEvent.miPartIndex      = lrPart.GetIKPart()->GetMeshId();          // spec+0x1C8
-            lRenderEvent.mbIsAttached     = lrPart.IsJoinedToVehicle();
-            lpOutputForEntityModules->GetDetachedPartRenderQueue().AddEvent(lRenderEvent);
-
-            Deformation::DetachedPartCurrentPositionEvent lPositionEvent;
-            lPositionEvent.mTransform       = lTransform;
-            lPositionEvent.mVehicleEntityId = lrPart.GetGlobalEntityId();
-            lPositionEvent.meType           = lrPart.GetIKPart()->GetPartType();      // spec+0x1DC
-            lpOutput->AddDetachedPartPosition(lPositionEvent);                // 0x8260DDAC -> AddEventSafe
-
-
+            Deformation::DetachedPartCurrentPositionEvent lCurrentPosition;
+            lCurrentPosition.mTransform       = lDetachedPartEvent.mTransform;
+            lCurrentPosition.mVehicleEntityId = maParts[liPartIndex].GetGlobalEntityId();
+            lCurrentPosition.meType           = maParts[liPartIndex].GetIKPart()->GetPartType();
+            lpOutput->AddDetachedPartPosition(lCurrentPosition);
         }
-    }
-}
-}
-
-namespace BrnPhysics
-{
-namespace PhysicsModuleIO
-{
-    const PotentialContactInterfaceModel::CustomPotentialContactQueue*
-    PotentialContactInterfaceModel::GetHingedBodyPartWithCarQueue() const
-    {
-        const PotentialContactInterface* lpReal =
-            reinterpret_cast<const PotentialContactInterface*>(this);
-        return reinterpret_cast<const CustomPotentialContactQueue*>(
-            &lpReal->GetHingedBodyPartWithCarQueue());
-    }
-
-    const PotentialContactInterfaceModel::CustomPotentialContactQueue*
-    PotentialContactInterfaceModel::GetHingedBodyPartWithWorldQueue() const
-    {
-        const PotentialContactInterface* lpReal =
-            reinterpret_cast<const PotentialContactInterface*>(this);
-        return reinterpret_cast<const CustomPotentialContactQueue*>(
-            &lpReal->GetHingedBodyPartWithWorldQueue());
     }
 }
 }

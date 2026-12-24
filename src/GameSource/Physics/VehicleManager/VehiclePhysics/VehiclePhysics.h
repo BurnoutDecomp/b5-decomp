@@ -89,6 +89,7 @@
 // independently confirms base+0xE0 = mTotalLinearForce and base+0xF0 = mTotalTorque.
 // Order: ARTIST's start-up table runs Wheel.h, ExternalPhysicsBody.h, BrnTrafficConstants.h, Engine.h and then this header's
 // KVF_GRAVITY (0x82CD1564..0x82CD1590).
+#include "rw/math/vpu/matrix44affine_operation.h"   // GetTransformDelta
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"   // VehicleAttribs (canonical home; replaces the by-name slice this file used to carry)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"   // the base chain: SimpleVehiclePhysics : ExternalPhysicsBody : ExternallySimulatedBody
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
@@ -483,7 +484,7 @@ namespace Vehicle
         //       StuntOffencesManager reads the car transform (+0x10), its position column (wAxis,
         //       +0x40) and the +0x60 angular-velocity register through these (the host vptr is 8
         //       bytes wide -- the stunt code must NOT touch raw console byte offsets). -----
-        const Matrix44Affine& GetTransform() const { return mTransform; }
+        // (GetTransform and GetAngularVelocity are ExternallySimulatedBody's, by value: DWARF VehiclePhysics.h declares neither.)
         // DecFIGS VehiclePhysics.h:1228 declares this BY VALUE. Breaker inlines the
         // same +0x40 transform-row load throughout StuntOffencesManager.
         Vector3 GetPosition() const { return mTransform.wAxis; }
@@ -491,7 +492,6 @@ namespace Vehicle
         // its own copy; +0x60 is base+0x50 == ExternallySimulatedBody::mAngularVelocity, so the
         // duplicate is retired and this reads the base member. UpdateInAirRotations integrates it
         // (transposed into car space) to score rolls/spins.
-        const Vector3& GetAngularVelocity() const { return mAngularVelocity; }
 
         // ----- [teleport] ADDED 2026-08-21 (gateui r9, the reset-drain wave). The WRITE twin of
         //       GetAngularVelocity, and the read of the live attribute set, both needed by
@@ -1184,7 +1184,11 @@ namespace Vehicle
         // The X360 builds the inverse of mPreviousTransform inline (vmrglw/vmrghw transpose of the
         // orthonormal 3x3 + the negated-position FMA cascade) and matrix-multiplies it by the
         // current mTransform, storing the four affine rows into the return buffer.
-        Matrix44Affine GetTransformDelta() const;
+        // Header-inline: PS3 line table VehiclePhysics.h:533.
+        Matrix44Affine GetTransformDelta() const
+        {
+            return rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mPreviousTransform) * mTransform;
+        }
 
         // @0x825C0000: recompute the cached normalized linear velocity + speed. Reads the world-space
         // linear velocity (mLinearVelocity, base +0x50), normalizes it (vmsum3fp128 |v|^2 +

@@ -926,7 +926,7 @@ namespace Props
         // (source :568); `lbIsStatic` was renamed to `lbStatic` 2026-08-18 (round 2).
         void AddPropToSim( PropEntityID                                  lEntityId,
                            s32                                           liPropIndex,
-                           Matrix44Affine                                lTransform,
+                           Matrix44Affine::InParam                       lTransform,
                            const PropTypeData*                           lpType,
                            bool                                          lbStatic,
                            bool                                          lbAddExtraComOffset,
@@ -959,7 +959,7 @@ namespace Props
         // 0x82628AD8..0x82628AE4), r6 = &lTransform, r7 = lpType, r8 = lpSimModuleInputBuffer.
         void BreakJoint( PropEntityID                                  lEntityId,
                          s32                                           liPropIndex,
-                         Matrix44Affine                                lTransform,
+                         Matrix44Affine::InParam                       lTransform,
                          const PropTypeData*                           lpType,
                          CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer );
 
@@ -975,7 +975,7 @@ namespace Props
         void CreatePart( PropEntityID                                             lEntityId,
                          u32                                                      luPropTypeIndex,
                          s16                                                      li16PartIndex,
-                         Matrix44Affine                                           lTransform,
+                         Matrix44Affine::InParam                                  lTransform,
                          Vector3                                                  lLinearVelocity,
                          Vector3                                                  lAngularVelocity,
                          s32                                                      liSlotIndex,

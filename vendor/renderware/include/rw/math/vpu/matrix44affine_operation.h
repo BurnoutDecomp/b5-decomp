@@ -248,6 +248,13 @@ namespace vpu
     {
         return Mult(a, b);
     }
+    // The compound form (DWARF lists `operator*=` in PhysicalBodyPart::PostVehicleUpdate, BrnPhysicalBodyPart.cpp:646;
+    // ARTIST expands it at 0x825BA938..0x825BA9C4).
+    __forceinline Matrix44Affine& operator*=(Matrix44Affine::InOutParam a, Matrix44Affine::InParam b)
+    {
+        a = Mult(a, b);
+        return a;
+    }
 
     // -- elementary rotation builders ----------------------------------------------------
 

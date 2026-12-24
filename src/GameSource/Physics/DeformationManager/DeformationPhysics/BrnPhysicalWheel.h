@@ -90,7 +90,7 @@ namespace Deformation
                     CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
 
         // BrnPhysicalWheel.h:151. Force the rigid-body transform and republish to the scene.
-        void SetRigidBodyTransform(Matrix44Affine lTransform,
+        void SetRigidBodyTransform(Matrix44Affine::InParam lTransform,
                                    CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
 
         // ----- identity ------------------------------------------------------------------
@@ -113,7 +113,7 @@ namespace Deformation
 
         // BrnPhysicalWheel.h:169. Register the wheel as a free rigid body in the physics sim,
         // seeding world transform + linear/angular velocity.
-        void AddToSim(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput, Matrix44Affine lTransform,
+        void AddToSim(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput, Matrix44Affine::InParam lTransform,
                       Vector3 lLinearVelocity, Vector3 lAngularVelocity);
 
         // BrnPhysicalWheel.h:172. The wheel's current linear velocity (mLinearVelocity).

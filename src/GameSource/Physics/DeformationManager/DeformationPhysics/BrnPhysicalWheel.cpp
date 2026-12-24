@@ -101,19 +101,6 @@ namespace Deformation
         const s32 KI_CULLING_GROUP_DETACHED_WHEEL   = 9;    // li r8, 9  @0x8260C68C / li r5,9 @0x8260C75C
         const f32 KF_WHEEL_CACHE_SPHERE_PADDING     = 1.0f; // flt_82001C98, byte-verified elsewhere
 
-        // Initialize's fatness argument: `lfs f31, flt_82001CC0` @0x8260C568 -> `fmr f3, f31`.
-        // flt_82001CC0 is the byte-verified 0.0f this tree already carries in three other places.
-        const f32 KF_WHEEL_VOLUME_FATNESS = 0.0f;
-
-        // The two frame rows AddToScene overwrites AFTER Initialize has stamped the identity basis
-        // (0x8260C5A4..0x8260C5FC). Rows 1 and 3 keep Initialize's own values (+Y basis, zero
-        // centre); only rows 0 and 2 are replaced, which swings the cylinder's local frame a quarter
-        // turn about Y so its axis lies along the wheel's spin axis.
-        //   maFrame[0] = { 0, 0, -1, 0 }   (flt_820037C8 == -1.0f into lane z; lanes x/y/w = 0)
-        //   maFrame[2] = { 1, 0,  0, 0 }   (flt_82001C98 ==  1.0f into lane x; lanes y/z/w = 0)
-        const f32 KF_WHEEL_FRAME_MINUS_ONE = -1.0f;   // flt_820037C8
-        const f32 KF_WHEEL_FRAME_PLUS_ONE  =  1.0f;   // flt_82001C98
-
         // The VOLUME key both PhysicalWheel::AddToScene (@0x8260C604..0x8260C62C) and
         // RemoveFromScene (@0x825E8274..0x825E82A0) build from the wheel handle's entity word is the
         // DWARF member PhysicalWheel::GetVolumeId (BrnPhysicalWheel.h:342..:347), which both call.
@@ -133,33 +120,15 @@ namespace Deformation
     //                              + lTransform.yAxis*mComOffset.y
     //                              + lTransform.zAxis*mComOffset.z )
     // which re-expresses the COM-centred physics origin as the mesh origin the renderer wants.
-    void PhysicalWheel::SetRigidBodyTransform(Matrix44Affine lTransform,
+    void PhysicalWheel::SetRigidBodyTransform(Matrix44Affine::InParam lTransform,
                                               CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        // Copy the basis + translation rows across (stvx128 of xAxis/yAxis/zAxis/wAxis to this+0/16/32/48).
-        mRenderTransform.xAxis = lTransform.xAxis;
-        mRenderTransform.yAxis = lTransform.yAxis;
-        mRenderTransform.zAxis = lTransform.zAxis;
-        mRenderTransform.wAxis = lTransform.wAxis;
+        mRenderTransform = lTransform;
+        mRenderTransform.Pos() -= rw::math::vpu::TransformVector(mComOffset, lTransform);
 
-        __vector4 vRotated = __vmulfp(lTransform.xAxis.mV, __vspltw(mComOffset.mV, 0));
-        vRotated = __vmaddfp(lTransform.yAxis.mV, __vspltw(mComOffset.mV, 1), vRotated);
-        vRotated = __vmaddfp(lTransform.zAxis.mV, __vspltw(mComOffset.mV, 2), vRotated);
-        mRenderTransform.wAxis = __vsubfp(lTransform.wAxis.mV, vRotated);
-
-        // if ( mbAddedToScene ) push the new render transform out to the scene under this wheel's
-        // scene-entity id. The asm passes the entity word (this+112 == mWheelBodyId.muEntityWord,
-        // surfaced by Hex-Rays as HIDWORD of the 64-bit id) and &mRenderTransform (this+0). This
-        // mirrors the sibling PhysicalBodyPart::SetRigidBodyTransform call
-        // SetVolumeInstanceTransform(HIDWORD(v11), v11, v16) -- the EntityId is the high dword, the
-        // second Hex-Rays operand is the 64-bit-pair decoding artifact.
         if ( mbAddedToScene )
         {
-            // walls leg 4: the real bodied SetVolumeInstanceTransform keys on the packed
-            // VolumeInstanceId (the wheel handle IS the volume-instance id -- see
-            // GetContactVolumeInstanceId's banner); the EntityId overload never existed.
-            lpSceneInterface->SetVolumeInstanceTransform(
-                GetVolumeInstanceId(), mRenderTransform);
+            lpSceneInterface->SetVolumeInstanceTransform(GetVolumeInstanceId(), mRenderTransform);
         }
     }
 
@@ -269,55 +238,31 @@ namespace Deformation
     // =============================================================================================
     void PhysicalWheel::AddToScene(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput)
     {
-        // ---- 1. build the cylinder ---------------------------------------------------------------
-        // The native rw::Resource constructor clears the five resource words; the
-        // static buffer goes in word 0, which CylinderVolume::Initialize reads directly
-        // (`lwz r11, 0(r3)`).
-        rw::Resource lVolumeResource;
-        lVolumeResource.m_baseResources[0] = gCylinderInitialiseStorage.maCylinderInitialiseBuffer;
+        // The static buffer goes in resource word 0, which CylinderVolume::Initialize reads.
+        rw::Resource lResource;
+        lResource.m_baseResources[0] = gCylinderInitialiseStorage.maCylinderInitialiseBuffer;
 
-        rw::collision::CylinderVolume* lpVolume = rw::collision::CylinderVolume::Initialize(
-            lVolumeResource,
-            mfRadius, mfHalfHeight, KF_WHEEL_VOLUME_FATNESS);
-        // Rows 1 and 3 retain the initialized values.
-        lpVolume->mTransform.xAxis = Vector3(0.0f, 0.0f, KF_WHEEL_FRAME_MINUS_ONE);
-        lpVolume->mTransform.zAxis = Vector3(KF_WHEEL_FRAME_PLUS_ONE, 0.0f, 0.0f);
+        rw::collision::CylinderVolume* lpCylinder = rw::collision::CylinderVolume::Initialize(lResource, mfRadius, mfHalfHeight, 0.0f);
 
-        // ---- 2. the five scene posts -------------------------------------------------------------
-        const CgsSceneManager::VolumeInstanceId lVolumeInstanceId = GetVolumeInstanceId();
-        const u64 luHandle     = lVolumeInstanceId.muId;
-        const u32 luEntityWord = static_cast<u32>(luHandle >> 32);
-        const CgsSceneManager::VolumeId lVolumeId = GetVolumeId();
+        // The cylinder's axis is its Z, the wheel's is X. Rows 1 and 3 keep the initialised values.
+        Matrix44Affine* lpVolTrans = &lpCylinder->mTransform;
+        lpVolTrans->xAxis = Vector3(0.0f, 0.0f, -1.0f);
+        lpVolTrans->zAxis = Vector3(1.0f, 0.0f, 0.0f);
 
-        lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_WHEEL_VOLUME_TYPE_FLAG);
+        CgsSceneManager::VolumeId lVolumeId = GetVolumeId();
+        lpSceneInput->AddDynamicVolume(lVolumeId, lpCylinder, KU8_WHEEL_VOLUME_TYPE_FLAG);
 
-        lpSceneInput->AddEntity(CgsSceneManager::EntityId(luEntityWord),
-                                KU_WHEEL_SCENE_ENTITY_TYPE_FLAG,
-                                mRenderTransform.wAxis,          // lvx128 v1, r31, 0x30
-                                mfHalfHeight + mfRadius);        // fadds f1, f0, f13
+        CgsSceneManager::VolumeInstanceId lVolumeInstanceID = GetVolumeInstanceId();
+        lpSceneInput->AddEntity(lVolumeInstanceID.GetEntityId(), KU_WHEEL_SCENE_ENTITY_TYPE_FLAG,
+                                mRenderTransform.wAxis, mfHalfHeight + mfRadius);
+        lpSceneInput->AddVolumeInstance(lVolumeInstanceID, lVolumeId, mRenderTransform);
+        lpSceneInput->AddForCollision(lVolumeInstanceID,
+            static_cast<CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup>(KI_CULLING_GROUP_DETACHED_WHEEL),
+            rw::physics::ACTIVE_BODY, Vector3(0.0f, 0.0f, 0.0f), CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);
+        lpSceneInput->SetVolumeInstanceCullingGroup(lVolumeInstanceID, KI_CULLING_GROUP_DETACHED_WHEEL);
+        lpSceneInput->AddCachedObject(GetTriangleCacheSlot(), mfRadius + KF_WHEEL_CACHE_SPHERE_PADDING);
 
-        lpSceneInput->AddVolumeInstance(lVolumeInstanceId, lVolumeId, mRenderTransform);  // mr r6, r31
-
-        const Vector3 lZeroVelocity(__vspltisw(0));
-        lpSceneInput->AddForCollision(
-            lVolumeInstanceId,
-            static_cast<CgsSceneManager::SceneManagerIO::InEventAddForCollision::CullingGroup>(
-                KI_CULLING_GROUP_DETACHED_WHEEL),                                // li r8, 9
-            rw::physics::ACTIVE_BODY,                                            // li r8, 4
-            lZeroVelocity,                                   // the zeroed vmx lane
-            CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER);     // li r8, 2
-
-        lpSceneInput->SetVolumeInstanceCullingGroup(lVolumeInstanceId,
-                                                    KI_CULLING_GROUP_DETACHED_WHEEL);
-
-        // ---- 3. claim the triangle-cache slot ----------------------------------------------------
-        // MEASURED: like the body-part twin, this post emits NO "queue too small" tripwire.
-        CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache lAddEvent;
-        lAddEvent.miCacheSlot = GetTriangleCacheSlot();
-        lAddEvent.mfCacheSphereRadius = mfRadius + KF_WHEEL_CACHE_SPHERE_PADDING;
-        lpSceneInput->mAddToCacheQueue.AddEvent(lAddEvent);
-
-        mbAddedToScene = true;   // stb 1 -> wheel+0x81
+        mbAddedToScene = true;
     }
 
     // ==============================================================================================
@@ -425,40 +370,38 @@ namespace Deformation
     //   +0xA0 spy        = 1 ; +0xB0 state = 4 (ACTIVE_BODY)
     //   GetAddRigidBodyQueue(simIn)->AddEvent(&event)   (0x8260CA0C / 0x8260CA14)
     // ==============================================================================================
-    void PhysicalWheel::AddToSim(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput, Matrix44Affine lVehicleTransform,
-                                 Vector3 lLinearVelocity, Vector3 lAngularVelocity)
+    void PhysicalWheel::AddToSim(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput, Matrix44Affine::InParam lVehicleTransform,
+                                 Vector3::InParam lInitialLinearVelocity, Vector3::InParam lInitialAngularVelocity)
     {
-        (void)lVehicleTransform;   // dead on the console: the body reads mRenderTransform (this+0..0x30)
+        CgsPhysics::PhysicsSimulationIO::InAddRigidBody lAddRigidBodyEvent;
 
-        CgsPhysics::PhysicsSimulationIO::InAddRigidBody lAddRigidBodyEvent;   // :126
+        // A tube about its own axis: the inner radius is a fixed proportion of the outer one.
+        VecFloat lvfHeightSquared      = (rw::math::vpu::GetVecFloat_Two() * mfHalfHeight) * (rw::math::vpu::GetVecFloat_Two() * mfHalfHeight);
+        VecFloat lvfOuterRadiusSquared = mfRadius * mfRadius;
+        VecFloat lvfInnerRadius        = kvfInnerRadiusProportion * mfRadius;
+        VecFloat lvfInnerRadiusSquared = lvfInnerRadius * lvfInnerRadius;
+        VecFloat lvfRadiusTerm         = lvfInnerRadiusSquared + lvfOuterRadiusSquared;
 
-        const f32 lfOuterRadiusSquared = mfRadius * mfRadius;                                   // :128
-        const f32 lfInnerRadius        = static_cast<f32>(kvfInnerRadiusProportion) * mfRadius;                 // :129
-        const f32 lfInnerRadiusSquared = lfInnerRadius * lfInnerRadius;                         // :130
-        const f32 lfHeight             = 2.0f * mfHalfHeight;
-        const f32 lfHeightSquared      = lfHeight * lfHeight;                                   // :127
-        const f32 lfRadiiSquaredSum    = lfInnerRadiusSquared + lfOuterRadiusSquared;           // vmaddfp v10
+        lAddRigidBodyEvent.mID     = mWheelBodyId.GetBaseRigidBodyID();
+        lAddRigidBodyEvent.meState = rw::physics::ACTIVE_BODY;
+        CgsPhysics::NewRigidBody* lpRigidBody = lAddRigidBodyEvent.mRigidBody.GetObjectPointer();
 
-        const f32 lfAxialInertia      = (0.5f * static_cast<f32>(kvfMass)) * lfRadiiSquaredSum;                 // v12
-        const f32 lfTransverseInertia = (static_cast<f32>(kvfOneOverTwelve) * static_cast<f32>(kvfMass)) * lfHeightSquared
-                                      + (static_cast<f32>(kvfOneOverFour)   * static_cast<f32>(kvfMass)) * lfRadiiSquaredSum;   // v13
+        Vector3 lCylInert;
+        lCylInert.GetX() = rw::math::vpu::GetVecFloat_One() / (rw::math::vpu::GetVecFloat_Half() * kvfMass * lvfRadiusTerm);
+        lCylInert.GetY() = rw::math::vpu::GetVecFloat_One() / (kvfOneOverTwelve * kvfMass * lvfHeightSquared + kvfOneOverFour * kvfMass * lvfRadiusTerm);
+        lCylInert.GetZ() = rw::math::vpu::GetVecFloat_One() / (kvfOneOverTwelve * kvfMass * lvfHeightSquared + kvfOneOverFour * kvfMass * lvfRadiusTerm);
 
-        // The three vrefp + Newton reciprocals, converged (see inertia.h precedent).
-        const Vector3 lInverseInertia(1.0f / lfAxialInertia, 1.0f / lfTransverseInertia,
-                                      1.0f / lfTransverseInertia);
-
-        lAddRigidBodyEvent.mID = GetVolumeInstanceId().muId;                 // ld 0x70 -> +0x00 (the packed id IS the rigid-body id)
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mTransform       = mRenderTransform;   // +0x10..+0x40
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mVelocity        = lLinearVelocity;    // +0x50 (v1)
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mAngularVelocity = lAngularVelocity;   // +0x60 (v2)
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetInverseInertia(lInverseInertia);   // +0x70 (+ the +0x84 spherical)
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetInverseMass(0.1f);                 // +0x80  flt_82004014
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetMaxLinearVelocity(60.0f);          // +0x88  flt_82092BC4
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetMaxAngularVelocity(10.0f);         // +0x8C  flt_82004A20
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetLinearDrag(0.001f);                // +0x90  flt_82013F90
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mInertia.SetAngularDrag(0.001f);               // +0x94  flt_82013F90
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mbSpy = true;                                   // +0xA0  stb 1
-        lAddRigidBodyEvent.meState = rw::physics::ACTIVE_BODY;                        // +0xB0  li 4
+        // The vehicle's transform is not read: the wheel starts from its own render transform (0x8260C8B4..0x8260C9CC).
+        lpRigidBody->mTransform       = mRenderTransform;
+        lpRigidBody->mAngularVelocity = lInitialAngularVelocity;
+        lpRigidBody->mVelocity        = lInitialLinearVelocity;
+        lpRigidBody->mbSpy            = true;
+        lpRigidBody->mInertia.SetAngularDrag(0.001f);          // 0x82013F90
+        lpRigidBody->mInertia.SetLinearDrag(0.001f /* 0x82013F90 */);
+        lpRigidBody->mInertia.SetMaxAngularVelocity(10.0f);    // 0x82004A20
+        lpRigidBody->mInertia.SetMaxLinearVelocity(60.0f);     // 0x82092BC4
+        lpRigidBody->mInertia.SetInverseInertia(lCylInert);
+        lpRigidBody->mInertia.SetInverseMass(0.1f);            // 0x82004014
 
         lpSimInput->GetAddRigidBodyQueue()->AddEvent(lAddRigidBodyEvent);
     }

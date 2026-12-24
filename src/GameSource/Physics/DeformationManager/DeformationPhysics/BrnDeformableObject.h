@@ -409,14 +409,14 @@ namespace Deformation
         BrnPhysics::Vehicle::VehiclePhysics*       GetVehiclePhysics()       { return mVehicleBody.GetVehiclePhysics(); }   // :361
         const BrnPhysics::Vehicle::VehiclePhysics* GetVehiclePhysics() const { return mVehicleBody.GetVehiclePhysics(); }   // :365
         void GetTransform(Matrix44Affine& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetTransform(); }        // :370
-        Matrix44Affine GetTransformDelta() const;                                              // :373
+        Matrix44Affine GetTransformDelta() const { return mVehicleBody.GetVehiclePhysics()->GetTransformDelta(); }                                              // :373
         void SetTransform(const rw::math::vpu::Matrix44Affine* lpTransform);                    // :378
         void GetInverseTransform(Matrix44Affine& lrOut);                                        // :383
         void GetLinearVelocity(Vector3& lrOut) const;                                           // :387
-        void GetAngularVelocity(Vector3& lrOut) const;                                          // :391
+        void GetAngularVelocity(Vector3& lrOut) const { lrOut = mVehicleBody.GetVehiclePhysics()->GetAngularVelocity(); }                                          // :391
         Vector3 GetHalfExtents();                                                               // :394
-        Vector3 GetLocalVelocityFromLocalPoint(Vector3 lPoint) const;                           // :398
-        Vector3 GetLocalVelocityFromWorldPoint(Vector3 lPoint) const;                           // :403
+        Vector3 GetLocalVelocityFromLocalPoint(Vector3::InParam lPoint) const { return mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lPoint, rw::physics::BODY_SPACE); }                           // :398
+        Vector3 GetLocalVelocityFromWorldPoint(Vector3::InParam lPoint) const { return mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lPoint, rw::physics::WORLD_SPACE); }                           // :403
 
         // DWARF :407. The deformation sensor at the given index (indexes maDeformationSensors).
         // DECLARE-ONLY (ApplyCarCarImpulse calls it BY NAME).

@@ -29,6 +29,7 @@
 #include "types.hpp"           // s32, u8, s8, u16, f32
 #include <cmath>               // std::sqrt (GetSphereRadius, walls leg 4)
 #include <xtl.h>
+#include "rw/math/vpu/matrix44affine_operation.h"   // TransformVector (GetRenderTransform)
 #include "BrnCommonTypes.h"    // Vector3, Vector3Plus, Matrix44Affine, VecFloat, EntityId, RigidBodyId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
@@ -176,49 +177,25 @@ namespace Deformation
         // built from the IK spec's own BodyPartBBoxSpec::mOrientation and takes no argument at all.
         void Prepare(BurnoutBodyPartID lPartId, CgsSceneManager::EntityId lGlobalVehicleId,
                      const DeformableObject* lpDeformableObject, const IKBodyPart* lpIKPart,
-                     Matrix44Affine lGraphicsTransform, Matrix44Affine lVehicleTransform);
+                     Matrix44Affine::InParam lGraphicsTransform, Matrix44Affine::InParam lVehicleTransform);
 
         // BrnPhysicalBodyPart.h:139. Tear down (frees the RW body resources).
         void Release();
 
         // ----- transforms ----------------------------------------------------------------
 
-        // BrnPhysicalBodyPart.h:142. The render-space transform (rigid-body transform composed
-        // with the local graphics offset).
-        // ⭐ INLINED walls leg 4 (console-inline): the rigid transform with the local graphics
-        // offset rotated into world and added to the translation (the banner's composition; the
-        // offset xyz is mLocalGraphicsPositionPlusJointVelocity's vector part).
+        // BrnPhysicalBodyPart.h:142. The rigid-body transform with the graphics position's offset from the centre of mass
+        // rotated into world and added (ARTIST PhysicalBodyPartPool::OutputEvents 0x8260DCF0..0x8260DD64).
         Matrix44Affine GetRenderTransform() const
         {
-            Matrix44Affine lT = mRwBody.GetTransform();
-            const Vector3Plus& lrOff = mLocalGraphicsPositionPlusJointVelocity;
-            lT.wAxis.mV.x += lT.xAxis.mV.x * lrOff.mV.x + lT.yAxis.mV.x * lrOff.mV.y + lT.zAxis.mV.x * lrOff.mV.z;
-            lT.wAxis.mV.y += lT.xAxis.mV.y * lrOff.mV.x + lT.yAxis.mV.y * lrOff.mV.y + lT.zAxis.mV.y * lrOff.mV.z;
-            lT.wAxis.mV.z += lT.xAxis.mV.z * lrOff.mV.x + lT.yAxis.mV.z * lrOff.mV.y + lT.zAxis.mV.z * lrOff.mV.z;
-            return lT;
+            Matrix44Affine lTransform = mRwBody.GetTransform();
+            lTransform.Pos() += rw::math::vpu::TransformVector(mLocalGraphicsPositionPlusJointVelocity.GetVector3()
+                                                               - mLocalInitialComPositionPlusMaxJointAngle.GetVector3(), lTransform);
+            return lTransform;
         }
 
         // BrnPhysicalBodyPart.h:145. The raw rigid-body (physics) transform.
         Matrix44Affine GetRigidBodyTransform() const { return mRwBody.GetTransform(); }   // (inlined walls leg 4)
-
-        // Console-INLINE (PhysicalBodyPartPool::OutputEvents @0x8260DBE8, block
-        // 0x8260DCF0..0x8260DD64; added 2026-08-24, deform-land wave): the transform both
-        // detached-part OUTPUT EVENTS carry -- the rigid transform with the offset
-        // (localGraphicsPos - localInitialComPos) rotated into world and ADDED to the
-        // translation (asm: vsubfp of part+0x170 and part+0x180 xyz, three splat-madd rows,
-        // vaddfp onto row 3). NOTE this is NOT GetRenderTransform above: the event
-        // composition subtracts the initial-COM offset, the walls-leg-4 composition does not.
-        Matrix44Affine GetEventRenderTransform() const
-        {
-            Matrix44Affine lT = mRwBody.GetTransform();
-            const __vector4 lOffset = __vsubfp(mLocalGraphicsPositionPlusJointVelocity.mV,
-                                              mLocalInitialComPositionPlusMaxJointAngle.mV);
-            __vector4 lRotated = __vmulfp(lT.xAxis.mV, __vspltw(lOffset, 0));
-            lRotated = __vmaddfp(lT.yAxis.mV, __vspltw(lOffset, 1), lRotated);
-            lRotated = __vmaddfp(lT.zAxis.mV, __vspltw(lOffset, 2), lRotated);
-            lT.wAxis.mV = __vaddfp(lT.wAxis.mV, lRotated);
-            return lT;
-        }
 
         // ----- per-frame update ----------------------------------------------------------
 
@@ -229,7 +206,7 @@ namespace Deformation
                     CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
 
         // BrnPhysicalBodyPart.h:155. Force the rigid-body transform and republish it to the scene.
-        void SetRigidBodyTransform(Matrix44Affine lTransform,
+        void SetRigidBodyTransform(Matrix44Affine::InParam lTransform,
                                    CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
 
         // ----- identity / queries --------------------------------------------------------
@@ -497,7 +474,7 @@ namespace Deformation
         Vector3 CalculateAABBExtents();
 
         // BrnPhysicalBodyPart.h:316. (Re)build the oriented bounding box from a transform.
-        void CalcBoundingBox(Matrix44Affine lTransform);
+        void CalcBoundingBox(Matrix44Affine::InParam lTransform);
 
         // BrnPhysicalBodyPart.h:320. Clamp the part's linear/angular velocities to the
         // time-scaled caps. Returns true if a clamp was applied.

@@ -567,10 +567,7 @@ namespace Vehicle
         // out-of-line. Landed 2026-08-18 (wave Q4) as the inline it is on X360.
         void AddPropCollisionImpulse( Vector3 lImpulse )
         {
-            mPropCollisionImpulseSum.mV.x += lImpulse.mV.x;
-            mPropCollisionImpulseSum.mV.y += lImpulse.mV.y;
-            mPropCollisionImpulseSum.mV.z += lImpulse.mV.z;
-            mPropCollisionImpulseSum.mV.w += lImpulse.mV.w;   // the vmaddfp is a full 4-lane add
+            mPropCollisionImpulseSum += lImpulse;
         }
 
         // @0x825FFAE8: record a wheel/surface traction point. Chains register-transparently to
