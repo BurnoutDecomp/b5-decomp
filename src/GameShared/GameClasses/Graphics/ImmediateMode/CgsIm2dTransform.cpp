@@ -18,9 +18,16 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Numeric/CgsVPUConstantInitializers.h"   // CreateSwizzlePermuteVector; its eleven constants register at 0x82CD2B24..2B4C
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsIm2dTransform.h"
 namespace CgsGraphics
 {
+    // DWARF CgsIm2dTransform.h:228..:230. ARTIST sets them at 0x82C6C328, 0x82C6C368 and 0x82C6C3A8 (CRT slots 0x82CD2B50..58);
+    // MovieClipInstance::Render reads all three (0x83011150, 0x830110D0, 0x83011160).
+    CgsNumeric::VectorIntrinsic KV_IM2DTRANSFORMPERMUTECONST_LHSRIGHT      = CgsNumeric::CreateSwizzlePermuteVector(0, 1, 4, 4);
+    CgsNumeric::VectorIntrinsic KV_IM2DTRANSFORMPERMUTECONST_LHSUP         = CgsNumeric::CreateSwizzlePermuteVector(2, 3, 4, 4);
+    CgsNumeric::VectorIntrinsic KV_IM2DTRANSFORMPERMUTECONST_LHSOUTRIGHTUP = CgsNumeric::CreateSwizzlePermuteVector(0, 1, 4, 5);
+
     // DWARF's line table lists the .cpp's static definitions at :34, :42, :50, :51 (mgDefault, mgIdentity,
     // mgAspectCorrected, mgAspectRatioCorrection, header order); the first two are aggregate initialisers with
     // _cinit slots 0x82CD2B5C / 0x82CD2B60. ARTIST's start-up initializers 0x82C6C3E8..0x82C6C494 (mgDefault, 0x830112D0)

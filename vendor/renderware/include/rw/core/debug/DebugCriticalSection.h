@@ -44,6 +44,10 @@ namespace rw { namespace core { namespace debug { namespace detail {
 
     struct DebugCriticalSection
     {
+        // DecFIGS debugcriticalsection.h:41 / :42. ARTIST folds the constructor of its two file-scope sections into the image
+        // (mValid is 0) and registers an empty destructor for each: CRT slots 0x82CD2C88 and 0x82CD2C90, 0x82C75438 and 0x82C75440.
+        DebugCriticalSection() : mValid(0) {}
+        ~DebugCriticalSection() {}
         // @ 0x82BBC4A0 - initialise the OS critical section and mark the wrapper enabled.
         void Create();
         // @ 0x82BBC4D8 - enter the section if it has been Created (else a no-op).

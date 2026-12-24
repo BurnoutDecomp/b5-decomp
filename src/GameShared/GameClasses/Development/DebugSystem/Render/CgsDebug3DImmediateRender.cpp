@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (0x82CD2C8C, between CgsDebugManager.cpp's and CgsAssertManager.cpp's mutex)
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "rw/core/debug/DebugCriticalSection.h"

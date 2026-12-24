@@ -19,6 +19,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourAftertouchCrash.cpp"
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourAftertouchCrash.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"      // CgsCore::K_V3D_YAXIS (0x83017FA0, read at 0x82228E74)
 
 #include "GameSource/Director/Camera/Camera.h"                  // Camera (Update publishes into it)
 #include "GameSource/Director/Camera/BrnCameraState.h"          // CameraState::E_FLAG_VALID
@@ -108,11 +109,6 @@ namespace
     // rw::math::fpu::SMALL_FLOAT (flt_82001740 == 0x37800000 == 2^-16), the tolerance of the
     // "has the camera reached its desired direction" test (PS3 names it; X360 0x82228AB4).
     // KF_SMALL_FLOAT: rwmath's SMALL_FLOAT (fpu/constants.h:53; the unity's copy 0x82001740)
-
-    // CgsCore::K_V3D_YAXIS @0x83017FA0 -- a .bss constant the CRT thunk @0x82C6CDC0 fills with
-    // (0.0f, 1.0f, 0.0f, 0): flt_82001CC0 / flt_82001C98 / flt_82001CC0 / `li r9, 0`. It has no
-    // home in this tree; the value is the thunk's.
-    const Vector3 K_V3D_YAXIS(0.0f, 1.0f, 0.0f);
 
     // flt_82001744 (0x3C8EFA35) -- degrees to radians, the rig's pitch conversion.
     // KF_DEGS_TO_RADS: rwmath's DEGREES_TO_RADIANS (fpu/constants.h:56; the unity's copy 0x82001744)
@@ -793,7 +789,7 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     // origin (vmaddfp128 dir * distance + origin @0x82228E98, vmaddfp Y * tweak + that @0x82228E9C,
     // one rounding per lane each, `bl CreateLookAt` v1 = eye, v2 = origin).
     const Vector3 lEyePosition = MultiplyAddLanes(
-        K_V3D_YAXIS, mfManualHeightAdjustment,
+        CgsCore::K_V3D_YAXIS, mfManualHeightAdjustment,
         Utils::ConsoleVpu::MultiplyAdd(mWorldSpaceNormalizedVectorFromCar, mfDistance, lCarPosition));
     Matrix44Affine lCameraTransform = Utils::CreateLookAt(lEyePosition, lCarPosition);
 

@@ -5,6 +5,9 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h" // DrawRenderable::AddToBin
 #include "rw/core/stdc/util.h"
 #include "rw/math/vpu/matrix44affine_operation.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"                          // rw::collision::VEC_EPSILON (0x82CD2B08)
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // CgsGraphics::DefaultValues (0x82CD2B0C..2B18)
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                // NULLResourcePtr (0x82CD2B1C)
 
 #include <algorithm>   // std::sort (the X360 links MSVC's std::_Sort<ModelInstanceInfo*,int>)
 #define CGS_ARTIST_CGSMODEL_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"

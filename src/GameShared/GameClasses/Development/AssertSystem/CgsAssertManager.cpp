@@ -30,7 +30,7 @@ namespace Assert
     }
     char* gpcMessageBuffer = gacAssertMessageBuffer;
     s32 giMessageBufferSize = KI_MESSAGEBUFFERSIZE;
-    rw::core::debug::detail::DebugCriticalSection gAssertMutex = { 0 };
+    rw::core::debug::detail::DebugCriticalSection gAssertMutex;   // 0x82CD2C90 registers its destructor
 
     // ARTIST82820758 (DWARF cpp:106): this is the manager's actual initialization flag. Set it
     // before creating the mutex, then seed the native font and process any cache.

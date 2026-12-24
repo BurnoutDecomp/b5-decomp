@@ -72,4 +72,28 @@ namespace CgsNumeric
                                    lu4Z, lu4Z + 1, lu4Z + 2, lu4Z + 3,
                                    lu4W, lu4W + 1, lu4W + 2, lu4W + 3);
     }
+
+    // DWARF :119. ARTIST has no copy of its own: 0x8289CE40 holds it inline. One byte index per argument, packed big-endian.
+    VectorIntrinsic CreatePermuteVector(u32 lu0, u32 lu1, u32 lu2, u32 lu3, u32 lu4, u32 lu5, u32 lu6, u32 lu7,
+                                        u32 lu8, u32 lu9, u32 lu10, u32 lu11, u32 lu12, u32 lu13, u32 lu14, u32 lu15)
+    {
+        return CreateIntegerVector(((lu0 & 0x1F) << 24) | ((lu1 & 0x1F) << 16) | ((lu2 & 0x1F) << 8) | (lu3 & 0x1F),
+                                   ((lu4 & 0x1F) << 24) | ((lu5 & 0x1F) << 16) | ((lu6 & 0x1F) << 8) | (lu7 & 0x1F),
+                                   ((lu8 & 0x1F) << 24) | ((lu9 & 0x1F) << 16) | ((lu10 & 0x1F) << 8) | (lu11 & 0x1F),
+                                   ((lu12 & 0x1F) << 24) | ((lu13 & 0x1F) << 16) | ((lu14 & 0x1F) << 8) | (lu15 & 0x1F));
+    }
+
+    // DWARF :145, ARTIST 0x8289CE40: the vperm control that picks one word of the two source vectors per lane.
+    VectorIntrinsic CreateSwizzlePermuteVector(u32 luXSrc, u32 luYSrc, u32 luZSrc, u32 luWSrc)
+    {
+        const u32 lu4X = luXSrc * 4;
+        const u32 lu4Y = luYSrc * 4;
+        const u32 lu4Z = luZSrc * 4;
+        const u32 lu4W = luWSrc * 4;
+
+        return CreatePermuteVector(lu4X, lu4X + 1, lu4X + 2, lu4X + 3,
+                                   lu4Y, lu4Y + 1, lu4Y + 2, lu4Y + 3,
+                                   lu4Z, lu4Z + 1, lu4Z + 2, lu4Z + 3,
+                                   lu4W, lu4W + 1, lu4W + 2, lu4W + 3);
+    }
 }

@@ -25,6 +25,8 @@
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupSpacialNode.h" // PolygonSoupLeafNode
 #include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"       // IntersectLinePolygonSoup{Nearest,}SingleSided
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"              // TestLineStartEndAxisAlignedBox (the long arm's per-leaf slab test)
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // CgsGraphics::DefaultValues (0x82CD2BCC..2BD8)
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                // NULLResourcePtr (0x82CD2BDC)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"                    // CgsGeometric::Sphere (TestSphereAgainstPolySoupList)
 #include "rw/math/vpu/vector4_operation.h"                                            // vpu::operator+ / operator- (the sphere's box)
 #include "rw/math/vpu/vector3_operation.h"                                            // vpu::MagnitudeSquared / Min / Max on the line's Vector3 endpoints

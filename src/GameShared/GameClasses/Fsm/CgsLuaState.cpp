@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/Fsm/CgsLuaState.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                // NULLResourcePtr (0x82CD2C98)
 
 #include "GameShared/GameClasses/Fsm/Resources/CgsLuaCodeResource.h"  // CgsResource::LuaCodeResource
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"              // CgsMemory::HeapMalloc

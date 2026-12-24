@@ -41,6 +41,8 @@
 #include "GameSource/Director/Camera/BrnCollisionPolicy.h"
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"   // CgsEllipsoid.h, then trianglequery.h: ARTIST 0x82CD0158..0x82CD0160, ahead of the two constants below
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"                // CgsCore::KVF_HALF_PI (0x830180F0)
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"                       // rw::math::vpu::Cos
 #include "GameSource/Director/Camera/Camera.h"                         // Camera::mTransform (the eye), the near clip
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"         // VehicleInfo::mRaceCarState (transform, entity)
 #include "GameSource/Director/Utils/BrnDirectorAllVehicleData.h"       // what VehicleRef::Get resolves against
@@ -867,11 +869,12 @@ void FrustrumCollisionResolver::ResolveVehicleCollision(const Matrix44Affine& lT
 VecFloat FrustrumCollisionResolver::GetHeightAboveTraffic(VecFloat lvfTopCurveFactor, VecFloat lvfBottomCurveFactor,
                                                           VecFloat lvfDistanceFromCentre)
 {
-    const f32 lfClampedDistanceFromCentre = VmxMin(2.0f /* 0x82001D9C */, VmxMax(0.0f, static_cast<f32>(lvfDistanceFromCentre)));
-    const f32 lfCosDistance               = XboxMath::XMVectorCos(lfClampedDistanceFromCentre * rw::math::fpu::HALF_PI);
-    const f32 lfEllipsoidCurveHeight      = VmxMax(lfCosDistance, 0.0f) * static_cast<f32>(lvfTopCurveFactor);
-    return VecFloat(Utils::ConsoleVpu::MultiplyAdd(VmxMin(lfCosDistance, 0.0f), lvfBottomCurveFactor,
-                                                   lfEllipsoidCurveHeight));
+    const VecFloat lvfClampedDistanceFromCentre  = rw::math::vpu::Clamp(lvfDistanceFromCentre, rw::math::vpu::GetVecFloat_Zero(),
+                                                                        rw::math::vpu::GetVecFloat_Two());
+    const VecFloat lvfCosDistance                = rw::math::vpu::Cos(lvfClampedDistanceFromCentre * CgsCore::KVF_HALF_PI);
+    const VecFloat lvfEllipsoidCurveHeight       = rw::math::vpu::Max(lvfCosDistance, rw::math::vpu::GetVecFloat_Zero()) * lvfTopCurveFactor;
+    const VecFloat lvfSphereCurveNegativeHeight  = rw::math::vpu::Min(lvfCosDistance, rw::math::vpu::GetVecFloat_Zero()) * lvfBottomCurveFactor;
+    return lvfSphereCurveNegativeHeight + lvfEllipsoidCurveHeight;
 }
 
 } // namespace Camera

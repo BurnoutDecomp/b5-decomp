@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysDebugComponent.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (0x82CD2BB4, after attribdatabase.cpp's type ids)
 
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Windows/CgsLogWindow.h"  // CgsDev::DebugUI::LogWindow (Prepare + SetSize)
 

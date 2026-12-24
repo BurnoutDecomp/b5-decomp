@@ -19,6 +19,8 @@
 #include <cstring>   // strlen (the fps stack-string asserts)
 #include <cstdlib>
 #include <xtl.h>
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // CgsGraphics::DefaultValues (0x82CD2C74..2C80)
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                // NULLResourcePtr (0x82CD2C84)
 
 // CgsDev::DebugManager - the in-game debug systems owner.
 //
@@ -44,7 +46,7 @@ namespace CgsDev
     // The per-DebugManager lock the thread-safe accessors bracket (X360 dword_83019264 - a file-static
     // rw DebugCriticalSection passed by &address to Enter/Leave). ThreadSafeAquire enters it, Release
     // leaves it. DebugManager::Construct @0x828332C0 Creates it (the console's own bring-up order).
-    rw::core::debug::detail::DebugCriticalSection DebugManager::mMutex = { 0 };
+    rw::core::debug::detail::DebugCriticalSection DebugManager::mMutex;   // 0x82CD2C88 registers its destructor
 
     namespace
     {

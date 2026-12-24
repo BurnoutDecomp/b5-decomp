@@ -6,6 +6,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"  // BrnPlayerDriverControls (C07 boost/speed-match)
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"  // KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT (CheckForEnteringDrift)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.h"  // DebugComponent::RecordDownForce (UpdateDownForce's tail)
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KVF_MPS_TO_MPH (SetCrashing)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h" // CgsNumeric::Random (the shared LCG ring)
 #include "GameShared/GameClasses/Numeric/CgsReciprocal.h"   // CgsNumeric::NewtonRaphsonReciprocal (UpdateSuspensionSprings)
 #include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // rw::math::vpl register layer (UpdateSuspensionSprings)
@@ -5501,8 +5502,7 @@ namespace Vehicle
     SimpleVehiclePhysics::SetCrashing();
 
     // Snapshot the current speed in MPH into the first crash-state lane.
-    mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.x =
-        mNormLinearVelocityMag.mV.w * KF_MPS_TO_MPH_VEHICLEPHYSICS;
+    mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetX(mNormLinearVelocityMag.GetPlus() * CgsCore::KVF_MPS_TO_MPH);
 
     // second +0x1040 write, AFTER the base-class chain (0x825FD158-160): mask4 -> .y = TimeBoosting = 0.
     mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.y = 0.0f; // +0x1040 mask4 -> .y

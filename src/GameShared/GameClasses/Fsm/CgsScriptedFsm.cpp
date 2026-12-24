@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT (flagged assert substitute)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <cstdio>                                                      // std::sscanf
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // CgsGraphics::DefaultValues (0x82CD2C9C..2CA8)
 
 // ===========================================================================
 //  CgsFsm::ScriptedFsm -- reconstructed from BURNOUT_X360_ARTIST.XEX. The transition

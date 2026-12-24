@@ -20,3 +20,4 @@
 #include "../Resource/BrnDLCManager.cpp"
 #include "../Resource/BrnDLCManagerMonitor.cpp"  // holds functions of BrnDLCManager.cpp (x360 tree split)
 #include "../Resource/SharedIO/BrnGameDataAllocatorList.cpp"
+#include "../Resource/BrnCacheDeviceDriver.cpp"  // DWARF member; its two globals register last (0x82CD1BD8, 0x82CD1BDC)

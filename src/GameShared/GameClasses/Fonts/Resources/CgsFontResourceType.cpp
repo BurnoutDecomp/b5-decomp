@@ -5,6 +5,7 @@
 #include "rw/rwcore_structs.h"   // rw::Resource, rw::BaseResourceDescriptors<5>
 #include "rw/core/base/rwptr/ptrnative.h"
 #include <cstring>
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // NULLResourcePtr (0x82CD2C94, the unit's only start-up constant)
 
 // CgsResource::FontResourceType -- the font handler (id 0x21). A faithful port of the X360 ARTIST
 // bodies. The font's glyph table + atlas-page-pointer array are main-memory self-references

@@ -4,6 +4,8 @@
 #include <new>                                                     // placement new (RegisterSchema)
 #include <string.h>                                                // strcmp (channel match)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                 // CGS_ASSERT
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                // NULLResourcePtr (0x82CD2B90)
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"   // CgsGraphics::DefaultValues (0x82CD2B94..2BA0)
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysConstants.h" // KPAC_ATTRIBSYS_PLATFORM_ID (defined there: this is its only includer)
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysModuleIO.h" // AttribSysIO::InputBuffer + requests + Inp
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"          // LinearMalloc::Malloc (schema vault)

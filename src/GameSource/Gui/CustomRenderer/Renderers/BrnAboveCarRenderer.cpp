@@ -12,7 +12,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy (XMemCpy)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
-#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::K_V3D_ZERO (RenderBankingScores)
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::K_V2D_ZERO (RecvEvent), K_V3D_ZERO (RenderBankingScores)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
@@ -436,7 +436,7 @@ void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventTyp
                 if (lpCar->muVehicleIndex == lpHit->muVehicleIndex)
                 {
                     BankingScore lScore;
-                    lScore.mv2ScreenSpacePosition.SetZero();
+                    lScore.mv2ScreenSpacePosition = CgsCore::K_V2D_ZERO;
                     lScore.mv3OriginalWorldSpacePosition = lpCar->mPosition;
                     lScore.miBaseScore = static_cast<s16>(lpHit->miVehicleBaseScore);
                     lScore.miComboBonus = static_cast<s16>(lpHit->miVehicleChainBonus);
