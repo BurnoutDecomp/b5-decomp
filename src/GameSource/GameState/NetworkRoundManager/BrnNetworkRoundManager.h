@@ -46,7 +46,7 @@ public:
     // callers that want the raw remaining count use GetRoundsRemaining().
     s32  GetCurrentRound() const { return miTotalRounds - miRoundsRemaining - 1; }
     s32  GetTotalRounds() const  { return miTotalRounds; }
-    s32  GetRoundsRemaining() const;
+    s32  GetRoundsRemaining() const { return miRoundsRemaining; }   // header-inline: ARTIST reads +0x128 in place (SendModeStopMessages 0x8234C0CC)
     bool IsLastRound();
     bool IsRankedMatch();
     bool GetStartingFreeburnLobbyDueToPlayerJoin() { return mbStartingGameDueToPlayerJoin; }

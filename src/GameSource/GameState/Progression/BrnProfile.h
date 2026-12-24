@@ -594,7 +594,16 @@ public:
     // Offline win/loss tallies.
     void AddWinForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType);   // 0x82354C80
     void AddLossForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType);  // 0x8230FB20
-    s32  GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const; // 0x8230FA40
+    // Header-inline: the assert is this header's line 2195 (ARTIST's copy 0x8230FA40), and GetRoadRageTakedownTarget loads the
+    // mode-3 tally in place (0x823277C8 `lwz 0x378`).
+    s32  GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const
+    {
+        CGS_ASSERT_AT((leGameModeType < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT) &&
+                          (leGameModeType > BrnGameState::GameStateModuleIO::E_MODE_NONE),
+            "( leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT ) && ( leGameModeType > GsmIO::E_MODE_NONE )",
+                CGS_ARTIST_FILE_BRNPROFILE, 2195 /* ARTIST 0x8230FA74 */);
+        return maiRankWinsPerOfflineGameMode[leGameModeType];
+    }
     // Header-inline: the DWARF dump holds only the declaration (BrnProfile.h:587) and the unity's own
     // definition, no .cpp entry; the assert's file is this header (ARTIST 0x8230FAE4, line 2212). The
     // PreRaceFlyBy Set*Description functions load the tally straight from the profile

@@ -22,9 +22,11 @@ public:
         // The block-section list is constructed first: ARTIST's inlined copy in AddCheckpoint (0x8236AAD4..0x8236AAE8) holds
         // the zero for the count word (+0x28) from before the landmark store and stores it ahead of the district.
         mauBlockSectionIds.Construct();     // X360: trailing count word -> 0
+        // The district goes in before the section: SetOnlineLandmarks stores it ahead of the call that yields the section
+        // (ARTIST 0x823288D0 against 0x823288D8).
         muLandmarkIndex  = luLandmarkIndex;
-        muAISectionIndex = luAISectionIndex;
         meDistrict       = 18;              // BrnWorld::E_DISTRICT_INVALID (BrnWorldRegion.h:36)
+        muAISectionIndex = luAISectionIndex;
     }
 
     void                  AddBlockSectionId(u32 luBlockSectionId) { mauBlockSectionIds.Append(luBlockSectionId); } // ARTIST0x82329314

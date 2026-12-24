@@ -160,8 +160,8 @@ public:
     // main-memory-pointer load off this+1568. (CarSelectManager::SetupSpawnLocations reaches the
     // track's spawn-location table through it.)
     const BrnTrigger::TriggerData* GetTriggerData() const { return mpTriggerData.GetMemoryResource(); }
-    u32                            GetActiveTriggerCount() const;
-    u16                            GetActiveTrigger(u32 liIndex) const;
+    u32                            GetActiveTriggerCount() const { return maActiveTriggers.GetLength(); }        // PS3 h:335
+    u16                            GetActiveTrigger(u32 liIndex) const { return maActiveTriggers.GetItem(liIndex); } // PS3 h:351
 
     // ⭐ ACCESSOR GROW (stuntrace wave B, agent 9). The loaded traffic-lane resource at this+1600
     // (0x640), the sibling of mpTriggerData above. This is the OTHER half of the old

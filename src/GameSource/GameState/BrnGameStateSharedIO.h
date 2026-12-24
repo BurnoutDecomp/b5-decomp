@@ -657,6 +657,11 @@ namespace BrnGameState
             // into lpaiCheckpointIndexes; returns how many were written.
             s32 GetAllRemainingCheckpointIndexes(s32* lpaiCheckpointIndexes) const;
 
+            // The two inline operations ARTIST expands in ModeManager; no build names them (X360-only class), the
+            // spellings here are ours: the set-bit count (0x8231E9E8..0x8231EA5C) and the empty set (0x82337BD0).
+            s32  GetNumCheckpointsRemaining() const { return static_cast<s32>(mCheckpointsRemaining.CountSetBits()); }
+            void Clear()                            { mCheckpointsRemaining.UnSetAll(); }
+
         private:
             // Sole data member (offset 0x00, 8 bytes). NUMBITS == KI_MAX_LANDMARKS_IN_MODE (16).
             CgsContainers::BitArray<KI_MAX_LANDMARKS_IN_MODE> mCheckpointsRemaining;
@@ -819,6 +824,9 @@ namespace BrnGameState
             // ModeManager::HandleOnlineBurningHomeRunCheckForModeFinished `stb 1, 0xBC(r3)` @0x82328B3C.
             void            SetCompletedBurningHomeRun(bool lbCompleted) { mbCompletedBurningHomeRun = lbCompleted; } // +0xBC
             s32             GetCumulativeCheckpoints() const { return miCumulativeCheckpoints; } // +0xC4
+            // The checkpoint tallies ModeManager::HasRaceCarHitValidCheckpoint bumps (ARTIST 0x82329B24 / 0x82329B3C).
+            void            IncrementCumulativeCheckpoints() { ++miCumulativeCheckpoints; }     // +0xC4
+            void            IncrementCheckpointValueC0()     { ++muOnlinePostEventValueC0; }    // +0xC0
 
             // Writeback. Both scorers write the same two physical slots in the same order: first the
             // descending points/finish-position countdown value at +0x58 (X360 stw ...,0x58), then

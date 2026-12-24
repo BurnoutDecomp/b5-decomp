@@ -1127,8 +1127,8 @@ void BurnoutSkillzManager::OnModeEnd(bool lbExitingFreeburnLobby)
     if (lbExitingFreeburnLobby)
     {
         mBufferedChallengeScore.Construct();
+        mBufferedScoreChallengeIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;   // ARTIST loads 0x820A766C at 0x8234C6D0
         meBufferedScoreType          = BrnStreetData::E_SCORE_TYPE_COUNT;   // == 2
-        mBufferedScoreChallengeIndex = -1;
     }
 }
 

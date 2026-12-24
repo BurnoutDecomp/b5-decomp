@@ -73,6 +73,10 @@ public:
                        GameModeParams*            lpGameModeParams,
                        ScoringSystem*             lpScoringSystem);
 
+    // X360-only class, names ours: ModeManager::UpdateCurrentMode reads and sets +0xF4 in place (ARTIST 0x82351600 region).
+    bool HasCheckedFinish() const              { return mbHasCheckedFinish; }
+    void SetHasCheckedFinish(bool lbHasChecked) { mbHasCheckedFinish = lbHasChecked; }
+
 private:
     // X360: BrnGameState::OnlineStuntRunMode::GetBestStartGridID (0x82331708). Walks the current
     // track's TrafficData hull light-trigger start blocks for the junction encoded in luTriggerId

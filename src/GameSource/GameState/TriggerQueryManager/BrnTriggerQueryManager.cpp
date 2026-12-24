@@ -571,16 +571,6 @@ LightTriggerId TriggerQueryManager::GetPlayerCurrentTrafficLightId() const
 // reads a count of 0 is reading "the trigger pump has not run this frame", which is exactly what
 // the `[UI-gate] armed` / `[UI-gate] OnPropHit ... armed=` rungs report.
 // ----------------------------------------------------------------------------
-u32 TriggerQueryManager::GetActiveTriggerCount() const
-{
-    return maActiveTriggers.GetLength();
-}
-
-u16 TriggerQueryManager::GetActiveTrigger(u32 liIndex) const
-{
-    return maActiveTriggers.GetItem(liIndex);
-}
-
 // ----------------------------------------------------------------------------
 // Compile-time offset guards (integer/pointer members only; Vector3 omitted to keep the class
 // standard-layout-agnostic). Never called.

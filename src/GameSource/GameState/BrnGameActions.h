@@ -2340,20 +2340,29 @@ struct PrepareForModeAction : public GameAction<E_ACTION_PREPARE_FOR_MODE>
     {
         return mbComingFromOnlineLobbyMode && IsOnlineFreeBurnLobby(GetGameModeParams()->GetGameModeType());
     }
-    void                  SetPlayerScoringIndex(s32 liIndex, EPlayerScoringIndex leIndex); // declared-only
+    // The setters are header-inline (PS3 lines of this header): ARTIST expands every one in ModeManager::PrepareForMode.
+    void                  SetPlayerScoringIndex(s32 liIndex, EPlayerScoringIndex leScoringIndex)
+    {
+        CGS_ASSERT_AT((liIndex >= 0) && (liIndex < KI_MAX_PLAYERS),
+                      "(liIndex>=0) && (liIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 1238);
+        CGS_ASSERT_AT((leScoringIndex >= E_PLAYER_SCORING_INDEX_0) && (leScoringIndex < E_PLAYER_SCORING_INDEX_COUNT),
+                      "(leScoringIndex>=E_PLAYER_SCORING_INDEX_0) && (leScoringIndex<E_PLAYER_SCORING_INDEX_COUNT)",
+                      "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 1239);
+        maePlayerScoringIndex[liIndex] = leScoringIndex;
+    }
     EPlayerScoringIndex   GetPlayerScoringIndex(s32 liIndex) const;      // declared-only
     bool                  GetPlayerDisconnected(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const; // X360 0x822A0198 (defined)
     void                  SetPlayerDisconnected(BrnNetwork::NetworkPlayerID lPlayerID);   // X360 0x8230FD60 (defined)
     f32                   GetPlayerBoostEarning() const;                 // declared-only
-    void                  SetPlayerBoostEarning(f32 lfBoostEarning);     // declared-only
+    void                  SetPlayerBoostEarning(f32 lfBoostEarning) { mfPlayerBoostEarning = lfBoostEarning; }
     // Same treatment (and same reason) as the four inline getters above: MainDirector's
     // prepare-for-mode handler reads the shot group straight off the record with a bare word
     // load and no call, so the console emits no out-of-line body for it. Inline here, or the
     // director's arm is an LNK2019 against a body that exists nowhere in the tree.
     s32                   GetShotGroup() const { return miShotGroup; }
-    void                  SetShotGroup(s32 liShotGroup);                 // declared-only
+    void                  SetShotGroup(s32 liShotGroup) { miShotGroup = liShotGroup; }
     bool                  GetFinishedOnlineEvent() const { return mbFinishedOnlineEvent; }   // [evt-flow E1] inline (see above)
-    void                  SetFinishedOnlineEvent(bool lbFinished);       // declared-only
+    void                  SetFinishedOnlineEvent(bool lbFinished) { mbFinishedOnlineEvent = lbFinished; }
     // The console tests `stage == E_PFM_STAGE_ALL_IN_ONE || stage == E_PFM_STAGE_FIRST_OF_TWO`
     // inline at the head of the case-23 arm (@0x823EAD80: `lwz r11,0(r31); cmpwi 0; beq; cmpwi 1`),
     // which IS this predicate -- an all-in-one prepare and the first of a split pair are both
@@ -2363,8 +2372,8 @@ struct PrepareForModeAction : public GameAction<E_ACTION_PREPARE_FOR_MODE>
         return mePrepareForModeStage == E_PFM_STAGE_ALL_IN_ONE ||
                mePrepareForModeStage == E_PFM_STAGE_FIRST_OF_TWO;
     }
-    void                  SetPrepareStage(EPrepareForModeStage leStage); // declared-only
-    void                  SetStartingFreeburnLobbyDueToPlayerJoin(bool lbStarting); // declared-only
+    void                  SetPrepareStage(EPrepareForModeStage leStage) { mePrepareForModeStage = leStage; }
+    void                  SetStartingFreeburnLobbyDueToPlayerJoin(bool lbStarting) { mbStartingFreeburnDueToPlayerJoin = lbStarting; }
     bool                  GetStartingFreeburnLobbyDueToPlayerJoin() const { return mbStartingFreeburnDueToPlayerJoin; }  // [evt-flow E1] inline
 
 private:
@@ -2433,8 +2442,34 @@ struct OnlineRoundResults : public GameAction<E_ACTION_ONLINE_ROUND_RESULT>
     static const s32 KI_POSITION_DISCONNECTED = -1;   // DWARF :5230 (GetPosition's disconnected sentinel)
     static const s32 KI_MAX_PLAYERS           = 8;    // == BrnWorld::KI_MAX_ACTIVE_RACE_CARS
 
-    void                        Construct();                                                       // inlined at 0x8234C2F4..0x8234C310
-    void                        SetPosition(BrnNetwork::NetworkPlayerID lNetworkPlayerID, s32 liPosition); // 0x8231CA38
+    // Header-inline: PS3 lines :6503 / :6524..:6533. ARTIST expands both in SendModeStopMessages (0x8234C2F0..0x8234C310,
+    // 0x8234C368..0x8234C39C) and keeps one SetPosition copy, 0x8231CA38, in the scoring-and-modes unity.
+    void Construct()
+    {
+        for (s32 liPosition = 0; liPosition < KI_MAX_PLAYERS; ++liPosition)
+        {
+            maPlayerPosition[liPosition] = CgsNetwork::K_INVALID_PLAYER_ID;
+        }
+        maDisconnectedPlayers.Clear();
+    }
+
+    // KI_POSITION_DISCONNECTED files the id under the disconnected players, any other position is its place.
+    void SetPosition(BrnNetwork::NetworkPlayerID lNetworkPlayerID, s32 liPosition)
+    {
+        CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
+                      "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 6641);
+
+        if (liPosition == KI_POSITION_DISCONNECTED)
+        {
+            maDisconnectedPlayers.Append(lNetworkPlayerID);
+        }
+        else
+        {
+            CGS_ASSERT_AT(liPosition >= 0, "liPosition >= 0", "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 6649);
+            CGS_ASSERT_AT(liPosition < KI_MAX_PLAYERS, "liPosition < KI_MAX_PLAYERS", "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 6650);
+            maPlayerPosition[liPosition] = lNetworkPlayerID;
+        }
+    }
     s32                         GetPosition(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const;           // 0x82558580
     // The winner is the player in first place (the word at +0x00).
     BrnNetwork::NetworkPlayerID GetWinner() const { return maPlayerPosition[0]; }
@@ -3452,6 +3487,21 @@ struct RequestGameTrainingAction : public GameAction<E_ACTION_REQUEST_GAME_TRAIN
 };
 CGS_STATIC_ASSERT((sizeof(RequestGameTrainingAction) == 4),
               "X360 posts action 149 with size 4");
+
+// Three records ModeManager::UpdateCurrentMode posts (DWARF names).
+struct StopModeCountdownAction : public GameAction<E_ACTION_STOP_MODE_COUNTDOWN>   // ARTIST 0x82351134, size 1
+{
+};
+struct HUDMessageTimeUpAction : public GameAction<E_ACTION_MODE_TIME_UP>           // ARTIST 0x823515D4, size 1
+{
+    bool mbIsPositive;                // DWARF h:4718
+};
+struct ModeTimeOutTimerEvent : public GameAction<E_ACTION_MODE_TIME_REMAINING>     // ARTIST 0x82351808, size 8
+{
+    CgsSystem::Time mTimeRemaining;   // DWARF h:5503
+};
+CGS_STATIC_ASSERT((sizeof(HUDMessageTimeUpAction) == 1), "X360 posts action 262 with size 1");
+CGS_STATIC_ASSERT((sizeof(ModeTimeOutTimerEvent) == 8), "X360 posts action 152 with size 8");
 
 // ---- 148 / 150 / 151 / 190 -----------------------------------------------------------------
 // TrainingManager's four actions, as DWARF declares them: GameTrainingAction (h:3509,

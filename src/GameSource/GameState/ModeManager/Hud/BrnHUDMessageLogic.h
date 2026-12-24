@@ -297,6 +297,32 @@ public:
         meBurningHomeRunRunnerCrashRaceCarIndex = leRunnerRaceCarIndex;
     }
 
+    // DWARF h:86, body lines :354-:357 (PS3).
+    void PlayerReachesCheckpoint(CgsID lCurrentCheckpointID, CgsID lNextCheckpointID, bool lbIsLastCheckpoint)
+    {
+        mCurrentPlayerCheckpointID         = lCurrentCheckpointID;
+        mNextPlayerCheckpointID            = lNextCheckpointID;
+        mbIsLastCheckpoint                 = lbIsLastCheckpoint;
+        mbPlayerHasJustTriggeredCheckpoint = true;
+    }
+
+    // DWARF h:94, body from line :377 (PS3): only a checkpoint no rival announced yet, and never the finish.
+    void RaceCarReachesCheckpoint(CgsID lCheckpointID, EActiveRaceCarIndex leRaceCarIndex, s32 liCheckpointIndex, s32 liLastCheckpointIndex)
+    {
+        if (liCheckpointIndex >= miNextRivalCheckpoint && liCheckpointIndex < liLastCheckpointIndex)
+        {
+            meCheckpointTriggeringRaceCarIndex  = leRaceCarIndex;
+            mRivalCheckpointID                  = lCheckpointID;
+            miNextRivalCheckpoint               = liCheckpointIndex + 1;
+        }
+    }
+
+    // DWARF h:99, body line :403 (PS3).
+    void RaceCarReachesBHRCheckpoint(EActiveRaceCarIndex leRaceCarIndex)
+    {
+        meCheckpointTriggeringRaceCarIndex = leRaceCarIndex;
+    }
+
 private:
     void GenerateBurningHomeRunCheckpointMessage(ModeManager* lpModeManager, ScoringSystem* lpScoringSystem);
     void GenerateBurningHomeRunMessages(ModeManager* lpModeManager, ScoringSystem* lpScoringSystem);

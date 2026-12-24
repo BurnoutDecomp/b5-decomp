@@ -257,6 +257,17 @@ inline const TriggerRegion* TriggerData::GetRegion(int liRegionIndex) const
                   CGS_TRIGGER_DATA_ARTIST_FILE, 624);
     return mppRegions[liRegionIndex];
 }
+
+// BrnTriggerData.h:615, header-inline: PS3 inlines this line at every caller, ARTIST inlines it with both asserts at
+// 0x823297D0..0x82329820 (SetupCheckpointDistricts) and keeps its one copy, 0x8231B648, inside the scoring-and-modes unity.
+inline const Landmark* TriggerData::GetLandmarkFromRegionIndex(int liRegionIndex) const
+{
+    const TriggerRegion* lpTriggerRegion = GetRegion(liRegionIndex);
+    CGS_ASSERT_AT(lpTriggerRegion->GetType() == TriggerRegion::E_TYPE_LANDMARK,
+                  "lpTriggerRegion->GetType() == TriggerRegion::E_TYPE_LANDMARK",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 615);
+    return static_cast<const Landmark*>(lpTriggerRegion);
+}
 #undef CGS_TRIGGER_DATA_ARTIST_FILE
 
 }

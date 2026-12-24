@@ -132,6 +132,20 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
         return 0;
     }
 
+    // SetRoadRageDetails (BrnScoringSystem.cpp, PS3 lines :2250..:2260): no ARTIST copy, SetupGameMode expands it at
+    // 0x8234B588..0x8234B5D8.
+    void ScoringSystem::SetRoadRageDetails(u32 luGoldCount, u32 luTimeExtension)
+    {
+        PrepareRoadRageScoring(luGoldCount, luTimeExtension);
+
+        meCurrentMedalTarget   = E_CURRENT_MEDAL_TARGET_TIME_GOLD;
+        meCurrentMedalAchieved = E_CURRENT_MEDAL_TARGET_TIME_NONE;
+
+        mauiMedalScores[0] = luGoldCount;
+        mauiMedalScores[1] = luGoldCount - 1;
+        mauiMedalScores[2] = luGoldCount - 2;
+    }
+
     // ------------------------------------------------------------------------
     // CheckRoadRageMedalAwarded  --  X360 0x82312840  (BrnScoringSystem.cpp:2283)
     // ------------------------------------------------------------------------

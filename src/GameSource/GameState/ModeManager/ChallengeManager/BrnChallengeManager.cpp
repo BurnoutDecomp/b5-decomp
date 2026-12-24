@@ -1736,39 +1736,34 @@ namespace BrnGameState
 void ChallengeManager::NetworkPlayerAdded(BrnNetwork::NetworkPlayerID lPlayerID,
                                           TGameActionQueue*, bool)
 {
-    // Pass 1 -- duplicate detection. The X360 fires only when a matching slot is found AND its
-    // element pointer is non-null; a member-array element address is never null, so a match
-    // alone triggers the assert.
-    ChallengeCompletionData* lpExistingEntry = 0;   // X360 r24 seed 0
-    for (s32 liSlot = 0; liSlot < KI_MAX_REMOTE_PLAYERS; ++liSlot)
-    {
-        if (maChallengeCompletionData[liSlot].mNetworkPlayerID == lPlayerID)   // X360 lwz slot+0x100; cmpw
-        {
-            lpExistingEntry = &maChallengeCompletionData[liSlot];
-            break;
-        }
-    }
-    CGS_ASSERT_STREAM_AT(lpExistingEntry == 0,
-                         "Trying to add the same player (" << static_cast<s32>(lPlayerID) << ") to the challenge manager\n",
+    CGS_ASSERT_STREAM_AT(GetChallengeCompletionData(lPlayerID) == NULL,
+                         "Trying to add the same player (" << lPlayerID << ") to the challenge manager\n",
                          CGS_ARTIST_FILE, 4928);
 
-    // Pass 2 -- claim the first free slot (mNetworkPlayerID == -1).
-    ChallengeCompletionData* lpFreeEntry = 0;   // X360 r24 re-seed 0
-    for (s32 liSlot = 0; liSlot < KI_MAX_REMOTE_PLAYERS; ++liSlot)
+    ChallengeCompletionData* lpEntry = GetChallengeCompletionData(-1);
+    CGS_ASSERT_STREAM_AT(lpEntry != NULL,
+                         "Added more than " << KI_MAX_REMOTE_PLAYERS << " players to the challenge manager\n",
+                         CGS_ARTIST_FILE, 4932);
+
+    lpEntry->mNetworkPlayerID = lPlayerID;
+    lpEntry->mbFinalised      = false;
+    lpEntry->mCompletedChallenges.UnSetAll();
+}
+
+// DWARF BrnChallengeManager.cpp:4413. No ARTIST symbol: expanded in NetworkPlayerAdded (0x823240B8), NetworkPlayerFinalised,
+// NetworkPlayerRemoved and the completed-challenges reader.
+ChallengeManager::ChallengeCompletionData* ChallengeManager::GetChallengeCompletionData(BrnNetwork::NetworkPlayerID lPlayerID)
+{
+    ChallengeCompletionData* lpEntry = NULL;
+    for (s32 liIndex = 0; liIndex < KI_MAX_REMOTE_PLAYERS; ++liIndex)
     {
-        if (maChallengeCompletionData[liSlot].mNetworkPlayerID == -1)   // X360 lwz slot+0x100; cmpwi -1
+        if (maChallengeCompletionData[liIndex].mNetworkPlayerID == lPlayerID)
         {
-            lpFreeEntry = &maChallengeCompletionData[liSlot];
+            lpEntry = &maChallengeCompletionData[liIndex];
             break;
         }
     }
-    CGS_ASSERT_STREAM_AT(lpFreeEntry != 0,
-                         "Added more than " << static_cast<s32>(KI_MAX_REMOTE_PLAYERS) << " players to the challenge manager\n",
-                         CGS_ARTIST_FILE, 4932);
-
-    lpFreeEntry->mNetworkPlayerID = lPlayerID;         // X360 stw r23,+0x100
-    lpFreeEntry->mbFinalised      = false;             // X360 stb 0,+0x104
-    lpFreeEntry->mCompletedChallenges.UnSetAll();      // X360 32 std 0 over the 256-byte bit store
+    return lpEntry;
 }
 
 } // namespace BrnGameState
@@ -1842,15 +1837,7 @@ void ChallengeManager::UpdateRemotePlayerSuccessStatus(
         const GameStateModuleIO::CompletedFburnChallengesData lCompletedChallengeDataEvent =
             lpCompletedChallengeStatusQueue->GetEvent(liIndex);
 
-        ChallengeCompletionData* lpStatusData = 0;
-        for (s32 liSlot = 0; liSlot < KI_MAX_REMOTE_PLAYERS; ++liSlot)
-        {
-            if (maChallengeCompletionData[liSlot].mNetworkPlayerID == lCompletedChallengeDataEvent.mNetworkPlayerID)
-            {
-                lpStatusData = &maChallengeCompletionData[liSlot];
-                break;
-            }
-        }
+        ChallengeCompletionData* lpStatusData = GetChallengeCompletionData(lCompletedChallengeDataEvent.mNetworkPlayerID);
 
         CGS_ASSERT_STREAM_AT(lpStatusData != 0,
                              "Failed to find challenge status data entry for player ("
@@ -4213,15 +4200,7 @@ void ChallengeManager::NetworkPlayerFinalised(BrnNetwork::NetworkPlayerID lPlaye
                                               TGameActionQueue* lpActionQueue,
                                               bool lbIsOnline)
 {
-    ChallengeCompletionData* lpEntry = 0;   // X360 li r30, 0
-    for (s32 liSlot = 0; liSlot < KI_MAX_REMOTE_PLAYERS; ++liSlot)
-    {
-        if (maChallengeCompletionData[liSlot].mNetworkPlayerID == lPlayerID)   // X360 lwz slot+0x100; cmpw
-        {
-            lpEntry = &maChallengeCompletionData[liSlot];
-            break;
-        }
-    }
+    ChallengeCompletionData* lpEntry = GetChallengeCompletionData(lPlayerID);
     CGS_ASSERT_AT(lpEntry != 0, "lpEntry", CGS_ARTIST_FILE, 4958);   // X360 :4958 -- non-gating
 
     lpEntry->mbFinalised = true;           // X360 stb 1, 0x104(r30)
@@ -4284,15 +4263,7 @@ void ChallengeManager::NetworkPlayerRemoved(BrnNetwork::NetworkPlayerID lPlayerI
                                             TGameActionQueue* lpActionQueue,
                                             bool lbIsOnline)
 {
-    ChallengeCompletionData* lpEntry = 0;   // X360 r31 seed 0
-    for (s32 liSlot = 0; liSlot < KI_MAX_REMOTE_PLAYERS; ++liSlot)
-    {
-        if (maChallengeCompletionData[liSlot].mNetworkPlayerID == lPlayerID)   // X360 lwz slot+0x100; cmpw
-        {
-            lpEntry = &maChallengeCompletionData[liSlot];
-            break;
-        }
-    }
+    ChallengeCompletionData* lpEntry = GetChallengeCompletionData(lPlayerID);
 
     if (lpEntry != 0)   // X360 cmplwi r31,0; beq -> skip the release
     {
@@ -4631,71 +4602,52 @@ namespace BrnGameState
 // Register map (asm prologue): r3 this, r4 lpPoint (r19), r5 lTriggerID (r20, 64-bit CgsID).
 bool ChallengeManager::IsPointInTriggerRegion(const Vector3* lpPoint, CgsID lTriggerID)
 {
-    CGS_ASSERT_AT(lpPoint, "lpPosition", CGS_ARTIST_FILE, 2594);                                   // X360 line 2594
-    CGS_ASSERT_AT(mpTriggerQueryManager, "mpTriggerQueryManager", CGS_ARTIST_FILE, 2595);          // X360 line 2595
-
-    // Linear scan of the armed trigger set. The X360 re-reads the live count through the
-    // accessor on every iteration (the CgsArray "Array used before Construct/Clear was called"
-    // guard lives inside it) and once more after the loop -- reproduced by calling the committed
-    // accessor at both points rather than caching the count.
     const BrnTrigger::TriggerRegion* lpTriggerRegion = NULL;
-    s32 liIndex = 0;
-    for (; liIndex < static_cast<s32>(mpTriggerQueryManager->GetActiveTriggerCount()); ++liIndex)
-    {
-        const u16 luRegionIndex = mpTriggerQueryManager->GetActiveTrigger(static_cast<u32>(liIndex));
+    s32                              liTriggerIndex;
 
-        // X360 `TriggerData::GetMemor(this+1568)` == the committed ResourcePtr-backed accessor;
-        // GetRegion carries its own "liRegionIndex < miRegionCount" guard (BrnTriggerData.h:624).
-        lpTriggerRegion = mpTriggerQueryManager->GetTriggerData()->GetRegion(luRegionIndex);
-        CGS_ASSERT_AT(lpTriggerRegion != NULL, "lpTriggerRegion != NULL", CGS_ARTIST_FILE, 2603);   // :2603
-        if (lpTriggerRegion->GetId() == lTriggerID)                      // lwz +0x24, extsw, cmpld
+    CGS_ASSERT_AT(lpPoint, "lpPosition", CGS_ARTIST_FILE, 2594);
+    CGS_ASSERT_AT(mpTriggerQueryManager, "mpTriggerQueryManager", CGS_ARTIST_FILE, 2595);
+
+    for (liTriggerIndex = 0; liTriggerIndex < static_cast<s32>(mpTriggerQueryManager->GetActiveTriggerCount()); ++liTriggerIndex)
+    {
+        const u16 lu16RegionIndex = mpTriggerQueryManager->GetActiveTrigger(static_cast<u32>(liTriggerIndex));
+
+        lpTriggerRegion = mpTriggerQueryManager->GetTriggerData()->GetRegion(lu16RegionIndex);
+        CGS_ASSERT_AT(lpTriggerRegion != NULL, "lpTriggerRegion != NULL", CGS_ARTIST_FILE, 2603);
+        if (lpTriggerRegion->GetId() == lTriggerID)
         {
             break;
         }
     }
 
-    if (liIndex >= static_cast<s32>(mpTriggerQueryManager->GetActiveTriggerCount()))
-    {
-        return false;                                                    // scan exhausted: no such armed trigger
-    }
-
-    // lbz +0x2A; cmplwi 2. The trigger id streams into the global assert buffer (ARTIST BrnChallengeManager.cpp:2642;
-    // the u64 insertion is StrStreamBase::operator<<(u64) at 0x82203EE8).
-    CGS_ASSERT_STREAM_AT(lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION,
-                         "Trigger " << lTriggerID << " is not a generic region", CGS_ARTIST_FILE, 2642);
-
-    const BrnTrigger::GenericRegion* lpGenericRegion =
-        static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
-
-    // X360 `lbz r11, 0x36(r31); cmplwi r11, 0xD` -- only generic sub-type 13 (== the committed
-    // BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_STRENGTH, which the header pins at that very
-    // offset) qualifies.
-    if (lpGenericRegion->GetType() != BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_STRENGTH)
+    if (liTriggerIndex >= static_cast<s32>(mpTriggerQueryManager->GetActiveTriggerCount()))
     {
         return false;
     }
-
-    const BrnTrigger::BoxRegion* lpBoxRegion = lpTriggerRegion->GetBoxRegion();
-
-    // Bounding-sphere pre-cull: the sphere radius is half the LARGEST box dimension. The two
-    // `fsel`s are the max chain (Y-vs-Z first, then X against that).
-    const f32 lfMaxDimensionYZ = (lpBoxRegion->GetDimensionY() >= lpBoxRegion->GetDimensionZ())
-                                     ? lpBoxRegion->GetDimensionY()
-                                     : lpBoxRegion->GetDimensionZ();
-    const f32 lfMaxDimension   = (lpBoxRegion->GetDimensionX() >= lfMaxDimensionYZ)
-                                     ? lpBoxRegion->GetDimensionX()
-                                     : lfMaxDimensionYZ;
-    const f32 lfRadius         = lfMaxDimension * 0.5f;                  // flt_82001DA0 == 0.5f
-
-    // vsubfp (boxPosition - point) + vmsum3fp128 == MagnitudeSquared of the xyz lanes.
-    const f32 lfDistanceSquared = MagnitudeSquared(lpBoxRegion->GetPosition() - *lpPoint);
-
-    if (lfDistanceSquared < lfRadius * lfRadius)                         // vcmpgtfp. radius^2 > distance^2
+    else
     {
-        const Matrix44Affine lTransform = lpBoxRegion->ComputeTransform();
-        if (BrnMath::IsPointInsideBox(lTransform, *lpPoint, lpBoxRegion->GetDimensions() * 0.5f))
+        if (lpTriggerRegion->GetType() != BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
         {
-            return true;
+            // ARTIST 0x82333510..0x823335C0: reports the region and answers no.
+            CGS_ASSERT_STREAM_AT(false, "Trigger " << lTriggerID << " is not a generic region", CGS_ARTIST_FILE, 2642);
+            return false;
+        }
+
+        const BrnTrigger::GenericRegion* lpGenericRegion = static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion);
+        if (lpGenericRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_OVERDRIVE_STRENGTH)
+        {
+            const BrnTrigger::BoxRegion* lpBoxRegion = lpTriggerRegion->GetBoxRegion();
+            const f32 lfRadius = 0.5f /* 0x82001DA0 */ *
+                rw::math::fpu::Max(lpBoxRegion->GetDimensionX(),
+                                   rw::math::fpu::Max(lpBoxRegion->GetDimensionY(), lpBoxRegion->GetDimensionZ()));
+
+            if (rw::math::vpu::MagnitudeSquared(lpBoxRegion->GetPosition() - *lpPoint) < lfRadius * lfRadius)
+            {
+                if (BrnMath::IsPointInsideBox(lpBoxRegion->ComputeTransform(), *lpPoint, lpBoxRegion->GetDimensions() * 0.5f))
+                {
+                    return true;
+                }
+            }
         }
     }
 

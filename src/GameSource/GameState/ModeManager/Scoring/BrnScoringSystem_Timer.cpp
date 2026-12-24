@@ -218,7 +218,7 @@ bool ScoringSystem::HasModeTimeExpired(const CgsSystem::Time& lTime)
 // the looked-up car (GetCarData(leRaceCarIndex)) is flagged eliminated (CarScoreData::SetEliminated,
 // the +0xD9 byte the X360 stores 1 into). The offline path returns the verdict without touching the
 // eliminated flag.
-bool ScoringSystem::HasStuntAttackModeEnded(const CgsSystem::Time& lTime, EActiveRaceCarIndex leRaceCarIndex, bool lbOnline)
+bool ScoringSystem::HasStuntAttackModeEnded(CgsSystem::Time lTime, EActiveRaceCarIndex leRaceCarIndex, bool lbOnline)
 {
     if (lbOnline)
     {

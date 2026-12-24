@@ -76,16 +76,13 @@ namespace BrnGameState
     // The DWARF declares the bool return; the inlined site has no failure leg, so it is `true`.
     bool RoadRageModeScoring::Prepare(s32 liTargetNumTakedowns, u16 luRoadRageExtensionTime)
     {
-        miNumTakedownsAchieved                 = 0;
-        miNumTakedownsAchievedForNextExtention = 0;
-        muRoadRageTriggerExtension             = 1;
-        muRoadRageExtensionTime                = luRoadRageExtensionTime;
-        miTargetNumTakedowns                   = liTargetNumTakedowns;
-        miNextTimeIncreaseIndex                = 0;
-        mbDamageCriticalMessageNeedToBeSent    = false;
-        mbPlayerDamageCritical                 = false;
-        mbPlayerCarDestroyed                   = false;
-        mbGameModeActive                       = true;
+        // PS3 lines :65..:74: the clear first, then the four values of this event.
+        ClearData();
+
+        miTargetNumTakedowns       = liTargetNumTakedowns;
+        mbGameModeActive           = true;
+        muRoadRageTriggerExtension = 1;
+        muRoadRageExtensionTime    = luRoadRageExtensionTime;
         return true;
     }
 

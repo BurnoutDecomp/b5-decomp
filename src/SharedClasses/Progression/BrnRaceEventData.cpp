@@ -3,7 +3,6 @@
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnProgression::EventRacerPersonality::Construct   @ 0x826767B8
-//   BrnProgression::RaceEventData::GetCheckpointData   @ 0x8230F808
 
 namespace BrnProgression
 {
@@ -16,31 +15,6 @@ void EventRacerPersonality::Construct()
     mfMaxAggression = 0.0f;
     mfSpeed         = 0.0f;
     mfSkill         = 0.0f;
-}
-
-// X360 0x8230F808. Bounds-checked accessor into the per-event checkpoint table (40-byte stride).
-// Asserts 0 <= liCheckpointIndex < miCheckpointCount (BrnRaceEventData.h:953), then returns
-// &mpaCheckpoints[liCheckpointIndex] (X360: `return 40 * index + *(this + 0x18)`).
-const CheckpointData* RaceEventData::GetCheckpointData(s32 liCheckpointIndex) const
-{
-    CGS_ASSERT_AT(liCheckpointIndex >= 0 && liCheckpointIndex < miCheckpointCount,
-        "liCheckpointIndex >= 0 && liCheckpointIndex < miCheckpointCount",
-            "..\\..\\..\\SharedClasses\\Progression/BrnRaceEventData.h", 953 /* ARTIST 0x8230F840 */);
-
-    // CheckpointData is a complete 40-byte type (static_assert in the header), so the console's
-    // `40 * index + base` is plain element indexing once the SERIALISED 32-bit table slot has
-    // been turned into a host address (see the slot banner in BrnRaceEventData.h).
-    const CheckpointData* lpaCheckpoints =
-        reinterpret_cast<const CheckpointData*>(static_cast<uintptr_t>(muaCheckpointsOffset));
-    return lpaCheckpoints + liCheckpointIndex;
-}
-
-// Inlined in SetupPathfinding, ARTIST0x823292DC..0x82329304.
-u32 CheckpointData::GetBlockSectionId(s32 liIndex) const
-{
-    CGS_ASSERT(liIndex >= 0 && liIndex < miBlockSectionCount,
-               "liIndex >= 0 && liIndex < miBlockSectionCount");
-    return mauBlockSectionIds[liIndex];
 }
 
 // [H3b] The three record reads the sat-nav renderer needs (X360 inlines all three at the call

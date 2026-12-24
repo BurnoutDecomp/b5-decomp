@@ -22,21 +22,6 @@
 //   BrnTrigger::TriggerData::FixDown                   @ 0x8267F800
 //   BrnTrigger::TriggerData::FixUp                     @ 0x8267FC08
 
-// X360 0x8231B648. Looks up the region-table entry at liRegionIndex and re-types it as a
-// Landmark, asserting that the entry's type really is E_TYPE_LANDMARK.
-const BrnTrigger::Landmark*
-BrnTrigger::TriggerData::GetLandmarkFromRegionIndex( int liRegionIndex ) const
-{
-    // GetRegion is header-inline: its single :624 assert is the one ARTIST inlines here (0x8231B678).
-    const TriggerRegion* lpTriggerRegion = GetRegion( liRegionIndex );
-    CGS_ASSERT_AT( lpTriggerRegion->GetType() == TriggerRegion::E_TYPE_LANDMARK,
-        "lpTriggerRegion->GetType() == TriggerRegion::E_TYPE_LANDMARK",
-            CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 615 /* ARTIST 0x8231B6AC */);
-
-
-    return static_cast<const Landmark*>( lpTriggerRegion );
-}
-
 // X360 0x82354820. &mpKillzones[liKillzoneIndex] (Killzone is 16 bytes; see BrnKillzone.h).
 const BrnTrigger::Killzone*
 BrnTrigger::TriggerData::GetKillzone( int liKillzoneIndex ) const

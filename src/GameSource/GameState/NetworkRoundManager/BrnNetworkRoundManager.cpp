@@ -108,13 +108,6 @@ void NetworkRoundManager::PreparedForMode()
 
 // GetCurrentRound / GetTotalRounds are header-inline (BrnNetworkRoundManager.h).
 
-// X360-INLINED. The raw counter at NRM+296. ModeManager::SendModeStopMessages reads +296 directly
-// at four sites; this is the named reader so no caller has to re-derive it from the other two.
-s32 NetworkRoundManager::GetRoundsRemaining() const
-{
-    return miRoundsRemaining;
-}
-
 // ===================================================================================================
 // The two embedded-event accessors + the player-join flag.
 //

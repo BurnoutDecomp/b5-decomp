@@ -1179,19 +1179,6 @@ void Profile::AddLossForGameMode(GsmIO::EGameModeType leGameModeType)
         maiLossesPerOfflineGameMode[leGameModeType] = 1;
 }
 
-// ====================================================================================
-// Profile::GetNumRankWinsForGameMode  @ 0x8230FA40
-// ====================================================================================
-s32 Profile::GetNumRankWinsForGameMode(GsmIO::EGameModeType leGameModeType) const
-{
-    CGS_ASSERT_AT((leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT) && (leGameModeType > GsmIO::E_MODE_NONE),
-        "( leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT ) && ( leGameModeType > GsmIO::E_MODE_NONE )",
-            CGS_ARTIST_FILE_BRNPROFILE, 2195 /* ARTIST 0x8230FA74 */);
-
-
-    return maiRankWinsPerOfflineGameMode[leGameModeType];
-}
-
 // Profile::GetNumLossesForGameMode (ARTIST 0x8230FAB0) is header-inline in BrnProfile.h.
 
 // ====================================================================================

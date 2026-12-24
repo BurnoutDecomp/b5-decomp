@@ -433,7 +433,7 @@ namespace BrnGameState
         // X360 0x82326708: the PS3 DWARF 1-Time sig is wrong; the body + its caller pass (Time&,
         // raceCarIndex, online-flag) -- the index picks the looked-up car (SetEliminated @+0xD9) and
         // the flag selects the online (mOnlineStuntModeScoring) vs offline (mStuntModeScoring) scorer.
-        bool HasStuntAttackModeEnded(const CgsSystem::Time& lTime, EActiveRaceCarIndex leRaceCarIndex, bool lbOnline); // :501 / 0x82326708
+        bool HasStuntAttackModeEnded(CgsSystem::Time lTime, EActiveRaceCarIndex leRaceCarIndex, bool lbOnline); // :501 / 0x82326708
 
         // ===== laps / checkpoints / landmarks (trivial scalars inline) =====
         void SetTotalLaps(u32 luTotalLaps)            { muTotalLaps = luTotalLaps; }       // :508
@@ -724,11 +724,24 @@ namespace BrnGameState
         // generator can poll IsComboInProgress() on the online scorer by name -- the X360 reads
         // ss+0x2620 directly (BrnHUDMessageLogic.cpp / 0x82394B88).
         StuntModeScoringOnline*     GetOnlineStuntScorer()   { return &mOnlineStuntModeScoring; }
+        // X360 addition, name ours: ARTIST takes the ScoringSystem's address, then selects +0x2620 or +0x350
+        // (ProcessEvent 0x82340B00..0x82340B14, ShowModeResults 0x823438A4..0x823438BC).
+        StuntModeScoring*           GetStuntScorer(bool lbOnline)
+        {
+            if (lbOnline)
+            {
+                return &mOnlineStuntModeScoring;
+            }
+            return &mStuntModeScoring;
+        }
         RoadRageModeScoring*        GetRoadRageScoring()       { return &mRoadRageModeScoring; } // :947
         const RoadRageModeScoring*  GetRoadRageScoring() const { return &mRoadRageModeScoring; } // :950
 
         bool IsBlueTeamEliminated() const;                                                    // :954 / 0x8231FEE8
-        bool PrepareRoadRageScoring(s32 liTargetNumTakedowns, u16 luExtensionTime);           // :960
+        bool PrepareRoadRageScoring(s32 liTargetNumTakedowns, u16 luExtensionTime)            // :960, header-inline (PS3 h:2527)
+        {
+            return mRoadRageModeScoring.Prepare(liTargetNumTakedowns, luExtensionTime);
+        }
         bool AreAllRemotePlayersDisconnected(EActiveRaceCarIndex leRaceCarIndex);             // :965
         s32  GetNumberOfNonDisconnectedPlayers();                                             // :969 / 0x8231FF80
         void SetCheckPointDistancesToFinishReady(bool lbReady) { mbCheckPointDistancesToFinishReady = lbReady; } // :974 (inline)
@@ -850,7 +863,16 @@ namespace BrnGameState
         s32  GetNumberOfNetworkPlayers() const;                                               // :1098 / 0x82311020
         s32  GetNumberOfNetworkPlayersStillConnected() const;                                 // :1101 / 0x823560B8
         bool AreAllRaceCarsSetup() const;                                                     // :1104 / 0x82311098
-        void LocalPlayerQuit(BrnNetwork::NetworkPlayerID lID);                                 // :1108
+        // :1108, header-inline (PS3 BrnScoringSystem.h:3497..:3500); ARTIST expands it in SendModeStopMessages
+        // (0x8234C408..0x8234C424).
+        void LocalPlayerQuit(BrnNetwork::NetworkPlayerID lID)
+        {
+            CarData* lpCarData = GetCarData(lID);
+            if (lpCarData != NULL)
+            {
+                lpCarData->SetRoundDisconnected(mOnlineGameResults.miNumberOfRoundsPlayed);
+            }
+        }
 
         // ===== medal / eliminator targets (declare-only -- substantial) =====
         void SetNextMedalTargetTime();                                                        // :1111
@@ -869,6 +891,8 @@ namespace BrnGameState
         // GetWinnerTea on `a2+0x4D44`, and WriteDataToOutput calls GetTeamScore there). De-inlined to
         // this named address-of accessor over the embedded member, mirroring GetScoreData()'s pattern.
         const OnlineStuntRunModeScoring* GetOnlineStuntRunScorer() const { return &mOnlineStuntRunModeScoring; }
+        // X360 addition, name ours: ARTIST expands it at 0x8234BD24..0x8234BD2C (FinishCurrentMode) from the ScoringSystem's address.
+        s32 GetOnlineStuntRunWinnerTeam() { return mOnlineStuntRunModeScoring.GetWinnerTeam(this, muCarsInCurrentMode); }
 
         // ===== burnout-skillz tally (declare-only) =====
         void AddPlayerBurnoutSkillz(BrnNetwork::NetworkPlayerID lID, BrnNetwork::NetworkPlayerID lOtherID); // :1141 / 0x823561D0

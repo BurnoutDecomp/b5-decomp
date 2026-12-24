@@ -523,6 +523,11 @@ public:
     }
     // DWARF :441, header-inline: the SharedIO test of the current mode type (the PS3 line table runs
     // BrnModeManager.h GetCurrentGameModeType, then BrnGameStateSharedIO.h:1003).
+    // X360 addition, name ours: ARTIST expands it as one inline answer in PrepareForMode (0x82342A2C..0x82342A78).
+    bool IsOnlineModeWithInstantIntro() const { return IsOnlineFreeBurnLobby() && mbFinishedOnlineLobbyMode; }
+    // DWARF h:736, header-inline. PS3's "muNumLandmarks > 0" assert (:1540) is absent from ARTIST's one expansion: PrepareForMode
+    // tests and indexes with a single load of the count (0x82342EA4..0x82342EC4).
+    u16 GetLastLandmarkIndex() { return static_cast<u16>(maLandmarkIndices[muNumLandmarks - 1]); }
     bool IsShowtimeGameMode() const
     {
         return GameStateModuleIO::IsShowtimeGameMode(GetCurrentGameModeType());
@@ -652,8 +657,8 @@ public:
     // ===============================================================================================
     // THE 16 COMMITTED BODIES (BrnModeManager.cpp) -- hazards H2: never re-implement these, CALL them.
     // ===============================================================================================
-    s32  GetNextLandmarkIndex(EGlobalRaceCarIndex leGlobalRaceCarIndex) const;                       // X360 0x82329890
-    u32  CountCheckpointsRemaining(EGlobalRaceCarIndex leGlobalRaceCarIndex) const;                  // X360 0x8231E960
+    u8   GetNextLandmarkIndex(EGlobalRaceCarIndex leGlobalRaceCarIndex) const;                       // X360 0x82329890
+    s32  CountCheckpointsRemaining(EGlobalRaceCarIndex leGlobalRaceCarIndex) const;                  // X360 0x8231E960
     void MarkCarHittingCheckpoint(u32 luCheckpointIndex, EGlobalRaceCarIndex leGlobalRaceCarIndex);  // X360 0x8231E800
     void ResetCheckpointDataForNextLap(EGlobalRaceCarIndex leGlobalRaceCarIndex);                    // X360 0x8231E8D8
     bool HasRaceCarHitValidCheckpoint(s16 luLandmarkId, EGlobalRaceCarIndex leGlobalRaceCarIndex);   // X360 0x82329910
@@ -667,7 +672,7 @@ public:
                            bool                                             lbOnline,
                            EActiveRaceCarIndex                              lePlayerRaceCarIndex);   // X360 0x82337B70
     void FillInRaceDistanceInterface(GameStateModuleIO::RaceCarRaceDistanceInterface* lpRaceDistanceInterface); // X360 0x82327B98
-    void SendModeResults(CgsModule::VariableEventQueue<13312, 16>* lpOutputQueue);                   // X360 0x82343438
+    void SendModeResults(GameStateModuleIO::GameActionQueue* lpOutputQueue);                   // X360 0x82343438
     void TellGuiToShowOnlineFinalStandings();                                                        // X360 0x82329B68
     s32  GetPlayersFinishPosition();                                                                 // X360 0x823281E8
 
@@ -714,7 +719,6 @@ public:
     // TQM's resource with no check of its own (OnlineRaceMode::Start 0x82338F84..0x82338FA0, GetCheckpointPosition
     // 0x823273D8..0x823273EC: `lwz r11,0x6D60(this); addi r3,r11,0x620; bl ResourcePtr::GetMemoryResource`).
     const BrnTrigger::TriggerData* GetTriggerData() const { return mpTriggerQueryManager->GetTriggerData(); }
-    const BrnTrigger::TriggerData* GetCheckpointTriggerData() const;
     // DWARF BrnModeManager.h:296 `Random* GetRandom()`: the mode manager's own generator (+28016), header-inline
     // (FaceOffMode::Start 0x82330594..0x82330614 reads `ld r11,0x6D90(mm)` = its seed in place).
     CgsNumeric::Random* GetRandom() { return &mRandom; }
@@ -759,6 +763,7 @@ private:
     void SendFinishedModeAction(GameStateModuleIO::GameActionQueue* lpGameActionQueue);                 // DWARF :833 / X360 0x82343628
     void SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGameActionQueue, bool lbTimedOut,
                               GameStateModuleIO::EGameModeType leNextGameModeType);                     // DWARF :840 / X360 0x8234BEC0
+    bool IsThisALandMarkBasedGameFlow(GameStateModuleIO::EGameModeType leGameModeType);                 // DWARF h:534 / PS3 BrnModeManager.cpp:4777, inlined everywhere on ARTIST
     void ResetNextLandmarks(bool lbResetAll);                                                           // DWARF :864 / X360 0x82328460
     void ClearLandmarkAndFinishLineData();                                                              // DWARF :868 / X360 0x82328590
     void TransmitCheckPointDistancesToFinishLine(GameStateModuleIO::OutputBuffer* lpOutput,

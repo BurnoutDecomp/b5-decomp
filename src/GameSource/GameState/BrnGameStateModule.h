@@ -389,6 +389,9 @@ public:
 
     CgsWorld::WorldMap2D* GetDistrictMap();
 
+    // DWARF h:1331, header-inline: SetupCheckpointDistricts adjusts the module by +0x3C090 in place (ARTIST 0x82329740).
+    const CgsWorld::WorldMap2D* GetWorldMap2D() const { return mLastActiveRaceCarInterface.GetWorldMap2D(); }
+
     CgsID GetCurrentWheelId() const;
 
     bool IsModeChangeInProgress() const;
