@@ -33,7 +33,7 @@
 //       slice, and BrnNetwork::NetworkRounder::Round{Time,Distance}ToNetworkAccuracy now have a
 //       committed declare-only home (BrnNetworkRounder.h). The CarScoreData reads/writes
 //       (mfDistanceToFinishLive@+0x18, mfDistanceToFinish@+0x48, mTotalTime@+0x00,
-//       miCompletedLaps@+0x10) all have NAMED accessors after the CarScoreData grow.
+//       muCompletedLaps@+0x10) all have NAMED accessors after the CarScoreData grow.
 //   - StartOnlineGameModeScoring (0x823126C8): now lands. The keystone now models the FOURTH
 //       online scorer mOnlineStuntRunModeScoring (ss+0x4D44) by name, so the Fugitive/FreeBurn/
 //       ModeEnd (game-mode 12/14/17) case can target it; mpCurrentOnlineModeScoring (ss+0x4DC8)
@@ -244,12 +244,6 @@ bool ScoringSystem::HasStuntAttackModeEnded(const CgsSystem::Time& lTime, EActiv
 // tally, mbPlayerTotalled the "out of crashes" flag).
 // ----------------------------------------------------------------------------
 
-void ScoringSystem::ResetRoadRageCrashesForPlayer()
-{
-    miCurrentPlayerCrashedNumber = 0;
-    mbPlayerTotalled             = false;
-}
-
 s32 ScoringSystem::GetPlayerCrashesRemaining()
 {
     return miMaximumPlayerCrashedNumber - miCurrentPlayerCrashedNumber;
@@ -287,82 +281,63 @@ s32 ScoringSystem::GetPlayerCrashesRemaining()
 
 // X360 0x8231F590. Stop the mode timer for one race car: snapshot the elapsed mode time into the
 // system's mTotalTime, capture the car's live distance-to-finish into its round-end distance slot,
-// then either (online/force path) round both to the network grid and let the current online scorer
+// then either (online path) round both to the network grid and let the current online scorer
 // recompute player points, or (offline path) bank the elapsed time as the car's finish time when it
 // has not yet completed every lap. Finally drives mStartTime's seconds to -1 (timer inactive).
 //
-// The "force" flag (lbForce) selects the online/network path. The CgsSystem::Time the X360 builds
+// lbIsOnline selects the online/network path. The CgsSystem::Time the X360 builds
 // as Time(0.0) is the comparison zero used to detect a car with no finish time recorded yet.
-void ScoringSystem::StopModeTimer(const CgsSystem::Time& lTime, EActiveRaceCarIndex leRaceCarIndex, bool lbForce)
+void ScoringSystem::StopModeTimer(const CgsSystem::Time& lCurrentTime, EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex, bool lbIsOnline)
 {
-    CGS_ASSERT_AT((leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+    CGS_ASSERT_AT((leLocalPlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leLocalPlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                "(leLocalPlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leLocalPlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 876);
 
-    CarData* lpCarData = GetCarData(leRaceCarIndex);
+    // DWARF BrnScoringSystem.cpp:898 / :899 / :901.
+    CarData*                         lpCarData;
+    GameStateModuleIO::CarScoreData* lpCarScore;
+    CgsSystem::Time                  lTotalTime(0.0f);
+
+    lpCarData = GetCarData(leLocalPlayerActiveRaceCarIndex);
     CGS_ASSERT_AT(lpCarData != NULL, "lpCarData", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 885);
 
-    // Elapsed mode time = now - mode-start. Cached in the system's mTotalTime slot (X360 a1+0x10).
-    mTotalTime = lTime - mStartTime;
+    lpCarScore = lpCarData->GetScoreData();
+    mTotalTime = lCurrentTime - mStartTime;   // +0x10
 
-    GameStateModuleIO::CarScoreData* lpScoreData = lpCarData->GetScoreData();
+    // The live distance is kept as the round-end distance (+0x18 -> +0x48); neither assert gates.
+    lpCarScore->mfDistanceToFinish = lpCarScore->mfDistanceToFinishLive;
+    CGS_ASSERT_STREAM_AT(lpCarScore->mfDistanceToFinish > -1.0f,
+                         "Bad distance in scoring system #1, dist from finish at round end=" << lpCarScore->mfDistanceToFinish,
+                         CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 897);
+    CGS_ASSERT_STREAM_AT(!(lpCarScore->mfDistanceToFinish > 200000.0f && lpCarScore->mfDistanceToFinish != BrnWorld::KF_INVALID_DISTANCE),
+                         "Bad distance in scoring system #2, dist from finish at round end=" << lpCarScore->mfDistanceToFinish,
+                         CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 898);
 
-    // Capture the live distance-to-finish into the round-end distance slot.
-    const f32 lfRoundEndDistance = lpScoreData->GetDistanceToFinishLive();   // CarScoreData +0x18
-    lpScoreData->SetDistanceToFinish(lfRoundEndDistance);                    // CarScoreData +0x48
-
-    // X360 sanity asserts on the captured round-end distance (diagnostic only; both fire
-    // CgsDev::Assert and continue). #1: distance must be above the -1.0 floor.
-    CGS_ASSERT(lfRoundEndDistance > -1.0f,
-               "Bad distance in scoring system #1, dist from finish at round end");
-    // #2: a finite distance must not exceed 200000.0 unless it is the round-end-not-reached
-    // sentinel the per-car record is cleared to. That sentinel is flt_82CDB7D0 == FLT_MAX
-    // (3.4028235e38), recovered from the PS3 DecFIGS StopModeTimer (0x1FE7C8, same source):
-    // the assert fires on `dist > 200000.0 && dist != 3.4028235e38`. The X360 0x8231F590 carries
-    // the identical flt_82CDB7D0 compare. Asserted here as the negated (good) condition.
-    CGS_ASSERT(lpScoreData->GetDistanceToFinish() <= 200000.0f ||
-                   lpScoreData->GetDistanceToFinish() == FLT_MAX,
-               "Bad distance in scoring system #2, dist from finish at round end");
-
-    if (lbForce)
+    if (!lbIsOnline)
     {
-        // Network/online path. If the car has no finish time banked yet (GetFloatVal() == 0.0),
-        // round the elapsed mode time to the network grid and bank it as the car's finish time.
-        const CgsSystem::Time lFinishTime = lpScoreData->GetFinishTime();
-        if (lFinishTime.GetFloatVal() == 0.0f)
+        // The walk covers every slot but works on the one record (0x8231F788..0x8231F7D0).
+        for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
         {
-            BrnNetwork::NetworkRounder::RoundTimeToNetworkAccuracy(&mTotalTime);   // X360 a1+0x10
-            lpScoreData->SetFinishTime(mTotalTime);
+            if (lpCarScore->muCompletedLaps < muTotalLaps)
+            {
+                lpCarScore->mTotalTime = mTotalTime;
+            }
         }
-
-        // Snap the captured round-end distance to the network grid (in place via a local copy --
-        // the field has no public address-of accessor; RoundDistanceToNetworkAccuracy rounds *lpf).
-        f32 lfRoundedDistance = lpScoreData->GetDistanceToFinish();
-        BrnNetwork::NetworkRounder::RoundDistanceToNetworkAccuracy(&lfRoundedDistance);
-        lpScoreData->SetDistanceToFinish(lfRoundedDistance);
-
-        CGS_ASSERT_AT(mpCurrentOnlineModeScoring != NULL, "mpCurrentOnlineModeScoring", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 923);
-        // X360 dispatches BaseOnlineModeScoring vtable slot 6 (== UpdatePlayerPoints) on the current
-        // online scorer, passing this scoring system + the active-car count (ss+0x4EE8).
-        mpCurrentOnlineModeScoring->UpdatePlayerPoints(this, static_cast<s32>(muCarsInCurrentMode));
     }
     else
     {
-        // Offline path. The X360 loops over all E_ACTIVE_RACE_CAR_INDEX_COUNT indices (with the
-        // standard EActiveRaceCarIndex bounds assert), but the loop body touches only the single
-        // looked-up car -- the conditional finish-time store is idempotent, so it is preserved
-        // verbatim. When the car has not completed every lap, bank the elapsed mode time as its
-        // finish time.
-        for (s32 liEnumIndex = 0; liEnumIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liEnumIndex)
+        if (lpCarScore->mTotalTime.GetFloatVal() == 0.0f)
         {
-            if (static_cast<u32>(lpScoreData->GetCompletedLaps()) < muTotalLaps)   // +0x10 < ss+0x4ED8
-            {
-                lpScoreData->SetFinishTime(mTotalTime);
-            }
-            CGS_ASSERT_AT(liEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", "..\\..\\..\\GameSource\\BurnoutConstants.h", 39);
+            BrnNetwork::NetworkRounder::RoundTimeToNetworkAccuracy(&mTotalTime);
+            lpCarScore->mTotalTime = mTotalTime;
         }
+
+        BrnNetwork::NetworkRounder::RoundDistanceToNetworkAccuracy(&lpCarScore->mfDistanceToFinish);
+
+        CGS_ASSERT_AT(mpCurrentOnlineModeScoring != NULL, "mpCurrentOnlineModeScoring", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 923);
+        mpCurrentOnlineModeScoring->UpdatePlayerPoints(this, static_cast<s32>(muCarsInCurrentMode));
     }
 
-    // Drive the timer back to the inactive (negative second count) state (X360 *a1 = -1).
     ClearModeTimer();
 }
 

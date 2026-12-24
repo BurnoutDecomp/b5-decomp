@@ -28,33 +28,33 @@ namespace BrnGameState
                    "(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && "
                    "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE_BRNSCORINGSYSTEM_CPP, 828);
 
-        CgsSystem::Time lTotalTime(0.0f);
+        const CarData*                         lpCarData;
+        const GameStateModuleIO::CarScoreData* lpCarScore;
+        CgsSystem::Time                        lTotalTime(0.0f);
+        u32                                    luLapIndex;
 
-        const CarData* lpCarData = GetCarData(leRaceCarIndex);
-        if (lpCarData == NULL)
+        lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData != NULL)
         {
-            return lTotalTime;
-        }
+            lpCarScore = lpCarData->GetScoreData();
 
-        const GameStateModuleIO::CarScoreData* lpScoreData = lpCarData->GetScoreData();
-        const u32 luCompletedLaps = static_cast<u32>(lpScoreData->GetCompletedLaps());
-
-        if (luCompletedLaps >= GetTotalLaps())
-        {
-            for (u32 luLap = 0; luLap < luCompletedLaps; ++luLap)
+            if (lpCarScore->muCompletedLaps < muTotalLaps)
             {
-                lTotalTime += lpScoreData->GetLapTime(luLap);
+                // Still racing: the elapsed time, or the recorded one when the timer never started.
+                if (mStartTime.GetSeconds() >= 0)
+                {
+                    return lTime - mStartTime;
+                }
+                return lpCarScore->mTotalTime;
             }
-            return lTotalTime;
+
+            for (luLapIndex = 0; luLapIndex < lpCarScore->muCompletedLaps; ++luLapIndex)
+            {
+                lTotalTime += lpCarScore->maaLapTimes[luLapIndex];
+            }
         }
 
-        // Race not yet complete: report the live elapsed time, or the recorded
-        // finish time if the mode timer was never started.
-        if (mStartTime.GetSeconds() < 0)
-        {
-            return lpScoreData->GetFinishTime();
-        }
-        return lTime - mStartTime;
+        return lTotalTime;
     }
 
     // ------------------------------------------------------------------------
@@ -73,25 +73,29 @@ namespace BrnGameState
                    "( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
                    "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE_BRNSCORINGSYSTEM_CPP, 945);
 
-        CgsSystem::Time lFastestLapTime(0.0f);
+        CgsSystem::Time                        lFastestTime;
+        const CarData*                         lpCarData;
+        const GameStateModuleIO::CarScoreData* lpCarScore;
+        u32                                    luLapIndex;
 
-        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        lFastestTime.SetFloatVal(0.0f);
+
+        lpCarData = GetCarData(leRaceCarIndex);
         if (lpCarData != NULL)
         {
-            const GameStateModuleIO::CarScoreData* lpScoreData = lpCarData->GetScoreData();
-            const u32 luCompletedLaps = static_cast<u32>(lpScoreData->GetCompletedLaps());
+            lpCarScore = lpCarData->GetScoreData();
 
-            for (u32 luLap = 1; luLap < luCompletedLaps; ++luLap)
+            // The first lap is left out (0x8231F904).
+            for (luLapIndex = 1; luLapIndex < lpCarScore->muCompletedLaps; ++luLapIndex)
             {
-                const CgsSystem::Time lLapTime = lpScoreData->GetLapTime(luLap);
-                if ((lFastestLapTime.GetFloatVal() == 0.0f) || (lLapTime < lFastestLapTime))
+                if (lFastestTime.GetFloatVal() == 0.0f || lpCarScore->maaLapTimes[luLapIndex] < lFastestTime)
                 {
-                    lFastestLapTime = lLapTime;
+                    lFastestTime = lpCarScore->maaLapTimes[luLapIndex];
                 }
             }
         }
 
-        return lFastestLapTime;
+        return lFastestTime;
     }
 
     // ------------------------------------------------------------------------------------

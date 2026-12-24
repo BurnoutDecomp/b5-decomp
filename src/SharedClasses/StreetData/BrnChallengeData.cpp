@@ -154,9 +154,7 @@ namespace BrnStreetData
 
     // ------------------------------------------------------------------------
     // The per-score-type comparator table (DWARF BrnChallengeData.h:191
-    // `mapComparisonFunctions`, X360 off_820A765C). Kept TU-LOCAL rather than grown onto
-    // the shared home as a static data member: only CompareScores indexes it, and the home
-    // header already states the table's definition + values belong to this TU. Its two
+    // `mapComparisonFunctions`, X360 off_820A765C). Its two
     // entries are the X360 pointers 0x82674CF8 (TIME) and 0x82674D30 (CRASH), read straight
     // out of the decrypted ARTIST basefile at 0x820A765C / 0x820A7660 -- the same rodata run
     // whose next-door neighbours 0x820A764C / 0x820A7654 are the already-pinned
@@ -193,12 +191,14 @@ namespace BrnStreetData
             if ( liScore0 < liScore1 ) { return  1; }
             return 0;
         }
-
-        // off_820A765C -- indexed by ScoreType, in enumerator order.
-        ChallengeData::ComparisonFunction
-        gapComparisonFunctions[ E_SCORE_TYPE_COUNT ] = { CompareTimeScores,    // 0x82674CF8
-                                                         CompareCrashScores }; // 0x82674D30
     }
+
+    // 0x820A765C, indexed by ScoreType.
+    const ChallengeData::ComparisonFunction ChallengeData::mapComparisonFunctions[ E_SCORE_TYPE_COUNT ] =
+    {
+        CompareTimeScores,    // 0x82674CF8
+        CompareCrashScores    // 0x82674D30
+    };
 
     // ------------------------------------------------------------------------
     // ChallengeData::CompareScores  (X360 0x82676640)
@@ -218,7 +218,7 @@ namespace BrnStreetData
     // past the two-entry table and jumps to whatever follows. Reproduced without a guard.
     int32_t ChallengeData::CompareScores( ScoreType leScoreType, int32_t liScore0, int32_t liScore1 )
     {
-        return gapComparisonFunctions[ leScoreType ]( liScore0, liScore1 );
+        return mapComparisonFunctions[ leScoreType ]( liScore0, liScore1 );
     }
 
     // ------------------------------------------------------------------------

@@ -120,81 +120,87 @@ namespace BrnGameState
     // a SimpleStrStream constructed per row and Reset() between cells. The integer cells go
     // through the stream's own int formatting (decimal, or hex in the stream's hex modes).
     //
-    // The Net cell prints liScore, which holds the Par score when the Par cell was valid and
-    // 0x7FFFFFFF otherwise: the console never loads a score out of the Net entry, only its
-    // valid bit.
-    void RoadRulesDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
+    // The Net cell prints liParScore, which holds the Par score when the Par cell was valid and
+    // 0x7FFFFFFF otherwise: the console reads the Net entry's score and leaves it unused.
+    void RoadRulesDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
         if (mbRenderInfo)
         {
             char              lacBuffer[1024];
-            CgsDev::StrStream lInfoStream(lacBuffer, sizeof(lacBuffer));
+            CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));
+            const char*       lpLastRoadName = "Invalid";
+            const f32         KF_HUD_X_POS     = 50.0f;   // DWARF :135, 0x820138DC
+            const f32         KF_HUD_TEXT_SIZE = 30.0f;   // DWARF :136, 0x82022E4C
 
-            const char* lpcRoadName = "Invalid";
             if (mpRoadRulesManager->miLastRoadIndex != BrnStreetData::KI_INVALID_ROAD_INDEX)
             {
-                const BrnStreetData::StreetData* lpStreetData = mpRoadRulesManager->mpStreetManager->GetStreetData();
-                lpcRoadName = lpStreetData->GetRoad(mpRoadRulesManager->miLastRoadIndex)->GetDebugName();
+                lpLastRoadName = mpRoadRulesManager->mpStreetManager->GetRoad(mpRoadRulesManager->miLastRoadIndex)->GetDebugName();
             }
 
-            lInfoStream << lpcRoadName << " \n";
-            lpRender->DrawText(lInfoStream.GetBuffer(), 50.0f, 32.0f, 30.0f, rw::RGBA(200, 255, 255, 255));
-            lInfoStream.Reset();
+            lStrStream << lpLastRoadName << " \n";
+            lpDisplay->DrawText(lStrStream.GetBuffer(), KF_HUD_X_POS, 32.0f, KF_HUD_TEXT_SIZE, rw::RGBA(200, 255, 255, 255));
+            lStrStream.Reset();
 
             if (mpRoadRulesManager->maiChallengeRoadIndex[BrnStreetData::E_SCORE_TYPE_TIME] != BrnStreetData::KI_INVALID_ROAD_INDEX)
             {
-                lInfoStream << "Road Rule TIME: " << mpRoadRulesManager->mfTime << "s \n";
-                lpRender->DrawText(lInfoStream.GetBuffer(), 50.0f, 96.0f, 30.0f, rw::RGBA(255, 200, 255, 255));
-                lInfoStream.Reset();
+                lStrStream << "Road Rule TIME: " << mpRoadRulesManager->mfTime << "s \n";
+                lpDisplay->DrawText(lStrStream.GetBuffer(), KF_HUD_X_POS, 96.0f, KF_HUD_TEXT_SIZE, rw::RGBA(255, 200, 255, 255));
+                lStrStream.Reset();
             }
         }
 
         if (mbRenderTimes)
         {
-            lpRender->DrawText("Par",    KF_PAR_SCORES_X,    KF_SCORES_Y, 20.0f, rw::RGBA(255, 255, 255, 255));
-            lpRender->DrawText("Player", KF_PLAYER_SCORES_X, KF_SCORES_Y, 20.0f, rw::RGBA(255, 255, 255, 255));
-            lpRender->DrawText("Net",    KF_NET_SCORES_X,    KF_SCORES_Y, 20.0f, rw::RGBA(255, 255, 255, 255));
+            lpDisplay->DrawText("Par",    KF_PAR_SCORES_X,    KF_SCORES_Y, 20.0f, rw::RGBA(255, 255, 255, 255));
+            lpDisplay->DrawText("Player", KF_PLAYER_SCORES_X, KF_SCORES_Y, 20.0f, rw::RGBA(255, 255, 255, 255));
+            lpDisplay->DrawText("Net",    KF_NET_SCORES_X,    KF_SCORES_Y, 20.0f, rw::RGBA(255, 255, 255, 255));
 
-            for (s32 liRoad = 0; liRoad < KI_MAX_CHALLENGES; ++liRoad)
+            for (s32 liRoadIndex = 0; liRoadIndex < KI_MAX_CHALLENGES; ++liRoadIndex)
             {
-                CgsDev::SimpleStrStream lCellStream;
+                // DWARF BrnRoadRulesDebugComponent.cpp:175..:188.
+                CgsDev::SimpleStrStream             lStrStream;
+                const BrnStreetData::ChallengeData* lpParScore =
+                    mpRoadRulesManager->mpStreetManager->GetStreetData()->GetChallengeParScore(liRoadIndex);
+                const BrnStreetData::ChallengeData* lpPlayerScore =
+                    mpRoadRulesManager->mpStreetManager->GetPlayerChallengeData(liRoadIndex);
+                const BrnStreetData::ChallengeData* lpNetScore =
+                    mpRoadRulesManager->mpStreetManager->GetNetChallengeData(liRoadIndex);
+                const f32 lfFontSize = 14.0f;   // 0x820271DC
+                const f32 lfTextY    = KF_SCORES_Y + static_cast<f32>(liRoadIndex + 2) * lfFontSize;
+                s32       liParScore    = 0x7FFFFFFF;   // 0x82335644 / 0x82335650
+                s32       liPlayerScore = 0x7FFFFFFF;
+                s32       liNetScore    = 0x7FFFFFFF;
+                rw::RGBA  lParColour(255, 255, 255, 255);
+                rw::RGBA  lPlayerColour(255, 255, 255, 255);
+                rw::RGBA  lNetColour(255, 255, 255, 255);
 
-                const BrnStreetData::ChallengeData* lpParScores =
-                    mpRoadRulesManager->mpStreetManager->GetStreetData()->GetChallengeParScore(liRoad);
-                const f32 lfRowY = KF_SCORES_Y + static_cast<f32>(liRoad + 2) * 14.0f;
-                s32       liScore = 0x7FFFFFFF;
+                lStrStream << mpRoadRulesManager->mpStreetManager->GetStreetData()->GetRoad(liRoadIndex)->GetDebugName();
+                lpDisplay->DrawText(lStrStream.GetBuffer(), KF_ROAD_NAME_X, lfTextY, lfFontSize, rw::RGBA(255, 255, 255, 255));
 
-                // Row label: the road's debug name.
-                lCellStream << mpRoadRulesManager->mpStreetManager->GetStreetData()->GetRoad(liRoad)->GetDebugName();
-                lpRender->DrawText(lCellStream.GetBuffer(), KF_ROAD_NAME_X, lfRowY, 14.0f, rw::RGBA(255, 255, 255, 255));
-                lCellStream.Reset();
-
-                // Par: the compiled par score.
-                if (lpParScores->ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
+                lStrStream.Reset();
+                if (lpParScore->ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
                 {
-                    liScore = lpParScores->GetScore(BrnStreetData::E_SCORE_TYPE_TIME);
-                    lCellStream << liScore;
-                    lpRender->DrawText(lCellStream.GetBuffer(), KF_PAR_SCORES_X, lfRowY, 14.0f, rw::RGBA(255, 255, 255, 255));
+                    liParScore = lpParScore->GetScore(BrnStreetData::E_SCORE_TYPE_TIME);
+                    lStrStream << liParScore;
+                    lpDisplay->DrawText(lStrStream.GetBuffer(), KF_PAR_SCORES_X, lfTextY, lfFontSize, lParColour);
                 }
-                lCellStream.Reset();
 
-                // Player: the local player's recorded score.
-                const BrnStreetData::ChallengeData* lpPlayerScores =
-                    mpRoadRulesManager->mpStreetManager->GetPlayerChallengeData(liRoad);
-                if (lpPlayerScores->ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
+                lStrStream.Reset();
+                if (lpPlayerScore->ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
                 {
-                    lCellStream << lpPlayerScores->GetScore(BrnStreetData::E_SCORE_TYPE_TIME);
-                    lpRender->DrawText(lCellStream.GetBuffer(), KF_PLAYER_SCORES_X, lfRowY, 14.0f, rw::RGBA(255, 255, 255, 255));
+                    liPlayerScore = lpPlayerScore->GetScore(BrnStreetData::E_SCORE_TYPE_TIME);
+                    lStrStream << liPlayerScore;
+                    lpDisplay->DrawText(lStrStream.GetBuffer(), KF_PLAYER_SCORES_X, lfTextY, lfFontSize, lPlayerColour);
                 }
-                lCellStream.Reset();
 
-                // Net: gated on the online entry's valid bit, prints liScore (see above).
-                const BrnStreetData::ChallengeData* lpNetScores =
-                    mpRoadRulesManager->mpStreetManager->GetNetChallengeData(liRoad);
-                if (lpNetScores->ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
+                // The online row prints the par score, not its own (0x823358FC / 0x82335920 `mr r5, r27`).
+                lStrStream.Reset();
+                if (lpNetScore->ContainsData(BrnStreetData::E_SCORE_TYPE_TIME))
                 {
-                    lCellStream << liScore;
-                    lpRender->DrawText(lCellStream.GetBuffer(), KF_NET_SCORES_X, lfRowY, 14.0f, rw::RGBA(255, 255, 255, 255));
+                    liNetScore = lpNetScore->GetScore(BrnStreetData::E_SCORE_TYPE_TIME);
+                    (void)liNetScore;
+                    lStrStream << liParScore;
+                    lpDisplay->DrawText(lStrStream.GetBuffer(), KF_NET_SCORES_X, lfTextY, lfFontSize, lNetColour);
                 }
             }
         }

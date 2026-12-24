@@ -122,50 +122,52 @@ void ChallengeHighScoreEntry::Construct(ChallengeData* lpData)
 bool ChallengeHighScoreEntry::UpdateEntry(const ChallengeHighScoreEntry* lpEntry,
                                           CgsContainers::FastBitArray<2>* lpUpdateScoresBitArray)
 {
+    // DWARF BrnChallengeHighScoreEntry.cpp:99..:102.
+    CgsNetwork::PlayerName lPlayerName;
+    int32_t                liScore = 0;
+    ScoreType              leScoreIndex;
+    bool                   lbEntryUpdated;
+
     CGS_ASSERT_AT(lpEntry != NULL, "lpEntry", CGS_ARTIST_FILE, 105);
 
-    if (lpUpdateScoresBitArray)
+    if (lpUpdateScoresBitArray != NULL)
     {
         lpUpdateScoresBitArray->UnSetAll();
     }
 
-    bool lbUpdated = false;
-
-    for (s32 liScoreType = 0; liScoreType < E_SCORE_TYPE_COUNT; ++liScoreType)
+    lbEntryUpdated = false;
+    for (leScoreIndex = E_SCORE_TYPE_TIME; leScoreIndex < E_SCORE_TYPE_COUNT; leScoreIndex++)
     {
-        const ScoreType leScoreType = static_cast<ScoreType>(liScoreType);
-
-        if (lpEntry->ContainsData(leScoreType))
+        if (lpEntry->ContainsData(leScoreIndex))
         {
-            int32_t                liIncomingScore = 0;
-            CgsNetwork::PlayerName lIncomingName;
-            lpEntry->GetScore(leScoreType, &liIncomingScore, &lIncomingName);
+            lpEntry->GetScore(leScoreIndex, &liScore, &lPlayerName);
 
-            bool lbTakeIncoming = true;
-            if (ContainsData(leScoreType))
+            if (ContainsData(leScoreIndex))
             {
-                lbTakeIncoming = ChallengeData::CompareScores(leScoreType,
-                                                              ChallengeData::GetScore(leScoreType),
-                                                              liIncomingScore) > 0;
-            }
-
-            if (lbTakeIncoming)
-            {
-                SetScore(leScoreType, liIncomingScore, &lIncomingName);
-
-                if (lpUpdateScoresBitArray)
+                // The stored score is replaced when it ranks behind the incoming one.
+                if (mapComparisonFunctions[leScoreIndex](ChallengeData::GetScore(leScoreIndex), liScore) > 0)
                 {
-                    lpUpdateScoresBitArray->SetBit(static_cast<u32>(liScoreType));
+                    SetScore(leScoreIndex, liScore, &lPlayerName);
+                    if (lpUpdateScoresBitArray != NULL)
+                    {
+                        lpUpdateScoresBitArray->SetBit(leScoreIndex);
+                    }
+                    lbEntryUpdated = true;
                 }
-
-                lbUpdated = true;
+            }
+            else
+            {
+                SetScore(leScoreIndex, liScore, &lPlayerName);
+                if (lpUpdateScoresBitArray != NULL)
+                {
+                    lpUpdateScoresBitArray->SetBit(leScoreIndex);
+                }
+                lbEntryUpdated = true;
             }
         }
-
-        CGS_ASSERT_AT(liScoreType + 1 <= E_SCORE_TYPE_COUNT, "leEnumIndex <= E_SCORE_TYPE_COUNT", CGS_ARTIST_BRNCHALLENGEDATA_FILE, 56);
     }
 
-    return lbUpdated;
+    return lbEntryUpdated;
 }
 
 } // namespace BrnStreetData

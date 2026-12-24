@@ -342,11 +342,11 @@ FlybyRivalData* FlybyData::GetFlybyRivalData(s32 liRivalIndex)
 // ClearData still seeds it to -1, matching the X360 stw r11,0x5C with r11 == -1.)
 void CarScoreData::ClearData()
 {
-    miCompletedLaps = 0;
-    miRacePosition = 8;
+    muCompletedLaps = 0;
+    muRacePosition = 8;
     mbRacePositionImproved = false;
-    miFinishPosition = 9;
-    miHighestRacePosition = 9;
+    muFinishPosition = 9;
+    muHighestPosition = 9;
     miTakedowns = 0;
     miTakedownsAgainst = 0;
     miTraitorousTakedownsFor = 0;
@@ -399,10 +399,10 @@ void CarScoreData::ClearData()
 CarScoreData& CarScoreData::operator=(const CarScoreData& lOther)
 {
     mTotalTime = lOther.mTotalTime;
-    miRacePosition = lOther.miRacePosition;
-    miHighestRacePosition = lOther.miHighestRacePosition;
-    miCompletedLaps = lOther.miCompletedLaps;
-    miFinishPosition = lOther.miFinishPosition;
+    muRacePosition = lOther.muRacePosition;
+    muHighestPosition = lOther.muHighestPosition;
+    muCompletedLaps = lOther.muCompletedLaps;
+    muFinishPosition = lOther.muFinishPosition;
     mfDistanceToFinishLive = lOther.mfDistanceToFinishLive;
     mfDistanceToPlayer = lOther.mfDistanceToPlayer;
     mfDistanceToNextCheckpointLive = lOther.mfDistanceToNextCheckpointLive;
@@ -464,21 +464,6 @@ void CarScoreData::CopyFromNativeRecord(const u8* lpRecord)
     for (u32 i = 0x48; i < 0xbd; ++i) lpDestination[i] = lpRecord[i];
     for (u32 i = 0xc0; i < 0xda; ++i) lpDestination[i] = lpRecord[i];
     for (u32 i = 0xdc; i < sizeof(CarScoreData); ++i) lpDestination[i] = lpRecord[i];
-}
-
-// X360 0x8231C170. While a chain is active and the current multiplier is below the supplied ceiling,
-// reserve a ChainableMultiplierInfo and fill it from the chainable fields + the caller's value.
-void CarScoreData::GetChainableStuntMultipliers(s32 liMaxMultiplier, s32 liSuppliedValue,
-                                                CgsContainers::Array<ChainableMultiplierInfo, 8>* lpaMultiplierInfo) const
-{
-    if (mbChainActive && miCurrentChainableMultiplier < liMaxMultiplier)
-    {
-        ChainableMultiplierInfo* lpInfo = lpaMultiplierInfo->Grow();
-        CGS_ASSERT_AT(lpInfo != 0, "lpChainableMultiplierInfo", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1547);
-        lpInfo->mMultiplierInfo = mStuntMultiplierInfo;
-        lpInfo->miRaceCarIndex = liSuppliedValue;
-        lpInfo->miMultiplier = miCurrentChainableMultiplier;
-    }
 }
 }
 }

@@ -15,8 +15,8 @@
 namespace BrnGameState
 {
     // File-scope debug-HUD text colour (X360 dword_82CDB850, referenced only here). Packed RGBA8;
-    // the X360 stores a single constant word -- white for the readout text.
-    static const CgsDev::RGBA KU_INFO_TEXT_COLOUR(255, 255, 255, 255);
+    // the image word is 0xFF14B414: the green of BrnGameStateDebugComponent's constant of the same name.
+    static const CgsDev::RGBA KU_INFO_TEXT_COLOUR(20, 180, 20, 255);
 
     // The inlined owner construction at ScoringSystem::Construct @0x82337FE0 stores exactly the
     // scoring-owner pointer at component+0x0C and clears the local display byte at component+0x10.
@@ -59,41 +59,45 @@ namespace BrnGameState
 
     // @ 0x82312210 - format and draw the six live crash-scoring stats down the HUD. x is fixed at
     // 190; y steps 120/150/170/190/210/230; the first line is drawn at scale 30, the rest at 20.
-    void CrashScoreDebugComponent::DisplayScores(CgsDev::Debug2DImmediateRender* lpRender)
+    void CrashScoreDebugComponent::DisplayScores(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        char lacBuffer[64];
+        // DWARF BrnCrashScoreDebugComponent.cpp:157..:165; the positions are 190 (0x82022E60) and 120, 150, 170, 190, 210, 230.
+        const f32 KF_LARGE_TEXT_SIZE = 30.0f;   // 0x82022E4C
+        const f32 KF_SMALL_TEXT_SIZE = 20.0f;   // 0x82022E34
+        f32       lfTextXPos = 190.0f;
+        f32       lfTextYPos = 120.0f;
+        Vector2   lTextPos;
+        char      lacBuff[64];
 
-        // +0x308 mfDistanceTravelled (f32), printed as an integer metre count (X360 fctiwz -> %d).
-        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Distance = %dm",
-                         static_cast<s32>(mpCrashScoring->GetDistanceTravelled()));
-        lpRender->DrawText(lacBuffer, Vector2(190.0f, 120.0f), 30.0f, KU_INFO_TEXT_COLOUR, false);
+        lTextPos.Set(lfTextXPos, lfTextYPos);
+        CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "Distance = %dm", static_cast<s32>(mpCrashScoring->GetDistanceTravelled()));
+        lpDisplay->DrawText(lacBuff, lTextPos, KF_LARGE_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
 
-        // +0x2F8 miNumCarsLeaped.
-        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Cars leaped = %d",
-                         mpCrashScoring->GetNumCarsLeapt());
-        lpRender->DrawText(lacBuffer, Vector2(190.0f, 150.0f), 20.0f, KU_INFO_TEXT_COLOUR, false);
+        lfTextYPos += 30.0f;
+        lTextPos.Set(lfTextXPos, lfTextYPos);
+        CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "Cars leaped = %d", mpCrashScoring->GetNumCarsLeapt());
+        lpDisplay->DrawText(lacBuff, lTextPos, KF_SMALL_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
 
-        // +0x2E0 miCurrentComboCount.
-        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Current combo count = %d",
-                         mpCrashScoring->GetCurrentComboCount());
-        lpRender->DrawText(lacBuffer, Vector2(190.0f, 170.0f), 20.0f, KU_INFO_TEXT_COLOUR, false);
+        lfTextYPos += 20.0f;
+        lTextPos.Set(lfTextXPos, lfTextYPos);
+        CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "Current combo count = %d", mpCrashScoring->GetCurrentComboCount());
+        lpDisplay->DrawText(lacBuff, lTextPos, KF_SMALL_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
 
-        // +0x2E4 miScoreMultiplier.
-        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Score multiplier = %d",
-                         mpCrashScoring->GetScoreMultiplier());
-        lpRender->DrawText(lacBuffer, Vector2(190.0f, 190.0f), 20.0f, KU_INFO_TEXT_COLOUR, false);
+        lfTextYPos += 20.0f;
+        lTextPos.Set(lfTextXPos, lfTextYPos);
+        CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "Score multiplier = %d", mpCrashScoring->GetScoreMultiplier());
+        lpDisplay->DrawText(lacBuff, lTextPos, KF_SMALL_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
 
-        // +0x31C mfLongestJumpAirTime (f32), printed as %.0f seconds.
-        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Longest air time = %.0f seconds",
-                         static_cast<f64>(mpCrashScoring->GetBestAirTime()));
-        lpRender->DrawText(lacBuffer, Vector2(190.0f, 210.0f), 20.0f, KU_INFO_TEXT_COLOUR, false);
+        lfTextYPos += 20.0f;
+        lTextPos.Set(lfTextXPos, lfTextYPos);
+        CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "Longest air time = %.0f seconds", mpCrashScoring->GetBestAirTime());
+        lpDisplay->DrawText(lacBuff, lTextPos, KF_SMALL_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
 
-        // +0x320 mfHighestJump (f32), printed as %.0f metres. CrashModeScoring exposes no accessor for
-        // this member (its getter set is closed); the X360 reads the field directly inline, so this
-        // component (a friend of CrashModeScoring) reads it directly too.
-        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Highest jump = %.0f metres",
-                         static_cast<f64>(mpCrashScoring->mfHighestJump));
-        lpRender->DrawText(lacBuffer, Vector2(190.0f, 230.0f), 20.0f, KU_INFO_TEXT_COLOUR, false);
+        lfTextYPos += 20.0f;
+        lTextPos.Set(lfTextXPos, lfTextYPos);
+        // No accessor exists for the highest jump; the component is a friend.
+        CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "Highest jump = %.0f metres", mpCrashScoring->mfHighestJump);
+        lpDisplay->DrawText(lacBuff, lTextPos, KF_SMALL_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
     }
 
     // @ 0x8231EB90 - assert the scoring object is wired, then draw the readout if "Display score" is on.

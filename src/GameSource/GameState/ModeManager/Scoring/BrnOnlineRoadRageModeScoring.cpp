@@ -216,103 +216,96 @@ bool OnlineRoadRageModeScoring::CheckForRedTeamWin(const ScoringSystem* lpScorin
 // (finished / timed-out / disconnected) ahead of a still-active one; within the settled tier it
 // orders by the assigned standings position (+0x58 / miOnlineFinishPositionScore) then timed-out flag,
 // with the row pointer ordering as the final deterministic tie-break.
-int OnlineRoadRageModeScoring::_CompareForTablePosition(const void* lpPlayer1, const void* lpPlayer2)
+int OnlineRoadRageModeScoring::_CompareForTablePosition(const void* lpData1, const void* lpData2)
 {
+    // DWARF BrnOnlineRoadRageModeScoring.cpp:162..:165.
+    const TablePositionData* lpPlayer1 = static_cast<const TablePositionData*>(lpData1);
+    const TablePositionData* lpPlayer2 = static_cast<const TablePositionData*>(lpData2);
+    bool lbPlayer1Racing;
+    bool lbPlayer2Racing;
+
     CGS_ASSERT_AT(lpPlayer1, "lpPlayer1", CGS_ARTIST_FILE, 167);
     CGS_ASSERT_AT(lpPlayer2, "lpPlayer2", CGS_ARTIST_FILE, 168);
 
-    const TablePositionData* lpP1 = static_cast<const TablePositionData*>(lpPlayer1);
-    const TablePositionData* lpP2 = static_cast<const TablePositionData*>(lpPlayer2);
+    // Still racing: no finish time, not timed out, not disconnected.
+    lbPlayer1Racing = (lpPlayer1->mpScoreData->GetFinishTime().GetFloatVal() == 0.0f) &&
+                      !lpPlayer1->mpScoreData->GetTimedOut() && !lpPlayer1->mpScoreData->GetDisconnected();
+    lbPlayer2Racing = (lpPlayer2->mpScoreData->GetFinishTime().GetFloatVal() == 0.0f) &&
+                      !lpPlayer2->mpScoreData->GetTimedOut() && !lpPlayer2->mpScoreData->GetDisconnected();
 
-    const GameStateModuleIO::CarScoreData* lpScore1 = lpP1->mpScoreData;
-    const GameStateModuleIO::CarScoreData* lpScore2 = lpP2->mpScoreData;
-
-    // "Still active" == has no finish time AND has not timed out AND has not disconnected.
-    const bool lbP1Active =
-        !((lpScore1->GetFinishTime().GetFloatVal() != 0.0f) || lpScore1->GetTimedOut() ||
-          lpScore1->GetDisconnected());
-    const bool lbP2Active =
-        !((lpScore2->GetFinishTime().GetFloatVal() != 0.0f) || lpScore2->GetTimedOut() ||
-          lpScore2->GetDisconnected());
-
-    // Empty slots sort last.
-    if (lpP1->mNetworkPlayerID == -1)
+    // Empty rows sort last.
+    if (lpPlayer1->mNetworkPlayerID == -1)
     {
         return 1;
     }
-    if (lpP2->mNetworkPlayerID == -1)
+    if (lpPlayer2->mNetworkPlayerID == -1)
     {
         return -1;
     }
 
-    if (lbP1Active)
+    if (lbPlayer1Racing && lbPlayer2Racing)
     {
-        if (lbP2Active)
-        {
-            // Both still active: order by row pointer (deterministic tie-break).
-            if (lpP1 <= lpP2)
-            {
-                return (lpP1 >= lpP2) ? 0 : -1;
-            }
-        }
-        // P1 active, P2 settled -> P2 ranks ahead.
-        return 1;
-    }
-
-    if (lbP2Active)
-    {
-        // P1 settled, P2 active -> P1 ranks ahead.
-        return -1;
-    }
-
-    // Both settled. Disconnected cars sort behind connected ones; equal-tier falls to standings.
-    if (lpScore1->GetDisconnected() && lpScore2->GetDisconnected())
-    {
-        // both disconnected (same tier): fall to the shared tie-break tail
-    }
-    else if (lpScore2->GetDisconnected())
-    {
-        return -1;
-    }
-    else if (lpScore1->GetDisconnected())
-    {
-        return 1;
-    }
-    else
-    {
-        // Neither disconnected: order by the assigned standings position (+0x58).
-        const s32 liPos1 = lpScore1->GetOnlineFinishPositionScore();
-        const s32 liPos2 = lpScore2->GetOnlineFinishPositionScore();
-        if (liPos1 > liPos2)
-        {
-            return -1;
-        }
-        if (liPos1 < liPos2)
+        // Both racing: by row address.
+        if (lpPlayer1 > lpPlayer2)
         {
             return 1;
         }
-        // Equal positions: timed-out cars sort behind (asm reads +0x68 mbTimedOut, NOT
-        // +0xD9 mbEliminated), else fall to the shared tie-break tail.
-        if (lpScore1->GetTimedOut() && lpScore2->GetTimedOut())
-        {
-            // both timed-out (same tier): fall to the shared tie-break tail
-        }
-        else if (lpScore2->GetTimedOut())
+        else if (lpPlayer1 < lpPlayer2)
         {
             return -1;
         }
-        else if (lpScore1->GetTimedOut())
-        {
-            return 1;
-        }
+        return 0;
+    }
+    else if (lbPlayer1Racing)
+    {
+        return 1;
+    }
+    else if (lbPlayer2Racing)
+    {
+        return -1;
     }
 
-    // Shared tie-break tail: order by row pointer (deterministic).
-    if (lpP1 >= lpP2)
+    // Disconnected rows behind connected ones, then the online position score (+0x58), then timed-out rows behind.
+    if (lpPlayer1->mpScoreData->GetDisconnected() && lpPlayer2->mpScoreData->GetDisconnected())
     {
-        return (lpP2 < lpP1) ? 1 : 0;
     }
-    return -1;
+    else if (lpPlayer2->mpScoreData->GetDisconnected())
+    {
+        return -1;
+    }
+    else if (lpPlayer1->mpScoreData->GetDisconnected())
+    {
+        return 1;
+    }
+    else if (lpPlayer1->mpScoreData->GetOnlineFinishPositionScore() > lpPlayer2->mpScoreData->GetOnlineFinishPositionScore())
+    {
+        return -1;
+    }
+    else if (lpPlayer1->mpScoreData->GetOnlineFinishPositionScore() < lpPlayer2->mpScoreData->GetOnlineFinishPositionScore())
+    {
+        return 1;
+    }
+    else if (lpPlayer1->mpScoreData->GetTimedOut() && lpPlayer2->mpScoreData->GetTimedOut())
+    {
+    }
+    else if (lpPlayer2->mpScoreData->GetTimedOut())
+    {
+        return -1;
+    }
+    else if (lpPlayer1->mpScoreData->GetTimedOut())
+    {
+        return 1;
+    }
+
+    if (lpPlayer1 < lpPlayer2)
+    {
+        return -1;
+    }
+    else if (lpPlayer1 > lpPlayer2)
+    {
+        return 1;
+    }
+    return 0;
 }
 
 // X360 @ 0x82315258. qsort comparator for the RED-team rows. A disconnected car sorts behind a
@@ -386,100 +379,94 @@ int OnlineRoadRageModeScoring::_BlueTeamPlayerCompare(const void* lpData1, const
     lbPlayer2Playing =
         (lpPlayer2->mFinishTime.GetFloatVal() == 0.0f) && !lpPlayer2->mbTimedOut && !lpPlayer2->mbDisconnected;
 
-    if (lbPlayer1Playing)
-    {
-        if (lbPlayer2Playing)
-        {
-            // Both still running: nearer the finish ranks ahead, then id.
-            CompareDistanceToFinish(lpPlayer1->mfDistanceToFinish, lpPlayer2->mfDistanceToFinish, &liResult);
-            CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
-            return liResult;
-        }
-        return 1;   // P1 running, P2 settled -> P2 ranks ahead
-    }
-    if (lbPlayer2Playing)
-    {
-        return -1;  // P1 settled ranks ahead of the still-running P2
-    }
-
-    // Both settled. Disconnected cars tie-break by DISTANCE then id (asm LABEL_15, NOT finish time).
-    if (lpPlayer1->mbDisconnected && lpPlayer2->mbDisconnected)
+    // Every pair test is spelled `a && b`, `a`, `b`: ARTIST tests the first flag again after the second fails (0x82315478,
+    // 0x823154C8, 0x82315568, 0x823155B4, 0x823155E0). The network-player-id comparison closes every tied tier
+    // (PS3 :877 / :878, side by side).
+    if (lbPlayer1Playing && lbPlayer2Playing)
     {
         CompareDistanceToFinish(lpPlayer1->mfDistanceToFinish, lpPlayer2->mfDistanceToFinish, &liResult);
         CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
-        return liResult;
     }
-    if (lpPlayer2->mbDisconnected)
-    {
-        return -1;
-    }
-    if (lpPlayer1->mbDisconnected)
+    else if (lbPlayer1Playing)
     {
         return 1;
     }
-
-    // Both connected & settled. Here "finished" is a SECOND predicate: finish time strictly > 0
-    // AND not timed-out (distinct from the top-level still-running test, asm 0x823154D0/0x823154F0).
-    lbPlayer1CrossedFinishLine = (lpPlayer1->mFinishTime.GetFloatVal() > 0.0f) && !lpPlayer1->mbTimedOut;
-    lbPlayer2CrossedFinishLine = (lpPlayer2->mFinishTime.GetFloatVal() > 0.0f) && !lpPlayer2->mbTimedOut;
-    if (lbPlayer1CrossedFinishLine)
+    else if (lbPlayer2Playing)
     {
-        if (!lbPlayer2CrossedFinishLine)
+        return -1;
+    }
+    else if (lpPlayer1->mbDisconnected && lpPlayer2->mbDisconnected)
+    {
+        CompareDistanceToFinish(lpPlayer1->mfDistanceToFinish, lpPlayer2->mfDistanceToFinish, &liResult);
+        CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
+    }
+    else if (lpPlayer2->mbDisconnected)
+    {
+        return -1;
+    }
+    else if (lpPlayer1->mbDisconnected)
+    {
+        return 1;
+    }
+    else
+    {
+        // Crossed the line: a finish time above zero and not timed out.
+        lbPlayer1CrossedFinishLine = (lpPlayer1->mFinishTime.GetFloatVal() > 0.0f) && !lpPlayer1->mbTimedOut;
+        lbPlayer2CrossedFinishLine = (lpPlayer2->mFinishTime.GetFloatVal() > 0.0f) && !lpPlayer2->mbTimedOut;
+
+        if (lbPlayer1CrossedFinishLine && lbPlayer2CrossedFinishLine)
+        {
+            CompareFinishTime(&lpPlayer1->mFinishTime, &lpPlayer2->mFinishTime, &liResult);
+            CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
+        }
+        else if (lbPlayer1CrossedFinishLine)
         {
             return -1;
         }
-        // both finished: earlier finish time ranks ahead, then id.
-        CompareFinishTime(&lpPlayer1->mFinishTime, &lpPlayer2->mFinishTime, &liResult);
-        CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
-        return liResult;
+        else if (lbPlayer2CrossedFinishLine)
+        {
+            return 1;
+        }
+        else if (lpPlayer1->miTakedowns > lpPlayer2->miTakedowns)
+        {
+            return -1;
+        }
+        else if (lpPlayer1->miTakedowns < lpPlayer2->miTakedowns)
+        {
+            return 1;
+        }
+        else if (lpPlayer1->mbEliminated && lpPlayer2->mbEliminated)
+        {
+            CompareDistanceToFinish(lpPlayer1->mfDistanceToFinish, lpPlayer2->mfDistanceToFinish, &liResult);
+            CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
+        }
+        else if (lpPlayer2->mbEliminated)
+        {
+            return -1;
+        }
+        else if (lpPlayer1->mbEliminated)
+        {
+            return 1;
+        }
+        else if (lpPlayer1->mbTimedOut && lpPlayer2->mbTimedOut)
+        {
+            CompareDistanceToFinish(lpPlayer1->mfDistanceToFinish, lpPlayer2->mfDistanceToFinish, &liResult);
+            CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
+        }
+        else if (lpPlayer2->mbTimedOut)
+        {
+            return -1;
+        }
+        else if (lpPlayer1->mbTimedOut)
+        {
+            return 1;
+        }
+        else
+        {
+            CompareFinishTime(&lpPlayer1->mFinishTime, &lpPlayer2->mFinishTime, &liResult);
+            CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
+        }
     }
-    if (lbPlayer2CrossedFinishLine)
-    {
-        return 1;
-    }
-
-    // Neither finished: MORE takedowns ranks first (asm +0x14 cmpw at 0x8231557C).
-    if (lpPlayer1->miTakedowns > lpPlayer2->miTakedowns)
-    {
-        return -1;
-    }
-    if (lpPlayer1->miTakedowns < lpPlayer2->miTakedowns)
-    {
-        return 1;
-    }
-
-    // Equal takedowns: eliminated tier (distance+id), then timed-out tier (distance+id), then finish-time+id.
-    if (lpPlayer1->mbEliminated && lpPlayer2->mbEliminated)
-    {
-        CompareDistanceToFinish(lpPlayer1->mfDistanceToFinish, lpPlayer2->mfDistanceToFinish, &liResult);
-        CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
-        return liResult;
-    }
-    if (lpPlayer2->mbEliminated)
-    {
-        return -1;
-    }
-    if (lpPlayer1->mbEliminated)
-    {
-        return 1;
-    }
-    if (lpPlayer1->mbTimedOut && lpPlayer2->mbTimedOut)
-    {
-        CompareDistanceToFinish(lpPlayer1->mfDistanceToFinish, lpPlayer2->mfDistanceToFinish, &liResult);
-        CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
-        return liResult;
-    }
-    if (lpPlayer2->mbTimedOut)
-    {
-        return -1;
-    }
-    if (lpPlayer1->mbTimedOut)
-    {
-        return 1;
-    }
-    // Final fallback: finish time then id.
-    CompareFinishTime(&lpPlayer1->mFinishTime, &lpPlayer2->mFinishTime, &liResult);
-    CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
     return liResult;
 }
 

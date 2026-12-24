@@ -58,7 +58,7 @@
 //           Get/SetRacePositionImproved (BrnGameStateSharedIO.h:477-478). The loop clears it to 0 each
 //           car (asm 0x8232AC34 stb 0,0x44), then sets it to 1 when the car's new race position is
 //           better (numerically lower) than its recorded best AND that best was not still the ClearData
-//           seed 9 (asm 0x8232AC48 stb 1,0x44 guarded by miHighestRacePosition != 9). DISTINCT from
+//           seed 9 (asm 0x8232AC48 stb 1,0x44 guarded by muHighestPosition != 9). DISTINCT from
 //           mbHasFinished(+0x45). Body lands below; the complete store-for-store mapping is preserved
 //           in the inline comments on each statement.
 //
@@ -301,172 +301,147 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR = 1.35f;   // DWARF BrnScoringSy
     //   +0x20 mfDistanceToNextCheckpointLive (Get/SetDistanceToNextCheckpointLive)
     //   +0x44 mbRacePositionImproved        (Get/SetRacePositionImproved)
     //
-    // KF_INVALID_RACE_DISTANCE == flt_82CDB7D0 == FLT_MAX (3.4028235e38, recovered from the PS3
+    // BrnWorld::KF_INVALID_DISTANCE == flt_82CDB7D0 == FLT_MAX (3.4028235e38, recovered from the PS3
     // DecFIGS ScoringSystem::ClearData 0x1E364C), the "no valid distance yet" sentinel that
     // RaceCarPositioningData::Construct() / ClearData seed the scratch distances with. The sibling
     // reset BrnScoringSystem_Lookup.cpp uses the identical literal so the equality test against the
     // seed is consistent across the two TUs.
     // The 1.35f checkpoint-distance fudge factor is flt_82020F7C (X360-proven).
-    void ScoringSystem::UpdateRacePositions(const ActiveRaceCarOutputInterface* lpActive,
-                                            const GlobalRaceCarOutputInterface* lpGlobal,
-                                            const AICarOutputInterface* lpAI,
+    void ScoringSystem::UpdateRacePositions(const ActiveRaceCarOutputInterface* lpActiveRaceCarInterface,
+                                            const GlobalRaceCarOutputInterface* lpGlobalRaceCarInterface,
+                                            const AICarOutputInterface* lpAICarOutputInterface,
                                             ModeManager* lpModeManager)
     {
-        (void)lpGlobal;  // X360 stashes a5 (lpGlobal) but never reads it in this pass.
+        // DWARF BrnScoringSystem.cpp:647 / :648 / :719 / :724.
+        u8       luCarIndex;
+        CarData* lpCarData;
+        u32      liCurrentCarInMode;
+        s32      liActualCarsLeftInMode;
 
-        CgsDev::PerfMonCpu::StartMonitor(miUpdateRacePositionsPM);   // X360 this+0x5D44
+        (void)lpGlobalRaceCarInterface;
 
-        // --- PASS 1: build maRaceCarPositioningData[] from the live race list ---
-        // The loop bound is the active interface's live-race-car count (X360 *(a2+512), via
-        // Array<>::GetLength which owns the "Array used before Construct/Clear" sentinel assert).
-        for (u32 liSlot = 0; liSlot < lpActive->maCarsInTheRace.GetLength(); ++liSlot)
+        CgsDev::PerfMonCpu::StartMonitor(miUpdateRacePositionsPM);   // +0x5D44
+
+        // The index is a byte (`clrlwi r28, r31, 24`, 0x8232A754) and the length is read again for every row.
+        for (luCarIndex = 0; luCarIndex < lpActiveRaceCarInterface->maCarsInTheRace.GetLength(); ++luCarIndex)
         {
-            const EActiveRaceCarIndex leIdx = lpActive->maCarsInTheRace[liSlot].meActiveRaceCarIndex; // +0x30
+            const EActiveRaceCarIndex leActiveRaceCarIndex =
+                lpActiveRaceCarInterface->maCarsInTheRace[luCarIndex].meActiveRaceCarIndex;
+            RaceCarPositioningData* lpRaceCarPositioningData = &maRaceCarPositioningData[luCarIndex];   // +0x59C0, stride 24
 
-            RaceCarPositioningData& lPos = maRaceCarPositioningData[liSlot];   // this+0x59C0, stride 24
-            lPos.mfDistanceToNextCheckpoint = BrnWorld::KF_INVALID_DISTANCE;        // +0x04 (flt_82CDB7D0 seed)
-            lPos.miCurrentCheckpoint        = -1;                              // +0x0C
-            lPos.mfDistanceToFinish         = BrnWorld::KF_INVALID_DISTANCE;        // +0x08 (seed)
-            lPos.meActiveRaceCarIndex       = E_ACTIVE_RACE_CAR_INDEX_INVALID; // +0x00
-            lPos.miFinishPosition           = 8;                              // +0x10 (KI_MAX_ACTIVE_RACE_CARS)
-            lPos.mbDisconnected             = false;                          // +0x14
+            lpRaceCarPositioningData->Construct();
 
-            CarData* lpCarData = GetCarData(leIdx);                           // sub_8231DCD0
+            lpCarData = GetCarData(leActiveRaceCarIndex);
             if (lpCarData == NULL)
             {
-                // No record for this slot: leave the row marked unset (X360 *v28 = -1) and move on.
-                lPos.meActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;  // +0x00
+                lpRaceCarPositioningData->meActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;   // 0x8232A7BC
                 continue;
             }
 
-            // X360 reads *(4*(slot+1283)+a18): the AI distance-to-checkpoint indexed by the SLOT (not
-            // the race-car index). GetAICarDistanceToCheckpoint owns the X360 in-range bound assert
-            // (liAICarIndex >= 0 && < KI_MAX_OUT_OF_RANGE_RACE_CARS).
-            const f32 lfAIDist = lpAI->GetAICarDistanceToCheckpoint(static_cast<s32>(liSlot));
-            const GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
-            // mafCheckpointDistancesToFinish indexed by the car's current checkpoint (X360 *(4*(cp+5928)+a1)).
-            const f32 lfCheckpointBaseline =
-                mafCheckpointDistancesToFinish[lpCarData->GetCurrentCheckPoint()];
+            // Indexed by the row, not by the race car (0x8232A7F8).
+            f32 lfDistanceToNextCheckpoint   = lpAICarOutputInterface->GetAICarDistanceToCheckpoint(luCarIndex);
+            f32 lfCheckpointDistanceToFinish = mafCheckpointDistancesToFinish[lpCarData->GetCurrentCheckPoint()];
 
-            lPos.meActiveRaceCarIndex       = leIdx;                          // +0x00
-            lPos.mfDistanceToNextCheckpoint = lfAIDist;                       // +0x04
-            lPos.miCurrentCheckpoint        = lpCarData->GetCurrentCheckPoint(); // +0x0C (CarData+0x154)
-            lPos.miFinishPosition           = lpScore->GetFinishPosition();   // +0x10 (CarScoreData+0x14)
-            lPos.mbDisconnected             = lpScore->GetDisconnected();     // +0x14 (CarScoreData+0x69)
+            CGS_ASSERT_AT(rw::math::fpu::IsValid(lfDistanceToNextCheckpoint),
+                          "RwMathFPU::IsValid( lfDistanceToNextCheckpoint )", CGS_ARTIST_FILE, 649);
+            CGS_ASSERT_AT(rw::math::fpu::IsValid(lfCheckpointDistanceToFinish),
+                          "RwMathFPU::IsValid( lfCheckpointDistanceToFinish )", CGS_ARTIST_FILE, 650);
 
-            if (lfAIDist == BrnWorld::KF_INVALID_DISTANCE)   // AI gave no usable distance
+            lpRaceCarPositioningData->meActiveRaceCarIndex       = leActiveRaceCarIndex;
+            lpRaceCarPositioningData->miFinishPosition           = lpCarData->GetScoreData()->GetFinishPosition();
+            lpRaceCarPositioningData->mfDistanceToNextCheckpoint = lfDistanceToNextCheckpoint;
+            lpRaceCarPositioningData->miCurrentCheckpoint        = lpCarData->GetCurrentCheckPoint();
+            lpRaceCarPositioningData->mbDisconnected             = lpCarData->GetScoreData()->GetDisconnected();
+
+            if (lfDistanceToNextCheckpoint != BrnWorld::KF_INVALID_DISTANCE)
             {
-                // X360: if mfDistanceToFinish was already set (!= sentinel) the recompute is skipped
-                // and the +0x08 store is bypassed (goto LABEL_16). The seed above leaves it == sentinel,
-                // so on the normal path this recomputes; the guard is preserved for fidelity.
-                if (lPos.mfDistanceToFinish == BrnWorld::KF_INVALID_DISTANCE)
+                lpRaceCarPositioningData->mfDistanceToFinish = lfCheckpointDistanceToFinish + lfDistanceToNextCheckpoint;
+            }
+            else if (lpRaceCarPositioningData->mfDistanceToFinish == BrnWorld::KF_INVALID_DISTANCE)
+            {
+                f32 lfGuessDistToCheckpoint = 0.0f;   // DWARF :687
+                if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
                 {
-                    f32 lfGuessDistToCheckpoint = 0.0f;
-                    if (lpActive->IsRaceCarActive(leIdx))
+                    lfGuessDistToCheckpoint =
+                        static_cast<f32>(rw::math::vpu::Magnitude(
+                            lpModeManager->GetCheckpointPosition(lpRaceCarPositioningData->miCurrentCheckpoint)
+                            - lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mTransform.Pos()))
+                        * KF_DIST_TO_FINISH_FUDGE_FACTOR;
+                }
+                lpRaceCarPositioningData->mfDistanceToFinish = lfGuessDistToCheckpoint + lfCheckpointDistanceToFinish;
+            }
+
+            CGS_ASSERT_STREAM_AT(lpRaceCarPositioningData->mfDistanceToNextCheckpoint >= 0.0f,
+                                 "Distance: " << lpRaceCarPositioningData->mfDistanceToNextCheckpoint, CGS_ARTIST_FILE, 689);
+            CGS_ASSERT_STREAM_AT(lpRaceCarPositioningData->mfDistanceToFinish >= 0.0f,
+                                 "Distance: " << lpRaceCarPositioningData->mfDistanceToFinish, CGS_ARTIST_FILE, 690);
+        }
+
+        CGS_ASSERT_AT(lpActiveRaceCarInterface->maCarsInTheRace.GetLength() == muCarsInCurrentMode,
+                      "lpActiveRaceCarInterface->maCarsInTheRace.GetLength() == muCarsInCurrentMode", CGS_ARTIST_FILE, 693);
+
+        qsort(maRaceCarPositioningData, 8, sizeof(RaceCarPositioningData), &ScoringSystem::CompareRaceCarDistances);
+
+        mbNewLeader    = false;
+        mbNewLastPlace = false;
+        muActualNumberOfCarsInCurrentMode = 0;
+        liActualCarsLeftInMode = 0;
+
+        for (liCurrentCarInMode = 0; liCurrentCarInMode < muCarsInCurrentMode; ++liCurrentCarInMode)
+        {
+            const EActiveRaceCarIndex leActiveRaceCarIndex = maRaceCarPositioningData[liCurrentCarInMode].meActiveRaceCarIndex;   // DWARF :730
+
+            if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            {
+                lpCarData = GetCarData(leActiveRaceCarIndex);
+                if (lpCarData != NULL && !maEliminatedActiveRaceCarIndexs.Contains(leActiveRaceCarIndex))
+                {
+                    ++liActualCarsLeftInMode;
+
+                    CGS_ASSERT_AT(leActiveRaceCarIndex >= 0, "leActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 732);
+                    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                  "leActiveRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 733);
+
+                    // The two positions are unsigned in the record (DWARF uint32_t muRacePosition; cmplwi at 0x8232ABB8).
+                    if (lpCarData->GetScoreData()->muRacePosition != 1 && liCurrentCarInMode == 0)
                     {
-                        const Vector3 lv3CheckpointPos =
-                            lpModeManager->GetCheckpointPosition(static_cast<u32>(lPos.miCurrentCheckpoint));
-                        const Vector3 lv3CarPos =
-                            lpActive->GetRaceCarState(leIdx)->mTransform.wAxis; // RaceCarState+0x1F0+0x30
-                        lfGuessDistToCheckpoint = Length(lv3CheckpointPos - lv3CarPos) * KF_DIST_TO_FINISH_FUDGE_FACTOR;
+                        meLeadRaceCarIndex = leActiveRaceCarIndex;
+                        mbNewLeader        = true;
                     }
-                    lPos.mfDistanceToFinish = lfGuessDistToCheckpoint + lfCheckpointBaseline; // +0x08
+                    if (lpCarData->GetScoreData()->muRacePosition != muCarsInCurrentMode &&
+                        muCarsInCurrentMode - 1 == liCurrentCarInMode)
+                    {
+                        meLastRaceCarIndex = leActiveRaceCarIndex;
+                        mbNewLastPlace     = true;
+                    }
+
+                    if (!lpCarData->GetScoreData()->GetHasFinished())
+                    {
+                        lpCarData->GetScoreData()->SetRacePosition(liActualCarsLeftInMode);
+                        lpCarData->GetScoreData()->SetDistanceToFinishLive(maRaceCarPositioningData[liCurrentCarInMode].mfDistanceToFinish);
+                        lpCarData->GetScoreData()->SetDistanceToNextCheckpointLive(maRaceCarPositioningData[liCurrentCarInMode].mfDistanceToNextCheckpoint);
+                    }
+                    else
+                    {
+                        lpCarData->GetScoreData()->SetDistanceToFinishLive(0.0f);
+                        lpCarData->GetScoreData()->SetDistanceToNextCheckpointLive(0.0f);
+                    }
+
+                    lpCarData->GetScoreData()->SetRacePositionImproved(false);
+                    if (lpCarData->GetScoreData()->muRacePosition < lpCarData->GetScoreData()->muHighestPosition)
+                    {
+                        // 9 is the "no position yet" seed (0x8232AC40).
+                        if (lpCarData->GetScoreData()->muHighestPosition != 9)
+                        {
+                            lpCarData->GetScoreData()->SetRacePositionImproved(true);
+                        }
+                        lpCarData->GetScoreData()->SetHighestRacePosition(lpCarData->GetScoreData()->GetRacePosition());
+                    }
                 }
             }
-            else
-            {
-                lPos.mfDistanceToFinish = lfCheckpointBaseline + lfAIDist;    // +0x08
-            }
-
-            // X360 :689 / :690 -- both distances must be non-negative (the asserts format the value
-            // into "Distance: " via the message buffer; reproduced as a value-bearing CGS_ASSERT).
-            CGS_ASSERT_AT(lPos.mfDistanceToNextCheckpoint >= 0.0f,
-                       "RwMathFPU::IsValid( lfDistanceToNextCheckpoint )", CGS_ARTIST_FILE, 649);
-            CGS_ASSERT_AT(lPos.mfDistanceToFinish >= 0.0f,
-                       "RwMathFPU::IsValid( lfCheckpointDistanceToFinish )", CGS_ARTIST_FILE, 650);
         }
 
-        CGS_ASSERT_AT(lpActive->maCarsInTheRace.GetLength() == muCarsInCurrentMode,
-                   "lpActiveRaceCarInterface->maCarsInTheRace.GetLength() == muCarsInCurrentMode", CGS_ARTIST_FILE, 693); // :693
-
-        // --- SORT: best (closest-to-finish) car first ---
-        // X360 qsort(&maRaceCarPositioningData, 8, sizeof(RaceCarPositioningData),
-        //            &ScoringSystem::CompareRaceCarDistances); the comparator is static and takes
-        // exactly the two record pointers passed in r3/r4 by qsort.
-        qsort(maRaceCarPositioningData, 8, sizeof(RaceCarPositioningData),
-              &ScoringSystem::CompareRaceCarDistances);
-
-        // --- PASS 2: assign 1-based positions over the sorted scratch ---
-        mbNewLeader    = false;                       // X360 stb 0,0x4EF8
-        mbNewLastPlace = false;                       // X360 stb 0,0x4EF9
-        muActualNumberOfCarsInCurrentMode = 0;        // X360 stw 0,0x4EEC
-        s32 liPosition = 0;
-        for (u32 liSlot = 0; liSlot < muCarsInCurrentMode; ++liSlot)
-        {
-            const EActiveRaceCarIndex leIdx = maRaceCarPositioningData[liSlot].meActiveRaceCarIndex;
-            if (leIdx == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                continue;
-
-            CarData* lpCarData = GetCarData(leIdx);
-            if (lpCarData == NULL)
-                continue;
-
-            // Skip cars already eliminated (X360 EActiveRaceCarIndex_7_::FindFirstInstanceOf != -1).
-            if (maEliminatedActiveRaceCarIndexs.FindFirstInstanceOf(leIdx) != maEliminatedActiveRaceCarIndexs.KU_INVALID)
-                continue;
-
-            ++liPosition;   // 1-based race position
-            CGS_ASSERT_AT(leIdx >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 732);           // :732
-            CGS_ASSERT_AT(leIdx <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leActiveRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 733);                // :733
-
-            GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
-
-            // Newly first: this car is at the front of the sorted scratch but did not previously hold
-            // race position 1. (X360 reads the OLD +0x08 value here, BEFORE the writeback below.)
-            if (lpScore->GetRacePosition() != 1 && liSlot == 0)
-            {
-                meLeadRaceCarIndex = leIdx;            // X360 stw 0x4EF0
-                mbNewLeader        = true;            // X360 stb 1,0x4EF8
-            }
-            // Newly last: this car is at the back of the field (slot == count-1) but did not previously
-            // hold the last position.
-            if (lpScore->GetRacePosition() != static_cast<s32>(muCarsInCurrentMode) &&
-                muCarsInCurrentMode - 1 == liSlot)
-            {
-                meLastRaceCarIndex = leIdx;           // X360 stw 0x4EF4
-                mbNewLastPlace     = true;            // X360 stb 1,0x4EF9
-            }
-
-            if (lpScore->GetHasFinished())            // CarScoreData+0x45
-            {
-                // Finished cars freeze their live distances at 0 and keep their already-assigned
-                // race position (the X360 does NOT write +0x08 in this branch).
-                lpScore->SetDistanceToFinishLive(0.0f);            // +0x18
-                lpScore->SetDistanceToNextCheckpointLive(0.0f);    // +0x20
-            }
-            else
-            {
-                lpScore->SetRacePosition(liPosition);              // +0x08
-                lpScore->SetDistanceToFinishLive(
-                    maRaceCarPositioningData[liSlot].mfDistanceToFinish);          // +0x18
-                lpScore->SetDistanceToNextCheckpointLive(
-                    maRaceCarPositioningData[liSlot].mfDistanceToNextCheckpoint);  // +0x20
-            }
-
-            const s32 liNewPos  = lpScore->GetRacePosition();      // +0x08
-            const s32 liBestPos = lpScore->GetHighestRacePosition(); // +0x0C
-            lpScore->SetRacePositionImproved(false);               // +0x44 (cleared each car)
-            if (liNewPos < liBestPos)                              // improved (lower is better)
-            {
-                // Mark "improved this frame" unless the best was still the ClearData seed 9.
-                if (liBestPos != 9)
-                    lpScore->SetRacePositionImproved(true);        // +0x44
-                lpScore->SetHighestRacePosition(liNewPos);         // +0x0C
-            }
-        }
-
-        muActualNumberOfCarsInCurrentMode = static_cast<u32>(liPosition);   // this+0x4EEC
+        muActualNumberOfCarsInCurrentMode = liActualCarsLeftInMode;
         CgsDev::PerfMonCpu::StopMonitor(miUpdateRacePositionsPM);
     }
 }
@@ -579,10 +554,8 @@ namespace BrnGameState
                     GetPlayerTeam(leAggressorRaceCarIndex) == GetPlayerTeam(leVictimRaceCarIndex))
                 {
                     // X360 bumps BOTH traitorous slots on the aggressor record (+0x120/+0x124).
-                    lpAggressorCarData->GetScoreData()->SetTraitorousTakedownsFor(
-                        lpAggressorCarData->GetScoreData()->GetTraitorousTakedownsFor() + 1);
-                    lpAggressorCarData->GetScoreData()->SetTraitorousTakedownsAgainst(
-                        lpAggressorCarData->GetScoreData()->GetTraitorousTakedownsAgainst() + 1);
+                    lpAggressorCarData->GetScoreData()->miTraitorousTakedownsFor++;
+                    lpAggressorCarData->GetScoreData()->miTraitorousTakedownsAgainst++;
                 }
 
                 // The online-stunt takedown arm (0x8232AE40..0x8232AE7C). The victim's team is

@@ -393,7 +393,9 @@ namespace BrnGameState
 
         void OnRoadRagePlayerCrashed(GameStateModuleIO::OutputBuffer* lpOutput,
                                      GameStateModuleIO::ERoadRageCrashType leCrashType); // :391 / 0x823444B0
-        void ResetRoadRageCrashesForPlayer();                                       // :394
+        // :394, header-inline: both callers store the crash count alone (0x8231F0B0 in ModeManagerDebugComponent::RenderHUD,
+        // 0x8239BBD8 in DriveThruManager::ProcessDriveThru); mbPlayerTotalled is not touched.
+        void ResetRoadRageCrashesForPlayer() { miCurrentPlayerCrashedNumber = 0; }
         s32  GetRoadRagePlayerCrashes() { return miCurrentPlayerCrashedNumber; }    // DWARF :397, ARTIST 0x8235ABD8
         s32  GetPlayerCrashesRemaining();                                           // :400
 
@@ -769,7 +771,11 @@ namespace BrnGameState
         }
         CgsSystem::Time GetTimeSpentInFirstPlace(EActiveRaceCarIndex leRaceCarIndex) const;   // :994 / 0x82326F28
         CgsSystem::Time GetTimeSpentInLastPlace(EActiveRaceCarIndex leRaceCarIndex) const;    // :999 / 0x82326FC0
-        bool HaveCarsBeenSortedIntoRacePositions() const;                                     // :1003
+        // :1003, header-inline (PS3 line table BrnScoringSystem.h:2713): UpdateGeneralStats folds it in (0x8232B9D4..0x8232B9F8).
+        bool HaveCarsBeenSortedIntoRacePositions() const
+        {
+            return meLeadRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && meLastRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0;
+        }
         CgsSystem::Time GetTimeSpentBoosting(EActiveRaceCarIndex leRaceCarIndex) const;       // :1008 / 0x82327058
         // Header-inline (inlined into AwardNetworkRatings): CarScoreData +0xF8, 0.0f when the car
         // has no record. The assert is BrnScoringSystem.h:2684 (`li r5,0xA7C` @0x8232E558).

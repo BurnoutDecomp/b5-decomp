@@ -245,10 +245,8 @@ namespace BrnGameState
         {
             // DWARF's block locals lfScorePenalty (:850) and lfScoreScale (:852), with fpu::Max<float> in its call list.
             // f0 = 1.0 - penalty (fnmsubs f13,f0,f12); fsel floors it at the falloff floor (Max(raw, min)).
-            f32 lfScorePenalty = mStuntTypeInfo[liType].mfTimeActive *
-                                 ((liType == 8) ? KF_STUNT_TYPE_BOOST_REPETITION_SCORE_FALLOFF
-                                                : KF_STUNT_TYPE_REPETITION_SCORE_FALLOFF);
-            f32 lfScoreScale = rw::math::fpu::Max(1.0f - lfScorePenalty, KF_STUNT_TYPE_MINIMUM_LEVEL);
+            f32 lfScorePenalty = mStuntTypeInfo[liType].mfTimeActive * GetRepetitionScoreFalloff(leStuntType);
+            f32 lfScoreScale = rw::math::fpu::Max(1.0f - lfScorePenalty, GetMinimumScoreAward(leStuntType));
             CGS_ASSERT_AT(lfScoreScale >= 0.0f && lfScoreScale <= 1.0f,
                        "lfScoreScale >= 0.0f && lfScoreScale <= 1.0f", CGS_ARTIST_FILE, 1058);
             lfScoreAward = lfScoreScale * lfScoreAward;
@@ -274,6 +272,23 @@ namespace BrnGameState
             mfPendingNonGuaranteedScore = rw::math::fpu::Max(mfPendingNonGuaranteedScore + lfScoreAward, 0.0f);
         }
 
+    }
+
+    // DWARF BrnStuntModeScoring.cpp:886 and :907. ARTIST has no copy of either: UpdateScore folds both in (0x823213CC..0x823213E0
+    // picks the boost rate for type 8, 0x823213FC loads the one minimum).
+    f32 StuntModeScoring::GetRepetitionScoreFalloff(EStuntType leStuntType) const
+    {
+        if (leStuntType == E_STUNT_TYPE_BOOST)
+        {
+            return KF_STUNT_TYPE_BOOST_REPETITION_SCORE_FALLOFF;
+        }
+        return KF_STUNT_TYPE_REPETITION_SCORE_FALLOFF;
+    }
+
+    f32 StuntModeScoring::GetMinimumScoreAward(EStuntType leStuntType) const
+    {
+        (void)leStuntType;
+        return KF_STUNT_TYPE_MINIMUM_LEVEL;
     }
 
     // ------------------------------------------------------------------------

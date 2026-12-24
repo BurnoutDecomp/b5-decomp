@@ -790,7 +790,7 @@ namespace BrnGameState
             CarScoreData& operator=(const CarScoreData& lOther);  // 0x821F4740 (ledger "op")
             void CopyFromNativeRecord(const u8* lpRecord);
             void GetChainableStuntMultipliers(s32 liMaxMultiplier, s32 liSuppliedValue,
-                                              CgsContainers::Array<ChainableMultiplierInfo, 8>* lpaMultiplierInfo) const; // 0x8231C170
+                                              CgsContainers::Array<ChainableMultiplierInfo, 8>* lpaMultiplierInfo) const; // 0x8231C170, inline below the class
 
             // ===== Online-mode scoring accessors (grown for the online-mode scorers) =====
             //
@@ -834,17 +834,17 @@ namespace BrnGameState
             // The ScoringSystem query/update methods read and write these named per-car fields.
             // Inline so the ScoringSystem TU needs no out-of-line body. Offsets are the X360-proven
             // field offsets documented on each member in the private section below.
-            s32             GetRacePosition() const                { return miRacePosition; }            // +0x08
-            void            SetRacePosition(s32 liPosition)        { miRacePosition = liPosition; }       // +0x08
+            s32             GetRacePosition() const                { return muRacePosition; }            // +0x08
+            void            SetRacePosition(s32 liPosition)        { muRacePosition = liPosition; }       // +0x08
 
-            s32             GetHighestRacePosition() const         { return miHighestRacePosition; }      // +0x0C
-            void            SetHighestRacePosition(s32 liPosition) { miHighestRacePosition = liPosition; } // +0x0C
+            s32             GetHighestRacePosition() const         { return muHighestPosition; }      // +0x0C
+            void            SetHighestRacePosition(s32 liPosition) { muHighestPosition = liPosition; } // +0x0C
 
-            s32             GetCompletedLaps() const               { return miCompletedLaps; }            // +0x10
-            void            SetCompletedLaps(s32 liLaps)           { miCompletedLaps = liLaps; }          // +0x10
+            s32             GetCompletedLaps() const               { return muCompletedLaps; }            // +0x10
+            void            SetCompletedLaps(s32 liLaps)           { muCompletedLaps = liLaps; }          // +0x10
 
-            s32             GetFinishPosition() const              { return miFinishPosition; }           // +0x14
-            void            SetFinishPosition(s32 liPosition)      { miFinishPosition = liPosition; }     // +0x14
+            s32             GetFinishPosition() const              { return muFinishPosition; }           // +0x14
+            void            SetFinishPosition(s32 liPosition)      { muFinishPosition = liPosition; }     // +0x14
 
             f32             GetDistanceToFinishLive() const        { return mfDistanceToFinishLive; }     // +0x18
             void            SetDistanceToFinishLive(f32 lfDistance) { mfDistanceToFinishLive = lfDistance; } // +0x18
@@ -852,11 +852,11 @@ namespace BrnGameState
             // Per-lap times, KU_MAX_LAPS == 4 (8-byte Time stride at +0x24).
             // ARTIST's callers (e.g. ScoringSystem::GetRaceCarFastestLapTime 0x8231F880) read and store the lap slot
             // with no range assert (no "luLap < 4" string exists anywhere in the image), so neither accessor asserts.
-            CgsSystem::Time GetLapTime(u32 luLap) const
+            const CgsSystem::Time& GetLapTime(u32 luLap) const
             {
                 return maaLapTimes[luLap];
             }
-            void SetLapTime(u32 luLap, CgsSystem::Time lTime)
+            void SetLapTime(u32 luLap, const CgsSystem::Time& lTime)
             {
                 maaLapTimes[luLap] = lTime;
             }
@@ -991,12 +991,13 @@ namespace BrnGameState
             void            SetBarrelRollCount(s32 liCount)        { miBarrelRollCount = liCount; }       // +0xFC
             void            AddBarrelRolls(s32 liCount)            { miBarrelRollCount += liCount; }      // +0xFC
 
-        private:
+            // The members are public: DWARF prints the struct (BrnGameStateSharedIO.h:464) with no access specifier ahead of
+            // :467..:519, and ScoringSystem works on them in place (StopModeTimer passes &mfDistanceToFinish, 0x8231F81C).
             CgsSystem::Time mTotalTime;            // +0x00 (8)  Time(0) in ClearData; the finish time
-            s32  miRacePosition;                   // +0x08      live race position (ClearData=8 == last-of-8). GetCarRacePosition return *(CarData+8); also read by RaceCarHasReachedCheckPointWithinEvent (lwz 8(r28) compared to total-1). The checkpoint COUNTER it increments lives on CarData @+0x154 (lbz/stb 0x154), not here -- so +0x08 is unambiguously the race position. (was miField08)
-            s32  miHighestRacePosition;            // +0x0C      best (lowest) race position seen; ClearData=9. ClearHighestPositions copies +0x08 -> +0x0C (result[3]=result[2]). (was miField0C)
-            s32  miCompletedLaps;                  // +0x10      completed-lap count; ClearData=0. GetRaceCarNumCompletedLaps return *(r3+0x10); RegisterFinishForCar increments it. (was miField10)
-            s32  miFinishPosition;                 // +0x14      race finish position; ClearData=9. GetCarRaceFinishPosition return *(r3+0x14); RegisterFinishForCar writes it. (was miField14)
+            u32  muRacePosition;                   // +0x08      live race position (ClearData=8 == last-of-8). GetCarRacePosition return *(CarData+8); also read by RaceCarHasReachedCheckPointWithinEvent (lwz 8(r28) compared to total-1). The checkpoint COUNTER it increments lives on CarData @+0x154 (lbz/stb 0x154), not here -- so +0x08 is unambiguously the race position. (was miField08)
+            u32  muHighestPosition;                // +0x0C      best (lowest) race position seen; ClearData=9. ClearHighestPositions copies +0x08 -> +0x0C (result[3]=result[2]). (was miField0C)
+            u32  muCompletedLaps;                  // +0x10      completed-lap count; ClearData=0. GetRaceCarNumCompletedLaps return *(r3+0x10); RegisterFinishForCar increments it. (was miField10)
+            u32  muFinishPosition;                 // +0x14      race finish position; ClearData=9. GetCarRaceFinishPosition return *(r3+0x14); RegisterFinishForCar writes it. (was miField14)
             f32  mfDistanceToFinishLive;           // +0x18      live distance-to-finish (f32). GetRaceCarDistanceToFinish: lfs f1,0x18(r3). DISTINCT from mfDistanceToFinish@+0x48 -- SetPlayerEliminated copies +0x18 -> +0x48 (lfs 0x18 / stfs 0x48), i.e. captures the live distance into the +0x48 slot at elimination, proving two separate fields. (carved from old maStorage18)
             f32  mfDistanceToPlayer;               // +0x1C      distance-to-player (f32). UpdateDistanceToPlayer (X360 0x8232B408) stfs 0x1C(GetCarData). First of the two f32 words ClearData zeroes at +0x1C/+0x20. (carved from old maStorage1C[8])
             f32  mfDistanceToNextCheckpointLive;   // +0x20      live distance-to-next-checkpoint (f32; name provisional, offset X360-proven from UpdateRacePositions 0x8232A668; ClearData stfs 0x20). (carved from old maStorage20)
@@ -1088,15 +1089,11 @@ namespace BrnGameState
             // maStorageBD@0xBD, miCumulativeCheckpoints@0xC4, miChainable*@0xC8, mbChainActive@0xD8.
             // Carved-from-blob: miOnlineStuntScore(4)@0xD4 replaces the old maStorageD4[4]@0xD4;
             // miBarrelRollCount(4)@0xFC carved from the old maStorageFC[12] head (8-byte mauScoreFields100 span).
-            // Renamed placeholders: miField08/0C/10/14 -> miRacePosition/
-            // miHighestRacePosition/miCompletedLaps/miFinishPosition; miInvalidIndex60 -> meEliminatorRaceCarIndex.
+            // Renamed placeholders: miField08/0C/10/14 -> muRacePosition/
+            // muHighestPosition/muCompletedLaps/muFinishPosition; miInvalidIndex60 -> meEliminatorRaceCarIndex.
 
-            // Compile-time offset guards on the X360-proven scoring-gather slots. These members are
-            // PRIVATE, so offsetof on them must run from a context that (a) has private access and
-            // (b) sees CarScoreData as a complete type. A member-function body is exactly that: the
-            // class is regarded as complete inside it and private members are accessible. (The same
-            // asserts at file/namespace scope fail MSVC /permissive- with C2248 -- the access error
-            // that used to block every TU including this header.) Never called; the static_asserts
+            // Compile-time offset guards on the X360-proven scoring-gather slots. offsetof needs CarScoreData as a
+            // complete type, which it is inside a member-function body. Never called; the static_asserts
             // fire at compile time. Do NOT change the offsets -- they pin the on-disk record layout.
             static void _AssertLayout()
             {
@@ -1129,10 +1126,23 @@ namespace BrnGameState
                 CGS_STATIC_ASSERT((offsetof(CarScoreData, miTraitorousTakedownsAgainst)== 0x124), "CarScoreData::miTraitorousTakedownsAgainst offset");
             }
         };
-        // Per-member offset guards live in CarScoreData::_AssertLayout above (offsetof on the private
-        // members needs the complete-class context a member-function body provides). This file-scope
-        // assert needs no member access, so it stays here to pin the total record size.
+        // Per-member offset guards live in CarScoreData::_AssertLayout above; this one pins the total record size.
         CGS_STATIC_ASSERT((sizeof(CarScoreData) == 296), "CarScoreData layout drift (0x128)");
+
+        // Header-inline: the assert is this header's line 1547. ARTIST keeps a copy at 0x8231C170, among the scoring unit's
+        // functions, and folds the body into ScoringSystem::UpdateOnlineStuntModeScorePreWorld (0x8234CED4..0x8234CF34).
+        inline void CarScoreData::GetChainableStuntMultipliers(s32 liMaxMultiplier, s32 liSuppliedValue,
+                                                               CgsContainers::Array<ChainableMultiplierInfo, 8>* lpaMultiplierInfo) const
+        {
+            if (mbChainActive && miCurrentChainableMultiplier < liMaxMultiplier)
+            {
+                ChainableMultiplierInfo* lpInfo = lpaMultiplierInfo->Grow();
+                CGS_ASSERT_AT(lpInfo != 0, "lpChainableMultiplierInfo", "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h", 1547);
+                lpInfo->mMultiplierInfo = mStuntMultiplierInfo;
+                lpInfo->miRaceCarIndex  = liSuppliedValue;
+                lpInfo->miMultiplier    = miCurrentChainableMultiplier;
+            }
+        }
 
         // True for exactly E_MODE_ONLINE_FREE_BURN_LOBBY (15) and E_MODE_ONLINE_SHOWTIME (16).
         // Header-inline: PS3 DecFIGS has no out-of-line copy, and ARTIST inlines it in

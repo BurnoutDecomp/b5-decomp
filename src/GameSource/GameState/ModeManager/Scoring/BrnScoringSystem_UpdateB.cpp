@@ -30,14 +30,10 @@
 //                                             Time-in-first/last/boosting accessors (+0xE0/+0xE8/+0xF0);
 //                                             the per-frame drift run accumulator is CarData::
 //                                             mfCurrentDriftDistance (+0x138, Get/Set/IncrementDriftDistance).
-//                                             RaceCarState fields read BY NAME (mfMaxSpeedMPH +0x3CC,
-//                                             mfTimeInAir +0x400, mfInProgressBarrelRollAngle +0x418).
-//                                             FLAG: the +0xF8/+0x138 pair's gameplay identity is inferred
-//                                             from the max-of-a-conditional-accumulator pattern -- the
-//                                             committed names (mfLongestDrift / mfCurrentDriftDistance)
-//                                             are provisional (the run is gated on mfTimeInAir, which
-//                                             reads more like an air/jump-distance run than a drift);
-//                                             reproduced verbatim against the committed names, not retyped.]
+//                                             RaceCarState fields read BY NAME (mfSpeedMPH +0x3CC,
+//                                             mfTimeDrifting +0x400, mfTimeBoosting +0x418).
+//                                             mfLongestDrift is DWARF's name; the run is gated on
+//                                             mfTimeDrifting.]
 //   SetNetworkStuntMultiplier  (0x8231FC50)
 //   PlayerPerformedBarrelRolls (0x823634D0)
 //   UpdateOnlineStuntModeScorePreWorld (0x8234CE48)
@@ -54,7 +50,7 @@
 // BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface): the player-detector
 // bodies below dereference it BY NAME (maCarsInTheRace / GetPlayerActiveRaceCarIndex /
 // IsPlayerCarActive / IsRaceCarActive / GetRaceCarState). This pulls the complete RaceCarState
-// (BrnVehicleEvents.h) too, so the per-car physics fields (mfMaxSpeedMPH/mfGas/...) are named.
+// (BrnVehicleEvents.h) too, so the per-car physics fields (mfSpeedMPH/mfGas/...) are named.
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 
 // Completes BrnGameState::PlayerResultsInterface (a typedef alias of
@@ -187,22 +183,34 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
     // CarScoreData distance-to-player slot (X360 stfs 0x1C(GetCarData)). The SIMD body is the inlined
     // rw::math::vpu vector subtract + reciprocal-sqrt magnitude; reconstructed as operator-/Length.
     // The X360 "result pointer" return is the void method's result-register artifact and is dropped.
-    void ScoringSystem::UpdateDistanceToPlayer(const ActiveRaceCarOutputInterface* lpOutput)
+    void ScoringSystem::UpdateDistanceToPlayer(const ActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
     {
-        const Vector3 lv3PlayerPosition = lpOutput->GetPlayerPosition();
+        // DWARF BrnScoringSystem.cpp:1804..:1808.
+        u32      luCarIndex;
+        Vector3  lPlayerPos;
+        Vector3  lRaceCarPos;
+        Vector3  lDifference;
+        CarData* lpCarData;
 
-        const u32 luNumCarsInRace = lpOutput->maCarsInTheRace.GetLength();
-        for (u32 i = 0; i < luNumCarsInRace; ++i)
+        lPlayerPos = lpActiveRaceCarInterface->GetPlayerPosition();
+
+        // The length is read again for every row (0x8232B488).
+        for (luCarIndex = 0; luCarIndex < lpActiveRaceCarInterface->maCarsInTheRace.GetLength(); ++luCarIndex)
         {
-            const BrnWorld::RaceCarEntityModuleIO::CarsInTheRaceData& lCarInRace =
-                lpOutput->maCarsInTheRace[i];
+            const ::EActiveRaceCarIndex leActiveRaceCarIndex =
+                lpActiveRaceCarInterface->maCarsInTheRace[luCarIndex].meActiveRaceCarIndex;
 
-            CarData* lpCar = GetCarData(lCarInRace.meActiveRaceCarIndex);
-            if (lpCar)
+            CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                 "Index is " << leActiveRaceCarIndex << " Num cars in race = "
+                                     << lpActiveRaceCarInterface->maCarsInTheRace.GetLength() << "\n",
+                                 CGS_ARTIST_FILE, 1903);
+
+            lpCarData = GetCarData(leActiveRaceCarIndex);
+            if (lpCarData != NULL)
             {
-                const Vector3 lv3Delta = lv3PlayerPosition - lCarInRace.mPosition;
-                const f32 lfDistanceToPlayer = Length(lv3Delta);
-                lpCar->GetScoreData()->SetDistanceToPlayer(lfDistanceToPlayer);
+                lRaceCarPos = lpActiveRaceCarInterface->maCarsInTheRace[luCarIndex].mPosition;
+                lDifference = lPlayerPos - lRaceCarPos;
+                lpCarData->GetScoreData()->SetDistanceToPlayer(rw::math::vpu::Magnitude(lDifference));
             }
         }
     }
@@ -439,7 +447,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
     //
     // Two phases:
     //
-    //   (1) lead / last time-in-place (only when lbOnline). With both the lead (meLeadRaceCarIndex)
+    //   (1) lead / last time-in-place (only when lbHasCountdownFinished). With both the lead (meLeadRaceCarIndex)
     //       and last (meLastRaceCarIndex) cars resolved to a CarData:
     //         * while NOBODY has finished the race (muNumCarsFinishedRace == 0) the lead car accrues
     //           the frame delta into its CarScoreData mTimeInFirstPlace (+0xE0);
@@ -452,111 +460,75 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
     //   (2) per active-race-car loop. For each maCarsInTheRace[i] whose race car IS active
     //       (IsRaceCarActive) and that maps to a live CarData, and only while that car has NOT yet
     //       finished (CarScoreData mbHasFinished, +0x45):
-    //         * mfDistanceAccumulator (+0xDC) += |RaceCarState.mfMaxSpeedMPH| * dt;
-    //         * if mid barrel-roll (RaceCarState.mfInProgressBarrelRollAngle > 0) the car accrues the
-    //           frame delta into mTimeBoosting (+0xF0);
-    //         * drift/air run bookkeeping on the mfTimeInAir gate (RaceCarState +0x400):
-    //             - while airborne (mfTimeInAir != 0) the per-car run accumulator CarData::
-    //               mfCurrentDriftDistance (+0x138) += |mfMaxSpeedMPH| * dt;
-    //             - when the run lapses (mfTimeInAir == 0) the run length is compared against the
-    //               recorded maximum CarScoreData mfLongestDrift (+0xF8); if greater it is recorded and
-    //               the run accumulator is reset to 0.
-    //
-    // FLAG: the +0xF8/+0x138 pair is gated on mfTimeInAir, so the committed names mfLongestDrift /
-    // mfCurrentDriftDistance read more like an air/jump-distance run than a true drift -- the gameplay
-    // identity is provisional. The body is reproduced VERBATIM against the committed names/accessors
-    // (no retype, no home grow). The X360 "result pointer" return is the void method's result-register
-    // artifact and is dropped.
-    void ScoringSystem::UpdateGeneralStats(const ActiveRaceCarOutputInterface* lpOutput,
-                                           f32 lfDeltaTime, bool lbOnline)
+    //         * mfDistanceAccumulator (+0xDC) += |RaceCarState.mfSpeedMPH| * dt;
+    //         * while boosting (RaceCarState.mfTimeBoosting +0x418 > 0) the car accrues the frame delta
+    //           into mTimeBoosting (+0xF0);
+    //         * drift bookkeeping on mfTimeDrifting (RaceCarState +0x400):
+    //             - while drifting (mfTimeDrifting != 0) the per-car run accumulator CarData::
+    //               mfCurrentDriftDistance (+0x138) += |mfSpeedMPH| * dt;
+    //             - otherwise the run length is compared against the recorded maximum CarScoreData
+    //               mfLongestDrift (+0xF8); if greater it is recorded and the run accumulator is reset
+    //               to 0. A run that is not a new maximum is not reset (0x8232BC40..0x8232BC54).
+    void ScoringSystem::UpdateGeneralStats(const ActiveRaceCarOutputInterface* lpActiveRaceCarInterface,
+                                           f32 lfSimTimeStep, bool lbHasCountdownFinished)
     {
-        const u32 luNumberOfActiveRaceCars = lpOutput->maCarsInTheRace.GetLength();
-        CGS_ASSERT_AT(luNumberOfActiveRaceCars >= 1, "liNumberOfActiveRaceCars >= 1", CGS_ARTIST_FILE, 2104);
-        // PS3 DecFIGS (BrnScoringSystem.cpp:2022) bakes the verbatim stream-assert prefix
-        // "Amount of active race cars is: " (the count is streamed after it); the prior
-        // "...is too many" message was a placeholder guess. Prefix matched to the real source.
-        CGS_ASSERT(luNumberOfActiveRaceCars <= 8, "Amount of active race cars is: ");
+        // DWARF BrnScoringSystem.cpp:2016 / :2017 (signed: `cmpwi 1` / `cmpwi 8` at 0x8232B918 / 0x8232B940).
+        s32       liRaceCarIndex;
+        const s32 liNumberOfActiveRaceCars = static_cast<s32>(lpActiveRaceCarInterface->maCarsInTheRace.GetLength());
 
-        // ---- (1) lead / last time-in-place (online only) ----
-        if (lbOnline)
+        CGS_ASSERT_AT(liNumberOfActiveRaceCars >= 1, "liNumberOfActiveRaceCars >= 1", CGS_ARTIST_FILE, 2104);
+        CGS_ASSERT_STREAM_AT(liNumberOfActiveRaceCars <= 8,
+                             "Amount of active race cars is: " << liNumberOfActiveRaceCars, CGS_ARTIST_FILE, 2105);
+
+        if (lbHasCountdownFinished && HaveCarsBeenSortedIntoRacePositions())
         {
-            const ::EActiveRaceCarIndex leLeadIndex = meLeadRaceCarIndex;
-            const ::EActiveRaceCarIndex leLastIndex = meLastRaceCarIndex;
+            CGS_ASSERT_AT(meLeadRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "meLeadRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2118);
+            CGS_ASSERT_AT(meLastRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "meLastRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2119);
+            CGS_ASSERT_AT(meLeadRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "meLeadRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2121);
+            CGS_ASSERT_AT(meLastRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "meLastRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2122);
 
-            // The X360 only enters this block when BOTH indices are set (>= 0); the lead/last asserts
-            // pin them in [E_ACTIVE_RACE_CAR_INDEX_0, E_ACTIVE_RACE_CAR_INDEX_COUNT).
-            if (leLeadIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leLastIndex >= E_ACTIVE_RACE_CAR_INDEX_0)
+            CarData* lpLeadCarData = GetCarData(meLeadRaceCarIndex);
+            CarData* lpLastCarData = GetCarData(meLastRaceCarIndex);
+
+            if (lpLeadCarData != NULL && muNumCarsFinishedRace == 0)
             {
-                CGS_ASSERT_AT(leLeadIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "meLeadRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2118);
-                CGS_ASSERT_AT(leLastIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "meLastRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2119);
-                CGS_ASSERT_AT(leLeadIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "meLeadRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2121);
-                CGS_ASSERT_AT(leLastIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "meLastRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2122);
+                lpLeadCarData->GetScoreData()->mTimeInFirstPlace += lfSimTimeStep;
+            }
 
-                CarData* lpLeadCar = GetCarData(leLeadIndex);
-                CarData* lpLastCar = GetCarData(leLastIndex);
-
-                if (lpLeadCar && muNumCarsFinishedRace == 0)
-                {
-                    GameStateModuleIO::CarScoreData* lpScore = lpLeadCar->GetScoreData();
-                    CgsSystem::Time lTime = lpScore->GetTimeInFirstPlace();
-                    lTime += CgsSystem::Time(lfDeltaTime);
-                    lpScore->SetTimeInFirstPlace(lTime);
-                }
-
-                if (lpLastCar && muNumCarsFinishedRace < muCarsInCurrentMode)
-                {
-                    GameStateModuleIO::CarScoreData* lpScore = lpLastCar->GetScoreData();
-                    CgsSystem::Time lTime = lpScore->GetTimeInLastPlace();
-                    lTime += CgsSystem::Time(lfDeltaTime);
-                    lpScore->SetTimeInLastPlace(lTime);
-                }
+            if (lpLastCarData != NULL && muNumCarsFinishedRace < muCarsInCurrentMode)
+            {
+                lpLastCarData->GetScoreData()->mTimeInLastPlace += lfSimTimeStep;
             }
         }
 
-        // ---- (2) per active-race-car stat loop ----
-        for (u32 i = 0; i < luNumberOfActiveRaceCars; ++i)
+        for (liRaceCarIndex = 0; liRaceCarIndex < liNumberOfActiveRaceCars; ++liRaceCarIndex)
         {
-            const ::EActiveRaceCarIndex leActiveRaceCarIndex = lpOutput->maCarsInTheRace[i].meActiveRaceCarIndex;
-            CarData* lpCar = GetCarData(leActiveRaceCarIndex);
+            const ::EActiveRaceCarIndex leActiveCarIndex =
+                lpActiveRaceCarInterface->maCarsInTheRace[liRaceCarIndex].meActiveRaceCarIndex;
+            CarData* lpCarData = GetCarData(leActiveCarIndex);
 
-            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 854);
-            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 855);
-
-            if (lpOutput->IsRaceCarActive(leActiveRaceCarIndex) && lpCar)
+            if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveCarIndex) && lpCarData != NULL)
             {
-                const BrnPhysics::Vehicle::RaceCarState* lpState =
-                    lpOutput->GetRaceCarState(leActiveRaceCarIndex);
+                const BrnPhysics::Vehicle::RaceCarState* lpState = lpActiveRaceCarInterface->GetRaceCarState(leActiveCarIndex);
+                GameStateModuleIO::CarScoreData*         lpCarScoreData = lpCarData->GetScoreData();
 
-                GameStateModuleIO::CarScoreData* lpScore = lpCar->GetScoreData();
-                if (!lpScore->GetHasFinished())
+                if (!lpCarScoreData->GetHasFinished())
                 {
-                    // mfDistanceAccumulator (+0xDC) += |mfMaxSpeedMPH| * dt
-                    lpScore->SetDistanceAccumulator(
-                        std::fabs(lpState->mfMaxSpeedMPH) * lfDeltaTime + lpScore->GetDistanceAccumulator());
+                    lpCarScoreData->mfDistanceAccumulator += rw::math::fpu::Abs(lpState->mfSpeedMPH) * lfSimTimeStep;
 
-                    // mid barrel-roll -> accrue boost time (+0xF0)
-                    if (lpState->mfInProgressBarrelRollAngle > 0.0f)
+                    if (lpState->mfTimeBoosting > 0.0f)
                     {
-                        CgsSystem::Time lTime = lpScore->GetTimeBoosting();
-                        lTime += CgsSystem::Time(lfDeltaTime);
-                        lpScore->SetTimeBoosting(lTime);
+                        lpCarScoreData->mTimeBoosting += lfSimTimeStep;
                     }
 
-                    // drift/air run accumulator gated on mfTimeInAir (+0x400)
-                    if (lpState->mfTimeInAir == 0.0f)
+                    if (lpState->mfTimeDrifting != 0.0f)
                     {
-                        // run lapsed: commit the longest-run maximum, then reset the run accumulator
-                        const f32 lfRun = lpCar->GetDriftDistance();          // CarData +0x138
-                        if (lfRun > lpScore->GetLongestDrift())               // CarScoreData +0xF8
-                        {
-                            lpScore->SetLongestDrift(lfRun);
-                            lpCar->SetDriftDistance(0.0f);
-                        }
+                        lpCarData->IncrementDriftDistance(rw::math::fpu::Abs(lpState->mfSpeedMPH) * lfSimTimeStep);
                     }
-                    else
+                    else if (lpCarData->GetDriftDistance() > lpCarScoreData->GetLongestDrift())
                     {
-                        // airborne: extend the run by |mfMaxSpeedMPH| * dt
-                        lpCar->IncrementDriftDistance(std::fabs(lpState->mfMaxSpeedMPH) * lfDeltaTime);
+                        lpCarScoreData->SetLongestDrift(lpCarData->GetDriftDistance());
+                        lpCarData->SetDriftDistance(0.0f);
                     }
                 }
             }
@@ -676,18 +648,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
                     lpScore->SetChainActive(false);
                 }
 
-                // GATHER an active chain that has not reached its cutoff time.
-                if (lpScore->GetChainActive() &&
-                    lpScore->GetCurrentChainableMultiplier() < liCurrentTimeMs)
-                {
-                    GameStateModuleIO::ChainableMultiplierInfo* lpInfo =
-                        laChainableMultipliers.Grow();
-                    CGS_ASSERT_AT(lpInfo, "lpChainableMultiplierInfo", "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h", 1547);
-
-                    lpInfo->mMultiplierInfo = lpScore->GetStuntMultiplierInfo();
-                    lpInfo->miRaceCarIndex = leCar;
-                    lpInfo->miMultiplier = lpScore->GetCurrentChainableMultiplier();
-                }
+                lpScore->GetChainableStuntMultipliers(liCurrentTimeMs, leCar, &laChainableMultipliers);
             }
         }
 

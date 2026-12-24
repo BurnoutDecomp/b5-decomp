@@ -67,57 +67,51 @@ CgsSystem::EFrameRateManagerType OfflineGameMode::GetFrameRateType() const
 // GetLandmark accessor (whose own bounds assert lives in its TU) to a call, and the
 // magic-multiply ModeManager->ProgressionManager indirection to GetProgressionManager().
 u32 OfflineGameMode::SelectRandomDestinations(const BrnTrigger::TriggerData* lpTriggerData,
-                                              Vector3 lv3Origin,
-                                              Vector3 lv3Direction,
-                                              f32 lfMinDistance,
-                                              f32 lfMaxDistance,
-                                              LandmarkIndex* lpaLandmarkIndicesOut,
-                                              u16* lpaAISectionIndicesOut,
-                                              bool lbApplyDirectionFilter)
+                                              Vector3 lPlayerPos,
+                                              Vector3 lStartDir,
+                                              f32 lfMinDist,
+                                              f32 lfMaxDist,
+                                              LandmarkIndex* laLandmarkIndices,
+                                              u16* luLandmarkAISections,
+                                              bool lbDoDirectionCheck)
 {
-    u32 luFoundCount = 0;
+    // DWARF BrnOfflineGameMode.cpp:100 / :101.
+    s32 liLandmarkIndex;
+    u32 luNumLandmarksInRange = 0;
 
-    const s32 liLandmarkCount = lpTriggerData->GetLandmarkCount();
-    for (s32 liLandmarkIndex = 0; liLandmarkIndex < liLandmarkCount; ++liLandmarkIndex)
+    for (liLandmarkIndex = 0; liLandmarkIndex < lpTriggerData->GetLandmarkCount(); ++liLandmarkIndex)
     {
         const BrnTrigger::Landmark* lpLandmark = lpTriggerData->GetLandmark(liLandmarkIndex);
+        Vector3 lLandmarkPos      = lpLandmark->GetBoxRegion()->GetPosition();
+        Vector3 lVectorToLandmark = lLandmarkPos - lPlayerPos;
 
-        const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        const Vector3 lv3Delta = lv3LandmarkPosition - lv3Origin;
-
-        // Debug override: force the single landmark whose design index matches, provided it
-        // is not right on top of the origin. Selecting it terminates the whole scan.
-        if (mbDebugAlwaysRaceToSingleLocation
-            && lpLandmark->GetDesignIndex() == miDebugDesignIndexOfLandmarkToAlwaysRaceTo)
+        // Debug override: the one landmark with the chosen design index, unless it is within 100 m of the player.
+        if (mbDebugAlwaysRaceToSingleLocation && lpLandmark->GetDesignIndex() == miDebugDesignIndexOfLandmarkToAlwaysRaceTo)
         {
-            if (Dot(lv3Delta, lv3Delta) > 10000.0f)   // 0x82005D9C
+            f32 lfDistFromBoatyardSquared = rw::math::vpu::MagnitudeSquared(lVectorToLandmark);   // DWARF :121
+            if (lfDistFromBoatyardSquared > 10000.0f)   // 0x82005D9C
             {
-                *lpaLandmarkIndicesOut = LandmarkIndex(lpLandmark->GetRegionIndex());
-                *lpaAISectionIndicesOut = mpModeManager->GetProgressionManager()
-                                              ->FindLandmarkAISectionIndex(lpLandmark->GetId());
+                laLandmarkIndices[0]    = LandmarkIndex(lpLandmark->GetRegionIndex());
+                luLandmarkAISections[0] = mpModeManager->GetProgressionManager()->FindLandmarkAISectionIndex(lpLandmark->GetId());
                 return 1;
             }
         }
 
-        // Reject landmarks lying behind the reference direction.
-        if (lbApplyDirectionFilter && Dot(lv3Direction, lv3Delta) < 0.0f)
+        if (!lbDoDirectionCheck || !(rw::math::vpu::Dot(lStartDir, lVectorToLandmark) < 0.0f))
         {
-            continue;
-        }
+            f32 lfSeparation = rw::math::vpu::Magnitude(lVectorToLandmark);
+            f32 lfLandmarkY  = lLandmarkPos.Y();   // the landmark's own height, 0x82322004
 
-        // Accept when within the distance band and above the minimum height.
-        const f32 lfDistance = Length(lv3Delta);
-        if (lfDistance > lfMinDistance
-            && lfDistance < lfMaxDistance
-            && GetY(lv3Delta) > KF_HACK_MIN_LANDMARK_HEIGHT)
-        {
-            lpaLandmarkIndicesOut[luFoundCount] = LandmarkIndex(lpLandmark->GetRegionIndex());
-            lpaAISectionIndicesOut[luFoundCount] = mpModeManager->GetProgressionManager()
-                                                       ->FindLandmarkAISectionIndex(lpLandmark->GetId());
-            ++luFoundCount;
+            if (lfSeparation > lfMinDist && lfSeparation < lfMaxDist && lfLandmarkY > KF_HACK_MIN_LANDMARK_HEIGHT)
+            {
+                laLandmarkIndices[luNumLandmarksInRange]    = LandmarkIndex(lpLandmark->GetRegionIndex());
+                luLandmarkAISections[luNumLandmarksInRange] =
+                    mpModeManager->GetProgressionManager()->FindLandmarkAISectionIndex(lpLandmark->GetId());
+                ++luNumLandmarksInRange;
+            }
         }
     }
 
-    return luFoundCount;
+    return luNumLandmarksInRange;
 }
 }

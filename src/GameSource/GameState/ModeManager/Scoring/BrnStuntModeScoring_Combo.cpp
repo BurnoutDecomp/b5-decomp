@@ -1,6 +1,8 @@
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnStuntModeScoring.cpp"
 #include "GameSource/GameState/BrnGameActions.h"      // GameStateModuleIO action types (parity with sibling bodies)
+#include "GameShared/GameClasses/Numeric/CgsBitOperations.h"   // GetNumberOfSetBits
+#include "GameSource/GameState/AchievementManager/X360/BrnGameStateAchievementManagerX360.h"   // OnStuntRunMultiplier
 #include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [stunt] the running-total witness rung
@@ -51,8 +53,7 @@
 // There is therefore NO 0x22C0 collision: the member at this+0x22C0 IS mpAchievementManager
 // (Construct 0x8232C080 stores its arg there via a1[2224]), and the call is its
 // OnStuntRunMultiplier(s32) (AchievementManagerBase.h). On this build the call
-// target is an empty function shared by several no-op slots, so the call is not emitted (see
-// EndCombo). Every other EndCombo store maps to a committed, named member and IS emitted.
+// target is an empty function shared by several no-op slots. Every other EndCombo store maps to a committed, named member and IS emitted.
 // ============================================================================
 
 namespace BrnGameState
@@ -111,50 +112,34 @@ bool StuntModeScoring::IsComboInProgress() const
 // Reconstructed store-for-store from the X360 asm (store order preserved).
 void StuntModeScoring::EndCombo()
 {
-    // X360: liComboScore = (s32)mfComboScore (lfs 0x20; fctiwz).
-    const s32 liComboScore = static_cast<s32>(mfComboScore);
-
-    if (liComboScore > 0)
+    if (GetComboScore() > 0)
     {
-        mfRecentComboTime  = mfSpeedMPHBeforeCrashing;        // X360 lfs 0x5C -> stfs 0x88
-        mbRecentCombo      = true;                            // X360 stb 1, 0x80
-        miRecentComboScore = miComboMultiplier * liComboScore; // X360 mullw 0x24 * (s32)0x20 -> stw 0x84
+        mbRecentCombo      = true;
+        miRecentComboScore = GetComboScore() * miComboMultiplier;
+        mfRecentComboTime  = mfSpeedMPHBeforeCrashing;
     }
 
-    if (mbComboInProgress && mbTimeLimitExpired && !mbEndlessStuntRun)  // X360 0x2A && 0x2E && !0x22BC
+    if (mbComboInProgress && mbTimeLimitExpired && !mbEndlessStuntRun)
     {
-        mfTimeDelayBeforeModeEnd = KF_TIME_DELAY_BEFORE_MODE_END;       // X360 stfs flt_82CDB7B0, 0x60
+        mfTimeDelayBeforeModeEnd = KF_TIME_DELAY_BEFORE_MODE_END;
     }
 
-    // mpAchievementManager->OnStuntRunMultiplier(miComboMultiplier) is not emitted: on this
-    // build the call lands on a shared empty function (a lone `blr`, the same body two empty
-    // slots of this type's own vtable point at), so it has no effect to reproduce.
+    mpAchievementManager->OnStuntRunMultiplier(miComboMultiplier);   // 0x82321660: a folded empty function on this console
 
-    // X360 0x10 += (s32)0x20 * 0x24  (mfComboScore re-read + fctiwz; mullw; add to miCurrentScore).
-    miCurrentScore += miComboMultiplier * static_cast<s32>(mfComboScore);
+    miCurrentScore += GetComboScore() * miComboMultiplier;
 
-    // X360 container clears (same three Clear()s as ClearData): jump ring @0x208/0x20C/0x210,
-    // stunt-element set length @0x2220, prop ring @0x2230/0x2234/0x2238.
-    mRecentJumpSet.Clear();          // X360 stw 0, 0x208/0x20C/0x210
-    mRecentStuntElementSet.Clear();  // X360 stw 0, 0x2220
-    mRecentPropSet.Clear();          // X360 stw 0, 0x2230/0x2234/0x2238
+    mRecentJumpSet.Clear();
+    mRecentPropSet.Clear();
+    mRecentStuntElementSet.Clear();
+    ClearStuntTypeInfo();
 
-    // X360 do/while (mtctr 18; base this+0x90; stride 16): clear every per-category rating record.
-    for (s32 liIndex = 0; liIndex < 18; ++liIndex)
-    {
-        mStuntTypeInfo[liIndex].mfScore         = 0.0f;  // X360 stfs 0, 0x00
-        mStuntTypeInfo[liIndex].mfTimeActive    = 0.0f;  // X360 stfs 0, 0x08 (+8 in the loop body)
-        mStuntTypeInfo[liIndex].mfTimeSinceLast = 0.0f;  // X360 stfs 0, 0x04
-        mStuntTypeInfo[liIndex].mbActive        = false; // X360 stb 0, 0x0C
-    }
-
-    mfPendingGuaranteedScore      = 0.0f;   // X360 stfs 0, 0x1C
-    miComboMultiplier             = 1;      // X360 stw 1, 0x24
-    mfPendingNonGuaranteedScore   = 0.0f;   // X360 stfs 0, 0x18
-    mbComboInProgress             = false;  // X360 stb 0, 0x2A
-    mfComboScore                  = 0.0f;   // X360 stfs 0, 0x20
-    mbStuntInProgress             = false;  // X360 stb 0, 0x29
-    muStuntTypesInProgress        = 0;      // X360 stw 0, 0x50
+    mfPendingGuaranteedScore    = 0.0f;
+    miComboMultiplier           = 1;
+    mfPendingNonGuaranteedScore = 0.0f;
+    mbComboInProgress           = false;
+    mfComboScore                = 0.0f;
+    mbStuntInProgress           = false;
+    muStuntTypesInProgress      = 0;
 }
 
 // ----------------------------------------------------------------------------
@@ -240,54 +225,37 @@ void StuntModeScoring::BankMultiplier(StuntInfo* lpRecentStunt)
 //     bit 0x01 -> muFlatSpins   = lpStuntInfo->muFlatSpins         (out +0, u16)
 //     bit 0x02 -> muBarrelRolls = ROL(lpStuntInfo->muBarrelRolls,1)(out +2, u16)
 // Reconstructed store-for-store from the X360 asm. The popcount is the X360 SWAR idiom
-// (x - ((x>>1)&0x55..); nibble-sum; *0x01010101 >> 24); we reproduce it as a clean bit count
-// over muAwesomeStuntTypes (the same 32-bit value), which is numerically identical.
+// (x - ((x>>1)&0x55..); nibble-sum; *0x01010101 >> 24), CgsNumeric's GetNumberOfSetBits.
 s32 StuntModeScoring::CalculateMultiplier(const StuntInfo* lpStuntInfo,
                                           MultiplierOutInfo* lpMultiplierOutInfo)
 {
-    // X360 SWAR popcount of muAwesomeStuntTypes (a2+4). Reproduced as the equivalent bit count.
-    const u32 luAwesome = lpStuntInfo->muAwesomeStuntTypes;
-    u32 luPopCount = 0;
-    for (u32 luBits = luAwesome; luBits != 0; luBits >>= 1)
-    {
-        luPopCount += (luBits & 1u);
-    }
+    // One per awesome stunt type, one per flat spin and barrel roll past the first, and the barrel rolls themselves.
+    const s32 liMultiplier = CgsNumeric::BitOperations::GetNumberOfSetBits(lpStuntInfo->muAwesomeStuntTypes)
+                           + rw::math::vpu::Max<s32>(lpStuntInfo->muBarrelRolls - 1, 0)
+                           + rw::math::vpu::Max<s32>(lpStuntInfo->muFlatSpins - 1, 0)
+                           + lpStuntInfo->muBarrelRolls;
 
-    const u32 luBarrelRolls = lpStuntInfo->muBarrelRolls;  // X360 lhz 0x12 (a2+18)
-    const u32 luFlatSpins   = lpStuntInfo->muFlatSpins;    // X360 lhz 0x10 (a2+16)
+    CGS_ASSERT_AT(lpMultiplierOutInfo, "lpMultiplierOutInfo", CGS_ARTIST_FILE, 537);
 
-    // X360 (((1 - x) >> 31) & (x - 1)) == (x >= 1 ? x - 1 : 0) for the unsigned counts.
-    const s32 liBarrelRollBonus = (luBarrelRolls >= 1u) ? static_cast<s32>(luBarrelRolls - 1u) : 0;
-    const s32 liFlatSpinBonus   = (luFlatSpins   >= 1u) ? static_cast<s32>(luFlatSpins   - 1u) : 0;
-
-    const s32 liMultiplier = static_cast<s32>(luPopCount)
-                           + liBarrelRollBonus
-                           + liFlatSpinBonus
-                           + static_cast<s32>(luBarrelRolls);
-
-    CGS_ASSERT_AT(lpMultiplierOutInfo, "lpMultiplierOutInfo", CGS_ARTIST_FILE, 537);  // X360 cmplwi r30,0 -> FireAssert ...:537
-
-    if ((luAwesome & 0x04u) == 0x04u)   // X360 rlwinm 0,29,29; cmplwi 4
+    if ((lpStuntInfo->muAwesomeStuntTypes & 0x04u) == 0x04u)
     {
-        lpMultiplierOutInfo->mbAwesomeFlatSpin = true;    // X360 stb 1, 6(r30)
+        lpMultiplierOutInfo->mbAwesomeFlatSpin = true;
     }
-    if ((luAwesome & 0x10u) == 0x10u)   // X360 rlwinm 0,27,27; cmplwi 0x10
+    if ((lpStuntInfo->muAwesomeStuntTypes & 0x10u) == 0x10u)
     {
-        lpMultiplierOutInfo->mbAwesomeBarrelRoll = true;  // X360 stb 1, 7(r30)
+        lpMultiplierOutInfo->mbAwesomeBarrelRoll = true;
     }
-    if ((luAwesome & 0x40u) == 0x40u)   // X360 rlwinm 0,25,25; cmplwi 0x40
+    if ((lpStuntInfo->muAwesomeStuntTypes & 0x40u) == 0x40u)
     {
-        lpMultiplierOutInfo->mbAwesomeStunt = true;       // X360 stb 1, 8(r30)
+        lpMultiplierOutInfo->mbAwesomeStunt = true;
     }
-    if ((luAwesome & 0x01u) == 0x01u)   // X360 clrlwi 0,31; cmplwi 1
+    if ((lpStuntInfo->muAwesomeStuntTypes & 0x01u) == 0x01u)
     {
-        lpMultiplierOutInfo->muFlatSpins = static_cast<u16>(luFlatSpins);  // X360 lhz 0x10; sth 0(r30)
+        lpMultiplierOutInfo->muFlatSpins = lpStuntInfo->muFlatSpins;
     }
-    if ((luAwesome & 0x02u) == 0x02u)   // X360 rlwinm 0,30,30; cmplwi 2
+    if ((lpStuntInfo->muAwesomeStuntTypes & 0x02u) == 0x02u)
     {
-        // X360 __ROL4__(muBarrelRolls, 1) stored as a halfword (rotlwi r11,r11,1; sth 2(r30)).
-        const u32 luRol = (luBarrelRolls << 1) | (luBarrelRolls >> 31);
-        lpMultiplierOutInfo->muBarrelRolls = static_cast<u16>(luRol);  // X360 sth 2(r30)
+        lpMultiplierOutInfo->muBarrelRolls = static_cast<u16>(lpStuntInfo->muBarrelRolls * 2);   // 0x82312F24
     }
 
     return liMultiplier;

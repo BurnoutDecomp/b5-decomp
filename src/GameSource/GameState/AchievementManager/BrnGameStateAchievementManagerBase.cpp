@@ -524,6 +524,15 @@ void AchievementManagerBase::OnBodyShop(GameStateModuleIO::EGameModeType leGameM
     }
 }
 
+// ----------------------------------------------------------------------------
+// OnStuntRunMultiplier  (DWARF BrnGameStateAchievementManagerBase.h:148)
+// ----------------------------------------------------------------------------
+// Empty on this console: StuntModeScoring::EndCombo's call (0x82321660) lands on a folded lone `blr` (0x8284CB38).
+void AchievementManagerBase::OnStuntRunMultiplier(s32 liMultiplier)
+{
+    (void)liMultiplier;
+}
+
 // (OnGameCompletion @0x8235B1B0 lived here as a duplicate of the base TU's body; the base TU
 //  BrnGameStateAchievementManagerBase.cpp is MOUNTED as of 2026-09-03, so the copy is gone -- LNK2005.)
 

@@ -64,12 +64,11 @@ namespace BrnStreetData
     // BrnChallengeData.h:53 (DWARF). Two 2-bit dirty/valid bit arrays + a two-entry ScoreList.
     struct ChallengeData
     {
-        // BrnChallengeData.h:179 (DWARF). Per-score-type comparator dispatch. CompareScores
-        // indexes this table by ScoreType. Declared static here to match the DWARF shape
-        // (BrnChallengeData.h:191 `mapComparisonFunctions`); the table's definition + initial
-        // values live with the CompareScores body in the BrnChallengeData.cpp TU (X360
-        // table region near 0x820A765C) and are NOT emitted here.
+        // DWARF BrnChallengeData.h:191, `extern const int32_t (*mapComparisonFunctions[2])(int32_t, int32_t)`: the comparator of
+        // each score type (ARTIST 0x820A765C), defined in BrnChallengeData.cpp. CompareScores and
+        // ChallengeHighScoreEntry::UpdateEntry (0x823368FC) index it.
         typedef int32_t (*ComparisonFunction)( int32_t liScore0, int32_t liScore1 );
+        static const ComparisonFunction mapComparisonFunctions[E_SCORE_TYPE_COUNT];
 
         CgsContainers::BitArray<2u> mDirty;        // +0
         CgsContainers::BitArray<2u> mValidScores;  // +8

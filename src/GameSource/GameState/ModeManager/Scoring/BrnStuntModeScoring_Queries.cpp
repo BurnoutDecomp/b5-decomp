@@ -432,15 +432,8 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     bool StuntModeScoring::IsComboWarningActive() const
     {
-        if (!mbComboInProgress)                                 // +0x2A
-        {
-            return false;
-        }
-        if (GetComboScore() <= 0)                               // (s32)+0x20
-        {
-            return false;
-        }
-        return mfTimeSinceLastStunt >= KF_TIME_WITHOUT_STUNT_TO_START_COMBO_WARNING;   // +0x58
+        return mbComboInProgress && GetComboScore() > 0
+            && mfTimeSinceLastStunt >= KF_TIME_WITHOUT_STUNT_TO_START_COMBO_WARNING;
     }
 
     // ------------------------------------------------------------------------
@@ -461,13 +454,12 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     f32 StuntModeScoring::GetTimeSinceComboWarningActivated() const
     {
-        if (!IsComboWarningActive())
+        // The warning's active arm comes first (0x8232B23C); fsel keeps the smaller of the two.
+        if (IsComboWarningActive())
         {
-            return 0.0f;                                        // flt_82001CC0
+            return rw::math::fpu::Min(mfTimeSinceLastStunt - KF_TIME_WITHOUT_STUNT_TO_START_COMBO_WARNING,
+                                      KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO);
         }
-
-        const f32 lfElapsed = mfTimeSinceLastStunt - KF_TIME_WITHOUT_STUNT_TO_START_COMBO_WARNING;
-        return (lfElapsed >= KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO) ? KF_TIME_WITHOUT_STUNT_TO_LOSE_COMBO
-                                                            : lfElapsed;   // fsel == min()
+        return 0.0f;
     }
 }

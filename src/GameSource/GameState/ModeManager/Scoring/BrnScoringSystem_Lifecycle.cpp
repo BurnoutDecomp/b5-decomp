@@ -433,23 +433,26 @@ void ScoringSystem::WriteDataToOutput(GameStateModuleIO::ScoringOutputInterface*
 {
     GameStateModuleIO::ScoringOutputInterface& lrOut = *lpOutput;
 
-    // Empty stand-in record for slots with no live car (X360 builds a cleared CarScoreData on the stack).
-    GameStateModuleIO::CarScoreData lEmptyScoreData;
-    lEmptyScoreData.ClearData();
+    // The stand-in for slots with no car: the CarScoreData constructor, ClearData and CarData::Construct's stores are
+    // inline (0x8232AEC0..0x8232AF14).
+    CarData lEmptyCarData;
+    lEmptyCarData.Construct();
 
     // ---- per-car block: copy each car's score record + the cumulative/id/eliminated scalars ----
-    for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+    for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
     {
-        const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>(liSlot);
-        const CarData* lpCarData = GetCarData(leCar);
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            lpCarData = &lEmptyCarData;
+        }
 
-        lrOut.maCarScoreData[liSlot]        = (lpCarData != NULL) ? *lpCarData->GetScoreData() : lEmptyScoreData;
-        lrOut.maiCumulativeScoreData[liSlot]= (lpCarData != NULL) ? lpCarData->GetCumulativePoints() : 0;
-        // Car id + eliminated flag live on CarData (the id) / its embedded CarScoreData (the flag);
-        // the empty-slot fallbacks are a zero id and the cleared record's eliminated flag.
-        lrOut.maCarIds[liSlot]              = (lpCarData != NULL) ? lpCarData->GetCarID() : CgsID(0);
-        lrOut.mabPlayerEliminated[liSlot]   = (lpCarData != NULL) ? lpCarData->GetScoreData()->GetEliminated()
-                                                                  : lEmptyScoreData.GetEliminated();
+        // The whole 296-byte record (`li r5,0x128 ; bl memcpy`, 0x8232AF44).
+        memcpy(&lrOut.maCarScoreData[leRaceCarIndex], lpCarData->GetScoreData(), sizeof(GameStateModuleIO::CarScoreData));
+        lrOut.maiCumulativeScoreData[leRaceCarIndex] = lpCarData->GetCumulativePoints();
+        lrOut.maCarIds[leRaceCarIndex]               = lpCarData->GetCarID();
+        lrOut.mabPlayerEliminated[leRaceCarIndex]    = lpCarData->GetScoreData()->GetEliminated();
     }
 
     // ASM lwz 0x4EE8 / stw 0xA38(out): the active-car count published into the output's race-car-index slot.
@@ -475,17 +478,18 @@ void ScoringSystem::WriteDataToOutput(GameStateModuleIO::ScoringOutputInterface*
         lrOut.miRoadRageTakedownTarget = 0;
     }
 
-    // ---- per-team stunt-score publication (X360 loop t in [0, KI_MAX_PLAYER_TEAMS): out[t] = GetTeamStuntScore(t)) ----
-    for (s32 liTeam = 0; liTeam < KI_MAX_PLAYER_TEAMS; ++liTeam)
-    {
-        lrOut.maiTeamStuntScores[liTeam] = GetTeamStuntScore(liTeam);
-    }
-
     // ---- showtime / crash scalars (DWARF: source reads these through CrashModeScoring getters) ----
     lrOut.miShowtimeCarsCrashed      = mCrashModeScoring.GetNumCarsCrashed();    // ASM: sum of maiNumCarsCrashed[4]
     lrOut.miShowtimeScoreMultiplier  = mCrashModeScoring.GetScoreMultiplier();
     lrOut.miShowtimeComboMultiplier  = mCrashModeScoring.GetCurrentComboCount();
     lrOut.mfShowtimeDistanceTravelled= mCrashModeScoring.GetDistanceTravelled();
+
+    // ---- per-team stunt-score publication (X360 loop t in [0, KI_MAX_PLAYER_TEAMS): out[t] = GetTeamStuntScore(t)) ----
+    for (GameStateModuleIO::EPlayerTeam lePlayerTeam = GameStateModuleIO::E_PLAYER_TEAM_NONE;
+         lePlayerTeam < GameStateModuleIO::E_PLAYER_TEAM_COUNT; lePlayerTeam++)
+    {
+        lrOut.maiTeamStuntScores[lePlayerTeam] = GetTeamStuntScore(lePlayerTeam);
+    }
 
     // ---- stunt block: offline scorer (mStuntModeScoring) vs online scorer (mOnlineStuntModeScoring) ----
     // ASM: v20 = online scorer (this+0x2620 == mOnlineStuntModeScoring) when online, else this+0x350 ==
@@ -495,18 +499,12 @@ void ScoringSystem::WriteDataToOutput(GameStateModuleIO::ScoringOutputInterface*
     if (lbOnline && lePlayerRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
         // ASM 6670-6687 -- online AND a valid player index: publish the player's team stunt scores.
-        CGS_ASSERT_AT((lePlayerRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                   (lePlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                   "(leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 1549);
-
-        const CarData* lpPlayerCarData = GetCarData(lePlayerRaceCarIndex);
-        const s32 liTeam = (lpPlayerCarData != NULL) ? static_cast<s32>(lpPlayerCarData->GetTeam()) : 0;
+        const GameStateModuleIO::EPlayerTeam lePlayerTeam = GetPlayerTeam(lePlayerRaceCarIndex);   // inlined: the assert is cpp:1549
 
         // ASM: out+0xA64 = mOnlineStuntRunModeScoring.GetTeamScore(team, this);
         //      out+0xA68 = GetTeamStuntScore(GetLeadingStuntTeam(team)).
-        lrOut.miCurrentScore = mOnlineStuntRunModeScoring.GetTeamScore(liTeam, this);
-        lrOut.miTargetScore  = GetTeamStuntScore(GetLeadingStuntTeam(liTeam));
+        lrOut.miCurrentScore = mOnlineStuntRunModeScoring.GetTeamScore(lePlayerTeam, this);
+        lrOut.miTargetScore  = GetTeamStuntScore(GetLeadingStuntTeam(lePlayerTeam));
     }
     else
     {

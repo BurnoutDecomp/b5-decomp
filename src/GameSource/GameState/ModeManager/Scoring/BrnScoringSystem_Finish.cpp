@@ -129,60 +129,53 @@ namespace BrnGameState
     // snapped to the network time grid), assigns the next finish position, marks the car
     // finished, and raises the system-wide "a car has finished the race" flag.
     //
-    // lbFinished selects the network-accuracy time rounding (the X360 `if ( a2 )` gate).
+    // lbIsOnline selects the network-accuracy time rounding (the X360 `if ( a2 )` gate).
     // ------------------------------------------------------------------------
-    void ScoringSystem::RegisterFinishForCar(bool lbFinished, EActiveRaceCarIndex leRaceCarIndex,
-                                             const CgsSystem::Time& lTime)
+    void ScoringSystem::RegisterFinishForCar(bool lbIsOnline, EActiveRaceCarIndex leActiveRaceCarIndex,
+                                             const CgsSystem::Time& lCurrentTime)
     {
-        CarData* lpCarData = GetCarData(leRaceCarIndex);
-        if (lpCarData == 0)
+        // DWARF BrnScoringSystem.cpp:373 / :381 / :384.
+        CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
+        if (lpCarData != NULL)
         {
-            return;
-        }
+            GameStateModuleIO::CarScoreData* lpCarScoreData  = lpCarData->GetScoreData();
+            u32                              luCompletedLaps = lpCarScoreData->muCompletedLaps;
 
-        GameStateModuleIO::CarScoreData* lpScoreData = lpCarData->GetScoreData();
-
-        u32 luCompletedLaps = static_cast<u32>(lpScoreData->GetCompletedLaps());
-        if (luCompletedLaps >= muTotalLaps)
-        {
-            return;
-        }
-
-        CGS_ASSERT_AT(luCompletedLaps < 4u, "luCompletedLaps < BrnWorld::KU_MAX_LAPS", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnScoringSystem.cpp", 437);
-
-        // This lap's split = (now - mode start) minus every lap already banked for this car.
-        CgsSystem::Time lLapTime = lTime - mStartTime;
-        for (u32 luLap = 0; luLap < luCompletedLaps; ++luLap)
-        {
-            lLapTime -= lpScoreData->GetLapTime(luLap);
-        }
-
-        lpScoreData->SetLapTime(luCompletedLaps, lLapTime);
-
-        u32 luNewCompletedLaps = luCompletedLaps + 1u;
-        lpScoreData->SetCompletedLaps(static_cast<s32>(luNewCompletedLaps));
-
-        if (luNewCompletedLaps >= muTotalLaps)
-        {
-            // Cumulative finish time = sum of every banked lap split.
-            CgsSystem::Time lTotalTime(0.0f);
-            for (u32 luLap = 0; luLap < muTotalLaps; ++luLap)
+            if (luCompletedLaps < muTotalLaps)
             {
-                lTotalTime += lpScoreData->GetLapTime(luLap);
-            }
-            lpScoreData->SetFinishTime(lTotalTime);
+                CGS_ASSERT_AT(luCompletedLaps < 4u, "luCompletedLaps < BrnWorld::KU_MAX_LAPS", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnScoringSystem.cpp", 437);
 
-            if (lbFinished)
-            {
-                CgsSystem::Time lRoundedTime = lpScoreData->GetFinishTime();
-                BrnNetwork::NetworkRounder::RoundTimeToNetworkAccuracy(&lRoundedTime);
-                lpScoreData->SetFinishTime(lRoundedTime);
-            }
+                // This lap: the elapsed time less every lap already banked.
+                CgsSystem::Time lLapTime;     // :390
+                u32             luLapIndex;   // :391
 
-            ++muNumCarsFinishedRace;
-            lpScoreData->SetFinishPosition(static_cast<s32>(muNumCarsFinishedRace));
-            lpScoreData->SetHasFinished(true);
-            mbACarHasFinishedTheRace = true;
+                lLapTime = lCurrentTime - mStartTime;
+                for (luLapIndex = 0; luLapIndex < luCompletedLaps; ++luLapIndex)
+                {
+                    lLapTime -= lpCarScoreData->maaLapTimes[luLapIndex];
+                }
+                lpCarScoreData->maaLapTimes[luCompletedLaps] = lLapTime;
+                ++lpCarScoreData->muCompletedLaps;
+
+                if (lpCarScoreData->muCompletedLaps >= muTotalLaps)
+                {
+                    lpCarScoreData->mTotalTime = CgsSystem::Time(0.0f);
+                    for (luLapIndex = 0; luLapIndex < muTotalLaps; ++luLapIndex)
+                    {
+                        lpCarScoreData->mTotalTime += lpCarScoreData->maaLapTimes[luLapIndex];
+                    }
+
+                    if (lbIsOnline)
+                    {
+                        BrnNetwork::NetworkRounder::RoundTimeToNetworkAccuracy(&lpCarScoreData->mTotalTime);
+                    }
+
+                    ++muNumCarsFinishedRace;
+                    lpCarScoreData->muFinishPosition = muNumCarsFinishedRace;
+                    lpCarScoreData->mbHasFinished    = true;
+                    mbACarHasFinishedTheRace         = true;
+                }
+            }
         }
     }
 

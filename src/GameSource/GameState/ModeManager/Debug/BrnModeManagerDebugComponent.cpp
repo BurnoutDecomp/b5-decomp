@@ -87,89 +87,73 @@ namespace BrnGameState
 
     // X360 0x8231EC30. This deliberately reads the live mode/scorer objects rather than
     // caching values: the original HUD is a direct diagnostic view of the current frame.
-    void ModeManagerDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
+    void ModeManagerDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
         // The text column (50.0f, 0x820138DC) and size (16.0f, 0x82004000) are pool literals in ARTIST, not named constants.
         // KU_TEXT_COLOUR retired (no DWARF name): its 5 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
         if (mbShowModeInfo)
         {
-            CgsDev::SimpleStrStream lStream;
-            const GameMode* lpCurrentMode = mpModeManager->mpCurrentGameMode;
+            CgsDev::SimpleStrStream lStrStream;
 
-            if (lpCurrentMode != 0)
+            // The strings sit at 0x820247E8..0x82024810. The colour is white (r8 = -1), the text size 16 (0x82004000),
+            // x 50 (0x820138DC) and the line heights are at 0x820049E0, 0x82004A28, 0x82013FBC and 0x82020A70.
+            if (mpModeManager->mpCurrentGameMode != 0)
             {
-                lStream << lpCurrentMode->GetName() << " state: " << lpCurrentMode->GetCurrentState() << "\n";
-                lpRender->DrawText(lStream.GetBuffer(), 50.0f, 100.0f,   // 0x820138DC, 0x820049E0
-                              16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
+                const GameStateModuleIO::EGameModeState leState = mpModeManager->GetCurrentGameModeState();   // DWARF :302
+                lStrStream << mpModeManager->mpCurrentGameMode->GetName() << " state: " << leState << "\n";
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 100.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
-                lStream.Reset();
-                lStream << "Traffic level: " << mpModeManager->mCurrentGameModeParams.mfTrafficDensityScale;
-                lpRender->DrawText(lStream.GetBuffer(), 50.0f, 120.0f,   // 0x820138DC, 0x82004A28
-                              16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
+                lStrStream.Reset();
+                lStrStream << "Traffic level: " << mpModeManager->mCurrentGameModeParams.mfTrafficDensityScale;
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 120.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 
-                lStream.Reset();
-                lStream << "Rank ratio: " << mpModeManager->mCurrentGameModeParams.mfProgressionRankAsRatio;
+                lStrStream.Reset();
+                lStrStream << "Rank ratio: " << mpModeManager->mCurrentGameModeParams.mfProgressionRankAsRatio;
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 140.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
             }
             else
             {
-                lStream << "No mode";
+                lStrStream << "No mode";
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 140.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
             }
 
-            lpRender->DrawText(lStream.GetBuffer(), 50.0f, 140.0f,   // 0x820138DC, 0x82013FBC
-                          16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
-
-            const GameStateModuleIO::EGameModeType leMode = mpModeManager->meCurrentGameModeType;
-            bool lbDrawModeLine = false;
-            lStream.Reset();
-
-            if (leMode == GameStateModuleIO::E_MODE_ROAD_RAGE)
+            // One statement per value (PS3 :325..:337): each stream starts again from lStrStream.
+            if (mpModeManager->meCurrentGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE)
             {
-                lStream << "Madness: " << mpModeManager->mRoadRage.GetRoadRageMadness()
-                        << ", madness ratio: " << mpModeManager->mRoadRage.GetRoadRageMadnessRatio();
-                lbDrawModeLine = true;
+                lStrStream.Reset();
+                lStrStream << "Madness: " << mpModeManager->mRoadRage.GetRoadRageMadness();
+                lStrStream << ", madness ratio: " << mpModeManager->mRoadRage.GetRoadRageMadnessRatio();
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 160.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
             }
-            else if (leMode == GameStateModuleIO::E_MODE_MARKED_MAN)
+            else if (mpModeManager->meCurrentGameModeType == GameStateModuleIO::E_MODE_MARKED_MAN)
             {
-                lStream << "Opponent count: " << mpModeManager->mSurvivor.GetBroadcastOpponentCount()
-                        << ", max ramp timer: " << mpModeManager->mSurvivor.GetMaxRampTimer()
-                        << ", ramp timer: " << mpModeManager->mSurvivor.GetRampTimer();
-                lbDrawModeLine = true;
+                lStrStream.Reset();
+                lStrStream << "Opponent count: " << mpModeManager->mSurvivor.GetBroadcastOpponentCount();
+                lStrStream << ", max ramp timer: " << mpModeManager->mSurvivor.GetMaxRampTimer();
+                lStrStream << ", ramp timer: " << mpModeManager->mSurvivor.GetRampTimer();
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 160.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
             }
-            else if (leMode == GameStateModuleIO::E_MODE_STUNT_ATTACK ||
-                     leMode == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
-                     leMode == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN ||
-                     leMode == GameStateModuleIO::E_MODE_ONLINE_MODE_END)
+            else if (mpModeManager->meCurrentGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK ||
+                     GameStateModuleIO::IsOnlineStuntRun(mpModeManager->meCurrentGameModeType))
             {
-                const StuntModeScoring* lpStuntScoring = mpModeManager->mScoringSystem.GetStuntScorer();
-                lStream << "Combo time: " << lpStuntScoring->GetComboActiveTimer()
-                        << ", billboards: " << lpStuntScoring->GetBillboardStuntCount();
-                lbDrawModeLine = true;
+                lStrStream.Reset();
+                lStrStream << "Combo time: " << mpModeManager->mScoringSystem.GetStuntScorer()->GetComboActiveTimer();
+                lStrStream << ", billboards: " << mpModeManager->mScoringSystem.GetStuntScorer()->GetBillboardStuntCount();
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 160.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
             }
 
-            if (lbDrawModeLine)
+            // X360-only: the per-car online stunt scores. ARTIST reads the record without a test (0x8231EFF0..0x8231EFF8)
+            // and walks the index with the BurnoutConstants.h:39 increment.
+            if (GameStateModuleIO::IsOnlineStuntRun(mpModeManager->meCurrentGameModeType))
             {
-                lpRender->DrawText(lStream.GetBuffer(), 50.0f, 160.0f,   // 0x820138DC, 0x82020A70
-                              16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
-            }
-
-            if (leMode == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
-                leMode == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN ||
-                leMode == GameStateModuleIO::E_MODE_ONLINE_MODE_END)
-            {
-                lStream.Reset();
-                const u32 luCarCount = mpModeManager->mScoringSystem.GetNumberOfActiveCars();
-                for (u32 luCar = 0; luCar < luCarCount; ++luCar)
+                lStrStream.Reset();
+                for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0;
+                     leCar < static_cast<s32>(mpModeManager->mScoringSystem.GetNumberOfActiveCars()); leCar++)
                 {
-                    const CarData* lpCarData = mpModeManager->mScoringSystem.GetCarData(
-                        static_cast<EActiveRaceCarIndex>(luCar));
-                    if (lpCarData != 0)
-                    {
-                        lStream << lpCarData->GetScoreData()->GetOnlineStuntScore() << " ";
-                    }
+                    lStrStream << mpModeManager->mScoringSystem.GetCarData(leCar)->GetScoreData()->GetOnlineStuntScore() << " ";
                 }
-                lpRender->DrawText(lStream.GetBuffer(), 50.0f, 160.0f,   // 0x820138DC, 0x82020A70
-                              16.0f, rw::RGBA(255, 255, 255, 255));   // 0x82004000
+                lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 160.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
             }
         }
 
