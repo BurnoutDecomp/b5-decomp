@@ -314,6 +314,35 @@ namespace Vehicle
     struct BrnTrafficDriverControls : public BrnPlayerDriverControls
     {
         BrnTrafficDriverControls() { meDriverType = E_DRIVER_TYPE_TRAFFIC; }
+
+        // DWARF h:67, inlined in TrafficEntityModule::GenerateDriverInputs (0x827492FC..0x82749360).
+        void Clear()
+        {
+            miVehicleID                = -1;
+            mfGas                      = 0.0f;
+            mfBrake                    = 0.0f;
+            mfHandBrake                = 0.0f;
+            mfSteering                 = 0.0f;
+            mfForwardSteering          = 0.0f;
+            mfAftertouchLevel          = 0.0f;
+            mfSpin                     = 0.0f;
+            mfRequestedGas             = 0.0f;
+            mfXSensor                  = 0.0f;
+            mfYSensor                  = 0.0f;
+            mfZSensor                  = 0.0f;
+            mfGSensor                  = 0.0f;
+            mfBoostMaxSpeedScale       = 1.0f;
+            mbReset                    = false;
+            mbBoost                    = false;
+            mbIsInvulnerableToVehicles = false;
+            mbIsInvulnerableToWorld    = false;
+            mbForceDrift               = false;
+            mbBoostBounce              = false;
+            mbHorn                     = false;
+            mbIsOnStartLine            = false;
+            mbIsSteeringWheel          = false;
+            miVehicleIDToMerge         = -1;
+        }
     };
 
     // The layout gate. These are the four numbers every attestation above closes on; if a member

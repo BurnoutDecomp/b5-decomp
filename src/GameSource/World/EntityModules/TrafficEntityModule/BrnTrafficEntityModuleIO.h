@@ -38,6 +38,7 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h" // DeformationOutputInterfaceForEntityModules
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"                       // ContactSpyInterface
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                          // CgsModule::VariableEventQueue<N,16>
+#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                                       // CgsGui::GuiEventQueueBase<N,16> (GuiEventInputQueue)
 #include "GameSource/World/EntityModules/PropEntityModule/SharedIO/BrnPropToTrafficInterface.h" // BrnWorld::PropEntityIO::PropToTrafficInterface (InputBuffer_PrePhysics member)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h"            // CgsSceneManager::SceneManagerIO::InSceneUpdateInterface (the two OutputBuffer scene seats)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_CoarseQuery.h"            // CgsSceneManager::SceneManagerIO::SceneCoarseQueryQueue (OutputBuffer_PostScene seat)
@@ -508,7 +509,7 @@ namespace BrnTrafficIO
         typedef BrnResource::GameDataIO::RequestInterface<4096> ResourceRequestInterface;
         // DWARF :424 -- Construct proves the shape (VariableEventQueue<32768,16> @ +834828),
         // the same instantiation every other GuiEventInputQueue in the tree is.
-        typedef CgsModule::VariableEventQueue<32768, 16> GuiEventInputQueue;
+        typedef CgsGui::GuiEventQueueBase<32768, 16> GuiEventInputQueue;   // DWARF CgsModelModuleIO.h:22
         // ARTIST passes this member to RegisterSerialiser at 0x8274EEDC.
         typedef BrnReplays::ReplayIO::RequestInterface ReplayRequestInterface;
 

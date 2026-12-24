@@ -762,13 +762,6 @@ f32 Vehicle::GetRandomVal() const
 // GetPhysicalTime / GetManoeuvreTime / AddPhysicalTime / AddManoeuvreTime / ResetManoeuvreTime: header-inline
 // (BrnTrafficVehicle.h); ARTIST has no function for any of them.
 
-s32 Vehicle::GetPhysicalReason() const
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1806 /* ARTIST 0x8270556C */);
-    return miPhysicalReason;
-}
-
 CgsSceneManager::EntityId Vehicle::GetSympatheticCrashTarget() const
 {
     CGS_ASSERT_AT(IsAlive(),

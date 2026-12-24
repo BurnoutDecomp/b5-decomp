@@ -618,19 +618,6 @@ void ParamListNode::Construct()
     muPrevParam  = static_cast<u16>(KU_INVALID_PARAM);
 }
 
-// Console-inlined, no standalone symbol. The only attested body is the five-store seed
-// Reset @0x8272CDA0 emits per param inside the same loop that calls Param::Construct
-// (u16 0xFFFF at +0, s8 -1 at +2, FLT_MAX at +4 / +8 / +12).
-// FLAG: DWARF declares Construct and Clear separately (BrnTrafficParam.h:452/:456); only one
-// body is attested, so Construct delegates. DELETE-WHEN a site that inlines Clear alone turns up.
-void ParamNeedToSlowData::Clear()
-{
-    muParamInFront  = static_cast<u16>(KU_INVALID_PARAM);
-    miBehaviour     = -1;
-    mfNextParamDist = FLT_MAX;
-    mfTargetSpeed   = FLT_MAX;
-    mfStopDist      = FLT_MAX;
-}
 }
 
 #undef CGS_ARTIST_FILE_CGSFASTBITARRAY_H

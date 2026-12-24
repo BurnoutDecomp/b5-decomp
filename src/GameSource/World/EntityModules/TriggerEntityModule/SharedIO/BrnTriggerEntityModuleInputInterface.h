@@ -141,6 +141,19 @@ namespace TriggerEntityModuleIO
         // lands on the embedded queue.
         void AddTriggerRegion(s32 liQueryFlags, const BrnTrigger::TriggerRegion* lpRegion);
 
+        // DWARF h:146, header-inline: TrafficEntityModule::ManageTriggers expands it (0x82747800..0x82747878). The
+        // dimensions are stored without their signs (vandc with the sign mask), both region types are -1.
+        void AddBoxTrigger(TriggerId lTriggerId, Vector3 lDimensions, Matrix44Affine lTransform)
+        {
+            InAddBoxTriggerEvent lEvent;
+            lEvent.mTransform          = lTransform;
+            lEvent.mTriggerID          = lTriggerId;
+            lEvent.miTriggerRegionType = -1;
+            lEvent.miGenericRegionType = -1;
+            lEvent.mDimensions         = rw::math::vpu::Abs(lDimensions);
+            mAddTriggerEventQueue.AddEvent<InAddBoxTriggerEvent>(lEvent, 2);
+        }
+
         // DWARF BrnTriggerEntityModuleInputInterface.h:147 `void RemoveTrigger(TriggerId)`, header-inline (ARTIST holds no copy):
         // it builds the InRemoveTriggerEvent itself and posts it onto the remove queue at interface +131088 (the callers'
         // `add r3,iface,0x20010` before EventQueue<InRemoveTriggerEvent,256>::AddEvent: TriggerQueryManager::

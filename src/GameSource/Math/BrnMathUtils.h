@@ -11,6 +11,25 @@
 
 // The 2D helpers work on the X / Z ground plane (lanes 0 and 2).
 
+// DWARF BrnMathUtils.h:218 / :239: branchless minimum and maximum. Inlined in BrnTraffic::Vehicle::UpdateEffects
+// (ARTIST 0x82756FD4..0x82756FE8 / 0x82756FC0..0x82756FC8).
+namespace BrnMath
+{
+    inline s32 IntMin(s32 liA, s32 liB)
+    {
+        const s32 liSign = liA - liB;
+        const s32 liMask = liSign >> 31;
+        return (liA & liMask) | (liB & ~liMask);
+    }
+
+    inline s32 IntMax(s32 liA, s32 liB)
+    {
+        const s32 liSign = liB - liA;
+        const s32 liMask = liSign >> 31;
+        return (liA & liMask) | (liB & ~liMask);
+    }
+}
+
 namespace BrnMath
 {
     // DWARF BrnMathUtils.cpp:48 (ARTIST 0x825405A0): a transform at lPosition facing lAt, with lUp as its Y axis.

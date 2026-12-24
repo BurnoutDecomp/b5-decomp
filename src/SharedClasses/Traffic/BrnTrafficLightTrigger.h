@@ -22,6 +22,7 @@
 #include "BrnCommonTypes.h"   // Vector3 / Vector3Plus / Matrix44Affine (rw::math::vpu), CgsID
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                      // CGS_ASSERT_AT (LightTriggerId::Set)
 #include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerId.h"            // BrnWorld::TriggerId (the base of LightTriggerId)
+#include "SharedClasses/Traffic/BrnTrafficSharedMaths.h"                                // ExpandPosPlusYRotToTransform (LightTrigger::GetTransform)
 #include "SharedClasses/Traffic/BrnTrafficSharedConstants.h"                            // KU_MAX_HULLS (LightTriggerId::Set's assert)
 
 // The assert file ARTIST bakes for the asserts inlined from this header (ManageTriggers 0x82747518:
@@ -134,10 +135,8 @@ struct LightTrigger
     Vector3 GetDimensions() const { return mDimensions; }
 
     // :94. Likewise folded on the console -- ManageTriggers calls
-    // BrnTraffic::ExpandPosPlusYRotToTransform(mPosPlusYRot) directly @0x82747800. Bodied in
-    // BrnTrafficLightTrigger.cpp rather than here so this header need not pull in
-    // Junctions/BrnTrafficLightCollection.h (which drags BrnCoronaManager.h behind it).
-    Matrix44Affine GetTransform() const;
+    // BrnTraffic::ExpandPosPlusYRotToTransform(mPosPlusYRot) directly @0x82747800, on its own result slot.
+    Matrix44Affine GetTransform() const { return ExpandPosPlusYRotToTransform(mPosPlusYRot); }
 
     // :100 / :105 -- declared-only, the LightTriggerStartData precedent below. The record holds no
     // pointers, so both are no-ops on the shipped data and nothing in this tree calls them.

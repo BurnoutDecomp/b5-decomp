@@ -62,6 +62,12 @@ namespace
 
     const f32 KF_RACE_END_RAMP_DOWN_DIST                                = 1505.0f;   // :166, 0x820BA814
     const f32 KF_RACE_END_RAMP_DOWN_SCALE                               = 0.5f;   // :167, 0x820BA818
+    const u16 KAU16_WORST_CASE_HULLS[15] =   // :170, 0x820BA81C
+    {
+        98, 99, 100, 101, 102,
+        119, 120, 121, 122, 123,
+        140, 141, 142, 143, 144
+    };
     const f32 KF_MIN_PLAYER_SPEED_FOR_NEAR_MISS                         = 30.0f;   // :196, 0x820BA83C
     const f32 KF_MIN_PLAYER_DISTANCE_FOR_NEAR_MISS                      = 5.0f;   // :197, 0x820BA840
     const f32 KF_MIN_PLAYER_DISTANCE_AGAINST_OTHER_PLAYER_FOR_NEAR_MISS = 10.0f;   // :198, 0x820BA844

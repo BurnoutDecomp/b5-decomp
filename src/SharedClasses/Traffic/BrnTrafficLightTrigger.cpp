@@ -35,25 +35,6 @@ void LightTriggerStartData::FixDown(const void* lpBase)
 {
 }
 
-// =============================================================================================
-// LightTrigger::GetTransform -- DWARF BrnTrafficLightTrigger.h:94. No standalone X360 symbol.
-//
-// [stuntrace waveD, agent D1] Recovered from its single fold site, the one function in the image
-// that turns a light trigger into a world volume --
-// BrnTraffic::TrafficEntityModule::ManageTriggers @0x82747518:
-//   0x827477F0  lvx128 v1, r31, r23          ; r23 == 16 -> &mPosPlusYRot
-//   0x827477F4  addi   r3, r1, var_F0        ; the sret slot for the returned Matrix44Affine
-//   0x82747800  bl     BrnTraffic::ExpandPosPlusYRotToTransform
-// i.e. the accessor IS that call, with the record's own packed lane as the argument. The callee
-// (a rotation about Y by the packed w, with the packed xyz as the translation row) is
-// reconstructed in Junctions/BrnTrafficLightCollection.cpp. Its declaration is homed at
-// SharedClasses/Traffic/BrnTrafficSharedMaths.h:81.
-// =============================================================================================
-Matrix44Affine LightTrigger::GetTransform() const
-{
-    return ExpandPosPlusYRotToTransform(mPosPlusYRot);
-}
-
 // GetStartPosition (X360 @ 0x8231BB50) - spawn position for start-grid slot luIndex.
 // R31 = 16*luIndex + this -> &maStartingPositions[luIndex] (array at +0).
 Vector3 LightTriggerStartData::GetStartPosition(u32 luIndex) const

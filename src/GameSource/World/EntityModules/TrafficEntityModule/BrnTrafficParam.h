@@ -2,6 +2,7 @@
 #define BRN_TRAFFIC_PARAM_H
 
 #include "types.hpp"
+#include <cfloat>   // FLT_MAX (ParamNeedToSlowData::Clear)
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -255,6 +256,9 @@ public:
     bool IsAlive() const { return (mxFlags & E_FLAG_ALIVE) != 0; }
     void SetNeedsNewPlan();   // DWARF h:389, header-inline (body below)
     void ClearNeedsNewPlan();   // DWARF, header-inline (body below)
+    bool NeedsNewPlan() const;   // DWARF, header-inline (body below)
+    // DWARF BrnTrafficParam.h UpdatePreUpdateLocation (body h:722/:723): where this param started the frame.
+    void UpdatePreUpdateLocation() { muStartSectionIndex = muSectionIndex; muStartHullIndex = muHullIndex; }
     bool IsDying() const { return (mxFlags & E_FLAG_DYING) != 0; }
     // DWARF spells the three reads of the history bits WasBornThisFrame, HasDied and HasChangedSection.
     bool WasBornThisFrame() const { return (mxEffectAndHistoryState & E_HISTORY_BORN) != 0; }
@@ -360,7 +364,14 @@ struct ParamNeedToSlowData
         mfStopDist      = rw::math::fpu::MAX_FLOAT;
         mfTargetSpeed   = rw::math::fpu::MAX_FLOAT;
     }
-    void Clear();        // :456
+    void Clear()         // :456, inlined in UpdateParams_DoTimeSlicedLogic (0x82744950..0x82744964)
+    {
+        muParamInFront  = static_cast<u16>(KU_INVALID_PARAM);
+        miBehaviour     = -1;
+        mfNextParamDist = FLT_MAX;
+        mfTargetSpeed   = FLT_MAX;
+        mfStopDist      = FLT_MAX;
+    }
 };
 
 // @0x827134C0, header-inline (assert line 813): ARTIST expands it in NukeTrafficJams (0x827361BC..0x827361F8) and calls
@@ -369,6 +380,13 @@ inline void Param::SetShouldBeRemoved()
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 813);
     mxFlags |= E_FLAG_SHOULD_BE_REMOVED;
+}
+
+// ARTIST UpdateParams inlines it with its IsAlive assert on line 1062 (0x82744DA8..0x82744DC4).
+inline bool Param::NeedsNewPlan() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1062);
+    return (mxEffectAndHistoryState & E_HISTORY_NEEDS_NEW_PLAN) != 0;
 }
 
 // DWARF h:389; ARTIST inlines it with its IsAlive assert on the header's line 1092 (li r5, 0x444 at

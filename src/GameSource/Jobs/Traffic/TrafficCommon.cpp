@@ -29,7 +29,7 @@ void BrnTraffic::UpdateVehiclesJobParams::Construct(
     bool                       lbDEBUGStopTrafficMoving,
     Vector3                    lvBehaviourCentre,
     f32                        lfCrashSliderFinalValue,
-    DebugRenderStreamReader*   lpDebugStream)
+    CgsDev::DebugRenderStreamReader*   lpDebugStream)
 {
     CGS_ASSERT_AT(lpapHulls,             "lpapHulls", CGS_ARTIST_ABS_TRAFFICCOMMON_H_FILE, 237);
     CGS_ASSERT_AT(lpaParams,             "lpaParams", CGS_ARTIST_ABS_TRAFFICCOMMON_H_FILE, 238);

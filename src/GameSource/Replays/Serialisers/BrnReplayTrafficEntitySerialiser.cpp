@@ -404,7 +404,7 @@ namespace BrnReplays
     // materialised `li 0 / li 1 / clrlwi / cmplwi` bool in the asm), the `lbz 0x50` flag is IsKeyFrame()
     // (the member at +0x50; the earlier mbAllowStreaming reads here were the wrong byte, +0x5A), and
     // ARTIST calls GetStaticLayout() afresh for every use of the buffer (nothing is cached in a local).
-    bool TrafficEntitySerialiser::Read()
+    bool TrafficEntitySerialiser::Read(const void*)
     {
         Lock();
         CGS_ASSERT_AT(GetStaticLayout() != 0, "GetStaticLayout()", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 138);
@@ -441,7 +441,7 @@ namespace BrnReplays
 
     // @0x8265F4E8
     // Top-level record dispatch (the write mirror of Read).
-    bool TrafficEntitySerialiser::Write()
+    bool TrafficEntitySerialiser::Write(const void*)
     {
         Lock();
         CGS_ASSERT_AT(GetStaticLayout() != 0, "GetStaticLayout()", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 228);

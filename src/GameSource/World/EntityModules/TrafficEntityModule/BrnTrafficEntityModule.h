@@ -501,6 +501,9 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
                                 BrnTrafficIO::OutputBuffer_PostPhysics* lpOutput,
                                 BrnUpdateSet lUpdateSet );
 
+        // DWARF h:1263: the point the behaviour simulation is centred on, the last camera position (+0x728C0).
+        Vector3 GetBehaviourCentre() const { return mCameraLastFrame.GetTransform().Pos(); }
+
         // ---- the render trio (WorldModule::GenerateDispatchLists @0x827D1CE8) ----
         // Bodies in BrnTrafficEntityModule_Render.cpp. Each signature is the DecFIGS DWARF's
         // parameter list (:19315 / :23926 / :23103), cross-checked against the X360 call site
@@ -656,6 +659,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         bool  IsPaused();                                            // @ 0x82707560
         bool  ShouldBeHollywoodAction();                             // @ 0x827075C8
         bool  NeedToTakeActionAgainstJunctionFUP();                  // @ 0x82707FD0
+        bool  NeedToTakeActionAgainstOnlineJunctionFUP() const;      // DWARF h:1881; ARTIST inlines it (0x82745B3C..0x82745B78)
         void  EnterReplay();                                         // @ 0x827081D8
         void  LeaveReplay();                                         // @ 0x82708248
         void  RestartTraffic();                                      // @ 0x82708F98
@@ -1010,7 +1014,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         void EnterTearingDownState();    // @ 0x82708168
         void EnterRunningState();        // @ 0x827080E8
         bool IsDecisionFrame();          // @ 0x827074E0
-        void UpdateDensity();            // @ 0x82716318
+        void UpdateDensity(const BrnTrafficIO::InputBuffer_PostPhysics* lpInput);            // @ 0x82716318
 
         // DWARF :1140 gives the shape; the X360 has no standalone export because every call
         // site inlines it to the flag load (SpawnShowtimeTraffic @0x82743088:
@@ -1074,8 +1078,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         void UpdateDEBUG();             // @0x8271DC78; ages fired-kill-zone entries, then validates SoA
         // DWARF .cpp:3905. @0x82741AF8, PreSceneUpdate's RUNNING arm (0x8274ABBC).
         void HandleIncomingNetworkData(const BrnTrafficIO::InputBuffer_PreScene* lpInput);
-        void SpawnNewTraffic(const ActiveHullSet& lrNewActiveHulls);      // @ 0x82748A40
-        void FillNewHull(u16 luHull);                                     // @ 0x82743600
+        void SpawnNewTraffic(ActiveHullSet* lpNewHulls);      // @ 0x82748A40
+        void FillNewHull(u32 luHullIndex);                                // @ 0x82743600
         u8   PickVehicleToSpawn(u32 luFlowTypeId);                        // @ 0x827235F8
 
         // The SHOWTIME half of the ladder (bodies in _wT1_07.cpp). DWARF :1566 / :1548 /
@@ -1152,6 +1156,9 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // cars only when lbIncludeStatic. ABI: r3 this, v1 centre, f1 radius, f2 height, r6 the
         // bool (the two floats eat the r4/r5 slots).
         void KillAllTrafficInCylinder(Vector3 lvCentre, f32 lfRadius, f32 lfHeight, bool lbIncludeStatic);
+        // DWARF h:1791 (.cpp 4062). ARTIST inlines it in HandleExternalRequests (0x8274C118..0x8274C19C).
+        void KillAllTrafficInCylinderWhenCameraIsNotLooking(const Vector3 lCentre, f32 lfRadius, f32 lfHalfHeight,
+                                                            bool lbKillStatic, const VecFloat lfMinDistFromCameraSq);
 
         // While the race cars are protected on the start line and the module is RUNNING, on a decision
         // frame, clear every car (parked ones too) from a 200 m x 10 m cylinder on lPlayerPosition.
@@ -1541,9 +1548,9 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // whose high dword luHalfEntityWord already is. The body never reads it (r5 is not even
         // saved in the prologue); it is kept so the argument list matches the console's and a
         // later reader is not left wondering which of the six arguments went missing.
-        void HandleHalfPotentialContact(u32 luHalfEntityWord,
-                                        u64 lu64HalfVolumeInstanceId,
-                                        u32 luOtherHalfEntityWord,
+        void HandleHalfPotentialContact(CgsSceneManager::EntityId lVehicleEntity,
+                                        CgsSceneManager::VolumeInstanceId lVehicleVolumeId,
+                                        CgsSceneManager::EntityId lOtherEntity,
                                         BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
                                         TotalTrafficBitArray* lpCreatedBodies);
 
@@ -1743,8 +1750,9 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
 
         u16                   muUpdateCount;                        // :755
 
-        bool                  mbInReplay;                           // :757
-        bool                  mbAllowTrafficDeformationSkinning;    // :758
+        // DWARF :757 mbInReplay is not in this build: 0x71B32 is PS3's :758 (PreSceneUpdate PS3 lines 2226 / 2230 store it),
+        // and mbReplayPlayback below carries the replay flag.
+        bool                  mbAllowTrafficDeformationSkinning;    // :758 (X360 +0x71B32)
 
         CgsContainers::Array<CollidableVehicleInfo4, KU_MAX_COLLIDABLE_CACHED_TRAFFIC_ARRAY>
                               mCachedCollidableList;                // :760

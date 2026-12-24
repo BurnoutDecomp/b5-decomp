@@ -24,7 +24,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h" // VehicleTypeRuntime
 
 // -- opaque peripheral type (used only as a pointer here) -------------------------
-struct DebugRenderStreamReader;
+namespace CgsDev { class DebugRenderStreamReader; }
 
 namespace BrnTraffic {
 
@@ -46,10 +46,10 @@ enum JobProcess
 // DWARF TrafficCommon.h:69 -- sizeof 8, no vptr.
 struct BaseTrafficJobParams
 {
-    void Construct(JobProcess leProcess, DebugRenderStreamReader* lpDebugStream);
+    void Construct(JobProcess leProcess, CgsDev::DebugRenderStreamReader* lpDebugStream);
 
     JobProcess               meProcess;      // +0x00
-    DebugRenderStreamReader*  mpDebugStream;  // +0x04
+    CgsDev::DebugRenderStreamReader*  mpDebugStream;  // +0x04
 };
 
 // DWARF TrafficCommon.h:95 -- offsets pinned by Construct @ 0x82706E28.
@@ -76,7 +76,7 @@ struct CGS_ALIGN(16) UpdateVehiclesJobParams : public BaseTrafficJobParams
         bool                      lbDEBUGStopTrafficMoving,
         Vector3                   lvBehaviourCentre,
         f32                       lfCrashSliderFinalValue,
-        DebugRenderStreamReader*  lpDebugStream);
+        CgsDev::DebugRenderStreamReader*  lpDebugStream);
 
     void SetOutputs(PhysicalRequestInfoList* lpOutNewPhysicalRequests);
 

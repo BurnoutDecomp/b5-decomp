@@ -512,6 +512,14 @@ inline Vector3 Vehicle::GetTargetPos() const
     return mTargetPos;
 }
 
+// BrnTrafficVehicle.h:1806 and :860 .. :862, inlined in TrafficEntityModule::GenerateDriverInputs (0x8274937C, 0x827497BC).
+inline s32 Vehicle::GetPhysicalReason() const
+{
+    CGS_ASSERT_AT(IsAlive(),
+        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1806 /* ARTIST 0x8270556C */);
+    return miPhysicalReason;
+}
+
 // BrnTrafficVehicle.h:860..:873. Inlined in Update3PointTurnManoeuvre (ARTIST 0x8271928C) and UpdateStuckReverseManoeuvre
 // (0x82719720); the out-of-line copy is 0x8270E648.
 inline void Vehicle::SetCurrentManoeuvre(Manoeuvre leManoeuvre)

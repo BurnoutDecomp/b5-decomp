@@ -23,8 +23,9 @@ namespace BrnReplays
         void CheckStaticLayoutCleared();
 
         // @0x8265F2D8 / @0x8265F4E8 -- playback / record one frame (top-level dispatch).
-        bool Read();
-        bool Write();
+        // The argument is unused; the callers pass 0 (PreSceneUpdate 0x8274AA3C, PostPhysicsUpdate 0x8274EF34).
+        bool Read(const void*);
+        bool Write(const void*);
 
         // @0x8265DD38 / @0x8265D288 -- playback / record one whole frame buffer.
         void ReadFrame(TrafficEntitySerialiserStaticLayout* lpFrame, s32 liArg3);

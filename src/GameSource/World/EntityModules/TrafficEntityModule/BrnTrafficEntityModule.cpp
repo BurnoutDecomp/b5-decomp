@@ -54,6 +54,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h" // the spec Prepare reads
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"   // EventReceiverQueue<4096,16>
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h"            // GetGameDataEvent
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"   // RequestInterface<4096>::LoadVehicle (LoadData expands it)
 #include "GameSource/Resource/SharedIO/BrnAssetIds.h"                  // BrnResource::EAssetSet
 #include "GameShared/GameClasses/Core/CgsID.h"                         // CgsIDUnCompress, KI_CGSID_STRING_LEN
 #include "GameShared/GameClasses/SceneManager/CgsVolumeId.h"           // CgsSceneManager::VolumeId
@@ -290,6 +291,15 @@ namespace BrnTraffic
         if (!mbAllowDivergentBehaviour)
             return false;
         return mfJunctionFUP >= KF_JUNCTION_FUP_SCORE_NEEDS_ACTION;
+    }
+
+    // DWARF h:1881, the online threshold (0x820BA294).
+    bool TrafficEntityModule::NeedToTakeActionAgainstOnlineJunctionFUP() const
+    {
+        if (mbDEBUGOverrideJunctionFUP)
+            return true;
+
+        return mfJunctionFUP >= KF_JUNCTION_FUP_ONLINE_SCORE_NEEDS_ACTION;
     }
 
     // 0x827081D8: optional debug message, then clear the replay asset-ready byte.
@@ -838,21 +848,6 @@ namespace BrnTraffic
 {
 namespace
 {
-    // Is this queue's backing buffer bound yet? `mpcData` is protected on
-    // CgsModule::BaseEventReceiverQueue and that shared type exposes no accessor, so it is read
-    // through a derived-class pointer-to-member, the one form of protected access available
-    // without growing a type this file does not own. Zero-initialised module storage has
-    // mpcData == 0, EventReceiverQueue::Construct binds it to the embedded macData, and
-    // Clear() never touches it. So this is a per-object "already Constructed?" test.
-    struct ReceiverQueueBinding : public CgsModule::BaseEventReceiverQueue
-    {
-        static bool IsBound( const CgsModule::BaseEventReceiverQueue& lrQueue )
-        {
-            u8* CgsModule::BaseEventReceiverQueue::* const lpBufferMember =
-                &ReceiverQueueBinding::mpcData;
-            return (lrQueue.*lpBufferMember) != 0;
-        }
-    };
 
     // Console offsets for the named members below, attestation only. They are 32-bit-pointer
     // displacements and never valid on this LP64 host.
@@ -918,90 +913,6 @@ namespace
     // NOT IN THE X360 BINARY.
 
 
-    // Inlining reversal: LoadData's two per-vehicle-type request passes (ATTRIBS at LABEL_20,
-    // PHYSICS at LABEL_33) are identical apart from the asset set, so this is the shared "give
-    // me the bare asset name for vehicle type N" step.
-    //
-    // In the pseudocode, `__ROL4__(v52, 3)` is `assetId * 8`, the attested VehicleAsset stride,
-    // and the "+4" is Hex-Rays splitting the 8-byte CgsID load on a big-endian host, not a
-    // member at +4. TrafficCarStreamer::SetAssetList @0x82753A38 does the same read over the
-    // same array, which confirms the 8 bytes are one id and the truncation is at the first
-    // space.
-    void UnCompressVehicleAssetName( const TrafficData* lpData, u32 luVehicleType,
-                                     char* lpacName )
-    {
-        const u32 luAssetId = lpData->mpaVehicleTypes[luVehicleType].muAssetId;
-
-        CgsIDUnCompress( lpData->mpaVehicleAssets[luAssetId].GetVehicleId(), lpacName );
-
-        // CgsIDUnCompress right-pads with spaces; the asset name is the head.
-        char* lpcFirstSpace = strstr( lpacName, " " );
-        if ( lpcFirstSpace != 0 )
-        {
-            *lpcFirstSpace = '\0';
-        }
-    }
-
-    // The re-rolled body of both request passes. A free function rather than a member, because
-    // a member would need a declaration in BrnTrafficEntityModule.h; every value it needs is
-    // passed in.
-    //
-    // The console re-reads mpData->muNumVehicleTypes through ResourcePtr::operator-> on every
-    // iteration of the bound test (four separate operator-> calls appear in the loop). That is
-    // an artefact of the resource-pointer accessor, not a semantic, so the bound is read once.
-    void RequestVehicleAssetsForEveryType( BrnTrafficIO::OutputBuffer_Prepare*  lpOutputBuffer,
-                                           CgsModule::BaseEventReceiverQueue*   lpReceiverQueue,
-                                           const TrafficData*                   lpData,
-                                           s32*                                 lpiRequestCount,
-                                           BrnResource::EAssetSet               leAssetSet )
-    {
-        *lpiRequestCount = 0;
-
-        lpOutputBuffer->LockForWrite();
-
-        for ( u32 luVehicleType = 0;
-              luVehicleType < lpData->muNumVehicleTypes;
-              luVehicleType++ )
-        {
-            char lacAssetName[KI_CGSID_STRING_LEN];
-            UnCompressVehicleAssetName( lpData, luVehicleType, lacAssetName );
-
-            const s32 liEventId = ( *lpiRequestCount )++;
-
-            lpOutputBuffer->GetResourceRequestInterface()->LoadVehicle(
-                lpReceiverQueue, liEventId, KI_VEHICLE_ASSET_POOL_ID,
-                lacAssetName, leAssetSet );
-        }
-
-        lpReceiverQueue->Clear();
-        lpOutputBuffer->UnlockForWrite();
-    }
-
-    // The ATTRIBS drain (LABEL_27). Walks every queued record asserting its KIND word is 50 and
-    // binds nothing. The console's `if ( v78 != -8 )` guard is Hex-Rays rendering "the queue has
-    // no backing buffer" (mpBuffer + miStartOffset), which on the host is exactly "GetFirstEvent
-    // handed back a null record".
-    void DrainAssetReplies( CgsModule::BaseEventReceiverQueue* lpReceiverQueue )
-    {
-        if ( lpReceiverQueue->GetCount() <= 0 )
-        {
-            return;
-        }
-
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        s32 liKind = lpReceiverQueue->GetFirstEvent( &lpEvent, &liSize );
-
-        while ( lpEvent != 0 )
-        {
-            CGS_ASSERT( liKind == KI_RESPONSE_LOAD_GAMEDATA_ASSET,
-                        "Invalid event id received" );                   // baked line 1214
-
-            const CgsModule::Event* lpNext = 0;
-            liKind  = lpReceiverQueue->GetNextEvent( lpEvent, &lpNext, &liSize );
-            lpEvent = lpNext;
-        }
-    }
 
     // LAYOUT: mReceiverQueue (BrnTrafficEntityModule.h:751) and mTrafficLightManager (:816) are
     // ordinary named members, so the compiler places them and declaration order is the whole
@@ -1093,212 +1004,179 @@ TrafficEntityModule::FindVehicleTypeAttribKey_EXPENSIVE( u32 luVehicleType ) con
 // TrafficData resource, and TrafficData::mTrafficLights is a by-value member of it
 // (BrnTrafficDataResourceType.h:75), already relocated by TrafficData::FixUp.
 // ============================================================================
-bool TrafficEntityModule::LoadData( BrnTrafficIO::OutputBuffer_Prepare* lpOutputBuffer )
+bool TrafficEntityModule::LoadData( BrnTrafficIO::OutputBuffer_Prepare* lpOutput )
 {
-    TrafficReceiverQueue& lrReceiverQueue = mReceiverQueue;             // console +0x314
-    CgsResource::ResourcePtr<TrafficData>& lrData = mpData;             // console +0x71840
-
-    switch ( meResourceStage )                                          // console +0x2F8
+    switch ( meResourceStage )
     {
     case E_RESOURCE_LOAD_BASEDATA_NOT_STARTED:
-        // Case 0: LoadTrafficLanes @0x827468C0 (event id 1, pool 5) inside a write lock, then
-        // straight into case 1. The console does not return here.
-        lpOutputBuffer->LockForWrite();
-        lpOutputBuffer->GetResourceRequestInterface()->LoadTrafficLanes(
-            &lrReceiverQueue, KI_DATA_ACQUIRE_REQUEST, KI_LANE_DATA_POOL_ID );
-        lpOutputBuffer->UnlockForWrite();
-        // fall through -- the console falls into LABEL_3 on the same tick.
+        lpOutput->LockForWrite();
+        lpOutput->GetResourceRequestInterface()->LoadTrafficLanes( &mReceiverQueue, KI_DATA_ACQUIRE_REQUEST, KI_LANE_DATA_POOL_ID );
+        lpOutput->UnlockForWrite();
+        // fall through
 
     case E_RESOURCE_LOAD_BASEDATA_REQUESTED:
-    {
-        // LABEL_3 sets the stage FIRST (it is the fall-through landing point as well as
-        // case 1's own entry), then tests the reply count.
         meResourceStage = E_RESOURCE_LOAD_BASEDATA_REQUESTED;
-
-        if ( lrReceiverQueue.GetCount() != 1 )
+        if ( mReceiverQueue.GetLength() == 1 )
         {
-            if ( lrReceiverQueue.GetCount() >= 1 )
-            {
-                // More than one reply queued -- a non-gating tripwire, then bail.
-                CGS_ASSERT_AT( lrReceiverQueue.GetCount() < 1,
-                            "mReceiverQueue.GetLength() < 1" , CGS_ARTIST_FILE, 1064);          // baked line 1064
-            }
+            const CgsModule::Event* lpEvent;
+            s32 liEventSize;
+            const s32 liEventType = mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
+            CGS_ASSERT_AT( liEventType == KI_RESPONSE_GET_TRAFFIC_LANES,
+                           "TrafficEntityModule::LoadData has received a resource with an ID that wasn't requested", CGS_ARTIST_FILE, 1051 );
+
+            const BrnResource::GameDataIO::GetTrafficLaneDataResponse* lpAcquire =
+                static_cast<const BrnResource::GameDataIO::GetTrafficLaneDataResponse*>( lpEvent );
+            CGS_ASSERT_AT( lpAcquire->miEventId == KI_DATA_ACQUIRE_REQUEST,
+                           "lpAcquire->GetEventId() == KI_DATA_ACQUIRE_REQUEST", CGS_ARTIST_FILE, 1055 );
+            mpData = lpAcquire->GetTrafficLaneHandle();
+
+            mStreamer.SetAssetList( mpData->muNumVehicleAssets, mpData->mpaVehicleAssets );
+            mReceiverQueue.Clear();
+        }
+        else
+        {
+            CGS_ASSERT_AT( mReceiverQueue.GetLength() < 1, "mReceiverQueue.GetLength() < 1", CGS_ARTIST_FILE, 1064 );
             return false;
         }
-
-        // The console reads the record's TYPE word directly out of the queue buffer and takes
-        // the payload at +8. Expressed through the queue's accessor, as
-        // BrnTriggerQueryManager_Prepare.cpp:224 and BrnDirectorWorldMap.cpp:214 do for the
-        // identical reply.
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        const s32 liType = lrReceiverQueue.GetFirstEvent( &lpEvent, &liSize );
-
-        if ( liType != KI_RESPONSE_GET_TRAFFIC_LANES )
-        {
-            CGS_ASSERT_AT( liType == KI_RESPONSE_GET_TRAFFIC_LANES,
-                        "TrafficEntityModule::LoadData has received a resource with an ID that wasn't requested" , CGS_ARTIST_FILE, 1051); // line 1051
-        }
-
-        const BrnResource::GameDataIO::GetGameDataEvent* lpAcquire =
-            static_cast<const BrnResource::GameDataIO::GetGameDataEvent*>( lpEvent );
-
-        CGS_ASSERT_AT( lpAcquire->miEventId == KI_DATA_ACQUIRE_REQUEST,
-                    "lpAcquire->GetEventId() == KI_DATA_ACQUIRE_REQUEST" , CGS_ARTIST_FILE, 1055);   // baked line 1055
-
-        // The seat. The console reads the handle at payload +0x20; the host handle is 16 bytes
-        // where the console's is 8, so it is read by member.
-        lrData = reinterpret_cast<const BrnResource::GameDataIO::GetTrafficLaneDataResponse*>(lpAcquire)->GetTrafficLaneHandle();
-
-        // ARGUMENT ORDER, measured at 0x82746C1C..0x82746C2C: r4 comes from
-        // `lbz r4,0x18(TrafficData)` (the u8 COUNT) and r5 from `lwz r31,0x34(TrafficData)`
-        // (the asset-array POINTER), so the count is first and the pointer second.
-        //
-        // This publishes the catalogue only. The bundle request comes from
-        // TrafficCarStreamer::Update, pumped by UpdateStreaming @0x82748848.
-        mStreamer.SetAssetList( mpData->muNumVehicleAssets, mpData->mpaVehicleAssets );
-
-        lrReceiverQueue.Clear();
-    }
-    // fall through -- the console does NOT return here; LABEL_3 runs straight into LABEL_10.
+        // fall through
 
     case E_RESOURCE_LOAD_VEHICLELISTAQUIRE:
-        // LABEL_10 (case 2). The Clear is inside the lock bracket and after the post: the
-        // console drops whatever the lane reply left behind before it waits for the list.
         meResourceStage = E_RESOURCE_LOAD_VEHICLELISTAQUIRE;
-
-        lpOutputBuffer->LockForWrite();
-        lpOutputBuffer->GetResourceRequestInterface()->GetVehicleList(
-            &lrReceiverQueue, KI_VEHICLE_LIST_REQUEST );
-        lrReceiverQueue.Clear();
-        lpOutputBuffer->UnlockForWrite();
-        // fall through -- LABEL_11.
+        lpOutput->LockForWrite();
+        lpOutput->GetResourceRequestInterface()->GetVehicleList( &mReceiverQueue, KI_VEHICLE_LIST_REQUEST );
+        mReceiverQueue.Clear();
+        lpOutput->UnlockForWrite();
+        // fall through
 
     case E_RESOURCE_LOAD_WFVEHICLELISTAQUIRE:
     {
-        // LABEL_11 (case 3). The native list response carries its list pointer at +0x20.
         meResourceStage = E_RESOURCE_LOAD_WFVEHICLELISTAQUIRE;
-
-        if ( lrReceiverQueue.GetCount() < 1 )
+        if ( mReceiverQueue.GetLength() < 1 )
         {
-            return false;
+            break;
         }
 
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        lrReceiverQueue.GetFirstEvent( &lpEvent, &liSize );
-
-        const BrnResource::GameDataIO::GetVehicleListResponse* lpListReply =
+        s32 liEventSize;
+        const CgsModule::Event* lpEvent;
+        mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
+        const BrnResource::GameDataIO::GetVehicleListResponse* lpResponse =
             static_cast<const BrnResource::GameDataIO::GetVehicleListResponse*>( lpEvent );
-
-        CGS_ASSERT( lpListReply->miEventId == KI_VEHICLE_LIST_REQUEST,
-                    "Invalid event id received" );                       // baked line 1108
-
-        mpVehicleList = lpListReply->GetVehicleListPtr();
+        CGS_ASSERT_STREAM_AT( lpResponse->miEventId == KI_VEHICLE_LIST_REQUEST, "Invalid event id received\n", CGS_ARTIST_FILE, 1108 );
+        mpVehicleList = lpResponse->GetVehicleListPtr();
     }
-    // fall through -- LABEL_20. NOTE the console jumps to case 8, NOT case 4.
+        // fall through
 
     case E_RESOURCE_LOAD_ATTRIBS:
-        // LABEL_20 (case 8). The event id is the RUNNING REQUEST COUNTER, numerically the
-        // vehicle-type index for this loop; stage 7's assert spells it as a type index, and the
-        // counter is what the two WFLOAD stages compare their reply count against. Kept as the
-        // counter.
         meResourceStage = E_RESOURCE_LOAD_ATTRIBS;
+        miResourceRequestCount = 0;
+        lpOutput->LockForWrite();
+        for ( u32 luVehicleType = 0; luVehicleType < mpData->muNumVehicleTypes; ++luVehicleType )
+        {
+            // The bundle name is the unpacked asset id up to its first space.
+            char lacIDBuffer[13];
+            const u32 luAssetId = mpData->mpaVehicleTypes[luVehicleType].muAssetId;
+            const CgsID lVehicleId = mpData->mpaVehicleAssets[luAssetId].GetVehicleId();
+            CgsIDUnCompress( lVehicleId, lacIDBuffer );
+            char* lpcLastChar = strstr( lacIDBuffer, " " );
+            if ( lpcLastChar != NULL )
+            {
+                *lpcLastChar = 0;
+            }
 
-        RequestVehicleAssetsForEveryType( lpOutputBuffer, &lrReceiverQueue,
-                                          mpData.operator->(), &miResourceRequestCount,
-                                          BrnResource::E_ASSETSET_ATTRIBS );
-        // fall through -- LABEL_27.
+            lpOutput->GetResourceRequestInterface()->LoadVehicle(
+                &mReceiverQueue, miResourceRequestCount++, KI_VEHICLE_ASSET_POOL_ID, lacIDBuffer,
+                BrnResource::E_ASSETSET_ATTRIBS );
+        }
+        mReceiverQueue.Clear();
+        lpOutput->UnlockForWrite();
+        // fall through
 
     case E_RESOURCE_WFLOAD_ATTRIBS:
-        // LABEL_27 (case 9). The drain binds nothing: attrib replies are counted and discarded,
-        // asserting each record's KIND word is 50 (.cpp:1214). Only the PHYSICS drain below
-        // binds a handle.
+    {
         meResourceStage = E_RESOURCE_WFLOAD_ATTRIBS;
-
-        if ( lrReceiverQueue.GetCount() < miResourceRequestCount )
+        if ( mReceiverQueue.GetLength() < miResourceRequestCount )
         {
-            return false;
+            break;
         }
 
-        DrainAssetReplies( &lrReceiverQueue );
-        // fall through -- LABEL_33.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventType = mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
+        while ( lpEvent != NULL )
+        {
+            CGS_ASSERT_STREAM_AT( liEventType == KI_RESPONSE_LOAD_GAMEDATA_ASSET, "Invalid event id received\n", CGS_ARTIST_FILE, 1214 );
+            liEventType = mReceiverQueue.GetNextEvent( lpEvent, &lpEvent, &liEventSize );
+        }
+    }
+        // fall through
 
     case E_RESOURCE_LOAD_PHYSICS:
-        // LABEL_33 (case 6): LABEL_20 with meType 1 (PHYSICS) instead of 4, and with
-        // BaseEventReceiverQueue::Clear inlined rather than called. Same semantics, so the
-        // out-of-line Clear is used.
         meResourceStage = E_RESOURCE_LOAD_PHYSICS;
+        miResourceRequestCount = 0;
+        lpOutput->LockForWrite();
+        for ( u32 luVehicleType = 0; luVehicleType < mpData->muNumVehicleTypes; ++luVehicleType )
+        {
+            // The bundle name is the unpacked asset id up to its first space.
+            char lacIDBuffer[13];
+            const u32 luAssetId = mpData->mpaVehicleTypes[luVehicleType].muAssetId;
+            const CgsID lVehicleId = mpData->mpaVehicleAssets[luAssetId].GetVehicleId();
+            CgsIDUnCompress( lVehicleId, lacIDBuffer );
+            char* lpcLastChar = strstr( lacIDBuffer, " " );
+            if ( lpcLastChar != NULL )
+            {
+                *lpcLastChar = 0;
+            }
 
-        RequestVehicleAssetsForEveryType( lpOutputBuffer, &lrReceiverQueue,
-                                          mpData.operator->(), &miResourceRequestCount,
-                                          BrnResource::E_ASSETSET_PHYSICS );
-        // fall through -- LABEL_41.
+            lpOutput->GetResourceRequestInterface()->LoadVehicle(
+                &mReceiverQueue, miResourceRequestCount++, KI_VEHICLE_ASSET_POOL_ID, lacIDBuffer,
+                BrnResource::E_ASSETSET_PHYSICS );
+        }
+        mReceiverQueue.Clear();
+        lpOutput->UnlockForWrite();
+        // fall through
 
     case E_RESOURCE_WFLOAD_PHYSICS:
     {
-        // LABEL_41 (case 7): per reply, assert the kind and the type index, seat the spec
-        // handle, then read the spec back out and Prepare the runtime with it.
         meResourceStage = E_RESOURCE_WFLOAD_PHYSICS;
-
-        if ( lrReceiverQueue.GetCount() < miResourceRequestCount )
+        if ( mReceiverQueue.GetLength() < miResourceRequestCount )
         {
-            return false;
+            break;
         }
 
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        s32 liKind = lrReceiverQueue.GetFirstEvent( &lpEvent, &liSize );
-
-        while ( lpEvent != 0 )
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventType = mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
+        while ( lpEvent != NULL )
         {
-            CGS_ASSERT( liKind == KI_RESPONSE_LOAD_GAMEDATA_ASSET,
-                        "Invalid event id received" );                   // baked line 1291
+            CGS_ASSERT_STREAM_AT( liEventType == KI_RESPONSE_LOAD_GAMEDATA_ASSET, "Invalid event id received\n", CGS_ARTIST_FILE, 1291 );
 
-            const BrnResource::GameDataIO::GetVehiclePhysicsResponse* lpReply =
+            // The request id is the vehicle type.
+            const BrnResource::GameDataIO::GetVehiclePhysicsResponse* lpResponse =
                 static_cast<const BrnResource::GameDataIO::GetVehiclePhysicsResponse*>( lpEvent );
+            const s32 liEventId = lpResponse->miEventId;
+            CGS_ASSERT_AT( liEventId < mpData->muNumVehicleTypes, "liEventId < mpData->muNumVehicleTypes", CGS_ARTIST_FILE, 1298 );
 
-            const s32 liVehicleType = lpReply->miEventId;
+            maTrafficVehiclePhysicsSpecs[liEventId] = lpResponse->GetVehiclePhysicsObjectHandle();
+            const BrnPhysics::Deformation::StreamedDeformationSpec* lpModel =
+                maTrafficVehiclePhysicsSpecs[liEventId].operator->();
+            VehicleTypeRuntime* lpRuntimeData = &maVehicleTypeRuntime[liEventId];
+            lpRuntimeData->Prepare( lpModel, FindVehicleTypeAttribKey_EXPENSIVE( liEventId ) );
 
-            CGS_ASSERT_AT( static_cast<u32>( liVehicleType ) < mpData->muNumVehicleTypes,
-                        "liEventId < mpData->muNumVehicleTypes" , CGS_ARTIST_FILE, 1298);       // baked line 1298
-
-            // The seat. Everything downstream that reads a traffic vehicle's deformation model
-            // gets it from here: VehicleTypeRuntime::Prepare's bbox/axle extraction, and
-            // through it Prepare stage 3's BoxVolume and Vehicle::InitialiseAsStatic's axle
-            // offsets.
-            maTrafficVehiclePhysicsSpecs[liVehicleType] =
-                lpReply->GetVehiclePhysicsObjectHandle();
-
-            // Console order at 0x82747210..0x82747238: bind the handle first, then read the
-            // spec pointer back out of the member just seated, then Prepare. Stage 7 binds and
-            // Prepares on the same reply, one vehicle type at a time; Prepare stage 3's
-            // AddDynamicVolume loop runs later, by which time every type has been through here.
-            const BrnPhysics::Deformation::StreamedDeformationSpec* lpPhysicsSpec =
-                maTrafficVehiclePhysicsSpecs[liVehicleType].operator->();
-
-            maVehicleTypeRuntime[liVehicleType].Prepare(
-                lpPhysicsSpec,
-                FindVehicleTypeAttribKey_EXPENSIVE( static_cast<u32>( liVehicleType ) ) );
-
-            const CgsModule::Event* lpNext = 0;
-            liKind = lrReceiverQueue.GetNextEvent( lpEvent, &lpNext, &liSize );
-            lpEvent = lpNext;
+            liEventType = mReceiverQueue.GetNextEvent( lpEvent, &lpEvent, &liEventSize );
         }
     }
-    // fall through -- LABEL_49.
+        // fall through
 
     case E_RESOURCE_ACQUIRE_COUNT:
-        // LABEL_49 / case 12.
         meResourceStage = E_RESOURCE_ACQUIRE_COUNT;
         return true;
 
     default:
-        // The console's own default arm. Stages 4/5 and 10/11 have no case label in the
-        // shipped jump table either, so landing here really is a weird state.
-        CGS_FAIL_AT( "TrafficEntityModule::LoadData in a weird state" , CGS_ARTIST_FILE, 1320);  // baked line 1320
-        return false;
+        CGS_FAIL_AT( "TrafficEntityModule::LoadData in a weird state", CGS_ARTIST_FILE, 1320 );
+        break;
     }
+
+    return false;
 }
 
 // ============================================================================
@@ -1320,195 +1198,102 @@ bool TrafficEntityModule::LoadData( BrnTrafficIO::OutputBuffer_Prepare* lpOutput
 // Stage 3 RETURNS FALSE after doing its work, so the console itself always spends one extra
 // frame there.
 // ============================================================================
-bool TrafficEntityModule::Prepare( BrnTrafficIO::OutputBuffer_Prepare* lpOutputBuffer )
+bool TrafficEntityModule::Prepare( BrnTrafficIO::OutputBuffer_Prepare* lpOutput )
 {
-    TrafficReceiverQueue& lrReceiverQueue = mReceiverQueue;             // console +0x314
-
-    switch ( mePrepareStage )                                           // console +0x2F0
+    switch ( mePrepareStage )
     {
     case E_PREPARESTAGE_START:
-    {
-
-        // The console's own stage-0 body.
-        lrReceiverQueue.Clear();                                    // BaseEventReceiverQueue::Clear
-
-        // The console's two stage-0 zero stores:
-        //   0x8274A5F4  std  r31, 0(this + 0x713A0)   ; one 64-bit zero -> the bit array
-        //   0x8274A5F8  stbx r31, this + 0x71B32      ; one byte zero   -> mbInReplay
-        //
-        // +0x713A0 == 463776 is maTrafficPhysicsInfoListBits (:686), pinned by UpdateSerialiser
-        // @0x8272DA80's `SetPhysicsData(serialiser, this + 463776, this + 360976)` where
-        // 463776 - 360976 == 102800 == 25 * sizeof(TrafficPhysicsInfo), so
-        // maTrafficPhysicsInfoList (:685) spans 360976..463776 and the bit array starts there.
-        // BitArray<25> is one 64-bit field, which is why one `std` clears it.
-        maTrafficPhysicsInfoListBits.Prepare();
-
-        // +0x71B32 == 465714 is mbInReplay (:757). mFuzzyBehaviours (:753) ends at 465712,
-        // where the u16 muUpdateCount (:755) lives: UpdateDecisionFrame @0x8274E508 increments
-        // *(this + 465712) and tests it >= 0x64, and UpdateRaceCarHulls @0x82721460 compares it
-        // against HullChangeInfo::muUpdateFrame. A u16 there puts :757/:758 at 465714/465715.
-        mbInReplay = false;
-
+        mReceiverQueue.Clear();
+        maTrafficPhysicsInfoListBits.UnSetAll();
+        mbAllowTrafficDeformationSkinning = false;
         mePrepareStage = E_PREPARESTAGE_MANAGER;
-    }
-    // fall through -- 0x8274A600 is the case-1 entry AND the case-0 fall-through target.
+        // fall through
 
     case E_PREPARESTAGE_MANAGER:
-        // 0x8274A604 `bl CgsModule::ModuleSingleBuffered::Prepare` with `this` unadjusted, then
-        // the console's `if (!result) goto LABEL_22` early-out, which is what makes the ladder
-        // resumable.
-        //
-        // HARD PRECONDITION: TrafficEntityModule::Construct @0x82740220 must have run. Its last
-        // store is `mbIsNewModule = true` (0x82741758), and ModuleSingleBuffered::Prepare
-        // @0x8286E7A0 branches on that byte: non-zero skips the old-style DataStructure ladder
-        // and returns 1; zero calls CreateInputDataStructure through the vtable. This module
-        // overrides neither Create*DataStructure, so with mbIsNewModule false the base
-        // placeholder returns null and Prepare returns FALSE every frame, hanging the boot at
-        // WorldModule::Prepare's traffic stage.
         if ( !CgsModule::ModuleSingleBuffered::Prepare() )
         {
-            return false;                                // console: LABEL_22, `result = 0`
+            break;
         }
-
         mePrepareStage = E_PREPARESTAGE_LOADINGWORLD;
-        // fall through -- 0x8274A61C.
+        // fall through
 
     case E_PREPARESTAGE_LOADINGWORLD:
-        // 0x8274A624 -- the resource ladder. REAL (partial body above).
-        if ( !LoadData( lpOutputBuffer ) )
+        if ( !LoadData( lpOutput ) )
         {
-            return false;
+            break;
         }
         mePrepareStage = E_PREPARESTAGE_VOLUMES;
-        // fall through -- 0x8274A63C.
+        // fall through
 
     case E_PREPARESTAGE_VOLUMES:
     {
-        // 0x8274A63C..0x8274A880. Publishes one shared collision volume per vehicle TYPE into
-        // the scene manager, keyed KU_HACK_BASE_VOLUME_ID + type. Without it the scene has no
-        // volume for a traffic car to instance, so a spawned car cannot take part in the fine
-        // query.
-        //
-        // The loop iterates VEHICLE TYPES, not traffic-light instances: r27 walks
-        // &maVehicleTypeRuntime[0].mBBoxHalfSize with `addi r27, r27, 0x80` (stride 128 ==
-        // sizeof(VehicleTypeRuntime)) @0x8274A86C, bounded by muNumVehicleTypes read through
-        // TrafficData::operator-> @0x8274A870.
-        //
-        // The three tripwires are over the POST-SUBTRACTION half-extents, one per lane, baked
-        // .cpp lines 946/947/948. Each is a `vcmpgefp.` against zero and is non-gating: the
-        // console reloads the vector and carries on.
-        //
-        // The console passes the WHOLE 64-bit id in r4 (`addi r11, r28, 0x24 ; clrldi r11, r11,
-        // 32`), so the `AddDynamicVolume(VolumeId, const void*, VolumeTypeFlags)` overload is
-        // the right one. The high dword is zero here, but the narrow EntityId overload would
-        // bind the wrong mangled name for a key that is a VolumeId.
-        lpOutputBuffer->LockForWrite();
+        // One box volume per vehicle type, the same shape for every car of the type.
+        lpOutput->LockForWrite();
 
-        for ( u32 luVehicleType = 0;
-              luVehicleType < mpData->muNumVehicleTypes;
-              luVehicleType++ )
+        Vector3 laResourceBuffer[256];   // DWARF .cpp:1004
+        for ( u32 luVehicleType = 0; luVehicleType < mpData->muNumVehicleTypes; ++luVehicleType )
         {
-            const CgsSceneManager::VolumeId lVolumeId(
-                static_cast<u64>( KU_HACK_BASE_VOLUME_ID + luVehicleType ) );
+            const u32 luVolumeId = KU_HACK_BASE_VOLUME_ID + luVehicleType;
+            Vector3 lBBoxHalfSize = maVehicleTypeRuntime[luVehicleType].GetBBoxHalfSize();
+            const u8 lxVolumeTypeFlags = KU8_TRAFFIC_VEHICLE_VOLUME_TYPE_FLAG;
 
-            // The console inlines the accessor; read through it here.
-            const Vector3 lBBoxHalfSize =
-                maVehicleTypeRuntime[luVehicleType].GetBBoxHalfSize();
+            // The rounded edge takes at most half the thinnest axis; the box shrinks by what it adds.
+            const VecFloat lfX = lBBoxHalfSize.X();
+            const VecFloat lfY = lBBoxHalfSize.Y();
+            const VecFloat lfZ = lBBoxHalfSize.Z();
+            const VecFloat lfMinXY   = rw::math::vpu::Min( lfX, lfY );
+            const VecFloat lfMinAxis = rw::math::vpu::Min( lfMinXY, lfZ );
+            const VecFloat lfFatness = rw::math::vpu::Min( VecFloat( KF_VEHICLE_BBOX_FATNESS ),
+                                                           lfMinAxis * VecFloat( 0.49f /* 0x8200D540 */ ) );
+            lBBoxHalfSize -= lfFatness;
+            CGS_ASSERT_AT( lBBoxHalfSize.X() >= 0.0f, "lBBoxHalfSize.X() >= 0.0f", CGS_ARTIST_FILE, 946 );
+            CGS_ASSERT_AT( lBBoxHalfSize.Y() >= 0.0f, "lBBoxHalfSize.Y() >= 0.0f", CGS_ARTIST_FILE, 947 );
+            CGS_ASSERT_AT( lBBoxHalfSize.Z() >= 0.0f, "lBBoxHalfSize.Z() >= 0.0f", CGS_ARTIST_FILE, 948 );
 
-            const f32 lfHalfX = lBBoxHalfSize.mV.x;
-            const f32 lfHalfY = lBBoxHalfSize.mV.y;
-            const f32 lfHalfZ = lBBoxHalfSize.mV.z;
+            rw::Resource lRes;
+            lRes.m_baseResources[0] = laResourceBuffer;
+            rw::collision::BoxVolume* lpBoxVolume = rw::collision::BoxVolume::Initialize( lRes, lBBoxHalfSize );
+            lpBoxVolume->mfRadius = lfFatness;
 
-            // min( hx, hy, hz ) * 0.49f, clamped to 0.44f.
-            f32 lfSmallestHalfExtent = lfHalfX;
-            if ( lfHalfY < lfSmallestHalfExtent ) { lfSmallestHalfExtent = lfHalfY; }
-            if ( lfHalfZ < lfSmallestHalfExtent ) { lfSmallestHalfExtent = lfHalfZ; }
-
-            f32 lfFatness = lfSmallestHalfExtent * 0.49000001f;
-            if ( KF_VEHICLE_BBOX_FATNESS < lfFatness )
-            {
-                lfFatness = KF_VEHICLE_BBOX_FATNESS;
-            }
-
-            const f32 lfBoxHalfX = lfHalfX - lfFatness;
-            const f32 lfBoxHalfY = lfHalfY - lfFatness;
-            const f32 lfBoxHalfZ = lfHalfZ - lfFatness;
-
-            CGS_ASSERT_AT( lfBoxHalfX >= 0.0f, "lBBoxHalfSize.X() >= 0.0f" , CGS_ARTIST_FILE, 946);   // baked line 946
-            CGS_ASSERT_AT( lfBoxHalfY >= 0.0f, "lBBoxHalfSize.Y() >= 0.0f" , CGS_ARTIST_FILE, 947);   // baked line 947
-            CGS_ASSERT_AT( lfBoxHalfZ >= 0.0f, "lBBoxHalfSize.Z() >= 0.0f" , CGS_ARTIST_FILE, 948);   // baked line 948
-
-            // The console's own stack block. AddDynamicVolume block-copies 128 bytes FROM the
-            // volume pointer (`li r5, 0x80` @0x822B1534), so 128 is the floor. This tree's
-            // other producer, BrnActiveRaceCar_wQ5_01.cpp, sizes its block to exactly that;
-            // 4096 here follows LegacySrc's `Vector3 laResourceBuffer[256]` and is a superset.
-            u8 laVolumeStorage[KU_VOLUME_SCRATCH_BYTES];
-
-            rw::Resource lVolumeResource;                      // 5x stw 0
-            lVolumeResource.m_baseResources[0] = laVolumeStorage;   // stw r11, var_10B0(r1)
-
-            rw::collision::BoxVolume* lpVolume = rw::collision::BoxVolume::Initialize(
-                lVolumeResource, lfBoxHalfX, lfBoxHalfY, lfBoxHalfZ );
-
-            // `stfs f0, 0x50(r30)` == Volume::mfRadius, LegacySrc's `SetRadius(fatness)`.
-            // BoxVolume::BoxVolume @0x82BAA0F0 has just written zero there.
-            lpVolume->mfRadius = lfFatness;
-
-            lpOutputBuffer->GetSceneInputInterface()->AddDynamicVolume(
-                lVolumeId, lpVolume, KU8_TRAFFIC_VEHICLE_VOLUME_TYPE_FLAG );
+            lpOutput->GetSceneInputInterface()->AddDynamicVolume(
+                luVolumeId, lpBoxVolume, lxVolumeTypeFlags );
         }
 
-        lpOutputBuffer->UnlockForWrite();
+        lpOutput->UnlockForWrite();
 
         mePrepareStage = E_PREPARESTAGE_DEBUG;
-        return false;                                    // console: `result = 0` at 0x8274A880
+        return false;
     }
 
     case E_PREPARESTAGE_DEBUG:
     {
-        // X360 0x8274A8A0..0x8274A8D0: register the Construct-owned native page, then carve
-        // forty 64-byte fuzzy-debug records from the same debug allocator. TrafficControls.h
-        // remains an API definition, but this original owner replaces its duplicate page.
         mpDebugComponent->Register();
         mpaDEBUGVehicleFuzzyLogic = static_cast<DEBUG_VehicleFuzzyLogic*>(
-            AllocateTrafficDebugResource(40u * sizeof(DEBUG_VehicleFuzzyLogic), 16u));
+            BrnResource::GetDebugAllocator()->AllocateMemoryResource( 40 * sizeof( DEBUG_VehicleFuzzyLogic ), 16, 0 ) );
         muDEBUGVehicleFuzzyLogicCount = 0;
 
-        // The console's second half, 0x8274A8E0..0x8274A918: this + 0x79388 is
-        // maStoredAITrafficData[0].meRaceCarIndex and +0x7938C its miNumTrafficIDs, stride 136
-        // == sizeof(StoredAITrafficData), bound 8 == E_ACTIVE_RACE_CAR_INDEX_COUNT. LegacySrc
-        // spells the same loop at BrnTrafficEntityModule.cpp:432-437; the console's
-        // `operator++(v55)` is the enum's increment operator, de-inlined to a plain loop.
-        for ( s32 liRaceCarIndex = 0;
-              liRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-              liRaceCarIndex++ )
+        for ( EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+              leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+              leRaceCarIndex++ )
         {
-            maStoredAITrafficData[liRaceCarIndex].meRaceCarIndex =
-                static_cast<EActiveRaceCarIndex>( liRaceCarIndex );
-            maStoredAITrafficData[liRaceCarIndex].miNumTrafficIDs = 0;
+            maStoredAITrafficData[leRaceCarIndex].meRaceCarIndex  = leRaceCarIndex;
+            maStoredAITrafficData[leRaceCarIndex].miNumTrafficIDs = 0;
         }
 
         mePrepareStage = E_PREPARESTAGE_DONE;
     }
-    // fall through -- LABEL_21.
+        // fall through
 
     case E_PREPARESTAGE_DONE:
-        // LABEL_21: `result = 1; *(this+0x2F4) = 0;`
         meReleaseStage = E_RELEASESTAGE_START;
-
-        // No meState latch here, deliberately. An earlier bring-up set E_STATE_RUNNING at this
-        // point, which skipped the whole E_STATE_STARTING_UP ladder, and
-        // E_STARTINGUPSTATE_POPULATING is the only place in the module that ever creates a
-        // parked car. The module now walks its own state machine: Reset @0x8272CDA0 and
-        // PostPhysicsUpdate @0x8274E6D0's STARTING_UP arm are bodied in
-        // BrnTrafficEntityModule_wT1_01.cpp, and PreSceneUpdate @0x8274A968 owns the
-        // WAITING_FOR_PLAYER -> POPULATING transition in BrnTrafficEntityModule_wT1_02.cpp.
         return true;
 
     default:
-        CGS_ASSERT_AT( false, "0" , CGS_ARTIST_FILE, 1003);                        // baked line 1003
-        return false;
+        CGS_FAIL_AT( "0", CGS_ARTIST_FILE, 1003 );
+        break;
     }
+
+    return false;
 }
 
 }
@@ -1839,7 +1624,7 @@ void TrafficEntityModule::SetVehicleTransform(u32 luIndex, const Matrix44Affine&
 static f32 KF_DENSITY_MIN_TRAFFIC_DENSITY = 0.3f;  // :276 (internal: ARTIST anchors both off one base)
 static f32 KF_DENSITY_MAX_TRAFFIC_DENSITY = 0.7f;  // :277
 
-void TrafficEntityModule::UpdateDensity()
+void TrafficEntityModule::UpdateDensity(const BrnTrafficIO::InputBuffer_PostPhysics* lpInput)
 {
     mfTrafficAmountScale = mfGameModeDensityScale;
 
@@ -2397,123 +2182,85 @@ u8 TrafficEntityModule::PickVehicleToSpawn(u32 luFlowTypeId)
 // The `muFlags` byte at +0x43 is ship-only (it postdates the earlier record) and the retail binary tests
 // only these two bits, so no enumerator is invented for them.
 // ----------------------------------------------------------------------------
-void TrafficEntityModule::FillNewHull(u16 luHull)
+void TrafficEntityModule::FillNewHull(u32 luHullIndex)
 {
-    const Hull* lpHull = GetHull(luHull);
+    const Hull* lpHull = GetHull(luHullIndex);
 
     if (mfTrafficAmountScale == 0.0f)
     {
         return;
     }
 
-    // ---- DRIVING HALF, 0x82743640..0x827439F8 --------------------------------------------
-    // The section loop lays cars along each lane at even DISTANCE spacing (the reference walks in
-    // param units and Modulos; the ship walks in metres through
-    // Section::CalcParamFromStartParamAndDistanceAlongSection) and carries the leftover
-    // fractional car from one section to the next. Two ship-only additions over the earlier revision:
-    // the initial phase is random, and each car gets a jitter of up to 0.3 spacings.
-    f32 lfVehiclesToSpawn = mRand.RandomFloat(0.0f, 0.99000001f /* 0x820224B0 */);
-
+    // A random fraction of a car to start with, so a hull does not emit its whole row in lockstep.
+    f32 lfVehiclesToSpawn = mRand.RandomFloat() * 0.99f;   // 0x820224B0
     for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
     {
-        const Section*     lpSection = lpHull->GetSection(luSection);
-        const SectionFlow* lpFlow    = &lpHull->mpaSectionFlows[luSection];  // Hull::GetFlowData, inlined
-
-        if (lpFlow->muVehiclesPerMinute == 0)
+        const Section*     lpSection  = lpHull->GetSection(luSection);
+        const SectionFlow* lpFlowData = lpHull->GetFlowData(luSection);
+        if (lpFlowData->muVehiclesPerMinute == 0)
         {
             continue;
         }
 
-        CGS_ASSERT_AT(lpSection->muNumRungs > 0, "muNumRungs > 0", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 368);   // 0x82743784, GetNumSegments inlined
-
+        const f32 lfNumSegments = static_cast<f32>(lpSection->GetNumSegments());
         const f32 lfTimeToDrive = lpSection->mfLength / lpSection->mfSpeed;
-
-        // 0x827437E8 / 0x827437F0, the same two fsels CalcTimeToNextGeneration @0x82721B08
-        // uses: raise the scaled rate to the floor, never above the section's own rate.
-        f32 lfVehiclesPerMinute = 0.0f;
-        if (lpFlow->muVehiclesPerMinute != 0 && mfTrafficAmountScale > 0.0f)
-        {
-            const f32 lfSectionRate = static_cast<f32>(lpFlow->muVehiclesPerMinute);
-            const f32 lfFloor       = (lfSectionRate >= KF_MIN_SCALED_DENSITY)
-                                          ? KF_MIN_SCALED_DENSITY
-                                          : lfSectionRate;
-            const f32 lfScaled      = mfTrafficAmountScale * lfSectionRate;
-            lfVehiclesPerMinute     = (lfScaled >= lfFloor) ? lfScaled : lfFloor;
-        }
+        const f32 lfVehiclesPerMinute = CalcModifiedDensity(lpFlowData->muVehiclesPerMinute);
         CGS_ASSERT_AT(lfVehiclesPerMinute > 0.0f, "lfVehiclesPerMinute > 0.0f", CGS_ARTIST_FILE, 8644);
-
         const f32 lfSecondsPerVehicle = KF_SECONDS_PER_MINUTE / lfVehiclesPerMinute;
 
+        // The fraction left over from one section goes into the next.
         lfVehiclesToSpawn += lfTimeToDrive / lfSecondsPerVehicle;
+        const f32 lfVehiclesLeftToSpawn = lfVehiclesToSpawn - rw::math::fpu::Floor(lfVehiclesToSpawn);
+        lfVehiclesToSpawn = rw::math::fpu::Floor(lfVehiclesToSpawn);
 
-        const f32 lfWholeVehicles     = std::floor(lfVehiclesToSpawn);   // 0x82743868 frsp f31
-        const f32 lfVehiclesLeftOver  = lfVehiclesToSpawn - lfWholeVehicles;
-
-        const f32 lfDistPerVehicle = lpSection->mfLength / lfWholeVehicles;
-        const f32 lfJitterRange    = lfDistPerVehicle * KF_FILL_RANDOM_JITTER_AMOUNT;
-
+        const f32 lfDistancePerParam = lpSection->mfLength / lfVehiclesToSpawn;
+        const f32 lfMaxParamJitter   = lfDistancePerParam * KF_FILL_RANDOM_JITTER_AMOUNT;
         f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                               0.0f, lfDistPerVehicle * lfVehiclesLeftOver,
-                               lpHull->GetRungLengthsForSection(luSection));
+                               0.0f, lfDistancePerParam * lfVehiclesLeftToSpawn, lpHull->GetRungLengthsForSection(luSection));
 
-        for (u32 luVehicle = static_cast<u32>(lfWholeVehicles); luVehicle != 0; --luVehicle)
+        u32 luVehiclesToSpawn = static_cast<u32>(lfVehiclesToSpawn);
+        while (luVehiclesToSpawn > 0)
         {
-            const f32 lfJitter = mRand.RandomFloat(0.0f, lfJitterRange);
-            const f32 lfSpawnParam = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                                         lfParamAlong, lfJitter, lpHull->GetRungLengthsForSection(luSection));
+            const f32 lfParamJitter   = mRand.RandomFloat() * lfMaxParamJitter;
+            const f32 lfJitteredParam = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
+                                            lfParamAlong, lfParamJitter, lpHull->GetRungLengthsForSection(luSection));
 
-            GenerateNewVehicle(PickVehicleToSpawn(lpFlow->muFlowTypeId),
-                               luHull,
-                               luSection,
-                               lfSpawnParam);
+            const u16 luVehicleType = PickVehicleToSpawn(lpFlowData->muFlowTypeId);
+            GenerateNewVehicle(luVehicleType, luHullIndex, luSection, lfJitteredParam);
+            --luVehiclesToSpawn;
 
             lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                               lfParamAlong, lfDistPerVehicle, lpHull->GetRungLengthsForSection(luSection));
+                               lfParamAlong, lfDistancePerParam, lpHull->GetRungLengthsForSection(luSection));
         }
 
-        lfVehiclesToSpawn = lfVehiclesLeftOver;   // 0x827439F0 fmr f30, f27
+        lfVehiclesToSpawn = lfVehiclesLeftToSpawn;
     }
 
-    for (u32 luStatic = 0; luStatic < lpHull->muNumStaticTraffic; ++luStatic)
+    for (u8 luStaticVehicle = 0; luStaticVehicle < lpHull->muNumStaticTraffic; ++luStaticVehicle)
     {
-        const StaticTrafficVehicle* lpRecord = lpHull->GetStaticVehicle(luStatic);
+        const StaticTrafficVehicle* lpNewStaticVehicle = lpHull->GetStaticVehicle(luStaticVehicle);
 
-        const u32 luExistsRoll = (mRand.RandomUInt() % KU_PERCENTAGE_ROLL_MODULUS) + 1u;
-        if (luExistsRoll > lpRecord->mExistsAtAllChance)
+        if (mRand.RandomInt(1, 100) > lpNewStaticVehicle->mExistsAtAllChance)
+        {
+            continue;
+        }
+        if ((lpNewStaticVehicle->muFlags & 2) != 0 && !mbPlayingShowtimeMode)
+        {
+            continue;
+        }
+        if (!mbAllowDivergentBehaviour && (lpNewStaticVehicle->muFlags & 1) != 0)
+        {
+            continue;
+        }
+        if (mbAllowDivergentBehaviour
+            && rw::math::vpu::MagnitudeSquared(lpNewStaticVehicle->mTransform.Pos() - GetBehaviourCentre())
+                   < KF_MIN_STATIC_SPAWNING_DISTANCE_SQ)
         {
             continue;
         }
 
-        if ((lpRecord->muFlags & 0x02u) != 0 && !mbPlayingShowtimeMode)
-        {
-            continue;
-        }
-
-        if (!mbAllowDivergentBehaviour)
-        {
-            if ((lpRecord->muFlags & 0x01u) != 0)
-            {
-                continue;
-            }
-            // The console re-reads mbAllowDivergentBehaviour here and, finding it false,
-            // jumps straight to the spawn -- i.e. the proximity cull is the
-            // divergent-behaviour arm only. Fall through to the spawn.
-        }
-        else
-        {
-            // 0x82743AFC..0x82743B28. Reference position = the +0x728C0 lane == the
-            // mCameraLastFrame transform's Pos row. Radius unk_8300CC90 == 1600.0f == 40 m
-            // squared (dyn-init thunk 0x82C662D0 squares the 40.0f splat at 0x8300CB80).
-            const Vector3 lToRecord = lpRecord->mTransform.Pos() - mCameraLastFrame.GetTransform().Pos();
-            if (rw::math::vpu::Dot(lToRecord, lToRecord) < KF_MIN_STATIC_SPAWNING_DISTANCE_SQ)
-            {
-                continue;
-            }
-        }
-
-        StaticVehicles_Generate(PickVehicleToSpawn(lpRecord->mFlowTypeID),
-                                luHull,
-                                static_cast<u8>(luStatic));
+        const u8 luVehicleType = PickVehicleToSpawn(lpNewStaticVehicle->mFlowTypeID);
+        StaticVehicles_Generate(luVehicleType, static_cast<u16>(luHullIndex), luStaticVehicle);
     }
 }
 
@@ -2538,7 +2285,7 @@ u32 TrafficEntityModule::FindFirstParamOnSection(u32 luHull, u32 luSection) cons
 //   for (i = 0; i < lrNewActiveHulls.GetLength(); ++i)  FillNewHull(lrNewActiveHulls[i]);
 //   ---- GENERATOR HALF (REAL, 0x82748BB0..) : tick mafTimesTillNextGeneration, emit ----
 // ----------------------------------------------------------------------------
-void TrafficEntityModule::SpawnNewTraffic(const ActiveHullSet& lrNewActiveHulls)
+void TrafficEntityModule::SpawnNewTraffic(ActiveHullSet* lpNewHulls)
 {
     CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 8378);
 
@@ -2547,61 +2294,55 @@ void TrafficEntityModule::SpawnNewTraffic(const ActiveHullSet& lrNewActiveHulls)
         return;
     }
 
-    for (u32 luIndex = 0; luIndex < lrNewActiveHulls.GetLength(); ++luIndex)
+    for (u32 luNewHull = 0; luNewHull < lpNewHulls->GetLength(); ++luNewHull)
     {
-        FillNewHull(lrNewActiveHulls[luIndex]);
+        FillNewHull(lpNewHulls->GetItem(luNewHull));
     }
 
-    // ---- GENERATOR HALF, 0x82748BB0.. -----------------------------------------------------
-    // Each generator counts down by the decision-frame interval. On expiry the overshoot is
-    // turned back into a distance along the lane (speed * overshoot), the car is placed there,
-    // and the emission is skipped when the first param already on that section is closer than
-    // two seconds of lane speed behind it.
+    // Each generator counts down by the decision-frame interval. On expiry the overshoot is turned back into a
+    // distance along the lane (speed * overshoot), the car is placed there, and the emission is skipped when the
+    // first param already on that section is closer than two seconds of lane speed.
     for (u32 luGenerator = 0; luGenerator < muNumGenerators; ++luGenerator)
     {
         mafTimesTillNextGeneration[luGenerator] -= mfSimTimeSinceLastDecision;
-
-        if (mafTimesTillNextGeneration[luGenerator] > 0.0f)
+        if (mafTimesTillNextGeneration[luGenerator] <= 0.0f)
         {
-            continue;
-        }
+            const u32 luHull    = maGenerators[luGenerator].muHull;
+            const u32 luSection = maGenerators[luGenerator].muSection;
 
-        const u32 luHull    = maGenerators[luGenerator].muHull;
-        const u32 luSection = maGenerators[luGenerator].muSection;
+            const Hull*        lpHull     = GetHull(luHull);
+            const SectionFlow* lpFlowData = lpHull->GetFlowData(luSection);
+            const Section*     lpSection  = lpHull->GetSection(luSection);
 
-        const Hull*        lpHull    = GetHull(luHull);
-        const SectionFlow* lpFlow    = &lpHull->mpaSectionFlows[luSection];  // Hull::GetFlowData, inlined
-        const Section*     lpSection = lpHull->GetSection(luSection);
+            const u16 luVehicleType = PickVehicleToSpawn(lpFlowData->muFlowTypeId);
 
-        const u8  luVehicleType  = PickVehicleToSpawn(lpFlow->muFlowTypeId);
-        const f32 lfDistanceIn   = -(mafTimesTillNextGeneration[luGenerator] * lpSection->mfSpeed);
-        const f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                                     0.0f, lfDistanceIn, lpHull->GetRungLengthsForSection(luSection));
+            const f32 lfDistAlong  = -(mafTimesTillNextGeneration[luGenerator] * lpSection->mfSpeed);
+            const f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
+                                         0.0f, lfDistAlong, lpHull->GetRungLengthsForSection(luSection));
 
-        bool lbGenerate = true;
-
-        const u16 luFirstParam = GetHullRuntime(luHull)->GetFirstParamInSection(luSection);
-        if (luFirstParam != static_cast<u16>(KU_INVALID_PARAM))
-        {
-            const Param* lpFirstParam = GetParam(luFirstParam);
-
-            const f32 lfFrontDist = lpSection->CalcDistanceAlongSection(lpFirstParam->mfParamAlong,
-                                                                        lpFirstParam->muCurrentSegment,
-                                                                        lpHull->GetRungLengthsForSection(luSection))
-                                    - lpFirstParam->mfBackDist;
-
-            if ((lfFrontDist - lfDistanceIn) < (lpSection->mfSpeed * KF_PARAM_MIN_SPAWN_TIME))
+            const u32 luNextParam = FindFirstParamOnSection(luHull, luSection);
+            bool lbSpawn = true;
+            if (luNextParam != KU_INVALID_PARAM)
             {
-                lbGenerate = false;
+                const Param* lpNextParam = GetParam(luNextParam);
+                const f32 lfNextParamDistAlong = lpSection->CalcDistanceAlongSection(
+                                                     lpNextParam->GetParamAlong(), lpNextParam->muCurrentSegment,
+                                                     lpHull->GetRungLengthsForSection(luSection))
+                                                 - lpNextParam->mfBackDist;
+                const f32 lfMinSpawnDistance = lpSection->mfSpeed * KF_PARAM_MIN_SPAWN_TIME;
+                if ((lfNextParamDistAlong - lfDistAlong) < lfMinSpawnDistance)
+                {
+                    lbSpawn = false;
+                }
             }
-        }
 
-        if (lbGenerate)
-        {
-            GenerateNewVehicle(luVehicleType, luHull, luSection, lfParamAlong);
-        }
+            if (lbSpawn)
+            {
+                GenerateNewVehicle(luVehicleType, luHull, luSection, lfParamAlong);
+            }
 
-        mafTimesTillNextGeneration[luGenerator] += CalcTimeToNextGeneration(luHull, luSection);
+            mafTimesTillNextGeneration[luGenerator] += CalcTimeToNextGeneration(luHull, luSection);
+        }
     }
 }
 
@@ -3029,8 +2770,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
     CGS_ASSERT_AT(lpOutNewHulls != 0, "lpOutNewHulls != NULL", CGS_ARTIST_FILE, 7278);
     CGS_ASSERT_AT(lpOutOldHulls != 0, "lpOutOldHulls != NULL", CGS_ARTIST_FILE, 7279);
 
-    // 0x8274C964..0x8274C99C: `lbzx +0x717E7 ; bne ; lwz 0x300 ; cmpwi 1 ; bne ; bl PredictHullChanges`,
-    // then `bl UpdateRaceCarHulls` unconditionally (both LIVE, crash parity FX-NETCRASH 2026-09-25).
+    // Online, publish the hulls the race cars are about to need so every peer agrees on them.
     if (!mbAllowDivergentBehaviour && meState == E_STATE_RUNNING)
     {
         PredictHullChanges(lpInput, lpOutput);
@@ -3038,194 +2778,124 @@ void TrafficEntityModule::RecalculateActiveHulls(
 
     UpdateRaceCarHulls(lpInput);
 
-    // Snapshot the previous set, then rebuild it. The console memcpy's 148 bytes (Set<u16,72>:
-    // 144 element bytes plus the 4-byte length) into a stack temp before clearing.
-    const ActiveHullSet lPreviousActiveHulls = mActiveHulls;
+    // The new active set is the union of every race car's hulls.
+    ActiveHullSet lPrevActiveHulls = mActiveHulls;
     mActiveHulls.Clear();
-
-    // ARTIST8274C9C4..8274CAC0: the original Running Worst Case toggle selects
-    // the 15 native-u16 hull IDs at 820BA81C..820BA83A instead of race-car hulls.
-    if (mbDEBUGWorstCase)
+    if (!mbDEBUGWorstCase)
     {
-        static const u16 kauDEBUGRunningWorstCaseHulls[15] =
+        for (s32 liRaceCar = 0; liRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCar)
         {
-            98, 99, 100, 101, 102,
-            119, 120, 121, 122, 123,
-            140, 141, 142, 143, 144
-        };
-        for (u32 luIndex = 0; luIndex < 15; ++luIndex)
-        {
-            mActiveHulls.Insert(kauDEBUGRunningWorstCaseHulls[luIndex]);
+            for (u32 luHullIndex = 0; luHullIndex < maaRaceCarHulls[liRaceCar].GetLength(); ++luHullIndex)
+            {
+                const u32 luRaceCarHull = maaRaceCarHulls[liRaceCar].GetItem(luHullIndex);
+                CGS_ASSERT_AT(luRaceCarHull < KU_MAX_HULLS, "luRaceCarHull < KU_MAX_HULLS", CGS_ARTIST_FILE, 7303);
+                mActiveHulls.Insert(static_cast<u16>(luRaceCarHull));
+            }
         }
     }
     else
     {
-        for (EActiveRaceCarIndex leRaceCar = E_ACTIVE_RACE_CAR_INDEX_0;
-             leRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-             leRaceCar = static_cast<EActiveRaceCarIndex>(static_cast<s32>(leRaceCar) + 1))
+        const s32 liNumWorstCaseHulls = sizeof(KAU16_WORST_CASE_HULLS) / sizeof(KAU16_WORST_CASE_HULLS[0]);
+        for (s32 liWorstCaseHullIndex = 0; liWorstCaseHullIndex < liNumWorstCaseHulls; ++liWorstCaseHullIndex)
         {
-            const CgsContainers::Array<u16, KU_MAX_ACTIVE_HULLS_PER_RACECAR>& lrRaceCarHulls =
-                maaRaceCarHulls[leRaceCar];
-
-            for (u32 luIndex = 0; luIndex < lrRaceCarHulls.GetLength(); ++luIndex)
-            {
-                const u16 luRaceCarHull = lrRaceCarHulls.GetItem(luIndex);
-                CGS_ASSERT(luRaceCarHull < KU_MAX_HULLS, "luRaceCarHull < KU_MAX_HULLS");
-                mActiveHulls.Insert(luRaceCarHull);
-            }
+            mActiveHulls.Insert(KAU16_WORST_CASE_HULLS[liWorstCaseHullIndex]);
         }
     }
 
-    // std::_Sort<u16*,int>(first, first + length, length) over the set's own buffer, ascending.
-    // The order is load-bearing online: the race-car hull tables are indexed by the LOCAL
-    // active race-car index, so every machine inserts the same hulls in a different order;
-    // the sort makes the set (hashed, and walked by FillNewHull and the generator rebuild)
-    // identical on all of them.
-    if (mActiveHulls.GetLength() != 0)
+    if (mActiveHulls.GetLength() > 0)
     {
-        u16* lpuFirst = &mActiveHulls[0];
-        std::sort(lpuFirst, lpuFirst + mActiveHulls.GetLength());
+        u16* lpBegin = &mActiveHulls[0];
+        u16* lpEnd   = lpBegin + mActiveHulls.GetLength();
+        std::sort(lpBegin, lpEnd);
     }
 
-    lpOutNewHulls->SetDifference(mActiveHulls, lPreviousActiveHulls);
-    lpOutOldHulls->SetDifference(lPreviousActiveHulls, mActiveHulls);
+    lpOutNewHulls->SetDifference(mActiveHulls, lPrevActiveHulls);
+    lpOutOldHulls->SetDifference(lPrevActiveHulls, mActiveHulls);
 
-    if (lpOutNewHulls->GetLength() != 0 || lpOutOldHulls->GetLength() != 0)
+    if (lpOutNewHulls->GetLength() > 0 || lpOutOldHulls->GetLength() > 0)
     {
-        // LABEL_43: the debug over-budget counter resets whenever the active set moved.
-        // +468932 == miDEBUGOverBudgetness (:845), pinned by the debug block's run: mpLogger
-        // @+468916, mbDEBUGStopTrafficMoving @+468920, meDEBUGAirRamToFire @+468924,
-        // miDEBUGOverrideVehicleToSpawn @+468928.
         miDEBUGOverBudgetness = 0;
     }
 
-    // ---- the same computation for the LOCAL player's hulls -------------------------------
-    const ActiveHullSet lPreviousLocalHulls = mActiveHullsForLocalPlayer;
+    // The same again for the local player's own hulls, which drive the kill-zone / light triggers.
+    ActiveHullSet lPrevActiveHullsForLocalPlayer = mActiveHullsForLocalPlayer;
     mActiveHullsForLocalPlayer.Clear();
-
     if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
-        const CgsContainers::Array<u16, KU_MAX_ACTIVE_HULLS_PER_RACECAR>& lrLocalHulls =
-            maaRaceCarHulls[meLocalPlayerIndex];
-
-        for (u32 luIndex = 0; luIndex < lrLocalHulls.GetLength(); ++luIndex)
+        for (u32 luHullIndex = 0; luHullIndex < maaRaceCarHulls[meLocalPlayerIndex].GetLength(); ++luHullIndex)
         {
-            const u16 luRaceCarHull = lrLocalHulls.GetItem(luIndex);
-            CGS_ASSERT(luRaceCarHull < KU_MAX_HULLS, "luRaceCarHull < KU_MAX_HULLS");
-            mActiveHullsForLocalPlayer.Insert(luRaceCarHull);
+            const u32 luRaceCarHull = maaRaceCarHulls[meLocalPlayerIndex].GetItem(luHullIndex);
+            CGS_ASSERT_AT(luRaceCarHull < KU_MAX_HULLS, "luRaceCarHull < KU_MAX_HULLS", CGS_ARTIST_FILE, 7350);
+            mActiveHullsForLocalPlayer.Insert(static_cast<u16>(luRaceCarHull));
         }
     }
 
-    // [T-anchor] junkyard-anchored-traffic probe (user report 2026-08-24: "the traffic
-    // despawn, like it is anchored to the junkyard and doesn't follow the player").
-    // Per sampled decision frame: the sim-box anchor this pass ACTUALLY used (re-read from
-    // the same interface UpdateRaceCarHulls read), against the module's own camera latch,
-    // plus the hull-set churn and the free-param level. Env-gated BRN_TRAFFIC_DIAG.
-    // NOT IN THE X360 BINARY. DELETE-WHEN the anchor bug is closed with an A/B run.
+    ActiveHullSet lNewHullsForLocalPlayer;
+    ActiveHullSet lOldHullsForLocalPlayer;
+    lNewHullsForLocalPlayer.SetDifference(mActiveHullsForLocalPlayer, lPrevActiveHullsForLocalPlayer);
+    lOldHullsForLocalPlayer.SetDifference(lPrevActiveHullsForLocalPlayer, mActiveHullsForLocalPlayer);
+    mHullsToAddTriggersFor.AppendSet(lNewHullsForLocalPlayer);
+    mHullsToRemoveTriggersFor.AppendSet(lOldHullsForLocalPlayer);
 
-    // ARTIST8274CD08..CD44: only local-player hulls own light-trigger volumes.
-    // Accumulate until ManageTriggers drains the arrays in the next pre-scene.
-    ActiveHullSet lNewLocalHulls;
-    ActiveHullSet lOldLocalHulls;
-    lNewLocalHulls.SetDifference(mActiveHullsForLocalPlayer, lPreviousLocalHulls);
-    lOldLocalHulls.SetDifference(lPreviousLocalHulls, mActiveHullsForLocalPlayer);
-    mHullsToAddTriggersFor.AppendSet(lNewLocalHulls);
-    mHullsToRemoveTriggersFor.AppendSet(lOldLocalHulls);
-
-    // ---- HullRuntime free, one per hull that left the set ---------------------------------
-    // 0x8274?? .. `HullRuntime::Release(1176 * idx + this + 257216)` then the bit-array free
-    // and the index reset. mauHullRuntimeDataIndices / maHullRuntimeData are reached by name.
-    for (u32 luOld = 0; luOld < lpOutOldHulls->GetLength(); ++luOld)
+    // Free the runtime record of every hull that went out of range.
+    for (u32 luChangedHull = 0; luChangedHull < lpOutOldHulls->GetLength(); ++luChangedHull)
     {
-        const u16 luHull        = lpOutOldHulls->GetItem(luOld);
-        const u8  luHullRuntime = mauHullRuntimeDataIndices[luHull];
-
-        if (luHullRuntime == KU_INVALID_HULL_RUNTIME)
-        {
-            continue;
-        }
-
+        const u32 luHull        = lpOutOldHulls->GetItem(luChangedHull);
+        const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        CGS_ASSERT_AT(luHullRuntime != KU_INVALID_HULL_RUNTIME, "luHullRuntime != KU_INVALID_HULL_RUNTIME", CGS_ARTIST_FILE, 7366);
         CGS_ASSERT_AT(mUsedHullRuntimeData.IsBitSet(luHullRuntime),
-                   "mUsedHullRuntimeData.IsBitSet( luHullRuntime )", CGS_ARTIST_FILE, 7367);
+                      "mUsedHullRuntimeData.IsBitSet( luHullRuntime )", CGS_ARTIST_FILE, 7367);
 
         maHullRuntimeData[luHullRuntime].Release();
         mUsedHullRuntimeData.UnSetBit(luHullRuntime);
         mauHullRuntimeDataIndices[luHull] = KU_INVALID_HULL_RUNTIME;
     }
 
-    // ---- HullRuntime allocate, one per hull that joined ------------------------------------
-    // The console picks the slot with a cntlzd scan for the first CLEAR bit of
-    // mUsedHullRuntimeData; CgsBitArray.h exposes no such primitive, so the scan is written
-    // as the linear loop it was strength-reduced from (same result: the lowest free slot).
-    for (u32 luNew = 0; luNew < lpOutNewHulls->GetLength(); ++luNew)
+    // Give every hull that came into range a free one.
+    for (u32 luChangedHull = 0; luChangedHull < lpOutNewHulls->GetLength(); ++luChangedHull)
     {
-        const u16 luHull = lpOutNewHulls->GetItem(luNew);
-
+        const u32 luHull = lpOutNewHulls->GetItem(luChangedHull);
         CGS_ASSERT_AT(mauHullRuntimeDataIndices[luHull] == KU_INVALID_HULL_RUNTIME,
-                   "mauHullRuntimeDataIndices[luHull] == KU_INVALID_HULL_RUNTIME", CGS_ARTIST_FILE, 7378);
+                      "mauHullRuntimeDataIndices[luHull] == KU_INVALID_HULL_RUNTIME", CGS_ARTIST_FILE, 7378);
 
-        s32 liHullRuntime = -1;
-        for (u32 luSlot = 0; luSlot < KU_MAX_ACTIVE_HULLS; ++luSlot)
-        {
-            if (!mUsedHullRuntimeData.IsBitSet(luSlot))
-            {
-                liHullRuntime = static_cast<s32>(luSlot);
-                break;
-            }
-        }
-
+        const s32 liHullRuntime = mUsedHullRuntimeData.GetFirstZeroBit();
         CGS_ASSERT_AT(liHullRuntime >= 0, "liHullRuntime >= 0", CGS_ARTIST_FILE, 7381);
-        if (liHullRuntime < 0)
-        {
-            continue;
-        }
+        CGS_ASSERT_AT(liHullRuntime < static_cast<s32>(KU_MAX_ACTIVE_HULLS),
+                      "liHullRuntime < (int32_t)KU_MAX_ACTIVE_HULLS", CGS_ARTIST_FILE, 7382);
 
-        maHullRuntimeData[liHullRuntime].Prepare(GetHull(luHull), luHull);
-        mUsedHullRuntimeData.SetBit(static_cast<u32>(liHullRuntime));
+        maHullRuntimeData[liHullRuntime].Prepare(GetHull(luHull), static_cast<u16>(luHull));
+        mUsedHullRuntimeData.SetBit(liHullRuntime);
         mauHullRuntimeDataIndices[luHull] = static_cast<u8>(liHullRuntime);
     }
 
-    // ---- the stop-line release walk, 0x8274D4B0..0x8274D88C (crash parity FX-TRAFFICLIGHTS, 2026-09-25) --------
-    // For every hull that just LEFT the set, every stop line its junctions' lights control in a hull that is STILL
-    // active goes back to not-red: the departed junction's phase timer stopped with its runtime, and a stop line it
-    // had set red in a neighbour would otherwise hold that neighbour's traffic for ever.
-    //   every old hull (lpOutOldHulls: GetLength's :227, operator[]'s :274 / :275, 0x8274D4D8..0x8274D558)
-    //   lpHull = GetHull(luHull), inlined (the mpData instance tripwire, the .h 2229 bound, mpapHulls[luHull])
-    //   every junction (lbz +2 ; lwz +0x2C, stride 0x120) -> every light (lbz +0x35 ; GetLight's h:181 tripwire)
-    //   -> every stop line (lbz +0x16 ; lhz mauStopLineHulls[s] @+0xA):
-    //        mActiveHulls.Contains(luStopLineHull) (the :332 tripwire + bl 0x8270C598 Find, -1 == absent)
-    //        -> GetHullRuntime(luStopLineHull), inlined (the .h 2246 bound, the .h 2249 tripwire)
-    //        -> SetStoplineRed(mauStopLineIds[s], false) (li r5, 0 ; bl 0x82706630 @0x8274D82C)
-    for (u32 luOld = 0; luOld < lpOutOldHulls->GetLength(); ++luOld)
+    // The lights of an old hull no longer run, so its stop lines in the hulls that stay active go green.
+    for (u32 luChangedHull = 0; luChangedHull < lpOutOldHulls->GetLength(); ++luChangedHull)
     {
-        const Hull* const lpHull = GetHull(lpOutOldHulls->GetItem(luOld));
+        const u32   luHull = lpOutOldHulls->GetItem(luChangedHull);
+        const Hull* lpHull = GetHull(luHull);
         for (u32 luJunction = 0; luJunction < lpHull->muNumJunctions; ++luJunction)
         {
-            const JunctionLogicBox* const lpJunction = &lpHull->mpaJunctions[luJunction];
+            const JunctionLogicBox* lpJunction = &lpHull->mpaJunctions[luJunction];
             for (u32 luLight = 0; luLight < lpJunction->GetNumLights(); ++luLight)
             {
-                const TrafficLightController* const lpLight = lpJunction->GetLight(luLight);
-                for (u32 luStopLine = 0; luStopLine < lpLight->muNumStopLines; ++luStopLine)
+                const TrafficLightController* lpLight = lpJunction->GetLight(luLight);
+                for (u32 luStopline = 0; luStopline < lpLight->muNumStopLines; ++luStopline)
                 {
-                    const u16 luStopLineHull = lpLight->mauStopLineHulls[luStopLine];
-                    if (mActiveHulls.Contains(luStopLineHull))
+                    const u32 luStoplineHull = lpLight->mauStopLineHulls[luStopline];
+                    if (IsHullActive(luStoplineHull))
                     {
-                        GetHullRuntime(luStopLineHull)->SetStoplineRed(lpLight->mauStopLineIds[luStopLine], false);
+                        HullRuntime* lpStoplineHullRuntime = GetHullRuntime(luStoplineHull);
+                        lpStoplineHullRuntime->SetStoplineRed(lpLight->mauStopLineIds[luStopline], false);
                     }
                 }
             }
         }
     }
 
-    // @0x8274D890..0x8274D8F4. The generator list is rebuilt only when the active-hull set
-    // actually moved; RecalculateActiveHulls is its ONLY xref, so muNumGenerators has no other
-    // producer. Both GetLength reads carry the Set's own "length != -1" assert (CgsSet.h 227).
-    if (lpOutNewHulls->GetLength() != 0 || lpOutOldHulls->GetLength() != 0)
+    if (lpOutNewHulls->GetLength() > 0 || lpOutOldHulls->GetLength() > 0)
     {
         RebuildGeneratorList();
     }
-
-
 }
 
 // ============================================================================
@@ -3279,56 +2949,28 @@ void TrafficEntityModule::PostPhysicsUpdate(CgsModule::IOBufferStack* lpInputBuf
                                             BrnTrafficIO::OutputBuffer_PostPhysics* lpOutput,
                                             BrnUpdateSet lUpdateSet)
 {
-    (void)lpInputBufferStack;
-    (void)lpOutputBufferStack;
-
     CgsDev::PerfMonCpu::StartMonitor(miPerfMon_PostPhysicsUpdate);
     CgsDev::PerfMonCpu::StartMonitor(miPerfMon_PostPhysicsUpdate_Pre0);
+
+    const bool lbSimPaused = (lUpdateSet & 1u) != 0;   // DWARF .cpp:2791; 0x8274E710 `clrlwi r27, r30, 31`
 
     lpOutput->LockForWrite();
     lpInput->LockForRead();
 
     UpdateDEBUG();
-
-    // ⭐ GATE PARTIALLY REMOVED 2026-08-29 (jam-valve wave). HandleExternalRequests
-    // @0x8274B660 is now bodied in _wT6_03.cpp -- PARTIAL, but the one arm it runs for real is
-    // action 23 (PREPARE_FOR_MODE), which is the ONLY caller of HandlePrepareForModeAction and
-    // therefore the only route by which mbPlayingShowtimeMode is ever set outside the debug
-    // menu. Until this call existed the handler was not merely unreached, it was DISCARDED by
-    // /OPT:REF and absent from Burnout_PC.map.
-    //
-    // ⚠️ The old banner's consequence claim was HALF right and is corrected here: it said the
-    // module "never consumes game-mode requests, so mfGameModeDensityScale keeps the value
-    // ResetEventData seeded". mfGameModeDensityScale is written by TWO arms -- action 28
-    // (SetTrafficScaleBasedOnRank), still gated, AND action 23, which is now live and copies
-    // GameModeParams::mfTrafficDensityScale into it. So the density is no longer pinned at
-    // mfBaseDensityScale once a mode is prepared.
     HandleExternalRequests(lpInput, lpOutput);
-
-    // The streamer pump, head call (`bl UpdateStreaming` @0x8274E740, before UpdateDensity's
-    // at 0x8274E7A0). This is what makes the game ASK for a VEH_T*_GR bundle: SetAssetList
-    // publishes the catalogue, and nothing is requested until TrafficCarStreamer::Update runs,
-    // whose only pump is UpdateStreaming (body in BrnTrafficEntityModule_wT1_04.cpp, which
-    // must be mounted or this is an LNK2019).
     UpdateStreaming(lpOutput);
 
-    // 0x8274E744..0x8274E794 -- the latched answer to a WaitForStreamingAction (HandleExternalRequests' arm 192,
-    // which latches mbWaitingForStreaming while the module starts up or tears down):
-    //   lbz +0x7180E ; beq -> skip ; AreAllAssetsLoaded (mStreamer +0x72B58) ; beq -> skip
-    //   stw 0 -> record+0x00 (meModule = E_MODULE_TRAFFIC_ENTITY) ; stb 0 -> +0x7180E
-    //   GetGameEventQueue() (0x82711CE8)->AddEvent(record, 9 (E_EVENT_STREAMING_COMPLETE), 16)
-    // LIVE since crash parity FX-TRAFFICLIGHTS (2026-09-25). The gate that stood here named two blockers, both
-    // resolved: BrnGameEvents.h now carries the DWARF enumerator (E_MODULE_TRAFFIC_ENTITY = 0), and the host
-    // record is 16 bytes like the console's (static_assert at arm 192's emit). mUserId: see arm 192.
+    // Answer a WaitForStreamingAction once the streamer is idle (0x8274E758..0x8274E794).
     if (mbWaitingForStreaming && mStreamer.AreAllAssetsLoaded())
     {
-        BrnGameState::GameStateModuleIO::StreamingCompleteEvent lStreamingComplete = BrnGameState::GameStateModuleIO::StreamingCompleteEvent();
-        lStreamingComplete.meModule = BrnGameState::GameStateModuleIO::StreamingCompleteEvent::E_MODULE_TRAFFIC_ENTITY;
         mbWaitingForStreaming = false;
-        lpOutput->GetGameEventQueue()->AddGameEvent(lStreamingComplete);
+        BrnGameState::GameStateModuleIO::StreamingCompleteEvent lEvent;
+        lEvent.meModule = BrnGameState::GameStateModuleIO::StreamingCompleteEvent::E_MODULE_TRAFFIC_ENTITY;
+        lpOutput->GetGameEventQueue()->AddGameEvent(lEvent);
     }
 
-    UpdateDensity();
+    UpdateDensity(lpInput);
 
     if (mbDEBUGTurnTrafficOff && meState == E_STATE_RUNNING && !IsPaused())
     {
@@ -3339,172 +2981,18 @@ void TrafficEntityModule::PostPhysicsUpdate(CgsModule::IOBufferStack* lpInputBuf
 
     switch (meState)
     {
-    case E_STATE_STARTING_UP:
-        switch (meStartingUpState)
-        {
-        case E_STARTINGUPSTATE_WAITING_FOR_PLAYER:
-            // The console's arm is empty here; the transition lives in PreSceneUpdate
-            // @0x8274A968 (_wT1_02.cpp). PreScene runs before PostPhysics, so the state can
-            // flip and the next arm run on the same frame, which is why meLocalPlayerIndex,
-            // refreshed in this function's tail, is one frame old when POPULATING reads it.
-            // That is the console's ordering too.
-            break;
-
-        case E_STARTINGUPSTATE_POPULATING:
-        {
-            ActiveHullSet lNewActiveHulls;
-            ActiveHullSet lOldActiveHulls;
-            lNewActiveHulls.Construct();
-            lOldActiveHulls.Construct();
-
-            RecalculateActiveHulls(lpInput, lpOutput, &lNewActiveHulls, &lOldActiveHulls);
-
-            CGS_ASSERT_AT(lOldActiveHulls.GetLength() == 0, "lOldActiveHulls.GetLength() == 0", CGS_ARTIST_FILE, 2876);
-
-            // 0x8274ED00..0x8274ED1C: `meLocalPlayerIndex != -1 || mbAllowDivergentBehaviour`.
-            // Offline the right-hand side is always true, so populating starts on the first
-            // decision frame; online it waits until the local player is seated, which is what
-            // keeps every client's population deterministic.
-            if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID || mbAllowDivergentBehaviour)
-            {
-                SpawnNewTraffic(lNewActiveHulls);
-
-                if (mbAllowDivergentBehaviour)
-                {
-                    // @0x8273A308.
-                    UpdateVehicles_CreateNewVehicles(lpInput);
-
-                    StaticVehicles_CreateNewVehicles(lpInput);
-                }
-
-                // The streamer pump, POPULATING call (`bl UpdateStreaming` @0x8274ED58, right
-                // after SpawnNewTraffic @0x8274ED28). The console places it OUTSIDE the
-                // mbAllowDivergentBehaviour block above, so an online client that created no
-                // vehicles locally still streams the assets its hull declares. It runs on the
-                // one frame the module populates, with the player's hull list freshly built by
-                // RecalculateActiveHulls, so AddVehiclesToTargetList has a hull to read.
-                UpdateStreaming(lpOutput);
-
-                // The POPULATING pass slices the WHOLE pool in one call ([0, 400), not the
-                // non-decision frame's 100), so muLastParamCalculated is 400 before the first
-                // decision frame. Body in _wT2_05.cpp.
-                UpdateParams_DoTimeSlicedLogic(0,
-                                               KU_MAX_PARAMS,
-                                               lpInput->GetActiveRaceCarOutputInterface());
-
-                meStartingUpState = E_STARTINGUPSTATE_WAITING_FOR_STREAMING;
-            }
-        }
-        break;
-
-        case E_STARTINGUPSTATE_WAITING_FOR_STREAMING:
-            // 0x8274EC38..0x8274EC70. The `!mbAllowDivergentBehaviour` short-circuit is the
-            // ship's addition over the earlier revision: an online client created no vehicles locally, so
-            // it has nothing to wait for.
-            if (!mbAllowDivergentBehaviour || mbDEBUGTurnTrafficOff || mStreamer.AreAllAssetsLoaded())
-            {
-                EnterRunningState();
-
-                // 0x8274EC74..0x8274ECB0 -- the same latched answer as above, on the frame start-up ends.
-                if (mbWaitingForStreaming && mStreamer.AreAllAssetsLoaded())
-                {
-                    BrnGameState::GameStateModuleIO::StreamingCompleteEvent lStreamingComplete = BrnGameState::GameStateModuleIO::StreamingCompleteEvent();
-                    lStreamingComplete.meModule =
-                        BrnGameState::GameStateModuleIO::StreamingCompleteEvent::E_MODULE_TRAFFIC_ENTITY;
-                    mbWaitingForStreaming = false;
-                    lpOutput->GetGameEventQueue()->AddGameEvent(lStreamingComplete);
-                }
-            }
-            break;
-
-        default:
-            CGS_FAIL_AT("Invalid starting up state", CGS_ARTIST_FILE, 2934);   // baked .cpp line 2934
-            break;
-        }
-        break;
-
-    // ====================================================================================
-    // THE STEADY-STATE ARM. It calls neither RecalculateActiveHulls, SpawnNewTraffic nor the
-    // StaticVehicles_* updates; it dispatches to UpdateDecisionFrame / UpdateNonDecisionFrame
-    // (_wT1_06.cpp), which call them. Writing them here would be a second, invented copy of
-    // the decision frame.
-    //
-    // Console order, 0x8274EA20..0x8274EBF8 (meState == 1: `cmplwi r11,1 ; beq 0x8274EA20` at
-    // 0x8274E7FC), reproduced exactly:
-    //   StartMonitor(+0x72A0C)
-    //   HandleRecycledTraffic 0x8274EA44 / HandleExternalResponses 0x8274EA50 /
-    //   HandleResetRaceCarEvents 0x8274EA5C / HandleContactPoints 0x8274EA68 /
-    //   ProcessDeformationData 0x8274EA7C
-    //   StopMonitor(+0x72A0C)
-    //   if (IsPaused() || lbSimPaused)  { StartMonitor(+0x72A28); }
-    //   else { IsDecisionFrame() ? UpdateDecisionFrame : UpdateNonDecisionFrame ;
-    //          StartMonitor(+0x72A28);
-    //          GenerateSceneUpdateEvents ; TrafficLightManager::Update(mfSimTimeStep) }
-    //   ProcessNearbyTrafficSceneQueryResults                              [LIVE]
-    //   GenerateRemovedVehicleEvents / GenerateSlamRecoveryEvents /
-    //   GenerateVehicleCrashedEvents                                       [GATED]
-    //   three 80-byte soa->output copies                                   [GATED]
-    //   StopMonitor(+0x72A28)
-    // ====================================================================================
     case E_STATE_RUNNING:
-    {
         CgsDev::PerfMonCpu::StartMonitor(miPerfMon_PostPhysicsUpdate_Pre1);
 
-        // 0x8274EA30..0x8274EA44 -- UNGATED as of 2026-09-06: HandleRecycledTraffic is bodied
-        // in _wT3_02.cpp. The console fetches the vehicle manager's output interface and hands
-        // it `interface + 0x7A0` == mRemovedTrafficEventQueue, reached here by name.
-        // ⭐ This is the PHYSICS-driven half of traffic demotion (the world-driven half is
-        // TryClearupOffscreenTraffic, inside GenerateDriverInputs). Both were gated, and with
-        // both gated the module's 25 TrafficPhysicsInfo slots only ever filled.
-        // ⛔ NO NULL TEST, deliberately: the console has none (0x8274EA34 `bl <getter>` then
-        // 0x8274EA40 `addi r4, r3, 0x7A0` with nothing in between), and the getter returns the
-        // address of an embedded member, so there is nothing to test. A guard here would be
-        // dead code that reads like a guard.
-        HandleRecycledTraffic(
-            lpInput->GetVehicleManagerOutputInterface()->GetRemovedTrafficEventQueue());
-
-        // HandleExternalResponses @0x82732C68 (0x8274EA50), bodied in _wT3_04.cpp: it turns the
-        // physics side's PhysicalTrafficState queue back into world vehicle transforms, so a car
-        // the player hits actually moves.
+        HandleRecycledTraffic(lpInput->GetVehicleManagerOutputInterface()->GetRemovedTrafficEventQueue());
         HandleExternalResponses(lpInput);
-
-        // 0x8274EA54..0x8274EA5C: HandleResetRaceCarEvents(this, lpInput) @0x82742CE8 -- LIVE
-        // 2026-09-24 (FX-TRAFFIC3, CC-1). After a local-player wreck the console clears every
-        // traffic car, parked ones included, within 75 m (12 m online) of the reset point.
         HandleResetRaceCarEvents(lpInput);
-
-        // 0x8274EA60..0x8274EA68: HandleContactPoints(this, lpInput) @0x827340C0 -- LIVE
-        // 2026-09-24 (FX-TRAFFIC3, CC-2). The contact-side detector: without it no traffic car
-        // ever registered being pinned at its nose or tail, so GenerateDriverInputs' wedge arm
-        // never cut its gas and brake.
         HandleContactPoints(lpInput);
-
-        // 0x8274EA6C..0x8274EA7C: `GetDeformationOutputInterfaceForEntityModules(lpInput)` ->
-        // ProcessDeformationData(this, r3). LIVE as of 2026-09-02 (traffic-deformation wave);
-        // body in BrnTrafficEntityModule_ProcessDeformationData.cpp.
         ProcessDeformationData(lpInput->GetDeformationOutputInterfaceForEntityModules());
 
         CgsDev::PerfMonCpu::StopMonitor(miPerfMon_PostPhysicsUpdate_Pre1);
 
-        // ⚠️ CORRECTED 2026-09-24 (FX-TRAFFIC3): an earlier note here said the RUNNING arm's head
-        // legs were the three calls at 0x8274E870..0x8274E8A4 and that HandleResetRaceCarEvents
-        // and HandleContactPoints were "NOT in this arm". That block is the TEARING_DOWN arm's
-        // WIPING sub-state (meState 2, +0x310 == 0; below). The RUNNING arm is 0x8274EA20 and
-        // runs all five head legs in the order above.
-
-        // 0x8274E710 `clrlwi r27, r30, 31` -- bit 0 of the update set is the sim-paused bit,
-        // fed straight into the `IsPaused() || ...` test below. FLAG (no enumerator):
-        // BrnUpdateSet is a bare `typedef u16` with no named bits, so the bit is written as a
-        // literal. Its name is unrecovered; the reference calls it E_HLA_UPDATE_PAUSED.
-        const bool lbSimPaused = ((lUpdateSet & 1u) != 0);
-
-        if (IsPaused() || lbSimPaused)
-        {
-            // The console's paused arm is genuinely empty apart from the perfmon bracket:
-            // a paused traffic sim advances nothing and posts nothing.
-            CgsDev::PerfMonCpu::StartMonitor(miPerfMon_PostPhysicsUpdate_Post0);
-        }
-        else
+        if (!IsPaused() && !lbSimPaused)
         {
             if (IsDecisionFrame())
             {
@@ -3517,80 +3005,88 @@ void TrafficEntityModule::PostPhysicsUpdate(CgsModule::IOBufferStack* lpInputBuf
 
             CgsDev::PerfMonCpu::StartMonitor(miPerfMon_PostPhysicsUpdate_Post0);
 
-            // The per-frame scene MOVER; body @0x8273B568 belongs to cluster C3.
             GenerateSceneUpdateEvents(lpOutput);
 
-            // 0x8274EAF0..0x8274EB04 -- `addis r3, r31, 5 ; addi r3, r3, 0x3790` (mTrafficLightManager),
-            // `lfsx f1, r31, 0x713FC` (mfSimTimeStep), `bl TrafficLightManager::Update` @0x827517A8: the
-            // event countdown's GREEN phase runs down here (crash parity FX-NETCRASH, 2026-09-25).
+            // One simulation frame of the coronas and bulb warmth.
             mTrafficLightManager.Update(mfSimTimeStep);
         }
+        else
+        {
+            CgsDev::PerfMonCpu::StartMonitor(miPerfMon_PostPhysicsUpdate_Post0);
+        }
 
-        // LIVE 2026-09-11, at the console's own slot: both paths of the pause test above
-        // converge here, before the crash-module drains below. The NEAR-MISS / HORN / SOUND /
-        // traffic-director consumer of the 70 m sphere query PostNearbyTrafficSceneQueryRequest
-        // posts; body in _wG_NearbyTrafficResults.cpp. ⭐ It is the sole producer of
-        // mNearMissTrafficCollection / mNearMissRaceCarCollection, so with it gated no near
-        // miss could fire anywhere in the game.
         ProcessNearbyTrafficSceneQueryResults(lpInput, lpOutput);
 
-        // 0x8274EB5C -- UN-GATED 2026-09-06. Body in _wT3_01.cpp. It hands each freshly crashed
-        // traffic car to the CRASH MODULE once (guarded by mVehiclesAddedToCrashModule) and
-        // clears its mbNeedsToBeSentToCrashModule flag -- which is exactly the flag
-        // GenerateCrashedVehicleEvents (PreSceneUpdate, now live) asserts is already clear.
-        // The two are one ordered pair; landing only the PreScene half would fire that assert
-        // on every record.
-        // 0x8274EB4C / 0x8274EB54 -- the two crash-module drains, immediately before the crashed
-        // publish on the console. LIVE 2026-09-10 (bodies below, this file).
         GenerateRemovedVehicleEvents(lpOutput->GetCrashTrafficInputInterface());
         GenerateSlamRecoveryEvents(lpOutput->GetCrashTrafficInputInterface());
         GenerateVehicleCrashedEvents(lpOutput);
 
-        // ARTIST8274EB60..8274EC20: publish three 80-byte traffic masks after crash events.
-        BrnTrafficIO::OutputBuffer_PostPhysics::CrashTrafficInputInterface* crashTraffic = lpOutput->GetCrashTrafficInputInterface();
-        crashTraffic->SetRenderingBits(&mVehicleSoaData.mVehiclesRenderedLastFrame);
-        crashTraffic->SetFarFromCameraBits(&mVehicleSoaData.mPhysicalVehiclesFarFromPlayer);
-        crashTraffic->SetPhysicalBits(&mVehicleSoaData.mPhysicalVehicles);
+        // The vehicle bit sets the crash module reads back (0x8274EB64..0x8274EBE8).
+        lpOutput->GetCrashTrafficInputInterface()->SetRenderingBits(&mVehicleSoaData.mVehiclesRenderedLastFrame);
+        lpOutput->GetCrashTrafficInputInterface()->SetFarFromCameraBits(&mVehicleSoaData.mPhysicalVehiclesFarFromPlayer);
+        lpOutput->GetCrashTrafficInputInterface()->SetPhysicalBits(&mVehicleSoaData.mPhysicalVehicles);
 
         CgsDev::PerfMonCpu::StopMonitor(miPerfMon_PostPhysicsUpdate_Post0);
+        break;
 
-    }
-    break;
+    case E_STATE_STARTING_UP:
+        switch (meStartingUpState)
+        {
+        case E_STARTINGUPSTATE_WAITING_FOR_PLAYER:
+            // PreSceneUpdate moves this one on.
+            break;
 
-    // ====================================================================================
-    // THE TEAR-DOWN, X360 0x8274E7A8..0x8274E8A4 -- LANDED 2026-09-10 (BurnoutDecomp/b5-decomp#22).
-    // HandlePrepareForModeAction enters this state at EVERY offline event start (only the two
-    // showtime modes carry KU_FLAG_DISABLE_TRAFFIC_RESET), so while this arm was a gate the
-    // traffic system parked itself here for the rest of the session: the wipe never ran, the
-    // flush never completed, Reset() was never reached, and no vehicle spawned again -- the
-    // "traffic disappears after event start and persists after event completion" report.
-    //
-    //   meTearingDownState == WIPING (0):
-    //     HandleRecycledTraffic / HandleExternalResponses / ProcessDeformationData (the three
-    //       head legs the RUNNING arm also runs),
-    //     KillParam every ALIVE param (0..0x190; `GetParam(i)->+0x40 & 1`),
-    //     RemoveVehicle every ORPHAN vehicle (0..0x258; `+0x2A85 + 0x80*i & 0x20`),
-    //     StaticVehicles_KillParam every ALIVE static vehicle (0..0xC7; `+0xF285 + 0x80*i & 1`),
-    //     meTearingDownState = FLUSHING;                                    ; stw 1, +0x310
-    //   then, for WIPING and FLUSHING (1) alike:
-    //     GenerateRemovedVehicleEvents / GenerateSlamRecoveryEvents into the crash interface,
-    //     if (mbAllVehiclesDead) { muNumFramesBeforeStateChange = 3 ; state = WAITING_TO_RESET ;
-    //                              fall into the WAITING arm the same frame }
-    //   WAITING_TO_RESET (2): if (muNumFramesBeforeStateChange) --it ; else Reset()
-    //   >= 3: "Invalid tearing down state" (baked .cpp 3032).
-    // mbAllVehiclesDead is published by KillDyingVehicleEntities, which PreSceneUpdate's FLUSHING
-    // arm (_wT1_02.cpp) runs -- that is the frame-coupled handshake between the two passes.
-    // ====================================================================================
+        case E_STARTINGUPSTATE_POPULATING:
+        {
+            ActiveHullSet lNewActiveHulls;
+            ActiveHullSet lOldActiveHulls;
+            RecalculateActiveHulls(lpInput, lpOutput, &lNewActiveHulls, &lOldActiveHulls);
+            CGS_ASSERT_AT(lOldActiveHulls.GetLength() == 0, "lOldActiveHulls.GetLength() == 0", CGS_ARTIST_FILE, 2876);
+
+            if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID || mbAllowDivergentBehaviour)
+            {
+                SpawnNewTraffic(&lNewActiveHulls);
+
+                if (mbAllowDivergentBehaviour)
+                {
+                    UpdateVehicles_CreateNewVehicles(lpInput);
+                    StaticVehicles_CreateNewVehicles(lpInput);
+                }
+
+                UpdateStreaming(lpOutput);
+                UpdateParams_DoTimeSlicedLogic(0, KU_MAX_PARAMS, lpInput->GetActiveRaceCarOutputInterface());
+
+                meStartingUpState = E_STARTINGUPSTATE_WAITING_FOR_STREAMING;
+            }
+            break;
+        }
+
+        case E_STARTINGUPSTATE_WAITING_FOR_STREAMING:
+            if (!mbAllowDivergentBehaviour || mbDEBUGTurnTrafficOff || mStreamer.AreAllAssetsLoaded())
+            {
+                EnterRunningState();
+
+                if (mbWaitingForStreaming && mStreamer.AreAllAssetsLoaded())
+                {
+                    mbWaitingForStreaming = false;
+                    BrnGameState::GameStateModuleIO::StreamingCompleteEvent lEvent;
+                    lEvent.meModule = BrnGameState::GameStateModuleIO::StreamingCompleteEvent::E_MODULE_TRAFFIC_ENTITY;
+                    lpOutput->GetGameEventQueue()->AddGameEvent(lEvent);
+                }
+            }
+            break;
+
+        default:
+            CGS_FAIL_AT("Invalid starting up state", CGS_ARTIST_FILE, 2934);
+            break;
+        }
+        break;
+
     case E_STATE_TEARING_DOWN:
-    {
-        bool lbRunFlushTail = false;
-
         switch (meTearingDownState)
         {
         case E_TEARINGDOWNSTATE_WIPING:
-        {
-            HandleRecycledTraffic(
-                lpInput->GetVehicleManagerOutputInterface()->GetRemovedTrafficEventQueue());
+            HandleRecycledTraffic(lpInput->GetVehicleManagerOutputInterface()->GetRemovedTrafficEventQueue());
             HandleExternalResponses(lpInput);
             ProcessDeformationData(lpInput->GetDeformationOutputInterfaceForEntityModules());
 
@@ -3603,27 +3099,33 @@ void TrafficEntityModule::PostPhysicsUpdate(CgsModule::IOBufferStack* lpInputBuf
             }
             for (u32 luVehicle = 0; luVehicle < KU_MAX_TOTAL_TRAFFIC; ++luVehicle)
             {
-                if ((maVehicles[luVehicle].GetFlags() & Vehicle::E_FLAG_ORPHAN) != 0)
+                if (GetVehicle(luVehicle)->IsOrphan())
                 {
                     RemoveVehicle(luVehicle);
                 }
             }
-            for (u32 luStaticParam = 0; luStaticParam < KU_MAX_STATIC_TRAFFIC; ++luStaticParam)
+            for (u32 luStaticVehicle = 0; luStaticVehicle < KU_MAX_STATIC_TRAFFIC; ++luStaticVehicle)
             {
-                if (GetStaticVehicle(luStaticParam)->IsAlive())
+                if (GetStaticVehicle(luStaticVehicle)->IsAlive())
                 {
-                    StaticVehicles_KillParam(luStaticParam);
+                    StaticVehicles_KillParam(luStaticVehicle);
                 }
             }
 
             meTearingDownState = E_TEARINGDOWNSTATE_FLUSHING;
-            lbRunFlushTail     = true;
-            break;
-        }
+            // fall through (0x8274E9A8 runs on into 0x8274E9AC)
 
         case E_TEARINGDOWNSTATE_FLUSHING:
-            lbRunFlushTail = true;
-            break;
+            GenerateRemovedVehicleEvents(lpOutput->GetCrashTrafficInputInterface());
+            GenerateSlamRecoveryEvents(lpOutput->GetCrashTrafficInputInterface());
+
+            if (!mbAllVehiclesDead)
+            {
+                break;
+            }
+            muNumFramesBeforeStateChange = 3;
+            meTearingDownState = E_TEARINGDOWNSTATE_WAITING_TO_RESET;
+            // fall through (0x8274E9F4 runs on into 0x8274E9F8)
 
         case E_TEARINGDOWNSTATE_WAITING_TO_RESET:
             if (muNumFramesBeforeStateChange != 0)
@@ -3637,140 +3139,65 @@ void TrafficEntityModule::PostPhysicsUpdate(CgsModule::IOBufferStack* lpInputBuf
             break;
 
         default:
-            CGS_FAIL_AT("Invalid tearing down state", CGS_ARTIST_FILE, 3032);   // baked .cpp line 3032
+            CGS_FAIL_AT("Invalid tearing down state", CGS_ARTIST_FILE, 3032);
             break;
         }
-
-        if (lbRunFlushTail)
-        {
-            GenerateRemovedVehicleEvents(lpOutput->GetCrashTrafficInputInterface());
-            GenerateSlamRecoveryEvents(lpOutput->GetCrashTrafficInputInterface());
-
-            if (mbAllVehiclesDead)
-            {
-                muNumFramesBeforeStateChange = 3;
-                meTearingDownState           = E_TEARINGDOWNSTATE_WAITING_TO_RESET;
-
-                // LABEL_31 -- the WAITING arm runs once more in the same frame (3 -> 2).
-                if (muNumFramesBeforeStateChange != 0)
-                {
-                    --muNumFramesBeforeStateChange;
-                }
-                else
-                {
-                    Reset();
-                }
-            }
-        }
-    }
-    break;
+        break;
 
     default:
-        CGS_FAIL_AT("Invalid state in traffic system", CGS_ARTIST_FILE, 3041);   // baked .cpp line 3041
+        CGS_FAIL_AT("Invalid state in traffic system", CGS_ARTIST_FILE, 3041);
         break;
     }
 
     CgsDev::PerfMonCpu::StartMonitor(miPerfMon_PostPhysicsUpdate_Post1);
 
-    // ====================================================================================
-    // The local-player refresh, X360 0x8274ED90..0x8274EE88. meLocalPlayerIndex is what this
-    // function's POPULATING arm and RecalculateActiveHulls' mActiveHullsForLocalPlayer rebuild
-    // both key off; mLocalPlayerPosition / mLocalPlayerDirection are the module's cached copy
-    // of where the player is, read by the driving and streaming legs of later waves.
-    //
-    // The console calls the getter three times (0x8274ED94, 0x8274EE30, 0x8274EE5C) and re-reads
-    // the index from the member between them. Same buffer and interface each time, i.e. the
-    // compiler rematerialising an inlined accessor, so it is de-inlined to one local; the
-    // getter's read-lock assert is idempotent.
-    //
-    // +0x1F0 == RaceCarState::mTransform, +0x30 == wAxis (translation) and +0x20 == zAxis
-    // (forward). Two displacements off one base: position and DIRECTION, not one vector twice.
-    // ====================================================================================
+    // ARTIST asks the input buffer for the interface at every use (0x8274EDC0, 0x8274EDF0, 0x8274EE30, 0x8274EE5C).
+    if (lpInput->GetActiveRaceCarOutputInterface()->IsPlayerCarActive())
     {
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars =
-            lpInput->GetActiveRaceCarOutputInterface();
-
-        if (lpActiveRaceCars->IsPlayerCarActive())
-        {
-            meLocalPlayerIndex = lpActiveRaceCars->GetPlayerActiveRaceCarIndex();
-
-            const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState*
-                lpPlayerState = lpActiveRaceCars->GetRaceCarState(meLocalPlayerIndex);
-
-            mLocalPlayerPosition  = lpPlayerState->mTransform.wAxis;
-            mLocalPlayerDirection = lpPlayerState->mTransform.zAxis;
-
-        }
-        else
-        {
-            meLocalPlayerIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        }
+        meLocalPlayerIndex = lpInput->GetActiveRaceCarOutputInterface()->GetPlayerActiveRaceCarIndex();
+        mLocalPlayerPosition =
+            lpInput->GetActiveRaceCarOutputInterface()->GetRaceCarState(meLocalPlayerIndex)->mTransform.Pos();
+        mLocalPlayerDirection =
+            lpInput->GetActiveRaceCarOutputInterface()->GetRaceCarState(meLocalPlayerIndex)->mTransform.At();
+    }
+    else
+    {
+        meLocalPlayerIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
     }
 
-    // 0x8274EE8C..0x8274EE90 `mr r3, r31 ; bl 0x82743B80` -- every frame (crash parity FX-NETCRASH,
-    // 2026-09-25): an event start's lights. Body at UpdateEventStarts.
     UpdateEventStarts();
-
-    // 0x8274EE94..0x8274EEA0 `mr r5, r25 ; mr r4, r24 ; mr r3, r31 ; bl 0x827287A8` -- LIVE
-    // (crash parity FX-NETCRASH, 2026-09-25): every frame, right before the traffic-type answer.
-    // It publishes the active hull per race car and the hull-sync state to the network output
-    // interface. Body below this function.
     GenerateNetworkUpdateEvents(lpInput, lpOutput);
+    ProcessTrafficTypeRequests(lpInput->GetVehicleManagerOutputInterface()->GetTrafficTypeRequestQueue(),
+                               lpOutput->GetTrafficTypeResponseQueue());
 
-    // ⭐ [traffic-type wave 2026-09-14] THE TRAFFIC-TYPE QUERY IS ANSWERED HERE, at exactly the
-    // console's position: after UpdateEventStarts / GenerateNetworkUpdateEvents and before the
-    // replay-serialiser registration, INSIDE the LockForRead/LockForWrite bracket
-    // (0x8274EEA4..0x8274EEC4):
-    //     mr   r3, r24 ; bl 0x82711700   -- InputBuffer_PostPhysics::GetVehicleManagerOutputInterface
-    //     mr   r3, r25 ; bl 0x82711EE0   -- OutputBuffer_PostPhysics::GetTrafficTypeResponseQueue (WRITE)
-    //     addi r4, r30, 0x750            -- + mTrafficTypeRequestQueue
-    //     bl   0x8272B880                -- ProcessTrafficTypeRequests
-    // The `+ 0x750` is the console's inlining of VehicleManagerOutputInterface::
-    // GetTrafficTypeRequestQueue() const (DWARF BrnVehicleOutputInterface.h:235); the accessor
-    // is spelled out here because the member is private.
-    //
-    // ⛔ WHY IT MATTERS: this was the middle of three missing hops on the "takedown car / van /
-    // bus" chain. The request queue was being carried into this buffer every frame with NOBODY
-    // reading it, so the takedown manager's response queue was permanently empty, every
-    // traffic-caused takedown classified as INTO_CAR by fall-through, and
-    // "Missing traffic vehicle check!" (BrnTakedownManager.cpp:842) fired -- an assert that
-    // PAUSES the sim -- on each one. [[silent-drop-stubs]]
-    ProcessTrafficTypeRequests(
-        lpInput->GetVehicleManagerOutputInterface()->GetTrafficTypeRequestQueue(),
-        lpOutput->GetTrafficTypeResponseQueue());
-
-    // ARTIST 0x8274EEC8..DC registers while the output is write-locked.
+    // X360 only: the replay serialiser (0x8274EEC8..0x8274EF3C).
     lpOutput->GetReplayRequestInterface()->RegisterSerialiser(&mTrafficEntitySerialiser);
 
     lpInput->UnlockForRead();
     lpOutput->UnlockForWrite();
 
-    // ARTIST 0x8274EEF0..3C: the constructor sets this skip byte to true.
     if (mTrafficEntitySerialiser.IsRecording() && !mTrafficEntitySerialiser.SkipModuleSerialise())
-        mTrafficEntitySerialiser.Write();
+    {
+        mTrafficEntitySerialiser.Write(0);
+    }
 
     CgsDev::PerfMonCpu::StopMonitor(miPerfMon_PostPhysicsUpdate_Post1);
     CgsDev::PerfMonCpu::StopMonitor(miPerfMon_PostPhysicsUpdate);
 
-    CgsDev::PerfMonCpuMonitorData lUpdateParamData = {};
-    CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateParam, &lUpdateParamData);
-    if (lUpdateParamData.mfCurrentValue <= 0.0f)
+    // UpdateParams only runs on decision frames, so its monitor says which kind of frame this was.
+    CgsDev::PerfMonCpuMonitorData lTempUpdateParams;
+    CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateParam, &lTempUpdateParams);
+    if (lTempUpdateParams.mfCurrentValue > 0.0f)
     {
-        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_PostPhysicsUpdate,
-                                           &mPostPhysPerfmonData_NonDecision);
-        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateParamNonDecision,
-                                           &mParamPerfmonData_NonDecision);
-        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateVehicle,
-                                           &mVehiclePerfmonData_NonDecision);
+        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_PostPhysicsUpdate, &mPostPhysPerfmonData_Decision);
+        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateParam, &mParamPerfmonData_Decision);
+        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateVehicle, &mVehiclePerfmonData_Decision);
     }
     else
     {
-        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_PostPhysicsUpdate,
-                                           &mPostPhysPerfmonData_Decision);
-        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateParam,
-                                           &mParamPerfmonData_Decision);
-        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateVehicle,
-                                           &mVehiclePerfmonData_Decision);
+        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_PostPhysicsUpdate, &mPostPhysPerfmonData_NonDecision);
+        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateParamNonDecision, &mParamPerfmonData_NonDecision);
+        CgsDev::PerfMonCpu::GetMonitorData(miPerfMon_UpdateVehicle, &mVehiclePerfmonData_NonDecision);
     }
 }
 
@@ -3833,7 +3260,7 @@ void TrafficEntityModule::UpdateEventStarts()
     CGS_ASSERT_AT(mTrafficLightTriggerId.IsValid(), "mTrafficLightTriggerId.IsValid()", CGS_ARTIST_FILE, 9601);   // .cpp 9601
     const u32 luHull = mTrafficLightTriggerId.GetHull();
 
-    if (!mActiveHulls.Contains(static_cast<u16>(luHull)))
+    if (!IsHullActive(luHull))
     {
         return;
     }
@@ -4898,270 +4325,149 @@ void TrafficEntityModule::PreSceneUpdate(CgsModule::IOBufferStack* lpInputBuffer
                                          BrnTrafficIO::OutputBuffer_PreScene* lpOutput,
                                          BrnUpdateSet lUpdateSet)
 {
-    (void)lpInputBufferStack;
-    (void)lpOutputBufferStack;
+    CgsDev::PerfMonCpu::StartMonitor(miPerfMon_PreSceneUpdate);
 
-    // ⭐⭐ THE SIM-PAUSED BIT, RECOVERED FROM THE IMAGE (pauseresume wave, 2026-08-27).
-    // 0x8274A994 `mr r30, r8` puts the update set (the 6th argument) in r30, and the prologue
-    // splits it into the two bits this function cares about:
-    //     0x8274A9A4  rlwinm r11, r30, 24, 24, 31   ; (updateSet >> 8) & 0xFF
-    //     0x8274A9AC  rlwinm r29, r11, 0,  31, 31   ; r29 = BIT 8  -- mbReplayPlayback; it drives the
-    //                                               ;   EnterReplay @0x827081D8 / LeaveReplay
-    //                                               ;   @0x82708248 latch at 0x8274A9C4..0x8274A9D8
-    //     0x8274A9B0  rlwinm r27, r30, 0,  31, 31   ; r27 = updateSet & 1 -- THE SIM-PAUSED BIT
-    // i.e. `clrlwi r27, r30, 31`, the same decode PostPhysicsUpdate does at 0x8274E710.
-    const bool lbSimPaused = ((lUpdateSet & 1u) != 0);
+    const bool lbSimPaused = (lUpdateSet & 1u) != 0;   // DWARF .cpp:2063
 
-    {
-        // GATE: the console's PerfMonCpu Start/StopMonitor(miPerfMon_PreSceneUpdate) bracket.
-        // The handle is never issued because Construct's twenty AddMonitor registrations are
-        // gated in the sibling partfile. DELETE WHEN those registrations land.
-
-    }
-
-    // ⛔ THE OLD NOTE HERE IS RETRACTED (2026-08-27). It said: "BrnUpdateSet is a bare
-    // `typedef u16` ... with no named bits, and the ARTIST body is an export hole, so THE MASKS
-    // CANNOT BE READ OFF ANYTHING." **An ARTIST export hole is not an IMAGE hole.** Both masks
-    // were read straight out of the instruction bytes at 0x8274A9A4..0x8274A9B0 (see the decode
-    // above); the export set simply carries no per-function JSON for this address. ⭐ "The export
-    // does not have it" is a fact about the export, never about the binary.
-    //
-    // ARTIST 0x8274A9A0..AA4C: the playback edge and serialiser work precede IO locks.
-    const bool lbReplayPlayback = (lUpdateSet & 0x100u) != 0;
+    // X360 only (0x8274A9A4..0x8274AA4C): follow the replay flag, then play the recorded frame back.
+    const bool lbReplayPlayback = ((lUpdateSet >> 8) & 1u) != 0;   // FLAG: name inferred
     if (lbReplayPlayback != mbReplayPlayback)
     {
         if (lbReplayPlayback)
+        {
             EnterReplay();
+        }
         else
+        {
             LeaveReplay();
+        }
     }
     mbReplayPlayback = lbReplayPlayback;
     mTrafficEntitySerialiser.CheckStaticLayoutCleared();
     if (mTrafficEntitySerialiser.IsPlaying() && !mTrafficEntitySerialiser.SkipModuleSerialise())
-        mTrafficEntitySerialiser.Read();
+    {
+        mTrafficEntitySerialiser.Read(0);
+    }
     UpdateSerialiser();
 
     lpOutput->LockForWrite();
     lpInput->LockForRead();
 
+    muNumTrafficInsertionsThisFrame = 0;
+
     if (mbHullSyncDivergence)
     {
-        // ARTIST 0x8274AA80..0x8274AAD4.
         CgsDev::DebugInterface lDebugInterface;
         lDebugInterface.Get2dRender().Draw2DText(KAC_HULL_SYNC_ERROR_TEXT, K_HULL_SYNC_ERROR_TEXT_POS,
                                                  KF_HULL_SYNC_ERROR_TEXT_SIZE, KU_HULL_SYNC_ERROR_TEXT_COLOUR);
     }
 
-    // ⭐ THE PRODUCER BLOCK, AND ITS ORDER, ARE NOW MEASURED (2026-09-11). The old gate here
-    // said "their order in this function is unknown, so they are not placed" -- that was a
-    // claim about the EXPORT, not the image, and it was wrong the same way the update-set note
-    // above was. Disassembling this function straight out of the image shows the producers as a
-    // straight run right here, between the hull-sync banner and the state switch, each called
-    // with (this, lpInput, lpOutput):
-    //     GenerateSympatheticCrasherOutput       <- LIVE below (0x8274AAE4)
-    //     GenerateNearMissOutput                 <- LIVE below (0x8274AAF4)
-    //     GeneratePotentialLeapedAndStompedCarsOutput  <- LIVE below (0x8274AB04)
-    //     GenerateNearbyParkedTrafficOutput      <- LIVE below (0x8274AB14)
-    // then ManageTriggers, then the switch. GenerateRivalInActiveHullOutput is NOT among them
-    // on this build; nothing in this function calls it.
-
-    // 0x8274AAD8..0x8274AAE4 `mr r5, r26 ; mr r4, r25 ; mr r3, r31 ; bl 0x82715C30` -- LIVE
-    // (G58-D1, 2026-09-24). Showtime's per-slot sympathetic-crasher bits for the race-car module.
     GenerateSympatheticCrasherOutput(lpInput, lpOutput);
-
     GenerateNearMissOutput(lpInput, lpOutput);
-
-    // 0x8274AAF8..0x8274AB04 `mr r5, r26 ; mr r4, r25 ; mr r3, r31 ; bl 0x8271F298` -- LIVE
-    // (CHAIN-STOMPEES part a, 2026-09-24). The Showtime landing prediction: the race-car module's
-    // stompees, the GUI's scorees and the Showtime vehicle list (the crash magnets).
     GeneratePotentialLeapedAndStompedCarsOutput(lpInput, lpOutput);
-
-    // 0x8274AB08..0x8274AB14 `mr r5, r26 ; mr r4, r25 ; mr r3, r31 ; bl 0x8271FA18` -- LIVE
-    // (FX-TRAFFIC3 item 4, 2026-09-24). The Power Parking producer: while the player power parks,
-    // the parked cars around him are measured and published to the race-car module. Body at the
-    // end of this file.
     GenerateNearbyParkedTrafficOutput(lpInput, lpOutput);
-
-    // 0x8274AB18..0x8274AB20 `mr r4, r26 ; mr r3, r31 ; bl 0x82747518` -- LIVE (2026-09-24,
-    // reviewer C on 0e0a5781). Unconditional, before the state switch (0x8274AB24 `lwz 0x300`).
-    // The hull add/remove lists it drains are filled by RecalculateActiveHulls' AppendSet legs,
-    // which are still gated on this build, so today it clears two empty lists.
     ManageTriggers(lpOutput);
 
     switch (meState)
     {
-    // Leg order follows the earlier revision of this function.
-    //
-    // ✅ THE BEHAVIOUR DELTA THAT STOOD HERE IS CLOSED (2026-08-27, pauseresume wave).
-    // It said: "the earlier revision's guard is `!IsPaused() && !lbSimPaused`; only IsPaused() is written ...
-    // nothing attests that PreSceneUpdate decodes the same bit, and this function is an export
-    // hole ... IsPaused() alone runs the legs on a frame the console might have skipped, WHICH AT
-    // WORST REGISTERS A SCENE ENTITY ONE FRAME EARLY."
-    // ⛔⛔ THE RISK ASSESSMENT WAS WRONG, and instructively so. It rated the block by looking at
-    // CreateNewVehicleEntities and stopped there -- but `UpdateTimers` is in the SAME guarded
-    // block, and UpdateTimers is **the only writer of mbDecisionFrame in the whole image**, i.e.
-    // this module's frame clock. With only `!IsPaused()`, the clock FREE-RAN for the entire
-    // duration of a sim pause: PostPhysicsUpdate's paused arm (correctly empty) consumed nothing,
-    // so the param time-slice cursor stood still while decision frames kept being minted, and the
-    // first decision frame after the resume tripped `muLastParamCalculated >= KU_MAX_PARAMS`
-    // (UpdateParams, _wT2_02.cpp:96). Not one frame early -- an entire pause of free-running.
-    // ⭐ THE CLASS: a claim about ONE BRANCH of a block published as a claim about the block.
-    //
-    // The console's guard, read out of the image (the export hole notwithstanding):
-    //     0x8274ABC4  bl     TrafficEntityModule::IsPaused (0x82707560)
-    //     0x8274ABC8  rlwinm r11, r3, 0, 24, 31
-    //     0x8274ABD0  bc  -> 0x8274AC28        ; skip the block if IsPaused()
-    //     0x8274ABD4  rlwinm r11, r27, 0, 24, 31    ; r27 == lUpdateSet & 1 (prologue, above)
-    //     0x8274ABDC  bc  -> 0x8274AC28        ; skip the block if the SIM-PAUSED bit is set
-    //     0x8274ABE8  bl     TrafficEntityModule::UpdateTimers (0x82715858)
-    // -- exactly the earlier revision's `!IsPaused() && !lbSimPaused`. Restored below; a RESTORATION, not an
-    // invented arm. (The console's block also carries UpdateCrashSlider @0x82715A18 and
-    // GenerateCrashedVehicleEvents @0x82720030, which stay gated with the tail legs.)
     case E_STATE_RUNNING:
-    {
-        // 0x8274ABB4..0x8274ABBC `mr r4, r25 ; mr r3, r31 ; bl 0x82741AF8` -- LIVE (crash parity
-        // FX-NETCRASH, 2026-09-25): every RUNNING frame, BEFORE the IsPaused() test. Online it copies
-        // the network's divergence verdict and queues every peer's hull change. Body below.
         HandleIncomingNetworkData(lpInput);
 
         if (!IsPaused() && !lbSimPaused)
         {
-            // UpdateTimers @0x82715858 is the only writer of mbDecisionFrame in the image, so
-            // everything downstream of IsDecisionFrame() depends on this call -- and that is
-            // exactly why it must stand behind the sim-paused bit too. Body in _wT1_06.cpp.
             UpdateTimers(lpInput);
-
-            // 0x8274ABF0 -- UN-GATED. Body in _wT5_01.cpp; it is the ONLY writer of
-            // mfCrashSliderFinalValue, so with it gated ShouldBeHollywoodAction() was constant
-            // false and the sympathetic-crash arm in UpdateParams was unreachable. Its slot is
-            // read straight out of the image (PreSceneUpdate is an ARTIST export hole):
-            // `bl 0x82715858` (UpdateTimers) then `bl 0x82715A18` two instructions later,
-            // before KillDyingVehicleEntities @0x8274ABF8. Mount _wT5_01.cpp in
-            // tools/build/build_game_exe.bat or this call is an LNK2019 at exe link.
             UpdateCrashSlider();
-
-            // The REMOVE half of the scene registration (bodies in
-            // BrnTrafficEntityModule_KillDyingVehicleEntities.cpp). Landing it closed the
-            // param-pool leak behind the "traffic is anchored to the junkyard" user report
-            // (2026-08-24): without it a killed driving car kept its entity/collision/physics
-            // registrations, UpdateParams_UpdateDead could never retire its param, and
-            // mFreeParams drained 400 -> 0 a few minutes into every session.
             KillDyingVehicleEntities(lpOutput);
-
-            // The scene registration; body in BrnTrafficEntityModule_wT1_05.cpp, which must
-            // also be mounted in tools/build/build_game_exe.bat or this call is an LNK2019 at
-            // exe link. The per-TU `cl /c` gate cannot see that.
             CreateNewVehicleEntities(lpOutput);
-
-            // UN-GATED: UpdateCollidableVehicles @0x827302C8 is BODIED
-            // (_wT4_01.cpp). It is the COLLISION-volume half of the registration above -- the
-            // only producer of mVehicleSoaData.mCollidableVehicles and the only caller of
-            // AddVolumeInstance / AddForCollision for a traffic vehicle. Without it a parked
-            // car has a scene entity and no volume, so nothing is solid and the broad phase
-            // never emits a race-car-vs-traffic overlap pair. Mount _wT4_01.cpp in
-            // tools/build/build_game_exe.bat or this call is an LNK2019 at exe link.
             UpdateCollidableVehicles(lpInput, lpOutput);
-
-            // 0x8274AC20 -- UN-GATED 2026-09-06. Body in _wT3_01.cpp beside its one producer.
-            // ⭐ ITS TAIL IS THE ONLY THING THAT BOUNDS maNewCrashedVehicles: the array holds
-            // 160 TrafficCrashInfo, RecordTrafficVehicleIsPhysical appends one per promotion,
-            // and this Clear is the only shrink apart from HandleRecycledTraffic's single-entry
-            // erase and Reset(). With it gated, append #161 would have written an EntityId over
-            // the count word and #162 a store ~half a gigabyte past the record.
-            // It is INSIDE the `!IsPaused() && !lbSimPaused` guard, exactly where the console
-            // puts it -- the whole block sits between 0x8274ABD0/0x8274ABDC and 0x8274AC24.
             GenerateCrashedVehicleEvents(lpOutput);
         }
-
+        else
         {
-
-
-        }
-    }
-    break;
-
-    case E_STATE_STARTING_UP:
-    {
-        // mbDEBUGTurnTrafficOff's ship default is false (Construct
-        // @0x82740220), so this early-out does not fire on a normal boot.
-        if (mbDEBUGTurnTrafficOff)
-        {
-            break;
-        }
-
-        switch (meStartingUpState)
-        {
-        case E_STARTINGUPSTATE_WAITING_FOR_PLAYER:
-        {
-            // The transition. Ship-attested: the callee inventory for
-            // 0x8274A968 has both IsPlayerCarActive @0x82277B90 and sub_82710BD8
-            // (== InputBuffer_PreScene::GetActiveRaceCarOutputInterface, DWARF :153).
-            //
-            // Guard polarity is easy to get backwards: the player test applies ONLY at
-            // non-zero density, so density 0 advances immediately. Dropping the test advances
-            // to POPULATING before a player car exists, RecalculateActiveHulls then builds its
-            // sim box around nothing, and the module reaches RUNNING with an empty world it
-            // never leaves, because POPULATING runs once.
-            //
-            // mbDEBUGTurnTrafficOff is re-tested here as the reference does, though the arm above
-            // already returned on it. Redundancy in the original, kept.
-            if (mfTrafficAmountScale > 0.0f && !mbDEBUGTurnTrafficOff)
-            {
-                if (!lpInput->GetActiveRaceCarOutputInterface()->IsPlayerCarActive())
-                {
-                    break;
-                }
-            }
-
-            meStartingUpState = E_STARTINGUPSTATE_POPULATING;
+            // A paused frame steps nothing (0x8274AC28..0x8274AC70).
+            mfSimTimeStep           = 0.0f;
+            mfSimTimeStepMultiplier = 0.0f;
+            mfSimTimeStepVec        = 0.0f;
+            GenerateCrashedVehicleEvents(lpOutput);
         }
         break;
 
-        case E_STARTINGUPSTATE_POPULATING:
-            // Empty. PostPhysicsUpdate does the populating and advances to
-            // WAITING_FOR_STREAMING.
-            break;
+    case E_STATE_STARTING_UP:
+        if (!mbDEBUGTurnTrafficOff)
+        {
+            switch (meStartingUpState)
+            {
+            case E_STARTINGUPSTATE_WAITING_FOR_PLAYER:
+                // With no traffic asked for there is no player to wait for.
+                if (!(mfTrafficAmountScale > 0.0f)
+                    || lpInput->GetActiveRaceCarOutputInterface()->IsPlayerCarActive())
+                {
+                    meStartingUpState = E_STARTINGUPSTATE_POPULATING;
+                }
+                break;
 
-        case E_STARTINGUPSTATE_WAITING_FOR_STREAMING:
-            // Empty. PostPhysicsUpdate owns the AreAllAssetsLoaded() latch
-            // and EnterRunningState.
-            break;
+            case E_STARTINGUPSTATE_POPULATING:
+                break;
 
-        default:
-            CGS_FAIL_AT("Invalid starting up state", CGS_ARTIST_FILE, 2118);
-            break;
+            case E_STARTINGUPSTATE_WAITING_FOR_STREAMING:
+                break;
+
+            default:
+                CGS_FAIL_AT("Invalid starting up state", CGS_ARTIST_FILE, 2118);
+                break;
+            }
         }
-    }
-    break;
+        break;
 
-    // The three-way switch on meTearingDownState; its only non-empty arm
-    // (FLUSHING) runs KillDyingVehicleEntities, which is what publishes mbAllVehiclesDead for
-    // PostPhysicsUpdate's flush tail to advance on. LIVE 2026-09-10 -- the state producer
-    // (PostPhysicsUpdate's TEARING_DOWN arm, _wT1_01.cpp) landed the same day.
     case E_STATE_TEARING_DOWN:
-    {
         switch (meTearingDownState)
         {
         case E_TEARINGDOWNSTATE_WIPING:
             break;
+
         case E_TEARINGDOWNSTATE_FLUSHING:
             KillDyingVehicleEntities(lpOutput);
             break;
+
         case E_TEARINGDOWNSTATE_WAITING_TO_RESET:
             break;
+
         default:
+            CGS_FAIL_AT("Invalid tearing down state", CGS_ARTIST_FILE, 2146);
             break;
         }
-    }
-    break;
+        break;
 
     default:
         CGS_FAIL_AT("Invalid state in traffic system", CGS_ARTIST_FILE, 2153);
         break;
     }
 
+    // Hand the event start's traffic lights back once the delay has run (0x8274AD04..0x8274AD40).
+    if (mbEnsureTrafficLightDelay)
+    {
+        mfTrafficLightChangeBackDelay += mfSimTimeStep;
+        if (mfTrafficLightChangeBackDelay > KF_TRAFFIC_LIGHT_DELAY)
+        {
+            mbEnsureTrafficLightDelay = false;
+        }
+    }
+
+    // Traffic deformation is only skinned while the player's own car crashes (0x8274AD44..0x8274ADCC).
+    if (lpInput->GetActiveRaceCarOutputInterface()->IsPlayerCarActive() == true
+        && lpInput->GetActiveRaceCarOutputInterface()->GetPlayerRaceCarState()->mbCrashing)
+    {
+        mbAllowTrafficDeformationSkinning = true;
+    }
+    else
+    {
+        mbAllowTrafficDeformationSkinning = false;
+    }
+
     lpOutput->UnlockForWrite();
     lpInput->UnlockForRead();
+
+    CgsDev::PerfMonCpu::StopMonitor(miPerfMon_PreSceneUpdate);
 }
 
 // ----------------------------------------------------------------------------
@@ -5316,22 +4622,6 @@ namespace
 
 namespace BrnTraffic
 {
-namespace
-{
-    // THE GUI EVENT. X360 posts `AddEvent( guiQueue, &oneByte, 512, 1 )` at 0x82748920 and
-    // 0x8274896C: type 512, payload one byte. The DWARF names the payload
-    // BrnGui::GuiEventTrafficPoolEmptied with one `bool mbTrafficPoolEmpty` member
-    // (BrnGuiEventTypeDefs.h:234) deriving GuiEvent<502>; 502 is the PS3 id, 512 is the ship's.
-    //
-    const s32 KI_GUI_EVENT_TRAFFIC_POOL_EMPTIED = 512;   // X360 `li r5, 0x200`
-
-    struct GuiEventTrafficPoolEmptied : public CgsModule::Event
-    {
-        bool mbTrafficPoolEmpty;   // BrnGuiEventTypeDefs.h:236
-    };
-
-// (fold: an identical definition of LogMissingLeg_T1 was dropped here -- this TU defines it once, above)
-}
 
 // ----------------------------------------------------------------------------
 // TrafficEntityModule::AddVehiclesToTargetList  @ 0x82722470
@@ -5440,11 +4730,6 @@ void TrafficEntityModule::UpdateStreaming( BrnTrafficIO::OutputBuffer_PostPhysic
     // target list, which keeps assets resident while the pool drains and refills.
     switch ( meEmptyTrafficPoolState )
     {
-    case E_EMPTYTRAFFICPOOLSTATE_IDLE:
-        // jumptable case 0 @0x82748980.
-        AddVehiclesToTargetList();
-        break;
-
     case E_EMPTYTRAFFICPOOLSTATE_EMPTYING:
         // jumptable case 1 @0x827488D0. The inlined scan is "every mauLoadStates[i] == 0",
         // i.e. AreAllAssetsUnloaded, not AreAllAssetsLoaded; the DWARF lists both names for
@@ -5452,12 +4737,10 @@ void TrafficEntityModule::UpdateStreaming( BrnTrafficIO::OutputBuffer_PostPhysic
         // branches past the loop straight to `v9 = 1`).
         if ( mStreamer.AreAllAssetsUnloaded() )
         {
-            GuiEventTrafficPoolEmptied lTrafficPoolEmptiedEvent;   // DWARF local, .cpp:8081
+            BrnGui::GuiEventTrafficPoolEmptied lTrafficPoolEmptiedEvent;   // DWARF local, .cpp:8081
             lTrafficPoolEmptiedEvent.mbTrafficPoolEmpty = true;    // `li r11,1 ; stb`
 
-            lpOutput->GetGuiEventQueue()->AddEvent( &lTrafficPoolEmptiedEvent,
-                                                    KI_GUI_EVENT_TRAFFIC_POOL_EMPTIED,
-                                                    sizeof( bool ) );
+            lpOutput->GetGuiEventQueue()->AddGuiEvent( lTrafficPoolEmptiedEvent );
 
             meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_EMPTY;
         }
@@ -5475,15 +4758,18 @@ void TrafficEntityModule::UpdateStreaming( BrnTrafficIO::OutputBuffer_PostPhysic
 
         if ( mStreamer.AreAllAssetsLoaded() )
         {
-            GuiEventTrafficPoolEmptied lTrafficPoolEmptiedEvent;   // DWARF local, .cpp:8101
+            BrnGui::GuiEventTrafficPoolEmptied lTrafficPoolEmptiedEvent;   // DWARF local, .cpp:8101
             lTrafficPoolEmptiedEvent.mbTrafficPoolEmpty = false;   // `stb r31` with r31 == 0
 
-            lpOutput->GetGuiEventQueue()->AddEvent( &lTrafficPoolEmptiedEvent,
-                                                    KI_GUI_EVENT_TRAFFIC_POOL_EMPTIED,
-                                                    sizeof( bool ) );
+            lpOutput->GetGuiEventQueue()->AddGuiEvent( lTrafficPoolEmptiedEvent );
 
             meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_IDLE;
         }
+        break;
+
+    case E_EMPTYTRAFFICPOOLSTATE_IDLE:
+        // jumptable case 0 @0x82748980, the last arm (PS3 line 8113).
+        AddVehiclesToTargetList();
         break;
 
     default:
@@ -5515,8 +4801,7 @@ void TrafficEntityModule::UpdateStreaming( BrnTrafficIO::OutputBuffer_PostPhysic
     // The return value is discarded on purpose: Append returns bool and the console leaves it
     // in r3 at the tail, but the DWARF types this function `void` (:1554), and a tail-position
     // value is not a return type. The overflow case it would report is Append's own assert.
-    lpOutput->GetResourceRequestInterface()->mRequestQueue.Append(
-        mStreamer.GetGameDataRequestInterface()->mRequestQueue );
+    lpOutput->GetResourceRequestInterface()->Append( *mStreamer.GetGameDataRequestInterface() );
 }
 
 }
@@ -5878,7 +5163,7 @@ void TrafficEntityModule::UpdateDecisionFrame(
     // the start-line / RUNNING / decision-frame tests are inside the callee (_wW_01.cpp).
     KillTrafficOnStartGridWholeSale(lpInput->GetActiveRaceCarOutputInterface()->GetPlayerPosition());
 
-    SpawnNewTraffic(lNewActiveHulls);
+    SpawnNewTraffic(&lNewActiveHulls);
 
     if (mbPlayingShowtimeMode)
     {
@@ -6207,150 +5492,103 @@ bool TrafficEntityModule::IsParamTooClose(u32 luHullIndex, u32 luSectionIndex, f
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::SpawnShowtimeTraffic()
 {
-    CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 8468);                       // .cpp 8468
-    CGS_ASSERT_AT(IsPlayingShowtimeGameMode(), "IsPlayingShowtimeGameMode()", CGS_ARTIST_FILE, 8469);   // .cpp 8469
+    CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 8468);
+    CGS_ASSERT_AT(IsPlayingShowtimeGameMode(), "IsPlayingShowtimeGameMode()", CGS_ARTIST_FILE, 8469);
 
     if (!mbAllowDivergentBehaviour)
     {
         return;
     }
 
-    mfTimeSinceLastShowtimeSpawn += mfSimTimeSinceLastDecision;   // +0x713F8, not +0x713FC
-    if (mfTimeSinceLastShowtimeSpawn <= KF_SHOWTIME_SPAWN_CHECK_FREQUENCY)
+    mfTimeSinceLastShowtimeSpawn += mfSimTimeSinceLastDecision;
+    if (!(mfTimeSinceLastShowtimeSpawn > KF_SHOWTIME_SPAWN_CHECK_FREQUENCY))
     {
         return;
     }
     mfTimeSinceLastShowtimeSpawn = 0.0f;
 
-
     for (u32 luActiveHull = 0; luActiveHull < mActiveHulls.GetLength(); ++luActiveHull)
     {
-        const u32   luHull = mActiveHulls[luActiveHull];
-        const Hull* lpHull = GetHull(luHull);
+        const u32   luHullIndex = mActiveHulls[luActiveHull];
+        const Hull* lpHull      = GetHull(luHullIndex);
 
-        // 0x82743240 `fmr f31, f23`: the leftover-vehicle carry restarts at each hull.
-        f32 lfCarry = 0.0f;
-
-        for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
+        f32 lfVehiclesToSpawn = 0.0f;
+        for (u32 luSectionIndex = 0; luSectionIndex < lpHull->muNumSections; ++luSectionIndex)
         {
-            // Hull::GetFlowData, inlined (0x8274327C, the +0x28 array at stride 4).
-            const SectionFlow* lpFlow = &lpHull->mpaSectionFlows[luSection];
-
-            // 0x827432AC. An authored rate of zero masks the section out even in showtime.
-            if (lpFlow->muVehiclesPerMinute == 0)
+            const SectionFlow* lpFlowData = lpHull->GetFlowData(luSectionIndex);
+            const Section*     lpSection  = lpHull->GetSection(luSectionIndex);
+            if (lpFlowData->muVehiclesPerMinute == 0)
             {
                 continue;
             }
 
-            const Section* lpSection = lpHull->GetSection(luSection);
-
-            CGS_ASSERT(lpSection->muNumRungs > 0, "muNumRungs > 0");   // BrnTrafficSection.h 368
-
-            // 0x827432E0..0x8274331C. GetNumSegments() as a float, via fcfid/frsp.
-            const f32 lfNumSegments = static_cast<f32>(lpSection->GetNumSegments());
-
-            const f32 lfTimeToDrive = lpSection->mfLength / lpSection->mfSpeed;
-
-            // 0x82743300..0x8274330C. THE SHOWTIME SUBSTITUTION: a fixed base rate scaled
-            // by the showtime density, in place of the section's authored rate.
-            const f32 lfVehiclesPerMinute =
-                mfShowtimeTrafficDensityScale * KF_SHOWTIME_TRAFFIC_DENSITY;
-            CGS_ASSERT_AT(lfVehiclesPerMinute > 0.0f, "lfVehiclesPerMinute > 0.0f", CGS_ARTIST_FILE, 8508);   // .cpp 8508
-
+            // Every section takes showtime's own rate, whatever its flow says.
+            const f32 lfNumSegments       = static_cast<f32>(lpSection->GetNumSegments());
+            const f32 lfTimeToDrive       = lpSection->mfLength / lpSection->mfSpeed;
+            const f32 lfVehiclesPerMinute = mfShowtimeTrafficDensityScale * KF_SHOWTIME_TRAFFIC_DENSITY;
+            CGS_ASSERT_AT(lfVehiclesPerMinute > 0.0f, "lfVehiclesPerMinute > 0.0f", CGS_ARTIST_FILE, 8508);
             const f32 lfSecondsPerVehicle = KF_SECONDS_PER_MINUTE / lfVehiclesPerMinute;
 
-            // 0x82743354..0x82743398. Two separate inlined floorf()s, exactly as the
-            // console emits them (the fsel +/- 2^52 round, then the fsel 0/1 correction).
-            const f32 lfVehiclesToSpawn = lfCarry + lfTimeToDrive / lfSecondsPerVehicle;
-            const f32 lfWholeVehicles   = std::floor(lfVehiclesToSpawn);
-            const f32 lfLeftOver        = lfVehiclesToSpawn - std::floor(lfVehiclesToSpawn);
+            // The fraction left over from one section goes into the next.
+            lfVehiclesToSpawn += lfTimeToDrive / lfSecondsPerVehicle;
+            const f32 lfVehiclesLeftToSpawn = lfVehiclesToSpawn - rw::math::fpu::Floor(lfVehiclesToSpawn);
+            lfVehiclesToSpawn = rw::math::fpu::Floor(lfVehiclesToSpawn);
+            u32 luVehiclesToSpawn = static_cast<u32>(lfVehiclesToSpawn);
 
-            const u32 luVehiclesWanted = static_cast<u32>(lfWholeVehicles);
-
-            // 0x827433A4..0x827433B0. Top up, never thin out.
-            if (luVehiclesWanted <= CountParamsOnSection(luHull, luSection))
+            const u32 luExistingVehicles = CountParamsOnSection(luHullIndex, luSectionIndex);
+            if (luVehiclesToSpawn > luExistingVehicles)
             {
-                lfCarry = lfWholeVehicles;   // see the banner -- the console's own shape
-                continue;
-            }
+                const f32 lfParamPerVehicle = lfNumSegments / lfVehiclesToSpawn;
+                f32 lfParamAlong = lfParamPerVehicle * lfVehiclesLeftToSpawn;
 
-            // 0x827433B4..0x827433C0. Space them evenly across the section's segments and
-            // phase the first one by the fraction carried in from the previous section.
-            const f32 lfParamStep = lfNumSegments / lfWholeVehicles;
-            f32       lfParam     = lfParamStep * lfLeftOver;
-
-            for (u32 luRemaining = luVehiclesWanted; luRemaining != 0; --luRemaining)
-            {
-                // 0x827433CC..0x82743414. One RandomFloat() draw whose RESULT IS DISCARDED
-                // -- the asm keeps the ring-slot refill, the LCG step and the cursor
-                // advance, and never loads the value back. It is the sequence step that is
-                // load-bearing, so the call stays.
-                mRand.RandomFloat();
-
-                if (IsParamTooClose(luHull, luSection, lfParam))
+                for (; luVehiclesToSpawn > 0; --luVehiclesToSpawn)
                 {
-                    lfParam += lfParamStep;
-                    continue;
-                }
+                    // The console draws the jitter and then does not use it (0x827433CC..0x82743414).
+                    mRand.RandomFloat();
 
-
-                // 0x82743428..0x82743450. The full parameter goes in the vector lane, its
-                // truncation in the segment slot -- CalcPositionAtParameter asserts they
-                // agree.
-                const VecFloat lvParam(lfParam);
-                Vector3        lSpawnPosition;
-                lpSection->CalcPositionAtParameter(lpHull->mpaRungs,
-                                                   lvParam,
-                                                   static_cast<u32>(static_cast<s32>(lfParam)),
-                                                   lSpawnPosition);
-
-                // 0x82743458..0x82743568. The placement rule, against the camera transform
-                // latched last frame (+0x728C0 is its Pos row, +0x728B0 its At row).
-                const Vector3 lToSpawn  = lSpawnPosition - mCameraLastFrame.GetTransform().Pos();
-                const f32     lfRange   = rw::math::vpu::Magnitude(lToSpawn);
-
-                bool lbCanSpawn = true;
-                if (lfRange < KF_SHOWTIME_SPAWN_MIN_CAMERA_DISTANCE || lfRange > KF_SHOWTIME_SPAWN_MAX_CAMERA_DISTANCE)
-                {
-                    lbCanSpawn = false;
-                }
-
-                if (lbCanSpawn)
-                {
-                    const Vector3 lDirectionToSpawn = rw::math::vpu::Normalize(lToSpawn);
-                    const f32     lfCosToViewAxis   =
-                        rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lDirectionToSpawn);
-
-                    if (lfCosToViewAxis >= KF_SHOWTIME_SPAWN_MAX_COS_ANGLE
-                        && lfRange < KF_SHOWTIME_SPAWN_MIN_CAMERA_DIST_AHEAD)
+                    const bool lbTooClose = IsParamTooClose(luHullIndex, luSectionIndex, lfParamAlong);
+                    if (!lbTooClose)
                     {
-                        // Straight ahead and close enough to be watched arriving.
-                        lbCanSpawn = false;
+                        Vector3  lStartPos;
+                        Vector3  lSpawnDirUnitVector;
+                        lpSection->CalcPositionAtParameter(lpHull->mpaRungs, lfParamAlong,
+                                                           static_cast<u32>(lfParamAlong), lStartPos);
+                        const Vector3  lSpawnDir = lStartPos - mCameraLastFrame.GetTransform().Pos();
+                        const VecFloat lfCameraDistance =
+                            rw::math::vpu::NormalizeReturnMagnitude(lSpawnDir, lSpawnDirUnitVector);
+
+                        // Not next to the camera and not out of reach; ahead of it only from further away.
+                        bool lbShouldSpawn = true;
+                        if (lfCameraDistance < KF_SHOWTIME_SPAWN_MIN_CAMERA_DISTANCE
+                            || lfCameraDistance > KF_SHOWTIME_SPAWN_MAX_CAMERA_DISTANCE)
+                        {
+                            lbShouldSpawn = false;
+                        }
+                        if (lbShouldSpawn)
+                        {
+                            const VecFloat lfCosAngle =
+                                rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lSpawnDirUnitVector);
+                            if ((lfCosAngle >= KF_SHOWTIME_SPAWN_MAX_COS_ANGLE
+                                 && lfCameraDistance < KF_SHOWTIME_SPAWN_MIN_CAMERA_DIST_AHEAD)
+                                || lfCosAngle <= KF_SHOWTIME_SPAWN_MIN_COS_ANGLE)
+                            {
+                                lbShouldSpawn = false;
+                            }
+                        }
+                        if (lbShouldSpawn)
+                        {
+                            const u16 luVehicleType = PickVehicleToSpawn(lpFlowData->muFlowTypeId);
+                            GenerateNewVehicle(luVehicleType, luHullIndex, luSectionIndex, lfParamAlong);
+                        }
                     }
-                    else if (lfCosToViewAxis <= KF_SHOWTIME_SPAWN_MIN_COS_ANGLE)
-                    {
-                        // Outside the 50 deg cone the player is heading into.
-                        lbCanSpawn = false;
-                    }
+
+                    lfParamAlong += lfParamPerVehicle;
                 }
 
-                if (lbCanSpawn)
-                {
-                    GenerateNewVehicle(PickVehicleToSpawn(lpFlow->muFlowTypeId),
-                                       luHull,
-                                       luSection,
-                                       lfParam);
-
-                }
-
-                lfParam += lfParamStep;
+                lfVehiclesToSpawn = lfVehiclesLeftToSpawn;
             }
-
-            lfCarry = lfLeftOver;   // 0x827435B0 `fmr f31, f30`
         }
     }
-
-    // [DIAG] NOT IN THE X360 BINARY. One line per 2 s top-up. DELETE-WHEN-STABLE.
 }
 
 }
@@ -6469,6 +5707,13 @@ void TrafficEntityModule::AddGenerator(u32 luHull, u32 luSection, f32* lpfTimeTi
     *lpfTimeTillNextGeneration = lfNewPhase - rw::math::fpu::Floor(lfNewPhase);
 }
 
+// ----------------------------------------------------------------------------
+// TrafficEntityModule::CalcTimeToNextGeneration  @ 0x82721B08
+//
+// Seconds until this section emits its next car. The reference multiplies the section rate by a
+// time-of-day GlobalTrafficDensity variable; the ship does not -- 0x82721B80 reads
+// mfTrafficAmountScale and nothing else.
+// ----------------------------------------------------------------------------
 f32 TrafficEntityModule::CalcModifiedDensity(u32 luVehiclesPerMinute) const
 {
     if (luVehiclesPerMinute == 0 || mfTrafficAmountScale <= 0.0f)
@@ -7241,8 +6486,7 @@ void TrafficEntityModule::UpdateParams(const BrnTrafficIO::InputBuffer_PostPhysi
         Param* lpParam = GetParam(luParam);
 
         // Where this param started the frame (the scene mover diffs against it).
-        lpParam->muStartSectionIndex = lpParam->muSectionIndex;
-        lpParam->muStartHullIndex    = lpParam->muHullIndex;
+        lpParam->UpdatePreUpdateLocation();
 
         if (!lpParam->IsAlive())
         {
@@ -7259,9 +6503,7 @@ void TrafficEntityModule::UpdateParams(const BrnTrafficIO::InputBuffer_PostPhysi
 
             const u32 luOriginalSection = lpParam->muSectionIndex;
 
-            CGS_ASSERT_AT(lpParam->IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1062);   // BrnTrafficParam.h 1062
-
-            if ((lpParam->mxEffectAndHistoryState & Param::E_HISTORY_NEEDS_NEW_PLAN) != 0)
+            if (lpParam->NeedsNewPlan())
             {
                 UpdateParams_UpdatePlan(luParam, luMaxLaneChangeDiceRoll);
             }
@@ -9985,16 +9227,7 @@ void TrafficEntityModule::UpdateVehicles(
     const BrnTrafficIO::InputBuffer_PostPhysics* lpInput,
     BrnTrafficIO::OutputBuffer_PostPhysics* lpOutput)
 {
-    (void)lpOutput;   // the console reaches the physical-request list through the job stubs
-
     CgsDev::PerfMonCpu::StartMonitor(miPerfMon_UpdateVehicle);
-
-    {
-        // GATE: the DebugRenderStreamReader bracket over unk_8300CD00. The monitor handle
-        // itself is registered in Construct and its original bracket is restored below.
-
-
-    }
 
     if (IsDecisionFrame())
     {
@@ -10003,32 +9236,26 @@ void TrafficEntityModule::UpdateVehicles(
 
     CacheRaceCarState(lpInput->GetActiveRaceCarOutputInterface());
 
-    // The job split, 0x82745000..0x827451E4. Every argument below is the console's, read off
-    // the Construct call site: r8/r9/r10 are maParams/maParamTransforms/maVehicles; the six
-    // stack slots are maVehicleTransforms, maVehicleAxles, maVehicleTypeRuntime,
-    // &mRaceCarState, &mEffectRand and meLocalPlayerIndex; the three bytes are
-    // mbHardcoreSwerveForMode (+0x717DF), mbGameModeAllowsSwerving (+0x717DE) and
-    // mbDEBUGStopTrafficMoving (+0x727B8); f1/f2/f3 are mfSimTimeStep, mfSimTimeSinceLastDecision
-    // and mfCrashSliderFinalValue; and v1 is the +0x728C0 lane == mCameraLastFrame's Pos row.
-    // Console `twllei r11, 0` -- the divide traps on a zero job count.
-    CGS_ASSERT(muNumUpdateVehiclesJobs != 0, "muNumUpdateVehiclesJobs != 0");
+    // ARTIST opens the jobs' debug draw stream here and replays it after they finish (0x82744FC8..0x82744FD8, 0x827451E8).
+    CgsDev::DebugRenderStreamReader* lpDebugStream = &gUpdateVehiclesDebugStream;
+    lpDebugStream->Begin();
 
-    const u32 luParamsPerJob = (muNumUpdateVehiclesJobs != 0)
-                                   ? (KU_MAX_PARAMS / muNumUpdateVehiclesJobs)
-                                   : KU_MAX_PARAMS;
-    u32 luBeginParam = 0;
-
+    // The job split, 0x82744FE0..0x827451B0. The divide traps on a zero job count (0x82744FF0), as the console's does.
+    u32 luStartVehicle = 0;
+    const u32 luNumVehiclesPerJob = KU_MAX_PARAMS / muNumUpdateVehiclesJobs;
     for (u32 luJob = 0; luJob < muNumUpdateVehiclesJobs; ++luJob)
     {
         // The last slice always ends at KU_MAX_PARAMS, whatever the division left over.
-        const u32 luEndParam = (luJob == muNumUpdateVehiclesJobs - 1)
-                                   ? KU_MAX_PARAMS
-                                   : (luBeginParam + luParamsPerJob);
+        u32 luEndVehicle = luStartVehicle + luNumVehiclesPerJob;
+        if (luJob == muNumUpdateVehiclesJobs - 1)
+        {
+            luEndVehicle = KU_MAX_PARAMS;
+        }
 
         JobParams lJobParams;
         lJobParams.mUpdateVehicles.Construct(
-            luBeginParam,
-            luEndParam,
+            luStartVehicle,
+            luEndVehicle,
             mpData->mpapHulls,
             mpData->muNumHulls,
             maParams,
@@ -10045,22 +9272,25 @@ void TrafficEntityModule::UpdateVehicles(
             mbHardcoreSwerveForMode,
             mbGameModeAllowsSwerving,
             mbDEBUGStopTrafficMoving,
-            mCameraLastFrame.GetTransform().Pos(),
+            GetBehaviourCentre(),
             mfCrashSliderFinalValue,
-            0);   // lpDebugStream: the console passes &unk_8300CD00, which has no home here
+            lpDebugStream);
 
         maJobs[luJob].Execute(&lJobParams);
 
-        // 0x82745178..0x827451A4: one bare LCG step on mEffectRand per job (ld/mulld/addi 1/std
-        // at +0x20, no ring touch) -- CgsNumeric::Random::RandomBool's step, result unused.
-        (void)mEffectRand.RandomBool();
+        // DWARF Random::RandomUInt, result unused (0x82745178..0x827451A4).
+        mEffectRand.RandomUInt();
 
-        luBeginParam = luEndParam;
+        luStartVehicle = luEndVehicle;
     }
 
-    // ARTIST827451CC..827451E4: every slice completes before subsequent module work.
+    // ARTIST 0x827451CC..0x827451E4: every slice completes before subsequent module work.
     for (u32 luJob = 0; luJob < muNumUpdateVehiclesJobs; ++luJob)
+    {
         maJobs[luJob].WaitOn();
+    }
+
+    lpDebugStream->End();
 
     CgsDev::PerfMonCpu::StopMonitor(miPerfMon_UpdateVehicle);
 }
@@ -10209,128 +9439,80 @@ void TrafficEntityModule::UpdateParams_DoTimeSlicedLogic(
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
         lpActiveRaceCarInterface)
 {
-    CGS_ASSERT_AT(luBeginParam < KU_MAX_PARAMS, "luBeginParam < KU_MAX_PARAMS", CGS_ARTIST_FILE, 9899);  // 0x82744024
-    CGS_ASSERT_AT(luEndParam <= KU_MAX_PARAMS, "luEndParam <= KU_MAX_PARAMS", CGS_ARTIST_FILE, 9900);    // 0x82744054
-    CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "lpActiveRaceCarInterface", CGS_ARTIST_FILE, 9901);     // 0x82744078
+    CGS_ASSERT_AT(luBeginParam < KU_MAX_PARAMS, "luBeginParam < KU_MAX_PARAMS", CGS_ARTIST_FILE, 9899);
+    CGS_ASSERT_AT(luEndParam <= KU_MAX_PARAMS, "luEndParam <= KU_MAX_PARAMS", CGS_ARTIST_FILE, 9900);
+    CGS_ASSERT_AT(lpActiveRaceCarInterface, "lpActiveRaceCarInterface", CGS_ARTIST_FILE, 9901);
 
-    // .cpp 9778 -- the shared physical-vehicle cache.
     CgsContainers::Array<PhysicalVehicleInfo, KU_MAX_PHYSICAL_VEHICLES_TO_CACHE> lPhysicalVehicleInfo;
     lPhysicalVehicleInfo.Construct();
 
-    // 0x827440AC..0x827440C0 -- the WHOLE cache build is skipped when divergent behaviour is
-    // off (online, non-Showtime): the fuzzy pre-pass then sees no physical vehicles at all and
-    // cannot pick a divergent behaviour. Offline this is always true
-    // (mbAllowDivergentBehaviour = !mbIsOnlineGameMode || mbPlayingShowtimeMode, _wT1_01:208).
+    // Online the params may not react to anything a peer could see differently.
     if (mbAllowDivergentBehaviour)
     {
-        // 0x82744100..0x82744228 -- every active race car. The importance scalar multiplies the
-        // squared distance in CheckIfNeedToSlow's pick and the SMALLEST score wins
-        // (_wT2_03.cpp:1309), so the PLAYER's 0.5 beats everyone else's 1.0 at equal range.
-        // The weights are `vcfsx v0, <int 1>, 1` = 0.5 (player, 0x827441CC) and
-        // `vcfsx v0, <int 1>, 0` = 1.0 (0x827441C4) -- both asm-attested.
-        for (s32 liRaceCar = 0; liRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCar)
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leActiveRaceCarIndex++)
         {
-            const EActiveRaceCarIndex leRaceCar = static_cast<EActiveRaceCarIndex>(liRaceCar);
-
-            // 0x82744140: the console tests `maxRaceCarFlags[i] & 1` inline (IsRaceCarActive).
-            if (!lpActiveRaceCarInterface->IsRaceCarActive(leRaceCar))
+            // Rivals only count while they crash.
+            if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex)
+                && (!lpActiveRaceCarInterface->IsRaceCarRival(leActiveRaceCarIndex)
+                    || lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mbCrashing))
             {
-                continue;
-            }
+                const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
+                    lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex);
 
-            // 0x82744158..0x8274417C -- a RIVAL only counts as something to react to while it
-            // is crashing (`lbz r11, 0x44A(state)` == RaceCarState::mbCrashing @1098).
-            if (lpActiveRaceCarInterface->IsRaceCarRival(leRaceCar)
-                && !lpActiveRaceCarInterface->GetRaceCarState(leRaceCar)->mbCrashing)
-            {
-                continue;
-            }
-
-            const BrnPhysics::Vehicle::RaceCarState* const lpRaceCarState =
-                lpActiveRaceCarInterface->GetRaceCarState(leRaceCar);
-
-            // 0x827441A4..0x827441B0: `bl IsRaceCarPlayer` (0x82681DF0: the two index asserts, then
-            // `maxRaceCarFlags[idx] >> 1 & 1`, E_RACE_CAR_OUTPUT_FLAG_PLAYER). [FX-AIBUZZ: the accessor is bodied;
-            // this was the GetPlayerActiveRaceCarIndex() == idx stand-in]
-            const bool lbIsPlayer = lpActiveRaceCarInterface->IsRaceCarPlayer(leRaceCar);
-
-            PhysicalVehicleInfo lInfo;
-            lInfo.mPositionAndImportance.SetVector3(lpRaceCarState->mTransform.Pos());
-            lInfo.mPositionAndImportance.SetPlus(lbIsPlayer ? 0.5f
-                                                            : 1.0f);
-            lInfo.mLinearVelocity = lpRaceCarState->mLinearVelocity;
-            lInfo.mRight          = lpRaceCarState->mTransform.Right();
-
-            // FLAG (host guard): the console Appends unconditionally -- 8 race cars can never
-            // overflow the 33-slot array. Kept so a corrupt count cannot smash the stack.
-            if (lPhysicalVehicleInfo.GetLength() < KU_MAX_PHYSICAL_VEHICLES_TO_CACHE)
-            {
+                PhysicalVehicleInfo lInfo;
+                lInfo.mPositionAndImportance.SetVector3(lpRaceCarState->mTransform.Pos());
+                if (!lpActiveRaceCarInterface->IsRaceCarPlayer(leActiveRaceCarIndex))
+                {
+                    lInfo.mPositionAndImportance.SetPlus(rw::math::vpu::GetVecFloat_One());
+                }
+                else
+                {
+                    lInfo.mPositionAndImportance.SetPlus(rw::math::vpu::GetVecFloat_Half());
+                }
+                lInfo.mLinearVelocity = lpRaceCarState->mLinearVelocity;
+                lInfo.mRight          = lpRaceCarState->mTransform.Right();
                 lPhysicalVehicleInfo.Append(lInfo);
             }
         }
 
-        // 0x827443EC..0x82744544 -- then every alive+physical traffic vehicle, all weighing 1.0
-        // (`vcsxwfp128 v125, <int 1>, 0` hoisted at 0x827443BC). The console asserts IsAlive()
-        // and IsPhysical() per element (0x82744490 / 0x827444B8); the intersection makes both
-        // true by construction here.
-        CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS> lVehiclesAlive_And_Physical;
-        lVehiclesAlive_And_Physical.SetAnd(mVehicleSoaData.mAliveVehicles,
-                                           mVehicleSoaData.mPhysicalVehicles);
-
-        for (CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS>::Iterator lItVehicle =
-                 lVehiclesAlive_And_Physical.Begin();
-             lItVehicle != lVehiclesAlive_And_Physical.End();
-             ++lItVehicle)
+        CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lVehiclesAlive_And_Physical;
+        lVehiclesAlive_And_Physical.SetAnd(mVehicleSoaData.mPhysicalVehicles, mVehicleSoaData.mAliveVehicles);
+        CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES>::Iterator lItVehicle;
+        for (lItVehicle = lVehiclesAlive_And_Physical.Begin(); lItVehicle != lVehiclesAlive_And_Physical.End(); ++lItVehicle)
         {
-            // FLAG (host guard): no console equivalent -- 601 physical vehicles would overrun
-            // the 33-slot array, which on console is an Append assert. Bounded here instead.
-            if (lPhysicalVehicleInfo.GetLength() >= KU_MAX_PHYSICAL_VEHICLES_TO_CACHE)
-            {
-                break;
-            }
-
-            const u32 luVehicle = static_cast<u32>(lItVehicle.GetIndex());
-            const Vehicle* const lpVehicle = GetVehicle(luVehicle);
+            const u32 luVehicle = lItVehicle.GetIndex();
+            const Vehicle* lpVehicle = GetVehicle(luVehicle);
+            CGS_ASSERT_AT(lpVehicle->IsAlive(), "lpVehicle->IsAlive()", CGS_ARTIST_FILE, 9959);
+            CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", CGS_ARTIST_FILE, 9960);
             const Matrix44Affine lVehicleTransform = GetVehicleTransform(luVehicle);
 
             PhysicalVehicleInfo lInfo;
             lInfo.mPositionAndImportance.SetVector3(lVehicleTransform.Pos());
-            lInfo.mPositionAndImportance.SetPlus(1.0f);
+            lInfo.mPositionAndImportance.SetPlus(rw::math::vpu::GetVecFloat_One());
             lInfo.mLinearVelocity = lpVehicle->GetLinearVelocity();
             lInfo.mRight          = lVehicleTransform.Right();
-
             lPhysicalVehicleInfo.Append(lInfo);
         }
     }
 
-    // 0x827448C4..0x82744A48 -- the slice itself.
-    for (u32 luParam = luBeginParam; luParam < luEndParam && luParam < KU_MAX_PARAMS; ++luParam)
+    for (u32 luParam = luBeginParam; luParam < luEndParam; ++luParam)
     {
-        maParamNeedToSlowData[luParam].Clear();
+        Param* lpParam = GetParam(luParam);
+        ParamNeedToSlowData* lpNeedToSlowData = &maParamNeedToSlowData[luParam];
+        lpNeedToSlowData->Clear();
 
-        // 0x82744968 (`lbz 0x3E(param+2)` & 1 == mxFlags @0x40 & E_FLAG_ALIVE) and 0x82744978
-        // (`lbz 0x18(param+2)` & 2 == mxEffectAndHistoryState @0x1A & E_HISTORY_BORN). Both
-        // gates are the console's, and both leave the slot on Clear()'s miBehaviour == -1.
-        const Param* const lpParam = &maParams[luParam];
-        if ((lpParam->mxFlags & Param::E_FLAG_ALIVE) == 0)
+        if (lpParam->IsAlive() && (lpParam->mxEffectAndHistoryState & Param::E_HISTORY_BORN) == 0)
         {
-            continue;
+            const Hull*    lpHull    = GetHull(lpParam->muHullIndex);
+            const Section* lpSection = lpHull->GetSection(lpParam->muSectionIndex);
+            UpdateParam_CheckIfNeedToSlow(luParam, lpHull, lpParam->muSectionIndex, lpSection, &lPhysicalVehicleInfo);
+            UpdateParam_CheckIfInsideParamInFront(luParam);
         }
-        if ((lpParam->mxEffectAndHistoryState & Param::E_HISTORY_BORN) != 0)
-        {
-            continue;
-        }
-
-        const Hull* const    lpHull    = GetHull(lpParam->muHullIndex);
-        const Section* const lpSection = lpHull->GetSection(lpParam->muSectionIndex);
-
-        UpdateParam_CheckIfNeedToSlow(luParam, lpHull, lpParam->muSectionIndex, lpSection,
-                                      &lPhysicalVehicleInfo);
-        UpdateParam_CheckIfInsideParamInFront(luParam);   // the console's second per-param call
     }
 
     muLastParamCalculated = luEndParam;
-
 }
 
 }
@@ -11728,17 +10910,8 @@ namespace
     //   flt_820BA8BC == 0.3f   per-frame gas ramp on the Showtime divergent-behaviour leg
     //   flt_82001C98 == 1.0f (f30)   flt_82001CC0 == 0.0f (f31)
 
-    // The record seeds at 0x827492FC..0x82749360. mfBoostMaxSpeedScale takes f30 (1.0f) and
-    // miVehicleIDToMerge takes `li r11,-1`; every other float takes f31 (0.0f) and every other
-    // bool takes r29 (0). mbToggle (+0x3A) is the one field the console does NOT write.
-    const s8 KI8_NO_VEHICLE_TO_MERGE = -1;
 
-    // The queue key at `li r5, 3` (0x82749774 and 0x8274982C). The consumer switch spells it
-    // E_DRIVER_TYPE_TRAFFIC (BrnVehicleManager_UpdateDrivers.cpp:152).
-    const s32 KI_DRIVER_EVENT_TYPE_TRAFFIC = 3;
 
-    // `li r4, 1` into Vehicle::SetCurrentManoeuvrePhase at 0x827497FC.
-    const s8 KI8_GIVE_UP_PHASE = 1;
 
     // ---- the normal-physical driving leg's own RODATA (headless idat) --------
     // CalculateDriverGasBrake @0x82718CD8
@@ -11956,302 +11129,163 @@ bool TrafficEntityModule::TryClearupOffscreenTraffic(
 // (0x827493A4 `lbz r11, 0x39 ; cmplwi 0 ; beq`): a traffic car promoted because the player
 // crashed into it gets a ZERO-CONTROL record and never reaches a manoeuvre arm at all.
 // -------------------------------------------------------------------------------------------
-void TrafficEntityModule::GenerateDriverInputs(BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput)
+void TrafficEntityModule::GenerateDriverInputs(BrnTrafficIO::OutputBuffer_PrePhysics* lpOutputBuffer)
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutputBuffer != NULL", CGS_ARTIST_FILE, 15794);                       // .cpp:15794
+    CGS_ASSERT_AT(lpOutputBuffer != NULL, "lpOutputBuffer != NULL", CGS_ARTIST_FILE, 15794);
 
-    BrnPhysics::Vehicle::VehicleDriverInputInterface* const lpDriverInputInterface =
-        lpOutput->GetVehicleDriverInterface();                                 // 0x82748EDC
+    BrnPhysics::Vehicle::BrnTrafficDriverControls lDriverControls;
+    BrnPhysics::Vehicle::VehicleDriverInputInterface* lpDriverInputInterface = lpOutputBuffer->GetVehicleDriverInterface();
+    CGS_ASSERT_AT(lpDriverInputInterface != NULL, "lpDriverInputInterface != NULL", CGS_ARTIST_FILE, 15801);
 
-    CGS_ASSERT_AT(lpDriverInputInterface != 0, "lpDriverInputInterface != NULL", CGS_ARTIST_FILE, 15801); // .cpp:15801
-
-    CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS> lPhysicalAliveVehicles;
-    lPhysicalAliveVehicles.SetAnd(mVehicleSoaData.mAliveVehicles,
-                                  mVehicleSoaData.mPhysicalVehicles);
+    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lVehicles_Alive_And_Physical;
+    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES>::Iterator lItVehicle;
+    lVehicles_Alive_And_Physical.SetAnd(mVehicleSoaData.mPhysicalVehicles, mVehicleSoaData.mAliveVehicles);
 
     mVehicleSoaData.mPhysicalVehiclesFarFromPlayer.UnSetAll();
     mVehicleSoaData.mPhysicalVehiclesTryingToRecover.UnSetAll();
 
-    // The iterator OUTLIVES the standard-pool loop: the static section below carries on from the
-    // index this loop stopped at (PS3 twin 0x966064, `goto LABEL_42` with the live iterator).
-    CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS>::Iterator lIterator =
-        lPhysicalAliveVehicles.Begin();
-
-    for (; lIterator != lPhysicalAliveVehicles.End(); ++lIterator)
+    for (lItVehicle = lVehicles_Alive_And_Physical.Begin(); lItVehicle != lVehicles_Alive_And_Physical.End(); ++lItVehicle)
     {
-        const s32 liVehicle = lIterator.GetIndex();
-
-        // 0x827491C0 / 0x82749838 -- the console range-checks the index at BOTH ends of the
-        // body (CgsFastBitArray.h:235, "Index has gone out of range").
-        CGS_ASSERT(liVehicle >= 0 && liVehicle < static_cast<s32>(KU_MAX_TOTAL_TRAFFIC),
-                   "Index has gone out of range");
-
-        // 0x82749224 `cmplwi r19, 0x190 ; bge loc_82749B48` -- the first static/parked (or
-        // trailer) index ENDS the standard pool's loop; the section after the loop takes over.
-        if (liVehicle >= static_cast<s32>(KU_MAX_STANDARD_TRAFFIC))
+        const u32 luVehicle = lItVehicle.GetIndex();
+        if (luVehicle >= KU_MAX_STANDARD_TRAFFIC)
         {
             break;
         }
 
-        // 0x82749230..0x82749240 -- UNGATED as of 2026-09-06: TryClearupOffscreenTraffic is
-        // bodied above in this file. The console passes the LIVE ITERATOR (`addi r4, r1,
-        // var_380`, the stack copy it keeps of it) and `continue`s on a true return.
-        // ⭐ This is the demotion valve. Without it maTrafficPhysicsInfoList only ever filled,
-        // and the 26th promotion faulted inside RecordTrafficVehicleIsPhysical.
-        if (TryClearupOffscreenTraffic(lIterator))
+        if (!TryClearupOffscreenTraffic(lItVehicle))
         {
-            continue;
-        }
+            Vehicle* lpVehicle = GetStandardVehicle(luVehicle);
+            CGS_ASSERT_AT(lpVehicle->IsAlive(), "lpVehicle->IsAlive()", CGS_ARTIST_FILE, 15833);
+            CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", CGS_ARTIST_FILE, 15834);
 
-        Vehicle* const lpVehicle = GetVehicle(static_cast<u32>(liVehicle));    // 0x82749244
+            lpVehicle->AddPhysicalTime(mfSimTimeStep);
+            lpVehicle->AddManoeuvreTime(mfSimTimeStep);
 
-        CGS_ASSERT_AT(lpVehicle->IsAlive(), "lpVehicle->IsAlive()", CGS_ARTIST_FILE, 15833);              // .cpp:15833
-        CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", CGS_ARTIST_FILE, 15834);        // .cpp:15834
+            TrafficPhysicsInfo* lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+            lpPhysicsInfo->mfTimeNotDriving += mfSimTimeStep;
+            UpdateVehicleStuckTimers(lpPhysicsInfo);
 
-        // 0x827492A8..0x827492D4. DriveTowardsTarget reads mfPhysicalTime against 5.0 and 3.0,
-        // so both timers are armed now that BrnTrafficVehicle.h carries the accessors.
-        lpVehicle->AddPhysicalTime(mfSimTimeStep);
-        lpVehicle->AddManoeuvreTime(mfSimTimeStep);
+            lDriverControls.Clear();
+            lDriverControls.miVehicleID = luVehicle;
 
-        TrafficPhysicsInfo* const lpInfo =
-            GetTrafficPhysicsInfoForVehicl(static_cast<u32>(liVehicle));       // 0x827492D8
+            bool lbGeneratedControls = true;
+            const Vehicle::Manoeuvre leVehicleCurrentManoeuvre = lpVehicle->GetCurrentManoeuvre();
 
-        lpInfo->mfTimeNotDriving += mfSimTimeStep;                             // 0x827492F4
-
-        UpdateVehicleStuckTimers(lpInfo);                                     // 0x827492F8
-
-        // The record seeds, in the console's own field order.
-        BrnPhysics::Vehicle::BrnTrafficDriverControls lControls;
-        lControls.miVehicleID               = liVehicle;
-        lControls.mfGas                     = 0.0f;
-        lControls.mfBrake                   = 0.0f;
-        lControls.mfHandBrake               = 0.0f;
-        lControls.mfSteering                = 0.0f;
-        lControls.mfForwardSteering         = 0.0f;
-        lControls.mfSpin                    = 0.0f;
-        lControls.mfRequestedGas            = 0.0f;
-        lControls.mfAftertouchLevel         = 0.0f;
-        lControls.mfXSensor                 = 0.0f;
-        lControls.mfYSensor                 = 0.0f;
-        lControls.mfZSensor                 = 0.0f;
-        lControls.mfGSensor                 = 0.0f;
-        lControls.mfBoostMaxSpeedScale      = 1.0f;
-        lControls.miVehicleIDToMerge        = KI8_NO_VEHICLE_TO_MERGE;
-        lControls.mbReset                   = false;
-        lControls.mbBoost                   = false;
-        lControls.mbIsInvulnerableToVehicles = false;
-        lControls.mbIsInvulnerableToWorld   = false;
-        lControls.mbForceDrift              = false;
-        lControls.mbBoostBounce             = false;
-        lControls.mbIsOnStartLine           = false;
-        lControls.mbIsSteeringWheel         = false;
-        lControls.mbHorn                    = false;
-
-        bool lbSend = true;                                                    // `li r23, 1`
-
-        const Vehicle::Manoeuvre leManoeuvre = lpVehicle->GetCurrentManoeuvre();
-
-        // 0x8274936C / 0x827493A4 -- the two early-SEND predicates. mbIsFatallyCrashing is the
-        // console's `lbz r11, 0xFE6(info)`: 0xFE4..0xFE7 are miNumLightLocators / mbIsDeforming /
-        // mbIsFatallyCrashing / mu8RenderDamageFlags, pinned by mfStuckTimeFront @0xFCC and
-        // muContactSideFlags @0x1008 on either side.
-        const bool lbEarlySend = lpInfo->mbIsFatallyCrashing
-                              || lpVehicle->GetPhysicalReason() == E_PHYSICALREASON_CRASHED;
-
-        if (!lbEarlySend)
-        {
-            // 0x827493B0..0x827496AC -- the console's manoeuvre dispatch, in its own order and
-            // with its own lbSend joins. Two arms REACH `lbSend = 0` (`mr r23, r29` @0x827496AC,
-            // r29 == 0) and send NOTHING that frame; STUCK_REVERSE branches over the join
-            // (0x827493DC `b loc_827496B0`) and is always sent.
-            if (leManoeuvre == Vehicle::E_MANOEUVRE_STUCK_REVERSE)              // 0x827493B0
+            if (lpPhysicsInfo->mbIsFatallyCrashing || lpVehicle->GetPhysicalReason() == E_PHYSICALREASON_CRASHED)
             {
-                // 0x827493B8..0x827493C8 `mr r5, &lControls ; mr r4, r19 ; bl 0x82719430` -- LIVE
-                // (FX-TRAFFIC3 item 1b). The back-off CheckIfPhysicalVehicleIsStuck starts; body
-                // below DriveTowardsTarget. Always sent (0x827493DC `b loc_827496B0`).
-                UpdateStuckReverseManoeuvre(static_cast<u32>(liVehicle), &lControls);
-            }
-            else if (lpVehicle->IsExtremeSwerving())                            // 0x82749478
-            {
-                // 0x8274949C, with the console's own argument set (r4 vehicle, r5 arg_1C ==
-                // lpOutput, r6 &lControls). Every promotion on this build arrives as reason
-                // SWERVING, so this is THE arm.
-                UpdateExtremeSwerving(static_cast<u32>(liVehicle), lpOutput, &lControls);
-            }
-            else if (leManoeuvre == Vehicle::E_MANOEUVRE_NONE)                  // 0x827494B4
-            {
-                if (lpVehicle->IsSympatheticallyCrashing())                     // 0x82749584
-                {
-                    // GATE DELETED 2026-08-29 (traffic-crash wave). UpdateSympatheticCrashing
-                    // @0x8273D378 is BODIED in BrnTrafficEntityModule_SympatheticCrash.cpp with
-                    // its commit CrashVehicleForSympatheticCrashState @0x8272BA08. The gate's
-                    // second blocker ("needs Vehicle::GetSympatheticCrashTarget @0x82705450")
-                    // was already STALE -- that accessor has had a body in BrnTrafficVehicle.cpp
-                    // since before this note was written.
-                    // Argument set is the console's own (0x82749594..0x827495C0): r4 luVehicle,
-                    // r5 the vehicle's latched sympathetic-crash target, r6 lpOutput,
-                    // r7 &lControls, f1 mfSimTimeStep.
-                    UpdateSympatheticCrashing(static_cast<u32>(liVehicle),
-                                              lpVehicle->GetSympatheticCrashTarget(),
-                                              lpOutput, &lControls, mfSimTimeStep);
-                }
-                else if (lpVehicle->IsRecoveringFromSlam())                     // 0x827495DC
-                {
-                    // 0x827495F4 -- UNGATED 2026-09-07 (issue #14, "traffic cars disappear
-                    // when we touch them"). The arm is bodied below in this file. WHAT THE
-                    // GATE COST, measured: with it skipped the shoved car kept the ZERO
-                    // control record for ever, so GenerateDriverInputs' own
-                    // `mfGas > 0 || mfBrake > 0` reset never ran, TrafficPhysicsInfo::
-                    // mfTimeNotDriving climbed monotonically from the shove, and at 6 s
-                    // (KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME) JunctionFUP_TryClearupNon-
-                    // MovingPhysical @0x8273F2E8 deleted the car -- at ANY distance from the
-                    // player, its only guard being mVehiclesRenderedLastFrame.
-                    UpdateRecoveringFromSlam(static_cast<u32>(liVehicle), &lControls);
-                }
-                else if (lpVehicle->IsNormalPhysical())                         // 0x82749618
-                {
-                    UpdateNormalPhysical(static_cast<u32>(liVehicle), &lControls); // 0x82749638
-                }
-                else if (lpVehicle->IsBeingChecked())                           // 0x82749654
-                {
-                    // 0x82749664 -- the console FIRES a streamed assert here and still sends
-                    // the zero record (lbSend stays 1). Reported once instead of aborting the
-                    // boot: a checked car is a normal in-game state on this build.
-
-
-                }
-                else
-                {
-                    lbSend = false;                                             // 0x827496AC
-                }
-            }
-            else if (leManoeuvre == Vehicle::E_MANOEUVRE_EXTREME_SWERVE)        // jpt case 0
-            {
-                // Manoeuvre EXTREME_SWERVE without IsExtremeSwerving() sends nothing at all.
-                lbSend = false;                                                 // 0x827496AC
-            }
-            else if (leManoeuvre == Vehicle::E_MANOEUVRE_3_POINT_TURN)          // jpt case 1
-            {
-                // 0x827494F0..0x82749500 `addi r5, &lControls ; mr r4, r19 ; bl 0x827190B0` -- LIVE
-                // (FX-TRAFFIC4 item 2). Started by DriveTowardsTarget's reverse-turn leg
-                // (SetCurrentManoeuvre(2) at 0x8273E6B0); always sent (0x82749514 `b loc_827496B0`).
-                // Body below UpdateGiveUpManoeuvre.
-                Update3PointTurnManoeuvre(static_cast<u32>(liVehicle), &lControls);
-            }
-            else if (leManoeuvre == Vehicle::E_MANOEUVRE_GIVE_UP)               // jpt case 2
-            {
-                // 0x8274951C..0x82749528 `addi r5, &lControls ; mr r4, r19 ; bl 0x8273EB60` -- LIVE
-                // (FX-TRAFFIC3 item 1c). Reached by the ten-second no-driving latch at the tail of
-                // this loop, by CheckIfPhysicalVehicleIsStuck (both ends) and by DriveTowardsTarget's
-                // slam give-up. Body below DriveTowardsTarget.
-                UpdateGiveUpManoeuvre(static_cast<u32>(liVehicle), &lControls);
+                DEBUG_ValidateEmDriverControls(lDriverControls, "Should have empty contols because of either fatally crashed or normally crashed.");
+                lpOutputBuffer->GetVehicleDriverInterface()->UpdateTrafficDriver(&lDriverControls);
             }
             else
             {
-                CGS_FAIL("Unknown manoeuvre");                          // 0x82749540
-            }
-
-            // GATE TrafficEntityModule::DEBUG_ValidateEmDriverControls @0x82708FF8 (816 B, landed) --
-            // the debug-only validator the console runs after every arm and before every AddEvent, each call
-            // passing its own tag string from the stack locals set at 0x82749124..0x827491BC (not recovered yet,
-            // so the calls stay out of this body; the other two callers pass theirs).
-
-            // 0x827496B0 -- an arm can kill the vehicle, so the console re-checks liveness.
-            if (!lpVehicle->IsAlive())
-            {
-                continue;
-            }
-
-            // 0x827496C8 -- a wedged car has its gas and brake forced off and is always sent.
-            // Reachable since FX-TRAFFIC3 (CC-2): the stuck timers only grow from the contact
-            // flags HandleContactPoints / ProcessContactPoint raise.
-            if (leManoeuvre != Vehicle::E_MANOEUVRE_STUCK_REVERSE
-                && (lpInfo->mfStuckTimeFront > KF_VEHICLE_MIN_STUCK_TIME
-                    || lpInfo->mfStuckTimeBack > KF_VEHICLE_MIN_STUCK_TIME))
-            {
-                // [DIAG] NOT IN THE X360 BINARY. BRN_TRAFFIC_DIAG witness of the wedge arm, capped.
-
-                lControls.mfGas   = 0.0f;
-                lControls.mfBrake = 0.0f;
-                lbSend            = true;
-            }
-
-            if (lbSend)
-            {
-                // 0x8274971C -- the Showtime scatter leg: ramp the gas by 0.3f per frame,
-                // clamped to 1.0f (`fsubs` + `fsel` against f30), and hold the brake off.
-                if (mbPlayingShowtimeMode && mbAllowDivergentBehaviour)
+                if (leVehicleCurrentManoeuvre == Vehicle::E_MANOEUVRE_STUCK_REVERSE)
                 {
-                    const f32 lfRampedGas = lControls.mfGas + 0.3f /* 0x820BA8BC */;
-                    lControls.mfBrake = 0.0f;
-                    lControls.mfGas   = (lfRampedGas >= 1.0f) ? 1.0f : lfRampedGas;
+                    UpdateStuckReverseManoeuvre(luVehicle, &lDriverControls);
+                    DEBUG_ValidateEmDriverControls(lDriverControls, "UpdateStuckReverseManoeuvre");
+                }
+                else if (lpVehicle->IsExtremeSwerving())
+                {
+                    UpdateExtremeSwerving(luVehicle, lpOutputBuffer, &lDriverControls);
+                    DEBUG_ValidateEmDriverControls(lDriverControls, "UpdateExtremeSwerving");
+                }
+                else if (leVehicleCurrentManoeuvre != Vehicle::E_MANOEUVRE_NONE)
+                {
+                    switch (leVehicleCurrentManoeuvre)
+                    {
+                    case Vehicle::E_MANOEUVRE_3_POINT_TURN:
+                        Update3PointTurnManoeuvre(luVehicle, &lDriverControls);
+                        DEBUG_ValidateEmDriverControls(lDriverControls, "Update3PointTurnManoeuvre");
+                        break;
+
+                    case Vehicle::E_MANOEUVRE_GIVE_UP:
+                        UpdateGiveUpManoeuvre(luVehicle, &lDriverControls);
+                        DEBUG_ValidateEmDriverControls(lDriverControls, "UpdateGiveUpManoeuvre");
+                        break;
+
+                    case Vehicle::E_MANOEUVRE_EXTREME_SWERVE:
+                    case Vehicle::E_MANOEUVRE_STUCK_REVERSE:
+                        lbGeneratedControls = false;
+                        break;
+
+                    default:
+                        CGS_ASSERT_STREAM_AT(false, "Unknown vehicle manoeuvre: " << (s32)leVehicleCurrentManoeuvre, CGS_ARTIST_FILE, 15902);
+                        break;
+                    }
+                }
+                else if (lpVehicle->IsSympatheticallyCrashing())
+                {
+                    UpdateSympatheticCrashing(luVehicle, lpVehicle->GetSympatheticCrashTarget(), lpOutputBuffer, &lDriverControls, mfSimTimeStep);
+                    DEBUG_ValidateEmDriverControls(lDriverControls, "UpdateSympatheticCrashing");
+                }
+                else if (lpVehicle->IsRecoveringFromSlam())
+                {
+                    UpdateRecoveringFromSlam(luVehicle, &lDriverControls);
+                    DEBUG_ValidateEmDriverControls(lDriverControls, "UpdateRecoveringFromSlam");
+                }
+                else if (lpVehicle->IsNormalPhysical())
+                {
+                    UpdateNormalPhysical(luVehicle, &lDriverControls);
+                    DEBUG_ValidateEmDriverControls(lDriverControls, "UpdateNormalPhysical");
+                }
+                else if (lpVehicle->IsBeingChecked())
+                {
+                    CGS_ASSERT_STREAM_AT(false, "Vehicle " << luVehicle << " was checked, which is deprecated", CGS_ARTIST_FILE, 15925);
+                }
+                else
+                {
+                    lbGeneratedControls = false;
                 }
 
-                lpDriverInputInterface->GetUpdateDriverQueue()
-                    ->AddEvent<BrnPhysics::Vehicle::BrnTrafficDriverControls>(
-                        lControls, KI_DRIVER_EVENT_TYPE_TRAFFIC);             // 0x8274977C
-
-                if (lControls.mfGas > 0.0f || lControls.mfBrake > 0.0f)
+                // Any of the updates can remove the vehicle.
+                if (lpVehicle->IsAlive())
                 {
-                    lpInfo->mfTimeNotDriving = 0.0f;
+                    if (leVehicleCurrentManoeuvre != Vehicle::E_MANOEUVRE_STUCK_REVERSE
+                        && (lpPhysicsInfo->mfStuckTimeFront > 0.05f || lpPhysicsInfo->mfStuckTimeBack > 0.05f))   // 0x820047C8
+                    {
+                        lDriverControls.mfGas   = 0.0f;
+                        lDriverControls.mfBrake = 0.0f;
+                        lbGeneratedControls     = true;
+                        DEBUG_ValidateEmDriverControls(lDriverControls, "Override because the vehicle is stuck.");
+                    }
+
+                    if (lbGeneratedControls)
+                    {
+                        if (mbPlayingShowtimeMode && mbAllowDivergentBehaviour)
+                        {
+                            lDriverControls.mfGas   = rw::math::fpu::Min<float>(lDriverControls.mfGas + 0.3f, 1.0f);   // 0x820BA8BC
+                            lDriverControls.mfBrake = 0.0f;
+                            DEBUG_ValidateEmDriverControls(lDriverControls, "Override because of Showtime MANIA");
+                        }
+
+                        lpOutputBuffer->GetVehicleDriverInterface()->UpdateTrafficDriver(&lDriverControls);
+
+                        if (lDriverControls.mfGas > 0.0f || lDriverControls.mfBrake > 0.0f)
+                        {
+                            lpPhysicsInfo->mfTimeNotDriving = 0.0f;
+                        }
+                    }
+
+                    if (lpVehicle->GetCurrentManoeuvre() != Vehicle::E_MANOEUVRE_GIVE_UP
+                        && lpPhysicsInfo->mfTimeNotDriving >= KF_VEHICLE_NOT_DRIVING_SO_SHOULD_GET_CLEARED_TIME)
+                    {
+                        lpVehicle->SetCurrentManoeuvre(Vehicle::E_MANOEUVRE_GIVE_UP);
+                        lpVehicle->SetCurrentManoeuvrePhase(1);
+                        lpPhysicsInfo->mfTimeNotDriving = 0.0f;
+                    }
                 }
             }
-
-            // 0x8274979C -- ten seconds of no driving and the car gives up. The console open-
-            // codes Vehicle::SetCurrentManoeuvre (phase 0 on change, mfManoeuvreTime 0, then the
-            // manoeuvre byte) and follows it with SetCurrentManoeuvrePhase(1).
-            if (lpVehicle->GetCurrentManoeuvre() != Vehicle::E_MANOEUVRE_GIVE_UP
-                && lpInfo->mfTimeNotDriving >= KF_VEHICLE_NOT_DRIVING_SO_SHOULD_GET_CLEARED_TIME)
-            {
-                lpVehicle->SetCurrentManoeuvre(Vehicle::E_MANOEUVRE_GIVE_UP);
-                lpVehicle->SetCurrentManoeuvrePhase(KI8_GIVE_UP_PHASE);
-                lpInfo->mfTimeNotDriving = 0.0f;
-            }
-        }
-        else
-        {
-            // SEND @0x82749814 -- DEBUG_ValidateEmDriverControls (gated above) then the same
-            // AddEvent, with none of the post-dispatch work.
-            lpDriverInputInterface->GetUpdateDriverQueue()
-                ->AddEvent<BrnPhysics::Vehicle::BrnTrafficDriverControls>(
-                    lControls, KI_DRIVER_EVENT_TYPE_TRAFFIC);                 // 0x82749834
         }
     }
 
-    // ---- 0x82749B48..0x8274A4FC -- the STATIC (parked) and trailer pool (FX-TRAFFIC4 item 1) ----
-    // A parked car becomes physical the way any traffic car does (UpdateCollidableVehicles volume
-    // -> overlap pair -> HandleHalfPotentialContact -> AddVehicleToPhysics POTENTIAL -> the physics
-    // side's crash / slam -> HandleExternalResponses -> RecordTrafficVehicleIsPhysical), but it has
-    // no driver: the console sends it NO control record, it only runs the offscreen clear-up valve.
-    //   0x82749B50..0x82749B84  the same stack set rebuilt IN PLACE (alive & physical, ten fields):
-    //                           the standard arms above may have changed either SoA set
-    //   0x82749B88              the iterator already at End() -> return
-    //   0x82749DE8..0x82749E7C  IsBitSet(lIterator) against the REBUILT set (GetMask, h:374) --
-    //                           set: straight to the body; clear: ++lIterator first
-    //   0x8274A1D4..0x8274A4E8  for (; != End(); ++) TryClearupOffscreenTraffic(lIterator) with the
-    //                           result IGNORED (0x8274A1EC is ++'s own range assert, no test)
-    // When the loop above ran to End() the section does nothing (the X360 returns straight from
-    // the loop; the PS3 rebuilds the set and then fails both End() tests). IsBitSet is read by
-    // INDEX here: the host FastBitArray has no Iterator overload, and the iterator's cached mask
-    // is 1 << (index & 63) by construction, so the two reads are the same word and bit.
-    lPhysicalAliveVehicles.SetAnd(mVehicleSoaData.mAliveVehicles, mVehicleSoaData.mPhysicalVehicles);
-
-    if (lIterator != lPhysicalAliveVehicles.End()
-        && !lPhysicalAliveVehicles.IsBitSet(static_cast<u32>(lIterator.GetIndex())))
+    // The trailers: the vehicle the loop stopped at may have gone with its cab.
+    lVehicles_Alive_And_Physical.SetAnd(mVehicleSoaData.mPhysicalVehicles, mVehicleSoaData.mAliveVehicles);
+    if (lItVehicle != lVehicles_Alive_And_Physical.End() && !lVehicles_Alive_And_Physical.IsBitSet(lItVehicle))
     {
-        ++lIterator;
+        ++lItVehicle;
     }
-
-    for (; lIterator != lPhysicalAliveVehicles.End(); ++lIterator)
+    for (; lItVehicle != lVehicles_Alive_And_Physical.End(); ++lItVehicle)
     {
-        // [DIAG] NOT IN THE X360 BINARY -- the result is kept only for the witness below.
-        TryClearupOffscreenTraffic(lIterator);                 // 0x8274A1E8
-
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_TRAFFIC_DIAG witness of the static section, capped:
-        // the first visit of each parked car, every clear-up, and a census every
-        // KI_STATIC_CLEARUP_CENSUS_PERIOD visits.
-
-
+        TryClearupOffscreenTraffic(lItVehicle);
     }
 }
 
@@ -15040,39 +14074,26 @@ void TrafficEntityModule::BuildPotentialCollisionList(
         BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
         TotalTrafficBitArray* lpCreatedBodies)
 {
-    CGS_ASSERT_AT(lpInput != 0,         "lpInput != NULL", KAC_ARTIST_ASSERT_SOURCE, 5550);           // baked .cpp 5550
-    CGS_ASSERT_AT(lpOutput != 0,        "lpOutput != NULL", KAC_ARTIST_ASSERT_SOURCE, 5551);          // baked .cpp 5551
-    CGS_ASSERT_AT(lpCreatedBodies != 0, "lpCreatedBodies != NULL", KAC_ARTIST_ASSERT_SOURCE, 5552);   // baked .cpp 5552
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 5550);
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5551);
+    CGS_ASSERT_AT(lpCreatedBodies != 0, "lpCreatedBodies != NULL", CGS_ARTIST_FILE, 5552);
 
-    if (lpInput == 0 || lpOutput == 0 || lpCreatedBodies == 0)   // PC-safety guard
+    // Either half of an overlap pair, or both, can be a traffic car the scene says something is about to touch.
+    const s32 liOverlapQueueLen = lpInput->GetOverlapPairsQueue()->GetLength();
+    for (s32 liOverlap = 0; liOverlap < liOverlapQueueLen; ++liOverlap)
     {
-        return;
-    }
+        const CgsSceneManager::SceneManagerIO::OutOverlapPair* lpPair = &lpInput->GetOverlapPairsQueue()->GetEvent(liOverlap);
 
-    typedef CgsSceneManager::SceneManagerIO::OutOverlapPair OutOverlapPair;
+        const CgsSceneManager::EntityId lEntityIdA = lpPair->muVolumeInstanceIdA.GetEntityId();
+        const CgsSceneManager::EntityId lEntityIdB = lpPair->muVolumeInstanceIdB.GetEntityId();
 
-    const BrnTrafficIO::InputBuffer_PrePhysics::OverlapPairsQueue* lpOverlapPairs =
-        lpInput->GetOverlapPairsQueue();
-
-    const s32 liLength = static_cast<s32>(lpOverlapPairs->GetLength());
-
-    for (s32 liPair = 0; liPair < liLength; ++liPair)
-    {
-        const OutOverlapPair& lrPair = lpOverlapPairs->GetEvent(liPair);
-
-        const u64 lu64IdA = lrPair.muVolumeInstanceIdA.muId;
-        const u64 lu64IdB = lrPair.muVolumeInstanceIdB.muId;
-
-        const u32 luWordA = static_cast<u32>(lu64IdA >> 32);
-        const u32 luWordB = static_cast<u32>(lu64IdB >> 32);
-
-        if (GetEntityWordOwner(luWordA) == KU_TRAFFIC_ENTITY_OWNER)
+        if (lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
         {
-            HandleHalfPotentialContact(luWordA, lu64IdA, luWordB, lpOutput, lpCreatedBodies);
+            HandleHalfPotentialContact(lEntityIdA, lpPair->muVolumeInstanceIdA, lEntityIdB, lpOutput, lpCreatedBodies);
         }
-        if (GetEntityWordOwner(luWordB) == KU_TRAFFIC_ENTITY_OWNER)
+        if (lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
         {
-            HandleHalfPotentialContact(luWordB, lu64IdB, luWordA, lpOutput, lpCreatedBodies);
+            HandleHalfPotentialContact(lEntityIdB, lpPair->muVolumeInstanceIdB, lEntityIdA, lpOutput, lpCreatedBodies);
         }
     }
 }
@@ -15089,53 +14110,19 @@ void TrafficEntityModule::BuildPotentialCollisionList(
 // vehicle that provoked the promotion.
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::HandleHalfPotentialContact(
-        u32 luHalfEntityWord,
-        u64 lu64HalfVolumeInstanceId,
-        u32 luOtherHalfEntityWord,
+        CgsSceneManager::EntityId lVehicleEntity,
+        CgsSceneManager::VolumeInstanceId lVehicleVolumeId,
+        CgsSceneManager::EntityId lOtherEntity,
         BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
         TotalTrafficBitArray* lpCreatedBodies)
 {
-    // r5 is not even saved in the console prologue: the whole-qword id rides the call so the
-    // argument list matches the pair walker's, and nothing reads it.
-    (void)lu64HalfVolumeInstanceId;
-
-    const u32 luVehicle = GetEntityWordIndex(luHalfEntityWord);
-    CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2459);  // .h:2459
-
-    if (luVehicle >= KU_MAX_TOTAL_TRAFFIC)   // PC-safety guard: a bad id must not index the pool
-    {
-        return;
-    }
-
+    const u32 luVehicle = lVehicleEntity.GetEntityIndex();
     const Vehicle* lpVehicle = GetVehicle(luVehicle);
-
-    // 0x82747FB0 / 0x82747FBC. A dead car has nothing to promote; a car that is ALREADY
-    // physical has a slot, and re-posting a create event for it would spend one of the 25
-    // CreatePhysicalTrafficEvent ring slots for nothing.
-    if (!lpVehicle->IsAlive() || lpVehicle->IsPhysical())
+    if (lpVehicle->IsAlive() && !lpVehicle->IsPhysical() && !lpCreatedBodies->IsBitSet(luVehicle))
     {
-        return;
+        AddVehicleToPhysics(luVehicle, lOtherEntity, lpOutput->GetVehicleInputInterface(),
+                            BrnPhysics::Vehicle::E_TRAFFIC_TYPE_POTENTIAL, lpCreatedBodies);
     }
-
-    // 0x8274807C: the inlined BitArray<600>::IsBitSet, with its own "invalid index : " message
-    // (CgsBitArray.h:203). lpCreatedBodies is PrePhysicsUpdate's per-frame set, so one car is
-    // promoted at most once per frame however many pairs name it.
-    if (lpCreatedBodies->IsBitSet(luVehicle))
-    {
-        return;
-    }
-
-    // 0x827480AC..0x827480CC. NOTE the type: E_TRAFFIC_TYPE_POTENTIAL is NOT a lightweight
-    // proxy -- PhysicalTrafficManager::GetFreeTrafficVehicleWithPhysics hands out a FULL
-    // 20-slot body for it and PreparePhysical simply does not arm the body's crashing state.
-    CgsSceneManager::EntityId lTargetEntityId;
-    lTargetEntityId = luOtherHalfEntityWord;
-
-    AddVehicleToPhysics(luVehicle,
-                        lTargetEntityId,
-                        lpOutput->GetVehicleInputInterface(),
-                        BrnPhysics::Vehicle::E_TRAFFIC_TYPE_POTENTIAL,
-                        lpCreatedBodies);
 }
 
 }
@@ -15251,11 +14238,6 @@ namespace
     // ---- the crash-slider set, all plain .rdata ------------------------------------------
     // flt_820BC59C == 0.011111111f == 1/90, the reciprocal of (MAX_SCORE - ZERO_POINT).
 
-    // The sentinel UpdateJunctionFUP seeds luNextKillVehicle with. It is a 32-bit -1
-    // (`li r11, -1` @0x82745268, `cmpwi r11, -1` @0x82745BAC), NOT BrnTraffic's 16-bit
-    // KU_INVALID_VEHICLE (0xFFFF) -- the two are different values and this one is the
-    // console's.
-    const u32 KU_JUNCTION_FUP_NO_KILL_VEHICLE = 0xFFFFFFFFu;
 
     typedef CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> TrafficBitArray;
 
@@ -15663,6 +14645,22 @@ void TrafficEntityModule::KillAllTrafficInCylinder(Vector3 lCentre, f32 lfRadius
     }
 }
 
+// ----------------------------------------------------------------------------
+// TrafficEntityModule::KillAllTrafficInCylinderWhenCameraIsNotLooking  (DWARF .cpp:4062, locals :4064 .. :4066)
+// The cylinder kill, unless the last camera is nearer than the distance and has the centre behind it.
+// ----------------------------------------------------------------------------
+void TrafficEntityModule::KillAllTrafficInCylinderWhenCameraIsNotLooking(const Vector3 lCentre, f32 lfRadius, f32 lfHalfHeight,
+                                                                         bool lbKillStatic, const VecFloat lfMinDistFromCameraSq)
+{
+    const Matrix44Affine lCameraMatrix = mCameraLastFrame.GetTransform();
+    const Vector3  lDiff    = lCentre - lCameraMatrix.Pos();
+    const VecFloat lfDistSq = rw::math::vpu::Dot(lDiff, lDiff);
+    if (lfDistSq >= lfMinDistFromCameraSq || rw::math::vpu::Dot(lDiff, lCameraMatrix.At()) > rw::math::vpu::GetVecFloat_Zero())
+    {
+        KillAllTrafficInCylinder(lCentre, lfRadius, lfHalfHeight, lbKillStatic);
+    }
+}
+
 // --------------------------------------------------------------------------------------------
 // TrafficEntityModule::JunctionFUP_StopOffscreenTraffic  @0x82719868
 //   DWARF BrnTrafficEntityModule.h:1884 --
@@ -15774,8 +14772,6 @@ bool TrafficEntityModule::JunctionFUP_TryClearupNonMovingPhysical(
 // --------------------------------------------------------------------------------------------
 void TrafficEntityModule::UpdateJunctionFUP()
 {
-    // 0x82745238..0x82745264. The score is a per-frame quantity, cleared before anything else
-    // -- including before the showtime early-out, so showtime leaves it at zero.
     mfJunctionFUP = 0.0f;
 
     if (mbPlayingShowtimeMode)
@@ -15783,150 +14779,83 @@ void TrafficEntityModule::UpdateJunctionFUP()
         return;
     }
 
-    // 0x82745268..0x8274526C.
-    f32 lfFurthestDistance   = 0.0f;
-    u32 luNextKillVehicle    = KU_JUNCTION_FUP_NO_KILL_VEHICLE;
+    VecFloat lfFurthestDistance = rw::math::vpu::GetVecFloat_Zero();
+    u32 luNextKillVehicle = 0xFFFFFFFFu;   // 0x82745268 `li r11, -1`
 
-    // 0x82745278..0x827452B0 -- ten ld/and/std over the two SoA sets
-    // (this+0x282D0 == mAliveVehicles, this+0x283C0 == mPhysicalVehicles).
+    TrafficBitArray::Iterator lItVehicle;
     TrafficBitArray lVehicles_Alive_And_Physical;
-    lVehicles_Alive_And_Physical.SetAnd(mVehicleSoaData.mAliveVehicles,
-                                        mVehicleSoaData.mPhysicalVehicles);
+    lVehicles_Alive_And_Physical.SetAnd(mVehicleSoaData.mPhysicalVehicles, mVehicleSoaData.mAliveVehicles);
 
-
-    // ============================================================================
-    // PASS 1 -- score the jam, and remember the furthest offender.
-    // 0x827454B4..0x82745ACC.
-    // ============================================================================
-    for (TrafficBitArray::Iterator lItVehicle = lVehicles_Alive_And_Physical.Begin();
-         lItVehicle != lVehicles_Alive_And_Physical.End();
-         ++lItVehicle)
+    // Score the pile-up round the average physical car, and find the physical car furthest from it that nobody would miss.
+    for (lItVehicle = lVehicles_Alive_And_Physical.Begin(); lItVehicle != lVehicles_Alive_And_Physical.End(); ++lItVehicle)
     {
-        const u32 luVehicle = static_cast<u32>(lItVehicle.GetIndex());
+        const u32 luVehicle = lItVehicle.GetIndex();
+        TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
+        CGS_ASSERT_AT(lpPhysInfo, "lpPhysInfo", CGS_ARTIST_FILE, 17457);
 
-        // 0x82745518..0x82745548. DWARF names this local `TrafficPhysicsInfo* lpPhysInfo`
-        // (non-const, unlike TryClearupNonMovingPhysical's).
-        TrafficPhysicsInfo* const lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
-        CGS_ASSERT_AT(lpPhysInfo != 0, "lpPhysInfo", CGS_ARTIST_FILE, 17457);    // baked .cpp 17457
-        if (lpPhysInfo == 0)
-        {
-            continue;    // PC-safety guard, as in the sibling partfiles
-        }
+        const Matrix44Affine lVehicleTransform = GetVehicleTransform(luVehicle);
+        const Vector3  lVehiclePosition = lVehicleTransform.Pos();
+        const Vector3  lVehicleToCentre = mAveragePhysicalCentre - lVehiclePosition;
+        const VecFloat lfDistanceFromCentreSq = rw::math::vpu::Dot(lVehicleToCentre, lVehicleToCentre);
 
-        // 0x8274556C..0x8274558C. GetVehicleTransform carries the
-        // `luIndex < KU_MAX_TOTAL_TRAFFIC` assert baked at BrnTrafficEntityModule.h:2483.
-        const Vector3 lVehiclePosition = GetVehicleTransform(luVehicle).Pos();
-        const Vector3 lVehicleToCentre = mAveragePhysicalCentre - lVehiclePosition;
-        const f32 lfDistanceFromCentreSq = rw::math::vpu::Dot(lVehicleToCentre, lVehicleToCentre);
-
-        // 0x82745590..0x827456BC `vcmpgefp128. v0, v13, v127` -- i.e. distSq <= 3600.
-        // ⚠️ THE THREE ADDENDS ARE THE dyn-init QUADS. Reading them off the image gives 0.0
-        // for all three and the whole score collapses to a plausible, silent zero. See the
-        // banner: 30 / 5 / 20, recovered from the thunks and cross-checked by declaration
-        // order.
         if (lfDistanceFromCentreSq <= KF_JUNCTION_FUP_MAX_RADIUS_SQ)
         {
-            if (lpPhysInfo->mbIsFatallyCrashing)                                      // +0xFE6
+            if (lpPhysInfo->mbIsFatallyCrashing)
             {
                 mfJunctionFUP += KF_JUNCTION_FUP_FATAL_SCORE;
             }
-            else if (lpPhysInfo->mfTimeNotDriving < KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME)
-            {
-                mfJunctionFUP += KF_JUNCTION_FUP_PHYSICAL_SCORE;
-            }
-            else
+            else if (lpPhysInfo->mfTimeNotDriving >= KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME)
             {
                 mfJunctionFUP += KF_JUNCTION_FUP_NOT_DRIVING_SCORE;
             }
-
+            else
+            {
+                mfJunctionFUP += KF_JUNCTION_FUP_PHYSICAL_SCORE;
+            }
         }
 
-        // 0x827456C4..0x827457DC. The kill candidate is the FURTHEST car from the centre --
-        // and, when divergent behaviour is allowed, one the player is not looking at.
-        // ⚠️ `lfFurthestDistance` starts at zero and is compared with `>`, so the first
-        // candidate must be strictly further than the centre itself; that is the console's
-        // own seeding (`vspltisw128 v126, 0` @0x8274526C).
-        if (lfDistanceFromCentreSq > lfFurthestDistance)
+        if (lfDistanceFromCentreSq > lfFurthestDistance
+            && (!mbAllowDivergentBehaviour || !mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet(luVehicle)))
         {
-            if (!mbAllowDivergentBehaviour ||
-                !mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet(luVehicle))
-            {
-                lfFurthestDistance = lfDistanceFromCentreSq;
-                luNextKillVehicle  = luVehicle;
-            }
+            lfFurthestDistance = lfDistanceFromCentreSq;
+            luNextKillVehicle  = luVehicle;
         }
     }
 
-    // ============================================================================
-    // 0x82745AD0..0x82745BEC -- the physical-kill arm.
-    // ============================================================================
-    if (NeedToTakeActionAgainstJunctionFUP() ||
-        (mbDEBUGOverrideJunctionFUP ||
-         mfJunctionFUP >= KF_JUNCTION_FUP_ONLINE_SCORE_NEEDS_ACTION))
+    if (NeedToTakeActionAgainstJunctionFUP() || NeedToTakeActionAgainstOnlineJunctionFUP())
     {
-        // 0x82745B80..0x82745BA4.
         mfJunctionFUP_TimeTillNextPhysicalKill -= mfSimTimeStep;
-
-        if (mfJunctionFUP_TimeTillNextPhysicalKill <= 0.0f &&
-            luNextKillVehicle != KU_JUNCTION_FUP_NO_KILL_VEHICLE)
+        if (mfJunctionFUP_TimeTillNextPhysicalKill <= 0.0f && luNextKillVehicle != 0xFFFFFFFFu)
         {
-            // 0x82745BB4..0x82745BC0 -- UNGATED: RemoveVehicle is bodied above in this file.
-            // This is THE RELIEF VALVE: the furthest offender leaves, the score drops below 65
-            // next frame, and SpawnNewTraffic comes off its brake.
+            RemoveVehicle(luNextKillVehicle);
+
+            if (mbAllowDivergentBehaviour)
             {
-                RemoveVehicle(luNextKillVehicle);
+                mfJunctionFUP_TimeTillNextPhysicalKill = KF_JUNCTION_FUP_TIME_TILL_NEXT_PHYSICAL_KILL;
             }
-
-            // 0x82745BC4..0x82745BEC. Offline (divergent behaviour allowed) waits a full
-            // second between kills; online only half.
-            mfJunctionFUP_TimeTillNextPhysicalKill =
-                mbAllowDivergentBehaviour ? KF_JUNCTION_FUP_TIME_TILL_NEXT_PHYSICAL_KILL
-                                          : KF_JUNCTION_FUP_TIME_TILL_NEXT_ONLINE_PHYSICAL_KILL;
+            else
+            {
+                mfJunctionFUP_TimeTillNextPhysicalKill = KF_JUNCTION_FUP_TIME_TILL_NEXT_ONLINE_PHYSICAL_KILL;
+            }
         }
     }
 
-    // 0x82745BF0..0x82745C50 -- the third inline expansion of the predicate; below the
-    // threshold there is no jam and pass 2 does not run.
-    if (!NeedToTakeActionAgainstJunctionFUP())
+    if (NeedToTakeActionAgainstJunctionFUP())
     {
-        return;
-    }
-
-    // ============================================================================
-    // PASS 2 -- the jam is real. Park or delete the offscreen cars.
-    // 0x82745C54..0x8274674C. NOTE this walks mAliveVehicles DIRECTLY (the console takes
-    // Begin() off this + 0x282D0, not off a local intersection).
-    // ============================================================================
-
-
-    for (TrafficBitArray::Iterator lItVehicle = mVehicleSoaData.mAliveVehicles.Begin();
-         lItVehicle != mVehicleSoaData.mAliveVehicles.End();
-         ++lItVehicle)
-    {
-        const u32 luVehicle = static_cast<u32>(lItVehicle.GetIndex());
-
-        // 0x82745DEC `cmplwi r19, 0x190 ; bge` -- driving traffic only. The 400..599 band is
-        // the parked/static pool and is not this function's business.
-        if (luVehicle >= KU_MAX_PARAMS)
+        for (lItVehicle = mVehicleSoaData.mAliveVehicles.Begin(); lItVehicle != mVehicleSoaData.mAliveVehicles.End(); ++lItVehicle)
         {
-            continue;
-        }
-
-        // 0x8274613C..0x8274615C. The console reads the bit with the ITERATOR'S cached mask
-        // rather than re-deriving one, and reuses the result for both calls.
-        const bool lbRenderedLastFrame =
-            mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet(luVehicle);
-
-        // 0x8274616C.
-        JunctionFUP_StopOffscreenTraffic(lItVehicle, lbRenderedLastFrame);
-
-        // 0x8274641C..0x82746454 -- the delete pass is physical-only.
-        if (mVehicleSoaData.mPhysicalVehicles.IsBitSet(luVehicle))
-        {
-            JunctionFUP_TryClearupNonMovingPhysical(lItVehicle, lbRenderedLastFrame);
+            const u32 luVehicle = lItVehicle.GetIndex();
+            if (luVehicle < KU_MAX_PARAMS)
+            {
+                const bool lbRenderedLastFrame = mVehicleSoaData.mVehiclesRenderedLastFrame.IsBitSet(lItVehicle);
+                JunctionFUP_StopOffscreenTraffic(lItVehicle, lbRenderedLastFrame);
+                if (mVehicleSoaData.mPhysicalVehicles.IsBitSet(lItVehicle))
+                {
+                    JunctionFUP_TryClearupNonMovingPhysical(lItVehicle, lbRenderedLastFrame);
+                }
+            }
         }
     }
-
 }
 
 }
@@ -16195,196 +15124,128 @@ void TrafficEntityModule::HandlePrepareForModeAction(
     const BrnTrafficIO::InputBuffer_PostPhysics*   lpInput,
     const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPFMAction)
 {
-    // 0x827480FC..0x8274816C. Three tripwires, all non-gating on the console: it fires the
-    // assert and then dereferences anyway.
-    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 6808);             // baked .cpp 6808
-    CGS_ASSERT_AT(lpPFMAction != 0, "lpPFMAction", CGS_ARTIST_FILE, 6809);     // baked .cpp 6809
+    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 6808);
+    CGS_ASSERT_AT(lpPFMAction != 0, "lpPFMAction", CGS_ARTIST_FILE, 6809);
 
     const BrnGameState::GameModeParams* lpGameModeParams = lpPFMAction->GetGameModeParams();
-    CGS_ASSERT_AT(lpGameModeParams != 0, "lpGameModeParams != NULL", CGS_ARTIST_FILE, 6812);   // baked .cpp 6812
+    CGS_ASSERT_AT(lpGameModeParams != 0, "lpGameModeParams != NULL", CGS_ARTIST_FILE, 6812);
 
-    // ---- the mode identity block, 0x82748170..0x82748280 -----------------------------------
-    const BrnGameState::GameStateModuleIO::EGameModeType leGameModeType =
-        lpGameModeParams->GetGameModeType();
+    meGameMode             = static_cast<s32>(lpGameModeParams->GetGameModeType());
+    mbIsOnlineGameMode     = lpGameModeParams->mbIsOnline;
+    mfGameModeDensityScale = lpGameModeParams->mfTrafficDensityScale;
 
-    meGameMode         = static_cast<s32>(leGameModeType);   // stwx -> +0x717D8
-    mbIsOnlineGameMode = lpGameModeParams->mbIsOnline;        // lbz 0x94 -> +0x717DC
+    // GameModeParams carries the large-vehicle share as a 0..1 probability; the module keeps a 0..100 integer.
+    miBigVehicleAmount = static_cast<s32>(lpGameModeParams->mfLargeVehicleProbability * 100.0f);   // 0x820BA5C8
+    miBigVehicleAmount = BrnMath::IntMax(miBigVehicleAmount, 0);
+    miBigVehicleAmount = BrnMath::IntMin(miBigVehicleAmount, 100);
 
-    mfGameModeDensityScale = lpGameModeParams->mfTrafficDensityScale;   // lfs 0x30 -> +0x71814
+    mbGameModeAllowsSwerving = !lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_DISABLE_TRAFFIC_SWERVING);
+    mbHardcoreSwerveForMode  = lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_HARDCORE_TRAFFIC_SWERVING);
+    mbGameModeClearsTraffic  = lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
+    mfSpeedMultiplier        = lpGameModeParams->mfTrafficSpeedScale;
+    mbPlayingShowtimeMode    = BrnGameState::GameStateModuleIO::IsShowtimeGameMode(lpGameModeParams->GetGameModeType());
 
-    // 0x827481B8..0x827481F8. probability(0..1) * 100 -> truncate -> clamp to [0, 100]. The
-    // console builds the clamp branchlessly out of two sign masks; de-optimised here.
+    // Showtime owns the crashes, so the trigger regions' kill zones are off for it.
+    mbGameModeAllowsKillzones = !mbPlayingShowtimeMode;
+
+    // The player is one more than the params' count of opponents.
+    if (mbIsOnlineGameMode)
     {
-        s32 liBigVehicleAmount = static_cast<s32>(lpGameModeParams->mfLargeVehicleProbability
-                                                  * 100.0f /* 0x820BA5C8 */);
-        if (liBigVehicleAmount < 0)
-        {
-            liBigVehicleAmount = 0;
-        }
-        if (liBigVehicleAmount > KI_LARGE_VEHICLE_PERCENT_MAX)
-        {
-            liBigVehicleAmount = KI_LARGE_VEHICLE_PERCENT_MAX;
-        }
-        miBigVehicleAmount = liBigVehicleAmount;             // -> +0x71820
+        muNumberOfParticipantsInCurrentEvent = lpGameModeParams->miNumNetworkPlayers + 1;
     }
-
-    // 0x827481FC..0x82748278. Three flag bits out of GameModeParams::muFlags (+0x860). Note
-    // the FIRST one is INVERTED: the shipped flag is DISABLE_TRAFFIC_SWERVING, so the module's
-    // "allows swerving" member is its negation. The console spells that with a
-    // cntlzw-normalise instead of a branch; same value.
-    mbGameModeAllowsSwerving =
-        !lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_DISABLE_TRAFFIC_SWERVING);
-    mbHardcoreSwerveForMode =
-        lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_HARDCORE_TRAFFIC_SWERVING);
-    mbGameModeClearsTraffic =
-        lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
-
-    mfSpeedMultiplier = lpGameModeParams->mfTrafficSpeedScale;          // lfs 0x38 -> +0x72880
-
-    // ---- ⭐ THE SHOWTIME GATE, 0x82748284..0x827482D4 ---------------------------------------
-    // `cmpwi r11, 2 / beq ; cmpwi r11, 0x10 / bne` -- 2 and 16 are E_MODE_OFFLINE_SHOWTIME and
-    // E_MODE_ONLINE_SHOWTIME (BrnGameStateSharedIO.h). This one store is the entire reason
-    // showtime traffic behaves differently from ordinary traffic.
-    mbPlayingShowtimeMode =
-        (leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME)
-     || (leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
-
-    // 0x827482B8..0x827482D4. Killzones are an ordinary-traffic mechanic: showtime turns them
-    // off. Same cntlzw-normalise, i.e. the exact negation of the byte above.
-    mbGameModeAllowsKillzones = !mbPlayingShowtimeMode;                 // -> +0x717E0
-
-    // 0x827482D8..0x827482EC. Online counts network players, offline counts rivals; +1 for the
-    // local player either way.
-    muNumberOfParticipantsInCurrentEvent = static_cast<u8>(
-        (mbIsOnlineGameMode ? lpGameModeParams->miNumNetworkPlayers
-                            : lpGameModeParams->miNumRivals) + 1);
-
+    else
+    {
+        muNumberOfParticipantsInCurrentEvent = lpGameModeParams->miNumRivals + 1;
+    }
     CGS_ASSERT_AT(muNumberOfParticipantsInCurrentEvent > 0,
-               "muNumberOfParticipantsInCurrentEvent > 0", CGS_ARTIST_FILE, 6842);                      // .cpp 6842
+                  "muNumberOfParticipantsInCurrentEvent > 0", CGS_ARTIST_FILE, 6842);
     CGS_ASSERT_AT(!mbWaitingForStreaming,
-               "Shouldn't be waiting for traffic streaming at mode start.", CGS_ARTIST_FILE, 6844);     // .cpp 6844
+                  "Shouldn't be waiting for traffic streaming at mode start.", CGS_ARTIST_FILE, 6844);
 
-    // ---- the traffic-reset decision, 0x82748348..0x82748524 --------------------------------
-    if (lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_DISABLE_TRAFFIC_RESET))
+    const bool lbResettingTraffic = !lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_DISABLE_TRAFFIC_RESET);
+    if (lbResettingTraffic)
     {
-        // 0x827484F8..0x82748520. No reset: just settle the divergence policy. Offline the
-        // simulation may diverge freely; online it must stay lockstep with the other clients
-        // -- UNLESS this is showtime, where every client is watching its own crash anyway.
-        mbAllowDivergentBehaviour = (!mbIsOnlineGameMode) || mbPlayingShowtimeMode;
-    }
-    else if (meState == E_STATE_RUNNING)
-    {
-        // 0x82748388..0x8274849C. Tear the world's traffic down and remember which hulls to
-        // bring back afterwards, so the event does not start inside a dead PVS region.
-        mbActivateOnlineHullsAfterReset = true;
-
-        if (lpGameModeParams->GetStartLocationCount() > 0)
+        if (meState == E_STATE_RUNNING)
         {
-            // One hull per participant, taken from that participant's start-grid slot.
-            for (u32 luSlot = 0; luSlot < muNumberOfParticipantsInCurrentEvent; ++luSlot)
+            mbActivateOnlineHullsAfterReset = true;
+
+            if (lpGameModeParams->GetStartLocationCount() > 0)
             {
-                const Vector3 lStartPosition =
-                    lpGameModeParams->GetStartPosition(static_cast<s32>(luSlot));
-
-                mau16HullsToActivateAfterReset[luSlot] = static_cast<u16>(
-                    reinterpret_cast<const Pvs*>(mpData.operator->()->mpPvs)
-                        ->GetHullIndexForPoint(lStartPosition));
+                // The mode published a start grid: activate the hull each slot sits in.
+                for (u32 luStartPosition = 0; luStartPosition < muNumberOfParticipantsInCurrentEvent; ++luStartPosition)
+                {
+                    mau16HullsToActivateAfterReset[luStartPosition] = static_cast<u16>(
+                        mpData->mpPvs->GetHullIndexForPoint(lpGameModeParams->GetStartPosition(luStartPosition)));
+                }
             }
+            else if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            {
+                mau16HullsToActivateAfterReset[meLocalPlayerIndex] =
+                    static_cast<u16>(mpData->mpPvs->GetHullIndexForPoint(mLocalPlayerPosition));
+            }
+
+            // Hold spawning back until the players are placed, then start the wipe.
+            mbDontCreateVehiclesNearAnyPlayers       = true;
+            mbDontCreateStaticVehiclesNearAnyPlayers = true;
+            EnterTearingDownState();
         }
-        else if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            // 0x82748434..0x8274847C. No grid (a free-roam-style start): one hull, the one the
-            // local player is standing in, parked in that player's own slot.
-            mau16HullsToActivateAfterReset[meLocalPlayerIndex] = static_cast<u16>(
-                reinterpret_cast<const Pvs*>(mpData.operator->()->mpPvs)
-                    ->GetHullIndexForPoint(mLocalPlayerPosition));
+            *CgsDev::Log::gpDebugPrint
+                << "TRAF WARNING: We want to reset the traffic as we're starting an online event, "
+                   "but we're already resetting!! Our current state is "
+                << static_cast<s32>(meState) << "\n";
         }
 
-        // 0x82748480..0x8274849C.
-        mbDontCreateVehiclesNearAnyPlayers       = true;
-        mbDontCreateStaticVehiclesNearAnyPlayers = true;
-        EnterTearingDownState();
+        if (mbIsOnlineGameMode)
+        {
+            // An online event resumes paused after its reset, so every peer starts from the same instant.
+            meRunningStateToUseAfterStartup = E_RUNNINGSTATE_PAUSED;
+        }
     }
-    else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    else
     {
-        // 0x827484A4..0x827484E0. Already resetting: warn and carry on. Reproduced verbatim --
-        // it is a real console diagnostic, not a gate.
-        *CgsDev::Log::gpDebugPrint
-            << "TRAF WARNING: We want to reset the traffic as we're starting an online event, "
-               "but we're already resetting!! Our current state is "
-            << static_cast<s32>(meState) << "\n";
+        // The mode keeps the live traffic: only showtime may let it diverge online.
+        mbAllowDivergentBehaviour = !mbIsOnlineGameMode || mbPlayingShowtimeMode;
     }
 
-    if (!lpGameModeParams->GetFlag(BrnGameState::GameModeParams::KU_FLAG_DISABLE_TRAFFIC_RESET)
-        && mbIsOnlineGameMode)
-    {
-        // 0x827484E4..0x827484F4. Both reset arms above fall into this; the DISABLE arm does
-        // not. ⚠️ The stored word is 1, and 1 is E_RUNNINGSTATE_PAUSED, not "running" -- an
-        // online event that resets its traffic comes back out of start-up PAUSED, and stays
-        // that way until something un-pauses it. Reading the `stw r17` (r17 == 1) as "resume"
-        // would invert the meaning of the whole arm.
-        meRunningStateToUseAfterStartup = E_RUNNINGSTATE_PAUSED;        // stw 1 -> +0x30C
-    }
-
-    // ---- traffic-light trigger + start-line protection, 0x82748524..0x82748604 -------------
-    mbAtStartLineSoProtectRaceCarsFromTraffic = mbGameModeClearsTraffic;   // -> +0x717E1
-    mbNeedToSetUpLightsForEventStart          = mbGameModeClearsTraffic;   // -> +0x717E4
-    mTrafficLightTriggerId = lpGameModeParams->mTrafficLightTriggerId;     // lwz 0x40 -> +0x717D4
-
-    // 0x82748550..0x82748584. The id is invalid when its middle 16 bits are all-ones OR its
-    // low byte is all-ones. ⚠️ Hex-Rays renders the second test as `v52 == 255` (a whole-word
-    // compare); the asm masks first (`clrlwi r11, r11, 24 ; cmplwi r11, 0xFF` @0x82748568),
-    // so it is the LOW BYTE. Asm wins.
-    {
-        const bool lbIsValidId = mTrafficLightTriggerId.IsValid();
-
-        CGS_ASSERT(lbIsValidId || !mbGameModeClearsTraffic,
-                   "The Traffic Light Trigger Id is still invalid");                 // .cpp 6899
-    }
+    mbAtStartLineSoProtectRaceCarsFromTraffic = mbGameModeClearsTraffic;
+    mbNeedToSetUpLightsForEventStart          = mbGameModeClearsTraffic;
+    mTrafficLightTriggerId                    = lpGameModeParams->mTrafficLightTriggerId;
+    CGS_ASSERT_STREAM_AT(mTrafficLightTriggerId.IsValid() || !mbGameModeClearsTraffic,
+                         "The Traffic Light Trigger Id is still invalid", CGS_ARTIST_FILE, 6899);
 
     if (mbGameModeClearsTraffic)
     {
-        // 0x82748618..0x82748680. Cache the grid so the spawner can keep clear of it.
-        for (u32 luSlot = 0; luSlot < muNumberOfParticipantsInCurrentEvent; ++luSlot)
+        for (s32 liCurrentRaceCarInGameMode = 0;
+             liCurrentRaceCarInGameMode < muNumberOfParticipantsInCurrentEvent;
+             ++liCurrentRaceCarInGameMode)
         {
-            maEventGridStartPositions[luSlot] =
-                lpGameModeParams->GetStartPosition(static_cast<s32>(luSlot));
+            maEventGridStartPositions[liCurrentRaceCarInGameMode] =
+                lpGameModeParams->GetStartPosition(liCurrentRaceCarInGameMode);
         }
 
-        mbEnsureTrafficLightDelay     = true;                          // -> +0x717E2
-        mfTrafficLightChangeBackDelay = 0.0f;                          // -> +0x71408
+        mbEnsureTrafficLightDelay     = true;
+        mfTrafficLightChangeBackDelay = 0.0f;
 
-        // KillTrafficOnStartGridWholeSale, inlined here by the console: the player position is read
-        // unconditionally (it is the argument), then the start-line / RUNNING / decision-frame tests
-        // and the same 200 m x 10 m cylinder kill, parked cars included, as the out-of-line copy.
         KillTrafficOnStartGridWholeSale(lpInput->GetActiveRaceCarOutputInterface()->GetPlayerPosition());
     }
 
-    // ---- the crash slider, 0x827486FC..0x82748840 ------------------------------------------
     if (mbPlayingShowtimeMode)
     {
-        // Showtime opens with the slider ALREADY SPIKED -- score 100, no decay, factor 10 --
-        // which is the state UpdateCrashSlider otherwise only reaches when a spike fires.
+        // Showtime opens with a spiked crash slider and schedules the next spike.
         mfCrashSliderCrashScore       = KF_CRASHSLIDER_CRASH_SCORE_FOR_PLAYER;
         mfCrashSliderCrashScoreDecay  = KF_CRASHSLIDER_CRASH_SCORE_DECAY_SHOWTIME_SPIKE;
         mfCrashSliderCrashScoreFactor = KF_CRASHSLIDER_CRASH_SCORE_FACTOR_SHOWTIME_SPIKE;
         mfCrashSliderFinalValue       = 1.0f;
-
-        mfShowtimeTimer = 0.0f;
-
-        // 0x82748788..0x827487DC. Same inlined mEffectRand draw UpdateCrashSlider uses, and
-        // the same 30..45 s window -- but the console adds the literal 30 here rather than
-        // mfShowtimeTimer + 30, which is identical only because the timer was zeroed one
-        // instruction earlier. Transcribed as the console spells it.
-        mfShowtimeTimeNextCrashSpike = mEffectRand.RandomFloat(KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MIN,
-                                                               KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MAX);
-
-        mfShowtimeTimeLastCrashSpike = 0.0f;
-        mfShowtimeMisBounceTimer     = 0.0f;
+        mfShowtimeTimer               = 0.0f;
+        mfShowtimeTimeNextCrashSpike  = mEffectRand.RandomFloat(KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MIN,
+                                                                KF_CRASHSLIDER_SHOWTIME_NEXT_SPIKE_MAX);
+        mfShowtimeTimeLastCrashSpike  = 0.0f;
+        mfShowtimeMisBounceTimer      = 0.0f;
     }
     else
     {
-        // 0x827487F8..0x82748830. An ordinary mode earns its slider from zero.
         mfCrashSliderCrashScore       = 0.0f;
         mfCrashSliderCrashScoreDecay  = KF_CRASHSLIDER_CRASH_SCORE_DECAY_EVENTS;
         mfCrashSliderCrashScoreFactor = KF_CRASHSLIDER_CRASH_SCORE_FACTOR_EVENTS;
@@ -16439,55 +15300,22 @@ void TrafficEntityModule::HandleExternalRequests(
     const BrnTrafficIO::InputBuffer_PostPhysics* lpInput,
     BrnTrafficIO::OutputBuffer_PostPhysics*      lpOutput)
 {
-    // 0x8274B680..0x8274B6D0. Both tripwires, both non-gating on the console.
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 5833);      // baked .cpp 5833
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5834);    // baked .cpp 5834
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 5833);
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5834);
 
-    // ---- the arms' ids and constants (crash parity FX-TRAFFICLIGHTS, 2026-09-25) ----------------------------
-    // Four of the X360 action ids the switch dispatches are not in the tree's EGameActionType (BrnGameActions.h
-    // lists only the slots its producers instantiate). X360 value == jump-table slot + 13; DWARF name and id:
-    const s32 KI_ACTION_EMPTY_TRAFFIC_POOL       = 13;    // slot 0;   DWARF E_ACTION_EMPTY_TRAFFIC_POOL 13 (+0)
-    const s32 KI_ACTION_CAR_SELECT_TRANSITION_IN = 73;    // slot 60;  DWARF E_ACTION_CAR_SELECT_TRANSITION_IN 68 (+5)
-    const s32 KI_ACTION_KILLZONE                 = 110;   // slot 97;  DWARF E_ACTION_KILLZONE 105 (+5)
-    const s32 KI_ACTION_WAIT_FOR_STREAMING       = 192;   // slot 179; DWARF E_ACTION_WAIT_FOR_STREAMING 184 (+8)
-    // Every float below is read from the image (x360rd); none is tuned.
-    // The car-select sim box and render caps, arms 73 / 77. They are the four lanes of the .data vector
-    // unk_8300CF10 = { 195.0f, 395.0f, 62500.0f, 160000.0f }, seeded by the dyn-init thunk 0x82C66F18 from
-    // flt_8207B604 / flt_820C0804 / flt_82F2FE5C / flt_8200D518 (x360rd). Lanes 0 and 2 are the ones Construct
-    // stores; the two render counts are the arms' own `li` immediates.
-    // lane 2 (flt_8300CF18), 250 m squared, arm 77: KF_RENDER_CULL_DISTANCE_SQ (DWARF BrnTrafficTweakConstants.h:231)
-    // `li r10, 0x20` @0x8274C090, arm 77: KU_MAX_VEHICLES_TO_RENDER_NORMAL_PLAY (DWARF BrnTrafficTweakConstants.h:179);
-    // `li r11, 0x40` @0x8274C034, arm 73: KU_MAX_VEHICLES_TO_RENDER (:178).
+    const BrnTrafficIO::InputBuffer_PostPhysics::GameActionQueueStorage* lpGameActionQueue = lpInput->GetGameActionQueue();
 
-    // 0x8274B6D4..0x8274B700. `bl BrnTrafficIO::Inp` is InputBuffer_PostPhysics::
-    // GetGameActionQueue() const @0x827117A8 (the read-locked &mGameActionQueue at this+62640),
-    // and GetFirstEvent RETURNS THE EVENT TYPE while writing the record pointer and its size
-    // through the two out-params.
-    const BrnTrafficIO::InputBuffer_PostPhysics::GameActionQueueStorage* lpQueue =
-        lpInput->GetGameActionQueue();
-
-    const CgsModule::Event* lpEvent = 0;
-    s32                     liSize  = 0;
-    s32                     liType  = lpQueue->GetFirstEvent(&lpEvent, &liSize);
-
-    while (lpEvent != 0)
+    const CgsModule::Event* lpAction;
+    s32 liActionSize;
+    s32 liActionType = lpGameActionQueue->GetFirstEvent(&lpAction, &liActionSize);
+    while (lpAction != NULL)
     {
-        switch (liType)
+        switch (liActionType)
         {
-        // --------------------------------------------------------------------------------
-        // 0x8274BB90..0x8274BBE8 -- E_ACTION_PREPARE_FOR_MODE. THE SHOWTIME PATH.
-        // --------------------------------------------------------------------------------
         case BrnGameState::GameStateModuleIO::E_ACTION_PREPARE_FOR_MODE:
         {
-            const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPFMAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(
-                    lpEvent);
-
-            CGS_ASSERT_AT(lpPFMAction != 0, "lpPFMAction != NULL", CGS_ARTIST_FILE, 5852);   // baked .cpp 5852
-
-            // 0x8274BBB0..0x8274BBD4. `stage == 0 || stage == 1`, which IS
-            // PrepareForModeAction::IsFirstPrepareForMode() -- an all-in-one prepare and the
-            // first of a split pair both arm the mode; the second of two must not re-arm it.
+            const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPFMAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpAction);
+            CGS_ASSERT_AT(lpPFMAction != 0, "lpPFMAction != NULL", CGS_ARTIST_FILE, 5852);
             if (lpPFMAction->IsFirstPrepareForMode())
             {
                 HandlePrepareForModeAction(lpInput, lpPFMAction);
@@ -16495,77 +15323,82 @@ void TrafficEntityModule::HandleExternalRequests(
             break;
         }
 
-        // --------------------------------------------------------------------------------
-        // 0x8274BB18..0x8274BB4C -- E_ACTION_SET_TRAFFIC_SCALE_BASED_ON_RANK (28), a bare f32.
-        // `lfs f0, 0(record) ; stfs -> +0x71810 (mfBaseDensityScale)`, and when the simulation
-        // is lockstep-free (`lbz +0x717E7`, mbAllowDivergentBehaviour) ALSO `stfs -> +0x71814`
-        // (mfGameModeDensityScale), i.e. the rank scale takes effect immediately offline and only
-        // at the next ResetEventData online. ProgressionManager::OnEventFinishUpdateProfile posts
-        // it at every event finish, which is how the freeburn density is re-published after an
-        // event. Landed 2026-09-10 with the STOP_MODE arm below.
-        // --------------------------------------------------------------------------------
         case BrnGameState::GameStateModuleIO::E_ACTION_SET_TRAFFIC_SCALE_BASED_ON_RANK:
         {
-            CGS_ASSERT(lpEvent != 0, "lpSetTrafficScaleAction");     // baked .cpp 5866
-            const f32 lfTrafficScale = *reinterpret_cast<const f32*>(lpEvent);
-            mfBaseDensityScale = lfTrafficScale;
+            const BrnGameState::GameStateModuleIO::SetTrafficScaleBasedOnRankAction* lpSetTrafficScaleBasedOnRankAction =
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::SetTrafficScaleBasedOnRankAction*>(lpAction);
+            CGS_ASSERT_AT(lpSetTrafficScaleBasedOnRankAction != NULL, "lpSetTrafficScaleBasedOnRankAction != NULL", CGS_ARTIST_FILE, 5866);
+            mfBaseDensityScale = lpSetTrafficScaleBasedOnRankAction->mfTrafficScale;
             if (mbAllowDivergentBehaviour)
             {
-                mfGameModeDensityScale = lfTrafficScale;
+                mfGameModeDensityScale = mfBaseDensityScale;
             }
             break;
         }
 
-        // --------------------------------------------------------------------------------
-        // 0x8274BE3C..0x8274BE44 -- E_ACTION_STOP_MODE (39): `HandleStopModeAction(this, lpInput,
-        // record)`. THE arm that ends an event's traffic regime -- without it the event's density
-        // scale, clear-traffic flags and start-line protection stayed latched for the rest of the
-        // session (BurnoutDecomp/b5-decomp#22).
-        // --------------------------------------------------------------------------------
-        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE:
-            HandleStopModeAction(
-                lpInput,
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::StopModeAction*>(lpEvent));
+        case BrnGameState::GameStateModuleIO::E_ACTION_WAIT_FOR_STREAMING:
+            // Starting up or tearing down answers later, from PostPhysicsUpdate; anything else is ready now.
+            if ((meState == E_STATE_TEARING_DOWN || meState == E_STATE_STARTING_UP) && !mbDEBUGTurnTrafficOff)
+            {
+                mbWaitingForStreaming = true;
+            }
+            else
+            {
+                BrnGameState::GameStateModuleIO::StreamingCompleteEvent lEvent;
+                lEvent.meModule = BrnGameState::GameStateModuleIO::StreamingCompleteEvent::E_MODULE_TRAFFIC_ENTITY;
+                lpOutput->GetGameEventQueue()->AddGameEvent(lEvent);
+            }
             break;
 
-        // --------------------------------------------------------------------------------
-        // 0x8274BDF0..0x8274BE34 -- E_ACTION_START_PLAYING_MODE (34, jump-table slot 21 at 0x8274B844). The
-        // GO without a countdown record (crash parity FX-NETCRASH, 2026-09-25):
-        //   li r4, 0 ; add r3, this, 0x53790 ; bl TrafficLightManager::SetCountdownValue
-        //   lbzx +0x717E4 (mbNeedToSetUpLightsForEventStart) ; beq -> done
-        //   lbzx +0x7287E (mbDEBUGTurnTrafficOff, r29) ; bne -> done
-        //   else the .cpp 5995 (0x176B) tripwire (message 0x820C0560 via var_6C, 0x8274B72C)
-        // UpdateEventStarts (PostPhysicsUpdate, every frame) clears the flag once the event's trigger hull
-        // is active; the tripwire says the lights were never set up by the time the mode starts playing.
-        // --------------------------------------------------------------------------------
-        case BrnGameState::GameStateModuleIO::E_ACTION_START_PLAYING_MODE:
-            mTrafficLightManager.SetCountdownValue(0);
-            CGS_ASSERT_AT(!mbNeedToSetUpLightsForEventStart || mbDEBUGTurnTrafficOff,
-                       "!mbNeedToSetUpLightsForEventStart || mbDEBUGTurnTrafficOff", CGS_ARTIST_FILE, 5995);   // .cpp 5995
+        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE_INTRO:
+            if (mbGameModeClearsTraffic && mbAllowDivergentBehaviour)
+            {
+                const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface =
+                    lpInput->GetActiveRaceCarOutputInterface();
+                for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                     leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                     leActiveRaceCarIndex++)
+                {
+                    if (lpActiveRaceCarInterface->IsRaceCarActive(leActiveRaceCarIndex))
+                    {
+                        KillAllTrafficInCylinder(
+                            lpActiveRaceCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mTransform.Pos(),
+                            KF_START_GAME_MODE_KILL_RADIUS, KF_RESET_ON_TRACK_KILL_HALFHEIGHT, true);
+                    }
+                }
+            }
+            if (!mbIsOnlineGameMode)
+            {
+                mbAtStartLineSoProtectRaceCarsFromTraffic = false;
+            }
             break;
 
-        // --------------------------------------------------------------------------------
-        // 0x8274BD98..0x8274BDEC -- E_ACTION_SET_COUNTDOWN (47), SetCountdownAction (one s32).
-        //   add r3, this, 0x53790 ; lwz r4, 0(record) ; bl TrafficLightManager::SetCountdownValue
-        //   lbzx +0x717DC (mbIsOnlineGameMode) ; beq -> done
-        //   meState == E_STATE_RUNNING (lwz 0x300 ; cmpwi 1) && IsPaused() (bl 0x82707560)
-        //       -> meRunningState = E_RUNNINGSTATE_NORMAL                        (stw 0, 0x308)
-        //   else meState == E_STATE_STARTING_UP (lwz 0x300 ; cmpwi 0)
-        //       -> meRunningStateToUseAfterStartup = E_RUNNINGSTATE_NORMAL       (stw 0, 0x30C)
-        // The online un-pause (crash parity FX-NETCRASH, 2026-09-25): an online event whose
-        // PREPARE_FOR_MODE reset its traffic comes out of start-up PAUSED
-        // (HandlePrepareForModeAction's `stw 1 -> +0x30C`), and the event's countdown resumes it.
-        // --------------------------------------------------------------------------------
+        case BrnGameState::GameStateModuleIO::E_ACTION_EMPTY_TRAFFIC_POOL:
+        {
+            const BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool* lEmptyTrafficPoolEvent =
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::EmptyTrafficMemoryPool*>(lpAction);
+            if (lEmptyTrafficPoolEvent->mbEmptyPool)
+            {
+                CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE,
+                              "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE", CGS_ARTIST_FILE, 5937);
+                meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_EMPTYING;
+            }
+            else
+            {
+                CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_EMPTY,
+                              "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_EMPTY", CGS_ARTIST_FILE, 5943);
+                meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_FILLING;
+            }
+            break;
+        }
+
         case BrnGameState::GameStateModuleIO::E_ACTION_SET_COUNTDOWN:
         {
-            // 0x8274BD98..0x8274BDA0 -- `add r3, r31, r10 (0x53790)` (mTrafficLightManager), `lwz r4,
-            // 0(r28)` (the record's miCountdownDisplay), `bl TrafficLightManager::SetCountdownValue`
-            // @0x82751750. Unconditional: every countdown change, offline races included, before the
-            // online test below (crash parity FX-NETCRASH, 2026-09-25; REVIEW-I's concern on b43b5c2b).
-            mTrafficLightManager.SetCountdownValue(
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::SetCountdownAction*>(lpEvent)
-                    ->miCountdownDisplay);
+            const BrnGameState::GameStateModuleIO::SetCountdownAction* lpSetCountdownAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::SetCountdownAction*>(lpAction);
+            const s32 liCountdownDisplay = lpSetCountdownAction->miCountdownDisplay;
+            mTrafficLightManager.SetCountdownValue(liCountdownDisplay);
 
+            // An online event comes out of its traffic reset paused; its countdown resumes it.
             if (mbIsOnlineGameMode)
             {
                 if (meState == E_STATE_RUNNING && IsPaused())
@@ -16580,60 +15413,19 @@ void TrafficEntityModule::HandleExternalRequests(
             break;
         }
 
-        // --------------------------------------------------------------------------------
-        // 0x8274BFA8..0x8274BFDC -- the four DRIVE-THRU actions (jump-table cases 84..87 ==
-        // ids 97..100 after the -13 bias): BODY_SHOP / PAINT_SHOP / DRIVE_THRU_JUNK_YARD /
-        // GAS_STATION. Offline only (`lbzx r11, r31, r22`, r22 == 0x717DC == mbIsOnlineGameMode):
-        // clear the crashed and given-up physical traffic, then cull every non-parked car
-        // within 250 m horizontally / 1000 m vertically of the local player (v1 = lvx128
-        // this+0x713D0 == mLocalPlayerPosition, r6 = 0). Landed 2026-09-23 (G59-D1).
-        // --------------------------------------------------------------------------------
-        case BrnGameState::GameStateModuleIO::E_ACTION_BODY_SHOP_DRIVE_THRU:
-        case BrnGameState::GameStateModuleIO::E_ACTION_PAINT_SHOP_DRIVE_THRU:
-        case BrnGameState::GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD:
-        case BrnGameState::GameStateModuleIO::E_ACTION_GAS_STATION_DRIVE_THRU:
+        case BrnGameState::GameStateModuleIO::E_ACTION_START_PLAYING_MODE:
+            mTrafficLightManager.SetCountdownValue(0);
+            CGS_ASSERT_AT(!mbNeedToSetUpLightsForEventStart || mbDEBUGTurnTrafficOff,
+                          "!mbNeedToSetUpLightsForEventStart || mbDEBUGTurnTrafficOff", CGS_ARTIST_FILE, 5995);
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE:
         {
-            // flt_82004A24 == 0x437A0000 and flt_820BA604 == 0x447A0000 (x360rd), plain .rdata.
-
-            if (!mbIsOnlineGameMode)
-            {
-
-                {
-                    ClearupCrashedTraffic();                                    // 0x8274BFB8
-                }
-                {
-                    KillAllTrafficInCylinder(mLocalPlayerPosition,
-                                             KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS_IN_DRIVE_THRU,
-                                             KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT,
-                                             false);                            // 0x8274BFD8
-                }
-            }
+            const BrnGameState::GameStateModuleIO::StopModeAction* lpStopModeAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::StopModeAction*>(lpAction);
+            HandleStopModeAction(lpInput, lpStopModeAction);
             break;
         }
 
-        // --------------------------------------------------------------------------------
-        // 0x8274BFE0..0x8274BFFC -- E_ACTION_SHOWTIME_MODE_SWITCH (143), ShowtimeModeSwitchAction:
-        //   lbz r11, 0xC(record) ; bne -> done       (mbEnteringShowtime)
-        //   sthx -1, this, 0x558DC                   (muCurrentlyPredictedHull = 0xFFFF)
-        // Leaving showtime forgets the predicted hull, so the next PredictHullChanges re-announces
-        // the player's hull. No online test: the store is harmless offline.
-        // --------------------------------------------------------------------------------
-        case BrnGameState::GameStateModuleIO::E_ACTION_SHOWTIME_MODE_SWITCH:
-        {
-            const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction* lpSwitchAction =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction*>(lpEvent);
-            if (!lpSwitchAction->mbEnteringShowtime)
-            {
-                muCurrentlyPredictedHull = KU_INVALID_HULL;
-            }
-            break;
-        }
-
-        // --------------------------------------------------------------------------------
-        // 0x8274BE4C..0x8274BE60 -- E_ACTION_LOCAL_PLAYER_DISCONNECTED (225) and
-        // E_ACTION_LOCAL_PLAYER_LEFT_GAME (226), both empty records (jump-table cases 212 / 213):
-        //   lbzx +0x717DC (mbIsOnlineGameMode) ; beq -> done ; bl RestartTraffic (0x82708F98)
-        // --------------------------------------------------------------------------------
         case BrnGameState::GameStateModuleIO::E_ACTION_LOCAL_PLAYER_DISCONNECTED:
         case BrnGameState::GameStateModuleIO::E_ACTION_LOCAL_PLAYER_LEFT_GAME:
             if (mbIsOnlineGameMode)
@@ -16642,265 +15434,113 @@ void TrafficEntityModule::HandleExternalRequests(
             }
             break;
 
-        // --------------------------------------------------------------------------------
-        // 0x8274BEE0..0x8274BF6C -- E_ACTION_RESTART_TRAFFIC (236), RestartTrafficAction (the eight
-        // hulls to restart with). The network's traffic restart: TrafficManager::
-        // ProcessBufferedRestartTrafficMessages posts tag 43 on the agreed frame, and
-        // BrnGameModule_wN1_02.cpp turns it into this action on every machine at once.
-        //   lbzx +0x717DC (mbIsOnlineGameMode) ; beq -> done
-        //   assert(record)                                        "lpRestartTrafficAction" (:6055)
-        //   bl RestartTraffic                                     (tear down, come back NORMAL)
-        //   if (mbActivateOnlineHullsAfterReset && (gxMessageFilterFlags & 1))
-        //       *gpDebugPrint << "TRAF WARNING: Given a new set of hulls to reset after resetting\n"
-        //   mbActivateOnlineHullsAfterReset = true                (stb 1, +0x558DF)
-        //   mau16HullsToActivateAfterReset[0..7] = record[0..7]   (8 x lhz/sth -> +0x558CC)
-        // Reset's replay block turns those hulls back on when the restart reaches it.
-        // --------------------------------------------------------------------------------
-        case BrnGameState::GameStateModuleIO::E_ACTION_RESTART_TRAFFIC:
+        case 110:   // DWARF E_ACTION_KILLZONE (105 there); jump table slot 97 of 0x8274B7F0
         {
+            const BrnGameState::GameStateModuleIO::KillzoneAction* lpKZAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::KillzoneAction*>(lpAction);
+            if (mbAllowDivergentBehaviour && mbGameModeAllowsKillzones && mbDEBUGEnableKillzones)
+            {
+                for (u32 luKillzone = 0; luKillzone < lpKZAction->maRegionIds.GetLength(); ++luKillzone)
+                {
+                    FireKillZone(lpKZAction->maRegionIds[luKillzone]);
+                }
+            }
+            break;
+        }
+
+        case BrnGameState::GameStateModuleIO::E_ACTION_RESTART_TRAFFIC:
             if (mbIsOnlineGameMode)
             {
-                const BrnGameState::GameStateModuleIO::RestartTrafficAction* lpRestartTrafficAction =
-                    reinterpret_cast<const BrnGameState::GameStateModuleIO::RestartTrafficAction*>(lpEvent);
-                CGS_ASSERT_AT(lpRestartTrafficAction != 0, "lpRestartTrafficAction", CGS_ARTIST_FILE, 6055);   // baked .cpp 6055
+                const BrnGameState::GameStateModuleIO::RestartTrafficAction* lpRestartTrafficAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::RestartTrafficAction*>(lpAction);
+                CGS_ASSERT_AT(lpRestartTrafficAction, "lpRestartTrafficAction", CGS_ARTIST_FILE, 6055);
 
                 RestartTraffic();
 
-                if (mbActivateOnlineHullsAfterReset
-                    && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                if (mbActivateOnlineHullsAfterReset && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
-                    *CgsDev::Log::gpDebugPrint
-                        << "TRAF WARNING: Given a new set of hulls to reset after resetting\n";
+                    *CgsDev::Log::gpDebugPrint << "TRAF WARNING: Given a new set of hulls to reset after resetting\n";
                 }
                 mbActivateOnlineHullsAfterReset = true;
-                for (u32 luSlot = 0; luSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luSlot)
-                {
-                    mau16HullsToActivateAfterReset[luSlot] = lpRestartTrafficAction->mau16ActveHulls[luSlot];
-                }
+                std::memcpy(mau16HullsToActivateAfterReset, lpRestartTrafficAction->mau16ActveHulls,
+                            sizeof(mau16HullsToActivateAfterReset));
+            }
+            break;
 
+        case BrnGameState::GameStateModuleIO::E_ACTION_HUD_MESSAGE_DIST_TO_FINISH:
+        {
+            const BrnGameState::GameStateModuleIO::HUDMessageDistanceToFinishAction* lpDistToFinishAction =
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageDistanceToFinishAction*>(lpAction);
+            if (mbAllowDivergentBehaviour && lpDistToFinishAction->mfDistanceToFinish < KF_RACE_END_RAMP_DOWN_DIST)
+            {
+                mfGameModeDensityScale *= KF_RACE_END_RAMP_DOWN_SCALE;
             }
             break;
         }
 
-        // --------------------------------------------------------------------------------
-        // 0x8274BD34..0x8274BD94 -- E_ACTION_EMPTY_TRAFFIC_POOL (13, slot 0), DWARF EmptyTrafficMemoryPool
-        // { bool mbEmptyPool } (1 byte). The GUI's car-pool validation (BrnGui::GuiModule::
-        // UpdateCarPoolValidation, 0x82514304 / 0x825145E8) asks the traffic to hand its vehicle memory back,
-        // and later to take it again. UpdateStreaming runs the other half of the handshake (EMPTYING -> EMPTY
-        // once every asset is unloaded, FILLING -> IDLE once they are back) and answers the GUI with
-        // GuiEventTrafficPoolEmptied.
-        //   lbz 0(record) ; lwz +0x2FC (meEmptyTrafficPoolState)
-        //   mbEmptyPool: the .cpp 5937 (0x1731) tripwire "== E_EMPTYTRAFFICPOOLSTATE_IDLE" (0x820BE7F4) ; stw 1
-        //   otherwise:   the .cpp 5943 (0x1737) tripwire "== E_EMPTYTRAFFICPOOLSTATE_EMPTY" (0x820C0524) ; stw 3
-        // --------------------------------------------------------------------------------
-        case KI_ACTION_EMPTY_TRAFFIC_POOL:
-        {
-            const bool lbEmptyPool = (*reinterpret_cast<const u8*>(lpEvent) != 0);
-            if (lbEmptyPool)
-            {
-                CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE,
-                           "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE", CGS_ARTIST_FILE, 5937);    // baked .cpp 5937
-                meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_EMPTYING;
-            }
-            else
-            {
-                CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_EMPTY,
-                           "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_EMPTY", CGS_ARTIST_FILE, 5943);   // baked .cpp 5943
-                meEmptyTrafficPoolState = E_EMPTYTRAFFICPOOLSTATE_FILLING;
-            }
-
-            break;
-        }
-
-        // --------------------------------------------------------------------------------
-        // 0x8274BC84..0x8274BD30 -- E_ACTION_STOP_MODE_INTRO (30, slot 17), StopModeIntroAction (the record is
-        // not read). The event's intro is over; an event that clears the traffic sweeps its start grid.
-        //   lbzx +0x717E3 (mbGameModeClearsTraffic) ; beq -> tail
-        //   lbzx +0x717E7 (mbAllowDivergentBehaviour) ; beq -> tail
-        //   GetActiveRaceCarOutputInterface() (0x82711850), once; every active-race-car slot 0..7 (the loop's
-        //   post-increment is operator++ 0x821F1DB8): IsRaceCarActive(i) (0x82277B10) ->
-        //       KillAllTrafficInCylinder(GetRaceCarState(i)->mTransform.wAxis (0x8227D690, +0x1F0 +0x30),
-        //                                30.0f, 10.0f, true)                 -- `li r6, 1`: parked cars too
-        //   tail: lbzx +0x717DC (mbIsOnlineGameMode) ; bne -> done ; stb 0 -> +0x717E1
-        //       (offline, mbAtStartLineSoProtectRaceCarsFromTraffic ends with the intro)
-        // --------------------------------------------------------------------------------
-        case BrnGameState::GameStateModuleIO::E_ACTION_STOP_MODE_INTRO:
-        {
-            if (mbGameModeClearsTraffic && mbAllowDivergentBehaviour)
-            {
-                const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* const lpRaceCars =
-                    lpInput->GetActiveRaceCarOutputInterface();
-                for (EActiveRaceCarIndex leRaceCar = E_ACTIVE_RACE_CAR_INDEX_0;
-                     leRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-                     leRaceCar++)
-                {
-                    if (lpRaceCars->IsRaceCarActive(leRaceCar))
-                    {
-                        KillAllTrafficInCylinder(lpRaceCars->GetRaceCarState(leRaceCar)->mTransform.wAxis,
-                                                 KF_START_GAME_MODE_KILL_RADIUS, KF_RESET_ON_TRACK_KILL_HALFHEIGHT, true);
-                    }
-                }
-            }
+        case BrnGameState::GameStateModuleIO::E_ACTION_BODY_SHOP_DRIVE_THRU:
+        case BrnGameState::GameStateModuleIO::E_ACTION_PAINT_SHOP_DRIVE_THRU:
+        case BrnGameState::GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD:
+        case BrnGameState::GameStateModuleIO::E_ACTION_GAS_STATION_DRIVE_THRU:
             if (!mbIsOnlineGameMode)
             {
-                mbAtStartLineSoProtectRaceCarsFromTraffic = false;
+                ClearupCrashedTraffic();
+                KillAllTrafficInCylinder(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS_IN_DRIVE_THRU,
+                                         KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
             }
-
             break;
-        }
 
-        // --------------------------------------------------------------------------------
-        // 0x8274C018..0x8274C04C, 0x8274C0AC -- CAR_SELECT_TRANSITION_IN (73, slot 60),
-        // CarSelectTransitionInAction { bool mbStart; bool mbUnlockingCars } (2 bytes; CarSelectManager posts
-        // it with mbStart set when the junkyard's transition in starts and clear when it ends). Entering the
-        // offline car select widens the traffic box around the showroom:
-        //   lbz 0(record) ; beq -> done ; lbzx +0x717E7 (mbAllowDivergentBehaviour) ; beq -> done
-        //   lvx128 unk_8300CF10 ; vspltw 1 ; stvx128 +0x713B0     mfTrafficSimRadius     = splat(395.0f)
-        //   li 0x40 ; stwx +0x713C0                                muMaxVehiclesToRender  = 64
-        //   stbx r15 (1) +0x713C8                                  mbInOfflineCarSelect   = true (UpdateRaceCarHulls
-        //                                                          then allows more than four hulls)
-        //   lfs flt_8300CF1C ; stfsx +0x713C4                      mfRenderCullDistanceSq = 160000.0f (400 m)
-        // Arm 77 restores Construct's values when the car select ends.
-        // --------------------------------------------------------------------------------
-        case KI_ACTION_CAR_SELECT_TRANSITION_IN:
+        case BrnGameState::GameStateModuleIO::E_ACTION_SHOWTIME_MODE_SWITCH:
         {
-            const bool lbStart = (*reinterpret_cast<const u8*>(lpEvent) != 0);
-            if (lbStart && mbAllowDivergentBehaviour)
+            const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction* lpShowtimeAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction*>(lpAction);
+            if (!lpShowtimeAction->mbEnteringShowtime)
             {
-                mfTrafficSimRadius     = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.GetY();
-                muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER;
-                mbInOfflineCarSelect   = true;
-                mfRenderCullDistanceSq = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.GetW();
+                muCurrentlyPredictedHull = KU_INVALID_HULL;
             }
-
             break;
         }
 
-        // --------------------------------------------------------------------------------
-        // 0x8274C000..0x8274C014 -- E_ACTION_CAR_SELECT_READY (75, slot 62), CarSelectReadyAction
-        // { ECarSelectType } (4 bytes): `lwz 0(record) ; cmpwi 2 ; bne -> done ; bl HideAllTraffic`.
-        // Type 2 is E_CAR_SELECT_TYPE_ONLINE_EVENT_START: OnlineCarSelectManager::StartCarSelectState posts it
-        // (`li r31, 2` @0x82399078). The offline junkyard posts 1 (0x823873C4) and leaves the traffic alone.
-        // --------------------------------------------------------------------------------
         case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_READY:
         {
-            const BrnGameState::GameStateModuleIO::CarSelectReadyAction* const lpReady =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectReadyAction*>(lpEvent);
-            if (lpReady->miCarSelectFlow == BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START)
+            const BrnGameState::GameStateModuleIO::CarSelectReadyAction* lpCarSelectAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectReadyAction*>(lpAction);
+            if (lpCarSelectAction->miCarSelectFlow == BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START)
             {
                 HideAllTraffic();
             }
-
             break;
         }
 
-        // --------------------------------------------------------------------------------
-        // 0x8274C050..0x8274C0AC -- CAR_SELECT_EXIT (77, slot 64; the tree's E_ACTION_CAR_SELECT_FINISHED),
-        // CarSelectExitAction { Vector3 mExitSpawnLocation (+0x00); bool mbOnlineCarSelect (+0x10) } (32 bytes).
-        //   lbz 0x10(record) ; beq -> offline
-        //   online:  bl UnhideAllTraffic (0x8274A500) -- the traffic arm 75 hid comes back
-        //   offline: KillAllTrafficInCylinder(lvx128 0(record), 150.0f, 1000.0f, false) -- the road the car is
-        //            about to come out on is cleared (parked cars stay);
-        //            then, if mbInOfflineCarSelect (lbz +0x713C8), Construct's box comes back:
-        //            lvx128 unk_8300CF10 ; vspltw 0 ; stvx128 +0x713B0     mfTrafficSimRadius     = splat(195.0f)
-        //            li 0x20 ; stwx +0x713C0                                muMaxVehiclesToRender  = 32
-        //            stb 0 +0x713C8                                         mbInOfflineCarSelect   = false
-        //            lfs flt_8300CF18 ; stfsx +0x713C4                      mfRenderCullDistanceSq = 62500.0f (250 m)
-        // Producers: CarSelectManager::UpdateExitState (offline: the exit spawn location, 0x82398D88) and
-        // OnlineCarSelectManager::ExitOnlineCarSelect (online, 0x82388540).
-        // --------------------------------------------------------------------------------
+        case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_TRANSITION_IN:
+        {
+            const BrnGameState::GameStateModuleIO::CarSelectTransitionInAction* lpCarSelectTransitionAction =
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectTransitionInAction*>(lpAction);
+            if (lpCarSelectTransitionAction->mbStart && mbAllowDivergentBehaviour)
+            {
+                mfTrafficSimRadius     = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.Y();
+                mfRenderCullDistanceSq = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.W();
+                muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER;
+                mbInOfflineCarSelect   = true;
+            }
+            break;
+        }
+
         case BrnGameState::GameStateModuleIO::E_ACTION_CAR_SELECT_FINISHED:
         {
-            const BrnGameState::GameStateModuleIO::CarSelectExitAction* const lpExit =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectExitAction*>(lpEvent);
-            if (lpExit->mbOnlineCarSelect)
+            const BrnGameState::GameStateModuleIO::CarSelectExitAction* lpCarSelectAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::CarSelectExitAction*>(lpAction);
+            if (lpCarSelectAction->mbOnlineCarSelect)
             {
                 UnhideAllTraffic();
             }
             else
             {
-                {
-                    KillAllTrafficInCylinder(lpExit->mExitSpawnLocation, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS,
-                                             KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
-                }
+                KillAllTrafficInCylinder(lpCarSelectAction->mExitSpawnLocation, KF_VEHICLE_KILL_NEAR_PLAYER_RADIUS,
+                                         KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
                 if (mbInOfflineCarSelect)
                 {
-                    mfTrafficSimRadius     = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.GetX();
+                    mfTrafficSimRadius     = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.X();
+                    mfRenderCullDistanceSq = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.Z();
                     muMaxVehiclesToRender  = KU_MAX_VEHICLES_TO_RENDER_NORMAL_PLAY;
                     mbInOfflineCarSelect   = false;
-                    mfRenderCullDistanceSq = kfSimAndDrawDistance_DefaultSim_CarSelectSim_DefaultRenderSq_CarSelectRenderSq.GetZ();
                 }
             }
-
-            break;
-        }
-
-        // --------------------------------------------------------------------------------
-        // 0x8274BE64..0x8274BEDC -- E_ACTION_KILLZONE (110, slot 97), KillzoneAction { Array<CgsID,32> }
-        // (264 bytes): TriggerQueryManager::ProcessPlayerTriggers posts it when the player enters a region one
-        // of the trigger data's kill zones lists (0x8239C0C0).
-        //   lbzx +0x717E7 (mbAllowDivergentBehaviour) ; beq -> done    -- offline (FireKillZone asserts it)
-        //   lbzx +0x717E0 (mbGameModeAllowsKillzones) ; beq -> done    -- off during showtime
-        //   lbzx +0x727D4 (mbDEBUGEnableKillzones)    ; beq -> done    -- Construct turns it on
-        //   every id of the record (Array<__int64,32>::GetLength / GetItem, `ld r4`; the length re-read each
-        //   pass): FireKillZone(id) (0x827343B8)
-        // --------------------------------------------------------------------------------
-        case KI_ACTION_KILLZONE:
-        {
-            const BrnGameState::GameStateModuleIO::KillzoneAction* const lpKillzone =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::KillzoneAction*>(lpEvent);
-            if (mbAllowDivergentBehaviour && mbGameModeAllowsKillzones && mbDEBUGEnableKillzones)
-            {
-                for (u32 luItem = 0; luItem < lpKillzone->maRegionIds.GetLength(); ++luItem)
-                {
-                    FireKillZone(lpKillzone->maRegionIds.GetItem(luItem));
-                }
-            }
-
-            break;
-        }
-
-        case KI_ACTION_WAIT_FOR_STREAMING:
-        {
-            const bool lbLatch = (meState == E_STATE_TEARING_DOWN || meState == E_STATE_STARTING_UP)
-                              && !mbDEBUGTurnTrafficOff;
-            if (lbLatch)
-            {
-                mbWaitingForStreaming = true;
-            }
-            else
-            {
-                CGS_STATIC_ASSERT((sizeof(BrnGameState::GameStateModuleIO::StreamingCompleteEvent) == 16),
-                              "the console posts StreamingCompleteEvent as 16 bytes (`li r6, 0x10` @0x8274BC70)");
-                BrnGameState::GameStateModuleIO::StreamingCompleteEvent lStreamingComplete = BrnGameState::GameStateModuleIO::StreamingCompleteEvent();
-                lStreamingComplete.meModule =
-                    BrnGameState::GameStateModuleIO::StreamingCompleteEvent::E_MODULE_TRAFFIC_ENTITY;
-                lpOutput->GetGameEventQueue()->AddGameEvent(lStreamingComplete);
-            }
-
-            break;
-        }
-
-        // --------------------------------------------------------------------------------
-        // 0x8274BF74..0x8274BFA4 -- E_ACTION_HUD_MESSAGE_DIST_TO_FINISH (244, slot 231),
-        // HUDMessageDistanceToFinishAction { f32 mfDistanceToFinish; s32 miPlayerPosition } (8 bytes), posted by
-        // HUDMessageLogic::GenerateDistanceToFinishMessage (0x82395B78) as the finish comes up.
-        //   lbzx +0x717E7 (mbAllowDivergentBehaviour) ; beq -> done
-        //   lfs 0(record) ; lfs 1505.0f ; fcmpu ; bge -> done              -- a NaN distance is skipped too
-        //   lfs +0x71814 (mfGameModeDensityScale) ; fmuls by 0.5f ; stfs   -- rule 4, one product
-        // Every message inside 1505 m halves the event's traffic density again.
-        // --------------------------------------------------------------------------------
-        case BrnGameState::GameStateModuleIO::E_ACTION_HUD_MESSAGE_DIST_TO_FINISH:
-        {
-            const f32 lfDistanceToFinish =
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageDistanceToFinishAction*>(lpEvent)
-                    ->mfDistanceToFinish;
-            const bool lbThin = mbAllowDivergentBehaviour && (lfDistanceToFinish < KF_RACE_END_RAMP_DOWN_DIST);
-            if (lbThin)
-            {
-                mfGameModeDensityScale = mfGameModeDensityScale * KF_RACE_END_RAMP_DOWN_SCALE;
-            }
-
             break;
         }
 
@@ -16908,62 +15548,17 @@ void TrafficEntityModule::HandleExternalRequests(
             break;
         }
 
-        // 0x8274C0B4..0x8274C0CC. Same three-value contract as GetFirstEvent, seeded with the
-        // record just handled.
-        liType = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liActionType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
     }
 
-    // ---- 0x8274C0D0..0x8274C19C: the post-loop tail, leaving Picture Paradise --------------------------------
-    // (crash parity FX-TRAFFICLIGHTS, 2026-09-25). The frame the director's camera leaves Picture Paradise (the
-    // photo mode), the traffic around the player is cleared before the game resumes -- unless the camera was
-    // close to the car and looking away from it.
-    //   ld +0x729D0 ; rlwinm 0,17,17          mCameraLastFrame's CameraState current flags (camera +0x140), bit
-    //                                         14 (0x4000) == E_FLAG_IS_PICTURE_PARADISE
-    //   lbz +0x725EB ; stb                    mbInPictureParadise: last frame's value, replaced by this frame's
-    //   was && !is:
-    //     d = mLocalPlayerPosition (lvx128 +0x713D0) - the camera's Pos row (+0x728C0)   vsubfp: rule 4
-    //     dot3(d, d) >= 10000.0f  (vmsum3fp128 0x8274C14C ; vcmpgefp. against splat(unk_820BA610 lane 0))
-    //       -- the player is 100 m or more from the camera -- or else
-    //     dot3(d, the camera's At row +0x728B0) > 0.0f  (vmsum3fp128 0x8274C174 ; vcmpgtfp. against 0)
-    //       -- the player is in front of it:
-    //         KillAllTrafficInCylinder(mLocalPlayerPosition, 90.0f, 1000.0f, false)
-    //   Both compares read CR6's all-lanes bit over splatted dots, so each is one scalar predicate, and a NaN
-    //   fails both (no clear). The dots are FLAG (model): vmsum = one rounding of the f64 sum (xenia
-    //   DOT_PRODUCT_3; ROUNDING_RULE 1).
-    // The retired gate here called this "the +0x72910 bit-14 edge"; the word is +0x729D0 (the camera's flags).
+    // Leaving picture paradise: clear the traffic round the player unless the camera is close and looking away from him.
+    const bool lbLastPictureParadise = mbInPictureParadise;
+    mbInPictureParadise = mCameraLastFrame.GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE);
+    if (lbLastPictureParadise && !mbInPictureParadise)
     {
-        const bool lbInPictureParadise = mCameraLastFrame.GetState().IsFlagSet(
-            BrnDirector::Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE);
-        const bool lbWasInPictureParadise = mbInPictureParadise;
-        mbInPictureParadise = lbInPictureParadise;
-
-        if (lbWasInPictureParadise && !lbInPictureParadise)
-        {
-            const Vector3& lrCameraPosition  = mCameraLastFrame.mTransform.Pos();
-            const Vector3& lrCameraDirection = mCameraLastFrame.mTransform.At();
-            Vector3 lToPlayer = mLocalPlayerPosition;
-            lToPlayer.mV.x = mLocalPlayerPosition.mV.x - lrCameraPosition.mV.x;
-            lToPlayer.mV.y = mLocalPlayerPosition.mV.y - lrCameraPosition.mV.y;
-            lToPlayer.mV.z = mLocalPlayerPosition.mV.z - lrCameraPosition.mV.z;
-
-            const f32 lfDistanceSq = static_cast<f32>(static_cast<f64>(lToPlayer.mV.x) * lToPlayer.mV.x
-                                                      + static_cast<f64>(lToPlayer.mV.y) * lToPlayer.mV.y
-                                                      + static_cast<f64>(lToPlayer.mV.z) * lToPlayer.mV.z);
-            bool lbClear = (lfDistanceSq >= KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP_MIN_DISTSQ);
-            if (!lbClear)
-            {
-                const f32 lfAlongView = static_cast<f32>(static_cast<f64>(lToPlayer.mV.x) * lrCameraDirection.mV.x
-                                                         + static_cast<f64>(lToPlayer.mV.y) * lrCameraDirection.mV.y
-                                                         + static_cast<f64>(lToPlayer.mV.z) * lrCameraDirection.mV.z);
-                lbClear = (lfAlongView > 0.0f);
-            }
-            if (lbClear)
-            {
-                KillAllTrafficInCylinder(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP,
-                                         KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false);
-            }
-
-        }
+        KillAllTrafficInCylinderWhenCameraIsNotLooking(mLocalPlayerPosition, KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP,
+                                                       KF_VEHICLE_KILL_NEAR_PLAYER_HEIGHT, false,
+                                                       KF_VEHICLE_KILL_NEAR_PLAYER_EXIT_PP_MIN_DISTSQ);
     }
 }
 
@@ -17593,55 +16188,38 @@ void TrafficEntityModule::AIPostSceneQueryRequests(
     const BrnTrafficIO::InputBuffer_PostScene* lpInput,
     BrnTrafficIO::OutputBuffer_PostScene*      lpOutput )
 {
-    for ( s32 liRaceCar = 0; liRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCar )
+    const VecFloat KF_VEC_PULL_FRUSTUM_BACK_FROM_CAR( KF_PULL_FRUSTUM_BACK_FROM_CAR );
+
+    for ( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+          leActiveRaceCarIndex++ )
     {
-        const EActiveRaceCarIndex leRaceCar = static_cast<EActiveRaceCarIndex>( liRaceCar );
-
-        if ( !lpInput->GetActiveRaceCarOutputInterface()->IsRaceCarActive( leRaceCar ) )
+        if ( lpInput->GetActiveRaceCarOutputInterface()->IsRaceCarActive( leActiveRaceCarIndex ) )
         {
-            continue;
+            const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
+                lpInput->GetActiveRaceCarOutputInterface()->GetRaceCarState( leActiveRaceCarIndex );
+            const s32 liQueryID = K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID + leActiveRaceCarIndex;
+
+            CgsGraphics::Camera lCamera;
+            lCamera.Construct( KF_NEARBY_TRAFFIC_FOV,
+                               KF_TRAFFIC_DETECTINON_ASPECT_RATIO,
+                               KF_PULL_FRUSTUM_BACK_FROM_CAR + KF_TRAFFIC_DETECTION_NEAR_CLIP,
+                               KF_PULL_FRUSTUM_BACK_FROM_CAR + KF_NEARY_TRAFFIC_MAX_DISTANCE );
+            lCamera.Release();
+
+            // The camera sits behind the car and looks along its nose.
+            const Vector3 lOrigin = lpRaceCarState->mTransform.Pos()
+                                    - lpRaceCarState->mTransform.At() * KF_VEC_PULL_FRUSTUM_BACK_FROM_CAR;
+            const Vector3 lAhead = lpRaceCarState->mTransform.Pos() + lpRaceCarState->mTransform.At();
+            lCamera.LookAt( lOrigin, lpRaceCarState->mTransform.Up(), lAhead );
+
+            CgsGeometric::Frustum lFrustum;
+            lCamera.GetCgsFrustum( lFrustum );
+            const Matrix44 lViewProjection = lCamera.GetViewProjectionMatrix();
+
+            lpOutput->GetSceneCoarseQueryQueue()->FrustumTestVp(
+                liQueryID, KU_AI_QUERY_ENTITY_TYPES, lFrustum, lViewProjection, 0 );
         }
-
-        const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
-            lpInput->GetActiveRaceCarOutputInterface()->GetRaceCarState( leRaceCar );
-
-        CgsGraphics::Camera lQueryCamera;
-        lQueryCamera.Construct( KF_NEARBY_TRAFFIC_FOV,
-                                KF_TRAFFIC_DETECTINON_ASPECT_RATIO,
-                                KF_PULL_FRUSTUM_BACK_FROM_CAR + KF_TRAFFIC_DETECTION_NEAR_CLIP,
-                                KF_PULL_FRUSTUM_BACK_FROM_CAR + KF_NEARY_TRAFFIC_MAX_DISTANCE );
-        lQueryCamera.Release();
-
-        const Vector3& lAt  = lpRaceCarState->mTransform.At();
-        const Vector3& lUp  = lpRaceCarState->mTransform.Up();
-        const Vector3& lPos = lpRaceCarState->mTransform.Pos();
-
-        Vector3 lEye;
-        lEye.mV.x = lPos.mV.x - KF_PULL_FRUSTUM_BACK_FROM_CAR * lAt.mV.x;
-        lEye.mV.y = lPos.mV.y - KF_PULL_FRUSTUM_BACK_FROM_CAR * lAt.mV.y;
-        lEye.mV.z = lPos.mV.z - KF_PULL_FRUSTUM_BACK_FROM_CAR * lAt.mV.z;
-        lEye.mV.w = lPos.mV.w - KF_PULL_FRUSTUM_BACK_FROM_CAR * lAt.mV.w;
-
-        Vector3 lTarget;
-        lTarget.mV.x = lPos.mV.x + lAt.mV.x;
-        lTarget.mV.y = lPos.mV.y + lAt.mV.y;
-        lTarget.mV.z = lPos.mV.z + lAt.mV.z;
-        lTarget.mV.w = lPos.mV.w + lAt.mV.w;
-
-        lQueryCamera.LookAt( lEye, lUp, lTarget );
-
-        CgsGeometric::Frustum lFrustum;
-        lQueryCamera.GetCgsFrustum( lFrustum );
-
-        CgsSceneManager::SceneManagerIO::InEventFrustumTestVp lEvent;
-        lEvent.mViewProjection = lQueryCamera.GetViewProjectionMatrix();
-        lEvent.mFrustum            = lFrustum;
-        lEvent.mQueryId            = K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID + static_cast<u32>( liRaceCar );
-        lEvent.mx32EntityTypeFlags = KU_AI_QUERY_ENTITY_TYPES;
-        lEvent.mxQueryFlags        = 0u;
-
-        lpOutput->GetSceneCoarseQueryQueue()->AddEvent(
-            lEvent, CgsSceneManager::SceneManagerIO::E_IN_EVENT_FRUSTUM_TEST_VP );
     }
 }
 
@@ -18432,16 +17010,21 @@ void TrafficEntityModule::GenerateSympatheticCrasherOutput(const BrnTrafficIO::I
 // ---------------------------------------------------------------------------------------------
 void TrafficEntityModule::ManageTriggers(BrnTrafficIO::OutputBuffer_PreScene* lpOutput)
 {
-    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 4703);   // .cpp:4703
+    u32 luIndex;
+    u32 luHull;
+    const Hull* lpHull;
+    u32 luTrigger;
+    LightTriggerId lTriggerId;
+    const LightTrigger* lpLightTrigger;
 
-    for (u32 luIndex = 0; luIndex < mHullsToRemoveTriggersFor.GetLength(); ++luIndex)
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 4703);
+
+    for (luIndex = 0; luIndex < mHullsToRemoveTriggersFor.GetLength(); ++luIndex)
     {
-        const u32   luHull = mHullsToRemoveTriggersFor[luIndex];
-        const Hull* lpHull = GetHull(luHull);
-        for (u32 luTrigger = 0; luTrigger < lpHull->muNumLightTriggers; ++luTrigger)
+        luHull = mHullsToRemoveTriggersFor[luIndex];
+        lpHull = GetHull(luHull);
+        for (luTrigger = 0; luTrigger < lpHull->muNumLightTriggers; ++luTrigger)
         {
-            // LightTriggerId::Set (BrnTrafficLightTrigger.h:211 / :212 asserts).
-            LightTriggerId lTriggerId;
             lTriggerId.Set(luHull, luTrigger);
             if (!mbDEBUGWorstCase)
             {
@@ -18450,39 +17033,24 @@ void TrafficEntityModule::ManageTriggers(BrnTrafficIO::OutputBuffer_PreScene* lp
         }
     }
 
-    for (u32 luIndex = 0; luIndex < mHullsToAddTriggersFor.GetLength(); ++luIndex)
+    for (luIndex = 0; luIndex < mHullsToAddTriggersFor.GetLength(); ++luIndex)
     {
-        const u32   luHull = mHullsToAddTriggersFor[luIndex];
-        const Hull* lpHull = GetHull(luHull);
-        for (u32 luTrigger = 0; luTrigger < lpHull->muNumLightTriggers; ++luTrigger)
+        luHull = mHullsToAddTriggersFor[luIndex];
+        lpHull = GetHull(luHull);
+        for (luTrigger = 0; luTrigger < lpHull->muNumLightTriggers; ++luTrigger)
         {
-            LightTriggerId lTriggerId;
             lTriggerId.Set(luHull, luTrigger);
-            const LightTrigger* lpLightTrigger = &lpHull->mpaLightTriggers[luTrigger];
+            lpLightTrigger = &lpHull->mpaLightTriggers[luTrigger];
             if (!mbDEBUGWorstCase)
             {
-
-                // TriggerManagementInputInterface::AddBoxTrigger(lTriggerId, dimensions, transform),
-                // inlined on the console. The pad bytes the console leaves as stack residue are zero.
-                BrnWorld::TriggerEntityModuleIO::InAddBoxTriggerEvent lAddEvent;
-                std::memset(&lAddEvent, 0, sizeof(lAddEvent));
-                lAddEvent.mTransform                 = lpLightTrigger->GetTransform();
-                lAddEvent.mTriggerID  = lTriggerId;
-                lAddEvent.miTriggerRegionType              = 0xFFu;
-                lAddEvent.miGenericRegionType                  = 0xFFu;
-                const Vector3 lDimensions            = lpLightTrigger->GetDimensions();
-                lAddEvent.mDimensions.mV.x              = std::fabs(lDimensions.mV.x);
-                lAddEvent.mDimensions.mV.y              = std::fabs(lDimensions.mV.y);
-                lAddEvent.mDimensions.mV.z              = std::fabs(lDimensions.mV.z);
-                lAddEvent.mDimensions.mV.w              = std::fabs(lDimensions.mV.w);
-                lpOutput->GetTriggerManagementInputInterface()->GetAddTriggerEventQueue()
-                    .AddEvent<BrnWorld::TriggerEntityModuleIO::InAddBoxTriggerEvent>(lAddEvent, 2);
+                lpOutput->GetTriggerManagementInputInterface()->AddBoxTrigger(
+                    lTriggerId, lpLightTrigger->GetDimensions(), lpLightTrigger->GetTransform());
             }
         }
     }
 
-    mHullsToAddTriggersFor.Clear();      // 0x827478AC `stwx 0, +0x54AF0`
-    mHullsToRemoveTriggersFor.Clear();   // 0x827478B0 `stwx 0, +0x54B84`
+    mHullsToAddTriggersFor.Clear();
+    mHullsToRemoveTriggersFor.Clear();
 }
 
 }   // namespace BrnTraffic

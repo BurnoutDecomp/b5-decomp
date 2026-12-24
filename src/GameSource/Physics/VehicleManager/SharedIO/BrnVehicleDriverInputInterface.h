@@ -191,6 +191,12 @@ namespace Vehicle
         UpdateDriverEventQueue* GetUpdateDriverQueue() { return &mDriverUpdateQueue; }
         const UpdateDriverEventQueue* GetUpdateDriverQueue() const { return &mDriverUpdateQueue; }
 
+        // DWARF h:56; inlined in TrafficEntityModule::GenerateDriverInputs (0x82749774..0x8274977C).
+        void UpdateTrafficDriver(const BrnTrafficDriverControls* lpDriverControls)
+        {
+            mDriverUpdateQueue.AddEvent<BrnTrafficDriverControls>(*lpDriverControls, E_DRIVER_TYPE_TRAFFIC);
+        }
+
     private:
         // Compile-time layout oracle (never called): pins the X360-authoritative member offsets so
         // the gate fails on any drift (queue padded to 5056 lands the SIMD arrays 16-aligned).
