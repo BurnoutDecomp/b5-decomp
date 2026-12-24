@@ -24,6 +24,7 @@
 #include "sndpacket.cpp"
 #include "sndrandom.cpp"
 #include "sndservice.cpp"
+#include "CEALayer3.cpp"
 #include "CMpegLayer3Base.cpp"
 #include "EALayer3Reorder.cpp"
 #include "CMTBLKDecf.cpp"

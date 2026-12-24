@@ -2,6 +2,7 @@
 
 #include "rw/audio/core/CMpegBase.h"
 #include "rw/audio/core/CMpegLayer3Base.h"
+#include "rw/audio/core/EALayer3Core.h"
 #include "rw/audio/core/MixKernels.h"
 #include "rw/audio/core/PlugIn.h"
 
@@ -158,6 +159,23 @@ const f32 kIsLsfScale[2][32] =
 
 } // namespace
 
+// The scale-factor bit lengths (ARTIST 0x82159700) and the LSF scale-factor counts (ARTIST 0x82159720).
+const char CMpegLayer3Base::slen[2][16] =
+{
+    { 0, 0, 0, 0, 3, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4 },
+    { 0, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 1, 2, 3, 2, 3 },
+};
+
+const u8 CMpegBase::sNumSfbBlock[6][3][4] =
+{
+    { { 6, 5, 5, 5 }, { 9, 9, 9, 9 }, { 6, 9, 9, 9 } },
+    { { 6, 5, 7, 3 }, { 9, 9, 12, 6 }, { 6, 9, 12, 6 } },
+    { { 11, 10, 0, 0 }, { 18, 18, 0, 0 }, { 15, 18, 0, 0 } },
+    { { 7, 7, 7, 0 }, { 12, 12, 12, 0 }, { 6, 15, 12, 0 } },
+    { { 6, 6, 6, 3 }, { 12, 9, 9, 6 }, { 6, 12, 9, 6 } },
+    { { 8, 8, 5, 0 }, { 15, 12, 9, 0 }, { 6, 18, 9, 0 } },
+};
+
 // The scale-factor-band table the PDB names CMpegLayer3Base::sfBandIndex[6] (sizeof 0x3C each: 23
 // long-block boundaries and 14 short-block boundaries). ARTIST's copy is at 0x82159848; the rows
 // are read from the image, in the order the image holds them (sfreq 0..2 are the LSF rates).
@@ -195,13 +213,6 @@ AntiAliasCoefficients CMpegLayer3Base::sAntiAliasCoefficients =
     -0.014198569f, // 0x82158F58
     -0.0036999746f, // 0x82158F5C
     },
-};
-
-class EALayer3Core : public CMpegLayer3Base
-{
-public:
-    explicit EALayer3Core(s32 channels);
-    virtual ~EALayer3Core() {}
 };
 
 CGS_STATIC_ASSERT(sizeof(HuffTable) == 8, "ARTIST Huffman descriptor stride");
@@ -1378,6 +1389,33 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
             samples[i] = (right + left) * 0.70710677f; // 0x82157038
             samples[576 + i] = (left - right) * 0.70710677f; // 0x82157038
         }
+    }
+}
+
+// ARTIST 0x82B8E120. Negates every odd time sample of every odd subband before the polyphase synthesis: eight blocks of
+// four interleaved subbands (samples[block][time][subband]).
+void FrequencyInversionX4(f32 (*samples)[18][4])
+{
+    for (f32 (*pBlock)[18][4] = samples; pBlock < samples + 8; ++pBlock)
+    {
+        (*pBlock)[1][1] *= -1.0f;
+        (*pBlock)[1][3] *= -1.0f;
+        (*pBlock)[3][1] *= -1.0f;
+        (*pBlock)[3][3] *= -1.0f;
+        (*pBlock)[5][1] *= -1.0f;
+        (*pBlock)[5][3] *= -1.0f;
+        (*pBlock)[7][1] *= -1.0f;
+        (*pBlock)[7][3] *= -1.0f;
+        (*pBlock)[9][1] *= -1.0f;
+        (*pBlock)[9][3] *= -1.0f;
+        (*pBlock)[11][1] *= -1.0f;
+        (*pBlock)[11][3] *= -1.0f;
+        (*pBlock)[13][1] *= -1.0f;
+        (*pBlock)[13][3] *= -1.0f;
+        (*pBlock)[15][1] *= -1.0f;
+        (*pBlock)[15][3] *= -1.0f;
+        (*pBlock)[17][1] *= -1.0f;
+        (*pBlock)[17][3] *= -1.0f;
     }
 }
 

@@ -40,12 +40,6 @@ namespace
 // (signed s16).
 namespace
 {
-    // ARTIST 0x8215A66C
-    const u16 KAU_SAMPLE_RATE_HZ[10] =
-    {
-        44100, 48000, 32000, 22050, 24000, 16000, 11025, 12000, 8000, 0
-    };
-
     // ARTIST 0x8215A680
     const s16 KAI_BIT_RATE_KBPS[96] =
     {
@@ -59,6 +53,12 @@ namespace
 }
 
 } // namespace
+
+// ARTIST 0x8215A66C (Hz: MPEG 1, MPEG 2, MPEG 2.5)
+const u16 CMpegBase::sSampleRateTable[9] =
+{
+    44100, 48000, 32000, 22050, 24000, 16000, 11025, 12000, 8000
+};
 
 // -------------------------------------------------------------------------------------
 // AllocateSynth @0x82B8BFF0
@@ -186,7 +186,7 @@ s32 CMpegBase::ProcessHeader(u32 uHeader)
     // Mono when channel mode == 3, stereo otherwise.
     mucChannelCount = static_cast<u8>((mucMode == 3) ? 1 : 2);
 
-    const u32 uSampleRate = KAU_SAMPLE_RATE_HZ[mucSampleRateIndex];
+    const u32 uSampleRate = sSampleRateTable[mucSampleRateIndex];
     muSampleRate = uSampleRate;
     muSampleRateCopy = uSampleRate;
 

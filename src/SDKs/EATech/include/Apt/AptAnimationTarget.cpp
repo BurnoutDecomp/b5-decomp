@@ -291,29 +291,19 @@ AptValueSet<T>::~AptValueSet()
 }
 
 // ---------------------------------------------------------------------------
-// ARTIST 0x82ADBCE0 starts at the incremented live count and probes with wraparound.
-// Commit the live count once a free slot has been found, before AddRef.
+// ARTIST 0x82ADBCE0 (one body for both element types): the probe starts at the new live count and wraps past the capacity.
 template <class T>
 void AptValueSet<T>::add(T pValue)
 {
-    const u32 luCap = mnCapacity;
-    if (mppSlots == 0 || mnCount >= luCap)
-        return;
-
-    const u16 nCount = static_cast<u16>(mnCount + 1u);
-    u32 luNext = static_cast<u32>(nCount) % luCap;
-    u32 luScanned = 0;
-    while (luScanned < luCap && mppSlots[luNext] != 0)
+    int nSlot = ++mnCount;
+    while (mppSlots[nSlot] != 0)
     {
-        luNext = (luNext + 1u) % luCap;
-        ++luScanned;
+        if (nSlot >= mnCapacity)
+            nSlot = -1;
+        ++nSlot;
     }
-    if (mppSlots[luNext] == 0)
-    {
-        mnCount = nCount;
-        mppSlots[luNext] = pValue;
-        pValue->AddRef();
-    }
+    mppSlots[nSlot] = pValue;
+    pValue->AddRef();
 }
 
 // ---------------------------------------------------------------------------

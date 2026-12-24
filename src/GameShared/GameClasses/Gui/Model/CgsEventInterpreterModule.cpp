@@ -25,18 +25,6 @@
 // (Construct/Destruct/PreWorldUpdate/Update/Add*/etc.) are declared in the header but bodied in
 // their own TUs; their declarations resolve the callees this TU references.
 
-// The override map's Insert is the sorted-bin insert and its Remove asserts on a miss; both are
-// member specialisations defined in CgsHashTable_EventInterpreterModule_sMapEntry7.cpp, declared
-// here before the priority observer's Register/UnRegister use them.
-namespace CgsContainers
-{
-    template<>
-    void HashTable<int, CgsGui::EventInterpreterModule::sMapEntry, 7u>::Insert(
-        HashTable<int, CgsGui::EventInterpreterModule::sMapEntry, 7u>::Element* lpElement);
-    template<>
-    void HashTable<int, CgsGui::EventInterpreterModule::sMapEntry, 7u>::Remove(int lKey);
-}
-
 namespace CgsGui
 {
 

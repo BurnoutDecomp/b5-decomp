@@ -74,11 +74,27 @@ struct SBI
     u8 s[14];
 };
 
-struct Layer3Temp;
+// The frame's side information a decoder keeps on its stack while decoding (PDB rw::audio::core::Layer3SideInfo,
+// sizeof 0x0C, and Layer3Temp, which holds just that).
+struct Layer3SideInfo
+{
+    u32 mainDataBegin;         // +0x00
+    struct
+    {
+        u8 scfsi[4];
+    } ch[2];                   // +0x04
+};
+
+struct Layer3Temp
+{
+    Layer3SideInfo sideInfo;   // +0x00
+};
 
 class CMpegLayer3Base : public CMpegBase
 {
 public:
+    // Scale-factor bit lengths per scaleFacCompress (PDB: slen[][16] of char; ARTIST 0x82159700).
+    static const char slen[2][16];
     static const SBI sfBandIndex[6];
     static AntiAliasCoefficients sAntiAliasCoefficients;
 
@@ -116,6 +132,9 @@ public:
     s32 mFrameStart;                                 // 0x2D4
     u16 mTwoToNegativeQuarterPowerTableSize;         // 0x2D8
 };
+
+// ARTIST 0x82B8E120
+void FrequencyInversionX4(f32 (*samples)[18][4]);
 
 } // namespace core
 } // namespace audio

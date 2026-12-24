@@ -36,6 +36,8 @@
 //   LanguageManager::RemoveStringByHash     @ 0x5D1118  (Remove == GetInternal(&bin) then RemoveNode)
 //   LanguageManager::RemoveStringPointerByHash @ 0x5D0230 (same Remove shape)
 
+#define CGS_HASH_TABLE_FILE "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsHashTable.h"
+
 namespace CgsContainers
 {
     // CgsHashTable.h:46 - the key/value pair stored in each bin node. mKey lands at node+8 (after
@@ -112,38 +114,76 @@ namespace CgsContainers
             mbInitialised = true;
         }
 
-        // :227 - chain an element node onto its bin (bin = key % N). Faithful to the X360 append
-        // (AddTail); the rasteriser's ORDERED variant lives at its call site, not here.
+        // :227 - chain an element node onto its bin (bin = key % N), kept sorted by ascending key. ARTIST's three instances
+        // (0x82856448 N = 25, 0x82863DD0 N = 13, 0x828565E0 N = 7) are this one body.
         void Insert(Element* lpElement)
         {
-            CGS_ASSERT(mbInitialised, "HashTable used before Init()");
-            const Key luKey = lpElement->GetKey();
-            maBins[luKey % N].AddTail(lpElement->GetListNode());
+            CGS_ASSERT_AT(mbInitialised, "HashTable accessed when uninitialised", CGS_HASH_TABLE_FILE, 229);
+
+            const Key lKey = lpElement->GetKey();
+            Bin& lrBin = maBins[lKey % N];
+
+            Node* lpNode = lrBin.GetHead();
+            if (!lpNode)
+            {
+                lrBin.AddHead(lpElement->GetListNode());
+                return;
+            }
+
+            Node* lpTail = lrBin.GetTail();
+            if (lKey > lpTail->mData.mKey)
+            {
+                lrBin.AddTail(lpElement->GetListNode());
+                return;
+            }
+
+            while (lpNode)
+            {
+                const Key lNodeKey = lpNode->mData.mKey;
+                if (lNodeKey > lKey)
+                {
+                    break;
+                }
+                CGS_ASSERT_AT(lNodeKey != lKey, "2 elements with the same key inserted", CGS_HASH_TABLE_FILE, 258);
+                lpNode = lpNode->GetNext();
+            }
+            if (lpNode)
+            {
+                lrBin.AddBefore(lpNode, lpElement->GetListNode());
+            }
         }
 
-        // :269 / :287 - look the key up and return a pointer to its stored value, or null when the
-        // key is absent. Mirrors LanguageManager::FindStringByHash (0x5D01C8): GetInternal then read
-        // the value at node+offsetof(mData.mValue).
+        // :269 (0x82863EE8) / :287 (0x82856560) - the stored value of a key, or null when the key is absent.
         const Value* Get(Key lKey) const
         {
-            const Node* lpNode = const_cast<HashTable*>(this)->GetInternal(lKey, 0);
-            return lpNode ? &lpNode->mData.mValue : 0;
+            CGS_ASSERT_AT(mbInitialised, "HashTable accessed when uninitialised", CGS_HASH_TABLE_FILE, 271);
+            Node* lpNode = const_cast<HashTable*>(this)->GetInternal(lKey, 0);
+            if (lpNode == 0)
+                return 0;
+            return &lpNode->mData.mValue;
         }
         Value* Get(Key lKey)
         {
+            CGS_ASSERT_AT(mbInitialised, "HashTable accessed when uninitialised", CGS_HASH_TABLE_FILE, 289);
             Node* lpNode = GetInternal(lKey, 0);
-            return lpNode ? &lpNode->mData.mValue : 0;
+            if (lpNode == 0)
+                return 0;
+            return &lpNode->mData.mValue;
         }
 
-        // :332 - unlink the key's node from its bin. Mirrors LanguageManager::RemoveStringByHash
-        // (0x5D1118): GetInternal(key, &bin) then, if found, RemoveNode(bin, node). The
-        // caller owns freeing the node's backing storage.
+        // :332 (0x82863F68, 0x82856708) - unlink the key's node from its bin; a missing key asserts. The caller owns the
+        // node's storage.
         void Remove(Key lKey)
         {
-            Bin* lpBin = 0;
+            CGS_ASSERT_AT(mbInitialised, "HashTable accessed when uninitialised", CGS_HASH_TABLE_FILE, 334);
+            Bin* lpBin;
             Node* lpNode = GetInternal(lKey, &lpBin);
-            if (lpNode)
-                lpBin->RemoveNode(lpNode);
+            if (lpNode == 0)
+            {
+                CGS_FAIL_AT("Node not found", CGS_HASH_TABLE_FILE, 340);
+                return;
+            }
+            lpBin->RemoveNode(lpNode);
         }
 
         // The bin a key maps to (key % N). Exposed so a caller that drives an EXTERNAL node pool
@@ -181,15 +221,6 @@ namespace CgsContainers
         // :202 - set true by Init().
         bool mbInitialised;
     };
-
-    // The localization table's sorted Insert and native Get and Remove
-    // have out-of-line providers in CgsHashTableUtf8Ptr13.cpp.
-    template<>
-    void HashTable<u32, const u8*, 13>::Insert(HashTable<u32, const u8*, 13>::Element* lpElement);
-
-    template<>
-    const u8* const* HashTable<u32, const u8*, 13>::Get(u32 luKey) const;
-
-    template<>
-    void HashTable<u32, const u8*, 13>::Remove(u32 luKey);
 }
+
+#undef CGS_HASH_TABLE_FILE

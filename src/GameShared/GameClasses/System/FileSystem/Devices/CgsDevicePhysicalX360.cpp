@@ -24,6 +24,10 @@
 #define WIN32_LEAN_AND_MEAN
 #include <xtl.h>   // CreateFileA / ReadFile / SetFilePointerEx / FindFirstFileA / CloseHandle
 
+// ARTIST's own file name of this unit (the string its asserts load).
+#define CGS_ARTIST_PHYSICAL_DEVICE_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\filesystem\\Devices/CgsPhysicalX360Device.cpp"
+
 namespace CgsFileSystem
 {
     // Inlined by ARTIST829033C0.16 records and16 index bytes belong to the device.
@@ -43,92 +47,64 @@ namespace CgsFileSystem
         return 0;
     }
 
-    // Open @0x828F9728. The name must start with '/' or '\' (it carries a leading separator before
-    // the drive token). Strip it, normalize '/'->'\\', then split the first path component as the
-    // drive and rebuild "<drive>:\\<rest>". Decode the access + disposition out of liMode and
-    // CreateFileA. On success claim a pool slot and fill its FileHandleRecord. On failure run the
-    // error callback (5ms yield) and, if it does not absorb the error, block.
+    // Open @0x828F9728. The name starts with a separator, then the drive token: "/drive/rest" becomes "drive:\\rest" (a name with
+    // no second separator leaves the file name unset, as in ARTIST 0x828F9948). A failed open runs the error callback and
+    // stops for good when that does not absorb it.
     int DevicePhysicalX360::Open(const char* lpcPath, u32 luMode,
                                  Handle::DeviceHandle* lppOutHandle)
     {
-        const char lcFirst = lpcPath[0];
-        CGS_ASSERT(lcFirst == '/' || lcFirst == '\\', "Name is invalid format\n");
+        CGS_ASSERT_STREAM_AT(lpcPath[0] == '/' || lpcPath[0] == '\\', "Name is invalid format: " << lpcPath << "\n",
+                             CGS_ARTIST_PHYSICAL_DEVICE_FILE, 60);
 
-        const char* lpcName = lpcPath + 1;             // past the leading separator
-        size_t luLen = 0;
-        while (lpcName[luLen]) ++luLen;
-        CGS_ASSERT(luLen < 256, "String is too long. Buffer size = 256\n");
-
-        // Copy and normalize forward slashes to backslashes.
-        char lacNormalized[256];
+        char lacName[256];
+        CgsCore::StrCpy(lacName, sizeof(lacName), lpcPath + 1);
+        for (s32 liChar = 0; lacName[liChar]; ++liChar)
         {
-            size_t li = 0;
-            for (; lpcName[li]; ++li)
-                lacNormalized[li] = lpcName[li];
-            lacNormalized[li] = '\0';
+            if (lacName[liChar] == '/')
+                lacName[liChar] = '\\';
         }
-        for (char* lpc = lacNormalized; *lpc; ++lpc)
-            if (*lpc == '/') *lpc = '\\';
 
-        // Locate the first '\\' that splits the drive token from the remainder; rebuild
-        // "<drive>:\\<rest>" (the X360 SPrintf "%s:\\%s" form).
-        char lacFullPath[256];
+        char lacFileName[256];
+        for (s32 liChar = 0; lacName[liChar]; ++liChar)
         {
-            s32 liSplit = 0;
-            const char* lpcScan = lacNormalized;
-            while (*lpcScan && *lpcScan != '\\') { ++lpcScan; ++liSplit; }
-            if (*lpcScan == '\\')
+            if (lacName[liChar] == '\\')
             {
-                // lacNormalized[0..liSplit) is the drive; the rest (past the '\\') is the path.
-                lacNormalized[liSplit] = '\0';
-                CgsCore::SPrintf(lacFullPath, sizeof(lacFullPath), "%s:\\%s",
-                                 lacNormalized, &lacNormalized[liSplit + 1]);
-            }
-            else
-            {
-                // No separator after the drive token: use the normalized name as-is.
-                size_t li = 0;
-                for (; lacNormalized[li]; ++li) lacFullPath[li] = lacNormalized[li];
-                lacFullPath[li] = '\0';
+                lacName[liChar] = '\0';
+                CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "%s:\\%s", lacName, &lacName[liChar + 1]);
+                break;
             }
         }
 
-        // Decode access + disposition from the open flags (X360 immediates).
-        const DWORD ldwAccess = (luMode & KU_X360_OPEN_FLAG_WRITE) ? (GENERIC_READ | GENERIC_WRITE)
-                                                                   : GENERIC_READ;
+        DWORD ldwAccess = GENERIC_READ;
+        if (luMode & KU_X360_OPEN_FLAG_WRITE)
+            ldwAccess = GENERIC_READ | GENERIC_WRITE;
+
         DWORD ldwDisposition;
         switch (luMode & KU_X360_OPEN_DISPOSITION_MASK)
         {
-            case 0x0: ldwDisposition = OPEN_EXISTING;     break;  // 3
-            case 0x4: ldwDisposition = CREATE_NEW;        break;  // 1
-            case 0x8: ldwDisposition = TRUNCATE_EXISTING; break;  // 5
-            case 0xC: ldwDisposition = CREATE_ALWAYS;     break;  // 2
-            default:  ldwDisposition = OPEN_EXISTING;     break;
+            case 0x0: ldwDisposition = OPEN_EXISTING;     break;
+            case 0x4: ldwDisposition = CREATE_NEW;        break;
+            case 0x8: ldwDisposition = TRUNCATE_EXISTING; break;
+            case 0xC: ldwDisposition = CREATE_ALWAYS;     break;
         }
 
-        HANDLE lhFile = CreateFileA(lacFullPath, ldwAccess, FILE_SHARE_READ, NULL,
+        HANDLE lhFile = CreateFileA(lacFileName, ldwAccess, FILE_SHARE_READ, NULL,
                                     ldwDisposition, FILE_ATTRIBUTE_NORMAL, NULL);
         if (lhFile != INVALID_HANDLE_VALUE)
         {
-            const s8 lsSlot = mHandlePool.PopIndex();
-            CGS_ASSERT(lsSlot != -1, "Out of handles\n");
+            FileHandleRecord* lpRecord = mHandlePool.Pop();
+            CGS_ASSERT_STREAM_AT(lpRecord != 0, "Out of handles\n", CGS_ARTIST_PHYSICAL_DEVICE_FILE, 136);
 
-            FileHandleRecord& lRecord = *mHandlePool.GetObject(lsSlot);
-            lRecord.mu64Position = 0;
-            lRecord.mpHandle     = lhFile;
-            lRecord.miFlags      = static_cast<s32>(luMode);
-            {
-                size_t li = 0;
-                for (; lacFullPath[li]; ++li) lRecord.macPath[li] = lacFullPath[li];
-                lRecord.macPath[li] = '\0';
-            }
-            *lppOutHandle = &lRecord;
+            CgsCore::StrCpy(lpRecord->macPath, sizeof(lpRecord->macPath), lacFileName);
+            lpRecord->mpHandle     = lhFile;
+            lpRecord->mu64Position = 0;
+            lpRecord->miFlags      = luMode;
+            *lppOutHandle = lpRecord;
             return 0;
         }
 
-        // Open failed: run the error callback (it yields 5ms); block if it does not absorb it.
         if (!CallErrorCallback(2))
-            Sleep(static_cast<DWORD>(-1));
+            Sleep(INFINITE);
         return -2;
     }
 
@@ -225,98 +201,66 @@ namespace CgsFileSystem
                                           u32 luMaxEntries, u32* lpuOutCount,
                                           Handle::DeviceHandle* lppOutHandle)
     {
-        const char lcFirst = lpcPath[0];
-        CGS_ASSERT(lcFirst == '/' || lcFirst == '\\', "Name is invalid format\n");
-        CGS_ASSERT(lpEntryBuffer && lpuOutCount && luMaxEntries >= 1,
-                   "Must supply a buffer for at least 1 entry\n");
+        CGS_ASSERT_STREAM_AT(lpcPath[0] == '/' || lpcPath[0] == '\\', "Name is invalid format: " << lpcPath << "\n",
+                             CGS_ARTIST_PHYSICAL_DEVICE_FILE, 278);
+        CGS_ASSERT_STREAM_AT(lpEntryBuffer != 0 && lpuOutCount != 0 && static_cast<s32>(luMaxEntries) >= 1,
+                             "Must supply a buffer for at least 1 entry\n", CGS_ARTIST_PHYSICAL_DEVICE_FILE, 279);
 
-        const char* lpcName = lpcPath + 1;
-        size_t luLen = 0;
-        while (lpcName[luLen]) ++luLen;
-        CGS_ASSERT(luLen < 256, "String is too long. Buffer size = 256\n");
-
-        char lacNormalized[256];
+        char lacName[256];
+        CgsCore::StrCpy(lacName, sizeof(lacName), lpcPath + 1);
+        for (s32 liChar = 0; lacName[liChar]; ++liChar)
         {
-            size_t li = 0;
-            for (; lpcName[li]; ++li) lacNormalized[li] = lpcName[li];
-            lacNormalized[li] = '\0';
+            if (lacName[liChar] == '/')
+                lacName[liChar] = '\\';
         }
-        for (char* lpc = lacNormalized; *lpc; ++lpc)
-            if (*lpc == '/') *lpc = '\\';
 
-        char lacFullPath[256];
+        char lacFileName[256];
+        for (s32 liChar = 0; lacName[liChar]; ++liChar)
         {
-            s32 liSplit = 0;
-            const char* lpcScan = lacNormalized;
-            while (*lpcScan && *lpcScan != '\\') { ++lpcScan; ++liSplit; }
-            if (*lpcScan == '\\')
+            if (lacName[liChar] == '\\')
             {
-                lacNormalized[liSplit] = '\0';
-                CgsCore::SPrintf(lacFullPath, sizeof(lacFullPath), "%s:\\%s",
-                                 lacNormalized, &lacNormalized[liSplit + 1]);
-            }
-            else
-            {
-                size_t li = 0;
-                for (; lacNormalized[li]; ++li) lacFullPath[li] = lacNormalized[li];
-                lacFullPath[li] = '\0';
+                lacName[liChar] = '\0';
+                CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "%s:\\%s", lacName, &lacName[liChar + 1]);
+                break;
             }
         }
-
-        // Append the "\\*.*" wildcard (X360 CgsCore::AppendString; asserted not to overflow).
-        {
-            size_t li = 0;
-            while (lacFullPath[li]) ++li;
-            CGS_ASSERT(li + 4 < 0xFF, "(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1\n");
-            const char* lpcWild = "\\*.*";
-            for (size_t lj = 0; lpcWild[lj]; ++lj) lacFullPath[li + lj] = lpcWild[lj];
-            lacFullPath[li + 4] = '\0';
-        }
+        CgsCore::StrCat(lacFileName, sizeof(lacFileName), "\\*.*");
 
         DirectoryEntry* lpEntries = static_cast<DirectoryEntry*>(lpEntryBuffer);
         s32 liCount = 0;
-
         WIN32_FIND_DATAA lFindData;
-        HANDLE lhFind = FindFirstFileA(lacFullPath, &lFindData);
+        HANDLE lhFind = FindFirstFileA(lacFileName, &lFindData);
         if (lhFind != INVALID_HANDLE_VALUE)
         {
-            // First entry.
-            {
-                size_t li = 0;
-                for (; lFindData.cFileName[li]; ++li) lpEntries[0].macName[li] = lFindData.cFileName[li];
-                lpEntries[0].macName[li] = '\0';
-            }
+            CgsCore::StrCpy(lpEntries[0].macName, sizeof(lpEntries[0].macName), lFindData.cFileName);
+            lpEntries[0].miType = 0;
+            if (lFindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                lpEntries[0].miType = 1;
+            else
+                lpEntries[0].miType = 2;
             liCount = 1;
-            lpEntries[0].miType = ((lFindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) + 1;
 
-            // Remaining entries up to liMaxEntries.
             while (liCount < static_cast<s32>(luMaxEntries) && FindNextFileA(lhFind, &lFindData))
             {
-                DirectoryEntry& lEntry = lpEntries[liCount];
-                size_t li = 0;
-                for (; lFindData.cFileName[li]; ++li) lEntry.macName[li] = lFindData.cFileName[li];
-                lEntry.macName[li] = '\0';
-                lEntry.miType = ((lFindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) + 1;
+                CgsCore::StrCpy(lpEntries[liCount].macName, sizeof(lpEntries[liCount].macName), lFindData.cFileName);
+                lpEntries[liCount].miType = 0;
+                if (lFindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                    lpEntries[liCount].miType = 1;
+                else
+                    lpEntries[liCount].miType = 2;
                 ++liCount;
             }
         }
 
-        // Claim a pool slot to carry the find handle (so ReadDirectory/CloseDirectory can reuse it).
-        const s8 lsSlot = mHandlePool.PopIndex();
-        CGS_ASSERT(lsSlot != -1, "Out of handles\n");
+        FileHandleRecord* lpRecord = mHandlePool.Pop();
+        CGS_ASSERT_STREAM_AT(lpRecord != 0, "Out of handles\n", CGS_ARTIST_PHYSICAL_DEVICE_FILE, 355);
 
-        FileHandleRecord& lRecord = *mHandlePool.GetObject(lsSlot);
-        {
-            size_t li = 0;
-            for (; lacFullPath[li]; ++li) lRecord.macPath[li] = lacFullPath[li];
-            lRecord.macPath[li] = '\0';
-        }
-        lRecord.mpHandle     = lhFind;
-        lRecord.miFlags      = 0;
-        lRecord.mu64Position = 0;
-
-        *lppOutHandle = &lRecord;
-        *lpuOutCount  = static_cast<u32>(liCount);
+        CgsCore::StrCpy(lpRecord->macPath, sizeof(lpRecord->macPath), lacFileName);
+        lpRecord->mpHandle     = lhFind;
+        lpRecord->mu64Position = 0;
+        lpRecord->miFlags      = 0;
+        *lppOutHandle = lpRecord;
+        *lpuOutCount  = liCount;
         return 0;
     }
 
@@ -343,28 +287,29 @@ namespace CgsFileSystem
     int DevicePhysicalX360::ReadDirectory(Handle::DeviceHandle lpHandle, void* lpEntryBuffer,
                                           u32 luMaxEntries, u32* lpuOutCount)
     {
-        CGS_ASSERT(lpEntryBuffer && luMaxEntries && lpuOutCount, "Invalid params\n");
+        CGS_ASSERT_STREAM_AT(lpEntryBuffer != 0 && static_cast<s32>(luMaxEntries) != 0 && lpuOutCount != 0, "Invalid params\n",
+                             CGS_ARTIST_PHYSICAL_DEVICE_FILE, 394);
 
-        FileHandleRecord& lRecord = *static_cast<FileHandleRecord*>(lpHandle);
+        FileHandleRecord* lpRecord = static_cast<FileHandleRecord*>(lpHandle);
         DirectoryEntry* lpEntries = static_cast<DirectoryEntry*>(lpEntryBuffer);
-
         s32 liCount = 0;
-        HANDLE lhFind = lRecord.mpHandle;
-        if (lhFind != INVALID_HANDLE_VALUE && luMaxEntries > 0)
+        HANDLE lhFind = lpRecord->mpHandle;
+        if (lhFind != INVALID_HANDLE_VALUE)
         {
             WIN32_FIND_DATAA lFindData;
             while (liCount < static_cast<s32>(luMaxEntries) && FindNextFileA(lhFind, &lFindData))
             {
-                DirectoryEntry& lEntry = lpEntries[liCount];
-                size_t li = 0;
-                for (; lFindData.cFileName[li]; ++li) lEntry.macName[li] = lFindData.cFileName[li];
-                lEntry.macName[li] = '\0';
-                lEntry.miType = ((lFindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) + 1;
+                CgsCore::StrCpy(lpEntries[liCount].macName, sizeof(lpEntries[liCount].macName), lFindData.cFileName);
+                lpEntries[liCount].miType = 0;
+                if (lFindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                    lpEntries[liCount].miType = 1;
+                else
+                    lpEntries[liCount].miType = 2;
                 ++liCount;
             }
         }
 
-        *lpuOutCount = static_cast<u32>(liCount);
+        *lpuOutCount = liCount;
         return 0;
     }
 }

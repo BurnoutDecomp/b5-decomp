@@ -82,6 +82,17 @@ public:
     // accumulator a byte at a time; returns the bits right-justified.
     u32 GetBits(s32 iNumBits);
 
+    // Refill the accumulator until it holds more than 24 bits (PDB name; inlined in EALayer3Core::GetSideInfo
+    // 0x82B8AC30 and in the Huffman decoder).
+    void LoadBitRegister()
+    {
+        while (miBitsAvailable <= 24)
+        {
+            muBitBuffer |= static_cast<u32>(*mpBitPointer++) << (24 - miBitsAvailable);
+            miBitsAvailable += 8;
+        }
+    }
+
     // @0x82B8F3F0 -- read the next frame header (big-endian 32-bit from mpBitPointer, or
     // the pre-stored muHeaderWord when the cursor is null) and process it. Returns 0 on a
     // valid header, -1 on a malformed one.
@@ -102,6 +113,11 @@ public:
 
     // Releases the synthesis history. The XDK emits the deleting thunk at 0x82B94FB0.
     virtual ~CMpegBase();
+
+    // The MPEG sample rates (PDB: public static const unsigned short sSampleRateTable[]; ARTIST 0x8215A66C) and the
+    // number of LSF scale factors per block kind and slen group (PDB: sNumSfbBlock[][3][4]; ARTIST 0x82159720).
+    static const u16 sSampleRateTable[9];
+    static const u8 sNumSfbBlock[6][3][4];
 
     // ---- fixed header (X360 offsets in the file-header comment) ----
     u32   muSampleRate;             // +0x04

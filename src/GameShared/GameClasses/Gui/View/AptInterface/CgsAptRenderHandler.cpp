@@ -31,12 +31,6 @@
 // command API (CgsImRenderBufferTemplate.{h,cpp}); the GPU draw-flush that ultimately consumes
 // those commands is the platform leaf documented (and FLAG'd) in that buffer's Dispatch path.
 
-namespace CgsContainers
-{
-    template<> void HashTable<u32, renderengine::TextureState*, 25>::Insert(
-        HashTable<u32, renderengine::TextureState*, 25>::Element* lpElement);
-}
-
 namespace CgsGui
 {
     s32 AptRenderHandler::miCgsAptFlashRender;

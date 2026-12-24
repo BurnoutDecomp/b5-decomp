@@ -22,18 +22,8 @@ namespace CgsResource
 
     ResourceDescriptor RwTextureStateResourceType::GetSerialisedResourceDescriptor(const void* /*lpResource*/) const
     {
-        // Faithful to X360 0x828A9A60: a fixed rw::BaseResourceDescriptors<5> -- slot0 = the
-        // TextureState object (X360 hardcoded {0x24=36, 0x10=16}; PC uses sizeof), slots 1..4 =
-        // {0, 1}. Written through the ten u32s of the descriptor.
-        ResourceDescriptor lDescriptor;
-        u32* lpData = reinterpret_cast<u32*>(&lDescriptor);
-        lpData[0] = static_cast<u32>(sizeof(renderengine::TextureState));  // X360: 0x24
-        lpData[1] = 16u;
-        lpData[2] = 0u;  lpData[3] = 1u;
-        lpData[4] = 0u;  lpData[5] = 1u;
-        lpData[6] = 0u;  lpData[7] = 1u;
-        lpData[8] = 0u;  lpData[9] = 1u;
-        return lDescriptor;
+        // ARTIST 0x828A9A60: the 0x24-byte TextureState, 16-byte aligned; the other base resources stay empty.
+        return ResourceDescriptor(sizeof(renderengine::TextureState), 16);
     }
 
     bool RwTextureStateResourceType::DeSerialise(void* /*lpResource*/) const

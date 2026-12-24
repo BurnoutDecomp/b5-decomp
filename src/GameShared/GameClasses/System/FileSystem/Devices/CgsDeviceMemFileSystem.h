@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdlib.h>   // free
 #include "types.hpp"
 #include "SDKs/EATech/rwcore/filesys/device.h"
 
@@ -18,10 +19,17 @@ namespace CgsFileSystem
             void* mpData;
         };
         explicit DeviceMemFileSystem(const char* lpcName);
-        virtual ~DeviceMemFileSystem();
+        // Inline: ARTIST holds only its deleting form, with the body folded in (0x828E0FF8).
+        virtual ~DeviceMemFileSystem() {}
         static void* operator new(size_t luSize, rw::IResourceAllocator* lpAllocator)
         {
             return lpAllocator->AllocateMemoryResource(luSize, 4, 0);
+        }
+        // The deleting destructor calls free itself (ARTIST 0x828E1024), not the global operator delete its base class
+        // uses (0x8266108C).
+        static void operator delete(void* lpMemory)
+        {
+            free(lpMemory);
         }
         void Construct();
         bool RegisterMemFile(const char* lpcName, void* lpData, u64 luSize);
