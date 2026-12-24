@@ -779,6 +779,19 @@ namespace BrnGame
                               const CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutputBuffer);
         void BridgeWorldToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
                                    const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput);
+        // The other request bridges into the GameData input (DWARF BrnGameModule.h:676 / :727 / :748 / :802 and
+        // GameBridgeNetworkToX.cpp:285). ARTIST holds no standalone copy: it expands them in the loaders,
+        // 0x823EF510, 0x823E7548, 0x823E78DC, 0x823E766C and 0x823EF64C.
+        void BridgeGameStateToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                       const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput);
+        void BridgeDirectorToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                      const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputBuffer);
+        void BridgeEffectsToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                     const BrnEffects::EffectsIO::OutputBuffer* lpEffectsOutput);
+        void BridgeSoundToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                   const BrnSound::Module::Io::RootOutputBuffer* lpSoundOutputBuffer);
+        void BridgeNetworkToGameDataModule(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                           const BrnNetwork::BrnNetworkModuleIO::OutputBuffer* lpNetworkOutput);
 
         // ⭐ X360 0x823E3AB0 -- the WORLD->DIRECTOR seam, the ONLY caller of
         // DirectorIO::InputBuffer::SetRaceCarInfo in the whole image and therefore the only
@@ -1044,8 +1057,8 @@ namespace BrnGame
         // ---- sound-output bridge family (GameSource/Unity/../Game/GameBridgeSoundToX.cpp) ---------
         // X360 0x823C63C0 (DWARF BrnGameModule.h:799 / GameBridgeSoundToX.cpp:103) -- walk the sound
         // root pre-update output's audio-effects message queue and notify the training manager of
-        // each finished voiceover. The family's other bridges (BridgeSoundToResource :41 /
-        // BridgeSoundToGuiPreUpdate :134 / ...) are grown here when reconstructed.
+        // each finished voiceover. BridgeSoundToGuiPreUpdate :134 and the rest of the family are
+        // grown here when reconstructed.
         void BridgeSoundToTraining(BrnSound::Module::Io::RootPreUpdateOutputBuffer* lpSoundOutputBuffer);
         // @ 0x823CDC98 (GameBridgeSoundToX.cpp:81; phase C3). The sound -> world
         // pre-update bridge: ONE append -- the world input's audio-car-loaded
@@ -1123,6 +1136,11 @@ namespace BrnGame
             f32 mfGPUWorldOpaque;
             f32 mfGPUWorldTransparent;
         };
+
+        // DWARF BrnGameModule.h:105 and :470 keep the modules and the DoUpdate_* steps private, and the loading
+        // states use both without an accessor (ARTIST 0x823E72F0..0x823E7998, 0x823EF688, 0x823F22D8).
+        friend struct ::LoadingScriptedState;
+        friend struct ::MainGameFlowStateInitialLoadingScreen;
 
         // Genuine contained types, in the native constructor's declaration order.
         // Their independent layout recovery remains necessary for the hard Main gate.

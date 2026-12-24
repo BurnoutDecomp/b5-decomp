@@ -220,7 +220,7 @@ public:
     virtual bool Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
                           CgsModule::IOBufferStack* lpOutputBufferStack,
                           BrnWorldIO::UpdateOutputBuffer* lpUpdateOutputBuffer,
-                          BrnResource::GameDataIO::AllocatorList* lpAllocatorList );
+                          const BrnResource::GameDataIO::AllocatorList* lpAllocatorList );
 
     // DecFIGS :940 carries these IO arguments. ARTIST 827BCE58 does not
     // read them, but the overload is the distinct virtual slot 18.

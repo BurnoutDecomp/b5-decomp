@@ -747,7 +747,7 @@ namespace BrnGame
                                               const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput)
     {
         lpGDMInput->AppendRequestInterface(lpWorldOutput->GetResourceRequestResourceInterface());
-        lpGDMInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
-            lpWorldOutput->GetAttribSysVaultRequestInterface()->mRequestQueue);
+        lpGDMInput->GetAttribSysRequestInterface()->Append(
+            lpWorldOutput->GetAttribSysVaultRequestInterface());
     }
 }

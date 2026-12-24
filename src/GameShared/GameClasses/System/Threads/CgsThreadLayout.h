@@ -87,6 +87,18 @@ namespace CgsSystem
         }
     };
 
+    // DWARF CgsThreadLayout.h:100 / h:104: header-inline, ARTIST has no out-of-line copy. FinishLoading stores the
+    // percentage at 0x9A119C in place (0x823C6AEC).
+    inline void ThreadLayout::SetFrameRate(EFrameRate leFrameRate)
+    {
+        meFrameRate = leFrameRate;
+    }
+
+    inline void ThreadLayout::SetResourcePercentageOfFrame(s32 liPercentage)
+    {
+        miResourcePercentageOfFrame = liPercentage;
+    }
+
     // DWARF CgsThreadLayout.h:57 / h:60, with no CgsThreadLayout.cpp definition: header-inline.
     // InteruptThreadForAssert inlines GetDispatchThreadId (Thread::GetId on this+0x14 @0x828D79F0).
     inline EA::Thread::ThreadId ThreadLayout::GetUpdateThreadId() const

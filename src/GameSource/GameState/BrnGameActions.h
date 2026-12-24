@@ -1137,6 +1137,8 @@ enum EGameActionType
     E_ACTION_LOAD_IMAGES                                 = 295,
     //   296 band +14: the bridge copies {texture pointer, player name} into event 48.
     E_ACTION_DXT_DECODE_IMAGE                            = 296,
+    //   297 band +14 (DecFIGS 283): LoadingScriptedState::Update posts the empty record (ARTIST 0x823F2660).
+    E_ACTION_SOUND_BIND_PROPS                            = 297,
     // X360-only debug flow: PreWorldUpdate posts maCompletedChallenges as one FastBitArray<15>
     // word; TranslateGameActionsToGuiEvents forwards that bitset to GUI event 596.
     E_ACTION_DEVELOPER_CHALLENGES_COMPLETED                = 298,
@@ -1164,6 +1166,9 @@ struct GameAction : public CgsModule::Event
 {
     static const EGameActionType mseType = leActionType;
 };
+
+// DecFIGS BrnGameActions.h: `typedef GameAction<E_ACTION_SOUND_BIND_PROPS> SoundBindPropsAction`.
+typedef GameAction<E_ACTION_SOUND_BIND_PROPS> SoundBindPropsAction;
 
 // DecFIGS BrnGameActions.h:3189. ARTIST 823A58F0..823A5900 copies the
 // empty record's one object-representation byte without assigning it a value.

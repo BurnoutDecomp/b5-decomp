@@ -316,7 +316,7 @@ namespace Io
         // it independently: 0x6494-0x3084 = 0x3410 = 13312+16, and VariableEventQueue<N,16>
         // is exactly N+16 bytes. Same two-source arithmetic that pinned the request
         // interfaces above.
-        typedef CgsModule::VariableEventQueue<13312, 16> GameActionQueue;   // @ +0x03084 (0x3410 wide)
+        typedef BrnGameState::GameStateModuleIO::GameActionQueue GameActionQueue;   // @ +0x03084 (0x3410 wide)
 
         // ---- read-lock const getters (this wave) ------------------------------------
         // X360 0x82694940 / 0x823B83C8 -- the game event queue @ +0x6494.

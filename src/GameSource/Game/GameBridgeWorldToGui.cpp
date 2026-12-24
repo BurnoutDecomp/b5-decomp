@@ -761,11 +761,11 @@ void BrnGameModule::BridgeWorldRouteInformationToGui(const BrnWorldIO::UpdateOut
 
     const BrnAI::RouteMapModuleIO::RouteResponseQueue* lpRouteResponseOutput =
         lpWorldOutput->GetRouteResponseQueue();
-    CGS_ASSERT(lpRouteResponseOutput != 0,
-               "Invalid route response queue in BrnGameModule::BridgeWorldToGui");
+    CGS_ASSERT_STREAM_AT(lpRouteResponseOutput != 0,
+                         "Invalid route response queue in BrnGameModule::BridgeWorldToGui", CGS_ARTIST_FILE, 578);   // 0x823C0CC8
 
     BrnGui::GuiTracker* lpGuiTracker = mGuiModule.GetGuiTracker();
-    CGS_ASSERT(lpGuiTracker != 0, "Invalid gui tracker");
+    CGS_ASSERT_STREAM_AT(lpGuiTracker != 0, "Invalid gui tracker", CGS_ARTIST_FILE, 581);   // 0x823C0D30
 
     const s32 liLength = lpRouteResponseOutput->GetLength();
     for (s32 liIndex = 0; liIndex < liLength; ++liIndex)
@@ -788,14 +788,13 @@ void BrnGameModule::BridgeWorldRouteInformationToGui(const BrnWorldIO::UpdateOut
             continue;
         }
 
-        CGS_ASSERT(lGuiRouteInfoEvent.miNumPoints <= static_cast<s32>(BrnGui::GuiTracker::KU_ROUTE_POINTS_PER_RECORD),
-                   "More route segments than the gui can handle");
+        CGS_ASSERT_STREAM_AT(lGuiRouteInfoEvent.miNumPoints <= static_cast<s32>(BrnGui::GuiTracker::KU_ROUTE_POINTS_PER_RECORD),
+                             "More route segments than the gui can handle", CGS_ARTIST_FILE, 609);   // 0x823C0E04
 
         for (s32 liNodeIndex = 0; liNodeIndex < lGuiRouteInfoEvent.miNumPoints; ++liNodeIndex)
         {
             const BrnAI::RouteNode* lpRouteNode = lpRoute->GetNode(liNodeIndex);
-            const Vector3 lPositionWithZeroY(Vector4(lpRouteNode->GetX(), 0.0f, lpRouteNode->GetY(), 0.0f).mV);
-            lGuiRouteInfoEvent.mav3Points[liNodeIndex] = lPositionWithZeroY;
+            lGuiRouteInfoEvent.mav3Points[liNodeIndex] = lpRouteNode->GetPositionWithZeroY();
         }
 
         lpGuiTracker->RecEvent(reinterpret_cast<const CgsModule::Event*>(&lGuiRouteInfoEvent),

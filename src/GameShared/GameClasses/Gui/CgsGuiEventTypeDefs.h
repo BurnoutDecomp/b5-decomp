@@ -51,6 +51,12 @@ namespace CgsGui
         // seconds + fraction`), then hands it to AddGuiEvent<T>. This is that fill.
         void Set(f32 lfTimeDelta, f32 lfTimeNow) { mfTimeDelta = lfTimeDelta; mfTimeNow = lfTimeNow; }
 
+        // DWARF CgsGuiEventTypeDefs.h:209 / :221 / :225. GuiCache::Construct expands Construct at 0x8250605C:
+        // 0.0f (0x82001CC0), then -FLT_MAX (0x82035570).
+        void Construct() { mfTimeDelta = 0.0f; mfTimeNow = -FLT_MAX; }
+        void SetTimeStep(f32 lfTimeStep) { mfTimeDelta = lfTimeStep; }
+        void SetTime(f32 lfTimeNow) { mfTimeNow = lfTimeNow; }
+
     private:
         f32 mfTimeDelta;    // +0x00 - leading frame-delta companion to mfTimeNow
         f32 mfTimeNow;      // +0x04 - current time stamp (-FLT_MAX while unset)

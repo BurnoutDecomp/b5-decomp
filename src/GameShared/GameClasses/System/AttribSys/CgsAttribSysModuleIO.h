@@ -172,7 +172,10 @@ namespace AttribSysIO
         void Construct() { mRequestQueue.Construct(); mRequestQueue.Clear(); }
         void Clear() { mRequestQueue.Clear(); }
 
-        // DWARF CgsAttribSysSharedIO.h:231 / :251.
+        // DWARF CgsAttribSysSharedIO.h:211 / :231 / :251.
+        template <s32 N2>
+        void Append(const AttribSysRequestInterface<N2>* lpInputInterface)
+        { mRequestQueue.Append(*lpInputInterface->GetRequestQueue()); }
         AttribSysRequestQueue<N>* GetRequestQueue() { return &mRequestQueue; }
         const AttribSysRequestQueue<N>* GetRequestQueue() const { return &mRequestQueue; }
 

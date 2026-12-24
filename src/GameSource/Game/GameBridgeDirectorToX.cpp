@@ -22,6 +22,7 @@
 
 #include "GameSource/Game/BrnGameModule.hpp"
 
+#include "GameSource/Resource/BrnGameDataModuleIO.h"                                  // GameDataIO::InputBuffer (BridgeDirectorToResource)
 #include "GameSource/Graphics/BrnRendererModuleIO.h"                                 // RendererIO::InputBuffer::SetBrnCamera
 #include "GameShared/GameClasses/Gui/CgsGuiModule.h"                              // CgsGui::GuiModule::AddGuiEvent (the static by-reference publisher)
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                               // CgsGui::GuiEvent<500>
@@ -56,6 +57,16 @@ namespace BrnGame
                                                const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutput)
     {
         lpRendererInput->SetBrnCamera(*lpDirectorOutput->GetCameraOutput());
+    }
+
+    // DWARF GameBridgeDirectorToX.cpp:62. ARTIST holds no standalone copy: LoadDirectorModule @0x823E74C0 expands it
+    // (0x823E7548..0x823E7574) with the input write-locked and the director output read-locked.
+    void BrnGameModule::BridgeDirectorToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                                 const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputBuffer)
+    {
+        lpGDMInput->GetAttribSysRequestInterface()->Append(
+            lpDirectorOutputBuffer->GetVaultRequestInterface());
+        lpGDMInput->AppendRequestInterface(lpDirectorOutputBuffer->Get());
     }
 
     void BrnGameModule::BridgeDirectorToGui(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInputBuffer,

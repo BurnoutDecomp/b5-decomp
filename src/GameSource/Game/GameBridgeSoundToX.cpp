@@ -7,11 +7,13 @@
 //
 // Bodied here (1 ledger function):
 //   BrnGameModule::BridgeSoundToTraining @ 0x823C63C0   (GameBridgeSoundToX.cpp:103)
-// The family's other bridges (BridgeSoundToResource :41 / BridgeSoundToGuiPreUpdate
-// :134 / ...) are their own ledger functions, reconstructed later into this TU.
+//   BrnGameModule::BridgeSoundToResource, expanded in the loaders     (GameBridgeSoundToX.cpp:41)
+// The family's other bridges (BridgeSoundToGuiPreUpdate :134 / ...) are their own
+// ledger functions, reconstructed later into this TU.
 // ============================================================================
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeSoundToX.cpp"
 #include "GameSource/Game/BrnGameModule.hpp"
+#include "GameSource/Resource/BrnGameDataModuleIO.h"                    // GameDataIO::InputBuffer (BridgeSoundToResource)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"               // RootPreUpdateOutputBuffer / PreUpdateOutput
@@ -26,6 +28,17 @@ namespace BrnGame
         // The audio-effects message id the bridge reacts to (queue message ids' own
         // enum home is not reconstructed; the id 2 is pinned by the X360 `cmpwi 2`).
         const s32 KI_AUDIO_EFFECTS_MESSAGE_VOICEOVER_FINISHED = 2;
+    }
+
+    // DWARF GameBridgeSoundToX.cpp:41. ARTIST holds no standalone copy: it expands this in the sound loaders
+    // (0x823E766C..0x823E7698 and 0x823E77B8..0x823E77E4) with the input write-locked and the output read-locked.
+    void BrnGameModule::BridgeSoundToResource(
+        BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+        const BrnSound::Module::Io::RootOutputBuffer* lpSoundOutputBuffer)
+    {
+        lpGDMInput->GetAttribSysRequestInterface()->Append(
+            lpSoundOutputBuffer->GetAttribSysRequestInterface());
+        lpGDMInput->AppendRequestInterface(lpSoundOutputBuffer->GetResourceRequestInterface());
     }
 
     // @ 0x823C63C0 -- walk the pre-update audio-effects message queue; each

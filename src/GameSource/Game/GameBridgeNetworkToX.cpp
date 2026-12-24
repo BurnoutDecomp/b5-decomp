@@ -35,6 +35,7 @@
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                 // CgsGui::GuiEvent<N> (tag-only GUI events)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"        // CgsDev::StrStreamBase (mugshot debug spew)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"          // CgsDev::Log::gpDebugPrint, CgsDev::Message::gxMessageFilterFlags
+#include "GameSource/Resource/BrnGameDataModuleIO.h"                // GameDataIO::InputBuffer (BridgeNetworkToGameDataModule)
 #include "GameSource/Network/BrnNetworkModuleIO.h"                  // BrnNetwork::BrnNetworkModuleIO::OutputBuffer + interfaces
 #include "GameSource/Network/BrnNetworkOutEventTypeDefs.h"          // the network OUT-event records
 #include "GameSource/GameState/BrnGameStateModuleIO.h"              // BrnGameState::GameStateModuleIO::PreWorldInputBuffer + events
@@ -1285,6 +1286,14 @@ namespace BrnGame
         }
         lGuiNetworkLobbyPlayerList.miNumberOfPlayers = liNumPlayers;
         mGuiModule.AddGuiEvent(lGuiNetworkLobbyPlayerList, lpGuiInput);
+    }
+
+    // DWARF GameBridgeNetworkToX.cpp:285. ARTIST holds no standalone copy: LoadNetworkModule @0x823EF590 expands it
+    // (0x823EF64C..0x823EF65C) with the input write-locked and the network output read-locked.
+    void BrnGameModule::BridgeNetworkToGameDataModule(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                                      const BrnNetwork::BrnNetworkModuleIO::OutputBuffer* lpNetworkOutput)
+    {
+        lpGDMInput->AppendRequestInterface(lpNetworkOutput->GetGameDataRequestInterface());
     }
 }
 

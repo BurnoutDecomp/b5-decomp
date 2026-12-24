@@ -542,9 +542,18 @@ namespace BrnGame
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/System/Input/CgsInputModuleIO.h"  // CgsInput::InputIO::PostWorldInputBuffer / BaseInputEvent
+#include "GameSource/Resource/BrnGameDataModuleIO.h"               // GameDataIO::InputBuffer (BridgeGameStateToResource)
 
 namespace BrnGame
 {
+    // DWARF GameBridgeGameStateToX.cpp:4768. ARTIST holds no standalone copy: LoadGameState2 @0x823EF4D8 expands it with
+    // the input write-locked and the game-state output read-locked.
+    void BrnGameModule::BridgeGameStateToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                                  const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput)
+    {
+        lpGDMInput->AppendRequestInterface(lpGameStateOutput->GetResourceRequestInterface());
+    }
+
     // =========================================================================
     // BridgeGameStateToController
     // Merge the game-state output's input-bind / input-unbind REQUEST queues into the input

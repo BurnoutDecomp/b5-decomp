@@ -51,14 +51,6 @@ namespace BrnSound { namespace Module { namespace Io { struct RootPreUpdateOutpu
 // decide whether this sub-step runs that cascade's network legs.
 extern s32 gBrnScriptedLoadStage;
 
-namespace BrnGameMainFlowController
-{
-    // The same persistent pair BrnGameModule::Prepare creates on the resource
-    // stacks (ARTIST gm+996F10/14), also used by GamePrepare.
-    BrnResource::GameDataIO::InputBuffer*  GetScriptedLoadGameDataInput();
-    BrnResource::GameDataIO::OutputBuffer* GetScriptedLoadGameDataOutput();
-}
-
 // --- base -------------------------------------------------------------------------------
 struct MainGameFlowState
 {
@@ -173,9 +165,12 @@ protected:
     bool LoadNetworkModule(BrnResource::GameDataIO::InputBuffer* lpGameDataInputBuffer,
                            const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutputBuffer);
 
+    // DWARF: ARTIST holds no standalone copy, the initial loading screen's update expands it (0x823EF8B4..0x823EF8E8).
+    bool LoadReplayModule(BrnResource::GameDataIO::InputBuffer* lpGameDataInputBuffer,
+                          const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutputBuffer);
+
     // The controller stage: carve the input module's general allocator once (8 KB main memory,
-    // 16-aligned, from GameData heap 0x26) and prepare the input module with it. Body in
-    // BrnGameMainFlowStates_wBT_01.cpp.
+    // 16-aligned, from GameData heap 0x26) and prepare the input module with it.
     bool LoadControllerModule(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
                               const BrnResource::GameDataIO::OutputBuffer* lpGDMOutput,
                               rw::core::GeneralResourceAllocator** lppInputModuleAllocator);

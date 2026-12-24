@@ -30,6 +30,7 @@
 #include "GameSource/Graphics/BrnRendererModuleIO.h"                 // RendererIO::OutputBuffer
 #include "GameSource/Resource/BrnGameDataModuleIO.h"                 // BrnResource::GameDataIO::InputBuffer (BridgeRendererToResource)
 #include "GameSource/Effects/SharedIO/BrnEffectsModuleIO_DispatchInputBuffer.h"
+#include "GameSource/Effects/SharedIO/BrnEffectsModuleIO_OutputBuffer.h" // EffectsIO::OutputBuffer (BridgeEffectsToResource)
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h"
 
@@ -89,6 +90,16 @@ void BrnGameModule::BridgeRendererToEffects(
                                                lpRendererOutput->GetFXEventsEffectsFrame(luSlot));
     lpEffectsInput->SetEnvironmentMap(
         CgsGraphics::gTextureScopeTable.GetTexture(CgsGraphics::E_TEXTURE_PURPOSE_ENVIRONMENT_MAP));
+}
+
+// DWARF GameBridgeEffectsToX.cpp:77 (no separate member file on this tree). ARTIST holds no standalone copy:
+// LoadEffectsModule @0x823E7820 expands it (0x823E78DC..0x823E790C).
+void BrnGameModule::BridgeEffectsToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                            const BrnEffects::EffectsIO::OutputBuffer* lpEffectsOutput)
+{
+    lpGDMInput->GetAttribSysRequestInterface()->Append(
+        lpEffectsOutput->GetVaultRequestInterface());
+    lpGDMInput->AppendRequestInterface(lpEffectsOutput->GetResourceRequestInterface());
 }
 
 // @ 0x823CD6B0. The module setter copies the five typed pointers and preserves

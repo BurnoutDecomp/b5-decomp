@@ -69,7 +69,8 @@ public:
     // top-level MainDirector and the director replay serialiser, and registers three
     // CgsDev::PerfMonCpu monitors (Pre SQ Update / Main Update / Post Gui Update).
     // Reconstructed in the .cpp (BODIED).
-    void Construct(f32 lfTime);
+    // DWARF BrnDirectorModule.h:282: virtual; BrnGameModule::Construct dispatches through vtable +0x40 (ARTIST 0x823CA91C).
+    virtual void Construct(f32 lfTime);
 
     // X360 0x82239198 (recovered; not executed in goal trace). Staged RELEASE state
     // machine mirroring MainDirector::Release's shape: release the owned MainDirector,
@@ -96,7 +97,8 @@ public:
     // X360 0x822712D8. Staged PREPARE state machine: register the debug component, base
     // Prepare, DirectorResourceManager::Prepare, WorldMap::LoadData, MainDirector::Prepare.
     // Write-locks the output buffer for the whole call. BODIED.
-    bool Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
+    // DWARF BrnDirectorModule.h:285: virtual; LoadDirectorModule dispatches through vtable +0x44 (ARTIST 0x823E7520).
+    virtual bool Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
                  const BrnResource::GameDataIO::AllocatorList* lpAllocatorList);
 
     // X360 0x8225C768. Pre-scene-query update: latch the replay flag, Clear the per-frame

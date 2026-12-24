@@ -596,7 +596,7 @@ bool
 WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
                       CgsModule::IOBufferStack* lpOutputBufferStack,
                       BrnWorldIO::UpdateOutputBuffer* lpUpdateOutputBuffer,
-                      BrnResource::GameDataIO::AllocatorList* lpAllocatorList )
+                      const BrnResource::GameDataIO::AllocatorList* lpAllocatorList )
 {
     switch ( mePrepareStage )
     {
