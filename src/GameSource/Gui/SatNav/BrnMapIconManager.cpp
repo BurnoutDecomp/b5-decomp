@@ -1600,7 +1600,7 @@ void MapIconManager::UpdateSatNavIcons()
                 }
                 else
                 {
-                    lpSatNavIcon->SetRotation(rw::math::fpu::PI - lpSatNavIconInfo->GetRotation());
+                    lpSatNavIcon->SetRotation((-1.0f * lpSatNavIconInfo->GetRotation()) + rw::math::fpu::PI);
                 }
 
                 // On the large map in freeburn, the player icon fades next to an event icon.
@@ -1650,7 +1650,7 @@ void MapIconManager::UpdateSatNavIcons()
                         }
                         else
                         {
-                            lfRotation = rw::math::fpu::PI - lpSatNavIconInfo->GetRotation();
+                            lfRotation = (-1.0f * lpSatNavIconInfo->GetRotation()) + rw::math::fpu::PI;
                         }
                         leIconState = GetSatNavIconStateForRival(lpSatNavIconInfo);
                     }
@@ -1663,7 +1663,7 @@ void MapIconManager::UpdateSatNavIcons()
                         lacCarIdString[31] = '\0';
                         CgsCore::SPrintf(lacSatNavNameBuffer, 127, "CAR_%s", lacCarIdString);
                         lpSatNavIcon->SetIconText(lacSatNavNameBuffer, true);
-                        lfRotation = rw::math::fpu::PI - lpSatNavIconInfo->GetRotation();
+                        lfRotation = (-1.0f * lpSatNavIconInfo->GetRotation()) + rw::math::fpu::PI;
                     }
                     lpSatNavIcon->SetRotation(lfRotation);
                 }
@@ -1679,7 +1679,7 @@ void MapIconManager::UpdateSatNavIcons()
                 }
                 else
                 {
-                    lpSatNavIcon->SetRotation(rw::math::fpu::PI - lpSatNavIconInfo->GetRotation());
+                    lpSatNavIcon->SetRotation((-1.0f * lpSatNavIconInfo->GetRotation()) + rw::math::fpu::PI);
                 }
                 break;
 
@@ -2091,7 +2091,7 @@ void MapIconManager::UpdateCrashNavIcons()
                 }
                 else
                 {
-                    lpSatNavIcon->SetRotation(rw::math::fpu::PI - lpSatNavIconInfo->GetRotation());
+                    lpSatNavIcon->SetRotation((-1.0f * lpSatNavIconInfo->GetRotation()) + rw::math::fpu::PI);
                 }
 
                 // On the large map in freeburn, the player icon fades next to an event icon.
@@ -2138,7 +2138,7 @@ void MapIconManager::UpdateCrashNavIcons()
                         }
                         else
                         {
-                            lfRotation = rw::math::fpu::PI - lpSatNavIconInfo->GetRotation();
+                            lfRotation = (-1.0f * lpSatNavIconInfo->GetRotation()) + rw::math::fpu::PI;
                         }
                         leIconState = GetSatNavIconStateForRival(lpSatNavIconInfo);
                     }
@@ -2151,7 +2151,7 @@ void MapIconManager::UpdateCrashNavIcons()
                         lacCarIdString[31] = '\0';
                         CgsCore::SPrintf(lacSatNavNameBuffer, 127, "CAR_%s", lacCarIdString);
                         lpSatNavIcon->SetIconText(lacSatNavNameBuffer, true);
-                        lfRotation = rw::math::fpu::PI - lpSatNavIconInfo->GetRotation();
+                        lfRotation = (-1.0f * lpSatNavIconInfo->GetRotation()) + rw::math::fpu::PI;
                     }
                     lpSatNavIcon->SetRotation(lfRotation);
                 }
@@ -2167,7 +2167,7 @@ void MapIconManager::UpdateCrashNavIcons()
                 }
                 else
                 {
-                    lpSatNavIcon->SetRotation(rw::math::fpu::PI - lpSatNavIconInfo->GetRotation());
+                    lpSatNavIcon->SetRotation((-1.0f * lpSatNavIconInfo->GetRotation()) + rw::math::fpu::PI);
                 }
                 break;
 

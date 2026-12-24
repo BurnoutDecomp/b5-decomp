@@ -410,7 +410,7 @@ void AptActionInterpreter::_doEnumerate(AptValue* pScope, AptValue* pTarget)
              pItem = pHash->GetNextItem(pItem))
         {
             // console: skip the two reserved keys (dword_8324E580 / dword_8324E698).
-            if (pItem->mKey == StringPool::saConstant[0] || pItem->mKey == StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE])
+            if (pItem->mKey.EqualNoCase(StringPool::saConstant[0]) || pItem->mKey.EqualNoCase(StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE]))   // without case, 0x82AD8700
                 continue;
 
             AptString* const pStr = AptString::Create("");           // console AptString::Create(&unk_820046A7)
@@ -450,61 +450,43 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
                                                AptValue* pParentValue, AptValue* pNameValue,
                                                int nDepth, AptValue* pInitObject)
 {
-    // console: valueToObject(scope, target, parentValue, &resolved).
     AptValue* pResolved = 0;
-    valueToObject(reinterpret_cast<AptValue*>(pScope), pTarget,
-                                       pParentValue, &pResolved);
+    valueToObject(reinterpret_cast<AptValue*>(pScope), pTarget, pParentValue, &pResolved);
 
-    // console: name = Get_ToString(nameValue, &scratch).
-    EAStringC strName;                                          // console v22 = &unk_82F72FF8
+    EAStringC strName;
     const EAStringC* const pName = AptValue::Get_ToString(pNameValue, &strName);
 
-    AptValue* pInserted = gpUndefinedValue;
-    // console: resolved && *(resolved+0x1C) (its display-list parent).
-    AptCIH* const pResolvedNode = static_cast<AptCIH*>(pResolved);
-    if (pResolvedNode)
+    // Nothing to clone, or a source that is placed nowhere: undefined (0x82B0DCB4..0x82B0DCCC).
+    AptCIH* const pSource = static_cast<AptCIH*>(pResolved);
+    if (!pSource)
+        return gpUndefinedValue;
+    if (!pSource->GetDisplayListParent())
+        return gpUndefinedValue;
+
+    AptCharacter* const pCharacter = pSource->GetCharacterInst()->GetRenderItemWritable()->mpCharacter;
+    AptCIH* const pClone = pSource->GetDisplayListParent()->InsertChild(
+        pSource, pCharacter, nDepth, const_cast<EAStringC*>(pName), pInitObject);
+    pClone->GetCharacterInst()->CopyRenderDataFrom(pSource->GetCharacterInst());
+
+    // Copy each member of the init object onto the clone when it can hold them.
+    if (pInitObject && pClone->ContainsNativeHashVirtual())
     {
-        AptCIH* const pDisplayParent = pResolvedNode->mpDisplayListParent;   // console *(v21+0x1C)
-        if (pDisplayParent)
+        AptNativeHash* const pHash = pInitObject->GetNativeHashVirtual();
+        if (pHash)
         {
-            // console: character = GetRenderItemWritable(*(resolved+0x20))->mpCharacter.
-            AptCharacterInst* const pSourceInst = pResolvedNode->GetCharacterInst();  // console *(v21+0x20)
-            AptCharacter* const pCharacter = pSourceInst->GetRenderItemWritable()->mpCharacter;
-
-            // console: InsertChild(displayParent, source, character, depth, name, init).
-                        AptCIH* const pClone = pDisplayParent->InsertChild(
-                pResolvedNode,
-                pCharacter, nDepth, const_cast<EAStringC*>(pName), pInitObject);
-
-            // console: copy the source's render data onto the clone --
-            // GetRenderItemWritable(clone->charInst)->CopyRenderDataFrom(source render item).
-            AptCharacterInst* const pCloneInst = pClone->GetCharacterInst();    // console inserted[8]
-            pCloneInst->GetRenderItemWritable()->CopyRenderDataFrom(
-                pSourceInst->GetRenderItem());                                  // console (*(*v17+20))(v17, *(v16+4))
-
-            // console: copy each init-object member onto the clone (when it accepts them).
-            if (pInitObject && pClone->ContainsNativeHashVirtual())   // (*(*inserted+0xC))(inserted)
+            for (AptHashItem* pItem = pHash->GetFirstItem(); pItem != 0;
+                 pItem = pHash->GetNextItem(pItem))
             {
-                AptNativeHash* const pHash = pInitObject->GetNativeHashVirtual();  // (*(*a7+8))(a7)
-                if (pHash)
-                {
-                    for (AptHashItem* pItem = pHash->GetFirstItem(); pItem != 0;
-                         pItem = pHash->GetNextItem(pItem))
-                    {
-                        if (pItem->mKey == StringPool::saConstant[0] || pItem->mKey == StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE])
-                            continue;   // skip the two reserved keys
-                        gAptActionInterpreter.setVariable(static_cast<AptValue*>(pClone), 0,
-                                                          &pItem->mKey, pItem->mpValue, 1, 1, 0);
-                    }
-                }
+                if (pItem->mKey == StringPool::saConstant[0] || pItem->mKey == StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE])
+                    continue;   // skip the two reserved keys
+                gAptActionInterpreter.setVariable(static_cast<AptValue*>(pClone), 0,
+                                                  &pItem->mKey, pItem->mpValue, 1, 1, 0);
             }
-
-            GetTargetSim()->GetAnimationTarget()->TickNewInsts();   // console AptAnimationTarget::TickNewInsts(0x82B0DDF8 loads the target)
-            pInserted = static_cast<AptValue*>(pClone);
         }
     }
-    // strName auto-releases (console EAStringC::DecreaseInternalRefCount(v22)).
-    return pInserted;
+
+    GetTargetSim()->GetAnimationTarget()->TickNewInsts();   // 0x82B0DDF8 loads the target
+    return pClone;
 }
 // ---------------------------------------------------------------------------
 // callFunction @0x82AE3C08 (X360) / 0xF57A90 (PS3) -- invoke an AS callable value pFunction with

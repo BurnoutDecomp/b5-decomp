@@ -43,7 +43,7 @@
 struct AptStaticTextGlyph
 {
     int16_t miGlyphIndex;   // [+0x00] index into the font character's glyph table
-    int16_t miAdvance;      // [+0x02] pen advance, applied as advance * 0.05 (KF_GLYPH_ADVANCE_SCALE)
+    int16_t miAdvance;      // [+0x02] pen advance, applied as advance * 0.05 (0x820047C8)
 };
 
 // One baked paragraph / text run (56-byte serialised record, [c:0x38]).

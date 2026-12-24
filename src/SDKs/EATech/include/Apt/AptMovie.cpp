@@ -227,11 +227,11 @@ void AptMovie::DoTemporaryFrameControls(AptPseudoDisplayList* list, int frameNum
         case 3:
         {
             AptCharacterInfo_t* place = reinterpret_cast<AptCharacterInfo_t*>(command);
+            AptCharacter* character = 0;
             AptPlaceObjectBody_t* body = place->GetBody();
             AptPseudoCIH_t* previous;
             AptPseudoCIH_t* existing;
             list->FindInst(place->GetBody()->mi32Depth, &previous, &existing);
-            AptCharacter* character = 0;
             if (place->GetBody()->mi32CharacterId != -1)
                 character = AptGetMovieCharacterAnimation(owner->mpCharacterInst->mpRenderItem->mpCharacter->mpFixupLink)->mpCharacterTable[place->GetBody()->mi32CharacterId];
 

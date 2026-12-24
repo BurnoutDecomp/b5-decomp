@@ -42,7 +42,8 @@ struct StringAsVectorPolicy
             pNew = new T[nSize];
             if (nSize >= nLength)
                 nSize = nLength;
-            for (T* pDest = pNew; nSize != 0; --nSize)
+            T* pDest = pNew;
+            while (nSize--)   // tested at the top, 0x82AEFD48
                 *pDest++ = *pOld++;
         }
         // The copy moves pOld, and ARTIST frees the moved pointer (r28 at 0x82AFD740 / 0x82AFD758): only a call

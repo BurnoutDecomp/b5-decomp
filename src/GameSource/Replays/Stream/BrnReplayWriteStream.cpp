@@ -78,6 +78,19 @@ namespace BrnReplays
         return lpHeader;
     }
 
+    // Expanded in ReplayModule::UpdateRecording_PreSim: the header pointer is cleared (stw 0x1C at 0x82660728).
+    bool WriteStream::EndStream()
+    {
+        if (!mbEnded)
+        {
+            mHeaderMalloc.FreeAll();
+            mHeaderMalloc.Destruct();
+            mpStreamHeader = 0;
+            mbEnded = true;
+        }
+        return true;
+    }
+
     // @ 0x8264D190
     void WriteStream::InvalidateFrunksAhead(s32 liStartFrunk)
     {
@@ -208,16 +221,9 @@ namespace BrnReplays
         lpNewEntry->mxFlags = luFlags;
         lpNewEntry->miFileOffset = miFilePosition;
 
-        // ARTIST 0x8265EE80..0x8265EE9C copies the rodata literal "frk" (0x8209F068) byte by byte through its NUL.
-        // Reviewer bmFull17/AL: the const-pointer + strcpy form (96.9) needed a local AddFrunk's DWARF does not declare;
-        // this pre-existing loop is kept until a form with only the DWARF locals reaches the same code.
+        // ARTIST 0x8265EE80..0x8265EE9C: a strcpy of the constant "frk" (0x8209F068), byte by byte through its NUL.
         static const char KacFrunkMagic[4] = {'f','r','k','\0'};
-        for (s32 liByte = 0; ; ++liByte)
-        {
-            mCurrentFrunk.macMagicNumber[liByte] = KacFrunkMagic[liByte];
-            if (KacFrunkMagic[liByte] == '\0')
-                break;
-        }
+        std::strcpy(mCurrentFrunk.macMagicNumber, KacFrunkMagic);
         mCurrentFrunk.miFrameNumber = liFrameIndex;
         mCurrentFrunk.mfFrameTime = lfFrameTime;
         mCurrentFrunk.miNumSerialisers = liNumBlocks;

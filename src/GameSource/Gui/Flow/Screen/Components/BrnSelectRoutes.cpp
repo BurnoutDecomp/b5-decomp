@@ -897,7 +897,7 @@ namespace BrnGui
                 if ((maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS &&
                      GetCurrentlySelectedCheckpointIndex() == maiNumCheckpoints[miCurrentRound] + 1) ||
                     (maiNumCheckpoints[miCurrentRound] == KI_MAX_CHECKPOINTS &&
-                     GetCurrentlySelectedCheckpointIndex() == KI_MAX_CHECKPOINTS))
+                     GetCurrentlySelectedCheckpointIndex() == maiNumCheckpoints[miCurrentRound]))
                 {
                     mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
                 }
@@ -961,7 +961,7 @@ namespace BrnGui
                 leItemChanged = E_CHANGED_ITEM_EDIT_NEW_CHECKPOINT;
 
                 if (maiNumCheckpoints[miCurrentRound] == KI_MAX_CHECKPOINTS &&
-                    GetCurrentlySelectedCheckpointIndex() == KI_MAX_CHECKPOINTS - 1)
+                    GetCurrentlySelectedCheckpointIndex() == maiNumCheckpoints[miCurrentRound] - 1)
                 {
                     mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
                 }
@@ -1011,7 +1011,7 @@ namespace BrnGui
                 if ((maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS &&
                      GetCurrentlySelectedCheckpointIndex() == maiNumCheckpoints[miCurrentRound] + 2) ||
                     (maiNumCheckpoints[miCurrentRound] == KI_MAX_CHECKPOINTS &&
-                     GetCurrentlySelectedCheckpointIndex() == KI_MAX_CHECKPOINTS + 1))
+                     GetCurrentlySelectedCheckpointIndex() == maiNumCheckpoints[miCurrentRound] + 1))
                 {
                     mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
                 }

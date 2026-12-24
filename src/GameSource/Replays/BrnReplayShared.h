@@ -12,6 +12,9 @@
 
 namespace BrnReplays
 {
+    // DWARF BrnReplayShared.h:142: the seconds an action replay starts before its marker (ARTIST 0x8209D934).
+    const f32 KF_REPLAY_START_TIME = 15.0f;
+
     // DWARF: BrnReplayShared.h:97
     //
     // X360-vs-DWARF discrepancy (X360 asm wins): the LegacySrc reference declares

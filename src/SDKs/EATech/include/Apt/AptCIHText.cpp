@@ -123,8 +123,9 @@ void AptCIH::EnsureStringAllocated(AptCIH* pParent)
         }
         else
         {
-            params.nFontStyle = 0;
-            if (static_cast<unsigned int>(reinterpret_cast<const TextFormat*>(pTextInst->GetTextFormatConst())->mnStyleFlags) != 2u)
+            if (static_cast<unsigned int>(reinterpret_cast<const TextFormat*>(pTextInst->GetTextFormatConst())->mnStyleFlags) == 2u)
+                params.nFontStyle = 0;
+            else
                 params.nFontStyle = reinterpret_cast<const TextFormat*>(pTextInst->GetTextFormatConst())->mnStyleFlags;
             params.nIndent = reinterpret_cast<const TextFormat*>(pTextInst->GetTextFormatConst())->mnIndent;
             params.nLeftMargin = reinterpret_cast<const TextFormat*>(pTextInst->GetTextFormatConst())->mnLeftMargin;

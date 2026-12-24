@@ -556,8 +556,8 @@ static void ReferenceReplaceCb(const AptValue* pOwner, AptValue*& slot,
 // ---------------------------------------------------------------------
 void ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nCount)
 {
-    const u32 lnOldRefs = pOld->getRefCount();               // console (v+4 >> 14) & 0xFFF
     gpRefernceValue        = pOld;                           // dword_8324E554
+    const u32 lnOldRefs = pOld->getRefCount();               // console (v+4 >> 14) & 0xFFF
     gpRefernceValueReplace = pNew;                           // off_8324E558
     pnRefCount             = static_cast<int>(lnOldRefs);    // dword_8324E55C
 

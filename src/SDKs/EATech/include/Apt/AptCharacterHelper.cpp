@@ -163,13 +163,13 @@ AptCIH* _AptGetAnimationAtLevel(int nLevel)
     // 0x82B0079C..0x82B007BC: the target, its animation director (GetAnimationTarget(), tested through its
     // returned value: signed cmpwi) and the root display list's head state, each null -> no node.
     if (gpAptTarget == 0 || GetTargetSim()->GetAnimationTarget() == 0
-        || GetTargetSim()->GetAnimationTarget()->GetDisplayList()->AsState() == 0)
+        || GetTargetSim()->GetAnimationTarget()->GetDisplayList()->mpHead == 0)
     {
         return 0;
     }
 
     // 0x82B007C0..0x82B007E4: search the placed children (the list head's first item, then the sibling links).
-    AptCIH* lpNode = GetTargetSim()->GetAnimationTarget()->GetDisplayList()->AsState()->GetFirstItem();
+    AptCIH* lpNode = GetTargetSim()->GetAnimationTarget()->GetDisplayList()->mpHead->GetFirstItem();
     while (lpNode != 0)
     {
         if (lpNode->GetDepth() == nLevel)

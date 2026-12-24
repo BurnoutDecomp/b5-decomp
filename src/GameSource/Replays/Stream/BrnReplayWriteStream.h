@@ -49,6 +49,9 @@ namespace BrnReplays
         // run of voided non-keyframe frunks (trimming them from the live ring).
         void InvalidateFrunksAhead(s32 liStartFrunk);
 
+        // DWARF h:63. ARTIST keeps no copy: UpdateRecording_PreSim expands it (0x82660704..0x8266072C).
+        bool EndStream();
+
         // ARTIST 8264D2D0 (raw image); retain the requested history beginning
         // at an original live keyframe, using the authored 60-frunk rate.
         void ResetStartFrame(f32 lfHistorySeconds);

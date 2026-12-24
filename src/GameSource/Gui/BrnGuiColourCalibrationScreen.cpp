@@ -161,18 +161,16 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
         // ARTIST8246AC6C..CCD: address UVW=2, all filters=0.
         // Mip filter differs from the native constructor default of 2.
         renderengine::TextureState::Parameters lTextureStateParameters;
-        lTextureStateParameters.muAddressU      = 2;
-        lTextureStateParameters.muAddressV      = 2;
-        lTextureStateParameters.muAddressW      = 2;
-        lTextureStateParameters.muMagFilter     = 0;
-        lTextureStateParameters.muMinFilter     = 0;
-        lTextureStateParameters.muMipFilter     = 0;
         lTextureStateParameters.muMinMipLevel = 13;
-        lTextureStateParameters.muMaxAnisotropy       = 1;
-        lTextureStateParameters.mfMipLodBias    = 0.0f;
         lTextureStateParameters.mbPointBorderEnable      = 1;
         lTextureStateParameters.mbUnidentified44      = 1;
         lTextureStateParameters.mpTexture       = lpColourCalibrationTexture;
+        lTextureStateParameters.muMagFilter     = 0;
+        lTextureStateParameters.muMinFilter     = 0;
+        lTextureStateParameters.muMipFilter     = 0;
+        lTextureStateParameters.muAddressU      = 2;
+        lTextureStateParameters.muAddressV      = 2;
+        lTextureStateParameters.muAddressW      = 2;
 
         mTextureStateResource = lpAllocator->Allocate(
             renderengine::TextureState::GetResourceDescriptor(lTextureStateParameters), 0);
@@ -196,8 +194,8 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
     case E_COLOURCALIBRATIONSCREENSTATE_PREPARE_TO_HIDE:
     {
         GuiOptionsBrightnessContrastPostFxControl lControl;
-        lControl.mColourCalibrationTextureHandle = CgsResource::NULLResourceHandle;
         lControl.mbEnablePostFx                  = true;
+        lControl.mColourCalibrationTextureHandle = CgsResource::NULLResourceHandle;
         lpGuiOutput->AddGuiOutEvent(lControl);
 
         meState = E_COLOURCALIBRATIONSCREENSTATE_CONSTRUCTED;

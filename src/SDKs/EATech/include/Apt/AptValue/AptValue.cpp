@@ -370,7 +370,7 @@ void AptValue::Release()
         }
         // In the deferred vector, +4 mnCapacity is the live top and +0 mnTop is the limit. ARTIST reloads the
         // vector after setting the flag.
-        else if (gpValuesToRelease->mnCapacity < gpValuesToRelease->mnTop)
+        else if (!gpValuesToRelease->IsVectorFull())
         {
             SetReleaseAtEnd();
             gpValuesToRelease->PushValue(this);   // full again: takes the mark back (0x82AE3298)

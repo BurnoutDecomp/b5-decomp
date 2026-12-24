@@ -90,7 +90,7 @@ bool AptActionInterpreter::setVariable(AptValue* pCurrentContext, AptValue* pWit
         {
             pNativeHash->Set(sVar, pValue);
             pNativeHash->UpdateObjectMethods(pContext, &sVar, (pValue == 0 || !pValue->getIsDefined()) ? 1 : 0);
-            if (pContext == gpAptRootTargetMC && pValue != 0 && pValue->isScriptFunction())
+            if (pContext == gpAptRootTargetMC && pValue->isScriptFunction())   // no null test on the value (0x82B03264)
             {
                 pValue->GetNativeHashVirtual()->GetPrototype()->GetNativeHashVirtual()->Set__Proto__(0);
             }

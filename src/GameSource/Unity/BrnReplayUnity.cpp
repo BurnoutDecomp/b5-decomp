@@ -16,6 +16,9 @@
 // CheckStaticLayoutCleared inlines TrafficSerialiserFrame::Clear (0x826533D8, also kept out of line), and
 // DirectorBridgeSerialiser::Read / Write inline BaseSerialiser::Serialise (DWARF BrnReplayBaseSerialiser.cpp:97).
 
+// GetDebugAllocator's assert in ReplayModule::Construct names the header by the nested spelling (0x82656E64).
+#define CGS_ARTIST_BRNRESOURCEALLOCATOR_NESTED_INCLUDE
+
 #include "../Replays/BrnReplayModule.cpp"
 #include "../Replays/BrnReplayModule_Prepare.cpp"  // holds functions of BrnReplayModule.cpp (x360 tree split)
 #include "../Replays/BrnReplayDebugComponent.cpp"

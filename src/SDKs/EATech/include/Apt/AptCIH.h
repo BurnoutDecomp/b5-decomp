@@ -217,7 +217,9 @@ struct AptCIH : public AptValueGC
     // reads it from the parent: ARTIST 0x82AEB170..0x82AEB1A8 (type 5 or 9 test, then charInst+0x1c, else 0).
     AptDisplayListState* GetDisplayListState() const
     {
-        return IsSpriteInstBase() ? GetSpriteInstBase()->mDisplayList.AsState() : 0;
+        if (IsSpriteInstBase())
+            return GetSpriteInstBase()->mDisplayList.AsState();
+        return 0;
     }
     bool IsMorphInst() const;          // @0x82AD5A90  type 8
     bool IsAnimationInst() const;      // @0x82AD5AB0  type 9

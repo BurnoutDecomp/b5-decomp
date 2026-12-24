@@ -85,7 +85,7 @@ public:
     virtual AptValue* objectMemberLookup(AptValue* const pThis,
                                          const AptNativeString* const pName) const;  // @0x7FC7E8
 
-    bool GetIsInMainInst() const { return mClassFlags.mbIsInMainInst != 0; }
+    uint32_t GetIsInMainInst() const { return mClassFlags.mbIsInMainInst; }
     void SetIsInMainInst(bool bInMainInst)
     {
         mClassFlags.mbIsInMainInst = bInMainInst;

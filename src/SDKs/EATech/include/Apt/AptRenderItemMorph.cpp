@@ -14,7 +14,6 @@
 // ctor -- base render item + the morph render-type flag.
 AptRenderItemMorph::AptRenderItemMorph(AptCharacter* pCharacter, int nCreatedOnTick)
     : AptRenderItem(pCharacter, nCreatedOnTick)
-    , mfRatio(0.0f)
 {
     meCharacterType = 8;
 }

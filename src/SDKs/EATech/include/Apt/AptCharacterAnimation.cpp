@@ -146,7 +146,7 @@ void AptCharacterAnimation::Link(void* /*pData*/, void* /*pDataBlock*/)
 {
     for (int32_t i = 0; i < mnImportCount; ++i)
     {
-        mpCharacterTable[mpImportTable[i].mnId] = reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile)->pData->FindExport(mpImportTable[i].mpClassName);
+        mpCharacterTable[mpImportTable[i].mnId] = mpImportTable[i].mpFile->FindExport(mpImportTable[i].mpClassName);
         if (mpCharacterTable[mpImportTable[i].mnId])
         {
             *reinterpret_cast<AptFilePtr*>(&mpCharacterTable[mpImportTable[i].mnId]->mpAnimationFile) =
@@ -473,7 +473,7 @@ void AptCharacterAnimation::ResetInitIndicators()
         if (pCharacter && (pCharacter->mnType == 5 || pCharacter->mnType == 9))
         {
             AptMovie* const pMovie = reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(pCharacter));
-            if (pMovie && pMovie->mpFrames && pMovie->mpFrames[0].mpCommands)
+            if (pMovie != 0 && pMovie->mpFrames != 0 && pMovie->mpFrames[0].mpCommands != 0)
             {
                 for (int32_t j = 0; j < pMovie->mpFrames[0].mnCommandCount; ++j)
                 {

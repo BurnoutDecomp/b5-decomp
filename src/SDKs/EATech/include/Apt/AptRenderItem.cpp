@@ -224,52 +224,64 @@ AptRenderItem::~AptRenderItem()
 {
     if (!gbRenderItemShuttingDown)
     {
-        while (mpManagerNextRevision)
-        {
-            if (mpManagerNextRevision->mRefCount > 1)
-                break;
-            AptRenderItem* pNext = mpManagerNextRevision->mpManagerNextRevision;
-            mpManagerNextRevision->mpManagerNextRevision = 0;
-            delete mpManagerNextRevision;
-            mpManagerNextRevision = pNext;
-        }
         if (mpManagerNextRevision)
         {
-            AptRenderItem* pOld = mpManagerNextRevision;
-            mpManagerNextRevision = 0;
-            pOld->ReleaseReference();
+            while (mpManagerNextRevision)
+            {
+                if (mpManagerNextRevision->mRefCount > 1)
+                    break;
+                AptRenderItem* pNext = mpManagerNextRevision->mpManagerNextRevision;
+                mpManagerNextRevision->mpManagerNextRevision = 0;
+                delete mpManagerNextRevision;
+                mpManagerNextRevision = pNext;
+            }
+
+            if (mpManagerNextRevision)
+            {
+                AptRenderItem* pOld = mpManagerNextRevision;
+                mpManagerNextRevision = 0;
+                pOld->ReleaseReference();
+            }
         }
 
-        while (mpManagerNextSibling)
-        {
-            if (mpManagerNextSibling->mRefCount > 1)
-                break;
-            AptRenderItem* pNext = mpManagerNextSibling->mpManagerNextSibling;
-            mpManagerNextSibling->mpManagerNextSibling = 0;
-            delete mpManagerNextSibling;
-            mpManagerNextSibling = pNext;
-        }
         if (mpManagerNextSibling)
         {
-            AptRenderItem* pOld = mpManagerNextSibling;
-            mpManagerNextSibling = 0;
-            pOld->ReleaseReference();
+            while (mpManagerNextSibling)
+            {
+                if (mpManagerNextSibling->mRefCount > 1)
+                    break;
+                AptRenderItem* pNext = mpManagerNextSibling->mpManagerNextSibling;
+                mpManagerNextSibling->mpManagerNextSibling = 0;
+                delete mpManagerNextSibling;
+                mpManagerNextSibling = pNext;
+            }
+
+            if (mpManagerNextSibling)
+            {
+                AptRenderItem* pOld = mpManagerNextSibling;
+                mpManagerNextSibling = 0;
+                pOld->ReleaseReference();
+            }
         }
 
-        while (mpManagerFirstChild)
-        {
-            if (mpManagerFirstChild->mRefCount > 1)
-                break;
-            AptRenderItem* pNext = mpManagerFirstChild->mpManagerFirstChild;
-            mpManagerFirstChild->mpManagerFirstChild = 0;
-            delete mpManagerFirstChild;
-            mpManagerFirstChild = pNext;
-        }
         if (mpManagerFirstChild)
         {
-            AptRenderItem* pOld = mpManagerFirstChild;
-            mpManagerFirstChild = 0;
-            pOld->ReleaseReference();
+            while (mpManagerFirstChild)
+            {
+                if (mpManagerFirstChild->mRefCount > 1)
+                    break;
+                AptRenderItem* pNext = mpManagerFirstChild->mpManagerFirstChild;
+                mpManagerFirstChild->mpManagerFirstChild = 0;
+                delete mpManagerFirstChild;
+                mpManagerFirstChild = pNext;
+            }
+
+            if (mpManagerFirstChild)
+            {
+                AptRenderItem* pOld = mpManagerFirstChild;
+                mpManagerFirstChild = 0;
+                pOld->ReleaseReference();
+            }
         }
     }
 

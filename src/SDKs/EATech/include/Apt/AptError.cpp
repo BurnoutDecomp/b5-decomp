@@ -111,21 +111,22 @@ AptValue* AptError::objectMemberLookup(AptValue* const /*pThis*/,
         return pStr;
     }
 
-    if (strcmp(pName->c_str(), "toString") != 0)
-        return 0;
-
-    // Lazily build the shared toString native method, root it in the GC, and take
-    // the owning reference. (The console's `if(mem) ctor else 0` null-check is the
-    // compiler's standard new-returns-null guard around the ctor; restored to a
-    // plain new.)
-    if (!spToStringFunction)
+    if (strcmp(pName->c_str(), "toString") == 0)
     {
-        spToStringFunction = new AptNativeFunction(
-            reinterpret_cast<AptExtFunctionPtr>(&AptError::sMethod_toString));
-        spToStringFunction->setGCRoot(1);
-        spToStringFunction->AddRef();
+        // Lazily build the shared toString native method, root it in the GC, and take
+        // the owning reference. (The console's `if(mem) ctor else 0` null-check is the
+        // compiler's standard new-returns-null guard around the ctor; restored to a
+        // plain new.)
+        if (!spToStringFunction)
+        {
+            spToStringFunction = new AptNativeFunction(
+                reinterpret_cast<AptExtFunctionPtr>(&AptError::sMethod_toString));
+            spToStringFunction->setGCRoot(1);
+            spToStringFunction->AddRef();
+        }
+        return spToStringFunction;
     }
-    return spToStringFunction;
+    return 0;
 }
 
 // ---------------------------------------------------------------------------

@@ -67,9 +67,6 @@ AptValue* AptValue::findChild(const EAStringC* pName, AptValue* pTarget)
         // The jump table word_821453C0. Id 1 (_target) and the unlisted ids land on the null return.
         switch (pEntry->miData)
         {
-        case 1:   // _target
-            return 0;
-
         case 2:   // this (loc_82B01314)
         {
             AptValue* pThisValue = gAptActionInterpreter.thisStack.mppItems[gAptActionInterpreter.thisStack.mnTop - 1];
@@ -203,6 +200,9 @@ AptValue* AptValue::findChild(const EAStringC* pName, AptValue* pTarget)
         case 16:   // _parent
             if (pScope->isCIH())
                 return static_cast<AptCIH*>(pScope)->GetDisplayListParent();
+            return 0;
+
+        case 1:   // _target
             return 0;
 
         case 6:  case 7:  case 8:  case 9:  case 10: case 11: case 12: case 13:

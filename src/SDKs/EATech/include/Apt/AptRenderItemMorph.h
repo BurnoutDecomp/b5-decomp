@@ -38,8 +38,8 @@ struct AptRenderItemMorph : public AptRenderItem
     f32 mfRatio;   // [+0x34] morph blend ratio (0 = start shape, 1 = end shape)
 
     // Normal ctor (factory case 8 inlines: base render item + the morph
-    // render-type flag). The console leaves mfRatio for the per-tick morph update;
-    // zeroed here to avoid reading an uninitialised member.
+    // render-type flag). mfRatio is left for the per-tick morph update, as the console
+    // does (0x82AF4D8C..0x82AF4DA8).
     AptRenderItemMorph(AptCharacter* pCharacter, int nCreatedOnTick);
 
     // Clone copy-ctor (@0x82AECA30 inlines this): base clone copy + the morph

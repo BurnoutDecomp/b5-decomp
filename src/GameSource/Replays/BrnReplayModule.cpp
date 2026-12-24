@@ -611,8 +611,8 @@ namespace BrnReplays
             ClearSerialisers(BaseSerialiser::E_MODE_RECORDING, true);
             if (mbStopRecording || mUnidentified6259)
             {
-                mWriteStream.ResetStartFrame(15.0f);
-                mfStartTime = mfCurrentTime - 15.0f;
+                mWriteStream.ResetStartFrame(KF_REPLAY_START_TIME);
+                mfStartTime = mfCurrentTime - KF_REPLAY_START_TIME;
                 mUnidentified5C3E = true;
                 mfEndTime = mfStartTime + 20.0f; // ARTIST flt_820054CC
             }
@@ -637,13 +637,7 @@ namespace BrnReplays
 
         case E_STREAM_STAGE_HEADER:
             ClearSerialisers(BaseSerialiser::E_MODE_IDLE, true);
-            if (!mWriteStream.mbEnded)
-            {
-                mWriteStream.mHeaderMalloc.FreeAll();
-                mWriteStream.mHeaderMalloc.Destruct();
-                mWriteStream.miNumFrunksAllocated = 0;
-                mWriteStream.mbEnded = true;
-            }
+            mWriteStream.EndStream();   // expanded here (0x82660704..0x8266072C)
             if (mHeaderFile.GetStatus() == CgsFileSystem::E_FILESTATE_OPEN)
             {
                 CloseReplayFiles(lpOutputBuffer);

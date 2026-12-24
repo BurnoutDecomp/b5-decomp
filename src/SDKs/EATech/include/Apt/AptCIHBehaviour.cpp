@@ -972,8 +972,8 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
             float fScale = fValue / fCurrent;
             if (fScale < 0.0001f /* 0x82002540 */)
                 fScale = 0.0001f /* 0x82002540 */;
-            pPos->a = pPos->a * fScale;
-            pPos->b = pPos->b * fScale;
+            pPos->a *= fScale;
+            pPos->b *= fScale;
         }
         break;
     }
@@ -1011,8 +1011,8 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
             float fScale = fValue / fCurrent;
             if (fScale < 0.0001f /* 0x82002540 */)
                 fScale = 0.0001f /* 0x82002540 */;
-            pPos->c = pPos->c * fScale;
-            pPos->d = pPos->d * fScale;
+            pPos->c *= fScale;
+            pPos->d *= fScale;
         }
         break;
     }
@@ -1099,10 +1099,15 @@ void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASCha
         SetASChanged(bASChanged);
         AptCXForm* pColor = GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable();
         if (fValue < 0.0f)
+        {
             pColor->scale.SetValuef(AptColorHelper::Alpha, 0.0f);
+        }
         else
-            pColor->scale.SetValuef(AptColorHelper::Alpha,
-                                    static_cast<float>(static_cast<int>(fValue * 0.01f * 255.0f)));
+        {
+            // Two products (0x82AE797C, 0x82AE7984), the percentage first as in _xscale and _yscale.
+            fValue *= 0.01f;   // 0x82002138
+            pColor->scale.SetValuef(AptColorHelper::Alpha, static_cast<float>(static_cast<int>(fValue * 255.0f)));
+        }
         break;
     }
 
@@ -1633,7 +1638,7 @@ void AptCIH::ClearCIH(const bool bDestroyGC)
         GetTargetSim()->GetAnimationTarget()->RemoveTimerFunctions(this);
     }
 
-    AptCharacterInst* pData = mpCharacterInst;
+    AptCharacterInst* pData = GetCharacterInst();
 
     if (HasMask())       // If this has a mask, clear the mask-maskee dependency
     {

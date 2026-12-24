@@ -9,6 +9,7 @@
 #include "SDKs/EATech/Apt/AptMath.h"                          // the clip-transform stack
 #include "SDKs/EATech/include/Apt/AptCharacterAnimation.h"   // the def base (the font resolvers)
 #include "SDKs/EATech/include/Apt/AptCIH.h"                    // KU_AptEmbeddedMovieOff
+#include "SDKs/EATech/include/Apt/AptCharacterFont.h"        // mpGlyphs
 #include "SDKs/EATech/include/Apt/AptCharacterStaticText.h"  // the baked paragraph/glyph layout
 #include "SDKs/EATech/include/Apt/AptCharacter.h"            // AptCharacter::render (per-glyph shape draw)
 #include "SDKs/EATech/include/Apt/AptRenderingContext.h"     // matrix/colour stack + gAptIdentityMatrix
@@ -46,14 +47,8 @@ AptCharacter* AptResolveTextFontCharacter(AptCharacter* pFontOwner, int nFontInd
 
 AptCharacter* AptResolveFontGlyph(AptCharacter* pFontChar, int nGlyphIndex)
 {
-    AptCharacter** const ppGlyphs = *reinterpret_cast<AptCharacter***>(
-        reinterpret_cast<char*>(pFontChar) + 0x30);   // [c: 0x18] the glyph array
-    return ppGlyphs[nGlyphIndex];
+    return static_cast<AptCharacterFont*>(pFontChar)->mpGlyphs[nGlyphIndex];
 }
-
-// Pen-advance scale: the baked int16 advance walks the per-glyph x position as
-// advance * 0.05 (X360 flt_820047C8).
-static const float KF_GLYPH_ADVANCE_SCALE = 0.05f;
 
 // Factory ctor -- base render item + the static-text render-type flag.
 AptRenderItemStaticText::AptRenderItemStaticText(AptCharacter* pCharacter, int nCreatedOnTick)
@@ -131,7 +126,7 @@ void AptRenderItemStaticText::Render(AptRenderingContext* pCtx, AptMaskRenderOpe
             if (gAptOptFlags & 4)
                 AptMath::ClipStackPop();
 
-            fAdvance += static_cast<float>(pGlyph->miAdvance) * KF_GLYPH_ADVANCE_SCALE;
+            fAdvance += static_cast<float>(pGlyph->miAdvance) * 0.05f /* 0x820047C8 */;
         }
 
         pCtx->popColourTransform();

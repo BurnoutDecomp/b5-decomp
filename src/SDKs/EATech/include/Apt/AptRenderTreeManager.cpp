@@ -307,9 +307,15 @@ void AptRenderTreeManager::Update_ItemFirstChildChanged(AptCIH* pNode, int /*nTi
     if (pNode->GetCharacterInst())
     {
         AptRenderItem* lpWritable = pNode->GetCharacterInst()->GetRenderItemWritable();   // r9
-        lpWritable->Manager_SetFirstChild(pNode->GetFirstChild()
-            ? pNode->GetFirstChild()->GetCharacterInst()->GetRenderItem()
-            : 0);
+        if (pNode->GetFirstChild())
+        {
+            AptCIH* pFirstChild = pNode->GetFirstChild();
+            lpWritable->Manager_SetFirstChild(pFirstChild->GetCharacterInst()->GetRenderItem());
+        }
+        else
+        {
+            lpWritable->Manager_SetFirstChild(0);
+        }
     }
 
 }
