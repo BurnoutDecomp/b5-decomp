@@ -2387,28 +2387,30 @@ void DebugComponent::DrawTextWithOffsets(CgsDev::DebugRender& lrDisplay,
                                           CgsDev::StrStream* lpStream,
                                           f32 lfX, f32 lfY) const
 {
-    char lacLine[4096];
-    CgsDev::StrStream lLine(lacLine, sizeof(lacLine));
-    s32 liInputIndex = 0;
-    s32 liLineCount = 0;
-    s32 liCharacter = static_cast<s8>(lpStream->GetBuffer()[liInputIndex]);
-    lLine.AppendFormat("%c", liCharacter);
-    while (liCharacter != 0)
+    // DWARF BrnTrafficDebugComponent.cpp:3774..:3782.
+    char lacBuffer[4096];
+    CgsDev::StrStream lStream(lacBuffer, sizeof(lacBuffer));
+    s32 liCharIndex = 0;
+    f32 lfYOffset = lfY;
+    s32 liCharCount = 0;
+    for (;;)
     {
-        if (liCharacter == '\n' || (liLineCount > 128 && liCharacter == ' '))
+        char lcChar = lpStream->GetBuffer()[liCharIndex];
+        lStream << lcChar;
+        if (lcChar == '\0')
+            break;
+        if (lcChar == '\n' || (liCharCount > 128 && lcChar == ' '))
         {
-            lrDisplay.Draw2DText(lLine.GetBuffer(), lfX, lfY, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
-            lLine.Reset();
-            lfY += KF_DEBUG_TEXT_SIZE;
-            liLineCount = 0;
+            lrDisplay.Draw2DText(lStream.GetBuffer(), lfX, lfYOffset, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+            lStream.Reset();
+            lfYOffset += KF_DEBUG_TEXT_SIZE;
+            liCharCount = 0;
         }
-        ++liInputIndex;
-        ++liLineCount;
-        liCharacter = static_cast<s8>(lpStream->GetBuffer()[liInputIndex]);
-        lLine.AppendFormat("%c", liCharacter);
+        ++liCharIndex;
+        ++liCharCount;
     }
-    lrDisplay.Draw2DText(lLine.GetBuffer(), lfX, lfY, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
-    lLine.Reset();
+    lrDisplay.Draw2DText(lStream.GetBuffer(), lfX, lfYOffset, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
+    lStream.Reset();
 }
 
 // ARTIST 0x82755848. DecFIGS .h:3924 confirms types/order; f1/f2 are half-width/height,

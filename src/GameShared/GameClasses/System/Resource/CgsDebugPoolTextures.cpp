@@ -125,7 +125,7 @@ namespace CgsResource
                 if (mpPool->mpResourceEntries[luIndex].mpResourceType->GetCachedId() == KU_TYPEID_INSTANCE)
                 {
                     mpPool->mpResourceEntries[luIndex].mPtr.GetResource(&lInstanceListResource);
-                    lpList = static_cast<CgsGraphics::InstanceList*>(lInstanceListResource.m_baseResources[0]);
+                    lpList = static_cast<CgsGraphics::InstanceList*>(lInstanceListResource.GetMemoryResource());
                     for (luInstanceIndex = 0; luInstanceIndex < lpList->GetNumInstances(); ++luInstanceIndex)
                     {
                         if (lpList->GetInstanceModel(luInstanceIndex)->UsesTexture(lpTexture))

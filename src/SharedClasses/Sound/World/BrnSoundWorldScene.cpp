@@ -330,10 +330,10 @@ void SoundWorldScene::QuerySoundMap(QueryInfo& lQueryInfo,
     s32 liTotalSubRegions = 2 * static_cast<s32>(lfExtraSubRegions) + 1;
 
     f32 lfOffsetX;                                                                          // :538
-    f32 lfOffsetZ = -(lfExtraSubRegions * lfSubRegionSize);                                 // :539
+    f32 lfOffsetZ = -lfExtraSubRegions * lfSubRegionSize;                                  // :539
     for (s32 liIndexZ = 0; liIndexZ < liTotalSubRegions; ++liIndexZ)
     {
-        lfOffsetX = -(lfExtraSubRegions * lfSubRegionSize);
+        lfOffsetX = -lfExtraSubRegions * lfSubRegionSize;
         for (s32 liIndexX = 0; liIndexX < liTotalSubRegions; ++liIndexX)
         {
             rw::math::fpu::Vector3Template<float> lOffset;

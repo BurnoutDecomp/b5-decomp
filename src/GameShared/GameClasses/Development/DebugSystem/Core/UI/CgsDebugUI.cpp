@@ -239,10 +239,11 @@ namespace CgsDev
             const f32 lfMaxX = mMetrics.mfScreenWidth - mMetrics.mfScreenBorderRight;
             const f32 lfMaxY = mMetrics.mfScreenHeight - mMetrics.mfScreenBorderBottom;
 
+            // ARTIST 0x8282293C..0x8282297C: a four-entry jump table, so the top edge has its own label beside the default;
+            // both arms hold the same values and share the block 0x82822A04, after the right edge's.
             switch (leDockEdge)
             {
             case E_DOCKEDGE_TOP:
-            default:
                 lfStartX = mMetrics.mfScreenBorderLeft;
                 lfStartY = mMetrics.mfScreenBorderTop;
                 lfDx = 1.0f;
@@ -277,6 +278,15 @@ namespace CgsDev
                 lfAlignX = 1.0f;
                 lfAlignY = 0.0f;
                 lfStepSign = -1.0f;
+                break;
+            default:
+                lfStartX = mMetrics.mfScreenBorderLeft;
+                lfStartY = mMetrics.mfScreenBorderTop;
+                lfDx = 1.0f;
+                lfDy = 0.0f;
+                lfAlignX = 0.0f;
+                lfAlignY = 0.0f;
+                lfStepSign = 1.0f;
                 break;
             }
 

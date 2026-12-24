@@ -167,7 +167,9 @@ void InterpolateLine::Initialize(f32 lfStart, f32 lfFinish, f32 lfLength,
 {
     // Statement order as the PS3 line table runs it (CgsSoundUtils.cpp:469 length, :473 floor, :476 finish, :477 start,
     // :478 curve, :479 complete, :480 current, :481 elapsed).
-    mfLength = lfLength * 0.001f;
+    // Milliseconds to seconds as a division: ARTIST's folded 60.0 is 0x3D75C28F at 0x820047B8 (60 / 1000; 60 * 0.001f rounds to
+    // 0x3D75C290), and a length known only at run time is multiplied by the reciprocal (0x826E39A4).
+    mfLength = lfLength / 1000.0f;
     if (mfLength <= 0.0f)
         mfLength = 0.01f;
     mfFinish = lfFinish;

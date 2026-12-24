@@ -390,9 +390,11 @@ void ShiftControl::UpdateGearShiftState(f32 lfDeltaTime)
             f32 lfEngageFactor = CgsSound::Utils::GetValueFromSpline(lfTVal, mShiftingPatternData.UpEngageCurve());
             // The clamp bounds are 1000.0 (0x82009E10) and 10000.0 (0x82005D9C).
             lfStartRPM = rw::math::vpu::Clamp(mpShiftingActivator->GetTargetRPM() + lfEngageFactor * mShiftingPatternData.UpEngageRpm(), 1000.0f, 10000.0f);
-            f32 lfEngageDuration = mShiftingPatternData.UpEngageTime();
+            f32 lfEngageDuration;
             if (mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent())
-                lfEngageDuration *= KF_BOOSTING_SHIFT_SPEED_FACTOR;
+                lfEngageDuration = mShiftingPatternData.UpEngageTime() * KF_BOOSTING_SHIFT_SPEED_FACTOR;
+            else
+                lfEngageDuration = mShiftingPatternData.UpEngageTime();
             mInterpShiftRPM.Initialize(lfStartRPM, lfStartRPM, lfEngageDuration, CgsSound::Utils::Curve::E_POWER);
             mInterpShiftThrottle.Initialize(mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(),
                                             mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 0.0f,

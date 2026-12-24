@@ -131,11 +131,6 @@ f32 KF_GLOBAL_GAIN_ARRAY_REAR                   =     1.0f;  // 0x82F2CEB8
 f32 KF_GLOBAL_GAIN_ARRAY_SUB                    =     1.0f;  // 0x82F2CEBC
 f32 KF_GLOBAL_GAIN_ARRAY_CENTRE_SURROUND        =     1.3f;  // 0x82F2CEC0
 
-// SubmixesEffect's OWN cutoff clamp, applied on TOP of the one inside the inlined
-// EffectBase::GetRWACMixerOutputValue.
-static const f32 KF_COLLISION_FILTER_MAX_CUTOFF    = 24900.0f;     // .rdata 0x820B4150
-static const f32 KF_COLLISION_FILTER_BYPASS_CUTOFF = 96000.0f;     // .rdata 0x820AA8F0
-
 // The voice-spec name tables are BrnAutoGenDefaultEntites{Parameter,Send}Indexes.h's (ARTIST 0x83005F50, 0x83008158,
 // 0x8300817C, 0x83006000). The original indexes them with enumerators of those namespaces, which no build names.
 
@@ -249,8 +244,8 @@ void SubmixesEffect::ProcessUpdate()
 
     // 826D2F98..FA4 -- a SECOND cutoff clamp, on top of the one inside the getter:
     //   lfs f0, flt_820B4150 (24900.0f) ; fcmpu f31, f0 ; ble ; fmr f31, f26 (96000.0f)
-    if (lfCollisionFilterCutOff > KF_COLLISION_FILTER_MAX_CUTOFF)
-        lfCollisionFilterCutOff = KF_COLLISION_FILTER_BYPASS_CUTOFF;
+    if (lfCollisionFilterCutOff > 24900.0f)     // 0x820B4150
+        lfCollisionFilterCutOff = 96000.0f;     // 0x820AA8F0, the pooled literal GetRWACMixerOutputValue returns
 
     // 826D2FB4  lwz r28, dword_83008158 == gaCollisionSubmixVoiceSpecParameterNames[0]
     // 826D2FAC..826D301C -- the console INLINES Logic::Voice::SetParameter here; there is
@@ -305,19 +300,19 @@ void SubmixesEffect::ProcessUpdate()
 // -----------------------------------------------------------------------------
 void SubmixesEffect::UpdateStaticPluginParameters(CgsSound::Logic::Voice& arMasterVoice)
 {
-    if (mbIsSurround)                                        // 826BC6D4  lbz r11, 0x3C(r28)
-    {
-        arMasterVoice.SetParameter(0, KF_GLOBAL_LOW_SHELF_FREQ_SURROUND,
-                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[0]);   // 826BC70C/720
-        arMasterVoice.SetParameter(1, KF_GLOBAL_LOW_SHELF_GAIN_SURROUND,
-                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[1]);   // 826BC728/740
-    }
-    else
+    if (!mbIsSurround)                                       // 826BC6D4  lbz r11, 0x3C(r28)
     {
         arMasterVoice.SetParameter(0, KF_GLOBAL_LOW_SHELF_FREQ,
                                    BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[0]);   // 826BC6E4/6F8
         arMasterVoice.SetParameter(1, KF_GLOBAL_LOW_SHELF_GAIN,
                                    BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[1]);   // 826BC700/740
+    }
+    else
+    {
+        arMasterVoice.SetParameter(0, KF_GLOBAL_LOW_SHELF_FREQ_SURROUND,
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[0]);   // 826BC70C/720
+        arMasterVoice.SetParameter(1, KF_GLOBAL_LOW_SHELF_GAIN_SURROUND,
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[1]);   // 826BC728/740
     }
 
     arMasterVoice.SetParameter(9,  KF_GLOBAL_LIMITER_THRESHOLD,
@@ -327,15 +322,15 @@ void SubmixesEffect::UpdateStaticPluginParameters(CgsSound::Logic::Voice& arMast
     arMasterVoice.SetParameter(11, KF_GLOBAL_LIMITER_GROUPTYPE,
                                BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[11]);      // 826BC84C/8A4
 
-    if (mbIsSurround)                                        // 826BC8A8  lbz r11, 0x3C(r28)
-    {
-        arMasterVoice.SetParameter(3, KF_GLOBAL_GAIN_ARRAY_CENTRE_SURROUND,
-                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[3]);   // 826BC8D0/8DC
-    }
-    else
+    if (!mbIsSurround)                                       // 826BC8A8  lbz r11, 0x3C(r28)
     {
         arMasterVoice.SetParameter(3, KF_GLOBAL_GAIN_ARRAY_CENTRE,
                                    BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[3]);   // 826BC8C4/8DC
+    }
+    else
+    {
+        arMasterVoice.SetParameter(3, KF_GLOBAL_GAIN_ARRAY_CENTRE_SURROUND,
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[3]);   // 826BC8D0/8DC
     }
 
     // 826BC8F0 / 826BC954 -- the SAME .rdata slot twice (flt_82F2CEB4)
