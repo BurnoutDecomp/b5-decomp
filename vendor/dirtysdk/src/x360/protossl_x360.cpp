@@ -62,7 +62,7 @@ extern "C" s32 SocketSendto(SocketT*, const char*, s32, s32, const sockaddr*, s3
 extern "C" s32 SocketRecvfrom(SocketT*, char*, s32, s32, sockaddr*, s32*);
 // ARTIST 82B356A0: genuine entropy routine; provider remains separately unresolved
 // until its stack-sampling contract is reconstructed and verified on PPC.
-extern "C" void ProtoSSLGenerateRandom(u8*, s32, CryptArc4T*);
+extern "C" void _GenerateRandom(u8*, s32, CryptArc4T*);
 
 struct ProtoSSLRefT
 {
@@ -113,7 +113,7 @@ static s32 ResetState(ProtoSSLRefT* state, s32 secure)
     SecureStateT* const data = state->pSecure;
     if (data)
     {
-        ProtoSSLGenerateRandom(0, 0, &data->ReadArc4);
+        _GenerateRandom(0, 0, &data->ReadArc4);
         data->iSendProg = 0;
         data->iSendSize = 0;
         data->uSendSeqn = 0;
@@ -554,7 +554,7 @@ static s32 _ProtoSSLUpdateSendClientHello(ProtoSSLRefT* pState)
     SecureStateT* pSecure = pState->pSecure;
     *pData++ = 3;
     *pData++ = 0;
-    ProtoSSLGenerateRandom(pSecure->ClientRandom, sizeof(pSecure->ClientRandom), &pSecure->ReadArc4);
+    _GenerateRandom(pSecure->ClientRandom, sizeof(pSecure->ClientRandom), &pSecure->ReadArc4);
     std::memcpy(pData, pSecure->ClientRandom, sizeof(pSecure->ClientRandom));
     pData += 32;
     *pData++ = 0; // no session id
@@ -882,7 +882,7 @@ CGS_STATIC_ASSERT((offsetof(SecureStateT, Cert) + offsetof(X509CertificateT, Key
 extern "C" s32 ProtoSSLUpdateSendClientKey(ProtoSSLRefT* state)
 {
     SecureStateT* const secure = state->pSecure;
-    ProtoSSLGenerateRandom(secure->PreMasterKey, 48, &secure->ReadArc4);
+    _GenerateRandom(secure->PreMasterKey, 48, &secure->ReadArc4);
     secure->PreMasterKey[0] = 3;
     secure->PreMasterKey[1] = 0;
     CryptRSAT rsa;
