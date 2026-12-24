@@ -168,6 +168,13 @@ public:
     // CgsRegistry.h:73. Build the table in place over a supplied blob.
     explicit Registry(const RegistrySpec& lSpec);
 
+    // DWARF CgsRegistry.h: the header, the slot array, the data blob and the string table of a registry built from the spec.
+    static size_t GetAllocationSize(const RegistrySpec& lRegistrySpec)
+    {
+        return (sizeof(Registry) - sizeof(const Entity*)) + sizeof(const Entity*) * lRegistrySpec.mu32EntityCount
+             + lRegistrySpec.muDataSize + lRegistrySpec.muStringTableSize;
+    }
+
     // CgsRegistry.h:97. Insert an Entity pointer by open addressing. Returns true
     // on success, false if the table is full. Bodied store-for-store from the
     // X360 AddEntity @ 0x82692DA0.
@@ -213,7 +220,7 @@ public:
     // template body; the explicit instantiations live in CgsRegistry.cpp). Non-const
     // Name& per DWARF. Returns 0 when the name is not present.
     template <typename T>
-    const T* GetEntity(Name& arName) const;
+    const T* GetEntity(Name arName) const;
 
     // FLAG (additive accessor exposure, 2026-08-25 wave 4): named access for the
     // three serialised-size words RegistryResourceType::GetSerialisedResourceDescriptor
@@ -265,7 +272,7 @@ public:
 // also tolerates element types modelled as standalone (non-Entity-derived) structs.
 // =============================================================================
 template <typename T>
-const T* Registry::GetEntity(Name& arName) const
+const T* Registry::GetEntity(Name arName) const
 {
     // DWARF CgsRegistry.h:426..435: lppEntity (GetFirstEntity()), luNameHash, luMaskedHash, the streamed
     // assert at :432, luStart, luIndex; the probe compares Name::operator== twice (name, then type).

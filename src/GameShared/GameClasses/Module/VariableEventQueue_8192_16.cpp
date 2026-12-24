@@ -12,6 +12,7 @@
 #include "GameSource/Sound/Global/BrnFxEffect.h"                    // BrnSound::Logic::FxMessage_*
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"     // BrnSound::ESoundMessages/FxVolumes/GameModeLostResults/RaceCarIsNowActive
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
+#include "GameSource/Gui/Events/BrnGuiEventAudioEventIntros.h"   // GuiEventAudioEventIntros
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"   // GuiEventAudioTraxUpdate (moved out of the demangled header)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"          // real home of GuiAudioTriggerEvent / GuiEventRunFsm               // BrnGui GUI audio-event payloads (read-only reuse)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // CgsGui::GuiEventPlayMusicOnMenuStream (read-only reuse)
@@ -84,6 +85,11 @@ template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Me
 template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGui::GuiEventAudioSettings> >(const CgsSound::Io::Message<BrnGui::GuiEventAudioSettings>&, s32);
 template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPreview> >(const CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPreview>&, s32);
 template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGui::GuiEventAudioTraxUpdate> >(const CgsSound::Io::Message<BrnGui::GuiEventAudioTraxUpdate>&, s32);
+// Message<GuiEventAudioTraxPlayOrder> == 0x14(20) @0x826DF440 (li r6,0x14) and
+// Message<GuiEventAudioEventIntros> == 0x28(40) @0x826DF698 (li r6,0x28), posted by
+// BrnSound::Module::SoundLogicModule::ProcessGuiEvents 0x826ED6C8.
+template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPlayOrder> >(const CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPlayOrder>&, s32);
+template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGui::GuiEventAudioEventIntros> >(const CgsSound::Io::Message<BrnGui::GuiEventAudioEventIntros>&, s32);
 // Message<GuiEventAudioTraxLastPlayedIndexes> == 0x28(40): 16-byte MessageHeader + 24-byte
 // GuiEvent<459> payload (BrnGuiDemangledEventTypes.h:293, id 459 size 24). Matches the baked
 // record-size arg in the X360 thunk @0x826DF2B0 (li r6,0x28), posted by
@@ -125,13 +131,5 @@ template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Me
 template bool CgsModule::VariableEventQueue<8192, 16>::AddEvent<CgsSound::Io::Message<BrnGameState::GameStateModuleIO::ShowModeResultsAction> >(const CgsSound::Io::Message<BrnGameState::GameStateModuleIO::ShowModeResultsAction>&, s32);
 
 // BLOCKED (2, precise -- NOT fabricated): the two remaining Message<InnerT> instances whose
-// InnerT is a genuinely un-homed BrnGui payload type. Homing them requires either editing the
-// committed GUI header (out of scope for this TU) or forking a BrnGui type into a non-GUI home
-// (ODR risk), and the DecFIGS DWARF for both drifts from the X360-attested size:
-//   * BrnGui::GuiEventAudioEventIntros  (0x826DF698, X360 payload 24) -- fully defined in the
-//     DWARF (GuiEvent<459>) but absent from the committed BrnGuiDemangledEventTypes.h; homing it
-//     needs an out-of-scope GUI-header edit (this TU must not fork BrnGui -> ODR risk).
-//   * BrnGui::GuiEventAudioTraxPlayOrder (0x826DF440, X360 payload 4) -- the DWARF models it as
-//     GuiEvent<457> + ETraxPlayOrderMode == 16 bytes, contradicting the X360 4-byte payload
-//     (Message == 0x14). Reconciling needs the GUI header, which this TU must not edit.
-// Both are left todo for a GUI-side slice; they do not block the 22 homed instances above.
+// payload had no home are resolved: GuiEventAudioEventIntros and GuiEventAudioTraxPlayOrder have
+// their homes under GameSource/Gui/Events and are instantiated above.

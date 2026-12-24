@@ -30,6 +30,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsDataStructures.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "rw/audio/core/PlugIn.h"   // the complete System (Lock/Unlock members; phase B5)
 
 // The registration pass (AEMS-cascade wave): the vendor plug-in descriptor getters
@@ -115,8 +116,9 @@ namespace
 template <>
 void EntityFixer<GenericRwacFeatureImplementation>::DoUnresolve(Entity& arEntity) const
 {
-    CGS_ASSERT(arEntity.mTypeName == GenericRwacFeatureImplementation::SK_TYPE_NAME,
-               "GenericRwacFeatureImplementation::SK_TYPE_NAME == lEntity.GetTypeName()");
+    CGS_ASSERT_AT(GenericRwacFeatureImplementation::SK_TYPE_NAME == arEntity.mTypeName,
+               "GenericRwacFeatureImplementation::SK_TYPE_NAME == lEntity.GetTypeName()",
+               CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 418);
 
     GenericRwacFeatureImplementation& lrFeature =
         static_cast<GenericRwacFeatureImplementation&>(arEntity);
@@ -173,35 +175,12 @@ Handle<GenericRwacFactory> GenericRwacFactory::Create(Environment& arEnvironment
     // CgsGenericRwacFactory.h:906).
     if (aSpec.mpSystem == 0)
     {
-        aSpec.mpSystem = GetDefaultRwacSystem();
-        CGS_ASSERT(aSpec.mpSystem != 0, "lSpec.mpSystem");
+        aSpec.mpSystem = rw::audio::core::System::GetInstance();
+        CGS_ASSERT_AT(aSpec.mpSystem != 0, "lSpec.mpSystem", CGS_ARTIST_FILE_CGSGENERICRWACFACTORY_H, 906);
     }
 
-    // Carve size: console `4 * (entityCount + 0x100F) + dataBytes + stringBytes`
-    // (the 0x100F-word term == the 0x403C fixed head: class through registry
-    // header). Host: the same regions at host widths -- the Environment
-    // operator-new precedent.
-    const size_t luBytes = sizeof(GenericRwacFactory)
-                         + sizeof(Registry)
-                         + sizeof(void*) * aSpec.mRegistrySpec.mu32EntityCount
-                         + aSpec.mRegistrySpec.muDataSize
-                         + aSpec.mRegistrySpec.muStringTableSize;
-
-    // The five-pair request through the ENVIRONMENT's allocator (console
-    // Environment+0x30, vtable +0x10), tag "GenericRwacFactory".
-    void* lpMemory = arEnvironment.GetAllocator()->AllocateMemoryResource(luBytes,
-                                            4, "GenericRwacFactory");
-    if (lpMemory == 0)
-    {
-        return Handle<GenericRwacFactory>();
-    }
-
-    GenericRwacFactory* lpFactory =
-        ::new (lpMemory) GenericRwacFactory(arEnvironment, aSpec);
-
-    // The returned handle's owned ref (console: `stw ptr, 0(r29)` + the +0x04
-    // increment, ARTIST 0x826C7BC8): Handle(T*) takes it.
-    return Handle<GenericRwacFactory>(lpFactory);
+    void* lpvMem = arEnvironment.Allocate(static_cast<u32>(GetAllocationSize(aSpec)), 4, "GenericRwacFactory");   // DWARF h:909
+    return Handle<GenericRwacFactory>(::new (lpvMem) GenericRwacFactory(arEnvironment, aSpec));
 }
 
 // @ 0x826C17A0. Store order per the decode: base Factory (name = the intern
@@ -308,7 +287,8 @@ GenericRwacFactory::GetFeatureImplementation(Name aName)
 {
     const GenericRwacFeatureImplementation* lpImplementation =
         mpRegistry->GetEntity<GenericRwacFeatureImplementation>(aName);
-    CGS_ASSERT(lpImplementation != 0, "Rwac Factory: Can't find implementation for ");
+    CGS_ASSERT_STREAM_AT(lpImplementation != 0, "Rwac Factory: Can't find implementation for " << aName << "\n",
+                         CGS_ARTIST_FILE_CGSGENERICRWACFACTORY_H, 939);
     return *lpImplementation;
 }
 

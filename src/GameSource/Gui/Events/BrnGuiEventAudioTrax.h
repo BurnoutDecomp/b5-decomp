@@ -122,8 +122,10 @@ namespace BrnGui
     // GUI event 462 -- the trax play-order selector (the profile stores it as a 4-byte word
     // at +0x7340). DWARF BrnGuiEventTypeDefs.h:4064-4076 `: GuiEvent<457>` (PS3 id; X360 462)
     // with one ETraxPlayOrderMode meMode: GuiEvent<N> is empty, so the payload is 4 bytes.
-    struct GuiEventAudioTraxPlayOrder : public CgsGui::GuiEvent<462>
+    // Class key: ARTIST mangles it `V` (AddEvent<Message<GuiEventAudioTraxPlayOrder>> 0x826DF440).
+    class GuiEventAudioTraxPlayOrder : public CgsGui::GuiEvent<462>
     {
+    public:
         enum ETraxPlayOrderMode
         {
             E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL = 0,

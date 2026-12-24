@@ -51,26 +51,16 @@ const Name SplicerFactory::SK_NAME("~SplicerFactory::SK_NAME~");
 // SpliceManager arena); host: the same regions at host sizeofs. Allocated
 // through the ENVIRONMENT's allocator tagged "SplicerFactory"; the returned
 // handle carries one explicit Acquire (the interim plain-store Handle model).
+inline size_t SplicerFactory::GetAllocationSize(const SplicerFactorySpec& akrSpec)
+{
+    return sizeof(SplicerFactory) + Registry::GetAllocationSize(akrSpec.mRegistrySpec) + sizeof(SpliceManager);
+}
+
 Handle<SplicerFactory> SplicerFactory::Create(Environment& arEnvironment,
                                               const SplicerFactorySpec& akrSpec)
 {
-    const size_t luBytes = sizeof(SplicerFactory)
-                         + sizeof(Registry)
-                         + sizeof(void*) * akrSpec.mRegistrySpec.mu32EntityCount
-                         + akrSpec.mRegistrySpec.muDataSize
-                         + akrSpec.mRegistrySpec.muStringTableSize
-                         + sizeof(SpliceManager);
-
-    void* lpMemory = arEnvironment.GetAllocator()->AllocateMemoryResource(luBytes,
-                                            4, "SplicerFactory");
-    if (lpMemory == 0)
-    {
-        return Handle<SplicerFactory>();
-    }
-
-    SplicerFactory* lpFactory = ::new (lpMemory) SplicerFactory(arEnvironment, akrSpec);
-
-    return Handle<SplicerFactory>(lpFactory);   // Handle(T*) takes the returned reference
+    void* lpvMem = arEnvironment.Allocate(static_cast<u32>(GetAllocationSize(akrSpec)), 4, "SplicerFactory");   // DWARF :80
+    return Handle<SplicerFactory>(::new (lpvMem) SplicerFactory(arEnvironment, akrSpec));
 }
 
 // @ 0x826DB010. Store order per the decode: base Factory (name = the intern

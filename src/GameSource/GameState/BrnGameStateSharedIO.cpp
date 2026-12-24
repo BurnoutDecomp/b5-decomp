@@ -324,8 +324,8 @@ void FlybyData::AddMessage(const char* lpcMessage, const char* lpcParameter)
 // :1110/:1111) then returns &mRivalsToShow[liRivalIndex] (this + 4 + 196 * liRivalIndex).
 FlybyRivalData* FlybyData::GetFlybyRivalData(s32 liRivalIndex)
 {
-    CGS_ASSERT(liRivalIndex >= 0, "liRivalIndex >= 0");
-    CGS_ASSERT(liRivalIndex < FlybyRivalData::KI_MAX_CARS_IN_FLYBY, "liRivalIndex < FlybyRivalData::KI_MAX_CARS_IN_FLYBY");
+    CGS_ASSERT_AT(liRivalIndex >= 0, "liRivalIndex >= 0", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1110);
+    CGS_ASSERT_AT(liRivalIndex < FlybyRivalData::KI_MAX_CARS_IN_FLYBY, "liRivalIndex < FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1111);
     return &mRivalsToShow[liRivalIndex];
 }
 

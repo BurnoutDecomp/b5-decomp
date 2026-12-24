@@ -89,9 +89,11 @@ namespace BrnPhysics
                               CGS_ARTIST_BRNCONTACTSPYQUEUE_H_FILE, 144);
                 return &this->maEvents[liEventIndex];
             }
-            const BaseContact* GetBaseContact(int liIndex) const
+            const BaseContact* GetBaseContact(int liEventIndex) const
             {
-                return static_cast<const BaseContact*>(&this->GetEvent(liIndex));
+                CGS_ASSERT_AT(liEventIndex < GetLength(), "liEventIndex < GetLength()",
+                              CGS_ARTIST_BRNCONTACTSPYQUEUE_H_FILE, 157);
+                return &this->maEvents[liEventIndex];
             }
 
             // Forwards to the base live count (CgsBaseEventQueue::miLength @+8).

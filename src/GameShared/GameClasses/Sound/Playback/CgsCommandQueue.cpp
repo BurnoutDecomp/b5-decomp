@@ -30,97 +30,10 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
 #include "types.hpp" // std::uintptr_t
-#define CGS_ARTIST_CGSCOMMANDQUEUE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsCommandQueue.h"
 namespace CgsSound
 {
 namespace Playback
 {
-
-// CgsCommandQueue.h:117 (X360 0x826A78D0). Pop one command from the ring: the first
-// popped word is the payload count; that many payload words are then popped into
-// apWords, but no more than the caller's capacity (the incoming arCount). arCount is
-// overwritten with the popped payload count. Returns false if the ring underflows
-// mid-pop (the read cursor is then rolled back to where it started).
-template <unsigned int QUEUE_LENGTH, typename T>
-bool CommandQueue<QUEUE_LENGTH, T>::GetCommand(u32& arCount, T* apWords)
-{
-    CGS_ASSERT(apWords != 0, "lpuFirstCommmandOut");
-
-    const u32 luSavedRead = mu32Read; // rolled back on underflow
-    const u32 luCapacity  = arCount;  // caller's max payload words
-
-    bool lbOk;
-    if (mu32Read == mu32Write)
-    {
-        lbOk = false;
-    }
-    else
-    {
-        lbOk     = true;
-        arCount  = mauCommandQueue[mu32Read];
-        mu32Read = (mu32Read + 1) % QUEUE_LENGTH;
-    }
-
-    if (lbOk && luCapacity >= arCount)
-    {
-        T* lpOut = apWords;
-        for (u32 luIndex = 0u; luIndex < arCount; ++luIndex, ++lpOut)
-        {
-            if (mu32Read == mu32Write)
-            {
-                lbOk = false;
-            }
-            else
-            {
-                lbOk     = true;
-                *lpOut   = mauCommandQueue[mu32Read];
-                mu32Read = (mu32Read + 1) % QUEUE_LENGTH;
-            }
-
-            if (!lbOk)
-                break;
-        }
-    }
-
-    if (!lbOk)
-        mu32Read = luSavedRead;
-
-    return lbOk;
-}
-
-// CgsCommandQueue.h:89 (X360 0x826AAAB8). Post a multi-word command: the count word
-// auCount is written first, then auCount payload words from apWords. Advancing the
-// write cursor onto the read cursor means the ring is full: PostCommand fails and the
-// write cursor is rolled back to where it started, discarding the partial command.
-template <unsigned int QUEUE_LENGTH, typename T>
-bool CommandQueue<QUEUE_LENGTH, T>::PostCommand(unsigned int auCount, const T* apWords)
-{
-    CGS_ASSERT_AT(apWords != 0, "lpuFirstCommand", CGS_ARTIST_CGSCOMMANDQUEUE_H_FILE, 91);
-
-    const u32 luSavedWrite = mu32Write; // rolled back on overflow
-
-    // Push the count word.
-    mauCommandQueue[mu32Write] = auCount;
-    mu32Write = (mu32Write + 1) % QUEUE_LENGTH;
-    bool lbOk = (mu32Write != mu32Read); // false once the write cursor catches the read
-
-    // ARTIST 0x826AAB44..0x826AABAC: the back edge tests lbOk and jumps to the top, which tests the count
-    // (`cmplw r7, r29; bge`): the loop condition is `lbOk && luIndex < auCount`.
-    if (lbOk)
-    {
-        for (u32 luIndex = 0u; lbOk && luIndex < auCount; ++luIndex)
-        {
-            mauCommandQueue[mu32Write] = apWords[luIndex];
-            mu32Write = (mu32Write + 1) % QUEUE_LENGTH;
-            lbOk = (mu32Write != mu32Read);
-        }
-    }
-
-    if (!lbOk)
-        mu32Write = luSavedWrite;
-
-    return lbOk;
-}
 
 // Explicit instantiation of the queue actually used by the CSIS command family
 // (CsisCommandQueue @ CgsAemsFactory.h:265): the 255-deep uintptr_t ring. Emits the
@@ -136,11 +49,6 @@ template struct CommandQueue<255u, uintptr_t>;
 
 // CsisCommandQueue::operator<< <CsisReleaseCommand> is the member template's instance in
 // AEMS/CgsCsisCommandQueue.cpp (DWARF CgsAemsFactory.h:240).
-
-bool CsisCommandQueue::GetCommand(u32& arCount, uintptr_t* apWords)
-{
-    return mQueue.GetCommand(arCount, apWords);
-}
 
 } // namespace Playback
 } // namespace CgsSound

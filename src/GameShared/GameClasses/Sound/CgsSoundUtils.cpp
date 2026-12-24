@@ -590,9 +590,10 @@ SelectionHistory<tuSize, StoredType, TimeStampType, tuModulo>::SelectionHistory(
 template <u32 tuSize, typename StoredType, typename TimeStampType, u64 tuModulo>
 void SelectionHistory<tuSize, StoredType, TimeStampType, tuModulo>::Update(TimeStampType lSelection)
 {
-    CGS_ASSERT(lSelection < KU_SIZE, "lSelection < KU_SIZE");
+    CGS_ASSERT_AT(lSelection < KU_SIZE, "lSelection < KU_SIZE", "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.h", 756);
 
-    if (mCurrentTimeStamp == 0xFFFE)
+    // ARTIST 0x826C6848: the incremented stamp against the "never selected" sentinel (addi r11,r11,1 ; cmplwi 0xFFFF).
+    if (mCurrentTimeStamp + 1 == static_cast<TimeStampType>(-1))
     {
         Randomize(0xDEADF00Du);
     }

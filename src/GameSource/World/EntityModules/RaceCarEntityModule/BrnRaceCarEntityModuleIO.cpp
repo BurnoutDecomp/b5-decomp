@@ -336,7 +336,7 @@ OutputBuffer_PostScene::GetSceneFineLineTestQueue() const
 OutputBuffer_PostScene::SceneFineLineTestQueue*
 OutputBuffer_PostScene::GetSceneFineLineTestQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 386);
     return &mSceneFineLineTestQueue;
 }
 

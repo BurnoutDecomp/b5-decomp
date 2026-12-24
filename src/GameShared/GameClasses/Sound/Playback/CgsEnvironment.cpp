@@ -27,6 +27,7 @@
 #include <new>                                                     // placement new (the co-located carve)
 
 #include <cstring>
+#define CGS_ARTIST_CGSENVIRONMENT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.h"
 #define CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -348,20 +349,13 @@ Environment::Environment(const EnvironmentSpec& lrSpec)
 // =============================================================================
 // Environment::Create(const EnvironmentSpec&)  @ 0x826C7948  (bodied phase B3;
 // the IDA-truncated "CgsSound::Playback::Envi")
-//   env = new (spec) Environment(spec);   // the co-located carve above
-//   assert(env, "lpNewEnvironment", CgsEnvironment.h:528)
-//   handle = env (+ Acquire)
 // =============================================================================
 Handle<Environment> Environment::Create(const EnvironmentSpec& lrSpec)
 {
-    void* lpMemory = operator new(sizeof(Environment), lrSpec);
-    Environment* lpEnvironment = 0;
-    if (lpMemory)
-        lpEnvironment = ::new (lpMemory) Environment(lrSpec);   // global placement form (the class-scope carve operator would otherwise hide it)
+    Environment* lpNewEnvironment = new (lrSpec) Environment(lrSpec);   // DWARF h:525
+    CGS_ASSERT_AT(lpNewEnvironment != 0, "lpNewEnvironment", CGS_ARTIST_CGSENVIRONMENT_H_FILE, 528);
 
-    CGS_ASSERT(lpEnvironment != 0, "lpNewEnvironment");
-
-    return Handle<Environment>(lpEnvironment);   // ARTIST 0x826C79AC: store, then acquire
+    return Handle<Environment>(lpNewEnvironment);   // ARTIST 0x826C79AC: store, then acquire
 }
 
 // =============================================================================

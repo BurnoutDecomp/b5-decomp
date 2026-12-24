@@ -123,20 +123,21 @@ const CarData* ScoringSystem::GetCarDataFromPlayerScoringIndex(GameStateModuleIO
 
 // X360 0x8231DE38 (network-id form). Player scoring slot whose stored network player id matches
 // lID; fires the "not found in scoring system" assert and returns slot 0 if absent.
-GameStateModuleIO::EPlayerScoringIndex ScoringSystem::GetPlayerScoringIndex(BrnNetwork::NetworkPlayerID lID) const
+GameStateModuleIO::EPlayerScoringIndex ScoringSystem::GetPlayerScoringIndex(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const
 {
-    CGS_ASSERT(lID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
+    CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2906);
 
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leIndex++)
     {
-        if (maCarData[liSlot].GetNetworkPlayerID() == lID)
+        if (maCarData[leIndex].GetNetworkPlayerID() == lNetworkPlayerID)
         {
-            return static_cast<GameStateModuleIO::EPlayerScoringIndex>(liSlot);
+            return leIndex;
         }
     }
 
-    CGS_FAIL("NetworkPlayerID not found in scoring system");
-    return static_cast<GameStateModuleIO::EPlayerScoringIndex>(0);
+    CGS_FAIL_STREAM_AT("NetworkPlayerID " << lNetworkPlayerID << " not found in scoring system", CGS_ARTIST_FILE, 2916);
+    return GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
 }
 
 // X360 0x8231DFC8. A scoring slot is "in the system" when its stored race-car index is not the

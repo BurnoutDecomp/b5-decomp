@@ -36,10 +36,8 @@ s32 KI_DEBUG_RENDER_COLLISIONS = 0; // ARTIST 0x82FFB8E4
 
 CollisionControl::CollisionControl()
     : BrnSound::Logic::BrnEffectControl()
-    , mpCollision3DControl(0)
     , mpCollisionState(0)
     , mScrapeInfo()
-    , mbCollisionFinished(false)
 {
 }
 

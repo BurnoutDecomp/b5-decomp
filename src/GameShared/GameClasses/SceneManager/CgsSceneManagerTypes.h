@@ -24,6 +24,7 @@
 #include "GameSource/SceneManagerConstants.h"
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"  // VolumeInstanceId
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"          // EntityId
+#include "GameShared/GameClasses/Development/CgsStrStream.h"          // StrStreamBase (operator<<)
 
 namespace CgsSceneManager
 {
@@ -40,4 +41,17 @@ namespace CgsSceneManager
         u16              mu16MaterialTag;    // +0x30
         u16              mu16GroupTag;       // +0x32
     };
+
+    // DWARF CgsSceneManagerTypes.h:65. ARTIST 0x822B0EE8.
+    inline CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lLhs, const LineTestIntersection& lEntry)
+    {
+        lLhs << "[";
+        lLhs << "mPosition=" << lEntry.mPosition << ", mNormal=" << lEntry.mNormal
+             << " mVolumeInstanceId=" << static_cast<u64>(lEntry.mVolumeInstanceId);
+        lLhs << "mEntityId=" << static_cast<u32>(lEntry.mEntityId) << ", mfLineParam=" << lEntry.mfLineParam
+             << ", mu16MaterialTag=" << lEntry.mu16MaterialTag;
+        lLhs << "mu16GroupTag=" << lEntry.mu16GroupTag;
+        lLhs << "]";
+        return lLhs;
+    }
 }

@@ -58,24 +58,8 @@ const Name AemsFactory::SK_NAME("~AemsFactory::SK_NAME~");
 Handle<AemsFactory> AemsFactory::Create(Environment& arEnvironment,
                                         const AemsFactorySpec& akrSpec)
 {
-    const size_t luBytes = sizeof(AemsFactory)
-                         + sizeof(Registry)
-                         + sizeof(void*) * akrSpec.mu32EntityCount
-                         + akrSpec.mu32DataSize
-                         + akrSpec.mu32StringTableSize;
-
-    void* lpMemory = arEnvironment.GetAllocator()->AllocateMemoryResource(luBytes,
-                                            4, "AemsFactory");
-    if (lpMemory == 0)
-    {
-        return Handle<AemsFactory>();
-    }
-
-    AemsFactory* lpFactory = ::new (lpMemory) AemsFactory(arEnvironment, akrSpec);
-
-    // The returned handle's owned ref (console `stw ptr` + the +0x08 increment):
-    // Handle(T*) takes it.
-    return Handle<AemsFactory>(lpFactory);
+    void* lpvMem = arEnvironment.Allocate(static_cast<u32>(GetAllocationSize(akrSpec)), 4, "AemsFactory");   // DWARF :89
+    return Handle<AemsFactory>(::new (lpvMem) AemsFactory(arEnvironment, akrSpec));
 }
 
 // ---------------------------------------------------------------------------
@@ -86,23 +70,12 @@ Handle<AemsFactory> AemsFactory::Create(Environment& arEnvironment,
 // checks, and the global sample-player-factory install.
 // ---------------------------------------------------------------------------
 AemsFactory::AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrSpec)
-    : AemsRWSampleFactory(AemsFactory::SK_NAME, arEnvironment)
+    : AemsRWSampleFactory(AemsFactory::SK_NAME, arEnvironment),
+      mhRwacFactory(akrSpec.mhRwacFactory)       // +0x64: the retained RWAC factory handle (one more reference)
 {
-    // +0x64: the retained RWAC factory handle (raw pointer + explicit retain --
-    // the console's `old count + 1` on the pointee when non-null).
-    mpRwacFactory = static_cast<GenericRwacFactory*>(akrSpec.mpRwacFactory);
-    if (mpRwacFactory != 0)
-    {
-        mpRwacFactory->Acquire();
-    }
-
     // +0x60 -> the in-place Registry immediately after the fixed head (console +0x56C).
-    RegistrySpec lRegistrySpec;
-    lRegistrySpec.mu32EntityCount   = akrSpec.mu32EntityCount;
-    lRegistrySpec.muDataSize        = akrSpec.mu32DataSize;
-    lRegistrySpec.muStringTableSize = akrSpec.mu32StringTableSize;
-    mpRegistry = ::new (reinterpret_cast<u8*>(this) + sizeof(AemsFactory))
-        Registry(lRegistrySpec);
+    mpRegistry = reinterpret_cast<Registry*>(reinterpret_cast<u8*>(this) + sizeof(AemsFactory));
+    ::new (mpRegistry) Registry(akrSpec.mRegistrySpec);
 
     // The CSIS integration tail:
     //  1. Csis::System::IsInited @0x82B10040, asserted (console fires when the

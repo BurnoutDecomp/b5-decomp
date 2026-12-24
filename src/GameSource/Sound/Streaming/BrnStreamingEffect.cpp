@@ -84,14 +84,13 @@ StreamingEffect::StreamingEffect()
 //   blr
 //
 // Returns a reference to the owned StreamingState's embedded Request (at state
-// +0x54), after asserting the state exists and is attached. Both asserts are the
-// CGS_ASSERT-vacuous tripwires (non-gating). Members reached BY NAME.
+// +0x54), after asserting the state exists and is attached. The second
+// assert is StreamingState::GetRequest's own (BrnStreamingState.h:168).
 // ---------------------------------------------------------------------------
 const StreamRequest& StreamingEffect::GetRequest() const
 {
-    CGS_ASSERT( mpState != 0, "lpState" );
     const StreamingState* lpState = static_cast<const StreamingState*>(mpState);
-    CGS_ASSERT( lpState->IsAttached(), "IsAttached()" );
+    CGS_ASSERT_AT(lpState != 0, "lpState", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 267);
     return lpState->GetRequest();
 }
 

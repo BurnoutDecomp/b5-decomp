@@ -42,7 +42,7 @@ namespace LiveUpdateIO
     // X360 0x826642D8: read-lock (bit 4); return this + 4 (the request queue), const.
     const OutputBuffer::OutputQueue* OutputBuffer::GetOutputQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 111);
         return &mOutputQueue;
     }
 

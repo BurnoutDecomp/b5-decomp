@@ -15,8 +15,10 @@ namespace BrnGui
     // record +16, the direction at +24, the mode at +28, the played count at +32, the flag byte at +36 and the rank
     // byte at +37, the same in the other four workers), so the members follow the X360 offsets. DWARF lists no
     // constructor for the type.
-    struct GuiEventAudioEventIntros : public CgsGui::GuiEvent<464>
+    // Class key: ARTIST mangles it `V` (AddEvent<Message<GuiEventAudioEventIntros>> 0x826DF698).
+    class GuiEventAudioEventIntros : public CgsGui::GuiEvent<464>
     {
+    public:
         CGS_ALIGN(8) CgsID mDestinationLandmarkID;   // payload +0  (record +16, h:4153)
         ECompassPoints   meCompassDirection;         // payload +8  (record +24, h:4152)
         BrnGameState::GameStateModuleIO::EGameModeType meGameMode;   // payload +12 (record +28, h:4154)

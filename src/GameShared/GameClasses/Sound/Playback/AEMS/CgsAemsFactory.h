@@ -28,10 +28,8 @@ const u32 KU_MAX_PATCH_MONITORS = 16;
 
 struct AemsFactorySpec
 {
-    Factory* mpRwacFactory;
-    u32 mu32EntityCount;
-    u32 mu32DataSize;
-    u32 mu32StringTableSize;
+    Handle<GenericRwacFactory> mhRwacFactory;   // CgsAemsFactory.h:278
+    RegistrySpec               mRegistrySpec;   // CgsAemsFactory.h:279
 };
 
 // ARTIST @0x826DAAD0 / 0x826DAC28. AEMS owns the CSIS command ring and
@@ -44,6 +42,11 @@ public:
     // `lwz r5, -0x799c(r30)` of TrafficStateManager::ResourcesAreReady 0x826CB314).
     static const Name SK_NAME;
 
+    // DWARF CgsAemsFactory.h:412 (the body's line, PS3 :415): the object, then its registry's header, slots, data and strings.
+    static size_t GetAllocationSize(const AemsFactorySpec& akrSpec)
+    {
+        return sizeof(AemsFactory) + Registry::GetAllocationSize(akrSpec.mRegistrySpec);
+    }
     static Handle<AemsFactory> Create(Environment& arEnvironment,
                                       const AemsFactorySpec& akrSpec);
     AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrSpec);
@@ -60,7 +63,7 @@ public:
     // Inlined into Module::AddRegistry (0x826C7C84 loads mpRegistry and merges, with no null assert).
     void AddRegistry(Registry& lRegistry) { *mpRegistry += lRegistry; }
     CsisCommandQueue& GetCommandQueue() { return mCommandQueue; }
-    GenericRwacFactory& GetRwacFactory() const { return *mpRwacFactory; }
+    GenericRwacFactory& GetRwacFactory() const { return *mhRwacFactory.GetObject(); }
 
 protected:
     virtual bool DoCreateVoice(const VoiceSpec& akrSpec,
@@ -77,7 +80,7 @@ protected:
 private:
     u32 muPatchMonitorCount;
     Registry* mpRegistry;
-    GenericRwacFactory* mpRwacFactory;
+    Handle<GenericRwacFactory> mhRwacFactory;   // CgsAemsFactory.h:367
     CsisCommandQueue mCommandQueue;
     PatchMonitor maPatchMonitors[KU_MAX_PATCH_MONITORS];
 };

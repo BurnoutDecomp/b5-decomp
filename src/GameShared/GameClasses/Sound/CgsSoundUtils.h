@@ -177,16 +177,17 @@ struct Average
     void Record(T aSample)
     {
         maPoints[muNextPoint] = aSample;
-        mfAverage = static_cast<T>(0);
+        mfAverage = AverageTraitsZero<T>::GetZero();
         muNextPoint = static_cast<u8>(static_cast<u8>(muNextPoint + 1) % static_cast<s32>(tuNumPoints));
 
         // The window sum accumulates in the member itself (it is reloaded every pass: lfs 0x10(r3)) through
-        // a u8 counter (clrlwi 24; cmplwi), then the mean is that sum times the pooled 1/N literal.
+        // a u8 counter (clrlwi 24; cmplwi), then the mean is that sum over N (a float: the compiler's pooled 1/N literal;
+        // Vector3, ARTIST 0x8268F1A0: the 9.0 at 0x82004EF8 broadcast and inverted by operator/=).
         for (u8 lu8 = 0; lu8 < tuNumPoints; ++lu8)
         {
             mfAverage += maPoints[lu8];
         }
-        mfAverage *= (static_cast<T>(1) / static_cast<T>(tuNumPoints));
+        mfAverage /= static_cast<f32>(tuNumPoints);
     }
 
     // ORDER mirrors the DWARF (maPoints @ +0, muNextPoint @ +tuNumPoints*sizeof(T),
@@ -195,39 +196,6 @@ struct Average
     u8  muNextPoint;            // CgsSoundUtils.h:644
     T   mfAverage;              // CgsSoundUtils.h:645
 };
-
-// CgsSound::Utils::Average<9, rw::math::vpu::Vector3>::Record  @ 0x8268F1A0
-// (IDA truncates the name to "rw::math::vpu::Vector3>::Record"; it is the
-// instantiation AIPhysicsControl::UpdateParams @0x826CEA10 `bl`s for its
-// mAverageVelocity window). The generic body above cannot instantiate for a
-// vector (no scalar casts / operator*=), so the console's own lane-wise body is
-// spelled out: samples[cursor] = v (stvx128 at cursor*16, +0x00); cursor =
-// (cursor + 1) % 9 (the 0x38E38E39 mulhw); the accumulator at +0xA0 is zeroed
-// then the nine samples are vaddfp'd into it; finally it is scaled by the
-// vrefp+2-Newton reciprocal of flt_82004EF8 (== 9.0).
-template <>
-inline void Average<9u, Vector3>::Record(Vector3 aSample)
-{
-    maPoints[muNextPoint] = aSample;
-    muNextPoint = static_cast<u8>(static_cast<u8>(muNextPoint + 1) % 9u);
-
-    Vector3 lSum;
-    lSum.mV = __vspltisw(0);
-    mfAverage = lSum;
-    for (u32 lu = 0; lu < 9u; ++lu)
-    {
-        lSum.mV = __vaddfp(lSum.mV, maPoints[lu].mV);
-        mfAverage = lSum;   // faithful in-loop member store (stvx128 each pass)
-    }
-    const __vector4 lvNine = __vcfsx(__vspltisw(9), 0);
-    const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-    __vector4 lvReciprocal = __vrefp(lvNine);
-    __vector4 lvError = __vnmsubfp(lvReciprocal, lvNine, lvOne);
-    lvReciprocal = __vmaddfp(lvReciprocal, lvError, lvReciprocal);
-    lvError = __vnmsubfp(lvReciprocal, lvNine, lvOne);
-    lvReciprocal = __vmaddfp(lvReciprocal, lvError, lvReciprocal);
-    mfAverage.mV = __vmulfp(lvReciprocal, lSum.mV);
-}
 
 // ===== ADDITIVE GROW (Wave 5: RoadnoiseEffect::TransitionEnvelope) =====
 // CgsSound::Utils::Curve::ECurveType (DWARF CgsSoundUtils.h:83). The interpolation

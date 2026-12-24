@@ -117,6 +117,11 @@ public:
     // the five-pair descriptor tagged "GenericRwacFactory", construct, and return
     // the handle with one explicit Acquire (the interim plain-store Handle model:
     // the create's ref becomes the stored handle's owned ref).
+    // DWARF CgsGenericRwacFactory.h: the object, then its registry's header, slots, data and strings.
+    static size_t GetAllocationSize(const GenericRwacFactorySpec& akrSpec)
+    {
+        return sizeof(GenericRwacFactory) + Registry::GetAllocationSize(akrSpec.mRegistrySpec);
+    }
     static Handle<GenericRwacFactory> Create(Environment& arEnvironment,
                                              GenericRwacFactorySpec aSpec);
 

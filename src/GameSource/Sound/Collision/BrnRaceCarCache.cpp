@@ -1,5 +1,6 @@
 #include "GameSource/Sound/Collision/BrnRaceCarCache.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // RCEntityActiveRaceCarOutputInterface, RaceCarState
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h"  // DeformationState, CarState
 
@@ -52,8 +53,9 @@ namespace Collision
 // ---------------------------------------------------------------------------
 const RaceCarCache::RaceCarCacheNode* RaceCarCache::GetRaceCar( u32 luIndex ) const
 {
-    CGS_ASSERT( luIndex < KU_MAX_NUM_RACE_CARS,
-                "luIndex >= 0 && luIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars" );
+    CGS_ASSERT_AT( luIndex < KU_MAX_NUM_RACE_CARS,
+                "luIndex >= 0 && luIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars",
+                "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionStateManager.h", 144 );
     return &maRaceCars[luIndex];
 }
 

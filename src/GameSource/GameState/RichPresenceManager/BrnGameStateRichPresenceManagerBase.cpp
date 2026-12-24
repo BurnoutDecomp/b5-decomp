@@ -393,13 +393,18 @@ RichPresenceManagerBase::EGameModeTypeToERichPresenceState(GameStateModuleIO::EG
     CGS_ASSERT_AT(static_cast<s32>(leGameMode) <= KI_INVALID_LOBBY_TYPE,
                "leModeType <= GameStateModuleIO::E_MODE_COUNT", CGS_ARTIST_FILE, 459);
 
-    if (leGameMode == GameStateModuleIO::E_MODE_NONE ||
-        static_cast<s32>(leGameMode) == KI_INVALID_LOBBY_TYPE)
+    if (leGameMode == GameStateModuleIO::E_MODE_NONE)
     {
         return E_PRESENCE_STATE_OFFLINE_DEFAULT;
     }
-
-    return KE_GAME_MODES_TO_RICH_PRESENCE_STATES[static_cast<s32>(leGameMode)];
+    else if (static_cast<s32>(leGameMode) == KI_INVALID_LOBBY_TYPE)
+    {
+        return E_PRESENCE_STATE_OFFLINE_DEFAULT;
+    }
+    else
+    {
+        return KE_GAME_MODES_TO_RICH_PRESENCE_STATES[static_cast<s32>(leGameMode)];
+    }
 }
 
 }

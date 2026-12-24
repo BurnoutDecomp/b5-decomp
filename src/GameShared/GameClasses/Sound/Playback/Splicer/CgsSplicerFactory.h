@@ -51,6 +51,8 @@ struct SplicerFactory : public Factory
     // strings at host widths: the fixed head + the in-place Registry + the
     // trailing SpliceManager arena) through the ENVIRONMENT's allocator tagged
     // "SplicerFactory"; construct; return the handle with one explicit Acquire.
+    // DWARF: the object, its registry's header, slots, data and strings, and the trailing SpliceManager.
+    static size_t GetAllocationSize(const SplicerFactorySpec& akrSpec);
     static Handle<SplicerFactory> Create(Environment& arEnvironment,
                                          const SplicerFactorySpec& akrSpec);
 

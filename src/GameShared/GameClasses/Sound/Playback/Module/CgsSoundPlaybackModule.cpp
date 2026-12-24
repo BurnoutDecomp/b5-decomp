@@ -186,7 +186,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
         {
             *CgsDev::Log::gpDebugPrint
                 << "Sound Playback - Environment (+ Registry) is "
-                << static_cast<s32>(mhEnvironment.GetObject()->GetAllocatedSize())
+                << static_cast<s32>(mhEnvironment->GetAllocatedSize())
                 << " bytes in size.\n";
         }
 
@@ -221,10 +221,10 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
         // and the ctor's own retain of the RWAC pointer stands on its own.
         {
             AemsFactorySpec lAemsSpec;
-            lAemsSpec.mpRwacFactory       = mhRwacFactory.GetObject();
-            lAemsSpec.mu32EntityCount     = 128;
-            lAemsSpec.mu32DataSize        = 32384;
-            lAemsSpec.mu32StringTableSize = 0;
+            lAemsSpec.mhRwacFactory                       = mhRwacFactory;
+            lAemsSpec.mRegistrySpec.mu32EntityCount       = 128;
+            lAemsSpec.mRegistrySpec.muDataSize            = 32384;
+            lAemsSpec.mRegistrySpec.muStringTableSize     = 0;
             mhAemsFactory = AemsFactory::Create(GetEnvironment(), lAemsSpec);
             CGS_ASSERT_AT(mhAemsFactory, "mhAemsFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 207);
         }

@@ -8,6 +8,10 @@
 // It is now reconstructed in-tree (DWARF-verbatim), so the former opaque-enum forward
 // declaration is replaced by the real include.
 #include "GameSource/World/BrnEntityTypes.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+
+#define CGS_ARTIST_BRNCONTACTSPYRUNLIST_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\contactspies\\BrnContactSpyRunList.h"
 
 namespace BrnPhysics
 {
@@ -90,16 +94,17 @@ namespace BrnPhysics
             }
 
             // Const checked accessor into the inline run buffer (BrnContactSpyRunList.h:387).
-            // &GetEvent(i) returns &maEvents[i]; GetEvent carries the bounds asserts.
+            // ARTIST's assert (li r5,0x185 at 0x82373C7C) names this header, line 389.
             const ContactSpyRunData* GetRunData(int liEventIndex) const
             {
-                return &this->GetEvent(liEventIndex);
+                CGS_ASSERT_AT(liEventIndex < GetLength(), "liEventIndex < GetLength()",
+                              CGS_ARTIST_BRNCONTACTSPYRUNLIST_H_FILE, 389);
+                return &this->maEvents[liEventIndex];
             }
 
             // ContactSpyRunList<MaxLength>::GetRunDataWithEntityID  (BrnContactSpyRunList.h:412).
             // For <8> this is the out-of-line symbol @ 0x82373C38. Linear scan returning the first
-            // run matching lEntityId, else nullptr. No assert (the inlined index-assert is dead
-            // under the loop bound). DWARF locals: liRunIndexLoop:414, lpRunData:415.
+            // run matching lEntityId, else nullptr. The inlined GetRunData assert survives (0x82373C6C). DWARF locals: liRunIndexLoop:414, lpRunData:415.
             const ContactSpyRunData* GetRunDataWithEntityID(CgsSceneManager::EntityId lEntityId) const
             {
                 for (int32_t liRunIndexLoop = 0; liRunIndexLoop < this->GetLength(); ++liRunIndexLoop)

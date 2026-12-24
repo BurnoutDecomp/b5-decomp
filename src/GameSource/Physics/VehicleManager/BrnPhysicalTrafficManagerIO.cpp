@@ -3,6 +3,7 @@
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/VehicleManager/BrnPhysicalTrafficManagerIO.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 // The original defines FlagJointToBeCreated / FlagJointToBeRemoved inline below the class in the header
 // (DWARF declarations h:76 / h:82); ARTIST's out-of-line copies (0x825C23B0 / 0x825C24F8) assert on
@@ -62,10 +63,10 @@ namespace Vehicle
     const ArticulatedJointCreateBuffer::InAddJoint&
     ArticulatedJointCreateBuffer::GetCreateJointEvent(s32 liJointIndex) const
     {
-        CGS_ASSERT(liJointIndex >= 0 && liJointIndex < KI_MAX_ARTICULATED_TRAFFIC_VEHICLES,
-                   "liJointIndex >= 0 && liJointIndex < kiMaxArticulatedTrafficVehicles");
-        CGS_ASSERT(mCreatedJointBitArray.IsBitSet(static_cast<u32>(liJointIndex)),
-                   "mCreatedJointBitArray.IsBitSet( liJointIndex )");
+        CGS_ASSERT_AT(liJointIndex >= 0 && liJointIndex < KI_MAX_ARTICULATED_TRAFFIC_VEHICLES,
+                   "liJointIndex >= 0 && liJointIndex < kiMaxArticulatedTrafficVehicles", BRN_PHYSICALTRAFFICMANAGERIO_H_FILE, 210);
+        CGS_ASSERT_AT(mCreatedJointBitArray.IsBitSet(static_cast<u32>(liJointIndex)),
+                   "mCreatedJointBitArray.IsBitSet( liJointIndex )", BRN_PHYSICALTRAFFICMANAGERIO_H_FILE, 211);
         return maCreatedJointEvents[liJointIndex];
     }
 
@@ -79,10 +80,10 @@ namespace Vehicle
     const ArticulatedJointCreateBuffer::InRemoveJoint&
     ArticulatedJointCreateBuffer::GetRemoveJointEvent(s32 liJointIndex) const
     {
-        CGS_ASSERT(liJointIndex >= 0 && liJointIndex < KI_MAX_ARTICULATED_TRAFFIC_VEHICLES,
-                   "liJointIndex >= 0 && liJointIndex < kiMaxArticulatedTrafficVehicles");
-        CGS_ASSERT(mRemovedJointBitArray.IsBitSet(static_cast<u32>(liJointIndex)),
-                   "mRemovedJointBitArray.IsBitSet( liJointIndex )");
+        CGS_ASSERT_AT(liJointIndex >= 0 && liJointIndex < KI_MAX_ARTICULATED_TRAFFIC_VEHICLES,
+                   "liJointIndex >= 0 && liJointIndex < kiMaxArticulatedTrafficVehicles", BRN_PHYSICALTRAFFICMANAGERIO_H_FILE, 221);
+        CGS_ASSERT_AT(mRemovedJointBitArray.IsBitSet(static_cast<u32>(liJointIndex)),
+                   "mRemovedJointBitArray.IsBitSet( liJointIndex )", BRN_PHYSICALTRAFFICMANAGERIO_H_FILE, 222);
         return maRemovedJointEvents[liJointIndex];
     }
 }
