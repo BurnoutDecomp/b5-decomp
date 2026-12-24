@@ -56,7 +56,8 @@ namespace CgsCollision
         CgsGeometric::Triangle4* GetTriangleListMainMemoryDestination();
 
         // GetMaxNumTriangles @0x82916F48 — cap on triangles collected (u16, lhz).
-        s32 GetMaxNumTriangles();
+        // Header-inline: ARTIST's one copy is the unoptimised PolygonSoupTester job's (ExecuteFillTriangleCache 0x82915AE0).
+        s32 GetMaxNumTriangles() { return GetData()->mu16MaxNumTriangles; }
 
     private:
         struct Data

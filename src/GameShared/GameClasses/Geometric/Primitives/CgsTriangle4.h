@@ -88,7 +88,7 @@ namespace CgsGeometric
         // Extract triangle `liLane` (0..3) out of the SoA batch into roOut,
         // computing the unit face normal from the two edges and copying the
         // per-lane edge cosines. (Body @ 0x825B2808.)
-        void GetAOSTriangle(s32 liLane, AOSTriangle& roOut) const;
+        void GetAOSTriangle(s32 liTriangleIndex, AOSTriangle* lpTriangleOut) const;
 
         // Debug-only batch validation (declared to match the DWARF class shape;
         // bodied in its own TU).

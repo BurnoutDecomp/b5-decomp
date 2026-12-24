@@ -54,14 +54,6 @@ void* SpliceManager::Allocate( u32 luSize, const char* lpcTag )
     return const_cast<CgsSound::Playback::Environment*>( mpEnvironment )->Allocate( luSize, 4u, lpcTag );
 }
 
-void SpliceManager::Free( void* lpMemory )
-{
-    // ARTIST 0x826A37A4..0x826A37A8 guards the block in operator delete.
-    // DWARF declares the environment as a const reference. Its Free member
-    // constructs all five lanes of the resource in ARTIST 0x826A37B8..0x826A37F0.
-    const_cast<CgsSound::Playback::Environment*>( mpEnvironment )->Free( lpMemory );
-}
-
 // ============================================================================
 // SpliceManager ctor @ 0x826C30C8  (AEMS-cascade slice 3; the full store-order
 // decode is progress/scratch_dossiers/aems_factory_cascade_codex.md).

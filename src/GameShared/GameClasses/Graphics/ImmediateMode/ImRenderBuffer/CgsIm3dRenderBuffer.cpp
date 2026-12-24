@@ -5,15 +5,6 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsIm3dRenderBuffer.h"
 namespace CgsGraphics
 {
-namespace
-{
-const char* const kBufferFile = "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBuffer.h";
-void NativeAssert3d(const char* message, int line)
-{
-    CgsDev::Assert::BeginAssert(); CgsDev::Assert::FireAssert(message, CGS_ASSERT_LOCATION(kBufferFile, line)); CgsDev::Assert::EndAssert();
-}
-}
-
 // DWARF CgsIm3dRenderBuffer.h:101 (body at :201, local lpCurrentCommand :201). ARTIST 0x823FEFE0 / 0x823FF0D8: walk the
 // dispatch buffer's commands through the derived virtual handler, asserting each one was handled (header line 204).
 template<class V> void Im3dRenderBufferBase<V>::Dispatch(Im3dBase<V>* lpImRenderer) const
@@ -27,75 +18,106 @@ template<class V> void Im3dRenderBufferBase<V>::Dispatch(Im3dBase<V>* lpImRender
     }
 }
 
-template<class V> void Im3dRenderBufferBase<V>::PostCommand3d(u32 type, const ImCommand* source, u32 bytes)
+// DWARF CgsIm3dRenderBuffer.h:190.
+template<class V> void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam lViewProjectionMatrix)
 {
-    if (!this->mbInRenderBlock) NativeAssert3d("Command called outside of a BeginRendering/EndRendering block", 1157);
-    __dcbz128(static_cast<int>(this->mpWriteBuffer->muCommandBufferWritePos + 128u), this->mpWriteBuffer->mpu8CommandBuffer);
-    const u32 position = this->mpWriteBuffer->muCommandBufferWritePos;
-    const u32 next = position + bytes;
-    if (next > this->muCommandBufferSize)
+    ImCommandSetTransform3dVp lCommand;
+    lCommand.mViewProjectionMatrix = lViewProjectionMatrix;
+    this->PostCommand(16, &lCommand, sizeof(lCommand));
+}
+
+// DWARF CgsIm3dRenderBuffer.h:179.
+template<class V> void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam lModelToWorldMatrix, Matrix44::InParam lViewProjectionMatrix)
+{
+    ImCommandSetTransform3dMtwVp lCommand;
+    lCommand.mModelToWorldMatrix = lModelToWorldMatrix;
+    lCommand.mViewProjectionMatrix = lViewProjectionMatrix;
+    this->PostCommand(20, &lCommand, sizeof(lCommand));
+}
+
+// DWARF CgsIm3dRenderBuffer.h:230..:299, one lpCommand per case.
+template<class V> bool Im3dRenderBufferBase<V>::HandleCommand(const ImCommand* lpCurrentCommand, Im3dBase<V>* lpImRenderer) const
+{
+    switch (lpCurrentCommand->muType)
     {
-        this->SetBufferFullRewindToLastEndRender();
-        if (!this->mbFailGracefully) NativeAssert3d("ImRenderBuffer command buffer is full", 1195);
-        return;
-    }
-    this->mpWriteBuffer->muCommandBufferWritePos = next;
-    std::memcpy(this->mpWriteBuffer->mpu8CommandBuffer + position, source, bytes);
-}
-
-template<class V> void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam vp)
-{
-    ImCommandSetTransform3dVp command;
-    command.muType = 16; command.muSize = 80; command.mViewProjectionMatrix = vp;
-    PostCommand3d(16, &command, 80);
-}
-
-template<class V> void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam model, Matrix44::InParam vp)
-{
-    ImCommandSetTransform3dMtwVp command;
-    command.muType = 20; command.muSize = 144;
-    command.mModelToWorldMatrix = model; command.mViewProjectionMatrix = vp;
-    PostCommand3d(20, &command, 144);
-}
-
-template<class V> bool Im3dRenderBufferBase<V>::HandleCommand(const ImCommand* c, Im3dBase<V>* r) const
-{
-    switch (c->muType)
-    {
-    case 0: r->BeginRendering(); break;
-    case 1: r->EndRendering(); break;
+    case 0: lpImRenderer->BeginRendering(); break;
+    case 1: lpImRenderer->EndRendering(); break;
     case 2:
     {
-        const ImCommandRenderPrimitives<V>* p = static_cast<const ImCommandRenderPrimitives<V>*>(c);
-        r->Render(p->mePrimitiveType, p->mpVertices, p->muNumVertices); break;
+        const ImCommandRenderPrimitives<V>* lpCommand = static_cast<const ImCommandRenderPrimitives<V>*>(lpCurrentCommand);
+        lpImRenderer->Render(lpCommand->mePrimitiveType, lpCommand->mpVertices, lpCommand->muNumVertices);
+        break;
     }
-    case 3: r->SetState(static_cast<const ImCommandSetStateBlend*>(c)->mpBlendState); break;
-    case 4: r->SetState(static_cast<const ImCommandSetStateDepthStencil*>(c)->mpDepthStencilState); break;
+    case 3:
+    {
+        const ImCommandSetStateBlend* lpCommand = static_cast<const ImCommandSetStateBlend*>(lpCurrentCommand);
+        lpImRenderer->SetState(lpCommand->mpBlendState);
+        break;
+    }
+    case 4:
+    {
+        const ImCommandSetStateDepthStencil* lpCommand = static_cast<const ImCommandSetStateDepthStencil*>(lpCurrentCommand);
+        lpImRenderer->SetState(lpCommand->mpDepthStencilState);
+        break;
+    }
     case 5:
     {
-        const ImCommandSetStateDepthStencilStencilRef* p = static_cast<const ImCommandSetStateDepthStencilStencilRef*>(c);
-        r->SetState(p->mpDepthStencilState, p->muStencilRef); break;
+        const ImCommandSetStateDepthStencilStencilRef* lpCommand = static_cast<const ImCommandSetStateDepthStencilStencilRef*>(lpCurrentCommand);
+        lpImRenderer->SetState(lpCommand->mpDepthStencilState, lpCommand->muStencilRef);
+        break;
     }
-    case 6: r->SetState(static_cast<const ImCommandSetStateRasterizer*>(c)->mpRasterizerState); break;
-    case 7: r->SetState(static_cast<const ImCommandSetStateRenderTarget*>(c)->mpRenderTargetState); break;
-    case 8: r->SetState(static_cast<const ImCommandSetStateSampler*>(c)->mpSamplerState); break;
-    case 9: r->SetState(static_cast<const ImCommandSetStateTexture*>(c)->mpTextureState); break;
-    case 10: r->SetTexture(static_cast<const ImCommandSetTexture*>(c)->mpTexture); break;
+    case 6:
+    {
+        const ImCommandSetStateRasterizer* lpCommand = static_cast<const ImCommandSetStateRasterizer*>(lpCurrentCommand);
+        lpImRenderer->SetState(lpCommand->mpRasterizerState);
+        break;
+    }
+    case 7:
+    {
+        const ImCommandSetStateRenderTarget* lpCommand = static_cast<const ImCommandSetStateRenderTarget*>(lpCurrentCommand);
+        lpImRenderer->SetState(lpCommand->mpRenderTargetState);
+        break;
+    }
+    case 8:
+    {
+        const ImCommandSetStateSampler* lpCommand = static_cast<const ImCommandSetStateSampler*>(lpCurrentCommand);
+        lpImRenderer->SetState(lpCommand->mpSamplerState);
+        break;
+    }
+    case 9:
+    {
+        const ImCommandSetStateTexture* lpCommand = static_cast<const ImCommandSetStateTexture*>(lpCurrentCommand);
+        lpImRenderer->SetState(lpCommand->mpTextureState);
+        break;
+    }
+    case 10:
+    {
+        const ImCommandSetTexture* lpCommand = static_cast<const ImCommandSetTexture*>(lpCurrentCommand);
+        lpImRenderer->SetTexture(lpCommand->mpTexture);
+        break;
+    }
     case 12:
     {
-        const ImCommandSetScissor* p = static_cast<const ImCommandSetScissor*>(c);
-        RECT rect; rect.left = p->mu32StartPosX; rect.top = p->mu32StartPosY;
-        rect.right = p->mu32StartPosX + p->mu32Width; rect.bottom = p->mu32StartPosY + p->mu32Height;
-        D3DDevice_SetScissorRect(gpD3DDevice, &rect); break;
+        const ImCommandSetScissor* lpCommand = static_cast<const ImCommandSetScissor*>(lpCurrentCommand);
+        renderengine::ScissorRectParameters lScissorParams;
+        lScissorParams.SetRectangle(lpCommand->mu32StartPosX, lpCommand->mu32StartPosY, lpCommand->mu32Width, lpCommand->mu32Height);
+        D3DDevice_SetScissorRect(gpD3DDevice, &lScissorParams);
+        break;
     }
     // DecFIGS CgsIm3dRenderBuffer.h:293/:299 places the two-matrix case first.
     // ARTIST 0x827E1AA8 precedes the single-matrix case at 0x827E1AC8.
     case 20:
     {
-        const ImCommandSetTransform3dMtwVp* p = static_cast<const ImCommandSetTransform3dMtwVp*>(c);
-        r->SetTransform(p->mModelToWorldMatrix, p->mViewProjectionMatrix); break;
+        const ImCommandSetTransform3dMtwVp* lpCommand = static_cast<const ImCommandSetTransform3dMtwVp*>(lpCurrentCommand);
+        lpImRenderer->SetTransform(lpCommand->mModelToWorldMatrix, lpCommand->mViewProjectionMatrix);
+        break;
     }
-    case 16: r->SetTransform(static_cast<const ImCommandSetTransform3dVp*>(c)->mViewProjectionMatrix); break;
+    case 16:
+    {
+        const ImCommandSetTransform3dVp* lpCommand = static_cast<const ImCommandSetTransform3dVp*>(lpCurrentCommand);
+        lpImRenderer->SetTransform(lpCommand->mViewProjectionMatrix);
+        break;
+    }
     default: return false;
     }
     return true;
@@ -143,7 +165,6 @@ bool Im3dRenderBuffer::HandleCommand(const ImCommand* c, Im3dBase<BasicColouredT
 
 #define INSTANTIATE(V) \
 template void Im3dRenderBufferBase<V>::Dispatch(Im3dBase<V>*) const; \
-template void Im3dRenderBufferBase<V>::PostCommand3d(u32,const ImCommand*,u32); \
 template void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam); \
 template void Im3dRenderBufferBase<V>::SetTransform(Matrix44::InParam,Matrix44::InParam); \
 template bool Im3dRenderBufferBase<V>::HandleCommand(const ImCommand*, Im3dBase<V>*) const;

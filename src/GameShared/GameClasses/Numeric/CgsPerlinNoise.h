@@ -1,17 +1,19 @@
 #ifndef GAMESHARED_GAMECLASSES_NUMERIC_CGS_PERLIN_NOISE_H
 #define GAMESHARED_GAMECLASSES_NUMERIC_CGS_PERLIN_NOISE_H
 
-// CgsNumeric::PerlinNoise -- 1-D value noise with cosine interpolation. Home header for
-// the committed body in CgsPerlinNoise.cpp (@0x8289CCA0); see that TU for the derivation.
+#include "types.hpp"
 
+// GameShared/GameClasses/Numeric/CgsPerlinNoise.h (DWARF: the class at :45).
 namespace CgsNumeric
 {
-    namespace PerlinNoise
+    struct PerlinNoise
     {
-        // @0x8289CCA0. Classic integer-hash 1-D value noise in [-1, 1], cosine-interpolated
-        // between the two neighbouring lattice samples.
-        double Noise(double lfX);
-    }
+        static f32 Noise(s32 x);     // :50
+        static f32 Noise(f32 lfX);   // :54, ARTIST 0x8289CCA0
+
+    private:
+        static f32 CosineInterpolation(f32 lfA, f32 lfB, f32 lfX);   // :63
+    };
 }
 
 #endif // GAMESHARED_GAMECLASSES_NUMERIC_CGS_PERLIN_NOISE_H

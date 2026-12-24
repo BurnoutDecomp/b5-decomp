@@ -25,11 +25,5 @@ namespace CgsCollision
     {
         return GetData()->mpaTrianglesDestination;
     }
-
-    // GetMaxNumTriangles @0x82916F48:  bl <return this>; lhz r11,0x18(r3); mr r3,r11; blr
-    s32 FillTriangleCacheJobDesc::GetMaxNumTriangles()
-    {
-        return GetData()->mu16MaxNumTriangles;
-    }
 }
 }

@@ -2,6 +2,7 @@
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (FixUp version tripwire)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/Renderable.h"        // PostFixUp walks the graph
 #include "GameShared/GameClasses/Graphics/Dispatch/alignptr.h"          // alignsize
 #include "GameShared/GameClasses/Graphics/Dispatch/renderablemesh.h"    // mu8InstanceCount / mpMaterialAssembly
@@ -30,96 +31,58 @@ namespace CgsResource
         return KU_MODEL_RESOURCE_TYPE_ID;
     }
 
-    // FixUp @ 0x828A8578 -- the serialise-IN counterpart of FixDown. Tripwires the model
-    // data version (a BYTE at +19; the X360 streams "Model data version mismatch. Code
-    // version = 2 Data version = <n>" at CgsModelResourceType.cpp:219), then rebases the
-    // three u32 pointer slots at +0/+4/+8 by the load base -- reading +4 and +8 into
-    // temporaries BEFORE storing +0, exactly like FixDown. Without this override the model
-    // keeps its file-relative LOD-radius / renderable tables and every consumer
-    // (InstanceListResourceType::PostFixUp first) walks from a raw file offset.
-    void ModelResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    // FixUp @ 0x828A8578 (DWARF cpp:213, locals lpBase :215, lpModel :216): the streamed version assert (:219), then the
+    // three table pointers through Type::FixUpPointer.
+    void ModelResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        uintptr_t lBase = reinterpret_cast<uintptr_t>(lpResource);
-        const u32 luDelta = CgsResource::GetLoadBase(lrResource);
+        void* lpBase = lBaseResource.GetMemoryResource();
+        CgsGraphics::Model* lpModel = static_cast<CgsGraphics::Model*>(lpResource);
 
-        CGS_ASSERT_AT(*reinterpret_cast<const u8*>(lBase + 19) == 2,   // serialised blob
-                   "Model data version mismatch. Code version = ", CGS_ARTIST_CGSMODELRESOURCETYPE_FILE, 219);
+        CGS_ASSERT_STREAM_AT(lpModel->GetVersionNumber() == 2,
+            "Model data version mismatch. Code version = " << 2 << " Data version = " << lpModel->GetVersionNumber(),
+            CGS_ARTIST_CGSMODELRESOURCETYPE_FILE, 219);
 
-        u32 luP1 = *reinterpret_cast<u32*>(lBase + 4) + luDelta;   // serialised blob
-        u32 luP2 = *reinterpret_cast<u32*>(lBase + 8) + luDelta;   // serialised blob
-        *reinterpret_cast<u32*>(lBase + 0) += luDelta;   // serialised blob
-        *reinterpret_cast<u32*>(lBase + 4) = luP1;
-        *reinterpret_cast<u32*>(lBase + 8) = luP2;
+        lpModel->mppRenderables = FixUpPointer(lpModel->mppRenderables, lpBase);
+        lpModel->mpu8StateRenderableIndices = FixUpPointer(lpModel->mpu8StateRenderableIndices, lpBase);
+        lpModel->mpfLodDistances = FixUpPointer(lpModel->mpfLodDistances, lpBase);
     }
 
-    // PostFixUp @ 0x828A7A68 (DWARF CgsModelResourceType.cpp:241) -- the pass the pool runs
-    // after EVERY resource in the bundle has been fixed up AND had its imports resolved
-    // (CgsResourceBundleLoader: FixUp-all -> ResolveImports-all -> PostFixUp-all), so the
-    // renderable pointers below are live and their own graphs are already relocated.
-    //
-    // Its whole job is to RAISE Model::E_FLAG_MODEL_USES_INSTANCE_SHADER. That bit is never
-    // authored on disc -- measured 0x00 in the X360 retail wheel bundle, in our port and in
-    // the BPR Remaster -- it is COMPUTED HERE from the per-mesh mu8InstanceCount:
-    //
-    //     for each renderable of the model
-    //         for each mesh of the renderable
-    //             assert mu8NumVertexDescriptors == mpMaterialAssembly->GetLength()
-    //             if (mu8InstanceCount) { anyInstanced = true; break; }   // MESH loop only
-    //     if (anyInstanced) mu8Flags |= 1
-    //
-    // Store-for-store against the asm: mu8NumRenderables is re-read from +0x10 on every
-    // outer iteration; the inner break leaves the remaining meshes of THAT renderable
-    // unasserted but the renderable loop runs to completion; the local flag is set once and
-    // never cleared; the OR happens exactly once at the end.
-    //
-    // WIDTHS. The Model is the console's own 20-byte on-disc header -- its three pointer
-    // slots stay 32-bit on x64 (Ptr32, see CgsModel.h) and Pool::ResolveImportForEntry writes
-    // the narrow store into the renderable table -- so the header is walked by OFFSET with
-    // the member name on every line, exactly as FixUp/FixDown above do. The Renderable and
-    // RenderableMesh graphs are the deliberately WIDENED x64 relayout, so those are walked by
-    // NAMED MEMBER and never by a pinned offset.
-    //
-    // ⛔ Do not "simplify" this to a Model method call: the DWARF makes mppRenderables /
-    // mu8NumRenderables / mu8Flags protected with no by-index accessor, and the console body
-    // makes no method calls at all.
+    // PostFixUp @ 0x828A7A68 (DWARF CgsModelResourceType.cpp:241): the pass the pool runs after every resource in the bundle
+    // has been fixed up and had its imports resolved. It raises E_FLAG_MODEL_USES_INSTANCE_SHADER, which is never authored on
+    // disc, when any mesh has an instance count. Meeting such a mesh leaves the mesh loop only.
     void ModelResourceType::PostFixUp(void* lpResource, const rw::Resource& /*lrResource*/) const
     {
-        const uintptr_t lBase = reinterpret_cast<uintptr_t>(lpResource);
+        CgsGraphics::Model* lpModel = static_cast<CgsGraphics::Model*>(lpResource);
+        bool lbUsesInstancingShader = false;
 
-        bool lbAnyInstanced = false;
-
-        for (u32 luRenderable = 0;
-             luRenderable < *reinterpret_cast<const u8*>(lBase + 16);   // serialised blob: mu8NumRenderables
-             ++luRenderable)
+        for (u32 luI = 0; luI < lpModel->GetNumRenderables(); ++luI)
         {
-            // mppRenderables (+0x00) -> a table of 32-bit renderable slots; the console
-            // re-reads the table base every iteration.
-            const uintptr_t lTable =
-                static_cast<uintptr_t>(*reinterpret_cast<const u32*>(lBase + 0));   // serialised blob
-            const Renderable* lpRenderable = reinterpret_cast<const Renderable*>(
-                static_cast<uintptr_t>(*reinterpret_cast<const u32*>(   // serialised blob: mppRenderables[i]
-                    lTable + 4u * luRenderable)));
+            Renderable* lpRenderable = lpModel->mppRenderables[luI];
+            const u32 num_meshes = lpRenderable->mu16NumMeshes;
 
-            const u32 luNumMeshes = lpRenderable->mu16NumMeshes;
-            for (u32 luMesh = 0; luMesh < luNumMeshes; ++luMesh)
+            for (u32 lu32MeshId = 0; lu32MeshId < num_meshes; ++lu32MeshId)
             {
-                const RenderableMesh* lpMesh = lpRenderable->mppMeshes[luMesh];
-                const CgsGraphics::MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
-                CGS_ASSERT_AT(lpMesh->mu8NumVertexDescriptors == lpAssembly->GetLength(),
-                           "lpMesh->GetNumVertexDescriptors() == lpMesh->mpMaterialAssembly->GetLength()", CGS_ARTIST_CGSMODELRESOURCETYPE_FILE, 261);
+                RenderableMesh* lpMesh = lpRenderable->mppMeshes[lu32MeshId];
+
+                CGS_ASSERT_STREAM_AT(lpMesh->GetNumVertexDescriptors() == lpMesh->mpMaterialAssembly->GetLength(),
+                    "lpMesh->GetNumVertexDescriptors() == lpMesh->mpMaterialAssembly->GetLength()\n  lpMesh="
+                        << reinterpret_cast<u32>(lpMesh)
+                        << "  GetNumVertexDescriptors()=" << lpMesh->GetNumVertexDescriptors()
+                        << "  GetLength()=" << static_cast<u32>(lpMesh->mpMaterialAssembly->GetLength())
+                        << "\nTHIS ASSERT IS WANTED DEAD OR ALIVE. Please keep in debugger and report to graphics programmers.\n",
+                    CGS_ARTIST_CGSMODELRESOURCETYPE_FILE, 261);
 
                 if (lpMesh->mu8InstanceCount != 0)
                 {
-                    lbAnyInstanced = true;
+                    lbUsesInstancingShader = true;
                     break;
                 }
             }
         }
 
-        if (lbAnyInstanced)
+        if (lbUsesInstancingShader)
         {
-            // mu8Flags |= E_FLAG_MODEL_USES_INSTANCE_SHADER   (`lbz/ori 1/stb` @0x828A7CF4)
-            *reinterpret_cast<u8*>(lBase + 17) |= 1u;   // serialised blob
+            lpModel->SetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER, true);
         }
     }
 

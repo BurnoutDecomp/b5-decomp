@@ -179,44 +179,58 @@ namespace TestBed
     }
 
     // -------------------------------------------------------------------------------------------
-    // Header::SanityCheck - validate this block's start guard, list link and end guard. On a
+    // Header::SanityCheck (DWARF h:716) - validate this block's start guard, list link and end guard. On a
     // trample, log the block (client address, allocator name, block name, size), dump every
-    // recent allocation that bracketed the client address, and assert.
+    // recent allocation that bracketed the client address, and assert. PS3 lines :718..:761; DWARF's
+    // label ErrorMessage (h:732) is where the start-guard arm joins the end-guard arm.
     // -------------------------------------------------------------------------------------------
-    void Allocator::Header::SanityCheck(History& lrHistory, const char* lpcAllocatorName)
+    void Allocator::Header::SanityCheck(History& lHistoryOfAllocs, const char* lpcName)
     {
-        // ARTIST 0x82695F50: distinguish damaged start/link from the end guard.
-        const uintptr_t luNext = reinterpret_cast<uintptr_t>(mpNext);
-        const bool lbStartValid = mStartGuard.IsValid() &&
-                                  (luNext == 0 || luNext > 0x80000000u);
-        if (lbStartValid && GetEndGuard().IsValid())
-            return;
-
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        if (!mStartGuard.IsValid() || (mpNext && !IsValidMemoryAddress(mpNext)))
         {
-            *CgsDev::Log::gpDebugPrint << (lbStartValid ? "ERROR END GUARD TRAMPLE:"
-                                                        : "ERROR START GUEARD TRAMPLE:");
-            *CgsDev::Log::gpDebugPrint << "<" << GetClientAddress() << ">";
-
-            const uintptr_t luAllocatorName = reinterpret_cast<uintptr_t>(lpcAllocatorName);
-            *CgsDev::Log::gpDebugPrint << "[";
-            if (luAllocatorName >= 0x80000000u)
-                *CgsDev::Log::gpDebugPrint << lpcAllocatorName;
-            else
-                *CgsDev::Log::gpDebugPrint << static_cast<void*>(const_cast<char*>(lpcAllocatorName));
-            *CgsDev::Log::gpDebugPrint << "]";
-
-            const uintptr_t luName = reinterpret_cast<uintptr_t>(mpcName);
-            if (luName >= 0x80000000u)
-                *CgsDev::Log::gpDebugPrint << "\"" << mpcName << "\" ";
-            else
-                *CgsDev::Log::gpDebugPrint << "Name [BadPtr]" << static_cast<void*>(const_cast<char*>(mpcName));
-
-            *CgsDev::Log::gpDebugPrint << " which is " << (u32)muSize << " bytes in size.\n";
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "ERROR START GUEARD TRAMPLE:";
+            goto ErrorMessage;
         }
 
-        lrHistory.DumpAllPossibleDanglers(static_cast<u8*>(GetClientAddress()));
-        CGS_FAIL_AT("Error", CGS_TESTBEDALLOCATOR_H_FILE, 761);
+        if (!GetEndGuard().IsValid())
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "ERROR END GUARD TRAMPLE:";
+
+ErrorMessage:
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "<" << GetClientAddress() << ">";
+
+            if (IsValidMemoryAddress(lpcName))
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "[" << lpcName << "]";
+            }
+            else
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "[" << static_cast<void*>(const_cast<char*>(lpcName)) << "]";
+            }
+
+            if (IsValidMemoryAddress(mpcName))
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "\"" << mpcName << "\" ";
+            }
+            else
+            {
+                void* lpPtr = const_cast<char*>(mpcName);
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "Name [BadPtr]" << lpPtr;
+            }
+
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << " which is " << (u32)muSize << " bytes in size.\n";
+
+            lHistoryOfAllocs.DumpAllPossibleDanglers(static_cast<u8*>(GetClientAddress()));
+            CGS_FAIL_AT("Error", CGS_TESTBEDALLOCATOR_H_FILE, 761);
+        }
     }
 
     // -------------------------------------------------------------------------------------------
@@ -273,38 +287,44 @@ namespace TestBed
         }
 
         Header* lpPreviousLargest = 0;
-        u32     luCount           = 0;
-        for (;;)
+        size_t  luCount           = 0;
+        bool    lbDoContinue      = true;
+        while (lbDoContinue)
         {
             Header* lpCurrentLargest = 0;
             for (Header* lpHeader = mpFirstHeader; lpHeader; lpHeader = lpHeader->mpNext)
             {
-                if ((lpPreviousLargest == 0 || lpHeader < lpPreviousLargest)
+                if ((lpPreviousLargest == 0 || lpPreviousLargest > lpHeader)
                     && (lpCurrentLargest == 0 || lpHeader > lpCurrentLargest))
                 {
                     lpCurrentLargest = lpHeader;
                 }
             }
-            if (!lpCurrentLargest)
-                break;
 
-            ++luCount;
-            // The console adds a fixed 160-byte allowance past the user size (the same constant
-            // on both 32-bit builds, whatever their Header size).
-            u8* lEndOfBlock = reinterpret_cast<u8*>(lpCurrentLargest) + lpCurrentLargest->muSize + 160;
-            if (lpPreviousLargest && lEndOfBlock < reinterpret_cast<u8*>(lpPreviousLargest)
-                && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            if (!lpCurrentLargest)
             {
-                *CgsDev::Log::gpDebugPrint << "  "
-                                           << static_cast<void*>(lEndOfBlock)
-                                           << ": "
-                                           << (u32)(reinterpret_cast<u8*>(lpPreviousLargest) - lEndOfBlock)
-                                           << " "
-                                           << " \"[Free Space] ----\" "
-                                           << "\n";
+                break;
             }
-            lpCurrentLargest->Dump(mHistory);
-            lpPreviousLargest = lpCurrentLargest;
+            else
+            {
+                ++luCount;
+                // The console adds a fixed 160-byte allowance past the user size (the same constant
+                // on both 32-bit builds, whatever their Header size).
+                uintptr_t lEndOfBlock = reinterpret_cast<uintptr_t>(lpCurrentLargest) + lpCurrentLargest->muSize + 160;
+                if (lpPreviousLargest && lEndOfBlock < reinterpret_cast<uintptr_t>(lpPreviousLargest)
+                    && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "  "
+                                               << reinterpret_cast<void*>(lEndOfBlock)
+                                               << ": "
+                                               << (u32)(reinterpret_cast<uintptr_t>(lpPreviousLargest) - lEndOfBlock)
+                                               << " "
+                                               << " \"[Free Space] ----\" "
+                                               << "\n";
+                }
+                lpCurrentLargest->Dump(mHistory);
+                lpPreviousLargest = lpCurrentLargest;
+            }
         }
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)

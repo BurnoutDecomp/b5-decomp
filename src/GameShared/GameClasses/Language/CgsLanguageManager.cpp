@@ -1,4 +1,7 @@
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::StrCpy
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"
+#include "GameSource/Gui/BrnGuiPerfmons.h"   // BrnGui::GuiPerfmons::miCgsLanguageManager
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"              // CGS_ASSERT
 #include "GameShared/GameClasses/Containers/CgsHash.h"          // CgsContainers::CgsHash::CalculateHash
@@ -88,46 +91,37 @@ namespace CgsLanguage
         mbIsUsingMetricUnits = lbUseMetric;
     }
 
-    // X360 0x828646A0 CgsLanguage::LanguageManager::FindString.
-    //
-    // Faithful decompile of the validate -> hash -> table-lookup front-end. The X360:
-    //   1. Brackets the whole call in a PerfMonCpu monitor (dword_82F2769C). PerfMon is pure
-    //      profiling with no observable effect on the returned string, and the X360 registers
-    //      that monitor handle in a global the modelled engine has no slot for -- emitting it
-    //      here would introduce a fresh unresolved global, so the instrumentation is omitted.
-    //      // FLAG: PerfMonCpu Start/StopMonitor instrumentation dropped (profiling only).
-    //   2. Asserts the key is non-NULL ("NULL string passed in as hash ID to ...", line 228).
-    //   3. strlen's the key and asserts it is <= 128 ("Overlong string ...", line 229).
-    //   4. v8 = CgsHash::CalculateHash(key, strlen) -- the committed reflected CRC-32 hash.
-    //   5. StringByHash = FindStringByHash(this, v8) -- the loaded-table lookup.
-    //   6. Then branches on two diagnostic flag bytes deep in the object:
-    //        *(this + 0x6165) (show-keys QA mode)  -> return the raw key,
-    //        *(this + 0x6166) (length-placeholder) -> return *(this + 4*(min(len,5) + 0x1859)),
-    //        otherwise                              -> return the resolved string.
-    //      Those two flag fields + the placeholder pointer table sit ~24 KB into the manager,
-    //      far past the modelled header, and exist only for localisation QA -- out of scope for
-    //      the boot/render path, which always takes the third (normal) branch.
-    //      // FLAG: the two QA diagnostic branches (+0x6165 / +0x6166 placeholder table) are
-    //      // deferred; the normal "return the resolved string" branch is reproduced.
-    //
-    // The X360 normal branch returns the FindStringByHash result UNCONDITIONALLY (including NULL
-    // when the table has no entry for the key) -- the key-passthrough only happens on the
-    // diagnostic show-keys branch flagged above, not as a NULL fallback. Do not substitute the key.
-    const u8* LanguageManager::FindString(const char* lpcKey) const
+    // ARTIST 0x828646A0. DWARF CgsLanguageManager.cpp:213, locals luHashID :222, lpcString :223, liLength :240. The GUI's
+    // language monitor (0x82F2769C) brackets the look-up. The two debug switches return the key itself, or a run of stars as
+    // long as the string.
+    const u8* LanguageManager::FindString(const char* lpcStringID) const
     {
-        CGS_ASSERT_AT(lpcKey != 0, "NULL string passed in as hash ID to LanguageManager::FindString", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 228);
+        CgsDev::PerfMonCpu::StartMonitor(BrnGui::GuiPerfmons::miCgsLanguageManager);
 
-        // strlen, then guard against an overlong key (X360 compares the length against 0x80).
-        const char* lpcScan = lpcKey;
-        while (*lpcScan)
-            ++lpcScan;
-        int liLength = static_cast<int>(lpcScan - lpcKey);
-        CGS_ASSERT_AT(liLength <= 128, "Overlong string passed as hash ID to LanguageManager::FindString", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 229);
+        CGS_ASSERT_AT(lpcStringID != 0, "NULL string passed in as hash ID to LanguageManager::FindString", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 228);
+        CGS_ASSERT_AT(static_cast<s32>(std::strlen(lpcStringID)) <= 128, "Overlong string passed as hash ID to LanguageManager::FindString", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 229);
 
-        // CalculateHash takes a non-const char* (the committed signature); the key is only read.
-        unsigned int luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpcKey), liLength);
+        u32 luHashID = GetHashID(lpcStringID);
+        const CgsUnicode::CgsUtf8* lpcString = FindStringByHash(luHashID);
 
-        return FindStringByHash(luHash);
+        CgsDev::PerfMonCpu::StopMonitor(BrnGui::GuiPerfmons::miCgsLanguageManager);
+
+        if (mDebugComponent.ShowKeysOnly())
+        {
+            return reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpcStringID);
+        }
+
+        if (mDebugComponent.ShowLocalisedTextAsStars())
+        {
+            s32 liLength = 1;
+            if (lpcString)
+            {
+                liLength = static_cast<s32>(std::strlen(reinterpret_cast<const char*>(lpcString)));
+            }
+            return reinterpret_cast<const CgsUnicode::CgsUtf8*>(mDebugComponent.GetStarString(liLength));
+        }
+
+        return lpcString;
     }
 
     // X360 0x82864028 CgsLanguage::LanguageManager::FindStringByHash.
@@ -1648,73 +1642,62 @@ namespace CgsLanguage
     //   11-14  : atoi -> the s32 formatter; returns FALSE.
     //   other  : "Invalid Parameter sent to FormatText" assert; returns FALSE.
     // Every returning path NULs the buffer's last byte, matching the X360 stores.
-    bool LanguageManager::FormatText(char* lpacBuffer, u32 luBufferSize,
-                                     const char* lpcSourceText, ParameterFormatType leType)
+    bool LanguageManager::FormatText(char* lpcTarget, u32 liTargetLength,
+                                     const char* lpcText, ParameterFormatType leFormat)
     {
-        CGS_ASSERT_STREAM_AT(lpacBuffer != 0, "Target field is invalid in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 697);
-        CGS_ASSERT_STREAM_AT(lpcSourceText != 0, "Text field is invalid in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 698);
-        CGS_ASSERT_STREAM_AT(std::strlen(lpcSourceText) < luBufferSize,
-            "Text string too long in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 699);
-        CGS_ASSERT_STREAM_AT(leType < 21, "Invalid Localisation Format supplied to TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 700);
+        // DWARF :693 / :694.
+        const CgsUnicode::CgsUtf8* lpcUTFText = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpcText);
+        CgsUnicode::CgsUtf8* lpcUTFFieldText = reinterpret_cast<CgsUnicode::CgsUtf8*>(lpcTarget);
 
-        switch (leType)
+        CGS_ASSERT_STREAM_AT(lpcTarget != 0, "Target field is invalid in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 697);
+        CGS_ASSERT_STREAM_AT(lpcText != 0, "Text field is invalid in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 698);
+        CGS_ASSERT_STREAM_AT(std::strlen(lpcText) < liTargetLength,
+            "Text string too long in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 699);
+        CGS_ASSERT_STREAM_AT(leFormat < 21, "Invalid Localisation Format supplied to TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 700);
+
+        switch (leFormat)
         {
         case 0:
+            CgsCore::StrCpy(lpcTarget, liTargetLength, lpcText);
+            lpcTarget[liTargetLength - 1] = 0;
+            return true;
+
+        case 9: case 10:
         {
-            // CgsStringUtils.h:65's streamed "String <s> is too long" -- plain form.
-            CGS_ASSERT(std::strlen(lpcSourceText) < luBufferSize, "String is too long");
-            std::strncpy(lpacBuffer, lpcSourceText, luBufferSize);
-            lpacBuffer[luBufferSize - 1] = 0;
+            const CgsUnicode::CgsUtf8* lpcUTFFindString = FindString(lpcText);
+            if (lpcUTFFindString != 0)
+            {
+                const char* lpcFindString = reinterpret_cast<const char*>(lpcUTFFindString);   // DWARF :708
+                CGS_ASSERT_STREAM_AT(std::strlen(lpcFindString) < liTargetLength,
+                    "Database Text string too long in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 721);
+                if (leFormat == 9)
+                {
+                    CgsUnicode::CopyN(lpcUTFFieldText, lpcUTFFindString, liTargetLength);
+                }
+                else
+                {
+                    CgsUnicode::ToUpperN(lpcUTFFieldText, lpcUTFFindString, liTargetLength);
+                }
+            }
+            else
+            {
+                CgsUnicode::CopyN(lpcUTFFieldText, lpcUTFText, liTargetLength);
+            }
+            lpcTarget[liTargetLength - 1] = 0;
             return true;
         }
 
         case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8:
         case 15: case 16: case 17: case 18: case 19: case 20:
-        {
-            FormatText(lpacBuffer, luBufferSize,
-                       static_cast<f32>(std::atof(lpcSourceText)), leType);
+            FormatText(lpcTarget, liTargetLength, static_cast<f32>(std::atof(lpcText)), leFormat);
             return false;
-        }
-
-        case 9: case 10:
-        {
-            const u8* lpDatabaseString = FindString(lpcSourceText);
-            if (lpDatabaseString != 0)
-            {
-                CGS_ASSERT_AT(std::strlen(reinterpret_cast<const char*>(lpDatabaseString)) <
-                               luBufferSize,
-                           "Database Text string too long in TextField::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 721);
-                if (leType != 9)
-                {
-                    CgsUnicode::ToUpperN(reinterpret_cast<CgsUnicode::CgsUtf8*>(lpacBuffer),
-                                         reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpDatabaseString),
-                                         static_cast<s32>(luBufferSize));
-                    lpacBuffer[luBufferSize - 1] = 0;
-                    return true;
-                }
-                CgsUnicode::CopyN(reinterpret_cast<CgsUnicode::CgsUtf8*>(lpacBuffer),
-                                  reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpDatabaseString),
-                                  static_cast<s32>(luBufferSize));
-            }
-            else
-            {
-                CgsUnicode::CopyN(reinterpret_cast<CgsUnicode::CgsUtf8*>(lpacBuffer),
-                                  reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpcSourceText),
-                                  static_cast<s32>(luBufferSize));
-            }
-            lpacBuffer[luBufferSize - 1] = 0;
-            return true;
-        }
 
         case 11: case 12: case 13: case 14:
-        {
-            FormatText(lpacBuffer, luBufferSize, static_cast<s32>(std::atoi(lpcSourceText)),
-                       leType);
+            FormatText(lpcTarget, liTargetLength, static_cast<s32>(std::atoi(lpcText)), leFormat);
             return false;
-        }
 
         default:
-            CGS_FAIL_AT("Invalid Parameter sent to FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 770);
+            CGS_FAIL_STREAM_AT("Invalid Parameter sent to FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 770);
             return false;
         }
     }

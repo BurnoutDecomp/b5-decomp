@@ -53,6 +53,17 @@ public:
             return maBits[(row * muHeight + column) >> 5] & (1u << ((row * muHeight + column) & 31u));
         }
 
+        // DecFIGS bittable.h:180 / :197. ARTIST expands both in CullingGroupManager::SetCullingGroupPair (0x828AA580).
+        void SetBit(u32 row, u32 column)
+        {
+            maBits[(row * muHeight + column) >> 5] |= 1u << ((row * muHeight + column) & 31u);
+        }
+
+        void ClearBit(u32 row, u32 column)
+        {
+            maBits[(row * muHeight + column) >> 5] &= ~(1u << ((row * muHeight + column) & 31u));
+        }
+
         // DWARF bittable.h:242 `void ClearTable()`: zero every packed word. ARTIST inlines it into
         // CullingGroupManager::CreateCullingTable 0x828BAC5C..0x828BAC84 on the pointer Initialize returned
         // (the base stays in r3; only muWordCount is reloaded after each store).

@@ -66,7 +66,9 @@ namespace CgsMemory
         // reader: claims the next command record and copies it into lpDest,
         // writing the slot index through lpuOutIndex when non-NULL.
         // Returns 0 on success, 1 when the stream is drained.
-        s32 ReadCo(void* lpDest, u32* lpuOutIndex);
+        // Header-inline: the PS3 export has no copy, and ARTIST's one copy is the unoptimised PolygonSoupTester job's (/Od code
+        // between that job's other header inlines at 0x82916EC0..0x829170F4).
+        s32 ReadCo(void* lpDest, u32* lpuOutIndex) { return mReader.ReadCom(lpDest, lpuOutIndex); }
 
         // AddResult @0x82868550 -- ⚠️ X360 EXPORT HOLE (no 0x82868550.json among
         // the 30,084). Six instructions lifted from the image with ppcdis.py and

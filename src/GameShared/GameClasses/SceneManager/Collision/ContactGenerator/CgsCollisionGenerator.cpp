@@ -257,7 +257,7 @@ u16 BaseCollisionGenerator::CollidePrimitiveListAgainstTriangleList(
 
     const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(lu16MaxResults, luUserTagA, lu16UserTagB);
     const u16 lu16BatchIndex = CreateNewBatch();
-    static_cast<PrimitiveListWithTriangleListJobDesc*>(maCollisionBatches[lu16BatchIndex].GetJobDescription().GetBuffer())->Prepare(
+    maCollisionBatches[lu16BatchIndex].PreparePrimitiveListAgainstTriangleList(
         lpPrimitiveList, lpTriangleList, mapCollisionResultLists[lu16ResultListIndex],
         sbOptimisedBoxTestsEnabled && lbUseOptimisedBoxTests);
 
@@ -794,12 +794,9 @@ namespace CgsCollision
                                                               u32                                      luUserTagA,
                                                               u16                                      lu16UserTagB)
     {
-        const u16 lu16ResultListIndex = static_cast<u16>(
-            PrepareNewPrimitiveTestResultsList(1, luUserTagA, lu16UserTagB));   // :817
-        CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
+        const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(1, luUserTagA, lu16UserTagB);   // :817
 
-        const CgsGeometric::Sphere lSphere = *lpSphere;                          // :822
-
+        CgsGeometric::Sphere lSphere = *lpSphere;                                // :822
         CgsGeometric::AxisAlignedBox lSphereBoundingBox;                         // :823
         lSphereBoundingBox.mMin = lSphere.GetPosition() - lSphere.GetRadius();
         lSphereBoundingBox.mMax = lSphere.GetPosition() + lSphere.GetRadius();
@@ -811,19 +808,17 @@ namespace CgsCollision
             const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode =             // :843
                 lpSpatialData->GetPolygonSoupNodeForResult(liSoup);
 
-            if (!LeafOverlapsBoxXYZ(lpSpacialNode->mBox, lSphereBoundingBox))
+            if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lpSpacialNode->mBox, lSphereBoundingBox).GetBool())
             {
-                continue;
-            }
-
-            if (CgsGeometric::TestSpherePolygonSoup(*lpSpacialNode->mpPolygonSoup, lSphere).GetBool())
-            {
-                lpList->SetNumResults(1);                                        // 0x82812AB0
-                return lu16ResultListIndex;
+                if (CgsGeometric::TestSpherePolygonSoup(*lpSpacialNode->mpPolygonSoup, lSphere).GetBool())
+                {
+                    mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(1);
+                    return lu16ResultListIndex;
+                }
             }
         }
 
-        lpList->SetNumResults(0);                                                // 0x82812A88
+        mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(0);
         return lu16ResultListIndex;
     }
 }

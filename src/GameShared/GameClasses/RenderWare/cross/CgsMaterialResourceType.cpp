@@ -3,23 +3,13 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialAnimation.h"   // ARTIST: its name hash is the unit's second start-up constant (0x82CD2F6C)
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"          // MaterialAssembly::FixupAnimatedMaterial
 #include "GameShared/GameClasses/Graphics/CgsShaderConstantHashTable.h"   // ShaderConstantHashTable::GetName
+#include "GameShared/GameClasses/Graphics/CgsShaderTechnique.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialTechnique.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"   // Sampler / TextureScopeTable
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h" // ProgramBuffer::GetVariableHandleByName
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the unresolved-technique boot gate
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the body
 #define CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\cross/CgsMaterialResourceType.cpp"
-// Reconstructed from BURNOUT_X360_ARTIST.XEX
-//   CgsResource::MaterialResourceType::FixUp  @ 0x828A8280
-//
-// FixUp relocates a streamed-in material (a serialised CgsGraphics::MaterialAssembly
-// image): it rebases the vertex/pixel internal shader-constant sub-blocks and the CPU
-// (material-animation) sub-block, re-runs each sub-block's own relocation, rebases the
-// sampler array and each sampler's leading name pointer, and resolves each sampler's
-// type index by name against the engine's sampler-type name table.
-//
-// PostFixUp (@0x828A83B8) and PostFixUpShaderConstants (@0x828A77E8) are declared in the
-// header but bodied by their own TUs; they are intentionally not defined here.
 
 namespace CgsResource
 {
@@ -31,313 +21,163 @@ namespace CgsResource
         return KU_MATERIAL_RESOURCE_TYPE_ID;
     }
 
-    // FixUp's sampler-type name table (X360 unk_83011A78, 7 entries / 28-byte stride; only
-    // the leading char* of each slot is dereferenced). The strings are NOT present in the
-    // repo rodata exports, so the CONTENTS are un-attested: placeholder empty strings are
-    // used, which makes every real sampler resolve to -1. The lookup loop is faithful.
-    const char* const KapcMaterialSamplerTypeNames[KU_MATERIAL_SAMPLER_TYPE_COUNT] =
+    // FixUp @ 0x828A8280 (DWARF cpp:686, locals lIndex :688, lpMaterial :689, lpBaseData :690): relocate the assembly's
+    // technique table, constant blocks and samplers, and look up each sampler's purpose by name in the texture-purpose
+    // registry (0x83011A78).
+    void MaterialResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        "", "", "", "", "", "", ""
-    };
+        u8 lIndex;
+        CgsGraphics::MaterialAssembly* lpMaterial = static_cast<CgsGraphics::MaterialAssembly*>(lpResource);
+        u8* lpBaseData = static_cast<u8*>(lBaseResource.GetMemoryResource());
 
-    namespace
-    {
-        void LogUnresolvedTechniqueOnce()
+        lpMaterial->mappMaterials.muSlot += reinterpret_cast<u32>(lpBaseData);
+
+        lpMaterial->mpVertexShaderConstants.muSlot = reinterpret_cast<u32>(lpBaseData + lpMaterial->mpVertexShaderConstants.muSlot);
+        lpMaterial->mpVertexShaderConstants->FixUp(lpBaseData);
+
+        lpMaterial->mpPixelShaderConstants.muSlot = reinterpret_cast<u32>(lpBaseData + lpMaterial->mpPixelShaderConstants.muSlot);
+        lpMaterial->mpPixelShaderConstants->FixUp(lpBaseData);
+
+        if (lpMaterial->GetCPUShaderConstants())
         {
-            static bool sbLogged = false;
-            if (!sbLogged && (CgsDev::Message::gxMessageFilterFlags & 1))
-            {
-                sbLogged = true;
-            }
+            lpMaterial->mpCPUShaderConstants.muSlot += reinterpret_cast<u32>(lpBaseData);
+            lpMaterial->mpCPUShaderConstants->FixUp(lpBaseData);
+        }
+
+        lpMaterial->mpaSamplers.muSlot += reinterpret_cast<u32>(lpBaseData);
+        for (lIndex = 0; lIndex < lpMaterial->mi8NumSamplers; ++lIndex)
+        {
+            lpMaterial->mpaSamplers.Get()[lIndex].purpose.muSlot += reinterpret_cast<u32>(lpBaseData);
+            lpMaterial->mpaSamplers.Get()[lIndex].ePurpose = CgsGraphics::gTextureScopeTable.GetTexturePurpose(lpMaterial->mpaSamplers.Get()[lIndex].purpose);
         }
     }
 
-// --- FixUp @ 0x828A8280 -----------------------------------------------------------
-    // Relocate a streamed-in material. Delta = the rw::Resource's load base (asm reads *a3,
-    // the first word of the resource; GetLoadBase == m_baseResources[0], same word). The
-    // serialised blob IS a CgsGraphics::MaterialAssembly: word 0 the technique table, +0x0C
-    // the sampler array, +0x10/+0x14/+0x18 the vertex/pixel/CPU shader-constant sub-blocks.
-    // Each pointer is rebased by the delta; the two internal and one CPU sub-block then re-run
-    // their own relocation FixUp(u8* base). Finally each 20-byte sampler's leading name ptr is
-    // rebased and its type index (+12) is resolved by name against the sampler-type name table.
-    //
-    // Raw-offset access on the serialised blob is the documented exception.
-    void MaterialResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    // PostFixUpShaderConstants @ 0x828A77E8 (DWARF cpp:769, locals :771..:778, :782, :783, :806): for each technique, bind
+    // one stage's internal constants (false: vertex, true: pixel) to the program's registers and to the material's values.
+    void MaterialResourceType::PostFixUpShaderConstants(void* lpResource, ShaderConstantsInternal* /*lpShaderConstants*/,
+                                                        bool lbVertexOrPixel) const
     {
-        u8* const lpBlob  = static_cast<u8*>(lpResource);
-        const u32 luDelta = CgsResource::GetLoadBase(lrResource);
-        u8* const lpBase  = reinterpret_cast<u8*>(static_cast<uintptr_t>(luDelta));
+        u8 luIndex;
+        u8 luIndex2;
+        u8 luIndex3;
+        u8 luNumShaderConstants;
+        u32 luShaderConstantHash;
+        const renderengine::ProgramBuffer* lpProgramBuffer;
+        renderengine::ProgramVariableHandle lTempProgramVariableHandle;
+        CgsGraphics::MaterialAssembly* lpMaterial = static_cast<CgsGraphics::MaterialAssembly*>(lpResource);
 
-        // Rebase + relocate the vertex-stage internal constant block (+0x10), then the table (+0x00).
-        u32 luVtx = *reinterpret_cast<u32*>(lpBlob + 0x10) + luDelta;
-        *reinterpret_cast<u32*>(lpBlob + 0x10) = luVtx;
-        *reinterpret_cast<u32*>(lpBlob + 0x00) += luDelta;
-        reinterpret_cast<ShaderConstantsInternal*>(luVtx)->FixUp(lpBase);
-
-        // Rebase + relocate the pixel-stage internal constant block (+0x14).
-        u32 luPix = *reinterpret_cast<u32*>(lpBlob + 0x14) + luDelta;
-        *reinterpret_cast<u32*>(lpBlob + 0x14) = luPix;
-        reinterpret_cast<ShaderConstantsInternal*>(luPix)->FixUp(lpBase);
-
-        // Rebase + relocate the CPU (material-animation) constant block (+0x18), if present.
-        u32 luCpu = *reinterpret_cast<u32*>(lpBlob + 0x18);
-        if (luCpu)
+        for (luIndex = 0; luIndex < lpMaterial->mu8NumMaterials; ++luIndex)
         {
-            luCpu += luDelta;
-            *reinterpret_cast<u32*>(lpBlob + 0x18) = luCpu;
-            reinterpret_cast<ShaderConstantsCPU*>(luCpu)->FixUp(lpBase);
-        }
+            CgsGraphics::MaterialTechnique* lpMaterialTechnique = lpMaterial->mappMaterials.Get()[luIndex];
+            CgsGraphics::ShaderTechnique* lpShaderTechnique = lpMaterialTechnique->mpShaderTechnique;
 
-        // Rebase the sampler array (+0x0C); mi8NumSamplers is a signed byte @+0x09.
-        const s32 liNumSamplers = static_cast<s32>(*reinterpret_cast<s8*>(lpBlob + 0x09));
-        *reinterpret_cast<u32*>(lpBlob + 0x0C) += luDelta;
-        if (liNumSamplers > 0)
-        {
-            u32 luSampler = 0;
-            do
+            if (!lbVertexOrPixel)
             {
-                // Sampler stride 20 bytes; leading word is a name pointer, rebased.
-                u8* const lpSamplers = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpBlob + 0x0C));
-                u8* const lpSampler  = lpSamplers + 20 * luSampler;
-                *reinterpret_cast<u32*>(lpSampler) += luDelta;
+                luNumShaderConstants = static_cast<u8>(lpShaderTechnique->mInternalVertexShaderConstants.muNumConstantsInstances);
+                lpMaterialTechnique->mi8NumVertexShaderInternalConstants = luNumShaderConstants;
+                lpProgramBuffer = lpShaderTechnique->GetVertexProgramBuffer();
+            }
+            else
+            {
+                luNumShaderConstants = static_cast<u8>(lpShaderTechnique->mInternalPixelShaderConstants.muNumConstantsInstances);
+                lpMaterialTechnique->mi8NumPixelShaderInternalConstants = luNumShaderConstants;
+                lpProgramBuffer = lpShaderTechnique->GetPixelProgramBuffer();
+            }
 
-                // Resolve the sampler's type index by matching its name against the engine's
-                // sampler-type name table (7 entries; on no match -> -1).
-                // SERIALISED SLOT: the sampler's name is a 32-BIT slot (the whole material
-                // blob is the console 32-bit layout -- every other access in this function
-                // is a u32 poke). Reading it as a host pointer splices the following word in
-                // and faults; low-4GB PointerFromU32 is the project convention here.
-                const char* const lpName = reinterpret_cast<const char*>(
-                    static_cast<uintptr_t>(*reinterpret_cast<const u32*>(lpSampler)));
-                s32 liType = -1;
-                for (u32 luEntry = 0; luEntry < KU_MATERIAL_SAMPLER_TYPE_COUNT; ++luEntry)
+            for (luIndex2 = 0; luIndex2 < luNumShaderConstants; ++luIndex2)
+            {
+                if (!lbVertexOrPixel)
                 {
-                    const char* lpCandidate = KapcMaterialSamplerTypeNames[luEntry];
-                    const char* lpScan      = lpName;
-                    while (*lpCandidate == *lpScan)
-                    {
-                        if (*lpCandidate == '\0')
-                        {
-                            liType = static_cast<s32>(luEntry);
-                            break;
-                        }
-                        ++lpCandidate;
-                        ++lpScan;
-                    }
-                    if (liType >= 0)
-                        break;
-                }
-                *reinterpret_cast<s32*>(lpSampler + 12) = liType;   // serialised blob
-
-                ++luSampler;
-            }
-            while (static_cast<s32>(luSampler) < static_cast<s32>(*reinterpret_cast<s8*>(lpBlob + 0x09)));
-        }
-    }
-
-// --- PostFixUpShaderConstants @ 0x828A77E8 --------------------------------------------
-    // For each technique in the material, resolve one shader stage's (vertex or pixel)
-    // named constants against that technique's program buffer and record, per constant, the
-    // register handle plus the index of the matching entry in the material's ShaderConstants
-    // block. The DWARF-attested ShaderConstantsInternal* argument is unused: the per-stage
-    // block is re-derived from the blob (+0x10 vertex / +0x14 pixel). Raw-offset access on
-    // the serialised blob / program / technique structures is the documented exception.
-    //
-    // Program block (technique+0x00): +0x00 vertex ProgramBufferData* / +0x04 pixel,
-    // +0x08 vertex constant count / +0x3C pixel, +0x14 vertex constant-id array / +0x48 pixel,
-    // +0x80 ShaderConstantHashTable. Technique: +0x18 vertex binding list / +0x1C pixel,
-    // +0x20 vertex count byte / +0x21 pixel. Each 4-byte binding entry: [0..1] register-set
-    // (u16-widened byte), [2] block index, [3] register count.
-    void MaterialResourceType::PostFixUpShaderConstants(void* lpResource,
-                                                        ShaderConstantsInternal* /*lpConstants*/,
-                                                        bool lbPixelStage) const
-    {
-        u8* const lpBlob = static_cast<u8*>(lpResource);
-        const u32 luNumMaterials = *reinterpret_cast<u8*>(lpBlob + 0x08);
-        if (luNumMaterials == 0)
-            return;
-
-        // Stage-selected offsets (vertex when !lbPixelStage, pixel otherwise).
-        const u32 luCountFieldOff   = lbPixelStage ? 0x3C : 0x08;  // program: per-stage constant count byte
-        const u32 luDataFieldOff    = lbPixelStage ? 0x04 : 0x00;  // program: per-stage ProgramBufferData*
-        const u32 luIdArrayFieldOff = lbPixelStage ? 0x48 : 0x14;  // program: per-stage constant-id array ptr
-        const u32 luTechCountOff    = lbPixelStage ? 0x21 : 0x20;  // technique: per-stage count byte
-        const u32 luTechListOff     = lbPixelStage ? 0x1C : 0x18;  // technique: per-stage binding list ptr
-        const u32 luBlockOff        = lbPixelStage ? 0x14 : 0x10;  // blob: per-stage ShaderConstants block
-
-        for (u32 luMat = 0; luMat < luNumMaterials; ++luMat)
-        {
-            // SERIALISED SLOT: the technique-pointer array is 32-bit slots (see FixUp).
-            u8* const lpTech    = reinterpret_cast<u8*>(static_cast<uintptr_t>(
-                reinterpret_cast<const u32*>(static_cast<uintptr_t>(*reinterpret_cast<u32*>(lpBlob + 0x00)))[luMat]));
-            if (lpTech == 0)
-            {
-                LogUnresolvedTechniqueOnce();
-                continue;
-            }
-            u8* const lpProgram = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpTech + 0x00));   // serialised blob
-            if (lpProgram == 0)
-            {
-                LogUnresolvedTechniqueOnce();
-                continue;
-            }
-
-            // Mirror the program's per-stage constant count into the technique and read the
-            // per-stage ProgramBufferData* used for the register lookup.
-            const u8 lu8Count = static_cast<u8>(*reinterpret_cast<u32*>(lpProgram + luCountFieldOff));
-            *reinterpret_cast<u8*>(lpTech + luTechCountOff) = lu8Count;
-            const renderengine::ProgramBufferData* const lpData =
-                reinterpret_cast<const renderengine::ProgramBufferData*>(
-                    *reinterpret_cast<u32*>(lpProgram + luDataFieldOff));
-
-            const u32 luCount = lu8Count;
-            if (luCount == 0)
-                continue;
-
-            const CgsGraphics::ShaderConstantHashTable* const lpHashTable =
-                reinterpret_cast<const CgsGraphics::ShaderConstantHashTable*>(lpProgram + 0x80);
-
-            for (u32 luConst = 0; luConst < luCount; ++luConst)
-            {
-                const u32 luOffset = luConst * 4;
-                const u32 luConstantId = *reinterpret_cast<u32*>(
-                    reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpProgram + luIdArrayFieldOff)) + luOffset);
-
-                const char* const lpcName = lpHashTable->GetName(luConstantId);
-                CGS_ASSERT_AT(lpcName != 0, "lpcConstantName", CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE, 808);
-
-                renderengine::ProgramVariableHandle lHandle;
-                if (renderengine::ProgramBuffer::GetVariableHandleByName(
-                        lpData, reinterpret_cast<const u8*>(lpcName), &lHandle))
-                {
-                    // Locate the constant in the material's ShaderConstants block (parallel id array
-                    // at block+0x0C, count at block+0x00) and stash the found index at binding+2.
-                    u8* const lpBlock = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpBlob + luBlockOff));
-                    const u32 luBlockCount = *reinterpret_cast<u32*>(lpBlock);
-
-                    u8 lu8Index = 0;
-                    if (luBlockCount != 0)
-                    {
-                        const u32* const lpuIds =
-                            reinterpret_cast<u32*>(*reinterpret_cast<u32*>(lpBlock + 0x0C));   // serialised blob
-                        u32  luEntry = 0;
-                        bool lbFound = false;
-                        while (true)
-                        {
-                            if (lpuIds[luEntry] == luConstantId)
-                            {
-                                lbFound = true;
-                                break;
-                            }
-                            lu8Index = static_cast<u8>(luEntry + 1);
-                            ++luEntry;
-                            if (luEntry >= luBlockCount)
-                                break;
-                        }
-                        if (lbFound)
-                        {
-                            u8* const lpList = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpTech + luTechListOff));
-                            *reinterpret_cast<u8*>(lpList + luOffset + 2) = lu8Index;
-                        }
-                    }
-
-                    CGS_ASSERT(lu8Index < luBlockCount,
-                               "Tyring to postfixup a constant not present in the programbuffer");
-
-                    u8* const lpList = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpTech + luTechListOff));
-                    *reinterpret_cast<u8*>(lpList + luOffset + 3)  = lHandle.mu8RegisterCount;
-                    *reinterpret_cast<u16*>(lpList + luOffset)     = lHandle.mu8RegisterIndex;
+                    luShaderConstantHash = lpShaderTechnique->mInternalVertexShaderConstants.mpauNamesHash[luIndex2];
                 }
                 else
                 {
-                    CGS_FAIL("Tyring to postfixup a constant not present in the programbuffer");
+                    luShaderConstantHash = lpShaderTechnique->mInternalPixelShaderConstants.mpauNamesHash[luIndex2];
+                }
+
+                const char* lpcConstantName = lpShaderTechnique->mShaderConstantHashTable.GetName(luShaderConstantHash);
+                CGS_ASSERT_AT(lpcConstantName, "lpcConstantName", CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE, 808);
+
+                if (renderengine::ProgramBuffer::GetVariableHandleByName(
+                        reinterpret_cast<const renderengine::ProgramBufferData*>(lpProgramBuffer),
+                        reinterpret_cast<const u8*>(lpcConstantName), &lTempProgramVariableHandle))
+                {
+                    if (!lbVertexOrPixel)
+                    {
+                        for (luIndex3 = 0; luIndex3 < lpMaterial->mpVertexShaderConstants->muNumConstantsInstances; ++luIndex3)
+                        {
+                            if (lpMaterial->mpVertexShaderConstants->mpauNamesHash[luIndex3] == luShaderConstantHash)
+                            {
+                                lpMaterialTechnique->mpaVertexShaderInternalConstantsHandles[luIndex2].muValueIndex = luIndex3;
+                                break;
+                            }
+                        }
+                        CGS_ASSERT_AT(luIndex3 < lpMaterial->mpVertexShaderConstants->muNumConstantsInstances,
+                            "Tyring to postfixup a constant not present in the programbuffer", CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE, 822);
+                        lpMaterialTechnique->mpaVertexShaderInternalConstantsHandles[luIndex2].muNumConstants = lTempProgramVariableHandle.mu8RegisterCount;
+                        lpMaterialTechnique->mpaVertexShaderInternalConstantsHandles[luIndex2].muProgramIndex = lTempProgramVariableHandle.mu8RegisterIndex;
+                    }
+                    else
+                    {
+                        for (luIndex3 = 0; luIndex3 < lpMaterial->GetPixelShaderConstants()->muNumConstantsInstances; ++luIndex3)
+                        {
+                            if (lpMaterial->mpPixelShaderConstants->mpauNamesHash[luIndex3] == luShaderConstantHash)
+                            {
+                                lpMaterialTechnique->mpaPixelShaderInternalConstantsHandles[luIndex2].muValueIndex = luIndex3;
+                                break;
+                            }
+                        }
+                        CGS_ASSERT_AT(luIndex3 < lpMaterial->mpPixelShaderConstants->muNumConstantsInstances,
+                            "Tyring to postfixup a constant not present in the programbuffer", CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE, 836);
+                        lpMaterialTechnique->mpaPixelShaderInternalConstantsHandles[luIndex2].muNumConstants = lTempProgramVariableHandle.mu8RegisterCount;
+                        lpMaterialTechnique->mpaPixelShaderInternalConstantsHandles[luIndex2].muProgramIndex = lTempProgramVariableHandle.mu8RegisterIndex;
+                    }
+                }
+                else
+                {
+                    CGS_FAIL_AT("Tyring to postfixup a constant not present in the programbuffer", CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE, 843);
                 }
             }
         }
     }
 
-// --- PostFixUp @ 0x828A83B8 -----------------------------------------------------------
-    // Second-stage material fix-up (runs after FixUp). Resolves the vertex- and pixel-stage
-    // shader-constant bindings (PostFixUpShaderConstants), rebuilds the animated-material
-    // binding tables (MaterialAssembly::FixupAnimatedMaterial), then for every technique walks
-    // the sampler list building the per-technique sampler-binding table: for each sampler whose
-    // 16-bit id (sampler+0x08) matches a program constant-table entry (8-byte stride, id @+0x04),
-    // append the sampler index to the technique's binding list (technique+0x24) at the running
-    // count (technique+0x22), and bump the external-sampler count (technique+0x23) when the
-    // sampler is flagged external (sampler+0x0A != 0). Finally fold the external count out of the
-    // total. The rw::Resource argument is unused by this override.
+    // PostFixUp @ 0x828A83B8 (DWARF cpp:728, locals :730..:734): bind both stages' constants, set up the animated material,
+    // then list for each technique the samplers its shader reads, and count the ones of a non-material scope apart.
     void MaterialResourceType::PostFixUp(void* lpResource, const rw::Resource& /*lrResource*/) const
     {
-        u8* const lpBlob = static_cast<u8*>(lpResource);
+        CgsGraphics::MaterialAssembly* lpMaterial = static_cast<CgsGraphics::MaterialAssembly*>(lpResource);
+        u8 luIndex;
+        u8 liTextureIndex;
+        s8 liTextureIndex2;
 
-        PostFixUpShaderConstants(lpResource,
-            reinterpret_cast<ShaderConstantsInternal*>(*reinterpret_cast<u32*>(lpBlob + 0x10)), false);
-        PostFixUpShaderConstants(lpResource,
-            reinterpret_cast<ShaderConstantsInternal*>(*reinterpret_cast<u32*>(lpBlob + 0x14)), true);
+        PostFixUpShaderConstants(lpResource, lpMaterial->mpVertexShaderConstants, false);
+        PostFixUpShaderConstants(lpResource, lpMaterial->mpPixelShaderConstants, true);
+        lpMaterial->FixupAnimatedMaterial();
 
-        reinterpret_cast<CgsGraphics::MaterialAssembly*>(lpBlob)->FixupAnimatedMaterial();
-
-        const u32 luNumMaterials = *reinterpret_cast<u8*>(lpBlob + 0x08);
-        if (luNumMaterials == 0)
-            return;
-
-        for (u32 luMat = 0; luMat < luNumMaterials; ++luMat)
+        for (luIndex = 0; luIndex < lpMaterial->mu8NumMaterials; ++luIndex)
         {
-            // SERIALISED SLOT: the technique-pointer array is 32-bit slots (see FixUp).
-            u8* const lpTech = reinterpret_cast<u8*>(static_cast<uintptr_t>(
-                reinterpret_cast<const u32*>(static_cast<uintptr_t>(*reinterpret_cast<u32*>(lpBlob + 0x00)))[luMat]));
-            if (lpTech == 0)
+            lpMaterial->mappMaterials.Get()[luIndex]->mi8NumInternalSamplers = 0;
+            lpMaterial->mappMaterials.Get()[luIndex]->mi8NumExternalSamplers = 0;
+            for (liTextureIndex2 = 0; liTextureIndex2 < lpMaterial->mi8NumSamplers; ++liTextureIndex2)
             {
-                LogUnresolvedTechniqueOnce();
-                continue;
-            }
-            *reinterpret_cast<u8*>(lpTech + 0x22) = 0;   // sampler-binding total (serialised blob)
-            *reinterpret_cast<u8*>(lpTech + 0x23) = 0;   // external-sampler count (serialised blob)
-
-            const s32 liNumSamplers = *reinterpret_cast<s8*>(lpBlob + 0x09);
-            for (s32 liSampler = 0; liSampler < liNumSamplers; ++liSampler)
-            {
-                u8* const lpProgram   = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpTech + 0x00));   // serialised blob
-                if (lpProgram == 0)
+                for (liTextureIndex = 0; liTextureIndex < lpMaterial->mappMaterials.Get()[luIndex]->mpShaderTechnique->miNumSamplers; ++liTextureIndex)
                 {
-                    LogUnresolvedTechniqueOnce();
-                    break;
-                }
-                const s32 liNumEntries = *reinterpret_cast<s8*>(lpProgram + 0x90);   // serialised blob
-                if (liNumEntries > 0)
-                {
-                    u8* const lpEntries = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpProgram + 0x8C));   // serialised blob
-                    u8* const lpSampler = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpBlob + 0x0C)) + 20 * liSampler;
-                    const s16 li16SamplerId = *reinterpret_cast<s16*>(lpSampler + 0x08);   // serialised blob
-
-                    s32  liEntry = 0;
-                    bool lbMatch = false;
-                    while (true)
+                    if (lpMaterial->mpaSamplers.Get()[liTextureIndex2].channel
+                        == lpMaterial->mappMaterials.Get()[luIndex]->mpShaderTechnique->mpaSamplers[liTextureIndex].miChannel)
                     {
-                        if (*reinterpret_cast<s16*>(lpEntries + 8 * liEntry + 4) == li16SamplerId)   // serialised blob
+                        lpMaterial->mappMaterials.Get()[luIndex]->mpai8SamplersIndex[lpMaterial->mappMaterials.Get()[luIndex]->mi8NumInternalSamplers] = liTextureIndex2;
+                        lpMaterial->mappMaterials.Get()[luIndex]->mi8NumInternalSamplers++;
+                        if (lpMaterial->mpaSamplers.Get()[liTextureIndex2].scope != 0)
                         {
-                            lbMatch = true;
-                            break;
+                            lpMaterial->mappMaterials.Get()[luIndex]->mi8NumExternalSamplers++;
                         }
-                        ++liEntry;
-                        if (liEntry >= liNumEntries)
-                            break;
-                    }
-
-                    if (lbMatch)
-                    {
-                        const s8  li8Count = *reinterpret_cast<s8*>(lpTech + 0x22);   // serialised blob
-                        u8* const lpList   = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpTech + 0x24));   // serialised blob
-                        lpList[li8Count]   = static_cast<u8>(liSampler);
-                        ++*reinterpret_cast<u8*>(lpTech + 0x22);   // serialised blob
-                        if (*reinterpret_cast<u16*>(lpSampler + 0x0A) != 0)   // serialised blob
-                            ++*reinterpret_cast<u8*>(lpTech + 0x23);   // serialised blob
+                        break;
                     }
                 }
             }
-
-            *reinterpret_cast<u8*>(lpTech + 0x22) =   // serialised blob
-                static_cast<u8>(*reinterpret_cast<u8*>(lpTech + 0x22) - *reinterpret_cast<u8*>(lpTech + 0x23));   // serialised blob
+            lpMaterial->mappMaterials.Get()[luIndex]->mi8NumInternalSamplers -= lpMaterial->mappMaterials.Get()[luIndex]->mi8NumExternalSamplers;
         }
     }
 }
+
+#undef CGS_ARTIST_CGSMATERIALRESOURCETYPE_FILE

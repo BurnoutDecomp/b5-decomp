@@ -721,7 +721,7 @@ namespace CgsSceneManager
                             continue;
 
                         CgsGeometric::Triangle4::AOSTriangle lAOSTriangle;
-                        laTriangle4s[liTriangle4].GetAOSTriangle(liLane, lAOSTriangle);
+                        laTriangle4s[liTriangle4].GetAOSTriangle(liLane, &lAOSTriangle);
                         // VMX vmaddfp computes normal*0.02 + vertex before the solid draw.
                         const rw::math::vpu::Vector3 lvV0 = OffsetTrianglePoint(lAOSTriangle.mNormal, lAOSTriangle.mVertex0, KF_TRIANGLEOFFSET);
                         const rw::math::vpu::Vector3 lvV1 = OffsetTrianglePoint(lAOSTriangle.mNormal, lAOSTriangle.mVertex1, KF_TRIANGLEOFFSET);
@@ -877,7 +877,7 @@ namespace CgsSceneManager
                     continue;
 
                 CgsGeometric::Triangle4::AOSTriangle lAOSTriangle;
-                lrTriangle4.GetAOSTriangle(liLane, lAOSTriangle);
+                lrTriangle4.GetAOSTriangle(liLane, &lAOSTriangle);
                 lpRenderer->DrawSolidTriangle(
                     lAOSTriangle.mVertex0,
                     lAOSTriangle.mVertex1,
@@ -1118,7 +1118,7 @@ namespace CgsSceneManager
                     continue;
 
                 CgsGeometric::Triangle4::AOSTriangle lAOSTriangle;
-                lrTriangle4.GetAOSTriangle(liLane, lAOSTriangle);
+                lrTriangle4.GetAOSTriangle(liLane, &lAOSTriangle);
                 if (lp3DRenderer)
                 {
                     lp3DRenderer->DrawSolidTriangle(

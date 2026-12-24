@@ -1,5 +1,5 @@
 #include "GameShared/GameClasses/Memory/MemoryMap/CgsMemoryMap.h"
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h" // CgsResource::GetLoadBase64 (rw::Resource load base)
+#include "rw/core/base/rwptr/ptrnative.h"                                 // rw::RwPtrAddBasePtr
 #include "GameShared/GameClasses/Core/CgsAssert.h"                       // CgsDev::Assert Begin/Fire/End + KI_MESSAGEBUFFERSIZE
 #include "GameShared/GameClasses/Development/CgsStrStream.h"             // CgsDev::StrStream (runtime-formatted assert message)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Memory/MemoryMap/CgsMemoryMap.h"
@@ -8,11 +8,7 @@
 //
 // Relocate the on-disk memory map's seven element-array pointers (mpBanks ..
 // mpRWGeneralAllocators) by the resource load base. The X360 first asserts the loaded
-// version equals KI_MEMORY_MAP_VERSION (== 0): the assert text embeds the runtime
-// miVersion, so it is built through a CgsDev::StrStream into a stack message buffer and
-// fired with the explicit Begin/Fire/End triad (matching the committed BrnCgsPlayerName
-// precedent), NOT CGS_ASSERT. The native typed image stores relative pointer values;
-// a non-null pointer receives the full-width PC resource base, while null stays null.
+// version equals KI_MEMORY_MAP_VERSION (== 0). A null table pointer stays null.
 
 namespace CgsMemory
 {
@@ -21,42 +17,23 @@ namespace CgsMemory
 const s32 MemoryMap::KI_MEMORY_MAP_VERSION = 0;
 
 // CgsMemoryMap.cpp / X360 @ 0x8286C8B8
-void MemoryMap::FixUp(const rw::Resource& lrResource)
+void MemoryMap::FixUp(const rw::Resource& lBaseResource)
 {
-    // Version guard. X360 `if (*result)` tests dword 0 (miVersion); the only supported
-    // version is KI_MEMORY_MAP_VERSION (0), so a non-zero / mismatched version asserts.
-    if (miVersion != KI_MEMORY_MAP_VERSION)
-    {
-        CgsDev::Assert::BeginAssert();
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Memory map is version " << miVersion
-                   << ", current version is " << KI_MEMORY_MAP_VERSION << "\n";
-        CgsDev::Assert::FireAssert(
-            lacMessageBuffer,
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Memory\\MemoryMap\\CgsMemoryMap.cpp",
-            43));
-        CgsDev::Assert::EndAssert();
-    }
+    u32 luIndex;   // DWARF :41; the PS3 line table shows no use of it
 
-    // Relocation delta: the rw::Resource's load base. The X360 adds this to each non-null
-    // element-array pointer (dwords 9-15); null stays null.
-    const uintptr_t luBase = CgsResource::GetLoadBase64(lrResource);
+    CGS_ASSERT_STREAM_AT(miVersion == KI_MEMORY_MAP_VERSION,
+        "Memory map is version " << miVersion << ", current version is " << KI_MEMORY_MAP_VERSION << "\n",
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\memory\\memorymap\\CgsMemoryMap.cpp", 43);
 
-    if (mpBanks)
-        mpBanks = reinterpret_cast<MemoryMapBank*>(reinterpret_cast<uintptr_t>(mpBanks) + luBase);
-    if (mpPools)
-        mpPools = reinterpret_cast<MemoryMapPool*>(reinterpret_cast<uintptr_t>(mpPools) + luBase);
-    if (mpRawResources)
-        mpRawResources = reinterpret_cast<MemoryMapRawResource*>(reinterpret_cast<uintptr_t>(mpRawResources) + luBase);
-    if (mpLinearAllocators)
-        mpLinearAllocators = reinterpret_cast<MemoryMapLinearAllocator*>(reinterpret_cast<uintptr_t>(mpLinearAllocators) + luBase);
-    if (mpHeapAllocators)
-        mpHeapAllocators = reinterpret_cast<MemoryMapHeapAllocator*>(reinterpret_cast<uintptr_t>(mpHeapAllocators) + luBase);
-    if (mpRWLinearAllocators)
-        mpRWLinearAllocators = reinterpret_cast<MemoryMapRWLinearAllocator*>(reinterpret_cast<uintptr_t>(mpRWLinearAllocators) + luBase);
-    if (mpRWGeneralAllocators)
-        mpRWGeneralAllocators = reinterpret_cast<MemoryMapRWGeneralAllocator*>(reinterpret_cast<uintptr_t>(mpRWGeneralAllocators) + luBase);
+    // PS3 line table CgsMemoryMap.cpp:45..:51, one line per table. ARTIST 0x8286C99C..0x8286CA88 reads the load base
+    // again for each non-null table and stores null for the others.
+    mpBanks               = mpBanks ? rw::RwPtrAddBasePtr(mpBanks, lBaseResource.GetMemoryResource()) : 0;
+    mpPools               = mpPools ? rw::RwPtrAddBasePtr(mpPools, lBaseResource.GetMemoryResource()) : 0;
+    mpRawResources        = mpRawResources ? rw::RwPtrAddBasePtr(mpRawResources, lBaseResource.GetMemoryResource()) : 0;
+    mpLinearAllocators    = mpLinearAllocators ? rw::RwPtrAddBasePtr(mpLinearAllocators, lBaseResource.GetMemoryResource()) : 0;
+    mpHeapAllocators      = mpHeapAllocators ? rw::RwPtrAddBasePtr(mpHeapAllocators, lBaseResource.GetMemoryResource()) : 0;
+    mpRWLinearAllocators  = mpRWLinearAllocators ? rw::RwPtrAddBasePtr(mpRWLinearAllocators, lBaseResource.GetMemoryResource()) : 0;
+    mpRWGeneralAllocators = mpRWGeneralAllocators ? rw::RwPtrAddBasePtr(mpRWGeneralAllocators, lBaseResource.GetMemoryResource()) : 0;
 }
 
 // CgsMemoryMap.h:66 / X360 @ 0x82663C88 (BrnResource::GameDataModule::CreateBanks)

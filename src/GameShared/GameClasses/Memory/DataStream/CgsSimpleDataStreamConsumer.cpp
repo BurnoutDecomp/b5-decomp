@@ -31,16 +31,6 @@ namespace CgsMemory
         mReader.Destruct();
     }
 
-    // X360 0x82916FD8.
-    // Thin forwarder onto the embedded command reader. The asm forms the reader
-    // subobject address (addi r3, this, 0x80), passes lpDest (r4) and lpuOutIndex
-    // (r5) through unchanged, and tail-delegates to
-    // CgsMemory::DataStreamCommandReader::ReadCom, returning its result verbatim.
-    s32 SimpleDataStreamConsumer::ReadCo(void* lpDest, u32* lpuOutIndex)
-    {
-        return mReader.ReadCom(lpDest, lpuOutIndex);
-    }
-
     // X360 0x82868550 -- EXPORT HOLE, six instructions lifted from the image:
     //   lwz r11,16(r3) / lwz r9,20(r3) / mullw r10,r11,r5 / add r3,r10,r9 /
     //   mr r5,r11 / b XMemCpy

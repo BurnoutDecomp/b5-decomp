@@ -62,6 +62,7 @@ public:
     // the `VName@12@` argument to Registry::GetEntity<VoiceSpec>). Shape-only: stores
     // the value verbatim (no interning -- the value is already an interned Ident).
     explicit Name(uintptr_t luValue) : mHash(static_cast<u32>(luValue)) {}
+    static Name PointerToName(const void* lpPointer) { return Name(reinterpret_cast<uintptr_t>(lpPointer)); }   // DWARF :217
 
     // CgsCommon.h:179. Value-equality on the interned hash. The argument's hash is the
     // first compare operand: ARTIST's asserts spell the receiver first and compare the

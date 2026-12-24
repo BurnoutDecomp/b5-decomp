@@ -96,7 +96,13 @@ namespace CgsResource
         Font* lpFont = static_cast<Font*>(lpResource);
         const void* lpBase = reinterpret_cast<const void*>(luBaseValue);
 
-        for (u32 luIndex = 0; luIndex < lpFont->muNumTexturePages; ++luIndex)
+        u32 luIndex;
+        // PS3 CgsFontResourceType.cpp:198 keeps a counted loop over the characters (+0x1C) with nothing left in it.
+        for (luIndex = 0; luIndex < lpFont->muNumChars; ++luIndex)
+        {
+        }
+
+        for (luIndex = 0; luIndex < lpFont->muNumTexturePages; ++luIndex)
         {
             lpFont->mpapTextures[luIndex] = rw::RwPtrSubtractBasePtr(lpFont->mpapTextures[luIndex], lpBase);
         }

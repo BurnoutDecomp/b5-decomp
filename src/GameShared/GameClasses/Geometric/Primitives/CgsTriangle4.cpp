@@ -4,142 +4,61 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (AOSTriangle::AssertIsValid's streamed dump)
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero (the vspltisw zero register of the lane test)
 
-#include <cmath>
+#include "rw/math/vpu/vector3_operation.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::IsValid
 #define CGS_ARTIST_FILE_CGSTRIANGLE4_H "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsTriangle4.h"
-
-// ============================================================================
-// CgsGeometric::Triangle4 -- reconstructed from BURNOUT_X360_ARTIST.XEX.
-//
-//   CgsGeometric::Triangle4::GetAOSTriangle       @ 0x825B2808
-//   CgsGeometric::Triangle4::AOSTriangle::IsValid @ 0x825BD208
-//
-// Both X360 bodies are dense hand-vectorised VMX/AltiVec (lvx128 / vperm /
-// vrlimi128 / vmsum3fp128 / vrsqrtefp + Newton-Raphson / vcmpeqfp). Hex-Rays
-// could not lower the intrinsics, so these are SEMANTIC reconstructions of the
-// recovered intent (the project's established Triangle4/Line/PackedOobb
-// precedent), preserving the observed memory layout and store order, lowered to
-// portable scalar float math. Cited by X360 address only.
-// ============================================================================
 
 namespace CgsGeometric
 {
-    namespace
-    {
-        // vcmpeqfp self-compare per lane: a component equals itself iff not NaN.
-        inline bool Vec3Finite(const Vector3& lrV)
-        {
-            return lrV.mV.x == lrV.mV.x && lrV.mV.y == lrV.mV.y && lrV.mV.z == lrV.mV.z;
-        }
-    }
-
     // ------------------------------------------------------------------------
-    // GetAOSTriangle @ 0x825B2808
-    //
-    // Extracts triangle `liLane` out of the SoA batch into roOut. The asm uses a
-    // per-element `lvsl`-built permute (selector = liLane*4 bytes) to gather lane
-    // `liLane` of each component vector; lowered here to a direct lane index.
-    //
-    // Store order in the asm (preserved logically here):
-    //   roOut.mVertex0 (+0x00)   <- (mVertex0X[i], mVertex0Y[i], mVertex0Z[i])
-    //   roOut.mVertex1 (+0x10)   <- (mVertex1X[i], mVertex1Y[i], mVertex1Z[i])
-    //   roOut.mVertex2 (+0x20)   <- (mVertex2X[i], mVertex2Y[i], mVertex2Z[i])
-    //   roOut.mNormal  (+0x30)   <- normalize( edgeB x edgeA )
-    //   roOut.mfEdgeCosine0/1/2 (+0x40/+0x44/+0x48) <- mEdgeNCosigns[i]
-    //
-    // where edgeB = mVertex1 - mVertex0 and edgeA = mVertex2 - mVertex1 (the two
-    // vsubfp results the asm feeds, with the 0x63 swizzles, into the cross-product
-    // nmsub idiom). The normal is normalised via vrsqrtefp + two Newton-Raphson
-    // refinement steps; reproduced here with a single rsqrt.
+    // GetAOSTriangle @ 0x825B2808: lane liTriangleIndex of every component row, gathered into the three vertices and the
+    // three edge cosines, and the unit normal of (vertex1 - vertex0) x (vertex2 - vertex1).
     // ------------------------------------------------------------------------
-    void Triangle4::GetAOSTriangle(s32 liLane, AOSTriangle& roOut) const
+    void Triangle4::GetAOSTriangle(s32 liTriangleIndex, AOSTriangle* lpTriangleOut) const
     {
-        const s32 i = liLane;
-
-        // Gather lane `i` of each SoA component into the AOS vertices.
-        roOut.mVertex0.mV.x = (&mVertex0X.mV.x)[i];
-        roOut.mVertex0.mV.y = (&mVertex0Y.mV.x)[i];
-        roOut.mVertex0.mV.z = (&mVertex0Z.mV.x)[i];
-        roOut.mVertex0.mV.w = 0.0f;
-
-        roOut.mVertex1.mV.x = (&mVertex1X.mV.x)[i];
-        roOut.mVertex1.mV.y = (&mVertex1Y.mV.x)[i];
-        roOut.mVertex1.mV.z = (&mVertex1Z.mV.x)[i];
-        roOut.mVertex1.mV.w = 0.0f;
-
-        roOut.mVertex2.mV.x = (&mVertex2X.mV.x)[i];
-        roOut.mVertex2.mV.y = (&mVertex2Y.mV.x)[i];
-        roOut.mVertex2.mV.z = (&mVertex2Z.mV.x)[i];
-        roOut.mVertex2.mV.w = 0.0f;
-
-        // edges (matching the two vsubfp results)
-        const f32 lfBx = roOut.mVertex1.mV.x - roOut.mVertex0.mV.x; // edgeB = V1 - V0
-        const f32 lfBy = roOut.mVertex1.mV.y - roOut.mVertex0.mV.y;
-        const f32 lfBz = roOut.mVertex1.mV.z - roOut.mVertex0.mV.z;
-        const f32 lfAx = roOut.mVertex2.mV.x - roOut.mVertex1.mV.x; // edgeA = V2 - V1
-        const f32 lfAy = roOut.mVertex2.mV.y - roOut.mVertex1.mV.y;
-        const f32 lfAz = roOut.mVertex2.mV.z - roOut.mVertex1.mV.z;
-
-        // normal = edgeB x edgeA (the vpermwi 0x63 swizzle + vnmsubfp idiom)
-        f32 lfNx = lfBy * lfAz - lfBz * lfAy;
-        f32 lfNy = lfBz * lfAx - lfBx * lfAz;
-        f32 lfNz = lfBx * lfAy - lfBy * lfAx;
-
-        // normalise: lenSq = dot3(n,n) (vmsum3fp128); inv = 1/sqrt(lenSq)
-        // (vrsqrtefp + two Newton-Raphson refinements).
-        const f32 lfLenSq = lfNx * lfNx + lfNy * lfNy + lfNz * lfNz;
-        const f32 lfInv = (lfLenSq > 0.0f) ? (1.0f / std::sqrt(lfLenSq)) : 0.0f;
-        lfNx *= lfInv;
-        lfNy *= lfInv;
-        lfNz *= lfInv;
-
-        roOut.mNormal.mV.x = lfNx;
-        roOut.mNormal.mV.y = lfNy;
-        roOut.mNormal.mV.z = lfNz;
-        roOut.mNormal.mV.w = 0.0f;
-
-        // trailing per-lane edge cosines (lfsx loads of lane `i` of each Cosigns vec)
-        roOut.mfEdgeCosine0 = (&mEdge0Cosigns.mV.x)[i];
-        roOut.mfEdgeCosine1 = (&mEdge1Cosigns.mV.x)[i];
-        roOut.mfEdgeCosine2 = (&mEdge2Cosigns.mV.x)[i];
+        lpTriangleOut->mVertex0 = Vector3(mVertex0X.GetComponent(liTriangleIndex), mVertex0Y.GetComponent(liTriangleIndex), mVertex0Z.GetComponent(liTriangleIndex));
+        lpTriangleOut->mVertex1 = Vector3(mVertex1X.GetComponent(liTriangleIndex), mVertex1Y.GetComponent(liTriangleIndex), mVertex1Z.GetComponent(liTriangleIndex));
+        lpTriangleOut->mVertex2 = Vector3(mVertex2X.GetComponent(liTriangleIndex), mVertex2Y.GetComponent(liTriangleIndex), mVertex2Z.GetComponent(liTriangleIndex));
+        lpTriangleOut->mfEdgeCosine0 = mEdge0Cosigns.GetComponent(liTriangleIndex);
+        lpTriangleOut->mfEdgeCosine1 = mEdge1Cosigns.GetComponent(liTriangleIndex);
+        lpTriangleOut->mfEdgeCosine2 = mEdge2Cosigns.GetComponent(liTriangleIndex);
+        lpTriangleOut->mNormal = rw::math::vpu::Normalize(rw::math::vpu::Cross(lpTriangleOut->mVertex1 - lpTriangleOut->mVertex0,
+                                                                              lpTriangleOut->mVertex2 - lpTriangleOut->mVertex1));
     }
 
     // ------------------------------------------------------------------------
     // AOSTriangle::IsValid @ 0x825BD208
-    //
-    // Debug validity predicate. The X360 body is VMX (lvx128 of the four AOS rows,
-    // vcmpeqfp. self-compares for finiteness, vmsum3fp128 dot3 + vrsqrtefp + NR for
-    // the normal unit-length test, and vcmpgtfp range checks on the trailing
-    // scalars against .rdata literals -1.1 / 1.1 / 2.0999999). Lowered to scalar:
-    //
-    //   1. all four xyz rows are finite (x==x lane self-compare)
-    //   2. the face normal is unit length within K_TRIANGLE_NORMAL_TOLERANCE
-    //   3. the three edge cosines lie in their recovered ranges:
-    //        cosine0 in (-1.1, 1.1)
-    //        cosine1 in (-1.1, 2.0999999)
-    //        cosine2 in (-1.1, 1.1)
-    //
-    // FLAGGED: the unit-length epsilon (.rdata unk_82FB9EE0, unvalued in the
-    // export) is inferred. The range literals are read from the asm.
+    // DWARF CgsTriangle4.h:147, local lbIsValid :149; PS3 lines :151..:178. Every test is evaluated and folded with `and`.
+    // The cosine limits are ARTIST's -1.1f (0x82092E7C), 1.1f (0x82004A1C) and 2.1f (0x82092E78).
     // ------------------------------------------------------------------------
     bool Triangle4::AOSTriangle::IsValid() const
     {
-        if (!Vec3Finite(mVertex0)) return false;
-        if (!Vec3Finite(mVertex1)) return false;
-        if (!Vec3Finite(mVertex2)) return false;
-        if (!Vec3Finite(mNormal))  return false;
+        bool lbIsValid = true;
+        lbIsValid &= rw::math::vpu::IsValid(mNormal);
+        lbIsValid &= rw::math::vpu::IsValid(mVertex0);
+        lbIsValid &= rw::math::vpu::IsValid(mVertex1);
+        lbIsValid &= rw::math::vpu::IsValid(mVertex2);
 
-        const f32 lfLenSq = mNormal.mV.x * mNormal.mV.x
-                          + mNormal.mV.y * mNormal.mV.y
-                          + mNormal.mV.z * mNormal.mV.z;
-        const f32 lfLen = std::sqrt(lfLenSq);
-        if (std::fabs(lfLen - 1.0f) > K_TRIANGLE_NORMAL_TOLERANCE.mV.x)
-            return false;
+        lbIsValid &= rw::math::vpu::IsZero(rw::math::vpu::Magnitude(mNormal) - rw::math::vpu::GetVecFloat_One(), K_TRIANGLE_NORMAL_TOLERANCE);
 
-        if (!(mfEdgeCosine0 > -1.1f && mfEdgeCosine0 < 1.1f))        return false;
-        if (!(mfEdgeCosine1 > -1.1f && mfEdgeCosine1 < 2.0999999f))  return false;
-        if (!(mfEdgeCosine2 > -1.1f && mfEdgeCosine2 < 1.1f))        return false;
+        lbIsValid &= mNormal == mNormal;
+        lbIsValid &= mVertex0 == mVertex0;
+        lbIsValid &= mVertex1 == mVertex1;
+        lbIsValid &= mVertex2 == mVertex2;
 
-        return true;
+        lbIsValid &= rw::math::fpu::IsValid(mfEdgeCosine0);
+        lbIsValid &= rw::math::fpu::IsValid(mfEdgeCosine1);
+        lbIsValid &= rw::math::fpu::IsValid(mfEdgeCosine2);
+
+        lbIsValid &= mfEdgeCosine0 == mfEdgeCosine0;
+        lbIsValid &= mfEdgeCosine1 == mfEdgeCosine1;
+        lbIsValid &= mfEdgeCosine2 == mfEdgeCosine2;
+
+        lbIsValid &= mfEdgeCosine0 > -1.1f && mfEdgeCosine0 < 1.1f;
+        lbIsValid &= mfEdgeCosine1 > -1.1f && mfEdgeCosine1 < 2.1f;
+        lbIsValid &= mfEdgeCosine2 > -1.1f && mfEdgeCosine2 < 1.1f;
+
+        return lbIsValid;
     }
 
     // ============================================================================
@@ -209,7 +128,7 @@ namespace CgsGeometric
             }
 
             AOSTriangle lTriangle;
-            GetAOSTriangle(liIndex, lTriangle);
+            GetAOSTriangle(liIndex, &lTriangle);
             lTriangle.AssertIsValid();
         }
     }

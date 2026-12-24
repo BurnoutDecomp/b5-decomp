@@ -125,6 +125,18 @@ namespace CgsGraphics
             E_FLAG_MODEL_USES_INSTANCE_SHADER = 0x01,
         };
         bool GetFlag(EFlag leFlag) const { return (mu8Flags & static_cast<u8>(leFlag)) != 0; }
+        // DWARF CgsModel.h:199, body :331. ARTIST expands the set arm in ModelResourceType::PostFixUp (0x828A7CF4).
+        void SetFlag(u16 luFlag, bool luValue)
+        {
+            if (luValue)
+            {
+                mu8Flags |= luFlag;
+            }
+            else
+            {
+                mu8Flags &= ~luFlag;
+            }
+        }
 
         // CgsModel.h:158, body :397 (below the class).
         void RenderModelOnly(State leState, DispatchFrame* lpDispatchFrame, const rw::math::vpu::Matrix44Affine& lTransform,

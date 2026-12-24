@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "rw/math/vpu/vector3_operation.h"           // IsValid / IsZero
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. CgsSceneManager::CgsCollision result
 // containers:
@@ -31,62 +32,17 @@ namespace CgsCollision
     // CollisionResultList::GetLineTestResult @ 0x828A9EF8 is header-inline now: CgsCollisionResult.h (DWARF CgsCollisionResultList.h:142 / :143).
 
     // -------------------------------------------------------------------------
-    // PrimitiveTestResult::IsValid @ 0x82921378 (142) — REAL as of walls leg 2.
-    //
-    // The old "honest stub" here was gated on "the rodata constant at
-    // unk_821016C0 is NOT recoverable from the export". The .rdata unlock
-    // retired that floor: `x360rd.read(0x821016C0, 4)` == 0x34000000 ==
-    // 1.1920929e-07 == 2^-23 (FLT_EPSILON). With the value in hand the whole
-    // pipeline reads plainly:
-    //
-    //   stage 1 (all four vectors): per-component x==x self-compare on the x/y/z
-    //     lanes (vspltw 0/1/2 + vcmpeqfp., w never tested) -> any NaN is invalid.
-    //   stage 2 (the two NORMAL vectors only): vandc clears the sign bits, the
-    //     vrlimi128(v, v, mask=1, rot=1) replaces the w lane with a copy of x
-    //     (so w is excluded), and vcmpgtfp. against the 2^-23 splat sets the
-    //     "all lanes false" CR6 bit. The branch keeps the record only when that
-    //     bit is CLEAR, i.e. when SOME |component| EXCEEDS 2^-23:
-    //     this is a non-degenerate-normal test (a zero/denormal normal is what
-    //     the caller's "Invalid normal generated" dump is about), not an upper
-    //     magnitude bound.
+    // PrimitiveTestResult::IsValid @ 0x82921378: the four vectors hold no NaN, and neither normal is zero within rwmath's
+    // EPSILON (0x821016C0, 2^-23).
     // -------------------------------------------------------------------------
-    namespace
-    {
-        // unk_821016C0 word 0, read from the image: 0x34000000 == 2^-23.
-        const f32 KF_MIN_NORMAL_COMPONENT = 1.1920929e-07f;
-
-        template <class TLaneVector>
-        inline bool AllFiniteXYZ(const TLaneVector& lrV)
-        {
-            // x==x is false only for NaN (the console never tests the w lane).
-            const f32 lfX = lrV.GetX();
-            const f32 lfY = lrV.GetY();
-            const f32 lfZ = lrV.GetZ();
-            return (lfX == lfX) && (lfY == lfY) && (lfZ == lfZ);
-        }
-
-        inline bool NormalNonDegenerate(const Vector3& lrV)
-        {
-            const f32 lfX = lrV.GetX();
-            const f32 lfY = lrV.GetY();
-            const f32 lfZ = lrV.GetZ();
-            const f32 lfAx = lfX < 0.0f ? -lfX : lfX;   // vandc sign clear
-            const f32 lfAy = lfY < 0.0f ? -lfY : lfY;
-            const f32 lfAz = lfZ < 0.0f ? -lfZ : lfZ;
-            return (lfAx > KF_MIN_NORMAL_COMPONENT)
-                || (lfAy > KF_MIN_NORMAL_COMPONENT)
-                || (lfAz > KF_MIN_NORMAL_COMPONENT);
-        }
-    }
-
     bool PrimitiveTestResult::IsValid() const
     {
-        return AllFiniteXYZ(mPrimitive0Normal)
-            && AllFiniteXYZ(mPrimitive1Normal)
-            && AllFiniteXYZ(mPrimitive0Contact)
-            && AllFiniteXYZ(mPrimitive1Contact)
-            && NormalNonDegenerate(mPrimitive0Normal)
-            && NormalNonDegenerate(mPrimitive1Normal);
+        return rw::math::vpu::IsValid(mPrimitive0Normal)
+            && rw::math::vpu::IsValid(mPrimitive1Normal)
+            && rw::math::vpu::IsValid(mPrimitive0Contact.GetVector3())
+            && rw::math::vpu::IsValid(mPrimitive1Contact.GetVector3())
+            && !rw::math::vpu::IsZero(mPrimitive0Normal)
+            && !rw::math::vpu::IsZero(mPrimitive1Normal);
     }
 }
 }

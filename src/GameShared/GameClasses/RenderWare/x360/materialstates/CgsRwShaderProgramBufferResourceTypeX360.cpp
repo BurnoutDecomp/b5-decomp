@@ -89,8 +89,7 @@ namespace CgsResource
         renderengine::ProgramVariableDescriptor* lpVariable =
             reinterpret_cast<renderengine::ProgramVariableDescriptor*>(
                 reinterpret_cast<u8*>(lpData) + lpData->muMicrocodeSize + 0x14);
-        const u32 luNumVariables = lpData->mu16NumVariables;
-        for (u32 luIndex = 0; luIndex < luNumVariables; ++luIndex, ++lpVariable)
+        for (u32 luIndex = 0; luIndex < lpData->mu16NumVariables; ++luIndex, ++lpVariable)
             lpVariable->mpcName.muSlot -= luMainBase;
 
         lpData->mpPhysicalPart.muSlot -= luSecondaryBase;

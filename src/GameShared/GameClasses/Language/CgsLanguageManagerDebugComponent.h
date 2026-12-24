@@ -47,6 +47,15 @@ namespace CgsLanguage
         // two localisation-QA display modes LanguageManager consults.
         bool ShowKeysOnly() const             { return mbShowKeys; }
         bool ShowLocalisedTextAsStars() const { return mbShowLocalisedTextAsStars; }
+        // DWARF :145. ARTIST expands it in LanguageManager::FindString (0x828647CC..0x828647E0).
+        const char* GetStarString(s32 liLength) const
+        {
+            if (liLength > 5)
+            {
+                liLength = 5;
+            }
+            return mapStars[liLength - 1];
+        }
 
     protected:
         const char* GetName() const ;   // @ 0x82860A58 -> "LanguageManager"

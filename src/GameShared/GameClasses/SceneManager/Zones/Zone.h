@@ -13,6 +13,7 @@
 
 #include "types.hpp"
 #include "rw/math/vpu/types.h"                       // committed rw::math::vpu::Vector2
+#include "rw/math/vpu/vector2_operation.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // committed CGS_ASSERT (flagged substitute)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (the streamed neighbour asserts)
 namespace CgsSceneManager
@@ -68,37 +69,41 @@ namespace CgsSceneManager
         void FixUp(void* lpBaseAddress);
         void FixDown(void* lpBaseAddress);
 
-        // ARTIST 822BAB60: native point in v1 and full VMX edge arithmetic.
-        inline bool IsPointInZone(rw::math::vpu::Vector2::InParam lPoint) const
+        // DWARF Zone.h:201, locals :203..:210 and :217. ARTIST 0x822BAB60: the point is outside when edges lie on both sides of it.
+        inline bool IsPointInZone(const rw::math::vpu::Vector2 lPointParam) const
         {
             CGS_STATIC_ASSERT(offsetof(Zone, miNumPoints) == 0x1A, "ARTIST zone point count");
-            s32 liCountLeft = 0;
-            s32 liCountRight = 0;
-            const __vector4 lvZero = __vspltisw(0);
-            const __vector4 lvOnes = __vspltisw(-1);
-            const __vector4 lvSign = __vslw(lvOnes, lvOnes);
+            rw::math::vpu::Vector2 lPoint = lPointParam;
+            rw::math::vpu::Vector2 lCorner0;
+            rw::math::vpu::Vector2 lCorner1;
+            rw::math::vpu::Vector2 lEdge;
+            rw::math::vpu::Vector2 lOffset;
+            rw::math::vpu::Vector2 lEdgeOrthogonal;
+            rw::math::vpu::VecFloat lDotProduct;
+            s32 liCountLeft = 0, liCountRight = 0;
+
+            lEdgeOrthogonal.SetZero();
+
             for (s16 liIndex = 0; liIndex < miNumPoints; ++liIndex)
             {
-                const __vector4 lvCorner0 = mpPoints[liIndex % miNumPoints].mV;
-                const __vector4 lvCorner1 = mpPoints[(liIndex + 1) % miNumPoints].mV;
-                const __vector4 lvEdge = __vsubfp(lvCorner1, lvCorner0);
-                const __vector4 lvOffset = __vsubfp(lPoint.mV, lvCorner0);
-                const __vector4 lvNegativeY = __vxor(__vspltw(lvEdge, 1), lvSign);
-                __vector4 lvOrthogonal = __vrlimi(lvZero, lvNegativeY, 8, 0);
-                lvOrthogonal = __vrlimi(lvOrthogonal, lvEdge, 4, 3);
-                const __vector4 lvProduct = __vmulfp(lvOffset, lvOrthogonal);
-                const __vector4 lvDot = __vaddfp(__vspltw(lvProduct, 0), __vspltw(lvProduct, 1));
-                u32 luComparison;
-                __vcmpgtfpR(lvZero, lvDot, &luComparison);
-                if ((luComparison & 0x80u) != 0)
-                    ++liCountLeft;
-                else
+                lCorner0 = mpPoints[liIndex % miNumPoints];
+                lCorner1 = mpPoints[(liIndex + 1) % miNumPoints];
+                lEdge = lCorner1 - lCorner0;
+                lOffset = lPoint - lCorner0;
+                lEdgeOrthogonal.SetX(-lEdge.Y());
+                lEdgeOrthogonal.SetY(lEdge.X());
+                lDotProduct = rw::math::vpu::Dot(lOffset, lEdgeOrthogonal);
+
+                if (lDotProduct < 0.0f)
                 {
-                    __vcmpgtfpR(lvDot, lvZero, &luComparison);
-                    if ((luComparison & 0x80u) != 0)
-                        ++liCountRight;
+                    ++liCountLeft;
+                }
+                else if (lDotProduct > 0.0f)
+                {
+                    ++liCountRight;
                 }
             }
+
             return liCountLeft == 0 || liCountRight == 0;
         }
 

@@ -45,15 +45,17 @@ namespace CgsMemory
         // Declared-only (not reconstructed in this TU pass).
         void* AllocateData(s32 liSize, s32 liAlignment);
         s32   AddResult(void* lpResult);
-        u32   GetResultSize() const;
+        // ARTIST 0x82868190 compares the stride unsigned (cmplwi), as DWARF's uint32_t return type gives.
+        u32   GetResultSize() const { return mpReader->miResultSize; }
         u32   GetMaxResultsInBuffer() const;
 
     private:
-        // Declared-only reader-status helpers (CgsDataStreamResultPoster.h:95/98).
-        // AddResults inlines the same get / compare-and-swap directly against the
-        // reader's mEncodedStatus, so these are not reconstructed in this pass.
-        u64  GetReaderEncodedStatus() const;
-        bool SetReaderEncodedStatusConditional(u64 luNewValue, u64 luCurrValue);
+        // Reader-status helpers (CgsDataStreamResultPoster.h:95/98); AddResults' DWARF call list names both.
+        u64  GetReaderEncodedStatus() const { return mpReader->mEncodedStatus.GetValue(); }
+        bool SetReaderEncodedStatusConditional(u64 luNewValue, u64 luCurrValue)
+        {
+            return mpReader->mEncodedStatus.SetValueConditional(luNewValue, luCurrValue);
+        }
 
         // --- member (CgsDataStreamResultPoster.h:92) -------------------------
         DataStreamResultReader* mpReader;  // +0  the reader this poster feeds

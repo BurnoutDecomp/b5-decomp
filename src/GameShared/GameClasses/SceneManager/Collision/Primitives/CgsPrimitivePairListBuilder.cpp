@@ -103,15 +103,12 @@ namespace CgsCollision
             static_cast<CollisionHeader*>(AllocateMemory(sizeof(CollisionHeader)));
 
         // DWARF CgsPrimitivePairListBuilder.cpp:571..:573 (the dossier's local list: lpHeader only) and its one call,
-        // CollisionHeader::SetCheckSum (the checksum byte is A + B + HeaderType, written by the member). STUCK 67.6
-        // (core r32): ARTIST loads the table entry before its first store and computes the checksum word before the
-        // halfword stores; the same statement orders, and a builder-local copy of the table (DWARF :36 declares a
-        // `const uint16_t[6] KAU16_VOLUME_SIZES` in this file beside the header's extern one), leave the score as it is.
+        // CollisionHeader::SetCheckSum (the checksum byte is A + B + HeaderType, written by the member).
+        lpHeader->mu16PrimADataSize         = KAU16_VOLUME_SIZES[lePrimType];
+        lpHeader->mu16PrimBDataSize         = 0;
         lpHeader->mu8PrimTypeA              = static_cast<u8>(lePrimType);
         lpHeader->mu8PrimTypeB              = static_cast<u8>(lePrimType);
         lpHeader->mu8HeaderType             = 0;
-        lpHeader->mu16PrimADataSize         = KAU16_VOLUME_SIZES[lePrimType];
-        lpHeader->mu16PrimBDataSize         = 0;
         lpHeader->mfPadding                 = lfPadding;
         lpHeader->mu16PrimitiveATag         = lu16PrimitiveTag;
         lpHeader->mu16PrimitiveBTag         = 0xFFFF;
@@ -137,18 +134,15 @@ namespace CgsCollision
         CollisionHeader* lpHeader =
             static_cast<CollisionHeader*>(AllocateMemory(sizeof(CollisionHeader)));
 
-        const u8 lu8TypeA = static_cast<u8>(lePrimTypeA);
-        const u8 lu8TypeB = static_cast<u8>(lePrimTypeB);
-
-        lpHeader->mu8PrimTypeA              = lu8TypeA;
-        lpHeader->mu8PrimTypeB              = lu8TypeB;
+        lpHeader->mu16PrimADataSize         = KAU16_VOLUME_SIZES[lePrimTypeA];
+        lpHeader->mu16PrimBDataSize         = KAU16_VOLUME_SIZES[lePrimTypeB];
+        lpHeader->mu8PrimTypeA              = static_cast<u8>(lePrimTypeA);
+        lpHeader->mu8PrimTypeB              = static_cast<u8>(lePrimTypeB);
         lpHeader->mu8HeaderType             = 1;
-        lpHeader->mu16PrimADataSize         = KAU16_VOLUME_SIZES[lu8TypeA];
-        lpHeader->mu16PrimBDataSize         = KAU16_VOLUME_SIZES[lu8TypeB];
         lpHeader->mfPadding                 = lfPadding;
         lpHeader->mu16PrimitiveATag         = lu16PrimitiveTagA;
         lpHeader->mu16PrimitiveBTag         = lu16PrimitiveTagB;
-        lpHeader->mu8DataPaddingAndCheckSum = static_cast<u8>(lu8TypeA + lu8TypeB + 1);
+        lpHeader->SetCheckSum();
     }
 
     // =========================================================================
@@ -533,32 +527,14 @@ namespace CgsCollision
                                                     u16 lu16PrimitiveTagA,
                                                     u16 lu16PrimitiveTagB)
     {
-        // Axis-alignment threshold for the three basis rows (dot > threshold).
-        // MEASURED image bytes, not a guess: flt_82005450 == 3F666666 == 0.9f, loaded at
-        // X360 0x82814740 and broadcast (vspltw) before `vcmpgtfp. v0, dot, threshold`.
-        static const f32 KF_BOX_AXIS_ALIGNED_THRESHOLD = 0.9f;   // flt_82005450
-        // MEASURED: flt_82004014 == 3DCCCCCD == 0.1f, loaded at 0x82814824, compared the
-        // other way round (`vcmpgtfp. v0, threshold, length`) -- hence the reversed reads
-        // below, which are the asm's own operand order, not a stylistic choice.
-        static const f32 KF_BOX_NEAR_IDENTICAL_DISTANCE = 0.1f;  // flt_82004014
-
-        // The five rows, read through the DWARF accessors now that Box lives in CgsBox.h.
-        const Matrix44Affine lFrameA = lpBoxA->GetTransform();
-        const Matrix44Affine lFrameB = lpBoxB->GetTransform();
-        const Vector3        lvDimsA = lpBoxA->GetDimensions();
-        const Vector3        lvDimsB = lpBoxB->GetDimensions();
-
-        // Rows 0/16/32 (the right/up/at basis): aligned when dot(rowA,rowB) > threshold.
-        const bool lbAxis0 = rw::math::vpu::Dot(lFrameA.Right(), lFrameB.Right()).GetFloat() > KF_BOX_AXIS_ALIGNED_THRESHOLD;
-        const bool lbAxis1 = rw::math::vpu::Dot(lFrameA.Up(), lFrameB.Up()).GetFloat()    > KF_BOX_AXIS_ALIGNED_THRESHOLD;
-        const bool lbAxis2 = rw::math::vpu::Dot(lFrameA.At(), lFrameB.At()).GetFloat()    > KF_BOX_AXIS_ALIGNED_THRESHOLD;
-        // Row 64 (half-dimensions, X360 boxA/boxB +0x40) and row 48 (the centre row,
-        // +0x30): near when |A - B| < 0.1.
-        const bool lbDims  = KF_BOX_NEAR_IDENTICAL_DISTANCE > rw::math::vpu::Magnitude(rw::math::vpu::Subtract(lvDimsA, lvDimsB)).GetFloat();
-        const bool lbPos   = KF_BOX_NEAR_IDENTICAL_DISTANCE > rw::math::vpu::Magnitude(rw::math::vpu::Subtract(lFrameA.Pos(), lFrameB.Pos())).GetFloat();
-
-        CGS_ASSERT_AT(!(lbAxis0 && lbAxis1 && lbAxis2 && lbDims && lbPos),
-                   "Attempting to collide two near-identical boxes\n", KAC_ARTIST_ASSERT_FILE, 475);
+        // DWARF cpp:469. ARTIST 0x82005450 is 0.9f and 0x82004014 is 0.1f; the five tests are all evaluated and folded.
+        bool lbSameBox = true;
+        lbSameBox &= rw::math::vpu::Dot(lpBoxA->GetTransform().Right(), lpBoxB->GetTransform().Right()) > 0.9f;   // 0x82005450
+        lbSameBox &= rw::math::vpu::Dot(lpBoxA->GetTransform().Up(), lpBoxB->GetTransform().Up()) > 0.9f;   // 0x82005450
+        lbSameBox &= rw::math::vpu::Dot(lpBoxA->GetTransform().At(), lpBoxB->GetTransform().At()) > 0.9f;   // 0x82005450
+        lbSameBox &= rw::math::vpu::Magnitude(lpBoxA->GetDimensions() - lpBoxB->GetDimensions()) < 0.1f;   // 0x82004014
+        lbSameBox &= rw::math::vpu::Magnitude(lpBoxA->GetTransform().Pos() - lpBoxB->GetTransform().Pos()) < 0.1f;   // 0x82004014
+        CGS_ASSERT_AT(!lbSameBox, "Attempting to collide two near-identical boxes\n", KAC_ARTIST_ASSERT_FILE, 475);
 
         // Two-type (BOX/BOX) header for the pair record.
         AddCollisionHeader(E_VOLUME_TYPE_BOX, E_VOLUME_TYPE_BOX,

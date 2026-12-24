@@ -608,6 +608,9 @@ namespace CgsGraphics
         V* AllocVertices(u32 luNumVertices);                                                 // @0x24DAE8
 
     protected:
+        // DecFIGS CgsImRenderBuffer.h:1154.
+        void PostCommand(s32 liCommandType, ImCommand* lpCommand, u32 luCommandSize);
+
         // DecFIGS CgsImRenderBuffer.h:1213.
         void* AllocateCommand(s32 liCommandType, u32 luCommandSize);
 
@@ -662,6 +665,36 @@ namespace CgsGraphics
     // in via RenderStart @0x827EF548 / RenderEnd. Only RenderStart is X360-attested for this
     // instantiation in this wave.
     typedef ImRenderBuffer<Im3dVertex> Im3dTextRenderBuffer;
+
+    // DecFIGS CgsImRenderBuffer.h:1154, locals :1163/:1164/:1167 (luAddress, :1160, belongs to the PS3 form of the cache-line
+    // clear, which takes one address; the console's __dcbz128 takes offset and base). ARTIST expands it in both SetTransform bodies of
+    // Im3dRenderBufferBase (0x8244FCCC-0x8244FD84, asserts 1157 and 1195) and keeps no separate copy.
+    template<class V>
+    __forceinline void ImRenderBuffer<V>::PostCommand(s32 liCommandType, ImCommand* lpCommand, u32 luCommandSize)
+    {
+        CGS_ASSERT_AT(mbInRenderBlock,
+            "Command called outside of a BeginRendering/EndRendering block", CGS_ARTIST_IM_RENDER_BUFFER_HEADER, 1157);
+
+        __dcbz128(static_cast<s32>(mpWriteBuffer->muCommandBufferWritePos + 128),
+            mpWriteBuffer->mpu8CommandBuffer);
+        const u32 luCommandBufferWritePos = mpWriteBuffer->muCommandBufferWritePos;
+        u8* const lpuCommandBuffer = mpWriteBuffer->mpu8CommandBuffer;
+        const u32 luAlignedSize = (luCommandSize + 15u) & ~15u;
+        if (luCommandBufferWritePos + luAlignedSize <= muCommandBufferSize)
+        {
+            lpCommand->muSize = luAlignedSize;
+            lpCommand->muType = liCommandType;
+            mpWriteBuffer->muCommandBufferWritePos = luCommandBufferWritePos + luAlignedSize;
+            std::memcpy(&lpuCommandBuffer[luCommandBufferWritePos], lpCommand, luCommandSize);
+        }
+        else
+        {
+            SetBufferFullRewindToLastEndRender();
+            CGS_ASSERT_AT(mbFailGracefully,
+                "ImRenderBuffer command buffer is full", CGS_ARTIST_IM_RENDER_BUFFER_HEADER, 1195);
+        }
+    }
+
     // DecFIGS places AllocateCommand at CgsImRenderBuffer.h:1213.
     // ARTIST inlines it in PopMask (0x824501DC-0x8245028C) and keeps no separate copy.
     // The XDK retains a tail call there with plain header inlining.

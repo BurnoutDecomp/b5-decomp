@@ -688,21 +688,21 @@ namespace CgsMemory
         MemoryBank& lParent = mpBanks[lpParams->mu8ParentBankIndex];
         MemoryBank& lChild = mpBanks[lpParams->mu8BankIndex];
 
-        u32 lauFirstCount[MemoryBank::KI_NUM_TYPES];
-        u32 lauFirstIndex[MemoryBank::KI_NUM_TYPES];
-        u32 lauLastCount[MemoryBank::KI_NUM_TYPES];
-        u32 lauLastIndex[MemoryBank::KI_NUM_TYPES];
-        u32 lauNumBlocks[MemoryBank::KI_NUM_TYPES];
+        u32 luFirstParentCount[MemoryBank::KI_NUM_TYPES];
+        u32 luLastParentCount[MemoryBank::KI_NUM_TYPES];
+        u32 luFirstParentIndex[MemoryBank::KI_NUM_TYPES];
+        u32 luLastParentIndex[MemoryBank::KI_NUM_TYPES];
+        u32 luRequiredChildBlocks[MemoryBank::KI_NUM_TYPES];
+        s32 liResource;
         u32 luTotalBlocksNeeded = 0;
 
-        s32 liResource;
         for (liResource = 0; liResource < MemoryBank::KI_NUM_TYPES; ++liResource)
         {
-            lauFirstCount[liResource] = MemoryBlock::KU_INVALID_BLOCK;
-            lauLastCount[liResource]  = MemoryBlock::KU_INVALID_BLOCK;
-            lauFirstIndex[liResource] = MemoryBlock::KU_INVALID_BLOCK;
-            lauLastIndex[liResource]  = MemoryBlock::KU_INVALID_BLOCK;
-            lauNumBlocks[liResource]  = 0;
+            luFirstParentCount[liResource] = MemoryBlock::KU_INVALID_BLOCK;
+            luLastParentCount[liResource]  = MemoryBlock::KU_INVALID_BLOCK;
+            luFirstParentIndex[liResource] = MemoryBlock::KU_INVALID_BLOCK;
+            luLastParentIndex[liResource]  = MemoryBlock::KU_INVALID_BLOCK;
+            luRequiredChildBlocks[liResource]  = 0;
 
             if (lpParams->mau16ParentBlockCounts[liResource] != 0)
             {
@@ -719,12 +719,12 @@ namespace CgsMemory
                         << " is not multiple of child block size\n", CGS_ARTIST_FILE, 1493);
                     return MemoryIO::E_RESULT_BLOCK_SIZES_DONT_MATCH;
                 }
-                lauNumBlocks[liResource] = luSize / lpParams->mau16ChildBankBlockSizes[liResource];
-                luTotalBlocksNeeded += lauNumBlocks[liResource];
+                luRequiredChildBlocks[liResource] = luSize / lpParams->mau16ChildBankBlockSizes[liResource];
+                luTotalBlocksNeeded += luRequiredChildBlocks[liResource];
                 if (!FindContiguousFreeBlocks(lpParams->mau16ParentBlockCounts[liResource], lParent.GetFirstBlock(liResource),
                                               lParent.GetAllowFragmentation(),
-                                              &lauFirstCount[liResource], &lauFirstIndex[liResource],
-                                              &lauLastCount[liResource], &lauLastIndex[liResource]))
+                                              &luFirstParentCount[liResource], &luFirstParentIndex[liResource],
+                                              &luLastParentCount[liResource], &luLastParentIndex[liResource]))
                 {
                     CGS_FAIL_STREAM_AT("Could not find " << lpParams->mau16ParentBlockCounts[liResource]
                         << " contigious free blocks for resource " << rw::BASERESOURCE_BASERESOURCETYPENAMES[liResource]
@@ -745,22 +745,22 @@ namespace CgsMemory
         {
             if (lpParams->mau16ParentBlockCounts[liResource] != 0)
             {
-                MarkRangeAsUsed(lpParams->mu8BankIndex, lauFirstIndex[liResource], lpParams->mau16ParentBlockCounts[liResource]);
+                MarkRangeAsUsed(lpParams->mu8BankIndex, luFirstParentIndex[liResource], lpParams->mau16ParentBlockCounts[liResource]);
 
-                u32 luFirstBlock;
-                u32 luLastBlock;
-                if (!AllocateBlocks(static_cast<u16>(lauNumBlocks[liResource]), lpParams->mu8BankIndex, static_cast<u16>(liResource),
-                                    lpParams->mbIsLeaf, &luFirstBlock, &luLastBlock))
+                u32 luFirstBlockIndex;
+                u32 luLastBlockIndex;
+                if (!AllocateBlocks(static_cast<u16>(luRequiredChildBlocks[liResource]), lpParams->mu8BankIndex, static_cast<u16>(liResource),
+                                    lpParams->mbIsLeaf, &luFirstBlockIndex, &luLastBlockIndex))
                 {
                     CGS_FAIL_STREAM_AT("Not enough blocks found to allocate, but earlier test implied there would be\n", CGS_ARTIST_FILE, 1544);
                     return MemoryIO::E_RESULT_NOT_ENOUGH_GLOBAL_BLOCKS;
                 }
                 lChild.SetBlockSize(liResource, lpParams->mau16ChildBankBlockSizes[liResource]);
-                lChild.SetNumBlocks(liResource, static_cast<u16>(lauNumBlocks[liResource]));
-                lChild.SetFirstBlock(liResource, luFirstBlock);
-                lChild.SetLastBlock(liResource, luLastBlock);
+                lChild.SetNumBlocks(liResource, static_cast<u16>(luRequiredChildBlocks[liResource]));
+                lChild.SetFirstBlock(liResource, luFirstBlockIndex);
+                lChild.SetLastBlock(liResource, luLastBlockIndex);
                 lChild.SetData(liResource, static_cast<u8*>(lParent.GetData(liResource))
-                                           + ((lauFirstCount[liResource] * lParent.GetBlockSize(liResource)) << 10));
+                                           + ((luFirstParentCount[liResource] * lParent.GetBlockSize(liResource)) << 10));
             }
         }
 

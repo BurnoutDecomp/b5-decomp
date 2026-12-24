@@ -63,24 +63,19 @@ SpliceBankStatistics::~SpliceBankStatistics()
     }
 
     // Unlink from the intrusive statistics list headed by spHead.
-    SpliceBankStatistics* lpCursor = spHead;
     if (this == spHead)
     {
         spHead = mpNext;
     }
-    else if (spHead)
+    else
     {
-        for (;;)
+        for (SpliceBankStatistics* lpIter = spHead; lpIter; lpIter = lpIter->mpNext)
         {
-            SpliceBankStatistics* lpNext = lpCursor->mpNext;
-            if (lpNext == this)
+            if (lpIter->mpNext == this)
             {
-                lpCursor->mpNext = lpCursor->mpNext->mpNext;
+                lpIter->mpNext = lpIter->mpNext->mpNext;
                 break;
             }
-            lpCursor = lpCursor->mpNext;
-            if (!lpNext)
-                break;
         }
     }
 

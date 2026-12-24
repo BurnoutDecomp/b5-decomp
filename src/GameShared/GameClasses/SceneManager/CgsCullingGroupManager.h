@@ -41,7 +41,7 @@ namespace CgsSceneManager
         // @ X360 0x828AA580 -- set or clear the (liGroupA, liGroupB) adjacency bit.
         // The grid is symmetric: both (A,B) and (B,A) bits are written so the pair
         // test is order-independent.
-        void SetCullingGroupPair(CullingGroup liGroupA, CullingGroup liGroupB, bool lbEnabled);
+        void SetCullingGroupPair(CullingGroup lCullGroupA, CullingGroup lCullGroupB, bool lbCullCollisions);
 
         // @ X360 0x828BAB48 -- allocate the culling table backing store through the
         // scene resource allocator and build a 0x54 x 4 (84-group) bit grid, then

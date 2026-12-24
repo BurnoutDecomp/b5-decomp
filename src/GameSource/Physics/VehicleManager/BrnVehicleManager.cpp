@@ -5813,7 +5813,7 @@ namespace Vehicle
         const Triangle4* lpCache =
             lpTriCacheInterface->GetCache(static_cast<s32>(luRaceCarIndex));
         Triangle4::AOSTriangle lTriangle;
-        lpCache[liBatch].GetAOSTriangle(liLane, lTriangle);   // {V0,V1,V2, unit normal, edge cosines}
+        lpCache[liBatch].GetAOSTriangle(liLane, &lTriangle);   // {V0,V1,V2, unit normal, edge cosines}
 
         // ---- curb / wall classification --------------------------------------------------------
         // Heights of the triangle's three vertices above the road plane(s) under the car's

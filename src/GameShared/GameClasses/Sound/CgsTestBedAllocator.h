@@ -80,7 +80,7 @@ namespace TestBed
                 return reinterpret_cast<const char**>(&GetEndGuard() + 1);
             }
             // CgsTestBedAllocator.h:716 - validate this block's guards against the history.
-            void SanityCheck(History& lrHistory, const char* lpcAllocatorName);
+            void SanityCheck(History& lHistoryOfAllocs, const char* lpcName);
             // CgsTestBedAllocator.h:765 - log this block's details.
             void Dump(History& lrHistory);
             // CgsTestBedAllocator.h:774 - the user-visible pointer after the header.
@@ -99,8 +99,10 @@ namespace TestBed
         virtual ~Allocator();
 
         // CgsTestBedAllocator.h:161 / :183 - is this pointer a live tracked allocation?
-        bool IsValidMemoryAddress(const void* lpAddress);
-        bool IsValidMemoryAddress(const char* lpcAddress);
+        // Header::SanityCheck calls both without an Allocator, so they are static. ARTIST expands them there:
+        // `> 0x80000000` for the void one (0x82695F8C..0x82695F98), the sign bit for the string one (0x82696084).
+        static bool IsValidMemoryAddress(const void* lpAddress) { if (reinterpret_cast<uintptr_t>(lpAddress) > 0x80000000u) return true; return false; }
+        static bool IsValidMemoryAddress(const char* lpcAddress) { if (reinterpret_cast<uintptr_t>(lpcAddress) >= 0x80000000u) return true; return false; }
 
         // CgsTestBedAllocator.h:206 / :212 / :217 - the optional "tag this alloc" debug string.
         void SetDebugAllocStringBehavior(bool lbRemoveAfterUse);

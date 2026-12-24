@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Graphics/CgsSerialisedPtr.h"
 #include <cstddef>
+#include <cstring>   // strcmp
 
 namespace renderengine { class Texture; class TextureState; }
 
@@ -83,6 +84,7 @@ namespace CgsGraphics
                 SetDispatchBinPointer(0, false);
             }
         }
+        const char* GetPurposeName() const { return mpName; }   // DWARF :153
         const renderengine::Texture* GetTexture() const { return mpTexture; }
 
     private:
@@ -112,6 +114,19 @@ namespace CgsGraphics
                 mTextureScopeElements[i].mpMostRecentCopyInDispatchBin[1] = 0;
         }
         void AddTexturePurpose(TexturePurpose purpose, const char* name, TextureScope scope);
+
+        // DWARF :275, local luPurpose :277. ARTIST expands it in MaterialResourceType::FixUp (0x828A8330..0x828A8388).
+        TexturePurpose GetTexturePurpose(const char* lpPurposeName) const
+        {
+            for (u32 luPurpose = 0; luPurpose < E_MAX_TEXTURE_PURPOSES; ++luPurpose)
+            {
+                if (strcmp(mTextureScopeElements[luPurpose].GetPurposeName(), lpPurposeName) == 0)
+                {
+                    return static_cast<TexturePurpose>(luPurpose);
+                }
+            }
+            return E_TEXTURE_PURPOSE_INVALID;
+        }
 
         // ARTIST8240BE3C..BEB8, over the single registry at83011A78.
         void SetTexturePurposeData(TexturePurpose purpose, const renderengine::Texture* texture)

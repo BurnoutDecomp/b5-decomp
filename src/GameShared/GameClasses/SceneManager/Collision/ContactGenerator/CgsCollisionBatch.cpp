@@ -123,6 +123,15 @@ bool CollisionBatch::PrepareSphereListWithSphereListStream(CgsMemory::SimpleData
     return true;                                                                                                  // :329
 }
 
+// CgsCollisionBatch.cpp:371. ARTIST expands it in CollidePrimitiveListAgainstTriangleList (0x828142CC..0x828142F0).
+bool CollisionBatch::PreparePrimitiveListAgainstTriangleList(const PrimitivePairList* lpPrimitiveList, const TriangleList* lpTriangleList,
+                                                             CollisionResultList* lpResultList, bool lbAllowOptimisedBoxTests)
+{
+    static_cast<PrimitiveListWithTriangleListJobDesc*>(mJobDescription.GetBuffer())->Prepare(
+        lpPrimitiveList, lpTriangleList, lpResultList, lbAllowOptimisedBoxTests);
+    return true;
+}
+
 bool CollisionBatch::PreparePrimitiveListWithTriangleListStream(CgsMemory::SimpleDataStreamProducer* lpStream)
 {
     static_cast<PrimitiveListWithTriangleListStreamJobDesc*>(mJobDescription.GetBuffer())->Prepare(lpStream);      // :395

@@ -80,6 +80,8 @@ namespace CgsGraphics
         // Inlined reads at ARTIST 827E9748 and 827F3A40/827F68EC.
         const ShaderConstantsInternal* GetVertexShaderConstants() const
         { return mpVertexShaderConstants; }
+        // DWARF :112. PS3 expands it in MaterialResourceType::PostFixUpShaderConstants (:828).
+        const ShaderConstantsInternal* GetPixelShaderConstants() const { return mpPixelShaderConstants; }
         ShaderConstantsCPU* GetCPUShaderConstants() const { return mpCPUShaderConstants; }
         const ShaderConstantsCPU* GetCPUParameters() const { return mpCPUShaderConstants; }
 

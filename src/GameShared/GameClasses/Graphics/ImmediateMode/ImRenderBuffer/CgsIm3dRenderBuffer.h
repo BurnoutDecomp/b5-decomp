@@ -29,7 +29,6 @@ public:
     void SetTransform(Matrix44::InParam lModelToWorld, Matrix44::InParam lViewProjection);
 protected:
     virtual bool HandleCommand(const ImCommand* lpCommand, Im3dBase<V>* lpRenderer) const;
-    void PostCommand3d(u32 luType, const ImCommand* lpCommand, u32 luBytes);
 };
 
 // DecFIGS CgsIm3dRenderBuffer.h:130; the CPU vertex is32bytes and the

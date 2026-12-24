@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/RenderWare/cross/CgsMaterialTechniqueResourceType.h"
+#include "GameShared/GameClasses/Containers/CgsHash16.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the unresolved-import boot gate
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
@@ -30,13 +31,10 @@
 //       GameShared/GameClasses/Graphics/CgsShaderConstants.cpp (serialised-block view --
 //       exactly what this call site hands it: a block inside a streamed technique blob)
 //   CgsContainers::CgsHash16::CalculateHash / CgsHash12::CalculateHash
-//       GameShared/GameClasses/Containers/CgsHash16.cpp / CgsHash12.cpp (no header exists
-//       for either; declared here against their definitions, as their other callers do).
+//       GameShared/GameClasses/Containers/CgsHash16.h / CgsHash12.cpp (no header exists
+//       for the second; declared here against its definition, as its other callers do).
 namespace CgsContainers
 {
-    // Return types differ between the two homes (CgsHash16.cpp returns int, CgsHash12.cpp
-    // returns unsigned int); both are the same 32-bit CRC accumulator.
-    namespace CgsHash16 { int CalculateHash(char* a1, int a2); }
     namespace CgsHash12 { u32 CalculateHash(void* lpData, u32 lnSize); }
 }
 
@@ -161,10 +159,8 @@ namespace CgsResource
         uint32_t lu32FragmentCRC32 = reinterpret_cast<uintptr_t>(lpPixelProgramBuffer);
         uint32_t lu32VertexCRC32 = reinterpret_cast<uintptr_t>(lpVertexProgramBuffer);
 
-        lpMaterial->mu16MaterialHash16 = static_cast<u16>(CgsContainers::CgsHash16::CalculateHash(
-            // CgsHash16::CalculateHash is declared with a char* buffer in this tree (CgsHash16.cpp's definition, the
-            // declaration above); the cast only adapts the four-byte local to that parameter type.
-            reinterpret_cast<char*>(&lu32MaterialNameCRC32), 4));
+        lpMaterial->mu16MaterialHash16 = CgsContainers::CgsHash16::CalculateHash(
+            &lu32MaterialNameCRC32, sizeof(lu32MaterialNameCRC32));
         lpMaterial->mu16VertexProgramHash12 = static_cast<u16>(CgsContainers::CgsHash12::CalculateHash(
             &lu32VertexCRC32, sizeof(lu32VertexCRC32)));
         lpMaterial->mu16PixelProgramHash12 = static_cast<u16>(CgsContainers::CgsHash12::CalculateHash(

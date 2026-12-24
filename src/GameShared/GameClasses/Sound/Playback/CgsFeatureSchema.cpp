@@ -16,6 +16,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsDataStructures.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #define CGS_ARTIST_CGSDATASTRUCTURES_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsDataStructures.h"
 namespace CgsSound
 {
@@ -23,36 +24,30 @@ namespace Playback
 {
 
 // @ 0x82691AB8.
-const ParameterSchema* FeatureSchema::GetParameterSchema(u32 au32Index) const
+const ParameterSchema* FeatureSchema::GetParameterSchema(u32 lu32I) const
 {
-    CGS_ASSERT_AT(au32Index < mu32ParameterSchemaCount,
+    CGS_ASSERT_AT(lu32I < mu32ParameterSchemaCount,
                "lu32I < mu32ParameterSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1053);
 
-    const void* lpSchema = mapSchema[au32Index];        // *(this + 4*(a2+5))
-    CGS_ASSERT_AT(lpSchema != 0, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 946);
-
-    if ((reinterpret_cast<uintptr_t>(lpSchema) & 1) != 0)   // clrlwi ; bne
-    {
-        CGS_FAIL(
-                   "This Data Structure is not resolved. (Name  found in a pointer context.)");
-    }
-
-    return reinterpret_cast<const ParameterSchema*>(lpSchema);
+    const ParameterSchema* lpSchema = reinterpret_cast<const ParameterSchema*>(mapSchema[lu32I]);
+    CGS_ASSERT_AT(lpSchema, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 946);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name::PointerToName(lpSchema) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 947);
+    return lpSchema;
 }
 
 // @ 0x82691BE0.
-const SlotSchema* FeatureSchema::GetSlotSchema(u32 au32Index) const
+const SlotSchema* FeatureSchema::GetSlotSchema(u32 lu32I) const
 {
-    const void* lpSchema = *GetSlotSchemaAddress(au32Index);     // lwz r29,0(r3)
-    CGS_ASSERT_AT(lpSchema != 0, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1007);
-
-    if ((reinterpret_cast<uintptr_t>(lpSchema) & 1) != 0)        // clrlwi ; bne
-    {
-        CGS_FAIL(
-                   "This Data Structure is not resolved. (Name  found in a pointer context.)");
-    }
-
-    return reinterpret_cast<const SlotSchema*>(lpSchema);
+    const SlotSchema* lpSchema = *GetSlotSchemaAddress(lu32I);
+    CGS_ASSERT_AT(lpSchema, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1007);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name::PointerToName(lpSchema) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1008);
+    return lpSchema;
 }
 
 // @ 0x82680A30. Const address of slot au32Index (dereferenced by GetSlotSchema).

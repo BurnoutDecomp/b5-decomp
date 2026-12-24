@@ -14,19 +14,22 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsDataStructures.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 namespace CgsSound
 {
 namespace Playback
 {
 
-const FeatureSchema& VoiceSchema::GetFeatureSchema(u32 au32Index) const
+const FeatureSchema& VoiceSchema::GetFeatureSchema(u32 lu32I) const
 {
-    CGS_ASSERT(au32Index < mu32FeatureSchemaCount, "au32Index < mu32FeatureSchemaCount");
-    const FeatureSchema* lpSchema = mapFeatureSchema[au32Index];
-    CGS_ASSERT(lpSchema != 0, "lpFeatureSchema");
-    CGS_ASSERT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
-               "This Data Structure is not resolved. (Name found in a pointer context.)");
+    CGS_ASSERT_AT(lu32I < mu32FeatureSchemaCount, "lu32I < mu32FeatureSchemaCount", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1364);
+    const FeatureSchema* lpSchema = mapFeatureSchema[lu32I];
+    CGS_ASSERT_AT(lpSchema, "lpSchema", CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1281);
+    CGS_ASSERT_STREAM_AT((reinterpret_cast<uintptr_t>(lpSchema) & 1) == 0,
+        "This Data Structure is not resolved. (Name "
+            << Name::PointerToName(lpSchema) << " found in a pointer context.)",
+        CGS_ARTIST_CGSDATASTRUCTURES_H_FILE, 1282);
     return *lpSchema;
 }
 

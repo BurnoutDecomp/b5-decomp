@@ -18,6 +18,9 @@ namespace CgsUnicode
     // The project's UTF-16 code-unit type (DWARF). Used by UnicodeBuffer::Convert(const CgsUtf16*).
     typedef u16 CgsUtf16;
 
+    // DWARF CgsUnicode.h:33.
+    typedef u32 CgsUtf32;
+
     // DecFIGS CgsUnicode.h:68-69 and ARTIST 0x8283560C-0x82835610.
     const u8 KU_TRAILING_BYTE_MASK = 0xC0;
     const u8 KU_TRAILING_BYTE = 0x80;
@@ -94,6 +97,7 @@ namespace CgsUnicode
     // (GameShared/GameClasses/Fonts/CgsUnicode.cpp). Used by CgsGui::SaveLoadSystem::
     // CardRemoved to stage the XShowMessageBoxUI title/text/button strings.
     CgsUtf16* ConvertUtf8ToUtf16(const CgsUtf8* lpUtf8String, CgsUtf16* lpUtf16String);
+    CgsUtf8*  ConvertUtf16ToUtf8(const CgsUtf16* lpUtf16Source, CgsUtf8* lpUtf8Target);
 
     // True iff the string is empty or contains only single-byte (ASCII, high-bit-clear) UTF-8
     // characters up to its NUL terminator. X360 ARTIST 0x824EA850 (DWARF CgsUnicode.h:828

@@ -35,6 +35,7 @@ namespace CgsResource
         void* lpOffset = lBaseResource.GetMemoryResource();
         Volume* lpVolume = static_cast<Volume*>(lpResource);
         const VolumeType vType = lpVolume->GetType();
+        lpVolume->mpVTable = reinterpret_cast<Volume::VTable*>(vType);   // the serialised word occupies the slot, as FixableVolume::FixDown
         TriangleKDTreeProcedural* triKDTree =
             static_cast<TriangleKDTreeProcedural*>(static_cast<AggregateVolume*>(lpVolume)->GetAggregate());
 
@@ -42,7 +43,6 @@ namespace CgsResource
         // (ARTIST 0x828A902C..0x828A9038: both stores come before the tree is touched).
         static_cast<AggregateVolume*>(lpVolume)->SetAggregate(
             reinterpret_cast<Aggregate*>(reinterpret_cast<uintptr_t>(triKDTree) - reinterpret_cast<uintptr_t>(lpOffset)));
-        lpVolume->mpVTable = reinterpret_cast<Volume::VTable*>(vType);   // the serialised word occupies the slot, as FixableVolume::FixDown
 
         // The tree's branch table and the procedural's four member pointers become offsets from their owners.
         KDTree* kdtree = triKDTree->GetKDTree();
@@ -99,8 +99,7 @@ namespace CgsResource
         lDesc = TriangleKDTreeProcedural::GetResourceDescriptor(
             lpKdTree->m_numVerts, lpKdTree->m_numVolumes, lpKdTree->GetKDTree()->muNumBranchNodes,
             lpKdTree->GetBBox(), lpKdTree->m_vTable, sizeof(TriangleKDTreeProcedural));
-        const u32 luSize = lDesc.GetSize() + sizeof(Volume);
-        ResourceDescriptor lFinalDesc(luSize, lDesc.GetAlignment());
+        ResourceDescriptor lFinalDesc(lDesc.GetSize() + sizeof(Volume), lDesc.GetAlignment());
         return lFinalDesc;
     }
 }

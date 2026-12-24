@@ -2,6 +2,7 @@
 #define SPLICE_MANAGER_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Sound/Playback/CgsEnvironment.h"
 
 // ============================================================================
 // GameShared/GameClasses/Sound/Playback/Splicer/SpliceManager.h
@@ -174,8 +175,7 @@ struct SpliceManager
     // hints) and forwards to the heap's polymorphic Allocate slot (0 on failure).
     void* Allocate( u32 luSize, const char* lpcTag );
 
-    // Free a block previously handed out by Allocate, through the same heap (declared
-    // only; own ledger func -- de-inlined call site in ~SpliceBankStatistics).
+    // Free a block previously handed out by Allocate, through the same heap.
     void  Free( void* lpMemory );
 
     // Native-width counterpart of the console helper called by LoadSplice.
@@ -271,5 +271,13 @@ public:
 // (its home); the ctor installs `this` into it. Also re-declared in
 // CgsSpliceBankStatistics.h for the bank code that predates this header.
 extern SpliceManager* gpSpliceManager;
+
+// Header-inline: ARTIST keeps no copy and expands it, with Environment::Free inside, in ~SpliceBankStatistics
+// (0x826A1180..0x826A11BC) and in SplicerContent's operator delete (0x826A37A4..0x826A37F0). DWARF declares the
+// environment as a const reference while Free is a non-const member.
+inline void SpliceManager::Free( void* lpMemory )
+{
+    const_cast<CgsSound::Playback::Environment*>( mpEnvironment )->Free( lpMemory );
+}
 
 #endif // SPLICE_MANAGER_H

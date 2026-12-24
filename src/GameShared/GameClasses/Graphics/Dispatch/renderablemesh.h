@@ -35,6 +35,7 @@ struct RenderableMesh
     void*                          maBuffers[1];            // trailing variable-length buffer table
 
     u32 GetNumVertexBuffers() const { return mu8NumVertexBuffers; }
+    u32 GetNumVertexDescriptors() const { return mu8NumVertexDescriptors; }   // DWARF :134, body :230
     renderengine::IndexBuffer* GetIndexBuffer() const
     {
         return static_cast<renderengine::IndexBuffer*>(maBuffers[0]);

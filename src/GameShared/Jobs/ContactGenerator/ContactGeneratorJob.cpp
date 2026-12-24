@@ -1407,7 +1407,7 @@ void ContactGeneratorJob::ExecutePrimitiveListWithTriangleList(
 
         for (s32 liLane = 0; liLane < 4; ++liLane)
         {
-            lrBlock.GetAOSTriangle(liLane, laAOSTriangles[liLane]);
+            lrBlock.GetAOSTriangle(liLane, &laAOSTriangles[liLane]);
             BuildGPTriangleInstance(laGPTriangles[liLane], laAOSTriangles[liLane]);
         }
 

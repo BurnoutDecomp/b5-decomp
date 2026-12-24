@@ -24,6 +24,10 @@ namespace CgsSceneManager
 {
 namespace CgsCollision
 {
+    struct PrimitivePairList;
+    struct TriangleList;
+    struct CollisionResultList;
+
     // ⭐⭐ ODR FORK #1 RETIRED 2026-08-10 (fill-worker wave 2).
     //
     // This header used to declare a SECOND, 256-byte-opaque
@@ -91,6 +95,8 @@ namespace CgsCollision
         bool PrepareSweptSphereListWithTriangleListStream(CgsMemory::SimpleDataStreamProducer* lpStream,
                                                           CgsDev::DebugRenderStreamReader*     lpDebugStream);
         bool PrepareSphereListWithSphereListStream(CgsMemory::SimpleDataStreamProducer* lpStream);
+        bool PreparePrimitiveListAgainstTriangleList(const PrimitivePairList* lpPrimitiveList, const TriangleList* lpTriangleList,
+                                                     CollisionResultList* lpResultList, bool lbAllowOptimisedBoxTests);
         bool PreparePrimitiveListWithTriangleListStream(CgsMemory::SimpleDataStreamProducer* lpStream);
         bool PreparepLineWithTriangleListStream(CgsMemory::SimpleDataStreamProducer* lpStream);   // DWARF's spelling (h:162)
 

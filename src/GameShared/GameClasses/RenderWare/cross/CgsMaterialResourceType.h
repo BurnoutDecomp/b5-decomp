@@ -41,18 +41,10 @@ public:
     void PostFixUp(void* lpResource, const rw::Resource& lrResource) const ;
 
     // Non-virtual helper (X360 0x828A77E8). The ShaderConstantsInternal* argument is
-    // DWARF-attested but unused by the body (the block is re-derived from the blob).
-    void PostFixUpShaderConstants(void* lpResource, ShaderConstantsInternal* lpConstants, bool lbPixelStage) const;
+    // DWARF-attested but unused by the body, which reads the block from the material.
+    void PostFixUpShaderConstants(void* lpResource, ShaderConstantsInternal* lpShaderConstants, bool lbVertexOrPixel) const;
 };
 
-// FixUp's sampler-type name table: the X360 walks a 7-entry / 28-byte-stride rodata table
-// (unk_83011A78, limit 0xC4 = 7*28) to map a sampler's name string to a type index written
-// at sampler+12. Only the leading char* of each 28-byte slot is dereferenced, so a flat
-// char*[7] reproduces the same name sequence. The name strings are NOT present in the repo
-// rodata exports, so the table CONTENTS are un-attested (placeholder empty strings -> every
-// real sampler currently resolves to -1). The lookup loop itself is transcribed faithfully.
-static const u32 KU_MATERIAL_SAMPLER_TYPE_COUNT = 7;
-extern const char* const KapcMaterialSamplerTypeNames[KU_MATERIAL_SAMPLER_TYPE_COUNT];
 }
 
 #endif // CGS_MATERIAL_RESOURCE_TYPE_H

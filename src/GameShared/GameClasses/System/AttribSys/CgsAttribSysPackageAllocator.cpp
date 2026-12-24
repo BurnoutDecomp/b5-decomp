@@ -39,34 +39,14 @@ bool AttribSysPackageAllocator::Prepare(CgsMemory::HeapMalloc* lpHeapAllocator, 
 // "<package> memory overload.\n" into the assert message buffer and fires the
 // assert; the running miAllocTotal is bumped by liSize regardless. (liFlags is
 // part of the AttribSys allocator interface but unused on this path.)
-void* AttribSysPackageAllocator::Malloc(size_t lnSize, int /*liFlags*/)
+void* AttribSysPackageAllocator::Malloc(size_t liSize, int /*liFlags*/)
 {
-    const s32 liSize = static_cast<s32>(lnSize);
-
     CGS_ASSERT_AT(mbHasAllocator, "mbHasAllocator", CGS_ARTIST_PKGALLOC_H_FILE, 245);
 
-    void* lpResult = mpHeapAllocator->Malloc(liSize, miAlignment);
-    if (!lpResult)
-    {
-        // X360 built this message into CgsDev::Assert::gpcMessageBuffer via an inline
-        // StrStream; reconstructed with a local message buffer (the CgsIDCompress
-        // precedent). StrStream::operator<<(const char*) null-guards to "<NULLSTRING>",
-        // matching the asm aNullstring fallback at 0x821F0418.
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << GetUserPackageName();
-        lStrStream << " memory overload.\n";
-
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            lStrStream.GetBuffer(),
-            CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h",
-            249));
-        CgsDev::Assert::EndAssert();
-    }
-
+    void* lpMemory = mpHeapAllocator->Malloc(liSize, miAlignment);
+    CGS_ASSERT_STREAM_AT(lpMemory, GetUserPackageName() << " memory overload.\n", CGS_ARTIST_PKGALLOC_H_FILE, 249);
     miAllocTotal += liSize;
-    return lpResult;
+    return lpMemory;
 }
 
 // DWARF CgsAttribSysPackageAllocator.h:122 (members :300..:304). ARTIST holds no copy of this function

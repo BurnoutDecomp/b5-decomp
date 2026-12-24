@@ -2,6 +2,7 @@
 #define CGS_ARTIST_CGSMATERIALASSEMBLY_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsMaterialAssembly.h"
 #include "GameShared/GameClasses/RenderWare/cross/CgsRwRenderableResourceType.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "SDKs/RenderEngineClub/MAIN/components/src/indexbuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/vertexbuffer.h"
@@ -13,8 +14,7 @@
 // ARTIST renderable metadata and graph relocation. Native meshes use four-byte
 // pointer slots; FixUp forwards the original resource lanes to the mesh helper.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\cross/CgsRwRenderableResourceType.cpp";
+#define CGS_ARTIST_CGSRWRENDERABLERESOURCETYPE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\cross/CgsRwRenderableResourceType.cpp"
 
 namespace CgsResource
 {
@@ -42,62 +42,45 @@ namespace CgsResource
         }
     }
 
-    // ARTIST 828A9498: relocate the mesh table and object-scope texture graph,
-    // then forward the same five-lane resource to each mesh fixup.
-    void RwRenderableResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    // ARTIST 0x828A9498, DWARF cpp:463 with its locals: relocate the mesh table and the object-scope texture graph, then
+    // each mesh through FixUpRenderableMesh.
+    void RwRenderableResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
         Renderable* lpRenderable = static_cast<Renderable*>(lpResource);
+        u8* lpBaseData = static_cast<u8*>(lBaseResource.GetMemoryResource());
 
-        const uintptr_t luPointerBase = reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]);
+        CGS_ASSERT_STREAM_AT(lpRenderable->mu16VersionNumber >= KU_RENDERABLE_DATA_VERSION,
+            "Error loading renderable. Data is out of date. Data version : " << lpRenderable->mu16VersionNumber
+                << " Code version : " << static_cast<s32>(KU_RENDERABLE_DATA_VERSION), CGS_ARTIST_CGSRWRENDERABLERESOURCETYPE_FILE, 490);
+        CGS_ASSERT_STREAM_AT(lpRenderable->mu16VersionNumber <= KU_RENDERABLE_DATA_VERSION,
+            "Error loading renderable. Code is out of date. Data version : " << lpRenderable->mu16VersionNumber
+                << " Code version : " << static_cast<s32>(KU_RENDERABLE_DATA_VERSION), CGS_ARTIST_CGSRWRENDERABLERESOURCETYPE_FILE, 492);
 
-        // CgsRwRenderableResourceType.cpp:490 / :492 -- the two halves of the version tripwire.
-        CGS_ASSERT_AT(lpRenderable->mu16VersionNumber >= KU_RENDERABLE_DATA_VERSION,
-                   "Error loading renderable. Data is out of date. Data version : ", KAC_ARTIST_ASSERT_FILE, 490);
-        CGS_ASSERT_AT(lpRenderable->mu16VersionNumber <= KU_RENDERABLE_DATA_VERSION,
-                   "Error loading renderable. Code is out of date. Data version : ", KAC_ARTIST_ASSERT_FILE, 492);
+        lpRenderable->mppMeshes = FixUpPointer(lpRenderable->mppMeshes, lpBaseData);
 
-        // 2) the mesh pointer table (X360 `lwz r10,0x14` / `add` / `stw` -- unconditional).
-        lpRenderable->mppMeshes = RebaseSlot(lpRenderable->mppMeshes, luPointerBase);
-
-        // 3) the object-scope texture-info block and everything it points at.
-        Renderable::ObjectScopeTextureInfo* lpTextureInfo = lpRenderable->mpObjectScopeTextureInfo;
-        if (lpTextureInfo != 0)
+        if (lpRenderable->mpObjectScopeTextureInfo != 0)
         {
-            lpTextureInfo = RebaseSlot(lpTextureInfo, luPointerBase);
-            lpRenderable->mpObjectScopeTextureInfo = lpTextureInfo;
-
-            // The three interior tables (X360 +4 / +8 / +0xC, read into temporaries before the
-            // stores). The purpose map and the texture-pointer array are relocated even when the
-            // count is zero, exactly as the console does.
-            lpTextureInfo->mpi16PurposeToIndexMapping =
-                RebaseSlot(lpTextureInfo->mpi16PurposeToIndexMapping, luPointerBase);
-            lpTextureInfo->mppTextures =
-                RebaseSlot(lpTextureInfo->mppTextures, luPointerBase);
-            lpTextureInfo->mppcTextureNames =
-                RebaseSlot(lpTextureInfo->mppcTextureNames, luPointerBase);
-
-            // ...then each texture-name string pointer in the name table.
-            const u32 luNumTextures = lpTextureInfo->mu16NumTextures;
-            for (u32 luName = 0; luName < luNumTextures; ++luName)
+            Renderable::ObjectScopeTextureInfo* lpOstInfo = FixUpPointer(lpRenderable->mpObjectScopeTextureInfo, lpBaseData);
+            lpRenderable->mpObjectScopeTextureInfo = lpOstInfo;
+            lpOstInfo->mpi16PurposeToIndexMapping = FixUpPointer(lpOstInfo->mpi16PurposeToIndexMapping, lpBaseData);
+            lpOstInfo->mppTextures = FixUpPointer(lpOstInfo->mppTextures, lpBaseData);
+            lpOstInfo->mppcTextureNames = FixUpPointer(lpOstInfo->mppcTextureNames, lpBaseData);
+            for (u32 i = 0; i < lpOstInfo->mu16NumTextures; ++i)
             {
-                lpTextureInfo->mppcTextureNames[luName] =
-                    RebaseSlot(lpTextureInfo->mppcTextureNames[luName], luPointerBase);
+                lpOstInfo->mppcTextureNames[i] = FixUpPointer(lpOstInfo->mppcTextureNames[i], lpBaseData);
             }
         }
 
-        // 4) each mesh pointer, then the mesh's own buffer relocation.
-        const u32 luNumMeshes = lpRenderable->mu16NumMeshes;
-        for (u32 luMesh = 0; luMesh < luNumMeshes; ++luMesh)
+        for (u32 luI = 0; luI < lpRenderable->mu16NumMeshes; ++luI)
         {
-            RenderableMesh* lpMesh =
-                RebaseSlot(lpRenderable->mppMeshes[luMesh], luPointerBase);
-            lpRenderable->mppMeshes[luMesh] = lpMesh;
-            FixUpRenderableMesh(lpMesh, lrResource);
+            lpRenderable->mppMeshes[luI] = FixUpPointer(lpRenderable->mppMeshes[luI], lpBaseData);
+            FixUpRenderableMesh(lpRenderable->mppMeshes[luI], lBaseResource);
         }
 
-        // 5) mark the graph relocated.
         if ((lpRenderable->mu16Flags & KU_RENDERABLE_FLAG_FIXED_UP) == 0)
+        {
             lpRenderable->mu16Flags |= KU_RENDERABLE_FLAG_FIXED_UP;
+        }
     }
 
     void RwRenderableResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
@@ -105,7 +88,7 @@ namespace CgsResource
         (void)lpResource;
         (void)lrResource;
         CGS_FAIL_AT(
-            "Don't call this function at runtime", KAC_ARTIST_ASSERT_FILE, 445 /* ARTIST 0x828A7D74 */);
+            "Don't call this function at runtime", CGS_ARTIST_CGSRWRENDERABLERESOURCETYPE_FILE, 445 /* ARTIST 0x828A7D74 */);
 
     }
 
@@ -116,7 +99,7 @@ namespace CgsResource
         (void)lpuOffset;
         (void)lppValue;
         CGS_FAIL_AT(
-            "Should not be called at runtime", KAC_ARTIST_ASSERT_FILE, 1005 /* ARTIST 0x828A7DB4 */);
+            "Should not be called at runtime", CGS_ARTIST_CGSRWRENDERABLERESOURCETYPE_FILE, 1005 /* ARTIST 0x828A7DB4 */);
 
     }
 
@@ -131,12 +114,12 @@ namespace CgsResource
             {
                 if (lpMaterialAssembly->GetLength() == 0)
                 {
-                    CGS_FAIL_AT("Mesh material assembly is empty", KAC_ARTIST_ASSERT_FILE, 1273);
+                    CGS_FAIL_AT("Mesh material assembly is empty", CGS_ARTIST_CGSRWRENDERABLERESOURCETYPE_FILE, 1273);
                     return false;
                 }
                 if (!lpMaterialAssembly->GetMaterial(0))
                 {
-                    CGS_FAIL_AT("Material assembly contains a NULL material", KAC_ARTIST_ASSERT_FILE, 1278);
+                    CGS_FAIL_AT("Material assembly contains a NULL material", CGS_ARTIST_CGSRWRENDERABLERESOURCETYPE_FILE, 1278);
                     return false;
                 }
             }

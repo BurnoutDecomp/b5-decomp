@@ -71,41 +71,33 @@ namespace CgsMemory
     //         count = miResultSize*liResultCount).
     s32 DataStreamResultPoster::AddResults(void* lpResults, s32 liResultCount)
     {
-        DataStreamResultReader* lpReader = mpReader;
+        u64 luCurrEncodedValue;
+        u8  luCurrNumUsers;
+        u32 luCurrNumResults;
+        u32 luCurrDataBufferUsed;
+        u64 luNewEncodedValue;
+        bool lbSetResult;
 
-        u32 luFirstSlot;
-        for (;;)
+        do
         {
-            const u64 luCurrEncoded = lpReader->mEncodedStatus.GetValue();
-
-            luFirstSlot = static_cast<u32>(luCurrEncoded &
-                                           DataStreamResultReader::KU_NUM_RESULTS_MASK);
-            const u32 luNewNumResults = luFirstSlot + static_cast<u32>(liResultCount);
-            if (luNewNumResults > static_cast<u32>(lpReader->miMaxResults))
+            luCurrEncodedValue = GetReaderEncodedStatus();
+            DataStreamResultReader::DecodeStatus(luCurrEncodedValue, &luCurrNumUsers, &luCurrNumResults, &luCurrDataBufferUsed);
+            if (luCurrNumResults + liResultCount > static_cast<u32>(mpReader->miMaxResults))
             {
                 return -1;
             }
 
-            // Replace only the numResults field; keep dataBufferUsed + numUsers.
-            const u64 luNewEncoded =
-                (luCurrEncoded & ~DataStreamResultReader::KU_NUM_RESULTS_MASK) |
-                (static_cast<u64>(luNewNumResults) &
-                 DataStreamResultReader::KU_NUM_RESULTS_MASK);
+            luNewEncodedValue = DataStreamResultReader::EncodeStatus(luCurrNumUsers, luCurrNumResults + liResultCount,
+                                                                     luCurrDataBufferUsed);
+            lbSetResult = SetReaderEncodedStatusConditional(luNewEncodedValue, luCurrEncodedValue);
+        } while (!lbSetResult);
 
-            if (lpReader->mEncodedStatus.SetValueConditional(luNewEncoded, luCurrEncoded))
-            {
-                break;
-            }
-        }
-
-        const s32 liResultSize = lpReader->miResultSize;
-        if (liResultSize != 0)
+        if (GetResultSize() > 0)
         {
-            CgsCore::MemCpy(lpReader->mpcResultBuffer + liResultSize * luFirstSlot,
-                        lpResults,
-                        static_cast<size_t>(liResultSize * liResultCount));
+            char* lpcDest = mpReader->mpcResultBuffer + luCurrNumResults * GetResultSize();
+            CgsCore::MemCpy(lpcDest, lpResults, GetResultSize() * liResultCount);
         }
 
-        return static_cast<s32>(luFirstSlot);
+        return static_cast<s32>(luCurrNumResults);
     }
 }
