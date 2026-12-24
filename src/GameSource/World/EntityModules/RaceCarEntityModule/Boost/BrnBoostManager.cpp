@@ -2,6 +2,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"   // GetUI
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 
 namespace BrnWorld

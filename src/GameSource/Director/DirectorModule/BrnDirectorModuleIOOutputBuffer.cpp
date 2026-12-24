@@ -1,3 +1,4 @@
+#include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"   // GameState::DirectorProfileData
 #include "GameSource/Director/DirectorModule/BrnDirectorModuleIOOutputBuffer.hpp"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT

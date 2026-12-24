@@ -4,6 +4,7 @@
 #include "rw/core/base/rwptr/ptrnative.h"
 
 #include <cstddef>
+#include "SharedClasses/DataLists/ChallengeListEntry.h"   // FixUp / FixDown
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnResource::ChallengeListResourceType::GetSerialisedResourceDescriptor @ 0x8267BCC0
