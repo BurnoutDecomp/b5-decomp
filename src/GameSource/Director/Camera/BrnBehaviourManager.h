@@ -1,7 +1,3 @@
-// ARTIST's director and ICE tables run K_TRIANGLE_NORMAL_TOLERANCE right after KVF_GRAVITY (0x82CD007C / 0x82CD0080, 0x82CD10BC / 0x82CD10C0).
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
-#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameSource/Director/Camera/Utils/BrnTempBoostResponder.h"
 #include "GameSource/Director/Camera/Utils/BrnSpeedResponder.h"
 #include "GameSource/Director/SharedIO/BrnDirectorControllerInfo.h"
@@ -17,6 +13,12 @@
 #include "GameShared/GameClasses/Containers/CgsObjectPool.h"         // CgsContainers::ObjectPool<T,N,TIndex>
 #include "GameSource/Director/Utils/BrnAbstractPool.h"               // BrnDirector::AbstractPool<>, AbstractPoolVoidHandle
 #include "GameSource/Director/Camera/Camera.h"                       // BrnDirector::Camera::Camera (mCamera, by value)
+// ARTIST's director and ICE tables run K_TRIANGLE_NORMAL_TOLERANCE right after KVF_GRAVITY (0x82CD007C / 0x82CD0080, 0x82CD10BC / 0x82CD10C0).
+// They follow the camera headers: both units' .rdata has KF_ASPECTRATIO_WIDESCREEN and the two slow motion factors
+// (0x82001774..0x8200177C, 0x8207A950..0x8207A958) before krMPS2MPH (Wheel.h, 0x82001780, 0x8207A95C).
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameSource/Director/Camera/BrnCameraValidityAccount.h"     // ValidityAccount (per-frame mask reset)
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"       // BehaviourHelperIndex
 #include "GameSource/Director/Camera/BrnBehaviourParameterBank.h"    // Camera::BehaviourParameterBank (:325, by value)

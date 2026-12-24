@@ -1,13 +1,15 @@
 #ifndef GAMESOURCE_DIRECTOR_ARBITRATOR_BRN_DIRECTOR_ARBITRATOR_H
 #define GAMESOURCE_DIRECTOR_ARBITRATOR_BRN_DIRECTOR_ARBITRATOR_H
 
-// ARTIST's director and ICE tables run K_TRIANGLE_NORMAL_TOLERANCE right after KVF_GRAVITY (0x82CD007C / 0x82CD0080, 0x82CD10BC / 0x82CD10C0).
-#include "SDKs/EATech/rwcollision/volume_debug_access.h"
-#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
-#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "types.hpp"
 #include "rw/math/vpu/types.h"                                              // rw::math::vpu::Vector3 / Matrix44Affine
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorState.h"      // ArbitratorState / ArbStateSharedInfo
+// ARTIST's director and ICE tables run K_TRIANGLE_NORMAL_TOLERANCE right after KVF_GRAVITY (0x82CD007C / 0x82CD0080, 0x82CD10BC / 0x82CD10C0).
+// They follow the camera headers: both units' .rdata has KF_ASPECTRATIO_WIDESCREEN and the two slow motion factors
+// (0x82001774..0x8200177C, 0x8207A950..0x8207A958) before krMPS2MPH (Wheel.h, 0x82001780, 0x8207A95C).
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorStateContainer.h" // ArbitratorStateContainer (mStateContainer by value)
 #include "GameSource/Director/Arbitrator/States/BrnArbStateCrashNav.h"      // BrnDirector::ArbStateCrashNav (real layout, by value)
 #include "GameSource/Director/Arbitrator/States/BrnArbStateAttractMode.h"   // BrnDirector::ArbStateAttractMode (real layout, by value)
