@@ -60,7 +60,6 @@ void AptObject::SetHasClass(int bHasClass)
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 AptValue* AptObject::objectMemberLookup(AptValue* const /*pThis*/,
@@ -74,7 +73,6 @@ AptValue* AptObject::objectMemberLookup(AptValue* const /*pThis*/,
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ~AptObject @0x82AF00D0 -- nothing of its own: the hash teardown (mHash.mpTable != null
@@ -100,7 +98,6 @@ void AptObject::SetImplementedObjects(AptArray* pImplementedArray, int nCount)
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 // GetImplementedObjects @0x82AE68F0 -- return the implemented count via
@@ -118,7 +115,6 @@ AptArray* AptObject::GetImplementedObjects(int* pnCountOut) const
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // DoesImplementObject @0x82AE6960 -- is pTarget implemented by this object? First

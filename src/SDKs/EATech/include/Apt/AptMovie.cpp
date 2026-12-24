@@ -338,7 +338,6 @@ void AptMovie::resolve(int nBase, AptConstFile* pConstFile, int32_t* pValueCount
 }
 
 // ARTIST uses the size-mode hash deleting thunk at this release site.
-#pragma optimize("s", on)
 void AptMovie::unresolve(int nBase, int32_t* pValueCount)
 {
     for (int32_t f = 0; f < mnFrameCount; ++f)
@@ -398,4 +397,3 @@ void AptMovie::unresolve(int nBase, int32_t* pValueCount)
         mpLabelHash = 0;
     }
 }
-#pragma optimize("", on)

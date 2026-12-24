@@ -36,7 +36,6 @@ extern int gnAptSwfVersion;
 // StringEquals @0x82AE9898 (0x13) -- push AptBoolean(toString(top) == toString(under)).
 // ---------------------------------------------------------------------------
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 void AptActionInterpreter::_FunctionAptActionStringEquals(AptActionInterpreter* pInterp, LocalContextT*)
@@ -76,7 +75,6 @@ void AptActionInterpreter::_FunctionAptActionStringEquals(AptActionInterpreter* 
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------

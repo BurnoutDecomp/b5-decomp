@@ -71,7 +71,6 @@ const EAStringC* AptValue::Get_ToString(AptValue* pValue, EAStringC* pScratch)
 // ---------------------------------------------------------------------------
 // ARTIST uses the record-form Boolean test at 0x82B038D4.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 void AptActionInterpreter::_FunctionAptActionGetVariable(AptActionInterpreter* pInterp,
@@ -92,7 +91,6 @@ void AptActionInterpreter::_FunctionAptActionGetVariable(AptActionInterpreter* p
 
 // ---------------------------------------------------------------------------
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // _FunctionAptActionSetVariable @0x82B03970 -- opcode 0x1D, AS `name = value`.
@@ -102,7 +100,6 @@ void AptActionInterpreter::_FunctionAptActionGetVariable(AptActionInterpreter* p
 // ---------------------------------------------------------------------------
 // ARTIST 0x82B039E4 calls the counted pop helper for two operands.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptActionInterpreter::_FunctionAptActionSetVariable(AptActionInterpreter* pInterp,
                                                          LocalContextT* pContext)
@@ -122,5 +119,4 @@ void AptActionInterpreter::_FunctionAptActionSetVariable(AptActionInterpreter* p
         gpValuesToRelease->ReleaseValues();
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif

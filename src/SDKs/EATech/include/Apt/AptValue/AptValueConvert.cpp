@@ -26,7 +26,6 @@ extern AptValue*    gpUndefinedValue;
 extern int gnAptSwfVersion;
 // Keep one epilogue per conversion dispatch as in ARTIST.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 // The native CRT parses floating-point text before converting it to float.
@@ -133,7 +132,6 @@ float AptValue::toFloat() const
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // AptValue_toInteger removed -- it was a null-guarding forwarder to the real

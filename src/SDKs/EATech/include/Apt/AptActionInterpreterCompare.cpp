@@ -178,7 +178,6 @@ void AptActionInterpreter::_FunctionAptActionStrictEquals(AptActionInterpreter* 
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 void AptActionInterpreter::_FunctionAptActionEquals(AptActionInterpreter* pInterp, LocalContextT*)
@@ -236,7 +235,6 @@ void AptActionInterpreter::_FunctionAptActionLessThan(AptActionInterpreter* pInt
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------

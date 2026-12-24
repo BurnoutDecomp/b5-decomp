@@ -212,7 +212,6 @@ namespace
 
 // ARTIST writes the nullable offset before Fixup at 0x82AFF608 and again at 0x82AFF630.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptCharacterAnimation::Resolve(void* pBase, AptConstFile* pConstFile, void* pBlock)
 {
@@ -225,7 +224,6 @@ void AptCharacterAnimation::Resolve(void* pBase, AptConstFile* pConstFile, void*
         ? pConstFile->mnSecondaryOffset - uBase : 0;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ARTIST 0x82AFF268: relocate native 32-bit character and import records.

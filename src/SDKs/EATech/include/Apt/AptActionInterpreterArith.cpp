@@ -2,7 +2,6 @@
 
 // Retain the original out-of-line pop boundary and shared epilogue.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"

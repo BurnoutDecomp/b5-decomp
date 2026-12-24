@@ -1,6 +1,5 @@
 // Native ActionScript logical opcodes.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"

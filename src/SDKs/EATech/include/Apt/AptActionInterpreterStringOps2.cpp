@@ -64,7 +64,6 @@ void AptActionInterpreter::_FunctionAptActionSubString(AptActionInterpreter* pIn
 // ToNumber @0x82AFABA8 (0x4A) -- coerce the top to a number in place.
 // ---------------------------------------------------------------------------
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 void AptActionInterpreter::_FunctionAptActionToNumber(AptActionInterpreter* pInterp, LocalContextT*)

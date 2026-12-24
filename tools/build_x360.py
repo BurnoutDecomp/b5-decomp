@@ -199,8 +199,11 @@ PATH_FLAGS = {
     # and 0x82143A3E from one base (0x82B06434 addi r4,r29,-1). Over the 135 Apt objects (the unity and every standalone
     # member) the entry gains AptError::objectMemberSet 0x82AFB128 (256 B) and
     # AptActionInterpreter::_FunctionAptActionTargetPath 0x82B09050 (356 B) and loses no exact function (sdk round 68).
-    "src/SDKs/EATech/Apt/": ["/GF-"],
-    "src/SDKs/EATech/include/Apt/": ["/GF-"],
+    # /Os: about 400 Apt functions compare into cr0, as this table's other /Os libraries do, and with it the 161 per-function
+    # `#pragma optimize("s")` lines the sources carried leave the same functions exact, so they are gone (2026-12-24: 40 functions
+    # become exact in the runtime unity; the 29 that were tuned to /O2 are rewritten).
+    "src/SDKs/EATech/Apt/": ["/Os", "/GF-"],
+    "src/SDKs/EATech/include/Apt/": ["/Os", "/GF-"],
 }
 
 

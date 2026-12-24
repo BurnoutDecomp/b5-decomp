@@ -66,7 +66,6 @@ void AptActionInterpreter::_FunctionAptActionThrow(AptActionInterpreter* pInterp
 // ---------------------------------------------------------------------------
 // ARTIST records the string-defined test at 0x82AFAD38 before branching.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptActionInterpreter::_FunctionAptActionToString(AptActionInterpreter* pInterp,
                                                       LocalContextT* /*pContext*/)
@@ -81,7 +80,6 @@ void AptActionInterpreter::_FunctionAptActionToString(AptActionInterpreter* pInt
     }
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ===========================================================================
@@ -301,7 +299,6 @@ namespace
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 void AptActionInterpreter::_FunctionAptActionTry(AptActionInterpreter* pInterp,

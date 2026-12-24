@@ -48,7 +48,6 @@ extern const EAStringC& gAptObjectClassName;   // &dword_8324E650
 
 // ARTIST 0x82AF41B8. Link the subclass prototype to its superclass.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 void AptActionInterpreter::_FunctionAptActionExtends(AptActionInterpreter* pInterp, LocalContextT*)
@@ -114,7 +113,6 @@ void AptActionInterpreter::_FunctionAptActionImplementsOp(AptActionInterpreter* 
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------

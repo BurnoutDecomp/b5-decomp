@@ -198,7 +198,6 @@ void DOGMA_PoolManager::operator delete[](void* p)
 // and consumed by the branch at 0x82ADB8A4.
 // ---------------------------------------------------------------------------
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 DOGMA_PoolManager::DOGMA_PoolManager(size_t mainPoolSizeBytes,
     size_t overflowPoolSizeBytes,
@@ -238,7 +237,6 @@ DOGMA_PoolManager::DOGMA_PoolManager(size_t mainPoolSizeBytes,
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------
@@ -246,7 +244,6 @@ DOGMA_PoolManager::DOGMA_PoolManager(size_t mainPoolSizeBytes,
 // Size optimization preserves the native outside-allocation loop at 0x82ADB9B8.
 // ---------------------------------------------------------------------------
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 DOGMA_PoolManager::~DOGMA_PoolManager()
 {
@@ -276,7 +273,6 @@ DOGMA_PoolManager::~DOGMA_PoolManager()
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------

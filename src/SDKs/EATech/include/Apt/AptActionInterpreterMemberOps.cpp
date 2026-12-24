@@ -264,7 +264,6 @@ void AptActionInterpreter::_FunctionAptActionEnumerate2(AptActionInterpreter* pI
 // operands are present) collapse to `undefined`.
 // ---------------------------------------------------------------------------
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 void AptActionInterpreter::_FunctionAptActionCastOp(AptActionInterpreter* pInterp, LocalContextT*)
@@ -289,7 +288,6 @@ void AptActionInterpreter::_FunctionAptActionCastOp(AptActionInterpreter* pInter
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ARTIST 82AEA788 (0x54). Unlike CastOp, the class is on top.

@@ -20,7 +20,6 @@
 
 // XDK size optimization matches ARTIST at 0x82AF14B0 and 0x82AE61C8.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include <new>

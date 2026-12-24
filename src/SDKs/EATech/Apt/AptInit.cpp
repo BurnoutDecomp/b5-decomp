@@ -277,7 +277,6 @@ void AptSetSimulationThreadID()
 // ARTIST 0x82AE91F0. Initialize the shared animation and string data, then
 // construct the deferred-release vector in the shared DOGMA pool.
 // ARTIST uses one epilogue for both outcomes of the allocation.
-#pragma optimize("s", on)
 void AptCommonInitialize(const AptInitParmsT* pConfig)
 {
     _InterlockedExchange(&gbAptCommonInitDone, 1);
@@ -287,7 +286,6 @@ void AptCommonInitialize(const AptInitParmsT* pConfig)
 
     gpValuesToRelease = new AptValueVector(pConfig->iDeferedVectorSize);
 }
-#pragma optimize("", on)
 
 // ===========================================================================
 // AptValueInitialize @0x82B02800 -- the AS value-singleton bootstrap (wired IN FULL).
@@ -840,7 +838,6 @@ EA::Thread::AtomicUint32 gAptGlobalExtensionLock;
 // AptValueShutdown @82AF2BE0: destroy GC references before releasing each pinned
 // singleton. The extension object is protected by the original reservation lock.
 // ARTIST uses the size-mode hash deleting thunk at this release site.
-#pragma optimize("s", on)
 void AptValueShutdown(int /*bQuiet*/)
 {
     if (gpAptClassRegistry)
@@ -893,7 +890,6 @@ void AptValueShutdown(int /*bQuiet*/)
     gpObjRegistrationFunc->Release();
     gpObjRegistrationFunc = 0;
 }
-#pragma optimize("", on)
 
 // ===========================================================================
 // AptUpdateShutdown @0x82B0C170 -- tear down the Apt sim/update side (counterpart of

@@ -13,7 +13,6 @@
 
 // XDK size optimization matches ARTIST at 0x82AF0E80.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include "SDKs/EATech/include/Apt/AptPrototype.h"
@@ -75,13 +74,11 @@ AptPrototype::AptPrototype()
 #if defined(_XBOX) && defined(_MSC_VER)
 // ARTIST compiles this destructor at full optimisation (cr6 test, ~AptValueWithHash
 // inlined), like ~AptObject; the rest of the file keeps the size form.
-#pragma optimize("", on)
 #endif
 AptPrototype::~AptPrototype()
 {
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 // ---------------------------------------------------------------------------

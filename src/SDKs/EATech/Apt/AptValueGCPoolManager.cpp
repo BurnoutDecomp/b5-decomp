@@ -146,7 +146,6 @@ AptValueGC_PoolManager::AptValueGC_PoolManager(size_t mainPoolSizeBytes,
 // ---------------------------------------------------------------------------
 // The XDK size path reproduces the compact min/max scan at 0x82ADB7E0.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptValueGC_PoolManager::StaticInitialize()
 {
@@ -169,7 +168,6 @@ void AptValueGC_PoolManager::StaticInitialize()
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------
@@ -179,7 +177,6 @@ void AptValueGC_PoolManager::StaticInitialize()
 // ---------------------------------------------------------------------------
 // ARTIST 0x82AE57F0 uses a record-form test of the native free result.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptValueGC_PoolManager::DeallocateAptValueGC(void* pItem, size_t nAllocatedSize)
 {
@@ -190,7 +187,6 @@ void AptValueGC_PoolManager::DeallocateAptValueGC(void* pItem, size_t nAllocated
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------
@@ -204,7 +200,6 @@ void AptValueGC_PoolManager::DeallocateAptValueGC(void* pItem, size_t nAllocated
 // ---------------------------------------------------------------------------
 // The native size path emits the original inline item checks at 0x82AE0DF8.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 AptValue* AptValueGC_PoolManager::GetFirstAptValue()
 {
@@ -227,7 +222,6 @@ AptValue* AptValueGC_PoolManager::GetFirstAptValue()
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------

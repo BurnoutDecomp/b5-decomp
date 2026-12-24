@@ -10,7 +10,6 @@
 
 // XDK size optimization matches ARTIST at 0x82AE2F30 and 0x82AE72E8.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include "SDKs/EATech/include/Apt/AptCIH.h"

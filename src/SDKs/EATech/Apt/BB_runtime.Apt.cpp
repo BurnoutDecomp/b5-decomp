@@ -17,8 +17,6 @@
 // Order: the linear order that keeps the most adjacent member transitions of ARTIST's layout
 // forward (406 of 547; first member DogmaAllocator.cpp, the object's first functions at
 // 0x82AD4898); members with no function ARTIST places in the range follow alphabetically.
-// Several members carry per-function #pragma optimize("s", on) regions; in this TU a region a
-// member leaves open also covers the members after it.
 
 #include "DogmaAllocator.cpp"
 #include "../include/Apt/AptRenderItemAnimation.cpp"

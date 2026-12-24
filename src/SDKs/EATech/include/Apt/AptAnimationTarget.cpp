@@ -214,7 +214,6 @@ void AptAnimationTarget::ProcessAptInput(unsigned int nPackedInput, int bFirstTh
 // ProcessInputs @0x82B01FD0 -- drain the queued-input ring this frame: dispatch each
 // packed event (the first event of the frame flagged), then reset the fill counter.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptAnimationTarget::ProcessInputs()
 {
@@ -233,7 +232,6 @@ void AptAnimationTarget::ProcessInputs()
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ===========================================================================
@@ -312,7 +310,6 @@ void AptValueSet<T>::add(T pValue)
 // Release the slot's value and null the slot. True iff one was removed.
 // ---------------------------------------------------------------------------
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 template <class T>
@@ -348,7 +345,6 @@ int AptValueSet<AptCIH*>::remove(AptCIH* pValue)
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 template void AptValueSet<AptValue*>::add(AptValue*);
@@ -365,7 +361,6 @@ template void AptValueSet<AptCIH*>::add(AptCIH*);
 // ---------------------------------------------------------------------------
 // ARTIST records the in-removal-list flag at 0x82AEE42C.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptAnimationTarget::AddToRemList(AptCIH* pItem)
 {
@@ -391,7 +386,6 @@ void AptAnimationTarget::AddToRemList(AptCIH* pItem)
         ++snDelayedReleaseListSize;                   // appended past the fill run
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------
@@ -731,7 +725,6 @@ int AptAnimationTarget::RemoveTimerFunctions(AptCIH* pContext)
 // ---------------------------------------------------------------------------
 // ARTIST records the sprite or custom-control predicate at 0x82B0C940.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptAnimationTarget::TickNewInsts()
 {
@@ -755,7 +748,6 @@ void AptAnimationTarget::TickNewInsts()
     snNewInstSize = 0;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------

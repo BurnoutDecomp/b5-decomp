@@ -12,7 +12,6 @@
 
 // XDK size optimization matches ARTIST at 0x82AEAFC8.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include "SDKs/EATech/include/Apt/AptPseudoDisplayList.h"

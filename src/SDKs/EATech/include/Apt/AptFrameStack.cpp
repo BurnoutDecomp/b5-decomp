@@ -17,7 +17,6 @@
 
 // XDK size optimization matches ARTIST at 0x82AF02A0 and 0x82AF5258.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include "SDKs/EATech/include/Apt/AptFrameStack.h"
@@ -81,13 +80,11 @@ AptFrameStack::AptFrameStack(AptFrameStack* pEnclosingScope, int nHashSize)
 #if defined(_XBOX) && defined(_MSC_VER)
 // ARTIST compiles this destructor at full optimisation (cr6 test, ~AptValueWithHash
 // inlined), like ~AptObject; the rest of the file keeps the size form.
-#pragma optimize("", on)
 #endif
 AptFrameStack::~AptFrameStack()
 {
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 // ---------------------------------------------------------------------------

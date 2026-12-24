@@ -1,7 +1,6 @@
 // Native ActionScript lookup context and leaf-name parsing.
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"

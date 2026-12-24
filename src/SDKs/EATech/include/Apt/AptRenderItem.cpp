@@ -157,7 +157,6 @@ AptRenderItem::AptRenderItem(const AptRenderItem* pSource, int nCreatedOnTick, b
 // ARTIST tests with the record forms (0x82AE5310 `cmplwi r4,0`); the new matrix is
 // value-initialised (memset 0x82AE5344) before the copy.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::SetMaskMatrix(const AptMatrix* pMatrix)
 {
@@ -177,13 +176,11 @@ void AptRenderItem::SetMaskMatrix(const AptMatrix* pMatrix)
     }
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // CopyRenderDataFrom @0x82AE5400 -- transfer pSource's visual state onto this item.
 // ARTIST tests with the record forms (0x82AE5468 `cmplwi r11,0`).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::CopyRenderDataFrom(const AptRenderItem* pSource)
 {
@@ -212,7 +209,6 @@ void AptRenderItem::CopyRenderDataFrom(const AptRenderItem* pSource)
     mbIsVisible = pSource->mbIsVisible;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // dtor @0x80F860 (X360 twin @0x82AEBCE0 -- manager-chain teardown decompiled from
@@ -334,7 +330,6 @@ const AptMatrix* AptRenderItem::GetMaskPositionMatrixConst() const { return mpMa
 // ARTIST: value-initialised matrix (memset 0x82AE5228) seeded with identity; record-form test
 // 0x82AE51FC.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 AptMatrix* AptRenderItem::GetPositionMatrixWritable()
 {
@@ -345,12 +340,10 @@ AptMatrix* AptRenderItem::GetPositionMatrixWritable()
     return mpPositionMatrix;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ARTIST: pool new-expression with a null test before the copy constructor (0x82AE52BC..D8).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 AptCXForm* AptRenderItem::GetColorMatrixWritable()
 {
@@ -361,7 +354,6 @@ AptCXForm* AptRenderItem::GetColorMatrixWritable()
     return mpColorMatrix;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---- depth / clip depth ---------------------------------------------------
@@ -374,11 +366,9 @@ bool AptRenderItem::GetIsMask() const    { return (mFlags & 0x40000000u) != 0; }
 // the bulk TU let an earlier member's open /Os region cover the start of this file; the regions
 // 14681325e added before it close with optimize("", on), which reset it to /O2.)
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 bool AptRenderItem::GetHasMask() const   { return static_cast<bool>(mbHasMask) && mpMask != 0; }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 AptRenderItem* AptRenderItem::GetMask() const { return mpMask; }
 
@@ -388,7 +378,6 @@ AptCharacter*       AptRenderItem::GetCharacterWritable() const { return mpChara
 
 // ARTIST uses the record-form zero-reference test at 0x82AE0854.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::SetCharacter(AptCharacter* pCharacter)
 {
@@ -397,7 +386,6 @@ void AptRenderItem::SetCharacter(AptCharacter* pCharacter)
     mpCharacter = pCharacter;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 int AptRenderItem::GetCreatedOnTick() const { return mCreatedOnTick; }
@@ -425,7 +413,6 @@ AptRenderItem* AptRenderItem::Manager_GetNextRevision() const { return mpManager
 // ARTIST returns through `li r3,1` / `beqlr` with record-form tests (0x82AD4FCC `subf.`,
 // 0x82AD4FDC `rlwinm.`).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 bool AptRenderItem::IsRenderableForThisTick(int nTick) const
 {
@@ -434,7 +421,6 @@ bool AptRenderItem::IsRenderableForThisTick(int nTick) const
     return false;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // Manager_IsDeletionMark @0x7DEEBC -- mFlags bit 28.
@@ -450,7 +436,6 @@ void AptRenderItem::Manager_SetNextRevision(AptRenderItem* pNext) { mpManagerNex
 // before its ReleaseReference.
 // ARTIST tests with the record forms (0x82ADB148 `clrlwi.`, 0x82ADB158 `cmplwi r3,0`).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::Manager_SetDeletionMark(bool bMark)
 {
@@ -484,7 +469,6 @@ void AptRenderItem::Manager_SetDeletionMark(bool bMark)
     mbIsDeletionMark = bMark;   // rlwimi of the bool itself, 0x82ADB1A8
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ===========================================================================
@@ -517,7 +501,6 @@ void AptRenderItem::SetIsHiddenByTree(bool bNewValue)
 // ARTIST tests with the record forms (0x82ADA8F8 `rlwinm.`, 0x82ADA950, 0x82ADA9DC `clrlwi.`) and
 // reads the first child before the mask's recursion (0x82ADA8CC).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::PropagateTreeIsVisible(bool bVisible)
 {
@@ -591,7 +574,6 @@ void AptRenderItem::PropagateTreeIsVisible(bool bVisible)
     }
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 namespace
@@ -616,7 +598,6 @@ namespace
 // Native size optimization preserves the lock register schedule at 0x82ADAB00
 // and 0x82ADABB8 through the virtual Clone call and unlock.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 AptRenderItem* AptRenderItem::Manager_CloneNewItem(int nTick)
 {
@@ -640,14 +621,12 @@ AptRenderItem* AptRenderItem::Manager_CreateNewRevision(int nTick)
     return pNew;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // Manager_GetRenderRevision @0x82ADAC58 -- walk the next-revision chain ([c:0x28])
 // and return the newest revision that is renderable for nTick (aged in + committed,
 // mFlags bit25 clear). Stops at the first non-renderable revision.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 AptRenderItem* AptRenderItem::Manager_GetRenderRevision(int nTick)
 {
@@ -664,14 +643,12 @@ AptRenderItem* AptRenderItem::Manager_GetRenderRevision(int nTick)
     return pResult;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // Manager_UpdateNextSibling @0x82ADACA8 -- commit pRevision as THIS item's next
 // sibling ([c:0x2C]) for the current render walk, under the lock. A deletion-marked
 // revision (bit28) collapses to null; the old/new links are reference-counted.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::Manager_UpdateNextSibling(AptRenderItem* pRevision)
 {
@@ -694,14 +671,12 @@ void AptRenderItem::Manager_UpdateNextSibling(AptRenderItem* pRevision)
     }
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // Manager_UpdateMask @0x82ADB1B8 -- commit pRevision as THIS item's mask link
 // ([c:0x1C]) for the current render walk (same deletion-mark collapse + ref-count
 // + lock as Manager_UpdateNextSibling).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::Manager_UpdateMask(AptRenderItem* pRevision)
 {
@@ -724,7 +699,6 @@ void AptRenderItem::Manager_UpdateMask(AptRenderItem* pRevision)
     }
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // Manager_UpdateFirstChild -- the first-child counterpart of the two above
@@ -734,7 +708,6 @@ void AptRenderItem::Manager_UpdateMask(AptRenderItem* pRevision)
 // Update_NextSibling/Mask instruction-twin siblings (deletion-mark collapse +
 // ref-counted link swap under the lock).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::Manager_UpdateFirstChild(AptRenderItem* pRevision)
 {
@@ -757,7 +730,6 @@ void AptRenderItem::Manager_UpdateFirstChild(AptRenderItem* pRevision)
     }
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // Manager_SetFirstChild @0x82ADAF58 -- set THIS item's writable-revision first-child
@@ -768,7 +740,6 @@ void AptRenderItem::Manager_UpdateFirstChild(AptRenderItem* pRevision)
 // ARTIST tests with the record forms (0x82ADAFA0 `rlwinm.`, 0x82ADAFD4 `clrlwi.`) and swaps the
 // link under the render-tree revision lock (0x82ADB0C4..); void like Manager_SetNextSibling.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::Manager_SetFirstChild(AptRenderItem* pChild)
 {
@@ -820,7 +791,6 @@ void AptRenderItem::Manager_SetFirstChild(AptRenderItem* pChild)
     UnlockAptRenderTreeRevision();
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // Manager_SetNextSibling @0x82ADAD90 -- the next-sibling counterpart of
@@ -830,7 +800,6 @@ void AptRenderItem::Manager_SetFirstChild(AptRenderItem* pChild)
 // link under the render-tree revision lock (0x82ADAEE4..0x82ADAF4C); void: r3 is left as the last
 // call returned it.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::Manager_SetNextSibling(AptRenderItem* pSibling)
 {
@@ -882,7 +851,6 @@ void AptRenderItem::Manager_SetNextSibling(AptRenderItem* pSibling)
     UnlockAptRenderTreeRevision();
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // SetIsVisible @0x82AE0708 -- set the is-visible flag (bit31). When the bit changes
@@ -897,7 +865,6 @@ bool AptRenderItem::GetIsHiddenByTree() const
 
 // ARTIST tests with the record forms (0x82AE0734 `rlwinm.`, 0x82AE077C `clrlwi.`).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::SetIsVisible(bool bVisible)
 {
@@ -925,7 +892,6 @@ void AptRenderItem::SetIsVisible(bool bVisible)
     mbIsVisible = bVisible ? 1 : 0;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // SetHasMask @0x82ADB388 -- set the has-mask flag (bit29) from bHasMask, (re)bind
@@ -935,7 +901,6 @@ void AptRenderItem::SetIsVisible(bool bVisible)
 // the last call returned it. The mask swap runs under the render-tree revision lock
 // (0x82ADB468..0x82ADB4D4).
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::SetHasMask(bool bHasMask, AptRenderItem* pMask)
 {
@@ -976,7 +941,6 @@ void AptRenderItem::SetHasMask(bool bHasMask, AptRenderItem* pMask)
         mbHasMask = 0;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // SetIsMask @0x82AEBF28 -- set the is-mask flag (bit30) + (re)bind the mask matrix
@@ -985,7 +949,6 @@ void AptRenderItem::SetHasMask(bool bHasMask, AptRenderItem* pMask)
 // ARTIST tests the old matrix with the record form (0x82AEBF6C `cmplwi r4,0`); void: r3 is left as
 // SetMaskMatrix returned it.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptRenderItem::SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
 {
@@ -1006,7 +969,6 @@ void AptRenderItem::SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
     mbIsMask = bIsMask ? 1 : 0;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------

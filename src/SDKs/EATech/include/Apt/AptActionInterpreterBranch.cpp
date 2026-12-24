@@ -64,7 +64,6 @@ void AptActionInterpreter::_FunctionAptActionBranchIfTrue(AptActionInterpreter* 
 // ---------------------------------------------------------------------------
 // ARTIST uses the record-form Boolean test at 0x82ADE8E0.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 void AptActionInterpreter::_FunctionAptActionBranchIfFalse(AptActionInterpreter* pInterp, LocalContextT* pCtx)

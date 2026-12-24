@@ -61,7 +61,6 @@ void AptActionInterpreter::_FunctionAptActionStringLength(AptActionInterpreter* 
 // ---------------------------------------------------------------------------
 // ARTIST 0x82AF9E4C calls the counted pop helper for two operands.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptActionInterpreter::_FunctionAptActionStringAdd(AptActionInterpreter* pInterp,
                                                        LocalContextT* /*pContext*/)
@@ -75,7 +74,6 @@ void AptActionInterpreter::_FunctionAptActionStringAdd(AptActionInterpreter* pIn
     pInterp->stackPush(pResult);
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------
@@ -84,7 +82,6 @@ void AptActionInterpreter::_FunctionAptActionStringAdd(AptActionInterpreter* pIn
 // ---------------------------------------------------------------------------
 // ARTIST 0x82AE9C18 uses the shorter record-form test before the unsigned modulus.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptActionInterpreter::_FunctionAptActionRandom(AptActionInterpreter* pInterp,
                                                     LocalContextT* /*pContext*/)

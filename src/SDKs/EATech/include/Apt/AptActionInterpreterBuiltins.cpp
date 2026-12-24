@@ -153,7 +153,6 @@ bool _isNaN(AptValue* pValue)
 // single argument is Not-a-Number. Returns the shared true/false singleton.
 // ---------------------------------------------------------------------------
 // ARTIST combines both Boolean singleton returns into the size-oriented epilogue.
-#pragma optimize("s", on)
 AptValue* AptActionInterpreter::cbCallMethod_isNaN(AptValue* /*pThis*/, int nArgCount)
 {
     if (nArgCount == 0)
@@ -164,7 +163,6 @@ AptValue* AptActionInterpreter::cbCallMethod_isNaN(AptValue* /*pThis*/, int nArg
 }
 
 // ---------------------------------------------------------------------------
-#pragma optimize("", on)
 
 // cbCallMethod_boolean @0x82AF9BD8 -- AS Boolean(x): coerce the single argument to a
 // boolean (returns the shared true/false singleton). No argument -> undefined.
@@ -210,7 +208,6 @@ AptValue* AptActionInterpreter::cbCallMethod_boolean(AptValue* /*pThis*/, int nA
 }
 
 // ARTIST uses the size-oriented condition-register form in both string callbacks.
-#pragma optimize("s", on)
 
 // ---------------------------------------------------------------------------
 // cbCallMethod_escape @0x82AF9B08 -- AS escape(s): URL percent-encode the single
@@ -253,7 +250,6 @@ AptValue* AptActionInterpreter::cbCallMethod_unescape(AptValue* /*pThis*/, int /
     return pResult;
 }
 
-#pragma optimize("", on)
 
 // ---------------------------------------------------------------------------
 // _FunctionAptActionAsciiToChar @0x82AF3C18 -- AS chr(code): replace the top operand
@@ -261,7 +257,6 @@ AptValue* AptActionInterpreter::cbCallMethod_unescape(AptValue* /*pThis*/, int /
 // code. An undefined operand yields the shared `undefined` value instead.
 // ---------------------------------------------------------------------------
 // ARTIST keeps the defined and undefined operand replacement paths separate.
-#pragma optimize("s", on)
 void AptActionInterpreter::_FunctionAptActionAsciiToChar(AptActionInterpreter* pInterp,
                                                          LocalContextT* /*pContext*/)
 {
@@ -279,7 +274,6 @@ void AptActionInterpreter::_FunctionAptActionAsciiToChar(AptActionInterpreter* p
         pInterp->stackPush(gpUndefinedValue);
     }
 }
-#pragma optimize("", on)
 
 // ---------------------------------------------------------------------------
 // The getURL/getURL2 ".swf" arm loads through the SAME homed member the loadMovie
@@ -400,7 +394,6 @@ void AptActionInterpreter::_FunctionAptActionGetUrl2(AptActionInterpreter* pInte
 // when trace-bytecode skipping is enabled (mbSkipTraceBytecodes), else by one word.
 // ---------------------------------------------------------------------------
 // ARTIST inlines the constant-count pops and keeps the variable-count pop out of line.
-#pragma optimize("s", on)
 void AptActionInterpreter::_FunctionAptActionTraceStart(AptActionInterpreter* pInterp,
                                                         LocalContextT* pContext)
 {
@@ -421,4 +414,3 @@ void AptActionInterpreter::_FunctionAptActionTraceStart(AptActionInterpreter* pI
     else
         pContext->mpProgramCounter += sizeof(nJumpOffset);
 }
-#pragma optimize("", on)

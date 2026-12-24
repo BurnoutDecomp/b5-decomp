@@ -147,7 +147,6 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getDepth(AptValue* pContext, int /
 // ===========================================================================
 // ARTIST records the sprite predicate at 0x82AE2AF8 before the playback update.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 AptValue* AptCIHNativeFunctionHelper::sMethod_play(AptValue* pContext, int /*nArgCount*/)
 {
@@ -157,7 +156,6 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_play(AptValue* pContext, int /*nAr
     return gpUndefinedValue;
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ===========================================================================

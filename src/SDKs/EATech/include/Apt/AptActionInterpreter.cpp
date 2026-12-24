@@ -18,7 +18,6 @@
 
 // XDK size optimization matches ARTIST at 0x82AE3918 and 0x82AD4A98.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
@@ -333,7 +332,6 @@ AptValue* AptActionInterpreter::getObject(AptValue* pScope, AptValue* pTarget, c
 // ARTIST 82AEA5B8. Values carrying native hashes use the class's prototype.
 // The other values use a raw type comparison, with two defined-type exclusions.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 
 bool AptActionInterpreter::isObjectOfType(AptValue* pObject, AptValue* pClass)
@@ -384,7 +382,6 @@ bool AptActionInterpreter::isObjectOfType(AptValue* pObject, AptValue* pClass)
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ---------------------------------------------------------------------------
@@ -403,7 +400,6 @@ bool AptActionInterpreter::isObjectOfType(AptValue* pObject, AptValue* pClass)
 // copies. The console advances two past the '%' unconditionally, tolerating a
 // pair that straddles the terminator (EAStringC reps are NUL-terminated with
 // slack); reproduced with the loop re-checking the cursor each iteration.
-#pragma optimize("s", on)
 // ARTIST calls this helper from the decoder at 0x82AEE1AC.
 static __declspec(noinline) char _escape2Char(char cFirst, char cSecond)
 {
@@ -477,7 +473,6 @@ void _unEscape(AptNativeString& rString)
     rString = decoded;
 }
 
-#pragma optimize("", on)
 
 const char* AptActionInterpreter::urlDecode(const char* pStream, EAStringC* pOutKey, EAStringC* pOutValue)
 {

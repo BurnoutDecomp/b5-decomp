@@ -34,14 +34,12 @@ void* AptArray::operator new(size_t size)
 // ARTIST tests Deallocate's bool with the record form (clrlwi. 0x82AF1C80) and calls
 // SetIsAllocated: a size region, as the other GC-pool operator deletes get in the bulk TU.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptArray::operator delete(void* p, size_t size)
 {
     gpGCPoolManager->DeallocateAptValueGC(p, size);   // no pool null test on the console
 }
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 
@@ -161,7 +159,6 @@ void AptArray::set(int32_t nIndex, AptValue* pValue)
 // ---- GC -------------------------------------------------------------------
 // ARTIST 0x82AE2858 uses the size-oriented condition-register form.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptArray::RegisterReferences()
 {
@@ -172,12 +169,10 @@ void AptArray::RegisterReferences()
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ARTIST 0x82AF1D18 uses the size-oriented condition-register form.
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("s", on)
 #endif
 void AptArray::DestroyGCPointers()
 {
@@ -198,7 +193,6 @@ void AptArray::DestroyGCPointers()
 }
 
 #if defined(_XBOX) && defined(_MSC_VER)
-#pragma optimize("", on)
 #endif
 
 // ===========================================================================
