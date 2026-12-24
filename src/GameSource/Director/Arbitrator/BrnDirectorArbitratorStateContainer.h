@@ -97,14 +97,7 @@ namespace BrnDirector
             E_NUM_STATES               = 11
         };
 
-        // X360 0x827E2D18. The constructor default-constructs each embedded state and
-        // the shared playlists (the source build's synthesized ctor writes each embedded
-        // ArbitratorState subobject's vtable pointer + initialises its members to the -1
-        // sentinel at the subobject's interior offsets, and runs SharedPlaylists' ctor).
-        // By-name parity: each ArbStateXxx member runs ArbitratorState() and mSharedPlaylists
-        // default-constructs; the pointer table / mpCurrentState are seeded later by
-        // ConstructAll (the source ctor leaves them untouched too).
-        ArbitratorStateContainer();
+        // The constructor is the implicit one (ARTIST 0x827E2D18, in the game module's object).
 
         void ConstructAll();
         void UpdateAll(ArbStateSharedInfo& lrSharedInfo);

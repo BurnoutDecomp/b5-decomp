@@ -234,8 +234,8 @@ public:
     void Reverse();                                  // :331
     void SetParameters(const Parameters* lpParameters);  // :312
 
-    bool HasJustStartedColliding() const { return mbIsColliding && !mbWasCollidingLastFrame; }   // :209
-    bool HasJustStoppedColliding() const { return !mbIsColliding && mbWasCollidingLastFrame; }   // :213
+    bool HasJustStartedColliding() const { return !mbWasCollidingLastFrame && mbIsColliding; }   // :209
+    bool HasJustStoppedColliding() const { return mbWasCollidingLastFrame && !mbIsColliding; }   // :213
     bool IsColliding() const            { return mbIsColliding; }                                // :217
     void SetFixationsAllowed(bool lbAllowed) { mbFixationsAllowed = lbAllowed; }                 // :222
 

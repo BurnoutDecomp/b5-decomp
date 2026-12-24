@@ -94,15 +94,6 @@ namespace BrnDirector
     //      :104 / :108 / :119 / :130). Kept out-of-line here so the header stays a pure
     //      declaration; the bodies are the header's own defaults. ---------------------------
 
-    // .h:93 -- the C++ ctor. mCamera is `= default`-constructible and the two flags are set by
-    // Construct(), which the container always runs before any state is used.
-    ArbitratorState::ArbitratorState()
-        : mCamera()
-        , mbDebugDisplayActive(false)
-        , mbCycleCameraThisFrame(false)
-    {
-    }
-
     // .h:104 -- "am I ready to become the active state?". Every state with real preparation
     // work overrides this; the base is ready immediately.
     // FLAG (shape-attested): return value pinned by Arbitrator::Update's

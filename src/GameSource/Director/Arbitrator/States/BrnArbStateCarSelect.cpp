@@ -1,7 +1,6 @@
 #include "GameSource/Director/Arbitrator/States/BrnArbStateCarSelect.h"
 
 #include "types.hpp"
-#include <cmath>                                                                  // fabsf (the car-stillness test)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT / the FireAssert tripwires
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                      // CgsDev::StrStream (the formatted asserts)
 #include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"              // BrnDirector::GameState
@@ -43,11 +42,7 @@
 // in this build's export set, so the base declaration stands. ⛔ `Release` (DWARF :1017) was
 // read the same way and was WRONG: ARTIST has it at 0x82236050 (the export set files it under
 // BrnBehaviourManager.h, whose handle-release bodies it inlines), and its absence here leaked
-// the car-select's camera behaviours on every junkyard exit -- see the body. Two sub-behaviours
-// the X360 inlines are documented ⚠️ GATEs rather than fabricated (each carries its own
-// CONSEQUENCE + DELETE-WHEN): the per-frame impact shake (needs CameraImpactEffect::Update +
-// CameraShake::Parameters), and the car-asset's own unlock movie (needs the burnoutcarasset
-// generated field set).
+// the car-select's camera behaviours on every junkyard exit -- see the body.
 //
 // All member access is BY NAME (the x64 gate rule); the console byte offsets quoted in
 // the header are provenance only.
@@ -91,23 +86,15 @@
 
 namespace BrnDirector
 {
+    // DWARF BrnArbStateCarSelect.h:168..:180 (class statics); ARTIST keeps the five in .data at 0x82CDA4E4..0x82CDA4F4.
+    f32 ArbStateCarSelect::KF_MAX_EARLY_OUT_OF_TRANSITION_CAM_SECS = 3.0f;      // 0x82CDA4E4
+    f32 ArbStateCarSelect::KF_TIME_BEFORE_ROTATE_ABOUT_CAR_SECS    = 1.0f;      // 0x82CDA4E8
+    f32 ArbStateCarSelect::KF_CAR_STILLNESS_THRESHOLD              = 0.1f;      // 0x82CDA4EC
+    f32 ArbStateCarSelect::KF_IMPACT_THRESHOLD                     = 1000.0f;   // 0x82CDA4F0
+    f32 ArbStateCarSelect::KF_IMPACT_AMOUNT                        = 0.5f;      // 0x82CDA4F4
+
     namespace
     {
-        // ---- the TU's file-scope tunables (DWARF BrnArbStateCarSelect.cpp:21..:25). Each is
-        // read from exactly one site in Update and written by nothing in the image, so the
-        // .data words ARE the const initialisers. Values dumped from the ARTIST image.
-        const f32 KF_MAX_EARLY_OUT_OF_TRANSITION_CAM_SECS = 3.0f;   // flt_82CDA4E4
-        const f32 KF_TIME_BEFORE_ROTATE_ABOUT_CAR_SECS    = 10.0f;  // flt_82CDADA4
-        const f32 KF_CAR_STILLNESS_THRESHOLD              = 0.1f;   // flt_82CDA4EC
-        const f32 KF_IMPACT_AMOUNT                        = 0.5f;   // flt_82CDADA8
-
-        // FLAG: the fifth constant DWARF-declares for this .cpp is KF_IMPACT_THRESHOLD, and
-        //   flt_82CDADA0 (2.0) is the only remaining one of the five addresses -- but its single
-        //   use site is a TIME bound (mfTimeWaitingToLookAtOriginalSelection < it), not an impact
-        //   magnitude. The name/address pairing for this ONE constant is therefore BY
-        //   ELIMINATION and its role reads wrong; the VALUE (2.0) is dumped, not guessed.
-        const f32 KF_IMPACT_THRESHOLD                     = 2.0f;   // flt_82CDADA0
-
         // The two trailing selectors the NewBehaviour<TBehaviour> allocation request carries.
         // The state-machine behaviours are allocated with (0, 2), the car-unlock cam with
         // (0, 1) (X360 li r6,0 and li r7,2 / li r7,1).
@@ -127,50 +114,10 @@ namespace BrnDirector
         const u32 KU_JUNKYARD_SHOT_INTRO_NEW_CARS    = 3u;
         const u32 KU_JUNKYARD_SHOT_OUTRO             = 4u;
 
-        // ⭐ The GAME-INTRO shot group's ShotList slots (DirectorResourceManager::
-        // mGameIntroGroup). The three-part form runs shot 0 -> 1 -> 2; any other count jumps
-        // straight to part three.
-        const u32 KU_GAME_INTRO_SHOT_PART_ONE        = 0u;
-        const u32 KU_GAME_INTRO_SHOT_PART_TWO        = 1u;
-        const u32 KU_GAME_INTRO_SHOT_PART_THREE      = 2u;
-        const u32 KU_GAME_INTRO_THREE_PART_SHOT_COUNT = 3u;
-        const u32 KU_MIN_GAME_INTRO_CHANGE_SHOTS     = 2u;
-
-        // The junkyard forces the world clock while its camera owns the frame: 16:30 for the
-        // browse / intro states, 12:30 for the outro (mEffects.mfTimeOfDay + mbSetTimeOfDay).
-        const f32 KF_JUNKYARD_TIME_OF_DAY = 16.5f;
-        const f32 KF_OUTRO_TIME_OF_DAY    = 12.5f;
-
-        // The camera-PFX hook blend every junkyard request plays at.
-        const f32 KF_HOOK_BLEND = 1.0f;
-
-        // The delay between a livery change and the fade back in.
-        const f32 KF_LIVERY_FADE_DELAY_SECS = 0.5f;
-
-        // The parametric time the transition take is parked at while the state prepares
-        // (1.0 == the end of the take) and rewound to when the car-unlock cam hands back.
-        const f32 KF_TAKE_PARAMETRIC_TIME_END   = 1.0f;
-        const f32 KF_TAKE_PARAMETRIC_TIME_START = 0.0f;
-
-        // Whether the bound take LOOPS. RESOLVED 2026-08-05: the byte the state writes at
-        // behaviour +0xDE4 is the embedded KeyAnimController's own mbIsLooping (+0x764), not
-        // a "reset byte" -- 1 loops the take (the ambient game-intro part-one shot and the
-        // idle cam), 0 runs it once to the end so HasFinished() can fire.
-        // KB_TAKE_LOOPS: the literal at its uses (no DWARF name)
-        const bool KB_TAKE_RUNS_ONCE = false;
-
         // The interpolation the state runs onto / off the look-around-car camera
         // (InterpolaterHelper::Prepare's method / mapping selectors and its two durations).
         const s32 KI_INTERPOLATION_METHOD  = 1;
         const s32 KI_INTERPOLATION_MAPPING = 3;
-        const f32 KF_INTERPOLATE_ONTO_CAR_SECS        = 1.0f;
-        const f32 KF_INTERPOLATE_FROM_BROWSE_CAM_SECS = 2.0f;
-
-        // The screen-effect hook names the junkyard requests.
-        const char* const KPC_HOOK_LIVERY_IN           = "Livery_In";
-        const char* const KPC_HOOK_LIVERY_OUT          = "Livery_Out";
-        const char* const KPC_HOOK_JUNK_CAR_SELECT     = "Junk_Car_Select";
-        const char* const KPC_HOOK_FADE_OUT_BLACK_JUNK = "FadeOutBlack_Junk";
 
 #define CGS_ARTIST_FILE \
             "..\\..\\..\\GameSource\\Director/Arbitrator/States/BrnArbStateCarSelect.cpp"
@@ -234,34 +181,27 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void ArbStateCarSelect::Construct()
     {
-        GetNonConstCamera().Construct();   // X360 Camera::Construct(this+0x10)
-
-        ResetBaseCameraFlags();            // X360 stb 0, +0x170 / +0x171
+        ArbitratorState::Construct();
 
         mTransitionCam.Construct();
         mCarUnlockCam.Construct();
         mIntroNoNewCars.Construct();
         mIntroNewCars.Construct();
         mGameIntro.Construct();
-        mIdleCam.Construct();
-        mLookAroundCarCam.Construct();
 
         mToCarSelectInterpolater.Construct(this);
         mToGameplayInterpolater.Construct(this);
         mFromGameplayInterpolater.Construct(this);
 
-        // ⚠️ GATE: X360 CameraImpactEffect::Construct(mImpactEffect) -- the member is
-        //   named opaque storage here (see the header FLAG), so the block is zeroed as
-        //   storage. Same observable state; re-point at the real call when the type
-        //   becomes includable.
-        for (u32 luByte = 0; luByte < sizeof(maImpactEffect); ++luByte)
-            maImpactEffect[luByte] = 0;
+        mLookAroundCarCam.Construct();
+        mImpactEffect.Construct();
+        mIdleCam.Construct();
 
-        mfTimeWaitingToLookAtOriginalSelection = 0.0f;
         mbWaitingToLookAtOriginalSelection     = false;
-        mbFadingOutCarUnlockMovie              = false;
+        mfTimeWaitingToLookAtOriginalSelection = 0.0f;
         muRivalUnlockMovie                     = 0u;
         muCarUnlockMovie                       = 0u;
+        mbFadingOutCarUnlockMovie              = false;
 
         meState = E_STATE_INACTIVE;
     }
@@ -303,7 +243,7 @@ namespace BrnDirector
     // (`virtual bool Release(ArbStateSharedInfo&)`, defined at BrnArbStateCarSelect.cpp:1017)
     // and ARTIST has its body; it was a hole in the export set, not in the class.
     // ------------------------------------------------------------------------
-    bool ArbStateCarSelect::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateCarSelect::Release(ArbStateSharedInfo& lSharedInfo)
     {
         meState = E_STATE_INACTIVE;
 
@@ -317,7 +257,7 @@ namespace BrnDirector
         mIdleCam.Release();
         mGameIntro.Release();
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
         return true;
     }
 
@@ -331,7 +271,7 @@ namespace BrnDirector
     // vmsum3fp128 dot of the position delta).
     // ------------------------------------------------------------------------
     const Attrib::Gen::shotgroup*
-    ArbStateCarSelect::SetupJunkyardShotgroup(ArbStateSharedInfo& lrSharedInfo)
+    ArbStateCarSelect::SetupJunkyardShotgroup(ArbStateSharedInfo& lSharedInfo)
     {
         // DWARF BrnArbStateCarSelect.cpp:1060..:1064 (the function-local record), :1068 luJYArraySize,
         // :1069 laJunkyard, :1108 luLoop, :1109 luNearest, :1110 lPlayerPos. The five records are staged on
@@ -348,31 +288,31 @@ namespace BrnDirector
         u32      luJYArraySize = 5;   // DWARF :1068 uint32_t (not const)
         Junkyard laJunkyard[5] =
         {
-            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_MotorCity(),
-              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_MotorCity_RivalUnlock(),
+            { &lSharedInfo.mpDirectorResourceManager->GetCarSelect_MotorCity(),
+              &lSharedInfo.mpDirectorResourceManager->GetCarSelect_MotorCity_RivalUnlock(),
               rw::math::vpu::Vector3(2978.0f /* 0x82003FA8 */, -2.7f /* 0x82003FA4 */, -2014.4f /* 0x82003F9C */),
               rw::math::vpu::GetVecFloat_Zero() },     // Motor City
-            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_WestAcres(),
-              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_WestAcres_RivalUnlock(),
+            { &lSharedInfo.mpDirectorResourceManager->GetCarSelect_WestAcres(),
+              &lSharedInfo.mpDirectorResourceManager->GetCarSelect_WestAcres_RivalUnlock(),
               rw::math::vpu::Vector3(1316.8f /* 0x82003F98 */, 14.5f /* 0x82003F94 */, -464.5f /* 0x82003F90 */),
               rw::math::vpu::GetVecFloat_Zero() },      // West Acres
-            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_SouthBay(),
-              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_SouthBay_RivalUnlock(),
+            { &lSharedInfo.mpDirectorResourceManager->GetCarSelect_SouthBay(),
+              &lSharedInfo.mpDirectorResourceManager->GetCarSelect_SouthBay_RivalUnlock(),
               rw::math::vpu::Vector3(-356.9f /* 0x82003F8C */, 10.1f /* 0x82003F88 */, 903.2f /* 0x82003F84 */),
               rw::math::vpu::GetVecFloat_Zero() },       // South Bay
-            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_Heartbreak(),
-              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_Heartbreak_RivalUnlock(),
+            { &lSharedInfo.mpDirectorResourceManager->GetCarSelect_Heartbreak(),
+              &lSharedInfo.mpDirectorResourceManager->GetCarSelect_Heartbreak_RivalUnlock(),
               rw::math::vpu::Vector3(-1046.2f /* 0x82003F80 */, 113.0f /* 0x82003F7C */, -1785.5f /* 0x82003F78 */),
               rw::math::vpu::GetVecFloat_Zero() },   // Heartbreak Hills
-            { &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_LowerPeaks(),
-              &lrSharedInfo.mpDirectorResourceManager->GetCarSelect_LowerPeaks_RivalUnlock(),
+            { &lSharedInfo.mpDirectorResourceManager->GetCarSelect_LowerPeaks(),
+              &lSharedInfo.mpDirectorResourceManager->GetCarSelect_LowerPeaks_RivalUnlock(),
               rw::math::vpu::Vector3(-2239.6f /* 0x82003F74 */, 102.1f /* 0x82003FA0 */, 438.9f /* 0x82003F70 */),
               rw::math::vpu::GetVecFloat_Zero() }     // Lower Peaks
         };
 
         // The player car's world position -- the transform's translation row (ARTIST 0x821F64D8
         // `lvx128 v13, playerCarTransform, 0x30`).
-        rw::math::vpu::Vector3 lPlayerPos = lrSharedInfo.mpPlayerCarTransform->Pos();
+        rw::math::vpu::Vector3 lPlayerPos = lSharedInfo.mpPlayerCarTransform->Pos();
 
         u32 luNearest = 0;
         for (u32 luLoop = 0; luLoop < luJYArraySize; ++luLoop)
@@ -398,7 +338,7 @@ namespace BrnDirector
     // behaviour is still queued for its first Prepare, else from the behaviour's own
     // produced camera. Always reports "prepared".
     // ------------------------------------------------------------------------
-    bool ArbStateCarSelect::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateCarSelect::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
         if (meState != E_STATE_INACTIVE)
             return true;
@@ -408,7 +348,7 @@ namespace BrnDirector
 
         if (!lbTransitionCamAllocated)
         {
-            const Attrib::Gen::shotgroup& lrJunkyardShots = *SetupJunkyardShotgroup(lrSharedInfo);
+            const Attrib::Gen::shotgroup& lrJunkyardShots = *SetupJunkyardShotgroup(lSharedInfo);
             CGS_ASSERT_AT(lrJunkyardShots.Num_ShotList() >= KU_MIN_JUNKYARD_SHOTS,
                           "Not enough ice movies in junk yard shot group", CGS_ARTIST_FILE, 111);
 
@@ -416,13 +356,13 @@ namespace BrnDirector
             mpLeftToRight        = GetShot(lrJunkyardShots, KU_JUNKYARD_SHOT_LEFT_TO_RIGHT);
             mpRightToLeft        = GetShot(lrJunkyardShots, KU_JUNKYARD_SHOT_RIGHT_TO_LEFT);
 
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                 mTransitionCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
             mTransitionCam.Get()->ClearBaseFirstFrameGate();
 
-            CGS_ASSERT_STREAM_AT(lrSharedInfo.mpGameState->miJunkyardPosIndex >= 0 &&
-                                     lrSharedInfo.mpGameState->miJunkyardPosIndex <= 2,
-                                 "Invalid junkyard pos: " << lrSharedInfo.mpGameState->miJunkyardPosIndex,
+            CGS_ASSERT_STREAM_AT(lSharedInfo.mpGameState->miJunkyardPosIndex >= 0 &&
+                                     lSharedInfo.mpGameState->miJunkyardPosIndex <= 2,
+                                 "Invalid junkyard pos: " << lSharedInfo.mpGameState->miJunkyardPosIndex,
                                  CGS_ARTIST_FILE, 119);
 
             // The junkyard opens on the right-to-left browse movie.
@@ -430,11 +370,11 @@ namespace BrnDirector
             mbIsLeft = true;
         }
 
-        mpIdle = GetShot(lrSharedInfo.mpDirectorResourceManager->GetCarSelect_Idle(), 0u);
+        mpIdle = GetShot(lSharedInfo.mpDirectorResourceManager->GetCarSelect_Idle(), 0u);
 
         if (!mIntroNoNewCars.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                 mIntroNoNewCars, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
             mIntroNoNewCars.Get()->ClearBaseFirstFrameGate();
             mIntroNoNewCars.Get()->SetParameters(mpShotIntroNoNewCars);
@@ -442,15 +382,15 @@ namespace BrnDirector
 
         if (!mIntroNewCars.IsAllocated())
         {
-            const Attrib::Gen::shotgroup& lrJunkyardShots = *SetupJunkyardShotgroup(lrSharedInfo);
+            const Attrib::Gen::shotgroup& lrJunkyardShots = *SetupJunkyardShotgroup(lSharedInfo);
             CGS_ASSERT_AT(lrJunkyardShots.Num_ShotList() >= KU_MIN_JUNKYARD_SHOTS,
                           "Not enough ice movies in junk yard shot group", CGS_ARTIST_FILE, 140);
 
             mpIntroNewCarsShot = GetShot(lrJunkyardShots, KU_JUNKYARD_SHOT_INTRO_NEW_CARS);
             mpOutroShot        = GetShot(lrJunkyardShots, KU_JUNKYARD_SHOT_OUTRO);
-            mpWaitForAudioShot = GetShot(lrSharedInfo.mpDirectorResourceManager->GetCarSelect_Outro(), 0u);
+            mpWaitForAudioShot = GetShot(lSharedInfo.mpDirectorResourceManager->GetCarSelect_Outro(), 0u);
 
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                 mIntroNewCars, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
             mIntroNewCars.Get()->ClearBaseFirstFrameGate();
             mIntroNewCars.Get()->SetParameters(mpIntroNewCarsShot);
@@ -458,10 +398,10 @@ namespace BrnDirector
 
         if (!mLookAroundCarCam.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRotateAboutVehicle>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRotateAboutVehicle>(
                 mLookAroundCarCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
             mLookAroundCarCam.Get()->SetParameters(
-                &lrSharedInfo.mpNamedParameters->GetLookAroundCarCamParameters());
+                &lSharedInfo.mpNamedParameters->GetLookAroundCarCamParameters());
         }
 
         if (!mTransitionCam.IsBehaviourWaitingToPrepare())
@@ -471,7 +411,7 @@ namespace BrnDirector
         }
 
         // Still queued: hold the live gameplay camera and drop its "follow" bit.
-        GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+        GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
         GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
         return true;
     }
@@ -502,9 +442,9 @@ namespace BrnDirector
             mbFadingOutCarUnlockMovie    = false;
             mbWaitingForCarToSpawn       = true;
             mbWaitingForCarToTouchGround = true;
-            return;
         }
-
+        else
+        {
         // The unlocked car's own unlock movie (ARTIST 0x8226F494..0x8226F574): the car's burnoutcarasset, built over the
         // GetVehicleInfoRef result with a null owner, names its CarUnlockShot RefSpec; a set RefSpec must be an iceanim
         // (the assert, ARTIST line 0xD8 = 216) and is played as it is, otherwise the shared car-unlock shot group's
@@ -529,337 +469,239 @@ namespace BrnDirector
             mCarUnlockCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_UNLOCK);
         mCarUnlockCam.Get()->SetCollisionPolicyCanFail(false);
         mCarUnlockCam.Get()->SetParameters(lpUnlockShot);
-    }
-
-    // ------------------------------------------------------------------------
-    // The three shared blocks Update's arms branch to (X360 LABEL_136 / LABEL_138 /
-    // LABEL_117). De-inlined into named helpers rather than reproduced as gotos; each is
-    // reached from several state arms and then falls into the shared per-frame tail.
-    // ------------------------------------------------------------------------
-    void ArbStateCarSelect::StartOutroMovie(ArbStateSharedInfo& lrSharedInfo)
-    {
-        lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
-
-        lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
-            mIntroNewCars, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
-        mIntroNewCars.Get()->ClearBaseFirstFrameGate();
-        mIntroNewCars.Get()->SetParameters(mpOutroShot);
-
-        meState = E_STATE_OUTRO;
-    }
-
-    void ArbStateCarSelect::StartWaitForAudioMovie(ArbStateSharedInfo& lrSharedInfo)
-    {
-        lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
-            mIntroNewCars, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
-        mIntroNewCars.Get()->ClearBaseFirstFrameGate();
-        mIntroNewCars.Get()->SetParameters(mpWaitForAudioShot);
-        mIntroNewCars.Get()->SetTakeLooping(KB_TAKE_RUNS_ONCE);
-
-        meState = E_STATE_WAIT_FOR_AUDIO;
-    }
-
-    void ArbStateCarSelect::ReturnToActive()
-    {
-        mToGameplayInterpolater.Release();
-        mfTimeInState = 0.0f;
-        meState       = E_STATE_ACTIVE;
-    }
-
-    // ------------------------------------------------------------------------
-    // The INTRO state's body (X360 LABEL_37). It is its own case AND the arm the PREPARING
-    // state falls into while it is still waiting for its behaviours, so it is de-inlined
-    // here rather than duplicated.
-    // ------------------------------------------------------------------------
-    void ArbStateCarSelect::UpdateIntroState(ArbStateSharedInfo& lrSharedInfo)
-    {
-        GameState& lrGameState = *lrSharedInfo.mpGameState;
-
-        if (mbHasCarsToUnlock)
-        {
-            GetNonConstCamera() = mIntroNewCars.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_NEW_CAR_INTRO, true);
-        }
-        else
-        {
-            GetNonConstCamera() = mIntroNoNewCars.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-        }
-        mLookAroundCarCam.Get()->BecomeSimilarTo(GetNonConstCamera(),
-                                                         *lrSharedInfo.mpAllVehicleData);
-
-        CGS_ASSERT_AT(!lrGameState.mbGameIntroFlybyActive,
-                      "!lSharedInfo.mpGameState->mbGameIntroFlybyActive", CGS_ARTIST_FILE, 381);
-
-        if (lrGameState.meJunkyardState == GameState::E_JY_INTRO_NO_CARS ||
-            lrGameState.meJunkyardState == GameState::E_JY_INTRO_UNLOCKING_CARS)
-        {
-            return;   // still playing the intro movie
-        }
-
-        mfTimeInState = 0.0f;
-
-        if (!mbHasCarsToUnlock && !mToGameplayInterpolater.IsPrepared())
-        {
-            mToGameplayInterpolater.Prepare(KF_INTERPOLATE_ONTO_CAR_SECS,
-                                            mIntroNoNewCars.GetBehaviourHelperIndex(),
-                                            mLookAroundCarCam.GetBehaviourHelperIndex(),
-                                            lrSharedInfo.mpBehaviourManager,
-                                            KI_INTERPOLATION_METHOD,
-                                            KI_INTERPOLATION_MAPPING);
-        }
-        if (!mbHasCarsToUnlock && mToGameplayInterpolater.IsReady())
-        {
-            GetNonConstCamera() = mToGameplayInterpolater.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-        }
-
-        if (lrGameState.meJunkyardState == GameState::E_JY_CAR_UNLOCK)
-        {
-            CGS_ASSERT_AT(mbHasCarsToUnlock, "mbHasCarsToUnlock", CGS_ARTIST_FILE, 407);
-            mToCarSelectInterpolater.Release();
-            mToGameplayInterpolater.Release();
-            mIntroNewCars.Release();
-            meState = E_STATE_CAR_UNLOCK;
-            StartCarUnlockCam(lrSharedInfo);
-        }
-        else if (lrGameState.meJunkyardState != GameState::E_JY_INACTIVE)
-        {
-            if (lrGameState.meJunkyardState == GameState::E_JY_CAR_SELECT &&
-                !mbHasCarsToUnlock && mToGameplayInterpolater.HasFinished())
-            {
-                mToCarSelectInterpolater.Release();
-                mIntroNewCars.Release();
-                mfTimeInState = 0.0f;
-                meState       = E_STATE_ROTATE_ABOUT_CAR;
-            }
-            else if (lrGameState.meJunkyardState != GameState::E_JY_CAR_SELECT)
-            {
-                CGS_FAIL_STREAM_AT("Unhandled state: " << static_cast<s32>(lrGameState.meJunkyardState),
-                                   CGS_ARTIST_FILE, 435);
-            }
-        }
-        else
-        {
-            mToGameplayInterpolater.Release();
-            mIntroNewCars.Release();
-            mfTimeInState = 0.0f;
-            meState       = E_STATE_ACTIVE;
         }
     }
 
+
     // ------------------------------------------------------------------------
-    // Update @0x8226F5D0 -- the junkyard / game-intro state machine.
+    // Update @0x8226F5D0 (DWARF BrnArbStateCarSelect.cpp:228) -- the junkyard camera and the new-profile fly-by.
     // ------------------------------------------------------------------------
-    void ArbStateCarSelect::Update(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateCarSelect::Update(ArbStateSharedInfo& lSharedInfo)
     {
-        GameState&                     lrGameState = *lrSharedInfo.mpGameState;
+        const f32 kfToGameplayInterpolationTime = 1.0f;   // 0x82001C98, DWARF :232
 
-        // [diag] BRN_CRASHCAM_DIAG -- this state's meState edge. It is here because the
-        // crash-camera investigation needed to know WHY the arbitrator never returns to roaming,
-        // and this state is where it parks. Edge-triggered; off unless the variable is set.
-        // ✅ THE CAST IS GONE (2026-08-29, crash-camera wave). This used to launder
-        // mpPlayerCar through a reinterpret_cast because ArbStateSharedInfo forward-declared its
-        // pointee as `BrnDirector::VehicleInfo` -- a namespace fork of a type that does not
-        // exist. That DELETE-WHEN ("ArbStateSharedInfo::mpPlayerCar / mpRaceCars are re-typed")
-        // is now discharged: the member is a `const Camera::VehicleInfo*`.
-        const Camera::VehicleInfo&     lrPlayerCar = *lrSharedInfo.mpPlayerCar;
-        Camera::BehaviourManager&      lrManager   = *lrSharedInfo.mpBehaviourManager;
-        const DirectorResourceManager& lrResources = *lrSharedInfo.mpDirectorResourceManager;
-
-        // The junkyard camera is not the "entering junkyard" camera by default; each arm that
-        // wants that bit raises it again.
         GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_JY_FLASH);
 
-        // Has the car settled? (rising implicit acceleration + a near-zero vertical velocity)
-        const bool lbCarIsStill =
-            (lrSharedInfo.mpPlayerTracker->GetImplicitAcceleration().GetY().GetFloat() > 0.0f) &&
-            (fabsf(lrPlayerCar.mRaceCarState.mLinearVelocity.GetY().GetFloat()) < KF_CAR_STILLNESS_THRESHOLD);
+        bool lbCarJustCameToRest =
+            lSharedInfo.mpPlayerTracker->GetImplicitAcceleration().GetY() > rw::math::vpu::GetVecFloat_Zero() &&
+            rw::math::vpu::Abs(lSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity.GetY()) < KF_CAR_STILLNESS_THRESHOLD;
 
-        if (mbWaitingForCarToTouchGround)
+        static f32 sfImpactAmount = 0.5f;   // 0x82CDADA8, DWARF :239
+
+        // The dropped car's first wheel contact shakes the camera.
+        if (mbWaitingForCarToTouchGround &&
+            (lSharedInfo.mpPlayerCar->mRaceCarState.maWheels[0].mRoadContact.mbIsOnGround ||
+             lSharedInfo.mpPlayerCar->mRaceCarState.maWheels[1].mRoadContact.mbIsOnGround ||
+             lSharedInfo.mpPlayerCar->mRaceCarState.maWheels[2].mRoadContact.mbIsOnGround ||
+             lSharedInfo.mpPlayerCar->mRaceCarState.maWheels[3].mRoadContact.mbIsOnGround))
         {
-            const bool lbAnyWheelOnGround =
-                lrPlayerCar.mRaceCarState.maWheels[0].mRoadContact.mbIsOnGround ||
-                lrPlayerCar.mRaceCarState.maWheels[1].mRoadContact.mbIsOnGround ||
-                lrPlayerCar.mRaceCarState.maWheels[2].mRoadContact.mbIsOnGround ||
-                lrPlayerCar.mRaceCarState.maWheels[3].mRoadContact.mbIsOnGround;
-            if (lbAnyWheelOnGround)
-            {
-                // ⚠️ GATE: X360 `CameraImpactEffect::RegisterImpact(mImpactEffect,
-                //   KF_IMPACT_AMOUNT)`. The accumulator lives inside the opaque member (header
-                //   FLAG); writing it here would be an offset poke. The latch below is real.
-                //   CONSEQUENCE: no car-drop shake (cosmetic; off the intro path).
-                //   DELETE-WHEN: as the header FLAG.
-                mbWaitingForCarToTouchGround = false;
-            }
+            mImpactEffect.RegisterImpact(sfImpactAmount);
+            mbWaitingForCarToTouchGround = false;
         }
 
-        if (lbCarIsStill && !mbWaitingForCarToSpawn)
+        if (lbCarJustCameToRest && !mbWaitingForCarToSpawn)
+        {
             mbSafeToBeAttachedToCar = true;
+        }
 
-        if (lrGameState.mbJunkyardPlayerRespawnedThisFrame)
+        if (lSharedInfo.mpGameState->mbJunkyardPlayerRespawnedThisFrame)
         {
             mbSafeToBeAttachedToCar = false;
             mbWaitingForCarToSpawn  = false;
-            if (!lrGameState.mbJunkyardCarModActive)
+
+            if (!lSharedInfo.mpGameState->mbJunkyardCarModActive)
+            {
                 mbWaitingForCarToTouchGround = true;
+            }
         }
 
         switch (meState)
         {
-        // ---- 0: INACTIVE -- nothing runs (not even the shared tail) --------------------
         case E_STATE_INACTIVE:
-            return;
+            return;   // ARTIST's table entry 0 is the function's exit (0x82270ED8)
 
-        // ---- 1: PREPARING -------------------------------------------------------------
         case E_STATE_PREPARING:
-        {
-            const bool lbReady = Prepare(lrSharedInfo)
-                              && !mTransitionCam.IsBehaviourWaitingToPrepare()
-                              && !mIntroNewCars.IsBehaviourWaitingToPrepare()
-                              && !mLookAroundCarCam.IsBehaviourWaitingToPrepare();
-            if (!lbReady)
+            if (Prepare(lSharedInfo) &&
+                !mTransitionCam.IsBehaviourWaitingToPrepare() &&
+                !mIntroNewCars.IsBehaviourWaitingToPrepare() &&
+                !mLookAroundCarCam.IsBehaviourWaitingToPrepare())
             {
-                // Still preparing: the X360 falls into the INTRO body this frame.
-                UpdateIntroState(lrSharedInfo);
-                break;
+                mTransitionCam.Get()->SetControllerParametricTime0To1(1.0f);
+
+                mfTimeBeforeFadeInAfterLiveryChange = 0.0f;
+                mbIsFirstCarSelect                  = false;
+                mbHasCarsToUnlock                   = false;
+                mbSafeToBeAttachedToCar             = true;
+                mbWaitingForCarToTouchGround        = false;
+                mbWaitingForCarToSpawn              = false;
+                mImpactEffect.Construct();
+
+                if (lSharedInfo.mpGameState->mbNewProfileIntroActive)
+                {
+                    // The new-profile fly-by: shot 0 loops behind the GUI intro.
+                    const Attrib::Gen::shotgroup* lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetGameIntro();
+                    CGS_ASSERT_AT(lpShotGroup->Num_ShotList() >= 1, "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 299);
+                    Camera::Camera::ShotReference* lpShotGameIntro = &lpShotGroup->ShotList(0);
+
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mGameIntro, this, 0, 2);
+                    mGameIntro.Get()->SetCollisionPolicyCanFail(false);
+                    mGameIntro.Get()->SetParameters(lpShotGameIntro);
+                    mGameIntro.Get()->SetTakeLooping(true);
+
+                    mToCarSelectInterpolater.Release();
+                    mToGameplayInterpolater.Release();
+                    mIntroNoNewCars.Release();
+                    mIntroNewCars.Release();
+                    mbIsFirstCarSelect = true;
+
+                    // The three-part form needs exactly three shots.
+                    if (lpShotGroup->Num_ShotList() == 3)
+                    {
+                        meState = E_STATE_GAME_INTRO_PART_ONE;
+                    }
+                    else
+                    {
+                        meState = E_STATE_GAME_INTRO_PART_THREE;
+                    }
+                    break;
+                }
+
+                switch (lSharedInfo.mpGameState->meJunkyardState)
+                {
+                case GameState::E_JY_INTRO_UNLOCKING_CARS:
+                    mbHasCarsToUnlock = true;
+                    meState           = E_STATE_INTRO;
+                    break;
+                case GameState::E_JY_INTRO_NO_CARS:
+                    meState = E_STATE_INTRO;
+                    break;
+                default:
+                    CGS_FAIL_STREAM_AT("Unhandled state: " << static_cast<s32>(lSharedInfo.mpGameState->meJunkyardState),
+                                       CGS_ARTIST_FILE, 348);
+                case GameState::E_JY_CAR_SELECT:
+                    meState = E_STATE_ACTIVE;
+                    break;
+                }
+                mfTimeInState = 0.0f;
             }
+            // ARTIST runs the intro arm on the same frame, prepared or not (0x8226F9F8 falls into 0x8226F9FC).
 
-            // Park the transition take at its end and reset the per-entry state.
-            mTransitionCam.Get()->SetControllerParametricTime0To1(
-                KF_TAKE_PARAMETRIC_TIME_END);
-            mfTimeBeforeFadeInAfterLiveryChange = 0.0f;
-            mbIsFirstCarSelect                  = false;
-            mbHasCarsToUnlock                   = false;
-            mbSafeToBeAttachedToCar             = true;
-            mbWaitingForCarToTouchGround        = false;
-            mbWaitingForCarToSpawn              = false;
-            // ⚠️ GATE: X360 CameraImpactEffect::Construct(mImpactEffect) -- the member is
-            //   named opaque storage here (see the header FLAG), so the block is zeroed as
-            //   storage. Same observable state; re-point at the real call when the type
-            //   becomes includable.
-            for (u32 luByte = 0; luByte < sizeof(maImpactEffect); ++luByte)
-                maImpactEffect[luByte] = 0;
-
-            if (lrGameState.mbNewProfileIntroActive)
+        case E_STATE_INTRO:
+            if (mbHasCarsToUnlock)
             {
-                // ⭐ THE RETAIL GAME-INTRO FLY-BY. Bind mGameIntro to shot 0 of the "game
-                // intro" shot group (looping -- the 40 s ambient shot behind the GUI intro)
-                // and start the sequence.
-                const Attrib::Gen::shotgroup& lrGameIntroShots = lrResources.GetGameIntro();
-                CGS_ASSERT_AT(lrGameIntroShots.Num_ShotList() != 0u,
-                              "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 299);
-
-                Camera::BehaviourIceAnim::ShotReference* lpShot =
-                    GetShot(lrGameIntroShots, KU_GAME_INTRO_SHOT_PART_ONE);
-
-                lrManager.NewBehaviour<Camera::BehaviourIceAnim>(
-                    mGameIntro, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
-                mGameIntro.Get()->ClearBaseFirstFrameGate();
-                mGameIntro.Get()->SetParameters(lpShot);
-                mGameIntro.Get()->SetTakeLooping(true);
-
-                mToCarSelectInterpolater.Release();
-                mToGameplayInterpolater.Release();
-                mIntroNoNewCars.Release();
-                mIntroNewCars.Release();
-
-                mbIsFirstCarSelect = true;
-
-                meState = (lrGameIntroShots.Num_ShotList() == KU_GAME_INTRO_THREE_PART_SHOT_COUNT)
-                              ? E_STATE_GAME_INTRO_PART_ONE
-                              : E_STATE_GAME_INTRO_PART_THREE;
-                break;
+                GetNonConstCamera() = mIntroNewCars.GetCamera();
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_NEW_CAR_INTRO, true);
             }
-
-            // The ordinary junkyard entry, keyed off the game's junkyard sub-state.
-            switch (lrGameState.meJunkyardState)
+            else
             {
-            case GameState::E_JY_INTRO_UNLOCKING_CARS:
-                mbHasCarsToUnlock = true;
-                meState           = E_STATE_INTRO;
-                break;
-            case GameState::E_JY_INTRO_NO_CARS:
-                meState = E_STATE_INTRO;
-                break;
-            case GameState::E_JY_CAR_SELECT:
-                meState = E_STATE_ACTIVE;
-                break;
-            default:
-                CGS_FAIL_STREAM_AT("Unhandled state: " << static_cast<s32>(lrGameState.meJunkyardState),
-                                   CGS_ARTIST_FILE, 348);
-                meState = E_STATE_ACTIVE;
-                break;
+                GetNonConstCamera() = mIntroNoNewCars.GetCamera();
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
             }
-            mfTimeInState = 0.0f;
+            mLookAroundCarCam.Get()->BecomeSimilarTo(GetNonConstCamera(), *lSharedInfo.mpAllVehicleData);
+
+            CGS_ASSERT_AT(!lSharedInfo.mpGameState->mbGameIntroFlybyActive,
+                          "!lSharedInfo.mpGameState->mbGameIntroFlybyActive", CGS_ARTIST_FILE, 381);
+
+            if (lSharedInfo.mpGameState->meJunkyardState != GameState::E_JY_INTRO_NO_CARS &&
+                lSharedInfo.mpGameState->meJunkyardState != GameState::E_JY_INTRO_UNLOCKING_CARS)
+            {
+                mfTimeInState = 0.0f;
+
+                if (!mbHasCarsToUnlock && !mToGameplayInterpolater.IsPrepared())
+                {
+                    mToGameplayInterpolater.Prepare(kfToGameplayInterpolationTime, mIntroNoNewCars.GetBehaviourHelperIndex(),
+                                                    mLookAroundCarCam.GetBehaviourHelperIndex(), lSharedInfo.mpBehaviourManager,
+                                                    KI_INTERPOLATION_METHOD, KI_INTERPOLATION_MAPPING);
+                }
+
+                if (!mbHasCarsToUnlock && mToGameplayInterpolater.IsReady())
+                {
+                    GetNonConstCamera() = mToGameplayInterpolater.GetCamera();
+                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
+                }
+
+                if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_CAR_UNLOCK)
+                {
+                    CGS_ASSERT_AT(mbHasCarsToUnlock, "mbHasCarsToUnlock", CGS_ARTIST_FILE, 407);
+                    mToCarSelectInterpolater.Release();
+                    mToGameplayInterpolater.Release();
+                    mIntroNewCars.Release();
+                    meState = E_STATE_CAR_UNLOCK;
+                    StartCarUnlockCam(lSharedInfo);
+                }
+                else if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_INACTIVE)
+                {
+                    mToGameplayInterpolater.Release();
+                    mIntroNewCars.Release();
+                    mfTimeInState = 0.0f;
+                    meState       = E_STATE_ACTIVE;
+                }
+                else if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_CAR_SELECT &&
+                         !mbHasCarsToUnlock && mToGameplayInterpolater.HasFinished())
+                {
+                    mToCarSelectInterpolater.Release();
+                    mIntroNewCars.Release();
+                    mfTimeInState = 0.0f;
+                    meState       = E_STATE_ROTATE_ABOUT_CAR;
+                }
+                else
+                {
+                    CGS_ASSERT_STREAM_AT(lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_CAR_SELECT,
+                                         "Unhandled state: " << static_cast<s32>(lSharedInfo.mpGameState->meJunkyardState),
+                                         CGS_ARTIST_FILE, 435);
+                }
+            }
             break;
-        }
 
-        // ---- 2: GAME_INTRO_PART_ONE  ⭐ ------------------------------------------------
-        // Shot 0 is playing. Force the junkyard time of day; when the GUI raises the fly-by
-        // flag (BrnGui::Intro's START_FLYBY -> command 477), change to shot 1.
         case E_STATE_GAME_INTRO_PART_ONE:
             GetNonConstCamera() = mGameIntro.GetCamera();
-            GetNonConstCamera().GetEffects().mbSetTimeOfDay = true;
-            GetNonConstCamera().GetEffects().mfTimeOfDay    = KF_JUNKYARD_TIME_OF_DAY;
+            GetNonConstCamera().GetEffects().SetTimeOfDay(16.5f /* 0x8200CA28 */);
 
-            if (lrGameState.mbGameIntroFlybyActive)
+            if (lSharedInfo.mpGameState->mbGameIntroFlybyActive)
             {
-                const Attrib::Gen::shotgroup& lrGameIntroShots = lrResources.GetGameIntro();
-                CGS_ASSERT_AT(lrGameIntroShots.Num_ShotList() >= KU_MIN_GAME_INTRO_CHANGE_SHOTS,
-                              "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 451);
-
-                mGameIntro.Get()->ChangeMovie(
-                    GetShot(lrGameIntroShots, KU_GAME_INTRO_SHOT_PART_TWO), lrResources);
-                mGameIntro.Get()->SetTakeLooping(KB_TAKE_RUNS_ONCE);
+                const Attrib::Gen::shotgroup* lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetGameIntro();
+                CGS_ASSERT_AT(lpShotGroup->Num_ShotList() >= 2, "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 451);
+                Camera::Camera::ShotReference* lpShotGameIntro = &lpShotGroup->ShotList(1);
+                mGameIntro.Get()->ChangeMovie(lpShotGameIntro, *lSharedInfo.mpDirectorResourceManager);
+                mGameIntro.Get()->SetTakeLooping(false);
                 meState = E_STATE_GAME_INTRO_PART_TWO;
             }
             break;
 
-        // ---- 3: GAME_INTRO_PART_TWO  ⭐ ------------------------------------------------
-        // Shot 1 is playing; when it finishes, change to shot 2.
         case E_STATE_GAME_INTRO_PART_TWO:
             GetNonConstCamera() = mGameIntro.GetCamera();
 
             if (mGameIntro.Get()->HasFinishedOrFailed())
             {
-                const Attrib::Gen::shotgroup& lrGameIntroShots = lrResources.GetGameIntro();
-                CGS_ASSERT_AT(lrGameIntroShots.Num_ShotList() >= KU_MIN_GAME_INTRO_CHANGE_SHOTS,
-                              "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 469);
-
-                mGameIntro.Get()->ChangeMovie(
-                    GetShot(lrGameIntroShots, KU_GAME_INTRO_SHOT_PART_THREE), lrResources);
-                mGameIntro.Get()->SetTakeLooping(KB_TAKE_RUNS_ONCE);
+                const Attrib::Gen::shotgroup* lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetGameIntro();
+                CGS_ASSERT_AT(lpShotGroup->Num_ShotList() >= 2, "Not enough ice movies in game intro group", CGS_ARTIST_FILE, 469);
+                Camera::Camera::ShotReference* lpShotGameIntro = &lpShotGroup->ShotList(2);
+                mGameIntro.Get()->ChangeMovie(lpShotGameIntro, *lSharedInfo.mpDirectorResourceManager);
+                mGameIntro.Get()->SetTakeLooping(false);
                 meState = E_STATE_GAME_INTRO_PART_THREE;
             }
             break;
 
-        // ---- 4: GAME_INTRO_PART_THREE  ⭐ ----------------------------------------------
-        // Shot 2 is playing and the look-around-car cam is kept aligned with it. When the GUI
-        // CLEARS the fly-by flag (command 478), interpolate off the movie onto the player's
-        // car and hand over to ROTATE_ABOUT_CAR.
         case E_STATE_GAME_INTRO_PART_THREE:
             GetNonConstCamera() = mGameIntro.GetCamera();
             GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-            mLookAroundCarCam.Get()->BecomeSimilarTo(GetNonConstCamera(),
-                                                             *lrSharedInfo.mpAllVehicleData);
+            mLookAroundCarCam.Get()->BecomeSimilarTo(GetNonConstCamera(), *lSharedInfo.mpAllVehicleData);
 
-            if (!lrGameState.mbGameIntroFlybyActive)
+            if (!lSharedInfo.mpGameState->mbGameIntroFlybyActive)
             {
                 if (!mToGameplayInterpolater.IsPrepared())
                 {
-                    mToGameplayInterpolater.Prepare(KF_INTERPOLATE_ONTO_CAR_SECS,
-                                                    mGameIntro.GetBehaviourHelperIndex(),
-                                                    mLookAroundCarCam.GetBehaviourHelperIndex(),
-                                                    &lrManager,
-                                                    KI_INTERPOLATION_METHOD,
-                                                    KI_INTERPOLATION_MAPPING);
+                    mToGameplayInterpolater.Prepare(kfToGameplayInterpolationTime, mGameIntro.GetBehaviourHelperIndex(),
+                                                    mLookAroundCarCam.GetBehaviourHelperIndex(), lSharedInfo.mpBehaviourManager,
+                                                    KI_INTERPOLATION_METHOD, KI_INTERPOLATION_MAPPING);
                 }
+
                 if (mToGameplayInterpolater.IsReady())
                 {
                     GetNonConstCamera() = mToGameplayInterpolater.GetCamera();
                     GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
                 }
+
                 if (mToGameplayInterpolater.HasFinished())
                 {
                     mGameIntro.Release();
@@ -869,21 +711,348 @@ namespace BrnDirector
             }
             break;
 
-        // ---- 5: INTRO -----------------------------------------------------------------
-        case E_STATE_INTRO:
-            UpdateIntroState(lrSharedInfo);
+        case E_STATE_CAR_UNLOCK:
+            GetNonConstCamera() = mCarUnlockCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
+
+            if (lSharedInfo.mpGameState->mbJunkyardCarUnlockTickedClosedThisFrame)
+            {
+                mbFadingOutCarUnlockMovie = true;
+            }
+
+            if (mbFadingOutCarUnlockMovie)
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "FadeOutBlack_Junk", 1.0f);
+            }
+
+            if (lSharedInfo.mpGameState->meJunkyardState != GameState::E_JY_CAR_UNLOCK)
+            {
+                mImpactEffect.Construct();
+                mbHasCarsToUnlock = false;
+                mToGameplayInterpolater.Release();
+                mCarUnlockCam.Release();
+                mIntroNoNewCars.Get()->Rewind();
+                mfTimeInState = 0.0f;
+                meState       = E_STATE_INTRO;
+            }
+            else if (lSharedInfo.mpGameState->mbNewCarUnlockedThisFrame)
+            {
+                StartCarUnlockCam(lSharedInfo);
+            }
             break;
 
-        // ---- 6: OUTRO -----------------------------------------------------------------
+        case E_STATE_ACTIVE:
+            GetNonConstCamera() = mTransitionCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
+
+            if (lSharedInfo.mpGameState->mbJunkyardPosJustChanged)
+            {
+                if (mbIsLeft != lSharedInfo.mpGameState->mbJunkyardPosIsLeft)
+                {
+                    mTransitionCam.Get()->ChangeMovie(GetTransitionMovie(lSharedInfo.mpGameState->mbJunkyardPosIsLeft), *lSharedInfo.mpDirectorResourceManager);
+                }
+                mbIsLeft      = lSharedInfo.mpGameState->mbJunkyardPosIsLeft;
+                mfTimeInState = 0.0f;
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Junk_Car_Select", 1.0f);
+                mbWaitingForCarToSpawn       = true;
+                mbWaitingForCarToTouchGround = false;
+            }
+
+            if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_WAITING_FOR_AUDIO)
+            {
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpWaitForAudioShot);
+                mIntroNewCars.Get()->SetTakeLooping(false);
+                meState = E_STATE_WAIT_FOR_AUDIO;
+            }
+            else if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_CAR_UNLOCK)
+            {
+                meState = E_STATE_CAR_UNLOCK;
+                StartCarUnlockCam(lSharedInfo);
+            }
+            else if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_INACTIVE)
+            {
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpOutroShot);
+                meState = E_STATE_OUTRO;
+            }
+            else if (lSharedInfo.mpGameState->mbJunkyardSelectionChangedMessageReceivedThisFrame && !lSharedInfo.mpGameState->mbJunkyardCarModActive &&
+                     mTransitionCam.Get()->HasFinishedOrFailed())
+            {
+                mbIsLeft = !mbIsLeft;
+                mTransitionCam.Get()->ChangeMovie(GetTransitionMovie(mbIsLeft), *lSharedInfo.mpDirectorResourceManager);
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Junk_Car_Select", 1.0f);
+
+                mToGameplayInterpolater.Release();
+                mfTimeInState                      = 0.0f;
+                mbWaitingToLookAtOriginalSelection = false;
+                mbWaitingForCarToSpawn             = true;
+                meState = E_STATE_WAIT_FOR_CAR_DROP;
+            }
+            else if (mTransitionCam.Get()->GetTimeRemaining() < KF_MAX_EARLY_OUT_OF_TRANSITION_CAM_SECS &&
+                     meState == E_STATE_ACTIVE &&
+                     (mbSafeToBeAttachedToCar || lSharedInfo.mpGameState->mbJunkyardCarModActive))
+            {
+                mToGameplayInterpolater.Prepare(2.0f, mTransitionCam.GetBehaviourHelperIndex(),
+                                                mLookAroundCarCam.GetBehaviourHelperIndex(), lSharedInfo.mpBehaviourManager,
+                                                KI_INTERPOLATION_METHOD, KI_INTERPOLATION_MAPPING);
+                mLookAroundCarCam.Get()->BecomeSimilarTo(mTransitionCam.GetCamera(), *lSharedInfo.mpAllVehicleData);
+                mfTimeInState = 0.0f;
+                meState       = E_STATE_ROTATE_ABOUT_CAR;
+            }
+            break;
+
+        case E_STATE_ROTATE_ABOUT_CAR:
+        {
+            static f32 sfInactiveTime = 10.0f;   // 0x82CDADA4, DWARF :641
+
+            GetNonConstCamera() = mToGameplayInterpolater.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
+
+            if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_INACTIVE)
+            {
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpOutroShot);
+                meState = E_STATE_OUTRO;
+            }
+            else if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_WAITING_FOR_AUDIO)
+            {
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpWaitForAudioShot);
+                mIntroNewCars.Get()->SetTakeLooping(false);
+                meState = E_STATE_WAIT_FOR_AUDIO;
+            }
+            else if (lSharedInfo.mpGameState->meJunkyardState != GameState::E_JY_CAR_SELECT)
+            {
+                mToGameplayInterpolater.Release();
+                mfTimeInState = 0.0f;
+                meState       = E_STATE_ACTIVE;
+            }
+            else if (lSharedInfo.mpGameState->mbJunkyardPosJustChanged && !lSharedInfo.mpGameState->mbJunkyardCarModActive)
+            {
+                if (mbIsLeft != lSharedInfo.mpGameState->mbJunkyardPosIsLeft)
+                {
+                    mTransitionCam.Get()->ChangeMovie(GetTransitionMovie(lSharedInfo.mpGameState->mbJunkyardPosIsLeft), *lSharedInfo.mpDirectorResourceManager);
+                }
+                mbIsLeft = lSharedInfo.mpGameState->mbJunkyardPosIsLeft;
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Junk_Car_Select", 1.0f);
+                mbSafeToBeAttachedToCar = false;
+                mbWaitingForCarToSpawn  = true;
+
+                mToGameplayInterpolater.Release();
+                mfTimeInState = 0.0f;
+                meState = E_STATE_ACTIVE;
+            }
+            else if (lSharedInfo.mpGameState->mbJunkyardSelectionChangedMessageReceivedThisFrame && !lSharedInfo.mpGameState->mbJunkyardCarModActive)
+            {
+                mbIsLeft = !mbIsLeft;
+                mTransitionCam.Get()->ChangeMovie(GetTransitionMovie(mbIsLeft), *lSharedInfo.mpDirectorResourceManager);
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Junk_Car_Select", 1.0f);
+
+                mToGameplayInterpolater.Release();
+                mfTimeInState                      = 0.0f;
+                mbWaitingToLookAtOriginalSelection = false;
+                mbWaitingForCarToSpawn             = true;
+                mbWaitingForCarToTouchGround       = false;
+                meState = E_STATE_WAIT_FOR_CAR_DROP;
+            }
+            else if (lSharedInfo.mpGameState->mfPadInactiveTime > sfInactiveTime && mfTimeInState > sfInactiveTime)
+            {
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIdleCam, this, 0, 2);
+                mIdleCam.Get()->SetCollisionPolicyCanFail(false);
+                mIdleCam.Get()->SetParameters(mpIdle);
+                mIdleCam.Get()->SetTakeLooping(true);
+                mfTimeInState = 0.0f;
+                meState       = E_STATE_IDLE;
+            }
+            break;
+        }
+
+        case E_STATE_WAIT_FOR_CAR_DROP:
+        {
+            static f32 sfTimeToWaitToLookAtOriginalSelection = 2.0f;   // 0x82CDADA0, DWARF :727
+
+            GetNonConstCamera() = mTransitionCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
+
+            if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_INACTIVE)
+            {
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpOutroShot);
+                meState = E_STATE_OUTRO;
+            }
+            else if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_WAITING_FOR_AUDIO)
+            {
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpWaitForAudioShot);
+                mIntroNewCars.Get()->SetTakeLooping(false);
+                meState = E_STATE_WAIT_FOR_AUDIO;
+            }
+            else if (lSharedInfo.mpGameState->meJunkyardState != GameState::E_JY_CAR_SELECT)
+            {
+                mToGameplayInterpolater.Release();
+                mfTimeInState = 0.0f;
+                meState       = E_STATE_ACTIVE;
+            }
+            else if (lSharedInfo.mpGameState->mbJunkyardPlayerRespawnedThisFrame)
+            {
+                if (mbIsLeft != lSharedInfo.mpGameState->mbJunkyardPosIsLeft)
+                {
+                    mbWaitingForCarToTouchGround = false;
+                    if (!mbWaitingToLookAtOriginalSelection)
+                    {
+                        mbWaitingToLookAtOriginalSelection     = true;
+                        mfTimeWaitingToLookAtOriginalSelection = 0.0f;
+                    }
+                }
+                else
+                {
+                    mbSafeToBeAttachedToCar      = false;
+                    mbWaitingForCarToTouchGround = true;
+                    mbWaitingForCarToSpawn       = false;
+                    mfTimeInState                = 0.0f;
+                    meState                      = E_STATE_ACTIVE;
+                }
+            }
+            else if (lSharedInfo.mpGameState->mbJunkyardSelectionChangedMessageReceivedThisFrame)
+            {
+                mbWaitingToLookAtOriginalSelection = false;
+            }
+            else if (mbWaitingToLookAtOriginalSelection &&
+                     mfTimeWaitingToLookAtOriginalSelection >= sfTimeToWaitToLookAtOriginalSelection)
+            {
+                mbIsLeft = !mbIsLeft;
+                mTransitionCam.Get()->ChangeMovie(GetTransitionMovie(mbIsLeft), *lSharedInfo.mpDirectorResourceManager);
+                mbWaitingForCarToSpawn       = false;
+                mbSafeToBeAttachedToCar      = true;
+                mbWaitingForCarToTouchGround = false;
+                mfTimeInState                = 0.0f;
+                meState                      = E_STATE_ACTIVE;
+            }
+            else if (mbWaitingToLookAtOriginalSelection)
+            {
+                mfTimeWaitingToLookAtOriginalSelection += lSharedInfo.mfTimestep;
+            }
+            break;
+        }
+
+        case E_STATE_IDLE:
+            GetNonConstCamera() = mIdleCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
+
+            if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_INACTIVE)
+            {
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpOutroShot);
+                mIdleCam.Release();
+                meState = E_STATE_OUTRO;
+            }
+            else if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_WAITING_FOR_AUDIO)
+            {
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpWaitForAudioShot);
+                mIntroNewCars.Get()->SetTakeLooping(false);
+                mIdleCam.Release();
+                meState = E_STATE_WAIT_FOR_AUDIO;
+            }
+            else if (lSharedInfo.mpGameState->meJunkyardState != GameState::E_JY_CAR_SELECT)
+            {
+                mToGameplayInterpolater.Release();
+                mfTimeInState = 0.0f;
+                mIdleCam.Release();
+                meState = E_STATE_ACTIVE;
+            }
+            else if (lSharedInfo.mpGameState->mbJunkyardPosJustChanged && !lSharedInfo.mpGameState->mbJunkyardCarModActive)
+            {
+                if (mbIsLeft != lSharedInfo.mpGameState->mbJunkyardPosIsLeft)
+                {
+                    mTransitionCam.Get()->ChangeMovie(GetTransitionMovie(lSharedInfo.mpGameState->mbJunkyardPosIsLeft), *lSharedInfo.mpDirectorResourceManager);
+                }
+                mbIsLeft = lSharedInfo.mpGameState->mbJunkyardPosIsLeft;
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Junk_Car_Select", 1.0f);
+                mbSafeToBeAttachedToCar = false;
+                mbWaitingForCarToSpawn  = true;
+
+                mToGameplayInterpolater.Release();
+                mfTimeInState = 0.0f;
+                mIdleCam.Release();
+                meState = E_STATE_ACTIVE;
+            }
+            else if (lSharedInfo.mpGameState->mbJunkyardSelectionChangedMessageReceivedThisFrame && !lSharedInfo.mpGameState->mbJunkyardCarModActive)
+            {
+                mbIsLeft = !mbIsLeft;
+                mTransitionCam.Get()->ChangeMovie(GetTransitionMovie(mbIsLeft), *lSharedInfo.mpDirectorResourceManager);
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Junk_Car_Select", 1.0f);
+
+                mToGameplayInterpolater.Release();
+                mfTimeInState                      = 0.0f;
+                mbWaitingToLookAtOriginalSelection = false;
+                mbWaitingForCarToSpawn             = true;
+                mbWaitingForCarToTouchGround       = false;
+                mIdleCam.Release();
+                meState = E_STATE_WAIT_FOR_CAR_DROP;
+            }
+            else if (lSharedInfo.mpGameState->mfPadInactiveTime == 0.0f)
+            {
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Junk_Car_Select", 1.0f);
+
+                mToGameplayInterpolater.Prepare(2.0f, mTransitionCam.GetBehaviourHelperIndex(),
+                                                mLookAroundCarCam.GetBehaviourHelperIndex(), lSharedInfo.mpBehaviourManager,
+                                                KI_INTERPOLATION_METHOD, KI_INTERPOLATION_MAPPING);
+                mLookAroundCarCam.Get()->BecomeSimilarTo(mTransitionCam.GetCamera(), *lSharedInfo.mpAllVehicleData);
+                mIdleCam.Release();
+                mfTimeInState = 0.0f;
+                meState       = E_STATE_ROTATE_ABOUT_CAR;
+            }
+            break;
+
+        case E_STATE_WAIT_FOR_AUDIO:
+            GetNonConstCamera() = mIntroNewCars.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
+
+            if (lSharedInfo.mpGameState->meJunkyardState == GameState::E_JY_INACTIVE)
+            {
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIntroNewCars, this, 0, 2);
+                mIntroNewCars.Get()->SetCollisionPolicyCanFail(false);
+                mIntroNewCars.Get()->SetParameters(mpOutroShot);
+
+                GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
+                if (mbIsFirstCarSelect)
+                {
+                    GetNonConstCamera().GetEffects().SetTimeOfDay(12.5f /* 0x8200CA00 */);
+                }
+                meState = E_STATE_OUTRO;
+            }
+            break;
+
         case E_STATE_OUTRO:
             if (mbIsFirstCarSelect)
             {
-                GetNonConstCamera().GetEffects().mbSetTimeOfDay = true;
-                GetNonConstCamera().GetEffects().mfTimeOfDay    = KF_OUTRO_TIME_OF_DAY;
+                GetNonConstCamera().GetEffects().SetTimeOfDay(12.5f /* 0x8200CA00 */);
             }
-            lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
-
+            lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
             GetNonConstCamera() = mIntroNewCars.GetCamera();
+
             if (mIntroNewCars.Get()->HasFinishedOrFailed())
             {
                 mIntroNewCars.Release();
@@ -892,394 +1061,14 @@ namespace BrnDirector
             }
             break;
 
-        // ---- 7: CAR_UNLOCK ------------------------------------------------------------
-        case E_STATE_CAR_UNLOCK:
-            GetNonConstCamera() = mCarUnlockCam.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-
-            if (lrGameState.mbJunkyardCarUnlockTickedClosedThisFrame)
-                mbFadingOutCarUnlockMovie = true;
-            if (mbFadingOutCarUnlockMovie)
-            {
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                              *lrSharedInfo.mpEffectInterface,
-                                              KPC_HOOK_FADE_OUT_BLACK_JUNK, KF_HOOK_BLEND);
-            }
-
-            if (lrGameState.meJunkyardState == GameState::E_JY_CAR_UNLOCK)
-            {
-                if (lrGameState.mbNewCarUnlockedThisFrame)
-                    StartCarUnlockCam(lrSharedInfo);
-            }
-            else
-            {
-                // ⚠️ GATE: X360 CameraImpactEffect::Construct(mImpactEffect) -- the member is
-                //   named opaque storage here (see the header FLAG), so the block is zeroed as
-                //   storage. Same observable state; re-point at the real call when the type
-                //   becomes includable.
-                for (u32 luByte = 0; luByte < sizeof(maImpactEffect); ++luByte)
-                    maImpactEffect[luByte] = 0;
-                mbHasCarsToUnlock = false;
-                mToGameplayInterpolater.Release();
-                mCarUnlockCam.Release();
-                // ARTIST 8226FFBC..8226FFCC rewinds the +0x1A8 normal intro.
-                // It brings the picture back after the unlock movie's fade.
-                mIntroNoNewCars.Get()->SetControllerParametricTime0To1(
-                    KF_TAKE_PARAMETRIC_TIME_START);
-                mfTimeInState = 0.0f;
-                meState       = E_STATE_INTRO;
-            }
-            break;
-
-        // ---- 8: ACTIVE (the browse camera) --------------------------------------------
-        case E_STATE_ACTIVE:
-            GetNonConstCamera() = mTransitionCam.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-
-            if (lrGameState.mbJunkyardPosJustChanged)
-            {
-                if (mbIsLeft != lrGameState.mbJunkyardPosIsLeft)
-                {
-                    mTransitionCam.Get()->ChangeMovie(
-                        lrGameState.mbJunkyardPosIsLeft ? mpRightToLeft : mpLeftToRight,
-                        lrResources);
-                }
-                mfTimeInState = 0.0f;
-                mbIsLeft      = lrGameState.mbJunkyardPosIsLeft;
-                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                              *lrSharedInfo.mpEffectInterface,
-                                              KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
-                mbWaitingForCarToSpawn       = true;
-                mbWaitingForCarToTouchGround = false;
-            }
-
-            if (lrGameState.meJunkyardState == GameState::E_JY_WAITING_FOR_AUDIO)
-            {
-                StartWaitForAudioMovie(lrSharedInfo);
-            }
-            else if (lrGameState.meJunkyardState == GameState::E_JY_CAR_UNLOCK)
-            {
-                meState = E_STATE_CAR_UNLOCK;
-                StartCarUnlockCam(lrSharedInfo);
-            }
-            else if (lrGameState.meJunkyardState != GameState::E_JY_INACTIVE)
-            {
-                if (lrGameState.mbJunkyardSelectionChangedMessageReceivedThisFrame &&
-                    !lrGameState.mbJunkyardCarModActive &&
-                    mTransitionCam.Get()->HasFinishedOrFailed())
-                {
-                    mbIsLeft = !mbIsLeft;
-                    mTransitionCam.Get()->ChangeMovie(
-                        mbIsLeft ? mpRightToLeft : mpLeftToRight, lrResources);
-                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
-                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                                  *lrSharedInfo.mpEffectInterface,
-                                                  KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
-                    mToGameplayInterpolater.Release();
-                    mfTimeInState                      = 0.0f;
-                    mbWaitingToLookAtOriginalSelection = false;
-                    mbWaitingForCarToSpawn             = true;
-                    meState                            = E_STATE_WAIT_FOR_CAR_DROP;
-                }
-                else if (mTransitionCam.Get()->GetTimeRemaining()
-                             < KF_MAX_EARLY_OUT_OF_TRANSITION_CAM_SECS &&
-                         meState == E_STATE_ACTIVE &&
-                         (mbSafeToBeAttachedToCar || lrGameState.mbJunkyardCarModActive))
-                {
-                    mToGameplayInterpolater.Prepare(KF_INTERPOLATE_FROM_BROWSE_CAM_SECS,
-                                                    mTransitionCam.GetBehaviourHelperIndex(),
-                                                    mLookAroundCarCam.GetBehaviourHelperIndex(),
-                                                    &lrManager,
-                                                    KI_INTERPOLATION_METHOD,
-                                                    KI_INTERPOLATION_MAPPING);
-                    mLookAroundCarCam.Get()->BecomeSimilarTo(
-                        mTransitionCam.GetCamera(), *lrSharedInfo.mpAllVehicleData);
-                    mfTimeInState = 0.0f;
-                    meState       = E_STATE_ROTATE_ABOUT_CAR;
-                }
-            }
-            else
-            {
-                StartOutroMovie(lrSharedInfo);
-            }
-            break;
-
-        // ---- 9: ROTATE_ABOUT_CAR ------------------------------------------------------
-        case E_STATE_ROTATE_ABOUT_CAR:
-            GetNonConstCamera() = mToGameplayInterpolater.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-
-            if (lrGameState.meJunkyardState == GameState::E_JY_INACTIVE)
-            {
-                StartOutroMovie(lrSharedInfo);
-            }
-            else if (lrGameState.meJunkyardState == GameState::E_JY_WAITING_FOR_AUDIO)
-            {
-                StartWaitForAudioMovie(lrSharedInfo);
-            }
-            else if (lrGameState.meJunkyardState != GameState::E_JY_CAR_SELECT)
-            {
-                ReturnToActive();
-            }
-            else if (lrGameState.mbJunkyardPosJustChanged &&
-                     !lrGameState.mbJunkyardCarModActive)
-            {
-                if (mbIsLeft != lrGameState.mbJunkyardPosIsLeft)
-                {
-                    mTransitionCam.Get()->ChangeMovie(
-                        lrGameState.mbJunkyardPosIsLeft ? mpRightToLeft : mpLeftToRight,
-                        lrResources);
-                }
-                mbIsLeft = lrGameState.mbJunkyardPosIsLeft;
-                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                              *lrSharedInfo.mpEffectInterface,
-                                              KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
-                mbSafeToBeAttachedToCar = false;
-                mbWaitingForCarToSpawn  = true;
-                mToGameplayInterpolater.Release();
-                mfTimeInState = 0.0f;
-                meState       = E_STATE_ACTIVE;
-            }
-            else if (lrGameState.mbJunkyardSelectionChangedMessageReceivedThisFrame &&
-                     !lrGameState.mbJunkyardCarModActive)
-            {
-                mbIsLeft = !mbIsLeft;
-                mTransitionCam.Get()->ChangeMovie(
-                    mbIsLeft ? mpRightToLeft : mpLeftToRight, lrResources);
-                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                              *lrSharedInfo.mpEffectInterface,
-                                              KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
-                mToGameplayInterpolater.Release();
-                mfTimeInState                      = 0.0f;
-                mbWaitingToLookAtOriginalSelection = false;
-                mbWaitingForCarToSpawn             = true;
-                mbWaitingForCarToTouchGround       = false;
-                meState                            = E_STATE_WAIT_FOR_CAR_DROP;
-            }
-            else if (lrGameState.mfPadInactiveTime > KF_TIME_BEFORE_ROTATE_ABOUT_CAR_SECS &&
-                     mfTimeInState > KF_TIME_BEFORE_ROTATE_ABOUT_CAR_SECS)
-            {
-                lrManager.NewBehaviour<Camera::BehaviourIceAnim>(
-                    mIdleCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_STATE);
-                mIdleCam.Get()->ClearBaseFirstFrameGate();
-                mIdleCam.Get()->SetParameters(mpIdle);
-                mIdleCam.Get()->SetTakeLooping(true);
-                mfTimeInState = 0.0f;
-                meState       = E_STATE_IDLE;
-            }
-            break;
-
-        // ---- 10: WAIT_FOR_CAR_DROP ----------------------------------------------------
-        case E_STATE_WAIT_FOR_CAR_DROP:
-            GetNonConstCamera() = mTransitionCam.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-
-            if (lrGameState.meJunkyardState == GameState::E_JY_INACTIVE)
-            {
-                StartOutroMovie(lrSharedInfo);
-            }
-            else if (lrGameState.meJunkyardState == GameState::E_JY_WAITING_FOR_AUDIO)
-            {
-                StartWaitForAudioMovie(lrSharedInfo);
-            }
-            else if (lrGameState.meJunkyardState == GameState::E_JY_CAR_SELECT)
-            {
-                if (lrGameState.mbJunkyardPlayerRespawnedThisFrame)
-                {
-                    if (mbIsLeft == lrGameState.mbJunkyardPosIsLeft)
-                    {
-                        mfTimeInState                = 0.0f;
-                        mbSafeToBeAttachedToCar      = false;
-                        mbWaitingForCarToTouchGround = true;
-                        mbWaitingForCarToSpawn       = false;
-                        meState                      = E_STATE_ACTIVE;
-                    }
-                    else if (!mbWaitingToLookAtOriginalSelection)
-                    {
-                        mbWaitingForCarToTouchGround           = false;
-                        mfTimeWaitingToLookAtOriginalSelection = 0.0f;
-                        mbWaitingToLookAtOriginalSelection     = true;
-                    }
-                    else
-                    {
-                        mbWaitingForCarToTouchGround = false;
-                    }
-                }
-                else if (lrGameState.mbJunkyardSelectionChangedMessageReceivedThisFrame)
-                {
-                    mbWaitingToLookAtOriginalSelection = false;
-                }
-                else if (mbWaitingToLookAtOriginalSelection)
-                {
-                    if (mfTimeWaitingToLookAtOriginalSelection < KF_IMPACT_THRESHOLD)
-                    {
-                        mfTimeWaitingToLookAtOriginalSelection += lrSharedInfo.mfTimestep;
-                    }
-                    else
-                    {
-                        mbIsLeft = !mbIsLeft;
-                        mTransitionCam.Get()->ChangeMovie(
-                            mbIsLeft ? mpRightToLeft : mpLeftToRight, lrResources);
-                        mfTimeInState                = 0.0f;
-                        mbWaitingForCarToSpawn       = true;
-                        mbWaitingForCarToTouchGround = false;
-                        meState                      = E_STATE_ACTIVE;
-                    }
-                }
-            }
-            else
-            {
-                ReturnToActive();
-            }
-            break;
-
-        // ---- 11: IDLE -----------------------------------------------------------------
-        case E_STATE_IDLE:
-            GetNonConstCamera() = mIdleCam.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-
-            if (lrGameState.meJunkyardState == GameState::E_JY_INACTIVE)
-            {
-                StartOutroMovie(lrSharedInfo);
-                mIdleCam.Release();
-            }
-            else if (lrGameState.meJunkyardState == GameState::E_JY_WAITING_FOR_AUDIO)
-            {
-                StartWaitForAudioMovie(lrSharedInfo);
-                mIdleCam.Release();
-            }
-            else if (lrGameState.meJunkyardState == GameState::E_JY_CAR_SELECT)
-            {
-                if (lrGameState.mbJunkyardPosJustChanged && !lrGameState.mbJunkyardCarModActive)
-                {
-                    if (mbIsLeft != lrGameState.mbJunkyardPosIsLeft)
-                    {
-                        mTransitionCam.Get()->ChangeMovie(
-                            lrGameState.mbJunkyardPosIsLeft ? mpRightToLeft : mpLeftToRight,
-                            lrResources);
-                    }
-                    mbIsLeft = lrGameState.mbJunkyardPosIsLeft;
-                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
-                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                                  *lrSharedInfo.mpEffectInterface,
-                                                  KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
-                    mbSafeToBeAttachedToCar = false;
-                    mbWaitingForCarToSpawn  = true;
-                    mToGameplayInterpolater.Release();
-                    mfTimeInState = 0.0f;
-                    mIdleCam.Release();
-                    meState = E_STATE_ACTIVE;
-                }
-                else if (lrGameState.mbJunkyardSelectionChangedMessageReceivedThisFrame &&
-                         !lrGameState.mbJunkyardCarModActive)
-                {
-                    mbIsLeft = !mbIsLeft;
-                    mTransitionCam.Get()->ChangeMovie(
-                        mbIsLeft ? mpRightToLeft : mpLeftToRight, lrResources);
-                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
-                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                                  *lrSharedInfo.mpEffectInterface,
-                                                  KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
-                    mToGameplayInterpolater.Release();
-                    mfTimeInState                      = 0.0f;
-                    mbWaitingToLookAtOriginalSelection = false;
-                    mbWaitingForCarToSpawn             = true;
-                    mbWaitingForCarToTouchGround       = false;
-                    mIdleCam.Release();
-                    meState = E_STATE_WAIT_FOR_CAR_DROP;
-                }
-                else if (lrGameState.mfPadInactiveTime == 0.0f)
-                {
-                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
-                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                                  *lrSharedInfo.mpEffectInterface,
-                                                  KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
-                    mToGameplayInterpolater.Prepare(KF_INTERPOLATE_FROM_BROWSE_CAM_SECS,
-                                                    mTransitionCam.GetBehaviourHelperIndex(),
-                                                    mLookAroundCarCam.GetBehaviourHelperIndex(),
-                                                    &lrManager,
-                                                    KI_INTERPOLATION_METHOD,
-                                                    KI_INTERPOLATION_MAPPING);
-                    mLookAroundCarCam.Get()->BecomeSimilarTo(
-                        mTransitionCam.GetCamera(), *lrSharedInfo.mpAllVehicleData);
-                    mIdleCam.Release();
-                    mfTimeInState = 0.0f;
-                    meState       = E_STATE_ROTATE_ABOUT_CAR;
-                }
-            }
-            else
-            {
-                mToGameplayInterpolater.Release();
-                mfTimeInState = 0.0f;
-                mIdleCam.Release();
-                meState = E_STATE_ACTIVE;
-            }
-            break;
-
-        // ---- 12: WAIT_FOR_AUDIO -------------------------------------------------------
-        case E_STATE_WAIT_FOR_AUDIO:
-            GetNonConstCamera() = mIntroNewCars.GetCamera();
-            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
-
-            if (lrGameState.meJunkyardState == GameState::E_JY_INACTIVE)
-            {
-                StartOutroMovie(lrSharedInfo);
-                GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
-                if (mbIsFirstCarSelect)
-                {
-                    GetNonConstCamera().GetEffects().mbSetTimeOfDay = true;
-                    GetNonConstCamera().GetEffects().mfTimeOfDay    = KF_OUTRO_TIME_OF_DAY;
-                }
-            }
-            break;
-
-        // ---- 13: CHANGING_TO_ROAMING --------------------------------------------------
         case E_STATE_CHANGING_TO_ROAMING:
-            GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
-            lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
-            // ⭐⭐ THE GATE HERE IS RETIRED (2026-08-29, crash-camera wave), AND ITS OWN REASONING
-            // WAS THE THING THAT WAS WRONG. It read: "Release() is NOT in this TU's X360 export
-            // set, so the hand-off's second half cannot be written faithfully."
-            //
-            // Absence from an export set means THIS CLASS DOES NOT OVERRIDE IT -- not that the
-            // call cannot be written. The console emits a VIRTUAL `this->Release(info)`, and with
-            // no override that dispatches to ArbitratorState::Release, which is bodied
-            // (BrnDirectorArbitratorState.cpp:73, `return true`). Writing the virtual call here
-            // reproduces exactly what the console does, byte for byte, including which body runs.
-            //
-            // ⛔⛔ WHAT THE GATE ACTUALLY COST, MEASURED THIS WAVE. Its CONSEQUENCE line said
-            // "the junkyard outro does not hand back to roaming", which reads like a cosmetic
-            // camera nicety. It is not: ArbStateRoaming::ProcessPossibleStateChanges is the ONLY
-            // caller of the crash / takedown / race-intro / drive-thru / post-event / rank-up /
-            // car-select edges in the entire arbitrator. With the container parked in this state
-            // for the whole session, EVERY OTHER DIRECTOR STATE IS UNREACHABLE. The reason nobody
-            // noticed is that this state's ACTIVE arm publishes
-            // SharedCameraContainer::GetSelectedGameplayCamera(), i.e. the ordinary chase camera
-            // -- so the game drives and looks completely normal while the arbitrator is stuck.
-            // Traced with BRN_CRASHCAM_DIAG:
-            //   [crashcam] container current state -> 1 (ArbStateRoaming)
-            //   [crashcam] container current state -> 8 (ArbStateCarSelect)   <- and never again
-            //   [crashcam] roaming meState -> 0                                <- for the rest of the run
-            //
-            // ⚠️ The gate's OTHER worry -- "running only the first half would leave this state
-            // current with its behaviours still held" -- is answered by the order below: the
-            // container only switches when roaming has actually prepared, and Release runs on the
-            // same frame, exactly as the console sequences it.
-            if (lrSharedInfo.mpStateContainer
-                    ->mArbStateRoaming.Prepare(lrSharedInfo))
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+            lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+
+            if (lSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lSharedInfo))
             {
-                lrSharedInfo.mpStateContainer->ChangeToState(
-                    ArbitratorStateContainer::E_STATE_ROAMING);
-                // The virtual (X360 `(*(*this + 12))(this, info)`): ArbStateCarSelect::Release
-                // @0x82236050, which drops meState to INACTIVE as its FIRST store and hands the
-                // state's behaviours back. (The `meState = E_STATE_INACTIVE` that used to follow
-                // this call stood in for the override while it was missing -- without it the
-                // state re-took the frame every update, `[crashcam] container current state -> 1`
-                // 6,066 times in one run. It lives in Release now, where the console has it.)
-                Release(lrSharedInfo);
+                lSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
+                Release(lSharedInfo);
             }
             break;
 
@@ -1288,51 +1077,44 @@ namespace BrnDirector
             break;
         }
 
-        // ---- the shared per-frame tail (X360 LABEL_194) --------------------------------
-        // The livery-change fade pair, the impact shake, and the time-in-state accumulate.
-        if (lrGameState.mbJunkyardCarModActive && lrGameState.mbJunkyardPosJustChanged)
+        // The livery change fades out at once and back in once the new car stands there.
+        if (lSharedInfo.mpGameState->mbJunkyardCarModActive && lSharedInfo.mpGameState->mbJunkyardPosJustChanged)
         {
-            if (mfTimeBeforeFadeInAfterLiveryChange <= 0.0f)
+            if (mfTimeBeforeFadeInAfterLiveryChange > 0.0f)
             {
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                              *lrSharedInfo.mpEffectInterface,
-                                              KPC_HOOK_LIVERY_IN, KF_HOOK_BLEND);
+                mfTimeBeforeFadeInAfterLiveryChange = 0.0f;
             }
             else
             {
-                mfTimeBeforeFadeInAfterLiveryChange = 0.0f;
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Livery_In", 1.0f);
             }
         }
-        if (lrGameState.mbJunkyardCarModActive && lrGameState.mbJunkyardPlayerRespawnedThisFrame)
-            mfTimeBeforeFadeInAfterLiveryChange = KF_LIVERY_FADE_DELAY_SECS;
+
+        if (lSharedInfo.mpGameState->mbJunkyardCarModActive && lSharedInfo.mpGameState->mbJunkyardPlayerRespawnedThisFrame)
+        {
+            mfTimeBeforeFadeInAfterLiveryChange = 0.5f;
+        }
 
         if (mfTimeBeforeFadeInAfterLiveryChange > 0.0f)
         {
-            mfTimeBeforeFadeInAfterLiveryChange -= lrSharedInfo.mfTimestep;
+            mfTimeBeforeFadeInAfterLiveryChange -= lSharedInfo.mfTimestep;
             if (mfTimeBeforeFadeInAfterLiveryChange <= 0.0f)
             {
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                              *lrSharedInfo.mpEffectInterface,
-                                              KPC_HOOK_LIVERY_OUT, KF_HOOK_BLEND);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Livery_Out", 1.0f);
                 mfTimeBeforeFadeInAfterLiveryChange = 0.0f;
             }
         }
 
-        // ⚠️ GATE: the per-frame impact shake. X360 (with meState != INACTIVE):
-        //     CameraImpactEffect::Update( mImpactEffect, mCamera,
-        //         <stack Parameters {shake 0.06, 0.0, 1.15, 0.11; decay 0.05;
-        //                            magnitude 15.0; freqScale 5.0}>,
-        //         *info.mpRandom, info.mfTimestep * 5.0f, mImpactFactor * 15.0f );
-        //     mImpactFactor += -mImpactFactor * 0.05f;   // the decay-factor fold
-        //   The committed CameraImpactEffect declares RegisterImpact only -- Update has no
-        //   declaration, its embedded CameraShake is a 16-byte OPAQUE blob, and
-        //   CameraShake::Parameters' four field names are not recovered, so the seven staged
-        //   tunings cannot be assigned to named members. Writing the shake through the opaque
-        //   blob would be an offset hack. The IMPACT REGISTRATION half above is real.
-        //   CONSEQUENCE: the junkyard car-drop shake is registered but never played out.
-        //   DELETE-WHEN: CameraImpactEffect::Update + CameraShake::Parameters are homed.
+        if (meState != E_STATE_INACTIVE)
+        {
+            Camera::Utils::CameraImpactEffect::Parameters lImpactParameters;
+            lImpactParameters.Construct();
+            mImpactEffect.Update(GetNonConstCamera(), lImpactParameters,
+                                 *reinterpret_cast<CgsNumeric::Random*>(lSharedInfo.mpRandom), lSharedInfo.mfTimestep);
+        }
 
-        mfTimeInState += lrSharedInfo.mfTimestep;
+        mfTimeInState += lSharedInfo.mfTimestep;
     }
 }
+
 #undef CGS_ARTIST_FILE

@@ -72,8 +72,6 @@ namespace BrnDirector
         const f32 KF_MOMENT_TIME   = 2.0f;    // flt_82001D9C  kfMomentTime
         const f32 KF_FAILSAFE_TIME = 2.0f;    // flt_82001D9C  kfFailsafeTime
 
-        // How long the AFTERCRASH arm holds the gameplay camera before interpolating home.
-        const f32 KF_AFTERCRASH_TIME = 0.5f;  // flt_82CDAD90 (Update case 3)
 
         // The bystander moment's perceived-distance squash once it has held the crash for
         // longer than kfMomentTime -- pull the framing in so a long crash stays readable.
@@ -202,9 +200,9 @@ namespace BrnDirector
     // serialised @1098 back to physics +0x710). The two ends of the crash gate read the same
     // byte off the same published record.
     // ------------------------------------------------------------------------
-    bool ArbStateCrashing::CanRun(ArbStateSharedInfo& lrSharedInfo) const
+    bool ArbStateCrashing::CanRun(ArbStateSharedInfo& lSharedInfo) const
     {
-        return lrSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing;
+        return lSharedInfo.mpPlayerCar->mRaceCarState.mbCrashing;
     }
 
     // ------------------------------------------------------------------------
@@ -216,7 +214,7 @@ namespace BrnDirector
     // deathcam allocation (it needs a frame), and having no valid moment during the first two
     // frames.
     // ------------------------------------------------------------------------
-    bool ArbStateCrashing::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateCrashing::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
         if (meState == E_STATE_ACTIVE || meState == E_STATE_CHANGING_TO_ROAMING)
         {
@@ -231,7 +229,7 @@ namespace BrnDirector
 
         // GameState +0x1C1 == mbRoadRageTotalled: the spiralling deathcam is the totalled-car
         // camera, so the flag that decides whether to use it is the totalled flag.
-        mbShouldUseDeathcam = lrSharedInfo.mpGameState->mbRoadRageTotalled;   // stb +0x3BE
+        mbShouldUseDeathcam = lSharedInfo.mpGameState->mbRoadRageTotalled;   // stb +0x3BE
         {
             // [harness lever, PC only] BRN_DEBUG_DEATHCAM=1 takes the totalled branch on EVERY
             // crash, so a free-burn -CrashPlayer run exercises BehaviourSpirallingDeathcam
@@ -239,14 +237,14 @@ namespace BrnDirector
         }
 
         // The tracker classified this crash's energy band last frame (tracker +0x298).
-        meCrashType = lrSharedInfo.mpPlayerTracker->GetCrashType();           // stw +0x3AC
+        meCrashType = lSharedInfo.mpPlayerTracker->GetCrashType();           // stw +0x3AC
 
         if (!mDeathcam.IsAllocated() && mbShouldUseDeathcam)
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourSpirallingDeathcam>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourSpirallingDeathcam>(
                 mDeathcam, this, 0, 1);
             mDeathcam.Get()->SetParameters(
-                &lrSharedInfo.mpNamedParameters->GetSpirallingDeathcamParameters());
+                &lSharedInfo.mpNamedParameters->GetSpirallingDeathcamParameters());
 
             // A behaviour allocated this frame is not ready this frame.
             lbPrepared = false;
@@ -255,8 +253,8 @@ namespace BrnDirector
         // The moment selector must come up, AND -- for the first two frames only -- it must
         // actually have a valid moment to offer. After two frames the state proceeds regardless
         // and SelectNormalCrashCamera's failsafe arm takes over.
-        if (!mMomentSelector.Prepare(*lrSharedInfo.mpMomentController,
-                                     *lrSharedInfo.mpBehaviourManager) ||
+        if (!mMomentSelector.Prepare(*lSharedInfo.mpMomentController,
+                                     *lSharedInfo.mpBehaviourManager) ||
             (mMomentSelector.GetFramesActive() < static_cast<s32>(KU_MIN_FRAMES_BEFORE_MOMENT_CHECK) &&
              mMomentSelector.SnoopNumValidMoments() == 0))
         {
@@ -304,7 +302,7 @@ namespace BrnDirector
     // crash is over while the state is still live (the tracker drops to NOT_CRASHING) and on a
     // second crash inside one crashing state; this body used the latch at all four.
     // ------------------------------------------------------------------------
-    void ArbStateCrashing::ApplySlomoAndShake(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateCrashing::ApplySlomoAndShake(ArbStateSharedInfo& lSharedInfo)
     {
         // DWARF locals lbIsNormalHardStopMoment :668, lbIsNonNormalHardStopMoment :672,
         // lbIsHighEnergyHardStopMoment :676, lbIsLowEnergyCrash :680. The hard-stop test is repeated in each
@@ -312,17 +310,17 @@ namespace BrnDirector
         bool lbIsNormalHardStopMoment =
             mMomentSelector.HasSelectedMoment() &&
             mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
-            lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_NORMAL;       // 0x8224F918
+            lSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_NORMAL;       // 0x8224F918
         bool lbIsNonNormalHardStopMoment =
             mMomentSelector.HasSelectedMoment() &&
             mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
-            lrSharedInfo.mpPlayerTracker->GetCrashType() != VehicleTracker::E_CRASH_NORMAL;       // 0x8224F954
+            lSharedInfo.mpPlayerTracker->GetCrashType() != VehicleTracker::E_CRASH_NORMAL;       // 0x8224F954
         bool lbIsHighEnergyHardStopMoment =
             mMomentSelector.HasSelectedMoment() &&
             mMomentSelector.GetSelectedMoment()->GetType() == Moment::E_MOMENT_HARD_STOP &&
-            lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_HIGH_ENERGY;  // 0x8224F990
+            lSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_HIGH_ENERGY;  // 0x8224F990
         bool lbIsLowEnergyCrash =
-            lrSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_LOW_ENERGY;   // 0x8224F9C0
+            lSharedInfo.mpPlayerTracker->GetCrashType() == VehicleTracker::E_CRASH_LOW_ENERGY;   // 0x8224F9C0
 
         // DWARF lbDontSetRealTime :693 is at function scope (depth 1), not inside the slomo arm.
         const bool lbDontSetRealTime = lbIsNormalHardStopMoment;
@@ -332,9 +330,9 @@ namespace BrnDirector
         // the sim clock.
         if (lbIsNonNormalHardStopMoment ||
             lbIsLowEnergyCrash ||
-            lrSharedInfo.mpGameState->meEventType == 3 ||
-            lrSharedInfo.mpGameState->meEventType == 0 ||
-            lrSharedInfo.mpGameState->mbImpactTimeActive)
+            lSharedInfo.mpGameState->meEventType == 3 ||
+            lSharedInfo.mpGameState->meEventType == 0 ||
+            lSharedInfo.mpGameState->mbImpactTimeActive)
         {
             mImpactSlomoController.Construct();
         }
@@ -345,10 +343,10 @@ namespace BrnDirector
             //   r6 = sharedInfo +0x38          r7 = sharedInfo +0x3C  r8 = sharedInfo +0x04
             //   r9 = block1
             mImpactSlomoController.Update(GetNonConstCamera(),
-                                          lrSharedInfo.mfTimestep,
-                                          *lrSharedInfo.mpAllVehicleData,
-                                          *lrSharedInfo.mpPlayerTracker,
-                                          *lrSharedInfo.mpDebugPrinter,
+                                          lSharedInfo.mfTimestep,
+                                          *lSharedInfo.mpAllVehicleData,
+                                          *lSharedInfo.mpPlayerTracker,
+                                          *lSharedInfo.mpDebugPrinter,
                                           lbDontSetRealTime);
 
             // [diag] BRN_CRASHCAM_DIAG -- the slow motion's own read-out: the velocity journal
@@ -373,11 +371,11 @@ namespace BrnDirector
             //   r6 = sharedInfo +0x38          r7 = sharedInfo +0x3C  r8 = sharedInfo +0x28
             //   r9 = sharedInfo +0x04          r10 = &<the stack ref>
             mImpactShakeController.Update(GetNonConstCamera(),
-                                          lrSharedInfo.mfTimestep,
-                                          *lrSharedInfo.mpAllVehicleData,
-                                          *lrSharedInfo.mpPlayerTracker,
-                                          *reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom),
-                                          *lrSharedInfo.mpDebugPrinter,
+                                          lSharedInfo.mfTimestep,
+                                          *lSharedInfo.mpAllVehicleData,
+                                          *lSharedInfo.mpPlayerTracker,
+                                          *reinterpret_cast<CgsNumeric::Random*>(lSharedInfo.mpRandom),
+                                          *lSharedInfo.mpDebugPrinter,
                                           lVehicleRef);
         }
     }
@@ -400,7 +398,7 @@ namespace BrnDirector
     // Either way, a live taken-down (ICE) camera overrides the result -- unless the impact-time
     // effect owns the frame.
     // ------------------------------------------------------------------------
-    void ArbStateCrashing::SelectNormalCrashCamera(ArbStateSharedInfo& lrSharedInfo,
+    void ArbStateCrashing::SelectNormalCrashCamera(ArbStateSharedInfo& lSharedInfo,
                                                    bool lbTooLateToSwitchCameras)
     {
         // Re-pick immediately if the selected moment has stopped being valid.
@@ -408,12 +406,12 @@ namespace BrnDirector
         {
             if (IsDebugDisplayActive())
             {
-                lrSharedInfo.mpDebugLog->AppendName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(255, 0, 0, 255));
-                mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
+                lSharedInfo.mpDebugLog->AppendName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(255, 0, 0, 255));
+                mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
             }
 
             mMomentSelector.SelectNewBestMoment(
-                *reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom));
+                *reinterpret_cast<CgsNumeric::Random*>(lSharedInfo.mpRandom));
 
             mfMomentTimer   = 0.0f;   // +0x3B4
             mfFailsafeTimer = 0.0f;   // +0x3B8
@@ -425,36 +423,36 @@ namespace BrnDirector
             // takes the EXTERNAL (chase) handle's produced camera directly here, not the
             // flag-selected one (`addi r3, container, 4` with no lookback test).
             GetNonConstCamera() =
-                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetCamera();
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetCamera();
 
             if (mMomentSelector.GetNumValidMoments() > 0 &&
                 mfFailsafeTimer > KF_FAILSAFE_TIME &&
                 !lbTooLateToSwitchCameras)
             {
                 mMomentSelector.SelectBestMoment(
-                    *reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom));
+                    *reinterpret_cast<CgsNumeric::Random*>(lSharedInfo.mpRandom));
                 mfMomentTimer = 0.0f;
             }
             else if (IsDebugDisplayActive())
             {
-                lrSharedInfo.mpDebugPrinter->Print("Failsafe", rw::RGBA(0, 255, 0, 255));
-                GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugPrinter);
+                lSharedInfo.mpDebugPrinter->Print("Failsafe", rw::RGBA(0, 255, 0, 255));
+                GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugPrinter);
                 if (mMomentSelector.GetNumValidMoments() == 0)
                 {
-                    lrSharedInfo.mpDebugPrinter->Print("No valid moments");
+                    lSharedInfo.mpDebugPrinter->Print("No valid moments");
                 }
                 if (mfFailsafeTimer > KF_FAILSAFE_TIME)
                 {
-                    lrSharedInfo.mpDebugPrinter->Print("Failsafe timer elapsed");
+                    lSharedInfo.mpDebugPrinter->Print("Failsafe timer elapsed");
                 }
                 if (lbTooLateToSwitchCameras)
                 {
-                    lrSharedInfo.mpDebugPrinter->Print("NoCutFrom: End of crash");
+                    lSharedInfo.mpDebugPrinter->Print("NoCutFrom: End of crash");
                 }
             }
 
             mbAftertouchingSinceStart = false;              // stb 0, +0x3BC
-            mfFailsafeTimer += lrSharedInfo.mfTimestep;     // +0x3B8
+            mfFailsafeTimer += lSharedInfo.mfTimestep;     // +0x3B8
         }
         else
         {
@@ -468,34 +466,34 @@ namespace BrnDirector
                 {
                     if (IsDebugDisplayActive())
                     {
-                        lrSharedInfo.mpDebugLog->AppendName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(255, 0, 0, 255));
-                        mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
-                        lrSharedInfo.mpDebugLog->Append("Got bored", rw::RGBA(255, 255, 255, 255));
+                        lSharedInfo.mpDebugLog->AppendName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(255, 0, 0, 255));
+                        mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
+                        lSharedInfo.mpDebugLog->Append("Got bored", rw::RGBA(255, 255, 255, 255));
                     }
 
                     mMomentSelector.SelectNewBestMoment(
-                        *reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom));
+                        *reinterpret_cast<CgsNumeric::Random*>(lSharedInfo.mpRandom));
 
                     mfMomentTimer = 0.0f;
                 }
             }
             else if (IsDebugDisplayActive())
             {
-                lrSharedInfo.mpDebugPrinter->PrintName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(0, 255, 0, 255));
-                mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugPrinter);
+                lSharedInfo.mpDebugPrinter->PrintName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(0, 255, 0, 255));
+                mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugPrinter);
                 if (lbTooLateToSwitchCameras)
                 {
-                    lrSharedInfo.mpDebugPrinter->Print("NoCutFrom: End of crash");
+                    lSharedInfo.mpDebugPrinter->Print("NoCutFrom: End of crash");
                 }
             }
 
             mbAftertouchingSinceStart = false;              // stb 0, +0x3BC
-            mfMomentTimer += lrSharedInfo.mfTimestep;       // +0x3B4
+            mfMomentTimer += lSharedInfo.mfTimestep;       // +0x3B4
         }
 
         // A live taken-down camera wins over whatever the moment/failsafe arm just produced --
         // unless the impact-time effect is running (GameState +0x105), which owns the frame.
-        if (!lrSharedInfo.mpGameState->mbImpactTimeActive &&
+        if (!lSharedInfo.mpGameState->mbImpactTimeActive &&
             mTakenDownCam.IsAllocated() &&
             !mTakenDownCam.IsBehaviourWaitingToPrepare() &&
             mTakenDownCam.GetCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID))
@@ -521,7 +519,7 @@ namespace BrnDirector
     // While the crash IS active neither arm fires and the state just keeps running -- which is
     // exactly why mbCrashActive had to become real before this class could do anything.
     // ------------------------------------------------------------------------
-    void ArbStateCrashing::ProcessPossibleStateChanges(ArbStateSharedInfo& lrSharedInfo,
+    void ArbStateCrashing::ProcessPossibleStateChanges(ArbStateSharedInfo& lSharedInfo,
                                                        bool* lpbHasChangedState)
     {
         if (lpbHasChangedState == 0)
@@ -533,33 +531,33 @@ namespace BrnDirector
 
         *lpbHasChangedState = false;
 
-        if (lrSharedInfo.mpGameState->mbGoToCrashModeAfterIntro &&                                // +0x11C
-            lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE) // +0x124 == 3
+        if (lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro &&                                // +0x11C
+            lSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE) // +0x124 == 3
         {
             GetNonConstCamera().ClearCrashNavEffectGate();     // stb 0, camera +0x11F
-            Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);
+            Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
 
-            if (lrSharedInfo.mpStateContainer->mArbStateCrashMode.Prepare(lrSharedInfo))
+            if (lSharedInfo.mpStateContainer->mArbStateCrashMode.Prepare(lSharedInfo))
             {
                 if (mMomentSelector.HasSelectedMoment())
                 {
                     if (IsDebugDisplayActive())
                     {
-                        lrSharedInfo.mpDebugLog->AppendName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(255, 0, 0, 255));
-                        mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
-                        lrSharedInfo.mpDebugLog->Append("Switching to crash mode", rw::RGBA(255, 255, 255, 255));
+                        lSharedInfo.mpDebugLog->AppendName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(255, 0, 0, 255));
+                        mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
+                        lSharedInfo.mpDebugLog->Append("Switching to crash mode", rw::RGBA(255, 255, 255, 255));
                     }
 
                     mMomentSelector.CancelSelection();
                 }
 
                 // container +13772 (mpCurrentState) = container +13744 (state table[4]).
-                lrSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_CRASH_MODE);
-                Release(lrSharedInfo);          // the console dispatches vtable slot 3
+                lSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_CRASH_MODE);
+                Release(lSharedInfo);          // the console dispatches vtable slot 3
                 *lpbHasChangedState = true;
             }
         }
-        else if (!lrSharedInfo.mpGameState->mbCrashActive)     // +0xF9 -- the crash has ended
+        else if (!lSharedInfo.mpGameState->mbCrashActive)     // +0xF9 -- the crash has ended
         {
             bool lbIsHardReset = mbPlayerWasWreckedThisCrash;   // DWARF :602
             if (!lbIsHardReset)
@@ -567,12 +565,12 @@ namespace BrnDirector
                 // Is the shared gameplay camera's PRIMARY (external/chase) behaviour the live
                 // one this frame? (DWARF SharedCameraContainer::IsUsingGameplayExternal:
                 // `mbUseGameplayExternal && !mbLookbackOverride`.)
-                if (!lrSharedInfo.mpSharedCameraContainer->IsUsingGameplayExternal())
+                if (!lSharedInfo.mpSharedCameraContainer->IsUsingGameplayExternal())
                 {
                     // The chase camera is not the live one (lookback, or the bumper cam): there
                     // is nothing to hold, so reset straight out.
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                                  *lrSharedInfo.mpEffectInterface,
+                                                  *lSharedInfo.mpEffectInterface,
                                                   KPC_HOOK_CAR_RESET, 1.0f /* 0x82001C98 */);
                     meState = E_STATE_CHANGING_TO_ROAMING;
                 }
@@ -585,7 +583,7 @@ namespace BrnDirector
                         // A gentle hard stop: hold the moment's camera a moment longer.
                         GetNonConstCamera().ClearCrashNavEffectGate();
                         Camera::StopCurrentEffect(GetNonConstCamera(),
-                                                  *lrSharedInfo.mpEffectInterface);
+                                                  *lSharedInfo.mpEffectInterface);
                         mfTimeActive = 0.0f;
                         meState      = E_STATE_AFTERCRASH_SLOW;
                     }
@@ -593,9 +591,9 @@ namespace BrnDirector
                     {
                         if (IsDebugDisplayActive() && mMomentSelector.HasSelectedMoment())
                         {
-                            lrSharedInfo.mpDebugLog->AppendName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(255, 0, 0, 255));
-                            mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
-                            lrSharedInfo.mpDebugLog->Append("End of crash", rw::RGBA(255, 255, 255, 255));
+                            lSharedInfo.mpDebugLog->AppendName(*mMomentSelector.GetSelectedMoment(), rw::RGBA(255, 0, 0, 255));
+                            mMomentSelector.GetSelectedMoment()->GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
+                            lSharedInfo.mpDebugLog->Append("End of crash", rw::RGBA(255, 255, 255, 255));
                         }
 
                         if (mMomentSelector.HasSelectedMoment())
@@ -618,10 +616,10 @@ namespace BrnDirector
                 // Re-arm the chase camera behind the fade so it snaps back to the car instead of
                 // easing in from wherever the crash left it (the same three stores
                 // BehaviourGameplayExternal::SnapToCar makes).
-                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
 
                 Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                              *lrSharedInfo.mpEffectInterface,
+                                              *lSharedInfo.mpEffectInterface,
                                               KPC_HOOK_BLACK_FADE_IN, 1.0f /* 0x82001C98 */);
 
                 GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
@@ -808,11 +806,14 @@ namespace BrnDirector
         }
 
         case E_STATE_AFTERCRASH:
-            // Hold the chase camera for kfAfterCrashTime, then start interpolating home.
+        {
+            // Hold the chase camera for sfAftercrashTime, then start interpolating home.
+            static f32 sfAftercrashTime = 0.5f;   // 0x82CDAD90 (.data, writable), DWARF :364
+
             GetNonConstCamera() =
                 lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetCamera();
 
-            if (mfTimeActive > KF_AFTERCRASH_TIME)
+            if (mfTimeActive > sfAftercrashTime)
             {
                 GetNonConstCamera().ClearCrashNavEffectGate();   // stb 0, camera +0x11F
                 Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
@@ -821,6 +822,8 @@ namespace BrnDirector
 
             mfTimeActive += lSharedInfo.mfTimestep;
             break;
+        }
+
 
         case E_STATE_AFTERCRASH_SLOW:
             // Stay on the selected moment's camera while it is still valid; the frame it goes
@@ -839,11 +842,9 @@ namespace BrnDirector
                 {
                     lSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                     Release(lSharedInfo);
+                    break;
                 }
-                else
-                {
-                    meState = E_STATE_CHANGING_TO_ROAMING;
-                }
+                meState = E_STATE_CHANGING_TO_ROAMING;
             }
             break;
 
@@ -855,11 +856,9 @@ namespace BrnDirector
             {
                 lSharedInfo.mpStateContainer->ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
                 Release(lSharedInfo);
+                break;
             }
-            else
-            {
-                meState = E_STATE_CHANGING_TO_ROAMING;
-            }
+            meState = E_STATE_CHANGING_TO_ROAMING;
             break;
 
         case E_STATE_CHANGING_TO_ROAMING:
@@ -895,14 +894,14 @@ namespace BrnDirector
     // Release @0x82234F70 -- leave the state: drop back to INACTIVE, hand both camera
     // behaviours back to the manager, and assert nothing is still allocated to us.
     // ------------------------------------------------------------------------
-    bool ArbStateCrashing::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateCrashing::Release(ArbStateSharedInfo& lSharedInfo)
     {
         meState = E_STATE_INACTIVE;   // stw 0, +0x3C8
 
         mDeathcam.Release();          // +0x180 block
         mTakenDownCam.Release();      // +0x194 block
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
         return true;                  // li r3, 1
     }
 }

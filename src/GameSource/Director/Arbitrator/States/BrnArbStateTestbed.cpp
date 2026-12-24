@@ -82,7 +82,7 @@ namespace BrnDirector
     }
 
     // The console vtable shares the one-instruction `return true` body here.
-    bool ArbStateTestbed::Prepare(ArbStateSharedInfo& /*lrSharedInfo*/)
+    bool ArbStateTestbed::Prepare(ArbStateSharedInfo& /*lSharedInfo*/)
     {
         return true;
     }
@@ -94,7 +94,7 @@ namespace BrnDirector
     // GENERIC_UPDATE, which copies that behaviour's camera out every frame. Deactivate arms
     // RELEASING. INACTIVE does nothing.
     // ------------------------------------------------------------------------
-    void ArbStateTestbed::Update(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateTestbed::Update(ArbStateSharedInfo& lSharedInfo)
     {
         switch (meState)
         {
@@ -103,11 +103,11 @@ namespace BrnDirector
 
         case E_STATE_GENERIC_PREPARE:
         {
-            Release(lrSharedInfo);
+            Release(lSharedInfo);
 
             if (mpShotRef != 0)
             {
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIceCam, this, 0, 1);
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mIceCam, this, 0, 1);
                 mIceCam.Get()->SetParameters(mpShotRef);
                 mIceCam.Get()->SetTakeLooping(mbLoopIceMovies);
                 mIceCam.Get()->SetUseCollisionPolicy(true);
@@ -121,24 +121,24 @@ namespace BrnDirector
                 {
                 case Camera::eBehaviourAftertouchCam:
                 {
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourAftertouchCam>(mAftertouch, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourAftertouchCam>(mAftertouch, this, 0, 1);
                     mAftertouch.Get()->SetParameters(
                         static_cast<const Camera::BehaviourAftertouchCam::Parameters*>(mpParameters));
                     mAftertouch.Get()->SetParameters(Attrib::Gen::aftertouchcam(
-                        lrSharedInfo.mpDirectorResourceManager->GetAfterTouchCam(), 0));
+                        lSharedInfo.mpDirectorResourceManager->GetAfterTouchCam(), 0));
                     mpCamera = &mAftertouch.GetCamera();
                     break;
                 }
 
                 case Camera::eBehaviourAftertouchCrash:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourAftertouchCrash>(mAftertouchCrash, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourAftertouchCrash>(mAftertouchCrash, this, 0, 1);
                     mAftertouchCrash.Get()->SetParameters(
                         static_cast<const Camera::BehaviourAftertouchCrash::Parameters*>(mpParameters));
                     mpCamera = &mAftertouchCrash.GetCamera();
                     break;
 
                 case Camera::eBehaviourRig:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRig>(mRigCam, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRig>(mRigCam, this, 0, 1);
                     mRigCam.Get()->SetParameters(
                         static_cast<const Camera::BehaviourRig::Parameters*>(mpParameters));
                     mpCamera = &mRigCam.GetCamera();
@@ -146,60 +146,60 @@ namespace BrnDirector
                     break;
 
                 case Camera::eBehaviourHeliCam:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourHeliCam>(mHeliCam, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourHeliCam>(mHeliCam, this, 0, 1);
                     mHeliCam.Get()->SetParameters(
                         static_cast<const Camera::BehaviourHeliCam::Parameters*>(mpParameters));
                     mpCamera = &mHeliCam.GetCamera();
                     break;
 
                 case Camera::eBehaviourBystanderCam:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourBystanderCam>(mBystander, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourBystanderCam>(mBystander, this, 0, 1);
                     mBystander.Get()->SetParameters(
                         static_cast<const Camera::BehaviourBystanderCam::Parameters*>(mpParameters));
                     mBystander.Get()->SetTarget(
-                        static_cast<EActiveRaceCarIndex>(lrSharedInfo.mePlayerActiveRaceCarIndex));
+                        static_cast<EActiveRaceCarIndex>(lSharedInfo.mePlayerActiveRaceCarIndex));
                     mpCamera = &mBystander.GetCamera();
                     break;
 
                 case Camera::eBehaviourGyroCam:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(mGyroCam, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(mGyroCam, this, 0, 1);
                     mGyroCam.Get()->SetParameters(
                         static_cast<const Camera::BehaviourGyroCam::Parameters*>(mpParameters));
                     mpCamera = &mGyroCam.GetCamera();
                     break;
 
                 case Camera::eBehaviourGameplayExternal:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGameplayExternal>(mGameplayExternal, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGameplayExternal>(mGameplayExternal, this, 0, 1);
                     mGameplayExternal.Get()->SetParameters(mpParameters);
                     mGameplayExternal.SetUpdatesDuringPause(true);
                     mpCamera = &mGameplayExternal.GetCamera();
                     break;
 
                 case Camera::eBehaviourFailsafe:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourFailsafe>(mFailsafe, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourFailsafe>(mFailsafe, this, 0, 1);
                     mFailsafe.Get()->SetParameters(
                         static_cast<const Camera::BehaviourFailsafe::Parameters*>(mpParameters));
                     mpCamera = &mFailsafe.GetCamera();
                     break;
 
                 case Camera::eBehaviourPassengerCam:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourPassengerCam>(mPassenger, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourPassengerCam>(mPassenger, this, 0, 1);
                     mPassenger.Get()->SetParameters(
                         static_cast<const Camera::BehaviourPassengerCam::Parameters*>(mpParameters));
                     mpCamera = &mPassenger.GetCamera();
                     break;
 
                 case Camera::eBehaviourLooseAttachment:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(mLooseAttachment, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(mLooseAttachment, this, 0, 1);
                     mLooseAttachment.Get()->SetParameters(
                         static_cast<const Camera::BehaviourLooseAttachment::Parameters*>(mpParameters));
-                    mLooseAttachment.Get()->AttachTo(lrSharedInfo.mePlayerActiveRaceCarIndex);
+                    mLooseAttachment.Get()->AttachTo(lSharedInfo.mePlayerActiveRaceCarIndex);
                     mLooseAttachment.Get()->GetImpactEffect().RegisterImpact(1.0f);
                     mpCamera = &mLooseAttachment.GetCamera();
                     break;
 
                 case Camera::eBehaviourFixedCam:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourFixedCam>(mFixedCam, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourFixedCam>(mFixedCam, this, 0, 1);
                     mFixedCam.Get()->SetParameters(
                         static_cast<const Camera::BehaviourFixedCam::Parameters*>(mpParameters));
                     mpCamera = &mFixedCam.GetCamera();
@@ -207,14 +207,14 @@ namespace BrnDirector
                     break;
 
                 case KU_BEHAVIOUR_TYPE_ROTATE_ABOUT_VEHICLE:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRotateAboutVehicle>(mRotateAboutVehicleCam, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRotateAboutVehicle>(mRotateAboutVehicleCam, this, 0, 1);
                     mRotateAboutVehicleCam.Get()->SetParameters(
                         static_cast<const Camera::BehaviourRotateAboutVehicle::Parameters*>(mpParameters));
                     mpCamera = &mRotateAboutVehicleCam.GetCamera();
                     break;
 
                 case Camera::BehaviourSpirallingDeathcam::eBehaviourSpirallingDeathcam:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourSpirallingDeathcam>(mSpirallingDeathCam, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourSpirallingDeathcam>(mSpirallingDeathCam, this, 0, 1);
                     mSpirallingDeathCam.Get()->SetParameters(
                         static_cast<const Camera::BehaviourSpirallingDeathcam::Parameters*>(mpParameters));
                     mSpirallingDeathCam.Get()->Start();
@@ -222,7 +222,7 @@ namespace BrnDirector
                     break;
 
                 case KU_BEHAVIOUR_TYPE_ROAD_RUNNER:
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRoadRunner>(mRoadRunner, this, 0, 1);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRoadRunner>(mRoadRunner, this, 0, 1);
                     mRoadRunner.Get()->SetParameters(
                         static_cast<const Camera::BehaviourRoadRunner::Parameters*>(mpParameters));
                     mpCamera = &mRoadRunner.GetCamera();
@@ -257,19 +257,19 @@ namespace BrnDirector
 
             char lacMessage[32];
             CgsCore::SnPrintf(lacMessage, sizeof(lacMessage), "Running time: %f", mfRunningTime);
-            lrSharedInfo.mpDebugPrinter->Print(lacMessage);
+            lSharedInfo.mpDebugPrinter->Print(lacMessage);
 
             if (mIceCam.IsAllocated() && mIceCam.Get()->HasFinishedOrFailed())
             {
                 break;
             }
 
-            mfRunningTime += lrSharedInfo.mfSimTimestep;
+            mfRunningTime += lSharedInfo.mfSimTimestep;
             break;
         }
 
         case E_STATE_RELEASING:
-            Release(lrSharedInfo);
+            Release(lSharedInfo);
             meState = E_STATE_INACTIVE;
             break;
 
@@ -284,7 +284,7 @@ namespace BrnDirector
     // the tweaker from the three behaviours that take one, give back every behaviour handle and
     // check the manager holds nothing on this state's behalf.
     // ------------------------------------------------------------------------
-    bool ArbStateTestbed::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateTestbed::Release(ArbStateSharedInfo& lSharedInfo)
     {
         meState = E_STATE_INACTIVE;
         UnregisterParameters();
@@ -318,7 +318,7 @@ namespace BrnDirector
         mSpirallingDeathCam.Release();
         mRoadRunner.Release();
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
         return true;
     }
 

@@ -121,7 +121,8 @@ namespace BrnDirector
     class ArbitratorState
     {
     public:
-        ArbitratorState();
+        // DWARF h:93, empty: ARTIST's container constructor (0x827E2D18) only writes the states' vtable pointers.
+        ArbitratorState() {}
 
         // Declared in X360 vtable order -- DO NOT REORDER. Construct MUST be vtable
         // slot 0 (the container calls (***p)(p)); there is NO virtual C++ destructor

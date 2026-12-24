@@ -7,8 +7,10 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT (the fly-world handle tripwire)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorState.h"          // ArbitratorState (cycle request / camera)
+#include "GameSource/Director/Camera/Behaviours/BrnBehaviourDebugOrbitPlayer.h" // BehaviourDebugOrbitPlayer (NewBehaviour)
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourDebugFlyWorld.h"    // BehaviourDebugFlyWorld (WarpToLookAt)
 #include "GameSource/Director/DirectorModule/BrnDirectorModuleIO.h"             // DirectorIO::ControlInput (the named camera-control bytes)
+#include "GameSource/Director/SharedIO/BrnDirectorOutputInterface.h"            // DirectorOutputInterface (the training pause request)
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"                  // Camera::PlayerCrashInfo (the BlackFade_Water gate)
 #include "GameSource/Director/Utils/BrnDirectorEffectTrigger.h"                 // Camera::EnsureEffectIsStopped
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                      // [diag] CgsDev::Log::gpDebugPrint
@@ -173,173 +175,67 @@ namespace BrnDirector
         }
     }
 
-    // ========================================================================
-    // Update @0x8226ADA0 -- the OUTER arbitrator state-select spine.  RECONSTRUCTED.
-    //
-    // Per outer state it picks the arbitrator state that owns the frame and copies that
-    // state's produced camera into lrCameraInOut. THIS is the function that makes a director
-    // camera track anything, and case 5/6 is the DJ fly-by (attract mode) path.
-    //
-    // ⭐ WHY THIS IS A BODY NOW. The previous wave left it declaration-only on the grounds
-    // that the per-camera flag pokes had no name mapping. Re-checked against the committed
-    // headers, every one of them resolves (camera-relative -> Camera/CameraEffects member):
-    //     +104 -> mEffects.mStartHookNameString        +137 -> mEffects.mStopHookNameString
-    //     +228 -> mEffects.muRequestedPostFxId         +232 -> mEffects.mfStartHookNameBlendAmount
-    //     +260 -> mEffects.mfSimTimeScale              +287 -> mEffects.mbHasStartHookNameString
-    //     +288 -> mEffects.mbHasStopHookNameString     +308 -> mDepthOfField.mfBlurriness
-    //     +320 -> mState_uFlags
-    // and the arbitrator-relative ones close against this class's committed member map
-    // (+784 mStateContainer, +14560 mSharedCameraContainer, +14608 mArbStateCrashNav,
-    //  +16800 mArbStateAttractMode, +17216 mArbStateRenderMetrics, +17632 mFinalEliteCam,
-    //  +17656 meState, +17660..+17664 the flag quad, +17668 mfSlomoFactor). Two further
-    // cross-checks: `arb + 7072` == mStateContainer + 0x1890 == the ROAMING state (the same
-    // offset BrnArbStateAttractMode.cpp already cites), and the "+2909 / +670 / +656 = FLT_MAX"
-    // triple in the crash branch is exactly the committed
-    // BehaviourGameplayExternal::SnapToCar (its header quotes +0xB5D /
-    // +0x29E).
-    //
-    // ⚠️ WHAT IS STILL GATED: every remaining gate here is a byte inside the un-homed
-    // MainDirector GameState block that the shared info carries as mpGameState. Each gate below
-    // carries its own consequence + DELETE-when.
-    //
-    // ⛔ THE SECOND HALF OF THIS NOTE WAS WRONG, AND IT IS RETIRED (2026-08-29). It read:
-    // "(b) BehaviourManager::NewBehaviour<> -- the behaviour ALLOCATION path. (b) is the wall:
-    //  NewBehaviour @0x82267418 needs BehaviourHelper::Prepare @0x82255F48, which dispatches a
-    //  virtual through the pooled object's own vtable, i.e. the un-homed Camera::Behaviour base.
-    //  Until that base is homed, NO camera behaviour can be allocated by anyone."
-    // BehaviourHelper::Prepare has been homed since the Pass-A re-home, and behaviours HAVE been
-    // allocated since: the crash camera's deathcam and taken-down cam both come through
-    // NewBehaviour<TBehaviour> (bodied out-of-line in BrnBehaviourManager.h), filmed 2026-08-29.
-    // The only thing @0x82267418 was ever missing is its own runtime TYPE DISPATCH off the shot
-    // RefSpec's class key -- landed in BrnBehaviourManager_NewBehaviourFromShot.cpp with the
-    // drive-thru camera. ⚠️ Read the DEBUG-CAMERA gates below on their own merits; they are NOT
-    // blocked by this any more.
-    // ========================================================================
+    // ------------------------------------------------------------------------
+    // Update @0x8226ADA0 (PS3 BrnDirectorArbitrator.cpp:66..:389) -- run the outer state machine for this frame and hand
+    // back the camera it chose.
+    // ------------------------------------------------------------------------
     void Arbitrator::Update(bool lbPaused, Camera::Camera& lrCameraInOut,
-                            ArbStateSharedInfo& lrSharedInfo,
+                            ArbStateSharedInfo& lSharedInfo,
                             bool lbCycleCamera, bool lbCycleCameraHeld)
     {
-        // The prologue: publish this arbitrator's two containers into the shared info (the
-        // caller deliberately leaves both slots for us -- see MainDirector::UpdateArbitrator).
-        lrSharedInfo.mpStateContainer        = &mStateContainer;          // *(info+20)
-        lrSharedInfo.mpSharedCameraContainer = &mSharedCameraContainer;   // *info
+        lSharedInfo.mpStateContainer        = &mStateContainer;
+        lSharedInfo.mpSharedCameraContainer = &mSharedCameraContainer;
 
-        // 0x8226ADC4..0x8226ADEC: `lwz r11, 0x24(info) ; lbz r11, 0x151(r11) ; beq ;
-        // stb r27(=1), 0(r22 = this + 0x38E0)`. A reset that asks for its camera back
-        // (GameState::mbShouldResetPlayerCameraThisFrame, raised by ProcessInputQueue's case 0 from
-        // ResetPlayerCarAction::mbResetPlayerCamera) re-selects the external ("chase") gameplay
-        // camera. [FX-DIRECTOR 2026-09-24] Landed: its gate read "the +337 byte lives in the
-        // un-homed GameState block"; GameState is homed and the byte is the named DWARF member.
-        if (lrSharedInfo.mpGameState->mbShouldResetPlayerCameraThisFrame)   // GameState +0x151
+        if (lSharedInfo.mpGameState->mbShouldResetPlayerCameraThisFrame)
         {
-            mSharedCameraContainer.mbUseGameplayExternal = true;             // container +0x00
+            mSharedCameraContainer.mbUseGameplayExternal = true;
         }
-
-        mSharedCameraContainer.mbLookbackOverride = false;                // *(arb+14561) = 0
+        mSharedCameraContainer.mbLookbackOverride = false;
 
         switch (meState)
         {
-        // ---- 0: PREPARE ---------------------------------------------------------------
         case E_STATE_PREPARE:
-            mSharedCameraContainer.Prepare(lrSharedInfo);
-            // ⚠️ GATE: the two debug-camera allocations. The console's PREPARE arm is
-            // (asm 0x8226AE4C..0x8226AEA4, r3 = *(info + 0x18) == mpBehaviourManager,
-            //  r4 = the handle, r5 = r6 = 0, r7 = 1):
-            //     lrSharedInfo.mpBehaviourManager->NewBehaviour<BehaviourDebugOrbitPlayer>(
-            //         mDebugCameraOrbitPlayer, 0, 0, 1);          // handle at arb +0x00
-            //     lrSharedInfo.mpBehaviourManager->NewBehaviour<BehaviourDebugFlyWorld>(
-            //         mDebugCameraFlyWorld, 0, 0, 1);             // handle at arb +0x14
-            //     mDebugCameraOrbitPlayer.SetUpdatesDuringPause(true);   // sub_822139F8(h, 1)
-            //     mDebugCameraFlyWorld.SetUpdatesDuringPause(true);      // sub_82213B30(h, 1)
-            // (both sub_ are BehaviourHandle<T>::SetUpdatesDuringPause -- each asserts
-            //  "IsAllocated()" against BrnBehaviourManager.h:676 and then forwards
-            //  handle+0x0C / handle+0x04 to BehaviourManager::SetBehaviourUpdatesDuringPause.)
-            //
-            // ⛔ THE OLD BLOCKER IS RETIRED AND THE REAL ONE IS DIFFERENT. This note used to
-            // read "NewBehaviour<> is declaration-only behind the un-homed Camera::Behaviour
-            // base". That is no longer true: Camera::Behaviour is homed
-            // (Camera/Behaviours/Behaviour.h), BehaviourHelper::Prepare is bodied
-            // (BrnBehaviourManager.cpp @0x82255F48), and NewBehaviour<TBehaviour> has a real
-            // out-of-line body (BrnBehaviourManager.h). What actually blocks the two calls is
-            // the ALLOCATION TARGETS:
-            //
-            //   BehaviourDebugOrbitPlayer and BehaviourDebugFlyWorld are still PRE-BASE FORKS.
-            //   Neither derives from Camera::Behaviour -- each declares its own five virtuals
-            //   (Construct / Prepare / Update / SetupTweaker / GetName) plus a hand-rolled
-            //   `void* mpVTable` member. But BehaviourHelper::GetBehaviour() reaches a pooled
-            //   object through `static_cast<Behaviour*>(voidHandle.Get())`, so every manager
-            //   pass dispatches Camera::Behaviour's vtable INDICES against a class that has no
-            //   relationship to it:
-            //     base index 1 (Construct)  ->  the fork's index 1 == Prepare(SharedPrepareRelease&)
-            //     base index 3 (Update)     ->  the fork's index 3 == SetupTweaker(Tweaker&)
-            //     base index 4 (PostColl.)  ->  the fork's index 4 == GetName()
-            //   (Camera::Behaviour declares `virtual ~Behaviour()` first, so its slots sit one
-            //    past the forks'; the forks declare no virtual destructor at all.)
-            //   The very first mis-dispatch is inside NewBehaviour itself -- BehaviourHelper::
-            //   Prepare calls GetBehaviour()->Construct() the moment the slot is taken -- so
-            //   writing the two calls today would land a type-confused virtual call with an
-            //   uninitialised argument register on the PREPARE frame, for every player, not
-            //   just in a dev build. The type erasure means the compiler cannot see it.
-            //
-            //   CONSEQUENCE (unchanged): the fly-world / orbit-player debug cameras never
-            //   exist; UpdateDebugCameras has nothing to drive and IsDebugCamera() stays false.
-            //   Nothing in the shipping path uses them, and DebugCameraFlyWorldLookAt's
-            //   "IsAllocated()" tripwire below is the intended report if a dev tool asks.
-            //   DELETE-WHEN: BehaviourDebugOrbitPlayer and BehaviourDebugFlyWorld are re-homed
-            //   onto the Camera::Behaviour base (`class X : public Behaviour`, hand-rolled
-            //   mpVTable + base-shadow padding dropped, the five virtuals marked `override`) --
-            //   the same fork retirement BehaviourRoadRunner and BehaviourInterpolate already
-            //   had. Then paste the six lines above in, and add
-            //   #include "GameSource/Director/Camera/Behaviours/BrnBehaviourDebugOrbitPlayer.h"
-            //   next to the FlyWorld include at the top of this file (NewBehaviour<T> needs
-            //   both types COMPLETE for AllocateBehaviour<T>'s sizeof pool-select).
+            mSharedCameraContainer.Prepare(lSharedInfo);
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourDebugOrbitPlayer>(
+                mDebugCameraOrbitPlayer, 0, 0, 1);
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourDebugFlyWorld>(
+                mDebugCameraFlyWorld, 0, 0, 1);
+            mDebugCameraOrbitPlayer.SetUpdatesDuringPause(true);
+            mDebugCameraFlyWorld.SetUpdatesDuringPause(true);
             meState = E_STATE_PRE_NORMAL;
             break;
 
-        // ---- 1: PRE_NORMAL ------------------------------------------------------------
         case E_STATE_PRE_NORMAL:
-            // X360: `*(arb+14556) = *(arb+14516)` -- container +0x35CC = container +0x35A4,
-            // i.e. mpCurrentState = mArrayOfStatePointers[1] == the ROAMING slot.
             mStateContainer.ChangeToState(ArbitratorStateContainer::E_STATE_ROAMING);
             meState = E_STATE_NORMAL;
-            // fall through -- the X360 jumps straight into the NORMAL body this same frame.
-            // Fall through.
+            // fall through
 
-        // ---- 2: NORMAL ----------------------------------------------------------------
         case E_STATE_NORMAL:
         {
             bool lbChangedThisFrame = false;
+            if (!lbPaused)
+            {
+                UpdateCameraCycleControl(lSharedInfo.mfTimestep, lbCycleCameraHeld, lbCycleCamera, lbChangedThisFrame);
+            }
+
+            mSharedCameraContainer.mbLookbackOverride =
+                reinterpret_cast<const DirectorIO::ControlInput*>(lSharedInfo.mpControllerInfo)->IsLookbackHeld();
+
+            if (lbCycleCamera)
+            {
+                CycleNormalCamera();
+            }
 
             if (!lbPaused)
             {
-                UpdateCameraCycleControl(lrSharedInfo.mfTimestep, lbCycleCameraHeld,
-                                         lbCycleCamera, lbChangedThisFrame);
+                mStateContainer.UpdateAll(lSharedInfo);
             }
 
-            // X360: `mSharedCameraContainer.mbLookbackOverride = mpControllerInfo[4]`.
-            // The shared info types that slot as the (forward-declared) ControllerInfo; the
-            // block it points at is the committed DirectorIO::ControlInput the input buffer
-            // publishes, whose +4 byte is the named lookback query.
-            mSharedCameraContainer.mbLookbackOverride =
-                reinterpret_cast<const DirectorIO::ControlInput*>(
-                    lrSharedInfo.mpControllerInfo)->IsLookbackHeld();
-
-            if (lbCycleCamera)
-                CycleNormalCamera();
-
-            if (!lbPaused)
-                mStateContainer.UpdateAll(lrSharedInfo);
-
-            // The test-bed state ticks every frame regardless (vtable +8), then its
-            // cycle-camera request byte is cleared (arb +0x1A1 == testbed +0x171).
-            mArbStateTestbed.Update(lrSharedInfo);
+            mArbStateTestbed.Update(lSharedInfo);
             mArbStateTestbed.ClearCycleCameraThisFrame();
 
-            // ARTIST @0x8226AF3C..0x8226AF78: the first valid car-select camera
-            // ends the startup cover. ConstructAll @0x8224F088/0x8224F0B0 maps
-            // container+0x2F70 to pointer-table slot8, E_STATE_CAR_SELECT.
-            if (&mStateContainer.GetCurrentState() ==
-                    &mStateContainer.mArbStateCarSelect &&
+            // The start of the game is over once the car select shows a valid camera.
+            if (&mStateContainer.GetCurrentState() == &mStateContainer.mArbStateCarSelect &&
                 GetNormalCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID))
             {
                 mbStartOfGame = false;
@@ -347,249 +243,197 @@ namespace BrnDirector
 
             lrCameraInOut = GetNormalCamera();
 
-            // ⭐ THE "BlackFade_Water" BRANCH -- the drowning fade on a crash into water.
-            // [FX-DIRECTOR 2026-09-24] LANDED. Its gate read "DELETE-WHEN: PlayerCrashInfo is
-            // homed"; all three reasons have expired: Camera::PlayerCrashInfo is homed with
-            // mbHitWater at +0x27 (SharedIO/BrnPlayerInfo.h), its producer is live
-            // (BridgeWorldToDirector step 13: mbHitWater = HasCrashedIntoWater(player), FX-BRIDGES
-            // CC-6 9aea778c), and both callees are bodied (SnapToCar,
-            // EnsureEffectIsStopped). Console @0x8226AF90..0x8226B008, store for store:
-            //     lwz r11, 0x34(info) ; lbz r11, 0x27(r11)        mpPlayerCrashInfo->mbHitWater
-            //   set:   ld/and -3/std camera +0x140                 mState_uFlags &= ~2
-            //          HookNameStringWrapper::Set(camera +0x68, "BlackFade_Water")
-            //          stfs 1.0 (flt_82001C98) camera +0xE8        mfStartHookNameBlendAmount
-            //          stb 1 camera +0x11F / stb 0 camera +0x120   has-start / has-stop
-            //          stw 0 camera +0xE4                          muRequestedPostFxId
-            //          BehaviourManager::Behaviour(this +0x38E4 == mGameplayExternal) then
-            //          stb 1 +0xB5D / stb 1 +0x29E / stfs FLT_MAX +0x290
-            //                                      == GetGameplayExternal().Get()->SnapToCar(true)
-            //   clear: EnsureEffectIsStopped(camera, info.mpEffectInterface, "BlackFade_Water")
-            if (lrSharedInfo.mpPlayerCrashInfo->mbHitWater)                      // +0x27
+            if (lSharedInfo.mpPlayerCrashInfo->mbHitWater)
             {
                 lrCameraInOut.GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
-                Camera::CameraEffects& lrEffects = lrCameraInOut.GetEffects();
-                lrEffects.SetStartHookNameString("BlackFade_Water", 1.0f);   // Set + blend + has-start
-                lrEffects.mbHasStopHookNameString = false;             // stb 0, camera +0x120
-                lrEffects.muRequestedPostFxId     = 0;                 // stw 0, camera +0xE4
+                lrCameraInOut.GetEffects().SetStartHookNameString("BlackFade_Water", 1.0f);
+                lrCameraInOut.GetEffects().ClearStopHookNameString();
+                lrCameraInOut.GetEffects().SetRequestedPostFX(0);
                 mSharedCameraContainer.GetGameplayExternal().Get()->SnapToCar(true);
             }
             else
             {
-                Camera::EnsureEffectIsStopped(lrCameraInOut, *lrSharedInfo.mpEffectInterface,
-                                              "BlackFade_Water");
+                Camera::EnsureEffectIsStopped(lrCameraInOut, *lSharedInfo.mpEffectInterface, "BlackFade_Water");
             }
 
-            // ⚠️ GATE: `if ( lbPaused && GetCurrentState() == mStateContainer.GetState(
-            //               E_STATE_ROAMING) ) lrCameraInOut = mSharedCameraContainer.
-            //               GetSelectedGameplayCamera();`
-            //   -- the pause-in-roaming hand-over to the live gameplay camera. Its callee
-            //   (GetSelectedGameplayCamera) is declaration-only AND resolves a behaviour
-            //   through the manager, i.e. it is behind the same allocation wall.
-            //   CONSEQUENCE: while paused in roaming the camera holds the roaming state's own
-            //   camera instead of re-reading the gameplay behaviour's. DELETE-WHEN: as (b).
-
-            // ⚠️ GATE: `UpdateDebugCameras(lrCameraInOut, *info.mpBehaviourManager,
-            //                              lbCycleCamera, lbChangedThisFrame);`
-            //   -- declaration-only (no X360 asm in this TU's function set) and it drives the
-            //   two debug-camera behaviours that the PREPARE gate above never allocates.
-            //   CONSEQUENCE: none on the shipping path.
-
-            // ⭐ THE ATTRACT-MODE / DJ-FLY-BY TRIGGER (arb +0x44FD -> +0x44F8 = 5).
-            if (mbDoAttractMode)
-                meState = E_STATE_CHANGING_TO_ATTRACT_MODE;
-
-            // ⭐⭐ THE CRASH_NAV TRIGGER -- THE PAUSE CAMERA (OWNERLIST 2026-09-27, lane L5).
-            //   Console 0x8226B0A0..0x8226B100, verbatim:
-            //       lwz r11, 0x24(info)        ; mpGameState
-            //       lbz 0x101 / bne -> test    ; mbCrashNavShown            (GameState +0x101)
-            //       lbz 0x1B0 / beq -> skip    ; mbDoing100PercentSequence  (GameState +0x1B0)
-            //   test: lbz 0xD9 / bne -> skip   ; mbGameIntroFlybyActive     (GameState +0x0D9)
-            //       mArbStateCrashNav vtable +4 (Prepare), then vtable +8 (Update)
-            //       li 4 ; stw 0x44F8           ; meState = E_STATE_CRASH_NAV_ICE_CAMERAS
-            //   It sits after the attract-mode trigger (0x8226B08C) and before the
-            //   render-metrics one (0x8226B104), so a frame that raises both lands on 4.
-            //   The GUI pause screens (CrashNavDriverDetails / CrashNavMapMain) post 191{0} on
-            //   OnEnter; BridgeGuiToDirector turns it into SetGotCrashNavShownEvent and
-            //   MainDirector::PostGuiUpdate raises mbCrashNavShown -- so this arm fires the
-            //   frame after the player presses START. ArbStateCrashNav::Prepare @0x822660A8 then
-            //   loops the shared PAUSE playlist through its ICE movie player (the moving pause
-            //   camera), and ArbStateCrashNav::Update @0x8226DC98 requests "Black_In_BW" /
-            //   "Black_Out_BW" on its camera every frame (the black-and-white world, through
-            //   BridgeDirectorToGui -> GUI 495 -> BrnGui::EffectsArbitrator::StartHook).
-            //   ⛔ The PC carried this arm as a comment until 2026-09-27 behind three blockers
-            //   that had all closed (Prepare bodied, BrnArbStateCrashNav.cpp and the
-            //   GameBridgeDirectorToX.cpp / Gui/PFX TUs mounted): every pause kept the frozen
-            //   gameplay camera in full colour.
-            if ((lrSharedInfo.mpGameState->mbCrashNavShown ||
-                 lrSharedInfo.mpGameState->mbDoing100PercentSequence) &&
-                !lrSharedInfo.mpGameState->mbGameIntroFlybyActive)
+            if (lbPaused && &mStateContainer.GetCurrentState() == &mStateContainer.mArbStateRoaming)
             {
-                mArbStateCrashNav.Prepare(lrSharedInfo);    // vtable +4 @0x8226B0E0
-                mArbStateCrashNav.Update(lrSharedInfo);     // vtable +8 @0x8226B0F8
-                meState = E_STATE_CRASH_NAV_ICE_CAMERAS;    // stw 4, +0x44F8 @0x8226B100
-
-                // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. One line per entry.
+                lrCameraInOut = mSharedCameraContainer.GetSelectedGameplayCamera();
             }
 
-            // ⚠️ GATE: the RENDER_METRICS trigger --
-            //     `if ( mbDoRenderMetrics ) { meState = E_STATE_RENDER_METRICS;
-            //          mArbStateRenderMetrics.Prepare(info); }`
-            //   The FLAG itself is a named member, but the state it enters is the
-            //   ArbStateRenderMetrics PLACEHOLDER (an empty ArbitratorState subclass with no
-            //   real home), so entering it would park the arbitrator on a state whose Update
-            //   does nothing and whose camera is never written -- a stuck camera, worse than
-            //   not entering. CONSEQUENCE: the GameTalk StartRenderMetrics command sets the
-            //   flag but the arbitrator ignores it. DELETE-WHEN: ArbStateRenderMetrics gets a
-            //   real home TU.
+            UpdateDebugCameras(lrCameraInOut, *lSharedInfo.mpBehaviourManager, lbCycleCamera, lbChangedThisFrame);
 
-            // ⚠️ GATE: the "Jump_Effect" blend (the mbWasDoingTrainingLastFrame latch +
-            //   mfSlomoFactor ramp driving mEffects.mfSimTimeScale / mDepthOfField.mfBlurriness
-            //   and the output interface's two pause-request bytes). Keyed off mpGameState[450]
-            //   -- un-homed. Both members it ramps ARE named here, so this un-gates the moment
-            //   GameState does. CONSEQUENCE: no jump slow-mo / blur. DELETE-WHEN: as (a).
+            if (mbDoAttractMode)
+            {
+                meState = E_STATE_CHANGING_TO_ATTRACT_MODE;
+            }
+
+            if ((lSharedInfo.mpGameState->mbCrashNavShown || lSharedInfo.mpGameState->mbDoing100PercentSequence) &&
+                !lSharedInfo.mpGameState->mbGameIntroFlybyActive)
+            {
+                mArbStateCrashNav.Prepare(lSharedInfo);
+                mArbStateCrashNav.Update(lSharedInfo);
+                meState = E_STATE_CRASH_NAV_ICE_CAMERAS;
+            }
+
+            if (mbDoRenderMetrics)
+            {
+                meState = E_STATE_RENDER_METRICS;
+                mArbStateRenderMetrics.Prepare(lSharedInfo);
+            }
+
+            // While the training message shows, time runs down to a pause; it runs back up afterwards.
+            {
+                static const f32 kfBlurFactor   = 0.5f;    // 0x82001DA0, DWARF :199
+                static const f32 kfSlowDownRate = 0.05f;   // 0x820047C8, DWARF :200
+
+                if (lSharedInfo.mpGameState->mbTrainingPause)
+                {
+                    if (!mbWasDoingTrainingLastFrame)
+                    {
+                        mfSlomoFactor               = 1.0f;
+                        mbWasDoingTrainingLastFrame = true;
+                    }
+
+                    mfSlomoFactor = rw::math::fpu::Lerp(mfSlomoFactor, 0.0f, kfSlowDownRate);
+                    lrCameraInOut.GetEffects().SetSimTimeScale(mfSlomoFactor);
+                    lrCameraInOut.GetEffects().SetStartHookNameString("Jump_Effect", 1.0f);
+                    lrCameraInOut.GetDepthOfField().SetBlurriness((1.0f - mfSlomoFactor) * kfBlurFactor);
+
+                    if (mfSlomoFactor < kfSlowDownRate)
+                    {
+                        mfSlomoFactor = 0.0f;
+                        lSharedInfo.mpOutputInterface->SetPauseRequest(true);
+                    }
+                }
+                else if (mbWasDoingTrainingLastFrame)
+                {
+                    mfSlomoFactor = rw::math::fpu::Lerp(mfSlomoFactor, 1.0f, kfSlowDownRate);
+                    lrCameraInOut.GetEffects().SetSimTimeScale(mfSlomoFactor);
+                    lrCameraInOut.GetEffects().SetStopHookNameString("Jump_Effect");
+                    lrCameraInOut.GetDepthOfField().SetBlurriness((1.0f - mfSlomoFactor) * kfBlurFactor);
+                    lSharedInfo.mpOutputInterface->SetPauseRequest(false);
+
+                    if (mfSlomoFactor > 0.95f /* 0x82004FDC */)
+                    {
+                        mfSlomoFactor               = 1.0f;
+                        mbWasDoingTrainingLastFrame = false;
+                    }
+                }
+            }
             break;
         }
 
-        // ---- 3: CRASH_NAV --------------------------------------------------------------
-        case E_STATE_CRASH_NAV:
-            lrCameraInOut = mStateContainer.GetCurrentState().GetCamera();
-            // Console 0x8226B3D8..0x8226B3EC: `lwz 0x24(info) ; lbz 0x101 ; bne ; li 2 ;
-            // stw 0x44F8` -- back to NORMAL once the crash nav is no longer shown. (The old gate
-            // here called GameState +0x101 "un-homed"; it is the named mbCrashNavShown.)
-            if (!lrSharedInfo.mpGameState->mbCrashNavShown)
-                meState = E_STATE_NORMAL;
-            break;
-
-        // ---- 4: CRASH_NAV_ICE_CAMERAS --------------------------------------------------
-        case E_STATE_CRASH_NAV_ICE_CAMERAS:
-            // Console 0x8226B358..0x8226B3BC: assert IsActive() (BrnDirectorArbitrator.cpp:295,
-            // li r5 0x127), tick the state (vtable +8), take its camera (arb +0x3920 == the
-            // state's +0x10 Camera), and drop back to NORMAL on the frame it has released
-            // itself (ArbStateCrashNav::Release zeroes meState; the same `lwz 0x4188 ; cmpwi 0`).
-            CGS_ASSERT_AT(mArbStateCrashNav.IsActive(), "mArbStateCrashNav.IsActive()", "..\\..\\..\\GameSource\\Director/Arbitrator/BrnDirectorArbitrator.cpp", 295);
-            mArbStateCrashNav.Update(lrSharedInfo);
-            lrCameraInOut = mArbStateCrashNav.GetCamera();
-            if (!mArbStateCrashNav.IsActive())
-            {
-                meState = E_STATE_NORMAL;                   // li 2 ; stw 0x44F8 @0x8226B3B8
-
-                // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. One line per exit.
-            }
-            break;
-
-        // ---- 5: CHANGING_TO_ATTRACT_MODE  /  6: ATTRACT_MODE  ⭐ THE DJ FLY-BY ----------
         case E_STATE_CHANGING_TO_ATTRACT_MODE:
-        {
             lrCameraInOut = GetNormalCamera();
+            lrCameraInOut.GetEffects().SetStartHookNameString("Jump_Effect", 1.0f);
 
-            // ⚠️ GATE: the transition's own post-FX --
-            //     lrCameraInOut.GetEffects().mStartHookNameString.Set("Jump_Effect");
-            //     ...mbHasStartHookNameString = true;  ...mfStartHookNameBlendAmount = 1.0f;
-            //   Every field is named and this WOULD be writable; it is held back only because
-            //   HookNameStringWrapper::Set is declaration-only (its body lands with the
-            //   effect-trigger TU) and firing a hook the EffectInterface cannot resolve is
-            //   worse than not firing it. CONSEQUENCE: no screen effect on the cut into attract
-            //   mode. DELETE-WHEN: HookNameStringWrapper::Set is bodied.
-
-            if (mArbStateAttractMode.Prepare(lrSharedInfo))
+            if (mArbStateAttractMode.Prepare(lSharedInfo))
             {
                 meState = E_STATE_ATTRACT_MODE;
-                // The X360 falls straight into the ATTRACT_MODE body this same frame.
-                UpdateAttractMode(lrCameraInOut, lrSharedInfo, lbCycleCamera, lbCycleCameraHeld);
             }
             else
             {
-                // Still preparing: tick the state so it can keep trying.
-                mArbStateAttractMode.Update(lrSharedInfo);
+                mArbStateAttractMode.Update(lSharedInfo);
+                break;
+            }
+            // fall through
+
+        case E_STATE_ATTRACT_MODE:
+        {
+            mArbStateAttractMode.Update(lSharedInfo);
+            lrCameraInOut = mArbStateAttractMode.GetCamera();
+
+            bool lbChangedThisFrame = false;
+            UpdateCameraCycleControl(lSharedInfo.mfTimestep, lbCycleCameraHeld, lbCycleCamera, lbChangedThisFrame);
+
+            if (!mbDoAttractMode)
+            {
+                mArbStateAttractMode.Release(lSharedInfo);
+                meState = E_STATE_NORMAL;
+                lrCameraInOut.GetEffects().SetStopHookNameString("Jump_Effect");
             }
             break;
         }
 
-        case E_STATE_ATTRACT_MODE:
-            UpdateAttractMode(lrCameraInOut, lrSharedInfo, lbCycleCamera, lbCycleCameraHeld);
-            break;
+        case E_STATE_CRASH_NAV_ICE_CAMERAS:
+            CGS_ASSERT_AT(mArbStateCrashNav.IsActive(), "mArbStateCrashNav.IsActive()",
+                          "..\\..\\..\\GameSource\\Director/Arbitrator/BrnDirectorArbitrator.cpp", 295);
+            mArbStateCrashNav.Update(lSharedInfo);
+            lrCameraInOut = mArbStateCrashNav.GetCamera();
 
-        // ---- 7: FINAL_ELITE_SEQUENCE ---------------------------------------------------
-        case E_STATE_FINAL_ELITE_SEQUENCE:
-            // ⚠️ GATE (whole case). The X360 allocates a BehaviourIceAnim into mFinalEliteCam
-            //   via BehaviourManager::NewBehaviour<>, binds it to the AttribSys instance at
-            //   `info.mpDirectorResourceManager + 1288` (id 354708297, falling back to
-            //   Attrib::DefaultDataArea(24)), pokes six fields of the behaviour's interior
-            //   (+3612/+3600/+3608/+3604/+3624/+40/+4/+3556) and then drives it, exiting on
-            //   mpGameState[432]. It is behind BOTH walls at once: the allocation path (b) and
-            //   the un-homed Behaviour interior those six pokes land in.
-            //   CONSEQUENCE: the final-elite ("burnout licence complete") camera sequence does
-            //   not run; the arbitrator holds whatever camera the previous state left.
-            //   DELETE-WHEN: Camera::Behaviour + BehaviourIceAnim are homed.
-            break;
-
-        // ---- 8: RENDER_METRICS ---------------------------------------------------------
-        case E_STATE_RENDER_METRICS:
-            mArbStateRenderMetrics.Update(lrSharedInfo);
-            lrCameraInOut = mArbStateRenderMetrics.GetCamera();
-            if (!mbDoRenderMetrics)
+            if (!mArbStateCrashNav.IsActive())
             {
-                mArbStateRenderMetrics.Release(lrSharedInfo);
                 meState = E_STATE_NORMAL;
             }
             break;
 
-        // ---- 9: RELEASE ----------------------------------------------------------------
+        case E_STATE_CRASH_NAV:
+            lrCameraInOut = mStateContainer.GetCurrentState().GetCamera();
+
+            if (!lSharedInfo.mpGameState->mbCrashNavShown)
+            {
+                meState = E_STATE_NORMAL;
+            }
+            break;
+
+        case E_STATE_FINAL_ELITE_SEQUENCE:
+            if (!mFinalEliteCam.IsAllocated())
+            {
+                lrCameraInOut = mStateContainer.GetCurrentState().GetCamera();
+
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(mFinalEliteCam, 0, 0, 1);
+                mFinalEliteCam.Get()->SetParameters(
+                    &lSharedInfo.mpDirectorResourceManager->GetBurnoutLicense().ShotList(0));
+                mFinalEliteCam.Get()->GetBystanderVehicleRef()->SetToPlayer();
+                mFinalEliteCam.Get()->SetUseCollisionPolicy(true);
+                mFinalEliteCam.Get()->SetCollisionPolicyCanFail(false);
+                mFinalEliteCam.Get()->SetTimestepType(Timestep::E_GAME);
+                mFinalEliteCam.Get()->SetTakeLooping(true);
+                mFinalEliteCam.SetUpdatesDuringPause(true);
+            }
+            else
+            {
+                lrCameraInOut = mFinalEliteCam.GetCamera();
+            }
+
+            if (!lSharedInfo.mpGameState->mbDoing100PercentSequence)
+            {
+                mFinalEliteCam.Release();
+                Camera::EnsureEffectIsPlaying(lrCameraInOut, *lSharedInfo.mpEffectInterface, "Car_Reset", 1.0f);
+                mSharedCameraContainer.GetGameplayExternal().Get()->SnapToCar(true);
+                meState = E_STATE_NORMAL;
+            }
+            break;
+
+        case E_STATE_RENDER_METRICS:
+            mArbStateRenderMetrics.Update(lSharedInfo);
+            lrCameraInOut = mArbStateRenderMetrics.GetCamera();
+
+            if (!mbDoRenderMetrics)
+            {
+                mArbStateRenderMetrics.Release(lSharedInfo);
+                meState = E_STATE_NORMAL;
+            }
+            break;
+
         case E_STATE_RELEASE:
-            mStateContainer.ReleaseAll(lrSharedInfo);
-            mArbStateCrashNav.Release(lrSharedInfo);     // vtable +0xC
-            mArbStateTestbed.Release(lrSharedInfo);      // vtable +0xC
+            mStateContainer.ReleaseAll(lSharedInfo);
+            mArbStateCrashNav.Release(lSharedInfo);
+            mArbStateTestbed.Release(lSharedInfo);
             mDebugCameraOrbitPlayer.Release();
             mDebugCameraFlyWorld.Release();
-            mSharedCameraContainer.Release(lrSharedInfo);   // X360 0x8226B608 -> 0x822348A8
+            mSharedCameraContainer.Release(lSharedInfo);
             break;
 
         default:
             break;
         }
 
-        // ---- epilogue (X360 LABEL_64) ---------------------------------------------------
-        // While startup has no valid car-select camera, clear E_FLAG_VALID so
-        // BridgeDirectorToGui covers the unprepared scene with black bars.
+        // Until the first car select camera is valid, the screen stays covered.
         if (mbStartOfGame)
         {
             lrCameraInOut.GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
-        }
-    }
-
-    // ------------------------------------------------------------------------
-    // UpdateAttractMode -- the shared ATTRACT_MODE body (the X360's LABEL_45, reached from
-    // both case 5's success arm and case 6). De-inlined to one named helper so the two entry
-    // points do not duplicate it.
-    //
-    //     mArbStateAttractMode.Update(info);                       // vtable +8
-    //     lrCameraInOut = mArbStateAttractMode.GetCamera();        // arb +16816 == state +0x10
-    //     UpdateCameraCycleControl(info.mfTimestep, held, cycleOut, changedOut);
-    //     if ( !mbDoAttractMode ) {
-    //         mArbStateAttractMode.Release(info);                  // vtable +0xC
-    //         meState = E_STATE_NORMAL;
-    //         <the "Jump_Effect" stop-hook poke -- gated, see case 5>
-    //     }
-    // ------------------------------------------------------------------------
-    void Arbitrator::UpdateAttractMode(Camera::Camera& lrCameraInOut,
-                                       ArbStateSharedInfo& lrSharedInfo,
-                                       bool lbCycleCamera, bool lbCycleCameraHeld)
-    {
-        mArbStateAttractMode.Update(lrSharedInfo);
-        lrCameraInOut = mArbStateAttractMode.GetCamera();
-
-        bool lbChangedThisFrame = false;
-        UpdateCameraCycleControl(lrSharedInfo.mfTimestep, lbCycleCameraHeld,
-                                 lbCycleCamera, lbChangedThisFrame);
-
-        if (!mbDoAttractMode)
-        {
-            mArbStateAttractMode.Release(lrSharedInfo);
-            meState = E_STATE_NORMAL;
-            // ⚠️ GATE: the stop-hook poke
-            //     lrCameraInOut.GetEffects().mStopHookNameString.Set("Jump_Effect");
-            //     lrCameraInOut.GetEffects().mbHasStopHookNameString = true;
-            //   -- held back for the same reason as case 5's start-hook (see there).
         }
     }
 

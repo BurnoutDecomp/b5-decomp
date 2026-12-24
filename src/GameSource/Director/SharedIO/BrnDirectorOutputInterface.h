@@ -34,6 +34,21 @@ namespace BrnDirector
         bool IsIntroCameraStartingToLookAtRival(u32* lpuRivalryNumberOut,
                                                 f32* lpfSecsRemaining) const;
 
+        // DWARF h:56, header-inline (ARTIST 0x82273BE0..0x82273BF8).
+        void SetIntroCameraStartingToLookAtRival(u32 luRivalryNumber, f32 lfSecsRemaining)
+        {
+            mbIntroCameraStartingToLookAtRival = true;
+            muIntroCameraRivalryNumber = luRivalryNumber;
+            mfIntroCameraSecsRemaining = lfSecsRemaining;
+        }
+
+        // DWARF h:78, header-inline (PS3 h:169 / :170; ARTIST 0x8226B1C4 / 0x8226B1C8, 0x8226B228 / 0x8226B22C).
+        void SetPauseRequest(bool lbPause)
+        {
+            mbPauseRequest      = true;
+            mbPauseRequestState = lbPause;
+        }
+
     private:
         bool mbIntroCameraStartingToLookAtRival;   // +0x00
         u32  muIntroCameraRivalryNumber;           // +0x04

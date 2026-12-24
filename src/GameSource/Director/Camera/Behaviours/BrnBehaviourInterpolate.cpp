@@ -145,6 +145,26 @@ BehaviourInterpolate::Setup(f32 lfDuration,
 }
 
 // ----------------------------------------------------------------------------
+// BrnDirector::Camera::BehaviourInterpolate::Setup(f32, const Camera&, BehaviourHelperIndex,
+//   const BehaviourManager*) @0x8224EEE0 -- DestructionPathTakedownPlayer::Prepare's blend from a
+//   synthesised camera (0x8226CCE8).
+// ----------------------------------------------------------------------------
+void
+BehaviourInterpolate::Setup(f32 lfDuration,
+                            const Camera& lrFromCamera,
+                            BehaviourHelperIndex lToHelper,
+                            const BehaviourManager* lpBehaviourController)
+{
+    CGS_ASSERT_AT(!mbSetup, "Can't setup twice", CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE_H, 257);
+
+    mfDuration = lfDuration;
+    mbSetup    = true;
+
+    mFromCamera.Setup(lrFromCamera);
+    mToCamera.Setup(lToHelper, lpBehaviourController);
+}
+
+// ----------------------------------------------------------------------------
 // BrnDirector::Camera::BehaviourInterpolate::Construct @0x82255FC8
 //
 //   0x82255FF8..0x82256010  the SEVEN base stores -- i.e. Behaviour::Construct() inlined

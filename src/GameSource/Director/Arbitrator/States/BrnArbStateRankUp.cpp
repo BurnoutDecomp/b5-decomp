@@ -173,7 +173,7 @@ namespace BrnDirector
                     *lrSharedInfo.mpDirectorResourceManager);
 
                 // Rewind the freshly-swapped take to its start (BehaviourIceAnim::Rewind, DWARF Calls).
-                mIceCam.Get()->RewindControllerToStart();
+                mIceCam.Get()->Rewind();
             }
 
             // Once the rank-up is no longer actively driving (the "rank-up intro running" gate

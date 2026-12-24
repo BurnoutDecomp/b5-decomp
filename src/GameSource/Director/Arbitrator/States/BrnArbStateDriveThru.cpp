@@ -161,110 +161,90 @@ namespace BrnDirector
     // runs the one-time setup while meState == E_STATE_INACTIVE (0); unconditionally reports
     // "not yet ready" on the frame that runs it (X360 always returns 0 from this branch).
     // ------------------------------------------------------------------------
-    bool ArbStateDriveThru::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateDriveThru::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
-        if (meState != E_STATE_INACTIVE)   // X360: *(a1+440) != 0
+        if (meState == E_STATE_INACTIVE)
         {
-            return true;
-        }
+            meState = E_STATE_PREPARING;   // +0x1B8 = 1
 
-        meState = E_STATE_PREPARING;   // +0x1B8 = 1
+            // ARTIST re-reads mpGameState from the shared info at every use (0x8226E960, 0x8226E994, ...).
+            CGS_ASSERT_AT(lSharedInfo.mpGameState->mbDriveThruActive, "lSharedInfo.mpGameState->mbDriveThruActive", CGS_ARTIST_FILE, 54);
+            CGS_ASSERT_AT(lSharedInfo.mpGameState->meDriveThruType != GameState::E_DRIVETHRU_INVALID,
+                       "lSharedInfo.mpGameState->meDriveThruType != GameState::E_DRIVETHRU_INVALID", CGS_ARTIST_FILE, 55);
 
-        // ARTIST re-reads mpGameState from the shared info at every use (0x8226E960, 0x8226E994, ...): no local
-        // alias of the snapshot.
-        CGS_ASSERT_AT(lrSharedInfo.mpGameState->mbDriveThruActive, "lSharedInfo.mpGameState->mbDriveThruActive", CGS_ARTIST_FILE, 54);
-        CGS_ASSERT_AT(lrSharedInfo.mpGameState->meDriveThruType != GameState::E_DRIVETHRU_INVALID,
-                   "lSharedInfo.mpGameState->meDriveThruType != GameState::E_DRIVETHRU_INVALID", CGS_ARTIST_FILE, 55);
-
-        // ---- resolve whether the bay approach is reversed ---------------------------------
-        // X360: dot(mDriveThruTransform.Pos() - mpPlayerCarTransform->Pos(), mDriveThruTransform.At()) < 0.
-        const rw::math::vpu::Matrix44Affine& lrPlayerTransform =
-            *lrSharedInfo.mpPlayerCarTransform;
-
-        const rw::math::vpu::Vector3 lv3BayToPlayer =
-            lrSharedInfo.mpGameState->mDriveThruTransform.Pos() - lrPlayerTransform.Pos();
-
-        // ARTIST branches on the compare and stores true / false in two arms (0x8226EA28..0x8226EA34), with the
-        // splatted zero on the left of the VecFloat compare (vcmpgtfp zero > dot).
-        if (0.0f > rw::math::vpu::Dot(lv3BayToPlayer, lrSharedInfo.mpGameState->mDriveThruTransform.At()))
-        {
-            mbIsReversed = true;
-        }
-        else
-        {
-            mbIsReversed = false;
-        }
-
-        // The gas-station bay is approached from the opposite side, so its reversed sense is
-        // inverted (X360: `if (meDriveThruType == 3) mbIsReversed = !mbIsReversed;`).
-        if (lrSharedInfo.mpGameState->meDriveThruType == GameState::E_DRIVETHRU_GAS_STATION)
-        {
-            mbIsReversed = !mbIsReversed;
-        }
-
-        // ---- allocate the shop-shot camera behaviour (only once) --------------------------
-        if (!mDriveThruBehaviourHandle.IsAllocated())   // +0x180 block
-        {
-            // Resolve the shop-specific shot-group (X360: a switch on meDriveThruType that
-            // reads one of five manager-embedded shotgroups, one per shop kind).
-            const Attrib::Gen::shotgroup* lpShotGroup = 0;
-            switch (lrSharedInfo.mpGameState->meDriveThruType)
+            // DWARF BrnArbStateDriveThru.cpp:57. The bay is approached in reverse when it faces away from the player.
+            const rw::math::vpu::Vector3 lToDriveThru =
+                lSharedInfo.mpGameState->mDriveThruTransform.Pos() - lSharedInfo.mpPlayerCarTransform->Pos();
+            if (rw::math::vpu::Dot(lToDriveThru, lSharedInfo.mpGameState->mDriveThruTransform.At()) < 0.0f)
             {
-            case GameState::E_DRIVETHRU_AUTO_PARTS:
-                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruAutoPartsGroup();
-                break;
-            case GameState::E_DRIVETHRU_BODY_SHOP:
-                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruBodyShopGroup();
-                break;
-            case GameState::E_DRIVETHRU_GAS_STATION:
-                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruGasStationsGroup();
-                break;
-            case GameState::E_DRIVETHRU_TUNING_SHOP:
-                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruTuningShopGroup();
-                break;
-            default:
-                // ARTIST streams "unhandled drivethru type: <n>" (no newline) into the global assert buffer (:111) and
-                // falls into the E_DRIVETHRU_TIRE_SHOP arm, which sits after it (0x8226EAD8 falls to 0x8226EB28).
-                CGS_FAIL_STREAM_AT("unhandled drivethru type: " << static_cast<s32>(lrSharedInfo.mpGameState->meDriveThruType),
-                                   CGS_ARTIST_FILE, 111);
-            case GameState::E_DRIVETHRU_TIRE_SHOP:
-                lpShotGroup = &lrSharedInfo.mpDirectorResourceManager->GetDriveThruTyreShopGroup();
-                break;
+                mbIsReversed = true;
+            }
+            else
+            {
+                mbIsReversed = false;
             }
 
-            const Attrib::Gen::shotgroup& lrShotGroup = *lpShotGroup;
-
-            CGS_ASSERT_AT(lrShotGroup.Num_ShotList() > 0, "lpShotGroup->Num_ShotList()>0", CGS_ARTIST_FILE, 117);
-
-            // When the group has at least two shots and the approach is reversed, use the
-            // second shot (the group's reverse-approach take); otherwise the first.
-            const bool lbUseSecondShot =
-                (lrShotGroup.Num_ShotList() >= 2) && mbIsReversed;
-
-            if (lbUseSecondShot)
+            // The gas station is approached from the opposite side.
+            if (lSharedInfo.mpGameState->meDriveThruType == GameState::E_DRIVETHRU_GAS_STATION)
             {
-                CGS_ASSERT_AT(lrShotGroup.Num_ShotList() >= 2, "lpShotGroup->Num_ShotList() >= 2", CGS_ARTIST_FILE, 124);
+                mbIsReversed = !mbIsReversed;
             }
 
-            const void* lpShotData = lrShotGroup.GetShotListData(lbUseSecondShot);
-            if (!lpShotData)
-                lpShotData = Attrib::DefaultDataArea(0x18u);
+            if (!mDriveThruBehaviourHandle.IsAllocated())   // +0x180 block
+            {
+                const Attrib::Gen::shotgroup* lpShotGroup;   // DWARF :76
+                switch (lSharedInfo.mpGameState->meDriveThruType)
+                {
+                case GameState::E_DRIVETHRU_AUTO_PARTS:
+                    lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetDriveThruAutoPartsGroup();
+                    break;
+                case GameState::E_DRIVETHRU_BODY_SHOP:
+                    lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetDriveThruBodyShopGroup();
+                    break;
+                case GameState::E_DRIVETHRU_GAS_STATION:
+                    lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetDriveThruGasStationsGroup();
+                    break;
+                case GameState::E_DRIVETHRU_TUNING_SHOP:
+                    lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetDriveThruTuningShopGroup();
+                    break;
+                default:
+                    // ARTIST streams "unhandled drivethru type: <n>" (no newline) into the global assert buffer (:111) and
+                    // falls into the E_DRIVETHRU_TIRE_SHOP arm, which sits after it (0x8226EAD8 falls to 0x8226EB28).
+                    CGS_FAIL_STREAM_AT("unhandled drivethru type: " << static_cast<s32>(lSharedInfo.mpGameState->meDriveThruType),
+                                       CGS_ARTIST_FILE, 111);
+                case GameState::E_DRIVETHRU_TIRE_SHOP:
+                    lpShotGroup = &lSharedInfo.mpDirectorResourceManager->GetDriveThruTyreShopGroup();
+                    break;
+                }
 
-            // The attribute-taking NewBehaviour (DWARF BrnBehaviourManager.cpp:619, no template arguments):
-            // the manager reads the shot's class key to pick which concrete behaviour to allocate (X360:
-            // r4 = the shot's RefSpec is passed directly into NewBehaviour, not to a follow-up SetParameters call).
-            lrSharedInfo.mpBehaviourManager->NewBehaviour(
-                *static_cast<const Attrib::RefSpec*>(lpShotData), &mDriveThruBehaviourHandle, this,
-                NULL, 1);
+                CGS_ASSERT_AT(lpShotGroup->Num_ShotList() > 0, "lpShotGroup->Num_ShotList()>0", CGS_ARTIST_FILE, 117);
+
+                // The attribute-taking NewBehaviour (DWARF BrnBehaviourManager.cpp:619, no template arguments): the manager
+                // reads the shot's class key to pick the behaviour. The group's second shot is the reverse-approach take
+                // (two complete calls, PS3 :125 and :130).
+                if (lpShotGroup->Num_ShotList() >= 2 && mbIsReversed)
+                {
+                    CGS_ASSERT_AT(lpShotGroup->Num_ShotList() >= 2, "lpShotGroup->Num_ShotList() >= 2", CGS_ARTIST_FILE, 124);
+                    lSharedInfo.mpBehaviourManager->NewBehaviour(
+                        lpShotGroup->ShotList(1), &mDriveThruBehaviourHandle, this, NULL, 1);
+                }
+                else
+                {
+                    lSharedInfo.mpBehaviourManager->NewBehaviour(
+                        lpShotGroup->ShotList(0), &mDriveThruBehaviourHandle, this, NULL, 1);
+                }
+            }
+
+            return false;
         }
 
-        return false;
+        return true;
     }
 
     // ------------------------------------------------------------------------
     // Update @0x82235DB0 -- per-frame drive-thru state machine.
     // ------------------------------------------------------------------------
-    void ArbStateDriveThru::Update(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateDriveThru::Update(ArbStateSharedInfo& lSharedInfo)
     {
         switch (meState)
         {
@@ -275,7 +255,7 @@ namespace BrnDirector
             // Run Prepare; on success advance to ACTIVE and fall through into its work (X360
             // goto LABEL_4). Prepare() here is the polymorphic virtual call the asm dispatches
             // through the vtable (`(*(*result+4))(result, a2)`), i.e. this same override.
-            if (Prepare(lrSharedInfo))
+            if (Prepare(lSharedInfo))
             {
                 meState = E_STATE_ACTIVE;   // +0x1B8 = 2
                 // FALLTHROUGH
@@ -310,24 +290,24 @@ namespace BrnDirector
             // and tested `bne` -> ChangeToState 0x82235EB4); otherwise the one-shot "Car_Reset" flash
             // plays first and the hand-off waits a frame (0x82235E88..0x82235EA8). (DWARF member names,
             // BrnDirectorArbitratorSharedCameraContainer.h:90/91.)
-            const SharedCameraContainer& lrSharedCameraContainer = *lrSharedInfo.mpSharedCameraContainer;
+            const SharedCameraContainer& lrSharedCameraContainer = *lSharedInfo.mpSharedCameraContainer;
             if (!lrSharedCameraContainer.IsUsingGameplayExternal())
             {
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface,
                                               "Car_Reset", 1.0f);
                 meState = E_STATE_CHANGING_TO_ROAMING;   // +0x1B8 = 3
                 break;
             }
 
             ArbUtils::ChangeToState<EState>(
-                this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
+                this, lSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                 meState, E_STATE_CHANGING_TO_ROAMING);
             break;
         }
 
         case E_STATE_CHANGING_TO_ROAMING:
             ArbUtils::ChangeToState<EState>(
-                this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
+                this, lSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                 meState, E_STATE_CHANGING_TO_ROAMING);
             break;
 
@@ -341,7 +321,7 @@ namespace BrnDirector
     // Release @0x82235F00 -- leave the drive-thru state: clear the state machine, release the
     // shop-shot behaviour back to the manager, and assert no behaviours remain allocated.
     // ------------------------------------------------------------------------
-    bool ArbStateDriveThru::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateDriveThru::Release(ArbStateSharedInfo& lSharedInfo)
     {
         meState = E_STATE_INACTIVE;   // +0x1B8 = 0
 
@@ -351,7 +331,7 @@ namespace BrnDirector
         // BehaviourHandle<TBehaviour>::Release @0x8222DD00 leaves the allocation key behind.
         mDriveThruBehaviourHandle.Release();
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
         return true;
     }
 }

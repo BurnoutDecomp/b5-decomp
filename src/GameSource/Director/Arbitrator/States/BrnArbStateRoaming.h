@@ -3,6 +3,8 @@
 
 #include "types.hpp"
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorState.h"   // ArbitratorState / ArbStateSharedInfo
+#include "GameSource/Director/Camera/BrnBehaviourManager.h"              // Camera::BehaviourHandle
+#include "GameSource/Director/Camera/Behaviours/BrnBehaviourInterpolate.h" // BehaviourInterpolate::Parameters (by value)
 #include "GameSource/Director/MomentController/BrnMomentSelector.h"      // MomentSelector (by value)
 
 // ============================================================================
@@ -96,6 +98,13 @@ namespace BrnDirector
         // the showtime (Picture Paradise) entry. A writable tunable ("Pic Paradise Delay Secs").
         static f32 KF_IDLE_TIME_BEFORE_PICTURE_PARADISE;
 
+        // DWARF h:89: the camera effect of each payback type.
+        static const char* const KAPC_PAYBACK_EFFECT_NAMES[];
+
+        // DWARF h:92: the seconds without pad input it also needs.
+        static const f32 KF_PAD_IDLE_TIME_BEFORE_PICTURE_PARADISE;
+
+
         // ---- private per-state helpers (DWARF BrnArbStateRoaming.h) ----------------------
         void ProcessPossibleFX(ArbStateSharedInfo& lrSharedInfo);           // @0x82234A00
         void ProcessPossibleStateChanges(ArbStateSharedInfo& lrSharedInfo); // @0x82219C58
@@ -104,44 +113,10 @@ namespace BrnDirector
         // arm of Update calls it unconditionally every frame. Bodied in BrnArbStateRoaming.cpp.
         void ProcessPossiblePaybackEffects(ArbStateSharedInfo& lrSharedInfo);
 
-        // De-inlined inner branch of ProcessPossibleStateChanges (the X360 flattens it inline):
-        // the drive-thru / car-select / showtime / idle-reset / rank-up transitions taken while
-        // an event is running but not yet ACTIVE. Not a separate X360 function.
-        void ProcessActiveDrivingTransitions(ArbStateSharedInfo& lrSharedInfo,
-                                             GameState& lrGameState);
-
-        // ---- a typed handle to a camera behaviour owned by the BehaviourManager ----------
-        // Released in Release() via BehaviourManager::UnSetBehaviourUsedByHandle(mpManager,
-        // mBehaviourHelperIndex). 0x14-byte block (5 words) pinned from the Construct/Release asm:
-        // mbAllocated(+0x00), mBehaviourHelperIndex(+0x04, the DWARF BehaviourHandle member, passed
-        // by value as UnSetBehaviourUsedByHandle's DWARF parameter: lwz r4, 0x198 0x8223499C), a spare helper word(+0x08),
-        // mpManager(+0x0C), mpBehaviour(+0x10). FLAG: the +0x08 word's role is not recovered
-        // (never read in this TU); modelled as an opaque helper-index word.
-        template <typename TBehaviour>
-        struct BehaviourHandle
-        {
-            BehaviourHandle()
-                : mbAllocated(false), mBehaviourHelperIndex(0), muHelperIndex(0),
-                  mpManager(0), mpBehaviour(0) {}
-
-            bool                      mbAllocated;     // +0x00
-            Camera::BehaviourHelperIndex mBehaviourHelperIndex; // +0x04
-            u32                       muHelperIndex;   // +0x08  FLAG: role not recovered (spare)
-            Camera::BehaviourManager* mpManager;       // +0x0C
-            TBehaviour*               mpBehaviour;     // +0x10
-        };
-
-        // The interpolation curve/easing parameters the behaviour reads. Opaque slice
-        // (Construct seeds four words: 8, 0, then the curve/method selectors); 0x10 bytes.
-        struct InterpolateParameters
-        {
-            u32 mauParams[4];   // +0x00..+0x0C : (Construct: [+0x00]=8, ...). FLAG: field roles not recovered.
-        };
-
         // ---- members, DWARF order; X360 offsets in comments ------------------------------
-        BehaviourHandle<Camera::BehaviourInterpolate> mInterpolater;   // X360 +0x180
-        BehaviourHandle<Camera::BehaviourRoadRunner>  mRoadRunnerCam;  // X360 +0x194
-        InterpolateParameters                         mInterpolateParams; // X360 +0x1A8
+        Camera::BehaviourHandle<Camera::BehaviourInterpolate> mInterpolater;   // X360 +0x180
+        Camera::BehaviourHandle<Camera::BehaviourRoadRunner>  mRoadRunnerCam;  // X360 +0x194
+        Camera::BehaviourInterpolate::Parameters      mInterpolateParams; // X360 +0x1A8
         MomentSelector                                mMomentSelector; // X360 +0x1B8
 
         // trailing scalar / flag block (X360 +0x39C..+0x3C8). DWARF names; Construct zeroes

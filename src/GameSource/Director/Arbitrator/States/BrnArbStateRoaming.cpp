@@ -13,8 +13,6 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                         // CGS_ASSERT (Update's default arm)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // [DIAG] gpDebugPrint (bring-up only)
-#include <cstring>                                                         // strcmp (payback name compares)
-#include <cstdlib>                                                         // [DIAG] getenv (bring-up only)
 
 // ============================================================================
 // BrnDirector::ArbStateRoaming -- reconstructed from BURNOUT_X360_ARTIST.XEX (semantic parity)
@@ -27,7 +25,7 @@
 //
 // The "free roam / driving" director state: it owns the establishing-shot MomentSelector, the
 // per-event camera-PFX requests, and the transitions out to the other arbitrator states. All
-// member access is BY NAME. The GameState snapshot it reacts to (lrSharedInfo.mpGameState) is
+// member access is BY NAME. The GameState snapshot it reacts to (lSharedInfo.mpGameState) is
 // reached through the named BrnDirector::GameState members; several of its console offsets map
 // to a member only by inference (the X360 4-byte-pointer layout vs. the host model) -- those
 // are FLAGged inline for the reviewer.
@@ -44,56 +42,25 @@ namespace BrnDirector
         ::VecFloat KF_MAX_ROAMING_PIC_PARADISE_OUTER_DISTANCE_SQ(160000.0f);
         ::VecFloat KF_MAX_ROAMING_PIC_PARADISE_INNER_DISTANCE_SQ(122500.0f);
 
-        // Tuning literals the X360 loads from the .rdata float pool (the IEEE-754 patterns the
-        // asm references). KF_UNIT is the 1.0f the bulk of the effect requests blend at.
-        // KF_UNIT: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)
-        const f32 KF_DAMAGE_CRIT_BASE_BLEND  = 0.75f;       // flt_82004018
-        const f32 KF_STUNT_LANDED_FLASH      = 1.25f;       // flt_820092CC
-        const f32 KF_NEAREST_CAR_FX_RANGE_SQ = 10000.0f;    // flt_82005D9C / flt_820092EC
-        const f32 KF_NEAREST_CAR_FX_FALLOFF  = 3.3333334e-5f; // flt_82001770 group (1/30000)
-        // ⭐ PINNED 2026-08-01 from the .rdata image. All four were carried as 1.0f -- a
-        // "looks like the other blend amounts" default, not a read value -- and all four are
-        // wrong. Same recalibrated .id1 reader as KF_IDLE_TIME_BEFORE_PICTURE_PARADISE below;
-        // it independently reproduces five constants this subsystem had already derived by
-        // other means (flt_82CDA4E4 == 3.0, flt_82CDADA4 == 10.0, flt_82CDA4EC == 0.1,
-        // flt_82CDADA8 == 0.5, flt_82CDADA0 == 2.0 -- BrnArbStateCarSelect.cpp:94-104).
-        const f32 KF_SHOWTIME_BORDERS_DUR    = 2.0f;        // flt_82CDA498 (borders duration)
-        const f32 KF_SHOWTIME_BLUR_RAMP      = 0.8f;        // flt_82CDA4A0 (blur ramp-in speed)
-        const f32 KF_SHOWTIME_BLUR_MAX       = 0.7f;        // flt_82CDA49C (blur maximum)
-        const f32 KF_SHOWTIME_POSTFX_SCALE   = 0.15f;       // flt_82CDA5E0 (post-FX scale)
-
-        // The X360 dirty-flag bits the FX path toggles in the camera state's flag word.
-
-        // Showtime (Picture Paradise) entry gate: the player-inactive-time threshold the X360
-        // compares mfPlayerInactiveTime against (asm 0x82219F30 fcmpu vs flt_82CDA494). The DWARF
-        // names this KF_IDLE_TIME_BEFORE_PICTURE_PARADISE (BrnArbStateRoaming.h:34).
-        //
-        // ⭐⭐ PINNED 2026-08-01 -- and the placeholder it replaces was ACTIVELY WRONG.
-        // flt_82CDA494 == 0x43340000 == 180.0f, read out of the .rdata image (the unpacked
-        // IDA .id1 flag array, recalibrated this wave -- its address mapping was off by 1594
-        // bytes, which is why an earlier pass reported this word "not found"; the new
-        // calibration is agreed by NINE independent function prologues and independently
-        // reproduces flt_82001C98 == 1.0f and flt_82001CC0 == 0.0f).
-        // ⚠️ WHY THE PLACEHOLDER MATTERED: at 0.0f the guard below reads
-        // `mfPlayerInactiveTime > 0.0f`, i.e. it fires on the FIRST idle frame. The console
-        // wants THREE MINUTES. With the placeholder in place, the moment this ladder started
-        // running the arbitrator would have dived into Picture Paradise instead of handing off
-        // to the junkyard / car-select state.
-        // (Defined below as the class's writable ArbStateRoaming::KF_IDLE_TIME_BEFORE_PICTURE_PARADISE.)
-
-        // Construct's three establishing-shot candidate weights: ONE register (f31) loaded once
-        // from flt_82001DA0 and reused for all three records. Read 2026-08-01.
-        // KF_MOMENT_WEIGHTING: the literal at its uses: no DWARF name, ARTIST loads the value from the shared literal pool, and one name could not be defined in several unity members (0x82001DA0)
-
-        // Update's prologue shake-fade divisors. Both are WRITABLE .data words at 0x82CDAD88 /
-        // 0x82CDAD84 (not .rdata), both 1.0f in the shipped image, and the console really does
-        // divide by them -- they are not a folded multiply. Faithful code keeps the division.
-        const f32 KF_IMPACT_SHAKE_FADE_TIME = 1.0f;         // flt_82CDAD88
-        const f32 KF_NORMAL_SHAKE_FADE_TIME = 1.0f;         // flt_82CDAD84
+        // DWARF BrnArbStateRoaming.cpp:16..:22, writable tunables (ARTIST .data).
+        static f32 KF_BLACK_BARS_SHOWTIME_INTRO_DURATION = 2.0f;   // 0x82CDA498
+        static f32 KF_SHOWTIME_INTRO_BLUR_MAXIMUM        = 0.7f;   // 0x82CDA49C
+        static f32 KF_SHOWTIME_INTRO_BLUR_RAMP_IN_SPEED  = 0.8f;   // 0x82CDA4A0
     }
 
-    // The showtime idle threshold (see above); the debug page tunes it as "Pic Paradise Delay Secs".
+    // DWARF BrnArbStateRoaming.h:50: the player-idle seconds before the picture-paradise camera starts.
     f32 ArbStateRoaming::KF_IDLE_TIME_BEFORE_PICTURE_PARADISE = 180.0f;
+
+    // DWARF BrnArbStateRoaming.cpp:38: the same for the pad (ARTIST 0x820019D4).
+    const f32 ArbStateRoaming::KF_PAD_IDLE_TIME_BEFORE_PICTURE_PARADISE = 13.0f;
+
+    // DWARF BrnArbStateRoaming.cpp:44, by EPaybackType; three entries in ARTIST (0x82001AC0..0x82001ACC).
+    const char* const ArbStateRoaming::KAPC_PAYBACK_EFFECT_NAMES[] =
+    {
+        "Reverse",       // E_PAYBACK_TYPE_REVERSE_STEERING (0)
+        "Boost_Lock",    // E_PAYBACK_TYPE_BOOST_LOCK       (1)
+        "Boost_Steal"    // E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM (2)
+    };
 
     // ------------------------------------------------------------------------
     // Construct @0x82259C00 -- build the camera, zero the per-state flags/timers, and seed the
@@ -101,65 +68,30 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void ArbStateRoaming::Construct()
     {
-        GetNonConstCamera().Construct();   // X360 Camera::Construct(this+0x10)
+        ArbitratorState::Construct();
 
-        ResetBaseCameraFlags();            // stb 0, +0x170 / +0x171 @0x82259C5C..0x82259C60
+        meState             = E_STATE_PREPARING;
+        mbHasReversed       = false;
+        mbPlayRaceEndEffect = false;
 
-        meState = E_STATE_PREPARING;       // +0x3BC = 1
+        mInterpolater.Construct();
+        mInterpolateParams.Construct();
+        mInterpolateParams.meInterpolationMapping = Camera::BehaviourInterpolate::E_MAPPING_EXPONENTIAL_OUT_X_CUBED;
+        mInterpolateParams.meInterpolationMethod  = Camera::BehaviourInterpolate::E_METHOD_SLERP;
 
-        mbHasReversed            = false;  // +0x39C
-        mbStartedJumpEffect      = false;  // +0x39D
-        mbUsingInterpolator      = false;  // +0x39E
-        mbDisablePictureParadise = false;  // +0x39F
-        mbPlayRaceEndEffect      = false;  // +0x3A0
-
-        // The two behaviour handles start unallocated (+0x180 / +0x194 blocks zeroed).
-        mInterpolater  = BehaviourHandle<Camera::BehaviourInterpolate>();
-        mRoadRunnerCam = BehaviourHandle<Camera::BehaviourRoadRunner>();
-
-        // mInterpolateParams (+0x1A8): the X360 seeds the four selector words; the two
-        // overlapping stores to the curve/method words settle on {8, 0, 0, 3}.
-        mInterpolateParams.mauParams[0] = 8u;
-        mInterpolateParams.mauParams[1] = 0u;
-        mInterpolateParams.mauParams[2] = 0u;
-        mInterpolateParams.mauParams[3] = 3u;
-
-        // Scalar block zeros (+0x3A4..+0x3C8).
-        mfTimeInShowtimeIntro = 0.0f;
-        mfBordersTime         = 0.0f;
-        mfImpactShakeAmount   = 0.0f;
-        mfNormalShakeAmount   = 0.0f;
-        mfTimeUntilNextStrobe = 0.0f;
-        miStrobeCount         = 0;
-        mfStateTimer          = 0.0f;
-        mu8ImpactShakeType    = 0;
-        mfWreckedEffectAmount = 0.0f;
-
-        // ⭐ ADDED 2026-08-01: the console inlines MomentSelector::Construct() over the embedded
-        // selector at +0x1B8 (@0x82259CD0..0x82259CF8 -- the three Array count words at +0x0A0 /
-        // +0x194 / +0x1C0 and the scalar block). It was MISSING here, which meant the three
-        // arrays were never Constructed: AddMoment's own "Array used before Construct/Clear was
-        // called" tripwire would have fired on the first candidate, and muValidMoments (which
-        // Update's DRIVING arm reads every frame) started as whatever the pool slot held.
+        mRoadRunnerCam.Construct();
         mMomentSelector.Construct();
 
-        // Seed the establishing-shot candidates. The X360 builds a 16-byte MomentDescription on
-        // the stack for each and passes it in the r4:r5 GPR pair (the field-wise AddMoment
-        // overload, inlined). RE-READ 2026-08-01 off @0x82259C00 -- the three records are
-        //   {type 7 PLAYER_JUMPING, param 0, weight flt_82001DA0, canBeInhibited false}
-        //   {type 8 PLAYER_STUNT,   param 0, weight flt_82001DA0, canBeInhibited false}
-        //   {type 10 NEW_CAR_JOINED,param 0, weight flt_82001DA0, canBeInhibited false}
-        // ⚠️ The previous transcription ("types 8/8/10 with weights 0.5/0.5/0") was wrong on the
-        // first TYPE and on two of the three WEIGHTS, and it called a two-argument AddMoment that
-        // does not exist -- this TU did not compile. All three records share ONE weight register
-        // (f31, loaded once at 0x82259C40 from flt_82001DA0 == 0.5f, read out of the .rdata image
-        // with scratchpad\afw_id1b.py) and all three store 0 into the trailing bool.
-        mMomentSelector.AddMoment(Moment::E_MOMENT_PLAYER_JUMPING,  MomentParameterBank::E_PARAM_NONE,
-                                  0.5f, /*mbCanBeInhibited*/ false);
-        mMomentSelector.AddMoment(Moment::E_MOMENT_PLAYER_STUNT,    MomentParameterBank::E_PARAM_NONE,
-                                  0.5f, /*mbCanBeInhibited*/ false);
-        mMomentSelector.AddMoment(Moment::E_MOMENT_NEW_CAR_JOINED,  MomentParameterBank::E_PARAM_NONE,
-                                  0.5f, /*mbCanBeInhibited*/ false);
+        mbDisablePictureParadise = false;
+
+        MomentDescription lPlayerJumping = { Moment::E_MOMENT_PLAYER_JUMPING, MomentParameterBank::E_PARAM_NONE, 0.5f, false };
+        mMomentSelector.AddMoment(lPlayerJumping);
+
+        MomentDescription lPlayerStunt = { Moment::E_MOMENT_PLAYER_STUNT, MomentParameterBank::E_PARAM_NONE, 0.5f, false };
+        mMomentSelector.AddMoment(lPlayerStunt);
+
+        MomentDescription lNewRivalJoined = { Moment::E_MOMENT_NEW_CAR_JOINED, MomentParameterBank::E_PARAM_NONE, 0.5f, false };
+        mMomentSelector.AddMoment(lNewRivalJoined);
     }
 
     // ------------------------------------------------------------------------
@@ -173,7 +105,7 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     // Prepare @0x82259D58 -- enter the roaming state from INACTIVE/PREPARING/RELEASING.
     // ------------------------------------------------------------------------
-    bool ArbStateRoaming::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateRoaming::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
         // Only (re)prepare from one of the entry states (X360: meState < 2 || meState == 16).
         if (meState != E_STATE_INACTIVE &&
@@ -188,7 +120,7 @@ namespace BrnDirector
 
         // Latch the currently-selected gameplay camera into mCamera (primary when active and
         // not suspended, otherwise the secondary).
-        GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+        GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
 
         if (meState != E_STATE_PREPARING)  // X360 forces it back to PREPARING
         {
@@ -203,8 +135,8 @@ namespace BrnDirector
         // @0x82259E40: r4 == sharedInfo+0x20 (mpMomentController), r5 == sharedInfo+0x18
         // (mpBehaviourManager). ⚠️ The previous transcription passed *mpGameState as the second
         // argument -- a type error that never compiled.
-        if (!mMomentSelector.Prepare(*lrSharedInfo.mpMomentController,
-                                     *lrSharedInfo.mpBehaviourManager))
+        if (!mMomentSelector.Prepare(*lSharedInfo.mpMomentController,
+                                     *lSharedInfo.mpBehaviourManager))
         {
             lbPrepared = false;
         }
@@ -222,44 +154,21 @@ namespace BrnDirector
         return lbPrepared;
     }
 
-    // ========================================================================
-    // Update @0x822643A0 -- the roaming state machine. ⭐ NEW 2026-08-01.
-    //
-    // SIGNATURE FROM ASM: `mr r27, r4` / `mr r31, r3` and nothing else is consumed on entry;
-    // f1 is never read (the timestep comes from `lfs f13, 0x5C(r27)` == lrSharedInfo.mfTimestep);
-    // every exit is a bare `b __restgprlr_21` with no r3 set-up. So:
-    //     void ArbStateRoaming::Update(ArbStateSharedInfo&)
-    // Hex-Rays' `_DWORD* __fastcall(_DWORD* result, float* a2)` is noise on both counts.
-    //
-    // SHAPE: a flat 16-entry jump table on meState.
-    //     lwz r11, 0x3BC(r31)  ; meState
-    //     cmplwi cr6, r11, 0xF ; bgt cr6, def_82264444
-    //     jpt_82264444 @0x82264448, 16 entries (0x40 bytes)
-    // ⚠️ E_STATE_RELEASING (16) is deliberately OUTSIDE the table -- it reaches the `default`
-    // arm, which fires CGS_ASSERT(false, "unhandled state") (BrnArbStateRoaming.cpp:643 ==
-    // 0x283) and falls into the shared epilogue. The EState enum is NOT wrong; the table is
-    // just 16 wide. Do not add `case E_STATE_RELEASING`.
-    //
-    // ⚠️ ARMS 3/4/5/6 (the Picture-Paradise / idle group) ARE DEGRADED IN THIS BUILD -- see
-    // the marked block below. Everything else is the console's own code.
-    // ========================================================================
-    void ArbStateRoaming::Update(ArbStateSharedInfo& lrSharedInfo)
+    // ------------------------------------------------------------------------
+    // Update @0x822643A0 (DWARF BrnArbStateRoaming.cpp:182) -- driving, the picture-paradise idle camera and the
+    // hand-offs to every other state.
+    // ------------------------------------------------------------------------
+    void ArbStateRoaming::Update(ArbStateSharedInfo& lSharedInfo)
     {
-        SharedCameraContainer& lrContainer = *lrSharedInfo.mpSharedCameraContainer;
+        static f32 sfBlendOutTime  = 1.0f;   // 0x82CDAD88, DWARF :185
+        static f32 sfBlendBackTime = 1.0f;   // 0x82CDAD84, DWARF :186
 
-        // [diag] BRN_CRASHCAM_DIAG -- roaming's own meState edge. BRN_DIRECTOR_TRACE already
-        // reports it, but flow_run.ps1 CLEARS that variable on every run, so a crash-camera
-        // investigation cannot see the one state that decides whether the crash edge is even
-        // reached. Edge-triggered; off unless the variable is set.
-
-        // ---- prologue @0x822643B8..0x8226441C: the impact/normal shake cross-fade. Runs for
-        // EVERY state, before the switch. Both divisors are writable .data words (1.0f in the
-        // shipped image) and the console really divides -- keep the division.
-        mfImpactShakeAmount -= lrSharedInfo.mfTimestep / KF_IMPACT_SHAKE_FADE_TIME;   // +0x3AC
-        if (mfImpactShakeAmount < 0.0f)                                               // fcmpu/bge
+        mfImpactShakeAmount -= lSharedInfo.mfTimestep / sfBlendOutTime;
+        if (mfImpactShakeAmount < 0.0f)
         {
-            mfImpactShakeAmount  = 0.0f;
-            mfNormalShakeAmount += lrSharedInfo.mfTimestep / KF_NORMAL_SHAKE_FADE_TIME;  // +0x3B0
+            mfImpactShakeAmount = 0.0f;
+
+            mfNormalShakeAmount += lSharedInfo.mfTimestep / sfBlendBackTime;
             if (mfNormalShakeAmount > 1.0f)
             {
                 mfNormalShakeAmount = 1.0f;
@@ -268,266 +177,384 @@ namespace BrnDirector
 
         switch (meState)
         {
-        // ---- case 0 @0x822655D0 -------------------------------------------------------
         case E_STATE_INACTIVE:
-            break;   // the shared epilogue; the prologue's shake decay has already run
+            break;
 
-        // ---- case 1 @0x82264488 (12 lines) --------------------------------------------
-        // ⚠️ FALLS THROUGH into the DRIVING body in the SAME FRAME -- the console emits no
-        // branch at 0x822644B4. This is the whole entry gate: Prepare() is dispatched
-        // VIRTUALLY through this->vtable slot 1 (`lwz r11,0(r31); lwz r11,4(r11); bctrl`), not
-        // as a direct ArbStateRoaming::Prepare call.
         case E_STATE_PREPARING:
-            if (!Prepare(lrSharedInfo))            // 0x8226449C
+            if (!Prepare(lSharedInfo))
             {
-                break;                             // -> 0x822655D0
+                break;
             }
-            mfStateTimer = 0.0f;                   // stfs f30(0.0), 0x3C0
-            meState      = E_STATE_DRIVING;        // stw 2, 0(r21)
-            // FALLTHROUGH
+            meState      = E_STATE_DRIVING;
+            mfStateTimer = 0.0f;
+            // ARTIST drives on the same frame (0x822644B4 falls into 0x822644B8).
 
-        // ---- case 2 @0x822644B8 (123 lines) -- the DRIVING body -----------------------
-        // Reaches ProcessPossibleStateChanges @0x8226464C UNCONDITIONALLY: every branch
-        // between 0x822644B8 and 0x8226464C is forward-and-inside the arm.
+
         case E_STATE_DRIVING:
         {
-            mMomentSelector.Update(lrSharedInfo.mfTimestep);        // 0x822644C4
+            mMomentSelector.Update(lSharedInfo.mfTimestep);
 
-            if (!mMomentSelector.HasSelectedMoment())               // lbz +0x398 == selector +0x1E0
+            if (!mMomentSelector.HasSelectedMoment() && mMomentSelector.GetNumValidMoments() > 0)
             {
-                // lwz +0x388 == selector +0x1D0 (muValidMoments), signed `> 0`.
-                if (static_cast<s32>(mMomentSelector.GetNumValidMoments()) > 0)
-                {
-                    // FLAG (type pun, not an offset hack): ArbStateSharedInfo models +0x28 as
-                    // `BrnDirector::Random*`, a forward declaration of a type that has no
-                    // definition anywhere; MainDirector reinterpret_casts the same bytes into
-                    // both that and CgsNumeric::Random (BrnMainDirector.cpp:530 / :946). The
-                    // selector's DWARF signature takes CgsNumeric::Random&, so the pun happens
-                    // here. De-forking the shared-info slot is its own job.
-                    mMomentSelector.SelectBestMoment(
-                        *reinterpret_cast<CgsNumeric::Random*>(lrSharedInfo.mpRandom));  // 0x822644E8
-                }
+                mMomentSelector.SelectBestMoment(*reinterpret_cast<CgsNumeric::Random*>(lSharedInfo.mpRandom));
             }
-            else if (!mMomentSelector.GetSelectedMoment()->IsValid())   // moment +0x174 != 3
+            else if (mMomentSelector.HasSelectedMoment() && !mMomentSelector.GetSelectedMoment()->IsValid())
             {
-                mMomentSelector.CancelSelection();                     // 0x82264510
-                mfStateTimer = 0.0f;                                   // 0x82264514
+                mMomentSelector.CancelSelection();
+                mfStateTimer = 0.0f;
             }
 
-            // ⭐ @0x82264518..0x82264550 -- the two shared gameplay parameter RE-BINDS.
-            // RESTORED 2026-08-02 (camera parameter-chain wave), together with the identical
-            // pair in SharedCameraContainer::Prepare, exactly as the retired gate's own
-            // DELETE-WHEN asked. BehaviourParameterBank now carries the two blocks as real
-            // members (see BrnBehaviourParameterBank.h), so these references resolve to the
-            // same storage MainDirector::ProcessNewVehicleEvents seeds.
-            const Camera::BehaviourParameterBank& lrBank =                 // manager +0x12530
-                lrSharedInfo.mpBehaviourManager->GetBehaviourParameterBank();
-            lrContainer.mGameplayBumper.Get()->SetParameters(
-                &lrBank.GetGameplayBumperCameraParamsForCar());            // bank +0x2538
-            lrContainer.mGameplayExternal.Get()->SetParameters(
-                &lrBank.GetGameplayExternalCameraParamsForCar());          // bank +0x2488
+            const Camera::BehaviourParameterBank& lrBehaviourParameterBank =
+                lSharedInfo.mpBehaviourManager->GetBehaviourParameterBank();
+            lSharedInfo.mpSharedCameraContainer->mGameplayBumper.Get()->SetParameters(
+                &lrBehaviourParameterBank.GetGameplayBumperCameraParamsForCar());
+            lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SetParameters(
+                &lrBehaviourParameterBank.GetGameplayExternalCameraParamsForCar());
 
-            // ---- camera cycle request @0x82264554: the base's per-frame flag, ignored while
-            // the lookback override owns the choice; it flips which gameplay cam is selected.
-            if (ShouldCycleCameraThisFrame() && !lrContainer.mbLookbackOverride)
+            if (ShouldCycleCameraThisFrame() && !lSharedInfo.mpSharedCameraContainer->mbLookbackOverride)
             {
-                // cntlzw/extrwi == a logical NOT of the byte.
-                lrContainer.mbUseGameplayExternal = !lrContainer.mbUseGameplayExternal;
+                lSharedInfo.mpSharedCameraContainer->mbUseGameplayExternal =
+                    !lSharedInfo.mpSharedCameraContainer->mbUseGameplayExternal;
             }
 
-            // ---- this frame's camera source @0x82264580 ------------------------------
-            if (mMomentSelector.HasSelectedMoment() &&
-                mMomentSelector.GetSelectedMoment()->IsValid())
+            if (mMomentSelector.HasSelectedMoment() && mMomentSelector.GetSelectedMoment()->IsValid())
             {
-                // moment +0x10 == the moment's own camera (two separate GetSelectedMoment
-                // calls in the asm, 0x82264594 and 0x822645A8; either shape is parity).
                 GetNonConstCamera() = mMomentSelector.GetSelectedMoment()->GetCamera();
             }
-            else if (lrSharedInfo.mpGameState->mShowTimeInfo.mbInIntro)
+            else if (lSharedInfo.mpGameState->mShowTimeInfo.mbInIntro)
             {
-                // gameState +0x1ED, ShowTimeInfo::mbInIntro (DWARF h:237; written by
-                // ProcessInputQueue case 146, E_ACTION_SHOWTIME_INTRO_START). When set the external
-                // chase cam is FORCED (the selection predicate is bypassed entirely -- 0x822645C8
-                // goes straight to container +0x04).
-                GetNonConstCamera() = lrContainer.mGameplayExternal.GetCamera();
+                GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetCamera();
             }
             else
             {
-                GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
+                GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
             }
 
-            ProcessPossibleFX(lrSharedInfo);                 // 0x82264634
-            ProcessPossiblePaybackEffects(lrSharedInfo);     // 0x82264640
-            ProcessPossibleStateChanges(lrSharedInfo);       // 0x8226464C  ⭐ the transition point
+            ProcessPossibleFX(lSharedInfo);
+            ProcessPossiblePaybackEffects(lSharedInfo);
+            ProcessPossibleStateChanges(lSharedInfo);
 
-            // If the frame decided to leave DRIVING (and we are not in event mode 3), drop the
-            // camera's start-hook request and stop whatever effect is playing.
-            if (meState != E_STATE_DRIVING &&
-                lrSharedInfo.mpGameState->meEventType != 3)
+            // Leaving the driving state stops the effect, except in road rage.
+            bool lbHasChangedState = meState != E_STATE_DRIVING;
+            bool lbRoadRage        = lSharedInfo.mpGameState->meEventType == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE;
+            if (lbHasChangedState && !lbRoadRage)
             {
-                GetNonConstCamera().ClearCrashNavEffectGate();                       // stb 0, +0x12F
-                Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);
-                mbStartedJumpEffect = false;                                         // stb 0, +0x39D
+                GetNonConstCamera().GetEffects().ClearStartHookNameString();
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                mbStartedJumpEffect = false;
             }
 
-            mfStateTimer += lrSharedInfo.mfTimestep;         // 0x82264680..0x8226468C
+            mfStateTimer += lSharedInfo.mfTimestep;
             break;
         }
 
-        // ==================================================================================
-        // ⛔⛔ ARMS 3/4/5/6 -- THE PICTURE-PARADISE / IDLE GROUP. **DEGRADED, DELIBERATELY.**
-        //
-        // The console bodies (0x822646A4 / 0x82264960 / 0x82264B60 / 0x82264F14, 677 of this
-        // function's 1154 instruction lines) drive two BehaviourManager-allocated cameras --
-        // a BehaviourRoadRunner and a BehaviourInterpolate -- through
-        // NewBehaviour<T> / Setup / IsBehaviourWaitingToPrepare / HasFailed / HasFinished / Release, plus
-        // Camera::EnsureEffectIsPlaying and RequestStartEffectHook on four named hooks
-        // ("Black_In_BW", "Black_Out_BW", "Picture_Effect", "Black_In(No_B_W)").
-        // They cannot be written here yet because:
-        //   * this header carries its OWN private nested BehaviourHandle<T> (a 5-field POD with
-        //     no methods) rather than Camera::BehaviourHandle<T> -- the type the manager's
-        //     NewBehaviour<T> takes and the only one with GetCamera/GetBehaviour/
-        //     IsBehaviourWaitingToPrepare/Release. De-forking that is its own job;
-        //   * BehaviourInterpolate::Setup(f32, BehaviourHelperIndex, BehaviourHelperIndex,
-        //     BehaviourManager*) and SharedCameraContainer::GetGameplayCameraHelperIndex have
-        //     no bodies anywhere in the tree;
-        //   * arms 5 and 6 gate on two 16-byte VMX distance-squared splats (unk_82FAAC00 /
-        //     unk_82FAAAC0) that have NOT been decoded. Inventing them would be worse.
-        //
-        // ⚠️ WHY THIS IS NOT JUST `break;`: ProcessPossibleStateChanges @0x82219FA4 writes
-        // meState = 3 DIRECTLY (not through ChangeToStateWithoutRelease), and arm 3 is the ONLY
-        // arm of the sixteen that never calls ProcessPossibleStateChanges. An empty arm 3 is a
-        // TERMINAL SINK: once a player idles for three minutes anywhere outside a junkyard, the
-        // ENTIRE director state machine stops re-evaluating for the rest of the session.
-        // What is reproduced instead, using only stores the console itself makes:
-        //   * arm 3 takes the console's own "the interpolater could not be produced" exit
-        //     (@0x82264828: meState = E_STATE_CHANGING_TO_IDLE_BLACKOUT, mfStateTimer = 0) --
-        //     which is exactly this build's situation, since NewBehaviour is never reached;
-        //   * arms 4/5/6 keep the camera on GetSelectedGameplayCamera (the console's own
-        //     fallback whenever mInterpolater is not allocated -- @0x822646CC), advance
-        //     mfStateTimer, and call ProcessPossibleStateChanges, whose 4/5/6 -> DRIVING escape
-        //     (ProcessActiveDrivingTransitions, "idle-reset hold") then returns the machine to
-        //     DRIVING as soon as the player becomes active again.
-        // OBSERVABLE COST: Picture Paradise produces no road-runner fly-around and no
-        // black-and-white fades; the game drops back to the normal chase camera instead. That
-        // is a visible degradation, NOT a strand, and it is loud rather than silent.
-        // DELETE-WHEN: the BehaviourHandle de-fork + BehaviourInterpolate::Setup +
-        // GetGameplayCameraHelperIndex land, and the two VMX splats are read.
-        // ==================================================================================
         case E_STATE_CHANGING_TO_IDLE_INTERPOLATE:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();   // 0x822646CC arm
-            meState      = E_STATE_CHANGING_TO_IDLE_BLACKOUT;                // 0x82264828/0x82264838
-            mfStateTimer = 0.0f;                                             // 0x8226491C
+            if (mInterpolater.IsAllocated())
+            {
+                GetNonConstCamera() = mInterpolater.GetCamera();
+            }
+            else
+            {
+                GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+            }
+
+            if (!mRoadRunnerCam.IsAllocated())
+            {
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRoadRunner>(mRoadRunnerCam, this, 0, 1);
+                mRoadRunnerCam.Get()->SetFixationsAllowed(true);
+            }
+            else if (mRoadRunnerCam.Get()->HasFailed())
+            {
+                meState = E_STATE_DRIVING;
+                GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+                GetNonConstCamera().GetEffects().ClearStartHookNameString();
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                mRoadRunnerCam.Release();
+                mInterpolater.Release();
+                break;
+            }
+
+            if (!mInterpolater.IsAllocated())
+            {
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(mInterpolater, this, 0, 1);
+                mInterpolater.Get()->SetParameters(&mInterpolateParams);
+                mInterpolater.Get()->Setup(4.0f /* 0x82004EF4 */,
+                                           lSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
+                                           mRoadRunnerCam.GetBehaviourHelperIndex(), lSharedInfo.mpBehaviourManager);
+                mInterpolater.Get()->SetUseCollisionPolicy(true);
+            }
+
+            if (mInterpolater.IsAllocated() && !mInterpolater.IsBehaviourWaitingToPrepare())
+            {
+                if (mInterpolater.Get()->HasFailed())
+                {
+                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
+                    meState = E_STATE_CHANGING_TO_IDLE_BLACKOUT;
+                    mInterpolater.Release();
+                    mbUsingInterpolator = false;
+                    mfStateTimer        = 0.0f;
+                }
+                else
+                {
+                    GetNonConstCamera().GetEffects().SetStartHookNameString("Picture_Effect", 1.0f);
+                    mInterpolater.Get()->SetUseCollisionPolicy(false);
+                    mbUsingInterpolator = true;
+                    meState             = E_STATE_IDLE;
+                    mfStateTimer        = 0.0f;
+                }
+            }
+
+            if (mRoadRunnerCam.Get()->IsColliding())
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_In(No_B_W)", 1.0f);
+            }
             break;
 
         case E_STATE_CHANGING_TO_IDLE_BLACKOUT:
-        case E_STATE_IDLE:
-        case E_STATE_IDLE_RESET:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
-            mfStateTimer += lrSharedInfo.mfTimestep;
-            ProcessPossibleStateChanges(lrSharedInfo);   // all three console arms call it too
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+
+            if (mfStateTimer < 0.1f /* 0x82004014 */)
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_In(No_B_W)", 1.0f);
+            }
+
+            if (!mRoadRunnerCam.IsAllocated())
+            {
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRoadRunner>(mRoadRunnerCam, this, 0, 1);
+                mRoadRunnerCam.Get()->SetFixationsAllowed(true);
+            }
+            else if (mRoadRunnerCam.Get()->HasFailed())
+            {
+                meState = E_STATE_DRIVING;
+                GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+                GetNonConstCamera().GetEffects().ClearStartHookNameString();
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                mRoadRunnerCam.Release();
+                mInterpolater.Release();
+                break;
+            }
+
+            mfStateTimer += lSharedInfo.mfTimestep;
+            ProcessPossibleStateChanges(lSharedInfo);
+
+            if (meState != E_STATE_CHANGING_TO_IDLE_BLACKOUT)
+            {
+                GetNonConstCamera().GetEffects().ClearStartHookNameString();
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                mRoadRunnerCam.Release();
+                mInterpolater.Release();
+            }
+            else if (!mRoadRunnerCam.IsBehaviourWaitingToPrepare() &&
+                     mfStateTimer > 1.0f && mfStateTimer <= 1.1f /* 0x82004A1C */)
+            {
+                mfStateTimer = 0.0f;
+                if (!mRoadRunnerCam.Get()->IsColliding())
+                {
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_Out_BW", 1.0f);
+                }
+                meState = E_STATE_IDLE;
+            }
             break;
 
-        // ==================================================================================
-        // The nine CHANGING_TO_* hand-off arms. Eight are the same 31-line shape:
-        //     mCamera = lrContainer.GetSelectedGameplayCamera();
-        //     ArbUtils::ChangeToStateWithoutRelease<EState>(info, TARGET, meState,
-        //                                                   E_STATE_CHANGING_TO_<X>, INACTIVE);
-        // ⚠️ Argument 4 is the BLOCKED value and argument 5 the SWITCHED value (see the asm
-        // proof in BrnDirectorArbitratorUtils.h). r7 is `li 0` at all nine sites.
-        // ==================================================================================
-
-        // ---- case 7 @0x822651B4 (58 lines) -- DEVIATION: an extra CanRun guard + fallback --
-        case E_STATE_CHANGING_TO_CRASHING:
+        case E_STATE_IDLE:
         {
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
+            if (mRoadRunnerCam.Get()->HasFailed())
+            {
+                meState = E_STATE_DRIVING;
+                GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+                GetNonConstCamera().GetEffects().ClearStartHookNameString();
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                mRoadRunnerCam.Release();
+                mInterpolater.Release();
+                break;
+            }
 
-            // container +0x1C60 is the CRASHING state, NOT crash-mode: ConstructAll @0x8224F020
-            // seeds the pointer table at +0x35A0 with +0x35A8 -> +0x1C60 -> E_STATE_CRASHING.
-            if (lrSharedInfo.mpStateContainer->mArbStateCrashing.CanRun(lrSharedInfo))          // vtable slot 5 (+0x14) @0x8226521C
+            if (mInterpolater.IsAllocated())
+            {
+                GetNonConstCamera() = mInterpolater.GetCamera();
+            }
+            else
+            {
+                GetNonConstCamera() = mRoadRunnerCam.GetCamera();
+            }
+
+            mfStateTimer += lSharedInfo.mfTimestep;
+
+            // The four hooks the picture camera itself plays may run on; anything else gives way to its own effect.
+            bool lbAllowedEffectIsPlaying =
+                lSharedInfo.mpEffectInterface->HasCurrentEffectName() &&
+                (lSharedInfo.mpEffectInterface->GetCurrentEffectName() == "Black_In_BW" ||
+                 lSharedInfo.mpEffectInterface->GetCurrentEffectName() == "Black_Out_BW" ||
+                 lSharedInfo.mpEffectInterface->GetCurrentEffectName() == "Picture_Effect" ||
+                 lSharedInfo.mpEffectInterface->GetCurrentEffectName() == "Black_In(No_B_W)");
+
+            if (!lbAllowedEffectIsPlaying)
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Picture_Effect", 1.0f);
+            }
+
+            if (mRoadRunnerCam.Get()->HasJustStartedColliding())
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_In_BW", 1.0f);
+            }
+
+            if (mRoadRunnerCam.Get()->HasJustStoppedColliding())
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_Out_BW", 1.0f);
+            }
+
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE, true);
+
+            ProcessPossibleStateChanges(lSharedInfo);
+
+            const VecFloat lfDistToPlayerSq = rw::math::vpu::MagnitudeSquared(
+                GetCamera().mTransform.Pos() - lSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos());
+
+            if (meState != E_STATE_IDLE)
+            {
+                GetNonConstCamera().GetEffects().ClearStartHookNameString();
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                mRoadRunnerCam.Release();
+                mInterpolater.Release();
+                mfStateTimer = 0.0f;
+            }
+            else if (mfStateTimer > 2.0f && lfDistToPlayerSq > KF_MAX_ROAMING_PIC_PARADISE_OUTER_DISTANCE_SQ)
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_In_BW", 1.0f);
+                meState       = E_STATE_IDLE_RESET;
+                mfStateTimer  = 0.0f;
+                mbHasReversed = false;
+            }
+            break;
+        }
+
+        case E_STATE_IDLE_RESET:
+        {
+            if (mRoadRunnerCam.Get()->HasFailed())
+            {
+                meState = E_STATE_DRIVING;
+                GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+                GetNonConstCamera().GetEffects().ClearStartHookNameString();
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                mRoadRunnerCam.Release();
+                mInterpolater.Release();
+                break;
+            }
+
+            GetNonConstCamera() = mRoadRunnerCam.GetCamera();
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE, true);
+
+            mfStateTimer += lSharedInfo.mfTimestep;
+            ProcessPossibleStateChanges(lSharedInfo);
+
+            if (meState != E_STATE_IDLE_RESET)
+            {
+                GetNonConstCamera().GetEffects().ClearStartHookNameString();
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                mRoadRunnerCam.Release();
+                mInterpolater.Release();
+            }
+            else if (mfStateTimer > 1.0f)
+            {
+                // Behind the black screen the camera turns round once and drives back to the player.
+                if (!mbHasReversed)
+                {
+                    mRoadRunnerCam.Get()->ClearSmoothingForNextSample();
+                    mRoadRunnerCam.Get()->Reverse();
+                }
+                mbHasReversed = true;
+
+                if (!mRoadRunnerCam.Get()->IsColliding())
+                {
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_Out_BW", 1.0f);
+                }
+
+                const VecFloat lfDistToPlayerSq = rw::math::vpu::MagnitudeSquared(
+                    GetCamera().mTransform.Pos() - lSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos());
+
+                if (lfDistToPlayerSq < KF_MAX_ROAMING_PIC_PARADISE_INNER_DISTANCE_SQ)
+                {
+                    meState      = E_STATE_IDLE;
+                    mfStateTimer = 0.0f;
+                }
+            }
+            break;
+        }
+
+        case E_STATE_CHANGING_TO_DRIVETHRU:
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+            ArbUtils::ChangeToStateWithoutRelease<EState>(
+                lSharedInfo, ArbitratorStateContainer::E_STATE_DRIVETHRU,
+                meState, E_STATE_CHANGING_TO_DRIVETHRU, E_STATE_INACTIVE);
+            break;
+
+        case E_STATE_CHANGING_TO_CRASHING:
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+
+            if (lSharedInfo.mpStateContainer->mArbStateCrashing.CanRun(lSharedInfo))
             {
                 ArbUtils::ChangeToStateWithoutRelease<EState>(
-                    lrSharedInfo, ArbitratorStateContainer::E_STATE_CRASHING,
+                    lSharedInfo, ArbitratorStateContainer::E_STATE_CRASHING,
                     meState, E_STATE_CHANGING_TO_CRASHING, E_STATE_INACTIVE);
             }
             else
             {
-                meState = E_STATE_DRIVING;                     // 0x82265260
-                lrSharedInfo.mpStateContainer->mArbStateCrashing.Release(lrSharedInfo);        // vtable slot 3 (+0x0C) @0x82265278
-                ProcessPossibleStateChanges(lrSharedInfo);     // 0x82265284
+                meState = E_STATE_DRIVING;
+                lSharedInfo.mpStateContainer->mArbStateCrashing.Release(lSharedInfo);
+                ProcessPossibleStateChanges(lSharedInfo);
             }
             break;
-        }
 
-        // ---- case 8 @0x8226529C ------------------------------------------------------
         case E_STATE_CHANGING_TO_TAKEDOWN:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_TAKEDOWN,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_TAKEDOWN,
                 meState, E_STATE_CHANGING_TO_TAKEDOWN, E_STATE_INACTIVE);
             break;
 
-        // ---- case 9 @0x82265318 ------------------------------------------------------
         case E_STATE_CHANGING_TO_RACE_INTRO:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_RACE_INTRO,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_RACE_INTRO,
                 meState, E_STATE_CHANGING_TO_RACE_INTRO, E_STATE_INACTIVE);
             break;
 
-        // ---- case 10 @0x82265394 -----------------------------------------------------
         case E_STATE_CHANGING_TO_ONLINE_RACE_INTRO:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_RACE_INTRO,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_RACE_INTRO,
                 meState, E_STATE_CHANGING_TO_ONLINE_RACE_INTRO, E_STATE_INACTIVE);
             break;
 
-        // ---- case 11 @0x82265410 -----------------------------------------------------
         case E_STATE_CHANGING_TO_RACE_POST_EVENT:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_POST_EVENT,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_POST_EVENT,
                 meState, E_STATE_CHANGING_TO_RACE_POST_EVENT, E_STATE_INACTIVE);
             break;
 
-        // ---- case 12 @0x82265138 -----------------------------------------------------
-        case E_STATE_CHANGING_TO_DRIVETHRU:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
-            ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_DRIVETHRU,
-                meState, E_STATE_CHANGING_TO_DRIVETHRU, E_STATE_INACTIVE);
-            break;
-
-        // ---- case 13 @0x8226548C ⭐ THE JUNKYARD / CAR-SELECT RETRY ARM ---------------
-        // MANDATORY. ProcessPossibleStateChanges @0x82219F14 parks meState on 0xD whenever
-        // ArbStateCarSelect::Prepare declines (target 8, blocked 0xD, switched 0); this arm is
-        // the per-frame re-attempt. Without it the ladder deadlocks on the first decline.
         case E_STATE_CHANGING_TO_CAR_SELECT:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_CAR_SELECT,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_CAR_SELECT,
                 meState, E_STATE_CHANGING_TO_CAR_SELECT, E_STATE_INACTIVE);
             break;
 
-        // ---- case 14 @0x82265508 -----------------------------------------------------
         case E_STATE_CHANGING_TO_RANK_UP:
-            GetNonConstCamera() = lrContainer.GetSelectedGameplayCamera();
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_RANK_UP,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_RANK_UP,
                 meState, E_STATE_CHANGING_TO_RANK_UP, E_STATE_INACTIVE);
             break;
 
-        // ---- case 15 @0x82265584 (11 lines) -- DEVIATION: NO camera copy --------------
         case E_STATE_CHANGING_TO_ONLINE_CAR_SELECT:
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_CAR_SELECT,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_CAR_SELECT,
                 meState, E_STATE_CHANGING_TO_ONLINE_CAR_SELECT, E_STATE_INACTIVE);
             break;
 
-        // ---- default @0x822655B0 -- reached by E_STATE_RELEASING (16) and anything above.
         default:
-            CGS_FAIL_AT("unhandled state", "..\\..\\..\\GameSource\\Director/Arbitrator/States/BrnArbStateRoaming.cpp", 643);   // BrnArbStateRoaming.cpp:643 (0x283)
+            CGS_FAIL_AT("unhandled state", "..\\..\\..\\GameSource\\Director/Arbitrator/States/BrnArbStateRoaming.cpp", 643);
             break;
         }
     }
@@ -543,513 +570,382 @@ namespace BrnDirector
     // and never calls ChangeTo* -- it only keeps the camera's effect-hook request in sync with
     // the game state's active payback.
     // ------------------------------------------------------------------------
-    void ArbStateRoaming::ProcessPossiblePaybackEffects(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateRoaming::ProcessPossiblePaybackEffects(ArbStateSharedInfo& lSharedInfo)
     {
-        // Every access goes through lrSharedInfo: ARTIST re-reads mpGameState (+0x24) and mpEffectInterface (+0x30) at each use
+        // Every access goes through lSharedInfo: ARTIST re-reads mpGameState (+0x24) and mpEffectInterface (+0x30) at each use
         // (0x82208BBC, 0x82208BD4, 0x82208C28, 0x82208C58, 0x82208C88, 0x82208C98); DWARF's only locals here are lSharedInfo and lePaybackType.
 
-        // off_82001AC0 -- a 3-entry const char* table (it ends at 0x82001ACC, which is the loop
-        // bound the console compares r30 against at 0x82208D54).
-        static const char* const KAPC_PAYBACK_EFFECT_NAMES[3] =
-        {
-            "Reverse",       // E_PAYBACK_TYPE_REVERSE_STEERING (0)
-            "Boost_Lock",    // E_PAYBACK_TYPE_BOOST_LOCK       (1)
-            "Boost_Steal"    // E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM (2)
-        };
-
-        if (lrSharedInfo.mpGameState->mbPaybackActive)                        // lbz +0xF0
+        if (lSharedInfo.mpGameState->mbPaybackActive)                        // lbz +0xF0
         {
             // Request the payback hook unless it is ALREADY the live effect.
-            if (!(lrSharedInfo.mpEffectInterface->HasCurrentEffectName()       // lbz +0xD37
-                  && lrSharedInfo.mpEffectInterface->GetCurrentEffectName() == KAPC_PAYBACK_EFFECT_NAMES[lrSharedInfo.mpGameState->meActivePaybackType]))   // lwz +0xF4, 0x82208BFC loop
+            if (!(lSharedInfo.mpEffectInterface->HasCurrentEffectName()       // lbz +0xD37
+                  && lSharedInfo.mpEffectInterface->GetCurrentEffectName() == KAPC_PAYBACK_EFFECT_NAMES[lSharedInfo.mpGameState->meActivePaybackType]))   // lwz +0xF4, 0x82208BFC loop
             {
                 // :1094 -- the table only covers types 0..2; type 3 (E_PAYBACK_TYPE_COUNT, the 'none' value) has no
                 // camera effect. Non-gating in the console: it indexes the table either way.
-                CGS_ASSERT_AT(lrSharedInfo.mpGameState->meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT,
+                CGS_ASSERT_AT(lSharedInfo.mpGameState->meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT,
                               "lSharedInfo.mpGameState->meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT",
                               "..\\..\\..\\GameSource\\Director/Arbitrator/States/BrnArbStateRoaming.cpp", 1094);
                 GetNonConstCamera().GetEffects().SetStartHookNameString(
-                    KAPC_PAYBACK_EFFECT_NAMES[lrSharedInfo.mpGameState->meActivePaybackType], 1.0f);
+                    KAPC_PAYBACK_EFFECT_NAMES[lSharedInfo.mpGameState->meActivePaybackType], 1.0f);
             }
         }
 
         // 0x82208C88 -- the complement: payback is NOT active but something IS playing. Walk
         // the three names and stop the effect on the first match.
-        if (!lrSharedInfo.mpGameState->mbPaybackActive && lrSharedInfo.mpEffectInterface->HasCurrentEffectName())
+        if (!lSharedInfo.mpGameState->mbPaybackActive && lSharedInfo.mpEffectInterface->HasCurrentEffectName())
         {
-            for (s32 liEnumIndex = 0; liEnumIndex < 3; ++liEnumIndex)
+            // The bound assert at 0x82208D34 (BrnNetworkSharedIO.h line 182) is EPaybackType's operator++.
+            for (BrnNetwork::EPaybackType lePaybackType = BrnNetwork::E_PAYBACK_TYPE_START;
+                 lePaybackType < BrnNetwork::E_PAYBACK_TYPE_COUNT; lePaybackType++)
             {
-                // The EffectTrigger.h:112 tripwire the console fires every iteration (0x82208CD4, the only assert there) is
-                // the inlined assert of GetCurrentEffectName below (BrnDirectorEffectTrigger.h:123), so no explicit copy is written:
-                //   CGS_ASSERT_AT(mbHasCurrentEffectName, "HasCurrentEffectName()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 112);
-                if (lrSharedInfo.mpEffectInterface->GetCurrentEffectName() == KAPC_PAYBACK_EFFECT_NAMES[liEnumIndex])
+                if (lSharedInfo.mpEffectInterface->GetCurrentEffectName() == KAPC_PAYBACK_EFFECT_NAMES[lePaybackType])
                 {
-                    Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);   // 0x82208D70
+                    Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);   // 0x82208D70
                     return;
                 }
-
-                // The inlined GetPaybackTypeName helper's own bound check
-                // (GameSource/Network/SharedIO/..., line 182): the console compares
-                // `cmpwi r25, 3`, E_PAYBACK_TYPE_COUNT on X360 (BrnNetworkSharedIO.h).
-                CGS_ASSERT_AT((liEnumIndex + 1) <= 3, "leEnumIndex <= E_PAYBACK_TYPE_COUNT", "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkSharedIO.h", 182);
             }
         }
     }
 
     // ------------------------------------------------------------------------
-    // ProcessPossibleFX @0x82234A00 -- per-frame, request whichever camera-PFX hook the current
-    // game event wants (or stop the current effect), then apply the impact-shake state.
-    //
-    // The switch selects on the game event mode (mpGameState->meEventType, console +0x120).
-    // FLAG: several GameState sub-fields below are read at console offsets whose named member is
-    // inferred from the GameState anchors + the FX semantics; each such read is FLAGged.
+    // ProcessPossibleFX @0x82234A00 (DWARF BrnArbStateRoaming.cpp:677) -- the event's camera effect, the showtime intro's
+    // blur and bars, and the impact shake.
     // ------------------------------------------------------------------------
-    void ArbStateRoaming::ProcessPossibleFX(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateRoaming::ProcessPossibleFX(ArbStateSharedInfo& lSharedInfo)
     {
-        GameState&             lrGameState = *lrSharedInfo.mpGameState;
-        const EffectInterface& lrEffects   = *lrSharedInfo.mpEffectInterface;
-        Camera::Camera&        lrCamera    = GetNonConstCamera();
+        GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_APPLYING_RACE_END_EFFECT);
 
-        // X360 clears the "Race_Day effect active" dirty bit at entry; the crash-mode case
-        // re-sets it below.
-        lrCamera.GetState().ClearFlag(BrnDirector::Camera::CameraState::E_FLAG_APPLYING_RACE_END_EFFECT);
-
-        switch (lrGameState.meEventType)
+        switch (lSharedInfo.mpGameState->meEventType)
         {
-        case -1:    // free roam (no event): establishing-shot / smash / billboard path
-        {
-            // Skip if the selected moment is already a valid establishing shot.
-            if (mMomentSelector.HasSelectedMoment() &&
-                mMomentSelector.GetSelectedMoment()->GetState() == Moment::E_STATE_VALID)
+        case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:
+            if (lSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE &&
+                lSharedInfo.mpPlayerTracker->GetRaceEndEffectAmount() > 0.0f)
             {
-                break;
-            }
-
-            Camera::StopCurrentEffect(lrCamera, lrEffects);
-
-            if ((lrGameState.miThisFramesActionFlags & 0x10) != 0)   // smash action this frame
-            {
-                lrCamera.GetEffects().SetStartHookNameString("Smash_Effect", 1.0f);
-            }
-            if ((lrGameState.miThisFramesActionFlags & 0x04) != 0)   // billboard action this frame
-            {
-                lrCamera.GetEffects().SetStartHookNameString("Billboard_Effect", 1.0f);
-                mbStartedJumpEffect = true;     // +0x39D
-            }
-
-            // Showtime-intro borders/blur ramp, gated on ShowTimeInfo::mbInIntro (console +0x1ED,
-            // `lbz 0x1ED` @0x82234DC8; written by ProcessInputQueue case 146).
-            const bool lbShowtimeIntroActive = lrGameState.mShowTimeInfo.mbInIntro;   // +0x1ED
-
-            if (lbShowtimeIntroActive)
-            {
-                mfTimeInShowtimeIntro += lrSharedInfo.mfTimestep;      // +0x3A4 += dt
-
-                // Latch the borders duration on first leaving the FP dead-zone.
-                const bool lbBordersInDeadZone =
-                    !(mfBordersTime > rw::math::fpu::EPSILON || mfBordersTime < -rw::math::fpu::EPSILON);
-                if (lbBordersInDeadZone)
+                if (mbPlayRaceEndEffect)
                 {
-                    mfBordersTime = KF_SHOWTIME_BORDERS_DUR;
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Race_Day",
+                                                  lSharedInfo.mpPlayerTracker->GetRaceEndEffectAmount());
                 }
-
-                // Blur and black-bars amounts, clamped to [0, max].
-                const f32 lfBlurRaw     = mfTimeInShowtimeIntro * KF_SHOWTIME_BLUR_RAMP;
-                const f32 lfBlurClamped = (lfBlurRaw < KF_SHOWTIME_BLUR_MAX) ? lfBlurRaw : KF_SHOWTIME_BLUR_MAX;
-                const f32 lfBlur = (lfBlurClamped > 0.0f) ? lfBlurClamped : 0.0f;
-                const f32 lfBarsRaw  = 1.0f - lfBlurClamped;
-                const f32 lfBars = (lfBarsRaw > 0.0f) ? lfBarsRaw : 0.0f;
-                lrCamera.SetShowtimeBlurAndBars(lfBlur, lfBars, /*lbHasStart*/ true, /*lbHasStop*/ true);
-            }
-            else
-            {
-                mfTimeInShowtimeIntro = 0.0f;
-            }
-
-            // Borders fade-out: once out of the dead-zone, drive the post-FX blur and decay the
-            // borders timer toward zero.
-            const bool lbBordersActive =
-                (mfBordersTime > rw::math::fpu::EPSILON || mfBordersTime < -rw::math::fpu::EPSILON);
-            if (lbBordersActive)
-            {
-                const f32 lfPostFX = (1.0f - (mfBordersTime / KF_SHOWTIME_BORDERS_DUR)) * KF_SHOWTIME_POSTFX_SCALE;
-                lrCamera.SetRequestedPostFX(lfPostFX);
-                const f32 lfDecayed = mfBordersTime - lrSharedInfo.mfSimTimestep;
-                mfBordersTime = (lfDecayed > 0.0f) ? lfDecayed : 0.0f;
-            }
-            break;
-        }
-
-        case 0:     // crash mode: play Race_Day while the event state is ACTIVE
-        {
-            if (lrGameState.mEventState.GetCurrent() != GameState::E_EVENT_STATE_ACTIVE)
-            {
-                Camera::StopCurrentEffect(lrCamera, lrEffects);
-                break;
-            }
-            const f32 lfRaceDayBlend = lrSharedInfo.mpPlayerTracker->GetRaceEndEffectAmount();
-            if (lfRaceDayBlend <= 0.0f)
-            {
-                Camera::StopCurrentEffect(lrCamera, lrEffects);
-                break;
-            }
-            if (mbPlayRaceEndEffect)    // +0x3A0 (this state's own "play race end effect" flag)
-            {
-                Camera::EnsureEffectIsPlaying(lrCamera, lrEffects, "Race_Day", lfRaceDayBlend);
-            }
-            else
-            {
-                Camera::StopCurrentEffect(lrCamera, lrEffects);
-            }
-            lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_APPLYING_RACE_END_EFFECT, true);
-            break;
-        }
-
-        case 3:     // takedown / damage-crit family
-        case 8:
-        {
-            // asm 0x82234B1C: lbz +0x1C0 -> mbRoadRageOneMoreCrashToWrecked (the "damage is
-            // critical" gate, per the Clear @0x82218930 map; read just before +0x1BC below).
-            if (lrGameState.mbRoadRageOneMoreCrashToWrecked)   // +0x1C0
-            {
-                Camera::EnsureEffectIsPlaying(lrCamera, lrEffects, "Damage_Crit",
-                                              KF_DAMAGE_CRIT_BASE_BLEND);
-            }
-            else
-            {
-                Camera::EnsureEffectIsPlaying(lrCamera, lrEffects, "Damage_Crit",
-                                              lrGameState.mfHowCloseToTotalled * KF_DAMAGE_CRIT_BASE_BLEND);
-            }
-            break;
-        }
-
-        case 7:     // smash event
-        {
-            Camera::StopCurrentEffect(lrCamera, lrEffects);
-            // asm 0x82234B7C: lbz +0x1B5 -> mbPlayerPerformedStunt (the smash-event gate).
-            if (lrGameState.mbPlayerPerformedStunt)            // +0x1B5
-            {
-                Camera::EnsureEffectIsPlaying(lrCamera, lrEffects, "Smash_Effect", 1.0f);
-                // asm 0x82234BA4: stfs f0, 0x3AC(r31) -> mfImpactShakeAmount (pseudocode *(a1+940)=1.0,
-                // 940=0x3AC); the smash event pre-loads mfImpactShakeAmount so the tail's
-                // if(mfImpactShakeAmount>0) SetImpactShake path fires. (+0x3AC, NOT +0x3B0 mfNormalShakeAmount.)
-                mfImpactShakeAmount = 1.0f;   // +0x3AC
-                mu8ImpactShakeType  = 8;         // +0x3C4
-            }
-            break;
-        }
-
-        case 10:    // race-intro family: stop FX, then checkpoint hook if requested
-        case 11:
-        case 15:
-        case 16:
-        {
-            Camera::StopCurrentEffect(lrCamera, lrEffects);
-            // asm 0x82234BC0: lbz +0x1B4 -> mbPlayerHitCheckpointThisFrame (checkpoint hook).
-            if (lrGameState.mbPlayerHitCheckpointThisFrame)    // +0x1B4
-            {
-                lrCamera.GetEffects().SetStartHookNameString("Checkpoint", 1.0f);
-            }
-            break;
-        }
-
-        case 12:    // the online modes E_MODE_ONLINE_FUGITIVE (12) / E_MODE_ONLINE_FREE_BURN (14) /
-        case 14:    // 17 -- jump table 0x82234A68 entries 13 / 15 / 18 (index = meEventType + 1).
-        case 17:    // The player's end-of-event pair: eliminated, or out of mode time.
-        {
-            // asm 0x82234C8C: lbz +0x1D0 -> GameState::mbPlayerEliminated (X360-only member;
-            // BridgeGameStateToDirector publishes ScoringOutputInterface::mabPlayerEliminated[player]).
-            if (lrGameState.mbPlayerEliminated)                  // +0x1D0
-            {
-                Camera::EnsureEffectIsPlaying(lrCamera, lrEffects, "Damage_Crit", 1.0f);
-                break;
-            }
-            // asm 0x82234CB4: lbz +0x1D1 -> GameState::mbModeTimeExpired (X360-only member; the
-            // bridge publishes `mfModeTimeRemaining > 0.0f ? 0 : mbTimerActive`).
-            if (lrGameState.mbModeTimeExpired)                   // +0x1D1
-            {
-                // asm 0x82234CC0: lwz +0x1CC (full 4-byte word) -> the player's team, passed
-                // as the opposing-team query's liMyTeam.
-                const s32 liRivalTeam = lrGameState.miPlayerTeam;   // +0x1CC (word)
-                const f32 lfSqDist =
-                    lrSharedInfo.mpAllVehicleData->SqDistanceOfNearestOpposingTeamMember(liRivalTeam);
-                if (lfSqDist < KF_NEAREST_CAR_FX_RANGE_SQ)
+                else
                 {
-                    const f32 lfWreck = 1.0f - mfWreckedEffectAmount;
-                    Camera::EnsureEffectIsPlaying(lrCamera, lrEffects, "Wrecked", lfWreck * lfWreck);
-                    const f32 lfNext = mfWreckedEffectAmount - lrSharedInfo.mfTimestep;
-                    mfWreckedEffectAmount = lfNext;
-                    if (lfNext >= 0.0f)
+                    Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+                }
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_APPLYING_RACE_END_EFFECT, true);
+            }
+            else
+            {
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:
+        case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:
+            if (lSharedInfo.mpGameState->mbRoadRageOneMoreCrashToWrecked)
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Damage_Crit",
+                                              0.75f /* 0x82004018 */);
+            }
+            else
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Damage_Crit",
+                                              lSharedInfo.mpGameState->mfHowCloseToTotalled * 0.75f);
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:
+            Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+            if (lSharedInfo.mpGameState->mbPlayerPerformedStunt)
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Smash_Effect", 1.0f);
+                mfImpactShakeAmount = 1.0f;
+                mu8ImpactShakeType  = 8;
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
+            Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+            if (lSharedInfo.mpGameState->mbPlayerHitCheckpointThisFrame)
+            {
+                GetNonConstCamera().GetEffects().SetStartHookNameString("Checkpoint", 1.0f);
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+            // ARTIST only: the second team's damage look fades with the nearest car, from 100 m out to 200 m.
+            if (lSharedInfo.mpGameState->miPlayerTeam == 2)
+            {
+                Camera::EnsureEffectIsPlaying(
+                    GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Damage_Crit",
+                    1.0f - (rw::math::fpu::Clamp(lSharedInfo.mpAllVehicleData->GetSqDistanceOfNearestCarToPlayer(),
+                                                 10000.0f /* 0x82005D9C */, 40000.0f /* 0x82001AB8 */) - 10000.0f) /
+                               30000.0f);
+            }
+
+            if (lSharedInfo.mpGameState->mbPlayerHitCheckpointThisFrame)
+            {
+                GetNonConstCamera().GetEffects().SetStartHookNameString("Checkpoint", 1.0f);
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+            // ARTIST only: eliminated, or out of time near an opposing car.
+            if (lSharedInfo.mpGameState->mbPlayerEliminated)
+            {
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Damage_Crit", 1.0f);
+            }
+            else if (lSharedInfo.mpGameState->mbModeTimeExpired)
+            {
+                if (lSharedInfo.mpAllVehicleData->SqDistanceOfNearestOpposingTeamMember(
+                        lSharedInfo.mpGameState->miPlayerTeam) < 10000.0f)
+                {
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Wrecked",
+                                                  (1.0f - mfWreckedEffectAmount) * (1.0f - mfWreckedEffectAmount));
+
+                    mfWreckedEffectAmount -= lSharedInfo.mfTimestep;
+                    if (mfWreckedEffectAmount < 0.0f)
                     {
-                        break;
+                        mfWreckedEffectAmount = 1.0f;
                     }
                 }
-                mfWreckedEffectAmount = 1.0f;
+                else
+                {
+                    mfWreckedEffectAmount = 1.0f;
+                }
             }
             break;
-        }
 
-        case 13:    // drive-thru: damage-crit fade by player distance + checkpoint hook
-        {
-            // asm 0x82234BF4: lwz +0x1CC (full 4-byte word) compared == 2 (the player's team).
-            if (lrGameState.miPlayerTeam == 2)                       // +0x1CC (word)
+        case BrnGameState::GameStateModuleIO::E_MODE_NONE:
+            if (!mMomentSelector.HasSelectedMoment() || !mMomentSelector.GetSelectedMoment()->IsValid())
             {
-                const f32 lfPlayerSqDist =
-                    lrSharedInfo.mpAllVehicleData->GetSqDistanceOfNearestCarToPlayer();
-                // Clamp the distance up to >= the inner range, then map [inner..outer] -> [0..1].
-                const f32 lfClamped = ((KF_NEAREST_CAR_FX_RANGE_SQ - lfPlayerSqDist) > 0.0f)
-                                          ? KF_NEAREST_CAR_FX_RANGE_SQ : lfPlayerSqDist;
-                const f32 lfBlend =
-                    -(((lfClamped - KF_NEAREST_CAR_FX_RANGE_SQ) * KF_NEAREST_CAR_FX_FALLOFF) - 1.0f);
-                Camera::EnsureEffectIsPlaying(lrCamera, lrEffects, "Damage_Crit", lfBlend);
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+
+                if (lSharedInfo.mpGameState->miThisFramesActionFlags & 0x10)
+                {
+                    GetNonConstCamera().GetEffects().SetStartHookNameString("Smash_Effect", 1.0f);
+                }
+
+                if (lSharedInfo.mpGameState->miThisFramesActionFlags & 0x04)
+                {
+                    GetNonConstCamera().GetEffects().SetStartHookNameString("Billboard_Effect", 1.0f);
+                    mbStartedJumpEffect = true;
+                }
+
+                if (lSharedInfo.mpGameState->mShowTimeInfo.mbInIntro)
+                {
+                    mfTimeInShowtimeIntro += lSharedInfo.mfTimestep;
+
+                    if (rw::math::fpu::IsZero(mfBordersTime))
+                    {
+                        mfBordersTime = KF_BLACK_BARS_SHOWTIME_INTRO_DURATION;
+                    }
+
+                    f32 lfBlurScale = rw::math::fpu::Min(mfTimeInShowtimeIntro * KF_SHOWTIME_INTRO_BLUR_RAMP_IN_SPEED,
+                                                         KF_SHOWTIME_INTRO_BLUR_MAXIMUM);
+                    GetNonConstCamera().GetEffects().mMotionBlurData.Set(true, true, lfBlurScale, lfBlurScale);
+                }
+                else
+                {
+                    mfTimeInShowtimeIntro = 0.0f;
+                }
+
+                if (!rw::math::fpu::IsZero(mfBordersTime))
+                {
+                    GetNonConstCamera().GetEffects().SetShowBlackBarsAmount(
+                        1.0f - mfBordersTime / KF_BLACK_BARS_SHOWTIME_INTRO_DURATION);
+                    mfBordersTime = rw::math::fpu::Max(mfBordersTime - lSharedInfo.mfSimTimestep, 0.0f);
+                }
             }
-            // asm 0x82234C58: lbz +0x1B4 -> mbPlayerHitCheckpointThisFrame (as in cases 10..16).
-            if (lrGameState.mbPlayerHitCheckpointThisFrame)    // +0x1B4
+            break;
+
+        default:
+            Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
+            break;
+        }
+
+        if (lSharedInfo.mpGameState->mbPlayerAndRivalImpactOccured)
+        {
+            // ARTIST tests who won (0x82234EF8 / 0x82234F00) and shakes the same either way.
+            if (lSharedInfo.mpGameState->mbPlayerWonImpactAgainstRival)
             {
-                lrCamera.GetEffects().SetStartHookNameString("Checkpoint", 1.0f);
+                mfImpactShakeAmount = 1.25f /* 0x820092CC */;
+                mu8ImpactShakeType  = 8;
             }
-            break;
+            else
+            {
+                mfImpactShakeAmount = 1.25f;
+                mu8ImpactShakeType  = 8;
+            }
         }
-
-        default:    // every other event mode just stops the current effect
-            Camera::StopCurrentEffect(lrCamera, lrEffects);
-            break;
-        }
-
-        // ---- impact-shake / landed-stunt application (the X360 tail) ----------------------
-        // asm 0x82234EEC/EF8/F10 read three adjacent GameState bools (per the Clear @0x82218930
-        // offset map): +0x1B1 mbPlayerAndRivalImpactOccured, +0x1B2 mbPlayerWonImpactAgainstRival,
-        // +0x1B3 mbPlayerCheckedTraffic.
-        if (lrGameState.mbPlayerAndRivalImpactOccured)         // +0x1B1
+        else if (lSharedInfo.mpGameState->mbPlayerCheckedTraffic)
         {
-            mu8ImpactShakeType = 8;                            // stb r26(=8), +0x3C4
-            // asm 0x82234EF8 loads +0x1B2 (mbPlayerWonImpactAgainstRival) and compares it, but the
-            // branch at 0x82234F0C is unconditional -- the compare result is discarded, so this is
-            // a dead read: when +0x1B1 is set the shake amount is always the landed-stunt flash.
-            (void)lrGameState.mbPlayerWonImpactAgainstRival;   // +0x1B2 (dead load in the asm)
-            mfImpactShakeAmount = KF_STUNT_LANDED_FLASH;       // +0x3AC = 1.25 (flt_820092CC)
-        }
-        else if (lrGameState.mbPlayerCheckedTraffic)           // +0x1B3
-        {
-            mu8ImpactShakeType  = 9;                           // stb 9, +0x3C4
-            mfImpactShakeAmount = 1.0f;                     // +0x3AC = 1.0
-        }
-        // else: leave mfImpactShakeAmount untouched (asm falls through 0x82234F10 -> 0x82234F2C).
+            mfImpactShakeAmount = 1.0f;
+            mu8ImpactShakeType  = 9;
 
-        // Apply the shake into the camera's effects block.
+        }
+
         if (mfImpactShakeAmount > 0.0f)
         {
-            lrCamera.SetImpactShake(mfImpactShakeAmount, 1.0f, mu8ImpactShakeType);
+            GetNonConstCamera().GetEffects().SetShakeType(mu8ImpactShakeType);
+            GetNonConstCamera().GetEffects().SetShakeFrequency(1.0f);
+            GetNonConstCamera().GetEffects().SetShakeAmplitude(mfImpactShakeAmount);
         }
         else
         {
-            // Non-positive amount: decay the live shake amplitude by it.
-            lrCamera.ScaleImpactShake(mfImpactShakeAmount);
+            GetNonConstCamera().GetEffects().SetShakeAmplitude(GetCamera().GetEffects().GetShakeAmplitude() * mfImpactShakeAmount);
         }
     }
 
     // ------------------------------------------------------------------------
-    // ProcessPossibleStateChanges @0x82219C58 -- decide whether the roaming state should hand
-    // off to another arbitrator state this frame, based on the game-state snapshot. Each
-    // transition routes through ArbUtils::ChangeToStateWithoutRelease<EState>.
+    // ProcessPossibleStateChanges @0x82219C58 (DWARF BrnArbStateRoaming.cpp:854) -- the hand-over to another state this
+    // frame's game state asks for.
     // ------------------------------------------------------------------------
-    void ArbStateRoaming::ProcessPossibleStateChanges(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateRoaming::ProcessPossibleStateChanges(ArbStateSharedInfo& lSharedInfo)
     {
-        GameState&                lrGameState = *lrSharedInfo.mpGameState;
-        ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
-
-        // The X360 transition helper always sets meState to INACTIVE on a successful switch
-        // (a5 == 0) and to the CHANGING_TO_<dest> value when the destination state declines
-        // (a4). E_STATE_INACTIVE is the shared "switched" value below.
-
-        // The crash-mode early path: crash is active, the camera is not already crash-flagged,
-        // the takedown action bit is clear, and the crash-mode state says it can run.
-        const bool lbTakedownBit  = (lrGameState.miThisFramesActionFlags & 0x20) != 0;
-
-        // FLAG: console +0xF9 -> mbCrashActive (Clear stores 0 here; this gate enters crash mode).
-        const bool lbCrashModeCandidate =
-            lrGameState.mbCrashActive && !GetCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_CRASH_STUNT) && !lbTakedownBit &&
-            lrContainer.mArbStateCrashMode.CanRun(lrSharedInfo);
-
-        // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. The crash edge has FOUR
-        // conjuncts and three of them are silent; printing the whole tuple once per change is
-        // the difference between "the arbitrator refused" and "the arbitrator was never asked".
-
-        if (lbCrashModeCandidate)
+        if (lSharedInfo.mpGameState->mbCrashActive &&
+            !GetCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_CRASH_STUNT) &&
+            !((lSharedInfo.mpGameState->miThisFramesActionFlags & 0x20) > 0) &&
+            lSharedInfo.mpStateContainer->mArbStateCrashing.CanRun(lSharedInfo))
         {
-            // asm @0x82219CF4: target container EState 2 (CRASHING), blocked-value 7.
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_CRASHING,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_CRASHING,
                 meState, E_STATE_CHANGING_TO_CRASHING, E_STATE_INACTIVE);
         }
-        else if (lrGameState.mbTakedownActive)   // +0xDA
+        else if (lSharedInfo.mpGameState->mbTakedownActive)
         {
-            // asm @0x82219D20: target 3 (TAKEDOWN), blocked 8.
             ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_TAKEDOWN,
+                lSharedInfo, ArbitratorStateContainer::E_STATE_TAKEDOWN,
                 meState, E_STATE_CHANGING_TO_TAKEDOWN, E_STATE_INACTIVE);
         }
-        else if (lrGameState.mEventState.GetCurrent() == GameState::E_EVENT_STATE_PRE_INTRO)
+        else if (lSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_PRE_INTRO)
         {
-            // No event yet (event-state journal head == PRE_INTRO). Only these event modes
-            // hand off to the race-intro state; every other mode does nothing this frame.
-            switch (lrGameState.meEventType)
+            switch (lSharedInfo.mpGameState->meEventType)
             {
-            case 0: case 2: case 3: case 5: case 7: case 8:
-                // asm @0x82219DC0: target 6 (RACE_INTRO), blocked 9.
+            case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:
+            case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME:
+            case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:
+            case BrnGameState::GameStateModuleIO::E_MODE_BURNING_ROUTE:
+            case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:
+            case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:
                 ArbUtils::ChangeToStateWithoutRelease<EState>(
-                    lrSharedInfo, ArbitratorStateContainer::E_STATE_RACE_INTRO,
+                    lSharedInfo, ArbitratorStateContainer::E_STATE_RACE_INTRO,
                     meState, E_STATE_CHANGING_TO_RACE_INTRO, E_STATE_INACTIVE);
                 break;
+
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+                ArbUtils::ChangeToStateWithoutRelease<EState>(
+                    lSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_RACE_INTRO,
+                    meState, E_STATE_CHANGING_TO_ONLINE_RACE_INTRO, E_STATE_INACTIVE);
+                break;
+
             default:
                 break;
             }
         }
-        else
+        else if (lSharedInfo.mpGameState->mEventState.GetPrevious(0) == GameState::E_EVENT_STATE_PRE_INTRO &&
+                 lSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE)
         {
-            // An event is running. The X360 first asks whether we are sitting in a steady
-            // ACTIVE event (previous-frame event state was PRE_INTRO AND the current state is
-            // ACTIVE): in that case it hands the frame to the running race state via the
-            // container. Otherwise it walks the intro / post-event / driving transition ladder.
-            const bool lbSteadyActiveEvent =
-                lrGameState.mEventState.GetPrevious(0) == GameState::E_EVENT_STATE_PRE_INTRO &&
-                lrGameState.mEventState.GetCurrent()   == GameState::E_EVENT_STATE_ACTIVE;
+            // The event began without its intro: drop what the intro state prepared.
+            switch (lSharedInfo.mpGameState->meEventType)
+            {
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+                lSharedInfo.mpStateContainer->mArbStateOnlineRaceIntro.Release(lSharedInfo);
+                break;
 
-            if (lbSteadyActiveEvent)
-            {
-                // Hand off to the running race state (the X360 dispatches a virtual through the
-                // container's embedded race-intro / online-race-intro sub-state).
-                // FLAG: the container sub-state offsets (+0x2B80 / +0x29D0) are mapped to the
-                // race-intro EStates by role; the vtable slot called (+0xC) is Release.
-                const s32 liEventMode = lrGameState.meEventType;
-                const bool lbOnlineRaceIntro =
-                    liEventMode >= 10 && (liEventMode <= 14 || liEventMode == 17);
-                ArbitratorStateContainer::EState leTarget =
-                    lbOnlineRaceIntro ? ArbitratorStateContainer::E_STATE_ONLINE_RACE_INTRO
-                                      : ArbitratorStateContainer::E_STATE_RACE_INTRO;
-                lrContainer.GetArrayOfStatePointers()[leTarget]->Release(lrSharedInfo);
-            }
-            else
-            {
-                ProcessActiveDrivingTransitions(lrSharedInfo, lrGameState);
+            default:
+                lSharedInfo.mpStateContainer->mArbStateRaceIntro.Release(lSharedInfo);
+                break;
             }
         }
+        else if (lSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_INTRO)
+        {
+            switch (lSharedInfo.mpGameState->meEventType)
+            {
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+            case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+                ArbUtils::ChangeToStateWithoutRelease<EState>(
+                    lSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_RACE_INTRO,
+                    meState, E_STATE_CHANGING_TO_ONLINE_RACE_INTRO, E_STATE_INACTIVE);
+                break;
 
-        // After any transition decision: if we did NOT settle on DRIVING and a moment is still
-        // selected, cancel the moment selection.
+            default:
+                ArbUtils::ChangeToStateWithoutRelease<EState>(
+                    lSharedInfo, ArbitratorStateContainer::E_STATE_RACE_INTRO,
+                    meState, E_STATE_CHANGING_TO_RACE_INTRO, E_STATE_INACTIVE);
+                break;
+            }
+        }
+        else if (lSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_POST_EVENT)
+        {
+            ArbUtils::ChangeToStateWithoutRelease<EState>(
+                lSharedInfo, ArbitratorStateContainer::E_STATE_POST_EVENT,
+                meState, E_STATE_CHANGING_TO_RACE_POST_EVENT, E_STATE_INACTIVE);
+        }
+        else if (lSharedInfo.mpGameState->mbDriveThruActive)
+        {
+            ArbUtils::ChangeToStateWithoutRelease<EState>(
+                lSharedInfo, ArbitratorStateContainer::E_STATE_DRIVETHRU,
+                meState, E_STATE_CHANGING_TO_DRIVETHRU, E_STATE_INACTIVE);
+        }
+        else if (lSharedInfo.mpGameState->meJunkyardState != GameState::E_JY_INACTIVE)
+        {
+            ArbUtils::ChangeToStateWithoutRelease<EState>(
+                lSharedInfo, ArbitratorStateContainer::E_STATE_CAR_SELECT,
+                meState, E_STATE_CHANGING_TO_CAR_SELECT, E_STATE_INACTIVE);
+        }
+        else if (lSharedInfo.mpGameState->mfPlayerInactiveTime > KF_IDLE_TIME_BEFORE_PICTURE_PARADISE &&
+                 lSharedInfo.mpGameState->mfPadInactiveTime > KF_PAD_IDLE_TIME_BEFORE_PICTURE_PARADISE &&
+                 meState == E_STATE_DRIVING &&
+                 lSharedInfo.mpGameState->mbPlayerBeenActive &&
+                 lSharedInfo.mpGameState->mbCanUseSlomo &&
+                 !lSharedInfo.mpGameState->mbShortCutMenuShown &&
+                 !mbDisablePictureParadise)
+        {
+            meState      = E_STATE_CHANGING_TO_IDLE_INTERPOLATE;
+            mfStateTimer = 0.0f;
+        }
+        else if ((meState == E_STATE_IDLE || meState == E_STATE_IDLE_RESET || meState == E_STATE_CHANGING_TO_IDLE_BLACKOUT) &&
+                 (lSharedInfo.mpGameState->mfPlayerInactiveTime == 0.0f ||
+                  !lSharedInfo.mpGameState->mbCanUseSlomo ||
+                  mbDisablePictureParadise))
+        {
+            meState = E_STATE_DRIVING;
+        }
+        else if (lSharedInfo.mpGameState->mRankUpInfo.mbDoingRankUp)
+        {
+            ArbUtils::ChangeToStateWithoutRelease<EState>(
+                lSharedInfo, ArbitratorStateContainer::E_STATE_RANK_UP,
+                meState, E_STATE_CHANGING_TO_RANK_UP, E_STATE_INACTIVE);
+        }
+        else if (lSharedInfo.mpGameState->mbIsOnlineCarSelectActive)
+        {
+            ArbUtils::ChangeToStateWithoutRelease<EState>(
+                lSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_CAR_SELECT,
+                meState, E_STATE_CHANGING_TO_ONLINE_CAR_SELECT, E_STATE_INACTIVE);
+        }
+
         if (meState != E_STATE_DRIVING && mMomentSelector.HasSelectedMoment())
         {
             mMomentSelector.CancelSelection();
-        }
-    }
-
-    // The non-steady-event transition ladder (X360 inner block of ProcessPossibleStateChanges,
-    // flattened inline there). Reached when an event is running but it is not a steady ACTIVE
-    // event: react to the intro / post-event lifecycle, then to drive-thru / car-select /
-    // showtime / idle-reset / rank-up / online-car-select. Several GameState reads are offset-
-    // inferred (FLAGged).
-    void ArbStateRoaming::ProcessActiveDrivingTransitions(ArbStateSharedInfo& lrSharedInfo,
-                                                          GameState& lrGameState)
-    {
-        const s32 liEventMode = lrGameState.meEventType;
-        const bool lbRaceIntroMode = liEventMode >= 10 && (liEventMode <= 14 || liEventMode == 17);
-
-        if (lrGameState.mEventState.GetCurrent() == GameState::E_EVENT_STATE_INTRO)
-        {
-            if (lbRaceIntroMode)
-            {
-                // asm @0x82219EA4: target 7 (ONLINE_RACE_INTRO), blocked 0xA.
-                ArbUtils::ChangeToStateWithoutRelease<EState>(
-                    lrSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_RACE_INTRO,
-                    meState, E_STATE_CHANGING_TO_ONLINE_RACE_INTRO, E_STATE_INACTIVE);
-            }
-            else
-            {
-                // asm @0x82219DC0 (shared with the PRE_INTRO arm): target 6 (RACE_INTRO),
-                // blocked 9.
-                ArbUtils::ChangeToStateWithoutRelease<EState>(
-                    lrSharedInfo, ArbitratorStateContainer::E_STATE_RACE_INTRO,
-                    meState, E_STATE_CHANGING_TO_RACE_INTRO, E_STATE_INACTIVE);
-            }
-            return;
-        }
-        if (lrGameState.mEventState.GetCurrent() == GameState::E_EVENT_STATE_POST_EVENT)
-        {
-            // asm @0x82219ED4: target 5 (POST_EVENT), blocked 0xB.
-            ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_POST_EVENT,
-                meState, E_STATE_CHANGING_TO_RACE_POST_EVENT, E_STATE_INACTIVE);
-            return;
-        }
-        if (lrGameState.mbDriveThruActive)       // +0xD0
-        {
-            // asm @0x82219F00: target 0 (DRIVETHRU), blocked 0xC.
-            ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_DRIVETHRU,
-                meState, E_STATE_CHANGING_TO_DRIVETHRU, E_STATE_INACTIVE);
-            return;
-        }
-        if (lrGameState.meJunkyardState != GameState::E_JY_INACTIVE)   // +0x180
-        {
-            // asm @0x82219F28: target 8 (CAR_SELECT), blocked 0xD.
-            ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_CAR_SELECT,
-                meState, E_STATE_CHANGING_TO_CAR_SELECT, E_STATE_INACTIVE);
-            return;
-        }
-
-        // Showtime (Picture Paradise) entry: the player has been inactive long enough, is far
-        // enough out, the state is DRIVING, the player has been active, and picture-paradise is
-        // not disabled. Offsets confirmed against the Clear @0x82218930 map: +0x14C
-        // mfPlayerInactiveTime, +0x148 mfPadInactiveTime, +0x150 mbPlayerBeenActive, +0x100
-        // mbCanUseSlomo, +0x103 mbShortCutMenuShown.
-        const bool lbShowtimeEntry =
-            lrGameState.mfPlayerInactiveTime > KF_IDLE_TIME_BEFORE_PICTURE_PARADISE &&  // +0x14C (asm: > flt_82CDA494)
-            lrGameState.mfPadInactiveTime > 13.0f &&            // +0x148 (asm: > flt_820019D4)
-            meState == E_STATE_DRIVING &&
-            lrGameState.mbPlayerBeenActive &&                   // +0x150
-            lrGameState.mbCanUseSlomo &&                        // +0x100
-            !lrGameState.mbShortCutMenuShown &&                 // +0x103
-            !mbDisablePictureParadise;                          // +0x39F
-
-        if (lbShowtimeEntry)
-        {
-            mfStateTimer = 0.0f;             // +0x3C0 = 0.0
-            meState      = E_STATE_CHANGING_TO_IDLE_INTERPOLATE;   // +0x3BC = 3
-            return;
-        }
-
-        // Idle-reset hold: while in one of the idle states, drop back to DRIVING once the player
-        // becomes active again (inactive-time hits zero, or slomo unavailable, or pic-paradise
-        // disabled).
-        if ((meState == E_STATE_CHANGING_TO_IDLE_BLACKOUT ||
-             meState == E_STATE_IDLE ||
-             meState == E_STATE_IDLE_RESET) &&
-            (lrGameState.mfPlayerInactiveTime == 0.0f || !lrGameState.mbCanUseSlomo ||
-             mbDisablePictureParadise))
-        {
-            meState = E_STATE_DRIVING;       // +0x3BC = 2
-            return;
-        }
-
-        // Rank-up / online-car-select hand-offs.
-        // asm 0x82219FF4: lbz +0x1D4 -> RankUpInfo::mbDoingRankUp.
-        // asm 0x8221A018: lbz +0x1A5 -> mbIsOnlineCarSelectActive (Clear default 0).
-        if (lrGameState.mRankUpInfo.mbDoingRankUp)              // +0x1D4
-        {
-            // asm @0x8221A010: target 9 (RANK_UP), blocked 0xE.
-            ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_RANK_UP,
-                meState, E_STATE_CHANGING_TO_RANK_UP, E_STATE_INACTIVE);
-            return;
-        }
-        if (lrGameState.mbIsOnlineCarSelectActive)             // +0x1A5
-        {
-            // asm @0x8221A034: target 0xA (ONLINE_CAR_SELECT), blocked 0xF.
-            ArbUtils::ChangeToStateWithoutRelease<EState>(
-                lrSharedInfo, ArbitratorStateContainer::E_STATE_ONLINE_CAR_SELECT,
-                meState, E_STATE_CHANGING_TO_ONLINE_CAR_SELECT, E_STATE_INACTIVE);
-            return;
         }
     }
 
@@ -1057,7 +953,7 @@ namespace BrnDirector
     // Release @0x82234930 -- leave the roaming state: drop the moment selection, release the two
     // camera behaviours back to the manager, and assert no behaviours remain allocated.
     // ------------------------------------------------------------------------
-    bool ArbStateRoaming::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateRoaming::Release(ArbStateSharedInfo& lSharedInfo)
     {
         if (mMomentSelector.HasSelectedMoment())
         {
@@ -1065,28 +961,12 @@ namespace BrnDirector
         }
         mMomentSelector.Release();
 
-        // ARTIST 0x82234970 releases the road-runner before its interpolater.
-        if (mRoadRunnerCam.mbAllocated)         // +0x194 block
-        {
-            mRoadRunnerCam.mpManager->UnSetBehaviourUsedByHandle(mRoadRunnerCam.mBehaviourHelperIndex);
-            mRoadRunnerCam.muHelperIndex = 0;
-            mRoadRunnerCam.mpManager     = 0;
-            mRoadRunnerCam.mpBehaviour   = 0;
-            mRoadRunnerCam.mbAllocated   = false;
-        }
-
-        if (mInterpolater.mbAllocated)          // +0x180 block
-        {
-            mInterpolater.mpManager->UnSetBehaviourUsedByHandle(mInterpolater.mBehaviourHelperIndex);
-            mInterpolater.muHelperIndex = 0;
-            mInterpolater.mpManager     = 0;
-            mInterpolater.mpBehaviour   = 0;
-            mInterpolater.mbAllocated   = false;
-        }
+        mRoadRunnerCam.Release();
+        mInterpolater.Release();
 
         meState = E_STATE_INACTIVE;             // +0x3BC = 0
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
         return true;
     }
 }

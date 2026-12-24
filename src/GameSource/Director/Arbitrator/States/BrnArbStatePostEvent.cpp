@@ -33,7 +33,7 @@
 // swapping the behaviour's movie (rank-up reveal) and playing the one-shot "Car_Reset"
 // flash; once the event leaves the POST_EVENT phase it hands control back to the roaming
 // state. All member access is BY NAME; the GameState snapshot it reacts to
-// (lrSharedInfo.mpGameState) is reached through the named BrnDirector::GameState members.
+// (lSharedInfo.mpGameState) is reached through the named BrnDirector::GameState members.
 // ----------------------------------------------------------------------------
 
 namespace BrnDirector
@@ -133,75 +133,66 @@ namespace BrnDirector
     // own GameState / shared-info / race-car-state layouts, all three already committed.
     // ------------------------------------------------------------------------
     Camera::Camera::ShotReference& ArbStatePostEvent::PickAppropriateShot(
-        const Attrib::Gen::shotgroup& lrShotGroup, ArbStateSharedInfo& lrSharedInfo)
+        const Attrib::Gen::shotgroup& lShotGroup, ArbStateSharedInfo& lSharedInfo)
     {
-        const GameState& lrGameState = *lrSharedInfo.mpGameState;
-
-        u32 luShotIndex = 0;
-
-        switch (lrShotGroup.Num_ShotList())
+        switch (lShotGroup.Num_ShotList())
         {
-        case 1u:
-            luShotIndex = 0u;
-            break;
+        case 1:
+            return lShotGroup.ShotList(0);
 
-        case 2u:
-            luShotIndex = lrGameState.mbWonLastEvent ? 0u : 1u;
-            break;
-
-        case 3u:
-            if (!lrGameState.mbWonLastEvent)
+        case 2:
+            if (lSharedInfo.mpGameState->mbWonLastEvent)
             {
-                luShotIndex = 2u;
+                return lShotGroup.ShotList(0);
             }
-            else
+            return lShotGroup.ShotList(1);
+
+        case 3:
+            if (lSharedInfo.mpGameState->mbWonLastEvent)
             {
-                const f32 lfAlong = Dot3(lrGameState.mFinishLineNorthmostDir,
-                                         lrSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity);
-                luShotIndex = (lfAlong > 0.0f) ? 0u : 1u;
-            }
-            break;
+                Vector3  lNorthmostDir   = lSharedInfo.mpGameState->mFinishLineNorthmostDir;
+                VecFloat lNortherlyness = rw::math::vpu::Dot(lNorthmostDir, lSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity);
 
-        case 5u:
-            if (!lrGameState.mbWonLastEvent)
+                if (lNortherlyness > rw::math::vpu::GetVecFloat_Zero())
+                {
+                    return lShotGroup.ShotList(0);
+                }
+                return lShotGroup.ShotList(1);
+            }
+            return lShotGroup.ShotList(2);
+
+        case 5:
+            if (lSharedInfo.mpGameState->mbWonLastEvent)
             {
-                luShotIndex = 4u;
+                Vector3        lNorthmostDir        = lSharedInfo.mpGameState->mFinishLineNorthmostDir;
+                Matrix44Affine lFinishLineTransform = Camera::Utils::CreateLookAt(rw::math::vpu::GetVector3_Zero(), lNorthmostDir);
+                VecFloat       lNortherlyness       = rw::math::vpu::Dot(lNorthmostDir, lSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity);
+                VecFloat       lEasterlyness        = rw::math::vpu::Dot(-lFinishLineTransform.Right(), lSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity);
+
+                if (rw::math::vpu::Abs(lNortherlyness) > rw::math::vpu::Abs(lEasterlyness))
+                {
+                    if (lNortherlyness > rw::math::vpu::GetVecFloat_Zero())
+                    {
+                        return lShotGroup.ShotList(0);
+                    }
+                    return lShotGroup.ShotList(2);
+                }
+
+                if (lEasterlyness > rw::math::vpu::GetVecFloat_Zero())
+                {
+                    return lShotGroup.ShotList(1);
+                }
+                return lShotGroup.ShotList(3);
             }
-            else
-            {
-                const Vector3& lrFinishLineDir = lrGameState.mFinishLineNorthmostDir;
-                const Vector3& lrVelocity =
-                    lrSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity;
-
-                // The look-at frame built from the origin along the finish-line direction; its
-                // x axis is the line's "right", and the across axis the picker dots against is
-                // that axis NEGATED -- taken here as the negated dot, which is the same value.
-                Vector3 lOrigin;
-                lOrigin.SetZero();
-                const Matrix44Affine lFinishLineFrame =
-                    Camera::Utils::CreateLookAt(lOrigin, lrFinishLineDir);
-
-                const f32 lfAlong  = Dot3(lrFinishLineDir, lrVelocity);
-                const f32 lfAcross = -(lFinishLineFrame.xAxis.GetX().GetFloat() * lrVelocity.GetX().GetFloat() +
-                                       lFinishLineFrame.xAxis.GetY().GetFloat() * lrVelocity.GetY().GetFloat() +
-                                       lFinishLineFrame.xAxis.GetZ().GetFloat() * lrVelocity.GetZ().GetFloat());
-
-                if (Abs(lfAlong) > Abs(lfAcross))
-                    luShotIndex = (lfAlong > 0.0f) ? 0u : 2u;
-                else
-                    luShotIndex = (lfAcross > 0.0f) ? 1u : 3u;
-            }
-            break;
+            return lShotGroup.ShotList(4);
 
         default:
-            CGS_FAIL("Invalid number of shots in group");
-            luShotIndex = 0u;
-            break;
+            CGS_FAIL_STREAM_AT("Invalid number of shots in group: " << lShotGroup.Num_ShotList()
+                                   << " group id:" << lShotGroup.GetCollection()
+                                   << " finish line:" << lSharedInfo.mpGameState->mFinishLineID,
+                               "..\\..\\..\\GameSource\\Director/Arbitrator/States/BrnArbStatePostEvent.cpp", 284);
+            return lShotGroup.ShotList(0);
         }
-
-        // The indexed element resolve with the 24-byte default-data-area null fallback.
-        return *static_cast<Camera::Camera::ShotReference*>(
-            const_cast<void*>(lrShotGroup.GetShotListElement(luShotIndex)));
     }
 
     // ------------------------------------------------------------------------
@@ -210,7 +201,7 @@ namespace BrnDirector
     // not already ACTIVE / CHANGING_TO_ROAMING and the behaviour is not already allocated.
     // Returns true once the behaviour is ready (handle no longer waiting to prepare).
     // ------------------------------------------------------------------------
-    bool ArbStatePostEvent::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStatePostEvent::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
         // Already running (ACTIVE / CHANGING_TO_ROAMING): do nothing, report ready.
         if (meState == E_STATE_ACTIVE || meState == E_STATE_CHANGING_TO_ROAMING)
@@ -222,18 +213,18 @@ namespace BrnDirector
         {
             // ---- resolve the event-completion shot-group (DWARF cpp:50 / :57 locals) -------
             const Attrib::Gen::shotgroup& lEventCompleteShotGroup =
-                lrSharedInfo.mpDirectorResourceManager->GetEventCompletionShots(
-                    lrSharedInfo.mpGameState->meEventType,
-                    static_cast<s64>(lrSharedInfo.mpGameState->mFinishLineID));
+                lSharedInfo.mpDirectorResourceManager->GetEventCompletionShots(
+                    lSharedInfo.mpGameState->meEventType,
+                    static_cast<s64>(lSharedInfo.mpGameState->mFinishLineID));
 
             CGS_ASSERT_AT(lEventCompleteShotGroup.Num_ShotList() > 0,
                        "lEventCompleteShotGroup.Num_ShotList()>0", CGS_ARTIST_FILE, 54);
 
             Camera::BehaviourIceAnim::ShotReference& lAppropriateShot =
-                PickAppropriateShot(lEventCompleteShotGroup, lrSharedInfo);
+                PickAppropriateShot(lEventCompleteShotGroup, lSharedInfo);
 
             // ---- allocate + configure the ICE-anim behaviour --------------------------
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                 mPostEventCam, this, 0, 1);
 
             mPostEventCam.Get()->SetParameters(&lAppropriateShot);
@@ -254,7 +245,7 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     // Update -- per-frame post-event state machine.
     // ------------------------------------------------------------------------
-    void ArbStatePostEvent::Update(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStatePostEvent::Update(ArbStateSharedInfo& lSharedInfo)
     {
         switch (meState)
         {
@@ -264,11 +255,11 @@ namespace BrnDirector
         case E_STATE_PREPARING:
             // Run Prepare; on success advance to ACTIVE, clear the flash gate, and force the
             // live gameplay camera to finish so the post-event camera can take over.
-            if (Prepare(lrSharedInfo))
+            if (Prepare(lSharedInfo))
             {
                 meState       = E_STATE_ACTIVE;   // +0x188 = 2
                 mbPlayedFlash = false;            // +0x184 = 0
-                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
                 // fall through into the ACTIVE work.
             }
             else
@@ -287,8 +278,8 @@ namespace BrnDirector
             // two field identities (mbRankUpMessageReceivedThisFrame / miRankUpNewRank) are
             // inferred from the member order for that named region, not offset-pinned; the
             // VALUE test (byte != 0 && s32 > 4) is attested.
-            if (lrSharedInfo.mpGameState->mbRankUpMessageReceivedThisFrame &&
-                lrSharedInfo.mpGameState->miRankUpNewRank > KI_RANK_UP_REVEAL_MIN_RANK)
+            if (lSharedInfo.mpGameState->mbRankUpMessageReceivedThisFrame &&
+                lSharedInfo.mpGameState->miRankUpNewRank > KI_RANK_UP_REVEAL_MIN_RANK)
             {
                 // Resource-manager byte 1288 is mBurnoutLicense, whose accessor is
                 // GetBurnoutLicense(); the site is an INLINED EXPRESSION over that group --
@@ -297,28 +288,28 @@ namespace BrnDirector
                 // DirectorResourceManager fork in BrnBehaviourIceAnim.h records the same
                 // finding.
                 mPostEventCam.Get()->ChangeMovie(
-                    &lrSharedInfo.mpDirectorResourceManager->GetBurnoutLicense().ShotList(0),
-                    *lrSharedInfo.mpDirectorResourceManager);
+                    &lSharedInfo.mpDirectorResourceManager->GetBurnoutLicense().ShotList(0),
+                    *lSharedInfo.mpDirectorResourceManager);
             }
 
             // Once the event leaves the POST_EVENT phase, hand control back to roaming.
-            if (lrSharedInfo.mpGameState->mEventState.GetCurrent() != GameState::E_EVENT_STATE_POST_EVENT)
+            if (lSharedInfo.mpGameState->mEventState.GetCurrent() != GameState::E_EVENT_STATE_POST_EVENT)
             {
                 if (!mbPlayedFlash)
                 {
                     // First time: play the one-shot "Car_Reset" flash, force the gameplay
                     // camera to finish, and latch the flash gate.
-                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface,
                                                   "Car_Reset", 1.0f);
-                    lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                    lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
                     mbPlayedFlash = true;   // +0x184 = 1
                 }
                 else
                 {
                     // Already flashed: force the gameplay camera to finish and hand back.
-                    lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                    lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
                     ArbUtils::ChangeToState<EState>(
-                        this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
+                        this, lSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                         meState, E_STATE_CHANGING_TO_ROAMING);
                 }
             }
@@ -331,7 +322,7 @@ namespace BrnDirector
             GetNonConstCamera() = mPostEventCam.GetCamera();
             GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
             ArbUtils::ChangeToState<EState>(
-                this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
+                this, lSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                 meState, E_STATE_CHANGING_TO_ROAMING);
             break;
 
@@ -345,7 +336,7 @@ namespace BrnDirector
     // Release -- leave the post-event state: reset the state machine, release the ICE-anim
     // behaviour back to the manager, and assert no behaviours remain allocated.
     // ------------------------------------------------------------------------
-    bool ArbStatePostEvent::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStatePostEvent::Release(ArbStateSharedInfo& lSharedInfo)
     {
         meState = E_STATE_INACTIVE;   // +0x188 = 0
 
@@ -354,7 +345,7 @@ namespace BrnDirector
         // then zero the five handle words.
         mPostEventCam.Release();
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
         return true;
     }
 }

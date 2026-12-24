@@ -139,10 +139,10 @@ namespace BrnDirector
     // BehaviourHandle<T>::Release() at each site (the `if (mbAllocated) { UnSetBehaviourUsedByHandle
     // (key); clear the four remaining words; }` shape); expressed here as the named call.
     // ------------------------------------------------------------------------
-    void B3ClassicTakedownPlayer::Release(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    void B3ClassicTakedownPlayer::Release(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
-        (void)lpCallingState;
-        (void)lrSharedInfo;
+        (void)lpParentState;
+        (void)lSharedInfo;
 
         meState = E_STATE_INACTIVE;   // stw 0, 0x54(this)
 
@@ -176,10 +176,10 @@ namespace BrnDirector
     // BrnDirector::DestructionPathTakedownPlayer::Release -- as B3Classic's, over
     // four holds.
     // ------------------------------------------------------------------------
-    void DestructionPathTakedownPlayer::Release(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    void DestructionPathTakedownPlayer::Release(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
-        (void)lpCallingState;
-        (void)lrSharedInfo;
+        (void)lpParentState;
+        (void)lSharedInfo;
 
         meState = E_STATE_INACTIVE;   // stw 0, 0x68(this)
 
@@ -206,10 +206,10 @@ namespace BrnDirector
     // BrnDirector::DriveByTakedownPlayer::Release -- reset the state machine, then
     // drop the two gyro-cam holds.
     // ------------------------------------------------------------------------
-    void DriveByTakedownPlayer::Release(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    void DriveByTakedownPlayer::Release(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
-        (void)lpCallingState;
-        (void)lrSharedInfo;
+        (void)lpParentState;
+        (void)lSharedInfo;
 
         meState = E_STATE_INACTIVE;   // stw 0, 0x30(this)
 
@@ -274,10 +274,10 @@ namespace BrnDirector
     // it runs mInterpolaterA, mInterpolaterB, mGyroCam, then the loose-attachment hold and the
     // three zoom beats; kept verbatim.
     // ------------------------------------------------------------------------
-    void ShutdownTakedownPlayer::Release(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    void ShutdownTakedownPlayer::Release(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
-        (void)lpCallingState;
-        (void)lrSharedInfo;
+        (void)lpParentState;
+        (void)lSharedInfo;
 
         meState = E_STATE_INACTIVE;   // stw 0, 0x128(this)
 
@@ -390,14 +390,14 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     // ArbStateTakedown::Release @0x822353B8 -- leave the takedown state: hand off to the
     // currently-active player's own Release (X360: `(*(**mpCurrentTakedown+8))(mpCurrentTakedown,
-    // this, &lrSharedInfo)`, i.e. the player's vtable slot 2, TakedownPlayer::Release), reset the
+    // this, &lSharedInfo)`, i.e. the player's vtable slot 2, TakedownPlayer::Release), reset the
     // state machine, drop the three base-level behaviour handles this state owns directly (debug
     // cam / gyro cam / interpolator) back to the manager, release the moment selector, and finally
     // assert no behaviours remain allocated by this state.
     // ------------------------------------------------------------------------
-    bool ArbStateTakedown::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateTakedown::Release(ArbStateSharedInfo& lSharedInfo)
     {
-        mpCurrentTakedown->Release(this, lrSharedInfo);
+        mpCurrentTakedown->Release(this, lSharedInfo);
 
         meState = E_STATE_INACTIVE;   // X360: *(a1+1576) = 0
 
@@ -409,7 +409,7 @@ namespace BrnDirector
 
         mGyroCam.Release();
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
 
         return true;
     }
@@ -423,7 +423,7 @@ namespace BrnDirector
     // state advances to FINISHED (the terminal hold just keeps redrawing whichever gyro cam is
     // still selected).
     // ------------------------------------------------------------------------
-    Camera::Camera DriveByTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    Camera::Camera DriveByTakedownPlayer::Update(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
         Camera::Camera lCamera;
         lCamera.Construct();
@@ -435,7 +435,7 @@ namespace BrnDirector
 
         case E_STATE_PREPARING:
             // X360: (**a2)(a2, a3, a4) -- the player's own Prepare, vtable slot 0.
-            if (Prepare(lpCallingState, lrSharedInfo))
+            if (Prepare(lpParentState, lSharedInfo))
             {
                 mfActiveTime = 0.0f;
                 meState = E_STATE_DRIVEBY;
@@ -487,7 +487,7 @@ namespace BrnDirector
         }
 
         lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
-        mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
+        mfActiveTime = lSharedInfo.mfTimestep + mfActiveTime;
         return lCamera;
     }
 
@@ -498,9 +498,9 @@ namespace BrnDirector
     // collision-policy + first-frame-reset flags), then report whether the freshly-allocated
     // behaviour is ready.
     // ------------------------------------------------------------------------
-    bool SimpleIceTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    bool SimpleIceTakedownPlayer::Prepare(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
-        (void)lpCallingState;
+        (void)lpParentState;
 
         if (meState == E_STATE_INACTIVE || meState == E_STATE_PREPARING)
         {
@@ -508,16 +508,16 @@ namespace BrnDirector
 
             if (!mIceCam.IsAllocated())
             {
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
-                    mIceCam, const_cast<ArbitratorState*>(lpCallingState), 0, 1);
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+                    mIceCam, const_cast<ArbitratorState*>(lpParentState), 0, 1);
 
                 mIceCam.Get()->SetParameters(mpIceAnim);
 
                 // X360: both refs read GameState::meTakedownVictimID (mpGameState+0xE0,
                 // BrnDirectorGameState.h:27) afresh (0x8226CFB8 / 0x8226D00C) and each asserts it is a
                 // valid race-car index before storing (BrnVehicleRef.h:222, 0x8226CFEC / 0x8226D02C).
-                mIceCam.Get()->GetSecondaryVehicleRef()->SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
-                mIceCam.Get()->GetBystanderVehicleRef()->SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+                mIceCam.Get()->GetSecondaryVehicleRef()->SetToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
+                mIceCam.Get()->GetBystanderVehicleRef()->SetToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
                 mIceCam.Get()->SetUseCollisionPolicy(true);
                 mIceCam.Get()->SetCollisionPolicyCanFail(false);
             }
@@ -535,9 +535,9 @@ namespace BrnDirector
     // behaviour's produced camera; once PREPARING succeeds advance to ACTIVE, and once the anim
     // reports finished or failed advance to FINISHED.
     // ------------------------------------------------------------------------
-    Camera::Camera SimpleIceTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    Camera::Camera SimpleIceTakedownPlayer::Update(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
-        (void)lpCallingState;
+        (void)lpParentState;
 
         Camera::Camera lCamera;
         lCamera.Construct();
@@ -548,7 +548,7 @@ namespace BrnDirector
             break;
 
         case E_STATE_PREPARING:
-            if (Prepare(lpCallingState, lrSharedInfo))
+            if (Prepare(lpParentState, lSharedInfo))
             {
                 mfActiveTime = 0.0f;
                 meState = E_STATE_ACTIVE;
@@ -576,7 +576,7 @@ namespace BrnDirector
         }
 
         lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
-        mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
+        mfActiveTime = lSharedInfo.mfTimestep + mfActiveTime;
         return lCamera;
     }
 
@@ -584,10 +584,10 @@ namespace BrnDirector
     // SimpleIceTakedownPlayer::Release @0x82235208 -- reset the state machine and drop the
     // ICE-anim behaviour hold (if allocated) back to the manager.
     // ------------------------------------------------------------------------
-    void SimpleIceTakedownPlayer::Release(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    void SimpleIceTakedownPlayer::Release(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
-        (void)lpCallingState;
-        (void)lrSharedInfo;
+        (void)lpParentState;
+        (void)lSharedInfo;
 
         meState = E_STATE_INACTIVE;
 
@@ -611,7 +611,7 @@ namespace BrnDirector
     // handle is allocated, and the whole function short-circuits to "ready" once the player has
     // left PREPARING.
     // ------------------------------------------------------------------------
-    bool B3ClassicTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    bool B3ClassicTakedownPlayer::Prepare(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
         if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
@@ -622,22 +622,22 @@ namespace BrnDirector
 
         if (!mGyroCam.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
-                mGyroCam, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
+                mGyroCam, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_2);
 
             // The takedown gyro block, record +2112 on the bank's 204-byte gyro grid.
-            mGyroCam.Get()->SetParameters(&lrSharedInfo.mpNamedParameters->mGyroCamTakedownParams);
+            mGyroCam.Get()->SetParameters(&lSharedInfo.mpNamedParameters->mGyroCamTakedownParams);
 
-            mGyroCam.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+            mGyroCam.Get()->AttachToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
 
             mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);   // ARTIST 0x8226C710..0x8226C718, before the vector block
 
             // DWARF BrnArbStateTakedown.cpp:69 / :70 (the victim re-read through meTakedownVictimID at
             // 0x8226C724..0x8226C74C, the player's wAxis at +0x30 of mpPlayerCarTransform).
             const rw::math::vpu::Vector3 lTakendownVehicle =
-                lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
-            const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
+                lSharedInfo.mpRaceCars[lSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
+            const rw::math::vpu::Vector3 lToPlayer = lSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
             CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 72);
 
             mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
@@ -645,8 +645,8 @@ namespace BrnDirector
 
         if (!mInterpolaterA.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
-                mInterpolaterA, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+                mInterpolaterA, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
             mInterpolaterA.Get()->SetParameters(&mInterpolateParams);
@@ -655,9 +655,9 @@ namespace BrnDirector
             // The blend IN: FROM the live gameplay camera's helper TO the gyro cam's.
             mInterpolaterA.Get()->Setup(
                 0.5f,
-                lrSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
+                lSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
                 mGyroCam.GetBehaviourHelperIndex(),
-                lrSharedInfo.mpBehaviourManager);
+                lSharedInfo.mpBehaviourManager);
         }
 
         // Ready only once neither behaviour is still queued for its own first Prepare (each
@@ -672,7 +672,7 @@ namespace BrnDirector
     // and the beat has run 1.5s it allocates the second blend (gyro -> gameplay) and hands over
     // to INTERPOLATING_TO_GAMEPLAY, which runs the mirrored curve and then holds at FINISHED.
     // ------------------------------------------------------------------------
-    Camera::Camera B3ClassicTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    Camera::Camera B3ClassicTakedownPlayer::Update(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
         Camera::Camera lCamera;
         lCamera.Construct();
@@ -683,7 +683,7 @@ namespace BrnDirector
             break;
 
         case E_STATE_PREPARING:
-            if (Prepare(lpCallingState, lrSharedInfo))
+            if (Prepare(lpParentState, lSharedInfo))
             {
                 mfActiveTime = 0.0f;
                 meState = E_STATE_FLYBACK;
@@ -716,8 +716,8 @@ namespace BrnDirector
 
             if (mInterpolaterA.Get()->HasFinished() && mfActiveTime > 1.5f /* 0x82004D04 */)
             {
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
-                    mInterpolaterB, const_cast<ArbitratorState*>(lpCallingState),
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+                    mInterpolaterB, const_cast<ArbitratorState*>(lpParentState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 mInterpolaterB.Get()->SetParameters(&mInterpolateParams);
@@ -727,8 +727,8 @@ namespace BrnDirector
                 mInterpolaterB.Get()->Setup(
                     0.5f,
                     mGyroCam.GetBehaviourHelperIndex(),
-                    lrSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
-                    lrSharedInfo.mpBehaviourManager);
+                    lSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
+                    lSharedInfo.mpBehaviourManager);
 
                 meState = E_STATE_INTERPOLATING_TO_GAMEPLAY;
             }
@@ -773,7 +773,7 @@ namespace BrnDirector
         }
 
         lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
-        mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
+        mfActiveTime = lSharedInfo.mfTimestep + mfActiveTime;
         return lCamera;
     }
 
@@ -784,7 +784,7 @@ namespace BrnDirector
     // race car, the second adopts the takedown block and rides the victim. The blend then runs
     // from a synthesised look-at camera into the first rig.
     // ------------------------------------------------------------------------
-    bool DestructionPathTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    bool DestructionPathTakedownPlayer::Prepare(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
         if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
@@ -795,33 +795,33 @@ namespace BrnDirector
 
         if (!mGyroCamA.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
-                mGyroCamA, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
+                mGyroCamA, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_2);
 
             // The default gyro block, record +480 (gyro slot 0).
-            mGyroCamA.Get()->SetParameters(&lrSharedInfo.mpNamedParameters->mGyroCamDefaultParams);
-            mGyroCamA.Get()->AttachToRaceCar(lrSharedInfo.mpAllVehicleData->GetPlayerRCIndex());
+            mGyroCamA.Get()->SetParameters(&lSharedInfo.mpNamedParameters->mGyroCamDefaultParams);
+            mGyroCamA.Get()->AttachToRaceCar(lSharedInfo.mpAllVehicleData->GetPlayerRCIndex());
 
             // NOTE: unlike its siblings this player leaves the vehicle-attachment collision
             // select alone on BOTH its rigs -- neither of the console's two blocks here stores
             // the byte, so the destruction-path cameras keep the visibility collision policy.
 
             mGyroCamA.Get()->SetWorldSpaceNormalizedVectorFromCar(
-                rw::math::vpu::Normalize(lrSharedInfo.mpPlayerTracker->GetImplicitVelocity()));
+                rw::math::vpu::Normalize(lSharedInfo.mpPlayerTracker->GetImplicitVelocity()));
         }
 
         if (!mGyroCamB.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
-                mGyroCamB, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
+                mGyroCamB, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_2);
 
-            mGyroCamB.Get()->SetParameters(&lrSharedInfo.mpNamedParameters->mGyroCamTakedownParams);
-            mGyroCamB.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+            mGyroCamB.Get()->SetParameters(&lSharedInfo.mpNamedParameters->mGyroCamTakedownParams);
+            mGyroCamB.Get()->AttachToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
 
             mGyroCamB.Get()->SetWorldSpaceNormalizedVectorFromCar(
-                rw::math::vpu::Normalize(lrSharedInfo.mpPlayerTracker->GetImplicitVelocity()));
+                rw::math::vpu::Normalize(lSharedInfo.mpPlayerTracker->GetImplicitVelocity()));
         }
 
         if (!mInterpolaterA.IsAllocated())
@@ -837,7 +837,7 @@ namespace BrnDirector
             static f32 sfHeight             = 5.0f;
 
             const rw::math::vpu::Vector3 lCarDir =
-                rw::math::vpu::Normalize(lrSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity);
+                rw::math::vpu::Normalize(lSharedInfo.mpPlayerCar->mRaceCarState.mLinearVelocity);
             Camera::Camera lInitialCamera;
             lInitialCamera.Construct();
             // World up is the SDK constant ARTIST loads from 0x82181510 (GetVector3_YAxis, DWARF).
@@ -846,24 +846,21 @@ namespace BrnDirector
             lInitialCamera.SetTransform(Camera::Utils::CreateLookAt(
                 lCarDir * sfDistance +
                     (rw::math::vpu::GetVector3_YAxis() * sfHeight +
-                     lrSharedInfo.mpPlayerCarTransform->wAxis),
-                lrSharedInfo.mpPlayerCarTransform->wAxis));
+                     lSharedInfo.mpPlayerCarTransform->wAxis),
+                lSharedInfo.mpPlayerCarTransform->wAxis));
             lInitialCamera.ValidateTransformWithDebugInfo();
 
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
-                mInterpolaterA, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+                mInterpolaterA, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
             mInterpolaterA.Get()->SetParameters(&mInterpolateParams);
             mInterpolaterA.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
 
             // The camera-taking Setup overload: FROM the synthesised look-at TO the first rig
-            // (ARTIST 0x8224EEE0).
-            mInterpolaterA.Get()->SetupDuration(sfInterpolationATime);
-            mInterpolaterA.Get()->SetupCameraAFromCamera(lInitialCamera);
-            mInterpolaterA.Get()->SetupCameraBFromHelper(
-                mGyroCamA.GetBehaviourHelperIndex(), *lrSharedInfo.mpBehaviourManager);
-            mInterpolaterA.Get()->Setup();
+            // (ARTIST 0x8224EEE0, DWARF BrnBehaviourInterpolate.h:255).
+            mInterpolaterA.Get()->Setup(sfInterpolationATime, lInitialCamera,
+                                        mGyroCamA.GetBehaviourHelperIndex(), lSharedInfo.mpBehaviourManager);
         }
 
         return !mGyroCamA.IsBehaviourWaitingToPrepare() &&
@@ -878,7 +875,7 @@ namespace BrnDirector
     // allocates the second blend (first rig -> second rig) and advances. FLYBACK2 runs the same
     // curve and finishes once the second blend is done AND the player has run 3s.
     // ------------------------------------------------------------------------
-    Camera::Camera DestructionPathTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    Camera::Camera DestructionPathTakedownPlayer::Update(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
         Camera::Camera lCamera;
         lCamera.Construct();
@@ -889,7 +886,7 @@ namespace BrnDirector
             break;
 
         case E_STATE_PREPARING:
-            if (Prepare(lpCallingState, lrSharedInfo))
+            if (Prepare(lpParentState, lSharedInfo))
             {
                 mfActiveTime = 0.0f;
                 meState = E_STATE_FLYBACK1;
@@ -922,8 +919,8 @@ namespace BrnDirector
                 // read from ARTIST's .data (0x82CDAD8C holds 0.5f, one reader: 0x82265C10).
                 static f32 sfInterpolationBTime = 0.5f;
 
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
-                    mInterpolaterB, const_cast<ArbitratorState*>(lpCallingState),
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+                    mInterpolaterB, const_cast<ArbitratorState*>(lpParentState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 mInterpolaterB.Get()->SetParameters(&mInterpolateParams);
@@ -935,7 +932,7 @@ namespace BrnDirector
                     sfInterpolationBTime,
                     mGyroCamA.GetBehaviourHelperIndex(),
                     mGyroCamB.GetBehaviourHelperIndex(),
-                    lrSharedInfo.mpBehaviourManager);
+                    lSharedInfo.mpBehaviourManager);
 
                 meState = E_STATE_FLYBACK2;
             }
@@ -965,7 +962,7 @@ namespace BrnDirector
         }
 
         lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
-        mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
+        mfActiveTime = lSharedInfo.mfTimestep + mfActiveTime;
         return lCamera;
     }
 
@@ -975,7 +972,7 @@ namespace BrnDirector
     // left/right distinction is made downstream in Update, by which rig produced the frame's
     // camera. Neither rig gets a from-car vector seed -- this is the one player that does not.
     // ------------------------------------------------------------------------
-    bool DriveByTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    bool DriveByTakedownPlayer::Prepare(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
         if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
@@ -986,24 +983,24 @@ namespace BrnDirector
 
         if (!mGyroCamDriveByL.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
-                mGyroCamDriveByL, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
+                mGyroCamDriveByL, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_2);
 
             mGyroCamDriveByL.Get()->SetParameters(
-                &lrSharedInfo.mpNamedParameters->mGyroCamDriveByLParams);
-            mGyroCamDriveByL.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+                &lSharedInfo.mpNamedParameters->mGyroCamDriveByLParams);
+            mGyroCamDriveByL.Get()->AttachToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
         }
 
         if (!mGyroCamDriveByR.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
-                mGyroCamDriveByR, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
+                mGyroCamDriveByR, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_2);
 
             mGyroCamDriveByR.Get()->SetParameters(
-                &lrSharedInfo.mpNamedParameters->mGyroCamDriveByLParams);
-            mGyroCamDriveByR.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+                &lSharedInfo.mpNamedParameters->mGyroCamDriveByLParams);
+            mGyroCamDriveByR.Get()->AttachToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
         }
 
         return !(mGyroCamDriveByL.IsBehaviourWaitingToPrepare() || mGyroCamDriveByR.IsBehaviourWaitingToPrepare());
@@ -1015,7 +1012,7 @@ namespace BrnDirector
     // The rig adopts this player's own embedded parameter block (the one Construct re-tunes), not
     // a bank block.
     // ------------------------------------------------------------------------
-    bool ShutdownTakedownPlayer::Prepare(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    bool ShutdownTakedownPlayer::Prepare(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
         if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
@@ -1026,26 +1023,26 @@ namespace BrnDirector
 
         if (!mLooseAttachment.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
-                mLooseAttachment, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
+                mLooseAttachment, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_2);
 
             mLooseAttachment.Get()->SetParameters(&mLooseAttachmentParameters);
 
-            CGS_ASSERT_AT(lrSharedInfo.mpGameState->mbTakedownActive,
+            CGS_ASSERT_AT(lSharedInfo.mpGameState->mbTakedownActive,
                        "lSharedInfo.mpGameState->mbTakedownActive", CGS_ARTIST_FILE, 747);
 
             // The rig hangs off the PLAYER's car and looks at the VICTIM's.
             mLooseAttachment.Get()->AttachTo(
-                static_cast<s32>(lrSharedInfo.mePlayerActiveRaceCarIndex));
+                static_cast<s32>(lSharedInfo.mePlayerActiveRaceCarIndex));
             mLooseAttachment.Get()->SetTarget(
-                static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID));
+                static_cast<s32>(lSharedInfo.mpGameState->meTakedownVictimID));
         }
 
         if (!mInterpolaterA.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
-                mInterpolaterA, const_cast<ArbitratorState*>(lpCallingState),
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+                mInterpolaterA, const_cast<ArbitratorState*>(lpParentState),
                 0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
             // The LOOKBACK blend adopts the THIRD parameter block (the linear one), not the
@@ -1055,9 +1052,9 @@ namespace BrnDirector
 
             mInterpolaterA.Get()->Setup(
                 0.2f /* 0x82004744 */,
-                lrSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
+                lSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
                 mLooseAttachment.GetBehaviourHelperIndex(),
-                lrSharedInfo.mpBehaviourManager);
+                lSharedInfo.mpBehaviourManager);
         }
 
         return !(mInterpolaterA.IsBehaviourWaitingToPrepare() || mLooseAttachment.IsBehaviourWaitingToPrepare());
@@ -1076,7 +1073,7 @@ namespace BrnDirector
     // ⚠️ State 7 (RELEASING) has no case in the console's dispatch -- its jump-table slot falls
     // into the default assert arm -- so it is deliberately absent here too.
     // ------------------------------------------------------------------------
-    Camera::Camera ShutdownTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
+    Camera::Camera ShutdownTakedownPlayer::Update(const ArbitratorState* lpParentState, ArbStateSharedInfo& lSharedInfo)
     {
         Camera::Camera lCamera;
         lCamera.Construct();
@@ -1087,7 +1084,7 @@ namespace BrnDirector
             break;
 
         case E_STATE_PREPARING:
-            if (Prepare(lpCallingState, lrSharedInfo))
+            if (Prepare(lpParentState, lSharedInfo))
             {
                 mfActiveTime          = 0.0f;
                 mbUsedFinalShotImpact = false;
@@ -1102,8 +1099,8 @@ namespace BrnDirector
         {
             if (mGyroCam.IsAllocated() && !mInterpolaterB.IsAllocated())
             {
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
-                    mInterpolaterB, const_cast<ArbitratorState*>(lpCallingState),
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+                    mInterpolaterB, const_cast<ArbitratorState*>(lpParentState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 mInterpolaterB.Get()->SetParameters(&mInterpolateParamsB);
@@ -1114,7 +1111,7 @@ namespace BrnDirector
                     2.0f /* 0x82001D9C */,
                     mLooseAttachment.GetBehaviourHelperIndex(),
                     mGyroCam.GetBehaviourHelperIndex(),
-                    lrSharedInfo.mpBehaviourManager);
+                    lSharedInfo.mpBehaviourManager);
 
                 mLooseAttachment.Release();
                 meState = E_STATE_FLYBACK;
@@ -1127,23 +1124,23 @@ namespace BrnDirector
                 // manager +0x12540) before the allocation; the bank's NamedParameters record
                 // is the SAME storage the director hands over as mpNamedParameters.
                 const NamedParameters* lpNamedParams =
-                    &lrSharedInfo.mpBehaviourManager->GetBehaviourParameterBank().GetNamedParameters();
+                    &lSharedInfo.mpBehaviourManager->GetBehaviourParameterBank().GetNamedParameters();
 
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
-                    mGyroCam, const_cast<ArbitratorState*>(lpCallingState),
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
+                    mGyroCam, const_cast<ArbitratorState*>(lpParentState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 mGyroCam.Get()->SetParameters(&lpNamedParams->mGyroCamTakedownParams);
 
-                mGyroCam.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+                mGyroCam.Get()->AttachToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
 
                 mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);   // 0x8226D2A0..0x8226D2A4, before the vector block
 
                 // DWARF BrnArbStateTakedown.cpp:829 / :830 (victim wAxis through meTakedownVictimID, the
                 // player's wAxis at +0x30 of mpPlayerCarTransform).
                 const rw::math::vpu::Vector3 lTakendownVehicle =
-                    lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.GetW();
-                const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->GetW() - lTakendownVehicle;
+                    lSharedInfo.mpRaceCars[lSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.GetW();
+                const rw::math::vpu::Vector3 lToPlayer = lSharedInfo.mpPlayerCarTransform->GetW() - lTakendownVehicle;
                 CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 832);
 
                 mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
@@ -1152,8 +1149,14 @@ namespace BrnDirector
             // The frame's camera is the LOOKBACK blend's, whichever of the two arms above ran.
             lCamera = mInterpolaterA.GetCamera();
             lCamera.GetEffects().mMotionBlurData.Set(true, true, 0.0f, Camera::MotionBlurData::KF_DEFAULT_WORLD_BLEND_AMOUNT);
-            lCamera.mEffects.mfSimTimeScale =
-                (mfActiveTime < 0.5f) ? Camera::KF_SLO_MO_FACTOR : 1.0f;
+            if (mfActiveTime < 0.5f)
+            {
+                lCamera.GetEffects().SetUsingNormalSloMo();
+            }
+            else
+            {
+                lCamera.GetEffects().SetUsingRealTime();
+            }
             break;
         }
 
@@ -1163,8 +1166,8 @@ namespace BrnDirector
 
             if (mfActiveTime > 1.0f /* 0x82001C98 */)
             {
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
-                    mZoom1, const_cast<ArbitratorState*>(lpCallingState),
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
+                    mZoom1, const_cast<ArbitratorState*>(lpParentState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 // The first of the three shutdown zoom beats. Console order per beat: adopt the
@@ -1172,12 +1175,12 @@ namespace BrnDirector
                 // UNIT impact on the embedded impact effect, and finally pin the rig to world
                 // rate so the beat keeps running through the takedown's slow-motion.
                 mZoom1.Get()->SetParameters(
-                    &lrSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown1Parameters());
+                    &lSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown1Parameters());
 
                 mZoom1.Get()->AttachTo(
-                    static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID));
+                    static_cast<s32>(lSharedInfo.mpGameState->meTakedownVictimID));
                 mZoom1.Get()->SetTarget(
-                    static_cast<s32>(lrSharedInfo.mePlayerActiveRaceCarIndex));
+                    static_cast<s32>(lSharedInfo.mePlayerActiveRaceCarIndex));
 
                 mZoom1.Get()->GetImpactEffect().RegisterImpact(1.0f);
                 mZoom1.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
@@ -1202,17 +1205,17 @@ namespace BrnDirector
 
             if (mfActiveTime > 1.6f /* 0x8200C6C8 */)
             {
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
-                    mZoom2, const_cast<ArbitratorState*>(lpCallingState),
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
+                    mZoom2, const_cast<ArbitratorState*>(lpParentState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 mZoom2.Get()->SetParameters(
-                    &lrSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown2Parameters());
+                    &lSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown2Parameters());
 
                 mZoom2.Get()->AttachTo(
-                    static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID));
+                    static_cast<s32>(lSharedInfo.mpGameState->meTakedownVictimID));
                 mZoom2.Get()->SetTarget(
-                    static_cast<s32>(lrSharedInfo.mePlayerActiveRaceCarIndex));
+                    static_cast<s32>(lSharedInfo.mePlayerActiveRaceCarIndex));
 
                 mZoom2.Get()->GetImpactEffect().RegisterImpact(1.0f);
                 mZoom2.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
@@ -1234,17 +1237,17 @@ namespace BrnDirector
 
             if (mfActiveTime > 2.2f /* 0x8200C6C0 */)
             {
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
-                    mZoom3, const_cast<ArbitratorState*>(lpCallingState),
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourLooseAttachment>(
+                    mZoom3, const_cast<ArbitratorState*>(lpParentState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
                 mZoom3.Get()->SetParameters(
-                    &lrSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown3Parameters());
+                    &lSharedInfo.mpNamedParameters->GetLooseAttachmentTakedown3Parameters());
 
                 mZoom3.Get()->AttachTo(
-                    static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID));
+                    static_cast<s32>(lSharedInfo.mpGameState->meTakedownVictimID));
                 mZoom3.Get()->SetTarget(
-                    static_cast<s32>(lrSharedInfo.mePlayerActiveRaceCarIndex));
+                    static_cast<s32>(lSharedInfo.mePlayerActiveRaceCarIndex));
 
                 mZoom3.Get()->GetImpactEffect().RegisterImpact(1.0f);
                 mZoom3.Get()->SetTimestepType(Timestep::E_WORLD_NO_SLOMO);
@@ -1282,7 +1285,7 @@ namespace BrnDirector
         }
 
         lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
-        mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
+        mfActiveTime = lSharedInfo.mfTimestep + mfActiveTime;
         return lCamera;
     }
 
@@ -1301,7 +1304,7 @@ namespace BrnDirector
     // aftertouch-crash debug cam, its own gyro rig on the victim, and the blend into that rig),
     // prepares the moment selector, and finally chains into the chosen player's own Prepare.
     // ------------------------------------------------------------------------
-    bool ArbStateTakedown::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateTakedown::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
         if (meState != E_STATE_INACTIVE && meState != E_STATE_PREPARING)
         {
@@ -1312,12 +1315,12 @@ namespace BrnDirector
 
         if (meState == E_STATE_INACTIVE)
         {
-            if (lrSharedInfo.mpGameState->mbIsShutdown || mbAlwaysUseShutdownCam)
+            if (lSharedInfo.mpGameState->mbIsShutdown || mbAlwaysUseShutdownCam)
             {
-                CGS_ASSERT_AT(lrSharedInfo.mpDirectorResourceManager != 0,
+                CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager != 0,
                            "lSharedInfo.mpDirectorResourceManager", CGS_ARTIST_FILE, 1051);
 
-                CGS_ASSERT_AT(lrSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList() > 0,
+                CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList() > 0,
                            "lSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList() > 0", CGS_ARTIST_FILE, 1052);
 
                 // A rolling shot index: advance, then wrap on the group's shot count (the
@@ -1325,17 +1328,17 @@ namespace BrnDirector
                 // The console re-reads the takedown group through the resource manager at each use
                 // (0x8226D8FC, 0x8226D934, 0x8226D96C: lwz 0x2c(r31); addi r3,r11,0x5f8).
                 ++miIceMovieIndex;
-                miIceMovieIndex = static_cast<u32>(miIceMovieIndex) % lrSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList();
+                miIceMovieIndex = static_cast<u32>(miIceMovieIndex) % lSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList();
 
                 mSimpleIceTakedown.SetIceAnim(
-                    &lrSharedInfo.mpDirectorResourceManager->GetTakedown().ShotList(miIceMovieIndex));
+                    &lSharedInfo.mpDirectorResourceManager->GetTakedown().ShotList(miIceMovieIndex));
 
                 // [crashcam] BRN_CRASHCAM_DIAG witness (NOT in the console): the shot the rolling index picked and
                 // the ICE take it names (resolved the way BehaviourIceAnim::SetParameters resolves it). Reads only.
 
                 mpCurrentTakedown = &mSimpleIceTakedown;
             }
-            else if (lrSharedInfo.mpGameState->mbIsRevengeTD)
+            else if (lSharedInfo.mpGameState->mbIsRevengeTD)
             {
                 mpCurrentTakedown = &mShutdownTakedown;
             }
@@ -1351,12 +1354,12 @@ namespace BrnDirector
 
         if (!mTakedownDebugCam.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourAftertouchCrash>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourAftertouchCrash>(
                 mTakedownDebugCam, this, 0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
             // The bank's SECOND aftertouch-crash block, record +220 (the debug/crash-cam one).
             mTakedownDebugCam.Get()->SetParameters(
-                &lrSharedInfo.mpNamedParameters->mCrashDebugParams);
+                &lSharedInfo.mpNamedParameters->mCrashDebugParams);
 
             mTakedownDebugCam.Get()->DisableCollision();
             mTakedownDebugCam.Get()->SetIsTempDebugCrashCamera();
@@ -1364,22 +1367,22 @@ namespace BrnDirector
 
         if (!mGyroCam.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
                 mGyroCam, this, 0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
             // This state's own rig takes the ZOOMED-OUT takedown block, record +2316 (gyro slot
             // 9) -- NOT the +2112 block the players adopt.
             mGyroCam.Get()->SetParameters(
-                &lrSharedInfo.mpNamedParameters->mGyroCamTakedownZoomedOutParams);
+                &lSharedInfo.mpNamedParameters->mGyroCamTakedownZoomedOutParams);
 
-            mGyroCam.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+            mGyroCam.Get()->AttachToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
 
             mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);
 
             // DWARF BrnArbStateTakedown.cpp:1091 / :1092; assert ARTIST 0x8226DAF8 (line 0x445).
             const rw::math::vpu::Vector3 lTakendownVehicle =
-                lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
-            const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
+                lSharedInfo.mpRaceCars[lSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
+            const rw::math::vpu::Vector3 lToPlayer = lSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
             CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 1093);
 
             mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
@@ -1387,7 +1390,7 @@ namespace BrnDirector
 
         if (!mInterpolator.IsAllocated())
         {
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
                 mInterpolator, this, 0, KI_NEW_BEHAVIOUR_LIMIT_1);
 
             mInterpolator.Get()->SetParameters(&mInterpolatorParams);
@@ -1399,21 +1402,21 @@ namespace BrnDirector
             // the container's first handle here, so the lookback override cannot redirect it.
             mInterpolator.Get()->Setup(
                 0.5f,
-                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetBehaviourHelperIndex(),
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().GetBehaviourHelperIndex(),
                 mGyroCam.GetBehaviourHelperIndex(),
-                lrSharedInfo.mpBehaviourManager);
+                lSharedInfo.mpBehaviourManager);
         }
 
         // The selector must be prepared, and (until the road-rage cut budget is spent) it must
         // already be able to see at least one valid moment.
-        if (!mMomentSelector.Prepare(*lrSharedInfo.mpMomentController, *lrSharedInfo.mpBehaviourManager) ||
+        if (!mMomentSelector.Prepare(*lSharedInfo.mpMomentController, *lSharedInfo.mpBehaviourManager) ||
             (mMomentSelector.GetFramesActive() < KI_MIN_FRAMES_BEFORE_MOMENT_CHECK &&
              mMomentSelector.SnoopNumValidMoments() == 0))
         {
             lbPrepared = false;
         }
 
-        if (!mpCurrentTakedown->Prepare(this, lrSharedInfo))
+        if (!mpCurrentTakedown->Prepare(this, lSharedInfo))
         {
             lbPrepared = false;
         }
@@ -1440,11 +1443,11 @@ namespace BrnDirector
     // camera, raise the camera's takedown flag bit, and clear / re-hold the effect requests
     // according to the event type.
     // ------------------------------------------------------------------------
-    void ArbStateTakedown::Update(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateTakedown::Update(ArbStateSharedInfo& lSharedInfo)
     {
         if (mMomentSelector.IsPrepared())
         {
-            mMomentSelector.Update(lrSharedInfo.mfTimestep);
+            mMomentSelector.Update(lSharedInfo.mfTimestep);
         }
 
         // Every arm below ends in its own copy of the takedown tail (ARTIST 0x8225A7E4 /
@@ -1454,16 +1457,16 @@ namespace BrnDirector
         {
         case E_STATE_INACTIVE:
             mMomentSelector.ResetTimeActive();
-            mMomentSelector.Prepare(*lrSharedInfo.mpMomentController, *lrSharedInfo.mpBehaviourManager);
+            mMomentSelector.Prepare(*lSharedInfo.mpMomentController, *lSharedInfo.mpBehaviourManager);
             break;
 
         case E_STATE_PREPARING:
-            if (!Prepare(lrSharedInfo))
+            if (!Prepare(lSharedInfo))
             {
                 break;
             }
 
-            if (lrSharedInfo.mpGameState->meEventType == 3)
+            if (lSharedInfo.mpGameState->meEventType == 3)
             {
                 miRoadRageRDCutCount = 1;
                 mbHasTriggeredFlash  = false;
@@ -1479,12 +1482,12 @@ namespace BrnDirector
             // FALLTHROUGH -- the console's case 1 tail branches straight into case 2.
 
         case E_STATE_TAKEDOWN_PLAYING:
-            GetNonConstCamera() = mpCurrentTakedown->Update(this, lrSharedInfo);
+            GetNonConstCamera() = mpCurrentTakedown->Update(this, lSharedInfo);
 
-            if (!lrSharedInfo.mpGameState->mbTakedownActive)
+            if (!lSharedInfo.mpGameState->mbTakedownActive)
             {
                 // The takedown is over: leave for roaming immediately (no reset-effect step).
-                ArbUtils::ChangeToState<EState>(this, lrSharedInfo,
+                ArbUtils::ChangeToState<EState>(this, lSharedInfo,
                                                 ArbitratorStateContainer::E_STATE_ROAMING,
                                                 meState, E_STATE_CHANGING_TO_ROAMING);
             }
@@ -1493,17 +1496,17 @@ namespace BrnDirector
                 // Anchor the impact shake on the victim's car.
                 VehicleRef lVehicleRef;
                 lVehicleRef.mbSet = false;
-                lVehicleRef.SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+                lVehicleRef.SetToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
 
                 // The shake only runs while that reference resolves to a LIVE race car.
-                if (lVehicleRef.IsValid(*lrSharedInfo.mpAllVehicleData))
+                if (lVehicleRef.IsValid(*lSharedInfo.mpAllVehicleData))
                 {
                     mImpactShakeController.Update(GetNonConstCamera(),
-                                                  lrSharedInfo.mfSimTimestep,
-                                                  *lrSharedInfo.mpAllVehicleData,
-                                                  *lrSharedInfo.mpPlayerTracker,
-                                                  *lrSharedInfo.mpRandom,
-                                                  *lrSharedInfo.mpDebugPrinter,
+                                                  lSharedInfo.mfSimTimestep,
+                                                  *lSharedInfo.mpAllVehicleData,
+                                                  *lSharedInfo.mpPlayerTracker,
+                                                  *lSharedInfo.mpRandom,
+                                                  *lSharedInfo.mpDebugPrinter,
                                                   lVehicleRef);
                 }
             }
@@ -1538,7 +1541,7 @@ namespace BrnDirector
                     !(mfFailsafeTimer < KF_MIN_FAILSAFE_TIME) &&
                     miRoadRageRDCutCount < KI_MAX_ROADRAGE_CUTS)
                 {
-                    mMomentSelector.SelectBestMoment(*lrSharedInfo.mpRandom);
+                    mMomentSelector.SelectBestMoment(*lSharedInfo.mpRandom);
                 }
 
                 // A selected-but-not-yet-valid moment is dropped and re-picked, and that spends
@@ -1546,7 +1549,7 @@ namespace BrnDirector
                 if (mMomentSelector.HasSelectedMoment() && !mMomentSelector.GetSelectedMoment()->IsValid())
                 {
                     mMomentSelector.CancelSelection();
-                    mMomentSelector.SelectBestMoment(*lrSharedInfo.mpRandom);
+                    mMomentSelector.SelectBestMoment(*lSharedInfo.mpRandom);
                     ++miRoadRageRDCutCount;
                 }
 
@@ -1562,7 +1565,7 @@ namespace BrnDirector
                         mMomentSelector.CancelSelection();
                     }
 
-                    mfFailsafeTimer = lrSharedInfo.mfTimestep + mfFailsafeTimer;
+                    mfFailsafeTimer = lSharedInfo.mfTimestep + mfFailsafeTimer;
 
                     GetNonConstCamera() = mInterpolator.GetCamera();
                     GetNonConstCamera().RequestMotionBlur(0.0f, 1.0f);
@@ -1570,19 +1573,19 @@ namespace BrnDirector
                 }
             }
 
-            if (!lrSharedInfo.mpGameState->mbTakedownActive)
+            if (!lSharedInfo.mpGameState->mbTakedownActive)
             {
                 if (!mbHasTriggeredFlash)
                 {
                     // The one-shot "Car_Reset" effect the first frame after the takedown ends.
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
-                                                  *lrSharedInfo.mpEffectInterface,
+                                                  *lSharedInfo.mpEffectInterface,
                                                   "Car_Reset", 1.0f);
                     mbHasTriggeredFlash = true;
                 }
                 else
                 {
-                    ArbUtils::ChangeToState<EState>(this, lrSharedInfo,
+                    ArbUtils::ChangeToState<EState>(this, lSharedInfo,
                                                     ArbitratorStateContainer::E_STATE_ROAMING,
                                                     meState, E_STATE_CHANGING_TO_ROAMING);
                 }
@@ -1591,16 +1594,16 @@ namespace BrnDirector
             {
                 VehicleRef lVehicleRef;
                 lVehicleRef.mbSet = false;
-                lVehicleRef.SetToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+                lVehicleRef.SetToRaceCar(lSharedInfo.mpGameState->meTakedownVictimID);
 
-                if (lVehicleRef.IsValid(*lrSharedInfo.mpAllVehicleData))
+                if (lVehicleRef.IsValid(*lSharedInfo.mpAllVehicleData))
                 {
                     mImpactShakeController.Update(GetNonConstCamera(),
-                                                  lrSharedInfo.mfSimTimestep,
-                                                  *lrSharedInfo.mpAllVehicleData,
-                                                  *lrSharedInfo.mpPlayerTracker,
-                                                  *lrSharedInfo.mpRandom,
-                                                  *lrSharedInfo.mpDebugPrinter,
+                                                  lSharedInfo.mfSimTimestep,
+                                                  *lSharedInfo.mpAllVehicleData,
+                                                  *lSharedInfo.mpPlayerTracker,
+                                                  *lSharedInfo.mpRandom,
+                                                  *lSharedInfo.mpDebugPrinter,
                                                   lVehicleRef);
                 }
             }
@@ -1611,7 +1614,7 @@ namespace BrnDirector
             // ChangeToState runs THIS state's Release (which drops every behaviour hold and
             // resets meState to INACTIVE); on a blocked one it parks meState here so the edge is
             // retried next frame.
-            ArbUtils::ChangeToState<EState>(this, lrSharedInfo,
+            ArbUtils::ChangeToState<EState>(this, lSharedInfo,
                                             ArbitratorStateContainer::E_STATE_ROAMING,
                                             meState, E_STATE_CHANGING_TO_ROAMING);
             break;
@@ -1621,20 +1624,20 @@ namespace BrnDirector
             break;
         }
 
-        mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
+        mfActiveTime = lSharedInfo.mfTimestep + mfActiveTime;
 
         // The debug takedown camera: when armed AND allocated AND the victim's race-car slot is
         // live, publish the aftertouch-crash camera and shift it by the player-to-victim offset.
         if (mbUseTakedownDebugCam && mTakedownDebugCam.IsAllocated())
         {
-            if (lrSharedInfo.mpAllVehicleData->GetUsedRaceCarsBitArray().IsBitSet(
-                    lrSharedInfo.mpGameState->meTakedownVictimID))
+            if (lSharedInfo.mpAllVehicleData->GetUsedRaceCarsBitArray().IsBitSet(
+                    lSharedInfo.mpGameState->meTakedownVictimID))
             {
                 GetNonConstCamera() = mTakedownDebugCam.GetCamera();
 
-                const rw::math::vpu::Vector3 lPlayerCar = lrSharedInfo.mpPlayerCarTransform->GetW();
+                const rw::math::vpu::Vector3 lPlayerCar = lSharedInfo.mpPlayerCarTransform->GetW();
                 const rw::math::vpu::Vector3 lTDCar =
-                    lrSharedInfo.mpAllVehicleData->GetRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID)
+                    lSharedInfo.mpAllVehicleData->GetRaceCar(lSharedInfo.mpGameState->meTakedownVictimID)
                         .mRaceCarState.mTransform.GetW();
 
                 GetNonConstCamera().mTransform.GetW() =
@@ -1647,7 +1650,7 @@ namespace BrnDirector
 
         // Event-type housekeeping: road rage (3) and one other mode (8) clear the two hook
         // latches and the requested post-FX id outright...
-        if (lrSharedInfo.mpGameState->meEventType == 3 || lrSharedInfo.mpGameState->meEventType == 8)
+        if (lSharedInfo.mpGameState->meEventType == 3 || lSharedInfo.mpGameState->meEventType == 8)
         {
             GetNonConstCamera().mEffects.mbHasStartHookNameString = false;
             GetNonConstCamera().mEffects.mbHasStopHookNameString  = false;
@@ -1656,9 +1659,9 @@ namespace BrnDirector
 
         // ...and outside road rage, with neither a revenge nor a shutdown takedown running, the
         // state holds the game clock at 2/3 instead of whatever the player asked for.
-        if (lrSharedInfo.mpGameState->meEventType != 3 &&
-            !lrSharedInfo.mpGameState->mbIsRevengeTD &&
-            !lrSharedInfo.mpGameState->mbIsShutdown)
+        if (lSharedInfo.mpGameState->meEventType != 3 &&
+            !lSharedInfo.mpGameState->mbIsRevengeTD &&
+            !lSharedInfo.mpGameState->mbIsShutdown)
         {
             GetNonConstCamera().GetEffects().SetSimTimeScale(0.6666667f);   // 0x8200AECC: the 2/3 pooled literal (no DWARF name)
         }

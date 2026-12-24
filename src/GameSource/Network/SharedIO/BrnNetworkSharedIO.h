@@ -3,6 +3,7 @@
 
 #include "BrnCommonTypes.h"
 #include "GameSource/BurnoutConstants.h"   // ::EActiveRaceCarIndex (the one and only)
+#include "GameShared/GameClasses/Core/CgsAssert.h"         // CGS_ASSERT_AT (EPaybackType's operator++)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"   // CgsModule::EventQueue<T,N> (the road-rules queue typedefs)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"     // CgsCore::SPrintf / StrCat (TelemetryData::AddParameter)
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"   // CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE
@@ -52,6 +53,16 @@ namespace BrnNetwork
         E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM = 2,
         E_PAYBACK_TYPE_COUNT                          = 3,
     };
+
+    // DWARF BrnNetworkSharedIO.h:176, header-inline (ARTIST 0x82208D2C..0x82208D50, its assert line 182).
+    inline EPaybackType operator++(EPaybackType& leEnumIndex, int)
+    {
+        const EPaybackType leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<EPaybackType>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= E_PAYBACK_TYPE_COUNT, "leEnumIndex <= E_PAYBACK_TYPE_COUNT",
+                      "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkSharedIO.h", 182);
+        return leOldEnumIndex;
+    }
     enum EDirtyTrickStatus   : s32 { E_DIRTY_TRICK_NONE = 0 };
 
     // The game-mode filter of an online game search. The custom-match screen's producers

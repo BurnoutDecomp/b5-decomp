@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT (the helper tripwires)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorState.h"  // ArbitratorState / ArbStateSharedInfo
+#include "GameSource/Director/Camera/Utils/BrnCameraImpactEffect.h"      // Camera::Utils::CameraImpactEffect (by value)
 #include "GameSource/Director/Camera/BrnBehaviourManager.h"  // Camera::BehaviourHandle / BehaviourHelperIndex
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourInterpolate.h" // THE BehaviourInterpolate home
                                                              // (RECONCILED 2026-08-01: the manager header used to carry
@@ -78,9 +79,9 @@ namespace BrnDirector
         // and remember the owning state (the owner NewBehaviour<> books the behaviour to).
         void Construct(const ArbitratorState* lpArbStateParent)
         {
+            mpArbStateParent = lpArbStateParent;   // PS3 :35, before the handle (:36) and the parameters (:37)
             mInterpolater.Construct();
             mInterpolaterParams.Construct();
-            mpArbStateParent = lpArbStateParent;
         }
 
         // @0x82266200 -- allocate the interpolator behaviour and set it running between
@@ -203,15 +204,24 @@ namespace BrnDirector
         // mpRivalUnlockShotGroup).
         const Attrib::Gen::shotgroup* SetupJunkyardShotgroup(ArbStateSharedInfo& lrSharedInfo);
 
-        // ---- de-inlined shared blocks (NOT X360 functions) -----------------------------
-        // The X360 Update reaches each of these from several state arms by branch
-        // (LABEL_136 / LABEL_138 / LABEL_117) and its INTRO arm is also the fall-through
-        // target of the PREPARING arm (LABEL_37). Extracted into named helpers so the
-        // reconstruction carries no gotos and no duplicated blocks.
-        void StartOutroMovie(ArbStateSharedInfo& lrSharedInfo);         // X360 LABEL_136
-        void StartWaitForAudioMovie(ArbStateSharedInfo& lrSharedInfo);  // X360 LABEL_138
-        void ReturnToActive();                                          // X360 LABEL_117
-        void UpdateIntroState(ArbStateSharedInfo& lrSharedInfo);        // X360 LABEL_37 (case 5)
+        // DWARF h:219, header-inline: the transition take towards the side the camera moves to
+        // (ARTIST expands it at every use, 0x8227004C..0x82270060).
+        Camera::Camera::ShotReference* GetTransitionMovie(bool lbToLeft)
+        {
+            if (lbToLeft)
+            {
+                return mpRightToLeft;
+            }
+            return mpLeftToRight;
+        }
+
+
+        // DWARF h:168..:180, writable tunables (ARTIST .data).
+        static f32 KF_MAX_EARLY_OUT_OF_TRANSITION_CAM_SECS;
+        static f32 KF_TIME_BEFORE_ROTATE_ABOUT_CAR_SECS;
+        static f32 KF_CAR_STILLNESS_THRESHOLD;
+        static f32 KF_IMPACT_THRESHOLD;
+        static f32 KF_IMPACT_AMOUNT;
 
         // ---- members, DWARF order; X360 offsets in comments ---------------------------
         Camera::BehaviourHandle<Camera::BehaviourIceAnim>            mTransitionCam;    // +0x180 (384)
@@ -251,21 +261,7 @@ namespace BrnDirector
         Camera::Camera::ShotReference* mpRightToLeft;         // +0x298 (664)
         Camera::Camera::ShotReference* mpIdle;                // +0x29C (668)
 
-        // ⚠️ FLAG (opaque, un-includable embedded aggregate): the DWARF member here is
-        //   `Camera::Utils::CameraImpactEffect mImpactEffect` (h:182) -- a 20-byte
-        //   {f32 mfImpactFactor; CameraShake mCameraShake;} block, exactly the extent
-        //   Construct zeroes (+672..+688). Its real home
-        //   (Camera/Utils/BrnCameraImpactEffect.h) transitively pulls the canonical
-        //   CameraShake / Looker / Tweaker / CollisionPolicy homes, which are STILL FORKED
-        //   inside Behaviours/BrnBehaviourIceAnim.h (six C2011 redefinitions) -- and this TU
-        //   must include the ICE-anim behaviour. Modelling the member as its named, correctly
-        //   sized opaque storage is the project's convention for exactly this case; the two
-        //   operations the X360 runs on it (Construct + RegisterImpact, and the per-frame
-        //   Update) are documented ⚠️ GATEs in the .cpp rather than reached by offset.
-        //   DELETE-WHEN: BrnBehaviourIceAnim.h's Utils/collision-policy forks are retired in
-        //   favour of the canonical homes (the same de-forking wave that already retired its
-        //   Behaviour + Timestep forks).
-        u8 maImpactEffect[20];                             // +0x2A0 (672)
+        Camera::Utils::CameraImpactEffect mImpactEffect;   // +0x2A0 (672), DWARF h:182
 
         const Attrib::Gen::shotgroup* mpRivalUnlockShotGroup;  // +0x2B4 (692)
 

@@ -341,7 +341,11 @@ namespace BrnDirector
         }
 
         // Update (:68) is bodied inline above, with the console's fifth argument.
-        const Camera::VehicleInfo& GetNearestRaceCarToPlayer(u32 luRank) const;   // :75
+        // PS3 h:205, header-inline (ARTIST 0x8226E3A4 / 0x8226E3B0).
+        const Camera::VehicleInfo& GetNearestRaceCarToPlayer(u32 luRank) const    // :75
+        {
+            return GetRaceCar(GetNearestRaceCarIndexToPlayer(luRank));
+        }
 
         // ⭐ @0x82233380 -- BODIED INLINE HERE for the same reason: its own assert cites
         // BrnDirectorAllVehicleData.h:186. (It was previously bodied out-of-line in the

@@ -367,7 +367,7 @@ public:
     void SetTakeLooping(bool lbLooping)               { mKeyAnimController.SetLooping(lbLooping); }   // +0xDE4
     void SetTakePaused(bool lbPaused)                 { if (lbPaused) mKeyAnimController.Pause();
                                                         else         mKeyAnimController.Resume(); }  // +0xDE6
-    void SetTakeReversed(bool lbReversed)             { mKeyAnimController.SetReversed(lbReversed); } // +0xDE7
+    void Reverse()                                    { mKeyAnimController.Reverse(); }               // DWARF :110, +0xDE7 toggle (ARTIST 0x8227371C)
 
     // ---- online-race-intro arbitrator-state pokes (BrnArbStateOnlineRaceIntro) ----------
     // The online-race-intro "show" takes anchor the behaviour's primary (eye) and secondary
@@ -388,7 +388,7 @@ public:
     // Seek the embedded key-anim controller back to its take start (mKeyAnimController @+0x680;
     // the online-race-intro ACTIVE state rewinds the player "show" take with 0.0). Named alias of
     // SetControllerParametricTime0To1(0.0f).
-    void RewindControllerToStart()                    { SetControllerParametricTime0To1(0.0f); }
+    void Rewind()                                     { SetControllerParametricTime0To1(0.0f); }      // DWARF :107
 
     // ⭐ SetCollisionPolicyCanFail -- BODIED 2026-08-01. Every ICE-anim arbitrator state stores
     // the byte 0 into behaviour +0x28 immediately after NewBehaviour<BehaviourIceAnim>:

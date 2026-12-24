@@ -91,6 +91,7 @@ namespace Gen
         // "m<Group>.IsValid()" assert strings -- and by the asm behind them, which is a
         // bare mpCollection != 0 test on the slot.
         using Instance::IsValid;
+        using Instance::GetCollection;   // PickAppropriateShot prints it (ARTIST 0x8221A318)
 
         // The number of shots in this group's ShotList (the length of the ShotList array
         // attribute). The intro state asserts this is > 0 before driving the group. REAL

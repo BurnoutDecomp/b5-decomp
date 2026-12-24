@@ -235,9 +235,9 @@ struct CameraEffects
     // +0x98/+0xB9 -- mLastCameraInput itself sits at WorldModule +0x5E1CC0, independently
     // pinned by the `lvx128 v1, r31, 0x5E1CF0` at 0x827D7D94 that feeds
     // EnvironmentManager::Update the camera POSITION, camera +0x30.)
-    // The two WRITERS are deliberately NOT added: the one console producer,
-    // ArbStateCarSelect::Update @0x8226F5D0, is already committed against the fields.
+    // SetTimeOfDay's inlined copies are in ArbStateCarSelect::Update (0x8226FC94..0x8226FC9C).
     // UNITS: HOURS of the day (0..24). The consumer converts with `* 60.0f * 60.0f`.
+    void SetTimeOfDay(f32 lfTimeOfDay) { mbSetTimeOfDay = true; mfTimeOfDay = lfTimeOfDay; }
     bool IsTimeOfDaySet() const { return mbSetTimeOfDay; }
     f32  GetTimeOfDay() const   { return mfTimeOfDay; }
 
@@ -345,6 +345,10 @@ struct CameraEffects
         mbHasStopHookNameString = true;
     }
     void SetRequestedPostFX(u32 luPostFX) { muRequestedPostFxId = luPostFX; }
+
+    // DWARF BrnCameraEffects.h:134, header-inline (ArbStateRoaming::ProcessPossibleFX 0x82234EC4).
+    // The amount is a fraction of the full letterbox: the console scales it by KF_BLACK_BAR_SIZE.
+    void SetShowBlackBarsAmount(f32 lfAmount) { mfBlackBarAmount = lfAmount * KF_BLACK_BAR_SIZE; }
 
     // DWARF BrnCameraEffects.h:130, header-inline: the letterbox amount is KF_BLACK_BAR_SIZE when
     // the bars are on and 0 when off. Its readers load the static from memory (ARTIST .data

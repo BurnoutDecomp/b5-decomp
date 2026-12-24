@@ -152,7 +152,7 @@ namespace BrnDirector
     // renumbers everything after it. The argument list below is taken from the ASM
     // (r3=this, r4=manager, r5=fromHelper, [r6 skipped], r7=params, r8=flag, f1=0.25).
     // ------------------------------------------------------------------------
-    bool ArbStateCrashNav::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateCrashNav::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
         // Already entered -- Prepare is idempotent (the arbitrator calls it on the trigger edge
         // and Update's PREPARING case calls it again on the next tick). ARTIST tests meState and
@@ -175,7 +175,7 @@ namespace BrnDirector
                 // Remember the take the ICE wrapper was playing, so the exit paths in Update() can
                 // put it back (mICEPlayingMovie is read there by mID / mfPlaybackPositionParameter /
                 // mbIsValid). X360 copies the 16-byte return value with two ld/std pairs.
-                mICEPlayingMovie = lrSharedInfo.mpICEWrapper->GetCurrentMovie();
+                mICEPlayingMovie = lSharedInfo.mpICEWrapper->GetCurrentMovie();
 
                 // ⭐ THE PAUSE PLAYLIST. X360 emits `memcpy(this+0x2F0, GetPausePlaylist(), 0x4E8)`,
                 // which is the by-value ICEMoviePlaylist assignment inside SetPlaylist. The source
@@ -184,15 +184,15 @@ namespace BrnDirector
                 // BrnDirectorArbitratorStateContainer.h:50), so the console's inlined
                 // GetSharedPlaylists() is a no-op cast. Reached BY NAME here.
                 mICEMoviePlayer.SetPlaylist(
-                    lrSharedInfo.mpStateContainer->GetSharedPlaylists().GetPausePlaylist());
+                    lSharedInfo.mpStateContainer->GetSharedPlaylists().GetPausePlaylist());
 
-                mICEMoviePlayer.Prepare(lrSharedInfo.mpICEWrapper);
+                mICEMoviePlayer.Prepare(lSharedInfo.mpICEWrapper);
 
                 // Blend INTO the playlist from whatever gameplay camera is live, over 0.25 s, using
                 // this state's orbit-the-car curve, ticking through the pause.
                 mICEMoviePlayer.InterpolateFrom(
-                    *lrSharedInfo.mpBehaviourManager,
-                    lrSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
+                    *lSharedInfo.mpBehaviourManager,
+                    lSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
                     0.25f,          // flt_82003F40
                     &mInterpolateParams,
                     lbUpdateDuringPause);
@@ -202,7 +202,7 @@ namespace BrnDirector
                 // stores into the player; the second GetGameplayCameraHelperIndex() call is the
                 // console's, not a duplication introduced here.
                 mICEMoviePlayer.WhenFinishedInterpolateTo(
-                    lrSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
+                    lSharedInfo.mpSharedCameraContainer->GetGameplayCameraHelperIndex(),
                     0.5f,           // flt_82001DA0
                     0.5f,
                     &mInterpolateParams,
@@ -217,7 +217,7 @@ namespace BrnDirector
             // The road-runner fly-by behaviour is likewise allocated once.
             if (!mRoadRunnerCam.IsAllocated())
             {
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRoadRunner>(
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourRoadRunner>(
                     mRoadRunnerCam, this, NULL, 1);
 
                 // ⭐ Keep the fly-by ticking while the simulation is frozen. X360 sub_82212B28 is
@@ -258,7 +258,7 @@ namespace BrnDirector
     // playing, release both behaviour handles back to the manager, and assert no behaviours remain
     // allocated by this state.
     // ------------------------------------------------------------------------
-    bool ArbStateCrashNav::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateCrashNav::Release(ArbStateSharedInfo& lSharedInfo)
     {
         // X360 reads mICEMoviePlayer.mbIsPlaying (the byte at +0x830) BEFORE clearing meState.
         const bool lbWasPlaying = mICEMoviePlayer.IsPlaying();
@@ -276,7 +276,7 @@ namespace BrnDirector
         mRoadRunnerCam.Release();          // +0x864 block (released first)
         mInterpolater.Release();           // +0x840 block
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
         return true;
     }
 
@@ -289,7 +289,7 @@ namespace BrnDirector
     // (:152 ACTIVE, :213 TURNABOUT); the original has no camera alias, no fade-hook local and no helper functions
     // (the PS3 line table runs :98..:284 with the gate tests inline), so every camera access is GetNonConstCamera().
     // ------------------------------------------------------------------------
-    void ArbStateCrashNav::Update(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateCrashNav::Update(ArbStateSharedInfo& lSharedInfo)
     {
         switch (meState)
         {
@@ -299,7 +299,7 @@ namespace BrnDirector
         case E_STATE_PREPARING:
             // Run Prepare (X360 virtual call (*(*this+4))(this, info)); on success seed the
             // time-in-state, enter ACTIVE, and run the ACTIVE body this same frame.
-            if (Prepare(lrSharedInfo))
+            if (Prepare(lSharedInfo))
             {
                 mfTimeInState = 0.0f;          // +0x880 = 0.0  (0x82001CC0)
                 meState       = E_STATE_ACTIVE; // +0x878 = 3
@@ -316,10 +316,10 @@ namespace BrnDirector
             // The take has NOT finished AND the game still wants crash-nav: the player car's mbStartedDeforming byte
             // (+0x44D) or the 100% sequence (ARTIST 0x8226DD34..0x8226DD6C, behaviour +9 == mbHasFinished).
             bool lbUsePicParadise = !mRoadRunnerCam.Get()->HasFinished() &&
-                                    (lrSharedInfo.mpPlayerCar->mRaceCarState.mbStartedDeforming ||
-                                     lrSharedInfo.mpGameState->mbDoing100PercentSequence);
+                                    (lSharedInfo.mpPlayerCar->mRaceCarState.mbStartedDeforming ||
+                                     lSharedInfo.mpGameState->mbDoing100PercentSequence);
 
-            mICEMoviePlayer.Update(*lrSharedInfo.mpBehaviourManager);
+            mICEMoviePlayer.Update(*lSharedInfo.mpBehaviourManager);
 
             if (lbUsePicParadise)
             {
@@ -327,7 +327,7 @@ namespace BrnDirector
                 // depth-of-field blurriness (DOF blurriness lane + border post-FX cleared).
                 GetNonConstCamera() = mRoadRunnerCam.GetCamera();
                 GetNonConstCamera().GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
-                GetNonConstCamera().SetRequestedBorderPostFX(0.0f);                        // camera +0x110
+                GetNonConstCamera().GetEffects().SetShowBlackBars(false);                 // camera +0x110
             }
             else
             {
@@ -339,11 +339,11 @@ namespace BrnDirector
             // Two complete calls: PS3 BrnArbStateCrashNav.cpp:140 (test), :142 and :146.
             if (mRoadRunnerCam.Get()->ShouldFadeBlackIn())
             {
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface, "Black_In_BW", 1.0f);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_In_BW", 1.0f);
             }
             else
             {
-                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface, "Black_Out_BW", 1.0f);
+                Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface, "Black_Out_BW", 1.0f);
             }
 
             // Once the fly-by has spent long enough (2.0, 0x82001D9C) AND the player has flown past the OUTER
@@ -353,10 +353,10 @@ namespace BrnDirector
                 // camera - player, then vmsum3fp128: ARTIST lvx128 player +0x220 and camera +0x30 (this +0x40).
                 const ::VecFloat lfDistToPlayerSq = rw::math::vpu::MagnitudeSquared(
                     GetNonConstCamera().GetTransform().Pos() -
-                    lrSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos());
+                    lSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos());
                 if (mfTimeInState > 2.0f && lfDistToPlayerSq > KF_MAX_CRASH_NAV_PIC_PARADISE_OUTER_DISTANCE_SQ)
                 {
-                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface,
                                                   "Black_In_BW", 1.0f);
                     mfTimeInState = 0.0f;          // +0x880 = 0.0
                     mbHasReversed = false;         // +0x884 = 0
@@ -365,24 +365,24 @@ namespace BrnDirector
             }
 
             // If the game has stopped requesting crash-nav, hand off to the gameplay camera.
-            if (!lrSharedInfo.mpGameState->mbCrashNavShown &&
-                !lrSharedInfo.mpGameState->mbDoing100PercentSequence)
+            if (!lSharedInfo.mpGameState->mbCrashNavShown &&
+                !lSharedInfo.mpGameState->mbDoing100PercentSequence)
             {
                 meState = E_STATE_WAITING_TO_STOP;   // +0x878 = 6
                 mICEMoviePlayer.CutToInterpolateOut();
                 GetNonConstCamera().ClearCrashNavEffectGate();  // stb 0, camera +0x11F (effects gate byte)
-                Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
 
                 if (lbUsePicParadise)
                 {
                     if (mICEPlayingMovie.mbIsValid)
                     {
-                        lrSharedInfo.mpICEWrapper->PlayMovie(
+                        lSharedInfo.mpICEWrapper->PlayMovie(
                             mICEPlayingMovie.mID, mICEPlayingMovie.mfPlaybackPositionParameter,
                             static_cast<VehicleRef::EType>(0),
                             static_cast<EActiveRaceCarIndex>(0));
                     }
-                    Release(lrSharedInfo);   // X360 LABEL_50: tail virtual Release call (vtable +0xC)
+                    Release(lSharedInfo);   // X360 LABEL_50: tail virtual Release call (vtable +0xC)
                 }
             }
             break;
@@ -390,13 +390,13 @@ namespace BrnDirector
 
         case E_STATE_ACTIVE_TURNABOUT:
         {
-            mICEMoviePlayer.Update(*lrSharedInfo.mpBehaviourManager);
+            mICEMoviePlayer.Update(*lSharedInfo.mpBehaviourManager);
 
             // While turning about, the road-runner fly-by always drives the camera (with the
             // crash-nav blurriness).
             GetNonConstCamera() = mRoadRunnerCam.GetCamera();
             GetNonConstCamera().GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
-            GetNonConstCamera().SetRequestedBorderPostFX(0.0f);                        // camera +0x110
+            GetNonConstCamera().GetEffects().SetShowBlackBars(false);                 // camera +0x110
 
             // Once past the turnabout time threshold (1.0, 0x82001C98): flip the take's travel direction (one shot,
             // latched by mbHasReversed) and, unless the take wants the IN fade, start the OUT fade.
@@ -411,7 +411,7 @@ namespace BrnDirector
 
                 if (!mRoadRunnerCam.Get()->ShouldFadeBlackIn())
                 {
-                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface,
                                                   "Black_Out_BW", 1.0f);
                 }
             }
@@ -420,7 +420,7 @@ namespace BrnDirector
             // passed), drop back into the forward fly-by (-> ACTIVE).
             const ::VecFloat lfDistToPlayerSq = rw::math::vpu::MagnitudeSquared(
                 GetNonConstCamera().GetTransform().Pos() -
-                lrSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos());
+                lSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos());
             if (mfTimeInState > 2.0f && KF_MAX_CRASH_NAV_PIC_PARADISE_INNER_DISTANCE_SQ > lfDistToPlayerSq)
             {
                 mfTimeInState = 0.0f;          // +0x880 = 0.0
@@ -428,20 +428,20 @@ namespace BrnDirector
             }
 
             // If the game has stopped requesting crash-nav, hand off to the gameplay camera.
-            if (!lrSharedInfo.mpGameState->mbCrashNavShown &&
-                !lrSharedInfo.mpGameState->mbDoing100PercentSequence)
+            if (!lSharedInfo.mpGameState->mbCrashNavShown &&
+                !lSharedInfo.mpGameState->mbDoing100PercentSequence)
             {
                 meState = E_STATE_WAITING_TO_STOP;   // +0x878 = 6
                 mICEMoviePlayer.CutToInterpolateOut();
-                Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lSharedInfo.mpEffectInterface);
                 if (mICEPlayingMovie.mbIsValid)
                 {
-                    lrSharedInfo.mpICEWrapper->PlayMovie(
+                    lSharedInfo.mpICEWrapper->PlayMovie(
                         mICEPlayingMovie.mID, mICEPlayingMovie.mfPlaybackPositionParameter,
                         static_cast<VehicleRef::EType>(0),
                         static_cast<EActiveRaceCarIndex>(0));
                 }
-                Release(lrSharedInfo);   // X360 LABEL_50: tail virtual Release call
+                Release(lSharedInfo);   // X360 LABEL_50: tail virtual Release call
             }
             break;
         }
@@ -452,16 +452,16 @@ namespace BrnDirector
             // has reached its end or the fly-by has finished -- replay the snapshot movie and hand
             // off to the gameplay camera.
             bool lbUsePicParadise = !mRoadRunnerCam.Get()->HasFinished() &&
-                                    (lrSharedInfo.mpPlayerCar->mRaceCarState.mbStartedDeforming ||
-                                     lrSharedInfo.mpGameState->mbDoing100PercentSequence);
+                                    (lSharedInfo.mpPlayerCar->mRaceCarState.mbStartedDeforming ||
+                                     lSharedInfo.mpGameState->mbDoing100PercentSequence);
 
-            mICEMoviePlayer.Update(*lrSharedInfo.mpBehaviourManager);
+            mICEMoviePlayer.Update(*lSharedInfo.mpBehaviourManager);
 
             if (lbUsePicParadise)
             {
                 GetNonConstCamera() = mRoadRunnerCam.GetCamera();
                 GetNonConstCamera().GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
-                GetNonConstCamera().SetRequestedBorderPostFX(0.0f);                        // camera +0x110
+                GetNonConstCamera().GetEffects().SetShowBlackBars(false);                 // camera +0x110
             }
             else
             {
@@ -475,12 +475,12 @@ namespace BrnDirector
             {
                 if (mICEPlayingMovie.mbIsValid)
                 {
-                    lrSharedInfo.mpICEWrapper->PlayMovie(
+                    lSharedInfo.mpICEWrapper->PlayMovie(
                         mICEPlayingMovie.mID, mICEPlayingMovie.mfPlaybackPositionParameter,
                         static_cast<VehicleRef::EType>(0),
                         static_cast<EActiveRaceCarIndex>(0));
                 }
-                Release(lrSharedInfo);   // X360 LABEL_50: tail virtual Release call
+                Release(lSharedInfo);   // X360 LABEL_50: tail virtual Release call
             }
             break;
         }
@@ -492,7 +492,7 @@ namespace BrnDirector
 
         // Shared exit (X360 LABEL after the switch): accumulate the time-in-state by the frame
         // timestep, then raise the camera's "small near clip" dirty bit.
-        mfTimeInState += lrSharedInfo.mfTimestep;                       // +0x880 += *(a2+0x5C)
+        mfTimeInState += lSharedInfo.mfTimestep;                       // +0x880 += *(a2+0x5C)
         GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_SMALL_NEAR_CLIP, true);  // oris +0x150, 1
     }
 }

@@ -26,7 +26,7 @@
 // Update walks the intro state machine, copying the behaviour's produced camera into the
 // state's own camera each frame and forcing the live gameplay camera to finish so the intro
 // can take over; once the take has finished it hands control back to the roaming state.
-// All member access is BY NAME; the GameState snapshot it reacts to (lrSharedInfo.mpGameState)
+// All member access is BY NAME; the GameState snapshot it reacts to (lSharedInfo.mpGameState)
 // is reached through the named BrnDirector::GameState members.
 // ----------------------------------------------------------------------------
 
@@ -41,11 +41,6 @@ namespace BrnDirector
         // The event-specific-shot-group "none" sentinel (miEventSpecificShotGroup == -1 means
         // use the resource manager's default intro group).
         const s32 KI_NO_EVENT_SPECIFIC_SHOT_GROUP = -1;
-
-        // The event modes that suppress the single-shot per-take reset byte in Prepare:
-        // 15 and 16.
-        const s32 KI_EVENT_TYPE_15 = 15;
-        const s32 KI_EVENT_TYPE_16 = 16;
 
         // The event mode the COUNTDOWN-state "Car_Reset" effect gates on (event type == 7).
         const s32 KI_EVENT_TYPE_CAR_RESET = 7;
@@ -88,104 +83,62 @@ namespace BrnDirector
     // and configure the ICE-anim behaviour. Only runs the setup when not already ACTIVE /
     // COUNTDOWN / CHANGING_TO_ROAMING and the behaviour is not already allocated.
     // ------------------------------------------------------------------------
-    bool ArbStateRaceIntro::Prepare(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateRaceIntro::Prepare(ArbStateSharedInfo& lSharedInfo)
     {
-        // Already running (ACTIVE_PRE_COUNTDOWN / ACTIVE_COUNTDOWN / CHANGING_TO_ROAMING): do
-        // nothing (meState != 2 && != 3 && != 4).
         if (meState != E_STATE_ACTIVE_PRE_COUNTDOWN &&
             meState != E_STATE_ACTIVE_COUNTDOWN &&
             meState != E_STATE_CHANGING_TO_ROAMING)
         {
-            const bool lbAlreadyAllocated = mRaceIntroBehaviourHandle.IsAllocated();
-
             meState = E_STATE_PREPARING;   // +0x194 = 1
 
-            if (!lbAlreadyAllocated)
+            if (!mRaceIntroBehaviourHandle.IsAllocated())
             {
-                GameState& lrGameState = *lrSharedInfo.mpGameState;
+                // The nearest rival is "in front" when its direction is closer to the player's forward axis than to the
+                // side axis; the event then gives its single-lane shot group.
+                rw::math::vpu::Vector3 lPlayerToRivalNormalised =
+                    lSharedInfo.mpAllVehicleData->GetNearestRaceCarToPlayer(KU_NEAREST_RACE_CARS_ONLY).mRaceCarState.mTransform.Pos();
+                lPlayerToRivalNormalised -= lSharedInfo.mpPlayerCarTransform->Pos();
+                lPlayerToRivalNormalised = rw::math::vpu::NormalizeFast(lPlayerToRivalNormalised);
 
-                // ---- pick whether the nearest race car is "in front" of the player --------
-                // The original takes the direction from the nearest race car to the player car,
-                // normalises it, and compares its alignment with the player transform's At
-                // (forward) axis against its alignment with the Right axis: the car is treated
-                // as "in front" when it is more forward-aligned than side-aligned. That bool
-                // selects which of the event's two intro shot-lists the resource manager hands
-                // back.
-                const AllVehicleData& lrAllVehicles = *lrSharedInfo.mpAllVehicleData;
-                const EActiveRaceCarIndex leNearestRaceCar =
-                    lrAllVehicles.GetNearestRaceCarIndexToPlayer(KU_NEAREST_RACE_CARS_ONLY);
-                const rw::math::vpu::Matrix44Affine& lrPlayerTransform =
-                    *lrSharedInfo.mpPlayerCarTransform;
+                VecFloat lForwardDotToRival = rw::math::vpu::Dot(lPlayerToRivalNormalised, lSharedInfo.mpPlayerCarTransform->At());
+                VecFloat lLeftDotToRival    = rw::math::vpu::Dot(lPlayerToRivalNormalised, lSharedInfo.mpPlayerCarTransform->Right());
+                bool lbSingleLane = lForwardDotToRival > lLeftDotToRival;
 
-                // The race car's world position, by name: the console's lvx128 at record +0x220
-                // is the car-to-world frame's translation row.
-                const rw::math::vpu::Vector3& lrRaceCarPos =
-                    lrAllVehicles.GetRaceCar(leNearestRaceCar).mRaceCarState.mTransform.wAxis;
+                const Attrib::Gen::shotgroup& lRaceStartShotGroup =
+                    lSharedInfo.mpDirectorResourceManager->GetEventIntroShots(lSharedInfo.mpGameState->meEventType, lbSingleLane);
 
-                const rw::math::vpu::Vector3 lv3Dir =
-                    rw::math::vpu::Normalize(lrRaceCarPos - lrPlayerTransform.Pos());
-                const f32 lfAlongForward = rw::math::vpu::Dot(lv3Dir, lrPlayerTransform.At());
-                const f32 lfAlongRight   = rw::math::vpu::Dot(lv3Dir, lrPlayerTransform.Right());
-                const bool lbCarInFront  = lfAlongForward > lfAlongRight;
-
-                // ---- resolve the intro shot-group -----------------------------------------
-                // GetEventIntroShots returns the group BY REFERENCE off the real
-                // DirectorResourceManager (it hands back `this + <group offset>`), so no cast
-                // is needed here.
-                const Attrib::Gen::shotgroup* lpDefaultShots =
-                    &lrSharedInfo.mpDirectorResourceManager->GetEventIntroShots(
-                        lrGameState.meEventType, lbCarInFront);
-
-                if (lrGameState.miEventSpecificShotGroup == KI_NO_EVENT_SPECIFIC_SHOT_GROUP)
+                if (lSharedInfo.mpGameState->miEventSpecificShotGroup == KI_NO_EVENT_SPECIFIC_SHOT_GROUP)
                 {
-                    mpRaceStartShotGroup = lpDefaultShots;
+                    mpRaceStartShotGroup = &lRaceStartShotGroup;
                 }
                 else
                 {
-                    // Build the event-specific group by its numeric id name ("%i").
-                    char lacGroupName[32];
-                    CgsCore::SPrintf(lacGroupName, 32, "%i", lrGameState.miEventSpecificShotGroup);
-                    mShotGroup = Attrib::Gen::shotgroup(Attrib::StringToKey(lacGroupName), 0);
+                    char lacShotID[32];
+                    CgsCore::SPrintf(lacShotID, 32, "%i", lSharedInfo.mpGameState->miEventSpecificShotGroup);
+                    mShotGroup = Attrib::Gen::shotgroup(Attrib::StringToKey(lacShotID), 0);
                     mpRaceStartShotGroup = &mShotGroup;
                 }
 
                 CGS_ASSERT_AT(mpRaceStartShotGroup->Num_ShotList() > 0,
                            "mpRaceStartShotGroup->Num_ShotList()>0", CGS_ARTIST_FILE, 84);
 
-                // ---- allocate + configure the ICE-anim behaviour --------------------------
-                lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+                lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                     mRaceIntroBehaviourHandle, this, 0, 1);
+                mRaceIntroBehaviourHandle.Get()->SetParameters(&mpRaceStartShotGroup->ShotList(0));
+                mRaceIntroBehaviourHandle.Get()->SetForceLooseHeadingSpace(true);   // +0xE2A
 
-                const void* lpShotData = mpRaceStartShotGroup->GetShotListData(/*lbUseSecond*/ false);
-                if (!lpShotData)
-                    lpShotData = Attrib::DefaultDataArea(0x18u);
-
-                Camera::BehaviourIceAnim* lpBehaviour = mRaceIntroBehaviourHandle.Get();
-                lpBehaviour->SetParameters(
-                    static_cast<Camera::BehaviourIceAnim::ShotReference*>(
-                        const_cast<void*>(lpShotData)));
-                lpBehaviour->SetForceLooseHeadingSpace(true);   // +0xE2A
-
-                if (mpRaceStartShotGroup->Num_ShotList() <= 1)
+                if (mpRaceStartShotGroup->Num_ShotList() > 1)
                 {
-                    // Single shot: PAUSE the take unless the event mode is 15 or 16
-                    // (behaviour +0xDE6 == the embedded KeyAnimController's mbPaused;
-                    // RESOLVED 2026-08-05 -- the intro shot holds until the countdown).
-                    if (lrGameState.meEventType != KI_EVENT_TYPE_15 &&
-                        lrGameState.meEventType != KI_EVENT_TYPE_16)
-                    {
-                        mRaceIntroBehaviourHandle.Get()->SetTakePaused(true);  // +0xDE6
-                    }
+                    mRaceIntroBehaviourHandle.Get()->SetTakeLooping(true);          // +0xDE4
                 }
-                else
+                else if (!BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(
+                             static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(lSharedInfo.mpGameState->meEventType)))
                 {
-                    // Multiple shots: the bound take loops (behaviour +0xDE4 == the embedded
-                    // KeyAnimController's mbIsLooping; RESOLVED 2026-08-05).
-                    mRaceIntroBehaviourHandle.Get()->SetTakeLooping(true);      // +0xDE4
+                    mRaceIntroBehaviourHandle.Get()->SetTakePaused(true);           // +0xDE6
                 }
 
-                mRaceIntroBehaviourHandle.Get()->SetUseCollisionPolicy(true);   // +0xE28
-                mRaceIntroBehaviourHandle.Get()->ClearBaseFirstFrameGate();     // base +0x28 = 0
+                mRaceIntroBehaviourHandle.Get()->SetUseCollisionPolicy(true);       // +0xE28
+                mRaceIntroBehaviourHandle.Get()->SetCollisionPolicyCanFail(false);  // policy +0x08 = 0
             }
         }
 
@@ -195,7 +148,7 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     // Update -- per-frame intro state machine.
     // ------------------------------------------------------------------------
-    void ArbStateRaceIntro::Update(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateRaceIntro::Update(ArbStateSharedInfo& lSharedInfo)
     {
         GetNonConstCamera().Construct();   // the base camera at +0x10, at entry
 
@@ -208,9 +161,9 @@ namespace BrnDirector
         {
             // Run Prepare; on success force the live gameplay camera to finish so the intro
             // camera can take over, then advance to ACTIVE_PRE_COUNTDOWN.
-            if (Prepare(lrSharedInfo))
+            if (Prepare(lSharedInfo))
             {
-                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
                 meState = E_STATE_ACTIVE_PRE_COUNTDOWN;   // +0x194 = 2
             }
             break;
@@ -225,24 +178,23 @@ namespace BrnDirector
             // Once the event reaches the countdown, either resume the single-shot take and
             // advance, or (for multi-shot groups) re-allocate the behaviour for the countdown
             // take before advancing.
-            if (lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_COUNTDOWN)
+            if (lSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_COUNTDOWN)
             {
                 if (mpRaceStartShotGroup->Num_ShotList() > 1)
                 {
-                    lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+                    lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                         mRaceIntroBehaviourHandle, this, 0, 1);
 
                     mRaceIntroBehaviourHandle.Get()->SetParameters(&mpRaceStartShotGroup->ShotList(1));
                     mRaceIntroBehaviourHandle.Get()->SetUseCollisionPolicy(true);       // +0xE28
                     mRaceIntroBehaviourHandle.Get()->ClearBaseFirstFrameGate(); // base +0x28 = 0
                     mRaceIntroBehaviourHandle.Get()->SetForceLooseHeadingSpace(true); // +0xE2A
-                    meState = E_STATE_ACTIVE_COUNTDOWN;   // +0x194 = 3
                 }
                 else
                 {
                     mRaceIntroBehaviourHandle.Get()->SetTakePaused(false);   // +0xDE6 = 0
-                    meState = E_STATE_ACTIVE_COUNTDOWN;   // +0x194 = 3
                 }
+                meState = E_STATE_ACTIVE_COUNTDOWN;   // +0x194 = 3
             }
             break;
         }
@@ -253,17 +205,17 @@ namespace BrnDirector
             GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             // DWARF BrnArbStateRaceIntro.cpp:174 / :175: both are formed before the test (ARTIST 0x8226E78C..0x8226E7B4).
-            const bool lbIsStuntIntro  = (lrSharedInfo.mpGameState->meEventType == KI_EVENT_TYPE_CAR_RESET);
-            const bool lbCountdownOver = (lrSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE);
+            const bool lbIsStuntIntro  = (lSharedInfo.mpGameState->meEventType == KI_EVENT_TYPE_CAR_RESET);
+            const bool lbCountdownOver = (lSharedInfo.mpGameState->mEventState.GetCurrent() == GameState::E_EVENT_STATE_ACTIVE);
             if (lbIsStuntIntro)
             {
                 if (lbCountdownOver)
                 {
-                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lSharedInfo.mpEffectInterface,
                                                   "Car_Reset", 1.0f);
                 }
                 // Snap the live gameplay camera so the intro keeps control.
-                lrSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
+                lSharedInfo.mpSharedCameraContainer->GetGameplayExternal().Get()->SnapToCar(true);
             }
 
             if (mRaceIntroBehaviourHandle.Get()->HasFinishedOrFailed())
@@ -271,7 +223,7 @@ namespace BrnDirector
                 CGS_ASSERT_AT(mRaceIntroBehaviourHandle.Release(), "mRaceIntroBehaviourHandle.Release()", CGS_ARTIST_FILE, 192);
 
                 ArbUtils::ChangeToState<EState>(
-                    this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
+                    this, lSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                     meState, E_STATE_CHANGING_TO_ROAMING);
             }
             break;
@@ -280,10 +232,10 @@ namespace BrnDirector
         case E_STATE_CHANGING_TO_ROAMING:
         {
             // Latch the currently-selected gameplay camera, then hand control back to roaming.
-            GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
+            GetNonConstCamera() = lSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
 
             ArbUtils::ChangeToState<EState>(
-                this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
+                this, lSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                 meState, E_STATE_CHANGING_TO_ROAMING);
             break;
         }
@@ -296,10 +248,10 @@ namespace BrnDirector
         // After any state work: if we are not INACTIVE and the player just joined freeburn,
         // abort the intro back to roaming.
         if (meState != E_STATE_INACTIVE &&
-            lrSharedInfo.mpGameState->mbStartingFreeburnDueToPlayerJoinThisFrame)
+            lSharedInfo.mpGameState->mbStartingFreeburnDueToPlayerJoinThisFrame)
         {
             ArbUtils::ChangeToState<EState>(
-                this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
+                this, lSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                 meState, E_STATE_CHANGING_TO_ROAMING);
         }
     }
@@ -308,7 +260,7 @@ namespace BrnDirector
     // Release -- leave the race-intro state: reset the state machine, release the
     // ICE-anim behaviour back to the manager, and assert no behaviours remain allocated.
     // ------------------------------------------------------------------------
-    bool ArbStateRaceIntro::Release(ArbStateSharedInfo& lrSharedInfo)
+    bool ArbStateRaceIntro::Release(ArbStateSharedInfo& lSharedInfo)
     {
         meState = E_STATE_INACTIVE;   // +0x194 = 0
 
@@ -317,7 +269,7 @@ namespace BrnDirector
         // then zero the five-word block (+0x180).
         mRaceIntroBehaviourHandle.Release();
 
-        lrSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
+        lSharedInfo.mpBehaviourManager->CheckNoBehavioursAreAllocatedByState(this);
         return true;
     }
 }

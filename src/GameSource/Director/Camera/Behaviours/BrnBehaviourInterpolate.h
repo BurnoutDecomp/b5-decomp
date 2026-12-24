@@ -162,6 +162,9 @@ public:
     CameraReference& GetCameraAForSetup();
     CameraReference& GetCameraBForSetup();
 
+    // DWARF (BrnArbStateRoaming.cpp's call list), header-inline: one store at +0x594 (ARTIST 0x822647EC / 0x82264910).
+    void SetUseCollisionPolicy(bool lbUseCollisionPolicy) { mbUseCollisionPolicy = lbUseCollisionPolicy; }
+
     // Return this behaviour's active collision policy: &mCollisionPolicy when
     // mbUseCollisionPolicy is set, otherwise NULL. @0x821F9EE8. (Body in the .cpp.)
     CollisionPolicy* GetCollisionPolicy();
@@ -185,6 +188,12 @@ public:
     // both resolve against the same behaviour manager. (Body in the .cpp.)
     void Setup(f32 lfDuration,
                BehaviourHelperIndex lFromHelper,
+               BehaviourHelperIndex lToHelper,
+               const BehaviourManager* lpBehaviourController);
+
+    // DWARF :255 (ARTIST 0x8224EEE0): the same hand-off FROM a caller-supplied camera.
+    void Setup(f32 lfDuration,
+               const Camera& lrFromCamera,
                BehaviourHelperIndex lToHelper,
                const BehaviourManager* lpBehaviourController);
 

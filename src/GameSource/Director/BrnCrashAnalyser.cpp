@@ -45,24 +45,8 @@
 
 namespace BrnDirector
 {
-namespace
-{
-    // dbl_820065E8 = 0x3FF2D97C7CC00000 = 1.178097235970199, the argument of the double `cos` call
-    // @0x82209414 (`lfd f1` @0x82209398, then `frsp` @0x82209420). It is 67.5 * 0.017453292f folded
-    // in double precision (67.5 deg, the angle at which the car box's two faces overlap equally),
-    // hence the value just short of 3*pi/8.
-    const f64 KD_ANGLE_FOR_EQUAL_OVERLAP = 1.178097235970199;
-
-    // flt_82001770 = 0x34000000 = FLT_EPSILON, the IsZero tolerance @0x8220953C.
-
-    // flt_82001DA0 (0.5f) is what the `vcfsx v12, v0(1), 1` idiom @0x82209390 builds: the half in
-    // (max - min) * 0.5.
-    // KF_HALF: the pooled literal 0.5f at its uses (ARTIST __real 0x82001DA0; one name could not be defined in several unity members)
-
-    // rw::math::vpu::detail::gIVector / gKVector (0x82181500 / 0x82181520, x360rd): the car-space X and Z unit axes
-    // the left-of-action-line accumulator steps along (SDK rows, not CRT constants of this unity).
-}
-
+// The equal-overlap angle is 67.5 * 0.017453292f folded in double precision (dbl_820065E8, the argument of the `cos` call at
+// 0x82209414): 67.5 degrees, where the car box's two faces overlap equally.
 // @0x82209290
 void CrashAnalyser::Update(const DirectorIO::InputBuffer* lpInput, const GameState* lpGameState,
                            EActiveRaceCarIndex lePlayerCarIndex)
@@ -73,8 +57,8 @@ void CrashAnalyser::Update(const DirectorIO::InputBuffer* lpInput, const GameSta
     const Camera::VehicleInfo* lpPlayerVehicleInfo = &lpInput->GetRaceCarInfo()[lePlayerCarIndex];   // cpp:48
 
     mLastAnalysis = mAnalysis;
-    mAnalysis.mxEventFlags       = CrashEvents::None;
     mAnalysis.mbIsPlayerCrashing = lpGameState->mbCrashActive;
+    mAnalysis.mxEventFlags       = CrashEvents::None;
 
     if (lpGameState->mbCrashActive && mAnalysis.mbIsPlayerCrashing && !mLastAnalysis.mbIsPlayerCrashing)
     {
@@ -86,65 +70,55 @@ void CrashAnalyser::Update(const DirectorIO::InputBuffer* lpInput, const GameSta
 
         if ((mAnalysis.mxEventFlags & CrashEvents::HardStop) != 0)
         {
-            const Matrix44Affine& lrCarTransform = lpPlayerVehicleInfo->mRaceCarState.mTransform;
-            const Vector3&        lrNormal       = lpPlayerCrashInfo->mvCollisionNormal;
+            Vector3 lHalfExtents = (lpPlayerVehicleInfo->mAABB.mMax - lpPlayerVehicleInfo->mAABB.mMin) * rw::math::vpu::GetVecFloat_Half();
+            Vector3 lReciprocalHalfExtents = rw::math::vpu::GetVector3_One() / lHalfExtents;
 
-            // cpp:167 / :168 -- the car box's half extents and their reciprocal (One / half).
-            const Vector3 lHalfExtents = (lpPlayerVehicleInfo->mAABB.mMax - lpPlayerVehicleInfo->mAABB.mMin) * 0.5f;
-            const Vector3 lReciprocalHalfExtents(rw::math::vpu::detail::Vector3NativeReciprocal(lHalfExtents.mV));
+            // The contact normal without its part along the car's up axis, then in box units.
+            Vector3 lCurrentCollisionNormalNoY =
+                lpPlayerCrashInfo->mvCollisionNormal -
+                lpPlayerVehicleInfo->mRaceCarState.mTransform.GetY() *
+                    rw::math::vpu::Dot(lpPlayerCrashInfo->mvCollisionNormal, lpPlayerVehicleInfo->mRaceCarState.mTransform.GetY());
+            Vector3 lCurrentNormalisedAdjustedCollisionNormal =
+                rw::math::vpu::Normalize(rw::math::vpu::Mult(lCurrentCollisionNormalNoY, lReciprocalHalfExtents));
 
-            // cpp:170 -- the contact normal with its component along the car's up axis removed.
-            const Vector3 lCurrentCollisionNormalNoY =
-                lrNormal - lrCarTransform.yAxis * rw::math::vpu::Dot(lrNormal, lrCarTransform.yAxis);
+            VecFloat lXAngle = rw::math::vpu::Dot(lCurrentNormalisedAdjustedCollisionNormal, lpPlayerVehicleInfo->mRaceCarState.mTransform.GetX());
+            VecFloat lZAngle = rw::math::vpu::Dot(lCurrentNormalisedAdjustedCollisionNormal, lpPlayerVehicleInfo->mRaceCarState.mTransform.GetZ());
+            VecFloat lCosAngleForEqualOverlap(static_cast<f32>(std::cos(1.178097235970199 /* 0x820065E8, 67.5 degrees */)));
 
-            // cpp:171 -- into box units, then Normalize (no zero guard -- see the banner).
-            const Vector3 lAdjustedCollisionNormal =
-                rw::math::vpu::Mult(lCurrentCollisionNormalNoY, lReciprocalHalfExtents);
-            const Vector3 lCurrentNormalisedAdjustedCollisionNormal(__vmulfp(
-                lAdjustedCollisionNormal.mV,
-                rw::math::vpu::detail::Vector3NativeReciprocalRoot(
-                    __vmsum3fp(lAdjustedCollisionNormal.mV, lAdjustedCollisionNormal.mV), 2)));
-
-            // cpp:172 / :173 / :174.
-            const f32 lXAngle = rw::math::vpu::Dot(lCurrentNormalisedAdjustedCollisionNormal, lrCarTransform.xAxis);
-            const f32 lZAngle = rw::math::vpu::Dot(lCurrentNormalisedAdjustedCollisionNormal, lrCarTransform.zAxis);
-            const f32 lCosAngleForEqualOverlap = static_cast<f32>(std::cos(KD_ANGLE_FOR_EQUAL_OVERLAP));
-
-            // cpp:176.
             Vector3 lCarSpaceLeftOfActionLine;
             lCarSpaceLeftOfActionLine.SetZero();
 
             if (lXAngle > lCosAngleForEqualOverlap)
             {
                 mAnalysis.mxEventFlags |= CrashEvents::LeftImpact;
-                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine + Vector3(rw::math::vpu::detail::gKVector);
+                lCarSpaceLeftOfActionLine += rw::math::vpu::GetVector3_ZAxis();
             }
             if (lXAngle < -lCosAngleForEqualOverlap)
             {
                 mAnalysis.mxEventFlags |= CrashEvents::RightImpact;
-                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine - Vector3(rw::math::vpu::detail::gKVector);
+                lCarSpaceLeftOfActionLine -= rw::math::vpu::GetVector3_ZAxis();
             }
             if (lZAngle > lCosAngleForEqualOverlap)
             {
                 mAnalysis.mxEventFlags |= CrashEvents::FrontImpact;
-                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine - Vector3(rw::math::vpu::detail::gIVector);
+                lCarSpaceLeftOfActionLine -= rw::math::vpu::GetVector3_XAxis();
             }
             if (lZAngle < -lCosAngleForEqualOverlap)
             {
                 mAnalysis.mxEventFlags |= CrashEvents::RearImpact;
-                lCarSpaceLeftOfActionLine = lCarSpaceLeftOfActionLine + Vector3(rw::math::vpu::detail::gIVector);
+                lCarSpaceLeftOfActionLine += rw::math::vpu::GetVector3_XAxis();
             }
 
-            mAnalysis.mbSuggestLeftOfLineOfAction =
-                !(rw::math::vpu::Dot(lCarSpaceLeftOfActionLine, lCurrentNormalisedAdjustedCollisionNormal) > 0.0f);
+            if (rw::math::vpu::Dot(lCarSpaceLeftOfActionLine, lCurrentNormalisedAdjustedCollisionNormal) > rw::math::vpu::GetVecFloat_Zero())
+            {
+                mAnalysis.mbSuggestLeftOfLineOfAction = false;
+            }
+            else
+            {
+                mAnalysis.mbSuggestLeftOfLineOfAction = true;
+            }
 
-            // rw::math::vpu::IsZero(normal): the console tests |x|, |y|, |z| (and |x| again in the w
-            // lane, vrlimi128 @0x82209558) with `vcmpgtfp.` against FLT_EPSILON and reads CR6's
-            // "no lane true" bit. Written as that predicate, NOT as rw IsZero's `<=`, so a NaN
-            // normal counts as zero exactly as it does on the console.
-            if (!(std::fabs(lrNormal.GetX().GetFloat()) > rw::math::fpu::EPSILON
-                  || std::fabs(lrNormal.GetY().GetFloat()) > rw::math::fpu::EPSILON
-                  || std::fabs(lrNormal.GetZ().GetFloat()) > rw::math::fpu::EPSILON))
+            if (rw::math::vpu::IsZero(lpPlayerCrashInfo->mvCollisionNormal))
             {
                 mAnalysis.Clear();
             }

@@ -47,21 +47,22 @@ namespace BrnDirector
     {
         LiveCamUpdate(lrCamera);
 
+        // ARTIST reads the module, the editor state and the UI again at each use (0x82250EDC..0x82250FA4).
         CgsDev::DebugInterface lDebugInterface;
-        CgsDev::DebugUI::DebugUI& lrDebugUI = lDebugInterface.GetUI();
-        ICEWrapper& lrICEWrapper = mpDirectorModule->GetICEWrapper();
 
-        lrICEWrapper.SetAcceptInput(!lrDebugUI.IsVisible());
+        mpDirectorModule->GetICEWrapper().SetAcceptInput(!lDebugInterface.GetUI().IsVisible());
 
-        const bool lbEditorActive = lrICEWrapper.IsEditorActive();
-        if (!mpDirectorModule->mbUseIceWrapperCamera && lbEditorActive)
-            lrICEWrapper.ReconstructCameraMover(
+        if (!mpDirectorModule->mbUseIceWrapperCamera && mpDirectorModule->GetICEWrapper().IsEditorActive())
+        {
+            mpDirectorModule->GetICEWrapper().ReconstructCameraMover(
                 mpDirectorResourceManager->GetIceResourceManager());
-        mpDirectorModule->mbUseIceWrapperCamera = lbEditorActive;
+        }
+        mpDirectorModule->mbUseIceWrapperCamera = mpDirectorModule->GetICEWrapper().IsEditorActive();
 
-        if (!lrDebugUI.IsVisible() && lbEditorActive)
-            lrICEWrapper.UpdateAction(lpInput->GetControll()->mDebugController);
-
+        if (!lDebugInterface.GetUI().IsVisible() && mpDirectorModule->GetICEWrapper().IsEditorActive())
+        {
+            mpDirectorModule->GetICEWrapper().UpdateAction(lpInput->GetControll()->mDebugController);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -128,24 +129,18 @@ namespace BrnDirector
 
             if (liNumValues == 6)
             {
-                {
-                    const Vector3 lAggregateValue(lafValues[0], lafValues[1], lafValues[2]);
-                    mpInstance->mFlyCamPosition = lAggregateValue;
-                }
-                {
-                    const Vector3 lAggregateValue(lafValues[3], lafValues[4], lafValues[5]);
-                    mpInstance->mFlyCamTarget = lAggregateValue;
-                }
+                mpInstance->mFlyCamPosition = Vector3(lafValues[0], lafValues[1], lafValues[2]);
+                mpInstance->mFlyCamTarget   = Vector3(lafValues[3], lafValues[4], lafValues[5]);
                 mpInstance->muLiveCamRequest = E_LIVECAMREQUEST_FLY_CAMERA;
             }
         }
         else if (_stricmp(lpcKey, "StartRenderMetrics") == 0)
         {
-            const char* lpcContent =
-                static_cast<const char*>(lpMessage->GetKeyContent("StartRenderMetrics"));
+            // The content byte is read before the module (0x82209770, 0x82209778).
+            const u8 luArg = static_cast<u8>(*lpMessage->GetKeyContent("StartRenderMetrics"));
             Arbitrator& lrArbitrator = mpInstance->mpDirectorModule->GetArbitrator();
             lrArbitrator.SetDoRenderMetrics(true);
-            lrArbitrator.SetRenderMetricsArg(static_cast<u8>(*lpcContent));
+            lrArbitrator.SetRenderMetricsArg(luArg);
         }
         else if (_stricmp(lpcKey, "StopRenderMetrics") == 0)
         {
@@ -162,7 +157,7 @@ namespace BrnDirector
             {
                 lpTakeData = mpInstance->mpDirectorModule->GetICEWrapper().GetAuthor()
                                  .CreateNewTake("New Take", mpInstance->miCurrentTakeGuid);
-                CGS_ASSERT(lpTakeData, "lpTakeData");   // :219 (non-fatal; EditorOn runs regardless)
+                CGS_ASSERT_AT(lpTakeData, "lpTakeData", CGS_ARTIST_FILE, 219);   // non-fatal; EditorOn runs regardless
             }
             mpInstance->mpDirectorModule->GetICEWrapper().EditorOn(lpTakeData);
         }
@@ -181,7 +176,7 @@ namespace BrnDirector
             {
                 lpTakeData = mpInstance->mpDirectorModule->GetICEWrapper().GetAuthor()
                                  .CreateNewTake("New Assembly", mpInstance->miCurrentTakeGuid);
-                CGS_ASSERT(lpTakeData, "lpTakeData");   // :244 (non-fatal; EditAssembly runs regardless)
+                CGS_ASSERT_AT(lpTakeData, "lpTakeData", CGS_ARTIST_FILE, 244);   // non-fatal; EditAssembly runs regardless
             }
             mpInstance->mpDirectorModule->GetICEWrapper().GetAuthor().EditAssembly(lpTakeData);
         }
@@ -192,9 +187,10 @@ namespace BrnDirector
 
             if (mpInstance->mpDirectorResourceManager->GetKeyAnimFromGuid(liGuid) != 0)
             {
-                ICEWrapper& lrICEWrapper = mpInstance->mpDirectorModule->GetICEWrapper();
-                if (lrICEWrapper.GetEditor().miState > 0)   // editor up (AreMenusActive)
-                    lrICEWrapper.GetAuthor().SetAssemblySourceTake(liGuid);
+                if (mpInstance->mpDirectorModule->GetICEWrapper().IsEditorActive())
+                {
+                    mpInstance->mpDirectorModule->GetICEWrapper().GetAuthor().SetAssemblySourceTake(liGuid);
+                }
             }
         }
         else if (_stricmp(lpcKey, "ICESetPostFXHook") == 0)
@@ -206,7 +202,7 @@ namespace BrnDirector
                 mpInstance->mpDirectorModule->GetICEWrapper().GetEditor();
             // Editor up AND the current channel is 9 (the X360 literal; channel 9
             // == the gameplay space in the ICE space table).
-            if (lrEditor.miState > 0 && lrEditor.miCurrentChannel == 9)
+            if (lrEditor.AreMenusActive() && lrEditor.miCurrentChannel == 9)
                 lrEditor.SetCurrentIntervalValue(44, liValue);   // element 44: the post-FX hook slot
         }
     }

@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                       // CGS_ASSERT (handle IsAllocated check)
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorState.h"   // ArbitratorState / ArbStateSharedInfo
 #include "GameSource/Director/Camera/BrnBehaviourManager.h"              // Camera::BehaviourHandle
+#include "GameSource/Director/Camera/Behaviours/BrnBehaviourInterpolate.h"  // Camera::BehaviourInterpolate::Parameters (by value)
 
 // ============================================================================
 // GameSource/Director/Arbitrator/States/BrnArbStateOnlineRaceIntro.h
@@ -115,32 +116,11 @@ namespace BrnDirector
         // GetProducedCamera / Release with it, all bodied, so this header no longer declares any
         // of them.
 
-        // ---- the per-take interpolation parameters (mInterpolatorParams, +0x194, 0x10) -----
-        // The BehaviourInterpolate::Parameters block Construct seeds and Update hands to the
-        // interpolator setup. The declaration record names the member
-        // BrnDirector::Camera::BehaviourInterpolate::Parameters but the BehaviourInterpolate TU's
-        // minimal slice models Parameters as an opaque type; the four words Construct writes are
-        // reproduced here BY VALUE so the seed is byte-faithful. FLAG: the field ROLES are not
-        // recovered (only the seeded values are asm-attested: {+0x00:0, +0x04:8, +0x08:0,
-        // +0x0C:2}); replace with the real BehaviourInterpolate::Parameters layout when that TU
-        // lands. Kept a nested POD (not the shared slice's empty Parameters) so the 16-byte
-        // seed has somewhere faithful to live without forking the shared type.
-        struct InterpolatorParameters
-        {
-            InterpolatorParameters()
-                : muField00(0), muField04(0), muField08(0), muField0C(0) {}
-
-            u32 muField00;   // +0x00  Construct: 0
-            u32 muField04;   // +0x04  Construct: 8   (FLAG: role not recovered)
-            u32 muField08;   // +0x08  Construct: 0
-            u32 muField0C;   // +0x0C  Construct: 2   (FLAG: role not recovered)
-        };
-
         static const u32 KU_NUM_RIVAL_BEHAVIOURS = 3;
 
         // ---- members, declaration order; offsets in comments -----------------------------
         Camera::BehaviourHandle<Camera::BehaviourInterpolate> mInterpolator;       // +0x180
-        InterpolatorParameters                        mInterpolatorParams;   // +0x194
+        Camera::BehaviourInterpolate::Parameters      mInterpolatorParams;   // +0x194 (0x10)
         Camera::BehaviourHandle<Camera::BehaviourIceAnim> maRivalBehaviourHandle[KU_NUM_RIVAL_BEHAVIOURS]; // +0x1A4
         Camera::BehaviourHandle<Camera::BehaviourIceAnim> mPlayerBehaviourHandle; // +0x1E0
         Camera::BehaviourHandle<Camera::BehaviourIceAnim> mLightsBehaviourHandle; // +0x1F4
@@ -162,17 +142,6 @@ namespace BrnDirector
         // Allocate + configure the rival "show" ICE-anim behaviour for rival liRivalIndex from
         // the event's online-race-start shot group.
         void SetupRivalMovie(ArbStateSharedInfo& lrSharedInfo, u32 luRivalIndex);   // @cpp:472
-
-        // Allocate the take-to-take interpolator and latch it to blend lrFrom -> lrTo over
-        // mfTimeToSpendInterpolating, seeded from mInterpolatorParams. De-inlines the console's
-        // interpolator-setup sequence (NewBehaviour<BehaviourInterpolate> + the per-take params
-        // + the Setup over the two producing cameras) the MOVING_TO_* edges share.
-        // FLAG: the console builds the from/to camera references from the producing
-        // BehaviourHandles before the multi-arg Setup; modelled here through the BehaviourInterpolate
-        // named-setup API, NOT paraphrased to per-field stores.
-        void SetupInterpolator(ArbStateSharedInfo& lrSharedInfo,
-                               const Camera::Camera& lrFromCamera,
-                               const Camera::Camera& lrToCamera);
     };
 }
 
