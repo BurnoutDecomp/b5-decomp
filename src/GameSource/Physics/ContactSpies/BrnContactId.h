@@ -61,10 +61,32 @@ namespace PhysicsModuleIO
         ContactId() : muId(0xFFFFFFFFu) {}
         explicit ContactId(u32 luId) : muId(luId) {}
 
-        void Set(PhysicsModuleIO::ECustomQueueTypes leQueue, s32 liEventIndex, u8 lu8UserData);
-        void SetQueueId(PhysicsModuleIO::ECustomQueueTypes leQueue);
-        void SetEventIndex(u16 lu16EventIndex);
-        void SetUserData(u8 lu8UserData);
+        // DWARF :73 / :77 / :81 / :85, header-inline: Set checks the index (:122) and fills the three fields through the setters (locals :137,
+        // :138, :148, :159). VehicleManager::BridgeSimpleTrafficWithCarContactsToSimulation 0x825C85B8..0x825C8604.
+        void Set(PhysicsModuleIO::ECustomQueueTypes leContactQueue, s32 liEventIndex, u8 lu8UserData)
+        {
+            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535, "liEventIndex >= 0 && liEventIndex < 65535",
+                          CGS_ARTIST_BRNCONTACTID_H_FILE, 122);
+            SetQueueId(leContactQueue);
+            SetEventIndex(static_cast<u16>(liEventIndex));
+            SetUserData(lu8UserData);
+        }
+        void SetQueueId(PhysicsModuleIO::ECustomQueueTypes leContactQueue)
+        {
+            u8 lu8QueueId = static_cast<u8>(leContactQueue);
+            u32 luQueueIdShifted = static_cast<u32>(lu8QueueId) << 24;
+            muId = (muId & ~KU_QUEUE_ID_MASK) | luQueueIdShifted;
+        }
+        void SetEventIndex(u16 lu16EventIndex)
+        {
+            u32 luEventIndex = lu16EventIndex;
+            muId = (muId & ~KU_EVENT_INDEX_MASK) | luEventIndex;
+        }
+        void SetUserData(u8 lu8UserData)
+        {
+            u32 luUserDataShifted = static_cast<u32>(lu8UserData) << 16;
+            muId = (muId & ~KU_USER_DATA_MASK) | luUserDataShifted;
+        }
 
         // GetQueueId / GetEventIndex: INLINE, newly attested 2026-08-06 by
         // PhysicsModuleIO::PotentialContactInterface::GetEvent(ContactId) @0x825A06A0, which

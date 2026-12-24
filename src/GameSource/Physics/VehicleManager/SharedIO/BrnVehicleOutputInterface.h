@@ -26,6 +26,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                          // CgsModule::EventQueue<T,N>
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTestNearest.h"   // InEventLineTestNearest (AddLineRequest)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                  // CgsModule::VariableEventQueue<BUFSIZE,ALIGN>
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                        // CgsContainers::BitArray<N>
 #include <cstring>                                                                // std::memcpy (VehicleOutputInterface::Append's block copy)
@@ -665,6 +666,33 @@ namespace Vehicle
             mAddJointQueue.Clear();
             mChangeRigidBodyInertiaQueue.Clear();
             mRemoveJointQueue.Clear();
+        }
+
+        // DWARF :225, header-inline: VehicleManager::GenerateAboveGroundLineTests 0x82633A78..0x82633AEC builds the event on the stack
+        // and posts it as type 6.
+        void AddLineRequest(CgsSceneManager::SceneQueryId lQueryId, u32 lx32EntityTypeFlags, u8 lxVolumeTypeFlags,
+                            Vector3 lLineStart, Vector3 lLineEnd, CgsSceneManager::EntityId lExcludeEntityId)
+        {
+            CgsSceneManager::SceneManagerIO::InEventLineTestNearest lEvent;
+            lEvent.mQueryId = lQueryId;
+            lEvent.mx32EntityTypeFlags = lx32EntityTypeFlags;
+            lEvent.mxVolumeTypeFlags = lxVolumeTypeFlags;
+            lEvent.mLineStart = lLineStart;
+            lEvent.mLineEnd = lLineEnd;
+            lEvent.mExcludeEntityId = lExcludeEntityId;
+            lEvent.meExclusionMode = CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY;
+            mRequestFineLineQueue.AddEvent<CgsSceneManager::SceneManagerIO::InEventLineTestNearest>(lEvent, 6);
+        }
+
+        // DWARF :216 `int32_t RemoveRigidBody(RigidBodyId, bool)`, header-inline (PS3 lines :676 / :677): ARTIST builds the event on
+        // the stack and posts it, e.g. VehicleManager::ProcessRemoveEvents 0x826164D0..0x826164E8.
+        s32 RemoveRigidBody(CgsPhysics::RigidBodyId lRigidBodyId, bool lbFailIfRigidBodyNotFound)
+        {
+            CgsPhysics::PhysicsSimulationIO::InRemoveRigidBody lEvent;
+            lEvent.mID = lRigidBodyId;
+            lEvent.mbFailIfRigidBodyNotFound = lbFailIfRigidBodyNotFound;
+            mRemoveRigidBodyQueue.AddEvent(lEvent);
+            return mRemoveRigidBodyQueue.GetLength() - 1;
         }
 
         // @0x825E7170 (DWARF :236). Validate the event's three handles, then queue it.

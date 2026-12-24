@@ -1163,7 +1163,10 @@ private:
 // :943 and :944, ARTIST 0x825B4E08..0x825B4E4C in VehicleManager's wrapper 0x825B4DE0 and again in
 // ValidateTrafficContact 0x825CAD58). A traffic car with no physical body keeps the 0x7F map slot
 // (KU8_INVALID_MAP, h:428) and ends the lookup without an assert; the id is built by EntityId::Set.
-inline bool PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID_Safe(
+// __forceinline on the four conditions of Wheel::GetPosition: DWARF homes it here; the PS3 line table expands it, assert :944 included, in
+// HandleTrafficCarTrafficCarPotentialContact (twice) and HandleTrafficCarWorldPotentialContact; ARTIST keeps no copy of it and expands it at
+// every caller (also 0x8263ED2C, 0x8263EDDC, 0x8263F204); with plain `inline` this unity keeps a call, even in the wrapper 0x825B4DE0.
+__forceinline bool PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID_Safe(
     CgsSceneManager::EntityId lGlobalEntityId,
     CgsSceneManager::EntityId* lpOutPhysicsEntityId) const
 {

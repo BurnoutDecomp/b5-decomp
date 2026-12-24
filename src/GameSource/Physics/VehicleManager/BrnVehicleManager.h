@@ -815,7 +815,7 @@ namespace Vehicle
         // slow-motion block, which inlines slot 0's read (`ldx` this+43744).
         CgsPhysics::RigidBodyId GetRigidBodyId(s32 liRaceCarIndex)
         {
-            return CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[liRaceCarIndex]);
+            return maRaceCarHandlingBodyIDs[liRaceCarIndex];
         }
 
         // DWARF :995. Resolve a handling-body id to its race car: linear-search the
@@ -950,6 +950,19 @@ namespace Vehicle
                                         Matrix44Affine lInitialWorldSpaceTransform,
                                         f32 lfInitialDamageAmount,
                                         Deformation::DeformationResetType leBaseDeformationType);
+
+        // DWARF :1140, header-inline (PS3 h:1657): the three bytes of a line test's query id (ProcessAboveGroundLineTestsResults
+        // 0x82618484..0x82618554).
+        void GetDataFromQueryID(CgsSceneManager::SceneQueryId lQueryId, u8* lpu8Owner, u8* lpu8VehicleIndex, u8* lpu8Wheel) const
+        {
+            *lpu8Owner = static_cast<u8>((lQueryId >> 16) & 0xFF);
+            *lpu8VehicleIndex = static_cast<u8>((lQueryId >> 8) & 0xFF);
+            *lpu8Wheel = static_cast<u8>(lQueryId & 0xFF);
+        }
+
+        // DWARF `void RemoveRaceCarDeformationModel(DeformationInputInterface*, int32_t)`: inlined at its one call, ProcessRemoveEvents
+        // 0x82616450..0x826164B8.
+        void RemoveRaceCarDeformationModel(Deformation::DeformationInputInterface* lpDeformationInterface, s32 liVehicleIndex);
 
         // @0x825E9380 (175) -- ADDED 2026-08-11 (create-drain wave). DWARF BrnVehicleManager.h
         // :1335. Walk the live-car bitset and hide every NETWORK car for at least liFrames frames.
@@ -2388,7 +2401,7 @@ namespace Vehicle
         // 43744 + 64 == 43808, which is exactly where maRaceCarCrashes starts. RigidBodyId is
         // modelled as u64 (the sentinel it is seeded with, qword_82F2A3A8, is a 64-bit value --
         // the same K_INVALID_RIGID_BODY_ID idiom CgsPhysicsSimulationModule.h already names).
-        u64                  maRaceCarHandlingBodyIDs[8]; // +43744 (8 * 8 = 64; ends 43808)
+        CgsPhysics::RigidBodyId maRaceCarHandlingBodyIDs[8]; // +43744 (8 * 8 = 64; ends 43808)
 
         // The crash-data pool @ +43808 (32 * 12 = 384; ends at 44192, abutting maeRaceCarTypes).
         // Spelling per the DWARF (`RaceCarCrashData[32] maRaceCarCrashes`).

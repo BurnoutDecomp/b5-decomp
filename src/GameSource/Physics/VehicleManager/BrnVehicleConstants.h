@@ -9,6 +9,8 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
+    const u8 ku8MaxNumRaceCars = 8;   // DWARF BrnVehicleConstants.h:29
+
     // Surface-property bank (DecFIGS BrnVehicleConstants.h/.cpp; Breaker globals
     // byte_82FB7DF0, dword_82F2A10C, unk_82FB8DE0/8890/8BD0 and byte_82FB7DF4).
     // ReadSurfaceProperties replaces the three vector tables and water flags from the

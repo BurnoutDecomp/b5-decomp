@@ -369,6 +369,13 @@ namespace Vehicle
         // traffic-box test, `lvx [vehPhys+0x6A0]` @0x825DC0xx).
         Vector3 GetHalfExtent() const { return mHalfExtent; }
 
+        // DWARF BrnSimpleVehiclePhysics.h:641, header-inline: VehicleManager::UpdateTriangleCache 0x82615D6C..0x82615DCC (the half
+        // extent plus the padding 0x82FB91D0, then the vector's length).
+        VecFloat GetInnerCacheSphereRadius() const
+        {
+            return rw::math::vpu::Magnitude(mHalfExtent + kvfVehicleTriangleCachePadding);
+        }
+
     protected:
         // ==========================================================================================
         // THE OWN-MEMBER BLOCK, SEATED 2026-08-03 (VehiclePhysics own-block wave).

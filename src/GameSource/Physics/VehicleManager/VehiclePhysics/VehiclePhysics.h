@@ -690,6 +690,30 @@ namespace Vehicle
         // DWARF VehiclePhysics.h:2015 (header-inline; _compile BrnPhysicsUnity2.cpp:7283).
         void SetDeformationModelIsActive(bool lbDeformationModelIsActive) { mbDeformationModelIsActive = lbDeformationModelIsActive; }
 
+        // DWARF VehiclePhysics.h:661 / :685 and WasContactingRaceCarWithinTime, header-inline: VehicleManager::
+        // CheckForPlayerSlammingAIIntoAI 0x8263E0C4..0x8263E11C (+0x1050 lane z, +0x1150) and CheckForHittingAlreadyCrashingCar
+        // 0x8263DB2C (+0xEF0 lane y).
+        VecFloat GetTimeSinceLastRaceCarContact() const
+        {
+            return mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ();
+        }
+        void SetTimeSinceLastRaceCarContact(VecFloat lvfTime)
+        {
+            mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.SetZ(lvfTime);
+        }
+        // VehicleManager::HandleRaceCarRaceCarContact 0x82643CAC..0x82643CBC: the timer lane to zero, then the other car.
+        void RecordRaceCarContact(s8 li8RaceCarIndex)
+        {
+            SetTimeSinceLastRaceCarContact(rw::math::vpu::GetVecFloat_Zero());
+            mi8LastContactedRaceCar = li8RaceCarIndex;
+        }
+        VecFloat GetTimeCrashing() const { return mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetY(); }
+        bool WasContactingRaceCarWithinTime(s8 li8RaceCarIndex, VecFloat lvfTime) const
+        {
+            return li8RaceCarIndex == mi8LastContactedRaceCar && GetTimeSinceLastRaceCarContact() < lvfTime;
+        }
+        // DWARF VehiclePhysics.h:424, header-inline (VehicleManager::CheckForVerticalTakedown 0x8263D7CC: +0x1060 lane z).
+        VecFloat GetTimeInAir() const { return mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ(); }
         // DWARF VehiclePhysics.h:697. ARTIST reads the +0xEF0 register's lane x and splats it
         // (`lvx128 ; vspltw v0,v0,0`, VehicleManager::SetNetworkCarCrashing 0x82634800).
         VecFloat GetSpeedOnLastCrashMPH() const { return mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.X(); }

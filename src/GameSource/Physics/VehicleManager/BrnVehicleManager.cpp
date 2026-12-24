@@ -68,95 +68,10 @@ namespace Vehicle
 {
     namespace vpu = rw::math::vpu;   // vpu::Dot (T-bone side-speed gates, wave B3b)
 
-    namespace
-    {
-        // VecFloat is Vector4 here and has no scalar constructor; the console's `vspltw` splat.
-        // (Same helper the traffic TU keeps file-locally -- neither is exported.)
-        inline VecFloat SplatVecFloat_VM(f32 lfValue)
-        {
-            return VecFloat(lfValue);
-        }
-
-        // The console's `vmsum3fp128` -- a three-lane dot product left splatted across the
-        // register. Every call site here consumes one lane, so it reduces to the scalar sum.
-        inline f32 Dot3_VM(const Vector3& lrA, const Vector3& lrB)
-        {
-            return lrA.GetX() * lrB.GetX() + lrA.GetY() * lrB.GetY() + lrA.GetZ() * lrB.GetZ();
-        }
-
-        // The console's length idiom: dot3 the vector with itself, take an estimated reciprocal
-        // square root, refine it with two Newton steps, multiply back -- and vsel a hard zero over
-        // the result when the squared length compared equal to zero (the rsqrt of 0 is infinite).
-        // The two Newton steps only chase the estimate's error, so the host takes the exact root.
-        inline f32 Length3_VM(const Vector3& lrV)
-        {
-            const f32 lfLengthSq = lrV.GetX() * lrV.GetX() + lrV.GetY() * lrV.GetY() + lrV.GetZ() * lrV.GetZ();
-            if (lfLengthSq == 0.0f)
-                return 0.0f;   // asm vcmpeqfp128 + vsel against the zero register
-            return std::sqrt(lfLengthSq);
-        }
-
-        // The car-vs-car impact speed CheckForHittingAlreadyCrashingCar builds for each of its two
-        // arms, read from asm @0x8263DC30..DC68 and @0x8263DE40..DE78 (identical but for which car
-        // is the victim):
-        //     lvx128 v13, mpContact, 0x30        ; the contact normal
-        //     lvx128 v125/126, victimPhys, 0x20  ; victimPhys+0x20 == mTransform.yAxis (Up)
-        //     vmsum3fp128 / vmulfp128 / vsubfp   ; flat = normal - up*dot3(up, normal)
-        //     lvx128 v12, lpInfo, 0x30           ; lpInfo+0x30 == mClosingVelocityAtoB
-        //     vmsum3fp128 v13, v13, v12          ; dot3(flat, closingVelocity)
-        //     vandc v1, v13, sign-mask           ; fabs
-        // This is the SAME construction the race-car-vs-TRAFFIC arm uses
-        // (BrnVehicleManager_RaceCarTrafficContact.cpp:306-312), except that arm projects out the
-        // RACE CAR's Up while this one projects out the VICTIM's -- which is what the two distinct
-        // lvx bases (r30 vs r29, swapped between the arms) say.
-        inline f32 CarCarImpactSpeed(const Vector3& lrContactNormal,
-                                     const Vector3& lrVictimUp,
-                                     const Vector3& lrClosingVelocity)
-        {
-            const f32 lfAlongUp = lrContactNormal.GetX() * lrVictimUp.GetX()
-                                + lrContactNormal.GetY() * lrVictimUp.GetY()
-                                + lrContactNormal.GetZ() * lrVictimUp.GetZ();
-            const f32 lfFlatX = lrContactNormal.GetX() - lrVictimUp.GetX() * lfAlongUp;
-            const f32 lfFlatY = lrContactNormal.GetY() - lrVictimUp.GetY() * lfAlongUp;
-            const f32 lfFlatZ = lrContactNormal.GetZ() - lrVictimUp.GetZ() * lfAlongUp;
-            return std::fabs(lfFlatX * lrClosingVelocity.GetX()
-                           + lfFlatY * lrClosingVelocity.GetY()
-                           + lfFlatZ * lrClosingVelocity.GetZ());
-        }
-
-        // CheckForHittingAlreadyCrashingCar passes a flat 1.0 scale on both arms
-        // (vspltisw v124,1 ; vcsxwfp128 v127,v124,0 ; vmr128 v2,v127 at both call sites).
-        const f32 KF_PILEON_CRASH_THRESHOLD_SCALE = 1.0f;
-
-        // CheckForPlayerSlammingAIIntoAI selects its scale per victim through the shared vsel mask
-        // pair at 0x8327F240: TRUE -> 2.0f (materialised inline), FALSE -> unk_82FB8320, which its
-        // static-init thunk @0x82C5BB60..BB84 fills with splat(flt_82004018) == 0.75f. BOTH values
-        // are read from the image; neither is a guess. The selector predicate itself is reconstructed
-        // in CheckForPlayerSlammingAIIntoAI from the victim's own VehiclePhysics fields.
-        const f32 KF_SLAM_REVENGE_CRASH_THRESHOLD_SCALE = 2.0f;   // inline vspltisw/vcfsx
-
-        // Shunt/nudge alignment cap: the summed |dot| of each car's At axis against the contact normal
-        // must stay BELOW this, or the contact is too head-on to be a shunt.
-        static const f32 KF_SHUNT_ALIGNMENT_MIN    = 1.9f;    // flt_8207104C (image-read)
-        // Revenge windows on VehiclePhysics' time-since-last-race-car-contact lane (seconds): the player only counts as a
-        // car's current attacker while its last contact is this recent (KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI below).
-        static const f32 KF_REVENGE_WINDOW_PILEON  = 1.0f;    // asm vcsxwfp128 v124,0 -> 1.0f
-        // Pile-on timing band on the crashing car's time-crashing lane (seconds): it must have been
-        // crashing longer than the floor to be a pile-on target at all, and less than the ceiling for
-        // the player-revenge takedown to register.
-        static const f32 KF_PILEON_MIN_TIME_CRASHING     = 1.0f;   // asm vcsxwfp128 v124,0 -> 1.0f
-        static const f32 KF_PILEON_REVENGE_MAX_CRASHING  = 0.5f;   // asm vcsxwfp128 v124,1 -> 0.5f
-        // Aggressive-driving veto: a player slam is suppressed while the relevant grinding frame
-        // counter is still below this many frames.
-        static const u8  KU_GRINDING_FRAMES_VETO   = 30;      // asm cmplwi 0x1E
-        // ...and only while the slam-steer itself is still below this bound.
-        static const f32 KF_GRINDING_VETO_STEER_BOUND = 0.5f; // flt_82001DA0 (image-read)
-        // Per-car-type slam severity speed, indexed by BrnWorld::ERaceCarType. Above the entry the
-        // in-band contact is a SLAM, at or below it trading paint. The console reads this flat table
-        // with no bounds check (`clrlslwi` index scale only).
-        static const f32 KAF_SLAM_SEVERITY_SPEED_BY_CAR_TYPE[8] =
-            { 0.1f, 0.3f, 0.1f, 0.1f, 2.0f, 4.0f, 2.0f, 0.0f };   // flt_82F2A218 (image-read)
-    }
+    // DWARF BrnVehicleImpactConstants.cpp:93 `extern float32_t[4]` (that file is not in the tree yet), ARTIST 0x82F2A218 in writable
+    // .data; KAF_MAX_SLAM_DURATION follows it at 0x82F2A228. PS3 names it at CheckForSlamAndTradingPaint :4870 / :4905. Indexed by
+    // BrnWorld::ERaceCarType: above the entry the contact is a slam, at or below it trading paint.
+    f32 KAF_MIN_SLAM_STEERING[4] = { 0.1f, 0.3f, 0.1f, 0.1f };
 
     // ---- The file-scope constants of ARTIST's BrnVehicleManager.cpp that are set by dynamic initialisers ----------------------
     // ARTIST _cinit 0x82CD1628..0x82CD1690 (thunks 0x82C5B830..0x82C5BC78). The table keeps definition order, so the DWARF line
@@ -222,6 +137,8 @@ namespace Vehicle
 
 const VecFloat KVF_MAX_SHOW_TIME_SHUNT_SPEED_INCREASE(100000.0f);      // :4569 0x820080E8
 const VecFloat KVF_MIN_SLAM_COS_ANGLE(0.75f);                          // :4783 0x82004018
+const f32 KF_SLAM_POWER_TO_OVERRIDE_GRIND = 0.5f;                      // :4784 0x82001DA0
+const u8 KU8_FRAMES_SINCE_LAST_GRIND_TO_DISCARD_SLAMS = 30;            // :4785
 const VecFloat KF_TBONE_EDGE_DISTANCE(1.0f);                           // :5153 0x82001C98
 VecFloat KF_VERTICAL_TAKEDOWN_BOX_OVERLAP(0.8f);                       // :5248 0x8208F9C8
 VecFloat KF_VERTICAL_TAKEDOWN_AIR_TIME(0.2f);                          // :5249 0x82004744
@@ -240,41 +157,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    // Game event 31: three words, as written at 0x82643B34..0x82643B54.
-    struct ImpactIoEventRecord : public CgsModule::Event
-    {
-        EImpactType meImpactType;
-        EActiveRaceCarIndex meAggressorIndex;
-        EActiveRaceCarIndex meVictimIndex;
-    };
-    CGS_STATIC_ASSERT((sizeof(ImpactIoEventRecord) == 12), "Impact game-event payload");
-
-    // The grind-event record HandleRaceCarRaceCarContact's pre-pass pushes onto the player-driver
-    // queue (asm AddEventSafe(..., 31, 12) -- a 12-byte event). The X360 writes a grind type (7 or 8)
-    // at +0 and two -1 sentinels (v205/v206). FLAG: 12-byte layout modelled as the fields the asm
-    // writes; only the byte SIZE (12) is asm-proven.
-    struct GrindIoEventRecord : public CgsModule::Event
-    {
-        s32 miGrindType;   // +0 (asm v204 = 7 or 8)
-        s32 miReservedA;   // +4 (asm v205 = -1)
-        s32 miReservedB;   // +8 (asm v206 = -1)
-    };
-
-    // The takedown-scored event HandleRaceCarRaceCarContact pushes when a takedown registers
-    // (asm AddEvent(..., 31, 12) @0x82643B58). FLAG: 12-byte layout modelled; size 12 asm-proven.
-    //
-    // +0 was declared `f32 mfImpactMagnitude`. All three of the event's
-    // stack stores are `stw` (0x82643B34 / 0x82643B3C / 0x82643B54), and +0's r23 is the very same
-    // register 0x826439E8 stamps into maeImpactType[victim] -- loaded once at 0x82643908 from
-    // var_14C and never rewritten in between. It is the EImpactType word. (Same mis-typing that
-    // the tuning-bank wave found on the maeImpactType array itself: a slot IDA had typed float.)
-    struct TakedownIoEventRecord : public CgsModule::Event
-    {
-        s32 miImpactType;      // +0 (asm r23 == var_14C == the value maeImpactType[victim] gets)
-        s32 miAttackerIndex;   // +4 (asm r26 == var_148 @0x82643998 -- FLAG: provenance untraced)
-        s32 miReserved;        // +8 (asm var_144 == r31 @0x826435BC -- FLAG: the -1 written is unproven)
-    };
-
     // -------------------------------------------------------------------------------------------
     // HandleRaceCarRaceCarContact  @0x82642F78  -- STAGE 1, the car-vs-car contact driver.
     //
@@ -300,25 +182,37 @@ namespace Vehicle
         VehicleOutputInterface* lpVehicleOutputInterface,
         VehicleManagerOutputInterface* lpManagerOutputInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
-        f32 lfTimestep)
+        f32 lfTimeStep)
     {
-        (void)lfTimestep;
-        CGS_ASSERT((static_cast<u32>(lContact.mEntityIdA) >> 24) == 1, "Contact A must be a race car");
-        CGS_ASSERT((static_cast<u32>(lContact.mEntityIdB) >> 24) == 1, "Contact B must be a race car");
-        const s32 liIndexA = (static_cast<u32>(lContact.mEntityIdA) >> 10) & 0x3FFF;
-        const s32 liIndexB = (static_cast<u32>(lContact.mEntityIdB) >> 10) & 0x3FFF;
+        CGS_ASSERT_AT(lContact.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                      "lContact.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 6333);
+        CGS_ASSERT_AT(lContact.mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                      "lContact.mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 6334);
+
+        s32 liIndexA = lContact.mEntityIdA.GetEntityIndex();
+        s32 liIndexB = lContact.mEntityIdB.GetEntityIndex();
+
         if (!mbSlamsAndShuntsOn)
+        {
             return;
+        }
+
         if (!mUsedRaceCars.IsBitSet(liIndexA) || !mUsedRaceCars.IsBitSet(liIndexB))
+        {
             return;
+        }
 
-        const f32 lfNormalLength = std::sqrt(vpu::Dot(lContact.mNormal, lContact.mNormal));
-        CGS_ASSERT(lfNormalLength - 1.0f <= 0.05f && lfNormalLength - 1.0f >= -0.05f,
-                   "Race-car contact normal must be unit length");
+        CGS_ASSERT_AT(rw::math::fpu::IsZero(rw::math::vpu::Magnitude(lContact.mNormal) - 1.0f, 0.05f),
+                      "rw::math::fpu::IsZero(rw::math::vpu::Magnitude(lContact.mNormal) - 1.0f, 0.05f)", CGS_ARTIST_FILE, 6351);
 
-        RaceCarPhysics& lrCarA = maRaceCarVehicles[liIndexA];
-        RaceCarPhysics& lrCarB = maRaceCarVehicles[liIndexB];
-        RaceCarResponseInfo lInfo = {};
+        RaceCarResponseInfo lInfo;
+        lInfo.meActiveRaceCarIndexA = static_cast<EActiveRaceCarIndex>(liIndexA);
+        lInfo.meActiveRaceCarIndexB = static_cast<EActiveRaceCarIndex>(liIndexB);
+        lInfo.mbRaceCarAIsPlayer = maeRaceCarTypes[liIndexA] == BrnWorld::E_RACE_CAR_TYPE_PLAYER;
+        lInfo.mbRaceCarBIsPlayer = maeRaceCarTypes[liIndexB] == BrnWorld::E_RACE_CAR_TYPE_PLAYER;
+        lInfo.mbRaceCarAIsNetworkCar = maeRaceCarTypes[liIndexA] == BrnWorld::E_RACE_CAR_TYPE_NETWORK;
+        lInfo.mbRaceCarBIsNetworkCar = maeRaceCarTypes[liIndexB] == BrnWorld::E_RACE_CAR_TYPE_NETWORK;
+        lInfo.mbOtherCarIsAI = maeRaceCarTypes[liIndexA] == BrnWorld::E_RACE_CAR_TYPE_AI || maeRaceCarTypes[liIndexB] == BrnWorld::E_RACE_CAR_TYPE_AI;
         lInfo.mpContact = &lContact;
         lInfo.mpRequestOutputInterface = lpRequestOutputInterface;
         lInfo.mpVehicleOutputInterface = lpVehicleOutputInterface;
@@ -326,144 +220,187 @@ namespace Vehicle
         lInfo.mpDeformationInterface = lpDeformationInterface;
         lInfo.mRaceCarAEntityID = lContact.mEntityIdA;
         lInfo.mRaceCarBEntityID = lContact.mEntityIdB;
-        lInfo.meActiveRaceCarIndexA = static_cast<EActiveRaceCarIndex>(liIndexA);
-        lInfo.meActiveRaceCarIndexB = static_cast<EActiveRaceCarIndex>(liIndexB);
-        lInfo.mpRaceCarA = &lrCarA;
-        lInfo.mpRaceCarB = &lrCarB;
-        lInfo.mbRaceCarAIsPlayer = maeRaceCarTypes[liIndexA] == BrnWorld::E_RACE_CAR_TYPE_PLAYER;
-        lInfo.mbRaceCarBIsPlayer = maeRaceCarTypes[liIndexB] == BrnWorld::E_RACE_CAR_TYPE_PLAYER;
-        lInfo.mbRaceCarAIsNetworkCar = maeRaceCarTypes[liIndexA] == BrnWorld::E_RACE_CAR_TYPE_NETWORK;
-        lInfo.mbRaceCarBIsNetworkCar = maeRaceCarTypes[liIndexB] == BrnWorld::E_RACE_CAR_TYPE_NETWORK;
-        lInfo.mbOtherCarIsAI = maeRaceCarTypes[liIndexA] == BrnWorld::E_RACE_CAR_TYPE_AI
-                           || maeRaceCarTypes[liIndexB] == BrnWorld::E_RACE_CAR_TYPE_AI;
-        lInfo.mbRaceCarAIsCrashing = lrCarA.mbCrashing;
-        lInfo.mbRaceCarBIsCrashing = lrCarB.mbCrashing;
-        // manager+0x1AF0 == car+0x13B0: last-frame velocity, not the post-solver velocity.
-        lInfo.mClosingVelocityAtoB = vpu::Subtract(lrCarA.mLastLinearVelocity, lrCarB.mLastLinearVelocity);
-        lInfo.mfClosingSpeed = std::sqrt(vpu::Dot(lInfo.mClosingVelocityAtoB, lInfo.mClosingVelocityAtoB));
-        lInfo.mfRaceCarASpeed = std::sqrt(vpu::Dot(lrCarA.mLastLinearVelocity, lrCarA.mLastLinearVelocity));
-        lInfo.mfRaceCarBSpeed = std::sqrt(vpu::Dot(lrCarB.mLastLinearVelocity, lrCarB.mLastLinearVelocity));
-        lInfo.mRaceCarATransform = lrCarA.mTransform;
-        lInfo.mRaceCarBTransform = lrCarB.mTransform;
-        // Normalize both forward axes before acos (0x826434A8..0x8264352C).
-        const Vector3 lvForwardA = vpu::Normalize(lrCarA.mTransform.At());
-        const Vector3 lvForwardB = vpu::Normalize(lrCarB.mTransform.At());
-        f32 lfAlignment = vpu::Dot(lvForwardA, lvForwardB);
-        if (lfAlignment < -1.0f) lfAlignment = -1.0f;
-        if (lfAlignment > 1.0f) lfAlignment = 1.0f;
-        // 0x82643524 vmaxfp / 0x82643528 vminfp128 (the clamp above, a NaN kept), then 0x8264352C
-        // bl XMVectorACos (crash parity FX-GATE: the console's own arc-cosine, not std::acos).
-        lInfo.mfAngleBetweenCars = std::fabs(XboxMath::XMVectorACos(lfAlignment));
+        lInfo.mpRaceCarA = &maRaceCarVehicles[liIndexA];
+        lInfo.mpRaceCarB = &maRaceCarVehicles[liIndexB];
+        lInfo.mbRaceCarAIsCrashing = maRaceCarVehicles[liIndexA].IsCrashing();
+        lInfo.mbRaceCarBIsCrashing = maRaceCarVehicles[liIndexB].IsCrashing();
+        lInfo.mClosingVelocityAtoB = maRaceCarVehicles[liIndexA].mLastLinearVelocity - maRaceCarVehicles[liIndexB].mLastLinearVelocity;
+        lInfo.mvfSlamMagnitude = rw::math::vpu::GetVecFloat_Zero();
+        lInfo.mfNormalStressSq = 0.0f;
+        lInfo.mfClosingSpeed = rw::math::vpu::Magnitude(lInfo.mClosingVelocityAtoB);
+        lInfo.mRaceCarATransform = lInfo.mpRaceCarA->GetTransform();
+        lInfo.mRaceCarBTransform = lInfo.mpRaceCarB->GetTransform();
+        lInfo.mfAngleBetweenCars = rw::math::fpu::Abs(rw::math::vpu::AngleBetweenVectors(lInfo.mRaceCarATransform.At(), lInfo.mRaceCarBTransform.At()));
+        lInfo.meImpactType = E_IMPACT_NONE;
+        lInfo.mbCrashRaceCarA = false;
+        lInfo.mbCrashRaceCarB = false;
+        lInfo.mbPlayerWonImpact = false;
         lInfo.meAggressorActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
         lInfo.meVictimActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
+        lInfo.muImpactScore = 0;
         lInfo.meImpactSitutation = E_IMPACT_SITUATION_INVALID;
-        CGS_ASSERT(!(lInfo.mbRaceCarAIsPlayer && lInfo.mbRaceCarBIsPlayer), "Both contact cars are players");
-        CGS_ASSERT(liIndexA != liIndexB, "Race-car contact indices must differ");
-        if ((lInfo.mbRaceCarAIsCrashing && lInfo.mbRaceCarBIsCrashing)
-            || (lInfo.mbRaceCarAIsNetworkCar && lInfo.mbRaceCarBIsNetworkCar))
-            return;
+        lInfo.mfRaceCarASpeed = rw::math::vpu::Magnitude(lInfo.mpRaceCarA->mLastLinearVelocity);
+        lInfo.mfRaceCarBSpeed = rw::math::vpu::Magnitude(lInfo.mpRaceCarB->mLastLinearVelocity);
 
-        const bool lbPlayerInvolved = lInfo.mbRaceCarAIsPlayer || lInfo.mbRaceCarBIsPlayer;
-        if (lbPlayerInvolved && CheckForGrindingAndRubbing(&lInfo)
-            && mePlayerActiveRaceCarIndex == -1)
+        CGS_ASSERT_AT(!(lInfo.mbRaceCarAIsPlayer && lInfo.mbRaceCarBIsPlayer), "!(lInfo.mbRaceCarAIsPlayer && lInfo.mbRaceCarBIsPlayer)",
+                      CGS_ARTIST_FILE, 6405);
+        CGS_ASSERT_STREAM_AT(lInfo.meActiveRaceCarIndexA != lInfo.meActiveRaceCarIndexB,
+                             "ActiveRaceCarIndexA is " << lInfo.meActiveRaceCarIndexA << " which is the same as ActiveRaceCarIndexB", CGS_ARTIST_FILE, 6407);
+        CGS_ASSERT_STREAM_AT(liIndexA != liIndexB, "liIndexA is the same as liIndexB\n", CGS_ARTIST_FILE, 6409);
+
+        if (lInfo.mbRaceCarAIsCrashing && lInfo.mbRaceCarBIsCrashing)
         {
-            // These fixed [7] seats and the absent-player gate are literal in ARTIST.
-            s32 liGrindingType = -1;
-            if (mafPlayerGrindingOtherDurationSeconds[7] >= 1.0f)
-                liGrindingType = 7;
-            else if (mafOtherGrindingPlayerDurationSeconds[7] >= 0.8f)
-                liGrindingType = 8;
-            if (liGrindingType != -1)
+            return;
+        }
+
+        if (lInfo.mbRaceCarAIsNetworkCar && lInfo.mbRaceCarBIsNetworkCar)
+        {
+            return;
+        }
+
+        bool lbPlayerInvolvedInImpact = lInfo.mbRaceCarAIsPlayer || lInfo.mbRaceCarBIsPlayer;
+
+        if (lbPlayerInvolvedInImpact && CheckForGrindingAndRubbing(&lInfo))
+        {
+            BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue = lpVehicleOutputInterface->GetGameEventQueue();
+
+            // The aggressor is still the -1 it was set to above: ARTIST reads the elements in front of the two arrays (0x826437A8 / 0x826437D8).
+            if (mePlayerActiveRaceCarIndex == lInfo.meAggressorActiveRaceCarIndex)
             {
-                ImpactIoEventRecord lEvent;
-                lEvent.meImpactType = static_cast<EImpactType>(liGrindingType);
-                lEvent.meAggressorIndex = static_cast<EActiveRaceCarIndex>(-1);
-                lEvent.meVictimIndex = static_cast<EActiveRaceCarIndex>(-1);
-                lpVehicleOutputInterface->GetGameEventQueue()->AddEventSafe(&lEvent, 31, sizeof(lEvent));
+                if (mafOtherGrindingPlayerDurationSeconds[mePlayerActiveRaceCarIndex] >= 1.0f)
+                {
+                    BrnGameState::GameStateModuleIO::VehicleImpactEvent lVehicleImpactEvent;
+                    lVehicleImpactEvent.meImpactType = E_IMPACT_GRINDING;
+                    lVehicleImpactEvent.meAggressorActiveRaceCarIndex = lInfo.meAggressorActiveRaceCarIndex;
+                    lVehicleImpactEvent.meVictimActiveRaceCarIndex = lInfo.meVictimActiveRaceCarIndex;
+                    lpGameEventQueue->AddEventSafe(&lVehicleImpactEvent, BrnGameState::GameStateModuleIO::VehicleImpactEvent::mseType, sizeof(lVehicleImpactEvent));
+                }
+                else if (mafRubbingDurationSeconds[mePlayerActiveRaceCarIndex] >= 0.8f)
+                {
+                    BrnGameState::GameStateModuleIO::VehicleImpactEvent lVehicleImpactEvent;
+                    lVehicleImpactEvent.meImpactType = E_IMPACT_RUBBING;
+                    lVehicleImpactEvent.meAggressorActiveRaceCarIndex = lInfo.meAggressorActiveRaceCarIndex;
+                    lVehicleImpactEvent.meVictimActiveRaceCarIndex = lInfo.meVictimActiveRaceCarIndex;
+                    lpGameEventQueue->AddEventSafe(&lVehicleImpactEvent, BrnGameState::GameStateModuleIO::VehicleImpactEvent::mseType, sizeof(lVehicleImpactEvent));
+                }
             }
         }
-        CheckForAllTypesOfImpacts(&lInfo);
-        if (lInfo.mbCrashRaceCarA)
-            SetRaceCarCrashing(lContact.mEntityIdA, lContact.mEntityIdB,
-                lContact.mNormal, lContact.mPointOnA, lpRequestOutputInterface,
-                lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface,
-                BrnGameState::E_TAKEDOWN_NONE);
-        if (lInfo.mbCrashRaceCarB)
-            SetRaceCarCrashing(lContact.mEntityIdB, lContact.mEntityIdA,
-                vpu::Negate(lContact.mNormal), lContact.mPointOnB, lpRequestOutputInterface,
-                lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface,
-                BrnGameState::E_TAKEDOWN_NONE);
 
-        if (lrCarA.mbCrashing || lrCarB.mbCrashing)
+        CheckForAllTypesOfImpacts(&lInfo);
+
+        if (lInfo.mbCrashRaceCarA)
+        {
+            SetRaceCarCrashing(lContact.mEntityIdA, lContact.mEntityIdB, lInfo.mpContact->mNormal, lInfo.mpContact->mPointOnA,
+                               lInfo.mpRequestOutputInterface, lInfo.mpManagerOutputInterface, lInfo.mpVehicleOutputInterface,
+                               lInfo.mpDeformationInterface, BrnGameState::E_TAKEDOWN_NONE);
+        }
+        if (lInfo.mbCrashRaceCarB)
+        {
+            SetRaceCarCrashing(lContact.mEntityIdB, lContact.mEntityIdA, -lInfo.mpContact->mNormal, lInfo.mpContact->mPointOnB,
+                               lInfo.mpRequestOutputInterface, lInfo.mpManagerOutputInterface, lInfo.mpVehicleOutputInterface,
+                               lInfo.mpDeformationInterface, BrnGameState::E_TAKEDOWN_NONE);
+        }
+
+        if (maRaceCarVehicles[lInfo.meActiveRaceCarIndexA].IsCrashing() || maRaceCarVehicles[lInfo.meActiveRaceCarIndexB].IsCrashing())
+        {
             return;
-        if ((liIndexA == mePlayerActiveRaceCarIndex && lrCarA.mPreviousControls.GetType() != E_DRIVER_TYPE_PLAYER)
-            || (liIndexB == mePlayerActiveRaceCarIndex && lrCarB.mPreviousControls.GetType() != E_DRIVER_TYPE_PLAYER))
+        }
+
+        if (lInfo.meActiveRaceCarIndexA == mePlayerActiveRaceCarIndex
+            && maRaceCarVehicles[lInfo.meActiveRaceCarIndexA].mPreviousControls.GetType() != E_DRIVER_TYPE_PLAYER)
+        {
             return;
+        }
+        if (lInfo.meActiveRaceCarIndexB == mePlayerActiveRaceCarIndex
+            && maRaceCarVehicles[lInfo.meActiveRaceCarIndexB].mPreviousControls.GetType() != E_DRIVER_TYPE_PLAYER)
+        {
+            return;
+        }
 
         if (lInfo.meImpactType != E_IMPACT_NONE)
         {
-            if (lbPlayerInvolved)
+            if (lbPlayerInvolvedInImpact)
             {
-                const s32 liPlayer = lInfo.mbRaceCarAIsPlayer ? liIndexA : liIndexB;
-                const s32 liOther = lInfo.mbRaceCarAIsPlayer ? liIndexB : liIndexA;
-                lInfo.mbPlayerWonImpact = liPlayer == lInfo.meAggressorActiveRaceCarIndex;
-                maeImpactType[liOther] = lInfo.meImpactType;
-                mafNoImpactTimeSeconds[liOther] = mfMinSecondsBetweenImpacts;
+                BrnGameState::GameStateModuleIO::VehicleImpactEvent lVehicleImpactEvent;
+                BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue = lpVehicleOutputInterface->GetGameEventQueue();
+                s32 liPlayerIndex = -1;
+                s32 liOtherIndex = -1;
+
+                if (lInfo.mbRaceCarAIsPlayer)
+                {
+                    liPlayerIndex = lInfo.meActiveRaceCarIndexA;
+                    liOtherIndex = lInfo.meActiveRaceCarIndexB;
+                }
+                else if (lInfo.mbRaceCarBIsPlayer)
+                {
+                    liPlayerIndex = lInfo.meActiveRaceCarIndexB;
+                    liOtherIndex = lInfo.meActiveRaceCarIndexA;
+                }
+                CGS_ASSERT_AT(liPlayerIndex != -1, "liPlayerIndex != -1", CGS_ARTIST_FILE, 6536);
+                CGS_ASSERT_AT(liOtherIndex != -1, "liOtherIndex != -1", CGS_ARTIST_FILE, 6537);
+
+                lInfo.mbPlayerWonImpact = lInfo.meAggressorActiveRaceCarIndex == liPlayerIndex;
+                maeImpactType[liOtherIndex] = lInfo.meImpactType;
+                mafNoImpactTimeSeconds[liOtherIndex] = mfMinSecondsBetweenImpacts;
                 lInfo.muImpactScore = 1;
-                mauImpactScore[liOther] = 1;
-                if (lInfo.mbPlayerWonImpact)
-                    mPlayerWonImpact.SetBit(liOther);
-                else
-                    mPlayerWonImpact.UnSetBit(liOther);
-                lpVehicleOutputInterface->FlagTakedownScoredForDriver(lInfo.mbPlayerWonImpact);
+                mauImpactScore[liOtherIndex] = lInfo.muImpactScore;
+                mPlayerWonImpact.SetBitToBool(liOtherIndex, lInfo.mbPlayerWonImpact);
+
+                AggressiveDrivingFlags* lpAggressiveDrivingFlags = &lpVehicleOutputInterface->GetAggressiveDrivingFlags();
+                lpAggressiveDrivingFlags->mbPlayerWonSlamThisFrame |= lInfo.mbPlayerWonImpact;
+                lpAggressiveDrivingFlags->mbPlayerLostSlamThisFrame |= !lInfo.mbPlayerWonImpact;
+
                 if (muTakedownEventsThisFrame < 32)
                 {
-                    ImpactIoEventRecord lEvent;
-                    lEvent.meImpactType = lInfo.meImpactType;
-                    lEvent.meAggressorIndex = lInfo.meAggressorActiveRaceCarIndex;
-                    lEvent.meVictimIndex = lInfo.meVictimActiveRaceCarIndex;
                     ++muTakedownEventsThisFrame;
-                    lpVehicleOutputInterface->GetGameEventQueue()->AddEvent(&lEvent, 31, sizeof(lEvent));
+                    lVehicleImpactEvent.meImpactType = lInfo.meImpactType;
+                    lVehicleImpactEvent.meAggressorActiveRaceCarIndex = lInfo.meAggressorActiveRaceCarIndex;
+                    lVehicleImpactEvent.meVictimActiveRaceCarIndex = lInfo.meVictimActiveRaceCarIndex;
+                    lpGameEventQueue->AddGameEvent(lVehicleImpactEvent);
                 }
             }
+
             GenerateContactSituation(&lInfo);
 
-            if (mbAllowSlamsAndShuntsEffectsForRivals)
+            if (lInfo.meImpactType == E_IMPACT_TRADING_PAINT || lInfo.meImpactType == E_IMPACT_SLAM || lInfo.meImpactType == E_IMPACT_BOOST_SLAM)
             {
-                switch (lInfo.meImpactType)
+                if (mbAllowSlamsAndShuntsEffectsForRivals == true)
                 {
-                case E_IMPACT_TRADING_PAINT: case E_IMPACT_SLAM: case E_IMPACT_BOOST_SLAM:
-                    ApplySlam(&lInfo); break;
-                case E_IMPACT_NUDGE: case E_IMPACT_SHUNT: case E_IMPACT_BOOST_SHUNT:
-                    ApplyShunt(&lInfo); break;
-                default: break;
+                    ApplySlam(&lInfo);
+                }
+            }
+            else if (lInfo.meImpactType == E_IMPACT_SHUNT || lInfo.meImpactType == E_IMPACT_BOOST_SHUNT || lInfo.meImpactType == E_IMPACT_NUDGE)
+            {
+                if (mbAllowSlamsAndShuntsEffectsForRivals == true)
+                {
+                    ApplyShunt(&lInfo);
                 }
             }
 
-            if (lbPlayerInvolved)
+            if (lbPlayerInvolvedInImpact)
             {
-                lrCarA.SetWheelVelocities(lrCarA.mLinearVelocity);
-                lrCarB.SetWheelVelocities(lrCarB.mLinearVelocity);
+                lInfo.mpRaceCarA->SetWheelVelocities(lInfo.mpRaceCarA->GetLinearVelocity());
+                lInfo.mpRaceCarB->SetWheelVelocities(lInfo.mpRaceCarB->GetLinearVelocity());
             }
         }
 
-        // 0x82C5B9B0 initializes 0x82FB7F40 (KF_VALID_TAKEDOWN_CONTACT_DISTANCE) from flt_82001DA0 == 0.5.
-        // Compare each contact point in that car's forward frame with its AABB minimum Z.
-        const f32 lfPointBAlongCar = vpu::Dot(lrCarB.mTransform.At(),
-            vpu::Subtract(lContact.mPointOnB, lrCarB.mTransform.Pos()));
-        if (!lrCarA.IsBeingSlamedOrShuntedByRaceCar(static_cast<s8>(liIndexB))
-            && vpu::Dot(lrCarA.mTransform.At(),
-                vpu::Subtract(lContact.mPointOnA, lrCarA.mTransform.Pos())) > lrCarA.mDeformableAABB.mMin.GetZ() * KF_VALID_TAKEDOWN_CONTACT_DISTANCE.mV.x
-            && lbPlayerInvolved)
+        // Remember who touched whom, unless the contact is only at the car's back end.
+        RaceCarPhysics* lpRaceCarPhysicsA = &maRaceCarVehicles[liIndexA];
+        RaceCarPhysics* lpRaceCarPhysicsB = &maRaceCarVehicles[liIndexB];
+        VecFloat lfMinA = lpRaceCarPhysicsA->GetDeformableAABB().GetMin().GetZ();
+        VecFloat lfMinB = lpRaceCarPhysicsB->GetDeformableAABB().GetMin().GetZ();
+        VecFloat lfContactDistanceA = rw::math::vpu::Dot(lpRaceCarPhysicsA->GetTransform().At(), lContact.mPointOnA - lpRaceCarPhysicsA->GetTransform().Pos());
+        VecFloat lfContactDistanceB = rw::math::vpu::Dot(lpRaceCarPhysicsB->GetTransform().At(), lContact.mPointOnB - lpRaceCarPhysicsB->GetTransform().Pos());
+
+        if (!lpRaceCarPhysicsA->IsBeingSlamedOrShuntedByRaceCar(liIndexB)
+            && lfContactDistanceA > lfMinA * KF_VALID_TAKEDOWN_CONTACT_DISTANCE && lbPlayerInvolvedInImpact)
         {
-            lrCarB.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() = 0.0f;
-            lrCarB.mi8LastContactedRaceCar = static_cast<s8>(liIndexA);
+            lpRaceCarPhysicsB->RecordRaceCarContact(liIndexA);
         }
-        if (!lrCarB.IsBeingSlamedOrShuntedByRaceCar(static_cast<s8>(liIndexA))
-            && lfPointBAlongCar > lrCarB.mDeformableAABB.mMin.GetZ() * KF_VALID_TAKEDOWN_CONTACT_DISTANCE.mV.x && lbPlayerInvolved)
+        if (!lpRaceCarPhysicsB->IsBeingSlamedOrShuntedByRaceCar(liIndexA)
+            && lfContactDistanceB > lfMinB * KF_VALID_TAKEDOWN_CONTACT_DISTANCE && lbPlayerInvolvedInImpact)
         {
-            lrCarA.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() = 0.0f;
-            lrCarA.mi8LastContactedRaceCar = static_cast<s8>(liIndexB);
+            lpRaceCarPhysicsA->RecordRaceCarContact(liIndexB);
         }
     }
 
@@ -814,16 +751,6 @@ namespace Vehicle
     // Trading-paint alignment-dot gate: KVF_MIN_SLAM_COS_ANGLE (unk_82FB8310). A dot >= this means the cars are aligned
     // enough to be side-by-side rather than a true crossing impact.
 
-    // EntityId packing helper: re-encode an active-race-car index into the EntityId word the
-    // commit routines decode. The X360 spells this `(luEntityIndex << 10) | 0x1000000` (the
-    // 0x1000000 type bits == E_ENTITYTYPE_RACECAR; the index occupies bits 10..23). Matches the
-    // inline encode in the heavier classifiers.
-    static inline CgsSceneManager::EntityId MakeRaceCarEntityId(u32 luEntityIndex)
-    {
-        CgsSceneManager::EntityId lId = (luEntityIndex << 10) | 0x1000000u;
-        return lId;
-    }
-
     // -------------------------------------------------------------------------------------------
     // CheckForTBoneTakedown  @0x8263D480  ->  T_BONE
     //
@@ -835,88 +762,68 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     bool VehicleManager::CheckForTBoneTakedown(RaceCarResponseInfo* lpInfo)
     {
-        // Already-crashing cars can't be freshly T-boned (asm: a2+80 / a2+81).
+        f32 lfAngleAwayFromPerpendicular;
+        bool lbTBoneTakedownOnB = false;
+        bool lbTBoneTakedownOnA = false;
+
         if (lpInfo->mbRaceCarAIsCrashing || lpInfo->mbRaceCarBIsCrashing)
-            return false;
-
-        // IsPointBetweenTwoParallelPlanes is recovered
-        // (@0x825C5660, four vector args -- point, a point on each plane, the shared normal) and
-        // this block is rebuilt from the caller asm @0x8263D4F0..0x8263D69C. The console's actual
-        // test is NOT "contact point in a slab": each arm asks whether ONE CAR'S POSITION lies
-        // inside the OTHER car's fore/aft slab (the slab built from that car's At axis and its
-        // deformable-AABB min/max z, inset by 1.0m each end == splat @0x82FB8280), gated on the
-        // rammer's lateral speed across the victim's side (|dot(victim.right, rammer.mLastLinear-
-        // Velocity)| > mfTBoneTakedownSpeed * 0.44704 -- a SPEED threshold, not a half-width).
-        bool lbARamsB = false;  // asm r9  (A's position inside B's slab; A supplies the side speed)
-        bool lbBRamsA = false;  // asm r26 (B's position inside A's slab)
-
-        // Perpendicularity band: ||angle| - pi/2| < band(deg) * (pi/180)  (flt_8208F604/8208F5F4).
-        const f32 lfPiOver2  = 1.5707964f;
-        const f32 lfDegToRad = 0.017453292f;
-        if (std::fabs(std::fabs(lpInfo->mfAngleBetweenCars) - lfPiOver2)
-            < mfTBoneTakedownMaxAngle * lfDegToRad)
         {
-            const f32 lfMinLateralSpeed = mfTBoneTakedownSpeed * CgsCore::KF_MPH_TO_MPS;   // flt_82F31928
+            return false;
+        }
 
-            RaceCarPhysics* const lpCarA =
-                &maRaceCarVehicles[static_cast<s32>(lpInfo->meActiveRaceCarIndexA)];
-            RaceCarPhysics* const lpCarB =
-                &maRaceCarVehicles[static_cast<s32>(lpInfo->meActiveRaceCarIndexB)];
+        lfAngleAwayFromPerpendicular = rw::math::fpu::Abs(rw::math::fpu::Abs(lpInfo->mfAngleBetweenCars) - rw::math::fpu::HALF_PI);
+        if (lfAngleAwayFromPerpendicular < rw::math::fpu::DegToRad(mfTBoneTakedownMaxAngle))
+        {
+            const RaceCarPhysics* lpRaceCarPhysicsA = &maRaceCarVehicles[lpInfo->meActiveRaceCarIndexA];
+            const RaceCarPhysics* lpRaceCarPhysicsB = &maRaceCarVehicles[lpInfo->meActiveRaceCarIndexB];
+            Matrix44Affine lTransformA = lpRaceCarPhysicsA->GetTransform();
+            Matrix44Affine lTransformB = lpRaceCarPhysicsB->GetTransform();
+            const CgsGeometric::AxisAlignedBox* lpBoxA = &lpRaceCarPhysicsA->GetDeformableAABB();
+            const CgsGeometric::AxisAlignedBox* lpBoxB = &lpRaceCarPhysicsB->GetDeformableAABB();
 
-            // Arm 1 -- A rams B's side: A's last linear velocity across B's right axis clears the
-            // threshold AND A's position sits between B's (inset) front/rear planes.
-            if (std::fabs(vpu::Dot(lpCarB->mTransform.xAxis, lpCarA->mLastLinearVelocity))
-                    > lfMinLateralSpeed)
+            Vector3 lFrontA = lTransformA.Pos() + lTransformA.At() * lpBoxA->GetMax().GetZ() - lTransformA.At() * KF_TBONE_EDGE_DISTANCE;
+            Vector3 lBackA = lTransformA.Pos() + lTransformA.At() * lpBoxA->GetMin().GetZ() + lTransformA.At() * KF_TBONE_EDGE_DISTANCE;
+            Vector3 lFrontB = lTransformB.Pos() + lTransformB.At() * lpBoxB->GetMax().GetZ() - lTransformB.At() * KF_TBONE_EDGE_DISTANCE;
+            Vector3 lBackB = lTransformB.Pos() + lTransformB.At() * lpBoxB->GetMin().GetZ() + lTransformB.At() * KF_TBONE_EDGE_DISTANCE;
+
+            VecFloat lfSpeedBRightAxis = rw::math::vpu::Abs(rw::math::vpu::Dot(lTransformA.Right(), lpRaceCarPhysicsB->mLastLinearVelocity));
+            VecFloat lfSpeedARightAxis = rw::math::vpu::Abs(rw::math::vpu::Dot(lTransformB.Right(), lpRaceCarPhysicsA->mLastLinearVelocity));
+
+            if (lfSpeedARightAxis > mfTBoneTakedownSpeed * CgsCore::KF_MPH_TO_MPS
+                && IsPointBetweenTwoParallelPlanes(lTransformA.Pos(), lFrontB, lBackB, lTransformB.At()))
             {
-                const Vector3 lvBFront = lpCarB->mTransform.zAxis * lpCarB->GetDeformableAABB().mMax.GetZ()
-                                       + lpCarB->mTransform.wAxis - lpCarB->mTransform.zAxis * KF_TBONE_EDGE_DISTANCE.mV.x;
-                const Vector3 lvBRear  = lpCarB->mTransform.zAxis * lpCarB->GetDeformableAABB().mMin.GetZ()
-                                       + lpCarB->mTransform.wAxis + lpCarB->mTransform.zAxis * KF_TBONE_EDGE_DISTANCE.mV.x;
-                if (IsPointBetweenTwoParallelPlanes(lpCarA->mTransform.wAxis, lvBFront, lvBRear,
-                                                    lpCarB->mTransform.zAxis))
-                {
-                    lbARamsB = true;
-                }
+                lbTBoneTakedownOnB = true;
             }
-
-            // Arm 2 -- only when arm 1 did not fire: B rams A's side, the mirrored test.
-            if (!lbARamsB
-                && std::fabs(vpu::Dot(lpCarA->mTransform.xAxis, lpCarB->mLastLinearVelocity))
-                       > lfMinLateralSpeed)
+            else if (lfSpeedBRightAxis > mfTBoneTakedownSpeed * CgsCore::KF_MPH_TO_MPS
+                     && IsPointBetweenTwoParallelPlanes(lTransformB.Pos(), lFrontA, lBackA, lTransformA.At()))
             {
-                const Vector3 lvAFront = lpCarA->mTransform.zAxis * lpCarA->GetDeformableAABB().mMax.GetZ()
-                                       + lpCarA->mTransform.wAxis - lpCarA->mTransform.zAxis * KF_TBONE_EDGE_DISTANCE.mV.x;
-                const Vector3 lvARear  = lpCarA->mTransform.zAxis * lpCarA->GetDeformableAABB().mMin.GetZ()
-                                       + lpCarA->mTransform.wAxis + lpCarA->mTransform.zAxis * KF_TBONE_EDGE_DISTANCE.mV.x;
-                if (IsPointBetweenTwoParallelPlanes(lpCarB->mTransform.wAxis, lvAFront, lvARear,
-                                                    lpCarA->mTransform.zAxis))
-                {
-                    lbBRamsA = true;
-                }
+                lbTBoneTakedownOnA = true;
             }
         }
 
-        if (!lbARamsB && !lbBRamsA)
-            return false;
+        if (lbTBoneTakedownOnB || lbTBoneTakedownOnA)
+        {
+            CgsSceneManager::EntityId lVictimCarId;
+            CgsSceneManager::EntityId lAggressorCarId;
 
-        const bool lbInPlanesA = lbARamsB;   // keep the downstream victim-order code readable
-        const bool lbInPlanesB = lbBRamsA;
+            if (lbTBoneTakedownOnB)
+            {
+                lVictimCarId = lpInfo->mpContact->mEntityIdB;
+                lAggressorCarId = lpInfo->mpContact->mEntityIdA;
+            }
+            else
+            {
+                lVictimCarId = lpInfo->mpContact->mEntityIdA;
+                lAggressorCarId = lpInfo->mpContact->mEntityIdB;
+            }
 
-        // Entity-id order, verbatim from the asm: the v4 (A-planes) path loads victim=idB,
-        // aggressor=idA; the v6 (B-planes) path loads victim=idA, aggressor=idB.
-        const CgsSceneManager::EntityId lVictim    = lbInPlanesA ? lpInfo->mRaceCarBEntityID : lpInfo->mRaceCarAEntityID;
-        const CgsSceneManager::EntityId lAggressor = lbInPlanesA ? lpInfo->mRaceCarAEntityID : lpInfo->mRaceCarBEntityID;
+            InstantTakedown(lVictimCarId, lAggressorCarId, lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA,
+                            lpInfo->mfNormalStressSq, lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
+                            lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_T_BONE);
+            return true;
+        }
 
-        InstantTakedown(lVictim, lAggressor,
-                        lpInfo->mpContact->mNormal,
-                        lpInfo->mpContact->mPointOnA,
-                        lpInfo->mfNormalStressSq,
-                        lpInfo->mpRequestOutputInterface,
-                        lpInfo->mpManagerOutputInterface,
-                        lpInfo->mpVehicleOutputInterface,
-                        lpInfo->mpDeformationInterface,
-                        BrnGameState::E_TAKEDOWN_T_BONE);
-        return true;
+        return false;
     }
 
     // -------------------------------------------------------------------------------------------
@@ -929,54 +836,94 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     bool VehicleManager::CheckForHeadToHead(RaceCarResponseInfo* lpInfo)
     {
-        if (lpInfo->mbRaceCarAIsCrashing || lpInfo->mbRaceCarBIsCrashing)
-            return false;
-        if (std::fabs(lpInfo->mfAngleBetweenCars) < (180.0f - mfMaxHeadToHeadAngle) * 0.017453292f)
-            return false;
-        const f32 lfMinimumSpeed = mfMinHeadToHeadIndividualSpeed * CgsCore::KF_MPH_TO_MPS;
-        if (!(lpInfo->mfRaceCarASpeed > lfMinimumSpeed) && !(lpInfo->mfRaceCarBSpeed > lfMinimumSpeed))
-            return false;
-        const f32 lfMomentumA = lpInfo->mpRaceCarA->GetMass() * lpInfo->mfRaceCarASpeed;
-        const f32 lfMomentumB = lpInfo->mpRaceCarB->GetMass() * lpInfo->mfRaceCarBSpeed;
-        CgsSceneManager::EntityId lVictimId;
-        CgsSceneManager::EntityId lAggressorId;
-        if (lfMomentumA > lfMomentumB)
+        CgsSceneManager::EntityId lVictimCarId;
+        CgsSceneManager::EntityId lAggressorCarId;
+        VehiclePhysics* lpRaceCarA;
+        VehiclePhysics* lpRaceCarB;
+        f32 lfRaceCarAMomentum;
+        f32 lfRaceCarBMomentum;
+        f32 lfHeadToHeadAngleCheck;
+        bool lbRaceCarAFast;
+        bool lbRaceCarBFast;
+        bool lbInstantTakedown = false;
+
+        if (!lpInfo->mbRaceCarAIsCrashing && !lpInfo->mbRaceCarBIsCrashing)
         {
-            if (lpInfo->mbRaceCarBIsNetworkCar) return false;
-            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
-            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
-            lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarAIsPlayer;
-            lVictimId = lpInfo->mpContact->mEntityIdB;
-            lAggressorId = lpInfo->mpContact->mEntityIdA;
+            lfHeadToHeadAngleCheck = rw::math::fpu::DegToRad(180.0f - mfMaxHeadToHeadAngle);
+            if (rw::math::fpu::Abs(lpInfo->mfAngleBetweenCars) >= lfHeadToHeadAngleCheck)
+            {
+                lbRaceCarAFast = lpInfo->mfRaceCarASpeed > mfMinHeadToHeadIndividualSpeed * CgsCore::KF_MPH_TO_MPS;
+                lbRaceCarBFast = lpInfo->mfRaceCarBSpeed > mfMinHeadToHeadIndividualSpeed * CgsCore::KF_MPH_TO_MPS;
+                if (lbRaceCarAFast || lbRaceCarBFast)
+                {
+                    lpRaceCarA = lpInfo->mpRaceCarA;
+                    lpRaceCarB = lpInfo->mpRaceCarB;
+                    lfRaceCarAMomentum = lpRaceCarA->GetMass() * lpInfo->mfRaceCarASpeed;
+                    lfRaceCarBMomentum = lpRaceCarB->GetMass() * lpInfo->mfRaceCarBSpeed;
+
+                    if (lfRaceCarAMomentum > lfRaceCarBMomentum)
+                    {
+                        if (!lpInfo->mbRaceCarBIsNetworkCar)
+                        {
+                            lVictimCarId = lpInfo->mpContact->mEntityIdB;
+                            lAggressorCarId = lpInfo->mpContact->mEntityIdA;
+                            lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarAIsPlayer;
+                            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+                            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+                            lbInstantTakedown = true;
+                            lpInfo->meImpactType = E_IMPACT_SHUNT;
+                            lpInfo->mfClosingSpeed *= 5.0f;
+                            ApplyShunt(lpInfo);
+                        }
+                    }
+                    else if (lfRaceCarAMomentum < lfRaceCarBMomentum)
+                    {
+                        if (!lpInfo->mbRaceCarAIsNetworkCar)
+                        {
+                            lVictimCarId = lpInfo->mpContact->mEntityIdA;
+                            lAggressorCarId = lpInfo->mpContact->mEntityIdB;
+                            lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarBIsPlayer;
+                            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+                            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+                            lbInstantTakedown = true;
+                            lpInfo->meImpactType = E_IMPACT_SHUNT;
+                            lpInfo->mfClosingSpeed *= 5.0f;
+                            ApplyShunt(lpInfo);
+                        }
+                    }
+                    else
+                    {
+                        if (!lpInfo->mbRaceCarBIsNetworkCar)
+                        {
+                            lpInfo->mbCrashRaceCarB = true;
+                        }
+                        if (!lpInfo->mbRaceCarAIsNetworkCar)
+                        {
+                            lpInfo->mbCrashRaceCarA = true;
+                        }
+                        return true;
+                    }
+
+                    if (lbInstantTakedown)
+                    {
+                        // Between two machines only one side decides the takedown (0x8263D3C0..0x8263D404).
+                        if (lpInfo->mbRaceCarBIsNetworkCar || lpInfo->mbRaceCarAIsNetworkCar)
+                        {
+                            if ((lpInfo->mbPlayerWonImpact && lAggressorCarId < lVictimCarId)
+                                || (!lpInfo->mbPlayerWonImpact && lVictimCarId < lAggressorCarId))
+                            {
+                                InstantTakedown(lVictimCarId, lAggressorCarId, lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA,
+                            lpInfo->mfNormalStressSq, lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
+                            lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_HEAD_ON);
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
         }
-        else if (lfMomentumA < lfMomentumB)
-        {
-            if (lpInfo->mbRaceCarAIsNetworkCar) return false;
-            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
-            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
-            lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarBIsPlayer;
-            lVictimId = lpInfo->mpContact->mEntityIdA;
-            lAggressorId = lpInfo->mpContact->mEntityIdB;
-        }
-        else
-        {
-            if (!lpInfo->mbRaceCarBIsNetworkCar) lpInfo->mbCrashRaceCarB = true;
-            if (!lpInfo->mbRaceCarAIsNetworkCar) lpInfo->mbCrashRaceCarA = true;
-            return true;
-        }
-        lpInfo->mfClosingSpeed *= 5.0f;
-        lpInfo->meImpactType = E_IMPACT_SHUNT;
-        ApplyShunt(lpInfo);
-        // The explicit HEAD_ON commit is network-only; offline falls through the classifier ladder.
-        if (!(lpInfo->mbRaceCarBIsNetworkCar || lpInfo->mbRaceCarAIsNetworkCar))
-            return false;
-        if (lpInfo->mbPlayerWonImpact ? !(static_cast<u32>(lAggressorId) < static_cast<u32>(lVictimId))
-                                     : !(static_cast<u32>(lVictimId) < static_cast<u32>(lAggressorId)))
-            return false;
-        InstantTakedown(lVictimId, lAggressorId, lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA,
-            lpInfo->mfNormalStressSq, lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
-            lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_HEAD_ON);
-        return true;
+
+        return false;
     }
 
     // -------------------------------------------------------------------------------------------
@@ -989,78 +936,59 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     bool VehicleManager::CheckForStationaryTargetTakedown(RaceCarResponseInfo* lpInfo)
     {
-        if (lpInfo->mbRaceCarAIsCrashing || lpInfo->mbRaceCarBIsCrashing)
-            return false;
-        if (!mbIsOnlineGameMode)
-            return false;
-
-        // Exclude coincident spawn positions: squared distance must be >= 0.04 (asm immediate
-        // 0.040000003). The asm subtracts the +160 / +224 transform lanes -- the position (Pos)
-        // axes of mRaceCarA/BTransform.
-        const Vector3 lvPosA = lpInfo->mRaceCarATransform.Pos();
-        const Vector3 lvPosB = lpInfo->mRaceCarBTransform.Pos();
-        const f32 ldx = lvPosA.GetX() - lvPosB.GetX();
-        const f32 ldy = lvPosA.GetY() - lvPosB.GetY();
-        const f32 ldz = lvPosA.GetZ() - lvPosB.GetZ();
-        const f32 lfDistSq = ldx * ldx + ldy * ldy + ldz * ldz;
-        // 0x8263D9DC branches OUT when 0.04 > distance squared.
-        if (lfDistSq < 0.040000003f)
-            return false;
-
-        // Speed asymmetry. The asm reads a2[23]/a2[24] (mfRaceCarASpeed/BSpeed).
-        const f32 lfSpeedA = lpInfo->mfRaceCarASpeed;
-        const f32 lfSpeedB = lpInfo->mfRaceCarBSpeed;
-        if (std::fabs(lfSpeedA - lfSpeedB) < KF_MIN_SPEED_DIFFERENCE_FOR_STATIONARY_TAKEDOWN) // flt_82FB8298
-            return false;
-
-        EActiveRaceCarIndex leVictim;
-        EActiveRaceCarIndex leAggressor;
-        CgsSceneManager::EntityId lVictimId;
-        CgsSceneManager::EntityId lAggressorId;
-        bool     lbPlayerWon;
-        // 0x8263DA04 `fcmpu cr6, speedA, speedB` ; 0x8263DA0C `ble cr6, 0x8263DA40` (40990034 = bc 4,25):
-        // the A-is-the-victim arm (0x8263DA40) is the TAKEN target, so an unordered (NaN) speed takes
-        // it too; only an ordered speedA ABOVE speedB falls through to the B-is-the-victim arm.
-        // (`speedA <= speedB` sent a NaN speed to the B arm.)
-        if (!(lfSpeedA > lfSpeedB))
+        if (!lpInfo->mbRaceCarAIsCrashing && !lpInfo->mbRaceCarBIsCrashing && mbIsOnlineGameMode)
         {
-            // A is the slower (stationary) VICTIM; B is the faster aggressor. (asm: speedA<=speedB)
-            // asm: stamps victim(+63)=v16=indexA, aggressor(+62)=v15=indexB; InstantTakedown victim=idA.
-            if (lfSpeedA > KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN || lfSpeedB < KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN) // flt_82FB829C / 7F18
+            Vector3 lVectorBetweenCars;
+            CgsSceneManager::EntityId lAggressorId;
+            CgsSceneManager::EntityId lVictimId;
+
+            lVectorBetweenCars = lpInfo->mRaceCarATransform.Pos() - lpInfo->mRaceCarBTransform.Pos();
+            if (rw::math::vpu::MagnitudeSquared(lVectorBetweenCars) < 0.040000003f /* 0x8209C76C */)
+            {
                 return false;
-            leVictim    = lpInfo->meActiveRaceCarIndexA; // asm v16 = a2+7  -> victim slot a2[63]
-            leAggressor = lpInfo->meActiveRaceCarIndexB; // asm v15 = a2+8  -> aggressor slot a2[62]
-            lVictimId    = lpInfo->mRaceCarAEntityID;    // asm v18 = a2+5
-            lAggressorId = lpInfo->mRaceCarBEntityID;    // asm v17 = a2+6
-            lbPlayerWon  = lpInfo->mbRaceCarBIsPlayer;   // asm v14 = *(a2+83)
-        }
-        else
-        {
-            // B is the slower (stationary) VICTIM; A is the faster aggressor.
-            if (lfSpeedB > KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN || lfSpeedA < KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN) // flt_82FB829C / 7F18
+            }
+
+            const f32 lfCarASpeed = lpInfo->mfRaceCarASpeed;
+            const f32 lfCarBSpeed = lpInfo->mfRaceCarBSpeed;
+            const f32 lfSpeedDifference = lfCarASpeed - lfCarBSpeed;
+
+            if (rw::math::fpu::Abs(lfSpeedDifference) < KF_MIN_SPEED_DIFFERENCE_FOR_STATIONARY_TAKEDOWN)
+            {
                 return false;
-            leVictim    = lpInfo->meActiveRaceCarIndexB;
-            leAggressor = lpInfo->meActiveRaceCarIndexA;
-            lVictimId    = lpInfo->mRaceCarBEntityID;
-            lAggressorId = lpInfo->mRaceCarAEntityID;
-            lbPlayerWon  = lpInfo->mbRaceCarAIsPlayer;   // asm v14 = *(a2+82)
+            }
+
+            if (lfCarASpeed > lfCarBSpeed)
+            {
+                if (lfCarBSpeed > KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN || lfCarASpeed < KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN)
+                {
+                    return false;
+                }
+                lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarAIsPlayer;
+                lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+                lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+                lAggressorId = lpInfo->mRaceCarAEntityID;
+                lVictimId = lpInfo->mRaceCarBEntityID;
+            }
+            else
+            {
+                if (lfCarASpeed > KF_MAX_VICIM_SPEED_FOR_STATIONARY_TAKEDOWN || lfCarBSpeed < KF_MIN_AGGRESSOR_SPEED_FOR_STATIONARY_TAKEDOWN)
+                {
+                    return false;
+                }
+                lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarBIsPlayer;
+                lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+                lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+                lAggressorId = lpInfo->mRaceCarBEntityID;
+                lVictimId = lpInfo->mRaceCarAEntityID;
+            }
+
+            InstantTakedown(lVictimId, lAggressorId, lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA,
+                            lpInfo->mfNormalStressSq, lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
+                            lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_STANDARD);
+            return true;
         }
 
-        // Stamp the impact bookkeeping the asm writes before committing.
-        lpInfo->meVictimActiveRaceCarIndex    = leVictim;    // asm *(_R11+63)=v16
-        lpInfo->meAggressorActiveRaceCarIndex = leAggressor; // asm *(_R11+62)=v15
-        lpInfo->mbPlayerWonImpact             = lbPlayerWon;  // asm *(_R11+258)=v14
-
-        InstantTakedown(lVictimId, lAggressorId,
-                        lpInfo->mpContact->mNormal,
-                        lpInfo->mpContact->mPointOnA,
-                        lpInfo->mfNormalStressSq,
-                        lpInfo->mpRequestOutputInterface,
-                        lpInfo->mpManagerOutputInterface,
-                        lpInfo->mpVehicleOutputInterface,
-                        lpInfo->mpDeformationInterface,
-                        BrnGameState::E_TAKEDOWN_STANDARD);
-        return true;
+        return false;
     }
 
     // -------------------------------------------------------------------------------------------
@@ -1076,33 +1004,66 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     bool VehicleManager::CheckForShuntAndNudge(RaceCarResponseInfo* lpInfo)
     {
-        if (HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexB)
-            || HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexA))
+        Vector3 lJoiningVector;
+        VecFloat lvfPlayerWithNormalDot;
+        VecFloat lvfOtherWithNormalDot;
+
+        if (HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexB) || HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexA))
+        {
             return false;
-        const f32 lfAlignment = std::fabs(vpu::Dot(lpInfo->mpContact->mNormal, lpInfo->mRaceCarATransform.At()))
-                              + std::fabs(vpu::Dot(lpInfo->mpContact->mNormal, lpInfo->mRaceCarBTransform.At()));
-        if (1.9f > lfAlignment)
+        }
+
+        lvfPlayerWithNormalDot = rw::math::vpu::Abs(rw::math::vpu::Dot(lpInfo->mpContact->mNormal, lpInfo->mRaceCarATransform.At()));
+        lvfOtherWithNormalDot = rw::math::vpu::Abs(rw::math::vpu::Dot(lpInfo->mpContact->mNormal, lpInfo->mRaceCarBTransform.At()));
+        if (lvfPlayerWithNormalDot + lvfOtherWithNormalDot < 1.9f /* 0x8207104C */)
+        {
             return false;
-        const bool lbAIsBehind = vpu::Dot(vpu::Subtract(lpInfo->mRaceCarBTransform.Pos(),
-            lpInfo->mRaceCarATransform.Pos()), lpInfo->mRaceCarATransform.At()) >= 0.0f;
-        lpInfo->meAggressorActiveRaceCarIndex = lbAIsBehind ? lpInfo->meActiveRaceCarIndexA : lpInfo->meActiveRaceCarIndexB;
-        lpInfo->meVictimActiveRaceCarIndex = lbAIsBehind ? lpInfo->meActiveRaceCarIndexB : lpInfo->meActiveRaceCarIndexA;
-        lpInfo->mbPlayerWonImpact = lbAIsBehind ? lpInfo->mbRaceCarAIsPlayer : lpInfo->mbRaceCarBIsPlayer;
-        // The AGGRESSOR must not already be receiving a shove from this victim (0x8261A4C4).
-        if (maRaceCarVehicles[lpInfo->meAggressorActiveRaceCarIndex].IsBeingSlamedOrShuntedByRaceCar(
-                static_cast<s8>(lpInfo->meVictimActiveRaceCarIndex)))
+        }
+
+        lJoiningVector = lpInfo->mRaceCarBTransform.Pos() - lpInfo->mRaceCarATransform.Pos();
+        if (rw::math::vpu::Dot(lJoiningVector, lpInfo->mRaceCarATransform.At()) >= rw::math::vpu::GetVecFloat_Zero())
+        {
+            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+            lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarAIsPlayer;
+        }
+        else
+        {
+            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+            lpInfo->mbPlayerWonImpact = lpInfo->mbRaceCarBIsPlayer;
+        }
+
+        if (maRaceCarVehicles[lpInfo->meAggressorActiveRaceCarIndex].IsBeingSlamedOrShuntedByRaceCar(lpInfo->meVictimActiveRaceCarIndex))
+        {
             return false;
+        }
+
         if (lpInfo->mfClosingSpeed > mfFatalShuntSpeed * CgsCore::KF_MPH_TO_MPS)
         {
-            if (!lpInfo->mbRaceCarAIsNetworkCar) lpInfo->mbCrashRaceCarA = true;
-            if (!lpInfo->mbRaceCarBIsNetworkCar) lpInfo->mbCrashRaceCarB = true;
+            if (!lpInfo->mbRaceCarAIsNetworkCar)
+            {
+                lpInfo->mbCrashRaceCarA = true;
+            }
+            if (!lpInfo->mbRaceCarBIsNetworkCar)
+            {
+                lpInfo->mbCrashRaceCarB = true;
+            }
             return true;
         }
-        lpInfo->meImpactType = lpInfo->mfClosingSpeed > mfMinShuntSpeed * CgsCore::KF_MPH_TO_MPS
-                            ? E_IMPACT_SHUNT : E_IMPACT_NUDGE;
-        if (maRaceCarDrivers[lpInfo->meAggressorActiveRaceCarIndex].mControls.mbBoost
-            && lpInfo->meImpactType == E_IMPACT_SHUNT)
+
+        if (lpInfo->mfClosingSpeed > mfMinShuntSpeed * CgsCore::KF_MPH_TO_MPS)
+        {
+            lpInfo->meImpactType = E_IMPACT_SHUNT;
+        }
+        else
+        {
+            lpInfo->meImpactType = E_IMPACT_NUDGE;
+        }
+        if (maRaceCarDrivers[lpInfo->meAggressorActiveRaceCarIndex].mControls.mbBoost && lpInfo->meImpactType == E_IMPACT_SHUNT)
+        {
             lpInfo->meImpactType = E_IMPACT_BOOST_SHUNT;
+        }
         return true;
     }
 
@@ -1123,72 +1084,113 @@ namespace Vehicle
     bool VehicleManager::CheckForSlamAndTradingPaint(RaceCarResponseInfo* lpInfo)
     {
         if (lpInfo->mbRaceCarAIsCrashing || lpInfo->mbRaceCarBIsCrashing)
-            return false;
-        if (HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexA)
-            || HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexB))
-            return false;
-        if (KVF_MIN_SLAM_COS_ANGLE.mV.x > vpu::Dot(lpInfo->mRaceCarATransform.At(), lpInfo->mRaceCarBTransform.At()))
-            return false;
-        const Vector3 lvBToA = vpu::Subtract(lpInfo->mRaceCarATransform.Pos(), lpInfo->mRaceCarBTransform.Pos());
-        const f32 lfSideA = vpu::Dot(lvBToA, lpInfo->mRaceCarATransform.Right());
-        const f32 lfSideB = vpu::Dot(lvBToA, lpInfo->mRaceCarBTransform.Right());
-        const f32 lfSteerA = (lfSideA > 0.0f ? 1.0f : lfSideA >= 0.0f ? 0.0f : -1.0f) * lpInfo->mpRaceCarA->GetSlamSteering();
-        const f32 lfSteerB = -(lfSideB > 0.0f ? 1.0f : lfSideB >= 0.0f ? 0.0f : -1.0f) * lpInfo->mpRaceCarB->GetSlamSteering();
-        const bool lbPlayerInvolved = lpInfo->mbRaceCarAIsPlayer || lpInfo->mbRaceCarBIsPlayer;
-        // 0x8261A0F8 `fcmpu cr6, closing, min` ; 0x8261A0FC `ble cr6, 0x8261A37C` (40990280 = bc 4,25):
-        // the branch to `li r3, 0` is TAKEN whenever GT is clear -- an ordered closing at or under the
-        // minimum AND an unordered (NaN) one -- so only an ordered closing ABOVE it falls through to the
-        // fatal test. (`closing <= min` let a NaN closing through to the arms.)
-        if (!(lpInfo->mfClosingSpeed > mfMinTradingPaintSpeed * CgsCore::KF_MPH_TO_MPS))
-            return false;
-        if (lpInfo->mfClosingSpeed > mfFatalSlamSpeed * CgsCore::KF_MPH_TO_MPS)
         {
-            if (!lpInfo->mbRaceCarAIsNetworkCar) lpInfo->mbCrashRaceCarA = true;
-            if (!lpInfo->mbRaceCarBIsNetworkCar) lpInfo->mbCrashRaceCarB = true;
+            return false;
+        }
+
+        Matrix44Affine lRaceCarATransform = lpInfo->mRaceCarATransform;
+        Matrix44Affine lRaceCarBTransform = lpInfo->mRaceCarBTransform;
+
+        if (HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexA) || HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexB)
+            || rw::math::vpu::Dot(lRaceCarATransform.At(), lRaceCarBTransform.At()) < KVF_MIN_SLAM_COS_ANGLE)
+        {
+            return false;
+        }
+
+        Vector3 lJoiningVector = lRaceCarATransform.Pos() - lRaceCarBTransform.Pos();
+        f32 lfPlayerSlamPower = rw::math::vpu::Sgn(rw::math::vpu::Dot(lJoiningVector, lRaceCarATransform.Right())) * lpInfo->mpRaceCarA->GetSlamSteering();
+        f32 lfOtherSlamPower = -rw::math::vpu::Sgn(rw::math::vpu::Dot(lJoiningVector, lRaceCarBTransform.Right())) * lpInfo->mpRaceCarB->GetSlamSteering();
+        bool lbPlayerInvolved = lpInfo->mbRaceCarAIsPlayer || lpInfo->mbRaceCarBIsPlayer;
+
+        if (lpInfo->mfClosingSpeed > mfMinTradingPaintSpeed * CgsCore::KF_MPH_TO_MPS)
+        {
+            bool lbBoost;
+            u8 lu8RaceCarType;
+
+            if (lpInfo->mfClosingSpeed > mfFatalSlamSpeed * CgsCore::KF_MPH_TO_MPS)
+            {
+                if (!lpInfo->mbRaceCarAIsNetworkCar)
+                {
+                    lpInfo->mbCrashRaceCarA = true;
+                }
+                if (!lpInfo->mbRaceCarBIsNetworkCar)
+                {
+                    lpInfo->mbCrashRaceCarB = true;
+                }
+                return true;
+            }
+
+            if (lfPlayerSlamPower >= lfOtherSlamPower && lfPlayerSlamPower > 0.0f
+                && !lpInfo->mpRaceCarA->IsBeingSlamedOrShuntedByRaceCar(lpInfo->meActiveRaceCarIndexB))
+            {
+                lu8RaceCarType = maeRaceCarTypes[lpInfo->meActiveRaceCarIndexA];
+                if (lbPlayerInvolved && lfPlayerSlamPower < KF_SLAM_POWER_TO_OVERRIDE_GRIND)
+                {
+                    // A slam no stronger than this does not count while the two are still grinding.
+                    if (lpInfo->meActiveRaceCarIndexA == mePlayerActiveRaceCarIndex
+                        && mau8FramesSincePlayerGrindingOther[lpInfo->meActiveRaceCarIndexB] < KU8_FRAMES_SINCE_LAST_GRIND_TO_DISCARD_SLAMS)
+                    {
+                        return false;
+                    }
+                    if (lpInfo->meActiveRaceCarIndexB == mePlayerActiveRaceCarIndex
+                        && mau8FramesSinceOtherGrindingPlayer[lpInfo->meActiveRaceCarIndexA] < KU8_FRAMES_SINCE_LAST_GRIND_TO_DISCARD_SLAMS)
+                    {
+                        return false;
+                    }
+                }
+
+                if (lfPlayerSlamPower > KAF_MIN_SLAM_STEERING[lu8RaceCarType])
+                {
+                    lpInfo->meImpactType = E_IMPACT_SLAM;
+                }
+                else
+                {
+                    lpInfo->meImpactType = E_IMPACT_TRADING_PAINT;
+                }
+                lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+                lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+                lpInfo->mvfSlamMagnitude = lfPlayerSlamPower;
+            }
+            else if (lfOtherSlamPower > 0.0f && !lpInfo->mpRaceCarB->IsBeingSlamedOrShuntedByRaceCar(lpInfo->meActiveRaceCarIndexA))
+            {
+                lu8RaceCarType = maeRaceCarTypes[lpInfo->meActiveRaceCarIndexB];
+                if (lbPlayerInvolved && lfPlayerSlamPower < KF_SLAM_POWER_TO_OVERRIDE_GRIND)
+                {
+                    // A slam no stronger than this does not count while the two are still grinding.
+                    if (lpInfo->meActiveRaceCarIndexA == mePlayerActiveRaceCarIndex
+                        && mau8FramesSincePlayerGrindingOther[lpInfo->meActiveRaceCarIndexB] < KU8_FRAMES_SINCE_LAST_GRIND_TO_DISCARD_SLAMS)
+                    {
+                        return false;
+                    }
+                    if (lpInfo->meActiveRaceCarIndexB == mePlayerActiveRaceCarIndex
+                        && mau8FramesSinceOtherGrindingPlayer[lpInfo->meActiveRaceCarIndexA] < KU8_FRAMES_SINCE_LAST_GRIND_TO_DISCARD_SLAMS)
+                    {
+                        return false;
+                    }
+                }
+
+                if (lfOtherSlamPower > KAF_MIN_SLAM_STEERING[lu8RaceCarType])
+                {
+                    lpInfo->meImpactType = E_IMPACT_SLAM;
+                }
+                else
+                {
+                    lpInfo->meImpactType = E_IMPACT_TRADING_PAINT;
+                }
+                lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
+                lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
+                lpInfo->mvfSlamMagnitude = lfOtherSlamPower;
+            }
+
+            lbBoost = maRaceCarDrivers[lpInfo->meAggressorActiveRaceCarIndex].mControls.mbBoost;
+            if (lbBoost && lpInfo->meImpactType == E_IMPACT_SLAM)
+            {
+                lpInfo->meImpactType = E_IMPACT_BOOST_SLAM;
+            }
             return true;
         }
-        // flt_82F2A218: PLAYER, AI, NETWORK, INACTIVE steering thresholds, read from ARTIST.
-        static const f32 KAF_SLAM_STEERING_THRESHOLD[4] = { 0.1f, 0.3f, 0.1f, 0.1f };
-        const s32 liA = lpInfo->meActiveRaceCarIndexA;
-        const s32 liB = lpInfo->meActiveRaceCarIndexB;
-        // The A arm is left for the B test (0x8261A248) only by 0x8261A154 `blt cr6, steerA, steerB`
-        // (419800F4 = bc 12,24 -- NOT taken on unordered) or 0x8261A15C `ble cr6, steerA, 0.0` (taken
-        // on unordered). So a NaN steerB with steerA > 0 STAYS in the A arm (`steerA >= steerB` sent it
-        // to the B test), while a NaN steerA still leaves it.
-        if (!(lfSteerA < lfSteerB) && lfSteerA > 0.0f
-            && !lpInfo->mpRaceCarA->IsBeingSlamedOrShuntedByRaceCar(static_cast<s8>(liB)))
-        {
-            if (lbPlayerInvolved && lfSteerA < 0.5f)
-            {
-                if (liA == mePlayerActiveRaceCarIndex && mau8FramesSincePlayerGrindingOther[liB] < 30) return false;
-                if (liB == mePlayerActiveRaceCarIndex && mau8FramesSinceOtherGrindingPlayer[liA] < 30) return false;
-            }
-            lpInfo->meImpactType = lfSteerA > KAF_SLAM_STEERING_THRESHOLD[maeRaceCarTypes[liA]]
-                                ? E_IMPACT_SLAM : E_IMPACT_TRADING_PAINT;
-            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
-            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
-            lpInfo->mvfSlamMagnitude = SplatVecFloat_VM(lfSteerA);
-        }
-        else if (lfSteerB > 0.0f
-            && !lpInfo->mpRaceCarB->IsBeingSlamedOrShuntedByRaceCar(static_cast<s8>(liA)))
-        {
-            // ARTIST tests A's steering here too (fcmpu f31,f0 at 0x8261A294).
-            if (lbPlayerInvolved && lfSteerA < 0.5f)
-            {
-                if (liA == mePlayerActiveRaceCarIndex && mau8FramesSincePlayerGrindingOther[liB] < 30) return false;
-                if (liB == mePlayerActiveRaceCarIndex && mau8FramesSinceOtherGrindingPlayer[liA] < 30) return false;
-            }
-            lpInfo->meImpactType = lfSteerB > KAF_SLAM_STEERING_THRESHOLD[maeRaceCarTypes[liB]]
-                                ? E_IMPACT_SLAM : E_IMPACT_TRADING_PAINT;
-            lpInfo->meAggressorActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexB;
-            lpInfo->meVictimActiveRaceCarIndex = lpInfo->meActiveRaceCarIndexA;
-            lpInfo->mvfSlamMagnitude = SplatVecFloat_VM(lfSteerB);
-        }
-        // Check the type first: when neither car steers in, there is no aggressor slot to read.
-        if (lpInfo->meImpactType == E_IMPACT_SLAM
-            && maRaceCarDrivers[lpInfo->meAggressorActiveRaceCarIndex].mControls.mbBoost)
-            lpInfo->meImpactType = E_IMPACT_BOOST_SLAM;
-        return true;
+
+        return false;
     }
 
     // -------------------------------------------------------------------------------------------
@@ -1201,59 +1203,46 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     bool VehicleManager::CheckForVerticalTakedown(RaceCarResponseInfo* lpInfo)
     {
-        // Early-out only when BOTH cars are recency-blocked (asm: && of the two recency checks).
-        if (HasRaceCarHadRecentImpact(static_cast<s32>(lpInfo->meActiveRaceCarIndexB))
-            && HasRaceCarHadRecentImpact(static_cast<s32>(lpInfo->meActiveRaceCarIndexA)))
+        if (HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexA) && HasRaceCarHadRecentImpact(lpInfo->meActiveRaceCarIndexB))
         {
             return false;
         }
 
-        RaceCarPhysics* const lpVehB = &maRaceCarVehicles[static_cast<s32>(lpInfo->meActiveRaceCarIndexB)];
-        RaceCarPhysics* const lpVehA = &maRaceCarVehicles[static_cast<s32>(lpInfo->meActiveRaceCarIndexA)];
-
-
-        bool lbFired = false;
-        CgsSceneManager::EntityId lVictimId = 0;
+        bool lbIsVerticalTakedown = false;
         CgsSceneManager::EntityId lAggressorId = 0;
+        CgsSceneManager::EntityId lVictimId = 0;
+        RaceCarPhysics* lpRaceCarPhysicsA = &maRaceCarVehicles[lpInfo->meActiveRaceCarIndexA];
+        RaceCarPhysics* lpRaceCarPhysicsB = &maRaceCarVehicles[lpInfo->meActiveRaceCarIndexB];
 
-        // CheckForVerticalTakedownSituation is recovered
-        // (@0x825C56D8 -- victim car + CONTACT POINT, the 80%-footprint test) and the two gates
-        // this caller wraps around it are decoded from @0x8263D7CC/@0x8263D80C: the AGGRESSOR
-        // must be airborne for longer than KF_VERTICAL_TAKEDOWN_AIR_TIME (its air-time lane +0x1060.z > 0.2 == splat
-        // @0x82FB82A0; DWARF calls GetTimeInAir() and operator>, not IsReallyInAir) and the VICTIM's air-time lane must be ZERO
-        // (grounded). Candidate 1 tests A falling onto B (contact point on B); candidate 2, run
-        // unconditionally after it, tests B falling onto A and OVERWRITES the pair when it fires.
-        if (CheckForVerticalTakedownSituation(lpVehB, lpInfo->mpContact->mPointOnB)
-            && lpVehA->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ() > KF_VERTICAL_TAKEDOWN_AIR_TIME
-            && lpVehB->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ() == 0.0f)
+        // A has fallen onto B.
+        if (CheckForVerticalTakedownSituation(lpRaceCarPhysicsB, lpInfo->mpContact->mPointOnB)
+            && lpRaceCarPhysicsA->GetTimeInAir() > KF_VERTICAL_TAKEDOWN_AIR_TIME
+            && lpRaceCarPhysicsB->GetTimeInAir() == 0.0f)
         {
-            lbFired = true;
-            lVictimId    = lpInfo->mRaceCarBEntityID; // asm r25 = *(mpContact+4) = idB -> victim (r4)
-            lAggressorId = lpInfo->mRaceCarAEntityID; // asm r5  = *(mpContact+0) = idA -> aggressor
+            lbIsVerticalTakedown = true;
+            lAggressorId = lpInfo->mpContact->mEntityIdA;
+            lVictimId = lpInfo->mpContact->mEntityIdB;
         }
 
-        if (CheckForVerticalTakedownSituation(lpVehA, lpInfo->mpContact->mPointOnA)
-            && lpVehB->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ() > KF_VERTICAL_TAKEDOWN_AIR_TIME
-            && lpVehA->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.GetZ() == 0.0f)
+        // B has fallen onto A.
+        if (CheckForVerticalTakedownSituation(lpRaceCarPhysicsA, lpInfo->mpContact->mPointOnA)
+            && lpRaceCarPhysicsB->GetTimeInAir() > KF_VERTICAL_TAKEDOWN_AIR_TIME
+            && lpRaceCarPhysicsA->GetTimeInAir() == 0.0f)
         {
-            lbFired = true;
-            lVictimId    = lpInfo->mRaceCarAEntityID; // asm r25 = *(mpContact+0) = idA -> victim (r4)
-            lAggressorId = lpInfo->mRaceCarBEntityID; // asm r5  = *(mpContact+4) = idB -> aggressor
+            lbIsVerticalTakedown = true;
+            lAggressorId = lpInfo->mpContact->mEntityIdB;
+            lVictimId = lpInfo->mpContact->mEntityIdA;
         }
 
-        if (!lbFired)
-            return false;
+        if (lbIsVerticalTakedown)
+        {
+            InstantTakedown(lVictimId, lAggressorId, lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA,
+                            lpInfo->mfNormalStressSq, lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
+                            lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_VERTICAL);
+            return true;
+        }
 
-        InstantTakedown(lVictimId, lAggressorId,
-                        lpInfo->mpContact->mNormal,
-                        lpInfo->mpContact->mPointOnA,
-                        lpInfo->mfNormalStressSq,
-                        lpInfo->mpRequestOutputInterface,
-                        lpInfo->mpManagerOutputInterface,
-                        lpInfo->mpVehicleOutputInterface,
-                        lpInfo->mpDeformationInterface,
-                        BrnGameState::E_TAKEDOWN_VERTICAL);
-        return true;
+        return false;
     }
 
     // -------------------------------------------------------------------------------------------
@@ -1271,46 +1260,61 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     bool VehicleManager::CheckForPlayerSlammingAIIntoAI(RaceCarResponseInfo* lpInfo)
     {
-        const s32 liA = lpInfo->meActiveRaceCarIndexA;
-        const s32 liB = lpInfo->meActiveRaceCarIndexB;
-        if (maeRaceCarTypes[liA] != BrnWorld::E_RACE_CAR_TYPE_AI
-            || maeRaceCarTypes[liB] != BrnWorld::E_RACE_CAR_TYPE_AI
-            || lpInfo->mbRaceCarAIsCrashing || lpInfo->mbRaceCarBIsCrashing)
-            return false;
-        RaceCarPhysics& lrCarA = maRaceCarVehicles[liA];
-        RaceCarPhysics& lrCarB = maRaceCarVehicles[liB];
-        // KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI: 0x82FB7F80 <- flt_8208F834 == 0.25, initializer 0x82C5BB38.
-        const bool lbPlayerShovedA = lrCarA.mi8LastAttackersRaceCarIndex == mePlayerActiveRaceCarIndex
-            && lrCarA.mi8LastContactedRaceCar == static_cast<s8>(mePlayerActiveRaceCarIndex)
-            && lrCarA.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() < KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI.mV.x;
-        const bool lbPlayerShovedB = lrCarB.mi8LastAttackersRaceCarIndex == mePlayerActiveRaceCarIndex
-            && lrCarB.mi8LastContactedRaceCar == static_cast<s8>(mePlayerActiveRaceCarIndex)
-            && lrCarB.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() < KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI.mV.x;
-        if (!lbPlayerShovedA && !lbPlayerShovedB)
-            return false;
-        const VecFloat lvfImpactSpeed = SplatVecFloat_VM(lpInfo->mfClosingSpeed);
-        bool lbAny = false;
-        if (ShouldRaceCarCrashOnCarImpact(lpInfo->meActiveRaceCarIndexA, &lrCarA, &lrCarB, lvfImpactSpeed,
-                SplatVecFloat_VM(lbPlayerShovedA ? KF_SLAM_REVENGE_CRASH_THRESHOLD_SCALE : KVF_NON_ATTACTED_STRENGTH.mV.x)))
+        bool lbARaceCarWasCrashed = false;
+
+        if (maeRaceCarTypes[lpInfo->meActiveRaceCarIndexA] == BrnWorld::E_RACE_CAR_TYPE_AI
+            && maeRaceCarTypes[lpInfo->meActiveRaceCarIndexB] == BrnWorld::E_RACE_CAR_TYPE_AI
+            && !lpInfo->mbRaceCarAIsCrashing && !lpInfo->mbRaceCarBIsCrashing)
         {
-            lpInfo->mbCrashRaceCarA = true;
-            InstantTakedown(MakeRaceCarEntityId(liA), MakeRaceCarEntityId(mePlayerActiveRaceCarIndex),
-                lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA, lpInfo->mfNormalStressSq,
-                lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
-                lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_STANDARD);
-            lbAny = true;
+            RaceCarPhysics* lpRaceCarA = &maRaceCarVehicles[lpInfo->meActiveRaceCarIndexA];
+            RaceCarPhysics* lpRaceCarB = &maRaceCarVehicles[lpInfo->meActiveRaceCarIndexB];
+            VecFloat lvfClosingSpeed;
+            lvfClosingSpeed = lpInfo->mfClosingSpeed;
+
+            // A car counts as attacked while the player was the last to hit it, moments ago.
+            bool lbRaceCarABeingAttacked = lpRaceCarA->mi8LastAttackersRaceCarIndex == mePlayerActiveRaceCarIndex
+                && lpRaceCarA->WasContactingRaceCarWithinTime(mePlayerActiveRaceCarIndex, KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI);
+            bool lbRaceCarBBeingAttacked = lpRaceCarB->mi8LastAttackersRaceCarIndex == mePlayerActiveRaceCarIndex
+                && lpRaceCarB->WasContactingRaceCarWithinTime(mePlayerActiveRaceCarIndex, KVF_TIME_TO_ALLOW_PLAYER_SLAMMING_AI_INTO_AI);
+
+            if (lbRaceCarABeingAttacked || lbRaceCarBBeingAttacked)
+            {
+                VecFloat lvfStrengthScaleA = rw::math::vpu::Select(rw::math::vpu::MaskScalar(lbRaceCarABeingAttacked), rw::math::vpu::GetVecFloat_Two(), KVF_NON_ATTACTED_STRENGTH);
+                VecFloat lvfStrengthScaleB = rw::math::vpu::Select(rw::math::vpu::MaskScalar(lbRaceCarBBeingAttacked), rw::math::vpu::GetVecFloat_Two(), KVF_NON_ATTACTED_STRENGTH);
+
+                if (ShouldRaceCarCrashOnCarImpact(lpInfo->meActiveRaceCarIndexA, lpRaceCarA, lpRaceCarB, lvfClosingSpeed, lvfStrengthScaleA))
+                {
+                    CgsSceneManager::EntityId lVictimCarId;
+                    CgsSceneManager::EntityId lAggressorCarId;
+
+                    lpInfo->mbCrashRaceCarA = true;
+                    lAggressorCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, mePlayerActiveRaceCarIndex, 0);
+                    lVictimCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, lpInfo->meActiveRaceCarIndexA, 0);
+                    InstantTakedown(lVictimCarId, lAggressorCarId,
+                            lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA, lpInfo->mfNormalStressSq,
+                            lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
+                            lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_STANDARD);
+                    lbARaceCarWasCrashed = true;
+                }
+
+                if (ShouldRaceCarCrashOnCarImpact(lpInfo->meActiveRaceCarIndexB, lpRaceCarB, lpRaceCarA, lvfClosingSpeed, lvfStrengthScaleB))
+                {
+                    CgsSceneManager::EntityId lVictimCarId;
+                    CgsSceneManager::EntityId lAggressorCarId;
+
+                    lpInfo->mbCrashRaceCarB = true;
+                    lAggressorCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, mePlayerActiveRaceCarIndex, 0);
+                    lVictimCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, lpInfo->meActiveRaceCarIndexB, 0);
+                    InstantTakedown(lVictimCarId, lAggressorCarId,
+                            -lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnB, lpInfo->mfNormalStressSq,
+                            lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
+                            lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_STANDARD);
+                    lbARaceCarWasCrashed = true;
+                }
+            }
         }
-        if (ShouldRaceCarCrashOnCarImpact(lpInfo->meActiveRaceCarIndexB, &lrCarB, &lrCarA, lvfImpactSpeed,
-                SplatVecFloat_VM(lbPlayerShovedB ? KF_SLAM_REVENGE_CRASH_THRESHOLD_SCALE : KVF_NON_ATTACTED_STRENGTH.mV.x)))
-        {
-            lpInfo->mbCrashRaceCarB = true;
-            InstantTakedown(MakeRaceCarEntityId(liB), MakeRaceCarEntityId(mePlayerActiveRaceCarIndex),
-                vpu::Negate(lpInfo->mpContact->mNormal), lpInfo->mpContact->mPointOnB, lpInfo->mfNormalStressSq,
-                lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
-                lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_STANDARD);
-            lbAny = true;
-        }
-        return lbAny;
+
+        return lbARaceCarWasCrashed;
     }
 
     // -------------------------------------------------------------------------------------------
@@ -1327,38 +1331,119 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     bool VehicleManager::CheckForHittingAlreadyCrashingCar(RaceCarResponseInfo* lpInfo)
     {
-        const s32 liA = lpInfo->meActiveRaceCarIndexA;
-        const s32 liB = lpInfo->meActiveRaceCarIndexB;
-        RaceCarPhysics& lrCarA = maRaceCarVehicles[liA];
-        RaceCarPhysics& lrCarB = maRaceCarVehicles[liB];
-        const bool lbAIsObstacle = lpInfo->mbRaceCarAIsCrashing
-            && (lrCarA.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetY() > 1.0f || lpInfo->mbRaceCarAIsNetworkCar);
-        const bool lbBIsObstacle = lpInfo->mbRaceCarBIsCrashing
-            && (lrCarB.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetY() > 1.0f || lpInfo->mbRaceCarBIsNetworkCar);
-        if (!lbAIsObstacle && !lbBIsObstacle)
-            return false;
-        RaceCarPhysics& lrObstacle = lbAIsObstacle ? lrCarA : lrCarB;
-        RaceCarPhysics& lrVictim = lbAIsObstacle ? lrCarB : lrCarA;
-        const EActiveRaceCarIndex leVictim = lbAIsObstacle ? lpInfo->meActiveRaceCarIndexB : lpInfo->meActiveRaceCarIndexA;
-        if (!ShouldRaceCarCrashOnCarImpact(leVictim, &lrVictim, &lrObstacle,
-                SplatVecFloat_VM(CarCarImpactSpeed(lpInfo->mpContact->mNormal, lrVictim.mTransform.Up(), lpInfo->mClosingVelocityAtoB)),
-                SplatVecFloat_VM(KF_PILEON_CRASH_THRESHOLD_SCALE)))
-            return false;
-        if (lbAIsObstacle ? lpInfo->mbRaceCarBIsNetworkCar : lpInfo->mbRaceCarAIsNetworkCar)
-            return true;
-        if (maeRaceCarTypes[liA] == BrnWorld::E_RACE_CAR_TYPE_AI && maeRaceCarTypes[liB] == BrnWorld::E_RACE_CAR_TYPE_AI
-            && lrObstacle.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetY() < 0.5f
-            && lrObstacle.mi8LastContactedRaceCar == static_cast<s8>(mePlayerActiveRaceCarIndex)
-            && lrObstacle.mvPropSpeedMaintainAlongZ_PropSpeedMaintainAlongVel_TimeSinceLastRaceCarContact_SolvePenetrationWeightFactor.GetZ() < 1.0f)
+        Matrix44Affine lRaceCarATransform;
+        Matrix44Affine lRaceCarBTransform;
+        Vector3 lZeroYNormal;
+        VecFloat lvfTimeACrashing;
+        VecFloat lvfTimeBCrashing;
+        RaceCarPhysics* lpRaceCarPhysicsA;
+        RaceCarPhysics* lpRaceCarPhysicsB;
+        s8 liRaceCarIndexA;
+        s8 liRaceCarIndexB;
+        bool lbRaceCarACrashingForLongEnough;
+        bool lbRaceCarBCrashingForLongEnough;
+        bool lbAIsNetworkCar;
+        bool lbBIsNetworkCar;
+        bool lbACrashing;
+        bool lbBCrashing;
+
+        liRaceCarIndexA = lpInfo->meActiveRaceCarIndexA;
+        liRaceCarIndexB = lpInfo->meActiveRaceCarIndexB;
+        lpRaceCarPhysicsA = &maRaceCarVehicles[liRaceCarIndexA];
+        lpRaceCarPhysicsB = &maRaceCarVehicles[liRaceCarIndexB];
+        lvfTimeACrashing = lpRaceCarPhysicsA->GetTimeCrashing();
+        lvfTimeBCrashing = lpRaceCarPhysicsB->GetTimeCrashing();
+        lbAIsNetworkCar = lpInfo->mbRaceCarAIsNetworkCar;
+        lbBIsNetworkCar = lpInfo->mbRaceCarBIsNetworkCar;
+        lbACrashing = lpInfo->mbRaceCarAIsCrashing;
+        lbBCrashing = lpInfo->mbRaceCarBIsCrashing;
+
+        // A crashing car is an obstacle once it has been crashing for a second; a network car's crash counts at once.
+        lbRaceCarACrashingForLongEnough = lvfTimeACrashing > rw::math::vpu::GetVecFloat_One() || lbAIsNetworkCar;
+        lbRaceCarBCrashingForLongEnough = lvfTimeBCrashing > rw::math::vpu::GetVecFloat_One() || lbBIsNetworkCar;
+        lbRaceCarACrashingForLongEnough &= lbACrashing;
+        lbRaceCarBCrashingForLongEnough &= lbBCrashing;
+
+        if (!lbRaceCarACrashingForLongEnough && !lbRaceCarBCrashingForLongEnough)
         {
-            InstantTakedown(MakeRaceCarEntityId(leVictim), MakeRaceCarEntityId(mePlayerActiveRaceCarIndex),
-                lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA, lpInfo->mfNormalStressSq,
-                lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
-                lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_STANDARD);
+            return false;
         }
-        if (lbAIsObstacle) lpInfo->mbCrashRaceCarB = true;
-        else lpInfo->mbCrashRaceCarA = true;
-        return true;
+
+        lRaceCarATransform = lpRaceCarPhysicsA->GetTransform();
+        lRaceCarBTransform = lpRaceCarPhysicsB->GetTransform();
+
+        if (lbRaceCarACrashingForLongEnough)
+        {
+            CGS_ASSERT_AT(lpInfo->mbRaceCarAIsCrashing, "lpInfo->mbRaceCarAIsCrashing", CGS_ARTIST_FILE, 5535);
+            CGS_ASSERT_AT(!lpInfo->mbRaceCarBIsCrashing, "!lpInfo->mbRaceCarBIsCrashing", CGS_ARTIST_FILE, 5536);
+
+            // The closing speed along the contact normal, flattened to the hit car's ground plane.
+            VecFloat lvfClosingSpeed;
+            lZeroYNormal = lpInfo->mpContact->mNormal;
+            lZeroYNormal -= lRaceCarBTransform.Up() * rw::math::vpu::Dot(lRaceCarBTransform.Up(), lZeroYNormal);
+            lvfClosingSpeed = rw::math::vpu::Abs(rw::math::vpu::Dot(lZeroYNormal, lpInfo->mClosingVelocityAtoB));
+
+            if (ShouldRaceCarCrashOnCarImpact(lpInfo->meActiveRaceCarIndexB, lpRaceCarPhysicsB, lpRaceCarPhysicsA, lvfClosingSpeed,
+                                              rw::math::vpu::GetVecFloat_One()))
+            {
+                if (!lpInfo->mbRaceCarBIsNetworkCar)
+                {
+                    if (maeRaceCarTypes[liRaceCarIndexA] == BrnWorld::E_RACE_CAR_TYPE_AI && maeRaceCarTypes[liRaceCarIndexB] == BrnWorld::E_RACE_CAR_TYPE_AI
+                        && lpRaceCarPhysicsA->GetTimeCrashing() < rw::math::vpu::GetVecFloat_Half()
+                        && lpRaceCarPhysicsA->WasContactingRaceCarWithinTime(mePlayerActiveRaceCarIndex, rw::math::vpu::GetVecFloat_One()))
+                    {
+                        CgsSceneManager::EntityId lVictimCarId;
+                        CgsSceneManager::EntityId lAggressorCarId;
+
+                        lAggressorCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, mePlayerActiveRaceCarIndex, 0);
+                        lVictimCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, liRaceCarIndexB, 0);
+                        InstantTakedown(lVictimCarId, lAggressorCarId,
+                                lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA, lpInfo->mfNormalStressSq,
+                                lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
+                                lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_STANDARD);
+                    }
+                    lpInfo->mbCrashRaceCarB = true;
+                }
+                return true;
+            }
+        }
+        else if (lbRaceCarBCrashingForLongEnough)
+        {
+            CGS_ASSERT_AT(lpInfo->mbRaceCarBIsCrashing, "lpInfo->mbRaceCarBIsCrashing", CGS_ARTIST_FILE, 5589);
+            CGS_ASSERT_AT(!lpInfo->mbRaceCarAIsCrashing, "!lpInfo->mbRaceCarAIsCrashing", CGS_ARTIST_FILE, 5590);
+
+            // The closing speed along the contact normal, flattened to the hit car's ground plane.
+            VecFloat lvfClosingSpeed;
+            lZeroYNormal = lpInfo->mpContact->mNormal;
+            lZeroYNormal -= lRaceCarATransform.Up() * rw::math::vpu::Dot(lRaceCarATransform.Up(), lZeroYNormal);
+            lvfClosingSpeed = rw::math::vpu::Abs(rw::math::vpu::Dot(lZeroYNormal, lpInfo->mClosingVelocityAtoB));
+
+            if (ShouldRaceCarCrashOnCarImpact(lpInfo->meActiveRaceCarIndexA, lpRaceCarPhysicsA, lpRaceCarPhysicsB, lvfClosingSpeed,
+                                              rw::math::vpu::GetVecFloat_One()))
+            {
+                if (!lpInfo->mbRaceCarAIsNetworkCar)
+                {
+                    if (maeRaceCarTypes[liRaceCarIndexA] == BrnWorld::E_RACE_CAR_TYPE_AI && maeRaceCarTypes[liRaceCarIndexB] == BrnWorld::E_RACE_CAR_TYPE_AI
+                        && lpRaceCarPhysicsB->GetTimeCrashing() < rw::math::vpu::GetVecFloat_Half()
+                        && lpRaceCarPhysicsB->WasContactingRaceCarWithinTime(mePlayerActiveRaceCarIndex, rw::math::vpu::GetVecFloat_One()))
+                    {
+                        CgsSceneManager::EntityId lVictimCarId;
+                        CgsSceneManager::EntityId lAggressorCarId;
+
+                        lAggressorCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, mePlayerActiveRaceCarIndex, 0);
+                        lVictimCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, liRaceCarIndexA, 0);
+                        InstantTakedown(lVictimCarId, lAggressorCarId,
+                                lpInfo->mpContact->mNormal, lpInfo->mpContact->mPointOnA, lpInfo->mfNormalStressSq,
+                                lpInfo->mpRequestOutputInterface, lpInfo->mpManagerOutputInterface,
+                                lpInfo->mpVehicleOutputInterface, lpInfo->mpDeformationInterface, BrnGameState::E_TAKEDOWN_STANDARD);
+                    }
+                    lpInfo->mbCrashRaceCarA = true;
+                }
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // -------------------------------------------------------------------------------------------
@@ -1478,9 +1563,6 @@ namespace Vehicle
 {
 namespace
 {
-    // The epsilon the console splats and compares the sample quad against, lane by lane.
-    const f32 KF_SURFACE_LIST_MIN_MAGNITUDE = 1.1920928955078125e-07f;  // FLT_EPSILON
-
     // The element index of the surface the corruption check samples.
     const u32 KU_SAMPLE_SURFACE_INDEX = 1u;
 
@@ -1509,30 +1591,21 @@ void VehicleManager::ReadSurfaceProperties(u64 luSurfaceListKey)
         // A componentwise fabs compared against a splatted epsilon; the branch is taken on
         // "NONE of the four lanes greater", so the assert condition is "at least one lane
         // exceeds epsilon".
-        const f32* lpfSampleQuad = static_cast<const f32*>(lSampleSurface.GetAttributeData());
-        const bool lbSurfaceListLooksSane =
-               (std::fabs(lpfSampleQuad[0]) > KF_SURFACE_LIST_MIN_MAGNITUDE)
-            || (std::fabs(lpfSampleQuad[1]) > KF_SURFACE_LIST_MIN_MAGNITUDE)
-            || (std::fabs(lpfSampleQuad[2]) > KF_SURFACE_LIST_MIN_MAGNITUDE)
-            || (std::fabs(lpfSampleQuad[3]) > KF_SURFACE_LIST_MIN_MAGNITUDE);
-        CGS_ASSERT_STREAM_AT(lbSurfaceListLooksSane, "Surface list appears to be corrupt", CGS_ARTIST_FILE, 9431);
+        Vector4 lSampleColour = *static_cast<const Vector4*>(lSampleSurface.GetAttributeData());
+        CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lSampleColour), "Surface list appears to be corrupt", CGS_ARTIST_FILE, 9431);
     }
 
     // ---- the count, then the per-surface walk ---------------------------------------------
     KI_NUM_USED_SURFACES = lSurfaceList.Num_Surfaces();
 
-    const s32 liSurfaceCount = (KI_NUM_USED_SURFACES < KI_MAX_NUM_SURFACES)
-                                   ? KI_NUM_USED_SURFACES
-                                   : KI_MAX_NUM_SURFACES;
-
-    for (s32 liSurface = 0; liSurface < liSurfaceCount; ++liSurface)
+    for (s32 liSurface = 0; liSurface < KI_NUM_USED_SURFACES; ++liSurface)
     {
-        void* lpSurfaceRefData = lSurfaceList.Surfaces(static_cast<u32>(liSurface));
-        if (!lpSurfaceRefData)
-            lpSurfaceRefData = Attrib::DefaultDataArea(KU_REF_SPEC_DATA_AREA_BYTES);
+        const Attrib::RefSpec* lpSurfaceRef = static_cast<const Attrib::RefSpec*>(lSurfaceList.Surfaces(static_cast<u32>(liSurface)));
+        if (!lpSurfaceRef)
+            lpSurfaceRef = static_cast<const Attrib::RefSpec*>(Attrib::DefaultDataArea(KU_REF_SPEC_DATA_AREA_BYTES));
 
         Attrib::Gen::surface lSurface(
-            *static_cast<Attrib::RefSpec*>(lpSurfaceRefData), 0);
+            *lpSurfaceRef, 0);
         // Construction order is gameplay-then-physics, as emitted; the refs are the surface
         // layout's +0x58 and +0x40 RefSpecs.
         Attrib::Gen::gameplaysurface lGameplaySurface(lSurface.GameplaySurface(), 0);
@@ -1540,22 +1613,9 @@ void VehicleManager::ReadSurfaceProperties(u64 luSurfaceListKey)
 
         // +0x00 roughness, +0x04 linear drag, +0x08 grip. Each scalar is splatted into all
         // four lanes of its table slot.
-        const f32 lfRoughness  = lPhysicsSurface.Roughness();
-        const f32 lfLinearDrag = lPhysicsSurface.LinearDrag();
-        const f32 lfGrip       = lPhysicsSurface.Grip();
-
-        {
-            const VecFloat lAggregateValue(lfRoughness);
-            KAVF_SURFACE_ROUGHNESS[liSurface] = lAggregateValue;
-        }
-        {
-            const VecFloat lAggregateValue(lfGrip);
-            KAVF_SURFACE_GRIP[liSurface] = lAggregateValue;
-        }
-        {
-            const VecFloat lAggregateValue(lfLinearDrag);
-            KAVF_SURFACE_LINEAR_DRAG[liSurface] = lAggregateValue;
-        }
+        KAVF_SURFACE_ROUGHNESS[liSurface] = lPhysicsSurface.Roughness();
+        KAVF_SURFACE_GRIP[liSurface] = lPhysicsSurface.Grip();
+        KAVF_SURFACE_LINEAR_DRAG[liSurface] = lPhysicsSurface.LinearDrag();
         KAB_SURFACE_IS_WATER[liSurface]     = lGameplaySurface.IsWater();
     }
 
@@ -2138,109 +2198,86 @@ namespace Vehicle
     // VehicleManager::GetUpdatedVehicleBodies   @0x82619340   (435 insns)
     // ========================================================================================
     void VehicleManager::GetUpdatedVehicleBodies(
-        CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody, 60>* lpUpdatedBodyQueue )
+        CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody, 60>* lUpdatedVehicles )
     {
-        namespace vpu = rw::math::vpu;
+        CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody lUpdateEvent;
+        CgsSceneManager::EntityId lBodyID;
+        s32 i;
 
-        // The inlined BitArray<8> walk (GetFirstNonZeroBit / GetNextNonZeroBit). The console
-        // additionally clamps the index to [0,8) before the body (0x826193B8/0x826193C4 and
-        // the per-step `cmplwi 8` at 0x82619840); the committed walker never returns an index
-        // outside the array, so the clamp is folded into the loop condition.
-        for ( s32 i = mUsedRaceCars.GetFirstNonZeroBit();
-              i >= 0 && i < 8;
-              i = mUsedRaceCars.GetNextNonZeroBit( i ) )
+        for ( i = mUsedRaceCars.GetFirstNonZeroBit(); i >= 0; i = mUsedRaceCars.GetNextNonZeroBit( i ) )
         {
-            RaceCarPhysics& lrRaceCar = maRaceCarVehicles[ i ];
+            lUpdateEvent.mID         = maRaceCarHandlingBodyIDs[i];
+            lUpdateEvent.mAngularVel = maRaceCarVehicles[i].GetAngularVelocity();
+            lUpdateEvent.mVel        = maRaceCarVehicles[i].GetLinearVelocity();
+            lUpdateEvent.mTransform  = maRaceCarVehicles[i].GetTransform();
 
-            // DWARF :4156 lUpdateEvent -- the staging record. Rows/velocities first, exactly
-            // the console's load order (angular, transform, linear), then the slow-mo arm.
-            CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody lUpdateEvent;
-            lUpdateEvent.mTransform  = lrRaceCar.GetTransform();
-            lUpdateEvent.mVel        = lrRaceCar.GetLinearVelocity();
-            lUpdateEvent.mAngularVel = lrRaceCar.GetAngularVelocity();
-
-            if ( lrRaceCar.IsInAICrashSlowMo() )
+            if ( maRaceCarVehicles[i].IsInAICrashSlowMo() )
             {
-                // 0x8261949C `stb 1, 0x1B75` then the two vrefp+2xNR reciprocal multiplies.
-                lrRaceCar.SetWrittenIntoRWInSlowMo( true );
-                lUpdateEvent.mAngularVel = vpu::Divide( lUpdateEvent.mAngularVel, KF_AI_CRASH_SLOWMO_FACTOR );
-                lUpdateEvent.mVel        = vpu::Divide( lUpdateEvent.mVel,        KF_AI_CRASH_SLOWMO_FACTOR );
+                lUpdateEvent.mAngularVel = lUpdateEvent.mAngularVel / KF_AI_CRASH_SLOWMO_FACTOR;
+                lUpdateEvent.mVel        = lUpdateEvent.mVel / KF_AI_CRASH_SLOWMO_FACTOR;
+                maRaceCarVehicles[i].SetWrittenIntoRWInSlowMo( true );
             }
             else
             {
-                lrRaceCar.SetWrittenIntoRWInSlowMo( false );   // 0x82619520 `stb 0, 0x1B75`
+                maRaceCarVehicles[i].SetWrittenIntoRWInSlowMo( false );
             }
 
-            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mAngularVel ),
-                        "rw::math::IsValid( lUpdateEvent.mAngularVel )", CGS_ARTIST_FILE, 4188);            // :4188 (0x105C)
-            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mVel ),
-                        "rw::math::IsValid( lUpdateEvent.mVel )", CGS_ARTIST_FILE, 4189);                   // :4189 (0x105D)
-            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mTransform ),
-                        "rw::math::IsValid( lUpdateEvent.mTransform )", CGS_ARTIST_FILE, 4190);             // :4190 (0x105E)
+            CGS_ASSERT_AT( rw::math::vpu::IsValid( lUpdateEvent.mAngularVel ),
+                        "rw::math::IsValid( lUpdateEvent.mAngularVel )", CGS_ARTIST_FILE, 4188);
+            CGS_ASSERT_AT( rw::math::vpu::IsValid( lUpdateEvent.mVel ),
+                        "rw::math::IsValid( lUpdateEvent.mVel )", CGS_ARTIST_FILE, 4189);
+            CGS_ASSERT_AT( rw::math::vpu::IsValid( lUpdateEvent.mTransform ),
+                        "rw::math::IsValid( lUpdateEvent.mTransform )", CGS_ARTIST_FILE, 4190);
 
-            // DWARF :4187/:4189 -- the dummy race car: the handling-body handle with its
-            // EntityId owner re-stamped to the PROP_COLLISION_RACECAR proxy (0x826197C8..
-            // 0x826197F8: `srdi 32 ; clrlwi 8 ; oris 0xB00 ; sldi 32 ; or low32`). The
-            // low dword (the handle's index half) is carried through untouched.
-            CgsPhysics::RigidBodyId lDummyRaceCarId = GetRigidBodyId( i );
-            CgsSceneManager::EntityId lDummyRaceCarEntityId = lDummyRaceCarId.GetEntityId();
-            lDummyRaceCarEntityId.SetOwner( static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR ) );
-            lDummyRaceCarId.SetEntityId( lDummyRaceCarEntityId );
-            lUpdateEvent.mID = lDummyRaceCarId;
-
-            lpUpdatedBodyQueue->AddEvent( lUpdateEvent );                      // 0x8261981C
+            {
+                CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody lUpdateDummyRaceCarEvent = lUpdateEvent;
+                CgsSceneManager::EntityId lDummyRaceCarEntityId = maRaceCarHandlingBodyIDs[i].GetEntityId();   // read again: 0x826197C8
+                lDummyRaceCarEntityId.SetOwner( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR );
+                lUpdateDummyRaceCarEvent.mID.SetEntityId( lDummyRaceCarEntityId );
+                lUpdatedVehicles->AddEvent( lUpdateDummyRaceCarEvent );
+            }
         }
 
-        // 0x826199F0..0x826199FC -- the traffic half, same queue. On the console this is the
-        // tail of the function whether or not any race car was live.
-        mPhysicalTrafficManager.GetUpdatedVehicleBodies( lpUpdatedBodyQueue );
+        mPhysicalTrafficManager.GetUpdatedVehicleBodies( lUpdatedVehicles );
     }
 
     // ========================================================================================
     // PhysicalTrafficManager::GetUpdatedVehicleBodies   @0x825EEF70
     // ========================================================================================
     void PhysicalTrafficManager::GetUpdatedVehicleBodies(
-        CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody, 60>* lpUpdatedBodyQueue ) const
+        CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody, 60>* lUpdatedVehicles ) const
     {
-        namespace vpu = rw::math::vpu;
+        CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody lUpdateEvent;
+        CgsSceneManager::EntityId lBodyID;
+        s32 liUsedVehicle;
 
-        for ( s32 liUsedVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-              liUsedVehicle >= 0 && liUsedVehicle < static_cast<s32>( KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC );
+        for ( liUsedVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+              liUsedVehicle >= 0;
               liUsedVehicle = mUsedTrafficVehicles.GetNextNonZeroBit( liUsedVehicle ) )
         {
-            // DWARF :1824 lBodyID. 0x825EF0C0 -- called BEFORE the bound tripwire at 0x825EF0C8.
-            const CgsSceneManager::EntityId lBodyID = GetPhysicsEntityId( liUsedVehicle );
-
-            CGS_ASSERT( liUsedVehicle < static_cast<s32>( KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC ),
-                        "liVehicle < ku8TotalMaxNumPhysicalTraffic" );                 // h:730 (0x2DA)
-
-            // DWARF :1834 / :1837. `lwz 0x1C(vehicle)` == mpVehicleBody -- the SimpleVehiclePhysics
-            // base of whichever body (full or simple) this slot carries.
+            lBodyID = GetPhysicsEntityId( liUsedVehicle );
             const PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle( liUsedVehicle );
-            const SimpleVehiclePhysics*   lpTrafficPhysics = lpTrafficVehicle->mpVehicleBody;
+            const SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
 
-            CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody lUpdateEvent;
-            lUpdateEvent.mAngularVel = lpTrafficPhysics->GetAngularVelocity();   // lvx128 v127 +0x60
-            lUpdateEvent.mVel        = lpTrafficPhysics->GetLinearVelocity();    // lvx128 v126 +0x50
-            lUpdateEvent.mTransform  = lpTrafficPhysics->GetTransform();         // v125..v122 +0x10..
+            lUpdateEvent.mID.Set( lBodyID, 0, 0 );
+            lUpdateEvent.mAngularVel = lpTrafficPhysics->GetAngularVelocity();
+            lUpdateEvent.mVel        = lpTrafficPhysics->GetLinearVelocity();
+            lUpdateEvent.mTransform  = lpTrafficPhysics->GetTransform();
 
-            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mAngularVel ),
-                        "RwMath::IsValid( lUpdateEvent.mAngularVel )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1844);              // :1844 (0x734)
-            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mVel ),
-                        "RwMath::IsValid( lUpdateEvent.mVel )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1845);                     // :1845 (0x735)
-            CGS_ASSERT_AT( vpu::IsValid( lUpdateEvent.mTransform ),
-                        "RwMath::IsValid( lUpdateEvent.mTransform )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1846);               // :1846 (0x736)
+            CGS_ASSERT_AT( rw::math::vpu::IsValid( lUpdateEvent.mAngularVel ),
+                        "RwMath::IsValid( lUpdateEvent.mAngularVel )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1844);
+            CGS_ASSERT_AT( rw::math::vpu::IsValid( lUpdateEvent.mVel ),
+                        "RwMath::IsValid( lUpdateEvent.mVel )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1845);
+            CGS_ASSERT_AT( rw::math::vpu::IsValid( lUpdateEvent.mTransform ),
+                        "RwMath::IsValid( lUpdateEvent.mTransform )", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1846);
 
-            // DWARF :1852/:1854 -- the dummy traffic car: RigidBodyId::Set(lBodyID, 0) then
-            // the owner re-stamped to PROP_COLLISION_TRAFFIC (0x825EF3C4..0x825EF3EC:
-            // `srdi 32 ; clrlwi 8 ; oris 0xC00 ; sldi 32 ; or low32`, low32 == 0 here).
-            CgsPhysics::RigidBodyId lDummyCarId( static_cast<u64>( static_cast<u32>(lBodyID) ) << 32 );
-            CgsSceneManager::EntityId lDummyRaceCarEntityId = lDummyCarId.GetEntityId();
-            lDummyRaceCarEntityId.SetOwner( static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC ) );
-            lDummyCarId.SetEntityId( lDummyRaceCarEntityId );
-            lUpdateEvent.mID = lDummyCarId;
-
-            lpUpdatedBodyQueue->AddEvent( lUpdateEvent );                      // 0x825EF410
+            {
+                CgsPhysics::PhysicsSimulationIO::InUpdateExternalBody lUpdateDummyCarEvent = lUpdateEvent;
+                CgsSceneManager::EntityId lDummyRaceCarEntityId = lUpdateDummyCarEvent.mID.GetEntityId();
+                lDummyRaceCarEntityId.SetOwner( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC );
+                lUpdateDummyCarEvent.mID.SetEntityId( lDummyRaceCarEntityId );
+                lUpdatedVehicles->AddEvent( lUpdateDummyCarEvent );
+            }
         }
     }
 }
@@ -2602,131 +2639,79 @@ namespace Vehicle
     // =============================================================================================
     void VehicleManager::ProcessRemoveEvents(const VehicleInputInterface* lpInputInterface,
                                              VehicleOutputRequestInterface* lpOutputInterface,
-                                             VehicleManagerOutputInterface*,
+                                             VehicleManagerOutputInterface* lpManagerOutputInterface,
                                              Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        const VehicleInputInterface::RemoveRaceCarEventQueue* lpQueue =
-            lpInputInterface->GetRemoveRaceCarEvents();
+        RemoveRaceCarEvent lRaceCarEvent;
+        const VehicleInputInterface::RemoveRaceCarEventQueue* lpRemoveRaceCarEvents = lpInputInterface->GetRemoveRaceCarEvents();
+        s32 i;
 
-        for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
+        for (i = 0; i < lpRemoveRaceCarEvents->GetLength(); ++i)
         {
-            const RemoveRaceCarEvent& lrEvent = lpQueue->GetEvent(liEvent);
+            lRaceCarEvent = lpRemoveRaceCarEvents->GetEvent(i);
 
-            const u32 luEntityWord = static_cast<u32>(lrEvent.mVolumeInstanceID.muId >> 32);
-            const u32 luOwner      = luEntityWord >> 24;
-            const u32 luRaceCar    = lrEvent.mVolumeInstanceID.GetEntityIDEntityIndex();
+            const EActiveRaceCarIndex leActiveRaceCarIndex =
+                static_cast<EActiveRaceCarIndex>(lRaceCarEvent.mVolumeInstanceID.GetEntityIDEntityIndex());
 
-            CGS_ASSERT_AT(luOwner == 1u,
-                "lRaceCarEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 1202); // :1202
-            CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(luRaceCar),
-                       "Trying to remove an unused race car", CGS_ARTIST_FILE, 1203);                                          // :1203
+            CGS_ASSERT_AT(lRaceCarEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                "lRaceCarEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 1202);
+            CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(leActiveRaceCarIndex),
+                       "Trying to remove an unused race car", CGS_ARTIST_FILE, 1203);
 
-            // ---- the inlined VehicleDriver::ClearControls (see the banner) --------------------
-            // DELETE-WHEN HONOURED 2026-08-11 (merge of the two create-drain waves). The 28-store
-            // block that stood open here is now VehicleDriver::ClearControls, an out-of-line body
-            // in BrnVehicleDriver.cpp recovered from BOTH console inline sites at once. Its store
-            // set was checked field-for-field against this copy before the swap: identical, same
-            // two omissions (mbToggle, meDriverType), same lone 1.0f. The call goes exactly where
-            // the console's inlined run sat.
-            maRaceCarDrivers[luRaceCar].ClearControls();
+            maRaceCarDrivers[leActiveRaceCarIndex].ClearControls();
 
-            // ---- the two deformation posts ---------------------------------------------------
-            // Both take maRaceCarHandlingBodyIDs[slot]; see this file's console-value banner for
-            // why the ENTITY WORD is what lands in the 4-byte event field.
-            const CgsPhysics::RigidBodyId lHandlingBodyId(maRaceCarHandlingBodyIDs[luRaceCar]);
+            // ARTIST 0x826163B0..0x8261644C and 0x82616450..0x826164B8 inline these two calls (PS3 lines :1207 / :1208 call them
+            // with 0.0f, true, -1).
+            PhysicallyUncrashRaceCar(static_cast<u16>(leActiveRaceCarIndex), lpOutputInterface, lpDeformationInterface, 0.0f, true,
+                                     static_cast<Deformation::DeformationResetType>(-1));
+            RemoveRaceCarDeformationModel(lpDeformationInterface, leActiveRaceCarIndex);
+
+            maRaceCarEntityIDs[leActiveRaceCarIndex] = CgsSceneManager::K_INVALID_ENTITY_ID;   // 0x826164C0 lwz 0x82F2A3A4
+            CgsPhysics::RigidBodyId lRigidBodyID;   // DWARF :1212; ARTIST shows no use of it
 
             {
-                // `ldx r11,r9,r25 ; std r11,var_D0 ; bl DeactivateDeformationModelEvent::AddEvent`
-                //
-                // AT THE MERGE, and this one was a real bug in the
-                // committed body. It used to write ONLY mHandlingBodyID, with a note claiming "the
-                // console leaves mfInitialDamageAmount and meDeformationResetType at whatever the
-                // stack held". THAT IS WRONG, and the sibling wave caught it: the other two fields
-                // are LOOP-INVARIANT CONSTANTS, so the compiler hoisted their stores OUT of the
-                // drain loop, into the prologue -- which is why a read that only scanned the loop
-                // body could not see them. Re-read from the ARTIST asm, addresses and values:
-                //     0x82616118  lfs  f31, flt_82001CC0   <- 0.0f, read out of the image
-                //     0x8261611C  li   r11, -1
-                //     0x82616128  stfs f31, var_C8(r1)     <- event +8  mfInitialDamageAmount = 0.0f
-                //     0x82616138  stw  r11, var_C4(r1)     <- event +12 meDeformationResetType = -1
-                //     ...loop...
-                //     0x82616444  ldx  r11, r9, r25        <- maRaceCarHandlingBodyIDs[slot]
-                //     0x82616448  std  r11, var_D0(r1)     <- event +0  mHandlingBodyID
-                // var_D0 is the 16-byte event base and var_C8/var_C4 are its other two fields, so
-                // the console posts a FULLY initialised event every iteration. All three are
-                // written here now. (-1 is not a named DeformationResetType enumerator; it is the
-                // literal the image stores, so it is spelled as a cast of that literal and not
-                // rounded to the nearest named value.)
-                // the WHOLE 8-byte handle, verbatim, which is
-                // literally what `0x82616448 std r11, var_D0(r1)` does -- one doubleword straight
-                // out of maRaceCarHandlingBodyIDs into the event's first field. It used to be
-                // narrowed to the entity word through the 4-byte `::RigidBodyId` stand-in.
-                Deformation::DeactivateDeformationModelEvent lDeactivate;
-                lDeactivate.mHandlingBodyID        = lHandlingBodyId;
-                lDeactivate.mfInitialDamageAmount  = 0.0f;                                  // flt_82001CC0
-                lDeactivate.meDeformationResetType =
-                    static_cast<Deformation::DeformationResetType>(-1);                     // li r11, -1
-                lpDeformationInterface->GetDeactivateDeformationModelQueue().AddEvent(lDeactivate);
+                // The simulation knows the car's body by its entity id under the dummy-car owner (0x826164D4..0x826164E4).
+                CgsPhysics::RigidBodyId lDummyRaceCarRigidBodyId;
+                CgsSceneManager::EntityId lDummyRaceCarEntityId = lRaceCarEvent.mVolumeInstanceID.GetEntityId();
+                lDummyRaceCarEntityId.SetOwner(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR);
+                lDummyRaceCarRigidBodyId.Set(lDummyRaceCarEntityId, 0, 0);
+                lpOutputInterface->RemoveRigidBody(lDummyRaceCarRigidBodyId, false);
             }
 
-            // The console's inlined VehicleManager::RemoveRaceCarDeformationModel -- its two
-            // asserts are the give-away, and they sit AFTER the deactivate post, exactly here.
-            CGS_ASSERT_AT(lpDeformationInterface != 0, "NULL != lpDeformationInterface", CGS_ARTIST_FILE, 1639);             // :1639
-            CGS_ASSERT_AT(static_cast<s32>(luRaceCar) >= 0 && static_cast<s32>(luRaceCar) < 8,
-                       "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)", CGS_ARTIST_FILE, 1640);           // :1640
-            {
-                // `0x826164B4 std r11, var_E8(r1)` -- the whole 8-byte handle (see the deactivate
-                // post above; both were narrowed through the stand-in until 2026-08-11).
-                Deformation::RemoveDeformationModelEvent lRemove;
-                lRemove.mHandlingBodyID = lHandlingBodyId;
-                lpDeformationInterface->GetRemoveDeformationModelQueue().AddEvent(lRemove);
-            }
-
-            // ---- forget the entity, and ask the simulation to drop the body ------------------
-            // `lwz r11, dword_82F2A3A4 ; stwx r11,r9,r25` -- the sentinel is 0xFFFFFFFF, read out
-            // of the image (not inferred from the name).
-            maRaceCarEntityIDs[luRaceCar] = 0xFFFFFFFFu;
-
-            {
-                // `clrlwi r10,r27,8 ; oris r10,r10,0xB00 ; sldi r11,r10,32`
-                // -- the entity word with its OWNER byte replaced by 0x0B
-                // (BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR), promoted into the handle's high
-                // dword. That is the id the simulation knows this body by.
-                CgsPhysics::PhysicsSimulationIO::InRemoveRigidBody lRemoveBody;
-                lRemoveBody.mID = static_cast<u64>((luEntityWord & 0x00FFFFFFu) | 0x0B000000u) << 32;
-                lRemoveBody.mbFailIfRigidBodyNotFound = false;   // `stb r28(0), var_B8`
-                lpOutputInterface->GetRemoveRigidBodyQueue()->AddEvent(lRemoveBody);
-            }
-
-            // ---- the three per-car seeds inside the race-car record --------------------------
-            // `mulli r11,r30,0x1460 ; add r11,r11,r25 ; addi r11,r11,0x740` == &maRaceCarVehicles[slot],
-            // then `std 0,0x1158`, `std 0,0x1220`, `stb 0,0x1359` -- i.e. drop every queued air-ram
-            // and spin slot and clear the deformation-model-is-active latch. All three reached BY
-            // NAME (VehiclePhysics.h pins +0x1158 / +0x1220 / +0x1359 to these members).
-            maRaceCarVehicles[luRaceCar].Release();
-
-            mUsedRaceCars.UnSetBit(luRaceCar);   // CgsBitArray.h:241 bounds tripwire
+            maRaceCarVehicles[leActiveRaceCarIndex].Release();
+            mUsedRaceCars.UnSetBit(leActiveRaceCarIndex);
 
             if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
                 *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Removing race car "
-                    << static_cast<s32>(luRaceCar) << ", type "
-                    << static_cast<s32>(maeRaceCarTypes[luRaceCar]) << "\n";
+                    << leActiveRaceCarIndex << ", type "
+                    << maeRaceCarTypes[leActiveRaceCarIndex] << "\n";
             }
 
-            if (maeRaceCarTypes[luRaceCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
+            if (maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
             {
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                 {
                     *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Making network car "
-                        << static_cast<s32>(luRaceCar)
+                        << leActiveRaceCarIndex
                         << " not hidden because it was removed\n";
                 }
-                mHiddenRaceCars.UnSetBit(luRaceCar);   // CgsBitArray.h:241 bounds tripwire
+                mHiddenRaceCars.UnSetBit(leActiveRaceCarIndex);
             }
 
-            maeRaceCarTypes[luRaceCar] = BrnWorld::E_RACE_CAR_TYPE_INACTIVE;   // `li r10,3 ; stwx`
+            maeRaceCarTypes[leActiveRaceCarIndex] = BrnWorld::E_RACE_CAR_TYPE_INACTIVE;
         }
+    }
+
+    // ARTIST inlines it into ProcessRemoveEvents (0x82616450..0x826164B8, asserts :1639 / :1640).
+    void VehicleManager::RemoveRaceCarDeformationModel(Deformation::DeformationInputInterface* lpDeformationInterface,
+                                                       s32 liVehicleIndex)
+    {
+        CGS_ASSERT_AT(NULL != lpDeformationInterface, "NULL != lpDeformationInterface", CGS_ARTIST_FILE, 1639);
+        CGS_ASSERT_AT((liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars),
+                   "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)", CGS_ARTIST_FILE, 1640);
+
+        lpDeformationInterface->RemoveDeformationModel(maRaceCarHandlingBodyIDs[liVehicleIndex]);
     }
 
     // =============================================================================================
@@ -3064,12 +3049,12 @@ namespace Vehicle
         VehicleOutputRequestInterface* lpOutputRequestInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 4195);   // :4195
-        CGS_ASSERT_AT(lpOutputRequestInterface != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 4196);   // :4196
-        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 4197);     // :4197
+        CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 4195);   // :4195
+        CGS_ASSERT_AT(lpOutputRequestInterface != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 4196);   // :4196
+        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 4197);     // :4197
 
         for (s32 liTraffic = mUsedTrafficVehicles.GetFirstNonZeroBit();
-             liTraffic != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
+             liTraffic >= 0;
              liTraffic = mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
         {
             bool lbHitWater = false;
@@ -3086,7 +3071,7 @@ namespace Vehicle
                 const u8  lu8SurfaceId =
                     static_cast<u8>((lu16Tag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);   // srwi 4 ; clrlwi 26
 
-                CGS_ASSERT_AT(gbReadSurfaceProperties, "BrnPhysics::Vehicle::gbReadSurfaceProperties", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 4230);   // :4230
+                CGS_ASSERT_AT(gbReadSurfaceProperties, "BrnPhysics::Vehicle::gbReadSurfaceProperties", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 4230);   // :4230
 
                 // 0x8261E00C `lbzx byte_82FB7DF4[id]` -- no bound test on the console, and none
                 // here: the id is always < 20 on the shipped data. The tag is a WORLDCOL.BIN
@@ -3099,29 +3084,28 @@ namespace Vehicle
                     CgsGeometric::Box lTrafficBox;
                     lpTrafficPhysics->GetSimpleVehicleBox(lTrafficBox);
 
-                    const Vector3 lvHalfDimensions = lTrafficBox.GetDimensions();
                     Matrix44Affine lHalfExtentsWorld = lTrafficBox.GetTransform();
-                    lHalfExtentsWorld.xAxis = lHalfExtentsWorld.xAxis * lvHalfDimensions.mV.x;
-                    lHalfExtentsWorld.yAxis = lHalfExtentsWorld.yAxis * lvHalfDimensions.mV.y;
-                    lHalfExtentsWorld.zAxis = lHalfExtentsWorld.zAxis * lvHalfDimensions.mV.z;
+                    lHalfExtentsWorld.xAxis = lHalfExtentsWorld.xAxis * lTrafficBox.GetDimensions().GetX();
+                    lHalfExtentsWorld.yAxis = lHalfExtentsWorld.yAxis * lTrafficBox.GetDimensions().GetY();
+                    lHalfExtentsWorld.zAxis = lHalfExtentsWorld.zAxis * lTrafficBox.GetDimensions().GetZ();
 
-                    f32 lfLowestPointY = lTrafficBox.GetTransform().wAxis.mV.y;
-                    lfLowestPointY -= std::fabs(lHalfExtentsWorld.xAxis.mV.y);
-                    lfLowestPointY -= std::fabs(lHalfExtentsWorld.yAxis.mV.y);
-                    lfLowestPointY -= std::fabs(lHalfExtentsWorld.zAxis.mV.y);
-                    const VecFloat lvfLowestPointWorldSpace(lfLowestPointY);
-
+                    VecFloat lvfLowestPointWorldSpace = lTrafficBox.GetTransform().wAxis.GetY();
+                    lvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.xAxis.GetY());
+                    lvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.yAxis.GetY());
+                    lvfLowestPointWorldSpace -= rw::math::vpu::Abs(lHalfExtentsWorld.zAxis.GetY());
                     mavfLowestPointWorldSpace[liTraffic] = lvfLowestPointWorldSpace;
 
-                    lbHitWater = lpAboveGroundTest->mIntersectionPosition.mV.y
-                                 >= lvfLowestPointWorldSpace.mV.y - KVF_RESET_ON_WATER_HEIGHT.mV.y;
+                    if (lpAboveGroundTest->mIntersectionPosition.GetY() >= lvfLowestPointWorldSpace - KVF_RESET_ON_WATER_HEIGHT)
+                    {
+                        lbHitWater = true;
+                    }
                 }
             }
 
             if (lbHitWater)
             {
                 lpManagerOutputInterface->AddTrafficRemovedEvent(
-                    maTrafficEntityIDs[liTraffic],
+                    CgsSceneManager::EntityId(maTrafficEntityIDs[liTraffic]),
                     static_cast<ETrafficType>(GetTrafficVehicle(liTraffic)->mePhysicalTrafficState));
                 RemoveTrafficVehicle(static_cast<u8>(liTraffic), lpOutputRequestInterface,
                                      lpDeformationInterface, KB_DO_NOT_FAIL_IF_RIGID_BODY_NOT_FOUND);
@@ -3165,6 +3149,7 @@ namespace Vehicle
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h" // mpDeformationState
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h" // DeformationState::GetCarStateF
 #include "GameSource/World/BrnEntityTypes.h"                              // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE
+#include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"   // PotentialContactInterface (BridgeSimpleTrafficWithCarContactsToSimulation)
 
 namespace BrnPhysics
 {
@@ -3367,13 +3352,80 @@ namespace Vehicle
     // SIMPLE traffic slot can exist. Do not spend a wave on it for that reason.
     // ------------------------------------------------------------------------------------
     void VehicleManager::BridgeSimpleTrafficWithCarContactsToSimulation(
-        CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InAddPotentialContact, 1024>* /*lpContactQueue*/,
-        const BrnPhysics::PhysicsModuleIO::PotentialContactInterface* /*lpContactInterface*/)
+        CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InAddPotentialContact, 1024>* lpSimContactQueue,
+        const BrnPhysics::PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface)
     {
-        static bool s_bLogged = false;
-        if (!s_bLogged)
+        CGS_ASSERT_AT(lpSimContactQueue != NULL, "lpSimContactQueue != NULL", CGS_ARTIST_FILE, 9748);
+        CGS_ASSERT_AT(lpPotentialContactsInterface != NULL, "lpPotentialContactsInterface != NULL", CGS_ARTIST_FILE, 9749);
+
+        s32 liEvent;
+        ContactId lContactId;
+        CgsSceneManager::SceneManagerIO::PotentialContact lContact;
+        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpSimpleTrafficCarContacts =
+            &lpPotentialContactsInterface->GetSimpleTrafficWithCarQueue();
+
+        for (liEvent = 0; liEvent < lpSimpleTrafficCarContacts->GetLength(); ++liEvent)
         {
-            s_bLogged = true;
+            lContact = lpSimpleTrafficCarContacts->GetEvent(liEvent);
+
+            CgsSceneManager::EntityId lCarAGlobalId = lContact.muVolumeInstanceIdA.GetEntityId();
+            CgsSceneManager::EntityId lCarBGlobalId = lContact.muVolumeInstanceIdB.GetEntityId();
+            CGS_ASSERT_AT(lCarAGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lCarAGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                          "lCarAGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lCarAGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
+                          CGS_ARTIST_FILE, 9768);
+            CGS_ASSERT_AT(lCarBGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                          "lCarBGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 9770);
+
+            lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_SIMPLE_TRAFFIC_WITH_CAR, liEvent, 0);
+
+            CgsPhysics::PhysicsSimulationIO::InAddPotentialContact lAddContactEvent;
+            lAddContactEvent.mPointOnA = lContact.mPointOnA;
+            lAddContactEvent.mPointOnB = lContact.mPointOnB;
+            lAddContactEvent.muTag = lContactId;
+            lAddContactEvent.mStaticFriction = 0.4f;    // 0x8200473C
+            lAddContactEvent.mDynamicFriction = 0.5f;   // 0x82001DA0
+            lAddContactEvent.mRestitution = 0.5f;
+            lAddContactEvent.mNormal = -lContact.mNormal;
+
+            // The pair's slot indices travel in the poly tags.
+            if (lCarAGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+            {
+                u16 lu16RaceCarIndex = static_cast<u16>(lContact.muPolyTagA);
+                u16 lu16TrafficIndex = static_cast<u16>(lContact.muPolyTagB);
+                CgsSceneManager::EntityId lRaceCarEntityId;
+                CgsSceneManager::EntityId lTrafficEntityId;
+
+                lRaceCarEntityId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, lu16RaceCarIndex, 0);
+                lTrafficEntityId = mPhysicalTrafficManager.GetPhysicsEntityId(lu16TrafficIndex);
+                lAddContactEvent.mIDA = CgsPhysics::RigidBodyId(static_cast<u64>(static_cast<u32>(lRaceCarEntityId)) << 32);
+                lAddContactEvent.mIDB = CgsPhysics::RigidBodyId(static_cast<u64>(static_cast<u32>(lTrafficEntityId)) << 32);
+            }
+            else
+            {
+                CGS_ASSERT_AT(lCarBGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                              "lCarBGlobalId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 9802);
+
+                u16 lu16TrafficAIndex = static_cast<u16>(lContact.muPolyTagA);
+                u16 lu16TrafficBIndex = static_cast<u16>(lContact.muPolyTagB);
+                CgsSceneManager::EntityId lTrafficAEntityId;
+                CgsSceneManager::EntityId lTrafficBEntityId;
+
+                lTrafficAEntityId = mPhysicalTrafficManager.GetPhysicsEntityId(lu16TrafficAIndex);
+                lTrafficBEntityId = mPhysicalTrafficManager.GetPhysicsEntityId(lu16TrafficBIndex);
+                CGS_ASSERT_STREAM_AT(lu16TrafficAIndex != lu16TrafficBIndex,
+                                     "Traffic vehicle had contact with itself: A) ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lCarAGlobalId)
+                                     << ", index " << lu16TrafficAIndex << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lTrafficAEntityId)
+                                     << ", B) ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lCarBGlobalId)
+                                     << ", index " << lu16TrafficBIndex << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lTrafficBEntityId)
+                                     << "\n",
+                                     CGS_ARTIST_FILE, 9813);
+                lAddContactEvent.mIDA = CgsPhysics::RigidBodyId(static_cast<u64>(static_cast<u32>(lTrafficAEntityId)) << 32);
+                lAddContactEvent.mIDB = CgsPhysics::RigidBodyId(static_cast<u64>(static_cast<u32>(lTrafficBEntityId)) << 32);
+            }
+
+            CGS_ASSERT_AT(lpSimContactQueue->GetLength() + 1 < lpSimContactQueue->GetMaxLength(),
+                          "lpSimContactQueue->GetLength() + 1 < lpSimContactQueue->GetMaxLength()", CGS_ARTIST_FILE, 9819);
+            lpSimContactQueue->AddEventSafe(lAddContactEvent);
         }
     }
 }
@@ -3523,27 +3575,14 @@ namespace Vehicle
     void VehicleManager::UpdateTriangleCache(
         CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer_Update)
     {
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdate =
+        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdateInterface =
             lpSceneInputBuffer_Update->GetInSceneUpdateInterface();
+        s32 liRaceCar;
 
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        for (liRaceCar = mUsedRaceCars.GetFirstNonZeroBit(); liRaceCar >= 0; liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
         {
-            const RaceCarPhysics& lrCar = maRaceCarVehicles[liCar];
-
-            const Vector3 lvHalfExtent = lrCar.GetHalfExtent();
-            const Vector3 lvPadded = lvHalfExtent + kvfVehicleTriangleCachePadding;
-            const f32 lfRadiusSq = rw::math::vpu::MagnitudeSquared(lvPadded);               // vmsum3fp128: xyz
-            const f32 lfRadius   = (lfRadiusSq != 0.0f) ? std::sqrt(lfRadiusSq) : 0.0f;
-
-            const Vector3& lrPosition = lrCar.GetPosition();
-
-            CgsSceneManager::TriangleCacheManagerIO::InEventUpdateCachedPosition lEvent;
-            lEvent.miCacheSlot                  = liCar;
-            lEvent.mNewPositionAndRadius.SetVector3(lrPosition);
-            lEvent.mNewPositionAndRadius.SetPlus(lfRadius);
-            lpSceneUpdate->mUpdateCachedPositionQueue.AddEvent(lEvent);
+            const VecFloat lvfRadius = maRaceCarVehicles[liRaceCar].GetInnerCacheSphereRadius();
+            lpSceneUpdateInterface->UpdateCachedObjectPosition(liRaceCar, maRaceCarVehicles[liRaceCar].GetPosition(), lvfRadius);
         }
 
         mPhysicalTrafficManager.UpdateTriangleCache(lpSceneInputBuffer_Update);
@@ -3786,7 +3825,7 @@ namespace Vehicle
             if (lpCarA->IsCrashing()                                            // 0x82646DA4  +0x710
                 && !lpCarA->IsFatallyCrashing())                                // 0x82646DB0  +0x711
             {
-                if (lSpy.mEntityIdB == lpCarA->GetEntityCausingCrash()          // 0x82646DC4  +0x1450 (whole word)
+                if (lpCarA->GetEntityCausingCrash() == lSpy.mEntityIdB          // 0x82646DC4  +0x1450 (whole word)
                     && (luOwnerB == BrnWorld::E_ENTITYTYPE_RACECAR              // 0x82646DCC
                         || luOwnerB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE   // 0x82646DD4
                         || vpu::Dot(lSpy.mNormal, -lpCarA->GetNormalCausingCrash()) // 0x82646DE4..E18
@@ -4343,27 +4382,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-namespace
-{
-    // flt_82092BC4 * flt_82F31928 (`fmuls f0, f0, f13` @0x8263EEE0): the closing speed, along the
-    // contact normal, above which a traffic-vs-traffic contact CRASHES both cars instead of
-    // slamming them. 60 mph, converted at the call site, not a pre-baked m/s literal.
-    const f32 KF_TRAFFIC_TRAFFIC_CRASH_SPEED_MPH = 60.0f;          // flt_82092BC4
-
-    // The world arm's two dead thresholds (see the banner).
-    const f32 KF_TRAFFIC_WORLD_UPRIGHT_COSINE    = 0.800000012f;   // flt_8208F9C8
-
-    inline u32 EntityWordOf(const CgsSceneManager::VolumeInstanceId& lrId)
-    {
-        return static_cast<u32>(lrId.muId >> 32);
-    }
-
-    inline u16 EntityIndexOfWord(u32 luEntityWord)
-    {
-        return static_cast<u16>((luEntityWord >> 10) & 0x3FFFu);
-    }
-}
-
 // -------------------------------------------------------------------------------------------
 // HandleTrafficCarTrafficCarPotentialContact  @0x8263EC90 (279)
 //
@@ -4385,101 +4403,66 @@ void VehicleManager::HandleTrafficCarTrafficCarPotentialContact(
     BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutputInterface,
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
-    f32 lfTimestep)
+    f32 lfTimeStep)
 {
-    // arg_74 is never loaded by the console body (see the banner).
-    (void)lpRequestOutputInterface;
+    CgsSceneManager::EntityId lTrafficAEntityID = lContact.muVolumeInstanceIdA.GetEntityId();
+    CgsSceneManager::EntityId lTrafficBEntityID = lContact.muVolumeInstanceIdB.GetEntityId();
+    CGS_ASSERT_AT(lTrafficAEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+               "lTrafficAEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6690);
+    CGS_ASSERT_AT(lTrafficBEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+               "lTrafficBEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6691);
 
-    // 0x8263ECA0 / 0x8263ECB8 -- the two GLOBAL entity words (r31 / r24).
-    const u32 luTrafficAGlobalWord = EntityWordOf(lContact.muVolumeInstanceIdA);
-    const u32 luTrafficBGlobalWord = EntityWordOf(lContact.muVolumeInstanceIdB);
-
-    CGS_ASSERT_AT((luTrafficAGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-               "lTrafficAEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6690);   // :6690
-    CGS_ASSERT_AT((luTrafficBGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-               "lTrafficBEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6691);   // :6691
-
-    // 0x8263ED2C..0x8263EE54: GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe, inlined twice (its
-    // h:944 bound assert and the EntityId ctor's < 0x4000 tripwire included). A 0x7F map slot on
-    // EITHER side -- a traffic car that has no physics -- ends the contact with no assert.
-    CgsSceneManager::EntityId lTrafficAPhysicsID;
-    if (!GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(luTrafficAGlobalWord, &lTrafficAPhysicsID))
-        return;
-    CgsSceneManager::EntityId lTrafficBPhysicsID;
-    if (!GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(luTrafficBGlobalWord, &lTrafficBPhysicsID))
-        return;
-
-    // 0x8263EE5C / 0x8263EE70: `extrwi 14,8` on each physics id -> the two physical slots.
-    const u16 lu16TrafficAIndex = EntityIndexOfWord(static_cast<u32>(lTrafficAPhysicsID));   // r20
-    const u16 lu16TrafficBIndex = EntityIndexOfWord(static_cast<u32>(lTrafficBPhysicsID));   // r17
-
-    const PhysicalTrafficVehicle* const lpTrafficA =
-        static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(static_cast<s32>(lu16TrafficAIndex));   // r25
-    const PhysicalTrafficVehicle* const lpTrafficB =
-        static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(static_cast<s32>(lu16TrafficBIndex));   // r24
-
-    const SimpleVehiclePhysics* const lpBodyA = lpTrafficA->mpVehicleBody;   // lwz 0x1C(r25)
-    const SimpleVehiclePhysics* const lpBodyB = lpTrafficB->mpVehicleBody;   // lwz 0x1C(r24)
-
-    // 0x8263EE98: the swept-box prediction. A pair that will not meet is dropped -- there is no
-    // near-miss arm for traffic-on-traffic.
-    if (!PredictCarCarIntersection(lpBodyA, lpBodyB, lfTimestep))
-        return;
-
-    // 0x8263EEA8..0x8263EEF8: closing speed along the contact normal = (vB - vA) . n, against
-    // 60 mph in m/s. `bgt` -> lbHardHit (r30, later r22).
-    const Vector3 lvRelativeVelocity = lpBodyB->GetLinearVelocity() - lpBodyA->GetLinearVelocity();   // v12 - v13
-    const f32  lfClosingSpeed = rw::math::vpu::Dot(lvRelativeVelocity, lContact.mNormal);           // f31
-    const bool lbHardHit      = lfClosingSpeed > (KF_TRAFFIC_TRAFFIC_CRASH_SPEED_MPH * CgsCore::KF_MPH_TO_MPS);
-
-    // 0x8263EEFC..0x8263EF3C: `cntlzw(species - 2) >> 5` == (species == E_SPECIES_TRAILER), on the
-    // GLOBAL index of each car. A trailer half never takes the slam arm.
-    const bool lbAIsTrailer =
-        (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord(luTrafficAGlobalWord)) == BrnTraffic::Vehicle::E_SPECIES_TRAILER);   // r23
-    const bool lbBIsTrailer =
-        (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord(luTrafficBGlobalWord)) == BrnTraffic::Vehicle::E_SPECIES_TRAILER);   // r18
-
-    // ---- the A half (0x8263EF40..0x8263F008): A is the victim, B the crasher --------------------
-    if (lbHardHit || lbAIsTrailer)
+    CgsSceneManager::EntityId lPhysTrafficIdA;
+    CgsSceneManager::EntityId lPhysTrafficIdB;
+    if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lTrafficAEntityID, &lPhysTrafficIdA)
+        || !mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lTrafficBEntityID, &lPhysTrafficIdB))
     {
-        mPhysicalTrafficManager.SetTrafficVehicleCrashing(
-            lTrafficAPhysicsID, lTrafficBPhysicsID,
-            lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface);
-    }
-    else if (mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(lu16TrafficAIndex))->mePhysicalTrafficState
-                 != E_TRAFFIC_TYPE_PHYSICAL)                      // lwz 0x20 ; cmpwi 2
-    {
-        // v2 = (1 / massA) * (massB * closing): vrefp + two Newton steps on A's mass (+0xE0), B's
-        // mass scaled by the closing speed, multiplied. v1 = the contact point ON A (arg_20).
-        const f32 lfSlamMagnitude =
-            lfClosingSpeed * lpBodyB->GetMass().GetFloat() / lpBodyA->GetMass().GetFloat();
-        const VecFloat lvSlamMagnitude(lfSlamMagnitude);
-        mPhysicalTrafficManager.SetTrafficVehicleSlammed(
-            lTrafficAPhysicsID, lTrafficBPhysicsID, lpBodyB,
-            lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface,
-            lContact.mPointOnA,
-            lvSlamMagnitude);
+        return;
     }
 
-    // ---- the B half (0x8263F00C..0x8263F0DC): B is the victim, A the crasher --------------------
-    if (lbHardHit || lbBIsTrailer)
+    u16 lu16TrafficIndexA = lPhysTrafficIdA.GetEntityIndex();
+    u16 lu16TrafficIndexB = lPhysTrafficIdB.GetEntityIndex();
+    const PhysicalTrafficVehicle* lpCarA = static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(lu16TrafficIndexA);
+    const PhysicalTrafficVehicle* lpCarB = static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(lu16TrafficIndexB);
+
+    if (!PredictCarCarIntersection(lpCarA->GetPhysics(), lpCarB->GetPhysics(), lfTimeStep))
     {
-        mPhysicalTrafficManager.SetTrafficVehicleCrashing(
-            lTrafficBPhysicsID, lTrafficAPhysicsID,
-            lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface);
+        return;
     }
-    else if (mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(lu16TrafficBIndex))->mePhysicalTrafficState
-                 != E_TRAFFIC_TYPE_PHYSICAL)
+
+    Vector3 lCarAVel = lpCarA->GetPhysics()->GetLinearVelocity();
+    Vector3 lCarBVel = lpCarB->GetPhysics()->GetLinearVelocity();
+    Vector3 lRelativeVel = lCarBVel - lCarAVel;
+    f32 lfClosingSpeed = rw::math::vpu::Dot(lRelativeVel, lContact.mNormal);
+    bool lbFastEnoughToCrash = lfClosingSpeed > CgsCore::KF_MPH_TO_MPS * 60.0f /* 0x82092BC4 */;
+    bool lbVehicleAIsTrailer = BrnTraffic::GetVehicleSpecies(lTrafficAEntityID.GetEntityIndex()) == BrnTraffic::Vehicle::E_SPECIES_TRAILER;
+    bool lbVehicleBIsTrailer = BrnTraffic::GetVehicleSpecies(lTrafficBEntityID.GetEntityIndex()) == BrnTraffic::Vehicle::E_SPECIES_TRAILER;
+    CgsSceneManager::EntityId lPlayerId;
+
+    if (lbFastEnoughToCrash || lbVehicleAIsTrailer)
     {
-        // v2 = (1 / massB) * (massA * closing); v1 = the contact point ON B (arg_30).
-        const f32 lfSlamMagnitude =
-            lfClosingSpeed * lpBodyA->GetMass().GetFloat() / lpBodyB->GetMass().GetFloat();
-        const VecFloat lvSlamMagnitude(lfSlamMagnitude);
-        mPhysicalTrafficManager.SetTrafficVehicleSlammed(
-            lTrafficBPhysicsID, lTrafficAPhysicsID, lpBodyA,
-            lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface,
-            lContact.mPointOnB,
-            lvSlamMagnitude);
+        mPhysicalTrafficManager.SetTrafficVehicleCrashing(lPhysTrafficIdA, lPhysTrafficIdB, lpManagerOutputInterface,
+                                                          lpVehicleOutputInterface, lpDeformationInterface);
+    }
+    else if (static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(lu16TrafficIndexA)->GetPhysicalTrafficState() != E_TRAFFIC_TYPE_PHYSICAL)
+    {
+        VecFloat lvfTrafficSpeedChange = lfClosingSpeed * lpCarB->GetPhysics()->GetMass() / lpCarA->GetPhysics()->GetMass();
+        mPhysicalTrafficManager.SetTrafficVehicleSlammed(lPhysTrafficIdA, lPhysTrafficIdB, lpCarB->GetPhysics(), lpManagerOutputInterface,
+                                                         lpVehicleOutputInterface, lpDeformationInterface, lContact.mPointOnA,
+                                                         lvfTrafficSpeedChange);
+    }
+
+    if (lbFastEnoughToCrash || lbVehicleBIsTrailer)
+    {
+        mPhysicalTrafficManager.SetTrafficVehicleCrashing(lPhysTrafficIdB, lPhysTrafficIdA, lpManagerOutputInterface,
+                                                          lpVehicleOutputInterface, lpDeformationInterface);
+    }
+    else if (static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(lu16TrafficIndexB)->GetPhysicalTrafficState() != E_TRAFFIC_TYPE_PHYSICAL)
+    {
+        VecFloat lvfTrafficSpeedChange = lfClosingSpeed * lpCarA->GetPhysics()->GetMass() / lpCarB->GetPhysics()->GetMass();
+        mPhysicalTrafficManager.SetTrafficVehicleSlammed(lPhysTrafficIdB, lPhysTrafficIdA, lpCarA->GetPhysics(), lpManagerOutputInterface,
+                                                         lpVehicleOutputInterface, lpDeformationInterface, lContact.mPointOnB,
+                                                         lvfTrafficSpeedChange);
     }
 }
 
@@ -4499,96 +4482,72 @@ void VehicleManager::HandleTrafficCarWorldPotentialContact(
     BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutputInterface,
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
-    f32 lfTimestep)
+    f32 lfTimeStep)
 {
-    // None of the four interfaces is loaded by the console body (see the banner).
-    (void)lpRequestOutputInterface;
-    (void)lpVehicleOutputInterface;
-    (void)lpManagerOutputInterface;
-    (void)lpDeformationInterface;
+    CgsSceneManager::EntityId lTrafficEntityID;
+    CgsSceneManager::EntityId lWorldEntityID;
+    Vector3 lPointOnCar;
+    Vector3 lPointOnWorld;
+    Vector3 lNormal;
 
-    // 0x8263F118..0x8263F1A8: which side is the traffic car? Owner byte of id A == TRAFFIC_VEHICLE
-    // keeps the record as-is (v127 = pointOnA, v126 = pointOnB, v125 = normal); otherwise the
-    // roles swap and the normal is sign-flipped (`vspltisw -1 ; vslw ; vxor128`).
-    const u32 luWordA = EntityWordOf(lContact.muVolumeInstanceIdA);
-    const u32 luWordB = EntityWordOf(lContact.muVolumeInstanceIdB);
-
-    u32     luTrafficGlobalWord;   // r31
-    u32     luWorldWord;           // r30
-    Vector3 lvPointOnTraffic;      // v127
-    Vector3 lvPointOnWorld;        // v126
-    Vector3 lvNormal;              // v125  (points OUT of the world, into the traffic car)
-    if ((luWordA >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
+    if (lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
     {
-        luTrafficGlobalWord = luWordA;
-        luWorldWord         = luWordB;
-        lvPointOnTraffic    = lContact.mPointOnA;
-        lvPointOnWorld      = lContact.mPointOnB;
-        lvNormal            = lContact.mNormal;
+        lTrafficEntityID = lContact.muVolumeInstanceIdA.GetEntityId();
+        lWorldEntityID = lContact.muVolumeInstanceIdB.GetEntityId();
+        lPointOnCar = lContact.mPointOnA;
+        lPointOnWorld = lContact.mPointOnB;
+        lNormal = lContact.mNormal;
     }
     else
     {
-        luTrafficGlobalWord = luWordB;
-        luWorldWord         = luWordA;
-        lvPointOnTraffic    = lContact.mPointOnB;
-        lvPointOnWorld      = lContact.mPointOnA;
-        lvNormal            = rw::math::vpu::Negate(lContact.mNormal);
+        lTrafficEntityID = lContact.muVolumeInstanceIdB.GetEntityId();
+        lWorldEntityID = lContact.muVolumeInstanceIdA.GetEntityId();
+        lPointOnCar = lContact.mPointOnB;
+        lPointOnWorld = lContact.mPointOnA;
+        lNormal = -lContact.mNormal;
     }
 
-    CGS_ASSERT_AT((luTrafficGlobalWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE),
-               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6831);   // :6831
-    CGS_ASSERT_AT((luWorldWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
-               "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 6832);               // :6832
+    CGS_ASSERT_AT(lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 6831);
+    CGS_ASSERT_AT(lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
+               "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 6832);
 
-    // 0x8263F204..0x8263F29C: the inlined _Safe lookup; a 0x7F slot ends it without an assert.
-    CgsSceneManager::EntityId lTrafficPhysicsID;
-    if (!GetTrafficPhysicsEntityIDFromGlobalEntityID_Safe(luTrafficGlobalWord, &lTrafficPhysicsID))
+    CgsSceneManager::EntityId lPhysTrafficId;
+    if (!mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID_Safe(lTrafficEntityID, &lPhysTrafficId))
+    {
         return;
+    }
 
-    const u16 lu16TrafficIndex = EntityIndexOfWord(static_cast<u32>(lTrafficPhysicsID));   // r28
-
+    s32 liPhysicalTrafficIndex = lPhysTrafficId.GetEntityIndex();
+    Vector3 lPointVel;
+    Vector3 lUpdatedPointPos;
     const PhysicalTrafficVehicle* lpTraffic =
-        static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
-    CGS_ASSERT_AT(lpTraffic != 0, "lpTraffic", CGS_ARTIST_FILE, 6848);                                       // :6848
+        static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(liPhysicalTrafficIndex);
+    CGS_ASSERT_AT(lpTraffic, "lpTraffic", CGS_ARTIST_FILE, 6848);
 
-    // ---- 0x8263F2E0..0x8263F38C: the separating test, the same shape as the race-car arm's.
-    //      vP = w x (pTraffic - pos) + v ; (pTraffic + vP*dt - pWorld) . n > 0 -> moving APART.
+    // Where the point will be after this step: still outside the world means no contact.
+    lPointVel = lpTraffic->GetPhysics()->GetLocalVelocity(lPointOnCar, rw::physics::WORLD_SPACE);
+    lUpdatedPointPos = lPointOnCar + lPointVel * lfTimeStep;
+    if (rw::math::vpu::Dot(lUpdatedPointPos - lPointOnWorld, lNormal) > 0.0f)
     {
-        const SimpleVehiclePhysics* const lpBody = lpTraffic->mpVehicleBody;           // lwz 0x1C
-        const Matrix44Affine lTransform      = lpBody->GetTransform();                 // +0x10..+0x40
-        const Vector3 lvRadius        = lvPointOnTraffic - lTransform.wAxis;           // v13
-        const Vector3 lvPointVelocity =
-            rw::math::vpu::Cross(lpBody->GetAngularVelocity(), lvRadius) + lpBody->GetLinearVelocity();   // +0x60 / +0x50
-        const Vector3 lvPredictedPoint = lvPointVelocity * lfTimestep + lvPointOnTraffic;
-        if (rw::math::vpu::Dot(lvPredictedPoint - lvPointOnWorld, lvNormal) > 0.0f)  // flt_82001CC0
-            return;
+        return;
     }
 
-    // 0x8263F390..0x8263F3A4: already CRASHING -> nothing to do (lwz 0x20 ; cmpwi 1).
-    if (mPhysicalTrafficManager.GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex))->mePhysicalTrafficState
-            == E_TRAFFIC_TYPE_CRASHING)
-        return;
-
-    // ---- 0x8263F3A8..0x8263F438: THE DEAD CLASSIFICATION. Body +0x580 is
-    //      mAboveGroundTestResult.mIntersectionNormal and +0x570 its mIntersectionPosition.
-    //      upright  := up . groundNormal > 0.8
-    //      lowHit   := 0.4 > (pTraffic - groundPoint) . groundNormal        (only if upright)
-    //      The console stores lowHit's CR word to var_A0 and returns. Nothing consumes it; there is
-    //      no store outside the stack frame past this point. Reproduced as computed-and-discarded.
-    lpTraffic = static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
+    if (!mPhysicalTrafficManager.IsTrafficVehicleCrashed(liPhysicalTrafficIndex))
     {
-        const SimpleVehiclePhysics* const lpBody = lpTraffic->mpVehicleBody;
-        const AboveGroundTestResult* const lpGround = lpBody->GetAboveGroundTestResult();
-        const Vector3 lvUp = lpBody->GetTransform().yAxis;                              // lvx128 +0x20
+        const PhysicalTrafficVehicle* lpTrafficCar =
+            static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(liPhysicalTrafficIndex);
+        Vector3 lGroundNormal = lpTrafficCar->GetPhysics()->GetAboveGroundTestResult()->mIntersectionNormal;
 
-        bool lbLowContactOnUprightCar = false;                                          // var_A0, dead
-        if (rw::math::vpu::Dot(lvUp, lpGround->mIntersectionNormal) > KF_TRAFFIC_WORLD_UPRIGHT_COSINE)   // vcmpgtfp. vs 0.8
+        if (rw::math::vpu::Dot(lpTrafficCar->GetPhysics()->GetTransform().Up(), lGroundNormal) > 0.8f /* 0x8208F9C8 */)
         {
-            lbLowContactOnUprightCar =
-                gfGroundContactCullHeight >
-                rw::math::vpu::Dot(lvPointOnTraffic - lpGround->mIntersectionPosition, lpGround->mIntersectionNormal);   // vcmpgtfp. 0.4 vs
+            Vector3 lPointOnPlane = lpTrafficCar->GetPhysics()->GetAboveGroundTestResult()->mIntersectionPosition;
+            // ARTIST evaluates the test and ignores it (0x8263F420..0x8263F43C).
+            if (rw::math::vpu::Dot(lPointOnCar - lPointOnPlane, lGroundNormal) < VecFloat(gfGroundContactCullHeight))
+            {
+                return;
+            }
         }
-        (void)lbLowContactOnUprightCar;
     }
 }
 
@@ -4876,46 +4835,19 @@ namespace Vehicle
     //               0x82633A88 meExclusionMode = 0 ; 0x82633A84 mxVolumeTypeFlags = 2
     //   0x82633AEC  AddEvent<InEventLineTestNearest>(&event, 6)
     // ------------------------------------------------------------------------------------
-    void VehicleManager::GenerateAboveGroundLineTests(
-        VehicleOutputRequestInterface* lpRequestInterface)
+    void VehicleManager::GenerateAboveGroundLineTests(VehicleOutputRequestInterface* lpOutputInterface)
     {
-        if (lpRequestInterface == 0)
+        Vector3 lStart;
+        Vector3 lEnd;
+        s8 liRaceCar;
+
+        for (liRaceCar = mUsedRaceCars.GetFirstNonZeroBit(); liRaceCar >= 0; liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
         {
-            return;
-        }
+            maRaceCarVehicles[liRaceCar].GetAboveGroundTestLine(lStart, lEnd);
 
-        // flt_82004A20, read out of the decrypted ARTIST image (0x41200000).
-        static const f32 KF_ABOVE_GROUND_RAY_LENGTH = 10.0f;
-        // The (id >> 16) & 0xFF value ProcessAboveGroundLineTestsResults tests for.
-        static const u32 KU_REQUEST_TYPE_RACE_CAR_ABOVE_GROUND = 2u;
-        // The console's `li r5, 6` -- the scene-query event TYPE id the variable queue tags the
-        // record with. (3 is the traffic traction line test the physical-traffic manager posts;
-        // the SceneManager's query dispatcher switches on this.)
-        static const s32 KI_SCENE_QUERY_EVENT_LINE_TEST_NEAREST = 6;
-
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar >= 0;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
-        {
-
-            const Vector3 lStart = maRaceCarVehicles[liCar].GetPosition();
-            Vector3 lEnd = lStart;
-            lEnd.SetY(float(lEnd.GetY()) - KF_ABOVE_GROUND_RAY_LENGTH);
-
-            CgsSceneManager::SceneManagerIO::InEventLineTestNearest lEvent;
-            lEvent.mLineStart          = lStart;
-            lEvent.mLineEnd            = lEnd;
-            lEvent.mQueryId.mId        = (KU_REQUEST_TYPE_RACE_CAR_ABOVE_GROUND << 16) |
-                                         (static_cast<u32>(liCar) << 8);
-            lEvent.mx32EntityTypeFlags = 2u;
-            lEvent.mExcludeEntityId.SetInvalid();
-            lEvent.meExclusionMode     =
-                CgsSceneManager::SceneManagerIO::E_EXCLUDE_ENTITY_ONLY;
-            lEvent.mxVolumeTypeFlags   = 2u;
-
-            lpRequestInterface->GetRequestFineLineQueue()
-                ->AddEvent<CgsSceneManager::SceneManagerIO::InEventLineTestNearest>(
-                    lEvent, KI_SCENE_QUERY_EVENT_LINE_TEST_NEAREST);
+            // Owner 2 (a race car's above-ground test) and the car's index: 0x82633AA0..0x82633ABC.
+            CgsSceneManager::SceneQueryId lAboveGroundLineTestId = (2 << 16) | (static_cast<u8>(liRaceCar) << 8);
+            lpOutputInterface->AddLineRequest(lAboveGroundLineTestId, 2, 2, lStart, lEnd, CgsSceneManager::K_INVALID_ENTITY_ID);
         }
     }
 
@@ -4936,31 +4868,36 @@ namespace Vehicle
     void VehicleManager::ProcessAboveGroundLineTestsResults(
         const VehicleInputInterface::InLineTestResultQueue* lpLineTestResults)
     {
-        for (s32 liEvent = 0; liEvent < lpLineTestResults->GetLength(); ++liEvent)
+        CgsSceneManager::SceneManagerIO::OutEventLineTestNearestResult lLineResult;
+        u8 lu8Owner;
+        u8 lu8VehicleIndex;
+        u8 lu8Wheel;
+        s32 liResult;
+
+        for (liResult = 0; liResult < lpLineTestResults->GetLength(); ++liResult)
         {
-            const CgsSceneManager::SceneManagerIO::OutEventLineTestNearestResult& lrResult =
-                lpLineTestResults->GetEvent(liEvent);
+            lLineResult = lpLineTestResults->GetEvent(liResult);
 
-            if (!lrResult.mbIntersection)
-                continue;
+            if (lLineResult.mbIntersection)
+            {
+                GetDataFromQueryID(lLineResult.mQueryId, &lu8Owner, &lu8VehicleIndex, &lu8Wheel);
 
-            const u32 luRequestType  = (lrResult.mQueryId.mId >> 16) & 0xFFu;   // extrwi 8,8
-            const u32 luRaceCarIndex = (lrResult.mQueryId.mId >> 8) & 0xFFu;    // extrwi 8,16
+                switch (lu8Owner)
+                {
+                case 2:   // a race car's above-ground test (GenerateAboveGroundLineTests)
+                    maRaceCarVehicles[lu8VehicleIndex].SetAboveGroundTestResult(lLineResult.mPosition, lLineResult.mNormal,
+                                                                                lLineResult.mu16MaterialTag, lLineResult.mu16GroupTag);
+                    break;
 
-            if (luRequestType == 2u)
-            {
-                maRaceCarVehicles[luRaceCarIndex].SetAboveGroundTestResult(
-                    lrResult.mPosition, lrResult.mNormal,
-                    lrResult.mu16MaterialTag, lrResult.mu16GroupTag);
-            }
-            else if (luRequestType == 3u)
-            {
-                CGS_FAIL(
-                    "A physical traffic vehicle tried submitted an 'above ground' line test to the SceneManager");   // :2752
-            }
-            else
-            {
-                CGS_FAIL_STREAM_AT("Received result for an unknown line test request", CGS_ARTIST_FILE, 2759);  // :2759
+                case 3:   // a physical traffic vehicle's
+                    CGS_FAIL_STREAM_AT("A physical traffic vehicle tried submitted an 'above ground' line test to the SceneManager",
+                                       CGS_ARTIST_FILE, 2752);
+                    break;
+
+                default:
+                    CGS_FAIL_STREAM_AT("Received result for an unknown line test request", CGS_ARTIST_FILE, 2759);
+                    break;
+                }
             }
         }
     }
@@ -5398,27 +5335,27 @@ namespace Vehicle
     // ============================================================================================
     void VehicleManager::UpdateVehiclePhysicsPostSimulation(
         const VehicleInputInterface* lpInputInterface,
-        const CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpSimOutputBuffer,
+        const CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpSimModuleOutputBuffer,
         f32 lfTimeStep,
         BrnGameState::GameStateModuleIO::GameEventQueue* lpGameEventQueue)
     {
-        const u32 luPlayerIndex = static_cast<u32>(mePlayerActiveRaceCarIndex);
-        const bool lbPlayerCarUsed = mUsedRaceCars.IsBitSet(luPlayerIndex);
+        s32 liRaceCar;
 
-        if (lbPlayerCarUsed)
-            DoPlayerTractionLineTestsPostSimulation(lpInputInterface, lfTimeStep);
-
-        const VecFloat lvfTimeStep(lfTimeStep);
-        for (s32 liRaceCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liRaceCar != CgsContainers::BitArray<8>::KI_INVALID_BITINDEX;
-             liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
+        if (mUsedRaceCars.IsBitSet(mePlayerActiveRaceCarIndex))
         {
-            maRaceCarVehicles[liRaceCar].UpdatePostSimulation(lvfTimeStep);
+            DoPlayerTractionLineTestsPostSimulation(lpInputInterface, lfTimeStep);
+        }
+
+        for (liRaceCar = mUsedRaceCars.GetFirstNonZeroBit(); liRaceCar >= 0; liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
+        {
+            maRaceCarVehicles[liRaceCar].UpdatePostSimulation(lfTimeStep);
             maRaceCarDrivers[liRaceCar].ClearSnappedThisFrame();
         }
 
-        if (lbPlayerCarUsed)
+        if (mUsedRaceCars.IsBitSet(mePlayerActiveRaceCarIndex))
+        {
             DoPlayerStuckLineTests(lpInputInterface);
+        }
 
         CgsDev::PerfMonCpu::StartMonitor(gs_iUpdateStuntOffencesPM);
         mStuntOffencesManager.Update(maRaceCarVehicles, maRaceCarDrivers,
@@ -5426,7 +5363,7 @@ namespace Vehicle
                                      lpGameEventQueue, lfTimeStep);
         CgsDev::PerfMonCpu::StopMonitor(gs_iUpdateStuntOffencesPM);
 
-        mPhysicalTrafficManager.UpdateTrafficPhysicsPostSimulation(lpSimOutputBuffer, lfTimeStep);
+        mPhysicalTrafficManager.UpdateTrafficPhysicsPostSimulation(lpSimModuleOutputBuffer, lfTimeStep);
     }
 }
 }
@@ -6151,45 +6088,36 @@ namespace Vehicle
     void VehicleManager::ValidateSimulationContacts(
         const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InAddPotentialContact, 1024>* lpContactQueue )
     {
-        CGS_ASSERT_AT(lpContactQueue != 0, "lpContactQueue != NULL", CGS_ARTIST_FILE, 9877);   // :9877
+        CGS_ASSERT_AT(lpContactQueue != NULL, "lpContactQueue != NULL", CGS_ARTIST_FILE, 9877);
 
-        for (s32 liIndex = 0; liIndex < lpContactQueue->GetLength(); ++liIndex)
+        s32 liEvent;
+        for (liEvent = 0; liEvent < lpContactQueue->GetLength(); ++liEvent)
         {
-            // The X360 copies the whole 80-byte event to the stack (ctr = 10 ld/std) before
-            // reading the two id words; a by-value copy reproduces that.
-            const CgsPhysics::PhysicsSimulationIO::InAddPotentialContact lContact =
-                lpContactQueue->GetEvent(liIndex);
+            BrnWorld::EEntityTypeID leEntityA;
+            BrnWorld::EEntityTypeID leEntityB;
+            const CgsPhysics::PhysicsSimulationIO::InAddPotentialContact lContact = lpContactQueue->GetEvent(liEvent);
 
-            const u32 luIdAHigh = static_cast<u32>(lContact.mIDA >> 32);
-            const u32 luIdBHigh = static_cast<u32>(lContact.mIDB >> 32);
+            leEntityA = static_cast<BrnWorld::EEntityTypeID>(CgsPhysics::RigidBodyId(lContact.mIDA).GetEntityIDOwner());
+            leEntityB = static_cast<BrnWorld::EEntityTypeID>(CgsPhysics::RigidBodyId(lContact.mIDB).GetEntityIDOwner());
 
-            if ((luIdAHigh >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
+            if (leEntityA == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
             {
-                // Packed 14-bit entity index (EntityId::GetEntityIndex -- extrwi 14,8).
-                const u32 luTrafficIndexA = (luIdAHigh >> 10) & 0x3FFFu;
-
-                // Inlined BitArray<20> bounds tripwire (CgsBitArray.h:203; streamed
-                // "invalid index : %d < 20" lowered to the static message).
-                CGS_ASSERT(luTrafficIndexA < 20u, "invalid index : ");
-
-                if (luTrafficIndexA < 20u)   // host bounds guard -- see the banner divergence note
-                {
-                    CGS_ASSERT_AT(mPhysicalTrafficManager.mUsedTrafficVehicles.IsBitSet(luTrafficIndexA),
-                               "Simulation contact with traffic vehicle A that isn't alive, vehicle index ", CGS_ARTIST_FILE, 9899);   // :9899
-                }
+                CgsSceneManager::EntityId lTrafficPhysicsId = CgsPhysics::RigidBodyId(lContact.mIDA).GetEntityId();
+                u16 lu16TrafficIndex = lTrafficPhysicsId.GetEntityIndex();
+                CGS_ASSERT_STREAM_AT(mPhysicalTrafficManager.mUsedTrafficVehicles.IsBitSet(lu16TrafficIndex),
+                                     "Simulation contact with traffic vehicle A that isn't alive, vehicle index " << lu16TrafficIndex
+                                     << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lTrafficPhysicsId),
+                                     CGS_ARTIST_FILE, 9899);
             }
 
-            if ((luIdBHigh >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
+            if (leEntityB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
             {
-                const u32 luTrafficIndexB = (luIdBHigh >> 10) & 0x3FFFu;
-
-                CGS_ASSERT(luTrafficIndexB < 20u, "invalid index : ");
-
-                if (luTrafficIndexB < 20u)
-                {
-                    CGS_ASSERT_AT(mPhysicalTrafficManager.mUsedTrafficVehicles.IsBitSet(luTrafficIndexB),
-                               "Simulation contact with traffic vehicle B that isn't alive, vehicle index ", CGS_ARTIST_FILE, 9908);   // :9908
-                }
+                CgsSceneManager::EntityId lTrafficPhysicsId = CgsPhysics::RigidBodyId(lContact.mIDB).GetEntityId();
+                u16 lu16TrafficIndex = lTrafficPhysicsId.GetEntityIndex();
+                CGS_ASSERT_STREAM_AT(mPhysicalTrafficManager.mUsedTrafficVehicles.IsBitSet(lu16TrafficIndex),
+                                     "Simulation contact with traffic vehicle B that isn't alive, vehicle index " << lu16TrafficIndex
+                                     << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lTrafficPhysicsId),
+                                     CGS_ARTIST_FILE, 9908);
             }
         }
     }
@@ -6257,56 +6185,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-namespace
-{
-    // flt_82002138 -- the unit-normal tolerance shared with the traffic arm's IsUnitLength.
-    const f32 KF_UNIT_NORMAL_TOLERANCE          = 0.00999999978f;
-
-    // The four function-local statics (dword_82FBA320 bits 1/2/4/8).
-    const f32 KF_HEAD_ON_COSINE_STOPPED         = -0.699999988f;   // flt_8200D5FC  (unk_82FBA310)
-    const f32 KF_HEAD_ON_COSINE_AT_SPEED        = -0.529999971f;   // flt_8209C7F0  (unk_82FBA300)
-    const f32 KF_HEAD_ON_SPEED_RANGE            = 200.0f;          // flt_8201A1F0  (unk_82FBA2F0)
-    const f32 KF_FRONT_FACE_DEPTH               = 0.300000012f;    // flt_82004740  (unk_82FBA2E0)
-
-    // (The two dyn-init'd .data constants of the rolled-crash test are KF_COS_MAX_PITCH_ROLL_ANGLE (flt_82FB914C) and
-    // KVF_MIN_Y_NORMAL_FOR_ROLL_CRASH (unk_82FB82B0), defined with the other DWARF constants above.)
-
-    // vcsxwfp128 v123, v13(1), 1 == 1 * 2^-1: the corner-clip half-width the player test uses.
-    const f32 KF_CORNER_CLIP_WIDTH              = 0.5f;
-
-    // flt_82005450 -- the "this normal is the ground" cosine PredictCarWorldContactTime tests.
-    const f32 KF_GROUND_NORMAL_UP_COSINE        = 0.899999976f;
-
-
-
-
-
-
-
-
-
-
-
-    // 0x8263E484..0x8263E51C: |n|^2 -> vrsqrtefp + two Newton steps -> |n| (vsel'd to 0 when
-    // |n|^2 == 0) -> | |n| - 1 | > 0.01. The same shape the traffic arm reproduces.
-    inline bool IsUnitLength(const Vector3& lrV)
-    {
-        const f32 lfLengthSq = rw::math::vpu::Dot(lrV, lrV);
-        const f32 lfLength   = (lfLengthSq == 0.0f) ? 0.0f : lfLengthSq / sqrtf(lfLengthSq);
-        return !(fabsf(lfLength - 1.0f) > KF_UNIT_NORMAL_TOLERANCE);
-    }
-
-    // 0x8263E70C..0x8263E75C: a world point expressed in the car's frame -- (p - pos) dotted
-    // onto the three rotation rows, assembled with vrlimi128 8/4/2 into x/y/z.
-    inline Vector3 ToCarFrame(const Matrix44Affine& lrTransform, const Vector3& lrWorldPoint)
-    {
-        const Vector3 lvDelta = lrWorldPoint - lrTransform.wAxis;
-        return Vector3(rw::math::vpu::Dot(lvDelta, lrTransform.xAxis),
-                       rw::math::vpu::Dot(lvDelta, lrTransform.yAxis),
-                       rw::math::vpu::Dot(lvDelta, lrTransform.zAxis));
-    }
-}
-
 // -------------------------------------------------------------------------------------------
 // HandleRaceCarWorldPotentialContact  @0x8263E3B8 (566)  -- DWARF BrnVehicleManager.h:1200
 //
@@ -6323,177 +6201,139 @@ void VehicleManager::HandleRaceCarWorldPotentialContact(
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
     const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriangleCacheInterface,
-    f32 lfTimestep)
+    f32 lfTimeStep)
 {
-    // arg_94 is never loaded by the console body (see the banner).
-    (void)lpTriangleCacheInterface;
+    CgsSceneManager::EntityId lRaceCarEntityID;
+    CgsSceneManager::EntityId lWorldEntityID;
+    Vector3 lPointOnCar;
+    Vector3 lPointOnWorld;
+    Vector3 lNormal;
 
-    // 0x8263E3F0 / 0x8263E438 -- the two owner bytes of the packed ids (BrnVehicleManager.cpp:5963/:5964).
-    const u32 luRaceCarEntityWord = EntityWordOf(lContact.muVolumeInstanceIdA);   // r25
-    const u32 luWorldEntityWord   = EntityWordOf(lContact.muVolumeInstanceIdB);   // r24
+    CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 5963);
+    CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
+               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 5964);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsSimilar(rw::math::vpu::Magnitude(lContact.mNormal), rw::math::vpu::GetVecFloat_One(), 0.01f /* 0x82002138 */),
+                         "Bad normal in HandleRaceCarWorldPotentialContact: " << lContact.mNormal, CGS_ARTIST_FILE, 5965);
 
-    CGS_ASSERT_AT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 5963);  // :5963
-    CGS_ASSERT_AT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
-               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 5964);    // :5964
+    lRaceCarEntityID = lContact.muVolumeInstanceIdA.GetEntityId();
+    lWorldEntityID = lContact.muVolumeInstanceIdB.GetEntityId();
+    lPointOnCar = lContact.mPointOnA;
+    lPointOnWorld = lContact.mPointOnB;
+    lNormal = lContact.mNormal;
 
-    // 0x8263E460..0x8263E5A0 (:5965). The console streams the offending normal after the prefix;
-    // message-buffer streaming is lowered to the static prefix per the standing rule.
-    const Vector3 lContactNormal = lContact.mNormal;   // v125 (spilled to var_120 around the asserts)
-    CGS_ASSERT_AT(IsUnitLength(lContactNormal), "Bad normal in HandleRaceCarWorldPotentialContact: ", CGS_ARTIST_FILE, 5965);
+    CGS_ASSERT_AT(lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+               "lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 5976);
+    CGS_ASSERT_AT(lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
+               "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 5977);
 
-    // 0x8263E5AC / 0x8263E5DC -- the same two owner tests again on the extracted words (:5976/:5977).
-    CGS_ASSERT_AT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-               "lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 5976);   // :5976
-    CGS_ASSERT_AT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
-               "lWorldEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 5977);       // :5977
-
-    // 0x8263E60C..0x8263E620: `extrwi r4, r25, 14,8 ; lwzx maeRaceCarTypes[r4] ; cmpwi 2`.
-    // A NETWORK car's world contacts are never crash-predicted locally.
-    const u16 lu16RaceCarIndex = EntityIndexOfWord(luRaceCarEntityWord);   // r4
-    if (maeRaceCarTypes[lu16RaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
-        return;
-
-    // r5 = this + 5216 * idx ; the record itself sits at r5 + 0x740 == maRaceCarVehicles[idx].
-    const RaceCarPhysics& lrRaceCar     = maRaceCarVehicles[lu16RaceCarIndex];
-    const Matrix44Affine  lTransform    = lrRaceCar.GetTransform();          // rec +0x10..+0x40
-    const Vector3         lLinearVelocity  = lrRaceCar.GetLinearVelocity();  // rec +0x50
-    const Vector3         lAngularVelocity = lrRaceCar.GetAngularVelocity(); // rec +0x60
-
-    // ---- (1) 0x8263E624..0x8263E6E0: will the race-car point still be on the world side of the
-    //      plane one timestep from now?  vP = w x (pA - pos) + v ; (pA + vP*dt - pB) . n > 0 => it
-    //      is moving APART, and there is nothing to do.
-    const Vector3 lvRadius        = lContact.mPointOnA - lTransform.wAxis;                     // v13
-    const Vector3 lvPointVelocity = rw::math::vpu::Cross(lAngularVelocity, lvRadius) + lLinearVelocity;   // v7
-    const Vector3 lvPredictedPoint = lvPointVelocity * lfTimestep + lContact.mPointOnA;        // vmaddfp v0,v7,v10,v12
-    if (rw::math::vpu::Dot(lvPredictedPoint - lContact.mPointOnB, lContactNormal) > 0.0f)     // flt_82001CC0
-        return;
-
-    // ---- 0x8263E6E4..0x8263E760: both contact points in the car's frame.
-    //      v9 (-> var_110) = the WORLD point in car space; v122 = the RACE-CAR point in car space.
-    const Vector3 lvWorldPointLocal   = ToCarFrame(lTransform, lContact.mPointOnB);   // v9
-    const Vector3 lvRaceCarPointLocal = ToCarFrame(lTransform, lContact.mPointOnA);   // v122
-
-    // ---- 0x8263E81C..0x8263E870: the head-on cone widens with forward speed.
-    //      threshold = -0.70 + (-0.53 - -0.70) * clamp(v.forward, 0, 200) / 200 ;
-    //      lbHeadOn  = threshold > n . forward   (the normal faces OUT of the world, so a wall
-    //      square in front of the car gives n . forward == -1).
-    f32 lfForwardSpeed = rw::math::vpu::Dot(lLinearVelocity, lTransform.zAxis);   // v0 = vel . zAxis
-    if (lfForwardSpeed < 0.0f)                    lfForwardSpeed = 0.0f;           // vmaxfp128 v0, 0, v0
-    if (lfForwardSpeed > KF_HEAD_ON_SPEED_RANGE)  lfForwardSpeed = KF_HEAD_ON_SPEED_RANGE;   // vminfp v13, 200, v0
-    const f32 lfHeadOnCosine =
-        (lfForwardSpeed / KF_HEAD_ON_SPEED_RANGE) * (KF_HEAD_ON_COSINE_AT_SPEED - KF_HEAD_ON_COSINE_STOPPED)
-        + KF_HEAD_ON_COSINE_STOPPED;                                                // vmaddfp v0, v0, v11, v10
-    const bool lbHeadOn = lfHeadOnCosine > rw::math::vpu::Dot(lContactNormal, lTransform.zAxis);   // r8
-
-    // ---- 0x8263E878..0x8263E8A8: the deformable box, copied to the stack (rec +0x6D0, 32 bytes).
-    const CgsGeometric::AxisAlignedBox& lrBox = lrRaceCar.GetDeformableAABB();
-
-    // ---- 0x8263E8E4..0x8263E970: is the WORLD point on the car's front face?  Within the box's
-    //      width, and within 0.3 of its front plane.
-    const bool lbOnFrontFace =
-           lvWorldPointLocal.GetX() >= lrBox.mMin.GetX()                          // vcmpgefp. v13(Bx), v10(min.x)
-        && lrBox.mMax.GetX() >= lvWorldPointLocal.GetX()                          // vcmpgefp. v6(max.x), v13
-        && lvWorldPointLocal.GetZ() >= lrBox.mMax.GetZ() - KF_FRONT_FACE_DEPTH;   // vcmpgefp. v5(Bz), max.z - 0.3
-
-    // 0x8263E974..0x8263E990: `lfsx f0, 4*(idx + 0xA7C0), this` == mafVulnerabilityFactor[idx].
-    const f32 lfVulnerabilityFactor = mafVulnerabilityFactor[lu16RaceCarIndex];
-
-    // ---- 0x8263E99C..0x8263EA1C: HEAD-ON. Front face, inside the cone, and the closing speed
-    //      along the normal (scaled by the car's vulnerability) at or above the head-on threshold.
-    bool lbHeadOnCrash = false;                                                     // r8 (re-used)
-    if (lbOnFrontFace && lbHeadOn)
+    EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lRaceCarEntityID.GetEntityIndex());
+    if (maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
     {
-        const f32 lfClosingSpeed = rw::math::vpu::Dot(rw::math::vpu::Negate(lContactNormal), lLinearVelocity);
-        lbHeadOnCrash = (lfClosingSpeed * lfVulnerabilityFactor) >= mfHeadOnWorldCrashThreshold;   // +172212
+        return;
     }
 
-    // ---- 0x8263EA20..0x8263EAE0: SIDE-ON. Only when the world point is NOT on the front face:
-    //      the POINT closing speed (scaled) at or above the side threshold, and the world point
-    //      above the car's origin (localB.y > 0) -- a kerb scrape below the axle line is not a crash.
-    bool lbSideOnCrash = false;                                                     // r9
-    if (!lbOnFrontFace)
+    // Where the point will be after this step: still outside the world means no contact.
+    Vector3 lPointVel = maRaceCarVehicles[leActiveRaceCarIndex].GetLocalVelocity(lPointOnCar, rw::physics::WORLD_SPACE);
     {
-        const f32 lfPointClosingSpeed =
-            rw::math::vpu::Dot(rw::math::vpu::Negate(lContactNormal), lvPointVelocity);   // vmsum3fp128 v7, v6, v7
-        if ((lfPointClosingSpeed * lfVulnerabilityFactor) >= mfSideOnWorldCrashThreshold)  // +172216
+        Vector3 lProjectedPointOnCar = lPointOnCar + lPointVel * lfTimeStep;
+        lProjectedPointOnCar -= lPointOnWorld;
+        if (rw::math::vpu::Dot(lProjectedPointOnCar, lNormal) > 0.0f)
         {
-            lbSideOnCrash = lvWorldPointLocal.GetY() > 0.0f;                             // flt_82001CC0 (f13)
+            return;
         }
     }
 
-    // ---- 0x8263EAE4..0x8263EB64: ROLLED. The car's up axis has tipped past 80 degrees from world
-    //      up, and the surface it is touching faces upward (n.y > 0.1) -- it is landing on the world.
-    bool lbRolledOntoWorld = false;                                                 // r10
+    RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[leActiveRaceCarIndex];
+    Matrix44Affine lRaceCarTransform = lpRaceCar->GetTransform();
+    bool lbOpposingCarDir;
+    bool lbContactOnFrontOfCar;
+    Vector3 lPointOnWorldLocal = rw::math::vpu::GetVector3_Zero();
+    Vector3 lPointOnCarLocal = rw::math::vpu::GetVector3_Zero();
+
     {
-        const Vector3 lvWorldUp(0.0f, 1.0f, 0.0f);               // unk_82181510
-        if (KF_COS_MAX_PITCH_ROLL_ANGLE > rw::math::vpu::Dot(lTransform.yAxis, lvWorldUp))   // flt_82FB914C > up.y
+        Vector3 lCarPosToWorldContactPoint = lPointOnWorld - lRaceCarTransform.Pos();
+        lPointOnWorldLocal.SetX(rw::math::vpu::Dot(lCarPosToWorldContactPoint, lRaceCarTransform.Right()));
+        lPointOnWorldLocal.SetY(rw::math::vpu::Dot(lCarPosToWorldContactPoint, lRaceCarTransform.Up()));
+        lPointOnWorldLocal.SetZ(rw::math::vpu::Dot(lCarPosToWorldContactPoint, lRaceCarTransform.At()));
+
+        Vector3 lCarPosToCarContactPoint = lPointOnCar - lRaceCarTransform.Pos();
+        lPointOnCarLocal.SetX(rw::math::vpu::Dot(lCarPosToCarContactPoint, lRaceCarTransform.Right()));
+        lPointOnCarLocal.SetY(rw::math::vpu::Dot(lCarPosToCarContactPoint, lRaceCarTransform.Up()));
+        lPointOnCarLocal.SetZ(rw::math::vpu::Dot(lCarPosToCarContactPoint, lRaceCarTransform.At()));
+    }
+
+    {
+        // The faster the car drives forward, the less square the contact has to be.
+        static const VecFloat kvfCrashAngleDotMinSpeed(-0.7f);     // 0x8200D5FC
+        static const VecFloat kvfCrashAngleDotMaxSpeed(-0.53f);    // 0x8209C7F0
+        static const VecFloat kvfMaxSpeedMps(200.0f);              // 0x8201A1F0
+
+        VecFloat lvfCarVelocityZ = rw::math::vpu::Clamp(rw::math::vpu::Dot(lpRaceCar->GetLinearVelocity(), lRaceCarTransform.At()),
+                                                        rw::math::vpu::GetVecFloat_Zero(), kvfMaxSpeedMps);
+        VecFloat lvfZVelocityFactor = lvfCarVelocityZ / kvfMaxSpeedMps;
+        VecFloat lvfCrashAngleDot = kvfCrashAngleDotMinSpeed + lvfZVelocityFactor * (kvfCrashAngleDotMaxSpeed - kvfCrashAngleDotMinSpeed);
+        lbOpposingCarDir = rw::math::vpu::Dot(lNormal, lRaceCarTransform.At()) < lvfCrashAngleDot;
+    }
+
+    CgsGeometric::AxisAlignedBox lCarAABB = maRaceCarVehicles[leActiveRaceCarIndex].GetDeformableAABB();
+    {
+        static const VecFloat kvfMaxWallPenetrationOnCrash(0.3f);  // 0x82004740
+        lbContactOnFrontOfCar = lPointOnWorldLocal.GetX() >= lCarAABB.GetMin().GetX()
+                                && lPointOnWorldLocal.GetX() <= lCarAABB.GetMax().GetX()
+                                && lPointOnWorldLocal.GetZ() >= lCarAABB.GetMax().GetZ() - kvfMaxWallPenetrationOnCrash;
+    }
+
+    bool lbHeadOnCrash;
+    bool lbSideOnCrash;
+    bool lbCarRolledOver;
+
+    {
+        VecFloat lvfHeadOnCollisionImpact = rw::math::vpu::Dot(-lNormal, lpRaceCar->GetLinearVelocity());
+        lvfHeadOnCollisionImpact *= mafVulnerabilityFactor[leActiveRaceCarIndex];
+        lbHeadOnCrash = lbContactOnFrontOfCar && lbOpposingCarDir && lvfHeadOnCollisionImpact >= mfHeadOnWorldCrashThreshold;
+    }
+
+    {
+        VecFloat lvfSideCollisionImpact = rw::math::vpu::Dot(-lNormal, lPointVel);
+        lvfSideCollisionImpact *= mafVulnerabilityFactor[leActiveRaceCarIndex];
+        lbSideOnCrash = !lbContactOnFrontOfCar && lvfSideCollisionImpact >= mfSideOnWorldCrashThreshold && lPointOnWorldLocal.GetY() > 0.0f;
+    }
+
+    {
+        VecFloat lvfPitchRollDot = rw::math::vpu::Dot(lRaceCarTransform.Up(), rw::math::vpu::GetVector3_YAxis());
+        lbCarRolledOver = lvfPitchRollDot < KF_COS_MAX_PITCH_ROLL_ANGLE && lNormal.GetY() > KVF_MIN_Y_NORMAL_FOR_ROLL_CRASH;
+    }
+
+    if (lbHeadOnCrash || lbSideOnCrash || lbCarRolledOver)
+    {
+        bool lbForceNoSlowMo = false;
         {
-            lbRolledOntoWorld = lContactNormal.GetY() > KVF_MIN_Y_NORMAL_FOR_ROLL_CRASH.mV.x;    // vspltw128 v9, v125, 1 ; > unk_82FB82B0
+            // The player has only clipped the wall with a corner.
+            VecFloat lvfDistToClosestSide = rw::math::vpu::Min(lCarAABB.GetMax().GetX() - lPointOnWorldLocal.GetX(),
+                                                               lPointOnWorldLocal.GetX() - lCarAABB.GetMin().GetX());
+            bool lbEdgeContact = lbHeadOnCrash && lvfDistToClosestSide < rw::math::vpu::GetVecFloat_Half()
+                                 && mePlayerActiveRaceCarIndex == leActiveRaceCarIndex;
+
+            if (!maRaceCarVehicles[leActiveRaceCarIndex].IsCrashing() && lbEdgeContact)
+            {
+                lbForceNoSlowMo = true;
+            }
+            if (maRaceCarVehicles[leActiveRaceCarIndex].IsCrashing())
+            {
+                lbForceNoSlowMo = false;
+                if (lbEdgeContact)
+                {
+                    lbForceNoSlowMo = mbForceNoSlowMo;
+                }
+            }
         }
+
+        mDebugComponent.RecordCrashContact(&lContact);
+        SetRaceCarCrashing(lRaceCarEntityID, lWorldEntityID, -lNormal, lPointOnCarLocal, lpRequestOutputInterface, lpManagerOutputInterface,
+                           lpVehicleOutputInterface, lpDeformationInterface, BrnGameState::E_TAKEDOWN_NONE);
+        mbForceNoSlowMo = lbForceNoSlowMo;
     }
-
-    // ---- [world-crash] the DECISION, both sides of every compare ------------------------------
-    // DIAG. NOT IN THE X360 BINARY. Opt-in (BRN_WORLD_CRASH_DIAG=1). Prints every classified
-    // contact that got past the separating test -- crash or not -- so a run can show WHY a wall
-    // hit did or did not commit: the head-on cosine vs the normal's forward component, the two
-    // scaled closing speeds vs their thresholds, the world point in the car's frame, the roll
-    // cosine. Budget: one line per validated contact per frame; a wall hit is a handful of
-    // lines, a scrape along a barrier can be tens. DELETE-WHEN-STABLE.
-
-    // 0x8263EB68..0x8263EB88: none of the three fired -> not a crash.
-    if (!lbHeadOnCrash && !lbSideOnCrash && !lbRolledOntoWorld)
-        return;
-
-    // ---- 0x8263EB8C..0x8263EBE8: PLAYER CORNER CLIP. A head-on whose world point lies within 0.5
-    //      of either side of the box, on the player's car.
-    bool lbPlayerCornerClip = false;                                                // r11
-    if (lbHeadOnCrash)
-    {
-        const f32 lfFromRightSide = lrBox.mMax.GetX() - lvWorldPointLocal.GetX();             // vsubfp v0, max.x, Bx
-        const f32 lfFromLeftSide  = lvWorldPointLocal.GetX() - lrBox.mMin.GetX();             // vsubfp v12, Bx, min.x
-        const f32 lfFromNearestSide = (lfFromRightSide < lfFromLeftSide) ? lfFromRightSide : lfFromLeftSide;   // vminfp
-        if (KF_CORNER_CLIP_WIDTH > lfFromNearestSide                                // vcmpgtfp128. v123(0.5), v0
-            && static_cast<u32>(mePlayerActiveRaceCarIndex) == lu16RaceCarIndex)   // lwzx this+0x2A0AC ; cmpw r4
-        {
-            lbPlayerCornerClip = true;
-        }
-    }
-
-    // ---- 0x8263EBEC..0x8263EC2C: the slow-motion inhibit this crash will leave behind. A fresh
-    //      corner clip inhibits; a re-hit while already crashing keeps whatever was latched, and
-    //      only if this contact is a corner clip too.
-    bool lbForceNoSlowMo = false;                                                   // r29
-    if (!lrRaceCar.IsCrashing() && lbPlayerCornerClip)                              // lbz rec+0x710
-    {
-        lbForceNoSlowMo = true;
-    }
-    if (lrRaceCar.IsCrashing())
-    {
-        lbForceNoSlowMo = lbPlayerCornerClip ? mbForceNoSlowMo : false;            // lbzx this+0x2A11D
-    }
-
-    // 0x8263EC30: the debug snapshot (this + 161968 == mDebugComponent, &arg_20 == the by-value copy).
-    mDebugComponent.RecordCrashContact(&lContact);
-
-    // 0x8263EC40..0x8263EC74: THE COMMIT. Victim = the race car's entity word, aggressor = the world
-    // entity word, normal SIGN-FLIPPED towards the victim (`vslw v13,v124,v124 ; vxor v1, v0, v13`),
-    // point = v122 == the race-car contact point IN THE CAR'S FRAME (not the world point -- the
-    // console passes the local vector it built at 0x8263E75C), takedown type -1 (NONE).
-    CgsSceneManager::EntityId lVictimID;
-    lVictimID = luRaceCarEntityWord;
-    CgsSceneManager::EntityId lAggressorID;
-    lAggressorID = luWorldEntityWord;
-
-    SetRaceCarCrashing(lVictimID, lAggressorID,
-                       rw::math::vpu::Negate(lContactNormal), lvRaceCarPointLocal,
-                       lpRequestOutputInterface,
-                       lpManagerOutputInterface,
-                       lpVehicleOutputInterface,
-                       lpDeformationInterface,
-                       BrnGameState::E_TAKEDOWN_NONE);
-
-    mbForceNoSlowMo = lbForceNoSlowMo;   // stbx r29, this, 0x2A11D
 }
 
 // -------------------------------------------------------------------------------------------
@@ -6509,32 +6349,24 @@ void VehicleManager::HandleRaceCarWorldPotentialContact(
 // -------------------------------------------------------------------------------------------
 VecFloat VehicleManager::PredictCarWorldContactTime(const CgsSceneManager::SceneManagerIO::PotentialContact& lContact)
 {
-    const u32 luRaceCarEntityWord = EntityWordOf(lContact.muVolumeInstanceIdA);
-    const u32 luWorldEntityWord   = EntityWordOf(lContact.muVolumeInstanceIdB);
+    CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 2839);
+    CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
+               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 2840);
 
-    CGS_ASSERT_AT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),
-               "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 2839);  // :2839
-    CGS_ASSERT_AT((luWorldEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD),
-               "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_FILE, 2840);    // :2840
+    EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lContact.muVolumeInstanceIdA.GetEntityId().GetEntityIndex());
+    Vector3 lCarVel = maRaceCarVehicles[leActiveRaceCarIndex].GetLinearVelocity();
+    VecFloat lvfSeparation = rw::math::vpu::Dot(lContact.mPointOnA - lContact.mPointOnB, lContact.mNormal);
+    VecFloat lvfVelocityIntoNormal = rw::math::vpu::Dot(lCarVel, -lContact.mNormal);
+    VecFloat lvfImpactTime = lvfSeparation / lvfVelocityIntoNormal;
 
-    // 0x825B53A0 / 0x825B53E4: `extrwi r9, r9, 14,8 ; mulli r11, r9, 0x1460 ; add r11, r11, this`.
-    const u16 lu16RaceCarIndex = EntityIndexOfWord(luRaceCarEntityWord);
-    const RaceCarPhysics& lrRaceCar = maRaceCarVehicles[lu16RaceCarIndex];
-
-    const Vector3 lLinearVelocity = lrRaceCar.GetLinearVelocity();        // lvx128 v9, r11, 0x790 (rec +0x50)
-    const Vector3 lUpAxis         = lrRaceCar.GetTransform().yAxis;       // lvx128 v9, r11, 0x760 (rec +0x20)
-
-    const f32 lfSeparation   = rw::math::vpu::Dot(lContact.mPointOnA - lContact.mPointOnB, lContact.mNormal);   // v11
-    const f32 lfClosingSpeed = rw::math::vpu::Dot(lLinearVelocity, rw::math::vpu::Negate(lContact.mNormal));   // v13
-    const f32 lfNormalUp     = rw::math::vpu::Dot(lContact.mNormal, lUpAxis);                                   // v0
-
-    f32 lfImpactTime = lfSeparation / lfClosingSpeed;                     // vrefp + 2x NR, then vmulfp128
-    if (lfNormalUp > KF_GROUND_NORMAL_UP_COSINE)                          // vcmpgtfp. v0, v0, splat(0.9)
+    // A contact with the ground under the car counts as a later one.
+    if (rw::math::vpu::Dot(lContact.mNormal, maRaceCarVehicles[leActiveRaceCarIndex].GetTransform().Up()) > 0.9f /* 0x82005450 */)
     {
-        lfImpactTime += 1.0f;                                             // vaddfp v0, v0, v12 (vcfsx 1)
+        lvfImpactTime += rw::math::vpu::GetVecFloat_One();
     }
 
-    return VecFloat(lfImpactTime);
+    return lvfImpactTime;
 }
 
 }   // namespace Vehicle
