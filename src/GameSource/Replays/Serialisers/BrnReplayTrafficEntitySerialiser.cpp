@@ -231,49 +231,26 @@ namespace BrnReplays
         }
     }
 
-    // ARTIST 82658D98: use UnPack's returned working set and pass the
-    // complete quaternion through the same basis builder as sound replay.
+    // ARTIST 0x82658D98
     void TrafficEntitySerialiser::ReadAsQuatPos(void* lpTransform)
     {
         u8 lauPacked[12];
         BaseSerialiser::Read(lauPacked, 12);
 
-        f32 lafUnpacked[8];
-        const f32* lpfQuatPos = QuantisedQuatPos::UnPack(lafUnpacked, lauPacked);
-        const rw::math::vpu::Quaternion lqRotation(lpfQuatPos[0], lpfQuatPos[1],
-            lpfQuatPos[2], lpfQuatPos[3]);
-        Matrix44Affine& lrTransform = *static_cast<Matrix44Affine*>(lpTransform);
-        const Matrix44Affine lRotation = Matrix44AffineFromQuaternion(lqRotation);
-        lrTransform.Pos() = Vector3(lpfQuatPos[4], lpfQuatPos[5], lpfQuatPos[6]);
-        lrTransform.Right() = lRotation.Right();
-        lrTransform.Up() = lRotation.Up();
-        lrTransform.At() = lRotation.At();
+        const rw::math::fpu::QuatPos& lQuatPos = QuantisedQuatPos::UnPack(lauPacked);
+        *static_cast<Matrix44Affine*>(lpTransform) = rw::math::vpu::Matrix44AffineFromQuatPos(
+            rw::math::vpu::QuatPos(lQuatPos.quat.x, lQuatPos.quat.y, lQuatPos.quat.z, lQuatPos.quat.w, lQuatPos.pos.X(), lQuatPos.pos.Y(), lQuatPos.pos.Z()));
     }
 
-    // @0x82658B50
-    // Convert the basis to a quaternion and pack the position and orientation.
+    // ARTIST 0x82658B50
     void TrafficEntitySerialiser::WriteAsQuatPos(const void* lpTransform)
     {
-        const Matrix44Affine& lrTransform = *static_cast<const Matrix44Affine*>(lpTransform);
-        rw::math::vpu::Matrix33 lBasis;
-        lBasis.xAxis = lrTransform.xAxis;
-        lBasis.yAxis = lrTransform.yAxis;
-        lBasis.zAxis = lrTransform.zAxis;
-        const rw::math::vpu::Quaternion lQuat = rw::math::vpu::QuaternionFromMatrix33(lBasis, 0.0f);
-
-        CGS_ALIGN(16) float lafScratch[8];
-        lafScratch[0] = lQuat.mV.x;
-        lafScratch[1] = lQuat.mV.y;
-        lafScratch[2] = lQuat.mV.z;
-        lafScratch[3] = lQuat.mV.w;
-        lafScratch[4] = lrTransform.wAxis.mV.x;
-        const f32 lfY = lrTransform.wAxis.mV.y;
-        // 0x82658D58..68: fsel(y - (-900), y, -900), including unordered behavior.
-        lafScratch[5] = static_cast<f32>(__fsel(lfY - (-900.0f), lfY, -900.0f));
-        lafScratch[6] = lrTransform.wAxis.mV.z;
+        rw::math::fpu::QuatPos lTransform;
+        lTransform = rw::math::fpu::QuatPos(rw::math::vpu::QuatPosFromMatrix44Affine(*static_cast<const Matrix44Affine*>(lpTransform)));
+        lTransform.pos.Y() = rw::math::fpu::Max(lTransform.pos.Y(), -900.0f);   // 0x8206CEB4, 0x82658D58..0x82658D6C
 
         u8 lauPacked[12];
-        QuantisedQuatPos::Pack(lauPacked, lafScratch);
+        QuantisedQuatPos::Pack(lauPacked, lTransform);
         BaseSerialiser::Write(lauPacked, 12);
     }
 
@@ -316,10 +293,11 @@ namespace BrnReplays
         const CgsContainers::BitArray<KU_NUM_PHYSICS_INFO> lPhysicsBits = lpFrame->mPhysicsBits;
 
         // Walk the set vehicle-update bits: read each vehicle's transform then its data.
-        s32 liCurrentChunk = -1;
         s32 liCurrentChunkLastVehicle = -1;
+        s32 liCurrentChunk = -1;
         TrafficVehicleChunk* lpCurrentChunk = 0;
-        for (TrafficBitArray::Iterator lVehicleIt = lVehicleBits.Begin(); lVehicleIt != lVehicleBits.End(); ++lVehicleIt)
+        TrafficBitArray::Iterator lVehicleIt;
+        for (lVehicleIt = lVehicleBits.Begin(); lVehicleIt != lVehicleBits.End(); ++lVehicleIt)
         {
             const s32 liVehicle = lVehicleIt.GetIndex();
             if (liVehicle > liCurrentChunkLastVehicle)
@@ -350,7 +328,7 @@ namespace BrnReplays
         BrnTraffic::TrafficLightManager& lrLights = lpFrame->mTrafficLightManager;
         for (u32 i = 0; i < BrnTraffic::KU_MAX_TRAFFIC_LIGHT_INSTANCES; ++i)
             BaseSerialiser::Read(lrLights.maLightStates[i].mxStateBits);
-        u8 luCountdown = 0;
+        u8 luCountdown;
         BaseSerialiser::Read(luCountdown);
         lrLights.mbCountdownLights = luCountdown != 0;
         BaseSerialiser::Read(&lrLights.meCountdownState, 4);
@@ -383,10 +361,11 @@ namespace BrnReplays
         const TrafficBitArray lVehicleBits = lpFrame->mVehicleUpdateBits;
         const CgsContainers::BitArray<KU_NUM_PHYSICS_INFO> lPhysicsBits = lpFrame->mPhysicsBits;
 
-        s32 liCurrentChunk = -1;
         s32 liCurrentChunkLastVehicle = -1;
+        s32 liCurrentChunk = -1;
         TrafficVehicleChunk* lpCurrentChunk = 0;
-        for (TrafficBitArray::Iterator lVehicleIt = lVehicleBits.Begin(); lVehicleIt != lVehicleBits.End(); ++lVehicleIt)
+        TrafficBitArray::Iterator lVehicleIt;
+        for (lVehicleIt = lVehicleBits.Begin(); lVehicleIt != lVehicleBits.End(); ++lVehicleIt)
         {
             const s32 liVehicle = lVehicleIt.GetIndex();
             if (liVehicle > liCurrentChunkLastVehicle)

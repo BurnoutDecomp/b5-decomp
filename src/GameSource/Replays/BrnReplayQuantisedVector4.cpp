@@ -74,12 +74,10 @@ namespace BrnReplays
                                const QuantisedVector4Compression* lpCompression,
                                Vector4 lrValue)
     {
-        const QuantisedVector4Compression& lrC = *lpCompression;
-
         // Range sanity: every lane of the value must lie within [mMin, mMax].
         // (X360: vmaxfp(value,mMin) / vminfp(.,mMax) / vcmpeqfp.(value,clamped) --
         // if any lane was clamped the value was out of range.)
-        const bool lbInRange = (lrValue == Clamp(lrValue, lrC.mMin, lrC.mMax));
+        const bool lbInRange = (lrValue == Clamp(lrValue, lpCompression->mMin, lpCompression->mMax));
         if (!lbInRange)
         {
             QuantisedVector4::PrintVector4(lpDest, lrValue);
@@ -88,32 +86,32 @@ namespace BrnReplays
 
         // Total packed length: sum the per-lane bit counts, round up to whole bytes,
         // then back to bits (8 * ((sum + 7) / 8)).
-        const s32 liTotalBits = 8 * ((lrC.maBitCounts[1] + lrC.maBitCounts[3] +
-                                     lrC.maBitCounts[2] + lrC.maBitCounts[0] + 7) / 8);
+        const s32 liTotalBits = 8 * ((lpCompression->maBitCounts[3] + lpCompression->maBitCounts[1] +
+                                     lpCompression->maBitCounts[2] + lpCompression->maBitCounts[0] + 7) / 8);
 
         CgsNetwork::BitStream lStream;
         lStream.Prepare(static_cast<u8*>(lpDest), 0, 0, liTotalBits);
 
         u32 luPacked;
-        const u8 luBitsX = lrC.maBitCounts[0];
-        CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetX()), static_cast<float>(lrC.mMin.GetX()), static_cast<float>(lrC.mMax.GetX()),
-                                        luBitsX, &luPacked);
-        lStream.AddBits(luPacked, luBitsX);
+        u8 luBits = lpCompression->maBitCounts[0];
+        CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetX()), static_cast<float>(lpCompression->mMin.GetX()), static_cast<float>(lpCompression->mMax.GetX()),
+                                        luBits, &luPacked);
+        lStream.AddBits(luPacked, luBits);
 
-        const u8 luBitsY = lrC.maBitCounts[1];
-        CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetY()), static_cast<float>(lrC.mMin.GetY()), static_cast<float>(lrC.mMax.GetY()),
-                                        luBitsY, &luPacked);
-        lStream.AddBits(luPacked, luBitsY);
+        luBits = lpCompression->maBitCounts[1];
+        CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetY()), static_cast<float>(lpCompression->mMin.GetY()), static_cast<float>(lpCompression->mMax.GetY()),
+                                        luBits, &luPacked);
+        lStream.AddBits(luPacked, luBits);
 
-        const u8 luBitsZ = lrC.maBitCounts[2];
-        CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetZ()), static_cast<float>(lrC.mMin.GetZ()), static_cast<float>(lrC.mMax.GetZ()),
-                                        luBitsZ, &luPacked);
-        lStream.AddBits(luPacked, luBitsZ);
+        luBits = lpCompression->maBitCounts[2];
+        CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetZ()), static_cast<float>(lpCompression->mMin.GetZ()), static_cast<float>(lpCompression->mMax.GetZ()),
+                                        luBits, &luPacked);
+        lStream.AddBits(luPacked, luBits);
 
-        const u8 luBitsW = lrC.maBitCounts[3];
-        CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetW()), static_cast<float>(lrC.mMin.GetW()), static_cast<float>(lrC.mMax.GetW()),
-                                        luBitsW, &luPacked);
-        lStream.AddBits(luPacked, luBitsW);
+        luBits = lpCompression->maBitCounts[3];
+        CgsNetwork::FloatQuantiser::Pack(static_cast<float>(lrValue.GetW()), static_cast<float>(lpCompression->mMin.GetW()), static_cast<float>(lpCompression->mMax.GetW()),
+                                        luBits, &luPacked);
+        lStream.AddBits(luPacked, luBits);
     }
 
     // @0x8265ACC8 -- reconstruct the Vector4 from lpSource into lpDest; returns lpDest.
@@ -123,10 +121,8 @@ namespace BrnReplays
                                   const void* lpSource,
                                   const QuantisedVector4Compression* lpCompression)
     {
-        const QuantisedVector4Compression& lrC = *lpCompression;
-
-        const s32 liTotalBits = 8 * ((lrC.maBitCounts[1] + lrC.maBitCounts[0] +
-                                     lrC.maBitCounts[3] + lrC.maBitCounts[2] + 7) / 8);
+        const s32 liTotalBits = 8 * ((lpCompression->maBitCounts[0] + lpCompression->maBitCounts[1] +
+                                     lpCompression->maBitCounts[3] + lpCompression->maBitCounts[2] + 7) / 8);
 
         CgsNetwork::BitStream lStream;
         lStream.Prepare(const_cast<u8*>(static_cast<const u8*>(lpSource)),
@@ -137,26 +133,26 @@ namespace BrnReplays
         float lfZ;
         float lfW;
 
-        const u8 luBitsX = lrC.maBitCounts[0];
-        CgsNetwork::FloatQuantiser::UnPack(&lfX, static_cast<float>(lrC.mMin.GetX()), static_cast<float>(lrC.mMax.GetX()),
-                                          luBitsX, static_cast<u32>(lStream.GetBits(luBitsX)));
+        u8 luBits = lpCompression->maBitCounts[0];
+        CgsNetwork::FloatQuantiser::UnPack(&lfX, static_cast<float>(lpCompression->mMin.GetX()), static_cast<float>(lpCompression->mMax.GetX()),
+                                          luBits, static_cast<u32>(lStream.GetBits(luBits)));
 
-        const u8 luBitsY = lrC.maBitCounts[1];
-        CgsNetwork::FloatQuantiser::UnPack(&lfY, static_cast<float>(lrC.mMin.GetY()), static_cast<float>(lrC.mMax.GetY()),
-                                          luBitsY, static_cast<u32>(lStream.GetBits(luBitsY)));
+        luBits = lpCompression->maBitCounts[1];
+        CgsNetwork::FloatQuantiser::UnPack(&lfY, static_cast<float>(lpCompression->mMin.GetY()), static_cast<float>(lpCompression->mMax.GetY()),
+                                          luBits, static_cast<u32>(lStream.GetBits(luBits)));
 
-        const u8 luBitsZ = lrC.maBitCounts[2];
-        CgsNetwork::FloatQuantiser::UnPack(&lfZ, static_cast<float>(lrC.mMin.GetZ()), static_cast<float>(lrC.mMax.GetZ()),
-                                          luBitsZ, static_cast<u32>(lStream.GetBits(luBitsZ)));
+        luBits = lpCompression->maBitCounts[2];
+        CgsNetwork::FloatQuantiser::UnPack(&lfZ, static_cast<float>(lpCompression->mMin.GetZ()), static_cast<float>(lpCompression->mMax.GetZ()),
+                                          luBits, static_cast<u32>(lStream.GetBits(luBits)));
 
-        const u8 luBitsW = lrC.maBitCounts[3];
-        CgsNetwork::FloatQuantiser::UnPack(&lfW, static_cast<float>(lrC.mMin.GetW()), static_cast<float>(lrC.mMax.GetW()),
-                                          luBitsW, static_cast<u32>(lStream.GetBits(luBitsW)));
+        luBits = lpCompression->maBitCounts[3];
+        CgsNetwork::FloatQuantiser::UnPack(&lfW, static_cast<float>(lpCompression->mMin.GetW()), static_cast<float>(lpCompression->mMax.GetW()),
+                                          luBits, static_cast<u32>(lStream.GetBits(luBits)));
 
         Vector4 lValue(lfX, lfY, lfZ, lfW);
 
         // Range sanity on the reconstructed value (mirrors Pack's clamp check).
-        const bool lbInRange = (lValue == Clamp(lValue, lrC.mMin, lrC.mMax));
+        const bool lbInRange = (lValue == Clamp(lValue, lpCompression->mMin, lpCompression->mMax));
         if (!lbInRange)
         {
             QuantisedVector4::PrintVector4(lpSource, lValue);

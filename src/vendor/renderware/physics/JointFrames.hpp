@@ -41,75 +41,103 @@ namespace math
 {
 namespace vpu
 {
-    // ARTIST 8259B580/8259B728/8259B8D0. Keep all four candidates, both
-    // unguarded reciprocal-square-root refinements and the original strict selects.
-    inline Quaternion QuaternionFromMatrix33(const Matrix33& m, float epsilon = 0.0f)
+    namespace detail
     {
-        // Sign masks are initialized by ARTIST 82C74000/30/60; the permute
-        // controls are the original words at 82CDA360..82CDA430.
-        static const CGS_ALIGN(16) u32 kaSignX[4] = { 0, 0, 0x80000000u, 0x80000000u };
-        static const CGS_ALIGN(16) u32 kaSignY[4] = { 0, 0x80000000u, 0, 0x80000000u };
-        static const CGS_ALIGN(16) u32 kaSignZ[4] = { 0, 0x80000000u, 0x80000000u, 0 };
-        static const CGS_ALIGN(16) u32 kaGatherX[4] = { 0x04050607, 0x10111213, 0x00010203, 0x00010203 };
-        static const CGS_ALIGN(16) u32 kaGatherYZ[4] = { 0x00010203, 0x00010203, 0x08090A0B, 0x10111213 };
-        static const CGS_ALIGN(16) u32 kaGatherZX[4] = { 0x00010203, 0x00010203, 0x04050607, 0x18191A1B };
-        static const CGS_ALIGN(16) u32 kaGatherYZero[4] = { 0x00010203, 0x10111213, 0x00010203, 0x00010203 };
-        static const CGS_ALIGN(16) u32 kaWeightTrace[4] = { 0x10111213, 0x10111213, 0x10111213, 0x00010203 };
-        static const CGS_ALIGN(16) u32 kaWeightX[4] = { 0x04050607, 0x14151617, 0x14151617, 0x14151617 };
-        static const CGS_ALIGN(16) u32 kaWeightY[4] = { 0x18191A1B, 0x08090A0B, 0x18191A1B, 0x18191A1B };
-        static const CGS_ALIGN(16) u32 kaWeightZ[4] = { 0x1C1D1E1F, 0x1C1D1E1F, 0x0C0D0E0F, 0x1C1D1E1F };
-        static const CGS_ALIGN(16) u32 kaCandidateX[4] = { 0x0C0D0E0F, 0x18191A1B, 0x14151617, 0x00010203 };
-        static const CGS_ALIGN(16) u32 kaCandidateY[4] = { 0x18191A1B, 0x0C0D0E0F, 0x10111213, 0x04050607 };
-        static const CGS_ALIGN(16) u32 kaCandidateZ[4] = { 0x14151617, 0x10111213, 0x0C0D0E0F, 0x08090A0B };
+        // DecFIGS vector_intrinsic.h:12 / :15 / :18 (extern const VectorIntrinsic, .bss on the console): the sign bits that turn the
+        // splatted diagonal into the four sums of QuaternionFromMatrix33. ARTIST 0x8327F120 (x: 0, 0, -, -), 0x8327F100
+        // (y: 0, -, 0, -) and 0x8327F0F0 (z: 0, -, -, 0), written by the dynamic initialisers 0x82C74000 / 0x82C74030 / 0x82C74060.
+        extern const VectorIntrinsic gQuatFromMat_xSigns;
+        extern const VectorIntrinsic gQuatFromMat_ySigns;
+        extern const VectorIntrinsic gQuatFromMat_zSigns;
+    }
 
-        const __vector4 rowX = __lvx(&m.xAxis, 0);
-        const __vector4 rowY = __lvx(&m.yAxis, 0);
-        const __vector4 rowZ = __lvx(&m.zAxis, 0);
-        const __vector4 diagonalX = __vspltw(rowX, 0);
-        const __vector4 diagonalY = __vspltw(rowY, 1);
-        const __vector4 diagonalZ = __vspltw(rowZ, 2);
-        const __vector4 one = __vcfsx(__vspltisw(1), 0);
-        const __vector4 half = __vcfsx(__vspltisw(1), 1);
-        const __vector4 zero = __vspltisw(0);
-        const __vector4 signedXY = __vaddfp(__vxor(diagonalX, __lvx(kaSignX, 0)),
-                                           __vxor(diagonalY, __lvx(kaSignY, 0)));
-        const __vector4 terms = __vaddfp(signedXY,
-            __vaddfp(__vxor(diagonalZ, __lvx(kaSignZ, 0)), one));
-        __vector4 inverseRoots = __vrsqrtefp(terms);
-        for (int step = 0; step < 2; ++step)
+    // DecFIGS quaternion_operation_inline.h:299 `Quaternion QuaternionFromMatrix33(Matrix33, VecFloat)`; the default epsilon is
+    // ZERO_FLOAT of the unit's fpu constant run (ARTIST 0x8209D7CC in the replay unit, 0x8201444C, 0x820F105C). ARTIST inlines the
+    // same sequence in JointFrames 0x8259B580 / 0x8259B728 / 0x8259B8D0, PropSerialiserFrame::WriteProp 0x822BB54C and
+    // TrafficEntitySerialiser::WriteAsQuatPos 0x82658B60: all four candidates are computed, then selected (trace > epsilon first,
+    // then the largest diagonal element). The locals are DWARF's (_compile/BrnReplayUnity.cpp:3300, :303..:395 of the header).
+    __forceinline Quaternion QuaternionFromMatrix33(Matrix33::InParam m, VecFloat::InParam epsilon = VecFloat(::rw::math::fpu::ZERO_FLOAT))
+    {
+        const VectorIntrinsic half = __vcfsx(__vspltisw(1), 1);
+        const VectorIntrinsic one = __vcfsx(__vspltisw(1), 0);
+        const VectorIntrinsic zero = __vspltisw(0);
+
+        const VectorIntrinsic splatX = __vspltw(m.xAxis.mV, 0);
+        const VectorIntrinsic splatY = __vspltw(m.yAxis.mV, 1);
+        const VectorIntrinsic splatZ = __vspltw(m.zAxis.mV, 2);
+
+        // The four sums 1 +- m00 +- m11 +- m22 (0x82658BB8..0x82658BFC) and the trace (0x82658C68, 0x82658CA8).
+        const VectorIntrinsic signedX = __vxor(splatX, detail::gQuatFromMat_xSigns);
+        const VectorIntrinsic signedY = __vxor(splatY, detail::gQuatFromMat_ySigns);
+        const VectorIntrinsic signedZ = __vxor(splatZ, detail::gQuatFromMat_zSigns);
+        const VectorIntrinsic sumXY = __vaddfp(signedX, signedY);
+        const VectorIntrinsic sumZOne = __vaddfp(signedZ, one);
+        const VectorIntrinsic valuesToSqrt = __vaddfp(sumXY, sumZOne);
+        const VectorIntrinsic trace = __vspltw(__vaddfp(sumXY, splatZ), 0);
+
+        // 1 / sqrt(valuesToSqrt): the estimate and two Newton steps (0x82658C0C..0x82658C2C), as in Magnitude.
+        VectorIntrinsic recipSqrt;
         {
-            const __vector4 squared = __vmulfp(inverseRoots, inverseRoots);
-            const __vector4 halfEstimate = __vmulfp(inverseRoots, half);
-            const __vector4 residual = __vnmsubfp(terms, squared, one);
-            inverseRoots = __vmaddfp(halfEstimate, residual, inverseRoots);
+            VectorIntrinsic secondEstimate;
+            VectorIntrinsic vOne, vHalf;
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vOne, vHalf;
+                estimate = __vrsqrtefp(valuesToSqrt);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(valuesToSqrt, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+            vOne = __vcfsx(__vspltisw(1), 0);
+            vHalf = __vcfsx(__vspltisw(1), 1);
+            recipSqrt = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(valuesToSqrt, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
         }
-        const __vector4 roots = __vmulfp(terms, inverseRoots);
-        const __vector4 scales = __vmulfp(half, inverseRoots);
-        const __vector4 gatherX = __vperm(rowX, half, __lvx(kaGatherX, 0));
-        const __vector4 gatherYZ = __vperm(rowY, rowZ, __lvx(kaGatherYZ, 0));
-        const __vector4 gatherZX = __vperm(rowZ, rowX, __lvx(kaGatherZX, 0));
-        const __vector4 gatherYZero = __vperm(rowY, zero, __lvx(kaGatherYZero, 0));
-        const __vector4 upper = __vsldoi(gatherYZ, gatherX, 8);
-        const __vector4 lower = __vsldoi(gatherZX, gatherYZero, 8);
-        const __vector4 difference = __vsubfp(upper, lower);
-        const __vector4 sum = __vaddfp(upper, lower);
-        const __vector4 candidateTrace = __vmulfp(difference,
-            __vperm(roots, scales, __lvx(kaWeightTrace, 0)));
-        const __vector4 candidateX = __vmulfp(__vperm(difference, sum, __lvx(kaCandidateX, 0)),
-            __vperm(roots, scales, __lvx(kaWeightX, 0)));
-        const __vector4 candidateY = __vmulfp(__vperm(difference, sum, __lvx(kaCandidateY, 0)),
-            __vperm(roots, scales, __lvx(kaWeightY, 0)));
-        const __vector4 candidateZ = __vmulfp(__vperm(difference, sum, __lvx(kaCandidateZ, 0)),
-            __vperm(roots, scales, __lvx(kaWeightZ, 0)));
-        __vector4 selected = __vsel(candidateZ, candidateY, __vcmpgtfp(diagonalY, diagonalZ));
-        selected = __vsel(selected, candidateX,
-            __vand(__vcmpgtfp(diagonalX, diagonalY), __vcmpgtfp(diagonalX, diagonalZ)));
-        const __vector4 trace = __vspltw(__vaddfp(signedXY, diagonalZ), 0);
-        const __vector4 threshold = { epsilon, epsilon, epsilon, epsilon };
-        selected = __vsel(selected, candidateTrace, __vcmpgtfp(trace, threshold));
-        Quaternion result;
-        __stvx(selected, &result, 0);
-        return result;
+        const VectorIntrinsic s = __vmulfp(valuesToSqrt, recipSqrt);
+        const VectorIntrinsic s2 = __vmulfp(half, recipSqrt);
+
+        // (m12, m20, m01, 0.5) and (m21, m02, m10, 0): their difference and sum hold every off-diagonal term (0x82658C64..0x82658CE8).
+        const VectorIntrinsic quat_from_mat_temp1 = _asmCreateVectorAxis<VectorAxisZ, VectorAxisX, VectorAxisY, VectorAxisX>(m.yAxis.mV, m.zAxis.mV, m.xAxis.mV, half);
+        const VectorIntrinsic quat_from_mat_temp2 = _asmCreateVectorAxis<VectorAxisY, VectorAxisZ, VectorAxisX, VectorAxisX>(m.zAxis.mV, m.xAxis.mV, m.yAxis.mV, zero);
+        const VectorIntrinsic N = __vsubfp(quat_from_mat_temp1, quat_from_mat_temp2);
+        const VectorIntrinsic S = __vaddfp(quat_from_mat_temp1, quat_from_mat_temp2);
+
+        // The four candidates: the terms permuted into place, scaled by s in the lane of the dominant component and by s2 elsewhere.
+        const VectorIntrinsic permuteScales0 = __lvx(detail::VectorPermuteConstant<4, 4, 4, 0>::value, 0);
+        const VectorIntrinsic scale0 = __vperm(s, s2, permuteScales0);
+        const VectorIntrinsic unscaledQ0 = N;
+        const VectorIntrinsic scaledQ0 = __vmulfp(unscaledQ0, scale0);
+
+        const VectorIntrinsic permuteScales1 = __lvx(detail::VectorPermuteConstant<1, 5, 5, 5>::value, 0);
+        const VectorIntrinsic scale1 = __vperm(s, s2, permuteScales1);
+        const VectorIntrinsic permute1 = __lvx(detail::VectorPermuteConstant<3, 6, 5, 0>::value, 0);
+        const VectorIntrinsic unscaledQ1 = __vperm(N, S, permute1);
+        const VectorIntrinsic scaledQ1 = __vmulfp(unscaledQ1, scale1);
+
+        const VectorIntrinsic permuteScales2 = __lvx(detail::VectorPermuteConstant<6, 2, 6, 6>::value, 0);
+        const VectorIntrinsic scale2 = __vperm(s, s2, permuteScales2);
+        const VectorIntrinsic permute2 = __lvx(detail::VectorPermuteConstant<6, 3, 4, 1>::value, 0);
+        const VectorIntrinsic unscaledQ2 = __vperm(N, S, permute2);
+        const VectorIntrinsic scaledQ2 = __vmulfp(unscaledQ2, scale2);
+
+        const VectorIntrinsic permuteScales3 = __lvx(detail::VectorPermuteConstant<7, 7, 3, 7>::value, 0);
+        const VectorIntrinsic scale3 = __vperm(s, s2, permuteScales3);
+        const VectorIntrinsic permute3 = __lvx(detail::VectorPermuteConstant<5, 4, 3, 2>::value, 0);
+        const VectorIntrinsic unscaledQ3 = __vperm(N, S, permute3);
+        const VectorIntrinsic scaledQ3 = __vmulfp(unscaledQ3, scale3);
+
+        const VectorIntrinsic condition1Mask = __vcmpgtfp(splatY, splatZ);
+        const VectorIntrinsic condition2Mask = __vand(__vcmpgtfp(splatX, splatY), __vcmpgtfp(splatX, splatZ));
+        const VectorIntrinsic condition3Mask = __vcmpgtfp(trace, epsilon.mV);
+        VectorIntrinsic result = __vsel(scaledQ3, scaledQ2, condition1Mask);
+        result = __vsel(result, scaledQ1, condition2Mask);
+        result = __vsel(result, scaledQ0, condition3Mask);
+        return Quaternion(result);
+    }
+
+    // DecFIGS quaternion_operation_inline.h:472: the affine's three basis rows are the Matrix33 it starts with.
+    __forceinline Quaternion QuaternionFromMatrix44Affine(Matrix44Affine::InParam m, VecFloat::InParam epsilon = VecFloat(::rw::math::fpu::ZERO_FLOAT))
+    {
+        return QuaternionFromMatrix33(*reinterpret_cast<const Matrix33*>(&m), epsilon);
     }
 
 }

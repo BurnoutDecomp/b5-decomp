@@ -55,6 +55,7 @@
 
 #include "types.hpp"
 #include "GameSource/Replays/BrnReplayShared.h"
+#include "rw/math/fpu/quatpos.h"   // rw::math::fpu::QuatPos
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // CgsModule::VariableEventQueue<BUFSIZE,ALIGN> + Event (Read/WriteVariableQueue)
 
 namespace BrnReplays
@@ -123,6 +124,34 @@ namespace BrnReplays
         // Write(float32_t&) @ 0x8264FEE8 (DWARF h:89; definition BrnReplayBaseSerialiserDataFunctions.h:169
         // takes `const float32_t & lfFloatValue`). Write one 32-bit float, the record mirror of Read(f32&).
         s32 Write(const f32& lfFloatValue);
+
+        // The compound forms, each the byte count of its lanes summed (DWARF h:128 / :132 Vector3, :144 / :148 Quaternion,
+        // :152 / :156 QuatPos). ARTIST keeps the two QuatPos forms out of line with the others inlined into them:
+        // Write 0x826525A0 and Read 0x82652640, the position's three floats then the quaternion's four.
+        s32 Write(const rw::math::fpu::Vector3Template<float>& lVector)
+        {
+            return Write(lVector.X()) + Write(lVector.Y()) + Write(lVector.Z());
+        }
+        s32 Read(rw::math::fpu::Vector3Template<float>& lVector)
+        {
+            return Read(lVector.X()) + Read(lVector.Y()) + Read(lVector.Z());
+        }
+        s32 Write(const rw::math::fpu::Quaternion& lQuaternion)
+        {
+            return Write(lQuaternion.x) + Write(lQuaternion.y) + Write(lQuaternion.z) + Write(lQuaternion.w);
+        }
+        s32 Read(rw::math::fpu::Quaternion& lQuaternion)
+        {
+            return Read(lQuaternion.x) + Read(lQuaternion.y) + Read(lQuaternion.z) + Read(lQuaternion.w);
+        }
+        s32 Write(const rw::math::fpu::QuatPos& lQuatPos)
+        {
+            return Write(lQuatPos.pos) + Write(lQuatPos.quat);
+        }
+        s32 Read(rw::math::fpu::QuatPos& lQuatPos)
+        {
+            return Read(lQuatPos.pos) + Read(lQuatPos.quat);
+        }
 
         // Read/WriteVariableQueue -- pop / push a packed VariableEventQueue<BUFSIZE,ALIGN> off /
         // onto the stream (e.g. the sound frame's embedded <512,16> event queue, the director

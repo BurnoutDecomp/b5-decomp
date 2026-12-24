@@ -36,7 +36,7 @@ namespace BrnReplays
         case E_PREPARE_STAGE_MANAGER:
             mePrepareStage = E_PREPARE_STAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Prepare())
-                return false;
+                break;
 
             mDebugComponent.Register();
             mpLinearMalloc = lpAllocatorList->GetLinearAllocator(KI_REPLAY_LINEAR_BANK);
@@ -49,17 +49,15 @@ namespace BrnReplays
                 BrnResource::GetDebugAllocator()->AllocateMemoryResource(0x80048, 16, 0));
             mpcHeaderBuffer =
                 static_cast<char*>(mpLinearMalloc->Malloc(0x20000));
-            break;
         case E_PREPARE_STAGE_DONE:
-            break;
+            mePrepareStage = E_PREPARE_STAGE_MANAGER;
+            meReleaseStage = E_RELEASE_STAGE_START;
+            return true;
         default:
             CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 218);
-            return false;
         }
 
-        mePrepareStage = E_PREPARE_STAGE_MANAGER;
-        meReleaseStage = E_RELEASE_STAGE_START;
-        return true;
+        return false;
     }
 
     // ARTIST 8264B400 uses the Replay release stage before the base release.
@@ -68,28 +66,21 @@ namespace BrnReplays
         switch (meReleaseStage)
         {
         case E_RELEASE_STAGE_START:
-            meReleaseStage = E_RELEASE_STAGE_MANAGER;
-            if (!CgsModule::ModuleSingleBuffered::Release())
-                return false;
-            break;
-
+            ;   // empty arm: falls into E_RELEASE_STAGE_MANAGER (ARTIST 0x8264B420..0x8264B430)
         case E_RELEASE_STAGE_MANAGER:
             meReleaseStage = E_RELEASE_STAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Release())
-                return false;
-            break;
-
+                break;
         case E_RELEASE_STAGE_DONE:
-            break;
+            meReleaseStage = E_RELEASE_STAGE_MANAGER;
+            mePrepareStage = E_PREPARE_STAGE_START;
+            return true;
 
         default:
             CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 268);
-            return false;
         }
 
-        meReleaseStage = E_RELEASE_STAGE_MANAGER;
-        mePrepareStage = E_PREPARE_STAGE_START;
-        return true;
+        return false;
     }
 
     // =========================================================================================

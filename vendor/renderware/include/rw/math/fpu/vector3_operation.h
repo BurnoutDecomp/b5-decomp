@@ -44,6 +44,26 @@ namespace fpu
     {
         return a.X() * b.X() + a.Y() * b.Y() + a.Z() * b.Z();
     }
+
+    // The per-lane clamp and the exact comparison (fpu/vector3_operation.h in the SDK). ARTIST inlines both in
+    // BrnReplays::QuantisedQuatPos::ValidateQuatPos 0x82657ACC..0x82657B5C: the three clamps first, then the three fcmpu.
+    template <class T>
+    inline Vector3Template<T> Clamp(const Vector3Template<T>& v, const Vector3Template<T>& lo, const Vector3Template<T>& hi)
+    {
+        return Vector3Template<T>(Clamp(v.X(), lo.X(), hi.X()), Clamp(v.Y(), lo.Y(), hi.Y()), Clamp(v.Z(), lo.Z(), hi.Z()));
+    }
+
+    template <class T>
+    inline bool operator==(const Vector3Template<T>& a, const Vector3Template<T>& b)
+    {
+        return a.X() == b.X() && a.Y() == b.Y() && a.Z() == b.Z();
+    }
+
+    template <class T>
+    inline bool operator!=(const Vector3Template<T>& a, const Vector3Template<T>& b)
+    {
+        return a.X() != b.X() || a.Y() != b.Y() || a.Z() != b.Z();
+    }
 }
 }
 }

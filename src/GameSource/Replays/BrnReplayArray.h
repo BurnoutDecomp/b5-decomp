@@ -111,18 +111,8 @@ namespace BrnReplays
             return maElements[luIndex];
         }
 
-        // Read-only access for the const PropSerialiserFrame::GetPropTransform / GetPartTransform (their bodies are
-        // still rewrites, 7.3; ARTIST 0x822BB920 / 0x822BBA18 call the one accessor above for both arrays, and no
-        // ARTIST copy of a separate const accessor exists: all eight out-of-line copies assert at h:93). The shim
-        // carries the same streamed assert, so it adds no site ARTIST lacks; it goes when those two members are
-        // reconstructed on the single accessor.
-        const T& operator[](u8 luIndex) const
-        {
-            CGS_ASSERT_STREAM_AT(luIndex < muLength,
-                                 "Array index out of bounds: " << luIndex << " Length: " << muLength << "\n",
-                                 "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 93);
-            return maElements[luIndex];
-        }
+        // Named by the prop frame's assert texts ("maPropPositions.GetLength(): ", 0x826588FC).
+        u8 GetLength() const { return muLength; }
 
         // Append one element. Asserts there is room then stores the element at
         // maElements[muLength] and post-increments the count.

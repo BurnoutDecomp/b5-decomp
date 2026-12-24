@@ -111,7 +111,8 @@ namespace BrnReplays
     // returns null when the count is <= 0 or nothing matches.
     SoundSerialiserTrafficEntityState* SoundSerialiser::GetTrafficEnt(u32 luEntityId)
     {
-        for (s32 liIndex = 0; liIndex < GetStaticLayout()->GetNumTrafficEntities(); ++liIndex)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < GetStaticLayout()->GetNumTrafficEntities(); ++liIndex)
         {
             if (GetStaticLayout()->mCurrentFrame.maTrafficEntities[liIndex].mEntityId == luEntityId)
             {
@@ -122,54 +123,21 @@ namespace BrnReplays
         return 0;
     }
 
-    // ARTIST 826534E0 loads the quaternion and position into separate SIMD values
-    // and expands the quaternion into complete rows with the SDK basis builder.
+    // ARTIST 0x826534E0
     void SoundSerialiser::ReadAsQuatPos(void* lpTransform)
     {
-        float lafUnpacked[8];
-        QuantisedQuatPos::Read(this, lafUnpacked);
-
-        const rw::math::vpu::Quaternion lqRotation(lafUnpacked[0], lafUnpacked[1],
-            lafUnpacked[2], lafUnpacked[3]);
-        Matrix44Affine lTransform = Matrix44AffineFromQuaternion(lqRotation);
-        lTransform.Pos() = Vector3(lafUnpacked[4], lafUnpacked[5], lafUnpacked[6]);
-        *static_cast<Matrix44Affine*>(lpTransform) = lTransform;
+        rw::math::fpu::QuatPos lQuatPos;
+        BaseSerialiser::Read(lQuatPos);
+        *static_cast<Matrix44Affine*>(lpTransform) = rw::math::vpu::Matrix44AffineFromQuatPos(
+            rw::math::vpu::QuatPos(lQuatPos.quat.x, lQuatPos.quat.y, lQuatPos.quat.z, lQuatPos.quat.w, lQuatPos.pos.X(), lQuatPos.pos.Y(), lQuatPos.pos.Z()));
     }
 
-    // @ 0x82658EC8 -- derive the quaternion from the 64-byte source transform's three basis
-    // rows and pack {quat, position} into the 12-byte quantised record.
-    //
-    // RECONSTRUCTED 2026-08-25 wave 4 (was "grounded as copy" -- the derivation was absent and
-    // the first two ROWS were passed where the quat belongs). The console's matrix->quaternion
-    // block (diagonal splats vxor'd with the gQuatFromMat_{x,y,z}Signs masks
-    // unk_8327F120/F100/F0F0, all-four-candidates + vrsqrtefp + 2 Newton-Raphson + vsel
-    // cascade) IS rw::math::vpu::QuaternionFromMatrix33 -- the committed helper recovered from
-    // the LegacySrc rwmath headers (JointFrames.hpp; see the PropSerialiserFrame
-    // wQ2_owner banner for the full instruction-level identification, done once for the
-    // identical Write{Prop,Part} inline). Called here exactly as WriteProp does; epsilon 0.0f
-    // (lane 0 of unk_8201444C). The sqrt de-optimisation is the SDK's own scalar twin.
+    // ARTIST 0x82658EC8: the seven floats are streamed whole (BaseSerialiser::Write(QuatPos) 0x826525A0), not quantised.
     void SoundSerialiser::WriteAsQuatPos(const void* lpTransform)
     {
-        const f32* lpSrc = static_cast<const f32*>(lpTransform);
-
-        rw::math::vpu::Matrix33 lBasis;
-        lBasis.xAxis.mV.x = lpSrc[0];  lBasis.xAxis.mV.y = lpSrc[1];  lBasis.xAxis.mV.z = lpSrc[2];
-        lBasis.yAxis.mV.x = lpSrc[4];  lBasis.yAxis.mV.y = lpSrc[5];  lBasis.yAxis.mV.z = lpSrc[6];
-        lBasis.zAxis.mV.x = lpSrc[8];  lBasis.zAxis.mV.y = lpSrc[9];  lBasis.zAxis.mV.z = lpSrc[10];
-
-        const rw::math::vpu::Quaternion lQuat =
-            rw::math::vpu::QuaternionFromMatrix33(lBasis, 0.0f);
-
-        float lafScratch[8];
-        lafScratch[0] = lQuat.mV.x;
-        lafScratch[1] = lQuat.mV.y;
-        lafScratch[2] = lQuat.mV.z;
-        lafScratch[3] = lQuat.mV.w;
-        lafScratch[4] = lpSrc[12];   // position (src+0x30)
-        lafScratch[5] = lpSrc[13];
-        lafScratch[6] = lpSrc[14];
-        lafScratch[7] = 0.0f;        // unused tail lane of the working set
-        QuantisedQuatPos::Write(this, lafScratch);
+        rw::math::fpu::QuatPos lTransform;
+        lTransform = rw::math::fpu::QuatPos(rw::math::vpu::QuatPosFromMatrix44Affine(*static_cast<const Matrix44Affine*>(lpTransform)));
+        BaseSerialiser::Write(lTransform);
     }
 
     // @ 0x82653608 -- playback one traffic entity key-frame record: the quat+pos transform, then
