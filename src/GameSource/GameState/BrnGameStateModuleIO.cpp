@@ -582,8 +582,7 @@ void OutputBuffer::Construct()
     // ARTIST 823829E0..E4 constructs the real 18432-byte GUI event queue,
     // followed by the trigger interfaces at 823829E8..2A18.
     mGuiEventQueue.Construct();
-    mTriggerManagementInputInterface.GetAddTriggerEventQueue().Construct();
-    mTriggerManagementInputInterface.GetRemoveTriggerEventQueue().Construct();
+    mTriggerManagementInputInterface.Construct();
     mTriggerQueryInputInterface.Construct();
 
     //     this+173180 = 3 (EPaybackType); this+173184 = -1 (aggressor)
@@ -607,31 +606,16 @@ void OutputBuffer::Construct()
                   "complete ARTIST scoring snapshot fits its existing storage exactly");
     reinterpret_cast<ScoringOutputInterface*>(&mScoringOutputInterfaceStorage)->meGameModeType = E_MODE_NONE;
 
-    //     8 x s32 = -1 from this+176008
-    // 176008 - 175976 == 0x20 == OnlineScoringOutputInterface::maOnlineAwards, so the console's
-    // "-1 block" is that array seeded to the invalid award id. Zero the interface first (the
-    // console's own zero-fill covers it) then stamp the named member.
-    std::memset(&mOnlineScoringOutputInterfaceStorage, 0, sizeof(mOnlineScoringOutputInterfaceStorage));
-    {
-        OnlineScoringOutputInterface* lpOnline =
-            reinterpret_cast<OnlineScoringOutputInterface*>(&mOnlineScoringOutputInterfaceStorage);
-        for (s32 liCar = 0; liCar < 8; ++liCar)
-            lpOnline->maOnlineAwards[liCar] = static_cast<EOnlineAwardID>(-1);
-    }
-
-    // ⭐ [event-starts producer wave 2026-08-27] The event-start table starts EMPTY, not at the
-    // CgsArray -1 sentinel. The console's OutputBuffer is re-Constructed by the module scheduler
-    // every frame and is BSS-resident besides; on PC this buffer is one persistent heap object, so
-    // without this Construct the count word would hold whatever `new OutputBuffer()` left there and
-    // the FIRST reader -- the bridge's per-record walk -- would either see the -1 sentinel (the
-    // CgsArray.h:336 "Array used before Construct/Clear was called" assert) or a garbage length.
-    // Initialisation-site difference only; the console reaches the same state.
-    mSetUpAllEventStartsInterface.Construct();
-
-    //     this+192488/489/490 = 0
-    mbSetUpAllEventStartsInterfaceIsValid  = false;
-    mbSpecificGameModeEventInterfaceIsValid = false;
-    mbControllerActive                      = false;
+    // ARTIST 0x82382A98..0x82382AB0: Clear, the eight -1 award words; nothing else of the interface is written.
+    reinterpret_cast<OnlineScoringOutputInterface*>(&mOnlineScoringOutputInterfaceStorage)->Clear();
+    mInterestInterface.Construct();                  // 0x82382AD0
+    GetGameModeOutputInterface()->Construct();       // 0x82382AF0..0x82382AFC
+    // The three flags and the two tables alternate: the address formation order at 0x82382ADC..0x82382AEC.
+    mbControllerActive                      = false; // 0x82382B00
+    mSetUpAllEventStartsInterface.Construct();       // 0x82382B04
+    mbSetUpAllEventStartsInterfaceIsValid   = false; // 0x82382B08
+    mSpecificGameModeEventInterface.Construct();     // 0x82382B0C
+    mbSpecificGameModeEventInterfaceIsValid = false; // 0x82382B10
 
     // ⚠️ STILL NOT MADE, and named so nobody has to re-derive them:
     //   * TakedownEvent<..,8>::Construct(this + 16448) -- ⭐ MADE 2026-09-03 (takedown wave), see the

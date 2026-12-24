@@ -12,6 +12,7 @@ class OfflineFlybyManager : public FlybyManager
 public:
     void Construct(GameStateModule* lpGameStateModule, ScoringSystem* lpScoringSystem);
     bool Prepare();
+    void Destruct();
 
     const GameStateModuleIO::FlybyData* CalculateFlybyRivals() ;
     s32 CalculateNumberOfCarsInFlyby() ;

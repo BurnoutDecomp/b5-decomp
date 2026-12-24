@@ -3373,6 +3373,19 @@ bool ProgressionManager::Prepare(GsmIO::OutputBuffer* lpOutput,
     return true;
 }
 
+// DWARF cpp:269 / :285. ARTIST has no copy of either: the one store is inlined in GameStateModule::Release
+// (0x82375804..0x82375814) and GameStateModule::Destruct.
+bool ProgressionManager::Release()
+{
+    mpModeManager = 0;
+    return true;
+}
+
+void ProgressionManager::Destruct()
+{
+    mpModeManager = 0;
+}
+
 // --------------------------------------------------------------------------------------------
 // ProgressionManager::ApplyVehicleList  (X360 0x82359A20)
 //

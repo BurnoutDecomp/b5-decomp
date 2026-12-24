@@ -417,6 +417,12 @@ namespace GameStateModuleIO
         // output's invites-open byte straight into +0x3798.
         void SetInvitesOpen(bool lbInvitesOpen) { mbInvitesOpen = lbInvitesOpen; }
 
+        // DWARF BrnGameStateModuleIO.h:113 / :116 / :122, header-inline without a lock assert: DetectModeStarts loads
+        // +0x42 (0x8239A5B0) and +0x45 (0x8239A508) straight from the buffer, and the PS3 body does the same.
+        bool PlayerRequestedCrashModeStart() const { return mControllerInput.mbCrashModePressed; }
+        bool PlayerRequestedMaxPlayerStatsCheat() const { return mControllerInput.mbMaxPlayerStatsCheatActivate; }
+        bool PlayerRequestedRaceModeStart() const { return mControllerInput.mbRaceModePressed; }
+
     private:
         // --- members pinned to X360 offsets (gaps = padding) -----------------
         u8                   maPad0x01[0x04 - sizeof(CgsModule::IOBuffer)]; // status byte end -> 0x04
@@ -848,7 +854,7 @@ namespace GameStateModuleIO
         u8  mRaceCarRaceDistanceInterfaceStorage[173240 - 173196];        // console +173196 (44)
         u8  mScoringOutputInterfaceStorage[175976 - 173240];              // console +173240 (2736)
         u8  mOnlineScoringOutputInterfaceStorage[176140 - 175976];        // console +175976 (164)
-        u8  maPadToGameMode[176344 - 176140];                             // console +176140 .. +176344
+        InterestInterface mInterestInterface;                             // console +176144 (200; DWARF mInterestInterface)
         u8  mGameModeOutputInterfaceStorage[176360 - 176344];             // console +176344 (16; phase C3b)
         // ⭐ [event-starts producer wave 2026-08-27] THE TAIL IS NOT UNMODELLED ANY MORE, and the
         // carve is EXACT rather than approximate. It used to be one 16128-byte

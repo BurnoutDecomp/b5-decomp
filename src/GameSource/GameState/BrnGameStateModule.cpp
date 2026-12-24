@@ -63,11 +63,15 @@ static const f32 KF_ONPROFILELOADED_RANK_ZERO_TRAFFIC_SCALE = 0.9f;   // flt_820
 // reaches both from one anchor register, 0x82029F30 and 0x82029F20 (x360rd: 30.0 / 0.35), which is how ARTIST addresses a
 // TU's own data.
 // ShouldStartShowtimeMode and Construct read 0.01 from 0x82029F24 (x360rd.py): DWARF cpp:145.
+// DWARF cpp:135..:137. ARTIST CheckForTailingRivals reads them at 0x8202AC20, 0x820054CC and 0x820138DC.
+static const f32 KF_ON_TAIL_TIME      = 3.0f;
+static const f32 KF_ON_TAIL_DISTANCE  = 20.0f;
+static const f32 KF_ON_TAIL_MIN_SPEED = 50.0f;
 static const f32 KF_TIME_FOR_START_RACE_ACTION   = 0.35f;   // 0x82029F20
 static const f32 KF_TIME_FOR_START_CRASH_MODE_ACTION = 0.01f;   // 0x82029F24
 // KF_MINIMUM_TIME_BETWEEN_SHOWTIME_ATTEMPTS (2.0, 0x82029F28) and KF_MAX_SPEED_FOR_EVENT_INFO_MPH (40.0, 0x82029F2C)
 // sit between these in ARTIST (DWARF cpp:146/:147), but no function of the image reads either address: an unreferenced
-// static is not emitted by the XDK, so they are left undeclared (round 44: ShouldStartSnapRaceMode stays 98.1).
+// static is not emitted by the XDK, so they are left undeclared.
 static const f32 KF_MAX_SPEED_FOR_START_RACE_MPH = 30.0f;   // 0x82029F30
 #define CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 // ----------------------------------------------------------------------------
@@ -673,40 +677,30 @@ bool GameStateModule::IsStreamingCompleteForAllModules()
 
 void GameStateModule::Destruct()
 {
-    mCurrentCarId = 0;
-    mCurrentWheelId = 0;
     mbIsUpdating = true;
+    SetCurrentCarId(0);
+    SetCurrentWheelId(0);
     mGameStateDebugComponent.Destruct();
     mResetPlayerDebugComponent.Destruct();
-    for (s32 i = 0; i < 7; ++i) mafRivalTailingTimes[i] = 0.0f;
+    std::memset(mafRivalTailingTimes, 0, sizeof(mafRivalTailingTimes));   // ARTIST 0x82375498..0x823754A8, as in ClearData
     meControllerState = E_CONTROLLERSTATE_NOT_IN_GAME;
-    mDeveloperChallengeManager.maCollectedBillboards.Clear();
-    mDeveloperChallengeManager.maRoadRageTakedownTimes.Clear();
-    mDeveloperChallengeManager.mpProgressionManager = 0;
-    mDeveloperChallengeManager.mpStreetManager = 0;
-    mDeveloperChallengeManager.mpScoringSystem = 0;
-    mDeveloperChallengeManager.mpGameStateModule = 0;
+    mDeveloperChallengeManager.Destruct();
     mImageManager.Destruct();
     mStreetManager.Destruct();
     mRichPresenceManager.Destruct();
-    mLastTrafficTypeResponseQueue.Clear();
+    mLastTrafficTypeResponseQueue.Destruct();
     mGameEventCarryQueue.Destruct();
     mReceiverQueue.Clear();
-    mProgressionManager.mpModeManager = 0;
+    mProgressionManager.Destruct();
     mNetworkRoundManager.Destruct();
-    mOfflineFlybyManager.mStatShownMessages.UnSetAll();
+    mOfflineFlybyManager.Destruct();
     mModeManager.Destruct();
     mGameStateInviteManager.Destruct();
     mPaybackManager.Destruct();
     mMugshotManager.Destruct();
-    mTriggerQueryManager.mTriggerQueryManagerDebugComponent.Destruct();
+    mTriggerQueryManager.Destruct();
     mDriveThruManager.Destruct();
-    mAchievementManager.mAchievementsEarnt.UnSetAll();
-    mAchievementManager.mAchievementsToWrite.UnSetAll();
-    mAchievementManager.miUserIndex = -1;
-    mAchievementManager.miState = 0;
-    mAchievementManager.mhEnumerator = 0;
-    mAchievementManager.mOverLapped.Construct();
+    mAchievementManager.Destruct();
     CgsModule::ModuleSingleBuffered::Destruct();
     mbIsUpdating = false;
 }
@@ -722,10 +716,7 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
     case E_RELEASESTAGE_START:
     case E_RELEASESTAGE_DEVELOPER_CHALLENGE_MANAGER:
         meReleaseStage = E_RELEASESTAGE_DEVELOPER_CHALLENGE_MANAGER;
-        mDeveloperChallengeManager.maCollectedBillboards.Clear();
-        mDeveloperChallengeManager.maRoadRageTakedownTimes.Clear();
-        mDeveloperChallengeManager.maCompletedChallenges.UnSetAll();
-        mDeveloperChallengeManager.maTakenDownRaceCars.UnSetAll();
+        if (!mDeveloperChallengeManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_IMAGE_MANAGER:
         meReleaseStage = E_RELEASESTAGE_IMAGE_MANAGER;
@@ -746,24 +737,28 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
         // fall through
     case E_RELEASESTAGE_PROGRESSION:
         meReleaseStage = E_RELEASESTAGE_PROGRESSION;
-        mProgressionManager.mpModeManager = 0;
+        if (!mProgressionManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_NETWORKROUNDMANAGER:
         meReleaseStage = E_RELEASESTAGE_NETWORKROUNDMANAGER;
+        if (!mNetworkRoundManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_FLYBYMANAGER:
         meReleaseStage = E_RELEASESTAGE_FLYBYMANAGER;
+        if (!mOfflineFlybyManager.Release()) break;
+        if (!mOnlineFlybyManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_INVITEMANAGER:
         meReleaseStage = E_RELEASESTAGE_INVITEMANAGER;
         if (!mGameStateInviteManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_PAYBACKMANAGER:
-        mPaybackManager.mDirtyTrickOutputQueue.Clear();
         meReleaseStage = E_RELEASESTAGE_PAYBACKMANAGER;
+        if (!mPaybackManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_MUGSHOTMANAGER:
         meReleaseStage = E_RELEASESTAGE_MUGSHOTMANAGER;
+        if (!mMugshotManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_TAKEDOWNMANAGER:
         meReleaseStage = E_RELEASESTAGE_TAKEDOWNMANAGER;
@@ -778,7 +773,7 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
         // fall through
     case E_RELEASESTAGE_DONE:
         lbReturnValue = true;
-        mDriveThruManager.maDriveThroughClosed.UnSetAll();
+        mDriveThruManager.Release();
         meReleaseStage = E_RELEASESTAGE_MANAGER;
         mePrepareStage = E_PREPARESTAGE_START;
         break;
@@ -1248,7 +1243,7 @@ bool GameStateModule::Prepare2(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
 // ⭐ X360 0x8236BAC8 -- FindNearestJunkyardID.
 //
 // Linear scan of the track TriggerData's generic-region table for the E_TYPE_JUNK_YARD region
-// whose box centre is nearest lPosition; returns that region's CgsID. The console:
+// whose box centre is nearest lPos; returns that region's CgsID. The console:
 //
 //     td    = mTriggerQueryManager.GetTriggerData();        // this + 0xAB70 (43888)
 //     count = td->miGenericRegionCount;                     // td + 0x48
@@ -1256,9 +1251,9 @@ bool GameStateModule::Prepare2(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
 //     for (i = 0; i < count; ++i) {
 //         assert(i < td->miGenericRegionCount);              // BrnTriggerData.h:495, inlined
 //         r = td->mpGenericRegions + i * 0x38;               // td + 0x44, stride == sizeof
-//         if (r->meType != 0) continue;                      // lbz +0x36; 0 == E_TYPE_JUNK_YARD
-//         d = length(BoxRegion.position - lPosition);        // lfs +0x00/+0x04/+0x08
-//         if (d < best) { best = d; id = (s64)(s32)r->mId; } // lwz +0x24, extsw
+//         d = length(BoxRegion.position - lPos);             // lfs +0x00/+0x04/+0x08
+//         if (r->meType == 0 && d < best)                    // lbz +0x36; 0 == E_TYPE_JUNK_YARD
+//             { best = d; id = (s64)(s32)r->mId; }           // lwz +0x24, extsw
 //     }
 //     assert(id != kCGSID_NULL);                             // BrnGameStateModule.cpp:6723
 //     return id;
@@ -1274,33 +1269,25 @@ bool GameStateModule::Prepare2(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
 // zero-length case. Ordering is identical either way; the sqrt is kept so the value is the
 // console's value.
 // ----------------------------------------------------------------------------
-CgsID GameStateModule::FindNearestJunkyardID(Vector3 lPosition) const
+CgsID GameStateModule::FindNearestJunkyardID(Vector3 lPos) const
 {
+    // ARTIST 0x8236BAF0 / 0x8236BB00: the count is read through its own GetTriggerData() call, then the pointer.
+    const s32 liGenericRegionCount = mTriggerQueryManager.GetTriggerData()->GetGenericRegionCount();
     const BrnTrigger::TriggerData* lpTriggerData = mTriggerQueryManager.GetTriggerData();
-    const s32 liGenericRegionCount =
-        (lpTriggerData != 0) ? lpTriggerData->GetGenericRegionCount() : 0;
 
-    CgsID lJunkyardId = 0;
-    f32   lfNearest   = 3.402823466e+38f;   // flt_82029B70 == FLT_MAX
+    CgsID lJunkyardId   = 0;
+    f32   lfNearestDist = 3.402823466e+38f;   // 0x82029B70 (FLT_MAX)
 
-    for (s32 li = 0; li < liGenericRegionCount; ++li)
+    for (s32 liGenericRegionIndex = 0; liGenericRegionIndex < liGenericRegionCount; ++liGenericRegionIndex)
     {
-        const BrnTrigger::GenericRegion* lpRegion = lpTriggerData->GetGenericRegion(li);
-        if (lpRegion->GetType() != BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD)
-            continue;
+        const BrnTrigger::GenericRegion* lpCurrentRegion = lpTriggerData->GetGenericRegion(liGenericRegionIndex);
+        f32 lfCurrentDist = rw::math::vpu::Magnitude(lpCurrentRegion->GetBoxRegion()->GetPosition() - lPos);
 
-        const Vector3 lRegionPosition = lpRegion->GetBoxRegion()->GetPosition();
-        const f32 lfDeltaX = lRegionPosition.mV.x - lPosition.mV.x;
-        const f32 lfDeltaY = lRegionPosition.mV.y - lPosition.mV.y;
-        const f32 lfDeltaZ = lRegionPosition.mV.z - lPosition.mV.z;
-        const f32 lfSqDistance =
-            lfDeltaX * lfDeltaX + lfDeltaY * lfDeltaY + lfDeltaZ * lfDeltaZ;
-        const f32 lfDistance = (lfSqDistance != 0.0f) ? std::sqrt(lfSqDistance) : 0.0f;
-
-        if (lfDistance < lfNearest)
+        // ARTIST 0x8236BB90 tests the type after the distance is computed.
+        if (lpCurrentRegion->GetType() == BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD && lfCurrentDist < lfNearestDist)
         {
-            lfNearest   = lfDistance;
-            lJunkyardId = lpRegion->GetId();
+            lfNearestDist = lfCurrentDist;
+            lJunkyardId   = lpCurrentRegion->GetId();
         }
     }
 
@@ -1663,10 +1650,9 @@ void GameStateModule::OnSpecialEventPlayerCarChange(CgsID lPlayerCarModelId, Cgs
                                                     bool lbSetAsSpawnCar)
 {
     // DWARF BrnGameStateModule.cpp:4399..:4408 lists lPlayerCarVehicleListEntry, lECarType, lpProfile and
-    // lGuiUpdatePlayerCarIDAction, and no other local. SetCurrentCarId / SetCurrentWheelId are the header-inline
-    // setters (h:1345 / h:1359); the members keep their tree names.
-    mCurrentCarId   = lPlayerCarModelId;
-    mCurrentWheelId = lWheelModelId;
+    // lGuiUpdatePlayerCarIDAction, and no other local.
+    SetCurrentCarId(lPlayerCarModelId);
+    SetCurrentWheelId(lWheelModelId);
 
     mProgressionManager.OnPlayerCarChange(lPlayerCarModelId, lWheelModelId, lbSetAsSpawnCar);
     ApplyCarStats(lPlayerCarModelId, lpActionQueue);
@@ -1699,15 +1685,14 @@ void GameStateModule::OnPlayerCarChange(CgsID lPlayerCarModelId, CgsID lWheelMod
                                         bool lbSetAsSpawnCar)
 {
     // DWARF BrnGameStateModule.cpp:4330..:4366: lSetPlayerOpponentsAction, lpOpponentSet, lpProgressionData,
-    // lCarId, then liOpponentIndex / liOpponentCount inside the opponent-set block. The members keep their tree
-    // names (SetCurrentCarId / SetCurrentWheelId are header-inline).
-    mCurrentCarId   = lPlayerCarModelId;
+    // lCarId, then liOpponentIndex / liOpponentCount inside the opponent-set block.
+    SetCurrentCarId(lPlayerCarModelId);
 
     // The X360 zeroes the opponent array's count word BEFORE the forwarded call (the local lives
     // across it), i.e. Array<CgsID,7>::Construct().
     GameStateModuleIO::SetPlayerOpponentsAction lSetPlayerOpponentsAction;
     lSetPlayerOpponentsAction.maOpponents.Construct();
-    mCurrentWheelId = lWheelModelId;
+    SetCurrentWheelId(lWheelModelId);
 
     OnSpecialEventPlayerCarChange(lPlayerCarModelId, lWheelModelId, lpActionQueue, lbSetAsSpawnCar);
 
@@ -2136,15 +2121,6 @@ void GameStateModule::CopyScoringDataToOutput(
 // *(this+292352))), which calls it at the console's own position.
 //
 //
-// THE TWO OWNER READS ARE NOT THE SAME INSTRUCTION AND MUST NOT BE THE SAME C++.
-// The console reads the A-side owner as `lwz r11,0(c) ; srwi r10,r11,24` -- a word load and a
-// shift -- but the B-side owner as `lbz r9,4(c)` / `lbz r10,4(c)`, a BYTE load at the word's
-// base address. On the big-endian X360 that byte IS the word's most-significant byte, i.e. the
-// same `>> 24` field. Transcribing it as a byte read of `&mEntityIdB` on this little-endian host
-// would read the LEAST significant byte and the arm would never match. Both are written as
-// `>> 24` here, which is the console's meaning on both hosts.
-// [[invented-arms-and-the-c4715-ratchet]] -- ask which SIDE, and read vs write.
-//
 // THE PART-INDEX CALLS LOOK DEAD AND ARE KEPT. Each prop arm constructs a SECOND PropEntityID
 // from the same word and calls GetPartIndex(), whose result is discarded (0x8236BDE8 /
 // 0x8236BE30). They are kept because PropEntityID's constructor carries the console's own
@@ -2154,147 +2130,75 @@ void GameStateModule::CopyScoringDataToOutput(
 // console does (`mr r3,r25 ; bl ...` at 0x8236BE38 and 0x8236BEE8). Not hoisted: the accessor
 // asserts mbIsUpdating and the console does not cache it.
 // ==============================================================================================
-void GameStateModule::ProcessContacts(
-        const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpyInterface)
+void GameStateModule::ProcessContacts(const GameStateModuleIO::PostWorldInputBuffer* lpInput)
 {
-    // 0x8236BC80..0x8236BC8C -- the inlined ContactSpyInterface::IsValid() (mpData != NULL).
-    // NOT IsEmpty(): see the accessor's banner in BrnContactSpyInterface.h.
-    if (!lpContactSpyInterface->IsValid())
+    if (!lpInput->GetContactSpyInterface()->IsValid())
     {
         return;
     }
 
-    // 0x8236BC90..0x8236BCBC -- the mode gate: showtime (2 / 16) or stunt attack (7).
-    const GameStateModuleIO::EGameModeType leGameModeType = mModeManager.GetCurrentGameModeType();
-    const bool lbShowtime =
-        (leGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME) ||
-        (leGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
-    if (!lbShowtime && leGameModeType != GameStateModuleIO::E_MODE_STUNT_ATTACK)
+    if ((mModeManager.IsShowtimeGameMode() || mModeManager.GetCurrentGameModeType() == GameStateModuleIO::E_MODE_STUNT_ATTACK)
+        && mModeManager.IsInProgress())
     {
-        return;
-    }
+        const BrnPhysics::ContactSpy::ContactSpyData::PropContactQueue* lpPropContactQueue =
+            lpInput->GetContactSpyInterface()->GetPropContacts();
+        const BrnPhysics::ContactSpy::ContactSpyData::TrafficContactQueue* lpTrafficContactQueue =
+            lpInput->GetContactSpyInterface()->GetTrafficContacts();
 
-    // 0x8236BCC0..0x8236BCEC -- the mode must exist AND be IN_PROGRESS (the house
-    // `lwz 0x28 ; addi -2 ; cntlzw ; extrwi` idiom, reached by name here).
-    const GameMode* const lpCurrentGameMode = mModeManager.GetCurrentGameMode();
-    if (lpCurrentGameMode == 0 ||
-        lpCurrentGameMode->GetCurrentState() != GameStateModuleIO::E_GMS_IN_PROGRESS)
-    {
-        return;
-    }
+        CrashModeScoring* lpCrashScorer = mModeManager.GetScoringSystem()->GetCrashScorer();
+        // ARTIST 0x8236BD1C..0x8236BD30: online, the second stunt scorer (scoring system +0x2620).
+        StuntModeScoring* lpStuntScorer = IsOnlineGameMode() ? mModeManager.GetScoringSystem()->GetOnlineStuntScorer()
+                                                             : mModeManager.GetScoringSystem()->GetStuntScorer();
+        CGS_ASSERT_AT(lpCrashScorer != 0, "lpCrashScorer != NULL", CGS_ARTIST_FILE, 6760);
+        CGS_ASSERT_AT(lpStuntScorer != 0, "lpStuntScorer != NULL", CGS_ARTIST_FILE, 6761);
 
-    // 0x8236BCF0..0x8236BD0C -- the two contact queues, each through its own re-fetch of the
-    // interface (the console does not CSE those re-fetches either).
-    const BrnPhysics::ContactSpy::ContactSpyData::PropContactQueue* const lpPropContacts =
-        lpContactSpyInterface->GetPropContacts();
-    const BrnPhysics::ContactSpy::ContactSpyData::TrafficContactQueue* const lpTrafficContacts =
-        lpContactSpyInterface->GetTrafficContacts();
-
-    // 0x8236BD10..0x8236BD30 -- the two scorers. r24 = ScoringSystem+0x20 (the crash scorer);
-    // r26 = ScoringSystem + 0x2620 when IsOnlineGameMode(), else ScoringSystem + 0x350 -- i.e.
-    // the ONLINE vs OFFLINE stunt scorer. Reached through the named accessors (hazards H9).
-    ScoringSystem* const lpScoringSystem = mModeManager.GetScoringSystem();
-    CrashModeScoring* const lpCrashScorer = lpScoringSystem->GetCrashScorer();
-    StuntModeScoring* const lpStuntScorer = IsOnlineGameMode()
-                                               ? lpScoringSystem->GetOnlineStuntScorer()
-                                               : lpScoringSystem->GetStuntScorer();
-
-    // The console's two tripwires, with their baked line numbers (li r5, 0x1A68 / 0x1A69).
-    // Neither gates -- both are address-of-a-subobject tests that can only fail on a null this.
-    CGS_ASSERT_AT(lpCrashScorer != 0, "lpCrashScorer != NULL", CGS_ARTIST_FILE, 6760);   // BrnGameStateModule.cpp:6760
-    CGS_ASSERT_AT(lpStuntScorer != 0, "lpStuntScorer != NULL", CGS_ARTIST_FILE, 6761);   // BrnGameStateModule.cpp:6761
-
-    // ------------------------------------------------------------------------------------
-    // LEG 1 -- the PROP contacts (0x8236BD84..0x8236BE70).
-    // Only a contact between a PROP and a RACE CAR counts, in either order, and only when that
-    // race car is the local player's.
-    // ------------------------------------------------------------------------------------
-    for (s32 liIndex = 0; liIndex < lpPropContacts->GetLength(); ++liIndex)
-    {
-        const BrnPhysics::ContactSpy::PropContact& lrContact = lpPropContacts->GetEvent(liIndex);
-
-        s32 liRaceCarIndex    = -1;   // r29 -- E_ACTIVE_RACE_CAR_INDEX_INVALID
-        u32 luPropEntityIndex = 0;    // r30
-
-        const u32 luOwnerA = static_cast<u32>(lrContact.mEntityIdA) >> BrnWorld::PropEntityID::KU_OWNER_BASE;
-        const u32 luOwnerB = static_cast<u32>(lrContact.mEntityIdB) >> BrnWorld::PropEntityID::KU_OWNER_BASE;
-
-        if (luOwnerA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_PROP) &&
-            luOwnerB == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR))
+        for (s32 liContactIndex = 0; liContactIndex < lpPropContactQueue->GetLength(); ++liContactIndex)
         {
-            const BrnWorld::PropEntityID lPropId(static_cast<u32>(lrContact.mEntityIdA));
-            luPropEntityIndex = lPropId.GetEntityIndex();
+            const BrnPhysics::ContactSpy::PropContact* lpPropContact = &lpPropContactQueue->GetEvent(liContactIndex);
+            ::EActiveRaceCarIndex leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+            u16 luPropIndex = 0;
+            u16 luPropPartIndex;
 
-            const BrnWorld::PropEntityID lPropIdForPart(static_cast<u32>(lrContact.mEntityIdA));
-            (void)lPropIdForPart.GetPartIndex();          // console 0x8236BDE8 -- result discarded
-
-            liRaceCarIndex = static_cast<s32>(
-                (static_cast<u32>(lrContact.mEntityIdB) >> BrnWorld::PropEntityID::KU_ENTITY_INDEX_BASE) &
-                0x3FFFu);                                 // extrwi r29, r11, 14,8
-        }
-        else if (luOwnerA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR) &&
-                 luOwnerB == static_cast<u32>(BrnWorld::E_ENTITYTYPE_PROP))
-        {
-            liRaceCarIndex = static_cast<s32>(
-                (static_cast<u32>(lrContact.mEntityIdA) >> BrnWorld::PropEntityID::KU_ENTITY_INDEX_BASE) &
-                0x3FFFu);
-
-            const BrnWorld::PropEntityID lPropId(static_cast<u32>(lrContact.mEntityIdB));
-            luPropEntityIndex = lPropId.GetEntityIndex();
-
-            const BrnWorld::PropEntityID lPropIdForPart(static_cast<u32>(lrContact.mEntityIdB));
-            (void)lPropIdForPart.GetPartIndex();          // console 0x8236BE30 -- result discarded
-        }
-
-        if (liRaceCarIndex == static_cast<s32>(GetPlayerActiveRaceCarIndex()))
-        {
-            lpCrashScorer->DealWithHitProp(static_cast<u16>(luPropEntityIndex), lrContact.muFlags);
-            lpStuntScorer->DealWithHitProp(static_cast<u16>(luPropEntityIndex), lrContact.muFlags);
-        }
-    }
-
-    // ------------------------------------------------------------------------------------
-    // LEG 2 -- the TRAFFIC contacts (0x8236BE74..0x8236BF3C). SHOWTIME ONLY: the console
-    // re-reads the mode type here and re-tests 2 / 16 WITHOUT the stunt-attack arm the outer
-    // gate allowed, so a stunt-attack run reaches leg 1 and stops.
-    //
-    // THIS IS THE HALF THE SHOWTIME CRASH COUNT DEPENDS ON, AND IT ONLY PRIMES THE COUNT.
-    // DealWithHitTrafficCar records a RecentCrash and bumps miCurrentComboCount; it does NOT
-    // touch maiNumCarsCrashed. What it produces is the victim's traffic index, pushed here onto
-    // mShowtimePendingTrafficIndexStack for the PRE-world half (UpdateShowtimeMode @0x82380EF8,
-    // GameStateModule_Showtime.cpp, landed FX-SHOWTIME2 2026-09-24) to turn into a traffic-type
-    // request and finally a score. The stack's banner in BrnGameStateModule.h carries the chain.
-    // ------------------------------------------------------------------------------------
-    if (!lbShowtime)
-    {
-        return;
-    }
-
-    // 0x8236BEA4 -- the console tests IsFull() ONCE before the loop and again after every
-    // successful push, so a full stack drops further victims silently rather than tripping
-    // Push's own "!IsFull()" assert.
-    if (mShowtimePendingTrafficIndexStack.IsFull())
-    {
-        return;
-    }
-
-    for (s32 liIndex = 0; liIndex < lpTrafficContacts->GetLength(); ++liIndex)
-    {
-        const BrnPhysics::ContactSpy::TrafficContact& lrContact =
-            lpTrafficContacts->GetEvent(liIndex);
-
-        u16 luVictimTrafficIndex = 0;
-
-        if (lpCrashScorer->DealWithHitTrafficCar(GetPlayerActiveRaceCarIndex(),
-                                                 lrContact.mEntityIdA,
-                                                 lrContact.mEntityIdB,
-                                                 &luVictimTrafficIndex))
-        {
-            mShowtimePendingTrafficIndexStack.Push(luVictimTrafficIndex);
-
-            if (mShowtimePendingTrafficIndexStack.IsFull())
+            if (lpPropContact->mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_PROP &&
+                lpPropContact->mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
             {
-                break;
+                luPropIndex = BrnWorld::PropEntityID(lpPropContact->mEntityIdA).GetEntityIndex();
+                luPropPartIndex = BrnWorld::PropEntityID(lpPropContact->mEntityIdA).GetPartIndex();
+                leActiveRaceCarIndex = static_cast< ::EActiveRaceCarIndex>(lpPropContact->mEntityIdB.GetEntityIndex());
+            }
+            else if (lpPropContact->mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR &&
+                     lpPropContact->mEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_PROP)
+            {
+                leActiveRaceCarIndex = static_cast< ::EActiveRaceCarIndex>(lpPropContact->mEntityIdA.GetEntityIndex());
+                luPropIndex = BrnWorld::PropEntityID(lpPropContact->mEntityIdB).GetEntityIndex();
+                luPropPartIndex = BrnWorld::PropEntityID(lpPropContact->mEntityIdB).GetPartIndex();
+            }
+
+            if (leActiveRaceCarIndex == GetPlayerActiveRaceCarIndex())
+            {
+                lpCrashScorer->DealWithHitProp(luPropIndex, lpPropContact->muFlags);
+                lpStuntScorer->DealWithHitProp(luPropIndex, lpPropContact->muFlags);
+            }
+        }
+
+        if (mModeManager.IsShowtimeGameMode() && !mShowtimePendingTrafficIndexStack.IsFull())
+        {
+            for (s32 liContactIndex = 0; liContactIndex < lpTrafficContactQueue->GetLength(); ++liContactIndex)
+            {
+                const BrnPhysics::ContactSpy::TrafficContact* lpTrafficContact = &lpTrafficContactQueue->GetEvent(liContactIndex);
+                u16 luVictimTrafficIndex;
+
+                if (lpCrashScorer->DealWithHitTrafficCar(GetPlayerActiveRaceCarIndex(),
+                                                         lpTrafficContact->mEntityIdA,
+                                                         lpTrafficContact->mEntityIdB,
+                                                         &luVictimTrafficIndex))
+                {
+                    mShowtimePendingTrafficIndexStack.Push(luVictimTrafficIndex);
+                    if (mShowtimePendingTrafficIndexStack.IsFull())
+                    {
+                        break;
+                    }
+                }
             }
         }
     }
@@ -3030,162 +2934,92 @@ namespace
 // to that queue, so a hoisted length would be equivalent -- kept as the console has it.
 // ============================================================================
 void GameStateModule::ProcessTakedownEvents(
-        GameStateModuleIO::GameActionQueue*             lpGameActionQueue,
+        GameStateModuleIO::GameActionQueue*             lpOutputActionQueue,
         const CgsModule::EventQueue<TakedownEvent, 8>*  lpTakedownEventQueue,
-        GameStateModuleIO::OutputBuffer*                lpOutputBuffer)
+        GameStateModuleIO::OutputBuffer*                lpOutput)
 {
-    for (s32 liEvent = 0; liEvent < lpTakedownEventQueue->GetLength(); ++liEvent)
+    for (s32 liEventIndex = 0; liEventIndex < lpTakedownEventQueue->GetLength(); ++liEventIndex)
     {
-        const TakedownEvent& lrEvent = lpTakedownEventQueue->GetEvent(liEvent);
+        const TakedownEvent* lpTakedownEvent = &lpTakedownEventQueue->GetEvent(liEventIndex);
+        ::EActiveRaceCarIndex leAggressorCarIndex = static_cast< ::EActiveRaceCarIndex>(lpTakedownEvent->meAggressorIndex);
 
-        // ---- the player's own kill --------------------------------------------------------
-        if (static_cast<s32>(lrEvent.meAggressorIndex) == static_cast<s32>(GetPlayerActiveRaceCarIndex()))
+        if (leAggressorCarIndex == GetPlayerActiveRaceCarIndex())
         {
-            const ::EActiveRaceCarIndex leVictimIndex =
-                static_cast<::EActiveRaceCarIndex>(lrEvent.meVictimIndex);
+            ::EActiveRaceCarIndex leVictimRaceCarIndex = static_cast< ::EActiveRaceCarIndex>(lpTakedownEvent->meVictimIndex);
+            CgsID lRivalId = mLastActiveRaceCarInterface.GetRivalId(leVictimRaceCarIndex);
 
-            // `ldx r6, (victim + 0x77C2) << 3, this` == the interface's maRivalIds[victim]; the
-            // :824/:825 asserts baked here are GetRivalId's own and are reproduced by the call.
-            const CgsID lVictimRivalId = mLastActiveRaceCarInterface.GetRivalId(leVictimIndex);
-
-            // gsm+0x1DB8 (mModeManager.mpCurrentGameMode) then mode+0xAC (GameMode::IsOnline) --
-            // exactly what the out-of-line IsOnlineGameMode @0x823116D0 evaluates.
-            const bool lbOnlineMode = IsOnlineGameMode();
-
-            if (!lbOnlineMode)
+            if (!mModeManager.IsOnlineGameMode())
             {
-                // The callee tallies the takedown into the profile and asks for the aggression /
-                // generic takedown training tip. The action queue and the rival id ride the
-                // console's argument registers and are DEAD in the callee body -- passed anyway
-                // so the call keeps its declared shape.
-                mProgressionManager.OnTakedownTo(
-                    lpGameActionQueue,
-                    lrEvent.meType,
-                    lVictimRivalId,
-                    GetCurrentGameModeType() == GameStateModuleIO::E_MODE_MARKED_MAN);
+                mProgressionManager.OnTakedownTo(lpOutputActionQueue, lpTakedownEvent->meType, lRivalId,
+                                                 mModeManager.GetCurrentGameModeType() == GameStateModuleIO::E_MODE_MARKED_MAN);
             }
             else
             {
-                // The console calls the CONST GetCarData twin (0x8231DCD0) on the embedded
-                // ScoringSystem (this+0x1DD0 == mModeManager + 0xDB0).
-                // ⚠️ THE OVERLOAD IS PINNED THROUGH A MEMBER POINTER. ScoringSystem::GetCarData is
-                // overloaded on EActiveRaceCarIndex and on BrnNetwork::NetworkPlayerID (== s32);
-                // naming the by-active-index overload's exact type keeps a silent bind to the
-                // NetworkPlayerID overload a compile error.
-                // (The non-const twin @0x8231DC18 is used because the tree's CarData::HasFever is
-                // declared non-const; the two twins are the same search.)
-                typedef CarData* (ScoringSystem::*CarDataByActiveIndexFn)(::EActiveRaceCarIndex);
-                const CarDataByActiveIndexFn lpfnGetCarData = &ScoringSystem::GetCarData;
-                ScoringSystem* lpScoringSystem = mModeManager.GetScoringSystem();
-                CarData* lpCarData = (lpScoringSystem->*lpfnGetCarData)(leVictimIndex);
-                CGS_ASSERT_AT(lpCarData != 0, "lpCarData", CGS_ARTIST_FILE, 4940);   // BrnGameStateModule.cpp:4940
-
-                // [GUARD] the console asserts and then dereferences anyway; a null here is a crash
-                // in a retail build. Early-out added behind the reproduced assert, as the sibling
-                // partfiles do.
-                //
-                // `lbz r11, 0x155(r31)` == CarData::mbHasFever (+0x155, right after the checkpoint byte at
-                // +0x154; DWARF's mbIsEliminated is not in ARTIST's CarData). The action the console
-                // posts on this byte, E_ACTION_NETWORK_CAUGHT_FEVER, pins its meaning as "the victim had
-                // fever".
-                if (lpCarData != 0 && lpCarData->HasFever())
+                CarData* lpCarData = mModeManager.GetScoringSystem()->GetCarData(leVictimRaceCarIndex);
+                CGS_ASSERT_AT(lpCarData != 0, "lpCarData", CGS_ARTIST_FILE, 4940);
+                if (lpCarData->HasFever())
                 {
-                    // `add r31, r29, r26`, r26 == +0x2C5B0, is the embedded achievement manager,
-                    // and the vtable pair on id 49 is OnCaughtFever inlined. Called out of line
-                    // here, as the sibling partfiles do.
                     mAchievementManager.OnCaughtFever();
 
-                    // `li r6, 1 / li r5, 0xEE` -- one byte, never initialised by the console (an
-                    // empty record); zeroed here so the payload is deterministic.
-                    u8 lacCaughtFever[1] = { 0 };
-                    lpOutputBuffer->GetGameActionQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(lacCaughtFever),
-                        GameStateModuleIO::E_ACTION_NETWORK_CAUGHT_FEVER, 1);
+                    GameStateModuleIO::CaughtFeverAction lOnlineCaughtFeverAction;
+                    lpOutput->GetGameActionQueue()->AddGameAction(lOnlineCaughtFeverAction);
                 }
             }
 
-            // ---- THE ROAD-RAGE COUNTER ------------------------------------------------------
-            // 0x8238FE34..0x8238FE54: `lwz r10, 0(this+0x32DF0) / lfs f0, 4(...)` is the 8-byte
-            // CgsSystem::Time at gsm+208368 (the sim-timer copy's mTime), passed BY VALUE.
-            // See the signature FLAG in the banner for where the PC "now" comes from.
             mModeManager.GetScoringSystem()->OnPlayerDoesATakedown(
-                mTimerStatusInterface.GetSimTimerStatus()->GetTime(), lpGameActionQueue);
+                mTimerStatusInterface.GetSimTimerStatus()->GetTime(), lpOutputActionQueue);
 
-            // ---- the chain / developer-challenge / achievement hooks ------------------------
-            const s32 liTakedownChainCount = lrEvent.miTakedownChainCount;   // event+0x20
+            mAchievementManager.OnTakedownChain(lpTakedownEvent->miTakedownChainCount);
 
-            // The next span is AchievementManagerBase::OnTakedownChain inlined --
-            // `if (!IsAchievementEarnt(14) && chain >= 10) AchievementEarnt(14)`. The id and the
-            // threshold live with the body, in the achievement-manager base home.
-            mAchievementManager.OnTakedownChain(liTakedownChainCount);
+            // X360-only pair (ARTIST 0x8238FEB0 / 0x8238FEC0).
+            mDeveloperChallengeManager.OnTakedownChain(lpTakedownEvent->miTakedownChainCount);
+            mDeveloperChallengeManager.OnTakedown(static_cast<s32>(mModeManager.GetCurrentGameModeType()),
+                                                  static_cast<u32>(lpTakedownEvent->meVictimIndex));
 
-            // The developer-challenge hooks (this+0x2D570 == mDeveloperChallengeManager).
-            mDeveloperChallengeManager.OnTakedownChain(liTakedownChainCount);                       // r4 = event+0x20
-            mDeveloperChallengeManager.OnTakedown(static_cast<s32>(GetCurrentGameModeType()),       // r4 = gsm+0x1DB4
-                                                  static_cast<u32>(lrEvent.meVictimIndex));         // r5 = event+4
-
-            // The console re-evaluates the online test inline off mModeManager.mpCurrentGameMode;
-            // lbOnlineMode above is that same pair of reads.
-            if (!lbOnlineMode)
+            if (!mModeManager.IsOnlineGameMode())
             {
                 mAchievementManager.OnTakedown();
             }
 
-            // ---- the telemetry hook ----------------------------------------------------------
-            // 0x8238FEF4..0x8238FF5C selects the hook id from the takedown type: 13 for
-            // E_TAKEDOWN_T_BONE, 11 for E_TAKEDOWN_VERTICAL, 10 otherwise. The VERTICAL arm also
-            // bumps the profile's online vertical-takedown tally when the mode is online
-            // (`addis/addi -> gsm+0x10000-0x4360 == gsm+48288 (Profile) ; lwz/addi/stw 0x19C`).
-            // The tally is a real profile store; the telemetry post below is live too.
-            if (lrEvent.meType == E_TAKEDOWN_VERTICAL && lbOnlineMode)
+            GameStateModuleIO::TelemetryAction lTeleEvent;
+            switch (lpTakedownEvent->meType)
             {
-                mProgressionManager.GetProfile()->IncrementTotalOnlineVerticleTakedownCount();
-            }
-
-            // TelemetryData is the 20-byte record (ETelemetryHook + char[16]); hook 10 default,
-            // 13 T-bone (@0x8238FF58), 11 vertical (@0x8238FF14); AddParameter(Vector3) = sub_8236A8B8.
-            // r27 == the lpGameActionQueue parameter (`mr r27, r4` @0x8238FC6C), not the output buffer's.
-            {
-                BrnNetwork::ETelemetryHook leHook = BrnNetwork::E_TELEMETRY_TAKEDOWN;                        // li 0xA @0x8238FF0C
-                if (lrEvent.meType == E_TAKEDOWN_T_BONE)        leHook = BrnNetwork::E_TELEMETRY_TAKEDOWN_TBONE;    // 0xD
-                else if (lrEvent.meType == E_TAKEDOWN_VERTICAL) leHook = BrnNetwork::E_TELEMETRY_TAKEDOWN_VERTICAL; // 0xB
-                BrnNetwork::BrnNetworkModuleIO::TelemetryData lTelemetry;
-                lTelemetry.Construct(leHook);                                                      // stw var_D0 / stb 0 var_CC
-                lTelemetry.AddParameter(mLastActiveRaceCarInterface.GetPlayerPosition());          // sub_823102F0 -> sub_8236A8B8
-                lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTelemetry),
-                                            GameStateModuleIO::E_ACTION_SEND_TELEMETRY, static_cast<s32>(sizeof(lTelemetry)));  // 0xE4, 0x14
-                if (lrEvent.mbMarkedManTakeDown)                                                  // lbz 0x24(r28)
+            case E_TAKEDOWN_T_BONE:
+                lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_TAKEDOWN_TBONE);
+                break;
+            case E_TAKEDOWN_VERTICAL:
+                lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_TAKEDOWN_VERTICAL);
+                if (mModeManager.IsOnlineGameMode())
                 {
-                    BrnNetwork::BrnNetworkModuleIO::TelemetryData lMarkedMan;
-                    lMarkedMan.Construct(BrnNetwork::E_TELEMETRY_TAKEDOWN_MARKED_MAN);             // li 0xE / stb 0, no parameter
-                    lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lMarkedMan),
-                                                GameStateModuleIO::E_ACTION_SEND_TELEMETRY, static_cast<s32>(sizeof(lMarkedMan)));
+                    mProgressionManager.GetProfile()->IncrementTotalOnlineVerticleTakedownCount();
                 }
+                break;
+            default:
+                lTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_TAKEDOWN);
+                break;
+            }
+            lTeleEvent.mEventData.AddParameter(mLastActiveRaceCarInterface.GetPlayerPosition());
+            lpOutputActionQueue->AddGameAction(lTeleEvent);
+
+            if (lpTakedownEvent->mbMarkedManTakeDown)
+            {
+                GameStateModuleIO::TelemetryAction lMMTeleEvent;
+                lMMTeleEvent.mEventData.Construct(BrnNetwork::E_TELEMETRY_TAKEDOWN_MARKED_MAN);
+                lpOutputActionQueue->AddGameAction(lMMTeleEvent);
             }
         }
         else
         {
-            // 0x8238FFC4..0x82390000: the console range-asserts meAggressorIndex against
-            // BrnRaceCarEntityModuleOutputInterface.h:824/825 on this arm too -- the residue of an
-            // inlined interface accessor whose value is dead. Only the asserts survive; reproduced.
-            CGS_ASSERT(static_cast<s32>(lrEvent.meAggressorIndex) >= ::E_ACTIVE_RACE_CAR_INDEX_0,
-                       "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(static_cast<s32>(lrEvent.meAggressorIndex) < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            // ARTIST 0x8238FFC4..0x82390000 keeps GetRivalId's two range asserts and drops the unused id.
+            mLastActiveRaceCarInterface.GetRivalId(leAggressorCarIndex);
         }
 
-        // ---- BOTH ARMS: the "you were taken down" Marked Man tip -----------------------------
-        // 0x82390004..0x823900C0. TrainingManager::RequestTraining(56), which the console's unity
-        // inlines with the tip type folded: gsm+0xB630 (46640) is the training manager (+0
-        // meTrainingState == INACTIVE, +0x14 mbInPictureParadise, +8 mpProgressionManager -> +0x170
-        // Profile asserted "lpProfile" at BrnTrainingManager.cpp:382, +0x18 mfLastMessageFinishedTime;
-        // IsTipAllowedInGameMode, HasPlayerSeenTrainingType, 5.0f at 0x823900AC).
-        if (static_cast<s32>(lrEvent.meVictimIndex) == static_cast<s32>(GetPlayerActiveRaceCarIndex()) &&
-            GetCurrentGameModeType() == GameStateModuleIO::E_MODE_MARKED_MAN)
+        if (static_cast< ::EActiveRaceCarIndex>(lpTakedownEvent->meVictimIndex) == GetPlayerActiveRaceCarIndex())
         {
-            // The tip request's own `lpProfile` assert -- CGS_ASSERT_AT(lpProfile, "lpProfile", ..., 382);
-            // (BrnTrainingManager.cpp:382, ARTIST 0x8239006C) -- is emitted by RequestTraining's inline expansion.
-            mTrainingManager.RequestTraining(BrnProgression::E_TRAINING_TYPE_TAKEN_DOWN_IN_MARKED_MAN);
+            if (mModeManager.GetCurrentGameModeType() == GameStateModuleIO::E_MODE_MARKED_MAN)
+            {
+                mTrainingManager.RequestTraining(BrnProgression::E_TRAINING_TYPE_TAKEN_DOWN_IN_MARKED_MAN);
+            }
         }
     }
 }
@@ -3286,12 +3120,8 @@ void GameStateModule::ProcessTakedownEvents(
 #include <cstring>                                                      // memcpy (the case-95 arm's position)
 
 #include <xtl.h>
-namespace vmx
-{
-    // Dot3 retired: rw::math::vpu::Dot (vector3_operation.h) is the rwmath call ARTIST's vmsum3fp is.
-    inline f32 Flush(f32 x) { return __vmulfp(XMVectorReplicate(x), XMVectorReplicate(1.0f)).x; }
-}
-
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector3_operation_inline.h"   // MagnitudeSquared, Dot
+#include "SDKs/EATech/include/rw/math/vpu/detail/vec_float_operation_inline.h"
 
 namespace BrnGameState
 {
@@ -3333,18 +3163,11 @@ const BrnProgression::EventJunction* FindEventJunctionById(
 // (E_TRAINING_TYPE_NOT_TIMED_COUNT) at ShouldStartSnapRaceMode 0x8236382C and CheckIfPlayerIsAtJunctionWithAnEvent
 // 0x82390900 / 0x82390D68, through the embedded TrainingManager at +0xB630; the three sites write it in line.
 
-// ---- the showtime arm's three console literals, all image-read out of the ARTIST .rdata -----
-// flt_82CDB8CC == 0x41200000 == 10.0f. The arm squares it (`fmuls f30, f0, f0` @0x8239A60C) and
-// compares the squared speed against the square, so this is the minimum speed in the linear
-// velocity's own units (m/s -- RaceCarState::mLinearVelocity is raw, see GetPlayerLinearVelocity's
-// banner), i.e. about 22 mph.
-const f32 KF_SHOWTIME_MIN_SPEED = 10.0f;
-// flt_82CDB8D0 == 0x3F000000 == 0.5f. The showtime-intro window.
-const f32 KF_SHOWTIME_INTRO_SECONDS = 0.5f;
-// flt_82004884 == 0x3727C5AC == 9.99999975e-06f. Not a "nearly zero" placeholder: it is a
-// deliberate hair above zero, so IsInShowtimeIntro() stays true and the next frame re-enters the
-// decision arm. That is how the console waits for a car that is still airborne to land.
-const f32 KF_SHOWTIME_INTRO_RETRY_SECONDS = 9.99999975e-06f;
+// DWARF BrnGameStateModule.cpp:150..:152, plain (non-const) globals: ARTIST .data 0x82CDB8CC / 0x82CDB8D0 and .bss 0x82FADDE0,
+// which nothing writes.
+static f32 KF_MIN_SPEED_TO_ENTER_SHOWTIME  = 10.0f;
+static f32 KF_SHOWTIME_INTRO_TIME_LEFT     = 0.5f;
+static f32 KF_SHOWTIME_INTRO_COS_MAX_ANGLE = 0.0f;
 
 }   // anonymous namespace
 
@@ -3745,97 +3568,79 @@ bool GameStateModule::ShouldStartSnapRaceMode(bool                     lbPlayerR
 void GameStateModule::DetectModeStarts(const GameStateModuleIO::PreWorldInputBuffer* lpInput,
                                        GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    // ARTIST 8239A428: the monitor encloses both assertions and every mode arm.
     CgsDev::PerfMonCpu::StartMonitor(miDetectModeStartsPM);
     CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 5240);
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5241);
 
-    const GameMode* lpCurrentGameMode = mModeManager.GetCurrentGameMode();
-    const GameStateModuleIO::EGameModeType leType = mModeManager.GetCurrentGameModeType();
-    if (lpCurrentGameMode == 0 || !lpCurrentGameMode->IsOnline() ||
-        leType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-        leType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+    if (!mModeManager.IsOnlineGameMode() || mModeManager.IsOnlineFreeBurnLobby())
     {
         EGameModeStartMechanism leStartMechanism;
-        if (ShouldStartSnapRaceMode(lpInput->GetControllerInput()->mbRaceModePressed,
-                                    mfSimTimeStep, &leStartMechanism))
+        if (ShouldStartSnapRaceMode(lpInput->PlayerRequestedRaceModeStart(), mfSimTimeStep, &leStartMechanism))
         {
-            const GameStateModuleIO::EGameModeType leStartType = mModeManager.GetCurrentGameModeType();
-            if (leStartType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-                leStartType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+            if (!mModeManager.IsOnlineFreeBurnLobby())
             {
                 StartModeAtLights(lpInput, lpOutput, leStartMechanism);
             }
         }
         else
         {
-            const f32 lfGameTimeStep = lpInput->GetTimerStatusInterface()
-                ->GetGameTimerStatus()->GetCurrentTimeStep();
-            GameStateModuleIO::ShowtimeIntroAction lShowtimeIntro;
-            bool lbStartedIntro = false;
+            f32 lfRealTimeStep = lpInput->GetTimerStatusInterface()->GetGameTimerStatus()->GetCurrentTimeStep();
 
-            // The original bgt skips this attempt only for an ordered positive timer.
-            if (!(mfShowtimeIntroTimeLeft > 0.0f))
+            if (mfShowtimeIntroTimeLeft <= 0.0f &&
+                ShouldStartShowtimeMode(lfRealTimeStep, lpInput->PlayerRequestedCrashModeStart(),
+                                        lpOutput->GetTimerRequestInterface()->GetSimTimerRequests()) &&
+                (mLastActiveRaceCarInterface.IsPlayerCarCrashing() ||
+                 rw::math::vpu::MagnitudeSquared(mLastActiveRaceCarInterface.GetPlayerRaceCarState()->mLinearVelocity) >=
+                     KF_MIN_SPEED_TO_ENTER_SHOWTIME * KF_MIN_SPEED_TO_ENTER_SHOWTIME))
             {
-                CgsSystem::TimerRequests* lpSimRequests =
-                    lpOutput->GetTimerRequestInterface()->GetSimTimerRequests();
-                if (ShouldStartShowtimeMode(lfGameTimeStep,
-                        lpInput->GetControllerInput()->mbCrashModePressed, lpSimRequests))
+                GameStateModuleIO::ShowtimeIntroAction lShowtimeIntroAction;   // DWARF cpp:4984
+                lShowtimeIntroAction.mbStart = true;
+                lShowtimeIntroAction.mAimDirection = mLastActiveRaceCarInterface.GetPlayerDirection();
+                lpOutput->GetGameActionQueue()->AddGameAction(lShowtimeIntroAction);
+
+                mfShowtimeIntroTimeLeft = KF_SHOWTIME_INTRO_TIME_LEFT;
+                mShowtimeIntroOriginalDirection = mLastActiveRaceCarInterface.GetPlayerDirection();
+                mbShowtimeIntroHasTouchedGround = false;
+
+                if (mLastActiveRaceCarInterface.GetPlayerRaceCarState()->mAngularVelocity.GetY() >= 0.0f)
                 {
-                    bool lbMayStartIntro = mLastActiveRaceCarInterface.IsPlayerCarCrashing();
-                    if (!lbMayStartIntro)
-                    {
-                        const Vector3& lrVelocity =
-                            mLastActiveRaceCarInterface.GetPlayerRaceCarState()->mLinearVelocity;
-                        lbMayStartIntro = rw::math::vpu::Dot(lrVelocity, lrVelocity) >=
-                            vmx::Flush(KF_SHOWTIME_MIN_SPEED * KF_SHOWTIME_MIN_SPEED);
-                    }
-                    if (lbMayStartIntro)
-                    {
-                        lShowtimeIntro.mbStart = true;
-                        lShowtimeIntro.mAimDirection = mLastActiveRaceCarInterface.GetPlayerDirection();
-                        lpOutput->GetGameActionQueue()->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>(&lShowtimeIntro),
-                            GameStateModuleIO::E_ACTION_SHOWTIME_INTRO_START, sizeof(lShowtimeIntro));
-                        mfShowtimeIntroTimeLeft = KF_SHOWTIME_INTRO_SECONDS;
-                        mShowtimeIntroOriginalDirection = mLastActiveRaceCarInterface.GetPlayerDirection();
-                        mbShowtimeIntroHasTouchedGround = false;
-                        const f32 lfAngularVelocityY =
-                            mLastActiveRaceCarInterface.GetPlayerRaceCarState()->mAngularVelocity.mV.y;
-                        mfShowtimeIntroSteering = vmx::Flush(lfAngularVelocityY) >= 0.0f ? -1.0f : 1.0f;
-                        lbStartedIntro = true;
-                    }
+                    mfShowtimeIntroSteering = -1.0f;
+                }
+                else
+                {
+                    mfShowtimeIntroSteering = 1.0f;
                 }
             }
-
-            if (!lbStartedIntro && mfShowtimeIntroTimeLeft > 0.0f)
+            else if (mfShowtimeIntroTimeLeft > 0.0f)
             {
                 mfShowtimeIntroTimeLeft -= mfSimTimeStep;
                 mbShowtimeIntroHasTouchedGround |= !mLastActiveRaceCarInterface.IsPlayerInAir();
-                const f32 lfHeadingDot = rw::math::vpu::Dot(mLastActiveRaceCarInterface.GetPlayerDirection(),
-                                                  mShowtimeIntroOriginalDirection);
-                if (!(mfShowtimeIntroTimeLeft > 0.0f) ||
+
+                f32 lfCosAngle = rw::math::vpu::Dot(mLastActiveRaceCarInterface.GetPlayerDirection(), mShowtimeIntroOriginalDirection);
+                if (mfShowtimeIntroTimeLeft <= 0.0f ||
                     mLastActiveRaceCarInterface.IsPlayerInAir() ||
                     mLastActiveRaceCarInterface.IsPlayerCarCrashing() ||
-                    mLastActiveRaceCarInterface.IsPlayerWrecked() || !(lfHeadingDot > 0.0f))
+                    mLastActiveRaceCarInterface.IsPlayerWrecked() ||
+                    lfCosAngle <= KF_SHOWTIME_INTRO_COS_MAX_ANGLE)
                 {
                     mfShowtimeIntroTimeLeft = 0.0f;
-                    CgsSystem::TimerRequests* lpSimRequests =
-                        lpOutput->GetTimerRequestInterface()->GetSimTimerRequests();
-                    if (ShouldStartShowtimeMode(lfGameTimeStep, true, lpSimRequests))
+                    if (ShouldStartShowtimeMode(lfRealTimeStep, true, lpOutput->GetTimerRequestInterface()->GetSimTimerRequests()))
                     {
                         if (mbShowtimeIntroHasTouchedGround)
+                        {
                             StartCrashMode(lpInput, lpOutput);
+                        }
                         else
-                            mfShowtimeIntroTimeLeft = KF_SHOWTIME_INTRO_RETRY_SECONDS;
+                        {
+                            // A hair above zero (0x82004884): the next frame re-enters this arm, waiting for the car to land.
+                            mfShowtimeIntroTimeLeft = 0.00001f;
+                        }
                     }
                     else
                     {
-                        // ARTIST writes only the cancel byte; the aim bytes remain indeterminate.
-                        lShowtimeIntro.mbStart = false;
-                        lpOutput->GetGameActionQueue()->AddEvent(
-                            reinterpret_cast<const CgsModule::Event*>(&lShowtimeIntro),
-                            GameStateModuleIO::E_ACTION_SHOWTIME_INTRO_START, sizeof(lShowtimeIntro));
+                        GameStateModuleIO::ShowtimeIntroAction lShowtimeIntroAction;   // DWARF cpp:5042
+                        lShowtimeIntroAction.mbStart = false;
+                        lpOutput->GetGameActionQueue()->AddGameAction(lShowtimeIntroAction);
                     }
                 }
             }
@@ -4092,58 +3897,39 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
 // When none is missing, post action 203 (E_ACTION_ALL_EVENTS_OF_TYPE_DISCOVERED) with one
 // word: ProgressionManager::GetEvent(mode), the runtime mode type the HUD names. The bridge turns
 // it into GUI 313, which HudMessageAnalyzer::HandleAllJunctionsOfTypeFound shows.
-// An empty junction table skips the loop and the assert and posts (0 found of 0).
+// An empty junction table skips the loop and posts (0 found of 0).
 // ==============================================================================================
 void GameStateModule::CheckForAllEventsOfATypeFound(const BrnProgression::Profile* lpProfile,
-                                                    GameStateModuleIO::GameActionQueue* lpQueue,
+                                                    GameStateModuleIO::GameActionQueue* lpActionQueue,
                                                     BrnProgression::RaceEventData::EModeType leModeType)
 {
     u32 luEventCountForSearchingType      = 0;
     u32 luEventFoundCountForSearchingType = 0;
 
-    const BrnProgression::ProgressionData* lpProgressionData =
-        mProgressionManager.GetProgressionData();
+    const BrnProgression::ProgressionData* lpProgressionData = mProgressionManager.GetProgressionData();
     CGS_ASSERT_AT(lpProgressionData != NULL, "lpProgressionData != NULL", CGS_ARTIST_FILE, 7175);
-    // [GUARD] the console dereferences the null table after the assert (this file's banner).
-    if (lpProgressionData == 0)
-    {
-        return;
-    }
 
-    const u32 luJunctionCount = lpProgressionData->GetEventJunctionCount();
-    if (luJunctionCount != 0)
+    for (u32 luEventIndex = 0; luEventIndex < lpProgressionData->GetEventJunctionCount(); ++luEventIndex)
     {
-        for (u32 luIndex = 0; luIndex < lpProgressionData->GetEventJunctionCount(); ++luIndex)
+        if (lpProgressionData->GetEventJunction(luEventIndex)->GetOfflineEvent()->GetMode() == leModeType)
         {
-            const BrnProgression::EventJunction* lpJunction =
-                lpProgressionData->GetEventJunction(luIndex);
-            if (static_cast<s32>(lpJunction->GetOfflineEvent()->GetMode()) ==
-                static_cast<s32>(leModeType))
+            ++luEventCountForSearchingType;
+            if (lpProfile->GetEvent(luEventIndex)->IsFlagSet(BrnProgression::ProfileEvent::E_FLAG_DISCOVERED) == true)   // 0x823823E8 cmplwi 1
             {
-                ++luEventCountForSearchingType;
-                if (lpProfile->GetEvent(luIndex)->IsFlagSet(
-                        BrnProgression::ProfileEvent::E_FLAG_DISCOVERED))
-                {
-                    ++luEventFoundCountForSearchingType;
-                }
+                ++luEventFoundCountForSearchingType;
             }
         }
-
-        CGS_ASSERT_AT(luEventFoundCountForSearchingType <= luEventCountForSearchingType,
-                   "luEventFoundCountForSearchingType <= luEventCountForSearchingType", CGS_ARTIST_FILE, 7191);
-        if (luEventFoundCountForSearchingType < luEventCountForSearchingType)
-        {
-            return;
-        }
     }
 
-    // Action 203, size 4 (E_ACTION_ALL_EVENTS_OF_TYPE_DISCOVERED); BrnGameActions.h does
-    // not enumerate it yet.
-    const s32 KI_ACTION_ALL_EVENTS_OF_TYPE_DISCOVERED = 203;
-    const s32 liGameModeType = mProgressionManager.GetEvent(static_cast<s32>(leModeType));
-    lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liGameModeType),
-                      KI_ACTION_ALL_EVENTS_OF_TYPE_DISCOVERED,
-                      static_cast<s32>(sizeof(liGameModeType)));
+    CGS_ASSERT_AT(luEventFoundCountForSearchingType <= luEventCountForSearchingType,
+               "luEventFoundCountForSearchingType <= luEventCountForSearchingType", CGS_ARTIST_FILE, 7191);
+    if (luEventFoundCountForSearchingType >= luEventCountForSearchingType)
+    {
+        GameStateModuleIO::AllEventsDiscoveredOfTypeAction lAllEventsDiscoveredOfTypeAction;
+        lAllEventsDiscoveredOfTypeAction.leGameEventType =
+            static_cast<GameStateModuleIO::EGameModeType>(mProgressionManager.GetEvent(static_cast<s32>(leModeType)));
+        lpActionQueue->AddGameAction(lAllEventsDiscoveredOfTypeAction);
+    }
 }
 
 // ==============================================================================================
@@ -4183,40 +3969,26 @@ void GameStateModule::CheckForAllEventsOfATypeFound(const BrnProgression::Profil
 // exactly those four instructions and is where they have to live -- both virtuals are protected
 // in the DWARF, so this class cannot name them. See that function's banner for the inference.
 //
-// ⚠️ The console's 1-byte payload for action 202 is an UNINITIALISED stack slot -- var_50 is
-// handed to AddEvent with no preceding store (unlike the sibling id-55 post in
-// UnlockCarChallengeForCar, which does `v21[0] = 0` first). A zero is written here instead of
-// reproducing an indeterminate read: no consumer of 202 exists in this tree to read it, and
-// posting stack garbage would be a real defect, not fidelity. FLAG, deliberate.
+// The action is an empty record (DWARF BrnGameActions.h:1582): ARTIST posts its one byte with no store to it.
 // ==============================================================================================
 void GameStateModule::CheckForAllEventsBeingFound(BrnProgression::Profile* lpProfile,
-                                                  GameStateModuleIO::GameActionQueue* lpQueue)
+                                                  GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
-    u32 luEventIndex = 0;
-    if (lpProfile->GetEventCount() != 0)
+    u32 luEventIndex;
+    for (luEventIndex = 0; luEventIndex < lpProfile->GetEventCount(); ++luEventIndex)
     {
-        // The console's do/while: the first record is read before any continue test, and the
-        // walk stops at the first record whose DISCOVERED bit is clear.
-        do
+        if (!lpProfile->GetEvent(luEventIndex)->IsFlagSet(BrnProgression::ProfileEvent::E_FLAG_DISCOVERED))
         {
-            if (!lpProfile->GetEvent(luEventIndex)->IsFlagSet(
-                    BrnProgression::ProfileEvent::E_FLAG_DISCOVERED))
-            {
-                break;
-            }
-            ++luEventIndex;
+            break;
         }
-        while (luEventIndex < lpProfile->GetEventCount());
     }
 
     if (luEventIndex >= lpProfile->GetEventCount())
     {
         mAchievementManager.OnFindAllEvents();
 
-        const u8 lu8Payload = 0;   // FLAG: the console hands AddEvent an uninitialised stack byte
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8Payload),
-                          GameStateModuleIO::E_ACTION_ALL_EVENTS_DISCOVERED,
-                          static_cast<s32>(sizeof(lu8Payload)));
+        GameStateModuleIO::AllEventsDiscoveredAction lAllEventsDiscoveredAction;
+        lpActionQueue->AddGameAction(lAllEventsDiscoveredAction);
     }
 }
 
@@ -4278,13 +4050,7 @@ namespace BrnGameState
 //   VariableEventQueue::Append    (+250816 +0x65F0, r30 +0x65F0)
 //   std *(r30 +0), +250816                the used-cars head
 //   memcpy(+250816 +0x10, r30 +0x10, 0x2300)   the eight RaceCarStates (CONSOLE span)
-// That Clear-then-Append/copy of every field of the cached interface IS
-// VehicleOutputInterface::operator= (, BrnVehicleOutputInterface.cpp), so the copy runs
-// through that committed symbol -- by sizeof on the host, never at the console's 8960.
-//   ONE RECORDED DIFFERENCE: the console leaves the cached AggressiveDrivingFlags ZEROED (the five
-//   byte stores above are never followed by a copy) while operator= copies them. Nothing reads that
-//   field out of the cache -- SetFromVehicleOutputInterface touches only mUsedRaceCars and the
-//   RaceCarStates -- so the copy is inert; recorded rather than special-cased.
+// That is VehicleOutputInterface::Clear() and Append() inlined; the cached AggressiveDrivingFlags stay zeroed.
 //
 // The contact-spy handle (gsm+250800, mContactSpyInterface) is cleared and then copied out of the
 // buffer here as well; its reader is RumbleManager::Update's UpdateImpacts on the next pre-world.
@@ -4297,13 +4063,12 @@ void GameStateModule::CacheTakedownManagerPostWorldInputData(
     // ARTIST 0x82375EB4 / 0x82375F7C: the body is bracketed by the "Copying and resetting" monitor (miCopyingAndResettingPM, +0x475FC).
     CgsDev::PerfMonCpu::StartMonitor(miCopyingAndResettingPM);
     mRaceCarCrashEventQueue.Clear();
-    mContactSpyInterface.Construct();
+    mContactSpyInterface.Clear();
+    mVehicleOutputInterface.Clear();
     mContactSpyInterface = *lpInput->GetContactSpyInterface();
     mRaceCarCrashEventQueue.Append(*lpInput->GetRaceCarCrashEventQueue());
-    // The console inlines VehicleOutputInterface::Clear() + Append(ptr) here (0x82375EE4..0x82375F78; BrnVehicleOutputInterface.h:61).
-    // That form (inlined Clear() plus Append(), 90.9 when tried) stops emitting the implicit operator= 0x823C89C8,
-    // which the standalone object and the unity hold exact, so the committed operator= copy stays until the gate is waived.
-    mVehicleOutputInterface = *lpInput->GetVehicleOutputInterface();
+    // ARTIST inlines Clear() and Append() (0x82375EE4..0x82375F78; DWARF call list, BrnVehicleOutputInterface.h:61).
+    mVehicleOutputInterface.Append(lpInput->GetVehicleOutputInterface());
     CgsDev::PerfMonCpu::StopMonitor(miCopyingAndResettingPM);
 }
 
@@ -4594,8 +4359,7 @@ void GameStateModule::SetRivalTailingTime(s32 liRaceCarIndex, f32 lfTime)
 //     0x82375FF0..0x82376000  meControllerState (gsm+0x38B64) == 3 -- else return
 //     0x82376004..0x823760F8  the player's used-car bit (the bit array's "invalid index" assert)
 //     0x823760FC..0x8237619C  |RaceCarState.mLinearVelocity (+0x330)| > 50.0 (flt_820138DC):
-//                             vmsum3fp128 + vrsqrtefp + two Newton steps (0 when the square is 0);
-//                             the exact root here, this tree's convention (BrnMathUtils.h)
+//                             vmsum3fp128 + vrsqrtefp + two Newton steps (0 when the square is 0)
 //     0x823761A0..0x823761DC  assert "lpScoringSystem != NULL" (line 0x1949); the player's
 //                             GetRaceCarDistanceToFinish
 //     loop slot 0..7 (the enum ++ carries BurnoutConstants.h:39's range assert):
@@ -4615,71 +4379,48 @@ void GameStateModule::SetRivalTailingTime(s32 liRaceCarIndex, f32 lfTime)
 // ----------------------------------------------------------------------------------------------
 void GameStateModule::CheckForTailingRivals(GameStateModuleIO::OutputBuffer* lpOutput,
                                             const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutput,
-                                            f32 lfTimeStep)
+                                            f32 lfGameTimeStep)
 {
-    if (mModeManager.GetCurrentGameModeType() != GameStateModuleIO::E_MODE_OFFLINE_RACE)
+    if (mModeManager.GetCurrentGameModeType() == GameStateModuleIO::E_MODE_OFFLINE_RACE || mModeManager.IsOnlineGameMode())
     {
-        const GameMode* lpCurrentGameMode = mModeManager.GetCurrentGameMode();
-        if (lpCurrentGameMode == 0 || !lpCurrentGameMode->IsOnline())
+        if (meControllerState == E_CONTROLLERSTATE_ACTIVE_GAME_MODE_STATE &&
+            lpVehicleOutput->GetUsedCarsBitArray().IsBitSet(static_cast<u32>(GetPlayerActiveRaceCarIndex())) &&
+            rw::math::vpu::Magnitude(lpVehicleOutput->GetRaceCarState(GetPlayerActiveRaceCarIndex())->mLinearVelocity) > KF_ON_TAIL_MIN_SPEED)
         {
-            return;
-        }
-    }
+            const ScoringSystem* lpScoringSystem = mModeManager.GetScoringSystem();
+            CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem != NULL", CGS_ARTIST_FILE, 6473);
 
-    if (meControllerState != E_CONTROLLERSTATE_ACTIVE_GAME_MODE_STATE)
-    {
-        return;
-    }
+            s32 liNumActiveCars;   // DWARF cpp:6172; neither the PS3 nor the ARTIST body uses it
+            f32 lfLocalDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(GetPlayerActiveRaceCarIndex());
 
-    if (!lpVehicleOutput->GetUsedCarsBitArray().IsBitSet(static_cast<u32>(GetPlayerActiveRaceCarIndex())))
-    {
-        return;
-    }
+            for (::EActiveRaceCarIndex leRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
+                 leRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leRaceCarIndex++)
+            {
+                if (GetPlayerActiveRaceCarIndex() != leRaceCarIndex)
+                {
+                    f32 lfDistanceToFinish = mModeManager.GetScoringSystem()->GetRaceCarDistanceToFinish(leRaceCarIndex);
 
-    const f32 lfPlayerSpeed = rw::math::vpu::Magnitude(
-        lpVehicleOutput->GetRaceCarState(GetPlayerActiveRaceCarIndex())->mLinearVelocity);
-    if (!(lfPlayerSpeed > 50.0f))
-    {
-        return;
-    }
+                    if (lfLocalDistanceToFinish < lfDistanceToFinish &&
+                        lfLocalDistanceToFinish + KF_ON_TAIL_DISTANCE >= lfDistanceToFinish &&
+                        lpVehicleOutput->GetUsedCarsBitArray().IsBitSet(static_cast<u32>(leRaceCarIndex)) &&
+                        lpVehicleOutput->GetRaceCarState(leRaceCarIndex)->mfSpeedMPH > KF_ON_TAIL_MIN_SPEED)
+                    {
+                        mafRivalTailingTimes[leRaceCarIndex] += lfGameTimeStep;
+                    }
+                    else
+                    {
+                        mafRivalTailingTimes[leRaceCarIndex] = rw::math::vpu::Min(mafRivalTailingTimes[leRaceCarIndex], 0.0f);
+                    }
 
-    const ScoringSystem* lpScoringSystem = mModeManager.GetScoringSystem();
-    CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem != NULL", CGS_ARTIST_FILE, 6473);
-
-    const f32 lfPlayerDistanceToFinish =
-        lpScoringSystem->GetRaceCarDistanceToFinish(GetPlayerActiveRaceCarIndex());
-
-    for (::EActiveRaceCarIndex leIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
-         leIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leIndex++)
-    {
-        if (GetPlayerActiveRaceCarIndex() == leIndex)
-        {
-            continue;
-        }
-
-        const f32 lfDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(leIndex);
-        f32 lfTime = GetRivalTailingTime(static_cast<s32>(leIndex));
-
-        if (lfPlayerDistanceToFinish < lfDistanceToFinish
-            && !((lfPlayerDistanceToFinish + 20.0f) < lfDistanceToFinish)
-            && lpVehicleOutput->GetUsedCarsBitArray().IsBitSet(static_cast<u32>(leIndex))
-            && lpVehicleOutput->GetRaceCarState(leIndex)->mfSpeedMPH > 50.0f)
-        {
-            lfTime = lfTime + lfTimeStep;
-        }
-        else
-        {
-            lfTime = (lfTime >= 0.0f) ? 0.0f : lfTime;   // fsel
-        }
-        SetRivalTailingTime(static_cast<s32>(leIndex), lfTime);
-
-        if (!(lfTime < 3.0f))
-        {
-            lpOutput->GetGameStateToGuiInterface()->AddOnTailEvent(
-                mLastActiveRaceCarInterface.GetRivalId(leIndex), leIndex);
-            SetRivalTailingTime(static_cast<s32>(leIndex), 0.0f);
-
+                    if (mafRivalTailingTimes[leRaceCarIndex] >= KF_ON_TAIL_TIME)
+                    {
+                        lpOutput->GetGameStateToGuiInterface()->AddOnTailEvent(
+                            mLastActiveRaceCarInterface.GetRivalId(leRaceCarIndex), leRaceCarIndex);
+                        mafRivalTailingTimes[leRaceCarIndex] = 0.0f;
+                    }
+                }
+            }
         }
     }
 }
@@ -4769,7 +4510,7 @@ void GameStateModule::PostWorldUpdate(CgsModule::IOBufferStack*                 
                                             GetPlayerActiveRaceCarIndex());
     }
 
-    ProcessContacts(lpPostWorldInputBuffer->GetContactSpyInterface());
+    ProcessContacts(lpPostWorldInputBuffer);
 
     // ---- the per-slot "this car is crashing" cache IsRaceCarCrashing answers from.
     for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
@@ -5117,32 +4858,23 @@ namespace
         {
             for (s32 liResponseIndex = 0; liResponseIndex < lpResponseQueue->GetLength(); ++liResponseIndex)
             {
-                const BrnTraffic::BrnTrafficIO::TrafficTypeResponse& lResponse =
-                    lpResponseQueue->GetEvent(liResponseIndex);
-                if (lResponse.muVehicleIndex != muShowtimeRequestedTrafficIndex)
+                const BrnTraffic::BrnTrafficIO::TrafficTypeResponse& lResponse = lpResponseQueue->GetEvent(liResponseIndex);
+                if (lResponse.muVehicleIndex == muShowtimeRequestedTrafficIndex)
                 {
-                    continue;
+                    GameStateModuleIO::VehicleHitAction lHitAction;
+                    mModeManager.GetScoringSystem()->GetCrashScorer()->DealWithScoreForVehicleClass(
+                        lResponse.muVehicleIndex, lResponse.meType, lResponse.mTypeId,
+                        &lHitAction.miVehicleTypeCrashed, &lHitAction.miVehicleBaseScore, &lHitAction.meVehicleScoreCategory,
+                        &lHitAction.miScoreMultiplierEarned, &lHitAction.miComboBonusEarned);
+                    lHitAction.muTrafficEntityIndex   = lResponse.muVehicleIndex;
+                    lHitAction.meVehicleClass         = lResponse.meType;
+                    lHitAction.miTotalVehiclesCrashed = mModeManager.GetScoringSystem()->GetCrashScorer()->GetNumCarsCrashed();
+                    lHitAction.miTotalScoreMultiplier = mModeManager.GetScoringSystem()->GetCrashScorer()->GetScoreMultiplier();
+                    lpOutput->GetGameActionQueue()->AddGameAction(lHitAction);
+
+                    muShowtimeRequestedTrafficIndex = K_INVALID_VEHICLE_INDEX;
+                    break;
                 }
-
-                CrashModeScoring* const lpCrashScorer = mModeManager.GetScoringSystem()->GetCrashScorer();
-
-                GameStateModuleIO::VehicleHitAction lHitAction = GameStateModuleIO::VehicleHitAction();   // +0x22..+0x23 never written by the console
-                lpCrashScorer->DealWithScoreForVehicleClass(lResponse.muVehicleIndex,
-                                                            lResponse.meType,
-                                                            lResponse.mTypeId,
-                                                            &lHitAction.miVehicleTypeCrashed,
-                                                            &lHitAction.miVehicleBaseScore,
-                                                            &lHitAction.meVehicleScoreCategory,
-                                                            &lHitAction.miScoreMultiplierEarned,
-                                                            &lHitAction.miComboBonusEarned);
-                lHitAction.muTrafficEntityIndex   = lResponse.muVehicleIndex;           // sth var_50
-                lHitAction.meVehicleClass         = lResponse.meType;                   // stw var_70
-                lHitAction.miTotalVehiclesCrashed = lpCrashScorer->GetNumCarsCrashed(); // stw var_68
-                lHitAction.miTotalScoreMultiplier = lpCrashScorer->GetScoreMultiplier();// stw var_58
-                lpOutput->GetGameActionQueue()->AddGameAction(lHitAction);
-
-                muShowtimeRequestedTrafficIndex = K_INVALID_VEHICLE_INDEX;
-                break;
             }
 
             CGS_ASSERT_AT(muShowtimeRequestedTrafficIndex == K_INVALID_VEHICLE_INDEX,
@@ -5151,10 +4883,6 @@ namespace
         }
 
         // ---- 3. the next pending victim (0x82381088..0x82381128) ------------------------------
-        // The inlined IsEmpty's constructed-check (CgsStack.h:177, li r5, 0xB1) is the console's
-        // own; this tree's Stack::IsEmpty() carries no assert, so it is spelled at the call site.
-        CGS_ASSERT_AT(mShowtimePendingTrafficIndexStack.GetLength() != CgsContainers::KI_STACK_UNCONSTRUCTED,
-                   "Stack used before Construct/Clear was called", "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsStack.h", 177);                   // CgsStack.h:177
         if (!mShowtimePendingTrafficIndexStack.IsEmpty())
         {
             --miShowtimePendingFrameDelay;
@@ -5166,7 +4894,6 @@ namespace
                 muShowtimeRequestedTrafficIndex = lRequest.muTrafficVehicleIndex;
                 mShowtimePendingTrafficIndexStack.Pop();
                 miShowtimePendingFrameDelay = KI_SHOWTIME_TRAFFIC_RESPONSE_FRAMES;
-
             }
         }
 

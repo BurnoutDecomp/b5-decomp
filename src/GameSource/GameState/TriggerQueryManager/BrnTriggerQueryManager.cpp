@@ -98,6 +98,12 @@ struct PlayerTriggerAction : public CgsModule::Event
 };
 CGS_STATIC_ASSERT((sizeof(PlayerTriggerAction) == 24), "PlayerTriggerAction is the console's 24 bytes");
 
+// Inlined into GameStateModule::Destruct at ARTIST 0x82375628..0x8237565C.
+void TriggerQueryManager::Destruct()
+{
+    mTriggerQueryManagerDebugComponent.Destruct();
+}
+
 // ============================================================================
 // X360 0x82364BF0 — BrnGameState::TriggerQueryManager::Construct
 // ============================================================================

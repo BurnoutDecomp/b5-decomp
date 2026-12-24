@@ -17,6 +17,12 @@ void NetworkRoundManager::Destruct()
     mbStartingGameDueToPlayerJoin = false;
 }
 
+// GameStateModule::Release 0x82375818 keeps nothing of it: no store, no test.
+bool NetworkRoundManager::Release()
+{
+    return true;
+}
+
 // X360 0x82358928. Cache the incoming start-network-game event and latch its round counters.
 // The X360 does memcpy(this, lpEvent, 256) -> a member-wise copy of the whole 256-byte event into
 // the embedded mStartNetworkGameEvent (it sits at offset 0). miNumRounds lives at event offset 8

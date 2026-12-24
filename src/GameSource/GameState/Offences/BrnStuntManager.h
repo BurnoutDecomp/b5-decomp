@@ -38,6 +38,7 @@
 
 #include "types.hpp"                                          // fixed-width ints, f32
 #include "BrnCommonTypes.h"                                   // Vector2 / Vector3
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT_AT
 #include "GameShared/GameClasses/World/CgsWorldMap2D.h"       // CgsWorld::WorldMap2D (the +880 live member)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle (mDistrictMapResourceHandle)
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h" // CgsModule::EventReceiverQueue<N,16> (mReceiverQueue)
@@ -103,7 +104,13 @@ namespace BrnGameState
         int32_t GetMaxJumpCount();                                              // :112 (own TU)
         int32_t GetMaxSmashCount();                                             // :115 (own TU)
         int32_t GetMaxStuntCount();                                             // :118 (own TU)
-        int32_t GetMaxStuntElementCountByCounty(StuntElementType, BrnWorld::ECounty); // :123 (own TU)
+        // DWARF :123, header-inline (body h:285..:287): ARTIST expands it in DrawStuntBreakdown (0x82357674, this path and line).
+        int32_t GetMaxStuntElementCountByCounty(StuntElementType leType, BrnWorld::ECounty leCounty)
+        {
+            CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT",
+                          "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\offences\\BrnStuntManager.h", 285);
+            return maaiTotalStuntElementCountsPerCounty[leType][leCounty];
+        }
         int32_t GetMaxSignatureTDCount();                                       // :126 (own TU)
         // . Header inline: no out-of-line copy exists; every caller carries the two stores
         // (UpdateJumps' crash-abandon path, which the debug info shows calling it, and

@@ -271,7 +271,9 @@ enum EGameModeEvent
 class GameMode
 {
 public:
-    GameMode();
+    // Header-inline: ARTIST has no copy and expands it for all fifteen modes in ModeManager::ModeManager (0x827E38B0:
+    // `stw -1, 0x24(mode)`, the eight state vtables, then the mode's own).
+    GameMode() { maGameModeStates.MarkUnconstructed(); }
 
     // ---- THE CONSOLE VTABLE, SLOT 0 .. SLOT 25 (see the table above; DO NOT REORDER) ----------
     virtual void        Construct(ModeManager* lpModeManager);                        // slot 0  vtbl+0

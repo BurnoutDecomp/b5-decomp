@@ -744,10 +744,8 @@ enum EGameActionType
     //  202  producer BrnGameState::GameStateModule::CheckForAllEventsBeingFound @0x82382460
     //       (`li r5, 0xCA` / `li r6, 1` @0x82382530, size 1). DWARF :204
     //       E_ACTION_ALL_EVENTS_DISCOVERED == 194 (+8) -- the same +8 the whole 200-band takes.
-    //       Its sibling E_ACTION_ALL_EVENTS_OF_TYPE_DISCOVERED (DWARF 195 -> X360 203) belongs to
-    //       CheckForAllEventsOfATypeFound @0x823822C8, which has no body in this tree yet; it is
-    //       deliberately NOT enumerated here until its producer lands.
     E_ACTION_ALL_EVENTS_DISCOVERED                       = 202,  // DWARF 194 (+8 X360); size 1
+    E_ACTION_ALL_EVENTS_OF_TYPE_DISCOVERED               = 203,  // DWARF 195 (+8 X360); size 4 (0x82382448)
     // [drive-thru wave 2026-08-27] 208, size 8. Producer ProgressionManager::
     // SendGameCompletionResults @0x82395C28 (`li r5, 0xD0` / `li r6, 8` @0x82395CC0/C4). It is
     // posted from the ONE place the game decides it is finished, so the name is the producer's
@@ -3482,6 +3480,17 @@ CGS_STATIC_ASSERT((sizeof(ImpactTimeEndAction) == 1), "X360 FinishCurrentMode po
 // Producer AchievementManagerX360::GetAchievementsFromX360Api 0x8238C990 posts it with size 1 (0x8238CE7C).
 struct CaughtFeverAction : public GameAction<E_ACTION_NETWORK_CAUGHT_FEVER> {};
 CGS_STATIC_ASSERT((sizeof(CaughtFeverAction) == 1), "X360 posts the caught-fever action with size 1");
+
+// DWARF BrnGameActions.h:1582: an empty action. Producer GameStateModule::CheckForAllEventsBeingFound (0x82382530, size 1).
+struct AllEventsDiscoveredAction : public GameAction<E_ACTION_ALL_EVENTS_DISCOVERED> {};
+CGS_STATIC_ASSERT((sizeof(AllEventsDiscoveredAction) == 1), "X360 posts action 202 with size 1");
+
+// DWARF BrnGameActions.h:1596. Producer GameStateModule::CheckForAllEventsOfATypeFound (0x82382440, size 4).
+struct AllEventsDiscoveredOfTypeAction : public GameAction<E_ACTION_ALL_EVENTS_OF_TYPE_DISCOVERED>
+{
+    EGameModeType leGameEventType;   // DWARF h:1598
+};
+CGS_STATIC_ASSERT((sizeof(AllEventsDiscoveredOfTypeAction) == 4), "X360 posts action 203 with size 4");
 
 struct ShowSatNavAction : public GameAction<E_ACTION_SHOW_SATNAV>
 {

@@ -194,6 +194,26 @@ private:
         maTakenDownRaceCars.UnSetAll();
     }
 
+    // X360-only class: ARTIST expands both through one base register (module + 0x2D570), in this store order:
+    // GameStateModule::Destruct 0x82375488..0x823754CC and GameStateModule::Release 0x82375748..0x82375768.
+    void Destruct()
+    {
+        maCollectedBillboards.Clear();
+        maRoadRageTakedownTimes.Clear();
+        mpProgressionManager = 0;
+        mpStreetManager = 0;
+        mpScoringSystem = 0;
+        mpGameStateModule = 0;
+    }
+    bool Release()
+    {
+        maCollectedBillboards.Clear();
+        maRoadRageTakedownTimes.Clear();
+        maCompletedChallenges.UnSetAll();
+        maTakenDownRaceCars.UnSetAll();
+        return true;
+    }
+
     // X360 0x823674B8. Mark developer-challenge liChallengeIndex complete: set it on the persisted
     // Profile and record it locally in maCompletedChallenges. Asserts the index in [0, 15).
     void SetChallengeCompleted(s32 liChallengeIndex);

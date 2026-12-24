@@ -87,6 +87,8 @@ public:
     bool Prepare(GameStateModuleIO::OutputBuffer* lpOutput,
                  CgsModule::EventReceiverQueue<3072, 16>* lpReceiverQueue);
 
+    void Destruct();    // DWARF :97
+
     // X360 0x82364BF0. One-time init: asserts the three injected manager pointers are non-NULL,
     // zeroes the cached trigger state (all the Array<> live-count words, the cached vectors, the
     // dirty/region flags), stores the manager pointers, and registers the five CPU perf monitors.

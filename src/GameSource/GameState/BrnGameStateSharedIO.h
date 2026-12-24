@@ -26,6 +26,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h" // CgsModule::VariableEventQueue<13312,16> (GameActionQueue's base)
 #include "GameSource/GameState/BrnBaseGameActionQueue.h"         // BaseGameActionQueue<N> (DWARF BrnGameActions.h:492)
 #include "GameShared/GameClasses/Containers/CgsArray.h"         // Array<T,N> (CarScoreData::GetChainableStuntMultipliers)
+#include "GameSource/GameState/Progression/BrnInterestManager.h"  // BrnProgression::InterestData (InterestInterface)
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h" // BrnGameState::StuntToDisplay (ScoringOutputInterface::maStunts[1] by value); clean header (types.hpp + BrnCommonTypes.h + BrnGameStateTypes.h only, no cycle back here)
 
 namespace BrnGameState
@@ -1317,6 +1318,16 @@ namespace BrnGameState
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maiOnlineAwardVariables) == 0x40), "OnlineScoringOutputInterface +0x40 drift");
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maePlayerTeam)           == 0x60), "OnlineScoringOutputInterface +0x60 drift");
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maeBlueTeamFinishTypes)  == 0x80), "OnlineScoringOutputInterface +0x80 drift");
+
+        // DWARF BrnGameStateSharedIO.h:720 (console 0xC8: eight 24-byte records and the count word at +0xC0, which
+        // OutputBuffer::Construct 0x82382AD0 zeroes).
+        struct InterestInterface
+        {
+            void Construct() { maInterestDataArray.Construct(); }   // :724
+
+        private:
+            CgsContainers::Array<BrnProgression::InterestData, 8> maInterestDataArray;   // :738
+        };
 
         // DWARF BrnGameStateSharedIO.h:596 (its home). The sound side typedefs it as
         // RootInputBuffer::GameModeOutputInterface (BrnSoundLogicSharedIO.h:64); moved here from

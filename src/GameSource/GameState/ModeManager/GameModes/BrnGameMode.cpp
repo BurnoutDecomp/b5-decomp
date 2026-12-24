@@ -61,21 +61,6 @@ static const f32 KF_VISIBLE_DISTANCE_BEHIND = 10.0f;
 #define KPC_SOURCE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\gamemodes\\BrnGameMode.cpp"
 
 // ===========================================================================
-// GameMode::GameMode() -- the console body is INLINED in ModeManager::ModeManager @0x827E38B0
-// (2026-08-26 state-machine verify): for every one of the fifteen embedded modes it writes the
-// eight state vptrs into +0x2C..+0x94 (0x827E38F0..0x827E393C -- the host gets that from the
-// states' own default construction) and, load-bearingly, `li r31,-1` -> `stw r31,0x24` -- the
-// KI_UNCONSTRUCTED(-1) sentinel into maGameModeStates' count word (host CgsArray has no default
-// ctor, so without this the "Array used before Construct/Clear" tripwire reads garbage instead
-// of firing). Everything else is seeded by GameMode::Construct (0x8232F9D8) and the derived
-// Constructs, exactly as before.
-// ===========================================================================
-GameMode::GameMode()
-{
-    maGameModeStates.MarkUnconstructed();   // console `stw -1, 0x24(mode)` @0x827E38E4
-}
-
-// ===========================================================================
 // X360: BrnGameState::GameMode::Construct (0x8232F9D8).
 //
 // Binds every contained state object to this mode + the owning ModeManager, publishes a pointer to

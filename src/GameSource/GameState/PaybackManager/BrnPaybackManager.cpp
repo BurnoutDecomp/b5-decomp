@@ -137,6 +137,13 @@ namespace BrnGameState
         return true;
     }
 
+    // Inlined into GameStateModule::Release at ARTIST 0x82375844: the queue's length word.
+    bool PaybackManager::Release()
+    {
+        mDirtyTrickOutputQueue.Clear();
+        return true;
+    }
+
     // -----------------------------------------------------------------------------------
     // OnRoundStart  @ 0x8236D290 (sole caller GameStateModule::ProcessGameEvents @0x823A0A18,
     // `bl` @0x823A2274 in its E_EVENT_START_NETWORK_ROUND (18) arm)

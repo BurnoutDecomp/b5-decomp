@@ -281,6 +281,13 @@ void DriveThruManager::Construct(CarSelectManager* lpCarSelectManager,
     mbNeedToSendMustFixMessage     = false;           // +2382
 }
 
+// Inlined into GameStateModule::Release at ARTIST 0x8237589C.
+bool DriveThruManager::Release()
+{
+    maDriveThroughClosed.UnSetAll();
+    return true;
+}
+
 // ============================================================================
 // Prepare (X360 0x8236E3C0).
 // ============================================================================

@@ -77,7 +77,7 @@ struct CrashModeScoring
     // Live crash-scoring accessors the debug readout reads (DWARF BrnCrashModeScoring.h:171-186).
     // Declared-only: the bodies (and CrashModeScoring's full member layout / remaining methods) belong
     // to the BrnCrashModeScoring.cpp TU -- grow this home in place when that lands, do NOT fork.
-    s32 GetScoreMultiplier() const;     // BrnCrashModeScoring.h:171
+    s32 GetScoreMultiplier() const { return miScoreMultiplier; }     // BrnCrashModeScoring.h:171
     s32 GetCurrentComboCount() const;   // BrnCrashModeScoring.h:174
     s32 GetNumCarsLeapt() const;        // BrnCrashModeScoring.h:180
     f32 GetBestAirTime() const;         // BrnCrashModeScoring.h:183 (reads mfLongestJumpAirTime, +0x31C)
@@ -110,7 +110,16 @@ struct CrashModeScoring
     bool HasCrashModeEnded(f32 lfTime) const; // BrnCrashModeScoring.h:161
     s32  GetRawScore() const { return miBaseScore; }   // BrnCrashModeScoring.h:165 (inlined on the console: one load of +0x2DC)
     s32  GetOverallScore() const;           // BrnCrashModeScoring.h:168
-    s32  GetNumCarsCrashed() const;         // BrnCrashModeScoring.h:177
+    // BrnCrashModeScoring.h:177, header-inline (body h:327..329, a counted loop; ARTIST unrolls it at 0x82381008..0x8238102C).
+    s32  GetNumCarsCrashed() const
+    {
+        s32 liTotal = 0;
+        for (s32 liClass = 0; liClass < 4; ++liClass)   // +0x2E8 .. +0x2F4
+        {
+            liTotal += maiNumCarsCrashed[liClass];
+        }
+        return liTotal;
+    }
 
     // --- slice grown for this type's own TU (BrnCrashModeScoring.cpp) ---
     // GetRecentCrash linearly scans the live recent-hit-cars set for the element whose

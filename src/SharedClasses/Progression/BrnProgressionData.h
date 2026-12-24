@@ -170,8 +170,15 @@ struct ProgressionData
     // DriveThruManager::UnlockCarChallengeForCar walks the event-junction table.
     //   GetEventJunctionCount() -> muEventJunctionCount (count word +0x1C).
     //   GetEventJunction(i)     -> &mpaEventJunctions[i]  (base +0x18, 16-byte stride).
-    u32 GetEventJunctionCount() const;
-    const EventJunction* GetEventJunction(u32 luIndex) const;
+    // Header-inline: ARTIST has no copy of either and expands both in GameStateModule::CheckForAllEventsOfATypeFound
+    // (0x82382348 `lwz 0x1c` ; 0x82382388 this header's line 410 ; 0x823823A0).
+    u32 GetEventJunctionCount() const { return muEventJunctionCount; }
+    const EventJunction* GetEventJunction(u32 luEventJunctionIndex) const
+    {
+        CGS_ASSERT_AT(luEventJunctionIndex < GetEventJunctionCount(), "luEventJunctionIndex < GetEventJunctionCount()",
+                      BRN_PROGRESSION_ARTIST_HEADER, 410);
+        return &GetEventJunctions()[luEventJunctionIndex];
+    }
 
     // ---- Other X360-attested methods this header owns (bodies are separate TUs) ------------
     // FixUp/FixDown keep the int-delta contract the committed ProgressionResourceType.cpp uses

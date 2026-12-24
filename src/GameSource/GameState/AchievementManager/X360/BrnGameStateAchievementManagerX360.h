@@ -88,6 +88,18 @@ public:
     // re-construct the overlapped. Returns true.
     bool Release();
 
+    // X360 lifecycle tail, inline: GameStateModule::Destruct 0x82375664..0x8237568C has only these stores
+    // (through one base register, module + 0x2C5B0) and the overlapped Construct.
+    void Destruct()
+    {
+        mAchievementsEarnt.UnSetAll();
+        mAchievementsToWrite.UnSetAll();
+        miUserIndex  = -1;
+        miState      = 0;
+        mhEnumerator = 0;
+        mOverLapped.Construct();
+    }
+
     // ===== the per-frame achievement pump =====
 
     // Called by GameStateModule::PreWorldUpdate. Adopt the active

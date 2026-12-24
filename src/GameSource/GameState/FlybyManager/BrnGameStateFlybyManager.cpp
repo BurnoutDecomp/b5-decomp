@@ -95,6 +95,18 @@ bool OfflineFlybyManager::Prepare()
     return true;
 }
 
+// GameStateModule::Release 0x82375820 keeps nothing of its two calls: no store, no test.
+bool FlybyManager::Release()
+{
+    return true;
+}
+
+// DWARF BrnGameStateOfflineFlybyManager.cpp:154. Inlined into GameStateModule::Destruct at ARTIST 0x82375574.
+void OfflineFlybyManager::Destruct()
+{
+    mStatShownMessages.UnSetAll();
+}
+
 // ARTIST vtable 0x820CE774's second slot is ICF-folded to 0x827E2F38:
 // li r3,0; blr. DecFIGS names the slot CalculateNumberOfCarsInFlyby.
 s32 OfflineFlybyManager::CalculateNumberOfCarsInFlyby()

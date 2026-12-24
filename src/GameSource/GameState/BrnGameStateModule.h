@@ -113,7 +113,7 @@ public:
         return mePlayerActiveRaceCarIndex;
     }
 
-    void ProcessContacts(const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpyInterface);
+    void ProcessContacts(const GameStateModuleIO::PostWorldInputBuffer* lpInput);
 
     bool IsOnlineGameMode();
 
@@ -351,6 +351,8 @@ public:
                                        GameStateModuleIO::GameActionQueue* lpQueue,
                                        BrnProgression::RaceEventData::EModeType leModeType);
 
+    void SetCurrentCarId(CgsID lCarId) { mCurrentCarId = lCarId; }           // DWARF :1345, header-inline
+    void SetCurrentWheelId(CgsID lWheelId) { mCurrentWheelId = lWheelId; }   // DWARF :1359, header-inline
     CgsID GetCurrentCarId() const { return mCurrentCarId; }   // header-inline
 
     void RequestStreamingForVehicleSelection(GameStateModuleIO::GameActionQueue* lpActionQueue, CgsID lCarId);

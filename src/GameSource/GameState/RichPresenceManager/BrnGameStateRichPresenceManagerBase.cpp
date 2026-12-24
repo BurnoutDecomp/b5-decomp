@@ -63,8 +63,8 @@ bool RichPresenceManagerBase::Release()
 // ARTIST82375420 inlines this state reset during GameState teardown.
 void RichPresenceManagerBase::Destruct()
 {
-    meSetLobbyType = static_cast<GameStateModuleIO::EGameModeType>(18);
     meLobbyType = static_cast<GameStateModuleIO::EGameModeType>(18);
+    meSetLobbyType = static_cast<GameStateModuleIO::EGameModeType>(18);
     meOldRichPresenceStatus = static_cast<ERichPresenceStates>(0);
     miUserID = -1;
     miCurrentRound = -1;

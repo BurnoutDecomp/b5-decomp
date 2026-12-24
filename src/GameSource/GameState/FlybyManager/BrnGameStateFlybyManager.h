@@ -50,6 +50,7 @@ public:
     };
 
     void Construct(GameStateModule* lpGameStateModule, ScoringSystem* lpScoringSystem);
+    bool Release();     // DWARF :111
 
     // DecFIGS base vtable 0x104E6DF8 has __cxa_pure_virtual in both slots.
     virtual const GameStateModuleIO::FlybyData* CalculateFlybyRivals() = 0;

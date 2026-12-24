@@ -596,19 +596,24 @@ namespace
 // corresponding achievement once; any other score type is an authored assert.
 void AchievementManagerBase::OnSetAllRoadRules(BrnStreetData::ScoreType leScoreType)
 {
-    if (leScoreType == BrnStreetData::E_SCORE_TYPE_TIME)
+    // ARTIST 0x8235AD0C..0x8235AD14: one unsigned compare against 1 with the two arms after the assert, a switch.
+    switch (leScoreType)
     {
+    case BrnStreetData::E_SCORE_TYPE_TIME:
         if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_SET_ALL_ROAD_RULE_TIME))
+        {
             AchievementEarnt(E_X360_ACHIEVEMENT_SET_ALL_ROAD_RULE_TIME);
-    }
-    else if (leScoreType == BrnStreetData::E_SCORE_TYPE_CRASH)
-    {
+        }
+        break;
+    case BrnStreetData::E_SCORE_TYPE_CRASH:
         if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_SET_ALL_ROAD_RULE_CRASH))
+        {
             AchievementEarnt(E_X360_ACHIEVEMENT_SET_ALL_ROAD_RULE_CRASH);
-    }
-    else
-    {
+        }
+        break;
+    default:
         CGS_FAIL_AT("dodgy road rule type!", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/AchievementManager/BrnGameStateAchievementManagerBase.cpp", 290);
+        break;
     }
 }
 }

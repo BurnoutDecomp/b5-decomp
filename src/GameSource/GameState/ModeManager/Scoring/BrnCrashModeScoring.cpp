@@ -1086,28 +1086,6 @@ namespace BrnGameState
     // them (the inlined sites are bare loads).
     // ========================================================================
 
-    // GetNumCarsCrashed -- the TOTAL cars wrecked this crash, summed across the four
-    // BrnTraffic::VehicleClass buckets. X360 (inlined @0x8232AE98):
-    //   *(a2+2644) = *(a1+788) + *(a1+784) + *(a1+780) + *(a1+776)
-    // i.e. maiNumCarsCrashed[3] + [2] + [1] + [0]. The asm adds them highest-index-first;
-    // integer addition is associative so the ascending loop below is equivalent.
-    s32 CrashModeScoring::GetNumCarsCrashed() const
-    {
-        s32 liTotal = 0;
-        for (s32 liClass = 0; liClass < 4; ++liClass)   // +0x2E8 .. +0x2F4
-        {
-            liTotal += maiNumCarsCrashed[liClass];
-        }
-        return liTotal;
-    }
-
-    // GetScoreMultiplier -- the accumulated crash multiplier (ClearData seeds it to 1).
-    // X360 (inlined): *(a2+2648) = *(a1+772) == this+0x2E4.
-    s32 CrashModeScoring::GetScoreMultiplier() const
-    {
-        return miScoreMultiplier;        // +0x2E4
-    }
-
     // GetCurrentComboCount -- cars in the chain currently running.
     // X360 (inlined): *(a2+2652) = *(a1+768) == this+0x2E0.
     s32 CrashModeScoring::GetCurrentComboCount() const

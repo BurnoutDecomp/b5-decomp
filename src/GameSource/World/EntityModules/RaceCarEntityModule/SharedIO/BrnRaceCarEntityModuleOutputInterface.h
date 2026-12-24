@@ -228,7 +228,16 @@ namespace RaceCarEntityModuleIO
         const RaceCarState* GetRaceCarState(EActiveRaceCarIndex) const;                       // :220 (own TU)
         const RwRGBAReal&   GetRaceCarColour(EActiveRaceCarIndex) const;                      // :224 (own TU)
         u16  GetRaceCarAISection(EActiveRaceCarIndex) const;                                 // :228 (own TU)
-        CgsID GetRivalId(EActiveRaceCarIndex) const;                                         // :232 (own TU)
+        // :232 -- header-inline (PS3 body h:803..806): ARTIST expands it twice in GameStateModule::ProcessTakedownEvents
+        // (0x8238FD0C, 0x8238FFC4) and emits the copy 0x82310050.
+        CgsID GetRivalId(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 824);
+            CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 825);
+            return maRivalIds[leActiveRaceCarIndex];
+        }
         EGlobalRaceCarIndex GetGlobalRaceCarIndex(EActiveRaceCarIndex) const;                // :236 (own TU)
         CgsID GetCarModelId(EActiveRaceCarIndex) const;                                      // :240 (own TU)
         // :244 -- header-inline in the original: ARTIST inlines it (20 sites carry its h:854/855

@@ -1416,6 +1416,15 @@ public:
     bool Prepare(BrnGameState::GameStateModuleIO::OutputBuffer* lpOutput,
                  CgsModule::EventReceiverQueue<3072, 16>* lpReceiverQueue);
 
+    // DWARF :437, header-inline (body h:914): ARTIST expands it in GameStateDebugComponent::DrawStuntBreakdown.
+    s32 GetStuntElementCountByCounty(BrnGameState::StuntElementType leType, BrnWorld::ECounty leCounty) const
+    {
+        return mProfile.GetStuntElementCountByCounty(leType, leCounty);
+    }
+
+    bool Release();     // DWARF :146
+    void Destruct();    // DWARF :150
+
     // X360 0x82359A20. Called from GameStateModule::Prepare @0x8239E578 stage 8, immediately after
     // the vehicle-list reply is stamped into the module. Asserts the list non-null (:1553), stores
     // it into mpVehicleList (+133448) and seeds the max-car count from the list's own

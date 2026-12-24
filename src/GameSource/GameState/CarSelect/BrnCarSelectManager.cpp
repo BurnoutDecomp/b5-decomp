@@ -851,7 +851,6 @@ void CarSelectManager::UpdateChangeCarState(GameStateModuleIO::GameActionQueue* 
                 mpGameStateModule->OnSpecialEventPlayerCarChange(mDesiredCarId, 0, lpActionQueue, true);
                 TeleportCurrentVehicle(lpActionQueue);
                 mbWaitingForStreaming = true;     // X360 *(this+88) = 1
-                meState               = E_STATE_CHANGING_CAR;   // 8
             }
             else
             {
@@ -860,24 +859,25 @@ void CarSelectManager::UpdateChangeCarState(GameStateModuleIO::GameActionQueue* 
                 lCarSelectDropInAction.mbIsLeft = meLastSpawnLocationType == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
                 lCarSelectDropInAction.mCarId   = mDesiredCarId;
                 lpActionQueue->AddGameAction(lCarSelectDropInAction);
-                meState = E_STATE_CHANGING_CAR;   // 8
             }
+            meState = E_STATE_CHANGING_CAR;   // 8 (PS3 line 705, after both arms)
         }
     }
     else if (meState == E_STATE_CHANGING_CAR)   // 8: wait for streaming, then back to the prior screen
     {
         if (!mbWaitingForStreaming)
         {
-            mfStateTimer = 0.0f;   // 0.0
             if (mbInCarModScreen)
             {
                 meState = E_STATE_CAR_MODIFICATION;   // 5
+                mfStateTimer = 0.0f;
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     *CgsDev::Log::gpDebugPrint << "=== CarSelectManager: Changing Car, then back to CarMod state.\n";
             }
             else
             {
                 meState = E_STATE_CAR_SELECT;         // 4
+                mfStateTimer = 0.0f;
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     *CgsDev::Log::gpDebugPrint << "=== CarSelectManager: Changing Car, then back to CarSelect state.\n";
             }

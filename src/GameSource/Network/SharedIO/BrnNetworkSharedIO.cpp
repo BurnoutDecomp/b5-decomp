@@ -77,16 +77,6 @@ namespace BrnNetwork
 namespace BrnNetworkModuleIO
 {
     // ----------------------------------------------------------------------------------------
-    // Construct -- inlined on the console: `stw r11, var_D0` (the hook) + `stb r30(0), var_CC`
-    // (ProcessTakedownEvents @0x8238FF5C / @0x8238FEF8). An empty parameter string.
-    // ----------------------------------------------------------------------------------------
-    void TelemetryData::Construct(ETelemetryHook leHook)
-    {
-        meHook       = leHook;
-        macBuffer[0] = 0;
-    }
-
-    // ----------------------------------------------------------------------------------------
     // AddParameter(const char*) -- X360 0x82354010.
     //   0x82354010..  strlen(lpcParam) + strlen(macBuffer) > 16 -> the :680 assert
     //   then, if macBuffer is not empty, StrCat(macBuffer, 16, ".") (its CgsStringUtils.h:75

@@ -169,18 +169,6 @@ u16 RCEntityActiveRaceCarOutputInterface::GetRaceCarAISection(EActiveRaceCarInde
     return mau16ActiveRaceCarAISections[leActiveRaceCarIndex];
 }
 
-// X360 0x82310050 -- GetRivalId (maRivalIds[idx], CgsID stride 8).
-CgsID RCEntityActiveRaceCarOutputInterface::GetRivalId(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 824 /* ARTIST 0x8231007C */);
-
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 825 /* ARTIST 0x823100A0 */);
-
-    return maRivalIds[leActiveRaceCarIndex];
-}
-
 // X360 0x823A7BC8 -- HasCrashedIntoWater (mbHasCrashedIntoWater[idx], byte stride 1).
 bool RCEntityActiveRaceCarOutputInterface::HasCrashedIntoWater(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {

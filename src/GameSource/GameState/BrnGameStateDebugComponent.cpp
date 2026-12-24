@@ -19,46 +19,25 @@
 #include "SharedClasses/Trigger/BrnRegion.h"
 #include "SharedClasses/Trigger/BrnTriggerBase.h"
 #include "SharedClasses/Trigger/BrnTriggerData.h"
-#include "SDKs/XboxMath/XMVectorACos.h"
-#include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::Dot (vmsum3fp)
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector3_operation_inline.h"   // Magnitude, AngleBetweenVectors, Dot
+#include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_platform_inline.h"   // Sgn
+#include "rw/math/vpu/vector2_operation.h"  // operator*, operator-
+#include "rw/math/fpu/scalar_operation.h"   // Sin, Cos
 
 #include <cmath>
 #include <xtl.h>
-namespace vmx
-{
-    inline f32 Subtract(f32 a, f32 b) { return __vsubfp(XMVectorReplicate(a), XMVectorReplicate(b)).x; }
-    inline f32 Multiply(f32 a, f32 b) { return __vmulfp(XMVectorReplicate(a), XMVectorReplicate(b)).x; }
-    inline f32 Maximum(f32 a, f32 b) { return __vmaxfp(XMVectorReplicate(a), XMVectorReplicate(b)).x; }
-    inline Vector3 Subtract(const Vector3& a, const Vector3& b) { Vector3 r; __stvx(__vsubfp(__lvx(&a, 0), __lvx(&b, 0)), &r, 0); return r; }
-    inline __vector4 Refine(__vector4 length, u32 steps)
-    {
-        __vector4 estimate = __vrsqrtefp(length);
-        const __vector4 half = XMVectorReplicate(0.5f), one = XMVectorReplicate(1.0f);
-        for (u32 i = 0; i < steps; ++i)
-            estimate = __vmaddfp(__vmulfp(estimate, half), __vnmsubfp(length, __vmulfp(estimate, estimate), one), estimate);
-        return estimate;
-    }
-    inline Vector3 Normalize3Unconditional(const Vector3& v, u32 steps)
-    {
-        const __vector4 value = __lvx(&v, 0); Vector3 r;
-        __stvx(__vmulfp(value, Refine(__vmsum3fp(value, value), steps)), &r, 0); return r;
-    }
-    inline f32 Magnitude3(const Vector3& v)
-    {
-        const __vector4 value = __lvx(&v, 0), length = __vmsum3fp(value, value);
-        const f32 result = __vmulfp(length, Refine(length, 2)).x; return length.x == 0.0f ? 0.0f : result;
-    }
-}
-
-
 namespace BrnGameState
 {
 namespace
 {
+    // DWARF BrnGameStateDebugComponent.cpp:31 / :32 (:30 KAC_START_ROAD_RAGE_MESSAGE has no reader and no image bytes).
+    const char KAC_TIME_UP_MESSAGE[35] = "Come in number 5, your time is up!";   // 0x82029F34
+    const rw::RGBA K_START_ROAD_RAGE_MESSAGE_COLOUR(255, 0, 0, 255);             // 0x82CDBA30 (0xFF0000FF)
+
     // X360 data recovered from the exact bytes at 0x8202A1A0. The matcher reads the first 66
     // words in this order; the final all-ones word at +0x210 is present in the image but is not
     // examined. The lookup fallback is row 66 of the independent name table below.
-    const CgsID KAA_DEBUG_ROAD_IDS[67] =
+    const CgsID KA_ROAD_IDS[67] =
     {
         0x0000000000060F4EULL, 0x0000000000060442ULL, 0x000000000006028CULL, 0x000000000005E3EBULL,
         0x00000000000609BAULL, 0x000000000005FF66ULL, 0x0000000000060B65ULL, 0x00000000000604EAULL,
@@ -81,7 +60,7 @@ namespace
 
     // X360 char[67][30] at 0x8202A3B8. SHA256 of the recovered 2010 bytes:
     // 592c8050b62dc87035a95632925ed619fa80dbd146a6eaf30647c43c50f1b3fa
-    const char KAA_DEBUG_ROAD_NAMES[67][30] =
+    const char KAC_ROAD_NAMES[67][30] =
     {
         "S. BAY EXPRESSWAY",
         "N. MOUNTAIN DRIVE",
@@ -155,20 +134,13 @@ namespace
     // X360 char[5][20] at 0x8202AB98. This fixed local array is not the separately declared
     // KAPC_COUNTY_NAMES_ALT pointer table. SHA256 of the recovered 100 bytes:
     // f8de432db027bfcf1d12659fbc0450518646aa847bb38ddff9f8da6cbd2d6d6b
-    const char KAA_DEBUG_COUNTY_NAMES[5][20] =
+    const char KAC_COUNTY_NAMES[5][20] =
     {
         "PALM BAY",
         "SILVER LAKE",
         "HARBOUR TOWN",
         "WHITE MOUNTAIN",
         "DOWNTOWN"
-    };
-
-    const char* const KAC_DEBUG_STUNT_COUNT_FORMATS[3] =
-    {
-        "JUMPS Total = %d, Num completed = %d",
-        "SMASHES Total = %d, Num completed = %d",
-        "STUNTS Total = %d, Num completed = %d",
     };
 }
     // X360 0x823574A0. The console calls the folded base-component reset, then asserts/stores the
@@ -195,7 +167,7 @@ namespace
     void GameStateDebugComponent::Destruct()
     {
         mpGameStateModule = 0;
-        // ARTIST calls the folded empty base body at 8284CB38.
+        DebugComponent::Destruct();   // folded at 0x8284CB38
     }
 
     const char* GameStateDebugComponent::GetName() const
@@ -280,7 +252,7 @@ namespace
         s32 liRoadIndex;   // DWARF BrnGameStateDebugComponent.cpp:677
         for (liRoadIndex = 0; liRoadIndex < 66; ++liRoadIndex)
         {
-            if (lRoadId == KAA_DEBUG_ROAD_IDS[liRoadIndex])
+            if (lRoadId == KA_ROAD_IDS[liRoadIndex])
             {
                 break;
             }
@@ -310,100 +282,94 @@ namespace
         // (`lwz r9,0xC(r28)` at 0x8236C998 / 0x8236CA34).
         lTextPos.Set(lfTextXPos, lfTextYPos);
         liRoadNameIndex = FindRoadNameIndexFromId(mpGameStateModule->GetStreetManager()->GetLeftPlayerRoadId());
-        lpDisplay->DrawText(KAA_DEBUG_ROAD_NAMES[liRoadNameIndex], lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
+        lpDisplay->DrawText(KAC_ROAD_NAMES[liRoadNameIndex], lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
 
         lfTextXPos = 870.0f;   // 870.0f @0x8202E80C (ARTIST 0x8236CA40)
         lTextPos.Set(lfTextXPos, lfTextYPos);
         liRoadNameIndex = FindRoadNameIndexFromId(mpGameStateModule->GetStreetManager()->GetRightPlayerRoadId());
-        lpDisplay->DrawText(KAA_DEBUG_ROAD_NAMES[liRoadNameIndex], lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
+        lpDisplay->DrawText(KAC_ROAD_NAMES[liRoadNameIndex], lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
     }
 
     // X360 0x82357538. The profile's per-county counts are completed elements; the StuntManager
     // table supplies the total for each of the three original element categories.
-    void GameStateDebugComponent::DrawStuntBreakdown(CgsDev::Debug2DImmediateRender* lpRender)
+    void GameStateDebugComponent::DrawStuntBreakdown(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        BrnProgression::Profile* lpProfile =
-            mpGameStateModule->GetProgressionManager()->GetProfile();
-        StuntManager* lpStuntManager = mpGameStateModule->GetStuntManager();
-        char lacCountText[136];
+        const f32 KF_DEFAULT_X       = 80.0f;   // 0x82004A18
+        const f32 KF_DEFAULT_Y       = 50.0f;   // 0x820138DC
+        const f32 KF_SPACING_Y_SMALL = 20.0f;   // 0x820054CC
+        const f32 KF_SPACING_Y_LARGE = 40.0f;   // 0x82004D0C
 
-        for (s32 liCounty = 0; liCounty < 5; ++liCounty)
+        f32 lfTextX = KF_DEFAULT_X;
+        f32 lfTextY = KF_DEFAULT_Y;
+
+        for (s32 liCountyIndex = 0; liCountyIndex < BrnWorld::E_COUNTY_VALID_COUNT; ++liCountyIndex)
         {
-            lpRender->DrawText(KAA_DEBUG_COUNTY_NAMES[liCounty],
-                               80.0f, 50.0f + 100.0f * static_cast<f32>(liCounty),
-                               16.0f, rw::RGBA(255, 255, 255, 255));
+            char    lacBuff[90];
+            Vector2 lTextPos;
 
-            for (s32 liElementType = 0; liElementType < 3; ++liElementType)
-            {
-                const BrnGameState::StuntElementType leElementType =
-                    static_cast<BrnGameState::StuntElementType>(liElementType);
-                const BrnWorld::ECounty leCounty =
-                    static_cast<BrnWorld::ECounty>(liCounty);
-                const s32 liCompletedCount =
-                    lpProfile->GetStuntElementCountByCounty(leElementType, leCounty);
+            lTextPos.Set(lfTextX, lfTextY);
+            lpDisplay->DrawText(KAC_COUNTY_NAMES[liCountyIndex], lTextPos, 16.0f, rw::RGBA(255, 255, 255, 255), false);
+            lfTextY += KF_SPACING_Y_SMALL;
 
-                // The X360 inline getter asserts this bound before reading its signed s16 cell.
-                CGS_ASSERT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT,
-                           "leCounty < BrnWorld::E_COUNTY_VALID_COUNT");
-                const s32 liTotalCount =
-                    lpStuntManager->GetTotalStuntElementCountByCounty(leElementType, liCounty);
-                CgsCore::SPrintf(lacCountText, 90, KAC_DEBUG_STUNT_COUNT_FORMATS[liElementType],
-                                 liTotalCount, liCompletedCount);
-                lpRender->DrawText(lacCountText,
-                                   80.0f, 70.0f + 100.0f * static_cast<f32>(liCounty) +
-                                              20.0f * static_cast<f32>(liElementType),
-                                   16.0f, rw::RGBA(255, 255, 255, 255));
-            }
+            CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "JUMPS Total = %d, Num completed = %d",
+                mpGameStateModule->GetStuntManager()->GetMaxStuntElementCountByCounty(E_STUNT_ELEMENT_TYPE_JUMP, static_cast<BrnWorld::ECounty>(liCountyIndex)),
+                mpGameStateModule->GetProgressionManager()->GetStuntElementCountByCounty(E_STUNT_ELEMENT_TYPE_JUMP, static_cast<BrnWorld::ECounty>(liCountyIndex)));
+            lTextPos.Set(lfTextX, lfTextY);
+            lpDisplay->DrawText(lacBuff, lTextPos, 16.0f, rw::RGBA(255, 255, 255, 255), false);
+            lfTextY += KF_SPACING_Y_SMALL;
+
+            CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "SMASHES Total = %d, Num completed = %d",
+                mpGameStateModule->GetStuntManager()->GetMaxStuntElementCountByCounty(E_STUNT_ELEMENT_TYPE_SMASH, static_cast<BrnWorld::ECounty>(liCountyIndex)),
+                mpGameStateModule->GetProgressionManager()->GetStuntElementCountByCounty(E_STUNT_ELEMENT_TYPE_SMASH, static_cast<BrnWorld::ECounty>(liCountyIndex)));
+            lTextPos.Set(lfTextX, lfTextY);
+            lpDisplay->DrawText(lacBuff, lTextPos, 16.0f, rw::RGBA(255, 255, 255, 255), false);
+            lfTextY += KF_SPACING_Y_SMALL;
+
+            CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "STUNTS Total = %d, Num completed = %d",
+                mpGameStateModule->GetStuntManager()->GetMaxStuntElementCountByCounty(E_STUNT_ELEMENT_TYPE_BILLBOARD, static_cast<BrnWorld::ECounty>(liCountyIndex)),
+                mpGameStateModule->GetProgressionManager()->GetStuntElementCountByCounty(E_STUNT_ELEMENT_TYPE_BILLBOARD, static_cast<BrnWorld::ECounty>(liCountyIndex)));
+            lTextPos.Set(lfTextX, lfTextY);
+            lpDisplay->DrawText(lacBuff, lTextPos, 16.0f, rw::RGBA(255, 255, 255, 255), false);
+            lfTextY += KF_SPACING_Y_LARGE;
         }
     }
 
     // X360 0x82376D68. Render the mode timer/takedown readouts, then the two opt-in debug panels.
-    void GameStateDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
+    void GameStateDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
         if (mbDrawMiscInfo)
         {
-            ModeManager* lpModeManager = mpGameStateModule->GetModeManager();
-            ScoringSystem* lpScoringSystem = lpModeManager->GetScoringSystem();
-            const CgsSystem::Time lCurrentTime =
-                lpModeManager->mTimerStatusInterface.GetSimTimerStatus()->GetTime();
-
-            if (lpScoringSystem->HasModeTimeExpired(lCurrentTime))
+            const CgsSystem::TimerStatus* lpSimTimerStatus = mpGameStateModule->mModeManager.mTimerStatusInterface.GetSimTimerStatus();
+            if (mpGameStateModule->mModeManager.GetScoringSystem()->HasModeTimeExpired(lpSimTimerStatus->GetTime()))
             {
-                lpRender->DrawText("Come in number 5, your time is up!",
-                                   120.0f, 80.0f, 20.0f, rw::RGBA(255, 0, 0, 255));
+                lpDisplay->DrawText(KAC_TIME_UP_MESSAGE, Vector2(120.0f, 80.0f), 20.0f, K_START_ROAD_RAGE_MESSAGE_COLOUR, false);
             }
-            else if (lpScoringSystem->IsTimeLimitActive())
+            else if (mpGameStateModule->mModeManager.GetScoringSystem()->IsTimeLimitActive())
             {
-                const CgsSystem::Time lModuleTime =
-                    mpGameStateModule->mTimerStatusInterface.GetSimTimerStatus()->GetTime();
-                const CgsSystem::Time lTimeRemaining =
-                    lpScoringSystem->GetModeTimeRemaining(lModuleTime);
-                const s32 liRemainingSeconds = lTimeRemaining.GetSeconds();
-                CgsCore::SPrintf(macScoreText, KI_SCORE_TEXT_LENGTH,
-                                 "Time remaining %d.%d",
-                                 liRemainingSeconds / 60, liRemainingSeconds % 60);
-                lpRender->DrawText(macScoreText, 120.0f, 80.0f, 20.0f, rw::RGBA(255, 0, 0, 255));
+                CgsSystem::Time lTimeDisplay;
+                CgsSystem::Time lCurrentTime = mpGameStateModule->mTimerStatusInterface.GetSimTimerStatus()->GetTime();
+                lTimeDisplay = mpGameStateModule->mModeManager.GetScoringSystem()->GetModeTimeRemaining(lCurrentTime);
+                CgsCore::SPrintf(macScoreText, KI_SCORE_TEXT_LENGTH, "Time remaining %d.%d",
+                                 lTimeDisplay.GetSeconds() / 60, lTimeDisplay.GetSeconds() % 60);
+                lpDisplay->DrawText(macScoreText, Vector2(120.0f, 80.0f), 20.0f, K_START_ROAD_RAGE_MESSAGE_COLOUR, false);
             }
 
-            if (lpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE)
+            if (mpGameStateModule->mModeManager.GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE)
             {
-                const RoadRageModeScoring* lpRoadRageScoring =
-                    lpScoringSystem->GetRoadRageScoring();
-                CgsCore::SPrintf(macScoreText, KI_SCORE_TEXT_LENGTH,
-                                 "Takedowns %d of %d",
-                                 lpRoadRageScoring->GetNumTakedownsAchieved(),
-                                 lpRoadRageScoring->GetTargetNumTakedowns());
-                lpRender->DrawText(macScoreText, 120.0f, 50.0f, 20.0f, rw::RGBA(255, 0, 0, 255));
+                CgsCore::SPrintf(macScoreText, KI_SCORE_TEXT_LENGTH, "Takedowns %d of %d",
+                                 mpGameStateModule->mModeManager.GetScoringSystem()->GetRoadRageScoring()->GetNumTakedownsAchieved(),
+                                 mpGameStateModule->mModeManager.GetScoringSystem()->GetRoadRageScoring()->GetTargetNumTakedowns());
+                lpDisplay->DrawText(macScoreText, Vector2(120.0f, 50.0f), 20.0f, K_START_ROAD_RAGE_MESSAGE_COLOUR, false);
             }
         }
 
         if (mbShowUpComingRoadRules)
         {
-            DrawUpcomingRoads(lpRender);
+            DrawUpcomingRoads(lpDisplay);
         }
         if (mbDrawStuntBreakdown)
         {
-            DrawStuntBreakdown(lpRender);
+            DrawStuntBreakdown(lpDisplay);
         }
     }
 
@@ -459,9 +425,8 @@ namespace
         }
         else
         {
-            s32 liLandmarkIndex = lCurrentLandmark;
-            CgsCore::SPrintf(lacBuffer + strlen(lacBuffer), KI_LANDMARK_TEXT_LENGTH - strlen(lacBuffer), "%d",
-                             lpTriggerData->GetLandmarkFromRegionIndex(liLandmarkIndex)->GetDesignIndex());
+            s32 liLandmarkIndex = lpTriggerData->GetLandmarkFromRegionIndex(lCurrentLandmark)->GetDesignIndex();
+            CgsCore::SPrintf(lacBuffer + strlen(lacBuffer), KI_LANDMARK_TEXT_LENGTH - strlen(lacBuffer), "%d", liLandmarkIndex);
         }
 
         // The label positions are Vector2 temporaries (DWARF lists the Vector2 constructor three times, no local):
@@ -491,89 +456,54 @@ namespace
     // mode route. ARTIST uses zAxis/wAxis from mPlayerCarTransform and a signed xAxis dot product
     // to place a 60-pixel arrow around (screenWidth-80, 60); its 30-pixel half-length is exact.
     void GameStateDebugComponent::RenderNextLandmarkInfo(
-        CgsDev::DebugRender& lrRender,
-        const CgsDev::DebugUI::Metrics& lrMetrics) const
+        CgsDev::DebugRender& lDebugRender,
+        const CgsDev::DebugUI::Metrics& lMetrics) const
     {
-        ModeManager* lpModeManager = mpGameStateModule->GetModeManager();
-        if (lpModeManager->GetCurrentGameMode() == 0)
+        const ModeManager& lModeManager = mpGameStateModule->mModeManager;
+        const Matrix44Affine& lPlayerCarTransform = mpGameStateModule->mPlayerCarTransform;
+        char lacBuffer[256];
+        u32 luNextPlayerLandmark = static_cast<u8>(lModeManager.GetNextLandmarkIndex(
+            static_cast<EGlobalRaceCarIndex>(mpGameStateModule->GetPlayerGlobalRaceCarIndex())));
+
+        if (lModeManager.GetCurrentGameMode() != 0 && lModeManager.muNumLandmarks != 0 && luNextPlayerLandmark < lModeManager.muNumLandmarks)
         {
-            return;
+            const BrnTrigger::TriggerData* lpTriggerData = mpGameStateModule->mTriggerQueryManager.GetTriggerData();
+            s32 liLandmarkIndex = lpTriggerData->GetLandmarkFromRegionIndex(lModeManager.maLandmarkIndices[luNextPlayerLandmark])->GetDesignIndex();
+            bool lbNextIsFinish = (luNextPlayerLandmark == lModeManager.muNumLandmarks);
+
+            if (mbDebugThisLandmark)
+            {
+                CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "Next LM: %d (%u/%u)", liLandmarkIndex,
+                                 luNextPlayerLandmark + 1, lModeManager.muNumLandmarks);
+                lDebugRender.Draw2DTextJustified(lacBuffer, Vector2(lMetrics.mfScreenWidth - 30.0f, 125.0f),
+                                                 CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                                 18.0f, rw::RGBA(255, 128, 0, 255));
+            }
+
+            const BrnTrigger::Landmark* lpLandmark = lpTriggerData->GetLandmarkFromRegionIndex(lModeManager.maLandmarkIndices[luNextPlayerLandmark]);
+            Vector3 lLandmarkPos = lpLandmark->GetBoxRegion()->GetPosition();
+            Vector3 lDisplacement = lLandmarkPos - lPlayerCarTransform.wAxis;
+            // ARTIST 0x8236C578 vrlimi mask 4: the height is dropped (the Y lane).
+            lDisplacement.Y() = 0.0f;
+
+            f32 lfAngleToLandmark = rw::math::vpu::AngleBetweenVectors(lPlayerCarTransform.zAxis, lDisplacement);
+
+            Vector2 lCentre(lMetrics.mfScreenWidth - 80.0f, 60.0f);
+            const f32 KF_HALF_ARROW_LENGTH = 30.0f;   // 0x82029F30
+            f32 lfSin = rw::math::fpu::Sin(lfAngleToLandmark);
+            f32 lfCos = rw::math::fpu::Cos(lfAngleToLandmark);
+            f32 lfXSign = rw::math::vpu::Sgn(rw::math::vpu::Dot(lPlayerCarTransform.xAxis, lDisplacement));
+
+            Vector2 lArrowHead(lCentre.GetX() - lfXSign * lfSin * KF_HALF_ARROW_LENGTH, lCentre.GetY() - lfCos * KF_HALF_ARROW_LENGTH);
+            Vector2 lArrowStart = lCentre * 2.0f - lArrowHead;
+            lDebugRender.Draw2DArrow(lArrowStart, lArrowHead, rw::RGBA(255, 255, 0, 255));
+
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%s: %d M", lbNextIsFinish ? "Finish" : "Next",
+                             static_cast<s32>(static_cast<f32>(rw::math::vpu::Magnitude(lDisplacement))));
+            lDebugRender.Draw2DTextJustified(lacBuffer, Vector2(rw::math::vpu::VecFloat(lMetrics.mfScreenWidth - 50.0f), lCentre.GetY() + 45.0f),
+                                             CgsDev::DebugRender::E_JUSTIFY_CENTRE,
+                                             18.0f, rw::RGBA(255, 128, 0, 255));
         }
-
-        const EGlobalRaceCarIndex lePlayerGlobalRaceCarIndex =
-            static_cast<EGlobalRaceCarIndex>(mpGameStateModule->GetPlayerGlobalRaceCarIndex());
-        const s32 liNextLandmarkIndex =
-            lpModeManager->GetNextLandmarkIndex(lePlayerGlobalRaceCarIndex);
-        const u32 luNumLandmarks = lpModeManager->muNumLandmarks;
-        if (luNumLandmarks == 0 || static_cast<u32>(liNextLandmarkIndex) >= luNumLandmarks)
-        {
-            return;
-        }
-
-        const s32 liLandmarkRegionIndex = static_cast<s16>(
-            lpModeManager->maLandmarkIndices[liNextLandmarkIndex]);
-        const BrnTrigger::TriggerData* lpTriggerData = mpGameStateModule->GetTrackTriggerData();
-        if (mbDebugThisLandmark)
-        {
-            const BrnTrigger::Landmark* lpLabelLandmark =
-                lpTriggerData->GetLandmarkFromRegionIndex(liLandmarkRegionIndex);
-            char lacLandmarkText[336];
-            CgsCore::SPrintf(lacLandmarkText, 256, "Next LM: %d (%u/%u)",
-                             static_cast<s32>(lpLabelLandmark->GetDesignIndex()),
-                             static_cast<u32>(liNextLandmarkIndex + 1), luNumLandmarks);
-            const Vector2 lv2LabelPosition(lrMetrics.mfScreenWidth - 30.0f, 125.0f);
-            lrRender.Draw2DTextJustified(lacLandmarkText, lv2LabelPosition,
-                                         CgsDev::DebugRender::E_JUSTIFY_RIGHT,
-                                         18.0f, rw::RGBA(255, 128, 0, 255));
-        }
-
-        const BrnTrigger::Landmark* lpLandmark =
-            lpTriggerData->GetLandmarkFromRegionIndex(liLandmarkRegionIndex);
-        const Matrix44Affine& lrPlayerCarTransform = mpGameStateModule->mPlayerCarTransform;
-        const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        Vector3 lv3Displacement = vmx::Subtract(lv3LandmarkPosition, lrPlayerCarTransform.wAxis);
-        lv3Displacement.SetComponent(3, 0.0f);
-
-        // ARTIST8236C55C..5C4: one unconditional rsqrt refinement for
-        // each normalization, then the original VMX max/min and XDK ACos.
-        const Vector3 lv3Forward = vmx::Normalize3Unconditional(lrPlayerCarTransform.zAxis, 1);
-        const Vector3 lv3Direction = vmx::Normalize3Unconditional(lv3Displacement, 1);
-        const f32 lfLowerClampedDot = vmx::Maximum(rw::math::vpu::Dot(lv3Forward, lv3Direction), -1.0f);
-        const f32 lfForwardDot = (lfLowerClampedDot != lfLowerClampedDot) || lfLowerClampedDot < 1.0f
-            ? lfLowerClampedDot : 1.0f;
-        const f32 lfRelativeAngle = XboxMath::XMVectorACos(lfForwardDot);
-
-        // The CRT sin/cos calls return double; ARTIST rounds each result
-        // to f32 before the scalar products. The side test uses displacement,
-        // not the normalized direction, and vsel has a distinct zero arm.
-        const f32 lfSin = static_cast<f32>(std::sin(static_cast<f64>(lfRelativeAngle)));
-        const f32 lfCos = static_cast<f32>(std::cos(static_cast<f64>(lfRelativeAngle)));
-        const f32 lfRightDot = rw::math::vpu::Dot(lrPlayerCarTransform.xAxis, lv3Displacement);
-        const f32 lfSide = lfRightDot > 0.0f ? 1.0f : (lfRightDot >= 0.0f ? 0.0f : -1.0f);
-        const f32 lfArrowHalfX = (lfSide * lfSin) * 30.0f;
-        const f32 lfArrowHalfY = lfCos * 30.0f;
-        const f32 lfArrowCentreX = lrMetrics.mfScreenWidth - 80.0f;
-        const f32 lfArrowCentreY = 60.0f;
-        const f32 lfArrowTipX = vmx::Subtract(lfArrowCentreX, lfArrowHalfX);
-        const f32 lfArrowTipY = vmx::Subtract(lfArrowCentreY, lfArrowHalfY);
-        const Vector2 lv2ArrowTip(lfArrowTipX, lfArrowTipY);
-        const Vector2 lv2ArrowTail(
-            vmx::Subtract(vmx::Multiply(lfArrowCentreX, 2.0f), lfArrowTipX),
-            vmx::Subtract(vmx::Multiply(lfArrowCentreY, 2.0f), lfArrowTipY));
-        lrRender.Draw2DArrow(lv2ArrowTail, lv2ArrowTip, rw::RGBA(255, 255, 0, 255));
-
-        // ARTIST8236C710..75C computes the displayed magnitude separately,
-        // with two refinements and its final zero selection.
-        const f32 lfDistance = vmx::Magnitude3(lv3Displacement);
-        char lacDistanceText[336];
-        const char* lpcDistancePrefix =
-            static_cast<u32>(liNextLandmarkIndex) == luNumLandmarks ? "Finish" : "Next";
-        CgsCore::SPrintf(lacDistanceText, 256, "%s: %d M", lpcDistancePrefix,
-                         static_cast<s32>(lfDistance));
-        const Vector2 lv2DistancePosition(lrMetrics.mfScreenWidth - 50.0f, 105.0f);
-        lrRender.Draw2DTextJustified(lacDistanceText, lv2DistancePosition,
-                                     CgsDev::DebugRender::E_JUSTIFY_CENTRE,
-                                     18.0f, rw::RGBA(255, 128, 0, 255));
     }
 
 }

@@ -54,6 +54,9 @@ namespace ContactSpy
             mpData = lpData;
         }
 
+        // DWARF :67, header-inline: ARTIST 0x82375EE0 (CacheTakedownManagerPostWorldInputData) has the one store.
+        void Clear() { mpData = 0; }
+
         // DWARF :71. Inline on console (BridgeSimulationToOutput @0x825B04EC..0x825B0514):
         // an unbound interface reads as empty; a bound one defers to the aggregate.
         bool IsEmpty() const

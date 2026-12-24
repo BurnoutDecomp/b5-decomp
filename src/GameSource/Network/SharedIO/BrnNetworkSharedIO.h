@@ -295,7 +295,12 @@ namespace BrnNetwork
         // ------------------------------------------------------------------------------------
         struct TelemetryData
         {
-            void Construct(ETelemetryHook leHook);      // DWARF :548 -- inlined at every X360 site: {hook, ""}
+            // DWARF :548, header-inline (PS3 body h:633; no ARTIST copy): {hook, ""}.
+            void Construct(ETelemetryHook leHook)
+            {
+                meHook       = leHook;
+                macBuffer[0] = 0;
+            }
             void AddParameter(const char* lpcParam);     // DWARF :553 -- X360 0x82354010
             void AddParameter(Vector3 lVector);          // DWARF :575 -- X360 sub_8236A8B8 ("%i.%i" of X and Z)
             void AddParameter(s32 liParam);              // "%i"

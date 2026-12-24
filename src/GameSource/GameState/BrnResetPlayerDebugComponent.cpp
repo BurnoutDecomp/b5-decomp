@@ -86,7 +86,7 @@ namespace BrnGameState
     void ResetPlayerDebugComponent::Destruct()
     {
         mpGameStateModule = 0;
-        // ARTIST calls the folded empty base body at 8284CB38.
+        DebugComponent::Destruct();   // folded at 0x8284CB38
     }
 
     // ------------------------------------------------------------------------------------------------

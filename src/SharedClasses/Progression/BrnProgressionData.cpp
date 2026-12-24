@@ -21,21 +21,6 @@ namespace BrnProgression
 // ProgressionData::GetProgressionRankData (0x82311790) is a header-inline member now (BrnProgressionData.h, its bound
 // assert is that header's line 330, and DWARF's BrnProgressionData.cpp has no entry for it).
 
-// The event-junction accessors BrnProgressionData.h:113-114 declares and delegates to this TU
-// ("declare-only here; bodies land with the ProgressionData TU"). Semantics are the ones the
-// header's own note pins down: count word muEventJunctionCount at +0x1C, base mpaEventJunctions
-// at +0x18, 16-byte stride. Bound assert per the sibling accessor idiom above.
-u32 ProgressionData::GetEventJunctionCount() const
-{
-    return muEventJunctionCount;
-}
-
-const EventJunction* ProgressionData::GetEventJunction(u32 luIndex) const
-{
-    CGS_ASSERT(luIndex < muEventJunctionCount, "luIndex < muEventJunctionCount");
-    return &GetEventJunctions()[luIndex];
-}
-
 // DecFIGS BrnProgressionData.cpp:100–122. ARTIST 0x82676974–0x8267697C and
 // 0x82676A08–0x82676A10 perform the two interpolations in VMX.
 OpponentBalanceData ProgressionData::GetInterpolatedAIBalanceGraph(
