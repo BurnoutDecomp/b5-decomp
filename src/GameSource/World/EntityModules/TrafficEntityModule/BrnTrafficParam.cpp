@@ -519,13 +519,12 @@ void ParamTransform::Construct()
     mPos.SetZero();
 
     mDirAndAccel.SetVector3(rw::math::vpu::GetVector3_ZAxis());
-    mDirAndAccel.SetPlus(0.0f);
+    mDirAndAccel.SetPlus(rw::math::vpu::GetVecFloat_Zero());
 
     mRight = rw::math::vpu::GetVector3_XAxis();
 
-    const Vector3 lZero(0.0f, 0.0f, 0.0f);
-    mLerpedPosAndSpeed.SetVector3(lZero);
-    mLerpedPosAndSpeed.SetPlus(0.0f);
+    mLerpedPosAndSpeed.SetVector3(rw::math::vpu::GetVector3_Zero());
+    mLerpedPosAndSpeed.SetPlus(rw::math::vpu::GetVecFloat_Zero());
 }
 
 // 0x82712430 -- EXPORT HOLE (no per-function JSON at that address; UpdateParam_CheckIfNeedToSlow,

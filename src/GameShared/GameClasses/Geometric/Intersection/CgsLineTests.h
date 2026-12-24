@@ -61,6 +61,36 @@ namespace CgsGeometric
         return And(And(lResult.GetX(), lResult.GetY()), lResult.GetZ());
     }
 
+    // TestLineSphere (DWARF CgsLineTests.cpp:93, its locals :96-:122; emitted in the traffic unit's own compile unit): does the
+    // segment lLineStart + t * lLineDirection, t in [0, lfLineLength], touch the sphere? ARTIST has no out-of-line copy: Traffic
+    // DebugComponent::DrawPickedVehicle 0x8275551C..0x82755588 inlines it.
+    inline const rw::math::vpu::MaskScalar TestLineSphere(const Sphere& lSphere, Vector3 lLineStart,
+                                                          Vector3 lLineDirection, VecFloat lfLineLength)
+    {
+        const Vector3 lP0ToSphere = lSphere.GetPosition() - lLineStart;
+        const Vector3 lP1ToSphere = lSphere.GetPosition() - (lLineStart + lLineDirection * lfLineLength);
+
+        const VecFloat lfLineParam = rw::math::vpu::Dot(lLineDirection, lP0ToSphere);
+
+        const rw::math::vpu::MaskScalar lParamGT0 = rw::math::vpu::CompGreaterEqual(lfLineParam, rw::math::vpu::GetVecFloat_Zero());
+        const rw::math::vpu::MaskScalar lParamLT1 = rw::math::vpu::CompLessEqual(lfLineParam, lfLineLength);
+
+        const Vector3 lParallel = lLineDirection * lfLineParam;
+        const Vector3 lOrth = lP0ToSphere - lParallel;
+        const VecFloat lfDistSq = rw::math::vpu::MagnitudeSquared(lOrth);
+
+        const VecFloat lfRadSq = lSphere.GetRadius() * lSphere.GetRadius();
+
+        const rw::math::vpu::MaskScalar lDistLT = rw::math::vpu::CompLessEqual(lfDistSq, lfRadSq);
+
+        const rw::math::vpu::MaskScalar lLineInSphere = rw::math::vpu::And(rw::math::vpu::And(lParamGT0, lParamLT1), lDistLT);
+
+        const rw::math::vpu::MaskScalar lP0InSphere = rw::math::vpu::CompLessEqual(rw::math::vpu::MagnitudeSquared(lP0ToSphere), lfRadSq);
+        const rw::math::vpu::MaskScalar lP1InSphere = rw::math::vpu::CompLessEqual(rw::math::vpu::MagnitudeSquared(lP1ToSphere), lfRadSq);
+
+        return rw::math::vpu::Or(rw::math::vpu::Or(lLineInSphere, lP0InSphere), lP1InSphere);
+    }
+
     // ---- the loose octree's four-lane line tests (2026-09-25, crash parity FX-FOLLOWUPS) ----------------
     // All three are INLINED on the X360 into LooseOctree::LineTestRecursive @0x828BCF50 (the ARTIST image
     // has no out-of-line copy). The PS3 keeps them out of line (DecFIGS CgsGeometric::TestLineSphere4

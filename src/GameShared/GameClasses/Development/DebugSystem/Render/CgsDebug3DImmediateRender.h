@@ -74,11 +74,21 @@ namespace CgsDev
                    rw::math::vpu::Vector3 lCameraPosition);
         void End();
 
-        rw::math::vpu::Vector2 GetVirtualScreenSize() const;
+        // DWARF CgsDebug3DImmediateRender.h:85, body at :261-:263 (PS3 line table), as the 2D twin: ARTIST has no out-of-line
+        // copy and fills a zeroed vector lane by lane (Traffic DebugComponent::RenderVerticalMeter 0x827559C4..0x827559FC).
+        rw::math::vpu::Vector2 GetVirtualScreenSize() const
+        {
+            rw::math::vpu::Vector2 lVector;
+            lVector.SetZero();
+            lVector.SetX(mfVirtualScreenWidth);
+            lVector.SetY(mfVirtualScreenHeight);
+            return lVector;
+        }
         // DWARF CgsDebug3DImmediateRender.h:88, header-inline: ARTIST has no out-of-line copy and reads the member
         // inline (Traffic DebugComponent::ShouldObjectBeCulled 0x8274FF88 `lvx128 v0, r31, r9`).
         rw::math::vpu::Vector3 GetCameraPosition() const { return mCameraPosition; }
-        const rw::math::vpu::Matrix44 GetViewProjectionMatrix() const;
+        // DWARF CgsDebug3DImmediateRender.h:91, body at :312 (PS3 line table); ARTIST inlines it (0x827558F4 / 0x8275594C).
+        const rw::math::vpu::Matrix44 GetViewProjectionMatrix() const { return mViewProjectionMatrix; }
 
         // World-space primitive draws. Recovered
         // from callers such as TriggerEntityModuleDebugComponent::RenderWorld: an oriented box given
@@ -140,7 +150,7 @@ namespace CgsDev
                                rw::math::vpu::Vector3 lC, rw::RGBA lColour);
         void DrawSolidSphere(rw::math::vpu::Vector3 lCentre, f32 lfRadius, rw::RGBA lColour);
         void DrawPoint(rw::math::vpu::Vector3 lPosition, rw::RGBA lColour);
-        void DrawCircle(rw::math::vpu::Matrix44Affine lTransform, f32 lfRadius, rw::RGBA lColour);
+        void DrawCircle(rw::math::vpu::Matrix44Affine::InParam lTransform, f32 lfRadius, rw::RGBA lColour);
         void DrawCircle(rw::math::vpu::Vector3 lCentre, rw::math::vpu::Vector3 lNormal,
                         f32 lfRadius, rw::RGBA lColour);
         void DrawSolidArrow(rw::math::vpu::Vector3 lFrom, rw::math::vpu::Vector3 lTo,

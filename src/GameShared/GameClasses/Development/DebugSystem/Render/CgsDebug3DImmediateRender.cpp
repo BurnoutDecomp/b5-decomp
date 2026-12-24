@@ -140,16 +140,6 @@ namespace CgsDev
             mpRenderBuffer->EndRendering();
     }
 
-    rw::math::vpu::Vector2 Debug3DImmediateRender::GetVirtualScreenSize() const
-    {
-        return Make2(mfVirtualScreenWidth, mfVirtualScreenHeight, 0.0f, 0.0f);
-    }
-
-    const rw::math::vpu::Matrix44 Debug3DImmediateRender::GetViewProjectionMatrix() const
-    {
-        return mViewProjectionMatrix;
-    }
-
     void Debug3DImmediateRender::SetProjectionMode(ProjectionMode leMode)
     {
         // ARTIST 0x8281B9B0 compares the argument with the member; 0x8281B9CC reads the member
@@ -558,7 +548,7 @@ namespace CgsDev
         }
     }
 
-    void Debug3DImmediateRender::DrawCircle(rw::math::vpu::Matrix44Affine lTransform,
+    void Debug3DImmediateRender::DrawCircle(rw::math::vpu::Matrix44Affine::InParam lTransform,
                                             f32 lfRadius, rw::RGBA lColour)
     {
         DrawCircle(lTransform.Pos(), lTransform.At(), lfRadius, lColour);

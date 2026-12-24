@@ -57,7 +57,7 @@ namespace BrnTraffic
         const Vector4 lDecay  = (lfValue - mDecayStop)   * mDecayGradient;
 
         return rw::math::vpu::Clamp(rw::math::vpu::Min(lAttack, lDecay),
-                                    rw::math::vpu::Splat(0.0f),
+                                    rw::math::vpu::GetVector4_Zero(),
                                     rw::math::vpu::GetVector4_One());
     }
 

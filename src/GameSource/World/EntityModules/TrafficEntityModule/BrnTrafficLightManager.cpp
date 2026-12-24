@@ -26,6 +26,13 @@
 
 namespace BrnTraffic
 {
+// DWARF BrnTrafficLightManager.cpp:28 -- how long a light shows AMBER on its way to RED: flt_820C0F6C
+// == 2.0f (0x40000000, x360rd), stored by ChangeLightState @0x82751958.
+const f32 KF_AMBER_TIME = 2.0f;
+
+// DWARF BrnTrafficLightManager.cpp:30 -- the countdown's GREEN time: 3.0f (0x40400000; this file's own copy is
+// 0x820C0FB0), loaded by SetCountdownValue @0x82751798.
+const f32 KF_COUNTDOWN_RED_TIME = 3.0f;
 
 TrafficLightRuntimeState* TrafficLightManager::GetLightState(u32 luInstance)
 {
@@ -113,20 +120,6 @@ void TrafficLightManager::TrafficLightGotRestored(const TrafficLightCollection* 
 // reader is RenderLightsForHull @0x8275DBF0 (lbz 0x12C0 / lwz 0x12C4 -> 1 << state as the corona mask
 // for every light of the hull); it is not reconstructed on this build yet.
 // ============================================================================
-
-namespace
-{
-    // DWARF BrnTrafficLightManager.cpp:30 -- the countdown's GREEN time: flt_82004270 == 3.0f
-    // (0x40400000), loaded by SetCountdownValue @0x82751798. By elimination: the file's other
-    // constant, KF_AMBER_TIME (:28), is the 2.0f (0x820C0F6C) ChangeLightState @0x82751958 stores
-    // when a light goes amber.
-    const f32 KF_COUNTDOWN_RED_TIME = 3.0f;
-
-    // DWARF BrnTrafficLightManager.cpp:28 -- how long a light shows AMBER on its way to RED: flt_820C0F6C
-    // == 2.0f (0x40000000, x360rd), stored by ChangeLightState @0x82751958.
-    const f32 KF_AMBER_TIME = 2.0f;
-
-}
 
 // -- Construct @ 0x82751708 (18 insns) -----------------------------------------
 //   r11 = this + 4 ; 600 x { stfs 0.0f (flt_82001CC0), -4(r11) ; stb 0, 1(r11) ; stb 2, 0(r11) }

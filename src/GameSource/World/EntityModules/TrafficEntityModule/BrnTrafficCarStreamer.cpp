@@ -38,6 +38,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficCarStreamer.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 #include <cstring>   // strstr, strlen
 
@@ -133,38 +134,44 @@ void TrafficCarStreamer::Destruct()
 // -----------------------------------------------------------------------------
 void TrafficCarStreamer::SetAssetList( u32 luNumAssets, const VehicleAsset* lpaAssets )
 {
+    u32 luAsset;
+    char lacBuffer[KI_CGSID_STRING_LEN];
+    char* lpcLastChar;
+
     CGS_ASSERT_AT( luNumAssets < KU_MAX_VEHICLE_ASSETS, "luNumAssets < KU_MAX_VEHICLE_ASSETS" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 115);
     CGS_ASSERT_AT( lpaAssets != 0, "lpaAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 116);
 
     muNumAssets = luNumAssets;
 
-    for( u32 luAsset = 0; luAsset < luNumAssets; luAsset++ )
+    for( luAsset = 0; luAsset < luNumAssets; luAsset++ )
     {
-        char lacBuffer[KI_CGSID_STRING_LEN];
         CgsIDUnCompress( lpaAssets[luAsset].GetVehicleId(), lacBuffer );
 
         // CgsIDUnCompress right-pads with spaces; the asset name is the head.
-        char* lpcLastChar = strstr( lacBuffer, " " );
+        lpcLastChar = strstr( lacBuffer, " " );
         if( lpcLastChar != 0 )
         {
             *lpcLastChar = '\0';
         }
 
-        CGS_ASSERT( strlen( lacBuffer ) > 0, "Traffic asset has no name" );
-        CGS_ASSERT( strlen( lacBuffer ) <= 8,
-                    "Traffic asset name is longer than the max 8 characters" );
+        CGS_ASSERT_STREAM_AT( strlen( lacBuffer ) > 0, "Traffic asset " << luAsset << " has no name",
+                              CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 131 );
+        CGS_ASSERT_STREAM_AT( strlen( lacBuffer ) <= 8, "Traffic asset name '" << lacBuffer << "' is longer than the max 8 characters",
+                              CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 132 );
 
         maAssetIds[luAsset] = BrnResource::MakeTrafficVehicleId( lacBuffer );
     }
 
     // The console keeps this scan unconditionally (it is an assert-only pass; the
     // ids are already published above).
-    for( u32 luAsset = 0; luAsset < luNumAssets; luAsset++ )
+    for( luAsset = 0; luAsset < luNumAssets; luAsset++ )
     {
         for( u32 luTestAsset = luAsset + 1; luTestAsset < luNumAssets; luTestAsset++ )
         {
-            CGS_ASSERT( maAssetIds[luAsset] != maAssetIds[luTestAsset],
-                        "Duplicate asset id found in traffic asset list" );
+            CGS_ASSERT_STREAM_AT( maAssetIds[luAsset] != maAssetIds[luTestAsset],
+                                  "Duplicate asset id " << maAssetIds[luAsset] << " found in traffic asset list - ids "
+                                                        << luAsset << " and " << luTestAsset,
+                                  CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 147 );
         }
     }
 }

@@ -27,6 +27,6 @@ namespace BrnTraffic
 
     inline VecFloat FuzzyNOT(VecFloat lValue)
     {
-        return VecFloat(__vsubfp(VecFloat(1.0f).GetVector(), lValue.GetVector()));
+        return VecFloat(__vsubfp(rw::math::vpu::GetVecFloat_One().GetVector(), lValue.GetVector()));
     }
 }
