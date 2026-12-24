@@ -40,6 +40,10 @@ namespace Deformation
         // DWARF BrnVehicleRigidBody.h:92.
         BrnPhysics::Vehicle::VehiclePhysics* mpAttachedVehicle;
 
+        void Construct();                                                  // BrnVehicleRigidBody.cpp:38
+        bool Prepare(BrnPhysics::Vehicle::VehiclePhysics* lpAttachedVehicle);   // BrnVehicleRigidBody.cpp:72
+        void ClearVariables();                                             // BrnVehicleRigidBody.cpp:112
+
         BrnPhysics::Vehicle::VehiclePhysics*       GetVehiclePhysics()       { return mpAttachedVehicle; }
         const BrnPhysics::Vehicle::VehiclePhysics* GetVehiclePhysics() const { return mpAttachedVehicle; }
 

@@ -127,6 +127,11 @@ namespace Vehicle
             void SetPowerToFront(VecFloat lValue) { mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.SetY(lValue); }
             VecFloat GetPowerToRear() const { return mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.Z(); }
             void SetPowerToRear(VecFloat lValue) { mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.SetZ(lValue); }
+            // DWARF :126 / :130 / :134 / :138, read by DeformableObject::CalculateDriveTimeLimits 0x82609EF8..0x82609F24.
+            VecFloat GetDriveTimeDeformLimitX() const { return mDrivetimeDeformLimits.X(); }
+            VecFloat GetDriveTimeDeformLimitNegY() const { return mDrivetimeDeformLimits.Y(); }
+            VecFloat GetDriveTimeDeformLimitPosZ() const { return mDrivetimeDeformLimits.Z(); }
+            VecFloat GetDriveTimeDeformLimitNegZ() const { return mDrivetimeDeformLimits.W(); }
             VecFloat GetDownForceLiftCo() const { return mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.W(); }
             void SetDownForceLiftCo(VecFloat lValue) { mvRearWheelMass_PowerToFront_PowerToRear_DownForceLiftCo.SetW(lValue); }
             void SetPitchDampingOnTakeOff(VecFloat lValue) { mvPitchDampingOnTakeOff_YawDampingOnTakeOff_RollDampingOnTakeOff_RollLimitOnTakeOff.SetX(lValue); }

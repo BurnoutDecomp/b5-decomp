@@ -82,6 +82,7 @@
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDetachedWheelManager.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.cpp"
+#include "../Physics/DeformationManager/DeformationPhysics/BrnImpulsePasser.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart_Remove.cpp"  // holds functions of BrnPhysicalBodyPart.cpp (x360 tree split)

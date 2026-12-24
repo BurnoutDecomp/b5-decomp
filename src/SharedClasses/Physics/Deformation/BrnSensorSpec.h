@@ -67,7 +67,7 @@ namespace Deformation
         void    Prepare(Vector3 lInitialOffset, u8 lu8SceneIndex);      // DWARF :59
         void    AddToScene(u8 lu8Index, CgsSceneManager::InSceneUpdateInterface* lpScene); // DWARF :65
         void    SetNextSensor(u8 lu8SensorIndex, ENextSensorDirection leDirection);        // DWARF :71
-        u8      GetNextSensor(ENextSensorDirection leDirection) const;  // DWARF :75
+        u8      GetNextSensor(ENextSensorDirection leDirection) const { return maNextSensor[leDirection]; }  // DWARF :75
         CgsSceneManager::VolumeId GetVolumeID(u8 lu8Index) const;       // DWARF :80
         // DWARF :93, header-inline: no ARTIST copy; TransformToNewCOMSpace 0x825E3148 inlines it (PS3 BrnSensorSpec.h:94).
         void    SetInitialOffset(Vector3 lInitialOffset) { mInitialOffset = lInitialOffset; }   // DWARF :93

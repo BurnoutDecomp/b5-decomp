@@ -296,7 +296,7 @@ namespace BrnPhysics
         }
         else
         {
-            lResult = mTransform.yAxis * lPosition.GetY() + mTransform.xAxis * lPosition.GetX() + mTransform.zAxis * lPosition.GetZ();
+            lResult = mTransform.xAxis * lPosition.GetX() + mTransform.yAxis * lPosition.GetY() + mTransform.zAxis * lPosition.GetZ();
         }
         return rw::math::vpu::Cross(mAngularVelocity, lResult) + mLinearVelocity;
     }

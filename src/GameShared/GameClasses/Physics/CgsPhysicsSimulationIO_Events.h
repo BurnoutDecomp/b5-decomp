@@ -498,19 +498,26 @@ namespace PhysicsSimulationIO
         // (The stress rows and muTag are NOT touched -- faithful to the inline site.)
         void SwapEntityOrder()
         {
-            const rw::math::vpu::Vector3 lPointOnA = mPointOnA;
+            RigidBodyId            lTempId;       // DWARF :768
+            rw::math::vpu::Vector3 lTempVector;   // DWARF :769
+
+            lTempVector = mPointOnA;
             mPointOnA = mPointOnB;
-            mPointOnB = lPointOnA;
+            mPointOnB = lTempVector;
 
-            const u64 luIDA = mIDA;
+            lTempId = mIDA;
             mIDA = mIDB;
-            mIDB = luIDA;
+            mIDB = lTempId;
 
-            // vxor with the 0x80000000 lane splat == per-lane sign flip (all four lanes).
-            mNormal.mV.x = -mNormal.mV.x;
-            mNormal.mV.y = -mNormal.mV.y;
-            mNormal.mV.z = -mNormal.mV.z;
-            mNormal.mV.w = -mNormal.mV.w;
+            mNormal = -mNormal;
+        }
+
+        // DWARF :382, PS3 CgsPhysicsSimulationModuleIO.h:803: inlined by DeformationSensor::ClearStoredContacts and Prepare 0x8260A330.
+        void Clear()
+        {
+            mFrictionStress.SetZero();
+            mNormalStress.SetZero();
+            muTag = 0;
         }
     };
 

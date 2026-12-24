@@ -8,6 +8,8 @@
 #include "GameSource/Physics/ContactSpies/BrnContactId.h"  // BrnPhysics::ContactId
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnCollidableBody.h"          // CollidableBody (canonical base) + ImpulseParams
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnSharedDeformationEnums.h"  // ENextSensorDirection
+#include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"   // CgsGeometric::Sphere (the inline position accessors)
+#include "rw/math/vpu/matrix44affine_operation.h"   // TransformPoint (UpdateWorldPosition)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // BrnPhysics::Deformation::DeformationSensor, homed at its mirrored DWARF path. The sensor IS a
@@ -47,10 +49,6 @@ namespace CgsSceneManager { namespace SceneManagerIO { class PotentialContact; }
 // Collision sphere; its leading 16 bytes are centre.xyz + radius.w. Its canonical home is
 // CgsGeometric (GameShared/GameClasses/Geometric/Primitives/CgsSphere.h); referenced only by
 // pointer here, so a forward declaration suffices.
-namespace CgsGeometric
-{
-	struct Sphere;
-}
 
 namespace CgsPhysics { namespace PhysicsSimulationIO { struct OutputBuffer; } }
 
@@ -194,13 +192,33 @@ namespace Deformation
 		const CgsGeometric::Sphere* GetWorldSpaceSphere() const { return mpWorldSpaceSphere; }
 		f32           GetScratchAmount()   const { return mfScratchAmount; }
 
-		void SetLocalPosition(Vector3 lPosition);
-		void UpdateWorldPosition(Matrix44Affine lVehicleTransform);
+		void SetLocalPosition(Vector3 lPosition) { mpLocalSpaceSphere->SetPosition(lPosition); }   // :124
+		Vector3 GetLocalPosition() const { return mpLocalSpaceSphere->GetPosition(); }            // :128
+		Vector3 GetWorldPosition() const { return mpWorldSpaceSphere->GetPosition(); }            // :132
+		void UpdateWorldPosition(Matrix44Affine::InParam lBodyTransform)                                   // :294
+		{
+			Vector3 lNewPos = rw::math::vpu::TransformPoint(mpLocalSpaceSphere->GetPosition(), lBodyTransform);
+			mpWorldSpaceSphere->SetPosition(lNewPos);
+		}
+		void SetPointDisplacement(Vector3 lPointDisp) { mPointDisplacement_BiggestImpulseThisFrame.SetVector3(lPointDisp); }   // :145
 		void SetScratchAmount(f32 lfAmount) { mfScratchAmount = lfAmount; }
+		VecFloat GetRadius() const { return mpLocalSpaceSphere->GetRadius(); }
+		void AddScratch(f32 lfScratchAmount)   // :221
+		{
+			f32 lfScratchLimit = rw::math::fpu::Max(0.75f /* 0x82004018 */, mfScratchAmount);   // :223
+			mfScratchAmount = rw::math::fpu::Min(lfScratchLimit, rw::math::fpu::Max(0.0f, mfScratchAmount + lfScratchAmount));
+		}
+		void AddToContactSpy(Vector3 lNormalStress, Vector3 lFrictionStress)
+		{
+			mContactSpy.mFrictionStress += lFrictionStress;
+			mContactSpy.mNormalStress += lNormalStress;
+		}
 
 		// DWARF BrnDeformationSensor.h:257. This frame's biggest impulse magnitude: the w lane of the packed
 		// vector. Header-inline: IKBodyPart::CheckSensorForcesForJointDetachment reads it as lvx128 + vspltw 3
 		// (0x825C18EC / 0x825C18F0).
+		void SetBiggestImpulseThisFrame(VecFloat lvfImpulse) { mPointDisplacement_BiggestImpulseThisFrame.SetPlus(lvfImpulse); }   // :249
+		void ClearBiggestImpulseThisFrame() { mPointDisplacement_BiggestImpulseThisFrame.SetPlus(rw::math::vpu::GetVecFloat_Zero()); }   // :253
 		VecFloat GetBiggestImpulseThisFrame() const
 		{
 			return mPointDisplacement_BiggestImpulseThisFrame.GetPlus();
@@ -208,7 +226,9 @@ namespace Deformation
 
 		// ---- Wave-3 sensor methods (DECLARED-ONLY; bodies in the sensor TUs) --------------------
 		// DWARF :97. Default constructor (zero-init via ClearVariables).
-		DeformationSensor();
+		DeformationSensor() {}
+
+		void Construct();   // BrnDeformationSensor.cpp:44
 
 		// ARTIST 0x8260A508; DWARF BrnDeformationSensor.h:162.
 		void OutputContactSpy(CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpOutput,
@@ -219,7 +239,7 @@ namespace Deformation
 		// it in the body frame. (Matrix44Affine + the four trailing Vector3Plus/Vector3 args are the
 		// world transform + the seeded displacement/offset vectors.)
 		bool Prepare(const SensorSpec* lpSpec, CgsGeometric::Sphere* lpLocalSphere, CgsGeometric::Sphere* lpWorldSphere,
-		             Matrix44Affine lWorldTransform, Vector3Plus lDisplacement,
+		             Matrix44Affine::InParam lWorldTransform, Vector3Plus lDisplacement,
 		             Vector3 lOffsetA, Vector3 lOffsetB, Vector3 lOffsetC);
 
 		// DWARF BrnDeformationSensor.cpp:268 -- CollidableBody override. Apply one impulse to this sensor.
@@ -271,19 +291,21 @@ namespace Deformation
 		                                    bool lbVehicleWheelsAllHaveTraction) const;
 
 		// DeformationSensor::ClearNonWorldContacts @ 0x825C1050 (COMMITTED body in BrnDeformationSensor.cpp).
-		void ClearStoredContacts()
+		void ClearStoredContacts()   // :309
 		{
-			mImpulseContact.mfImpactTimeInFrame = 100.0f;
 			mi32NumStoredContacts = 0;
-			CgsPhysics::PhysicsSimulationIO::OutContactSpy& lrSpy = mContactSpy;
-			lrSpy.mFrictionStress.SetZero();
-			lrSpy.mNormalStress.SetZero();
-			lrSpy.muTag = 0;
+			mImpulseContact.mfImpactTimeInFrame = 100.0f;
+			mContactSpy.Clear();
 		}
 
 		// Compact the stored-contacts array (remove contacts whose mpOtherVehicle is set) and reset the
 		// post-physics scratch state. Caller (X360 xref): DeformableObject::UpdatePostPhysics.
 		void ClearNonWorldContacts();
+
+	private:
+		void ClearVariables();   // BrnDeformationSensor.cpp:176
+		void StoreContact(Matrix44Affine::InParam lInverseVehicleTransform, const CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
+		                  DeformableObject* lpOtherVehicle, DeformationSensor* lpOtherSensor);   // BrnDeformationSensor.cpp:394
 	};
 }
 }

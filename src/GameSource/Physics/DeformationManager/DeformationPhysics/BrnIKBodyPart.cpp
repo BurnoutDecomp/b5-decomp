@@ -129,24 +129,12 @@ namespace Deformation
     //   is exactly currentPos-originalPos, GetScratchAmount() is the w lane. The per-iteration assert
     //   is the inlined GetDrivenPoint() bounds check (header :236).
     // ---------------------------------------------------------------------------------------------
-    void IKBodyPart::UpdateSkinningOffsets(Vector3Plus* lpaSkinningOffsets)
+    void IKBodyPart::UpdateSkinningOffsets(Vector3Plus* lpaOffsets)
     {
-        s32 liIndex = 0;
-        if ( mpSpec->GetNumberOfDrivenPoints() > 0 )
+        for ( s32 liPointIndex = 0; liPointIndex < GetNumberOfDrivenPoints(); ++liPointIndex )   // BrnIKBodyPart.h:289
         {
-            do
-            {
-                const Vector3 lvOffset = maDrivenPoints[liIndex].GetOffsetFromInitialPosition();
-                const f32     lfScratch = maDrivenPoints[liIndex].GetScratchAmount();
-
-                CGS_ASSERT(liIndex < mpSpec->GetNumberOfDrivenPoints(),
-                           "liIndex < GetNumberOfDrivenPoints()");
-
-                lpaSkinningOffsets[liIndex].SetVector(lvOffset.GetVector());
-                lpaSkinningOffsets[liIndex].SetPlus(lfScratch);
-                ++liIndex;
-            }
-            while ( liIndex < mpSpec->GetNumberOfDrivenPoints() );
+            lpaOffsets[liPointIndex].SetVector3(GetDrivenPoint(liPointIndex)->GetOffsetFromInitialPosition());
+            lpaOffsets[liPointIndex].SetPlus(GetDrivenPoint(liPointIndex)->GetScratchAmount());
         }
     }
 
@@ -161,28 +149,18 @@ namespace Deformation
     //    v0=clamped-spec[0]; vrlimi128 preserves the slot w, the stack dance then writes scratch.)
     //   Keeps detached/loose panels from skinning outside the panel's allowed volume.
     // ---------------------------------------------------------------------------------------------
-    void IKBodyPart::UpdateSkinningOffsetsWithinBox(Vector3Plus* lpaSkinningOffsets,
-                                                    const CgsGeometric::AxisAlignedBox* lpClampBox)
+    void IKBodyPart::UpdateSkinningOffsetsWithinBox(Vector3Plus* lpaOffsets,
+                                                    const CgsGeometric::AxisAlignedBox* lDeformedBox)
     {
-        s32 liIndex = 0;
-        if ( mpSpec->GetNumberOfDrivenPoints() > 0 )
-        {
-            const Vector3& lvBoxMin = lpClampBox->mMin;   // lvx r27 (box+0)
-            const Vector3& lvBoxMax = lpClampBox->mMax;   // lvx r26 (box+16)
-            do
-            {
-                const Vector3& lvCurrentPos = maDrivenPoints[liIndex].GetPosition();
-                const Vector3  lvOriginalPos = maDrivenPoints[liIndex].GetOriginalPosition();
-                const f32      lfScratch = maDrivenPoints[liIndex].GetScratchAmount();
+        IKDrivenPoint* lpPoint;     // BrnIKBodyPart.h:301
+        Vector3        lPosition;   // :302
 
-                const Vector3 lvClamped(__vminfp(__vmaxfp(lvCurrentPos.mV, lvBoxMin.mV), lvBoxMax.mV));
-                CGS_ASSERT(liIndex < mpSpec->GetNumberOfDrivenPoints(),
-                           "liIndex < GetNumberOfDrivenPoints()");
-                lpaSkinningOffsets[liIndex].SetVector(__vsubfp(lvClamped.mV, lvOriginalPos.mV));
-                lpaSkinningOffsets[liIndex].SetPlus(lfScratch);
-                ++liIndex;
-            }
-            while ( liIndex < mpSpec->GetNumberOfDrivenPoints() );
+        for ( s32 liPointIndex = 0; liPointIndex < GetNumberOfDrivenPoints(); ++liPointIndex )   // :304
+        {
+            lpPoint = GetDrivenPoint(liPointIndex);
+            lPosition = rw::math::vpu::Min(rw::math::vpu::Max(lpPoint->GetPosition(), lDeformedBox->mMin), lDeformedBox->mMax);
+            lpaOffsets[liPointIndex].SetVector3(lPosition - lpPoint->GetOriginalPosition());
+            lpaOffsets[liPointIndex].SetPlus(GetDrivenPoint(liPointIndex)->GetScratchAmount());
         }
     }
 

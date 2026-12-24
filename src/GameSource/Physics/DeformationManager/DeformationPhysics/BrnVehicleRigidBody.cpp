@@ -5,6 +5,23 @@
 // The passed-on magnitude argument is overwritten by the original params load.
 namespace BrnPhysics {
 namespace Deformation {
+    void VehicleRigidBody::Construct()   // :38
+    {
+        ClearVariables();
+    }
+
+    bool VehicleRigidBody::Prepare(BrnPhysics::Vehicle::VehiclePhysics* lpAttachedVehicle)   // :72
+    {
+        ClearVariables();
+        mpAttachedVehicle = lpAttachedVehicle;
+        return false;   // PS3 0x6B51F8 returns 0
+    }
+
+    void VehicleRigidBody::ClearVariables()   // :112
+    {
+        mpAttachedVehicle = 0;
+    }
+
     static __forceinline void ApplyImpulseToVehicle(
         BrnPhysics::Vehicle::VehiclePhysics* lpVehicle,
         const ImpulseParams* lpImpulseParams)

@@ -7,6 +7,7 @@
 // Only this result struct is reconstructed; the SimpleVehiclePhysics class that also owns
 // it (and its methods Reset/SetFrom/SetValidResult) is a separate future TU. Those methods
 // are declared-only here so that TU can define them later without an ODR clash.
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KVF_MPH_TO_MPS (GetSpeed)
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Matrix44Affine, CollisionTag, VecFloat
 #include "types.hpp"          // f32, u16, u64, s32
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
@@ -499,13 +500,7 @@ namespace Vehicle
         // accessor; the VMX splat represents one scalar speed, not an xyz velocity.
         VecFloat GetSpeed() const
         {
-            static const f32 KF_MPH_TO_MPS = 0.447039992f; // flt_82F31928 / unk_83017FE0
-            { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = {
-                mfSpeedMPH.mV.x * KF_MPH_TO_MPS,
-                mfSpeedMPH.mV.y * KF_MPH_TO_MPS,
-                mfSpeedMPH.mV.z * KF_MPH_TO_MPS,
-                mfSpeedMPH.mV.w * KF_MPH_TO_MPS
-            }; const VecFloat lResult(lResultIntrinsic); return lResult; }
+            return mfSpeedMPH * CgsCore::KVF_MPH_TO_MPS;
         }
         // ADDITIVE GROW, read-only, no layout change.
         // VehicleManager::HandleRaceCarTrafficCarPotentialContact @0x82640518/@0x826405C0 and

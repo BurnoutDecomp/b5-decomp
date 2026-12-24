@@ -265,7 +265,7 @@ namespace Deformation
         // bounce-boost shaping, then applies the equal-and-opposite impulse to both cars via
         // ApplySensorImpulse. Returns true iff an impulse was applied.
         bool ApplyCarCarImpulse(const StoredImpulseContact& lContact, VecFloat lvfTimeStep,
-                                VecFloat lvfIteration, s32 liSensorIndex, const CgsNumeric::Random& lRandom);
+                                VecFloat lvfIteration, s32 liSensorIndex, CgsNumeric::Random& lRandom);
 
         // =========================================================================================
         // Public API (DWARF :172-589). DECLARE-ONLY -- bodies are owned by the DeformableObject TUs;

@@ -46,9 +46,7 @@ namespace vpu
         // VecFloatRefIndex store indexes it (InterpedParam3::Construct 0x8259CD30).
         extern const VectorIntrinsic gSwizzleStoreConstants[16];
 
-        // DecFIGS vector_intrinsic.h: {0, ~0}, the register a bool selects (ARTIST 0x8327F240, filled by 0x82C74368), and the
-        // three sign masks QuaternionFromMatrix33 xors (0x8327F120 / 0x8327F100 / 0x8327F0F0).
-        extern const VectorIntrinsic gBooleanConstants[2];
+        // DecFIGS vector_intrinsic.h: the three sign masks QuaternionFromMatrix33 xors (ARTIST 0x8327F120 / 0x8327F100 / 0x8327F0F0).
         extern const VectorIntrinsic gQuatFromMat_xSigns;
         extern const VectorIntrinsic gQuatFromMat_ySigns;
         extern const VectorIntrinsic gQuatFromMat_zSigns;

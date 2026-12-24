@@ -64,65 +64,27 @@ namespace Deformation
     // -----------------------------------------------------------------------------------------
     void PenetrationSolver::Solve()
     {
-        // ---- car-on-car contacts: both bodies move, weighted by mavfBodyWeighting ----
-        // asm: `if ( result[65224] > 0 ) do { ... } while ( v2 < result[65224] )`.
-        if (miNumVehicleContacts > 0)
+        for (s32 liContact = 0; liContact < miNumVehicleContacts; ++liContact)   // :52
         {
-            for (s32 liContact = 0; liContact < miNumVehicleContacts; ++liContact)
-            {
-                const PenetrationContact& lContact = maVehicleContacts[liContact];
+            const PenetrationContact& lContact = maVehicleContacts[liContact];   // :54
+            Vector3 lAToB = vpu::TransformPoint(lContact.mPointOnB, maObjectTransforms[lContact.miIndexB])   // :55
+                          - vpu::TransformPoint(lContact.mPointOnA, maObjectTransforms[lContact.miIndexA]);
+            VecFloat lvfAToBDotN = vpu::Max(vpu::GetVecFloat_Zero(), vpu::Dot(lAToB, lContact.mNormal));     // :59
 
-                Matrix44Affine& lrTransformA = maObjectTransforms[lContact.miIndexA];
-                Matrix44Affine& lrTransformB = maObjectTransforms[lContact.miIndexB];
+            VecFloat lvfWeightSumRecip = vpu::GetVecFloat_One() / (mavfBodyWeighting[lContact.miIndexA] + mavfBodyWeighting[lContact.miIndexB]);   // :64
+            Vector3 lDisp = lContact.mNormal * lvfAToBDotN * lvfWeightSumRecip;  // :65
 
-                // World-space positions of the two contact points (TransformPoint over each body's
-                // current transform) and the A->B separation vector (operator-).
-                const Vector3 lvWorldA = vpu::TransformPoint(lrTransformA, lContact.mPointOnA);
-                const Vector3 lvWorldB = vpu::TransformPoint(lrTransformB, lContact.mPointOnB);
-                const Vector3 lAToB    = vpu::Subtract(lvWorldB, lvWorldA);
-
-                // Penetration depth along the normal, clamped non-negative (vmsum3fp128 dot, vmaxfp
-                // against zero). vfAToBDotN is the broadcast VecFloat in the asm; the dot is
-                // de-modelled to a scalar, so the vmaxfp-against-zero clamp is a scalar max here.
-                const f32 lfDot       = vpu::Dot(lAToB, lContact.mNormal);
-                const f32 lvfAToBDotN = (lfDot > 0.0f) ? lfDot : 0.0f;
-
-                // Shared correction split by the two bodies' weight sum (vrefp + Newton refinement
-                // -> exact reciprocal here). lDisp is the depth-scaled normal divided by (wA+wB).
-                const f32 lfWeightA        = mavfBodyWeighting[lContact.miIndexA].GetFloat();
-                const f32 lfWeightB        = mavfBodyWeighting[lContact.miIndexB].GetFloat();
-                const f32 lfWeightSumRecip = 1.0f / (lfWeightA + lfWeightB);
-
-                const Vector3 lDisp = vpu::Mult(lContact.mNormal, lvfAToBDotN * lfWeightSumRecip);
-
-                // Push the two bodies apart: A advances (vmaddfp into A's Pos row), B retreats
-                // (vsubfp out of B's Pos row), each by its own weighted share.
-                lrTransformA.Pos() = vpu::Add(lrTransformA.Pos(), vpu::Mult(lDisp, lfWeightA));
-                lrTransformB.Pos() = vpu::Subtract(lrTransformB.Pos(), vpu::Mult(lDisp, lfWeightB));
-            }
+            maObjectTransforms[lContact.miIndexA].Pos() += lDisp * mavfBodyWeighting[lContact.miIndexA];     // :69
+            maObjectTransforms[lContact.miIndexB].Pos() -= lDisp * mavfBodyWeighting[lContact.miIndexB];     // :70
         }
 
-        // ---- car-on-world contacts: only the car (body A) moves ----
-        // asm: `if ( result[65225] > 0 ) do { ... } while ( v20 < result[65225] )`.
-        if (miNumWorldContacts > 0)
+        for (s32 liContact = 0; liContact < miNumWorldContacts; ++liContact)     // :73
         {
-            for (s32 liContact = 0; liContact < miNumWorldContacts; ++liContact)
-            {
-                const PenetrationContact& lContact = maWorldContacts[liContact];
+            const PenetrationContact& lContact = maWorldContacts[liContact];     // :75
+            Vector3 lAToB = lContact.mPointOnB - vpu::TransformPoint(lContact.mPointOnA, maObjectTransforms[lContact.miIndexA]);   // :76
+            VecFloat lvfAToBDotN = vpu::Max(vpu::GetVecFloat_Zero(), vpu::Dot(lAToB, lContact.mNormal));     // :80
 
-                Matrix44Affine& lrTransformA = maObjectTransforms[lContact.miIndexA];
-
-                // Only body A's point is transformed; mPointOnB is already a world point (the world
-                // is immovable, so it has no transform to apply).
-                const Vector3 lvWorldA = vpu::TransformPoint(lrTransformA, lContact.mPointOnA);
-                const Vector3 lAToB    = vpu::Subtract(lContact.mPointOnB, lvWorldA);
-
-                const f32 lfDot       = vpu::Dot(lAToB, lContact.mNormal);
-                const f32 lvfAToBDotN = (lfDot > 0.0f) ? lfDot : 0.0f;
-
-                // The car takes the full normal*depth correction (no weight split, no opposite body).
-                lrTransformA.Pos() = vpu::Add(lrTransformA.Pos(), vpu::Mult(lContact.mNormal, lvfAToBDotN));
-            }
+            maObjectTransforms[lContact.miIndexA].Pos() += lContact.mNormal * lvfAToBDotN;
         }
     }
 }

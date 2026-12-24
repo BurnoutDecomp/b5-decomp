@@ -148,18 +148,6 @@ namespace Deformation
         return &maDrivenPointData[liIndex];
     }
 
-    // ⭐ ADDED 2026-08-14 (deformation-mount wave). Checked per-sensor spec accessor (DWARF
-    // BrnStreamedDeformationSpec.h:200). ResetSensors @0x82623D60 inlines it per iteration:
-    //   asm: lbz r11, 0x652(spec); cmplw liSensorIndex, r11; blt skip
-    //        assert "liSensorIndex < mu8NumDeformationSensors" (:C9=201, non-gating tripwire)
-    //        result = 64 * liSensorIndex + spec + 272   (&maDeformationSensorSpecs[liSensorIndex])
-    const SensorSpec* StreamedDeformationSpec::GetDeformationSensorSpec(s32 liSensorIndex) const
-    {
-        CGS_ASSERT_AT(liSensorIndex < static_cast<s32>(mu8NumDeformationSensors),
-                   "liSensorIndex < mu8NumDeformationSensors", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 201);   // BrnStreamedDeformationSpec.h:201
-        return &maDeformationSensorSpecs[liSensorIndex];
-    }
-
     // ---- LocatorPointSpecList batch accessors ---------------------------------------------------
 
     // X360 @ 0x825E32F0. Return-by-value copy of the locator at luTag (X360 hidden struct-return:

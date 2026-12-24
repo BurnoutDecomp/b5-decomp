@@ -541,10 +541,6 @@ namespace Deformation
 
     namespace
     {
-        // The 0.01-style normal/limit tolerance the apply's magnitude gate compares against (the asm's
-        // vcmpgtfp against the splatted zero / the FLAGGED limit rows). Carried at the recovered shape.
-        const f32 KF_APPLY_EPSILON = 0.0099999998f;
-
         // ApplySensorImpulse walks the six signed body axes (E_NEXT_SENSOR_DIRECTION 0..5) building a
         // per-direction unit vector (the switch at 0x82607BAC). KI_NUM_APPLY_DIRECTIONS == 6.
         const s32 KI_NUM_APPLY_DIRECTIONS = 6;
@@ -566,10 +562,6 @@ namespace Deformation
         // each address, then disassembling the thunk:
         //     0x82C5D4D8  lfs f0, flt_82004014 (0.1)  ; vspltw ; stvx128 -> unk_82FB8080
         //     0x82C5D4F8  lfs f0, flt_820047C4 (15.0) ; vspltw ; stvx128 -> unk_82FB8010
-        // The strength-fade clamp bounds, plain .rdata scalars held in f30/f31 across the whole
-        // function (0x82607AD0 / 0x82607AE0):
-        const f32 KF_SHOWTIME_STRENGTH_FADE_MIN = 0.5f;  // flt_82001DA0 (f30)
-        const f32 KF_SHOWTIME_STRENGTH_FADE_MAX = 1.5f;  // flt_820945DC (f31)
 
         // ⭐⭐ RECOVERED 2026-08-15 (walls leg 8) -- the DRIVE-TIME DEFORMATION budget row,
         // &unk_82FB9520. Dynamic-init (zero in the image); initialiser @0x82C5D818..0x82C5D83C loads
@@ -619,10 +611,6 @@ namespace Deformation
         // ⭐ RECOVERED 2026-08-03. Note this one is NOT a splat: the initialiser @82C5D97C builds
         // {flt_82004014 (0.1), 0, 0, 0}, i.e. only the X lane carries the margin. A splat would have
         // inflated all three axes; the console inflates one.
-        // Lazy runtime vectors at 0x82FBA240, 0x82FBA230 and flag word 0x82FBA250.
-        Vector3 sTangentialScale;
-        Vector3 sTangentialReciprocalScale;
-        u32 sTangentialScaleFlags;
     }
 
     // -------------------------------------------------------------------------------------------------
@@ -650,9 +638,9 @@ namespace Deformation
     extern s32 siUpdateLocators;              // dword_82F2A36C
 
     // The "deformation parts enabled" debug flag the asm tests (byte_82F2A345). FLAG: real home is a
-    // debug-menu global not in-tree; carried as an honest file-static (default: parts enabled == true,
+    // debug-menu global not in-tree; defined here (default: parts enabled == true,
     // i.e. the non-degenerate path the asm takes when the flag is set).
-    static const bool gbDeformationPartsEnabled = true;   // FLAG: byte_82F2A345
+    bool gbDeformationPartsEnabled = true;   // FLAG: byte_82F2A345 (.data, 1 in the image); ARTIST loads it at every test, so it is not const
 
     // Wheel-tag body-part selectors used by PrepareIKPart's switch on the part's GetPartType(). These
     // are the asm switch keys; the placeholder EBodyParts enum has no named enumerators, so the keys
@@ -953,29 +941,8 @@ namespace Deformation
 
 	}
 
-    // =================================================================================================
-    // DeformableObject (constructor) @ 0x82603EF0
-    //   The X360 ctor wires the 20 embedded DeformationSensors' vtables/collision-generator sub-arrays
-    //   and seeds each sensor's owner back-pointer slot to -1. The asm runs `vector constructor
-    //   iterator` over each sensor's 3x64-byte BaseCollisionGenerator sub-array (the sensor's contact
-    //   generators) and stores the per-element vtable (off_82095228) + the -1 sentinel (sensor[+71]).
-    //   The first store (off_82095220) is THIS DeformableObject's own vtable.
-    //
-    //   MODELLED-VS-ASM: vtable wiring + placement-iteration is implicit in the C++ object model (the
-    //   embedded maDeformationSensors[20] are constructed by value), so the faithful C++ equivalent is
-    //   to default/zero the sensor array's owner-index sentinels. The asm's 20-iteration loop (v3 = 19,
-    //   `do ... while (v3 >= 0)`) is reproduced by name over maDeformationSensors.
-    // =================================================================================================
     DeformableObject::DeformableObject()
     {
-        // The 20 embedded maDeformationSensors are constructed BY VALUE: the host C++ object model runs
-        // each DeformationSensor's default ctor (which zero-inits via its own ClearVariables and
-        // vector-constructs its embedded contact generators), reproducing the asm's per-sensor
-        // `vector constructor iterator` + vtable wiring implicitly. The asm's extra per-sensor `-1`
-        // sentinel poke at sensor+0x11C (the owner/contact-gen index) lands on a DeformationSensor
-        // member with no public setter on the frozen sensor header, so it is left to the sensor's own
-        // ctor default. FLAG: promote to an explicit per-sensor owner-index reset when the sensor slice
-        // exposes it. No further work is required here -- the array is fully value-constructed.
     }
 
     // =================================================================================================
@@ -993,7 +960,7 @@ namespace Deformation
     void DeformableObject::SetEntitySphereSize(VecFloat lvfSize)
     {
         // Only the w lane (the entity radius) -- the second vperm's {0,1,2,7} with the roles swapped.
-        mLastLinearVelocityPlusEntityRadius.mV = __vrlimi(mLastLinearVelocityPlusEntityRadius.mV, lvfSize.mV, 1, 0);
+        mLastLinearVelocityPlusEntityRadius.SetPlus(lvfSize);
     }
 
     // =================================================================================================
@@ -1043,80 +1010,31 @@ namespace Deformation
     //   asm pokes raw (+26384 handling-body, +26392 game-mode word, +26410 swept-sphere flag). The ones
     //   with a named member are written by name; the rest are FLAGGED reconstructed-member writes.
     // =================================================================================================
-    bool DeformableObject::Prepare(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpInput, u16 lu16Index,
-                                   const AddDeformationModelEvent& lrEvent,
-                                   CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene,
-                                   DetachedPartManager* lpPartMgr, DetachedWheelManager* lpWheelMgr,
-                                   CgsNumeric::Random& lrRandom)
+    bool DeformableObject::Prepare(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput, u16 lu16DeformableObjectIndex,
+                                   const AddDeformationModelEvent& lEvent,
+                                   CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
+                                   DetachedPartManager* lpDetachedPartManager, DetachedWheelManager* lpDetachedWheelManager,
+                                   CgsNumeric::Random& lRandom)
     {
-        // Bind the scene/handling ids from the event, RE-READ off the raw asm 2026-08-14 (walls
-        // wave -- the two notes this block used to carry were both wrong against the bytes):
-        //   0x826421A0  ld  r8,  8(evt)     0x826421B0  std r8,  0x6710(this)  -> mHandlingBodyID (8B)
-        //   0x826421B8  lwz r27, 0x10(evt)  0x826421BC  stw r27, 0x6718(this)  -> mGlobalEntityId (4B)
-        // The +0x10 word is the event's mGlobalEntityId (BrnDeformationEvents.h layout note:
-        // mGlobalEntityId +0x10), NOT a "game-mode word", and the old "the asm does NOT touch
-        // +26388/+26392 in Prepare" claim was a pre-widening misread -- at the widened seats the
-        // pair lands at +26384/+26392 and Prepare writes BOTH.
-        mHandlingBodyID = lrEvent.mHandlingBodyID;
-        mGlobalEntityId = lrEvent.mGlobalEntityId;
-        // ⚠️ The header still carries the RECONSTRUCTED duplicate mu32GameModeState for the SAME
-        // console seat (+26392; its own :572 flag says "ALMOST CERTAINLY mGlobalEntityId"). Until
-        // that reconciliation lands, keep the two host members equal so _Update/_Detach's readers
-        // of either name see the console's one value.
-        mu32GameModeState = static_cast<u32>(lrEvent.mGlobalEntityId);
+        mHandlingBodyID = lEvent.mHandlingBodyID;
+        mGlobalEntityId = lEvent.mGlobalEntityId;
+        mpDeformationSpec = *reinterpret_cast<const StreamedDeformationSpec* const*>(lEvent.mModelHandle.mpResourceMemory);
+        mi16NumPhysicalParts = 0;
+        mi16NumHingedParts = 0;
+        mu16DeformableObjectIndex = lu16DeformableObjectIndex;
+        mbDoSweptSphereTests = lEvent.mbDoSweptSphereTests;
+        mbActive = true;
+        meAbsorptionSet = E_ABSORPTIONSET_NORMAL;
+        mi8NumPartsToForceHinging = 0;
+        mbDontPlayGlassPaneEffects = false;
 
-        // Resolve + cache the streamed spec from the model handle. ⭐ UN-PINNED 2026-08-14 (walls
-        // wave): the old `mpDeformationSpec = nullptr` FLAG ("the resolve is not expressible from
-        // the frozen event layout") predates the handle widening -- the event's mModelHandle IS the
-        // real CgsResource::ResourceHandle now, and the console resolve is ONE dereference of its
-        // leading pointer:
-        //   0x826421C0  lwz r27, 0(evt)     -- the handle's mpResourceMemory
-        //   0x826421C4  lwz r27, 0(r27)     -- *(mpResourceMemory) == the fixed-up spec pointer
-        //   0x826421D4  stw r27, 0x18E0(this)
-        // -- the exact `*reinterpret_cast<T* const*>(mpResourceMemory)` shape every CgsResourcePtr_*
-        // TU in the tree uses, and the same resolve ProcessValidateDeformationModelEvents
-        // @0x825DB14C..164 performs on the same seat.
-        mpDeformationSpec =
-            *reinterpret_cast<const StreamedDeformationSpec* const*>(lrEvent.mModelHandle.mpResourceMemory);
-
-        // ⭐ THE ATTACHED-VEHICLE BIND (walls wave; previously DROPPED entirely -- with it missing,
-        // every GetVehiclePhysics() consumer of a registered model would have dereferenced a NULL
-        // or stale body: StartVehicleContactGeneration's IsFrozen() read on frame one, the sensor
-        // impulse routing, the wall-impulse path):
-        //   0x826421F0  lwz r9, 0x90(evt)   -- AddDeformationModelEvent::mpVehiclePhysics
-        //   0x826421F4  stw r9, 0x194C(this)-- mVehicleBody's console +0x4 vehicle pointer
-        //                                      (6472 base + 4 == 6476 == 0x194C)
-        mVehicleBody.mpAttachedVehicle = lrEvent.mpVehiclePhysics;
-
-        // Pool index + the active/swept-sphere flags (asm: sth r5 -> +26290 index; stb 1 -> +26402
-        // active; lbz evt+0x9C -> stb +26410 swept flag; stw 0 -> +26460 / stb 0 -> +26417/+26415
-        // latches; sth 0 -> +26286/+26288 the two live-part counts).
-        mu16DeformableObjectIndex = lu16Index;
-        mbActive                  = true;
-        mbDoSweptSphereTests      = lrEvent.mbDoSweptSphereTests;
-        mi16NumPhysicalParts      = 0;   // 0x826421C8 sth 0, +0x66AE
-        mi16NumHingedParts        = 0;   // 0x826421CC sth 0, +0x66B0
-        // ⭐ LANDED 2026-08-27: the two byte latches the banner above already named but no line
-        // emitted. +26417 == mi8NumPartsToForceHinging (the forced-hinge budget CheckForForced-
-        // Detachment gates on -- it MUST start at 0), +26415 == mbDontPlayGlassPaneEffects.
-        // +26460 == meAbsorptionSet, cleared to NORMAL by the `stw 0`.
-        mi8NumPartsToForceHinging  = 0;   // stb 0, +26417
-        mbDontPlayGlassPaneEffects = false;   // stb 0, +26415
-        meAbsorptionSet            = E_ABSORPTIONSET_NORMAL;   // stw 0, +26460
-
-        // 0x826421F8..0x82642204: 25 x `stw 0` at +0x18E4 == mImpulsePasser's collidable-body map
-        // (PS3 0x76A844 calls ImpulsePasser::Prepare). A pooled slot re-prepared for another car must
-        // not keep the previous car's map slots (crash parity G20-D7, 2026-09-23).
+        mVehicleBody.Prepare(lEvent.mpVehiclePhysics);
         mImpulsePasser.Prepare();
 
-        // Full deformation reset to the event's initial-damage amount + base type (asm tail-call). The
-        // f32 initial-damage amount is broadcast into the VecFloat the reset takes (asm: vspltw of the
-        // single damage scalar).
-        const VecFloat lvfInitialDamage(lrEvent.mfInitialDamageAmount);
-        ResetDeformation(lpInput, lpScene, lpPartMgr, lpWheelMgr,
-                         lvfInitialDamage, lrEvent.meBaseDeformationType,
-                         /*lbForceFullIKSolve*/ false, lrRandom);
-        return true;   // asm: `return 1`
+        ResetDeformation(lpSimInput, lpSceneInterface, lpDetachedPartManager, lpDetachedWheelManager,
+                         lEvent.mfInitialDamageAmount, lEvent.meBaseDeformationType, false, lRandom);
+
+        return true;
     }
 
     // :358..:360 -- the three compression/scratch ratio vectors GetInitialCompressionScalesAndLimits selects between
@@ -1848,7 +1766,7 @@ namespace Deformation
         for (s32 liSensor = 0; liSensor < liNumSensors; ++liSensor)
         {
             // Inlined StreamedDeformationSpec::GetDeformationSensorSpec (its own :201 assert).
-            const SensorSpec* lpSensorSpec = mpDeformationSpec->GetDeformationSensorSpec(liSensor);
+            const SensorSpec* lpSensorSpec = mpDeformationSpec->GetSensorSpec(liSensor);
 
             // The sensor's collidable-body slot (sensor spec +0x32 == mu8SceneIndex, `lbz 0x32`).
             const u8 lu8SceneIndex = lpSensorSpec->GetSceneIndex();
@@ -2018,30 +1936,14 @@ namespace Deformation
     // =============================================================================================
     void DeformableObject::UpdateSensorDisplacements(VecFloat lvfTimeStep)
     {
-        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1027);   // line 1027 (non-gating tripwire)
+        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1027);
 
-        const s32 liNumSensors = GetNumSensors() - 4;   // *(mpDeformationSpec + 1618)
-        if ( liNumSensors <= 0 )
-        {
-            return;
-        }
+        u8 lu8NumSensors = mpDeformationSpec->GetNumDeformationSensors();   // :1029
 
-        for (s32 li = 0; li < liNumSensors; ++li)
+        for ( s32 liSensorIndex = 0; liSensorIndex < lu8NumSensors; ++liSensorIndex )   // :1034
         {
-            DeformationSensor& lrSensor = maDeformationSensors[li];
-            const Vehicle::VehiclePhysics* lpBody = mVehicleBody.GetVehiclePhysics();
-            const Matrix44Affine& lBodyTransform = lpBody->GetTransform();
-            const __vector4 vSource = lrSensor.GetLocalSpaceSphere()->mData.mV;
-            __vector4 vPosition = __vmulfp(lBodyTransform.yAxis.mV, __vspltw(vSource, 1));
-            vPosition = __vmaddfp(lBodyTransform.xAxis.mV, __vspltw(vSource, 0), vPosition);
-            vPosition = __vmaddfp(lBodyTransform.zAxis.mV, __vspltw(vSource, 2), vPosition);
-            const __vector4 vAngular = lpBody->GetAngularVelocity().mV;
-            const __vector4 vProduct = __vmulfp(vAngular, __vpermwi(vPosition, 0x63));
-            const __vector4 vCross = __vpermwi(__vnmsubfp(__vpermwi(vAngular, 0x63), vPosition, vProduct), 0x63);
-            const __vector4 vPointVelocity = __vaddfp(lpBody->GetLinearVelocity().mV, vCross);
-            const __vector4 vDisplacement = __vmulfp(vPointVelocity, lvfTimeStep.mV);
-            lrSensor.mPointDisplacement_BiggestImpulseThisFrame.mV =
-                __vrlimi(vDisplacement, lrSensor.mPointDisplacement_BiggestImpulseThisFrame.mV, 1, 0);
+            Vector3 lLocalVel = mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(maDeformationSensors[liSensorIndex].GetLocalPosition(), rw::physics::BODY_SPACE);   // :1037
+            maDeformationSensors[liSensorIndex].SetPointDisplacement(lLocalVel * lvfTimeStep);
         }
     }
 
@@ -2049,182 +1951,58 @@ namespace Deformation
                                                 VecFloat lvfTimeStep, VecFloat lvfIteration,
                                                 s32 liSensorIndex)
     {
-        BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
+        Vector3 lPointVel = mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lContact.mPointOnA, rw::physics::WORLD_SPACE);   // :1057
 
-        // Relative motion of the body point at the contact.
-        const Vector3 lvR = vpu::Subtract(lContact.mPointOnA, lpVehicle->GetPosition());
-        const Vector3 lRelativeMotion =
-            vpu::Add(lpVehicle->GetLinearVelocity(), vpu::Cross(lpVehicle->GetAngularVelocity(), lvR));
-
-        // Separating contact: no impulse.
-        if ( vpu::Dot(lRelativeMotion, lContact.mNormal) >= 0.0f )
+        if ( vpu::Dot(lPointVel, lContact.mNormal) >= vpu::GetVecFloat_Zero() )
         {
             return false;
         }
 
-        const VecFloat lvfRestitution = GetVehicleWorldRestitution(lContact);
+        Vector3  lImpulse;                                                // :1066
+        VecFloat lvfRestitution;                                          // :1067
+        VecFloat lvfInvInertia;                                           // :1068
 
-        Vector3 lImpulse(__vspltisw(0));
-        VecFloat lvfInvInertia(0.0f);
-        VecFloat lvfImpulseMagnitude = GetVehicleBody().CalculateCollisionImpulseWithInanimateObject(
-            lContact.mPointOnA, lRelativeMotion, lContact.mNormal, lvfRestitution, &lImpulse, &lvfInvInertia);
+        lvfRestitution = GetVehicleWorldRestitution(lContact);
+        mVehicleBody.GetVehiclePhysics()->CalculateCollisionImpulseWithInanimateObject(lContact.mPointOnA, lPointVel, lContact.mNormal,
+                                                                                      lvfRestitution, &lImpulse, &lvfInvInertia);
 
-        if ( lpVehicle->IsPlayerVehicleInShowtime() )   // 0x82624990, the vtable +0x10 virtual
+        if ( !mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime() )
         {
-            // 0x826249C4..0x82624A40 -- the LANDING gate, decoded operand for operand. The console
-            // builds sign(n.y) with a vcmpgtfp/vcmpgefp/vsel pair, multiplies it by n.y twice and
-            // compares the product against n.x*n.x + n.z*n.z:
-            //     |n.y| * n.y  >=  n.x^2 + n.z^2
-            // which is true only for an UPWARD-dominant normal (a landing), n.y == 0 aside. The
-            // form is transcribed rather than re-derived as `n.y > 0 && ...`, because those two
-            // spellings differ on a degenerate all-zero normal.
-            const Vector3& lrN = lContact.mNormal;
-            const f32 lfSignY  = (lrN.mV.y > 0.0f) ? 1.0f : ((lrN.mV.y < 0.0f) ? -1.0f : 0.0f);
-            if ( (lfSignY * lrN.mV.y) * lrN.mV.y >= (lrN.mV.x * lrN.mV.x + lrN.mV.z * lrN.mV.z) )
-            {
-                BrnPhysics::Vehicle::RaceCarPhysics* lpRaceCar = AsRaceCarPhysics();
-                if ( lpRaceCar != 0 )
-                {
-                    // ⚠️ OPERAND CORRECTED 2026-09-05 against ARTIST: `lvx128 v1, r0, r29`
-                    // @0x82624A50 loads the contact base (r29 == &lContact, i.e. +0x00 ==
-                    // mPointOnA), NOT r30 (== contact+0x20 == mNormal), which is live in the same
-                    // register window. The old body passed the normal. SetJustBounced stores that
-                    // vector into the lbBounceBoosting record at 0x82FB8490 (`stvx128 v127, r11,
-                    // 0x10` @0x825B8D9C), so it is a bounce POSITION.
-                    const CgsSceneManager::EntityId lNoEntity = 0u;
-                    lpRaceCar->SetJustBounced(lContact.mPointOnA, false, false, lNoEntity);
-                    if ( lpRaceCar->ShouldBounceBoostNextImpact() )
-                    {
-                        // ⚠️⚠️ SHAPE CORRECTED 2026-09-05 against ARTIST -- the numbers were right
-                        // and the arithmetic they were used in was not. The old body did
-                        // `mag = max(mag * 2.0, 8.0)` on the SCALAR magnitude. The console
-                        // (0x82624A78..0x82624AE4) scales the IMPULSE VECTOR and floors only its
-                        // Y lane, against 8.0 times the body's MASS:
-                        //     0x82624A98  vmulfp128 v0, v12, v0     ; impulse *= 2.0 (unk_82FB81E0)
-                        //     0x82624AB0  lvx128 v12, r10, r9       ; r9 == 0xE0 -> B+0xE0, which is
-                        //                                           ; ExternalPhysicsBody+0xD0 == mfMass
-                        //     0x82624AB4  vmulfp128 v13, v13, v12   ; 8.0 (unk_82FB9E80) * mass
-                        //     0x82624ACC/D0  fsubs + fsel           ; max(impulse.y, 8.0*mass)
-                        //     0x82624AD4  stfs f0, 0xB4(r1)         ; only lane 1 is written back
-                        // i.e. a showtime landing is guaranteed 8 m/s worth of UPWARD momentum. A
-                        // bare 8.0 was not merely a different number, it was a different unit
-                        // (~8 N.s instead of ~11,200 N.s on a 1400 kg car).
-                        lImpulse = vpu::Mult(lImpulse, KF_SHOWTIME_BOUNCE_BOOST_SCALE);
-                        const f32 lfMinBounce =
-                            KF_SHOWTIME_MIN_WORLD_BOUNCE_POWER.mV.x * GetVehicleBody().GetMass().mV.x;
-                        if ( lImpulse.mV.y < lfMinBounce )
-                        {
-                            lImpulse.mV.y = lfMinBounce;   // the fsel
-                        }
-                    }
-                }
-            }
-            // ⭐ NOTE THE ASYMMETRY, and it is the console's: the showtime arm does NOT apply the
-            // (iteration+1)*0.5 shaping. 0x826249A8..0x826249C0 (the `bne`-not-taken arm) is the
-            // only place the factor exists; the showtime arm branches straight to 0x82624AE8.
+            lImpulse *= (lvfIteration + vpu::GetVecFloat_One()) * vpu::GetVecFloat_Half();
         }
         else
         {
-            // 0x826249A8..0x826249BC, image-read immediates: impulse *= (iteration + 1.0) * 0.5.
-            //     vcsxwfp128 v127, v124, 0  == float(1) / 2^0 == 1.0
-            //     vcsxwfp128 v13,  v124, 1  == float(1) / 2^1 == 0.5
-            //     vaddfp128  v12, v122(iteration), v127 ; vmulfp128 v13, v12, v13
-            //     vmulfp128  v10, v0(impulse), v13
-            // UpdateContacts feeds iteration == 0 unconditionally (9225f00e: `vspltisw128 v126,0`
-            // hoisted out of the apply loop), so this is exactly x0.5 on every world contact.
-            const f32 lfShape = (lvfIteration.mV.x + 1.0f) * 0.5f;
-            lImpulse = vpu::Mult(lImpulse, lfShape);
-        }
+            Vehicle::RaceCarPhysics* lpRaceCarPhysics = static_cast<Vehicle::RaceCarPhysics*>(mVehicleBody.GetVehiclePhysics());   // :1087
 
-        // The WORLD-contact params block. ⭐ RE-READ OFF ARTIST 2026-09-05: the console's params
-        // base is r1+0xE0 (`addi r5, r1, 0xE0` @0x82624B30) and ApplySensorImpulse memcpys 0xC0
-        // bytes from it (`li r5, 0xC0` @0x826078F8), which pins sizeof(ImpulseParams) == 192 and
-        // makes every store below checkable by displacement. ARTIST writes EXACTLY SEVEN fields:
-        //     0x82624B10  stvx128 -> r1+0x100  (+0x20)  mImpulsePosition   = lContact.mPointOnA
-        //     0x82624B4C  stw   0 -> r1+0x130  (+0x50)  mePositionSpace    = WORLD_SPACE
-        //     0x82624B44  stvx128 -> r1+0x140  (+0x60)  mvfInverseInertia
-        //     0x82624B6C  stvx128 -> r1+0x150  (+0x70)  mvfTimeStep        (v123 == the v1 arg)
-        //     0x82624B84  stvx128 -> r1+0x160  (+0x80)  mvfVelocityAlongNormal
-        //     0x82624B64  stw     -> r1+0x190  (+0xB0)  mpImpulsePasser    = this+0x18E4
-        //     0x82624B80  stb   1 -> r1+0x198  (+0xB8)  mbWorldContact     = true
-        //
-        // ⛔ AND THREE STORES THIS BODY USED TO MAKE THAT THE CONSOLE DOES NOT -- removed, with the
-        // reason, because "the caller sets it" was a load-bearing claim elsewhere in the tree:
-        //   * mvfImpulseMagnitude (+0x00) and mWorldImpulseDirection (+0x10). ARTIST leaves both as
-        //     stack garbage here; ApplySensorImpulse overwrites them from its OWN arguments the
-        //     moment it starts (`vmr128 v120,v4` / `vmr128 v116,v3` in its prologue, then the two
-        //     assignments at the head of its params seed), and further uses its local copy of both
-        //     slots as scratch (`stw r30, var_290` @0x82607C8C is +0x00 holding a sensor pointer).
-        //     Keeping the caller store was therefore harmless but WRONG -- and specifically it
-        //     wrote the UNSHAPED solved magnitude into a field the shaped one owns, which is the
-        //     exact shape a 2x momentum bug would have taken if anything downstream had read it.
-        //   * meAbsorptionSet (+0xB4). ApplySensorImpulse reads it from `this+0x675C` itself
-        //     (`lwz r10, 0x675C(r17)` @0x8260793C). The note in BrnDeformableObject_Update.cpp
-        //     saying "the world path set it in the caller, so this is the console's own single
-        //     point of truth for both paths" is REFUTED by the asm: neither caller sets it, and
-        //     ApplySensorImpulse is the single point of truth for both.
-        ImpulseParams lParams;
-        lParams.mvfInverseInertia      = lvfInvInertia;                        // 0x82624B44 -> +0x60
-        lParams.mvfTimeStep            = lvfTimeStep;                          // 0x82624B6C -> +0x70
-        lParams.mePositionSpace        = rw::physics::WORLD_SPACE;             // 0x82624B4C -> +0x50
-        lParams.mImpulsePosition       = lContact.mPointOnA;                   // 0x82624B10 -> +0x20
-        lParams.mbWorldContact         = true;                                 // 0x82624B80 -> +0xB8
-        // +0x80 mvfVelocityAlongNormal @0x82624B84. The value is `vmsum3fp128 v11, v125, v11`
-        // @0x82624AF8 (dot3(relMotion, mNormal)) passed through `vandc v12, v11, v12` @0x82624B3C
-        // where v12 == vslw(vspltisw -1) == 0x80000000, i.e. the SIGN BIT IS CLEARED. So the field
-        // is |closing speed|. The function has already returned false for a separating contact, so
-        // the dot is negative here and the abs is what makes ApplySensorImpulse's line-319 `>= 0`
-        // assert hold. (The PS3 twin spells the same thing with vsldoi/vaddfp.)
-        {
-            const f32 lfClosing    = vpu::Dot(lRelativeMotion, lContact.mNormal);
-            const f32 lfAbsClosing = (lfClosing < 0.0f) ? -lfClosing : lfClosing;
+            if ( vpu::Sgn(lContact.mNormal.Y()) * lContact.mNormal.Y() * lContact.mNormal.Y()
+                 >= lContact.mNormal.X() * lContact.mNormal.X() + lContact.mNormal.Z() * lContact.mNormal.Z() )
             {
-                const VecFloat lAggregateValue(lfAbsClosing);
-                lParams.mvfVelocityAlongNormal = lAggregateValue;
+                lpRaceCarPhysics->SetJustBounced(lContact.mPointOnA, false, false, 0);
+
+                if ( lpRaceCarPhysics->ShouldBounceBoostNextImpact() )
+                {
+                    lImpulse *= KF_SHOWTIME_BOUNCE_BOOST_SCALE;
+                    f32 lfMinBouncePower = (KF_SHOWTIME_MIN_WORLD_BOUNCE_POWER * mVehicleBody.GetVehiclePhysics()->GetMass()).GetFloat();   // :1101
+                    lImpulse.SetY(rw::math::fpu::Max(lImpulse.Y().GetFloat(), lfMinBouncePower));
+                }
             }
         }
-        // +0xB0 mpImpulsePasser -- `addi r10, r31, 0x18E4` @0x82624B48 then `stw r10, 0x190(r1)`
-        // @0x82624B64 (the PS3 twin spells the identical pair at 0x746F6C/0x746F98).
-        // ⭐⭐ THE CHAIN'S HANDLE: this is the ONLY route by which an ordinary world contact reaches
-        // the momentum bank (sensor absorbs -> PassOnImpulse -> slot 0 == &mVehicleBody ->
-        // VehicleRigidBody::RecievePassedOnImpulse -> VehiclePhysics::ApplyWallContactImpulse ->
-        // ExternalPhysicsBody::AddWorldSpaceImpulse).
-        lParams.mpImpulsePasser        = &mImpulsePasser;                      // 0x82624B48/B64
 
-        // ⭐⭐⭐ THE NORMALIZE, now read off ARTIST rather than the PS3 twin. 0x82624AF4 takes
-        // `vmsum3fp128 v0, v10, v10` == |shaped impulse|^2, 0x82624B40/0x82624B88 open TWO
-        // independent `vrsqrtefp` pipelines over it, each refined twice (the vnmsubfp128/vmaddfp
-        // pairs at 0x82624B98..0x82624BE4), and the two results publish the pair the callee wants:
-        //     0x82624BD0  vmulfp128 v3, v10, v12   ; impulse * rsqrt  == THE UNIT DIRECTION (arg v3)
-        //     0x82624BE8  vmulfp128 v0, v0,  v13   ; |imp|^2  * rsqrt == THE LENGTH          (arg v4)
-        //     0x82624BEC  vsel v4, v0, v9, v5      ; v5 == vcmpeqfp128(0, |imp|^2) -> zero guard
-        // vpu::NormalizeReturnMagnitude is the house model of exactly that double publish, zero
-        // guard included. ⭐ Note the LENGTH is taken from the SHAPED impulse, so the x0.5 above
-        // reaches the sensor through this magnitude and not only through the direction.
-        Vector3   lImpulseUnit;
-        const f32 lfImpulseLength = vpu::NormalizeReturnMagnitude(lImpulse, lImpulseUnit);
-        const VecFloat lvfShapedMagnitude(lfImpulseLength);
+        VecFloat lvfImpulseMagnitude = vpu::Magnitude(lImpulse);   // :1108
+        lImpulse = vpu::Normalize(lImpulse);
 
+        ImpulseParams lParams;                                     // :1111
+        lParams.mImpulsePosition       = lContact.mPointOnA;
+        lParams.mvfInverseInertia      = lvfInvInertia;
+        lParams.mePositionSpace        = rw::physics::WORLD_SPACE;
+        lParams.mpImpulsePasser        = &mImpulsePasser;
+        lParams.mvfTimeStep            = lvfTimeStep;
+        lParams.mbWorldContact         = true;
+        lParams.mvfVelocityAlongNormal = vpu::Abs(vpu::Dot(lPointVel, lContact.mNormal));
 
+        ApplySensorImpulse(lvfTimeStep, lContact, lParams, lPointVel, lImpulse, lvfImpulseMagnitude,
+                           GetDeformationSensor(liSensorIndex), true, false);
 
-
-        // 0x82624BF0. The GPR argument list is pinned by the asm and by the sibling: r7 and r8 are
-        // `li r7, 1` @0x82624B2C and `li r8, 0` @0x82624B0C here, while ApplyCarCarImpulse's
-        // reversed half sets the pair the other way round (`li r7, 0` @0x82625160 / `li r8, 1`
-        // @0x82625150) -- which is exactly the (lbAddToSpy=false, lbUseNormalScaledFriction=true)
-        // this TU already committed for that call, so the mapping is corroborated, not assumed.
-        // ⚠️ CORRECTED 2026-09-05: lbUseNormalScaledFriction is FALSE on the world path; this body
-        // passed true. It cannot change behaviour on ARTIST either -- r8 is never read anywhere in
-        // ApplySensorImpulse @0x826078B0 (the register does not appear once in its 699-instruction
-        // listing), so the parameter is DEAD in this build of the console too. Corrected because it
-        // is now proved, and flagged here so nobody re-derives the flag as a momentum suspect.
-        // The sensor argument is `(liSensorIndex + 15) * 0x1B0 + this` (`addi r11, r26, 0xF` /
-        // `mulli r11, r11, 0x1B0` / `add r6, r11, r31` @0x82624B00..0x82624B28) == the
-        // GetDeformationSensor(liSensorIndex) this call already used: maDeformationSensors is at
-        // this + 15*432 and the record stride is 432.
-        ApplySensorImpulse(lvfTimeStep, lContact, lParams, lRelativeMotion, lImpulseUnit,
-                           lvfShapedMagnitude, GetDeformationSensor(liSensorIndex),
-                           /*lbAddToSpy*/ true, /*lbUseNormalScaledFriction*/ false);
         return true;
     }
 
@@ -2233,257 +2011,108 @@ namespace Deformation
     // ---------------------------------------------------------------------------------------------
     bool DeformableObject::ApplyCarCarImpulse(const StoredImpulseContact& lContact, VecFloat lvfTimeStep,
                                               VecFloat lvfIteration, s32 liSensorIndex,
-                                              const CgsNumeric::Random& lRandom)
+                                              CgsNumeric::Random& lRandom)
     {
-        // The contact must reference the other car + the sensor on it that owns the contact.
-        CGS_ASSERT_AT(lContact.mpOtherSensor  != 0, "lContact.mpOtherSensor", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1149);
-        CGS_ASSERT_AT(lContact.mpOtherVehicle != 0, "lContact.mpOtherVehicle", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1150);
+        CGS_ASSERT_AT(lContact.mpOtherSensor, "lContact.mpOtherSensor", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1149);
+        CGS_ASSERT_AT(lContact.mpOtherVehicle, "lContact.mpOtherVehicle", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1150);
 
-        ExternalPhysicsBody&       lThisBody  = GetVehicleBody();
-        DeformableObject&          lOtherCar  = *lContact.mpOtherVehicle;
-        ExternalPhysicsBody&       lOtherBody = lOtherCar.GetVehicleBody();
+        mVehicleBody.GetVehiclePhysics()->SetFrozen(false);
+        mVehicleBody.GetVehiclePhysics()->ResetCoolDown();
 
-        // The contact wakes THIS body (asm 0x82624CAC `stb r29(0), 0x70(vehiclePhysics)` == mbFrozen).
-        // ⚠️ ONLY this one: the console never clears the OTHER car's frozen byte here, and the
-        // banner that used to read "wakes both bodies" was wrong about the console, not about the
-        // code. The other car is woken by its own UpdateFreezing once this impulse gives it speed.
-        lThisBody.SetFrozen(false);
+        Vector3 lPointVel;         // :1155
+        Vector3 lPoint2Vel;        // :1156
+        lPointVel = mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lContact.mPointOnA, rw::physics::WORLD_SPACE);
+        lPoint2Vel = lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->GetLocalVelocity(lContact.mPointOnB, rw::physics::WORLD_SPACE);
+        Vector3 lRelativeMotion = lPointVel - lPoint2Vel;                          // :1160
 
-        // THE CONTACT COOL-DOWN RESET THIS BODY OWNS.
-        // asm 0x82624CB4..0x82624CC8:
-        //     lwz  r11, 0x194C(this)            ; the attached VehiclePhysics
-        //     addi r11, r11, 0x1060             ; mvTimeStandingStill_CoolDown_...
-        //     lvx128 v0 ; vrlimi128 v0, v126(0), 4, 0 ; stvx128 v0
-        // mask 4 == insert lane 1 == the .y CoolDown lane. Same lane ReadPotentialContact zeroes
-        // for both cars on acceptance; the console zeroes it AGAIN here, for the car being solved.
+        VecFloat lvfClosingSpeed = vpu::Dot(lRelativeMotion, -lContact.mNormal);   // :1163
+        if ( lvfClosingSpeed <= vpu::GetVecFloat_Zero() )
         {
-            BrnPhysics::Vehicle::VehiclePhysics* const lpThisVehicle = mVehicleBody.GetVehiclePhysics();
-            if (lpThisVehicle != 0)
-            {
-                lpThisVehicle->mvTimeStandingStill_CoolDown_TimeWithoutTraction_TimeWithTraction.mV.y = 0.0f;
-            }
+            return false;
         }
 
-        // -------- closing velocity at the contact --------
-        // Velocity of each body at its contact point (linear + omega x r), in world space.
-        const Vector3 lPointVel  = lThisBody.GetLocalVelocity(lContact.mPointOnA, rw::physics::WORLD_SPACE);
-        const Vector3 lPoint2Vel = lOtherBody.GetLocalVelocity(lContact.mPointOnB, rw::physics::WORLD_SPACE);
+        Vector3  lImpulse;                                      // :1169
+        VecFloat lvfInvInertiaA;                                // :1170
+        VecFloat lvfInvInertiaB;                                // :1171
+        VecFloat lvfRestitution = vpu::GetVecFloat_Zero();      // :1172
 
-        // THE NEGATED NORMAL. The closing-speed test is computed against -mNormal; against
-        // +mNormal no car-on-car contact -- race car vs traffic or race car vs race car -- ever
-        // transfers momentum.
-        //   X360 0x82624CD8  lvx128  v10, r0, r23         ; r23 == &lContact.mNormal (contact+0x20)
-        //        0x82624CD4  vslw128 v0, v127, v127       ; v0 == 0x80000000 splat (the sign bit)
-        //        0x82624CEC  vxor    v9, v10, v0          ; v9  == -mNormal
-        //        0x82624D4C  vsubfp128 v125, v0, v13      ; v125 == pointVelA - pointVelB
-        //        0x82624D50  vmsum3fp128 v122, v125, v9   ; closing == dot3(relMotion, -mNormal)
-        //        0x82624D54  vcmpgefp128. v0, v126(0), v122 ; `0 >= closing` -> return 0
-        // The contact normal points from B to A, so a car CLOSING on the other has
-        // dot(relMotion, +normal) < 0 and dot(relMotion, -normal) > 0. With the un-negated normal
-        // the `<= 0` gate rejected exactly the contacts it is meant to accept.
-        // ⚠️ The same -mNormal is handed to CalculateCollisionImpulseWithBody below
-        // (asm 0x82624D8C `vxor v4, v10, v0` -> the v4 argument slot).
-        const Vector3 lRelativeMotion = vpu::Subtract(lPointVel, lPoint2Vel);
-        const Vector3 lNegatedNormal  = vpu::Negate(lContact.mNormal);          // 0x82624CEC / 0x82624D8C
-        const f32     lfClosingSpeed  = vpu::Dot(lRelativeMotion, lNegatedNormal);
+        mVehicleBody.GetVehiclePhysics()->CalculateCollisionImpulseWithBody(*lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics(),
+                                                                           lContact.mPointOnA, lContact.mPointOnB, lRelativeMotion, -lContact.mNormal,
+                                                                           lvfRestitution, &lImpulse, &lvfInvInertiaA, &lvfInvInertiaB);
 
-        // Separating (or at rest): nothing to do (asm: the `0 >= closingSpeed` early `_restvmx_122(0)`).
-        if (lfClosingSpeed <= 0.0f)
-            return false;
-
-        // -------- solve the two-body collision impulse --------
-        // THE RESTITUTION ARGUMENT IS A HARD ZERO, not
-        // GetVehicleWorldRestitution. `vmr128 v5, v126` @0x82624D98 with v126 == vspltisw128 0
-        // (@0x82624C94), and the function's xrefs_from carries NO call to
-        // GetVehicleWorldRestitution at all (only CalculateCollisionImpulseWithBody,
-        // SetJustBounced, IsBounceBoosting and ApplySensorImpulse). The GetVehicleWorldRestitution
-        // call that stood here was imported from the WORLD sibling, where the PS3 body really does
-        // consult it. A car-on-car shunt in Burnout is perfectly inelastic; cars do not bounce off
-        // each other.
-        const VecFloat lvfRestitution(0.0f);   // v5 == v126 == 0
-
-        Vector3  lImpulse;        // j * n  (the impulse vector the solver writes)
-        VecFloat lvfInvInertiaA;  // this car's inverse effective-mass term
-        VecFloat lvfInvInertiaB;  // the other car's inverse effective-mass term
-        const VecFloat lvfImpulseMagnitude = lThisBody.CalculateCollisionImpulseWithBody(
-            lOtherBody, lContact.mPointOnA, lContact.mPointOnB, lRelativeMotion, lNegatedNormal,
-            lvfRestitution, &lImpulse, &lvfInvInertiaA, &lvfInvInertiaB);
-
-
-        // -------- Showtime / bounce-boost shaping (0x82624DB4..0x82625040) --------
-        Vehicle::RaceCarPhysics* lpRaceCarPhysics = AsRaceCarPhysics();
-        const bool lbThisInShowtime = lpRaceCarPhysics->IsPlayerVehicleInShowtime();
-        if (lbThisInShowtime)
+        if ( !mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime() )
         {
-            if ((static_cast<u32>(lOtherCar.GetGlobalEntityId()) >> 24) == KU_TRAFFIC_ENTITY_OWNER)
+            lImpulse *= (lvfIteration + vpu::GetVecFloat_One()) * vpu::GetVecFloat_Half();
+
+            if ( GetGlobalEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {
-                const bool lbOverMinStress = vpu::MagnitudeSquared(lImpulse) >= KF_SHOWTIME_BIG_IMPACT_MAGNITUDE.mV.x;
-                // v1 = contact+0, r6 = OTHER object's global entity ID (0x82624E68/EA4).
-                lpRaceCarPhysics->SetJustBounced(lContact.mPointOnA, true, lbOverMinStress,
-                                                lOtherCar.GetGlobalEntityId());
-
-                // Floor only the Y impulse using THIS car's mass and the bounce power.
-                // 0x82624EC4 loads VehiclePhysics+0xE0 (mass), not accumulated impulse.
-                const f32 lfMinBouncePower = lThisBody.GetMass().mV.x *
-                    (lpRaceCarPhysics->IsBounceBoosting() ? KF_SHOWTIME_MIN_VEHICLE_BOOST_POWER.mV.x
-                                                         : KF_SHOWTIME_MIN_VEHICLE_BOUNCE_POWER.mV.x);
-                lImpulse.mV.y = (lImpulse.mV.y > lfMinBouncePower) ? lImpulse.mV.y : lfMinBouncePower;
-
-                // 0x82624FB4..FCC: traffic mass / 1500 clamped to [.75,1.5] affects Y.
-                // vperm mask 82CDA350 selects {lateral, massScale, lateral, lateral}.
-                const f32 lfMassFactor = lOtherBody.GetMass().mV.x * KF_BOUNCE_MASS_FACTOR;
-                const f32 lfMassScale = (lfMassFactor < KF_SHOWTIME_MIN_VEHICLE_MASS_SCALE.mV.x) ? KF_SHOWTIME_MIN_VEHICLE_MASS_SCALE.mV.x
-                    : (lfMassFactor > KF_SHOWTIME_MAX_VEHICLE_MASS_SCALE.mV.x) ? KF_SHOWTIME_MAX_VEHICLE_MASS_SCALE.mV.x : lfMassFactor;
-                const rw::math::vpu::VectorIntrinsic lBounceScale = {
-                    KF_SHOWTIME_PLAYER_CAR_HIT_IMPULSE_SCALE.mV.x, lfMassScale, KF_SHOWTIME_PLAYER_CAR_HIT_IMPULSE_SCALE.mV.x, KF_SHOWTIME_PLAYER_CAR_HIT_IMPULSE_SCALE.mV.x };
-                const Vector3 lvBounceScale(lBounceScale);
-                lImpulse = vpu::Mult(lImpulse, lvBounceScale);
-
-                // 0x82624FD8..0x82625004 keeps all velocity lanes, flooring only Y to zero.
-                Vector3 lLinearVelocity = lThisBody.GetLinearVelocity();
-                lLinearVelocity.mV.y = lLinearVelocity.mV.y >= 0.0f ? lLinearVelocity.mV.y : 0.0f;
-                lThisBody.SetLinearVelocity(lLinearVelocity);
-
-                // 0x82625008..0x82625040: one LCG step, (old seed hi % 3 == 0), then
-                // `lwz r8,0x30(contact) ; stb r11,0x672D(r8)` -- the TRAFFIC car's
-                // mbForceWheelsToDetach, written 0 or 1 every time (an assignment, not an OR).
-                // Its next crashing UpdateWheels twists all four wheels and sheds them on the pass
-                // after. (Crash parity G19-D1, 2026-09-23: this stored into an invented trailing
-                // byte nothing read, so a Showtime bounce never stripped a traffic car's wheels.)
-                const u32 luDraw = const_cast<CgsNumeric::Random&>(lRandom).RandomUInt();
-                lOtherCar.mbForceWheelsToDetach = ((luDraw % 3u) == 0u);
+                if ( lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime()
+                     || lContact.mpOtherVehicle->mbShowtimeShunting )
+                {
+                    mbShowtimeShunting = true;
+                    lImpulse *= KF_SHOWTIME_HIT_BY_PLAYER_CAR_IMPULSE_SCALE;
+                }
             }
         }
         else
         {
-            const f32 lfBareShapeFactor = (lvfIteration.mV.x + 1.0f) * 0.5f;
-            lImpulse = vpu::Mult(lImpulse, lfBareShapeFactor);
-            if ((static_cast<u32>(GetGlobalEntityId()) >> 24) == KU_TRAFFIC_ENTITY_OWNER)
+            if ( lContact.mpOtherVehicle->GetGlobalEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {
-                const Vehicle::RaceCarPhysics* lpOtherRaceCar = lOtherCar.AsRaceCarPhysics();
-                if (lpOtherRaceCar->IsPlayerVehicleInShowtime() || lOtherCar.HasBouncedThisFrame())
+                Vehicle::RaceCarPhysics* lpRaceCarPhysics = static_cast<Vehicle::RaceCarPhysics*>(mVehicleBody.GetVehiclePhysics());   // :1205
+                VecFloat lfNormalStressMagnitude = vpu::MagnitudeSquared(lImpulse);                                                    // :1209
+                lpRaceCarPhysics->SetJustBounced(lContact.mPointOnA, true, lfNormalStressMagnitude >= KF_SHOWTIME_BIG_IMPACT_MAGNITUDE,
+                                                 lContact.mpOtherVehicle->GetGlobalEntityId());
+
+                VecFloat lfMinBouncePower = mVehicleBody.GetVehiclePhysics()->GetMass().GetFloat();                                    // :1218
+                if ( lpRaceCarPhysics->IsBounceBoosting() )
                 {
-                    SetHasBouncedThisFrame(true);
-                    lImpulse = vpu::Mult(lImpulse, KF_SHOWTIME_HIT_BY_PLAYER_CAR_IMPULSE_SCALE);
+                    lfMinBouncePower *= KF_SHOWTIME_MIN_VEHICLE_BOOST_POWER;
                 }
+                else
+                {
+                    lfMinBouncePower *= KF_SHOWTIME_MIN_VEHICLE_BOUNCE_POWER;
+                }
+                lImpulse.SetY(vpu::Max(VecFloat(lImpulse.Y()), lfMinBouncePower));
+
+                VecFloat lfMassFactorScale = vpu::Clamp(lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->GetMass() / 1500.0f,   // :1232
+                                                        KF_SHOWTIME_MIN_VEHICLE_MASS_SCALE, KF_SHOWTIME_MAX_VEHICLE_MASS_SCALE);
+                Vector3 lScale(KF_SHOWTIME_PLAYER_CAR_HIT_IMPULSE_SCALE, lfMassFactorScale, KF_SHOWTIME_PLAYER_CAR_HIT_IMPULSE_SCALE);    // :1237
+                lImpulse *= lScale;
+
+                Vector3 lLinearVelocity = mVehicleBody.GetVehiclePhysics()->GetLinearVelocity();                                       // :1244
+                lLinearVelocity.SetY(rw::math::fpu::Max(lLinearVelocity.Y().GetFloat(), 0.0f));
+                lpRaceCarPhysics->SetLinearVelocity(lLinearVelocity);
+
+                lContact.mpOtherVehicle->mbForceWheelsToDetach = (lRandom.RandomUInt() % 3) == 0;
             }
         }
 
-        // -------- apply the equal-and-opposite impulse to both cars --------
-        // Build the impulse parameter block.
-        //
-        // THE DROPPED STORES. `ImpulseParams` is a 0xC0 == 192-byte
-        // POD and `ImpulseParams lParams;` leaves every field this function does not assign as
-        // UNINITIALISED STACK. Five fields the console writes here were never written in-tree, and
-        // one of them (mpImpulsePasser) was the leg-8 access violation: the sensor's chain forward
-        // does `if (params->mpImpulsePasser) params->mpImpulsePasser->PassOnImpulse(...)`, which on
-        // stack garbage passes the test and then reads `mapCollidableBodies[i]` off a garbage `this`.
-        // ⚠️⚠️ A NON-NULL GARBAGE POINTER DEFEATS A NULL TEST -- the carried rule, one level up.
-        // Every store below is asm-attested at the address in its comment (X360 @0x82624C08).
-        ImpulseParams lParams;
-        lParams.mvfImpulseMagnitude    = lvfImpulseMagnitude;
-        lParams.mWorldImpulseDirection = lContact.mNormal;
+        VecFloat lvfImpulseMagnitude = vpu::Magnitude(lImpulse);   // :1255
+        lImpulse = vpu::Normalize(lImpulse);
+
+        ImpulseParams lParams;                                     // :1258
+        lParams.mePositionSpace        = rw::physics::WORLD_SPACE;
+        lParams.mImpulsePosition       = lContact.mPointOnA;
         lParams.mvfInverseInertia      = lvfInvInertiaA;
-        lParams.mvfTimeStep            = lvfTimeStep;                          // 0x82625120 -> +0x70
-        lParams.mePositionSpace        = rw::physics::WORLD_SPACE;             // 0x82625060 -> +0x50 (r29 == 0)
-        lParams.mImpulsePosition       = lContact.mPointOnA;                   // 0x82625078 -> +0x20 (lvx r31 == &lContact)
-        lParams.mbWorldContact         = false;                                // 0x82625124 -> +0xB8 (stb r29 == 0)
-        // +0x80 mvfVelocityAlongNormal <- v122 == vmsum3fp128(relativeMotion, normal) @0x82624D50,
-        // i.e. the CLOSING SPEED, stored at 0x8262510C. Positive by construction on this path (the
-        // function has already early-returned when it is <= 0), which is exactly why the head's
-        // `ASSERT(mvfVelocityAlongNormal >= 0)` (line 319) never fires on console.
-        {
-            const VecFloat lAggregateValue(lfClosingSpeed);
-            lParams.mvfVelocityAlongNormal = lAggregateValue;
-        }
-        // +0xB0 mpImpulsePasser <- `addi r11, r30, 0x18E4 ; stw r11, var_D0(r1)` @0x82625118/28.
-        // 0x18E4 is this object's mImpulsePasser map base (the same base ResetSensors' inlined
-        // SetCollidableBodyMap stores through). THIS is the chain's handle -- without it the sensor
-        // forwards into garbage.
-        lParams.mpImpulsePasser        = &mImpulsePasser;                      // 0x82625118/0x82625128
-        // (+0xB4 meAbsorptionSet is written by ApplySensorImpulse itself, `lwz r10,0x675C(this)`
-        //  @0x8260793C -> `stw r10, var_1DC` @0x82607940; see that TU.)
+        lParams.mvfVelocityAlongNormal = lvfClosingSpeed;
+        lParams.mvfTimeStep            = lvfTimeStep;
+        lParams.mbWorldContact         = false;
+        lParams.mpImpulsePasser        = &mImpulsePasser;
 
-        // THE NORMALIZE THE TREE HAD DROPPED. ApplySensorImpulse's
-        // arg 5 is named `lImpulseDir` and arg 6 `lvfImpulseMagnitude`, and the console means both
-        // names literally: it runs ONE rsqrt pipeline over the shaped impulse and hands the callee
-        // the UNIT direction and the LENGTH separately. X360 @0x82625044..0x826250EC:
-        //     lvx128 v9, var_200            ; the shaped impulse
-        //     vmsum3fp128 v0, v9, v9        ; |imp|^2
-        //     vrsqrtefp + two Newton refines
-        //     vmulfp128 v0, v0, v11         ; |imp|^2 * rsqrt   == the LENGTH
-        //     vmulfp128 v3, v9, v13         ; imp     * rsqrt   == the UNIT DIRECTION
-        //     vsel128 v126, v0, v7, v126    ; zero-length guard on the length
-        //     0x826250FC stvx128 v3 -> var_200   (the local impulse is REPLACED by the unit form)
-        //     0x82625108 vmr128  v4, v126        ; arg 4 (v4) == the LENGTH
-        //                          v3            ; arg 3 (v3) == the UNIT DIRECTION
-        // (PS3 does the identical thing at 0x746FF8..0x74703C for the world twin; its ABI puts the
-        //  vector args in v2..v5, which is what makes `vmr v2, v27` == the timeStep argument.)
-        // ⛔ WHY IT MATTERS: `ApplySensorImpulse` forms the per-direction impulse as
-        // `lImpulseDir * lvfImpulseMagnitude` (`vmulfp128 v126, v116, v120` @0x82607AB4). Feeding it
-        // a magnitude-BEARING direction squares the impulse -- measured live before this landed:
-        // the +Y floor contact handed the vehicle body 2.15e5 instead of ~7e2. A dimensionally
-        // impossible number, which is exactly how it was caught.
-        Vector3   lImpulseUnit;
-        const f32 lfImpulseLength = vpu::NormalizeReturnMagnitude(lImpulse, lImpulseUnit);
-        const VecFloat lvfShapedMagnitude(lfImpulseLength);
+        ApplySensorImpulse(lvfTimeStep, lContact, lParams, lRelativeMotion, lImpulse, lvfImpulseMagnitude,
+                           GetDeformationSensor(liSensorIndex), true, true);
 
-
-        // This car: apply the impulse as-is at the contact (sensor liSensorIndex), adding to the spy.
-        DeformationSensor* lpSensor = GetDeformationSensor(liSensorIndex);
-        ApplySensorImpulse(lvfTimeStep, lContact, lParams, lRelativeMotion, lImpulseUnit,
-                           lvfShapedMagnitude, lpSensor, /*lbAddToSpy*/ true,
-                           /*lbUseNormalScaledFriction*/ true);
-
-        // The other car: apply the reversed contact (A<->B, normal negated) with the negated impulse
-        // and its own inverse-inertia term -- the equal-and-opposite half of the shunt.
-        StoredImpulseContact lReverseContact;
+        StoredImpulseContact lReverseContact;                      // :1278
         lContact.GetInverse(lReverseContact);
-        // ⭐⭐⭐ THE OWNERSHIP HALF OF THE INVERSE -- ASM-ATTESTED, AND IT WAS MISSING (2026-09-03).
-        // GetInverse is an inline member of StoredImpulseContact whose only argument is the output
-        // record (DWARF BrnDeformationSensor.h:68), so it structurally CANNOT name the attacker:
-        // the contact record holds one vehicle pointer, "the other one". The console therefore
-        // writes the attacker's identity HERE, at the call site, from the enclosing frame:
-        //
-        //     0x82624C24  mr   r30, r3                     ; r30 = this  (the attacking car)
-        //     0x82625100  addi r11, r22, 0xF               ; r22 = liSensorIndex
-        //     0x82625104  mulli r11, r11, 0x1B0            ; 432-byte DeformationSensor stride
-        //     0x82625114  add  r28, r11, r30               ; r28 = &this->maDeformationSensors[idx]
-        //     0x8262511C  mr   r6, r28                     ; ...which is ALSO arg 4 of call #1
-        //     ---- the reversed record is built at var_1D0 (sp+0xE0) ----
-        //     0x82625188  stw  r30, var_1A0(r1)  ; sp+0x110 == reverse +0x30 == mpOtherVehicle
-        //     0x8262518C  stw  r28, var_19C(r1)  ; sp+0x114 == reverse +0x34 == mpOtherSensor
-        //
-        // ⛔ SO THE CARRY-OVER WAS THE DEFECT, AND IT WAS OBSERVABLE. With the fields copied
-        // through, the victim's record named the VICTIM as its own attacker -- measured across
-        // five runs and 12,891 traffic contact rows: gid 587 -> oGid 587 (462 rows), 239 -> 239,
-        // 404 -> 404, 452 -> 452, and ZERO rows anywhere with owner 2 / oOwner 1. Both halves of
-        // each collision are logged on the same present with mirrored sensor directions, so they
-        // were provably one impact seen twice.
-        // ⇒ Consequence: ApplySensorImpulse's showtime VICTIM arm -- @0x82607D78..0x82607DD0, i.e.
-        //   `lwz r11,0x30(contact)` (mpOtherVehicle) -> `lwz r3,0x194C(r11)` -> vtbl+0x10
-        //   IsPlayerVehicleInShowtime, `|| lbz r11,0x672E(r11)` HasBouncedThisFrame, then the x15
-        //   `vmulfp128` -- read BOTH of those off the victim itself. Self-referential on both
-        //   terms, so the arm could never fire on a car-car hit. This is the fix that arms it.
-        // ⚠️ Note what the asm does NOT settle: whether GetInverse ITSELF copies or swaps these two
-        // fields is invisible, because it is inlined and these two stores kill whatever it wrote.
-        // The body in BrnDeformationSensor.cpp is left copying them -- dead either way -- and the
-        // observable console behaviour is exactly the two lines below.
-        lReverseContact.mpOtherVehicle = this;        // 0x82625188 (stw r30 == this)
-        lReverseContact.mpOtherSensor  = lpSensor;    // 0x8262518C (stw r28 == the sensor arg of call #1)
-        lParams.mImpulsePosition       = lReverseContact.mPointOnA; // 0x82625190: original point B
-        lParams.mvfInverseInertia      = lvfInvInertiaB;
-        lParams.mWorldImpulseDirection = lReverseContact.mNormal;
-        // ⭐ The passer is RE-POINTED at the OTHER car for the reversed half -- the console repeats
-        // the store verbatim with the other object's base: `addi r11, r3, 0x18E4 ; stw r11, var_D0`
-        // @0x826251B0/B8. Each half of the shunt walks its OWN car's chain map.
-        lParams.mpImpulsePasser        = &lOtherCar.mImpulsePasser;            // 0x826251B0/0x826251B8
-        // The reversed half negates the (already unit) direction and keeps the same length -- the
-        // console negates the stored unit vector in place (`vslw128 v0 ; vxor v3, v12, v0` at
-        // 0x826251B4..0x826251C0, the sign-bit flip of the var_200 it just wrote the unit form to).
-        lOtherCar.ApplySensorImpulse(lvfTimeStep, lReverseContact, lParams, vpu::Negate(lRelativeMotion),
-                                     vpu::Negate(lImpulseUnit), lvfShapedMagnitude, lContact.mpOtherSensor,
-                                     /*lbAddToSpy*/ false, /*lbUseNormalScaledFriction*/ true);
+        lReverseContact.mpOtherVehicle = this;
+        lReverseContact.mpOtherSensor  = GetDeformationSensor(liSensorIndex);
+
+        lParams.mImpulsePosition  = lContact.mPointOnB;
+        lParams.mvfInverseInertia = lvfInvInertiaB;
+        lParams.mpImpulsePasser   = &lContact.mpOtherVehicle->mImpulsePasser;
+
+        lContact.mpOtherVehicle->ApplySensorImpulse(lvfTimeStep, lReverseContact, lParams, -lRelativeMotion, -lImpulse, lvfImpulseMagnitude,
+                                                    lContact.mpOtherSensor, false, true);
 
         return true;
     }
@@ -2540,617 +2169,206 @@ namespace Deformation
                                               DeformationSensor* lpSensor, bool lbAddToSpy,
                                               bool lbUseNormalScaledFriction)
     {
-        BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
+        ImpulseParams  lLocalImpulseParams = lImpulseParams;                              // :1323
+        Matrix44Affine lRotation = mVehicleBody.GetVehiclePhysics()->GetTransform();      // :1324
+        Vector3        lNormalFrictionImpulse;                                            // :1325
+        Vector3        lVelocityFrictionImpulse;                                          // :1326
 
-        // (1) seed the working ImpulseParams from the caller's block + the per-apply args. The asm
-        // copies the incoming params WHOLE and then overwrites individual fields:
-        //     0x826078F0  addi r3, r1, var_290    ; Dst == &lParams
-        //     0x826078F8  li   r5, 0xC0           ; Size == sizeof(ImpulseParams) == 192
-        //     0x82607900  mr   r4, r31            ; Src == the caller's block (arg r5)
-        //     0x8260790C  bl   memcpy
-        // so `var_290` IS the local params base, and every `var_XXX` cited below is (0x290 - XXX)
-        // bytes into the block. Worked on a local copy so the caller's block is untouched.
-        ImpulseParams lParams = lImpulseParams;
-        lParams.mWorldImpulseDirection = lImpulseDir;
-        lParams.mvfImpulseMagnitude    = lvfImpulseMagnitude;   // stvx128 v120 -> params+0x10 (RAW)
+        lRotation.SetW(vpu::GetVector3_Zero());
+        lNormalFrictionImpulse.SetZero();
+        lVelocityFrictionImpulse.SetZero();
+        lLocalImpulseParams.meAbsorptionSet = meAbsorptionSet;
 
-        // ⭐⭐ CORRECTED 2026-08-24 (deform-land wave, P4): the vmaxfp at 0x82607944..54 is NOT a
-        // fold into the params magnitude against relMotion.w (the old body's invention) -- it is
-        // the SENSOR's biggest-impulse latch:
-        //     0x82607944  lvx128 v0, sensor+0x10 ; vspltw v0,3      ; the latch (.w lane)
-        //     0x8260794C  vmaxfp128 v0, v120(magnitude), v0
-        //     0x82607950  vrlimi128 v13, v0, 1, 0 ; stvx128 -> sensor+0x10
-        // i.e. mPointDisplacement_BiggestImpulseThisFrame.w = max(.w, magnitude). This is the
-        // exact value CheckSensorForcesForJointDetachment @0x825C17F8 splats to decide panel/door
-        // detach -- with the old local-copy fold no hit could ever detach a part.
-        const __vector4 vLatch = lpSensor->mPointDisplacement_BiggestImpulseThisFrame.mV;
-        lpSensor->mPointDisplacement_BiggestImpulseThisFrame.mV =
-            __vrlimi(vLatch, __vmaxfp(lvfImpulseMagnitude.mV, __vspltw(vLatch, 3)), 1, 0);
+        lpSensor->SetBiggestImpulseThisFrame(vpu::Max(lvfImpulseMagnitude, lpSensor->GetBiggestImpulseThisFrame()));
 
-        // ⭐ 2026-08-16 (walls leg 9) -- THE +0xB4 STORE, AND THE FLAG THAT HID IT IS RETIRED.
-        //     0x8260793C  lwz r10, 0x675C(r17)          ; r17 == this, 0x675C == 26460
-        //     0x82607940  stw r10, var_1DC(r1)          ; var_290 - var_1DC == 0xB4
-        // This TU used to call that "the v215[45] contact-id store ... an un-named member at
-        // this+26460", and left it unmodelled. It is NOT un-named: BrnDeformableObject_Lifecycle.cpp's
-        // ResetDeformation already names +26460 `meAbsorptionSet` (it writes E_ABSORPTIONSET_NORMAL
-        // there, and E_ABSORPTIONSET_INVINCIBLE on a type-1 reset), and +0xB4 in ImpulseParams is
-        // `meAbsorptionSet` on the DWARF sequence. Same offset, same name, both already in-tree.
-        // ⛔ WHY IT MATTERS: neither Apply* caller sets this field, so without the store here the
-        // absorption SET index is uninitialised stack -- an out-of-bounds read of a 5-row table by
-        // GetAbsorption / GetSpeedForMaxAbsorbtion / GetProportionToSpeed and of the 5-row
-        // AbsorptionTable::savfCompressionLimitFactor in the sensor's RecievePassedOnImpulse.
-        // ⚠️ CORRECTED 2026-09-05 (momentum wave): this note used to end "(The world path set it in
-        // the caller, so this is also the console's own single point of truth for both paths.)" --
-        // the parenthesis was WRONG in its premise and right in its conclusion. ApplyCarWorldImpulse
-        // @0x82624898 was an export hole when that was written; read out of the image now, it makes
-        // exactly SEVEN params stores (+0x20/+0x50/+0x60/+0x70/+0x80/+0xB0/+0xB8) and +0xB4 is not
-        // one of them. So the world path does NOT set it in the caller either, and THIS store is
-        // the single point of truth for both paths -- which is what the console does.
-        lParams.meAbsorptionSet = meAbsorptionSet;
-
-        // (2) showtime pre-apply: when the vehicle's vtable+0x10 predicate is set (image-settled as
-        // IsPlayerVehicleInShowtime), pre-apply a showtime contact impulse (the impulse DIRECTION
-        // scaled by the impulse MAGNITUDE). Call order + gate preserved; the scaled vectors are
-        // modelled per-lane.
-        //
-        // ⚠️ OPERAND CORRECTED 2026-08-15 (walls leg 7; surfaced by leg 6, re-verified here against
-        // the asm rather than taken on trust). The vector handed to ApplyShowtimeContactImpulse is
-        //     0x8260798C  vmulfp128 v1, v116, v120
-        // and the prologue's four argument copies pin both registers:
-        //     0x826078E4 vmr128 v117,v1 -> arg1 lvfTimeStep       0x826078EC vmr128 v119,v2 -> arg2 lRelativeMotion
-        //     0x826078F4 vmr128 v116,v3 -> arg3 lImpulseDir       0x826078D4 vmr128 v120,v4 -> arg4 lvfImpulseMagnitude
-        // so v116*v120 is lImpulseDir * lvfImpulseMagnitude -- a direction times a magnitude, i.e. an
-        // impulse. The old body computed vpu::Mult(lImpulseDir, lRelativeMotion) (v116 * v119), which
-        // is the wrong operand and dimensionally not an impulse at all; its banner said so in words
-        // too. Dead on the junkyard path (showtime never fires there) but wrong wherever it does.
-        //
-        // ⚠️ CALL CORRECTED 2026-08-14 (walls wave -- this TU's FIRST COMPILE; the old 3-arg call
-        // predates the 2026-08-02 C09 signature correction and never built). The X360 site
-        // 0x82607978..0x8260799C is the INLINED VehicleRigidBody::ApplyShowtimeContactImpulse
-        // (PS3 keeps it out-of-line @0x6E1160: (ImpulseParams*, Vector3, bool)) expanding to the
-        // 5-arg VehiclePhysics handler, argument for argument:
-        //     v1 = vmulfp128 v116,v120          -> lImpulseDir * lRelativeMotion (unchanged)
-        //     r4 = li 0                          -> leImpulseSpace  = WORLD_SPACE
-        //     v2 = lvx var_270 == lParams+0x20   -> lParams.mImpulsePosition (NOT lContact.mPointOnA)
-        //     r5 = lwz var_240 == lParams+0x50   -> lParams.mePositionSpace (var_270-var_240 == 0x30
-        //                                           == the two fields' spacing in ImpulseParams)
-        //     r6 = lbz 0xB8(params)              -> mbWorldContact (+0xB8 == its console seat; the
-        //                                           PS3 wrapper's arg is even NAMED lbIsWorldImpulse)
-        const bool lbIgnoringPassedOn = lpVehicle->IsPlayerVehicleInShowtime();
-        if ( lbIgnoringPassedOn )
+        if ( mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime() )
         {
-            // 0x8260798C  vmulfp128 v1, v116, v120  ==  lImpulseDir * lvfImpulseMagnitude
-            const Vector3 lShowtimeImpulse = Vector3(__vmulfp(lImpulseDir.mV, lvfImpulseMagnitude.mV));
-            lpVehicle->ApplyShowtimeContactImpulse(lShowtimeImpulse,
-                                                   rw::physics::WORLD_SPACE,
-                                                   lParams.mImpulsePosition,
-                                                   lParams.mePositionSpace,
-                                                   lParams.mbWorldContact);
+            lLocalImpulseParams.mvfImpulseMagnitude = lvfImpulseMagnitude;
+            mVehicleBody.GetVehiclePhysics()->ApplyShowtimeContactImpulse(lImpulseDir * lvfImpulseMagnitude, rw::physics::WORLD_SPACE,
+                                                                          lLocalImpulseParams.mImpulsePosition, lLocalImpulseParams.mePositionSpace,
+                                                                          lImpulseParams.mbWorldContact);
         }
 
-        // The vehicle's crashed byte (asm: `*(vehicle + 1808)`), read separately from the vtable+0x10
-        // predicate above -- it selects both the budget branch and the suspension-limit displacement
-        // source. IsCrashing() is the homed +1808 accessor.
-        const bool lbCrashed = lpVehicle->IsCrashing();
+        if ( mHandlingBodyID.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+             && !mVehicleBody.GetVehiclePhysics()->IsCrashing()
+             && !mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime() )
+        {
+            lLocalImpulseParams.mvfMaximumAllowedAbsorption = KVF_DRIVING_COMPRESSION_FACTOR;
+            lLocalImpulseParams.mvfAllowedCompressionFactor = KVF_DRIVING_COMPRESSION_FACTOR;
 
-        // (3) allowed-compression budget. The game-mode selector reads HIBYTE(*(this+26384)) == the
-        // handling-body-id high byte (asm 1606), NOT the +26392 game-mode word -- use
-        // GetHandlingBodyIdHighByte() (see header note).
-        //
-        // ⭐⭐⭐ CORRECTED 2026-08-15 (walls leg 8). This was a TWO-way select writing honest zeros in
-        // the else arm. The X360 (@0x826079E0..0x82607A34) is a **THREE-way** select, and the arm the
-        // shipped game actually takes was the missing one:
-        //     0x826079E4  lbz   r10, kbAllowDriveTimeDeformation (0x82F2A346)
-        //     0x826079F4  lvx128 v0, &unk_82FB9520          ; the drive-time deformation row
-        //     0x826079FC  stvx128 v0 -> params +0x90        ; mvfAllowedCompressionFactor
-        //     0x82607A04  stvx128 v0 -> params +0xA0        ; mvfMaximumAllowedAbsorption
-        //     0x82607A08  bne  -> keep the row              ; flag SET  -> the row
-        //     0x82607A0C  stvx128 v125 (== vspltisw128 0)   ; flag CLEAR -> zeros
-        // ⚠️⚠️ SO THE OLD "HONEST ZERO" WAS THE **OTHER ARM'S** VALUE. It looked defensible precisely
-        // because zero really is what the console writes when drive-time deformation is OFF -- but the
-        // shipped image has that byte SET (0x82F2A346 == 0x01), so the live path is the 0.2 row, and
-        // this build was running the deformation-disabled branch unconditionally.
-        // ⛔ AND ZERO IS NOT THIS TERM'S IDENTITY: mvfMaximumAllowedAbsorption is a min() clamp on the
-        // absorption fraction AND the base of DeformationSensor::ApplyLocalImpulse's powf, so a zero
-        // made the absorbed impulse identically zero -- i.e. an ordinary world contact banked NO
-        // momentum, which is exactly the "car drives through walls" symptom. mvfAllowedCompressionFactor
-        // multiplies the compression limit, so a zero also removed every sensor's room to dent.
-        // ⭐ RECOVERED FROM THE INITIALISER, not guessed: unk_82FB9520 is dynamic-init (it reads 0.0
-        // straight out of the image, like the AbsorptionTable rows); its initialiser @0x82C5D818..
-        // 0x82C5D83C loads flt_82004744 (== 0.2), splats it and stores it.
-        //
-        // ⛔⛔ SETTLED 2026-09-07 (budget wave) -- "THE WALL IMPACT RUNS AT 0.2, SO THE CAR DEFORMS
-        //     FIVE TIMES TOO LITTLE" IS **REFUTED**. DO NOT RE-CHASE IT, AND DO NOT TUNE THIS ROW.
-        //   THE CONSOLE MAKES A LATE LATCH IMPOSSIBLE, BY CALL ORDER. In PhysicsModule::Update
-        //   @0x825B0640 the crash decision runs ~1,175 instructions BEFORE the deformation consumes
-        //   this frame's contacts, inside the SAME update:
-        //     0x825B0B24 EndVehicleContactGeneration   0x825B0B60 DoRaceCarWorldContactValidation
-        //     0x825B0C20 DoCrashPrediction  -> HandleCrashPredictionForRaceCarAndWorld @0x8264644C
-        //                -> HandleRaceCarWorldPotentialContact -> SetRaceCarCrashing @0x82634C90
-        //                -> RaceCarPhysics::SetCrashing @0x825B8A70 -> VehiclePhysics::SetCrashing
-        //                @0x825FD088 -> SimpleVehiclePhysics::SetCrashing @0x825D98F0
-        //                                                       -> `stb r11, 0x710(r3)` @0x825D990C
-        //     0x825B0E04 UpdateVehiclePhysics   0x825B0E6C EndPartContactGeneration
-        //     0x825B0FB8 UpdateSensorDisplacements   0x825B10BC DeformationManager::Update
-        //                -> DeformableObject::Update @0x82649160 -> UpdateContacts @0x826478B0
-        //                -> ApplyCarWorldImpulse @0x82624898 -> HERE (lbz 0x710 @0x826079B8).
-        //   A whole-image census of +0x710 WRITERS on a vehicle is exactly FIVE STORES in four
-        //   roles: SetCrashing @0x825D990C (stores 1), ClearCrashing @0x825B8EAC (stores 0),
-        //   SimpleVehiclePhysics::Reset @0x825D9B0C, SimpleVehiclePhysics::Prepare @0x8262FE88 and
-        //   VehiclePhysics::Prepare @0x82638088. (The other +0x710 hits in the image belong to
-        //   unrelated classes -- TriggerQueryManager, TeamSelectionManager, a WMVideoDec stack
-        //   slot.) ⚠️ UpdateCrashing @0x82638810 -- the function the lead named -- does NOT touch
-        //   the byte at all: it is the per-frame crash RESPONSE, not the latch. So the flag can
-        //   only change at those points, and the only one on the crash path precedes this read.
-        //   ⇒ A frame the classifier calls a crash CANNOT deform at the drive-time budget. This
-        //   tree has the identical order (BrnPhysicsModuleUpdateFunctions.cpp), so neither can it.
-        //   MEASURED, two boots, exe 97de10bb..., same wall, `[world-crash]`+`[dent]`+`[absorb]`:
-        //     230 deg / 50 m/s (108 mph closing): crash classified HEAD_ON on sim frame 559 with
-        //       `crashing=0`; the FIRST deformation contact of the whole impact is also frame 559
-        //       (`[absorb] contacts=1 scratchSum=0.000000` -- the scratch ladder is advanced by
-        //       EVERY ApplyLocalImpulse, crashing or not, so a zero there proves no earlier apply).
-        //       188 `[dent]` rows inside the crash: `allowed` == 1.000000 on ALL of them, 0 at 0.2.
-        //     230 deg / 70 m/s (154 mph): latch frame 546, first contact frame 546, 51 rows, all 1.0.
-        //   NEGATIVE CONTROL BIT: the same instrument printed 12,000 rows at 0.2 in run A1 -- every
-        //   one of them AFTER `CRASH COMPLETE` (first 0.2 row 528 presents later).
-        //   ⚠️⚠️ WHERE THE 0.2 SIGHTING CAME FROM -- A DIAGNOSTIC THAT LIES BY LAST-VALUE. `[dent]`
-        //   dumps a CUMULATIVE per-(sensor,dir) table every present and RESETS a row's accumulators
-        //   when `allowed` changes, so a row's printed `allowed`/`pcApplied` describe only its most
-        //   recent budget. The harness holds the throttle after the crash ends, so the car grinds
-        //   into the wall for thousands of drive-time frames and the front rows re-accumulate to the
-        //   drive-time ceilings (0.900*0.2 = 0.18, 1.100*0.2 = 0.22) -- which is where "front sensors
-        //   pinned at 0.18-0.22" came from. It is the post-crash grind, not the impact.
-        //   ⭐ AND RAISING THIS ROW WOULD CHANGE NOTHING: of the crash-time applies, 124/124 (A1)
-        //   and 103/103 (A2) on the crumple axes were IMPULSE-limited (`nRoom 0`); the only
-        //   room-clamped row is the +Y axis whose authored limit is the 0.01 floor. The budget and
-        //   the mLimitVector box never bound a single crumple apply. Any remaining 1:1 gap in dent
-        //   MAGNITUDE is on the SUPPLY side (what reaches the sensor), not in this select.
-        //   ⚠️⚠️ TWO CORRECTIONS TO THE PARAGRAPH ABOVE, 2026-09-07 (reconciliation wave). The
-        //   headline ("the crash-time budget is 1.0, do not tune this row") STANDS -- it is proved
-        //   by the console's call order, which no run can weaken. These are the two supporting
-        //   numbers, re-derived from the same two logs by reading `nRoom`/`nFree` as the per-row
-        //   RUNNING counters they are (last print of each (sensor-offset, dir) block, owner==1,
-        //   allowed==1.0 -- which for a race car IS the crash-time population, since the other two
-        //   arms of this select are traffic-owner and showtime):
-        //     (a) "the only room-clamped row in either run is +Y" is TRUE OF A1 AND FALSE OF A2.
-        //         A1: 180 crash-time applies, 56 room-clamped, all 56 on +Y (dir 2, ceiling 0.010,
-        //             pinned at 100%); +X and -Z are 0/118.
-        //         A2: 628 crash-time applies, 222 room-clamped -- +Y 160/232 (the floor), but ALSO
-        //             -X 60/141 (42.6%) and -Z 2/180. So room DOES bind, on a lateral crumple axis,
-        //             in the faster run. It still does not bind the deep -Z crush (1.1%).
-        //     (b) A1's "124/124 impulse-limited" is TRUE AND VACUOUS. A1's whole impact ran with
-        //         meAbsorptionSet == E_ABSORPTIONSET_INVINCIBLE (`[absorb] set 4 noDamageTimer
-        //         0.650001` on the first contact frame, 15 sampled frames of it), so lfAbsorbed
-        //         was identically 0, lfUnclamped was identically 0, and `lfUnclamped > lfRoom` is
-        //         false BY ARITHMETIC on every apply. "nRoom 0" there measures the absence of a
-        //         supply, not the presence of headroom. The same window is why A1's "0.045 m of a
-        //         0.900 m ceiling" is not a 108 mph crash depth -- see the banner at the `[dent]`
-        //         dump filter in BrnDeformationSensor.cpp for the full evidence and the rule.
-        //   ⭐ AND THE COMPLAINT IT WAS OPENED AGAINST IS ANSWERED: across five wall-crash
-        //   measurements on three binaries (budg_A2 second crash 0.4814/0.900 and 0.5401/1.000;
-        //   scorecard 154 mph 0.596/0.900; rmfilm_wall deepest verlet row 0.502; shape_B1 0.8174/
-        //   0.900) the deepest crumple sits at 53-91% of the car's OWN authored direction ceiling
-        //   and NOTHING has ever exceeded one. The "only 5% of the band" reading was the
-        //   invincibility window; the "100% of the band" reading was a HINGE ANGLE, not a
-        //   displacement (`[joint-int]` rot vs its authored angular band -- reproduced on
-        //   rmfilm_wall: bonnet 59.97 deg of 59.97, door 54.97 of 54.97, bumper 9.99 of 9.99,
-        //   grille/wings 5.00 of 5.00, exhaust 3.00 of 3.00). Angle and distance: the two
-        //   "contradictory" results were never the same quantity.
-        if ( GetHandlingBodyIdHighByte() == KU_GAMEMODE_BOUNCE_ELIGIBLE || lbCrashed || lbIgnoringPassedOn )
-        {
-            // vcfsx(vspltisw 1, 0) == 1.0 @0x82607A20 -- crash / showtime / bounce-eligible gets the
-            // whole budget.
+            if ( !kbAllowDriveTimeDeformation )
             {
-                const VecFloat lAggregateValue(1.0f);
-                lParams.mvfAllowedCompressionFactor = lAggregateValue;
+                lLocalImpulseParams.mvfMaximumAllowedAbsorption = vpu::GetVecFloat_Zero();
+                lLocalImpulseParams.mvfAllowedCompressionFactor = vpu::GetVecFloat_Zero();
             }
-            {
-                const VecFloat lAggregateValue(1.0f);
-                lParams.mvfMaximumAllowedAbsorption = lAggregateValue;
-            }
-        }
-        else if ( kbAllowDriveTimeDeformation )
-        {
-            lParams.mvfAllowedCompressionFactor = KVF_DRIVING_COMPRESSION_FACTOR;
-            lParams.mvfMaximumAllowedAbsorption = KVF_DRIVING_COMPRESSION_FACTOR;
         }
         else
         {
-            // v125 == vspltisw128 0 (@0x82607918) -- drive-time deformation disabled.
-            {
-                const VecFloat lAggregateValue(0.0f);
-                lParams.mvfAllowedCompressionFactor = lAggregateValue;
-            }
-            {
-                const VecFloat lAggregateValue(0.0f);
-                lParams.mvfMaximumAllowedAbsorption = lAggregateValue;
-            }
+            lLocalImpulseParams.mvfAllowedCompressionFactor = vpu::GetVecFloat_One();
+            lLocalImpulseParams.mvfMaximumAllowedAbsorption = vpu::GetVecFloat_One();
         }
 
-        // ⭐⭐ 2026-08-16 (walls leg 9) -- THE SIX PER-DIRECTION LIMIT ROWS (+0x40 mLimitVector).
-        // The console builds a SIX-ROW stack table immediately before the loop and stores row[dir]
-        // into the params block on every iteration. Without it mLimitVector was uninitialised stack
-        // for every apply, and it is read by DeformationSensor::ApplyLocalImpulse @0x825E13E0..
-        // 0x825E1410 (`dot3(mLimitVector - sphereCentre, hitDir)`) to bound how far a sensor may
-        // travel -- i.e. garbage went straight into the compression room, and through it into the
-        // per-contact sensor displacement.
-        //   0x82607A44  lbz  r10, 0x710(vehicle)   ; IsCrashing() selects the source pair
-        //   -- NOT crashing (0x82607A50..0x82607A74):
-        //        lwz r11, 0x19C(lpSensor) ; lvx v0 ; vspltw v13, v0, 3   ; the sensor sphere RADIUS
-        //        lvx v12, this+0x66F0                                    ; mDriveTimeBBoxLimitMin
-        //        lvx v0,  this+0x6700                                    ; mDriveTimeBBoxLimitMax
-        //        vsubfp v0, v0, v13   ->  Max - radius      (the ODD rows)
-        //        vaddfp v13, v12, v13 ->  Min + radius      (the EVEN rows)
-        //   -- crashing (0x82607A78..0x82607AA4): the same shape with the radius padded by 0.5
-        //        (vcfsx(vspltisw 1, 1) == 0.5) and the pair taken from vehicle+0x6D0 / vehicle+0x6E0.
-        //   0x82607AC4/AE4/AEC/AF4/AFC/B04  stvx v13,v0,v13,v0,v13,v0 -> var_1D0..var_180
-        //     i.e. rows {+X,-X,+Y,-Y,+Z,-Z} alternate POSITIVE-limit / NEGATIVE-limit, which is
-        //     exactly the ENextSensorDirection order KA_IMPULSE_DIRECTIONS uses.
-        // ⭐⭐ CORRECTED 2026-09-02 (deformation wave): the CRASHING arm's pair IS named --
-        // vehicle+0x6D0/+0x6E0 is SimpleVehiclePhysics::mDeformableAABB (min @+0, max @+0x10), the
-        // very box UpdateDeformedBBox @0x825E0D20 accumulates from the sensors' CURRENT spheres and
-        // stores back every frame. The old FLAG fell back to the DRIVE-TIME pair here, and that is
-        // load-bearing: ApplyLocalImpulse bounds a sensor's travel by dot3(mLimitVector - centre,
-        // hitDir), so with the drive-time rows a sensor stops EXACTLY at the drive-time limit (row =
-        // limit -/+ radius) and the deformed box can never exceed it by more than the +0.5 pad. The
-        // console's crash rows are measured from the current DEFORMED box instead -- 0.5 m inside
-        // its far face -- so in a crash the box constraint effectively re-arms every apply and the
-        // per-direction compression limits (spec x scale[set] x 1.0) are what bound the dent.
-        //     0x82607A78  vspltisw v0, 1 ; vcfsx v0, v0, 1        ; 0.5
-        //     0x82607A7C  lwz r10, 0x19C(r30) ; lvx128 v13 ; vspltw v13, v13, 3   ; radius
-        //     0x82607A94  lvx128 v11, r11(vehicle), 0x6D0       ; mDeformableAABB.mMin
-        //     0x82607A98  lvx128 v12, r11(vehicle), 0x6E0       ; mDeformableAABB.mMax
-        //     0x82607A9C  vaddfp v13, v13, v0                   ; radius + 0.5
-        //     0x82607AA0  vsubfp v0, v12, v13                   ; max - (r + 0.5)  (ODD rows)
-        //     0x82607AA4  vaddfp v13, v11, v13                  ; min + (r + 0.5)  (EVEN rows)
-        Vector3 laLimitRows[KI_NUM_APPLY_DIRECTIONS];
+        lLocalImpulseParams.mWorldImpulseDirection = lImpulseDir;
+
+        Vector3 lBBoxMin;   // :1367
+        Vector3 lBBoxMax;   // :1368
+
+        if ( !mVehicleBody.GetVehiclePhysics()->IsCrashing() )
         {
-            __vector4 vRadius = __vspltw(lpSensor->GetLocalSpaceSphere()->mData.mV, 3);
-            Vector3 lMin = GetDriveTimeLimitsMin();
-            Vector3 lMax = GetDriveTimeLimitsMax();
-            if (lbCrashed)
-            {
-                vRadius = __vaddfp(vRadius, __vcfsx(__vspltisw(1), 1));
-                lMin = lpVehicle->GetDeformableAABB().mMin;
-                lMax = lpVehicle->GetDeformableAABB().mMax;
-            }
-            const Vector3 lPositive(__vaddfp(lMin.mV, vRadius));
-            const Vector3 lNegative(__vsubfp(lMax.mV, vRadius));
-            for (s32 liRow = 0; liRow < KI_NUM_APPLY_DIRECTIONS; ++liRow)
-                laLimitRows[liRow] = (liRow & 1) ? lNegative : lPositive;
+            VecFloat lvfRadius = lpSensor->GetRadius();                                      // :1372
+            lBBoxMax = mDriveTimeBBoxLimitMax - lvfRadius;
+            lBBoxMin = mDriveTimeBBoxLimitMin + lvfRadius;
+        }
+        else
+        {
+            VecFloat lvfLimitDistance = lpSensor->GetRadius() + vpu::GetVecFloat_Half();     // :1380
+            lBBoxMax = mVehicleBody.GetVehiclePhysics()->GetDeformableAABB().mMax - lvfLimitDistance;
+            lBBoxMin = mVehicleBody.GetVehiclePhysics()->GetDeformableAABB().mMin + lvfLimitDistance;
         }
 
-        // ⭐ The world-space body axes the projection below is taken against: the console loads the
-        // vehicle transform's three rotation rows ONCE, above the loop, and rotates the selected
-        // local axis by them inside it.
-        //   0x82607910  lwz r10, 0x194C(this)   ; the attached VehiclePhysics
-        //   0x8260791C  addi r10, r10, 0x10     ; -> mTransform
-        //   0x82607930  lvx128 v124, r0,  r10   ; row 0 (+0x10)
-        //   0x82607928  lvx128 v123, r10, 0x10  ; row 1 (+0x20)
-        //   0x82607938  lvx128 v122, r10, 0x20  ; row 2 (+0x30)
-        const Matrix44Affine lBodyTransform = lpVehicle->GetTransform();
+        Vector3 maDirectionLimits[6];   // :1386
+        maDirectionLimits[E_NSD_POS_XAXIS] = lBBoxMin;
+        maDirectionLimits[E_NSD_NEG_XAXIS] = lBBoxMax;
+        maDirectionLimits[E_NSD_POS_YAXIS] = lBBoxMin;
+        maDirectionLimits[E_NSD_NEG_YAXIS] = lBBoxMax;
+        maDirectionLimits[E_NSD_POS_ZAXIS] = lBBoxMin;
+        maDirectionLimits[E_NSD_NEG_ZAXIS] = lBBoxMax;
 
-        // ⭐ v126 == the IMPULSE VECTOR: `vmulfp128 v126, v116, v120` @0x82607AB4, where the prologue
-        // pinned v116 == lImpulseDir (arg 5) and v120 == lvfImpulseMagnitude (arg 6). Same product
-        // leg 7 recovered for the showtime pre-apply -- a direction times a magnitude.
-        const Vector3 lImpulseVector = Vector3(__vmulfp(lImpulseDir.mV, lvfImpulseMagnitude.mV));
-
-
-        // (4) the six-direction apply loop. Accumulates the local impulse the body banks in (5).
-        for ( s32 liDir = 0; liDir < KI_NUM_APPLY_DIRECTIONS; ++liDir )
+        for ( s32 liAxis = 0; liAxis < 6; ++liAxis )   // :1393
         {
-            // direction vector (the switch 0x82607BAC): the six signed unit BODY axes, verbatim the
-            // shared KA_IMPULSE_DIRECTIONS table (case 0/2/4 load a row, case 1/3/5 load it and xor
-            // the sign bit -- `vspltisw v0,-1 ; vslw v0,v0,v0 ; vxor`).
-            const Vector3 lBaseAxis = (liDir < 2) ? Vector3(1.0f, 0.0f, 0.0f)
-                                    : (liDir < 4) ? Vector3(0.0f, 1.0f, 0.0f)
-                                                  : Vector3(0.0f, 0.0f, 1.0f);
-            const __vector4 vDirectionSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-            const Vector3 lDirVec((liDir & 1) ? __vxor(lBaseAxis.mV, vDirectionSign) : lBaseAxis.mV);
+            Vector3 lAxisDir = vpu::TransformPoint(GetLocalAxisDirection(static_cast<ENextSensorDirection>(liAxis)), lRotation);   // :1395
+            lLocalImpulseParams.mLimitVector = maDirectionLimits[liAxis];
 
-            // ⭐⭐⭐ 2026-08-16 (walls leg 9) -- THE PROJECTION IS MAGNITUDE-BEARING, AND IT IS WRITTEN
-            // BACK INTO THE PARAMS BLOCK. The console:
-            //   0x82607C30  vspltw v12, v0, 0 / v10 = splat(y) / v0 = splat(z)   ; the local axis lanes
-            //   0x82607C4C  vmaddfp128 v9,   v124, v12, v9      ; v9  = row0 * axis.x
-            //   0x82607C60  vmaddfp128 v9,   v123, v10, v9      ; v9 += row1 * axis.y
-            //   0x82607C68  vmaddfp128 v127, v122, v0,  v127    ; v127 = v9 + row2 * axis.z
-            //                                                   ; == the axis rotated into WORLD
-            //   0x82607C6C  vmsum3fp128 v0, v126, v127          ; dot3(impulseVector, worldAxis)
-            //   0x82607C70  stvx128 v0, r0, var_280             ; ** lParams.mvfImpulseMagnitude **
-            //   0x82607C74  vcmpgtfp128. v0, v0, v125           ; the >0 skip test uses the SAME value
-            // ⚠️⚠️ The tree used to compute `dot(lImpulseDir, localAxis)` -- a DIMENSIONLESS cosine in
-            // [0,1] -- and never stored it, so the sensor was handed the caller's whole scalar
-            // magnitude (leg 8's probe printed `mag 733.59` on every one of up to six directions
-            // instead of that direction's component). Since VehicleRigidBody::ApplyImpulseToVehicle
-            // banks `KA_IMPULSE_DIRECTIONS[dir] * mvfImpulseMagnitude`, this field IS the number the
-            // wall eventually receives.
-            // ⭐ INDEPENDENT CORROBORATION that the magnitude belongs here: block (5) shapes the
-            // accumulated impulse by KVF_SCRATCH_COEFF == 1.5e-4 and clamps it at
-            // KVF_MAX_SCRATCH_IMPULSE == 1000. A clamp at 1000 can only ever bind on a quantity in
-            // the hundreds -- a real impulse -- and never on a unit cosine.
-            //   ⚠️ vmaddfp128 note: for the VMX128 three-register form the duplicated field is the
-            //   ADDEND (vB == vD), so IDA's `vmaddfp128 vD, vA, vC, vB(=vD)` is vD = vA*vC + vD -- a
-            //   destructive accumulate. That is NOT leg 8's plain-`vmaddfp` rule ("print position 2
-            //   is the addend"), which still holds for the four-distinct-operand form; read the two
-            //   separately. Here only the accumulate reading yields a matrix rotation at all.
-            __vector4 vWorldAxis = __vmaddfp(lBodyTransform.xAxis.mV, __vspltw(lDirVec.mV, 0), __vspltisw(0));
-            vWorldAxis = __vmaddfp(lBodyTransform.yAxis.mV, __vspltw(lDirVec.mV, 1), vWorldAxis);
-            vWorldAxis = __vmaddfp(lBodyTransform.zAxis.mV, __vspltw(lDirVec.mV, 2), vWorldAxis);
-            const __vector4 vProjection = __vmsum3fp(lImpulseVector.mV, vWorldAxis);
-            lParams.mvfImpulseMagnitude.mV = vProjection;
-            if (!rw::math::vpu::MaskScalar(__vcmpgtfp(vProjection, __vspltisw(0))).GetBool())
-                continue;
-            const f32 lfProjection = vProjection.x;
+            VecFloat lvfComponent = vpu::Dot(lImpulseDir * lvfImpulseMagnitude, lAxisDir);   // :1399
+            lLocalImpulseParams.mvfImpulseMagnitude = lvfComponent;
 
-            // per-direction params: the direction index (`stw r30, var_290` @0x82607C8C) and this
-            // direction's limit row (`lvx128 v11, dir*16(var_1D0) ; stvx128 v11, var_250`
-            // @0x82607C50/0x82607C58).
-            // ⚠️ THE SENTENCE THAT USED TO END THIS PARAGRAPH IS STALE AND WAS COSTING WAVES A
-            // WRONG CONCLUSION. It said the friendly-fire / double-bounce displacement scaling
-            // "folds in here; all rows are FLAGGED-0, so the shaping is inert". They are NOT
-            // flagged zeros any more: the four rows were resolved from their CRT init thunks and
-            // are named 270 lines below in this same file --
-            //   unk_82FB8060 @82C5D610 <- flt_8200426C == 5.0   (world-crash impulse row)
-            //   unk_82FB8300 @82C5D638 <- flt_8208F9D4 == 20.0  (car-car crash impulse row)
-            //   unk_82FB7F50 @82C5D5E8 <- flt_82005450 == 0.9   (local-force row)
-            //   unk_82FB9720 @82C5D840 <- flt_82002540 == 1e-4  (tangential gate)
-            // Only unk_82FB9D40 (@82C5D5C0 <- the shared 0.0) is genuinely zero, deliberately.
-            // A file's own comment can be the regression: this one was read as evidence that a
-            // 20x displacement row was dead, when the block that implements it is right there.
-            lParams.meImpulseDirection = static_cast<ENextSensorDirection>(liDir);
-            lParams.mLimitVector       = laLimitRows[liDir];   // 0x82607C50 / 0x82607C58
-
-            // ==========================================================================
-            // (2b) THE SHOWTIME MAGNITUDE SHAPING -- 0x82607C88..0x82607DE4.
-            //
-            // ⭐ LANDED 2026-09-03 (drive-spine 1:1 audit). THIS WHOLE BLOCK WAS ABSENT. The
-            // per-direction magnitude went into the sensor raw, so Showtime deformation was
-            // neither scaled by the attacking car's mass nor amplified on the car being hit.
-            // Every branch below is the console's, with its address:
-            //
-            //   0x82607C94  vtbl +0x10  vehicle->IsPlayerVehicleInShowtime()
-            //   ATTACKER ARM (in showtime):
-            //     0x82607CB4  vtbl +0x1C  GetShowtimeDeformationScale()  -- mag *= scale
-            //                 ⚠️ that override was ALSO missing (only the base's `return 1.0f`
-            //                 existed); it is landed this wave in RaceCarPhysics.h and is what
-            //                 makes this multiply mean anything.
-            //     0x82607CF0  if (lContact.mpOtherVehicle != 0)  mag *= 0.1   (car-car damp)
-            //     0x82607D20  vtbl +0x20  GetShowtimePlayerCarStrength()
-            //     0x82607D2C..D48  fade = clamp(1.5 - strength, 0.5, 1.5) ; mag *= fade
-            //   VICTIM ARM (not in showtime):
-            //     0x82607D7C  if (lContact.mpOtherVehicle != 0)
-            //     0x82607D90  vtbl +0x10 on the OTHER car, or its +0x672E bounced-this-frame byte
-            //     0x82607DD0  mag *= 15.0            <-- being hit BY a Showtime car
-            //
-            // ⭐ The 15.0 is the one that shows: a car rammed by a Showtime car takes fifteen
-            // times the sensor impulse. Neither multiplier existed in this build.
-            //
-            // AS-SHIPPED: the console dereferences the other object's VehiclePhysics without a
-            // null test (`lwz r3,0x194C(r11) ; lwz r11,0(r3) ; bctrl`); reproduced, so no guard
-            // is invented here beyond the mpOtherVehicle null test the console itself performs.
-            //
-            // NOTE what is deliberately NOT shaped: the per-direction accumulator below still
-            // uses the RAW projection. The console writes the shaped value only into
-            // lParams.mvfImpulseMagnitude (var_280) and never reads that slot again in the loop
-            // (its only other readers are the three stores in this block), so the accumulate runs
-            // on the register-held projection.
+            if ( lvfComponent > vpu::GetVecFloat_Zero() )
             {
-                __vector4 vShaped = vProjection;
-                if (lpVehicle->IsPlayerVehicleInShowtime())
+                lLocalImpulseParams.meImpulseDirection = static_cast<ENextSensorDirection>(liAxis);
+
+                if ( mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime() )
                 {
-                    const Vector3 vScale(lpVehicle->GetShowtimeDeformationScale(), 0.0f, 0.0f);
-                    vShaped = __vmulfp(vShaped, __vspltw(vScale.mV, 0));
-                    if (lContact.mpOtherVehicle != 0)
+                    lLocalImpulseParams.mvfImpulseMagnitude *= mVehicleBody.GetVehiclePhysics()->GetShowtimeDeformationScale();
+
+                    if ( lContact.mpOtherVehicle != 0 )
                     {
-                        vShaped = __vmulfp(vShaped, KF_SHOWTIME_HIT_CAR_DEFORM_SCALE.mV);
+                        lLocalImpulseParams.mvfImpulseMagnitude *= KF_SHOWTIME_HIT_CAR_DEFORM_SCALE;
                     }
-                    const f32 lfRawFade = KF_SHOWTIME_STRENGTH_FADE_MAX - lpVehicle->GetShowtimePlayerCarStrength();
-                    const f32 lfLower = __fsel(KF_SHOWTIME_STRENGTH_FADE_MIN - lfRawFade, KF_SHOWTIME_STRENGTH_FADE_MIN, lfRawFade);
-                    const f32 lfFade = __fsel(KF_SHOWTIME_STRENGTH_FADE_MAX - lfLower, lfLower, KF_SHOWTIME_STRENGTH_FADE_MAX);
-                    const Vector3 vFade(lfFade, 0.0f, 0.0f);
-                    vShaped = __vmulfp(vShaped, __vspltw(vFade.mV, 0));
+
+                    f32 lfStrength = mVehicleBody.GetVehiclePhysics()->GetShowtimePlayerCarStrength();   // :1417
+                    f32 lfImpulseStrength = rw::math::fpu::Clamp(1.5f - lfStrength, 0.5f, 1.5f);         // :1418, 0x820945DC / 0x82001DA0
+                    lLocalImpulseParams.mvfImpulseMagnitude *= lfImpulseStrength;
                 }
-                else if (lContact.mpOtherVehicle != 0)
+                else if ( lContact.mpOtherVehicle != 0
+                          && ( lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleInShowtime()
+                               || lContact.mpOtherVehicle->mbShowtimeShunting ) )
                 {
-                    const BrnPhysics::Vehicle::VehiclePhysics* lpOther = lContact.mpOtherVehicle->GetVehiclePhysics();
-                    if (lpOther->IsPlayerVehicleInShowtime() || lContact.mpOtherVehicle->HasBouncedThisFrame())
-                    {
-                        vShaped = __vmulfp(vShaped, KF_SHOWTIME_TRAFFIC_DEFORM_SCALE.mV);
-                    }
+                    lLocalImpulseParams.mvfImpulseMagnitude *= KF_SHOWTIME_TRAFFIC_DEFORM_SCALE;
                 }
-                lParams.mvfImpulseMagnitude.mV = vShaped;
-                CGS_ASSERT(rw::math::vpu::MaskScalar(__vcmpeqfp(vShaped, vShaped)).GetBool(),
-                           "Invalid sensor impulse magnitude:\nlfImpulseMagnitude = ");
-            }
 
-            // latch the deformation flags (0x82607F1C..0x82607F44): this deformed this frame
-            // (this +26408); the owning body has STARTED DEFORMING (`stb 1, 0x712(mpVehicle)`);
-            // and, when the owner byte of mGlobalEntityId (+26384) is TRAFFIC_VEHICLE (2), the
-            // body has STARTED FATALLY CRASHING (`stb 1, 0x711(mpVehicle)`) -- on the console a
-            // traffic car that takes ANY sensor impulse is a wreck.
-            // ⭐ 2026-09-02 (traffic-deformation wave): the two body latches were "documented,
-            // not poked" here -- a silent drop. MEASURED (run tdef_r2): 526 [impulse] applies
-            // into a traffic car, mbIsDeforming 0 on every PhysicalTrafficState it published,
-            // so RenderTrafficCar's deforming arm (constant 22 = the live skin block) never ran
-            // and no traffic dent could reach the mesh. Both live now, by name.
-            mbHasDeformedThisFrame = true;   // this +26408 (deformed-this-frame latch)
-            lpVehicle->SetStartedDeforming();                                   // vehicle +0x712
-            if ( GetHandlingBodyIdHighByte() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )   // HIBYTE(this+26384) == 2
-            {
-                lpVehicle->SetStartedFatallyCrashing();                         // vehicle +0x711
-            }
+                CGS_ASSERT_STREAM_AT(vpu::IsValid(lLocalImpulseParams.mvfImpulseMagnitude),
+                                     "Invalid sensor impulse magnitude:\nlfImpulseMagnitude = " << lvfImpulseMagnitude.GetFloat()
+                                         << "\nlAxisDir = " << lAxisDir << "\nlImpulseDir = " << lImpulseDir << "\n",
+                                     CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1430);
 
-            // dispatch into the sensor body: lpSensor->ApplyLocalImpulse(&v215). CollidableBody vtable
-            // slot 0 (the `(**a37)(a37, v215)` indirect call).
-            lpSensor->ApplyLocalImpulse(&lParams);
+                mbHasDeformedThisFrame = true;
+                mVehicleBody.GetVehiclePhysics()->SetStartedDeforming();
+
+                if ( mHandlingBodyID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+                {
+                    mVehicleBody.GetVehiclePhysics()->SetFatallyCrashing();
+                }
+
+                lpSensor->ApplyLocalImpulse(&lLocalImpulseParams);
+            }
         }
 
-        // (5) ⭐⭐ REWRITTEN 1:1 2026-08-24 (deform-land wave, P4) from the asm
-        // 0x82607F80..0x8260835C. The previous body banked the ACCUMULATED per-direction impulse
-        // shaped by the 1.5e-4 / 1000 / 5.0 rows -- a mis-placement: those rows belong to the
-        // SENSOR SCRATCH ladder at the tail. What the console banks is a TANGENTIAL shove.
-        //
-        // ⭐⭐⭐ THE SCALE-ROW GATE WAS THE WRONG PREDICATE ENTIRELY -- CORRECTED 2026-09-05
-        // (crash wave; the same wrong-vtable-slot class 1df609e7 found in
-        // GetVehicleWorldRestitution, and this one had a far bigger blast radius).
-        // The banner here used to call it "the second IsPlayerVehicleInShowtime consult" and the
-        // body spelled `IsPlayerVehicleInShowtime() && IsCrashing()`. The console dispatches TWO
-        // DIFFERENT VIRTUALS, and neither is +0x10. Read out of the image, not inferred:
-        //     0x82607F74  lwz r3, 0x194C(r17)     ; the vehicle
-        //     0x82607F78  lwz r11, 0(r3)          ; its vtable
-        //     0x82607F7C  lwz r11, 0x24(r11)      ; <-- SLOT +0x24
-        //     0x82607F90  beq cr6, loc_82607FC8   ; predicate FALSE -> straight to the crash ladder
-        //     0x82607F9C  lwz r11, 0x14(r11)      ; <-- SLOT +0x14
-        //     0x82607FB0  bne cr6, loc_82607FC8   ; predicate TRUE  -> straight to the crash ladder
-        //     0x82607FB4..C4  v121 = v10 = unk_82FB9D40 (both rows 0) ; b loc_82608050
-        // and the two slots are named off RaceCarPhysics' concrete table (0x820D1034, read with
-        // x360rd -- the same table 1df609e7 walked):
-        //     +0x14 -> 0x827E42B0  IsPlayerVehicleActuallyInShowtime  (`lbz r3,0x140C`)
-        //     +0x24 -> 0x825B8C88  IsUsingAftertouch                  (`lbz r3,0x140D`)
-        // ⇒ the rows are zeroed ONLY on `IsUsingAftertouch() && !IsPlayerVehicleActuallyInShowtime()`
-        //   -- an AFTERTOUCH-OUTSIDE-SHOWTIME guard, nothing to do with showtime membership. Every
-        //   other case falls into the crash ladder at loc_82607FC8:
-        //     !mbCrashing (+0x710)                 -> impulseRow = 0.0,  forceRow = 0.0   (0x82608048)
-        //     crashing && params.mbWorldContact    -> impulseRow = 5.0,  forceRow = 0.9   (0x82607FE4)
-        //     crashing && other car mbCrashing     -> impulseRow = 20.0, forceRow = 0.9   (0x82608018)
-        //     crashing && neither                  -> impulseRow = 0.0,  forceRow = 0.9   (0x82608034)
-        //   (the four rows and their SOURCE FLOATS re-read this wave through the static-init
-        //    writers at 0x82C5D5C0..0x82C5D658, disassembled with tools/re/ppcdis.py and the
-        //    constants read with x360rd: unk_82FB9D40 <- flt_82001CC0 == 0.0,
-        //    unk_82FB7F50 <- flt_82005450 == 0.9, unk_82FB8060 <- flt_8200426C == 5.0,
-        //    unk_82FB8300 <- flt_8208F9D4 == 20.0.)
-        // ⛔⛔ WHAT THE OLD GATE COST: an ordinary crash is NOT showtime, so
-        // `IsPlayerVehicleInShowtime()` was false on every wall hit, every roof slide and every
-        // tumble -- and BOTH rows were therefore zero on the whole crash path. That killed
-        //   * the tangential impulse and its ANGULAR half (AddWorldSpaceAngularImpulse @0x82608230),
-        //     i.e. the ONLY term that converts a slide into a spin, and
-        //   * the AddLocalForce leg entirely (0.9 * mass * |v_t| along -tangential), i.e. the
-        //     dominant retarding force on a car sliding on its roof.
-        // The console runs both at impulseRow 5.0 against the world. This is the residual the
-        // momentum ledger had already measured and could not name: observed dW_roll ran ~+0.2 rad/s
-        // per frame ABOVE what the arriving passed-on deposits predict (mwK_h230_s60 f683
-        // +0.046 predicted / +0.280 observed, f684 +0.060/+0.291, f685 +0.132/+0.338) -- because
-        // this path does NOT go through ImpulsePasser and is invisible to the `arrive` census.
-        // ⚠️ The old banner's "unk_82FB9D40 initialises to 0.0 DELIBERATELY: ordinary driving banks
-        // its wall momentum through the RecievePassedOnImpulse chain instead" is RETIRED. The row
-        // really is 0.0, but it is not the ordinary-driving row: ordinary driving takes the
-        // `!mbCrashing` arm at 0x82608048, which is a different zero.
-        //   tangential = relMotion - normal * dot3(relMotion, normal)          (vsubfp v123)
-        //   gate: |tangential|^2 >= 1e-4 (unk_82FB9720, init 0x82C5D840) else skip to the spy;
-        //   dir = -tangential / |tangential| (zero-guarded rsqrt)              (v13)
-        //   scaledMag = magnitude * clamp(|tangential| * 1.0, 0, 1)            (v120; the 1.0s are
-        //     the lazy first-call cache pair unk_82FBA240/unk_82FBA230 == vcfsx(1) and its refined
-        //     reciprocal -- both exactly 1.0, folded here)
-        //   bankLocal = dir * scaledMag * impulseRow                           (v118)
-        //   GetImpulsesFromLocalImpulse(bankLocal * timestep, space0, mPointOnA, space0, &li, &ai)
-        //     (BOTH space tags are the asm's literal `li r4,0 ; li r5,0` -- the tangential motion
-        //      and the contact point are already world-space; the old BODY_SPACE guess is retired)
-        //   CAR-CAR ATTRIB SCALE (previously MISSING): when !mbWorldContact both outputs are
-        //     scaled by mpAttribs->mCollisionAttribs (+0x280) lane .y == CarAngularImpulseScale
-        //     (0x826081D0..0x82608208);
-        //   AddWorldSpaceImpulse + AddWorldSpaceAngularImpulse;
-        //   ADDLOCALFORCE LEG (previously MISSING, 0x82608240..0x826082C0): when mbWorldContact,
-        //     AddLocalForce( -tangentialDir * |tangential| * bodyMass(+0xE0 == body mfMass) *
-        //     forceRow );
-        //   SCRATCH LADDER (0x826082C4..0x82608358 -- where the three rows actually live):
-        //     add = |tangential| * timestep * 1.5e-4 (unk_82FB8330) * min(scaledMag, 1000
-        //           (unk_82FB95C0)) [* 5.0 (unk_82FB9D30) when crashed]
-        //     scratch = min( max(0, scratch + add), max(0.75, scratch) )       (the fsel ladder)
-        const __vector4 vZero = __vspltisw(0);
-        const __vector4 vOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 vHalf = __vcfsx(__vspltisw(1), 1);
-        const __vector4 vSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-        __vector4 vImpulseRow = vZero;
-        __vector4 vForceRow = vZero;
-        if (lpVehicle->IsUsingAftertouch() && !lpVehicle->IsPlayerVehicleActuallyInShowtime())
+        VecFloat lvfFrictionCo;         // :1447
+        VecFloat lvfNormalFrictionCo;   // :1448
+
+        if ( mVehicleBody.GetVehiclePhysics()->IsUsingAftertouch() && !mVehicleBody.GetVehiclePhysics()->IsPlayerVehicleActuallyInShowtime() )
         {
-            // 0x82607FB4..C4: v121 = v10 = unk_82FB9D40 (KVF_AFTERTOUCH_FRICTION_COEFF), both rows
-            vImpulseRow = KVF_AFTERTOUCH_FRICTION_COEFF.mV;
-            vForceRow = KVF_AFTERTOUCH_FRICTION_COEFF.mV;
+            lvfFrictionCo = KVF_AFTERTOUCH_FRICTION_COEFF;
+            lvfNormalFrictionCo = KVF_AFTERTOUCH_FRICTION_COEFF;
         }
-        else if (lbCrashed)
+        else if ( mVehicleBody.GetVehiclePhysics()->IsCrashing() )
         {
-            vForceRow = KVF_CRASH_FRICTION_COEFF.mV;
-            if (lParams.mbWorldContact)
-                vImpulseRow = KVF_WORLD_CRASH_NORMAL_FRICTION_COEFF.mV;
-            else if (lContact.mpOtherVehicle->GetVehiclePhysics()->IsCrashing())
-                vImpulseRow = KVF_CAR_CRASH_NORMAL_FRICTION_COEFF.mV;
+            if ( lLocalImpulseParams.mbWorldContact )
+            {
+                lvfNormalFrictionCo = KVF_WORLD_CRASH_NORMAL_FRICTION_COEFF;
+                lvfFrictionCo = KVF_CRASH_FRICTION_COEFF;
+            }
+            else if ( lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->IsCrashing() )
+            {
+                lvfNormalFrictionCo = KVF_CAR_CRASH_NORMAL_FRICTION_COEFF;
+                lvfFrictionCo = KVF_CRASH_FRICTION_COEFF;
+            }
+            else
+            {
+                lvfNormalFrictionCo = vpu::GetVecFloat_Zero();
+                lvfFrictionCo = KVF_CRASH_FRICTION_COEFF;
+            }
         }
-        const __vector4 vNormal = lContact.mNormal.mV;
-        const __vector4 vTangential = __vsubfp(lRelativeMotion.mV, __vmulfp(vNormal, __vmsum3fp(lRelativeMotion.mV, vNormal)));
-        const __vector4 vTangentialSq = __vmsum3fp(vTangential, vTangential);
-        __vector4 vBankLocal = vZero;
-        __vector4 vLocalForce = vZero;
-        __vector4 vMagnitude = lvfImpulseMagnitude.mV;
-        if (rw::math::vpu::MaskScalar(__vcmpgefp(__vandc(vTangentialSq, vSign), KVF_ZERO_FRICTION_TOLLERANCE.mV)).GetBool())
+        else
         {
-            if (!(sTangentialScaleFlags & 1))
-            {
-                sTangentialScaleFlags |= 1;
-                sTangentialScale.mV = vOne;
-            }
-            if (!(sTangentialScaleFlags & 2))
-            {
-                __vector4 vEstimate = __vrefp(sTangentialScale.mV);
-                for (u32 step = 0; step < 2; ++step)
-                    vEstimate = __vmaddfp(vEstimate, __vnmsubfp(vEstimate, sTangentialScale.mV, vOne), vEstimate);
-                sTangentialScaleFlags |= 2;
-                sTangentialReciprocalScale.mV = __vmulfp(vEstimate, vOne);
-            }
-            const __vector4 vNegative = __vxor(vTangential, vSign);
-            const __vector4 vSquared = __vmsum3fp(vNegative, vNegative);
-            __vector4 vReciprocal = __vrsqrtefp(vSquared);
-            for (u32 step = 0; step < 2; ++step)
-            {
-                const __vector4 vSquare = __vmulfp(vReciprocal, vReciprocal);
-                const __vector4 vHalfEstimate = __vmulfp(vReciprocal, vHalf);
-                vReciprocal = __vmaddfp(vHalfEstimate, __vnmsubfp(vSquared, vSquare, vOne), vReciprocal);
-            }
-            const __vector4 vLength = __vsel(__vmulfp(vSquared, vReciprocal), vZero, __vcmpeqfp(vSquared, vZero));
-            const __vector4 vDirection = __vmulfp(vNegative, vReciprocal);
-            vMagnitude = __vmulfp(vMagnitude, __vminfp(vOne, __vmaxfp(vZero, __vmulfp(vLength, sTangentialReciprocalScale.mV))));
-            vBankLocal = __vmulfp(__vmulfp(vDirection, vMagnitude), vImpulseRow);
-            const Vector3 lBankImpulse(__vmulfp(vBankLocal, lvfTimeStep.mV));
-            Vector3 lWorldImpulse;
-            Vector3 lWorldAngularImpulse;
-            lpVehicle->GetImpulsesFromLocalImpulse(lBankImpulse, static_cast<rw::physics::InputSpace>(0),
-                                                   lContact.mPointOnA, static_cast<rw::physics::InputSpace>(0),
-                                                   &lWorldImpulse, &lWorldAngularImpulse);
-            if (!lParams.mbWorldContact)
-            {
-                const __vector4 vCarScale = __vspltw(lpVehicle->GetAttribs()->mCollisionAttribs.mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.mV, 1);
-                lWorldImpulse.mV = __vmulfp(lWorldImpulse.mV, vCarScale);
-                lWorldAngularImpulse.mV = __vmulfp(lWorldAngularImpulse.mV, vCarScale);
-            }
-            ExternalPhysicsBody& lBody = GetVehicleBody();
-            lBody.AddWorldSpaceImpulse(lWorldImpulse);
-            lBody.AddWorldSpaceAngularImpulse(lWorldAngularImpulse);
-            if (lParams.mbWorldContact)
-            {
-                vLocalForce = __vmulfp(__vmulfp(__vmulfp(vDirection, vLength), lBody.GetMass().mV), vForceRow);
-                lBody.AddLocalForce(Vector3(vLocalForce), static_cast<rw::physics::InputSpace>(0),
-                                    lContact.mPointOnA, static_cast<rw::physics::InputSpace>(0));
-            }
-            __vector4 vAdd = __vmulfp(__vmulfp(vLength, lvfTimeStep.mV), KVF_SCRATCH_COEFF.mV);
-            vAdd = __vmulfp(vAdd, __vminfp(vMagnitude, KVF_MAX_SCRATCH_IMPULSE.mV));
-            if (lpVehicle->IsCrashing())
-                vAdd = __vmulfp(vAdd, KVF_MAX_SCRATCH_MULTIPLIER_IF_CRASHING.mV);
-            const f32 lfScratch = lpSensor->mfScratchAmount;
-            const f32 lfSum = vAdd.x + lfScratch;
-            const f32 lfNonnegative = __fsel(-lfSum, 0.0f, lfSum);
-            const f32 lfCap = __fsel(0.75f - lfScratch, 0.75f, lfScratch);
-            lpSensor->mfScratchAmount = __fsel(lfCap - lfNonnegative, lfNonnegative, lfCap);
-        }
-        if (lbAddToSpy)
-        {
-            const __vector4 vOld0 = lpSensor->mContactSpy.mFrictionStress.mV;
-            const __vector4 vOld1 = lpSensor->mContactSpy.mNormalStress.mV;
-            lpSensor->mContactSpy.mFrictionStress.mV = __vaddfp(vOld0, __vaddfp(vLocalForce, vBankLocal));
-            lpSensor->mContactSpy.mNormalStress.mV = __vmaddfp(lImpulseDir.mV, vMagnitude, vOld1);
+            lvfFrictionCo = vpu::GetVecFloat_Zero();
+            lvfNormalFrictionCo = vpu::GetVecFloat_Zero();
         }
 
-        (void)lbUseNormalScaledFriction;
-        (void)KF_APPLY_EPSILON;
+        Vector3 lMovementInPlane = lRelativeMotion - lContact.mNormal * vpu::Dot(lRelativeMotion, lContact.mNormal);   // :1482
+        vpu::MaskScalar lvbIMagnitudeNoneZero = vpu::CompGreaterEqual(vpu::Abs(vpu::MagnitudeSquared(lMovementInPlane)), KVF_ZERO_FRICTION_TOLLERANCE);   // :1484
+
+        if ( lvbIMagnitudeNoneZero.GetBool() )
+        {
+            Vector3  lFrictionDirection;                                                                                              // :1490
+            VecFloat lvfSpeedInPlane;                                                                                                 // :1491
+            VecFloat lvfFrictionSpeedFactor;                                                                                          // :1492
+            static const VecFloat KVF_SPEED_TO_DAMPEN_FRICTION = vpu::GetVecFloat_One();                                              // :1494
+            static const VecFloat KVF_SPEED_TO_DAMPEN_FRICTION_RECIP = vpu::GetVecFloat_One() / KVF_SPEED_TO_DAMPEN_FRICTION;         // :1495
+
+            lvfSpeedInPlane = vpu::NormalizeReturnMagnitude(-lMovementInPlane, lFrictionDirection);
+            lvfFrictionSpeedFactor = vpu::Clamp(lvfSpeedInPlane * KVF_SPEED_TO_DAMPEN_FRICTION_RECIP, vpu::GetVecFloat_Zero(), vpu::GetVecFloat_One());
+            lvfImpulseMagnitude *= lvfFrictionSpeedFactor;
+            lNormalFrictionImpulse = lFrictionDirection * lvfImpulseMagnitude * lvfNormalFrictionCo;
+
+            Vector3 lLinearImpulse;    // :1512
+            Vector3 lAngularImpulse;   // :1513
+            mVehicleBody.GetVehiclePhysics()->GetImpulsesFromLocalImpulse(lNormalFrictionImpulse * lvfTimeStep, rw::physics::WORLD_SPACE,
+                                                                         lContact.mPointOnA, rw::physics::WORLD_SPACE, &lLinearImpulse, &lAngularImpulse);
+
+            if ( !lLocalImpulseParams.mbWorldContact )
+            {
+                VecFloat lvfImpulseScale = mVehicleBody.GetVehiclePhysics()->GetAttribs()->mCollisionAttribs.GetCarAngularImpulseScale();   // :1524
+                lAngularImpulse *= lvfImpulseScale;
+                lLinearImpulse *= lvfImpulseScale;
+            }
+
+            mVehicleBody.GetVehiclePhysics()->AddWorldSpaceImpulse(lLinearImpulse);
+            mVehicleBody.GetVehiclePhysics()->AddWorldSpaceAngularImpulse(lAngularImpulse);
+
+            if ( lLocalImpulseParams.mbWorldContact )
+            {
+                Vector3  lFrictionDirection;                                                            // :1538
+                VecFloat lvfSpeedInPlane;                                                               // :1542
+                lvfSpeedInPlane = vpu::NormalizeReturnMagnitude(-lMovementInPlane, lFrictionDirection);
+                lVelocityFrictionImpulse = lFrictionDirection * lvfSpeedInPlane * mVehicleBody.GetVehiclePhysics()->GetMass() * lvfFrictionCo;
+                mVehicleBody.GetVehiclePhysics()->AddLocalForce(lVelocityFrictionImpulse, rw::physics::WORLD_SPACE, lContact.mPointOnA, rw::physics::WORLD_SPACE);
+            }
+
+            VecFloat lfScratchAmount = lvfSpeedInPlane * lvfTimeStep * KVF_SCRATCH_COEFF * vpu::Min(lvfImpulseMagnitude, KVF_MAX_SCRATCH_IMPULSE);   // :1558
+            if ( mVehicleBody.GetVehiclePhysics()->IsCrashing() )
+            {
+                lfScratchAmount *= KVF_MAX_SCRATCH_MULTIPLIER_IF_CRASHING;
+            }
+            lpSensor->AddScratch(lfScratchAmount);
+        }
+
+        if ( lbAddToSpy )
+        {
+            Vector3 lNormalStress = lImpulseDir * lvfImpulseMagnitude;                        // :1570
+            Vector3 lFrictionStress = lVelocityFrictionImpulse + lNormalFrictionImpulse;      // :1571
+            lpSensor->AddToContactSpy(lNormalStress, lFrictionStress);
+        }
     }
 
     // :1587 -- ARTIST slot 0x82CD1910 (unk_82FB9AB0 <- 0x82C5D8B8 <- flt_8200426C = 5.0f).
@@ -3394,82 +2612,40 @@ namespace Deformation
     //     accessors not yet homed on the host PhysicsModuleIO::OutputBuffer -- glass pane updates
     //     are dead on the junkyard path (no glass impacts); log-once gate.
     // =============================================================================================
-    void DeformableObject::UpdateIKAndLocators(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpInput,
-                                               BrnPhysics::PhysicsModuleIO::OutputBuffer* lpOutput,
-                                               VecFloat lvfTimeStep, DetachedPartManager* lpPartMgr,
-                                               DetachedWheelManager* lpWheelMgr,
+    void DeformableObject::UpdateIKAndLocators(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+                                               BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer,
+                                               VecFloat lvfTimeStep, DetachedPartManager* lpDetachedPartManager,
+                                               DetachedWheelManager* lpDetachedWheelManager,
                                                CgsNumeric::Random* lpRandom)
     {
-        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1801);                                                    // :1801
-        // ARTIST 0x82642298..0x826422B0 also permits the selected debug rig.
+        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1801);
         CGS_ASSERT_AT(mbIKUpdateRequired || kbAllowDeformationDebug,
-                   "mbIKUpdateRequired || gboEnableDeformationDebug", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1806);   // :1806
+                      "mbIKUpdateRequired || gboEnableDeformationDebug", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1806);
 
-        CheckForDetachment(lpInput, lpOutput, lpPartMgr, lvfTimeStep.mV.x);
+        CgsDev::PerfMonCpu::StartMonitor(siCheckDetaching);
+        CheckForDetachment(lpSimInput, lpPhysicsModuleOutputBuffer, lpDetachedPartManager, lvfTimeStep.GetFloat());
+        CgsDev::PerfMonCpu::StopMonitor(siCheckDetaching);
 
-        { const VecFloat lIKStep(0.05f); UpdateIK(lIKStep); }   // v44[0] = 0.050000001
-        { const VecFloat lIKStep(0.1f); UpdateIK(lIKStep); }       // v44[0] = 0.1
-        { const VecFloat lIKStep(0.5f); UpdateIK(lIKStep); }       // vcsxwfp128(1,1) == 0.5
-        { const VecFloat lIKStep(1.0f); UpdateIK(lIKStep); }       // vcsxwfp128(1,0) == 1.0
+        CgsDev::PerfMonCpu::StartMonitor(siUpdateIK);
+        UpdateIK(0.05f);   // 0x820047C8
+        UpdateIK(0.1f);    // 0x82004014
+        UpdateIK(vpu::GetVecFloat_Half());
+        UpdateIK(vpu::GetVecFloat_One());
+        CgsDev::PerfMonCpu::StopMonitor(siUpdateIK);
 
+        CgsDev::PerfMonCpu::StartMonitor(siUpdateSkinningOffsets);
         UpdateSkinningOffsets();
+        CgsDev::PerfMonCpu::StopMonitor(siUpdateSkinningOffsets);
 
-        // 0x82642290..0x826422A8: r4 = simIn, r5 = wheelMgr, f1 = timestep lane, r7 = random.
-        UpdateWheels(lpInput, lpWheelMgr, lvfTimeStep.mV.x, lpRandom);
-
-        // ⭐ THE GLASS GATE IS GONE 2026-09-06 (contact-spy wave), and BOTH halves of its reason
-        // were STALE. It said "module-output deformation interfaces not homed" and "glass pane
-        // updates are dead on the junkyard path (no glass impacts)".
-        //   * NOT HOMED is false: PhysicsModuleIO::OutputBuffer::GetDeformationOutputInterface
-        //     (+148656, X360 0x825A0128) and ::GetDeformationOutputInterfaceForEntityModules
-        //     (+159648, X360 0x825A01D0) are both declared, and their Storage typedefs ARE
-        //     Deformation::DeformationOutputInterface / ...ForEntityModules -- exactly the two
-        //     parameter types UpdateGlass takes. EmitDetachedPartNotification in
-        //     BrnPhysicalBodyPart.cpp:2034 has been calling the first of them all along.
-        //   * DEAD ON THE JUNKYARD PATH is the [[gates-are-stale-not-dead]] shape: it describes a
-        //     boot that never left the junkyard. This build now drives, crashes into walls and
-        //     traffic, and sheds panels -- the run this landed with logged 20 crash-exits and
-        //     2,646 detach-band rows. A gate whose premise is "nothing ever hits the glass" has
-        //     to be re-asked once the car can crash, and the answer changed.
-        // ⚠️ MEASURED CONSEQUENCE, stated plainly: with the gate in place the [glass] probe read
-        // ZERO, and that zero did NOT mean "no pane crossed the 1 mm threshold" -- it meant the
-        // entire leg never executed. A probe inside a function an upstream gate skips reports the
-        // absence of the gate, not the absence of the phenomenon. [[diagnostics-that-lie]]
-        // ⛔ 59702646 RE-GATED IT on a MEASURED access violation, and that was the right call --
-        // but the object it named was the wrong one. The AV was real:
-        //     [EXCEPTION] EXCEPTION_ACCESS_VIOLATION (0xC0000005) at module+0x1BA44E
-        //       DeformableObject::UpdateGlassSmashedState + 0x3E   <- rcx=0, rdx=0
-        //       DeformableObject::UpdateGlass             + 0x54
-        //       DeformableObject::UpdateIKAndLocators     + 0x317
-        // It was read as "GetGlassPaneSpec returned null, so maGlassPaneData is absent". ⚠️ THAT
-        // READING WAS AN INFERENCE FROM A CODE OFFSET, NOT A MEASUREMENT: +0x3E was matched to the
-        // first instruction after the GetGlassPaneSpec call by eye, no faulting ADDRESS was
-        // recorded, and rcx/rdx are call-clobbered volatiles by the time the handler samples them.
-        // There is a SECOND pointer dereference inside the same 62 bytes, and it was a certain bug:
-        // UpdateGlassSmashedState read its four control points at `this + 15120 + 32*index` and
-        // `this + 19232 + 48*index` -- CONSOLE seats and CONSOLE strides on a WIDENED host object,
-        // so neither reached maTagPoints / maDrivenPoints -- and then took *(element+16) as a
-        // TagPointSpec* and dereferenced it. Same x64-widening ghost, same file and same function
-        // family as the `*(this + 6476)` vehicle read the deform-land wave fixed after an AV at
-        // OutputWheelData+0x67. Both are now BY NAME (SIX reads across four functions; see
-        // BrnDeformableObject_GlassState.cpp).
-        // ⭐ UN-GATED AGAIN 2026-09-06 (glass wave), AND MEASURED. Run glassfix_A, exe
-        // d755cea1fb8a, one deterministic 60 m/s wall shot: ZERO access violations and
-        //     [glass] ... | events 2542 intact 0 cracked 2532 smashed 10
-        //             | crackAmt b0 0 b1 951 b2 291 b3 587 b4 489 b1.0 214
-        //             | dispRange 0.001512 .. 0.096470
-        // across all six of the car's panes. maGlassPaneData was NOT absent -- the new [glassspec]
-        // probe read it live: `GLASS slot 97676272 n 6 ptr 0x05D26BF0` against a spec base of
-        // 0x05D20DB0, with all four table slots rebased and sizeof(spec) == 1712. The 402 rigged
-        // cars in the staged VEHICLES set all carry a non-zero on-disc glass slot; not one carries
-        // a zero slot behind a non-zero count.
-        UpdateGlass(lvfTimeStep.mV.x,
-                    lpOutput->GetDeformationOutputInterface(),
-                    lpOutput->GetDeformationOutputInterfaceForEntityModules());
+        CgsDev::PerfMonCpu::StartMonitor(siUpdateWheelsAndGlassPerfMon);
+        UpdateWheels(lpSimInput, lpDetachedWheelManager, lvfTimeStep.GetFloat(), lpRandom);
+        UpdateGlass(lvfTimeStep.GetFloat(),
+                    lpPhysicsModuleOutputBuffer->GetDeformationOutputInterface(),
+                    lpPhysicsModuleOutputBuffer->GetDeformationOutputInterfaceForEntityModules());
+        CgsDev::PerfMonCpu::StopMonitor(siUpdateWheelsAndGlassPerfMon);
 
         UpdateDeformedBBox();
-
-        mbIKUpdateRequired = false;   // *(this+26409) = 0
+        mbIKUpdateRequired = false;
     }
 
     // =============================================================================================
@@ -3563,7 +2739,7 @@ namespace Deformation
         _mContactOrder.Clear();
 
         // ---- (1) collect + sort ----------------------------------------------------------------
-        for ( s32 liSensor = 0; liSensor < GetNumSensors() - 4; ++liSensor )
+        for ( s32 liSensor = 0; liSensor < mpDeformationSpec->GetNumDeformationSensors(); ++liSensor )
         {
             StoredImpulseContact lContact;
             if ( maDeformationSensors[liSensor].GetImpulse(lContact) )
@@ -3571,7 +2747,7 @@ namespace Deformation
                 // "Impact time is %f on sensor %d/%d" (DWARF lStrStream :1861), a streamed tripwire.
                 CGS_ASSERT_STREAM_AT(lContact.mfImpactTimeInFrame >= 0.0f && lContact.mfImpactTimeInFrame <= 1.0f,
                                      "Impact time is " << lContact.mfImpactTimeInFrame << " on sensor " << liSensor
-                                         << "/" << GetNumSensors() - 4 << "\n",
+                                         << "/" << mpDeformationSpec->GetNumDeformationSensors() << "\n",
                                      CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1861);
 
                 // ⭐ THE DISCRIMINATOR IS mpOtherSensor, NOT mpOtherVehicle (ARTIST asm, 2026-09-05):
@@ -3601,8 +2777,11 @@ namespace Deformation
 
         // THE ITERATION IS A HARD ZERO (`vspltisw128 v126, 0` hoisted out of the loop at 0x82647C94,
         // `vmr128 v2, v126` feeds both Apply* arms at 0x82647D78): ARTIST's single sweep folds liIter == 0.
+        const s32 liNumIterations = 1;                           // :1890
         const VecFloat lvfIteration = vpu::GetVecFloat_Zero();   // :1892
 
+        for ( s32 liIter = 0; liIter < liNumIterations; ++liIter )   // :1893
+        {
         for ( s32 liContact = 0; liContact < _mContactOrder.GetNumContacts(); ++liContact )   // :1895
         {
             StoredImpulseContact lContact;   // :1897
@@ -3629,6 +2808,7 @@ namespace Deformation
                     lContact.mpOtherVehicle->mVehicleBody.GetVehiclePhysics()->CalculateNewVelocity(lvfTimeStep);
                 }
             }
+        }
         }
         CgsDev::PerfMonCpu::StopMonitor(siSolveContactsPerfMon);
     }
@@ -3661,53 +2841,29 @@ namespace Deformation
     // =============================================================================================
     void DeformableObject::UpdateIKSuspensionOffsets()
     {
-        const BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
+        s32                                     liTagPointIndex;   // :1960
+        BrnPhysics::Vehicle::EVehicleDrivenWheel leWheelEnum;      // :1961
+        const Vehicle::Wheel*                   lpWheel;           // :1962
+        Vector3                                 lOffset;           // :1963
 
-        for ( s32 liWheel = 0; liWheel < 4; ++liWheel )
+        for ( s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )   // :1966
         {
-            const u8 lu8Tag = mu8WheelTagPointIndices[liWheel];
-            if ( lu8Tag == KU_INVALID_WHEEL_TAG_POINT_INDEX )
+            if ( mu8WheelTagPointIndices[liWheelIndex] != KU_INVALID_WHEEL_TAG_POINT_INDEX )
             {
-                continue;
-            }
+                liTagPointIndex = mu8WheelTagPointIndices[liWheelIndex];
+                maTagPoints[liTagPointIndex].Update(vpu::GetVecFloat_One());
 
-            TagPoint& lrTag = maTagPoints[lu8Tag];
-            const TagPointSpec* lpSpec = lrTag.GetSpec();
+                leWheelEnum = static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheelIndex);
+                lpWheel = &mVehicleBody.GetVehiclePhysics()->GetWheel(leWheelEnum);
 
-            const Vector3Plus& lrPosA =
-                lrTag.GetDeformationSensorA()->GetLocalSpaceSphere()->mData;
-            const Vector3Plus& lrPosB =
-                lrTag.GetDeformationSensorB()->GetLocalSpaceSphere()->mData;
-            const Vector3Plus& lrOffA = lpSpec->GetOffsetAndWeightA();
-            const Vector3Plus& lrOffB = lpSpec->GetOffsetAndWeightB();
+                lOffset = maTagPoints[liTagPointIndex].GetOffsetFromInitialPosition();
+                lOffset.Y() += lpWheel->GetSuspensionLength();
 
-            const __vector4 vA = __vaddfp(lrPosA.mV, lrOffA.mV);
-            const __vector4 vB = __vaddfp(lrPosB.mV, lrOffB.mV);
-            const __vector4 vTarget = __vmaddfp(vA, __vspltw(lrOffA.mV, 3), __vmulfp(vB, __vspltw(lrOffB.mV, 3)));
-            const __vector4 vOld = lrTag.GetPosition().mV;
-            const Vector3 lTarget(__vmaddfp(__vsubfp(vTarget, vOld), __vcfsx(__vspltisw(1), 0), vOld));
-            lrTag.SetPosition(lTarget);
-
-            // Scratch re-blend (scalar weight pair spec+48/+52 over the sensors' +420 accumulators).
-            lrTag.SetScratchAmount(
-                lrTag.GetDeformationSensorB()->GetScratchAmount() * lpSpec->GetWeightB() +
-                lrTag.GetDeformationSensorA()->GetScratchAmount() * lpSpec->GetWeightA());
-
-            // Skinned wheel tag: fold the live suspension compression into the Y lane and hand the
-            // corrected offset to the skinning scratch row.
-            if ( lpSpec->IsSkinned() )   // spec +65 (+0x41)
-            {
-                const BrnPhysics::Vehicle::Wheel& lrWheel =
-                    lpVehicle->GetWheel(static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel));
-
-                const __vector4 vOffset = __vsubfp(lTarget.mV, lpSpec->GetInitialPosition().mV);
-                const __vector4 vSuspension = __vsubfp(__vspltw(lrWheel.mPosition.mV, 1),
-                                                       __vspltw(lrWheel.mStreamedPositionPlusTwistAmount.mV, 1));
-                const __vector4 vCorrected = __vrlimi(vOffset, __vaddfp(vOffset, vSuspension), 4, 0);
-                const Vector3 vScratch(lrTag.GetScratchAmount(), 0.0f, 0.0f);
-                maVerletOffsets_Scratch[lu8Tag].mV = __vrlimi(vCorrected, __vspltw(vScratch.mV, 0), 1, 0);
-
-                // ---- [restrow-wheel] NOT X360; opt-in BRN_RESTROW_PROBE=1. DELETE-WHEN attributed.
+                if ( maTagPoints[liTagPointIndex].GetSpec()->IsSkinned() )
+                {
+                    maVerletOffsets_Scratch[liTagPointIndex].SetVector3(lOffset);
+                    maVerletOffsets_Scratch[liTagPointIndex].SetPlus(maTagPoints[liTagPointIndex].GetScratchAmount());
+                }
             }
         }
     }
@@ -4405,48 +3561,38 @@ namespace Deformation
     //  tail: mi16NumPhysicalParts = 0; mi16NumHingedParts = 0.
     // =================================================================================================
     void DeformableObject::RemovePhysicalPartsAndJoints(
-        CgsPhysics::PhysicsSimulationIO::InputBuffer* lpInput,
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene,
-        DetachedPartManager* lpPartMgr)
+        CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
+        DetachedPartManager* lpDetachedPartManager)
     {
-        // ---- pass 1: release every live physical part back to the pool --------------------------
-        for (s16 li16Part = 0; li16Part < mi16NumPhysicalParts; ++li16Part)
+        s16 li16CurrentPart;   // :2585
+
+        for ( li16CurrentPart = 0; li16CurrentPart < mi16NumPhysicalParts; ++li16CurrentPart )
         {
-            const u8 lu8PoolSlot = mau8PhysicalBodyPartPoolIndex[li16Part];
-            PhysicalBodyPart* lpPart = lpPartMgr->GetPartFromIndex(lu8PoolSlot);
+            s32 liPartIndex = lpDetachedPartManager->GetPartFromIndex(mau8PhysicalBodyPartPoolIndex[li16CurrentPart])->GetIKPartIndex();   // :2591
 
-            const CgsSceneManager::VolumeInstanceId lContactVolume = lpPart->GetContactVolumeInstanceId();
-            const CgsSceneManager::EntityId lEntityId(static_cast<u32>(
-                lContactVolume.muId >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX));
-            const u16 luPartIndex = lEntityId.GetPartIndex();
+            CGS_ASSERT_AT(maPartStates[liPartIndex] == E_PART_STATE_HINGED || maPartStates[liPartIndex] == E_PART_STATE_DETATCHED,
+                          "maPartStates[ liPartIndex ] == E_PART_STATE_HINGED || maPartStates[ liPartIndex ] == E_PART_STATE_DETATCHED",
+                          CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2594);
 
-            // ":2594" tripwire -- the state must be HINGED or DETATCHED to be physical at all.
-            CGS_ASSERT_AT(maPartStates[luPartIndex] == static_cast<u8>(E_PART_STATE_HINGED) ||
-                       maPartStates[luPartIndex] == static_cast<u8>(E_PART_STATE_DETATCHED),
-                       "maPartStates[ liPartIndex ] == E_PART_STATE_HINGED || "
-                       "maPartStates[ liPartIndex ] == E_PART_STATE_DETATCHED", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2594);
+            maPartStates[liPartIndex] = E_PART_STATE_ATTACHED_IK;
+            lpDetachedPartManager->RemovePart(lpSimInput, lpSceneInterface, mau8PhysicalBodyPartPoolIndex[li16CurrentPart]);
 
-            maPartStates[luPartIndex] = static_cast<u8>(E_PART_STATE_ATTACHED_IK);   // stbx 2
-
-            // Release the pool slot (posts the rigid-body remove + scene teardown; the manager
-            // pointer IS the pool on the console -- host path is the pool via the manager).
-            lpPartMgr->RemovePart(lpInput, lpScene, lu8PoolSlot);
-
-            if (!gbDeformationPartsEnabled)
-                maPartStates[luPartIndex] = static_cast<u8>(E_PART_STATE_NON_DETACHABLE);   // stbx 1
+            if ( !gbDeformationPartsEnabled )
+            {
+                maPartStates[liPartIndex] = E_PART_STATE_NON_DETACHABLE;
+            }
         }
 
-        // ---- pass 2: consistency sweep (tripwire only; the console composes a diagnostic) -------
-        for (s32 liPart = 0; liPart < miNumIKBodyParts; ++liPart)
+        for ( s32 liIKPartIndex = 0; liIKPartIndex < miNumIKBodyParts; ++liIKPartIndex )   // :2606
         {
-            CGS_ASSERT_AT(maPartStates[liPart] != static_cast<u8>(E_PART_STATE_HINGED) &&
-                       maPartStates[liPart] != static_cast<u8>(E_PART_STATE_DETATCHED),
-                       "Part: State: ", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2609);   // the ":2609" composed "Part: %d State: %d" dump
+            CGS_ASSERT_STREAM_AT(maPartStates[liIKPartIndex] != E_PART_STATE_HINGED && maPartStates[liIKPartIndex] != E_PART_STATE_DETATCHED,
+                                 "Part: " << liIKPartIndex << " State: " << maPartStates[liIKPartIndex] << "\n",
+                                 CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2609);
         }
 
-        // ---- tail: no physical or hinged parts remain -------------------------------------------
-        mi16NumPhysicalParts = 0;   // sth 0 -> +0x66AE
-        mi16NumHingedParts   = 0;   // sth 0 -> +0x66B0
+        mi16NumPhysicalParts = 0;
+        mi16NumHingedParts = 0;
     }
 
     // :2643 -- UpdateSkinningOffsets' clamp-box inflation row, ARTIST slot 0x82CD1920 (unk_82FB9550 <- 0x82C5D980). NOT a splat: the
@@ -4609,39 +3755,18 @@ namespace Deformation
     // absorption row that scales it), and how many chain hops an impulse actually makes before it
     // terminates at the body. That needs a run, not a byte audit.
     // =============================================================================================
-    void DeformableObject::UpdateIK(VecFloat lvfTime)
+    void DeformableObject::UpdateIK(VecFloat lfAmount)
     {
-        // ---- (1) the tag-point relaxation ------------------------------------------------------
-        for (s32 liTag = 0; liTag < miNumTagPoints; ++liTag)
+        for ( s32 liTagIndex = 0; liTagIndex < miNumTagPoints; ++liTagIndex )   // :2702
         {
-            TagPoint& lrTag = maTagPoints[liTag];
-            const TagPointSpec* lpSpec = lrTag.GetSpec();
-
-            const Vector3Plus& lrPosA =
-                lrTag.GetDeformationSensorA()->GetLocalSpaceSphere()->mData;
-            const Vector3Plus& lrPosB =
-                lrTag.GetDeformationSensorB()->GetLocalSpaceSphere()->mData;
-            const Vector3Plus& lrOffA = lpSpec->GetOffsetAndWeightA();
-            const Vector3Plus& lrOffB = lpSpec->GetOffsetAndWeightB();
-
-            const __vector4 vA = __vaddfp(lrPosA.mV, lrOffA.mV);
-            const __vector4 vB = __vaddfp(lrPosB.mV, lrOffB.mV);
-            const __vector4 vTarget = __vmaddfp(vA, __vspltw(lrOffA.mV, 3),
-                                                __vmulfp(vB, __vspltw(lrOffB.mV, 3)));
-            const __vector4 vPosition = lrTag.GetPosition().mV;
-            lrTag.SetPosition(Vector3(__vmaddfp(__vsubfp(vTarget, vPosition), lvfTime.mV, vPosition)));
-
-            // Scratch re-blend, SCALAR weight pair (spec +48/+52; sensors' +420 accumulators).
-            lrTag.SetScratchAmount(lrTag.GetDeformationSensorA()->GetScratchAmount() * lpSpec->GetWeightA()
-                                   + lrTag.GetDeformationSensorB()->GetScratchAmount() * lpSpec->GetWeightB());
+            maTagPoints[liTagIndex].Update(lfAmount);
         }
 
-        // ---- (2) the IK-part update (skip detached/physical parts) -----------------------------
-        for (s32 liPart = 0; liPart < miNumIKBodyParts; ++liPart)
+        for ( s32 liPartIndex = 0; liPartIndex < miNumIKBodyParts; ++liPartIndex )   // :2708
         {
-            if (maPartStates[liPart] != static_cast<u8>(E_PART_STATE_DETATCHED))   // `cmplwi 4`
+            if ( maPartStates[liPartIndex] != E_PART_STATE_DETATCHED )
             {
-                maIKParts[liPart].Update();
+                maIKParts[liPartIndex].Update();
             }
         }
     }
@@ -4705,41 +3830,26 @@ namespace Deformation
     // valid + the tag-point position is finite ("Invalid wheel tag point position ... Please tell
     // Graham D"); all are non-gating tripwires.
     // ===========================================================================================
-    void DeformableObject::GetWheelTagPoints(Vector3* lpaOut) const
+    void DeformableObject::GetWheelTagPoints(Vector3* lpaOutWheelTagPoints) const
     {
         CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2733);
 
-        const char* lpcVehicle = reinterpret_cast<const char*>(mVehicleBody.GetVehiclePhysics());
-        // ^ BY NAME (fixed 2026-08-24, deform-land wave): the old `*(this + 6476)` read used the
-        // CONSOLE offset on the HOST object -- every pointer above the seat widens on x64, so it
-        // dereferenced garbage. BOOT-MEASURED: first OutputData frame AV'd at OutputWheelData+0x67
-        // (fault 0x123587, event log -> map). KU_VEHICLE_PHYSICS_PTR stays as asm provenance only.
-        const Matrix44Affine& lrVehicleTransform =
-            *reinterpret_cast<const Matrix44Affine*>(lpcVehicle + KU_VEHICLE_TRANSFORM_OFFSET);
+        s32 liNumWheels = 4;   // :2735
+        s32 liWheel;           // :2736
 
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+        for ( liWheel = 0; liWheel < liNumWheels; ++liWheel )
         {
-            CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
+            const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);   // :2742
+            CGS_ASSERT_AT(lpWheelSpec, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2744);
 
-            const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
-            CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2744);
-
-            const s32 liTagPointIndex = lpWheelSpec->liTagPointIndex;
-            if (liTagPointIndex != -1)
+            if ( lpWheelSpec->liTagPointIndex != -1 )
             {
-                // ⭐⭐ BY NAME as of 2026-09-06 (glass wave) -- see OutputState above; the console
-                // seat/stride never reached maTagPoints on the widened host object.
-                const Vector3 lTagPointLocal = maTagPoints[liTagPointIndex].GetPosition();
-
-                // Validity tripwire (the asm's formatted FireAssert literal; pure tripwire, no side
-                // effect). asm string == "Invalid wheel tag point position: <pos> . Please tell Graham D".
-                CGS_ASSERT(vpu::IsValid(lTagPointLocal),
-                           "Invalid wheel tag point position: . Please tell Graham D");
-
-                // World position = TransformPoint(vehicleTransform, tagPointLocal).
-                lpaOut[liWheel] = vpu::TransformPoint(lrVehicleTransform, lTagPointLocal);
+                const TagPoint* lpTagPoint = &maTagPoints[lpWheelSpec->liTagPointIndex];   // :2748
+                CGS_ASSERT_STREAM_AT(vpu::IsValid(lpTagPoint->GetPosition()),
+                                     "Invalid wheel tag point position: " << lpTagPoint->GetPosition() << ". Please tell Graham D",
+                                     CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2750);
+                lpaOutWheelTagPoints[liWheel] = vpu::TransformPoint(lpTagPoint->GetPosition(), Matrix44Affine(mVehicleBody.GetVehiclePhysics()->GetTransform()));
             }
-            // else: index == -1 -> leave lpaOut[liWheel] untouched (asm skips the store).
         }
     }
 
@@ -5332,167 +4442,131 @@ namespace Deformation
     //   (4) mbDoSweptSphereTests: re-seed maSweptSpheres from the world spheres + the body point
     //       velocities (linVel + angVel x r, 1/60 length) -- the ResetSensors phase-3 math.
     // =============================================================================================
-    void DeformableObject::UpdatePostPhysics(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene)
+    void DeformableObject::UpdatePostPhysics(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3110);   // :3110
+        CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3110);
 
-        BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
-        const Matrix44Affine& lrT = lpVehicle->GetTransform();
+        Matrix44Affine lVehicleTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();       // :3112
+        s32            liNumDeformationSensors = mpDeformationSpec->GetNumDeformationSensors();    // :3113
 
-        const s32 liNumSensors = GetNumSensors() - 4;
+        CgsDev::PerfMonCpu::StartMonitor(siUpdateWorldSpheres);
 
-        // ---- (1) world spheres from the solved transform + biggest-impulse magnitude reset -----
-        for ( s32 li = 0; li < liNumSensors; ++li )
+        for ( s32 liSensorIndex = 0; liSensorIndex < liNumDeformationSensors; ++liSensorIndex )    // :3120
         {
-            const Vector3Plus& lrLocal = maLocalSensorSpheres[li].mData;
-            Vector3Plus&       lrWorld = maWorldSensorSpheres[li].mData;
-
-            __vector4 vWorld = __vmaddfp(lrT.xAxis.mV, __vspltw(lrLocal.mV, 0), lrT.wAxis.mV);
-            vWorld = __vmaddfp(lrT.yAxis.mV, __vspltw(lrLocal.mV, 1), vWorld);
-            vWorld = __vmaddfp(lrT.zAxis.mV, __vspltw(lrLocal.mV, 2), vWorld);
-            lrWorld.mV = __vrlimi(vWorld, lrWorld.mV, 1, 0);
-            maDeformationSensors[li].mPointDisplacement_BiggestImpulseThisFrame.mV =
-                __vrlimi(maDeformationSensors[li].mPointDisplacement_BiggestImpulseThisFrame.mV, __vspltisw(0), 1, 0);
+            maWorldSensorSpheres[liSensorIndex].SetPosition(vpu::TransformPoint(maLocalSensorSpheres[liSensorIndex].GetPosition(), lVehicleTransform));
+            maDeformationSensors[liSensorIndex].ClearBiggestImpulseThisFrame();
         }
 
-        // ---- (2) contact-scratch reset ----------------------------------------------------------
-        if ( lpVehicle->IsFrozen() )   // *(vp+112)
+        if ( mVehicleBody.GetVehiclePhysics()->IsFrozen() )
         {
-            for ( s32 li = 0; li < liNumSensors; ++li )
+            for ( s32 liSensorIndex = 0; liSensorIndex < liNumDeformationSensors; ++liSensorIndex )   // :3130
             {
-                maDeformationSensors[li].ClearNonWorldContacts();
+                maDeformationSensors[liSensorIndex].ClearNonWorldContacts();
             }
         }
         else
         {
-            ClearStoredContacts();   // the identical per-sensor store list, inlined on console
-        }
-
-        // ---- (3) wheel spheres ------------------------------------------------------------------
-        for ( s32 liWheel = 0; liWheel < 4; ++liWheel )
-        {
-            const BrnPhysics::Vehicle::Wheel& lrWheel =
-                lpVehicle->GetWheel(static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheel));
-
-            // ":3151 !IsZero(...GetStreamedPosition())" + the two "Invalid wheel position" NaN
-            // screeds are fire-and-continue tripwires; conditions carried, screeds omitted.
-            const __vector4 vScale = __vspltw(mpDeformationSpec->GetWheelSpec(liWheel)->mScale.mV, 0);
-            const __vector4 vHalf = __vcfsx(__vspltisw(1), 1);
-            const __vector4 vRadius = __vmulfp(vScale, vHalf);
-            const Vector3 vUp(0.0f, 1.0f, 0.0f);
-            const __vector4 vLift = __vmulfp(__vmulfp(vUp.mV, vRadius), vHalf);
-            const __vector4 vLocal = __vaddfp(__vrlimi(lrWheel.mPosition.mV, lrWheel.mStreamedPositionPlusTwistAmount.mV, 4, 0), vLift);
-            __vector4 vWorld = __vmaddfp(lrT.xAxis.mV, __vspltw(vLocal, 0), lrT.wAxis.mV);
-            vWorld = __vmaddfp(lrT.yAxis.mV, __vspltw(vLocal, 1), vWorld);
-            vWorld = __vmaddfp(lrT.zAxis.mV, __vspltw(vLocal, 2), vWorld);
-            maWorldSensorSpheres[liNumSensors + liWheel].mData.mV = __vrlimi(vWorld, vRadius, 1, 0);
-        }
-
-        if ( mbDoSweptSphereTests )
-        {
-            const f32 KF_CONSOLE_TIMESTEP = 0.016666668f;   // flt_82095EE0 splat, image-read
-
-            const Vector3& lvCarPos     = lpVehicle->GetPosition();
-            const Vector3& lvLinearVel  = lpVehicle->GetLinearVelocity();
-            const Vector3& lvAngularVel = lpVehicle->GetAngularVelocity();
-
-            for ( s32 liSphere = 0; liSphere < liNumSensors + 4; ++liSphere )
+            for ( s32 liSensorIndex = 0; liSensorIndex < liNumDeformationSensors; ++liSensorIndex )   // :3137
             {
-                const Vector3Plus& lrSphere = maWorldSensorSpheres[liSphere].mData;
-
-                const __vector4 vR = __vsubfp(lrSphere.mV, lvCarPos.mV);
-                const __vector4 vAngular = lvAngularVel.mV;
-                const __vector4 vProduct = __vmulfp(vAngular, __vpermwi(vR, 0x63));
-                const __vector4 vCross = __vpermwi(__vnmsubfp(__vpermwi(vAngular, 0x63), vR, vProduct), 0x63);
-                const __vector4 vPointVel = __vaddfp(vCross, lvLinearVel.mV);
-                const __vector4 vSquared = __vmsum3fp(vPointVel, vPointVel);
-                const __vector4 vOne = __vcfsx(__vspltisw(1), 0);
-                const __vector4 vHalf = __vcfsx(__vspltisw(1), 1);
-                __vector4 vReciprocal = __vrsqrtefp(vSquared);
-                for (u32 step = 0; step < 2; ++step)
-                {
-                    const __vector4 vSquare = __vmulfp(vReciprocal, vReciprocal);
-                    const __vector4 vHalfEstimate = __vmulfp(vReciprocal, vHalf);
-                    vReciprocal = __vmaddfp(vHalfEstimate, __vnmsubfp(vSquared, vSquare, vOne), vReciprocal);
-                }
-                const __vector4 vSpeed = __vsel(__vmulfp(vSquared, vReciprocal), __vspltisw(0), __vcmpeqfp(vSquared, __vspltisw(0)));
-                const __vector4 vDirection = __vmulfp(vPointVel, vReciprocal);
-                const Vector3 vStep(KF_CONSOLE_TIMESTEP, 0.0f, 0.0f);
-                const __vector4 vDistance = __vmulfp(vSpeed, __vspltw(vStep.mV, 0));
-                const Vector3Plus lSweptPosition = lrSphere;
-                const Vector3Plus lSweptVelocity(__vrlimi(vDirection, vDistance, 1, 0));
-                maSweptSpheres[liSphere].Set(lSweptPosition, lSweptVelocity);
+                maDeformationSensors[liSensorIndex].ClearStoredContacts();
             }
         }
 
-        (void)lpScene;   // the scene interface is carried for the detached managers' twin passes
+        for ( s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )   // :3144
+        {
+            BrnPhysics::Vehicle::EVehicleDrivenWheel leWheelIndex = static_cast<BrnPhysics::Vehicle::EVehicleDrivenWheel>(liWheelIndex);   // :3146
+            VecFloat lvfRadius = mpDeformationSpec->GetWheelSpec(liWheelIndex)->mScale.GetX() * vpu::GetVecFloat_Half();                   // :3147
+            Vector3  lMoveUp = vpu::GetVector3_YAxis() * lvfRadius * vpu::GetVecFloat_Half();                                              // :3148
+            Vector3  lPosition;                                                                                                            // :3149
+
+            CGS_ASSERT_AT(!vpu::IsZero(mVehicleBody.GetVehiclePhysics()->GetWheel(leWheelIndex).GetStreamedPosition()),
+                          "!IsZero(mVehicleBody.GetVehiclePhysics()->GetWheel(leWheelIndex)->GetStreamedPosition())",
+                          CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3151);
+
+            lPosition = mVehicleBody.GetVehiclePhysics()->GetWheel(leWheelIndex).GetPosition();
+            lPosition.SetY(mVehicleBody.GetVehiclePhysics()->GetWheel(leWheelIndex).GetStreamedPosition().GetY());
+            lPosition = vpu::TransformPoint(lPosition + lMoveUp, Matrix44Affine(mVehicleBody.GetVehiclePhysics()->GetTransform()));
+
+            CGS_ASSERT_STREAM_AT(!vpu::IsZero(lPosition),
+                                 "Wheel position is zero. Vehicle transform: " << Matrix44Affine(mVehicleBody.GetVehiclePhysics()->GetTransform())
+                                     << "\n Wheel position: " << mVehicleBody.GetVehiclePhysics()->GetWheel(leWheelIndex).GetPosition()
+                                     << "\n lMoveUp: " << lMoveUp << "\n Handling body ID: " << static_cast<u64>(mHandlingBodyID) << "\n",
+                                 CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3161);
+
+            s32 liSphereIndex = liNumDeformationSensors + liWheelIndex;   // :3163
+            maWorldSensorSpheres[liSphereIndex].Set(lPosition, lvfRadius);
+        }
+
+        CgsDev::PerfMonCpu::StopMonitor(siUpdateWorldSpheres);
+
+        CgsDev::PerfMonCpu::StartMonitor(siUpdateSweptSpherePerfMon);
+
+        if ( mbDoSweptSphereTests )
+        {
+            Vector3     lVelocity;                                                                          // :3172
+            Vector3     lDir;                                                                               // :3173
+            Vector3     lSensorPosition;                                                                    // :3174
+            Vector3     lVehiclePosition = mVehicleBody.GetVehiclePhysics()->GetPosition();                 // :3175
+            Vector3     lVehicleLinearVelocity = mVehicleBody.GetVehiclePhysics()->GetLinearVelocity();     // :3176
+            Vector3     lVehicleAngularVelocity = mVehicleBody.GetVehiclePhysics()->GetAngularVelocity();   // :3177
+            Vector3Plus lDirAndMag;                                                                         // :3178
+            VecFloat    lvfLength;                                                                          // :3179
+            VecFloat    lvfHackedOneOver60;                                                                 // :3180
+
+            lvfHackedOneOver60 = 1.0f / 60.0f;   // 0x82095EE0
+
+            for ( s32 liSensorIndex = 0; liSensorIndex < liNumDeformationSensors; ++liSensorIndex )   // :3188
+            {
+                lSensorPosition = maWorldSensorSpheres[liSensorIndex].GetPosition();
+                lVelocity = lSensorPosition;
+                lVelocity -= lVehiclePosition;
+                lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
+                lVelocity += lVehicleLinearVelocity;
+                lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
+                lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength * lvfHackedOneOver60);
+                maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].mData, lDirAndMag);
+            }
+
+            for ( s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )   // :3213
+            {
+                s32 liSphereIndex = liNumDeformationSensors + liWheelIndex;   // :3215
+                lSensorPosition = maWorldSensorSpheres[liSphereIndex].GetPosition();
+                lVelocity = lSensorPosition;
+                lVelocity -= lVehiclePosition;
+                lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
+                lVelocity += lVehicleLinearVelocity;
+                lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
+                lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength * lvfHackedOneOver60);
+                maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].mData, lDirAndMag);
+            }
+        }
+
+        CgsDev::PerfMonCpu::StopMonitor(siUpdateSweptSpherePerfMon);
     }
 
-    // =================================================================================================
-    // ClearVariables @ DWARF :3250 (the asm body the ctor/Prepare path runs to zero the per-frame state)
-    //   Zeroes the 25-dword sphere/scratch header block, the live counts (tag/driven/IK = 0), the
-    //   no-damage timer (= 100.0), the cooldown/velocity accumulators (= 0) and the four wheel->sensor
-    //   sentinels (= -1). DWARF names the tail: SetZero on the angular-velocity sum, SetLastLinearVelocity,
-    //   SetEntitySphereSize.
-    //
-    //   The asm walks 25 dwords from +6372, then per-sensor-block writes (100.0 default radius, zeroed
-    //   spy/contact fields) across the 20 sensors at stride 432, then the four +26336.. = -1 sentinels.
-    //   Expressed by member name below.
-    // =================================================================================================
     void DeformableObject::ClearVariables()
     {
-        // Live element counts -> 0 (asm: *(this+6368)=0 spec slot cleared at +6368 is mpDeformationSpec;
-        // the 19216 / 25376 / 26232 zeroes are miNumTagPoints / miNumDrivenPoints / miNumIKBodyParts).
-        miNumTagPoints    = 0;
-        miNumDrivenPoints = 0;
-        miNumIKBodyParts  = 0;
-
-        // No-damage cooldown timer default (asm: *(_R11 - 104) = 100.0 each of the 20 sensor blocks is
-        // the per-sensor default; the object-level mfNoDamageTimer is reset on the deformation path).
-        mfNoDamageTimer = 100.0f;
-
-        // Per-frame latches the asm clears (+26417 region) -> the reconstructed bounce/parity flags.
-        mbHasBouncedThisFrame = 0u;
-        // (no +26413 clear here: console ClearVariables @0x82608D58 never touches mbForceWheelsToDetach;
-        //  the only console clear is ResetDeformation's @0x8263A63C, below.)
-
-        // Per-sensor state reset across the 20 embedded sensors (asm: the 20-iteration stride-432 loop
-        // that zeroes each sensor's accumulated impulse/spy and seeds the 100.0 default). FLAG: the
-        // DeformationSensor reset is the sensor's own ClearVariables, but it is not exposed publicly on
-        // the frozen sensor header, so the per-sensor field zeroing the asm inlines here is left to the
-        // sensor type. The object-level state below is reset by name.
-
-        // The four wheel->sensor map sentinels (asm: *(this+26336..26339) = -1). mau8WheelToSensorMap[4].
-        mau8WheelToSensorMap[0] = 0xFFu;
-        mau8WheelToSensorMap[1] = 0xFFu;
-        mau8WheelToSensorMap[2] = 0xFFu;
-        mau8WheelToSensorMap[3] = 0xFFu;
-
-        // DWARF tail: accumulators / derived state reset by name (asm: vspltisw v0,0 over the cooldown
-        // sum, then SetLastLinearVelocity / SetEntitySphereSize). mAngularVelocitySum is a VecFloat.
-        // 0x82608DAC: the zero goes to +0x66C0 == mLastAngularVelocity. Console ClearVariables never
-        // writes the +0xF40 spin accumulator (crash parity G20-D4, 2026-09-23).
-        mLastAngularVelocity.mV = __vspltisw(0);
-        const Vector3 lvZero(__vspltisw(0));
-        const VecFloat lvfZero(__vspltisw(0));
-        SetLastLinearVelocity(lvZero);
-        SetEntitySphereSize(lvfZero);
-
-        // ⭐⭐ 2026-08-15 (walls leg 8) -- THE IMPULSE-PASSER MAP ZERO, APPLIED. The PS3 out-of-line
-        // ClearVariables @0x6BEEC4 runs ImpulsePasser::Construct(&mImpulsePasser): the
-        // "+6372 25-dword zero" an earlier read mistook for a scratch header IS the 25-slot chain
-        // map. It had been recorded here as "not yet applied" since 2026-08-14.
-        // ⛔ WHY IT COULD NOT WAIT ANY LONGER: with DeformationSensor::ApplyLocalImpulse landed this
-        // leg, PassOnImpulse finally runs for real -- and it dereferences mapCollidableBodies[index]
-        // unconditionally (fire-and-continue past its own NULL assert, as the console does). An
-        // uninitialised map is then a wild virtual call, which is exactly the access violation the
-        // first live wall-contact run produced (0xC0000005 in ImpulsePasser::PassOnImpulse +0x48,
-        // resolved through Burnout_PC.map).
+        mpDeformationSpec = 0;
         mImpulsePasser.Construct();
+        mVehicleBody.Construct();
+        miNumTagPoints = 0;
+        miNumDrivenPoints = 0;
+        miNumIKBodyParts = 0;
+        mi8NumPartsToForceHinging = 0;
+        mLastAngularVelocity.SetZero();
+        SetLastLinearVelocity(vpu::GetVector3_Zero());
+        SetEntitySphereSize(vpu::GetVecFloat_Zero());
+        meAbsorptionSet = E_ABSORPTIONSET_NORMAL;
 
-        // ⚠️ RECONCILE NOTE (2026-08-14, walls wave -- still recorded, not yet applied): the same PS3
-        // body ALSO runs VehicleRigidBody::Construct(&mVehicleBody), the 20-sensor Construct loop and
-        // the mLastAngularVelocity zero. Reconcile when the sensor/rigid-body Constructs land.
+        for ( s32 i = 0; i < 20; ++i )   // :3267
+        {
+            maDeformationSensors[i].Construct();
+        }
+
+        for ( s32 i = 0; i < 4; ++i )
+        {
+            mau8WheelToSensorMap[i] = 0xFF;
+        }
     }
 
     // =============================================================================================
@@ -5514,7 +4588,7 @@ namespace Deformation
     //                           mu8NumVehicleBodies (spec+0x651)].mpWorldSpaceSphere, 0xFFFFFFFF).
     //       0x825E0A18..0x825E0A58  DrawBox((-r,-r,-r,0), (r,r,r,0), lBox, 0xFFFFFFFF).
     //     otherwise:
-    //       0x825E0A5C..0x825E0A80  GetDeformationSensorSpec(li) (inline assert :201, spec+272+64*li).
+    //       0x825E0A5C..0x825E0A80  GetSensorSpec(li) (inline assert :201, spec+272+64*li).
     //       0x825E0AAC..0x825E0B14  d = |L.xyz - spec.mInitialOffset.xyz| (rsqrt + 2 Newton, vsel 0
     //                           when d^2 == 0).
     //       0x825E0B1C..0x825E0B44  fsel -d,0,d ; fsel 0.2-f,f,0.2 ; *5 ; *255 ; fctidz ; low byte |
@@ -5576,7 +4650,7 @@ namespace Deformation
             }
             else
             {
-                const SensorSpec* lpSensorSpec = mpDeformationSpec->GetDeformationSensorSpec(li);
+                const SensorSpec* lpSensorSpec = mpDeformationSpec->GetSensorSpec(li);
                 const Vector3 lDisplacement(__vsubfp(lrLocalSphere.mV, lpSensorSpec->mInitialOffset.mV));
                 const f32 lfDisplacement = vpu::Magnitude(lDisplacement);   // |0| == 0: the vsel guard
                 f32 lfRamp = ( -lfDisplacement >= 0.0f ) ? KF_SENSOR_RAMP_FLOOR : lfDisplacement;   // fsel @0x825E0B24
@@ -6482,20 +5556,8 @@ namespace Deformation
 	// =============================================================================================
 	bool DeformableObject::IsUsingSweptSpheres()
 	{
-		if ( !mbDoSweptSphereTests )
-		{
-			return false;
-		}
-
-		const BrnPhysics::Vehicle::VehiclePhysics* lpPhysics = mVehicleBody.GetVehiclePhysics();
-
-		if ( !( lpPhysics->GetSpeed() > KF_MIN_SWEPT_SPHERE_SPEED ) )
-		{
-			return false;
-		}
-
-		// return !IsCrashing()  (`*(vehiclePhysics + 0x710)`).
-		return !lpPhysics->IsCrashing();
+		return mbDoSweptSphereTests && mVehicleBody.GetVehiclePhysics()->GetSpeed() > 6.0f /* 0x8208F9C4 */
+		       && !mVehicleBody.GetVehiclePhysics()->IsCrashing();
 	}
 
 	// =============================================================================================
@@ -6510,11 +5572,12 @@ namespace Deformation
 	// The source uses the real Box::Set and named streamed-spec members.
 	// =============================================================================================
 	void DeformableObject::GetBoundingBox(CgsGeometric::Box* lpBoxOut)
-    {
-        Matrix44Affine lTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();
-        lTransform.wAxis += mpDeformationSpec->mCurrentCOMOffset;   // 0x825E8688 vaddfp row3 + COM offset (spec+0x660)
-        lpBoxOut->Set(lTransform, mpDeformationSpec->mHandlingBodyDimensions, VecFloat(0.0f));   // 0x825E8668..0x825E867C: stfs 0.0f (flt_82001CC0), lvlx, vspltw 0
-    }
+	{
+		Matrix44Affine lTransform;
+		GetTransform(lTransform);
+		lTransform.Pos() += mpDeformationSpec->mCurrentCOMOffset;
+		lpBoxOut->Set(lTransform, mpDeformationSpec->mHandlingBodyDimensions, 0.0f);
+	}
 
 
 	// =============================================================================================
@@ -6617,53 +5680,46 @@ namespace Deformation
         }
     }
 
-	// =============================================================================================
-	// CalculateDriveTimeLimits @ 0x82609DC8
-	//
-	// Compute the per-car drive-time deformed-bbox clamp band: the axis-aligned box that encloses
-	// every deformation-sensor spec sphere (offset +/- radius), then widened per axis by the car's
-	// drive-time deform limits. Stored into mDriveTimeBBoxLimitMin / mDriveTimeBBoxLimitMax. The asm:
-	//   maxAccum = 0 ; minAccum = 0
-	//   for (i = 0; i < mpDeformationSpec.mu8NumDeformationSensors; ++i):
-	//       assert i < mu8NumDeformationSensors                         (non-gating)
-	//       offset = maDeformationSensorSpecs[i].mInitialOffset  (`*((i<<6) + spec + 272)`)
-	//       r      = maDeformationSensorSpecs[i].mfRadius        (`*((i<<6) + spec + 312)`)
-	//       maxAccum = max(maxAccum, offset + r) ; minAccum = min(minAccum, offset - r)
-	//   assert mVehicleBody.GetVehiclePhysics() != NULL              (non-gating)
-	//   limits = mpAttribs->mBaseAttribs.mDrivetimeDeformLimits  (`*(*(this+6476)+1824) + 64`)
-	//       max.x -= limits.x ; max.y -= limits.y ; max.z -= limits.w
-	//       min.x += limits.x ; min.y += limitX ; min.z += limits.z
-	// (the lane mapping is the recovered vrlimi128/vspltw sequence; see the FLAG on min.y below.)
-	// =============================================================================================
 	void DeformableObject::CalculateDriveTimeLimits()
-    {
-        __vector4 vMin = XMVectorZero();
-        __vector4 vMax = XMVectorZero();
-        const u32 luNumSensors = SpecNumSensors(mpDeformationSpec);
-        mDriveTimeBBoxLimitMin.mV = vMin;
-        mDriveTimeBBoxLimitMax.mV = vMax;
-        for (u32 i = 0; i < luNumSensors; ++i)
-        {
-            CGS_ASSERT_AT(i < SpecNumSensors(mpDeformationSpec), "liSensorIndex < mu8NumDeformationSensors", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 201);
-            const SensorSpec& lSensor = mpDeformationSpec->maDeformationSensorSpecs[i];
-            const __vector4 vRadius = XMVectorReplicate(lSensor.mfRadius);
-            vMax = __vmaxfp(vMax, __vaddfp(lSensor.mInitialOffset.mV, vRadius));
-            vMin = __vminfp(vMin, __vsubfp(lSensor.mInitialOffset.mV, vRadius));
-            mDriveTimeBBoxLimitMin.mV = vMin;
-            mDriveTimeBBoxLimitMax.mV = vMax;
-        }
-        BrnPhysics::Vehicle::VehiclePhysics* lpPhysics = mVehicleBody.GetVehiclePhysics();
-        CGS_ASSERT_AT(lpPhysics != 0, "mVehicleBody.GetVehiclePhysics() != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4075);
-        const __vector4 vLimits = lpPhysics->GetAttribs()->mBaseAttribs.mDrivetimeDeformLimits.mV;
-        vMax = __vrlimi(vMax, __vsubfp(vMax, __vspltw(vLimits, 0)), 8, 0);
-        vMax = __vrlimi(vMax, __vsubfp(vMax, __vspltw(vLimits, 1)), 4, 0);
-        vMax = __vrlimi(vMax, __vsubfp(vMax, __vspltw(vLimits, 3)), 2, 0);
-        vMin = __vrlimi(vMin, __vaddfp(vMin, __vspltw(vLimits, 0)), 8, 0);
-        vMin = __vrlimi(vMin, __vaddfp(vMin, XMVectorZero()), 4, 0);
-        vMin = __vrlimi(vMin, __vaddfp(vMin, __vspltw(vLimits, 2)), 2, 0);
-        mDriveTimeBBoxLimitMin.mV = vMin;
-        mDriveTimeBBoxLimitMax.mV = vMax;
-    }
+	{
+		const SensorSpec* lpSensorSpec;                                                     // :4040
+		u8                lu8NumSensors = mpDeformationSpec->GetNumDeformationSensors();    // :4041
+
+		mDriveTimeBBoxLimitMin = vpu::GetVector3_Zero();
+		mDriveTimeBBoxLimitMax = vpu::GetVector3_Zero();
+
+		for ( u8 lu8Index = 0; lu8Index < lu8NumSensors; ++lu8Index )   // :4047
+		{
+			Vector3  lvSensorMinValue;    // :4049
+			Vector3  lvSensorMaxValue;    // :4050
+			Vector3  lvSensorPosition;    // :4051
+			VecFloat lfSensorRadius;      // :4052
+
+			lpSensorSpec = mpDeformationSpec->GetSensorSpec(lu8Index);
+			lvSensorPosition = lpSensorSpec->GetInitialOffset();
+			lfSensorRadius = lpSensorSpec->GetRadius();
+			lvSensorMinValue = lvSensorPosition - lfSensorRadius;
+			lvSensorMaxValue = lvSensorPosition + lfSensorRadius;
+
+			mDriveTimeBBoxLimitMax = vpu::Max(mDriveTimeBBoxLimitMax, lvSensorMaxValue);
+			mDriveTimeBBoxLimitMin = vpu::Min(mDriveTimeBBoxLimitMin, lvSensorMinValue);
+		}
+
+		CGS_ASSERT_AT(mVehicleBody.GetVehiclePhysics() != 0, "mVehicleBody.GetVehiclePhysics() != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4075);
+
+		const BrnPhysics::Vehicle::VehicleAttribs::VehicleBaseAttribs* lpBaseAttribs = &mVehicleBody.GetVehiclePhysics()->GetAttribs()->mBaseAttribs;   // :4069
+		VecFloat lvfDriveTimeDeformLimitX = lpBaseAttribs->GetDriveTimeDeformLimitX();          // :4070
+		VecFloat lvfDriveTimeDeformLimitNegY = lpBaseAttribs->GetDriveTimeDeformLimitNegY();    // :4071
+		VecFloat lvfDriveTimeDeformLimitPosZ = lpBaseAttribs->GetDriveTimeDeformLimitPosZ();    // :4072
+		VecFloat lvfDriveTimeDeformLimitNegZ = lpBaseAttribs->GetDriveTimeDeformLimitNegZ();    // :4073
+
+		mDriveTimeBBoxLimitMax.X() -= lvfDriveTimeDeformLimitX;
+		mDriveTimeBBoxLimitMax.Y() -= lvfDriveTimeDeformLimitNegY;
+		mDriveTimeBBoxLimitMax.Z() -= lvfDriveTimeDeformLimitNegZ;
+		mDriveTimeBBoxLimitMin.X() += lvfDriveTimeDeformLimitX;
+		mDriveTimeBBoxLimitMin.Y() += 0.0f;
+		mDriveTimeBBoxLimitMin.Z() += lvfDriveTimeDeformLimitPosZ;
+	}
 
 
 	// =============================================================================================

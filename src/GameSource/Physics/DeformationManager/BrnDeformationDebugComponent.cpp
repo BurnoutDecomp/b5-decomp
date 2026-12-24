@@ -70,22 +70,6 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
-    // These three methods are header-inline in the console build.  They are emitted here because
-    // the host header deliberately keeps Sphere incomplete at DeformationSensor's declaration.
-    void DeformationSensor::SetLocalPosition(Vector3 lPosition)
-    {
-        mpLocalSpaceSphere->mData.SetVector3(lPosition);
-    }
-
-    void DeformationSensor::UpdateWorldPosition(Matrix44Affine lVehicleTransform)
-    {
-        const __vector4 vLocal = mpLocalSpaceSphere->mData.mV;
-        __vector4 vWorld = __vmaddfp(lVehicleTransform.xAxis.mV, __vspltw(vLocal, 0), lVehicleTransform.wAxis.mV);
-        vWorld = __vmaddfp(lVehicleTransform.yAxis.mV, __vspltw(vLocal, 1), vWorld);
-        vWorld = __vmaddfp(lVehicleTransform.zAxis.mV, __vspltw(vLocal, 2), vWorld);
-        mpWorldSpaceSphere->mData.SetVector3(Vector3(vWorld));
-    }
-
     // ==============================================================================================
     // MOVED OUT on 2026-08-03 (task #116) to BrnDeformationDebugComponent_Construct.cpp, verbatim:
     //   DeformationSensor::GetLocalSphereCentre / DeformationManager::GetDeformableObject

@@ -65,6 +65,8 @@ namespace Deformation
         }
 
         s8  GetJointIndex() const { return miJointIndex; }   // (walls leg 4: spec +64)
+        VecFloat GetWeightAVec() const { return mOffsetFromAAndWeightA.GetPlus(); }
+        VecFloat GetWeightBVec() const { return mOffsetFromBAndWeightB.GetPlus(); }
         f32 GetWeightA() const { return mfWeightA; }
         f32 GetWeightB() const { return mfWeightB; }
 

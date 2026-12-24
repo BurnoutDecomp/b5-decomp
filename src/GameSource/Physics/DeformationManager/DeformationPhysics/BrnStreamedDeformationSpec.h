@@ -254,17 +254,17 @@ namespace Deformation
         const TagPointSpec*      GetTagPointSpec(s32 liIndex) const;
         const IKDrivenPointSpec* GetDrivenPointSpec(s32 liIndex) const;
 
-        // ⭐ ADDED 2026-08-14 (deformation-mount wave) -- checked per-sensor spec accessor
-        // (BrnStreamedDeformationSpec.h:200, the DWARF's own home). DeformableObject::ResetSensors
-        // @0x82623D60 INLINES it per iteration: assert "liSensorIndex < mu8NumDeformationSensors"
-        // (:201, non-gating tripwire), then &maDeformationSensorSpecs[liSensorIndex] (asm:
-        // 64*liIndex + this + 272). Exact sibling of GetGlassPaneSpec/GetWheelSpec; bodied in the
-        // mounted spec TU.
-        const SensorSpec* GetDeformationSensorSpec(s32 liSensorIndex) const;
+        // DWARF :200, header-inline (the assert line is :201): ARTIST expands it in ResetSensors 0x82623D60 and
+        // CalculateDriveTimeLimits 0x82609E14.
+        const SensorSpec* GetSensorSpec(u8 liSensorIndex) const
+        {
+            CGS_ASSERT_AT(liSensorIndex < mu8NumDeformationSensors, "liSensorIndex < mu8NumDeformationSensors", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 201);
+            return &maDeformationSensorSpecs[liSensorIndex];
+        }
 
         // Live deformation-sensor count (mu8NumDeformationSensors; asm spec+1618). The debug component's
         // selected-sensor slider range-checks against this.
-        s32 GetNumDeformationSensors() const { return static_cast<s32>(mu8NumDeformationSensors); }
+        u8 GetNumDeformationSensors() const { return mu8NumDeformationSensors; }   // :182
 
         // Live tag-point / driven-point / IK-part counts (the spec tables the rig debug walk bounds
         // against). asm spec+8 / spec+16 / spec+24.

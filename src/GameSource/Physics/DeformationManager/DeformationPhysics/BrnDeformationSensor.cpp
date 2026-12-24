@@ -11,7 +11,8 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnImpulsePasser.h"       // ImpulsePasser::PassOnImpulse
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"    // DeformableObject
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"                 // VehiclePhysics::GetTransform / GetAllWheelsHaveTraction (the vehicle arm's normal flattening)
-#include "SharedClasses/Physics/Deformation/BrnSensorSpec.h"  // SensorSpec (mInitialOffset, maDirectionParams, GetAbsorptionLevel)
+#include "SharedClasses/Physics/Deformation/BrnSensorSpec.h"
+#include "GameSource/World/BrnEntityTypes.h"   // BrnWorld::E_ENTITYTYPE_*  // SensorSpec (mInitialOffset, maDirectionParams, GetAbsorptionLevel)
 #include "rw/math/vpu/vector3_operation.h"                    // rw::math::vpu::Magnitude (Prepare's guarded |d|)
 
 #include <cmath>   // std::pow -- ApplyLocalImpulse's vlogefp/vexptefp + minimax refinement IS powf
@@ -70,60 +71,76 @@ namespace Deformation
 	// The stored spy uses physical body ids. Traffic's body index can differ from
 	// its scene index, so orientation uses the caller's global entity id for traffic.
 	void DeformationSensor::OutputContactSpy(CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpOutput,
-	                                       PhysicsModuleIO::PotentialContactInterface* lpContacts,
-	                                       CgsSceneManager::EntityId lGlobalCarId)
+	                                         PhysicsModuleIO::PotentialContactInterface* lpPotentialContacts,
+	                                         CgsSceneManager::EntityId lGlobalEntityID)
 	{
-		const f32 lfNormalStressSq = mContactSpy.mNormalStress.mV.v[0] * mContactSpy.mNormalStress.mV.v[0]
-		                          + mContactSpy.mNormalStress.mV.v[1] * mContactSpy.mNormalStress.mV.v[1]
-		                          + mContactSpy.mNormalStress.mV.v[2] * mContactSpy.mNormalStress.mV.v[2];
-		if (!(lfNormalStressSq > 0.00001f))
-			return;
+		if ( rw::math::vpu::MagnitudeSquared(mContactSpy.mNormalStress) > 0.00001f )   // 0x82004884
+		{
+			ContactId lContactId;
+			const CgsSceneManager::SceneManagerIO::PotentialContact* lpInContact;
 
-		const u32 luEntityA = static_cast<u32>(mContactSpy.mIDA >> 32);
-		const u32 luEntityB = static_cast<u32>(mContactSpy.mIDB >> 32);
-		const u32 luOwnerA = luEntityA >> 24;
-		const u32 luOwnerB = luEntityB >> 24;
-		CGS_ASSERT(luOwnerA != 0, "Contact spy A must not be world");
-		const CgsSceneManager::SceneManagerIO::PotentialContact& lrContact = lpContacts->GetEvent(ContactId(mContactSpy.muTag));
-		const u32 luContactA = static_cast<u32>(lrContact.muVolumeInstanceIdA.muId >> 32);
-		const u32 luContactB = static_cast<u32>(lrContact.muVolumeInstanceIdB.muId >> 32);
-		if (luOwnerA == 1 && (luOwnerB == 0 || luOwnerB == 1))
-		{
-			CGS_ASSERT(luContactA == luEntityA, "Contact A must match spy A");
-			CGS_ASSERT(luContactB == luEntityB, "Contact B must match spy B");
-		}
-		else if (luOwnerA == 2 && luOwnerB == 0)
-		{
-			CGS_ASSERT((luContactA >> 24) == 2, "Contact A must be traffic");
-			CGS_ASSERT((luContactB >> 24) == 0, "Contact B must be world");
-		}
-		else if (luOwnerA == 1 && luOwnerB == 2)
-		{
-			CGS_ASSERT((luContactA >> 24) == 1, "Contact A must be a race car");
-			CGS_ASSERT((luContactB >> 24) == luOwnerB, "Contact B owner must match spy B");
-		}
+			CGS_ASSERT_AT(mContactSpy.mIDA.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_WORLD,
+			              "mContactSpy.mIDA.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 634);
 
-		CgsPhysics::PhysicsSimulationIO::OutContactSpy lSpy;
-		lSpy.mFrictionStress.mV = mContactSpy.mFrictionStress.mV;
-		lSpy.mNormalStress.mV = mContactSpy.mNormalStress.mV;
-		lSpy.mNormal = mContactSpy.mNormal;
-		lSpy.mPointOnA = mContactSpy.mPointOnA;
-		lSpy.mPointOnB = mContactSpy.mPointOnB;
-		lSpy.mIDA = mContactSpy.mIDA;
-		lSpy.mIDB = mContactSpy.mIDB;
-		lSpy.muTag = mContactSpy.muTag;
-		const u32 luSceneEntityA = luOwnerA == 2 ? static_cast<u32>(lGlobalCarId) : luEntityA;
-		if (luSceneEntityA != luContactA)
-		{
-			CGS_ASSERT(luSceneEntityA == luContactB, "Spy entity must belong to the potential contact");
-			lSpy.SwapEntityOrder();
-			mContactSpy.mNormal = lSpy.mNormal;
-			mContactSpy.mPointOnA = lSpy.mPointOnA;
-			mContactSpy.mPointOnB = lSpy.mPointOnB;
-			mContactSpy.mIDA = lSpy.mIDA;
-			mContactSpy.mIDB = lSpy.mIDB;
+			lContactId = ContactId(mContactSpy.muTag);
+			lpInContact = &lpPotentialContacts->GetEvent(lContactId);
+
+			if ( mContactSpy.mIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR
+			     && mContactSpy.mIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD )
+			{
+				CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdA.GetEntityId() == mContactSpy.mIDA.GetEntityId(),
+				              "lpInContact->muVolumeInstanceIdA.GetEntityId() == mContactSpy.mIDA.GetEntityId()", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 648);
+				CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdB.GetEntityId() == mContactSpy.mIDB.GetEntityId(),
+				              "lpInContact->muVolumeInstanceIdB.GetEntityId() == mContactSpy.mIDB.GetEntityId()", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 649);
+			}
+			else if ( mContactSpy.mIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR
+			          && mContactSpy.mIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR )
+			{
+				CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdA.GetEntityId() == mContactSpy.mIDA.GetEntityId(),
+				              "lpInContact->muVolumeInstanceIdA.GetEntityId() == mContactSpy.mIDA.GetEntityId()", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 654);
+				CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdB.GetEntityId() == mContactSpy.mIDB.GetEntityId(),
+				              "lpInContact->muVolumeInstanceIdB.GetEntityId() == mContactSpy.mIDB.GetEntityId()", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 655);
+			}
+			else if ( mContactSpy.mIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+			          && mContactSpy.mIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD )
+			{
+				CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+				              "lpInContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 660);
+				CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
+				              "lpInContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 661);
+			}
+			else if ( mContactSpy.mIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR
+			          && mContactSpy.mIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+			{
+				CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdA.GetEntityIDOwner() == mContactSpy.mIDA.GetEntityIDOwner(),
+				              "lpInContact->muVolumeInstanceIdA.GetEntityIDOwner() == mContactSpy.mIDA.GetEntityIDOwner()", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 666);
+				CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdB.GetEntityIDOwner() == mContactSpy.mIDB.GetEntityIDOwner(),
+				              "lpInContact->muVolumeInstanceIdB.GetEntityIDOwner() == mContactSpy.mIDB.GetEntityIDOwner()", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 667);
+			}
+
+			if ( mContactSpy.mIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
+			{
+				if ( lpInContact->muVolumeInstanceIdA.GetEntityId() != lGlobalEntityID )
+				{
+					CGS_ASSERT_STREAM_AT(lpInContact->muVolumeInstanceIdB.GetEntityId() == lGlobalEntityID,
+					                     "GlobalID: " << lGlobalEntityID << " VolA: " << lpInContact->muVolumeInstanceIdA.GetEntityId()
+					                         << " VolB: " << lpInContact->muVolumeInstanceIdB.GetEntityId(),
+					                     CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 684);
+					mContactSpy.SwapEntityOrder();
+				}
+			}
+			else
+			{
+				if ( lpInContact->muVolumeInstanceIdA.GetEntityId() != mContactSpy.mIDA.GetEntityId() )
+				{
+					CGS_ASSERT_AT(lpInContact->muVolumeInstanceIdB.GetEntityId() == mContactSpy.mIDA.GetEntityId(),
+					              "Contact spy mismatch\n", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 693);
+					mContactSpy.SwapEntityOrder();
+				}
+			}
+
+			lpOutput->GetContactSpyQueue()->AddEvent(mContactSpy);
 		}
-		lpOutput->GetContactSpyQueue()->AddEvent(lSpy);
 	}
 	namespace
 	{
@@ -240,35 +257,9 @@ namespace Deformation
 		// per-TU gate links against the decl. (mpImpulsePasser is an ImpulseParams member.)
 	}
 
-	// =============================================================================================
-	// DeformationSensor() -- DWARF BrnDeformationSensor.h:97.
-	//
-	// The ctor zero-inits the sensor (the DWARF routes it through ClearVariables @ 0x82?? --
-	// declared-only). NO ctor asm is present in the X360 exports, but the PS3 twin SHIPS the
-	// ClearVariables body (@0x6B5F28) and it is the authoritative store list: mfMaxPointDisplacement
-	// = 100.0 (NOT 0 -- `lfs f0, dword_100A62C(r2); stfs f0, 0x118(this)`; the same rest seed Prepare
-	// re-writes), the two post-physics vectors + reset flag zeroed, count/spec/sphere-pointers/
-	// scratch zeroed.
-	// ClearVariables does NOT touch mPointDisplacement_BiggestImpulseThisFrame or the contact
-	// records; the zero here is the ctor's own baseline (kept).
-	// =============================================================================================
-	DeformationSensor::DeformationSensor()
+	void DeformationSensor::Construct()   // :44
 	{
-		mpSpec = 0;
-		mPointDisplacement_BiggestImpulseThisFrame.SetZero();
-
-		mImpulseContact.mfImpactTimeInFrame = 100.0f;   // PS3 ClearVariables @0x6B5F28: *(this+0x118) = 100.0 (disarm; walls leg 4 rename)
-		for ( s32 li = 0; li < 4; ++li )
-		{
-			mContactSpy.mFrictionStress.mV.v[li] = 0.0f;
-			mContactSpy.mNormalStress.mV.v[li] = 0.0f;
-		}
-		mContactSpy.muTag = 0;   // spy reset (walls leg 4 rename)
-
-		mi32NumStoredContacts = 0;
-		mpLocalSpaceSphere = 0;
-		mpWorldSpaceSphere = 0;
-		mfScratchAmount = 0.0f;
+		ClearVariables();
 	}
 
 	// GetImpulse (PS3 @0x6B4ED4, 25 insns) is defined in BrnDeformationSensor.h: X360 inlines it into
@@ -324,118 +315,64 @@ namespace Deformation
 	// scalar still zeroes it, exactly as the shipped console computes.
 	// ⛔ The BASE is a different matter and was the bug: `existing + 0` is not `mInitialOffset + 0`.
 	// =============================================================================================
-	bool DeformationSensor::Prepare(const SensorSpec* lpSpec, CgsGeometric::Sphere* lpLocalSphere, CgsGeometric::Sphere* lpWorldSphere,
-	                                Matrix44Affine lWorldTransform, Vector3Plus lDisplacement,
-	                                Vector3 lOffsetA, Vector3 lOffsetB, Vector3 lOffsetC)
+	void DeformationSensor::ClearVariables()   // :176
 	{
-		// --- named-member stores (exact) ----------------------------------------------------------
-		mImpulseContact.mfImpactTimeInFrame = 100.0f;    // *(this+280) = 100.0 (disarm; walls leg 4 rename)
+		mpSpec = 0;
+		mpLocalSpaceSphere = 0;
+		mpWorldSpaceSphere = 0;
+		mImpulseContact.mfImpactTimeInFrame = 100.0f;
+		mContactSpy.Clear();
+		mi32NumStoredContacts = 0;
+		mfScratchAmount = 0.0f;
+	}
 
-		for ( s32 li = 0; li < 4; ++li )                 // stvx128 0 -> +288 / +304
+	bool DeformationSensor::Prepare(const SensorSpec* lpSensorSpec, CgsGeometric::Sphere* lpLocalSphere, CgsGeometric::Sphere* lpWorldSphere,
+	                                Matrix44Affine::InParam lVehicleTransform, Vector3Plus lDamageScale,
+	                                Vector3 lPosLimits, Vector3 lNegLimits, Vector3 lDamagePoint)
+	{
+		ClearVariables();
+
+		mpSpec             = lpSensorSpec;
+		mpLocalSpaceSphere = lpLocalSphere;
+		mpWorldSpaceSphere = lpWorldSphere;
+
+		Vector3 lLocalPosition = lpSensorSpec->GetInitialOffset();
+
+		VecFloat lvfDistFromDamage = rw::math::vpu::Magnitude(lLocalPosition - lDamagePoint);
+		VecFloat lvfMult = rw::math::vpu::Clamp(rw::math::vpu::GetVecFloat_One() - lvfDistFromDamage * rw::math::vpu::GetVecFloat_Half(),
+		                                        rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+
+		mfScratchAmount = lDamageScale.GetPlus();
+
+		Vector3 lHitDir;
+		Vector3 lCompressionVector;
+		lCompressionVector.SetZero();
+
+		if ( lDamagePoint.GetX() > rw::math::vpu::GetVecFloat_Zero() )
 		{
-			mContactSpy.mFrictionStress.mV.v[li] = 0.0f;
-			mContactSpy.mNormalStress.mV.v[li] = 0.0f;
+			lHitDir = KV_POS_X_HIT_DIRECTION;
+			lCompressionVector.SetX(lHitDir.GetX() * lpSensorSpec->GetCompressionLimit(E_NSD_NEG_XAXIS));
+			lCompressionVector.SetY(rw::math::vpu::GetVecFloat_Zero());
+			lCompressionVector.SetZ(lHitDir.GetZ() * lpSensorSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS));
 		}
-		mContactSpy.muTag = 0;                               // *(this+384) = 0 (spy reset; walls leg 4 rename)
-
-		mi32NumStoredContacts = 0;                       // *(this+408) = 0
-		mpSpec             = lpSpec;                      // *(this+4)   = lpSpec
-		mpLocalSpaceSphere = lpLocalSphere;              // *(this+412) = lpLocalSphere
-		mpWorldSpaceSphere = lpWorldSphere;              // *(this+416) = lpWorldSphere
-
-		// *(this+420) = the PLUS (w) lane of lDamageScale, preceded by an initial *(this+420) = 0.0.
-		// ⭐ FLAG RETIRED 2026-08-16 (walls leg 11): the old note called the lane "a best-effort
-		// guess". Both consoles spell it out -- each spills the Vector3Plus argument whole and then
-		// reloads its FOURTH float:
-		//   X360 0x8260A30C stvx128 v1, r0, arg_40   then 0x8260A354 lfs f0, arg_4C(r1)   (+0xC)
-		//   PS3  0x6C1A48   stvx    v2, 0, arg_60    then 0x6C1A70   lwz r0, arg_6C(r1)   (+0xC)
-		// and the PS3 prototype names that argument lDamageScale, whose w lane
-		// GetInitialCompressionScalesAndLimits fills with the SCRATCH ratio (KV3P_*_COMPRESSION_
-		// SCRATCH_RATIO, w = 0.8 / 0.75 / 0.0). The guess was right, and it is now witnessed.
-		mfScratchAmount = lDisplacement.GetPlus();       // *(this+420) = lDamageScale.w
-
-		// --- sphere placement ---------------------------------------------------------------------
-		// Argument roles (PS3 prototype names, in the frozen header's argument order):
-		//   lDisplacement == lDamageScale   lOffsetA == lPosLimits
-		//   lOffsetB      == lNegLimits     lOffsetC == lDamagePoint
-		if ( lpLocalSphere && lpSpec )
+		else
 		{
-			Vector3Plus& lLocalCentre = SphereVec(lpLocalSphere);
-
-			// d = spec->mInitialOffset - lDamagePoint, then the guarded |d| (vmsum3fp128 magSq ->
-			// vrsqrtefp + 2 Newton refines -> magSq * rsqrt == |d|, vsel'd to 0 when magSq == 0).
-			const Vector3& lSpecOffset = lpSpec->mInitialOffset;
-			const Vector3  lToPoint    = Sub3(lSpecOffset, lOffsetC);
-			const f32      lfMagSq     = Dot3(lToPoint, lToPoint);
-			const f32      lfDistance  = ( lfMagSq != 0.0f ) ? rw::math::vpu::Magnitude(lToPoint) : 0.0f;
-
-			// The falloff weight around the damage point: clamp(1 - |d| * 0.5, 0, 1). The two
-			// constants are vcfsx(1,0) == 1.0 and vcfsx(1,1) == 0.5, not rodata.
-			f32 lfWeight = 1.0f - lfDistance * 0.5f;
-			lfWeight = ( lfWeight > 0.0f ) ? lfWeight : 0.0f;     // vmaxfp v13, v0, v13
-			lfWeight = ( lfWeight < 1.0f ) ? lfWeight : 1.0f;     // vminfp v13, v12, v13
-
-			// The per-direction limit row: the sign of lDamagePoint.x picks BOTH the hit-direction
-			// row and which of the two lateral compression limits it scales. y is left at zero by
-			// the console's own vrlimi/vperm assembly; z always uses maDirectionParams[5].
-			const bool lbPosX = ( lOffsetC.mV.v[0] > 0.0f );            // vspltw + vcmpgtfp. on lane 0
-			const Vector3& lrHitDir = lbPosX ? KV_POS_X_HIT_DIRECTION : KV_NEG_X_HIT_DIRECTION;
-			const f32 lfDirX = lbPosX ? lpSpec->maDirectionParams[1].mCompressionLimits    // spec+0x14
-			                          : lpSpec->maDirectionParams[0].mCompressionLimits;   // spec+0x10
-			const f32 lfDirZ = lpSpec->maDirectionParams[5].mCompressionLimits;            // spec+0x24
-
-			const Vector3 lLimit(lrHitDir.mV.v[0] * lfDirX, 0.0f, lrHitDir.mV.v[2] * lfDirZ);
-
-			// displacement = clamp(limit * lDamageScale * weight, lNegLimits, lPosLimits).
-			Vector3 lDisp(lLimit.mV.v[0] * lDisplacement.mV.v[0] * lfWeight,
-			              lLimit.mV.v[1] * lDisplacement.mV.v[1] * lfWeight,
-			              lLimit.mV.v[2] * lDisplacement.mV.v[2] * lfWeight);
-			lDisp.mV.v[0] = ( lDisp.mV.v[0] > lOffsetB.mV.v[0] ) ? lDisp.mV.v[0] : lOffsetB.mV.v[0];   // vmaxfp vs lNegLimits
-			lDisp.mV.v[1] = ( lDisp.mV.v[1] > lOffsetB.mV.v[1] ) ? lDisp.mV.v[1] : lOffsetB.mV.v[1];
-			lDisp.mV.v[2] = ( lDisp.mV.v[2] > lOffsetB.mV.v[2] ) ? lDisp.mV.v[2] : lOffsetB.mV.v[2];
-			lDisp.mV.v[0] = ( lDisp.mV.v[0] < lOffsetA.mV.v[0] ) ? lDisp.mV.v[0] : lOffsetA.mV.v[0];   // vminfp vs lPosLimits
-			lDisp.mV.v[1] = ( lDisp.mV.v[1] < lOffsetA.mV.v[1] ) ? lDisp.mV.v[1] : lOffsetA.mV.v[1];
-			lDisp.mV.v[2] = ( lDisp.mV.v[2] < lOffsetA.mV.v[2] ) ? lDisp.mV.v[2] : lOffsetA.mV.v[2];
-
-			// ⭐⭐⭐ WHY THIS ARITHMETIC RUNS UNGUARDED (walls leg 12, 2026-08-16). Leg 11 landed it behind a
-			// `gbPlaceSensorSpheres = false` because switching it on parked the car on its belly:
-			// the sensor spheres came out 2*COM == 0.807 m below the wheels, hovering the car 0.764 m
-			// with a per-frame correction that exactly cancelled gravity. That was NOT a defect in
-			// this function -- it was ONE MISSING `vxor` in DeformationManager::ProcessAddDeformation
-			// ModelEvents, which must pass TransformToNewCOMSpace the NEGATED centre of mass
-			// (X360 0x82644B00, PS3 0x76ADFC; the full argument is written out at that call site).
-			// With that sign restored the sensors and the wheels are both rebased by -COM, the
-			// authored frame survives intact, and the two `if ( gbPlaceSensorSpheres )` guards are
-			// deleted -- exactly the "two `if`s" leg 11's RETIRE-WHEN promised, and nothing else.
-			// The placed body-local sphere: centre = mInitialOffset + displacement, radius from the
-			// spec (the two `lfs f0, 0x28(spec)` w-lane inserts, one per sphere).
-			lLocalCentre.mV.v[0] = lSpecOffset.mV.v[0] + lDisp.mV.v[0];
-			lLocalCentre.mV.v[1] = lSpecOffset.mV.v[1] + lDisp.mV.v[1];
-			lLocalCentre.mV.v[2] = lSpecOffset.mV.v[2] + lDisp.mV.v[2];
-			lLocalCentre.mV.v[3] = lpSpec->mfRadius;
-
-			if ( lpWorldSphere )
-			{
-				Vector3Plus& lWorldCentre = SphereVec(lpWorldSphere);
-				lWorldCentre.mV.v[3] = lpSpec->mfRadius;
-
-				const Vector3& lR = lWorldTransform.Right();
-				const Vector3& lU = lWorldTransform.Up();
-				const Vector3& lAt = lWorldTransform.At();
-				const Vector3& lP = lWorldTransform.Pos();
-				lWorldCentre.mV.v[0] = lLocalCentre.mV.v[0] * lR.mV.v[0] + lLocalCentre.mV.v[1] * lU.mV.v[0] + lLocalCentre.mV.v[2] * lAt.mV.v[0] + lP.mV.v[0];
-				lWorldCentre.mV.v[1] = lLocalCentre.mV.v[0] * lR.mV.v[1] + lLocalCentre.mV.v[1] * lU.mV.v[1] + lLocalCentre.mV.v[2] * lAt.mV.v[1] + lP.mV.v[1];
-				lWorldCentre.mV.v[2] = lLocalCentre.mV.v[0] * lR.mV.v[2] + lLocalCentre.mV.v[1] * lU.mV.v[2] + lLocalCentre.mV.v[2] * lAt.mV.v[2] + lP.mV.v[2];
-				// w untouched by the row cascade (vrlimi128 v13, v8, 1, 0 keeps the radius above).
-			}
+			lHitDir = KV_NEG_X_HIT_DIRECTION;
+			lCompressionVector.SetX(lHitDir.GetX() * lpSensorSpec->GetCompressionLimit(E_NSD_POS_XAXIS));
+			lCompressionVector.SetY(rw::math::vpu::GetVecFloat_Zero());
+			lCompressionVector.SetZ(lHitDir.GetZ() * lpSensorSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS));
 		}
 
-		// The tail store both consoles end on: the biggest-impulse displacement's w lane is zeroed
-		// (X360 0x8260A4F8 vrlimi128 v13, v0, 1, 0 -> stvx128 to this+0x10; PS3 0x6C1C5C
-		// vperm<0,1,2,7> against the zero register -> stvx to this+0x10).
-		mPointDisplacement_BiggestImpulseThisFrame.mV = __vrlimi(mPointDisplacement_BiggestImpulseThisFrame.mV, __vspltisw(0), 1, 0);
+		lCompressionVector = lCompressionVector * lDamageScale.GetVector3() * lvfMult;
+		lLocalPosition += rw::math::vpu::Clamp(lCompressionVector, lNegLimits, lPosLimits);
 
-		return true;   // the asm returns 1 unconditionally.
+		SetLocalPosition(lLocalPosition);
+		mpLocalSpaceSphere->SetRadius(lpSensorSpec->GetRadius());
+		mpWorldSpaceSphere->SetRadius(lpSensorSpec->GetRadius());
+		UpdateWorldPosition(lVehicleTransform);
+		SetBiggestImpulseThisFrame(rw::math::vpu::GetVecFloat_Zero());
+
+		return true;
 	}
 
 	// =============================================================================================
@@ -480,31 +417,38 @@ namespace Deformation
 	// @0x825E129C) -- both exactly as written below. The console also dereferences the passer
 	// unconditionally (`lwz r3, 0xB0(r31)` @0x825E12FC then bl); the null test below is a PC
 	// tripwire on a field that IS written by all three params builders.
-	void DeformationSensor::RecievePassedOnImpulse(const ImpulseParams* lpImpulseParams, VecFloat lvfPassedMagnitude)
+	void DeformationSensor::RecievePassedOnImpulse(const ImpulseParams* lpImpulseParams, VecFloat lvfHierarchicalImpulse)
 	{
-		// ARTIST 0x825E1210..0x825E1308, register operations in instruction order.
-		const s32 liDir = static_cast<s32>(lpImpulseParams->meImpulseDirection);
-		const __vector4 axis = KA_IMPULSE_DIRECTIONS[liDir].mV;
-		Vector3Plus& centre = SphereVec(mpLocalSpaceSphere);
-		const __vector4 offset = __vsubfp(centre.mV, mpSpec->mInitialOffset.mV);
-		const __vector4 limit = VecFloat(mpSpec->maDirectionParams[liDir].mCompressionLimits).mV;
-		const __vector4 tolerance = VecFloat(KF_NORMAL_TOLERANCE).mV;
-		const __vector4 scaledLimit = __vmulfp(
-		    __vmulfp(__vmaxfp(limit, tolerance), AbsorptionTable::GetCompressionLimitFactor(lpImpulseParams->meAbsorptionSet).mV),
-		    lpImpulseParams->mvfAllowedCompressionFactor.mV);
-		const __vector4 used = __vmaxfp(__vmsum3fp(axis, offset), __vspltisw(0));
-		const VecFloat absorption = AbsorptionTable::GetAbsorption(
-		    lpImpulseParams->meAbsorptionSet, mpSpec->GetAbsorptionLevel());
-		const __vector4 remaining = __vsubfp(scaledLimit, used);
-		__vector4 amount = __vminfp(lpImpulseParams->mvfMaximumAllowedAbsorption.mV, absorption.mV);
-		amount = __vmulfp(lvfPassedMagnitude.mV, amount);
-		amount = __vmulfp(amount, lpImpulseParams->mvfInverseInertia.mV);
-		amount = __vmulfp(amount, lpImpulseParams->mvfTimeStep.mV);
-		amount = __vminfp(amount, remaining);
-		const __vector4 previous = centre.mV;
-		centre.mV = __vrlimi(__vmaddfp(axis, amount, previous), previous, 1, 0);
-		lpImpulseParams->mpImpulsePasser->PassOnImpulse(
-		    mpSpec->maNextSensor[liDir], lpImpulseParams, lvfPassedMagnitude);
+		Vector3              lDisplacement;             // :204
+		Vector3              lDirection;                // :205
+		VecFloat             lvfCompressionLimit;       // :206
+		VecFloat             lvfCurrentCompression;     // :207
+		VecFloat             lvfRemainingCompression;   // :208
+		VecFloat             lvfDesiredCompression;     // :209
+		VecFloat             lvfTimeStep;               // :211
+		ENextSensorDirection leDirection = lpImpulseParams->meImpulseDirection;          // :212
+		u8                   luAbsorptionLevel = mpSpec->GetAbsorptionLevel();           // :213
+
+		lDisplacement = GetLocalPosition() - mpSpec->GetInitialOffset();
+		lDirection = GetDirectionVector(leDirection);
+		lvfCompressionLimit = rw::math::vpu::Max(mpSpec->GetCompressionLimit(leDirection), VecFloat(0.01f));   // 0x82002138
+		lvfCompressionLimit *= AbsorptionTable::GetCompressionLimitFactor(lpImpulseParams->meAbsorptionSet);
+		lvfCompressionLimit *= lpImpulseParams->mvfAllowedCompressionFactor;
+		lvfCurrentCompression = rw::math::vpu::Max(rw::math::vpu::Dot(lDirection, lDisplacement), rw::math::vpu::GetVecFloat_Zero());
+		lvfRemainingCompression = lvfCompressionLimit - lvfCurrentCompression;
+
+		VecFloat lvfBaseAbsorption = AbsorptionTable::GetAbsorption(lpImpulseParams->meAbsorptionSet, luAbsorptionLevel);   // :233
+		VecFloat lvfAbsorption = rw::math::vpu::Min(lpImpulseParams->mvfMaximumAllowedAbsorption, lvfBaseAbsorption);       // :234
+
+		lvfTimeStep = lpImpulseParams->mvfTimeStep;
+		lvfDesiredCompression = lvfHierarchicalImpulse * lvfAbsorption * lpImpulseParams->mvfInverseInertia * lvfTimeStep;
+		lvfDesiredCompression = rw::math::vpu::Min(lvfDesiredCompression, lvfRemainingCompression);
+
+		Vector3 lNewPosition = GetLocalPosition();                                                                          // :240
+		lNewPosition += lDirection * lvfDesiredCompression;
+		SetLocalPosition(lNewPosition);
+
+		lpImpulseParams->mpImpulsePasser->PassOnImpulse(mpSpec->GetNextSensor(leDirection), lpImpulseParams, lvfHierarchicalImpulse);
 	}
 
 	// =============================================================================================
@@ -815,193 +759,129 @@ namespace Deformation
 	                                                       s32 liWorldObjectIndex, s32 liParentObjectIndex,
 	                                                       bool lbVehicleWheelsAllHaveTraction) const
 	{
-		// --- (1) partition stored contacts into world / vehicle index lists -----------------------
-		u16 lauWorldContacts[KU_MAX_STORED_CONTACTS];
-		u16 lauVehicleContacts[KU_MAX_STORED_CONTACTS];
-		// P (console sp+0x120): each WORLD contact's raw world point B, stored by world ORDINAL in the
-		// partition loop (0x825E1F50 lvx128 contact+0x10 ; 0x825E1F58 stvx128 r27, r27 += 0x10) and
-		// read back by CONTACT index in the cull (0x825E1FBC / 0x825E2010) -- the console's own index
-		// mix (the PS3 twin 0x6C0BAC has it too). FUNCTION-STATIC on purpose: in a mixed list (a
-		// vehicle contact stored before the last world contact, nW >= 2) the console reads P slots
-		// this call never wrote, i.e. whatever the previous sensor's call left in the same stack
-		// frame; a static reproduces that. For pure-world lists every slot read is written first.
-		static Vector3 savWorldPointB[KU_MAX_STORED_CONTACTS];
-		s32 liNumWorld = 0;     // v9  -> v128
-		s32 liNumVehicle = 0;   // v10 -> v126
+		Vector3 laWorldContactPointOnB[3];       // :720
+		u16     lau8StoredWorldContacts[3];      // :721
+		u16     lau8StoredVehicleContacts[3];    // :722
+		s32     liNumValidWorldContacts = 0;     // :723
+		s32     liNumValidVehicleContacts = 0;   // :724
 
-		const s32 liCount = mi32NumStoredContacts;   // result[102]
-		for ( s32 li = 0; li < liCount; ++li )
+		for ( s32 liContact = 0; liContact < mi32NumStoredContacts; ++liContact )
 		{
-			const StoredContact& lContact = maStoredContacts[li];
+			const StoredContact& lContact = maStoredContacts[liContact];
+			CGS_ASSERT_AT(rw::math::vpu::IsValid(lContact.mLocalPointOnA), "RwMathVPU::IsValid(lContact.mLocalPointOnA)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 733);
+			CGS_ASSERT_AT(rw::math::vpu::IsValid(lContact.mLocalPointOnB), "RwMathVPU::IsValid(lContact.mLocalPointOnB)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 734);
+			CGS_ASSERT_AT(rw::math::vpu::IsValid(lContact.mNormal), "RwMathVPU::IsValid(lContact.mNormal)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 735);
 
-			// IsValid tripwires on the three contact vectors (non-gating; per-lane self-compare).
-			CGS_ASSERT_AT(IsValid3_BRNDEFORMATIONSENSOR(lContact.mLocalPointOnA), "RwMathVPU::IsValid(lContact.mLocalPointOnA)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 733);  // *(slot+0)  line 733
-			CGS_ASSERT_AT(IsValid3_BRNDEFORMATIONSENSOR(lContact.mLocalPointOnB), "RwMathVPU::IsValid(lContact.mLocalPointOnB)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 734);  // *(slot+16) line 734
-			CGS_ASSERT_AT(IsValid3_BRNDEFORMATIONSENSOR(lContact.mNormal),        "RwMathVPU::IsValid(lContact.mNormal)", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 735);         // *(slot+32) line 735
-
-			// The asm's *_R30 discriminator is mpOtherVehicle (contact +52): non-zero -> the VEHICLE
-			// list (*v18), zero -> the WORLD list (*v17). (Inverted vs the prior reconstruction.)
 			if ( lContact.IsVehicleContact() )
 			{
-				lauVehicleContacts[liNumVehicle++] = static_cast<u16>(li);   // *v18 path (vehicle list)
+				lau8StoredVehicleContacts[liNumValidVehicleContacts++] = static_cast<u16>(liContact);
 			}
 			else
 			{
-				savWorldPointB[liNumWorld] = lContact.mLocalPointOnB;         // 0x825E1F50/58: P[ordinal] = B
-				lauWorldContacts[liNumWorld++] = static_cast<u16>(li);       // *v17 path (world list)
+				lau8StoredWorldContacts[liNumValidWorldContacts] = static_cast<u16>(liContact);
+				laWorldContactPointOnB[liNumValidWorldContacts++] = lContact.mLocalPointOnB;
 			}
 		}
 
-		if ( lpSolver == 0 || lpDefObjBase == 0 )
-		{
-			return;
-		}
+		Vector3 lJoin;                 // :748
+		Vector3 lContactPointOnB;      // :749
+		u16     lu8ContactIndex;       // :750
+		u16     lu8InnerContactIndex;  // :751
 
-		// --- (2) cull world contacts that lie BEHIND another contact's plane ---------------------
-		// 0x825E1F84..0x825E2098 + 0x825E23AC..0x825E2408 (crash parity G25-D1, 2026-09-23 -- the
-		// tree had an invented "near-point merge" on mLocalPointOnA that only ever dropped bit-exact
-		// duplicates, so every shallower contact reached the solver and a convex wall corner got an
-		// extra push along the second wall's normal). For each pair i < j, d = P_i - P_j:
-		//   dist_j >= dist_i (fcmpu + bge, also taken when unordered): drop j when d.n_i >= 0
-		//                    (vcmpgefp.), swap-removing with the last entry and re-testing j;
-		//   else:            drop i when d.n_j < 0 (vcmpgtfp. 0 > d.n), swap-remove, restart i.
-		// The two arms are asymmetric (>= against <) and the slot bookkeeping mixes contact index and
-		// ordinal exactly as the console does; both are reproduced, not tidied.
-		for ( s32 li = 0; li < liNumWorld; ++li )
+		for ( s32 liContact = 0; liContact < liNumValidWorldContacts; ++liContact )
 		{
-			const u16 luI = lauWorldContacts[li];
-			const Vector3 lPointI = savWorldPointB[luI];                  // 0x825E1FBC: P by CONTACT index
-			const f32 lfDistI = maStoredContacts[luI].mfProjectedDist;    // 0x825E1FCC
-			for ( s32 lj = li + 1; lj < liNumWorld; ++lj )
+			lu8ContactIndex = lau8StoredWorldContacts[liContact];
+			const StoredContact& lContact = maStoredContacts[lu8ContactIndex];
+			lContactPointOnB = laWorldContactPointOnB[lu8ContactIndex];
+
+			for ( s32 liInnerContact = liContact + 1; liInnerContact < liNumValidWorldContacts; ++liInnerContact )
 			{
-				const u16 luJ = lauWorldContacts[lj];
-				const Vector3 lDiff = Sub3(lPointI, savWorldPointB[luJ]);   // 0x825E2010 / 0x825E2018 vsubfp
-				if ( !( maStoredContacts[luJ].mfProjectedDist < lfDistI ) )
+				lu8InnerContactIndex = lau8StoredWorldContacts[liInnerContact];
+				const StoredContact& lInnerContact = maStoredContacts[lu8InnerContactIndex];
+				lJoin = lContactPointOnB - laWorldContactPointOnB[lu8InnerContactIndex];
+
+				if ( lInnerContact.mfProjectedDist < lContact.mfProjectedDist )
 				{
-					if ( Dot3(lDiff, maStoredContacts[luI].mNormal) >= 0.0f )   // 0x825E23B4 / 0x825E23B8
+					if ( rw::math::vpu::Dot(lJoin, lInnerContact.mNormal) < rw::math::vpu::GetVecFloat_Zero() )
 					{
-						savWorldPointB[luJ]   = savWorldPointB[liNumWorld - 1];    // 0x825E23D8 / 0x825E23DC
-						lauWorldContacts[luJ] = lauWorldContacts[liNumWorld - 1];  // 0x825E23CC / 0x825E23F0 (slot luJ)
-						--liNumWorld;
-						--lj;
+						lau8StoredWorldContacts[liContact] = lau8StoredWorldContacts[liNumValidWorldContacts - 1];
+						laWorldContactPointOnB[liContact]  = laWorldContactPointOnB[liNumValidWorldContacts - 1];
+						--liNumValidWorldContacts;
+						--liContact;
+						break;
 					}
 				}
-				else if ( Dot3(lDiff, maStoredContacts[luJ].mNormal) < 0.0f )    // 0x825E202C / 0x825E2030
+				else
 				{
-					savWorldPointB[li]   = savWorldPointB[liNumWorld - 1];         // 0x825E206C / 0x825E2070
-					lauWorldContacts[li] = lauWorldContacts[liNumWorld - 1];       // 0x825E2064 / 0x825E2078
-					--liNumWorld;
-					--li;
-					break;
+					if ( rw::math::vpu::Dot(lJoin, lContact.mNormal) >= rw::math::vpu::GetVecFloat_Zero() )
+					{
+						lau8StoredWorldContacts[lu8InnerContactIndex] = lau8StoredWorldContacts[liNumValidWorldContacts - 1];
+						laWorldContactPointOnB[lu8InnerContactIndex]  = laWorldContactPointOnB[liNumValidWorldContacts - 1];
+						--liNumValidWorldContacts;
+						--liInnerContact;
+					}
 				}
 			}
 		}
 
-		// --- (3) feed the WORLD contacts into the solver world region -----------------------------
-		// The asm writes the solver's world contact array (a2 + 131616) + running count
-		// *(a2+260900) directly; reproduced through AddWorldContact BY NAME. The max-contacts bound
-		// asserts the RUNNING solver world count (the asm tests v88 == *(a2+260900) >= 2016), not a
-		// loop index. indexA = liParentObjectIndex (a5), indexB = liWorldObjectIndex (a4).
-		s32 liNumWorldContacts = lpSolver->GetNumWorldContacts();   // *(a2 + 260900)
-		for ( s32 li = 0; li < liNumWorld; ++li )
+		Vector3 lLocalSpherePosition = GetLocalPosition();   // :794
+		Vector3 lPointOnA;                                   // :795
+		Vector3 lPointOnB;                                   // :796
+		Vector3 lNormal;                                     // :797
+
+		PenetrationContact* lpaWorldContacts = lpSolver->GetWorldContacts();   // :799
+		s32 liNumWorldContacts = lpSolver->GetNumWorldContacts();              // :800
+
+		for ( s32 liContact = 0; liContact < liNumValidWorldContacts; ++liContact )
 		{
-			const StoredContact& lContact = maStoredContacts[lauWorldContacts[li]];
+			const StoredContact& lContact = maStoredContacts[lau8StoredWorldContacts[liContact]];   // :811
+			lPointOnA = lContact.mLocalPointOnA + lLocalSpherePosition;
 
 			CGS_ASSERT_AT(liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS,
-    			           "liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 816);   // line 816
+			              "liNumWorldContacts < KI_MAX_PENETRATION_CONTACTS", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 816);
 
-			// The console RE-ADDS this sensor's
-			// LOCAL sphere centre to the stored point (PS3 @0x6C11A8 `vaddfp v31, v0, v29`, v29 ==
-			// *(mpLocalSpaceSphere)) -- the stored record is sphere-relative (ValidateAndAddContact
-			// subtracts the centre when it stores). The miss was a constant per-contact depth bias
-			// (22 x ~0.31m == the measured +6.8m at-rest pop).
-			Vector3 lPointA = lContact.mLocalPointOnA;
-			if ( mpLocalSpaceSphere != 0 )
-			{
-				const Vector4& lrC = *reinterpret_cast<const Vector4*>(mpLocalSpaceSphere);
-				lPointA.mV.v[0] += lrC.mV.v[0]; lPointA.mV.v[1] += lrC.mV.v[1]; lPointA.mV.v[2] += lrC.mV.v[2];
-			}
-			lpSolver->AddWorldContact(lPointA, lContact.mLocalPointOnB, lContact.mNormal,
-			                          liParentObjectIndex, liWorldObjectIndex);
+			uintptr_t luAddress = reinterpret_cast<uintptr_t>(&lpaWorldContacts[liNumWorldContacts]);   // :818
+			__dcbz128(128, reinterpret_cast<void*>(luAddress));
+			lpaWorldContacts[liNumWorldContacts].mPointOnA = lPointOnA;
+			lpaWorldContacts[liNumWorldContacts].mPointOnB = lContact.mLocalPointOnB;
+			lpaWorldContacts[liNumWorldContacts].mNormal   = lContact.mNormal;
+			lpaWorldContacts[liNumWorldContacts].miIndexA  = liParentObjectIndex;
+			lpaWorldContacts[liNumWorldContacts].miIndexB  = liWorldObjectIndex;
 			++liNumWorldContacts;
 		}
 
-		// --- (4) feed the VEHICLE contacts into the solver vehicle region -------------------------
-		// indexA = liParentObjectIndex (a5); indexB = the other car's solver body index, derived as
-		// (mpOtherVehicle - lpDefObjBase) / sizeof(DeformableObject) (asm line ~904, /26496).
-		for ( s32 li = 0; li < liNumVehicle; ++li )
+		PenetrationContact* lpaVehicleContacts = lpSolver->GetVehicleContacts();   // :828
+		s32 liNumVehicleContacts = lpSolver->GetNumVehicleContacts();              // :829
+		Vector3 lZeroYNormal;                                                      // :830
+		rw::math::vpu::MaskScalar lbAllWheelsHaveTractionMask(lbVehicleWheelsAllHaveTraction);   // :831
+
+		for ( s32 liContact = 0; liContact < liNumValidVehicleContacts; ++liContact )
 		{
-			const StoredContact& lContact = maStoredContacts[lauVehicleContacts[li]];
+			const StoredContact& lContact = maStoredContacts[lau8StoredVehicleContacts[liContact]];   // :840
+			CGS_ASSERT_AT(lContact.mbValid, "lContact.mbValid", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 842);
+			CGS_ASSERT_AT(lContact.mpOtherSensor, "lContact.mpOtherSensor", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 843);
+			CGS_ASSERT_AT(lContact.mpOtherVehicle, "lContact.mpOtherVehicle", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 844);
 
-			// asm order: lbz +0x3C (mbValid), lwz +0x38 (mpOtherSensor), lwz +0x34 (mpOtherVehicle).
-			CGS_ASSERT_AT(lContact.mbValid, "lContact.mbValid", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 842);                          // line 842
-			CGS_ASSERT_AT(lContact.mpOtherSensor != 0, "lContact.mpOtherSensor", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 843);    // line 843
-			CGS_ASSERT_AT(lContact.mpOtherVehicle != 0, "lContact.mpOtherVehicle", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 844);  // line 844
+			lPointOnA = lContact.mLocalPointOnA + lLocalSpherePosition;
+			lPointOnB = lContact.mLocalPointOnB + lContact.mpOtherSensor->GetLocalPosition();
 
-			// (mpOtherVehicle - lpDefObjBase) / sizeof(DeformableObject) -- the other car's index into
-			// the solver's body array.
-			// ⚠ TYPED pointer difference, never the console constant KI_DEFORMABLE_OBJECT_STRIDE
-			// (26496 == the X360 sizeof(DeformableObject)): the array both pointers come from is
-			// allocated with the HOST sizeof (BrnDeformationManager.cpp:113), so dividing a host byte
-			// difference by 26496 yields a garbage index -- an access violation in
-			// PenetrationSolver::AddVehicleContact on the first car-car contact.
-			const s32 liOtherCarIndex = static_cast<s32>(lContact.mpOtherVehicle - lpDefObjBase);
+			Vector3 lOtherCarYAxis = lContact.mpOtherVehicle->GetVehiclePhysics()->GetTransform().GetY();   // :850
+			lZeroYNormal = lContact.mNormal - lOtherCarYAxis * rw::math::vpu::Dot(lContact.mNormal, lOtherCarYAxis);
+			lNormal = rw::math::vpu::Select(rw::math::vpu::MaskScalar(lContact.mpOtherVehicle->GetVehiclePhysics()->GetAllWheelsHaveTraction()),
+			                                rw::math::vpu::Select(lbAllWheelsHaveTractionMask, lZeroYNormal, lContact.mNormal), lContact.mNormal);
 
-			// Same sphere-relative rebase as the world loop (PS3 @0x6C0D08/0x6C0D2C): pointA gets
-			// THIS sensor's local centre back; pointB gets the OTHER sensor's local centre back.
-			// mLocalPointOnB is sphere-relative in the OTHER car's body space -- re-adding the other
-			// sensor's LOCAL centre to a WORLD point would be meaningless. Storing a raw world point
-			// here made Solve() transform it a second time: the +-1667 m launch.
-			Vector3 lPointA = lContact.mLocalPointOnA;
-			if ( mpLocalSpaceSphere != 0 )
-			{
-				const Vector4& lrC = *reinterpret_cast<const Vector4*>(mpLocalSpaceSphere);
-				lPointA.mV.v[0] += lrC.mV.v[0]; lPointA.mV.v[1] += lrC.mV.v[1]; lPointA.mV.v[2] += lrC.mV.v[2];
-			}
-			Vector3 lPointB = lContact.mLocalPointOnB;
-			if ( lContact.mpOtherSensor != 0 && lContact.mpOtherSensor->mpLocalSpaceSphere != 0 )
-			{
-				const Vector4& lrC =
-					*reinterpret_cast<const Vector4*>(lContact.mpOtherSensor->mpLocalSpaceSphere);
-				lPointB.mV.v[0] += lrC.mV.v[0]; lPointB.mV.v[1] += lrC.mV.v[1]; lPointB.mV.v[2] += lrC.mV.v[2];
-			}
-
-			// THE NORMAL FLATTENING. When BOTH cars have all four wheels on the ground the
-			// console strips the OTHER car's UP component out of the contact normal, so a car-car
-			// penetration pushes the pair apart HORIZONTALLY and cannot launch a grounded car
-			// vertically. Asm (@0x825E22C4..0x825E231C):
-			//   lwz    r11, 0x194C(mpOtherVehicle)  ; the other car's VehiclePhysics
-			//   lvx128 v13, r11, 0x20               ; vehPhys+0x20 == mTransform.yAxis (UP)
-			//   lbz    r11, 0x135B(r11)             ; vehPhys+0x135B == mbAllWheelsHaveTraction
-			//   vmsum3fp128 v11, v0, v13            ; dot(normal, otherUp)
-			//   vmulfp128   v13, v13, v11
-			//   vsubfp      v0,  v0,  v13           ; flattened = normal - otherUp*dot
-			//   vsel v0, normal, flattened, mask(a6 == lbVehicleWheelsAllHaveTraction)
-			//   vsel v0, normal, that,      mask(other car's mbAllWheelsHaveTraction)
-			// MASK POLARITY IS PROVEN, NOT ASSUMED: both selects index the shared 16-byte-pair table
-			// byte_8327F240 through `cntlzw; rlwinm ..,31,27,27 (+xori 0x10)`, and the SAME table +
-			// index idiom is an EQUALITY test in BrnEffects::BrnCrashTriangleCache::
-			// InsertTriangleIntoCache @0x8227B2D0 (`addi r7,r9,-3; cntlzw; rlwinm` -> 0x10 when the
-			// value matches, then vsel takes the NEW operand). So table[0x10] is all-ones == TRUE:
-			// here index 0x10 is selected when the traction byte is NON-zero, i.e. flatten iff BOTH
-			// cars are fully on their wheels. A vsel is per-lane and both masks are uniform, so the
-			// host spelling is a plain scalar `if`.
-			Vector3 lNormal = lContact.mNormal;
-			const Vehicle::VehiclePhysics* lpOtherPhysics =
-				( lContact.mpOtherVehicle != 0 ) ? lContact.mpOtherVehicle->GetVehiclePhysics() : 0;
-			if ( lbVehicleWheelsAllHaveTraction && lpOtherPhysics != 0
-			     && lpOtherPhysics->GetAllWheelsHaveTraction() )
-			{
-				const Vector3& lrOtherUp = lpOtherPhysics->GetTransform().Up();
-				const f32 lfAlongUp = Dot3(lNormal, lrOtherUp);
-				lNormal.mV.v[0] -= lrOtherUp.mV.v[0] * lfAlongUp;
-				lNormal.mV.v[1] -= lrOtherUp.mV.v[1] * lfAlongUp;
-				lNormal.mV.v[2] -= lrOtherUp.mV.v[2] * lfAlongUp;
-			}
-
-			lpSolver->AddVehicleContact(lPointA, lPointB, lNormal,
-			                            liParentObjectIndex, liOtherCarIndex);
+			uintptr_t luAddress = reinterpret_cast<uintptr_t>(&lpaVehicleContacts[liNumVehicleContacts]);   // :861
+			__dcbz128(128, reinterpret_cast<void*>(luAddress));
+			lpaVehicleContacts[liNumVehicleContacts].mPointOnA = lPointOnA;
+			lpaVehicleContacts[liNumVehicleContacts].mPointOnB = lPointOnB;
+			lpaVehicleContacts[liNumVehicleContacts].mNormal   = lNormal;
+			lpaVehicleContacts[liNumVehicleContacts].miIndexA  = liParentObjectIndex;
+			lpaVehicleContacts[liNumVehicleContacts].miIndexB  = static_cast<s32>(lContact.mpOtherVehicle - lpDefObjBase);
+			++liNumVehicleContacts;
 		}
+
+		lpSolver->SetNumWorldContacts(liNumWorldContacts);
+		lpSolver->SetNumVehicleContacts(liNumVehicleContacts);
 	}
 
 	// =============================================================================================
@@ -1101,8 +981,7 @@ namespace Deformation
 		lrInverse.mPointOnA = mPointOnB;
 		lrInverse.mPointOnB = mPointOnA;
 		// ARTIST ApplyCarCarImpulse 0x826251C4: flip the sign bit of every lane.
-		const __vector4 lOnes = __vspltisw(-1);
-		lrInverse.mNormal.mV = __vxor(mNormal.mV, __vslw(lOnes, lOnes));
+		lrInverse.mNormal = -mNormal;
 		lrInverse.mpOtherVehicle      = mpOtherVehicle;
 		lrInverse.mpOtherSensor       = mpOtherSensor;
 		lrInverse.mfImpactTimeInFrame = mfImpactTimeInFrame;
@@ -1142,40 +1021,6 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
-	namespace
-	{
-		// ---- duplicated from BrnDeformationSensor.cpp's anonymous namespace (see TU banner) ----
-
-		// ⭐⭐⭐ 2026-08-23 (traffic wave 4, stored-contact wave): the `StoredContactView` that stood
-		// here -- an 80-byte host-native struct reinterpret_cast over a 64-byte X360 StoredContact --
-		// is GONE, together with its twin in the home TU. It overran the record by 16 bytes, so the
-		// mpOtherSensor / mbValid this function WROTE landed in the next contact and the reader got
-		// whatever the neighbour's points happened to be. StoredContact is now a real host-native
-		// struct (BrnDeformationSensor.h) and every field below is written BY NAME.
-
-		// Leading Vector4 view of an opaque Sphere (centre.xyz + radius.w).
-
-
-
-
-
-		// The 0.01f tolerance the normal-magnitude assert + the final accept gates compare against
-		// (v21 / v89 == 0.0099999998 in the asm).
-
-
-		// vmsum3fp128 == xyz dot product (the SIMD horizontal sum over the first three lanes).
-
-
-
-
-
-
-
-
-
-		// DWARF: maStoredContacts[3].
-		static const u32 KU_MAX_STORED_CONTACTS = 3;
-	}
 
 	// =============================================================================================
 	// ValidateAndAddContact @ 0x825E1788 -- validate a candidate contact, keep the 3 deepest, latch
@@ -1202,325 +1047,95 @@ namespace Deformation
 	//   [latch] WALLFACE nrm 0.512652 0 0.858597 | pen 208.821777 basis 1.000000 t 208.821747
 	//           latched 0        <- "t" was a WORLD COORDINATE, so the t <= 1.0 gate could not pass
 	// =============================================================================================
+	void DeformationSensor::StoreContact(Matrix44Affine::InParam lInverseVehicleTransform,
+	                                     const CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
+	                                     DeformableObject* lpOtherVehicle,
+	                                     DeformationSensor* lpOtherSensor)
+	{
+		Vector3 lProjectedPoint = lPotentialContact.mPointOnA + mPointDisplacement_BiggestImpulseThisFrame.GetVector3();   // :398
+		f32     lfDist = rw::math::vpu::Dot(lPotentialContact.mNormal, lProjectedPoint - lPotentialContact.mPointOnB);    // :399
+
+		StoredContact lNewContact;                                                                                         // :402
+		lNewContact.mLocalPointOnA  = rw::math::vpu::TransformPoint(lPotentialContact.mPointOnA, lInverseVehicleTransform) - GetLocalPosition();
+		lNewContact.mLocalPointOnB  = lPotentialContact.mPointOnB;
+		lNewContact.mNormal         = lPotentialContact.mNormal;
+		lNewContact.mfProjectedDist = lfDist;
+		lNewContact.mpOtherVehicle  = lpOtherVehicle;
+		lNewContact.mpOtherSensor   = lpOtherSensor;
+		lNewContact.mbValid         = true;
+
+		if ( lpOtherVehicle != 0 )
+		{
+			Matrix44Affine lInvTransform;                                                                                  // :417
+			lpOtherVehicle->GetInverseTransform(lInvTransform);
+			lNewContact.mLocalPointOnB = rw::math::vpu::TransformPoint(lPotentialContact.mPointOnB, lInvTransform) - lpOtherSensor->GetLocalPosition();
+		}
+
+		if ( mi32NumStoredContacts < static_cast<s32>(KU_MAX_STORED_CONTACTS) )
+		{
+			maStoredContacts[mi32NumStoredContacts] = lNewContact;
+			++mi32NumStoredContacts;
+		}
+		else
+		{
+			StoredContact lFurthestSoFar = lNewContact;                                                                    // :432
+
+			for ( s32 i = 0; i < mi32NumStoredContacts; ++i )
+			{
+				if ( lFurthestSoFar.mfProjectedDist < maStoredContacts[i].mfProjectedDist )
+				{
+					StoredContact lTemp = maStoredContacts[i];                                                             // :439
+					maStoredContacts[i] = lFurthestSoFar;
+					lFurthestSoFar = lTemp;
+				}
+			}
+		}
+	}
+
 	bool DeformationSensor::ValidateAndAddContact(Matrix44Affine::InParam lInverseVehicleTransform,
-	                                              const CgsSceneManager::SceneManagerIO::PotentialContact& lrPotential,
+	                                              const CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
 	                                              ContactId lContactId,
 	                                              DeformableObject* lpOtherCar,
 	                                              DeformationSensor* lpOtherSensor)
 	{
-		// --- (1) normal magnitude tripwire (non-gating) -------------------------------------------
-		// The leading Vector4 lanes of the potential contact carry: +0 pointA, +16 pointB, +32 normal.
-		const Vector3 lPointOnA = lrPotential.mPointOnA;
-		const Vector3 lPointOnB = lrPotential.mPointOnB;
-		const Vector3 lNormal = lrPotential.mNormal;
+		Vector3 lNormal = lPotentialContact.mNormal;                                                                       // :472
+		CGS_ASSERT_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lNormal) - rw::math::vpu::GetVecFloat_One(), 0.01f),
+		              "RwMathVPU::IsZero( RwMath::Magnitude( lNormal ) - RwMathVPU::GetVecFloat_One(), 0.01f )", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 473);
 
-		// ⭐⭐⭐ FIXED 2026-08-27 (traffic-bus ram). This compared the SQUARED length against the
-		// 0.01 window -- `Dot3(lNormal, lNormal)` in [0.99, 1.01] -- which is a window on |n| of
-		// [0.994987, 1.004988], roughly HALF the console's, and it is not what the asm computes.
-		// The X360 prologue (0x825E17DC..0x825E1864) spells the full magnitude, then the test:
-		//   0x825E17DC  vmsum3fp128 v0,  v124(NORMAL), v124        ; dot = |n|^2
-		//   0x825E1820  vrsqrtefp   v13, v0                        ; 1/sqrt(dot), estimate...
-		//   0x825E1830..0x825E1850                                 ; ...+ TWO Newton refines
-		//   0x825E1854  vmulfp128   v0,  v0, v13                   ; dot * 1/sqrt(dot) == |n|
-		//   0x825E1858  vsel        v0,  v0, v10(zero), v5         ; dot == 0 -> magnitude 0
-		//   0x825E185C  vsubfp128   v0,  v0, v126(1.0)             ; |n| - 1
-		//   0x825E1860  vandc       v0,  v0, v9(0x80000000 splat)  ; abs
-		//   0x825E1864  vcmpgtfp    v0,  v0, v11(0.0099999998)     ; > 0.01 -> fire
-		// i.e. EXACTLY `| Magnitude(n) - 1 | > 0.01`, which is what the assert string has always
-		// said, and byte-for-byte the SAME predicate PhysicsModule::BridgeContactsToSimulation
-		// runs on this very record moments earlier (queue [7] :384 @0x825AA62C, queue [13] :422
-		// @0x825AA9C0, queue [8] :463 @0x825AB178 -- all three vrsqrtefp/vsel/vandc/vcmpgtfp
-		// cascades are identical to the one above, and none of them writes the normal back).
-		//
-		// ⛔ WHAT IT COST. Queues [7]/[13]/[8] hand the sensor the producer's RAW normal -- unlike
-		// [6]/[9], the console does NOT renormalise those copies -- so a contact normal that is
-		// 0.5%-1% off unit is issued, passes the console's test at BOTH sites, and deforms
-		// normally. On the host it passed the bridge (which models Magnitude correctly) and then
-		// tripped this squared variant: a user-blocking assert on a car-vs-traffic ram that the
-		// console never produces. Ramming a bus was the first time deformation had ever seen a
-		// traffic contact, so nothing had exercised the split before.
-		// Use the vendor Magnitude -- it is the same helper the bridge tripwires call, and its
-		// zero-dot vsel guard reproduces 0x825E1858 (a zero normal still fails: |0 - 1| > 0.01).
-		const f32 lfNormalMag   = rw::math::vpu::Magnitude(lNormal);
-		const f32 lfNormalDelta = lfNormalMag - 1.0f;
-		CGS_ASSERT_AT((lfNormalDelta < 0.0f ? -lfNormalDelta : lfNormalDelta) <= KF_NORMAL_TOLERANCE,
-    		           "RwMathVPU::IsZero( RwMath::Magnitude( lNormal ) - RwMathVPU::GetVecFloat_One(), 0.01f )", CGS_ARTIST_BRNDEFORMATIONSENSOR_FILE, 473);
+		StoreContact(lInverseVehicleTransform, lPotentialContact, lpOtherCar, lpOtherSensor);
 
-		// --- (2) build the candidate contact ------------------------------------------------------
-		// ⭐⭐ REWRITTEN 2026-08-14 (walls leg 4, at-rest probe): the old model transformed pointA
-		// with the ROTATION ONLY and skipped the sphere-centre rebase -- the record's local point
-		// missed both the translation and the sensor origin (the at-rest solver pop measured it).
-		// The PS3 words (@0x6CC104..0x6CC1A4) are:
-		//   localA = lInverseVehicleTransform * pointA   (FULL affine: rows * splats + ROW3)
-		//            - mpLocalSpaceSphere->centre        (vsubfp v10, v10, *(this+0x19C))
-		//   localB = pointB RAW                          (stvx v8) -- BUT ONLY FOR A WORLD CONTACT;
-		//            see the ⭐⭐⭐ 2026-08-23 block at the store for the vehicle-contact rebase.
-		//   normal = the (head-normalised) contact normal
-		//   projDist = dot3( normal, pointA + mPointDisplacement_BiggestImpulseThisFrame.xyz
-		//              - pointB )  -- see the corrected note at the projDist store below
-		StoredContact lCandidate;
+		VecFloat lvfSeperation = rw::math::vpu::Dot(lPotentialContact.mPointOnA - lPotentialContact.mPointOnB, lNormal);   // :478
+		VecFloat lvfMotionTowards = rw::math::vpu::Dot(mPointDisplacement_BiggestImpulseThisFrame.GetVector3(), -lNormal);  // :479
 
-		const Vector3& lR  = lInverseVehicleTransform.Right();
-		const Vector3& lU  = lInverseVehicleTransform.Up();
-		const Vector3& lAt = lInverseVehicleTransform.At();
-		const Vector3& lT  = lInverseVehicleTransform.Pos();
-
-		// ARTIST 0x825E18CC..0x825E1924: three fused rows, then full-register subtract.
-		__vector4 lvLocalA = __vmaddfp(lR.mV, __vspltw(lPointOnA.mV, 0), lT.mV);
-		lvLocalA = __vmaddfp(lU.mV, __vspltw(lPointOnA.mV, 1), lvLocalA);
-		lvLocalA = __vmaddfp(lAt.mV, __vspltw(lPointOnA.mV, 2), lvLocalA);
-		const Vector3 lLocalA(__vsubfp(lvLocalA, SphereVec(mpLocalSpaceSphere).mV));
-		lCandidate.mLocalPointOnA = lLocalA;
-
-		// ⭐⭐⭐ 2026-08-23 (traffic wave 4, SOLVER wave) -- THE +-1667 m LAUNCH.
-		// mLocalPointOnB was stored RAW WORLD for EVERY contact. That is right for a WORLD
-		// contact and catastrophically wrong for a VEHICLE one: PenetrationSolver::Solve's
-		// vehicle loop does `TransformPoint(transformB, mPointOnB)`, so a point that was
-		// already world got body B's ~3.7 km translation applied a SECOND time, the A->B
-		// vector came out ~3.4 km long, and its projection on the normal became the
-		// "penetration depth". Measured: a 0.06 m contact threw the two cars +-1667 m apart.
-		// The console branches here (X360 @0x825E1788, the arm the earlier reconstruction
-		// dropped entirely):
-		//     0x825E1900  cmplwi cr6, r27, 0            ; lpOtherCar == 0 ?
-		//     0x825E1914  stvx128 v0, r0, &var_110      ; localB = pointB RAW
-		//     0x825E193C  beq    cr6, loc_825E19BC      ; WORLD contact -> keep it raw, done
-		//     0x825E1940  lwz  r11, 0x194C(r27)         ; otherCar->GetVehiclePhysics()
-		//     0x825E194C  lwz  r8,  0x19C(r26)          ; otherSensor->mpLocalSpaceSphere
-		//     0x825E1950  addi r11, r11, 0x10           ; &vehPhys->mTransform
-		//     0x825E1970..0x825E198C  vmrglw/vmrghw x7  ; the 3x3 TRANSPOSE
-		//     0x825E199C..0x825E19A4                    ; R^T * (-Pos)
-		//     0x825E19A8..0x825E19B0                    ; + R^T * pointB   == R^T*(pointB-Pos)
-		//     0x825E19B4  vsubfp v0, v0, v7             ; - other sensor sphere centre
-		//     0x825E19B8  stvx128 v0, r0, &var_110      ; localB = that
-		// i.e. the EXACT MIRROR of the localA above, in the OTHER car's frame. The transpose
-		// + negated-Pos cascade IS rw::math::vpu::InverseOfMatrixWithOrthonormal3x3 inlined,
-		// which the DWARF confirms by name: BrnPhysicsUnity2.cpp:10334 lists a nested inline
-		// block { DeformableObject::GetInverseTransform; TransformPoint;
-		// Matrix44Affine::Matrix44Affine; InverseOfMatrixWithOrthonormal3x3; operator-; }
-		// inside this very function -- that block is this branch.
-		// SECOND WITNESS: AddContactsToPenetrationSolver's vehicle arm re-adds the OTHER
-		// sensor's sphere centre to B (@0x825E22BC/0x825E22D4), which is only meaningful
-		// against a sphere-relative B.
-		lCandidate.mLocalPointOnB = lPointOnB;              // world (a world contact keeps this)
-		if ( lpOtherCar != 0 )
+		if ( lpOtherSensor != 0 )
 		{
-			// The console dereferences lpOtherSensor->mpLocalSpaceSphere unconditionally on this
-			// arm (the two are always supplied together by ReadPotentialContact); the null tests
-			// are host tripwires that document that invariant, not console behaviour.
-			Matrix44Affine lInverseOtherCarTransform;
-			lpOtherCar->GetInverseTransform(lInverseOtherCarTransform);
-
-			Vector3 lLocalB = rw::math::vpu::TransformPoint(lInverseOtherCarTransform, lPointOnB);
-			lLocalB.mV = __vsubfp(lLocalB.mV, SphereVec(lpOtherSensor->mpLocalSpaceSphere).mV);
-			lCandidate.mLocalPointOnB = lLocalB;
+			lvfMotionTowards += rw::math::vpu::Dot(lpOtherSensor->mPointDisplacement_BiggestImpulseThisFrame.GetVector3(), lNormal);
 		}
 
-		lCandidate.mNormal        = lNormal;
+		VecFloat lvfImpactTime = rw::math::vpu::Max(rw::math::vpu::GetVecFloat_Zero(), lvfSeperation / lvfMotionTowards);   // :488
 
-		// projDist: the swept penetration depth ALONG THE NORMAL.
-		// ⭐⭐ FIXED 2026-08-16 (walls leg 10). This was a plain LANE SUM, on the strength of a
-		// comment reading "v29 == ZERO, so the surrounding vmaddfp are register moves -- NOT a dot
-		// product". That reading put the addend in the wrong print position: PS3 @0x6CC164
-		// `vmaddfp v0, v5, v29, v0` is `v0 = v5*v0 + v29` with **v5 == v30 == the NORMAL**
-		// (`vmr v5, v30` @0x6CC0AC), and the vsldoi/vaddfp chain then horizontal-sums it.
-		// The X360 twin removes all doubt by using the explicit dot instruction:
-		//   0x825E18D4 vaddfp      v6,  v13(pointOnA), v6(this+0x10)
-		//   0x825E1910 vsubfp      v6,  v6,  v0(pointOnB)
-		//   0x825E1920 vmsum3fp128 v12, v12(NORMAL), v6      <- a dot product with the normal
-		// It is the key the "keep the 3 deepest" insertion sorts on, and a lane sum of world
-		// coordinates is not a depth: at the junkyard wall it was ~ -3000 for every contact.
-		const Vector3Plus& lrDisp = mPointDisplacement_BiggestImpulseThisFrame;   // this+0x10
-		const Vector3 lSweptDelta(__vsubfp(__vaddfp(lPointOnA.mV, lrDisp.mV), lPointOnB.mV));
-		lCandidate.mfProjectedDist = Dot3(lNormal, lSweptDelta);
-		lCandidate.mpOtherVehicle  = lpOtherCar;
-		lCandidate.mpOtherSensor   = lpOtherSensor;
-		lCandidate.mbValid         = true;                       // v100 = 1 (console: the +0x3C byte)
+		if ( lvfMotionTowards > 0.0f
+		     && lvfImpactTime <= rw::math::vpu::GetVecFloat_One()
+		     && lvfImpactTime >= rw::math::vpu::GetVecFloat_Zero()
+		     && lvfImpactTime < mImpulseContact.mfImpactTimeInFrame )
+		{
+			mImpulseContact.mPointOnA           = lPotentialContact.mPointOnA;
+			mImpulseContact.mPointOnB           = lPotentialContact.mPointOnB;
+			mImpulseContact.mNormal             = lNormal;
+			mImpulseContact.mContactId          = lContactId;
+			mImpulseContact.mpOtherVehicle      = lpOtherCar;
+			mImpulseContact.mpOtherSensor       = lpOtherSensor;
+			mImpulseContact.mfImpactTimeInFrame = lvfImpactTime;
 
-		// --- (3) insert into the 3-slot stored-contact array --------------------------------------
-		const s32 liNum = mi32NumStoredContacts;            // v31 = *(this+408)
-		if ( liNum >= static_cast<s32>(KU_MAX_STORED_CONTACTS) )
-		{
-			// Full (count >= 3). The asm copies the candidate into a scratch slot, then walks EVERY
-			// slot and, whenever candidateProjDist < slotProjDist (v103 < *(slot+48)), SWAPS the
-			// candidate with that slot (the three 8x64-bit blob copies through the v94/v102 scratch
-			// == a full record swap). Because the candidate becomes the evicted slot's old contact,
-			// each swap carries the *largest* projected distance forward -- an iterative min-keep that
-			// ends with the deepest three contacts retained.
-			//
-			// ⭐ RE-READ OFF THE ARTIST ASM 2026-09-05 (crash-routing wave). The insert is exact,
-			// instruction for instruction, and every displacement is now pinned rather than inferred:
-			//   0x825E19BC  lwz    r7, 0x198(r31)          ; count == this+408 == mi32NumStoredContacts
-			//   0x825E19C8  cmpwi  cr6, r7, 3 ; bge -> the replace arm at 0x825E1A08
-			//   0x825E19D4  slwi   r9, r7, 6 ; add r9,r9,r31 ; addi r9,r9,0x20
-			//                                           ; &maStoredContacts[count]  (STRIDE 64, base +0x20)
-			//   0x825E19E4..F4  the 8x`ld`/`std` pair == the 64-byte record copy
-			//   0x825E19F8..A00 count += 1
-			//   replace arm: 0x825E1A34 `lfs f0, 0x30(r7)` == slot->mfProjectedDist (+48)
-			//                0x825E1A38 `lfs f13, var_A0(r1)` == the candidate copy's same field
-			//                0x825E1A3C/40 `fcmpu ; bge -> skip`   i.e. SWAP WHEN candidate < slot
-			//                0x825E1AB8 `addi r7, r7, 0x40`        the 64-byte stride again
-			// ⛔ AND ONE COMMENT CORRECTION THE ASM FORCES: the guard on that walk is NOT the
-			// candidate's mbValid. 0x825E1A28/2C is `cmpwi cr6, r7, 0 ; ble` and **r7 is the COUNT**
-			// loaded at 0x825E19BC -- there is no read of the +60 valid word anywhere in the arm.
-			// The old note ("ONLY if the candidate's mbValid > 0, SHIDWORD(v37) > 0") named the wrong
-			// quantity. It cannot change behaviour (the arm is only reached with count >= 3, and
-			// mbValid is set true unconditionally 60 lines above), so the host test is kept as the
-			// documented invariant -- but it is the CONSOLE's `count > 0`, and a later wave must not
-			// read this line as evidence that ARTIST re-tests validity here.
-			if ( lCandidate.mbValid )   // console: `count > 0` @0x825E1A28 -- see the note above
-			{
-				for ( s32 li = 0; li < mi32NumStoredContacts; ++li )
-				{
-					const StoredContact& lSlot = maStoredContacts[li];
-					if ( lCandidate.mfProjectedDist < lSlot.mfProjectedDist )  // v103 < *(slot+48)
-					{
-						const StoredContact lEvicted = maStoredContacts[li];   // slot -> v94
-						maStoredContacts[li] = lCandidate;                     // old candidate -> slot
-						lCandidate = lEvicted;                                 // evicted slot becomes new candidate
-					}
-				}
-			}
-		}
-		else
-		{
-			// Append to slot liNum and bump the count.
-			maStoredContacts[liNum] = lCandidate;          // console: (v31<<6)+this+32, 8x64-bit
-			++mi32NumStoredContacts;                       // ++*(this+408)
+			mContactSpy.mIDA.Set(lPotentialContact.muVolumeInstanceIdA.GetEntityId(), 0, 0);
+			mContactSpy.mIDB.Set(lPotentialContact.muVolumeInstanceIdB.GetEntityId(), 0, 0);
+			mContactSpy.mNormal   = lNormal;
+			mContactSpy.mPointOnA = lPotentialContact.mPointOnA;
+			mContactSpy.mPointOnB = lPotentialContact.mPointOnB;
+			mContactSpy.muTag     = lContactId;
 		}
 
-		// --- (4) the EARLIEST-IMPACT latch + contact-spy record -----------------------------------
-		// ⭐⭐ REWRITTEN 2026-08-14 (walls leg 4), byte-witnessed against the PS3 body
-		// (@0x6CC28C..0x6CC804; the X360 twin inlines the same stores). The old landed model
-		// ("biggest-impulse displacement latch") had the ARITHMETIC but landed the stores on
-		// overlay names at the wrong slots -- float writes over the record's POINTER fields.
-		// Latent while nothing read the record; UpdateContacts (landed this wave) reads it.
-		//
-		// Candidate impact time:
-		//   v12 = dot3( (otherCentre - pointB), thisNormal )       (penetration term)
-		//   v10 = dot3( thisNormal, thisNormal ) (+ the other-sensor term when lpOtherSensor != 0)
-		//   lfImpactTime = max( penetration / basis, 0 )           (vrefp + 2 Newton refines, vmaxfp 0)
-		// The latch (PS3 0x6CC744..0x6CC790): basis > 0 AND lfImpactTime <= 1.0 AND
-		// lfImpactTime >= 0 AND mImpulseContact.mfImpactTimeInFrame > lfImpactTime -- the record
-		// starts each frame DISARMED at 100.0, so the first valid contact arms it and later
-		// SMALLER times replace it: the EARLIEST impact of the frame wins.
-		// ⭐⭐⭐ REWRITTEN 2026-08-16 (walls leg 10) -- BOTH TERMS WERE WRONG, and the pair is why a
-		// wall took no momentum for nine legs. Byte-witnessed on BOTH consoles; the X360 spells the
-		// dot products with `vmsum3fp128`, so there is no operand-order judgement left to make:
-		//   X360 0x825E1AD0  vsubfp      v12, v11(potential+0),    v0(potential+0x10)
-		//        0x825E1AE4  vmsum3fp128 v12, v12,                 v124(NORMAL)   <- NUMERATOR
-		//        0x825E1AD8  lvx128      v13, r0, r4   with r4 = r31+0x10 (0x825E18A8)
-		//        0x825E1ADC  vxor128     v0,  v124, <0x80000000>                  <- -NORMAL
-		//        0x825E1AE0  vmsum3fp128 v0,  v13(thisDisp),       v0(-NORMAL)    <- BASIS
-		//        0x825E1AF0  vmsum3fp128 v13, (otherSensor+0x10),  v124(+NORMAL)  <- BASIS +=
-		//   PS3  0x6CC28C..0x6CC2FC is the same body in plain Altivec (r18 = this+0x10 @0x6CC0F8).
-		//
-		// The numerator is the PENETRATION DEPTH along the normal and the basis is the CLOSING
-		// DISPLACEMENT along it, so the quotient is the fraction of this frame's sweep at which the
-		// surfaces meet -- an impact TIME in [0,1], which is exactly what the three gates below and
-		// GetImpulse's own > 1.0 sentinel expect.
-		//
-		// ⛔ WHAT WAS HERE. The numerator read `dot3(otherSensorCentre - pointOnB, normal)` and the
-		// basis was `dot3(normal, normal)` (== 1.0, doubled when a second sensor was present). Two
-		// separate faults in one expression:
-		//   * `otherSensorCentre` is an INVENTION -- this function never touches the other sensor's
-		//     SPHERE, only its DISPLACEMENT -- and it is identically zero for a world contact, so
-		//     the numerator degenerated to `-dot3(pointOnB, normal)`: A WORLD COORDINATE. Measured
-		//     live at the junkyard wall it was 208.82 where the console's is 1.905 m.
-		//   * a basis of 1.0 is not a length at all, so the quotient was never a time. With
-		//     `t == 208.82` the `t <= 1.0` gate below could not pass, the latch never armed,
-		//     mImpulseContact stayed at its 100.0 disarm sentinel, GetImpulse returned false and
-		//     ApplyCarWorldImpulse was never called for a wall. That was the whole blockage.
-		// ⚠️ The basis is signed and one-sided BY DESIGN: only a contact the sensor is closing on
-		// has basis > 0, which is how a separating contact is rejected. Do not "fix" it to fabs.
-		// ⭐⭐ THE LATCH IS RE-READ AND THE FOUR OPERAND POINTERS ARE PINNED BY THEIR OWN `addi`
-		// (2026-09-05, crash-routing wave). The previous banner named the registers; these are the
-		// instructions that LOAD them, so no operand is inherited from the sibling any more:
-		//     0x825E18A8  addi r4, r31, 0x10    -> r4 == this+0x10 == mPointDisplacement_...
-		//     0x825E18B8  addi r5, r28, 0x10    -> r5 == potential+0x10 == mPointOnB (r28 == the
-		//                                          potential-contact base == mPointOnA)
-		//     0x825E18B0  li   r3, 0x10         -> the index used by `lvx128 v13, r26, r3` below,
-		//                                          i.e. lpOtherSensor->mPointDisplacement_...
-		// so 0x825E1AD0 `vsubfp v12, v11([r28]), v0([r5])` IS pointA - pointB and 0x825E1AE4
-		// `vmsum3fp128 v12, v12, v124` dots it with the normal; 0x825E1AE0 dots this sensor's own
-		// displacement with -NORMAL, and 0x825E1AF0/AF4 add the other sensor's, gated on
-		// `cmplwi cr6, r26, 0 ; beq` @0x825E1AC8/AE8. Numerator, basis and both guards match.
-		// ⛔ WHAT THIS FUNCTION DOES **NOT** DO, said here because a whole wave was pointed at it as
-		// "the last untested link" on the owner's crash complaints: it does not CULL or MERGE
-		// anything on the impulse path. maStoredContacts (the 3-deep insert above) feeds the
-		// PENETRATION SOLVER; the impulse path reads mImpulseContact only, exactly one record per
-		// sensor per frame, and UpdateContacts then applies exactly one impulse per sensor that
-		// latched. So "how many contacts exist" is decided by HOW MANY SENSOR SPHERES THE WORLD
-		// OVERLAPS, not by anything here. Measured on a 3.6-degree-off head-on wall hit at 67.7 m/s
-		// (run mwK_h230_s60, crash-entry frame): FOUR contacts, sensors 6/7/8/9, four DISTINCT
-		// normals and four distinct points spread over 1.1 m of the car's front -- four real
-		// contacts, not one fanned out. See BrnDeformableObject_Update.cpp's UpdateContacts banner
-		// for the momentum ledger that follows from them.
-		const f32 lfPenetration = Dot3(Sub3(lPointOnA, lPointOnB), lNormal);
-
-		f32 lfBasis = -Dot3(lrDisp.GetVector3(), lNormal);   // vmsum3fp128 v0, thisDisp, -NORMAL
-		if ( lpOtherSensor )
-		{
-			// + the other sensor's own sweep along the SAME normal (vaddfp v10,v10,v0).
-			lfBasis += Dot3(
-				lpOtherSensor->mPointDisplacement_BiggestImpulseThisFrame.GetVector3(), lNormal);
-		}
-		// The console divides unconditionally (vrefp + 2 Newton refines) and lets the `basis > 0`
-		// gate discard the result; guarding the zero here is value-identical and avoids the inf.
-		const f32 lfRatio      = (lfBasis != 0.0f) ? (lfPenetration / lfBasis) : 0.0f;
-		// 0x825E1B5C `vmaxfp128 v13, v127(0), v13(ratio)`. VMX max keeps a NaN operand (and orders +0
-		// above -0), so a NaN ratio stays NaN and then fails both `1.0 >= t` gates below: the latch at
-		// 0x825E1B78 and the return at 0x825E1CB8. (`ratio > 0 ? ratio : 0` turned a NaN ratio into 0,
-		// latched it and returned true.)
-		const f32 lfImpactTime = (lfRatio > 0.0f || lfRatio != lfRatio) ? lfRatio : 0.0f;
-
-		const bool lbLatch = ( lfBasis > 0.0f                          // vcmpgtfp v10 > 0 (dword_100A564 == 0.0)
-		                       && lfImpactTime <= 1.0f                 // vcmpgefp 1.0 >= v13
-		                       && lfImpactTime >= 0.0f                 // vcmpgefp v13 >= 0
-		                       && mImpulseContact.mfImpactTimeInFrame > lfImpactTime ); // stored (+0x118) > cand
-
-		if ( lbLatch )
-		{
-			// The impulse record (sensor +0xE0..+0x11F), field for field per the PS3 stores:
-			mImpulseContact.mPointOnA           = lPointOnA;       // stvx v9,  this,0xE0  (potential +0)
-			mImpulseContact.mPointOnB           = lPointOnB;       // stvx v0,  this,0xF0  (potential +0x10)
-			mImpulseContact.mNormal             = lNormal;         // stvx v30, this,0x100 (potential +0x20)
-			mImpulseContact.mpOtherVehicle      = lpOtherCar;  // stw  this,0x110
-			mImpulseContact.mpOtherSensor       = lpOtherSensor;   // stw  this,0x114
-			mImpulseContact.mfImpactTimeInFrame = lfImpactTime;    // stw  this,0x118
-			mImpulseContact.mContactId          = lContactId;      // stw  this,0x11C
-
-			// The contact-spy record (sensor +0x140..+0x183):
-			mContactSpy.mNormal            = lNormal;                                    // stvx v30, this,0x140
-			mContactSpy.mPointOnA          = lPointOnA;                                  // stvx (potential+0),  this,0x150
-			mContactSpy.mPointOnB          = lPointOnB;                                  // stvx (potential+0x10),this,0x160
-			mContactSpy.mIDA = lrPotential.muVolumeInstanceIdA.muId & 0xFFFFFFFF00000000ull;           // std (idA word)<<32, this,0x170
-			mContactSpy.mIDB = lrPotential.muVolumeInstanceIdB.muId & 0xFFFFFFFF00000000ull;           // std (idB word)<<32, this,0x178
-			mContactSpy.muTag         = static_cast<u32>(lContactId);               // stw r16, this,0x180 (operator u32)
-		}
-
-		bool lbAccepted = false;
-
-		// Final boolean -- ⭐ CORRECTED 2026-08-16 (walls leg 10). The first arm read
-		// `lfPenetration > 0 && lfBasis >= 0`; the console's is the SAME PAIR OF GATES THE LATCH
-		// USES, minus the freshness test. Cross-witnessed:
-		//   X360 0x825E1CA0  vcmpgtfp.    v0, v0(BASIS), <0.0>       -> beq to the second arm
-		//        0x825E1CB8  vcmpgefp128. v0, v126(1.0), v13(t)      -> bne to `li r11, 1`
-		//        0x825E1CF0  vcmpgtfp.    v0, <0.01>,    v12(NUMERATOR)
-		//   PS3  0x6CC380/0x6CC38C (basis > 0, then 1.0 >= t) and 0x6CC43C (0.01 > numerator).
-		// The second arm was already right, and its constant is not merely NUMERICALLY the same
-		// 0.01 -- it is the SAME LOAD: X360 keeps it in f31 from the prologue and spends it on the
-		// normal-magnitude assert at 0x825E1864 and here at 0x825E1CD0 (PS3: dword_100A5F8 both
-		// times). `.rdata` reads 0x82002138 == 0.0099999998 and 0x82001CC0 == 0.0.
-		if ( lfBasis > 0.0f && lfImpactTime <= 1.0f )
-		{
-			lbAccepted = true;                             // 0x825E1D04 li r11, 1
-		}
-		else if ( KF_NORMAL_TOLERANCE > lfPenetration )
-		{
-			lbAccepted = true;                             // 0x825E1CF0 -> the same li r11, 1
-		}
-
-		return lbAccepted;
+		return ( lvfMotionTowards > 0.0f && lvfImpactTime <= rw::math::vpu::GetVecFloat_One() ) || lvfSeperation < 0.01f;
 	}
 }
 }
