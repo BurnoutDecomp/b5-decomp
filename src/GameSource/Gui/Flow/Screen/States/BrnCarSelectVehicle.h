@@ -162,9 +162,9 @@ namespace BrnGui
         virtual void SetupComponents();
 
     private:
-        // DWARF cpp:488. Inlined at every X360 call site: is lCarId one of the
+        // DWARF cpp:488. Inlined at every X360 call site: is lId one of the
         // gsiNumCarouselCars entries currently in maSelectedCars?
-        bool IsCarSelectable(CgsID lCarId) const;
+        bool IsCarSelectable(CgsID lId);
 
         // @ 0x824C9DE8 (DWARF cpp:1338) -- PlayAptMovie("BrnCarSelectMain", 3).
         virtual void PlayMovie();

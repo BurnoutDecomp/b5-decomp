@@ -96,6 +96,8 @@ namespace BrnGui
 
     private:
         void HandleIncomingEvents();              // @0x824C1F68
+        void HandleVoiceOverStarting();           // DWARF :195, inlined in ARTIST
+        void HandleVoiceOverFinishing();          // DWARF :198, inlined in ARTIST
         void HandleStateTransitions();            // @0x824DAA48
         void SetupComponents();                   // @0x824D1718
         void AppendExpectedComponents();          // @0x824B90A0

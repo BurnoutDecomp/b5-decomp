@@ -247,8 +247,19 @@ namespace BrnGui
     // A const initialised from another const lands in .data in the XDK (toy compiles); the value 4.5 is
     // KF_RESULTS_DURATION (ResetStateTimer loads it from 0x8206562C).
     const f32 InstantResultsState::KF_RESULTS_DURATION = 4.5f;
+    // ARTIST's .rdata run 0x82065650..0x82065670 in DWARF's order (cpp:42..:49, :53); ResetStateTimer 0x824B38C0 reads
+    // :43, :44, :47, :48 and :53 there, UpdateEventResults adds :42 (0x824BE4CC).
+    const f32 InstantResultsState::KF_RESULTS_LICENSE_DURATION = 4.0f;    // 0x82065650
+    const f32 InstantResultsState::KF_RESULTS_TWO_DURATION = 3.0f;        // 0x82065654
+    const f32 InstantResultsState::KF_CAR_UNLOCK_DURATION = 7.4f;         // 0x82065658
+    const f32 InstantResultsState::KF_CAR_UNLOCK_OUTRO_DURATION = 3.0f;   // 0x8206565C
+    const f32 InstantResultsState::KF_RANK_UP_TEXT_DURATION = 2.0f;       // 0x82065660
+    const f32 InstantResultsState::KF_RANK_UP_PIC_DURATION = 9.0f;        // 0x82065664
+    const f32 InstantResultsState::KF_LEAVE_DELAY_DURATION = 0.5f;        // 0x82065668
+    const f32 InstantResultsState::KF_LEAVE_LOST_DELAY_DURATION = 1.0f;   // 0x8206566C
     const f32 InstantResultsState::KF_SHOW_LICENSE_PAUSE = KF_RESULTS_DURATION;
     const f32 InstantResultsState::KF_WIN_INCREMENT_PAUSE = KF_SHOW_LICENSE_PAUSE + 2.0f;
+    const f32 InstantResultsState::KF_LICENSE_RECAP_PAUSE = 2.0f;         // 0x82065670
 
 
     // ---- static resource list -------------------------------------------------------------
@@ -309,20 +320,22 @@ namespace BrnGui
         switch (meActiveSubState)
         {
         case E_ACTIVE_SUBSTATE_EVENT_RESULTS:            // 0
-            mfTimeRemaining = 4.5f;
+            mfTimeRemaining = KF_RESULTS_DURATION;
             break;
         case E_ACTIVE_SUBSTATE_EVENT_RESULTS_TWO:        // 1
-            mfTimeRemaining = 3.0f;
+            mfTimeRemaining = KF_RESULTS_TWO_DURATION;
             break;
-        case E_ACTIVE_SUBSTATE_EVENT_TAKE_PHOTO:         // 2
-        case E_ACTIVE_SUBSTATE_EVENT_RANK_UP_TEXT:       // 3
-            mfTimeRemaining = 2.0f;
+        case E_ACTIVE_SUBSTATE_EVENT_TAKE_PHOTO:         // 2 (PS3 h:652; 0x824B3928, shared with the equal 2.0 of arm 3)
+            mfTimeRemaining = KF_LICENSE_RECAP_PAUSE;
             break;
-        case E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK:         // 5 (ARTIST lays this arm out first: 0x824B3938)
-            mfTimeRemaining = 7.4000001f;
+        case E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK:         // 5 (PS3 h:658, 0x824B3938)
+            mfTimeRemaining = KF_CAR_UNLOCK_DURATION;
+            break;
+        case E_ACTIVE_SUBSTATE_EVENT_RANK_UP_TEXT:       // 3 (PS3 h:664)
+            mfTimeRemaining = KF_RANK_UP_TEXT_DURATION;
             break;
         case E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE:    // 4 (0x824B3948)
-            mfTimeRemaining = 9.0f;
+            mfTimeRemaining = KF_RANK_UP_PIC_DURATION;
             break;
         case E_ACTIVE_SUBSTATE_EVENT_LEAVING:            // 8
         {
@@ -331,9 +344,9 @@ namespace BrnGui
             bool lbPlayerLostEvent = mResultsIcon.GetState() == E_RESULTS_DETAILED_LOSS
                                   || mResultsIcon.GetState() == E_RESULTS_PLAIN_LOSS;
             if (lbPlayerLostEvent)
-                mfTimeRemaining = 1.5f;
+                mfTimeRemaining = KF_LEAVE_DELAY_DURATION + KF_LEAVE_LOST_DELAY_DURATION;   // PS3 h:682; 1.5 at 0x82004D04
             else
-                mfTimeRemaining = 0.5f;
+                mfTimeRemaining = KF_LEAVE_DELAY_DURATION;
             break;
         }
         default:                                         // 6, 7 and out-of-range
@@ -450,7 +463,7 @@ namespace BrnGui
         meCarUnlockPresentationStage         = E_CAR_UNLOCK_PRESENTATION_WAITING;
         miCurrentCarUnlockIndex              = 0;
         mCarUnlockId                         = 0;
-        mfCarUnlockPresentationTimeRemaining = 7.4000001f;
+        mfCarUnlockPresentationTimeRemaining = KF_CAR_UNLOCK_DURATION;
 
         meNewRivalsPresentationStage     = E_NEW_RIVALS_PRESENTATION_WAITING;
         mPendingRivalId                  = 0;
@@ -458,7 +471,7 @@ namespace BrnGui
 
         meFreeCarPresentationStages        = E_FREE_CAR_UNLOCK_PRESENTATION_WAITING;
         mPendingFreeCarId                  = 0;
-        mfFreeCarPresentationTimeRemaining = 7.4000001f;
+        mfFreeCarPresentationTimeRemaining = KF_CAR_UNLOCK_DURATION;
 
         // ---- three state-interface events, posted before any component exists -----------
         // The X360 stack-builds two wrapper records and posts them on three channels. Both
@@ -1179,7 +1192,7 @@ namespace BrnGui
         case E_SUBSTATE_SET_UP_COMPONENTS:
             SetupComponents();
             if (IsWinSequence() && mResults.mbCountsTowardsProgression)
-                mfTimeRemaining += 4.0f; // ARTIST 0x824BE450..0x824BE470.
+                mfTimeRemaining += KF_RESULTS_LICENSE_DURATION; // ARTIST 0x824BE450..0x824BE470.
             mfTimeToShowLicense  = KF_SHOW_LICENSE_PAUSE;
             mbLicenseShown       = false;
             mfTimeToIncrementWin = KF_WIN_INCREMENT_PAUSE;
@@ -1598,23 +1611,21 @@ namespace BrnGui
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
         s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-        while (lpEvent != 0)
+        // The state is part of the loop's own test (PS3 cpp:822): dispatching stops once it has been invalidated (OnLeave ran).
+        while (lpEvent != 0 && meCurrentState != E_RESULTS_STATE_INVALID)
         {
-            // The X360 re-reads meCurrentState at the top of every iteration and stops
-            // dispatching once the state has been invalidated (OnLeave ran).
-            if (meCurrentState == E_RESULTS_STATE_INVALID)
-                break;
-
             switch (liEventId)
             {
             case KI_EVENT_GUI_CACHE:
+            {
+                const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // DWARF
                 // Latched ONCE: the X360 guards the whole arm on `if (!mpGuiCache)`.
                 if (mpGuiCache == 0)
                 {
-                    CGS_ASSERT_STREAM_AT(*reinterpret_cast<GuiCache* const*>(lpEvent),
-    "Invalid cache in InstantResultsState::UpdateLoadingScreen", CGS_ARTIST_FILE, 831); // cpp:831
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
+                        "Invalid cache in InstantResultsState::UpdateLoadingScreen", CGS_ARTIST_FILE, 831); // cpp:831
 
-                    mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
 
                     mLicense.SetCachePointer(mpGuiCache);
                     mPhotoBoothComponent.SetCachePointer(mpGuiCache);
@@ -1623,8 +1634,9 @@ namespace BrnGui
                     mUnlockedFreeCarComponent.SetCachePointer(mpGuiCache);
 
                     // X360: memcpy(&mResults, (u8*)cache + 40552, 192). Expressed as the
-                    // struct copy it is, so no offset arithmetic survives into the C++.
-                    mResults = mpGuiCache->GetOfflinePostEventData();
+                    // struct copy it is, so no offset arithmetic survives into the C++. The source is the event's own
+                    // pointer again (0x824DBDC0 lwz 0(r25)), not the latched member.
+                    mResults = lpCacheEvent->mpCachePointer->GetOfflinePostEventData();
 
                     SelectSubstates();
 
@@ -1657,16 +1669,11 @@ namespace BrnGui
                                                    << mResults.mbHasUnlockedFreeCar << "\n";
                 }
                 break;
+            }
 
             case KI_EVENT_APT_TRIGGER:
                 HandleAptTriggers(
                     reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent));
-                break;
-
-            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
-                // The X360 gates controller input on the screen being at least ACTIVE.
-                if (meCurrentState >= E_RESULTS_STATE_ACTIVE)
-                    HandleControllerInput(lpEvent);
                 break;
 
             case KI_EVENT_LOAD_NOTIFICATION:
@@ -1687,6 +1694,19 @@ namespace BrnGui
                     reinterpret_cast<const CgsGui::GuiEventUnloadNotification*>(lpEvent));
                 break;
 
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
+                // The X360 gates controller input on the screen being at least ACTIVE.
+                if (meCurrentState >= E_RESULTS_STATE_ACTIVE)
+                    HandleControllerInput(lpEvent);
+                break;
+
+            case KI_EVENT_SETUP_COMPONENTS:
+                // ⭐ GUI event 307 -- the id the finish also posts via game action 200. It
+                // cannot OPEN this screen (that is 291 -> TO_OFF_POST), but it IS what this
+                // state uses to (re)fill its components.
+                SetupComponents();
+                break;
+
             case 299: // ARTIST 0x824DBAD8: start the new-rivals introduction.
                 CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
                     "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 901);
@@ -1703,8 +1723,14 @@ namespace BrnGui
                 if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
                     *CgsDev::Log::gpDebugPrint << "\n\n\n**********Told to look at new rival\n\n\n";
                 mPendingRivalId = *reinterpret_cast<const CgsID*>(lpEvent);
-                mNewRivalsIcon.SetState(meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_INTRO
-                    ? 1u : 3u);
+                if (meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_INTRO)   // PS3 cpp:925..:931, one call per arm
+                {
+                    mNewRivalsIcon.SetState(1u);
+                }
+                else
+                {
+                    mNewRivalsIcon.SetState(3u);
+                }
                 break;
 
             case 301: // Finish the sequence after any active car reveal.
@@ -1717,13 +1743,6 @@ namespace BrnGui
                 mNewRivalsIcon.SetState(3u);
                 break;
 
-            case KI_EVENT_SETUP_COMPONENTS:
-                // ⭐ GUI event 307 -- the id the finish also posts via game action 200. It
-                // cannot OPEN this screen (that is 291 -> TO_OFF_POST), but it IS what this
-                // state uses to (re)fill its components.
-                SetupComponents();
-                break;
-
             case KI_EVENT_PROGRESSION_PROFILE:
             {
                 // DWARF local lpProfileEvent; ARTIST re-reads its pointer for each use (0x824DC0D8..0x824DC120).
@@ -1731,7 +1750,6 @@ namespace BrnGui
                     reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent);
                 CGS_ASSERT_AT(lpProfileEvent->mpProfile, "lpProfileEvent->mpProgressionProfile", CGS_ARTIST_FILE, 957);   // cpp:957
                 mLicense.SetProfilePointer(lpProfileEvent->mpProfile);
-                CGS_ASSERT_AT(lpProfileEvent->mpProfile, "NULL != lpProfile", CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 280);   // BrnPhotoBoothComponent.h:280
                 mPhotoBoothComponent.SetProfilePointer(lpProfileEvent->mpProfile);
                 break;
             }
@@ -2278,7 +2296,7 @@ namespace BrnGui
             {
                 mUnlockedXSCarComponent.OnLoad();
                 mUnlockedXSCarComponent.ShowCar();
-                mfCarUnlockPresentationTimeRemaining = 7.4f;
+                mfCarUnlockPresentationTimeRemaining = KF_CAR_UNLOCK_DURATION;
                 meCarUnlockPresentationStage = E_CAR_UNLOCK_PRESENTATION_SHOWING_CAR;
             }
             break;
@@ -2418,7 +2436,7 @@ namespace BrnGui
             {
                 mUnlockedFreeCarComponent.OnLoad();
                 mUnlockedFreeCarComponent.ShowCar();
-                mfFreeCarPresentationTimeRemaining = 7.4f;
+                mfFreeCarPresentationTimeRemaining = KF_CAR_UNLOCK_DURATION;
                 meFreeCarPresentationStages = E_FREE_CAR_UNLOCK_PRESENTATION_SHOWING_CAR;
             }
             break;

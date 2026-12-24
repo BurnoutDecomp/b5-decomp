@@ -23,26 +23,8 @@
 // order, which the empty base could never run because the empty base also never
 // registered for event 6.
 //
-// ⛔ PARKED, AND WHY -- read before "finishing" this TU.
-// Two of the eleven ledger functions are PARKED on genuinely-unported PC platform leaves,
-// not on missing reconstruction:
-//   (a) CgsSystem::HardwareSku::GetSku() DOES NOT EXIST ON PC. CgsHardwareSkuPC.cpp
-//       defines only FindLanguage, and SharedClasses/DataLists/VehicleList.cpp:135-149
-//       already made this call deliberately -- "picking a SKU number for the PC build
-//       would be inventing the platform's identity" -- and left every sponsor slot
-//       mbAvailable == false as a result. SteelWheelsSponsorCode and
-//       OnInputSponsorProductCode branch on GetSku() four times between them; calling it
-//       is an LNK2019 (verified absent from build/game/Burnout_PC.map).
-//   (b) RECOVERED: event142 now prepares the original UTF16 heading and calls the
-//       real BrnGuiKeyboard::Show; its original whole-string converter is bodied.
-// The unrelated hardware-SKU park remains explicit below.
-// ⭐ NEITHER PARK CAN RE-CREATE THE SOFT-LOCK, and that is checked, not assumed: the
-// console's 45/50 (GO_BACK + resume) and 54/55 (TOGGLE_*) arms sit OUTSIDE the
-// `meState == E_STATE_MAIN` gate in HandleControllerInput, so Start/Back leaves this
-// screen from EVERY state, including 3 and 4 (the sponsor-code states). Row 6 therefore
-// parks the SCREEN, never the GAME.
-// ⭐ Each parked site logs once, so the gap is visible in BrnGame.log rather than being a
-// silent drop. The keyboard tail is restored; the remaining SKU park is separate.
+// Row 6's keyboard tail prepares the original UTF16 heading and calls the real BrnGuiKeyboard::Show (event 142);
+// SteelWheelsSponsorCode and OnInputSponsorProductCode read CgsSystem::HardwareSku::GetSku.
 // ===================================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavSettings.cpp"
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavSettings.h"
@@ -59,6 +41,13 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                    // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                            // GuiEventActivateCrashNav / GuiOverlayRequest / GuiFlow
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                      // GuiEventNetworkNewsAndTOS
+#include "GameSource/Gui/Events/BrnGuiEventRequestCarUnlock.h"             // GuiRequestCarUnlockEvent
+#include "GameSource/Gui/BrnGuiWorldDataController.h"   // WorldDataController::GetVehicleList
+#include "SharedClasses/DataLists/VehicleList.h"                           // KAPC_SPONSOR_CAR
+#include "SharedClasses/DataLists/VehicleListEntry.h"                      // VehicleListEntryGamePlayData
+#include "GameSource/GameState/Progression/BrnProgressionCarData.h"        // BrnProgression::CarData
+#include "GameShared/GameClasses/Core/CgsID.h"                             // CgsIDConvertToString
+#include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiPopupResource.h"   // CgsGui::PopupParamTypes
 #include "GameSource/Gui/BrnGuiShared.h"                                   // gGuiResourceIdentifier (the apt movie name)
 #include "GameSource/GameState/Progression/BrnProfile.h"                   // BrnProgression::Profile
 
@@ -89,7 +78,6 @@ namespace BrnGui
                                                        //   CrashNavMapMain / CrashNavDriverDetails post
                                                        //   on their resume path
         const s32 KI_EVENT_OVERLAY_REQUEST    = 184;   // 0xB8 -- GuiOverlayRequest::GetEventType()
-        const s32 KI_EVENT_SPONSOR_CAR_UNLOCK = 78;    // 0x4E -- { 8, 78, 16, <CgsID car> }, 24 bytes
 
         // ---- controller action ids (the action event's payload word +4) ------------
         // BrnGui::EGameInputActions (DWARF GameSource/Input/GameInputActions.h:24; no
@@ -152,6 +140,12 @@ namespace BrnGui
         };
 
     const char CrashNavSettings::KAC_MENU_COMPONENT[9] = "MenuItem";
+
+    // DWARF BrnCrashNavSettings.cpp:67; the twelve pointers at ARTIST 0x82F26F18, one per VehicleList::KAPC_SPONSOR_CAR slot.
+    const char* CrashNavSettings::KAPC_SPONSOR_PRODUCT_CODES_TEXT[12] = {
+        "bestbuy", "BZFRICTION", "circuitcity", "gamestop", "target", "metalwheel",
+        "tillys", "walmart", "yodobashi", "micromania", "CHROME", "CHALLENGE"
+    };
 
 
     // ---- static data ---------------------------------------------------------------
@@ -350,41 +344,194 @@ namespace BrnGui
         return lbMatch;
     }
 
-    // ---- OnInputSponsorProductCode @0x824CD030 ------------------------- [PARKED] ---
-    // ⛔ PARKED on CgsSystem::HardwareSku::GetSku() -- see the file banner (a). The X360
-    // body, fully recovered, is:
-    //   1. scan the 12 sponsor codes (off_82F26F18: bestbuy, BZFRICTION, circuitcity,
-    //      gamestop, target, metalwheel, tillys, walmart, yodobashi, micromania, CHROME,
-    //      CHALLENGE) for one whose VehicleList sponsor slot is mbAvailable and whose text
-    //      equals the typed code;
-    //   2. then FOUR SKU-gated overrides (SKU 0 rejects "metalwheel"; SKU 1/2 reject every
-    //      table hit; SteelWheelsSponsorCode re-adds "metalwheel"; "B179 8M20 XA09 80FF"
-    //      re-adds "gamestop" on SKU 1/2; "H211 1Z99 LZ00 00BB" re-adds "micromania" on
-    //      SKU 2 with cache language 10);
-    //   3. on a hit, resolve the slot's car through WorldDataController::GetVehicleList and
-    //      post one of four overlays (CNSpnsrUnlkA already-owned / CNSpnsrUnlk unlocked +
-    //      the id-78 unlock event / CNSpnsrUnlkP rank-locked), else CNSpnsrUnlkF.
-    // ⭐ STEP 1 CANNOT SUCCEED ON PC EVEN WITH THE SKU: VehicleList::Construct's per-SKU
-    // SetSponserVehicleAvailable switch is itself parked on the same missing leaf
-    // (VehicleList.cpp:135-149), so every sponsor slot is mbAvailable == false and the
-    // scan matches nothing. Steps 2-3 are then all SKU reads. The console's answer for
-    // "nothing matched" is the CNSpnsrUnlkF overlay, and that is exactly what is posted
-    // here -- the reachable behaviour, not a swallowed call.
-    void CrashNavSettings::OnInputSponsorProductCode(const char* lpacProductCode)
+    // ---- OnInputSponsorProductCode @0x824CD030 -------------------------------------
+    // Match the typed code against the twelve sponsor codes whose car slot is available, apply the per-SKU codes, then
+    // unlock the slot's car or say why it stays locked.
+    void CrashNavSettings::OnInputSponsorProductCode(const char* lpcProductCodeString)
     {
-        (void)lpacProductCode;   // the console's first act is the 12-entry scan
+        bool lbProductCodeMatch = false;   // DWARF cpp:675
+        u32  luIndex;                      // DWARF cpp:676
 
-        static bool sbLogged = false;
-        if (!sbLogged)
+        if (lpcProductCodeString != 0)
         {
-            sbLogged = true;
+            for (luIndex = 0; luIndex < BrnResource::VehicleList::KI_SPONSOR_CAR_COUNT; ++luIndex)
+            {
+                CGS_ASSERT_STREAM_AT(KAPC_SPONSOR_PRODUCT_CODES_TEXT[luIndex] != 0, "NULL match product code string",
+                                     CGS_ARTIST_FILE, 701);   // ARTIST 0x824CD0E4
+
+                if (BrnResource::VehicleList::KAPC_SPONSOR_CAR[luIndex].mbAvailable)
+                {
+                    if (std::strcmp(KAPC_SPONSOR_PRODUCT_CODES_TEXT[luIndex], lpcProductCodeString) == 0)
+                    {
+                        lbProductCodeMatch = true;
+                        break;
+                    }
+                }
+            }
+
+            // The table's own word is not a valid code on the US SKU, and no table word is on the European ones.
+            if (lbProductCodeMatch)
+            {
+                switch (CgsSystem::HardwareSku::GetSku())
+                {
+                case CgsLanguage::E_SKU_US:
+                    if (std::strcmp(lpcProductCodeString, "metalwheel") == 0)
+                    {
+                        lbProductCodeMatch = false;
+                    }
+                    break;
+
+                case CgsLanguage::E_SKU_EURO_1:
+                case CgsLanguage::E_SKU_EURO_2:
+                    lbProductCodeMatch = false;
+                    break;
+
+                default:
+                    break;
+                }
+            }
+
+            if (SteelWheelsSponsorCode(lpcProductCodeString))
+            {
+                for (luIndex = 0; luIndex < BrnResource::VehicleList::KI_SPONSOR_CAR_COUNT; ++luIndex)
+                {
+                    if (std::strcmp(KAPC_SPONSOR_PRODUCT_CODES_TEXT[luIndex], "metalwheel") == 0)
+                    {
+                        lbProductCodeMatch = true;
+                        break;
+                    }
+                }
+            }
+
+            bool lbGameStopCarMatch   = false;   // DWARF cpp:739
+            bool lbMicroManiaCarMatch = false;   // DWARF cpp:740
+
+            switch (CgsSystem::HardwareSku::GetSku())
+            {
+            case CgsLanguage::E_SKU_EURO_1:
+            case CgsLanguage::E_SKU_EURO_2:
+                if (std::strcmp(lpcProductCodeString, "B179 8M20 XA09 80FF") == 0)   // ARTIST 0x8206A040
+                {
+                    lbGameStopCarMatch = true;
+                }
+                break;
+
+            default:
+                break;
+            }
+
+            if (lbGameStopCarMatch)
+            {
+                for (luIndex = 0; luIndex < BrnResource::VehicleList::KI_SPONSOR_CAR_COUNT; ++luIndex)
+                {
+                    if (std::strcmp(KAPC_SPONSOR_PRODUCT_CODES_TEXT[luIndex], "gamestop") == 0)
+                    {
+                        lbProductCodeMatch = true;
+                        break;
+                    }
+                }
+            }
+            else if (CgsSystem::HardwareSku::GetSku() == CgsLanguage::E_SKU_EURO_2)
+            {
+                CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 793);   // ARTIST 0x824CD304
+
+                if (mpGuiCache->GetLanguage() == CgsLanguage::E_LANGUAGE_FRENCH)   // ARTIST 0x824CD328
+                {
+                    if (std::strcmp(lpcProductCodeString, "H211 1Z99 LZ00 00BB") == 0)   // ARTIST 0x8206A02C
+                    {
+                        lbMicroManiaCarMatch = true;
+                    }
+                }
+            }
+
+            if (lbMicroManiaCarMatch)
+            {
+                for (luIndex = 0; luIndex < BrnResource::VehicleList::KI_SPONSOR_CAR_COUNT; ++luIndex)
+                {
+                    if (std::strcmp(KAPC_SPONSOR_PRODUCT_CODES_TEXT[luIndex], "micromania") == 0)
+                    {
+                        lbProductCodeMatch = true;
+                        break;
+                    }
+                }
+            }
         }
 
-        // The console's LABEL_65 "no code matched" arm, verbatim (0x824CD6D8 onward):
-        // GuiOverlayRequest::Construct("CNSpnsrUnlkF") -> { 288, 184, 16, request }, ch 40.
-        GuiOverlayRequest lWire;
-        lWire.Construct("CNSpnsrUnlkF");
-        mpStateInterface->OutputGuiEvent(lWire);
+        if (lbProductCodeMatch)
+        {
+            const WorldDataController* lpWorldDataController = mpGuiCache->GetWorldDataController();   // DWARF cpp:809
+            CGS_ASSERT_AT(lpWorldDataController != 0, "lpWorldDataController != NULL", CGS_ARTIST_FILE, 827);
+
+            const BrnResource::VehicleList* lpVehicleList = lpWorldDataController->GetVehicleList();   // :812
+            CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList != NULL", CGS_ARTIST_FILE, 830);
+
+            const BrnResource::VehicleListEntry* lpVehicleListEntry =
+                lpVehicleList->GetVehicleData(BrnResource::VehicleList::KAPC_SPONSOR_CAR[luIndex].mCarId);   // :815
+            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry != NULL", CGS_ARTIST_FILE, 833);
+
+            const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProgressionProfile();   // :818
+            CGS_ASSERT_AT(lpProgressionProfile != 0, "lpProgressionProfile != NULL", CGS_ARTIST_FILE, 836);
+
+            const BrnProgression::CarData* lpCarData =
+                lpProgressionProfile->FindCar(BrnResource::VehicleList::KAPC_SPONSOR_CAR[luIndex].mCarId);   // :821
+
+            char lacCarNameId[13];   // :825
+            CgsIDConvertToString(BrnResource::VehicleList::KAPC_SPONSOR_CAR[luIndex].mCarId, lacCarNameId);
+
+            char lacCarNameStringId[32];   // :828
+            CgsCore::SPrintf(lacCarNameStringId, sizeof(lacCarNameStringId) - 1, "CAR_%s", lacCarNameId);
+            lacCarNameStringId[sizeof(lacCarNameStringId) - 1] = 0;
+
+            if (lpCarData != 0)
+            {
+                GuiOverlayRequest lProductCodeAlreadyUnlockOverlayRequest;   // :835
+                lProductCodeAlreadyUnlockOverlayRequest.Construct("CNSpnsrUnlkA");
+                lProductCodeAlreadyUnlockOverlayRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, lacCarNameStringId);
+                mpStateInterface->OutputGuiEvent(lProductCodeAlreadyUnlockOverlayRequest);
+            }
+            else
+            {
+                const BrnResource::VehicleListEntryGamePlayData* lpGameplayData = lpVehicleListEntry->GetGamePlayData();   // :843
+                CGS_ASSERT_AT(lpGameplayData != 0, "lpGameplayData != NULL", CGS_ARTIST_FILE, 861);
+
+                // ARTIST 0x824CD5F0..0x824CD600: the profile's rank against the entry's stat byte +1.
+                if (lpProgressionProfile->GetCurrentProgressionRank() >=
+                    lpGameplayData->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_SPEED))
+                {
+                    GuiOverlayRequest lProductCodeUnlockOverlayRequest;   // :849
+                    lProductCodeUnlockOverlayRequest.Construct("CNSpnsrUnlk");
+                    lProductCodeUnlockOverlayRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, lacCarNameStringId);
+                    mpStateInterface->OutputGuiEvent(lProductCodeUnlockOverlayRequest);
+
+                    GuiRequestCarUnlockEvent lGuiRequestCarUnlockEvent;   // :855
+                    lGuiRequestCarUnlockEvent.mCarModelId = BrnResource::VehicleList::KAPC_SPONSOR_CAR[luIndex].mCarId;
+                    mpStateInterface->OutputGuiEvent(lGuiRequestCarUnlockEvent);
+                }
+                else
+                {
+                    GuiOverlayRequest lProductCodeUnlockWrongRankOverlayRequest;   // :862
+                    lProductCodeUnlockWrongRankOverlayRequest.Construct("CNSpnsrUnlkP");
+                    lProductCodeUnlockWrongRankOverlayRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, lacCarNameStringId);
+
+                    char lacProgressionRankName[32];   // :865
+                    CgsCore::SPrintf(lacProgressionRankName, sizeof(lacProgressionRankName) - 1, "RANK_%d",
+                                     lpGameplayData->GetStat(BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_SPEED));
+                    lacProgressionRankName[sizeof(lacProgressionRankName) - 1] = 0;
+                    lProductCodeUnlockWrongRankOverlayRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING_ID, lacProgressionRankName);
+                    mpStateInterface->OutputGuiEvent(lProductCodeUnlockWrongRankOverlayRequest);
+
+                    GuiRequestCarUnlockEvent lGuiRequestCarUnlockEvent;   // :872
+                    lGuiRequestCarUnlockEvent.mCarModelId = BrnResource::VehicleList::KAPC_SPONSOR_CAR[luIndex].mCarId;
+                    mpStateInterface->OutputGuiEvent(lGuiRequestCarUnlockEvent);
+                }
+            }
+        }
+        else
+        {
+            GuiOverlayRequest lProductCodeUnlockFailedOverlayRequest;   // :880
+            lProductCodeUnlockFailedOverlayRequest.Construct("CNSpnsrUnlkF");
+            mpStateInterface->OutputGuiEvent(lProductCodeUnlockFailedOverlayRequest);
+        }
     }
 
     // ---- HandleControllerInput @0x824D90E8 -----------------------------------------

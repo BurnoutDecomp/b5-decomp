@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                          // CgsID
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // CgsResource::ResourcePtr<T>
+#include "SharedClasses/DataLists/VehicleListEntry.h"                 // VehicleListEntry::GetId (GetVehicleIndex)
 
 // ============================================================================
 // BrnResource::VehicleList -- the runtime aggregation of loaded vehicle-list
@@ -110,7 +111,20 @@ public:
     s32 GetSelectableVehicleCount() const { return miSelectableVehicleCount; }
     s32 GetSponsorVehicleCount() const { return miSponsorVehicleCount; }
     const VehicleListEntry* GetVehicleData(s32 liIndex) const;   // :106 RECONSTRUCTED @0x822187E0
-    s32 GetVehicleIndex(CgsID lCarId) const;            // :112  RECONSTRUCTED @0x822188C8
+    // DWARF h:112, header-inline (PS3 VehicleList.h:231..233): CrashNavSettings::OnInputSponsorProductCode expands the scan
+    // (0x824CD470..0x824CD4C0); 0x822188C8 is the COMDAT copy. The bound is re-read at +0x3400 every pass.
+    s32 GetVehicleIndex(CgsID lId) const
+    {
+        for ( s32 liIndex = 0; liIndex < GetVehicleCount(); ++liIndex )
+        {
+            if ( GetVehicleData( liIndex )->GetId() == lId )
+            {
+                return liIndex;
+            }
+        }
+
+        return -1;
+    }
 
     // ---- declared-only (each reconstructed in its own TU) ----
     // DWARF h:109, header-inline: CarSelectManager::SaveChosenLiveryForCar 0x82379F3C..50 inlines it

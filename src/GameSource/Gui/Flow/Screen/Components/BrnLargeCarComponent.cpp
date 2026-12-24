@@ -183,18 +183,7 @@ namespace BrnGui
         }
     }
 
-    // @ 0x824B3740
-    void LargeCarComponent::SetCachePointer(GuiCache* lpGuiCache)
-    {
-        CGS_ASSERT_AT(lpGuiCache != 0,
-            "NULL != lpGuiCache",
-                "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLargeCarComponent.h", 187 /* ARTIST 0x824B376C */);
-
-
-        mpGuiCache = lpGuiCache;   // this+0xB8
-    }
-
-    // EnsureResourcesAreLoaded @0x824C32B8 and EnsureResourcesAreUnloaded @0x824B37A0 are header-inline in BrnLargeCarComponent.h.
+    // SetCachePointer @0x824B3740, EnsureResourcesAreLoaded @0x824C32B8 and EnsureResourcesAreUnloaded @0x824B37A0 are header-inline in BrnLargeCarComponent.h.
 }
 
 #undef CGS_ARTIST_FILE

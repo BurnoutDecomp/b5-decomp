@@ -334,8 +334,17 @@ namespace BrnGui
 
     private:
         static const f32 KF_RESULTS_DURATION;   // DWARF BrnOfflineInstantResults.cpp:41
+        static const f32 KF_RESULTS_LICENSE_DURATION;    // DWARF BrnOfflineInstantResults.cpp:42
+        static const f32 KF_RESULTS_TWO_DURATION;        // :43
+        static const f32 KF_CAR_UNLOCK_DURATION;         // :44
+        static const f32 KF_CAR_UNLOCK_OUTRO_DURATION;   // :45
+        static const f32 KF_RANK_UP_TEXT_DURATION;       // :46
+        static const f32 KF_RANK_UP_PIC_DURATION;        // :47
+        static const f32 KF_LEAVE_DELAY_DURATION;        // :48
+        static const f32 KF_LEAVE_LOST_DELAY_DURATION;   // :49
         static const f32 KF_SHOW_LICENSE_PAUSE;   // DWARF BrnOfflineInstantResults.cpp:51
         static const f32 KF_WIN_INCREMENT_PAUSE;   // DWARF BrnOfflineInstantResults.cpp:52
+        static const f32 KF_LICENSE_RECAP_PAUSE;   // DWARF BrnOfflineInstantResults.cpp:53
         static const char KAC_SHUTDOWN_CAR_TEXT_NAME[12];   // DWARF BrnOfflineInstantResults.cpp:97
         static const char KAC_RESULTS_ICON_NAME[6];   // DWARF BrnOfflineInstantResults.cpp:130
         static const char KAC_SECOND_RESULTS_ICON_NAME[18];   // DWARF BrnOfflineInstantResults.cpp:98

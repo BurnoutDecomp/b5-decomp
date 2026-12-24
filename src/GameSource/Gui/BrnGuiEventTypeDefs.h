@@ -72,6 +72,7 @@
 #include "GameSource/GameState/BrnTakedownType.h"       // BrnGameState::ETakedownType (GuiTakedownEvent)
 #include "GameSource/GameState/BrnGameActions.h"        // [gateui r3] BrnWorld::EPowerParkOutcome (GuiPowerParkResult) -- it has no
                                                         // fixed underlying type, so the opaque-enum idiom below cannot carry it
+#include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"  // CgsSound::Playback::Name (mRivalUnlockName h:2424, mStreamName h:4222)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostType.h" // [gateui r3] BrnWorld::EBoostType (GuiEventBoostInfo)
 #include "GameSource/GameState/BrnCgsPlayerName.h"      // CgsNetwork::PlayerName (road-rule high score / left-lobby payloads)
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h" // BrnGameState::StuntInfo (GuiHUDMessageStuntPerformed)
@@ -3540,7 +3541,7 @@ CGS_STATIC_ASSERT((offsetof(GuiEventPrepareForModeStart, meGameModeType)        
 // 296; ARTIST uses 298.
 struct GuiEventPostEventNewRivalSequenceStart : public CgsGui::GuiEvent<298>
 {
-    u32 mRivalUnlockName;   // +0x00
+    CgsSound::Playback::Name mRivalUnlockName;   // +0x00
     u64 mVoiceOver;         // +0x08
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventPostEventNewRivalSequenceStart) == 16), "rival sequence payload size");
@@ -3567,7 +3568,7 @@ CGS_STATIC_ASSERT((sizeof(GuiEventPostEventRankUpSequenceStart) == 8), "rank up 
 // (OutputGuiEvent<> 0x824C2DA8: {4, 468, 12} + 4 on channel 40).
 struct GuiEventAudioGenericSequence : public CgsGui::GuiEvent<468>
 {
-    u32 mStreamName;   // h:4222 (Playback::Name hash)
+    CgsSound::Playback::Name mStreamName;   // h:4222
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventAudioGenericSequence) == 4), "audio generic sequence payload size");
 

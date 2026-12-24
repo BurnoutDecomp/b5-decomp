@@ -147,12 +147,12 @@ namespace BrnGui
         // base, then `memcpy(record + 4, payload + 0xC, 0x10)`.
         // FLAG consumer-named: the X360 has no symbol for this record and no DWARF row --
         // SetEventPanelData is 2-argument on PS3 (see the note on the method below). The
-        // trailing 16 bytes are copied but no reader for them was found, so they stay an
-        // explicitly-reserved block rather than being guessed at.
+        // trailing 16 bytes are a player name: the producer (ARTIST 0x823EC84C..0x823EC89C)
+        // fills the response with {event id, score, player name}. No reader for them was found.
         struct ChallengedEventScore
         {
             u32 muScoreOverride;      // +0x00  <- response payload +0x08
-            u8  maReserved_04[16];    // +0x04  <- response payload +0x0C..+0x1B (memcpy 16)
+            CgsNetwork::PlayerName mPlayerName;   // +0x04  <- response payload +0x0C..+0x1B (memcpy 16 at 0x824DDA6C)
         };
 
         // --------------------------------------------------------------------------

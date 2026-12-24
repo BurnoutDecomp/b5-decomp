@@ -827,14 +827,9 @@ namespace BrnGui
         s32 liEventSize;
         s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
-        while (lpEvent != 0)
+        while (lpEvent != 0 && meCurrentState != E_CARSELECT_INVALID)   // PS3 cpp:314
         {
-            if (meCurrentState == E_CARSELECT_INVALID)
-                break;
-
-            // Arms in the console's layout order (ARTIST: the dense 5..93 table group 0x824D7604..0x824D7758,
-            // then 412/406/273/271/413 at 0x7A08..0x7A7C, then 414/564/565-566 at 0x7D24..0x7D58); DWARF lines
-            // :350 lpPlayerInfo, :375 lpCarChangeInfo, :413 lpStartEvent, :441 lpAbortEvent, :460 lpPrepareModeStart agree.
+            // The arms follow the source order of the PS3 line table (cpp:323..:465); ARTIST lays each jump table's blocks out in it.
             switch (liEventId)
             {
             case KI_EVENT_CONTROLLER_FIRST:
@@ -847,16 +842,12 @@ namespace BrnGui
                     HandleControllerInput(lpEvent, liEventId);
                 break;
 
-            case KI_EVENT_GUI_CACHE:
-                UpdateGuiCache(lpEvent, liEventId);
+            case KI_EVENT_PLAYER_CAR_COLOUR:
+                HandlePlayerCarColourResponseEvent(lpEvent, liEventId);
                 break;
 
-            case KI_EVENT_ONLINE_LAUNCHING:
-                HandleLaunchingEvent(lpEvent);
-                break;
-
-            case KI_EVENT_ONLINE_LAUNCHED:
-                HandleLaunchedEvent(lpEvent);
+            case KI_EVENT_CAR_UNLOCKED_LIVERY:
+                HandleUnlockedLiveryResponseEvent(lpEvent, liEventId);
                 break;
 
             case KI_EVENT_CAR_SELECTION:
@@ -874,28 +865,12 @@ namespace BrnGui
 
                 // Store order is ARTIST's (0x824D7A3C 0x290, 0x7A44 0x2B0, 0x7A48/0x7A4C the two-qword copy at 0x2A0).
                 mCurrentSetupInfo.mCarId = lpPlayerInfo->mCarId;
-                miMostRecentDropInId     = lpPlayerInfo->mCarId;
+                miMostRecentDropInId     = mCurrentSetupInfo.mCarId;   // one load of the record's id (0x824D7A24)
                 mDesiredSetupInfo        = mCurrentSetupInfo;   // id + selectable (X360 two-qword copy)
 
                 HandlePlayerInfoResponse(lpEvent, liEventId);
                 break;
             }
-
-            case KI_EVENT_NETWORK_LEFT_GAME:
-                HandleLeftGameEvent(lpEvent);
-                break;
-
-            case KI_EVENT_TO_CAR_SELECT:
-                SendStateEvent("TO_CSELECT");
-                break;
-
-            case KI_EVENT_CAR_UNLOCKED_LIVERY:
-                HandleUnlockedLiveryResponseEvent(lpEvent, liEventId);
-                break;
-
-            case KI_EVENT_PLAYER_CAR_COLOUR:
-                HandlePlayerCarColourResponseEvent(lpEvent, liEventId);
-                break;
 
             case KI_EVENT_CAR_READY_TO_EXIT:
                 HandleCarAudioLoadComplete();
@@ -905,8 +880,24 @@ namespace BrnGui
             case KI_EVENT_CAR_CHANGED_ONLINE:
                 // Both records lead with the newly selected car id (X360 ld r11, 0(r30));
                 // the pending car change is satisfied by the notification itself.
+                miMostRecentDropInId  = *reinterpret_cast<const CgsID*>(lpEvent);   // PS3 cpp:376, then :377
                 mbCarChangeInProgress = false;
-                miMostRecentDropInId  = *reinterpret_cast<const CgsID*>(lpEvent);
+                break;
+
+            case KI_EVENT_GUI_CACHE:
+                UpdateGuiCache(lpEvent, liEventId);
+                break;
+
+            case KI_EVENT_NETWORK_LEFT_GAME:
+                HandleLeftGameEvent(lpEvent);
+                break;
+
+            case KI_EVENT_ONLINE_LAUNCHING:
+                HandleLaunchingEvent(lpEvent);
+                break;
+
+            case KI_EVENT_ONLINE_LAUNCHED:
+                HandleLaunchedEvent(lpEvent);
                 break;
 
             case KI_EVENT_CAR_SELECT_START:
@@ -946,6 +937,10 @@ namespace BrnGui
                         *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"ACCEPT\" ) 1\n";
                     SendStateEvent("ACCEPT");
                 }
+                break;
+
+            case KI_EVENT_TO_CAR_SELECT:
+                SendStateEvent("TO_CSELECT");
                 break;
 
             case KI_EVENT_PREPARE_FOR_MODE_START:

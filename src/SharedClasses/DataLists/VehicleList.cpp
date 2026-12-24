@@ -1,6 +1,6 @@
 // VehicleList.cpp
-// BrnResource::VehicleList -- Construct / Destruct / AddListResource / GetVehicleData /
-// GetVehicleIndex (the three counters are in-class in VehicleList.h),
+// BrnResource::VehicleList -- Construct / Destruct / AddListResource / GetVehicleData
+// (GetVehicleIndex and the three counters are in-class in VehicleList.h),
 // plus VehicleListResource::GetEntry.
 //
 // Reconstructed from the X360 ARTIST build:
@@ -8,7 +8,6 @@
 //   VehicleList::Destruct        @ 0x82677CC0
 //   VehicleList::AddListResource @ 0x8267B158
 //   VehicleList::GetVehicleData  @ 0x822187E0
-//   VehicleList::GetVehicleIndex @ 0x822188C8
 //   VehicleListResource::GetEntry (inlined into GetVehicleData as `*(res+4) + 240*idx`)
 //   the KAPC_SPONSOR_CAR dynamic initialiser @ 0x82C60928 (12 CgsIDCompress stores into
 //     the zero-initialised table at 0x82FFB290, stride 16)
@@ -202,30 +201,6 @@ const VehicleListEntry* VehicleList::GetVehicleData(s32 liIndex) const
     CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miCount, "Index out of range\n",
                          "..\\..\\..\\SharedClasses\\DataLists/VehicleList.h", 191);
     return maStaticDataLists[maSlots[liIndex].miListIndex]->GetEntry(maSlots[liIndex].miEntryIndex);
-}
-
-// VehicleList::GetVehicleIndex(CgsID) @ 0x822188C8
-// Linear scan over the registered vehicles for the entry whose car id matches lId;
-// returns its index, or -1 when not present. Structurally identical to the committed
-// sibling ChallengeList::GetChallengeIndex @0x82326168.
-//
-// asm notes:
-//   * The loop bound is read at VehicleList+0x3400 (lwz r11,0x3400(r30)) both before the
-//     loop and each iteration -- i.e. GetVehicleCount().
-//   * The compare is `ld r11,0(r3); cmpld cr6,r11,r29` -- an 8-byte (CgsID) load of the
-//     entry's leading id at entry+0x00 (== VehicleListEntry::GetId()) against the argument.
-//     The Hex-Rays `GetVehicleData(this,i)[1].field_0` is a mis-sized-struct artifact.
-s32 VehicleList::GetVehicleIndex( CgsID lId ) const
-{
-    for ( s32 liIndex = 0; liIndex < GetVehicleCount(); ++liIndex )
-    {
-        if ( GetVehicleData( liIndex )->GetId() == lId )
-        {
-            return liIndex;
-        }
-    }
-
-    return -1;
 }
 
 } // namespace BrnResource

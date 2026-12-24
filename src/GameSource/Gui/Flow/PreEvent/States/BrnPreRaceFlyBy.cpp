@@ -890,10 +890,7 @@ namespace BrnGui
                 }
 
                 case KI_EVENT_PRERACE_TRIGGER:
-                    // HandlePreRaceTriggerEvent (DWARF cpp:984) is INLINED here: the X360
-                    // emits only its null-payload assert at this arm and then falls to the
-                    // shared RecvEvent tail, so the assert is the whole surviving effect.
-                    CGS_ASSERT_AT(lpEvent != 0, "lpPreRaceTrigger", CGS_ARTIST_FILE, 984);   // cpp:984 (ARTIST li r5,0x3d8 at 0x824D6864)
+                    HandlePreRaceTriggerEvent(reinterpret_cast<const GuiEventPreraceTrigger*>(lpEvent));   // inlined at 0x824D6858
                     break;
 
                 case KI_EVENT_FLYBY_ABORT:
@@ -912,17 +909,21 @@ namespace BrnGui
                     {
                         meCurrentState = E_PRERACE_ACTIVE_TRANS_OUT;
                         mLargeEventIcon.SetState("transOut");
-                        mStateAnimator.AddOutputAptViewState(
-                            "apt_Transition",
-                            mbDoMapPan ? "transoutMap" : "transout",
-                            false);
+                        if (mbDoMapPan)
+                        {
+                            mStateAnimator.Run("transoutMap");   // DWARF AnimationComponent::Run
+                        }
+                        else
+                        {
+                            mStateAnimator.Run("transout");
+                        }
 
                         // Fade the sat-nav out over half a second, on both the view and
                         // the internal-state channels (the X360 posts the same record to
                         // 41 and then 42).
                         GuiEventShowHideSatNav lShowHideSatNav;
                         lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN,
-                                               /*lbShow*/ false, /*lfFadeTime*/ 0.5f);
+                                               /*lbShow*/ false, KF_MAP_FADEOUT_TIME);
                         mpStateInterface->OutputViewState<GuiEventShowHideSatNav>(lShowHideSatNav);
                         mpStateInterface->OutputInternalState<GuiEventShowHideSatNav>(lShowHideSatNav);
                     }
@@ -951,6 +952,12 @@ namespace BrnGui
         }
 
         mpInGuiEventQueue->Clear();
+    }
+
+    // DWARF BrnPreRaceFlyBy.h:333 (PS3 cpp:979..:982): the null-payload assert is the whole body.
+    void PreRaceFlyByState::HandlePreRaceTriggerEvent(const GuiEventPreraceTrigger* lpPreRaceTrigger)
+    {
+        CGS_ASSERT_AT(lpPreRaceTrigger != 0, "lpPreRaceTrigger", CGS_ARTIST_FILE, 984);   // ARTIST li r5,0x3d8 at 0x824D6864
     }
 
     // -------------------------------------------------------------------------------
@@ -1667,7 +1674,7 @@ namespace BrnGui
         lBBPos2 = lv2FlattenedStartPos;
 
         liNumCheckpoints = lpRaceEventData->GetCheckpointCount();
-        for (liLandmarkIndex = 0; liLandmarkIndex < liNumCheckpoints; ++liLandmarkIndex)
+        for (liLandmarkIndex = 0; liLandmarkIndex < lpRaceEventData->GetCheckpointCount(); ++liLandmarkIndex)
         {
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
             mpGuiCache->GetLandmarkInfoFromID(
@@ -1815,48 +1822,52 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     maEventDescriptionText[3].SetLocalisedText("PRE_BURNINGROUTE_PART4", LM::E_FORMAT_ID_LOOKUP);
 
     // ---- the alternate-livery car this route pays out ----
-    const WorldDataController* lpWorldDataController = mpGuiCache->GetWorldDataController();
-    CGS_ASSERT_AT(lpWorldDataController != 0, "lpWorldDataController", CGS_ARTIST_FILE, 1521);   // cpp:1521
-
-    const BrnProgression::RaceEventData* lpEventData =
-        lpWorldDataController->GetEventInfoFromEventId(mpGuiCache->GetEventID());
-    CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 1523);                                     // cpp:1523
-
-    // cpp:1524 -- the X360 inlines IsSpecialEvent() to "the record's +0x10 doubleword is
-    // not null". It then loads that SAME doubleword a second time as the players-car id
-    // and asserts it again at cpp:1526, so both asserts are kept, in source order.
-    // (No kCGSID_NULL constant is committed anywhere in the tree yet; the literal 0 the
-    // X360 compares against stands in for it.)
-    CGS_ASSERT_AT(lpEventData->IsSpecialEvent(), "lpEventData->IsSpecialEvent()", CGS_ARTIST_FILE, 1524);
-    CgsID lPlayersCarId = lpEventData->GetSpecialEventCarId();   // BrnRaceEventData.h DWARF mSpecialEventCarId, +0x10
-    CGS_ASSERT_AT(lPlayersCarId != 0, "kCGSID_NULL != lPlayersCarId", CGS_ARTIST_FILE, 1526);                  // cpp:1526
-    CGS_ASSERT_AT(lpWorldDataController->GetVehicleList() != 0,
-               "lpWorldDataController->GetVehicleList()", CGS_ARTIST_FILE, 1529);                           // cpp:1529
-
-    BrnProgression::DerivedCarArray lCarVariants;
-    lCarVariants.ConstructPatternLiveryList(lpWorldDataController->GetVehicleList(), lPlayersCarId);
-
-    // Walk past the player's own car to the first pattern-livery variant. The X360
-    // compares the index against the live count SIGNED (`cmpw`), hence the cast; and it
-    // adds no end-of-array guard -- if every entry matches, the indexed accessor's own
-    // bounds assert is what fires.
-    s32 liNewCarIndex = 0;   // DWARF cpp:1529
-    while (liNewCarIndex < static_cast<s32>(lCarVariants.GetLength())
-           && lPlayersCarId == lCarVariants.GetItem(liNewCarIndex))
+    // Its own block: DWARF lists these locals after the record below, and ARTIST keeps lacCarId and the record at the same
+    // stack slot (0x824C7A3C / 0x824C7B08, r1+0x60).
     {
-        ++liNewCarIndex;
-    }
-    CGS_ASSERT_AT(lPlayersCarId != lCarVariants.GetItem(liNewCarIndex),
-               "lPlayersCarId != lCarVariants.GetItem(liNewCarIndex)", CGS_ARTIST_FILE, 1538);              // cpp:1538 (0x820699D4)
+        const WorldDataController* lpWorldDataController = mpGuiCache->GetWorldDataController();
+        CGS_ASSERT_AT(lpWorldDataController != 0, "lpWorldDataController", CGS_ARTIST_FILE, 1521);   // cpp:1521
 
-    CgsID lRewardCarId = lCarVariants.GetItem(liNewCarIndex);   // DWARF cpp:1536
-    char lacCarId[KI_CGSID_STRING_LEN];
-    CgsIDConvertToString(lRewardCarId, lacCarId);
-    lacCarId[KI_CGSID_STRING_LEN - 1] = 0;
-    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "CAR_CAPS_%s", lacCarId);
-    lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
-    maEventDescriptionText[4].SetLocalisedText("PRE_BURNINGROUTE_PART5", LM::E_FORMAT_ID_LOOKUP, 1,
-                                               lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
+        const BrnProgression::RaceEventData* lpEventData =
+            lpWorldDataController->GetEventInfoFromEventId(mpGuiCache->GetEventID());
+        CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 1523);                                     // cpp:1523
+
+        // cpp:1524 -- the X360 inlines IsSpecialEvent() to "the record's +0x10 doubleword is
+        // not null". It then loads that SAME doubleword a second time as the players-car id
+        // and asserts it again at cpp:1526, so both asserts are kept, in source order.
+        // (No kCGSID_NULL constant is committed anywhere in the tree yet; the literal 0 the
+        // X360 compares against stands in for it.)
+        CGS_ASSERT_AT(lpEventData->IsSpecialEvent(), "lpEventData->IsSpecialEvent()", CGS_ARTIST_FILE, 1524);
+        CgsID lPlayersCarId = lpEventData->GetSpecialEventCarId();   // BrnRaceEventData.h DWARF mSpecialEventCarId, +0x10
+        CGS_ASSERT_AT(lPlayersCarId != 0, "kCGSID_NULL != lPlayersCarId", CGS_ARTIST_FILE, 1526);                  // cpp:1526
+        CGS_ASSERT_AT(lpWorldDataController->GetVehicleList() != 0,
+                   "lpWorldDataController->GetVehicleList()", CGS_ARTIST_FILE, 1529);                           // cpp:1529
+
+        BrnProgression::DerivedCarArray lCarVariants;
+        lCarVariants.ConstructPatternLiveryList(lpWorldDataController->GetVehicleList(), lPlayersCarId);
+
+        // Walk past the player's own car to the first pattern-livery variant. The X360
+        // compares the index against the live count SIGNED (`cmpw`), hence the cast; and it
+        // adds no end-of-array guard -- if every entry matches, the indexed accessor's own
+        // bounds assert is what fires.
+        s32 liNewCarIndex = 0;   // DWARF cpp:1529
+        while (liNewCarIndex < static_cast<s32>(lCarVariants.GetLength())
+               && lPlayersCarId == lCarVariants.GetItem(liNewCarIndex))
+        {
+            ++liNewCarIndex;
+        }
+        CGS_ASSERT_AT(lPlayersCarId != lCarVariants.GetItem(liNewCarIndex),
+                   "lPlayersCarId != lCarVariants.GetItem(liNewCarIndex)", CGS_ARTIST_FILE, 1538);              // cpp:1538 (0x820699D4)
+
+        CgsID lRewardCarId = lCarVariants.GetItem(liNewCarIndex);   // DWARF cpp:1536
+        char lacCarId[KI_CGSID_STRING_LEN];
+        CgsIDConvertToString(lRewardCarId, lacCarId);
+        lacCarId[KI_CGSID_STRING_LEN - 1] = 0;
+        CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "CAR_CAPS_%s", lacCarId);
+        lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
+        maEventDescriptionText[4].SetLocalisedText("PRE_BURNINGROUTE_PART5", LM::E_FORMAT_ID_LOOKUP, 1,
+                                                   lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
+    }
 
     // ---- the id-464 medals-panel record ----
     GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;

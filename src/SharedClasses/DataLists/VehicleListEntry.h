@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID (GetId return)
+#include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"   // CgsSound::Playback::Name (mRivalUnlockName)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h" // Attribute::Key
 
 // VehicleListEntry.h
@@ -320,7 +321,7 @@ struct VehicleListEntry
     CgsAttribSys::AttribSysCollectionKey mExhaustEntityKey;           // +0xB0
     CgsAttribSys::AttribSysCollectionKey mEngineEntityKey;            // +0xB8
     CgsID mEngineName;                                                    // +0xC0
-    u32 mRivalUnlockName;                                                 // +0xC8 (Playback::Name hash)
+    CgsSound::Playback::Name mRivalUnlockName;                            // +0xC8
     u8 maPadCC[4];
     CgsAttribSys::AttribSysCollectionKey mWonCarVoiceOverKey;         // +0xD0
     CgsAttribSys::AttribSysCollectionKey mRivalReleasedVoiceOverKey;  // +0xD8

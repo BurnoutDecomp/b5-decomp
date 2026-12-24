@@ -631,12 +631,18 @@ public:
     //   0x824C7AC0 `lwz r11, 0x1E8(profile)` (SetBurningRouteDescription,  mode 5)
     //   0x824C7628 `lwz r11, 0x1F4(profile)` (SetMarkedManDescription,     mode 8)
     // so it is defined inline here, the same precedent as the accessor pairs above.
-    // FLAG: the three out-of-line siblings (rank-wins/losses/AddWin) each open with a
-    // `leGameModeType < GsmIO::E_MODE_OFFLINE_*` range assert; this one has no symbol, so
-    // its assert text/line is unrecoverable and is deliberately NOT fabricated here (and
-    // this header pulls in no assert facility). Every attested callsite passes a constant.
+    // The body opens with the same range assert as its siblings (GetNumRankWinsForGameMode 0x8230FA74 line 2195, GetNumLosses
+    // 0x8230FAE4 line 2212): every caller passes a constant, so the assert folds away, but its block still separates this read
+    // from the next inlined call -- the PreRaceFlyBy Set*Description functions load GuiCache::mpProfile again for the losses
+    // (0x824C7394 / 0x824C7398 / 0x824C73AC). No copy of the assert survives in ARTIST; its line is the siblings' spacing (17).
     s32  GetNumWinsForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const
-    { return maiWinsPerOfflineGameMode[leGameModeType]; }
+    {
+        CGS_ASSERT_AT((leGameModeType < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT) &&
+                          (leGameModeType > BrnGameState::GameStateModuleIO::E_MODE_NONE),
+            "( leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT ) && ( leGameModeType > GsmIO::E_MODE_NONE )",
+                CGS_ARTIST_FILE_BRNPROFILE, 2178);
+        return maiWinsPerOfflineGameMode[leGameModeType];
+    }
 
     // Takedown tallies.
     void AddTakedown(BrnGameState::ETakedownType leTakedownType);                   // 0x82354C00

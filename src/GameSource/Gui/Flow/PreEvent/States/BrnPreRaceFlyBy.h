@@ -17,7 +17,7 @@
 // includes it) -- forward-declared here to keep the apt-communicator cascade out of the
 // class header (documented exception (b)).
 namespace CgsGui { struct GuiEventAptTriggerPayload; }
-namespace BrnGui { class GuiCache; }
+namespace BrnGui { class GuiCache; class GuiEventPreraceTrigger; }
 
 // OPAQUE-ENUM forward declaration (documented exception (b) -- avoids pulling the whole
 // BrnGuiShared.h vocabulary here). Real home + values: BrnGui::ECompassPoints,
@@ -118,6 +118,7 @@ namespace BrnGui
         // the queued event-21 record is the payload (committed CgsAptCommunicator
         // convention -- the same cast BrnIntro::HandleIncomingEvents makes).
         void HandleAptEvents(const CgsGui::GuiEventAptTriggerPayload* lpTrigger);
+        void HandlePreRaceTriggerEvent(const GuiEventPreraceTrigger* lpPreRaceTrigger);   // DWARF h:333, inlined in ARTIST
 
         // ---- statics (values read from BURNOUT_X360_ARTIST.XEX -- see the wave-J spec) ----
         static const s32 KI_MAX_LINES_DESCRIPTION_TEXT = 5;             // DWARF h:109

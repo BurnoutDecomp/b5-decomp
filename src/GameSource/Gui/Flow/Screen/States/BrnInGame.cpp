@@ -57,12 +57,6 @@ namespace BrnGui
 
         const f32 KF_EA_TRAX_DEBOUNCE = 0.3f;   // flt_82066050 (.rodata, 0x3E99999A)
 
-        // The "no current event start location" LandmarkIndex sentinel the per-frame
-        // event-map gate compares against. word_82F27394 (.data s16 == -1, the
-        // BrnInGame.cpp statics block); its source name is not in the recovered DWARF
-        // slice.
-        const s16 KI_NO_EVENT_START_LANDMARK = -1;
-
         // GuiCache::meLastDisconnectedError value that selects the "CNLobbyDiscD"
         // overlay variant (any other non-zero error shows "CNLobbyDisc"). The
         // CgsNetwork::EServerInterfaceError enumerator name is not recovered.
@@ -718,14 +712,19 @@ namespace BrnGui
                     CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid gui cached", CGS_ARTIST_FILE, 239);
                     mpGuiCache = lpCacheEvent->mpCachePointer;
 
-                    const s32 liDisconnectError = mpGuiCache->GetDoDisconnectPopupError();   // lwz +0x4B40
-                    if (liDisconnectError != 0)
+                    if (mpGuiCache->GetDoDisconnectPopupError() != 0)   // lwz +0x4B40
                     {
                         GuiOverlayRequest lDisconnnectOverlayRequest;   // DWARF cpp:245
-                        lDisconnnectOverlayRequest.Construct(liDisconnectError == KI_SERVER_ERROR_LOBBY_DISCONNECT_D
-                                                                 ? "CNLobbyDiscD" : "CNLobbyDisc");
+                        if (mpGuiCache->GetDoDisconnectPopupError() == KI_SERVER_ERROR_LOBBY_DISCONNECT_D)
+                        {
+                            lDisconnnectOverlayRequest.Construct("CNLobbyDiscD");
+                        }
+                        else
+                        {
+                            lDisconnnectOverlayRequest.Construct("CNLobbyDisc");
+                        }
                         mpStateInterface->OutputGuiEvent(lDisconnnectOverlayRequest);
-                        mpGuiCache->SetDoDisconnectPopup(0);                                 // stw 0, +0x4B40
+                        mpGuiCache->SetDoDisconnectPopup(0);            // stw 0, +0x4B40
                     }
                 }
 
@@ -741,11 +740,7 @@ namespace BrnGui
         {
             switch (liEventId)
             {
-            case 2:
-            case 3:                      // defensive (id 3 is not in the registered set)
-            case KI_EVENT_GUI_CACHE:     // consumed by pass 1
-                break;
-
+            // The arms follow the source order of the PS3 line table (cpp:285..:618); ARTIST lays each jump table's blocks out in it.
             case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 if (!mpGuiCache->IsPreparingForInvite() &&
                     !mpGuiCache->IsPerformInviteReceived())
@@ -755,19 +750,40 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_PAD_DISCONNECTED:
-                if (!mpGuiCache->IsOnline() && PauseAllowed())
+                if (!mpGuiCache->IsOnline())
                 {
-                    ++miNumberOfIgnoredDisconnects;
-                    if (miNumberOfIgnoredDisconnects > KI_NUMBER_OF_DISCONNECTS_TO_IGNORE)
+                    if (PauseAllowed())
                     {
-                        PauseGame(false, false);
-                        miNumberOfIgnoredDisconnects = 0;
+                        ++miNumberOfIgnoredDisconnects;
+                        if (miNumberOfIgnoredDisconnects > KI_NUMBER_OF_DISCONNECTS_TO_IGNORE)
+                        {
+                            PauseGame(false, false);
+                            miNumberOfIgnoredDisconnects = 0;
+                        }
                     }
+                }
+                break;
+
+            case 516:  // UI-visible update: the guide is up while the UI is NOT visible
+                CGS_ASSERT_AT(lpEvent != 0, "lpUiVisibleEvent != NULL", CGS_ARTIST_FILE, 315);   // ARTIST 0x824E1D08
+                if (*reinterpret_cast<const s32*>(lpEvent) == 0)                                 // E_ABOUT_TO_BE_SHOWN
+                {
+                    mbIsGuideVisible = true;
+                }
+                else
+                {
+                    mbIsGuideVisible = false;
                 }
                 break;
 
             case 136:
                 SendStateEvent("START_LOAD");
+                break;
+
+            case 228:  // open-main-map request (state event first on the X360, then the
+                       // HUD shutdown command -- kept in that order)
+                SendStateEvent("MAP_MAIN");
+                ShutDownHudComponents();
                 break;
 
             case 75:
@@ -776,52 +792,121 @@ namespace BrnGui
                 break;
 
             case 81:   // car select/unlock request (payload word: 1 == go)
-                if (*reinterpret_cast<const s32*>(lpEvent) != 1)
-                    break;
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 443);   // cpp:378
-                // GuiCache::mbIsInEvent (the committed accessor named it from its
-                // road-rule consumer).
-                if (mpGuiCache->GetInEventColouringGate())
-                    break;
-                ShutDownHudComponents();
-                if (mpGuiCache->IsJunkyardCarUnlockPending() == true)   // cmplwi r11,1 at 0x824E1580
-                    SendStateEvent("TO_CUNLOCK");                       // 0x824E158C
-                else
-                    SendStateEvent("TO_CSELECT");                       // 0x824E189C
+                if (*reinterpret_cast<const s32*>(lpEvent) == 1)
+                {
+                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 378);   // ARTIST 0x824E1548
+                    // GuiCache::mbIsInEvent (the committed accessor named it from its
+                    // road-rule consumer).
+                    if (!mpGuiCache->GetInEventColouringGate())
+                    {
+                        ShutDownHudComponents();
+                        if (mpGuiCache->IsJunkyardCarUnlockPending() == true)   // cmplwi r11,1 at 0x824E1580
+                            SendStateEvent("TO_CUNLOCK");                       // 0x824E158C
+                        else
+                            SendStateEvent("TO_CSELECT");                       // 0x824E189C
+                    }
+                }
+                break;
+
+            case 229:
+                SendStateEvent("TO_CSELECT");
+                break;
+
+            case 511:
+                SendStateEvent("TO_VIDEO");
                 break;
 
             case 134:  // loading-screen handshake -> command 135
             {
-                GuiEventStreamingComplete lEvent;   // DWARF cpp: GuiEvent<133> lEvent (PS3 id)
+                GuiEventStreamingComplete lEvent;   // DWARF cpp:410
                 mpStateInterface->OutputGuiEvent(lEvent);
+                break;
             }
+
+            case 322:  // stop mode (payload byte @+9 == proceed)
+                CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "INVALID MPGUICACHE IN INGAME::UPDATE", CGS_ARTIST_FILE, 418);
+                if (mpGuiCache->IsOnline() &&
+                    reinterpret_cast<const u8*>(lpEvent)[9] != 0)
+                {
+                    SendStateEvent("TO_GAME_ROOM");
+                }
                 break;
 
-            case 93:   // game-mode update (the mode word rides @+12)
-            {
-                const s32 liGameModeType =
-                    *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 12);
-                if ((liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-                     liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) &&
+            case 93:   // prepare for mode start (the mode word rides @+12)
+                if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(
+                        *reinterpret_cast<const BrnGameState::GameStateModuleIO::EGameModeType*>(
+                            reinterpret_cast<const u8*>(lpEvent) + 12)) &&   // ARTIST 0x824E15C8..0x824E15EC
                     !mpGuiCache->IsStartingGameDueToPlayerJoin())
                 {
                     SendStateEvent("ENTER_GAME");
                 }
                 break;
-            }
+
+            case 320:  // online event finished
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 443);                                     // ARTIST 0x824E1DD8
+                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 444);   // ARTIST 0x824E1E00
+                mpGuiCache->GetGuiTracker()->ClearTracker();
+                if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))   // DWARF call
+                    SendStateEvent("TO_ST_POST");
+                else
+                    SendStateEvent("TO_ON_POST");
+                break;
+
+            case 291:  // offline event finished
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 461);                                     // ARTIST 0x824E18B4
+                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 462);   // ARTIST 0x824E18DC
+                mpGuiCache->GetGuiTracker()->ClearTracker();
+                if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))   // DWARF call
+                    SendStateEvent("TO_ST_POST");
+                else
+                    SendStateEvent("TO_OFF_POST");
+                break;
+
+            case 309:  // arm the completion-sequence countdown (payload bytes {1, 0})
+                if (reinterpret_cast<const u8*>(lpEvent)[0] == 1 &&
+                    reinterpret_cast<const u8*>(lpEvent)[1] == 0)
+                {
+                    mfTimeUntilCompletionSeq = KF_TIME_UNTIL_COMPLETION_SEQUENCE;
+                }
+                break;
+
+            case 288:  // back to the title flow
+                ShutDownHudComponents();
+                SendStateEvent("TO_INTRO");
+                break;
+
+            case 373:  // rival event finished
+                ShutDownHudComponents();
+                mpGuiCache->GetGuiTracker()->ClearTracker();
+                SendStateEvent("TO_RVL_POST");
+                break;
+
+            case 375:  // arm the trophy-car-unlock countdown
+                mfTimeUntilTrophyCarUnlockSeq = KF_TIME_UNTIL_TROPHY_CAR_UNLOCK_SEQUENCE;
+                break;
+
+            case KI_EVENT_NETWORK_SPLASH:
+                HandleSplashScreenRequests(lpEvent);
+                break;
 
             case KI_EVENT_OVERLAY_COMPLETE:
                 HandleOverlayComplete(reinterpret_cast<const GuiOverlayCompleteEvent*>(lpEvent));
                 break;
 
             case 133:  // invite failed (payload word 1 == the target game is smaller)
+            {
+                GuiOverlayRequest lInviteFailedOverlayRequest;   // DWARF cpp:530
                 CGS_ASSERT_AT(lpEvent != 0, "lpInviteFailedEvent", CGS_ARTIST_FILE, 534);     // cpp:534
-                if (*reinterpret_cast<const u32*>(lpEvent) == 1)
+                if (*reinterpret_cast<const s32*>(lpEvent) == 1)
                 {
-                    GuiOverlayRequest lInviteFailedOverlayRequest;   // DWARF cpp:530
                     lInviteFailedOverlayRequest.Construct("GMInvSmGame");
                     mpStateInterface->OutputGuiEvent(lInviteFailedOverlayRequest);
                 }
+                break;
+            }
+
+            case 271:
+                SendStateEvent("ACCEPT");
                 break;
 
             case 50:   // invite join go-ahead
@@ -834,7 +919,7 @@ namespace BrnGui
 
             case 44:   // network in-game failed (the DWARF HandleInGameFailedEvent body,
                        // inlined here by the X360 build)
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 378);   // cpp:568
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 568);   // ARTIST 0x824E16A0
                 if (mpGuiCache->IsOnline())
                 {
                     GuiOverlayRequest lLostConnectionOverlayReq;   // DWARF cpp:573
@@ -843,9 +928,9 @@ namespace BrnGui
                 }
                 break;
 
-            case 132:  // invite complete (payload word 0 == lift the network suspension)
+            case 132:  // invite complete (payload byte 0 == lift the network suspension)
                 CGS_ASSERT_AT(lpEvent != 0, "lpInviteCompleteEvent", CGS_ARTIST_FILE, 587);   // cpp:587
-                if (*reinterpret_cast<const u32*>(lpEvent) == 0)
+                if (*reinterpret_cast<const u8*>(lpEvent) == 0)                               // lbz 0x824E1700
                 {
                     CgsGui::GuiEventNetworkSuspension lSuspensionEvent;   // DWARF cpp:592
                     lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
@@ -853,40 +938,8 @@ namespace BrnGui
                 }
                 break;
 
-            case 228:  // open-main-map request (state event first on the X360, then the
-                       // HUD shutdown command -- kept in that order)
-                SendStateEvent("MAP_MAIN");
-                ShutDownHudComponents();
-                break;
-
-            case 229:
-                SendStateEvent("TO_CSELECT");
-                break;
-
-            case 291:  // offline event finished
-            {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 461);                        // cpp:461
-                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 444);   // cpp:462
-                mpGuiCache->GetGuiTracker()->ClearTracker();
-                if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))   // DWARF call
-                    SendStateEvent("TO_ST_POST");
-                else
-                    SendStateEvent("TO_OFF_POST");
-
-                break;
-            }
-
-            case 288:  // back to the title flow
-                ShutDownHudComponents();
-                SendStateEvent("TO_INTRO");
-                break;
-
-            case KI_EVENT_NETWORK_SPLASH:
-                HandleSplashScreenRequests(lpEvent);
-                break;
-
-            case 271:
-                SendStateEvent("ACCEPT");
+            case 350:  // the profile object arrives by pointer
+                mpProfile = reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent)->mpProfile;
                 break;
 
             case KI_EVENT_PERFORM_MENU_OPTION:
@@ -897,57 +950,14 @@ namespace BrnGui
                 HandleInstantFreeburnSearchFail();
                 break;
 
-            case 309:  // arm the completion-sequence countdown (payload bytes {1, 0})
-                if (reinterpret_cast<const u8*>(lpEvent)[0] == 1 &&
-                    reinterpret_cast<const u8*>(lpEvent)[1] == 0)
-                {
-                    mfTimeUntilCompletionSeq = KF_TIME_UNTIL_COMPLETION_SEQUENCE;
-                }
+            // Three ignored ids, each its own arm: ARTIST's dispatch splits at 228 (0x824E1164), which takes three groups here.
+            case 2:
                 break;
 
-            case 516:  // UI-visible update: the guide is up while the UI is NOT visible
-                CGS_ASSERT_AT(lpEvent != 0, "lpUiVisibleEvent != NULL", CGS_ARTIST_FILE, 315);   // cpp:315
-                mbIsGuideVisible = (*reinterpret_cast<const u32*>(lpEvent) == 0);
+            case 3:
                 break;
 
-            case 511:
-                SendStateEvent("TO_VIDEO");
-                break;
-
-            case 322:  // entering-online state (payload byte @+9 == proceed)
-                // The X360 streams the message through StrStream (cpp:418); plain form kept.
-                CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "INVALID MPGUICACHE IN INGAME::UPDATE", CGS_ARTIST_FILE, 418);
-                if (mpGuiCache->IsOnline() &&
-                    reinterpret_cast<const u8*>(lpEvent)[9] != 0)
-                {
-                    SendStateEvent("TO_GAME_ROOM");
-                }
-                break;
-
-            case 320:  // online event finished
-            {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 568);                        // cpp:443
-                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 462);   // cpp:444
-                mpGuiCache->GetGuiTracker()->ClearTracker();
-                if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))   // DWARF call
-                    SendStateEvent("TO_ST_POST");
-                else
-                    SendStateEvent("TO_ON_POST");
-                break;
-            }
-
-            case 373:  // rival event finished
-                ShutDownHudComponents();
-                mpGuiCache->GetGuiTracker()->ClearTracker();
-                SendStateEvent("TO_RVL_POST");
-                break;
-
-            case 375:  // arm the trophy-car-unlock countdown
-                mfTimeUntilTrophyCarUnlockSeq = KF_TIME_UNTIL_TROPHY_CAR_UNLOCK_SEQUENCE;
-                break;
-
-            case 350:  // the profile object arrives by pointer
-                mpProfile = reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent)->mpProfile;
+            case KI_EVENT_GUI_CACHE:     // consumed by pass 1
                 break;
 
             default:
@@ -997,13 +1007,13 @@ namespace BrnGui
 
         // ---- the event-map gate: standing at an event start location? ---------------
         mbIsInEventStartLocation =
-            (static_cast<s32>(mpGuiCache->GetCurrentLandmarkIndex()) != KI_NO_EVENT_START_LANDMARK);
+            (mpGuiCache->GetCurrentLandmarkIndex() != BrnGameState::K_INVALID_LANDMARK);   // PS3 cpp:681; ARTIST 0x824E1FC8 reads this unit's copy, 0x82F27394
 
         // ---- the EA-TRAX next-track debounce ----------------------------------------
         if (mfTimeToDisableNextEATrack > 0.0f)
         {
+            mfTimeToDisableNextEATrack -= mpGuiCache->GetTimeStep();   // PS3 cpp:686, then :688
             mfTimeUntilNextEATrack      = 0.0f;
-            mfTimeToDisableNextEATrack -= mpGuiCache->GetTimeStep();
         }
         else if (mfTimeUntilNextEATrack > 0.0f)
         {

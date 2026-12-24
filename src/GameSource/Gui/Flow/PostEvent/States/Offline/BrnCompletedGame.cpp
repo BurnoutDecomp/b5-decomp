@@ -499,7 +499,7 @@ void CompletedGame::UpdateEliteLicensePresentation()
         if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
         {
             GuiEventAudioGenericSequence lAudioEvent;
-            lAudioEvent.mStreamName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("GoldAward"));
+            lAudioEvent.mStreamName = CgsSound::Playback::Name("GoldAward");
             // ARTIST 0x824C2DA8 builds {4,468,12}+4 on channel 40 (16 bytes).
             mpStateInterface->OutputGuiEvent(lAudioEvent);
 
@@ -800,7 +800,7 @@ void CompletedGame::UpdateOneHundredPercentPartTwoPresentation()
         if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
         {
             GuiEventAudioGenericSequence lAudioEvent;
-            lAudioEvent.mStreamName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("PlatinumAward"));
+            lAudioEvent.mStreamName = CgsSound::Playback::Name("PlatinumAward");
             // ARTIST 0x824C2DA8 builds {4,468,12}+4 on channel 40 (16 bytes).
             mpStateInterface->OutputGuiEvent(lAudioEvent);
 

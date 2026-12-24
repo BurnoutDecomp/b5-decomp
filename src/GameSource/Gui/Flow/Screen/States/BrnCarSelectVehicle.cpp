@@ -392,12 +392,13 @@ namespace BrnGui
     // ---- IsCarSelectable (DWARF cpp:488) -------------------------------------------
     // Inlined at all three X360 call sites (UpdateCarouselTransition x2, SetTicker): a
     // linear scan of the live carousel list. The compare is a full 64-bit `cmpld`.
-    bool CarSelectVehicle::IsCarSelectable(CgsID lCarId) const
+    bool CarSelectVehicle::IsCarSelectable(CgsID lId)
     {
-        const CgsID* lpaCars = maSelectedCars;
-        for (s32 liIndex = 0; liIndex < gsiNumCarouselCars; ++liIndex)
+        s32 lmNumCars = gsiNumCarouselCars;   // DWARF cpp:490
+        CgsID* lpaCars = maSelectedCars;      // DWARF cpp:491
+        for (s32 liIndex = 0; liIndex < lmNumCars; ++liIndex)
         {
-            if (lpaCars[liIndex] == lCarId)
+            if (lpaCars[liIndex] == lId)
                 return true;
         }
         return false;

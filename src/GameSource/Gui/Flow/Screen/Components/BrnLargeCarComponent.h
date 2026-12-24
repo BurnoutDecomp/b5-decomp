@@ -84,8 +84,16 @@ namespace BrnGui
         // 0x8241B868 -- resource unload notification: UNLOAD_REQUESTED -> DATA_SUPPLIED.
         void HandleUnloadNotification(const CgsGui::GuiEventUnloadNotification* lpUnloadEvent);
 
-        // 0x824B3740 -- install the owning GuiCache pointer (asserts non-null).
-        void SetCachePointer(GuiCache* lpGuiCache);
+        // 0x824B3740 -- install the owning GuiCache pointer (asserts non-null). Header-inline: the assert names this header
+        // (h:187, also PS3's line) and OfflineTrophyCarUnlock::HandleIncomingEvents expands it (0x824C28D4..0x824C2900).
+        void SetCachePointer(GuiCache* lpGuiCache)
+        {
+            CGS_ASSERT_AT(lpGuiCache != 0,
+                "NULL != lpGuiCache",
+                    "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLargeCarComponent.h", 187 /* ARTIST 0x824B376C */);
+
+            mpGuiCache = lpGuiCache;   // this+0xB8
+        }
 
         // 0x824C32B8 -- drive the load half of the state machine: returns true once the car's
         // apt resources are READY; otherwise kicks off the resource request (DATA_SUPPLIED ->

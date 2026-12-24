@@ -488,9 +488,11 @@ namespace BrnGui
 
         const CgsModule::Event* lpEvent;   // DWARF :351..:353
         s32 liEventSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        s32 liEventId;
 
-        while (lpEvent != 0)
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+             lpEvent != 0;
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             switch (liEventId)
             {
@@ -598,20 +600,11 @@ namespace BrnGui
             }
 
             case KI_EVENT_VOICEOVER_STARTED:
-                mbVoiceOverPlaying = true;
-                if (meIntroState == E_INTROSTATE_PHOTOBOOTH)
-                {
-                    mPhotoBoothComponent.SetButtonPromptVisible(false);
-                }
+                HandleVoiceOverStarting();
                 break;
 
             case KI_EVENT_VOICEOVER_STOPPED:
-                mfPauseTimer       = 0.0f;
-                mbVoiceOverPlaying = false;
-                if (meIntroState == E_INTROSTATE_PHOTOBOOTH)
-                {
-                    mPhotoBoothComponent.SetButtonPromptVisible(true);
-                }
+                HandleVoiceOverFinishing();
                 break;
 
             case KI_EVENT_CAM_PIC:
@@ -632,8 +625,26 @@ namespace BrnGui
                 break;
             }
             }
+        }
+    }
 
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+    // DWARF BrnIntro.h:195 / :198 (cpp:495, :515): PS3 calls both from HandleIncomingEvents (cpp:467 / :473); ARTIST inlines them.
+    void Intro::HandleVoiceOverStarting()
+    {
+        mbVoiceOverPlaying = true;
+        if (meIntroState == E_INTROSTATE_PHOTOBOOTH)
+        {
+            mPhotoBoothComponent.SetButtonPromptVisible(false);
+        }
+    }
+
+    void Intro::HandleVoiceOverFinishing()
+    {
+        mbVoiceOverPlaying = false;
+        mfPauseTimer       = 0.0f;
+        if (meIntroState == E_INTROSTATE_PHOTOBOOTH)
+        {
+            mPhotoBoothComponent.SetButtonPromptVisible(true);
         }
     }
 

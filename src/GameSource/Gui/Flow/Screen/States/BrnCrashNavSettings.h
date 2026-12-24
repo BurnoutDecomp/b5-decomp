@@ -150,6 +150,8 @@ namespace BrnGui
     private:
         static const char KAC_MENU_COMPONENT[9];   // DWARF BrnCrashNavSettings.cpp:51
 
+        static const char* KAPC_SPONSOR_PRODUCT_CODES_TEXT[12];   // DWARF BrnCrashNavSettings.cpp:67, ARTIST 0x82F26F18
+
     private:
         static const char* KAPC_MENU_TEXT[7];   // DWARF BrnCrashNavSettings.cpp:53 (DWARF dimension 8; ARTIST holds 7 entries)
     };

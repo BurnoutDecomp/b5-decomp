@@ -2178,10 +2178,9 @@ namespace BrnGui
         lBBPos1 = lv2FlattenedStartPos;
         lBBPos2 = lv2FlattenedStartPos;
 
-        // The console re-reads the count every pass (`lwz r11, 0x1c(r29)` at 0x824BF62C), which the hoisted
-        // DWARF local liNumCheckpoints does not reproduce; the condition form scored lower while GetCheckpointData is out of line.
+        // The console re-reads the count every pass (`lwz r11, 0x1c(r29)` at 0x824BF62C; PS3 cpp:2100 inlines h:946 each time).
         liNumCheckpoints = lpRaceEventData->GetCheckpointCount();
-        for (liLandmarkIndex = 0; liLandmarkIndex < liNumCheckpoints; ++liLandmarkIndex)
+        for (liLandmarkIndex = 0; liLandmarkIndex < lpRaceEventData->GetCheckpointCount(); ++liLandmarkIndex)
         {
             GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
             mpGuiCache->GetLandmarkInfoFromID(
@@ -2605,10 +2604,10 @@ namespace BrnGui
             // vcmpgtfp. 0x824D8D84 against KF_MAP_SCROLL_TOLERANCE (the 10.0f stored at 0x60(r1), 0x824D8D1C).
             if (lMagnitude > KF_MAP_SCROLL_TOLERANCE)
             {
-                mv2MapScrollVelocity += lv2MapCentreToCursorWorld * KF_MAP_SCROLL_ACCEL;   // vmaddfp 0x824D8DF0 (DWARF operator+=)
+                mv2MapScrollVelocity += lv2MapCentreToCursorWorld * KF_MAP_SCROLL_ACCEL;   // vmaddfp 0x824D8DF0
                 lMagnitude = rw::math::vpu::Magnitude(mv2MapScrollVelocity);
                 lClampedMagnitude = rw::math::vpu::Clamp(lMagnitude, rw::math::vpu::VecFloat(-KF_MAX_SCROLL_SPEED), rw::math::vpu::VecFloat(KF_MAX_SCROLL_SPEED));   // vmaxfp / vminfp 0x824D8E44 / 0x824D8E48
-                mv2MapScrollVelocity *= lClampedMagnitude;   // DWARF operator*=
+                mv2MapScrollVelocity *= lClampedMagnitude;
                 mMainMapComponent.SetDesiredWorldCentre(mv2WorldCentrePoint + mv2MapScrollVelocity);
 
                 lbMapIsScrolling = true;
@@ -2804,13 +2803,13 @@ namespace BrnGui
         // compared with `cmpld` against the zero-extended muHoveredEventID, so it is one
         // 8-byte id and NOT two words (Hex-Rays' `v5[1]` is the low half only). The
         // handler then lifts the +0x08 word and memcpy's the sixteen bytes at +0x0C.
-        // FLAG consumer-named: only the leading id and the +0x08 score word have a
-        // recovered role -- see BrnCrashNavMap_08_Update.cpp's banner.
+        // The producer (0x823EC84C..0x823EC89C) fills the sixteen bytes with a player name.
+        // FLAG consumer-named: the member names are not in DWARF.
         struct GuiEventChallengedEventDataResponsePayload : public CgsModule::Event
         {
             u64 mu64EventID;          // +0x00  (`ld` / `cmpld`)
             u32 muScoreOverride;      // +0x08  (`lwz`, becomes the panel record's word 0)
-            u8  maReserved_0C[16];    // +0x0C..+0x1B (`memcpy` 16 into the panel record)
+            CgsNetwork::PlayerName mPlayerName;   // +0x0C..+0x1B (`memcpy` 16 into the panel record)
         };
 
         // ---- out-queue payload views ------------------------------------------------
@@ -2956,8 +2955,7 @@ namespace BrnGui
                     {
                         CrashNavPanel::ChallengedEventScore lScore;
                         lScore.muScoreOverride = lpResponse->muScoreOverride;
-                        std::memcpy(lScore.maReserved_04, lpResponse->maReserved_0C,
-                                    sizeof(lScore.maReserved_04));
+                        lScore.mPlayerName     = lpResponse->mPlayerName;
 
                         mCrashNavPanel.SetEventPanelData(luHoveredEventId, &lScore, true);
                     }

@@ -664,14 +664,14 @@ bool CrashNavDriverDetails::UpdateRunning()
         // With a menu row other than "License" highlighted, or no camera attached, the
         // prompt is blank; otherwise it offers the take-photo button. `li r5,7` / `li r5,15`:
         // E_PADBUTTON_OPTION1 offers the glyph, E_PADBUTTON_INVISIBLE blanks it.
-        if (mMenuComponent.miHighlightedIndex != 0 || mpGuiCache->GetCamStatus() == 0)
+        if (mMenuComponent.miHighlightedIndex == 0 && mpGuiCache->GetCamStatus() != 0)
         {
-            mTakePhotoPrompt.SetItem("", ButtonIconComponent::E_PADBUTTON_INVISIBLE,
+            mTakePhotoPrompt.SetItem(KPC_TAKE_PHOTO_STRINGID, ButtonIconComponent::E_PADBUTTON_OPTION1,
                                      ButtonIconComponent::E_PADBUTTON_INVISIBLE);
         }
         else
         {
-            mTakePhotoPrompt.SetItem(KPC_TAKE_PHOTO_STRINGID, ButtonIconComponent::E_PADBUTTON_OPTION1,
+            mTakePhotoPrompt.SetItem("", ButtonIconComponent::E_PADBUTTON_INVISIBLE,
                                      ButtonIconComponent::E_PADBUTTON_INVISIBLE);
         }
 

@@ -88,57 +88,55 @@ void Video::Update()
             lPlayMovieEvent.mVideo.mbKeepMemoryWhenFinished = false;
             mpStateInterface->OutputGuiEvent<GuiEventPlayVideo>(lPlayMovieEvent);
             meSubState = E_SUBSTATE_VIDEO_PLAYING;
-            break;
         }
+        // Falls through: the frame that starts the movie also drains the queue (ARTIST 0x824D0168).
 
         case E_SUBSTATE_VIDEO_PLAYING:
+            liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+            while (lpEvent != 0)
+            {
+                switch (liEventId)
+                {
+                case KI_EVENT_CONTROLLER_ACTION:
+                {
+                    const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =   // DWARF :117
+                        reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+                    if (lpControllerEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
+                    {
+                        GuiEventStopVideo lStopVideoEvent;
+                        lStopVideoEvent.mVideo.Prepare();
+                        mpStateInterface->OutputGuiEvent<GuiEventStopVideo>(lStopVideoEvent);
+                    }
+                    break;
+                }
+                case KI_EVENT_VIDEO_FINISHED:
+                {
+                    GuiEventActivateCrashNav lActivateCrashNav;   // DWARF :138
+                    lActivateCrashNav.muActivate = 1u;
+                    lActivateCrashNav.muParam = 0;
+                    mpStateInterface->OutputGuiEvent(lActivateCrashNav);
+
+                    GuiEventScreenClosed_Video lScreenClosed;
+                    mpStateInterface->OutputGuiEvent(lScreenClosed);
+
+                    SendStateEvent("GO_BACK");
+                    break;
+                }
+                default:
+                    // ARTIST streams the file and line it fails at (DWARF :150).
+                    CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE
+                                       << " at line " << 154 << "\n", CGS_ARTIST_FILE, 154);
+                    break;
+                }
+
+                liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+            }
             break;
 
         default:
             CGS_FAIL_STREAM_AT("Unhandled state " << meSubState << " in Video::Update",
-                               CGS_ARTIST_FILE, 167);
-            mpInGuiEventQueue->Clear();
-            return;
-    }
-
-    liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-    while (lpEvent != 0)
-    {
-        switch (liEventId)
-        {
-        case KI_EVENT_CONTROLLER_ACTION:
-        {
-            const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =   // DWARF :117
-                reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-            if (lpControllerEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
-            {
-                GuiEventStopVideo lStopVideoEvent;
-                lStopVideoEvent.mVideo.Prepare();
-                mpStateInterface->OutputGuiEvent<GuiEventStopVideo>(lStopVideoEvent);
-            }
+                               CGS_ARTIST_FILE, 167);   // PS3 cpp:163, after the event loop
             break;
-        }
-        case KI_EVENT_VIDEO_FINISHED:
-        {
-            GuiEventActivateCrashNav lActivateCrashNav;   // DWARF :138
-            lActivateCrashNav.muActivate = 1u;
-            lActivateCrashNav.muParam = 0;
-            mpStateInterface->OutputGuiEvent(lActivateCrashNav);
-
-            GuiEventScreenClosed_Video lScreenClosed;
-            mpStateInterface->OutputGuiEvent(lScreenClosed);
-
-            SendStateEvent("GO_BACK");
-            break;
-        }
-        default:
-            // ARTIST streams the file and line it fails at (DWARF :150).
-            CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE
-                               << " at line " << 154 << "\n", CGS_ARTIST_FILE, 154);
-            break;
-        }
-
-        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
     mpInGuiEventQueue->Clear();
