@@ -135,17 +135,17 @@ bool AiffWriter::CreateInstance(PlugIn* instance, void* /*context*/)
 {
     // ARTIST 0x82B9D4A4..0x82B9D4B4 installs the derived vtable and
     // constructs the member timer on the non-null placement path.
-    AiffWriter* self = instance ? ::new (instance) AiffWriter : 0;
-
-    // Buffer size = muBufferChannels * 512 bytes (rotlwi r4, r10, 9 == <<9).
-    const u32 uBufferBytes = static_cast<u32>(self->mOutputChannels) << 9;
+    AiffWriter* self = static_cast<AiffWriter*>(instance);
+    if (self)
+        ::new (self) AiffWriter;
 
     self->mpFile        = 0; // stw 0 -> +0x3C
     self->mbDataWritten = 0;       // stb 0 -> +0x4C
     self->mbTimerCreated = 0;      // stb 0 -> +0x4D
 
+    // Buffer size = muBufferChannels * 512 bytes (rotlwi r4, r10, 9 == <<9).
     void *buf = self->mpSystemUseGetSystemAccessor->Alloc(
-        uBufferBytes, "rw::audio::core::AiffWriter::mpBuf", 16, 0);
+        static_cast<u32>(self->mOutputChannels) << 9, "rw::audio::core::AiffWriter::mpBuf", 16, 0);
     self->mpBuf = buf; // +0x40
     return buf != 0;
 }

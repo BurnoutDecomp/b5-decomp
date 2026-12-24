@@ -54,15 +54,13 @@ u32 Bit_Reserve::hget1bit()
 // ---------------------------------------------------------------------------
 Bit_Reserve* Bit_Reserve::rewindNbits(s32 nBits)
 {
-    u32 total = static_cast<u32>(nBits) + mCached;
-    u32 fracBits = total & 7u;
-    mCached = fracBits;
-    mOutPtr = mOutPtr - (total >> 3);
+    u32 total = mCached + static_cast<u32>(nBits);
+    mCached = total & 7u;
+    mOutPtr -= total >> 3;
 
-    if (fracBits != 0)
+    if (mCached != 0)
     {
-        u32 idx = (mOutPtr - 1u) & 0x7FFu;
-        mCacheData = static_cast<u32>(mBuffer[idx]) << (32u - fracBits);
+        mCacheData = static_cast<u32>(mBuffer[(mOutPtr - 1u) & 0x7FFu]) << (32u - mCached);
     }
     return this;
 }

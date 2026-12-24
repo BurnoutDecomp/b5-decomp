@@ -284,6 +284,10 @@ int GeneralAllocator::GetChunkIsMMapped(const Chunk* pChunk)
 {
     return pChunk->mnSize & 2;
 }
+int GeneralAllocator::GetPrevChunkIsInUse(const Chunk* pChunk)
+{
+    return pChunk->mnSize & 1;
+}
 
 GeneralAllocator::Chunk* GeneralAllocator::GetChunkAtOffset(const Chunk* pChunk, int nOffset)
 {
@@ -292,6 +296,14 @@ GeneralAllocator::Chunk* GeneralAllocator::GetChunkAtOffset(const Chunk* pChunk,
 int GeneralAllocator::GetChunkIsInUse(const Chunk* pChunk)
 {
     return GetChunkAtOffset(pChunk, GetChunkSize(pChunk))->mnSize & 1;
+}
+GeneralAllocator::Chunk* GeneralAllocator::GetNextChunk(const Chunk* pChunk)
+{
+    return GetChunkAtOffset(pChunk, GetChunkSize(pChunk));
+}
+GeneralAllocator::Chunk* GeneralAllocator::GetPrevChunk(const Chunk* pChunk)
+{
+    return GetChunkAtOffset(pChunk, -static_cast<int>(pChunk->mnPriorSize));
 }
 
 GeneralAllocator::Chunk* GeneralAllocator::GetChunkPtrFromDataPtr(const void* pData)
@@ -549,6 +561,10 @@ GeneralAllocator::CoreBlock* GeneralAllocator::FindCoreBlockForAddress(const voi
             reinterpret_cast<size_t>(pAddress) < reinterpret_cast<size_t>(pBlock) + pBlock->mnSize)
             return pBlock;
     return 0;
+}
+bool GeneralAllocator::GetChunkIsListHead(const Chunk* pChunk) const
+{
+    return pChunk->mpPrevChunk == pChunk && pChunk->mpNextChunk == pChunk;
 }
 bool GeneralAllocator::GetChunkIsFenceChunk(const Chunk* pChunk) const // 82B4E1E8
 {
@@ -1352,10 +1368,10 @@ int GeneralAllocator::CheckChunk(const Chunk* pChunk) // 82B4E258
         const int nCount = ++mnCheckChunkReentrancyCount;
         const unsigned int nSize = GetChunkSize(pChunk);
         const size_t nAddress = reinterpret_cast<size_t>(pChunk);
-        nErrors = nSize >= 0x40000000;
-        const CoreBlock* pCore = FindCoreBlockForAddress(pChunk);
+        nErrors += nSize >= 0x40000000;
         if (pChunk->mnSize & 2)
         {
+            const CoreBlock* pCore = FindCoreBlockForAddress(pChunk);
             nErrors += pCore != 0;
             nErrors += ((nAddress - pChunk->mnPriorSize) & (mnPageSize - 1)) != 0;
             nErrors += ((nAddress + nSize + 16) & (mnPageSize - 1)) != 0;
@@ -1363,13 +1379,14 @@ int GeneralAllocator::CheckChunk(const Chunk* pChunk) // 82B4E258
         }
         else
         {
+            const CoreBlock* pCore = FindCoreBlockForAddress(pChunk);
             nErrors += pCore == 0;
             nErrors += nAddress < reinterpret_cast<size_t>(pCore->mpCore);
             nErrors += nAddress >= reinterpret_cast<size_t>(pCore->mpCore) + pCore->mnSize;
             nErrors += nAddress + nSize >= reinterpret_cast<size_t>(pCore->mpCore) + pCore->mnSize;
             if (pChunk == mpTopChunk)
             {
-                nErrors += !(pChunk->mpPrevChunk == pChunk && pChunk->mpNextChunk == pChunk);
+                nErrors += !GetChunkIsListHead(pChunk);
                 nErrors += nSize < 16;
                 nErrors += !(pChunk->mnSize & 1);
             }
@@ -1389,40 +1406,41 @@ int GeneralAllocator::CheckFreeChunk(const Chunk* pChunk) // 82B4E498
     const unsigned int nSize = GetChunkSize(pChunk);
     Chunk* pNext = GetChunkAtOffset(pChunk, nSize);
     int nErrors = CheckChunk(pChunk);
-    nErrors += (pChunk->mnSize >> 1) & 1;
-    nErrors += GetChunkAtOffset(pChunk, GetChunkSize(pChunk))->mnSize & 1;
-    if (nSize < 16) nErrors += nSize > 4;
-    else
+    nErrors += GetChunkIsInUse(pChunk);
+    nErrors += GetChunkIsMMapped(pChunk) != 0;
+    if (nSize >= 16)
     {
-        nErrors += !(pChunk->mnSize & 1);
-        nErrors += nSize != pNext->mnPriorSize;
-        nErrors += (reinterpret_cast<size_t>(pChunk) & 7) != 0;
         nErrors += (nSize & 7) != 0;
-        nErrors += !(pChunk == mpTopChunk || (GetChunkAtOffset(pNext, GetChunkSize(pNext))->mnSize & 1));
-        nErrors += pChunk->mpPrevChunk->mpNextChunk != pChunk;
+        nErrors += (reinterpret_cast<size_t>(pChunk) & 7) != 0;
+        nErrors += nSize != pNext->mnPriorSize;
+        nErrors += !GetPrevChunkIsInUse(pChunk);
+        nErrors += !(pChunk == mpTopChunk || GetChunkIsInUse(pNext));
         nErrors += pChunk->mpNextChunk->mpPrevChunk != pChunk;
+        nErrors += pChunk->mpPrevChunk->mpNextChunk != pChunk;
         if (pChunk == pChunk->mpNextChunk || pChunk == pChunk->mpPrevChunk)
         {
+            nErrors += pChunk->mpPrevChunk != pChunk->mpNextChunk;
             nErrors += mpTopChunk != pChunk;
-            nErrors += pChunk->mpNextChunk != pChunk->mpPrevChunk;
         }
     }
+    else
+        nErrors += nSize > 4;
     return nErrors;
 }
 int GeneralAllocator::CheckUsedChunk(const Chunk* pChunk) // 82B4E630
 {
     PPMAutoMutex lock(mpMutex);
     int nErrors = CheckChunk(pChunk);
-    if (!(pChunk->mnSize & 2))
+    if (!GetChunkIsMMapped(pChunk))
     {
-        Chunk* pNext = GetChunkAtOffset(pChunk, GetChunkSize(pChunk));
-        nErrors += !(pNext->mnSize & 1);
-        if (!(pChunk->mnSize & 1))
-            nErrors += pChunk->mnPriorSize != GetChunkSize(GetChunkAtOffset(pChunk, -static_cast<int>(pChunk->mnPriorSize)));
+        const Chunk* pNext = GetNextChunk(pChunk);
+        nErrors += !GetChunkIsInUse(pChunk);
+        if (!GetPrevChunkIsInUse(pChunk))
+            nErrors += GetNextChunk(GetPrevChunk(pChunk)) != pChunk;
         if (pNext == mpTopChunk)
         {
+            nErrors += !GetPrevChunkIsInUse(pNext);
             nErrors += GetChunkSize(pNext) < 16;
-            nErrors += !(pNext->mnSize & 1);
         }
     }
     return nErrors;

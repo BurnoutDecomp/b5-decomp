@@ -33,32 +33,25 @@ namespace core
 // ---------------------------------------------------------------------------
 s32 EaLayer32Block::GetUsableSamples()
 {
-    u32 mode = muMode;
     s32 result = 576;
 
-    if (mode == 0)
+    switch (muMode)
     {
+    case 0:
         result = 576 - static_cast<s32>(muFreeOffset);
-        if (muState == 0)
-            return static_cast<s32>(muUsedCount);
-        return result;
+        if (static_cast<s32>(muState) == 0)
+            result = static_cast<s32>(muUsedCount);
+        break;
+    case 1:
+        if (static_cast<s32>(muState) == 0)
+            result = static_cast<s32>(muUsedCount);
+        break;
+    case 2:
+        if (static_cast<s32>(muState) == 0)
+            result = 2 * static_cast<s32>(muUsedCount);
+        break;
     }
-
-    if (mode == 1)
-    {
-        if (muState == 0)
-            return static_cast<s32>(muUsedCount);
-        return result;
-    }
-
-    // mode == 2 (the asm's `cmplwi cr6, r10, 3; bgelr` returns 576 for mode >= 3).
-    if (mode >= 3)
-        return result;
-
-    // mode == 2
-    if (muState != 0)
-        return result;
-    return 2 * static_cast<s32>(muUsedCount);
+    return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -86,30 +79,37 @@ s32 EaLayer32Block::Read(const s16* pData)
 {
     const u8* p = reinterpret_cast<const u8*>(pData);
 
-    u32 hdr16 = (static_cast<u32>(p[0]) << 8) | static_cast<u32>(p[1]);
-    muChannels = ((hdr16 >> 14) & 1u) + 1u;
-    s32 result = static_cast<s32>(hdr16 & 0xFFFu);
+    u16 lsHeader;
+    u8* pHeader = reinterpret_cast<u8*>(&lsHeader);
+    pHeader[0] = p[0];
+    pHeader[1] = p[1];
 
-    u32 nextOffset = 0;
+    const s32 liHeaderValue = static_cast<s16>(lsHeader);
+    s32 result = liHeaderValue & 0xFFF;
+    muChannels = ((liHeaderValue >> 14) & 1) + 1;
+
+    s32 nextOffset = 0;
 
     // Bit 15 set == negative signed short == long form.
-    if (hdr16 & 0x8000u)
+    if (lsHeader & 0x8000)
     {
-        u32 hdr32 = (static_cast<u32>(p[2]) << 24)
-                  | (static_cast<u32>(p[3]) << 16)
-                  | (static_cast<u32>(p[4]) << 8)
-                  | (static_cast<u32>(p[5]));
-
+        s32 liHeader;
+        u8* pLong = reinterpret_cast<u8*>(&liHeader);
+        pLong[0] = p[2];
+        pLong[1] = p[3];
+        pLong[2] = p[4];
+        pLong[3] = p[5];
         muState = 0;
-        muMode = (hdr32 >> 30) & 3u;
-        muFreeOffset = (hdr32 >> 20) & 0x3FFu;
-        u32 granuleLen = hdr32 & 0x3FFu;
+
+        muMode = (liHeader >> 30) & 3;
+        muFreeOffset = (liHeader >> 20) & 0x3FF;
+        s32 granuleLen = liHeader & 0x3FF;
         muGranuleLen = granuleLen;
-        muUsedCount = (hdr32 >> 10) & 0x3FFu;
+        muUsedCount = (liHeader >> 10) & 0x3FF;
 
         if (granuleLen > 0)
             muState = 6;
-        nextOffset = granuleLen + 6u;
+        nextOffset = granuleLen + 6;
     }
     else
     {
@@ -120,7 +120,7 @@ s32 EaLayer32Block::Read(const s16* pData)
         muState = 2;
     }
 
-    muNextOffset = nextOffset;
+    muNextOffset = static_cast<u32>(nextOffset);
     return result;
 }
 
