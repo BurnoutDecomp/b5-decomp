@@ -145,6 +145,7 @@ const char* StreamingEffect::GetTypeName() const
 }
 
 
+// @ 0x826EE8D0 (DWARF BrnStreamingEffect.cpp:119). The settings are bound on every attach to the global data's StreamSettings.
 bool StreamingEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
@@ -155,23 +156,7 @@ bool StreamingEffect::Attach()
     mVoice.Create(mCreateParams);
     mVoice.Play(0);
 
-    // @0x826EE97C..0x826EEA30 (export hole, read from the image): the console binds
-    // mStreamSettings HERE, on every attach, to the BurnoutGlobalData `StreamSettings`
-    // RefSpec (layout +0x440, reached through mpLogicModule+0x1350C ==
-    // SoundLogicModule::mBurnoutGlobalData), asserts the two arrays are the same
-    // length, then looks this stream's ContentSpec up for its authored volume:
-    //     lwz  r11, 0x28(r31) ; lwzx r11, r11, 0x1350C ; addi r4, r11, 0x440
-    //     bl   Attrib::Instance::ChangeWithDefault(&mStreamSettings, r4)
-    //     Get/GetLength(ContentSpecs) == Get/GetLength(Volumes)   ; assert :0x87
-    //     bl   FindStreamSettings(&mStreamSettings, mCreateParams.mContentSpecName)
-    //     stfs f1, 0xCC(r31)                                      ; mfGain
-    // There is no "collection present?" guard on the console: an unresolved RefSpec
-    // leaves the instance empty, both lengths read 0 and FindStreamSettings returns
-    // its not-found 1.0f (flt_82001C98) -- the same value the old invented else-arm
-    // produced, which is why every stream in the build sat at gain 1.0.
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    mStreamSettings.ChangeWithDefault(lpModule->GetGlobalData().StreamSettings());
+    mStreamSettings.ChangeWithDefault(GetBrnLogicModule()->GetGlobalData().StreamSettings());
     CGS_ASSERT_AT(mStreamSettings.Num_ContentSpecs() == mStreamSettings.Num_Volumes(),
                "mStreamSettings.Num_ContentSpecs() == mStreamSettings.Num_Volumes()", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 135);
     mfGain = FindStreamSettings(mStreamSettings, mCreateParams.mContentSpecName);
@@ -181,16 +166,6 @@ bool StreamingEffect::Attach()
     mfTimeThroughFade = 0.0f;
     mfGainPreFade = 0.0f;
     mbBufferReleased = false;
-
-    // [DIAG] NOT IN THE X360 BINARY (BRN_STREAM_DIAG=1). The voice bring-up, in the
-    // order the arithmetic runs: the ContentSpec asked for, whether a Playback::Content
-    // object exists for it, the voice object + ident, and the streamsettings gain this
-    // effect will multiply the user's volume by.
-
-    // [DIAG] NOT IN THE X360 BINARY (BRN_STREAM_DIAG=1). The settings TABLE as the
-    // binary search sees it: is ContentSpecs ascending (the search's precondition),
-    // and does a LINEAR scan find this spec where the search did not? Printed once
-    // per session for the shape, once per attach for the scan.
     return true;
 }
 
@@ -200,28 +175,24 @@ void StreamingEffect::UpdateParams(f32 af32DeltaTime)
     mfTimeThroughFade += af32DeltaTime;
 }
 
+// @ 0x826E2540 (DWARF BrnStreamingEffect.cpp:82).
 void StreamingEffect::ProcessUpdate()
 {
-    const StreamRequest lRequest = GetRequest();
-    CGS_ASSERT_AT(lRequest.mpAttachment != 0, "GetRequest().mpAttachment", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 88);
-    if (!lRequest.mpAttachment)
-        return;
+    CGS_ASSERT_AT(GetRequest().mpAttachment, "GetRequest().mpAttachment", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 88);
 
     mVoice.Update();
-    const CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE leStage = mVoice.GetUpdateStage();
-
-    if (leStage != CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE &&
-        leStage != CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_FINISHED)
+    if (mVoice.IsAlive())
     {
-        lRequest.mpAttachment->UpdateVoiceParams(mVoice, mfGain, mfElapsedTime);
-        return;
+        GetRequest().mpAttachment->UpdateVoiceParams(mVoice, mfGain, mfElapsedTime);
     }
-
-    StreamingState* lpState = static_cast<StreamingState*>(mpState);
-    if (lpState && lpState->Detach())
+    else
     {
-
-        lRequest.mpAttachment->StreamStopped();
+        const StreamRequest lCachedRequest = GetRequest();    // :97, the detach clears the state's own
+        CgsSound::Logic::State* lpState = GetStateBase();     // :99
+        if (lpState->Detach())
+        {
+            lCachedRequest.mpAttachment->StreamStopped();
+        }
     }
 }
 
@@ -321,28 +292,33 @@ bool StreamingEffect::IsBusy() const
     return mVoice.IsAlive() && !mVoice.IsPlaying();
 }
 
-f32 StreamingEffect::FindStreamSettings(const Attrib::Gen::streamsettings& arSettings,
-                                        CgsSound::Logic::Command::QueueElement auContentSpec) const
+// @ 0x82683BC0 (DWARF BrnStreamingEffect.cpp:323). A binary search of the ascending ContentSpecs; 1.0 when the stream has no entry.
+f32 StreamingEffect::FindStreamSettings(const Attrib::Gen::streamsettings& lStreamSettings,
+                                        CgsSound::Logic::Command::QueueElement lContentSpecName)
 {
-    s32 liLow = 0;
-    s32 liHigh = static_cast<s32>(arSettings.Num_ContentSpecs()) - 1;
+    s32 liLow  = 0;                                                               // :325
+    s32 liHigh = static_cast<s32>(lStreamSettings.Num_ContentSpecs()) - 1;        // :326
+
     while (liLow <= liHigh)
     {
-        const s32 liMiddle = (liLow + liHigh) / 2;
-        const u32 luSpec = arSettings.ContentSpecs(static_cast<u32>(liMiddle));
-        if (auContentSpec < luSpec)
-            liHigh = liMiddle - 1;
-        else if (auContentSpec > luSpec)
-            liLow = liMiddle + 1;
+        const s32 liMidPoint = (liLow + liHigh) / 2;   // :330
+        if (lContentSpecName < lStreamSettings.ContentSpecs(liMidPoint))
+        {
+            liHigh = liMidPoint - 1;
+        }
+        else if (lContentSpecName > lStreamSettings.ContentSpecs(liMidPoint))
+        {
+            liLow = liMidPoint + 1;
+        }
         else
-            return arSettings.Volumes(static_cast<u32>(liMiddle));
+        {
+            return lStreamSettings.Volumes(liMidPoint);
+        }
     }
-    // @0x82683CAC: the console's own miss report, gated on message-filter bit 0, then
-    // flt_82001C98 == 1.0f.
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint)
+
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        *CgsDev::Log::gpDebugPrint << "FindStreamSettings : Not found for "
-                                   << static_cast<s32>(auContentSpec) << "\n";
+        *CgsDev::Log::gpDebugPrint << "FindStreamSettings : Not found for " << lContentSpecName << "\n";
     }
     return 1.0f;
 }

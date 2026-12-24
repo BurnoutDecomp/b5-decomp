@@ -7,6 +7,9 @@
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"   // GuiEventAudioTraxPlayOrder
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"
 #include "GameSource/Sound/Streaming/BrnIStreamUser.h"
+#include "GameSource/Sound/BrnMixerData.h"                    // BrnSound::EMusicType
+#include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"     // RootInputBuffer::GameModeOutputInterface
+#include "GameSource/AttribSys/Enums/eLanguage.h"
 
 namespace BrnGameState { namespace GameStateModuleIO { struct GameModeOutputInterface; } }
 
@@ -16,41 +19,49 @@ namespace Module { struct SoundLogicModule; }
 namespace Logic
 {
 extern bool KB_MUSIC_MUTE;
-extern f32 KF_MUSIC_HIGH_PASS_ORDER;
-extern f32 KF_MUSIC_LOW_PASS_ORDER;
-extern f32 KF_MUSIC_HIGH_PASS_Q;
-extern f32 KF_MUSIC_LOW_PASS_Q;
-extern f32 KF_JUMP_HPF_OPEN_FREQUENCY;
-extern f32 KF_JUMP_HPF_OPEN_TIME;
-extern f32 KF_JUMP_HPF_CLOSE_TIME;
 namespace Streaming { class StreamingStateManager; }
 struct MixerControl;   // BrnMixerControl.h -- the +0x230 controller (effect id 0)
 
 class MusicStream : public Streaming::IStreamUser
 {
 public:
-    enum EState
+    enum eMusicState
     {
-        E_STOPPED = 0,
-        E_PLAYING = 1,
-        E_STOP_REQUESTED = 2,
-        E_FADING_OUT = 3,
-        E_PAUSING = 4
+        E_MUSIC_STATE_NOT_PLAYING = 0,
+        E_MUSIC_STATE_PLAYING = 1,
+        E_MUSIC_STATE_START_FADE_OUT = 2,
+        E_MUSIC_STATE_FADING_OUT = 3,
+        E_MUSIC_STATE_FADING_TO_PAUSE = 4
     };
 
-    MusicStream();
-    void Construct();
+    // DWARF BrnMusicEffect.h:870, header-inline (HUDEffect::HUDEffect 0x826E1B78..0x826E1BAC, MusicEffect::MusicEffect).
+    void Construct()
+    {
+        meMusicState = E_MUSIC_STATE_NOT_PLAYING;
+        mfTimeThroughFade = 0.0f;
+        mfFadeTime = 0.0f;
+        mfStreamVolume = 0.0f;
+        mfStreamHighPassFreq = 0.0f;
+        mfStreamLowPassFreq = 96000.0f /* 0x820AA8F0 */;
+        muPriority = 0;
+        mbStreamPaused = false;
+        mbInternalPause = false;
+        mbSongQueued = false;
+        mu8QueuedOutputSlot = 0;
+        mu8OutputSlot = 0;
+        meVoiceWrapperUpdateStage.Flush(CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE);
+    }
     // DWARF BrnMusicEffect.h:901, header-inline (ARTIST has no out-of-line copy: every caller expands it, e.g.
     // HUDEffect::Attach 0x8269C484..0x8269C4F8 and MusicEffect::Attach 0x8269CC60): the stream stopped and
     // silent, the low-pass fully open, then the voice-stage pair cleared.
     bool Prepare(u32 auPriority)
     {
-        meState = E_STOPPED;
+        meMusicState = E_MUSIC_STATE_NOT_PLAYING;
+        mfTimeThroughFade = 0.0f;
         mfFadeTime = 0.0f;
-        mfFadeDuration = 0.0f;
-        mfVolume = 0.0f;
-        mfHighPassFrequency = 0.0f;
-        mfLowPassFrequency = 96000.0f;
+        mfStreamVolume = 0.0f;
+        mfStreamHighPassFreq = 0.0f;
+        mfStreamLowPassFreq = 96000.0f /* 0x820AA8F0 */;
         muPriority = auPriority;
         mbStreamPaused = false;
         mbSongQueued = false;
@@ -61,79 +72,47 @@ public:
     }
     void Queue(CgsSound::Playback::Name aContentSpec,
                CgsSound::Logic::Module* apModule, u8 auOutputSlot);
-    void Stop(f32 afFadeOut = 0.25f);
     void Update(Streaming::StreamingStateManager* apStreamingManager, f32 afDeltaTime);
     void SetSongQueued(bool abSongQueued);
     u8 GetOutputSlot() const { return mu8OutputSlot; }
     void SetPriority(u32 auPriority) { muPriority = auPriority; }
-    void SetVolume(f32 afVolume) { mfVolume = afVolume; }
-    void SetHighPassFreq(f32 afFrequency) { mfHighPassFrequency = afFrequency; }
-    void SetLowPassFreq(f32 afFrequency) { mfLowPassFrequency = afFrequency; }
+    void SetVolume(f32 afVolume) { mfStreamVolume = afVolume; }
+    void SetHighPassFreq(f32 afFrequency) { mfStreamHighPassFreq = afFrequency; }
+    void SetLowPassFreq(f32 afFrequency) { mfStreamLowPassFreq = afFrequency; }
 
-    // ---- the three X360-INLINED stream idioms MusicEffect uses ------------------
-    // Every MusicEffect call site folds these by hand; they are named here so the
-    // effect reads like the console's source instead of repeating the bit patterns.
-    //
-    // (a) "playing or waiting to play" -- `meState == E_PLAYING || meState == E_PAUSING
-    //     || mbSongQueued`, the guard in front of most of the console's stops
-    //     (e.g. MusicEffect::Notify @0x826BBAF8 case 10, UpdateParams @0x826FE5C8 case 1).
+    // DWARF BrnMusicEffect.h:932.
     bool IsPlaying() const
     {
-        return meState == E_PLAYING || meState == E_PAUSING || mbSongQueued;
+        return meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE || mbSongQueued;
     }
-    // (b) the folded Stop: `if (meState in [E_PLAYING..E_PAUSING]) { mfFadeDuration = f;
-    //     meState = E_STOP_REQUESTED; } mbSongQueued = false;`.  NOT MusicStream::Stop():
-    //     the console writes mbSongQueued directly (no SetSongQueued assert) and does not
-    //     reset mfFadeTime here -- Update()'s E_STOP_REQUESTED arm does that next tick.
-    void StopAndUnqueue(f32 afFadeOut)
+    // DWARF BrnMusicEffect.h:952. ProcessUpdate 0x826F6D70 tests the pair in this order.
+    bool IsPaused() const { return mbStreamPaused || mbInternalPause; }
+    void SetPaused(bool lbPaused) { mbStreamPaused = lbPaused; }   // h:988
+
+    // DWARF BrnMusicEffect.cpp:356 / :384 / :408. ARTIST has no out-of-line copy of the three: every caller expands them
+    // (e.g. MusicEffect::UpdateParams 0x826FE5C8). FadeFromPause reads no parameter (PS3 0x824A14).
+    void FadeOut(f32 lfFadeTime)
     {
-        if (meState == E_PLAYING || meState == E_STOP_REQUESTED ||
-            meState == E_FADING_OUT || meState == E_PAUSING)
+        if (meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_START_FADE_OUT ||
+            meMusicState == E_MUSIC_STATE_FADING_OUT || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE)
         {
-            mfFadeDuration = afFadeOut;
-            meState = E_STOP_REQUESTED;
+            mfFadeTime = lfFadeTime;
+            meMusicState = E_MUSIC_STATE_START_FADE_OUT;
         }
         mbSongQueued = false;
     }
-    // (c) the folded Pause/duck: `if (meState == E_PLAYING || meState == E_PAUSING)
-    //     { mfFadeTime = 0; mfFadeDuration = f; meState = E_PAUSING; }` -- fade the voice
-    //     out over f and then internally pause it (Update()'s E_PAUSING arm, X360
-    //     MusicStream::Update @0x826871F8 case 4).
-    void PauseWithFade(f32 afFadeOut)
+    void FadeToPause(f32 lfFadeTime)
     {
-        if (meState == E_PLAYING || meState == E_PAUSING)
+        if (meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE)
         {
-            mfFadeTime = 0.0f;
-            mfFadeDuration = afFadeOut;
-            meState = E_PAUSING;
+            mfTimeThroughFade = 0.0f;
+            mfFadeTime = lfFadeTime;
+            meMusicState = E_MUSIC_STATE_FADING_TO_PAUSE;
         }
     }
-    void SetStreamPaused(bool abPaused) { mbStreamPaused = abPaused; }
-    // (d) the RESUME half of (c). PauseWithFade -> Update()'s E_PAUSING arm leaves the
-    //     stream in E_PLAYING with mbInternalPause SET; only this clears it again, and
-    //     UpdateVoiceParams turns the pair into the voice's PauseControl. The X360
-    //     writes the byte inline: UpdateParams @0x826FE5C8 case 1/14 does
-    //     `if (!Secondary.IsPlaying()) *(this + 260) = 0` -- +260 is the EA Trax
-    //     stream's mbInternalPause (its base +88), NOT mbStreamPaused (+261, which the
-    //     prologue writes unconditionally for all three streams).
-    void SetInternalPaused(bool abPaused) { mbInternalPause = abPaused; }
-    // Either pause byte holds the voice's PauseControl at 1 (UpdateVoiceParams). The
-    // X360 tests them as a pair -- ProcessUpdate @0x826F6D70 `*(a1+261) || *(a1+260)`.
-    bool IsPaused() const { return mbStreamPaused || mbInternalPause; }
-    EState GetState() const { return meState; }
-
-    // ---- X360 MusicStream +0x04 / +0x08 -----------------------------------------
-    // GetCreateParams @0x82687368 returns `this + 12`, so two words sit BETWEEN the
-    // IStreamUser vptr and mCreateParams: the voice's CURRENT and PREVIOUS update stage.
-    // UpdateVoiceParams @0x826BB6F0 opens with
-    //     *(this + 8) = *(this + 4);  *(this + 4) = voice.meUpdateStage;   // VoiceWrapper +0x48
-    // MusicEffect::Attach @0x8269CC60 zeroes both on all four streams, and UpdateParams
-    // @0x826FE5C8 case 12 (@0x826FF694..6D0) posts GuiOut 504 -- "menu-stream audio
-    // ready", the MovieManager's WAITING_FOR_AUDIO -> PLAYING trigger -- on the
-    // transition into VoiceWrapper::E_UPDATE_STAGE_PLAYING, not on steady stages.
-    bool HasVoiceStartedPlaying() const
+    void FadeFromPause(f32 lfFadeTime)
     {
-        return meVoiceWrapperUpdateStage.HasChangedTo(CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING);
+        mbInternalPause = false;
     }
 
     const CgsSound::Logic::VoiceWrapper::CreateParams& GetCreateParams() const ;
@@ -141,20 +120,18 @@ public:
                            f32 afGain, f32 afElapsedTime) ;
     void StreamStopped() ;
 
-private:
-public:
     // DWARF BrnMusicEffect.h:63 `DataPoint<VoiceWrapper::E_UPDATE_STAGE> meVoiceWrapperUpdateStage` (public): current at +0x04,
-    // previous at +0x08 (see HasVoiceStartedPlaying). Prepare flushes it through the DataPoint member, which is what makes ARTIST's
+    // previous at +0x08 (UpdateParams 0x826FF694 posts on its change to PLAYING). Prepare flushes it through the DataPoint member, which is what makes ARTIST's
     // inlined Prepare address every field through the stream's own pointer (0x8269CD44..0x8269CE20, HUDEffect::Attach 0x8269C49C).
     CgsSound::Utils::DataPoint<CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE> meVoiceWrapperUpdateStage;
 private:
-    CgsSound::Logic::VoiceWrapper::CreateParams mCreateParams;   // +0x0C
-    EState meState;
+    CgsSound::Logic::VoiceWrapper::CreateParams mParams;   // +0x0C
+    eMusicState meMusicState;
+    f32 mfTimeThroughFade;
     f32 mfFadeTime;
-    f32 mfFadeDuration;
-    f32 mfVolume;
-    f32 mfHighPassFrequency;
-    f32 mfLowPassFrequency;
+    f32 mfStreamVolume;
+    f32 mfStreamHighPassFreq;
+    f32 mfStreamLowPassFreq;
     u32 muPriority;
     bool mbInternalPause;
     bool mbStreamPaused;
@@ -182,8 +159,7 @@ public:
     // 230 Hz rest). 24 bytes at MusicEffect+0x34. Bodies in BrnMusicEffect.cpp:
     //   Prepare @0x82687480 (export hole; read from the image), Release @0x82687648,
     //   Update @0x826877E0. Construct is the inlined seed in MusicEffect::Attach
-    //   @0x8269CE48 (state 1, start 230 Hz, current 0); the ctor @0x826C8DB4 zeroes
-    //   the state (DESTRUCTED).
+    //   @0x8269CE48 (state 1, start 230 Hz, current 0); MusicEffect's constructor stores nothing here.
     struct JumpHpf
     {
         enum EJumpFilterState
@@ -196,10 +172,6 @@ public:
             E_JUMPHPFSTATE_CLOSING     = 5,
             E_JUMPHPFSTATE_MAX         = 6
         };
-
-        JumpHpf() : meState(E_JUMPHPFSTATE_DESTRUCTED), mfStartFrequency(0.0f),
-                    mfFrequencyGain(0.0f), mfCurrentFrequency(0.0f), mfTimeThrough(0.0f),
-                    mfTime(0.0f) {}
 
         void Construct();                                  // :574 (inlined @0x8269CE48)
         bool Prepare(f32 afTargetFrequency, f32 afTime);   // :579 @0x82687480
@@ -217,25 +189,6 @@ public:
         f32              mfTime;           // +0x14
     };
 
-    // The music-type discriminant GetMusicType @0x8269CE70 returns and UpdateParams
-    // @0x826FE5C8 switches on. The values are the console's own switch labels; the
-    // names are from the arm each one drives (every one of them is attested by the
-    // stream + output slot it queues, e.g. type 2 -> GetEventStartContentSpec on
-    // mSecondaryStream slot 2). Types 7/8/9/10/13 never appear in either function.
-    enum EMusicType
-    {
-        E_MUSIC_TYPE_NONE             = 0,
-        E_MUSIC_TYPE_EATRAX_IN_GAME   = 1,   // EA Trax, inside a game mode
-        E_MUSIC_TYPE_EVENT_START      = 2,
-        E_MUSIC_TYPE_EVENT_END        = 3,
-        E_MUSIC_TYPE_JUNKYARD         = 4,   // (UpdateParams case 4: nothing to do)
-        E_MUSIC_TYPE_CAR_UNLOCKED     = 5,
-        E_MUSIC_TYPE_PICTURE_PARADISE = 6,
-        E_MUSIC_TYPE_SHOWTIME         = 11,
-        E_MUSIC_TYPE_MENU             = 12,
-        E_MUSIC_TYPE_EATRAX_FREEBURN  = 14   // EA Trax, no game mode running
-    };
-
     // EA Trax play order, set by sound message 11 (GUI event 462, GuiEventAudioTraxPlayOrder). SelectSong
     // @0x8269D5E8 branches on it: ETraxPlayOrderMode RANDOM (1) is shuffle (random pick, never the current
     // song), SEQUENTIAL (0) walks forward from the current index; anything else asserts. ARTIST's assert text
@@ -248,13 +201,24 @@ public:
         // DWARF BrnMusicEffect.h:47 (member typedef of EaTraxData, named by UpdateSongs' lpAvailableSongs).
         typedef CgsContainers::FastBitArray<128> EATraxArrayType;
 
-        EaTraxData();
+        void Construct()   // h:519
+        {
+            mAvailableInEventSongs.Construct();
+            mAvailableInFreeBurnSongs.Construct();
+            mRemainingSongs.Construct();
+            mPreviewTrack.Flush(-1);
+            miSongIndex = -1;
+            mpLogicModule = 0;
+            mePlayOrder = PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL;
+            mbPendingChange = false;
+            mbPlayFromEATraxSlider = false;
+        }
         bool Prepare(Module::SoundLogicModule* apLogicModule);
 
         // X360 0x8269D5E8, DWARF BrnMusicEffect.h:537 `int32_t SelectSong(int32_t, EMusicType) const`. Return the
         // index of the next song to play out of [0, liTotalSongs), or -1 when no song is both still "remaining"
         // and enabled for this music type. leCurrentMusicType picks which enabled-song mask is used.
-        s32 SelectSong(s32 liTotalSongs, s32 leCurrentMusicType) const;
+        s32 SelectSong(s32 liTotalSongs, EMusicType leCurrentMusicType) const;
         // X360 0x8269DF30. Assert the song is still in mRemainingSongs, clear its bit
         // (so the playlist does not repeat it) and record it as the current song.
         void SetCurrentSong(s32 aiSong);
@@ -312,7 +276,9 @@ public:
 private:
     // X360 0x8269CE70. Derive the music type from the sound root input's game-mode
     // interface, the pending one-shot type and the junkyard ambience.
-    s32 GetMusicType(const void* apGameModeInterface) const;
+    EMusicType GetMusicType(const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface) const;   // DWARF BrnMusicEffect.cpp:1309
+    // DWARF BrnMusicEffect.cpp:1669, inlined in UpdateParams (ARTIST 0x826FE7D4..0x826FE7DC).
+    void UpdatePause(bool lbPaused);
     // X360 0x8269D260. Drop the current song if the playlist stopped allowing it, and
     // take it out of mRemainingSongs. Runs only when message 7/8 changed the playlist.
     void UpdateSongs();
@@ -329,6 +295,11 @@ private:
     // DecFIGS BrnMusicEffect.h:371..424. ARTIST 0x8269D130 reads mbWonEvent at +4.
     struct FinishData
     {
+        void Construct()   // h:379
+        {
+            miRank = 0;
+            mbValid = false;
+        }
         void Update(s32 liRank, bool lbWonEvent)
         {
             miRank = liRank;
@@ -366,20 +337,17 @@ private:
     FinishData mFinishData;      // +0x214, populated by the event-results message
     CgsSound::Playback::Name mCarUnlockName;   // +0x21C  message 28's ContentSpec (DWARF BrnMusicEffect.h:349)
     CgsSound::Playback::Name mMenuStreamName;  // +0x220  message 13's ContentSpec (DWARF BrnMusicEffect.h:352)
-    s32  meMusicType;            // +0x224
-    s32  mePrevMusicType;        // adjusted +0x228
-    Streaming::StreamingStateManager* mpStreamingStateManager; // adjusted +0x22C
-    MixerControl* mpMixerControl; // adjusted +0x230
-    s32  mePendingMusicType;     // +0x234  one-shot type pushed by Notify (5/11/12)
-    s32  meJunkyardAmbience;     // +0x238  message 40
-    f32  mfLastVideoVolume; // adjusted +0x23C
-    s32  miPicParadiseMusic;     // +0x240  index into KA_CLASSICAL_MUSIC_DATA
-    bool mbHoldVolumes;          // +0x244  message 15 -- ProcessUpdate's early-out
-    bool mbMenuStreamIsVideo;    // +0x245  message 13 payload +4
-    bool mbMenuStreamOverCustom; // +0x246  message 13 payload +5
-    s32  meLanguage;             // +0x248  message 33 -> SpeechEffect::GetLanguage(payload);
-                                 //         read by GetStreamFromVideoName (@0x826BBA30 `lwz r4,0x24C(r30)`
-                                 //         off the MusicEffect-4 base == this+0x248)
+    CgsSound::Utils::DataPoint<EMusicType> mMusicType;         // +0x228  h:630
+    Streaming::StreamingStateManager* mpStreamingStateManager; // +0x230  h:631
+    const MixerControl* mpMixerControl;                        // +0x234  h:632
+    EMusicType meSpecialCaseMusic;                             // +0x238  h:633, pushed by Notify
+    EJunkyardAmbience meJunkyardAmbience;                      // +0x23C  h:634, message 40
+    f32  mfLastVideoVolume;                                    // +0x240  h:635
+    s32  miPicParadiseMusic;                                   // +0x244  h:636, index into KA_CLASSICAL_MUSIC_DATA
+    bool mbHoldVolumes;                                        // +0x248  h:638, message 15
+    bool mbRewardCreditsMusic;                                 // +0x249  h:639, message 13
+    bool mbOverrideCustomSoundtracks;                          // +0x24A  h:640, message 13
+    AttribSys::Enums::eLanguage::eLanguage meLanguage;         // +0x24C  h:642, message 33
 };
 
 } // namespace Logic

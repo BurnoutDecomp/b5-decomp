@@ -6,24 +6,20 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"                // PlayerVoice::SK_PLAYER_SLOT_NAME
-#include <cmath>
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // MusicFiltVoiceSpec parameter names
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"        // MusicFiltVoiceSpec send name
+#include "rw/math/fpu/scalar_operation.h"                                // rw::math::fpu::IsZero / Clamp
 
 namespace BrnSound
 {
 namespace Logic
 {
-
-MusicStream::MusicStream()
-    : meVoiceWrapperUpdateStage(), mCreateParams(),
-      meState(E_STOPPED), mfFadeTime(0.0f), mfFadeDuration(0.0f),
-      mfVolume(0.0f), mfHighPassFrequency(0.0f), mfLowPassFrequency(96000.0f),
-      muPriority(0), mbInternalPause(false), mbStreamPaused(false),
-      mbSongQueued(false), mu8QueuedOutputSlot(0), mu8OutputSlot(0) {}
-
-void MusicStream::Construct()
-{
-    meVoiceWrapperUpdateStage.Flush(CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE);
-}
+// Defined in BrnMusicEffect.cpp (:21..:30), the source this file's functions come from.
+extern f32 KF_MUSIC_HIGH_PASS_ORDER;
+extern f32 KF_MUSIC_LOW_PASS_ORDER;
+extern f32 KF_MUSIC_HIGH_PASS_Q;
+extern f32 KF_MUSIC_LOW_PASS_Q;
+extern const f32 KF_MIN_LPF_FREQ;   // :62
 
 // ARTIST 0x8269CB88: create parameters are populated when a song is queued. The original lives in
 // BrnMusicEffect.cpp (its assert names that unity path, string 0x820ACDA8, line 323) and reads the
@@ -34,36 +30,23 @@ void MusicStream::Queue(CgsSound::Playback::Name aContentSpec,
 {
     CGS_ASSERT_AT(apModule != 0, "lpLogicModule",
                   "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnMusicEffect.cpp", 323);
-    mCreateParams.mpLogicModule = apModule;
-    mCreateParams.mFactoryName = static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-    mCreateParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("MusicFiltVoiceSpec"));
-    mCreateParams.mSlotName = static_cast<u32>(CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
-    mCreateParams.mContentSpecName = static_cast<u32>(aContentSpec.GetValue());
-    mCreateParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-    mCreateParams.miSendIndex = 0;
-    mCreateParams.mSubMixVoiceID = 1;
+    mParams.mpLogicModule = apModule;
+    mParams.mFactoryName = static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
+    mParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("MusicFiltVoiceSpec"));
+    mParams.mSlotName = static_cast<u32>(CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
+    mParams.mContentSpecName = static_cast<u32>(aContentSpec.GetValue());
+    mParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
+    mParams.miSendIndex = 0;
+    mParams.mSubMixVoiceID = 1;
     SetSongQueued(true);
     mu8QueuedOutputSlot = auOutputSlot;
 }
 
-void MusicStream::Stop(f32 afFadeOut)
-{
-    if (meState == E_STOPPED)
-    {
-        if (mbSongQueued)
-            SetSongQueued(false);
-        return;
-    }
-    mfFadeDuration = afFadeOut;
-    mfFadeTime = 0.0f;
-    meState = E_STOP_REQUESTED;
-}
-
 void MusicStream::Update(Streaming::StreamingStateManager* lpStreamingStateManager, f32 lf32TimeStep)
 {
-    switch (meState)
+    switch (meMusicState)
     {
-    case E_STOPPED:
+    case E_MUSIC_STATE_NOT_PLAYING:
         if (mbSongQueued)
         {
             // ARTIST 0x82687250..0x82687294 assembles both requests before posting.
@@ -74,30 +57,30 @@ void MusicStream::Update(Streaming::StreamingStateManager* lpStreamingStateManag
             mbInternalPause = false;
             SetSongQueued(false);
             mu8OutputSlot = mu8QueuedOutputSlot;
-            meState = E_PLAYING;
+            meMusicState = E_MUSIC_STATE_PLAYING;
         }
         break;
-    case E_PLAYING:
+    case E_MUSIC_STATE_PLAYING:
         break;
-    case E_STOP_REQUESTED:
-        mfFadeTime = 0.0f;
-        meState = E_FADING_OUT;
+    case E_MUSIC_STATE_START_FADE_OUT:
+        mfTimeThroughFade = 0.0f;
+        meMusicState = E_MUSIC_STATE_FADING_OUT;
         break;
-    case E_FADING_OUT:
-        mfFadeTime += lf32TimeStep;
-        if (mfFadeTime >= mfFadeDuration)
+    case E_MUSIC_STATE_FADING_OUT:
+        mfTimeThroughFade += lf32TimeStep;
+        if (mfTimeThroughFade >= mfFadeTime)
         {
             const Streaming::StreamStopRequest lStopRequest(this, 0.0f);
             lpStreamingStateManager->PostStreamRequest(lStopRequest);
-            meState = E_STOPPED;
+            meMusicState = E_MUSIC_STATE_NOT_PLAYING;
         }
         break;
-    case E_PAUSING:
-        mfFadeTime += lf32TimeStep;
-        if (mfFadeTime >= mfFadeDuration)
+    case E_MUSIC_STATE_FADING_TO_PAUSE:
+        mfTimeThroughFade += lf32TimeStep;
+        if (mfTimeThroughFade >= mfFadeTime)
         {
             mbInternalPause = true;
-            meState = E_PLAYING;
+            meMusicState = E_MUSIC_STATE_PLAYING;
         }
         break;
     }
@@ -114,64 +97,46 @@ void MusicStream::SetSongQueued(bool abSongQueued)
 
 const CgsSound::Logic::VoiceWrapper::CreateParams& MusicStream::GetCreateParams() const
 {
-    return mCreateParams;
+    return mParams;
 }
 
-void MusicStream::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
-                                    f32 afGain, f32)
+// @ 0x826BB6F0 (DWARF BrnMusicEffect.cpp:243).
+void MusicStream::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& lVoice, f32 lfStreamGain, f32 lfElapsedTime)
 {
-    // X360 @0x826BB6F0 first two stores: `*(this+8) = *(this+4); *(this+4) = *(voice+0x48)`
-    // -- the voice's update stage, latched for UpdateParams' 504 "audio ready" gate.
-    meVoiceWrapperUpdateStage.Update(arVoice.GetUpdateStage());
+    using namespace ParameterIndexes::MusicFiltVoiceSpec;
+    using namespace SendIndexes::MusicFiltVoiceSpec;
 
-    const u32 luPauseControl = static_cast<u32>(CgsSound::Playback::Name::MakeHash("PauseControl"));
-    const u32 luHighPassFrequency = static_cast<u32>(CgsSound::Playback::Name::MakeHash("HighPassFrequency"));
-    const u32 luHighPassOrder = static_cast<u32>(CgsSound::Playback::Name::MakeHash("HighPassOrder"));
-    const u32 luHighPassQ = static_cast<u32>(CgsSound::Playback::Name::MakeHash("HighPassQ"));
-    const u32 luLowPassFrequency = static_cast<u32>(CgsSound::Playback::Name::MakeHash("LowPassFrequency"));
-    const u32 luLowPassOrder = static_cast<u32>(CgsSound::Playback::Name::MakeHash("LowPassOrder"));
-    const u32 luLowPassQ = static_cast<u32>(CgsSound::Playback::Name::MakeHash("LowPassQ"));
+    meVoiceWrapperUpdateStage.Update(lVoice.GetUpdateStage());
 
-    arVoice.SetParameter(1, (mbInternalPause || mbStreamPaused) ? 1.0f : 0.0f,
-                         &luPauseControl);
-    arVoice.SetParameter(2, mfHighPassFrequency, &luHighPassFrequency);
-    arVoice.SetParameter(3, KF_MUSIC_HIGH_PASS_ORDER, &luHighPassOrder);
-    arVoice.SetParameter(4, KF_MUSIC_HIGH_PASS_Q, &luHighPassQ);
-
-    if (mfLowPassFrequency < 300.0f)
-        mfLowPassFrequency = 300.0f;
-    arVoice.SetParameter(5, mfLowPassFrequency, &luLowPassFrequency);
-    arVoice.SetParameter(6, KF_MUSIC_LOW_PASS_ORDER, &luLowPassOrder);
-    arVoice.SetParameter(7, KF_MUSIC_LOW_PASS_Q, &luLowPassQ);
-
-    f32 lfVolume = mfVolume;
-    if ((meState == E_FADING_OUT || meState == E_PAUSING) &&
-        std::fabs(mfFadeDuration) > 0.00000011920929f)
+    lVoice.SetParameter(1, ( mbStreamPaused || mbInternalPause ) ? 1.0f : 0.0f, gaMusicFiltVoiceSpecParameterNames[1]);
+    lVoice.SetParameter(2, mfStreamHighPassFreq, gaMusicFiltVoiceSpecParameterNames[2]);
+    lVoice.SetParameter(3, KF_MUSIC_HIGH_PASS_ORDER, gaMusicFiltVoiceSpecParameterNames[3]);
+    lVoice.SetParameter(4, KF_MUSIC_HIGH_PASS_Q, gaMusicFiltVoiceSpecParameterNames[4]);
+    if (mfStreamLowPassFreq < KF_MIN_LPF_FREQ)
     {
-        f32 lfFadeFraction = mfFadeTime / mfFadeDuration;
-        if (lfFadeFraction < 0.0f)
-            lfFadeFraction = 0.0f;
-        else if (lfFadeFraction > 1.0f)
-            lfFadeFraction = 1.0f;
-        lfVolume *= CgsSound::Utils::Curve::GetOutput(
-            1.0f - lfFadeFraction,
-            CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
+        mfStreamLowPassFreq = KF_MIN_LPF_FREQ;
     }
+    lVoice.SetParameter(5, mfStreamLowPassFreq, gaMusicFiltVoiceSpecParameterNames[5]);
+    lVoice.SetParameter(6, KF_MUSIC_LOW_PASS_ORDER, gaMusicFiltVoiceSpecParameterNames[6]);
+    lVoice.SetParameter(7, KF_MUSIC_LOW_PASS_Q, gaMusicFiltVoiceSpecParameterNames[7]);
 
-    const u32 luSend = mCreateParams.mSendName;
-    arVoice.SetGain(static_cast<u32>(mCreateParams.miSendIndex),
-                    afGain * lfVolume, &luSend);
-
-
+    f32 lfVolume = mfStreamVolume;   // :268
+    const bool lbIsFading = meMusicState == E_MUSIC_STATE_FADING_OUT || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE;   // :270
+    if (lbIsFading && !rw::math::fpu::IsZero(mfFadeTime))
+    {
+        const f32 lfNormalisedFadeTime = 1.0f - rw::math::fpu::Clamp(mfTimeThroughFade / mfFadeTime, 0.0f, 1.0f);   // :274
+        lfVolume *= CgsSound::Utils::Curve::GetOutput(lfNormalisedFadeTime, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
+    }
+    lVoice.SetGain(0, lfVolume * lfStreamGain, gaMusicFiltVoiceSpecSendNames[0]);
 }
 
 void MusicStream::StreamStopped()
 {
     // ARTIST 0x82687370: the state is cleared only while a stream is in one of the four running states
-    // (beq 1 / 2 / 3, bnelr 4; any other state, including E_STOPPED, leaves it).
-    if (meState == E_PLAYING || meState == E_STOP_REQUESTED || meState == E_FADING_OUT || meState == E_PAUSING)
+    // (beq 1 / 2 / 3, bnelr 4; any other state, including E_MUSIC_STATE_NOT_PLAYING, leaves it).
+    if (meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_START_FADE_OUT || meMusicState == E_MUSIC_STATE_FADING_OUT || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE)
     {
-        meState = E_STOPPED;
+        meMusicState = E_MUSIC_STATE_NOT_PLAYING;
     }
 }
 

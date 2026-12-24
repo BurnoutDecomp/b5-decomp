@@ -95,8 +95,9 @@ struct StreamingEffect : public BrnSound::Logic::BrnEffectObject
 
 protected:
     f32 GetFadeOut() const;
-    f32 FindStreamSettings(const Attrib::Gen::streamsettings& arSettings,
-                           CgsSound::Logic::Command::QueueElement auContentSpec) const;
+    // Static: ARTIST 0x82683BC0 takes the settings in r3 and the name in r4.
+    static f32 FindStreamSettings(const Attrib::Gen::streamsettings& lStreamSettings,
+                                  CgsSound::Logic::Command::QueueElement lContentSpecName);
 
     CgsSound::Logic::VoiceWrapper::CreateParams mCreateParams;
     CgsSound::Logic::VoiceWrapper mVoice;

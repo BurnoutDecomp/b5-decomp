@@ -117,16 +117,7 @@ f32 gafArraySinTable[513] =
 // arm multiplies by its negation, flt_820AD414 = -511.0f.
 static const f32 KF_LAST_ELEMENT_IN_ARRAY = 511.0f;
 
-// Both table arms read an entry the same way: fctiwz, then `slwi r10,r10,2 ; subf r11,r10,r11 ;
-// lfs 0(r11)` (0x8268975C..0x82689764, 0x826897A4..0x826897AC) -- table - (lnIndex << 2) in
-// 32-bit address arithmetic, i.e. entry -lnIndex. A NaN converts to 0x80000000 (fctiwz, and
-// x64's cvttss2si alike), whose byte offset wraps to 0: the console reads entry 0.
 #define CGS_ARTIST_SOUND_UTILS_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.cpp"
-
-static f32 ReadSinTable(s32 lnIndex)
-{
-    return gafArraySinTable[-lnIndex];
-}
 
 // ARTIST @ 0x82689698 (DWARF CgsSoundUtils.cpp:159). Every caller clamps its fraction to [0, 1]
 // first -- the fsel pair of Slope::GetValue, PathLine<2/3>::Update and InterpolateLine::Update,
@@ -144,8 +135,8 @@ f32 Curve::GetOutput(f32 lfFraction, ECurveType leCurve)
             return lfFraction;
 
         case E_POWER:
-            // fmuls by -511 (flt_820AD414), fctiwz: entry trunc(lfFraction * 511).
-            return ReadSinTable(static_cast<s32>(lfFraction * -KF_LAST_ELEMENT_IN_ARRAY));
+            // The compiler moves the index's sign into the product: fmuls by -511 (0x820AD414), then `subf` (0x82689748..0x82689760).
+            return gafArraySinTable[static_cast<s32>(lfFraction * KF_LAST_ELEMENT_IN_ARRAY)];
 
         case E_EQ_PWR_SQ:
         {
@@ -154,11 +145,8 @@ f32 Curve::GetOutput(f32 lfFraction, ECurveType leCurve)
         }
 
         case E_ONE_MINUS_EQPWR:
-            // Its own lookup, not a call into E_POWER (0x82689780..0x826897B0): fmsubs
-            // lfFraction * 511 - 511 rounded ONCE (native fmsubs -- bit-exact to it for every float in
-            // [0, 1]), fctiwz -- entry trunc(511 * (1 - lfFraction)) -- then 1 - the entry.
-            return 1.0f - ReadSinTable(static_cast<s32>(
-                lfFraction * KF_LAST_ELEMENT_IN_ARRAY - KF_LAST_ELEMENT_IN_ARRAY));
+            // Its own lookup, not a call into E_POWER: fmsubs lfFraction * 511 - 511 (0x82689790), the index's sign moved as above.
+            return 1.0f - gafArraySinTable[static_cast<s32>(-(lfFraction * KF_LAST_ELEMENT_IN_ARRAY) + KF_LAST_ELEMENT_IN_ARRAY)];
 
         case E_ONE_MINUS_EQPWR_SQ:
         {

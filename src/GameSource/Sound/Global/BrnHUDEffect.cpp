@@ -155,22 +155,28 @@ void HUDEffect::GameModeData::Reset()
 static const f32 KF_SLIPSTREAM_SPEED_FACTOR_START = 25.0f;
 static const f32 KF_SLIPSTREAM_SPEED_FACTOR_SCALE = 1.0f / 15.0f;
 
-// ---------------------------------------------------------------------------
-// HUDEffect::HUDEffect (Construct)  @ 0x826E1940
-//
-// MSVC's INLINED full-object constructor: it does NOT `bl` a base ctor; it installs the
-// BrnEffectObject dual leaf-vptr pair (this+0 primary off_820B588C, this+4
-// IResourceRequester off_820B5858) and zero-inits the base members directly, then
-// tail-constructs the embedded sub-objects. The native stream is +0x3A0..+0x3FF,
-// the separately owned slipstream Average<10,f32> is +0x400..+0x42F, and
-// GameModeData begins at +0x430. The typed members below reproduce those extents;
-// the Average member's identifier is descriptive because DecFIGS does not name it.
-// ---------------------------------------------------------------------------
+// @ 0x826E1940 (DWARF BrnHUDEffect.h:403).
 HUDEffect::HUDEffect()
-    : BrnEffectObject()   // dual vptr install (this+0 / this+4) + base member zero-init, BY NAME
-    // Member constructors initialize MusicStream, mSlipstreamAverage, and GameModeData
-    // in declaration order; GameModeData's explicit constructor is the ARTIST tail call.
 {
+    s32 liIndex;   // :406
+    for (liIndex = 0; liIndex < E_NUM_GAME_MODE_VOICES; ++liIndex)
+    {
+        maGameModeVoices[liIndex].Construct();
+    }
+    for (liIndex = 0; liIndex < E_NUM_VOICES; ++liIndex)
+    {
+        mau8MixerOutputs[liIndex] = 3;
+        mau8ChokeGroups[liIndex]  = 0;
+    }
+    for (liIndex = 0; liIndex < KI_MAX_MAPPINGS; ++liIndex)
+    {
+        mau8RoundRobins[liIndex] = 0;
+    }
+    mGameModeData.Construct();
+    mfTimeSinceLastTrigger  = 0.0f;
+    mLastReceivedHudMessage = 0;
+    muRoundRobin            = 0;
+    mMusicStream.Construct();
 }
 
 // ---------------------------------------------------------------------------
@@ -214,7 +220,7 @@ HUDEffect::~HUDEffect()
 // These are runtime-initialised file-scope globals, not rodata literals. The X360
 // CRT writer for gfSlipstreamScale is 0x82C62E08; see the definitions above.
 // ---------------------------------------------------------------------------
-f64 HUDEffect::GetSlipstreamAmount(Vector3 lPlayerPosition,
+f32 HUDEffect::GetSlipstreamAmount(Vector3 lPlayerPosition,
                                   Vector3 lFrontPredictedPosition,
                                   Vector3 lNegatedFrontDirection)
 {
@@ -235,7 +241,7 @@ f64 HUDEffect::GetSlipstreamAmount(Vector3 lPlayerPosition,
     lfDistanceFactor = ((-lfDistanceFactor) >= 0.0f) ? 0.0f : lfDistanceFactor;        // fsel: lower clamp -> 0
     lfDistanceFactor = ((1.0f - lfDistanceFactor) >= 0.0f) ? lfDistanceFactor : 1.0f;  // fsel: upper clamp -> 1
 
-    return static_cast<f64>((lfDistanceFactor * gfSlipstreamScale) * lfSpeedFactor);
+    return (lfDistanceFactor * gfSlipstreamScale) * lfSpeedFactor;
 }
 
 // =============================================================================
@@ -244,66 +250,26 @@ f64 HUDEffect::GetSlipstreamAmount(Vector3 lPlayerPosition,
 // original convoy slipstream stream and game-mode score cues.
 // =============================================================================
 
-// ---------------------------------------------------------------------------
-// HUDEffect::Attach()  @ 0x8269C3C8
-//
-// X360 store-for-store (r31 == the EffectBase sub-object, i.e. `this + 4`):
-//   *(a1 + 14)   += 1                      ; base attach counter (halfword)
-//   *(a1 + 36)    = 0                      ; base word
-//   Attrib::Instance::ChangeWithDefault(a1 + 1180, *(*(a1 + 40) + 79116) + 1280);
-//                                          ; mHudMessageData <- BurnoutGlobalData
-//                                          ;   +0x500 == the mHudMessages RefSpec
-//   *(a1 + 1204)  = 0                      ; mLastPlayedEvent.miAdditionalInformation
-//   *(a1 + 1212)  = 0 (64-bit)             ; mLastPlayedEvent.mHudMessageId
-//   *(a1 + 1200)  = 7                      ; mLastPlayedEvent.miAction     = 7
-//   *(a1 + 1196)  = 3                      ; mLastPlayedEvent.miComponentType = 3
-//   *(a1 + 1228)  = 0.5                    ; mfTimeSinceLastTrigger = 0.5 (armed:
-//                                          ;   IsReTrigger's guard is `< 0.5`, so a
-//                                          ;   freshly attached effect never reports
-//                                          ;   a re-trigger)
-//   *(a1 + 1220)  = 0 (64-bit)             ; mLastReceivedHudMessage
-//   4x over v5 = a1+640 stepping 92:       ; maGameModeVoices[4]
-//       *(v5 - 4) = 1.0 ; *v5 = 1.0 ; *(v5 + 4) = 3
-//                                          ; mfClientVolume / mfClientPitch /
-//                                          ; mu8MixerOutput = 3
-//   3x over v6 = a1+551:                   ; maVoices[3]
-//       *(v6 - 3) = 3   ; *v6++ = 0        ; mau8MixerOutputs = 3, mau8ChokeGroups = 0
-//   the MusicStream block (native +0x3A0..+0x3FF) reset to stopped/silent,
-//   LP 96000 Hz, priority 2, no pause/queue, stages/output slot 0
-//   the standalone slipstream Average (+0x400..+0x42F) zeroed
-//   return 1
-//
-// The X360 does NOT call the base EffectBase::Attach here: it inlines the two
-// base stores (the +14 counter and the +36 word). Expressed by name as the base
-// call, which performs exactly those.
-// ---------------------------------------------------------------------------
+// @ 0x8269C3C8 (DWARF BrnHUDEffect.cpp:158). The stream and its average are X360-only; ARTIST stores nothing at +0x3F4
+// (mbInternalPause) here.
 bool HUDEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    // DWARF BrnHUDEffect.cpp:173 declares one function-scope liIndex for both loops, and no module local.
-    s32 liIndex;
-    // No null test: ARTIST loads the module (+0x28) and its global data and calls
-    // ChangeWithDefault unconditionally (0x8269C400..0x8269C40C), as the PS3 body does.
-    mHudMessageData.ChangeWithDefault(
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetGlobalData().HudMessages());
+    // No null test: ARTIST loads the module (+0x28) and its global data and calls ChangeWithDefault unconditionally
+    // (0x8269C400..0x8269C40C), as the PS3 body does.
+    mHudMessageData.ChangeWithDefault(GetBrnLogicModule()->GetGlobalData().HudMessages());
 
-    // The "nothing has been played yet" sentinel the X360 seeds: component type 3
-    // and action 7 are outside the 1/2 range Notify handles, so the first real
-    // event can never match mLastPlayedEvent.
-    mLastPlayedEvent.miAdditionalInformation = 0;   // (+0xC is layout padding: ARTIST never stores it)
-    mLastPlayedEvent.mHudMessageId           = 0;
-    mLastPlayedEvent.miAction                = 7;
-    mLastPlayedEvent.miComponentType         = 3;
-    mfTimeSinceLastTrigger                   = 0.5f;
-    mLastReceivedHudMessage                  = 0;
+    // Component type 3 and action 7 match no real event.
+    mLastPlayedEvent.ConstructHudMessage(3, 7, 0, static_cast<CgsID>(0));   // :169
+    mLastReceivedHudMessage = 0;
+    mfTimeSinceLastTrigger  = 0.5f;
 
+    s32 liIndex;   // :173, shared by both loops
     for (liIndex = 0; liIndex < E_NUM_GAME_MODE_VOICES; ++liIndex)
     {
-        maGameModeVoices[liIndex].mfClientVolume = 1.0f;
-        maGameModeVoices[liIndex].mfClientPitch  = 1.0f;
-        maGameModeVoices[liIndex].mu8MixerOutput = 3;
+        maGameModeVoices[liIndex].Prepare();
     }
     for (liIndex = 0; liIndex < E_NUM_VOICES; ++liIndex)
     {
@@ -311,15 +277,8 @@ bool HUDEffect::Attach()
         mau8ChokeGroups[liIndex]  = 0;
     }
 
-    // ARTIST writes the MusicStream fields directly, without changing its CreateParams: the header-inline
-    // Prepare(u32) (BrnMusicEffect.h:901). ARTIST stores nothing at +0x3F4 (mbInternalPause) here: its
-    // byte stores in this block run +0x3F5..+0x3F8.
     (void)mMusicStream.Prepare(2);
-
-    // This Average is distinct from GameModeData::mEventScoreDelta (which starts
-    // at +0x430). X360 Attach stores the mean first, then its ten samples, then cursor:
-    // that is Average::Flush(0.0f) (0x8269C4D8..0x8269C4F8, u8 counted loop).
-    mSlipstreamAverage.Flush(0.0f);
+    mSlipstreamAverage.Flush(0.0f);   // ARTIST 0x8269C4D8..0x8269C4F8
 
     return true;
 }
@@ -369,78 +328,55 @@ void HUDEffect::UpdateParams(f32 af32DeltaTime)
 // ---------------------------------------------------------------------------
 void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
 {
-    Module::SoundLogicModule* lpModule =
-        static_cast<Module::SoundLogicModule*>(mpLogicModule);
-    Module::Io::LogicInputBuffer* lpInputBuffer = lpModule->GetBrnInputStructure();
-    const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameMode =
-        lpInputBuffer->GetGameModeInterface();
-    const BrnSound::Logic::FrameInformation& lrFrame = lpModule->GetFrameInformation();
-    const s32 liMode = lpGameMode->GetCurrentState()->GetGameModeType();
-    const bool lbSlipstreamMode =
-        liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN ||
-        liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
-        liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END;
+    const FrameInformation& lFrameInformation = GetBrnLogicModule()->GetFrameInformation();
+    const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
+        GetBrnLogicModule()->GetBrnInputStructure()->GetGameModeInterface();
 
-    if (lrFrame.mbInConvoy && !mMusicStream.IsPlaying() && lbSlipstreamMode)
+    if (lFrameInformation.mbInConvoy == true && !mMusicStream.IsPlaying() &&
+        BrnGameState::GameStateModuleIO::IsOnlineStuntRun(lpGameModeInterface->GetCurrentState()->GetGameModeType()))
     {
-        const CgsSound::Playback::Name lStreamName(
-            static_cast<uintptr_t>(CgsSound::Playback::Name::MakeHash("SlipStream")));
-        mMusicStream.Queue(lStreamName, mpLogicModule, 17);
+        mMusicStream.Queue(CgsSound::Playback::Name("SlipStream"), GetLogicModule(), 17);
         // The X360 passes tag 24 directly; DecFIGS' enum currently names 0..23.
         PlaySound(static_cast<ePresentationSampleTags>(24), 17);
     }
-    else if (!lrFrame.mbInConvoy && mMusicStream.IsPlaying())
+    else if (lFrameInformation.mbInConvoy == false && mMusicStream.IsPlaying() == true)
     {
-        mMusicStream.StopAndUnqueue(1.0f);
+        mMusicStream.FadeOut(1.0f);
     }
 
-    Streaming::StreamingStateManager* lpStreamingStateManager =
-        static_cast<Streaming::StreamingStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(6));
-    mMusicStream.Update(lpStreamingStateManager, afDeltaTime);
+    mMusicStream.Update(
+        static_cast<Streaming::StreamingStateManager*>(GetBrnLogicModule()->GetEnvironment().GetStateManager(6)),
+        afDeltaTime);
 
-    const s32 liModeAfterStreamUpdate = lpGameMode->GetCurrentState()->GetGameModeType();
-    const bool lbSlipstreamModeAfterStreamUpdate =
-        liModeAfterStreamUpdate == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN ||
-        liModeAfterStreamUpdate == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
-        liModeAfterStreamUpdate == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END;
-
-    if (lbSlipstreamModeAfterStreamUpdate)
+    if (BrnGameState::GameStateModuleIO::IsOnlineStuntRun(lpGameModeInterface->GetCurrentState()->GetGameModeType()))
     {
-        f32 lfSlipstreamAmount = 0.0f;
-        Module::Io::LogicInputBuffer* lpVehicleInputBuffer =
-            lpModule->GetBrnInputStructure();
-        // ARTIST @0x82701DD8 copies the read-locked input interface into its
-        // 0x28F0-byte stack value via the existing 0x826BB258 copy constructor.
-        BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface
-            lrVehicles(lpVehicleInputBuffer->GetVehicleInterface());
-        const s32 liFrontCarIndex = lrFrame.miCarInFrontIndex;
-
-        if (liFrontCarIndex != -1 && lrVehicles.IsPlayerCarActive() &&
-            lrVehicles.IsRaceCarActive(static_cast<EActiveRaceCarIndex>(liFrontCarIndex)) &&
-            !lrVehicles.GetPlayerRaceCarState()->mbCrashing)
+        // ARTIST 0x82701DD8 copies the interface into a 0x28F0-byte stack value (copy constructor 0x826BB258).
+        BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface lVehicleInterface(
+            GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface());
+        const EActiveRaceCarIndex leCarInFrontIndex = static_cast<EActiveRaceCarIndex>(lFrameInformation.miCarInFrontIndex);
+        f32 lfSlipstreamAmount;
+        if (leCarInFrontIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID && lVehicleInterface.IsPlayerCarActive() &&
+            lVehicleInterface.IsRaceCarActive(leCarInFrontIndex) &&
+            !lVehicleInterface.GetPlayerRaceCarState()->mbCrashing)
         {
-            CGS_ASSERT_AT(liFrontCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            CGS_ASSERT_AT(lFrameInformation.miCarInFrontIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                        "Invalid RaceCarIndex", CGS_ARTIST_BRNHUDEFFECT_FILE, 888);
-            const BrnPhysics::Vehicle::RaceCarState* lpFrontCar =
-                lrVehicles.GetRaceCarState(
-                    static_cast<EActiveRaceCarIndex>(liFrontCarIndex));
-            CGS_ASSERT_AT(lpFrontCar != 0,
+            const BrnPhysics::Vehicle::RaceCarState* lpCarInFront = lVehicleInterface.GetRaceCarState(leCarInFrontIndex);
+            CGS_ASSERT_AT(lpCarInFront != 0,
                        "Cannot find the RaceCarState for the Car in front of the player in the convoy", CGS_ARTIST_BRNHUDEFFECT_FILE, 890);
 
-            const Vector3 lFrontVelocity = lpFrontCar->mLinearVelocity;
-            const Vector3 lFrontDirection = rw::math::vpu::NormalizeFast(lFrontVelocity);
-            const Vector3 lFrontPredictedPosition =
-                lpFrontCar->mTransform.Pos() + lFrontDirection * 2.0f;
-            const Vector3 lPlayerPosition = lrVehicles.GetPlayerPosition();
-            // ARTIST passes these positions in v1/v2 despite the older helper's
-            // velocity-oriented local names; v3 is the negated front direction.
-            lfSlipstreamAmount = static_cast<f32>(GetSlipstreamAmount(
-                lPlayerPosition, lFrontPredictedPosition, -lFrontDirection));
+            const Vector3 lDirection = rw::math::vpu::NormalizeFast(lpCarInFront->mLinearVelocity);
+            Vector3 lPosition = lpCarInFront->mTransform.Pos();
+            lPosition += lDirection * 2.0f;
+            lfSlipstreamAmount = GetSlipstreamAmount(lVehicleInterface.GetPlayerPosition(), lPosition, -lDirection);
+        }
+        else
+        {
+            lfSlipstreamAmount = 0.0f;
         }
 
         mSlipstreamAverage.Record(lfSlipstreamAmount);
-        SetMixerInputValue(1, lrFrame.mbInConvoy ? 0x7FFF : 0);
+        SetMixerInputValue(1, lFrameInformation.mbInConvoy ? 0x7FFF : 0);
         SetMixerInputValue(2, static_cast<s32>(mSlipstreamAverage.GetAverage() * 32767.0f));
     }
 }
@@ -901,102 +837,73 @@ void HUDEffect::ProcessUpdate()
     mMusicStream.SetLowPassFreq(96000.0f);
 }
 
-// ---------------------------------------------------------------------------
-// HUDEffect::IsReTrigger(const GuiAudioEvent*) const  @ 0x82686858
-//
-//   assert( lpAudioEvent );                                  ; cpp:371
-//   lfSince = mfTimeSinceLastTrigger;
-//   if ( lpAudioEvent->miComponentType == 1 )
-//       return lfSince < 0.5 && lpAudioEvent->mHudMessageId == mLastPlayedEvent.mHudMessageId;
-//   return lfSince < 0.5
-//       && lpAudioEvent->miComponentType         == mLastPlayedEvent.miComponentType
-//       && lpAudioEvent->miAction                == mLastPlayedEvent.miAction
-//       && lpAudioEvent->miAdditionalInformation == mLastPlayedEvent.miAdditionalInformation;
-//
-// The type-1 arm compares the whole 64-bit CgsID (ARTIST ld/ld/cmpld 0x82686900..0x82686904), and the function returns the
-// lbResult flag (DWARF :355) set only when every test passes.
-// ---------------------------------------------------------------------------
-bool HUDEffect::IsReTrigger(const GuiAudioEventRecord* apAudioEvent) const
+// @ 0x82686858 (DWARF BrnHUDEffect.cpp:351). The type-1 arm compares the whole 64-bit id (`cmpld` 0x82686904).
+bool HUDEffect::IsReTrigger(const BrnGui::GuiAudioEvent* lpAudioEvent) const
 {
-    // DWARF BrnHUDEffect.cpp:355 lbResult. ARTIST 0x82686858: no null return after the assert; the type-1 arm compares the
-    // whole 64-bit id (`ld` 0x10(event) / 0x4C0(this), `cmpld` at 0x82686904), not its low word.
-    CGS_ASSERT_AT(apAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 371);
-    bool lbResult = false;
-    if (apAudioEvent->miComponentType != 1)
+    CGS_ASSERT_AT(lpAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 371);
+    bool lbResult = false;   // :355
+    if (lpAudioEvent->GetComponentType() != 1)
     {
         if (mfTimeSinceLastTrigger < 0.5f &&
-            apAudioEvent->miComponentType == mLastPlayedEvent.miComponentType &&
-            apAudioEvent->miAction == mLastPlayedEvent.miAction &&
-            apAudioEvent->miAdditionalInformation == mLastPlayedEvent.miAdditionalInformation)
+            lpAudioEvent->GetComponentType() == mLastPlayedEvent.GetComponentType() &&
+            lpAudioEvent->GetAction() == mLastPlayedEvent.GetAction() &&
+            lpAudioEvent->GetAdditionalInformation() == mLastPlayedEvent.GetAdditionalInformation())
             lbResult = true;
     }
-    else if (mfTimeSinceLastTrigger < 0.5f && apAudioEvent->mHudMessageId == mLastPlayedEvent.mHudMessageId)
+    else if (mfTimeSinceLastTrigger < 0.5f && lpAudioEvent->GetHudMessageId() == mLastPlayedEvent.GetHudMessageId())
     {
         lbResult = true;
     }
     return lbResult;
 }
 
-// ---------------------------------------------------------------------------
-// HUDEffect::FindEventMapping(...)  @ 0x82686928  (DWARF cpp:402)
-//
-//   assert( lpAudioEvent );                                          ; cpp:422
-//   assert( component.NumMappings() < 256, "Component reported N mappings,
-//           which is too many." );                                   ; cpp:424
-//   if ( lpAudioEvent->miAction != 0 ) return false;   ; only action 0 maps
-//   for ( i = 0; i < component.NumMappings(); ++i )
-//       if ( component.MessageIds(i).low == lpAudioEvent->mHudMessageId.low ) {
-//           liFirst = component.SpliceIndices(i);
-//           liLast  = component.LastSpliceIndices(i);
-//           liRange = liLast - liFirst + 1;             ; twllei 0 / twlgei -1 ==
-//                                                        ; the PPC divide-by-zero +
-//                                                        ; overflow traps on `%`
-//           ariSpliceIndex   = mau8RoundRobins[i] % liRange + liFirst;
-//           ++mau8RoundRobins[i];
-//           aru8MixerOutput  = component.MixerOutputs(i);
-//           aru8ChokeGroup   = component.ChokeGroups(i);
-//           return true;                                ; loop exits on the flag
-//       }
-//   return false;
-//
-// Like IsReTrigger, only the LOW word of each 8-byte MessageIds element is
-// compared (`*(v24 + 4)`), against the GuiAudioEvent's own low word.
-// ---------------------------------------------------------------------------
-bool HUDEffect::FindEventMapping(const Attrib::Gen::presentationcomponent& arComponent,
-                                 const GuiAudioEventRecord* apAudioEvent,
-                                 s32& ariSpliceIndex, u8& aru8MixerOutput,
-                                 u8& aru8ChokeGroup)
+// @ 0x82686928 (DWARF BrnHUDEffect.cpp:402). Only action 0 maps; each hit steps the row's round-robin counter through its
+// splice range.
+bool HUDEffect::FindEventMapping(const Attrib::Gen::presentationcomponent& lComponent,
+                                 const BrnGui::GuiAudioEvent* lpAudioEvent,
+                                 s32& liSampleOut, u8& lu8MixerOutputOut, u8& lu8ChokeGroupOut)
 {
-    CGS_ASSERT_AT(apAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 422);
-    if (!apAudioEvent)
-        return false;
+    CGS_ASSERT_AT(lpAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 422);
+    CGS_ASSERT_STREAM_AT(lComponent.NumMappings() < KI_MAX_MAPPINGS,
+                         "Component reported " << lComponent.NumMappings() << "mappings, which is too many.\n",
+                         CGS_ARTIST_BRNHUDEFFECT_FILE, 424);
 
-    const u32 luNumMappings = arComponent.NumMappings();
-    CGS_ASSERT_AT(luNumMappings < static_cast<u32>(KI_MAX_MAPPINGS),
-               "Component reported too many mappings.", CGS_ARTIST_BRNHUDEFFECT_FILE, 424);
-
-    if (apAudioEvent->miAction != 0)
-        return false;
-
-    const u32 luWantedId = static_cast<u32>(apAudioEvent->mHudMessageId);
-    for (u32 luMapping = 0; luMapping < luNumMappings; ++luMapping)
+    bool lbFound = false;   // :408
+    if (lpAudioEvent->GetAction() == 0)
     {
-        if (static_cast<u32>(arComponent.MessageIds(luMapping)) != luWantedId)
-            continue;
-
-        const s32 liFirstSplice = static_cast<s32>(arComponent.SpliceIndices(luMapping));
-        const s32 liLastSplice  = static_cast<s32>(arComponent.LastSpliceIndices(luMapping));
-        const s32 liRange = liLastSplice - liFirstSplice + 1;
-        if (liRange <= 0)
-            return false;   // the console TRAPS here (twllei); a bad table is data-side
-
-        ariSpliceIndex = (mau8RoundRobins[luMapping] % liRange) + liFirstSplice;
-        ++mau8RoundRobins[luMapping];
-        aru8MixerOutput = arComponent.MixerOutputs(luMapping);
-        aru8ChokeGroup  = arComponent.ChokeGroups(luMapping);
-        return true;
+        for (s32 liMappingIndex = 0; !lbFound && liMappingIndex < lComponent.NumMappings(); ++liMappingIndex)   // :412
+        {
+            const CgsID lMappingId = lComponent.MessageIds(liMappingIndex);   // :415
+            if (lpAudioEvent->GetHudMessageId() == lMappingId)
+            {
+                const u16 lu16FirstIndex = lComponent.SpliceIndices(liMappingIndex);       // :419
+                const u16 lu16LastIndex  = lComponent.LastSpliceIndices(liMappingIndex);   // :420
+                liSampleOut = mau8RoundRobins[liMappingIndex] % (lu16LastIndex - lu16FirstIndex + 1) + lu16FirstIndex;
+                ++mau8RoundRobins[liMappingIndex];
+                lu8MixerOutputOut = lComponent.MixerOutputs(liMappingIndex);
+                lu8ChokeGroupOut  = lComponent.ChokeGroups(liMappingIndex);
+                lbFound = true;
+            }
+        }
     }
-    return false;
+    return lbFound;
+}
+
+// DWARF BrnHUDEffect.cpp:451, inlined in Notify (ARTIST 0x826F60D4..0x826F60F4).
+bool HUDEffect::FindPauseEventMapping(const BrnGui::GuiAudioEvent* lpAudioEvent,
+                                      s32& liSampleOut, u8& lu8MixerOutputOut, u8& lu8ChokeGroupOut) const
+{
+    lu8MixerOutputOut = 3;
+    lu8ChokeGroupOut  = 0;
+    if (lpAudioEvent->GetAction() == 0)
+    {
+        liSampleOut = 1;
+    }
+    else
+    {
+        liSampleOut = 2;
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1039,212 +946,129 @@ s32 HUDEffect::GetFreeVoice(u8 au8ChokeGroup)
     return liFreeIndex;
 }
 
-// ---------------------------------------------------------------------------
-// HUDEffect::Notify(const MessageHeader*)  @ 0x826F5F68  (DWARF cpp:234)
-//
-//   assert( lpMessageHeader );                                       ; cpp:256
-//   assert( GetEventId() == E_SOUNDMESSAGE_GUIAUDIO_EVENT );          ; cpp:257
-//   switch ( event.miComponentType ) {
-//     case 1:   ; a HUD MESSAGE -- look the CgsID up in the mapping table
-//       lbFound = FindEventMapping(mHudMessageData, &event, liSplice,
-//                                  lu8MixerOutput, lu8ChokeGroup);
-//       if ( event.miAction == 0 )  mLastReceivedHudMessage = event.mHudMessageId;
-//       break;
-//     case 2:   ; a PAUSE/GUI COMPONENT -- no table, a fixed two-splice pair
-//       if ( (module dispatch slot 0 flag & 2) == 0 ) {
-//           lu8ChokeGroup  = 0;
-//           lu8MixerOutput = 3;
-//           liSplice       = event.miAction ? 2 : 1;
-//           lbFound        = true;
-//       }
-//       break;
-//   }
-//   if ( !lbFound ) return;
-//   if ( IsReTrigger(&event) ) return;                ; the 0.5 s guard
-//   liFreeVoice = GetFreeVoice(lu8ChokeGroup);
-//   if ( liFreeVoice == -1 ) return;
-//   assert( liFreeVoice >= 0 );                                      ; cpp:315
-//   assert( liFreeVoice < E_NUM_VOICES );                            ; cpp:316
-//   mLastPlayedEvent        = event;          ; three ld/std pairs @0x826F61E8..
-//   mfTimeSinceLastTrigger  = 0.0;
-//   maVoices[liFreeVoice].Create({ module, 0, ~SplicerFactory::SK_NAME~,
-//                                  SplicerVoiceSpec,
-//                                  &stateManager->GetPresentationSpliceBank(), 0,
-//                                  ~SplicerPlayerVoice::Slot~, Send01, submix 1,
-//                                  0, 0, sendIndex 0 });
-//   maVoices[liFreeVoice].Play(liSplice);
-//   if ( live voice ) SetParameter(0 /* ~SplicerPlayerVoice::Pitch~ */, 1.0);
-//   mau8MixerOutputs[liFreeVoice] = lu8MixerOutput;
-//   mau8ChokeGroups[liFreeVoice]  = lu8ChokeGroup;
-//   SetMixerInputValue(0, 0x7FFF);            ; claim the HUD mixer input
-//
-// The CreateParams stack image is @0x826F61C4..0x826F6270 and the splice bank is
-// `*(mpState + 0x24) + 0xBC` == StateManager::mPresentationSpliceBank, the same
-// Content the committed PresentationEffect::Play uses.
-//
-// The original byte_82FFB8D0 gates the received/re-trigger lines through the
-// Sound component's combined sink, independently of the optional PC witness.
-// ---------------------------------------------------------------------------
-void HUDEffect::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
+// @ 0x826F5F68 (DWARF BrnHUDEffect.cpp:234). Sound message 5: component type 1 is a HUD message looked up in the mapping
+// table, type 2 a pause component, played only while the module is not paused.
+void HUDEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(apMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNHUDEFFECT_FILE, 256);
-    if (!apMessageHeader)
-        return;
-    CGS_ASSERT_AT(apMessageHeader->GetEventId() == 5,
+    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNHUDEFFECT_FILE, 256);
+    CGS_ASSERT_AT(lpMessageHeader->GetEventId() == 5,
                "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_GUIAUDIO_EVENT", CGS_ARTIST_BRNHUDEFFECT_FILE, 257);
-    if (apMessageHeader->GetEventId() != 5)
-        return;
 
-    const CgsSound::Io::Message<GuiAudioEventRecord>* lpMessage =
-        static_cast<const CgsSound::Io::Message<GuiAudioEventRecord>*>(apMessageHeader);
-    const GuiAudioEventRecord& lrEvent = lpMessage->mData;
-    char lacMessageId[24];
-    CgsIDUnCompress(lrEvent.mHudMessageId, lacMessageId);
+    const CgsSound::Io::Message<BrnGui::GuiAudioEvent>* lpMessage =   // :241
+        static_cast<const CgsSound::Io::Message<BrnGui::GuiAudioEvent>*>(lpMessageHeader);
+    char lacNameString[KI_CGSID_STRING_LEN];   // :245
+    CgsIDUnCompress(lpMessage->mData.GetHudMessageId(), lacNameString);
     if (KB_HUD_SPEW_MESSAGES)
-        BrnSound::Debug::DebugComponent::mLogCombined << "[HUD] Received "
-            << lacMessageId << "\tat [" << mfRunningTime << "].\n";
-
-    bool lbFound        = false;
-    s32  liSpliceIndex  = 0;
-    u8   lu8MixerOutput = 3;
-    u8   lu8ChokeGroup  = 0;
-
-    if (lrEvent.miComponentType == 1)
     {
-        lbFound = FindEventMapping(mHudMessageData, &lrEvent, liSpliceIndex,
-                                   lu8MixerOutput, lu8ChokeGroup);
-        if (lrEvent.miAction == 0)
-            mLastReceivedHudMessage = lrEvent.mHudMessageId;
+        BrnSound::Debug::DebugComponent::mLogCombined << "[HUD] Received " << lacNameString << "\tat ["
+                                                      << mfRunningTime << "].\n";
     }
-    else if (lrEvent.miComponentType == 2)
+
+    s32  liSample       = 0;       // :254
+    bool lbSampleFound  = false;   // :255
+    u8   lu8MixerOutput = 3;       // :256
+    u8   lu8ChokeGroup  = 0;       // :257
+
+    switch (lpMessage->mData.GetComponentType())
     {
-        // ARTIST @0x826F60B0 tests bit 1 of the module dispatch flags. The mixer
-        // slot is the constant 3 already in r10 (`stb r10` @0x826F60DC).
-        // Hex-Rays incorrectly aliases that register with the module flags load.
-        const BrnSound::Module::SoundLogicModule* lpModule =
-            static_cast<const BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-        if (lpModule && (lpModule->GetFrameInformation().maPaused.GetBitField(0) & 2u) == 0)
+    case 1:
+        lbSampleFound = FindEventMapping(mHudMessageData, &lpMessage->mData, liSample, lu8MixerOutput, lu8ChokeGroup);
+        if (lpMessage->mData.GetAction() == 0)
         {
-            lu8ChokeGroup  = 0;
-            lu8MixerOutput = 3;
-            liSpliceIndex  = (lrEvent.miAction != 0) ? 2 : 1;
-            lbFound        = true;
+            mLastReceivedHudMessage = lpMessage->mData.GetHudMessageId();
+        }
+        break;
+
+    case 2:
+    {
+        const FrameInformation& lFrameInformation = GetBrnLogicModule()->GetFrameInformation();   // :273
+        if (!lFrameInformation.maPaused.IsBitSet(1))
+        {
+            lbSampleFound = FindPauseEventMapping(&lpMessage->mData, liSample, lu8MixerOutput, lu8ChokeGroup);
+        }
+        break;
+    }
+    }
+
+    if (lbSampleFound)
+    {
+        if (!IsReTrigger(&lpMessage->mData))
+        {
+            const s32 liFreeVoice = GetFreeVoice(lu8ChokeGroup);   // :292
+            if (liFreeVoice != -1)
+            {
+                CGS_ASSERT_AT(liFreeVoice >= 0, "liFreeVoice >= 0", CGS_ARTIST_BRNHUDEFFECT_FILE, 315);
+                CGS_ASSERT_AT(liFreeVoice < E_NUM_VOICES, "liFreeVoice < E_NUM_VOICES", CGS_ARTIST_BRNHUDEFFECT_FILE, 316);
+
+                mLastPlayedEvent       = lpMessage->mData;
+                mfTimeSinceLastTrigger = 0.0f;
+
+                CgsSound::Logic::VoiceWrapper::CreateParams lParams;   // :303
+                GlobalStateManager* lpStateManager = static_cast<GlobalStateManager*>(GetStateBase()->GetStateManager());   // :305
+                lParams.mpLogicModule    = GetLogicModule();
+                lParams.mFactoryName     = CgsSound::Playback::SplicerFactory::SK_NAME.GetValue();
+                lParams.mVoiceSpecName   = CgsSound::Playback::Name("SplicerVoiceSpec").GetValue();
+                lParams.mSlotName        = CgsSound::Playback::Name("~SplicerPlayerVoice::Slot~").GetValue();
+                lParams.mpContent        = &lpStateManager->GetPresentationSpliceBank();
+                lParams.mContentSpecName = 0;
+                lParams.mSendName        = CgsSound::Playback::K_DefaultSendName.GetValue();
+                lParams.mSubMixVoiceID   = 1;
+                lParams.miSendIndex      = 0;
+                maVoices[liFreeVoice].Create(lParams);
+                maVoices[liFreeVoice].Play(liSample);
+                maVoices[liFreeVoice].SetParameter(
+                    0, 1.0f, ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+                mau8MixerOutputs[liFreeVoice] = lu8MixerOutput;
+                mau8ChokeGroups[liFreeVoice]  = lu8ChokeGroup;
+                SetMixerInputValue(0, 0x7FFF);
+            }
+        }
+        else if (KB_HUD_SPEW_MESSAGES)
+        {
+            BrnSound::Debug::DebugComponent::mLogCombined << "[HUD] Ignoring " << lacNameString << "\tat ["
+                                                          << mfRunningTime << "] due to re-trigger.\n";
+        }
+    }
+}
+
+
+
+// @ 0x826F6338 (DWARF BrnHUDEffect.cpp:911). The scan keeps the last free slot.
+void HUDEffect::PlaySound(const BrnEffectObject::SampleTag& lSampleTag, u8 lu8MixerOutput)
+{
+    s32 liFreeVoice = -1;   // :915
+    for (s32 liVoice = 0; liVoice < E_NUM_GAME_MODE_VOICES; ++liVoice)   // :917
+    {
+        if (!maGameModeVoices[liVoice].mVoice.IsAlive())
+        {
+            liFreeVoice = liVoice;
         }
     }
 
-    if (!lbFound)
+    if (liFreeVoice != -1)
     {
+        CGS_ASSERT_AT(( liFreeVoice >= 0 ) && ( liFreeVoice < E_NUM_GAME_MODE_VOICES ),
+                      "( liFreeVoice >= 0 ) && ( liFreeVoice < E_NUM_GAME_MODE_VOICES )", CGS_ARTIST_BRNHUDEFFECT_FILE, 1055);
 
-        return;
+        CgsSound::Logic::VoiceWrapper::CreateParams lParams;   // :930
+        GlobalStateManager* lpStateManager = static_cast<GlobalStateManager*>(GetStateBase()->GetStateManager());   // :932
+        lParams.mpLogicModule    = GetLogicModule();
+        lParams.mFactoryName     = CgsSound::Playback::SplicerFactory::SK_NAME.GetValue();
+        lParams.mVoiceSpecName   = CgsSound::Playback::Name("SplicerVoiceSpec").GetValue();
+        lParams.mSlotName        = CgsSound::Playback::Name("~SplicerPlayerVoice::Slot~").GetValue();
+        lParams.mpContent        = &lpStateManager->GetPresentationSpliceBank();
+        lParams.mContentSpecName = 0;
+        lParams.mSendName        = CgsSound::Playback::K_DefaultSendName.GetValue();
+        lParams.miSendIndex      = 0;
+        lParams.mSubMixVoiceID   = 1;
+
+        CustomHudVoice& lHudVoice = maGameModeVoices[liFreeVoice];   // :947
+        lHudVoice.mVoice.Create(lParams);
+        lHudVoice.mVoice.Play(lSampleTag.miSampleIndex);
+        lHudVoice.mfClientVolume = lSampleTag.mfVolume;
+        lHudVoice.mfClientPitch  = 1.0f;
+        lHudVoice.mu8MixerOutput = lu8MixerOutput;
     }
-
-    if (IsReTrigger(&lrEvent))
-    {
-        if (KB_HUD_SPEW_MESSAGES)
-            BrnSound::Debug::DebugComponent::mLogCombined << "[HUD] Ignoring "
-                << lacMessageId << "\tat [" << mfRunningTime << "] due to re-trigger.\n";
-
-        return;
-    }
-
-    const s32 liFreeVoice = GetFreeVoice(lu8ChokeGroup);
-    if (liFreeVoice == -1)
-    {
-
-        return;
-    }
-    CGS_ASSERT_AT(liFreeVoice >= 0, "liFreeVoice >= 0", CGS_ARTIST_BRNHUDEFFECT_FILE, 315);
-    CGS_ASSERT_AT(liFreeVoice < E_NUM_VOICES, "liFreeVoice < E_NUM_VOICES", CGS_ARTIST_BRNHUDEFFECT_FILE, 316);
-
-    mLastPlayedEvent       = lrEvent;
-    mfTimeSinceLastTrigger = 0.0f;
-
-    CgsSound::Logic::VoiceWrapper::CreateParams lParams;
-    BuildSplicerVoiceParams(lParams);
-
-    maVoices[liFreeVoice].Create(lParams);
-    maVoices[liFreeVoice].Play(static_cast<u32>(liSpliceIndex));
-    if (maVoices[liFreeVoice].HasLiveVoice())
-    {
-        const u32 luSplicerPitchName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
-        maVoices[liFreeVoice].SetParameter(0, 1.0f, &luSplicerPitchName);
-    }
-    mau8MixerOutputs[liFreeVoice] = lu8MixerOutput;
-    mau8ChokeGroups[liFreeVoice]  = lu8ChokeGroup;
-    SetMixerInputValue(0, 0x7FFF);
-
-}
-
-// ---------------------------------------------------------------------------
-// The splicer-voice CreateParams both voice lanes build (the X360 emits the same
-// twelve stack stores in Notify @0x826F61C4 and PlaySound @0x826F6338; the
-// factory / spec / slot / send names and the presentation splice bank are
-// identical, only the target wrapper differs).
-// ---------------------------------------------------------------------------
-void HUDEffect::BuildSplicerVoiceParams(CgsSound::Logic::VoiceWrapper::CreateParams& arParams)
-{
-    GlobalStateManager* lpGlobal = static_cast<GlobalStateManager*>(
-        GetStateBase() ? GetStateBase()->GetStateManager() : 0);
-
-    arParams.Clear();
-    arParams.mpLogicModule = GetLogicModule();
-    arParams.mFactoryName  = static_cast<u32>(
-        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
-    arParams.mVoiceSpecName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
-    arParams.mpContent       = lpGlobal ? &lpGlobal->GetPresentationSpliceBank() : 0;
-    arParams.mContentSpecName = 0;
-    arParams.mSlotName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~"));
-    arParams.mSendName = static_cast<u32>(
-        CgsSound::Playback::K_DefaultSendName.GetValue());
-    arParams.mSubMixVoiceID = 1;
-    arParams.miSendIndex    = 0;
-}
-
-// ---------------------------------------------------------------------------
-// HUDEffect::PlaySound(const SampleTag&, u8)  @ 0x826F6338  (DWARF cpp:911)
-//
-// The GAME-MODE lane's voice start (score ticks, countdown, stunt/showtime
-// stings). Picks a maGameModeVoices[] slot whose wrapper state is FINISHED or
-// IDLE, creates the same splicer voice Notify does, plays the tag's sample
-// index, and stamps the slot's client volume/pitch/mixer output:
-//   liSlot = -1;
-//   for i in 0..3: if ( state == FINISHED || state == IDLE ) liSlot = i;
-//   if ( liSlot == -1 ) return;                ; every game-mode voice busy
-//   maGameModeVoices[liSlot].mVoice.Create({...same params as Notify...});
-//   maGameModeVoices[liSlot].mVoice.Play(arTag.miSampleIndex);
-//   maGameModeVoices[liSlot].mfClientVolume = arTag.mfVolume;
-//   maGameModeVoices[liSlot].mfClientPitch  = 1.0;
-//   maGameModeVoices[liSlot].mu8MixerOutput = au8MixerOutput;
-//
-// The X360's slot scan keeps the LAST free slot it sees (it assigns without
-// breaking out), so a run of free slots picks the highest index. Kept verbatim.
-// ---------------------------------------------------------------------------
-void HUDEffect::PlaySound(const BrnEffectObject::SampleTag& arTag, u8 au8MixerOutput)
-{
-    s32 liSlot = -1;
-    for (s32 liVoice = 0; liVoice < E_NUM_GAME_MODE_VOICES; ++liVoice)
-    {
-        const s32 liState = maGameModeVoices[liVoice].mVoice.GetState();
-        if (liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_FINISHED ||
-            liState == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE)
-            liSlot = liVoice;
-    }
-    if (liSlot == -1)
-        return;
-
-    CgsSound::Logic::VoiceWrapper::CreateParams lParams;
-    BuildSplicerVoiceParams(lParams);
-
-    CustomHudVoice& lrHudVoice = maGameModeVoices[liSlot];
-    lrHudVoice.mVoice.Create(lParams);
-    lrHudVoice.mVoice.Play(static_cast<u32>(arTag.miSampleIndex));
-    lrHudVoice.mfClientVolume = arTag.mfVolume;
-    lrHudVoice.mfClientPitch  = 1.0f;
-    lrHudVoice.mu8MixerOutput = au8MixerOutput;
-
 }
 
 } // namespace Logic

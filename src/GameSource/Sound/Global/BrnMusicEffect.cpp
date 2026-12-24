@@ -22,6 +22,8 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"  // the JumpHpf crash gate
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"   // BrnGui::GuiEATraxNewTrackEvent (GUI event 502)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"           // BrnGui::GuiVideoVolumeEvent (GUI event 513)
+#include "GameShared/GameClasses/Language/CgsSku.h"       // CgsLanguage::ELanguage (message 33)
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"     // BrnGui::GuiEventAudioTraxLastPlayedIndexes (GUI event 459)
 #include <xmp.h>   // XMPTitleHasPlaybackControl (IsCustomSoundtrackActive)
 #include <cmath>   // powf (JumpHpf::Update's exponential sweep, sub_82C09970)
 
@@ -43,17 +45,30 @@ namespace Logic
 // These are mutable shared menu cells, read when sending parameters or starting
 // a jump-filter transition. The rest frequency remains an original constant.
 bool KB_MUSIC_MUTE = false;
-f32 KF_MUSIC_HIGH_PASS_ORDER = 4.0f;
-f32 KF_MUSIC_LOW_PASS_ORDER = 4.0f;
-f32 KF_MUSIC_HIGH_PASS_Q = 0.95f;
-f32 KF_MUSIC_LOW_PASS_Q = 0.99f;
-f32 KF_JUMP_HPF_OPEN_FREQUENCY = 2000.0f;
-f32 KF_JUMP_HPF_OPEN_TIME = 3.0f;
-f32 KF_JUMP_HPF_CLOSE_TIME = 1.0f;
+static f32 KF_MUSIC_HIGH_PASS_ORDER = 4.0f;
+static f32 KF_MUSIC_LOW_PASS_ORDER = 4.0f;
+static f32 KF_MUSIC_HIGH_PASS_Q = 0.95f;
+static f32 KF_MUSIC_LOW_PASS_Q = 0.99f;
+static f32 KF_JUMP_HPF_OPEN_FREQUENCY = 2000.0f;
+static f32 KF_JUMP_HPF_OPEN_TIME = 3.0f;
+static f32 KF_JUMP_HPF_CLOSE_TIME = 1.0f;
+
+// DWARF `const char *[6] KAPC_RACE_END_NAMES`; ARTIST 0x82F2CE7C (writable, right after the jump filter's close time). UpdateParams
+// takes entries 1..4, by finishing position.
+const s32 KI_NUM_RACE_END_NAMES = 6;
+static const char* KAPC_RACE_END_NAMES[KI_NUM_RACE_END_NAMES] =
+{
+    "INVALID_ASSET",
+    "00Race_End_RANK_01", "00Race_End_RANK_02",
+    "00Race_End_RANK_03", "00Race_End_RANK_04", "00Race_End_RANK_05"
+};
 
 // DWARF BrnMusicEffect.cpp:60 `const Name K_INTRO_MOVIE_NAME` (internal linkage, no extern): ARTIST's startup initialiser 0x82C62E50
 // stores MakeHash("intro") (string 0x8205C444) in dword_830080AC.
 const CgsSound::Playback::Name K_INTRO_MOVIE_NAME("intro");
+
+// DWARF BrnMusicEffect.cpp:62; ARTIST 0x820AA554, read by MusicStream::UpdateVoiceParams (0x826BB80C).
+const f32 KF_MIN_LPF_FREQ = 300.0f;
 
 // DWARF BrnMusicEffect.cpp:65 `const float32_t KF_JUMPHPF_OPENING_FREQ` (value not in the PS3 dump). ARTIST's
 // .rdata holds 230.0 at 0x820AA558, in declaration order after the 300.0 of KF_MIN_LPF_FREQ (:62) and before
@@ -64,10 +79,6 @@ const f32 KF_JUMPHPF_OPENING_FREQ = 230.0f;
 
 namespace
 {
-    // K_NULL_NAME is 0 (CgsCommon.h: "not a recon'd standalone ctor TU -- K_NULL_NAME
-    // semantics are 0"). The X360 reads it out of dword_830082A8.
-    const u32 KU_NULL_NAME = 0u;
-
     // X360 MusicEffect.cpp KI_NUM_PICTURE_PARADISE_NAMES == 22, asserted at
     // UpdateParams @0x826FE5C8 ("miPicParadiseMusic < KI_NUM_PICTURE_PARADISE_NAMES").
     const s32 KI_NUM_PICTURE_PARADISE_NAMES = 22;
@@ -106,32 +117,11 @@ namespace
         { "PicParadise06", "COMP_VIVALDI",     "WORK_VIVALDI_SPRING" },
         { "PicParadise14", "COMP_BRAHMS",      "WORK_BRAHMS_HUNGARIANDANCE" },
     };
-
-    // X360 off_82F2CE7C, indexed 1..4 by the event-end result rank (index 0 is the
-    // "INVALID_ASSET" guard entry the console never selects: UpdateParams takes this
-    // table only when `result > 0 && result <= 4`).
-    const char* const KA_EVENT_END_RANK_NAMES[6] =
-    {
-        "INVALID_ASSET",
-        "00Race_End_RANK_01", "00Race_End_RANK_02",
-        "00Race_End_RANK_03", "00Race_End_RANK_04", "00Race_End_RANK_05"
-    };
-
 }
 
 // ---------------------------------------------------------------------------------
 // EaTraxData
 // ---------------------------------------------------------------------------------
-
-MusicEffect::EaTraxData::EaTraxData()
-    : mPreviewTrack(-1), miSongIndex(-1),
-      mpLogicModule(0), mePlayOrder(PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL),
-      mbPendingChange(false), mbPlayFromEATraxSlider(false)
-{
-    mAvailableInEventSongs.Construct();
-    mAvailableInFreeBurnSongs.Construct();
-    mRemainingSongs.Construct();
-}
 
 // X360 0x82697538. The assert names BrnMusicEffect.h:720 (the original defines Prepare among the
 // header's inline bodies; ARTIST keeps an out-of-line copy, called by MusicEffect::Attach). It
@@ -159,10 +149,10 @@ bool MusicEffect::EaTraxData::Prepare(Module::SoundLogicModule* apLogicModule)
 // excluding the current song and draws CgsNumeric::Random::RandomInt(0, count - 1) (CgsRandom.h:320/:323 asserts, inlined
 // at 0x8269DC1C..0x8269DCC0; no assert of ours stands between the loop and the draw); sequential walks forward from the
 // current index.
-s32 MusicEffect::EaTraxData::SelectSong(s32 liTotalSongs, s32 leCurrentMusicType) const
+s32 MusicEffect::EaTraxData::SelectSong(s32 liTotalSongs, EMusicType leCurrentMusicType) const
 {
     const CgsContainers::FastBitArray<128>* lpAvailableSongs =
-        (leCurrentMusicType == E_MUSIC_TYPE_EATRAX_FREEBURN) ? &mAvailableInFreeBurnSongs
+        (leCurrentMusicType == E_MUSIC_TYPE_EA_TRAX_FREEBURN) ? &mAvailableInFreeBurnSongs
                                                              : &mAvailableInEventSongs;
 
     u8 lau8AvailableSongs[128];
@@ -226,18 +216,20 @@ void MusicEffect::EaTraxData::SetCurrentSong(s32 aiSong)
 // MusicEffect
 // ---------------------------------------------------------------------------------
 
+// @ 0x826C8D50 (DWARF BrnMusicEffect.h:666). ARTIST does not construct the junkyard stream here.
 MusicEffect::MusicEffect()
-    : BrnEffectObject(), mJumpHpf(),
-      mSecondaryStream(), mEATraxStream(), mMusicStreamMenu(),
-      mJunkyardStream(), mEaTraxData(), mFinishData(),
-      mCarUnlockName(static_cast<uintptr_t>(KU_NULL_NAME)), mMenuStreamName(static_cast<uintptr_t>(KU_NULL_NAME)),
-      meMusicType(E_MUSIC_TYPE_NONE), mePrevMusicType(E_MUSIC_TYPE_NONE),
-      mpStreamingStateManager(0), mpMixerControl(0),
-      mePendingMusicType(E_MUSIC_TYPE_NONE),
-      meJunkyardAmbience(E_JUNKYARD_AMBIENCE_NONE), mfLastVideoVolume(0.0f),
-      miPicParadiseMusic(0),
-      mbHoldVolumes(false), mbMenuStreamIsVideo(false), mbMenuStreamOverCustom(false),
-      meLanguage(0) {}
+{
+    mEaTraxData.Construct();
+    mEATraxStream.Construct();
+    mSecondaryStream.Construct();
+    mMusicStreamMenu.Construct();
+    mFinishData.Construct();
+    mpStreamingStateManager = 0;
+    mpMixerControl          = 0;
+    meSpecialCaseMusic      = E_MUSIC_TYPE_NONE;
+    mfLastVideoVolume       = 1.1754944e-38f;   /* 0x820B3750 */
+    miPicParadiseMusic      = 0;
+}
 
 MusicEffect::~MusicEffect() {}
 
@@ -453,7 +445,7 @@ bool MusicEffect::Attach()
         GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
     CGS_ASSERT_AT(mpStreamingStateManager != 0, "mpStreamingStateManager", BRN_MUSICEFFECT_CPP_FILE, 514);
     CGS_ASSERT_AT(mpMixerControl != 0, "mpMixerControl", BRN_MUSICEFFECT_CPP_FILE, 515);
-    mePendingMusicType = E_MUSIC_TYPE_NONE;
+    meSpecialCaseMusic = E_MUSIC_TYPE_NONE;
     meJunkyardAmbience = E_JUNKYARD_AMBIENCE_NONE;
     CGS_ASSERT_AT(mEaTraxData.Prepare(GetBrnLogicModule()), "mEaTraxData.Prepare( GetBrnLogicModule() )",
                   BRN_MUSICEFFECT_CPP_FILE, 520);
@@ -465,16 +457,15 @@ bool MusicEffect::Attach()
     mJunkyardStream.Prepare(0);
     mCarUnlockName = CgsSound::Playback::K_NULL_NAME;
     mMenuStreamName = CgsSound::Playback::K_NULL_NAME;
-    meMusicType = E_MUSIC_TYPE_NONE;
-    mePrevMusicType = E_MUSIC_TYPE_NONE;
+    mMusicType.Flush(E_MUSIC_TYPE_NONE);
     miPicParadiseMusic = 0;
     mbHoldVolumes = false;
     // X360 0x8269CE48..0x8269CE50 (inlined JumpHpf::Construct): state CONSTRUCTED,
     // start frequency flt_820AA558 = 230 Hz, current frequency flt_82001CC0 = 0.
     mJumpHpf.Construct();
-    meLanguage = 0;
-    mbMenuStreamIsVideo = false;
-    mbMenuStreamOverCustom = false;
+    meLanguage = AttribSys::Enums::eLanguage::English;
+    mbRewardCreditsMusic = false;
+    mbOverrideCustomSoundtracks = false;
     return true;
 }
 
@@ -512,61 +503,90 @@ CgsSound::Playback::Name MusicEffect::GetStreamFromVideoName(CgsSound::Playback:
     return lVideoName;
 }
 
-// X360 0x8269CE70. The picture-paradise camera wins over everything; then any pending
-// one-shot type Notify pushed (menu / showtime / car unlocked); then the junkyard
-// (which plays its own ambience stream, so the music type is NONE); otherwise the
-// running game mode and its phase decide.
-s32 MusicEffect::GetMusicType(const void* apGameModeInterface) const
+// @ 0x8269CE70 (DWARF BrnMusicEffect.cpp:1309).
+EMusicType MusicEffect::GetMusicType(const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface) const
 {
-    if (CameraControl::GetCameraModeFromLogicModule(
-            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())) ==
-        BrnSound::E_CAMERA_MODE_PICTURE_PARADISE)
-        return E_MUSIC_TYPE_PICTURE_PARADISE;
-    if (mePendingMusicType)
-        return mePendingMusicType;
-    if (meJunkyardAmbience)
-        return E_MUSIC_TYPE_NONE;
+    using namespace BrnGameState::GameStateModuleIO;
 
-    // GameModeOutputInterface +0x08 == the game mode, +0x0C == its phase. Read by the
-    // same memcpy-off-mData idiom CollisionStateManager::MapGameModesToBinFlags uses.
-    s32 liGameMode = -1;
-    s32 liPhase = 0;
-    if (apGameModeInterface)
-    {
-        const u8* lpuBytes = static_cast<const u8*>(apGameModeInterface);
-        std::memcpy(&liGameMode, lpuBytes + 8, sizeof(liGameMode));
-        std::memcpy(&liPhase, lpuBytes + 12, sizeof(liPhase));
-    }
+    const EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();   // :1311
+    EMusicType leResult = E_MUSIC_TYPE_NONE;                                                     // :1313
 
-    switch (liGameMode)
+    if (CameraControl::GetCameraModeFromLogicModule(GetBrnLogicModule()) == E_CAMERA_MODE_PICTURE_PARADISE)
     {
-    case -1:
-    case 15:
-        return E_MUSIC_TYPE_EATRAX_FREEBURN;
-    case 0:
-    case 4:
-    case 9:
-        if (liPhase == 0)
-            return E_MUSIC_TYPE_EVENT_START;
-        break;
-    case 3:
-    case 5:
-    case 7:
-    case 8:
-        if (liPhase == 0 || liPhase == 1)
-            return E_MUSIC_TYPE_EVENT_START;
-        break;
-    case 10:
-        break;
-    case 2:
-        return (liPhase == 3 || liPhase == 4) ? E_MUSIC_TYPE_EVENT_END
-                                              : E_MUSIC_TYPE_NONE;
-    default:
-        return E_MUSIC_TYPE_NONE;
+        leResult = E_MUSIC_TYPE_PICTURE_PARADISE;
     }
-    if (liPhase == 2)
-        return E_MUSIC_TYPE_EATRAX_IN_GAME;
-    return (liPhase == 3 || liPhase == 4) ? E_MUSIC_TYPE_EVENT_END : E_MUSIC_TYPE_NONE;
+    else if (meSpecialCaseMusic != E_MUSIC_TYPE_NONE)
+    {
+        leResult = meSpecialCaseMusic;
+    }
+    else if (meJunkyardAmbience != E_JUNKYARD_AMBIENCE_NONE)
+    {
+        leResult = E_MUSIC_TYPE_NONE;
+    }
+    else
+    {
+        switch (lpGameModeInterface->GetCurrentState()->GetGameModeType())
+        {
+        case E_MODE_NONE:
+        case E_MODE_ONLINE_FREE_BURN_LOBBY:
+            leResult = E_MUSIC_TYPE_EA_TRAX_FREEBURN;
+            break;
+
+        case E_MODE_OFFLINE_RACE:
+        case E_MODE_PURSUIT:
+        case E_MODE_TRAFFIC_ATTACK:
+            if (leState == E_GMS_COUNTDOWN)
+            {
+                leResult = E_MUSIC_TYPE_RACE_INTRO;
+            }
+            else if (leState == E_GMS_IN_PROGRESS)
+            {
+                leResult = E_MUSIC_TYPE_EA_TRAX;
+            }
+            else if (leState == E_GMS_OUTRO || leState == E_GMS_RESULTS)
+            {
+                leResult = E_MUSIC_TYPE_RACE_FINISH;
+            }
+            break;
+
+        case E_MODE_ROAD_RAGE:
+        case E_MODE_BURNING_ROUTE:
+        case E_MODE_STUNT_ATTACK:
+        case E_MODE_MARKED_MAN:
+            if (leState == E_GMS_COUNTDOWN || leState == E_GMS_INTRO)
+            {
+                leResult = E_MUSIC_TYPE_RACE_INTRO;
+            }
+            else if (leState == E_GMS_IN_PROGRESS)
+            {
+                leResult = E_MUSIC_TYPE_EA_TRAX;
+            }
+            else if (leState == E_GMS_OUTRO || leState == E_GMS_RESULTS)
+            {
+                leResult = E_MUSIC_TYPE_RACE_FINISH;
+            }
+            break;
+
+        case E_MODE_ONLINE_RACE:
+            if (leState == E_GMS_IN_PROGRESS)
+            {
+                leResult = E_MUSIC_TYPE_EA_TRAX;
+            }
+            else if (leState == E_GMS_OUTRO || leState == E_GMS_RESULTS)
+            {
+                leResult = E_MUSIC_TYPE_RACE_FINISH;
+            }
+            break;
+
+        case E_MODE_OFFLINE_SHOWTIME:
+            if (leState == E_GMS_OUTRO || leState == E_GMS_RESULTS)
+            {
+                leResult = E_MUSIC_TYPE_RACE_FINISH;
+            }
+            break;
+        }
+    }
+    return leResult;
 }
 
 // X360 0x8269D260.
@@ -579,16 +599,16 @@ void MusicEffect::UpdateSongs()
     }
     // DWARF's only local is lpAvailableSongs (BrnMusicEffect.cpp:1696), a pointer to the enabled-song set; the song
     // index is read from the member at every use (ARTIST reloads +0x208 after each assert: 0x8269D3D4, 0x8269D4FC).
-    if (meMusicType == E_MUSIC_TYPE_EATRAX_IN_GAME ||
-        meMusicType == E_MUSIC_TYPE_EATRAX_FREEBURN)
+    if (mMusicType.GetCurrent() == E_MUSIC_TYPE_EA_TRAX ||
+        mMusicType.GetCurrent() == E_MUSIC_TYPE_EA_TRAX_FREEBURN)
     {
         const EaTraxData::EATraxArrayType* lpAvailableSongs =
-            (meMusicType == E_MUSIC_TYPE_EATRAX_FREEBURN)
+            (mMusicType.GetCurrent() == E_MUSIC_TYPE_EA_TRAX_FREEBURN)
                 ? &mEaTraxData.mAvailableInFreeBurnSongs : &mEaTraxData.mAvailableInEventSongs;
         if (!mEaTraxData.mRemainingSongs.IsBitSet(mEaTraxData.miSongIndex) ||
             !lpAvailableSongs->IsBitSet(mEaTraxData.miSongIndex))
         {
-            mEATraxStream.StopAndUnqueue(2.0f);
+            mEATraxStream.FadeOut(2.0f);
         }
     }
     mEaTraxData.mRemainingSongs.UnSetBit(mEaTraxData.miSongIndex);
@@ -599,16 +619,16 @@ void MusicEffect::UpdateSongs()
 // preview slider selects output 1, while the other menu path selects output 10.
 void MusicEffect::UpdatePreviewTrack(bool lbCustomSoundtrackActive)
 {
-    if (lbCustomSoundtrackActive && !mbMenuStreamOverCustom && mMusicStreamMenu.IsPlaying())
+    if (lbCustomSoundtrackActive && !mbOverrideCustomSoundtracks && mMusicStreamMenu.IsPlaying())
     {
-        mMusicStreamMenu.StopAndUnqueue(0.0f);
+        mMusicStreamMenu.FadeOut(0.0f);
         return;
     }
 
     if (!mEaTraxData.GetPreviewTrack().HasChanged())
         return;
 
-    mMusicStreamMenu.StopAndUnqueue(1.0f);
+    mMusicStreamMenu.FadeOut(1.0f);
     const s32 liPreviewTrack = mEaTraxData.GetPreviewTrack().GetCurrent();
     if (liPreviewTrack != -1 && !lbCustomSoundtrackActive)
     {
@@ -726,284 +746,235 @@ const CgsSound::Playback::Name MusicEffect::GetEventEndContentSpec(
     return Name("Race_Lose");
 }
 
-// X360 0x826FE5C8. The music state machine: compute the type, let the playlist settle,
-// then drive the four streams. Was four bare MusicStream::Update() calls before this
-// wave, which is why EA Trax never played (no song was ever selected or queued).
-void MusicEffect::UpdateParams(f32 afDeltaTime)
+// DWARF BrnMusicEffect.cpp:1669, inlined in UpdateParams (ARTIST 0x826FE7D4..0x826FE7DC).
+void MusicEffect::UpdatePause(bool lbPaused)
 {
-    const bool lbCustomSoundtrack = IsCustomSoundtrackActive();
+    mEATraxStream.SetPaused(lbPaused);
+    mSecondaryStream.SetPaused(lbPaused);
+    mJunkyardStream.SetPaused(lbPaused);
+}
 
-    Module::SoundLogicModule* lpModule =
-        static_cast<Module::SoundLogicModule*>(mpLogicModule);
-    // ARTIST 0x826FE5F4..0x826FE61C / 0x826FE660: each assert falls through, there is no early return.
-    CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 600);
-    Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    CGS_ASSERT(lpInput != 0, "mpBrnLogicInputBuffer");
-    const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface = lpInput->GetGameModeInterface();
+// @ 0x826FE5C8 (DWARF BrnMusicEffect.cpp:591).
+void MusicEffect::UpdateParams(f32 lf32TimeStep)
+{
+    const bool lbCustomSoundtrackActive = IsCustomSoundtrackActive();   // :595
+
+    Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();   // :599
+    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 600);
+    const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =   // :602
+        lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
     CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 603);
 
-    mePrevMusicType = meMusicType;
-    meMusicType = GetMusicType(lpGameModeInterface);
+    mMusicType.Update(GetMusicType(lpGameModeInterface));
 
-    static bool sbFirstUpdateParams = true;
-
-    // X360 0x826FE6D8..0x826FE778: a crash closes the jump filter, then it ticks.
-    //   idx = iface+0x2858 (mePlayerActiveRaceCarIndex)
-    //   if (idx != -1 && car[idx]+0x77B /*mbIsFatalyCrashing*/) -> Release(CLOSE_TIME)
-    //   else if (idx != -1 && car[idx]+0x77A /*mbCrashing*/)     -> Release(CLOSE_TIME)
-    //   JumpHpf::Update(dt)
+    if (GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().IsPlayerCarFatalyCrashing() ||
+        GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().IsPlayerCarCrashing())
     {
-        const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrIface = lpInput->GetVehicleInterface();
-        const bool lbPlayerCrashing =
-            lrIface.IsPlayerCarFatalyCrashing() || lrIface.IsPlayerCarCrashing();
-        if (lbPlayerCrashing)
-            mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME);
-        mJumpHpf.Update(afDeltaTime);
+        mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME);
     }
+    mJumpHpf.Update(lf32TimeStep);
 
-    // X360 0x826FE5C8 (`v7[265] = v21; v7[169] = v21; v7[457] = v21;`): the same
-    // "streams paused" byte goes into mEATraxStream / mSecondaryStream / mJunkyardStream
-    // (+0x59 in each, mbStreamPaused). Its source is the module's dispatch state block
-    // at +0x13570 -- see SoundLogicModule::AreMusicStreamsPaused.
-    const bool lbStreamsPaused = lpModule->AreMusicStreamsPaused();
-    mEATraxStream.SetStreamPaused(lbStreamsPaused);
-    mSecondaryStream.SetStreamPaused(lbStreamsPaused);
-    mJunkyardStream.SetStreamPaused(lbStreamsPaused);
-
+    const bool lbGamePaused =   // :616
+        lpLogicModule->GetFrameInformation().IsPaused() && !lpLogicModule->GetFrameInformation().mbInReplay;
+    UpdatePause(lbGamePaused);
     UpdateSongs();
-    UpdatePreviewTrack(lbCustomSoundtrack);   // X360 `bl 0x826F6FD0` @0x826FE7F0
+    UpdatePreviewTrack(lbCustomSoundtrackActive);
 
-    switch (meMusicType)
+    switch (mMusicType.GetCurrent())
     {
     case E_MUSIC_TYPE_NONE:
-        if (mePrevMusicType == E_MUSIC_TYPE_EATRAX_IN_GAME ||
-            mePrevMusicType == E_MUSIC_TYPE_EATRAX_FREEBURN)
+        if (mMusicType.GetPrevious() == E_MUSIC_TYPE_EA_TRAX || mMusicType.GetPrevious() == E_MUSIC_TYPE_EA_TRAX_FREEBURN)
         {
-            mEATraxStream.PauseWithFade(2.0f);
+            mEATraxStream.FadeToPause(2.0f);
         }
         break;
 
-    case E_MUSIC_TYPE_EATRAX_IN_GAME:
-    case E_MUSIC_TYPE_EATRAX_FREEBURN:
-        if (lbCustomSoundtrack)
+    case E_MUSIC_TYPE_EA_TRAX:
+    case E_MUSIC_TYPE_EA_TRAX_FREEBURN:
+        if (lbCustomSoundtrackActive)
         {
             if (mEATraxStream.IsPlaying())
-                mEATraxStream.StopAndUnqueue(0.0f);
-            break;
-        }
-        if (mePrevMusicType != meMusicType)
-        {
-            // Entering EA Trax: if the song we were on is no longer enabled for the new
-            // type, drop it; and coming out of the event-end sting, stop that too.
-            const CgsContainers::FastBitArray<128>& lrEnabled =
-                (meMusicType == E_MUSIC_TYPE_EATRAX_FREEBURN)
-                    ? mEaTraxData.mAvailableInFreeBurnSongs : mEaTraxData.mAvailableInEventSongs;
-            if (mEaTraxData.miSongIndex < 0 ||
-                !lrEnabled.IsBitSet(static_cast<u32>(mEaTraxData.miSongIndex)))
             {
-                mEATraxStream.StopAndUnqueue(2.0f);
+                mEATraxStream.FadeOut(0.0f);
             }
-            if (mePrevMusicType == E_MUSIC_TYPE_PICTURE_PARADISE)
-                mSecondaryStream.StopAndUnqueue(0.1f);
         }
-        // ⭐ X360 UpdateParams @0x826FE5C8, case 1/14 (pseudocode lines 340-344):
-        //     v48 = *(a1 + 136);                      // mSecondaryStream.meState
-        //     v49 = v48 == 1 || v48 == 4 || *(a1 + 166);  // Secondary.IsPlaying()
-        //     if ( !v49 ) *(a1 + 260) = 0;            // mEATraxStream.mbInternalPause = false
-        // +260 is the EA TRAX stream's mbInternalPause (its base +88); +261 is
-        // mbStreamPaused, which the prologue above already writes for all three streams
-        // every frame. This arm used to call SetStreamPaused(false) -- the WRONG BYTE, and
-        // the only writer of mbInternalPause anywhere is MusicStream::Update's
-        // "new song from E_STOPPED" arm. So once any sting ducked EA Trax with
-        // PauseWithFade(0.1f) (event start/end, car unlocked, picture paradise, showtime)
-        // the EA Trax voice's PauseControl stayed at 1 FOR THE REST OF THE SESSION: the
-        // stream still streamed and still had send gain, and was simply never unpaused
-        // again. Measured: run 2 t=18..160 s sat at RMS ~300 with
-        // `[sndstream] gain slot=1 ... state=1 pause=1`, against RMS ~1800 in the
-        // no-event run 1.
-        if (!mSecondaryStream.IsPlaying())
-            mEATraxStream.SetInternalPaused(false);
-        // X360 line 348-353: the select-song gate is `!EATrax.IsPlaying() &&
-        // !Secondary.IsPlaying() && !v22`, where v22 is the same "streams paused"
-        // flag the prologue publishes -- a paused mix must not start a new song.
-        if (!mEATraxStream.IsPlaying() && !mSecondaryStream.IsPlaying() &&
-            !lbStreamsPaused)
+        else
         {
-            Attrib::Gen::songlist lSongList(lpModule->GetGlobalData().SongList(), 0);
-            const s32 liNumSongs = lSongList.NumSongs();
-            s32 liTrack = mEaTraxData.SelectSong(liNumSongs, meMusicType);
-            if (liTrack == -1)
+            if (mMusicType.HasChanged())
             {
-                // Playlist exhausted: refill mRemainingSongs and ask once more (the
-                // X360 sets both 64-bit fields to all-ones inline here).
-                mEaTraxData.mRemainingSongs.SetAll();
-                liTrack = mEaTraxData.SelectSong(liNumSongs, meMusicType);
-            }
-            if (liTrack != -1)
-            {
-                mEaTraxData.SetCurrentSong(liTrack);
-                Attrib::Gen::song lSong(lSongList.Songs(static_cast<u32>(liTrack)), 0);
-                const char* lpcStream = lSong.Stream();
-                const u32 luContentSpec = lpcStream
-                    ? static_cast<u32>(CgsSound::Playback::Name::MakeHash(lpcStream)) : 0u;
-                mEATraxStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(luContentSpec)), mpLogicModule, 1);
-
-                // ⭐ THE IN-GAME "NOW PLAYING" POST (X360 @0x826FECCC..0x826FECF4). This is
-                // the arm that actually puts the chyron on screen during play; the preview
-                // post further down only fires while auditioning in the EA Trax menu, which
-                // is why the overlay never appeared in game. Immediately after the Queue:
-                //   826FECC4  addi r10, r18, 0x1EC  ; &mEaTraxData.mRemainingSongs
-                //   826FECCC  li   r6, 0x18         ; 24-byte record
-                //   826FECD0  li   r5, 0x1F6        ; GUI event 502
-                //   826FECE4/E8  std/std            ; the 128-bit mask copied in two halves
-                //   826FECEC  stw  r31, 0xE0(r1)    ; +0x10 miSongIndex == liTrack
-                //   826FECF0  stb  r16, 0xE4(r1)    ; +0x14 mbPreview == 0 (li r16,0 @0x826FE6D4)
-                // mbPreview is ZERO here -- that is what lets the consumer's tail persist the
-                // track to the profile, which an audition must not do.
+                const EaTraxData::EATraxArrayType* lpAvailableSongs =   // :655
+                    (mMusicType.GetCurrent() == E_MUSIC_TYPE_EA_TRAX_FREEBURN) ? &mEaTraxData.mAvailableInFreeBurnSongs
+                                                                               : &mEaTraxData.mAvailableInEventSongs;
+                if (!lpAvailableSongs->IsBitSet(mEaTraxData.miSongIndex))
                 {
-                    BrnGui::GuiEATraxNewTrackEvent lNewTrack;
-                    lNewTrack.mRemainingSongs = mEaTraxData.mRemainingSongs;
-                    lNewTrack.miSongIndex     = liTrack;
-                    lNewTrack.mbPreview       = 0;
-
-                    CgsModule::VariableEventQueue<256, 16>* lpGuiOut =
-                        (&lpModule->GetPreUpdateOutput().mGuiOutEventQueue);
-                    lpGuiOut->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lNewTrack), 502, 24);
+                    mEATraxStream.FadeOut(2.0f);
                 }
+                if (mMusicType.GetPrevious() == E_MUSIC_TYPE_PICTURE_PARADISE)
+                {
+                    mSecondaryStream.FadeOut(0.1f /* 0x820ABB14 */);
+                }
+            }
+            if (!mSecondaryStream.IsPlaying())
+            {
+                mEATraxStream.FadeFromPause(0.5f);
+            }
+            if (!mEATraxStream.IsPlaying() && !mSecondaryStream.IsPlaying() && !lbGamePaused)
+            {
+                const Attrib::RefSpec& lEaTraxRefSpec = lpLogicModule->GetGlobalData().SongList();   // :688
+                Attrib::Gen::songlist lSongListAttribs(lEaTraxRefSpec, 0);                           // :689
+                s32 liSong = mEaTraxData.SelectSong(lSongListAttribs.NumSongs(), mMusicType.GetCurrent());   // :691
+                if (liSong == -1)
+                {
+                    mEaTraxData.mRemainingSongs.SetAll();
+                    liSong = mEaTraxData.SelectSong(lSongListAttribs.NumSongs(), mMusicType.GetCurrent());
+                }
+                if (liSong != -1)
+                {
+                    mEaTraxData.SetCurrentSong(liSong);
+                    Attrib::Gen::song lSongAttribs(lSongListAttribs.Songs(liSong), 0);   // :703
+                    mEATraxStream.Queue(CgsSound::Playback::Name(lSongAttribs.Stream()), GetLogicModule(), 1);
 
+                    BrnGui::GuiEATraxNewTrackEvent lNewTrackEvent;   // :708
+                    lNewTrackEvent.mRemainingSongs = mEaTraxData.mRemainingSongs;
+                    lNewTrackEvent.miSongIndex     = liSong;
+                    lNewTrackEvent.mbPreview       = false;
+                    lpLogicModule->GetPreUpdateOutput().mGuiOutEventQueue.AddGuiEvent(lNewTrackEvent);
+                }
             }
         }
         break;
 
-    case E_MUSIC_TYPE_EVENT_START:
-        if (mePrevMusicType != meMusicType)
+    case E_MUSIC_TYPE_RACE_INTRO:
+        if (mMusicType.HasChanged())
         {
-            mSecondaryStream.StopAndUnqueue(0.0f);
-            mEATraxStream.PauseWithFade(0.1f);
-            mSecondaryStream.Queue(GetEventStartContentSpec(lpGameModeInterface), mpLogicModule, 2);
+            mSecondaryStream.FadeOut(0.0f);
+            mEATraxStream.FadeToPause(0.1f);
+            const CgsSound::Playback::Name lContentSpec = GetEventStartContentSpec(lpGameModeInterface);   // :726
+            mSecondaryStream.Queue(lContentSpec, GetLogicModule(), 2);
         }
         break;
 
-    case E_MUSIC_TYPE_EVENT_END:
+    case E_MUSIC_TYPE_RACE_FINISH:
         if (mFinishData.IsValid())
         {
-            mSecondaryStream.StopAndUnqueue(0.0f);
-            mEATraxStream.PauseWithFade(0.1f);
+            mSecondaryStream.FadeOut(0.0f);
+            mEATraxStream.FadeToPause(0.1f);
             if (mFinishData.GetRank() > 0 && mFinishData.GetRank() <= 4)
-                mSecondaryStream.Queue(CgsSound::Playback::Name(KA_EVENT_END_RANK_NAMES[mFinishData.GetRank()]),
-                                        mpLogicModule, 3);
+            {
+                const s32 liStreamIndex = mFinishData.GetRank();   // :742
+                CGS_ASSERT_AT(( liStreamIndex >= 0 ) && ( liStreamIndex < KI_NUM_RACE_END_NAMES ),
+                              "( liStreamIndex >= 0 ) && ( liStreamIndex < KI_NUM_RACE_END_NAMES )", BRN_MUSICEFFECT_CPP_FILE, 743);
+                mSecondaryStream.Queue(CgsSound::Playback::Name(KAPC_RACE_END_NAMES[liStreamIndex]), GetLogicModule(), 3);
+            }
             else
-                mSecondaryStream.Queue(GetEventEndContentSpec(lpGameModeInterface, mFinishData), mpLogicModule, 3);
+            {
+                const CgsSound::Playback::Name lContentSpec = GetEventEndContentSpec(lpGameModeInterface, mFinishData);   // :749
+                mSecondaryStream.Queue(lContentSpec, GetLogicModule(), 3);
+            }
             mFinishData.Invalidate();
         }
         break;
 
-    case E_MUSIC_TYPE_JUNKYARD:
-        break;
-
-    case E_MUSIC_TYPE_CAR_UNLOCKED:
-        if (mePrevMusicType != meMusicType)
-        {
-            mSecondaryStream.StopAndUnqueue(0.1f);
-            mEATraxStream.PauseWithFade(0.1f);
-            CGS_ASSERT_AT(mCarUnlockName.GetValue() != KU_NULL_NAME,
-                       "mCarUnlockName != CgsSound::Playback::K_NULL_NAME", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 838);
-            mSecondaryStream.Queue(mCarUnlockName, mpLogicModule, 5);
-            mCarUnlockName = CgsSound::Playback::Name(static_cast<uintptr_t>(KU_NULL_NAME));
-        }
-        mePendingMusicType = E_MUSIC_TYPE_NONE;
+    case E_MUSIC_TYPE_MEDAL_AWARDED:
         break;
 
     case E_MUSIC_TYPE_PICTURE_PARADISE:
-        if (lbCustomSoundtrack)
+        if (lbCustomSoundtrackActive)
         {
             if (mSecondaryStream.IsPlaying())
-                mSecondaryStream.StopAndUnqueue(0.0f);
-            break;
+            {
+                mSecondaryStream.FadeOut(0.0f);
+            }
         }
-        if (mePrevMusicType != meMusicType)
+        else
         {
-            mSecondaryStream.StopAndUnqueue(0.0f);
-            mEATraxStream.PauseWithFade(0.1f);
-        }
-        if (!mSecondaryStream.IsPlaying())
-        {
-            CGS_ASSERT(miPicParadiseMusic < KI_NUM_PICTURE_PARADISE_NAMES,
-                       "miPicParadiseMusic < KI_NUM_PICTURE_PARADISE_NAMES");
-            const ClassicalMusicData& lrTrack =
-                KA_CLASSICAL_MUSIC_DATA[miPicParadiseMusic % KI_NUM_PICTURE_PARADISE_NAMES];
-            CGS_ASSERT(lrTrack.mpcStream != 0,
-                       "KA_CLASSICAL_MUSIC_DATA[ miPicParadiseMusic ].mpcStream");
-            mSecondaryStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash(lrTrack.mpcStream)))), mpLogicModule, 6);
-            BrnGui::GuiClassicalChyronEvent lEvent = {};
-            lEvent.miPieceIndex = miPicParadiseMusic;
-            CGS_ASSERT(lrTrack.mpcComposerTextId != 0,
-                       "KA_CLASSICAL_MUSIC_DATA[ miPicParadiseMusic ].mpcComposerTextId");
-            CGS_ASSERT(lrTrack.mpcWorkTextId != 0,
-                       "KA_CLASSICAL_MUSIC_DATA[ miPicParadiseMusic ].mpcWorkTextId");
-            CGS_ASSERT(std::strlen(lrTrack.mpcComposerTextId) < sizeof(lEvent.macComposerTextId),
-                       "String too long");
-            CGS_ASSERT(std::strlen(lrTrack.mpcWorkTextId) < sizeof(lEvent.macWorkTextId),
-                       "String too long");
-            std::strcpy(lEvent.macComposerTextId, lrTrack.mpcComposerTextId);
-            std::strcpy(lEvent.macWorkTextId, lrTrack.mpcWorkTextId);
-            CgsModule::VariableEventQueue<256, 16>* lpGuiOut =
-                (&lpModule->GetPreUpdateOutput().mGuiOutEventQueue);
-            lpGuiOut->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-                               503, sizeof(lEvent));
-            miPicParadiseMusic = (miPicParadiseMusic + 1) % KI_NUM_PICTURE_PARADISE_NAMES;
+            if (mMusicType.HasChanged())
+            {
+                mSecondaryStream.FadeOut(0.0f);
+                mEATraxStream.FadeToPause(0.1f);
+            }
+            if (!mSecondaryStream.IsPlaying())
+            {
+                CGS_ASSERT_AT(miPicParadiseMusic < KI_NUM_PICTURE_PARADISE_NAMES,
+                              "miPicParadiseMusic < KI_NUM_PICTURE_PARADISE_NAMES", BRN_MUSICEFFECT_CPP_FILE, 783);
+                CGS_ASSERT_AT(KA_CLASSICAL_MUSIC_DATA[miPicParadiseMusic].mpcStream,
+                              "KA_CLASSICAL_MUSIC_DATA[ miPicParadiseMusic ].mpcStream", BRN_MUSICEFFECT_CPP_FILE, 784);
+                mSecondaryStream.Queue(CgsSound::Playback::Name(KA_CLASSICAL_MUSIC_DATA[miPicParadiseMusic].mpcStream),
+                                       GetLogicModule(), 6);
+                CGS_ASSERT_AT(KA_CLASSICAL_MUSIC_DATA[miPicParadiseMusic].mpcComposerTextId,
+                              "KA_CLASSICAL_MUSIC_DATA[ miPicParadiseMusic ].mpcComposerTextId", BRN_MUSICEFFECT_CPP_FILE, 792);
+                CGS_ASSERT_AT(KA_CLASSICAL_MUSIC_DATA[miPicParadiseMusic].mpcWorkTextId,
+                              "KA_CLASSICAL_MUSIC_DATA[ miPicParadiseMusic ].mpcWorkTextId", BRN_MUSICEFFECT_CPP_FILE, 793);
+
+                BrnGui::GuiClassicalChyronEvent lClassicalChyronEvent;   // :795
+                lClassicalChyronEvent.miPieceIndex = miPicParadiseMusic;
+                CgsCore::StrCpy(lClassicalChyronEvent.macComposerTextId, sizeof(lClassicalChyronEvent.macComposerTextId),
+                                KA_CLASSICAL_MUSIC_DATA[miPicParadiseMusic].mpcComposerTextId);
+                CgsCore::StrCpy(lClassicalChyronEvent.macWorkTextId, sizeof(lClassicalChyronEvent.macWorkTextId),
+                                KA_CLASSICAL_MUSIC_DATA[miPicParadiseMusic].mpcWorkTextId);
+                lpLogicModule->GetPreUpdateOutput().mGuiOutEventQueue.AddGuiEvent(lClassicalChyronEvent);
+                miPicParadiseMusic = (miPicParadiseMusic + 1) % KI_NUM_PICTURE_PARADISE_NAMES;
+            }
         }
         break;
 
-    case E_MUSIC_TYPE_SHOWTIME:
-        if (mePrevMusicType != meMusicType)
+    case E_MUSIC_TYPE_SHOWTIME_INTRO:
+        if (mMusicType.HasChanged())
         {
-            mSecondaryStream.StopAndUnqueue(0.0f);
-            mEATraxStream.PauseWithFade(0.1f);
-            mSecondaryStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash("ShowtimeStart")))), mpLogicModule, 11);
+            mSecondaryStream.FadeOut(0.0f);
+            mEATraxStream.FadeToPause(0.1f);
+            mSecondaryStream.Queue(CgsSound::Playback::Name("ShowtimeStart"), GetLogicModule(), 11);
         }
-        mePendingMusicType = E_MUSIC_TYPE_NONE;
+        meSpecialCaseMusic = E_MUSIC_TYPE_NONE;
         break;
 
-    case E_MUSIC_TYPE_MENU:
-        if (!mMusicStreamMenu.IsPlaying() &&
-            (!lbCustomSoundtrack || mbMenuStreamOverCustom))
+    case E_MUSIC_TYPE_CAR_UNLOCK:
+        if (mMusicType.HasChanged())
         {
-            mMusicStreamMenu.StopAndUnqueue(0.1f);
-            CGS_ASSERT_AT(mMenuStreamName.GetValue() != KU_NULL_NAME,
-                       "mMenuStreamName != CgsSound::Playback::K_NULL_NAME", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 855);
-            mMusicStreamMenu.Queue(mMenuStreamName, mpLogicModule, 12);
-            // X360 @0x826FF68C..690: `stw r16(=0), 0x1FC(r18); stw r16, 0x200(r18)` -- the two
-            // preview cursors are ZEROED here (Notify's clear arm is the one that writes -1).
+            mSecondaryStream.FadeOut(0.1f);
+            mEATraxStream.FadeToPause(0.1f);
+            CGS_ASSERT_AT(mCarUnlockName != CgsSound::Playback::K_NULL_NAME,
+                          "mCarUnlockName != CgsSound::Playback::K_NULL_NAME", BRN_MUSICEFFECT_CPP_FILE, 838);
+            mSecondaryStream.Queue(mCarUnlockName, GetLogicModule(), 5);
+            mCarUnlockName = CgsSound::Playback::K_NULL_NAME;
+        }
+        meSpecialCaseMusic = E_MUSIC_TYPE_NONE;
+        break;
+
+    case E_MUSIC_TYPE_START_SCREEN:
+        if (!mMusicStreamMenu.IsPlaying() && (!lbCustomSoundtrackActive || mbOverrideCustomSoundtracks))
+        {
+            mMusicStreamMenu.FadeOut(0.1f);
+            CGS_ASSERT_AT(mMenuStreamName != CgsSound::Playback::K_NULL_NAME,
+                          "mMenuStreamName != CgsSound::Playback::K_NULL_NAME", BRN_MUSICEFFECT_CPP_FILE, 855);
+            mMusicStreamMenu.Queue(mMenuStreamName, GetLogicModule(), 12);
             mEaTraxData.mPreviewTrack.Flush(0);
         }
-        // X360 @0x826FF694..6D0:
-        //     if (menu.prevVoiceStage != menu.voiceStage && menu.voiceStage == 6)
-        //         AddEvent(module + 0x4EB0 /*PreUpdateOutput GuiOut*/, &byte, 504, 1);
-        // GuiOut 504 is the MovieManager's "audio ready" (RecvEvent @0x824F9688: 6 -> 7);
-        // the GuiModule feeds it from the sound module's GuiOut queue every frame.
-        if (mMusicStreamMenu.HasVoiceStartedPlaying())
+        if (mMusicStreamMenu.meVoiceWrapperUpdateStage.HasChangedTo(CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING))
         {
-            u8 lu8AudioReady = 0;
-            CgsModule::VariableEventQueue<256, 16>* lpGuiOut =
-                (&lpModule->GetPreUpdateOutput().mGuiOutEventQueue);
-            lpGuiOut->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8AudioReady),
-                               504, 1);
+            BrnGui::GuiStreamStartedEvent lStreamStartedEvent;   // :869
+            lpLogicModule->GetPreUpdateOutput().mGuiOutEventQueue.AddGuiEvent(lStreamStartedEvent);
         }
         break;
 
     default:
-        CGS_FAIL("UpdateParams : Unexpected type");
+        CGS_FAIL_STREAM_AT("UpdateParams : Unexpected type " << mMusicType.GetCurrent() << "\n", BRN_MUSICEFFECT_CPP_FILE, 878);
         break;
     }
 
-    mEATraxStream.Update(mpStreamingStateManager, afDeltaTime);
-    mSecondaryStream.Update(mpStreamingStateManager, afDeltaTime);
-    mMusicStreamMenu.Update(mpStreamingStateManager, afDeltaTime);
-    mJunkyardStream.Update(mpStreamingStateManager, afDeltaTime);
+    mEATraxStream.Update(mpStreamingStateManager, lf32TimeStep);
+    mSecondaryStream.Update(mpStreamingStateManager, lf32TimeStep);
+    mMusicStreamMenu.Update(mpStreamingStateManager, lf32TimeStep);
+    mJunkyardStream.Update(mpStreamingStateManager, lf32TimeStep);
+
+    if (lbCustomSoundtrackActive && meJunkyardAmbience == E_JUNKYARD_AMBIENCE_NEW_PROFILE)
+    {
+        if (mJunkyardStream.IsPlaying())
+        {
+            mJunkyardStream.FadeOut(0.0f);
+            meJunkyardAmbience = E_JUNKYARD_AMBIENCE_NONE;
+        }
+    }
 }
 
 void MusicEffect::ProcessUpdate()
@@ -1075,204 +1046,202 @@ void MusicEffect::ProcessUpdate()
     }
 }
 
-// X360 0x826BBAF8. Thirteen message ids (jump table 0x826BBB64, cases 0..33 == ids
-// 7..40); every other id asserts "Notify : Unexpected event".
-void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
+// @ 0x826BBAF8 (DWARF BrnMusicEffect.cpp:1050).
+void MusicEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_MUSICEFFECT_CPP_FILE, 1052);   // falls through (no early return)
+    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", BRN_MUSICEFFECT_CPP_FILE, 1052);
 
-    const s16 li16Event = apMessage->GetEventId();
-    const u8* lpuPayload =
-        reinterpret_cast<const u8*>(apMessage) + sizeof(CgsSound::Io::MessageHeader);
-
-    switch (li16Event)
+    switch (lpMessageHeader->GetEventId())
     {
-    case 7:   // E_SOUNDMESSAGE_EATRAX -- the playlist masks (GUI 458).
+    case 7:   // E_SOUNDMESSAGE_EATRAX
     {
-        // X360 0x826BBBEC: payload[0x10..0x1F] -> mAvailableInEventSongs (+0x00),
-        // payload[0x00..0x0F] -> mAvailableInFreeBurnSongs (+0x10), mRemainingSongs = -1.
-        std::memcpy(&mEaTraxData.mAvailableInEventSongs, lpuPayload + 16,
-                    sizeof(mEaTraxData.mAvailableInEventSongs));
-        std::memcpy(&mEaTraxData.mAvailableInFreeBurnSongs, lpuPayload,
-                    sizeof(mEaTraxData.mAvailableInFreeBurnSongs));
+        typedef CgsSound::Io::Message<BrnGui::GuiEventAudioTraxUpdate> EaTraxMessage;
+        const EaTraxMessage* lpMessage = static_cast<const EaTraxMessage*>(lpMessageHeader);   // :1058
+        mEaTraxData.mAvailableInEventSongs    = lpMessage->mData.mEATraxEnabledInEvents;
+        mEaTraxData.mAvailableInFreeBurnSongs = lpMessage->mData.mEATraxEnabledInFreeBurn;
         mEaTraxData.mRemainingSongs.SetAll();
         mEaTraxData.mbPendingChange = true;
         break;
     }
-    case 8:   // E_SOUNDMESSAGE_EATRAX_LAST_PLAYED_INDEXES (GUI 459) -- restore state.
-        // X360 0x826BBCD4: payload[0x00..0x0F] -> mRemainingSongs, payload+0x14 ->
-        // miPicParadiseMusic (the saved classical-track cursor).
-        std::memcpy(&mEaTraxData.mRemainingSongs, lpuPayload,
-                    sizeof(mEaTraxData.mRemainingSongs));
-        std::memcpy(&miPicParadiseMusic, lpuPayload + 20, sizeof(miPicParadiseMusic));
-        break;
 
-    case 9:   // E_SOUNDMESSAGE_EATRAX_PREVIEW (GUI 460).
-        // X360 0x826BBCFC.
-        mEaTraxData.mPreviewTrack.mPreviousValue = mEaTraxData.mPreviewTrack.GetCurrent();
-        std::memcpy(&mEaTraxData.mPreviewTrack.mCurrentValue, lpuPayload, sizeof(s32));
-        mEaTraxData.mbPlayFromEATraxSlider = (lpuPayload[4] != 0);
-        break;
-
-    case 10:  // E_SOUNDMESSAGE_EATRAX_ADVANCE_TRACK (GUI 461) -- "skip".
-        if (mEATraxStream.IsPlaying())
-            mEATraxStream.StopAndUnqueue(1.0f);
-        break;
-
-    case 11:  // E_SOUNDMESSAGE_EATRAX_PLAY_ORDER (GUI 462).
-        // X360 0x826BBD1C.
-        std::memcpy(&mEaTraxData.mePlayOrder, lpuPayload,
-                    sizeof(mEaTraxData.mePlayOrder));
-        break;
-
-    case 13:  // E_SOUNDMESSAGE_PLAY_MUSIC_ON_MENU_STREAM (GUI 23 / 469).
+    case 8:   // E_SOUNDMESSAGE_EATRAX_LAST_PLAYED_INDEXES
     {
-        // X360 0x826BBEF4 reads the message at +0x10 (u32 name), +0x14 and +0x15.
-        const BrnSound::MusicOnMenuStreamData& lrData =
-            *reinterpret_cast<const BrnSound::MusicOnMenuStreamData*>(lpuPayload);
-        const u32 luName = lrData.muStreamNameHash;
-        const bool lbIsVideo = (lrData.mbFromVideo != 0);
-        const bool lbOverCustom = (lrData.mbPlayOverCustomSoundtrack != 0);
-        if (!mbMenuStreamIsVideo || lbIsVideo)
+        const CgsSound::Io::Message<BrnGui::GuiEventAudioTraxLastPlayedIndexes>* lpMessage =   // :1070
+            static_cast<const CgsSound::Io::Message<BrnGui::GuiEventAudioTraxLastPlayedIndexes>*>(lpMessageHeader);
+        mEaTraxData.mRemainingSongs = lpMessage->mData.mRemainingSongs;
+        miPicParadiseMusic          = lpMessage->mData.miLastPictureParadiseIndex;
+        break;
+    }
+
+    case 9:   // E_SOUNDMESSAGE_EATRAX_PREVIEW
+    {
+        typedef CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPreview> EaTraxPreviewMessage;
+        const EaTraxPreviewMessage* lpMessage = static_cast<const EaTraxPreviewMessage*>(lpMessageHeader);   // :1080
+        mEaTraxData.mPreviewTrack.Update(lpMessage->mData.miPreviewTrackIndex);
+        mEaTraxData.mbPlayFromEATraxSlider = lpMessage->mData.mbPlayOnEATraxSlider;
+        break;
+    }
+
+    case 11:  // E_SOUNDMESSAGE_EATRAX_PLAY_ORDER
+    {
+        const CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPlayOrder>* lpMessage =   // :1088
+            static_cast<const CgsSound::Io::Message<BrnGui::GuiEventAudioTraxPlayOrder>*>(lpMessageHeader);
+        mEaTraxData.mePlayOrder = lpMessage->mData.meMode;
+        break;
+    }
+
+    case 23:  // E_SOUND_MESSAGE_EVENT_RESULTS
+    {
+        using namespace BrnGameState::GameStateModuleIO;
+        const CgsSound::Io::Message<ShowModeResultsAction>* lpMessage =   // :1097
+            static_cast<const CgsSound::Io::Message<ShowModeResultsAction>*>(lpMessageHeader);
+        bool lbWonEvent = false;   // :1100
+        if (lpMessage->mData.mu8FieldE0)
         {
-            if (luName == KU_NULL_NAME)
+            if (!lpMessage->mData.mu8FieldE1 || lpMessage->mData.meGameModeType == E_MODE_ROAD_RAGE ||
+                lpMessage->mData.meGameModeType == E_MODE_STUNT_ATTACK)
             {
-                mMenuStreamName = CgsSound::Playback::Name(static_cast<uintptr_t>(KU_NULL_NAME));
-                mMusicStreamMenu.StopAndUnqueue(0.1f);
-                mEaTraxData.mPreviewTrack.Flush(-1);
-                mePendingMusicType = E_MUSIC_TYPE_NONE;
-                mbMenuStreamIsVideo = false;
+                lbWonEvent = true;
             }
-            else
-            {
-                mePendingMusicType = E_MUSIC_TYPE_MENU;
-                // X360: `mMenuStreamName = GetStreamFromVideoName(name)` @0x826BB9B0 -- a
-                // pass-through unless the name is the "intro" video sentinel, which resolves
-                // the localised INTRO stream through the stream mappings +
-                // languagestreamconfiguration[meLanguage].
-                mMenuStreamName = GetStreamFromVideoName(CgsSound::Playback::Name(static_cast<uintptr_t>(luName)));
-                mbMenuStreamIsVideo = lbIsVideo;
-                mbMenuStreamOverCustom = lbOverCustom;
-                if (lbIsVideo && mEATraxStream.IsPlaying())
-                    mEATraxStream.StopAndUnqueue(1.0f);
-            }
+        }
+        if (lpMessage->mData.mu8FieldDC)
+        {
+            mFinishData.Update(lpMessage->mData.miField4C, lbWonEvent);
+        }
+        else
+        {
+            mFinishData.Update(0, lbWonEvent);
         }
         break;
     }
 
-    case 14:  // E_SOUNDMESSAGE_MUSIC_JUMP_FILTER.
+    case 24:  // E_SOUND_MESSAGE_SHOWTIME_INTRO
+        meSpecialCaseMusic = E_MUSIC_TYPE_SHOWTIME_INTRO;
+        break;
+
+    case 28:  // E_SOUND_MESSAGE_PLAY_SEQUENCE
     {
-        // X360 0x826BBDC8..0x826BBEC8: payload byte 0 (`lbz 0x10(msg)`) is "open".
-        //   open : if the player car is neither fatally crashing (car+0x77B) nor
-        //          crashing (car+0x77A) -> assert(mJumpHpf.Prepare(OPEN_FREQUENCY, OPEN_TIME))
-        //   close: assert(mJumpHpf.Release(CLOSE_TIME))
-        if (lpuPayload[0] != 0)
+        const CgsSound::Io::Message<CgsSound::Playback::Name>* lpMessage =   // :1135
+            static_cast<const CgsSound::Io::Message<CgsSound::Playback::Name>*>(lpMessageHeader);
+        mCarUnlockName     = lpMessage->mData;
+        meSpecialCaseMusic = E_MUSIC_TYPE_CAR_UNLOCK;
+        break;
+    }
+
+    case 14:  // E_SOUNDMESSAGE_MUSIC_JUMP_FILTER
+    {
+        const CgsSound::Io::Message<bool>* lpMessage = static_cast<const CgsSound::Io::Message<bool>*>(lpMessageHeader);   // :1146
+        if (lpMessage->mData)
         {
-            Module::SoundLogicModule* lpModule =
-                static_cast<Module::SoundLogicModule*>(mpLogicModule);
-            const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrIface =
-                lpModule->GetBrnInputStructure()->GetVehicleInterface();
-            const bool lbPlayerCrashing =
-                lrIface.IsPlayerCarFatalyCrashing() || lrIface.IsPlayerCarCrashing();
-            if (!lbPlayerCrashing)
+            if (!GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().IsPlayerCarFatalyCrashing() &&
+                !GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().IsPlayerCarCrashing())
             {
-                const bool lbPrepared =
-                    mJumpHpf.Prepare(KF_JUMP_HPF_OPEN_FREQUENCY, KF_JUMP_HPF_OPEN_TIME);
-                CGS_ASSERT_AT(lbPrepared, "mJumpHpf.Prepare(KF_JUMP_HPF_OPEN_FREQUENCY, KF_JUMP_HPF_OPEN_TIME)", BRN_MUSICEFFECT_CPP_FILE, 1154);
-                (void)lbPrepared;
+                CGS_ASSERT_AT(mJumpHpf.Prepare(KF_JUMP_HPF_OPEN_FREQUENCY, KF_JUMP_HPF_OPEN_TIME),
+                              "mJumpHpf.Prepare(KF_JUMP_HPF_OPEN_FREQUENCY, KF_JUMP_HPF_OPEN_TIME)", BRN_MUSICEFFECT_CPP_FILE, 1154);
             }
         }
         else
         {
-            const bool lbReleased = mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME);
-            CGS_ASSERT_AT(lbReleased, "mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME)", BRN_MUSICEFFECT_CPP_FILE, 1160);
-            (void)lbReleased;
+            CGS_ASSERT_AT(mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME), "mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME)",
+                          BRN_MUSICEFFECT_CPP_FILE, 1160);
         }
         break;
     }
 
-    case 15:  // E_SOUNDMESSAGE_HOLD_VOLUMES.
-        mbHoldVolumes = (lpuPayload[0] != 0);
-        break;
-
-    case 23:  // E_SOUND_MESSAGE_EVENT_RESULTS (game action 37's ShowModeResultsAction).
+    case 15:  // E_SOUNDMESSAGE_HOLD_VOLUMES
     {
-        using namespace BrnGameState::GameStateModuleIO;
-        const CgsSound::Io::Message<ShowModeResultsAction>* lpMessage =
-            static_cast<const CgsSound::Io::Message<ShowModeResultsAction>*>(apMessage);
-        const bool lbWonEvent = lpMessage->mData.mu8FieldE0 &&
-            (!lpMessage->mData.mu8FieldE1 ||
-             lpMessage->mData.meGameModeType == E_MODE_ROAD_RAGE ||
-             lpMessage->mData.meGameModeType == E_MODE_STUNT_ATTACK);
-        // ARTIST 0x826BBD74 reads message +0x5C, or payload +0x4C after
-        // the 16-byte MessageHeader. The result gate is at message +0xEC.
-        mFinishData.Update(lpMessage->mData.mu8FieldDC ? lpMessage->mData.miField4C : 0,
-                           lbWonEvent);
+        const CgsSound::Io::Message<bool>* lpMessage = static_cast<const CgsSound::Io::Message<bool>*>(lpMessageHeader);   // :1167
+        mbHoldVolumes = lpMessage->mData;
         break;
     }
 
-    case 24:  // E_SOUND_MESSAGE_SHOWTIME_INTRO.
-        mePendingMusicType = E_MUSIC_TYPE_SHOWTIME;
-        break;
-
-    case 28:  // E_SOUND_MESSAGE_PLAY_SEQUENCE (the car-unlock sting).
+    case 33:  // E_SOUNDMESSAGE_SPEECH_SET_LANGUAGE
     {
-        const CgsSound::Io::Message<CgsSound::Playback::Name>* lpMessage =
-            static_cast<const CgsSound::Io::Message<CgsSound::Playback::Name>*>(apMessage);
-        mCarUnlockName = lpMessage->mData;
-        mePendingMusicType = E_MUSIC_TYPE_CAR_UNLOCKED;
+        const CgsSound::Io::Message<CgsLanguage::ELanguage>* lpMessage =   // :1175
+            static_cast<const CgsSound::Io::Message<CgsLanguage::ELanguage>*>(lpMessageHeader);
+        meLanguage = SpeechEffect::GetLanguage(lpMessage->mData);
         break;
     }
 
-    case 33:  // E_SOUNDMESSAGE_SPEECH_SET_LANGUAGE.
+    case 13:  // E_SOUNDMESSAGE_PLAY_MUSIC_ON_MENU_STREAM
     {
-        // X360 @0x826BBAF8 case 0x21: `meLanguage = SpeechEffect::GetLanguage(*(msg + 16))`
-        // -- the CgsLanguage payload word mapped onto AttribSys eLanguage, read back by
-        // GetStreamFromVideoName.
-        s32 liCgsLanguage = 0;
-        std::memcpy(&liCgsLanguage, lpuPayload, sizeof(liCgsLanguage));
-        meLanguage = SpeechEffect::GetLanguage(liCgsLanguage);
-        break;
-    }
-
-    case 40:  // E_SOUNDMESSAGE_IN_JUNKYARD.
-    {
-        s32 leAmbience = E_JUNKYARD_AMBIENCE_NONE;
-        std::memcpy(&leAmbience, lpuPayload, sizeof(leAmbience));
-        meJunkyardAmbience = leAmbience;
-        if (leAmbience == E_JUNKYARD_AMBIENCE_NONE)
+        const CgsSound::Io::Message<CgsGui::GuiEventPlayMusicOnMenuStream>* lpMessage =   // :1184
+            static_cast<const CgsSound::Io::Message<CgsGui::GuiEventPlayMusicOnMenuStream>*>(lpMessageHeader);
+        if (!mbRewardCreditsMusic || lpMessage->mData.mbRewardsScreenCredits)
         {
+            if (lpMessage->mData.mName == CgsSound::Playback::K_NULL_NAME)
+            {
+                mMenuStreamName = CgsSound::Playback::K_NULL_NAME;
+                mMusicStreamMenu.FadeOut(0.1f);
+                mEaTraxData.mPreviewTrack.Flush(-1);
+                meSpecialCaseMusic   = E_MUSIC_TYPE_NONE;
+                mbRewardCreditsMusic = false;
+            }
+            else
+            {
+                meSpecialCaseMusic          = E_MUSIC_TYPE_START_SCREEN;
+                mMenuStreamName             = GetStreamFromVideoName(lpMessage->mData.mName);
+                mbRewardCreditsMusic        = lpMessage->mData.mbRewardsScreenCredits;
+                mbOverrideCustomSoundtracks = lpMessage->mData.mbOverrideCustomSoundtracks;
+                if (mbRewardCreditsMusic)
+                {
+                    if (mEATraxStream.IsPlaying())
+                    {
+                        mEATraxStream.FadeOut(1.0f);
+                    }
+                }
+            }
+        }
+        break;
+    }
+
+    case 10:  // E_SOUNDMESSAGE_EATRAX_ADVANCE_TRACK
+        if (mEATraxStream.IsPlaying())
+        {
+            mEATraxStream.FadeOut(1.0f);
+        }
+        break;
+
+    case 40:  // E_SOUNDMESSAGE_IN_JUNKYARD
+    {
+        const CgsSound::Io::Message<EJunkyardAmbience>* lpMessage =   // :1235
+            static_cast<const CgsSound::Io::Message<EJunkyardAmbience>*>(lpMessageHeader);
+        meJunkyardAmbience = lpMessage->mData;
+        switch (meJunkyardAmbience)
+        {
+        case E_JUNKYARD_AMBIENCE_NONE:
             if (mJunkyardStream.IsPlaying())
-                mJunkyardStream.StopAndUnqueue(0.5f);
-        }
-        else if (leAmbience == E_JUNKYARD_AMBIENCE_NEW_PROFILE)
-        {
+            {
+                mJunkyardStream.FadeOut(0.5f);
+            }
+            break;
+
+        case E_JUNKYARD_AMBIENCE_NEW_PROFILE:
             if (IsCustomSoundtrackActive())
             {
                 meJunkyardAmbience = E_JUNKYARD_AMBIENCE_NONE;
             }
             else
             {
-                mJunkyardStream.StopAndUnqueue(0.1f);
-                mJunkyardStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(static_cast<u32>(
-                    CgsSound::Playback::Name::MakeHash("JunkyardWithMusic")))), mpLogicModule, 13);
+                mJunkyardStream.FadeOut(0.1f);
+                mJunkyardStream.Queue(CgsSound::Playback::Name("JunkyardWithMusic"), GetLogicModule(), 13);
             }
-        }
-        else if (leAmbience < E_JUNKYARD_AMBIENCE_COUNT)
-        {
-            mJunkyardStream.StopAndUnqueue(0.1f);
-            mJunkyardStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("Junkyard")))), mpLogicModule, 13);
-        }
-        else
-        {
+            break;
+
+        case E_JUNKYARD_AMBIENCE_STANDARD:
+            mJunkyardStream.FadeOut(0.1f);
+            mJunkyardStream.Queue(CgsSound::Playback::Name("Junkyard"), GetLogicModule(), 13);
+            break;
+
+        default:
             CGS_FAIL_AT("Unhandled junkyard ambience type", BRN_MUSICEFFECT_CPP_FILE, 1281);
+            break;
         }
         break;
     }
 
     default:
-        CGS_FAIL_STREAM_AT("Notify : Unexpected event " << apMessage->GetEventId() << "\n", BRN_MUSICEFFECT_CPP_FILE, 1289);
+        CGS_FAIL_STREAM_AT("Notify : Unexpected event " << lpMessageHeader->GetEventId() << "\n", BRN_MUSICEFFECT_CPP_FILE, 1289);
         break;
     }
 }

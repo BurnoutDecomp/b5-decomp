@@ -38,6 +38,30 @@
 //   `vector deleting destructor'`adjustor{4}'   @ 0x826E7728  (compiler-synthesised)
 // =============================================================================
 
+// The enum name tables (DWARF `extern const char *[] gaNames`), stripped of their symbols: ARTIST 0x82F2CFC0 and 0x82F2CFF8.
+namespace AttribSys
+{
+namespace Enums
+{
+namespace PresentationAction
+{
+const char* gaNames[KI_NUM_ENUMS] =
+{
+    "OnEnter", "OnExit", "OnFocus", "OnLoseFocus", "OnAccept", "OnCancel", "OnTick",
+    "OnChange", "OnUp", "OnDown", "OnLeft", "OnLeftSweep", "OnRight", "OnRightSweep"
+};
+}
+namespace PresentationOutput
+{
+const char* gaNames[10] =
+{
+    "Pitch", "Azimuth", "Cutoff", "VolumeMenu", "VolumeMenu2", "VolumeMenu3",
+    "VolumeInGame", "VolumeInGame2", "VolumeInGame3", "VolumeStream"
+};
+}
+}
+}
+
 namespace BrnSound
 {
 namespace Logic
@@ -232,113 +256,209 @@ void PresentationEffect::PlayStream(CgsSound::Logic::Command::QueueElement auCon
     lpStreamingStateMan->PostStreamRequest(lRequest);
 }
 
-bool PresentationEffect::Resolve(s32 aiAction, u64 auStringId, u64 auScreenId,
-                                 PresentationEntry& arEntry) const
+// @ 0x8269E368 (DWARF BrnPresentationEffect.cpp:354). A trigger without a label is looked up by its component's name.
+void PresentationEffect::Resolve(PresentationEntry& lEntryOut, const BrnGui::GuiAudioTriggerEvent* lpTriggerEvent)
 {
-    Attrib::Gen::presentationactionlist::ResolvedAction lResolved;
-    if (!mActions.Resolve(static_cast<u32>(aiAction), auStringId, auScreenId, lResolved))
-        return false;
-    arEntry.mu64StringId = lResolved.muStringId;
-    arEntry.mu64ScreenId = lResolved.muScreenId;
-    arEntry.mu32ContentSpec = lResolved.muContentSpec;
-    arEntry.mu16Splice = lResolved.mu16Splice;
-    arEntry.mu8ChokeGroup = lResolved.mu8ChokeGroup;
-    arEntry.mu8Valid = lResolved.mu8Valid;
-    arEntry.mu8Behaviour = lResolved.mu8Behaviour;
-    arEntry.mu8MixerOutput = lResolved.mu8MixerOutput;
-    return true;
-}
+    CGS_ASSERT_AT(lpTriggerEvent != 0, "lpTriggerEvent", BRN_PRESENTATIONEFFECT_CPP_FILE, 359);
 
-void PresentationEffect::Play(const PresentationEntry& arEntry)
-{
-    if (arEntry.mu16Splice == PresentationEntry::KU16_SPECIAL_SPLICE_STREAM)
+    CgsResource::ID lScreenId;   // :361
+    lScreenId.Construct(lpTriggerEvent->macMovie);
+    const u64 lu64ScreenId = lScreenId.GetHash();                                                       // :364
+    const EPresentationAction leAction = static_cast<EPresentationAction>(lpTriggerEvent->meAction);    // :365
+    if (_strnicmp("uninitialised", lpTriggerEvent->macLabel, sizeof(lpTriggerEvent->macLabel)) == 0)
     {
-        PlayStream(arEntry.mu32ContentSpec);
-        // ARTIST 0x826F7964 writes the output after PlayStream returns.
-        mu8StreamOutput = arEntry.mu8MixerOutput;
-        return;
-    }
-
-    AgingVoice* lpVoice = FindOrStealAVoice(arEntry);
-    if (!lpVoice)
-        return;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CgsSound::Logic::VoiceWrapper::CreateParams lParams;
-    lParams.mpLogicModule = lpModule;
-    lParams.mSendName = static_cast<u32>(
-        CgsSound::Playback::K_DefaultSendName.GetValue());
-    lParams.mSubMixVoiceID = 1;
-    lParams.miSendIndex = 0;
-
-    if (arEntry.mu16Splice == PresentationEntry::KU16_SPECIAL_SPLICE_WAVE)
-    {
-        lParams.mFactoryName = static_cast<u32>(
-            CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-        lParams.mVoiceSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("StereoWavVoiceSpec"));
-        lParams.mContentSpecName = arEntry.mu32ContentSpec;
-        lParams.mSlotName = static_cast<u32>(
-            CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
+        CgsResource::ID lComponentId;   // :369
+        lComponentId.Construct(lpTriggerEvent->macComponent);
+        const u64 lu64ComponentId = lComponentId.GetHash();   // :372
+        Resolve(lEntryOut, lu64ComponentId, lu64ScreenId, leAction);
+        lEntryOut.mu64StringId = lu64ComponentId;
+        lEntryOut.mu64ScreenId = lu64ScreenId;
     }
     else
     {
-        GlobalStateManager* lpGlobal = static_cast<GlobalStateManager*>(
-            mpState->GetStateManager());
-        lParams.mFactoryName = static_cast<u32>(
-            CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
-        lParams.mVoiceSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
-        lParams.mpContent = &lpGlobal->GetPresentationSpliceBank();
-        lParams.mContentSpecName = 0;
-        lParams.mSlotName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~"));
+        CgsResource::ID lStringId;   // :383
+        lStringId.Construct(lpTriggerEvent->macLabel);
+        const u64 lu64StringId = lStringId.GetHash();   // :386
+        Resolve(lEntryOut, lu64StringId, lu64ScreenId, leAction);
+        lEntryOut.mu64StringId = lu64StringId;
+        lEntryOut.mu64ScreenId = lu64ScreenId;
     }
-
-    lpVoice->mDataEntry = arEntry;
-    lpVoice->mu16Age = 0;
-    lpVoice->mfTimeSinceLastTick = 0.0f;
-    lpVoice->mVoice.Create(lParams);
-    // ARTIST 0x826F78D8: a WAV request starts at zero; splice voices use the index.
-    lpVoice->mVoice.Play(arEntry.mu16Splice == PresentationEntry::KU16_SPECIAL_SPLICE_WAVE
-        ? 0 : arEntry.mu16Splice);
-    SetMixerInputValue(arEntry.mu8MixerOutput, 0x7FFF);
 }
 
-void PresentationEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
+// @ 0x82687990 (DWARF BrnPresentationEffect.cpp:410). The action's rows are searched for the string and the screen together, then
+// for the string alone, then for the screen alone.
+void PresentationEffect::Resolve(PresentationEntry& lEntryOut, u64 lu64StringId, u64 lu64ScreenId, EPresentationAction leAction)
 {
-    if (!apMessage || apMessage->GetEventId() != 6)
-        return;
-    const CgsSound::Io::Message<BrnGui::GuiAudioTriggerEvent>* lpMessage =
-        static_cast<const CgsSound::Io::Message<BrnGui::GuiAudioTriggerEvent>*>(apMessage);
-    const BrnGui::GuiAudioTriggerEvent& lrEvent = lpMessage->mData;
+    const u8 lu8DataOffset = mau8DataOffsets[leAction];   // :412
+    const u8 lu8DataEnd    = mau8DataEnds[leAction];      // :413
+
+    for (u32 i = lu8DataOffset; i <= lu8DataEnd; ++i)
+    {
+        if (mActions.Actions(i) == leAction && mActions.CustomStringIds(i) == lu64StringId && mActions.ScreenIds(i) == lu64ScreenId)
+        {
+            lEntryOut.Construct(mActions.ContentSpecNames(i), mActions.SpliceIndicies(i), mActions.ChokeGroups(i),
+                                mActions.Behaviours(i), mActions.MixerOutputs(i));
+            return;
+        }
+    }
+    if (lu64StringId != 0)
+    {
+        for (u32 i = lu8DataOffset; i <= lu8DataEnd; ++i)
+        {
+            if (mActions.Actions(i) == leAction && mActions.CustomStringIds(i) == lu64StringId && mActions.ScreenIds(i) == 0ULL)
+            {
+                lEntryOut.Construct(mActions.ContentSpecNames(i), mActions.SpliceIndicies(i), mActions.ChokeGroups(i),
+                                    mActions.Behaviours(i), mActions.MixerOutputs(i));
+                return;
+            }
+        }
+    }
+    if (lu64ScreenId != 0)
+    {
+        for (u32 i = lu8DataOffset; i <= lu8DataEnd; ++i)
+        {
+            if (mActions.Actions(i) == leAction && mActions.CustomStringIds(i) == 0ULL && mActions.ScreenIds(i) == lu64ScreenId)
+            {
+                lEntryOut.Construct(mActions.ContentSpecNames(i), mActions.SpliceIndicies(i), mActions.ChokeGroups(i),
+                                    mActions.Behaviours(i), mActions.MixerOutputs(i));
+                return;
+            }
+        }
+    }
+    lEntryOut.Construct();
+}
+
+// @ 0x826F78D8 (DWARF BrnPresentationEffect.cpp:580).
+void PresentationEffect::Play(const PresentationEntry& lPresentationEntry)
+{
+    CGS_ASSERT_AT(lPresentationEntry.IsValid(), "lPresentationEntry.IsValid()", BRN_PRESENTATIONEFFECT_CPP_FILE, 585);
+
+    const ePresentationContent leContent = lPresentationEntry.GetContent();   // :587
+    switch (leContent)
+    {
+    case E_PRESENTATION_CONTENT_SPLICE:
+    {
+        AgingVoice* lpVoice = FindOrStealAVoice(lPresentationEntry);   // :592
+        if (lpVoice != 0)
+        {
+            CGS_ASSERT_AT(!lpVoice->mVoice.IsAlive(), "!lpVoice->mVoice.IsAlive()", BRN_PRESENTATIONEFFECT_CPP_FILE, 596);
+
+            CgsSound::Logic::VoiceWrapper::CreateParams lParams;   // :598
+            GlobalStateManager* lpStateManager = static_cast<GlobalStateManager*>(GetStateBase()->GetStateManager());   // :600
+            lParams.mpLogicModule  = GetLogicModule();
+            lParams.mFactoryName   = CgsSound::Playback::SplicerFactory::SK_NAME.GetValue();
+            lParams.mVoiceSpecName = CgsSound::Playback::Name("SplicerVoiceSpec").GetValue();
+            lParams.mSlotName      = CgsSound::Playback::Name("~SplicerPlayerVoice::Slot~").GetValue();
+            lParams.mpContent      = &lpStateManager->GetPresentationSpliceBank();
+            lParams.mSendName      = CgsSound::Playback::K_DefaultSendName.GetValue();
+            lParams.mSubMixVoiceID = 1;
+            lParams.miSendIndex    = 0;
+            lpVoice->mVoice.Create(lParams);
+            lpVoice->mVoice.Play(lPresentationEntry.mu16Splice);
+            lpVoice->mDataEntry          = lPresentationEntry;
+            lpVoice->mfTimeSinceLastTick = 0.0f;
+            SetMixerInputValue(lPresentationEntry.mu8MixerOutput, 0x7FFF);
+
+            if (KB_SPEW_PRESENTATION_MESSAGES)
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "Presentation: Playing Splice idx:" << lPresentationEntry.mu16Splice
+                    << " Slider:" << AttribSys::Enums::PresentationOutput::gaNames[lPresentationEntry.mu8MixerOutput]
+                    << " Choke:" << lPresentationEntry.mu8ChokeGroup << " behavior:" << lPresentationEntry.mu8Behaviour << "\n";
+            }
+        }
+        break;
+    }
+
+    case E_PRESENTATION_CONTENT_WAVE_FILE:
+    {
+        AgingVoice* lpVoice = FindOrStealAVoice(lPresentationEntry);   // :630
+        if (lpVoice != 0)
+        {
+            CGS_ASSERT_AT(!lpVoice->mVoice.IsAlive(), "!lpVoice->mVoice.IsAlive()", BRN_PRESENTATIONEFFECT_CPP_FILE, 634);
+
+            CgsSound::Logic::VoiceWrapper::CreateParams lParams;   // :636
+            lParams.mpLogicModule    = GetLogicModule();
+            lParams.mFactoryName     = CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue();
+            lParams.mVoiceSpecName   = CgsSound::Playback::Name("StereoWavVoiceSpec").GetValue();
+            lParams.mContentSpecName = lPresentationEntry.mContentSpec;
+            lParams.mSlotName        = CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue();
+            lParams.mSendName        = CgsSound::Playback::K_DefaultSendName.GetValue();
+            lParams.mSubMixVoiceID   = 1;
+            lParams.miSendIndex      = 0;
+            lpVoice->mVoice.Create(lParams);
+            lpVoice->mVoice.Play(0);
+            lpVoice->mDataEntry          = lPresentationEntry;
+            lpVoice->mfTimeSinceLastTick = 0.0f;
+            SetMixerInputValue(lPresentationEntry.mu8MixerOutput, 0x7FFF);
+
+            if (KB_SPEW_PRESENTATION_MESSAGES)
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "Presentation WAV: Playing WAV Spec:" << lPresentationEntry.mContentSpec
+                    << " Slider:" << AttribSys::Enums::PresentationOutput::gaNames[lPresentationEntry.mu8MixerOutput]
+                    << " Choke:" << lPresentationEntry.mu8ChokeGroup << " Behaviour:" << lPresentationEntry.mu8Behaviour << "\n";
+            }
+        }
+        break;
+    }
+
+    case E_PRESENTATION_CONTENT_STREAM:
+        PlayStream(lPresentationEntry.mContentSpec);
+        mu8StreamOutput = lPresentationEntry.mu8MixerOutput;
+        if (KB_SPEW_PRESENTATION_MESSAGES)
+        {
+            BrnSound::Debug::DebugComponent::mLogCombined
+                << "Presentation Stream: Playing Stream Spec:" << lPresentationEntry.mContentSpec
+                << " Slider:" << AttribSys::Enums::PresentationOutput::gaNames[lPresentationEntry.mu8MixerOutput]
+                << " Choke:" << lPresentationEntry.mu8ChokeGroup << " Behaviour:" << lPresentationEntry.mu8Behaviour << "\n";
+        }
+        break;
+    }
+}
+
+// DWARF BrnPresentationEffect.cpp:774, inlined in Notify (ARTIST 0x826FFA58..0x826FFA98).
+void PresentationEffect::HandleTick(const PresentationEntry& lPresentationEntry)
+{
+    for (s32 liVoice = 0; liVoice < 4; ++liVoice)   // :776
+    {
+        if (maVoices[liVoice].mDataEntry.mu64StringId == lPresentationEntry.mu64StringId &&
+            maVoices[liVoice].mDataEntry.mu64ScreenId == lPresentationEntry.mu64ScreenId)
+        {
+            maVoices[liVoice].mfTimeSinceLastTick = 0.0f;
+        }
+    }
+}
+
+// @ 0x826FF840 (DWARF BrnPresentationEffect.cpp:255).
+void PresentationEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
+{
+    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", BRN_PRESENTATIONEFFECT_CPP_FILE, 257);
+    CGS_ASSERT_AT(lpMessageHeader->GetEventId() == 6, "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_GUI_AUDIO_TRIGGER",
+                  BRN_PRESENTATIONEFFECT_CPP_FILE, 258);
+
+    const CgsSound::Io::Message<BrnGui::GuiAudioTriggerEvent>* lpMessage =   // :260
+        static_cast<const CgsSound::Io::Message<BrnGui::GuiAudioTriggerEvent>*>(lpMessageHeader);
     if (KB_SPEW_PRESENTATION_MESSAGES)
     {
-        // ARTIST pointer table82F2CFC0:27 action labels, indexed as in the original.
-        static const char* const laActionNames[27] = {
-            "OnEnter", "OnExit", "OnFocus", "OnLoseFocus", "OnAccept", "OnCancel",
-            "OnTick", "OnChange", "OnUp", "OnDown", "OnLeft", "OnLeftSweep",
-            "OnRight", "OnRightSweep", "Pitch", "Azimuth", "Cutoff", "VolumeMenu",
-            "VolumeMenu2", "VolumeMenu3", "VolumeInGame", "VolumeInGame2",
-            "VolumeInGame3", "VolumeStream", "Off", "On", "SwitchedOn"
-        };
-        const char* lpcAction = laActionNames[lrEvent.meAction];
-        BrnSound::Debug::DebugComponent::mLogCombined << "[" << mfRunningTime << "] "
-            << "PresentationEffect : Received audio trigger: Component " << lrEvent.macComponent
-            << " Action " << (lpcAction ? lpcAction : "<NULLSTRING>")
-            << " Movie " << lrEvent.macMovie << " Label " << lrEvent.macLabel << "\n";
+        BrnSound::Debug::DebugComponent::mLogCombined
+            << "[" << mfRunningTime << "] " << "PresentationEffect : Received audio trigger: Component "
+            << lpMessage->mData.macComponent << " Action "
+            << AttribSys::Enums::PresentationAction::gaNames[lpMessage->mData.meAction]
+            << " Movie " << lpMessage->mData.macMovie << " Label " << lpMessage->mData.macLabel << "\n";
     }
-    const char* lpString = std::strcmp(lrEvent.macLabel, "uninitialised") == 0
-        ? lrEvent.macComponent : lrEvent.macLabel;
-    const u64 luStringId = static_cast<u32>(CgsResource::ID::HashString(
-        reinterpret_cast<const u8*>(lpString)));
-    const u64 luScreenId = static_cast<u32>(CgsResource::ID::HashString(
-        reinterpret_cast<const u8*>(lrEvent.macMovie)));
-    PresentationEntry lEntry = {};
-    const bool lbResolved = Resolve(lrEvent.meAction, luStringId, luScreenId, lEntry);
-    if (lbResolved && lEntry.mu8Valid)
-        Play(lEntry);
+
+    PresentationEntry lPresentationEntry;   // :279
+    Resolve(lPresentationEntry, &lpMessage->mData);
+    const EPresentationAction leAction = static_cast<EPresentationAction>(lpMessage->mData.meAction);   // :283
+    if (leAction == AttribSys::Enums::PresentationAction::OnTick)
+    {
+        HandleTick(lPresentationEntry);
+    }
+    if (lPresentationEntry.IsValid())
+    {
+        Play(lPresentationEntry);
+    }
 }
 
 void PresentationEffect::UpdateParams(f32 lf32TimeStep)
@@ -392,12 +512,17 @@ void PresentationEffect::ProcessUpdate()
             ++maVoices[i].mu16Age;
             maVoices[i].mVoice.SetGain(0, lfVolume, SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
 
-            if (maVoices[i].mDataEntry.mu16Splice == PresentationEntry::KU16_SPECIAL_SPLICE_WAVE)
-                maVoices[i].mVoice.SetParameter(
-                    0, 1.0f, ParameterIndexes::StereoWavVoiceSpec::gaStereoWavVoiceSpecParameterNames[0]);
-            else if (maVoices[i].mDataEntry.mu16Splice != PresentationEntry::KU16_SPECIAL_SPLICE_STREAM)
+            switch (maVoices[i].mDataEntry.GetContent())
+            {
+            case E_PRESENTATION_CONTENT_SPLICE:
                 maVoices[i].mVoice.SetParameter(
                     0, 1.0f, ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+                break;
+            case E_PRESENTATION_CONTENT_WAVE_FILE:
+                maVoices[i].mVoice.SetParameter(
+                    0, 1.0f, ParameterIndexes::StereoWavVoiceSpec::gaStereoWavVoiceSpecParameterNames[0]);
+                break;
+            }
         }
         else
         {

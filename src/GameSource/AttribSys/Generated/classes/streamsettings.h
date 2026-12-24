@@ -37,18 +37,22 @@ namespace Gen
             return static_cast<unsigned int>(Get(KU_KEY).GetLength());
         }
 
-        u32 ContentSpecs(unsigned int auIndex) const
+        const u32& ContentSpecs(unsigned int auIndex) const   // DWARF: the element by reference, else the shared default
         {
             static const u64 KU_KEY = 0x5D2793AB142060E8ull;
             const void* lpValue = GetAttributePointer(KU_KEY, auIndex);
-            return lpValue ? *static_cast<const u32*>(lpValue) : 0u;
+            if (lpValue == 0)
+                lpValue = DefaultDataArea(4u);
+            return *static_cast<const u32*>(lpValue);
         }
 
-        f32 Volumes(unsigned int auIndex) const
+        const f32& Volumes(unsigned int auIndex) const   // DWARF: the element by reference, else the shared default
         {
             static const u64 KU_KEY = 0x8E163B6D7B027C7Eull;
             const void* lpValue = GetAttributePointer(KU_KEY, auIndex);
-            return lpValue ? *static_cast<const f32*>(lpValue) : 0.0f;
+            if (lpValue == 0)
+                lpValue = DefaultDataArea(4u);
+            return *static_cast<const f32*>(lpValue);
         }
 
         using Instance::GetCollection;

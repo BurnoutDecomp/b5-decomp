@@ -59,26 +59,25 @@ namespace Gen
 
         // Number of message->splice mappings this component carries. X360:
         // `*(mpAttributeData + 2056)`, asserted < 256 at BrnHUDEffect.cpp:424.
-        u32 NumMappings() const
+        const s32& NumMappings() const   // DWARF :271 `const _LayoutStruct::Int32 &`
         {
-            return *reinterpret_cast<const u32*>(
+            return *reinterpret_cast<const s32*>(
                 static_cast<const u8*>(mpAttributeData) + 0x808u);
         }
 
-        // The HUD-message CgsID this mapping row matches. X360 reads only the LOW
-        // word (`*(v24 + 4)`) of the 8-byte element, which is what the GuiAudioEvent's
-        // compressed id compares against.
-        u64 MessageIds(u32 luIndex) const
+        // The HUD-message CgsID this mapping row matches (DWARF :244 `const _LayoutStruct::Int64 &`; ARTIST
+        // 0x82686A74 loads the whole 8-byte element). The array accessors all return the element by reference.
+        const s64& MessageIds(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
             if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-                return *reinterpret_cast<const u64*>(lpData + 0x8u + luIndex * 8u);
+                return *reinterpret_cast<const s64*>(lpData + 0x8u + luIndex * 8u);
             else
-                return *static_cast<const u64*>(DefaultDataArea(8u));
+                return *static_cast<const s64*>(DefaultDataArea(8u));
         }
 
         // First splice index of the row's round-robin range.
-        u16 SpliceIndices(u32 luIndex) const
+        const u16& SpliceIndices(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
             if (luIndex < reinterpret_cast<const Private*>(lpData + 0x80Cu)->GetLength())
@@ -88,7 +87,7 @@ namespace Gen
         }
 
         // Last splice index of the row's round-robin range (inclusive).
-        u16 LastSpliceIndices(u32 luIndex) const
+        const u16& LastSpliceIndices(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
             if (luIndex < reinterpret_cast<const Private*>(lpData + 0xA14u)->GetLength())
@@ -98,7 +97,7 @@ namespace Gen
         }
 
         // Dynamic-mixer output slot the row's voice plays on.
-        u8 MixerOutputs(u32 luIndex) const
+        const u8& MixerOutputs(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
             if (luIndex < reinterpret_cast<const Private*>(lpData + 0xC1Cu)->GetLength())
@@ -108,7 +107,7 @@ namespace Gen
         }
 
         // Choke group: a non-zero group steals any voice already playing it.
-        u8 ChokeGroups(u32 luIndex) const
+        const u8& ChokeGroups(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
             if (luIndex < reinterpret_cast<const Private*>(lpData + 0xD24u)->GetLength())

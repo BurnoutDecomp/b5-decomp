@@ -165,8 +165,17 @@ public:
         miAdditionalInformation = liAdditionalInformation;
         mHudMessageId           = lHudMessageId;
     }
+
+    const s32   GetComponentType() const         { return miComponentType; }           // h:129
+    const s32   GetAction() const                { return miAction; }                  // h:133
+    const s32   GetAdditionalInformation() const { return miAdditionalInformation; }   // h:137
+    const CgsID GetHudMessageId() const          { return mHudMessageId; }             // h:141
 };
 CGS_STATIC_ASSERT((sizeof(GuiAudioEvent) == 24), "ARTIST OutputGuiEvent<GuiAudioEvent> boxes a 24-byte payload");
+
+// DWARF (CgsGuiEvent.h AddGuiEvent instance) `typedef GuiEvent<494> GuiStreamStartedEvent`; ARTIST MusicEffect::UpdateParams
+// 0x826FF6C0 posts id 504 with one byte.
+typedef CgsGui::GuiEvent<504> GuiStreamStartedEvent;
 
 // BrnGuiAudioEvent.cpp / ARTIST @0x824F6350. The native payload is exactly
 // { component[32], action, label[32], movie[32] } (100 bytes). The committed PC

@@ -1205,7 +1205,13 @@ namespace BrnGui
     // opaque `GuiEvent<458> + u8[20]` mirror that stood here had the WRONG shape and was a
     // hard C2011 against the profile header's slice, so it is DELETED rather than left to
     // shadow the real home -- the same move GuiAutosaveRequestEvent got above.
-    class CGS_ALIGN(8) GuiEventAudioTraxLastPlayedIndexes : public CgsGui::GuiEvent<459> { public: u8 maPayload[24]; };  // class key: ARTIST `V` (0x826DF2B0)  // id 459 size 24 [8-aligned: OGE off16]
+    class CGS_ALIGN(8) GuiEventAudioTraxLastPlayedIndexes : public CgsGui::GuiEvent<459>   // class key: ARTIST `V` (0x826DF2B0); id 459, 24 bytes
+    {
+    public:
+        CgsContainers::FastBitArray<128> mRemainingSongs;   // BrnGuiEventTypeDefs.h:4037
+        s32 miLastSongIndex;                                // :4038
+        s32 miLastPictureParadiseIndex;                     // :4039
+    };
     // GuiEventAudioTraxPreview (id 460) lives in Events/BrnGuiEventAudioTrax.h in its DWARF shape.
     // GuiEventAudioVoiceOver (id 466) lives in Events/BrnGuiEventAudioVoiceOver.h in its DWARF shape.
     // The local camera's status (network -> GUI). The network module posts the object itself.

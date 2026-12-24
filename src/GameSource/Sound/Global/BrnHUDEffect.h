@@ -8,6 +8,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"   // committed BrnEffectObject dual base (BY NAME)
 #include "GameSource/Sound/Global/BrnMusicEffect.h"                // BrnSound::Logic::MusicStream (mMusicStream)
 #include "GameSource/AttribSys/Generated/classes/presentationcomponent.h"
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"             // BrnGui::GuiAudioEvent (mLastPlayedEvent)
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"   // RootInputBuffer::ScoringOutputInterface (the game-mode HUD lane's argument)
 
 // =============================================================================
@@ -81,8 +82,22 @@ extern bool KB_HUD_SPEW_MESSAGES;
 // Detach @0x826F5EF0 and ProcessUpdate @0x826E7220 walk maGameModeVoices with.
 struct CustomHudVoice
 {
-    CustomHudVoice() : mVoice(), mfClientVolume(1.0f), mfClientPitch(1.0f),
-                       mu8MixerOutput(3) {}
+    // BrnHUDEffect.h:55, inlined in HUDEffect::HUDEffect (ARTIST 0x826E1A84..0x826E1AC0).
+    void Construct()
+    {
+        mfClientVolume = 1.0f;
+        mfClientPitch  = 1.0f;
+        mu8MixerOutput = 3;
+    }
+
+    // BrnHUDEffect.h:62, inlined in HUDEffect::Attach (ARTIST 0x8269C44C..0x8269C454).
+    bool Prepare()
+    {
+        mfClientVolume = 1.0f;
+        mfClientPitch  = 1.0f;
+        mu8MixerOutput = 3;
+        return true;
+    }
 
     CgsSound::Logic::VoiceWrapper mVoice;   // BrnHUDEffect.h:68  (+0x00)
     f32                           mfClientVolume; // :70          (+0x50)
@@ -125,28 +140,28 @@ struct HUDEffect : public BrnSound::Logic::BrnEffectObject
         E_SPLICE_ONLINE_RIVAL_SWEEP    = 23
     };
 
-    // The GUI-side record sound message 5 carries. DWARF
-    // GameSource/Gui/Events/BrnGuiAudioEvent.h:102 `struct BrnGui::GuiAudioEvent`
-    // names the four fields; the X360 dispatch @0x826EE0C8 copies the record with
-    // three `std`s (0/8/0x10), i.e. 24 bytes, and HUDEffect::Notify reads exactly
-    // +0 / +4 / +8 / +16.
-    // ⚠ This is the SOUND-SIDE VIEW of the payload, declared here because the
-    // BrnGui wire type (BrnGuiDemangledEventTypes.h) is still `u8 maPayload[12]`
-    // and belongs to the GUI group.
-    struct GuiAudioEventRecord
-    {
-        s32   miComponentType;         // +0x00  1 = HUD message, 2 = pause component
-        s32   miAction;                // +0x04
-        s32   miAdditionalInformation; // +0x08
-        s32   miPad;                   // +0x0C  (CgsID is 8-aligned)
-        CgsID mHudMessageId;           // +0x10
-    };
+
 
     // BrnHUDEffect.h:290 (DWARF). Per-game-mode HUD-audio data block.
     struct GameModeData
     {
-        // BrnHUDEffect.h:298 (DWARF). Zero-initialise the block. @ 0x826AFE88.
+        // The members' own constructors. @ 0x826AFE88.
         GameModeData();
+
+        // BrnHUDEffect.h:298 (DWARF), header-inline: HUDEffect::HUDEffect expands it (ARTIST 0x826E1AF8..0x826E1B68).
+        void Construct()
+        {
+            mEventScoreDelta.Flush(0.0f);
+            mEventTimeRemaining.Flush(0.0f);
+            mEventBoostAmount.Flush(0.0f);
+            mfTimeSinceScoreTick = 0.0f;
+            mStuntScore.Flush(0);
+            mStuntComboMultiplier.Flush(1);
+            mStuntResultScore.Flush(0);
+            mShowtimeScore.Flush(0.0f);
+            mShowtimeBoostDelta.Flush(0.0f);
+            mbTimeExtended = true;
+        }
 
         // BrnHUDEffect.h:305 (DWARF). Logical reset between events (combo
         // multiplier defaults to 1, time-extended flag set). @ 0x826977D8.
@@ -191,18 +206,21 @@ struct HUDEffect : public BrnSound::Logic::BrnEffectObject
 
     // @ 0x82686BA8. Slipstream-audio weight from player position, predicted front-car
     // position, and negated normalized front-car direction in v1/v2/v3. `this` (r3) is
-    // unused by the body. DWARF renders the return as `double`.
-    f64 GetSlipstreamAmount(Vector3 lPlayerPosition,
+    // unused by the body. UpdateSlipStreaming passes the result on without rounding (0x82701F1C..0x82701F30).
+    f32 GetSlipstreamAmount(Vector3 lPlayerPosition,
                             Vector3 lFrontPredictedPosition,
                             Vector3 lNegatedFrontDirection);
 
 private:
     // @ 0x82686928 (DWARF BrnHUDEffect.cpp:402).
-    bool FindEventMapping(const Attrib::Gen::presentationcomponent& arComponent,
-                          const GuiAudioEventRecord* apAudioEvent,
-                          s32& ariSpliceIndex, u8& aru8MixerOutput, u8& aru8ChokeGroup);
+    bool FindEventMapping(const Attrib::Gen::presentationcomponent& lComponent,
+                          const BrnGui::GuiAudioEvent* lpAudioEvent,
+                          s32& liSampleOut, u8& lu8MixerOutputOut, u8& lu8ChokeGroupOut);
+    // DWARF BrnHUDEffect.cpp:451, inlined in Notify (ARTIST 0x826F60D4..0x826F60F4).
+    bool FindPauseEventMapping(const BrnGui::GuiAudioEvent* lpAudioEvent,
+                               s32& liSampleOut, u8& lu8MixerOutputOut, u8& lu8ChokeGroupOut) const;
     // @ 0x82686858 (DWARF BrnHUDEffect.cpp:351).
-    bool IsReTrigger(const GuiAudioEventRecord* apAudioEvent) const;
+    bool IsReTrigger(const BrnGui::GuiAudioEvent* lpAudioEvent) const;
 
     // ---- the game-mode HUD audio lane ------------------------------------------
     // Called from UpdateParams after the convoy slipstream update.
@@ -222,11 +240,7 @@ private:
     // @ 0x826D2530 (DWARF BrnHUDEffect.cpp:480).
     s32 GetFreeVoice(u8 au8ChokeGroup);
     // @ 0x826F6338 (DWARF BrnHUDEffect.cpp:911) -- the game-mode HUD voice lane.
-    void PlaySound(const BrnEffectObject::SampleTag& arTag, u8 au8MixerOutput);
-    // The twelve-store splicer CreateParams stack image Notify @0x826F61C4 and
-    // PlaySound @0x826F6338 both build (identical in both; only the target
-    // wrapper differs). Outlined here, inlined in the console.
-    void BuildSplicerVoiceParams(CgsSound::Logic::VoiceWrapper::CreateParams& arParams);
+    void PlaySound(const BrnEffectObject::SampleTag& lSampleTag, u8 lu8MixerOutput);
 
 public:
     // --- members, DWARF BrnHUDEffect.h:331-343 order -------------------------
@@ -246,7 +260,7 @@ public:
     CgsSound::Utils::Average<10, f32> mSlipstreamAverage;
     GameModeData                  mGameModeData;                      // :338
     Attrib::Gen::presentationcomponent mHudMessageData;               // :339
-    GuiAudioEventRecord           mLastPlayedEvent;                   // :340
+    BrnGui::GuiAudioEvent         mLastPlayedEvent;                   // :340
     CgsID                         mLastReceivedHudMessage;            // :341
     f32                           mfTimeSinceLastTrigger;             // :342
     u32                           muRoundRobin;                       // :343

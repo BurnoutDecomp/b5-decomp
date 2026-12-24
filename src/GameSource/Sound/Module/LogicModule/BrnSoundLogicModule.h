@@ -296,11 +296,6 @@ public:
     // header-inline accessor.
     BrnReplays::SoundSerialiser& GetSoundSerialiser() { return mSoundSerialiser; }
 
-    bool AreMusicStreamsPaused() const
-    {
-        return !mFrameInformation.maPaused.IsZero() && !mFrameInformation.mbInReplay;
-    }
-
 };
 
 // BrnSoundLogicModule.h:414. ARTIST 0x826838D8..0x826838F0 inlines it into GetUniqueId as one range test

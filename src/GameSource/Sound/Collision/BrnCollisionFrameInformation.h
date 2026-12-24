@@ -89,7 +89,7 @@ struct FrameInformation
 
     // BrnCollisionFrameInformation.h:67 (DWARF). True iff the frame is paused (any
     // pause source active). @ 0x826958E8.
-    bool IsPaused() const;
+    bool IsPaused() const { return !maPaused.IsZero(); }   // DWARF h:155; ARTIST copy 0x826958E8
 
     // ORDER mirrors the DWARF / X360 access sequence:
     //   +0   -> mPlayerTransform   (Matrix44Affine, 64 bytes)
