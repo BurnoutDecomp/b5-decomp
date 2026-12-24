@@ -12,23 +12,7 @@
 //   BrnResource::DebugComponent::Update           @ 0x82666F38
 //   BrnResource::DebugComponent::RenderHUD        @ 0x82662008
 //   BrnResource::DebugComponent::OnActivate       @ 0x826626A8
-//   BrnResource::DebugComponent::InterpolateColours @ 0x82661410
-//
-// Per-channel linear interpolation between two packed 32-bit colours in 0xAARRGGBB byte
-// order, used by the GameData debug component's RenderHUD (caller @0x82661410's xref) to
-// fade the resource-usage bar colours by a [0,1] factor.
-//
-// The X360 body unpacks each colour into its four 8-bit channels (alpha = byte>>24,
-// red = (byte>>16)&0xFF, green = (byte>>8)&0xFF, blue = byte&0xFF), promotes each to
-// double, computes `chT * factor + ch0 * (1 - factor)` per channel, rounds to nearest by
-// adding 0.5 and truncating toward zero (fctidz), then repacks the four rounded channel
-// bytes back into 0xAARRGGBB. The two shared rodata floats it uses are flt_82001C98 == 1.0f
-// (the `1 - factor` complement) and flt_82001DA0 == 0.5f (the round-to-nearest bias).
-//
-// Endpoint mapping (from the asm: the `* f1` term is the factor-weighted operand and the
-// `fmadds ..., f0, ...` term is the (1 - factor)-weighted operand): the FIRST colour arg
-// (r5) is weighted by `factor`, the SECOND (r6) by `1 - factor`. So factor == 1 yields
-// luColourT, factor == 0 yields luColour0.
+//   BrnResource::DebugComponent::InterpolateColours @ 0x82661410 (header-inline)
 
 namespace BrnResource
 {
@@ -139,7 +123,8 @@ namespace BrnResource
                     {
                         const CgsMemory::MemoryIO::CreateAllocatorRequest* lpRequest =
                             lpMemoryMap->GetHeapAllocator(liIndex)->GetRequest();                // :226
-                        GenAllocUsage lUsage = {};                                               // :229
+                        GenAllocUsage lUsage;                                                    // :229
+                        lUsage.muAllocated = lUsage.muFree = 0;                                  // :230, one statement
                         CgsCore::StrCpy(mpAllocatorInfo[liNextSlot].macName,
                                         sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
                         mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_HEAP;
@@ -191,8 +176,9 @@ namespace BrnResource
                         CgsCore::StrCpy(mpAllocatorInfo[liNextSlot].macName,
                                         sizeof(mpAllocatorInfo[liNextSlot].macName), lpRequest->GetBankName());
                         mpAllocatorInfo[liNextSlot].meAllocatorType = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWHEAP;
-                        GenAllocUsage lMainUsage = {};                                           // :275
-                        GenAllocUsage lVideoUsage = {};                                          // :276
+                        GenAllocUsage lMainUsage;                                                // :275
+                        GenAllocUsage lVideoUsage;                                               // :276
+                        lMainUsage.muAllocated = lMainUsage.muFree = lVideoUsage.muAllocated = lVideoUsage.muFree = 0;  // :277
                         if (lpRequest->GetBankId() != 24 && lpRequest->GetBankId() != 31)
                         {
                             // ARTIST GetLinearHeapBase @0x82BBC488 returns this+4: the allocator's m_mainAllocator.
@@ -240,11 +226,8 @@ namespace BrnResource
         CgsDev::DebugComponent::RenderHUD(lpRenderer);
         if (mbShowHud && mpAllocatorInfo != 0)
         {
-            static CgsDev::RGBA _lTextColour(255, 255, 255, 255);
-            static CgsDev::RGBA _lBarBGColour0(100, 200, 100, 75);
-            static CgsDev::RGBA _lBarFGColour0(200, 200, 200, 75);
-            static CgsDev::RGBA _lBarBGColour1(200, 50, 50, 150);
-            static CgsDev::RGBA _lBarFGColour1(200, 100, 100, 75);
+            s32 liIndex;                                                                     // :71
+            s32 liXIndex;                                                                    // :72, never used
             // The .data initialisers, read from the image.
             static f32 _lfYStart = 40.0f;                                                    // 0x82F2C8AC
             static f32 _lafXStarts[9] = {
@@ -259,6 +242,11 @@ namespace BrnResource
                 950.0f    // 0x82F2C8A8
             };
             static f32 _lfTextSize = 12.0f;                                                  // 0x82F2C8B0
+            static CgsDev::RGBA _lTextColour(255, 255, 255, 255);
+            static CgsDev::RGBA _lBarBGColour0(100, 200, 100, 75);
+            static CgsDev::RGBA _lBarFGColour0(200, 200, 200, 75);
+            static CgsDev::RGBA _lBarBGColour1(200, 50, 50, 150);
+            static CgsDev::RGBA _lBarFGColour1(200, 100, 100, 75);
 
             f32 lfYPos = _lfYStart;
             lpRenderer->DrawText("Name", _lafXStarts[0], lfYPos, _lfTextSize + 2.0f, _lTextColour);
@@ -270,8 +258,8 @@ namespace BrnResource
             lpRenderer->DrawText("VM Curr Used", _lafXStarts[6], lfYPos, _lfTextSize + 2.0f, _lTextColour);
             lpRenderer->DrawText("VM Max Used", _lafXStarts[7], lfYPos, _lfTextSize + 2.0f, _lTextColour);
 
-            lfYPos += _lfTextSize + 5.0f;                                                    // 5.0 at 0x8200426C
-            for (s32 liIndex = 0; liIndex < KI_ALLOCATOR_STATS_ROW_COUNT; ++liIndex)
+            lfYPos += (_lfTextSize + 5.0f);                                                  // 5.0 at 0x8200426C
+            for (liIndex = 0; liIndex < KI_ALLOCATOR_STATS_ROW_COUNT; ++liIndex)
             {
                 if (mpAllocatorInfo[liIndex].macName[0] != 0)
                 {
@@ -285,16 +273,16 @@ namespace BrnResource
                     lpRenderer->DrawDataSize(mpAllocatorInfo[liIndex].mVideoMemInfo.miCurrUsed, _lafXStarts[6], lfYPos, _lfTextSize, _lTextColour);
                     lpRenderer->DrawDataSize(mpAllocatorInfo[liIndex].mVideoMemInfo.miMaxUsed, _lafXStarts[7], lfYPos, _lfTextSize, _lTextColour);
 
-                    lfYPos += _lfTextSize + 2.0f;
+                    lfYPos += (_lfTextSize + 2.0f);
                     if (mpAllocatorInfo[liIndex].mMainMemInfo.miSize > 0)
                     {
                         lpRenderer->DrawHorizontalBar(
-                            Vector2(_lafXStarts[4] - 10.0f, lfYPos + _lfTextSize), Vector2(_lafXStarts[3], lfYPos),  // 10.0 at 0x82004A20
+                            Vector2(_lafXStarts[3], lfYPos), Vector2(_lafXStarts[4] - 10.0f, lfYPos + _lfTextSize),  // 10.0 at 0x82004A20
                             static_cast<f32>(mpAllocatorInfo[liIndex].mMainMemInfo.miCurrUsed),
                             static_cast<f32>(mpAllocatorInfo[liIndex].mMainMemInfo.miSize),
                             _lBarFGColour0, _lBarBGColour0);
                         lpRenderer->DrawHorizontalBar(
-                            Vector2(_lafXStarts[5] - 10.0f, lfYPos + _lfTextSize), Vector2(_lafXStarts[4], lfYPos),  // 10.0 at 0x82004A20
+                            Vector2(_lafXStarts[4], lfYPos), Vector2(_lafXStarts[5] - 10.0f, lfYPos + _lfTextSize),  // 10.0 at 0x82004A20
                             static_cast<f32>(mpAllocatorInfo[liIndex].mMainMemInfo.miMaxUsed),
                             static_cast<f32>(mpAllocatorInfo[liIndex].mMainMemInfo.miSize),
                             InterpolateColours(_lBarFGColour0, _lBarFGColour1, 1.0f - mpAllocatorInfo[liIndex].mMainMemInfo.mfColInterp),
@@ -303,18 +291,18 @@ namespace BrnResource
                     if (mpAllocatorInfo[liIndex].mVideoMemInfo.miSize > 0)
                     {
                         lpRenderer->DrawHorizontalBar(
-                            Vector2(_lafXStarts[7] - 10.0f, lfYPos + _lfTextSize), Vector2(_lafXStarts[6], lfYPos),  // 10.0 at 0x82004A20
+                            Vector2(_lafXStarts[6], lfYPos), Vector2(_lafXStarts[7] - 10.0f, lfYPos + _lfTextSize),  // 10.0 at 0x82004A20
                             static_cast<f32>(mpAllocatorInfo[liIndex].mVideoMemInfo.miCurrUsed),
                             static_cast<f32>(mpAllocatorInfo[liIndex].mVideoMemInfo.miSize),
                             _lBarFGColour0, _lBarBGColour0);
                         lpRenderer->DrawHorizontalBar(
-                            Vector2(_lafXStarts[8] - 10.0f, lfYPos + _lfTextSize), Vector2(_lafXStarts[7], lfYPos),  // 10.0 at 0x82004A20
+                            Vector2(_lafXStarts[7], lfYPos), Vector2(_lafXStarts[8] - 10.0f, lfYPos + _lfTextSize),  // 10.0 at 0x82004A20
                             static_cast<f32>(mpAllocatorInfo[liIndex].mVideoMemInfo.miMaxUsed),
                             static_cast<f32>(mpAllocatorInfo[liIndex].mVideoMemInfo.miSize),
                             InterpolateColours(_lBarFGColour0, _lBarFGColour1, 1.0f - mpAllocatorInfo[liIndex].mVideoMemInfo.mfColInterp),
                             InterpolateColours(_lBarBGColour0, _lBarBGColour1, 1.0f - mpAllocatorInfo[liIndex].mVideoMemInfo.mfColInterp));
                     }
-                    lfYPos += _lfTextSize + 2.0f;
+                    lfYPos += (_lfTextSize + 2.0f);
                 }
             }
         }
@@ -359,50 +347,5 @@ namespace BrnResource
         SetReadOnly(&miGameDataSlotsUsed, true);
         RegisterVariable(&miGameDataSlotsFree, "Slots Free");
         SetReadOnly(&miGameDataSlotsFree, true);
-    }
-
-    namespace
-    {
-        // Round a non-negative interpolated channel to the nearest integer the way the X360
-        // does: add 0.5 then truncate toward zero (fctidz), and keep it in [0,255].
-        u8 RoundChannel(f64 lfChannel)
-        {
-            const s32 liRounded = static_cast<s32>(lfChannel + 0.5);
-            return static_cast<u8>(liRounded);
-        }
-
-        // Linearly interpolate one 8-bit channel: chT * factor + ch0 * (1 - factor).
-        u8 LerpChannel(u8 lu8ChannelT, u8 lu8Channel0, f32 lfFactor)
-        {
-            const f64 lfFactorT = static_cast<f64>(lfFactor);
-            const f64 lfFactor0 = 1.0 - lfFactorT;
-            const f64 lfResult =
-                static_cast<f64>(lu8ChannelT) * lfFactorT +
-                static_cast<f64>(lu8Channel0) * lfFactor0;
-            return RoundChannel(lfResult);
-        }
-    }
-
-    CgsDev::RGBA DebugComponent::InterpolateColours(CgsDev::RGBA lColourT, CgsDev::RGBA lColour0, f32 lfFactor)
-    {
-        const u8 lu8AlphaT = lColourT.GetAlpha();
-        const u8 lu8BlueT  = lColourT.GetBlue();
-        const u8 lu8GreenT = lColourT.GetGreen();
-        const u8 lu8RedT   = lColourT.GetRed();
-
-        const u8 lu8Alpha0 = lColour0.GetAlpha();
-        const u8 lu8Blue0  = lColour0.GetBlue();
-        const u8 lu8Green0 = lColour0.GetGreen();
-        const u8 lu8Red0   = lColour0.GetRed();
-
-        const u8 lu8Alpha = LerpChannel(lu8AlphaT, lu8Alpha0, lfFactor);
-        const u8 lu8Blue  = LerpChannel(lu8BlueT,  lu8Blue0,  lfFactor);
-        const u8 lu8Green = LerpChannel(lu8GreenT, lu8Green0, lfFactor);
-        const u8 lu8Red   = LerpChannel(lu8RedT,   lu8Red0,   lfFactor);
-
-        // The Xenon word packs red in the low byte (rw::RGBA's constructor):
-        return CgsDev::RGBA(lu8Red,
-                            lu8Green,
-                            lu8Blue, lu8Alpha);
     }
 }

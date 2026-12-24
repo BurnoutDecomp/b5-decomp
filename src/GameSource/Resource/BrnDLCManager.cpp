@@ -282,8 +282,8 @@ namespace BrnResource
         // The +0x80 bool block is zeroed by a 6-dword + 1-byte loop, then set to 1 below.
         std::memset(mabFeatureEnabled, 0, sizeof(mabFeatureEnabled));
 
-        mBeatTheTeamGame.mbIsEnabled = false;                   // stb r30(0), 1(r31)
         mBeatTheTeamGame.mbIsAvailable = true;                   // stb r11(1), 0(r31)
+        mBeatTheTeamGame.mbIsEnabled = false;                    // stb r30(0), 1(r31)
 
         // Per-feature required-pack indices (stw immediates @ +0x1C..+0x7C).
         maePackForFeature[0]  = 0;
@@ -313,10 +313,31 @@ namespace BrnResource
         maePackForFeature[24] = 3;
 
         // Every feature defaults to enabled (stb r11(1), 0x80..0x98).
-        for (int liFeature = 0; liFeature < KU_DLC_FEATURE_COUNT; ++liFeature)
-        {
-            mabFeatureEnabled[liFeature] = true;
-        }
+        mabFeatureEnabled[0]  = true;
+        mabFeatureEnabled[1]  = true;
+        mabFeatureEnabled[2]  = true;
+        mabFeatureEnabled[3]  = true;
+        mabFeatureEnabled[4]  = true;
+        mabFeatureEnabled[5]  = true;
+        mabFeatureEnabled[6]  = true;
+        mabFeatureEnabled[7]  = true;
+        mabFeatureEnabled[8]  = true;
+        mabFeatureEnabled[9]  = true;
+        mabFeatureEnabled[10] = true;
+        mabFeatureEnabled[11] = true;
+        mabFeatureEnabled[12] = true;
+        mabFeatureEnabled[13] = true;
+        mabFeatureEnabled[14] = true;
+        mabFeatureEnabled[15] = true;
+        mabFeatureEnabled[16] = true;
+        mabFeatureEnabled[17] = true;
+        mabFeatureEnabled[18] = true;
+        mabFeatureEnabled[19] = true;
+        mabFeatureEnabled[20] = true;
+        mabFeatureEnabled[21] = true;
+        mabFeatureEnabled[22] = true;
+        mabFeatureEnabled[23] = true;
+        mabFeatureEnabled[24] = true;
 
         // Per-pack contribution masks (stw immediates @ +0x08..+0x18).
         mauPackMask[0] = 1;

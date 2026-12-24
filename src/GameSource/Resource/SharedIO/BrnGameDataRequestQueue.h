@@ -67,6 +67,10 @@ namespace GameDataIO
     public:
         RequestQueue<N> mRequestQueue;   // @0x00 (only member)
 
+        // DWARF h:817 / h:824, header-inline.
+        RequestQueue<N>* GetRequestQueue() { return &mRequestQueue; }
+        const RequestQueue<N>* GetRequestQueue() const { return &mRequestQueue; }
+
         // ---- ADDITIVE GROW 2026-08-12 (prop-BOOT wave, agent B8) -----------------------
         // The X360 emits no out-of-line RequestInterface<N>::Construct/Clear -- both are
         // header inlines the compiler folds into the owning IO buffer's Construct. Their

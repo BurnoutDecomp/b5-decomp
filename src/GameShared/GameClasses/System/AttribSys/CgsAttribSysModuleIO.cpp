@@ -2,8 +2,6 @@
 // GameShared/GameClasses/System/AttribSys/CgsAttribSysModuleIO.cpp
 //
 // Out-of-line symbols for the AttribSys module IO payload:
-//   * AttribSysIO::Inp        @ X360 0x828042D8 (read-locked accessor)
-//   * AttribSysIO::InputBuff  @ X360 0x82664188 (write-locked accessor)
 //   * AttribSysRequestInterface<512>::RegisterVault  @ X360 0x82256428 (3-arg; explicit
 //        member specialization -- exactly the X360-attested <512> symbol, without pulling
 //        in the not-yet-reconstructed Construct/Clear/GetRequestQueue members).
@@ -38,27 +36,6 @@ namespace AttribSysIO
     {
         mEventQueue.Destruct();
         CgsModule::IOBuffer::Destruct();
-    }
-
-    // @ 0x828042D8 -- assert the input buffer is locked for reading (IOBuffer status bit 4),
-    // then hand back the embedded request queue (this+2068 == &mVaultRequestInterface, whose
-    // first member mRequestQueue is the drained VariableEventQueue). Return type is the committed
-    // AttribSysEventQueue* so ProcessInputs' generic GetFirstEvent/GetNextEvent path compiles.
-    const AttribSysEventQueue* Inp(const InputBuffer* lpInputBuffer)
-    {
-        CGS_ASSERT_STREAM_AT(lpInputBuffer->IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 85);
-        return reinterpret_cast<const AttribSysEventQueue*>(
-            &lpInputBuffer->mVaultRequestInterface.mRequestQueue);
-    }
-
-    // @ 0x82664188 -- assert the input buffer is locked for writing (IOBuffer status bit 3),
-    // then hand back the embedded request queue (this+2068 == &mVaultRequestInterface). The
-    // non-const writer variant used by the request builders taking the exclusive write lock.
-    AttribSysEventQueue* InputBuff(InputBuffer* lpInputBuffer)
-    {
-        CGS_ASSERT_STREAM_AT(lpInputBuffer->IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 88);
-        return reinterpret_cast<AttribSysEventQueue*>(
-            &lpInputBuffer->mVaultRequestInterface.mRequestQueue);
     }
 
     // @ 0x82256428 -- AttribSysRequestInterface<512>::RegisterVault (DWARF

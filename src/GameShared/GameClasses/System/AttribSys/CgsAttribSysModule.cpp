@@ -298,12 +298,8 @@ void AttribSysModule::ProcessInputs(const AttribSysIO::InputBuffer* lpInputBuffe
     int32_t liEventId;
     int32_t liEventSize;
     const CgsModule::Event* lpEvent;
-    // The queue is fetched through AttribSysIO::Inp (ARTIST 0x828042D8) before each walk step; DecFIGS
-    // fetches it through InputBuffer::GetVaultRequestInterface instead, so its local list (the three
-    // above, cpp:303-305) does not settle this pointer. ARTIST keeps &lpEvent / &liEventSize as
-    // stack addresses at each call (addi r4/r5 @0x8280FBB0, 0x8280FC34) and r27-r31 only.
-    const AttribSysIO::AttribSysEventQueue* lpQueue = AttribSysIO::Inp(lpInputBuffer);
-    liEventId = lpQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    // ARTIST calls the const GetVaultRequestInterface (0x828042D8) before each walk step, as DWARF lists it.
+    liEventId = lpInputBuffer->GetVaultRequestInterface()->GetRequestQueue()->GetFirstEvent(&lpEvent, &liEventSize);
     while (liEventId >= 0)
     {
         switch (liEventId)
@@ -330,8 +326,7 @@ void AttribSysModule::ProcessInputs(const AttribSysIO::InputBuffer* lpInputBuffe
                 break;
         }
 
-        lpQueue   = AttribSysIO::Inp(lpInputBuffer);
-        liEventId = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+        liEventId = lpInputBuffer->GetVaultRequestInterface()->GetRequestQueue()->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
     lpInputBuffer->UnlockForRead();

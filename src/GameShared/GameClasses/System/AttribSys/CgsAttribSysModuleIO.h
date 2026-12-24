@@ -11,9 +11,8 @@
 //
 // Layout + the request structs are recovered from the DecFIGS DWARF
 // (CgsAttribSysModuleIO.h / CgsAttribSysSharedIO_Events.h), gated on the X360 ledger.
-// The free function AttribSysIO::Inp (X360 0x828042D8) asserts the buffer is read-locked
-// and hands back the embedded request queue (X360: this+2068, i.e. the vault request
-// interface's queue, NOT the leading mEventQueue).
+// InputBuffer::GetVaultRequestInterface asserts the buffer's lock and hands back the embedded request
+// interface (X360: this+2068), NOT the leading mEventQueue.
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT (InputBuffer::AppendRequestInterface<N> template body)
@@ -173,6 +172,10 @@ namespace AttribSysIO
         void Construct() { mRequestQueue.Construct(); mRequestQueue.Clear(); }
         void Clear() { mRequestQueue.Clear(); }
 
+        // DWARF CgsAttribSysSharedIO.h:231 / :251.
+        AttribSysRequestQueue<N>* GetRequestQueue() { return &mRequestQueue; }
+        const AttribSysRequestQueue<N>* GetRequestQueue() const { return &mRequestQueue; }
+
         // Push a RegisterSchemaRequest (type 1). X360 0x826730B0 for <2048>.
         bool RegisterSchema(BaseEventReceiverQueue* lpUserReceiverQueue,
                             void* lpSchemaVltData, s32 liSchemaVltDataSize,
@@ -195,11 +198,6 @@ namespace AttribSysIO
                              s32 liEventId);
     };
 
-    // Forward-declare the namespace-scope free accessors so InputBuffer can friend them.
-    struct InputBuffer;
-    const AttribSysEventQueue* Inp(const InputBuffer* lpInputBuffer);
-    AttribSysEventQueue*       InputBuff(InputBuffer* lpInputBuffer);
-
     // CgsAttribSysModuleIO.h:65 -- the AttribSys module's input payload. A read/write
     // guarded IOBuffer carrying a generic event queue plus the vault request interface.
     // The vault request interface is the X360-attested <2048>-shaped instantiation
@@ -212,8 +210,18 @@ namespace AttribSysIO
         AttribSysEventQueue                              mEventQueue;             // leading generic queue
         AttribSysRequestInterface<KI_ATTRIBSYS_EVENT_QUEUE_MAX_SIZE> mVaultRequestInterface;  // the drained request queue (X360 +2068)
 
-        AttribSysRequestInterface<KI_ATTRIBSYS_EVENT_QUEUE_MAX_SIZE>*       GetVaultRequestInterface()       { return &mVaultRequestInterface; }
-        const AttribSysRequestInterface<KI_ATTRIBSYS_EVENT_QUEUE_MAX_SIZE>* GetVaultRequestInterface() const { return &mVaultRequestInterface; }
+        // DWARF h:85 and h:88, header-inline with the buffer's lock check. ARTIST's out-of-line copies are 0x828042D8 (const,
+        // `li r5, 85`) and 0x82664188 (`li r5, 88`); IDA cut their names to `...AttribSysIO::Inp` and `::InputBuff`.
+        const AttribSysRequestInterface<KI_ATTRIBSYS_EVENT_QUEUE_MAX_SIZE>* GetVaultRequestInterface() const
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE_CGSATTRIBSYSMODULEIO_H, 85);
+            return &mVaultRequestInterface;
+        }
+        AttribSysRequestInterface<KI_ATTRIBSYS_EVENT_QUEUE_MAX_SIZE>* GetVaultRequestInterface()
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE_CGSATTRIBSYSMODULEIO_H, 88);
+            return &mVaultRequestInterface;
+        }
 
         // AppendRequestInterface<N> -- bulk-append a source AttribSysRequestInterface<N>'s packed
         // request bytes into THIS buffer's embedded vault request queue (mVaultRequestInterface,
@@ -230,13 +238,6 @@ namespace AttribSysIO
         // out-of-line below; the <32768> instance is emitted from CgsAttribSysModuleIO.cpp.
         template <s32 N>
         bool AppendRequestInterface(const AttribSysRequestInterface<N>* lpSourceInterface);
-
-        // Inp/InputBuff are namespace-scope free functions (DWARF CgsAttribSys::AttribSysIO::Inp /
-        // ::InputBuff) that read this buffer's protected lock state + request queue; grant them
-        // access as friends (a friend of InputBuffer may reach the inherited protected IOBuffer
-        // predicates through an InputBuffer object).
-        friend const AttribSysEventQueue* Inp(const InputBuffer* lpInputBuffer);
-        friend AttribSysEventQueue*       InputBuff(InputBuffer* lpInputBuffer);
     };
 
     // -------- InputBuffer::AppendRequestInterface<N> (generic body; instances in the .cpp) --------

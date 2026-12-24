@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/System/FileSystem/CgsReadStream.h"      // CgsFileSystem::ReadStream (ReadStreamEvent carries it by value)
 #include "GameShared/GameClasses/System/FileSystem/CgsFileHandle.h"      // CgsFileSystem::FileHandle (FileHandleEvent carries it by value)
 #include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"         // CgsCore::StrCpy (BundleLoaderEvent::SetFileName)
 
 namespace CgsModule { class BaseEventReceiverQueue; }   // referenced by pointer only
 namespace CgsResource { struct ResourceHandle; }        // AcquireResourceListRequest::mpHandles (by pointer)
@@ -62,7 +63,18 @@ namespace Events
         // Copies a NUL-terminated path into macFileName, asserting the source fits
         // (length < 128, the macFileName buffer size); a null source clears the
         // buffer. ARTIST 0x822770F8 inlines the bounded copy from CgsStringUtils.h:65.
-        void SetFileName(const char* pcFileName);
+        // Header-inline (PS3 CgsResourceIOEvents.h:1452/:1458 inside ProcessLoadTrafficLanesRequest).
+        void SetFileName(const char* pcFileName)
+        {
+            if (pcFileName != 0)
+            {
+                CgsCore::StrCpy(macFileName, sizeof(macFileName), pcFileName);
+            }
+            else
+            {
+                macFileName[0] = '\0';
+            }
+        }
     };
 
     class LoadBundleRequest : public BundleLoaderEvent
@@ -94,8 +106,15 @@ namespace Events
         s32 miEventId;
         char macFileName[256];
         s32 miPriority;
+        // ARTIST 0x82661200, in the address run of the header functions GameDataModule's unit emits before its own.
         void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId,
-                                   const char* lpcFileName, s32 liPriority);
+                       const char* lpcFileName, s32 liPriority)
+        {
+            mpUser = lpUser;
+            miEventId = liEventId;
+            CgsCore::StrCpy(macFileName, sizeof(macFileName), lpcFileName);
+            miPriority = liPriority;
+        }
     };
 
     class LoadBundleResponse : public BundleLoaderEvent

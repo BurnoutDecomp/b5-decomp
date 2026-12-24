@@ -3,39 +3,47 @@
 
 namespace BrnResource
 {
-    // ARTIST 8266ACC8. The last flag is not read by this build.
-    void GameDataModule::TextureRenderCallback(renderengine::Texture* lpTexture, Vector2 lvPosition,
-                                               Vector2 lvSize, void* lpUserData, bool lbFirst, bool)
+    // ARTIST 0x8266ACC8; DWARF BrnGameDataModule.cpp:5474 (locals :5476, the static :5483, lVertexList :5502). The last flag is
+    // not read by this build.
+    void GameDataModule::TextureRenderCallback(renderengine::Texture* lpTexture, const Vector2 lPosition,
+                                               const Vector2 lSize, void* lpUserData, bool lbIsFirst, bool /*lbIsLast*/)
     {
-        GameDataModule* lpModule = static_cast<GameDataModule*>(lpUserData);
-        CgsGraphics::Im2dRenderBuffer* lpBuffer = lpModule->mpDebug2dRenderBuffer;
-        if (lpBuffer)
+        GameDataModule* lpThis = static_cast<GameDataModule*>(lpUserData);
+
+        if (lpThis->mpDebug2dRenderBuffer != 0)
         {
-            static renderengine::Texture* volatile spLastTexture = 0;
-            if (lpTexture != spLastTexture && lpTexture)
-                spLastTexture = lpTexture;
-            if (lbFirst)
+            static renderengine::Texture* _lpLastTexture = 0;
+            if (_lpLastTexture != lpTexture && lpTexture != 0)
             {
-                lpBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());
-                const CgsGraphics::ImRendererBase::StateLibrary& lrStates = CgsGraphics::ImRendererBase::GetStateLibrary();
-                lpBuffer->SetState(lrStates.mpBlendState_Standard);
-                lpBuffer->SetState(lrStates.mpRasterizerState_CullNone);
-                lpBuffer->SetState(lrStates.mpDepthStencilState_ZBufferOff);
+                _lpLastTexture = lpTexture;
             }
-            if (lpTexture)
+
+            if (lbIsFirst)
             {
-                const f32 x = lvPosition.mV.x;
-                const f32 y = lvPosition.mV.y;
-                const f32 x1 = x + lvSize.mV.x;
-                const f32 y1 = y + lvSize.mV.y;
-                const CgsGraphics::Basic2dColouredTexturedVertex laVertices[4] = {
-                    {CgsGraphics::Basic2dColouredVertex::Vector2(x, y), renderengine::RGBA8(255,255,255,255), CgsGraphics::Basic2dColouredVertex::Vector2(0.0f,0.0f)},
-                    {CgsGraphics::Basic2dColouredVertex::Vector2(x, y1), renderengine::RGBA8(255,255,255,255), CgsGraphics::Basic2dColouredVertex::Vector2(0.0f,1.0f)},
-                    {CgsGraphics::Basic2dColouredVertex::Vector2(x1, y), renderengine::RGBA8(255,255,255,255), CgsGraphics::Basic2dColouredVertex::Vector2(1.0f,0.0f)},
-                    {CgsGraphics::Basic2dColouredVertex::Vector2(x1, y1), renderengine::RGBA8(255,255,255,255), CgsGraphics::Basic2dColouredVertex::Vector2(1.0f,1.0f)}
-                };
-                lpBuffer->SetTexture(lpTexture);
-                lpBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
+                lpThis->mpDebug2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());
+                lpThis->mpDebug2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+                lpThis->mpDebug2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+                lpThis->mpDebug2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
+            }
+
+            if (lpTexture != 0)
+            {
+                CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];
+                lVertexList[0].mv2Pos.Set(lPosition.X(), lPosition.Y());
+                lVertexList[1].mv2Pos.Set(lPosition.X(), lPosition.Y() + lSize.Y());
+                lVertexList[2].mv2Pos.Set(lPosition.X() + lSize.X(), lPosition.Y());
+                lVertexList[3].mv2Pos.Set(lPosition.X() + lSize.X(), lPosition.Y() + lSize.Y());
+                lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+                lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+                lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+                lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+                lVertexList[0].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+                lVertexList[1].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+                lVertexList[2].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+                lVertexList[3].mv4Colour = renderengine::RGBA8(255, 255, 255, 255);
+
+                lpThis->mpDebug2dRenderBuffer->SetTexture(lpTexture);
+                lpThis->mpDebug2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
             }
         }
     }

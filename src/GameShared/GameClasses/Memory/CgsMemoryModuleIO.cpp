@@ -101,8 +101,6 @@ namespace MemoryIO
     void CreateAllocatorRequest::SetParentBankId(s32 liParentBankId) { mnParentBankId = liParentBankId; }
     void CreateAllocatorRequest::SetResourceType(s32 liResourceType) { mnResourceType = liResourceType; }
     void CreateAllocatorRequest::SetSize(s32 liSize) { mnSize = liSize; }
-    void CreateAllocatorRequest::SetHeapAllocator(CgsMemory::HeapMalloc* lpAllocator) { mpHeapAllocator = lpAllocator; }
-    void CreateAllocatorRequest::SetLinearAllocator(CgsMemory::LinearMalloc* lpAllocator) { mpLinearAllocator = lpAllocator; }
 }
 }
 

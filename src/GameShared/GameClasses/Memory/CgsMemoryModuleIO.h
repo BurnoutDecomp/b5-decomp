@@ -208,8 +208,19 @@ namespace MemoryIO
         void SetParentBankId(s32 liParentBankId);
         void SetResourceType(s32 liResourceType);
         void SetSize(s32 liSize);
-        void SetHeapAllocator(CgsMemory::HeapMalloc* lpAllocator);
-        void SetLinearAllocator(CgsMemory::LinearMalloc* lpAllocator);
+        // DWARF header-inline (PS3 CgsMemoryModuleIO.h:1409/:1410 and :1417/:1418 inside GameDataModule::CreateAllocators):
+        // the bank has one allocator, so each setter clears the other pointer (ARTIST 0x8266DEDC / 0x8266DEE0 and
+        // 0x8266DF94 / 0x8266DF98).
+        void SetHeapAllocator(CgsMemory::HeapMalloc* lpAllocator)
+        {
+            mpHeapAllocator = lpAllocator;
+            mpLinearAllocator = 0;
+        }
+        void SetLinearAllocator(CgsMemory::LinearMalloc* lpAllocator)
+        {
+            mpHeapAllocator = 0;
+            mpLinearAllocator = lpAllocator;
+        }
     private:
         char                     macBankName[32];
         s32                      mnBankId;

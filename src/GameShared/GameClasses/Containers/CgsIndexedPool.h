@@ -140,49 +140,68 @@ public:
     }
 
     // PushIndex @ 0x82663180: return a handle to the free list (the back half of
-    // Free). X360: range-guard lsIndex < msCapacity ("Object not in pool",
+    // Free). X360: range-guard liObjectIndex < msCapacity ("Object not in pool",
     // CgsIndexedPool.h:301); scan the free list over msNumFree entries asserting the
     // index is NOT already present ("Object is already free", :310 -- lsScanned stays
-    // one short of msNumFree iff a match was hit); append lsIndex at
+    // one short of msNumFree iff a match was hit); append liObjectIndex at
     // mpFreeIndices[msNumFree]; decrement msNumAllocated; increment msNumFree. Both
     // asserts are non-fatal (the binary mutates the list regardless). The fastcall
     // "return result" is the receiver pointer (register artifact); modeled void.
-    void PushIndex(IndexType lsIndex)
+    void PushIndex(IndexType liObjectIndex)
     {
-        CGS_ASSERT_STREAM_AT(lsIndex < msCapacity, "Object not in pool\n",
+        CGS_ASSERT_STREAM_AT(liObjectIndex < msCapacity, "Object not in pool\n",
             CGS_INDEXED_POOL_ARTIST_HEADER, 301);
 
-        CGS_ASSERT_STREAM_AT(!DebugIsIndexFree(lsIndex), "Object is already free\n",
+        IndexType liIndex;
+        for (liIndex = 0; liIndex < msNumFree; ++liIndex)
+        {
+            if (mpFreeIndices[liIndex] == liObjectIndex)
+            {
+                break;
+            }
+        }
+        CGS_ASSERT_STREAM_AT(liIndex == msNumFree, "Object is already free\n",
             CGS_INDEXED_POOL_ARTIST_HEADER, 310);
 
-        mpFreeIndices[msNumFree] = lsIndex;
+        mpFreeIndices[msNumFree] = liObjectIndex;
         --msNumAllocated;
         ++msNumFree;
     }
 
-    // DecFIGS CgsIndexedPool.h:374. Scan the live part of the free-index array.
-    __forceinline bool DebugIsIndexFree(IndexType lsIndex)
+    // DecFIGS CgsIndexedPool.h:374 (liIndex :376). Scan the live part of the free-index array; ARTIST expands it in
+    // GameDataModule::Update (0x82674714..0x82674754, the match at 0x82674910).
+    bool DebugIsIndexFree(IndexType liTestIndex)
     {
-        const IndexType lsNumFree = msNumFree;
-        IndexType lsFree = 0;
-        while (lsFree < msNumFree && mpFreeIndices[lsFree] != lsIndex)
-            ++lsFree;
-
-        return lsFree != lsNumFree;
+        for (IndexType liIndex = 0; liIndex < msNumFree; ++liIndex)
+        {
+            if (mpFreeIndices[liIndex] == liTestIndex)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // DecFIGS CgsIndexedPool.h:238; ARTIST 0x82663010 (<GameDataEventSlot,short>, out of line): the
-    // range assert (:241), the free-list assert through the inlined DebugIsIndexFree (:250), then the
+    // range assert (:241), the walk of the free list (:242) and its assert (:250), then the
     // element's address.
-    T* GetObject(IndexType lsIndex)
+    T* GetObject(IndexType liIndex)
     {
-        CGS_ASSERT_STREAM_AT(lsIndex >= 0 && lsIndex < msCapacity, "Object not in pool\n",
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < msCapacity, "Object not in pool\n",
             CGS_INDEXED_POOL_ARTIST_HEADER, 241);
 
-        CGS_ASSERT_STREAM_AT(!DebugIsIndexFree(lsIndex), "Object is free\n",
+        IndexType liFreeIndex;
+        for (liFreeIndex = 0; liFreeIndex < msNumFree; ++liFreeIndex)
+        {
+            if (mpFreeIndices[liFreeIndex] == liIndex)
+            {
+                break;
+            }
+        }
+        CGS_ASSERT_STREAM_AT(liFreeIndex == msNumFree, "Object is free\n",
             CGS_INDEXED_POOL_ARTIST_HEADER, 250);
 
-        return &maElements[lsIndex];
+        return &maElements[liIndex];
     }
 
     // DecFIGS CgsIndexedPool.h:357. The resource response consumer
@@ -222,6 +241,10 @@ private:
 
 template<typename T, s32 N>
 struct IndexedPool8 : public FixedIndexedPool<T, N, s8> {};
+
+// DWARF CgsIndexedPool.h:443.
+template<typename T, s32 N>
+struct IndexedPool16 : public FixedIndexedPool<T, N, s16> {};
 
 } // namespace CgsContainers
 

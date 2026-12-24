@@ -49,9 +49,7 @@ namespace GameDataIO
         mRequestInterface.mRequestQueue.Clear();
         mAttribSysRequestInterface.mRequestQueue.Construct();
         mAttribSysRequestInterface.mRequestQueue.Clear();
-        mRequestInterface.mRequestQueue.Clear();
-        mAttribSysRequestInterface.mRequestQueue.Clear();
-        mpDebug2dRenderBuffer = 0;
+        Clear();
     }
 
     // ARTIST82666908 does not initialize the separate live-update byte at +8.
@@ -71,14 +69,14 @@ namespace GameDataIO
 
     void OutputBuffer::SetFileSystemStatusInterface(const CgsResource::ResourceIO::FileSystemStatusInterface* lpStatus)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_FILE, 179);
         mFileSystemStatusInterface = *lpStatus;
     }
 
     // @ 0x82663F90 -- read-locked accessor (asserts at DWARF h:211).
     const RequestInterface<InputBuffer::knRequestInterfaceQueueSize>* InputBuffer::GetRequestInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_FILE, 211);
         return &mRequestInterface;
     }
 

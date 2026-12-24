@@ -76,13 +76,18 @@ namespace BrnResource
         // event-slot counters under this component's own path.
         void OnActivate() ;
 
-        // Per-channel linear interpolation of two packed 0xAARRGGBB colours, used by
-        // RenderHUD to fade the resource-bar colours. lfFactor selects toward luColourT
-        // (factor 1 == luColourT, factor 0 == luColour0). Each channel is rounded to
-        // nearest (add 0.5, truncate). X360 0x82661410.
-        // DecFIGS declares a non-static RGBA-returning member; RGBA is the packed u32
-        // host representation. ARTIST 0x82661410 receives this plus its hidden result slot.
-        CgsDev::RGBA InterpolateColours(CgsDev::RGBA lColourT, CgsDev::RGBA lColour0, f32 lfFactor);   // DWARF h:106
+        // DWARF h:106, body h:144..:151 (header-inline; ARTIST's out-of-line copy is 0x82661410): lfInterp weighs lCol0,
+        // its complement lCol1; each channel is rounded to nearest.
+        CgsDev::RGBA InterpolateColours(CgsDev::RGBA lCol0, CgsDev::RGBA lCol1, f32 lfInterp)
+        {
+            f32 lfInterp0 = lfInterp;
+            f32 lfInterp1 = 1.0f - lfInterp;
+            u8 luRed = static_cast<u8>(lCol0.GetRed() * lfInterp0 + lCol1.GetRed() * lfInterp1 + 0.5f);
+            u8 luGreen = static_cast<u8>(lCol0.GetGreen() * lfInterp0 + lCol1.GetGreen() * lfInterp1 + 0.5f);
+            u8 luBlue = static_cast<u8>(lCol0.GetBlue() * lfInterp0 + lCol1.GetBlue() * lfInterp1 + 0.5f);
+            u8 luAlpha = static_cast<u8>(lCol0.GetAlpha() * lfInterp0 + lCol1.GetAlpha() * lfInterp1 + 0.5f);
+            return CgsDev::RGBA(luRed, luGreen, luBlue, luAlpha);
+        }
 
     private:
         // ARTIST 0x826627A8 passes this address as GeneralAllocator::ReportHeap's

@@ -287,6 +287,12 @@ namespace core
         }
     }
 
+    // ARTIST 0x82BC0AA0, called by AllocatorList::DebugDumpStats at 0x8266A5F0.
+    EA::Allocator::GeneralAllocator& GeneralResourceAllocator::GetPhysicalGeneralAllocator()
+    {
+        return m_physicalAllocator;
+    }
+
     // X360 dtor @0x82BC0A50: destroys m_physicalAllocator then m_mainAllocator (reverse declaration
     // order) and restores the IResourceAllocator vtable -- both fall out of ordinary C++ teardown.
     GeneralResourceAllocator::~GeneralResourceAllocator()

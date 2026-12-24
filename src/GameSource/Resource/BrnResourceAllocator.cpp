@@ -484,8 +484,7 @@ namespace BrnResource
         rw::Resource lResource;
         for (liIndex = 0; liIndex < 5; ++liIndex)
         {
-            const rw::BaseResourceDescriptor& lBaseDescriptor =
-                lResourceDescriptor.m_baseResourceDescriptors[liIndex];
+            const rw::BaseResourceDescriptor& lBaseDescriptor = lResourceDescriptor.GetBaseResourceDescriptor(liIndex);
             if (lBaseDescriptor.m_size > 0)
             {
                 maAllocators[liIndex].SetAlignment(lBaseDescriptor.m_alignment);

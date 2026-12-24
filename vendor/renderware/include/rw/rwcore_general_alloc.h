@@ -44,7 +44,7 @@ namespace core
                                   const char* lpcName) ;
         void DoFree(const ::rw::Resource& lrResource) ;
 
-        EA::Allocator::GeneralAllocator& GetPhysicalGeneralAllocator() { return m_physicalAllocator; }
+        EA::Allocator::GeneralAllocator& GetPhysicalGeneralAllocator();   // out of line, 0x82BC0AA0
 
         EA::Allocator::GeneralAllocator m_mainAllocator;
         EA::Allocator::GeneralAllocator m_physicalAllocator;

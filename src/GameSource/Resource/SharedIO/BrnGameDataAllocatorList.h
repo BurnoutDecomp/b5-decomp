@@ -63,6 +63,8 @@ namespace BrnResource
             rw::core::GeneralResourceAllocator* GetRWGeneralResourceAllocator(s32 liBankId) const;
             CgsMemory::LinearMalloc*            GetAudioStreamAllocator() const { return mpAudioStreamAllocator; }
 
+            void DebugDumpStats(CgsMemory::MemoryMap* lpMemoryMap);   // DWARF h:93, ARTIST 0x82669E40
+
         private:
             // DWARF BrnGameDataAllocatorList.h:85 -- the running allocated/free byte totals the
             // GeneralAllocatorReportCB walk accumulates while DebugDumpStats reports an rw general heap.

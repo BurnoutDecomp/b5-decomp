@@ -26,6 +26,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                         // CgsCore::SPrintf
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                    // CgsDev::StrStream (prop bundle name build)
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"               // CgsResource::ID::HashString
+#include "GameShared/GameClasses/System/Resource/CgsDebugResourceTracker.h"         // operator<<(DebugResourceInfo)
 #include "GameShared/GameClasses/System/Resource/CgsDebugDatabaseInterface.h"       // CgsResource::DebugDatabaseInterface (the vehicle / challenge prepare stages)
 #include <cstring>                                                              // memset / memcmp / strncmp
 #include <cstdlib>                                                              // atoi (prop-instance zone number)
@@ -129,8 +130,6 @@ namespace BrnResource
         CGS_STATIC_ASSERT((offsetof(GameDataModule, miNumAllocatorCreationRequests) == 0x6B408), "ARTIST allocator requests");
         CGS_STATIC_ASSERT((offsetof(GameDataModule, miNumAllocatorsCreated) == 0x6B40C), "ARTIST allocators created");
         CGS_STATIC_ASSERT((offsetof(GameDataModule, mGameDataEventSlotPool) == 0x6B410), "ARTIST event pool");
-        CGS_STATIC_ASSERT((offsetof(GameDataModule, maGameDataEventSlots) == 0x6B420), "ARTIST event-slot array");
-        CGS_STATIC_ASSERT((offsetof(GameDataModule, masGameDataEventSlotFreeIndices) == 0x6C620), "ARTIST event free indices");
         CGS_STATIC_ASSERT((offsetof(GameDataModule, mDebugComponent) == 0x6C6E0), "ARTIST GameData debug component");
         CGS_STATIC_ASSERT((offsetof(GameDataModule, mDLCDebugComponent) == 0x6C704), "ARTIST DLC debug component");
         CGS_STATIC_ASSERT((offsetof(GameDataModule, mVehicleList) == 0x6C7B0), "ARTIST vehicle list");
@@ -152,18 +151,17 @@ namespace BrnResource
         CGS_STATIC_ASSERT((__alignof(GameDataModule) == 128), "ARTIST contained job alignment");
     }
 
-    bool GameDataModule::Prepare(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack,
-                                 const GameDataIO::InputBuffer* lpInputBuffer, GameDataIO::OutputBuffer* lpOutputBuffer)
+    bool GameDataModule::Prepare(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack,
+                                 const GameDataIO::InputBuffer* lpInput, GameDataIO::OutputBuffer* lpOutput)
     {
         mFileSystemStatus.Construct();
-        mbIsNewModule = true;   // [reliable] see ResourceModule::Prepare -- set before base Prepare
         switch (mePrepareStage)
         {
         case E_PREPARE_START:
         case E_PREPARE_BASE:
             mePrepareStage = E_PREPARE_BASE;
             if (!CgsModule::ModuleSingleBuffered::Prepare())
-                goto Pending;
+                break;
             // X360 0x8267402C-0x82674040 registers these embedded pages in this
             // order after the base Prepare succeeds.
             mDebugComponent.Register();
@@ -172,47 +170,45 @@ namespace BrnResource
         case E_PREPARE_RESOURCE:
             mePrepareStage = E_PREPARE_RESOURCE;
             if (!mResourceModule.Prepare())
-                goto Pending;
+                break;
             mReceiverQueue.Clear();
             // fall through
         case E_PREPARE_BANKS:
             mePrepareStage = E_PREPARE_BANKS;
-            if (!CreateBanks(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!CreateBanks(lpInputBufferStack, lpOutputBufferStack))
+                break;
             // fall through
         case E_PREPARE_POOLS:
             mePrepareStage = E_PREPARE_POOLS;
-            if (!CreatePools(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!CreatePools(lpInputBufferStack, lpOutputBufferStack))
+                break;
             // fall through
         case E_PREPARE_ALLOCATORS:
             mePrepareStage = E_PREPARE_ALLOCATORS;
-            if (!CreateAllocators(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!CreateAllocators(lpInputBufferStack, lpOutputBufferStack))
+                break;
             // fall through
         case E_PREPARE_DLC:
             mePrepareStage = E_PREPARE_DLC;
             if (!mDLCManager.Prepare(&mAllocatorList))
-                goto Pending;
+                break;
             miDLCPatchPackage = 0;
             // fall through
         case E_PREPARE_DLC_PATCH:
             mePrepareStage = E_PREPARE_DLC_PATCH;
             if (miDLCPatchPackage < mDLCManager.GetPackageCount())
             {
-                CgsModule::IOHelper<CgsResource::ResourceIO::InputBuffer> lResource(lpInputStack, "Resource");
+                CgsModule::IOHelper<CgsResource::ResourceIO::InputBuffer> lResource(lpInputBufferStack, "Resource");
                 lResource->LockForWrite();
                 // ARTIST 82674158 loads package +0x44 for the patch request's
                 // priority, distinct from the package's own +0x40 priority.
-                const s32 liPatchPriority = mDLCManager.GetPackage(miDLCPatchPackage)->miVersion;
-                const DLCManager::DLCPackage* const lpPackage = mDLCManager.GetPackage(miDLCPatchPackage);
                 CgsResource::Events::AddPatchRequest lRequest;
-                lRequest.Construct(&mReceiverQueue, miDLCPatchPackage, lpPackage->mPath, liPatchPriority);
-                lResource->GetResourceQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lRequest), 25, sizeof(lRequest));
+                lRequest.Construct(&mReceiverQueue, miDLCPatchPackage, mDLCManager.GetPackage(miDLCPatchPackage)->mPath,
+                                   mDLCManager.GetPackage(miDLCPatchPackage)->miVersion);
+                lResource->GetResourceQueue()->AddEvent(&lRequest, 25, sizeof(lRequest));
                 mReceiverQueue.Clear();
                 lResource->UnlockForWrite();
-                UpdateResourceModule(lpInputStack, lpOutputStack, lResource);
+                UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lResource);
             }
             // fall through
         case E_PREPARE_DLC_PATCH_WAIT:
@@ -221,58 +217,52 @@ namespace BrnResource
             {
                 if (mReceiverQueue.GetLength() == 0)
                 {
-                    CgsModule::IOHelper<CgsResource::ResourceIO::InputBuffer> lResource(lpInputStack, "Resource");
-                    UpdateResourceModule(lpInputStack, lpOutputStack, lResource);
-                    goto Pending;
+                    CgsModule::IOHelper<CgsResource::ResourceIO::InputBuffer> lResource(lpInputBufferStack, "Resource");
+                    UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lResource);
+                    break;
                 }
                 if (++miDLCPatchPackage < mDLCManager.GetPackageCount())
                 {
                     mePrepareStage = E_PREPARE_DLC_PATCH;
-                    goto Pending;
+                    break;
                 }
             }
             // fall through
         case E_PREPARE_ATTRIBSYS:
         {
-            mePrepareStage = E_PREPARE_ATTRIBSYS;
-            // X360 stage 6 (0x82673F38 LABEL_18): AttribSysModule::Prepare (vtbl+64) with
-            // the memory-map allocators -- GetLinearAllocator(22 AttribSysLinAlloc) +
-            // GetHeapAllocator(0x13 AttrSysHeap / 0x14 GameTalkAlloc / 0x15 EAStl) -- and
-            // liMaxNumVaults = 80; then the "Attrib" input carve + the staged schema
-            // registration (PrepareAttribSysSchemaResource loops until its stage machine
-            // reports done).
-            CgsMemory::HeapMalloc*   lpEastlHeap    = mAllocatorList.GetHeapAllocator(0x15);
-            CgsMemory::HeapMalloc*   lpGameTalkHeap = mAllocatorList.GetHeapAllocator(0x14);
-            CgsMemory::HeapMalloc*   lpAttribHeap   = mAllocatorList.GetHeapAllocator(0x13);
-            CgsMemory::LinearMalloc* lpLinearAlloc  = mAllocatorList.GetLinearAllocator(22);
-            if (!mAttribSysModule.Prepare(lpLinearAlloc, lpAttribHeap, lpGameTalkHeap,
-                                          lpEastlHeap, 80))
-                goto Pending;
-            CgsAttribSys::AttribSysIO::InputBuffer* lpAttribInput = 0;
-            lpInputStack->CreateIOBuffer(&lpAttribInput, "Attrib");
-            const bool lbSchemaReady = PrepareAttribSysSchemaResource(lpInputStack, lpOutputStack, lpAttribInput);
-            lpInputStack->DestroyIOBuffer(&lpAttribInput);
-            if (!lbSchemaReady)
-                goto Pending;
+            CgsAttribSys::AttribSysIO::InputBuffer* lpAttribModuleInputBuffer = 0;   // DWARF :394
 
+            mePrepareStage = E_PREPARE_ATTRIBSYS;
+            // The module's allocators from the memory map: the linear allocator 22 and the heaps 0x13 (attributes),
+            // 0x14 (GameTalk) and 0x15 (EASTL), with room for 80 vaults (ARTIST 0x82674248..0x826742A8).
+            if (!mAttribSysModule.Prepare(mAllocatorList.GetLinearAllocator(22), mAllocatorList.GetHeapAllocator(0x13),
+                                          mAllocatorList.GetHeapAllocator(0x14), mAllocatorList.GetHeapAllocator(0x15), 80))
+                break;
+            lpInputBufferStack->CreateIOBuffer(&lpAttribModuleInputBuffer, "Attrib");
+            if (!PrepareAttribSysSchemaResource(lpInputBufferStack, lpOutputBufferStack, lpAttribModuleInputBuffer))
+            {
+                lpInputBufferStack->DestroyIOBuffer(&lpAttribModuleInputBuffer);
+                break;
+            }
+            lpInputBufferStack->DestroyIOBuffer(&lpAttribModuleInputBuffer);
             // fall through
         }
         case E_PREPARE_GAMETALK:
             mePrepareStage = E_PREPARE_GAMETALK;
             if (!mGameTalk.Prepare(10.0f, 0.01666666753590107f))
-                goto Pending;
+                break;
             CGS_ASSERT_AT(mDebugGameTalkInterface.Prepare(), "mDebugGameTalkInterface.Prepare()", CGS_ARTIST_FILE, 519);
             // fall through
         case E_PREPARE_LIVE_UPDATE:
             mePrepareStage = E_PREPARE_LIVE_UPDATE;
             if (!mLiveUpdateModule.Prepare())
-                goto Pending;
+                break;
             // fall through
         case E_PREPARE_VEHICLE_LIST:
             // X360 stage 9 (LABEL_26): PrepareVehicleList.
             mePrepareStage = E_PREPARE_VEHICLE_LIST;
-            if (!PrepareVehicleList(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!PrepareVehicleList(lpInputBufferStack, lpOutputBufferStack))
+                break;
             // fall through
         case E_PREPARE_CHALLENGE_LIST:
             // [challenge-list wave 2026-08-27] X360 stage 10 (LABEL_27):
@@ -283,53 +273,53 @@ namespace BrnResource
             // every readiness-gated accessor -- GetEventInfoFromEventId included -- fired
             // "E_WORLDDATACONTROLLERSTATE_READY <= meState" in live play near an event junction.
             mePrepareStage = E_PREPARE_CHALLENGE_LIST;
-            if (!PrepareFreeburnChallengeList(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!PrepareFreeburnChallengeList(lpInputBufferStack, lpOutputBufferStack))
+                break;
             miICEListPrepareStage = 0;
             // fall through
         case E_PREPARE_ICE_LIST:
             // X360 stage 11 (LABEL_28): PrepareICEList.
             mePrepareStage = E_PREPARE_ICE_LIST;
-            if (!PrepareICEList(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!PrepareICEList(lpInputBufferStack, lpOutputBufferStack))
+                break;
             // fall through
         case E_PREPARE_WHEEL_LIST:
             // X360 stage 12 (LABEL_30): PrepareWheelList.
             mePrepareStage = E_PREPARE_WHEEL_LIST;
-            if (!PrepareWheelList(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!PrepareWheelList(lpInputBufferStack, lpOutputBufferStack))
+                break;
             // fall through
         case E_PREPARE_HUD_MESSAGES:
             // [gateui r3] X360 stage 13: PrepareHudMessages @0x8266C8E0 -- "HudMessages.hm"
             // into pool 11, then acquire + HudMessageController::AddMessages. This is what
             // gives GuiCache::mpHudMessageController something to point at.
             mePrepareStage = E_PREPARE_HUD_MESSAGES;
-            if (!PrepareHudMessages(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!PrepareHudMessages(lpInputBufferStack, lpOutputBufferStack))
+                break;
             // fall through
         case E_PREPARE_POPUPS:
             // Stage 14: PreparePopups -- "Popups.pup" into pool 11, then acquire +
             // PopupController::AddPopupResource. This is what gives GuiCache's popup
             // controller (and so the overlays director) a table to resolve overlays against.
             mePrepareStage = E_PREPARE_POPUPS;
-            if (!PreparePopups(lpInputStack, lpOutputStack))
-                goto Pending;
+            if (!PreparePopups(lpInputBufferStack, lpOutputBufferStack))
+                break;
             // fall through
         case E_PREPARE_DONE:
-            meReleaseStage = E_RELEASE_START;
             mePrepareStage = E_PREPARE_BASE;
-            lpOutputBuffer->LockForWrite();
-            lpOutputBuffer->SetAllocatorList(&mAllocatorList);
-            lpOutputBuffer->UnlockForWrite();
+            meReleaseStage = E_RELEASE_START;
+            lpOutput->LockForWrite();
+            lpOutput->SetAllocatorList(&mAllocatorList);
+            lpOutput->UnlockForWrite();
             return true;
         default:
             CGS_FAIL_AT("Invalid stage", CGS_ARTIST_FILE, 637);
-            goto Pending;
+            break;
         }
-    Pending:
-        lpOutputBuffer->LockForWrite();
-        lpOutputBuffer->SetFileSystemStatusInterface(&mFileSystemStatus);
-        lpOutputBuffer->UnlockForWrite();
+
+        lpOutput->LockForWrite();
+        lpOutput->SetFileSystemStatusInterface(&mFileSystemStatus);
+        lpOutput->UnlockForWrite();
         return false;
     }
 
@@ -409,93 +399,99 @@ namespace BrnResource
     }
 
     // ARTIST8266DD00: publish canonical map requests, then wait for every original response.
-    bool GameDataModule::CreateAllocators(CgsModule::IOBufferStack* lpInputStack,
-                                          CgsModule::IOBufferStack* lpOutputStack)
+    bool GameDataModule::CreateAllocators(CgsModule::IOBufferStack* lpInputBufferStack,
+                                          CgsModule::IOBufferStack* lpOutputBufferStack)
     {
-        CgsResource::ResourceIO::InputBuffer* lpResourceInput = 0;
-        lpInputStack->CreateIOBuffer(&lpResourceInput, "Resource");
+        CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Resource");
         mAllocatorList.mpAudioStreamAllocator = &mAudioStreamAllocator;
         if (miNumAllocatorCreationRequests == 0)
         {
             CgsResource::ResourceIO::ResourceRequestQueue<16384> lRequests;
+            s32 liIndex;
             lRequests.Construct();
-            for (s32 li = 0; li < mpMemoryMap->GetNumRawResources(); ++li)
+            for (liIndex = 0; liIndex < mpMemoryMap->GetNumRawResources(); ++liIndex)
             {
-                CgsMemory::MemoryIO::CreateResourceRequest lRequest = *mpMemoryMap->GetRawResource(li)->GetRequest();
+                CgsMemory::MemoryIO::CreateResourceRequest lRequest;   // :2354
+                lRequest = *mpMemoryMap->GetRawResource(liIndex)->GetRequest();
                 lRequest.SetReceiverQueue(&mReceiverQueue);
-                lRequest.SetEventId(li);
+                lRequest.SetEventId(liIndex);
                 lRequests.CreateResource(lRequest);
                 ++miNumAllocatorCreationRequests;
-                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = li;
+                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = liIndex;
                 mAllocatorList.maeAllocatorType[lRequest.GetBankId()] = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RAW;
-                mAllocatorList.mapRawResources[li] = &maGeneratedRawResources[li];
-                mAllocatorList.mapRawResourceDescriptors[li] = &maGeneratedRawResourceDescriptors[li];
+                mAllocatorList.mapRawResources[liIndex] = &maGeneratedRawResources[liIndex];
+                mAllocatorList.mapRawResourceDescriptors[liIndex] = &maGeneratedRawResourceDescriptors[liIndex];
             }
-            for (s32 li = 0; li < mpMemoryMap->GetNumLinearAllocators(); ++li)
+            for (liIndex = 0; liIndex < mpMemoryMap->GetNumLinearAllocators(); ++liIndex)
             {
-                CgsMemory::MemoryIO::CreateAllocatorRequest lRequest = *mpMemoryMap->GetLinearAllocator(li)->GetRequest();
+                CgsMemory::MemoryIO::CreateAllocatorRequest lRequest;   // :2371
+                lRequest = *mpMemoryMap->GetLinearAllocator(liIndex)->GetRequest();
                 lRequest.SetReceiverQueue(&mReceiverQueue);
-                lRequest.SetEventId(li);
-                lRequest.SetHeapAllocator(0);
-                lRequest.SetLinearAllocator(&maGeneratedLinearAllocators[li]);
+                lRequest.SetEventId(liIndex);
+                lRequest.SetLinearAllocator(&maGeneratedLinearAllocators[liIndex]);
                 lRequests.CreateAllocator(lRequest);
                 ++miNumAllocatorCreationRequests;
-                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = li;
+                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = liIndex;
                 mAllocatorList.maeAllocatorType[lRequest.GetBankId()] = CgsMemory::MemoryMap::E_ALLOCATORTYPE_LINEAR;
-                mAllocatorList.mapLinearAllocators[li] = &maGeneratedLinearAllocators[li];
+                mAllocatorList.mapLinearAllocators[liIndex] = &maGeneratedLinearAllocators[liIndex];
             }
-            for (s32 li = 0; li < mpMemoryMap->GetNumHeapAllocators(); ++li)
+            for (liIndex = 0; liIndex < mpMemoryMap->GetNumHeapAllocators(); ++liIndex)
             {
-                CgsMemory::MemoryIO::CreateAllocatorRequest lRequest = *mpMemoryMap->GetHeapAllocator(li)->GetRequest();
+                CgsMemory::MemoryIO::CreateAllocatorRequest lRequest;   // :2388
+                lRequest = *mpMemoryMap->GetHeapAllocator(liIndex)->GetRequest();
                 lRequest.SetReceiverQueue(&mReceiverQueue);
-                lRequest.SetEventId(li);
-                lRequest.SetHeapAllocator(&maGeneratedHeapAllocators[li]);
-                lRequest.SetLinearAllocator(0);
+                lRequest.SetEventId(liIndex);
+                lRequest.SetHeapAllocator(&maGeneratedHeapAllocators[liIndex]);
                 lRequests.CreateAllocator(lRequest);
                 ++miNumAllocatorCreationRequests;
-                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = li;
+                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = liIndex;
                 mAllocatorList.maeAllocatorType[lRequest.GetBankId()] = CgsMemory::MemoryMap::E_ALLOCATORTYPE_HEAP;
-                mAllocatorList.mapHeapAllocators[li] = &maGeneratedHeapAllocators[li];
+                mAllocatorList.mapHeapAllocators[liIndex] = &maGeneratedHeapAllocators[liIndex];
             }
-            for (s32 li = 0; li < mpMemoryMap->GetNumRWLinearAllocators(); ++li)
+            for (liIndex = 0; liIndex < mpMemoryMap->GetNumRWLinearAllocators(); ++liIndex)
             {
-                CgsMemory::MemoryIO::CreateLinearAllocatorRequest lRequest = *mpMemoryMap->GetRWLinearAllocator(li)->GetRequest();
+                CgsMemory::MemoryIO::CreateLinearAllocatorRequest lRequest;   // :2405
+                lRequest = *mpMemoryMap->GetRWLinearAllocator(liIndex)->GetRequest();
                 lRequest.SetReceiverQueue(&mReceiverQueue);
-                lRequest.SetEventId(li);
+                lRequest.SetEventId(liIndex);
                 lRequests.CreateRwLinearAllocator(lRequest);
                 ++miNumAllocatorCreationRequests;
-                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = li;
+                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = liIndex;
                 mAllocatorList.maeAllocatorType[lRequest.GetBankId()] = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWLINEAR;
             }
-            for (s32 li = 0; li < mpMemoryMap->GetNumRWGeneralAllocators(); ++li)
+            for (liIndex = 0; liIndex < mpMemoryMap->GetNumRWGeneralAllocators(); ++liIndex)
             {
-                CgsMemory::MemoryIO::CreateGeneralAllocatorRequest lRequest = *mpMemoryMap->GetRWGeneralAllocator(li)->GetRequest();
+                CgsMemory::MemoryIO::CreateGeneralAllocatorRequest lRequest;   // :2419
+                lRequest = *mpMemoryMap->GetRWGeneralAllocator(liIndex)->GetRequest();
                 lRequest.SetReceiverQueue(&mReceiverQueue);
-                lRequest.SetEventId(li);
+                lRequest.SetEventId(liIndex);
                 lRequests.CreateRwGeneralAllocator(lRequest);
                 ++miNumAllocatorCreationRequests;
-                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = li;
+                mAllocatorList.maiAllocatorMap[lRequest.GetBankId()] = liIndex;
                 mAllocatorList.maeAllocatorType[lRequest.GetBankId()] = CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWHEAP;
             }
-            lpResourceInput->LockForWrite();
-            lpResourceInput->AppendResourceQueue(&lRequests);
-            lpResourceInput->UnlockForWrite();
+            lpResourceInputBuffer->LockForWrite();
+            lpResourceInputBuffer->AppendResourceQueue(&lRequests);
+            lpResourceInputBuffer->UnlockForWrite();
         }
         else if (mReceiverQueue.GetLength() == miNumAllocatorCreationRequests)
         {
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-            while (liSize > 0)
+            // DWARF :2441..:2443.
+            s32 liEventType;
+            s32 liEventSize;
+            const CgsModule::Event* lpEvent;
+            liEventType = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            while (liEventSize > 0)
             {
-                switch (liType)
+                switch (liEventType)
                 {
                 case 10:
                 {
                     const CgsMemory::MemoryIO::CreateResourceResponse* lpResponse =
                         static_cast<const CgsMemory::MemoryIO::CreateResourceResponse*>(lpEvent);
-                    maGeneratedRawResources[lpResponse->GetEventId()] = lpResponse->GetResource();
-                    maGeneratedRawResourceDescriptors[lpResponse->GetEventId()] = lpResponse->GetDescriptor();
+                    lpResponse->GetResource(&maGeneratedRawResources[lpResponse->GetEventId()],
+                                            &maGeneratedRawResourceDescriptors[lpResponse->GetEventId()]);
                     break;
                 }
                 case 11:
@@ -519,17 +515,17 @@ namespace BrnResource
                 case 14:
                     break;
                 default:
-                    CGS_FAIL_AT("Invalid event type\n", CGS_ARTIST_FILE, 2560);
+                    CGS_FAIL_STREAM_AT("Invalid event type\n", CGS_ARTIST_FILE, 2560);
                     break;
                 }
-                liType = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
+                liEventType = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
             }
             miNumAllocatorCreationRequests = 0;
             mReceiverQueue.Clear();
             return true;
         }
-        UpdateResourceModule(lpInputStack, lpOutputStack, lpResourceInput);
-        lpInputStack->DestroyIOBuffer(&lpResourceInput);
+        UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lpResourceInputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
         return false;
     }
 
@@ -651,25 +647,14 @@ namespace BrnResource
             CgsResource::ResourcePtr<VehicleListResource> lVehicleListPtr;
             CgsResource::DebugDatabaseInterface lInterface;
             lVehicleListPtr = lpAquireResourceResponse->GetHandle();
-            // The debug database is compiled out of the shipped build (CgsDebugDatabaseInterface.h): each lookup
-            // result is dropped and the log says so. ARTIST 0x8266C6C4..0x8266C804.
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << lVehicleListPtr << "\n";
             if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                lInterface.FindResourceAtAddress(&*lVehicleListPtr);
-                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << "[ResourceDatabaseDisabled]" << "\n";
-            }
+                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << lInterface.FindResourceAtAddress(&*lVehicleListPtr) << "\n";
             if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                lInterface.FindResourceByName(KPC_VEHICLELIST_DATA_RESOURCENAME);
-                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << "[ResourceDatabaseDisabled]" << "\n";
-            }
+                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << lInterface.FindResourceByName(KPC_VEHICLELIST_DATA_RESOURCENAME) << "\n";
             if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                lInterface.FindResourceById("B5VehicleList");
-                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << "[ResourceDatabaseDisabled]" << "\n";
-            }
+                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << lInterface.FindResourceById("B5VehicleList") << "\n";
             mVehicleList.AddListResource(lVehicleListPtr);
         }
         // fall through
@@ -1068,24 +1053,24 @@ namespace BrnResource
     void GameDataModule::Construct()
     {
         CgsModule::ModuleSingleBuffered::Construct();
-        meReleaseStage = E_RELEASE_DONE;
+        // PS3 BrnGameDataModule.cpp:119..:134, in this order.
         mePrepareStage = E_PREPARE_START;
-        miPopupsPrepareStage = 0;
         miChallengeListPrepareStage = 0;
         miVehicleListPrepareStage = 0;
         miHudMessagesPrepareStage = 0;
+        meReleaseStage = E_RELEASE_DONE;
+        miResourcePrepareStage = 0;
+        miWheelListPrepareStage = 0;
+        miPopupsPrepareStage = 0;
         miNumBanksCreated = 0;
         miNumBankCreationRequests = 0;
         miNumPoolsCreated = 0;
-        miResourcePrepareStage = 0;
-        miWheelListPrepareStage = 0;
         miNumPoolCreationRequests = 0;
-        miNumAllocatorCreationRequests = 0;
         miNumAllocatorsCreated = 0;
+        miNumAllocatorCreationRequests = 0;
         muLoadedSoundBundlesCount = 0;
 
-        mGameDataEventSlotPool.Construct(maGameDataEventSlots, masGameDataEventSlotFreeIndices,
-                                        static_cast<s16>(KI_NUM_GAMEDATA_EVENT_SLOTS));
+        mGameDataEventSlotPool.Construct();
         mReceiverQueue.Construct();
         mAttribSysReceiverQueue.Construct();
         mAudioStreamAllocator.Construct();
@@ -1100,10 +1085,10 @@ namespace BrnResource
         mChallengeList.Construct();
         mAllocatorList.Construct();
 
-        mTextureStateParams.muAddressU = 2;
-        mTextureStateParams.muMagFilter = 1;
-        mTextureStateParams.muMinFilter = 1;
-        mTextureStateParams.muAddressV = 2;
+        mTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        mTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        mTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
         mTextureStateResource = GetResourceAllocator()->Allocate(renderengine::TextureState::GetResourceDescriptor(mTextureStateParams), 0);
         mbIsNewModule = true;
         miCollisionWorldRefCount = 0;
@@ -1357,56 +1342,43 @@ namespace BrnResource
         return leResult;
     }
 
-    // Keep reply dispatch separate from the queue loop for the native emulator build.
-    __declspec(noinline) void GameDataModule::DispatchInternalResourceResponse(s32 liType,
-        const CgsModule::Event* lpEvent, CgsResource::ResourceIO::InputBuffer* lpResourceInput,
-        CgsAttribSys::AttribSysIO::InputBuffer* lpAttribInput)
+    // ARTIST 0x82674670, the per-frame pump; DWARF BrnGameDataModule.cpp:1657 (locals :1659..:1691). Two debug switches dump the
+    // allocators and the used event slots. The module's own responses and the AttribSys responses are drained before the resource
+    // module runs, so what it posts this frame is served in the next one.
+    GameDataModule::EUpdateResult GameDataModule::Update(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack,
+        const GameDataIO::InputBuffer* lpInput, GameDataIO::OutputBuffer* lpOutput)
     {
-        switch (liType)
+        const CgsModule::Event* lpEvent;
+        s32 liEventId;
+        s32 liEventSize;
+        EUpdateResult leResult = E_RESULT_OK;
+
+        static bool _lbDumpAllocatorList = false;   // 0x82FFAD01
+        if (_lbDumpAllocatorList)
         {
-        case 2:
-            ProcessInternalLoadBundleResponse(lpResourceInput,
-                reinterpret_cast<const CgsResource::Events::LoadBundleResponse*>(lpEvent));
-            break;
-        case 3:
-            ProcessInternalUnloadResponse(lpResourceInput,
-                reinterpret_cast<const CgsResource::Events::UnloadBundleResponse*>(lpEvent));
-            break;
-        case 4:
-            ProcessInternalAcquireResponse(lpResourceInput,
-                reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent),
-                lpAttribInput);
-            break;
-        case 7:
-            ProcessInternalInvalidateResponse(lpResourceInput, lpEvent);
-            break;
-        case 8:
-            ProcessInternalValidateResponse(lpResourceInput, lpEvent);
-            break;
-        default:
-            CGS_FAIL("Invalid request received\n");   // X360 line 1904
-            break;
+            mAllocatorList.DebugDumpStats(const_cast<CgsMemory::MemoryMap*>(mpMemoryMap));
+            _lbDumpAllocatorList = false;
         }
-    }
 
-    // @ 0x82674670 -- the per-frame pump. Reconstructed slice: the GameData request drain
-    // (raw CgsResource requests forward verbatim into the embedded ResourceModule's input;
-    // GameData-level requests route through ProcessGameDataEvent), the drained-input clear,
-    // the output allocator-list publish and the ResourceModule pump. DEFERRED stages are
-    // marked inline (each with its X360 anchor) -- their subsystems are not committed yet.
-    GameDataModule::EUpdateResult GameDataModule::Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack,
-        const GameDataIO::InputBuffer* lpInputBuffer, GameDataIO::OutputBuffer* lpOutputBuffer)
-    {
-        GameDataIO::InputBuffer*  lpInput  = const_cast<GameDataIO::InputBuffer*>(lpInputBuffer);
-        GameDataIO::OutputBuffer* lpOutput = static_cast<GameDataIO::OutputBuffer*>(lpOutputBuffer);
+        static bool _lbDumpUsedSlotsList = false;   // 0x82FFAD00
+        if (_lbDumpUsedSlotsList)
+        {
+            for (s16 liFreeIndex = 0; liFreeIndex < mGameDataEventSlotPool.GetPoolSize(); ++liFreeIndex)
+            {
+                if (!mGameDataEventSlotPool.DebugIsIndexFree(liFreeIndex))
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                        *CgsDev::Log::gpDebugPrint << "Slot " << liFreeIndex << " is used\n";
+                }
+            }
+            _lbDumpUsedSlotsList = false;
+        }
 
-        // [deferred] dev slot-usage dump toggles (byte_82FFAD00/01 -> AllocatorList::
-        // DebugDumpStats + the "Slot <n> is used" walk over the event-slot free list).
+        CgsAttribSys::AttribSysIO::InputBuffer* lpAttribModuleInputBuffer = 0;
+        CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Resource");
+        lpInputBufferStack->CreateIOBuffer(&lpAttribModuleInputBuffer, "Attrib");
 
-        CgsResource::ResourceIO::InputBuffer* lpResourceInput = 0;
-        CgsAttribSys::AttribSysIO::InputBuffer* lpAttribInput = 0;
-        lpInputStack->CreateIOBuffer(&lpResourceInput, "Resource");
-        lpInputStack->CreateIOBuffer(&lpAttribInput, "Attrib");
         mGameTalk.Update();
 
         lpOutput->LockForWrite();
@@ -1414,121 +1386,109 @@ namespace BrnResource
         lpOutput->Clear();
         lpOutput->SetAllocatorList(&mAllocatorList);
 
-        // ARTIST 82674830..826748C4 publishes status and queues live-update
-        // requests before forwarding the ordinary GameData requests.
-        CgsResource::LiveUpdateIO::OutputBuffer* lpLiveUpdateOutput = 0;
-        lpOutputStack->CreateIOBuffer(&lpLiveUpdateOutput, "LiveUpdate");
-        mLiveUpdateModule.Update(lpLiveUpdateOutput);
-        lpLiveUpdateOutput->LockForRead();
-        lpOutput->SetLiveUpdateStatus(lpLiveUpdateOutput->GetSt());
-        lpOutput->UnlockForWrite();
-
-        lpResourceInput->LockForWrite();
-        const CgsResource::LiveUpdateIO::OutputBuffer::OutputQueue* lpLiveUpdateRequests =
-            lpLiveUpdateOutput->GetOutputQueue();
-        lpResourceInput->GetResourceQueue()->Append<512, 16>(*lpLiveUpdateRequests);
-        lpLiveUpdateOutput->UnlockForRead();
-        lpOutputStack->DestroyIOBuffer(&lpLiveUpdateOutput);
-
-        // ---- the request pump: drain the GameData request interface ---------------------
-        // Queue type ids < 26 are raw CgsResource requests (CreatePool 0 / LoadBundle 2 /
-        // UnloadBundle 3 / AcquireResource 4 / AcquireResourceList 5 / ...) forwarded
-        // verbatim into the ResourceModule input; ids >= 26 are GameData-level events
-        // routed through ProcessGameDataEvent (26 == LoadGameDataEvent, the first
-        // GameData-level id -- the X360 boundary compare).
         {
-            // Drain through the CONST accessor (read-locked; the mutable overload asserts
-            // the write lock -- X360 0x82663F90 vs 0x823B1788).
-            const GameDataIO::InputBuffer* lpInputRead = lpInput;
-            const GameDataIO::RequestInterface<GameDataIO::InputBuffer::knRequestInterfaceQueueSize>*
-                lpRequestInterface = lpInputRead->GetRequestInterface();
+            // X360 only, 0x82674830..0x826748C4: the live-update module's status and its resource requests.
+            CgsResource::LiveUpdateIO::OutputBuffer* lpLiveUpdateOutput = 0;
+            lpOutputBufferStack->CreateIOBuffer(&lpLiveUpdateOutput, "LiveUpdate");
+            mLiveUpdateModule.Update(lpLiveUpdateOutput);
+            lpLiveUpdateOutput->LockForRead();
+            lpOutput->SetLiveUpdateStatus(lpLiveUpdateOutput->GetSt());
+            lpOutput->UnlockForWrite();
 
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            s32 liType = lpRequestInterface->mRequestQueue.GetFirstEvent(&lpEvent, &liSize);
-            while (lpEvent != 0)
+            lpResourceInputBuffer->LockForWrite();
+            lpResourceInputBuffer->GetResourceQueue()->Append<512, 16>(*lpLiveUpdateOutput->GetOutputQueue());
+            lpLiveUpdateOutput->UnlockForRead();
+            lpOutputBufferStack->DestroyIOBuffer(&lpLiveUpdateOutput);
+        }
+
+        // Ids below 26 are resource module requests and go to its queue as they are.
+        liEventId = lpInput->GetRequestInterface()->GetRequestQueue()->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
+        {
+            if (liEventId < 26)
             {
-                if (liType >= 26)
-                    ProcessGameDataEvent(lpResourceInput, lpEvent, liType);
-                else
-                    lpResourceInput->GetResourceQueue()->AddEvent(lpEvent, liType, liSize);
-
-                liType = lpRequestInterface->mRequestQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
+                lpResourceInputBuffer->GetResourceQueue()->AddEvent(lpEvent, liEventId, liEventSize);
             }
-            // X360 (0x82674670, still under the input read lock): bulk-append the GameData
-            // input's AttribSys request queue into the module input ("Attrib") --
-            // AttribSysIO::InputBuffer::AppendRequestInterface<32768> @0x82671948.
-            lpAttribInput->LockForWrite();
-            lpAttribInput->AppendRequestInterface<
-                GameDataIO::InputBuffer::kiAttribSysRequestInterfaceQueueSize>(
-                    lpInputRead->GetAttribSysRequestInterface());
-            lpAttribInput->UnlockForWrite();
-
-            lpInput->UnlockForRead();
-
-            // X360: re-lock the input for write and clear the drained request state (the
-            // 32768-byte request queue, the AttribSys request queue @a4+8197 and the debug
-            // Im2d pointer @a4[16393]). The Im2d pointer is reset with those queues.
-            lpInput->LockForWrite();
-            lpInput->GetRequestInterface()->mRequestQueue.Clear();
-            lpInput->GetAttribSysRequestInterface()->mRequestQueue.Clear();
-            lpInput->SetIm2dDebugRenderBuffer(0);
-            lpInput->UnlockForWrite();
-        }
-
-        // ---- internal response drain (X360 0x82674670, the type 2/3/4/7/8 switch) -------
-        // Route each CgsResource completion parked on mReceiverQueue back out to the
-        // original requester through its staged event slot. Responses the ResourceModule
-        // posts DURING this frame's pump (below) land after this drain and are serviced
-        // next frame -- same as the X360 (its pump runs on the resource thread).
-        {
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-            while (lpEvent != 0)
+            else
             {
-                DispatchInternalResourceResponse(liType, lpEvent, lpResourceInput, lpAttribInput);
-                liType = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
+                ProcessGameDataEvent(lpResourceInputBuffer, lpEvent, liEventId);
             }
-            // X360 ring-rewinds the queue in place for the next frame; the committed
-            // EventReceiverQueue::Clear performs the same drained-state reset.
-            mReceiverQueue.Clear();
+            liEventId = lpInput->GetRequestInterface()->GetRequestQueue()->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        lpResourceInput->UnlockForWrite();
+        lpAttribModuleInputBuffer->LockForWrite();
+        lpAttribModuleInputBuffer->AppendRequestInterface(lpInput->GetAttribSysRequestInterface());
+        lpAttribModuleInputBuffer->UnlockForWrite();
+        lpInput->UnlockForRead();
 
-        // ---- the AttribSys module pump (X360 0x82674670: `(*(module vtbl+68))(module,
-        // attribIn)` right after the resource-input unlock) + the attrib reply receiver
-        // drain (a1+395888: 3 -> vault registered, 5 -> vault unregistered, else "Invalid
-        // request received\n" line 1946). Handlers that need the resource input re-lock it
-        // themselves (the X360 passes it unlocked here too). ------------------------------
+        const_cast<GameDataIO::InputBuffer*>(lpInput)->LockForWrite();
+        const_cast<GameDataIO::InputBuffer*>(lpInput)->Clear();
+        const_cast<GameDataIO::InputBuffer*>(lpInput)->UnlockForWrite();
+
+        liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            mAttribSysModule.Update(lpAttribInput);
-        }
-        {
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            s32 liType = mAttribSysReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-            while (lpEvent != 0)
+            switch (liEventId)
             {
-                if (liType == 3)
-                    ProcessAttribSysRegisterVaultResponse(lpResourceInput, lpEvent);
-                else if (liType == 5)
-                    ProcessUnregisterVehicleAttribsResponse(lpResourceInput, lpEvent);
-                else
-                    CGS_FAIL("Invalid request received\n");   // X360 line 1946
-                liType = mAttribSysReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
+            case CgsResource::ResourceIO::EVENT_LOADBUNDLE:
+                ProcessInternalLoadBundleResponse(lpResourceInputBuffer,
+                    reinterpret_cast<const CgsResource::Events::LoadBundleResponse*>(lpEvent));
+                break;
+            case CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE:
+                ProcessInternalAcquireResponse(lpResourceInputBuffer,
+                    reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent), lpAttribModuleInputBuffer);
+                break;
+            case CgsResource::ResourceIO::EVENT_UNLOADBUNDLE:
+                ProcessInternalUnloadResponse(lpResourceInputBuffer,
+                    reinterpret_cast<const CgsResource::Events::UnloadBundleResponse*>(lpEvent));
+                break;
+            case CgsResource::ResourceIO::EVENT_INVALIDATEPOOL:
+                ProcessInternalInvalidateResponse(lpResourceInputBuffer, lpEvent);
+                break;
+            case CgsResource::ResourceIO::EVENT_VALIDATEPOOL:
+                ProcessInternalValidateResponse(lpResourceInputBuffer, lpEvent);
+                break;
+            default:
+                CGS_FAIL_AT("Invalid request received\n", CGS_ARTIST_FILE, 1904);
+                break;
             }
-            mAttribSysReceiverQueue.Clear();   // X360 ring-rewind, same as mReceiverQueue
+            liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+        }
+        mReceiverQueue.Clear();
+        lpResourceInputBuffer->UnlockForWrite();
+
+        mAttribSysModule.Update(lpAttribModuleInputBuffer);
+
+        liEventId = mAttribSysReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
+        {
+            switch (liEventId)
+            {
+            case 3:
+                ProcessAttribSysRegisterVaultResponse(lpResourceInputBuffer, lpEvent);
+                break;
+            case 5:
+                ProcessUnregisterVehicleAttribsResponse(lpResourceInputBuffer, lpEvent);
+                break;
+            default:
+                CGS_FAIL_AT("Invalid request received\n", CGS_ARTIST_FILE, 1946);
+                break;
+            }
+            liEventId = mAttribSysReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+        }
+        mAttribSysReceiverQueue.Clear();
+
+        if (UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lpResourceInputBuffer)
+            == CgsResource::ResourceModule::E_RESULT_REQUIRE_STALL)
+        {
+            leResult = E_RESULT_REQUIRE_STALL;
         }
 
-        const EUpdateResult leResult = UpdateResourceModule(lpInputStack, lpOutputStack, lpResourceInput)
-            == CgsResource::ResourceModule::E_RESULT_REQUIRE_STALL ? E_RESULT_REQUIRE_STALL : E_RESULT_OK;
         lpOutput->LockForWrite();
         lpOutput->SetFileSystemStatusInterface(&mFileSystemStatus);
         lpOutput->UnlockForWrite();
-        lpInputStack->DestroyIOBuffer(&lpAttribInput);
-        lpInputStack->DestroyIOBuffer(&lpResourceInput);
+        lpInputBufferStack->DestroyIOBuffer(&lpAttribModuleInputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
         return leResult;
     }
 

@@ -3,6 +3,12 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "ppmalloc/EAGeneralAllocator.h"             // EA::Allocator::GeneralAllocator::BlockInfo
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint / Message::gxMessageFilterFlags
+#include "GameShared/GameClasses/Development/Log/CgsLogFileBuffered.h"
+#include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"
+#include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"
+#include "GameShared/GameClasses/Memory/CgsMemoryModuleIO.h"   // the allocator requests of the memory map
+#include "GameSource/Resource/BrnResourceAllocator.h"          // GetDebugAllocator
+#include "rw/rwcore_general_alloc.h"
 
 // BrnResource::GameDataIO::AllocatorList -- see the header. The per-type accessors are faithful
 // reconstructions of the X360 ARTIST bodies (each: assert the bank id is in range, has an allocator
@@ -85,6 +91,102 @@ namespace BrnResource
         {
             return mapRWGeneralAllocators[GetAllocatorSlot(liBankId, CgsMemory::MemoryMap::E_ALLOCATORTYPE_RWHEAP,
                 " is not a rw general resource allocator\n", 159)];
+        }
+
+        // ARTIST 0x82669E40; DWARF BrnGameDataAllocatorList.cpp:47 (lpBuffer :49). The PS3 build compiles the report out;
+        // ARTIST writes one tab-separated row per live allocator to a numbered file on the devkit's drive. The names of
+        // the X360-only locals follow BrnResource::DebugComponent::Update and CgsResource::DebugComponent::DumpStats, which
+        // make the same calls.
+        void AllocatorList::DebugDumpStats(CgsMemory::MemoryMap* lpMemoryMap)
+        {
+            char* lpBuffer = static_cast<char*>(GetDebugAllocator()->AllocateMemoryResource(65536, 16, 0));
+            if (lpBuffer == 0)
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "Failed to allocate buffer for stats dump\n";
+                return;
+            }
+
+            {
+                static s32 _liDumpCount = 0;   // 0x82FFACF8
+                char lacFileName[128];
+                CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "d:\\brnresourcedump_%d.txt", _liDumpCount);
+
+                CgsDev::Log::LogFileBuffered lLog;
+                ++_liDumpCount;
+                lLog.Open(lacFileName, lpBuffer, 65536);
+                lLog << "Allocator Stats\n";
+                lLog << "Type\tName\tMainMemSize(K)\tVideoMemSize(K)\tMainMemUsed(K)\tVideoMemUsed(K)\tMainMemFree(K)\tVideoMemFree(K)\n";
+
+                s32 liIndex;
+                for (liIndex = 0; liIndex < 1; ++liIndex)
+                {
+                    if (mapRawResources[liIndex] != 0)
+                    {
+                        const CgsMemory::MemoryIO::CreateResourceRequest* lpRequest = lpMemoryMap->GetRawResource(liIndex)->GetRequest();
+                        rw::ResourceDescriptor lDescriptor;
+                        lDescriptor = *lpRequest->GetDescriptor();
+                        lLog << "Raw\t" << lpRequest->GetBankName() << "\t"
+                             << lDescriptor.m_baseResourceDescriptors[0].m_size / 1024 << "\t"
+                             << lDescriptor.m_baseResourceDescriptors[2].m_size / 1024 << "\t0\t0\t0\t0\n";
+                    }
+                }
+
+                for (liIndex = 0; liIndex < 7; ++liIndex)
+                {
+                    if (mapLinearAllocators[liIndex] != 0)
+                    {
+                        const CgsMemory::MemoryIO::CreateAllocatorRequest* lpRequest = lpMemoryMap->GetLinearAllocator(liIndex)->GetRequest();
+                        lLog << "LinearAlloc\t" << lpRequest->GetBankName() << "\t"
+                             << mapLinearAllocators[liIndex]->GetSize() / 1024 << "\t" << "0\t"
+                             << mapLinearAllocators[liIndex]->GetUsage() / 1024 << "\t" << "0\t"
+                             << mapLinearAllocators[liIndex]->GetFreeMemory() / 1024 << "\t" << "0\n";
+                    }
+                }
+
+                for (liIndex = 0; liIndex < 8; ++liIndex)
+                {
+                    if (mapHeapAllocators[liIndex] != 0)
+                    {
+                        const CgsMemory::MemoryIO::CreateAllocatorRequest* lpRequest = lpMemoryMap->GetHeapAllocator(liIndex)->GetRequest();
+                        GenAllocUsage lUsage;
+                        lUsage.muAllocated = lUsage.muFree = 0;
+                        if (liIndex != 7)
+                        {
+                            mapHeapAllocators[liIndex]->GetAllocator()->ReportHeap(&AllocatorList::GeneralAllocatorReportCB, &lUsage, 31, false, 0, 0);
+                        }
+                        lLog << "HeapAlloc\t" << lpRequest->GetBankName() << "\t"
+                             << (lUsage.muAllocated + lUsage.muFree) / 1024 << "\t" << "0\t"
+                             << lUsage.muAllocated / 1024 << "\t" << "0\t"
+                             << lUsage.muFree / 1024 << "\t" << "0\n";
+                    }
+                }
+
+                for (liIndex = 0; liIndex < 4; ++liIndex)
+                {
+                    if (mapRWGeneralAllocators[liIndex] != 0)
+                    {
+                        const CgsMemory::MemoryIO::CreateGeneralAllocatorRequest* lpRequest = lpMemoryMap->GetRWGeneralAllocator(liIndex)->GetRequest();
+                        GenAllocUsage lMainUsage;
+                        GenAllocUsage lVideoUsage;
+                        lMainUsage.muAllocated = lMainUsage.muFree = lVideoUsage.muAllocated = lVideoUsage.muFree = 0;
+                        // 0x82BBC488 returns this + 4, the allocator's m_mainAllocator.
+                        mapRWGeneralAllocators[liIndex]->m_mainAllocator.ReportHeap(&AllocatorList::GeneralAllocatorReportCB, &lMainUsage, 31, false, 0, 0);
+                        mapRWGeneralAllocators[liIndex]->GetPhysicalGeneralAllocator().ReportHeap(&AllocatorList::GeneralAllocatorReportCB, &lVideoUsage, 31, false, 0, 0);
+                        lLog << "RWGenAlloc\t" << lpRequest->GetBankName() << "\t"
+                             << (lMainUsage.muAllocated + lMainUsage.muFree) / 1024 << "\t"
+                             << (lVideoUsage.muAllocated + lVideoUsage.muFree) / 1024 << "\t"
+                             << lMainUsage.muAllocated / 1024 << "\t"
+                             << lVideoUsage.muAllocated / 1024 << "\t"
+                             << lMainUsage.muFree / 1024 << "\t"
+                             << lVideoUsage.muFree / 1024 << "\n";
+                    }
+                }
+
+                lLog.Close();
+            }
+
+            GetDebugAllocator()->FreeMemoryResource(lpBuffer);
         }
 
         // @ 0x82662E90 -- PPMalloc invokes this once per block while DebugDumpStats walks an rw general

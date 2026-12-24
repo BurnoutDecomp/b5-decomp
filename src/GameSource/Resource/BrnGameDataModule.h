@@ -116,8 +116,8 @@ namespace BrnResource
 
         void Construct();   // 0x82671B90 (slot 0; the X360 takes NO arguments -- the old
                             // `const void* lpInitOptions` param here was fabricated)
-        virtual bool Prepare(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack,
-                             const GameDataIO::InputBuffer* lpInputBuffer, GameDataIO::OutputBuffer* lpOutputBuffer);   // 0x82673F38
+        virtual bool Prepare(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack,
+                             const GameDataIO::InputBuffer* lpInput, GameDataIO::OutputBuffer* lpOutput);   // 0x82673F38
         bool Release();                               // deferred
         void Destruct();                              // deferred
 
@@ -127,21 +127,21 @@ namespace BrnResource
         // ResourceModule. lpInputBuffer/lpOutputBuffer are the module's GameDataIO
         // InputBuffer/OutputBuffer (see the .cpp for the reconstructed slice + deferrals).
         enum EUpdateResult { E_RESULT_OK = 0, E_RESULT_REQUIRE_STALL = 1 };
-        virtual EUpdateResult Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack,
-                                     const GameDataIO::InputBuffer* lpInputBuffer, GameDataIO::OutputBuffer* lpOutputBuffer);
+        virtual EUpdateResult Update(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack,
+                                     const GameDataIO::InputBuffer* lpInput, GameDataIO::OutputBuffer* lpOutput);
 
         void RenderDebug(const GameDataIO::InputBuffer* lpInputBuffer);
 
     private:
         void ConstructResourceModule(); // ARTIST8266D570
         void RegisterResourceTypes(rw::IResourceAllocator* lpAllocator); // ARTIST82667EA8
-        static void TextureRenderCallback(renderengine::Texture* lpTexture, Vector2 lvPosition,
-            Vector2 lvSize, void* lpUserData, bool lbFlag0, bool lbFlag1); // ARTIST8266ACC8
+        static void TextureRenderCallback(renderengine::Texture* lpTexture, Vector2 lPosition,
+            Vector2 lSize, void* lpUserData, bool lbIsFirst, bool lbIsLast); // ARTIST8266ACC8
 
         // Native asynchronous memory-map bring-up.
         bool CreateBanks(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);       // 0x8266DA28
         bool CreatePools(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);       // 0x8266DB88
-        bool CreateAllocators(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);  // 0x8266DD00
+        bool CreateAllocators(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack);  // 0x8266DD00
 
         CgsResource::ResourceModule::EUpdateResult UpdateResourceModule(CgsModule::IOBufferStack* lpInputStack,
             CgsModule::IOBufferStack* lpOutputStack, const CgsResource::ResourceIO::InputBuffer* lpInput);
@@ -177,9 +177,6 @@ namespace BrnResource
         // Update's mReceiverQueue drain (X360 0x82674670: response type 2/3/4/7/8 switch)
         // routes each CgsResource completion back out to the original requester's receiver
         // queue through the event slot staged at request time.
-        void DispatchInternalResourceResponse(s32 liType, const CgsModule::Event* lpEvent,
-                                              CgsResource::ResourceIO::InputBuffer* lpResourceInput,
-                                              CgsAttribSys::AttribSysIO::InputBuffer* lpAttribInput);
         void ProcessInternalLoadBundleResponse(CgsResource::ResourceIO::InputBuffer* lpResourceInput,
                                                const CgsResource::Events::LoadBundleResponse* lpResponse);   // 0x82672630
         void ProcessInternalUnloadResponse(CgsResource::ResourceIO::InputBuffer* lpResourceInput,
@@ -516,9 +513,9 @@ namespace BrnResource
         s32 miNumPoolsCreated;                          // +0x6B404
         s32 miNumAllocatorCreationRequests;             // +0x6B408
         s32 miNumAllocatorsCreated;                     // +0x6B40C
-        CgsContainers::IndexedPool<GameDataEventSlot, s16> mGameDataEventSlotPool; // +0x6B410
-        GameDataEventSlot maGameDataEventSlots[KI_NUM_GAMEDATA_EVENT_SLOTS]; // +0x6B420
-        s16 masGameDataEventSlotFreeIndices[KI_NUM_GAMEDATA_EVENT_SLOTS]; // +0x6C620
+        // DWARF IndexedPool16<GameDataEventSlot,96>; ARTIST takes the records at +0x10
+        // and the free list at +0x1210 from the pool's own address (0x82671C2C, 0x82671C3C).
+        CgsContainers::IndexedPool16<GameDataEventSlot, KI_NUM_GAMEDATA_EVENT_SLOTS> mGameDataEventSlotPool; // +0x6B410
         BrnResource::DebugComponent mDebugComponent;    // +0x6C6E0
         BrnResource::DLCDebugComponent mDLCDebugComponent; // +0x6C704
         BrnResource::VehicleList mVehicleList;          // +0x6C7B0

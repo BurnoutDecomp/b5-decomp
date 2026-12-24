@@ -84,6 +84,15 @@ namespace GameDataIO
         // committed in-class constants the template instantiation uses.
         void Construct(); // ARTIST8266AE68, original queue initialization
 
+        // DWARF BrnGameDataModuleIO.h, called by GameDataModule::Update (PS3 BrnGameDataModule.cpp:1779); ARTIST expands it at
+        // 0x8267498C..0x826749AC.
+        void Clear()
+        {
+            mRequestInterface.mRequestQueue.Clear();
+            mAttribSysRequestInterface.mRequestQueue.Clear();
+            mpDebug2dRenderBuffer = 0;
+        }
+
         static const s32 knRequestInterfaceQueueSize         = 32768;   // DWARF h:63
         static const s32 kiAttribSysRequestInterfaceQueueSize = 32768;  // DWARF h:69
 
