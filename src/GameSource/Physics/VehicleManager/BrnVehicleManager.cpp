@@ -4769,7 +4769,7 @@ namespace Vehicle
     {
         if (!maRaceCarVehicles[leRaceCarIndex].IsCrashing())                                       // lbz 0xE50 gate
         {
-            SetRaceCarCrashing(CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[leRaceCarIndex]).GetEntityId(),
+            SetRaceCarCrashing(maRaceCarHandlingBodyIDs[leRaceCarIndex].GetEntityId(),
                                lAggressorEntityId,                                                 // mr r5, r9
                                rw::math::vpu::GetVector3_Zero(),                                   // v1 (vmr)
                                rw::math::vpu::GetVector3_Zero(),                                   // v2 (vspltisw 0)
@@ -4809,7 +4809,7 @@ namespace Vehicle
 
         ForceRaceCarCrash(lpRequestOutputInterface, lpVehicleManagerOutputInterface, lpVehicleOutputInterface,
                           lpDeformationInterface, leRaceCarIndex,
-                          CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[leRaceCarIndex]).GetEntityId());   // its own entity id
+                          maRaceCarHandlingBodyIDs[leRaceCarIndex].GetEntityId());   // its own entity id
     }
 
     // ------------------------------------------------------------------------------------
