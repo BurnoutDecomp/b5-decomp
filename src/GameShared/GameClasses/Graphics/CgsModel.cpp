@@ -144,54 +144,6 @@ namespace CgsGraphics
         mShaderConstantTable.SetShaderConstantArrayData(6u, lInstancingMatrixArray);
     }
 
-    // DecFIGS CgsModel.h:397 (locals :401..:460, PS3 lines :399..:464). ARTIST holds no out-of-line copy and expands it in
-    // ModelInstanceCollector::FlushInstanceCollection (0x82801D88..0x82801F9C): __forceinline.
-    __forceinline void Model::RenderModelOnly(State leState, DispatchFrame* lpDispatchFrame, const rw::math::vpu::Matrix44Affine& lTransform,
-        s32 liModelOnlyList, s32 liOpaqueList, s32 liTransparentList, bool lbFrustumTest, s32 liRequestedTechniqueIndex,
-        bool lbRenderZOnly, bool lbInstancing, u8 lu8PreZList, u8 lu8PreZTechniqueIndex, s32 liModelInstanceCount,
-        const rw::math::vpu::Matrix44Affine** lpapModelInstancingArray,
-        const rw::math::vpu::Vector4* lpaModelInstancingStreamData, u8 lu8MeshExcludeBits) const
-    {
-        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_FILE_CGSMODEL_H, 399);
-        CGS_ASSERT_AT(!(mpu8StateRenderableIndices[leState] == K_INDEX_UNUSED || mpu8StateRenderableIndices[leState] >= mu8NumRenderables),
-            "State does not exist", CGS_ARTIST_FILE_CGSMODEL_H, 400);
-        const Renderable* lpRenderable = mppRenderables[mpu8StateRenderableIndices[leState]];
-
-        CGS_ASSERT_STREAM_AT(lpRenderable != 0, "Missing renderable in a model", CGS_ARTIST_FILE_CGSMODEL_H, 403);
-        CGS_ASSERT_AT(lpDispatchFrame, "lpDispatchFrame", CGS_ARTIST_FILE_CGSMODEL_H, 404);
-
-        DispatchBin* lpDispatchBin = &lpDispatchFrame->GetBin();
-        DispatchList* lpDispatchList = lpDispatchFrame->GetList(liModelOnlyList);
-        CGS_ASSERT_AT(lpDispatchBin, "lpDispatchBin", CGS_ARTIST_FILE_CGSMODEL_H, 409);
-        CGS_ASSERT_AT(lpDispatchList, "lpDispatchList", CGS_ARTIST_FILE_CGSMODEL_H, 410);
-        CGS_ASSERT_AT(lbInstancing == GetFlag(E_FLAG_MODEL_USES_INSTANCE_SHADER),
-            "lbInstancing == GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)", CGS_ARTIST_FILE_CGSMODEL_H, 412);
-
-        if (lbInstancing)
-        {
-            const rw::math::vpu::Matrix44Affine* lapReplacementModelInstancingArray[1];
-            if (liModelInstanceCount == 0)
-            {
-                lapReplacementModelInstancingArray[0] = &lTransform;
-                lpapModelInstancingArray = lapReplacementModelInstancingArray;
-                liModelInstanceCount = 1;
-            }
-            SetupShaderConstantsForInstancing(liModelInstanceCount, lpapModelInstancingArray, lpaModelInstancingStreamData);
-        }
-        else
-        {
-            mShaderConstantTable.SetShaderConstantData(0u, lTransform);
-        }
-
-        const bool lbFlushAllConstants = (lpDispatchList->GetCount() % KU_OBJECTS_PER_JOB_BLOCK) == 0;
-        lpDispatchBin->BeginPacket();
-        DrawRenderable::AddToBin(lpRenderable, lpDispatchFrame, lbFlushAllConstants, static_cast<s8>(liOpaqueList),
-                                 static_cast<s8>(liTransparentList), lbFrustumTest, static_cast<u8>(liRequestedTechniqueIndex),
-                                 lbRenderZOnly, lu8PreZList, lu8PreZTechniqueIndex, liModelInstanceCount, lu8MeshExcludeBits);
-        DispatchPacket* lpPacketEnd = lpDispatchBin->EndPacket();
-        lpDispatchList->Submit(0, lpPacketEnd);
-    }
-
 // =============================================================================
 // CgsGraphics::ModelInstanceCollector -- the instanced-batch collector.
 //

@@ -126,7 +126,7 @@ namespace CgsGraphics
         };
         bool GetFlag(EFlag leFlag) const { return (mu8Flags & static_cast<u8>(leFlag)) != 0; }
 
-        // CgsModel.h:158, body :397; defined in CgsModel.cpp, which has the dispatcher commands and the shader constant table.
+        // CgsModel.h:158, body :397 (below the class).
         void RenderModelOnly(State leState, DispatchFrame* lpDispatchFrame, const rw::math::vpu::Matrix44Affine& lTransform,
                              s32 liModelOnlyList, s32 liOpaqueList, s32 liTransparentList, bool lbFrustumTest,
                              s32 liRequestedTechniqueIndex, bool lbRenderZOnly, bool lbInstancing, u8 lu8PreZList,
