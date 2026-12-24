@@ -82,18 +82,7 @@ namespace Jobs
     // The second explicit argument is unused on X360 (workers use AddThread).
     void JobScheduler::Initialize(int iMaxJobs, int /*iUnusedCapacity*/)
     {
-        Allocator* lpAllocator = GetAllocator();
-        void* lpvBlock = lpAllocator->Alloc(
-            sizeof(LocalBackend::LocalBackend), "EA::Jobs::LocalBackend::LocalBackend", 1, 16, 0);
-
-        LocalBackend::LocalBackend* lpBackend = 0;
-        if (lpvBlock)
-        {
-            lpBackend = new (lpvBlock) LocalBackend::LocalBackend(
-                static_cast<u32>(iMaxJobs), &mEnableProfiling);
-        }
-
-        mSchedulers[0] = lpBackend;
+        mSchedulers[0] = new LocalBackend::LocalBackend(static_cast<u32>(iMaxJobs), &mEnableProfiling);
         mInitialized   = true;
     }
 

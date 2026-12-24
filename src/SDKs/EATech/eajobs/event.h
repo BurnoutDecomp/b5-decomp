@@ -116,6 +116,33 @@ namespace Detail
             mNext = 0;
             mSize = 0;
         }
+        // DWARF bucket_list_node.h:65. Next starts before the first element and moves on to the overflow
+        // node (0x82BCBC60-0x82BCBC88).
+        struct Iterator
+        {
+            explicit Iterator(BucketListNode* pNode) : mNode(pNode), mIndex(-1) {}
+
+            bool Next()
+            {
+                ++mIndex;
+                if (mIndex >= (int)mNode->mSize)
+                {
+                    if (!mNode->mNext)
+                        return false;
+                    mNode = mNode->mNext;
+                    mIndex = 0;
+                }
+                return true;
+            }
+
+            T* operator->() const { return &mNode->mBucket[mIndex]; }
+
+            BucketListNode* mNode;
+            int             mIndex;
+        };
+
+        Iterator GetIterator() { return Iterator(this); }
+
         // ARTIST 0x82BCA348/390 expands the first node and calls ListSize for overflow.
         u32 ListSize() const { return mSize + (mNext ? mNext->ListSize() : 0); }
 

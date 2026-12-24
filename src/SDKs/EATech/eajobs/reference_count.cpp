@@ -1,6 +1,6 @@
 #include "SDKs/EATech/eajobs/reference_count.h"
 
-#include <xtl.h> // _InterlockedCompareExchange (MSVC atomic CAS intrinsic)
+#include "SDKs/EATech/eajobs/jobs.h" // AtomicCompareAndSwap
 
 // ============================================================================
 // SDKs/EATech/eajobs/reference_count.cpp
@@ -36,9 +36,9 @@ namespace Detail
     bool ReferenceCount::Increment()
     {
         uint32_t nValue;
-        while ((nValue = mCount.GetValue()) != 0)
+        while ((nValue = mCount) != 0)
         {
-            if (mCount.SetValueConditional(nValue + 1, nValue))
+            if (AtomicCompareAndSwap(&mCount, nValue, nValue + 1))
                 return true;
         }
         return false; // dead object -- refuse to revive.
@@ -48,9 +48,9 @@ namespace Detail
     bool ReferenceCount::Decrement()
     {
         uint32_t nValue;
-        while ((nValue = mCount.GetValue()) > 1)
+        while ((nValue = mCount) > 1)
         {
-            if (mCount.SetValueConditional(nValue - 1, nValue))
+            if (AtomicCompareAndSwap(&mCount, nValue, nValue - 1))
                 return true;
         }
         return false; // at the floor -- never drop to/through 0 here.

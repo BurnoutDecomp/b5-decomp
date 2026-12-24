@@ -52,22 +52,20 @@ namespace EA
 namespace Thread
 {
 
-// Wait() returns these sentinels alongside the post-acquire count (the X360
-// leaves them in r3): kResultError (-2) when the underlying OS wait fails or the
-// semaphore is cancelled; kResultTimeout (-1) when the wait times out. A
-// non-negative return is the count remaining after acquiring one permit.
-enum SemaphoreResult
-{
-    kResultError   = -2,  // OS wait failed / cancelled (UpdateCancelCount path)
-    kResultTimeout = -1   // WaitForSingleObject returned WAIT_TIMEOUT (258)
-};
-
 // ---------------------------------------------------------------------------
 // EA::Thread::Semaphore -- wraps a single EASemaphoreData at offset 0.
 // ---------------------------------------------------------------------------
 class Semaphore
 {
 public:
+    // Wait returns -2 when the OS wait times out (ARTIST Wait 0x82B42A40, WAIT_TIMEOUT) and -1 when it
+    // fails; Condition::Signal tests -1 (0x82B435A4) and Barrier::Wait -2 (0x82B4323C).
+    enum Result
+    {
+        kResultError   = -1,
+        kResultTimeout = -2
+    };
+
     // @ 0x82B43960 -- zero the data half (HANDLE=0, mnCount=0, mnCancelCount=0)
     // and set mbIntraProcess=1, then call Init. When pParameters is null but
     // bInitialize is true, Init is driven from a default-constructed

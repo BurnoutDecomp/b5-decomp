@@ -1,10 +1,12 @@
 #include "SDKs/EATech/eathread/eathread_mutex.h"
 
+#include <string.h>  // memset
+
 // Data initialization inlined in ARTIST82B43690.
 EAMutexData::EAMutexData()
     : mnLockCount(0), mbIntraProcess(true), mThreadId(0)
 {
-    mData[0] = mData[1] = mData[2] = mData[3] = 0;
+    ::memset(&mData, 0, sizeof(mData));
 }
 
 namespace EA
@@ -14,11 +16,13 @@ namespace Thread
     // ARTIST82B43690: Init ignores the parameter contents on this platform.
     Mutex::Mutex(const MutexParameters* pMutexParameters, bool bDefaultParameters)
     {
-        if (pMutexParameters || bDefaultParameters)
+        if (!pMutexParameters && bDefaultParameters)
         {
-            mMutexData.mnLockCount = 0;
-            ::InitializeCriticalSection(&mMutexData.mMutex);
+            MutexParameters parameters;
+            Init(&parameters);
         }
+        else
+            Init(pMutexParameters);
     }
 
     Mutex::~Mutex()
@@ -48,7 +52,7 @@ namespace Thread
         {
             while (!::TryEnterCriticalSection(&mMutexData.mMutex))
             {
-                if (::GetTickCount() + 0x2710u >= timeoutAbsolute)
+                if (GetThreadTime() >= timeoutAbsolute)
                     return kResultTimeout;
                 ::Sleep(1);
             }

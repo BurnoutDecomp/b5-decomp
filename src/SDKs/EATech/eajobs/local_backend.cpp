@@ -41,36 +41,6 @@ namespace Jobs
 {
 namespace LocalBackend
 {
-    // @ 0x82BCA658
-    JobInstance::AutoTryLockEventList::AutoTryLockEventList(JobInstance* pJobInstance)
-        : mpJobInstance(pJobInstance)
-        , mbLocked(false)
-    {
-        EA::Thread::AtomicUint32& rLock = pJobInstance->mEventListLock;
-
-        // Fast bail-out: if the lock already reads non-zero, don't even attempt the
-        // reservation (the asm's `lwz r9,0(r11) / bnelr`).
-        if (rLock.GetValue() != 0u)
-            return;
-
-        // The intrinsic accepts and returns a long. Interpret the old word as the lock's u32.
-        if (rLock.SetValueConditional(1, 0))
-            mbLocked = true;
-    }
-
-    // @ 0x82BC9C68
-    JobInstance::AutoTryLockEventList::~AutoTryLockEventList()
-    {
-        if (!mbLocked)
-            return;
-
-        volatile long* lpLock =
-            reinterpret_cast<volatile long*>(&mpJobInstance->mEventListLock);
-
-        // Release: CAS 1 -> 0 (only ever called when we hold the lock).
-        _InterlockedCompareExchange(lpLock, 0, 1);
-    }
-
     // =======================================================================
     // EA::Jobs::LocalBackend::JobInstance
     // =======================================================================
@@ -81,8 +51,8 @@ namespace LocalBackend
         , mGarbageCollectorLock(0)
         , mEventListLock(0)
     {
-        mbBeginPlayed = false;
-        mbEndPlayed = false;
+        mbHasEventListPlayed[Event::EVENT_WHEN_JOB_BEGIN] = false;
+        mbHasEventListPlayed[Event::EVENT_WHEN_JOB_END] = false;
     }
 
     // ARTIST 82BCB6C8 relies on reverse-order member destruction for the event lists.
@@ -104,25 +74,21 @@ namespace LocalBackend
         QueryPerformanceCounter(&lCounter);
         mStartTimeStamp = static_cast<u64>(lCounter.QuadPart);
 
-        // Record the four arguments (r5 points to the source block) and mark live.
-        std::memcpy(mExecution.mArgumentWords, pArguments, sizeof(mExecution.mArgumentWords));
-        mStatus  = 0;                 // stw 0,0(this)
-        mGarbageCollectorLock = 1;    // stw 1,0x270(this) -- slot is in use
+        mExecution.mArgumentWords[0] = pArguments[0].muValue;
+        mExecution.mArgumentWords[1] = pArguments[1].muValue;
+        mExecution.mArgumentWords[2] = pArguments[2].muValue;
+        mExecution.mArgumentWords[3] = pArguments[3].muValue;
+        mStatus = 0;
+        mGarbageCollectorLock = 1;
 
-        // Build the completion semaphore iff the parameters flag it. The X360 inlines
-        // EA::Thread::Semaphore::Semaphore(SemaphoreParameters{0, intra=1, ""}, true)
-        // into the slot's +0x274 storage (sub_82B439D0).
+        // The completion semaphore starts without permits (0x82BCAA8C).
         if (mParameters.mAllowSleepOn)
-        {
-            EA::Thread::SemaphoreParameters lParams(0, true, 0);
-            new (mSemaphoreStorage) EA::Thread::Semaphore(&lParams, true);
-        }
+            new (Semaphore()) EA::Thread::Semaphore(0);
 
-        // Reset the played flags and both event lists.
-        mbBeginPlayed = false;        // stb 0,0x288(this)
-        mbEndPlayed   = false;        // stb 0,0x289(this)
-        for (int liList = 0; liList < KI_NUM_EVENT_LISTS; ++liList)
-            mEventLists[liList].Clear();
+        mbHasEventListPlayed[Event::EVENT_WHEN_JOB_BEGIN] = false;
+        mbHasEventListPlayed[Event::EVENT_WHEN_JOB_END] = false;
+        mEventLists[Event::EVENT_WHEN_JOB_BEGIN].Clear();
+        mEventLists[Event::EVENT_WHEN_JOB_END].Clear();
     }
 
     // ARTIST82BCC2F0..82BCC388, absent from the exporter. r3-r6 receive
@@ -160,8 +126,8 @@ namespace LocalBackend
             Semaphore()->~Semaphore();
 
         // Clear the played flags and both event lists.
-        mbBeginPlayed = false;        // stb 0,0x288(this)
-        mbEndPlayed   = false;        // stb 0,0x289(this)
+        mbHasEventListPlayed[Event::EVENT_WHEN_JOB_BEGIN] = false;
+        mbHasEventListPlayed[Event::EVENT_WHEN_JOB_END] = false;
         mEventLists[Event::EVENT_WHEN_JOB_BEGIN].Clear();
         mEventLists[Event::EVENT_WHEN_JOB_END].Clear();
     }
@@ -188,48 +154,19 @@ namespace LocalBackend
     // @ 0x82BCBC00 -- run every event in one phase's event-list chain.
     void JobInstance::PlayEventList(Event::When eWhen)
     {
-        // Spin until we actually win the event-list try-lock (the X360 loops:
-        // construct guard; if it didn't take the lock, destruct + retry).
         for (;;)
         {
-            AutoTryLockEventList lGuard(this);
-            if (lGuard.Locked())
+            AutoTryLockEventList lock(this);
+            if (lock.Locked())
             {
-                // Mark this phase played while holding the lock.
-                if (eWhen == Event::EVENT_WHEN_JOB_BEGIN)
-                    mbBeginPlayed = true;   // stb 1,0x288(this+when)
-                else
-                    mbEndPlayed = true;     // stb 1,0x289(this+when)
-                break; // guard releases the lock as the scope exits
+                mbHasEventListPlayed[eWhen] = true;
+                break;
             }
-            // guard's dtor releases nothing (it never took the lock); retry.
         }
 
-        // Walk the phase's bucket chain, running each event in order.
-        const Detail::BucketListNode<Event, 16>* lpNode = &mEventLists[eWhen];
-        while (lpNode)
-        {
-            for (u32 luIndex = 0; luIndex < lpNode->mSize; ++luIndex)
-                lpNode->mBucket[luIndex].Run();
-            lpNode = lpNode->mNext;
-        }
-    }
-
-    // ARTIST 0x82BCBD6C..0x82BCBD94 and 0x82BCBED4..0x82BCBEE4.
-    void* JobInstance::operator new[](size_t size) throw()
-    {
-        return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::LocalBackend::JobInstance", 1, 16, 0);
-    }
-
-    void JobInstance::operator delete(void* p)
-    {
-        if (p)
-            EA::Jobs::GetAllocator()->Free(p, 0);
-    }
-
-    void JobInstance::operator delete[](void* p)
-    {
-        JobInstance::operator delete(p);
+        Detail::BucketListNode<Event, 16>::Iterator iterator = mEventLists[eWhen].GetIterator();
+        while (iterator.Next())
+            iterator->Run();
     }
 
     // ========================================================================
@@ -240,13 +177,6 @@ namespace LocalBackend
     // interrupt mask) use the native XDK _InterlockedCompareExchange and
     // _InterlockedCompareExchange64 intrinsics.
     // ========================================================================
-
-    // dword_8327F284 -- the process-wide "should the job manager give up waiting?"
-    // watchdog predicate. AddNotReady consults it only after the ~12s GC
-    // budget elapses (the X360 indirect-calls it through this file static, treating a
-    // null pointer as "no watchdog installed"). Defaults to null.
-    typedef int (*GlobalAbortPredicate)();
-    static GlobalAbortPredicate spGlobalAbortPredicate = 0;
 
     // ARTIST82BCBCB8: exact native fields, including natural alignment before
     // the submission counter after the32worker array ends at594hex.
@@ -269,46 +199,18 @@ namespace LocalBackend
 
     // @ 0x82BCBCB8
     LocalBackend::LocalBackend(u32 uMaxJobs, bool* pEnableProfiling)
+        : mpJobInstances(0)
+        , mNextSlot(0)
+        , mNumSlots(static_cast<s32>(uMaxJobs))
+        , mSubmissionCounter(0)
+        , mpProfilingCallback(0)
+        , mpProfilingContext(0)
+        , mGarbageCollectorCursor(0)
+        , mpEnableProfiling(pEnableProfiling)
+        , mJobThreadSleepTimeoutMS(1)
     {
-        // (vtable +0x0 is installed by the C++ ABI prologue == off_82182500.)
-        mpJobInstances = 0;           // stw 0,4(this)
-        mNextSlot      = 0;           // stw 0,0xC(this)
-        mNumSlots      = static_cast<s32>(uMaxJobs); // stw r28,0x10(this)
-
-        // Construct the 32 idle worker threads (the X360 `vector constructor iterator`
-        // over JobThread at this+0x14, stride 0x2C).
-        // mThreads is a typed C++ array: its members are already constructed.
-        // Repeating the console vector-constructor loop would leak wake events.
-
-        // Release the submission counter (reservation loop storing 0 at +0x598).
-        mSubmissionCounter       = 0;
-        mpProfilingCallback      = 0;          // stw 0,0x5A0
-        mpProfilingContext       = 0;          // stw 0,0x5A4
-        mGarbageCollectorCursor  = 0;          // stw 0,0x5A8
-        mpEnableProfiling    = pEnableProfiling;   // stw r27,0x5AC (ctor arg a3)
-        mJobThreadSleepTimeoutMS = 1;          // li r11,1; stw r11,0x5B0
-
-        EA::Jobs::Allocator* lpAllocator = EA::Jobs::GetAllocator();
-
         mpJobInstances = new JobInstance[uMaxJobs];
-
-        // Allocate the parallel priority queue (uMaxJobs u64 words, align 128) and set
-        // every slot to -1 ("never used / reclaimed").
-        u32 luQueueBytes = sizeof(PriorityQueueEntry) * uMaxJobs;
-        if (uMaxJobs > 0x1FFFFFFFu)
-            luQueueBytes = 0xFFFFFFFFu;
-        PriorityQueueEntry* lpQueue = static_cast<PriorityQueueEntry*>(lpAllocator->Alloc(
-            luQueueBytes, "EA::Jobs::PriorityQueueEntry", 0, 128, 0));
-        if (lpQueue)
-        {
-            for (u32 luSlot = 0; luSlot < uMaxJobs; ++luSlot)
-                lpQueue[luSlot].mPacked = static_cast<u64>(-1);
-            mpPriorityQueue = lpQueue;
-        }
-        else
-        {
-            mpPriorityQueue = 0;
-        }
+        mpPriorityQueue = new PriorityQueueEntry[uMaxJobs];
     }
 
     // @ 0x82BCBF38
@@ -331,9 +233,7 @@ namespace LocalBackend
 
         delete[] mpJobInstances;
 
-        // Free the priority queue (the allocator is read at the call, 0x82BCBFC8).
-        if (mpPriorityQueue)
-            EA::Jobs::GetAllocator()->Free(mpPriorityQueue, 0);
+        delete[] mpPriorityQueue;
 
         // Destruct the 32 worker threads (reverse order, matching the X360 walk).
         // The typed worker array destructs once through normal C++ lifetime.
@@ -345,152 +245,93 @@ namespace LocalBackend
     // @ 0x82BCC010 (vtable +0x28) -- AddNotReady / AddNotReady.
     JobInstanceHandle LocalBackend::AddNotReady(const EntryPoint* pEntryPoint, const Param* pParams)
     {
-        // Atomically take the next submission id (X360 increments the +0x598 counter
-        // under the masked reservation and keeps the post-increment value).
-        u64 luSubmissionId = static_cast<u64>(_InterlockedIncrement64(
-            reinterpret_cast<volatile __int64*>(&mSubmissionCounter)));
+        const u64 submissionId = mSubmissionCounter.Increment();
 
-        LARGE_INTEGER lStartTick;
-        QueryPerformanceCounter(&lStartTick);
+        LARGE_INTEGER now;
+        LARGE_INTEGER start;
+        QueryPerformanceCounter(&start);
 
-        // The ~12-second give-up budget the watchdog branch uses (flt_82013FB0).
-        const f32 KF_GC_TIMEOUT_SECONDS = 12.0f;
-
-        s32 liSlot = mNextSlot + 1;
+        int index = mNextSlot + 1;
         for (;;)
         {
-            // No free slot in this pass -> run a GC sweep and re-check the time budget.
-            if (liSlot >= mNumSlots)
+            for (; index < mNumSlots; ++index)
             {
-                liSlot = 0;
-                TryToRunJobInstanceGarbageCollector(0);
-
-                LARGE_INTEGER lNow;
-                QueryPerformanceCounter(&lNow);
-                // The asm @ 0x82BCC158 loads BOTH counters as full doublewords (`ld`)
-                // and subtracts qwords (`subf r3,r10,r11`) before TicksToSeconds -- a
-                // full 64-bit delta, NOT a 32-bit LowPart difference.
-                f32 lfElapsed = EA::Jobs::TicksToSeconds(
-                    static_cast<u64>(lNow.QuadPart) - static_cast<u64>(lStartTick.QuadPart));
-                if (lfElapsed >= KF_GC_TIMEOUT_SECONDS && spGlobalAbortPredicate
-                    && !spGlobalAbortPredicate())
+                if (mpPriorityQueue[index].IsReclaimed())
                 {
-                    // Give up: write a null handle (submission id 0, backend 0, index 0).
+                    // Not ready (state 2) until the last prerequisite clears the state bits.
+                    PriorityQueueEntry entry;
+                    entry.mPacked = submissionId & 0x7FFFFFFFFFFFull;
+                    entry.mWords.mHighWord = (entry.mWords.mHighWord & 0x7FFFu)
+                        | ((((~static_cast<u32>(static_cast<u8>(pEntryPoint->GetAffinity())) << 8) & 0x3F00u)
+                            | 0x8000u | static_cast<u8>(pEntryPoint->GetPriority())) << 15);
+
+                    if (AtomicCompareAndSwap(&mpPriorityQueue[index].mPacked, static_cast<u64>(-1), entry.mPacked))
+                    {
+                        mpJobInstances[index].Initialize(pEntryPoint, pParams);
+                        mNextSlot = index;
+                        return JobInstanceHandle(this, static_cast<u16>(index), submissionId);
+                    }
+                }
+            }
+
+            index = 0;
+            TryToRunJobInstanceGarbageCollector(0);
+
+            QueryPerformanceCounter(&now);
+
+            // Twelve seconds (0x82013FB0) without a free slot, and the callback gives up.
+            if (TicksToSeconds(static_cast<u64>(now.QuadPart) - static_cast<u64>(start.QuadPart)) >= 12.0f)
+            {
+                TimeOutCallback* const pTimeOutCallback = GetTimeOutCallback();
+                if (pTimeOutCallback && !pTimeOutCallback())
                     return JobInstanceHandle();
-                }
-                continue;
             }
-
-            // Try to claim slot liSlot iff its queue word is still -1.
-            // The queue word is a CAS'd atomic: the XDK takes it as LONG64 volatile* (winbase.h:446)
-            // and EAThread's own 64-bit atomic word is volatile (DWARF
-            // eathread/powerpc/eathread_atomic_powerpc.h:65 `uint64_t volatile mValue`).
-            volatile __int64* lpEntry =
-                reinterpret_cast<volatile __int64*>(&mpPriorityQueue[liSlot].mPacked);
-            if (*lpEntry == static_cast<__int64>(-1))
-            {
-                // Build the packed word: low 47 bits = submission id; the priority /
-                // affinity bitfield + the not-ready state from the entry point.
-                u64 luLowId = luSubmissionId & 0x7FFFFFFFFFFFull;
-                u32 luPriority = static_cast<u32>(pEntryPoint->GetPriority()) & 0xFFu;
-                u32 luAffinity = static_cast<u32>(pEntryPoint->GetAffinity()) & 0xFFu;
-                u32 luField = ((((~luAffinity) << 8) & 0x3F00u) | 0x8000u | luPriority);
-                u64 luPacked = (static_cast<u64>(luField << 15) << 32) | luLowId;
-
-                if (_InterlockedCompareExchange64(lpEntry, static_cast<__int64>(luPacked),
-                                                  static_cast<__int64>(-1))
-                    == static_cast<__int64>(-1))
-                {
-                    // Won the slot: initialise the JobInstance and publish the handle.
-                    mpJobInstances[liSlot].Initialize(pEntryPoint, pParams);
-                    mNextSlot = liSlot;
-                    return JobInstanceHandle(this, static_cast<u16>(liSlot), luSubmissionId);
-                }
-            }
-            ++liSlot;
         }
     }
 
     // @ 0x82BC9D88 (vtable +0x30) -- IsDone / IsDone.
     bool LocalBackend::IsDone(JobInstanceHandle hInstance) const
     {
-        const u64 uSubmissionId = hInstance.mSubmissionId;
-        u32 luIndex = hInstance.mIndex;
-        u64 luEntry = mpPriorityQueue[luIndex].mPacked;
+        if (ToJobInstance(hInstance))
+        {
+            const int index = hInstance.mIndex;
+            const PriorityQueueEntry& rEntry = mpPriorityQueue[index];
+            return rEntry.IsFree() || rEntry.IsReclaimed() || hInstance.mSubmissionId != rEntry.SubmissionId();
+        }
 
-        // The slot must still hold this submission (low 47 bits) or it is done.
-        if (uSubmissionId != (luEntry & 0x7FFFFFFFFFFFull))
-            return 1;
-        if (!mpJobInstances)
-            return 1;
-
-        // Top-3-bits state tag == FREE -> done.
-        if ((luEntry & KU_SLOT_STATE_MASK) == KU_SLOT_STATE_FREE)
-            return 1;
-        // Fully reclaimed word -> done.
-        if (luEntry == static_cast<u64>(-1))
-            return 1;
-        // Submission id mismatch on the full word -> done; else still pending.
-        if (uSubmissionId != (luEntry & 0x7FFFFFFFFFFFull))
-            return 1;
-        return 0;
+        return true;
     }
 
     // @ 0x82BCC1D8 (vtable +0x34) -- AddEvent / AddEvent.
-    int LocalBackend::AddEvent(JobInstanceHandle hInstance, const Event& rEvent,
+    void LocalBackend::AddEvent(JobInstanceHandle hInstance, const Event& rEvent,
                                   Event::When iWhen)
     {
-        const Event* lpEvent = &rEvent;
-        const u64 uSubmissionId = hInstance.mSubmissionId;
-        u32 luIndex    = hInstance.mIndex;
-        u64 luEntry    = mpPriorityQueue[luIndex].mPacked;
-
-        JobInstance* lpInstance =
-            (uSubmissionId == (luEntry & 0x7FFFFFFFFFFFull))
-                ? &mpJobInstances[luIndex]
-                : 0;
-
-        // The phase's "played" flag: begin (+0x288) / end (+0x289), reached by name.
-        const bool* lpPlayedFlag = lpInstance
-            ? (iWhen == Event::EVENT_WHEN_JOB_BEGIN
-                   ? &lpInstance->mbBeginPlayed
-                   : &lpInstance->mbEndPlayed)
-            : 0;
-
-        if (lpInstance)
+        JobInstance* const pInstance = ToJobInstance(hInstance);
+        if (pInstance)
         {
-            // Spin while the slot is live, still holds our submission, and this phase
-            // has NOT yet been played.
-            while ((static_cast<u64>(mpPriorityQueue[luIndex].mPacked) & KU_SLOT_STATE_MASK)
-                       != KU_SLOT_STATE_FREE
-                   && (mpPriorityQueue[luIndex].mPacked & 0x7FFFFFFFFFFFull) == uSubmissionId
-                   && !*lpPlayedFlag)
+            const PriorityQueueEntry& rEntry = mpPriorityQueue[hInstance.mIndex];
+            while (!rEntry.IsFree() && rEntry.SubmissionId() == hInstance.mSubmissionId
+                   && !pInstance->mbHasEventListPlayed[iWhen])
             {
-                JobInstance::AutoTryLockEventList lGuard(lpInstance);
-                if (lGuard.Locked())
+                JobInstance::AutoTryLockEventList lock(pInstance);
+                if (lock.Locked())
                 {
-                    // Re-check under the lock: if it went done/replayed, run the event
-                    // immediately; otherwise append it to the phase's event list.
-                    if ((static_cast<u64>(mpPriorityQueue[luIndex].mPacked) & KU_SLOT_STATE_MASK)
-                            == KU_SLOT_STATE_FREE
-                        || (mpPriorityQueue[luIndex].mPacked & 0x7FFFFFFFFFFFull) != uSubmissionId
-                        || *lpPlayedFlag)
+                    // The job may have finished while the lock was taken.
+                    if (!rEntry.IsFree() && rEntry.SubmissionId() == hInstance.mSubmissionId
+                        && !pInstance->mbHasEventListPlayed[iWhen])
                     {
-                        lpEvent->Run();
+                        pInstance->mEventLists[iWhen].Add(rEvent);
                     }
                     else
                     {
-                        lpInstance->mEventLists[iWhen].Add(*lpEvent);
+                        rEvent.Run();
                     }
-                    return 0; // guard releases the lock as it leaves scope
+                    return;
                 }
-                // Didn't win the lock -> retry.
             }
         }
 
-        // Slot already gone / phase already played -> just run the event.
-        lpEvent->Run();
-        return 0;
+        rEvent.Run();
     }
 
     // @ 0x82BCA7B8 (vtable +0x38): increment this instance's prerequisite count
@@ -777,148 +618,81 @@ namespace LocalBackend
     // @ 0x82BCB718 -- TryToRunJobInstanceGarbageCollector.
     void LocalBackend::TryToRunJobInstanceGarbageCollector(int bForce)
     {
-        // The rolling collection window: min(32, mNumSlots).
-        s32 liWindow = (mNumSlots < KI_NUM_THREADS) ? mNumSlots : KI_NUM_THREADS;
+        int window = 32;
+        if (mNumSlots < 32)
+            window = mNumSlots;
 
-        // Stage-buffer of up to 23 profiling records (defaults set per the X360 init
-        // loop). Only consumed when a profiling callback is installed.
-        JobMetrics laRecords[23];
+        JobMetrics metrics[23];
+        int numMetrics = 0;
 
-        s32 liStart = mGarbageCollectorCursor;
+        int start = mGarbageCollectorCursor;
         if (bForce == 1)
-            liStart = 0;
+            start = 0;
+        mGarbageCollectorCursor = (mGarbageCollectorCursor + window) % mNumSlots;
 
-        s32 liNumSlots   = mNumSlots;
-        s32 liFirstFreed = -1;
-        s32 liRecCount   = 0;
-
-        // Advance the persisted cursor by the window (mod capacity) up front, exactly as
-        // the X360 (`(cursor + window) % numSlots`).
-        if (liNumSlots > 0)
-            mGarbageCollectorCursor = (liStart + liWindow) % liNumSlots;
-
-        if (liStart >= liNumSlots)
+        int firstFreed = -1;
+        int index = start;
+        while (index < mNumSlots)
         {
-            // Nothing to scan this pass; still flush any staged records below.
-        }
-        else
-        {
-            s32 liSlot = liStart;
-            for (;;)
+            u64* const pEntry = &mpPriorityQueue[index].mPacked;
+
+            // Take a finished entry (state 3) for the collector (state 4), 0x82BCB7E4-0x82BCB844.
+            PriorityQueueEntry original = mpPriorityQueue[index];
+            PriorityQueueEntry collecting = original;
+            PriorityQueueEntry done = original;
+            const u32 slot = original.mWords.mHighWord & 0x1FFFFFFFu;
+            collecting.mWords.mHighWord = slot | 0x80000000u;
+            done.mWords.mHighWord = slot | 0x60000000u;
+            if (AtomicCompareAndSwap(pEntry, done.mPacked, collecting.mPacked))
             {
-                // Volatile atomic queue word: see the claim in AddNotReady.
-                volatile __int64* lpEntry =
-                    reinterpret_cast<volatile __int64*>(&mpPriorityQueue[liSlot].mPacked);
-                u64 luCaptured = static_cast<u64>(*lpEntry);
-
-                // ARTIST82BCB7EC..854: claim only a completed slot,
-                // changing its state from DONE to GC. Never reclaim a live job.
-                const u64 luDone=(luCaptured&~KU_SLOT_STATE_MASK)|KU_SLOT_STATE_FREE;
-                const u64 luCollecting=(luCaptured&~KU_SLOT_STATE_MASK)|0x8000000000000000ull;
-                bool lbStable=(_InterlockedCompareExchange64(lpEntry,
-                    static_cast<__int64>(luCollecting),static_cast<__int64>(luDone))
-                    ==static_cast<__int64>(luDone));
-
-                if (lbStable)
+                if (mpJobInstances[index].mParameters.mAllowSleepOn
+                    && !AtomicCompareAndSwap(&mpJobInstances[index].mGarbageCollectorLock, 1, 0))
                 {
-                    JobInstance* lpInstance = &mpJobInstances[liSlot];
+                    // A sleeper still holds the instance: hand the entry back.
+                    AtomicCompareAndSwap(pEntry, collecting.mPacked, done.mPacked);
+                    ++index;
+                    continue;
+                }
 
-                    // Sleep-on jobs: the asm @0x82BCB868 CAS's the refcount word (this+0x270):
-                    // if the old count == 1 it stores 0 and PROCEEDS to reclaim (no outstanding
-                    // sleeper); otherwise (count != 1) it republishes the captured word and SKIPS
-                    // reclaim. mCount is the ReferenceCount's atomic word; CAS 1->0 mirrors the binary.
-                    bool lbReclaim = true;
-                    if (lpInstance->mParameters.mAllowSleepOn)
+                if (mpProfilingCallback)
+                {
+                    mpJobInstances[index].GetMetrics(metrics[numMetrics]);
+                    if (++numMetrics == 23)
                     {
-                        volatile long* lpRefCount =
-                            reinterpret_cast<volatile long*>(&lpInstance->RefCount()->mCount);
-                        if (_InterlockedCompareExchange(lpRefCount, 0, 1) != 1)
-                        {
-                            // still referenced (outstanding sleeper) -> leave the slot alive,
-                            // republish the captured queue word and advance without reclaiming.
-                            _InterlockedCompareExchange64(
-                                lpEntry, static_cast<__int64>(luDone),
-                                static_cast<__int64>(luCollecting));
-                            lbReclaim = false;
-                        }
-                    }
-
-                    if (lbReclaim)
-                    {
-                        // Harvest a profiling record if a callback is installed. The asm
-                        // @ 0x82BCB938 writes four qwords from the instance then memcpys
-                        // the 44-byte params blob -- to the record offsets pinned above.
-                        if (mpProfilingCallback)
-                        {
-                            JobMetrics& lrRec = laRecords[liRecCount];
-                            lrRec.ticksAtSubmission=lpInstance->mStartTimeStamp;
-                            lrRec.ticksAtBegin=lpInstance->mExecution.mProfile.mBegin;
-                            lrRec.ticksAtEnd=lpInstance->mExecution.mProfile.mEnd;
-                            lrRec.threadId=lpInstance->mExecution.mProfile.mThreadId;
-                            lrRec.entryPoint=lpInstance->mParameters;
-                            if (++liRecCount == 23)
-                            {
-                                mpProfilingCallback(laRecords, 23, mpProfilingContext);
-                                liRecCount = 0;
-                            }
-                        }
-
-                        // Reclaim the slot.
-                        lpInstance->Clear();
-                        if (liFirstFreed == -1)
-                            liFirstFreed = liSlot;
-
-                        // Republish the queue word as -1 (mark fully reclaimed).
-                        _InterlockedCompareExchange64(
-                            lpEntry, static_cast<__int64>(-1),
-                            static_cast<__int64>(luCollecting));
-
-                        if (bForce == 1)
-                        {
-                            ++liSlot;
-                            if (liSlot < liNumSlots) continue; else break;
-                        }
-                        if (liSlot - liStart > liWindow && liFirstFreed != -1)
-                            break;
+                        mpProfilingCallback(metrics, 23, mpProfilingContext);
+                        numMetrics = 0;
                     }
                 }
 
-                // Window-wrap handling (the X360's LABEL_23 / wrap arithmetic).
-                if (bForce == 1 || liSlot + 1 != mNumSlots
-                    || (liSlot - liStart + 1) >= liWindow)
-                {
-                    ++liSlot;
-                }
-                else
-                {
-                    liWindow -= liStart;
-                    liStart   = 0;
-                    liSlot    = 0;
-                }
-                if (liSlot >= mNumSlots)
+                mpJobInstances[index].Clear();
+                if (firstFreed == -1)
+                    firstFreed = index;
+                AtomicCompareAndSwap(pEntry, *pEntry, static_cast<u64>(-1));
+
+                if (bForce != 1 && index - start > window && firstFreed != -1)
                     break;
             }
 
-            if (liFirstFreed != -1)
-                mNextSlot = liFirstFreed - 1;
+            // The end of the queue came before the window was used up: go on from the start.
+            if (bForce != 1 && index + 1 == mNumSlots && index - start + 1 < window)
+            {
+                window -= start;
+                start = 0;
+                index = 0;
+            }
+            else
+            {
+                ++index;
+            }
         }
 
-        // Flush any staged profiling records.
-        if (liRecCount > 0 && mpProfilingCallback)
-        {
-            mpProfilingCallback(laRecords, liRecCount, mpProfilingContext);
-        }
+        if (firstFreed != -1)
+            mNextSlot = firstFreed - 1;
 
+        if (numMetrics > 0 && mpProfilingCallback)
+            mpProfilingCallback(metrics, numMetrics, mpProfilingContext);
     }
 
-    // Class operator delete (the deleting destructor 0x82BCC420 inlines it).
-    void LocalBackend::operator delete(void* p)
-    {
-        if (p)
-        {
-            EA::Jobs::GetAllocator()->Free(p, 0);
-        }
-    }
 }
 }
 }

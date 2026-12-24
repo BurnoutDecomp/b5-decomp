@@ -49,10 +49,8 @@ namespace Jobs
         mSeen             = false; // stb 0,0(this)
 
         // mParams[4] -> 0 (stw 0 at +0x30/+0x34/+0x38/+0x3C).
-        mParams[0].mpValue = 0;
-        mParams[1].mpValue = 0;
-        mParams[2].mpValue = 0;
-        mParams[3].mpValue = 0;
+        for (int liParam = 0; liParam < 4; ++liParam)
+            mParams[liParam].mpValue = 0;
 
         // Free + reset the dependency overflow chain (destruct mNext if any), then the
         // dependents chain, then both event lists. The X360 walks each list's overflow

@@ -128,22 +128,10 @@ namespace Thread
         }
     }
 
-    // RWMutexParameters(bool, const char*) -- same shape/idiom as MutexParameters
-    // (X360 copies pName). The recovered RWMutex TU does not call this ctor directly
-    // (RWMutex::Init reads mbIntraProcess off the passed-in params), but the POD owns
-    // a canonical ctor home here for completeness, mirroring the sibling params.
-    RWMutexParameters::RWMutexParameters(bool bIntraProcess, const char* pName)
+    // Inlined into RWMutex::RWMutex, ARTIST 0x82B43CCC.
+    RWMutexParameters::RWMutexParameters(bool bIntraProcess, const char* /*pName*/)
+        : mbIntraProcess(bIntraProcess)
     {
-        mbIntraProcess = bIntraProcess;
-        if (pName)
-        {
-            strncpy(mName, pName, 15);
-            mName[15] = 0;
-        }
-        else
-        {
-            mName[0] = 0;
-        }
     }
 
     // 0x82B42D58 -- ThreadParameters default ctor.
@@ -481,6 +469,25 @@ namespace Thread
         return static_cast<int>(0x80000000u);
     }
 
+    // Inlined into both Thread::Begin bodies, ARTIST 0x82B44104 and 0x82B44470.
+    bool Thread::SetPriority(int nPriority)
+    {
+        if (mThreadData.mpData)
+            return ::SetThreadPriority(mThreadData.mpData->mhThread, nPriority) != 0;
+        return false;
+    }
+
+    // Inlined into both Thread::Begin bodies, ARTIST 0x82B44190: the six hardware threads of the console.
+    void Thread::SetProcessor(int nProcessor)
+    {
+        if (mThreadData.mpData)
+        {
+            if (nProcessor < 0)
+                nProcessor = 0;
+            XSetThreadProcessor(mThreadData.mpData->mhThread, static_cast<DWORD>(nProcessor) % 6);
+        }
+    }
+
     // 0x82B43000
     void Thread::SetName(const char* pName)
     {
@@ -531,37 +538,28 @@ namespace Thread
     ThreadId Thread::Begin(RunnableFunction pFunction, void* pContext,
         const ThreadParameters* pParameters, RunnableFunctionUserWrapper pUserWrapper)
     {
-        EAThreadDynamicData* const pOld = mThreadData.mpData;
-        if (pOld)
-            pOld->Release();
+        if (mThreadData.mpData)
+            mThreadData.mpData->Release();
 
-        EAThreadDynamicData* const pStorage = AllocateThreadDynamicData();
-        if (!pStorage)
-        {
-            mThreadData.mpData = 0;
-            return 0;
-        }
-        EAThreadDynamicData* const pData = new (pStorage) EAThreadDynamicData;
-        mThreadData.mpData = pData;
-        pData->AddRef();
+        mThreadData.mpData = new (AllocateThreadDynamicData()) EAThreadDynamicData;
         mThreadData.mpData->AddRef();
-        mThreadData.mpData->mhThread = 0;
+        mThreadData.mpData->AddRef();
+        mThreadData.mpData->mhThread = kThreadIdInvalid;
         mThreadData.mpData->mpStartContext[0] = reinterpret_cast<void*>(pFunction);
         mThreadData.mpData->mpStartContext[1] = pContext;
         mThreadData.mpData->mpBeginThreadUserWrapper = reinterpret_cast<void*>(pUserWrapper);
 
         const unsigned nStackSize = pParameters ? static_cast<unsigned>(pParameters->mnStackSize) : 0;
-        const uintptr_t nHandle = _beginthreadex(0, nStackSize, RunnableFunctionInternal,
+        mThreadData.mpData->mhThread = reinterpret_cast<HANDLE>(_beginthreadex(0, nStackSize, RunnableFunctionInternal,
             mThreadData.mpData, CREATE_SUSPENDED,
-            reinterpret_cast<unsigned*>(&mThreadData.mpData->mnThreadId));
-        mThreadData.mpData->mhThread = reinterpret_cast<HANDLE>(nHandle);
+            reinterpret_cast<unsigned*>(&mThreadData.mpData->mnThreadId)));
         if (mThreadData.mpData->mhThread)
         {
             if (pParameters)
                 SetName(pParameters->mpName);
             mThreadData.mpData->mhThreadHandleCopy = mThreadData.mpData->mhThread;
-            if (pParameters && pParameters->mnPriority != 0 && mThreadData.mpData)
-                ::SetThreadPriority(mThreadData.mpData->mhThread, pParameters->mnPriority);
+            if (pParameters && (pParameters->mnPriority != kThreadPriorityDefault))
+                SetPriority(pParameters->mnPriority);
 
             int nProcessor;
             if (pParameters && pParameters->mnProcessor >= 0)
@@ -572,16 +570,12 @@ namespace Thread
             }
             else
             {
-                nProcessor = giDefaultProcessor;
-                if (nProcessor < 0)
+                if (giDefaultProcessor >= 0)
+                    nProcessor = giDefaultProcessor;
+                else
                     nProcessor = nLastProcessor.Increment();
             }
-            if (mThreadData.mpData)
-            {
-                if (nProcessor < 0)
-                    nProcessor = 0;
-                XSetThreadProcessor(mThreadData.mpData->mhThread, static_cast<DWORD>(nProcessor % 6));
-            }
+            SetProcessor(nProcessor);
             ResumeThread(mThreadData.mpData->mhThread);
             return mThreadData.mpData->mhThread;
         }
@@ -595,37 +589,28 @@ namespace Thread
     ThreadId Thread::Begin(IRunnable* pRunnable, void* pContext,
         const ThreadParameters* pParameters, RunnableClassUserWrapper pUserWrapper)
     {
-        EAThreadDynamicData* const pOld = mThreadData.mpData;
-        if (pOld)
-            pOld->Release();
+        if (mThreadData.mpData)
+            mThreadData.mpData->Release();
 
-        EAThreadDynamicData* const pStorage = AllocateThreadDynamicData();
-        if (!pStorage)
-        {
-            mThreadData.mpData = 0;
-            return 0;
-        }
-        EAThreadDynamicData* const pData = new (pStorage) EAThreadDynamicData;
-        mThreadData.mpData = pData;
-        pData->AddRef();
+        mThreadData.mpData = new (AllocateThreadDynamicData()) EAThreadDynamicData;
         mThreadData.mpData->AddRef();
-        mThreadData.mpData->mhThread = 0;
+        mThreadData.mpData->AddRef();
+        mThreadData.mpData->mhThread = kThreadIdInvalid;
         mThreadData.mpData->mpStartContext[0] = pRunnable;
         mThreadData.mpData->mpStartContext[1] = pContext;
         mThreadData.mpData->mpBeginThreadUserWrapper = reinterpret_cast<void*>(pUserWrapper);
 
         const unsigned nStackSize = pParameters ? static_cast<unsigned>(pParameters->mnStackSize) : 0;
-        const uintptr_t nHandle = _beginthreadex(0, nStackSize, RunnableObjectInternal,
+        mThreadData.mpData->mhThread = reinterpret_cast<HANDLE>(_beginthreadex(0, nStackSize, RunnableObjectInternal,
             mThreadData.mpData, CREATE_SUSPENDED,
-            reinterpret_cast<unsigned*>(&mThreadData.mpData->mnThreadId));
-        mThreadData.mpData->mhThread = reinterpret_cast<HANDLE>(nHandle);
+            reinterpret_cast<unsigned*>(&mThreadData.mpData->mnThreadId)));
         if (mThreadData.mpData->mhThread)
         {
             if (pParameters)
                 SetName(pParameters->mpName);
             mThreadData.mpData->mhThreadHandleCopy = mThreadData.mpData->mhThread;
-            if (pParameters && pParameters->mnPriority != 0 && mThreadData.mpData)
-                ::SetThreadPriority(mThreadData.mpData->mhThread, pParameters->mnPriority);
+            if (pParameters && (pParameters->mnPriority != kThreadPriorityDefault))
+                SetPriority(pParameters->mnPriority);
 
             int nProcessor;
             if (pParameters && pParameters->mnProcessor >= 0)
@@ -636,16 +621,12 @@ namespace Thread
             }
             else
             {
-                nProcessor = giDefaultProcessor;
-                if (nProcessor < 0)
+                if (giDefaultProcessor >= 0)
+                    nProcessor = giDefaultProcessor;
+                else
                     nProcessor = nLastProcessor.Increment();
             }
-            if (mThreadData.mpData)
-            {
-                if (nProcessor < 0)
-                    nProcessor = 0;
-                XSetThreadProcessor(mThreadData.mpData->mhThread, static_cast<DWORD>(nProcessor % 6));
-            }
+            SetProcessor(nProcessor);
             ResumeThread(mThreadData.mpData->mhThread);
             return mThreadData.mpData->mhThread;
         }

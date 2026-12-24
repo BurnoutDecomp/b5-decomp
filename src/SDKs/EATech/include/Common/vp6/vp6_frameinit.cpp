@@ -191,42 +191,38 @@ int VP6_AllocateFrameInfo(PB_INSTANCE* pbi, unsigned int FrameSize)
 // Reconstruction frames carry a 48-pixel luma border on every side.
 int VP6_InitFrameDetails(PB_INSTANCE* pbi)
 {
-    const unsigned int luWidth = pbi->Configuration.VideoFrameWidth;
-    const unsigned int luHeight = pbi->Configuration.VideoFrameHeight;
+    unsigned int FrameSize;
+
+    pbi->YPlaneSize = pbi->Configuration.VideoFrameWidth * pbi->Configuration.VideoFrameHeight;
+    pbi->UVPlaneSize = pbi->YPlaneSize / 4;
+    pbi->HFragments = pbi->Configuration.VideoFrameWidth / 8;
+    pbi->VFragments = pbi->Configuration.VideoFrameHeight / 8;
+    pbi->YPlaneFragments = pbi->HFragments * pbi->VFragments;
+    pbi->UVPlaneFragments = pbi->YPlaneFragments / 4;
+    pbi->UnitFragments = (pbi->YPlaneFragments * 3) / 2;
+
+    pbi->Configuration.YStride = pbi->Configuration.VideoFrameWidth + 96;
+    pbi->Configuration.UVStride = static_cast<int>(pbi->Configuration.YStride) / 2;
+    pbi->ReconYPlaneSize = pbi->Configuration.YStride * (pbi->Configuration.VideoFrameHeight + 96);
+    pbi->ReconUVPlaneSize = pbi->ReconYPlaneSize / 4;
+    FrameSize = pbi->ReconYPlaneSize + 2 * pbi->ReconUVPlaneSize;
 
     pbi->YDataOffset = 0;
+    pbi->UDataOffset = pbi->YPlaneSize;
+    pbi->VDataOffset = pbi->YPlaneSize + pbi->UVPlaneSize;
     pbi->ReconYDataOffset = 0;
+    pbi->ReconUDataOffset = pbi->ReconYPlaneSize;
+    pbi->ReconVDataOffset = pbi->ReconYPlaneSize + pbi->ReconUVPlaneSize;
 
-    pbi->YPlaneSize = luWidth * luHeight;
-    pbi->UDataOffset = luWidth * luHeight;
-    pbi->VFragments = luHeight >> 3;
-    pbi->HFragments = luWidth >> 3;
-
-    pbi->MBRows = (luHeight >> 4) + ((luHeight & 15) != 0 ? 1 : 0) + 6;
-    pbi->MBCols = (luWidth >> 4) + ((luWidth & 15) != 0 ? 1 : 0) + 6;
+    // Three macroblocks of border on every side.
+    pbi->MBRows = 6 + pbi->Configuration.VideoFrameHeight / 16 + (pbi->Configuration.VideoFrameHeight % 16 != 0);
+    pbi->MBCols = 6 + pbi->Configuration.VideoFrameWidth / 16 + (pbi->Configuration.VideoFrameWidth % 16 != 0);
     pbi->MacroBlocks = pbi->MBRows * pbi->MBCols;
 
-    pbi->Configuration.YStride = luWidth + 96;
-    pbi->Configuration.UVStride = static_cast<int>(luWidth + 96) / 2;
-
-    pbi->YPlaneFragments = pbi->VFragments * pbi->HFragments;
-    pbi->UVPlaneFragments = pbi->YPlaneFragments >> 2;
-    pbi->UnitFragments = (pbi->YPlaneFragments * 3) >> 1;
-
-    pbi->UVPlaneSize = (luWidth * luHeight) >> 2;
-    pbi->VDataOffset = pbi->UVPlaneSize + pbi->YPlaneSize;
-
-    pbi->ReconYPlaneSize = (luHeight + 96) * (luWidth + 96);
-    pbi->ReconUDataOffset = pbi->ReconYPlaneSize;
-    pbi->ReconUVPlaneSize = pbi->ReconYPlaneSize >> 2;
-    pbi->ReconVDataOffset = pbi->ReconUVPlaneSize + pbi->ReconYPlaneSize;
-
-    const unsigned int luFrameSize = pbi->ReconUVPlaneSize * 2 + pbi->ReconYPlaneSize;
-
-    for (int liNeighbour = 0; liNeighbour < 12; ++liNeighbour)
+    for (unsigned int i = 0; i < 12; i++)
     {
-        pbi->mvNearOffset[liNeighbour] = VP6_NearMacroBlockPositions[liNeighbour][0] * pbi->MBCols +
-                                         VP6_NearMacroBlockPositions[liNeighbour][1];
+        pbi->mvNearOffset[i] = VP6_NearMacroBlockPositions[i][0] * pbi->MBCols +
+                               VP6_NearMacroBlockPositions[i][1];
     }
 
     ChangeFrameInfoConfiguration(pbi->ReconFrameInfo, &pbi->Configuration);
@@ -234,7 +230,7 @@ int VP6_InitFrameDetails(PB_INSTANCE* pbi)
     if (!VP6_AllocateFragmentInfo(pbi))
         return 0;
 
-    if (!VP6_AllocateFrameInfo(pbi, luFrameSize))
+    if (!VP6_AllocateFrameInfo(pbi, FrameSize))
     {
         VP6_DeleteFragmentInfo(pbi);
         return 0;
@@ -245,21 +241,18 @@ int VP6_InitFrameDetails(PB_INSTANCE* pbi)
 
 void ChangeFrameInfoConfiguration(FRAME_INFO* FrameInfo, const CONFIG_TYPE* Config)
 {
-    FrameInfo->HFragments = Config->VideoFrameWidth >> 3;
-    FrameInfo->VFragments = Config->VideoFrameHeight >> 3;
+    FrameInfo->HFragments = Config->VideoFrameWidth / 8;
+    FrameInfo->VFragments = Config->VideoFrameHeight / 8;
     FrameInfo->YStride = Config->YStride;
     FrameInfo->UVStride = Config->UVStride;
+    FrameInfo->UMVBorder = (FrameInfo->YStride - FrameInfo->HFragments * 8) / 2;
 
-    const unsigned int luBorder = (Config->YStride - FrameInfo->HFragments * 8) >> 1;
-    const unsigned int luHalfBorder = luBorder >> 1;
-    FrameInfo->UMVBorder = luBorder;
-
-    FrameInfo->YDataOffset = (Config->YStride + 1) * luBorder;
-    FrameInfo->UDataOffset = (Config->VideoFrameHeight + luBorder * 2) * Config->YStride +
-                             (Config->UVStride + 1) * luHalfBorder;
-    FrameInfo->VDataOffset = (luBorder * 2 + Config->VideoFrameHeight) * Config->YStride +
-                             ((Config->VideoFrameHeight >> 1) + luBorder) * Config->UVStride +
-                             luHalfBorder * Config->UVStride + luHalfBorder;
+    FrameInfo->YDataOffset = FrameInfo->YStride * FrameInfo->UMVBorder + FrameInfo->UMVBorder;
+    FrameInfo->UDataOffset = FrameInfo->YStride * (Config->VideoFrameHeight + 2 * FrameInfo->UMVBorder) +
+                             FrameInfo->UVStride * (FrameInfo->UMVBorder / 2) + FrameInfo->UMVBorder / 2;
+    FrameInfo->VDataOffset = FrameInfo->YStride * (Config->VideoFrameHeight + 2 * FrameInfo->UMVBorder) +
+                             FrameInfo->UVStride * (Config->VideoFrameHeight / 2 + FrameInfo->UMVBorder) +
+                             FrameInfo->UVStride * (FrameInfo->UMVBorder / 2) + FrameInfo->UMVBorder / 2;
 }
 
 FRAME_INFO* CreateFrameInfoInstance(const CONFIG_TYPE* Config)

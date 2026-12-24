@@ -1,5 +1,7 @@
 #include "SDKs/EATech/eathread/eathread_condition.h"
 
+#include <limits.h>  // INT_MAX
+
 EAConditionData::EAConditionData()
     : mnWaitersBlocked(0), mnWaitersToUnblock(0), mnWaitersGone(0)
     , mSemaphoreBlockQueue(0, false), mSemaphoreBlockLock(0, false), mUnblockLock(0, false)
@@ -13,10 +15,13 @@ namespace Thread
     // ARTIST 0x82B43BB8 invokes EAConditionData before Init.
     Condition::Condition(const ConditionParameters* pConditionParameters, bool bInitialize)
     {
-        ConditionParameters lDefault;
         if (!pConditionParameters && bInitialize)
-            pConditionParameters = &lDefault;
-        Init(pConditionParameters);
+        {
+            ConditionParameters parameters;
+            Init(&parameters);
+        }
+        else
+            Init(pConditionParameters);
     }
 
     // ARTIST82B43288: member destruction closes the block-lock semaphore first.
@@ -27,104 +32,130 @@ namespace Thread
     // ARTIST82B432D0.
     bool Condition::Init(const ConditionParameters* pConditionParameters)
     {
-        if (!pConditionParameters)
-            return false;
-        const char* pName = pConditionParameters->mName[0] ? pConditionParameters->mName : 0;
-        const bool bIntraProcess = pConditionParameters->mbIntraProcess;
-        SemaphoreParameters lQueueParams(0, bIntraProcess, pName);
-        SemaphoreParameters lLockParams(1, bIntraProcess, pName);
-        MutexParameters lMutexParams(bIntraProcess, pName);
-        if (!mConditionData.mSemaphoreBlockQueue.Init(&lQueueParams))
-            return false;
-        if (!mConditionData.mSemaphoreBlockLock.Init(&lLockParams))
-            return false;
-        return mConditionData.mUnblockLock.Init(&lMutexParams);
+        if (pConditionParameters)
+        {
+            const char* const pName = pConditionParameters->mName[0] ? pConditionParameters->mName : 0;
+            const bool bIntraProcess = pConditionParameters->mbIntraProcess;
+            const SemaphoreParameters sp1(0, bIntraProcess, pName);
+            const SemaphoreParameters sp2(1, bIntraProcess, pName);
+            const MutexParameters mp(bIntraProcess, pName);
+
+            if (mConditionData.mSemaphoreBlockQueue.Init(&sp1) &&
+                mConditionData.mSemaphoreBlockLock.Init(&sp2) &&
+                mConditionData.mUnblockLock.Init(&mp))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ARTIST82B43388. Unlock returns its saved recursion count; a negative
     // count exits immediately after registering the waiter, as in the binary.
     int Condition::Wait(Mutex* pMutex, const u32* pTimeoutAbsolute)
     {
-        mConditionData.mnWaitersBlocked.Increment();
-        const int nUnlock = pMutex->Unlock();
-        if (nUnlock < 0)
-            return nUnlock;
+        int lockResult, result;
 
-        const int nWaitResult = mConditionData.mSemaphoreBlockQueue.Wait(pTimeoutAbsolute);
+        ++mConditionData.mnWaitersBlocked;
+
+        lockResult = pMutex->Unlock();
+        if (lockResult < 0)
+            return lockResult;
+
+        result = mConditionData.mSemaphoreBlockQueue.Wait(pTimeoutAbsolute);
+
         mConditionData.mUnblockLock.Lock();
-        const s32 nToUnblock = mConditionData.mnWaitersToUnblock;
-        if (nToUnblock)
-            mConditionData.mnWaitersToUnblock = nToUnblock - 1;
-        else if (++mConditionData.mnWaitersGone == 0x3FFFFFFF)
+
+        const int nWaitersToUnblock = mConditionData.mnWaitersToUnblock;
+
+        if (nWaitersToUnblock != 0)
+            --mConditionData.mnWaitersToUnblock;
+        else if (++mConditionData.mnWaitersGone == (INT_MAX / 2))
         {
             mConditionData.mSemaphoreBlockLock.Wait(&kTimeoutNone);
-            mConditionData.mnWaitersBlocked.Add(-mConditionData.mnWaitersGone);
-            mConditionData.mSemaphoreBlockLock.Post(1);
+            mConditionData.mnWaitersBlocked -= mConditionData.mnWaitersGone;
+            mConditionData.mSemaphoreBlockLock.Post();
             mConditionData.mnWaitersGone = 0;
         }
+
         mConditionData.mUnblockLock.Unlock();
-        if (nToUnblock == 1)
-            mConditionData.mSemaphoreBlockLock.Post(1);
-        if (pMutex->Lock() == Mutex::kResultError)
+
+        if (nWaitersToUnblock == 1)
+            mConditionData.mSemaphoreBlockLock.Post();
+
+        lockResult = pMutex->Lock();
+
+        if (lockResult == Mutex::kResultError)
             return kResultError;
-        return nWaitResult;
+
+        return result;
     }
 
     // ARTIST82B434D0: the semaphore gate's -1 result alone aborts a signal.
     int Condition::Signal(bool bBroadcast)
     {
-        if (mConditionData.mUnblockLock.Lock() < 0)
+        int result;
+        int nSignalsToIssue;
+
+        result = mConditionData.mUnblockLock.Lock();
+
+        if (result < 0)
             return 0;
-        int nPostCount;
+
         if (mConditionData.mnWaitersToUnblock)
         {
-            if (!mConditionData.mnWaitersBlocked)
+            if (mConditionData.mnWaitersBlocked == 0)
             {
                 mConditionData.mUnblockLock.Unlock();
                 return 1;
             }
+
             if (bBroadcast)
             {
-                nPostCount = mConditionData.mnWaitersBlocked.SetValue(0);
-                mConditionData.mnWaitersToUnblock += nPostCount;
+                nSignalsToIssue = (int)mConditionData.mnWaitersBlocked.SetValue(0);
+                mConditionData.mnWaitersToUnblock += nSignalsToIssue;
             }
             else
             {
-                nPostCount = 1;
-                ++mConditionData.mnWaitersToUnblock;
-                mConditionData.mnWaitersBlocked.Decrement();
+                nSignalsToIssue = 1;
+                mConditionData.mnWaitersToUnblock++;
+                mConditionData.mnWaitersBlocked--;
             }
         }
-        else
+        else if (mConditionData.mnWaitersBlocked > mConditionData.mnWaitersGone)
         {
-            if (mConditionData.mnWaitersBlocked <= mConditionData.mnWaitersGone)
-            {
-                mConditionData.mUnblockLock.Unlock();
-                return 1;
-            }
-            if (mConditionData.mSemaphoreBlockLock.Wait(&kTimeoutNone) == -1)
+            if (mConditionData.mSemaphoreBlockLock.Wait(&kTimeoutNone) == Semaphore::kResultError)
             {
                 mConditionData.mUnblockLock.Unlock();
                 return 0;
             }
-            if (mConditionData.mnWaitersGone)
+
+            if (mConditionData.mnWaitersGone != 0)
             {
-                mConditionData.mnWaitersBlocked.Add(-mConditionData.mnWaitersGone);
+                mConditionData.mnWaitersBlocked -= mConditionData.mnWaitersGone;
                 mConditionData.mnWaitersGone = 0;
             }
+
             if (bBroadcast)
             {
-                nPostCount = mConditionData.mnWaitersBlocked.SetValue(0);
-                mConditionData.mnWaitersToUnblock = nPostCount;
+                nSignalsToIssue = mConditionData.mnWaitersToUnblock = (int)mConditionData.mnWaitersBlocked.SetValue(0);
             }
             else
             {
-                nPostCount = mConditionData.mnWaitersToUnblock = 1;
-                mConditionData.mnWaitersBlocked.Decrement();
+                nSignalsToIssue = mConditionData.mnWaitersToUnblock = 1;
+                mConditionData.mnWaitersBlocked--;
             }
         }
+        else
+        {
+            mConditionData.mUnblockLock.Unlock();
+            return 1;
+        }
+
         mConditionData.mUnblockLock.Unlock();
-        mConditionData.mSemaphoreBlockQueue.Post(nPostCount);
+        mConditionData.mSemaphoreBlockQueue.Post(nSignalsToIssue);
+
         return 1;
     }
 }

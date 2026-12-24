@@ -71,13 +71,9 @@ struct HUFF_NODE
     unsigned char Freq;    // +0x08 probability of the 0 branch, in 1/256
 };
 
-// Six-bit look-ahead table entry of a Huffman tree: where the walk ends after Length bits.
-struct HUFF_LUT_ENTRY
-{
-    unsigned short Leaf   : 1;
-    unsigned short Value  : 11;
-    unsigned short Length : 4;
-};
+// Six-bit look-ahead table entry of a Huffman tree (an unsigned short in the PS3 signature of
+// VP6_BuildHuffLookupTable): bit 0 leaf, bits 1-11 value, bits 12-15 how many bits the walk took
+// (ARTIST 0x82B5FCF0-0x82B5FD10).
 
 // Eight-bit look-ahead table entry of the DC token tree, fully unpacked: the coefficient value,
 // the zero run (minus one) or the end-of-block flag, the context for the next token and how many
@@ -85,18 +81,36 @@ struct HUFF_LUT_ENTRY
 struct TOKEN_LUT_ENTRY
 {
     short          Value;
-    unsigned short Eob     : 1;
-    unsigned short Run     : 7;
+    unsigned short Bits    : 6;   // the top bits (ARTIST 0x82B5FE6C)
     unsigned short Context : 2;
-    unsigned short Bits    : 6;
+    unsigned short Run     : 7;
+    unsigned short Eob     : 1;
 };
+
+// ---- macroblock coding modes ----------------------------------------------------------------
+
+const int KI_CODE_INTER_NO_MV = 0;
+const int KI_CODE_INTRA = 1;
+const int KI_CODE_INTER_PLUS_MV = 2;
+const int KI_CODE_INTER_NEAREST_MV = 3;
+const int KI_CODE_INTER_NEAR_MV = 4;
+const int KI_CODE_USING_GOLDEN = 5;
+const int KI_CODE_GOLDEN_MV = 6;
+const int KI_CODE_INTER_FOURMV = 7;
+const int KI_CODE_GOLD_NEAREST_MV = 8;
+const int KI_CODE_GOLD_NEAR_MV = 9;
 
 // ---- per-block / per-macroblock state ------------------------------------------------------
 
-struct MOTION_VECTOR
+// The neighbour search compares and copies a vector as one word (ARTIST 0x82B5C268, 0x82B5C2D4).
+union MOTION_VECTOR
 {
-    short x;
-    short y;
+    struct
+    {
+        short x;
+        short y;
+    };
+    unsigned int AsInt;
 };
 
 // Context a decoded block leaves for its right and lower neighbours.
@@ -219,11 +233,9 @@ struct PB_INSTANCE
     unsigned char  Unused150[0x158 - 0x150];
     int*           FragmentValues;              // +0x158 allocated with the code arrays only, never read
     void*          FragmentValuesAlloc;         // +0x15C
-    BOOL_CODER     br;                          // +0x160 modes, vectors and probabilities
-    unsigned char  Unused178[0x180 - 0x178];
-    BOOL_CODER     br2;                         // +0x180 arithmetic-coded coefficients
-    unsigned char  Unused198[0x1A0 - 0x198];
-    HUFF_BIT_READER br3;                        // +0x1A0 Huffman-coded coefficients
+    VP6_ALIGN16 BOOL_CODER br;                          // +0x160 modes, vectors and probabilities
+    VP6_ALIGN16 BOOL_CODER br2;                         // +0x180 arithmetic-coded coefficients
+    VP6_ALIGN16 HUFF_BIT_READER br3;                        // +0x1A0 Huffman-coded coefficients
     FRAME_INFO*    ReconFrameInfo;              // +0x1AC
     CONFIG_TYPE    Configuration;               // +0x1B0
     unsigned int   PostProcessingLevel;         // +0x1C4
@@ -286,9 +298,9 @@ struct PB_INSTANCE
     unsigned int   ZeroHuffProbs[2][14];        // +0x2AF0
     unsigned char  ZeroHuffLength[2][14];       // +0x2B60
     int            UseHuffman;                  // +0x2B7C
-    HUFF_LUT_ENTRY DcHuffLUT[2][64];            // +0x2B80
-    HUFF_LUT_ENTRY AcHuffLUT[3][2][6][64];      // +0x2C80
-    HUFF_LUT_ENTRY ZeroHuffLUT[2][64];          // +0x3E80
+    unsigned short DcHuffLUT[2][64];            // +0x2B80
+    unsigned short AcHuffLUT[3][2][6][64];      // +0x2C80
+    unsigned short ZeroHuffLUT[2][64];          // +0x3E80
     TOKEN_LUT_ENTRY DcTokenLUT[2][256];         // +0x3F80
     int            CurrentDcRunLen[2];          // +0x4780 pending zero-DC run, per plane
     int            CurrentAc1RunLen[2];         // +0x4788 pending zero-first-AC run, per plane
@@ -398,7 +410,7 @@ extern "C"
     void ZerosBoolTreeToHuffCodes(const unsigned char* BoolTreeProbs, unsigned int* HuffProbs);
     void ConvertBoolTrees(PB_INSTANCE* pbi);
     void VP6_BuildHuffTree(HUFF_NODE* HuffTreeRoot, unsigned int* Counts, int Values);
-    void VP6_BuildHuffLookupTable(const HUFF_NODE* HuffTreeRoot, HUFF_LUT_ENTRY* HuffTable);
+    void VP6_BuildHuffLookupTable(const HUFF_NODE* HuffTreeRoot, unsigned short* HuffTable);
     void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY* DcTable);
     void VP6_CreateCodeArray(const HUFF_NODE* HuffRoot, int HuffTreeIndex, unsigned int* HuffCodeArray,
                              unsigned char* HuffCodeLengthArray, unsigned int CodeValue,
@@ -423,6 +435,7 @@ extern "C"
     int          VP6_DecodeBool(BOOL_CODER* br, int probability);
     int          VP6_DecodeBool128(BOOL_CODER* br);
     int          nDecodeBool(BOOL_CODER* br, int probability);
+    int          nDecodeBool128(BOOL_CODER* br);
 
     // Macroblocks and blocks.
     void          VP6_DecodeFrameMbs(PB_INSTANCE* pbi);

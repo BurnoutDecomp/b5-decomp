@@ -1,100 +1,11 @@
-// On2 VP6 decoder: per-frame probability updates, block contexts and macroblock mode trees.
+// On2 VP6 decoder: DC node contexts, motion-vector probabilities and macroblock mode trees.
 
 #include "SDKs/EATech/include/Common/vp6/vp6_decoder.h"
 
 #include <cstring>
 
-namespace
-{
-    // A probability sent as a seven-bit literal: doubled, never zero.
-    unsigned char ReadProbability(BOOL_CODER* br)
-    {
-        unsigned int luValue = 0;
-        for (int liBit = 6; liBit >= 0; --liBit)
-            luValue |= VP6_DecodeBool128(br) << liBit;
-
-        const unsigned char lucProb = static_cast<unsigned char>(luValue << 1);
-        return static_cast<unsigned char>(lucProb + (lucProb == 0 ? 1 : 0));
-    }
-}
-
 extern "C"
 {
-
-// Read the frame's coefficient probability updates. On a key frame a probability that is not
-// updated takes the last value read for the same node.
-void VP6_ConfigureEntropyDecoder(PB_INSTANCE* pbi, unsigned char FrameType)
-{
-    unsigned char laPrevProb[11];
-    memset(laPrevProb, 0x80, sizeof(laPrevProb));
-
-    for (int liPlane = 0; liPlane < 2; ++liPlane)
-    {
-        for (unsigned int luNode = 0; luNode < 11; ++luNode)
-        {
-            if (nDecodeBool(&pbi->br, VP6_DcUpdateProbs[liPlane][luNode]))
-            {
-                laPrevProb[luNode] = ReadProbability(&pbi->br);
-                pbi->DcProbs[liPlane][luNode] = laPrevProb[luNode];
-            }
-            else if (FrameType == 0)
-            {
-                pbi->DcProbs[liPlane][luNode] = laPrevProb[luNode];
-            }
-        }
-    }
-
-    if (FrameType == 0)
-        memcpy(pbi->ZeroRunProbs, VP6_DefaultZeroRunProbs, sizeof(pbi->ZeroRunProbs));
-
-    if (nDecodeBool(&pbi->br, 128))
-    {
-        for (unsigned int luCoeff = 1; luCoeff < 64; ++luCoeff)
-        {
-            if (nDecodeBool(&pbi->br, VP6_ScanBandUpdateProbs[luCoeff]))
-            {
-                unsigned int luBand = 0;
-                for (int liBit = 3; liBit >= 0; --liBit)
-                    luBand |= VP6_DecodeBool128(&pbi->br) << liBit;
-                pbi->ScanBands[luCoeff] = static_cast<unsigned char>(luBand);
-            }
-        }
-        BuildScanOrder(pbi, pbi->ScanBands);
-    }
-
-    for (int liPlane = 0; liPlane < 2; ++liPlane)
-    {
-        for (unsigned int luNode = 0; luNode < 14; ++luNode)
-        {
-            if (nDecodeBool(&pbi->br, VP6_ZeroRunUpdateProbs[liPlane][luNode]))
-                pbi->ZeroRunProbs[liPlane][luNode] = ReadProbability(&pbi->br);
-        }
-    }
-
-    for (int liPrec = 0; liPrec < 3; ++liPrec)
-    {
-        for (int liPlane = 0; liPlane < 2; ++liPlane)
-        {
-            for (int liBand = 0; liBand < 6; ++liBand)
-            {
-                for (unsigned int luNode = 0; luNode < 11; ++luNode)
-                {
-                    if (nDecodeBool(&pbi->br, VP6_AcUpdateProbs[liPrec][liPlane][liBand][luNode]))
-                    {
-                        laPrevProb[luNode] = ReadProbability(&pbi->br);
-                        pbi->AcProbs[liPlane][liPrec][liBand][luNode] = laPrevProb[luNode];
-                    }
-                    else if (FrameType == 0)
-                    {
-                        pbi->AcProbs[liPlane][liPrec][liBand][luNode] = laPrevProb[luNode];
-                    }
-                }
-            }
-        }
-    }
-
-    VP6_ConfigureContexts(pbi);
-}
 
 // DC node probabilities for each neighbour context, a linear function of the frame's DC
 // probabilities clamped to 1..255.
@@ -102,67 +13,21 @@ void VP6_ConfigureContexts(PB_INSTANCE* pbi)
 {
     ClearSysState();
 
-    for (int liPlane = 0; liPlane < 2; ++liPlane)
+    for (unsigned int luPlane = 0; luPlane < 2; ++luPlane)
     {
-        for (int liContext = 0; liContext < 3; ++liContext)
+        for (unsigned int luContext = 0; luContext < 3; ++luContext)
         {
             for (unsigned int luNode = 0; luNode < 5; ++luNode)
             {
-                int liProb = ((pbi->DcProbs[liPlane][luNode] * VP6_DcNodeEqs[luNode][liContext][0] + 128) >> 8) +
-                             VP6_DcNodeEqs[luNode][liContext][1];
+                int liProb = ((pbi->DcProbs[luPlane][luNode] * VP6_DcNodeEqs[luNode][luContext][0] + 128) >> 8) +
+                             VP6_DcNodeEqs[luNode][luContext][1];
                 if (liProb > 255)
                     liProb = 255;
                 if (liProb < 1)
                     liProb = 1;
-                pbi->DcNodeContexts[liPlane][liContext][luNode] = static_cast<unsigned char>(liProb);
+                pbi->DcNodeContexts[luPlane][luContext][luNode] = static_cast<unsigned char>(liProb);
             }
         }
-    }
-}
-
-void VP6_ResetLeftContext(PB_INSTANCE* pbi)
-{
-    for (int liBlock = 0; liBlock < 4; ++liBlock)
-        memset(&pbi->LeftBlockContexts[liBlock], 0, sizeof(BLOCK_CONTEXT));
-
-    for (int liBlock = 0; liBlock < 4; ++liBlock)
-    {
-        pbi->LeftBlockContexts[liBlock].BlockMode = -1;
-        pbi->LeftBlockContexts[liBlock].Frame = 4;
-    }
-}
-
-void VP6_ResetAboveContext(PB_INSTANCE* pbi)
-{
-    for (unsigned int luBlock = 0; luBlock < pbi->HFragments + 8; ++luBlock)
-    {
-        BLOCK_CONTEXT& lContext = pbi->AboveBlockContexts[0][luBlock];
-        lContext.BlockMode = -1;
-        lContext.Frame = 4;
-        lContext.Dc = 0;
-        lContext.Token = 0;
-    }
-
-    for (unsigned int luBlock = 0; luBlock < (pbi->HFragments >> 1) + 8; ++luBlock)
-    {
-        for (int liPlane = 1; liPlane < 3; ++liPlane)
-        {
-            BLOCK_CONTEXT& lContext = pbi->AboveBlockContexts[liPlane][luBlock];
-            lContext.BlockMode = -1;
-            lContext.Frame = 4;
-            lContext.Token = 0;
-            lContext.Dc = 0;
-        }
-    }
-
-    pbi->LastDcValues[0][0] = 0;
-    pbi->LastDcValues[1][0] = 128;
-    pbi->LastDcValues[2][0] = 128;
-    for (int liFrame = 1; liFrame < 3; ++liFrame)
-    {
-        pbi->LastDcValues[0][liFrame] = 0;
-        pbi->LastDcValues[1][liFrame] = 0;
-        pbi->LastDcValues[2][liFrame] = 0;
     }
 }
 
@@ -194,9 +59,11 @@ void VP6_ConfigureMvEntropyDecoder(PB_INSTANCE* pbi, unsigned char /*FrameType*/
 
     for (int liComponent = 0; liComponent < 2; ++liComponent)
     {
-        for (unsigned int luNode = 0; luNode < 7; ++luNode)
+        unsigned int luNode = 0;
+        const unsigned char* UpdateProbs = &VP6_MvUpdateProbs[liComponent][2];
+        for (; luNode < 7; ++luNode)
         {
-            if (VP6_DecodeBool(&pbi->br, VP6_MvUpdateProbs[liComponent][2 + luNode]))
+            if (VP6_DecodeBool(&pbi->br, *UpdateProbs++))
             {
                 unsigned int luValue = 0;
                 for (int liBit = 6; liBit >= 0; --liBit)
@@ -210,9 +77,11 @@ void VP6_ConfigureMvEntropyDecoder(PB_INSTANCE* pbi, unsigned char /*FrameType*/
 
     for (int liComponent = 0; liComponent < 2; ++liComponent)
     {
-        for (unsigned int luBit = 0; luBit < 8; ++luBit)
+        unsigned int luBit = 0;
+        const unsigned char* UpdateProbs = &VP6_MvUpdateProbs[liComponent][9];
+        for (; luBit < 8; ++luBit)
         {
-            if (VP6_DecodeBool(&pbi->br, VP6_MvUpdateProbs[liComponent][9 + luBit]))
+            if (VP6_DecodeBool(&pbi->br, *UpdateProbs++))
             {
                 unsigned int luValue = 0;
                 for (int liBit = 6; liBit >= 0; --liBit)
@@ -229,35 +98,51 @@ void VP6_ConfigureMvEntropyDecoder(PB_INSTANCE* pbi, unsigned char /*FrameType*/
 // node probabilities of the tree over the other nine modes.
 void VP6_BuildModeTree(PB_INSTANCE* pbi)
 {
-    for (int liLastMode = 0; liLastMode < 10; ++liLastMode)
+    int i;
+    int j;
+    int k;
+
+    for (i = 0; i < 10; i++)
     {
-        for (int liContext = 0; liContext < 3; ++liContext)
+        unsigned int Counts[10];
+
+        for (k = 0; k < 3; k++)
         {
-            unsigned int p[10];
-            unsigned int luTotal = 0;
-            for (int liMode = 0; liMode < 10; ++liMode)
+            unsigned int Total = 0;
+
+            for (j = 0; j < 10; j++)
             {
-                p[liMode] = (liLastMode == liMode) ? 0u : pbi->ModeProbs[liContext][0][liMode] * 100u;
-                luTotal += p[liMode];
+                if (i == j)
+                    Counts[j] = 0;
+                else
+                    Counts[j] = 100 * pbi->ModeProbs[k][0][j];
+                Total += Counts[j];
             }
-            luTotal += 1;
 
-            const int liModeProb = pbi->ModeProbs[liContext][0][liLastMode];
-            const int liSameProb = pbi->ModeProbs[liContext][1][liLastMode];
-            pbi->ProbModeSame[liContext][liLastMode] =
-                static_cast<unsigned char>(255 - (liSameProb * 255) / (liModeProb + liSameProb + 1));
+            pbi->ProbModeSame[k][i] = static_cast<unsigned char>(
+                255 - 255 * pbi->ModeProbs[k][1][i] / (1 + pbi->ModeProbs[k][1][i] + pbi->ModeProbs[k][0][i]));
 
-            unsigned char* lpNode = pbi->ProbMode[liContext][liLastMode];
-            lpNode[0] = static_cast<unsigned char>((p[4] + p[3] + p[2] + p[0]) * 255 / luTotal + 1);
-            lpNode[1] = static_cast<unsigned char>((p[2] + p[0]) * 255 / (p[4] + p[3] + p[2] + p[0] + 1) + 1);
-            lpNode[2] = static_cast<unsigned char>((p[7] + p[1]) * 255 /
-                                                   (p[9] + p[8] + p[6] + p[5] + p[7] + p[1] + 1) + 1);
-            lpNode[3] = static_cast<unsigned char>(p[0] * 255 / (p[2] + p[0] + 1) + 1);
-            lpNode[4] = static_cast<unsigned char>(p[3] * 255 / (p[4] + p[3] + 1) + 1);
-            lpNode[5] = static_cast<unsigned char>(p[1] * 255 / (p[7] + p[1] + 1) + 1);
-            lpNode[6] = static_cast<unsigned char>((p[6] + p[5]) * 255 / (p[9] + p[8] + p[6] + p[5] + 1) + 1);
-            lpNode[7] = static_cast<unsigned char>(p[5] * 255 / (p[6] + p[5] + 1) + 1);
-            lpNode[8] = static_cast<unsigned char>(p[8] * 255 / (p[9] + p[8] + 1) + 1);
+            Total++;
+
+            // No vector, decoded, nearest or near vector against the rest, then on down the tree.
+            pbi->ProbMode[k][i][0] = static_cast<unsigned char>(1 + 255 *
+                (Counts[0] + Counts[2] + Counts[3] + Counts[4]) / Total);
+            pbi->ProbMode[k][i][1] = static_cast<unsigned char>(1 + 255 *
+                (Counts[0] + Counts[2]) / (1 + Counts[0] + Counts[2] + Counts[3] + Counts[4]));
+            pbi->ProbMode[k][i][2] = static_cast<unsigned char>(1 + 255 *
+                (Counts[1] + Counts[7]) / (1 + Counts[1] + Counts[7] + Counts[5] + Counts[6] + Counts[8] + Counts[9]));
+            pbi->ProbMode[k][i][3] = static_cast<unsigned char>(1 + 255 *
+                Counts[0] / (1 + Counts[0] + Counts[2]));
+            pbi->ProbMode[k][i][4] = static_cast<unsigned char>(1 + 255 *
+                Counts[3] / (1 + Counts[3] + Counts[4]));
+            pbi->ProbMode[k][i][5] = static_cast<unsigned char>(1 + 255 *
+                Counts[1] / (1 + Counts[1] + Counts[7]));
+            pbi->ProbMode[k][i][6] = static_cast<unsigned char>(1 + 255 *
+                (Counts[5] + Counts[6]) / (1 + Counts[5] + Counts[6] + Counts[8] + Counts[9]));
+            pbi->ProbMode[k][i][7] = static_cast<unsigned char>(1 + 255 *
+                Counts[5] / (1 + Counts[5] + Counts[6]));
+            pbi->ProbMode[k][i][8] = static_cast<unsigned char>(1 + 255 *
+                Counts[8] / (1 + Counts[8] + Counts[9]));
         }
     }
 }
@@ -302,11 +187,10 @@ void VP6_DecodeModeProbs(PB_INSTANCE* pbi)
             for (int liBit = 3; liBit >= 0; --liBit)
                 liSet |= VP6_DecodeBool128(&pbi->br) << liBit;
 
-            const unsigned char* lpSet = VP6_ModeVq[liContext][liSet];
             for (int liMode = 0; liMode < 10; ++liMode)
             {
-                pbi->ModeProbs[liContext][1][liMode] = lpSet[liMode * 2];
-                pbi->ModeProbs[liContext][0][liMode] = lpSet[liMode * 2 + 1];
+                pbi->ModeProbs[liContext][1][liMode] = VP6_ModeVq[liContext][liSet][liMode * 2];
+                pbi->ModeProbs[liContext][0][liMode] = VP6_ModeVq[liContext][liSet][liMode * 2 + 1];
             }
         }
 
@@ -314,14 +198,16 @@ void VP6_DecodeModeProbs(PB_INSTANCE* pbi)
         {
             for (int liMode = 0; liMode < 10; ++liMode)
             {
-                int liProb = pbi->ModeProbs[liContext][1][liMode] + VP6_decodeModeDiff(pbi);
+                int liProb = VP6_decodeModeDiff(pbi);
+                liProb += pbi->ModeProbs[liContext][1][liMode];
                 if (liProb < 0)
                     liProb = 0;
                 else if (liProb > 255)
                     liProb = 255;
                 pbi->ModeProbs[liContext][1][liMode] = static_cast<unsigned char>(liProb);
 
-                liProb = pbi->ModeProbs[liContext][0][liMode] + VP6_decodeModeDiff(pbi);
+                liProb = VP6_decodeModeDiff(pbi);
+                liProb += pbi->ModeProbs[liContext][0][liMode];
                 if (liProb < 0)
                     liProb = 0;
                 else if (liProb > 255)

@@ -15,7 +15,6 @@
 //
 // Vendor EA code reconstructed in its canonical home.
 
-#include "SDKs/EATech/eathread/eathread_atomic.h"
 
 namespace EA
 {
@@ -34,10 +33,9 @@ namespace Detail
         // return true.
         bool Decrement();
 
-        // +0x0 -- `this` points straight at this word in the asm. An EAThread unsigned
-        // atomic: the guards compare unsigned (Decrement `cmplwi r11,1; bgt` 0x82BCA5C4) and
-        // the CAS result is checked with cmplw (0x82BCA558), as AtomicInt::SetValueConditional.
-        EA::Thread::AtomicUint32 mCount;
+        // +0x0 -- `this` points straight at this word in the asm; the guards compare unsigned
+        // (Decrement `cmplwi r11,1; bgt` 0x82BCA5C4).
+        u32 mCount;
     };
 }
 }

@@ -25,7 +25,10 @@ namespace Jobs
     // ---- file-scope statics (the X360 .data symbols the helpers touch) --------
     // off_8327F280 -- the process-wide Jobs allocator, installed by SetAllocator
     // and consumed by the rest of the job_manager SDK.
-    static void* spAllocator = 0;
+    static Allocator* spAllocator = 0;
+
+    // 0x8327F284 (DecFIGS gTimeOutCallback), null until a host installs one.
+    static TimeOutCallback* gTimeOutCallback = 0;
 
     // @ 0x82BCC6C0 -- atomic increment of *puLocation; returns the new value (EA::Jobs::AtomicIncrement, PS3 thunk 0x82253C).
     u32 AtomicIncrement(u32* puLocation)
@@ -44,7 +47,7 @@ namespace Jobs
     // @ 0x82BC9830 -- store the supplied allocator into the file static.
     void SetAllocator(void* pAllocator)
     {
-        spAllocator = pAllocator;
+        spAllocator = static_cast<Allocator*>(pAllocator);
     }
 
     // Typed view of the installed allocator (off_8327F280) for the SDK's
@@ -52,7 +55,12 @@ namespace Jobs
     // allocator; the host installs it via SetAllocator.
     Allocator* GetAllocator()
     {
-        return static_cast<Allocator*>(spAllocator);
+        return spAllocator;
+    }
+
+    TimeOutCallback* GetTimeOutCallback()
+    {
+        return gTimeOutCallback;
     }
 
     // @ 0x82BC9988 -- native 49,875,000-Hz ticks; cache the reciprocal on first use.

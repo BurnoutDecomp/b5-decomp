@@ -28,25 +28,26 @@ void InitHeaderBuffer(HEADER_BUFFER* Header, const unsigned char* Buffer)
 // Read BitsToRead (up to 32) bits, most significant first.
 unsigned int ReadHeaderBits(HEADER_BUFFER* Header, unsigned int BitsToRead)
 {
-    unsigned int luPos = Header->pos;
-    unsigned int luBitsAvailable = Header->bits_available;
-    unsigned int luValue = Header->value;
-    unsigned int luHighBits = 0;
+    unsigned int Pos = Header->pos;
+    const unsigned char* Buffer = Header->buffer + Pos;
+    unsigned int BitsAvailable = Header->bits_available;
+    unsigned int Value = Header->value;
+    unsigned int HighBits = 0;
 
-    if (luBitsAvailable < BitsToRead)
+    if (BitsAvailable < BitsToRead)
     {
         // Take what is left of the current word, then continue in the next one.
-        BitsToRead -= luBitsAvailable;
-        luHighBits = Vp6Slw(Vp6Srw(luValue, 32 - luBitsAvailable), BitsToRead);
-        luValue = Vp6ReadBigEndian32(Header->buffer + luPos);
-        luPos += 4;
-        luBitsAvailable = 32;
+        BitsToRead -= BitsAvailable;
+        HighBits = (Value >> (32 - BitsAvailable)) << BitsToRead;
+        Value = Vp6ReadBigEndian32(Buffer);
+        Pos += 4;
+        BitsAvailable = 32;
     }
 
-    Header->pos = luPos;
-    Header->bits_available = luBitsAvailable - BitsToRead;
-    Header->value = Vp6Slw(luValue, BitsToRead);
-    return Vp6Srw(luValue, 32 - BitsToRead) | luHighBits;
+    Header->pos = Pos;
+    Header->bits_available = BitsAvailable - BitsToRead;
+    Header->value = Value << BitsToRead;
+    return HighBits | (Value >> (32 - BitsToRead));
 }
 
 // Decode one bool of the given probability (of a 0, in 1/256).

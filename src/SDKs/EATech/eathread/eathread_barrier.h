@@ -57,19 +57,17 @@ namespace Thread
         // true on success.
         bool Init(const BarrierParameters* pBarrierParameters);
 
-        // RESULT (asm-authoritative): Wait returns an int. The releasing thread (the
-        // one that flips mnIndex) returns the bool reduction of the X360 cntlzw test;
-        // a cancelled inner Semaphore::Wait returns kResultError(-2).
+        // ARTIST 0x82B4325C returns 0 to the thread that toggled the phase index and 1 to the others;
+        // 0x82B43268 returns -1, and 0x82B4323C passes the semaphore's -2 (timeout) through.
         enum Result
         {
-            kResultError = -2
+            kResultPrimary   = 0,
+            kResultSecondary = 1,
+            kResultError     = -1,
+            kResultTimeout   = -2
         };
 
-        // @ 0x82B43168 -- rendezvous: atomically decrement mnCurrent. The non-last
-        // arrivals block on the active phase semaphore; the last arrival resets
-        // mnCurrent to mnHeight, releases the other arrivals (Semaphore::Post), then
-        // every thread flips to the next phase by CAS-ing mnIndex. Returns the X360
-        // bool reduction, or kResultError(-2) if an inner wait was cancelled.
+        // @ 0x82B43168
         int Wait(const ThreadTime& timeoutAbsolute = kTimeoutNone);
 
     private:

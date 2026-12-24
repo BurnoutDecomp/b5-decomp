@@ -92,12 +92,8 @@ namespace Thread
         ConditionParameters(bool bIntraProcess = true, const char* pName = 0);
     };
 
-    // RWMutexParameters(bool bIntraProcess, const char* pName)
-    // Layout: mbIntraProcess@0 (1B), mName@1 (16B). Same shape as MutexParameters
-    // (EATech DWARF eathread_rwmutex.h:85). RWMutex::Init reads only mbIntraProcess
-    // (it builds its two ConditionParameters from it); the X360 build does not call
-    // an RWMutexParameters ctor in the recovered RWMutex TU, so this is declared as a
-    // plain POD used by RWMutex::Init's signature.
+    // The constructor ignores its name: the default object inlined into RWMutex::RWMutex
+    // (ARTIST 0x82B43CCC) stores the flag only, in a frame (0x82B43CA8) that has room for the array.
     struct RWMutexParameters
     {
         bool mbIntraProcess;  // offset 0
@@ -386,6 +382,10 @@ namespace Thread
 
         // (0x82B42FD8) Win32 priority, or 0x80000000 if unstarted.
         int GetPriority() const;
+
+        // EAThread's own setters, inlined into Begin (ARTIST 0x82B44104, 0x82B44190).
+        bool SetPriority(int nPriority);
+        void SetProcessor(int nProcessor);
 
         // (0x82B43000) set the OS-visible thread name (and raise the VS
         // SetThreadName debugger exception on the X360 build).

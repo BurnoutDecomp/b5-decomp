@@ -24,112 +24,112 @@ extern "C"
 // Internal nodes are filled from HuffTreeRoot[Values - 2] down to the root at HuffTreeRoot[0].
 void VP6_BuildHuffTree(HUFF_NODE* HuffTreeRoot, unsigned int* Counts, int Values)
 {
-    SORT_NODE laList[64];
-    int liHead = 0;
-    int liNextNode = Values - 1;
+    SORT_NODE List[64];
+    int Head = 0;
+    int NextNode = Values - 1;
+    int Free;
+    int i;
 
-    for (int liToken = 0; liToken < Values; ++liToken)
+    for (i = 0; i < Values; i++)
     {
-        laList[liToken].Value.Value = liToken;
-        laList[liToken].Value.Leaf = 1;
-        if (Counts[liToken] == 0)
-            Counts[liToken] = 1;
-        laList[liToken].Next = -1;
-        laList[liToken].Freq = static_cast<int>(Counts[liToken]);
+        List[i].Value.Value = i;
+        List[i].Value.Leaf = 1;
+        if (Counts[i] == 0)
+            Counts[i] = 1;
+        List[i].Freq = Counts[i];
+        List[i].Next = -1;
     }
 
+    Free = Values;
+
     // Sort the leaves into a list of ascending frequency.
-    for (int liEntry = 1; liEntry < Values; ++liEntry)
+    for (i = 1; i < Values; i++)
     {
-        int liCurrent = liHead;
-        int liPrevious = liHead;
-        if (liHead != -1)
+        int Current = Head;
+        int Previous = Head;
+
+        while (Current != -1 && List[i].Freq > List[Current].Freq)
         {
-            while (laList[liEntry].Freq > laList[liCurrent].Freq)
-            {
-                liPrevious = liCurrent;
-                liCurrent = laList[liCurrent].Next;
-                if (liCurrent == -1)
-                    break;
-            }
+            Previous = Current;
+            Current = List[Current].Next;
         }
 
-        if (liCurrent == liHead)
-            liHead = liEntry;
+        if (Current == Head)
+        {
+            Head = i;
+            List[i].Next = Current;
+        }
         else
-            laList[liPrevious].Next = liEntry;
-        laList[liEntry].Next = liCurrent;
+        {
+            List[Previous].Next = i;
+            List[i].Next = Current;
+        }
     }
 
     // Repeatedly join the two least frequent entries under a new node.
-    int liFree = Values;
-    while (laList[liHead].Next != -1)
+    while (List[Head].Next != -1)
     {
-        const int liSecond = laList[liHead].Next;
-        --liNextNode;
+        const int First = Head;
+        const int Second = List[Head].Next;
+        const int Sum = List[First].Freq + List[Second].Freq;
 
-        HUFF_NODE& lNode = HuffTreeRoot[liNextNode];
-        lNode.Left = laList[liHead].Value;
+        --NextNode;
+        HuffTreeRoot[NextNode].Left = List[First].Value;
+        HuffTreeRoot[NextNode].Right = List[Second].Value;
+        HuffTreeRoot[NextNode].Freq = static_cast<unsigned char>(256 * List[First].Freq / Sum);
 
-        const int liSum = laList[liHead].Freq + laList[liSecond].Freq;
-        laList[liFree].Value.Value = liNextNode;
-        laList[liFree].Value.Leaf = 0;
-        laList[liFree].Next = -1;
-        laList[liFree].Freq = liSum;
+        List[Free].Value.Leaf = 0;
+        List[Free].Value.Value = NextNode;
+        List[Free].Freq = Sum;
+        List[Free].Next = -1;
 
-        lNode.Right = laList[liSecond].Value;
-        lNode.Freq = static_cast<unsigned char>((laList[liHead].Freq << 8) / liSum);
+        Head = List[Second].Next;
 
-        const int liStart = laList[liSecond].Next;
-        int liCurrent = liStart;
-        int liPrevious = liStart;
-        if (liStart != -1)
+        int Current = Head;
+        int Previous = Head;
+
+        while (Current != -1 && Sum > List[Current].Freq)
         {
-            while (liSum > laList[liCurrent].Freq)
-            {
-                liPrevious = liCurrent;
-                liCurrent = laList[liCurrent].Next;
-                if (liCurrent == -1)
-                    break;
-            }
+            Previous = Current;
+            Current = List[Current].Next;
         }
 
-        if (liCurrent == liStart)
+        if (Current == Head)
         {
-            liHead = liFree;
+            Head = Free;
+            List[Free].Next = Current;
         }
         else
         {
-            laList[liPrevious].Next = liFree;
-            liHead = liStart;
+            List[Previous].Next = Free;
+            List[Free].Next = Current;
         }
-        laList[liFree].Next = liCurrent;
-        ++liFree;
+        Free++;
     }
 }
 
 // Where a walk of up to six bits from the root ends, for every six-bit pattern.
-void VP6_BuildHuffLookupTable(const HUFF_NODE* HuffTreeRoot, HUFF_LUT_ENTRY* HuffTable)
+void VP6_BuildHuffLookupTable(const HUFF_NODE* HuffTreeRoot, unsigned short* HuffTable)
 {
-    for (int liPattern = 0; liPattern < 64; ++liPattern)
+    for (int i = 0; i < 64; i++)
     {
-        HUFF_CHILD lNode;
-        lNode.Value = 0;
-        lNode.Leaf = 0;
+        HUFF_CHILD Node;
+        int Length = 0;
+        Node.Value = 0;
+        Node.Leaf = 0;
+        int Bit = 6;
 
-        int liBit = 6;
-        int liLength = 0;
         do
         {
-            --liBit;
-            const unsigned int luIndex = lNode.Value;
-            ++liLength;
-            lNode = ((liPattern >> liBit) & 1) ? HuffTreeRoot[luIndex].Right : HuffTreeRoot[luIndex].Left;
-        } while (!lNode.Leaf && liBit > 0);
+            Bit--;
+            Length++;
+            if ((i >> Bit) & 1)
+                Node = HuffTreeRoot[Node.Value].Right;
+            else
+                Node = HuffTreeRoot[Node.Value].Left;
+        } while (!Node.Leaf && Bit > 0);
 
-        HuffTable[liPattern].Leaf = lNode.Leaf;
-        HuffTable[liPattern].Value = lNode.Value;
-        HuffTable[liPattern].Length = liLength;
+        HuffTable[i] = static_cast<unsigned short>((((Length << 11) | Node.Value) << 1) | Node.Leaf);
     }
 }
 
@@ -137,111 +137,119 @@ void VP6_BuildHuffLookupTable(const HUFF_NODE* HuffTreeRoot, HUFF_LUT_ENTRY* Huf
 // or its zero-run length).
 void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY* DcTable)
 {
-    for (int liPattern = 0; liPattern < 256; ++liPattern)
+    for (int i = 0; i < 256; i++)
     {
-        TOKEN_LUT_ENTRY& lEntry = DcTable[liPattern];
-        int liUsed = 0;
-        lEntry.Value = 0;
-        lEntry.Eob = 0;
-        lEntry.Run = 0;
-        lEntry.Context = 0;
-        lEntry.Bits = 0;
+        HUFF_CHILD Node;
+        int Used = 0;
+        int Bit;
 
-        HUFF_CHILD lNode;
-        lNode.Value = 0;
-        lNode.Leaf = 0;
+        DcTable[i].Value = 0;
+        DcTable[i].Eob = 0;
+        DcTable[i].Run = 0;
+        DcTable[i].Context = 0;
+        DcTable[i].Bits = 0;
 
-        int liBit = 8;
+        Node.Value = 0;
+        Node.Leaf = 0;
+        Bit = 8;
+
         do
         {
-            --liBit;
-            ++liUsed;
-            const unsigned int luIndex = lNode.Value;
-            lNode = ((liPattern >> liBit) & 1) ? HuffTreeRoot[luIndex].Right : HuffTreeRoot[luIndex].Left;
-        } while (!lNode.Leaf && liBit > 0);
+            Bit--;
+            Used++;
+            if ((i >> Bit) & 1)
+                Node = HuffTreeRoot[Node.Value].Right;
+            else
+                Node = HuffTreeRoot[Node.Value].Left;
+        } while (!Node.Leaf && Bit > 0);
 
-        if (!lNode.Leaf)
+        if (Node.Leaf)
         {
-            lEntry.Value = 0;
-            lEntry.Eob = 0;
-            lEntry.Run = 0;
-            lEntry.Context = 0;
-            lEntry.Bits = 0;
-            continue;
-        }
+            const int Token = Node.Value;
 
-        const int liToken = lNode.Value;
-        if (liToken == KI_DCT_EOB_TOKEN)
-        {
-            lEntry.Eob = 1;
-            lEntry.Run = 0;
-            lEntry.Context = 0;
-            lEntry.Bits = liUsed;
-        }
-        else if (liToken == KI_ZERO_TOKEN)
-        {
-            if (8 - liUsed < 2)
-                continue;
-            liUsed += 2;
-            int liRun = ((liPattern >> (8 - liUsed)) & 3) + 1;
-            if (liRun == 3)
+            if (Token == KI_DCT_EOB_TOKEN)
             {
-                if (8 - liUsed < 2)
-                    continue;
-                liUsed += 2;
-                liRun = ((liPattern >> (8 - liUsed)) & 3) + 3;
+                DcTable[i].Bits = Used;
+                DcTable[i].Eob = 1;
             }
-            else if (liRun == 4)
+            else if (Token == KI_ZERO_TOKEN)
             {
-                if (8 - liUsed < 3)
+                unsigned int Run;
+
+                if (8 - Used < 2)
                     continue;
-                liUsed += 1;
-                if ((liPattern >> (8 - liUsed)) & 1)
+                Used += 2;
+                Run = 1 + ((i >> (8 - Used)) & 3);
+
+                if (Run == 3)
                 {
-                    if (8 - liUsed < 6)
+                    if (8 - Used < 2)
                         continue;
-                    liUsed += 6;
-                    liRun = ((liPattern >> (8 - liUsed)) & 0x3F) + 11;
+                    Used += 2;
+                    Run = 3 + ((i >> (8 - Used)) & 3);
                 }
-                else
+                else if (Run == 4)
                 {
-                    liUsed += 2;
-                    liRun = ((liPattern >> (8 - liUsed)) & 3) + 7;
+                    if (8 - Used < 3)
+                        continue;
+                    Used += 1;
+                    if ((i >> (8 - Used)) & 1)
+                    {
+                        if (8 - Used < 6)
+                            continue;
+                        Used += 6;
+                        Run = 11 + ((i >> (8 - Used)) & 0x3F);
+                    }
+                    else
+                    {
+                        Used += 2;
+                        Run = 7 + ((i >> (8 - Used)) & 3);
+                    }
                 }
-            }
 
-            lEntry.Run = liRun - 1;
-            lEntry.Bits = liUsed;
+                DcTable[i].Run = Run - 1;
+                DcTable[i].Bits = Used;
+                DcTable[i].Context = 0;
+            }
+            else
+            {
+                int Value = VP6_DctRangeMinVals[Token];
+                int Sign;
+
+                if (Token > 4)
+                {
+                    if (Token <= 9)
+                    {
+                        if (8 - Used < Token - 4)
+                            continue;
+                        Used += Token - 4;
+                        Value += (i >> (8 - Used)) & ((1 << (Token - 4)) - 1);
+                    }
+                    else
+                    {
+                        if (8 - Used < 11)
+                            continue;
+                        Used += 11;
+                        Value += (i >> (8 - Used)) & 0x7FF;
+                    }
+                }
+
+                if (8 - Used < 1)
+                    continue;
+                Used += 1;
+                Sign = (i >> (8 - Used)) & 1;
+                DcTable[i].Value = static_cast<short>((Value ^ -Sign) + Sign);
+                DcTable[i].Context = (Value > 1) ? 2 : 1;
+                DcTable[i].Bits = Used;
+            }
         }
         else
         {
-            int liValue = VP6_DctRangeMinVals[liToken];
-            if (liToken > 4)
-            {
-                if (liToken <= 9)
-                {
-                    const int liExtraBits = liToken - 4;
-                    if (8 - liUsed < liExtraBits)
-                        continue;
-                    liUsed += liExtraBits;
-                    liValue += (liPattern >> (8 - liUsed)) & ((1 << liExtraBits) - 1);
-                }
-                else
-                {
-                    if (8 - liUsed < 11)
-                        continue;
-                    liUsed += 11;
-                    liValue += (liPattern >> (8 - liUsed)) & 0x7FF;
-                }
-            }
-
-            if (8 - liUsed < 1)
-                continue;
-            ++liUsed;
-            const int liSign = (liPattern >> (8 - liUsed)) & 1;
-            lEntry.Value = static_cast<short>((liValue ^ -liSign) + liSign);
-            lEntry.Context = (liValue > 1) ? 2 : 1;
-            lEntry.Bits = liUsed;
+            DcTable[i].Value = 0;
+            DcTable[i].Eob = 0;
+            DcTable[i].Run = 0;
+            DcTable[i].Context = 0;
+            DcTable[i].Bits = 0;
         }
     }
 }
@@ -250,28 +258,27 @@ void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY
 void VP6_CreateCodeArray(const HUFF_NODE* HuffRoot, int HuffTreeIndex, unsigned int* HuffCodeArray,
                          unsigned char* HuffCodeLengthArray, unsigned int CodeValue, int CodeLength)
 {
-    const HUFF_NODE& lNode = HuffRoot[HuffTreeIndex];
-
-    if (lNode.Left.Leaf)
+    // The right branch continues in this call (ARTIST 0x82B5FFF8).
+    if (HuffRoot[HuffTreeIndex].Left.Leaf)
     {
-        HuffCodeArray[lNode.Left.Value] = CodeValue << 1;
-        HuffCodeLengthArray[lNode.Left.Value] = static_cast<unsigned char>(CodeLength + 1);
+        HuffCodeArray[HuffRoot[HuffTreeIndex].Left.Value] = (CodeValue << 1) + 0;
+        HuffCodeLengthArray[HuffRoot[HuffTreeIndex].Left.Value] = static_cast<unsigned char>(CodeLength + 1);
     }
     else
     {
-        VP6_CreateCodeArray(HuffRoot, lNode.Left.Value, HuffCodeArray, HuffCodeLengthArray, CodeValue << 1,
-                            CodeLength + 1);
+        VP6_CreateCodeArray(HuffRoot, HuffRoot[HuffTreeIndex].Left.Value, HuffCodeArray, HuffCodeLengthArray,
+                            (CodeValue << 1) + 0, CodeLength + 1);
     }
 
-    if (lNode.Right.Leaf)
+    if (HuffRoot[HuffTreeIndex].Right.Leaf)
     {
-        HuffCodeArray[lNode.Right.Value] = (CodeValue << 1) + 1;
-        HuffCodeLengthArray[lNode.Right.Value] = static_cast<unsigned char>(CodeLength + 1);
+        HuffCodeArray[HuffRoot[HuffTreeIndex].Right.Value] = (CodeValue << 1) + 1;
+        HuffCodeLengthArray[HuffRoot[HuffTreeIndex].Right.Value] = static_cast<unsigned char>(CodeLength + 1);
     }
     else
     {
-        VP6_CreateCodeArray(HuffRoot, lNode.Right.Value, HuffCodeArray, HuffCodeLengthArray, (CodeValue << 1) + 1,
-                            CodeLength + 1);
+        VP6_CreateCodeArray(HuffRoot, HuffRoot[HuffTreeIndex].Right.Value, HuffCodeArray, HuffCodeLengthArray,
+                            (CodeValue << 1) + 1, CodeLength + 1);
     }
 }
 

@@ -132,7 +132,7 @@ namespace Jobs
             virtual JobInstanceHandle AddNotReady(const EntryPoint*, const Param*) = 0; //28
             virtual void GetEnabler(JobInstanceHandle,u32*&,u32&) const = 0;     //2C
             virtual bool IsDone(JobInstanceHandle) const = 0;            //30
-            virtual int AddEvent(JobInstanceHandle,const Event&,Event::When) = 0; //34
+            virtual void AddEvent(JobInstanceHandle,const Event&,Event::When) = 0; //34
             virtual Event AddBarrier(JobInstanceHandle) = 0;                    //38
             // ARTIST 0x82BCBA80 reaches its epilogue without returning a result.
             virtual void SleepOn(JobInstanceHandle) = 0;                        //3C

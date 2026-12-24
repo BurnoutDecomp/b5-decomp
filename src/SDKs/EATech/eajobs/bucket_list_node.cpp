@@ -41,22 +41,22 @@ namespace Detail
             EA::Jobs::GetAllocator()->Free(p, 0);
     }
 
-    // ARTIST 82BCADD0 uses the typed allocation and default construction for overflow.
+    // ARTIST 82BCADD0 uses the typed allocation and default construction for overflow. The overflow
+    // case is a tail call on the next node: ARTIST turns it into the loop at 0x82BCAC34, and the PS3
+    // compiler unrolls the same recursion six times (DecFIGS 0xDAB82C).
     template <typename T, int N>
     void BucketListNode<T, N>::Add(const T& rElement)
     {
-        BucketListNode* lpNode = this;
-        for (; lpNode->mSize >= (u32)N; lpNode = lpNode->mNext)
+        if (mSize >= (u32)N)
         {
-            if (!lpNode->mNext)
-            {
-                lpNode->mNext = new BucketListNode;
-            }
+            if (!mNext)
+                mNext = new BucketListNode;
+            mNext->Add(rElement);
         }
-
-        T* lpSlot = &lpNode->mBucket[lpNode->mSize];
-        *lpSlot = rElement;
-        ++lpNode->mSize;
+        else
+        {
+            mBucket[mSize++] = rElement;
+        }
     }
 
     // operator[] @ 0x82BCA078 (<Dependency,10>) / 0x82BCA0E8 (<Job*,6>): the tail call on

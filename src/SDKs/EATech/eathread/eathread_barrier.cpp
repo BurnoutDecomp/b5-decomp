@@ -1,148 +1,78 @@
-// X360-faithful EA::Thread::Barrier (the generic two-semaphore Win32 barrier variant
-// linked into BURNOUT_X360_ARTIST.XEX). Source of truth: per-addr exports under
-// .ida-exports/BURNOUT_X360_ARTIST.XEX/ (X360 asm overrides the divergent PS3/Posix
-// DWARF). See eathread_barrier.h / eathread_barrier_data.h for the committed-type /
-// vendor-snapshot divergence FLAG.
-//
-// Vendor EA code reconstructed in its canonical home.
-
+// EA::Thread::Barrier, the two-semaphore form ARTIST links (0x82B430C8, 0x82B43168, 0x82B43AD8).
 #include "SDKs/EATech/eathread/eathread_barrier.h"
-
-#include <xtl.h>  // _InterlockedDecrement / _InterlockedExchange / _InterlockedCompareExchange
 
 namespace EA
 {
 namespace Thread
 {
-
-// ---------------------------------------------------------------------------
-// Barrier::Barrier @ 0x82B43AD8
-//
-//   bl EABarrierData::EABarrierData                    ; (the mBarrierData member)
-//   if (a2 == 0 && (a3 & 0xFF) != 0)                   ; no params but bInitialize:
-//     BarrierParameters{mnHeight=0, mbIntraProcess=1, mName=""} on the stack
-//   bl EA::Thread::Barrier::Init(this, params)
-// ---------------------------------------------------------------------------
-Barrier::Barrier(const BarrierParameters* pBarrierParameters, bool bInitialize)
-{
-    // mBarrierData is constructed by its EABarrierData() ctor (member init), which
-    // zeroes mnCurrent/mnHeight/mnIndex and default-builds the two Semaphores.
-
-    BarrierParameters lDefault;  // {mnHeight, mbIntraProcess, mName} -- fill below
-    if (pBarrierParameters == 0 && bInitialize)
+    // ARTIST 0x82B43AD8 invokes EABarrierData before Init.
+    Barrier::Barrier(const BarrierParameters* pBarrierParameters, bool bInitialize)
     {
-        lDefault.mnHeight       = 0;     // stw 0
-        lDefault.mbIntraProcess = true;  // stb 1
-        lDefault.mName[0]       = '\0';  // stb 0
-        pBarrierParameters      = &lDefault;
-    }
-
-    Init(pBarrierParameters);
-}
-
-// ---------------------------------------------------------------------------
-// Barrier::Init @ 0x82B430C8
-//
-//   if (a2 == 0)             return 0;                  ; no params
-//   if (mnHeight != 0)       return 0;                  ; lwz 4(this); already init'd
-//   mnHeight  = a2->mnHeight;                            ; stw 4(this)
-//   mnCurrent = a2->mnHeight;                            ; atomic stwcx. this+0
-//   SemaphoreParameters sp{0, a2->mbIntraProcess, 0};    ; count 0, name 0
-//   Semaphore::Init(this+0xC, &sp);  // mSemaphore0
-//   Semaphore::Init(this+0x1C, &sp); // mSemaphore1
-//   return 1;
-//
-// mnCurrent counts arrivals down from mnHeight. The two phase semaphores both start
-// with initial count 0 (sp.mInitialCount = 0; the asm stores 0 into the count slot).
-// ---------------------------------------------------------------------------
-bool Barrier::Init(const BarrierParameters* pBarrierParameters)
-{
-    if (pBarrierParameters == 0)
-        return false;
-    if (mBarrierData.mnHeight != 0)  // lwz 4(this) -- already initialised
-        return false;
-
-    mBarrierData.mnHeight  = pBarrierParameters->mnHeight;  // stw r10, 4(this)
-    // mnCurrent = mnHeight via the X360 masked-interrupt lwarx/stwcx. (atomic store).
-    mBarrierData.mnCurrent.SetValue(pBarrierParameters->mnHeight);
-
-    SemaphoreParameters lParams(0, pBarrierParameters->mbIntraProcess, 0);  // count 0, name ""
-    mBarrierData.mSemaphore0.Init(&lParams);  // this+0xC
-    mBarrierData.mSemaphore1.Init(&lParams);  // this+0x1C
-    return true;
-}
-
-// ---------------------------------------------------------------------------
-// Barrier::Wait @ 0x82B43168
-//
-//   phase = mnIndex;                                    ; v2 = *(this+8)
-//   if (--mnCurrent != 0) {                              ; atomic dec this+0; not last
-//       r = (phase ? mSemaphore1 : mSemaphore0).Wait(&timeoutAbsolute);
-//       if (r == kResultError)        return kResultError; // -2
-//   } else {                                             ; last arrival
-//       mnCurrent = mnHeight;                            ; atomic reset this+0
-//       if (mnHeight <= 1) r = 0;
-//       else               r = (phase ? mSemaphore1 : mSemaphore0).Post(mnHeight - 1);
-//       if (r < 0)         return -1;
-//   }
-//   // every thread flips the phase index from `phase` to `1 - phase` via CAS.
-//   loop {
-//       cur = mnIndex;                                   ; lwarx this+8
-//       if (cur != phase) break;                          ; someone already flipped
-//       if (CAS(mnIndex, phase -> 1-phase) succeeded) break;
-//   }
-//   return (cntlzw(phase - cur) & 0x20) == 0;             ; 0 if cur==phase, else 1
-// ---------------------------------------------------------------------------
-int Barrier::Wait(const ThreadTime& timeoutAbsolute)
-{
-    volatile long* const lpCurrent =
-        reinterpret_cast<volatile long*>(&mBarrierData.mnCurrent);  // this+0
-    volatile long* const lpIndex =
-        reinterpret_cast<volatile long*>(&mBarrierData.mnIndex);    // this+8
-
-    const s32 iPhase = mBarrierData.mnIndex;  // v2 = *(this+8)
-
-    int iResult;
-
-    // Atomically register this arrival (mnCurrent -= 1); r11 = post-decrement value.
-    if (_InterlockedDecrement(lpCurrent) != 0)
-    {
-        // Not the last arrival: block on the active phase semaphore.
-        Semaphore& rActive = iPhase ? mBarrierData.mSemaphore1 : mBarrierData.mSemaphore0;
-        iResult = rActive.Wait(&timeoutAbsolute);
-        if (iResult == kResultError)  // -2
-            return kResultError;
-    }
-    else
-    {
-        // Last arrival: re-arm the counter and release everyone else.
-        _InterlockedExchange(lpCurrent, mBarrierData.mnHeight);  // mnCurrent = mnHeight
-
-        const s32 iHeight = mBarrierData.mnHeight;
-        if (iHeight <= 1)
+        if (!pBarrierParameters && bInitialize)
         {
-            iResult = 0;
+            BarrierParameters parameters;
+            Init(&parameters);
+        }
+        else
+            Init(pBarrierParameters);
+    }
+
+    // ARTIST 0x82B430C8: both phase semaphores start without permits.
+    bool Barrier::Init(const BarrierParameters* pBarrierParameters)
+    {
+        if (pBarrierParameters && (mBarrierData.mnHeight == 0))
+        {
+            mBarrierData.mnHeight  = pBarrierParameters->mnHeight;
+            mBarrierData.mnCurrent = pBarrierParameters->mnHeight;
+
+            SemaphoreParameters sp(0, pBarrierParameters->mbIntraProcess);
+            mBarrierData.mSemaphore0.Init(&sp);
+            mBarrierData.mSemaphore1.Init(&sp);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    // ARTIST 0x82B43168. The last arrival re-arms the count and posts the other threads through the
+    // semaphore of the current phase; the thread that then toggles the phase index is the primary one.
+    int Barrier::Wait(const ThreadTime& timeoutAbsolute)
+    {
+        int result;
+        const int nCurrentIndex = (int)mBarrierData.mnIndex;
+        const int32_t nCurrent = mBarrierData.mnCurrent.Decrement();
+
+        if (nCurrent == 0)
+        {
+            mBarrierData.mnCurrent = mBarrierData.mnHeight;
+
+            if (mBarrierData.mnHeight > 1)
+            {
+                Semaphore* const pSemaphore = (nCurrentIndex == 0 ? &mBarrierData.mSemaphore0 : &mBarrierData.mSemaphore1);
+                result = pSemaphore->Post(mBarrierData.mnHeight - 1);
+            }
+            else
+                result = 0;
         }
         else
         {
-            Semaphore& rActive = iPhase ? mBarrierData.mSemaphore1 : mBarrierData.mSemaphore0;
-            iResult = rActive.Post(iHeight - 1);
+            Semaphore* const pSemaphore = (nCurrentIndex == 0 ? &mBarrierData.mSemaphore0 : &mBarrierData.mSemaphore1);
+            result = pSemaphore->Wait(&timeoutAbsolute);
+
+            if (result == Semaphore::kResultTimeout)
+                return kResultTimeout;
         }
+
+        if (result >= 0)
+        {
+            if (mBarrierData.mnIndex.SetValueConditional(1 - nCurrentIndex, nCurrentIndex))
+                return kResultPrimary;
+
+            return kResultSecondary;
+        }
+
+        return kResultError;
     }
-
-    if (iResult < 0)
-        return -1;
-
-    // The XDK CAS emits the original reservation sequence, including a store
-    // of the observed value on comparison failure before restoring interrupts.
-    const s32 iObserved = static_cast<s32>(
-        _InterlockedCompareExchange(lpIndex, 1 - iPhase, iPhase));
-
-    // (cntlzw(iPhase - iObserved) & 0x20) == 0  ->  iPhase == iObserved ? 0 : 1
-    // (the releasing thread that still saw the old phase returns 0; a thread that
-    // observed the index already flipped returns 1).
-    return (iPhase - iObserved) != 0 ? 1 : 0;
 }
-
-} // namespace Thread
-} // namespace EA
+}

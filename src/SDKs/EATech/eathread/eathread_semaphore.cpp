@@ -199,7 +199,7 @@ int Semaphore::Wait(const u32* pTimeoutAbsolute)
         if (lRemaining < 0 && ::WaitForSingleObject(mSemaphoreData.mhSemaphore, dwTimeout) != WAIT_OBJECT_0)
         {
             mSemaphoreData.UpdateCancelCount(1);
-            return kResultError;
+            return kResultTimeout;
         }
 
         MemoryBarrier();
@@ -213,7 +213,7 @@ int Semaphore::Wait(const u32* pTimeoutAbsolute)
     }
 
     // The inter-process path returns -2 for a timeout and -1 for other failures.
-    return (dwResult != WAIT_TIMEOUT) - 2;
+    return dwResult == WAIT_TIMEOUT ? kResultTimeout : kResultError;
 }
 
 // ARTIST 0x82B42B70. Publish permits and, where needed, wake kernel waiters.

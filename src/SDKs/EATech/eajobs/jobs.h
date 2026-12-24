@@ -2,6 +2,7 @@
 #define EA_JOBS_JOBS_H
 
 #include "types.hpp"
+#include <xtl.h> // _InterlockedCompareExchange
 #include "coreallocator/icoreallocator_interface.h"
 
 // SDKs/EATech/eajobs/jobs.h
@@ -47,9 +48,27 @@ namespace Jobs
     // DispatchBin::HandleMemoryOverflow's body (0xAD1684) claims the shared bin block through it, as ARTIST 0x827F7438 calls 0x82BCC6C0.
     u32 AtomicIncrement(u32* puLocation);
 
+    // DecFIGS 0xF7AE04 / 0xF7AE80: store uValue when *puLocation still holds uCompare; true on success.
+    // Every ARTIST use is inlined (0x82BCA528, 0x82BCC0E4).
+    inline bool AtomicCompareAndSwap(u32* puLocation, u32 uCompare, u32 uValue)
+    {
+        return static_cast<u32>(_InterlockedCompareExchange(reinterpret_cast<volatile long*>(puLocation),
+            static_cast<long>(uValue), static_cast<long>(uCompare))) == uCompare;
+    }
+    inline bool AtomicCompareAndSwap(u64* puLocation, u64 uCompare, u64 uValue)
+    {
+        return static_cast<u64>(_InterlockedCompareExchange64(reinterpret_cast<volatile __int64*>(puLocation),
+            static_cast<__int64>(uValue), static_cast<__int64>(uCompare))) == uCompare;
+    }
+
     // @ 0x82BC9830 -- install the process-wide Jobs allocator (stored in the
     // off_8327F280 file static read by the rest of the job_manager SDK).
     void SetAllocator(void* pAllocator);
+
+    // DecFIGS 0xDA26EC. The predicate at 0x8327F284 (the word after the allocator) decides whether an
+    // overdue wait goes on; WaitOnYieldHelper and LocalBackend::AddNotReady consult it.
+    typedef bool TimeOutCallback();
+    TimeOutCallback* GetTimeOutCallback();
 
     // @ 0x82BC9988 -- convert a hardware tick count to seconds. The first call
     // lazily computes and caches the per-tick second value (1.0 / 49875000.0, the

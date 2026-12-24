@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 
+#include "SDKs/EATech/eajobs/jobs.h"         // GetAllocator (the class allocation operators)
 #include "SDKs/EATech/eajobs/event.h"        // EA::Jobs::Event + Detail::BucketListNode<Event,16>
 #include "SDKs/EATech/eajobs/job_types.h"    // EA::Jobs::JobInstanceHandle / JobPriority / JobAffinity / Detail::SchedulerBackend
 #include "SDKs/EATech/eajobs/entry_point.h"  // EA::Jobs::EntryPoint (AddNotReady entry argument)
@@ -43,8 +44,7 @@
 //   +0x270 mGarbageCollectorLock (u32 reservation word)
 //   +0x274 mSemaphore         (EA::Thread::Semaphore, 16B; constructed only if flag set)
 //   +0x284 mEventListLock     (EAThread atomic try-lock word)
-//   +0x288 mbBeginPlayed      (bool)
-//   +0x289 mbEndPlayed        (bool)
+//   +0x288 mbHasEventListPlayed (one bool per Event::When)
 //
 // Vendor EA code reconstructed in its canonical home.
 
@@ -65,7 +65,21 @@ namespace Jobs
         u64 mPacked;
         Words mWords;
 
+        // A new queue starts with every entry unused (0x82BCBE2C).
+        PriorityQueueEntry() : mPacked(static_cast<u64>(-1)) {}
+
+        static void* operator new[](size_t size) throw()
+        {
+            return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::PriorityQueueEntry", 0, 128, 0);
+        }
+        static void operator delete[](void* p)
+        {
+            if (p)
+                EA::Jobs::GetAllocator()->Free(p, 0);
+        }
+
         bool IsFree() const { return (mWords.mHighWord & 0xE0000000u) == 0x60000000u; }
+        u64 SubmissionId() const { return mPacked & 0x7FFFFFFFFFFFull; }
         bool IsReclaimed() const { return mPacked == static_cast<u64>(-1); }
     };
     CGS_STATIC_ASSERT(sizeof(PriorityQueueEntry) == 8, "ARTIST priority-queue entry stride");
@@ -93,9 +107,20 @@ namespace LocalBackend
         // null mNext/mSize). Does NOT touch the (conditionally-built) semaphore.
         ~JobInstance();
 
-        static void* operator new[](size_t size) throw();
-        static void operator delete(void* p);
-        static void operator delete[](void* p);
+        static void* operator new[](size_t size) throw()
+        {
+            return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::LocalBackend::JobInstance", 1, 16, 0);
+        }
+        static void operator delete(void* p)
+        {
+            if (p)
+                EA::Jobs::GetAllocator()->Free(p, 0);
+        }
+        static void operator delete[](void* p)
+        {
+            if (p)
+                EA::Jobs::GetAllocator()->Free(p, 0);
+        }
 
         // @ 0x82BCAA18 -- copy the entry point, full submission timestamp and four
         // arguments, mark live, build the optional semaphore, reset phase lists.
@@ -122,6 +147,16 @@ namespace LocalBackend
         //   eWhen : which phase (begin/end) of THIS instance to play.
         void PlayEventList(Event::When eWhen);
 
+        // DecFIGS 0xDA2B08, inlined at ARTIST 0x82BCB938.
+        void GetMetrics(JobMetrics& rMetrics) const
+        {
+            rMetrics.threadId = mExecution.mProfile.mThreadId;
+            rMetrics.ticksAtSubmission = mStartTimeStamp;
+            rMetrics.ticksAtBegin = mExecution.mProfile.mBegin;
+            rMetrics.ticksAtEnd = mExecution.mProfile.mEnd;
+            rMetrics.entryPoint = mParameters;
+        }
+
         u32                              mStatus;                // +0x000
         JobInstanceParameters            mParameters;            // +0x004 (0x2C)
         u64                              mStartTimeStamp;        // +0x030
@@ -144,8 +179,7 @@ namespace LocalBackend
             u32                          mSemaphoreAlign;
         };
         EA::Thread::AtomicUint32          mEventListLock;         // +0x284
-        bool                             mbBeginPlayed;          // +0x288
-        bool                             mbEndPlayed;            // +0x289
+        bool                             mbHasEventListPlayed[KI_NUM_EVENT_LISTS]; // +0x288, indexed by Event::When (0x82BCBC48)
 
         // Reach the conditionally-built semaphore by name (no raw cast off `this`).
         EA::Thread::Semaphore* Semaphore()
@@ -173,10 +207,28 @@ namespace LocalBackend
             // @ 0x82BCA658 -- try to take pJobInstance's event-list lock. If the
             // lock word is already non-zero, give up immediately (mbLocked stays
             // false); otherwise CAS it 0 -> 1 and record success in mbLocked.
-            AutoTryLockEventList(JobInstance* pJobInstance);
+            AutoTryLockEventList(JobInstance* pJobInstance)
+                : mpJobInstance(pJobInstance)
+                , mbLocked(false)
+            {
+                EA::Thread::AtomicUint32& rLock = pJobInstance->mEventListLock;
+
+                // No reservation while the lock already reads taken (0x82BCA668).
+                if (rLock.GetValue() != 0u)
+                    return;
+
+                if (rLock.SetValueConditional(1, 0))
+                    mbLocked = true;
+            }
 
             // @ 0x82BC9C68 -- release the lock (CAS 1 -> 0) only if we took it.
-            ~AutoTryLockEventList();
+            ~AutoTryLockEventList()
+            {
+                if (!mbLocked)
+                    return;
+
+                mpJobInstance->mEventListLock.SetValueConditional(0, 1);
+            }
 
             // PlayEventList breaks its spin once the lock was actually won.
             bool Locked() const { return mbLocked; }
@@ -266,7 +318,15 @@ namespace LocalBackend
         // The deleting destructor 0x82BCC420 frees through the Jobs allocator, null-testing the
         // pointer after the delete-flag test (0x82BCC448): the EA::Jobs class operator delete,
         // as JobScheduler and Job declare it (DWARF job_scheduler.h:40 / job.h:38).
-        static void operator delete(void* p);
+        static void* operator new(size_t size) throw()
+        {
+            return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::LocalBackend::LocalBackend", 1, 16, 0);
+        }
+        static void operator delete(void* p)
+        {
+            if (p)
+                EA::Jobs::GetAllocator()->Free(p, 0);
+        }
 
         // -- Detail::SchedulerBackend overrides (vtable +0x28/+0x30/+0x34/+0x38/+0x3C) --
 
@@ -287,8 +347,8 @@ namespace LocalBackend
         // slot hInstance names. If the slot is still live and the phase has NOT played,
         // append the event to that phase's list (under the slot's event-list try-lock);
         // otherwise run the event immediately.
-        virtual int AddEvent(JobInstanceHandle hInstance, const Event& rEvent,
-                                Event::When eWhen);
+        virtual void AddEvent(JobInstanceHandle hInstance, const Event& rEvent,
+                              Event::When eWhen);
 
         // ARTIST82BCA7B8, vtable+38: return an enabling Event by value.
         virtual Event AddBarrier(JobInstanceHandle hInstance);
@@ -370,12 +430,20 @@ namespace LocalBackend
         void TryToRunJobInstanceGarbageCollector(int bForce);
 
         // +0x000 inherited Detail::SchedulerBackend vtable
+        // DecFIGS 0xDA3EAC: the instance a handle names, or null once its slot holds another submission.
+        JobInstance* ToJobInstance(const JobInstanceHandle& hInstance) const
+        {
+            if (hInstance.mSubmissionId == mpPriorityQueue[hInstance.mIndex].SubmissionId())
+                return &mpJobInstances[hInstance.mIndex];
+            return 0;
+        }
+
         JobInstance*              mpJobInstances;            // +0x004
         PriorityQueueEntry*       mpPriorityQueue;           // +0x008
         s32                       mNextSlot;                 // +0x00C
         s32                       mNumSlots;                 // +0x010
         JobThread                 mThreads[KI_NUM_THREADS];  // +0x014 (32 * 0x2C)
-        u64                       mSubmissionCounter;        // +0x598
+        EA::Thread::AtomicUint64  mSubmissionCounter;        // +0x598
         ProfilerCallback*         mpProfilingCallback;       // +0x5A0
         void*                     mpProfilingContext;        // +0x5A4
         s32                       mGarbageCollectorCursor;   // +0x5A8

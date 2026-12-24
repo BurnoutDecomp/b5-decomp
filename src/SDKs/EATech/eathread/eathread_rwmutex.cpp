@@ -7,87 +7,106 @@ namespace Thread
     // ARTIST82B43CA0: data construction precedes the optional Init call.
     RWMutex::RWMutex(const RWMutexParameters* pRWMutexParameters, bool bDefaultParameters)
     {
-        RWMutexParameters lDefault;
         if (!pRWMutexParameters && bDefaultParameters)
-            pRWMutexParameters = &lDefault;
-        Init(pRWMutexParameters);
+        {
+            RWMutexParameters parameters;
+            Init(&parameters);
+        }
+        else
+            Init(pRWMutexParameters);
     }
 
     // ARTIST82B43708: initialization preserves the four bookkeeping fields.
     bool RWMutex::Init(const RWMutexParameters* pRWMutexParameters)
     {
-        if (!pRWMutexParameters)
-            return false;
-        MutexParameters lMutexParams(pRWMutexParameters->mbIntraProcess, 0);
-        mRWMutexData.mMutex.Init(&lMutexParams);
-        ConditionParameters lConditionParams(pRWMutexParameters->mbIntraProcess, 0);
-        mRWMutexData.mReadCondition.Init(&lConditionParams);
-        mRWMutexData.mWriteCondition.Init(&lConditionParams);
-        return true;
+        if (pRWMutexParameters)
+        {
+            MutexParameters mup(pRWMutexParameters->mbIntraProcess);
+            mRWMutexData.mMutex.Init(&mup);
+
+            ConditionParameters mop(pRWMutexParameters->mbIntraProcess);
+            mRWMutexData.mReadCondition.Init(&mop);
+            mRWMutexData.mWriteCondition.Init(&mop);
+            return true;
+        }
+
+        return false;
     }
 
     // ARTIST82B43778.
     int RWMutex::Lock(LockType lockType, const u32* pTimeoutAbsolute)
     {
-        EARWMutexData& d = mRWMutexData;
-        d.mMutex.Lock();
-        int nResult = 0;
+        int result = 0;
+
+        mRWMutexData.mMutex.Lock();
+
         if (lockType == kLockTypeRead)
         {
-            while (d.mThreadIdWriter)
+            while (mRWMutexData.mThreadIdWriter != kThreadIdInvalid)
             {
-                ++d.mnReadWaiters;
-                const int nWait = d.mReadCondition.Wait(&d.mMutex, pTimeoutAbsolute);
-                --d.mnReadWaiters;
-                if (nWait == kResultTimeout)
+                mRWMutexData.mnReadWaiters++;
+                const int mresult = mRWMutexData.mReadCondition.Wait(&mRWMutexData.mMutex, pTimeoutAbsolute);
+                mRWMutexData.mnReadWaiters--;
+
+                if (mresult == Condition::kResultTimeout)
                 {
-                    d.mMutex.Unlock();
+                    mRWMutexData.mMutex.Unlock();
                     return kResultTimeout;
                 }
             }
-            nResult = ++d.mnReaders;
+
+            result = ++mRWMutexData.mnReaders;
         }
         else if (lockType == kLockTypeWrite)
         {
-            while (d.mnReaders > 0 || d.mThreadIdWriter)
+            while ((mRWMutexData.mnReaders > 0) || (mRWMutexData.mThreadIdWriter != kThreadIdInvalid))
             {
-                ++d.mnWriteWaiters;
-                const int nWait = d.mWriteCondition.Wait(&d.mMutex, pTimeoutAbsolute);
-                --d.mnWriteWaiters;
-                if (nWait == kResultTimeout)
+                mRWMutexData.mnWriteWaiters++;
+                const int mresult = mRWMutexData.mWriteCondition.Wait(&mRWMutexData.mMutex, pTimeoutAbsolute);
+                mRWMutexData.mnWriteWaiters--;
+
+                if (mresult == Condition::kResultTimeout)
                 {
-                    d.mMutex.Unlock();
+                    mRWMutexData.mMutex.Unlock();
                     return kResultTimeout;
                 }
             }
-            nResult = 1;
-            d.mThreadIdWriter = GetThreadId();
+
+            result = 1;
+            mRWMutexData.mThreadIdWriter = GetThreadId();
         }
-        d.mMutex.Unlock();
-        return nResult;
+
+        mRWMutexData.mMutex.Unlock();
+
+        return result;
     }
 
     // ARTIST82B438A8: writers have priority when the last reader releases.
     int RWMutex::Unlock()
     {
-        EARWMutexData& d = mRWMutexData;
-        d.mMutex.Lock();
-        if (d.mThreadIdWriter)
-            d.mThreadIdWriter = 0;
+        mRWMutexData.mMutex.Lock();
+
+        if (mRWMutexData.mThreadIdWriter != kThreadIdInvalid)
+        {
+            mRWMutexData.mThreadIdWriter = kThreadIdInvalid;
+        }
         else
         {
-            const s32 nRemaining = --d.mnReaders;
-            if (nRemaining > 0)
+            const int nNewReaders = --mRWMutexData.mnReaders;
+            if (nNewReaders > 0)
             {
-                d.mMutex.Unlock();
-                return nRemaining;
+                mRWMutexData.mMutex.Unlock();
+                return nNewReaders;
             }
         }
-        if (d.mnWriteWaiters > 0)
-            d.mWriteCondition.Signal(false);
-        else if (d.mnReadWaiters > 0)
-            d.mReadCondition.Signal(true);
-        d.mMutex.Unlock();
+
+        if (mRWMutexData.mnWriteWaiters > 0)
+            mRWMutexData.mWriteCondition.Signal(false);
+        else if (mRWMutexData.mnReadWaiters > 0)
+            mRWMutexData.mReadCondition.Signal(true);
+
+        mRWMutexData.mMutex.Unlock();
+
         return 0;
     }
 }

@@ -5,11 +5,93 @@
 
 namespace
 {
+    // This file's inlined copies of the bool decoders: VP6_DecodeBool128 (signs, block modes) and
+    // VP6_DecodeBool (modes and vectors).
+    // ARTIST expands it twice in VP6_DecodeBlockMode, 0x82B5B1C8-0x82B5B2A8.
+    __forceinline int DecodeBool128(BOOL_CODER* br)
+    {
+        unsigned int luRange = br->range;
+        unsigned int luValue = br->value;
+        int liCount = br->count;
+
+        const unsigned int luSplit = (luRange + 1) >> 1;
+        const unsigned int luBigSplit = luSplit << 24;
+        int liBit;
+
+        if (luValue >= luBigSplit)
+        {
+            luRange = (luRange - luSplit) << 1;
+            luValue = (luValue - luBigSplit) << 1;
+            liBit = 1;
+        }
+        else
+        {
+            luRange = luSplit << 1;
+            luValue = luValue << 1;
+            liBit = 0;
+        }
+
+        if (--liCount == 0)
+        {
+            liCount = 8;
+            luValue |= br->buffer[br->pos++];
+        }
+
+        br->count = liCount;
+        br->value = luValue;
+        br->range = luRange;
+        return liBit;
+    }
+
+    // ARTIST expands it at each use, 0x82B5B2E8-0x82B5C1CC.
+    __forceinline int DecodeBool(BOOL_CODER* br, int probability)
+    {
+        int liBit = 0;
+        unsigned int luRange = br->range;
+        unsigned int luValue = br->value;
+        int liCount = br->count;
+
+        unsigned int luSplit = 1 + (((br->range - 1) * probability) >> 8);
+        const unsigned int luBigSplit = luSplit << 24;
+
+        luRange = luSplit;
+        if (luValue >= luBigSplit)
+        {
+            luRange = br->range - luSplit;
+            luValue = luValue - luBigSplit;
+            liBit = 1;
+        }
+
+        if (luRange >= 0x80)
+        {
+            br->value = luValue;
+            br->range = luRange;
+            return liBit;
+        }
+        else
+        {
+            do
+            {
+                --liCount;
+                luRange <<= 1;
+                luValue <<= 1;
+                if (liCount == 0)
+                {
+                    liCount = 8;
+                    luValue |= br->buffer[br->pos++];
+                }
+            } while (luRange < 0x80);
+            br->count = liCount;
+        }
+
+        br->value = luValue;
+        br->range = luRange;
+        return liBit;
+    }
+
     const unsigned int KU_ZERO_TOKEN = 0;
     const unsigned int KU_DCT_EOB_TOKEN = 11;
 
-    const int KI_CODE_INTER_NO_MV = 0;
-    const int KI_CODE_USING_GOLDEN = 5;
 
     // Reference frame codes of VP6_Mode2Frame.
     const int KI_GOLDEN_FRAME = 2;
@@ -72,15 +154,15 @@ namespace
     }
 
     // One token: six-bit look-ahead, then a bit-by-bit tree walk when the code is longer.
-    unsigned int HuffDecodeToken(HUFF_BIT_READER* br, const HUFF_LUT_ENTRY* lpTable, const HUFF_NODE* lpTree)
+    unsigned int HuffDecodeToken(HUFF_BIT_READER* br, const unsigned short* lpTable, const HUFF_NODE* lpTree)
     {
-        const HUFF_LUT_ENTRY lEntry = lpTable[HuffPeekBits(br, 6)];
-        HuffConsume(br, lEntry.Length);
-        if (lEntry.Leaf)
-            return lEntry.Value & 0x1F;
+        const unsigned int lEntry = lpTable[HuffPeekBits(br, 6)];
+        HuffConsume(br, (lEntry >> 12));
+        if ((lEntry & 1))
+            return ((lEntry >> 1) & 0x7FF) & 0x1F;
 
         HUFF_CHILD lNode;
-        lNode.Value = lEntry.Value & 0x1F;
+        lNode.Value = ((lEntry >> 1) & 0x7FF) & 0x1F;
         do
         {
             const unsigned int luBit = HuffReadBit(br);
@@ -215,6 +297,243 @@ namespace
 extern "C"
 {
 
+// Add the predicted DC (from the left and above blocks that share the reference frame, else the
+// last DC of that frame) and remember the result.
+void VP6_PredictDC(PB_INSTANCE* pbi, unsigned int bp, short* LastDc, BLOCK_CONTEXT* Above, BLOCK_CONTEXT* Left)
+{
+    const unsigned char Frame = static_cast<unsigned char>(VP6_Mode2Frame[pbi->Mode]);
+    unsigned char Count = 0;
+    int Acc = 0;
+
+    if (Frame == Left->Frame)
+    {
+        Acc = Left->Dc;
+        Count++;
+    }
+    if (Frame == Above->Frame)
+    {
+        Acc += Above->Dc;
+        Count++;
+    }
+
+    if (Count == 0)
+        Acc = LastDc[Frame];
+    if (Count == 2)
+    {
+        Acc += static_cast<unsigned short>(Acc) >> 15;
+        Acc >>= 1;
+    }
+
+    pbi->Coeffs[bp * 64] += static_cast<short>(Acc);
+    LastDc[Frame] = pbi->Coeffs[bp * 64];
+}
+
+// Mode of one luma block of a four-vector macroblock.
+int VP6_DecodeBlockMode(PB_INSTANCE* pbi)
+{
+    unsigned int Choice;
+
+    Choice = DecodeBool128(&pbi->br) << 1;
+    Choice += DecodeBool128(&pbi->br);
+
+    switch (Choice)
+    {
+    case 0:
+        return KI_CODE_INTER_NO_MV;
+    case 1:
+        return KI_CODE_INTER_PLUS_MV;
+    case 2:
+        return KI_CODE_INTER_NEAREST_MV;
+    case 3:
+        return KI_CODE_INTER_NEAR_MV;
+    }
+    return KI_CODE_INTER_NO_MV;
+}
+
+// Mode of an inter macroblock: either the previous macroblock's mode again, or one of the other
+// nine through the context's mode tree.
+int VP6_DecodeMode(PB_INSTANCE* pbi, int LastMode, int Context)
+{
+    int Mode;
+
+    if (!DecodeBool(&pbi->br, pbi->ProbModeSame[Context][LastMode]))
+    {
+        const unsigned char* Probs = pbi->ProbMode[Context][LastMode];
+
+        if (DecodeBool(&pbi->br, Probs[0]))
+        {
+            if (DecodeBool(&pbi->br, Probs[2]))
+            {
+                if (DecodeBool(&pbi->br, Probs[6]))
+                    Mode = KI_CODE_GOLD_NEAREST_MV + DecodeBool(&pbi->br, Probs[8]);
+                else
+                    Mode = KI_CODE_USING_GOLDEN + DecodeBool(&pbi->br, Probs[7]);
+            }
+            else
+            {
+                Mode = KI_CODE_INTRA;
+                if (DecodeBool(&pbi->br, Probs[5]))
+                    Mode = KI_CODE_INTER_FOURMV;
+            }
+        }
+        else
+        {
+            if (DecodeBool(&pbi->br, Probs[1]))
+            {
+                Mode = KI_CODE_INTER_NEAREST_MV + DecodeBool(&pbi->br, Probs[4]);
+            }
+            else
+            {
+                // KI_CODE_INTER_NO_MV or KI_CODE_INTER_PLUS_MV (0x82B5B828).
+                Mode = DecodeBool(&pbi->br, Probs[3]) << 1;
+            }
+        }
+    }
+    else
+    {
+        Mode = LastMode;
+    }
+
+    return Mode;
+}
+
+// A motion vector coded relative to the nearest vector of the mode's reference frame (when that
+// came from one of the two closest neighbours).
+void VP6_decodeMotionVector(PB_INSTANCE* pbi, MOTION_VECTOR* mv, int Mode)
+{
+    int BaseX = 0;
+    int BaseY = 0;
+
+    if (Mode == KI_CODE_INTER_PLUS_MV)
+    {
+        if (pbi->NearestMvIndex < 2)
+        {
+            BaseX = pbi->NearestInterMv.x;
+            BaseY = pbi->NearestInterMv.y;
+        }
+    }
+    else
+    {
+        if (pbi->NearestGoldMvIndex < 2)
+        {
+            BaseX = pbi->NearestGoldMv.x;
+            BaseY = pbi->NearestGoldMv.y;
+        }
+    }
+
+    for (unsigned int i = 0; i < 2; ++i)
+    {
+        int Delta = 0;
+
+        if (DecodeBool(&pbi->br, pbi->IsMvShortProb[i]) == 0)
+        {
+            if (DecodeBool(&pbi->br, pbi->MvShortProbs[i][0]))
+            {
+                if (DecodeBool(&pbi->br, pbi->MvShortProbs[i][4]))
+                    Delta = 6 + DecodeBool(&pbi->br, pbi->MvShortProbs[i][6]);
+                else
+                    Delta = 4 + DecodeBool(&pbi->br, pbi->MvShortProbs[i][5]);
+            }
+            else
+            {
+                if (DecodeBool(&pbi->br, pbi->MvShortProbs[i][1]))
+                    Delta = 2 + DecodeBool(&pbi->br, pbi->MvShortProbs[i][3]);
+                else
+                    Delta = DecodeBool(&pbi->br, pbi->MvShortProbs[i][2]);
+            }
+        }
+        else
+        {
+            // Long form: eight magnitude bits; bit 3 is implied when no higher bit is set.
+            Delta = DecodeBool(&pbi->br, pbi->MvSizeProbs[i][0]);
+            Delta += DecodeBool(&pbi->br, pbi->MvSizeProbs[i][1]) << 1;
+            Delta += DecodeBool(&pbi->br, pbi->MvSizeProbs[i][2]) << 2;
+            Delta += DecodeBool(&pbi->br, pbi->MvSizeProbs[i][7]) << 7;
+            Delta += DecodeBool(&pbi->br, pbi->MvSizeProbs[i][6]) << 6;
+            Delta += DecodeBool(&pbi->br, pbi->MvSizeProbs[i][5]) << 5;
+            Delta += DecodeBool(&pbi->br, pbi->MvSizeProbs[i][4]) << 4;
+
+            if (Delta & 0xF0)
+                Delta += DecodeBool(&pbi->br, pbi->MvSizeProbs[i][3]) << 3;
+            else
+                Delta += 8;
+        }
+
+        if (Delta && DecodeBool(&pbi->br, pbi->MvSignProbs[i]))
+            Delta = -Delta;
+
+        if (i)
+            mv->y = static_cast<short>(Delta + BaseY);
+        else
+            mv->x = static_cast<short>(Delta + BaseX);
+    }
+}
+
+// The first two distinct non-zero vectors among the neighbours that use reference Frame. Type is
+// 0 when both exist, 2 when only the nearest does and 1 when neither does.
+void VP6_FindNearestandNextNearest(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol,
+                                   unsigned char Frame, int* Type)
+{
+    int i;
+    unsigned int Offset;
+    const unsigned int BaseMB = MBrow * pbi->MBCols + MBcol;
+    MOTION_VECTOR ThisMv;
+    MOTION_VECTOR Nearest;
+    MOTION_VECTOR Near;
+    int NearestIndex;
+    int ThisType;
+
+    Nearest.AsInt = 0;
+    Near.AsInt = 0;
+    ThisType = 1;
+
+    for (i = 0; i < 12; i++)
+    {
+        Offset = pbi->mvNearOffset[i] + BaseMB;
+        if (VP6_Mode2Frame[pbi->MbModes[Offset]] == Frame)
+        {
+            ThisMv.AsInt = pbi->MbMotionVectors[Offset].AsInt;
+            if (ThisMv.AsInt)
+            {
+                Nearest.AsInt = ThisMv.AsInt;
+                ThisType = 2;
+                break;
+            }
+        }
+    }
+
+    NearestIndex = i;
+
+    for (i = i + 1; i < 12; i++)
+    {
+        Offset = BaseMB + pbi->mvNearOffset[i];
+        if (VP6_Mode2Frame[pbi->MbModes[Offset]] == Frame)
+        {
+            ThisMv.AsInt = pbi->MbMotionVectors[Offset].AsInt;
+            if (ThisMv.AsInt != Nearest.AsInt && ThisMv.AsInt != 0)
+            {
+                Near.AsInt = ThisMv.AsInt;
+                ThisType = 0;
+                break;
+            }
+        }
+    }
+
+    if (Frame == 1)
+    {
+        *Type = ThisType;
+        pbi->NearestMvIndex = NearestIndex;
+        pbi->NearestInterMv.AsInt = Nearest.AsInt;
+        pbi->NearInterMv.AsInt = Near.AsInt;
+    }
+    else
+    {
+        pbi->NearestGoldMvIndex = NearestIndex;
+        pbi->NearestGoldMv.AsInt = Nearest.AsInt;
+        pbi->NearGoldMv.AsInt = Near.AsInt;
+    }
+}
+
 void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MBcol*/, unsigned int bp)
 {
     short* lpCoeffs = pbi->Coeffs + bp * 64;
@@ -330,6 +649,215 @@ void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MB
     {
         ScalarReconIntra_Xenon(lpDest, pbi->ReconDataBuffer, pbi->ReconStride);
     }
+}
+
+void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol)
+{
+    // Field coding flag, its probability skewed by the previous macroblock's choice.
+    if (pbi->Configuration.Interlaced)
+    {
+        unsigned char lucProb = static_cast<unsigned char>(pbi->ProbInterlaced);
+        if (MBcol > 3)
+        {
+            if (pbi->MbInterlaced)
+                lucProb = static_cast<unsigned char>(lucProb - ((lucProb >> 1) & 0x7F));
+            else
+                lucProb = static_cast<unsigned char>(lucProb + ((256 - lucProb) >> 1));
+        }
+        pbi->MbInterlaced = nDecodeBool(&pbi->br, lucProb);
+    }
+    else
+    {
+        pbi->MbInterlaced = 0;
+    }
+
+    if (pbi->FrameType == 0)
+    {
+        pbi->Mode = KI_CODE_INTRA;
+    }
+    else
+    {
+        int liType;
+        VP6_FindNearestandNextNearest(pbi, MBrow, MBcol, 1, &liType);
+
+        const int liMode = VP6_DecodeMode(pbi, pbi->LastMode, liType);
+        pbi->LastMode = liMode;
+        pbi->MbModes[MBrow * pbi->MBCols + MBcol] = static_cast<signed char>(liMode);
+        pbi->Mode = liMode;
+
+        if (liMode == KI_CODE_INTER_FOURMV)
+        {
+            pbi->BlockMode[0] = VP6_DecodeBlockMode(pbi);
+            pbi->BlockMode[1] = VP6_DecodeBlockMode(pbi);
+            pbi->BlockMode[2] = VP6_DecodeBlockMode(pbi);
+            pbi->BlockMode[3] = VP6_DecodeBlockMode(pbi);
+            pbi->BlockMode[4] = KI_CODE_INTER_FOURMV;
+            pbi->BlockMode[5] = KI_CODE_INTER_FOURMV;
+
+            int liX = 0;
+            int liY = 0;
+            for (int liBlock = 0; liBlock < 4; ++liBlock)
+            {
+                if (pbi->BlockMode[liBlock] == KI_CODE_INTER_NO_MV)
+                {
+                    pbi->Mv[liBlock].x = 0;
+                    pbi->Mv[liBlock].y = 0;
+                }
+                else if (pbi->BlockMode[liBlock] == KI_CODE_INTER_NEAREST_MV)
+                {
+                    pbi->Mv[liBlock].x = pbi->NearestInterMv.x;
+                    pbi->Mv[liBlock].y = pbi->NearestInterMv.y;
+                    liX += pbi->NearestInterMv.x;
+                    liY += pbi->NearestInterMv.y;
+                }
+                else if (pbi->BlockMode[liBlock] == KI_CODE_INTER_NEAR_MV)
+                {
+                    pbi->Mv[liBlock].x = pbi->NearInterMv.x;
+                    pbi->Mv[liBlock].y = pbi->NearInterMv.y;
+                    liX += pbi->NearInterMv.x;
+                    liY += pbi->NearInterMv.y;
+                }
+                else if (pbi->BlockMode[liBlock] == KI_CODE_INTER_PLUS_MV)
+                {
+                    MOTION_VECTOR lMv;
+                    VP6_decodeMotionVector(pbi, &lMv, KI_CODE_INTER_PLUS_MV);
+                    pbi->Mv[liBlock].x = lMv.x;
+                    pbi->Mv[liBlock].y = lMv.y;
+                    liX += lMv.x;
+                    liY += lMv.y;
+                }
+            }
+
+            pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].x = pbi->Mv[3].x;
+            pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].y = pbi->Mv[3].y;
+
+            // Chroma uses the rounded average of the four luma vectors.
+            liX = (liX + (liX >= 0) + 1) >> 2;
+            liY = (liY + (liY >= 0) + 1) >> 2;
+            pbi->Mv[4].x = static_cast<short>(liX);
+            pbi->Mv[4].y = static_cast<short>(liY);
+            pbi->Mv[5].x = static_cast<short>(liX);
+            pbi->Mv[5].y = static_cast<short>(liY);
+        }
+        else
+        {
+            MOTION_VECTOR lMv;
+            int liX;
+            int liY;
+            switch (liMode)
+            {
+            case KI_CODE_INTER_PLUS_MV:
+                VP6_decodeMotionVector(pbi, &lMv, KI_CODE_INTER_PLUS_MV);
+                liX = lMv.x;
+                liY = lMv.y;
+                break;
+            case KI_CODE_INTER_NEAREST_MV:
+                liX = pbi->NearestInterMv.x;
+                liY = pbi->NearestInterMv.y;
+                break;
+            case KI_CODE_INTER_NEAR_MV:
+                liX = pbi->NearInterMv.x;
+                liY = pbi->NearInterMv.y;
+                break;
+            case KI_CODE_GOLDEN_MV:
+                VP6_FindNearestandNextNearest(pbi, MBrow, MBcol, 2, &liType);
+                VP6_decodeMotionVector(pbi, &lMv, KI_CODE_GOLDEN_MV);
+                liX = lMv.x;
+                liY = lMv.y;
+                break;
+            case KI_CODE_GOLD_NEAREST_MV:
+                VP6_FindNearestandNextNearest(pbi, MBrow, MBcol, 2, &liType);
+                liX = pbi->NearestGoldMv.x;
+                liY = pbi->NearestGoldMv.y;
+                break;
+            case KI_CODE_GOLD_NEAR_MV:
+                VP6_FindNearestandNextNearest(pbi, MBrow, MBcol, 2, &liType);
+                liX = pbi->NearGoldMv.x;
+                liY = pbi->NearGoldMv.y;
+                break;
+            default:
+                liX = 0;
+                liY = 0;
+                break;
+            }
+
+            pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].x = static_cast<short>(liX);
+            pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].y = static_cast<short>(liY);
+            for (int liBlock = 0; liBlock < 6; ++liBlock)
+            {
+                pbi->Mv[liBlock].x = static_cast<short>(liX);
+                pbi->Mv[liBlock].y = static_cast<short>(liY);
+                pbi->BlockMode[liBlock] = liMode;
+            }
+        }
+    }
+
+    // Luma: four 8x8 blocks; a field-coded macroblock interleaves its two fields, so the lower
+    // blocks start one line down and every block steps two lines.
+    int liLowerRowOffset;
+    if (pbi->MbInterlaced == 0)
+    {
+        liLowerRowOffset = 8;
+        pbi->ReconStride = pbi->Configuration.YStride;
+    }
+    else
+    {
+        pbi->ReconStride = pbi->Configuration.YStride * 2;
+        liLowerRowOffset = 1;
+    }
+
+    pbi->CurrentStride = pbi->Configuration.YStride;
+    pbi->CurrentPlane = 0;
+    pbi->PixelRow = MBrow * 16;
+    pbi->PixelColumn = MBcol * 16;
+    const int liYOffset = pbi->PixelRow * pbi->CurrentStride + pbi->ReconYDataOffset + pbi->PixelColumn;
+    pbi->ReconOffset = liYOffset;
+    pbi->LastDc = pbi->LastDcValues[0];
+    pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2];
+    pbi->LeftContext = &pbi->LeftBlockContexts[0];
+    pbi->MvShift = 2;
+    pbi->MvMask = 3;
+    VP6_DecodeBlock(pbi, MBrow, MBcol, 0);
+
+    pbi->LeftContext = &pbi->LeftBlockContexts[0];
+    pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2 + 1];
+    pbi->ReconOffset += 8;
+    pbi->PixelColumn += 8;
+    VP6_DecodeBlock(pbi, MBrow, MBcol, 1);
+
+    pbi->LeftContext = &pbi->LeftBlockContexts[1];
+    pbi->ReconOffset = pbi->Configuration.YStride * liLowerRowOffset + liYOffset;
+    pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2];
+    pbi->PixelColumn -= 8;
+    pbi->PixelRow += liLowerRowOffset;
+    VP6_DecodeBlock(pbi, MBrow, MBcol, 2);
+
+    pbi->LeftContext = &pbi->LeftBlockContexts[1];
+    pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2 + 1];
+    pbi->ReconOffset += 8;
+    pbi->PixelColumn += 8;
+    VP6_DecodeBlock(pbi, MBrow, MBcol, 3);
+
+    // Chroma: one 8x8 block per plane.
+    pbi->MvShift = 3;
+    pbi->MvMask = 7;
+    pbi->CurrentPlane = 1;
+    pbi->CurrentStride = pbi->Configuration.UVStride;
+    pbi->PixelRow = MBrow * 8;
+    pbi->AboveContext = &pbi->AboveBlockContexts[1][MBcol];
+    pbi->LeftContext = &pbi->LeftBlockContexts[2];
+    pbi->LastDc = pbi->LastDcValues[1];
+    pbi->PixelColumn = MBcol * 8;
+    pbi->ReconStride = pbi->Configuration.UVStride;
+    pbi->ReconOffset = pbi->PixelRow * pbi->Configuration.UVStride + pbi->ReconUDataOffset + pbi->PixelColumn;
+    VP6_DecodeBlock(pbi, MBrow, MBcol, 4);
+
+    pbi->LeftContext = &pbi->LeftBlockContexts[3];
+    pbi->LastDc = pbi->LastDcValues[2];
+    pbi->CurrentPlane = 2;
+    pbi->AboveContext = &pbi->AboveBlockContexts[2][MBcol];
+    pbi->ReconOffset = pbi->PixelRow * pbi->Configuration.UVStride + pbi->ReconVDataOffset + pbi->PixelColumn;
+    VP6_DecodeBlock(pbi, MBrow, MBcol, 5);
 }
 
 }
