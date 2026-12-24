@@ -105,7 +105,8 @@ namespace BrnPhysics
         void Release();
 
         // --- declared-only (owned by a future ExternallySimulatedBody TU) ---
-        void Translate(Vector3);
+        // DWARF: header-inline, `operator+=` on the position row (ResolveArticulatedJoints 0x825F1428..0x825F144C).
+        void Translate(Vector3 lTranslation) { mTransform.wAxis += lTranslation; }
         void GetInverseTransform(Matrix44Affine&) const;
 
     protected:

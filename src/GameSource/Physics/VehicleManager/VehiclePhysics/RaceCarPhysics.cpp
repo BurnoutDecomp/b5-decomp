@@ -242,16 +242,16 @@ namespace Vehicle
     //
     // FOR THE NEXT PERSON: "absent from the exports" is not the same as "absent from the image".
     // Five sweeps re-derived this block's *addresses* and none of them read the *bytes*.
-    static const f32 KF_TIMEUNTILPUSH_DELAY      = 0.4f;         // flt_82F2A2A4 (SetPlayerVehicleInShowtime seed)
-    static const f32 KF_LAUNCH_PUSH_SPEED        = 20.0f;        // flt_82F2A2A0 (launch impulse scale, m/s)
-    static const f32 KF_LAUNCH_AIRRAM_FACTOR     = 0.02f;        // flt_82F2A2AC
-    static const f32 KF_LAUNCH_AIRRAM_ARG        = 0.1f;         // flt_82F2A2B0
-    static const f32 KF_DAMAGE_BUDGET_SCALE      = 0.06f;        // flt_82F2A2C8 (PlayerParameters::Reset seed)
-    static const f32 KF_BOUNCE_AIRRAM_FACTOR     = 0.004f;       // flt_82F2A2F4
-    static const f32 KF_BOUNCE_AIRRAM_FACTOR_NB  = 0.001f;       // flt_82F2A2F0 (non-boosted bounce)
-    static const f32 KF_BOUNCE_VELOCITY_SCALE    = 3.0f;         // flt_82F2A2EC (+1.0 added inline)
-    static const f32 KF_PUSH_AIRRAM_FACTOR       = 0.01f;        // flt_82F2A29C
-    static const f32 KF_PUSH_SPIN_SCALE          = 500.0f;       // flt_82F2A2A8
+    static f32 KF_TIMEUNTILPUSH_DELAY      = 0.4f;         // flt_82F2A2A4 (SetPlayerVehicleInShowtime seed)
+    static f32 KF_LAUNCH_PUSH_SPEED        = 20.0f;        // flt_82F2A2A0 (launch impulse scale, m/s)
+    static f32 KF_LAUNCH_AIRRAM_FACTOR     = 0.02f;        // flt_82F2A2AC
+    static f32 KF_LAUNCH_AIRRAM_ARG        = 0.1f;         // flt_82F2A2B0
+    static f32 KF_DAMAGE_BUDGET_SCALE      = 0.06f;        // flt_82F2A2C8 (PlayerParameters::Reset seed)
+    static f32 KF_BOUNCE_AIRRAM_FACTOR     = 0.004f;       // flt_82F2A2F4
+    static f32 KF_BOUNCE_AIRRAM_FACTOR_NB  = 0.001f;       // flt_82F2A2F0 (non-boosted bounce)
+    static f32 KF_BOUNCE_VELOCITY_SCALE    = 3.0f;         // flt_82F2A2EC (+1.0 added inline)
+    static f32 KF_PUSH_AIRRAM_FACTOR       = 0.01f;        // flt_82F2A29C
+    static f32 KF_PUSH_SPIN_SCALE          = 500.0f;       // flt_82F2A2A8
     // RENAMED, NOT JUST FILLED. The five CapShowtimeVelocities caps were carried as a single
     // "speed then vertical" ladder, and the numbers made that reading impossible (an "uncapped"
     // vertical of 9 sitting BELOW the boosting vertical of 20). Re-deriving @0x825D7600 from the
@@ -264,46 +264,46 @@ namespace Vehicle
     // vertical-speed ceiling of 9 m/s, which is why it is smaller than 20 and why it is not
     // ordered with the others. Values were always certain; the semantics were not, and they were
     // wrong. Old names kept in these comments so the previous spellings stay greppable.
-    static const f32 KF_CAP_ANGULAR              = 2.0f;         // flt_82F2A2D8 (was KF_CAP_SPEED)
-    static const f32 KF_CAP_ANGULAR_BOOST        = 4.0f;         // flt_82F2A2DC (was KF_CAP_SPEED_BOOST)
-    static const f32 KF_CAP_LINEAR               = 8.0f;         // flt_82F2A2E0 (was KF_CAP_VERT)
-    static const f32 KF_CAP_LINEAR_BOOST         = 20.0f;        // flt_82F2A2E4 (was KF_CAP_VERT_BOOST)
-    static const f32 KF_CAP_VERTICAL_SPEED       = 9.0f;         // flt_82F2A2E8 (was KF_CAP_VERT_UNCAPPED)
+    static f32 KF_CAP_ANGULAR              = 2.0f;         // flt_82F2A2D8 (was KF_CAP_SPEED)
+    static f32 KF_CAP_ANGULAR_BOOST        = 4.0f;         // flt_82F2A2DC (was KF_CAP_SPEED_BOOST)
+    static f32 KF_CAP_LINEAR               = 8.0f;         // flt_82F2A2E0 (was KF_CAP_VERT)
+    static f32 KF_CAP_LINEAR_BOOST         = 20.0f;        // flt_82F2A2E4 (was KF_CAP_VERT_BOOST)
+    static f32 KF_CAP_VERTICAL_SPEED       = 9.0f;         // flt_82F2A2E8 (was KF_CAP_VERT_UNCAPPED)
     // ---- showtime/aftertouch constants, ALL image-attested (2026-08-24 showtime wave: every
     // value below was either already in rodata_bulk from the physics11 audit or freshly read
     // with idat off the ARTIST i64 copy; the .data splats cite their static-init writer). ----
-    static const f32 KF_BOUNCE_SPIN_SCALE        = 10000.0f;     // flt_82F2A2CC (good-bounce camX spin)
+    static f32 KF_BOUNCE_SPIN_SCALE        = 10000.0f;     // flt_82F2A2CC (good-bounce camX spin)
     static const f32 KF_BOUNCE_AIRRAM_FACTOR_DEV = 0.0f;         // flt_82FB7E2C: NO static-init writer
                                                                  // (dev-watch block, ships 0) -- the
                                                                  // not-boosting bounce AirRam factor
-    static const f32 KF_IDEAL_SPEED_MIN          = 5.0f;         // flt_82F2A330 (was KF_IDEAL_T_BASE --
+    static f32 KF_IDEAL_SPEED_MIN          = 5.0f;         // flt_82F2A330 (was KF_IDEAL_T_BASE --
                                                                  // it is a SPEED CLAMP low bound, not a
                                                                  // "t base"; old name kept greppable)
-    static const f32 KF_IDEAL_SPEED_MAX          = 20.0f;        // flt_82F2A334 (speed clamp high bound)
-    static const f32 KF_AT_FORCE_YAW             = 12000.0f;     // flt_82F2A308 (negated at use)
-    static const f32 KF_AT_FORCE_PITCH_UP        = 8000.0f;      // flt_82F2A30C (pitch >= 0; negated)
-    static const f32 KF_AT_FORCE_PITCH_DOWN      = 20000.0f;     // flt_82F2A310 (pitch < 0; negated)
-    static const f32 KF_AT_NONSHOWTIME_SCALE     = 1.5f;         // flt_82F2A2B4
-    static const f32 KF_AT_ROLL_SCALAR           = -2000.0f;     // flt_82F2A304. RENAMED: this was
+    static f32 KF_IDEAL_SPEED_MAX          = 20.0f;        // flt_82F2A334 (speed clamp high bound)
+    static f32 KF_AT_FORCE_YAW             = 12000.0f;     // flt_82F2A308 (negated at use)
+    static f32 KF_AT_FORCE_PITCH_UP        = 8000.0f;      // flt_82F2A30C (pitch >= 0; negated)
+    static f32 KF_AT_FORCE_PITCH_DOWN      = 20000.0f;     // flt_82F2A310 (pitch < 0; negated)
+    static f32 KF_AT_NONSHOWTIME_SCALE     = 1.5f;         // flt_82F2A2B4
+    static f32 KF_AT_ROLL_SCALAR           = -2000.0f;     // flt_82F2A304. RENAMED: this was
                                                                  // KF_AFTERTOUCH_LAT "lateral force
                                                                  // scale" -- MISBOUND. The asm consumes
                                                                  // it @0x8262F2E4 in the ANGULAR yaw-
                                                                  // impulse channel (x the aftertouch
                                                                  // scalar), never the lateral force.
-    static const f32 KF_AT_LEVER_IMPULSE_YAW     = 1400.0f;      // flt_82F2A2FC (|yaw| lever impulse)
-    static const f32 KF_AT_LEVER_IMPULSE_PITCH   = 1400.0f;      // flt_82F2A300 (|pitch| lever impulse)
+    static f32 KF_AT_LEVER_IMPULSE_YAW     = 1400.0f;      // flt_82F2A2FC (|yaw| lever impulse)
+    static f32 KF_AT_LEVER_IMPULSE_PITCH   = 1400.0f;      // flt_82F2A300 (|pitch| lever impulse)
     static const f32 KF_AT_LEVER_ARM             = 4.0f;         // flt_8208FA0C (+/-4 m lever offset)
-    static const f32 KF_AT_ENABLE_AIR_FACTOR     = 0.4f;         // flt_82F2A2D0 (time-in-air > gate)
-    static const f32 KF_AT_ENABLE_GROUND_FACTOR  = 0.1f;         // flt_82F2A2D4
-    static const f32 KF_AT_TILT_GATE             = 0.2f;         // flt_82F2A314 (|SIXAXIS tilt| >=)
-    static const f32 KF_AT_TILT_GAIN             = 0.2f;         // flt_82F2A318 (yaw += sign * gain)
-    static const f32 KF_AIRTIME_GATE             = 0.5f;         // flt_82F2A2F8 (+0x1060.z compare, the
+    static f32 KF_AT_ENABLE_AIR_FACTOR     = 0.4f;         // flt_82F2A2D0 (time-in-air > gate)
+    static f32 KF_AT_ENABLE_GROUND_FACTOR  = 0.1f;         // flt_82F2A2D4
+    static f32 KF_AT_TILT_GATE             = 0.2f;         // flt_82F2A314 (|SIXAXIS tilt| >=)
+    static f32 KF_AT_TILT_GAIN             = 0.2f;         // flt_82F2A318 (yaw += sign * gain)
+    static f32 KF_AIRTIME_GATE             = 0.5f;         // flt_82F2A2F8 (+0x1060.z compare, the
                                                                  // aftertouch/assist "really airborne")
-    static const f32 KF_TARGET_SCORE_GATE        = 0.765999973f; // flt_82F2A328 (dot(aim,toTarget) >)
-    static const f32 KF_TARGET_STICKINESS        = 0.5f;         // flt_82F2A32C (x weight when same id)
-    static const f32 KF_TARGET_MIN_DISTANCE      = 2.0f;         // flt_82F2A324 (assist-force gate)
-    static const f32 KF_ASSIST_FORCE_PER_METRE   = 4000.0f;      // flt_82F2A31C
-    static const f32 KF_ASSIST_FORCE_CAP         = 14000.0f;     // flt_82F2A320 (fsel min clamp)
+    static f32 KF_TARGET_SCORE_GATE        = 0.765999973f; // flt_82F2A328 (dot(aim,toTarget) >)
+    static f32 KF_TARGET_STICKINESS        = 0.5f;         // flt_82F2A32C (x weight when same id)
+    static f32 KF_TARGET_MIN_DISTANCE      = 2.0f;         // flt_82F2A324 (assist-force gate)
+    static f32 KF_ASSIST_FORCE_PER_METRE   = 4000.0f;      // flt_82F2A31C
+    static f32 KF_ASSIST_FORCE_CAP         = 14000.0f;     // flt_82F2A320 (fsel min clamp)
     static const f32 KF_FORCESET_HEIGHT          = 2.5f;         // flt_82005548 (force-set bounce height gate)
     static const f32 KF_PITCH_NEAR_GROUND        = 2.0f;         // flt_82001D9C (pitch-up impulse height gate)
     static const f32 KF_LAUNCH_MIN_SPEED2D       = 0.0099999998f;// inline 0.01 (launch direction fallback)

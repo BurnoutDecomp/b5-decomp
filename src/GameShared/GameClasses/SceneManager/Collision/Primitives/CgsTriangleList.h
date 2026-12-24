@@ -64,7 +64,14 @@ namespace CgsCollision
 
         // ValidateTriangles @ 0x825C0C28 — run Triangle4::AssertIsValid over every
         // record in the list (debug validation; no-op when the list is empty).
-        void ValidateTriangles() const;
+        // Defined in the class: AddTrafficTractionLineTests 0x8261D934..0x8261D964 expands it.
+        void ValidateTriangles() const
+        {
+            for (s32 liTriangle = 0; liTriangle < miNumTriangles; ++liTriangle)
+            {
+                mpTriangles[liTriangle].AssertIsValid();
+            }
+        }
     };
 }
 }

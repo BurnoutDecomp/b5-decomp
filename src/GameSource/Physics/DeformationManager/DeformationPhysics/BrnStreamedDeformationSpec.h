@@ -190,6 +190,21 @@ namespace Deformation
         // out-of-line copy): the address one past the last locator point, the array's end.
         void* GetEndOfArray() const { return mpaLocatorPoints + muNumLocators; }
 
+        // DWARF `uint32_t FindFirstLocator(ETagPointType) const`: the first locator of a type, the count when there is none
+        // (expanded twice in PhysicalTrafficVehicle::SetArticulated, 0x825F3CB4..0x825F3D0C).
+        u32 FindFirstLocator(ETagPointType leTagPointType) const
+        {
+            u32 luLocator;
+            for (luLocator = 0; luLocator < muNumLocators; ++luLocator)
+            {
+                if (mpaLocatorPoints[luLocator].meTagPointType == leTagPointType)
+                {
+                    break;
+                }
+            }
+            return luLocator;
+        }
+
         // Batch (all bounds-assert luTag < muNumLocators, non-gating tripwires):
         LocatorPointSpec       CreateLo(u32 luTag) const;      // X360 0x825E32F0 return-by-value copy (BrnStreamedDeformationSpec.cpp:481)
         // DWARF h:94 / h:98, header-inline (out-of-line copies 0x82704930 / 0x825B31E0): ARTIST expands both in

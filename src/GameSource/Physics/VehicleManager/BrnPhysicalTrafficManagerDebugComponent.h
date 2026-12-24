@@ -68,12 +68,12 @@ namespace Vehicle
                           const VehiclePhysics* lpVehicle,
                           CgsDev::Debug3DImmediateRender* lpDisplay) const;
         // @0x825C9E90 -- draw the cone surface and radial base markers.
-        void RenderCone(Vector3 lvConeStart, Vector3 lvConeDirection, VecFloat lvfConeLength,
-                        u32 luColour, VecFloat lvfTheta,
+        void RenderCone(Vector3 lConeStart, Vector3 lConeDir, VecFloat lfConeLength,
+                        rw::RGBA lConeColour, VecFloat lfTheta,
                         CgsDev::Debug3DImmediateRender* lpDisplay) const;
         // @0x825EDD98 / @0x825CA2B8.
         void RenderDriverControls(CgsDev::Debug3DImmediateRender* lpDisplay);
-        void RenderControls(Vector3 lvPosition, const BrnPlayerDriverControls* lpControls,
+        void RenderControls(Vector3 lVehiclePos, const BrnPlayerDriverControls* lpControls,
                             CgsDev::Debug3DImmediateRender* lpDisplay);
 
         // @0x825ED508 is a named ARTIST export hole called by RenderWorld. It also consumes the

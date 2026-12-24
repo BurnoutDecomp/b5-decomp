@@ -11,10 +11,9 @@
 #include "rw/math/vpu/matrix44affine_operation.h" // TransformPoint / TransformVector
 #include "rw/math/vpu/matrix44_operation.h"       // full view-projection inverse
 #include "rw/math/vpu/vector3_operation.h"         // Cross / Normalize / IsValid
-#include "SDKs/XboxMath/XMVectorTan.h"           // RenderCone's original 0x825CA1FC call
+#include "SDKs/EATech/include/rw/math/vpu/detail/trig_operation_inline.h"   // Tan / DegToRad
 
 #include <cstddef>   // offsetof (layout asserts)
-#include <cmath>
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManagerDebugComponent.cpp"
 // BrnPhysics::Vehicle::PhysicalTrafficManagerDebugComponent - Construct, the debug menu page, and
 // the ARTIST-attested world-render path for physical traffic.
@@ -23,163 +22,70 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    namespace
-    {
-        Vector3 MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(float lfX, float lfY, float lfZ, float lfW)
-        {
-            Vector3 lResult;
-            rw::math::vpu::VectorIntrinsic& lvValue = lResult.GetVector();
-            lvValue.v[0] = lfX;
-            lvValue.v[1] = lfY;
-            lvValue.v[2] = lfZ;
-            lvValue.v[3] = lfW;
-            return lResult;
-        }
-
-        float ControlsFlush(float lfValue)
-        {
-            union FloatBits
-            {
-                float mfValue;
-                u32 muBits;
-            } lBits;
-            lBits.mfValue = lfValue;
-            if ((lBits.muBits & 0x7F800000u) == 0u && (lBits.muBits & 0x007FFFFFu) != 0u)
-                lBits.muBits &= 0x80000000u;
-            return lBits.mfValue;
-        }
-
-        float ControlsMultiplyAdd(float lfA, float lfB, float lfC)
-        {
-            return ControlsFlush(rw::math::vpu::SLerpDetail::MultiplyAdd(
-                ControlsFlush(lfA), ControlsFlush(lfB), ControlsFlush(lfC)));
-        }
-
-        Vector3 ControlsScale(Vector3 lvValue, float lfScale)
-        {
-            lfScale = ControlsFlush(lfScale);
-            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(ControlsFlush(ControlsFlush(lvValue.GetVector().x) * lfScale),
-                           ControlsFlush(ControlsFlush(lvValue.GetVector().y) * lfScale),
-                           ControlsFlush(ControlsFlush(lvValue.GetVector().z) * lfScale),
-                           ControlsFlush(ControlsFlush(lvValue.GetVector().w) * lfScale));
-        }
-
-        Vector3 ControlsScaleAdd(Vector3 lvValue, float lfScale, Vector3 lvBase)
-        {
-            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(ControlsMultiplyAdd(lvValue.GetVector().x, lfScale, lvBase.GetVector().x),
-                           ControlsMultiplyAdd(lvValue.GetVector().y, lfScale, lvBase.GetVector().y),
-                           ControlsMultiplyAdd(lvValue.GetVector().z, lfScale, lvBase.GetVector().z),
-                           ControlsMultiplyAdd(lvValue.GetVector().w, lfScale, lvBase.GetVector().w));
-        }
-
-        Vector3 ControlsAdd(Vector3 lvA, Vector3 lvB)
-        {
-            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(ControlsFlush(ControlsFlush(lvA.GetVector().x) + ControlsFlush(lvB.GetVector().x)),
-                           ControlsFlush(ControlsFlush(lvA.GetVector().y) + ControlsFlush(lvB.GetVector().y)),
-                           ControlsFlush(ControlsFlush(lvA.GetVector().z) + ControlsFlush(lvB.GetVector().z)),
-                           ControlsFlush(ControlsFlush(lvA.GetVector().w) + ControlsFlush(lvB.GetVector().w)));
-        }
-
-        Vector3 ControlsSubtract(Vector3 lvA, Vector3 lvB)
-        {
-            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(ControlsFlush(ControlsFlush(lvA.GetVector().x) - ControlsFlush(lvB.GetVector().x)),
-                           ControlsFlush(ControlsFlush(lvA.GetVector().y) - ControlsFlush(lvB.GetVector().y)),
-                           ControlsFlush(ControlsFlush(lvA.GetVector().z) - ControlsFlush(lvB.GetVector().z)),
-                           ControlsFlush(ControlsFlush(lvA.GetVector().w) - ControlsFlush(lvB.GetVector().w)));
-        }
-
-        float ControlsNegativeMultiplySubtract(float lfA, float lfB, float lfC)
-        {
-            const float lfDifference = ControlsFlush(
-                rw::math::vpu::SLerpDetail::MultiplyAdd(
-                    ControlsFlush(lfA), ControlsFlush(lfB), -ControlsFlush(lfC)));
-            return lfDifference != lfDifference ? lfDifference : -lfDifference;
-        }
-
-        Vector3 ConeCross(Vector3 lvA, Vector3 lvB)
-        {
-            return MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(
-                ControlsNegativeMultiplySubtract(lvA.GetVector().z, lvB.GetVector().y, ControlsFlush(ControlsFlush(lvA.GetVector().y) * ControlsFlush(lvB.GetVector().z))),
-                ControlsNegativeMultiplySubtract(lvA.GetVector().x, lvB.GetVector().z, ControlsFlush(ControlsFlush(lvA.GetVector().z) * ControlsFlush(lvB.GetVector().x))),
-                ControlsNegativeMultiplySubtract(lvA.GetVector().y, lvB.GetVector().x, ControlsFlush(ControlsFlush(lvA.GetVector().x) * ControlsFlush(lvB.GetVector().y))),
-                ControlsNegativeMultiplySubtract(lvA.GetVector().w, lvB.GetVector().w, ControlsFlush(ControlsFlush(lvA.GetVector().w) * ControlsFlush(lvB.GetVector().w))));
-        }
-
-        Vector3 NormalizeConeBasis(Vector3 lvValue)
-        {
-            const Vector3 lvFlushed = MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(
-                ControlsFlush(lvValue.GetVector().x), ControlsFlush(lvValue.GetVector().y),
-                ControlsFlush(lvValue.GetVector().z), ControlsFlush(lvValue.GetVector().w));
-            const float lfLengthSquared = rw::math::vpu::SLerpDetail::Dot3(lvFlushed, lvFlushed);
-            // ARTIST 0x825CA0EC..110 / 128..14C and its alternate arm:
-            // two rsqrt refinements, with NO zero-vector fallback.
-            return ControlsScale(lvValue, rw::math::vpu::SLerpDetail::RefinedReciprocalSqrt(lfLengthSquared, 2));
-        }
-    }
-
-    // RenderControls @0x825CA2B8. v1 is the world point, r4 the controls and r5
-    // the renderer; this is unused. The clip test uses Z before any perspective
-    // divide. The full inverse's first two rows form the billboard, with only
-    // the first row scaled by virtual-screen height / width.
+    // RenderControls @0x825CA2B8. DWARF locals :699..:768 (PS3 lines :693..:771): the controls drawn on a screen-aligned
+    // billboard above the vehicle, whose axes are the first two rows of the inverse view-projection matrix.
     void PhysicalTrafficManagerDebugComponent::RenderControls(
-        Vector3 lvPosition, const BrnPlayerDriverControls* lpControls,
+        Vector3 lVehiclePos, const BrnPlayerDriverControls* lpControls,
         CgsDev::Debug3DImmediateRender* lpDisplay)
     {
         CGS_ASSERT_AT(lpControls != 0, "lpControls", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 695); // :695
         CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 696);   // :696
 
-        const Vector3 lvCentre = ControlsAdd(lvPosition, Vector3(0.0f, 2.5f, 0.0f));
-        const Matrix44 lViewProjection = lpDisplay->GetViewProjectionMatrix();
-        const float lfClipZ = ControlsMultiplyAdd(lViewProjection.zAxis.GetVector().z, lvCentre.GetVector().z,
-            ControlsMultiplyAdd(lViewProjection.yAxis.GetVector().z, lvCentre.GetVector().y,
-                ControlsMultiplyAdd(lViewProjection.xAxis.GetVector().z, lvCentre.GetVector().x, lViewProjection.wAxis.GetVector().z)));
-        if (0.001f > lfClipZ) // equality and unordered values continue, as vcmpgtfp does
+        Vector3 lBase = lVehiclePos + Vector3(0.0f, 2.5f, 0.0f); // 0x82005548
+        Vector3 lScreenBase = rw::math::vpu::TransformPoint(lBase, lpDisplay->GetViewProjectionMatrix());
+        if (lScreenBase.GetZ() < 0.001f) // 0x82013F90
+        {
             return;
+        }
 
-        Vector4 lvfDeterminant;
-        const Matrix44 lInverse = rw::math::vpu::Inverse(lViewProjection, lvfDeterminant);
-        const Vector2 lvScreenSize = lpDisplay->GetVirtualScreenSize();
-        // 0x825CA4C4..0x825CA4D8: vrefp plus TWO unguarded Newton steps,
-        // then a separately rounded multiply by the screen height.
-        const float lfAspect = ControlsFlush(
-            rw::math::vpu::SLerpDetail::RefinedReciprocal(lvScreenSize.mV.x, 2) * ControlsFlush(lvScreenSize.mV.y));
-        const Vector3 lvRight = ControlsScale(
-            MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(lInverse.xAxis.GetVector().x, lInverse.xAxis.GetVector().y,
-                                 lInverse.xAxis.GetVector().z, lInverse.xAxis.GetVector().w), lfAspect);
-        const Vector3 lvUp = MakeVector3FromLanes_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT(lInverse.yAxis.GetVector().x, lInverse.yAxis.GetVector().y,
-                                                  lInverse.yAxis.GetVector().z, lInverse.yAxis.GetVector().w);
+        Matrix44 lInvVP = rw::math::vpu::Inverse(lpDisplay->GetViewProjectionMatrix());
+        Vector3 lScreenUp;
+        Vector3 lScreenRight;
+        lScreenUp = lInvVP.yAxis;
+        lScreenRight = lInvVP.xAxis
+            * (lpDisplay->GetVirtualScreenSize().GetY() / lpDisplay->GetVirtualScreenSize().GetX());
 
-        rw::RGBA lBackground, lSteeringColour, lBrakeColour, lGasColour;
-        lBackground.m_rgba = 0xFF008CB4u;     // dword_82FBA074
-        lSteeringColour.m_rgba = 0xFF008CFFu; // dword_82FBA070
-        lBrakeColour.m_rgba = 0xE63C3CB4u;    // dword_82FBA050
-        lGasColour.m_rgba = 0xE6B43C3Cu;      // dword_82FBA034
+        static const rw::RGBA K_BAR_SCALE_COL(180, 140, 0, 255);         // 0x82FBA074
 
-        lpDisplay->DrawLine(ControlsSubtract(lvCentre, ControlsScale(lvRight, 2.0f)),
-                            ControlsScaleAdd(lvRight, 2.0f, lvCentre), lBackground);
-        const Vector3 lvSteering = ControlsScaleAdd(lvRight, lpControls->mfSteering * 2.0f, lvCentre);
-        lpDisplay->DrawLine(ControlsScaleAdd(lvUp, 0.2f, lvSteering),
-                            ControlsSubtract(lvSteering, ControlsScale(lvUp, 0.2f)), lSteeringColour);
+        static const f32 KF_STEERING_BAR_HLEN = 2.0f;                           // 0x82001D9C
+        static const f32 KF_STEERING_MARKER_HHEIGHT = 0.2f;                     // 0x82004744
+        static const rw::RGBA K_STEERING_MARKER_COL(255, 140, 0, 255);   // 0x82FBA070
 
-        const Vector3 lvBrake = ControlsScaleAdd(lvUp, 0.4f,
-            ControlsScaleAdd(lvRight, -0.8f, lvCentre)); // unk_82FBA060
-        lpDisplay->DrawLine(lvBrake, ControlsScaleAdd(lvUp, 1.5f, lvBrake), lBackground);
-        const Vector3 lvBrakeHalfWidth = ControlsScale(lvRight, 0.3f);
-        const Vector3 lvBrakeHeight = ControlsScale(lvUp, lpControls->mfBrake * 1.5f);
-        const Vector3 lvBrakeLeft = ControlsSubtract(lvBrake, lvBrakeHalfWidth);
-        const Vector3 lvBrakeRight = ControlsAdd(lvBrake, lvBrakeHalfWidth);
-        lpDisplay->DrawSolidQuad(lvBrakeLeft, lvBrakeRight,
-            ControlsAdd(lvBrakeRight, lvBrakeHeight), ControlsAdd(lvBrakeLeft, lvBrakeHeight), lBrakeColour);
+        Vector3 lSteerBarLeft = lBase - lScreenRight * KF_STEERING_BAR_HLEN;
+        Vector3 lSteerBarRight = lBase + lScreenRight * KF_STEERING_BAR_HLEN;
+        lpDisplay->DrawLine(lSteerBarLeft, lSteerBarRight, K_BAR_SCALE_COL);
+        Vector3 lSteerMarkerPos = lBase + lScreenRight * (lpControls->mfSteering * KF_STEERING_BAR_HLEN);
+        Vector3 lSteerMarkerTop = lSteerMarkerPos + lScreenUp * KF_STEERING_MARKER_HHEIGHT;
+        Vector3 lSteerMarkerBottom = lSteerMarkerPos - lScreenUp * KF_STEERING_MARKER_HHEIGHT;
+        lpDisplay->DrawLine(lSteerMarkerTop, lSteerMarkerBottom, K_STEERING_MARKER_COL);
 
-        const Vector3 lvGas = ControlsScaleAdd(lvUp, 0.4f,
-            ControlsScaleAdd(lvRight, 0.8f, lvCentre)); // unk_82FBA040
-        lpDisplay->DrawLine(lvGas, ControlsScaleAdd(lvUp, 1.5f, lvGas), lBackground);
-        const Vector3 lvGasHalfWidth = ControlsScale(lvRight, 0.3f);
-        const Vector3 lvGasHeight = ControlsScale(lvUp, lpControls->mfGas * 1.5f);
-        const Vector3 lvGasLeft = ControlsSubtract(lvGas, lvGasHalfWidth);
-        const Vector3 lvGasRight = ControlsAdd(lvGas, lvGasHalfWidth);
-        lpDisplay->DrawSolidQuad(lvGasLeft, lvGasRight,
-            ControlsAdd(lvGasRight, lvGasHeight), ControlsAdd(lvGasLeft, lvGasHeight), lGasColour);
+        static const Vector2 K_BRAKE_OFFSET_POS(-0.8f, 0.4f);            // 0x82FBA060 (0x8200D564 / 0x8200473C)
+        static const f32 KF_BRAKE_BAR_HEIGHT = 1.5f;                            // 0x820945DC
+        static const f32 KF_BRAKE_BAR_HWIDTH = 0.3f;                            // 0x82004740
+        static const rw::RGBA K_BRAKE_MARKER_COL(180, 60, 60, 230);      // 0x82FBA050
+        Vector3 lBrakeBase = lBase + lScreenRight * K_BRAKE_OFFSET_POS.GetX() + lScreenUp * K_BRAKE_OFFSET_POS.GetY();
+        lpDisplay->DrawLine(lBrakeBase, lBrakeBase + lScreenUp * KF_BRAKE_BAR_HEIGHT, K_BAR_SCALE_COL);
+        Vector3 lBrakeHDelta = lScreenRight * KF_BRAKE_BAR_HWIDTH;
+        Vector3 lBrakeVDelta = lScreenUp * (lpControls->mfBrake * KF_BRAKE_BAR_HEIGHT);
+        Vector3 lBrakeBarBL = lBrakeBase - lBrakeHDelta;
+        Vector3 lBrakeBarBR = lBrakeBase + lBrakeHDelta;
+        Vector3 lBrakeBarTR = lBrakeBarBR + lBrakeVDelta;
+        Vector3 lBrakeBarTL = lBrakeBarBL + lBrakeVDelta;
+        lpDisplay->DrawSolidQuad(lBrakeBarBL, lBrakeBarBR, lBrakeBarTR, lBrakeBarTL, K_BRAKE_MARKER_COL);
+
+        static const Vector2 K_GAS_OFFSET_POS(0.8f, 0.4f);               // 0x82FBA040 (0x8208F9C8 / 0x8200473C)
+        static const f32 KF_GAS_BAR_HEIGHT = 1.5f;                              // 0x820945DC
+        static const f32 KF_GAS_BAR_HWIDTH = 0.3f;                              // 0x82004740
+        static const rw::RGBA K_GAS_MARKER_COL(60, 60, 180, 230);        // 0x82FBA034
+        Vector3 lGasBase = lBase + lScreenRight * K_GAS_OFFSET_POS.GetX() + lScreenUp * K_GAS_OFFSET_POS.GetY();
+        lpDisplay->DrawLine(lGasBase, lGasBase + lScreenUp * KF_GAS_BAR_HEIGHT, K_BAR_SCALE_COL);
+        Vector3 lGasHDelta = lScreenRight * KF_GAS_BAR_HWIDTH;
+        Vector3 lGasVDelta = lScreenUp * (lpControls->mfGas * KF_GAS_BAR_HEIGHT);
+        Vector3 lGasBarBL = lGasBase - lGasHDelta;
+        Vector3 lGasBarBR = lGasBase + lGasHDelta;
+        Vector3 lGasBarTR = lGasBarBR + lGasVDelta;
+        Vector3 lGasBarTL = lGasBarBL + lGasVDelta;
+        lpDisplay->DrawSolidQuad(lGasBarBL, lGasBarBR, lGasBarTR, lGasBarTL, K_GAS_MARKER_COL);
     }
 
     // ========================================================================================
@@ -198,6 +104,7 @@ namespace Vehicle
     // ========================================================================================
     void PhysicalTrafficManagerDebugComponent::Construct(PhysicalTrafficManager* lpTrafficManager)
     {
+        CgsDev::DebugComponent::Construct();   // ARTIST 0x82636DF8 (folded at 0x8284CB38)
 
         mpTrafficManager           = lpTrafficManager;  // stw  r31,   0x0C(r29)
         mbDrawTrafficAirRams       = false;             // stb  0,     0x10(r29)
@@ -344,14 +251,10 @@ namespace Vehicle
         CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 563); // :563
         CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 564); // :564
 
-        // DWARF locals (cpp:566..593): lAirRamPos, lAirRamImpulse, lVehicleTransform, lAirRamDir, lConeColour,
-        // lfConeLength. ARTIST's order: the transform copy, the position through TransformPoint, the impulse (body
-        // space through TransformVector), the magnitude gate against 0.01f / mfAirRamLengthScale (0x82002138), the
-        // negated Normalize, the cone length = scale * Sqrt(magnitude) and an 8 degree half angle (0x82004C88).
-        Vector3 lAirRamPos;
-        Vector3 lAirRamImpulse;
-        const Matrix44Affine lVehicleTransform(lpVehicle->GetTransform());
-        lAirRamImpulse = lpAirRam->mImpulse;
+        // DWARF locals (cpp:566..593); ARTIST loads the impulse and the position before the space test (0x825EDB5C / 0x825EDB70).
+        Vector3 lAirRamPos = lpAirRam->mPosition;
+        Vector3 lAirRamImpulse = lpAirRam->mImpulse;
+        Matrix44Affine lVehicleTransform = lpVehicle->GetTransform();
         if (lpAirRam->meImpulseSpace == rw::physics::BODY_SPACE)
         {
             lAirRamImpulse = rw::math::vpu::TransformVector(lAirRamImpulse, lVehicleTransform);
@@ -362,70 +265,59 @@ namespace Vehicle
                        "lpAirRam->meImpulseSpace == rw::physics::WORLD_SPACE", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 577); // :577
         }
 
-        if (rw::math::vpu::Magnitude(lAirRamImpulse) < VecFloat(0.01f / mfAirRamLengthScale)) // 0x82002138
+        lAirRamPos = rw::math::vpu::TransformPoint(lAirRamPos, lVehicleTransform);
+        if (rw::math::vpu::Magnitude(lAirRamImpulse) < 0.01f / mfAirRamLengthScale) // 0x82002138, :585
+        {
             return;
+        }
 
-        lAirRamPos = rw::math::vpu::TransformPoint(lpAirRam->mPosition, lVehicleTransform);
-        const Vector3 lAirRamDir = -rw::math::vpu::Normalize(lAirRamImpulse);
-        const rw::RGBA lConeColour(0xB4, 0xB4, 0xFF, 0x96); // 0x96FFB4B4, renderer's packed low-red order
-        const VecFloat lfConeLength = rw::math::vpu::Sqrt(rw::math::vpu::Magnitude(lAirRamImpulse)) * mfAirRamLengthScale;
-        RenderCone(lAirRamPos, lAirRamDir, lfConeLength, lConeColour.m_rgba,
-                   rw::math::vpu::DegToRad(VecFloat(8.0f)), lpDisplay); // 0x82004C88 * 0x8208F5F4 (DEGREES_TO_RADIANS)
+        Vector3 lAirRamDir = rw::math::vpu::Normalize(lAirRamImpulse);
+        rw::RGBA lConeColour(180, 180, 255, 150);
+        VecFloat lfConeLength = rw::math::vpu::Sqrt(rw::math::vpu::Magnitude(lAirRamImpulse)) * mfAirRamLengthScale;
+        RenderCone(lAirRamPos, -lAirRamDir, lfConeLength, lConeColour, rw::math::vpu::DegToRad(8.0f), lpDisplay); // 0x82004C88 * 0x8208F5F4 (DEGREES_TO_RADIANS)
     }
 
     // ========================================================================================
     // RenderCone @0x825C9E90
     // ========================================================================================
     void PhysicalTrafficManagerDebugComponent::RenderCone(
-        Vector3 lvConeStart, Vector3 lvConeDirection, VecFloat lvfConeLength,
-        u32 luColour, VecFloat lvfTheta,
+        Vector3 lConeStart, Vector3 lConeDir, VecFloat lfConeLength,
+        rw::RGBA lConeColour, VecFloat lfTheta,
         CgsDev::Debug3DImmediateRender* lpDisplay) const
     {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lvConeStart), "IsValid( lConeStart )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 618); // :618
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lvConeDirection), "IsValid( lConeDir )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 619); // :619
-        // 0x825C9FD4/0x825CA008 compare the WHOLE VecFloat register with itself.
-        CGS_ASSERT_AT(lvfConeLength.GetVector().x == lvfConeLength.GetVector().x && lvfConeLength.GetVector().y == lvfConeLength.GetVector().y
-                   && lvfConeLength.GetVector().z == lvfConeLength.GetVector().z && lvfConeLength.GetVector().w == lvfConeLength.GetVector().w,
-                   "IsValid( lfConeLength )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 620); // :620
-        CGS_ASSERT_AT(lvfTheta.GetVector().x == lvfTheta.GetVector().x && lvfTheta.GetVector().y == lvfTheta.GetVector().y
-                   && lvfTheta.GetVector().z == lvfTheta.GetVector().z && lvfTheta.GetVector().w == lvfTheta.GetVector().w,
-                   "IsValid( lfTheta )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 621); // :621
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lConeStart), "IsValid( lConeStart )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 618); // :618
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lConeDir), "IsValid( lConeDir )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 619); // :619
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lfConeLength), "IsValid( lfConeLength )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 620); // :620
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lfTheta), "IsValid( lfTheta )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 621); // :621
         CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 622); // :622
 
-        // The original tests the absolute direction dot with global Y against 0.9. It uses Y as
-        // the first basis when the direction is not near vertical and X in the near-parallel arm.
-        const f32 lfDotY = rw::math::vpu::SLerpDetail::Dot3(lvConeDirection, Vector3(0.0f, 1.0f, 0.0f));
-        const bool lbUseY = 0.9f > std::fabs(lfDotY); // ordered compare: unordered takes the X arm
-        Vector3 lBasisA, lBasisB;
-        if (lbUseY)
+        // DWARF locals cpp:625..:640; the basis branch is :627.
+        Vector3 lConeRight;
+        Vector3 lConeUp;
+        if (rw::math::vpu::Abs(rw::math::vpu::Dot(lConeDir, rw::math::vpu::GetVector3_YAxis())) < 0.9f) // 0x82005450
         {
-            lBasisB = NormalizeConeBasis(ConeCross(lvConeDirection, Vector3(0.0f, 1.0f, 0.0f)));
-            lBasisA = NormalizeConeBasis(ConeCross(lBasisB, lvConeDirection));
+            lConeRight = rw::math::vpu::Normalize(rw::math::vpu::Cross(lConeDir, rw::math::vpu::GetVector3_YAxis()));
+            lConeUp = rw::math::vpu::Normalize(rw::math::vpu::Cross(lConeRight, lConeDir));
         }
         else
         {
-            lBasisA = NormalizeConeBasis(ConeCross(Vector3(1.0f, 0.0f, 0.0f), lvConeDirection));
-            lBasisB = NormalizeConeBasis(ConeCross(lvConeDirection, lBasisA));
+            lConeUp = rw::math::vpu::Normalize(rw::math::vpu::Cross(rw::math::vpu::GetVector3_XAxis(), lConeDir));
+            lConeRight = rw::math::vpu::Normalize(rw::math::vpu::Cross(lConeDir, lConeUp));
         }
 
-        const f32 lfRadius = ControlsFlush(lvfConeLength.GetVector().x * XboxMath::XMVectorTan(lvfTheta.GetVector().x));
-        const Vector3 lBaseCentre = ControlsScaleAdd(lvConeDirection, lvfConeLength.GetVector().x, lvConeStart);
-        const Vector3 lBasisAOffset = ControlsScale(lBasisA, lfRadius);
-        const Vector3 lBasisBOffset = ControlsScale(lBasisB, lfRadius);
-        const Vector3 lCornerA = ControlsAdd(lBaseCentre, lBasisAOffset);
-        const Vector3 lCornerB = ControlsAdd(lBaseCentre, lBasisBOffset);
-        const Vector3 lCornerC = ControlsSubtract(lBaseCentre, lBasisAOffset);
-        const Vector3 lCornerD = ControlsSubtract(lBaseCentre, lBasisBOffset);
-        const rw::RGBA lPackedColour(static_cast<u8>(luColour),
-                                     static_cast<u8>(luColour >> 8),
-                                     static_cast<u8>(luColour >> 16),
-                                     static_cast<u8>(luColour >> 24));
+        VecFloat lfTanTheta = rw::math::vpu::Tan(lfTheta);
+        Vector3 lConeEnd = lConeDir * lfConeLength + lConeStart;
+        Vector3 lConeEndPoints[4];
+        lConeEndPoints[0] = lConeEnd + lConeUp * (lfConeLength * lfTanTheta);
+        lConeEndPoints[1] = lConeEnd + lConeRight * (lfConeLength * lfTanTheta);
+        lConeEndPoints[2] = lConeEnd - lConeUp * (lfConeLength * lfTanTheta);
+        lConeEndPoints[3] = lConeEnd - lConeRight * (lfConeLength * lfTanTheta);
 
-        lpDisplay->DrawTriangle(lvConeStart, lCornerB, lCornerA, lPackedColour);
-        lpDisplay->DrawTriangle(lvConeStart, lCornerC, lCornerB, lPackedColour);
-        lpDisplay->DrawTriangle(lvConeStart, lCornerD, lCornerC, lPackedColour);
-        lpDisplay->DrawTriangle(lvConeStart, lCornerA, lCornerD, lPackedColour);
-        lpDisplay->DrawQuad(lCornerA, lCornerB, lCornerC, lCornerD, lPackedColour);
+        lpDisplay->DrawTriangle(lConeStart, lConeEndPoints[1], lConeEndPoints[0], lConeColour);
+        lpDisplay->DrawTriangle(lConeStart, lConeEndPoints[2], lConeEndPoints[1], lConeColour);
+        lpDisplay->DrawTriangle(lConeStart, lConeEndPoints[3], lConeEndPoints[2], lConeColour);
+        lpDisplay->DrawTriangle(lConeStart, lConeEndPoints[0], lConeEndPoints[3], lConeColour);
+        lpDisplay->DrawQuad(lConeEndPoints[0], lConeEndPoints[1], lConeEndPoints[2], lConeEndPoints[3], lConeColour);
     }
 
     // ========================================================================================
@@ -465,7 +357,7 @@ namespace Vehicle
         {
             PhysicalTrafficVehicle* lpTrafficVehicle = lpManager->GetTrafficVehicle(liFirstVehicle);
             SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
-            Matrix44Affine lNewTransform(lpTrafficPhysics->GetGraphicsVehicleTransform());
+            Matrix44Affine lNewTransform = lpTrafficPhysics->GetGraphicsVehicleTransform();
             lNewTransform.wAxis = Vector3(3355.0f, 6.0f, -1378.8f);   // 0x820974E0 / 0x8208F9C4 / 0x820974DC
             lpTrafficPhysics->SetGraphicsVehicleTransform(lNewTransform);
         }
@@ -492,13 +384,11 @@ namespace Vehicle
         lpDisplay->DrawBox(lBoxInf, lBoxSup, lSimpleTrafficBox.GetTransform(),
                            rw::RGBA(255, 255, 255, 255));
 
-        {
         Matrix44Affine lGraphicsTransform = lpTrafficPhysics->GetGraphicsVehicleTransform();
         // The arrow tip is one half-length plus 1.5 (0x820945DC, loaded at 0x8261CAA8) along the z axis.
         lpDisplay->DrawArrow(lGraphicsTransform.wAxis + lGraphicsTransform.zAxis * lpTrafficPhysics->GetHalfExtent().GetZ(),
                              lGraphicsTransform.wAxis + lGraphicsTransform.zAxis * (lpTrafficPhysics->GetHalfExtent().GetZ() + 1.5f),
                              rw::RGBA(255, 0, 0, 255));
-        }
 
         if (!lbDrawWheels)
             return;
@@ -559,56 +449,52 @@ namespace Vehicle
     void PhysicalTrafficManagerDebugComponent::DrawPhysicalTraffic(
         CgsDev::Debug3DImmediateRender* lpDisplay)
     {
+        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 319);
         for (s32 liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetFirstNonZeroBit();
              liTraffic >= 0;
              liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
         {
-            const PhysicalTrafficVehicle* const lpTrafficVehicle =
-                mpTrafficManager->GetTrafficVehicle(liTraffic);
-            const SimpleVehiclePhysics* const lpTrafficPhysics = lpTrafficVehicle->mpVehicleBody;
-            CgsGeometric::Box lTrafficBox;
-            lpTrafficPhysics->GetSimpleVehicleBox(lTrafficBox);
-            const Vector3 lvHalfExtents = lTrafficBox.GetDimensions();
-            const Vector3 lvBoxInf( -lvHalfExtents.GetVector().x, -lvHalfExtents.GetVector().y,
-                                    -lvHalfExtents.GetVector().z );
-            const Vector3 lvBoxSup( lvHalfExtents.GetVector().x, lvHalfExtents.GetVector().y,
-                                    lvHalfExtents.GetVector().z );
-            const rw::RGBA lCarColour = lpTrafficPhysics->IsFrozen()
-                ? rw::RGBA(0, 0, 255, 255) : rw::RGBA(255, 255, 255, 255);
-            lpDisplay->DrawBox(lvBoxInf, lvBoxSup, lTrafficBox.GetTransform(), lCarColour);
+            const PhysicalTrafficVehicle* lpTrafficVehicle = mpTrafficManager->GetTrafficVehicle(liTraffic);
+            const SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
 
-            const Matrix44Affine lGraphicsTransform = lpTrafficPhysics->GetGraphicsVehicleTransform();
-            const f32 lfHalfLength = lpTrafficPhysics->GetHalfExtent().GetVector().z;
-            const Vector3 lvArrowStart = ControlsScaleAdd(lGraphicsTransform.zAxis, lfHalfLength, lGraphicsTransform.wAxis);
-            const Vector3 lvArrowEnd = ControlsScaleAdd(lGraphicsTransform.zAxis, lfHalfLength + 1.5f, lGraphicsTransform.wAxis);
-            lpDisplay->DrawArrow(lvArrowStart, lvArrowEnd, rw::RGBA(255, 0, 0, 255));
+            Matrix44Affine lGraphicsTransform = lpTrafficPhysics->GetGraphicsVehicleTransform();
+
+            rw::RGBA lCarColour(255, 255, 255, 255);
+            if (lpTrafficPhysics->IsFrozen()) // :337
+            {
+                lCarColour = rw::RGBA(0, 0, 255, 255);
+            }
+
+            lpDisplay->DrawBox(-lpTrafficPhysics->GetHalfExtent(), lpTrafficPhysics->GetHalfExtent(), lGraphicsTransform, lCarColour);
+
+            {
+                const f32 kfArrowLength = 1.5f; // 0x820945DC
+                lpDisplay->DrawArrow(lGraphicsTransform.Pos() + lGraphicsTransform.At() * lpTrafficPhysics->GetHalfExtent().GetZ(),
+                                     lGraphicsTransform.Pos() + lGraphicsTransform.At() * (lpTrafficPhysics->GetHalfExtent().GetZ() + kfArrowLength),
+                                     rw::RGBA(255, 0, 0, 255));
+            }
 
             for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
             {
-                const Wheel* const lpWheel =
-                    lpTrafficPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheel));
-                const f32 lfWheelRadius = lpWheel->mSlipVariables.GetVector().w;
-                const Vector3 lvWheelHalfExtents( 0.15f, lfWheelRadius, lfWheelRadius );
-                const Vector3 lvWheelInf( -lvWheelHalfExtents.GetVector().x, -lvWheelHalfExtents.GetVector().y,
-                                          -lvWheelHalfExtents.GetVector().z );
-                const Vector3 lvWheelSup( lvWheelHalfExtents.GetVector().x, lvWheelHalfExtents.GetVector().y,
-                                          lvWheelHalfExtents.GetVector().z );
-                const Matrix44Affine lWheelTransform = lpTrafficPhysics->GetWheelsWorldTransfrom(
-                    static_cast<EVehicleDrivenWheel>(liWheel), false);
-                lpDisplay->DrawBox(lvWheelInf, lvWheelSup, lWheelTransform,
+                EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(liWheel);
+                const Wheel* lpWheel = lpTrafficPhysics->GetWheel(leWheel);
+                Vector3 lWheelHalfExtents;
+                static f32 sfWheelBoxX = 0.15f; // 0x82F2A510
+                lWheelHalfExtents.GetX() = sfWheelBoxX;
+                lWheelHalfExtents.GetY() = lpWheel->GetRadius();
+                lWheelHalfExtents.GetZ() = lpWheel->GetRadius();
+                lpDisplay->DrawBox(-lWheelHalfExtents, lWheelHalfExtents,
+                                   lpTrafficPhysics->GetWheelsWorldTransfrom(leWheel, false),
                                    rw::RGBA(0, 0, 255, 255));
             }
 
             if (mbDrawJoints
-                && lpTrafficVehicle->GetArticulatedVehicleType()
-                    == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB
+                && lpTrafficVehicle->meArticulatedVehicleType == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB
                 && lpTrafficVehicle->HasNonBrokenJoint())
             {
-                const ArticulatedJoint* const lpJoint =
-                    mpTrafficManager->mArticulatedJointPool.GetJoint(lpTrafficVehicle->miJointIndex);
-                const Matrix44Affine lJointTransform = rw::math::vpu::Mult(
-                    lpJoint->GetParentToJointTransform(), lpTrafficPhysics->GetTransform());
-                lpDisplay->DrawAxis(lJointTransform);
+                s32 liJointIndex = lpTrafficVehicle->miJointIndex;
+                const ArticulatedJoint* lpJoint = mpTrafficManager->mArticulatedJointPool.GetJoint(liJointIndex);
+                lpDisplay->DrawAxis(rw::math::vpu::Mult(lpJoint->GetParentToJointTransform(), lpTrafficPhysics->GetTransform()));
             }
         }
     }
@@ -624,30 +510,22 @@ namespace Vehicle
              liTraffic >= 0;
              liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
         {
-            const VehicleDriver* const lpVehicleDriver = mpTrafficManager->GetTrafficDriver(liTraffic);
-            if (lpVehicleDriver->GetNumInterpSteps() <= 0)
-                continue;
-
-            const SimpleVehiclePhysics* const lpTrafficPhysics =
-                mpTrafficManager->GetTrafficVehicle(liTraffic)->mpVehicleBody;
-            Matrix44Affine lTargetTransform = lpVehicleDriver->GetCatchupTargetTransform();
-            // 0x825ED2C0..2F0 subtracts target-basis COM offset before BOTH
-            // the target box and arrow endpoint; its accumulation is y/x/z.
-            const Vector3 lvCOMOffset = lpTrafficPhysics->GetSimpleAttribs()->mCOMOffset;
-            const Vector3 lvTargetCOMOffset = ControlsScaleAdd(lTargetTransform.zAxis, lvCOMOffset.GetVector().z,
-                ControlsScaleAdd(lTargetTransform.xAxis, lvCOMOffset.GetVector().x,
-                    ControlsScale(lTargetTransform.yAxis, lvCOMOffset.GetVector().y)));
-            lTargetTransform.wAxis = ControlsSubtract(lTargetTransform.wAxis, lvTargetCOMOffset);
-            const Vector3 lvHalfExtents = lpTrafficPhysics->GetHalfExtent();
-            const Vector3 lvBoxInf( -lvHalfExtents.GetVector().x, -lvHalfExtents.GetVector().y,
-                                    -lvHalfExtents.GetVector().z );
-            const Vector3 lvBoxSup( lvHalfExtents.GetVector().x, lvHalfExtents.GetVector().y,
-                                    lvHalfExtents.GetVector().z );
-            lpDisplay->DrawBox(lvBoxInf, lvBoxSup, lTargetTransform,
-                               rw::RGBA(255, 255, 255, 255));
-            const Vector3 lvCurrentPosition = lpTrafficPhysics->GetGraphicsVehicleTransform().wAxis;
-            lpDisplay->DrawArrow(lvCurrentPosition, lTargetTransform.wAxis,
-                                 rw::RGBA(255, 255, 255, 255));
+            const PhysicalTrafficVehicle* lpTrafficVehicle = mpTrafficManager->GetTrafficVehicle(liTraffic);
+            const VehicleDriver* lpVehicleDriver = mpTrafficManager->GetTrafficDriver(liTraffic);
+            const SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
+            if (lpVehicleDriver->GetNumInterpSteps() > 0)
+            {
+                // The target's origin is moved from the centre of mass to the graphics origin (ARTIST 0x825ED2C0..0x825ED2F0).
+                Matrix44Affine lTargetTransform = lpVehicleDriver->GetCatchupTargetTransform();
+                Vector3 lComOffset = lpTrafficPhysics->GetSimpleAttribs()->mCOMOffset;
+                Vector3 lHalfExtent = lpTrafficPhysics->GetHalfExtent();
+                lTargetTransform.Pos() -= lTargetTransform.Right() * lComOffset.GetX()
+                                        + lTargetTransform.Up() * lComOffset.GetY()
+                                        + lTargetTransform.At() * lComOffset.GetZ();
+                lpDisplay->DrawBox(-lHalfExtent, lHalfExtent, lTargetTransform, rw::RGBA(255, 255, 255, 255));
+                lpDisplay->DrawArrow(lpTrafficPhysics->GetGraphicsVehicleTransform().Pos(), lTargetTransform.Pos(),
+                                     rw::RGBA(255, 255, 255, 255));
+            }
         }
     }
 

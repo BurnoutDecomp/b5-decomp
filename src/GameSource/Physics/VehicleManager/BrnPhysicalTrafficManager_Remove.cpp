@@ -82,12 +82,6 @@ namespace
     const u32 KU_ENTITYTYPE_PHYSICS_VEHICLE = 12u;
 
     const f32 KF_ZERO                  = 0.0f;      // flt_82001CC0
-    const f32 KF_ONE                   = 1.0f;      // flt_82001C98
-    const f32 KF_TWO_BRNPHYSICALTRAFFICMANAGERREMOVE                   = 2.0f;      // flt_82001D9C
-    const f32 KF_BOX_INERTIA_COEFF_BRNPHYSICALTRAFFICMANAGERREMOVE     = 1.0f / 12.0f;  // flt_82094724 (0.0833333358f)
-    const f32 KF_TRAFFIC_MAX_LINEAR_VELOCITY  = 2000.0f;  // stru_8208F640 (the race car's is 120000)
-    const f32 KF_TRAFFIC_MAX_ANGULAR_VELOCITY = 5.0f;     // flt_8200426C   (the race car's is 30)
-    const f32 KF_TRAFFIC_DRAG          = 0.0f;      // flt_82001CC0, linear AND angular
 }
 
 namespace BrnPhysics
@@ -221,10 +215,10 @@ namespace Vehicle
         // Deactivate FIRST (the model resets its deformation in place), then remove (the model
         // slot is handed back). Both posts carry the same handling-body id.
         lpDeformationInterface->DeactivateDeformationModel(
-                lTrafficBodyID.muId,
+                static_cast<u64>(lTrafficBodyID),
                 KF_ZERO,
                 static_cast<Deformation::DeformationResetType>(-1));
-        lpDeformationInterface->RemoveDeformationModel(lTrafficBodyID.muId);
+        lpDeformationInterface->RemoveDeformationModel(static_cast<u64>(lTrafficBodyID));
 
         mTrafficDeformationModelsActive.UnSetBit(lu16TrafficCarIndex);
     }
@@ -518,43 +512,39 @@ namespace Vehicle
     // Lane .w of the inverse-inertia vector is never written by the console (three `vrlimi128`
     // inserts touch lanes 0/1/2 only); zeroed here rather than left as stack residue.
     // =============================================================================================
-    void PhysicalTrafficManager::ComputeTrafficVehicleInertia(s32 liTrafficVehicleIndex,
-                                                              rw::physics::Inertia* lpOutInertia)
+    void PhysicalTrafficManager::ComputeTrafficVehicleInertia(s32 liTrafficVehicle, rw::physics::Inertia* lpOutInertia)
     {
         CGS_ASSERT_AT(lpOutInertia != 0, "lpOutInertia != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3766);                               // :3766
-        CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrafficVehicleIndex)),
-                   "mUsedTrafficVehicles.IsBitSet( liTrafficVehicleIndex )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3767);                // :3767
+        CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(liTrafficVehicle),
+                   "mUsedTrafficVehicles.IsBitSet( liTrafficVehicle )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3767);                // :3767
 
-        const SimpleVehiclePhysics* lpBody = GetTrafficVehicle(liTrafficVehicleIndex)->mpVehicleBody;
-
-        const Vector3 lvHalfExtent    = lpBody->GetHalfExtent();
-        const f32     lfMass          = lpBody->GetMass().GetFloat();
-        const f32     lfCoeff         = lfMass * KF_BOX_INERTIA_COEFF_BRNPHYSICALTRAFFICMANAGERREMOVE;
-
-        const f32 lfX = lvHalfExtent.mV.v[0] * KF_TWO_BRNPHYSICALTRAFFICMANAGERREMOVE;
-        const f32 lfY = lvHalfExtent.mV.v[1] * KF_TWO_BRNPHYSICALTRAFFICMANAGERREMOVE;
-        const f32 lfZ = lvHalfExtent.mV.v[2] * KF_TWO_BRNPHYSICALTRAFFICMANAGERREMOVE;
-
-        const f32 lfXX = lfX * lfX;
-        const f32 lfYY = lfY * lfY;
-        const f32 lfZZ = lfZ * lfZ;
-
-        // `vmulfp128 v,broadcast(coeff),(sum)` then `vrefp` + two Newton steps == 1/(coeff*sum).
-        Vector3 lvInverseInertia;
-        lvInverseInertia.mV.v[0] = KF_ONE / ((lfYY + lfZZ) * lfCoeff);
-        lvInverseInertia.mV.v[1] = KF_ONE / ((lfXX + lfZZ) * lfCoeff);
-        lvInverseInertia.mV.v[2] = KF_ONE / ((lfXX + lfYY) * lfCoeff);
-        lvInverseInertia.mV.v[3] = KF_ZERO;
-
+        // DWARF locals cpp:3769..:3775: a solid box about its centre, 1/12 m (a^2 + b^2) per axis (0x82094724).
         rw::physics::Inertia lInertia;
-        lInertia.SetLinearDrag(KF_TRAFFIC_DRAG);                          // block +0x20
-        lInertia.SetAngularDrag(KF_TRAFFIC_DRAG);                         // block +0x24
-        lInertia.SetMaxLinearVelocity(KF_TRAFFIC_MAX_LINEAR_VELOCITY);    // block +0x18
-        lInertia.SetMaxAngularVelocity(KF_TRAFFIC_MAX_ANGULAR_VELOCITY);  // block +0x1C
-        lInertia.SetInverseMass(KF_ONE / lfMass);                         // block +0x10
-        lInertia.SetInverseInertia(lvInverseInertia);                     // +0x00 and the +0x14 derive
+        Vector3 lInertialTensor;
+        Vector3 lBoxExtent;
+        f32 lfMass;
+        VecFloat lvfMass;
+        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTrafficVehicle);
+        SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
 
-        *lpOutInertia = lInertia;   // the six ld/std doublewords at 0x825CB268
+        lBoxExtent = lpTrafficPhysics->GetHalfExtent() * 2.0f;
+        lvfMass = lpTrafficPhysics->GetMass();
+        lfMass = lvfMass;
+        lvfMass = lfMass * (1.0f / 12.0f);
+
+        lInertia.SetInverseMass(1.0f / lfMass);
+        lInertia.SetMaxLinearVelocity(2000.0f);    // 0x8208F640
+        lInertia.SetMaxAngularVelocity(5.0f);      // 0x8200426C
+        lInertia.SetLinearDrag(0.0f);
+        lInertia.SetAngularDrag(0.0f);
+
+        lInertialTensor.GetX() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.GetY() * lBoxExtent.GetY() + lBoxExtent.GetZ() * lBoxExtent.GetZ()));
+        lInertialTensor.GetY() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.GetX() * lBoxExtent.GetX() + lBoxExtent.GetZ() * lBoxExtent.GetZ()));
+        lInertialTensor.GetZ() = rw::math::vpu::GetVecFloat_One() / (lvfMass * (lBoxExtent.GetX() * lBoxExtent.GetX() + lBoxExtent.GetY() * lBoxExtent.GetY()));
+
+        lInertia.SetInverseInertia(lInertialTensor);
+
+        *lpOutInertia = lInertia;   // :3806
     }
 
     // =============================================================================================

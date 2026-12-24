@@ -312,14 +312,15 @@ namespace Vehicle
     {
         mfFreakOutDirection = lfDirection;                                   // +0x13F8
 
-        EFreakOutState leState = E_FREAK_OUT_STATE_SPIN_OUT;
         if (lfSeveritySpeedSquared > KF_FREAKOUT_MIN_CLOSING_MPS_FOR_ROLLING_SQ &&
-            mfSpeedMPH.mV.x > KF_FREAKOUT_MIN_MPH_FOR_ROLLING)
+            mfSpeedMPH > KF_FREAKOUT_MIN_MPH_FOR_ROLLING)
         {
-            leState = E_FREAK_OUT_STATE_TURN_AND_ROLL;
+            mu8FreakOutState = E_FREAK_OUT_STATE_TURN_AND_ROLL;              // +0x13F4
         }
-
-        mu8FreakOutState = static_cast<u8>(leState);                         // +0x13F4
+        else
+        {
+            mu8FreakOutState = E_FREAK_OUT_STATE_SPIN_OUT;
+        }
     }
 
     // ---------------------------------------------------------------------------------------------

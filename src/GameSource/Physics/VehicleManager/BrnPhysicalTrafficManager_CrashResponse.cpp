@@ -62,25 +62,6 @@ namespace Vehicle
 const VecFloat KVF_SLAM_MAGNITUDE_FOR_MAX_SLAM_STEER(1000.0f);
 const VecFloat KVF_SLAM_MAGNITUDE_FOR_MAX_SLAM_STEER_RECIP(1.0f / KVF_SLAM_MAGNITUDE_FOR_MAX_SLAM_STEER);
 
-namespace
-{
-
-    // flt_820047C4 -- the near-miss freak-out only fires on a traffic car that is itself moving.
-    const f32 KF_NEAR_MISS_MIN_TRAFFIC_SPEED_MPH = 15.0f;   // 0x820047C4 = 15.0
-
-    // flt_82092BC4 (0x82637AE0) -- the race car has to be doing at least this (60.0 mph) to make anything freak out.
-    const f32 KF_NEAR_MISS_MIN_RACECAR_SPEED_MPH = 60.0f;
-
-    // EntityId in this tree is the packed word (BrnCommonTypes.h:28), not CgsSceneManager's
-    // class -- the owner/index extractions are the same `srwi 24` / `extrwi 14,8` pair every
-    // sibling body in this directory spells out.
-    inline u32 EntityOwnerOf(CgsSceneManager::EntityId lEntityId) { return static_cast<u32>(lEntityId) >> 24; }
-    inline u16 EntityIndexOf(CgsSceneManager::EntityId lEntityId)
-    {
-        return static_cast<u16>((static_cast<u32>(lEntityId) >> 10) & 0x3FFFu);
-    }
-}
-
 // -------------------------------------------------------------------------------------------
 // PhysicallyCrashTrafficCar  @0x825CAC10 (42)  -- DWARF :451
 //
@@ -129,7 +110,7 @@ void PhysicalTrafficManager::PhysicallyCrashTrafficCar(
 //   0x8263715C       the 32-byte game event (type 63) onto VehicleOutputInterface's queue
 // -------------------------------------------------------------------------------------------
 void PhysicalTrafficManager::SetTrafficVehicleCrashing(
-    CgsSceneManager::EntityId lTrafficEntityID, CgsSceneManager::EntityId lCrasherEntityID,
+    CgsSceneManager::EntityId lTrafficEntityID, CgsSceneManager::EntityId lCrashedIntoEntityID,
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     VehicleOutputInterface* lpVehicleOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
@@ -138,83 +119,67 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
     CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2075);
     CGS_ASSERT_AT(lpDeformationInterface != 0, "lpDeformationInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2076);
 
-    const u16 lu16TrafficIndex = EntityIndexOf(lTrafficEntityID);
-
-    PhysicalTrafficVehicle* lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
-    if (lpVehicle->mePhysicalTrafficState == E_TRAFFIC_TYPE_CRASHING)
-        return;
-
-    const CgsSceneManager::EntityId lGlobalTrafficID =
-        (EntityOwnerOf(lTrafficEntityID) == 2u) ? maTrafficEntityIDs[lu16TrafficIndex] : lTrafficEntityID;
-
-    CgsSceneManager::EntityId lGlobalCrasherID = lCrasherEntityID;
-    if (static_cast<u32>(lCrasherEntityID) != 0xFFFFFFFFu && EntityOwnerOf(lCrasherEntityID) == 2u)
-        lGlobalCrasherID = maTrafficEntityIDs[EntityIndexOf(lCrasherEntityID)];
-
-    // BrnPhysicalTrafficManager.cpp:2101 -- the console streams the id into the message.
-    CGS_ASSERT_AT(static_cast<u32>(lGlobalTrafficID) != static_cast<u32>(lGlobalCrasherID),
-               "Traffic entity  crashed into itself", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2101);
-
-    lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
-    SimpleVehiclePhysics* const lpBody = lpVehicle->mpVehicleBody;
-    lpVehicle->mePhysicalTrafficState = E_TRAFFIC_TYPE_CRASHING;
-    lpBody->SetCrashing();                                     // vtable +8
-
-    mPotentialTrafficVehicles.UnSetBit(lu16TrafficIndex);
-
-    if (EntityOwnerOf(lCrasherEntityID) == 2u)
+    u16 lu16TrafficIndex = lTrafficEntityID.GetEntityIndex();   // :2080
+    if (!IsTrafficVehicleCrashed(lu16TrafficIndex))             // :2083
     {
-        PhysicalTrafficVehicle* const lpCrasher =
-            GetTrafficVehicle(static_cast<s32>(EntityIndexOf(lCrasherEntityID)));
-        if (lpCrasher->miCheckOwner != -1 && lpVehicle->miCheckOwner == -1)
+        CgsSceneManager::EntityId lRemappedTrafficEntityID = GetGlobalEntityIDFromPhysicsEntityID(lTrafficEntityID);   // :2089
+        CgsSceneManager::EntityId lRemappedCrashedIntoEntityID;                                                        // :2091
+        if (lCrashedIntoEntityID.IsValid())
         {
-            // asm: the CRASHER's own check owner is what gets latched (r4 is loaded from
-            // lpCrasher+0x33 and never rewritten before the call).
-            lpVehicle->SetCheckOwner(static_cast<EActiveRaceCarIndex>(lpCrasher->miCheckOwner));
+            lRemappedCrashedIntoEntityID = GetGlobalEntityIDFromPhysicsEntityID(lCrashedIntoEntityID);
         }
-    }
+        else
+        {
+            lRemappedCrashedIntoEntityID.SetInvalid();
+        }
 
-    PhysicallyCrashTrafficCar(lu16TrafficIndex, lpDeformationInterface);
+        CGS_ASSERT_STREAM_AT(lRemappedTrafficEntityID != lRemappedCrashedIntoEntityID,
+                             "Traffic entity " << CgsDev::E_PRINTMODE_HEX << static_cast<u32>(lTrafficEntityID) << " crashed into itself",
+                             KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2101);
 
-    CgsSceneManager::VolumeInstanceId lTrafficVolumeID;
-    lTrafficVolumeID.muId = static_cast<u64>(static_cast<u32>(lGlobalTrafficID)) << 32;
-    lpManagerOutputInterface->AddCrashedTrafficEvent(lTrafficVolumeID, lGlobalCrasherID);
+        CgsSceneManager::VolumeInstanceId lTrafficVolumeInstanceID = 0;   // :2104
+        lTrafficVolumeInstanceID.SetEntityId(lRemappedTrafficEntityID);
 
-    lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
-    CGS_ASSERT_AT(lpVehicle != 0, "lpCrashedTrafficVehicle != NULL", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2134);
-    CGS_ASSERT_AT(lpVehicle->mCgsID != 0, "mCgsID != kCGSID_NULL", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 438);   // BrnPhysicalTrafficVehicle.h:438
+        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(lu16TrafficIndex);   // :2108
+        lpTrafficVehicle->SetPhysicalTrafficState(E_TRAFFIC_TYPE_CRASHING);
+        lpTrafficVehicle->GetPhysics()->SetCrashing();                                    // vtable +8
+        mPotentialTrafficVehicles.UnSetBit(lu16TrafficIndex);                             // :2113
 
-    // The 32-byte game event the console pushes at VehicleOutputInterface + 0x65F0 with type 63.
-    // Field seats are the six stores at 0x826370F4..0x82637158, verbatim.
-    struct TrafficCrashedGameEvent : public CgsModule::Event
-    {
-        u32 muGlobalTrafficID;   // +0x00
-        u32 muGlobalCrasherID;   // +0x04
-        u64 mCgsID;              // +0x08
-        u8  mu8Crashing;         // +0x10
-        f32 mfMass;              // +0x14
-        s32 miReserved;          // +0x18  (`li r11,-1`)
-    };
-    TrafficCrashedGameEvent lEvent;
-    lEvent.muGlobalTrafficID = static_cast<u32>(lGlobalTrafficID);
-    lEvent.muGlobalCrasherID = static_cast<u32>(lGlobalCrasherID);
-    lEvent.mCgsID            = lpVehicle->mCgsID;
-    lEvent.mu8Crashing       = 1;
-    lEvent.mfMass            = lpVehicle->mpVehicleBody->GetMass().GetFloat();
-    lEvent.miReserved        = -1;
-    lpVehicleOutputInterface->GetGameEventQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lEvent), 63, 32);
+        // The crasher's check owner is inherited when this car has none.
+        if (lCrashedIntoEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)     // :2116
+        {
+            const PhysicalTrafficVehicle* lpCrashedIntoTraffic = GetTrafficVehicle(lCrashedIntoEntityID.GetEntityIndex());   // :2118
+            if (lpCrashedIntoTraffic->HasBeenChecked() && !lpTrafficVehicle->HasBeenChecked())
+            {
+                lpTrafficVehicle->SetCheckOwner(lpCrashedIntoTraffic->GetCheckOwner());
+            }
+        }
 
+        PhysicallyCrashTrafficCar(lu16TrafficIndex, lpDeformationInterface);               // :2127
+        lpManagerOutputInterface->AddCrashedTrafficEvent(lTrafficVolumeInstanceID, lRemappedCrashedIntoEntityID);
 
-    // An articulated car crashes as one: the other half of the joint takes the same response.
-    // The CRASHING early-out at the top ends the recursion when it comes back to this half.
-    if (lpVehicle->HasNonBrokenJoint())
-    {
-        const s32 liOtherHalfIndex = mArticulatedJointPool.GetIndexOfOtherHalf(
-            lpVehicle->miJointIndex, static_cast<s32>(lpVehicle->GetArticulatedVehicleType()));
-        SetTrafficVehicleCrashing(GetPhysicsEntityId(liOtherHalfIndex), lCrasherEntityID,
-                                  lpManagerOutputInterface, lpVehicleOutputInterface,
-                                  lpDeformationInterface);
+        const PhysicalTrafficVehicle* lpCrashedTrafficVehicle = GetTrafficVehicle(lu16TrafficIndex);   // :2133
+        CGS_ASSERT_AT(lpCrashedTrafficVehicle != 0, "lpCrashedTrafficVehicle != NULL", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2134);
+
+        {
+            BrnGameState::GameStateModuleIO::VehicleCrashedEvent lVehicleCrashedEvent;     // :2138
+            lVehicleCrashedEvent.mCrashedEntityID = lRemappedTrafficEntityID;
+            lVehicleCrashedEvent.mCrashedIntoEntityID = lRemappedCrashedIntoEntityID;
+            lVehicleCrashedEvent.mbIsTraffic = true;
+            lVehicleCrashedEvent.mfTrafficVehicleMass = lpCrashedTrafficVehicle->GetPhysics()->GetMass();
+            lVehicleCrashedEvent.mCrashedEntityCgsId = lpCrashedTrafficVehicle->GetCgsID();
+            lVehicleCrashedEvent.meActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+            lpVehicleOutputInterface->GetGameEventQueue()->AddGameEvent(lVehicleCrashedEvent);   // :2147
+        }
+
+        if (lpCrashedTrafficVehicle->HasNonBrokenJoint())                                  // :2152
+        {
+            s32 liJointIndex = lpCrashedTrafficVehicle->GetArticulatedJointIndex();        // :2155
+            s32 liOtherHalfIndex = mArticulatedJointPool.GetIndexOfOtherHalf(              // :2158
+                liJointIndex, lpCrashedTrafficVehicle->GetArticulatedVehicleType());
+            SetTrafficVehicleCrashing(GetPhysicsEntityId(liOtherHalfIndex), lCrashedIntoEntityID,
+                                      lpManagerOutputInterface, lpVehicleOutputInterface, lpDeformationInterface);
+        }
     }
 }
 
@@ -234,14 +199,14 @@ void PhysicalTrafficManager::SetTrafficVehicleChecked(
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
     Vector3 lContactPointOnTraffic)
 {
-    CGS_ASSERT_AT(EntityOwnerOf(lTrafficEntityID) == 2u,
-               "EntityOwnerOf(lTrafficEntityID) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2319);
-    const u16 lu16TrafficIndex = EntityIndexOf(lTrafficEntityID);
+    CGS_ASSERT_AT(lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2319);
+    const u16 lu16TrafficIndex = lTrafficEntityID.GetEntityIndex();
     CGS_ASSERT_AT(lu16TrafficIndex < 20u, "lu16TrafficIndex < ku8TotalMaxNumPhysicalTraffic", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2323);
 
     PhysicalTrafficVehicle* const lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
 
-    lpVehicle->OnChecked(static_cast<EActiveRaceCarIndex>(EntityIndexOf(lCrasherEntityID)),
+    lpVehicle->OnChecked(static_cast<EActiveRaceCarIndex>(lCrasherEntityID.GetEntityIndex()),
                          lpRaceCarPhysics, lContactPointOnTraffic);
 
     lpVehicle->mePhysicalTrafficState = E_TRAFFIC_TYPE_PHYSICAL;
@@ -302,9 +267,9 @@ void PhysicalTrafficManager::SetTrafficVehicleSlammed(
     // The vehicle output / deformation interfaces and the contact point are only forwarded to
     // the articulated other-half recursion below.
 
-    CGS_ASSERT_AT(EntityOwnerOf(lTrafficEntityID) == 2u,
-               "EntityOwnerOf(lTrafficEntityID) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2227);
-    const u16 lu16TrafficIndex = EntityIndexOf(lTrafficEntityID);
+    CGS_ASSERT_AT(lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+               "lTrafficEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2227);
+    const u16 lu16TrafficIndex = lTrafficEntityID.GetEntityIndex();
     CGS_ASSERT_AT(lu16TrafficIndex < 20u, "lu16TrafficIndex < ku8TotalMaxNumPhysicalTraffic", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2231);
 
     PhysicalTrafficVehicle* const lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
@@ -375,46 +340,37 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
     CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == 2u,
                "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 4102);
 
-    if (lpRaceCarPhysics->GetSpeedMPH() < VecFloat(KF_NEAR_MISS_MIN_RACECAR_SPEED_MPH))
+    if (lpRaceCarPhysics->GetSpeedMPH() < 60.0f)   // :4105, 0x82092BC4
         return;
 
-    // DWARF BrnPhysicalTrafficManager.cpp:4110..4168 locals.
-    PhysicalTrafficVehicle* const lpTrafficVehicle =
-        GetTrafficVehicle(static_cast<s32>(EntityIndexOf(lTrafficPhysicsEntityID)));
+    PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(lTrafficPhysicsEntityID.GetEntityIndex());   // :4110
 
-    CGS_ASSERT_AT(lpTrafficVehicle->mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-               "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);
-    if (lpTrafficVehicle->mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_SIMPLE)
+    if (lpTrafficVehicle->IsSimple())   // :4116
         return;
 
-    TrafficPhysics* const lpTrafficPhysics = lpTrafficVehicle->GetFullTrafficPhysics();
-    if (lpTrafficPhysics->IsCrashing())
+    TrafficPhysics* lpTrafficPhysics = lpTrafficVehicle->GetFullTrafficPhysics();   // :4121
+
+    // The freak-out only fires on a traffic car that is itself moving.
+    if (lpTrafficPhysics->IsCrashing() || lpTrafficPhysics->GetSpeedMPH() < 15.0f)   // :4126, 0x820047C4
         return;
-    if (lpTrafficPhysics->GetSpeedMPH() < VecFloat(KF_NEAR_MISS_MIN_TRAFFIC_SPEED_MPH))
+
+    Matrix44Affine lTrafficTransform = lpTrafficPhysics->GetTransform();   // :4131
+    Matrix44Affine lRaceCarTransform = lpRaceCarPhysics->GetTransform();   // :4132
+    Vector3 lTrafficToContact = lContact.mPointOnB - lTrafficTransform.Pos();   // :4133
+
+    // Unless the race car drifts, only a contact ahead of the traffic car counts.
+    VecFloat lvfContactZOnTraffic = rw::math::vpu::Dot(lTrafficToContact, lTrafficTransform.At());   // :4143
+    if (lpRaceCarPhysics->mu8DriftState == 0 && lvfContactZOnTraffic < rw::math::vpu::GetVecFloat_Zero())   // :4152
         return;
 
-    const Matrix44Affine lTrafficTransform = lpTrafficPhysics->GetTransform();
-    const Vector3 lTrafficToContact = lContact.mPointOnB - lTrafficTransform.wAxis;
-
-    // `lbz r8, 0x1352(r27)` == RaceCarPhysics::mu8DriftState. A drifting car skips the
-    // in-front test entirely (a drift brushes past sideways).
-    if (lpRaceCarPhysics->mu8DriftState == 0)
-    {
-        const VecFloat lvfContactZOnTraffic = rw::math::vpu::Dot(lTrafficToContact, lTrafficTransform.zAxis);
-        if (lvfContactZOnTraffic < VecFloat(0.0f))
-            return;
-    }
-
-    SetTrafficVehicleCrashing(lTrafficPhysicsEntityID, lRaceCarPhysicsEntityID,
+    SetTrafficVehicleCrashing(lTrafficPhysicsEntityID, lRaceCarPhysicsEntityID,   // :4165
                               lpManagerOutputInterface, lpVehicleOutputInterface,
                               lpDeformationInterface);
 
-    // rw::math::fpu::Sgn<VecFloat> on the lateral offset, then the SQUARED relative speed.
-    const f32 lfDirection = rw::math::fpu::Sgn<VecFloat>(rw::math::vpu::Dot(lTrafficToContact, lTrafficTransform.xAxis));
-    const f32 lfClosingSpeedSq = rw::math::vpu::MagnitudeSquared(lpTrafficPhysics->GetLinearVelocity() - lpRaceCarPhysics->GetLinearVelocity());
+    f32 lfDirection = rw::math::fpu::Sgn<VecFloat>(rw::math::vpu::Dot(lTrafficToContact, lTrafficTransform.Right()));   // :4167
+    f32 lfClosingSpeedSq = rw::math::vpu::MagnitudeSquared(lpTrafficPhysics->GetLinearVelocity() - lpRaceCarPhysics->GetLinearVelocity());
 
-    lpTrafficPhysics->SetFreakedOut(lfDirection, lfClosingSpeedSq);
-
+    lpTrafficPhysics->SetFreakedOut(lfDirection, lfClosingSpeedSq);   // :4174
 }
 
 }   // namespace Vehicle

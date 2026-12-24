@@ -85,36 +85,12 @@ namespace Vehicle
     //   the world-space COM offset (rotated by the INCOMING transform's basis) back into the
     //   translation row -- the inverse of GetGraphicsVehicleTransform.
     // ---------------------------------------------------------------------------------------
-    void SimpleVehiclePhysics::SetGraphicsVehicleTransform(Matrix44Affine lTransform)
+    void SimpleVehiclePhysics::SetGraphicsVehicleTransform(Matrix44Affine::InParam lTransform)
     {
         CGS_ASSERT_AT(vpu::IsValid(lTransform), "RwMathVPU::IsValid( lTransform )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE, 385);
 
         mTransform = lTransform;
         mTransform.wAxis += RotateCOMOffsetToWorld(mTransform, GetSimpleAttribs()->mCOMOffset);
-    }
-
-    // ---------------------------------------------------------------------------------------
-    // IsContactBelowWheelPlane  @0x825BF870
-    //   false early if the wheel plane is not yet computed. Otherwise project the contact point
-    //   onto the vehicle up axis (mTransform.yAxis) relative to the wheel-plane position, and
-    //   test whether the plane height (packed in the w lane of mWheelPlanePosAndHeight) plus the
-    //   threshold exceeds that projection -- i.e. the contact is below the wheel plane.
-    //     return (lvfThreshold + planeHeight) > dot(contact - planePos, up)
-    // ---------------------------------------------------------------------------------------
-    bool SimpleVehiclePhysics::IsContactBelowWheelPlane(Vector3 lContactPoint, const VecFloat lvfCullHeight) const
-    {
-        // DWARF BrnSimpleVehiclePhysics.h:614 / :617: lvfCompareDistance and lvfDistFromPlane, both VecFloat. ARTIST
-        // 0x825BF870: contact - plane position (vsubfp), the cull height plus the plane height splatted from the
-        // w lane (vaddfp), the dot with the up axis (vmsum3fp128) and one record compare; the invalid-plane exit
-        // and the failed compare share one `li r3, 0` (`if (...) return true;` inside the validity test).
-        if (mbMinWheelDistValid)
-        {
-            const VecFloat lvfCompareDistance = lvfCullHeight + mWheelPlanePosAndHeight.GetPlus();
-            const VecFloat lvfDistFromPlane = vpu::Dot(lContactPoint - mWheelPlanePosAndHeight.GetVector3(), mTransform.yAxis);
-            if (lvfCompareDistance > lvfDistFromPlane)
-                return true;
-        }
-        return false;
     }
 
     // ===========================================================================================
@@ -312,30 +288,6 @@ namespace Vehicle
             lrWheel.mbBrokenAdhesiveLimit = false;  // wheel+0xD5
         }
     }
-    // -------------------------------------------------------------------------------------------
-    // SimpleVehiclePhysics::ResetAboveGroundTestResult  (DWARF h:193)
-    // Byte source: the inlined copy in VehicleManager::UpdateVehiclePhysics' live-car loop
-    // (asm 0x826453B0..0x82645444; the identical stores appear per wheel at +0x130/+0x210/
-    // +0x2F0/+0x3D0 sub-offsets 0x28..0x2B / 0xD4 / 0xD6, then the AboveGroundTestResult
-    // block at +0x570). PhysicalTrafficManager::ResetAboveGroundTestResults @0x825E8808 runs
-    // the same reset per used traffic vehicle (its deferred hook -- see that body's FLAG).
-    // -------------------------------------------------------------------------------------------
-    void SimpleVehiclePhysics::ResetAboveGroundTestResult()
-    {
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-        {
-            Wheel& lrWheel = maWheels[liWheel];
-            const bool lbWasOnGround = lrWheel.mRoadContact.mbIsOnGround;   // lbz +0x28
-            lrWheel.mi8NumContacts                     = 0;                 // stb 0, +0xD4
-            lrWheel.mRoadContact.mbIsOnGround          = false;             // stb 0, +0x28
-            lrWheel.mRoadContact.mbIsCloseToGround     = false;             // stb 0, +0x2A
-            lrWheel.mRoadContact.mbLineTestIsValid     = false;             // stb 0, +0x2B
-            lrWheel.mRoadContact.mbWasOnGroundLastUpdate = lbWasOnGround;   // stb prev, +0x29
-            lrWheel.mbHasTraction                      = false;             // stb 0, +0xD6
-        }
-        mAboveGroundTestResult.Reset();
-    }
-
     // ===========================================================================================
     //  SimpleVehiclePhysics::AddTractionPoint   @0x825D9608  (185 insns)
     // ===========================================================================================

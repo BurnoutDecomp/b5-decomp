@@ -5095,6 +5095,7 @@ namespace Vehicle
              liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
              liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
         {
+            maRaceCarVehicles[liCar].ClearCollisions();
             maRaceCarVehicles[liCar].ResetAboveGroundTestResult();
         }
 

@@ -208,42 +208,41 @@ void PhysicalTrafficManager::BridgeArticulatedJointRequestsToSim(
 // ---------------------------------------------------------------------------------------
 void PhysicalTrafficManager::Construct()
 {
-    for (s32 liVehicle = 0; liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC); ++liVehicle)
+    u8 lu8FullyPhysicalTraffic;   // :69
+    u8 lu8Traffic;                // :70
+
+    mPotentialTrafficVehicles.Construct();
+    mTrafficDeformationModelsActive.Construct();
+    mUnusedPotentialTrafficQueue.Construct();
+    mArticulatedJointPool.Construct();
+    mAddedTrafficVehicles.Construct();
+    mRemovedTrafficVehicles.Construct();
+    mMadeSimpleTrafficVehicles.Construct();
+    mUsedSimpleVehiclePhysics.Construct();
+    mUsedFullTrafficPhysics.Construct();
+    mUsedTrafficVehicles.Construct();
+
+    mfJointSwingBreakVelocity       = 2.0f;    // 0x82001D9C
+    mfJointTwistBreakVelocity       = 2.0f;    // 0x82001D9C
+    mfJointLinearBreakMph           = 10.0f;   // 0x82004A20
+    mbAllowArticulatedJointBreaking = false;
+
+    for (lu8FullyPhysicalTraffic = 0; lu8FullyPhysicalTraffic < KU8_MAX_NUM_FULLY_PHYSICAL_TRAFFIC; ++lu8FullyPhysicalTraffic)
     {
-        maFullTrafficPhysics[liVehicle].Construct();   // bl TrafficPhysics::Construct, stride 0x1430
+        maFullTrafficPhysics[lu8FullyPhysicalTraffic].Construct();
     }
 
-    for (s32 liVehicle = 0; liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC); ++liVehicle)
+    for (lu8Traffic = 0; lu8Traffic < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC; ++lu8Traffic)
     {
-        // stwx r10(-1): the invalid-EntityId sentinel (CgsEntityId.h KU_INVALID_ENTITY_ID).
-        maTrafficEntityIDs[liVehicle] = 0xFFFFFFFFu;
+        maTrafficEntityIDs[lu8Traffic].SetInvalid();
     }
 
-    mpaTrafficDrivers              = 0;   // stwx 0, this + 103600
-    mpaTrafficVehicles             = 0;   // stwx 0, this + 103604
-    mpaSimpleVehiclePhysics        = 0;   // stwx 0, this + 103608
-    mpArticulatedJointCreateBuffer = 0;   // stwx 0, this + 103612
+    mpaTrafficDrivers              = 0;
+    mpaTrafficVehicles             = 0;
+    mpaSimpleVehiclePhysics        = 0;
+    mpArticulatedJointCreateBuffer = 0;
 
-    mArticulatedJointPool.Construct();    // bl ArticulatedJointPool::Construct(this + 103616)
-
-    mfJointSwingBreakVelocity       = 2.0f;   // stfsx flt_82001D9C, this + 104448
-    mfJointTwistBreakVelocity       = 2.0f;   // stfsx flt_82001D9C, this + 104452
-    mfJointLinearBreakMph           = 10.0f;  // stfsx flt_82004A20, this + 104456
-    mbAllowArticulatedJointBreaking = false;  // stbx  0,            this + 104460
-
-    mUsedTrafficVehicles.UnSetAll();            // std 0, this + 104552
-    mUsedFullTrafficPhysics.UnSetAll();         // std 0, this + 104560
-    mUsedSimpleVehiclePhysics.UnSetAll();       // std 0, this + 104568
-    mPotentialTrafficVehicles.UnSetAll();       // std 0, this + 104576
-    mTrafficDeformationModelsActive.UnSetAll(); // std 0, this + 104584
-    // mTestedTrafficVehicles (this + 104592) is deliberately NOT written -- see the banner.
-    mAddedTrafficVehicles.UnSetAll();           // std 0, this + 104600
-    mRemovedTrafficVehicles.UnSetAll();         // std 0, this + 104608
-    mMadeSimpleTrafficVehicles.UnSetAll();      // std 0, this + 104616
-
-    mUnusedPotentialTrafficQueue.Construct();   // bl EventQueue<char,50>::Construct(this + 104624)
-
-    mDebugComponent.Construct(this);            // inlined @0x82636DF8..0x82636E28
+    mDebugComponent.Construct(this);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -280,22 +279,13 @@ void PhysicalTrafficManager::Construct()
 // ---------------------------------------------------------------------------------------
 void PhysicalTrafficManager::ResetAboveGroundTestResults()
 {
-    // X360 GetFirstNonZeroBit / GetNextNonZeroBit walk over mUsedTrafficVehicles.
-    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle != CgsContainers::BitArray<20u>::KI_INVALID_BITINDEX;
-         liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+    // DWARF BrnPhysicalTrafficManager.h:713 (local liTrafficCar). ARTIST 0x825E8920 and 0x825E89D0: one GetTrafficVehicle per call.
+    for (s32 liTrafficCar = mUsedTrafficVehicles.GetFirstNonZeroBit();
+         liTrafficCar >= 0;
+         liTrafficCar = mUsedTrafficVehicles.GetNextNonZeroBit(liTrafficCar))
     {
-        CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);
-
-        // The console dereferences the body unconditionally (every used slot has one from
-        // Create onwards); the null test is a host tripwire on the pool seat, not a branch the
-        // console takes.
-        SimpleVehiclePhysics* const lpBody = GetTrafficVehicle(liVehicle)->mpVehicleBody;
-        if (lpBody != 0)
-        {
-            lpBody->ResetAboveGroundTestResult();
-        }
+        GetTrafficVehicle(liTrafficCar)->GetPhysics()->ClearCollisions();
+        GetTrafficVehicle(liTrafficCar)->GetPhysics()->ResetAboveGroundTestResult();
     }
 }
 
@@ -315,68 +305,29 @@ void PhysicalTrafficManager::ResetAboveGroundTestResults()
 // matching the X360 `ld 0x30(r26)` / `std 0x30(r26)`. This is the only honest way to touch an
 // un-homed record's known field offsets without fabricating its full layout.
 // ---------------------------------------------------------------------------------------
-bool PhysicalTrafficManager::ValidateAndFixUpTrafficTrafficContact(void* lpContact) const
+bool PhysicalTrafficManager::ValidateAndFixUpTrafficTrafficContact(
+    CgsSceneManager::SceneManagerIO::PotentialContact* lpContact) const
 {
-    u8* lpcContact = static_cast<u8*>(lpContact);
+    // DWARF locals BrnPhysicalTrafficManager.h:1050 / :1051.
+    CgsSceneManager::EntityId lEntityIDA;
+    CgsSceneManager::EntityId lEntityIDB;
 
-    // The two volume-instance-id fields are 64-bit; the EntityId occupies the HIGH 32 bits
-    // (X360 `ld 0x30; srdi 32`). FLAG: +0x30 / +0x38 are PotentialContact field offsets.
-    u64& lru64IdA = *reinterpret_cast<u64*>(lpcContact + 0x30);
-    u64& lru64IdB = *reinterpret_cast<u64*>(lpcContact + 0x38);
-
-    const u32 luIdAHigh = static_cast<u32>(lru64IdA >> 32);
-    const u32 luIdBHigh = static_cast<u32>(lru64IdB >> 32);
-
-    CGS_ASSERT_AT((luIdAHigh >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+    CGS_ASSERT_AT(lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                "lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 1053);
-    CGS_ASSERT_AT((luIdBHigh >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+    CGS_ASSERT_AT(lpContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                "lpContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 1054);
 
-    // ---- resolve A's GLOBAL id -> physics id via the map ----
-    const u32 luGlobalIndexA = (luIdAHigh >> 10) & 0x3FFFu;
-    CGS_ASSERT_AT(luGlobalIndexA < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
-
-    const u8 lu8PhysA = mu8GlobalToPhysicalEntityIndexMap[luGlobalIndexA];
-    bool lbValidA;
-    u32  luPhysIdA = 0;
-    if (lu8PhysA == KU8_INVALID_MAP)
+    if (!GetPhysicsEntityIDFromGlobalEntityID_Safe(lpContact->muVolumeInstanceIdA.GetEntityId(), &lEntityIDA))
     {
-        lbValidA = false;
+        return false;
     }
-    else
-    {
-        CGS_ASSERT_AT(lu8PhysA < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
-        luPhysIdA = (static_cast<u32>(lu8PhysA) << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
-        lbValidA = true;
-    }
-
-    if (!lbValidA)
+    if (!GetPhysicsEntityIDFromGlobalEntityID_Safe(lpContact->muVolumeInstanceIdB.GetEntityId(), &lEntityIDB))
     {
         return false;
     }
 
-    // ---- resolve B's GLOBAL id -> physics id via the map ----
-    const u32 luGlobalIndexB = (luIdBHigh >> 10) & 0x3FFFu;
-    CGS_ASSERT_AT(luGlobalIndexB < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
-
-    const u8 lu8PhysB = mu8GlobalToPhysicalEntityIndexMap[luGlobalIndexB];
-    u32 luPhysIdB = 0;
-    if (lu8PhysB == KU8_INVALID_MAP)
-    {
-        return false;
-    }
-    CGS_ASSERT_AT(lu8PhysB < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
-               "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
-    luPhysIdB = (static_cast<u32>(lu8PhysB) << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
-
-    // ---- both valid: stamp the physics ids back into the contact (preserve the low 32 bits) ----
-    // X360: stw 0 @0x30; ld 0x30; or (physIdA<<32); std 0x30  (clears the high dword first then
-    // ORs the physics id into the upper 32 bits, leaving the low 32 bits untouched).
-    lru64IdA = (lru64IdA & 0x00000000FFFFFFFFull) | (static_cast<u64>(luPhysIdA) << 32);
-    lru64IdB = (lru64IdB & 0x00000000FFFFFFFFull) | (static_cast<u64>(luPhysIdB) << 32);
+    lpContact->muVolumeInstanceIdA.SetEntityId(lEntityIDA);
+    lpContact->muVolumeInstanceIdB.SetEntityId(lEntityIDB);
     return true;
 }
 
@@ -455,30 +406,23 @@ void PhysicalTrafficVehicle::AddAirRam(u32 luFlags, f32 lfFactor, f32 lfDecay,
 //   divergence as BrnVehicleManager_ValidateSimulationContacts.cpp's bounds tripwire.
 void PhysicalTrafficManager::ProcessAddAirRamEvent(const CreateAirRamEvent* lpEvent)
 {
-    const u32 luEntityWord = static_cast<u32>(lpEvent->mVolumeId.muId >> 32);
+    CGS_ASSERT_STREAM_AT(lpEvent->mVolumeId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                         "Tried to use physical traffic manager to add air ram to non-traffic thing: "
+                             << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(lpEvent->mVolumeId),
+                         CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 3529);
 
-    CGS_ASSERT_AT((luEntityWord >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-               "Tried to use physical traffic manager to add air ram to non-traffic thing: ", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 3529);   // :3529
-
-    const u32 luGlobalIndex = (luEntityWord >> 10) & 0x3FFFu;
-    CGS_ASSERT_AT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);  // h:944
-
-    if (luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap))   // host bounds guard (see banner)
+    CgsSceneManager::EntityId lTrafficPhysicsId = CgsSceneManager::K_INVALID_ENTITY_ID;      // :3531
+    bool lbTrafficVehicleIsPhysical =                                                        // :3533
+        GetPhysicsEntityIDFromGlobalEntityID_Safe(lpEvent->mVolumeId.GetEntityId(), &lTrafficPhysicsId);
+    if (lbTrafficVehicleIsPhysical)
     {
-        const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
-        if (lu8PhysicalIndex != KU8_INVALID_MAP)
-        {
-            // The console passes all 16 bytes of mDirectionAndMagnitude as v1.
-            const Vector3 lvDirection(lpEvent->mDirectionAndMagnitude.mV);
-            GetTrafficVehicle(static_cast<s32>(lu8PhysicalIndex))->AddAirRam(
-                lpEvent->muEffectFlags,
-                lpEvent->mDirectionAndMagnitude.mV.w,   // lfFactor == the packed magnitude lane (asm f1 <- +0x1C)
-                lpEvent->mfDecay,
-                lvDirection,
-                lpEvent->mPosition,
-                lpEvent->mfStartTime);
-        }
+        u16 luTrafficIndex = lTrafficPhysicsId.GetEntityIndex();                             // :3538
+        GetTrafficVehicle(luTrafficIndex)->AddAirRam(lpEvent->muEffectFlags,
+                                                     lpEvent->mDirectionAndMagnitude.GetPlus(),
+                                                     lpEvent->mfDecay,
+                                                     lpEvent->mDirectionAndMagnitude.GetVector3(),
+                                                     lpEvent->mPosition,
+                                                     lpEvent->mfStartTime);
     }
 }
 
@@ -789,34 +733,29 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
     //       accumulated t' + x T0 + y T1 + z T2 == TransformPoint; `stvx128 v0, r0, r25` -> +0.
     //   0x825F3DC8..0x825F3E3C  vcmpeqfp. self-compares of x, y, z ->
     //       "RwMathVPU::IsValid( mArticulationPointLocal )" (:469).
-    const Deformation::StreamedDeformationSpec* lpDeformationSpec =
-        lrCreateTrafficEvent.mModelHandle.mpResourceMemory != 0
-            ? *reinterpret_cast<Deformation::StreamedDeformationSpec* const*>(
-                   lrCreateTrafficEvent.mModelHandle.mpResourceMemory)
-            : 0;
-
-    const Matrix44Affine lTagPointSpaceToModelSpace =
-        rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(
-            lpDeformationSpec->mCarModelSpaceToHandlingBodySpaceTransform);
-
-    const Deformation::LocatorPointSpecList& lTagPoints = lpDeformationSpec->mGenericTags;
-    const Deformation::ETagPointType leHitchTagPoint =
-        (meArticulatedVehicleType == E_ARTICULATE_VEHICLE_CAB)
-            ? Deformation::E_TAGPOINT_ARTICULATIONPOINT_REAR    // 0x1D: a cab hitches at its back
-            : Deformation::E_TAGPOINT_ARTICULATIONPOINT_FRONT;  // 0x1C: a trailer at its front
-    u32 luTagPointIndex = 0;
-    while (luTagPointIndex < lTagPoints.muNumLocators
-           && lTagPoints.GetLocatorSpec(luTagPointIndex)->meTagPointType != leHitchTagPoint)
     {
-        ++luTagPointIndex;
-    }
-    CGS_ASSERT_AT(luTagPointIndex < lTagPoints.muNumLocators,
-               "Failed to find articulation tag point", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 463);                                 // :463
+        CgsResource::ResourcePtr<Deformation::StreamedDeformationSpec> lpDeformationSpec(lrCreateTrafficEvent.mModelHandle);   // :441
+        Matrix44Affine lTagPointSpaceToModelSpace =
+            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lpDeformationSpec->mCarModelSpaceToHandlingBodySpaceTransform);
+        const Deformation::LocatorPointSpecList& lTagPoints = lpDeformationSpec->GetGenericLocators();
+        u32 luTagPointIndex;   // :450
 
-    mArticulationPointLocal = rw::math::vpu::TransformPoint(
-        lTagPointSpaceToModelSpace, lTagPoints.GetLocatorXf(luTagPointIndex)->wAxis);  // +0
-    CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
-               "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 469);                          // :469
+        if (meArticulatedVehicleType == E_ARTICULATE_VEHICLE_CAB)   // :453, a cab hitches at its back
+        {
+            luTagPointIndex = lTagPoints.FindFirstLocator(Deformation::E_TAGPOINT_ARTICULATIONPOINT_REAR);
+        }
+        else
+        {
+            luTagPointIndex = lTagPoints.FindFirstLocator(Deformation::E_TAGPOINT_ARTICULATIONPOINT_FRONT);
+        }
+        CGS_ASSERT_STREAM_AT(luTagPointIndex < lTagPoints.GetNumLocatorPoints(), "Failed to find articulation tag point",
+                             CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 463);
+
+        mArticulationPointLocal = rw::math::vpu::TransformPoint(
+            lTagPointSpaceToModelSpace, lTagPoints.GetLocatorXf(luTagPointIndex)->Pos());   // :466
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
+                      "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 469);
+    }
 
     // THE ARTICULATED SOLVE-PENETRATION WEIGHT (G39-D3, 2026-09-24), 0x825F3E6C..0x825F3ED0, after
     // the ResourcePtr's destructor (the console order). `lbz r31, 0x32` (mu8PhysicalType) with the
@@ -876,72 +815,65 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
 bool PhysicalTrafficManager::ValidateTrafficContact(
     CgsSceneManager::SceneManagerIO::PotentialContact* lpContact,
     const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriCacheInterface,
-    f32 /*lfTimeStep*/)
+    f32 lfTimestep)
 {
-    CGS_ASSERT_AT(lpContact != 0, "lpContact != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3590);                             // .cpp:3590
-    CGS_ASSERT_AT(lpTriCacheInterface != 0, "lpTriCacheInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3591);         // .cpp:3591
-    CGS_ASSERT_AT(lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-               "lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3594); // .cpp:3594
+    CGS_ASSERT_AT(lpContact != 0, "lpContact != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3590);
+    CGS_ASSERT_AT(lpTriCacheInterface != 0, "lpTriCacheInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3591);
+    CGS_ASSERT_AT(lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+               "lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3594);
 
-    // The locals are DWARF's (cpp:3597 / :3598 / :3605); the Safe lookup is the traffic manager's own
-    // header-inline member (DWARF h:303), which ARTIST inlines here (0x825CAD58..0x825CADF4).
-    const CgsSceneManager::EntityId lTrafficGlobalEntityId = lpContact->muVolumeInstanceIdA.GetEntityId();   // cpp:3597
-    CgsSceneManager::EntityId lTrafficPhysicsEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;                // cpp:3598
-    const bool lbTrafficIsAlive =
-        GetPhysicsEntityIDFromGlobalEntityID_Safe(lTrafficGlobalEntityId, &lTrafficPhysicsEntityId);          // cpp:3605
+    // DWARF locals cpp:3597..:3601.
+    CgsSceneManager::EntityId lTrafficGlobalEntityId = lpContact->muVolumeInstanceIdA.GetEntityId();
+    CgsSceneManager::EntityId lTrafficPhysicsEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;
+    BrnWorld::EEntityTypeID leOtherEntityType;
+    s32 liTrafficIndex;
+
+    bool lbTrafficIsAlive = GetPhysicsEntityIDFromGlobalEntityID_Safe(lTrafficGlobalEntityId, &lTrafficPhysicsEntityId); // :3605
     if (!lbTrafficIsAlive)
     {
         return false;
     }
 
-    const PhysicalTrafficVehicle* const lpTrafficVehicle =
-        GetTrafficVehicle(static_cast<s32>(lTrafficPhysicsEntityId.GetEntityIndex()));                       // cpp:3619
+    leOtherEntityType = static_cast<BrnWorld::EEntityTypeID>(lpContact->muVolumeInstanceIdB.GetEntityIDOwner());
+    liTrafficIndex = lTrafficPhysicsEntityId.GetEntityIndex();   // :3615
 
-    // B is not the world -> nothing to filter against; accept.
-    if (lpContact->muVolumeInstanceIdB.GetEntityIDOwner() != 0u)
+    const PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTrafficIndex);   // :3619
+
+    // Only a contact with the world is filtered.
+    if (leOtherEntityType == BrnWorld::E_ENTITYTYPE_WORLD)   // :3623
     {
-        return true;
-    }
+        const SimpleVehiclePhysics* lpTrafficPhysics = lpTrafficVehicle->GetPhysics();   // :3626
+        static const VecFloat kvfGroundContactCullHeight = 0.4f;   // :3628, 0x82FBA080 (0x8200473C)
+        Vector3 lPointOnRaceCar;
+        Vector3 lPointOnOther;
+        lPointOnRaceCar = lpContact->mPointOnA;
+        lPointOnOther = lpContact->mPointOnB;
+        Vector3 lWheelPlaneNormal = lpTrafficPhysics->GetTransform().Up();
+        bool lbValidContact = true;   // :3634
 
-    const SimpleVehiclePhysics* const lpBody = lpTrafficVehicle->mpVehicleBody;
-
-    // flt_8200473C, the console's lazily-splatted function-local static.
-    const f32 KF_GROUND_CONTACT_THRESHOLD = 0.40000001f;
-    const f32 KF_UPRIGHT_ON_GROUND_DOT    = 0.80000001f;
-
-    const VecFloat lvGroundThreshold(KF_GROUND_CONTACT_THRESHOLD);
-    bool lbValid = !lpBody->IsContactBelowWheelPlane(lpContact->mPointOnB, lvGroundThreshold);
-
-    // 0x825CAEAC `lbz r11, 0x715(body)` ; 0x825CAEB4 `bne -> 0x825CAF4C li r3, 1` -- a car with a
-    // detached wheel keeps EVERY world contact (it rests on its body, not its wheels). After the
-    // wheel-plane test, as on the console (G32-D1). Reachable: DeformableObject::UpdateWheels
-    // detaches traffic wheels on the Showtime bounce arm (mbForceWheelsToDetach), and
-    // CalculateNewWheelPlane then sets the flag.
-    if (lpBody->AreAnyWheelsDetatched())
-    {
-        return true;
-    }
-
-    const AboveGroundTestResult* const lpGround = lpBody->GetAboveGroundTestResult();  // body +0x570
-    const Matrix44Affine lBodyTransform = lpBody->GetTransform();
-    const Vector3 lvUp           = lBodyTransform.yAxis;                        // body +0x20
-    const Vector3 lvGroundNormal = lpGround->mIntersectionNormal;               // body +0x580
-
-    const __vector4 lvUprightness = __vmsum3fp(lvUp.mV, lvGroundNormal.mV);
-    const Vector4 lvUprightThreshold(KF_UPRIGHT_ON_GROUND_DOT, KF_UPRIGHT_ON_GROUND_DOT,
-                                     KF_UPRIGHT_ON_GROUND_DOT, KF_UPRIGHT_ON_GROUND_DOT);
-    if (__vcmpgtfp(lvUprightness, lvUprightThreshold.mV).u[0] != 0)
-    {
-        const __vector4 lvToContact = __vsubfp(lpContact->mPointOnB.mV,
-                                               lpGround->mIntersectionPosition.mV);
-        const __vector4 lvHeightAboveGround = __vmsum3fp(lvToContact, lvGroundNormal.mV);
-        if (__vcmpgtfp(lvGroundThreshold.mV, lvHeightAboveGround).u[0] != 0)
+        if (lpTrafficPhysics->IsContactBelowWheelPlane(lPointOnOther, kvfGroundContactCullHeight))   // :3636
         {
-            lbValid = false;
+            lbValidContact = false;
+        }
+
+        // A car with a detached wheel rests on its body: it keeps every world contact (0x825CAEAC).
+        if (!lpTrafficPhysics->AreAnyWheelsDetatched())   // :3640
+        {
+            Vector3 lGroundNormal = lpTrafficPhysics->GetAboveGroundTestResult()->mIntersectionNormal;     // :3645
+            Vector3 lPointOnPlane = lpTrafficPhysics->GetAboveGroundTestResult()->mIntersectionPosition;   // :3646
+            if (rw::math::vpu::Dot(lWheelPlaneNormal, lGroundNormal) > 0.8f)   // :3648, 0x8208F9C8
+            {
+                VecFloat lvfDistFromPlane = rw::math::vpu::Dot(lPointOnOther - lPointOnPlane, lGroundNormal);   // :3650
+                if (lvfDistFromPlane < kvfGroundContactCullHeight)   // :3652
+                {
+                    lbValidContact = false;
+                }
+            }
+            return lbValidContact;
         }
     }
 
-    return lbValid;
+    return true;
 }
 
 // =================================================================================================
@@ -1022,39 +954,18 @@ void PhysicalTrafficManager::UpdateTriangleCache(
 {
     CGS_ASSERT_AT(lpSceneInputBuffer_Update != NULL, "lpSceneInputBuffer_Update != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 281);   // :281
 
-    CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdate =
+    CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdateInterface =   // :284
         lpSceneInputBuffer_Update->GetInSceneUpdateInterface();
+    s32 liUsedVehicle;   // :286
 
-    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle >= 0;
-         liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+    for (liUsedVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+         liUsedVehicle >= 0;
+         liUsedVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liUsedVehicle))
     {
-        CGS_ASSERT_AT(liVehicle < static_cast<s32>(KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC),
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                          // :741
-
-        const SimpleVehiclePhysics* const lpBody = mpaTrafficVehicles[liVehicle].mpVehicleBody;
-
-        const Vector3 lvHalfExtent = lpBody->GetHalfExtent();
-        const Vector3 lvPadded(__vaddfp(lvHalfExtent.mV, kvfVehicleTriangleCachePadding.mV));
-        const __vector4 lvRadiusSq = __vmsum3fp(lvPadded.mV, lvPadded.mV);
-        const __vector4 lvZero = __vspltisw(0);
-        const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-        __vector4 lvEstimate = __vrsqrtefp(lvRadiusSq);
-        __vector4 lvError = __vnmsubfp(lvRadiusSq, __vmulfp(lvEstimate, lvEstimate), lvOne);
-        lvEstimate = __vmaddfp(__vmulfp(lvEstimate, lvHalf), lvError, lvEstimate);
-        lvError = __vnmsubfp(lvRadiusSq, __vmulfp(lvEstimate, lvEstimate), lvOne);
-        lvEstimate = __vmaddfp(__vmulfp(lvEstimate, lvHalf), lvError, lvEstimate);
-        const __vector4 lvRadius = __vsel(__vmulfp(lvRadiusSq, lvEstimate), lvZero,
-                                         __vcmpeqfp(lvZero, lvRadiusSq));
-
-        const Vector3& lrPosition = lpBody->GetPosition();
-
-        CgsSceneManager::TriangleCacheManagerIO::InEventUpdateCachedPosition lEvent;
-        lEvent.miCacheSlot             = liVehicle + VehicleManager::KI_MAX_ACTIVE_RACE_CARS;
-        lEvent.mNewPositionAndRadius.mV = lrPosition.mV;
-        lEvent.mNewPositionAndRadius.mV.w = lvRadius.x;
-        lpSceneUpdate->mUpdateCachedPositionQueue.AddEvent(lEvent);
+        const PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liUsedVehicle);   // :293
+        VecFloat lvfRadius = lpTrafficVehicle->GetPhysics()->GetInnerCacheSphereRadius();    // :295
+        lpSceneUpdateInterface->UpdateCachedObjectPosition(liUsedVehicle + VehicleManager::KI_MAX_ACTIVE_RACE_CARS,
+                                                           lpTrafficVehicle->GetPhysics()->GetPosition(), lvfRadius);
     }
 }
 
@@ -1113,67 +1024,54 @@ namespace Vehicle
 
 void PhysicalTrafficManager::ResolveArticulatedJoints()
 {
-    for (s32 liTraffic = mUsedTrafficVehicles.GetFirstNonZeroBit();
+    for (s32 liTraffic = mUsedTrafficVehicles.GetFirstNonZeroBit();   // :2555
          liTraffic >= 0;
          liTraffic = mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
     {
-        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTraffic);
+        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTraffic);   // :2561
 
-        // Raw field read, no range assert: this one test does not go through
-        // GetArticulatedVehicleType(), while every later read of the field below does.
-        if (lpTrafficVehicle->meArticulatedVehicleType
-                != PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB)
+        // The field is read without GetArticulatedVehicleType()'s range assert here.
+        if (lpTrafficVehicle->meArticulatedVehicleType == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB && lpTrafficVehicle->HasNonBrokenJoint())   // :2567
         {
-            continue;
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpTrafficVehicle->GetPhysics()->GetTransform()),
+                                 "Cab has invalid transform, ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maTrafficEntityIDs[liTraffic])
+                                 << ", vehicle index " << liTraffic
+                                 << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(GetPhysicsEntityId(liTraffic)) << "\n",
+                                 CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2570);
+
+            s32 liJointIndex = lpTrafficVehicle->GetArticulatedJointIndex();
+            s32 liTrailerIndex = mArticulatedJointPool.GetIndexOfOtherHalf(liJointIndex, lpTrafficVehicle->GetArticulatedVehicleType());
+
+            if (mUsedTrafficVehicles.IsBitSet(liTrailerIndex))
+            {
+                PhysicalTrafficVehicle* lpCab = lpTrafficVehicle;
+                PhysicalTrafficVehicle* lpTrailer = GetTrafficVehicle(liTrailerIndex);
+
+                Vector3 lCabArticulationPoint;       // :2587
+                Vector3 lTrailerArticulationPoint;   // :2588
+                Vector3 lSeperationVectorWorld;      // :2589
+
+                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpTrailer->GetPhysics()->GetTransform()),
+                                     "Trailer has invalid transform, ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maTrafficEntityIDs[liTrailerIndex])
+                                 << ", vehicle index " << liTrailerIndex
+                                 << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(GetPhysicsEntityId(liTrailerIndex)) << "\n",
+                                     CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2596);
+                CGS_ASSERT_AT(lpCab->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB,
+                              "lpCab->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2598);
+                CGS_ASSERT_AT(lpTrailer->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER,
+                              "lpTrailer->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2599);
+                CGS_ASSERT_AT(mArticulatedJointPool.GetIndexOfOtherHalf(liJointIndex, lpTrailer->GetArticulatedVehicleType()) == liTraffic,
+                              "mArticulatedJointPool.GetIndexOfOtherHalf( liJointIndex, lpTrailer->GetArticulatedVehicleType() ) == liTraffic", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2600);
+
+                lCabArticulationPoint = lpCab->GetArticulationPointWorldSpace();           // :2603
+                lTrailerArticulationPoint = lpTrailer->GetArticulationPointWorldSpace();   // :2604
+                lSeperationVectorWorld = lCabArticulationPoint - lTrailerArticulationPoint;
+
+                // Each half moves half the separation.
+                lpCab->GetPhysics()->Translate(-(lSeperationVectorWorld / rw::math::vpu::GetVecFloat_Two()));      // :2610
+                lpTrailer->GetPhysics()->Translate(lSeperationVectorWorld / rw::math::vpu::GetVecFloat_Two());     // :2613
+            }
         }
-        if (!lpTrafficVehicle->HasNonBrokenJoint())
-        {
-            continue;
-        }
-
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpTrafficVehicle->mpVehicleBody->GetTransform()),
-                   "Cab has invalid transform, ID ", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2570);                                   // :2570
-
-        const s32 liJointIndex = lpTrafficVehicle->miJointIndex;
-        const s32 liTrailerIndex = mArticulatedJointPool.GetIndexOfOtherHalf(
-            liJointIndex,
-            static_cast<s32>(lpTrafficVehicle->GetArticulatedVehicleType()));
-
-        if (!mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrailerIndex)))
-        {
-            continue;
-        }
-
-        PhysicalTrafficVehicle* lpCab     = lpTrafficVehicle;
-        PhysicalTrafficVehicle* lpTrailer = GetTrafficVehicle(liTrailerIndex);
-
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpTrailer->mpVehicleBody->GetTransform()),
-                   "Trailer has invalid transform, ID ", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2596);                                // :2596
-        CGS_ASSERT_AT(lpCab->GetArticulatedVehicleType()
-                       == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB,
-                   "lpCab->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2598);      // :2598
-        CGS_ASSERT_AT(lpTrailer->GetArticulatedVehicleType()
-                       == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER,
-                   "lpTrailer->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2599); // :2599
-        CGS_ASSERT_AT(mArticulatedJointPool.GetIndexOfOtherHalf(
-                       liJointIndex,
-                       static_cast<s32>(lpTrailer->GetArticulatedVehicleType())) == liTraffic,
-                   "mArticulatedJointPool.GetIndexOfOtherHalf( liJointIndex, lpTrailer->GetArticulatedVehicleType() ) == liTraffic", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2600); // :2600
-
-        const Vector3 lCabArticulationPoint     = lpCab->GetArticulationPointWorldSpace();
-        const Vector3 lTrailerArticulationPoint = lpTrailer->GetArticulationPointWorldSpace();
-
-        const __vector4 lvSeparation = __vsubfp(lCabArticulationPoint.mV, lTrailerArticulationPoint.mV);
-        const __vector4 lvHalf = {0.5f, 0.5f, 0.5f, 0.5f};
-        const __vector4 lvSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-
-        // ARTIST 0x825F13DC..0x825F144C adjusts only the translation rows.
-        Vector3& lrCabPosition = lpCab->mpVehicleBody->mTransform.wAxis;
-        const __vector4 lvCabAdjustment = __vxor(__vmulfp(lvHalf, lvSeparation), lvSign);
-        lrCabPosition.mV = __vaddfp(lrCabPosition.mV, lvCabAdjustment);
-
-        Vector3& lrTrailerPosition = lpTrailer->mpVehicleBody->mTransform.wAxis;
-        lrTrailerPosition.mV = __vmaddfp(lvHalf, lvSeparation, lrTrailerPosition.mV);
     }
 }
 
@@ -1219,96 +1117,65 @@ void PhysicalTrafficManager::AddArticulatedJointContacts(
     CGS_ASSERT_AT(lpPotentialContactsInterface != 0,
                "lpPotentialContactsInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3986);                                     // :3986
 
-    for (s32 liTraffic = mUsedTrafficVehicles.GetFirstNonZeroBit();
+    for (s32 liTraffic = mUsedTrafficVehicles.GetFirstNonZeroBit();   // :3988
          liTraffic >= 0;
          liTraffic = mUsedTrafficVehicles.GetNextNonZeroBit(liTraffic))
     {
-        PhysicalTrafficVehicle* lpCab = GetTrafficVehicle(liTraffic);
+        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTraffic);   // :3994
 
-        // Raw field read, no range assert -- the same one test ResolveArticulatedJoints leaves
-        // outside GetArticulatedVehicleType(); every later read of the field goes through the
-        // accessor, which is where the repeated :506 range assert below comes from.
-        if (lpCab->meArticulatedVehicleType != PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB)
+        // The field is read without GetArticulatedVehicleType()'s range assert here.
+        if (lpTrafficVehicle->meArticulatedVehicleType == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB && lpTrafficVehicle->HasNonBrokenJoint())   // :4000
         {
-            continue;
-        }
-        if (!lpCab->HasNonBrokenJoint())
-        {
-            continue;
-        }
+            s32 liJointIndex = lpTrafficVehicle->GetArticulatedJointIndex();
+            s32 liTrailerIndex = mArticulatedJointPool.GetIndexOfOtherHalf(liJointIndex, lpTrafficVehicle->GetArticulatedVehicleType());
 
-        const s32 liJointIndex = lpCab->miJointIndex;
-        const s32 liTrailerIndex = mArticulatedJointPool.GetIndexOfOtherHalf(
-            liJointIndex,
-            static_cast<s32>(lpCab->GetArticulatedVehicleType()));
+            if (mUsedTrafficVehicles.IsBitSet(liTrailerIndex))
+            {
+                PhysicalTrafficVehicle* lpCab = lpTrafficVehicle;
+                PhysicalTrafficVehicle* lpTrailer = GetTrafficVehicle(liTrailerIndex);
+                CGS_ASSERT_AT(lpCab->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB,
+                              "lpCab->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 4017);
+                CGS_ASSERT_AT(lpTrailer->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER,
+                              "lpTrailer->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 4018);
+                CGS_ASSERT_AT(mArticulatedJointPool.GetIndexOfOtherHalf(liJointIndex, lpTrailer->GetArticulatedVehicleType()) == liTraffic,
+                              "mArticulatedJointPool.GetIndexOfOtherHalf( liJointIndex, lpTrailer->GetArticulatedVehicleType() ) == liTraffic", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 4019);
 
-        if (!mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrailerIndex)))
-        {
-            continue;
-        }
+                CgsSceneManager::SceneManagerIO::PotentialContact lContact;   // :4025
+                Matrix44Affine lCabTransform;                                 // :4026
+                Vector3 lPointOnBWorldSpace;                                  // :4027
+                Vector3 lPointOnBLocalSpace;                                  // :4028
+                Matrix44Affine lTrailerInvTransform;                          // :4029
 
-        PhysicalTrafficVehicle* lpTrailer = GetTrafficVehicle(liTrailerIndex);
+                lCabTransform = lpCab->GetPhysics()->GetTransform();
+                lContact.mNormal = -lCabTransform.At();                       // :4035
+                lContact.mPointOnA = lpCab->GetArticulationPointLocalSpace(); // :4036
 
-        CGS_ASSERT_AT(lpCab->GetArticulatedVehicleType()
-                       == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB,
-                   "lpCab->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 4017);      // :4017
-        CGS_ASSERT_AT(lpTrailer->GetArticulatedVehicleType()
-                       == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER,
-                   "lpTrailer->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 4018); // :4018
-        CGS_ASSERT_AT(mArticulatedJointPool.GetIndexOfOtherHalf(
-                       liJointIndex,
-                       static_cast<s32>(lpTrailer->GetArticulatedVehicleType())) == liTraffic,
-                   "mArticulatedJointPool.GetIndexOfOtherHalf( liJointIndex, lpTrailer->GetArticulatedVehicleType() ) == liTraffic", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 4019); // :4019
+                // The cab's anchor in the trailer's frame.
+                lTrailerInvTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lpTrailer->GetPhysics()->GetTransform());
+                lPointOnBWorldSpace = lpCab->GetArticulationPointWorldSpace();   // :4042
+                lPointOnBLocalSpace = rw::math::vpu::TransformPoint(lTrailerInvTransform, lPointOnBWorldSpace);
+                lContact.mPointOnB = lPointOnBLocalSpace;                        // :4045
 
-        const Matrix44Affine lCabTransform     = lpCab->mpVehicleBody->GetTransform();
-        const Matrix44Affine lTrailerTransform = lpTrailer->mpVehicleBody->GetTransform();
+                lContact.muVolumeInstanceIdA = static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTraffic))) << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
+                lContact.muVolumeInstanceIdB = static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrailerIndex))) << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
 
-        CgsSceneManager::SceneManagerIO::PotentialContact lContact;
-
-        // The cab's backward axis: the "at" row, sign-flipped in all four lanes.
-        const __vector4 lvSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-        lContact.mNormal.mV = __vxor(lCabTransform.zAxis.mV, lvSign);
-
-        lContact.mPointOnA = lpCab->GetArticulationPointLocalSpace();
-
-        // The cab's anchor re-expressed in the trailer's frame. The console emits the orthonormal
-        // affine inverse and the point transform fused into one lane-merge + multiply-add cascade
-        // (the 3x3 transpose assembled with the vmrgh/vmrgl pairs, the negated translation row
-        // accumulated against it first, then the three broadcasts of the incoming point); these
-        // two named helpers are exactly those two steps, in that order.
-        lContact.mPointOnB = rw::math::vpu::TransformPoint(
-            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lTrailerTransform),
-            lpCab->GetArticulationPointWorldSpace());
-
-        lContact.muVolumeInstanceIdA.muId =
-            static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTraffic)))
-                << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
-        lContact.muVolumeInstanceIdB.muId =
-            static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrailerIndex)))
-                << CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX;
-
-        // The cab's IsSimple() is inlined at the call site (its :382 range assert and the
-        // == SIMPLE compare are emitted here); the trailer's is the out-of-line call, reached only
-        // when the cab is not simple -- i.e. the ordinary short-circuit of the two accessors.
-        if (lpCab->IsSimple() || lpTrailer->IsSimple())
-        {
-            lContact.muPolyTagA          = static_cast<u32>(liTraffic);
-            lContact.muPolyTagB          = static_cast<u32>(liTrailerIndex);
-            lContact.mu16PrimitiveIndexA = 0;
-            lContact.mu16PrimitiveIndexB = 0;
-
-            lpPotentialContactsInterface->AddEvent(
-                BrnPhysics::PhysicsModuleIO::E_QUEUE_TYPE_SIMPLE_TRAFFIC_WITH_CAR, lContact);
-        }
-        else
-        {
-            lContact.muPolyTagA          = 0;
-            lContact.muPolyTagB          = 0;
-            lContact.mu16PrimitiveIndexA = static_cast<u16>(liTraffic);
-            lContact.mu16PrimitiveIndexB = static_cast<u16>(liTrailerIndex);
-
-            lpPotentialContactsInterface->AddEvent(
-                BrnPhysics::PhysicsModuleIO::E_QUEUE_TYPE_TRAFFIC_ARTICULATED_JOINTS, lContact);
+                if (lpCab->IsSimple() || lpTrailer->IsSimple())                  // :4050
+                {
+                    lContact.muPolyTagA = liTraffic;
+                    lContact.muPolyTagB = liTrailerIndex;
+                    lContact.mu16PrimitiveIndexA = 0;
+                    lContact.mu16PrimitiveIndexB = 0;
+                    lpPotentialContactsInterface->AddEvent(BrnPhysics::PhysicsModuleIO::E_QUEUE_TYPE_SIMPLE_TRAFFIC_WITH_CAR, lContact);
+                }
+                else
+                {
+                    lContact.muPolyTagA = 0;
+                    lContact.muPolyTagB = 0;
+                    lContact.mu16PrimitiveIndexA = liTraffic;
+                    lContact.mu16PrimitiveIndexB = liTrailerIndex;
+                    lpPotentialContactsInterface->AddEvent(BrnPhysics::PhysicsModuleIO::E_QUEUE_TYPE_TRAFFIC_ARTICULATED_JOINTS, lContact);
+                }
+            }
         }
     }
 }
@@ -1532,87 +1399,62 @@ namespace Vehicle
         CGS_ASSERT_AT(lpUsedRaceCars != 0,
                    "lpUsedRaceCars != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 939); // :939
 
-        TotalPhysicalTrafficBitArray lDoNotRecycle;
+        s32 liEvent;                                            // :941
+        TotalPhysicalTrafficBitArray lDoNotRecycleBitArray;     // :943
 
-        for (s32 liEvent = 0; liEvent < lpCreateArticulatedTrafficEvents->GetLength(); ++liEvent)
+        lDoNotRecycleBitArray.UnSetAll();
+
+        for (liEvent = 0; liEvent < lpCreateArticulatedTrafficEvents->GetLength(); ++liEvent)
         {
-            const CreateArticulatedTrafficEvent* const lpArticulatedEvent =
-                &lpCreateArticulatedTrafficEvents->GetEvent(liEvent);
+            CreatePhysicalTrafficEvent lCreateCabEvent;         // :954
+            CreatePhysicalTrafficEvent lCreateTrailerEvent;     // :955
+            s32 liCab;                                          // :958
+            s32 liTrailer;                                      // :959
+            const CreateArticulatedTrafficEvent& lCreateArticulatedEvent = lpCreateArticulatedTrafficEvents->GetEvent(liEvent);   // :962
 
-            CreatePhysicalTrafficEvent lCabEvent;
-            lpArticulatedEvent->GetCreateCabEvent(&lCabEvent);
-            CreatePhysicalTrafficEvent lTrailerEvent;
-            lpArticulatedEvent->GetCreateTrailerEvent(&lTrailerEvent);
+            lCreateArticulatedEvent.GetCreateCabEvent(&lCreateCabEvent);
+            lCreateArticulatedEvent.GetCreateTrailerEvent(&lCreateTrailerEvent);
 
-            // ARTIST 0x82648A80 clears the mask for EACH request; the cab is
-            // protected only while creating its own trailer below.
-            lDoNotRecycle.UnSetAll();
-            const s32 liCab = CreateTrafficVehicle(lCabEvent, lpManagerOutputInterface,
-                lpOutputRequestInterface, lpDeformationInterface, lpaRaceCarVehicles,
-                lpaRaceCarDrivers, lpUsedRaceCars, &lDoNotRecycle);
-            CGS_ASSERT(liCab < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic");
-            lDoNotRecycle.SetBit(static_cast<u32>(liCab));
+            // The cab is protected while its own trailer is created.
+            lDoNotRecycleBitArray.UnSetAll();
+            liCab = CreateTrafficVehicle(lCreateCabEvent, lpManagerOutputInterface, lpOutputRequestInterface, lpDeformationInterface,
+                                         lpaRaceCarVehicles, lpaRaceCarDrivers, lpUsedRaceCars, &lDoNotRecycleBitArray);
+            lDoNotRecycleBitArray.SetBit(liCab);
+            liTrailer = CreateTrafficVehicle(lCreateTrailerEvent, lpManagerOutputInterface, lpOutputRequestInterface, lpDeformationInterface,
+                                             lpaRaceCarVehicles, lpaRaceCarDrivers, lpUsedRaceCars, &lDoNotRecycleBitArray);
 
-            const s32 liTrailer = CreateTrafficVehicle(lTrailerEvent, lpManagerOutputInterface,
-                lpOutputRequestInterface, lpDeformationInterface, lpaRaceCarVehicles,
-                lpaRaceCarDrivers, lpUsedRaceCars, &lDoNotRecycle);
-            CGS_ASSERT(liCab < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic");
+            CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(liCab), "mUsedTrafficVehicles.IsBitSet( liCab )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1002);
+            CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(liTrailer), "mUsedTrafficVehicles.IsBitSet( liTrailer )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1003);
 
-            CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liCab)),
-                       "mUsedTrafficVehicles.IsBitSet( liCab )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1002); // :1002
-            CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrailer)),
-                       "mUsedTrafficVehicles.IsBitSet( liTrailer )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1003); // :1003
-            CGS_ASSERT_AT(liCab >= 0, "liVehicle >= 0", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 740); // :740
-            CGS_ASSERT_AT(liCab < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 741); // :741
-            CGS_ASSERT_AT(liTrailer >= 0, "liVehicle >= 0", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 740); // :740
-            CGS_ASSERT_AT(liTrailer < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 741); // :741
+            {
+                PhysicalTrafficVehicle* lpCab = GetTrafficVehicle(liCab);           // :1006
+                PhysicalTrafficVehicle* lpTrailer = GetTrafficVehicle(liTrailer);   // :1007
+                lpCab->SetArticulated(lCreateCabEvent, PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB);
+                lpTrailer->SetArticulated(lCreateTrailerEvent, PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER);
 
-            PhysicalTrafficVehicle* const lpCab = GetTrafficVehicle(liCab);
-            PhysicalTrafficVehicle* const lpTrailer = GetTrafficVehicle(liTrailer);
-            lpCab->SetArticulated(lCabEvent, PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB);
-            lpTrailer->SetArticulated(lTrailerEvent,
-                PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_TRAILER);
+                {
+                    Vector3 lCabArticulationPoint;       // :1015
+                    Vector3 lTrailerArticulationPoint;   // :1016
+                    Vector3 lSeperationVectorWorld;      // :1017
 
-            const Vector3 lCabHitch = lpCab->GetArticulationPointWorldSpace();
-            const Vector3 lTrailerHitch = lpTrailer->GetArticulationPointWorldSpace();
-            const __vector4 lvSeparation = __vsubfp(lCabHitch.mV, lTrailerHitch.mV);
-            const __vector4 lvHalf = {
-                KF_ARTICULATION_SEPARATION_SHARE, KF_ARTICULATION_SEPARATION_SHARE,
-                KF_ARTICULATION_SEPARATION_SHARE, KF_ARTICULATION_SEPARATION_SHARE
-            };
-            const __vector4 lvSign = __vslw(__vspltisw(-1), __vspltisw(-1));
+                    lCabArticulationPoint = lpCab->GetArticulationPointWorldSpace();
+                    lTrailerArticulationPoint = lpTrailer->GetArticulationPointWorldSpace();
+                    lSeperationVectorWorld = lCabArticulationPoint - lTrailerArticulationPoint;
+                    lpCab->GetPhysics()->Translate(-(lSeperationVectorWorld / rw::math::vpu::GetVecFloat_Two()));
+                    lpTrailer->GetPhysics()->Translate(lSeperationVectorWorld / rw::math::vpu::GetVecFloat_Two());
+                }
 
-            // ARTIST 0x82648F90..0x82648FD8 updates only the two translation rows.
-            Vector3& lrCabPosition = lpCab->mpVehicleBody->mTransform.wAxis;
-            const __vector4 lvCabAdjustment = __vxor(__vmulfp(lvHalf, lvSeparation), lvSign);
-            lrCabPosition.mV = __vaddfp(lrCabPosition.mV, lvCabAdjustment);
+                CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0, "mpArticulatedJointCreateBuffer != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1045);
 
-            Vector3& lrTrailerPosition = lpTrailer->mpVehicleBody->mTransform.wAxis;
-            lrTrailerPosition.mV = __vmaddfp(lvHalf, lvSeparation, lrTrailerPosition.mV);
-
-            CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0,
-                       "mpArticulatedJointCreateBuffer != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1045); // :1045
-            const CgsSceneManager::EntityId lCabEntityId = GetPhysicsEntityId(liCab);
-            const CgsSceneManager::EntityId lTrailerEntityId = GetPhysicsEntityId(liTrailer);
-            const CgsPhysics::RigidBodyId lCabRigidBodyId(
-                static_cast<u64>(static_cast<u32>(lCabEntityId)) << 32);
-            const CgsPhysics::RigidBodyId lTrailerRigidBodyId(
-                static_cast<u64>(static_cast<u32>(lTrailerEntityId)) << 32);
-            const s32 liJoint = mArticulatedJointPool.CreateJoint(
-                mpArticulatedJointCreateBuffer,
-                lCabRigidBodyId, lTrailerRigidBodyId,
-                lpCab->mpVehicleBody->GetTransform(), lpTrailer->mpVehicleBody->GetTransform(),
-                lpCab->GetArticulationPointWorldSpace());
-            CGS_ASSERT_AT(liJoint >= -1 && liJoint < ArticulatedJointPool::KI_NUM_JOINTS,
-                       "liJointIndex >= -1 && liJointIndex < kiMaxArticulatedTrafficVehicles", CGS_ARTIST_FILE, 565); // :565
-            lpCab->miJointIndex = liJoint;
-            CGS_ASSERT_AT(liJoint >= -1 && liJoint < ArticulatedJointPool::KI_NUM_JOINTS,
-                       "liJointIndex >= -1 && liJointIndex < kiMaxArticulatedTrafficVehicles", CGS_ARTIST_FILE, 565); // :565
-            lpTrailer->miJointIndex = liJoint;
+                s32 liJointIndex = mArticulatedJointPool.CreateJoint(   // :1048
+                    mpArticulatedJointCreateBuffer,
+                    static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liCab))) << 32,
+                    static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrailer))) << 32,
+                    lpCab->GetPhysics()->GetTransform(), lpTrailer->GetPhysics()->GetTransform(),
+                    lpCab->GetArticulationPointWorldSpace());
+                lpCab->SetArticulatedJointIndex(liJointIndex);
+                lpTrailer->SetArticulatedJointIndex(liJointIndex);
+            }
         }
     }
 
@@ -1648,42 +1490,37 @@ namespace Vehicle
         CGS_ASSERT_AT(lpaRaceCarVehicles        != 0, "lpaRaceCarVehicles != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 848);        // :848
         CGS_ASSERT_AT(lpUsedRaceCars            != 0, "lpUsedRaceCars != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 849);            // :849
 
-        TotalPhysicalTrafficBitArray lDoNotRecycleBitArray;
+        s32 liEvent;                                            // :851
+        TotalPhysicalTrafficBitArray lDoNotRecycleBitArray;     // :853
+        CreatePhysicalTrafficEvent lCreateTrafficEvent;         // :854
+
         lDoNotRecycleBitArray.UnSetAll();
 
         // ---- pass 1: the validation sweep --------------------------------------------------------
-        for (s32 liEvent = 0; liEvent < lpCreateTrafficEvents->GetLength(); ++liEvent)
+        for (liEvent = 0; liEvent < lpCreateTrafficEvents->GetLength(); ++liEvent)
         {
-            const CreatePhysicalTrafficEvent lCreateTrafficEvent = lpCreateTrafficEvents->GetEvent(liEvent);
+            s32 liTestIndex;   // :863
+            lCreateTrafficEvent = lpCreateTrafficEvents->GetEvent(liEvent);
 
-            for (s32 liOther = liEvent + 1; liOther < lpCreateTrafficEvents->GetLength(); ++liOther)
+            for (liTestIndex = liEvent + 1; liTestIndex < lpCreateTrafficEvents->GetLength(); ++liTestIndex)
             {
-                // `ld r11,0(r3) ; cmpld r30,r11` -- the WHOLE 64-bit VolumeInstanceId, not its
-                // entity word. (The console's own typo is preserved in the message.)
-                CGS_ASSERT_AT(lpCreateTrafficEvents->GetEvent(liOther).mVolumeInstanceID.muId
-                               != lCreateTrafficEvent.mVolumeInstanceID.muId,
+                CGS_ASSERT_AT(lCreateTrafficEvent.mVolumeInstanceID.muId != lpCreateTrafficEvents->GetEvent(liTestIndex).mVolumeInstanceID.muId,
                            "Duplicate crash body messgae in input buffer", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 870);              // :870
             }
 
-            // `srdi r11,r30,32` -- the embedded entity word is the HIGH dword (DWARF
-            // CgsVolumeInstanceId.h:85 `EntityId GetEntityId() const`, folded in place here).
-            const u32 luGlobalEntityId =
-                static_cast<u32>(lCreateTrafficEvent.mVolumeInstanceID.muId
-                                 >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
-
-            for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-                 liVehicle >= 0;     // ARTIST 0x826480F8 cmpwi r31,0 ; blt
-                 liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+            for (liTestIndex = mUsedTrafficVehicles.GetFirstNonZeroBit();
+                 liTestIndex >= 0;     // ARTIST 0x826480F8 cmpwi r31,0 ; blt
+                 liTestIndex = mUsedTrafficVehicles.GetNextNonZeroBit(liTestIndex))
             {
-                CGS_ASSERT_AT(static_cast<u32>(maTrafficEntityIDs[liVehicle]) != luGlobalEntityId,
+                CGS_ASSERT_AT(lCreateTrafficEvent.mVolumeInstanceID.GetEntityId() != maTrafficEntityIDs[liTestIndex],
                            "Traffic already has body", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 878);                                  // :878
             }
         }
 
         // ---- pass 2: the work sweep --------------------------------------------------------------
-        for (s32 liEvent = 0; liEvent < lpCreateTrafficEvents->GetLength(); ++liEvent)
+        for (liEvent = 0; liEvent < lpCreateTrafficEvents->GetLength(); ++liEvent)
         {
-            const CreatePhysicalTrafficEvent lCreateTrafficEvent = lpCreateTrafficEvents->GetEvent(liEvent);
+            lCreateTrafficEvent = lpCreateTrafficEvents->GetEvent(liEvent);
 
             CGS_ASSERT_AT(lCreateTrafficEvent.mVolumeInstanceID.GetEntityIDOwner()
                            == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
@@ -1970,53 +1807,45 @@ namespace Vehicle
         CGS_ASSERT_AT(liTrafficVehicleIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
                    "liTrafficVehicleIndex < ku8TotalMaxNumPhysicalTraffic", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1174);             // :1174
 
-        maTrafficEntityIDs[liTrafficVehicleIndex] =
-            static_cast<u32>(lrCreateTrafficEvent.mVolumeInstanceID.muId
-                             >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
-        maTrafficCarModelHandles[liTrafficVehicleIndex] = lrCreateTrafficEvent.mModelHandle;
-
+        // DWARF locals cpp:1168..:1171.
+        Deformation::StreamedDeformationSpec* lpModelData;
+        Vector3 laWheelPositions[6];
+        f32 lafWheelRadii[6];
         VehicleAttribs lVehicleAttribs;
+
+        maTrafficEntityIDs[liTrafficVehicleIndex] = lrCreateTrafficEvent.mVolumeInstanceID.GetEntityId();   // :1176
+        maTrafficCarModelHandles[liTrafficVehicleIndex] = lrCreateTrafficEvent.mModelHandle;                // :1177
+
         {
-            Attrib::Gen::burnoutcarasset lCarAsset(lrCreateTrafficEvent.mCarAssetAttribKey, NULL);
-            Attrib::Gen::physicsvehiclehandling lHandling(
+            Attrib::Gen::burnoutcarasset lBaseCarAsset(lrCreateTrafficEvent.mCarAssetAttribKey, NULL);      // :1181
+            Attrib::Gen::physicsvehiclehandling lHandling(                                                 // :1182
                 const_cast<Attrib::Collection*>(
-                    lCarAsset.GetPhysicsVehicleHandlingRefSpec()->GetCollection()), NULL);
+                    lBaseCarAsset.PhysicsVehicleHandlingAsset().GetCollection()), NULL);
 
             lVehicleAttribs.Construct();
             lVehicleAttribs.SetupAttribs(lHandling);    // by value: the checked copy-ctor sub_825BDB88 builds the argument
+            lVehicleAttribs.mAttribsKey = lrCreateTrafficEvent.mCarAssetAttribKey;   // :1186
         }
-        // `ld r11,0x70(r27) ; std r11,var_78` -- VehicleAttribs + 0x358.
-        lVehicleAttribs.mAttribsKey = lrCreateTrafficEvent.mCarAssetAttribKey;
 
-        CGS_ASSERT_AT(lrCreateTrafficEvent.mModelHandle.mpResourceMemory != 0,
-                   "lpModelResource != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1192);                                           // :1192
-        Deformation::StreamedDeformationSpec* lpModelData =
-            *reinterpret_cast<Deformation::StreamedDeformationSpec* const*>(
-                 lrCreateTrafficEvent.mModelHandle.mpResourceMemory);
-        CGS_ASSERT_AT(lpModelData != 0, "lpModelData != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1195);                             // :1195
+        const CgsResource::SmallResource* lpModelResource = lrCreateTrafficEvent.mModelHandle.GetResource();   // :1191
+        CGS_ASSERT_AT(lpModelResource != 0, "lpModelResource != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1192);
+        lpModelData = static_cast<Deformation::StreamedDeformationSpec*>(const_cast<void*>(lpModelResource->GetMemoryResource()));
+        CGS_ASSERT_AT(lpModelData != 0, "lpModelData != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1195);
 
-        lpModelData->TransformToNewCOMSpace(lVehicleAttribs.mBaseAttribs.mCOMOffset);
+        lpModelData->TransformToNewCOMSpace(lVehicleAttribs.mBaseAttribs.mCOMOffset);   // :1196
 
-        Vector3 lavWheelPositions[4];
-        f32     lafWheelRadii[4];
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+        u8 luWheelIdx;          // :1203
+        u8 luWheelCount = 4;    // :1204
+        for (luWheelIdx = 0; luWheelIdx < luWheelCount; ++luWheelIdx)
         {
-            // GetWheelSpec's own bound tripwire, emitted once per member read.
-            CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
-            lavWheelPositions[liWheel] = lpModelData->maWheelSpecs[liWheel].mPosition;
-            CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 257);
-            lafWheelRadii[liWheel] = 0.5f * lpModelData->maWheelSpecs[liWheel].mScale.mV.y;
+            laWheelPositions[luWheelIdx] = lpModelData->GetWheelSpec(luWheelIdx)->mPosition;
+            lafWheelRadii[luWheelIdx] = lpModelData->GetWheelSpec(luWheelIdx)->mScale.GetY() * 0.5f;   // 0x82001DA0
         }
 
-        CGS_ASSERT_AT(liTrafficVehicleIndex >= 0, "liVehicle >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 740);                        // h:740
-        CGS_ASSERT_AT(liTrafficVehicleIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                         // h:741
-
-        // The delegation C3 wires: PhysicalTrafficVehicle::PreparePhysical @0x82641058 ->
-        // TrafficPhysics::PreparePhysical @0x82639380.
-        mpaTrafficVehicles[liTrafficVehicleIndex].PreparePhysical(
+        // PhysicalTrafficVehicle::PreparePhysical @0x82641058 -> TrafficPhysics::PreparePhysical @0x82639380.
+        GetTrafficVehicle(liTrafficVehicleIndex)->PreparePhysical(   // :1221
                 &lrCreateTrafficEvent, &lVehicleAttribs, lpModelData,
-                lavWheelPositions, lafWheelRadii);
+                laWheelPositions, lafWheelRadii);
 
         // The inlined VehicleDriver::ClearControls over mpaTrafficDrivers[index] -- the same
         // out-of-line body the race-car create/remove drains already call by name.
@@ -2081,78 +1910,26 @@ namespace Vehicle
     // @0x825CA8A0  PhysicalTrafficManager::UpdateTrafficDriver  (169 insns)
     // ==============================================================================================
     void PhysicalTrafficManager::UpdateTrafficDriver(const BrnTrafficDriverControls* lpControls,
-                                                     CgsContainers::BitArray<8u>& lrUpdatedCars)
+                                                     CgsContainers::BitArray<8u>& lUpdatedVehicles)
     {
-        // The console never reads r5. Named in the signature (DWARF) and deliberately unused, so
-        // the divergence is explicit rather than a warning.
-        (void)lrUpdatedCars;
+        CgsSceneManager::VolumeInstanceId lTrafficVolumeID;        // :1778
+        CgsSceneManager::EntityId lTrafficEntityId_Physics;        // :1779
+        u16 lu16TrafficIndex;                                      // :1780
 
-        const s32 liVehicleID = lpControls->miVehicleID;
+        CGS_ASSERT_STREAM_AT(BrnTraffic::GetVehicleSpecies(lpControls->miVehicleID) == BrnTraffic::Vehicle::E_SPECIES_STANDARD,
+                             "Driver controls specified for non-standard traffic vehicle " << lpControls->miVehicleID,
+                             BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1782);
 
-        // ---- 0x825CA8B4..0x825CA944: BrnPhysicalTrafficManager.cpp:1782 (0x6F6). Streamed with the
-        //      index ("Driver controls specified for non-standard traffic vehicle " << id).
-        CGS_ASSERT(BrnTraffic::GetVehicleSpecies(static_cast<u32>(liVehicleID)) ==
-                       BrnTraffic::Vehicle::E_SPECIES_STANDARD,
-                   "Driver controls specified for non-standard traffic vehicle ");
+        lTrafficVolumeID = 0;
+        lTrafficVolumeID.SetEntityIDOwner(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE);
+        lTrafficVolumeID.SetEntityIDEntityIndex(lpControls->miVehicleID);
 
-        // ---- 0x825CA948..0x825CA95C: the global id. The console materialises the whole 64-bit
-        //      word as one `std` of (2 << 56) -- i.e. a zero-initialised VolumeInstanceId whose
-        //      owner splice the compiler constant-folded -- then splices the index in through the
-        //      out-of-line setter. Reproduced as the two field writes it folded, so no raw packing
-        //      constant appears here.
-        CgsSceneManager::VolumeInstanceId lGlobalEntityId;
-        lGlobalEntityId.muId = 0;
-        lGlobalEntityId.SetEntityIDOwner(static_cast<u8>(KU_ENTITYTYPE_TRAFFIC_VEHICLE));
-        lGlobalEntityId.SetEntityIDEntityIndex(static_cast<u32>(liVehicleID));
-
-        const u32 luGlobalEntityIndex = lGlobalEntityId.GetEntityIDEntityIndex();
-
-        // ---- 0x825CA96C..0x825CAA08: the "is this vehicle physical at all?" probe. The console
-        //      inlines the SAME map lookup TWICE -- once as the bool gate here, once below to
-        //      produce the id -- with the BrnPhysicalTrafficManager.h:944 (0x3B0) bound assert
-        //      baked into each. Both copies are kept, in order.
-        CGS_ASSERT_AT(luGlobalEntityIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
-
-        if (mu8GlobalToPhysicalEntityIndexMap[luGlobalEntityIndex] == KU8_INVALID_MAP)
+        if (IsTrafficVehiclePhysical(lTrafficVolumeID.GetEntityId()))
         {
-            // The ordinary streamed-out case -- no assert, no log, nothing. A traffic car that is
-            // not currently a physics body simply has no driver record to update.
-            return;
+            lTrafficEntityId_Physics = GetPhysicsEntityIDFromGlobalEntityID(lTrafficVolumeID.GetEntityId());
+            lu16TrafficIndex = lTrafficEntityId_Physics.GetEntityIndex();
+            mpaTrafficDrivers[lu16TrafficIndex].Update(lpControls);
         }
-
-        // ---- 0x825CAA0C..0x825CAAF8: the same probe again, this time building the physics id.
-        //      The `!lbFound` arm cannot be taken (the gate above already proved the slot occupied),
-        //      but the console emits it, so the tripwire it carries is emitted too.
-        CGS_ASSERT_AT(luGlobalEntityIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);
-
-        const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[luGlobalEntityIndex];
-        const bool lbFound = (lu8PhysicalIndex != KU8_INVALID_MAP);
-
-        if (lbFound)
-        {
-            // CgsEntityId.h:116 (0x74) -- the EntityId ctor bound check; dead for a u8, emitted.
-            CGS_ASSERT(static_cast<u32>(lu8PhysicalIndex) < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
-                       "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-        }
-
-        // BrnPhysicalTrafficManager.h:1030 (0x406) -- streamed with the global id.
-        CGS_ASSERT(lbFound,
-                   "Failed to find local physics ID of traffic vehicle with global entity ID: ");
-
-        CgsSceneManager::EntityId lPhysicsEntityId;
-        lPhysicsEntityId = (static_cast<u32>(lu8PhysicalIndex) << 10)
-                                 | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
-
-        // ---- 0x825CAAFC..0x825CAB38: install. `extrwi r11, r26, 14, 8` is GetEntityIndex(); the
-        //      `mulli 0xE0` + the deref of the array pointer is GetTrafficDriver's own arithmetic.
-        //      Same four stores as the network arm in BrnVehicleManager_DriverArms.cpp: the driver
-        //      type, the 0x48-byte control BASE copy, then the two AI-tail fields the console clears
-        //      because a traffic record never carries them (BrnTrafficDriverControls adds NO members
-        //      -- sizeof == sizeof(BrnPlayerDriverControls) == 0x48, which is why the copy is 0x48).
-        const u32 luPhysicalIndex = (static_cast<u32>(lPhysicsEntityId) >> 10) & 0x3FFFu;
-        mpaTrafficDrivers[luPhysicalIndex].Update(lpControls);
     }
 }
 }

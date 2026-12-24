@@ -230,7 +230,14 @@ namespace fpu
         {
             return 0.0f;
         }
-        return SgnNonZero(a);
+        else if( a >= 0.0f )
+        {
+            return 1.0f;
+        }
+        else
+        {
+            return -1.0f;
+        }
     }
 }
 }

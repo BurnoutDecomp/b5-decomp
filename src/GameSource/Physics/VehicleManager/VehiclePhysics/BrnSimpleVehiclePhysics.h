@@ -209,12 +209,27 @@ namespace Vehicle
         // @0x825BF618: inverse of the above -- store a graphics transform back as the physics
         // transform, ADDING the COM offset back into the translation. Asserts the incoming
         // graphics transform is finite.
-        void SetGraphicsVehicleTransform(Matrix44Affine lTransform);
+        void SetGraphicsVehicleTransform(Matrix44Affine::InParam lTransform);
 
         // @0x825BF870: true when a contact point lies below the wheel plane, within a vertical
         // threshold (projected on the vehicle up axis = mTransform.yAxis). Returns false early
         // when the wheel plane has not been computed (mbMinWheelDistValid == false).
-        bool IsContactBelowWheelPlane(Vector3 lContactPoint, const VecFloat lvfCullHeight) const;
+        // DWARF h:611, defined in the class (PS3 ValidateTrafficContact expands h:611..:619).
+        bool IsContactBelowWheelPlane(Vector3 lContactPoint, const VecFloat lvfCullHeight) const
+        {
+            // DWARF BrnSimpleVehiclePhysics.h:614 / :617: lvfCompareDistance and lvfDistFromPlane, both VecFloat. ARTIST
+            // 0x825BF870: contact - plane position (vsubfp), the cull height plus the plane height splatted from the
+            // w lane (vaddfp), the dot with the up axis (vmsum3fp128) and one record compare; the invalid-plane exit
+            // and the failed compare share one `li r3, 0` (`if (...) return true;` inside the validity test).
+            if (mbMinWheelDistValid)
+            {
+                const VecFloat lvfCompareDistance = lvfCullHeight + mWheelPlanePosAndHeight.GetPlus();
+                const VecFloat lvfDistFromPlane = rw::math::vpu::Dot(lContactPoint - mWheelPlanePosAndHeight.GetVector3(), mTransform.yAxis);
+                if (lvfCompareDistance > lvfDistFromPlane)
+                    return true;
+            }
+            return false;
+        }
 
         // Attribs accessor (DWARF :252/:256): returns &mSimpleAttribs. Inlined here so this
         // group's transform funcs resolve it BY NAME without depending on the future TU.
@@ -284,7 +299,18 @@ namespace Vehicle
         // {shift mbIsOnGround into mbWasOnGroundLastUpdate; clear mbIsOnGround /
         // mbIsCloseToGround / mbLineTestIsValid / mi8NumContacts / mbHasTraction}, then
         // mAboveGroundTestResult.Reset(). Bodied in BrnSimpleVehiclePhysics.cpp.
-        void ResetAboveGroundTestResult();
+        // DWARF BrnSimpleVehiclePhysics.h:193, header-inline: ARTIST has no out-of-line copy (0x825E8A08..0x825E8A1C).
+        void ResetAboveGroundTestResult() { mAboveGroundTestResult.Reset(); }
+
+        // DWARF BrnSimpleVehiclePhysics.h:241, header-inline, four Wheel::ClearCollisions calls (0x825E8954..0x825E89CC).
+        void ClearCollisions()
+        {
+            // ARTIST's order: the rear pair (0x825E8954 / 0x825E8960) before the front pair (0x825E8998 / 0x825E89B4).
+            maWheels[eRearLeftWheel].ClearCollisions();
+            maWheels[eRearRightWheel].ClearCollisions();
+            maWheels[eFrontLeftWheel].ClearCollisions();
+            maWheels[eFrontRightWheel].ClearCollisions();
+        }
 
         // The first three virtuals are kept in the DecFIGS order.  The base steering implementation
         // is the ICF-folded zero-return leaf; VehiclePhysics overrides it at 0x825D4028.

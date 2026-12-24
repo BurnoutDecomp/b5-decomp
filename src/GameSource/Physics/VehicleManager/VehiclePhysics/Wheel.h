@@ -222,6 +222,18 @@ namespace Vehicle
         bool IsAttached() const     { return mu8State == 0; }
         bool IsBeingTwisted() const { return mu8State == 1; }
         bool IsDetached() const     { return mu8State == 2; }
+        // DWARF Wheel.h:274, header-inline: PhysicalTrafficManager::ResetAboveGroundTestResults 0x825E8960..0x825E89CC and
+        // VehicleManager::UpdateVehiclePhysics 0x826453B0.. expand it once per wheel.
+        void ClearCollisions()
+        {
+            mi8NumContacts                       = 0;
+            mRoadContact.mbWasOnGroundLastUpdate = mRoadContact.mbIsOnGround;
+            mRoadContact.mbIsOnGround            = false;
+            mRoadContact.mbIsCloseToGround       = false;
+            mRoadContact.mbLineTestIsValid       = false;
+            mbHasTraction                        = false;
+        }
+
         void Attach()               { mu8State = 0; }
         void Twist()                { mu8State = 1; mIntegrationVariables.mV.x = 0.0f; }
         void Detach()               { mu8State = 2; }

@@ -58,48 +58,29 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-namespace
-{
-    // `vcmpeqfp. vX, vX, vX` + the CR6 all-lanes bit, applied to lanes .x/.y/.z of each row: a
-    // NaN compares unequal to itself. The console tests three lanes per row and ignores .w.
-    inline bool IsRowFinite(const Vector3& lvRow)
-    {
-        return (lvRow.mV.x == lvRow.mV.x) && (lvRow.mV.y == lvRow.mV.y) && (lvRow.mV.z == lvRow.mV.z);
-    }
-
-    inline bool IsTransformFinite(const Matrix44Affine& lrTransform)
-    {
-        return IsRowFinite(lrTransform.xAxis) && IsRowFinite(lrTransform.yAxis)
-            && IsRowFinite(lrTransform.zAxis) && IsRowFinite(lrTransform.wAxis);
-    }
-}
-
 // -------------------------------------------------------------------------------------------------
 // @0x825F0308  PhysicalTrafficManager::WriteOutVehicleStats
 // -------------------------------------------------------------------------------------------------
 void PhysicalTrafficManager::WriteOutVehicleStats(Vehicle::VehicleOutputInterface* lpOutputInterface)
 {
-    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();   // :2475
          liVehicle >= 0;
          liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
     {
-        // 0x825F0534. A still-POTENTIAL proxy body is invisible to the world: publish nothing,
-        // and do not even run the :730 index assert for it. See "THE POTENTIAL GATE" above.
-        if (mPotentialTrafficVehicles.IsBitSet(static_cast<u32>(liVehicle)))
+        // 0x825F0534. A still-POTENTIAL proxy body is invisible to the world: publish nothing.
+        if (!mPotentialTrafficVehicles.IsBitSet(liVehicle))           // :2484
         {
-            continue;
+            const PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liVehicle);   // :2487
+            CgsSceneManager::EntityId lGlobalId = maTrafficEntityIDs[liVehicle];             // :2490
+
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpTrafficVehicle->GetPhysics()->GetTransform()),
+                                 "Traffic has invalid transfrm, ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lGlobalId)
+                                     << ", vehicle index " << liVehicle
+                                     << ", physics ID " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(GetPhysicsEntityId(liVehicle)) << "\n",
+                                 CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2493);
+
+            lpOutputInterface->AddTrafficState(lGlobalId, lpTrafficVehicle);
         }
-
-        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 730);                       // :730
-
-        const PhysicalTrafficVehicle* lpVehicle = &mpaTrafficVehicles[liVehicle];
-        const CgsSceneManager::EntityId                lEntityId = maTrafficEntityIDs[liVehicle];
-
-        CGS_ASSERT_AT(IsTransformFinite(lpVehicle->mpVehicleBody->GetTransform()),
-                   "Traffic has invalid transfrm", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2493);                                // :2493
-
-        lpOutputInterface->AddTrafficState(lEntityId, lpVehicle);
     }
 }
 

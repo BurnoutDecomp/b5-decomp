@@ -151,36 +151,28 @@ void PhysicalTrafficManager::ProcessSetTrafficCrashingEvents(
     CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 457);  // :457
     CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 458);    // :458
 
-    const VehicleInputInterface::SetTrafficCrashingEventQueue* const lpQueue =
-        lpInputInterface->GetSetTrafficCrashingEvents();
-
-    for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
+    // DWARF locals cpp:461..:476.
+    for (s32 liEvent = 0; liEvent < lpInputInterface->GetSetTrafficCrashingEvents()->GetLength(); ++liEvent)
     {
-        const SetTrafficCrashingEvent& lrEvent = lpQueue->GetEvent(liEvent);
-
-        // The console seeds the physics id with K_INVALID_ENTITY_ID and only overwrites it on a
-        // map hit (0x82640F6C `lwz r30, dword_82F2A3A4`). The global -> physical conversion is
-        // DWARF's header-inline GetPhysicsEntityIDFromGlobalEntityID_Safe (h:303; its :944 assert
-        // at 0x82640F84 and the EntityId::Set assert CgsEntityId.h:116 at 0x82640FB8); a global
-        // traffic entity that owns no physical slot (map value 0x7F) drops the event.
+        const SetTrafficCrashingEvent* lpEvent = &lpInputInterface->GetSetTrafficCrashingEvents()->GetEvent(liEvent);
         CgsSceneManager::EntityId lPhysicsId = CgsSceneManager::K_INVALID_ENTITY_ID;
-        if (!GetPhysicsEntityIDFromGlobalEntityID_Safe(lrEvent.mEntityId, &lPhysicsId))
-            continue;
-
-        CGS_ASSERT_AT(lPhysicsId.IsValid(), "lPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 474);   // :474
-
-        if (lrEvent.mbCrashing)
+        bool lbIsTrafficPhysical = GetPhysicsEntityIDFromGlobalEntityID_Safe(lpEvent->mEntityId, &lPhysicsId);
+        if (lbIsTrafficPhysical)
         {
-            CgsSceneManager::EntityId lCrasherId;
-            lCrasherId = 0xFFFFFFFFu;   // `li r18, -1` at 0x82640F44
-            SetTrafficVehicleCrashing(lPhysicsId, lCrasherId, lpManagerOutputInterface,
-                                      lpVehicleOutputInterface, lpDeformationInterface);
-        }
-        else
-        {
-            SetTrafficVehicleNotCrashing(lPhysicsId);
-        }
+            CGS_ASSERT_AT(lPhysicsId.IsValid(), "lPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 474);   // :474
 
+            CgsSceneManager::EntityId lInvalidId;   // :476
+            lInvalidId.SetInvalid();
+            if (lpEvent->mbCrashing)   // :485
+            {
+                SetTrafficVehicleCrashing(lPhysicsId, lInvalidId, lpManagerOutputInterface,
+                                          lpVehicleOutputInterface, lpDeformationInterface);
+            }
+            else
+            {
+                SetTrafficVehicleNotCrashing(lPhysicsId);
+            }
+        }
     }
 }
 
@@ -208,23 +200,16 @@ void PhysicalTrafficManager::ProcessUpdateNetworkTrafficEvents(
     CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 520);  // :520
     CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 521);    // :521
 
-    const VehicleInputInterface::UpdateNetworkTrafficEventQueue* const lpQueue =
-        lpInputInterface->GetUpdateNetworkTrafficEvents();
-
-    for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
+    // DWARF locals cpp:524..:532.
+    for (s32 liEvent = 0; liEvent < lpInputInterface->GetUpdateNetworkTrafficEvents()->GetLength(); ++liEvent)
     {
-        const UpdateNetworkTrafficEvent& lrEvent = lpQueue->GetEvent(liEvent);
-
-        // `ld r11,0(r3) ; srdi` -- the VolumeInstanceId's embedded entity id (DWARF
-        // VolumeInstanceId::GetEntityId), converted to the physics id through the header-inline
-        // GetPhysicsEntityIDFromGlobalEntityID_Safe (h:303; asserts h:944 and CgsEntityId.h:116);
-        // a global traffic entity that owns no physical slot drops the event.
+        const UpdateNetworkTrafficEvent* lpEvent = &lpInputInterface->GetUpdateNetworkTrafficEvents()->GetEvent(liEvent);
         CgsSceneManager::EntityId lPhysicsId = CgsSceneManager::K_INVALID_ENTITY_ID;
-        if (!GetPhysicsEntityIDFromGlobalEntityID_Safe(lrEvent.mVolumeInstanceID.GetEntityId(), &lPhysicsId))
-            continue;
-
-        UpdateNetworkTrafficVehicle(&lrEvent, lPhysicsId);
-
+        bool lbIsTrafficPhysical = GetPhysicsEntityIDFromGlobalEntityID_Safe(lpEvent->mVolumeInstanceID.GetEntityId(), &lPhysicsId);
+        if (lbIsTrafficPhysical)
+        {
+            UpdateNetworkTrafficVehicle(lpEvent, lPhysicsId);
+        }
     }
 }
 

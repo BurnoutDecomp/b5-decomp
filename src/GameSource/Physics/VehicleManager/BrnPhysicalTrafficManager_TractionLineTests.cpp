@@ -69,23 +69,6 @@ namespace
     // ---------------------------------------------------------------------------------------
     const s32 KI_TRAFFIC_LINES_PER_COMMAND = 5;
 
-    struct TrafficTractionLineResultRecord
-    {
-        f32 mafHitPosition[KI_TRAFFIC_LINES_PER_COMMAND][4];   // +0x00
-        f32 mafHitNormal[KI_TRAFFIC_LINES_PER_COMMAND][4];     // +0x50
-        u32 mauSurfaceTag[KI_TRAFFIC_LINES_PER_COMMAND];       // +0xA0
-        u8  mau8HitFlags[KI_TRAFFIC_LINES_PER_COMMAND];        // +0xB4
-        u8  mau8UnreadTail[7];                                 // +0xB9 (never read by this leg)
-    };
-
-    CGS_STATIC_ASSERT((sizeof(TrafficTractionLineResultRecord) == 192),
-                  "the line-test result stride is the 0xC0 the producer is constructed with");
-    CGS_STATIC_ASSERT((offsetof(TrafficTractionLineResultRecord, mafHitNormal) == 0x50),
-                  "hit normals at 16*(line+5) -- lvx128 v2, r11, r30 @0x8262D4FC");
-    CGS_STATIC_ASSERT((offsetof(TrafficTractionLineResultRecord, mauSurfaceTag) == 0xA0),
-                  "surface tags at 4*(line+40) -- lwzx r5, r9, r30 @0x8262D500");
-    CGS_STATIC_ASSERT((offsetof(TrafficTractionLineResultRecord, mau8HitFlags) == 0xB4),
-                  "hit flags at 180+line -- lbz r11, 0xB4(r11) @0x8262D4D0; line 4 at 0xB8");
 }
 
 // =================================================================================================
@@ -129,88 +112,55 @@ s32 PhysicalTrafficManager::AddTrafficTractionLineTests(
     CGS_ASSERT_AT(lpStreamProducer != 0, "lpStreamProducer != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1406);           // .cpp:1406
     CGS_ASSERT_AT(lpCacheInterface != 0, "lpCacheInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1407);           // .cpp:1407
 
-    s32 liNumCommands = 0;
+    s32 liNumTestsSubmitted = 0;   // :1409
+    s8 liTrafficVehicle;           // :1410
+    u8 lu8Wheel;                   // :1411
+    void* lpCommandAddress;        // :1413
+    CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand* lpCommand;   // :1414
 
-    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-         liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+    for (liTrafficVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+         liTrafficVehicle >= 0;
+         liTrafficVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liTrafficVehicle))
     {
-        CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 740);                                  // h:740
-        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                       // h:741
+        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTrafficVehicle);   // :1422
+        CGS_ASSERT_AT(lpTrafficVehicle->IsFullyPhysical(), "lpTrafficVehicle->IsFullyPhysical()", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1424);
 
-        PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
+        // The cache holds the race cars first, then the traffic.
+        s32 liCacheSlotIndex = liTrafficVehicle + VehicleManager::KI_MAX_ACTIVE_RACE_CARS;                    // :1427
+        const CgsGeometric::Triangle4* lpCachedTriangles = lpCacheInterface->GetCache(liCacheSlotIndex);      // :1430
+        s32 liNumCachedTri4s = lpCacheInterface->GetNumCachedTriangleBatches(liCacheSlotIndex);               // :1431
+        TrafficPhysics* lpTrafficPhysics = lpTrafficVehicle->GetFullTrafficPhysics();                         // :1434
 
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                          // h:382
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "lpTrafficVehicle->IsFullyPhysical()", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1424);                             // .cpp:1424
+        lpStreamProducer->AllocateCommand(&lpCommandAddress);
+        lpCommand = static_cast<CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand*>(lpCommandAddress);
 
-        // 2. this vehicle's window into the shared triangle cache (slots 8..27).
-        const s32 liCacheSlot = liVehicle + VehicleManager::KI_MAX_ACTIVE_RACE_CARS;
-        const CgsGeometric::Triangle4* const lpTriangles = lpCacheInterface->GetCache(liCacheSlot);
-        const s32 liNumBatches = lpCacheInterface->GetNumCachedTriangleBatches(liCacheSlot);
-
-        // the second copy of the type predicate, inlined from GetVehiclePhysics() -- kept as shipped
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                          // h:382
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "IsFullyPhysical()", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 391);                                               // h:391
-
-        const SimpleVehiclePhysics* const lpBody = lrVehicle.mpVehicleBody;
-
-        // 3. one command, seated with that window.
-        CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamCommand*
-            lpCommand = 0;
-        lpStreamProducer->AllocateCommand(reinterpret_cast<void**>(&lpCommand));
-
-        lpCommand->mpTriangles          = lpTriangles;
-        lpCommand->miNumTriangleBatches = liNumBatches;
-
-        // The console passes &cmd->mpTriangles -- the {const Triangle4*, s32} pair at +0xA0 IS a
-        // TriangleList, which is why CheckAlignment takes it unchanged.
-        CgsSceneManager::CgsCollision::TriangleList* const lpTriangleList =
+        // The command's {mpTriangles, miNumTriangleBatches} pair is the console's TriangleList member.
+        CgsSceneManager::CgsCollision::TriangleList* lpTriangleList =
             reinterpret_cast<CgsSceneManager::CgsCollision::TriangleList*>(&lpCommand->mpTriangles);
+        lpTriangleList->SetTriangleBuffer(lpCachedTriangles, liNumCachedTri4s);
         lpTriangleList->CheckAlignment();
+        lpTriangleList->ValidateTriangles();
 
-        for (s32 liBatch = 0; liBatch < lpCommand->miNumTriangleBatches; ++liBatch)
+        Vector3 lTractionLineStart;   // :1443
+        Vector3 lTractionLineEnd;     // :1444
+        for (lu8Wheel = 0; lu8Wheel < 4; ++lu8Wheel)
         {
-            lpCommand->mpTriangles[liBatch].AssertIsValid();
+            EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :1449
+            lpTrafficPhysics->GetTractionLine(leWheel, lTractionLineStart, lTractionLineEnd);
+            lpCommand->maLineStart[lu8Wheel] = lTractionLineStart.mV;
+            lpCommand->maLineEnd[lu8Wheel] = lTractionLineEnd.mV;
         }
 
-        // 4. four wheels, four suspension probes.
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-        {
-            Vector3 lvLineStart;
-            Vector3 lvLineEnd;
-            lpBody->GetTractionLine(static_cast<EVehicleDrivenWheel>(liWheel),
-                                    lvLineStart, lvLineEnd);
-            // ARTIST 0x8261D580: both transfers retain the full VMX register.
-            lpCommand->maLineStart[liWheel] = lvLineStart.mV;
-            lpCommand->maLineEnd[liWheel] = lvLineEnd.mV;
-        }
+        // The fifth line is the above-ground test.
+        lpTrafficPhysics->GetAboveGroundTestLine(lTractionLineStart, lTractionLineEnd);
+        lpCommand->maLineStart[4] = lTractionLineStart.mV;
+        lpCommand->maLineEnd[4] = lTractionLineEnd.mV;
+        lpCommand->miNumLines = 5;
 
-        // 5. the fifth line: the body-origin straight-down above-ground probe.
-        //    start = mTransform.wAxis (body+0x40), end = start with .y -= 10.0f, all other lanes
-        //    carried through unchanged (the vrlimi128 mask-4 insert).
-        const Matrix44Affine& lrBodyTransform = lpBody->GetTransform();
-        const s32 liGroundLine = KI_TRAFFIC_LINES_PER_COMMAND - 1;   // == 4
-        const __vector4 lvGroundStart = lrBodyTransform.wAxis.mV;
-        const __vector4 lvGroundOffset = Vector4(KF_TRAFFIC_ABOVE_GROUND_PROBE_LENGTH,
-                                                  KF_TRAFFIC_ABOVE_GROUND_PROBE_LENGTH,
-                                                  KF_TRAFFIC_ABOVE_GROUND_PROBE_LENGTH,
-                                                  KF_TRAFFIC_ABOVE_GROUND_PROBE_LENGTH).mV;
-        lpCommand->maLineStart[liGroundLine] = lvGroundStart;
-        lpCommand->maLineEnd[liGroundLine] = __vrlimi(lvGroundStart,
-                                                      __vsubfp(lvGroundStart, lvGroundOffset), 4, 0);
-
-        // 6. AS SHIPPED: traffic posts all FIVE of the command's line slots.
-        lpCommand->miNumLines = KI_TRAFFIC_LINES_PER_COMMAND;
-
-        ++liNumCommands;
+        ++liNumTestsSubmitted;
     }
 
-    return liNumCommands;
+    return liNumTestsSubmitted;
 }
 
 // =================================================================================================
@@ -234,59 +184,36 @@ s32 PhysicalTrafficManager::AddTrafficTractionLineTests(
 void PhysicalTrafficManager::ReadTrafficTractionLineTestResults(
         CgsMemory::SimpleDataStreamResultIterator* lpResultIterator)
 {
-    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle != TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX;
-         liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+    s8 liTrafficVehicle;   // :1491
+    u8 lu8Wheel;           // :1492
+
+    for (liTrafficVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+         liTrafficVehicle >= 0;
+         liTrafficVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liTrafficVehicle))
     {
-        CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 740);                                  // h:740
-        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                       // h:741
+        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liTrafficVehicle);   // :1499
+        CGS_ASSERT_AT(lpTrafficVehicle->IsFullyPhysical(), "lpTrafficVehicle->IsFullyPhysical()", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1501);
+        TrafficPhysics* lpTrafficPhysics = lpTrafficVehicle->GetFullTrafficPhysics();     // :1503
 
-        PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
+        const CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamResult* lpResult =   // :1505
+            static_cast<const CgsSceneManager::CgsCollision::LineWithTriangleListStreamJobDesc::StreamResult*>(lpResultIterator->GetCurrent());
 
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                          // h:382
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "lpTrafficVehicle->IsFullyPhysical()", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1501);                             // .cpp:1501
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                          // h:382
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "IsFullyPhysical()", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 391);                                               // h:391
-
-        SimpleVehiclePhysics* const lpBody = lrVehicle.mpVehicleBody;
-
-        const TrafficTractionLineResultRecord* const lpResult =
-            static_cast<const TrafficTractionLineResultRecord*>(lpResultIterator->GetCurrent());
-
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        for (lu8Wheel = 0; lu8Wheel < 4; ++lu8Wheel)   // :1511
         {
-            if (lpResult->mau8HitFlags[liWheel] == 0)
+            if (lpResult->mabHit[lu8Wheel])
             {
-                continue;
+                EVehicleDrivenWheel leWheel = static_cast<EVehicleDrivenWheel>(lu8Wheel);   // :1516
+                lpTrafficPhysics->AddTractionPoint(leWheel, Vector3(lpResult->maHitPosition[lu8Wheel].mV),
+                                                   Vector3(lpResult->maHitNormal[lu8Wheel].mV), lpResult->mauSurfaceTag[lu8Wheel]);
             }
-
-            const f32* const lpfPosition = lpResult->mafHitPosition[liWheel];
-            const f32* const lpfNormal   = lpResult->mafHitNormal[liWheel];
-            const Vector3 lvPosition(__lvx(lpfPosition, 0));
-            const Vector3 lvNormal(__lvx(lpfNormal, 0));
-
-            lpBody->AddTractionPoint(static_cast<EVehicleDrivenWheel>(liWheel),
-                                     lvPosition, lvNormal,
-                                     lpResult->mauSurfaceTag[liWheel]);
         }
 
-        const s32 liGroundLine = KI_TRAFFIC_LINES_PER_COMMAND - 1;   // == 4
-        if (lpResult->mau8HitFlags[liGroundLine] != 0)
+        // The fifth line is the above-ground test.
+        if (lpResult->mabHit[4])   // :1527
         {
-            const f32* const lpfPosition = lpResult->mafHitPosition[liGroundLine];
-            const f32* const lpfNormal   = lpResult->mafHitNormal[liGroundLine];
-            const Vector3 lvPosition(__lvx(lpfPosition, 0));
-            const Vector3 lvNormal(__lvx(lpfNormal, 0));
-
-            const u32 luTag = lpResult->mauSurfaceTag[liGroundLine];
-            lpBody->SetAboveGroundTestResult(lvPosition, lvNormal,
-                                             static_cast<u16>(luTag >> 16),
-                                             static_cast<u16>(luTag & 0xFFFFu));
+            lpTrafficPhysics->SetAboveGroundTestResult(Vector3(lpResult->maHitPosition[4].mV), Vector3(lpResult->maHitNormal[4].mV),
+                                                       static_cast<u16>(lpResult->mauSurfaceTag[4] >> 16),
+                                                       static_cast<u16>(lpResult->mauSurfaceTag[4]));
         }
 
         lpResultIterator->GetNext();

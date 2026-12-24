@@ -22,13 +22,5 @@ namespace CgsCollision
             << CgsDev::E_PRINTMODE_HEXONCE << static_cast<s32>(liTriangleAddress) << "\n",
             "..\\..\\..\\GameShared\\GameClasses\\SceneManager/Collision/Primitives/CgsTriangleList.h", 164);
     }
-
-    void TriangleList::ValidateTriangles() const
-    {
-        for (s32 liTriangle = 0; liTriangle < miNumTriangles; ++liTriangle)
-        {
-            mpTriangles[liTriangle].AssertIsValid();
-        }
-    }
 }
 }

@@ -27,65 +27,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    namespace
-    {
-        // flt_82002138 -- the "is this normal unit length" tolerance both this file and
-        // DecideOutcomeOfRaceCarTrafficContact / PredictCarCarIntersection share.
-        const f32 KF_UNIT_NORMAL_TOLERANCE_BRNPOTENTIALCONTACTAVERAGER = 0.00999999978f;
-
-        // stru_8208F620 / flt_82002514 -- RwMathFPU::IsZero's symmetric epsilon.
-        const f32 KF_IS_ZERO_EPSILON = 1.1920928955078125e-07f;
-
-        // unk_82181510 -- the {0,1,0,0} world-up fallback the console stores over a normal that
-        // still fails the unit test after the divide (`lvx128 v0, r0, unk_82181510 ; stvx128`).
-        // Recovered from the image (.rdata, not a dyn-init slot).
-        inline Vector3 FallbackContactNormal()
-        {
-            Vector3 lvNormal;
-            lvNormal.mV.x = 0.0f;
-            lvNormal.mV.y = 1.0f;
-            lvNormal.mV.z = 0.0f;
-            lvNormal.mV.w = 0.0f;
-            return lvNormal;
-        }
-
-        inline bool IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(const Vector3& lrVector)
-        {
-            const f32 lfLengthSq = lrVector.mV.x * lrVector.mV.x
-                                 + lrVector.mV.y * lrVector.mV.y
-                                 + lrVector.mV.z * lrVector.mV.z;
-            const f32 lfLength   = (lfLengthSq == 0.0f) ? 0.0f : lfLengthSq / sqrtf(lfLengthSq);
-            const f32 lfError    = (lfLength < 1.0f) ? (1.0f - lfLength) : (lfLength - 1.0f);
-            return !(lfError > KF_UNIT_NORMAL_TOLERANCE_BRNPOTENTIALCONTACTAVERAGER);
-        }
-
-        inline Vector3 AddVectors(const Vector3& lrA, const Vector3& lrB)
-        {
-            Vector3 lvResult;
-            lvResult.mV.x = lrA.mV.x + lrB.mV.x;
-            lvResult.mV.y = lrA.mV.y + lrB.mV.y;
-            lvResult.mV.z = lrA.mV.z + lrB.mV.z;
-            lvResult.mV.w = lrA.mV.w + lrB.mV.w;
-            return lvResult;
-        }
-
-        inline Vector3 ScaleVector(const Vector3& lrV, f32 lfScale)
-        {
-            Vector3 lvResult;
-            lvResult.mV.x = lrV.mV.x * lfScale;
-            lvResult.mV.y = lrV.mV.y * lfScale;
-            lvResult.mV.z = lrV.mV.z * lfScale;
-            lvResult.mV.w = lrV.mV.w * lfScale;
-            return lvResult;
-        }
-
-        inline Vector3 NegateVector(const Vector3& lrV)
-        {
-            // `vspltisw v0,-1 ; vslw v0,v0,v0 ; vxor` == a per-lane sign flip, all four lanes.
-            return ScaleVector(lrV, -1.0f);
-        }
-    }
-
     // ---------------------------------------------------------------------------------------
     // FindSlotForContact  @0x825B4FD0
     //
@@ -131,41 +72,39 @@ namespace Vehicle
     // weight += 1.0.
     // ---------------------------------------------------------------------------------------
     bool PotentialContactAverager::AddContactPair(
-        CgsSceneManager::SceneManagerIO::PotentialContact lContact)
+        CgsSceneManager::SceneManagerIO::PotentialContact lPotentialContact)
     {
-        bool lbSwapped = false;
-        const s32 liSlot = FindSlotForContact(lContact, &lbSwapped);
+        s32 liSlotIndex;      // :404
+        bool lbNeedToSwap;    // :405
 
-        if (liSlot == -1)
+        liSlotIndex = FindSlotForContact(lPotentialContact, &lbNeedToSwap);
+        if (liSlotIndex != -1)
         {
-            if (muContactPairCount >= KU_MAX_CONTACT_PAIRS)
-                return false;
+            if (lbNeedToSwap)
+            {
+                lPotentialContact.SwapEntityOrder();
+            }
 
-            maContactPairs[muContactPairCount]        = lContact;
+            maContactPairs[liSlotIndex].mPointOnA += lPotentialContact.mPointOnA;
+            maContactPairs[liSlotIndex].mPointOnB += lPotentialContact.mPointOnB;
+            maContactPairs[liSlotIndex].mNormal += lPotentialContact.mNormal;
+
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(maContactPairs[liSlotIndex].mNormal),
+                                 "Invalid contact added to averager: " << maContactPairs[liSlotIndex].mNormal,
+                                 CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 422);
+
+            mafContactPairsCounts[liSlotIndex] += 1.0f;
+            return true;
+        }
+        else if (muContactPairCount < KU_MAX_CONTACT_PAIRS)
+        {
+            maContactPairs[muContactPairCount] = lPotentialContact;
             mafContactPairsCounts[muContactPairCount] = 1.0f;
             ++muContactPairCount;
             return true;
         }
 
-        CgsSceneManager::SceneManagerIO::PotentialContact& lrSlot = maContactPairs[liSlot];
-
-        const Vector3 lvNormal   = lbSwapped ? NegateVector(lContact.mNormal) : lContact.mNormal;
-        const Vector3 lvOntoSlotA = lbSwapped ? lContact.mPointOnB : lContact.mPointOnA;
-        const Vector3 lvOntoSlotB = lbSwapped ? lContact.mPointOnA : lContact.mPointOnB;
-
-        lrSlot.mNormal   = AddVectors(lrSlot.mNormal, lvNormal);
-        lrSlot.mPointOnA = AddVectors(lrSlot.mPointOnA, lvOntoSlotA);
-        lrSlot.mPointOnB = AddVectors(lrSlot.mPointOnB, lvOntoSlotB);
-
-        // BrnVehicleManager.cpp:422 -- a per-lane vcmpeqfp(n,n) finite test on the ACCUMULATED
-        // normal. Console streams the offending vector; lowered to the static prefix.
-        CGS_ASSERT_AT(lrSlot.mNormal.mV.x == lrSlot.mNormal.mV.x
-                       && lrSlot.mNormal.mV.y == lrSlot.mNormal.mV.y
-                       && lrSlot.mNormal.mV.z == lrSlot.mNormal.mV.z,
-                   "Invalid contact added to averager: ", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 422);
-
-        mafContactPairsCounts[liSlot] += 1.0f;
-        return true;
+        return false;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -179,34 +118,29 @@ namespace Vehicle
     // ---------------------------------------------------------------------------------------
     void PotentialContactAverager::GetAveragedContactPoint(
         u32 luIndex,
-        CgsSceneManager::SceneManagerIO::PotentialContact& lrOutContact) const
+        CgsSceneManager::SceneManagerIO::PotentialContact& lAveragedContact) const
     {
         CGS_ASSERT_AT(luIndex < muContactPairCount, "luIndex < muContactPairCount", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 493);
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(mafContactPairsCounts[luIndex]),
+                      "!RwMathFPU::IsZero(mafContactPairsCounts[luIndex])", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 494);
 
-        const f32 lfWeight = mafContactPairsCounts[luIndex];
-        CGS_ASSERT_AT(!(lfWeight <= KF_IS_ZERO_EPSILON && lfWeight >= -KF_IS_ZERO_EPSILON),
-                   "!RwMathFPU::IsZero(mafContactPairsCounts[luIndex])", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 494);
+        f32 lfScale = 1.0f / mafContactPairsCounts[luIndex];   // :495
 
-        const f32 lfRecipWeight = 1.0f / lfWeight;
+        lAveragedContact = maContactPairs[luIndex];
 
-        lrOutContact = maContactPairs[luIndex];
+        lAveragedContact.mNormal *= lfScale;
+        lAveragedContact.mNormal = rw::math::vpu::Normalize(lAveragedContact.mNormal);
 
-        Vector3 lvNormal = ScaleVector(lrOutContact.mNormal, lfRecipWeight);
-        lrOutContact.mNormal = lvNormal;
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsSimilar(rw::math::vpu::Magnitude(lAveragedContact.mNormal), rw::math::vpu::GetVecFloat_One(), 0.01f),   // 0x82002138
+                             "Bad normal in GetAveragedContactPoint: " << lAveragedContact.mNormal,
+                             CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 503);
+        if (!rw::math::vpu::IsSimilar(rw::math::vpu::Magnitude(lAveragedContact.mNormal), rw::math::vpu::GetVecFloat_One(), 0.01f))
+        {
+            lAveragedContact.mNormal = rw::math::vpu::GetVector3_YAxis();
+        }
 
-        const f32 lfLengthSq = lvNormal.mV.x * lvNormal.mV.x
-                             + lvNormal.mV.y * lvNormal.mV.y
-                             + lvNormal.mV.z * lvNormal.mV.z;
-        if (lfLengthSq != 0.0f)
-            lvNormal = ScaleVector(lvNormal, 1.0f / sqrtf(lfLengthSq));
-        lrOutContact.mNormal = lvNormal;
-
-        CGS_ASSERT_AT(IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(lrOutContact.mNormal), "Bad normal in GetAveragedContactPoint: ", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 503);
-        if (!IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(lrOutContact.mNormal))
-            lrOutContact.mNormal = FallbackContactNormal();
-
-        lrOutContact.mPointOnA = ScaleVector(lrOutContact.mPointOnA, lfRecipWeight);
-        lrOutContact.mPointOnB = ScaleVector(lrOutContact.mPointOnB, lfRecipWeight);
+        lAveragedContact.mPointOnA *= lfScale;
+        lAveragedContact.mPointOnB *= lfScale;
     }
 }
 }

@@ -442,6 +442,14 @@ struct PhysicalTrafficVehicle
     // BrnPhysicalTrafficVehicle.h:108 (DWARF). ARTIST inlines it as the bare `lwz 0x2C`
     // (RecycleTrafficVehicle 0x8262DA98); the PS3 copy's joint-state asserts are not in it.
     s32 GetArticulatedJointIndex() const { return miJointIndex; }
+    // DWARF header-inline: ProcessCreateArticulatedTrafficEvents 0x826490DC / 0x82649108 (assert h:565).
+    void SetArticulatedJointIndex(s32 liJointIndex)
+    {
+        CGS_ASSERT_AT(liJointIndex >= -1 && liJointIndex < ArticulatedJointPool::KI_NUM_JOINTS,
+                      "liJointIndex >= -1 && liJointIndex < kiMaxArticulatedTrafficVehicles",
+                      "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h", 565);
+        miJointIndex = liJointIndex;
+    }
 
     // ---- wave-7 methods (bodied in BrnPhysicalTrafficManager.cpp) ----------------------------
     // @0x825C0148: assert fully-physical and return mpVehicleBody as the concrete full-physics body.
@@ -495,6 +503,14 @@ struct PhysicalTrafficVehicle
     void            SetCheckOwner(EActiveRaceCarIndex leCheckOwner);
     // has miCheckOwner been set to a valid race-car (!= 0xFF sentinel)?
     bool            HasBeenChecked() const { return miCheckOwner != -1; }
+    // DWARF header-inlines: SetTrafficVehicleCrashing expands both (0x82637070; 0x826370F0..0x8263713C with the h:438 assert).
+    EActiveRaceCarIndex GetCheckOwner() const { return static_cast<EActiveRaceCarIndex>(miCheckOwner); }
+    CgsID           GetCgsID() const
+    {
+        CGS_ASSERT_AT(mCgsID != 0, "mCgsID != kCGSID_NULL",
+                      "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h", 438);
+        return mCgsID;
+    }
     // @0x825C0220 / @0x825C0538: the articulation point in world / local space.
     Vector3         GetArticulationPointWorldSpace() const;
     Vector3         GetArticulationPointLocalSpace() const;
@@ -869,6 +885,13 @@ public:
     // VehicleManager::GetPhysicsEntityIDFromGlobalEntityID inlines for its TRAFFIC arm.
     CgsSceneManager::EntityId GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId lGlobalEntityID) const;
 
+    // DWARF BrnPhysicalTrafficManager.h:999 (local lPhysicsEntityId), header-inline: UpdateTrafficDriver 0x825CA96C..0x825CAA08.
+    __forceinline bool IsTrafficVehiclePhysical(CgsSceneManager::EntityId lTrafficGlobalEntityId) const
+    {
+        CgsSceneManager::EntityId lPhysicsEntityId;
+        return GetPhysicsEntityIDFromGlobalEntityID_Safe(lTrafficGlobalEntityId, &lPhysicsEntityId);
+    }
+
     // DWARF BrnPhysicalTrafficManager.h:562 `EntityId GetGlobalEntityIDFromPhysicsEntityID(EntityId)`, header-inline:
     // VehicleManager::GetGlobalEntityIDFromPhysicsEntityID's TRAFFIC arm.
     CgsSceneManager::EntityId GetGlobalEntityIDFromPhysicsEntityID(CgsSceneManager::EntityId lEntityID);
@@ -963,7 +986,7 @@ public:
         VehicleManagerOutputInterface* lpVehicleManagerOutputInterface, Vector3 lPlayerPosition);
 
     // X360 0x8259BD10: validate (and fix up) a traffic-vs-traffic potential contact.
-    bool ValidateAndFixUpTrafficTrafficContact(void* lpContact) const;
+    bool ValidateAndFixUpTrafficTrafficContact(CgsSceneManager::SceneManagerIO::PotentialContact* lpContact) const;
 
     // @0x825CACB8 (PS3 DecFIGS
     // 0x6E5DF8; DWARF h:260). Validate one traffic-vs-world potential contact against the
@@ -1201,7 +1224,7 @@ __forceinline bool PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID_
 // (0x825A6248: the message through the stream's vtable operator<<, the global id through AppendFormat
 // "0x%X"). The result starts as K_INVALID_ENTITY_ID (ARTIST loads 0x82F2A07C into the result register
 // at 0x825A61C4, before the lookup).
-inline CgsSceneManager::EntityId PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID(
+__forceinline CgsSceneManager::EntityId PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID(
     CgsSceneManager::EntityId lGlobalEntityID) const
 {
     CgsSceneManager::EntityId lPhysicsEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;   // :1022
@@ -1209,7 +1232,7 @@ inline CgsSceneManager::EntityId PhysicalTrafficManager::GetPhysicsEntityIDFromG
     if (!lbFoundId)
     {
         CGS_FAIL_STREAM_AT("Failed to find local physics ID of traffic vehicle with global entity ID: "
-                           << static_cast<u32>(lGlobalEntityID),
+                           << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lGlobalEntityID),
                            CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 1030);
     }
     return lPhysicsEntityId;
