@@ -108,96 +108,70 @@ void Decoder::AdvanceDecodeState(s32 count)
 //  * direct path -- the codec decodes straight into the caller's output buffer, one
 //    request chunk at a time, until the request is exhausted or the output is full.
 // -------------------------------------------------------------------------------------
-s32 Decoder::Decode(DecoderBuffer *pOutput, s32 iNumSamples)
+s32 Decoder::Decode(DecoderBuffer *pDecodedSampleBuffer, s32 numSamples)
 {
-    s32 iProduced = 0;
+    s32 samplesDecoded = 0;
 
     if (mucUsesSourceBuffer)
     {
         DecoderBuffer *pSource = SourceBuffer();
 
-        // First, drain whatever the previous decode left staged in the source buffer.
-        bool bRunTail = (muCarrySamples != 0);
-        s32 iLastCount = 0;
-        if (bRunTail)
+        // Drain what the previous call left in the source buffer.
+        if (muCarrySamples)
         {
-            iProduced = muCarrySamples;
-            if (iProduced >= iNumSamples)
-                iProduced = iNumSamples;
-
-            for (u32 uc = 0; uc < mucChannelCount; ++uc)
+            samplesDecoded = muCarrySamples < numSamples ? muCarrySamples : numSamples;
+            for (u32 channel = 0; channel < mucChannelCount; ++channel)
             {
-                s32 iSrcIndex = static_cast<s32>(pSource->muStride * uc)
-                                - static_cast<s32>(muCarrySamples)
-                                + static_cast<s32>(pSource->muSampleCursor);
-                XMemCpy(pOutput->mpData + pOutput->muStride * uc,
-                        pSource->mpData + iSrcIndex,
-                        4 * iProduced);
+                XMemCpy(pDecodedSampleBuffer->mpData + pDecodedSampleBuffer->muStride * channel,
+                        pSource->mpData + (pSource->muStride * channel - muCarrySamples + pSource->muSampleCursor),
+                        samplesDecoded * sizeof(f32));
             }
-            iLastCount = iProduced;
+            muCarrySamples = static_cast<u16>(muCarrySamples - samplesDecoded);
+            AdvanceDecodeState(samplesDecoded);
         }
 
-        for (;;)
+        while (samplesDecoded < numSamples)
         {
-            if (bRunTail)
-            {
-                muCarrySamples = static_cast<u16>(muCarrySamples - iLastCount);
-                AdvanceDecodeState(iLastCount);
-            }
-            bRunTail = true;
-
-            if (iProduced >= iNumSamples)
+            DecoderRequest *pRequest = RequestAt(mucRequestDecodeIndex);
+            if (pRequest->miEndSample == 0)
                 break;
 
-            DecoderRequest *pCurrent = &RequestQueue()[mucRequestDecodeIndex];
-            if (pCurrent->miEndSample == 0)
-                break;
+            const s32 samplesWanted = numSamples - samplesDecoded;
+            const s32 blockSamples = mpDecodeCallback(this, pSource, samplesWanted);
+            const s32 samplesLeft = pRequest->miEndSample - miCurrentSampleOffset;
+            const u16 available = static_cast<u16>(blockSamples < samplesLeft ? blockSamples : samplesLeft);
+            muCarrySamples = available;
+            pSource->muSampleCursor = available;
 
-            s32 iDecoded = mpDecodeCallback(this, pSource, iNumSamples - iProduced);
-
-            s32 iStaged = pCurrent->miEndSample - miCurrentSampleOffset;
-            if (iDecoded < iStaged)
-                iStaged = static_cast<s16>(iDecoded); // LOWORD(v13) = v12
-
-            muCarrySamples = static_cast<u16>(iStaged);
-            pSource->muSampleCursor = static_cast<u16>(iStaged);
-
-            s32 iCopy = muCarrySamples;
-            if (iCopy >= iNumSamples - iProduced)
-                iCopy = iNumSamples - iProduced;
-
-            for (u32 uc = 0; uc < mucChannelCount; ++uc)
+            const s32 samplesToCopy = muCarrySamples < samplesWanted ? muCarrySamples : samplesWanted;
+            for (u32 channel = 0; channel < mucChannelCount; ++channel)
             {
-                XMemCpy(pOutput->mpData + (pOutput->muStride * uc + iProduced),
-                        pSource->mpData + pSource->muStride * uc,
-                        4 * iCopy);
+                XMemCpy(pDecodedSampleBuffer->mpData + (pDecodedSampleBuffer->muStride * channel + samplesDecoded),
+                        pSource->mpData + pSource->muStride * channel, samplesToCopy * sizeof(f32));
             }
-
-            iLastCount = iCopy;
-            iProduced += iCopy;
+            samplesDecoded += samplesToCopy;
+            muCarrySamples = static_cast<u16>(muCarrySamples - samplesToCopy);
+            AdvanceDecodeState(samplesToCopy);
         }
     }
-    else if (iNumSamples > 0)
+    else
     {
-        do
+        while (samplesDecoded < numSamples)
         {
-            DecoderRequest *pCurrent = &RequestQueue()[mucRequestDecodeIndex];
-            s32 iEnd = pCurrent->miEndSample;
-            if (iEnd == 0)
+            DecoderRequest *pRequest = RequestAt(mucRequestDecodeIndex);
+            if (pRequest->miEndSample == 0)
                 break;
 
-            s32 iChunk = iEnd - miCurrentSampleOffset;
-            if (iNumSamples - iProduced < iChunk)
-                iChunk = iNumSamples - iProduced;
-
-            mpDecodeCallback(this, pOutput, iChunk);
-
-            iProduced += iChunk;
-            AdvanceDecodeState(iChunk);
-        } while (iProduced < iNumSamples);
+            const s32 samplesWanted = numSamples - samplesDecoded;
+            const s32 samplesLeft = pRequest->miEndSample - miCurrentSampleOffset;
+            const s32 samplesToDecode = samplesWanted < samplesLeft ? samplesWanted : samplesLeft;
+            mpDecodeCallback(this, pDecodedSampleBuffer, samplesToDecode);
+            samplesDecoded += samplesToDecode;
+            AdvanceDecodeState(samplesToDecode);
+        }
     }
 
-    return iProduced;
+    return samplesDecoded;
 }
 
 // -------------------------------------------------------------------------------------

@@ -115,99 +115,78 @@ int Mixer::Execute(Mixer *self, MixerExecuteParams *apParams)
     self->mpFormat = apParams;   // stw r31 -> +0x30018 (the execute-params / format slot)
 
     // The descriptor re-seed loop (0x82B6D958..0x82B6D994): all three regions, every
-    // frame -- system, region base, stride 256, capacity 64, the +0x0C word cleared --
-    // and the src/dst/aux slots re-pointed in order (resetting the stage ping-pong).
-    SampleBuffer **lppSlots[KU_NUM_REGIONS] =
-        { &self->mpSrcBuffer, &self->mpDstBuffer, &self->mpAuxBuffer };
+    // frame, with the src/dst/aux slots (the audio PDB's mpSampleBuffer[3]) re-pointed in order.
     for (u32 luRegion = 0; luRegion < KU_NUM_REGIONS; ++luRegion)
     {
         SampleBuffer *lpBuffer = &sSampleBuffers[luRegion];
-        lpBuffer->mpSystem = self->mpSystem;         // lwz +0x30008 ; stw -> +0x00
-        lpBuffer->mpSamples = self->mBuffer[luRegion]; // the region base -> +0x04
-        lpBuffer->muUnk0C = 0;                        // sth 0 -> +0x0C
-        lpBuffer->muStride = KU_FRAME_SIZE;           // sth 0x100 -> +0x0E
-        lpBuffer->mu8ChannelCapacity = KU_CHANNEL_CAPACITY; // stb 0x40 -> +0x10
-        *lppSlots[luRegion] = lpBuffer;               // stw -> +0x3000C + 4*region
+        lpBuffer->mpSystem = self->mpSystem;
+        lpBuffer->mpSamples = self->mBuffer[luRegion];
+        lpBuffer->muStride = KU_FRAME_SIZE;
+        lpBuffer->muUnk0C = 0;
+        lpBuffer->mu8ChannelCapacity = KU_CHANNEL_CAPACITY;
+        (&self->mpSrcBuffer)[luRegion] = lpBuffer;
     }
 
     int liStatus = 0;
-    u32 luVoiceIndex = 0;
-    // The count and the node table are RE-READ from the params each lap (lhz 0x10 /
-    // lwz +8 inside the loop) -- reproduced.
-    while (luVoiceIndex < apParams->muNumVoices)
+    for (int liVoice = 0; liVoice < self->mpFormat->muNumVoices; ++liVoice)
     {
-        VoiceActiveNode *lpNode = apParams->mpVoiceListNodes + luVoiceIndex;
+        VoiceActiveNode *lpNode = &self->mpFormat->mpVoiceListNodes[liVoice];
         u32 luVoiceStartCycle = GetCpuCycle();
         Voice *lpVoice = lpNode->mpVoice;
-        VoiceStageData *lpStageData = lpVoice->mpStageData; // lwz +0x18
-        self->mfResampleGain = 1.0f;                        // stfs flt_82001C98 -> +0x30028
+        VoiceStageData *lpStageData = lpVoice->mpStageData;
+        self->mfResampleGain = 1.0f;
 
         int liStage;
-        if (lpVoice->mcSourceStageIndex == -1)   // lbz +0x46 ; cmplwi 0xFF
+        if (lpVoice->mcSourceStageIndex < 0xFF)
+        {
+            self->mdStreamTime = self->mpFormat->mfSystemTime;
+            liStatus = ProcessInputPlugIns(self, lpStageData, lpNode, lpVoice);
+            liStage = lpVoice->mcSourceStageIndex + 1;
+        }
+        else
         {
             liStage = 0;
             liStatus = 1;
         }
-        else
-        {
-            self->mdStreamTime = apParams->mfSystemTime;     // lfd 0(params) -> +0x30000
-            liStatus = ProcessInputPlugIns(self, lpStageData, lpNode, lpVoice);
-            liStage = lpVoice->mcSourceStageIndex + 1;
-        }
-        self->mdStreamTime = apParams->mfSystemTime;         // the second refresh (both paths)
+        self->mdStreamTime = self->mpFormat->mfSystemTime;
 
         if (liStatus == 1)
         {
-            if (liStage >= lpVoice->mucNumStages)
+            for (; liStage < lpVoice->mucNumStages; ++liStage)
             {
-                lpVoice->mucFlag45 = lpVoice->mucNumStages;  // the LABEL_17 latch
-            }
-            else
-            {
-                do
+                u32 luStageStartCycle = GetCpuCycle();
+                PlugIn *lpPlugIn = lpVoice->mpPlugIns[liStage];
+                VoiceStageProcessFn lpfnProcess =
+                    reinterpret_cast<VoiceStageProcessFn>(lpStageData[liStage].mpProcess);
+                liStatus = lpfnProcess(lpPlugIn, self, liStage > lpVoice->mucFlag45);
+                if (!liStatus)
                 {
-                    u32 luStageStartCycle = GetCpuCycle();
-                    PlugIn *lpPlugIn = lpVoice->mpPlugIns[liStage]; // lwzx 4*(stage+0x13)
-                    VoiceStageProcessFn lpfnProcess = reinterpret_cast<VoiceStageProcessFn>(
-                        lpStageData[liStage].mpProcess);            // lwz 12*stage+4
-                    liStatus = lpfnProcess(lpPlugIn, self,
-                                           liStage > lpVoice->mucFlag45 ? 1 : 0);
-                    if (liStatus)
-                    {
-                        if (liStage == 0)
-                            lpVoice->mfParam2C = 0.0f;   // stage-0 success clears the decay accumulator
-                    }
-                    else
-                    {
-                        liStatus = HandleBufferStatusUnavailable(self, lpVoice, lpPlugIn,
-                                                                 KU_FRAME_SIZE);
-                        if (!liStatus)
-                            break;   // hard decline -- stop this voice's walk
-                    }
-                    ++liStage;
-                    lpPlugIn->mCpuTicks = GetCpuCycle() - luStageStartCycle; // stw -> +0x1C
+                    liStatus = HandleBufferStatusUnavailable(self, lpVoice, lpPlugIn, KU_FRAME_SIZE);
+                    if (!liStatus)
+                        break;
                 }
-                while (liStage < lpVoice->mucNumStages);
-
-                if (liStatus == 1)
-                    lpVoice->mucFlag45 = lpVoice->mucNumStages;
+                else if (liStage == 0)
+                {
+                    lpVoice->mfParam2C = 0.0f;
+                }
+                lpPlugIn->mCpuTicks = GetCpuCycle() - luStageStartCycle;
             }
+
+            if (liStatus == 1)
+                lpVoice->mucFlag45 = lpVoice->mucNumStages;
         }
 
-        // Per-voice CPU stats: latch the raw cycles, fold the 3-sample moving average
-        // (last two history samples + this frame, * 1/3), store this frame into the
-        // toggled history slot, flip the toggle.
+        // Latch the voice's cycles and fold them into its three-sample moving average.
         u32 luVoiceCycles = GetCpuCycle() - luVoiceStartCycle;
-        f32 lfSum = lpVoice->mafCpuTickHistory[1] + lpVoice->mafCpuTickHistory[0];
+        lpVoice->miLastFrameCpuTicks = static_cast<s32>(luVoiceCycles);
         f32 lfCycles = static_cast<f32>(luVoiceCycles);
-        lpVoice->miLastFrameCpuTicks = static_cast<s32>(luVoiceCycles);  // stw -> +0x3C
-        lpVoice->mfAverageCpuTicks = (lfSum + lfCycles) * KF_ONE_THIRD;  // stfs -> +0x00
-        lpVoice->mafCpuTickHistory[lpVoice->muCpuHistoryIndex] = lfCycles; // stfsx 4*(idx+1)
-        lpVoice->muCpuHistoryIndex = (lpVoice->muCpuHistoryIndex == 0) ? 1u : 0u; // cntlzw fold
-        ++luVoiceIndex;
+        lpVoice->mfAverageCpuTicks =
+            (lpVoice->mafCpuTickHistory[0] + lpVoice->mafCpuTickHistory[1] + lfCycles) * KF_ONE_THIRD;
+        lpVoice->mafCpuTickHistory[lpVoice->muCpuHistoryIndex] = lfCycles;
+        lpVoice->muCpuHistoryIndex = !lpVoice->muCpuHistoryIndex;
     }
 
-    self->muMixerCpuCycles = GetCpuCycle() - luFrameStartCycle; // stwx -> +0x3001C
+    self->muMixerCpuCycles = GetCpuCycle() - luFrameStartCycle;
     return liStatus;
 }
 
@@ -232,133 +211,105 @@ int Mixer::ProcessInputPlugIns(Mixer *self, VoiceStageData *apStageData,
     // the next lower stage. Cast at the call site (bctrl @0x82B6A124).
     typedef int (*VoiceStagePreProcessFn)(PlugIn *, Mixer *, int, int);
 
-    int liProduced = 0;             // r22 -- samples assembled into the aux region
-    int liStatus = 0;               // r20 -- the running/returned stage status
-    u8 lu8LastGoodChannels = 0;     // r21 -- channel count of the last appended chunk
-    f32 lfSavedSampleRate = 0.0f;   // f31 -- the remembered +0x30024
-    bool lbFirstChunk = true;       // first-outer-chunk gate (the mCpuTicks clear)
+    u32 luTotalSamples = 0;
+    u32 luSrcChannels = 0;
+    int liStatus = 0;
+    f32 lfSrcSampleRate = 0.0f;
+    u32 luPass = 0;
 
-    while (liProduced < KU_FRAME_SIZE)   // the 0x82B6A350 backedge
+    while (luTotalSamples < KU_FRAME_SIZE)
     {
-        int liCount = KU_FRAME_SIZE - liProduced;   // remaining
-        self->mfResampleGain = 1.0f;                // stfs -> +0x30028 every iteration
+        int liNumSamples = KU_FRAME_SIZE - luTotalSamples;
+        int liRequested = 0; // what the last pre-process call was asked for
+        self->mfResampleGain = 1.0f;
 
-        // --- pre-process: source stage DOWN through stage 0; the returned count
-        // cascades (capped at 256, not lower-clamped) ---
-        const int liSourceStage = apVoice->mcSourceStageIndex;   // lbz +0x46
-        int liEnteringStageZero = liCount;   // r24 -- the argument of the LAST call
-        for (int liStage = liSourceStage; liStage >= 0; --liStage)
+        // Pre-process from the source stage down to stage 0; each returned count is the next request.
+        for (int liStage = apVoice->mcSourceStageIndex; liStage >= 0; --liStage)
         {
-            PlugIn *lpPlugIn = apVoice->mpPlugIns[liStage];
-            liEnteringStageZero = liCount;   // r24 updated immediately before the call
             u32 luStartCycle = GetCpuCycle();
-            VoiceStagePreProcessFn lpfnPreProcess = reinterpret_cast<VoiceStagePreProcessFn>(
-                apStageData[liStage].mpPreProcess);
-            liCount = lpfnPreProcess(lpPlugIn, self,
-                                     liStage > apVoice->mucFlag45 ? 1 : 0, liCount);
-            if (liCount > KU_FRAME_SIZE)
-                liCount = KU_FRAME_SIZE;
-            if (lbFirstChunk)
-                lpPlugIn->mCpuTicks = 0;     // cleared once, first chunk only
+            PlugIn *lpPlugIn = apVoice->mpPlugIns[liStage];
+            liRequested = liNumSamples;
+            VoiceStagePreProcessFn lpfnPreProcess =
+                reinterpret_cast<VoiceStagePreProcessFn>(apStageData[liStage].mpPreProcess);
+            liNumSamples = lpfnPreProcess(lpPlugIn, self, liStage > apVoice->mucFlag45, liNumSamples);
+            if (liNumSamples >= KU_FRAME_SIZE)
+                liNumSamples = KU_FRAME_SIZE;
+            if (luPass == 0)
+                lpPlugIn->mCpuTicks = 0;
             lpPlugIn->mCpuTicks += GetCpuCycle() - luStartCycle;
         }
+        ++luPass;
 
-        // --- process: stage 0 UP through the source stage ---
-        for (int liStage = 0; liStage <= liSourceStage; ++liStage)
+        // Process from stage 0 up to the source stage.
+        for (int liStage = 0; liStage <= apVoice->mcSourceStageIndex; ++liStage)
         {
             u32 luStartCycle = GetCpuCycle();
             PlugIn *lpPlugIn = apVoice->mpPlugIns[liStage];
-            VoiceStageProcessFn lpfnProcess = reinterpret_cast<VoiceStageProcessFn>(
-                apStageData[liStage].mpProcess);
-            liStatus = lpfnProcess(lpPlugIn, self,
-                                   liStage > apVoice->mucFlag45 ? 1 : 0);
-            if (liStatus)
+            VoiceStageProcessFn lpfnProcess =
+                reinterpret_cast<VoiceStageProcessFn>(apStageData[liStage].mpProcess);
+            liStatus = lpfnProcess(lpPlugIn, self, liStage > apVoice->mucFlag45);
+            if (!liStatus)
             {
-                if (liStage == 0)
-                    apVoice->mfParam2C = 0.0f;   // stage-0 SUCCESS clears the decay accumulator
-            }
-            else
-            {
-                // THIS site passes the count that entered stage zero (r24) -- unlike
-                // Execute's later-stage site, which passes the literal 256.
-                liStatus = HandleBufferStatusUnavailable(self, apVoice, lpPlugIn,
-                                                         liEnteringStageZero);
+                liStatus = HandleBufferStatusUnavailable(self, apVoice, lpPlugIn, liRequested);
                 if (!liStatus)
                 {
                     lpPlugIn->mCpuTicks += GetCpuCycle() - luStartCycle;
-                    break;   // hard decline -- leave the stage loop
+                    break;
                 }
+            }
+            else if (liStage == 0)
+            {
+                apVoice->mfParam2C = 0.0f;
             }
             lpPlugIn->mCpuTicks += GetCpuCycle() - luStartCycle;
         }
 
         if (liStatus == 1)
         {
-            // --- append the chunk: src slot channel starts -> aux at [produced] ---
-            u8 lu8Channels = self->mbChannelCount;   // lbz +0x3002C
-            int liChunkSamples = self->mNumSamples;  // lwz +0x30020
+            // Append the chunk to the auxiliary buffer.
+            u32 luChannels = self->mbChannelCount;
+            int liChunkSamples = self->mNumSamples;
             if (liChunkSamples != 0)
             {
                 SampleBuffer *lpSrc = self->mpSrcBuffer;
                 SampleBuffer *lpAccum = self->mpAuxBuffer;
-                for (u8 lu8Ch = 0; lu8Ch < lu8Channels; ++lu8Ch)
+                for (u32 luChannel = 0; luChannel < luChannels; ++luChannel)
                 {
-                    XMemCpy(lpAccum->mpSamples + lpAccum->muStride * lu8Ch + liProduced,
-                            lpSrc->mpSamples + lpSrc->muStride * lu8Ch,
-                            sizeof(f32) * liChunkSamples);
+                    XMemCpy(lpAccum->LockChannel(luChannel) + luTotalSamples, lpSrc->LockChannel(luChannel),
+                            liChunkSamples * sizeof(f32));
                 }
-                lu8LastGoodChannels = lu8Channels;
-                lfSavedSampleRate = self->mfSampleRate;   // remember +0x30024
-                // Advance the frame clock by chunk/outputRate (the f32 division the
-                // asm performs -- fcfid/frsp then fdivs against params +0x0C).
-                self->mdStreamTime = self->mdStreamTime
-                    + static_cast<f32>(liChunkSamples) / self->mpFormat->mfSampleRate;
-                liProduced += liChunkSamples;
+                lfSrcSampleRate = self->mfSampleRate;
+                luSrcChannels = luChannels;
+                self->mdStreamTime += static_cast<f32>(liChunkSamples) / self->mpFormat->mfSampleRate;
             }
-            // (A status-1 chunk with mNumSamples == 0 does not advance -- the console
-            // relies on the callback contract; reproduced.)
+            luTotalSamples += liChunkSamples;
         }
         else
         {
-            // --- terminate: pad the partial frame (if any chunk landed), else bail ---
-            if (liProduced != 0)
+            // Pad a partial frame with silence; either way this frame is over.
+            if (luTotalSamples != 0)
             {
                 SampleBuffer *lpAccum = self->mpAuxBuffer;
-                if (lu8LastGoodChannels != 0)
+                for (u32 luChannel = 0; luChannel < luSrcChannels; ++luChannel)
                 {
-                    for (u8 lu8Ch = 0; lu8Ch < lu8LastGoodChannels; ++lu8Ch)
-                    {
-                        XMemSet(lpAccum->mpSamples + lpAccum->muStride * lu8Ch + liProduced,
-                                0, sizeof(f32) * (KU_FRAME_SIZE - liProduced));
-                    }
+                    XMemSet(lpAccum->LockChannel(luChannel) + luTotalSamples, 0,
+                            (KU_FRAME_SIZE - luTotalSamples) * sizeof(f32));
                 }
-                self->mfSampleRate = lfSavedSampleRate;      // restore +0x30024
-                liStatus = 1;                                // coerce (li r20, 1)
-                self->mbChannelCount = lu8LastGoodChannels;  // stbx -> +0x3002C
+                self->mfSampleRate = lfSrcSampleRate;
+                liStatus = 1;
+                self->mbChannelCount = static_cast<u8>(luSrcChannels);
             }
-            liProduced = KU_FRAME_SIZE;   // li r22, 0x100 -- force completion (both arms)
+            luTotalSamples = KU_FRAME_SIZE;
         }
-        lbFirstChunk = false;
     }
 
-    // --- the unconditional publish block (0x82B6A358): aux -> the dst slot per the
-    // CURRENT channel count (a zero count skips the copy only), the full-frame count
-    // published, the src/dst pair ping-ponged, the (possibly coerced) status returned.
-    {
-        u8 lu8Channels = self->mbChannelCount;
-        SampleBuffer *lpAccum = self->mpAuxBuffer;
-        SampleBuffer *lpDst = self->mpDstBuffer;
-        for (u8 lu8Ch = 0; lu8Ch < lu8Channels; ++lu8Ch)
-        {
-            XMemCpy(lpDst->mpSamples + lpDst->muStride * lu8Ch,
-                    lpAccum->mpSamples + lpAccum->muStride * lu8Ch,
-                    sizeof(f32) * KU_FRAME_SIZE);   // li r5, 0x400
-        }
-        self->mNumSamples = KU_FRAME_SIZE;   // stwx 0x100 -> +0x30020
-        SampleBuffer *lpOldSrc = self->mpSrcBuffer;
-        self->mpSrcBuffer = self->mpDstBuffer;
-        self->mpDstBuffer = lpOldSrc;
-    }
+    // Publish the assembled frame through the destination buffer (ARTIST 0x82B6A358).
+    SampleBuffer *lpAccum = self->mpAuxBuffer;
+    SampleBuffer *lpDst = self->mpDstBuffer;
+    for (u32 luChannel = 0; luChannel < self->mbChannelCount; ++luChannel)
+        XMemCpy(lpDst->LockChannel(luChannel), lpAccum->LockChannel(luChannel), KU_FRAME_SIZE * sizeof(f32));
+    self->mNumSamples = KU_FRAME_SIZE;
+    self->SwapBuffers();
     return liStatus;
 }
 

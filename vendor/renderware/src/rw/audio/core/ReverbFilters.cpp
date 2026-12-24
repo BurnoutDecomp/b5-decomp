@@ -38,6 +38,14 @@ namespace core
 // identical to the Iir2 kernel.
 static const f32 KF_DENORMAL_FLUSH = 1.0e-18f;
 
+// The audio PDB's PreventDenormalFloat (ibase.h:156); ARTIST inlines it four times in AllPassFilterFunc.
+inline f32 PreventDenormalFloat(f32 &value)
+{
+    value += KF_DENORMAL_FLUSH;
+    value -= KF_DENORMAL_FLUSH;
+    return value;
+}
+
 // -------------------------------------------------------------------------------------
 // AllPassFilter::AllPassFilter @0x82B6C3D8
 // -------------------------------------------------------------------------------------
@@ -70,37 +78,25 @@ AllPassFilter::AllPassFilter()
 // The two branches differ only by whether the final feedforwardB store accumulates
 // (fmadds onto the prior value) -- exactly the asm's loc_82B645D4 vs fall-through split.
 // -------------------------------------------------------------------------------------
-void AllPassFilterFunc(s32 count, f32 g1, f32 g2, f32 *base, f32 *work,
-                       f32 *feedforwardA, f32 *feedforwardB, IFilter::FilterOutputMode mode)
+void AllPassFilterFunc(s32 numSamples, f32 g, f32 scaleFactor, f32 *pInput, f32 *pDelayFull,
+                       f32 *pDelayZero, f32 *pOutput, IFilter::FilterOutputMode mode)
 {
-    // ARTIST 82B64560: one loop per output mode (the replace loop at 0x82B64588, the
-    // accumulate loop at 0x82B645F0); each keeps both bias round trips and its fused sites.
-    if (mode == 0)
+    if (mode == IFilter::OVERWRITE)
     {
-        for (s32 n = 0; n < count; ++n)
+        for (int i = 0; i < numSamples; ++i)
         {
-            const f32 biased = work[n] + KF_DENORMAL_FLUSH;
-            work[n] = biased - KF_DENORMAL_FLUSH;
-            const f32 y = base[n] - g1 * work[n];
-            feedforwardA[n] = y;
-            const f32 yBiased = y + KF_DENORMAL_FLUSH;
-            feedforwardA[n] = yBiased - KF_DENORMAL_FLUSH;
-            const f32 tap = feedforwardA[n] * g1 + work[n];
-            feedforwardB[n] = tap * g2;
+            PreventDenormalFloat(pDelayFull[i]);
+            pDelayZero[i] = pInput[i] - pDelayFull[i] * g;
+            pOutput[i] = (PreventDenormalFloat(pDelayZero[i]) * g + pDelayFull[i]) * scaleFactor;
         }
     }
     else
     {
-        for (s32 n = 0; n < count; ++n)
+        for (int i = 0; i < numSamples; ++i)
         {
-            const f32 biased = work[n] + KF_DENORMAL_FLUSH;
-            work[n] = biased - KF_DENORMAL_FLUSH;
-            const f32 y = base[n] - g1 * work[n];
-            feedforwardA[n] = y;
-            const f32 yBiased = y + KF_DENORMAL_FLUSH;
-            feedforwardA[n] = yBiased - KF_DENORMAL_FLUSH;
-            const f32 tap = feedforwardA[n] * g1 + work[n];
-            feedforwardB[n] = tap * g2 + feedforwardB[n];
+            PreventDenormalFloat(pDelayFull[i]);
+            pDelayZero[i] = pInput[i] - pDelayFull[i] * g;
+            pOutput[i] += (PreventDenormalFloat(pDelayZero[i]) * g + pDelayFull[i]) * scaleFactor;
         }
     }
 }

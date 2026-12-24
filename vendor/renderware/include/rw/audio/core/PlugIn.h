@@ -436,7 +436,7 @@ public:
     void ExecuteCommandsUnlock();
 
     // Query the current-lock hook (@+0x3C); 0 when unset. @0x82B6BD10.
-    static int IsLocked(System *self);
+    bool IsLocked() const;
 
     // Under a scratch mutex, test whether command `commandId` has been executed
     // (commandId < the executed-frame counter @+0x10E4). @0x82B6BD30.
@@ -476,6 +476,8 @@ public:
 
     // DWARF system.h:343 `int GetCommandBufferHighWater() const` (ARTIST Environment::Update 0x826D75D8).
     int GetCommandBufferHighWater() const { return muDeferredRingHighWater; }
+    // Audio PDB system.h:3073; Release inlines it at ARTIST 0x82B6FA2C.
+    bool CommandBufferEmpty() const { return muDeferredRingCursor == 0; }
 
 private:
     // The singleton: DWARF system.h:3112 `static System *spInstance` (private), PS3

@@ -96,13 +96,14 @@ bool Collection::Defragment()
 
         for (int i = 0; i < block->size; ++i)
         {
-            ItemHandle *handle = items[i].pHandle;
+            ItemHandle *handle = items->pHandle;
             if (handle)
             {
                 RemoveNode(RemoveItemDeferred(handle));
-                mFree.Remove(&items[i].node);
+                mFree.Remove(&items->node);
                 AddItem(handle);
             }
+            ++items;
         }
 
         mNodeBlocks.Pop();

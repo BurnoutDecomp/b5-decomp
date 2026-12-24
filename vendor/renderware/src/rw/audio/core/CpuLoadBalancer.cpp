@@ -13,6 +13,7 @@
 #include "rw/audio/core/CpuLoadBalancer.h"
 #include "rw/audio/core/PlugIn.h" // rw::audio::core::System (voice array + CPU-load fields)
 #include "rw/audio/core/Voice.h"  // rw::audio::core::Voice / VoiceActiveNode
+#include "rw/audio/core/private/pbase.h" // PRIORITY_PERMANENT, PI, CPU_CLOCK_MULTIPLIER
 #include <cfloat>
 
 namespace rw
@@ -26,11 +27,8 @@ namespace core
 u32 GetCpuCycle();
 
 // Numeric rodata immediates from the balancer's asm.
-static const f32 KF_MAX_LOAD            = 100.0f;         // flt_8214AED0 -- load ceiling / priority floor
-static const f32 KF_VOICE_COST_SCALE    = 64.0f;         // flt_8214AED8 -- per-voice cost multiplier
-static const f32 KF_BUDGET_SCALE        = 170666.67f;    // flt_8214B280 -- load% -> cycle-budget scale
 static const f32 KF_CPU_CLOCK_RATE      = 3200000000.0f; // flt_820AA80C -- 3.2 GHz (Init seed)
-static const f32 KF_FLT_MAX             = FLT_MAX; // ARTIST flt_8204F664: 0x7F7FFFFF
+
 
 // -------------------------------------------------------------------------------------
 // Init @0x82B6C6F0 -- bind the balancer to its owning System, clear the frame accumulator
@@ -66,10 +64,10 @@ void CpuLoadBalancer::Balance()
     u32 luStartCycle = GetCpuCycle();
 
     // Close the frame's useful span: (now + accumulator) - last stamp.
-    mOverheadCounter.mCpuCycles = GetCpuCycle() + (mOverheadCounter.mCpuCycles - mOverheadCounter.mCpuCycleStart);
+    mOverheadCounter.mCpuCycles += GetCpuCycle() - mOverheadCounter.mCpuCycleStart;
 
     // Roll into the moving average, then overwrite the current history slot with this frame.
-    mOverheadAverager.Average(static_cast<f32>(mOverheadCounter.mCpuCycles));
+    mOverheadAverager.Average(static_cast<f32>(mOverheadCounter.GetCycles()));
     mOverheadCounter.Reset();
 
     // Re-anchor the span for the culling work below.
@@ -77,30 +75,20 @@ void CpuLoadBalancer::Balance()
     System *system = mpSystem;
     mOverheadCounter.mCpuCycleStart = luStamp;
 
-    if (system->mfCpuLoadPercent < KF_MAX_LOAD)
+    if (system->mfCpuLoadPercent < PRIORITY_PERMANENT)
     {
-        f32 lfBudget = system->mfCpuLoadPercent * KF_BUDGET_SCALE;
-        f32 lfProjected = mOverheadAverager.mAverage * KF_VOICE_COST_SCALE;
+        f32 lfBudget = system->mfCpuLoadPercent * 170666.67f; // ARTIST 0x8214B280
+        f32 lfProjected = mOverheadAverager.mAverage * CPU_CLOCK_MULTIPLIER;
 
-        u32 luVoiceCount = system->muActiveVoiceCount;
-        if (luVoiceCount != 0)
-        {
-            VoiceActiveNode *node = system->mppVoiceListNodes;
-            do
-            {
-                --luVoiceCount;
-                lfProjected = node->mpVoice->mfAverageCpuTicks * KF_VOICE_COST_SCALE + lfProjected;
-                ++node;
-            } while (luVoiceCount != 0);
-        }
+        for (u32 i = 0; i < mpSystem->muActiveVoiceCount; ++i)
+            lfProjected += mpSystem->mppVoiceListNodes[i].mpVoice->mfAverageCpuTicks * CPU_CLOCK_MULTIPLIER;
 
         if (lfProjected - lfBudget > 0.0f)
             CullVoices(lfProjected - lfBudget);
     }
 
     // Fold the culling overhead back in, then publish this frame's total balance duration.
-    u32 luEndSpan = GetCpuCycle();
-    mOverheadCounter.mCpuCycles = luEndSpan + mOverheadCounter.mCpuCycles - mOverheadCounter.mCpuCycleStart;
+    mOverheadCounter.mCpuCycles += GetCpuCycle() - mOverheadCounter.mCpuCycleStart;
 
     u32 luFinal = GetCpuCycle();
     mpSystem->muBalanceCycles = luFinal - luStartCycle;
@@ -118,9 +106,9 @@ void CpuLoadBalancer::Balance()
 Voice *CpuLoadBalancer::FindLowestPriorityVoice()
 {
     System *system = mpSystem;
-    Voice *lpBest = 0;
     u32 luBestIndex = 0xFFFFFFFFu;
-    f32 lfBestPriority = KF_FLT_MAX;
+    Voice *lpBest = 0;
+    f32 lfBestPriority = FLT_MAX; // ARTIST 0x8204F664
     u32 luFreshStamp = system->muFrameCounter - 1;
 
     // ARTIST 0x82B67678: a signed walk over the active count.
@@ -148,7 +136,7 @@ Voice *CpuLoadBalancer::FindLowestPriorityVoice()
         }
     }
 
-    if (lfBestPriority < KF_MAX_LOAD)
+    if (lfBestPriority < PRIORITY_PERMANENT)
         return lpBest;
     return 0;
 }
@@ -166,8 +154,8 @@ void CpuLoadBalancer::CullVoices(f32 afExcessCycles)
         Voice* lpVoice = FindLowestPriorityVoice();
         if (!lpVoice)
             break;
-        afExcessCycles -= lpVoice->mfAverageCpuTicks * KF_VOICE_COST_SCALE;
-        Voice::ExpelImmediate(lpVoice, 2);
+        afExcessCycles -= lpVoice->mfAverageCpuTicks * CPU_CLOCK_MULTIPLIER;
+        lpVoice->ExpelImmediate(EXPELREASON_CPULIMIT);
     }
 }
 

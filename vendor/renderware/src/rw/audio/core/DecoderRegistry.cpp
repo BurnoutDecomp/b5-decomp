@@ -107,95 +107,86 @@ void DecoderRegistry::RegisterStandardRunTimeDecoders()
 // alignment, truncation, callback order and initialization order follow the X360 body.
 // -------------------------------------------------------------------------------------
 Decoder *DecoderRegistry::DecoderFactory(DecoderHandle decoderHandle,
-                                         u32 numChannels, u32 maxSlots, System *system)
+                                         u32 numChannels, u32 maxRequests, System *pSystem)
 {
-    DecoderDesc *desc = static_cast<DecoderDesc *>(decoderHandle);
+    DecoderDesc *pDesc = static_cast<DecoderDesc *>(decoderHandle);
 
-    u32 alignment = 0;
-    const u32 codecBytes = desc->pGetSize(numChannels, &alignment);
-    const bool blockBased = desc->muMaxBlockSize != 0;
-    const u32 requestOffset = AlignUpDecoderFactory(codecBytes, 8u);
-    const u32 requestBytes = maxSlots * static_cast<u32>(sizeof(DecoderRequest));
+    u32 decoderAlignment;
+    const u32 decoderSize = pDesc->pGetSize(numChannels, &decoderAlignment);
+    const bool isBlockBased = pDesc->muMaxBlockSize != 0;
 
-    u32 instanceBytes = requestOffset + requestBytes;
-    if (blockBased)
+    u32 alignment = decoderAlignment;
+    u32 instanceSize = AlignUpDecoderFactory(decoderSize, 8u) + maxRequests * sizeof(DecoderRequest);
+    if (isBlockBased)
     {
-        instanceBytes = AlignUpDecoderFactory(instanceBytes, 16u)
-                      + static_cast<u32>(sizeof(DecoderBuffer));
+        instanceSize = AlignUpDecoderFactory(instanceSize, 16u) + sizeof(DecoderBuffer);
         if (alignment <= 16u)
             alignment = 16u;
     }
 
-    Decoder *decoder = 0;
-    System::GetInstance()->New2<Decoder>(&decoder, 0, instanceBytes, alignment, 0);
-    if (!decoder)
+    Decoder *pDecoder;
+    System::GetInstance()->New2<Decoder>(&pDecoder, 0, instanceSize, alignment, 0);
+    if (!pDecoder)
         return 0;
 
-    decoder->mpFinaliser = desc->pReleaseEvent;
-    decoder->mpAllocatedBlock = 0;
-    decoder->mucChannelCount = static_cast<u8>(numChannels);
-    decoder->mpSystemUseGetSystemAccessor = system;
+    pDecoder->mpFinaliser = pDesc->pReleaseEvent;
+    pDecoder->mpAllocatedBlock = 0;
+    pDecoder->mucChannelCount = static_cast<u8>(numChannels);
+    pDecoder->mpSystemUseGetSystemAccessor = pSystem;
 
-    if (!desc->pCreateInstanceEvent(decoder))
+    if (pDesc->pCreateInstanceEvent(pDecoder))
     {
-        decoder->Release();
-        return 0;
-    }
+        pDecoder->mpDecoder = pDecoder;
+        pDecoder->mpDecodeCallback = pDesc->pDecodeEvent;
+        pDecoder->mGuid = pDesc->muId;
+        pDecoder->muInstanceSize = instanceSize;
+        pDecoder->muCarrySamples = 0;
+        pDecoder->miCurrentSampleOffset = 0;
+        pDecoder->mucRequestWriteIndex = 0;
+        pDecoder->mucRequestReadIndex = 0;
+        pDecoder->mucRequestDecodeIndex = 0;
+        pDecoder->mucRequestCount = static_cast<u8>(maxRequests);
+        pDecoder->mucUsesSourceBuffer = isBlockBased;
 
-    u8 *decoderBytes = reinterpret_cast<u8 *>(decoder);
-    u8 *requestAddress = reinterpret_cast<u8 *>(AlignUpDecoderFactoryPointer(
-        reinterpret_cast<uintptr_t>(decoderBytes + codecBytes), 8u));
-    const u32 actualRequestOffset = static_cast<u32>(requestAddress - decoderBytes);
+        u8 *pMemory = reinterpret_cast<u8 *>(AlignUpDecoderFactoryPointer(
+            reinterpret_cast<uintptr_t>(pDecoder) + decoderSize, 8u));
+        pDecoder->muRequestQueueOffset = static_cast<u32>(pMemory - reinterpret_cast<u8 *>(pDecoder));
 
-    decoder->mpDecoder = decoder;
-    decoder->mpDecodeCallback = desc->pDecodeEvent;
-    decoder->mGuid = desc->muId;
-    decoder->miCurrentSampleOffset = 0;
-    decoder->muInstanceSize = instanceBytes;
-    decoder->muRequestQueueOffset = actualRequestOffset;
-    decoder->muCarrySamples = 0;
-    decoder->mucRequestWriteIndex = 0;
-    decoder->mucRequestReadIndex = 0;
-    decoder->mucRequestDecodeIndex = 0;
-    decoder->mucRequestCount = static_cast<u8>(maxSlots);
-    decoder->mucUsesSourceBuffer = blockBased ? 1u : 0u;
-
-    if (blockBased)
-    {
-        u8 *sampleBufferAddress = reinterpret_cast<u8 *>(AlignUpDecoderFactoryPointer(
-            reinterpret_cast<uintptr_t>(requestAddress + requestBytes), 16u));
-        const u32 actualSampleBufferOffset =
-            static_cast<u32>(sampleBufferAddress - decoderBytes);
-        decoder->muSourceBufferOffset =
-            static_cast<u32>(static_cast<u16>(actualSampleBufferOffset));
-
-        const u32 storageBytes = static_cast<u32>(desc->muMaxBlockSize)
-                               * numChannels * static_cast<u32>(sizeof(f32));
-        f32 *storage = static_cast<f32 *>(system->mpAllocator->Alloc(
-            storageBytes, "Decoder block storage", 1, 128u, 0u));
-        decoder->mpAllocatedBlock = storage;
-        if (!storage)
+        if (isBlockBased)
         {
-            decoder->Release();
-            return 0;
+            pMemory += maxRequests * sizeof(DecoderRequest);
+            DecoderBuffer *pSampleBuffer = reinterpret_cast<DecoderBuffer *>(
+                AlignUpDecoderFactoryPointer(reinterpret_cast<uintptr_t>(pMemory), 16u));
+            pDecoder->muSourceBufferOffset =
+                static_cast<u16>(reinterpret_cast<u8 *>(pSampleBuffer) - reinterpret_cast<u8 *>(pDecoder));
+
+            pDecoder->mpAllocatedBlock = static_cast<f32 *>(pSystem->mpAllocator->Alloc(
+                pDesc->muMaxBlockSize * numChannels * sizeof(f32), "Decoder block storage", 1, 128, 0));
+            if (!pDecoder->mpAllocatedBlock)
+            {
+                pDecoder->Release();
+                return 0;
+            }
+
+            pSampleBuffer->mpSystem = pSystem;
+            pSampleBuffer->muSampleCursor = 0;
+            pSampleBuffer->mucChannelCount = static_cast<u8>(numChannels);
+            pSampleBuffer->mpData = static_cast<f32 *>(pDecoder->mpAllocatedBlock);
+            pSampleBuffer->muStride = pDesc->muMaxBlockSize;
         }
 
-        DecoderBuffer *sampleBuffer =
-            reinterpret_cast<DecoderBuffer *>(sampleBufferAddress);
-        sampleBuffer->mpSystem = system;
-        sampleBuffer->muSampleCursor = 0;
-        sampleBuffer->mucChannelCount = static_cast<u8>(numChannels);
-        sampleBuffer->mpData = storage;
-        sampleBuffer->muStride = desc->muMaxBlockSize;
+        DecoderRequest *pRequests = reinterpret_cast<DecoderRequest *>(
+            reinterpret_cast<u8 *>(pDecoder) + pDecoder->muRequestQueueOffset);
+        for (int i = 0; i < pDecoder->mucRequestCount; ++i)
+        {
+            pRequests[i].mpFedData = 0;
+            pRequests[i].miEndSample = 0;
+        }
+        return pDecoder;
     }
 
-    DecoderRequest *requests = reinterpret_cast<DecoderRequest *>(requestAddress);
-    for (u32 slot = 0; slot < decoder->mucRequestCount; ++slot)
-    {
-        requests[slot].mpFedData = 0;
-        requests[slot].miEndSample = 0;
-    }
-    return decoder;
+    pDecoder->Release();
+    return 0;
 }
 
 } // namespace core

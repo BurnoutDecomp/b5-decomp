@@ -36,14 +36,110 @@ namespace core
 class Unpack0
 {
 public:
-    // @ 0x82B6B818 -- decode a SIGNED 32-bit value from `src`, write it to `*pOut`,
+    // @ 0x82B6B818 -- decode a SIGNED 32-bit value from `pSrcBuffer`, write it to `*pSymbol`,
     // return the number of bytes consumed (1..5). Sign lives in the payload low bit.
-    static int UnpackInt32(const unsigned char* src, unsigned int* pOut);
+    static int UnpackInt32(void *pSrcBuffer, int *pSymbol);
 
-    // @ 0x82B8F460 -- decode an UNSIGNED 32-bit value from `src`, write it to `*pOut`,
+    // @ 0x82B8F460 -- decode an UNSIGNED 32-bit value from `pSrcBuffer`, write it to `*pSymbol`,
     // return the number of bytes consumed (1..5).
-    static int UnpackUInt32(const unsigned char* src, unsigned int* pOut);
+    static int UnpackUInt32(void *pSrcBuffer, u32 *pSymbol);
+
+private:
+    // Named in the audio PDB. ARTIST clears the prefix bits with them (0x82B8F490, 0x82B8F4C0, 0x82B8F4F8).
+    static const int MASK_2 = ~0xC000;
+    static const int MASK_3 = ~0xF00000;
+    static const int MASK_4 = ~0xFC000000;
 };
+
+// Audio PDB unpackint.h:58.
+inline int Unpack0::UnpackInt32(void *pSrcBuffer, int *pSymbol)
+{
+    u8 *source = static_cast<u8 *>(pSrcBuffer);
+    int sign = 0;
+    int symbol;
+    int bytes;
+    const int lead = source[0];
+    if (lead < 0xC0)
+    {
+        symbol = source[0] >> 1;
+        sign = source[0] & 1;
+        bytes = 1;
+    }
+    else if (lead < 0xF0)
+    {
+        const int byte1 = source[1];
+        symbol = ((lead << 8) | byte1) & MASK_2;
+        symbol = (symbol >> 1) + 0x60;
+        sign = byte1 & 1;
+        bytes = 2;
+    }
+    else if (lead < 0xFC)
+    {
+        const int byte1 = source[1];
+        const int byte2 = source[2];
+        symbol = ((((lead << 8) | byte1) << 8) | byte2) & MASK_3;
+        symbol = (symbol >> 1) + 0x1860;
+        sign = byte2 & 1;
+        bytes = 3;
+    }
+    else if (lead < 0xFF)
+    {
+        const int byte1 = source[1];
+        const int byte2 = source[2];
+        const int byte3 = source[3];
+        symbol = ((((((lead << 8) | byte1) << 8) | byte2) << 8) | byte3) & MASK_4;
+        symbol = (symbol >> 1) + 0x61860;
+        sign = byte3 & 1;
+        bytes = 4;
+    }
+    else
+    {
+        symbol = (((((source[1] << 8) | source[2]) << 8) | source[3]) << 8) | source[4];
+        bytes = 5;
+    }
+
+    if (sign)
+        symbol = -1 - symbol;
+    *pSymbol = symbol;
+    return bytes;
+}
+
+// Audio PDB unpackint.h:139.
+inline int Unpack0::UnpackUInt32(void *pSrcBuffer, u32 *pSymbol)
+{
+    u8 *source = static_cast<u8 *>(pSrcBuffer);
+    u32 symbol;
+    int bytes;
+    const int lead = source[0];
+    if (lead < 0xC0)
+    {
+        symbol = source[0];
+        bytes = 1;
+    }
+    else if (lead < 0xF0)
+    {
+        symbol = (((source[0] << 8) | source[1]) & MASK_2) + 0xC0;
+        bytes = 2;
+    }
+    else if (lead < 0xFC)
+    {
+        symbol = (((((source[0] << 8) | source[1]) << 8) | source[2]) & MASK_3) + 0x30C0;
+        bytes = 3;
+    }
+    else if (lead < 0xFF)
+    {
+        symbol = (((((((source[0] << 8) | source[1]) << 8) | source[2]) << 8) | source[3]) & MASK_4) + 0xC30C0;
+        bytes = 4;
+    }
+    else
+    {
+        symbol = (((((source[1] << 8) | source[2]) << 8) | source[3]) << 8) | source[4];
+        bytes = 5;
+    }
+
+    *pSymbol = symbol;
+    return bytes;
+}
 
 } // namespace core
 } // namespace audio

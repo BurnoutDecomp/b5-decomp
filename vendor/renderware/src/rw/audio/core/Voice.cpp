@@ -10,6 +10,7 @@
 
 #include "rw/audio/core/Voice.h"
 
+#include "rw/audio/core/private/pbase.h" // PRIORITY_PERMANENT, PI, CPU_CLOCK_MULTIPLIER
 #include "rw/audio/core/AiffWriter.h"
 #include "rw/audio/core/Rechannel.h"
 #include "rw/audio/core/Route.h"
@@ -67,157 +68,134 @@ struct VoiceSetPriorityCommand : Command
 // -------------------------------------------------------------------------------------
 // Voice::CreateInstance @0x82B6EC50
 // -------------------------------------------------------------------------------------
-Voice *Voice::CreateInstance(u8 priority, int numStages, PlugInConfig *configs,
-                             PlugIn ***outPlugIns, System *system)
+Voice *Voice::CreateInstance(int processingStage, int numPlugIns, PlugInConfig *pPlugInConfigs,
+                             PlugIn ***pPlugInPtrs, System *pSystem)
 {
-    // First pass: total block size = header + pointer array (8-aligned) + stage records,
-    // then each stage's plug-in instance packed 16-aligned.
-    u32 blockSize =
-        static_cast<u32>(AlignUp(offsetof(Voice, mpPlugIns) +
-                                     static_cast<uintptr_t>(numStages) * sizeof(PlugIn *),
-                                 8)) +
-        static_cast<u32>(numStages) * sizeof(VoiceStageData);
-    for (int i = 0; i < numStages; ++i)
+    Voice *pThis;
+
+    // The Voice with its plug-in pointer array, the location descriptors, then each plug-in on 16 bytes.
+    u32 size = static_cast<u32>(AlignUp(sizeof(Voice) + (numPlugIns - 1) * sizeof(PlugIn *), 8)) +
+               numPlugIns * sizeof(VoiceStageData);
+    for (int i = 0; i < numPlugIns; ++i)
+        size = static_cast<u32>(AlignUp(size, 16)) +
+               reinterpret_cast<VoiceStageGetSizeFn>(pPlugInConfigs[i].plugInHandle->pGetSize)(&pPlugInConfigs[i]);
+
+    pSystem->New2<Voice>(&pThis, 0, size, 16, 0);
+    if (pThis)
     {
-        PlugInDescRunTime *desc = reinterpret_cast<PlugInDescRunTime *>(configs[i].plugInHandle);
-        u32 stageSize = reinterpret_cast<VoiceStageGetSizeFn>(desc->pGetSize)(&configs[i]);
-        blockSize = stageSize + static_cast<u32>(AlignUp(blockSize, 16));
-    }
+        pThis->muBlockSize = size;
+        for (int i = 0; i < numPlugIns; ++i)
+            pThis->mpPlugIns[i] = 0;
 
-    Voice *voice = 0;
-    system->New2<Voice>(&voice, 0, blockSize, 16, 0);
-    if (!voice)
-        return 0;
+        uintptr_t memory = AlignUp(reinterpret_cast<uintptr_t>(pThis) + sizeof(Voice) +
+                                       (numPlugIns - 1) * sizeof(PlugIn *), 8);
+        VoiceStageData *pPlugInLocationDescs = reinterpret_cast<VoiceStageData *>(memory);
+        memory += numPlugIns * sizeof(VoiceStageData);
 
-    voice->muBlockSize = blockSize;
+        pThis->mpName = "Unknown";
+        pThis->mpSystem = pSystem;
+        pThis->mucNumStages = static_cast<u8>(numPlugIns);
+        pThis->mucState = 0;
+        pThis->mucExpelImmediate = EXPELREASON_NOTEXPELLED;
+        pThis->mucPriorityClass = static_cast<u8>(processingStage);
+        pThis->mfVolume = 1.0f;
+        pThis->mfFadeStart = 0.0f;
+        pThis->mfParam2C = 0.0f;
+        pThis->mfFadeEnd = 0.0f;
+        pThis->muCreateStamp = pSystem->muFrameCounter;
+        pThis->mfPriority = PRIORITY_PERMANENT;
+        pThis->mucFlag45 = 0;
+        pThis->miLastFrameCpuTicks = 0;
+        pThis->mfAverageCpuTicks = 800.0f; // ARTIST 0x820FA090
+        pThis->mafCpuTickHistory[0] = 800.0f;
+        pThis->mafCpuTickHistory[1] = 800.0f;
+        pThis->mpStageData = pPlugInLocationDescs;
+        pThis->mcSourceStageIndex = 0xFF;
 
-    // Zero the trailing stage-instance pointer array.
-    for (int i = 0; i < numStages; ++i)
-        voice->mpPlugIns[i] = 0;
-
-    // The stage-record array sits 8-aligned immediately after the pointer array.
-    VoiceStageData *stageData = reinterpret_cast<VoiceStageData *>(
-        AlignUp(reinterpret_cast<uintptr_t>(&voice->mpPlugIns[numStages]), 8));
-
-    // Fixed-header init (matches the store block at 0x82B6ED18..0x82B6EDB4).
-    voice->mpName = "Unknown";
-    voice->mpSystem = system;
-    voice->mucNumStages = static_cast<u8>(numStages);
-    voice->mucFlag45 = 0;
-    voice->mucState = 0;
-    voice->mucPriorityClass = priority;
-    voice->mfVolume = 1.0f;
-    voice->mfFadeStart = 0.0f;
-    voice->mfParam2C = 0.0f;
-    voice->mfFadeEnd = 0.0f;
-    voice->muCreateStamp = system->muFrameCounter;
-    voice->mfPriority = 100.0f;
-    voice->mcSourceStageIndex = -1;
-    voice->miLastFrameCpuTicks = 0;
-    voice->mfAverageCpuTicks = 800.0f;      // the fresh-voice deprioritisation seed
-    voice->mafCpuTickHistory[0] = 800.0f;
-    voice->mafCpuTickHistory[1] = 800.0f;
-    voice->mpStageData = stageData;
-    voice->mucExpelImmediate = 0;
-
-    // Second pass: placement-construct each stage's PlugIn into the packed 16-aligned
-    // region after the stage-record array.
-    uintptr_t placementCursor = reinterpret_cast<uintptr_t>(stageData) +
-                                static_cast<uintptr_t>(numStages) * sizeof(VoiceStageData);
-    u8 flag = 0;
-    for (int i = 0; i < numStages; ++i)
-    {
-        PlugInDescRunTime *desc = reinterpret_cast<PlugInDescRunTime *>(configs[i].plugInHandle);
-        VoiceStageData *stage = &voice->mpStageData[i];
-
-        if (desc->mu8PlugInType <= 3)
-            voice->mcSourceStageIndex = static_cast<s8>(i);
-
-        u16 sampleCount = static_cast<u16>(
-            reinterpret_cast<VoiceStageGetSizeFn>(desc->pGetSize)(&configs[i]));
-        placementCursor = AlignUp(placementCursor, 16);
-        stage->muSampleCount = sampleCount;
-        PlugIn *placement = reinterpret_cast<PlugIn *>(placementCursor);
-        placementCursor += sampleCount;
-
-        PlugIn *instance = PlugIn::CreateInstance(placement, voice, configs[i].plugInHandle,
-                                                  &configs[i], static_cast<char>(flag));
-        voice->mpPlugIns[i] = instance;
-        if (!instance)
+        u8 inputChannels = 0;
+        for (int i = 0; i < numPlugIns; ++i)
         {
-            Voice::ReleaseImmediate(voice, 1);
-            return 0;
-        }
-        stage->mpProcess = desc->pProcess;
-        stage->mpPreProcess = desc->pPreProcess;
-        flag = configs[i].outputChannels;
-    }
+            PlugInDescRunTime *pDesc = pPlugInConfigs[i].plugInHandle;
+            VoiceStageData *pLocation = &pThis->mpStageData[i];
 
-    // Success: hand back the plug-in array and enqueue the create-handler command.
-    *outPlugIns = voice->mpPlugIns;
-    u32 cursor = system->muDeferredRingCursor;
-    Command *cmd =
-        reinterpret_cast<Command *>(system->mpDeferredRingBase + cursor);
-    // X360 `addi r11,r11,8` @0x82B6EE74 == console sizeof(Command); host = 16.
-    system->muDeferredRingCursor = cursor + static_cast<u32>(sizeof(Command));
-    cmd->handler = &Voice::CreateInstanceHandler;
-    cmd->pObject = voice;
-    return voice;
+            if (pDesc->mu8PlugInType <= 3)
+                pThis->mcSourceStageIndex = static_cast<u8>(i);
+
+            pLocation->muSampleCount = static_cast<u16>(
+                reinterpret_cast<VoiceStageGetSizeFn>(pDesc->pGetSize)(&pPlugInConfigs[i]));
+            memory = AlignUp(memory, 16);
+            pThis->mpPlugIns[i] = PlugIn::CreateInstance(reinterpret_cast<PlugIn *>(memory), pThis, pDesc,
+                                                         &pPlugInConfigs[i], inputChannels);
+            memory += pLocation->muSampleCount;
+            if (pThis->mpPlugIns[i])
+            {
+                pLocation->mpProcess = pDesc->pProcess;
+                pLocation->mpPreProcess = pDesc->pPreProcess;
+                inputChannels = pPlugInConfigs[i].outputChannels;
+            }
+            else
+            {
+                ReleaseImmediate(pThis, 1);
+                return 0;
+            }
+        }
+
+        *pPlugInPtrs = pThis->mpPlugIns;
+        Command *pCom = reinterpret_cast<Command *>(pSystem->mpDeferredRingBase + pSystem->muDeferredRingCursor);
+        // ARTIST 0x82B6EE74 advances by 8, the console sizeof(Command).
+        pSystem->muDeferredRingCursor += sizeof(Command);
+        pCom->handler = &Voice::CreateInstanceHandler;
+        pCom->pObject = pThis;
+        return pThis;
+    }
+    return 0;
 }
 
 // -------------------------------------------------------------------------------------
 // Voice::CreateInstanceHandler @0x82B6C020
 // -------------------------------------------------------------------------------------
-int Voice::CreateInstanceHandler(Command *cmd)
+int Voice::CreateInstanceHandler(Command *pCom)
 {
-    Voice *voice = static_cast<Voice *>(cmd->pObject);
-    System *system = voice->mpSystem;
+    Voice *pVoice = static_cast<Voice *>(pCom->pObject);
 
-    if (system->muActiveVoiceCount >= system->muActiveVoiceCapacity)
+    if (pVoice->mpSystem->muActiveVoiceCount >= pVoice->mpSystem->muActiveVoiceCapacity)
     {
-        // Active-voice array is full: grow it by 32 slots.
-        u16 oldCapacity = system->muActiveVoiceCapacity;
-        u16 newCapacity = static_cast<u16>(oldCapacity + 32);
-        u32 oldBytes = static_cast<u32>(oldCapacity) * sizeof(VoiceActiveNode);
-        VoiceActiveNode *newNodes = static_cast<VoiceActiveNode *>(system->mpAllocator->Alloc(
-            static_cast<size_t>(newCapacity) * sizeof(VoiceActiveNode),
-            "rw::audio::core::System::mpVoiceListNodes", 1, 16, 0));
-        if (!newNodes)
+        // The active-voice array is full: grow it by 32 slots.
+        const int newCapacity = pVoice->mpSystem->muActiveVoiceCapacity + 32;
+        const u32 oldSize = pVoice->mpSystem->muActiveVoiceCapacity * sizeof(VoiceActiveNode);
+        VoiceActiveNode *pNodes = static_cast<VoiceActiveNode *>(pVoice->mpSystem->mpAllocator->Alloc(
+            newCapacity * sizeof(VoiceActiveNode), "rw::audio::core::System::mpVoiceListNodes", 1, 16, 0));
+        if (pNodes)
+        {
+            XMemCpy(pNodes, pVoice->mpSystem->mppVoiceListNodes, oldSize);
+            pVoice->mpSystem->mpAllocator->Free(pVoice->mpSystem->mppVoiceListNodes, 0);
+            pVoice->mpSystem->mppVoiceListNodes = pNodes;
+            pVoice->mpSystem->muActiveVoiceCapacity = static_cast<u16>(newCapacity);
+        }
+        else
         {
             // Allocation failed: mark the voice expelled and park it on the expelled list.
-            voice->mucState = 2;
-            voice->mucExpelImmediate = 1;
-            system->mExpelledVoiceList.Push(&voice->mExpelLink);
-            // Same record size as the success path (the asm branches back to the shared
-            // `li r3,8` @0x82B6C158): console sizeof(Command), host 16.
-            return static_cast<int>(sizeof(Command));
+            pVoice->mucState = 2;
+            pVoice->mucExpelImmediate = EXPELREASON_ERROR;
+            pVoice->mpSystem->mExpelledVoiceList.Push(&pVoice->mExpelLink);
+            return sizeof(Command);
         }
-        XMemCpy(newNodes, system->mppVoiceListNodes, oldBytes);
-        system->mpAllocator->Free(system->mppVoiceListNodes, 0);
-        system->mppVoiceListNodes = newNodes;
-        system->muActiveVoiceCapacity = newCapacity;
     }
 
-    // Insert the voice in priority-class order (skip past nodes with a lower class).
-    u32 index = 0;
-    if (system->muActiveVoiceCount)
+    // Insert in processing-stage order, ahead of the first voice at the same or a later stage.
+    int i;
+    for (i = 0; i < pVoice->mpSystem->muActiveVoiceCount; ++i)
     {
-        VoiceActiveNode *nodes = system->mppVoiceListNodes;
-        while (voice->mucPriorityClass > nodes[index].mpVoice->mucPriorityClass)
-        {
-            ++index;
-            if (index >= system->muActiveVoiceCount)
-                break;
-        }
+        if (pVoice->mucPriorityClass <= pVoice->mpSystem->mppVoiceListNodes[i].mpVoice->mucPriorityClass)
+            break;
     }
 
-    VoiceActiveNode *nodes = system->mppVoiceListNodes;
-    std::memmove(&nodes[index + 1], &nodes[index],
-                 sizeof(VoiceActiveNode) * (system->muActiveVoiceCount - index));
-    nodes[index].mpVoice = voice;
-    nodes[index].muKey = voice->muBlockSize;
-    ++system->muActiveVoiceCount;
-    return static_cast<int>(sizeof(Command)); // X360: li r3,8 @0x82B6C158
+    std::memmove(&pVoice->mpSystem->mppVoiceListNodes[i + 1], &pVoice->mpSystem->mppVoiceListNodes[i],
+                 (pVoice->mpSystem->muActiveVoiceCount - i) * sizeof(VoiceActiveNode));
+    pVoice->mpSystem->mppVoiceListNodes[i].mpVoice = pVoice;
+    pVoice->mpSystem->mppVoiceListNodes[i].muKey = pVoice->muBlockSize;
+    ++pVoice->mpSystem->muActiveVoiceCount;
+    return sizeof(Command); // ARTIST 0x82B6C158: 8
 }
 
 // -------------------------------------------------------------------------------------
@@ -238,30 +216,24 @@ Voice *Voice::ExpelAfterDecay(Voice *self)
 // -------------------------------------------------------------------------------------
 // Voice::ExpelImmediate @0x82B6E030
 // -------------------------------------------------------------------------------------
-Voice *Voice::ExpelImmediate(Voice *self, u8 immediate)
+void Voice::ExpelImmediate(ExpelReason reason)
 {
-    if (self->mucState == 2)
-        return self;
+    if (mucState != 2)
+    {
+        mucExpelImmediate = static_cast<u8>(reason);
+        miLastFrameCpuTicks = 0;
+        mfAverageCpuTicks = 0.0f;
+        mafCpuTickHistory[0] = 0.0f;
+        mafCpuTickHistory[1] = 0.0f;
+        mucState = 2;
 
-    self->mucExpelImmediate = immediate;
-    self->mfAverageCpuTicks = 0.0f;
-    self->miLastFrameCpuTicks = 0;
-    self->mafCpuTickHistory[0] = 0.0f;
-    self->mucState = 2;
-    self->mafCpuTickHistory[1] = 0.0f;
+        // ARTIST 0x82B6E0A0 reloads the stage count each pass and compares unsigned.
+        for (u32 i = 0; i < mucNumStages; ++i)
+            mpPlugIns[i]->mCpuTicks = 0;
 
-    // ARTIST 0x82B6E0A0 reloads the stage count each pass and compares unsigned.
-    for (u32 i = 0; i < self->mucNumStages; ++i)
-        self->mpPlugIns[i]->mCpuTicks = 0;
-
-    // Drop it from the active list (side effects only; the asm leaves RemoveActiveVoice's
-    // int result in r3 as a dead value that every caller ignores).
-    Voice::RemoveActiveVoice(self);
-
-    // Re-link the voice at the head of the System's expelled list.
-    System *system = self->mpSystem;
-    system->mExpelledVoiceList.Push(&self->mExpelLink);
-    return self;
+        RemoveActiveVoice(this);
+        mpSystem->mExpelledVoiceList.Push(&mExpelLink);
+    }
 }
 
 // -------------------------------------------------------------------------------------

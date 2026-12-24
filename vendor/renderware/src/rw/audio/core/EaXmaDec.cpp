@@ -1155,7 +1155,7 @@ s32 EaXmaDec::StartPair(DecPair *pPair, u32 uPairIndex, const DecoderRequest *pR
     if (pSeekTable)
     {
         // The seek table lists the frame count of each packet.
-        const u8 *pFrameCounts = pSeekTable + reinterpret_cast<const u32 *>(pSeekTable)[uPairIndex];
+        u8 *pFrameCounts = const_cast<u8 *>(pSeekTable) + reinterpret_cast<const u32 *>(pSeekTable)[uPairIndex];
         s32 iFrameBase = 0;
         for (;;)
         {

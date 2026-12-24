@@ -339,11 +339,11 @@ void System::Unlock()
 // -------------------------------------------------------------------------------------
 // IsLocked @0x82B6BD10 -- query the "is locked" hook (@+0x3C); 0 when unset.
 // -------------------------------------------------------------------------------------
-int System::IsLocked(System *self)
+bool System::IsLocked() const
 {
-    if (self->mpfnIsLocked)
-        return self->mpfnIsLocked();
-    return 0;
+    if (!mpfnIsLocked)
+        return false;
+    return mpfnIsLocked();
 }
 
 // -------------------------------------------------------------------------------------
@@ -556,7 +556,7 @@ void System::Release(System *self)
     // The command mutex is held across the WHOLE loop, the 1 ms sleeps included (faithful:
     // the asm locks +0x48 once, before the loop, and unlocks once after it).
     self->mpCommandMutex->Lock();
-    while (self->muDeferredRingCursor != 0 || self->miRefCount > 0)
+    while (!self->CommandBufferEmpty() || self->miRefCount > 0)
     {
         self->ExecuteCommands();
         u32 luSleepMs = 1;
@@ -684,7 +684,7 @@ void System::UpdateExpellingVoices()
             if (voice->mfFadeEnd < voice->mfFadeStart)
                 voice->mfFadeEnd = voice->mfFadeStart;
             if (voice->mfParam2C >= voice->mfFadeEnd)
-                Voice::ExpelImmediate(voice, 3);
+                voice->ExpelImmediate(EXPELREASON_PLAYBACKOVER);
             ++index;
         }
         else if (index < muExpelAfterDecayCount)

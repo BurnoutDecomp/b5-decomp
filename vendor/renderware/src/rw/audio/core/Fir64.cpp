@@ -84,101 +84,49 @@ void Fir64::ClearBuffer()
 // = 0.54, flt_8214B1D8 = 0.46) and 2*pi (flt_82001C94 = 6.2831855). The leading argument
 // is forwarded unused; r4 = coeff pointer, r5 = numTaps.
 // -------------------------------------------------------------------------------------
-void Fir64::HammingWindow(f32 *coeffs, int numTaps)
+void Fir64::HammingWindow(f32 *coefficients, int filterOrder)
 {
-    const f32 KF_HAMMING_A0 = 0.54000002f; // flt_8214B1DC
-    const f32 KF_HAMMING_A1 = 0.46000001f; // flt_8214B1D8
-    const f32 KF_TWO_PI     = 6.2831855f;  // flt_82001C94
-
-    const int count = numTaps / 2 + 1; // asm: srawi/addze (numTaps>>1) then +1
-    const f32 fNumTaps = static_cast<f32>(numTaps); // frsp(fcfid(numTaps))
-
-    for (int i = 0; i < count; ++i)
+    for (int i = 0; i < filterOrder / 2 + 1; ++i)
     {
-        // The asm forms the angle in single precision (fmuls/fdivs) before the cos call.
-        const f32 angle = (static_cast<f32>(i) * KF_TWO_PI) / fNumTaps;
-        // fnmsubs f0,cos,0.46,0.54 == 0.54 - 0.46*cos(angle); then fmuls f0,f0,coeff.
-        const f32 window = KF_HAMMING_A0 - KF_HAMMING_A1 * static_cast<f32>(std::cos(static_cast<f64>(angle)));
-        coeffs[i] = window * coeffs[i];
+        const f32 cosine = static_cast<f32>(std::cos(static_cast<f32>(i) * 6.2831855f / static_cast<f32>(filterOrder)));
+        *coefficients = (0.54f - cosine * 0.46f) * *coefficients;
+        ++coefficients;
     }
 }
 
 // -------------------------------------------------------------------------------------
-// MultiplyAccumulate @0x82B69828 -- the polyphase FIR convolution.
-//
-// For each of `count` outputs, the X360 kernel accumulates sum_k coeffs[k]*samples[k]
-// over the 64-tap window. The X360 body is a VMX vmaddfp (a*b+c) multiply-accumulate
-// chain unrolled into two tap groups; lowered here to a faithful scalar accumulate that
-// reads the SAME committed coefficient row (`pCoeffs`) and sample row (`pSamples`) at the
-// SAME byte offsets / strides the asm uses, and writes each sum to `pOut` (asm: stfs
-// f0,0(r4)). Not a no-op -- the convolution arithmetic is reproduced fmadds-for-fmadds.
-//
-// Register mapping (IDA drops the trailing count): r3=self, r4=pOut, r5=pSamples (the a3
-// row), r6=pCoeffs (the a4 row), r7=count. The kernel derives, once:
-//   numTaps   = self->mFilterOrder                          (lhz r11,4(r3))
-//   pA3Window = pSamples - 39 floats   (a3 row window;   addi r9,r5,-0x9C; +1/output)
-//   pA4Group1 = pCoeffs  + 1 float     (a4 group-1 base; addi r3,r6,4)
-//   pA4Group2 = pCoeffs  + (numTaps-39) floats (a4 group-2 base; add r6,4*(numTaps-39),r6)
-// then per output walks two unrolled fmadds groups (11 x 3-tap, then 4 x 8-tap) over those
-// rows, advancing the a3 window by one float per output.
+// MultiplyAccumulate @0x82B69828 -- the symmetric FIR convolution. The table holds taps
+// 0..filterOrder/2; the second half reads it backwards. (Audio PDB fir64process.cpp:107 and :141.)
 // -------------------------------------------------------------------------------------
-void Fir64::MultiplyAccumulate(f32 *pOut, f32 *pSamples, f32 *pCoeffs, u32 count)
+static void AccumulateUnOptimized(f32 *pDst, f32 *pSrc, f32 *pFilterCoefficients, u32 numSamples, u32 filterOrder)
 {
-    const int numTaps = mFilterOrder; // lhz r11,4(r3)
-
-    // The two operand rows (asm: r3=pOut/a2, r5=pA3, r6=pA4). Group-1 walks the a3 row
-    // forward by 3 and the a4 row back by 3; group-2 walks both rows back by 8. The
-    // products are identical to the X360 VMX vmaddfp (a*b+c) MAC chain.
-    //   pA4Group1 = a4 + 1 float            (asm: r3 = r6+4; also the returned r3)
-    //   pA4Group2 = a4 + (numTaps-39) f.     (asm: r6 += 4*(numTaps-39))
-    //   pA3Window = a3 - 39 floats           (asm: r9 = r5 - 0x9C; advances +1/output)
-    const f32 *const pA4Group1 = pCoeffs + 1;          // r3 = r6+4 (also returned)
-    const f32 *const pA4Group2 = pCoeffs + (numTaps - 39);         // r6 += 4*(numTaps-39)
-    const f32 *pA3Window = pSamples - 39;                          // r9 (advances +1/output)
-
-    f32 *out = pOut; // r4
-
-    for (u32 n = count; n != 0; --n)
+    for (int i = 0; i < static_cast<int>(numSamples); ++i)
     {
-        f32 acc = 0.0f; // flt_82001CC0 == 0.0 (fmr f0,f13 after lfs f13)
-
-        // ---- group 1: 11 iterations, three taps each (asm fmadds chain f12/f10/f8) ----
-        // a3 row starts at pA3Window+38 and steps back 3/iter (asm v10 = v6+38, v10 -= 3);
-        // a4 row starts at pA4Group1 and steps forward 3/iter (asm v9 = r3, v9 += 3).
-        const f32 *a3 = pA3Window + 38; // v10
-        const f32 *a4 = pA4Group1;      // v9
-        for (int k = 11; k != 0; --k)
+        f32 accumulator = 0.0f;
+        for (int k = 0; k < 33; k += 3)
         {
-            const f32 prod = (a3[0] * a4[0]) + (a3[1] * a4[-1]) + (a3[-1] * a4[1]);
-            a3 -= 3;
-            a4 += 3;
-            acc = prod + acc;
+            accumulator += pSrc[i - k] * pFilterCoefficients[k]
+                         + pSrc[i - k - 1] * pFilterCoefficients[k + 1]
+                         + pSrc[i - k - 2] * pFilterCoefficients[k + 2];
         }
-
-        // ---- group 2: 4 iterations, eight taps each (asm fmadds chain over r10/r11) ----
-        // a3 row starts at pA3Window (asm v13 = v6); a4 row at pA4Group2 (asm v14 = v7);
-        // both step back 8/iter.
-        const f32 *g2a3 = pA3Window; // v13 (== v6 base each iter)
-        const f32 *g2a4 = pA4Group2; // v14 (== v7 base each iter)
-        for (int k = 4; k != 0; --k)
+        for (int k = 0; k < 32; k += 8)
         {
-            const f32 prod = (g2a4[0] * g2a3[0])
-                           + (g2a4[1] * g2a3[1])
-                           + (g2a4[-1] * g2a3[-1])
-                           + (g2a4[2] * g2a3[2])
-                           + (g2a4[3] * g2a3[3])
-                           + (g2a4[4] * g2a3[4])
-                           + (g2a4[6] * g2a3[6])
-                           + (g2a4[5] * g2a3[5]);
-            g2a4 -= 8;
-            g2a3 -= 8;
-            acc = prod + acc;
+            accumulator += pSrc[i - 33 - k] * pFilterCoefficients[filterOrder - 33 - k]
+                         + pSrc[i - 34 - k] * pFilterCoefficients[filterOrder - 34 - k]
+                         + pSrc[i - 35 - k] * pFilterCoefficients[filterOrder - 35 - k]
+                         + pSrc[i - 36 - k] * pFilterCoefficients[filterOrder - 36 - k]
+                         + pSrc[i - 37 - k] * pFilterCoefficients[filterOrder - 37 - k]
+                         + pSrc[i - 38 - k] * pFilterCoefficients[filterOrder - 38 - k]
+                         + pSrc[i - 39 - k] * pFilterCoefficients[filterOrder - 39 - k]
+                         + pSrc[i - 40 - k] * pFilterCoefficients[filterOrder - 40 - k];
         }
-
-        *out = acc;   // stfs f0,0(r4)
-        ++pA3Window;  // ++v6 (advance the a3 window one float per output)
-        ++out;        // ++a2
+        pDst[i] = accumulator;
     }
+}
+
+void Fir64::MultiplyAccumulate(f32 *pDst, f32 *pSrc, f32 *pFilterCoefficients, u32 numSamples)
+{
+    AccumulateUnOptimized(pDst, pSrc, pFilterCoefficients, numSamples, mFilterOrder);
 }
 
 // -------------------------------------------------------------------------------------
@@ -194,60 +142,41 @@ void Fir64::MultiplyAccumulate(f32 *pOut, f32 *pSamples, f32 *pCoeffs, u32 count
 // i.e. base + stride*phase in f32). The scratch row stride is 4*numTaps bytes
 // (self->mHistoryBytesPerChannel == ROL(self->mFilterOrder,2)).
 // -------------------------------------------------------------------------------------
-void Fir64::Filter(Mixer *mixer, f32 *coeffs)
+void Fir64::Filter(Mixer *pMixer, f32 *filterCoefficients)
 {
-    SampleBuffer *const srcNode = mixer->mpSrcBuffer;
-    SampleBuffer *const dstNode = mixer->mpDstBuffer;
+    SampleBuffer *pSrcSampleBuffer = pMixer->mpSrcBuffer;
+    SampleBuffer *pDstSampleBuffer = pMixer->mpDstBuffer;
 
-    f32 *const scratch = reinterpret_cast<f32 *>(
-        reinterpret_cast<char *>(this) + mInHistoryOffset); // v12 = self + *self
-
-    const u32 rowBytes  = mHistoryBytesPerChannel; // self[1] -- XMemCpy byte count per phase row
-    const int rowFloats = mFilterOrder;   // ROL(self[2],2)/4 -- scratch advance per phase
-    const int numPhases = mChannels; // self[6]
-    const int numTaps   = mFilterOrder;   // self[4]
-
-    // ---- pass 1: stage the scratch rows out to dst, copy src rows into the scratch tail ----
+    // Put the history in front of the first mFilterOrder input samples, in the destination buffer.
+    f32 *pInHistory = reinterpret_cast<f32 *>(reinterpret_cast<char *>(this) + mInHistoryOffset);
+    f32 *pHistory = pInHistory;
+    for (u32 channel = 0; channel < mChannels; ++channel)
     {
-        f32 *row = scratch; // i
-        for (int phase = 0; phase < numPhases; ++phase)
-        {
-            f32 *dstSamples = dstNode->mpSamples + dstNode->muStride * phase; // 4*stride*phase + base
-            XMemCpy(dstSamples, row, rowBytes);
-
-            f32 *srcSamples = srcNode->mpSamples + srcNode->muStride * phase;
-            XMemCpy(reinterpret_cast<char *>(dstSamples) + rowFloats * 4, srcSamples, rowBytes);
-            row += rowFloats;
-        }
+        f32 *pDst = pDstSampleBuffer->LockChannel(channel);
+        XMemCpy(pDst, pHistory, mHistoryBytesPerChannel);
+        pHistory += mFilterOrder;
+        XMemCpy(pDst + mFilterOrder, pSrcSampleBuffer->LockChannel(channel), mHistoryBytesPerChannel);
     }
 
-    // ---- pass 2: MultiplyAccumulate the leading numTaps phases (count = numTaps) ----
-    for (int phase = 0; phase < numPhases; ++phase)
+    // The first mFilterOrder samples read that history.
+    for (u32 channel = 0; channel < mChannels; ++channel)
     {
-        f32 *out = dstNode->mpSamples + dstNode->muStride * phase; // v23
-        MultiplyAccumulate(out, out + numTaps, coeffs, numTaps);
+        f32 *pDst = pDstSampleBuffer->LockChannel(channel);
+        MultiplyAccumulate(pDst, pDst + mFilterOrder, filterCoefficients, mFilterOrder);
     }
 
-    // ---- pass 3: MultiplyAccumulate the trailing (256-numTaps) phases + copy the tail ----
-    // The MAC reads the src node's phase row (a3 = srcPtr + numTaps) and writes into the
-    // dst node's phase row shifted by numTaps (out = base29 + stride29*phase + numTaps);
-    // then the (256-numTaps)-shifted tail of the src row is staged back into the scratch.
+    // The rest read the source buffer, whose tail becomes the next history.
+    pHistory = pInHistory;
+    for (u32 channel = 0; channel < mChannels; ++channel)
     {
-        f32 *scratchRow = scratch; // v12 / r28 (advances by numTaps floats per phase)
-        for (int phase = 0; phase < numPhases; ++phase)
-        {
-            f32 *srcPtr = srcNode->mpSamples + srcNode->muStride * phase;            // r26 = base27 + stride27*phase
-            f32 *out    = dstNode->mpSamples + (dstNode->muStride * phase + numTaps); // r4 = base29 + stride29*phase + numTaps
-            MultiplyAccumulate(out, srcPtr + numTaps, coeffs, 256 - numTaps);
-
-            // Stage the (256-numTaps)-shifted tail of the src row back into the scratch row.
-            XMemCpy(scratchRow, srcPtr + (256 - numTaps), rowBytes);
-            scratchRow += rowFloats;
-        }
+        f32 *pSrc = pSrcSampleBuffer->LockChannel(channel);
+        MultiplyAccumulate(pDstSampleBuffer->LockChannel(channel) + mFilterOrder, pSrc + mFilterOrder,
+                           filterCoefficients, Mixer::KU_FRAME_SIZE - mFilterOrder);
+        XMemCpy(pHistory, pSrc + (Mixer::KU_FRAME_SIZE - mFilterOrder), mHistoryBytesPerChannel);
+        pHistory += mFilterOrder;
     }
 
-    // ---- ping-pong the ctx src/dst channel-buffer slots ----
-    mixer->SwapBuffers();
+    pMixer->SwapBuffers();
 }
 
 } // namespace core

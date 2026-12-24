@@ -334,7 +334,7 @@ namespace TestBed
 
         if (mbTestRwac)
         {
-            CGS_ASSERT_AT(rw::audio::core::System::IsLocked(Playback::GetDefaultRwacSystem()),
+            CGS_ASSERT_AT(Playback::GetDefaultRwacSystem()->IsLocked(),
                        "rw::audio::core::System::GetInstance()->IsLocked()", CGS_TESTBEDALLOCATOR_H_FILE, 432);
         }
         CGS_ASSERT_AT(mpAllocator, "mpAllocator", CGS_TESTBEDALLOCATOR_H_FILE, 436);
@@ -488,7 +488,7 @@ namespace TestBed
         CGS_ASSERT(!mbAllocEntered, "Another thread is already in DoAllocate()!");
         if (mbTestRwac)
         {
-            CGS_ASSERT(rw::audio::core::System::IsLocked(Playback::GetDefaultRwacSystem()),
+            CGS_ASSERT(Playback::GetDefaultRwacSystem()->IsLocked(),
                        "rw::audio::core::System::GetInstance()->IsLocked()");
         }
         mbFreeEntered = true;

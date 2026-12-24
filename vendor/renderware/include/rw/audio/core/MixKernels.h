@@ -37,7 +37,7 @@ namespace core
 // CopyWithGain @0x82B67200 -- pDst[i] = pSrc[i] * gain for i in [0, numSamples).
 // (IDA: (r3 dst, r4 src, f1 gain, r5 dead, r6 count).)
 // -------------------------------------------------------------------------------------
-void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples);
+void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // CopyWithGainRamp @0x82B67400 -- de-clicked gain ramp:
@@ -47,13 +47,13 @@ void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples);
 // fallback; both buffers are mixer-owned 128-byte-aligned frames). Signature matches the
 // committed consumer declaration in CgsGainArrayPlugin.cpp exactly.
 // -------------------------------------------------------------------------------------
-void CopyWithGainRamp(f32 *lpDst, f32 *lpSrc, float lfGain, float lfStep, int liCount);
+void CopyWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // MixWithGain @0x82B6A3F8 -- pDst[i] += pSrc[i] * gain.
 // (r3 dst, r4 src, f1 gain, r5 dead, r6 count.)
 // -------------------------------------------------------------------------------------
-void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples);
+void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // MixWithGainRamp @0x82B6A568 -- accumulating variant of CopyWithGainRamp:
@@ -61,7 +61,7 @@ void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples);
 //   pDst[i] += pSrc[i] * (gain + step*64)    for i in [64, numSamples & ~3)
 // (r3 dst, r4 src, f1 gain, f2 step, r5/r6 dead, r7 count.)
 // -------------------------------------------------------------------------------------
-void MixWithGainRamp(f32 *pDst, f32 *pSrc, f32 gain, f32 step, s32 numSamples);
+void MixWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // ScaleSamples @0x82B6B708 -- pData[i] *= scale (in place). No-op when numSamples <= 0.
@@ -91,8 +91,8 @@ void DeClick(SampleBuffer *pSampleBuffer, f32 *pDeClickValue, u32 numChannels, u
 // `pSampleBuffer` is the same channel-buffer node DeClick reads (base @+0x04, stride
 // @+0x0E). (r3 dst, r4 buffer node, r5 channel count, r6 sample count.)
 // -------------------------------------------------------------------------------------
-void ReOrderRwAudioCoreToWave(f32 *pDst, void *pSampleBuffer, s32 numChannels,
-                              s32 numSamples);
+void ReOrderRwAudioCoreToWave(f32 *pDst, void *pSampleBuffer, u32 numChannels,
+                              u32 numSamples);
 
 // -------------------------------------------------------------------------------------
 // ReChannelGainWrite<S>x<D> @0x82B6ACA0..0x82B6B25C -- fixed source-to-destination
@@ -159,11 +159,11 @@ void ReChannelGainMixRamp(f32 *ppDst[], f32 *ppSrc[], f32 targetGain, f32 curren
 // idiom. (r3 vector, r4 count, f1 start, f2 end, r5/r6 dead, r7 start index,
 // r8 ramp length.)
 // -------------------------------------------------------------------------------------
-void GainVectorLinearAmplitude(f32 *pGainVector, s32 numSamples, f32 startGain,
+int GainVectorLinearAmplitude(f32 *pGainVector, s32 numSamples, f32 startGain,
                                f32 endGain, s32 startIndex, s32 rampLength);
-void GainVectorLinearPower(f32 *pGainVector, s32 numSamples, f32 startGain,
+int GainVectorLinearPower(f32 *pGainVector, s32 numSamples, f32 startGain,
                            f32 endGain, s32 startIndex, s32 rampLength);
-void GainVectorSine(f32 *pGainVector, s32 numSamples, f32 startGain,
+int GainVectorSine(f32 *pGainVector, s32 numSamples, f32 startGain,
                     f32 endGain, s32 startIndex, s32 rampLength);
 
 } // namespace core

@@ -106,8 +106,9 @@ bool SeekTableParser::ParseChunkSection1(void *tableData, s32 targetSample)
     s32 seekSample = targetSample - mLatency;
     if (seekSample <= 0)
         seekSample = 0;
-    PackedTableReader reader(static_cast<u8 *>(tableData));
     ChunkInfo row;
+    PackedTableReader reader;
+    reader.Init(ChunkInfo::COLUMN_COUNT, tableData);
     row.Read(&reader);
 
     const uintptr_t seekBase = reinterpret_cast<uintptr_t>(mpSeekData);
@@ -183,7 +184,7 @@ bool SeekTableParser::ParseHeader0(void *seekData, s32 targetSample)
 void SeekTableParser::Parse(void *seekData, s32 targetSample)
 {
     bool unresolved;
-    switch (*static_cast<const u8 *>(seekData))
+    switch (*static_cast<const char *>(seekData))
     {
         case 0:
             unresolved = ParseHeader0(seekData, targetSample);

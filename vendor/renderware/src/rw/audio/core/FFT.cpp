@@ -1,5 +1,6 @@
 #include "rw/audio/core/FastFirEngine.h"
 #include "rw/audio/core/PlugIn.h"
+#include "rw/audio/core/private/pbase.h" // PI
 #include <cmath>
 #include <cstddef>
 
@@ -58,37 +59,34 @@ namespace rw { namespace audio { namespace core
     }
 
     // ARTIST 0x82B68888
-    s32 FFT_Init(void* pContext)
+    s32 FFT_Init(void* pInstance)
     {
-        FFTState* pState = static_cast<FFTState*>(pContext);
-        u8* bytes = reinterpret_cast<u8*>(pState);
-        f32* cosine = reinterpret_cast<f32*>(bytes + pState->muCosOffset);
-        f32* sine = reinterpret_cast<f32*>(bytes + pState->muSinOffset);
-        u32* permutation = reinterpret_cast<u32*>(bytes + pState->muPermutationOffset);
-        const s32 count = pState->miTransformSize;
-        const f32 denominator = static_cast<f32>(count);
-        const f32 pi = 3.1415927410125732f; // ARTIST 0x8214AED4
+        FFTState* pState = static_cast<FFTState*>(pInstance);
+        const s32 log2Size = pState->miSizeLog2;
+        const s32 tableLength = pState->miTwiddleCount;
+        const s32 size = pState->miTransformSize;
+        f32* pCos = reinterpret_cast<f32*>(static_cast<u8*>(pInstance) + pState->muCosOffset);
+        f32* pSin = reinterpret_cast<f32*>(static_cast<u8*>(pInstance) + pState->muSinOffset);
+        u32* pBitReverse = reinterpret_cast<u32*>(static_cast<u8*>(pInstance) + pState->muPermutationOffset);
 
-        for (s32 i = 0; i < pState->miTwiddleCount; ++i)
+        for (s32 i = 0; i < tableLength; ++i)
         {
-            const f32 angle = (static_cast<f32>(i) * pi) / denominator;
-            cosine[i] = static_cast<f32>(std::cos(static_cast<f64>(angle)));
-            sine[i] = static_cast<f32>(std::sin(static_cast<f64>(angle)));
+            pCos[i] = static_cast<f32>(std::cos(static_cast<f64>(static_cast<f32>(i) * PI / static_cast<f32>(size))));
+            pSin[i] = static_cast<f32>(std::sin(static_cast<f64>(static_cast<f32>(i) * PI / static_cast<f32>(size))));
         }
 
-        for (s32 i = 0; i < count; ++i)
+        for (s32 i = 0; i < size; ++i)
         {
-            u32 input = static_cast<u32>(i);
-            u32 reversed = 0;
-            for (s32 remaining = pState->miSizeLog2; remaining > 0; --remaining)
+            u32 bits = i;
+            pBitReverse[i] = 0;
+            for (s32 j = 0; j < log2Size; ++j)
             {
-                reversed = (reversed << 1) | (input & 1);
-                input >>= 1;
+                pBitReverse[i] = (pBitReverse[i] << 1) | (bits & 1);
+                bits >>= 1;
             }
-            permutation[i] = reversed;
         }
-        permutation[count] = count;
-        permutation[count + 1] = count + 1;
+        pBitReverse[size] = size;
+        pBitReverse[size + 1] = size + 1;
         return 0;
     }
 
@@ -200,13 +198,13 @@ namespace rw { namespace audio { namespace core
             if (Inverse)
             {
                 // Materialize the addend to keep XDK from fusing the other product.
-                const volatile f32 mirrorRealCosine = mirrorReal * cosine;
+                const f32 mirrorRealCosine = mirrorReal * cosine;
                 SumDifference(low, high, -(mirrorImag * sine + mirrorRealCosine),
                     mirrorReal * sine - mirrorImag * cosine);
             }
             else
             {
-                const volatile f32 mirrorImagCosine = mirrorImag * cosine;
+                const f32 mirrorImagCosine = mirrorImag * cosine;
                 SumDifference(low, high, mirrorImag * sine - mirrorReal * cosine,
                     -(mirrorReal * sine + mirrorImagCosine));
             }
@@ -217,7 +215,7 @@ namespace rw { namespace audio { namespace core
             const f32 belowImag = high[1];
             if (Inverse)
             {
-                const volatile f32 belowRealCosine = belowReal * cosine;
+                const f32 belowRealCosine = belowReal * cosine;
                 SumDifference(low, high, belowReal * sine - belowImag * cosine,
                     belowImag * sine + belowRealCosine);
             }
@@ -327,28 +325,28 @@ namespace rw { namespace audio { namespace core
     void FFT_ForwardReal(void* pContext, f32* pBuffer)
     {
         FFTState* pState = static_cast<FFTState*>(pContext);
-        const s32 count = 1 << pState->miSizeLog2;
+        const s32 log2Size = pState->miSizeLog2;
         const f32* cosine = GetTwiddles(pState, pState->muCosOffset);
         const f32* sine = GetTwiddles(pState, pState->muSinOffset);
-        FFT_ForwardComplex(pState, pBuffer);
+        FFT_ForwardComplex(pContext, pBuffer);
 
-        f32* high = pBuffer + 2 * count;
-        high[0] = pBuffer[0];
-        high[1] = pBuffer[1];
-        for (s32 i = 0; i <= count / 2; ++i, pBuffer += 2, high -= 2)
+        const s32 size = 1 << (log2Size + 1);
+        pBuffer[size] = pBuffer[0];
+        pBuffer[size + 1] = pBuffer[1];
+        for (s32 i = 0; i <= (size >> 1); i += 2)
         {
-            const f32 deltaReal = pBuffer[0] - high[0];
-            const f32 sumReal = high[0] + pBuffer[0];
-            const f32 sumImag = high[1] + pBuffer[1];
-            const f32 deltaImag = pBuffer[1] - high[1];
-            const f32 sineReal = sine[i] * deltaReal;
-            const f32 cosineReal = cosine[i] * deltaReal;
-            const f32 sineImag = sine[i] * sumImag;
-            const f32 cosineImag = cosine[i] * sumImag;
-            pBuffer[0] = ((sumReal - sineReal) + cosineImag) * 0.5f;
-            pBuffer[1] = ((deltaImag - cosineReal) - sineImag) * 0.5f;
-            high[0] = ((sineReal + sumReal) - cosineImag) * 0.5f;
-            high[1] = ((-deltaImag - cosineReal) - sineImag) * 0.5f;
+            const f32 deltaReal = pBuffer[i] - pBuffer[size - i];
+            const f32 sumReal = pBuffer[size - i] + pBuffer[i];
+            const f32 sumImag = pBuffer[size - i + 1] + pBuffer[i + 1];
+            const f32 deltaImag = pBuffer[i + 1] - pBuffer[size - i + 1];
+            const f32 sineReal = sine[i >> 1] * deltaReal;
+            const f32 cosineReal = cosine[i >> 1] * deltaReal;
+            const f32 sineImag = sine[i >> 1] * sumImag;
+            const f32 cosineImag = cosine[i >> 1] * sumImag;
+            pBuffer[i] = ((sumReal - sineReal) + cosineImag) * 0.5f;
+            pBuffer[i + 1] = ((deltaImag - cosineReal) - sineImag) * 0.5f;
+            pBuffer[size - i] = ((sineReal + sumReal) - cosineImag) * 0.5f;
+            pBuffer[size - i + 1] = ((-deltaImag - cosineReal) - sineImag) * 0.5f;
         }
     }
 
@@ -357,27 +355,26 @@ namespace rw { namespace audio { namespace core
     void FFT_InverseReal(void* pContext, f32* pBuffer)
     {
         FFTState* pState = static_cast<FFTState*>(pContext);
-        const s32 count = 1 << pState->miSizeLog2;
+        const s32 log2Size = pState->miSizeLog2;
         const f32* cosine = GetTwiddles(pState, pState->muCosOffset);
         const f32* sine = GetTwiddles(pState, pState->muSinOffset);
-        f32* low = pBuffer;
-        f32* high = pBuffer + 2 * count;
-        for (s32 i = 0; i <= count / 2; ++i, low += 2, high -= 2)
+        const s32 size = 1 << (log2Size + 1);
+        for (s32 i = 0; i <= (size >> 1); i += 2)
         {
-            const f32 deltaReal = low[0] - high[0];
-            const f32 sumReal = high[0] + low[0];
-            const f32 sumImag = high[1] + low[1];
-            const f32 deltaImag = low[1] - high[1];
-            const f32 cosineReal = cosine[i] * deltaReal;
-            const f32 sineReal = sine[i] * deltaReal;
-            const f32 cosineImag = cosine[i] * sumImag;
-            const f32 sineImag = sine[i] * sumImag;
-            low[1] = (cosineReal + deltaImag) - sineImag;
-            low[0] = (sumReal - sineReal) - cosineImag;
-            high[0] = (cosineImag + sineReal) + sumReal;
-            high[1] = (cosineReal - deltaImag) - sineImag;
+            const f32 deltaReal = pBuffer[i] - pBuffer[size - i];
+            const f32 sumReal = pBuffer[size - i] + pBuffer[i];
+            const f32 sumImag = pBuffer[size - i + 1] + pBuffer[i + 1];
+            const f32 deltaImag = pBuffer[i + 1] - pBuffer[size - i + 1];
+            const f32 cosineReal = cosine[i >> 1] * deltaReal;
+            const f32 sineReal = sine[i >> 1] * deltaReal;
+            const f32 cosineImag = cosine[i >> 1] * sumImag;
+            const f32 sineImag = sine[i >> 1] * sumImag;
+            pBuffer[i + 1] = (cosineReal + deltaImag) - sineImag;
+            pBuffer[i] = (sumReal - sineReal) - cosineImag;
+            pBuffer[size - i] = (cosineImag + sineReal) + sumReal;
+            pBuffer[size - i + 1] = (cosineReal - deltaImag) - sineImag;
         }
-        FFT_InverseComplex(pState, pBuffer);
+        FFT_InverseComplex(pContext, pBuffer);
     }
 
     // ARTIST 0x82B6D618

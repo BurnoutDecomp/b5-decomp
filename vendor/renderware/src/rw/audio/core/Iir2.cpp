@@ -39,70 +39,62 @@ __declspec(noinline) f32 Iir2MulAdd(f32 a, f32 b, f32 c)
 }
 }
 
-void Iir2::Filter(f32 *dst, const f32 *src, const FilterCoefficients *coeffs)
+void Iir2::Filter(f32 *pDst, const f32 *pSrc, const FilterCoefficients *pFilterCoefficients)
 {
-    const f32 KF_DENORMAL_FLUSH = 1.0e-18f; // flt_8214B108
+    const f32 KF_DENORMAL_FLUSH = 1.0e-18f; // ARTIST 0x8214B108
 
-    const f32 c0 = coeffs->a1; // feedback  y[n-1]
-    const f32 c1 = coeffs->a2; // feedback  y[n-2]
-    const f32 c2 = coeffs->b0; // feedforward x[n]
-    const f32 c3 = coeffs->b1; // feedforward x[n-1]
-    const f32 c4 = coeffs->b2; // feedforward x[n-2]
+    const f32 *pEnd = pSrc + KI_BLOCK_SAMPLES;
+    const f32 a1 = pFilterCoefficients->a1;
+    const f32 a2 = pFilterCoefficients->a2;
+    const f32 b0 = pFilterCoefficients->b0;
+    const f32 b1 = pFilterCoefficients->b1;
+    const f32 b2 = pFilterCoefficients->b2;
+    f32 in1 = mInHistory.delay1;
+    f32 in2 = mInHistory.delay2;
+    f32 out1 = mOutHistory.delay1;
+    f32 out2 = mOutHistory.delay2;
 
-    f32 x1 = mInHistory.delay1; // x[-1]
-    f32 x2 = mInHistory.delay2; // x[-2]
-    f32 y1 = mOutHistory.delay1; // y[-1]
-    f32 y2 = mOutHistory.delay2; // y[-2]
-
-    for (int i = 0; i < KI_BLOCK_SAMPLES; i += 8)
+    // Eight samples a pass; the console reads the whole group before the first store (0x82B69E18..0x82B69E44).
+    while (pSrc < pEnd)
     {
-        // The console reads the whole group before any output store, including
-        // when src and dst are the same buffer (82B69E18..82B69E44).
-        f32 laInput[8];
-        for (int j = 0; j < 8; ++j)
-            laInput[j] = src[i + j];
+        const f32 x0 = pSrc[0];
+        const f32 x1 = pSrc[1];
+        const f32 x2 = pSrc[2];
+        const f32 x3 = pSrc[3];
+        const f32 x4 = pSrc[4];
+        const f32 x5 = pSrc[5];
+        const f32 x6 = pSrc[6];
+        const f32 x7 = pSrc[7];
+        pSrc += 8;
 
-        f32 laFeedForward[8];
-        // Keep each source-order rounding point explicit. The compiler may contract
-        // each product-plus-accumulator to fmadds, but must not move the standalone
-        // first product across the following fused stages.
-        f32 lfFirst = laInput[0] * c2;
-        lfFirst = Iir2MulAdd(x2, c4, lfFirst);
-        laFeedForward[0] = x1 * c3 + lfFirst;
+        const f32 y0 = x0 * b0 + in1 * b1 + in2 * b2 + KF_DENORMAL_FLUSH - out1 * a1 - out2 * a2;
+        pDst[0] = y0;
+        const f32 y1 = x1 * b0 + x0 * b1 + in1 * b2 + KF_DENORMAL_FLUSH - y0 * a1 - out1 * a2;
+        pDst[1] = y1;
+        const f32 y2 = x2 * b0 + x1 * b1 + x0 * b2 + KF_DENORMAL_FLUSH - y1 * a1 - y0 * a2;
+        pDst[2] = y2;
+        const f32 y3 = x3 * b0 + x2 * b1 + x1 * b2 + KF_DENORMAL_FLUSH - y2 * a1 - y1 * a2;
+        pDst[3] = y3;
+        const f32 y4 = x4 * b0 + x3 * b1 + x2 * b2 + KF_DENORMAL_FLUSH - y3 * a1 - y2 * a2;
+        pDst[4] = y4;
+        const f32 y5 = x5 * b0 + x4 * b1 + x3 * b2 + KF_DENORMAL_FLUSH - y4 * a1 - y3 * a2;
+        pDst[5] = y5;
+        const f32 y6 = x6 * b0 + x5 * b1 + x4 * b2 + KF_DENORMAL_FLUSH - y5 * a1 - y4 * a2;
+        pDst[6] = y6;
+        const f32 y7 = x7 * b0 + x6 * b1 + x5 * b2 + KF_DENORMAL_FLUSH - y6 * a1 - y5 * a2;
+        pDst[7] = y7;
+        pDst += 8;
 
-        f32 lfSecond = laInput[1] * c2;
-        lfSecond = Iir2MulAdd(laInput[0], c3, lfSecond);
-        laFeedForward[1] = x1 * c4 + lfSecond;
-        // Slots 2..7 begin with b1*x[n-1], then fuse b2*x[n-2],
-        // then b0*x[n]. Slots 0 and 1 above have a different ordering.
-        for (int j = 2; j < 8; ++j)
-        {
-            f32 lfMiddle = laInput[j - 1] * c3;
-            lfMiddle = Iir2MulAdd(laInput[j - 2], c4, lfMiddle);
-            laFeedForward[j] = laInput[j] * c2 + lfMiddle;
-        }
-
-        for (int j = 0; j < 8; ++j)
-        {
-            const f32 lfBiased = laFeedForward[j] + KF_DENORMAL_FLUSH;
-            // fnmsubs is the negated fused multiply-subtract, with a single
-            // rounding before negation (82B69E98/EA4 and each following pair).
-            const f32 lfFirstFeedback = lfBiased - y1 * c0;
-            const f32 y0 = lfFirstFeedback - y2 * c1;
-            dst[i + j] = y0;
-
-            y2 = y1;
-            y1 = y0;
-        }
-
-        x2 = laInput[6];
-        x1 = laInput[7];
+        in1 = x7;
+        in2 = x6;
+        out1 = y7;
+        out2 = y6;
     }
 
-    mInHistory.delay1 = x1;
-    mInHistory.delay2 = x2;
-    mOutHistory.delay1 = y1;
-    mOutHistory.delay2 = y2;
+    mInHistory.delay1 = in1;
+    mInHistory.delay2 = in2;
+    mOutHistory.delay1 = out1;
+    mOutHistory.delay2 = out2;
 }
 
 // -------------------------------------------------------------------------------------

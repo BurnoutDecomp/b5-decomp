@@ -41,7 +41,7 @@
 //   +0x40  muBlockSize           (total allocation size; also the active-node key)
 //   +0x44  mucNumStages          (plug-in stage count)
 //   +0x45  mucFlag45             (init 0)
-//   +0x46  mcSourceStageIndex    (init -1; index of the source/decoder stage, or -1)
+//   +0x46  mcSourceStageIndex    (init 0xFF; index of the source/decoder stage, or 0xFF)
 //   +0x47  mucState              (0=active, 1=decaying, 2=expelled)
 //   +0x48  mucPriorityClass      (byte sort key for the active-voice list)
 //   +0x49  mucExpelImmediate     (init 0)
@@ -109,6 +109,15 @@ CGS_STATIC_ASSERT(offsetof(PlugInConfig, outputChannels) == 8, "ARTIST voice sta
 CGS_STATIC_ASSERT(sizeof(PlugInConfig) == 12, "ARTIST voice stage config stride");
 #endif
 
+// The audio PDB's ExpelReason: why a voice was expelled (Voice +0x49).
+enum ExpelReason
+{
+    EXPELREASON_NOTEXPELLED = 0,
+    EXPELREASON_ERROR = 1,
+    EXPELREASON_CPULIMIT = 2,
+    EXPELREASON_PLAYBACKOVER = 3
+};
+
 // -------------------------------------------------------------------------------------
 // Voice -- see the file header for the byte layout. Plain object (no vtable).
 // -------------------------------------------------------------------------------------
@@ -123,8 +132,8 @@ public:
     // @0x82B6EC50 -- allocate + lay out a voice for `numStages` stages, placement-construct
     // each stage's PlugIn, insert the create-handler command into the ring. Returns the
     // voice (and writes its plug-in array through outPlugIns) or null on failure.
-    static Voice *CreateInstance(u8 priority, int numStages, PlugInConfig *configs,
-                                 PlugIn ***outPlugIns, System *system);
+    static Voice *CreateInstance(int processingStage, int numPlugIns, PlugInConfig *pPlugInConfigs,
+                                 PlugIn ***pPlugInPtrs, System *pSystem);
 
     // @0x82B6C020 -- deferred handler: insert the voice into the priority-sorted active list
     // (growing it if full; else park the voice on the expelled list). Returns the record
@@ -138,7 +147,7 @@ public:
 
     // @0x82B6E030 -- silence + expel the voice immediately: reset its stage CPU counters,
     // drop it from the active list, and re-link it onto the expelled list.
-    static Voice *ExpelImmediate(Voice *self, u8 immediate);
+    void ExpelImmediate(ExpelReason reason);
 
     // @0x82B6EEA0 -- queue a release command (ReleaseHandler) into the System ring.
     static Voice *Release(Voice *self);
@@ -188,7 +197,7 @@ public:
     u32 muBlockSize;       // +0x40
     u8 mucNumStages;       // +0x44
     u8 mucFlag45;          // +0x45
-    s8 mcSourceStageIndex; // +0x46
+    u8 mcSourceStageIndex; // +0x46 (audio PDB: uchar mInputPlugInStartPoint)
     u8 mucState;           // +0x47
     u8 mucPriorityClass;   // +0x48
     u8 mucExpelImmediate;  // +0x49

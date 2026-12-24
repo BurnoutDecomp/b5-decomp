@@ -29,6 +29,7 @@
 
 #include "rw/audio/core/MixKernels.h"
 #include "rw/audio/core/Mixer.h"
+#include "rw/audio/core/private/pbase.h" // PRIORITY_PERMANENT, PI, CPU_CLOCK_MULTIPLIER
 
 #include <xtl.h>
 #include <vectorintrinsics.h>
@@ -45,16 +46,6 @@ namespace core
 
 namespace
 {
-
-// _blkmov -- the X360 CRT ASCENDING byte copy the GainVector fillers exploit as a
-// "replicate the first element forward" idiom (dst == src + 4, overlapping). A memmove
-// would NOT replicate (it copies backward on this overlap), so the ascending order is
-// load-bearing; reproduced as an explicit forward byte loop.
-inline void BlkMovAscending(u8 *dst, const u8 *src, u32 bytes)
-{
-    for (u32 i = 0; i < bytes; ++i)
-        dst[i] = src[i];
-}
 
 // flt_82011C14 == 0.70700002f -- the centre/mono fold-down gain scale.
 const f32 KF_CHANNEL_FOLD = 0.70700002f;
@@ -79,8 +70,8 @@ const s32 KI_GAIN_DECLICK_FRAME_SIZE = 64;
 //                   src = (b >> 3) & 7, scale slot = (b >> 6) & 3. The next rodata
 //                   object begins at 0x8214B050.
 // =====================================================================================
-const f32 gReChannelGainScaleTable[2] = { 1.0f, 0.70700002f }; // flt_8214AFD0
-const u8 gReChannelGainRangeTable[72] = {                       // unk_8214AFD8
+extern const f32 gReChannelGainScaleTable[2] = { 1.0f, 0.70700002f }; // flt_8214AFD0
+extern const u8 gReChannelGainRangeTable[72] = {                       // unk_8214AFD8
     0x28, 0x28, 0x00, 0x01, 0xFF, 0xFF, 0x02, 0x03,
     0xFF, 0xFF, 0x04, 0x04, 0x05, 0x06, 0x28, 0x29,
     0xFF, 0xFF, 0x07, 0x08, 0xFF, 0xFF, 0x09, 0x0A,
@@ -91,7 +82,7 @@ const u8 gReChannelGainRangeTable[72] = {                       // unk_8214AFD8
     0xFF, 0xFF, 0xFF, 0xFF, 0x17, 0x1B, 0x1C, 0x21,
     0xFF, 0xFF, 0x22, 0x27, 0xFF, 0xFF, 0x28, 0x2D,
 };
-const u8 gReChannelGainPairTable[48] = {                       // unk_8214B020
+extern const u8 gReChannelGainPairTable[48] = {                       // unk_8214B020
     0x40, 0x41, 0x40, 0x41, 0x01, 0x00, 0x08, 0x00,
     0x09, 0x00, 0x0A, 0x00, 0x08, 0x10, 0x18, 0x00,
     0x09, 0x10, 0x19, 0x00, 0x0A, 0x13, 0x1C, 0x08,
@@ -109,40 +100,62 @@ const u8 gReChannelGainPairTable[48] = {                       // unk_8214B020
 // The aligned path loads and multiplies a full 128-byte line before clearing and
 // storing the destination line.
 // -------------------------------------------------------------------------------------
-void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples)
+// The audio PDB keeps the three *OptimizedImplementation bodies apart and records them inlined in their callers.
+__forceinline void CopyWithGainOptimizedImplementation(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples)
 {
-    if (numSamples <= 0)
-        return;
-
-    const uintptr_t buffers = reinterpret_cast<uintptr_t>(pDst)
-                            | reinterpret_cast<uintptr_t>(pSrc);
-    if ((buffers & 127u) != 0 || (numSamples & 63) != 0)
-    {
-        for (s32 i = 0; i < numSamples; ++i)
-            pDst[i] = pSrc[i] * gain;
-        return;
-    }
-
-    const __declspec(align(16)) f32 gains[4] = {gain, gain, gain, gain};
-    const __vector4 gainVector = __lvx(gains, 0);
-    const f32 *const end = pSrc + numSamples;
-    __dcbt(0, pSrc);
+    __vector4 *pDstVector = reinterpret_cast<__vector4 *>(pDst);
+    const __vector4 *pSrcVector = reinterpret_cast<const __vector4 *>(pSrc);
+    __dcbt(0, pSrcVector);
+    const __vector4 *const pEnd = pSrcVector + (numSamples >> 2);
+    const __vector4 vecgain = {gain, gain, gain, gain};
     do
     {
-        __vector4 samples[8] = {
-            __lvx(pSrc, 0x00), __lvx(pSrc, 0x10), __lvx(pSrc, 0x20), __lvx(pSrc, 0x30),
-            __lvx(pSrc, 0x40), __lvx(pSrc, 0x50), __lvx(pSrc, 0x60), __lvx(pSrc, 0x70)
-        };
-        pSrc += 32;
-        if (pSrc != end)
-            __dcbt(0, pSrc);
-        for (s32 i = 0; i < 8; ++i)
-            samples[i] = __vmulfp(gainVector, samples[i]);
-        __dcbz128(0, pDst);
-        for (s32 i = 0; i < 8; ++i)
-            __stvx(samples[i], pDst, 16 * i);
-        pDst += 32;
-    } while (pSrc != end);
+        __vector4 samples0 = pSrcVector[0];
+        __vector4 samples1 = pSrcVector[1];
+        __vector4 samples2 = pSrcVector[2];
+        __vector4 samples3 = pSrcVector[3];
+        __vector4 samples4 = pSrcVector[4];
+        __vector4 samples5 = pSrcVector[5];
+        __vector4 samples6 = pSrcVector[6];
+        __vector4 samples7 = pSrcVector[7];
+        pSrcVector += 8;
+        if (pSrcVector != pEnd)
+            __dcbt(0, pSrcVector);
+
+        samples0 = __vmulfp(vecgain, samples0);
+        samples1 = __vmulfp(vecgain, samples1);
+        samples2 = __vmulfp(vecgain, samples2);
+        samples3 = __vmulfp(vecgain, samples3);
+        samples4 = __vmulfp(vecgain, samples4);
+        samples5 = __vmulfp(vecgain, samples5);
+        samples6 = __vmulfp(vecgain, samples6);
+        samples7 = __vmulfp(vecgain, samples7);
+        __dcbz128(0, pDstVector);
+        pDstVector[0] = samples0;
+        pDstVector[1] = samples1;
+        pDstVector[2] = samples2;
+        pDstVector[3] = samples3;
+        pDstVector[4] = samples4;
+        pDstVector[5] = samples5;
+        pDstVector[6] = samples6;
+        pDstVector[7] = samples7;
+        pDstVector += 8;
+    } while (pSrcVector != pEnd);
+}
+
+void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples)
+{
+    if (((reinterpret_cast<uintptr_t>(pDst) | reinterpret_cast<uintptr_t>(pSrc)) & 127) == 0 && (numSamples & 63) == 0)
+    {
+        CopyWithGainOptimizedImplementation(pDst, pSrc, gain, numSamples);
+    }
+    else
+    {
+        const f32 *const pEnd = pDst + numSamples;
+        const f32 *pIn = pSrc;
+        for (f32 *pOut = pDst; pOut < pEnd; ++pOut, ++pIn)
+            *pOut = *pIn * gain;
+    }
 }
 
 // -------------------------------------------------------------------------------------
@@ -157,91 +170,274 @@ void CopyWithGain(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples)
 // gain + step*64 (fmadds f11 = f2 * flt_8214AED8(64.0) + f1) for the remaining
 // (4*count & ~0xF) bytes.
 // -------------------------------------------------------------------------------------
-void CopyWithGainRamp(f32 *lpDst, f32 *lpSrc, float lfGain, float lfStep, int liCount)
+void CopyWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u32 numSamples)
 {
-    // Head: per-sample ramp over the 64-sample de-click frame. The X360 do-while runs
-    // these two 32-float blocks unconditionally (valid inputs have count >= 96;
-    // the only shipped caller passes MIXER_FRAME_SIZE == 256).
-    s32 i = 0;
-    for (; i < KI_GAIN_DECLICK_FRAME_SIZE; ++i)
-        lpDst[i] = lpSrc[i] * (lfGain + lfStep * static_cast<f32>(i));
+    __vector4 *pDstVector = reinterpret_cast<__vector4 *>(pDst);
+    const __vector4 *pSrcVector = reinterpret_cast<const __vector4 *>(pSrc);
+    const f32 finalGain = gain + gainIncrement * 64.0f; // the gain after the ramp, ARTIST 0x8214AED8
+    const f32 gainIncrement4 = gainIncrement * 4.0f;
+    __dcbt(0, pSrcVector);
+    const __vector4 *const pEnd = pSrcVector + (numSamples >> 2);
+    const __vector4 vecgainincrement = {gainIncrement4, gainIncrement4, gainIncrement4, gainIncrement4};
+    __vector4 vecgain = {gain, gain + gainIncrement, gain + gainIncrement * 2.0f, gain + gainIncrement * 3.0f};
+    static const __vector4 one = {1.0f, 1.0f, 1.0f, 1.0f};
+    static const __vector4 two = {2.0f, 2.0f, 2.0f, 2.0f};
+    static const __vector4 three = {3.0f, 3.0f, 3.0f, 3.0f};
+    static const __vector4 seven = {7.0f, 7.0f, 7.0f, 7.0f};
+    static const __vector4 eight = {8.0f, 8.0f, 8.0f, 8.0f};
+    static const __vector4 four = {4.0f, 4.0f, 4.0f, 4.0f};
+    static const __vector4 five = {5.0f, 5.0f, 5.0f, 5.0f};
+    static const __vector4 six = {6.0f, 6.0f, 6.0f, 6.0f};
 
-    // Tail: flat gain for the rest of the frame (extlwi: (4*count) & ~0xF bytes).
-    const f32 flatGain = lfStep * 64.0f + lfGain; // fmadds f11, f2, f13(64.0), f1
-    const s32 end = liCount & ~3;
-    for (; i < end; ++i)
-        lpDst[i] = lpSrc[i] * flatGain;
+    // The first KI_GAIN_DECLICK_FRAME_SIZE samples ramp.
+    const __vector4 *const pRampEnd = pSrcVector + KI_GAIN_DECLICK_FRAME_SIZE / 4;
+    do
+    {
+        const __vector4 samples0 = pSrcVector[0];
+        const __vector4 samples1 = pSrcVector[1];
+        const __vector4 samples2 = pSrcVector[2];
+        const __vector4 samples3 = pSrcVector[3];
+        const __vector4 samples4 = pSrcVector[4];
+        const __vector4 samples5 = pSrcVector[5];
+        const __vector4 samples6 = pSrcVector[6];
+        const __vector4 samples7 = pSrcVector[7];
+        pSrcVector += 8;
+        __dcbt(0, pSrcVector);
+
+        const __vector4 vecgain0 = vecgain;
+        const __vector4 vecgain1 = __vmaddfp(one, vecgainincrement, vecgain);
+        const __vector4 vecgain2 = __vmaddfp(two, vecgainincrement, vecgain);
+        const __vector4 vecgain3 = __vmaddfp(three, vecgainincrement, vecgain);
+        const __vector4 vecgain4 = __vmaddfp(four, vecgainincrement, vecgain);
+        const __vector4 vecgain5 = __vmaddfp(five, vecgainincrement, vecgain);
+        const __vector4 vecgain6 = __vmaddfp(six, vecgainincrement, vecgain);
+        const __vector4 vecgain7 = __vmaddfp(seven, vecgainincrement, vecgain);
+        vecgain = __vmaddfp(eight, vecgainincrement, vecgain);
+
+        __dcbz128(0, pDstVector);
+        pDstVector[0] = __vmulfp(vecgain0, samples0);
+        pDstVector[1] = __vmulfp(vecgain1, samples1);
+        pDstVector[2] = __vmulfp(vecgain2, samples2);
+        pDstVector[3] = __vmulfp(vecgain3, samples3);
+        pDstVector[4] = __vmulfp(vecgain4, samples4);
+        pDstVector[5] = __vmulfp(vecgain5, samples5);
+        pDstVector[6] = __vmulfp(vecgain6, samples6);
+        pDstVector[7] = __vmulfp(vecgain7, samples7);
+        pDstVector += 8;
+    } while (pSrcVector != pRampEnd);
+
+    // The rest holds the final gain.
+    const __vector4 finalvecgain = {finalGain, finalGain, finalGain, finalGain};
+    do
+    {
+        const __vector4 samples0 = pSrcVector[0];
+        const __vector4 samples1 = pSrcVector[1];
+        const __vector4 samples2 = pSrcVector[2];
+        const __vector4 samples3 = pSrcVector[3];
+        const __vector4 samples4 = pSrcVector[4];
+        const __vector4 samples5 = pSrcVector[5];
+        const __vector4 samples6 = pSrcVector[6];
+        const __vector4 samples7 = pSrcVector[7];
+        pSrcVector += 8;
+        if (pSrcVector != pEnd)
+            __dcbt(0, pSrcVector);
+
+        __dcbz128(0, pDstVector);
+        pDstVector[0] = __vmulfp(finalvecgain, samples0);
+        pDstVector[1] = __vmulfp(finalvecgain, samples1);
+        pDstVector[2] = __vmulfp(finalvecgain, samples2);
+        pDstVector[3] = __vmulfp(finalvecgain, samples3);
+        pDstVector[4] = __vmulfp(finalvecgain, samples4);
+        pDstVector[5] = __vmulfp(finalvecgain, samples5);
+        pDstVector[6] = __vmulfp(finalvecgain, samples6);
+        pDstVector[7] = __vmulfp(finalvecgain, samples7);
+        pDstVector += 8;
+    } while (pSrcVector != pEnd);
 }
 
 // -------------------------------------------------------------------------------------
 // MixWithGain @0x82B6A3F8 -- pDst[i] += pSrc[i] * gain. Same alignment split as
 // CopyWithGain (scalar fmadds fallback / 32-float vmaddfp block loop), same values.
 // -------------------------------------------------------------------------------------
-void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, s32 numSamples)
+__forceinline void MixWithGainOptimizedImplementation(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples)
 {
-    if (numSamples <= 0)
-        return;
-
-    const uintptr_t buffers = reinterpret_cast<uintptr_t>(pDst)
-                            | reinterpret_cast<uintptr_t>(pSrc);
-    if ((buffers & 127u) != 0 || (numSamples & 63) != 0)
-    {
-        for (s32 i = 0; i < numSamples; ++i)
-            pDst[i] = pSrc[i] * gain + pDst[i];
-        return;
-    }
-
-    const __declspec(align(16)) f32 gains[4] = {gain, gain, gain, gain};
-    const __vector4 gainVector = __lvx(gains, 0);
-    const f32 *const end = pSrc + numSamples;
     __dcbt(0, pSrc);
+    const __vector4 vecgain = {gain, gain, gain, gain};
+    __vector4 *pDstVector = reinterpret_cast<__vector4 *>(pDst);
+    const __vector4 *pSrcVector = reinterpret_cast<const __vector4 *>(pSrc);
+    const __vector4 *const pEnd = pSrcVector + (numSamples >> 2);
     do
     {
-        __dcbt(0, pDst);
-        __vector4 samples[8] = {
-            __lvx(pSrc, 0x00), __lvx(pSrc, 0x10), __lvx(pSrc, 0x20), __lvx(pSrc, 0x30),
-            __lvx(pSrc, 0x40), __lvx(pSrc, 0x50), __lvx(pSrc, 0x60), __lvx(pSrc, 0x70)
-        };
-        pSrc += 32;
-        if (pSrc != end)
-            __dcbt(0, pSrc);
+        __dcbt(0, pDstVector);
+        const __vector4 samples0 = pSrcVector[0];
+        const __vector4 samples1 = pSrcVector[1];
+        const __vector4 samples2 = pSrcVector[2];
+        const __vector4 samples3 = pSrcVector[3];
+        const __vector4 samples4 = pSrcVector[4];
+        const __vector4 samples5 = pSrcVector[5];
+        const __vector4 samples6 = pSrcVector[6];
+        const __vector4 samples7 = pSrcVector[7];
+        pSrcVector += 8;
+        if (pSrcVector != pEnd)
+            __dcbt(0, pSrcVector);
 
-        for (s32 i = 0; i < 8; ++i)
-        {
-            const __vector4 accumulated = __vmaddfp(gainVector, samples[i], __lvx(pDst, 16 * i));
-            __stvx(accumulated, pDst, 16 * i);
-        }
-        pDst += 32;
-    } while (pSrc != end);
+        pDstVector[0] = __vmaddfp(vecgain, samples0, pDstVector[0]);
+        pDstVector[1] = __vmaddfp(vecgain, samples1, pDstVector[1]);
+        pDstVector[2] = __vmaddfp(vecgain, samples2, pDstVector[2]);
+        pDstVector[3] = __vmaddfp(vecgain, samples3, pDstVector[3]);
+        pDstVector[4] = __vmaddfp(vecgain, samples4, pDstVector[4]);
+        pDstVector[5] = __vmaddfp(vecgain, samples5, pDstVector[5]);
+        pDstVector[6] = __vmaddfp(vecgain, samples6, pDstVector[6]);
+        pDstVector[7] = __vmaddfp(vecgain, samples7, pDstVector[7]);
+        pDstVector += 8;
+    } while (pSrcVector != pEnd);
+}
+
+void MixWithGain(f32 *pDst, const f32 *pSrc, f32 gain, u32 numSamples)
+{
+    if (((reinterpret_cast<uintptr_t>(pDst) | reinterpret_cast<uintptr_t>(pSrc)) & 127) == 0 && (numSamples & 63) == 0)
+    {
+        MixWithGainOptimizedImplementation(pDst, pSrc, gain, numSamples);
+    }
+    else
+    {
+        const f32 *const pEnd = pDst + numSamples;
+        const f32 *pIn = pSrc;
+        for (f32 *pOut = pDst; pOut < pEnd; ++pOut, ++pIn)
+            *pOut += *pIn * gain;
+    }
 }
 
 // -------------------------------------------------------------------------------------
 // MixWithGainRamp @0x82B6A568 -- accumulating CopyWithGainRamp (identical ramp lane
 // construction from unk_8214B1E0..8214B250, vmaddfp accumulate instead of vmulfp write).
 // -------------------------------------------------------------------------------------
-void MixWithGainRamp(f32 *pDst, f32 *pSrc, f32 gain, f32 step, s32 numSamples)
+void MixWithGainRamp(f32 *pDst, const f32 *pSrc, f32 gain, f32 gainIncrement, u32 numSamples)
 {
-    s32 i = 0;
-    for (; i < KI_GAIN_DECLICK_FRAME_SIZE; ++i)
-        pDst[i] += pSrc[i] * (gain + step * static_cast<f32>(i));
+    __vector4 *pDstVector = reinterpret_cast<__vector4 *>(pDst);
+    const __vector4 *pSrcVector = reinterpret_cast<const __vector4 *>(pSrc);
+    const f32 finalGain = gain + gainIncrement * 64.0f; // the gain after the ramp, ARTIST 0x8214AED8
+    const f32 gainIncrement4 = gainIncrement * 4.0f;
+    __dcbt(0, pSrcVector);
+    const __vector4 *const pEnd = pSrcVector + (numSamples >> 2);
+    const __vector4 vecgainincrement = {gainIncrement4, gainIncrement4, gainIncrement4, gainIncrement4};
+    __vector4 vecgain = {gain, gain + gainIncrement, gain + gainIncrement * 2.0f, gain + gainIncrement * 3.0f};
+    static const __vector4 one = {1.0f, 1.0f, 1.0f, 1.0f};
+    static const __vector4 two = {2.0f, 2.0f, 2.0f, 2.0f};
+    static const __vector4 three = {3.0f, 3.0f, 3.0f, 3.0f};
+    static const __vector4 seven = {7.0f, 7.0f, 7.0f, 7.0f};
+    static const __vector4 eight = {8.0f, 8.0f, 8.0f, 8.0f};
+    static const __vector4 four = {4.0f, 4.0f, 4.0f, 4.0f};
+    static const __vector4 five = {5.0f, 5.0f, 5.0f, 5.0f};
+    static const __vector4 six = {6.0f, 6.0f, 6.0f, 6.0f};
 
-    const f32 flatGain = step * 64.0f + gain; // fmadds f11, f2, f13(64.0), f1
-    const s32 end = numSamples & ~3;
-    for (; i < end; ++i)
-        pDst[i] += pSrc[i] * flatGain;
+    // The first KI_GAIN_DECLICK_FRAME_SIZE samples ramp.
+    const __vector4 *const pRampEnd = pSrcVector + KI_GAIN_DECLICK_FRAME_SIZE / 4;
+    do
+    {
+        __dcbt(0, pDstVector);
+        const __vector4 samples0 = pSrcVector[0];
+        const __vector4 samples1 = pSrcVector[1];
+        const __vector4 samples2 = pSrcVector[2];
+        const __vector4 samples3 = pSrcVector[3];
+        const __vector4 samples4 = pSrcVector[4];
+        const __vector4 samples5 = pSrcVector[5];
+        const __vector4 samples6 = pSrcVector[6];
+        const __vector4 samples7 = pSrcVector[7];
+        pSrcVector += 8;
+        __dcbt(0, pSrcVector);
+
+        const __vector4 vecgain0 = vecgain;
+        const __vector4 vecgain1 = __vmaddfp(one, vecgainincrement, vecgain);
+        const __vector4 vecgain2 = __vmaddfp(two, vecgainincrement, vecgain);
+        const __vector4 vecgain3 = __vmaddfp(three, vecgainincrement, vecgain);
+        const __vector4 vecgain4 = __vmaddfp(four, vecgainincrement, vecgain);
+        const __vector4 vecgain5 = __vmaddfp(five, vecgainincrement, vecgain);
+        const __vector4 vecgain6 = __vmaddfp(six, vecgainincrement, vecgain);
+        const __vector4 vecgain7 = __vmaddfp(seven, vecgainincrement, vecgain);
+        vecgain = __vmaddfp(eight, vecgainincrement, vecgain);
+
+        pDstVector[0] = __vmaddfp(vecgain0, samples0, pDstVector[0]);
+        pDstVector[1] = __vmaddfp(vecgain1, samples1, pDstVector[1]);
+        pDstVector[2] = __vmaddfp(vecgain2, samples2, pDstVector[2]);
+        pDstVector[3] = __vmaddfp(vecgain3, samples3, pDstVector[3]);
+        pDstVector[4] = __vmaddfp(vecgain4, samples4, pDstVector[4]);
+        pDstVector[5] = __vmaddfp(vecgain5, samples5, pDstVector[5]);
+        pDstVector[6] = __vmaddfp(vecgain6, samples6, pDstVector[6]);
+        pDstVector[7] = __vmaddfp(vecgain7, samples7, pDstVector[7]);
+        pDstVector += 8;
+    } while (pSrcVector != pRampEnd);
+
+    // The rest holds the final gain.
+    const __vector4 finalvecgain = {finalGain, finalGain, finalGain, finalGain};
+    do
+    {
+        __dcbt(0, pDstVector);
+        const __vector4 samples0 = pSrcVector[0];
+        const __vector4 samples1 = pSrcVector[1];
+        const __vector4 samples2 = pSrcVector[2];
+        const __vector4 samples3 = pSrcVector[3];
+        const __vector4 samples4 = pSrcVector[4];
+        const __vector4 samples5 = pSrcVector[5];
+        const __vector4 samples6 = pSrcVector[6];
+        const __vector4 samples7 = pSrcVector[7];
+        pSrcVector += 8;
+        if (pSrcVector != pEnd)
+            __dcbt(0, pSrcVector);
+
+        pDstVector[0] = __vmaddfp(finalvecgain, samples0, pDstVector[0]);
+        pDstVector[1] = __vmaddfp(finalvecgain, samples1, pDstVector[1]);
+        pDstVector[2] = __vmaddfp(finalvecgain, samples2, pDstVector[2]);
+        pDstVector[3] = __vmaddfp(finalvecgain, samples3, pDstVector[3]);
+        pDstVector[4] = __vmaddfp(finalvecgain, samples4, pDstVector[4]);
+        pDstVector[5] = __vmaddfp(finalvecgain, samples5, pDstVector[5]);
+        pDstVector[6] = __vmaddfp(finalvecgain, samples6, pDstVector[6]);
+        pDstVector[7] = __vmaddfp(finalvecgain, samples7, pDstVector[7]);
+        pDstVector += 8;
+    } while (pSrcVector != pEnd);
 }
 
 // -------------------------------------------------------------------------------------
 // ScaleSamples @0x82B6B708 -- pData[i] *= scale, guarded by count > 0 (blelr). Same
 // alignment split (scalar fmuls fallback / 32-float vmulfp128 block loop).
 // -------------------------------------------------------------------------------------
-void ScaleSamples(f32 *pData, f32 scale, s32 numSamples)
+__forceinline void ScaleSamplesOptimizedImplementation(f32 *pData, f32 gain, s32 numSamples)
+{
+    __dcbt(0, pData);
+    const __vector4 vecgain = {gain, gain, gain, gain};
+    __vector4 *pVector = reinterpret_cast<__vector4 *>(pData);
+    const __vector4 *const pEnd = pVector + (numSamples >> 2);
+    do
+    {
+        pVector[0] = __vmulfp(vecgain, pVector[0]);
+        pVector[1] = __vmulfp(vecgain, pVector[1]);
+        pVector[2] = __vmulfp(vecgain, pVector[2]);
+        pVector[3] = __vmulfp(vecgain, pVector[3]);
+        pVector[4] = __vmulfp(vecgain, pVector[4]);
+        pVector[5] = __vmulfp(vecgain, pVector[5]);
+        pVector[6] = __vmulfp(vecgain, pVector[6]);
+        pVector[7] = __vmulfp(vecgain, pVector[7]);
+        pVector += 8;
+        if (pVector != pEnd)
+            __dcbt(0, pVector);
+    } while (pVector != pEnd);
+}
+
+void ScaleSamples(f32 *pData, f32 gain, s32 numSamples)
 {
     if (numSamples <= 0)
-        return; // cmpwi r5,0 ; blelr
+        return;
 
-    for (s32 i = 0; i < numSamples; ++i)
-        pData[i] = pData[i] * scale;
+    if ((reinterpret_cast<uintptr_t>(pData) & 127) == 0 && (numSamples & 63) == 0)
+    {
+        ScaleSamplesOptimizedImplementation(pData, gain, numSamples);
+    }
+    else
+    {
+        const f32 *const pEnd = pData + numSamples;
+        for (f32 *pSample = pData; pSample < pEnd; ++pSample)
+            *pSample = *pSample * gain;
+    }
 }
 
 // -------------------------------------------------------------------------------------
@@ -287,65 +483,61 @@ void DeClick(SampleBuffer *pSampleBuffer, f32 *pDeClickValue, u32 numChannels, u
 //   ch0 = FL, ch1 = C, ch2 = FR, ch3 = BL, ch4 = BR, ch5 = LFE
 // WAV 5.1 order: { FL, FR, C, LFE, BL, BR } = { ch0, ch2, ch1, ch5, ch3, ch4 }.
 // -------------------------------------------------------------------------------------
-void ReOrderRwAudioCoreToWave(f32 *pDst, void *pSampleBuffer, s32 numChannels,
-                              s32 numSamples)
+void ReOrderRwAudioCoreToWave(f32 *pDst, void *pSampleBuffer, u32 numChannels, u32 numSamples)
 {
-    SampleBuffer *node = static_cast<SampleBuffer *>(pSampleBuffer);
-    const u32 stride = node->muStride; // lhz 0xE -- inter-channel stride in samples
-    const f32 *base = node->mpSamples;      // lwz 4
+    SampleBuffer *pSrcSampleBuffer = static_cast<SampleBuffer *>(pSampleBuffer);
 
-    switch (numChannels)
+    if (numChannels == 6)
     {
-    case 6:
-    {
-        const f32 *ch0 = base;
-        const f32 *ch1 = base + stride;     // rotlwi *4  bytes
-        const f32 *ch2 = base + 2 * stride; // rotlwi *8
-        const f32 *ch3 = base + 3 * stride; // mulli 0xC
-        const f32 *ch4 = base + 4 * stride; // rotlwi *16
-        const f32 *ch5 = base + 5 * stride; // mulli 0x14
-        for (s32 i = 0; i < numSamples; ++i)
+        const f32 *pSrc1 = pSrcSampleBuffer->LockChannel(1);
+        const f32 *pSrc2 = pSrcSampleBuffer->LockChannel(2);
+        const f32 *pSrc4 = pSrcSampleBuffer->LockChannel(4);
+        const f32 *pSrc3 = pSrcSampleBuffer->LockChannel(3);
+        const f32 *pSrc0 = pSrcSampleBuffer->LockChannel(0);
+        const f32 *pSrc5 = pSrcSampleBuffer->LockChannel(5);
+        const f32 *pEnd = pSrc2 + numSamples;
+        while (pSrc2 < pEnd)
         {
-            pDst[6 * i + 2] = ch1[i]; // stfs 8(r3)
-            pDst[6 * i + 1] = ch2[i]; // stfs 4(r3)
-            pDst[6 * i + 5] = ch4[i]; // stfs 0x14(r3)
-            pDst[6 * i + 4] = ch3[i]; // stfs 0x10(r3)
-            pDst[6 * i + 0] = ch0[i]; // stfs 0(r3)
-            pDst[6 * i + 3] = ch5[i]; // stfs 0xC(r3)
+            pDst[2] = *pSrc1++;
+            pDst[1] = *pSrc2++;
+            pDst[5] = *pSrc4++;
+            pDst[4] = *pSrc3++;
+            pDst[0] = *pSrc0++;
+            pDst[3] = *pSrc5++;
+            pDst += 6;
         }
-        break;
     }
-    case 4:
+    else if (numChannels == 4)
     {
-        const f32 *ch0 = base;
-        const f32 *ch1 = base + stride;
-        const f32 *ch2 = base + 2 * stride;
-        const f32 *ch3 = base + 3 * stride;
-        for (s32 i = 0; i < numSamples; ++i)
+        const f32 *pSrc1 = pSrcSampleBuffer->LockChannel(1);
+        const f32 *pSrc3 = pSrcSampleBuffer->LockChannel(3);
+        const f32 *pSrc2 = pSrcSampleBuffer->LockChannel(2);
+        const f32 *pSrc0 = pSrcSampleBuffer->LockChannel(0);
+        const f32 *pEnd = pSrc1 + numSamples;
+        while (pSrc1 < pEnd)
         {
-            pDst[4 * i + 1] = ch1[i];
-            pDst[4 * i + 3] = ch3[i];
-            pDst[4 * i + 2] = ch2[i];
-            pDst[4 * i + 0] = ch0[i];
+            pDst[1] = *pSrc1++;
+            pDst[3] = *pSrc3++;
+            pDst[2] = *pSrc2++;
+            pDst[0] = *pSrc0++;
+            pDst += 4;
         }
-        break;
     }
-    case 2:
+    else if (numChannels == 2)
     {
-        const f32 *ch0 = base;
-        const f32 *ch1 = base + stride;
-        for (s32 i = 0; i < numSamples; ++i)
+        const f32 *pSrc1 = pSrcSampleBuffer->LockChannel(1);
+        const f32 *pSrc0 = pSrcSampleBuffer->LockChannel(0);
+        const f32 *pEnd = pSrc1 + numSamples;
+        while (pSrc1 < pEnd)
         {
-            pDst[2 * i + 1] = ch1[i];
-            pDst[2 * i + 0] = ch0[i];
+            pDst[1] = *pSrc1++;
+            pDst[0] = *pSrc0++;
+            pDst += 2;
         }
-        break;
     }
-    case 1:
-        XMemCpy(pDst, base, static_cast<u32>(numSamples) << 2); // b XMemCpy
-        break;
-    default:
-        break; // bnelr -- any other channel count returns untouched
+    else if (numChannels == 1)
+    {
+        XMemCpy(pDst, pSrcSampleBuffer->mpSamples, numSamples * sizeof(f32));
     }
 }
 
@@ -509,15 +701,14 @@ void ReChannelGainWrite6x6(f32 *ppDst[], f32 *ppSrc[], f32 gain, u32 numSamples)
 void ReChannelGainWrite(f32 *ppDst[], f32 *ppSrc[], f32 gain,
                       u32 numDstChannels, u32 numSrcChannels, u32 numSamples)
 {
-    switch (numSrcChannels) // outer cmplwi r7 chain
+    if (numSrcChannels == 1)
     {
-    case 1u:
-        switch (numDstChannels) // inner cmplwi r28 chain
+        if (numDstChannels == 1)
         {
-        case 1u:
             CopyWithGain(ppDst[0], ppSrc[0], gain, numSamples);
             return;
-        case 2u:
+        }
+        else if (numDstChannels == 2)
         {
             // Mono -> stereo: both sides at gain * 0.707 (the second call reuses f1).
             const f32 scaled = gain * KF_CHANNEL_FOLD; // fmuls f1, f1, flt_82011C14
@@ -525,96 +716,103 @@ void ReChannelGainWrite(f32 *ppDst[], f32 *ppSrc[], f32 gain,
             CopyWithGain(ppDst[1], ppSrc[0], scaled, numSamples);
             return;
         }
-        case 4u:
+        else if (numDstChannels == 4)
+        {
             ReChannelGainWrite1x4(ppDst, ppSrc, gain, numSamples);
             return;
-        case 6u:
+        }
+        else if (numDstChannels == 6)
+        {
             ReChannelGainWrite1x6(ppDst, ppSrc, gain, numSamples);
             return;
-        default:
-            break;
         }
-        break;
-    case 2u:
-        switch (numDstChannels)
+    }
+    else if (numSrcChannels == 2)
+    {
+        if (numDstChannels == 1)
         {
-        case 1u:
             // Stereo -> mono: L + R summed into dst channel 0.
             CopyWithGain(ppDst[0], ppSrc[0], gain, numSamples);
             MixWithGain(ppDst[0], ppSrc[1], gain, numSamples);
             return;
-        case 2u:
+        }
+        else if (numDstChannels == 2)
+        {
             CopyWithGain(ppDst[0], ppSrc[0], gain, numSamples);
             CopyWithGain(ppDst[1], ppSrc[1], gain, numSamples);
             return;
-        case 4u:
+        }
+        else if (numDstChannels == 4)
+        {
             ReChannelGainWrite2x4(ppDst, ppSrc, gain, numSamples);
             return;
-        case 6u:
+        }
+        else if (numDstChannels == 6)
+        {
             ReChannelGainWrite2x6(ppDst, ppSrc, gain, numSamples);
             return;
-        default:
-            break;
         }
-        break;
-    case 4u:
-        switch (numDstChannels)
+    }
+    else if (numSrcChannels == 4)
+    {
+        if (numDstChannels == 1)
         {
-        case 1u:
             ReChannelGainWrite4x1(ppDst, ppSrc, gain, numSamples);
             return;
-        case 2u:
+        }
+        else if (numDstChannels == 2)
+        {
             ReChannelGainWrite4x2(ppDst, ppSrc, gain, numSamples);
             return;
-        case 4u:
+        }
+        else if (numDstChannels == 4)
+        {
             ReChannelGainWrite4x4(ppDst, ppSrc, gain, numSamples);
             return;
-        case 6u:
+        }
+        else if (numDstChannels == 6)
+        {
             ReChannelGainWrite4x6(ppDst, ppSrc, gain, numSamples);
             return;
-        default:
-            break;
         }
-        break;
-    case 6u:
-        switch (numDstChannels)
+    }
+    else if (numSrcChannels == 6)
+    {
+        if (numDstChannels == 1)
         {
-        case 1u:
             ReChannelGainWrite6x1(ppDst, ppSrc, gain, numSamples);
             return;
-        case 2u:
+        }
+        else if (numDstChannels == 2)
+        {
             ReChannelGainWrite6x2(ppDst, ppSrc, gain, numSamples);
             return;
-        case 4u:
+        }
+        else if (numDstChannels == 4)
+        {
             ReChannelGainWrite6x4(ppDst, ppSrc, gain, numSamples);
             return;
-        case 6u:
+        }
+        else if (numDstChannels == 6)
+        {
             ReChannelGainWrite6x6(ppDst, ppSrc, gain, numSamples);
             return;
-        default:
-            break;
         }
-        break;
-    default:
-        break;
     }
 
-    // Generic fallback (loc_82B6B48C): per-channel copies; surplus destination
-    // channels are zero-filled.
-    if (numSrcChannels >= numDstChannels) // cmplw r7, r28 ; bge
+    // Any other pair (ARTIST 0x82B6B48C): copy channel by channel and silence the rest.
+    if (numSrcChannels < numDstChannels)
     {
-        for (u32 ch = 0; ch < numDstChannels; ++ch)
-            CopyWithGain(ppDst[ch], ppSrc[ch], gain, numSamples);
+        u32 channel;
+        for (channel = 0; channel < numSrcChannels; ++channel)
+            CopyWithGain(ppDst[channel], ppSrc[channel], gain, numSamples);
+        for (; channel < numDstChannels; ++channel)
+            XMemSet(ppDst[channel], 0, numSamples * sizeof(f32));
     }
     else
     {
-        u32 copied = 0; // r26
-        for (; copied < numSrcChannels; ++copied)
-            CopyWithGain(ppDst[copied], ppSrc[copied], gain, numSamples);
-
-        const u32 bytes = static_cast<u32>(numSamples) << 2; // slwi r29, 2
-        for (u32 ch = copied; ch < numDstChannels; ++ch)
-            XMemSet(ppDst[ch], 0, bytes);
+        for (u32 channel = 0; channel < numDstChannels; ++channel)
+            CopyWithGain(ppDst[channel], ppSrc[channel], gain, numSamples);
     }
 }
 
@@ -654,10 +852,7 @@ void ReChannelGainMixRamp(f32 *ppDst[], f32 *ppSrc[], f32 targetGain, f32 curren
 
     const u8 *range =
         &gReChannelGainRangeTable[2 * (6 * numSrcChannels + numDstChannels - 7)];
-    u32 first = range[0];
-    const u32 last = range[1];
-
-    for (; first <= last; ++first)
+    for (u32 first = range[0]; first <= range[1]; ++first)
     {
         const u8 b = gReChannelGainPairTable[first];
         const f32 scale = gReChannelGainScaleTable[(b >> 6) & 3];
@@ -678,65 +873,36 @@ void ReChannelGainMixRamp(f32 *ppDst[], f32 *ppSrc[], f32 targetGain, f32 curren
 //   Tail: positions past the ramp filled with endGain via the same blkmov replicate.
 // The delta test is fcmpu/blt: NaN deltas take the fade-up body, hence !(delta < 0).
 // -------------------------------------------------------------------------------------
-void GainVectorLinearAmplitude(f32 *pGainVector, s32 numSamples, f32 startGain,
-                               f32 endGain, s32 startIndex, s32 rampLength)
+int GainVectorLinearAmplitude(f32 *pFadeGainVector, s32 numSamples, f32 startGain, f32 endGain,
+                 s32 currentFadeSample, s32 fadeSamplesTotal)
 {
-    s32 index = startIndex;                        // r31
-    const s32 last = numSamples + startIndex - 1;  // r26
-    f32 *out = pGainVector;                        // r4
-    s32 limit = rampLength - 1;                    // r28
-    const f32 delta = endGain - startGain;         // fsubs f31
+    f32 *pGain = pFadeGainVector;
+    const f32 deltaGain = endGain - startGain;
+    const s32 lastSample = numSamples + currentFadeSample - 1;
+    const s32 lastFadeSample = lastSample > fadeSamplesTotal - 1 ? fadeSamplesTotal - 1 : lastSample;
 
-    if (last <= limit)
-        limit = last;
+    // Ahead of the fade: hold the start gain. (The compiler fills through _blkmov, ARTIST 0x82B699A0.)
+    for (; currentFadeSample < 0; ++currentFadeSample)
+        *pGain++ = startGain;
 
-    if (startIndex < 0)
+    const f32 fadeSamples = static_cast<f32>(fadeSamplesTotal);
+    const f32 gainStep = deltaGain / fadeSamples;
+
+    if (deltaGain >= 0.0f)
     {
-        const s32 lead = -startIndex; // r29
-        pGainVector[0] = startGain;
-        BlkMovAscending(reinterpret_cast<u8 *>(pGainVector + 1),
-                        reinterpret_cast<u8 *>(pGainVector),
-                        (static_cast<u32>(4 * lead) - 1u) & ~3u);
-        index = 0;
-        out = pGainVector + lead;
+        for (; currentFadeSample <= lastFadeSample; ++currentFadeSample)
+            *pGain++ = static_cast<f32>(currentFadeSample + 1) * gainStep + startGain;
+    }
+    else
+    {
+        for (; currentFadeSample <= lastFadeSample; ++currentFadeSample)
+            *pGain++ = endGain - (fadeSamples - static_cast<f32>(currentFadeSample + 1)) * gainStep;
     }
 
-    const f32 rampLenF = static_cast<f32>(rampLength); // fcfid/frsp
-    const f32 step = delta / rampLenF;                 // fdivs f13
-
-    if (!(delta < 0.0f)) // fcmpu vs flt_82001CC0(0.0) ; blt -> fade-down
-    {
-        if (index <= limit)
-        {
-            s32 i = index + 1;             // r10
-            s32 n = limit - index + 1;     // r11
-            index = limit + 1;             // r31 += n
-            do
-            {
-                *out++ = static_cast<f32>(i) * step + startGain; // fmadds
-                ++i;
-            } while (--n);
-        }
-    }
-    else if (index <= limit)
-    {
-        s32 i = index + 1;
-        s32 n = limit - index + 1;
-        index = limit + 1;
-        do
-        {
-            // fnmsubs: endGain - (rampLenF - i) * step.
-            *out++ = endGain - (rampLenF - static_cast<f32>(i)) * step;
-            ++i;
-        } while (--n);
-    }
-
-    if (index <= last)
-    {
-        *out = endGain;
-        BlkMovAscending(reinterpret_cast<u8 *>(out + 1), reinterpret_cast<u8 *>(out),
-                        (static_cast<u32>(4 * (last - index)) + 3u) & ~3u);
-    }
+    // Past the fade: hold the end gain.
+    for (; currentFadeSample <= lastSample; ++currentFadeSample)
+        *pGain++ = endGain;
+    return 1;
 }
 
 // -------------------------------------------------------------------------------------
@@ -744,66 +910,36 @@ void GainVectorLinearAmplitude(f32 *pGainVector, s32 numSamples, f32 startGain,
 // skeleton; curve = sqrt(i) * delta/sqrt(rampLength) (fsqrts on the fcfid-converted
 // integers).
 // -------------------------------------------------------------------------------------
-void GainVectorLinearPower(f32 *pGainVector, s32 numSamples, f32 startGain,
-                           f32 endGain, s32 startIndex, s32 rampLength)
+int GainVectorLinearPower(f32 *pFadeGainVector, s32 numSamples, f32 startGain, f32 endGain,
+                 s32 currentFadeSample, s32 fadeSamplesTotal)
 {
-    s32 index = startIndex;
-    const s32 last = numSamples + startIndex - 1;
-    f32 *out = pGainVector;
-    s32 limit = rampLength - 1;
-    const f32 delta = endGain - startGain;
+    f32 *pGain = pFadeGainVector;
+    const f32 deltaGain = endGain - startGain;
+    const s32 lastSample = numSamples + currentFadeSample - 1;
+    const s32 lastFadeSample = lastSample > fadeSamplesTotal - 1 ? fadeSamplesTotal - 1 : lastSample;
 
-    if (last <= limit)
-        limit = last;
+    // Ahead of the fade: hold the start gain. (The compiler fills through _blkmov, ARTIST 0x82B69B1C.)
+    for (; currentFadeSample < 0; ++currentFadeSample)
+        *pGain++ = startGain;
 
-    if (startIndex < 0)
+    const f32 fadeSamples = static_cast<f32>(fadeSamplesTotal);
+    const f32 gainStep = deltaGain / std::sqrt(fadeSamples);
+
+    if (deltaGain >= 0.0f)
     {
-        const s32 lead = -startIndex;
-        pGainVector[0] = startGain;
-        BlkMovAscending(reinterpret_cast<u8 *>(pGainVector + 1),
-                        reinterpret_cast<u8 *>(pGainVector),
-                        (static_cast<u32>(4 * lead) - 1u) & ~3u);
-        index = 0;
-        out = pGainVector + lead;
+        for (; currentFadeSample <= lastFadeSample; ++currentFadeSample)
+            *pGain++ = std::sqrt(static_cast<f32>(currentFadeSample + 1)) * gainStep + startGain;
+    }
+    else
+    {
+        for (; currentFadeSample <= lastFadeSample; ++currentFadeSample)
+            *pGain++ = endGain - std::sqrt(fadeSamples - static_cast<f32>(currentFadeSample + 1)) * gainStep;
     }
 
-    const f32 rampLenF = static_cast<f32>(rampLength);
-    // fsqrts of the fcfid-converted length, then fdivs.
-    const f32 step = delta / std::sqrt(rampLenF);
-
-    if (!(delta < 0.0f))
-    {
-        if (index <= limit)
-        {
-            s32 i = index + 1;
-            s32 n = limit - index + 1;
-            index = limit + 1;
-            do
-            {
-                *out++ = std::sqrt(static_cast<f32>(i)) * step + startGain; // fsqrts/fmadds
-                ++i;
-            } while (--n);
-        }
-    }
-    else if (index <= limit)
-    {
-        s32 i = index + 1;
-        s32 n = limit - index + 1;
-        index = limit + 1;
-        do
-        {
-            // fsubs/fsqrts/fnmsubs: endGain - sqrt(rampLenF - i) * step.
-            *out++ = endGain - std::sqrt(rampLenF - static_cast<f32>(i)) * step;
-            ++i;
-        } while (--n);
-    }
-
-    if (index <= last)
-    {
-        *out = endGain;
-        BlkMovAscending(reinterpret_cast<u8 *>(out + 1), reinterpret_cast<u8 *>(out),
-                        (static_cast<u32>(4 * (last - index)) + 3u) & ~3u);
-    }
+    // Past the fade: hold the end gain.
+    for (; currentFadeSample <= lastSample; ++currentFadeSample)
+        *pGain++ = endGain;
+    return 1;
 }
 
 // -------------------------------------------------------------------------------------
@@ -811,68 +947,42 @@ void GainVectorLinearPower(f32 *pGainVector, s32 numSamples, f32 startGain,
 // curve angle = i * PI/(2*rampLength) with PI = flt_8214AED4 (3.1415927f) and the CRT
 // double `sin` (bl sin, frsp on the result).
 // -------------------------------------------------------------------------------------
-void GainVectorSine(f32 *pGainVector, s32 numSamples, f32 startGain,
-                    f32 endGain, s32 startIndex, s32 rampLength)
+int GainVectorSine(f32 *pFadeGainVector, s32 numSamples, f32 startGain, f32 endGain,
+                 s32 currentFadeSample, s32 fadeSamplesTotal)
 {
-    s32 index = startIndex;
-    const s32 last = numSamples + startIndex - 1;
-    f32 *out = pGainVector;
-    s32 limit = rampLength - 1;
-    const f32 delta = endGain - startGain; // fsubs f30
+    f32 *pGain = pFadeGainVector;
+    const f32 deltaGain = endGain - startGain;
+    const s32 lastSample = numSamples + currentFadeSample - 1;
+    const s32 lastFadeSample = lastSample > fadeSamplesTotal - 1 ? fadeSamplesTotal - 1 : lastSample;
 
-    if (last <= limit)
-        limit = last;
+    // Ahead of the fade: hold the start gain. (The compiler fills through _blkmov, ARTIST 0x82B69CA0.)
+    for (; currentFadeSample < 0; ++currentFadeSample)
+        *pGain++ = startGain;
 
-    if (startIndex < 0)
+    const f32 fadeSamples = static_cast<f32>(fadeSamplesTotal);
+    const f32 angleStep = PI / (fadeSamples * 2.0f);
+
+    if (deltaGain >= 0.0f)
     {
-        const s32 lead = -startIndex;
-        pGainVector[0] = startGain;
-        BlkMovAscending(reinterpret_cast<u8 *>(pGainVector + 1),
-                        reinterpret_cast<u8 *>(pGainVector),
-                        (static_cast<u32>(4 * lead) - 1u) & ~3u);
-        index = 0;
-        out = pGainVector + lead;
-    }
-
-    const f32 rampLenF = static_cast<f32>(rampLength);         // fcfid/frsp f31
-    const f32 angle = 3.1415927f / (rampLenF * 2.0f);          // fmuls/fdivs f29
-
-    if (!(delta < 0.0f))
-    {
-        if (index <= limit)
+        for (; currentFadeSample <= lastFadeSample; ++currentFadeSample)
         {
-            s32 i = index + 1;
-            s32 n = limit - index + 1;
-            index = limit + 1;
-            do
-            {
-                const f32 s = static_cast<f32>(
-                    std::sin(static_cast<f64>(static_cast<f32>(i) * angle))); // bl sin/frsp
-                *out++ = s * delta + startGain;                               // fmadds
-                ++i;
-            } while (--n);
+            const f32 sine = static_cast<f32>(std::sin(static_cast<f64>(static_cast<f32>(currentFadeSample + 1) * angleStep)));
+            *pGain++ = sine * deltaGain + startGain;
         }
     }
-    else if (index <= limit)
+    else
     {
-        s32 i = index + 1;
-        s32 n = limit - index + 1;
-        index = limit + 1;
-        do
+        for (; currentFadeSample <= lastFadeSample; ++currentFadeSample)
         {
-            const f32 s = static_cast<f32>(std::sin(
-                static_cast<f64>((rampLenF - static_cast<f32>(i)) * angle)));
-            *out++ = endGain - s * delta; // fnmsubs
-            ++i;
-        } while (--n);
+            const f32 sine = static_cast<f32>(std::sin(static_cast<f64>((fadeSamples - static_cast<f32>(currentFadeSample + 1)) * angleStep)));
+            *pGain++ = endGain - sine * deltaGain;
+        }
     }
 
-    if (index <= last)
-    {
-        *out = endGain;
-        BlkMovAscending(reinterpret_cast<u8 *>(out + 1), reinterpret_cast<u8 *>(out),
-                        (static_cast<u32>(4 * (last - index)) + 3u) & ~3u);
-    }
+    // Past the fade: hold the end gain.
+    for (; currentFadeSample <= lastSample; ++currentFadeSample)
+        *pGain++ = endGain;
+    return 1;
 }
 
 } // namespace core

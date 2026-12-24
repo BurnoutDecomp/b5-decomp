@@ -65,6 +65,10 @@ public:
         s32 miIfftCount; // +0x08 -- inverse real-FFTs in this pass
     };
 
+    static const f32 K_FFT;
+    static const f32 K_MAC;
+    static const f32 K_OADD;
+
     // ---- ctor / dtor / lifecycle ----
     // Clears the running-state and handle slots only; Configure sizes everything else.
     // (ReverbIR1::CreateInstance constructs the engine embedded in the plug-in.)

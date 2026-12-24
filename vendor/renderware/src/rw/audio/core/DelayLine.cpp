@@ -34,9 +34,6 @@ namespace core
 
 namespace
 {
-// The debug tag every DelayLine ring allocation carries (verbatim X360 rodata).
-const char KA_DELAY_BUFFER[] = "rw::audio::core::DelayLine::DelayBuffer";
-
 // flt_82001CC0 == 0.0f (the zero the clean loops store).
 // The crossfade ramp seed / step: flt_8214B27C == 0.9921875 (127/128) and
 // flt_8214B278 == 0.0078125 (1/128). The 128-entry ramp descends 127/128 .. 0.
@@ -121,32 +118,31 @@ s32 DelayLine::GetValidDelaySamples() const
 bool DelayLine::Init(s32 channels, s32 maxDelaySamples, s32 readLength)
 {
     // The effective delay must leave room for a full read window.
-    s32 delay = maxDelaySamples;
-    if (delay <= readLength + 255)
-        delay = readLength + 255;
+    if (maxDelaySamples <= readLength + 255)
+        maxDelaySamples = readLength + 255;
 
-    // capacity = roundUp32(delay + 32) + roundDown32(readLength + 30).
-    const u32 capacity = ((delay + 32) & 0xFFFFFFE0u) + ((readLength + 30) & 0xFFFFFFE0u);
-
+    const s32 capacity = ((maxDelaySamples + 32) & ~31) + ((readLength + 30) & ~31);
+    const u32 size = capacity * channels * sizeof(f32);
     void *pRing = 0;
-    bool  ok = true;
-    if (delay)
+    bool ok = true;
+    if (maxDelaySamples)
     {
-        pRing = System::GetInstance()->mpAllocator->Alloc(4u * capacity * static_cast<u32>(channels),
-                                   KA_DELAY_BUFFER, EA::Allocator::kFlagPermMemory, 128, 0);
-        ok = (pRing != 0);
+        pRing = System::GetInstance()->mpAllocator->Alloc(size, "rw::audio::core::DelayLine::DelayBuffer",
+                                                          EA::Allocator::kFlagPermMemory, 128, 0);
+        if (!pRing)
+            ok = false;
     }
 
     if (ok)
     {
-        miMaxDelaySamples = delay;                    // +0x0C
-        miReadLength = readLength;                    // +0x10
-        miGuardSamples = 0;                           // +0x18
-        miWritePhase = 0;                             // +0x34
-        miChannelCount = channels;                    // +0x30
-        miCapacity = static_cast<s32>(capacity);      // +0x14
-        miAvailableSamples = static_cast<s32>(capacity); // +0x20
-        mpBuffer = static_cast<f32 *>(pRing);         // +0x00
+        miMaxDelaySamples = maxDelaySamples;
+        miReadLength = readLength;
+        miGuardSamples = 0;
+        miWritePhase = 0;
+        miChannelCount = channels;
+        miCapacity = capacity;
+        miAvailableSamples = capacity;
+        mpBuffer = static_cast<f32 *>(pRing);
     }
     return ok;
 }
@@ -241,13 +237,19 @@ f32 *DelayLine::LoadTaps(const ChannelPointers *pPtrs, TapRecord *pTaps, s32 tap
     pTaps[0].miSelect = 0;
     if (tapCount == 2)
     {
-        const bool firstLonger = pTaps[0].miLength >= pTaps[1].miLength;
-        pTaps[0].miSelect = firstLonger ? 0 : 1;
-        pTaps[1].miSelect = firstLonger ? 1 : 0;
+        if (pTaps[0].miLength < pTaps[1].miLength)
+        {
+            pTaps[0].miSelect = 1;
+            pTaps[1].miSelect = 0;
+        }
+        else
+        {
+            pTaps[0].miSelect = 0;
+            pTaps[1].miSelect = 1;
+        }
     }
 
     f32 *pDest = mpLocalBuffer;
-    // Running available window, seeded from the selected record's 32-aligned length.
     s32 avail = (pTaps[pTaps[0].miSelect].miLength + 31) & ~31;
 
     for (s32 tap = 0; tap < tapCount; ++tap)
@@ -255,23 +257,22 @@ f32 *DelayLine::LoadTaps(const ChannelPointers *pPtrs, TapRecord *pTaps, s32 tap
         TapRecord *const pRec = &pTaps[pTaps[tap].miSelect];
         const s32 lenRounded = (pRec->miLength + 31) & ~31;
         const s32 pad = lenRounded - pRec->miLength;
-        const s32 len2Rounded = (pRec->miLength2 + pad + 31) & ~31;
-
+        const s32 endDelay = lenRounded - ((pRec->miLength2 + pad + 31) & ~31);
         s32 read;
-        if (lenRounded > avail)
+        if (lenRounded <= avail)
         {
-            s32 span = avail - (lenRounded - len2Rounded);
+            pRec->mpOut = pDest + pad;
+            read = ReadData(pPtrs, pDest, lenRounded, lenRounded - endDelay);
+            avail = lenRounded - read;
+        }
+        else
+        {
+            s32 span = avail - endDelay;
             pRec->mpOut = pDest + (pad - lenRounded + avail);
             if (span < 0)
                 span = 0;
             read = ReadData(pPtrs, pDest, avail, span);
             avail += read;
-        }
-        else
-        {
-            pRec->mpOut = pDest + pad;
-            read = ReadData(pPtrs, pDest, lenRounded, len2Rounded);
-            avail = lenRounded - read;
         }
         pDest += read;
     }
@@ -445,13 +446,13 @@ void DelayLine::ApplyFilter(s32 count, SampleBuffer *pInput,
     // Store the wrapped position before clamping the guard (ARTIST 0x82B6E70C).
     // The clean cursor and readable sample count both saturate at capacity.
     s32 capacity = miCapacity;
-    s32 writePhase = (miWritePhase + count) % capacity;
+    s32 writePhase = (count + miWritePhase) % capacity;
     miWritePhase = writePhase;
     if (writePhase <= miGuardSamples)
         writePhase = miGuardSamples;
     miWritePhase = writePhase;
 
-    s32 clean = miCleanCursor + count;
+    s32 clean = count + miCleanCursor;
     if (clean >= capacity)
         clean = capacity;
     miCleanCursor = clean;
@@ -482,7 +483,7 @@ bool DelayLine::Resize(s32 maxDelaySamples)
     {
         f32 *const pNew = static_cast<f32 *>(
             System::GetInstance()->mpAllocator->Alloc(4u * static_cast<u32>(miChannelCount) * static_cast<u32>(newCapacity),
-                               KA_DELAY_BUFFER, EA::Allocator::kFlagPermMemory, 128, 0));
+                               "rw::audio::core::DelayLine::DelayBuffer", EA::Allocator::kFlagPermMemory, 128, 0));
         // ARTIST 0x82B6CBFC: a failed allocation clears the result and skips the
         // max-delay store below.
         if (!pNew)

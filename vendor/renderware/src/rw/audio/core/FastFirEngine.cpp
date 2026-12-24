@@ -17,6 +17,7 @@
 #include "rw/audio/core/PlugIn.h" // rw::audio::core::System (the shared allocator @+0x14)
 
 #include <cmath>
+#include "rw/audio/core/private/pbase.h" // PRIORITY_PERMANENT
 #include <vectorintrinsics.h>
 #include <xtl.h> // XMemSet / XMemCpy, the XDK block fill and copy ARTIST calls
 
@@ -27,25 +28,10 @@ namespace audio
 namespace core
 {
 
-namespace
-{
-
-// flt_8214AED0 == 100.0f -- Configure scales the partition-overlap ratio into a percentage.
-const f32 KF_HUNDRED = 100.0f;
-
-// The cost model's rodata (LoadDistributionCalc / EstimateLoad / MultiplyAccumulateComplex),
-// dumped from the image.
-const f32 KF_ONE = 1.0f;
-const f32 KF_HALF = 0.5f;
-const f32 KF_PERCENT = 0.01f;          // 0x3C23D70A
-const f32 KF_FFT_COST = 25.15f;        // 0x41C93333 -- per channel per (N log2 N)
-const f32 KF_MAC_COST = 19.22f;        // 0x4199C28F -- per complex MAC sample
-const f32 KF_OVERLAP_COST = 50.09f;    // 0x42485C29 -- per output channel per sample
-const f64 KD_TWO = 2.0;                // the log base of EstimateLoad's log2
-
-// Complex bins the MAC kernel processes per step (one 128-byte frequency group).
-const s32 KI_MAC_BINS_PER_STEP = 16;
-} // namespace
+// The cost model's weights, in the units LoadDistributionCalc divides out (audio PDB static members).
+const f32 FastFirEngine::K_FFT = 25.15f;  // ARTIST 0x8214AFB4, per channel per N log2 N
+const f32 FastFirEngine::K_MAC = 19.22f;  // ARTIST 0x8214AFB8, per complex MAC sample
+const f32 FastFirEngine::K_OADD = 50.09f; // ARTIST 0x8214AFBC, per output channel per sample
 
 // -------------------------------------------------------------------------------------
 // FastFirEngine::FastFirEngine -- clear only the running-state / handle slots the console
@@ -135,15 +121,15 @@ int FastFirEngine::Configure(s32 mixFrameSamples, s32 blockSize, s32 retainedBlo
 
     // Partition the impulse response into blockSize-sample blocks; a partial tail becomes
     // its own (shorter) block.
-    if (impulseSamples % blockSize)
-    {
-        miField34 = impulseSamples % blockSize;
-        miNumBlocks = impulseSamples / blockSize + 1;
-    }
-    else
+    if (impulseSamples % blockSize == 0)
     {
         miField34 = blockSize;
         miNumBlocks = impulseSamples / blockSize;
+    }
+    else
+    {
+        miField34 = impulseSamples % blockSize;
+        miNumBlocks = impulseSamples / blockSize + 1;
     }
 
     miFrameLen = mixFrameSamples;   // +0x38 (samples delivered per Filter call)
@@ -154,7 +140,7 @@ int FastFirEngine::Configure(s32 mixFrameSamples, s32 blockSize, s32 retainedBlo
     miFftClearLen = fftClearLen; // +0x40
 
     // mfField60 = ((blockSize - retainedBlockSamples) / blockSize) * 100  (overlap percentage).
-    mfField60 = (static_cast<f32>(blockSize - retainedBlockSamples) / static_cast<f32>(blockSize)) * KF_HUNDRED;
+    mfField60 = (static_cast<f32>(blockSize - retainedBlockSamples) / static_cast<f32>(blockSize)) * 100.0f;
 
     // Transform length rounded up to a multiple of 16.
     s32 v37 = fftClearLen / 16;
@@ -256,118 +242,104 @@ int FastFirEngine::Configure(s32 mixFrameSamples, s32 blockSize, s32 retainedBlo
 // The Xbox 360 SDK signature also supplies the owning System. The ARTIST path
 // overwrites its argument register before using it.
 // -------------------------------------------------------------------------------------
-void FastFirEngine::Filter(SampleBuffer *source, SampleBuffer *destination, System *)
+void FastFirEngine::Filter(SampleBuffer *pSrcSampleBuffer, SampleBuffer *pDstSampleBuffer, System *)
 {
-    // (1) stage input into mpInput[pingB].
-    for (s32 i = 0; i < miInputChannels; ++i)
+    f32 *pSignal = 0;
+    s16 *pFilter = 0;
+
+    // Queue this frame's input.
+    for (u32 channel = 0; channel < static_cast<u32>(miInputChannels); ++channel)
     {
-        f32 *pDest = mpInput[miPingB]
-                   + (miFrameLen * miCurPass + miBlockStride * i);
-        const f32 *pSrc = source->LockChannel(i);
-        XMemCpy(pDest, pSrc, static_cast<u32>(4 * miFrameLen));
+        XMemCpy(mpInput[miPingB] + (miFrameLen * miCurPass + miBlockStride * channel),
+                pSrcSampleBuffer->LockChannel(channel), miFrameLen * sizeof(f32));
     }
 
-    // (2) forward FFTs for this pass.
-    if (mpDist[miCurPass].miFftCount > 0)
+    LoadRecord *const pMixFrameWork = mpDist;
+
+    // Forward transforms of the block that finished queuing.
+    if (pMixFrameWork[miCurPass].miFftCount > 0)
     {
-        s32 block = miFftDone;
-        void* fft = mFFTInstance.pData;
-        const s32 inSel = (miPingB == 0) ? 1 : 0; // mpInput[!pingB]
-        do
+        void *pFFT = mFFTInstance.pData;
+        const s32 processing = !miPingB;
+        for (s32 channel = miFftDone; channel < miFftDone + pMixFrameWork[miCurPass].miFftCount; ++channel)
         {
-            f32 *pPart = mpInput[inSel] + miBlockStride * block;
-            XMemSet(pPart + miBlockLen, 0,
-                    static_cast<u32>(4 * (miFftClearLen - miBlockLen)));
-            FFT_ForwardReal(fft, pPart);
-            XMemCpy(mpFreq
-                             + (miWriteBlock * miInputChannels + block) * miField4C,
-                             pPart, static_cast<u32>(4 * miField44));
-            ++block;
-        } while (block < mpDist[miCurPass].miFftCount + miFftDone);
-        miFftDone += mpDist[miCurPass].miFftCount;
+            f32 *pFFTBuf = mpInput[processing] + miBlockStride * channel;
+            XMemSet(pFFTBuf + miBlockLen, 0, (miFftClearLen - miBlockLen) * sizeof(f32));
+            FFT_ForwardReal(pFFT, pFFTBuf);
+            XMemCpy(mpFreq + (miWriteBlock * miInputChannels + channel) * miField4C, pFFTBuf,
+                    miField44 * sizeof(f32));
+        }
+        miFftDone += pMixFrameWork[miCurPass].miFftCount;
     }
 
-    // (3) complex multiply-accumulates for this pass.
-    if (mpDist[miCurPass].miMacCount > 0)
+    // Multiply the filter blocks with the signal blocks.
+    if (pMixFrameWork[miCurPass].miMacCount > 0)
     {
-        for (s32 outCh = 0; outCh < miOutputChannels; ++outCh)
+        for (s32 channel = 0; channel < miOutputChannels; ++channel)
         {
-            f32 *pAcc = mpConv + miBlockFftLen * outCh;
+            f32 *pIFFTBuf = mpConv + miBlockFftLen * channel;
             if (miMacDone == 0)
-                XMemSet(pAcc, 0, static_cast<u32>(4 * miBlockFftLen));
+                XMemSet(pIFFTBuf, 0, miBlockFftLen * sizeof(f32));
 
-            s16 *pImp = mpImpulse; // recomputed below (kept across iters when guarded)
-            f32 *pFreq = mpFreq;
-            for (s32 tap = miMacDone;
-                 tap < mpDist[miCurPass].miMacCount + miMacDone; ++tap)
+            for (s32 block = miMacDone; block < pMixFrameWork[miCurPass].miMacCount + miMacDone; ++block)
             {
-                s32 blockIdx = miWriteBlock - tap;
-                if (blockIdx < 0)
-                    blockIdx += miNumBlocks;
+                s32 signalBlock = miWriteBlock - block;
+                if (signalBlock < 0)
+                    signalBlock += miNumBlocks;
 
-                // impulse-partition pointer (only re-derived on the first output channel when
-                // miField28 == 1, else every iteration).
+                // One filter channel, or one input channel, serves every output channel.
                 if (miField28 == 1)
                 {
-                    if (outCh == 0)
-                        pImp = mpImpulse + miField58 * tap;
+                    if (channel == 0)
+                        pFilter = mpImpulse + miField58 * block;
                 }
                 else
                 {
-                    pImp = mpImpulse + (miField28 * tap + outCh) * miField58;
+                    pFilter = mpImpulse + (miField28 * block + channel) * miField58;
                 }
 
-                // frequency-partition pointer (same guard on miInputChannels).
                 if (miInputChannels == 1)
                 {
-                    if (outCh == 0)
-                        pFreq = mpFreq + miField4C * blockIdx;
+                    if (channel == 0)
+                        pSignal = mpFreq + miField4C * signalBlock;
                 }
                 else
                 {
-                    pFreq = mpFreq
-                          + (miInputChannels * blockIdx + outCh) * miField4C;
+                    pSignal = mpFreq + (miInputChannels * signalBlock + channel) * miField4C;
                 }
 
-                MultiplyAccumulateComplex(this, pFreq, pImp, pAcc);
+                MultiplyAccumulateComplex(this, pSignal, pFilter, pIFFTBuf);
             }
         }
-        miMacDone += mpDist[miCurPass].miMacCount;
+        miMacDone += pMixFrameWork[miCurPass].miMacCount;
     }
 
-    // (4) inverse FFTs for this pass.
-    if (mpDist[miCurPass].miIfftCount > 0)
+    // Inverse transforms.
+    if (pMixFrameWork[miCurPass].miIfftCount > 0)
     {
-        s32 block = miIfftDone;
-        void* fft = mFFTInstance.pData;
-        for (; block < mpDist[miCurPass].miIfftCount + miIfftDone; ++block)
-            FFT_InverseReal(fft, mpConv + miBlockFftLen * block);
-        miIfftDone += mpDist[miCurPass].miIfftCount;
+        void *pFFT = mFFTInstance.pData;
+        for (s32 channel = miIfftDone; channel < pMixFrameWork[miCurPass].miIfftCount + miIfftDone; ++channel)
+            FFT_InverseReal(pFFT, mpConv + miBlockFftLen * channel);
+        miIfftDone += pMixFrameWork[miCurPass].miIfftCount;
     }
 
-    // (5) advance / finalize.
-    if (miCurPass < miNumPasses - 1)
+    if (miCurPass >= miNumPasses - 1)
     {
-        miCurPass = miCurPass + 1;
-    }
-    else
-    {
-        // Overlap-add the finished partition into the alternate output buffer and copy this
-        // frame's fresh output into the current one.
-        for (s32 outCh = 0; outCh < miOutputChannels; ++outCh)
+        // Last frame of the block: overlap-add it, move on one block and swap the buffers.
+        f32 *pOverlap = mpOutput[!miPingA];
+        for (s32 channel = 0; channel < miOutputChannels; ++channel)
         {
-            f32 *pAlt = mpOutput[(miPingA == 0) ? 1 : 0]; // mpOutput[!pingA]
-            f32 *pAcc = mpConv + miBlockFftLen * outCh;
-            f32 *pCur = mpOutput[miPingA] + miBlockLen * outCh;
-            f32 *pTail = pAlt + miBlockLen * outCh;
-            for (s32 n = 0; n < miBlockLen; ++n)
+            f32 *pIFFTBuf = mpConv + miBlockFftLen * channel;
+            f32 *pNext = mpOutput[miPingA] + miBlockLen * channel;
+            f32 *pCurrent = &pOverlap[miBlockLen * channel];
+            for (s32 i = 0; i < miBlockLen; ++i)
             {
-                pTail[n] = pAcc[n] + pTail[n];
-                pCur[n] = pAcc[miBlockLen + n];
+                pCurrent[i] += pIFFTBuf[i];
+                pNext[i] = pIFFTBuf[i + miBlockLen];
             }
         }
 
-        miWriteBlock = miWriteBlock + 1;
+        ++miWriteBlock;
         if (miWriteBlock >= miNumBlocks)
             miWriteBlock = 0;
 
@@ -381,22 +353,21 @@ void FastFirEngine::Filter(SampleBuffer *source, SampleBuffer *destination, Syst
             miPingA = 0;
             miPingB = 0;
         }
-
         miCurPass = 0;
         miFftDone = 0;
         miMacDone = 0;
         miIfftDone = 0;
     }
-
-    // (6) copy the finished output partition out.
-    for (s32 m = 0; m < miOutputChannels; ++m)
+    else
     {
-        f32 *pDest = destination->LockChannel(m);
-        const f32 *pSrc = mpOutput[miPingA]
-                        + (miFrameLen * miCurPass + miBlockLen * m);
-        XMemCpy(pDest, pSrc, static_cast<u32>(4 * miFrameLen));
+        ++miCurPass;
     }
 
+    for (u32 channel = 0; channel < static_cast<u32>(miOutputChannels); ++channel)
+    {
+        XMemCpy(pDstSampleBuffer->LockChannel(channel),
+                mpOutput[miPingA] + (miFrameLen * miCurPass + channel * miBlockLen), miFrameLen * sizeof(f32));
+    }
 }
 
 // -------------------------------------------------------------------------------------
@@ -410,69 +381,63 @@ void FastFirEngine::Filter(SampleBuffer *source, SampleBuffer *destination, Syst
 // any inverse FFTs still unassigned. The counts accumulate onto the table Configure zeroed.
 // (The comparisons keep the console's NaN behaviour.)
 // -------------------------------------------------------------------------------------
-void FastFirEngine::LoadDistributionCalc(FastFirEngine *self, s32 sizeLog2, s32 numBlocks)
+void FastFirEngine::LoadDistributionCalc(FastFirEngine *self, s32 fftOrder, s32 blocks)
 {
-    const f32 lfOutCh = static_cast<f32>(self->miOutputChannels);
-    const f32 lfNumBlocks = static_cast<f32>(numBlocks);
-    const f32 lfFftUnit = static_cast<f32>(sizeLog2 - 1) * KF_FFT_COST;
-    const f32 lfDryShare = (KF_ONE - self->mfField60 * KF_PERCENT); // fnmsubs
+    const f32 fftCost = static_cast<f32>(fftOrder - 1) * K_FFT;
+    const f32 oaddCost = static_cast<f32>(self->miOutputChannels) * K_OADD / fftCost;
+    const f32 macCost = (1.0f - self->mfField60 * 0.01f) * static_cast<f32>(blocks)
+                      * static_cast<f32>(self->miOutputChannels) * K_MAC / fftCost;
+    const f32 blockCost = macCost / static_cast<f32>(blocks);
+    f32 totalCost = oaddCost + static_cast<f32>(self->miInputChannels)
+                  + static_cast<f32>(self->miOutputChannels) + macCost;
 
-    const f32 lfOverlapCost = (lfOutCh * KF_OVERLAP_COST) / lfFftUnit;
-    const f32 lfMacTotal = ((lfDryShare * lfNumBlocks) * lfOutCh * KF_MAC_COST) / lfFftUnit;
-    const f32 lfMacCost = lfMacTotal / lfNumBlocks;
-    f32 lfRemaining =
-        ((lfOverlapCost + static_cast<f32>(self->miInputChannels)) + lfOutCh) + lfMacTotal;
+    f32 nextCost = 1.0f;
+    s32 fftCount = 0;
+    s32 macCount = 0;
+    s32 ifftCount = 0;
 
-    s32 liFftAssigned = 0;
-    s32 liMacAssigned = 0;
-    s32 liIfftAssigned = 0;
-    f32 lfNextCost = KF_ONE;
-
-    for (s32 liPass = 0; liPass < self->miNumPasses; ++liPass)
+    for (s32 frame = 0; frame < self->miNumPasses; ++frame)
     {
-        LoadRecord &lrRecord = self->mpDist[liPass];
-        const f32 lfBudget = lfRemaining / static_cast<f32>(self->miNumPasses - liPass);
-        f32 lfLeft = lfBudget;
+        const f32 frameCost = totalCost / static_cast<f32>(self->miNumPasses - frame);
+        f32 remaining = frameCost;
 
-        if (!(lfBudget < lfNextCost * KF_HALF))
+        while (remaining >= nextCost * 0.5f)
         {
-            do
+            if (fftCount < self->miInputChannels)
             {
-                if (liFftAssigned < self->miInputChannels)
-                {
-                    ++liFftAssigned;
-                    lfLeft = lfLeft - KF_ONE;
-                    ++lrRecord.miFftCount;
-                    if (!(liFftAssigned < self->miInputChannels))
-                        lfNextCost = lfMacCost;
-                }
-                else if (liMacAssigned < numBlocks)
-                {
-                    ++liMacAssigned;
-                    lfLeft = lfLeft - lfMacCost;
-                    ++lrRecord.miMacCount;
-                    if (!(liMacAssigned < numBlocks))
-                        lfNextCost = KF_ONE;
-                }
-                else if (liIfftAssigned < self->miOutputChannels)
-                {
-                    ++liIfftAssigned;
-                    lfLeft = lfLeft - KF_ONE;
-                    ++lrRecord.miIfftCount;
-                }
-                else
-                {
-                    lfLeft = 0.0f;
-                }
-            } while (lfLeft >= lfNextCost * KF_HALF);
+                ++fftCount;
+                remaining -= 1.0f;
+                ++self->mpDist[frame].miFftCount;
+                if (fftCount >= self->miInputChannels)
+                    nextCost = blockCost;
+            }
+            else if (macCount < blocks)
+            {
+                ++macCount;
+                remaining -= blockCost;
+                ++self->mpDist[frame].miMacCount;
+                if (macCount >= blocks)
+                    nextCost = 1.0f;
+            }
+            else if (ifftCount < self->miOutputChannels)
+            {
+                ++ifftCount;
+                remaining -= 1.0f;
+                ++self->mpDist[frame].miIfftCount;
+            }
+            else
+            {
+                remaining = 0.0f;
+            }
         }
 
-        lfRemaining = lfRemaining - (lfBudget - lfLeft);
+        totalCost -= frameCost - remaining;
 
-        if (liPass == self->miNumPasses - 1 && liIfftAssigned < self->miOutputChannels)
+        // The last frame takes the inverse transforms still unassigned.
+        if (frame == self->miNumPasses - 1)
         {
-            LoadRecord &lrLast = self->mpDist[self->miNumPasses - 1];
-            lrLast.miIfftCount = lrLast.miIfftCount - liIfftAssigned + self->miOutputChannels;
+            if (ifftCount < self->miOutputChannels)
+                self->mpDist[self->miNumPasses - 1].miIfftCount += self->miOutputChannels - ifftCount;
         }
     }
 }
@@ -481,50 +446,105 @@ void FastFirEngine::LoadDistributionCalc(FastFirEngine *self, s32 sizeLog2, s32 
 // FastFirEngine::MultiplyAccumulateComplex -- acc[k] += (imp[k] * scale) * freq[k] over
 // complex bins, 16 bins per step, miField44 / 32 steps (signed division).
 //
-// The console kernel loads eight 16-byte vectors of each stream per step, widens the
-// 16-bit impulse halves (vupkhsh / vupklsh + vcfsx), scales them by the splatted 1/imp[0]
-// (fdivs), splits real and imaginary lanes with two cached vperm controls, multiplies, and
-// re-interleaves with two more before the accumulate. Every lane runs the same operations,
-// so the per-bin form below is bit-exact with it:
-//   re = Ir*Fr - Ii*Fi          (two vmulfp128, one vsubfp)
-//   im = fma(Ir, Fi, Ii*Fr)     (vmulfp128 then a fused vmaddfp)
-//   acc += {re, im}             (vaddfp)
-// The four permute controls (00010203 08090A0B 10111213 18191A1B: even lanes;
-// 04050607 0C0D0E0F 14151617 1C1D1E1F: odd lanes; and the two merges back) are built from
-// immediates and cached in function statics under a bit mask; as index arithmetic they
-// need no table. The dcbt prefetches are cache hints only.
+// Each step widens four filter vectors to eight, scales them by 1 / pFilter[0], splits the real and imaginary
+// lanes, multiplies and accumulates eight output vectors (ARTIST 0x82B68690..0x82B68880; the prefetches run
+// 256 bytes ahead of the next step).
 // -------------------------------------------------------------------------------------
-void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *pFreq, s16 *pImpulse,
-                                              f32 *pAcc)
+void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *pInput, s16 *pFilter, f32 *pOutput)
 {
-    const f32 lfScale = KF_ONE / static_cast<f32>(pImpulse[0]);
-    const s16 *lpBins = pImpulse + 8; // the bins start 16 bytes into the partition
+    // vPerm0 / vPerm1 take the real and the imaginary lanes of two vectors, vPerm2 / vPerm3 put them back.
+    static const __vector4 vPerm0 = XMVectorSetInt(0x00010203, 0x08090A0B, 0x10111213, 0x18191A1B);
+    static const __vector4 vPerm1 = XMVectorSetInt(0x04050607, 0x0C0D0E0F, 0x14151617, 0x1C1D1E1F);
+    static const __vector4 vPerm2 = XMVectorSetInt(0x00010203, 0x10111213, 0x04050607, 0x14151617);
+    static const __vector4 vPerm3 = XMVectorSetInt(0x08090A0B, 0x18191A1B, 0x0C0D0E0F, 0x1C1D1E1F);
 
-    for (s32 liStep = self->miField44 / 32; liStep > 0; --liStep)
+    // The bins start 16 bytes into the partition; its first value is the scale's divisor.
+    const s16 *pFilterData = pFilter + 8;
+    __dcbt(0, pFilter);
+    for (int i = 0; i < 256; i += 128)
     {
-        for (s32 liBin = 0; liBin < KI_MAC_BINS_PER_STEP; ++liBin)
-        {
-            __vector4 lvIr, lvIi, lvScale;
-            lvIr.x = static_cast<f32>(lpBins[2 * liBin]);
-            lvIi.x = static_cast<f32>(lpBins[2 * liBin + 1]);
-            lvScale.x = lfScale;
-            lvIr = __vmulfp(lvIr, lvScale);
-            lvIi = __vmulfp(lvIi, lvScale);
-            const f32 lfFr = pFreq[2 * liBin];
-            const f32 lfFi = pFreq[2 * liBin + 1];
+        __dcbt(i, pFilterData);
+        __dcbt(i, pInput);
+        __dcbt(i, pOutput);
+    }
 
-            __vector4 lvFr, lvFi;
-            lvFr.x = lfFr; lvFi.x = lfFi;
-            const __vector4 lvRe = __vsubfp(__vmulfp(lvIr, lvFr), __vmulfp(lvIi, lvFi));
-            const __vector4 lvIm = __vmaddfp(lvIr, lvFi, __vmulfp(lvIi, lvFr));
-            __vector4 lvAccRe, lvAccIm;
-            lvAccRe.x = pAcc[2 * liBin]; lvAccIm.x = pAcc[2 * liBin + 1];
-            pAcc[2 * liBin] = __vaddfp(lvRe, lvAccRe).x;
-            pAcc[2 * liBin + 1] = __vaddfp(lvIm, lvAccIm).x;
-        }
-        lpBins += 2 * KI_MAC_BINS_PER_STEP;
-        pFreq += 2 * KI_MAC_BINS_PER_STEP;
-        pAcc += 2 * KI_MAC_BINS_PER_STEP;
+    const f32 scale = 1.0f / static_cast<f32>(pFilter[0]);
+    const __vector4 vScale = {scale, scale, scale, scale};
+    const int loops = self->miField44 / 32;
+    int filterOffset = 0;
+    int inOutOffset = 0;
+    for (int loop = 0; loop < loops; ++loop)
+    {
+        const __vector4 packed0 = __lvx(pFilterData, filterOffset + 0);
+        const __vector4 packed1 = __lvx(pFilterData, filterOffset + 16);
+        const __vector4 packed2 = __lvx(pFilterData, filterOffset + 32);
+        const __vector4 packed3 = __lvx(pFilterData, filterOffset + 48);
+        __dcbt(filterOffset + 320, pFilterData);
+        const __vector4 filter0 = __vmulfp(__vcfsx(__vupkhsh(packed0), 0), vScale);
+        const __vector4 filter1 = __vmulfp(__vcfsx(__vupklsh(packed0), 0), vScale);
+        const __vector4 filter2 = __vmulfp(__vcfsx(__vupkhsh(packed1), 0), vScale);
+        const __vector4 filter3 = __vmulfp(__vcfsx(__vupklsh(packed1), 0), vScale);
+        const __vector4 filter4 = __vmulfp(__vcfsx(__vupkhsh(packed2), 0), vScale);
+        const __vector4 filter5 = __vmulfp(__vcfsx(__vupklsh(packed2), 0), vScale);
+        const __vector4 filter6 = __vmulfp(__vcfsx(__vupkhsh(packed3), 0), vScale);
+        const __vector4 filter7 = __vmulfp(__vcfsx(__vupklsh(packed3), 0), vScale);
+
+        const __vector4 input0 = __lvx(pInput, inOutOffset + 0);
+        const __vector4 input1 = __lvx(pInput, inOutOffset + 16);
+        const __vector4 input2 = __lvx(pInput, inOutOffset + 32);
+        const __vector4 input3 = __lvx(pInput, inOutOffset + 48);
+        const __vector4 input4 = __lvx(pInput, inOutOffset + 64);
+        const __vector4 input5 = __lvx(pInput, inOutOffset + 80);
+        const __vector4 input6 = __lvx(pInput, inOutOffset + 96);
+        const __vector4 input7 = __lvx(pInput, inOutOffset + 112);
+        __dcbt(inOutOffset + 384, pInput);
+
+        const __vector4 filterReal0 = __vperm(filter0, filter1, vPerm0);
+        const __vector4 filterImag0 = __vperm(filter0, filter1, vPerm1);
+        const __vector4 filterReal1 = __vperm(filter2, filter3, vPerm0);
+        const __vector4 filterImag1 = __vperm(filter2, filter3, vPerm1);
+        const __vector4 filterReal2 = __vperm(filter4, filter5, vPerm0);
+        const __vector4 filterImag2 = __vperm(filter4, filter5, vPerm1);
+        const __vector4 filterReal3 = __vperm(filter6, filter7, vPerm0);
+        const __vector4 filterImag3 = __vperm(filter6, filter7, vPerm1);
+        const __vector4 inputReal0 = __vperm(input0, input1, vPerm0);
+        const __vector4 inputImag0 = __vperm(input0, input1, vPerm1);
+        const __vector4 inputReal1 = __vperm(input2, input3, vPerm0);
+        const __vector4 inputImag1 = __vperm(input2, input3, vPerm1);
+        const __vector4 inputReal2 = __vperm(input4, input5, vPerm0);
+        const __vector4 inputImag2 = __vperm(input4, input5, vPerm1);
+        const __vector4 inputReal3 = __vperm(input6, input7, vPerm0);
+        const __vector4 inputImag3 = __vperm(input6, input7, vPerm1);
+
+        const __vector4 real0 = __vsubfp(__vmulfp(filterReal0, inputReal0), __vmulfp(filterImag0, inputImag0));
+        const __vector4 imag0 = __vmaddfp(filterReal0, inputImag0, __vmulfp(filterImag0, inputReal0));
+        const __vector4 real1 = __vsubfp(__vmulfp(filterReal1, inputReal1), __vmulfp(filterImag1, inputImag1));
+        const __vector4 imag1 = __vmaddfp(filterReal1, inputImag1, __vmulfp(filterImag1, inputReal1));
+        const __vector4 real2 = __vsubfp(__vmulfp(filterReal2, inputReal2), __vmulfp(filterImag2, inputImag2));
+        const __vector4 imag2 = __vmaddfp(filterReal2, inputImag2, __vmulfp(filterImag2, inputReal2));
+        const __vector4 real3 = __vsubfp(__vmulfp(filterReal3, inputReal3), __vmulfp(filterImag3, inputImag3));
+        const __vector4 imag3 = __vmaddfp(filterReal3, inputImag3, __vmulfp(filterImag3, inputReal3));
+
+        const __vector4 output0 = __vaddfp(__vperm(real0, imag0, vPerm2), __lvx(pOutput, inOutOffset + 0));
+        const __vector4 output1 = __vaddfp(__vperm(real0, imag0, vPerm3), __lvx(pOutput, inOutOffset + 16));
+        const __vector4 output2 = __vaddfp(__vperm(real1, imag1, vPerm2), __lvx(pOutput, inOutOffset + 32));
+        const __vector4 output3 = __vaddfp(__vperm(real1, imag1, vPerm3), __lvx(pOutput, inOutOffset + 48));
+        const __vector4 output4 = __vaddfp(__vperm(real2, imag2, vPerm2), __lvx(pOutput, inOutOffset + 64));
+        const __vector4 output5 = __vaddfp(__vperm(real2, imag2, vPerm3), __lvx(pOutput, inOutOffset + 80));
+        const __vector4 output6 = __vaddfp(__vperm(real3, imag3, vPerm2), __lvx(pOutput, inOutOffset + 96));
+        const __vector4 output7 = __vaddfp(__vperm(real3, imag3, vPerm3), __lvx(pOutput, inOutOffset + 112));
+        __stvx(output0, pOutput, inOutOffset + 0);
+        __stvx(output1, pOutput, inOutOffset + 16);
+        __stvx(output2, pOutput, inOutOffset + 32);
+        __stvx(output3, pOutput, inOutOffset + 48);
+        __stvx(output4, pOutput, inOutOffset + 64);
+        __stvx(output5, pOutput, inOutOffset + 80);
+        __stvx(output6, pOutput, inOutOffset + 96);
+        __stvx(output7, pOutput, inOutOffset + 112);
+        __dcbt(inOutOffset + 384, pOutput);
+
+        filterOffset += 64;
+        inOutOffset += 128;
     }
 }
 
@@ -538,25 +558,18 @@ void FastFirEngine::MultiplyAccumulateComplex(FastFirEngine *self, f32 *pFreq, s
 // in the body. The compiler's divide-by-zero / overflow traps on frameLen are expressed by
 // the division.
 // -------------------------------------------------------------------------------------
-f32 FastFirEngine::EstimateLoad(s32 filterSamples, s32 blockSize,
-                                s32 samplesRetained, s32 frameLen)
+f32 FastFirEngine::EstimateLoad(s32 filterLength, s32 blockSize, s32 samplesRetained, s32 mixFrameSamples)
 {
-    const f32 lfN = static_cast<f32>(blockSize);
-    const f32 lfNLogN = lfN * static_cast<f32>(std::log(static_cast<f64>(lfN)));
-    const f32 lfFftUnit = lfNLogN / static_cast<f32>(std::log(KD_TWO));
-    const s32 liPasses = blockSize / frameLen;
+    const f32 blockSamples = static_cast<f32>(blockSize);
+    const f32 fftCost = blockSamples * static_cast<f32>(std::log(static_cast<f64>(blockSamples)))
+                      / static_cast<f32>(std::log(2.0));
 
-    const f32 lfOutCh = static_cast<f32>(miOutputChannels);
-    const f32 lfInCh = static_cast<f32>(miInputChannels);
-
-    const f32 lfInFft = (lfInCh * lfFftUnit) * KF_FFT_COST;
-    const f32 lfMacs = ((static_cast<f32>(samplesRetained) / lfN) * static_cast<f32>(filterSamples))
-                     * lfOutCh;
-
-    f32 lfCost = (lfMacs * KF_MAC_COST + lfInFft);
-    lfCost = ((lfOutCh * lfFftUnit) * KF_FFT_COST + lfCost);
-    lfCost = ((lfOutCh * lfN) * KF_OVERLAP_COST + lfCost);
-    return lfCost / static_cast<f32>(liPasses);
+    const f32 fftLoad = static_cast<f32>(miInputChannels) * fftCost * K_FFT;
+    const f32 macLoad = static_cast<f32>(samplesRetained) / blockSamples * static_cast<f32>(filterLength)
+                      * static_cast<f32>(miOutputChannels) * K_MAC;
+    const f32 ifftLoad = static_cast<f32>(miOutputChannels) * fftCost * K_FFT;
+    const f32 oaddLoad = static_cast<f32>(miOutputChannels) * blockSamples * K_OADD;
+    return (fftLoad + macLoad + ifftLoad + oaddLoad) / static_cast<f32>(blockSize / mixFrameSamples);
 }
 
 } // namespace core

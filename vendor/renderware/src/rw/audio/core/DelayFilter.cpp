@@ -72,26 +72,14 @@ void DelayFilter::DelayFilterApplyFunc(IFilter *filter, s32 count, FilterOutputM
 
 // ARTIST 82B67D40: each output is computed separately, with source streams
 // re-read after the accumulation store (the buffers may alias).
-void DelayFilterCrossFadeFunc(s32 count, f32 feedback, f32 prevFeedback,
-                             f32 *base, f32 *primary, f32 *secondary,
-                             f32 *weight, f32 *accum, f32 *feedforward)
+void DelayFilterCrossFadeFunc(s32 numSamples, f32 curFeedback, f32 oldFeedback, f32 *pInput, f32 *pDelayFull,
+                              f32 *pDelayCross, f32 *pCrossFadeCoeff, f32 *pDelayZero, f32 *pOutput)
 {
-    // ARTIST 0x82B67D40..0x82B67DA0 addresses every stream from the coefficient pointer
-    // with one shared index (lfsx/stfsx).
-    for (s32 i = 0; i < count; ++i)
+    for (s32 i = 0; i < numSamples; ++i)
     {
-        const f32 blend = weight[i];
-        const f32 inverse = 1.0f - blend;
-        const f32 oldTerm = secondary[i] * blend;
-        const f32 newTerm = inverse * primary[i];
-        const f32 weightedOld = oldTerm * prevFeedback;
-        const f32 combined = newTerm * feedback + weightedOld;
-        accum[i] = combined + base[i];
-
-        const f32 blendAgain = weight[i];
-        const f32 inverseAgain = 1.0f - blendAgain;
-        const f32 oldAgain = secondary[i] * blendAgain;
-        feedforward[i] = inverseAgain * primary[i] + oldAgain;
+        pDelayZero[i] = ((1.0f - pCrossFadeCoeff[i]) * pDelayFull[i]) * curFeedback
+                      + pCrossFadeCoeff[i] * pDelayCross[i] * oldFeedback + pInput[i];
+        pOutput[i] = (1.0f - pCrossFadeCoeff[i]) * pDelayFull[i] + pCrossFadeCoeff[i] * pDelayCross[i];
     }
 }
 

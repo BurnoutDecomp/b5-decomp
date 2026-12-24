@@ -42,6 +42,7 @@ class Voice;
 struct CpuCycleCounter
 {
     void Reset() { mCpuCycles = 0; }
+    u32 GetCycles() { return mCpuCycles; } // audio PDB pbase.h:324
 
     u32 mCpuCycles;
     u32 mCpuCycleStart;
