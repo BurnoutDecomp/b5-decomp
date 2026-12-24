@@ -26,6 +26,7 @@
 // DOGMA Allocate + AptValueGC_MemItem::SetIsAllocated (the X360 inlines that pair
 // into every GC type's operator new). AptAllocatorInitialize at
 // 0x82ADD118 installs gpGCPoolManager before any GC allocation.
+
 void* AptArray::operator new(size_t size)
 {
     return gpGCPoolManager->AllocateAptValueGC(size);
@@ -33,14 +34,10 @@ void* AptArray::operator new(size_t size)
 
 // ARTIST tests Deallocate's bool with the record form (clrlwi. 0x82AF1C80) and calls
 // SetIsAllocated: a size region, as the other GC-pool operator deletes get in the bulk TU.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptArray::operator delete(void* p, size_t size)
 {
     gpGCPoolManager->DeallocateAptValueGC(p, size);   // no pool null test on the console
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 
 // ctor @0x82D978 -- empty array (object hash capacity 8).
@@ -54,11 +51,11 @@ AptArray::AptArray() : AptObject(AptVFT_Array, 8)
 // ctor @0x82D728 -- array of nCount given elements.
 AptArray::AptArray(int nCount, AptValue** ppItems) : AptObject(AptVFT_Array, nCount)
 {
-    mpArray    = 0;
     mnCapacity = 0;
+    mpArray    = 0;
     mnLength   = nCount;
     _reserve(nCount);
-    for (int i = 0; i < nCount; ++i)
+    for (int i = 0; i < mnLength; ++i)
         SetAt(i, ppItems[i]);
 }
 
@@ -158,8 +155,6 @@ void AptArray::set(int32_t nIndex, AptValue* pValue)
 
 // ---- GC -------------------------------------------------------------------
 // ARTIST 0x82AE2858 uses the size-oriented condition-register form.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptArray::RegisterReferences()
 {
     mHash.RegisterReferences(this);
@@ -168,12 +163,8 @@ void AptArray::RegisterReferences()
             AptValue::sReferenceRegistrationCb(this, mpArray[i], "Element", 0);
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ARTIST 0x82AF1D18 uses the size-oriented condition-register form.
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 void AptArray::DestroyGCPointers()
 {
     mHash.DestroyGCPointers();
@@ -192,8 +183,6 @@ void AptArray::DestroyGCPointers()
     mnCapacity = 0;
 }
 
-#if defined(_XBOX) && defined(_MSC_VER)
-#endif
 
 // ===========================================================================
 // ActionScript Array native methods (sMethod_*) + the default sort comparator.
@@ -513,8 +502,8 @@ int AptArray::defaultSortCompareFunc(const void* a, const void* b)
     AptValue* pB = *static_cast<AptValue* const*>(b);
 
     EAStringC scratchA;
-    EAStringC scratchB;
     const EAStringC* pStrA = AptValue::Get_ToString(pA, &scratchA);
+    EAStringC scratchB;
     const EAStringC* pStrB = AptValue::Get_ToString(pB, &scratchB);
 
     return strcmp(pStrA->GetBuffer(), pStrB->GetBuffer());
@@ -564,7 +553,7 @@ AptValue* AptArray::sMethod_join(AptArray* pThis, int nArgCount)
             pThis->toString(&strResult, ",");
         }
 
-        AptString* pString = AptString::Create("");
+        AptString* pString = AptString::Create();
         *pString->GetInternalString() = strResult;
         return pString;
     }
@@ -667,10 +656,10 @@ int AptArray::defaultSortOnCompareFunc(const void* a, const void* b)
     if (pA->isObject() && pB->isObject())
     {
         // Object path: the field is a named property of each element.
-        pFieldA = pA->GetNativeHashVirtual()->Lookup(gAptSortOnField);
+        pFieldA = static_cast<AptObject*>(pA)->Lookup(gAptSortOnField);
         if (!pFieldA)
             return 0;
-        pFieldB = pB->GetNativeHashVirtual()->Lookup(gAptSortOnField);
+        pFieldB = static_cast<AptObject*>(pB)->Lookup(gAptSortOnField);
         if (!pFieldB)
             return 0;
     }
@@ -680,13 +669,8 @@ int AptArray::defaultSortOnCompareFunc(const void* a, const void* b)
         AptArray* pArrA = static_cast<AptArray*>(pA);
         AptArray* pArrB = static_cast<AptArray*>(pB);
 
-        int nIndexA = atoi(gAptSortOnField.GetBuffer());
-        if (nIndexA < 0 || nIndexA >= pArrA->mnLength || (pFieldA = pArrA->mpArray[nIndexA]) == 0)
-            pFieldA = gpUndefinedValue;
-
-        int nIndexB = atoi(gAptSortOnField.GetBuffer());
-        if (nIndexB < 0 || nIndexB >= pArrB->mnLength || (pFieldB = pArrB->mpArray[nIndexB]) == 0)
-            pFieldB = gpUndefinedValue;
+        pFieldA = pArrA->get(atoi(gAptSortOnField.GetBuffer()));
+        pFieldB = pArrB->get(atoi(gAptSortOnField.GetBuffer()));
     }
     else
     {
@@ -781,8 +765,7 @@ AptValue* AptArray::sMethod_sortOn(AptArray* pThis, int nArgCount)
 
         qsort(pThis->mpArray, pThis->mnLength, sizeof(AptValue*), defaultSortOnCompareFunc);
 
-        // Release the field-name string and reset it to the empty-string sentinel.
-        gAptSortOnField = EAStringC();
+        gAptSortOnField.Clear();
     }
 
     return gpUndefinedValue;
@@ -846,20 +829,18 @@ AptValue* AptArray::objectMemberLookup(AptValue* const pContext,
 // literal "0". Any non-numeric name is not handled here (returns false). A null
 // value stores `undefined`.
 // ---------------------------------------------------------------------------
-bool AptArray::objectMemberSet(AptValue* const /*pThis*/,
+bool AptArray::objectMemberSet(AptValue* const pThis,
                                const AptNativeString* const pName,
                                AptValue* const pValue)
 {
     const char* szName = pName->GetBuffer();
 
-    if (atoi(szName) != 0 || *szName == '0')
+    if (atoi(szName) || *szName == '0')
     {
-        int       nIndex = atoi(szName);
-        AptValue* pStore = pValue ? pValue : gpUndefinedValue;
-        set(nIndex, pStore);
+        const int nIndex = atoi(pName->GetBuffer());
+        static_cast<AptArray*>(pThis)->set(nIndex, pValue == 0 ? gpUndefinedValue : pValue);
         return true;
     }
-
     return false;
 }
 

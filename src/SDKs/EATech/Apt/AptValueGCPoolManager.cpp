@@ -60,65 +60,6 @@ uint8_t  gAptValueGCMinItemSize   = 0;   // byte_8324D805
 uint8_t  gAptValueGCStoreSizeFlag = 0;   // byte_8324D806
 uint32_t gAptValueGCMaxItemSize   = 0;   // dword_8324E2A4
 
-namespace
-{
-    // The X360 GC walk reads the AptValueGC_MemItem allocated-flag and size
-    // word straight off the item, selecting the word by gAptValueGCSizeOffset:
-    //   offset 4 -> word = item[1];  offset 0 -> word = item[0];  else 0.
-    // The high bit is the "allocated" flag; the low 31 bits are the size.
-
-    inline uintptr_t ItemSizeWord(const uint32_t* pItem)
-    {
-        if (gAptValueGCSizeOffset == sizeof(void*))
-            return *reinterpret_cast<const uintptr_t*>(
-                reinterpret_cast<const uint8_t*>(pItem) + sizeof(void*));
-        if (gAptValueGCSizeOffset == 0)
-            return *reinterpret_cast<const uintptr_t*>(pItem);
-        return 0;
-    }
-
-    inline bool ItemIsAllocated(const uint32_t* pItem)
-    {
-        if (gAptValueGCSizeOffset != sizeof(void*) && gAptValueGCSizeOffset != 0)
-            return false;                 // LOBYTE(v5) = 0
-        // ARTIST 82AE0DF8 tests the high bit.
-        return (ItemSizeWord(pItem) & 0x80000000u) != 0;
-    }
-
-    inline uintptr_t ItemStepSize(const uint32_t* pItem)
-    {
-        // ARTIST masks off the high allocation bit.
-        return ItemSizeWord(pItem) & 0x7fffffffu;
-    }
-
-    // Advance an item cursor by ItemStepSize, which is a BYTE count. The X360 does
-    // `add r3, r11, r3` on a raw byte address; do the SAME via byte arithmetic. Plain
-    // `pItem += ItemStepSize(pItem)` on a uint32_t* would scale the byte stride by 4.
-    inline const uint32_t* AdvanceItem(const uint32_t* pItem)
-    {
-        return reinterpret_cast<const uint32_t*>(
-            reinterpret_cast<const uint8_t*>(pItem) + ItemStepSize(pItem));
-    }
-
-    // pool end-of-used == GetFirstItem() + GetBytesUsed()
-    //   (asm: pool + pool->mnPoolSize - pool->mnPoolFree + 12)
-    inline const uint32_t* PoolItemsBegin(DOGMA_MemPool* pPool)
-    {
-        return static_cast<const uint32_t*>(pPool->GetFirstItem());
-    }
-
-    inline const uint32_t* PoolItemsEnd(DOGMA_MemPool* pPool)
-    {
-        const uint8_t* p = static_cast<const uint8_t*>(pPool->GetFirstItem());
-        return reinterpret_cast<const uint32_t*>(p + pPool->GetBytesUsed());
-    }
-
-    inline bool ItemInPool(const uint32_t* pItem, DOGMA_MemPool* pPool)
-    {
-        return pItem >= PoolItemsBegin(pPool) && pItem < PoolItemsEnd(pPool);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // ctor @ 0x82ADBEF8
 //
@@ -235,102 +176,95 @@ AptValue* AptValueGC_PoolManager::GetFirstAptValue()
 // ---------------------------------------------------------------------------
 AptValue* AptValueGC_PoolManager::GetNextAptValue(AptValue* pCurrent)
 {
-    const uint32_t* pCur = reinterpret_cast<const uint32_t*>(pCurrent);
-
-    // Locate the pool that holds pCurrent.
-    DOGMA_MemPool* pPool = GetFirstPool();
-    while (pPool && !ItemInPool(pCur, pPool))
-        pPool = pPool->GetNextPool();
-
-    if (!pPool)
+    DOGMA_MemPool* pPool = mpFirstPool;
+    do
     {
-        // pCurrent is an outside allocation: the TWO-POINTER list node sits
-        // 2*sizeof(void*) before the user pointer, and the user pointer is
-        // node + 2*sizeof(void*) (x64 sub_1408394C0: `v4 = *(a2 - 16);
-        // return v4 + 16;`; console: -8/+8).
-        const uint8_t* pNode = *reinterpret_cast<const uint8_t* const*>(
-            reinterpret_cast<const uint8_t*>(pCur) - 2 * sizeof(void*));
-        if (pNode)
-            return reinterpret_cast<AptValue*>(
-                const_cast<uint8_t*>(pNode + 2 * sizeof(void*)));
-        return 0;
+        if (pPool->PtrIsInThisPool(pCurrent))
+            break;
     }
+    while ((pPool = pPool->GetNextPool()) != 0);
 
-    // Step past pCurrent: an ALLOCATED item's word at the size offset is the live
-    // AptValue bitfield (not a size) -- both binaries step it by the per-type size
-    // table (X360 0x82AE0BE0 AptValueSizesByVType[type]; x64 sub_1408394C0
-    // byte_140C13B48[type]), with type 29 == AptVFT_Extension reading its dynamic
-    // size at item qword +3 (x64 *(a2+24)). Only a FREE item steps by its size word.
-    const uint32_t* pItem;
-    if (ItemIsAllocated(pCur))
+    if (pPool == 0)
+        return static_cast<AptValue*>(GetNextOutsideAllocation(pCurrent));
+
+    // An allocated item's size word is the live AptValue bitfield, so its step comes from the size table;
+    // an extension carries its own size at +0x0C (0x82AE0C88).
+    AptValueGC_MemItem* pItem = reinterpret_cast<AptValueGC_MemItem*>(pCurrent);
+    size_t nItemSize;
+    if (pItem->IsAllocated(gAptValueGCSizeOffset))
     {
-        const int nType = static_cast<int>(
-            reinterpret_cast<const AptValue*>(pCur)->getVtblIndex());
-        const uintptr_t nStep = (nType == AptVFT_Extension)
-            ? *reinterpret_cast<const uintptr_t*>(
-                  reinterpret_cast<const uint8_t*>(pCur) + 3 * sizeof(void*))
-            : AptValueSizesByVType[nType];
-        pItem = reinterpret_cast<const uint32_t*>(
-            reinterpret_cast<const uint8_t*>(pCur) + nStep);
+        if (pCurrent->getVtblIndex() == AptVFT_Extension)
+            nItemSize = reinterpret_cast<const uint32_t*>(pCurrent)[3];
+        else
+            nItemSize = AptValueSizesByVType[pCurrent->getVtblIndex()];
     }
     else
     {
-        pItem = AdvanceItem(pCur);
+        nItemSize = pItem->GetSize(gAptValueGCSizeOffset);
+    }
+    pItem = reinterpret_cast<AptValueGC_MemItem*>(reinterpret_cast<uint8_t*>(pItem) + nItemSize);
+
+    if (!pPool->PtrIsInThisPool(pItem))
+    {
+        pPool = pPool->GetNextPool();
+        if (pPool)
+            pItem = static_cast<AptValueGC_MemItem*>(pPool->GetFirstItem());
     }
 
     while (pPool)
     {
-        while (ItemInPool(pItem, pPool))
+        while (pPool->PtrIsInThisPool(pItem))
         {
-            if (ItemIsAllocated(pItem))
-                return reinterpret_cast<AptValue*>(const_cast<uint32_t*>(pItem));
-            pItem = AdvanceItem(pItem);
+            if (pItem->IsAllocated(gAptValueGCSizeOffset))
+                return reinterpret_cast<AptValue*>(pItem);
+
+            pItem = reinterpret_cast<AptValueGC_MemItem*>(
+                reinterpret_cast<uint8_t*>(pItem) + pItem->GetSize(gAptValueGCSizeOffset));
         }
         pPool = pPool->GetNextPool();
-        if (pPool)
-            pItem = PoolItemsBegin(pPool);
+        pItem = static_cast<AptValueGC_MemItem*>(pPool->GetFirstItem());
     }
 
-    // Pools exhausted -> first outside allocation, if tracked.
-    if (!GetTracksOutsideAllocations())
+    if (!mbTrackOutsideAllocations)
         return 0;
 
-    const void* pFirstOutside = GetFirstOutsideAllocationRaw();
-    if (pFirstOutside)
-        return reinterpret_cast<AptValue*>(const_cast<uint8_t*>(
-            static_cast<const uint8_t*>(pFirstOutside) + 2 * sizeof(void*)));   // x64: node + 16
-    return 0;
+    return static_cast<AptValue*>(GetFirstOutsideAllocation());
 }
 
-//
-// CORRECTED AGAIN 2026-08-29 (independent fix, merged at rebase): the caller used to pair this
-// snapshot with mnItemsAllocated as the element count, but the two need not agree --
-// mnItemsAllocated counts every DOGMA pool item while the GetFirstAptValue/GetNextAptValue walk
-// visits only live AptValues, and the walk can also stop early. ReplaceReferences then read the
-// uninitialised tail of the scratch buffer as AptValue* and dereferenced garbage. The snapshot now
-// reports the number of entries it actually wrote through *pnOutCount, which is the only count the
-// caller may use. (Latent since this leaf was homed: CleanRemList's survivor pass was unreachable
-// until the AptAnimationTarget refcount bit-position fix of the same date made it live. The x64
-// twin sub_140838090 RETURNS its own count the same way -- the out-param is the calling-convention
-// port of that return pair.)
-void** AptValueGC_PoolManager_GetAllAllocatedAptValues(void* pPool, int* pnOutCount)
+// GetAllAllocatedAptValues @ 0x82AE0EB8 -- the walk of GetFirstAptValue / GetNextAptValue in one pass.
+AptValue** AptValueGC_PoolManager::GetAllAllocatedAptValues()
 {
-    AptValueGC_PoolManager* const pMgr =
-        static_cast<AptValueGC_PoolManager*>(pPool);
-    static void** spSnapshot = 0;
-    static size_t snCapacity = 0;
-    const size_t nCount = pMgr->mnItemsAllocated;
-    if (nCount > snCapacity)
+    AptValue** ppValues = static_cast<AptValue**>(DOGMA_Malloc(sizeof(AptValue*) * mnItemsAllocated));
+    memset(ppValues, 0, sizeof(AptValue*) * mnItemsAllocated);
+
+    int nValues = 0;
+    DOGMA_MemPool* pPool = mpFirstPool;
+    do
     {
-        delete[] spSnapshot;
-        spSnapshot = new void*[nCount ? nCount : 1];
-        snCapacity = nCount ? nCount : 1;
+        AptValueGC_MemItem* pItem = static_cast<AptValueGC_MemItem*>(pPool->GetFirstItem());
+        while (pPool->PtrIsInThisPool(pItem))
+        {
+            size_t nItemSize;
+            if (pItem->IsAllocated(gAptValueGCSizeOffset))
+            {
+                AptValue* pValue = reinterpret_cast<AptValue*>(pItem);
+                ppValues[nValues++] = pValue;
+                if (pValue->getVtblIndex() == AptVFT_Extension)
+                    nItemSize = reinterpret_cast<const uint32_t*>(pValue)[3];
+                else
+                    nItemSize = AptValueSizesByVType[pValue->getVtblIndex()];
+            }
+            else
+            {
+                nItemSize = pItem->GetSize(gAptValueGCSizeOffset);
+            }
+            pItem = reinterpret_cast<AptValueGC_MemItem*>(reinterpret_cast<uint8_t*>(pItem) + nItemSize);
+        }
     }
-    size_t i = 0;
-    for (AptValue* p = pMgr->GetFirstAptValue(); p != 0 && i < snCapacity;
-         p = pMgr->GetNextAptValue(p))
-        spSnapshot[i++] = p;
-    if (pnOutCount != 0)
-        *pnOutCount = static_cast<int>(i);
-    return spSnapshot;
+    while ((pPool = pPool->GetNextPool()) != 0);
+
+    for (void* pValue = GetFirstOutsideAllocation(); pValue != 0; pValue = GetNextOutsideAllocation(pValue))
+        ppValues[nValues++] = static_cast<AptValue*>(pValue);
+
+    return ppValues;
 }

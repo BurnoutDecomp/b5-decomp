@@ -26,6 +26,7 @@
 
 #include "types.hpp"
 #include <cstddef>   // size_t
+#include <cstring>   // memcpy
 #include "SDKs/EATech/include/Apt/AptDefine.h"   // gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"       // DOGMA_PoolManager::Allocate/Deallocate
 
@@ -58,18 +59,10 @@ struct AptColorHelper
     // Bulk-set the four channels from a contiguous ARGB float run.
     void CopyFromFloatArray(const f32* lpafChannels)
     {
-        mfVal[0] = lpafChannels[0];
-        mfVal[1] = lpafChannels[1];
-        mfVal[2] = lpafChannels[2];
-        mfVal[3] = lpafChannels[3];
+        memcpy(mfVal, lpafChannels, sizeof(mfVal));   // word copies in ARTIST (0x82AD5C68..0x82AD5CA8)
     }
 
     f32 GetValuef(AptColorValue eColor) const { return mfVal[eColor]; }
-
-    // Per-channel store (the inverse of GetValuef). Used by AptRenderingContext's
-    // push/pop/append paths to write one ARGB channel by name. Additive accessor,
-    // no layout change.
-    void SetValuef(AptColorValue eColor, f32 fValue) { mfVal[eColor] = fValue; }
 
     // X360 @0x82AD4938 -- MSVC `vector deleting destructor` for the base
     // AptColorHelper. The thunk restores the AptColorHelper vtable (off_82145590)
@@ -95,6 +88,18 @@ struct AptColorHelperTemplate : public AptColorHelper
     };
 
     virtual ~AptColorHelperTemplate() {}
+
+    // DWARF AptCXForm.h:117. ARTIST expands it at every channel store: the value is limited to
+    // [-SCALE_FACTOR, SCALE_FACTOR] (-255 at 0x821455F4, 255 at 0x82010C20; 0x82AE0588..0x82AE05AC).
+    void SetValuef(AptColorValue eColor, f32 fValue)
+    {
+        f32 fNewValue = fValue;
+        if (fValue < -static_cast<f32>(SCALE_FACTOR))
+            fNewValue = -static_cast<f32>(SCALE_FACTOR);
+        if (fValue > static_cast<f32>(SCALE_FACTOR))
+            fNewValue = static_cast<f32>(SCALE_FACTOR);
+        mfVal[eColor] = fNewValue;
+    }
 };
 
 struct AptColorHelperScale : public AptColorHelperTemplate<255>

@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <cstring>
 #include "SDKs/EATech/Apt/AptTextMembersIndex.h"
 
 // gperf perfect-hash lookup for ActionScript TextField member names.
@@ -91,55 +92,43 @@ const TextMembersIndex::Entry TextMembersIndex::wordlist[WORDLIST_SLOTS] =
 const TextMembersIndex::Entry*
 TextMembersIndex::in_word_set( const char* lpcStr, unsigned int luLen )
 {
-    // Length gate: only words of length [MIN_WORD_LENGTH .. MAX_WORD_LENGTH].
-    if ( ( luLen - MIN_WORD_LENGTH ) > ( MAX_WORD_LENGTH - MIN_WORD_LENGTH ) )   // (len - 4) > 0xD
+    if ( luLen <= MAX_WORD_LENGTH && luLen >= MIN_WORD_LENGTH )
     {
-        return 0;
-    }
+        int hval = luLen;
 
-    // Hash value: len plus asso_values of the (length-gated) key positions
-    // 8, 1, 0. The X360 branches on len==1 / len<=8 to skip the str[1] / str[8]
-    // reads; the length gate already guarantees len >= 4, so the str[1] term
-    // always applies and only the str[8] term stays length-gated.
-    unsigned int luHashVal = luLen;                                  // v2 = a2
-    if ( luLen > 8 )                                                 // a2 > 8
-    {
-        luHashVal += asso_values[ (unsigned char)lpcStr[8] ];        // byte_82F72CB0[a1[8]] + a2
-    }
-    luHashVal += asso_values[ (unsigned char)lpcStr[1] ];            // byte_82F72CB0[a1[1]]
-
-    const char lcFirst = *lpcStr;                                    // v4 = *a1
-    luHashVal += asso_values[ (unsigned char)lcFirst ];              // byte_82F72CB0[*a1]
-    if ( luHashVal > MAX_HASH_VALUE )                                // v5 > 0x1D
-    {
-        return 0;
-    }
-
-    // Direct wordlist index (no duplicate table in this gperf variant).
-    const Entry* lpEntry = &wordlist[ luHashVal ];                   // &off_82F79AB0 + 2*v5
-    if ( lcFirst != *lpEntry->mpcName )                              // v4 != **result
-    {
-        return 0;
-    }
-
-    const unsigned char* lpcKey = (const unsigned char*)lpEntry->mpcName + 1;   // v7 = *result + 1
-    const char*          lpcCmp = lpcStr + 1;                        // v8 = a1 + 1
-    int liDiff;
-    do
-    {
-        liDiff = (unsigned char)*lpcCmp - *lpcKey;                   // v9 = *v8 - *v7
-        if ( !*lpcCmp )                                              // if ( !*v8 ) break
+        switch ( hval )
         {
-            break;
+            default:
+            case 17:
+            case 16:
+            case 15:
+            case 14:
+            case 13:
+            case 12:
+            case 11:
+            case 10:
+            case 9:
+                hval += asso_values[ (unsigned char)lpcStr[8] ];
+            case 8:
+            case 7:
+            case 6:
+            case 5:
+            case 4:
+            case 3:
+            case 2:
+                hval += asso_values[ (unsigned char)lpcStr[1] ];
+            case 1:
+                hval += asso_values[ (unsigned char)lpcStr[0] ];
+                break;
         }
-        ++lpcCmp;
-        ++lpcKey;
-    }
-    while ( !liDiff );
 
-    if ( liDiff )                                                    // if ( v9 ) return 0
-    {
-        return 0;
+        if ( hval <= (int)MAX_HASH_VALUE && hval >= 0 )
+        {
+            const char* s = wordlist[ hval ].mpcName;
+
+            if ( *lpcStr == *s && !strcmp( lpcStr + 1, s + 1 ) )
+                return &wordlist[ hval ];
+        }
     }
-    return lpEntry;                                                  // return result
+    return 0;
 }

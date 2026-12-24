@@ -321,7 +321,7 @@ void AptTarget::Shutdown()
     if (mpAnimationTarget)
     {
                 mpAnimationTarget->PreDestroy();
-        AptAnimationTarget::CleanRemList();
+        mpAnimationTarget->CleanRemList();   // ARTIST passes the target (lwz r3,0x18(r31) at 0x82B02394)
     }
 
     // ---- retire all pending zombies ----

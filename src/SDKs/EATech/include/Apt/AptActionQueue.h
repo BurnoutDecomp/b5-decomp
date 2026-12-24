@@ -56,6 +56,9 @@
 
 #include "types.hpp"
 
+#include "SDKs/EATech/include/Apt/AptDefine.h"   // gpNonGCPoolManager
+#include "SDKs/EATech/Apt/DogmaAllocator.h"
+
 class AptValue;
 struct AptCIH;
 struct AptActionBlock;
@@ -127,6 +130,12 @@ public:
     // the first slot, and clear it. The capacity*20 byte size is clamped if the
     // requested count would overflow. Returns *this (X360 fastcall).
     explicit AptActionQueueC(u32 nCapacity);
+
+    // Free the ring. ARTIST expands it, with the pool delete, in ~AptAnimationTarget (0x82AFF7D8..0x82AFF7FC).
+    ~AptActionQueueC() { AptNonGCFreeSavedSize(mpBegin); }
+
+    static void* operator new(size_t size)             { return gpNonGCPoolManager->Allocate(size); }    // 0x82AFF690
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }      // 0x82AFF7F0
 
     // @ 0x82ADF1D8 -- drain the queue: walk every live slot front-to-back,
     // Release the GC pointers it holds (the CIH for an action; the context +

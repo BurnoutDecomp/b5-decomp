@@ -133,7 +133,6 @@ struct AptCharacterTextInst : public AptCharacterInst
     // dirty) when the resolved text actually changed. @0x82B06068
     void UpdateText(AptCIH* pScope);
 
-private:
     // The owned render item is always an AptRenderItemDynamicText for this leaf.
     AptRenderItemDynamicText* GetTextItemConst() const
     {

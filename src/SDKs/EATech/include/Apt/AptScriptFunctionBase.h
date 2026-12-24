@@ -188,6 +188,8 @@ public:
     // fallback resolves _level / global members through -- getVariable @0x82B03430
     // reads it as *(mpCurrentFunction+36)).
     AptValue* GetParentAnim() const   { return mpParentAnim; }
+    // Raw write; the callers move the zombie count and the reference (ARTIST 0x82B01E50, 0x82AF279C).
+    void      SetParentAnim(AptValue* pParentAnim) { mpParentAnim = pParentAnim; }
 
     // The current live local-variable frame stack (off_8324E3DC); the interpreter's
     // scope-chain walkers consult it before falling back to mpCreatorScope.

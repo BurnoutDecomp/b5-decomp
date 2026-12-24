@@ -82,29 +82,6 @@ static const int32_t kAptKeyCodeTranslate[20] =
     -1, -1, -1, 13, 38, 40, 33, 34,  9, 27    // [10..19]
 };
 
-// ---------------------------------------------------------------------------
-// The per-pad analog snapshot tables the getAnalog* methods read -- the LIVE
-// tables AptAnimationTarget::AddAnalogInput @0x82ADEA28 writes each frame
-// (16-byte records, pad stride 16):
-//   unk_8324D750 / unk_8324E2D8 -- the left/right stick AptAnalogInputEvent
-//       snapshots (gAptAStickLeft/gAptAStickRight), reached through the homed
-//       accessors GetAStickLeft/GetAStickRight; record {x@+0, y@+4}.
-//   flt_8324E200 -- the per-pad axis records: axis0 (left trigger) @+0 and
-//       axis1 (right trigger) @+4 (the gAptAnalogAxis0/gAptAnalogAxis1 views
-//       AddAnalogInput stores through).
-// The old gAptKeyAnalogStickL/R / gAptKeyAnalogTrigger externs bound the dead
-// zeroed-const duplicates in AptGlobals.cpp -- second views of the same console
-// addresses that AddAnalogInput never writes -- so the methods read permanent
-// zeros; they now read the live tables.
-// ---------------------------------------------------------------------------
-extern float gAptAnalogAxis0[];   // flt_8324E200 (axis0 @+0; pad stride 16 bytes)
-extern float gAptAnalogAxis1[];   // flt_8324E204 (axis1 view @+4 of the same records)
-
-// ---------------------------------------------------------------------------
-// The interned "controller" property key the getAnalog* methods store the pad
-// index under (X360 unk_8324E614). Defined in AptGlobals.cpp ("controller").
-// ---------------------------------------------------------------------------
-
 // ---- the nine class-wide cached native-method singletons -------------------
 AptNativeFunction* AptKey::spMethod_isDown               = 0;   // off_8324E394
 AptNativeFunction* AptKey::spMethod_isToggled            = 0;   // off_8324E398
@@ -397,9 +374,9 @@ AptValue* AptKey::sMethod_getAnalogStickInfo()
     // &unk_8324D750/&unk_8324E2D8 + 16*pad).
     const float* pStick = 0;
     if (nStickId == 501)
-        pStick = reinterpret_cast<const float*>(AptAnimationTarget::GetAStickLeft(nPad));
+        pStick = reinterpret_cast<const float*>(GetTargetSim()->GetAnimationTarget()->GetAStickLeft(nPad));
     else if (nStickId == 502)
-        pStick = reinterpret_cast<const float*>(AptAnimationTarget::GetAStickRight(nPad));
+        pStick = reinterpret_cast<const float*>(GetTargetSim()->GetAnimationTarget()->GetAStickRight(nPad));
 
     AptValue* pXValue = AptFloat::Create(pStick[0]);
     AptValue* pYValue = AptFloat::Create(pStick[1]);
@@ -430,11 +407,9 @@ AptValue* AptKey::sMethod_getAnalogTriggerInfo()
 
     pResult->Set(StringPool::saConstant[StringPool::KU_NAME_CONTROLLER], AptInteger::Create(nPad - 2));
 
-    // The per-pad axis record (X360 &flt_8324E200[4*pad]): axis0 @+0 is the left
-    // trigger, axis1 @+4 the right -- the live gAptAnalogAxis0/1 views
-    // AddAnalogInput stores through (pad stride 16 bytes == 4 floats).
-    pResult->Set("fLeftTrigger",  AptFloat::Create(gAptAnalogAxis0[4 * nPad]));
-    pResult->Set("fRightTrigger", AptFloat::Create(gAptAnalogAxis1[4 * nPad]));
+    // The controller's trigger record (0x8324E200, 16 bytes each): x is the left trigger, y the right.
+    pResult->Set("fLeftTrigger",  AptFloat::Create(GetTargetSim()->GetAnimationTarget()->GetATriggers(nPad)->fXAxisValue));
+    pResult->Set("fRightTrigger", AptFloat::Create(GetTargetSim()->GetAnimationTarget()->GetATriggers(nPad)->fYAxisValue));
 
     return pResult;
 }

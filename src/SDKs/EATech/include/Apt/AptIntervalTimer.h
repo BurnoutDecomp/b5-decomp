@@ -1,7 +1,8 @@
 #pragma once
 
 #include "types.hpp"
-#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"   // AptValueVector mParams (by value)
+#include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h"
+#include "SDKs/EATech/include/Apt/AptValue/AptValuePtrStack.h"   // mParams (by value)
 
 // ===========================================================================
 // EATech Apt -- AptIntervalTimer: one ActionScript setInterval()/setTimeout()
@@ -64,21 +65,18 @@ public:
     // atomicity is a platform codegen detail, reproduced here as ++counter.
     static s32 GenerateId();
 
-    // @ 0x82AEAA68 -- the compiler-emitted array deleting destructor (the only way
-    // the X360 tears down the mpIntervalTimers array AptAnimationTarget::ctor
-    // new[]'d). flag bit1 (a2 & 2) => array form: read the leading count dword
-    // (mtimers[-1]), run ~AptIntervalTimer over every element high-to-low; flag
-    // bit0 (a2 & 1) => also free the pool block (the (count*36 cookie + 4)-byte
-    // allocation starting one dword before the count). Reconstructed verbatim from
-    // the asm because AptAnimationTarget::~AptAnimationTarget calls it by name with
-    // a2 == 3 (array + free).
-    static void* _vector_deleting_destructor_(AptIntervalTimer* pArray, char nFlags);
+    // The Apt value pool, as every non-GC Apt type. ARTIST inlines the four: 0x82AFF6EC (new[]), 0x82AEAAB8 (delete[]) and
+    // 0x82AEAAE8 (delete) in the vector deleting destructor the compiler emits.
+    static void* operator new(size_t size)            { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size){ gpNonGCPoolManager->Deallocate(p, size); }
+    static void* operator new[](size_t size)          { return AptNonGCAllocSaveSize(size); }
+    static void  operator delete[](void* p)           { AptNonGCFreeSavedSize(p); }
 
-    AptValue*      mpActiveValue;   // +0x00  "armed" slot gate (ctor 0)
+    s32            mpActiveValue;   // +0x00  "armed" flag: 1 while the slot is taken (a signed word, 0x82AFE450)
     AptValue*      mpCBFunction;    // +0x04  callback function value (ctor 0)
     f32            mfInterval;      // +0x08  interval period       (ctor 0.0)
     f32            mfElapsed;       // +0x0C  elapsed accumulator   (ctor 0.0)
     AptValue*      mpContext;       // +0x10  call this/context value (set outside this TU)
-    AptValueVector mParams;         // +0x14  extra-args operand stack (capacity 6)
+    AptValuePtrStack<AptValue> mParams;         // +0x14  extra-args operand stack (capacity 6)
     s32            miId;            // +0x20  interval id (set outside this TU)
 };

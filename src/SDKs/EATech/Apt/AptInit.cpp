@@ -935,7 +935,7 @@ void AptUpdateShutdown(int bQuiet)
 
         AptAnimationTarget* lpAnim = lpCurrent->mpAnimationTarget;   // *(off_8324E570 + 0x18)
         lpAnim->PreDestroy();                          // release the director's owned state
-        AptAnimationTarget::CleanRemList();            // drain the shared delayed-release list
+        lpAnim->CleanRemList();                        // drain the shared delayed-release list
 
         gpAptTargetTLS = lpPrevTLS;                    // off_8324E578 = r26 (restore)
         gAptTargetTls.SetValue(lpPrevTLS);

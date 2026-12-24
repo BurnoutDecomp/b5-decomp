@@ -33,7 +33,15 @@ typedef struct _AptValueGC_MemItem
             return false;
     }
 
-    void SetIsAllocated(uint32_t nSizeOffset, bool newValue);
+    // ARTIST 0x82AD4E90 changes the allocation bit in the selected size word. Its callers save their registers around the call
+    // (0x82AE60B0), so the body is an inline copy, like IsAllocated and GetSize beside it.
+    void SetIsAllocated(uint32_t nSizeOffset, bool newValue)
+    {
+        if(nSizeOffset == sizeof(void*))
+            Type1.bIsAllocated = newValue ? 1u : 0u;
+        else if(nSizeOffset == 0)
+            Type2.bIsAllocated = newValue ? 1u : 0u;
+    }
 
     // ARTIST GetSize clears the allocation bit without shifting.
     uintptr_t GetSize(uint32_t nSizeOffset)

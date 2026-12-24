@@ -80,6 +80,9 @@ public:
     static AptValue* sMethod_localToGlobal(AptValue* pContext, int nArgCount);          // @0x82AF5CE8
     static AptValue* sMethod_nextFrame(AptValue* pContext, int nArgCount);              // @0x82B0D568
     static AptValue* sMethod_play(AptValue* pContext, int nArgCount);                   // @0x82AE2AC8
+    static AptValue* sMethod_prevFrame(AptValue* pContext, int nArgCount);              // @0x82B0D5B8
+    static AptValue* sMethod_getBytesLoaded(AptValue* pContext, int nArgCount);         // @0x82AED9F8
+    static AptValue* sMethod_unloadMovie(AptValue* pContext, int nArgCount);            // @0x82B06E58
     static AptValue* sMethod_removeMovieClip(AptValue* pContext, int nArgCount);        // @0x82B09AF0
     static AptValue* sMethod_removeTextField(AptValue* pContext, int nArgCount);        // @0x82B09B80
     static AptValue* sMethod_setMask(AptValue* pContext, int nArgCount);                // @0x82AF8EE0

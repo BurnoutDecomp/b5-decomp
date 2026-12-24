@@ -217,52 +217,6 @@ EAStringC*             gAptEventNameTable         = 0;   // event-name table poi
 // FLAG: rodata contents un-recovered; X360 vaddr 0x82F73010. Zeroed (-> index 0).
 extern const int gAptPropertyIndexRemap[256] = {};   // dword_82F73010
 
-// gAptMemberIndexToEventBit: AS member-index (-200 biased) -> event bitmask
-// (X360 dword_82143BA8; 19 entries EXTRACTED from the ARTIST .asm rodata,
-// big-endian .long/.byte run 0x82143BA8..0x82143BF3). Each maps a
-// SpriteMembersIndex on<Event> id (200..218) to its clip-event mask bit --
-// consistent with KaAptEventDescriptors (onLoad 207 -> 0x1, onEnterFrame 203 ->
-// 0x2, onKeyDown 204 -> 0x40, onKeyUp 205 -> 0x80, onUnload 217 -> 0x4, onData
-// 200 -> 0x100). -1 = not a maskable handler. Tail stays zero (out-of-range ids
-// never reach the read -- the wordlist tops out at 218).
-extern const int32_t gAptMemberIndexToEventBit[256] = {   // dword_82143BA8
-    /* 200 onData           */ 0x00000100,
-    /* 201 onDragOut        */ 0x00010000,
-    /* 202 onDragOver       */ 0x00008000,
-    /* 203 onEnterFrame     */ 0x00000002,
-    /* 204 onKeyDown        */ 0x00000040,
-    /* 205 onKeyUp          */ 0x00000080,
-    /* 206 onKillFocus      */ -1,
-    /* 207 onLoad           */ 0x00000001,
-    /* 208 onMouseDown      */ 0x00000010,
-    /* 209 onMouseMove      */ 0x00000008,
-    /* 210 onMouseUp        */ 0x00000020,
-    /* 211 onPress          */ 0x00000400,
-    /* 212 onRelease        */ 0x00000800,
-    /* 213 onReleaseOutside */ 0x00001000,
-    /* 214 onRollOut        */ 0x00004000,
-    /* 215 onRollOver       */ 0x00002000,
-    /* 216 onSetFocus       */ -1,
-    /* 217 onUnload         */ 0x00000004,
-    /* 218 onMouseWheel     */ 0x00080000,
-};
-
-// AptListenerEventDescriptor: the {eventMask, nameIndex} pair, matching the local
-// struct in AptAnimationTarget.cpp:227 verbatim (same tag + members so the array
-// element type -- and thus the gAptListenerEventDescriptors mangled name -- match).
-struct AptListenerEventDescriptor
-{
-    int nEventMask;   // +0x00
-    int nNameIndex;   // +0x04
-};
-
-// gAptListenerEventDescriptors: {eventMask, nameIndex} pairs (X360 unk_82F7334C..).
-// FLAG: rodata contents un-recovered; X360 vaddr 0x82F7334C. Count is the matching
-// descriptor-table length (X360 (82F73380 - 82F73350)/8 + 1 == 7). Zeroed pairs +
-// a zero count make the descriptor walk a no-op until the table is extracted.
-extern const AptListenerEventDescriptor gAptListenerEventDescriptors[7] = {};   // unk_82F7334C
-extern const int gAptListenerEventDescriptorCount = 0;                          // FLAG: real count == 7 (extract with the table)
-
 // ===========================================================================
 // 10. The per-VFT object-size table the GC pool's StaticInitialize scans
 //     (ARTIST 0x82144A18). The table is static data scanned by the allocator.
@@ -273,21 +227,6 @@ extern const uint8_t AptValueSizesByVType[AptVFT_NumVFTs] = {
     0x20, 0x20, 0x20, 0x20, 0x40, 0x10, 0x20, 0x20,
     0x28, 0x24, 0x34, 0x34, 0x44, 0x28
 };
-
-// ===========================================================================
-// 11. Analog-input tables (X360 .data / rodata; the input layer fills them each
-//     frame).  FLAG: per-pad stride 16 bytes (4 floats / 16 bytes per pad).
-//     Zeroed storage; the input subsystem writes the live samples.  Sized for 8
-//     pads (8 * 4 floats) so the [4*nPad] / [16*player] reads stay in-bounds.
-// ===========================================================================
-extern const float gAptKeyAnalogStickL[8 * 4] = {};   // unk_8324D750 (stick id 501)
-extern const float gAptKeyAnalogStickR[8 * 4] = {};   // unk_8324E2D8 (stick id 502)
-extern const float gAptKeyAnalogTrigger[8 * 4] = {};  // flt_8324E200
-
-float gAptAnalogAxis0[8 * 4] = {};   // flt_8324E200 (player stride 16 bytes)
-float gAptAnalogAxis1[8 * 4] = {};   // flt_8324E204 (player stride 16 bytes)
-u8    gAptAStickLeft[8 * 16]  = {};  // unk_8324D750 (player stride 16 bytes)
-u8    gAptAStickRight[8 * 16] = {};  // unk_8324E2D8 (player stride 16 bytes)
 
 // ===========================================================================
 // 12. Function-pointer customization hooks.  Null by default (the hooks are OFF

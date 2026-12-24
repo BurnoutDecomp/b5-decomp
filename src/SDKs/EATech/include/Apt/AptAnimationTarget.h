@@ -93,17 +93,27 @@ typedef AptValueSet<AptCIH*> AptAnimationInputSet;
 // It reads iMaxIntervalFunctions, iMaxQueuedInputs, iListenerSetSize, iInputSetSize and
 // iActionPoolSize; iButtonSetSize is not consumed here.
 
+// One analog sample (the layout and names of the Apt build in Burnout Revenge; the x64 accessors return it:
+// ?GetAStickLeft@AptAnimationTarget@@QEAAPEAUAptAnalogStickInfo@@H@Z).
+struct AptAnalogStickInfo
+{
+    f32 fXAxisValue;   // +0x00
+    f32 fYAxisValue;   // +0x04
+    u8  nController;   // +0x08
+    s32 nSide;         // +0x0C  the input type: 0x134 / 0x135 triggers, 0x1F5 / 0x1F6 sticks
+};
+
 struct AptAnimationTarget
 {
     AptValue*             mpInputMask;          // +0x00  (ctor 0; a GC-registered handle)
-    u32                   mnNumIntervalTimers;  // +0x04  (= params[0])
-    u32                   mnQueuedInputsCap;    // +0x08  (= params[1]; AddInput cap)
+    s32                   mnNumIntervalTimers;  // +0x04  (= params[0])
+    s32                   mnQueuedInputsCap;    // +0x08  (= params[1]; AddInput cap)
     AptActionQueueC*      mpActionQueue;        // +0x0C
     AptAnimationListenerSet mListenerSet;   // +0x10  (built from params[2])
     AptAnimationInputSet    mInputSet;      // +0x18  (built from params[3])
     AptDisplayList        mDisplayList;         // +0x20  (inline root display list)
     AptIntervalTimer*     mpIntervalTimers;     // +0x24  (array of mnNumIntervalTimers)
-    u32                   mnQueuedInputsCount;  // +0x28  (AddInput fill counter)
+    s32                   mnQueuedInputsCount;  // +0x28  (AddInput fill counter)
     u32*                  mpQueuedInputs;       // +0x2C  (4*mnQueuedInputsCap alloc)
     void*                 mpOnPressObject;      // +0x30  (SetOnPressObject; ctor sentinel)
     void*                 mpOnRollOverObject;   // +0x34  (SetOnRollOverObject; ctor sentinel)
@@ -147,12 +157,12 @@ struct AptAnimationTarget
     void*           GetOnRollOverObject()         { return mpOnRollOverObject; }
     void            SetOnPressObject(void* p)     { mpOnPressObject = p; }             // @0x82AD5F40
     void            SetOnRollOverObject(void* p)  { mpOnRollOverObject = p; }          // @0x82AD5F48
-    void            SetQueuedInputsSize(int nSize){ mnQueuedInputsCount = (u32)nSize; }// @0x82AD4FC0
+    void            SetQueuedInputsSize(int nSize){ mnQueuedInputsCount = nSize; }// @0x82AD4FC0
 
     // ---- per-frame input pump (bodies in AptAnimationTarget.cpp) ---------------
     // AddInput @0x82AD93B0 -- append one packed input event to the queued-input ring
     // (no-op when the ring is full). Returns 1 on success, 0 if full.
-    int  AddInput(int nPackedInput);
+    bool AddInput(int nPackedInput);
 
     // ProcessInputs @0x82B01FD0 -- drain the queued-input ring this frame, decoding
     // each packed event and dispatching it, then reset the fill counter.
@@ -162,14 +172,28 @@ struct AptAnimationTarget
     // (event-id, code, raw) fields and run it through the input + listener sets.
     void ProcessAptInput(unsigned int nPackedInput, int bFirstThisFrame);
 
+    // Is the clip outside the input mask's branch of the display list? (expanded at 0x82AF44C8..0x82AF4504)
+    bool IsMaskedFromInput(AptCIH* pCIH) const
+    {
+        if (!mpInputMask)
+            return false;
+        while (pCIH)
+        {
+            if (pCIH == mpInputMask)
+                return false;
+            pCIH = pCIH->GetDisplayListParent();
+        }
+        return true;
+    }
+
     // ProcessInputSet @0x82AF4478 / ProcessListenerEvents @0x82B01ED0 -- the two
     // ProcessAptInput dispatches: each walks the live AptValue* entries of
     // mInputSet / mListenerSet and routes the input event to the listed CIHs. The
     // asm only reads nCode (the event phase: 0 == rollover, 1 == press) and nPacked
     // (the packed event word) of the args ProcessAptInput passes; nEventId / nSub /
     // bFirstThisFrame are forwarded for signature parity but not re-read here.
-    int  ProcessInputSet(int nEventId, int nCode, unsigned int nPacked, int nSub, int bFirstThisFrame);
-    void ProcessListenerEvents(int nEventId, unsigned int nCode, int nPacked, int nSub);
+    void ProcessInputSet(int nEventId, int nCode, unsigned int nPacked, int nSub, int bFirstThisFrame);
+    void ProcessListenerEvents(int nEventId, int nCode, int nPacked, int nSub);
 
     // AddListenerToQueue @0x82B01C88 -- if pListener is an event-bearing value (an
     // AS object/CIH-none whose __proto__ chain or own hash carries one of the input
@@ -191,17 +215,7 @@ struct AptAnimationTarget
                                s32 nParams, s32 iInput);                  // @0x82ADC620
 
     // ---- analog-stick input (bodies in AptAnimationTarget.cpp) -----------------
-    // AptAnalogInputEvent -- the 16-byte by-value analog sample AddAnalogInput takes
-    // (X360 passes it in the r4:r5 register pair). One of the two axis floats is live
-    // per event id; the player index + event id select the destination table.
-    struct AptAnalogInputEvent
-    {
-        f32 mfAxis0;     // +0x00  axis-0 value (event 0x134)
-        f32 mfAxis1;     // +0x04  axis-1 value (event 0x135)
-        u8  mnPlayer;    // +0x08  player index (table stride 16 bytes)
-        u8  mauPad[3];   // +0x09
-        u32 mnEventId;   // +0x0C  0x134/0x135 analog axes; 0x1F5/0x1F6 stick snapshots
-    };
+    typedef AptAnalogStickInfo AptAnalogInputEvent;
 
     // AddAnalogInput @0x82ADEA28 -- record one analog sample. For an axis event
     // (0x134/0x135) the live float is stored into the per-player axis table (the other
@@ -210,19 +224,19 @@ struct AptAnimationTarget
     // the per-player analog-stick table. When any of those wrote, a packed analog input
     // (event id + player) is appended to the queued-input ring (then logged). Returns
     // the AddInput result, or 0 when nothing was queued.
-    int  AddAnalogInput(const AptAnalogInputEvent& rEvent);
+    void AddAnalogInput(AptAnalogStickInfo stickInfo);
 
     // ---- per-frame action / timer drains (bodies in AptAnimationTarget.cpp) ----
     // RunActions @0x82B0C9B0 -- drain the deferred action queue: clean the remove
     // list, then for each queued slot run the clip-event action stream / function
     // call through the AptActionInterpreter, ticking newly-created instances; finish
     // by ticking new insts, clearing the queue and cleaning the remove list again.
-    int  RunActions();
+    void RunActions();
 
     // TickIntervalTimers @0x82AEAD00 -- advance every armed interval timer by the
     // frame delta; when one elapses, fire its callback (pushing the saved param
     // values) and either reschedule (setInterval) or tear it down (setTimeout).
-    int  TickIntervalTimers(int nDeltaMs);
+    void TickIntervalTimers(int nDeltaMs);
 
     // TickNewInsts @0x82B0C8E0 -- tick + release every entry on the shared
     // "new instance" table (CIHs created this frame), then clear the table. A plain member as the reference
@@ -233,12 +247,12 @@ struct AptAnimationTarget
     // RemoveTimerFunctions @0x82AE4320 -- tear down every interval timer whose
     // callback is bound to (or owned by) the given CIH context (used when a CIH that
     // owns timers is cleared / its character instance swapped).
-    int  RemoveTimerFunctions(AptCIH* pContext);
+    void RemoveTimerFunctions(AptCIH* pContext);
 
     // CleanRemList @0x82AEAB08 -- flush the shared delayed-release list: for each
     // queued value run its GC teardown (PreDestroy/DestroyGCPointers) and either free
     // it now or, when it survives, replace its references and delete it.
-    static void CleanRemList();
+    void CleanRemList();
 
     // ---- GC mark / reference passes (bodies in AptAnimationTarget.cpp) ---------
     // RegisterReferences @0x82ADEC00 -- register every AptValue* this director (and
@@ -277,12 +291,16 @@ struct AptAnimationTarget
     static int   GetDelayedReleaseListSize();             // @0x82AD5EE8
 
     // ---- per-player analog-stick table accessors (X360 one-liners) -------------
-    // GetAStickLeft @0x82AD5F50 / GetAStickRight @0x82AD5F68 -- the address of player
-    // nPlayer's 16-byte left/right analog-stick snapshot (the tables AddAnalogInput's
-    // 0x1F5/0x1F6 cases write; stride 16 bytes / player). Static: the tables are the
-    // shared per-player arrays gAptAStickLeft/gAptAStickRight.
-    static char* GetAStickLeft (int nPlayer);             // @0x82AD5F50
-    static char* GetAStickRight(int nPlayer);             // @0x82AD5F68
+    // The sample of player nPlayer in the shared tables (16 bytes each). Members, not statics: ARTIST takes the
+    // index in r4 (0x82AD5F54, 0x82AD5F6C).
+    AptAnalogStickInfo* GetAStickLeft (int nPlayer);      // @0x82AD5F50
+    AptAnalogStickInfo* GetAStickRight(int nPlayer);      // @0x82AD5F68
+    AptAnalogStickInfo* GetATriggers  (int nPlayer);      // x64 0x140838050
+
+private:
+    static AptAnalogStickInfo saATriggers[10];            // 0x8324E200
+    static AptAnalogStickInfo saAStickLeft[10];           // 0x8324D750
+    static AptAnalogStickInfo saAStickRight[10];          // 0x8324E2D8
 };
 
 // ---------------------------------------------------------------------------

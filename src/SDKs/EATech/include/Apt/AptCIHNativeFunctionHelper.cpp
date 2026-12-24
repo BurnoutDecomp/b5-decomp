@@ -1234,3 +1234,40 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getTextFormat(AptValue* pContext, 
     OverlayFieldTextAttributes(pNode, pField, pResult, /*bMaskColor*/true);
     return pResult;
 }
+
+// sMethod_prevFrame @0x82B0D5B8 -- step the clip one frame back and stop it.
+AptValue* AptCIHNativeFunctionHelper::sMethod_prevFrame(AptValue* pContext, int /*nArgCount*/)
+{
+    AptCIH* const pNode = static_cast<AptCIH*>(pContext);
+    pNode->jumpToFrame(pNode->GetSpriteInstBase()->mnGotoFrame - 1);
+    pNode->SetIsPlaying(false);
+    return gpUndefinedValue;
+}
+
+// sMethod_getBytesLoaded @0x82AED9F8 -- the host's size of the clip's animation file, 0 for any other clip. ARTIST passes
+// the same selector as getBytesTotal (0x82AEDA94) and does not test the character instance.
+AptValue* AptCIHNativeFunctionHelper::sMethod_getBytesLoaded(AptValue* pContext, int /*nArgCount*/)
+{
+    AptCIH* const pNode = static_cast<AptCIH*>(pContext);
+    EAStringC lFilePath;
+
+    if (pNode->isCIH() && pNode->IsAnimationInst())
+        lFilePath += pNode->GetAnimationInst()->mAnimationFilePtr.pData->mFileName;
+
+    float fBytesLoaded = 0.0f;
+    if (pNode->IsAnimationInst())
+        fBytesLoaded = static_cast<float>(gAptFuncs.pfnGetBytesTotal(lFilePath.GetBuffer(), static_cast<AptGetBytesEnum>(0)));
+    return AptFloat::Create(fBytesLoaded);
+}
+
+// sMethod_unloadMovie @0x82B06E58 -- load the file name at 0x82143A15 (empty) into the clip.
+AptValue* AptCIHNativeFunctionHelper::sMethod_unloadMovie(AptValue* pContext, int /*nArgCount*/)
+{
+    EAStringC lTargetName;
+    AptActionInterpreter::getName(pContext, &lTargetName);
+    {
+        EAStringC lFileName("");
+        GetTargetSim()->mpLinker->Load(&lFileName, lTargetName);
+    }
+    return gpUndefinedValue;
+}

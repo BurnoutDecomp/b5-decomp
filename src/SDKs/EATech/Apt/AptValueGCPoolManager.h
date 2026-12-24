@@ -83,4 +83,13 @@ public:
     // GetNextAptValue @ 0x82AE0BE0 -- next live AptValue after pCurrent (steps
     // by the current item's size), or the first outside-allocation, or null.
     AptValue* GetNextAptValue(AptValue* pCurrent);
+
+    // GetAllAllocatedAptValues @ 0x82AE0EB8 -- every live value, in a block from the host allocator
+    // (mnItemsAllocated entries, the unused ones null); ReleaseAllocatedAptValuesArray gives it back.
+    AptValue** GetAllAllocatedAptValues();
+    void ReleaseAllocatedAptValuesArray(AptValue** ppValues, int32_t nCount)
+    {
+        if (ppValues)
+            DOGMA_FreeSized(ppValues, sizeof(AptValue*) * nCount);
+    }
 };

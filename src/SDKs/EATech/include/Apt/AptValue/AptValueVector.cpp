@@ -110,6 +110,14 @@ void AptValueVector::Shutdown()
     mppItems = 0;
 }
 
+// ARTIST 0x82AE1548. An empty stack with room for nCapacity values.
+template<>
+AptValuePtrStack<AptValue>::AptValuePtrStack(int32_t nCapacity)
+    : mnTop(0), mnCapacity(nCapacity), mppItems(0)
+{
+    mppItems = static_cast<AptValue**>(gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nCapacity));
+}
+
 // ARTIST 0x82AE15A0. Release a scoped interpreter stack's backing slots.
 template<>
 void AptValuePtrStack<AptValue>::shutdown()

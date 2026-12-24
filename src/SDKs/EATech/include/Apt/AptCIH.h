@@ -379,7 +379,7 @@ struct AptCIH : public AptValueGC
     // Returns the shared 0/`undefined`-as-int the callers ignore. Body in
     // AptCIHBehaviour.cpp (the immediate byte-code run + __proto__ dispatch are live;
     // only the cross-CIH handler-rebind sub-branch remains deferred there).
-    AptValue* queueClipEvents(int nEventMask, unsigned int nFrameId, int bDeferred);   // @0x82B0...
+    bool queueClipEvents(int nEventMask, unsigned int nFrameId, int bDeferred);   // @0x82B0...
 
     // GeneralisedProcess @0x82AD7548 -- the per-node generalised-process pass (the reference's static
     // AptCIH::GeneralisedProcess(AptCIH*, void*), AptCIH.h:205). Runs the registered process callbacks

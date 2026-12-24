@@ -64,7 +64,7 @@
 
 // The "null input" context id queueClipEvents stamps on an enterFrame enqueue
 // (console gNullInput; defined in AptGlobals.cpp).
-extern int gAptNullInputId;
+extern int gnAptActionFrameId;   // dword_8324E514
 
 // The undefined singleton (off_8324D814) the cleared event slots reset to.
 extern AptValue* gpUndefinedValue;
@@ -617,7 +617,7 @@ float AptCIH::GetProceduralProperty(AptProceduralProperty eProperty) const
     const AptMatrix* pPos = GetPositionMatrixConst();
     const AptCXForm* pCx  = GetColorMatrixConst();
     // flt_82002540 == 9.99999975e-05f -- the shared near-zero scale floor (the SAME
-    // rodata constant SetProceduralProperty reads as KF_AptProcScaleFloor below); the
+    // rodata constant SetProceduralProperty reads as 0.0001f /* 0x82002540 */ below); the
     // 0x82AE2D10 asm compares |b|/|c| against flt_82002540 at 0x82AE2DD8 / 0x82AE2E38
     // / 0x82AE2E8C. (The FLT_MIN stand-in "exact bits unread" park is retired.)
     const float kSkewEpsilon = 9.99999975e-05f;
@@ -937,256 +937,199 @@ uint32_t AptCIH::ProcessMaskMatricies(AptCIH* pCIH, void* /*pVoid*/)
 // Blue@0x24. The matrices are reached via GetRenderItemWritable()->GetPositionMatrix-
 // Writable()/GetColorMatrixWritable() exactly as the X360.
 // ---------------------------------------------------------------------------
-namespace
-{
-    const float KF_AptProcZero        = 0.0f;            // flt_82001CC0
-    const float KF_AptProcScaleFloor  = 9.99999975e-05f; // flt_82002540 (near-zero scale)
-    const float KF_AptProcPercent     = 100.0f;          // flt_820049E0
-    const float KF_AptProcWidthFloor  = 1.13225734f;     // flt_82145830
-    const float KF_AptProcHundredth   = 0.01f;           // flt_82002138
-    const float KF_AptProcOne         = 1.0f;            // flt_82001C98
-    const float KF_AptProc180         = 180.0f;          // flt_820025FC
-    const float KF_AptProcNeg180      = -180.0f;         // flt_820048B4
-    const float KF_AptProc360         = 360.0f;          // flt_82004928
-    const float KF_AptProcDegToRad    = 0.0174532905f;   // flt_82145824
-    const float KF_AptProcColorMin    = -255.0f;         // flt_821455F4
-    const float KF_AptProcColorMax    = 255.0f;          // flt_82010C20
-    const float KF_AptProcHalf        = 0.5f;            // flt_82001DA0
-}
-
 void AptCIH::SetProceduralProperty(uint32_t nSelector, float fValue, bool bASChanged)
 {
-    if (nSelector > 11u)
-        return;
-
-    // Stamp the AS-changed flag (mFlagsA 0x80000000) from bASChanged on every arm.
-    float f31 = fValue;
-
     switch (nSelector)
     {
-    case 0:   // _x -- store translation X (position matrix tx @0x10)
+    case 4:   // _width: reached by scaling the clip's x axis
     {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
-        pPos->tx = f31;
-        return;
-    }
-    case 1:   // _y -- store translation Y (position matrix ty @0x14)
-    {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
-        pPos->ty = f31;
-        return;
-    }
-    case 2:   // _xscale (percent) -- scale the first column (a,b)
-    {
-        f31 *= KF_AptProcHundredth;          // percent -> ratio
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        if (f31 == KF_AptProcZero)
-            f31 = KF_AptProcScaleFloor;       // never let the column collapse
-        AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
-        if (!(fabsf(pPos->b) >= KF_AptProcScaleFloor) && !(fabsf(pPos->c) >= KF_AptProcScaleFloor))
-        {
-            pPos->a = f31;                    // no rotation -> a is the bare x scale
-        }
-        else
-        {
-            const float fLen = sqrtf(pPos->a * pPos->a + pPos->b * pPos->b);
-            const float fInv = KF_AptProcOne / fLen;
-            pPos->a = (pPos->a * fInv) * f31;
-            pPos->b = (pPos->b * fInv) * f31;
-        }
-        return;
-    }
-    case 3:   // _yscale (percent) -- scale the second column (c,d)
-    {
-        f31 *= KF_AptProcHundredth;
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        if (f31 == KF_AptProcZero)
-            f31 = KF_AptProcScaleFloor;
-        AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
-        if (!(fabsf(pPos->b) >= KF_AptProcScaleFloor) && !(fabsf(pPos->c) >= KF_AptProcScaleFloor))
-        {
-            pPos->d = f31;
-        }
-        else
-        {
-            const float fLen = sqrtf(pPos->c * pPos->c + pPos->d * pPos->d);
-            const float fInv = KF_AptProcOne / fLen;
-            pPos->d = (pPos->d * fInv) * f31;
-            pPos->c = (pPos->c * fInv) * f31;
-        }
-        return;
-    }
-    case 4:   // _width -- drive _xscale so the world width matches f31
-    {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        if (f31 < KF_AptProcZero)
+        SetASChanged(bASChanged);
+        if (fValue < 0.0f)
             return;
-        if (f31 == KF_AptProcZero)
-            f31 = KF_AptProcScaleFloor;
+        if (fValue == 0.0f)
+            fValue = 0.0001f /* 0x82002540 */;
 
         AptRect rect;
         GetBoundingRect(&rect);
         const float fWidth = rect.fRight - rect.fLeft;
-        if (fWidth == KF_AptProcZero)
+        if (fWidth == 0.0f)
             return;
 
         AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
-        if (!(fabsf(pPos->b) >= KF_AptProcScaleFloor) && !(fabsf(pPos->c) >= KF_AptProcScaleFloor))
+        if (fabsf(pPos->b) < 0.0001f /* 0x82002540 */ && fabsf(pPos->c) < 0.0001f /* 0x82002540 */)
         {
-            // No rotation: derive the target xscale percent and re-enter case 2.
-            float fScale = f31 / fWidth;
-            if (!(fScale >= KF_AptProcScaleFloor))
-                fScale = KF_AptProcScaleFloor;
-            float fXScale = (pPos->a * fScale) * KF_AptProcPercent;
-            if (!(fXScale >= KF_AptProcWidthFloor))
-                fXScale = KF_AptProcWidthFloor;
-            SetProceduralProperty(2u, fXScale, true);
+            float fScale = fValue / fWidth;
+            if (fScale < 0.0001f /* 0x82002540 */)
+                fScale = 0.0001f /* 0x82002540 */;
+            float fPercent = pPos->a * fScale * 100.0f;
+            if (fPercent < 1.13225734f /* 0x82145830 */)
+                fPercent = 1.13225734f /* 0x82145830 */;
+            SetProceduralProperty(2, fPercent, true);
         }
         else
         {
-            // Rotated: scale the first column by f31 / current width.
-            const float fCurWidth = GetProceduralProperty(AptProceduralProperty_Width);
-            if (fCurWidth == KF_AptProcZero)
+            const float fCurrent = GetProceduralProperty(AptProceduralProperty_Width);
+            if (fCurrent == 0.0f)
                 return;
-            float fScale = f31 / fCurWidth;
-            if (!(fScale >= KF_AptProcScaleFloor))
-                fScale = KF_AptProcScaleFloor;
-            pPos->a *= fScale;
-            pPos->b *= fScale;
+            float fScale = fValue / fCurrent;
+            if (fScale < 0.0001f /* 0x82002540 */)
+                fScale = 0.0001f /* 0x82002540 */;
+            pPos->a = pPos->a * fScale;
+            pPos->b = pPos->b * fScale;
         }
-        return;
+        break;
     }
-    case 5:   // _height -- drive _yscale so the world height matches f31
+
+    case 5:   // _height: reached by scaling the clip's y axis
     {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        if (f31 < KF_AptProcZero)
+        SetASChanged(bASChanged);
+        if (fValue < 0.0f)
             return;
-        if (f31 == KF_AptProcZero)
-            f31 = KF_AptProcScaleFloor;
+        if (fValue == 0.0f)
+            fValue = 0.0001f /* 0x82002540 */;
 
         AptRect rect;
         GetBoundingRect(&rect);
         const float fHeight = rect.fBottom - rect.fTop;
-        if (fHeight == KF_AptProcZero)
+        if (fHeight == 0.0f)
             return;
 
         AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
-        if (!(fabsf(pPos->b) >= KF_AptProcScaleFloor) && !(fabsf(pPos->c) >= KF_AptProcScaleFloor))
+        if (fabsf(pPos->b) < 0.0001f /* 0x82002540 */ && fabsf(pPos->c) < 0.0001f /* 0x82002540 */)
         {
-            float fScale = f31 / fHeight;
-            if (!(fScale >= KF_AptProcScaleFloor))
-                fScale = KF_AptProcScaleFloor;
-            float fYScale = (pPos->d * fScale) * KF_AptProcPercent;
-            if (!(fYScale >= KF_AptProcWidthFloor))
-                fYScale = KF_AptProcWidthFloor;
-            SetProceduralProperty(3u, fYScale, true);
+            float fScale = fValue / fHeight;
+            if (fScale < 0.0001f /* 0x82002540 */)
+                fScale = 0.0001f /* 0x82002540 */;
+            float fPercent = pPos->d * fScale * 100.0f;
+            if (fPercent < 1.13225734f /* 0x82145830 */)
+                fPercent = 1.13225734f /* 0x82145830 */;
+            SetProceduralProperty(3, fPercent, true);
         }
         else
         {
-            const float fCurHeight = GetProceduralProperty(AptProceduralProperty_Height);
-            if (fCurHeight == KF_AptProcZero)
+            const float fCurrent = GetProceduralProperty(AptProceduralProperty_Height);
+            if (fCurrent == 0.0f)
                 return;
-            float fScale = f31 / fCurHeight;
-            if (!(fScale >= KF_AptProcScaleFloor))
-                fScale = KF_AptProcScaleFloor;
-            pPos->c *= fScale;
-            pPos->d *= fScale;
+            float fScale = fValue / fCurrent;
+            if (fScale < 0.0001f /* 0x82002540 */)
+                fScale = 0.0001f /* 0x82002540 */;
+            pPos->c = pPos->c * fScale;
+            pPos->d = pPos->d * fScale;
         }
-        return;
+        break;
     }
-    case 6:   // _rotation (degrees) -- wrap to (-180,180], cache, rebuild the rotation
+
+    case 6:   // _rotation (degrees)
     {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        // Wrap into [-180, 180] via fmod 360 then a 360 subtract for the high half.
-        // fmod only when outside [-180, 180] (f31 > 180 || f31 < -180).
-        if (f31 > KF_AptProc180 || f31 < KF_AptProcNeg180)
-            f31 = static_cast<float>(fmod(static_cast<double>(f31), 360.0));   // dbl_82145828
-        if (f31 > KF_AptProc180)
-            f31 -= KF_AptProc360;
+        SetASChanged(bASChanged);
+        // ARTIST drops fmod's result (0x82AE7694: f1 is not read), so an angle beyond one turn is only reduced once.
+        if (fValue > 180.0f || fValue < -180.0f)
+            fmod(fValue, 360.0f);
+        if (fValue > 180.0f)
+            fValue -= 360.0f;
 
-        // Cache the authored angle in the lazily-allocated mpAssetString slot (the
-        // X360 reuses it as a single-float store; allocated from the DOGMA pool).
-        if (mpAssetString == 0)
-            mpAssetString = gpNonGCPoolManager->Allocate(4);   // console off_8324D808 == gpNonGCPoolManager (AptInit wires both DOGMA-pool aliases to the same pool)
-        *reinterpret_cast<float*>(mpAssetString) = f31;
+        // The angle the script set is kept for the reader (GetProceduralProperty 0x82AE2D10).
+        if (!mpAssetString)
+            mpAssetString = gpNonGCPoolManager->Allocate(sizeof(float));
+        *static_cast<float*>(mpAssetString) = fValue;
 
-        // Rebuild the first two columns from the cached scales + the new angle.
         AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
         const float fScaleX = sqrtf(pPos->a * pPos->a + pPos->b * pPos->b);
         const float fScaleY = sqrtf(pPos->c * pPos->c + pPos->d * pPos->d);
-        const float fRad = f31 * KF_AptProcDegToRad;
-        const float fCos = static_cast<float>(cos(static_cast<double>(fRad)));
-        const float fSin = static_cast<float>(sin(static_cast<double>(fRad)));
+        const float fRadians = fValue * 0.0174532905f /* 0x82145824 */;
+        const float fCos = static_cast<float>(cos(fRadians));
+        const float fSin = static_cast<float>(sin(fRadians));
         pPos->a = fCos * fScaleX;
         pPos->d = fCos * fScaleY;
         pPos->b = fSin * fScaleX;
         pPos->c = -(fSin * fScaleY);
-        return;
+        break;
     }
-    case 7:   // _alpha (percent) -- colour-scale alpha, rounded to 0..255 then clamped
+
+    case 2:   // _xscale (percent)
     {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        AptCXForm* pCx = GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable();
-        if (f31 < KF_AptProcZero)
+        fValue *= 0.01f;
+        SetASChanged(bASChanged);
+        if (fValue == 0.0f)
+            fValue = 0.0001f /* 0x82002540 */;
+        AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
+        if (fabsf(pPos->b) < 0.0001f /* 0x82002540 */ && fabsf(pPos->c) < 0.0001f /* 0x82002540 */)
         {
-            // The X360 folds the negative-alpha path into a shared store epilogue
-            // (loc_82AE7808); the plain clamp-and-store of the raw value is that
-            // epilogue's exact effect on this arm.
-            float fClamped = f31;
-            if (!(fClamped >= KF_AptProcColorMin)) fClamped = KF_AptProcColorMin;
-            if (fClamped > KF_AptProcColorMax)     fClamped = KF_AptProcColorMax;
-            pCx->scale.SetValuef(AptColorHelper::Alpha, fClamped);
-            return;
+            pPos->a = fValue;
         }
-        // percent -> 0..255, round to nearest integer (fctiwz), clamp to [-255, 255].
-        const float fScaled = (f31 * KF_AptProcHundredth) * KF_AptProcColorMax;
-        float fVal = static_cast<float>(static_cast<int32_t>(fScaled));
-        if (!(fVal >= KF_AptProcColorMin)) fVal = KF_AptProcColorMin;
-        if (fVal > KF_AptProcColorMax)     fVal = KF_AptProcColorMax;
-        pCx->scale.SetValuef(AptColorHelper::Alpha, fVal);
-        return;
+        else
+        {
+            const float fInvLength = 1.0f / sqrtf(pPos->a * pPos->a + pPos->b * pPos->b);
+            pPos->a = fInvLength * pPos->a * fValue;
+            pPos->b = fInvLength * pPos->b * fValue;
+        }
+        break;
     }
-    case 8:   // colour translate Red -- clamp [-255, 255], store at translate.Red (@0x1C)
+
+    case 3:   // _yscale (percent)
     {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        AptCXForm* pCx = GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable();
-        float fVal = f31;
-        if (!(fVal >= KF_AptProcColorMin)) fVal = KF_AptProcColorMin;
-        if (fVal > KF_AptProcColorMax)     fVal = KF_AptProcColorMax;
-        pCx->translate.SetValuef(AptColorHelper::Red, fVal);
-        return;
+        fValue *= 0.01f;
+        SetASChanged(bASChanged);
+        if (fValue == 0.0f)
+            fValue = 0.0001f /* 0x82002540 */;
+        AptMatrix* pPos = GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
+        if (fabsf(pPos->b) < 0.0001f /* 0x82002540 */ && fabsf(pPos->c) < 0.0001f /* 0x82002540 */)
+        {
+            pPos->d = fValue;
+        }
+        else
+        {
+            const float fInvLength = 1.0f / sqrtf(pPos->d * pPos->d + pPos->c * pPos->c);
+            pPos->d = fInvLength * pPos->d * fValue;
+            pPos->c = fInvLength * pPos->c * fValue;
+        }
+        break;
     }
-    case 9:   // colour translate Green (@0x20)
+
+    case 0:   // _x
+        SetASChanged(bASChanged);
+        GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable()->tx = fValue;
+        break;
+
+    case 1:   // _y
+        SetASChanged(bASChanged);
+        GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable()->ty = fValue;
+        break;
+
+    case 7:   // _alpha (percent): stored as 0..255 without a fraction; a negative value clears it (0x82AE7968)
     {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        AptCXForm* pCx = GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable();
-        float fVal = f31;
-        if (!(fVal >= KF_AptProcColorMin)) fVal = KF_AptProcColorMin;
-        if (fVal > KF_AptProcColorMax)     fVal = KF_AptProcColorMax;
-        pCx->translate.SetValuef(AptColorHelper::Green, fVal);
-        return;
+        SetASChanged(bASChanged);
+        AptCXForm* pColor = GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable();
+        if (fValue < 0.0f)
+            pColor->scale.SetValuef(AptColorHelper::Alpha, 0.0f);
+        else
+            pColor->scale.SetValuef(AptColorHelper::Alpha,
+                                    static_cast<float>(static_cast<int>(fValue * 0.01f * 255.0f)));
+        break;
     }
-    case 10:  // colour translate Blue (@0x24)
+
+    case 8:   // the colour's red offset
+        SetASChanged(bASChanged);
+        GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable()->translate.SetValuef(AptColorHelper::Red, fValue);
+        break;
+
+    case 9:   // the colour's green offset
+        SetASChanged(bASChanged);
+        GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable()->translate.SetValuef(AptColorHelper::Green, fValue);
+        break;
+
+    case 10:   // the colour's blue offset
+        SetASChanged(bASChanged);
+        GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable()->translate.SetValuef(AptColorHelper::Blue, fValue);
+        break;
+
+    case 11:   // _visible
     {
-        mFlagsA = (mFlagsA & ~0x80000000u) | (bASChanged ? 0x80000000u : 0u);
-        AptCXForm* pCx = GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable();
-        float fVal = f31;
-        if (!(fVal >= KF_AptProcColorMin)) fVal = KF_AptProcColorMin;
-        if (fVal > KF_AptProcColorMax)     fVal = KF_AptProcColorMax;
-        pCx->translate.SetValuef(AptColorHelper::Blue, fVal);
-        return;
-    }
-    case 11:  // _visible -- bool from (f31 > 0.5), set render-item visibility + dirty
-    {
-        const bool bVisible = (f31 > KF_AptProcHalf);
+        const bool bVisible = fValue > 0.5f;
         GetCharacterInst()->GetRenderItemWritable()->SetIsVisible(bVisible);
         SetGeneralizedProcessDirtyState(bVisible);
-        return;
+        break;
     }
-    default:
-        return;
     }
 }
 
@@ -1439,229 +1382,142 @@ AptCIH* AptCIH::GetMask() const
 // HasClipEvent / HasEvent are header-inline (AptCIH.h): ARTIST holds no out-of-line copy of either.
 
 // ---------------------------------------------------------------------------
-// queueClipEvents @0x82B0... -- scan + dispatch this node's handlers for nEventMask.
-//
-// FAITHFUL CORE (from the PS3 DWARF body): no-op on a dynamic-text node (char type tag
-// 2) or when the node carries no matching handler at all (HasEvent). When the sprite's
-// per-instance clip-event record table carries an entry whose mask matches, the entry's
-// queued action is pushed onto the animation director's deferred-action queue (front for
-// enterFrame mask 2 / the keyframe-id-gated 0x20000 path, back otherwise), stamped with
-// nFrameId. The byte-code-block construction + AS-interpreter execution of a matched
-// record entry (masks 512 / 4 -> a fresh AptScriptFunctionByteCodeBlock run through
-// gAptActionInterpreter) and the bDeferred __proto__-member dispatch are BOTH live in
-// the cluster callee below (un-staged 2026-07-01).
+// queueClipEvents @0x82AF2398 -- run or queue this clip's handlers for an event; true when one was found.
+//   The placement's own handlers come first: load and unload run at once in a byte-code block named after the event,
+//   the frame and key events go to the front of the action queue and the others to its back. With bDeferred the
+//   handler a script assigned (onEnterFrame, ..) is queued as a function call as well.
 // ---------------------------------------------------------------------------
 
-// The clip-event record scan + enqueue. The sprite's registered handler list
-// (mpClipEventHandlers == the placement's clipActions block) is scanned for records
-// whose mask matches; each match enqueues its action-stream SLOT ADDRESS onto the
-// director's deferred queue:
-//   mask 2 (enterFrame)          -> AddActionFront(..., gAptNullInputId)
-//   mask 0x20000 (keyframe)      -> AddActionFront(..., nFrameId) when the record's
-//                                   keyframe id == nFrameId >> 17
-//   masks 512 / 4 / 0x40000      -> the immediate BYTE-CODE-BLOCK run (live below)
-//   anything else (incl. 1 load) -> AddActionBack(..., nFrameId)
-//
-// UN-STAGED (2026-07-01, with the recovered StringPool table + the extracted
-// aClipEvents pairs): the masks-512/4/0x40000 immediate byte-code-block run and
-// the bDeferred __proto__ event-member dispatch are BOTH live below. The only
-// remaining FLAG is the cross-CIH handler rebind sub-branch (see inline).
-int AptQueueClipEventsRunMatched(AptCIH* pNode, int nEventMask, unsigned int nFrameId,
-                                      int bDeferred)
+// The clip events a script can handle: the event mask and the StringPool name (ARTIST 0x82F72DB4).
+struct AptClipEventName
 {
-    AptCharacterSpriteInstBase* const pSprite =
-        static_cast<AptCharacterSpriteInstBase*>(pNode->GetCharacterInst());
-    AptClipEventHandlerList* pList = pSprite->mpClipEventHandlers;   // charInst word[6]
+    int nEventMask;
+    int nNameIndex;
+};
+static AptClipEventName saClipEvents[6] =
+{
+    { 0x002, 56 }, { 0x080, 58 }, { 0x040, 57 }, { 0x001, 59 }, { 0x004, 69 }, { 0x100, 53 },
+};
 
-    int nResult = 0;
-    // The same malformed-record pointer gate as _addToSetCaches (see there): a
-    // 4-byte-straddled record-array slot marks an unusable (never-relocated) block.
-    if (pList != 0)
-    {
-        const uintptr_t luRecs = reinterpret_cast<uintptr_t>(pList->mpHandlers);
-        if (luRecs < 0x10000u || (luRecs >> 47) != 0u ||
-            (luRecs & 0xFFFFFFFFull) == 0u)   // the straddle leaves the low dword zero
-            pList = 0;
-    }
-    if (pList != 0 && pList->mnCount > 0)
-    {
-        AptActionQueueC* const pQueue =
-            (gpAptTarget != 0 && GetTargetSim()->mpAnimationTarget != 0)
-                ? GetTargetSim()->mpAnimationTarget->mpActionQueue : 0;
+bool AptCIH::queueClipEvents(int nEventMask, unsigned int nFrameId, int bDeferred)
+{
+    if (IsDynamicTextInst())
+        return false;
 
-        for (int32_t i = 0; i < pList->mnCount; ++i)
+    AptCharacterSpriteInstBase* pSpriteInst = GetSpriteInstBase();
+    if (!HasEvent(nEventMask))
+        return false;
+
+    bool bResult = false;
+
+    if (pSpriteInst->mpClipEventHandlers)
+    {
+        for (int i = 0; i < pSpriteInst->mpClipEventHandlers->mnCount; ++i)
         {
-            AptClipEventHandler& rRec = pList->mpHandlers[i];
-            if ((rRec.mnEventFlags & static_cast<uint32_t>(nEventMask)) == 0u)
-                continue;
-
-            if (nEventMask == 512 || nEventMask == 4 || nEventMask == 0x40000)
+            if (pSpriteInst->mpClipEventHandlers->mpHandlers[i].mnEventFlags & nEventMask)
             {
-                // The IMMEDIATE byte-code-block run (PS3 LABEL_24/27): wrap the
-                // matched record's parsed action stream in a fresh
-                // AptScriptFunctionByteCodeBlock named onLoad [59] (mask 512) /
-                // onUnload [69] (masks 4 / 0x40000), then call it NOW through the
-                // interpreter -- not queued. The console runs the FIRST matched
-                // record and returns 1.
-                const int nNameCode = (nEventMask == 512) ? 59 : 69;
-                const EAStringC* pName = &StringPool::saConstant[nNameCode];   // GetString(code)
-
-                // qword_1059C588: the static (zero-init) constant-pool descriptor
-                // the console passes by value -- a clip-event block has no pool of
-                // its own (its streams use the movie dictionary via op 0x88).
-                AptConstantPool lEmptyPool = { 0, 0 };
-
-                AptScriptFunctionByteCodeBlock* pBlock = new AptScriptFunctionByteCodeBlock(
-                    rRec.mActions.aActionStream, -1, lEmptyPool,
-                    pName->GetBuffer(), static_cast<AptValue*>(pNode), 0);
-                if (pBlock != 0)
+                switch (nEventMask)
                 {
-                    // PrepareForExecution == PushStaticData (the register window).
+                case 0x200:
+                case 0x4:
+                case 0x40000:
+                {
+                    const int nNameIndex = nEventMask == 0x200 ? 59 : 69;
+                    AptScriptFunctionByteCodeBlock* pBlock = new AptScriptFunctionByteCodeBlock(
+                        pSpriteInst->mpClipEventHandlers->mpHandlers[i].mActions.aActionStream, -1,
+                        gAptActionInterpreter.mConstantPool, StringPool::GetString(nNameIndex)->GetBuffer(), this, 0);
+
                     AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
-                    AptValue** lpSavedHeap = AptScriptFunctionBase::PushStaticData();
-
-                    // Push the node onto the interpreter's CIH/target stack, pin both.
-                    gAptActionInterpreter.thisStack.mppItems[gAptActionInterpreter.thisStack.mnTop] = pNode;
-                    ++gAptActionInterpreter.thisStack.mnTop;
-                    pNode->AddRef();
+                    AptValue** const ppSavedRegisters = AptScriptFunctionBase::PushStaticData();
+                    gAptActionInterpreter.thisStack.push(this);
                     pBlock->AddRef();
-
-                    gAptActionInterpreter.callFunction(
-                        static_cast<AptValue*>(pNode), pBlock, 0, 0, 0);
-
+                    gAptActionInterpreter.callFunction(this, pBlock, 0, 0, 0);
                     pBlock->Release();
-                    // Pop the CIH stack (Release the pinned node) -- the {count,cap,array}
                     gAptActionInterpreter.thisStack.pop();
-
-                    gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap, &oActionSetup);
+                    gAptActionInterpreter.CleanupAfterExecution(ppSavedRegisters, &oActionSetup);
+                    return true;
                 }
-                return 1;
-            }
 
-            if (pQueue == 0)
-                continue;
+                case 0x2:
+                    GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddActionFront(
+                        &pSpriteInst->mpClipEventHandlers->mpHandlers[i].mActions, this, gnAptActionFrameId);
+                    bResult = true;
+                    break;
 
-            if (nEventMask == 2)
-            {
-                // enterFrame: queued at the FRONT with the null-input context id.
-                nResult = 1;
-                pQueue->AddActionFront(&rRec.mActions, pNode, gAptNullInputId);
-            }
-            else if (nEventMask == 0x20000)
-            {
-                // keyframe event: only the record whose keyframe id matches the
-                // packed frame id's high bits (console `rec[1] == a3 >> 17`).
-                if (rRec.mnKeyFrameId == (nFrameId >> 17))
-                {
-                    nResult = 1;
-                    pQueue->AddActionFront(&rRec.mActions, pNode,
-                                           static_cast<s32>(nFrameId));
+                case 0x20000:
+                    if (static_cast<int>(pSpriteInst->mpClipEventHandlers->mpHandlers[i].mnKeyFrameId) == static_cast<int>(nFrameId >> 17))
+                    {
+                        GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddActionFront(
+                            &pSpriteInst->mpClipEventHandlers->mpHandlers[i].mActions, this, nFrameId);
+                        bResult = true;
+                    }
+                    break;
+
+                default:
+                    GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddActionBack(
+                        &pSpriteInst->mpClipEventHandlers->mpHandlers[i].mActions, this, nFrameId);
+                    bResult = true;
+                    break;
                 }
-            }
-            else
-            {
-                // Everything else (incl. mask 1 construct/load): queued at the BACK.
-                nResult = 1;
-                pQueue->AddActionBack(&rRec.mActions, pNode,
-                                      static_cast<s32>(nFrameId));
             }
         }
     }
 
-    // The bDeferred __proto__ event-member dispatch tail (PS3 LABEL_17+): when an
-    // AS-defined event member exists anywhere up the __proto__ chain, find the
-    // aClipEvents pair whose mask matches, look the handler up (own hash first,
-    // else findChild), and queue it as a FUNCTION slot.
-    if (bDeferred != 0 && pNode->HasEventMember(nEventMask) != 0)
+    if (bDeferred && HasEventMember(nEventMask))
     {
-        // aClipEvents @0x82F72DB4 (GROUND TRUTH, extracted from the ARTIST XEX
-        // rodata): 6 {clip-event mask, StringCode} pairs.
-        static const struct { uint32_t mnMask; int32_t mnNameCode; } skAptClipEvents[6] = {
-            { 0x002, 56 },   // onEnterFrame
-            { 0x080, 58 },   // onKeyUp
-            { 0x040, 57 },   // onKeyDown
-            { 0x001, 59 },   // onLoad
-            { 0x004, 69 },   // onUnload
-            { 0x100, 53 },   // onData
-        };
-
-        int nPair = -1;
-        for (int k = 0; k < 6; ++k)
+        int nEvent = -1;
+        for (int i = 0; i < 6; ++i)
         {
-            if ((skAptClipEvents[k].mnMask & static_cast<uint32_t>(nEventMask)) != 0u)
+            if (nEventMask & saClipEvents[i].nEventMask)
             {
-                nPair = k;
+                nEvent = i;
                 break;
             }
         }
-        if (nPair == -1)
-            return nResult;
 
-        AptActionQueueC* const pQueue =
-            (gpAptTarget != 0 && GetTargetSim()->mpAnimationTarget != 0)
-                ? GetTargetSim()->mpAnimationTarget->mpActionQueue : 0;
-        if (pQueue == 0)
-            return nResult;
-
-        const EAStringC* pName = &StringPool::saConstant[skAptClipEvents[nPair].mnNameCode];   // GetString(code)
-        const uint32_t nPairMask = skAptClipEvents[nPair].mnMask;
-
-        // Own-hash lookup first (the objectMemberLookup vtbl route's fast path).
-        AptNativeHash* pHash = pNode->GetNativeHashVirtual();
-        AptValue* pHandler = (pHash != 0) ? pHash->Lookup(*pName) : 0;
-        if (pHandler != 0)
+        if (nEvent != -1)
         {
-            // Found on this node: masks 0x4000/0x2000 queue at the BACK, the rest
-            // jump the queue at the FRONT (the console's two exits).
-            if (nPairMask == 0x4000u || nPairMask == 0x2000u)
-                pQueue->AddFunctionBack(pNode, pHandler,
-                                        0, static_cast<s32>(nFrameId));
+            AptNativeHash* pHash  = GetNativeHashVirtual();
+            AptValue*      pValue = pHash->Lookup(*StringPool::GetString(saClipEvents[nEvent].nNameIndex));
+            if (pValue)
+            {
+                if (saClipEvents[nEvent].nEventMask == 0x4000 || saClipEvents[nEvent].nEventMask == 0x2000)
+                    GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddFunctionBack(this, pValue, 0, nFrameId);
+                else
+                    GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddFunctionFront(this, pValue, 0, nFrameId);
+                bResult = true;
+            }
             else
-                pQueue->AddFunctionFront(pNode, pHandler,
-                                         0, static_cast<s32>(nFrameId));
-            return 1;
+            {
+                pValue = findChild(StringPool::GetString(saClipEvents[nEvent].nNameIndex), 0);
+                if (pValue && pValue->getIsDefined())
+                {
+                    AptScriptFunctionBase* pFunction = static_cast<AptScriptFunctionBase*>(pValue);
+                    if (pFunction->GetCIH() != this)
+                    {
+                        // The handler was found on another clip: this one gets its own copy, which belongs to that clip's animation.
+                        pFunction = pFunction->Duplicate(this);
+                        AptCIH* pCIH = static_cast<AptCIH*>(static_cast<AptScriptFunctionBase*>(pValue)->GetCIH());
+                        static_cast<AptCIH*>(pFunction->GetParentAnim())->DecZombieCount();
+                        pFunction->GetParentAnim()->Release();
+                        pFunction->SetParentAnim(pCIH->GetRootAnimation());
+                        static_cast<AptCIH*>(pFunction->GetParentAnim())->IncZombieCount();
+                        pFunction->GetParentAnim()->AddRef();
+                        pFunction->setGCRoot(1);
+                    }
+
+                    if (saClipEvents[nEvent].nEventMask == 0x4000 || saClipEvents[nEvent].nEventMask == 0x2000
+                        || saClipEvents[nEvent].nEventMask == 0x1)
+                        GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddFunctionBack(this, pFunction, 0, nFrameId);
+                    else
+                        GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddFunctionFront(this, pFunction, 0, nFrameId);
+                    bResult = true;
+                }
+            }
         }
-
-        // Not on the own hash: resolve up the chain (findChild). Only a DEFINED
-        // value dispatches (the console tests the value's defined bit).
-        AptValue* pChild = pNode->findChild(pName, 0);
-        if (pChild == 0 || !pChild->getIsDefined())
-            return nResult;
-
-        // FLAG (deferred sub-branch, console-faithful gate): when the resolved
-        // handler is bound to a DIFFERENT CIH the console re-binds it (Release the
-        // old root-animation ref, DecZombieCount, GetRootAnimation + the packed
-        // zombie-count increment, AddRef, setGCRoot) before queueing. That
-        // cross-CIH rebind (the AptScriptFunctionBase +36 root-animation slot) is
-        // its own follow-on; the SAME-CIH handler (the common case) queues below.
-
-        if (nPairMask == 0x4000u || nPairMask == 0x2000u || nPairMask == 0x001u)
-            pQueue->AddFunctionBack(pNode, pChild,
-                                    0, static_cast<s32>(nFrameId));
-        else
-            pQueue->AddFunctionFront(pNode, pChild,
-                                     0, static_cast<s32>(nFrameId));
-        return 1;
     }
 
-    return nResult;
-}
-
-AptValue* AptCIH::queueClipEvents(int nEventMask, unsigned int nFrameId, int bDeferred)
-{
-    AptCharacterInst* const pInst = mpCharacterInst;
-
-    // Dynamic-text nodes (type tag 2) never carry clip events; and a node with no
-    // matching handler at all short-circuits to 0.
-    if (pInst->GetTypeTag() == 2 || !HasEvent(nEventMask))
-        return reinterpret_cast<AptValue*>(0);
-
-    // The faithful record-table scan + the AS byte-code execution / __proto__ dispatch
-    // live in AptQueueClipEventsRunMatched above. The integer result the X360
-    // returns (0 / 1) is what every caller treats truthily; carried back as the shared
-    // value pointer's int role.
-    const int nRan = AptQueueClipEventsRunMatched(this, nEventMask, nFrameId, bDeferred);
-    return reinterpret_cast<AptValue*>(static_cast<intptr_t>(nRan));
+    return bResult;
 }
 
 // ---------------------------------------------------------------------------

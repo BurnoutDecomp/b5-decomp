@@ -15,25 +15,17 @@
 DOGMA_PoolManager*      gpNonGCPoolManager = 0;
 AptValueGC_PoolManager* gpGCPoolManager    = 0;
 
-// AptNonGCAllocSaveSize / AptNonGCFreeSavedSize -- the non-GC operator new[]
-// path. The reference declares them but ships no body; reconstructed as the canonical
-// size-prefixed pool allocation (store nSize in a leading header so delete[],
-// which only gets the pointer, can recover the size DOGMA::Deallocate needs).
+// AptNonGCAllocSaveSize / AptNonGCFreeSavedSize -- the non-GC operator new[] path: the size is stored in front of the block,
+// because operator delete[] receives only the pointer. ARTIST inlines both and tests neither the pool nor the block
+// (0x82AFF6EC..0x82AFF6FC, 0x82AEAABC..0x82AEAACC).
 void* AptNonGCAllocSaveSize(size_t nSize)
 {
-    if (gpNonGCPoolManager == 0)
-        return 0;
-    size_t* lpBlock = static_cast<size_t*>(gpNonGCPoolManager->Allocate(nSize + sizeof(size_t)));
-    if (lpBlock == 0)
-        return 0;
-    *lpBlock = nSize;
-    return lpBlock + 1;
+    size_t* pBlock = static_cast<size_t*>(gpNonGCPoolManager->Allocate(nSize + sizeof(size_t)));
+    *pBlock = nSize;
+    return pBlock + 1;
 }
 
 void AptNonGCFreeSavedSize(void* p)
 {
-    if (p == 0 || gpNonGCPoolManager == 0)
-        return;
-    size_t* lpHeader = static_cast<size_t*>(p) - 1;
-    gpNonGCPoolManager->Deallocate(lpHeader, *lpHeader + sizeof(size_t));
+    gpNonGCPoolManager->Deallocate(static_cast<size_t*>(p) - 1, static_cast<size_t*>(p)[-1] + sizeof(size_t));
 }
