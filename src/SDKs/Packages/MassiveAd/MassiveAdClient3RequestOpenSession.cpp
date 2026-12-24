@@ -90,9 +90,9 @@ char* CRequestOpenSession::GetRequestURL()
 //     if (hw && strlen(hw)): hash = CalculateMD5Hash(hw, strlen); [29,string hash]; free(hw)
 //     else                   log "Could not get Hardware ID from system."
 //   [22,string "3.3.0.22"]
-//   return FinishBaseBlock(203, 1, 1);
+//   FinishBaseBlock(203, 1, 1);
 // ---------------------------------------------------------------------------
-int CRequestOpenSession::WriteOpenSessionRequest(const char* pcSKUName,
+void CRequestOpenSession::WriteOpenSessionRequest(const char* pcSKUName,
                                                  const char* pcSKUVersion,
                                                  int nSessionType,
                                                  int bWriteHardwareID,
@@ -175,7 +175,7 @@ int CRequestOpenSession::WriteOpenSessionRequest(const char* pcSKUName,
 
     WriteU8(22, 0);                  // li r4, 0x16
     WriteString("3.3.0.22", 0);
-    return FinishBaseBlock(203, 1, 1);   // li r4, 0xCB ; li r5, 1 ; li r6, 1
+    FinishBaseBlock(203, 1, 1);   // li r4, 0xCB ; li r5, 1 ; li r6, 1
 }
 
 // ---------------------------------------------------------------------------

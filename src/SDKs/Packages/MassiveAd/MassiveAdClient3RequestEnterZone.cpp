@@ -27,18 +27,9 @@ namespace
 const unsigned short KU_DEFAULT_SIZE_THRESHOLD = 100;
 const float          KF_DEFAULT_ANGLE_THRESHOLD = 0.64278f;
 const float          KF_DEFAULT_IE_DISTANCE     = 0.5f;
-const float          KF_DEFAULT_ASSET_DISTANCE  = 1.0f;
 
 // The rotation type that makes a placement a per-subscriber composite.
 const int KI_ROTATION_DYNAMIC = 16;
-
-// Appends pData to pList on a freshly allocated node (a failed node allocation appends nothing).
-void AppendNode(CMassiveList* pList, void* pData)
-{
-    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    CMassiveListNode* lpNode = lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(pData) : 0;
-    pList->Append(lpNode);
-}
 
 } // anonymous namespace
 
@@ -118,7 +109,7 @@ void CRequestEnterZone::GetAssets(CMassiveList* pAssetList)
     mAssetList.GoToStart();
     while (mAssetList.mpCurrent)
     {
-        AppendNode(pAssetList, mAssetList.GetCurrData());
+        pAssetList->Append(new CMassiveListNode(mAssetList.GetCurrData()));
         mAssetList.GoToNext();
     }
 }
@@ -132,7 +123,7 @@ void CRequestEnterZone::GetOrders(CMassiveList* pOrderList)
     mOrderList.GoToStart();
     while (mOrderList.mpCurrent)
     {
-        AppendNode(pOrderList, mOrderList.GetCurrData());
+        pOrderList->Append(new CMassiveListNode(mOrderList.GetCurrData()));
         mOrderList.GoToNext();
     }
 }
@@ -146,7 +137,7 @@ void CRequestEnterZone::GetMAOs(CMassiveList* pMAOList, CMassiveZoneManager* pZo
     mMAOList.GoToStart();
     while (mMAOList.mpCurrent)
     {
-        AppendNode(pMAOList, mMAOList.GetCurrData());
+        pMAOList->Append(new CMassiveListNode(mMAOList.GetCurrData()));
         static_cast<CMassiveAdObject*>(pMAOList->GetCurrData())->mpZone = pZoneManager;
         mMAOList.GoToNext();
     }
@@ -360,38 +351,38 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
     CLog::Log(5, GetName(), "Reading Asset Block...");
 
     unsigned char lnRequiredFields = 0;
-    int lnAssetID = 0;
-    int lnCrexID = 0;
-    int lnMediaType = 0;
-    int lnSize = 0;
-    long long lnExpiration = 0;
-    int lnRotationDuration = 0;
+    unsigned int lnAssetID = 0;
+    unsigned int lnCrexID = 0;
     char* lpcURL = 0;
-    float lfAngleThreshold = KF_DEFAULT_ANGLE_THRESHOLD;
-    float lfDistanceThreshold = KF_DEFAULT_ASSET_DISTANCE;
-    unsigned short luSizeThreshold = KU_DEFAULT_SIZE_THRESHOLD;
-    unsigned char* lpHash = 0;
-    unsigned short luHashLength = 0;
+    unsigned int lnSize = 0;
+    unsigned int lnMediaType = 0;
+    float lfAngleThreshold = 0.64278f; // 0x82187574
+    unsigned long long lnExpiration = 0;
+    unsigned int lnRotationDuration = 0;
+    float lfDistanceThreshold = 1.0f;
+    unsigned short luSizeThreshold = 100;
 
     unsigned int luBlockLength = ReadU32();
+    unsigned char* lpHash = 0;
+    unsigned short luHashLength = 0;
     CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
     int lnBlockStart = mnPosition;
     while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
-        unsigned char lbTag = static_cast<unsigned char>(ReadU8());
+        unsigned char lbTag = ReadU8();
         // Case groups in ARTIST's source order: the jump table at 0x821875A0 lays the blocks out as
         // 0x05, 0x15, 0x0C, 0x0B, 0x07, 0x02, 0x04, 0x06, 0x08, 0x09, 0x0A, and the string pool holds
         // their messages in the same order (0x82187624 ... 0x821876EC).
         switch (lbTag)
         {
         case 0x05:
-            lnAssetID = static_cast<int>(ReadU32());
+            lnAssetID = ReadU32();
             CLog::Log(5, GetName(), "Asset ID: %d", lnAssetID);
             ++lnRequiredFields;
             break;
 
         case 0x15:
-            lnCrexID = static_cast<int>(ReadU32());
+            lnCrexID = ReadU32();
             CLog::Log(5, GetName(), "Crex ID: %d", lnCrexID);
             ++lnRequiredFields;
             break;
@@ -403,19 +394,19 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
             break;
 
         case 0x0B:
-            lnMediaType = static_cast<int>(ReadU32());
+            lnMediaType = ReadU32();
             CLog::Log(5, GetName(), "Asset Type: %d", lnMediaType);
             ++lnRequiredFields;
             break;
 
         case 0x07:
-            lnSize = static_cast<int>(ReadU32());
+            lnSize = ReadU32();
             CLog::Log(5, GetName(), "Asset Size: %d", lnSize);
             ++lnRequiredFields;
             break;
 
         case 0x02:
-            lnExpiration = static_cast<long long>(ReadU64());
+            lnExpiration = ReadU64();
             CLog::Log(5, GetName(), "Asset Expiration: %I64d", lnExpiration);
             ++lnRequiredFields;
             break;
@@ -430,7 +421,7 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
             break;
 
         case 0x06:
-            lnRotationDuration = static_cast<int>(ReadU32());
+            lnRotationDuration = ReadU32();
             CLog::Log(5, GetName(), "Asset Rotation Duration: %d", lnRotationDuration);
             ++lnRequiredFields;
             break;
@@ -446,7 +437,7 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
             break;
 
         case 0x0A:
-            luSizeThreshold = static_cast<unsigned short>(ReadU16());
+            luSizeThreshold = ReadU16();
             CLog::Log(5, GetName(), "Asset Size Threshold: %d", luSizeThreshold);
             break;
 
@@ -457,25 +448,26 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
         }
     }
 
-    if (lnRequiredFields != 8)
+    if (lnRequiredFields == 8)
     {
-        CLog::Log(2, GetName(), "Asset Block does not contain all of the required fields.");
-        return 0;
+        CLog::Log(5, GetName(), "Asset Block contains all of the required fields.");
+
+        void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAsset));
+        CMassiveAsset* lpAsset =
+            lpMemory ? ::new (lpMemory) CMassiveAsset(lnAssetID, lnCrexID, lnMediaType, lnSize, lnRotationDuration,
+                                                      lnExpiration, 0, 0, luSizeThreshold,
+                                                      lfAngleThreshold, lfDistanceThreshold, lpcURL, lpHash)
+                     : 0;
+
+        if (lpcURL)
+            MassiveFree(lpcURL);
+        if (lpHash)
+            MassiveFree(lpHash);
+        return lpAsset;
     }
-    CLog::Log(5, GetName(), "Asset Block contains all of the required fields.");
 
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAsset));
-    CMassiveAsset* lpAsset =
-        lpMemory ? ::new (lpMemory) CMassiveAsset(lnAssetID, lnCrexID, lnMediaType, lnSize, lnRotationDuration,
-                                                  lnExpiration, 0, 0, luSizeThreshold,
-                                                  lfAngleThreshold, lfDistanceThreshold, lpcURL, lpHash)
-                 : 0;
-
-    if (lpcURL)
-        MassiveFree(lpcURL);
-    if (lpHash)
-        MassiveFree(lpHash);
-    return lpAsset;
+    CLog::Log(2, GetName(), "Asset Block does not contain all of the required fields.");
+    return 0;
 }
 
 // One order: its id and asset count (required), optional frequency cap, and its asset
@@ -519,8 +511,8 @@ CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
             CMassiveAsset* lpAsset = ReadAssetBlock();
             if (!lpAsset || !lpAsset->GetValid())
                 return 0;
-            AppendNode(&mAssetList, lpAsset);
-            AppendNode(&lOrderAssets, lpAsset);
+            mAssetList.Append(new CMassiveListNode(lpAsset));
+            lOrderAssets.Append(new CMassiveListNode(lpAsset));
             ++luAssetsRead;
         }
         else if (!SkipField(lbTag))
@@ -612,7 +604,7 @@ int CRequestEnterZone::Parse()
             CMassiveAdObject* lpAdObject = ReadIEBlock();
             if (!lpAdObject || !lpAdObject->GetValid())
                 return 0;
-            AppendNode(&mMAOList, lpAdObject);
+            mMAOList.Append(new CMassiveListNode(lpAdObject));
             ++luIEsRead;
             break;
         }
@@ -622,7 +614,7 @@ int CRequestEnterZone::Parse()
             CMassiveOrder* lpOrder = ReadOrderBlock();
             if (!lpOrder || !lpOrder->GetValid())
                 return 0;
-            AppendNode(&mOrderList, lpOrder);
+            mOrderList.Append(new CMassiveListNode(lpOrder));
             ++luOrdersRead;
             break;
         }

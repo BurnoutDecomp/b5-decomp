@@ -37,23 +37,6 @@ unsigned int CRequestObject::m_u32MassivePlayerID = 0;
 unsigned char gabPublicKey[144];
 
 // ---------------------------------------------------------------------------
-// MassiveNetOrderU64 / MassiveNetOrderFloat -- the Hex-Rays `STUB` byte-order
-// hooks (see the header FLAG). Every X360 call site stores the returned
-// register straight back over the input value, i.e. on this big-endian build
-// the helpers are identities (host order == network order); reproduced as the
-// identity pass-throughs the machine code performs.
-// ---------------------------------------------------------------------------
-unsigned long long MassiveNetOrderU64(unsigned long long nValue)
-{
-    return nValue;
-}
-
-float MassiveNetOrderFloat(float fValue)
-{
-    return fValue;
-}
-
-// ---------------------------------------------------------------------------
 // CRequestObject::CRequestObject @ 0x82BCF1F8
 //
 //   CMassiveBaseObject::CMassiveBaseObject(this, a3);   (a3 = derived name)
@@ -269,6 +252,29 @@ int CRequestObject::IsComplete()
 }
 
 // ---------------------------------------------------------------------------
+// CRequestObject::HasValidDataBuffer / CanRead -- the library's buffer tests
+// (xmassiveadclient.lib requestobject.obj, lines 426 and 451); every ARTIST
+// copy is inlined.
+// ---------------------------------------------------------------------------
+int CRequestObject::HasValidDataBuffer()
+{
+    if (mpDataBuffer && mnBufferSize > 0)
+        return 1;
+    return 0;
+}
+
+int CRequestObject::CanRead(int nBytes)
+{
+    if (!HasValidDataBuffer())
+        return 0;
+
+    int lnRemaining = mnDataLength - mnPosition;
+    if (lnRemaining < nBytes)
+        return 0;
+    return 1;
+}
+
+// ---------------------------------------------------------------------------
 // CRequestObject::AllocateDataBuffer @ 0x82BCFAD8
 // ---------------------------------------------------------------------------
 int CRequestObject::AllocateDataBuffer(int nSize)
@@ -276,7 +282,7 @@ int CRequestObject::AllocateDataBuffer(int nSize)
     if (nSize <= 0)
         return SetLastError(-99, "Can't allocate buffer of 0 or negative size.");
 
-    if (mpDataBuffer && mnBufferSize > 0)
+    if (HasValidDataBuffer())
         return SetLastError(-99,
                             "Buffer already exists.  Can't allocate new, use ReAllocateDataBuffer.");
 
@@ -305,20 +311,22 @@ int CRequestObject::ReAllocateDataBuffer(int nNewSize)
         return SetLastError(-99,
                             "Can't reallocate buffer where new size is 0 or negative size.");
 
-    if (!mpDataBuffer || mnBufferSize <= 0)
+    if (!HasValidDataBuffer())
         return AllocateDataBuffer(nNewSize);  // r4 passes through untouched
 
     int lnGrownSize = nNewSize + 64;  // addi r29, r4, 0x40
     unsigned char* lpBuffer = static_cast<unsigned char*>(MassiveMalloc(lnGrownSize));
-    if (!lpBuffer)
-        return SetLastError(-99,
-                            "Could not reallocate buffer, leaving old buffer untouched.");
+    if (lpBuffer)
+    {
+        std::memcpy(lpBuffer, mpDataBuffer, mnDataLength);
+        MassiveFree(mpDataBuffer);
+        mpDataBuffer = lpBuffer;      // stw r30, 0x1C
+        mnBufferSize = lnGrownSize;   // stw r29, 0x28
+        return 0;
+    }
 
-    std::memcpy(lpBuffer, mpDataBuffer, mnDataLength);
-    MassiveFree(mpDataBuffer);
-    mpDataBuffer = lpBuffer;      // stw r30, 0x1C
-    mnBufferSize = lnGrownSize;   // stw r29, 0x28
-    return 0;
+    return SetLastError(-99,
+                        "Could not reallocate buffer, leaving old buffer untouched.");
 }
 
 // ---------------------------------------------------------------------------
@@ -326,11 +334,11 @@ int CRequestObject::ReAllocateDataBuffer(int nNewSize)
 // ---------------------------------------------------------------------------
 int CRequestObject::ResetDataBuffer()
 {
-    if (!mpDataBuffer || mnBufferSize <= 0)
+    if (!HasValidDataBuffer())
         return SetLastError(-99, "ResetDataBuffer called on invalid buffer.");
 
     std::memset(mpDataBuffer, 0, mnBufferSize);
-    mnPosition   = 0;  // stw 0, 0x20
+    ResetReadWritePos();
     mnDataLength = 0;  // stw 0, 0x24
     return 0;
 }
@@ -340,7 +348,7 @@ int CRequestObject::ResetDataBuffer()
 // ---------------------------------------------------------------------------
 int CRequestObject::AppendToRequestBuffer(const void* pData, int nLength)
 {
-    if (!mpDataBuffer || mnBufferSize <= 0)
+    if (!HasValidDataBuffer())
     {
         SetLastError(-99, "Can't append to an invalid buffer.");
         return -1;
@@ -367,7 +375,7 @@ int CRequestObject::AppendToRequestBuffer(const void* pData, int nLength)
 // ---------------------------------------------------------------------------
 int CRequestObject::PrependToRequestBuffer(const void* pData, int nLength)
 {
-    if (!mpDataBuffer || mnBufferSize <= 0)
+    if (!HasValidDataBuffer())
     {
         SetLastError(-99, "Can't prepend to an invalid buffer.");
         return -1;
@@ -398,7 +406,7 @@ int CRequestObject::PrependToRequestBuffer(const void* pData, int nLength)
 // ---------------------------------------------------------------------------
 int CRequestObject::RemoveFromRequestBuffer(int nOffset, int nLength)
 {
-    if (!mpDataBuffer || mnBufferSize <= 0)
+    if (!HasValidDataBuffer())
     {
         SetLastError(-99, "Can't remove data from an invalid buffer.");
         return -1;
@@ -417,15 +425,8 @@ int CRequestObject::RemoveFromRequestBuffer(int nOffset, int nLength)
     }
 
     // Compact the tail down over the removed range, one byte at a time.
-    if (nOffset + nLength < mnDataLength)
-    {
-        int lnIndex = nOffset;
-        do
-        {
-            mpDataBuffer[lnIndex] = mpDataBuffer[lnIndex + nLength];
-            ++lnIndex;
-        } while (lnIndex + nLength < mnDataLength);
-    }
+    for (int lnIndex = nOffset; lnIndex + nLength < mnDataLength; ++lnIndex)
+        mpDataBuffer[lnIndex] = mpDataBuffer[lnIndex + nLength];
 
     mnDataLength -= nLength;  // stw @ 0x24
     if (mnPosition > nOffset)
@@ -451,16 +452,12 @@ unsigned char* CRequestObject::TakeDataOwnership()
 // ---------------------------------------------------------------------------
 // CRequestObject::ReadU8 @ 0x82BCF5D0
 // ---------------------------------------------------------------------------
-int CRequestObject::ReadU8()
+unsigned char CRequestObject::ReadU8()
 {
-    if (!mpDataBuffer)
-        return 0;
-    if (mnBufferSize <= 0)
-        return 0;
-    if (mnDataLength - mnPosition < 1)
+    if (!CanRead(1))
         return 0;
 
-    int lnValue = mpDataBuffer[mnPosition];  // lbzx
+    unsigned char lnValue = mpDataBuffer[mnPosition];  // lbzx
     mnPosition += 1;
     return lnValue;
 }
@@ -468,13 +465,9 @@ int CRequestObject::ReadU8()
 // ---------------------------------------------------------------------------
 // CRequestObject::ReadU16 @ 0x82BCF618
 // ---------------------------------------------------------------------------
-int CRequestObject::ReadU16()
+unsigned short CRequestObject::ReadU16()
 {
-    if (!mpDataBuffer)
-        return 0;
-    if (mnBufferSize <= 0)
-        return 0;
-    if (mnDataLength - mnPosition < 2)
+    if (!CanRead(2))
         return 0;
 
     unsigned short lnValue = 0;  // sth 0 into the stack slot first
@@ -488,11 +481,7 @@ int CRequestObject::ReadU16()
 // ---------------------------------------------------------------------------
 unsigned int CRequestObject::ReadU32()
 {
-    if (!mpDataBuffer)
-        return 0;
-    if (mnBufferSize <= 0)
-        return 0;
-    if (mnDataLength - mnPosition < 4)
+    if (!CanRead(4))
         return 0;
 
     unsigned int lnValue = 0;  // stw 0 into the stack slot first
@@ -509,13 +498,13 @@ unsigned int CRequestObject::ReadU32()
 // ---------------------------------------------------------------------------
 unsigned long long CRequestObject::ReadU64()
 {
-    if (!mpDataBuffer || mnBufferSize <= 0 || mnDataLength - mnPosition < 8)
+    if (!CanRead(8))
         return 0;
 
     unsigned long long lnValue = 0;
     std::memcpy(&lnValue, mpDataBuffer + mnPosition, 8);
     mnPosition += 8;
-    return MassiveNetOrderU64(lnValue);
+    return ntohll(lnValue);
 }
 
 // ---------------------------------------------------------------------------
@@ -523,13 +512,13 @@ unsigned long long CRequestObject::ReadU64()
 // ---------------------------------------------------------------------------
 float CRequestObject::ReadFloat()
 {
-    if (!mpDataBuffer || mnBufferSize <= 0 || mnDataLength - mnPosition < 4)
+    if (!CanRead(4))
         return 0.0f;  // lfs f1, flt_82001CC0
 
-    float lfValue = 0.0f;  // stfs flt_82001CC0 into the stack slot first
-    std::memcpy(&lfValue, mpDataBuffer + mnPosition, 4);
+    float fToReturn = 0.0f;  // stfs flt_82001CC0 into the stack slot first
+    std::memcpy(&fToReturn, mpDataBuffer + mnPosition, 4);
     mnPosition += 4;
-    return MassiveNetOrderFloat(lfValue);  // bl STUB (f1 pass-through)
+    return ntohf(fToReturn);  // bl STUB (f1 pass-through)
 }
 
 // ---------------------------------------------------------------------------
@@ -537,9 +526,9 @@ float CRequestObject::ReadFloat()
 // ---------------------------------------------------------------------------
 char* CRequestObject::ReadString()
 {
-    unsigned short lnLength = static_cast<unsigned short>(ReadU16());  // clrlwi 16
+    int lnLength = ReadU16();  // clrlwi 16
 
-    if (!mpDataBuffer || mnBufferSize <= 0 || mnDataLength - mnPosition < lnLength)
+    if (!CanRead(lnLength))
         return 0;
 
     char* lpString = static_cast<char*>(MassiveMalloc(lnLength + 1));
@@ -563,22 +552,17 @@ void CRequestObject::ReadU32Array(unsigned int** ppValues, unsigned short* pnCou
     if (!pnCount)
         return;
 
-    int lnCount = ReadU16();
-    *pnCount = static_cast<unsigned short>(lnCount);  // sth r3
-    if ((lnCount & 0xFFFF) == 0)                       // clrlwi. 16
+    *pnCount = ReadU16();  // sth r3
+    if (*pnCount == 0)     // clrlwi. 16
     {
         *ppValues = 0;
         return;
     }
 
-    if (!mpDataBuffer)
-        return;
-    if (mnBufferSize <= 0)
-        return;
-    if (mnDataLength - mnPosition < (lnCount & 0xFFFF))
+    if (!CanRead(*pnCount))
         return;
 
-    *ppValues = static_cast<unsigned int*>(MassiveMalloc(4 * (lnCount & 0xFFFF)));
+    *ppValues = static_cast<unsigned int*>(MassiveMalloc(4 * *pnCount));
     if (!*ppValues)
         return;
 
@@ -602,22 +586,17 @@ void CRequestObject::ReadByteArray(unsigned char** ppData, unsigned short* pnLen
     if (!pnLength)
         return;
 
-    int lnLength = ReadU16();
-    *pnLength = static_cast<unsigned short>(lnLength);  // sth r11
-    if ((lnLength & 0xFFFF) == 0)                        // clrlwi. 16
+    *pnLength = ReadU16();  // sth r11
+    if (*pnLength == 0)     // clrlwi. 16
     {
         *ppData = 0;
         return;
     }
 
-    if (!mpDataBuffer)
-        return;
-    if (mnBufferSize <= 0)
-        return;
-    if (mnDataLength - mnPosition < (lnLength & 0xFFFF))
+    if (!CanRead(*pnLength))
         return;
 
-    *ppData = static_cast<unsigned char*>(MassiveMalloc(lnLength & 0xFFFF));
+    *ppData = static_cast<unsigned char*>(MassiveMalloc(*pnLength));
     if (!*ppData)
         return;
 
@@ -646,7 +625,7 @@ int CRequestObject::SkipField(unsigned char bFieldType)
 int CRequestObject::ReadRemoveVerifyProtocolVersion()
 {
     int lnVersionOffset = mnPosition;
-    unsigned char lbVersion = static_cast<unsigned char>(ReadU8());
+    unsigned char lbVersion = ReadU8();
 
     RemoveFromRequestBuffer(lnVersionOffset, 1);
 
@@ -673,14 +652,14 @@ int CRequestObject::ReadRemoveVerifyProtocolVersion()
 // it from the buffer at the pre-read offset. The +2 is the u16 length prefix
 // ReadByteArray consumed on top of the payload bytes.
 // ---------------------------------------------------------------------------
-int CRequestObject::ReadRemoveSignature()
+void CRequestObject::ReadRemoveSignature()
 {
     int lnPosition = mnPosition;  // lwz r30, 0x20(r31) -- before the read
 
-    unsigned short lnLength = 0;
-    ReadByteArray(&mpSignature, &lnLength);
+    unsigned short u16SigLength = 0;
+    ReadByteArray(&mpSignature, &u16SigLength);
 
-    return RemoveFromRequestBuffer(lnPosition, lnLength + 2);
+    RemoveFromRequestBuffer(lnPosition, u16SigLength + 2);
 }
 
 // ---------------------------------------------------------------------------
@@ -702,12 +681,36 @@ int CRequestObject::VerifyHMACSignature()
 // CRequestObject::WriteU8 @ 0x82BD00F8 / WriteU16 @ 0x82BD0138 /
 // WriteU32 @ 0x82BD0178 -- fixed-width scalar writes through a stack slot.
 // ---------------------------------------------------------------------------
-int CRequestObject::WriteU8(unsigned int uValue, int bPrepend)
+void CRequestObject::WriteU8(unsigned char uValue, int bPrepend)
 {
-    unsigned char lu8Value = static_cast<unsigned char>(uValue);  // stb r4 into the stack slot
     if (bPrepend)
-        return PrependToRequestBuffer(&lu8Value, 1);
-    return AppendToRequestBuffer(&lu8Value, 1);
+        PrependToRequestBuffer(&uValue, 1);
+    else
+        AppendToRequestBuffer(&uValue, 1);
+}
+
+void CRequestObject::WriteFieldID(unsigned char uFieldID, int bPrepend)
+{
+    WriteU8(uFieldID, bPrepend);
+}
+
+void CRequestObject::WriteProtocolVersion(int bPrepend)
+{
+    WriteU8(4, bPrepend);
+}
+
+void CRequestObject::WriteByteArray(signed char* pData, unsigned short nLength, int bPrepend)
+{
+    if (bPrepend)
+    {
+        PrependToRequestBuffer(pData, nLength);
+        WriteU16(nLength, 1);
+    }
+    else
+    {
+        WriteU16(nLength, 0);
+        AppendToRequestBuffer(pData, nLength);
+    }
 }
 
 void CRequestObject::WriteU16(unsigned short uValue, int bPrepend)
@@ -733,7 +736,7 @@ void CRequestObject::WriteU32(unsigned int uValue, int bPrepend)
 // ---------------------------------------------------------------------------
 void CRequestObject::WriteU64(unsigned long long uValue, int bPrepend)
 {
-    uValue = MassiveNetOrderU64(uValue);
+    uValue = htonll(uValue);
     if (bPrepend)
         PrependToRequestBuffer(&uValue, sizeof(uValue));
     else
@@ -747,7 +750,7 @@ void CRequestObject::WriteU64(unsigned long long uValue, int bPrepend)
 // ---------------------------------------------------------------------------
 void CRequestObject::WriteFloat(float fValue, int bPrepend)
 {
-    fValue = MassiveNetOrderFloat(fValue);
+    fValue = htonf(fValue);
     if (bPrepend)
         PrependToRequestBuffer(&fValue, sizeof(fValue));
     else
@@ -757,25 +760,22 @@ void CRequestObject::WriteFloat(float fValue, int bPrepend)
 // ---------------------------------------------------------------------------
 // CRequestObject::WriteString @ 0x82BD0648
 // ---------------------------------------------------------------------------
-int CRequestObject::WriteString(const char* pcString, int bPrepend)
+void CRequestObject::WriteString(const char* pcString, int bPrepend)
 {
     unsigned short lnLength = 0;
     if (pcString)
         lnLength = static_cast<unsigned short>(std::strlen(pcString));  // clrlwi 16
 
-    // One u16 slot shared by both arms: ARTIST stores `sth r31,0x50(r1)` in each (0x82BD0694 / 0x82BD06AC); two
-    // arm-local declarations take 0x50 and 0x52. No DWARF dump covers the Massive SDK.
-    unsigned short lnPrefix;
     if (bPrepend)
     {
         PrependToRequestBuffer(pcString, lnLength);
-        lnPrefix = lnLength;  // sth into the stack slot
-        return PrependToRequestBuffer(&lnPrefix, 2);
+        WriteU16(lnLength, 1);  // inlined: sth r31, 0x50(r1) @ 0x82BD0698
     }
-
-    lnPrefix = lnLength;  // sth into the stack slot
-    AppendToRequestBuffer(&lnPrefix, 2);
-    return AppendToRequestBuffer(pcString, lnLength);
+    else
+    {
+        WriteU16(lnLength, 0);  // inlined: sth r31, 0x50(r1) @ 0x82BD06AC
+        AppendToRequestBuffer(pcString, lnLength);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -790,20 +790,16 @@ int CRequestObject::WriteString(const char* pcString, int bPrepend)
 //                          append u16 20; append digest[20]; free digest }
 //   prepend the protocol-version byte 4;
 //
-// (The asm's tail `if (mpDataBuffer) store mnBufferSize into the dead stack
-//  slot` is a dead store to a local -- dropped.)
+// NOT REPRODUCED: ARTIST ends with `if (mpDataBuffer)` and a dead store of
+// mnBufferSize (0x82BD062C-0x82BD063C), what is left of the inlined
+// CRequestObject::DumpRawBytes (xmassiveadclient.lib requestobject.obj, line 1046).
 // ---------------------------------------------------------------------------
-int CRequestObject::FinishBaseBlock(unsigned char bRequestType, int bWriteTimestamp, int bSign)
+void CRequestObject::FinishBaseBlock(unsigned char bRequestType, int bWriteTimestamp, int bSign)
 {
     if (bWriteTimestamp)
     {
-        unsigned char lbTimeTag = 59;  // ';'
-        AppendToRequestBuffer(&lbTimeTag, 1);
-
-        long long lnTime = CMassiveClientCore::Instance()->GetTime();
-        unsigned long long lnWireTime =
-            MassiveNetOrderU64(static_cast<unsigned long long>(lnTime));  // bl STUB
-        AppendToRequestBuffer(&lnWireTime, 8);
+        WriteFieldID(59, 0);  // ';'
+        WriteU64(CMassiveClientCore::Instance()->GetTime(), 0);
 
         // The X360 queries the clock a second time and discards the result
         // (a stripped benchmark/log read); the calls are reproduced.
@@ -811,18 +807,13 @@ int CRequestObject::FinishBaseBlock(unsigned char bRequestType, int bWriteTimest
     }
 
     if (bSign)
-    {
-        unsigned char lbSignTag = 30;
-        AppendToRequestBuffer(&lbSignTag, 1);
-    }
+        WriteFieldID(30, 0);
 
     int lnLength = mnDataLength;  // lwz 0x24
     if (bSign)
         lnLength += 22;  // addi 0x16 (tag byte + u16 length + 20-byte digest + version)
-    PrependToRequestBuffer(&lnLength, 4);
-
-    unsigned char lbRequestType = bRequestType;  // stb r29 into the stack slot
-    PrependToRequestBuffer(&lbRequestType, 1);
+    WriteU32(lnLength, 1);
+    WriteU8(bRequestType, 1);
 
     if (bSign)
     {
@@ -830,16 +821,13 @@ int CRequestObject::FinishBaseBlock(unsigned char bRequestType, int bWriteTimest
         void* lpDigest =
             CalculateSHA1HMac(mpDataBuffer, mnDataLength, gacHMACKey, lnKeyLength);
 
-        unsigned short lnDigestLength = 20;  // sth 0x14
-        AppendToRequestBuffer(&lnDigestLength, 2);
-        AppendToRequestBuffer(lpDigest, 20);  // appended before the null test (asm order)
+        WriteByteArray(static_cast<signed char*>(lpDigest), 20, 0);  // appended before the null test (asm order)
 
         if (lpDigest)
             MassiveFree(lpDigest);
     }
 
-    unsigned char lbVersion = 4;
-    return PrependToRequestBuffer(&lbVersion, 1);
+    WriteProtocolVersion(1);
 }
 
 // ---------------------------------------------------------------------------

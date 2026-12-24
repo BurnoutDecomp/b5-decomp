@@ -102,20 +102,21 @@ namespace MassiveAdClient3
 
 class CRequestBuilder;
 
-// ---------------------------------------------------------------------------
-// MassiveAd wire byte-order hooks (FLAGGED).
-//
-// The X360 routes every 64-bit and float wire value through a helper Hex-Rays
-// renders as the placeholder `STUB` (WriteU64/WriteFloat/FinishBaseBlock before
-// appending, ReadFloat after extracting). The call sites prove the value passes
-// through in-register (the result is stored straight back over the input), so on
-// this big-endian build the helper is an identity host<->network byte-order
-// shim (the classic hton64/htonf family folded to a no-op body). FLAG: the
-// NAMES and the byte-order INTENT are supplied; the identity behaviour is the
-// attested fact. Defined (as identities) in MassiveAdClient3Request.cpp.
-// ---------------------------------------------------------------------------
-unsigned long long MassiveNetOrderU64(unsigned long long nValue);
-float              MassiveNetOrderFloat(float fValue);
+} // namespace MassiveAdClient3
+
+// The library's wire byte-order helpers (xmassiveadclient.lib massiveplatform.obj);
+// identities on this big-endian build, defined in MassiveAdClient3Platform.cpp.
+// The library exports them undecorated (C linkage).
+extern "C"
+{
+float              htonf(float fValue);
+float              ntohf(float fValue);
+unsigned long long htonll(unsigned long long nValue);
+unsigned long long ntohll(unsigned long long nValue);
+}
+
+namespace MassiveAdClient3
+{
 
 // ---------------------------------------------------------------------------
 // Protocol .data shared with the rest of the MassiveAd client (this TU's slice
@@ -265,6 +266,11 @@ public:
 
     // ----- raw wire buffer ------------------------------------------------
 
+    // The library's buffer tests and cursor rewind, inlined everywhere in ARTIST.
+    int HasValidDataBuffer();
+    int CanRead(int nBytes);
+    void ResetReadWritePos() { mnPosition = 0; }
+
     // @ 0x82BCFAD8. Allocates the wire buffer (rejects sizes <= 0 and double
     // allocation), zeroes cursor + length. Returns 0 on success, else the -99
     // SetLastError result.
@@ -302,10 +308,10 @@ public:
     // ----- response readers (all cursor-relative, all bounds-checked) ------
 
     // @ 0x82BCF5D0. Next byte (0 when the buffer is invalid/exhausted).
-    int ReadU8();
+    unsigned char ReadU8();
 
     // @ 0x82BCF618. Next 2 bytes (0 when invalid/exhausted).
-    int ReadU16();
+    unsigned short ReadU16();
 
     // @ 0x82BCF6A0. Next 4 bytes (0 when invalid/exhausted).
     unsigned int ReadU32();
@@ -357,7 +363,7 @@ public:
     // Body in MassiveAdClient3Request.cpp -- see the note above the layout map:
     // this function carries no ledger row of its own because it was never
     // IDA-exported, but it is a CRequestObject member and this is its home TU.
-    int ReadRemoveSignature();
+    void ReadRemoveSignature();
 
     // @ 0x82BCF538. Recomputes the SHA1-HMAC over the live payload with the
     // client HMAC key and compares it against the 20-byte received signature
@@ -365,11 +371,14 @@ public:
     int VerifyHMACSignature();
 
     // @ 0x82BD00F8. Byte writer for the existing request-report argument types.
-    int WriteU8(unsigned int uValue, int bPrepend);
+    void WriteU8(unsigned char uValue, int bPrepend);
+    void WriteFieldID(unsigned char uFieldID, int bPrepend);
+    void WriteProtocolVersion(int bPrepend);
+    void WriteByteArray(signed char* pData, unsigned short nLength, int bPrepend);
 
     // @ 0x82BD0648. Length-prefixed string write: a u16 strlen then the bytes
     // (prepend order: bytes first, then the length in front of them).
-    int WriteString(const char* pcString, int bPrepend);
+    void WriteString(const char* pcString, int bPrepend);
 
     // @ 0x82BD04E8. Seals the request block: optional timestamp field (tag 59 +
     // the client clock through the 64-bit byte-order hook), optional signature
@@ -377,7 +386,7 @@ public:
     // request-type byte, appends the 20-byte SHA1-HMAC (u16 length 20 + digest)
     // when signing, and finally prepends the protocol-version byte 4.
     // ARTIST passes the request byte zero-extended (0x82BD9D78) and stores it at 0x82BD0594.
-    int FinishBaseBlock(unsigned char bRequestType, int bWriteTimestamp, int bSign);
+    void FinishBaseBlock(unsigned char bRequestType, int bWriteTimestamp, int bSign);
 
     // ----- client-wide protocol state -------------------------------------
 

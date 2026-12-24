@@ -87,9 +87,9 @@ char* CRequestLocateService::GetRequestURL()
 //     hash = CalculateMD5Hash(hw, strlen);
 //     [29,string hash]; free(hw)
 //   else: log "Could not get Hardware ID from system."
-//   return FinishBaseBlock(201, 0, 0);
+//   FinishBaseBlock(201, 0, 0);
 // ---------------------------------------------------------------------------
-int CRequestLocateService::WriteLocateServiceRequest(const char* pcSkuName,
+void CRequestLocateService::WriteLocateServiceRequest(const char* pcSkuName,
                                                      const char* pcSkuVersion)
 {
     CLog::Log(5, GetName(), "Writing Request...");
@@ -119,7 +119,7 @@ int CRequestLocateService::WriteLocateServiceRequest(const char* pcSkuName,
         CLog::Log(2, GetName(), "Could not get Hardware ID from system.");
     }
 
-    return FinishBaseBlock(201, 0, 0);   // li r4, 0xC9 ; li r5, 0 ; li r6, 0
+    FinishBaseBlock(201, 0, 0);   // li r4, 0xC9 ; li r5, 0 ; li r6, 0
 }
 
 // ---------------------------------------------------------------------------

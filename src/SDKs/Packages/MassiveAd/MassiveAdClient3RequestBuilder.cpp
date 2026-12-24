@@ -102,28 +102,23 @@ int CRequestBuilder::Suspend()
     if (CRequestManager::Instance() &&
         CRequestManager::Instance()->GetSharedCriticalSection()->TryEnter(GetName()))
     {
-        int lnResult;
-        if (mRequestList.GetSize() > 0)  // *(this + 0x20) = list.muCount
+        if (mRequestList.GetSize() <= 0)  // *(this + 0x20) = list.muCount
         {
-            mRequestList.GoToStart();
-
-            CRequestObject* lpRequest;
-            while ((lpRequest = static_cast<CRequestObject*>(mRequestList.GetCurrData())) != 0)
-            {
-                if (lpRequest->IsPending())
-                    lpRequest->Suspend();
-                mRequestList.GoToNext();
-            }
-
-            lnResult = 0;
+            CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetName());
+            return -998;  // -0x3E6
         }
-        else
+
+        CRequestObject* lpRequest;
+        for (mRequestList.GoToStart();
+             (lpRequest = static_cast<CRequestObject*>(mRequestList.GetCurrData())) != 0;
+             mRequestList.GoToNext())
         {
-            lnResult = -998;  // -0x3E6
+            if (lpRequest->IsPending())
+                lpRequest->Suspend();
         }
 
         CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetName());
-        return lnResult;
+        return 0;
     }
 
     return -696;  // -0x2B8
@@ -138,33 +133,26 @@ int CRequestBuilder::Suspend()
 // ---------------------------------------------------------------------------
 int CRequestBuilder::Resume()
 {
-    if (CRequestManager::Instance()->GetSharedCriticalSection()->TryEnter(GetName()))
+    if (!CRequestManager::Instance()->GetSharedCriticalSection()->TryEnter(GetName()))
+        return -696;  // -0x2B8
+
+    if (mRequestList.GetSize() <= 0)  // *(this + 0x20) = list.muCount
     {
-        int lnResult;
-        if (mRequestList.GetSize() > 0)  // *(this + 0x20) = list.muCount
-        {
-            mRequestList.GoToStart();
-
-            CRequestObject* lpRequest;
-            while ((lpRequest = static_cast<CRequestObject*>(mRequestList.GetCurrData())) != 0)
-            {
-                if (lpRequest->IsPending())
-                    lpRequest->Resume();
-                mRequestList.GoToNext();
-            }
-
-            lnResult = 0;
-        }
-        else
-        {
-            lnResult = -998;  // -0x3E6
-        }
-
         CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetName());
-        return lnResult;
+        return -998;  // -0x3E6
     }
 
-    return -696;  // -0x2B8
+    CRequestObject* lpRequest;
+    for (mRequestList.GoToStart();
+         (lpRequest = static_cast<CRequestObject*>(mRequestList.GetCurrData())) != 0;
+         mRequestList.GoToNext())
+    {
+        if (lpRequest->IsPending())
+            lpRequest->Resume();
+    }
+
+    CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetName());
+    return 0;
 }
 
 
@@ -176,9 +164,7 @@ int CRequestBuilder::Resume()
 // ---------------------------------------------------------------------------
 int CRequestBuilder::AddToRequestCollection(CRequestObject* pRequest)
 {
-    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    CMassiveListNode* lpNode = lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(pRequest) : 0;
-    if (!mRequestList.Append(lpNode))
+    if (!mRequestList.Append(new CMassiveListNode(pRequest)))
         return -1000;
     return 0;
 }

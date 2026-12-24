@@ -154,9 +154,8 @@ public:
 
     // @ 0x82BD3D90. Builds the outgoing locate-service block: SKU name (tag 61)
     // and SKU version (tag 62), then -- when the platform hardware address is
-    // available -- its MD5 hash (tag 29). Seals it with FinishBaseBlock(201, 0, 0)
-    // and returns that result.
-    int WriteLocateServiceRequest(const char* pcSkuName, const char* pcSkuVersion);
+    // available -- its MD5 hash (tag 29). Seals it with FinishBaseBlock(201, 0, 0).
+    void WriteLocateServiceRequest(const char* pcSkuName, const char* pcSkuVersion);
 
     // @ 0x82BD44E8. Called by CMassiveClientCore::HandleResponse. Shallow-copies
     // the parsed address-pair list into pOutList (one fresh CMassiveListNode per

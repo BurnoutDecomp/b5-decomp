@@ -100,7 +100,7 @@ int CRequestImpressionUpdate::CreateRequest(CRequestBuilder* pBuilder)
 // Block: 223, U32 41, [54,u8][38,u32][21,u32][50,u32][51,u64][52,u64][53,u16]
 //        [70,u16]; then ++mnReportCount.
 // ---------------------------------------------------------------------------
-unsigned long CRequestImpressionUpdate::AddModelReport(unsigned char uTag54, unsigned int nTag38,
+unsigned long CRequestImpressionUpdate::AddModelReport(unsigned int uTag54, unsigned int nTag38,
                                              unsigned int nTag21, unsigned int nTag50,
                                              unsigned long long nTag51, unsigned long long nTag52,
                                              unsigned short sTag53, unsigned short sTag70)
@@ -108,7 +108,7 @@ unsigned long CRequestImpressionUpdate::AddModelReport(unsigned char uTag54, uns
     WriteU8(223, 0);       // li r4, 0xDF
     WriteU32(41, 0);       // li r4, 0x29
     WriteU8(54, 0);        // li r4, 0x36
-    WriteU8(uTag54, 0);    // clrlwi r4, r30, 24
+    WriteU8(static_cast<unsigned char>(uTag54), 0);    // clrlwi r4, r30, 24
     WriteU8(38, 0);        // li r4, 0x26
     WriteU32(nTag38, 0);
     WriteU8(21, 0);        // li r4, 0x15
@@ -133,7 +133,7 @@ unsigned long CRequestImpressionUpdate::AddModelReport(unsigned char uTag54, uns
 // Block: 223, U32 46, [54,u8][38,u32][21,u32][50,u32][51,u64][52,u64][53,u16]
 //        [48,float]; then [70,u16]; then ++mnReportCount.
 // ---------------------------------------------------------------------------
-unsigned long CRequestImpressionUpdate::AddTextureRepor(unsigned char uTag54, unsigned int nTag38,
+unsigned long CRequestImpressionUpdate::AddTextureRepor(unsigned int uTag54, unsigned int nTag38,
                                               unsigned int nTag21, unsigned int nTag50,
                                               unsigned long long nTag51, unsigned long long nTag52,
                                               unsigned short sTag53, float fTag48,
@@ -142,7 +142,7 @@ unsigned long CRequestImpressionUpdate::AddTextureRepor(unsigned char uTag54, un
     WriteU8(223, 0);       // li r4, 0xDF
     WriteU32(46, 0);       // li r4, 0x2E
     WriteU8(54, 0);        // li r4, 0x36
-    WriteU8(uTag54, 0);    // clrlwi r4, r30, 24
+    WriteU8(static_cast<unsigned char>(uTag54), 0);    // clrlwi r4, r30, 24
     WriteU8(38, 0);        // li r4, 0x26
     WriteU32(nTag38, 0);
     WriteU8(21, 0);        // li r4, 0x15
@@ -169,7 +169,7 @@ unsigned long CRequestImpressionUpdate::AddTextureRepor(unsigned char uTag54, un
 // Byte-identical wire shape to AddTextureRepor (block type 46, float under tag
 // 48); a separate X360 symbol, reconstructed store-for-store.
 // ---------------------------------------------------------------------------
-unsigned long CRequestImpressionUpdate::AddVideoReport(unsigned char uTag54, unsigned int nTag38,
+unsigned long CRequestImpressionUpdate::AddVideoReport(unsigned int uTag54, unsigned int nTag38,
                                              unsigned int nTag21, unsigned int nTag50,
                                              unsigned long long nTag51, unsigned long long nTag52,
                                              unsigned short sTag53, float fTag48,
@@ -178,7 +178,7 @@ unsigned long CRequestImpressionUpdate::AddVideoReport(unsigned char uTag54, uns
     WriteU8(223, 0);       // li r4, 0xDF
     WriteU32(46, 0);       // li r4, 0x2E
     WriteU8(54, 0);        // li r4, 0x36
-    WriteU8(uTag54, 0);    // clrlwi r4, r30, 24
+    WriteU8(static_cast<unsigned char>(uTag54), 0);    // clrlwi r4, r30, 24
     WriteU8(38, 0);        // li r4, 0x26
     WriteU32(nTag38, 0);
     WriteU8(21, 0);        // li r4, 0x15
@@ -206,7 +206,7 @@ unsigned long CRequestImpressionUpdate::AddVideoReport(unsigned char uTag54, uns
 //        [49,float][70,u16]; then ++mnReportCount. (No tag-53 field; the float
 //        rides tag 49 instead of tag 48.)
 // ---------------------------------------------------------------------------
-unsigned long CRequestImpressionUpdate::AddAudioReport(unsigned char uTag54, unsigned int nTag38,
+unsigned long CRequestImpressionUpdate::AddAudioReport(unsigned int uTag54, unsigned int nTag38,
                                              unsigned int nTag21, unsigned int nTag50,
                                              unsigned long long nTag51, unsigned long long nTag52,
                                              float fTag49, unsigned short sTag70)
@@ -214,7 +214,7 @@ unsigned long CRequestImpressionUpdate::AddAudioReport(unsigned char uTag54, uns
     WriteU8(223, 0);       // li r4, 0xDF
     WriteU32(43, 0);       // li r4, 0x2B
     WriteU8(54, 0);        // li r4, 0x36
-    WriteU8(uTag54, 0);    // clrlwi r4, r30, 24
+    WriteU8(static_cast<unsigned char>(uTag54), 0);    // clrlwi r4, r30, 24
     WriteU8(38, 0);        // li r4, 0x26
     WriteU32(nTag38, 0);
     WriteU8(21, 0);        // li r4, 0x15
@@ -239,7 +239,7 @@ unsigned long CRequestImpressionUpdate::AddAudioReport(unsigned char uTag54, uns
 // Block: 224, U32 24, [38,u32][21,u32][51,u64][31,u8][32,u16]; then
 //        ++mnInteractionCount.
 // ---------------------------------------------------------------------------
-unsigned long CRequestImpressionUpdate::AddInteractionR(unsigned char uTag31, unsigned int nTag38,
+unsigned long CRequestImpressionUpdate::AddInteractionR(unsigned int uTag31, unsigned int nTag38,
                                               unsigned int nTag21, unsigned long long nTag51,
                                               unsigned short sTag32)
 {
@@ -252,7 +252,7 @@ unsigned long CRequestImpressionUpdate::AddInteractionR(unsigned char uTag31, un
     WriteU8(51, 0);         // li r4, 0x33
     WriteU64(nTag51, 0);
     WriteU8(31, 0);         // li r4, 0x1F
-    WriteU8(uTag31, 0);     // clrlwi r4, r30, 24
+    WriteU8(static_cast<unsigned char>(uTag31), 0);     // clrlwi r4, r30, 24
     WriteU8(32, 0);         // li r4, 0x20
     WriteU16(sTag32, 0);
     ++mnInteractionCount;   // lhz/addi/sth 0x52

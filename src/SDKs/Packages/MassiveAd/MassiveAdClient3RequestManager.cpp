@@ -137,14 +137,14 @@ int CRequestManager::SubmitRequest(CRequestObject* pRequest)
     if (!mCriticalSection.TryEnter("CRequestManager::PrepareForShutdown"))
         return -696;
 
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    CMassiveListNode* lpNode =
-        lpMemory ? ::new (lpMemory) CMassiveListNode(pRequest) // bl CMassiveListNode ctor
-                 : 0;                                          // li r4, 0
-    int lnResult = mRequestQueue.Append(lpNode) ? 0 : -698;   // bl Append; cmpwi
+    if (!mRequestQueue.Append(new CMassiveListNode(pRequest)))
+    {
+        mCriticalSection.Exit("CRequestManager::SubmitRequest");
+        return -698;
+    }
 
     mCriticalSection.Exit("CRequestManager::SubmitRequest");
-    return lnResult;
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,27 +161,19 @@ int CRequestManager::RemoveRequest(CRequestObject* pRequest)
 
     CLog::Log(5, GetName(), "Removing Request", pRequest); // STUB(5, mpcName, fmt, req)
 
-    mRequestQueue.GoToStart();
-    int lnResult;
-    for (;;)
+    void* lpCurr;
+    for (mRequestQueue.GoToStart(); (lpCurr = mRequestQueue.GetCurrData()) != 0; mRequestQueue.GoToNext())
     {
-        void* lpCurr = mRequestQueue.GetCurrData();
-        if (!lpCurr)                                        // walked off the end
+        if (lpCurr == pRequest)  // found it
         {
-            lnResult = -697;
-            break;
+            mRequestQueue.Remove(mRequestQueue.mpCurrent, 1);  // Remove(mpCurrent, delete)
+            mCriticalSection.Exit("CRequestManager::RemoveRequest");
+            return 0;
         }
-        if (lpCurr == pRequest)                             // found it
-        {
-            mRequestQueue.Remove(mRequestQueue.mpCurrent, 1); // Remove(mpCurrent, delete)
-            lnResult = 0;
-            break;
-        }
-        mRequestQueue.GoToNext();
     }
 
     mCriticalSection.Exit("CRequestManager::RemoveRequest");
-    return lnResult;
+    return -697;
 }
 
 // ---------------------------------------------------------------------------
