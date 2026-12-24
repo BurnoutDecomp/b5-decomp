@@ -136,13 +136,7 @@ AptRenderItemDynamicText::AptRenderItemDynamicText(const AptRenderItemDynamicTex
     // copy-construct via TextFormat::TextFormat(const TextFormat*) @0x82AEC320;
     // pool exhaustion (or a null source) leaves null.
     if (pSource->mpTextFormat)
-    {
-        void* pMem = gpNonGCPoolManager->Allocate(sizeof(TextFormat));
-        mpTextFormat = pMem
-            ? reinterpret_cast<AptValue*>(
-                  new (pMem) TextFormat(reinterpret_cast<const TextFormat*>(pSource->mpTextFormat)))
-            : 0;
-    }
+        mpTextFormat = reinterpret_cast<AptValue*>(new TextFormat(reinterpret_cast<const TextFormat*>(pSource->mpTextFormat)));
     else
         mpTextFormat = 0;
 }

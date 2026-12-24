@@ -50,13 +50,8 @@
 
 // The authored default-text constants the X360 stamps (the .rdata float literals
 // flt_82006D70 / flt_82001D9C / flt_82013FB0 the builder loads).
-static const float  KF_DEFAULT_TEXT_MARGIN_LOW  = -2.0f;  // flt_82006D70
-static const float  KF_DEFAULT_TEXT_MARGIN_HIGH =  2.0f;  // flt_82001D9C
-static const float  KF_DEFAULT_TEXT_FONT_SIZE   = 12.0f;  // flt_82013FB0
 // The text-character per-type flag the builder OR-s into mnRefAndFlags' low half.
-static const uint32_t KU_TEXT_CHARACTER_FLAG    = 0x8000u;
 // The .apt dynamic-text character type tag.
-static const int32_t  KI_CHARACTER_TYPE_TEXT    = 2;
 
 // ---- the cached default-character template singletons (X360 .data) ------------
 AptCharacterDynamicText* AptCharacterHelper::spDefaultTextCharacter  = 0;  // off_8324E498
@@ -65,53 +60,40 @@ AptCharacter*            AptCharacterHelper::spDefaultMovieCharacter = 0;  // of
 // ---------------------------------------------------------------------------
 // CreateTextCharacterInst @0x82B010C0
 // ---------------------------------------------------------------------------
-AptCIH* AptCharacterHelper::CreateTextCharacterInst()
+void AptCharacterHelper::CreateTextCharacterInst()
 {
-    // Allocate the shared default dynamic-text character template from the non-GC
-    // pool and zero it (the X360 Allocate(68) + memset(.,0,68)).
-    spDefaultTextCharacter =
-        static_cast<AptCharacterDynamicText*>(gpNonGCPoolManager->Allocate(sizeof(AptCharacterDynamicText)));
+    spDefaultTextCharacter = static_cast<AptCharacterDynamicText*>(gpNonGCPoolManager->Allocate(sizeof(AptCharacterDynamicText)));
     std::memset(spDefaultTextCharacter, 0, sizeof(AptCharacterDynamicText));
 
-    AptCharacterDynamicText* pTemplate = spDefaultTextCharacter;
+    spDefaultTextCharacter->mnType = 2;
+    spDefaultTextCharacter->mfMarginLeft = -2.0f;
+    spDefaultTextCharacter->mfMarginTop = -2.0f;
+    spDefaultTextCharacter->mfMarginRight = 2.0f;
+    spDefaultTextCharacter->mfMarginBottom = 2.0f;
+    spDefaultTextCharacter->mnAuthoredReserved0 = 0;
+    spDefaultTextCharacter->mnAuthoredReserved1 = 0;
+    spDefaultTextCharacter->mfFontSize = 12.0f;
+    spDefaultTextCharacter->mnAuthoredReserved2 = 0;
+    spDefaultTextCharacter->mnAuthoredReserved3 = 0;
+    spDefaultTextCharacter->mnAuthoredReserved4 = 0;
+    spDefaultTextCharacter->mpDefaultText = 0;
+    spDefaultTextCharacter->mpVariableName = 0;
+    spDefaultTextCharacter->mnDefaultGlyphIndex = -1;
 
-    // Authored layout defaults stamped into the template (in the X360 store order).
-    pTemplate->mnType = KI_CHARACTER_TYPE_TEXT;                  // [c:0x00]
-    pTemplate->mfMarginLeft   = KF_DEFAULT_TEXT_MARGIN_LOW;      // [c:0x10] -2
-    pTemplate->mfMarginTop    = KF_DEFAULT_TEXT_MARGIN_LOW;      // [c:0x14] -2
-    pTemplate->mfMarginRight  = KF_DEFAULT_TEXT_MARGIN_HIGH;     // [c:0x18]  2
-    pTemplate->mfMarginBottom = KF_DEFAULT_TEXT_MARGIN_HIGH;     // [c:0x1C]  2
-    pTemplate->mnAuthoredReserved0 = 0;                          // [c:0x24]
-    pTemplate->mnAuthoredReserved1 = 0;                          // [c:0x28]
-    pTemplate->mfFontSize = KF_DEFAULT_TEXT_FONT_SIZE;           // [c:0x2C] 12.0
-    pTemplate->mnAuthoredReserved2 = 0;                          // [c:0x30]
-    pTemplate->mnAuthoredReserved3 = 0;                          // [c:0x34]
-    pTemplate->mnAuthoredReserved4 = 0;                          // [c:0x38]
-    pTemplate->mpDefaultText = 0;                          // [c:0x3C] szInitialText
-    pTemplate->mpVariableName = 0;                         // [c:0x40] szVariable (a char*, not a dword)
-    // No default glyph resolved yet (the X360 seeds the index to -1 before the walk).
-    pTemplate->mnDefaultGlyphIndex = -1;                         // [c:0x20]
+    // The first font character of the level 0 movie is the default font (0x82B011B4..0x82B011EC).
+    AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(
+        _AptGetAnimationAtLevel(0)->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
+    spDefaultTextCharacter->mpFixupLink = pAnim->mpCharacterTable[0];
+    spDefaultTextCharacter->mnFlags |= 0x8000;
 
-    // Resolve the default font from the level-0 movie. The X360 reaches the
-    // font-list-bearing character through the level-0 animation node's spine, all
-    // named members: node -> char-inst -> render-item -> character -> fixup-link.
-    AptCIH* pLevel0 = _AptGetAnimationAtLevel(0);
-    AptCharacter* pFontOwner =
-        pLevel0->mpCharacterInst->mpRenderItem->mpCharacter->mpFixupLink;
-
-    // Take the default font character + its default glyph index from that owner's
-    // embedded movie def-base (AptResolveDefaultTextFont -- the native-8 named-member
-    // walk). The font character is stored in the template's mpFixupLink slot (the
-    // AptCharacter back-link), the glyph index in mnDefaultGlyphIndex.
-    pTemplate->mpFixupLink =
-        AptResolveDefaultTextFont(pFontOwner, &pTemplate->mnDefaultGlyphIndex);
-
-    // Mark the template as a text character (per-type flag in the low half of the
-    // packed ref/flags word; the X360 OR-s 0x8000 into that halfword).
-    pTemplate->mnRefAndFlags |= KU_TEXT_CHARACTER_FLAG;
-
-    // The X360 returns the level-0 animation node it walked.
-    return pLevel0;
+    for (int32_t i = 0; i < pAnim->mnCharacterCount; ++i)
+    {
+        if (pAnim->mpCharacterTable[i]->mnType == 3)
+        {
+            spDefaultTextCharacter->mnDefaultGlyphIndex = i;
+            break;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -137,41 +119,16 @@ AptCIH* AptCharacterHelper::CreateTextCharacterInst()
 // template's mpFixupLink (the movie template's analogue of the text builder's default-
 // font resolve). The return is the level-0 node the walk started from.
 // ---------------------------------------------------------------------------
-AptCIH* AptCharacterHelper::CreateMovieCharacterInst()
+void AptCharacterHelper::CreateMovieCharacterInst()
 {
-    // Allocate the shared default movie-clip character template from the non-GC pool
-    // and zero it (the X360/PS3 Allocate(68) + memset(.,0,68)).
-    spDefaultMovieCharacter =
-        static_cast<AptCharacter*>(gpNonGCPoolManager->Allocate(sizeof(AptCharacterDynamicText)));
+    spDefaultMovieCharacter = static_cast<AptCharacter*>(gpNonGCPoolManager->Allocate(sizeof(AptCharacterDynamicText)));
     std::memset(spDefaultMovieCharacter, 0, sizeof(AptCharacterDynamicText));
 
-    AptCharacter* pTemplate = spDefaultMovieCharacter;
-
-    // Movie-clip character type tag.
-    pTemplate->mnType = 5;                                       // [c:0x00] *pDynamicMovie = 5
-
-    // Resolve the level-0 movie's default character (the same named spine the text
-    // builder walks: node -> char-inst -> render-item -> character -> fixup-link).
-    // PS3 @0xF5701C does FOUR loads (...+0x20,+4,+4,+4) -- the trailing ->mpFixupLink
-    // was dropped here; +0x20 must be read off mpCharacter->mpFixupLink, not mpCharacter.
-    AptCIH* pLevel0 = _AptGetAnimationAtLevel(0);
-    AptCharacter* pSpineChar =
-        pLevel0->mpCharacterInst->mpRenderItem->mpCharacter->mpFixupLink;
-
-    // mpFixupLink = **(pSpineChar + 0x20): on the console, char+0x20 is the charTable
-    // slot of the movie root embedded at char+0x10 (console def-base charTable@0x10),
-    // so the double-deref reads mpCharacterTable[0] -- the movie's own root character.
-    // Native-8: the embed is at char+0x20 (KU_AptEmbeddedMovieOff) and the table at
-    // def+0x20 (static_assert-locked), so the same read is the NAMED def-base walk
-    // (the old raw char+0x20 read landed on the widened frame-count/pad slots).
-    AptCharacterAnimation* const pMovieRoot = AptGetMovieCharacterAnimation(pSpineChar);
-    pTemplate->mpFixupLink = pMovieRoot->mpCharacterTable[0];    // [c:0x04] **(.+0x20)
-
-    // The per-type flag the builder OR-s into the low half of the packed ref/flags word.
-    pTemplate->mnRefAndFlags |= 0x8000u;                         // [c:0x08] |= 0x8000
-
-    // The X360/PS3 return the level-0 animation node the walk started from.
-    return pLevel0;
+    spDefaultMovieCharacter->mnType = 5;
+    AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(
+        _AptGetAnimationAtLevel(0)->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
+    spDefaultMovieCharacter->mpFixupLink = pAnim->mpCharacterTable[0];
+    spDefaultMovieCharacter->mnFlags |= 0x8000;
 }
 
 // ---------------------------------------------------------------------------
@@ -229,60 +186,4 @@ AptCIH* _AptGetAnimationAtLevel(int nLevel)
     lpNew->setGCRoot(1);
     GetTargetSim()->GetAnimationTarget()->GetDisplayList()->AsState()->insert(nLevel, lpNew);
     return lpNew;
-}
-
-// ---------------------------------------------------------------------------
-// AptResolveDefaultTextFont -- the default-font resolve folded into the X360's
-// CreateTextCharacterInst @0x82B010C0 (cross-checked vs the PS3 DecFIGS DWARF
-// AptCharacterHelper::CreateTextCharacterInst @0xF570B4, which decompiles the same
-// walk with cleaner control flow):
-//
-//   v2 = pFontOwner + 16;                  // the embedded movie root
-//   *pTemplate->mpFixupLink = **(v2 + 0x10);   // first char-table entry's first member
-//   count = *(v2 + 12);                    // character-table count
-//   if (count > 0) {
-//     table = *(v2 + 16);                  // character-table base (AptCharacter*[])
-//     for (idx = 0; idx < count; ++idx)
-//       if (**table[idx] == 3) {           // char mnType == 3 (font)
-//         *pnDefaultGlyphIndex = idx; break;
-//       }
-//   }
-//   return the resolved font character (mpFixupLink result).
-//
-// GUIAPT64 native-8 (transcoded): pFontOwner+16 is the CONSOLE embedded movie root
-// (console header 0x10; count@+12 / table@+16 are the console def-base charCount@0x0C
-// / charTable@0x10). On the native-8 gate the embed is at char+0x20
-// (KU_AptEmbeddedMovieOff) and the def-base IS the serialized-64 AptCharacterAnimation
-// (charCount@0x18 / charTable@0x20, static_assert-locked) -- so the walk goes by NAMED
-// members; the old console offsets landed on the widened record's frames/pad slots
-// (a garbage count + pointer). The font character (charTable[0], the console
-// **(v2+0x10)) is returned (stored into the template's mpFixupLink slot by the
-// caller), and the default glyph index is written through pnDefaultGlyphIndex (the
-// X360 seeds it to -1 first; this routine only sets it when a type-3 font character
-// is found).
-// ---------------------------------------------------------------------------
-AptCharacter* AptResolveDefaultTextFont(AptCharacter* pFontOwner, int32_t* pnDefaultGlyphIndex)
-{
-    if (pFontOwner == 0)
-        return 0;
-
-    // v2 = the movie def-base embedded at pFontOwner + KU_AptEmbeddedMovieOff [c:0x10].
-    AptCharacterAnimation* const pMovieRoot = AptGetMovieCharacterAnimation(pFontOwner);
-
-    // **(v2 + 0x10): the character table's first entry (the movie's own root character).
-    AptCharacter* const pFontCharacter = pMovieRoot->mpCharacterTable[0];
-
-    // Walk the character table for the first font character (mnType == 3) and record
-    // its index as the default glyph index.
-    const int32_t nCount = pMovieRoot->mnCharacterCount;         // *(v2 + 12) console
-    for (int32_t i = 0; i < nCount; ++i)
-    {
-        if (pMovieRoot->mpCharacterTable[i]->mnType == 3)        // **(table + 4*idx) == 3 (font)
-        {
-            *pnDefaultGlyphIndex = i;
-            break;
-        }
-    }
-
-    return pFontCharacter;
 }

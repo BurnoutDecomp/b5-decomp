@@ -45,7 +45,11 @@ struct AptCharacter
     union
     {
         volatile uint32_t mnRefAndFlags;
-        volatile uint16_t mnRenderRefCount;  // ARTIST high halfword at +8
+        struct
+        {
+            uint16_t          mnRenderRefCount;   // ARTIST high halfword at +8
+            volatile uint16_t mnFlags;            // ARTIST low halfword at +0xA (lhz / sth 0x82AFE5C4..0x82AFE5E8)
+        };
     };
     AptFile*          mpAnimationFile;
 

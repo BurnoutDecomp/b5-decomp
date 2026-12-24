@@ -133,7 +133,7 @@ struct AptDisplayList
     // it to the target's clip-event set cache (when it has load/unload handlers), and
     // (when bRunLoad) queue its load/init clip events. STATIC: the X360 takes the scene
     // node in r3 (no AptDisplayList `this`).
-    static void _addToSetCaches(AptCIH* pNode, uint8_t bRunLoad);
+    static void _addToSetCaches(AptCIH* pNode, int bRunLoad);
 
     // ReplaceDisplyListItem @0x82B0B2B8 -- reconcile the node already at a depth
     // (pExisting) with a re-issued placement: replace it when the command names a new

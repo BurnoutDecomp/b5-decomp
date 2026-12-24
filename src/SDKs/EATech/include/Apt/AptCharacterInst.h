@@ -118,6 +118,10 @@ struct AptCharacterInst
 
     // The reference's AptCharacterInst type predicates (AptCharacterInst.h:74..): GetCharacterType() compared with the type.
     // AptCIH::GetBoundingRect (ARTIST 0x82AE2B30) calls them through the instance pointer it holds.
+    bool IsSpriteInst() const
+    {
+        return GetTypeTag() == 5 || GetTypeTag() == 16;
+    }
     bool IsSpriteInstBase() const
     {
         return GetTypeTag() == 5 || GetTypeTag() == 9;

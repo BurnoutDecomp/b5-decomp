@@ -162,44 +162,34 @@ void AptCharacterTextInst::SetText(AptCIH* pScope)
 
     // Walk the display-list scope up to the nearest movie-clip-like ancestor.
     AptCIH* pNode = pScope;
-    if (pNode)
+    while (pNode)
     {
-        while (true)
-        {
-            // x64 type tag = mTypeFlags & 0x3F (the console read was >>26, the
-            // X360 big-endian position -- it reads garbage on the x64 layout).
-            const int nType = pNode->mpCharacterInst->GetTypeTag();
-            const bool bScope = (nType == 5u || nType == 9u);
-            if (bScope || !pNode->mpDisplayListParent)
-                break;
-            pNode = pNode->mpDisplayListParent;
-        }
+        if (pNode->IsSpriteInstBase() || !pNode->GetDisplayListParent())
+            break;
+        pNode = pNode->GetDisplayListParent();
     }
 
     AptValue* pVariable = gAptActionInterpreter.getVariable(pNode, 0, &rVarName, 1, 1, 0);
 
-    if (pVariable->getIsDefined())
-    {
-        // The variable resolved -> render its value into the field text.
-        pVariable->toString(GetTextItemWritable()->GetTextValueWritable());
-    }
-    else
+    if (!pVariable->getIsDefined())
     {
         // Undefined -> seed from the asset's default text, store it, and write the
         // variable back so the binding has a value.
-        AptString* pSeed = AptString::Create("");   // "" ATTESTED: 0x820046A7 is a NUL byte in the rodata literal pool (dump 0x82004690..0x820046CF -- between "%s%s%s%s%s" @0x8200469C and "::" @0x820046A8), i.e. the shared empty-string terminator
+        AptString* pSeed = AptString::Create();   // seed "" at 0x820046A7
 
-        const char* pDefaultText =
-            static_cast<AptCharacterDynamicText*>(mpRenderItem->mpCharacter)->mpDefaultText;
-        if (!pDefaultText)
-            pDefaultText = "";   // FLAG [empty-string fallback @0x82143A36]
-
-        EAStringC defaultText(pDefaultText);
-        *pSeed->GetInternalString() = defaultText;
+        if (static_cast<const AptCharacterDynamicText*>(GetCharacterConst())->mpDefaultText)
+            *pSeed->GetInternalString() = EAStringC(static_cast<const AptCharacterDynamicText*>(GetCharacterConst())->mpDefaultText);
+        else
+            *pSeed->GetInternalString() = EAStringC("");   // "" at 0x82143A36
 
         *GetTextItemWritable()->GetTextValueWritable() = *pSeed->GetInternalString();
 
         gAptActionInterpreter.setVariable(pNode, 0, &rVarName, pSeed, 1, 1, 0);
+    }
+    else
+    {
+        // The variable resolved -> render its value into the field text.
+        pVariable->toString(GetTextValueWritable());
     }
 }
 
@@ -219,43 +209,34 @@ void AptCharacterTextInst::UpdateText(AptCIH* pScope)
 
     EAStringC resolvedText;   // default = empty
 
-    // Walk the display-list scope up to the nearest movie-clip-like ancestor.
+    // Walk the display-list scope up to the nearest movie-clip-like ancestor (0x82B060B0..0x82B060EC).
     AptCIH* pNode = pScope;
-    if (pNode)
+    while (pNode)
     {
-        while (true)
-        {
-            // x64 type tag = mTypeFlags & 0x3F (the console read was >>26 -- see SetText).
-            const int nType = pNode->mpCharacterInst->GetTypeTag();
-            const bool bScope = (nType == 5u || nType == 9u);
-            if (bScope || !pNode->mpDisplayListParent)
-                break;
-            pNode = pNode->mpDisplayListParent;
-        }
+        if (pNode->IsSpriteInstBase() || !pNode->GetDisplayListParent())
+            break;
+        pNode = pNode->GetDisplayListParent();
     }
 
     AptValue* pVariable = gAptActionInterpreter.getVariable(pNode, 0, &rVarName, 1, 1, 0);
 
-    if (pVariable->getIsDefined())
+    if (!pVariable->getIsDefined())
     {
-        pVariable->toString(&resolvedText);
+        if (static_cast<const AptCharacterDynamicText*>(GetCharacterConst())->mpDefaultText)
+            resolvedText = EAStringC(static_cast<const AptCharacterDynamicText*>(GetCharacterConst())->mpDefaultText);
+        else
+            resolvedText = EAStringC("");   // "" at 0x82143A37
     }
     else
     {
-        const char* pDefaultText =
-            static_cast<AptCharacterDynamicText*>(mpRenderItem->mpCharacter)->mpDefaultText;
-        if (!pDefaultText)
-            pDefaultText = "";   // FLAG [empty-string fallback @0x82143A37]
-        EAStringC defaultText(pDefaultText);
-        resolvedText = defaultText;
+        pVariable->toString(&resolvedText);
     }
 
     // Only restamp + mark dirty when the displayed text actually changed.
     if (!(*GetTextItemConst()->GetTextValueConst() == resolvedText))
     {
-        AptRenderItemDynamicText* pWritable = GetTextItemWritable();
-        *pWritable->GetTextValueWritable() = resolvedText;
-        pWritable->ClearStateFlags(1u);   // clear "valid" bit 0
-        pWritable->SetStateFlags(2u);     // set "changed/dirty" bit 1
+        SetTextValue(resolvedText);
+        ClearStateFlags(1u);   // clear "valid" bit 0
+        SetStateFlags(2u);     // set "changed/dirty" bit 1
     }
 }

@@ -579,7 +579,7 @@ extern EA::Thread::ThreadLocalStorage gAptTargetTls;   // unk_8324E814
 
 // AptUpdateZombieVector @0x82B0.. (homed in AptGC.cpp) -- reap the per-target zombie
 // vector, retiring the entries flagged this pass. Canonical void* return.
-extern void* AptUpdateZombieVector(char bClear);
+extern void AptUpdateZombieVector(bool bClear);
 
 // ===========================================================================
 // AptCommonShutdown @0x82B0AC08 -- release the shared Apt runtime state.
@@ -948,7 +948,7 @@ void AptUpdateShutdown(int bQuiet)
 
     // Reap every zombie this pass (the r3 result is the dead leftover carried into
     // AptGC::CleanAll below).
-    AptUpdateZombieVector(1);
+    AptUpdateZombieVector(true);
 
     // Free the saved-input checkpoint list (dword_8324D810). StringAsVec @0x82AF83F8 is
     // the AptFileSavedInputStateVector destructor -- Clear() releases the elements + the

@@ -79,7 +79,7 @@ extern AptRenderManagerQueue gAptRenderManagerQueue;   // dword_8324E7D8
 
 // AptUpdateZombieVector (XB1 sub_140830A40) -- walk the per-target zombie vector,
 // retiring the entries flagged this pass. HOMED in AptGC.cpp.
-void* AptUpdateZombieVector(char bAll);
+void AptUpdateZombieVector(bool bAll);
 
 // MakeAptAnimationTarget (the @0x82AFF648 ctor, built from the AptUpdateParams block)
 // is now HOMED in AptAnimationTarget.cpp next to the ctor it wraps -- its declaration
@@ -325,7 +325,7 @@ void AptTarget::Shutdown()
     }
 
     // ---- retire all pending zombies ----
-    AptUpdateZombieVector(1);
+    AptUpdateZombieVector(true);
 
     // ---- destroy + free the loader ----
     AptLoader* pLoader = mpLoader;                  // v5 = *(this + 0x1C)

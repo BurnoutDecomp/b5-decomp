@@ -105,13 +105,7 @@ int32_t AptCharacterAnimation::IsImport(int32_t nId)
 // UnmapCharacter @0x7E36CC -- index of pCharacter in the character table.
 int32_t AptCharacterAnimation::UnmapCharacter(AptCharacter* pCharacter)
 {
-    if (mnCharacterCount <= 0)
-        return -1;
-    if (mpCharacterTable[0] == pCharacter)
-        return 0;
-    if (mnCharacterCount == 1)
-        return -1;
-    for (int32_t i = 1; i < mnCharacterCount; ++i)
+    for (int32_t i = 0; i < mnCharacterCount; ++i)
     {
         if (mpCharacterTable[i] == pCharacter)
             return i;
@@ -124,14 +118,11 @@ int32_t AptCharacterAnimation::UnmapCharacter(AptCharacter* pCharacter)
 // imports still owned by the source movie, so they are left alone.
 void AptCharacterAnimation::ClearCharacterList() const
 {
-    for (int32_t i = 1; i < mnCharacterCount; ++i)
+    const int32_t nCount = mnCharacterCount;
+    for (int32_t i = 1; i < nCount; ++i)
     {
-        AptCharacter* pCharacter = mpCharacterTable[i];
-        if (pCharacter)
-        {
-            if (pCharacter->mnType != 9)
-                pCharacter->ReleaseCharacterReference();
-        }
+        if (mpCharacterTable[i] && mpCharacterTable[i]->mnType != 9)
+            mpCharacterTable[i]->ReleaseCharacterReference();
     }
 }
 
@@ -141,75 +132,52 @@ void AptCharacterAnimation::IncCharacterList(AptFilePtr filePtr) const
 {
     for (int32_t i = 1; i < mnCharacterCount; ++i)
     {
-        AptCharacter* pCharacter = mpCharacterTable[i];
-        if (pCharacter)
+        if (mpCharacterTable[i])
         {
-            if (!pCharacter->mpAnimationFile)
-            {
-                // AptSharedPtr assignment into the character's animation-file
-                // slot (inc new, dec old). The old ref is null in this branch.
-                AptFile* newp = filePtr.pData;
-                AptFile* oldp = pCharacter->mpAnimationFile;
-                pCharacter->mpAnimationFile = newp;
-                if (newp)
-                    AptSharedPtrIncRef(newp);
-                if (oldp && AptSharedPtrDecRef(oldp) == 0)
-                    AptSharedPtrDelete(oldp);
-            }
-            pCharacter->AddCharacterReference();
+            if (!mpCharacterTable[i]->mpAnimationFile)
+                *reinterpret_cast<AptFilePtr*>(&mpCharacterTable[i]->mpAnimationFile) = filePtr;
+            mpCharacterTable[i]->AddCharacterReference();
         }
     }
 }
 
 // ARTIST Link 0x82AFE158: resolve imports and native character indices.
-void AptCharacterAnimation::Link(void* pData, void* pDataBlock)
+void AptCharacterAnimation::Link(void* /*pData*/, void* /*pDataBlock*/)
 {
-    (void)pData;
-    (void)pDataBlock;
-    // ARTIST 0x82AFE158, recovered from the original image: sixteen-byte
-    // imports and four-byte character and glyph slots.
     for (int32_t i = 0; i < mnImportCount; ++i)
     {
-        AptImportEntry& entry = mpImportTable[i];
-        mpCharacterTable[entry.mnId] = entry.mpFile->FindExport(entry.mpClassName);
-        AptCharacter* character = mpCharacterTable[entry.mnId];
-        if (character)
+        mpCharacterTable[mpImportTable[i].mnId] = reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile)->pData->FindExport(mpImportTable[i].mpClassName);
+        if (mpCharacterTable[mpImportTable[i].mnId])
         {
-            AptFile* oldFile = character->mpAnimationFile;
-            character->mpAnimationFile = entry.mpFile;
-            if (entry.mpFile != 0)
-                AptSharedPtrIncRef(entry.mpFile);
-            if (oldFile != 0 && AptSharedPtrDecRef(oldFile) == 0)
-                AptSharedPtrDelete(oldFile);
-            mpCharacterTable[entry.mnId]->AddCharacterReference();
+            *reinterpret_cast<AptFilePtr*>(&mpCharacterTable[mpImportTable[i].mnId]->mpAnimationFile) =
+                *reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile);
+            mpCharacterTable[mpImportTable[i].mnId]->AddCharacterReference();
         }
     }
+
+    // A font's glyphs and a morph's two shapes are character ids until now (0x82AFE250..0x82AFE320).
     for (int32_t i = 0; i < mnCharacterCount; ++i)
     {
-        AptCharacter* character = mpCharacterTable[i];
-        if (!character) continue;
-        if (character->mnType == 8)
+        if (mpCharacterTable[i])
         {
-            AptCharacterMorph* morph = static_cast<AptCharacterMorph*>(character);
-            morph->mpStartCharacter = mpCharacterTable[reinterpret_cast<intptr_t>(morph->mpStartCharacter)];
-            morph->mpEndCharacter = mpCharacterTable[reinterpret_cast<intptr_t>(morph->mpEndCharacter)];
-        }
-        else if (character->mnType == 3)
-        {
-            AptCharacterFont* font = static_cast<AptCharacterFont*>(character);
-            for (int32_t g = 0; g < font->mnGlyphCount; ++g)
-                font->mpGlyphs[g] = mpCharacterTable[reinterpret_cast<intptr_t>(font->mpGlyphs[g])];
+            switch (mpCharacterTable[i]->mnType)
+            {
+            case 3:
+                for (int32_t j = 0; j < static_cast<AptCharacterFont*>(mpCharacterTable[i])->mnGlyphCount; ++j)
+                    static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs[j] = mpCharacterTable[reinterpret_cast<intptr_t>(static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs[j])];
+                break;
+            case 8:
+                static_cast<AptCharacterMorph*>(mpCharacterTable[i])->mpStartCharacter = mpCharacterTable[reinterpret_cast<intptr_t>(static_cast<AptCharacterMorph*>(mpCharacterTable[i])->mpStartCharacter)];
+                static_cast<AptCharacterMorph*>(mpCharacterTable[i])->mpEndCharacter = mpCharacterTable[reinterpret_cast<intptr_t>(static_cast<AptCharacterMorph*>(mpCharacterTable[i])->mpEndCharacter)];
+                break;
+            default:
+                break;
+            }
         }
     }
 }
 
 // ARTIST Resolve 0x82AFF5E0 relocates the constant table around Fixup.
-namespace
-{
-    template<class T> void AptRelocate(T*& p, intptr_t base)
-    { if (p) p = reinterpret_cast<T*>(reinterpret_cast<intptr_t>(p) + base); }
-}
-
 // ARTIST writes the nullable offset before Fixup at 0x82AFF608 and again at 0x82AFF630.
 #if defined(_XBOX) && defined(_MSC_VER)
 #endif
@@ -229,60 +197,58 @@ void AptCharacterAnimation::Resolve(void* pBase, AptConstFile* pConstFile, void*
 // ARTIST 0x82AFF268: relocate native 32-bit character and import records.
 void AptCharacterAnimation::Fixup(void* pBase, AptConstFile* pConstFile, void* pBlock)
 {
-    const intptr_t base = reinterpret_cast<intptr_t>(pBase);
-    AptRelocate(mpCharacterTable, base);
-    AptRelocate(mpInitList, base);
+    const intptr_t nBase = reinterpret_cast<intptr_t>(pBase);
+
+    mpCharacterTable = mpCharacterTable ? reinterpret_cast<AptCharacter**>(reinterpret_cast<intptr_t>(mpCharacterTable) + nBase) : 0;
+    mpInitList = mpInitList ? reinterpret_cast<AptInitEntry*>(reinterpret_cast<intptr_t>(mpInitList) + nBase) : 0;
+
     for (int32_t i = 0; i < mnInitListCount; ++i)
-        AptRelocate(mpInitList[i].mpInitObject, base);
+        mpInitList[i].mpInitObject = mpInitList[i].mpInitObject ? reinterpret_cast<void*>(reinterpret_cast<intptr_t>(mpInitList[i].mpInitObject) + nBase) : 0;
+
     for (int32_t i = 0; i < mnCharacterCount; ++i)
     {
-        AptRelocate(mpCharacterTable[i], base);
-        AptCharacter* p = mpCharacterTable[i];
-        if (!p) continue;
-        p->mpFixupLink = mpCharacterTable[0];
-        switch (p->mnType)
+        mpCharacterTable[i] = mpCharacterTable[i] ? reinterpret_cast<AptCharacter*>(reinterpret_cast<intptr_t>(mpCharacterTable[i]) + nBase) : 0;
+        if (mpCharacterTable[i])
         {
-        case 1:
-            static_cast<AptCharacterShape*>(p)->mRenderingUnit = gAptFuncs.pfnLoadRenderingUnit(pBlock, i);
-            break;
-        case 2:
-        {
-            AptCharacterDynamicText* text = static_cast<AptCharacterDynamicText*>(p);
-            AptRelocate(text->mpDefaultText, base);
-            AptRelocate(text->mpVariableName, base);
-            break;
+            mpCharacterTable[i]->mpFixupLink = mpCharacterTable[0];
+            switch (mpCharacterTable[i]->mnType)
+            {
+            case 1:
+                static_cast<AptCharacterShape*>(mpCharacterTable[i])->mRenderingUnit = gAptFuncs.pfnLoadRenderingUnit(pBlock, i);
+                break;
+            case 2:
+                static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpDefaultText = static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpDefaultText ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpDefaultText) + nBase) : 0;
+                static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpVariableName = static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpVariableName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpVariableName) + nBase) : 0;
+                break;
+            case 3:
+                static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName = static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName) + nBase) : 0;
+                static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs = static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs ? reinterpret_cast<AptCharacter**>(reinterpret_cast<intptr_t>(static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs) + nBase) : 0;
+                break;
+            case 5:
+            case 9:
+                static_cast<AptCharacterSprite*>(mpCharacterTable[i])->mMovie.resolve(nBase, pConstFile, &mnParsedValueCount);
+                break;
+            case 10:
+                static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs = static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs ? reinterpret_cast<AptStaticTextParagraph*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs) + nBase) : 0;
+                for (int32_t j = 0; j < static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->miNumParagraphs; ++j)
+                    static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs[j].mpGlyphs = static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs[j].mpGlyphs ? reinterpret_cast<AptStaticTextGlyph*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs[j].mpGlyphs) + nBase) : 0;
+                break;
+            default:
+                break;
+            }
+            mpCharacterTable[i]->SetupCharacter();
         }
-        case 3:
-        {
-            AptCharacterFont* font = static_cast<AptCharacterFont*>(p);
-            AptRelocate(font->mpName, base);
-            AptRelocate(font->mpGlyphs, base);
-            break;
-        }
-        case 5: case 9:
-            reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(p))->resolve(static_cast<int>(base), pConstFile, &mnParsedValueCount);
-            break;
-        case 10:
-        {
-            AptCharacterStaticText* text = static_cast<AptCharacterStaticText*>(p);
-            AptRelocate(text->mpParagraphs, base);
-            for (int32_t n = 0; n < text->miNumParagraphs; ++n)
-                AptRelocate(text->mpParagraphs[n].mpGlyphs, base);
-            break;
-        }
-        default: break;
-        }
-        p->SetupCharacter();
     }
-    AptRelocate(mpImportTable, base);
+
+    mpImportTable = mpImportTable ? reinterpret_cast<AptImportEntry*>(reinterpret_cast<intptr_t>(mpImportTable) + nBase) : 0;
+
     for (int32_t i = 0; i < mnImportCount; ++i)
     {
-        AptImportEntry& entry = mpImportTable[i];
-        AptRelocate(entry.mpImportFileName, base);
-        AptRelocate(entry.mpClassName, base);
-        EAStringC name(entry.mpImportFileName);
-        AptFilePtr loaded = GetTargetSim()->mpLoader->Load(name);
-        *reinterpret_cast<AptFilePtr*>(&entry.mpFile) = loaded;
+        mpImportTable[i].mpImportFileName = mpImportTable[i].mpImportFileName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(mpImportTable[i].mpImportFileName) + nBase) : 0;
+        mpImportTable[i].mpClassName = mpImportTable[i].mpClassName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(mpImportTable[i].mpClassName) + nBase) : 0;
+
+        EAStringC name(mpImportTable[i].mpImportFileName);
+        *reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile) = GetTargetSim()->mpLoader->Load(name);
     }
 }
 
@@ -294,104 +260,79 @@ void AptCharacterAnimation::Fixup(void* pBase, AptConstFile* pConstFile, void* p
 // imported movie has no exports or the class name is absent.
 int32_t AptCharacterAnimation::GetIDFromImportFile(int32_t nImportIndex)
 {
-    const AptImportEntry& import = mpImportTable[nImportIndex];
-    const AptCharacterAnimation* pMovie = AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(import.mpFile->mpData));
-
-    const int32_t nExportCount = pMovie->mnInitListCount;
-    if (nExportCount <= 0)
-        return -1;
-
-    const char* pClassName = import.mpClassName;
-    for (int32_t iExport = 0; iExport < nExportCount; ++iExport)
+    AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpImportTable[nImportIndex].mpFile->mpData));
+    for (int32_t i = 0; i < pAnim->mnInitListCount; ++i)
     {
-        // Inline strcmp: walk until the SEARCH key (class name) terminates,
-        // breaking early on any mismatch. Bytes are unsigned (asm lbz).
-        const char* pSearch = pClassName;
-        const char* pExport = static_cast<const char*>(pMovie->mpInitList[iExport].mpInitObject);
-        int nDiff;
-        do
-        {
-            nDiff = static_cast<unsigned char>(*pSearch) - static_cast<unsigned char>(*pExport);
-            if (*pSearch == '\0')
-                break;
-            ++pSearch;
-            ++pExport;
-        }
-        while (nDiff == 0);
-
-        if (nDiff == 0)   // names matched up to a shared terminator
-            return pMovie->mpInitList[iExport].mnIndicator;
+        if (strcmp(mpImportTable[nImportIndex].mpClassName, static_cast<const char*>(pAnim->mpInitList[i].mpInitObject)) == 0)
+            return pAnim->mpInitList[i].mnIndicator;
     }
     return -1;
 }
 
 // Native frame-0 init actions. ARTIST 0x82AEA8C8 / 0x82AEE2D8 / 0x82AF4340.
-namespace
-{
-    AptCharacterInst* ResolveAnimationScope(void* pCIH)
-    {
-        return pCIH ? static_cast<AptCIH*>(pCIH)->GetRootAnimation()->GetCharacterInst() : 0;
-    }
-}
-
 void AptCharacterAnimation::ExportClassDefinitionAssets(void* pCIH)
 {
     for (int32_t i = 0; i < mnInitListCount; ++i)
     {
-        AptInitEntry& entry = mpInitList[i];
-        if (entry.mnIndicator < 0) break;
-        if (::strstr(static_cast<const char*>(entry.mpInitObject), "__Packages."))
+        // A negative id has been executed (0x82AEA914).
+        if (mpInitList[i].mnIndicator < 0)
+            break;
+
+        if (strstr(static_cast<const char*>(mpInitList[i].mpInitObject), "__Packages."))
         {
-            AptMovieFrame* first = static_cast<AptMovieFrame*>(mpFrames);
-            for (int32_t k = 0; k < first->mnCommandCount; ++k)
+            const int32_t nId = mpInitList[i].mnIndicator;
+            for (int32_t j = 0; j < static_cast<AptMovieFrame*>(mpFrames)->mnCommandCount; ++j)
             {
-                AptTimelineInitAction* command = static_cast<AptTimelineInitAction*>(first->mpCommands[k]);
-                if (command->mnTag != 8 || command->mnIndicator != entry.mnIndicator) continue;
-                AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
-                void* saved = AptScriptFunctionBase::PushStaticData();
-                gAptActionInterpreter.runStream(command->mpStream, static_cast<AptCIH*>(pCIH), -1, ResolveAnimationScope(pCIH));
-                gAptActionInterpreter.CleanupAfterExecution(saved, &oActionSetup);
-                break;
+                AptTimelineInitAction* const pCommand = static_cast<AptTimelineInitAction*>(static_cast<AptMovieFrame*>(mpFrames)->mpCommands[j]);
+                if (pCommand->mnTag == 8 && pCommand->mnIndicator == nId)
+                {
+                    AptActionSetup oActionSetup;
+                    AptValue** const ppSaved = AptScriptFunctionBase::PushStaticData();
+                    gAptActionInterpreter.runStream(static_cast<AptTimelineInitAction*>(static_cast<AptMovieFrame*>(mpFrames)->mpCommands[j])->mpStream, static_cast<AptCIH*>(pCIH), -1,
+                        pCIH ? static_cast<AptCIH*>(pCIH)->GetRootAnimation()->GetCharacterInst() : 0);
+                    gAptActionInterpreter.CleanupAfterExecution(ppSaved, &oActionSetup);
+                    break;
+                }
             }
-            entry.mnIndicator = -entry.mnIndicator;
+            mpInitList[i].mnIndicator = -mpInitList[i].mnIndicator;
         }
     }
 }
 
 void AptCharacterAnimation::ExecuteInitAction(void* pCIH, int32_t nId)
 {
-    AptMovieFrame* first = static_cast<AptMovieFrame*>(mpFrames);
-    for (int32_t i = 0; i < first->mnCommandCount; ++i)
+    for (int32_t i = 0; i < static_cast<AptMovieFrame*>(mpFrames)->mnCommandCount; ++i)
     {
-        AptTimelineInitAction* command = static_cast<AptTimelineInitAction*>(first->mpCommands[i]);
-        if (command->mnTag != 8 || command->mnIndicator != nId) continue;
-        ExportClassDefinitionAssets(pCIH);
-        AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
-        void* saved = AptScriptFunctionBase::PushStaticData();
-        first = static_cast<AptMovieFrame*>(mpFrames);
-        AptTimelineInitAction* current = static_cast<AptTimelineInitAction*>(first->mpCommands[i]);
-        gAptActionInterpreter.runStream(current->mpStream, static_cast<AptCIH*>(pCIH), -1, ResolveAnimationScope(pCIH));
-        gAptActionInterpreter.CleanupAfterExecution(saved, &oActionSetup);
-        command->mnIndicator = -command->mnIndicator;
-        return;
+        AptTimelineInitAction* const pCommand = static_cast<AptTimelineInitAction*>(static_cast<AptMovieFrame*>(mpFrames)->mpCommands[i]);
+        if (pCommand->mnTag == 8 && pCommand->mnIndicator == nId)
+        {
+            ExportClassDefinitionAssets(pCIH);
+
+            AptActionSetup oActionSetup;
+            AptValue** const ppSaved = AptScriptFunctionBase::PushStaticData();
+            gAptActionInterpreter.runStream(static_cast<AptTimelineInitAction*>(static_cast<AptMovieFrame*>(mpFrames)->mpCommands[i])->mpStream, static_cast<AptCIH*>(pCIH), -1,
+                pCIH ? static_cast<AptCIH*>(pCIH)->GetRootAnimation()->GetCharacterInst() : 0);
+            gAptActionInterpreter.CleanupAfterExecution(ppSaved, &oActionSetup);
+            pCommand->mnIndicator = -pCommand->mnIndicator;
+            break;
+        }
     }
 }
 
 void AptCharacterAnimation::ExecuteInitActions(void* pCIH, int32_t nId)
 {
-    int32_t resolvedId = nId;
     AptCharacterAnimation* owner = this;
     AptCharacter* currentCharacter = static_cast<AptCIH*>(pCIH)->GetCharacterInst()->GetRenderItem()->mpCharacter;
     AptMovie* movie = reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(currentCharacter));
     const int32_t importIndex = IsImport(nId);
     if (importIndex != -1)
     {
-        resolvedId = GetIDFromImportFile(importIndex);
-        if (resolvedId != -1)
+        nId = GetIDFromImportFile(importIndex);
+        if (nId != -1)
         {
             AptCharacter* importedRoot = static_cast<AptCharacter*>(mpImportTable[importIndex].mpFile->mpData);
             owner = AptGetMovieCharacterAnimation(importedRoot);
-            movie = reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(owner->mpCharacterTable[resolvedId]));
+            movie = reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(owner->mpCharacterTable[nId]));
         }
     }
     if (movie->mnFrameCount > 0)
@@ -406,123 +347,122 @@ void AptCharacterAnimation::ExecuteInitActions(void* pCIH, int32_t nId)
             }
         }
     }
-    if (resolvedId != -1) owner->ExecuteInitAction(pCIH, resolvedId);
+    if (nId != -1) owner->ExecuteInitAction(pCIH, nId);
 }
 
 // ARTIST 0x82AF77B0: inverse relocation of the native 32-bit records.
-namespace
-{
-    template<class T> void AptUnrelocate(T*& p, intptr_t base)
-    {
-        if (p) p = reinterpret_cast<T*>(reinterpret_cast<intptr_t>(p) - base);
-    }
-}
-
 void AptCharacterAnimation::Unresolve(intptr_t nBase)
 {
     mnParsedValueCount = 0;
+
+    // Morph shapes go back to ids; an imported character loses the reference Link took.
     for (int32_t i = 0; i < mnCharacterCount; ++i)
     {
-        AptCharacter* p = mpCharacterTable[i];
-        if (!p) continue;
-        if (IsImport(i) == -1)
-        {
-            if (p->mnType == 8)
-            {
-                AptCharacterMorph* morph = static_cast<AptCharacterMorph*>(p);
-                morph->mpStartCharacter = reinterpret_cast<AptCharacter*>(UnmapCharacter(morph->mpStartCharacter));
-                morph->mpEndCharacter = reinterpret_cast<AptCharacter*>(UnmapCharacter(morph->mpEndCharacter));
-            }
-        }
-        else p->ReleaseCharacterReference();
-    }
-    for (int32_t i = 0; i < mnCharacterCount; ++i)
-    {
-        AptCharacter* p = mpCharacterTable[i];
-        if (!p || IsImport(i) != -1) continue;
-        switch (p->mnType)
-        {
-        case 1:
-        {
-            AptCharacterShape* shape = static_cast<AptCharacterShape*>(p);
-            p->mnRefAndFlags &= ~0x8000u;
-            gAptFuncs.pfnFreeRenderingUnit(shape->mRenderingUnit);
-            shape->mRenderingUnit = reinterpret_cast<AptAssetRenderingUnit>(i);
-            break;
-        }
-        case 2:
-        {
-            AptCharacterDynamicText* text = static_cast<AptCharacterDynamicText*>(p);
-            AptUnrelocate(text->mpDefaultText, nBase);
-            AptUnrelocate(text->mpVariableName, nBase);
-            break;
-        }
-        case 3:
-        {
-            AptCharacterFont* font = static_cast<AptCharacterFont*>(p);
-            AptUnrelocate(font->mpName, nBase);
-            for (int32_t g = 0; g < font->mnGlyphCount; ++g)
-                font->mpGlyphs[g] = reinterpret_cast<AptCharacter*>(UnmapCharacter(font->mpGlyphs[g]));
-            AptUnrelocate(font->mpGlyphs, nBase);
-            break;
-        }
-        case 5: case 9:
-            reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(p))->unresolve(static_cast<int>(nBase), &mnParsedValueCount);
-            break;
-        case 7:
-        {
-            AptCharacterImage* image = static_cast<AptCharacterImage*>(p);
-            if ((p->mnRefAndFlags & 0x8000u) != 0)
-            {
-                if (gAptSimThreadId == EA::Thread::GetThreadId())
-                {
-                    gAptUnresolveMutex.Lock();
-                    gAptDeferredReleaseQueue[gAptDeferredReleaseCount++] = image->mTexture;
-                    gAptUnresolveMutex.Unlock();
-                }
-                else gAptFuncs.pfnFreeTexture(image->mTexture);
-            }
-            p->mnRefAndFlags &= ~0xC000u;
-            image->mTexture = reinterpret_cast<AptAssetTexture>(i);
-            break;
-        }
-        case 10:
-        {
-            AptCharacterStaticText* text = static_cast<AptCharacterStaticText*>(p);
-            for (int32_t r = 0; r < text->miNumParagraphs; ++r)
-                AptUnrelocate(text->mpParagraphs[r].mpGlyphs, nBase);
-            AptUnrelocate(text->mpParagraphs, nBase);
-            break;
-        }
-        default: break;
-        }
-    }
-    for (int32_t i = 0; i < mnImportCount; ++i)
-    {
-        AptFilePtr* slot = reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile);
-        AptFilePtr empty;
-        *slot = empty;
-        mpCharacterTable[mpImportTable[i].mnId] = 0;
-    }
-    for (int32_t i = 0; i < mnCharacterCount; ++i)
         if (mpCharacterTable[i])
         {
-            mpCharacterTable[i]->mpFixupLink = reinterpret_cast<AptCharacter*>(0x09876543u);
-            AptUnrelocate(mpCharacterTable[i], nBase);
+            if (IsImport(i) == -1)
+            {
+                if (mpCharacterTable[i]->mnType == 8)
+                {
+                    static_cast<AptCharacterMorph*>(mpCharacterTable[i])->mpStartCharacter =
+                        reinterpret_cast<AptCharacter*>(UnmapCharacter(static_cast<AptCharacterMorph*>(mpCharacterTable[i])->mpStartCharacter));
+                    static_cast<AptCharacterMorph*>(mpCharacterTable[i])->mpEndCharacter =
+                        reinterpret_cast<AptCharacter*>(UnmapCharacter(static_cast<AptCharacterMorph*>(mpCharacterTable[i])->mpEndCharacter));
+                }
+            }
+            else
+            {
+                mpCharacterTable[i]->ReleaseCharacterReference();
+            }
         }
-    AptUnrelocate(mpCharacterTable, nBase);
+    }
+
+    for (int32_t i = 0; i < mnCharacterCount; ++i)
+    {
+        if (mpCharacterTable[i] && IsImport(i) == -1)
+        {
+            switch (mpCharacterTable[i]->mnType)
+            {
+            case 1:
+                mpCharacterTable[i]->mnFlags &= ~0x8000;
+                gAptFuncs.pfnFreeRenderingUnit(static_cast<AptCharacterShape*>(mpCharacterTable[i])->mRenderingUnit);
+                static_cast<AptCharacterShape*>(mpCharacterTable[i])->mRenderingUnit = reinterpret_cast<AptAssetRenderingUnit>(i);
+                break;
+            case 2:
+                static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpDefaultText = static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpDefaultText ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpDefaultText) - nBase) : 0;
+                static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpVariableName = static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpVariableName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterDynamicText*>(mpCharacterTable[i])->mpVariableName) - nBase) : 0;
+                break;
+            case 3:
+                static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName = static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpName) - nBase) : 0;
+                for (int32_t j = 0; j < static_cast<AptCharacterFont*>(mpCharacterTable[i])->mnGlyphCount; ++j)
+                    static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs[j] = reinterpret_cast<AptCharacter*>(UnmapCharacter(static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs[j]));
+                static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs = static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs ? reinterpret_cast<AptCharacter**>(reinterpret_cast<intptr_t>(static_cast<AptCharacterFont*>(mpCharacterTable[i])->mpGlyphs) - nBase) : 0;
+                break;
+            case 5:
+            case 9:
+                static_cast<AptCharacterSprite*>(mpCharacterTable[i])->mMovie.unresolve(nBase, &mnParsedValueCount);
+                break;
+            case 7:
+                if (mpCharacterTable[i]->mnFlags & 0x8000)
+                {
+                    // On the simulation thread the texture waits in the release queue (0x82AF7A80..0x82AF7AC8).
+                    if (gAptSimThreadId == EA::Thread::GetThreadId())
+                    {
+                        gAptUnresolveMutex.Lock();
+                        gAptDeferredReleaseQueue[gAptDeferredReleaseCount++] = static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture;
+                        gAptUnresolveMutex.Unlock();
+                    }
+                    else
+                    {
+                        gAptFuncs.pfnFreeTexture(static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture);
+                    }
+                }
+                mpCharacterTable[i]->mnFlags &= ~0x8000;
+                mpCharacterTable[i]->mnFlags &= ~0x4000;
+                static_cast<AptCharacterImage*>(mpCharacterTable[i])->mTexture = reinterpret_cast<AptAssetTexture>(i);
+                break;
+            case 10:
+                for (int32_t j = 0; j < static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->miNumParagraphs; ++j)
+                    static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs[j].mpGlyphs = static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs[j].mpGlyphs ? reinterpret_cast<AptStaticTextGlyph*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs[j].mpGlyphs) - nBase) : 0;
+                static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs = static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs ? reinterpret_cast<AptStaticTextParagraph*>(reinterpret_cast<intptr_t>(static_cast<AptCharacterStaticText*>(mpCharacterTable[i])->mpParagraphs) - nBase) : 0;
+                break;
+            default:
+                break;
+            }
+        }
+    }
+
     for (int32_t i = 0; i < mnImportCount; ++i)
     {
-        AptUnrelocate(mpImportTable[i].mpImportFileName, nBase);
-        AptUnrelocate(mpImportTable[i].mpClassName, nBase);
+        *reinterpret_cast<AptFilePtr*>(&mpImportTable[i].mpFile) = AptFilePtr();
+        mpCharacterTable[mpImportTable[i].mnId] = 0;
     }
+
+    for (int32_t i = 0; i < mnCharacterCount; ++i)
+    {
+        if (mpCharacterTable[i])
+        {
+            mpCharacterTable[i]->mpFixupLink = reinterpret_cast<AptCharacter*>(0x09876543u);   // the unresolved mark (0x82AF7D14)
+            mpCharacterTable[i] = mpCharacterTable[i] ? reinterpret_cast<AptCharacter*>(reinterpret_cast<intptr_t>(mpCharacterTable[i]) - nBase) : 0;
+        }
+    }
+    mpCharacterTable = mpCharacterTable ? reinterpret_cast<AptCharacter**>(reinterpret_cast<intptr_t>(mpCharacterTable) - nBase) : 0;
+
+    for (int32_t i = 0; i < mnImportCount; ++i)
+    {
+        mpImportTable[i].mpImportFileName = mpImportTable[i].mpImportFileName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(mpImportTable[i].mpImportFileName) - nBase) : 0;
+        mpImportTable[i].mpClassName = mpImportTable[i].mpClassName ? reinterpret_cast<const char*>(reinterpret_cast<intptr_t>(mpImportTable[i].mpClassName) - nBase) : 0;
+    }
+
     for (int32_t i = 0; i < mnInitListCount; ++i)
     {
-        AptUnrelocate(mpInitList[i].mpInitObject, nBase);
-        if (mpInitList[i].mnIndicator < 0) mpInitList[i].mnIndicator = -mpInitList[i].mnIndicator;
+        mpInitList[i].mpInitObject = mpInitList[i].mpInitObject ? reinterpret_cast<void*>(reinterpret_cast<intptr_t>(mpInitList[i].mpInitObject) - nBase) : 0;
+        if (mpInitList[i].mnIndicator < 0)
+            mpInitList[i].mnIndicator = -mpInitList[i].mnIndicator;
     }
-    AptUnrelocate(mpImportTable, nBase);
-    AptUnrelocate(mpInitList, nBase);
+
+    mpImportTable = mpImportTable ? reinterpret_cast<AptImportEntry*>(reinterpret_cast<intptr_t>(mpImportTable) - nBase) : 0;
+    mpInitList = mpInitList ? reinterpret_cast<AptInitEntry*>(reinterpret_cast<intptr_t>(mpInitList) - nBase) : 0;
     mnParsedValueCount = 0;
 }
 
@@ -530,25 +470,33 @@ void AptCharacterAnimation::Unresolve(intptr_t nBase)
 // then the exported init-list indicators.
 void AptCharacterAnimation::ResetInitIndicators()
 {
-    struct InitIndicatorCommand { int32_t mnTag; int32_t mnIndicator; };
-    for (int32_t i = 0; i < mnCharacterCount; ++i)
+    const int32_t nCharacterCount = mnCharacterCount;
+    for (int32_t i = 0; i < nCharacterCount; ++i)
     {
-        AptCharacter* character = mpCharacterTable[i];
-        if (!character || (character->mnType != 5 && character->mnType != 9)) continue;
-        AptMovie* movie = reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(character));
-        if (!movie->mpFrames || !movie->mpFrames[0].mpCommands) continue;
-        AptMovieFrame& first = movie->mpFrames[0];
-        for (int32_t k = 0; k < first.mnCommandCount; ++k)
+        AptCharacter* const pCharacter = mpCharacterTable[i];
+        if (pCharacter && (pCharacter->mnType == 5 || pCharacter->mnType == 9))
         {
-            InitIndicatorCommand* command = static_cast<InitIndicatorCommand*>(first.mpCommands[k]);
-            if (command && command->mnTag == 8 && command->mnIndicator < 0)
+            AptMovie* const pMovie = reinterpret_cast<AptMovie*>(AptGetMovieCharacterAnimation(pCharacter));
+            if (pMovie && pMovie->mpFrames && pMovie->mpFrames[0].mpCommands)
             {
-                command->mnIndicator = -command->mnIndicator;
-                break;
+                for (int32_t j = 0; j < pMovie->mpFrames[0].mnCommandCount; ++j)
+                {
+                    AptTimelineInitAction* const pCommand = static_cast<AptTimelineInitAction*>(pMovie->mpFrames[0].mpCommands[j]);
+                    if (pCommand && pCommand->mnTag == 8 && pCommand->mnIndicator < 0)
+                    {
+                        pCommand->mnIndicator = -pCommand->mnIndicator;
+                        break;
+                    }
+                }
             }
         }
     }
-    for (int32_t i = 0; i < mnInitListCount; ++i)
-        if (mpInitList[i].mnIndicator < 0)
-            mpInitList[i].mnIndicator = -mpInitList[i].mnIndicator;
+
+    const int32_t nInitCount = mnInitListCount;
+    for (int32_t i = 0; i < nInitCount; ++i)
+    {
+        AptInitEntry* const pEntry = &mpInitList[i];
+        if (pEntry && pEntry->mnIndicator < 0)
+            pEntry->mnIndicator = -pEntry->mnIndicator;
+    }
 }

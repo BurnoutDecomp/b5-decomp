@@ -56,6 +56,8 @@
 #include "SDKs/EATech/include/Apt/AptLoader.h"                    // AptLoader::Load (the LoadX360 wrapper)
 #include <string.h>                                               // _stricmp (the library-name compares)
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"           // spDefaultMovieCharacter/CreateMovieCharacterInst (createEmptyMovieClip)
+#include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"     // AptBoolean::Create (getTextFormat)
+#include "SDKs/EATech/include/Apt/AptCharacterFont.h"        // the font character of the text format getters
 #include "SDKs/EATech/include/Apt/AptCharacterDynamicText.h"      // spDefaultTextCharacter -> AptCharacter upcast (createTextField)
 #include "SDKs/EATech/include/Apt/AptTarget.h"                    // gpAptTarget->mpAnimationTarget/mpLinker (attachMovie/loadMovie)
 #include "SDKs/EATech/include/Apt/AptLinker.h"                    // AptLinker::Load (loadMovie)
@@ -103,7 +105,7 @@ AptNativeFunction* AptCIHNativeFunctionHelper::psMethod_localToGlobal = 0;   // 
 //   AptHook_GetBytesTotal (gAptFuncs slot, X360 dword_8324E8AC) -- host query,
 //     defined below (PC host-callback boundary leaf).
 // ---------------------------------------------------------------------------
-extern AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, char bSearchImports);
+extern AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, bool bSearchImports);
              // dword_8324E8AC
 
 // ---------------------------------------------------------------------------
@@ -261,78 +263,33 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_setMask(AptValue* pContext, int nA
 
 AptValue* AptCIH::_gotoAndX(AptValue* pContext, int nArgCount, int bPlay)
 {
-    AptCIH* const pNode = static_cast<AptCIH*>(pContext);
     if (nArgCount >= 1)
     {
-        // The operand-stack top (the frame number or label).
-        // x64 FIX (2026-07-05, the AptValueVector member-pun class): read the
-        // operand-stack top through the NAMED interpreter members (the punned
-        // vector view reads its item array from a garbage offset on x64).
-        AptValue* const pArg =
-            gAptActionInterpreter.mOperandStack.mppItems[gAptActionInterpreter.mOperandStack.mnTop - 1];
+        AptValue* const pArg = gAptActionInterpreter.stackAt(0);
+        AptCIH* const pNode = static_cast<AptCIH*>(pContext);
 
-        AptCharacterInst* const pInst = pNode->GetCharacterInst();   // +0x20
-        if ((pInst->mnType) != 15)        // tag 15 -> no-op (x64 low-6-bit tag)
+        if (!pNode->IsLevelInst())
         {
-            int32_t nFrame;
+            int nFrame;
             if (pArg->isString())
             {
-                // Both string forms end at the embedded EAStringC (object +8).
-                // X360 @0x82B0D2F0 guards the BOXED form: `if (v6 != 1) v6 = *(v6+32);
-                // if (v6 == -8 || Lookup(...) == 0) v12 = -1` -- a StringObject whose
-                // boxed value slot is null short-circuits to label-not-found instead
-                // of dereferencing it.
-                AptString* const pStr =
-                    (pArg->getVtblIndex() == AptVFT_StringValue)
-                        ? static_cast<AptString*>(pArg)
-                        : static_cast<AptString*>(
-                              static_cast<AptStringObject*>(pArg)->GetBoxedString());
-                // The clip movie's label hash: charInst -> render item ->
-                // character -> embedded movie (X360 char+0x10 -> label hash
-                // word[2] == the +0x18 read; native-8 via the typed members).
-                const AptCharacter* const pChar = pInst->GetRenderItem()->mpCharacter;
-                const AptMovie* const pMovie = reinterpret_cast<const AptMovie*>(
-                    reinterpret_cast<const char*>(pChar) + KU_AptEmbeddedMovieOff);
-                AptNativeHash* const pLabels = pMovie->mpLabelHash;
-                AptValue* const pHit =
-                    (pStr != 0 && pLabels != 0)
-                        ? pLabels->Lookup(*pStr->GetInternalString())
-                        : 0;
-                const int nLabelFrame = pHit ? pHit->toInteger() : -1;
-                nFrame = nLabelFrame + 1;
+                nFrame = static_cast<const AptCharacterSprite*>(pNode->GetCharacterInst()->GetCharacterConst())
+                             ->mMovie.labelToFrame(pArg->c_string()->GetInternalString()) + 1;
             }
             else
             {
                 nFrame = pArg->toInteger();
             }
 
-            nFrame -= 1;   // AS frames are 1-based
+            --nFrame;   // AS frames are 1-based
             if (nFrame >= 0)
             {
                 pNode->jumpToFrame(nFrame);
-                // playing := bPlay (bIsPlaying, x64 bit 25).
-                AptCharacterSpriteInstBase* const pSprite =
-                    static_cast<AptCharacterSpriteInstBase*>(pNode->GetCharacterInst());
-                pSprite->mbIsPlaying = bPlay;
-                // X360 @0x82B0D3F8: `if (v14 == 1) SetDirtyState(1, 1)` where v14 IS the
-                // play flag -- a gotoAndPlay must RE-DIRTY the node so tick() picks the
-                // playing clip back up (tick early-outs on a clean node; without this a
-                // settled clip's transition never advances -- the alpha-0 freeze). The
-                // earlier recon had the arm INVERTED onto the stop path.
-                if (bPlay)
-                    pNode->SetDirtyState(true, true);
+                pNode->SetIsPlaying(bPlay != 0);
             }
         }
     }
-    return gpUndefinedValue;   // off_8324D814
-}
-
-   // dword_8324E818 (CgsAptAux.cpp)
-
-int AptShapeHitTest(AptValue* pNode, float fX, float fY)
-{
-    return gAptFuncs.pfnPointHitTest(fX, fY,
-        static_cast<AptAssetMoiveClip>(reinterpret_cast<uintptr_t>(pNode)));
+    return gpUndefinedValue;
 }
 
 // ---------------------------------------------------------------------------
@@ -351,54 +308,34 @@ int AptShapeHitTest(AptValue* pNode, float fX, float fY)
 //     returns charTable[id] directly.
 // Null when the chain is exhausted.
 // ---------------------------------------------------------------------------
-AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, char bSearchImports)
+AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, bool bSearchImports)
 {
-    // The starting node's character (the export-hit file-assign source).
-    const AptCharacter* const pSourceChar =
-        pNode->GetCharacterInst()->GetRenderItem()->mpCharacter;
+    const AptCharacter* const pChar = pNode->GetCharacterInst()->GetCharacterConst();
+    AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(pChar->mpFixupLink);
 
-    for (AptCIH* pWalk = pNode; pWalk != 0;
-         pWalk = pWalk->GetDisplayListParent(), bSearchImports = 1)
+    for (int32_t i = 0; i < pAnim->mnInitListCount; ++i)
     {
-        const AptCharacter* const pChar =
-            pWalk->GetCharacterInst()->GetRenderItem()->mpCharacter;
-        AptCharacterAnimation* const pDef =
-            reinterpret_cast<AptCharacterAnimation*>(
-                reinterpret_cast<char*>(pChar->mpFixupLink) + KU_AptEmbeddedMovieOff);
-
-        // ---- the EXPORT list --------------------------------------------------
-        for (int32_t i = 0; i < pDef->mnInitListCount; ++i)
+        if (_stricmp(pName->GetBuffer(), static_cast<const char*>(pAnim->mpInitList[i].mpInitObject)) == 0)
         {
-            const AptInitEntry& rEntry = pDef->mpInitList[i];
-            if (_stricmp(pName->GetBuffer(),
-                         static_cast<const char*>(rEntry.mpInitObject)) == 0)
-            {
-                AptCharacter* const pFound =
-                    pDef->mpCharacterTable[rEntry.mnIndicator];
-                if (pFound->mpAnimationFile == 0)
-                {
-                    // The ref-counted AptFilePtr assignment (IncRef the source).
-                    reinterpret_cast<AptFilePtr*>(&pFound->mpAnimationFile)
-                        ->operator=(
-                            *reinterpret_cast<const AptFilePtr*>(
-                                &pSourceChar->mpAnimationFile));
-                }
-                return pFound;
-            }
-        }
-
-        // ---- the IMPORT table (from the second node on) -----------------------
-        if (bSearchImports)
-        {
-            for (int32_t i = 0; i < pDef->mnImportCount; ++i)
-            {
-                const AptImportEntry& rEntry = pDef->mpImportTable[i];
-                if (_stricmp(pName->GetBuffer(),
-                             static_cast<const char*>(rEntry.mpClassName)) == 0)
-                    return pDef->mpCharacterTable[rEntry.mnId];
-            }
+            AptCharacter* const pFound = pAnim->mpCharacterTable[pAnim->mpInitList[i].mnIndicator];
+            // An unbound character takes the file of the node whose library holds it (0x82AFE04C..0x82AFE060).
+            if (pFound->mpAnimationFile == 0)
+                *reinterpret_cast<AptFilePtr*>(&pFound->mpAnimationFile) = *reinterpret_cast<const AptFilePtr*>(&pChar->mpAnimationFile);
+            return pFound;
         }
     }
+
+    if (bSearchImports)
+    {
+        for (int32_t i = 0; i < pAnim->mnImportCount; ++i)
+        {
+            if (_stricmp(pName->GetBuffer(), pAnim->mpImportTable[i].mpClassName) == 0)
+                return pAnim->mpCharacterTable[pAnim->mpImportTable[i].mnId];
+        }
+    }
+
+    if (pNode->GetDisplayListParent())
+        return findCharacterInLibrary(pNode->GetDisplayListParent(), pName, true);
     return 0;
 }
 
@@ -477,9 +414,18 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_removeMovieClip(AptValue* pContext
 // sMethod_removeTextField @0x82B09B80 -- AS removeTextField(): byte-identical body
 // to removeMovieClip (the X360 emits the same resolve-then-removeClonedObject path).
 // ===========================================================================
-AptValue* AptCIHNativeFunctionHelper::sMethod_removeTextField(AptValue* pContext, int nArgCount)
+AptValue* AptCIHNativeFunctionHelper::sMethod_removeTextField(AptValue* pContext, int /*nArgCount*/)
 {
-    return sMethod_removeMovieClip(pContext, nArgCount);
+    // The same statements as sMethod_removeMovieClip, a body of its own (0x82B09B80..0x82B09C08).
+    AptValue* pResolved = 0;
+    gAptActionInterpreter.valueToObject(pContext, 0, pContext, &pResolved);
+
+    if (pResolved && pResolved->isCIH())
+    {
+        AptCIH* const pCIH = static_cast<AptCIH*>(pResolved);
+        pCIH->GetDisplayListParent()->GetSpriteInstBase()->mDisplayList.removeClonedObject(pCIH);
+    }
+    return gpUndefinedValue;
 }
 
 // ---------------------------------------------------------------------------
@@ -559,50 +505,42 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_loadVariables(AptValue* pContext, 
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_hitTest(AptValue* pContext, int nArgCount)
 {
-    int nResult;
-
     if (nArgCount == 1)
     {
-        AptValue* const pTarget = gAptActionInterpreter.stackAt(0);   // arg 0: the other clip
-        nResult = 0;
+        AptValue* const pTarget = gAptActionInterpreter.stackAt(0);
         if (pTarget->isCIH(true))
         {
             AptRect thisRect;
             AptRect targetRect;
             static_cast<const AptCIH*>(pContext)->GetBoundingRect(&thisRect);
             static_cast<const AptCIH*>(pTarget)->GetBoundingRect(&targetRect);
-            // box overlap: target.left <= this.right && target.right >= this.left
-            //           && target.bottom >= this.top && target.top <= this.bottom
+            // Box overlap test (0x82AED7B4..0x82AED7F0).
             if (targetRect.fLeft <= thisRect.fRight && targetRect.fRight >= thisRect.fLeft
                 && targetRect.fBottom >= thisRect.fTop && targetRect.fTop <= thisRect.fBottom)
             {
-                nResult = 1;
+                return AptInteger::Create(1);
             }
         }
+        return AptInteger::Create(0);
     }
-    else if (nArgCount <= 1)
+    else if (nArgCount > 1)
     {
-        nResult = 0;   // no args
-    }
-    else
-    {
-        const float fX = gAptActionInterpreter.stackAt(0)->toFloat();   // arg 0: x
-        const float fY = gAptActionInterpreter.stackAt(1)->toFloat();   // arg 1: y
+        const float fX = gAptActionInterpreter.stackAt(0)->toFloat();
+        const float fY = gAptActionInterpreter.stackAt(1)->toFloat();
 
         if (nArgCount > 2 && gAptActionInterpreter.stackAt(2)->toInteger())
         {
-            nResult = AptShapeHitTest(pContext, fX, fY);   // arg 2 truthy -> shape-precise
+            // Shape hit test: the host's callback (record + 0x8C, called at 0x82AED884).
+            return AptInteger::Create(gAptFuncs.pfnPointHitTest(fX, fY,
+                static_cast<AptAssetMoiveClip>(reinterpret_cast<uintptr_t>(pContext))));
         }
-        else
-        {
-            AptRect thisRect;
-            static_cast<const AptCIH*>(pContext)->GetBoundingRect(&thisRect);
-            nResult = 1;
-            if (fX < thisRect.fLeft || fX > thisRect.fRight || fY < thisRect.fTop || fY > thisRect.fBottom)
-                nResult = 0;
-        }
+
+        AptRect thisRect;
+        static_cast<const AptCIH*>(pContext)->GetBoundingRect(&thisRect);
+        return AptInteger::Create(
+            (fX < thisRect.fLeft || fX > thisRect.fRight || fY < thisRect.fTop || fY > thisRect.fBottom) ? 0 : 1);
     }
-    return AptInteger::Create(nResult);
+    return AptInteger::Create(0);
 }
 
 // ===========================================================================
@@ -632,7 +570,8 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_localToGlobal(AptValue* pContext, 
     AptMatrix coords = gAptIdentityMatrix;
     coords.tx = pX->c_float()->GetFloat();   // ARTIST 0x82AF5D84 / 0x82AF5D90: the float read at +8, no call
     coords.ty = pY->c_float()->GetFloat();
-    static_cast<AptCIH*>(pContext)->MultParentMatrix(static_cast<AptCIH*>(pContext), coords);
+    for (const AptCIH* pCur = static_cast<AptCIH*>(pContext); pCur; pCur = pCur->GetDisplayListParent())
+        AptRenderingContext::multMatrix(pCur->GetPositionMatrixConst(), &coords, &coords);
 
     // The global coordinates go back into the point object
     pX = AptFloat::Create(coords.tx);
@@ -731,94 +670,60 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getBounds(AptValue* pContext, int 
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_setTextFormat(AptValue* pContext, int nArgCount)
 {
-    if (nArgCount > 3)
-        return gpUndefinedValue;
-
-    AptValue* const pArg = gAptActionInterpreter.stackAt(0);   // arg 0: the TextFormat
-    if (!pArg->isTextFormat())   // (defined-bit) && meValueType == AptVFT_TextFormat (0x1C)
-        return gpUndefinedValue;
-
-    // The argument's embedded format record (the AptTextFormat wrapper's mFormat).
-    // Non-const: the X360 clamps the source's mfSize in place (stfs into v2+0x24).
-    TextFormat* const pSrc = &static_cast<AptTextFormat*>(pArg)->mFormat;
-
-    AptCharacterInst* const pInst = static_cast<AptCIH*>(pContext)->GetCharacterInst();
-
-    // The text item's current TextFormat object (X360 mpTextFormat @ +0x68, typed
-    // AptValue* in the shared header but holding a TextFormat* here -- the cast keeps
-    // the shared header untouched).
-    AptRenderItemDynamicText* pItem =
-        static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItem());
-
-    uint32_t uMergedStyle;
-    if (reinterpret_cast<TextFormat*>(pItem->mpTextFormat))
+    if (nArgCount <= 3)
     {
-        // The item already has a TextFormat: merge in place.
-        uMergedStyle = reinterpret_cast<TextFormat*>(pItem->mpTextFormat)->mnStyleFlags | pSrc->mnStyleFlags;
-        pItem = static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItemWritable());
-        reinterpret_cast<TextFormat*>(pItem->mpTextFormat)->copyTextFormatObj(pSrc);
-    }
-    else
-    {
-        // No TextFormat yet: allocate a fresh one (copy-ctor from the source) and set it.
-        // (Console Allocate(32) == its sizeof(TextFormat); the x64 record widens to 40
-        // under the 8-byte EAStringC -- a literal 32 overruns the pool block and
-        // corrupts the adjacent free-list node.)
-        void* const lpMem = gpAptPseudoDataPool->Allocate(sizeof(TextFormat));
-        TextFormat* const pNewFmt = lpMem ? new (lpMem) TextFormat(pSrc) : 0;
-        pItem = static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItemWritable());
-        pItem->SetTextFormat(reinterpret_cast<AptValue*>(pNewFmt));
-        uMergedStyle = reinterpret_cast<TextFormat*>(pItem->mpTextFormat)->mnStyleFlags | pSrc->mnStyleFlags;
-    }
+        AptValue* const pArg = gAptActionInterpreter.stackAt(0);
+        if (pArg->getIsDefined() && pArg->isTextFormat())
+        {
+            AptTextFormat* const pTextFormat = static_cast<AptTextFormat*>(pArg);
+            AptCharacterTextInst* const pTextInst =
+                static_cast<AptCharacterTextInst*>(static_cast<AptCIH*>(pContext)->GetCharacterInst());
 
-    // Store the merged style word back into the (writable) item's TextFormat.
-    pItem = static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItemWritable());
-    reinterpret_cast<TextFormat*>(pItem->mpTextFormat)->mnStyleFlags = uMergedStyle;
+            int32_t nStyle;
+            if (!pTextInst->GetTextFormatConst())
+            {
+                pTextInst->SetTextFormat(reinterpret_cast<AptValue*>(new TextFormat(&pTextFormat->mFormat)));
+                nStyle = reinterpret_cast<const TextFormat*>(pTextInst->GetTextFormatConst())->mnStyleFlags | pTextFormat->mFormat.mnStyleFlags;
+            }
+            else
+            {
+                nStyle = reinterpret_cast<const TextFormat*>(pTextInst->GetTextFormatConst())->mnStyleFlags | pTextFormat->mFormat.mnStyleFlags;
+                reinterpret_cast<TextFormat*>(pTextInst->GetTextFormatWritable())->copyTextFormatObj(&pTextFormat->mFormat);
+            }
+            reinterpret_cast<TextFormat*>(pTextInst->GetTextFormatWritable())->mnStyleFlags = nStyle;
 
-    // Font name (when the source font is not the inherit/empty sentinel).
-    if (!pSrc->mFontName.IsEmpty())   // X360: *(v2+32) != &unk_82F72FF8 (the empty-string sentinel, not a content test)
-    {
-        pItem = static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItemWritable());
-        reinterpret_cast<TextFormat*>(pItem->mpTextFormat)->mFontName = pSrc->mFontName;
+            if (!pTextFormat->mFormat.mFontName.IsEmpty())
+                reinterpret_cast<TextFormat*>(pTextInst->GetTextFormatWritable())->mFontName = pTextFormat->mFormat.mFontName;
+
+            if (pTextFormat->mFormat.mnColor != -1)
+            {
+                pTextInst->ClearStateFlags(1u);
+                pTextInst->SetStateFlags(0x10400u);
+            }
+
+            if (pTextFormat->mFormat.mfSize != -1.0f)
+            {
+                if (pTextFormat->mFormat.mfSize <= 0.0f)
+                    pTextFormat->mFormat.mfSize = 1.0f;
+                pTextInst->SetFontSize(pTextFormat->mFormat.mfSize);
+                pTextInst->ClearStateFlags(1u);
+                pTextInst->SetStateFlags(0x10004u);
+            }
+
+            if (pTextFormat->mFormat.mnAlign != 3)
+            {
+                pTextInst->SetAlignment(pTextFormat->mFormat.mnAlign);
+                pTextInst->ClearStateFlags(1u);
+                pTextInst->SetStateFlags(0x20004u);
+            }
+
+            if (pTextFormat->mFormat.mnColor != -1)
+            {
+                pTextInst->ClearStateFlags(1u);
+                pTextInst->SetStateFlags(0x400u);
+            }
+        }
     }
-
-    // Colour provided (-1 == inherit): mark the "format changed" dirty bits. (The
-    // colour itself is carried through the copied TextFormat record; here it only
-    // drives the re-layout flags, matching the X360 *(v2+0x28) test.)
-    if (pSrc->mnColor != -1)
-    {
-        pItem = static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItemWritable());
-        pItem->ClearStateFlags(1u);
-        pItem->SetStateFlags(0x10400u);
-    }
-
-    // Size provided (-1.0 == inherit): clamp non-positive to 1.0, write mFontSize + dirty.
-    if (pSrc->mfSize != -1.0f)
-    {
-        if (pSrc->mfSize <= 0.0f)
-            pSrc->mfSize = 1.0f;
-        pItem = static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItemWritable());
-        pItem->mFontSize = pSrc->mfSize;
-        pItem->ClearStateFlags(1u);
-        pItem->SetStateFlags(0x10004u);
-    }
-
-    // Alignment provided (3 == inherit): write the packed alignment field + dirty.
-    if (pSrc->mnAlign != 3)
-    {
-        pItem = static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItemWritable());
-        pItem->SetAlignment(pSrc->mnAlign);
-        pItem->ClearStateFlags(1u);
-        pItem->SetStateFlags(0x20004u);
-    }
-
-    // Colour again (the X360 re-tests mnColor at the tail for the layout-only flag).
-    if (pSrc->mnColor != -1)
-    {
-        pItem = static_cast<AptRenderItemDynamicText*>(pInst->GetRenderItemWritable());
-        pItem->SetStateFlags(0x400u);
-    }
-
     return gpUndefinedValue;
 }
 
@@ -837,68 +742,42 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_swapDepths(AptValue* pContext, int
 {
     AptCIH* const pNode = static_cast<AptCIH*>(pContext);
 
-    // With more than one argument the receiver itself must be a clip handle / CIHNone
-    // (X360: a2 != 1 gates on isCIH() of this -- when it is, bail).
     if (nArgCount != 1 && pContext->isCIH())
         return gpUndefinedValue;
 
-    AptValue* const pArg = gAptActionInterpreter.stackAt(0);   // arg 0: the swap target
-
-    // The parent's child display-list state (parent->charInst->mDisplayList head),
-    // reinterpreted as its AptDisplayListState (both are a lone AptCIH* head).
-    AptCharacterSpriteInstBase* const pParentSprite =
-        static_cast<AptCharacterSpriteInstBase*>(pNode->GetDisplayListParent()->GetCharacterInst());
-    AptDisplayListState* const pList = pParentSprite->mDisplayList.AsState();
-
-    AptCIH* pTarget = 0;   // the resolved node to swap with (X360 v29)
-    AptCIH* pPrevSlot = 0; // findInst's insert-after out (X360 v31 scratch)
+    AptValue* const pArg = gAptActionInterpreter.stackAt(0);
+    AptCIH* pTarget = 0;
+    AptCIH* pPrev;
 
     if (pArg->isCIH())
     {
-        // Directly a (defined) clip handle / CIHNone -> it IS the target node.
         pTarget = static_cast<AptCIH*>(pArg);
     }
     else if (pArg->isString())
     {
-        // A name -> locate the listed node by that instance name.
         EAStringC strName;
         pArg->toString(&strName);
-        pList->findInst(0, &strName, &pPrevSlot, &pTarget);
+        pNode->GetDisplayListParent()->GetSpriteInstBase()->mDisplayList.AsState()->findInst(0, &strName, &pPrev, &pTarget);
     }
     else if (pArg->isInteger() || pArg->isFloat())
     {
-        // A depth value -> the node at that AS depth (+ the 0x4000 bias). No-op when
-        // it is already this node's own depth.
         const int nDepth = pArg->toInteger() + 0x4000;
-        if (nDepth == pNode->GetCharacterInst()->GetRenderItem()->GetDepth())
+        if (nDepth == pNode->GetDepth())
             return gpUndefinedValue;
-        pList->findInst(nDepth, 0, &pPrevSlot, &pTarget);
+        pNode->GetDisplayListParent()->GetSpriteInstBase()->mDisplayList.AsState()->findInst(nDepth, 0, &pPrev, &pTarget);
     }
 
-    // A defined, distinct target node + a sprite(5)/animation(9) PARENT -> swap.
     if (pTarget && pTarget->getIsDefined() && pTarget != pNode)
     {
-        AptCharacterInst* const pParentInst = pNode->GetDisplayListParent()->GetCharacterInst();
-        const uint32_t nTypeTag = pParentInst->GetTypeTag();   // *(charInst+8) >> 26
-        AptDisplayListState* const pSwapList =
-            (nTypeTag == 5 || nTypeTag == 9)
-                ? static_cast<AptCharacterSpriteInstBase*>(pParentInst)->mDisplayList.AsState()
-                : 0;
-        if (pSwapList)
-            pSwapList->swapDepths(pTarget, pNode);
-        return gpUndefinedValue;
+        AptDisplayListState* const pList = pNode->GetDisplayListParent()->GetDisplayListState();
+        if (pList)
+            pList->swapDepths(pTarget, pNode);
     }
-
-    // Otherwise (no swappable target): when the argument is an integer/float depth,
-    // move the receiver to that depth in the parent's list (X360 dereferences the
-    // parent charInst's display list directly).
-    if (pArg->isInteger() || pArg->isFloat())
+    else if (pArg->isInteger() || pArg->isFloat())
     {
-        AptDisplayListState* const pParentList =
-            static_cast<AptCharacterSpriteInstBase*>(pNode->GetDisplayListParent()->GetCharacterInst())
-                ->mDisplayList.AsState();
+        AptCharacterSpriteInstBase* const pSprite = pNode->GetDisplayListParent()->GetSpriteInstBase();
         const int nDepth = pArg->toInteger() + 0x4000;
-        pParentList->ChangeDepth(static_cast<int16_t>(nDepth), pNode);
+        pSprite->mDisplayList.AsState()->ChangeDepth(nDepth, pNode);
     }
     return gpUndefinedValue;
 }
@@ -912,24 +791,18 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_swapDepths(AptValue* pContext, int
 AptValue* AptCIHNativeFunctionHelper::sMethod_getBytesTotal(AptValue* pContext, int /*nArgCount*/)
 {
     AptCIH* const pNode = static_cast<AptCIH*>(pContext);
-    AptCharacterInst* const pInst = pNode->GetCharacterInst();
-    if (!pInst)
+    EAStringC lFilePath;
+
+    if (!pNode->GetCharacterInst())
         return AptFloat::Create(0.0f);
 
-    // Build the source .apt path: only a live animation node (tag 9) has one, held
-    // in its AptCharacterAnimationInst::mAnimationFilePtr's AptFile::mFileName.
-    EAStringC lFilePath;
-    if (pNode->isCIH() && pInst->GetTypeTag() == 9)
-    {
-        AptCharacterAnimationInst* const pAnim = static_cast<AptCharacterAnimationInst*>(pInst);
-        lFilePath += pAnim->mAnimationFilePtr.pData->mFileName;
-    }
+    if (pNode->isCIH() && pNode->IsAnimationInst())
+        lFilePath += pNode->GetAnimationInst()->mAnimationFilePtr.pData->mFileName;
 
     float fBytesTotal = 0.0f;
-    if (pNode->isCIH() && pInst->GetTypeTag() == 9)
+    if (pNode->IsAnimationInst())
         fBytesTotal = static_cast<float>(gAptFuncs.pfnGetBytesTotal(
             lFilePath.GetBuffer(), static_cast<AptGetBytesEnum>(0)));
-
     return AptFloat::Create(fBytesTotal);
 }
 
@@ -1090,90 +963,26 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createTextField(AptValue* pContext
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_loadMovie(AptValue* pContext, int /*nArgCount*/)
 {
-    AptValue* const pUrlArg = gAptActionInterpreter.stackAt(0);
+    AptValue* const pUrl = gAptActionInterpreter.stackAt(0);
     EAStringC lUrl;
-    pUrlArg->toString(&lUrl);
+    pUrl->toString(&lUrl);
 
-    // Accept only an empty url or one ending in ".swf" (case-insensitive on s/w/f).
-    const int         nLen  = lUrl.Size();
-    const char* const pcBuf = lUrl.GetBuffer();
-    bool bAccept = (nLen == 0);
-    if (!bAccept && nLen >= 4)
+    // An empty url or a ".swf" file, tested from its last character (0x82B06D60..0x82B06DB4).
+    const int nLen = lUrl.GetLength();
+    if (nLen == 0
+        || ((lUrl.GetBuffer()[nLen - 1] == 'f' || lUrl.GetBuffer()[nLen - 1] == 'F')
+            && (lUrl.GetBuffer()[nLen - 2] == 'w' || lUrl.GetBuffer()[nLen - 2] == 'W')
+            && (lUrl.GetBuffer()[nLen - 3] == 's' || lUrl.GetBuffer()[nLen - 3] == 'S')
+            && lUrl.GetBuffer()[nLen - 4] == '.'))
     {
-        const char* const pcExt = pcBuf + (nLen - 4);
-        bAccept = pcExt[0] == '.'
-               && (pcExt[1] == 's' || pcExt[1] == 'S')
-               && (pcExt[2] == 'w' || pcExt[2] == 'W')
-               && (pcExt[3] == 'f' || pcExt[3] == 'F');
-    }
-
-    if (bAccept)
-    {
-        // Strip the ".swf" suffix to form the load name.
-        EAStringC lFileName = lUrl;
+        EAStringC lFileName;
+        lFileName = lUrl;
         if (nLen >= 4)
             lFileName.Delete(nLen - 4, 4);
-
-        // The node's AS path is the load target name (getName @0x82AF75C8).
-        EAStringC lTargetName;
-        gAptActionInterpreter.getName(pContext, &lTargetName);
-
-        // Console arg order: Load(a2 = stripped name, a3 = target path).
-        GetTargetSim()->mpLinker->Load(&lFileName, lTargetName);
+        gAptActionInterpreter.getName(pContext, &lUrl);
+        GetTargetSim()->mpLinker->Load(&lFileName, lUrl);
     }
     return gpUndefinedValue;
-}
-
-// ---------------------------------------------------------------------------
-// AptResolveTextFieldFontName -- the serialised .apt default-font name for a text
-// inst ("" when none); homed in AptCIHText.cpp (the same font-table-walk family as
-// the static-text AptResolveTextFontCharacter resolver).
-// ---------------------------------------------------------------------------
-extern const char*    AptResolveTextFieldFontName(AptCharacterInst* pTextInst);
-
-static const float KF_TEXTFORMAT_INHERIT_SIZE = -1.0f;   // flt_820037C8
-
-// Build the field's default (all-inherit) TextFormat record when it has none, and
-// install it. Shared by getNewTextFormat / getTextFormat (X360: Allocate(32) ->
-// the TextFormat field ctor (sub_82AFAEB8) with the all-inherit set ->
-// AptRenderItemDynamicText::SetTextFormat).
-static void EnsureFieldTextFormat(AptCIH* pNode, AptRenderItemDynamicText* pField)
-{
-    if (pField->mpTextFormat)
-        return;
-    TextFormat* pDefault = 0;
-    if (void* pBlock = gpAptPseudoDataPool->Allocate(sizeof(TextFormat)))   // X360 Allocate(32)
-        pDefault = ::new (pBlock) TextFormat(
-            gpUndefinedValue, KF_TEXTFORMAT_INHERIT_SIZE, 0xFFFFFFFFu, -1, -1, -1, 0, 0, gpUndefinedValue, -1, -1, -1, -1);
-    static_cast<AptRenderItemDynamicText*>(pNode->GetCharacterInst()->GetRenderItemWritable())
-        ->SetTextFormat(reinterpret_cast<AptValue*>(pDefault));
-}
-
-// Overlay the field's live colour (when the format still inherits), default font name,
-// alignment, and font size onto pResult's record. Shared tail of both getters.
-static void OverlayFieldTextAttributes(AptCIH* pNode, AptRenderItemDynamicText* pField,
-                                       AptTextFormat* pResult, bool bMaskColor)
-{
-    if (pResult->mFormat.mnColor == -1)
-    {
-        const uint32_t uColor = bMaskColor ? (pField->mTextColor & 0xFFFFFFu) : pField->mTextColor;
-        pResult->mFormat.mnColor = static_cast<int32_t>(uColor);
-    }
-
-    // Default font name from the serialised .apt font table. Assigned only when the
-    // field's font id RESOLVES
-    // (on a miss, incl. the
-    // setTextFormat negative-id latch, the record's COPIED font name is kept).
-    const char* const pcFontName = AptResolveTextFieldFontName(pNode->GetCharacterInst());
-    if (pcFontName != 0 && pcFontName[0] != '\0')
-    {
-        EAStringC lFontName(pcFontName);
-        pResult->mFormat.mFontName = lFontName;
-    }
-
-    // Alignment = the field's packed alignment (mFlagsAndBackColor bits 3-6, signed).
-    pResult->mFormat.mnAlign = static_cast<int32_t>(pField->mFlagsAndBackColor << 25) >> 28;
-    pResult->mFormat.mfSize  = pField->mFontSize;
 }
 
 // ===========================================================================
@@ -1187,18 +996,29 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getNewTextFormat(AptValue* pContex
         return gpUndefinedValue;
 
     AptCIH* const pNode = static_cast<AptCIH*>(pContext);
-    AptRenderItemDynamicText* const pField =
-        static_cast<AptRenderItemDynamicText*>(pNode->GetCharacterInst()->GetRenderItem());
+    if (!static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetTextFormatConst())
+        static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->SetTextFormat(reinterpret_cast<AptValue*>(
+            new TextFormat(gpUndefinedValue, -1.0f, -1, -1, -1, -1, 0, 0, gpUndefinedValue, -1, -1, -1, -1)));
 
-    EnsureFieldTextFormat(pNode, pField);
+    AptTextFormat* const pResult = new AptTextFormat(
+        reinterpret_cast<const TextFormat*>(static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetTextFormatConst()));
 
-    // Result copy-constructed from the field's current TextFormat record (the field's
-    // mpTextFormat is a bare TextFormat record, opaquely typed AptValue* in the header).
-    AptTextFormat* pResult = 0;
-    if (void* pBlock = AptTextFormat::operator new(sizeof(AptTextFormat)))   // X360 operator new(64)
-        pResult = ::new (pBlock) AptTextFormat(reinterpret_cast<const TextFormat*>(pField->mpTextFormat));
+    if (pResult->mFormat.mnColor == -1)
+        pResult->mFormat.mnColor = static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetTextColor();
 
-    OverlayFieldTextAttributes(pNode, pField, pResult, /*bMaskColor*/false);
+    // The authored font of the field's character, from its movie's character table; "" at 0x82143A0E.
+    AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(pNode->GetCharacterInst()->GetCharacterConst()->mpFixupLink);
+    const char* pFontName;
+    if (static_cast<const AptCharacterDynamicText*>(pNode->GetCharacterInst()->GetCharacterConst())->mnDefaultGlyphIndex < pAnim->mnCharacterCount
+        && static_cast<const AptCharacterDynamicText*>(pNode->GetCharacterInst()->GetCharacterConst())->mnDefaultGlyphIndex != -1
+        && pAnim->mpCharacterTable[static_cast<const AptCharacterDynamicText*>(pNode->GetCharacterInst()->GetCharacterConst())->mnDefaultGlyphIndex]->mnType == 3)
+        pFontName = static_cast<const AptCharacterFont*>(pAnim->mpCharacterTable[static_cast<const AptCharacterDynamicText*>(pNode->GetCharacterInst()->GetCharacterConst())->mnDefaultGlyphIndex])->mpName;
+    else
+        pFontName = "";
+    pResult->mFormat.mFontName = EAStringC(pFontName);
+
+    pResult->mFormat.mnAlign = static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetAlignment();
+    pResult->mFormat.mfSize = static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetFontSize();
     return pResult;
 }
 
@@ -1213,25 +1033,40 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getTextFormat(AptValue* pContext, 
         return gpUndefinedValue;
 
     AptCIH* const pNode = static_cast<AptCIH*>(pContext);
-    AptRenderItemDynamicText* const pField =
-        static_cast<AptRenderItemDynamicText*>(pNode->GetCharacterInst()->GetRenderItem());
+    // The align argument is the boolean true (0x8324E418), the text "true" selects left.
+    AptTextFormat* const pResult = new AptTextFormat(
+        gpUndefinedValue, 0.0f, -1, 0, 0, 0, 0, 0, AptBoolean::Create(true), 0, 0, 0, 0);
 
-    AptTextFormat* pResult = 0;
-    if (void* pBlock = AptTextFormat::operator new(sizeof(AptTextFormat)))   // X360 operator new(64)
-        pResult = ::new (pBlock) AptTextFormat(   // sub_82AFB2A8 (the AS-object field ctor)
-            gpUndefinedValue, 0.0f, 0xFFFFFFFFu, 0, 0, 0, 0, 0, AptBoolean::Create(true), 0, 0, 0, 0);   // 0x82AFBC00..0x82AFBC3C
+    if (!static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetTextFormatConst())
+        static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->SetTextFormat(reinterpret_cast<AptValue*>(
+            new TextFormat(gpUndefinedValue, -1.0f, -1, -1, -1, -1, 0, 0, gpUndefinedValue, -1, -1, -1, -1)));
 
-    EnsureFieldTextFormat(pNode, pField);
+    TextFormat* const pFormat = &pResult->mFormat;
+    pFormat->copyTextFormatObj(reinterpret_cast<const TextFormat*>(static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetTextFormatConst()));
 
-    // Copy the field's current format into the result, then force the three style
-    // flags to "defined" so the returned object reports concrete bold/italic/underline.
-    pResult->mFormat.copyTextFormatObj(
-        reinterpret_cast<const TextFormat*>(pField->mpTextFormat));
-    pResult->mFormat.mnStyleFlags |= TextFormat::KU_ITALIC_DEFINED;
-    pResult->mFormat.mnStyleFlags |= TextFormat::KU_UNDERLINE_DEFINED;
-    pResult->mFormat.mnStyleFlags |= TextFormat::KU_BOLD_DEFINED;
+    if ((static_cast<uint32_t>(pFormat->mnStyleFlags) & TextFormat::KU_ITALIC_DEFINED) != TextFormat::KU_ITALIC_DEFINED)
+        pFormat->mnStyleFlags |= TextFormat::KU_ITALIC_DEFINED;
+    if ((static_cast<uint32_t>(pFormat->mnStyleFlags) & TextFormat::KU_UNDERLINE_DEFINED) != TextFormat::KU_UNDERLINE_DEFINED)
+        pFormat->mnStyleFlags |= TextFormat::KU_UNDERLINE_DEFINED;
+    if ((static_cast<uint32_t>(pFormat->mnStyleFlags) & TextFormat::KU_BOLD_DEFINED) != TextFormat::KU_BOLD_DEFINED)
+        pFormat->mnStyleFlags |= TextFormat::KU_BOLD_DEFINED;
 
-    OverlayFieldTextAttributes(pNode, pField, pResult, /*bMaskColor*/true);
+    if (pFormat->mnColor == -1)
+        pFormat->mnColor = static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetTextColor() & 0xFFFFFF;
+
+    // The authored font of the field's character, from its movie's character table; "" at 0x82143A0F.
+    AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(pNode->GetCharacterInst()->GetCharacterConst()->mpFixupLink);
+    const char* pFontName;
+    if (static_cast<const AptCharacterDynamicText*>(pNode->GetCharacterInst()->GetCharacterConst())->mnDefaultGlyphIndex < pAnim->mnCharacterCount
+        && static_cast<const AptCharacterDynamicText*>(pNode->GetCharacterInst()->GetCharacterConst())->mnDefaultGlyphIndex != -1
+        && pAnim->mpCharacterTable[static_cast<const AptCharacterDynamicText*>(pNode->GetCharacterInst()->GetCharacterConst())->mnDefaultGlyphIndex]->mnType == 3)
+        pFontName = static_cast<const AptCharacterFont*>(pAnim->mpCharacterTable[static_cast<const AptCharacterDynamicText*>(pNode->GetCharacterInst()->GetCharacterConst())->mnDefaultGlyphIndex])->mpName;
+    else
+        pFontName = "";
+    pFormat->mFontName = EAStringC(pFontName);
+
+    pFormat->mnAlign = static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetAlignment();
+    pFormat->mfSize = static_cast<AptCharacterTextInst*>(pNode->GetCharacterInst())->GetFontSize();
     return pResult;
 }
 

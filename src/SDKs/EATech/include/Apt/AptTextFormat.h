@@ -47,6 +47,8 @@
 
 #include "types.hpp"
 
+#include "SDKs/EATech/Apt/DogmaAllocator.h"                 // DOGMA_PoolManager (TextFormat's operator new)
+#include "SDKs/EATech/include/Apt/AptDefine.h"              // gpNonGCPoolManager
 #include "SDKs/EATech/include/Apt/AptObject.h"             // AptObject base (mClassFlags @ +0x1C)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"    // EAStringC mFontName + AptNativeString typedef
 
@@ -85,6 +87,10 @@ struct TextFormat
     };
 
     // ctor @0x82AEC320 -- seed the inherit sentinels then copyTextFormatObj(pSource).
+    // The records live in the non-GC pool: 0x82AED4D8, 0x82AFBA38 (32 bytes from 0x8324D808).
+    static void* operator new(size_t size) { return gpNonGCPoolManager->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpNonGCPoolManager->Deallocate(p, size); }
+
     explicit TextFormat(const TextFormat* pSource);
 
     // The AS `TextFormat(...)` field ctor -- stamp every field from the call's

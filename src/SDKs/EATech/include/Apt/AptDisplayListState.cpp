@@ -377,19 +377,22 @@ void AptDisplayListState::swapDepths(AptCIH* p0, AptCIH* p1)
     }
 
     int nTemp = p0->GetDepth();
-    p0->SetDepth(p1->GetDepth());
-    p1->SetDepth(nTemp);
+    p0->GetCharacterInst()->SetDepth(p1->GetDepth());
+    p1->GetCharacterInst()->SetDepth(nTemp);
 
     // If either p0 or p1 were the head item, update the parent's first child (ARTIST's older form has no outer test:
     // 0x82AEE64C..0x82AEE67C compare the head with p0, then with p1)
-    if (mpFirst == p0)
+    if (mpFirst != p0)
+    {
+        if (mpFirst == p1)
+        {
+            mpFirst = p0;
+            AptCharacterInst::ItemFirstChildChanged(p0->GetDisplayListParent());
+        }
+    }
+    else
     {
         mpFirst = p1;
-        AptCharacterInst::ItemFirstChildChanged(p0->GetDisplayListParent());
-    }
-    else if (mpFirst == p1)
-    {
-        mpFirst = p0;
         AptCharacterInst::ItemFirstChildChanged(p0->GetDisplayListParent());
     }
 

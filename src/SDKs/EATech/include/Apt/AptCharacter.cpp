@@ -11,6 +11,9 @@
 #include "SDKs/EATech/include/Apt/AptCharacter.h"
 #include "SDKs/EATech/include/Apt/AptCharacterShape.h"   // the shape / static-text bounds (+0x10)
 #include "SDKs/EATech/include/Apt/AptRenderingContext.h" // expandBoundingRect
+#include "SDKs/EATech/include/Apt/AptCharacterImage.h"   // the images a shape binds
+#include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h" // AptGetMovieCharacterAnimation
+#include "SDKs/EATech/include/Apt/AptCharacterAnimation.h"     // the movie's character, import and export tables
 #include "SDKs/EATech/include/Apt/AptFile.h"        // (mpAnimationFile)
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"   // AptSharedPtrDecRef / AptSharedPtrDelete
 #include "SDKs/EATech/include/Apt/AptRenderHooks.h" // AptHook_DrawShape (the RW boundary)
@@ -58,13 +61,7 @@ uint32_t AptCharacter::GetRefCount() const
 // ReleaseAnimationFile @0x80F204 -- drop the AptFilePtr at mpAnimationFile.
 void AptCharacter::ReleaseAnimationFile() const
 {
-    AptFile* p = mpAnimationFile;
-    const_cast<AptCharacter*>(this)->mpAnimationFile = 0;
-    if (p)
-    {
-        if (AptSharedPtrDecRef(p) == 0)
-            AptSharedPtrDelete(p);
-    }
+    *reinterpret_cast<AptFilePtr*>(&const_cast<AptCharacter*>(this)->mpAnimationFile) = AptFilePtr();
 }
 
 // SetupCharacter @0x80E894 -- run after Fixup for each character: release the
@@ -73,25 +70,42 @@ void AptCharacter::ReleaseAnimationFile() const
 // the full word; behaviour preserved.)
 void AptCharacter::SetupCharacter()
 {
-    ReleaseAnimationFile();
+    AptFile* pNoFile = 0;
+    *reinterpret_cast<AptFilePtr*>(&mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pNoFile);
 
-    // Clear the reference count (high 16 bits); flags (low 16) stay.
-    mnRefAndFlags &= 0x0000FFFFu;
-
-    if (mnType == 1)
+    switch (mnType)
     {
-        // Flag bit 15 = "low 15 flag-bits are non-zero".
-        if (mnRefAndFlags & 0x7FFFu)
-            mnRefAndFlags |= 0x8000u;
-        else
-            mnRefAndFlags &= ~0x8000u;
+        case 1:
+        {
+            mnRenderRefCount = 0;
+            // A shape with other flags set is marked for the texture pass of render (0x82AFE5CC).
+            if (mnFlags & 0x7FFF)
+                mnFlags |= 0x8000;
+            else
+                mnFlags &= ~0x8000;
+            break;
+        }
+        case 7:
+        {
+            mnRenderRefCount = 0;
+            mnFlags &= ~0xC000;
+            break;
+        }
+        case 2:
+        case 3:
+        case 4:
+        case 5:
+        case 6:
+        {
+            mnRenderRefCount = 0;
+            break;
+        }
+        default:
+        {
+            mnRenderRefCount = 0;
+            break;
+        }
     }
-    else if (mnType == 7)
-    {
-        // Clear flag bits 14-15.
-        mnRefAndFlags &= ~0xC000u;
-    }
-    // else: just the count clear above.
 }
 
 // render @0x810E74 -- draw a shape character's geometry.
@@ -112,13 +126,79 @@ void AptCharacter::SetupCharacter()
 // host shape-draw hook (AptHook_DrawShape) IS the RW 2D rasteriser boundary.
 void AptCharacter::render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick)
 {
-    (void)pCtx;   // the transform was already set on the context (PushMatrices ->
-                  // pfnSetVertexMatrix); the rasteriser uses the current state.
-
     if (mnType != 1)
-        return;   // only shape characters draw via this entry point
+        return;
 
-    // (FLAG: when (mnRefAndFlags & 0x8000) is set the console resolves + draws the
-    //  shape's imported sub-character glyphs first -- deferred with the .apt parse.)
-   // console: dword_1059C6B8(char[8], op, tick)
+    // The first drawing of a shape binds the images of its movie (0x82AFE62C..0x82AFE9C0): bit 15 of an image
+    // says its texture is loaded, bit 14 that a file other than its own has bound it.
+    if ((mnFlags & 0x8000) == 0x8000)
+    {
+        const int32_t nCount = AptGetMovieCharacterAnimation(mpFixupLink)->mnCharacterCount;
+        for (int32_t i = 0; i < nCount; ++i)
+        {
+            if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])
+            {
+                if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnType == 7)
+                {
+                    if (!(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags & 0x8000))
+                    {
+                        const int32_t nImpID = AptGetMovieCharacterAnimation(mpFixupLink)->IsImport(i);
+                        if (nImpID != -1)
+                        {
+                            static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture = gAptFuncs.pfnLoadTexture(
+                                AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile->mpDataBlock,
+                                AptGetMovieCharacterAnimation(mpFixupLink)->GetIDFromImportFile(nImpID));
+                            gAptFuncs.pfnBindTexture(mpAnimationFile->mpDataBlock, i, static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
+                            gAptFuncs.pfnBindTexture(
+                                AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile->mpDataBlock,
+                                AptGetMovieCharacterAnimation(mpFixupLink)->GetIDFromImportFile(nImpID),
+                                static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
+                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags |= 0x8000;
+                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags |= 0x4000;
+                        }
+                        else
+                        {
+                            AptFilePtr file(mpAnimationFile);
+                            if (!file.pData)
+                            {
+                                // No file on the shape: the first exported character that has one gives it.
+                                for (int32_t j = 0; j < AptGetMovieCharacterAnimation(mpFixupLink)->mnInitListCount; ++j)
+                                {
+                                    if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[AptGetMovieCharacterAnimation(mpFixupLink)->mpInitList[j].mnIndicator]
+                                        && AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[AptGetMovieCharacterAnimation(mpFixupLink)->mpInitList[j].mnIndicator]->mpAnimationFile)
+                                    {
+                                        file = *reinterpret_cast<AptFilePtr*>(
+                                            &AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[AptGetMovieCharacterAnimation(mpFixupLink)->mpInitList[j].mnIndicator]->mpAnimationFile);
+                                        break;
+                                    }
+                                }
+                            }
+                            static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture = gAptFuncs.pfnLoadTexture(file.pData->mpDataBlock, i);
+                            gAptFuncs.pfnBindTexture(file.pData->mpDataBlock, i, static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
+                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags |= 0x8000;
+                        }
+                    }
+                    else if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile != mpAnimationFile
+                             && AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile)
+                    {
+                        if (!(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags & 0x4000) || (mnFlags & 0x8000) == 0x8000)
+                        {
+                            gAptFuncs.pfnBindTexture(mpAnimationFile->mpDataBlock, i, static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
+                            AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags |= 0x4000;
+                        }
+                    }
+                    else if (!AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mpAnimationFile && (mnFlags & 0x8000) == 0x8000)
+                    {
+                        gAptFuncs.pfnBindTexture(mpAnimationFile->mpDataBlock, i, static_cast<AptCharacterImage*>(AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i])->mTexture);
+                    }
+                }
+                else if (AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnType == 1)
+                {
+                    AptGetMovieCharacterAnimation(mpFixupLink)->mpCharacterTable[i]->mnFlags &= ~0x8000;
+                }
+            }
+        }
+    }
+
+    gAptFuncs.pfnDrawRenderingUnit(static_cast<AptCharacterShape*>(this)->mRenderingUnit, eOp, nTick);
 }

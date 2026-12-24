@@ -49,6 +49,7 @@
 #include "SDKs/EATech/include/Apt/AptAnimationTarget.h"      // GetNewInsts / GetNewInstSize / DecNewInstSize / mInputSet
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"     // callFunction / the GC-root stacks (class binding)
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"    // Push/PopStaticData (the register window)
+#include "SDKs/EATech/Apt/AptInit.h"                            // gAptInitParms (AssociateInstToClass)
 #include "SDKs/EATech/include/Apt/AptPrototype.h"             // AptPrototype (the node prototype)
 #include "SDKs/EATech/include/Apt/AptObject.h"                // AptValueWithHash (the live _global type)
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"            // AptFilePtr (the placed char's animation-file bind)
@@ -487,45 +488,38 @@ extern int gnAptActionFrameId;
 // (idempotently). When bRunLoad, raise the load-in-progress flags, queue the load +
 // init clip events for this frame, then drop the transient flags.
 // ---------------------------------------------------------------------------
-void AptDisplayList::_addToSetCaches(AptCIH* pNode, uint8_t bRunLoad)
+void AptDisplayList::_addToSetCaches(AptCIH* pNode, int bRunLoad)
 {
-    AptCharacterInst* const pInst = pNode->GetCharacterInst();
-
-    // Only the Flash sprite / movie-clip character (type 5) carries clip handlers;
-    // the button character (type 4) and everything else return early.
-    if (pInst->GetRenderItem()->mpCharacter->mnType != 5)
+    // Buttons and every other type have no clip events (0x82AF46DC..0x82AF46E8).
+    if (pNode->GetCharacterInst()->GetCharacterConst()->mnType == 4)
+        return;
+    if (pNode->GetCharacterInst()->GetCharacterConst()->mnType != 5)
         return;
 
-    AptCharacterSpriteInstBase* const pSprite = static_cast<AptCharacterSpriteInstBase*>(pInst);
+    AptCharacterSpriteInstBase* const pSprite = pNode->GetSpriteInstBase();
+    if (!pSprite->mpClipEventHandlers)
+        return;
+
     AptClipEventHandlerList* const pHandlers = pSprite->mpClipEventHandlers;
-    if (!pHandlers)
-        return;
-
-    // Fold each registered handler's event mask into mnClipActionFlags' LOW 24 bits
-    // (x64 position; X360 kept the clip copy <<8), and note whether any handler
-    // registers a load/unload event.
     bool bHasLoadUnload = false;
     for (int32_t i = 0; i < pHandlers->mnCount; ++i)
     {
-        const uint32_t nEventFlags = pHandlers->mpHandlers[i].mnEventFlags;
-        if (nEventFlags & 0x201C7u)
+        if (pHandlers->mpHandlers[i].mnEventFlags & 0x201C7u)
         {
-            pSprite->mnClipActions |= nEventFlags;
-            if (nEventFlags & 0x200C0u)
+            pSprite->SetClipAction(pHandlers->mpHandlers[i].mnEventFlags);
+            // The mouse and key events (0x82AF474C / 0x82AF4750).
+            if (pHandlers->mpHandlers[i].mnEventFlags & 0x200C0u)
                 bHasLoadUnload = true;
         }
     }
 
-    // A node with load/unload handlers joins the director's clip-event set cache so
-    // the per-frame load/unload pass can find it -- added once (idempotent).
     if (bHasLoadUnload)
     {
         AptAnimationInputSet* const pSetCache = GetTargetSim()->GetAnimationTarget()->GetInputSet();
-        if (pSetCache->mppSlots != 0 && !pSetCache->has(pNode))
+        if (!pSetCache->has(pNode))
             pSetCache->add(pNode);
     }
 
-    // On the placing frame, queue this node's load + init clip events.
     if (bRunLoad)
     {
         pSprite->mnClipActions |= 0x40200;   // events 0x200|0x40000; x64 low-24 mask (X360 <<8 form 0x4020000)
@@ -1131,150 +1125,62 @@ AptCIH* AptDisplayList::placeObject(AptPseudoCIH_t* pNewItem, AptCIH* pParentSpr
 // AptInit.cpp -- Object.registerClass populates gpAptClassRegistry); the X360's
 // own early-outs (`*(v4+12) <= 0` / `dword_8324E2D4 == 0` / class value not
 // found) are reproduced in the body.
-int AptCIH::AssociateInstToClass()
+void AptCIH::AssociateInstToClass()
 {
-    AptCIH* const pNode = this;   // console r3 (`result`) is the node `this`
-    AptCharacterInst* const pInst = pNode->GetCharacterInst();   // *(node+32)
-    if (!pInst)
-        return 0;
-
-    // Gate: sprite(5) / animation(tag 0x10) instance, or a class-tagged instance
-    // (mTypeFlags 0xFC000000 == 0x24000000), that is NOT created-dynamic
-    // (item->mFlags bit27 == AptRenderItem::mbCreatedDynamic -- a runtime
-    // createEmptyMovieClip/createTextField child has no library export name to bind).
-    const uint32_t nTag = pInst->mnType;          // x64 low-6-bit tag (X360 v2[2] >> 26)
-    const bool bSpriteLike = (nTag == 5u || nTag == 16u);
-    if (!bSpriteLike && (pInst->mnType) != 9)   // x64 low-6-bit tag
-        return 0;
-    if ((pInst->GetRenderItem()->mFlags & 0x08000000u) != 0u)   // already class-bound (x64 bit 4; X360 bit27)
-        return 0;
-
-    // ---- the class-binding tail (UN-DEFERRED 2026-07-05: the AS framework is live,
-    // Object.registerClass populates gpAptClassRegistry) -- faithful to the X360
-    // @0x82B073B8 body:
-    //   1. fresh prototype on the node + __proto__ = the MovieClip builtin's prototype
-    //      (console Lookup(_global+8, &dword_8324E640 "MovieClip") -> *(hash+12));
-    //   2. resolve the placed char's EXPORT NAME (the owning ROOT movie's export table:
-    //      match charTable[entry.id] == the char);
-    //   3. look the name up in the class registry (dword_8324E2D4); on a defined hit:
-    //      node.__proto__ = class.prototype; tick the node once (byte_82F733F7 gate,
-    //      boot default 0) + SetHasClass(1) (vtbl slot 5, `(*(*v1+20))(v1, 1)`); RUN
-    //      THE CLASS CONSTRUCTOR on the node under GC-root protection (interp stacks
-    //      B(+0x0C)/E(+0x30) pushes + the register-window save,
-    //      callFunction(node, class, 0), pops + restore);
-    //   4. FindAndSetEvents (the clip-event member mask the dispatcher consumes).
-    //      FLAG: the console then adds the node to the director's event-target set
-    //      (off_8324E574 listener list) when events were found -- that container is
-    //      un-homed; the member-mask wiring below is what queueClipEvents reads.
-    AptCharacter* const pChar = pInst->GetRenderItem()->mpCharacter;
-    if (pChar == 0 || pChar->mpFixupLink == 0)
-        return 0;
-    const AptCharacterAnimation* const pMovie =
-        AptGetMovieCharacterAnimation(pChar->mpFixupLink);   // the ROOT char header
-
-    // console: the prototype/__proto__ land on the CHAR INST's property hash
-    // (v2[3] == pInst->mpProperties -- the same hash timeline variables use),
-    // NOT the CIH's value hash (which is null for placed clips).
-    AptNativeHash* const pNodeHash = pInst->mpProperties;
-    if (pNodeHash == 0)
-        return 0;
-
-    // 1. fresh prototype + the MovieClip builtin's prototype as __proto__.
-    AptPrototype* const pFreshProto = new AptPrototype();
-    pNodeHash->SetPrototype(pFreshProto);
-    if (gpAptGlobalFallback != 0)
+    AptCharacterInst* const pInst = mpCharacterInst;
+    if (pInst && (IsSpriteInst() || IsAnimationInst())
+        && !pInst->GetRenderItem()->GetCreatedDynamic())
     {
-        AptNativeHash* const pGlobals = gpAptGlobalFallback->GetNativeHashVirtual();
-        AptValue* const pMcClass = pGlobals ? pGlobals->Lookup(gAptSpriteClassKey) : 0;
-        AptNativeHash* const pMcHash = pMcClass ? pMcClass->GetNativeHashVirtual() : 0;
-        if (pMcHash != 0 && pMcHash->GetPrototype() != 0)
-            pNodeHash->Set__Proto__(pMcHash->GetPrototype());
-    }
+        const AptCharacter* const pCharacter = pInst->GetCharacterConst();
+        AptCharacterAnimation* const pAnim = AptGetMovieCharacterAnimation(pCharacter->mpFixupLink);
 
-    // 2. the char's export name.
-    const char* pExportName = 0;
-    if (pMovie->mnInitListCount > 0 && pMovie->mpInitList != 0
-        && pMovie->mpCharacterTable != 0)
-    {
-        for (int32_t li = 0; li < pMovie->mnInitListCount; ++li)
+        pInst->GetNativeHash()->SetPrototype(new AptPrototype());
+        pInst->GetNativeHash()->Set__Proto__(
+            gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_MOVIECLIP])->GetNativeHashVirtual()->GetPrototype());
+
+        // The character's export name picks the class that Object.registerClass bound to it.
+        if (pAnim->mnInitListCount <= 0)
+            return;
+        for (int32_t i = 0; i < pAnim->mnInitListCount; ++i)
         {
-            const AptInitEntry& lrEntry = pMovie->mpInitList[li];
-            if (lrEntry.mnIndicator >= 0 && lrEntry.mnIndicator < pMovie->mnCharacterCount
-                && pMovie->mpCharacterTable[lrEntry.mnIndicator] == pChar)
+            if (pCharacter == pAnim->mpCharacterTable[pAnim->mpInitList[i].mnIndicator])
             {
-                pExportName = static_cast<const char*>(lrEntry.mpInitObject);
+                if (gpAptClassRegistry)
+                {
+                    AptValue* const pClass = gpAptClassRegistry->Lookup(EAStringC(static_cast<const char*>(pAnim->mpInitList[i].mpInitObject)));
+                    if (pClass && pClass->getIsDefined())
+                    {
+                        AptValue* const pPrototype = pClass->GetNativeHashVirtual()->GetPrototype();
+                        if (pPrototype && pPrototype->getIsDefined())
+                            pInst->GetNativeHash()->Set__Proto__(pPrototype);
+
+                        // The old class order runs the clip's first frame before its constructor (0x82B07564).
+                        if (!gAptInitParms.bUseNewClassInitOrder)
+                            tick();
+                        SetHasClass(1);
+
+                        AptActionSetup oActionSetup;
+                        AptValue** const ppSaved = AptScriptFunctionBase::PushStaticData();
+                        gAptActionInterpreter.withStack.push(this);
+                        gAptActionInterpreter.createdObjectsStack.push(this);
+                        SetInCtor(1);
+                        gAptActionInterpreter.callFunction(this, pClass, 0, 0, 0);
+                        SetInCtor(0);
+                        gAptActionInterpreter.createdObjectsStack.pop();
+                        gAptActionInterpreter.withStack.pop();
+                        gAptActionInterpreter.stackPop();
+                        gAptActionInterpreter.CleanupAfterExecution(ppSaved, &oActionSetup);
+
+                        if (FindAndSetEvents())
+                        {
+                            AptAnimationInputSet* const pSetCache = GetTargetSim()->GetAnimationTarget()->GetInputSet();
+                            if (!pSetCache->has(this))
+                                pSetCache->add(this);
+                        }
+                    }
+                }
                 break;
             }
         }
     }
-    if (pExportName == 0 || gpAptClassRegistry == 0)
-        return 0;
-
-    // 3. the registered class.
-    EAStringC lName(pExportName);
-    AptValue* const pClass = gpAptClassRegistry->Lookup(lName);
-    if (pClass == 0 || !pClass->getIsDefined())
-        return 0;
-
-    AptNativeHash* const pClassHash = pClass->GetNativeHashVirtual();
-    AptValue* const pClassProto = pClassHash ? pClassHash->GetPrototype() : 0;
-    if (pClassProto != 0 && pClassProto->getIsDefined())
-        pNodeHash->Set__Proto__(pClassProto);
-
-    // The instance is class-bearing before its constructor/onLoad method calls run
-    // (X360 vtbl slot 5 call `(*(*v1+20))(v1, 1)` == SetHasClass(1)). Method dispatch
-    // tests AptValue::GetHasClass on the receiver to bind `this`; leaving the CIH flag
-    // clear made nested RegisterComponent calls execute on _global instead of this clip.
-    pNode->SetHasClass(1);
-    // (2026-07-10: render-item mFlags bit27 is the
-    // CREATED-DYNAMIC flag -- AptRenderItem::mbCreatedDynamic, set only by
-    // createEmptyMovieClip/createTextField. The entry gate above SKIPS dynamic
-    // items, it is not a "bound once" latch; the once-only property is the caller's
-    // bWasInstantiated gate in placeObject. The earlier stand-in that stored bit27
-    // here clamped every class-bound clip's playhead to frame 0 in tick() -- the
-    // invisible-menu freeze -- and is retired.)
-
-    // 4. run the class constructor on the node (GC-root protected).
-    AptValue** const lppSavedRegs = AptScriptFunctionBase::PushStaticData();
-    gAptActionInterpreter.withStack.mppItems[gAptActionInterpreter.withStack.mnTop++] = pNode;
-    pNode->AddRef();
-    gAptActionInterpreter.createdObjectsStack.mppItems[gAptActionInterpreter.createdObjectsStack.mnTop++] = pNode;
-    pNode->AddRef();
-    pNode->mFlagsA |= 0x08000000u;    // ARTIST sets IsInCtor before the class call.
-    gAptActionInterpreter.callFunction(static_cast<AptValue*>(pNode), pClass, 0, 0, 0);
-    pNode->mFlagsA &= ~0x08000000u;
-
-    if (gAptActionInterpreter.createdObjectsStack.mnTop > 0)
-    {
-        AptValue* const pTopE = gAptActionInterpreter.createdObjectsStack.mppItems[gAptActionInterpreter.createdObjectsStack.mnTop - 1];
-        if (pTopE) pTopE->Release();
-        --gAptActionInterpreter.createdObjectsStack.mnTop;
-    }
-    if (gAptActionInterpreter.withStack.mnTop > 0)
-    {
-        AptValue* const pTopB = gAptActionInterpreter.withStack.mppItems[gAptActionInterpreter.withStack.mnTop - 1];
-        if (pTopB) pTopB->Release();
-        --gAptActionInterpreter.withStack.mnTop;
-    }
-    if (gAptActionInterpreter.mOperandStack.mnTop > 0)
-        gAptActionInterpreter.stackPop();   // the constructor's result
-    AptScriptFunctionBase::PopStaticData(lppSavedRegs);
-
-    // 5. wire the clip-event member mask.
-    pNode->FindAndSetEvents();
-
-    // The console's "tick once" (byte_82F733F7 gate, boot default 0) runs BEFORE the
-    // ctor on the X360. FLAG (x64 onLoad-ORDER fix, boot-verified): ticked there, the
-    // fresh(0x80) clip clears its fresh bit while HasEvent(onLoad) is still FALSE --
-    // FindAndSetEvents (step 5) has not set the event-handler mask yet -- so onLoad was
-    // never queued (0 SendAptEvent -> no AddNewAptComponent -> clips hidden -> black).
-    // The tick is moved AFTER FindAndSetEvents so the fresh clip dispatches onLoad with
-    // the mask set; verified: all 9 title-clip onLoad handlers then RUN. The ctor still
-    // runs before onLoad (Flash order) and against a valid display list (the subtree is
-    // composed by doFrameControls at placement, not by this tick). Verify vs XB1
-    // AssociateInstToClass whether the retail builds fire onLoad from this binding tick
-    // or leave 0x80 set for a later per-frame tick -- either way onLoad must fire AFTER
-    // the event mask is set.
-    pNode->tick();
-    return 1;
 }

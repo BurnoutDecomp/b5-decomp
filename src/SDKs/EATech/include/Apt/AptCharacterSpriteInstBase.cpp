@@ -70,10 +70,10 @@ AptCharacterSpriteInstBase::AptCharacterSpriteInstBase(AptCharacter* pCharacter)
     mnGotoFrame         = -1;
     // ARTIST 0x82AFF85C: one rlwimi seeds the top 28 bits with 0xC0 (mask clear, just
     // loaded, playing, not a custom control); x64 0x140825A00 is the LSB-first mirror.
-    mnClipActions       = 0;
     mbJustLoaded        = 1;
     mbIsPlaying         = 1;
     mnIsCustomControl   = 0;
+    mnClipActions       = 0;
     mpClipEventHandlers = 0; // x64 +0x28 (no registered clip-event handlers yet)
     mnLastActionFrame   = 0;
 
@@ -81,10 +81,7 @@ AptCharacterSpriteInstBase::AptCharacterSpriteInstBase(AptCharacter* pCharacter)
     // pool. The X360 folds AptNativeHash::AptNativeHash(8) inline into the pooled
     // 20-byte block; reconstructed as a placement-new of the same ctor. (Guarded
     // for the null-pool case exactly as the asm guards the Allocate result.)
-    AptNativeHash* pProperties = 0;
-    if (void* pMem = gpAptPseudoDataPool->Allocate(sizeof(AptNativeHash)))   // x64: 0x28 bytes (console 20)
-        pProperties = ::new (pMem) AptNativeHash(8);
-    mpProperties = pProperties;
+    mpProperties = new AptNativeHash(8);
 
     // Wire this hash's __proto__ to the registered sprite class's prototype: find the class value in
     // the _global fallback scope by its class-name key (the interned "MovieClip" EAStringC,

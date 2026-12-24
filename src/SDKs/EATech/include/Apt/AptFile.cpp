@@ -15,6 +15,7 @@
 // AptSharedPtrDelete calls this, then frees the AptFile block.
 // ===========================================================================
 
+#include <cstring>   // strcmp
 #include <new>   // placement new for MakeAptFile's EAStringC member construct
 
 #include "SDKs/EATech/include/Apt/AptFile.h"
@@ -27,30 +28,17 @@
 // ARTIST @0x82AF7FE0: unregister, unresolve, free, then release the name.
 AptFile::~AptFile()
 {
-    // 1. Unregister from the current target's loader (null-guarded: a file torn
-    //    down after the target instance is destroyed sees GetTarget() null).
-    if (AptTarget* pTarget = GetTarget())
-    {
-        if (AptLoader* pLoader = pTarget->GetLoader())
-            pLoader->Invalidate(this);
-    }
+    if (GetTarget() && GetTarget()->GetLoader())
+        GetTarget()->GetLoader()->Invalidate(this);
 
-    // 2. Loaded-data teardown (only after the async load resolved). mnState/mpData
-    //    are set by AptLoader::CompleteLoad (driven through the homed host stream
-    //    hook AptLoaderStartAsyncLoad -> AptCompleteAnimationAsyncLoad), so this
-    //    branch is LIVE.
-    if (mnState >= 3 && mnState <= 6 && mpData)
+    if (mnState == WaitingForImports || mnState == Resolved || mnState == Zombie || mnState == Unloaded)
     {
-        // The native embedded definition follows the 16-byte character header.
-        AptCharacterAnimation* pAnimation = reinterpret_cast<AptCharacterAnimation*>(
-            reinterpret_cast<char*>(mpData) + KU_AptEmbeddedMovieOff);   // [c:] *(this+5) + 16
-        pAnimation->Unresolve(reinterpret_cast<intptr_t>(mpResolveContext));
-        gAptFuncs.pfnFreeAnimation(mpDataBlock);
+        if (mpData)
+        {
+            AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->Unresolve(reinterpret_cast<intptr_t>(mpResolveContext));
+            gAptFuncs.pfnFreeAnimation(mpDataBlock);
+        }
     }
-
-    // 3. mFileName (the EAStringC member) is released by its destructor, which
-    //    the compiler runs after this body -- the faithful equivalent of the
-    //    asm's DecreaseInternalRefCount(this+4).
 }
 
 // ---------------------------------------------------------------------------
@@ -98,31 +86,10 @@ AptFile* MakeAptFile(void* pMem, EAStringC* pName)
 // ---------------------------------------------------------------------------
 AptCharacter* AptFile::FindExport(const char* pName) const
 {
-    const AptCharacterAnimation* pMovie = AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData));
-
-    const int32_t nExportCount = pMovie->mnInitListCount;
-    if (nExportCount <= 0)
-        return 0;
-
-    for (int32_t iExport = 0; iExport < nExportCount; ++iExport)
+    for (int32_t i = 0; i < AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mnInitListCount; ++i)
     {
-        // Inline strcmp -- the asm loads zero-extended (unsigned) bytes and walks until
-        // the SEARCH name's terminator, breaking early on any mismatch.
-        const char* pSearch = pName;
-        const char* pExport = static_cast<const char*>(pMovie->mpInitList[iExport].mpInitObject);
-        int nDiff;
-        do
-        {
-            nDiff = static_cast<unsigned char>(*pSearch) - static_cast<unsigned char>(*pExport);
-            if (*pSearch == '\0')
-                break;
-            ++pSearch;
-            ++pExport;
-        }
-        while (nDiff == 0);
-
-        if (nDiff == 0)   // names matched up to a shared terminator
-            return pMovie->mpCharacterTable[pMovie->mpInitList[iExport].mnIndicator];
+        if (strcmp(pName, static_cast<const char*>(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mpInitList[i].mpInitObject)) == 0)
+            return AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mpCharacterTable[AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mpInitList[i].mnIndicator];
     }
     return 0;
 }
@@ -134,23 +101,10 @@ AptCharacter* AptFile::FindExport(const char* pName) const
 // ---------------------------------------------------------------------------
 bool AptFile::isFileImported(AptFilePtr candidate)
 {
-    const AptCharacterAnimation* pMovie = AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData));
-
-    bool bImported = false;
-    const int32_t nImportCount = pMovie->mnImportCount;   // (asm re-reads this each pass; mpData is stable)
-    for (int32_t iImport = 0; iImport < nImportCount; ++iImport)
+    for (int32_t i = 0; i < AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mnImportCount; ++i)
     {
-        // Wrap the import's file name in a temporary EAStringC and compare it to the
-        // candidate's name. The temp's ctor InitFromBuffer's the buffer and its dtor
-        // DecreaseInternalRefCount's it -- exactly the asm's per-iteration InitFromBuffer
-        // / compare / DecreaseInternalRefCount bracket.
-        // The asm comparator (the IDA-unnamed (EAStringC,EAStringC) -> bool sub
-        // @...0040_0) is the EAStringC equality operator -- identified and wired.
-        EAStringC importName(pMovie->mpImportTable[iImport].mpImportFileName);
-        bImported = (importName == candidate.pData->mFileName);
-        if (bImported)
-            break;
+        if (EAStringC(AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(mpData))->mpImportTable[i].mpImportFileName) == candidate.pData->mFileName)
+            return true;
     }
-
-    return bImported;
+    return false;
 }

@@ -74,8 +74,8 @@ void AptError::operator delete(void* p, size_t size)
 // ---------------------------------------------------------------------------
 AptError::AptError()
     : AptObject(AptVFT_Error, 8)
-    , mMessage()
-    , mName()
+    , mMessage("Error")
+    , mName("Error")
 {
 }
 
@@ -101,15 +101,15 @@ AptValue* AptError::objectMemberLookup(AptValue* const /*pThis*/,
 {
     if (strcmp(pName->c_str(), "message") == 0)
     {
-        AptString* pStr = AptString::Create("");
-        *pStr->GetInternalString() = EAStringC(mMessage.GetBuffer());
+        AptString* pStr = AptString::Create();
+        pStr->cpy(mMessage.GetBuffer());
         return pStr;
     }
 
     if (strcmp(pName->c_str(), "name") == 0)
     {
-        AptString* pStr = AptString::Create("");
-        *pStr->GetInternalString() = EAStringC(mName.GetBuffer());
+        AptString* pStr = AptString::Create();
+        pStr->cpy(mName.GetBuffer());
         return pStr;
     }
 

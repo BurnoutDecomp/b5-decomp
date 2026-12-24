@@ -133,56 +133,30 @@ void (*gpAptZombieNotifyHook)(int bImmediate, int nReserved,
 // sweep to reclaim (matching the shipped reap, which never calls vtbl[+8]).
 // Returns null (the X360 canonical void* the callers ignore).
 // ---------------------------------------------------------------------------
-void* AptUpdateZombieVector(char bClear)
+void AptUpdateZombieVector(bool bClear)
 {
-    AptValueVector* pVec = gpAptZombieVector;
-    if (pVec == 0)
-        return 0;
+    if (!gpAptZombieVector)
+        return;
 
-    // Family-(B) fields: capacity == mnTop (+0), live count == mnCapacity (+4).
-    for (int i = pVec->mnCapacity - 1; i >= 0; --i)
+    for (int i = gpAptZombieVector->GetNumValues() - 1; i >= 0; --i)
     {
-        if (pVec->mnCapacity <= i)   // the vector shrank under us (re-entrancy)
+        if (gpAptZombieVector->GetNumValues() <= i)
             break;
 
-        AptCIH* pZombie = reinterpret_cast<AptCIH*>(pVec->mppItems[i]);
-        if (pZombie->GetCIHState() != 1u)
-            continue;
-        if (!bClear && pZombie->GetZombieCount() != 0)
-            continue;
-
-        // Compact the vector (shift the tail down one; clear the vacated top).
-        // XB1: --count; if (count && i != count) memmove(items+i, items+i+1,
-        // 8*(count-i)); items[count] = 0.
-        const int nNewCount = --pVec->mnCapacity;
-        if (nNewCount != 0 && i != nNewCount)
-            std::memmove(&pVec->mppItems[i], &pVec->mppItems[i + 1],
-                         sizeof(AptValue*) * static_cast<size_t>(nNewCount - i));
-        pVec->mppItems[nNewCount] = 0;
-
-        AptCharacterInst* pInst = pZombie->GetCharacterInst();
-        if (pInst != 0)
+        AptCIH* const pZombie = static_cast<AptCIH*>(gpAptZombieVector->mppItems[i]);
+        if (pZombie->GetCIHState() == 1u && (bClear || pZombie->GetZombieCount() == 0))
         {
-            pZombie->SetCIHState(0);
-
-            // The source .apt file's load state: save the current into the
-            // spare slot, then mark it 4 (reaped). XB1: ri=*(inst+72);
-            // [+20]=[+16]; [+16]=4 -- inst+72 == mAnimationFilePtr (only
-            // type-9 animation insts ever enter the vector).
-            AptFile* pFile =
-                static_cast<AptCharacterAnimationInst*>(pInst)->mAnimationFilePtr.pData;
-            if (pFile != 0)
+            gpAptZombieVector->RemoveAt(i);
+            if (pZombie->GetCharacterInst())
             {
-                pFile->mnField12 = pFile->mnState;
-                pFile->mnState   = 4;
+                pZombie->SetCIHState(0);
+                pZombie->GetAnimationInst()->mAnimationFilePtr.pData->setState(AptFile::Resolved);
+                pZombie->setGCRoot(0);
+                pZombie->DestroyGCPointers();
+                gbAptZombiesDirty = true;
             }
-
-            pZombie->setGCRoot(0);          // XB1 bitfield &= 0xFF03FFFF (locked)
-            pZombie->DestroyGCPointers();   // vtbl[+80]
-            gbAptZombiesDirty = true;
         }
     }
-    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -303,8 +277,6 @@ void AptFlushInputQueue()
     if (gpAptSavedInputStream != 0)
         return;
 
-    AptAnimationTarget* pAnimationTarget =
-        (gpAptTarget != 0) ? GetTargetSim()->mpAnimationTarget : 0;
-    if (pAnimationTarget != 0)
-        pAnimationTarget->SetQueuedInputsSize(0);
+    if (GetTargetSim()->GetAnimationTarget())
+        GetTargetSim()->GetAnimationTarget()->SetQueuedInputsSize(0);
 }

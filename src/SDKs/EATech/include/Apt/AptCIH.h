@@ -181,7 +181,7 @@ struct AptCIH : public AptValueGC
     // __proto__, resolve the class off the registered class-name registry, run the AS
     // constructor, then FindAndSetEvents). Gated behind the class-binding bring-up flag.
     // Returns 1 when a class was bound, else 0. Body in AptDisplayList.cpp.
-    int AssociateInstToClass();
+    void AssociateInstToClass();
 
     // GetAnimationInst @0x82B7B358 -- mpCharacterInst narrowed to the animation
     // subtype (caller has already confirmed IsAnimationInst, type tag 9).
@@ -211,8 +211,7 @@ struct AptCIH : public AptValueGC
     bool IsSpriteInst() const;         // @0x82AD59B0  type 5 or 16
     bool IsSpriteInstBase() const
     {
-        const int nType = mpCharacterInst->GetTypeTag();
-        return nType == 5 || nType == 9;
+        return mpCharacterInst->IsSpriteInstBase();
     }
     // Reference AptCIH::GetDisplayListState: the sprite base's child list, none for any other node. AptDisplayListState::remove
     // reads it from the parent: ARTIST 0x82AEB170..0x82AEB1A8 (type 5 or 9 test, then charInst+0x1c, else 0).
@@ -480,13 +479,13 @@ extern AptCIHProcessCallback AptCIH_sCIHProcessCb1;
 extern AptCIHProcessCallback AptCIH_sCIHProcessCb2;
 
 AptCIH* _AptGetAnimationAtLevel(int nLevel);
-void* AptUpdateZombieVector(char bClear);
+void AptUpdateZombieVector(bool bClear);
 
 inline void AptCIH::DecZombieCount()
 {
     --mInstanceFlags.mnZombieCount;
     if (mInstanceFlags.mnZombieCount == 0)
-        AptUpdateZombieVector(0);
+        AptUpdateZombieVector(false);
 }
 
 // The header-inline accessors ARTIST expands in ClearCIH (0x82AF6020) and keeps standalone copies of: GetCIHState / SetCIHState
@@ -500,8 +499,7 @@ inline void AptCIH::SetCIHState(uint32_t eState)
 inline int32_t AptCIH::GetZombieCount() const { return mInstanceFlags.mnZombieCount; }
 inline bool AptCIH::IsSpriteInst() const
 {
-    const int nType = mpCharacterInst->GetTypeTag();
-    return nType == 5 || nType == 16;
+    return mpCharacterInst->IsSpriteInst();
 }
 inline AptNativeHash* AptCIH::GetNativeHash() const
 {
