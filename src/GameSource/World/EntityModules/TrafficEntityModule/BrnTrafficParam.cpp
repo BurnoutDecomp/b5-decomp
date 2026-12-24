@@ -342,15 +342,6 @@ void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpO
     *lpOutHullIndex = mauHistoryHulls[luIndexToRead];
 }
 
-// 0x82713C68 — flag that this param changed section this frame.
-void Param::SetChangedSection()
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 893 /* ARTIST 0x82713C94 */);
-
-    mxEffectAndHistoryState |= E_HISTORY_CHANGED_SECTION;
-}
-
 // 0x827134C0 — request removal (still alive at this point).
 void Param::SetShouldBeRemoved()
 {

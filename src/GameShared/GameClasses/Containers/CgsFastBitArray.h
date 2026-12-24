@@ -51,6 +51,9 @@ namespace CgsContainers
 // 314/316), in every Iterator loop: ReliableMessageManager::GetNextReliableMessageToResend 0x82896328, ClearPlayersSendReliableMessages
 // 0x828971C8, CheckForReliableMessageTimeout 0x828978F8, Update 0x8289AA50. Under plain `inline` the XDK calls them (the same size rule
 // as above). Over all 772 includers: no exact function moves; GetNextReliableMessageToResend goes from 4.0 to 52.8 (round 26).
+// SetAnd and IsBitSet(const Iterator&) are __forceinline too: ARTIST expands both, the second with its line-415 assert, in
+// TrafficEntityModule::TryClearupOffscreenTraffic 0x8273C4C8, and SetAnd in HideAllTraffic 0x8273F418 and
+// GenerateSceneUpdateEvents 0x8273B5EC..0x8273B6B8. Plain inline leaves calls there.
 
 template<int NUMBITS> class FastBitArray
 {
@@ -409,7 +412,7 @@ FastBitArray<NUMBITS>::IsBitSet( const int32_t liIndex ) const
 }
 
 template<int NUMBITS>
-inline const bool
+__forceinline const bool
 FastBitArray<NUMBITS>::IsBitSet( const Iterator& lrIterator ) const
 {
     CGS_ASSERT_STREAM_AT(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 415);
@@ -544,7 +547,7 @@ FastBitArray<NUMBITS>::SetInverse( const FastBitArray<NUMBITS>& lrSource )
 
 
 template<int NUMBITS>
-inline void
+__forceinline void
 FastBitArray<NUMBITS>::SetAnd( const FastBitArray<NUMBITS>& lrA, const FastBitArray<NUMBITS>& lrB )
 {
     for(uint64_t luIndex = 0; luIndex < KU_NUMBEROFBITFIELDS; luIndex++)

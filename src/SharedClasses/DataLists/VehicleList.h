@@ -124,7 +124,8 @@ public:
         }
         return 0;
     }
-    bool IsVehicleInList(CgsID lID) const;                     // :115
+    // DWARF h:115, header-inline: FindVehicleTypeAttribKey_EXPENSIVE 0x8273F10C..0x8273F11C.
+    bool IsVehicleInList(CgsID lID) const { return GetVehicleIndex(lID) >= 0; }
     bool IsVehicleSponsorVehicle(CgsID lID) const;             // :119
     bool IsVehicleContentBought(s32 liIndex) const;            // :122
     bool IsVehicleContentBought(CgsID lID) const;              // :125

@@ -246,8 +246,15 @@ public:
     // Helpers the asm inlines into the above (state predicates).
     bool IsAlive() const { return (mxFlags & E_FLAG_ALIVE) != 0; }
     void SetNeedsNewPlan();   // DWARF h:389, header-inline (body below)
+    void ClearNeedsNewPlan();   // DWARF, header-inline (body below)
     bool IsDying() const { return (mxFlags & E_FLAG_DYING) != 0; }
+    // DWARF spells the three reads of the history bits WasBornThisFrame, HasDied and HasChangedSection.
+    bool WasBornThisFrame() const { return (mxEffectAndHistoryState & E_HISTORY_BORN) != 0; }
+    bool HasChangedSection() const { return (mxEffectAndHistoryState & E_HISTORY_CHANGED_SECTION) != 0; }
     bool HasDied() const { return (mxEffectAndHistoryState & E_HISTORY_DIED) != 0; }
+    // DWARF BrnTrafficParam.h ClearHistoryState (body h:910): drops the born / died / changed-section bits
+    // (UpdateParams_UpdateLinkedList 0x82739914 `andi. r11,r11,0xF1`).
+    void ClearHistoryState() { mxEffectAndHistoryState &= ~(E_HISTORY_BORN | E_HISTORY_DIED | E_HISTORY_CHANGED_SECTION); }
     bool IsInPurgatory() const { return (mxFlags & E_FLAG_IN_PURGATORY) != 0; }
     // Attested by TrafficEntityModule::IsVehiclesParamAZombie @0x82715D70, whose
     // STANDARD-species arm is `(*(GetParam(luVehicle) + 64) >> 5) & 1`: offset 0x40 is
@@ -342,6 +349,20 @@ inline void Param::SetNeedsNewPlan()
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1092);
     mxEffectAndHistoryState |= E_HISTORY_NEEDS_NEW_PLAN;
+}
+
+// @0x82713C68. Header-inline: UpdateParams_IncrementParam carries its IsAlive assert, line 893 (0x8273937C..0x827393CC).
+inline void Param::SetChangedSection()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 893);
+    mxEffectAndHistoryState |= E_HISTORY_CHANGED_SECTION;
+}
+
+// ARTIST inlines it in UpdateParams_UpdatePlan with its IsAlive assert on line 1077 (0x827383A4..0x827383D4).
+inline void Param::ClearNeedsNewPlan()
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1077);
+    mxEffectAndHistoryState &= ~E_HISTORY_NEEDS_NEW_PLAN;
 }
 }
 

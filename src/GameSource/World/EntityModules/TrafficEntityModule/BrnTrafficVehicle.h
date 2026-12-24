@@ -10,6 +10,7 @@
 #include "SharedClasses/Traffic/BrnTrafficVehicleType.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficMiscRuntimeClasses.h"   // PhysicalReason
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"   // KU_INVALID_VEHICLE
 
 namespace CgsNumeric { class Random; }
 
@@ -191,6 +192,8 @@ public:
     // Attested by TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults, whose sound leg
     // switches a parked car off the engine/horn path and onto the alarm path on this test.
     bool IsOfStaticSpecies() const { return (muSpecies & 0xF) == E_SPECIES_STATIC; }
+    // DWARF h:359, header-inline (ReturnPhysicalVehicleToTraffic 0x8273DF18..0x8273DF44).
+    bool IsCab() const { return muOtherHalfIndex != KU_INVALID_VEHICLE && !IsOfTrailerSpecies(); }
     // Named by SetHasEntity's baked assert strings (BrnTrafficVehicle.h:979/:980). The console
     // inlines it as `(mxFlags >> 1) & 1`, e.g. 0x8270EB44 `lbz r11,5(r3) ; extrwi r11,r11,1,30`.
     bool HasEntity() const { return (mxFlags & E_FLAG_HASENTITY) != 0; }
@@ -213,7 +216,12 @@ public:
     // E_SPECIES_STANDARD -- only a CAB may ask for its trailer, exactly as only a TRAILER may
     // ask for its cab. Three park notes in this cluster (_wT3_01.cpp, _wT3_04.cpp, _wT2_01.cpp)
     // name this accessor as their blocker; it is 23 instructions.
-    u16 GetTrailerIndex() const;
+    // Header-inline: ReturnPhysicalVehicleToTraffic carries its assert (0x8273DF48..0x8273DF78).
+    u16 GetTrailerIndex() const
+    {
+        CGS_ASSERT_AT(IsOfStandardSpecies(), "IsOfStandardSpecies()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 770);
+        return muOtherHalfIndex;
+    }
 
     // The UNASSERTED read of the same halfword. ADDITIVE GROW: the console reaches
     // it this way where the species is not yet known -- ReturnPhysicalVehicleToTraffic
@@ -265,7 +273,7 @@ public:
     // `stfs 0.0, 0x60(vehicle)` at 0x8271984C (Vehicle+0x60 == mfManoeuvreTime).
     void ResetManoeuvreTime(f32 lfTime) { mfManoeuvreTime = lfTime; }
     s32 GetPhysicalReason() const;
-    s32 GetCurrentManoeuvrePhase() const;
+    s8 GetCurrentManoeuvrePhase() const;   // DWARF h:351 int8_t; ARTIST callers extend it (0x8273EC58)
     CgsSceneManager::EntityId GetSympatheticCrashTarget() const;
     f32 GetHeadlightWarmth() const;
     f32 GetIndicatorBulbWarmth() const;
@@ -328,6 +336,8 @@ public:
     void SetFrozen(bool lbFrozen);
     void SetCurrentManoeuvre(Manoeuvre leManoeuvre);
     void SetCurrentManoeuvrePhase(s8 liPhase);
+    // DWARF h:346, header-inline: ARTIST calls GetCurrentManoeuvre and compares (0x8273EB34..0x8273EB50).
+    bool WantsToExtremeSwerve() const { return GetCurrentManoeuvre() == E_MANOEUVRE_EXTREME_SWERVE; }
     void SetWantsToExtremeSwerve(bool lbWants);
     // ADDITIVE -- the two sympathetic-crash fields UpdateExtremeSwerving
     // @0x8273EB08/@0x8273EB14/@0x8273EB24 writes INLINE (`stfs f0,0x4C(r30)` then

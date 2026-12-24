@@ -116,7 +116,7 @@ namespace Vehicle
         // AddEvent's result in r3 and its one caller (TrafficEntityModule::AddVehicleToPhysics
         // @0x827427C0) does not read it.
         void CreatePhysicalTraffic(VolumeInstanceId lVolumeInstanceId, CgsSceneManager::EntityId lCrasherId,
-                                   Matrix44Affine lInitialTransform,
+                                   Matrix44Affine::InParam lInitialTransform,
                                    Vector3 lInitialVelocity, Vector3 lAngularVelocity,
                                    u64 lCarAssetAttribKey,       // Attribute::Key -- 8 bytes
                                    ResourceHandle lModelHandle,
@@ -158,12 +158,12 @@ namespace Vehicle
         // @0x8271C9C0 (478). DWARF :144. The trailer (cab + trailer) twin. Validates and queues
         // both halves for the articulated physical-traffic drain.
         void CreateArticulatedTraffic(VolumeInstanceId lVolumeInstanceId_Cab,
-                                      Matrix44Affine lInitialTransform_Cab,
+                                      Matrix44Affine::InParam lInitialTransform_Cab,
                                       Vector3 lInitialVelocity_Cab, Vector3 lAngularVelocity_Cab,
                                       u64 lAssetAttribKey_Cab, ResourceHandle lModelHandle_Cab,
                                       CgsID lCgsId_Cab,
                                       VolumeInstanceId lVolumeInstanceId_Trailer,
-                                      Matrix44Affine lInitialTransform_Trailer,
+                                      Matrix44Affine::InParam lInitialTransform_Trailer,
                                       Vector3 lInitialVelocity_Trailer,
                                       Vector3 lAngularVelocity_Trailer,
                                       u64 lAssetAttribKey_Trailer,
@@ -405,6 +405,15 @@ namespace Vehicle
         const CreateTrafficEventQueue* GetCreateTrafficBodyEvents() const
         {
             return &mCreateTrafficEventQueue;
+        }
+        // DWARF h:91 / h:95, header-inline (AddVehicleToPhysics 0x82742674..0x82742694 and 0x827428C4..0x827428E4).
+        bool IsRoomForPhysicalTraffic() const
+        {
+            return mCreateTrafficEventQueue.GetLength() < mCreateTrafficEventQueue.GetMaxLength();
+        }
+        bool IsRoomForArticulatedTraffic() const
+        {
+            return mCreateArticulatedTrafficEventQueue.GetLength() < mCreateArticulatedTrafficEventQueue.GetMaxLength();
         }
         const CreateArticulatedTrafficEventQueue* GetCreateArticulatedTrafficQueue() const
         {

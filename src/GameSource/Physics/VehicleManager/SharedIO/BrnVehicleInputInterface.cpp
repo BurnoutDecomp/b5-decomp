@@ -111,7 +111,7 @@ namespace Vehicle
     void VehicleInputInterface::CreatePhysicalTraffic(
             VolumeInstanceId lVolumeInstanceId,
             CgsSceneManager::EntityId         lCrasherId,
-            Matrix44Affine   lInitialTransform,
+            Matrix44Affine::InParam lInitialTransform,
             Vector3          lInitialVelocity,
             Vector3          lAngularVelocity,
             u64              lCarAssetAttribKey,
@@ -148,14 +148,14 @@ namespace Vehicle
     // Validate and enqueue the cab/trailer spawn payload in the original field order.
     void VehicleInputInterface::CreateArticulatedTraffic(
             VolumeInstanceId lVolumeInstanceId_Cab,
-            Matrix44Affine lInitialTransform_Cab,
+            Matrix44Affine::InParam lInitialTransform_Cab,
             Vector3 lInitialVelocity_Cab,
             Vector3 lAngularVelocity_Cab,
             u64 lAssetAttribKey_Cab,
             ResourceHandle lModelHandle_Cab,
             CgsID lCgsId_Cab,
             VolumeInstanceId lVolumeInstanceId_Trailer,
-            Matrix44Affine lInitialTransform_Trailer,
+            Matrix44Affine::InParam lInitialTransform_Trailer,
             Vector3 lInitialVelocity_Trailer,
             Vector3 lAngularVelocity_Trailer,
             u64 lAssetAttribKey_Trailer,

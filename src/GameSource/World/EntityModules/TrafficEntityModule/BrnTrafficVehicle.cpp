@@ -983,7 +983,7 @@ bool Vehicle::IsNormalPhysical() const
     return false;
 }
 
-s32 Vehicle::GetCurrentManoeuvrePhase() const
+s8 Vehicle::GetCurrentManoeuvrePhase() const
 {
     CGS_ASSERT_AT(IsAlive(),
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 879 /* ARTIST 0x8270E740 */);
@@ -1471,18 +1471,6 @@ void Vehicle::DetachArticulation(u32 luVehicle, VehicleSoaData& lSoaData)
 
     muOtherHalfIndex = static_cast<u16>(KU_INVALID_VEHICLE);   // `li r11,-1 ; sth r11,2(r15)`
     lSoaData.mArticulatedVehicles.UnSetBit(luVehicle);
-}
-
-// Vehicle::GetTrailerIndex @0x8270E468, DWARF BrnTrafficVehicle.h:338. GetCabIndex's twin:
-// the same `lhz 2(this)` behind the MIRRORED assert -- IsOfStandardSpecies(), baked at header
-// line 0x302 == 770. Only a cab may ask for its trailer. Landed 2026-08-28: it was named as
-// the blocker by three separate park notes (_wT3_01.cpp:225, _wT3_04.cpp:44, _wT2_01.cpp:611)
-// and by TrafficEntityModule::RemoveVehicle @0x8272E370, and it is twenty-three instructions.
-u16 Vehicle::GetTrailerIndex() const
-{
-    CGS_ASSERT_AT(IsOfStandardSpecies(),
-        "IsOfStandardSpecies()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 770 /* ARTIST 0x8270E494 */);  // BrnTrafficVehicle.h:770
-    return muOtherHalfIndex;
 }
 
 // SetFlashingHeadlights (X360 @0x827536D0). The asm inlines
