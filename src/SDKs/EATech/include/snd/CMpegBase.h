@@ -37,8 +37,7 @@
 //   +0x2C  mpFrameStart          (saved copy of the current-frame data pointer)
 //   +0x30  muBitBuffer           (left-justified bit accumulator)
 //   +0x34  miBitsAvailable       (valid bits currently in muBitBuffer)
-//   +0x38  mucSynthPhase0         (rotating poly-synth history phase, channel 0)
-//   +0x39  mucSynthPhase1         (rotating poly-synth history phase, channel 1)
+//   +0x38  mBandOffset[2]         (rotating poly-synth history offset, one per channel)
 //   +0x3A  mucIsMpeg25           (MPEG 2.5 flag)
 //   +0x3B  mucIsLsf              (low-sampling-frequency: MPEG 2 or 2.5)
 //   +0x3C  sfreq                 (sample-rate table index; PDB name, indexes sfBandIndex)
@@ -54,11 +53,45 @@
 //   +0x47  mucIsOpen             (a stream is currently open)
 //   +0x48  mucChannelCount       (1 mono / 2 stereo)
 //   +0x4C  muHeaderWord          (pre-read header word, used when mpBitPointer null)
-//   +0x50  mpPolySynthHistory    (poly-synth history block, or null)
+//   +0x50  mpPolySynthHistoryF   (poly-synth history block, or null)
 // ============================================================================
 
 namespace Snd
 {
+
+// The cosine constants of the 32-point DCT (the audio PDB's cos64_0..15, cos32_0..7, cos16_0..3, cos8_0..1 and cos4_0; one
+// run of literals from 0x8214BF40). cos8_0, cos8_1 and cos4_0 serve the short IMDCT too.
+static const f32 cos64_0 = 0.50060302f;
+static const f32 cos64_1 = 0.505470932f;
+static const f32 cos64_2 = 0.515447319f;
+static const f32 cos64_3 = 0.531042576f;
+static const f32 cos64_4 = 0.553103924f;
+static const f32 cos64_5 = 0.582934976f;
+static const f32 cos64_6 = 0.622504115f;
+static const f32 cos64_7 = 0.674808323f;
+static const f32 cos64_8 = 0.744536281f;
+static const f32 cos64_9 = 0.839349627f;
+static const f32 cos64_10 = 0.972568214f;
+static const f32 cos64_11 = 1.16943991f;
+static const f32 cos64_12 = 1.4841646f;
+static const f32 cos64_13 = 2.05778098f;
+static const f32 cos64_14 = 3.40760851f;
+static const f32 cos64_15 = 10.1900082f;
+static const f32 cos32_0 = 0.502419293f;
+static const f32 cos32_1 = 0.522498608f;
+static const f32 cos32_2 = 0.566944063f;
+static const f32 cos32_3 = 0.646821797f;
+static const f32 cos32_4 = 0.788154602f;
+static const f32 cos32_5 = 1.06067765f;
+static const f32 cos32_6 = 1.72244716f;
+static const f32 cos32_7 = 5.10114861f;
+static const f32 cos16_0 = 0.509795606f;
+static const f32 cos16_1 = 0.601344883f;
+static const f32 cos16_2 = 0.899976194f;
+static const f32 cos16_3 = 2.56291556f;
+static const f32 cos8_0 = 0.5411961f;
+static const f32 cos8_1 = 1.306563f;
+static const f32 cos4_0 = 0.70710677f;
 
 // ----------------------------------------------------------------------------
 // CMpegBase -- see the file header for the byte layout. Polymorphic base. The
@@ -83,7 +116,7 @@ public:
     // @0x82B74A28 (X360 vtable +0x04) -- decode a 32-bit MPEG sync word into the
     // header fields and derive the sample rate, bitrate and frame size. Returns 0
     // on a valid header, -1 if the sync word or bitrate index is invalid.
-    virtual s32 ProcessHeader(u32 auHeader);
+    virtual s32 ProcessHeader(u32 hdr);
 
     // @0x82B7E6F0 (X360 vtable +0x08) -- open a byte stream: reset if already open,
     // read+process the first header, allocate the synth history and size the output.
@@ -121,30 +154,19 @@ public:
     // the accumulator a byte at a time; returns the bits right-justified.
     u32 GetBits(s32 aiNumBits);
 
-    // @0x82B749C0 -- allocate the poly-synth history block (2304 bytes per channel)
-    // through the shared Snd allocator hook, store it at mpPolySynthHistory and zero
-    // it. Skipped entirely when the global synth-alloc guard is set. Returns the
-    // buffer (or `this` when skipped) -- the X360 leaves it in r3; callers ignore it.
-    void* OpenSynth();
+    // @0x82B749C0 -- allocate the poly-synth history (float[2][288] per channel) through the CODANew hook and zero it,
+    // unless MPEGuse_MMX is set.
+    void OpenSynth();
 
-    // @0x82B771D8 -- one poly-phase synthesis stage for `aiChannel`: rotate the
-    // channel's history phase, run the 32-point matrixing DCT (file-static helper
-    // sub_82B765E0, which homes in this TU -- single caller) into the two history
-    // columns the new phase selects, then window 32 PCM samples into apOutSamples.
-    // Signature from the asm (r3=this, r4=channel, r5=out, r6=in; X360 leaves a
-    // meaningless history pointer in r3 -- modelled void, as its callers ignore it).
-    // RECONSTRUCTED (wave O) -- the body lives in CMpegBase_wO_01.cpp. DO NOT write
-    // another definition. The synthesis-window and DCT rodata were DUMPED from the
-    // image (NOT taken from ISO/IEC 11172-3 Table B.3) and are recorded in full in
-    // scratchpad/waveO/SndCMpegBase.spec.md; the asm is instruction-identical to the
-    // wave-M-verified rw::audio::core twin @0x82B8EE50 except for reading
-    // mpPolySynthHistory (+0x50) instead of mpPolySynthWork.
-    void PolySynth(s32 aiChannel, f32* apOutSamples, const f32* apInSamples);
+    // @0x82B771D8 -- one poly-phase synthesis stage of a channel: 32 sub-band samples in, 32 PCM samples out.
+    void PolySynth(s32 channel, f32* pSamples, f32* pBand);
+
+    static const u16 sSampleRateTable[10]; // ARTIST 0x8214B6A8
 
     // ---- fixed header (X360 offsets in the file-header comment) ----
     // vptr occupies +0x00 (compiler-owned).
-    u32   muSampleRate;             // +0x04
-    u32   muSampleRateCopy;         // +0x08
+    s32   muSampleRate;             // +0x04
+    s32   muSampleRateCopy;         // +0x08
     s32   miDecodeSize;             // +0x0C
     s32   miBitRate;                // +0x10
     s32   miFrameSize;              // +0x14
@@ -155,8 +177,7 @@ public:
     u8*   mpFrameStart;             // +0x2C
     u32   muBitBuffer;              // +0x30
     s32   miBitsAvailable;          // +0x34
-    u8    mucSynthPhase0;           // +0x38
-    u8    mucSynthPhase1;           // +0x39
+    u8    mBandOffset[2];           // +0x38  PDB Snd::CMpegBase::mBandOffset
     u8    mucIsMpeg25;              // +0x3A
     u8    mucIsLsf;                 // +0x3B
     u8    sfreq;                    // +0x3C  PDB Snd::CMpegBase::sfreq
@@ -174,7 +195,7 @@ public:
     u8    mucChannelCount;          // +0x48
     u8    mPad49[3];                // +0x49 .. +0x4B  (opaque)
     u32   muHeaderWord;             // +0x4C
-    void* mpPolySynthHistory;       // +0x50
+    f32 (*mpPolySynthHistoryF)[2][288]; // +0x50  PDB Snd::CMpegBase::mpPolySynthHistoryF
 };
 
 } // namespace Snd

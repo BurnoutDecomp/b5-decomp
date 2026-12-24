@@ -8,7 +8,6 @@
 
 // The per-codec filter states are the X360 audio PDB's UNPACK*STATE structures (sndtypes.h), each starting with the
 // SFILTERNODE header the voice's filter chain links.
-CGS_STATIC_ASSERT((offsetof(Snd::CMTBLKDecf, miMode) == 0xD64), "ARTIST MicroTalk mode");
 CGS_STATIC_ASSERT((sizeof(Snd::CMTBLKDecf) == 0xD68), "ARTIST MicroTalk decoder");
 
 // The cursor readers and restore callbacks the SFILTER_unpack* init functions install (the audio MAP lists each one
@@ -53,21 +52,21 @@ void SFILTER_unpackmtfrestore(void* apState)
 {
     Snd::CMTBLKDecf* lpDecoder = static_cast<UNPACKMTFSTATE*>(apState)->pDecoder;
     if (lpDecoder)
-        Snd::CODADelete(lpDecoder);
+        delete lpDecoder;
 }
 
 void SFILTER_unpackmtlfrestore(void* apState)
 {
     Snd::CMTBLKDecf* lpDecoder = static_cast<UNPACKMTLFSTATE*>(apState)->pDecoder;
     if (lpDecoder)
-        Snd::CODADelete(lpDecoder);
+        delete lpDecoder;
 }
 
 void SFILTER_unpackxafrestore(void* apState)
 {
     Snd::CEAXABLKDecf* lpDecoder = static_cast<UNPACKXAFSTATE*>(apState)->pDecoder;
     if (lpDecoder)
-        Snd::CODADelete(lpDecoder);
+        delete lpDecoder;
 }
 
 // ARTIST 0x82B7F560 (32 B).
@@ -75,32 +74,14 @@ void SFILTER_unpackxalfrestore(void* apState)
 {
     Snd::CEAXABLKDecf* lpDecoder = static_cast<UNPACKXALFSTATE*>(apState)->pDecoder;
     if (lpDecoder)
-        Snd::CODADelete(lpDecoder);
+        delete lpDecoder;
 }
 
 void SFILTER_unpackxapfrestore(void* apState)
 {
     Snd::CEAXABLKDecf* lpDecoder = static_cast<UNPACKXAPFSTATE*>(apState)->pDecoder;
     if (lpDecoder)
-        Snd::CODADelete(lpDecoder);
-}
-
-static Snd::CMTBLKDecf* NewMicroTalkDecoder()
-{
-    Snd::CMTBLKDecf* lpDecoder = static_cast<Snd::CMTBLKDecf*>(
-        Snd::CODANew(sizeof(Snd::CMTBLKDecf)));
-    if (lpDecoder)
-    {
-        lpDecoder->miWindowCount = 0;
-        lpDecoder->miBlockRemaining = 0;
-        lpDecoder->miCapacity = 0;
-        lpDecoder->miHeaderA = 0;
-        lpDecoder->miHeaderB = 0;
-        lpDecoder->miInitFlag = 0;
-        lpDecoder->miFrameFlag = 0;
-        lpDecoder->miMode = 1;
-    }
-    return lpDecoder;
+        delete lpDecoder;
 }
 
 template <class Filter>
@@ -204,170 +185,190 @@ int SFILTER_unpackpf(void* apState, int aiCount, void*, void* apDest, int)
 }
 
 // ARTIST 0x82B81178.
-int SFILTER_unpackxaf(void* apState, int aiCount, void*, void* apDest, int)
+int SFILTER_unpackxaf(void* pstate, int framestoup, void*, void* pdstp, int)
 {
-    UNPACKXAFSTATE& lrFilter = *static_cast<UNPACKXAFSTATE*>(apState);
-    f32* lpFrames = static_cast<f32*>(apDest);
-    // No DWARF covers the snd library. ARTIST 0x82B81198 stores the destination into the stack slot Decode takes the
-    // address of before the cursor test, and the zero fill at 0x82B811D0 / 0x82B811E8 starts from the unmodified
-    // parameter (r28): Decode advances its own copy.
-    f32* lpDest = lpFrames;
-    if (lrFilter.curframe >= lrFilter.totalframes)
+    UNPACKXAFSTATE* pfs = static_cast<UNPACKXAFSTATE*>(pstate);
+    float* pdst = static_cast<float*>(pdstp);
+    if (pfs->curframe >= pfs->totalframes)
         return -1;
 
-    const s32 liDecoded = lrFilter.pDecoder->Decode(&lpDest, aiCount);
-    lrFilter.curframe += liDecoded;
-    s32 liProduced = liDecoded;
-    if (liDecoded < aiCount)
+    const int frames = pfs->pDecoder->Decode(&pdst, framestoup);
+    int total = frames;
+    pfs->curframe += frames;
+    pdst += frames;
+    if (frames < framestoup)
     {
-        const s32 liRemaining = aiCount - liDecoded;
-        std::memset(lpFrames + liDecoded, 0, liRemaining * sizeof(f32));
-        liProduced = liDecoded + liRemaining;
+        const int rest = framestoup - frames;
+        std::memset(pdst, 0, rest * sizeof(float));
+        total = frames + rest;
     }
-    return liProduced;
+    return total;
 }
 
 // ARTIST 0x82B812D0.
-int SFILTER_unpackxalf(void* apState, int aiCount, void*, void* apDest, int)
+int SFILTER_unpackxalf(void* pstate, int framestoup, void*, void* pdstp, int)
 {
-    UNPACKXALFSTATE& lrFilter = *static_cast<UNPACKXALFSTATE*>(apState);
-    f32* lpDest = static_cast<f32*>(apDest);   // Decode takes the address of a copy (ARTIST 0x82B812EC: the copy is stored before the loop)
-    s32 liProduced = 0;
-    while (aiCount > 0)
+    UNPACKXALFSTATE* pfs = static_cast<UNPACKXALFSTATE*>(pstate);
+    float* pdst = static_cast<float*>(pdstp);
+    int total = 0;
+    while (framestoup > 0)
     {
-        const s32 liDecoded = lrFilter.pDecoder->Decode(&lpDest, aiCount);
-        aiCount -= liDecoded;
-        liProduced += liDecoded;
-        lpDest += liDecoded;
-        lrFilter.curframe += liDecoded;
-        if (liDecoded < aiCount)
+        const int frames = pfs->pDecoder->Decode(&pdst, framestoup);
+        framestoup -= frames;
+        pfs->curframe += frames;
+        total += frames;
+        pdst += frames;
+        if (frames < framestoup)
         {
-            lrFilter.curframe = lrFilter.loopstart;
-            Snd::CEAXABLKDecf* lpDecoder = lrFilter.pDecoder;
-            const s32 liLoopCount = lrFilter.loopend - lrFilter.loopstart + 1;
-            if (lrFilter.ploop && lpDecoder->miRemaining == 0)
-            {
-                lpDecoder->miCapacity = 4 * liLoopCount;
-                lpDecoder->mBlock.mpSource = static_cast<const u8*>(lrFilter.ploop);
-                lpDecoder->miRemaining = liLoopCount;
-            }
+            pfs->curframe = pfs->loopstart;
+            pfs->pDecoder->Feed(pfs->ploop, (pfs->loopend - pfs->loopstart + 1) * 4, pfs->loopend - pfs->loopstart + 1);
         }
     }
-    return liProduced;
+    return total;
 }
 
 // ARTIST 0x82B814A0.
-int SFILTER_unpackxapf(void* apState, int aiCount, void*, void* apDest, int)
+int SFILTER_unpackxapf(void* pstate, int framestoup, void*, void* pdstp, int)
 {
-    UNPACKXAPFSTATE& lrFilter = *static_cast<UNPACKXAPFSTATE*>(apState);
-    f32* lpFrames = static_cast<f32*>(apDest);
-    f32* lpDest = lpFrames;   // as SFILTER_unpackxaf: Decode takes the address of a copy of the destination
-    s32 liProduced = 0;
-    ReleaseDecodedFrames(lrFilter);
-    while (aiCount > 0)
+    UNPACKXAPFSTATE* pfs = static_cast<UNPACKXAPFSTATE*>(pstate);
+    float* pdst = static_cast<float*>(pdstp);
+    int continuation;
+    int total = 0;
+    if (pfs->prevframesunpacked)
     {
-        const s32 liDecoded = lrFilter.pDecoder->Decode(&lpDest, aiCount);
-        lrFilter.prevframesunpacked += liDecoded;
-        lrFilter.curframe += liDecoded;
-        liProduced += liDecoded;
-        lpDest += liDecoded;
-        aiCount -= liDecoded;
-        if (aiCount > 0)
+        SNDPKTPLAYI_freeframes(pfs->packetinstancehandle, pfs->samplechan, pfs->prevframesunpacked);
+        pfs->prevframesunpacked = 0;
+    }
+    while (framestoup > 0)
+    {
+        const int frames = pfs->pDecoder->Decode(&pdst, framestoup);
+        pfs->curframe += frames;
+        pfs->prevframesunpacked += frames;
+        pdst += frames;
+        total += frames;
+        if (frames < framestoup)
         {
-            s32 liContinuation;
-            lrFilter.psample = static_cast<unsigned char*>(SNDPKTPLAYI_get(lrFilter.packetinstancehandle, lrFilter.samplechan,
-                                               &lrFilter.totalframes, &liContinuation));
-            if (!lrFilter.psample)
+            framestoup -= frames;
+            pfs->psample = static_cast<unsigned char*>(SNDPKTPLAYI_get(pfs->packetinstancehandle, pfs->samplechan,
+                                                                       &pfs->totalframes, &continuation));
+            if (pfs->psample)
             {
-                if (lrFilter.prevframesunpacked)
-                    std::memset(lpFrames, 0, aiCount * sizeof(f32));
-                break;
+                pfs->curframe = 0;
+                pfs->pDecoder->Feed(pfs->psample, pfs->totalframes * 4, pfs->totalframes);
             }
-            lrFilter.curframe = 0;
-            lrFilter.pDecoder->Feed(lrFilter.psample, 4 * lrFilter.totalframes, lrFilter.totalframes);
+            else
+            {
+                if (framestoup > 0 && pfs->prevframesunpacked)
+                    std::memset(pdst, 0, framestoup * sizeof(float));
+                framestoup = 0;
+            }
+        }
+        else
+        {
+            framestoup -= frames;
         }
     }
-    return liProduced;
+    return total;
 }
 
 // ARTIST 0x82B85480.
-int SFILTER_unpackmtf(void* apState, int aiCount, void*, void* apDest, int)
+int SFILTER_unpackmtf(void* pstate, int framestoup, void*, void* pdstp, int)
 {
-    UNPACKMTFSTATE& lrFilter = *static_cast<UNPACKMTFSTATE*>(apState);
-    f32* lpFrames = static_cast<f32*>(apDest);
-    f32* lpDest = lpFrames;   // as SFILTER_unpackxaf: Decode takes the address of a copy of the destination
-    if (lrFilter.curframe >= lrFilter.totalframes)
+    UNPACKMTFSTATE* pfs = static_cast<UNPACKMTFSTATE*>(pstate);
+    float* pdst = static_cast<float*>(pdstp);
+    if (pfs->curframe >= pfs->totalframes)
         return -1;
 
-    const s32 liDecoded = lrFilter.pDecoder->Decode(&lpDest, aiCount);
-    lrFilter.curframe += liDecoded;
-    if (liDecoded < aiCount)
-        std::memset(lpFrames + liDecoded, 0, (aiCount - liDecoded) * sizeof(f32));
+    const int frames = pfs->pDecoder->Decode(&pdst, framestoup);
+    pfs->curframe += frames;
+    pdst += frames;
+    if (frames < framestoup)
+        std::memset(pdst, 0, (framestoup - frames) * sizeof(float));
     return 1;
 }
 
 // ARTIST 0x82B855D8.
-int SFILTER_unpackmtlf(void* apState, int aiCount, void*, void* apDest, int)
+int SFILTER_unpackmtlf(void* pstate, int framestoup, void*, void* pdstp, int)
 {
-    UNPACKMTLFSTATE& lrFilter = *static_cast<UNPACKMTLFSTATE*>(apState);
-    f32* lpDest = static_cast<f32*>(apDest);   // as SFILTER_unpackxaf: Decode takes the address of a copy of the destination
-    while (aiCount > 0)
+    UNPACKMTLFSTATE* pfs = static_cast<UNPACKMTLFSTATE*>(pstate);
+    float* ptmpdst = static_cast<float*>(pdstp);
+    while (framestoup > 0)
     {
-        const s32 liDecoded = lrFilter.pDecoder->Decode(&lpDest, aiCount);
-        aiCount -= liDecoded;
-        lpDest += liDecoded;
-        lrFilter.curframe += liDecoded;
-        if (liDecoded < aiCount)
+        const int frames = pfs->pDecoder->Decode(&ptmpdst, framestoup);
+        framestoup -= frames;
+        pfs->curframe += frames;
+        ptmpdst += frames;
+        if (frames < framestoup)
         {
-            lrFilter.curframe = lrFilter.loopstart;
-            lrFilter.pDecoder->mReader.muAccum = 0;
-            lrFilter.pDecoder->miInitFlag = 1;
-            lrFilter.pDecoder->miWindowCount = 0;
-            const s32 liLoopCount = lrFilter.loopend - lrFilter.loopstart + 1;
-            lrFilter.pDecoder->Feed(static_cast<u8*>(lrFilter.ploop), 4 * liLoopCount, liLoopCount);
+            Snd::MTFSTATE mts;
+            pfs->curframe = pfs->loopstart;
+            mts.shiftreg = 0;
+            mts.doWholeInit = 1;
+            mts.bufframes = 0;
+            pfs->pDecoder->SetState(&mts, 0);
+            pfs->pDecoder->Feed(pfs->ploop, (pfs->loopend - pfs->loopstart + 1) * 4, pfs->loopend - pfs->loopstart + 1);
         }
     }
     return 1;
 }
 
 // ARTIST 0x82B85760.
-int SFILTER_unpackmtpf(void* apState, int aiCount, void*, void* apDest, int)
+int SFILTER_unpackmtpf(void* pstate, int framestoup, void*, void* pdstp, int)
 {
-    UNPACKMTPFSTATE& lrFilter = *static_cast<UNPACKMTPFSTATE*>(apState);
-    f32* lpFrames = static_cast<f32*>(apDest);
-    f32* lpDest = lpFrames;   // as SFILTER_unpackxaf: Decode takes the address of a copy of the destination
-    s32 liProduced = 0;
-    ReleaseDecodedFrames(lrFilter);
-    while (aiCount > 0)
+    UNPACKMTPFSTATE* pfs = static_cast<UNPACKMTPFSTATE*>(pstate);
+    float* pdst = static_cast<float*>(pdstp);
+    int continuation;
+    Snd::MTFSTATE mts;
+    int total = 0;
+    if (pfs->prevframesunpacked)
     {
-        const s32 liDecoded = lrFilter.pDecoder->Decode(&lpDest, aiCount);
-        lrFilter.prevframesunpacked += liDecoded;
-        lrFilter.curframe += liDecoded;
-        liProduced += liDecoded;
-        lpDest += liDecoded;
-        aiCount -= liDecoded;
-        if (aiCount > 0)
+        SNDPKTPLAYI_freeframes(pfs->packetinstancehandle, pfs->samplechan, pfs->prevframesunpacked);
+        pfs->prevframesunpacked = 0;
+    }
+    while (framestoup > 0)
+    {
+        const int frames = pfs->pDecoder->Decode(&pdst, framestoup);
+        pfs->curframe += frames;
+        pfs->prevframesunpacked += frames;
+        pdst += frames;
+        total += frames;
+        if (frames < framestoup)
         {
-            s32 liContinuation;
-            lrFilter.psample = static_cast<u8*>(SNDPKTPLAYI_get(lrFilter.packetinstancehandle, lrFilter.samplechan,
-                                               &lrFilter.totalframes, &liContinuation));
-            if (!lrFilter.psample)
+            framestoup -= frames;
+            pfs->psample = static_cast<unsigned char*>(SNDPKTPLAYI_get(pfs->packetinstancehandle, pfs->samplechan,
+                                                                       &pfs->totalframes, &continuation));
+            if (pfs->psample)
             {
-                if (lrFilter.prevframesunpacked)
-                    std::memset(lpFrames, 0, aiCount * sizeof(f32));
-                lrFilter.totalframes = 0;
-                break;
+                pfs->curframe = 0;
+                if (continuation == 0)
+                {
+                    mts = pfs->pDecoder->GetState();
+                    mts.bufframes = 0;
+                    mts.doWholeInit = 1;
+                }
+                else
+                {
+                    mts = pfs->pDecoder->GetState();
+                    mts.doWholeInit = 0;
+                }
+                pfs->pDecoder->SetState(&mts, 0);
+                pfs->pDecoder->SetCodecVersion(1);
+                pfs->pDecoder->Feed(pfs->psample + 1, pfs->totalframes * 4, pfs->totalframes);
             }
-            lrFilter.curframe = 0;
-            lrFilter.pDecoder->miInitFlag = liContinuation ? 0 : 1;
-            if (!liContinuation)
-                lrFilter.pDecoder->miWindowCount = 0;
-            lrFilter.pDecoder->miMode = 1;
-            lrFilter.pDecoder->Feed(lrFilter.psample + 1, 4 * lrFilter.totalframes,
-                                     lrFilter.totalframes);
+            else
+            {
+                if (framestoup > 0 && pfs->prevframesunpacked)
+                    std::memset(pdst, 0, framestoup * sizeof(float));
+                framestoup = 0;
+                pfs->totalframes = 0;
+            }
+        }
+        else
+        {
+            framestoup -= frames;
         }
     }
-    return liProduced;
+    return total;
 }
 
 // ARTIST 0x82B7C9D8. The audio MAP lists this restore hook as a global C++ function of its own
@@ -377,7 +378,7 @@ void SFILTER_unpackmtpfrestore(void* apState)
 {
     Snd::CMTBLKDecf* lpDecoder = static_cast<UNPACKMTPFSTATE*>(apState)->pDecoder;
     if (lpDecoder)
-        Snd::CODADelete(lpDecoder);
+        delete lpDecoder;
 }
 
 // ARTIST 0x82B7C8B8. The init functions are global C++ functions of the library (the audio MAP:
@@ -406,35 +407,41 @@ void SFILTER_unpacklfinit(void* apState, UNPACKINITPARAMS* apParams)
 }
 
 // ARTIST 0x82B85500.
-void SFILTER_unpackmtfinit(void* apState, UNPACKINITPARAMS* apParams)
+void SFILTER_unpackmtfinit(void* pstate, UNPACKINITPARAMS* pupip)
 {
-    UNPACKMTFSTATE& lrFilter = *static_cast<UNPACKMTFSTATE*>(apState);
-    lrFilter.sfn.filterfn = SFILTER_unpackmtf;
-    lrFilter.curframe = 0;
-    lrFilter.totalframes = apParams->totalframes;
-    lrFilter.platformver = apParams->platformver;
-    apParams->unpackgetframe = SFILTER_unpackgetframemtf;
-    lrFilter.sfn.restorefn = SFILTER_unpackmtfrestore;
-    lrFilter.pDecoder = NewMicroTalkDecoder();
-    lrFilter.pDecoder->miInitFlag = 1;
-    lrFilter.pDecoder->miMode = 1;
-    lrFilter.pDecoder->Feed(static_cast<u8*>(apParams->psample), 4 * lrFilter.totalframes, lrFilter.totalframes);
+    UNPACKMTFSTATE* pfs = static_cast<UNPACKMTFSTATE*>(pstate);
+    pfs->sfn.filterfn = SFILTER_unpackmtf;
+    pfs->totalframes = pupip->totalframes;
+    pfs->curframe = 0;
+    pfs->platformver = pupip->platformver;
+    pupip->unpackgetframe = SFILTER_unpackgetframemtf;
+    pfs->sfn.restorefn = SFILTER_unpackmtfrestore;
+    pfs->pDecoder = new Snd::CMTBLKDecf;
+
+    Snd::MTFSTATE mts = pfs->pDecoder->GetState();
+    mts.doWholeInit = 1;
+    pfs->pDecoder->SetState(&mts, 0);
+    pfs->pDecoder->SetCodecVersion(pfs->platformver);
+    pfs->pDecoder->Feed(pupip->psample, pfs->totalframes * 4, pfs->totalframes);
 }
 
 // ARTIST 0x82B85688.
-void SFILTER_unpackmtlfinit(void* apState, UNPACKINITPARAMS* apParams)
+void SFILTER_unpackmtlfinit(void* pstate, UNPACKINITPARAMS* pupip)
 {
-    UNPACKMTLFSTATE& lrFilter = *static_cast<UNPACKMTLFSTATE*>(apState);
-    lrFilter.sfn.filterfn = SFILTER_unpackmtlf;
-    lrFilter.sfn.restorefn = SFILTER_unpackmtlfrestore;
-    lrFilter.curframe = 0;
-    lrFilter.ploop = apParams->ploopstart;
-    lrFilter.loopstart = apParams->sustainstart;
-    lrFilter.loopend = apParams->sustainend;
-    lrFilter.pDecoder = NewMicroTalkDecoder();
-    lrFilter.pDecoder->miInitFlag = 1;
-    lrFilter.pDecoder->Feed(static_cast<u8*>(apParams->psample), 4 * lrFilter.loopstart, lrFilter.loopstart);
-    apParams->unpackgetframe = SFILTER_unpackgetframemtlf;
+    UNPACKMTLFSTATE* pfs = static_cast<UNPACKMTLFSTATE*>(pstate);
+    pfs->sfn.filterfn = SFILTER_unpackmtlf;
+    pfs->sfn.restorefn = SFILTER_unpackmtlfrestore;
+    pfs->ploop = pupip->ploopstart;
+    pfs->curframe = 0;
+    pfs->loopstart = pupip->sustainstart;
+    pfs->loopend = pupip->sustainend;
+    pfs->pDecoder = new Snd::CMTBLKDecf;
+
+    Snd::MTFSTATE mts = pfs->pDecoder->GetState();
+    mts.doWholeInit = 1;
+    pfs->pDecoder->SetState(&mts, 0);
+    pfs->pDecoder->Feed(pupip->psample, pfs->loopstart * 4, pfs->loopstart);
+    pupip->unpackgetframe = SFILTER_unpackgetframemtlf;
 }
 
 // ARTIST 0x82B81200.
@@ -475,7 +482,7 @@ void SFILTER_unpackxalfinit(void* apState, UNPACKINITPARAMS* apParams)
     }
     else
     {
-        lrFilter.pDecoder->Feed(static_cast<const u8*>(apParams->psample), 4 * lrFilter.loopstart, lrFilter.loopstart);
+        lrFilter.pDecoder->Feed(apParams->psample, 4 * lrFilter.loopstart, lrFilter.loopstart);
     }
 }
 
@@ -484,7 +491,7 @@ void SFILTER_unpackpfinit(void* apState, UNPACKINITPARAMS* apParams)
 {
     UNPACKPFSTATE& lrFilter = *static_cast<UNPACKPFSTATE*>(apState);
     lrFilter.sfn.filterfn = SFILTER_unpackpf;
-    lrFilter.packetinstancehandle = Snd9::Packet::FindVoiceHandle(apParams->voice);
+    lrFilter.packetinstancehandle = SNDPKTPLAYI_voicetopackethandle(SNDDRV_getmastervoice(apParams->voice));
     lrFilter.samplechan = SNDDRV_getsamplechan(apParams->voice);
     lrFilter.psample = 0;
     lrFilter.totalframes = -1;
@@ -493,33 +500,33 @@ void SFILTER_unpackpfinit(void* apState, UNPACKINITPARAMS* apParams)
 }
 
 // ARTIST 0x82B815B8.
-void SFILTER_unpackxapfinit(void* apState, UNPACKINITPARAMS* apParams)
+void SFILTER_unpackxapfinit(void* pstate, UNPACKINITPARAMS* pupip)
 {
-    UNPACKXAPFSTATE& lrFilter = *static_cast<UNPACKXAPFSTATE*>(apState);
-    lrFilter.sfn.filterfn = SFILTER_unpackxapf;
-    lrFilter.sfn.restorefn = SFILTER_unpackxapfrestore;
-    lrFilter.packetinstancehandle = Snd9::Packet::FindVoiceHandle(apParams->voice);
-    lrFilter.samplechan = SNDDRV_getsamplechan(apParams->voice);
-    lrFilter.psample = 0;
-    lrFilter.platformver = apParams->platformver;
-    lrFilter.curframe = 0;
-    lrFilter.prevframesunpacked = 0;
-    lrFilter.totalframes = apParams->totalframes;
-    lrFilter.pDecoder = new Snd::CEAXABLKDecf;
+    UNPACKXAPFSTATE* pfs = static_cast<UNPACKXAPFSTATE*>(pstate);
+    pfs->sfn.filterfn = SFILTER_unpackxapf;
+    pfs->sfn.restorefn = SFILTER_unpackxapfrestore;
+    pfs->packetinstancehandle = SNDPKTPLAYI_voicetopackethandle(SNDDRV_getmastervoice(pupip->voice));
+    pfs->samplechan = SNDDRV_getsamplechan(pupip->voice);
+    pfs->platformver = pupip->platformver;
+    pfs->psample = 0;
+    pfs->totalframes = pupip->totalframes;
+    pfs->curframe = 0;
+    pfs->prevframesunpacked = 0;
+    pfs->pDecoder = new Snd::CEAXABLKDecf;
 }
 
 // ARTIST 0x82B858C0.
-void SFILTER_unpackmtpfinit(void* apState, UNPACKINITPARAMS* apParams)
+void SFILTER_unpackmtpfinit(void* pstate, UNPACKINITPARAMS* pupip)
 {
-    UNPACKMTPFSTATE& lrFilter = *static_cast<UNPACKMTPFSTATE*>(apState);
-    lrFilter.sfn.filterfn = SFILTER_unpackmtpf;
-    lrFilter.packetinstancehandle = Snd9::Packet::FindVoiceHandle(apParams->voice);
-    lrFilter.samplechan = SNDDRV_getsamplechan(apParams->voice);
-    lrFilter.psample = 0;
-    lrFilter.curframe = 0;
-    lrFilter.platformver = apParams->platformver;
-    lrFilter.sfn.restorefn = SFILTER_unpackmtpfrestore;
-    lrFilter.totalframes = apParams->totalframes;
-    lrFilter.pDecoder = NewMicroTalkDecoder();
-    lrFilter.prevframesunpacked = 0;
+    UNPACKMTPFSTATE* pfs = static_cast<UNPACKMTPFSTATE*>(pstate);
+    pfs->sfn.filterfn = SFILTER_unpackmtpf;
+    pfs->packetinstancehandle = SNDPKTPLAYI_voicetopackethandle(SNDDRV_getmastervoice(pupip->voice));
+    pfs->samplechan = SNDDRV_getsamplechan(pupip->voice);
+    pfs->psample = 0;
+    pfs->curframe = 0;
+    pfs->platformver = pupip->platformver;
+    pfs->totalframes = pupip->totalframes;
+    pfs->sfn.restorefn = SFILTER_unpackmtpfrestore;
+    pfs->pDecoder = new Snd::CMTBLKDecf;
+    pfs->prevframesunpacked = 0;
 }

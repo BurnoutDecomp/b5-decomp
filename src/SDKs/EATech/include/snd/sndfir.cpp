@@ -88,7 +88,7 @@ void calcFIRCoeffs(SNDFIRSTATE* apFir, s32 aiType)
         lfGain = lfGain * -1.0f;
     lfGain = 1.0f / lfGain;
     for (s32 i = 0; i < 5; ++i)
-        apFir->coef[i] = apFir->coef[i] * lfGain;
+        apFir->coef[i] = lfGain * apFir->coef[i];
 }
 
 // ARTIST 0x82B7AE08 (the audio MAP: ?SNDI_fir8@@YAXPAUSNDFIRSTATE@@HPAX1@Z). One output sample per input: the eight

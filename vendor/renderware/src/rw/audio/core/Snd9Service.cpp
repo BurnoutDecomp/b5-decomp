@@ -229,7 +229,7 @@ void Snd9Service::RwacTimerClient(void* apContext, f32)
         remaining -= chunk;
         self->miSamplesRemaining = owed - chunk;
 
-        MIX_audio(channelCursors, chunk);
+        MIX_audio(reinterpret_cast<void**>(channelCursors), chunk);
         SNDPKTPLAYI_flushcallbackdata();
 
         for (int i = 0; i < 6; ++i)

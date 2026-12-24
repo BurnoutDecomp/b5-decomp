@@ -13,7 +13,7 @@
 
 // The azimuth -> per-speaker-balance distributor (the audio MAP lists it as ?SNDI_aztospkrvol@@YAXHQAM@Z, a plain
 // function of the library; its body is in snd_panning_x360.cpp).
-extern "C" void SNDI_aztospkrvol(u16 auPanPosition, SNDDRVVOICE* apDest);
+extern "C" void SNDI_aztospkrvol(int azimuth, float* balance);
 
 namespace Snd9
 {
@@ -82,7 +82,7 @@ void Hal::SetPan(int aiChannel)
     else
     {
         // Derive the per-speaker balances from the channel azimuth.
-        SNDI_aztospkrvol(lrChannel.azimuth, &lrPan);
+        SNDI_aztospkrvol(lrChannel.azimuth, lrPan.balances);
     }
 
     SetVol(aiChannel);

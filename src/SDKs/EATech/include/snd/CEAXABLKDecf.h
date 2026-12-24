@@ -7,90 +7,76 @@
 // ============================================================================
 // SDKs/EATech/include/snd/CEAXABLKDecf.h
 //
-// EATech "Snd" EA-XA block decoder support. This header homes the per-channel XA
-// block-decode cursor state plus the "raw block" sub-path.
-//
-//   - Snd::process_raw_block   (defined in CEAXABLKDecf.cpp)
-//   - Snd::decodexac           (defined in CEAXABLKDecf.cpp)
-//
-// The state shape is attested by process_raw_block and by the top-level
-// Snd::decodexac:
-//   +0x00  miCount   samples still to decode (decodexac's outer loop guard)
-//   +0x04  mfHist0   ADPCM history: the most recent output sample
-//   +0x08  mfHist1   ADPCM history: the second most recent output sample
-//   +0x0C  mpSource  input byte cursor
-//   +0x10  mpDest    output float cursor
-// On the PC target the two pointers widen to 8 bytes; access is by named member
-// so the layout stays parity-correct (semantic parity, not byte offsets).
-//
-// decodexac's predictor-coefficient and nibble-dequantiser tables are dumped
-// from the image into CEAXABLKDecf.cpp.
+// The EA-XA block decoder of the SND library. The types, member names and signatures are the X360 audio PDB's
+// (MXAPACKETF, EAXAVARSF, CEAXABLKDecf); ARTIST's displacements agree with every offset below.
 // ============================================================================
 
 namespace Snd
 {
-    // EA-XA per-channel block-decode cursor state.
-    struct XaBlockDecoder
+    // The block decoder's cursor: samples still to decode, the two previous outputs, input and output.
+    struct MXAPACKETF
     {
-        s32       miCount;   // +0x00  samples/blocks still to decode
-        f32       mfHist0;   // +0x04  ADPCM history / seed sample
-        f32       mfHist1;   // +0x08  ADPCM history / seed sample
-        const u8* mpSource;  // +0x0C  input byte cursor
-        f32*      mpDest;    // +0x10  output float cursor
+        int numframes;
+        float sample1;
+        float sample2;
+        unsigned char* psrc;
+        float* pdst;
+    };
+
+    // The stream's state: samples left over from the last block, samples still to emit, and the block they come from.
+    struct EAXAVARSF
+    {
+        int residual;
+        int numsamples;
+        int sampledatasize;
+        float* presidue;
+        float xablockprev[2];   // the two outputs before the block, which decodexac writes at pdst[-2] and pdst[-1]
+        float xablock[30];
     };
 
     class CEAXABLKDecf
     {
     public:
-        static void* operator new(size_t auSize)
-        {
-            return CODANew(auSize);
-        }
+        // The decoders come from the library's allocator hooks (ARTIST 0x83277830 / 0x83277834).
+        static void* operator new(size_t size) { return CODANew(size); }
+        static void operator delete(void* pObject) { CODADelete(pObject); }
 
         CEAXABLKDecf()
         {
-            miCapacity = 0;
-            miRemaining = 0;
-            miBufferedCount = 0;
-            mBlock.mfHist0 = 0.0f;
-            mBlock.mfHist1 = 0.0f;
+            xav.sampledatasize = 0;
+            xav.numsamples = 0;
+            xav.residual = 0;
+            xap.sample1 = 0.0f;
+            xap.sample2 = 0.0f;
         }
 
-        void Feed(const u8* apSource, s32 aiCapacity, s32 aiCount)
+        int Feed(void* pSampleData, int sampleDataSize, int numSamples)
         {
-            if (!apSource || miRemaining != 0)
-                return;
-            miRemaining = aiCount;
-            miCapacity = aiCapacity;
-            mBlock.mpSource = apSource;
+            if (!pSampleData)
+                return -1;
+            if (xav.numsamples != 0)
+                return -1;
+            xav.numsamples = numSamples;
+            xav.sampledatasize = sampleDataSize;
+            xap.psrc = static_cast<unsigned char*>(pSampleData);
+            return 0;
         }
 
-        s32 Decode(f32* const* appDest, s32 aiCount);
+        // ARTIST 0x82B80978.
+        int Decode(float* pDstBuf[], int numSamples);
 
-        u8 mauUnknown00[4];
-        s32 miBufferedCount;       // +0x04
-        s32 miRemaining;           // +0x08
-        s32 miCapacity;            // +0x0C
-        const f32* mpBuffered;     // +0x10
-        u8 mauUnknown14[8];
-        f32 mafBlock[2 + 28];      // +0x1C, two predictor samples before the block
-        XaBlockDecoder mBlock;     // +0x94
+    private:
+        void (*decodexa)(MXAPACKETF* xap);   // 0x00
+        EAXAVARSF xav;                       // 0x04
+        MXAPACKETF xap;                      // 0x94
     };
 
-    // Decode one uncompressed ("raw") XA block: verify the 0xEE block
-    // marker (return unchanged if absent), seed the two history slots from the
-    // next two big-endian s16 samples, then decode 28 further big-endian s16
-    // samples verbatim into the output buffer. Returns apState (r3 pass-through).
-    XaBlockDecoder* process_raw_block(XaBlockDecoder* apState);
+    // Decode an uncompressed block (0xEE, two history samples, 28 samples, all big-endian shorts).
+    void process_raw_block(MXAPACKETF* pxap);
 
-    // Decode EA-XA blocks until miCount is exhausted. Each block is either a raw
-    // block (0xEE marker, see process_raw_block) or a 15-byte ADPCM block: one
-    // header byte (high nibble = predictor pair, low nibble = shift row) and 14
-    // bytes of two 4-bit residuals each, giving 28 samples predicted from the two
-    // previous outputs. The history is seeded into mpDest[-2], mpDest[-1] on
-    // entry and written back from the last two outputs of each ADPCM block.
-    // Returns apState.
-    XaBlockDecoder* decodexac(XaBlockDecoder* apState);
+    // Decode blocks of 28 samples until numframes is used up: raw blocks (above) or 15-byte ADPCM blocks, a header byte
+    // (high nibble the predictor, low nibble the shift) and 14 bytes of two residuals each.
+    void decodexac(MXAPACKETF* xap);
 } // namespace Snd
 
 #endif // SDKS_EATECH_SND_CEAXABLKDECF_H

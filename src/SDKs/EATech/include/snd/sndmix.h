@@ -22,7 +22,7 @@ extern "C" void* SNDI_New(u32 auSize);
 extern "C" void SNDI_Delete(void* apBlock);
 extern "C" void MIX_create(const MIXCONFIG* apParams);
 extern "C" void MIX_destroy();
-extern "C" void MIX_audio(f32* const* appChannels, s32 aiSampleCount);
+extern "C" void MIX_audio(void** poutputpassed, s32 frames);
 extern "C" void MIX_setpitch(s32 aiVoice, s32 aiPitch);
 extern "C" void MIX_stop(s32 aiVoice);
 extern "C" void MIX_play(s32 aiVoice);

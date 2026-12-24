@@ -9,19 +9,25 @@
 extern "C" void SNDVOICEI_free(s32 aiVoice)
 {
     using namespace Snd9;
+    CHANPUB& lrVoice = sndgs.chan[aiVoice];
     // The primary index (-1) and the active count (0) are set before the guard (0x82B72E88 / 0x82B72E8C).
     s32 liPrimary = -1;
     s32 liActive = 0;
-    CHANPUB& lrVoice = sndgs.chan[aiVoice];
-    if (lrVoice.patchkey)
+    if (!lrVoice.patchkey)
+    {
+        lrVoice.status = 0;
+        lrVoice.patchkey = 0;
+        lrVoice.ismaster = 0;
+        lrVoice.timestamp = sndgs.audiotick;
+    }
+    else
     {
         // The loop compares the key as an int (cmpw, 0x82B72EBC) after the unsigned guard (cmplwi, 0x82B72E9C).
         const s32 liKey = lrVoice.patchkey;
         for (s32 i = 0; i < sndgs.voicestotal; ++i)
         {
             const CHANPUB& lrOther = sndgs.chan[i];
-            if (lrOther.patchkey == liKey &&
-                lrOther.handle >= 0 && lrOther.status)
+            if (lrOther.patchkey == liKey && lrOther.handle >= 0 && lrOther.status)
             {
                 ++liActive;
                 if (lrOther.ismaster)
@@ -29,32 +35,37 @@ extern "C" void SNDVOICEI_free(s32 aiVoice)
             }
         }
 
-        if (liActive != 1)
+        // Every arm clears the voice itself; ARTIST keeps one merged copy of the stores (0x82B72F90..0x82B72FA0).
+        if (liActive == 1)
         {
-            CHANPUB& lrPrimary = sndgs.chan[liPrimary];
-            if (lrPrimary.status == 2 && aiVoice != liPrimary && liActive == 2)
-            {
-                lrVoice.status = 0;
-                lrVoice.patchkey = 0;
-                lrVoice.ismaster = 0;
-                lrVoice.timestamp = sndgs.audiotick;
-                sndgs.chan[liPrimary].status = 0;
-                sndgs.chan[liPrimary].patchkey = 0;
-                sndgs.chan[liPrimary].ismaster = 0;
-                sndgs.chan[liPrimary].timestamp = sndgs.audiotick;
-                return;
-            }
-            if (lrPrimary.status == 1 && aiVoice == liPrimary)
-            {
-                lrPrimary.status = 2;
-                return;
-            }
+            lrVoice.status = 0;
+            lrVoice.patchkey = 0;
+            lrVoice.ismaster = 0;
+            lrVoice.timestamp = sndgs.audiotick;
+        }
+        else if (sndgs.chan[liPrimary].status == 2 && aiVoice != liPrimary && liActive == 2)
+        {
+            lrVoice.status = 0;
+            lrVoice.patchkey = 0;
+            lrVoice.ismaster = 0;
+            lrVoice.timestamp = sndgs.audiotick;
+            sndgs.chan[liPrimary].status = 0;
+            sndgs.chan[liPrimary].patchkey = 0;
+            sndgs.chan[liPrimary].ismaster = 0;
+            sndgs.chan[liPrimary].timestamp = sndgs.audiotick;
+        }
+        else if (sndgs.chan[liPrimary].status == 1 && aiVoice == liPrimary)
+        {
+            sndgs.chan[liPrimary].status = 2;
+        }
+        else
+        {
+            lrVoice.status = 0;
+            lrVoice.patchkey = 0;
+            lrVoice.ismaster = 0;
+            lrVoice.timestamp = sndgs.audiotick;
         }
     }
-    lrVoice.status = 0;
-    lrVoice.patchkey = 0;
-    lrVoice.ismaster = 0;
-    lrVoice.timestamp = sndgs.audiotick;
 }
 
 // The voices an allocation holds while it is being made (the audio MAP's public sndvoicereserved, ARTIST 0x83277610:

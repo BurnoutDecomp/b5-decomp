@@ -1,3 +1,4 @@
+#include "SDKs/EATech/include/snd/sndsys.h"
 #include "SDKs/EATech/include/snd/snd9_player.h"
 
 #include "SDKs/EATech/include/snd/sndcontrol.h"
@@ -501,13 +502,13 @@ Result aiffStop(void* apState)
             }
             if (lpState->pCodaBuffer[0] != 0)
             {
-                rw::audio::core::System::GetInstance()->Free(lpState->pCodaBuffer[0], 0);
+                SNDMEMI_free(lpState->pCodaBuffer[0]);
                 for (int liClear = 0; liClear < 4; ++liClear)
                     lpState->pCodaBuffer[liClear] = 0;
             }
             lpState->status = STATUS_STOPPED;
         }
-        rw::audio::core::System::GetInstance()->Free(lpState, 0);
+        SNDMEMI_free(lpState);
     }
     return RESULT_OK;
 }
@@ -548,13 +549,13 @@ Result waveStop(void* apState)
             }
             if (lpState->pCodaBuffer[0] != 0)
             {
-                rw::audio::core::System::GetInstance()->Free(lpState->pCodaBuffer[0], 0);
+                SNDMEMI_free(lpState->pCodaBuffer[0]);
                 for (int liClear = 0; liClear < 4; ++liClear)
                     lpState->pCodaBuffer[liClear] = 0;
             }
             lpState->status = STATUS_STOPPED;
         }
-        rw::audio::core::System::GetInstance()->Free(lpState, 0);
+        SNDMEMI_free(lpState);
     }
     return RESULT_OK;
 }
@@ -567,18 +568,23 @@ unsigned short layer3bitRate[2][15] = {
     {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320}};
 unsigned short layer3samplerate[4] = {44100, 48000, 32000, 0};
 
-// ARTIST 0x82B73798 (68.5: ARTIST tests the result with two compares and shares the numframes / bitRate stores of its
-// arms, and allocates the bitrate index and the padding to other registers). Parse one MPEG audio frame header (four bytes, big-endian) into the state: the negative tag codes
+// ARTIST 0x82B73798. Parse one MPEG audio frame header (four bytes, big-endian) into the state: the negative tag codes
 // and 0 of ValidateChunkHeader are returned as they are; a valid layer III header fills in the version, the channel
 // count, the sampling rate, the bitrate, the samples per frame and the frame size in bytes (the padding bit included),
 // which is the result; a reserved layer, bitrate index 0 or 15, version 1 or sampling-rate index 3 gives 0.
 int parseLayer3(const unsigned char* apData, MP3STATE* apState)
 {
     int liResult = ValidateChunkHeader((((((apData[0] << 8) | apData[1]) << 8) | apData[2]) << 8) | apData[3]);
-    if (liResult >= -3 && liResult <= 0)
+    switch (liResult)
+    {
+    case -3:
+    case -2:
+    case -1:
+    case 0:
         return liResult;
+    }
     unsigned int luBitrateIndex = (liResult >> 12) & 0xF;
-    unsigned int luPadding = (liResult >> 9) & 1;
+    int luPadding = (liResult >> 9) & 1;
     int liVersion = (liResult >> 19) & 3;
     unsigned int luRateIndex = (liResult >> 10) & 3;
     unsigned int luLayer = 4 - ((liResult >> 17) & 3);
@@ -593,34 +599,26 @@ int parseLayer3(const unsigned char* apData, MP3STATE* apState)
         return 0;
     if (luBitrateIndex == 0)
         return 0;
-    apState->ssf.channels = ((liResult & 0xC0) != 0xC0) + 1;
+    apState->ssf.channels = (liResult & 0xC0) == 0xC0 ? 1 : 2;
     apState->ssf.samplerate = layer3samplerate[luRateIndex];
-    int liBitRate;
-    int liNumFrames;
     switch (liVersion)
     {
     case 3:
-        liBitRate = layer3bitRate[1][luBitrateIndex];
-        apState->frameBytes = liBitRate * 144000 / apState->ssf.samplerate;
-        liNumFrames = 1152;
-        apState->numframes = liNumFrames;
-        apState->bitRate = liBitRate;
+        apState->bitRate = layer3bitRate[1][luBitrateIndex];
+        apState->frameBytes = apState->bitRate * 144000 / apState->ssf.samplerate;
+        apState->numframes = 1152;
         break;
     case 2:
-        apState->ssf.samplerate = apState->ssf.samplerate >> 1;
-        liBitRate = layer3bitRate[0][luBitrateIndex];
-        apState->frameBytes = liBitRate * 144000 / apState->ssf.samplerate >> 1;
-        liNumFrames = 576;
-        apState->numframes = liNumFrames;
-        apState->bitRate = liBitRate;
+        apState->ssf.samplerate >>= 1;
+        apState->bitRate = layer3bitRate[0][luBitrateIndex];
+        apState->frameBytes = (apState->bitRate * 144000 / apState->ssf.samplerate) >> 1;
+        apState->numframes = 576;
         break;
     case 0:
-        apState->ssf.samplerate = apState->ssf.samplerate >> 2;
-        liBitRate = layer3bitRate[0][luBitrateIndex];
-        apState->frameBytes = liBitRate * 144000 / apState->ssf.samplerate >> 1;
-        liNumFrames = 576;
-        apState->numframes = liNumFrames;
-        apState->bitRate = liBitRate;
+        apState->ssf.samplerate >>= 2;
+        apState->bitRate = layer3bitRate[0][luBitrateIndex];
+        apState->frameBytes = (apState->bitRate * 144000 / apState->ssf.samplerate) >> 1;
+        apState->numframes = 576;
         break;
     }
     apState->frameBytes += luPadding;
@@ -979,36 +977,34 @@ rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer
 
 // ARTIST 0x82B81DD8. Stop the voice, give back the stream's chunks (the pre-buffered one and the ten in flight), take the
 // state's variable-timer client off the services list (the list's Remove, inlined: 0x82B81E68..0x82B81EB8) and free the
-// state. A state that is already stopped is only freed.
-// Not exact (68.5, D12): ARTIST expands Util::RemoveVariableTimerClient (the audio MAP: `f i`, no out-of-line copy) in
-// this function, the XDK keeps the call. A forced expansion gives ARTIST's instructions in a different register order
-// (61.5), so the call stands.
+// state. A state that is already stopped is left alone (0x82B81DF8).
 Result mp3Stop(void* apState)
 {
     MP3STATE* lpState = static_cast<MP3STATE*>(apState);
-    if (lpState != 0)
+    if (lpState != 0 && lpState->status != STATUS_STOPPED)
     {
-        if (lpState->status != STATUS_STOPPED)
+        SNDPKTPLAY_stop(lpState->packetHandle);
+        SNDPKTPLAY_destroy(lpState->packetHandle);
+        if (lpState->pPreBufferChunk != 0)
         {
-            SNDPKTPLAY_stop(lpState->packetHandle);
-            SNDPKTPLAY_destroy(lpState->packetHandle);
-            if (lpState->pPreBufferChunk != 0)
-            {
-                lpState->pStream->ReleaseChunk(lpState->pPreBufferChunk);
-                lpState->pPreBufferChunk = 0;
-            }
-            for (int liIndex = 0; liIndex < 10; ++liIndex)
-            {
-                if (lpState->chunksBeingProcessed[liIndex] != 0)
-                {
-                    lpState->pStream->ReleaseChunk(lpState->chunksBeingProcessed[liIndex]);
-                    lpState->chunksBeingProcessed[liIndex] = 0;
-                }
-            }
-            lpState->status = STATUS_STOPPED;
-            Util::RemoveVariableTimerClient(&lpState->variableTimerClient);
+            lpState->pStream->ReleaseChunk(lpState->pPreBufferChunk);
+            lpState->pPreBufferChunk = 0;
         }
-        rw::audio::core::System::GetInstance()->Free(lpState, 0);
+        for (int liIndex = 0; liIndex < 10; ++liIndex)
+        {
+            if (lpState->chunksBeingProcessed[liIndex] != 0)
+            {
+                lpState->pStream->ReleaseChunk(lpState->chunksBeingProcessed[liIndex]);
+                lpState->chunksBeingProcessed[liIndex] = 0;
+            }
+        }
+        lpState->status = STATUS_STOPPED;
+        if (lpState->variableTimerClient.pClientFunc != 0)
+        {
+            Util::RemoveVariableTimerClient(&lpState->variableTimerClient);
+            memset(&lpState->variableTimerClient, 0, sizeof(lpState->variableTimerClient));
+        }
+        SNDMEMI_free(lpState);
     }
     return RESULT_OK;
 }
@@ -1188,7 +1184,8 @@ Result waveSetHighPass(PlayerState* apPlayer, void* apState)
 void mp3FileSubmitChunk(ChunkInfo* apChunk, MP3STATE* apState)
 {
     const unsigned int luChunkSize = apChunk->muSize;
-    SNDPACKET lPacket = {};
+    SNDPACKET lPacket;
+    memset(&lPacket, 0, sizeof(lPacket));
     lPacket.continuation = 1;
     lPacket.numframes = apState->numframes;
     lPacket.psamples[0] = apChunk->mpData;
@@ -1265,7 +1262,7 @@ void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
 {
     rw::audio::core::System::GetInstance()->Lock();
     MP3STATE* lpState = static_cast<MP3STATE*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x2FC, "MP3 Player Instance", 16, 0)); // 0x8214B44C
+        SNDMEMI_alloc("MP3 Player Instance", 0x2FC)); // 0x8214B44C
     rw::audio::core::System::GetInstance()->Unlock();
     lpState->pPlayerState = apPlayerState;
     lpState->pMem = apMem;
@@ -1323,7 +1320,7 @@ void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize
 {
     SNDPACKET lPacket = {};
     MP3STATE* lpState = static_cast<MP3STATE*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x2DC, "MP3 Player Instance", 16, 0)); // 0x8214B438
+        SNDMEMI_alloc("MP3 Player Instance", 0x2DC)); // 0x8214B438
     lpState->packetHandle = SNDPKTPLAY_create(mp3MemPacketRelease, 0, lpState, lpState + 1, 0x1D8);
     SNDplaysetdef(&lpState->spo);
     SND_attrsetdef(&lpState->ssa);
@@ -1473,7 +1470,7 @@ void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     short lsNumChannels;
     unsigned long lulNumSampleFrames;
     WAVESTATE* lpState = static_cast<WAVESTATE*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x314, "WAVE Player Instance", 16, 0)); // 0x8214B494
+        SNDMEMI_alloc("WAVE Player Instance", 0x314)); // 0x8214B494
     lpState->pPlayerState = apPlayerState;
     lpState->submitPosition = 0;
     lpState->playPosition = 0;
@@ -1535,7 +1532,7 @@ void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     lpState->pMem = reinterpret_cast<unsigned char*>(lpData + 8);
     lpState->numSampleFrames = lpState->numSampleFrames / (lpState->numChannels * lpState->sampleSize);
     lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x4000, "Wave Player decode buffers", 16, 0)); // 0x8214B4AC
+        SNDMEMI_alloc("Wave Player decode buffers", 0x4000)); // 0x8214B4AC
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
         lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
@@ -1603,7 +1600,7 @@ void* wavePlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     unsigned long lulFileSizeRemaining;
     rw::audio::core::System::GetInstance()->Lock();
     WAVESTATE* lpState = static_cast<WAVESTATE*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x314, "WAVE Player Instance", 16, 0)); // 0x8214B460
+        SNDMEMI_alloc("WAVE Player Instance", 0x314)); // 0x8214B460
     rw::audio::core::System::GetInstance()->Unlock();
     lpState->pPlayerState = apPlayerState;
     lpState->pStream = apStream;
@@ -1625,7 +1622,7 @@ void* wavePlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     SND_attrsetdef(&lpState->ssa);
     rw::audio::core::System::GetInstance()->Lock();
     lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x4000, "Wave Player decode buffers", 16, 0)); // 0x8214B478
+        SNDMEMI_alloc("Wave Player decode buffers", 0x4000)); // 0x8214B478
     rw::audio::core::System::GetInstance()->Unlock();
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
@@ -1726,7 +1723,7 @@ void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     short lsSampleSize;
     short lsNumChannels;
     AIFFSTATE* lpState = static_cast<AIFFSTATE*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x314, "AIFF Player Instance", 16, 0)); // 0x8214B3FC
+        SNDMEMI_alloc("AIFF Player Instance", 0x314)); // 0x8214B3FC
     lpState->sampleRate = 0.0f;
     lpState->pPlayerState = apPlayerState;
     lpState->submitPosition = 0;
@@ -1790,7 +1787,7 @@ void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     char* lpSound = findchunk(reinterpret_cast<char*>(apMem), 0x53534E44, aiMemSize); // "SSND"
     lpState->pMem = reinterpret_cast<unsigned char*>(lpSound + 0x10);
     lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x4000, "Aiff Player decode buffers", 16, 0)); // 0x8214B414
+        SNDMEMI_alloc("Aiff Player decode buffers", 0x4000)); // 0x8214B414
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {
         lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
@@ -1855,7 +1852,7 @@ void* aiffPlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     short lsNumChannels;
     rw::audio::core::System::GetInstance()->Lock();
     AIFFSTATE* lpState = static_cast<AIFFSTATE*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x314, "AIFF Player Instance", 16, 0)); // 0x8214B3C8
+        SNDMEMI_alloc("AIFF Player Instance", 0x314)); // 0x8214B3C8
     rw::audio::core::System::GetInstance()->Unlock();
     lpState->pPlayerState = apPlayerState;
     lpState->pStream = apStream;
@@ -1877,7 +1874,7 @@ void* aiffPlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSi
     SND_attrsetdef(&lpState->ssa);
     rw::audio::core::System::GetInstance()->Lock();
     lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
-        rw::audio::core::System::GetInstance()->Alloc(0x4000, "Aiff Player decode buffers", 16, 0)); // 0x8214B3E0
+        SNDMEMI_alloc("Aiff Player decode buffers", 0x4000)); // 0x8214B3E0
     rw::audio::core::System::GetInstance()->Unlock();
     for (int liIndex = 0; liIndex < 4; ++liIndex)
     {

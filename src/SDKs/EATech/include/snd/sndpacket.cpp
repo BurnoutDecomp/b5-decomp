@@ -17,24 +17,25 @@ extern "C" s32 SNDPKTPLAY_create(void (*apPacketReleased)(void*, void*), void (*
                                  void* apContext, void* apBuffer, s32 aiBufferBytes)
 {
     System::GetInstance()->Lock();
-    const s32 liLimit = sndgs.sso.set.maxstreams;
-    for (s32 i = 0; i < liLimit; ++i)
+    s32 i;
+    for (i = 0; i < sndgs.sso.set.maxstreams; ++i)
     {
-        if (sndpps.ppc[i])
-            continue;
-
-        SNDPACKETCHAN* lpChan = static_cast<SNDPACKETCHAN*>(apBuffer);
-        lpChan->preleasefunc = apPacketReleased;
-        lpChan->pframesfunc = apFramesReleased;
-        lpChan->pclientdata = apContext;
-        lpChan->maxpackets = static_cast<s16>((aiBufferBytes - sizeof(SNDPACKETCHAN)) / sizeof(SNDPACKETENTRY));
-        lpChan->shandle = -1;
-        sndpps.ppc[i] = lpChan;
-        System::GetInstance()->Unlock();
-        return i;
+        if (!sndpps.ppc[i])
+            goto found; // the PDB's lines put the failure return (222, 225) before this block (230..247); ARTIST 0x82B7E2E8
     }
     System::GetInstance()->Unlock();
     return -9;
+
+found:
+    SNDPACKETCHAN* lpChan = static_cast<SNDPACKETCHAN*>(apBuffer);
+    lpChan->preleasefunc = apPacketReleased;
+    lpChan->pframesfunc = apFramesReleased;
+    lpChan->pclientdata = apContext;
+    lpChan->maxpackets = static_cast<s16>((aiBufferBytes - sizeof(SNDPACKETCHAN)) / sizeof(SNDPACKETENTRY));
+    lpChan->shandle = -1;
+    sndpps.ppc[i] = lpChan;
+    System::GetInstance()->Unlock();
+    return i;
 }
 
 // ARTIST 0x82B7E350 (the audio MAP: ?SNDPKTPLAY_destroy@@YAHH@Z, the counterpart of SNDPKTPLAY_create). Drop the
@@ -78,11 +79,14 @@ extern "C" s32 SNDPKTPLAY_submit(s32 aiHandle, SNDPACKET* apPacket)
 // ARTIST 0x82B73F90.
 extern "C" s32 SNDPKTPLAYI_voicetopackethandle(s32 aiVoice)
 {
-    const s32 liLimit = sndgs.sso.set.maxstreams;
-    for (s32 i = 0; i < liLimit; ++i)
+    for (s32 i = 0; i < sndgs.sso.set.maxstreams; ++i)
     {
-        if (sndpps.ppc[i] && SNDVOICEI_get(sndpps.ppc[i]->shandle) == aiVoice)
-            return i;
+        SNDPACKETCHAN* lpChan = sndpps.ppc[i];
+        if (lpChan)
+        {
+            if (SNDVOICEI_get(lpChan->shandle) == aiVoice)
+                return i;
+        }
     }
     return -1;
 }
@@ -102,12 +106,6 @@ extern "C" s32 SNDPKTPLAYI_gethighchannel(s32 aiVoice, s32 aiCount)
         }
     }
     return liHighIndex;
-}
-
-s32 Snd9::Packet::FindVoiceHandle(s32 aiVoice)
-{
-    const s32 liParent = sndgs.chan[aiVoice].masterchan;
-    return SNDPKTPLAYI_voicetopackethandle(liParent == -1 ? aiVoice : liParent);
 }
 
 // ARTIST 0x82B74190. Packet release and frame accounting use separate ring cursors.
@@ -167,7 +165,9 @@ extern "C" void* SNDPKTPLAYI_get(s32 aiHandle, s32 aiChannel, s32* apFrames, s32
 
     void* lpSamples = lrEntry.psamples[aiChannel];
     // An entry with no sample pointer returns the all-ones pointer: ARTIST 0x82B7437C (li r3, -1 when r3 is null).
-    return lpSamples ? lpSamples : reinterpret_cast<void*>(~uintptr_t(0));
+    if (!lpSamples)
+        return reinterpret_cast<void*>(~uintptr_t(0));
+    return lpSamples;
 }
 
 // ARTIST 0x82B74388.
@@ -214,7 +214,7 @@ extern "C" s32 SNDPKTPLAY_stop(s32 aiHandle)
     for (s32 i = 0; i < lpChan->sampleformat.channels; ++i)
     {
         if (lpChan->ptsdata[i])
-            System::GetInstance()->Free(lpChan->ptsdata[i], 0);
+            SNDMEMI_free(lpChan->ptsdata[i]);
     }
     return 0;
 }

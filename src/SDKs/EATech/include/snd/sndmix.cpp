@@ -1,3 +1,4 @@
+#include "SDKs/EATech/include/snd/sndsys.h"
 #include "SDKs/EATech/include/snd/sndmix.h"
 
 #include "SDKs/EATech/include/snd/sndhal.h"
@@ -42,12 +43,12 @@ void SFILTER_unpackmtpfinit(void*, UNPACKINITPARAMS*);
 // ARTIST 0x82B7BAB0 and 0x82B7BAD0.
 extern "C" void* SNDI_New(u32 auSize)
 {
-    return System::GetInstance()->Alloc(auSize, "New Dummy ID", 16, 0);
+    return SNDMEMI_alloc("New Dummy ID", auSize);
 }
 
 extern "C" void SNDI_Delete(void* apBlock)
 {
-    System::GetInstance()->Free(apBlock, 0);
+    SNDMEMI_free(apBlock);
 }
 
 // ARTIST 0x82B6FC80 is also used as the RSA signature copy thunk.
@@ -61,7 +62,7 @@ extern "C" void MIX_createFxglobals()
 {
     const u32 luFxBytes = (sizeof(f32*) + sizeof(s32) + sizeof(f32)) * Snd9::gMaxFxBuses;
     sndfx.inbuf = static_cast<f32**>(
-        System::GetInstance()->Alloc(luFxBytes, "Global FX mems", 16, 0));
+        SNDMEMI_alloc("Global FX mems", luFxBytes));
     // One allocation packs the buffer pointers, the active flags and the tail samples (ARTIST 0x82B7B3B8..0x82B7B3C8
     // derives both views from the block's address and the bus count).
     sndmix.wetbusactive = reinterpret_cast<s32*>(sndfx.inbuf + Snd9::gMaxFxBuses);
@@ -69,8 +70,7 @@ extern "C" void MIX_createFxglobals()
     std::memset(sndfx.inbuf, 0, luFxBytes);
 
     fxBusesLinkList = static_cast<CListStack*>(
-        System::GetInstance()->Alloc(sizeof(CListStack) * Snd9::gMaxFxBuses,
-                      "Global FX mems", 16, 0));
+        SNDMEMI_alloc("Global FX mems", sizeof(CListStack) * Snd9::gMaxFxBuses));
     std::memset(fxBusesLinkList, 0, sizeof(CListStack) * Snd9::gMaxFxBuses);
     giFxGlobalsCreated = 1;
 }
@@ -81,7 +81,7 @@ extern "C" void MIX_destroyFxglobals()
     if (!giFxGlobalsCreated)
         return;
 
-    System::GetInstance()->Free(sndfx.inbuf, 0);
+    SNDMEMI_free(sndfx.inbuf);
     for (s32 i = 0; i < Snd9::gMaxFxBuses; ++i)
     {
         if (!fxBusesLinkList[i].IsEmpty())
@@ -90,12 +90,12 @@ extern "C" void MIX_destroyFxglobals()
             while (lpNode)
             {
                 CListNode* lpNext = lpNode->GetNext();
-                System::GetInstance()->Free(lpNode, 0);
+                SNDMEMI_free(lpNode);
                 lpNode = lpNext;
             }
         }
     }
-    System::GetInstance()->Free(fxBusesLinkList, 0);
+    SNDMEMI_free(fxBusesLinkList);
     giFxGlobalsCreated = 0;
 }
 
@@ -147,7 +147,7 @@ extern "C" void MIX_create(const MIXCONFIG* apParams)
 
     for (s32 i = 0; i < 2; ++i)
     {
-        void* lpAllocation = System::GetInstance()->Alloc(0x20BC, "Mixer Ping Pong Temp Buf", 16, 0);
+        void* lpAllocation = SNDMEMI_alloc("Mixer Ping Pong Temp Buf", 0x20BC);
         sndmix.punalignedtempbuf[i] = static_cast<f32*>(lpAllocation);
         // Leave the native 8-byte lead-in before aligning to 64 bytes (ARTIST 0x82B85B10 / 0x82B85B1C: addi 0x47,
         // rlwinm 0,0,0x19).
@@ -156,7 +156,7 @@ extern "C" void MIX_create(const MIXCONFIG* apParams)
     }
     for (s32 i = 0; i < sndmix.mc.outputchannels; ++i)
     {
-        void* lpAllocation = System::GetInstance()->Alloc(0x840, "Mixer Output Buffer", 16, 0);
+        void* lpAllocation = SNDMEMI_alloc("Mixer Output Buffer", 0x840);
         sndmix.punalignedmixbuf[i] = static_cast<f32*>(lpAllocation);
         // Align to 64 bytes (ARTIST 0x82B85B5C / 0x82B85B68: addi 0x3F, rlwinm 0,0,0x19).
         sndmix.pmixbuf[i] = reinterpret_cast<f32*>(
@@ -164,11 +164,8 @@ extern "C" void MIX_create(const MIXCONFIG* apParams)
     }
     if (sndmix.mc.inputchannels)
     {
-        const u32 luBytesPerVoice = sizeof(SNDMIXVOICE) +
-                                    2 * sizeof(f32) * Snd9::gMaxFxBuses;
         sndmix.smv = static_cast<SNDMIXVOICE*>(
-            System::GetInstance()->Alloc(luBytesPerVoice * sndmix.mc.inputchannels,
-                          "Mixer Voice State", 16, 0));
+            SNDMEMI_alloc("Mixer Voice State", (sizeof(SNDMIXVOICE) + 2 * sizeof(f32) * Snd9::gMaxFxBuses) * sndmix.mc.inputchannels));
         std::memset(sndmix.smv, 0,
                     (sizeof(SNDMIXVOICE) + 2 * sizeof(f32) * Snd9::gMaxFxBuses) *
                     sndmix.mc.inputchannels);
@@ -212,14 +209,14 @@ extern "C" void MIX_destroy()
     MIX_destroyFxglobals();
     if (sndmix.smv)
     {
-        System::GetInstance()->Free(sndmix.smv, 0);
+        SNDMEMI_free(sndmix.smv);
         sndmix.smv = 0;
     }
     for (s32 i = 0; i < 2; ++i)
     {
         if (sndmix.punalignedtempbuf[i])
         {
-            System::GetInstance()->Free(sndmix.punalignedtempbuf[i], 0);
+            SNDMEMI_free(sndmix.punalignedtempbuf[i]);
             sndmix.punalignedtempbuf[i] = 0;
         }
     }
@@ -227,7 +224,7 @@ extern "C" void MIX_destroy()
     {
         if (sndmix.punalignedmixbuf[i])
         {
-            System::GetInstance()->Free(sndmix.punalignedmixbuf[i], 0);
+            SNDMEMI_free(sndmix.punalignedmixbuf[i]);
             sndmix.punalignedmixbuf[i] = 0;
         }
     }

@@ -39,6 +39,10 @@ public:
     // @ 0x82B732C8. Give every leg of the channel its default azimuth for the channel's leg count.
     static void SetDefaultAzimuths(CHANPUB* apChannel);
 
+    // The audio PDB's inline Az65536To360 (sndcmn.h, float (unsigned short azimuth)): a 16-bit azimuth in degrees, 360 / 65536
+    // (0x820AD9B0). ARTIST expands it in SNDI_precalcaztospkrvol (0x82B7CCAC..0x82B7CCC8).
+    static f32 Az65536To360(u16 azimuth) { return static_cast<f32>(azimuth) * 0.0054931640625f; }
+
     // @ 0x82B74570. Grow a buffer (first size: the request; then doubling) and move its contents over.
     static void ReallocBuf(void** appBuffer, s32* apCurSize, s32 aiNewMinSize, s32 aiSizeofDataType);
 
@@ -50,15 +54,10 @@ public:
     }
 
     // The audio MAP lists RemoveVariableTimerClient as an inline function (`f i`); ARTIST keeps no copy and expands it in
-    // its callers (mp3Stop 0x82B81E58..0x82B81EB8). A registered client (its callback set) leaves the list and is cleared.
+    // its callers (mp3Stop 0x82B81E68..0x82B81EA8). The client leaves the list; the caller tests and clears it.
     static void RemoveVariableTimerClient(VariableTimerClient* apClient)
     {
-        if (apClient->pClientFunc != 0)
-        {
-            gVariableTimerList.Remove(&apClient->ln);
-            apClient->pClientFunc = 0;
-            apClient->pClientData = 0;
-        }
+        gVariableTimerList.Remove(&apClient->ln);
     }
 };
 

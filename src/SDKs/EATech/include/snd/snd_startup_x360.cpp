@@ -18,7 +18,7 @@ extern "C" s32 SNDPLATFORM_init()
     // ARTIST 0x82B7D374 / 0x82B7D38C: the byte count is formed from the signed `lha` of voicestotal for the
     // allocation and again for the memset (a call in between), not held in a variable.
     snddrv.voice=static_cast<SNDDRVVOICE*>(
-        System::GetInstance()->Alloc(sndgs.voicestotal*sizeof(SNDDRVVOICE),"Platform voices",16,0));
+        SNDMEMI_alloc("Platform voices", sndgs.voicestotal*sizeof(SNDDRVVOICE)));
     std::memset(snddrv.voice,0,sndgs.voicestotal*sizeof(SNDDRVVOICE));
     System::GetInstance()->Unlock();
     return 0;
@@ -26,7 +26,7 @@ extern "C" s32 SNDPLATFORM_init()
 extern "C" s32 SNDPLATFORM_restore()
 {
     System::GetInstance()->Lock();
-    System::GetInstance()->Free(snddrv.voice,0);
+    SNDMEMI_free(snddrv.voice);
     System::GetInstance()->Unlock();
     return 0;
 }
@@ -45,7 +45,7 @@ extern "C" s32 SNDSYSI_init()
     System::GetInstance()->Lock();
     SNDSYSI_chanpubinit();
     // ARTIST 0x82B85DB4 / 0x82B85DD4 forms the byte count from the `lhz` of maxbanks twice (allocation, memset).
-    sndgs.banklist=static_cast<BANKLIST*>(System::GetInstance()->Alloc(sndgs.sso.set.maxbanks*sizeof(BANKLIST),"Bank List Array",16,0));
+    sndgs.banklist=static_cast<BANKLIST*>(SNDMEMI_alloc("Bank List Array", sndgs.sso.set.maxbanks*sizeof(BANKLIST)));
     std::memset(sndgs.banklist,0,sndgs.sso.set.maxbanks*sizeof(BANKLIST));
     System::GetInstance()->Unlock();
     sndgs.audiotick=0; gMasterVol=1.0f;
@@ -80,8 +80,8 @@ extern "C" s32 SNDSYS_restore()
     MIX_destroy();
     SNDPLATFORM_restore();
     System::GetInstance()->Lock();
-    System::GetInstance()->Free(sndgs.chan,0);
-    System::GetInstance()->Free(sndgs.banklist,0);
+    SNDMEMI_free(sndgs.chan);
+    SNDMEMI_free(sndgs.banklist);
     System::GetInstance()->Unlock();
     sndgs.installed=0;
     return 0;

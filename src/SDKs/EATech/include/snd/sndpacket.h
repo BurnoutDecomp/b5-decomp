@@ -3,14 +3,6 @@
 #include "types.hpp"
 #include "SDKs/EATech/include/snd/sndtypes.h"
 
-namespace Snd9
-{
-namespace Packet
-{
-    s32 FindVoiceHandle(s32 aiVoice);
-}
-}
-
 extern "C" s32 SNDPKTPLAY_create(void (*apPacketReleased)(void*, void*), void (*apFramesReleased)(s32, s32, void*),
                                  void* apContext, void* apBuffer, s32 aiBufferBytes);
 extern "C" s32 SNDPKTPLAY_destroy(s32 aiHandle);

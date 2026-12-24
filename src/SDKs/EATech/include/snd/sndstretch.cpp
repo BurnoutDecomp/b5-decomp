@@ -59,41 +59,44 @@ static void crossfade(f32* apSource1, f32* apSource2, f32* apDest, s32 aiWindowS
 // ratio is below one, the window is then used twice).
 static s32 determineaction(s32 aiWindowSize, f32 afStretchRatio, u8** appSideband, f32* apSampleError)
 {
-    u8* lpSideband = *appSideband;
-    const s32 liDelta = aiWindowSize / 2 + *lpSideband;
-    const f32 lfError = *apSampleError;
-    f32 lfShiftError;
+    s32 liDelta = aiWindowSize / 2 + **appSideband;
     f32 lfKeepError;
+    f32 lfShiftError;
     if (afStretchRatio < 1.0f)
     {
-        const f32 lfWindow = static_cast<f32>(aiWindowSize);
-        lfShiftError = (static_cast<f32>(aiWindowSize * 2 - liDelta) + lfError) - (lfWindow * afStretchRatio) * 2.0f;
-        lfKeepError = (lfError + lfWindow) - lfWindow * afStretchRatio;
-        const f32 lfShiftAbs = lfShiftError >= 0.0f ? lfShiftError : -lfShiftError;
-        const f32 lfKeepAbs = lfKeepError >= 0.0f ? lfKeepError : -lfKeepError;
-        if (lfKeepAbs < lfShiftAbs)
+        lfKeepError = (*apSampleError + static_cast<f32>(aiWindowSize)) - static_cast<f32>(aiWindowSize) * afStretchRatio;
+        lfShiftError = (static_cast<f32>(aiWindowSize * 2 - liDelta) + *apSampleError)
+                       - (static_cast<f32>(aiWindowSize) * afStretchRatio) * 2.0f;
+        if ((lfKeepError >= 0.0f ? lfKeepError : -lfKeepError) < (lfShiftError >= 0.0f ? lfShiftError : -lfShiftError))
         {
             *apSampleError = lfKeepError;
-            *appSideband = lpSideband + 1;
-            return 0;
+            liDelta = 0;
+            *appSideband += 1;
         }
-        *apSampleError = lfShiftError;
-        *appSideband = lpSideband + 2;
-        return -liDelta;
+        else
+        {
+            *apSampleError = lfShiftError;
+            liDelta = -liDelta;
+            *appSideband += 2;
+        }
     }
-    const f32 lfWindow = static_cast<f32>(aiWindowSize);
-    lfShiftError = (static_cast<f32>(liDelta + aiWindowSize) + lfError) - lfWindow * afStretchRatio;
-    lfKeepError = (lfError + lfWindow) - lfWindow * afStretchRatio;
-    const f32 lfShiftAbs = lfShiftError >= 0.0f ? lfShiftError : -lfShiftError;
-    const f32 lfKeepAbs = lfKeepError >= 0.0f ? lfKeepError : -lfKeepError;
-    if (lfKeepAbs < lfShiftAbs)
+    else
     {
-        *apSampleError = lfKeepError;
-        *appSideband = lpSideband + 1;
-        return 0;
+        lfKeepError = (*apSampleError + static_cast<f32>(aiWindowSize)) - static_cast<f32>(aiWindowSize) * afStretchRatio;
+        lfShiftError = (static_cast<f32>(liDelta + aiWindowSize) + *apSampleError)
+                       - static_cast<f32>(aiWindowSize) * afStretchRatio;
+        if ((lfKeepError >= 0.0f ? lfKeepError : -lfKeepError) < (lfShiftError >= 0.0f ? lfShiftError : -lfShiftError))
+        {
+            *apSampleError = lfKeepError;
+            liDelta = 0;
+            *appSideband += 1;
+        }
+        else
+        {
+            *apSampleError = lfShiftError;
+            *appSideband += 1;
+        }
     }
-    *apSampleError = lfShiftError;
-    *appSideband = lpSideband + 1;
     return liDelta;
 }
 
@@ -158,17 +161,20 @@ int stretchframesneeded(void* apState, s32 aiOutputFrames)
         u8* psideband = lpState->psideband;
         s32 liFramesLeft = lpState->framesleft;
         s32 liNeeded = 0;
-        s32 liWindow;
+        const s32 liWindow = lpState->windowsize;
         while (aiOutputFrames > 0)
         {
-            liWindow = lpState->windowsize;
             if (liFramesLeft < liWindow)
                 break;
             if (liFramesLeft < liWindow * 2)
                 liDelta = 0;
             else
                 liDelta = determineaction(liWindow, lpState->stretchratio, &psideband, &sampleerror);
-            const s32 liConsumed = liDelta < 0 ? lpState->windowsize * 2 : lpState->windowsize;
+            s32 liConsumed;
+            if (liDelta >= 0)
+                liConsumed = lpState->windowsize;
+            else
+                liConsumed = lpState->windowsize * 2;
             const s32 liProduced = liConsumed + liDelta;
             liNeeded += liConsumed;
             liFramesLeft -= liConsumed;
@@ -188,9 +194,11 @@ int stretchframesneeded(void* apState, s32 aiOutputFrames)
             else
                 liNeeded += aiOutputFrames;
         }
-        return liNeeded > lpState->inputsamples ? liNeeded - lpState->inputsamples : 0;
+        liDelta = 0;
+        if (liNeeded > lpState->inputsamples)
+            liDelta = liNeeded - lpState->inputsamples;
     }
-    return 0;
+    return liDelta;
 }
 
 // The X360 audio PDB's transferframes (ts, poutputframes, ppoutputdata): move as many of the produced output frames
@@ -297,7 +305,7 @@ void SFILTER_timestretchrestore(void* apState)
     TIMESTRETCHSTATE* lpState = static_cast<TIMESTRETCHSTATE*>(apState);
     if (lpState->plocalsrc)
     {
-        System::GetInstance()->Free(lpState->plocalsrc, 0);
+        SNDMEMI_free(lpState->plocalsrc);
         lpState->plocalsrc = 0;
         lpState->srcBufSize = 0;
     }
@@ -311,7 +319,7 @@ int SFILTER_timestretchinit(TIMESTRETCHSTATE* apState, u8* apSideband, s32 aiVoi
     apState->sfn.filterfn = SFILTER_timestretch;
     apState->sfn.restorefn = SFILTER_timestretchrestore;
     if (aiVoice >= 0)
-        apState->packetinstancehandle = Snd9::Packet::FindVoiceHandle(aiVoice);
+        apState->packetinstancehandle = SNDPKTPLAYI_voicetopackethandle(SNDDRV_getmastervoice(aiVoice));
     else
         apState->packetinstancehandle = -1;
     apState->psideband = apSideband + 6;

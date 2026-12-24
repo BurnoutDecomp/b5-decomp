@@ -27,21 +27,23 @@ CGS_STATIC_ASSERT((offsetof(Snd9::VariableTimerClient, pClientData) == 12), "ART
 void Snd9::Util::ReallocBuf(void** appBuffer, s32* apCurSize, s32 aiNewMinSize, s32 aiSizeofDataType)
 {
     const s32 liOldSize = *apCurSize;
-    if (liOldSize < aiNewMinSize)
+    if (*apCurSize < aiNewMinSize)
     {
-        if (liOldSize == 0)
+        if (*apCurSize == 0)
+        {
             *apCurSize = aiNewMinSize;
+        }
         else
         {
             while (*apCurSize < aiNewMinSize)
-                *apCurSize = *apCurSize * 2;
+                *apCurSize <<= 1;
         }
         void* lpOld = *appBuffer;
-        void* lpNew = System::GetInstance()->Alloc(*apCurSize * aiSizeofDataType, 0, 16, 0);
+        void* lpNew = SNDMEMI_alloc(0, *apCurSize * aiSizeofDataType);
         if (lpOld)
         {
             std::memcpy(lpNew, lpOld, liOldSize * aiSizeofDataType);
-            System::GetInstance()->Free(lpOld, 0);
+            SNDMEMI_free(lpOld);
         }
         *appBuffer = lpNew;
     }
@@ -94,24 +96,33 @@ extern "C" void SNDSYSI_100hzserver()
             iSNDcalcpitch(i);
             SNDPLATFORM_setpitch(i);
         }
-        bool lbUpdateVolume = false;
+        s32 liUpdateVolume = 0;
         if (lrChannel.pvollfo)
         {
-            lbUpdateVolume = true;
+            liUpdateVolume = 1;
             lrChannel.curvollfoentry = static_cast<u8>(lrChannel.curvollfoentry + 1);
             if (lrChannel.curvollfoentry >= lrChannel.vollfolength)
                 lrChannel.curvollfoentry = 0;
         }
         if (lrChannel.fadePer100Hz != 0.0f)
         {
-            const f32 lfStep = lrChannel.fadePer100Hz;
-            lrChannel.programmedVol += lfStep;
-            lbUpdateVolume = true;
-            if (lfStep < 0.0f ? !(lrChannel.programmedVol > lrChannel.fadeTargetVol)
-                              : !(lrChannel.programmedVol < lrChannel.fadeTargetVol))
+            lrChannel.programmedVol += lrChannel.fadePer100Hz;
+            liUpdateVolume = 1;
+            if (lrChannel.fadePer100Hz < 0.0f)
             {
-                lrChannel.fadePer100Hz = 0.0f;
-                lrChannel.programmedVol = lrChannel.fadeTargetVol;
+                if (lrChannel.programmedVol <= lrChannel.fadeTargetVol)
+                {
+                    lrChannel.programmedVol = lrChannel.fadeTargetVol;
+                    lrChannel.fadePer100Hz = 0.0f;
+                }
+            }
+            else
+            {
+                if (lrChannel.programmedVol >= lrChannel.fadeTargetVol)
+                {
+                    lrChannel.programmedVol = lrChannel.fadeTargetVol;
+                    lrChannel.fadePer100Hz = 0.0f;
+                }
             }
             if (lrChannel.programmedVol < 0.0f)
             {
@@ -122,7 +133,7 @@ extern "C" void SNDSYSI_100hzserver()
         lrChannel.envduration = static_cast<s32>(static_cast<u32>(lrChannel.envduration) - 1u);
         if (lrChannel.envpertick)
         {
-            lbUpdateVolume = true;
+            liUpdateVolume = 1;
             lrChannel.envvol = static_cast<s32>(static_cast<u32>(lrChannel.envvol) + static_cast<u32>(lrChannel.envpertick));
         }
         if (!lrChannel.envduration)
@@ -134,11 +145,12 @@ extern "C" void SNDSYSI_100hzserver()
                 continue;
             }
             const ENVELOPE& lrSegment = lrChannel.paenvelope[lrChannel.curenvelope];
-            lrChannel.envduration = lrSegment.duration < 0 ? 0x7FFFFFFF : lrSegment.duration;
-            const s32 liDifference = static_cast<s32>((static_cast<u32>(lrSegment.targetvol) << 16) - static_cast<u32>(lrChannel.envvol));
-            lrChannel.envpertick = liDifference / lrChannel.envduration;
+            lrChannel.envduration = lrSegment.duration;
+            if (lrChannel.envduration < 0)
+                lrChannel.envduration = 0x7FFFFFFF;
+            lrChannel.envpertick = ((lrSegment.targetvol << 16) - lrChannel.envvol) / lrChannel.envduration;
         }
-        if (lbUpdateVolume)
+        if (liUpdateVolume)
             Hal::SetVol(iSNDcalcvol(i));
     }
 }

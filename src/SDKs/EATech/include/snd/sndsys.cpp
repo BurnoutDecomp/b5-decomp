@@ -18,9 +18,6 @@ namespace Snd9
 // saved copy of the output options (ARTIST 0x83277854).
 SNDGLOBALSTATE sndgs;
 
-static s32 giOptionsStatus;               // ARTIST 0x83277CB4
-static s32 giOptionsInitialized;          // ARTIST 0x83277CB8
-
 // ARTIST 0x82B74668 / 0x82B74678: the critical section of the audio System (Lock / Unlock through System::spInstance,
 // 0x83271928), which the AEMS instance callbacks take around their work (SNDAEMSI_CreateModuleInstance 0x82B71408).
 void SNDSYS_entercritical()
@@ -36,10 +33,12 @@ void SNDSYS_leavecritical()
 // ARTIST 0x82B74780.
 extern "C" s32 SNDSYS_getopts(SNDSYSOPTS* apOptions)
 {
-    if (!giOptionsInitialized)
+    static s32 ret;     // ARTIST 0x83277CB4
+    static s32 gotcaps; // ARTIST 0x83277CB8
+    if (!gotcaps)
     {
         sndgs.sso.cap.voicesmaincpumax = 0xFF;
-        giOptionsStatus = 0;
+        ret = 0;
         sndgs.sso.set.maxbanks = 16;
         sndgs.sso.set.maxstreams = 16;
         sndgs.sso.set.stealequalpriorityvoices = 1;
@@ -47,23 +46,21 @@ extern "C" s32 SNDSYS_getopts(SNDSYSOPTS* apOptions)
         sndgs.sso.set.resamplequality = 25;
         sndgs.sso.set.outputchannels = 5;
         sndgs.sso.set.outputlfe = 1;
-        giOptionsInitialized = 1;
+        gotcaps = 1;
         sndgs.prevset = sndgs.sso.set;
     }
     *apOptions = sndgs.sso;
-    return giOptionsStatus;
+    return ret;
 }
 
 // ARTIST 0x82B7D2E0.
 extern "C" s32 SNDPLATFORM_outputset()
 {
-    const u8 lucMode = sndgs.sso.set.resamplequality;
-    sndmix.resamplequality = lucMode;
-    if (sndgs.installed)
-    {
-        sndgs.sso.set = sndgs.prevset;
-        sndgs.sso.set.resamplequality = lucMode;
-    }
+    sndmix.resamplequality = sndgs.sso.set.resamplequality;
+    if (!sndgs.installed)
+        return 0;
+    sndgs.sso.set = sndgs.prevset;
+    sndgs.sso.set.resamplequality = sndmix.resamplequality;
     return 0;
 }
 
@@ -93,7 +90,7 @@ extern "C" s32 SNDSYSI_chanpubinit()
 {
     const u32 luBytes = (sizeof(CHANPUB) + sizeof(f32) * gMaxFxBuses) * sndgs.voicestotal;
     sndgs.chan = static_cast<CHANPUB*>(
-        System::GetInstance()->Alloc(luBytes, "Common Voice State", 16, 0));
+        SNDMEMI_alloc("Common Voice State", luBytes));
     std::memset(sndgs.chan, 0, luBytes);
 
     // One allocation holds the channel array and, after it, one FXVOLUME row of giNumOutputs entries per channel
@@ -116,7 +113,7 @@ extern "C" s32 SNDVOICEI_get(s32 aiVoiceHandle)
     if (aiVoiceHandle < 0)
         return -8;
 
-    s32 liVoice = static_cast<u8>(aiVoiceHandle);
+    s32 liVoice = aiVoiceHandle & 0xFF;
     if (liVoice >= sndgs.voicestotal)
         return -8;
 

@@ -25,23 +25,15 @@
 
 namespace Snd
 {
-    // 0x82B79468. Frequency inversion for the polyphase synthesis: over 8 blocks
-    // of 72 floats (0x120 bytes), negate two of every group of eight coefficients
-    // (indices 5 and 7, stepping by 8) so alternate sub-bands are phase-inverted.
-    // Returns apData (the X360 leaves the buffer pointer in r3).
-    f32* FrequencyInversionX4(f32* apData);
+    // Signatures and parameter names: the X360 audio PDB.
+    // 0x82B79468. Negate the odd lines of the odd sub-bands of a granule (float[8][18][4], four sub-bands interleaved).
+    void FrequencyInversionX4(f32 (*samples)[18][4]);
 
-    // 0x82B8A9B0. Transpose the EALayer3 granule coefficients into the layout the
-    // floating-point polyphase synthesizer expects: for each of 18 rows and 9
-    // sub-band groups, copy a run of 4 coefficients from the strided source into
-    // the contiguous destination. apSrc is read, apDst is written; returns apSrc.
-    f32* ReorderForFPolySynth(f32* apSrc, f32* apDst);
+    // 0x82B8A9B0. From the interleaved layout to 18 time slots of 32 sub-band samples.
+    void ReorderForFPolySynth(f32 (*source)[18][4], f32 (*dest)[32]);
 
-    // 0x82B89A28. Companion reorder that gathers the source coefficients into the
-    // "vectoring" layout: for each of 18 rows and 9 groups, scatter a run of 4
-    // coefficients (source stride 18 floats) into the contiguous destination.
-    // apSrc is read, apDst is written; returns apSrc.
-    f32* ReorderForVectoring(f32* apSrc, f32* apDst);
+    // 0x82B89A28. From 32 sub-bands of 18 lines to the interleaved layout.
+    void ReorderForVectoring(f32* source, f32 (*dest)[18][4]);
 } // namespace Snd
 
 #endif // SDKS_EATECH_SND_EALAYER3REORDER_H

@@ -368,6 +368,13 @@ struct SNDDRV
     SNDDRVVOICE* voice;
 };
 
+// The gains of a source between two speakers (SNDI_equalpower's result).
+struct SNDGAINPAIR
+{
+    float gain1;
+    float gain2;
+};
+
 struct MIXCONFIG
 {
     int outputrate;

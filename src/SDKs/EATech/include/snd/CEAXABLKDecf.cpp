@@ -1,12 +1,8 @@
 // ============================================================================
 // SDKs/EATech/include/snd/CEAXABLKDecf.cpp
 //
-// Out-of-line definitions for the EA-XA block decoder: Snd::process_raw_block
-// (raw-block sub-path) and Snd::decodexac (the ADPCM block loop). Reconstructed
-// from the console assembly. Every raw 16-bit sample is read big-endian (two
-// bytes spliced hi<<8|lo, sign-extended) and converted to float via the
-// console's fcfid/frsp integer->float path (a plain (f32) cast here). The two
-// decodexac tables are dumped from the image.
+// The EA-XA block decoder of the SND library: the raw block, the ADPCM block loop and the class's Decode. The function,
+// parameter, type and table names are the X360 audio PDB's; the tables are read from ARTIST's image.
 // ============================================================================
 
 #include "SDKs/EATech/include/snd/CEAXABLKDecf.h"
@@ -14,184 +10,179 @@
 
 namespace Snd
 {
-    namespace
+    // The predictors: the first row weights the previous output, the second the one before it.
+    float xafilterf[2][4] =
     {
-        // EA-XA predictor pairs, indexed by the header's high nibble: entries 0..3
-        // weight the previous output, entries 4..7 the one before it.
-        const f32 kafXaPredictor[8] =
-        {
-            0.0f, 0.9375f, 1.796875f, 1.53125f, 0.0f, 0.0f, -0.8125f, -0.859375f
-        };
+        { 0.0f, 0.9375f, 1.796875f, 1.53125f },
+        { 0.0f, 0.0f, -0.8125f, -0.859375f },
+    };
 
-        // EA-XA residual dequantiser: 16 shift rows of 16 signed 4-bit residuals
-        // (already scaled), indexed by (header low nibble) * 16 + residual nibble.
-        const f32 kafXaResidual[256] =
-        {
-            0.0f, 4096.0f, 8192.0f, 12288.0f, 16384.0f, 20480.0f, 24576.0f, 28672.0f,
-            -32768.0f, -28672.0f, -24576.0f, -20480.0f, -16384.0f, -12288.0f, -8192.0f, -4096.0f,
-            0.0f, 2048.0f, 4096.0f, 6144.0f, 8192.0f, 10240.0f, 12288.0f, 14336.0f,
-            -16384.0f, -14336.0f, -12288.0f, -10240.0f, -8192.0f, -6144.0f, -4096.0f, -2048.0f,
-            0.0f, 1024.0f, 2048.0f, 3072.0f, 4096.0f, 5120.0f, 6144.0f, 7168.0f,
-            -8192.0f, -7168.0f, -6144.0f, -5120.0f, -4096.0f, -3072.0f, -2048.0f, -1024.0f,
-            0.0f, 512.0f, 1024.0f, 1536.0f, 2048.0f, 2560.0f, 3072.0f, 3584.0f,
-            -4096.0f, -3584.0f, -3072.0f, -2560.0f, -2048.0f, -1536.0f, -1024.0f, -512.0f,
-            0.0f, 256.0f, 512.0f, 768.0f, 1024.0f, 1280.0f, 1536.0f, 1792.0f,
-            -2048.0f, -1792.0f, -1536.0f, -1280.0f, -1024.0f, -768.0f, -512.0f, -256.0f,
-            0.0f, 128.0f, 256.0f, 384.0f, 512.0f, 640.0f, 768.0f, 896.0f,
-            -1024.0f, -896.0f, -768.0f, -640.0f, -512.0f, -384.0f, -256.0f, -128.0f,
-            0.0f, 64.0f, 128.0f, 192.0f, 256.0f, 320.0f, 384.0f, 448.0f,
-            -512.0f, -448.0f, -384.0f, -320.0f, -256.0f, -192.0f, -128.0f, -64.0f,
-            0.0f, 32.0f, 64.0f, 96.0f, 128.0f, 160.0f, 192.0f, 224.0f,
-            -256.0f, -224.0f, -192.0f, -160.0f, -128.0f, -96.0f, -64.0f, -32.0f,
-            0.0f, 16.0f, 32.0f, 48.0f, 64.0f, 80.0f, 96.0f, 112.0f,
-            -128.0f, -112.0f, -96.0f, -80.0f, -64.0f, -48.0f, -32.0f, -16.0f,
-            0.0f, 8.0f, 16.0f, 24.0f, 32.0f, 40.0f, 48.0f, 56.0f,
-            -64.0f, -56.0f, -48.0f, -40.0f, -32.0f, -24.0f, -16.0f, -8.0f,
-            0.0f, 4.0f, 8.0f, 12.0f, 16.0f, 20.0f, 24.0f, 28.0f,
-            -32.0f, -28.0f, -24.0f, -20.0f, -16.0f, -12.0f, -8.0f, -4.0f,
-            0.0f, 2.0f, 4.0f, 6.0f, 8.0f, 10.0f, 12.0f, 14.0f,
-            -16.0f, -14.0f, -12.0f, -10.0f, -8.0f, -6.0f, -4.0f, -2.0f,
-            0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f,
-            -8.0f, -7.0f, -6.0f, -5.0f, -4.0f, -3.0f, -2.0f, -1.0f,
-            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-        };
-    } // namespace
-
-    // Read one big-endian s16 from apSource and return it as a float.
-    static inline f32 ReadBigEndianSampleF32(const u8* apSource)
+    // The scaled residuals: one row per shift, one entry per signed four-bit code.
+    float xatablef[16][16] =
     {
-        return static_cast<f32>(
-            static_cast<s16>((apSource[0] << 8) | apSource[1]));
-    }
+        { 0.0f, 4096.0f, 8192.0f, 12288.0f, 16384.0f, 20480.0f, 24576.0f, 28672.0f,
+          -32768.0f, -28672.0f, -24576.0f, -20480.0f, -16384.0f, -12288.0f, -8192.0f, -4096.0f },
+        { 0.0f, 2048.0f, 4096.0f, 6144.0f, 8192.0f, 10240.0f, 12288.0f, 14336.0f,
+          -16384.0f, -14336.0f, -12288.0f, -10240.0f, -8192.0f, -6144.0f, -4096.0f, -2048.0f },
+        { 0.0f, 1024.0f, 2048.0f, 3072.0f, 4096.0f, 5120.0f, 6144.0f, 7168.0f,
+          -8192.0f, -7168.0f, -6144.0f, -5120.0f, -4096.0f, -3072.0f, -2048.0f, -1024.0f },
+        { 0.0f, 512.0f, 1024.0f, 1536.0f, 2048.0f, 2560.0f, 3072.0f, 3584.0f,
+          -4096.0f, -3584.0f, -3072.0f, -2560.0f, -2048.0f, -1536.0f, -1024.0f, -512.0f },
+        { 0.0f, 256.0f, 512.0f, 768.0f, 1024.0f, 1280.0f, 1536.0f, 1792.0f,
+          -2048.0f, -1792.0f, -1536.0f, -1280.0f, -1024.0f, -768.0f, -512.0f, -256.0f },
+        { 0.0f, 128.0f, 256.0f, 384.0f, 512.0f, 640.0f, 768.0f, 896.0f,
+          -1024.0f, -896.0f, -768.0f, -640.0f, -512.0f, -384.0f, -256.0f, -128.0f },
+        { 0.0f, 64.0f, 128.0f, 192.0f, 256.0f, 320.0f, 384.0f, 448.0f,
+          -512.0f, -448.0f, -384.0f, -320.0f, -256.0f, -192.0f, -128.0f, -64.0f },
+        { 0.0f, 32.0f, 64.0f, 96.0f, 128.0f, 160.0f, 192.0f, 224.0f,
+          -256.0f, -224.0f, -192.0f, -160.0f, -128.0f, -96.0f, -64.0f, -32.0f },
+        { 0.0f, 16.0f, 32.0f, 48.0f, 64.0f, 80.0f, 96.0f, 112.0f,
+          -128.0f, -112.0f, -96.0f, -80.0f, -64.0f, -48.0f, -32.0f, -16.0f },
+        { 0.0f, 8.0f, 16.0f, 24.0f, 32.0f, 40.0f, 48.0f, 56.0f,
+          -64.0f, -56.0f, -48.0f, -40.0f, -32.0f, -24.0f, -16.0f, -8.0f },
+        { 0.0f, 4.0f, 8.0f, 12.0f, 16.0f, 20.0f, 24.0f, 28.0f,
+          -32.0f, -28.0f, -24.0f, -20.0f, -16.0f, -12.0f, -8.0f, -4.0f },
+        { 0.0f, 2.0f, 4.0f, 6.0f, 8.0f, 10.0f, 12.0f, 14.0f,
+          -16.0f, -14.0f, -12.0f, -10.0f, -8.0f, -6.0f, -4.0f, -2.0f },
+        { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f,
+          -8.0f, -7.0f, -6.0f, -5.0f, -4.0f, -3.0f, -2.0f, -1.0f },
+        { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+          0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+        { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+          0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+        { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+          0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+    };
 
-    XaBlockDecoder* process_raw_block(XaBlockDecoder* apState)
+    // ARTIST 0x82B80758. The PDB's local `temp` takes each big-endian short byte by byte (0x82B80784..0x82B80790).
+    void process_raw_block(MXAPACKETF* pxap)
     {
-        const u8* lpSource = apState->mpSource;
-        if (*lpSource != 0xEE)
-            return apState;
-
-        ++lpSource;                       // consume the 0xEE raw-block marker
-        apState->mpSource = lpSource;
-
-        // Two big-endian s16 seed samples into the history slots.
-        apState->mfHist0 = ReadBigEndianSampleF32(lpSource);
-        lpSource += 2;
-        apState->mpSource = lpSource;
-
-        apState->mfHist1 = ReadBigEndianSampleF32(lpSource);
-        lpSource += 2;
-        apState->mpSource = lpSource;
-
-        // 28 further big-endian s16 samples decoded verbatim into the output.
-        for (s32 liSample = 0; liSample < 28; ++liSample)
+        short temp;
+        if (*pxap->psrc == 0xEE)
         {
-            const u8* lpSrc = apState->mpSource;
-            f32* lpDst = apState->mpDest;
-            *lpDst = ReadBigEndianSampleF32(lpSrc);
-            apState->mpSource = lpSrc + 2;
-            apState->mpDest = lpDst + 1;
-        }
-        return apState;
-    }
+            ++pxap->psrc;
 
-    // Seed the predictor history into the two samples before the output cursor,
-    // then decode blocks of 28 samples until miCount runs out. In an ADPCM block
-    // each output is  prev * A + prev2 * B + residual,  the two residuals of a
-    // byte taken high nibble first; the fused multiply-adds of the console are
-    // written as separate products here.
-    XaBlockDecoder* decodexac(XaBlockDecoder* apState)
-    {
-        apState->mpDest[-2] = apState->mfHist1;
-        apState->mpDest[-1] = apState->mfHist0;
-
-        while (apState->miCount > 0)
-        {
-            if (*apState->mpSource == 0xEE)
             {
-                process_raw_block(apState);
-                apState->miCount -= 28;
-                continue;
+                const unsigned char* psrc = pxap->psrc;
+                reinterpret_cast<unsigned char*>(&temp)[0] = psrc[0];
+                reinterpret_cast<unsigned char*>(&temp)[1] = psrc[1];
+                pxap->psrc += 2;
+                pxap->sample1 = static_cast<float>(temp);
             }
 
-            apState->miCount -= 28;
-
-            const u8 luHeader = *apState->mpSource;
-            apState->mpSource += 1;
-
-            const f32 lfPrev  = kafXaPredictor[luHeader >> 4];
-            const f32 lfPrev2 = kafXaPredictor[4 + (luHeader >> 4)];
-            const f32* lpResidual = &kafXaResidual[(luHeader & 0xF) * 16];
-
-            for (s32 liByte = 0; liByte < 14; ++liByte)
             {
-                const u8 luCodes = apState->mpSource[liByte];
-                f32* lpDest = apState->mpDest;
-                lpDest[0] = lpDest[-1] * lfPrev + (lpDest[-2] * lfPrev2 + lpResidual[luCodes >> 4]);
-                lpDest[1] = lpDest[0] * lfPrev + (lpDest[-1] * lfPrev2 + lpResidual[luCodes & 0xF]);
-                apState->mpDest = lpDest + 2;
+                const unsigned char* psrc = pxap->psrc;
+                reinterpret_cast<unsigned char*>(&temp)[0] = psrc[0];
+                reinterpret_cast<unsigned char*>(&temp)[1] = psrc[1];
+                pxap->psrc += 2;
+                pxap->sample2 = static_cast<float>(temp);
             }
 
-            apState->mpSource += 14;
-            apState->mfHist1 = apState->mpDest[-2];
-            apState->mfHist0 = apState->mpDest[-1];
+            for (int i = 0; i < 28; ++i)
+            {
+                const unsigned char* psrc = pxap->psrc;
+                reinterpret_cast<unsigned char*>(&temp)[0] = psrc[0];
+                reinterpret_cast<unsigned char*>(&temp)[1] = psrc[1];
+                *pxap->pdst = static_cast<float>(temp);
+                pxap->psrc += 2;
+                ++pxap->pdst;
+            }
         }
-        return apState;
     }
 
-    CGS_STATIC_ASSERT((offsetof(CEAXABLKDecf, mafBlock) == 0x1C), "ARTIST XA block history");
-    CGS_STATIC_ASSERT((offsetof(CEAXABLKDecf, mBlock) == 0x94), "ARTIST XA decoder state");
-    CGS_STATIC_ASSERT((sizeof(CEAXABLKDecf) == 0xA8), "ARTIST XA decoder");
-
-    // ARTIST 0x82B80978.
-    s32 CEAXABLKDecf::Decode(f32* const* appDest, s32 aiCount)
+    // ARTIST 0x82B80828.
+    void decodexac(MXAPACKETF* xap)
     {
-        mBlock.mpDest = *appDest;
-        if (miRemaining == 0)
+        xap->pdst[-2] = xap->sample2;
+        xap->pdst[-1] = xap->sample1;
+        while (xap->numframes > 0)
+        {
+            if (*xap->psrc == 0xEE)
+            {
+                process_raw_block(xap);
+                xap->numframes -= 28;
+            }
+            else
+            {
+                xap->numframes -= 28;
+
+                const float c1 = xafilterf[0][*xap->psrc >> 4];
+                const float c2 = xafilterf[1][*xap->psrc >> 4];
+                const int shift = *xap->psrc++ & 0xF;
+                for (int i = 0; i < 14; ++i)
+                {
+                    const unsigned char data = xap->psrc[i];
+                    xap->pdst[0] = xap->pdst[-2] * c2 + xatablef[shift][data >> 4] + xap->pdst[-1] * c1;
+                    xap->pdst[1] = xap->pdst[-1] * c2 + xatablef[shift][data & 0xF] + xap->pdst[0] * c1;
+                    xap->pdst += 2;
+                }
+                xap->psrc += 14;
+
+                xap->sample2 = xap->pdst[-2];
+                xap->sample1 = xap->pdst[-1];
+            }
+        }
+    }
+
+    CGS_STATIC_ASSERT((sizeof(EAXAVARSF) == 0x90), "PDB EAXAVARSF");
+    CGS_STATIC_ASSERT((offsetof(EAXAVARSF, xablock) == 0x18), "PDB EAXAVARSF::xablock");
+    CGS_STATIC_ASSERT((sizeof(MXAPACKETF) == 0x14), "PDB MXAPACKETF");
+    CGS_STATIC_ASSERT((sizeof(CEAXABLKDecf) == 0xA8), "PDB CEAXABLKDecf");
+
+    // ARTIST 0x82B80978. First the samples left of the last block, then whole blocks straight into the destination, then
+    // a last partial block through xav.xablock, whose rest stays for the next call.
+    int CEAXABLKDecf::Decode(float* pDstBuf[], int numSamples)
+    {
+        int total = 0;
+        xap.pdst = *pDstBuf;
+        if (xav.numsamples == 0)
             return 0;
 
-        s32 liRequested = (aiCount < miRemaining) ? aiCount : miRemaining;
-        s32 liProduced = 0;
-        if (miBufferedCount)
+        int frames = numSamples < xav.numsamples ? numSamples : xav.numsamples;
+        if (xav.residual)
         {
-            const s32 liCopy = (miBufferedCount < liRequested) ? miBufferedCount : liRequested;
-            for (s32 i = 0; i < liCopy; ++i)
-                *mBlock.mpDest++ = *mpBuffered++;
-            liRequested -= liCopy;
-            liProduced = liCopy;
-            miRemaining -= liCopy;
-            miBufferedCount -= liCopy;
+            int count = xav.residual;
+            if (count > frames)
+                count = frames;
+            for (int i = 0; i < count; ++i)
+            {
+                *xap.pdst = *xav.presidue;
+                ++xap.pdst;
+                ++xav.presidue;
+            }
+            frames -= count;
+            total = count;
+            xav.numsamples -= count;
+            xav.residual -= count;
         }
 
-        const s32 liWhole = (liRequested / 28) * 28;
-        const s32 liTail = liRequested - liWhole;
-        mBlock.miCount = liWhole;
-        if (liWhole > 0)
+        const int whole = frames / 28 * 28;
+        const int rest = frames - whole;
+        xap.numframes = whole;
+        if (whole > 0)
         {
-            decodexac(&mBlock);
-            liProduced += liWhole;
-            miRemaining -= liWhole;
+            decodexac(&xap);
+            xav.numsamples -= whole;
+            total += whole;
         }
-        if (liTail > 0)
+
+        if (rest > 0)
         {
-            f32* const lpDest = mBlock.mpDest;
-            mBlock.miCount = liTail;
-            mBlock.mpDest = mafBlock + 2;
-            decodexac(&mBlock);
-            miRemaining -= liTail;
-            miBufferedCount = -mBlock.miCount;
-            mpBuffered = mBlock.mpDest + mBlock.miCount;
-            mBlock.mpDest -= 28;
-            for (s32 i = 0; i < liTail; ++i)
-                lpDest[i] = mBlock.mpDest[i];
-            liProduced += liTail;
+            float* pdst = xap.pdst;
+            xap.pdst = &xav.xablock[2];
+            xap.numframes = rest;
+            decodexac(&xap);
+            xav.numsamples -= rest;
+            xav.residual = -xap.numframes;
+            xav.presidue = &xap.pdst[xap.numframes];
+            xap.pdst -= 28;
+            for (int i = 0; i < rest; ++i)
+                pdst[i] = xap.pdst[i];
+            total += rest;
         }
-        if (miRemaining <= 0)
-            miBufferedCount = 0;
-        return liProduced;
+
+        if (xav.numsamples <= 0)
+            xav.residual = 0;
+        return total;
     }
 } // namespace Snd

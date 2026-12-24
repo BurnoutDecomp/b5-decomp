@@ -14,26 +14,8 @@
 //   GetBits          @0x82B73378
 //   OpenSynth        @0x82B749C0
 //   Seek             @0x82B749A0
-//   PolySynth        @0x82B771D8 -- RECONSTRUCTED in CMpegBase_wO_01.cpp (wave O),
-//       together with the file-static matrixing helper and the two rodata blocks.
-//       DO NOT add a second definition here.
-//       The wave-N blocker is CRACKED (wave O): the synthesis-window rodata
-//       (unk_8214B6C0, 544 f32) and the Dct32 coefficients (flt_8214BF40, 31 f32)
-//       are DUMPED FROM THE IMAGE (never filled in from ISO/IEC 11172-3 Table B.3 --
-//       the image is assumed to hold a rounded/scaled variant, as a sibling wave
-//       proved for the XDK-rounded BT.601 coefficients) in
-//       scratchpad/waveO/SndCMpegBase.spec.md, and the
-//       "un-homed" matrixing helper sub_82B765E0 HOMES HERE as a file-static (its
-//       only caller is PolySynth; the X360 compiler even interprocedurally kept
-//       r6-r9 live across the call, proving TU-local codegen). Both rodata blocks
-//       are byte-identical to the rw::audio::core copies, and both functions are
-//       instruction-identical to the wave-M interpreter-verified twins
-//       (sub_82B8E258 / 0x82B8EE50) except for ONE load: this class reads
-//       mpPolySynthHistory (+0x50) where the twin reads mpPolySynthWork (+0x4C).
-//   Close            @0x82B74CF0 -- vtable slot +0x0C, but NOT one of this TU's 9
-//       ledger functions (absent from identity.json -- identity gap; spec section
-//       6 carries its dumped asm). RECONSTRUCTED in CMpegBase_wO_01.cpp (wave O),
-//       so this TU now ships 10 bodies against 9 ledger rows.
+//   PolySynth        @0x82B771D8
+//   Close            @0x82B74CF0 (vtable slot +0x0C)
 //
 // The `twllei` / `twlgei` in the ProcessHeader asm are the compiler's divide-by-
 // zero / overflow trap instrumentation around `divw`, not source-level calls, so
@@ -49,32 +31,13 @@ namespace Snd
 {
 
 // ARTIST 0x83277C9C. The startup initializer at 0x82C73B80 stores zero.
-u32 guSynthBypass = 0;
+int MPEGuse_MMX = 0;
 
-// The MPEG frame-header lookup tables (X360 rodata). ProcessHeader only *indexes*
-// them -- their contents (the standard MPEG sample-rate Hz and bitrate values) live
-// in the audio rodata TU, so they are referenced as externs and never fabricated
-// here. The sample-rate table is read with `lhzx` (unsigned u16); the bitrate table
-// with `lhax` (signed s16).
-namespace
+// ARTIST 0x8214B6A8.
+const u16 CMpegBase::sSampleRateTable[10] =
 {
-    // ARTIST 0x8214B6A8
-    const u16 KAU_SAMPLE_RATE_HZ[10] =
-    {
-        44100, 48000, 32000, 22050, 24000, 16000, 11025, 12000, 8000, 0
-    };
-
-    // ARTIST 0x8214B5E8
-    const s16 KAI_BIT_RATE_KBPS[96] =
-    {
-        0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0,
-        0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0,
-        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
-        0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0,
-        0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
-        0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0
-    };
-} // namespace
+    44100, 48000, 32000, 22050, 24000, 16000, 11025, 12000, 8000, 0
+};
 
 // ----------------------------------------------------------------------------
 // ~CMpegBase @0x82B7E688
@@ -143,87 +106,74 @@ s32 CMpegBase::GetHeader()
 // frame sync is absent or the bitrate index is "free format" (0). `mucLayerValue`
 // holds 4 - the layer id, so 1 => Layer I .. 3 => Layer III.
 // ----------------------------------------------------------------------------
-s32 CMpegBase::ProcessHeader(u32 auHeader)
+s32 CMpegBase::ProcessHeader(u32 hdr)
 {
-    // 11-bit frame sync must be all ones.
-    if ((auHeader & 0xFFE00000u) != 0xFFE00000u)
+    // ARTIST 0x8214B5E8
+    static const s16 tabsel_123[2][3][16] =
+    {
+        { { 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0 },
+          { 0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0 },
+          { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0 } },
+        { { 0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0 },
+          { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0 },
+          { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0 } },
+    };
+
+    if ((hdr & 0xFFE00000) != 0xFFE00000)
         return -1;
 
-    const u8 lucLayerValue = static_cast<u8>(4 - ((auHeader >> 17) & 3));
-    const u8 lucVersionLow = static_cast<u8>((auHeader >> 19) & 1);
-    const u8 lucBitRateIndex = static_cast<u8>((auHeader >> 12) & 0xF);
-    const u8 lucPadding = static_cast<u8>((auHeader >> 9) & 1);
+    mucVersionLowBit = static_cast<u8>((hdr >> 19) & 1);
+    mucLayerValue = static_cast<u8>(4 - ((hdr >> 17) & 3));
+    mucProtectionBit = static_cast<u8>((hdr >> 16) & 1);
+    mucBitRateIndex = static_cast<u8>((hdr >> 12) & 0xF);
+    mucPaddingBit = static_cast<u8>((hdr >> 9) & 1);
+    mucMode = static_cast<u8>((hdr >> 6) & 3);
+    mucModeExtension = static_cast<u8>((hdr >> 4) & 3);
+    mucCopyright = static_cast<u8>((hdr >> 3) & 1);
+    mucOriginal = static_cast<u8>((hdr >> 2) & 1);
 
-    mucVersionLowBit = lucVersionLow;
-    mucBitRateIndex = lucBitRateIndex;
-    mucLayerValue = lucLayerValue;
-    mucPaddingBit = lucPadding;
-    mucMode = static_cast<u8>((auHeader >> 6) & 3);
-    mucProtectionBit = static_cast<u8>((auHeader >> 16) & 1);
-    mucModeExtension = static_cast<u8>((auHeader >> 4) & 3);
-    mucCopyright = static_cast<u8>((auHeader >> 3) & 1);
-    mucOriginal = static_cast<u8>((auHeader >> 2) & 1);
-
-    // MPEG version bit (20) -> MPEG-2.5 / low-sampling-frequency flags.
-    bool lbLsf;
-    if ((auHeader & 0x100000u) != 0)
+    if (hdr & (1 << 20))
     {
+        mucIsLsf = mucVersionLowBit ? 0 : 1;
         mucIsMpeg25 = 0;
-        lbLsf = (lucVersionLow == 0);
     }
     else
     {
+        mucIsLsf = 1;
         mucIsMpeg25 = 1;
-        lbLsf = true;
     }
-    mucIsLsf = lbLsf ? 1 : 0;
 
-    // Sample-rate table indices (combined MPEG-1 / 2 / 2.5 space).
-    const u8 lucSampleRateRaw = static_cast<u8>((auHeader >> 10) & 3);
     if (mucIsMpeg25)
     {
-        mucSampleRateIndex = static_cast<u8>(lucSampleRateRaw + 6);
-        sfreq = static_cast<u8>(lucSampleRateRaw + 6);
+        mucSampleRateIndex = static_cast<u8>(6 + ((hdr >> 10) & 3));
+        sfreq = mucSampleRateIndex;
     }
     else
     {
-        const u8 lucLsf = mucIsLsf;
-        mucSampleRateIndex = static_cast<u8>(3 * lucLsf + lucSampleRateRaw);
-        sfreq = static_cast<u8>((lucLsf == 0 ? 0 : 3) + lucSampleRateRaw);
+        mucSampleRateIndex = static_cast<u8>(((hdr >> 10) & 3) + mucIsLsf * 3);
+        sfreq = static_cast<u8>(((hdr >> 10) & 3) + (mucIsLsf ? 3 : 0));
     }
 
-    // Mono when the channel mode == 3, stereo otherwise.
-    mucChannelCount = static_cast<u8>((mucMode == 3) ? 1 : 2);
+    mucChannelCount = mucMode == 3 ? 1 : 2;
+    muSampleRate = muSampleRateCopy = sSampleRateTable[mucSampleRateIndex];
 
-    const u32 luSampleRate = KAU_SAMPLE_RATE_HZ[mucSampleRateIndex];
-    muSampleRate = luSampleRate;
-    muSampleRateCopy = luSampleRate;
-
-    // "free format" bitrate index (0) is not supported here.
-    if (lucBitRateIndex == 0)
+    // A "free format" stream (bit rate index 0) is not supported.
+    if (!mucBitRateIndex)
         return -1;
 
-    const u8 lucLsf = mucIsLsf;
-    const s32 liBitRateSlot = 48 * lucLsf + 16 * lucLayerValue - 16 + lucBitRateIndex;
-    const s32 liBitRate = KAI_BIT_RATE_KBPS[liBitRateSlot];
-    miBitRate = liBitRate;
-
-    if (lucLayerValue == 1) // Layer I
+    miBitRate = tabsel_123[mucIsLsf][mucLayerValue - 1][mucBitRateIndex];
+    if (mucLayerValue == 1)
     {
-        miFrameSize = 4 * (12000 * liBitRate / static_cast<s32>(muSampleRate) + lucPadding);
+        miFrameSize = (miBitRate * 12000 / muSampleRate + mucPaddingBit) * 4;
     }
-    else // Layer II / III
+    else
     {
-        const s32 liFrameSize = 144000 * liBitRate / static_cast<s32>(muSampleRate);
-        miFrameSize = liFrameSize;
-
-        if (lucLayerValue == 3 && lbLsf) // Layer III LSF
-            miFrameSize = liFrameSize >> 1;
-
-        if (lucPadding)
+        miFrameSize = miBitRate * 144000 / muSampleRate;
+        if (mucLayerValue == 3 && mucIsLsf)
+            miFrameSize >>= 1;
+        if (mucPaddingBit)
             ++miFrameSize;
     }
-
     miFrameSize -= 4;
     return 0;
 }
@@ -247,27 +197,25 @@ s32 CMpegBase::OpenLayer()
             miDecodeSize = (2304 * mucChannelCount) >> 1;
     }
 
-    mucSynthPhase0 = 1;
-    mucSynthPhase1 = 1;
+    mBandOffset[0] = 1;
+    mBandOffset[1] = 1;
     return 0;
 }
 
 // ----------------------------------------------------------------------------
 // OpenSynth @0x82B749C0
 // Allocate the poly-phase synthesis history block (2304 bytes per channel) through
-// the shared Snd allocator hook, store it at mpPolySynthHistory and zero it. When
-// the global synth-alloc guard is set the whole thing is skipped. The X360 leaves
-// the buffer (or `this`, on the skip path) in r3; callers ignore it.
+// the shared Snd allocator hook, store it at mpPolySynthHistoryF and zero it. When
+// the MMX flag is set the whole thing is skipped.
 // ----------------------------------------------------------------------------
-void* CMpegBase::OpenSynth()
+void CMpegBase::OpenSynth()
 {
-    if (guSynthBypass)
-        return this;
-
-    const u32 luSize = 2304u * mucChannelCount;
-    void* lpHistory = CODANew(luSize);
-    mpPolySynthHistory = lpHistory;
-    return std::memset(lpHistory, 0, 2304u * mucChannelCount);
+    if (!MPEGuse_MMX)
+    {
+        // CODANew returns raw memory; the PDB declares the history as float (*)[2][288], one element per channel.
+        mpPolySynthHistoryF = static_cast<f32 (*)[2][288]>(CODANew(sizeof(f32[2][288]) * mucChannelCount));
+        std::memset(mpPolySynthHistoryF, 0, sizeof(f32[2][288]) * mucChannelCount);
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -317,77 +265,6 @@ CMpegBase* CMpegBase::Seek(u8* apPos)
 
 } // namespace Snd
 
-// FOLDED FROM CMpegBase_wO_01.cpp
-// =====================================================================================
-// SDKs/EATech/include/snd/CMpegBase_wO_01.cpp
-//
-// Part-file 01 of the class:Snd::CMpegBase TU. It carries the two bodies that were
-// still missing from the committed CMpegBase.cpp:
-//
-//   Snd::CMpegBase::PolySynth  @0x82B771D8  (the poly-phase synthesis stage)
-//   Snd::CMpegBase::Close      @0x82B74CF0  (X360 vtable slot +0x0C)
-//   <file-static> Dct32        @sub_82B765E0 (PolySynth's 32-point matrixing helper)
-//
-// It lands in a part-file rather than in CMpegBase.cpp only because this wave's worker
-// may not edit the already-committed file; the two bodies belong in CMpegBase.cpp and
-// can be folded straight into it (the file-static tables and helper below simply move
-// into that file's existing anonymous namespace).
-//
-// PROVENANCE. No LegacySrc source and no DecFIGS DWARF exist for this TU, so the X360
-// PowerPC asm of BURNOUT_X360_ARTIST.XEX is the only authority.
-//   * PolySynth asm: .ida-exports/BURNOUT_X360_ARTIST.XEX/0x82B771D8.json (182 insns,
-//     re-walked instruction by instruction for this file).
-//   * Dct32 asm: .ida-exports/BURNOUT_X360_ARTIST.XEX/0x82B765E0.json (766 straight-line
-//     insns, no loops and no calls). Its ONLY xref is PolySynth (measured, xrefs_to in
-//     that same JSON), which is why it is homed here as a file-static.
-//   * Close asm: dumped with headless IDA this wave (the address is absent from
-//     .ida-exports -- an identity gap); the disassembly is transcribed in the body
-//     comment below and reproduced in scratchpad/waveO/SndCMpegBase.spec.md section 6.
-//   * Tables: scratchpad/waveO/SndCMpegBase.spec.md sections 2-3 dump unk_8214B6C0
-//     (544 f32 synthesis window) and flt_8214BF40 (31 f32 DCT coefficients) out of the
-//     image as raw big-endian dwords; every literal below round-trips to those dwords.
-//
-// TRANSFER FROM WAVE M (measured here, not assumed). Normalized instruction diff of
-// this TU's pair against the wave-M interpreter-verified rw::audio::core twins:
-//   * sub_82B765E0 vs sub_82B8E258       -> 766 vs 766 insns, IDENTICAL after masking
-//     addresses and rodata symbol names.
-//   * PolySynth @0x82B771D8 vs @0x82B8EE50 -> 182 vs 182 insns, ONE differing line:
-//         Snd : lwz r9, 0x50(r3)   (mpPolySynthHistory)
-//         core: lwz r9, 0x4C(r3)   (mpPolySynthWork)
-//     Everything else, including all three windowing loops, is line-for-line equal.
-//   Wave M verified its body by executing the real PPC asm in an interpreter for all
-//   16 phases x 2 channels; scratchpad/waveM/probe_mpeg/refcheck.py was re-run for this
-//   file and reports "cases: 32  worst out rel err: 3.29e-05  struct_bad: 0
-//   hist_bad: 0" -- all 32 outputs, the phase byte and all 576 history floats agree.
-//   The tolerance is relative (1e-4) rather than bit-exact because the model evaluates
-//   the fast DCT in a different f32 rounding order than the console's unrolled
-//   schedule; the structure, the indices and the side effects are exact.
-//
-// HOST-vs-CONSOLE. The console immediates reproduced here are 2304 / 576 / 288 / 240 /
-// 16 / 32 / 15 / 496 / 512 (the last four being PolySynth's centre-sample window/bank
-// bases, the reverse-half window and bank bases, and the 15-iteration counts), and
-// EVERY ONE of them is a FLOAT-COUNT (or float-count x 4 byte) fact of the poly-synth
-// history layout: f32 is 4 bytes on the X360 and on x64 alike, so they carry over
-// unchanged. Every class member is reached by NAME and never by a hardcoded offset --
-// the console offsets quoted in comments (+0x38 phase bytes, +0x47 mucIsOpen, +0x4C
-// muHeaderWord, +0x50 mpPolySynthHistory) are documentation only. There is no
-// floating-point compare in either function, so the PPC NaN-polarity trap
-// (bge == bc 4,LT) does not arise; both are straight-line arithmetic plus counted
-// `addic.` / `bne` loops.
-//
-// NOT DONE HERE (owned by files this worker may not edit):
-//   * The stale "PolySynth ... NOT YET reconstructed" / "Close ... definition pending"
-//     comment blocks at CMpegBase.cpp lines 17-31 and the matching doc-comments in
-//     CMpegBase.h (lines 96-101 and 134-138) are wrong as of this file and should be
-//     rewritten when this part-file is folded in.
-//   * Snd::CMpegBase::Close @0x82B74CF0 is missing from progress/identity.json (it is
-//     named in the IDB and occupies vtable slot +0x0C). Conductor: add it; it is NOT
-//     one of this TU's 9 ledger functions.
-// =====================================================================================
-
-#include "SDKs/EATech/include/snd/CMpegBase.h"
-#include "SDKs/EATech/include/snd/sndmix.h"
-
 namespace Snd
 {
 
@@ -401,9 +278,9 @@ namespace
 // filled in from the standard. Byte-identical second copy at unk_82159D70 (the
 // rw::audio::core twin; compared dword-for-dword in the image). Only consumer:
 // Snd::CMpegBase::PolySynth. Index 0 is never read at runtime (the window pointer is
-// KF_SynthWindow + 16 - odd column, and the odd column is >= 1).
+// decwin + 16 - odd column, and the odd column is >= 1).
 // -------------------------------------------------------------------------------------
-static const f32 KF_SynthWindow[544] = {
+static const f32 decwin[544] = {
               0.0f,          14.5f,        -106.5f,         229.5f,   // [0..3]
           -1018.5f,        2576.5f,       -3287.0f,       18744.5f,   // [4..7]
          -37519.0f,      -18744.5f,       -3287.0f,       -2576.5f,   // [8..11]
@@ -542,204 +419,325 @@ static const f32 KF_SynthWindow[544] = {
            -783.5f,          73.0f,         -52.0f,          -2.5f   // [540..543]
 };
 
-// -------------------------------------------------------------------------------------
-// Fast-DCT32 coefficients -- flt_8214BF40 .. flt_8214BFB8 (31 f32). sub_82B765E0 keeps
-// 0x8214BFB8 in a base register and reaches exactly these 31 slots at displacements
-// -0x78 .. 0, which is where the entry count comes from (not from the closed form).
-// The dumped values do happen to round-trip 0.5/cos((2i+1)*pi/2N) for N = 32/16/8/4/2,
-// but the DUMPED BYTES are what ships. Byte-identical copy at flt_82156FC0 (the
-// rw::audio::core twins' table); the console gave this class its own physical copy, so
-// per-TU file-statics are the faithful shape and the internal linkage means no ODR
-// interaction with the wave-M copies.
-// -------------------------------------------------------------------------------------
-static const f32 KF_Dct32Cos64[16] = {   // stage 0, N=32
-       0.50060302f,   0.505470932f,   0.515447319f,   0.531042576f,   // [0..3]
-      0.553103924f,   0.582934976f,   0.622504115f,   0.674808323f,   // [4..7]
-      0.744536281f,   0.839349627f,   0.972568214f,    1.16943991f,   // [8..11]
-        1.4841646f,    2.05778098f,    3.40760851f,    10.1900082f    // [12..15]
-};
-static const f32 KF_Dct32Cos32[8] = {    // stage 1, N=16
-      0.502419293f,   0.522498608f,   0.566944063f,   0.646821797f,   // [0..3]
-      0.788154602f,    1.06067765f,    1.72244716f,    5.10114861f    // [4..7]
-};
-static const f32 KF_Dct32Cos16[4] = {    // stage 2, N=8
-      0.509795606f,   0.601344883f,   0.899976194f,    2.56291556f    // [0..3]
-};
-static const f32 KF_Dct32Cos8[2] = {     // stage 3, N=4
-      0.541196108f,    1.30656302f                                    // [0..1]
-};
-static const f32 KF_Dct32Cos4 = 0.707106769f;  // stage 4, N=2 -- 1/sqrt(2)
-
-// Stage-indexed view of the five coefficient rows above. Source shape only: the X360
-// build addressed the same 31 floats as one contiguous rodata run at flt_8214BF40.
-static const f32* const KAP_Dct32Cos[5] =
-{
-    KF_Dct32Cos64, KF_Dct32Cos32, KF_Dct32Cos16, KF_Dct32Cos8, &KF_Dct32Cos4
-};
-
-// -------------------------------------------------------------------------------------
-// Dct32Split -- one level of the classic Lee fast-DCT decomposition, in place over
-// `apBlock[0 .. aiCount-1]`, using `apTemp` (aiCount floats) as the butterfly staging
-// area:
-//
-//     s[i] = x[i] + x[n-1-i]                              i = 0 .. n/2-1
-//     d[i] = (x[i] - x[n-1-i]) * KAP_Dct32Cos[stage][i]
-//     S = fdct(s);  D = fdct(d)
-//     y[2i] = S[i];  y[2i+1] = D[i] + D[i+1]              (D[n/2] taken as 0)
-//
-// STRUCTURAL MODEL, measured not assumed: sub_82B765E0 is 766 fully unrolled
-// straight-line instructions with no loops and no calls; wave M symbolically executed
-// the identical instruction stream of the twin sub_82B8E258 and recovered the 33 exact
-// output expressions (scratchpad/waveM/probe_mpeg/symexec.out.txt), and this recursion
-// reproduces them. The recursion is therefore a source-shape INFERENCE over MEASURED
-// output expressions -- it evaluates the same sums in a different f32 rounding order
-// than the console's unrolled schedule (see the file header for the measured error).
-// -------------------------------------------------------------------------------------
-void Dct32Split(f32* apBlock, s32 aiCount, s32 aiStage, f32* apTemp)
-{
-    if (aiCount < 2)
-        return;
-
-    const s32 liHalf = aiCount >> 1;
-    const f32* const lpCos = KAP_Dct32Cos[aiStage];
-
-    for (s32 i = 0; i < liHalf; ++i)
-    {
-        const f32 lfLow = apBlock[i];
-        const f32 lfHigh = apBlock[aiCount - 1 - i];
-        apTemp[i] = lfLow + lfHigh;
-        apTemp[liHalf + i] = (lfLow - lfHigh) * lpCos[i];
-    }
-    for (s32 i = 0; i < aiCount; ++i)
-        apBlock[i] = apTemp[i];
-
-    Dct32Split(apBlock, liHalf, aiStage + 1, apTemp);
-    Dct32Split(apBlock + liHalf, liHalf, aiStage + 1, apTemp);
-
-    for (s32 i = 0; i < liHalf; ++i)
-    {
-        apTemp[2 * i] = apBlock[i];
-        apTemp[2 * i + 1] = (i + 1 < liHalf) ? (apBlock[liHalf + i] + apBlock[liHalf + i + 1])
-                                             : apBlock[liHalf + i];
-    }
-    for (s32 i = 0; i < aiCount; ++i)
-        apBlock[i] = apTemp[i];
-}
-
-// -------------------------------------------------------------------------------------
-// Dct32 -- sub_82B765E0. The 32-point MPEG matrixing DCT-II
-//
-//     dct[k] = sum(n = 0 .. 31) apInput[n] * cos((2n+1) * k * pi / 64)
-//
-// scattered into the two rotating poly-synth history columns the caller picked, with a
-// 16-float row stride (float counts -- console and host agree):
-//
-//     apColumnA[16 * r] = dct[16 - r]   r = 0 .. 16   (17 stores)
-//     apColumnB[16 * r] = dct[16 + r]   r = 0 .. 15   (16 stores; dct[16] lands in BOTH)
-//
-// `lafScratch` stands in for the console's per-TU zero-init .data scratch block
-// flt_83277CC0 .. 0x83277DBC (64 f32; every xref to it comes from this helper -- dumped
-// this wave, and the next .data object at 0x83277DC0 belongs to SNDVOICEI_alloc). It is
-// written before it is read on every call (proved by wave M's symbolic execution of the
-// identical instruction stream), so a function-local array is behaviour-identical -- and,
-// unlike the .data block, re-entrant.
-// -------------------------------------------------------------------------------------
-void Dct32(f32* apColumnA, f32* apColumnB, const f32* apInput)
-{
-    f32 lafScratch[64]; // == flt_83277CC0 on the console
-
-    for (s32 n = 0; n < 32; ++n)
-        lafScratch[n] = apInput[n];
-
-    Dct32Split(lafScratch, 32, 0, lafScratch + 32);
-
-    for (s32 r = 0; r <= 16; ++r)
-        apColumnA[16 * r] = lafScratch[16 - r];
-    for (s32 r = 0; r < 16; ++r)
-        apColumnB[16 * r] = lafScratch[16 + r];
-}
 } // namespace
 
-// ----------------------------------------------------------------------------
-// PolySynth @0x82B771D8
-//
-// One poly-phase synthesis stage for `aiChannel`: rotate that channel's history phase
-// backwards, run the 32-point matrixing DCT into the two history columns the new phase
-// selects, then window 32 PCM output samples out of the bank the odd column landed in.
-//
-// The history block is 2304 bytes (576 f32) per channel -- exactly what OpenSynth
-// allocates -- laid out as two banks of 288 f32, each bank 18 rows of 16 rotating
-// columns. Those are float counts, identical on the console and on x64.
-//
-// Index algebra taken straight from the asm (0x82B771EC .. 0x82B77250 for the column
-// selection, then the three windowing loops at loc_82B77268 / 0x82B77340 /
-// loc_82B773BC). The X360 leaves the DCT helper's return value in r3 at `blr`; no
-// caller consumes it (the callers are Snd::CEALayer3::DecodeMono / DecodeStereo), so
-// the header declares this void.
-// ----------------------------------------------------------------------------
-void CMpegBase::PolySynth(s32 aiChannel, f32* apOutSamples, const f32* apInSamples)
+// ARTIST 0x82B765E0 (the audio PDB's dct64): the 32-point DCT of the sub-band samples, five butterfly stages written out over a
+// static scratch buffer (0x83277CC0), then the outputs of the two columns, 16 floats apart.
+void dct64(f32* out0, f32* out1, f32* samples)
 {
-    // phase = (phase - 1) & 0xF, stored back before anything else reads it.
-    // The asm addresses the phase byte as 0x38(this + channel), i.e. the two adjacent
-    // u8 members mucSynthPhase0 / mucSynthPhase1 indexed by channel; selecting the
-    // member by channel is the same thing for the only two channels that exist, and
-    // does not depend on the host laying the two bytes out adjacently.
-    u8& lucPhase = (aiChannel == 0) ? mucSynthPhase0 : mucSynthPhase1;
+    static f32 bufs[2][32];
+    f32* b1 = bufs[0];
+    f32* b2 = bufs[1];
 
-    const s32 liPhase = (static_cast<s32>(lucPhase) - 1) & 0xF;
-    lucPhase = static_cast<u8>(liPhase);
+    b1[0x00] = samples[0x00] + samples[0x1F];
+    b1[0x1F] = (samples[0x00] - samples[0x1F]) * cos64_0;
+    b1[0x01] = samples[0x01] + samples[0x1E];
+    b1[0x1E] = (samples[0x01] - samples[0x1E]) * cos64_1;
+    b1[0x02] = samples[0x02] + samples[0x1D];
+    b1[0x1D] = (samples[0x02] - samples[0x1D]) * cos64_2;
+    b1[0x03] = samples[0x03] + samples[0x1C];
+    b1[0x1C] = (samples[0x03] - samples[0x1C]) * cos64_3;
+    b1[0x04] = samples[0x04] + samples[0x1B];
+    b1[0x1B] = (samples[0x04] - samples[0x1B]) * cos64_4;
+    b1[0x05] = samples[0x05] + samples[0x1A];
+    b1[0x1A] = (samples[0x05] - samples[0x1A]) * cos64_5;
+    b1[0x06] = samples[0x06] + samples[0x19];
+    b1[0x19] = (samples[0x06] - samples[0x19]) * cos64_6;
+    b1[0x07] = samples[0x07] + samples[0x18];
+    b1[0x18] = (samples[0x07] - samples[0x18]) * cos64_7;
+    b1[0x08] = samples[0x08] + samples[0x17];
+    b1[0x17] = (samples[0x08] - samples[0x17]) * cos64_8;
+    b1[0x09] = samples[0x09] + samples[0x16];
+    b1[0x16] = (samples[0x09] - samples[0x16]) * cos64_9;
+    b1[0x0A] = samples[0x0A] + samples[0x15];
+    b1[0x15] = (samples[0x0A] - samples[0x15]) * cos64_10;
+    b1[0x0B] = samples[0x0B] + samples[0x14];
+    b1[0x14] = (samples[0x0B] - samples[0x14]) * cos64_11;
+    b1[0x0C] = samples[0x0C] + samples[0x13];
+    b1[0x13] = (samples[0x0C] - samples[0x13]) * cos64_12;
+    b1[0x0D] = samples[0x0D] + samples[0x12];
+    b1[0x12] = (samples[0x0D] - samples[0x12]) * cos64_13;
+    b1[0x0E] = samples[0x0E] + samples[0x11];
+    b1[0x11] = (samples[0x0E] - samples[0x11]) * cos64_14;
+    b1[0x0F] = samples[0x0F] + samples[0x10];
+    b1[0x10] = (samples[0x0F] - samples[0x10]) * cos64_15;
 
-    const s32 liOdd = liPhase & 1;
-    const s32 liOddColumn = liPhase | 1; // asm: phase + (odd ^ 1) -- always odd, 1 .. 15
+    b2[0x00] = b1[0x00] + b1[0x0F];
+    b2[0x0F] = (b1[0x00] - b1[0x0F]) * cos32_0;
+    b2[0x01] = b1[0x01] + b1[0x0E];
+    b2[0x0E] = (b1[0x01] - b1[0x0E]) * cos32_1;
+    b2[0x02] = b1[0x02] + b1[0x0D];
+    b2[0x0D] = (b1[0x02] - b1[0x0D]) * cos32_2;
+    b2[0x03] = b1[0x03] + b1[0x0C];
+    b2[0x0C] = (b1[0x03] - b1[0x0C]) * cos32_3;
+    b2[0x04] = b1[0x04] + b1[0x0B];
+    b2[0x0B] = (b1[0x04] - b1[0x0B]) * cos32_4;
+    b2[0x05] = b1[0x05] + b1[0x0A];
+    b2[0x0A] = (b1[0x05] - b1[0x0A]) * cos32_5;
+    b2[0x06] = b1[0x06] + b1[0x09];
+    b2[0x09] = (b1[0x06] - b1[0x09]) * cos32_6;
+    b2[0x07] = b1[0x07] + b1[0x08];
+    b2[0x08] = (b1[0x07] - b1[0x08]) * cos32_7;
+    b2[0x10] = b1[0x10] + b1[0x1F];
+    b2[0x1F] = (b1[0x1F] - b1[0x10]) * cos32_0;
+    b2[0x11] = b1[0x11] + b1[0x1E];
+    b2[0x1E] = (b1[0x1E] - b1[0x11]) * cos32_1;
+    b2[0x12] = b1[0x12] + b1[0x1D];
+    b2[0x1D] = (b1[0x1D] - b1[0x12]) * cos32_2;
+    b2[0x13] = b1[0x13] + b1[0x1C];
+    b2[0x1C] = (b1[0x1C] - b1[0x13]) * cos32_3;
+    b2[0x14] = b1[0x14] + b1[0x1B];
+    b2[0x1B] = (b1[0x1B] - b1[0x14]) * cos32_4;
+    b2[0x15] = b1[0x15] + b1[0x1A];
+    b2[0x1A] = (b1[0x1A] - b1[0x15]) * cos32_5;
+    b2[0x16] = b1[0x16] + b1[0x19];
+    b2[0x19] = (b1[0x19] - b1[0x16]) * cos32_6;
+    b2[0x17] = b1[0x17] + b1[0x18];
+    b2[0x18] = (b1[0x18] - b1[0x17]) * cos32_7;
 
-    // 576 f32 = 2304 bytes per channel (the asm's `mulli r4, r4, 0x900`). THE ONE
-    // INSTRUCTION THAT DIFFERS FROM THE rw::audio::core TWIN: this class reads
-    // mpPolySynthHistory (console +0x50); the twin reads its mpPolySynthWork (+0x4C).
-    f32* const lpHistory = static_cast<f32*>(mpPolySynthHistory) + 576 * aiChannel;
+    b1[0x00] = b2[0x00] + b2[0x07];
+    b1[0x07] = (b2[0x00] - b2[0x07]) * cos16_0;
+    b1[0x01] = b2[0x01] + b2[0x06];
+    b1[0x06] = (b2[0x01] - b2[0x06]) * cos16_1;
+    b1[0x02] = b2[0x02] + b2[0x05];
+    b1[0x05] = (b2[0x02] - b2[0x05]) * cos16_2;
+    b1[0x03] = b2[0x03] + b2[0x04];
+    b1[0x04] = (b2[0x03] - b2[0x04]) * cos16_3;
+    b1[0x08] = b2[0x08] + b2[0x0F];
+    b1[0x0F] = (b2[0x0F] - b2[0x08]) * cos16_0;
+    b1[0x09] = b2[0x09] + b2[0x0E];
+    b1[0x0E] = (b2[0x0E] - b2[0x09]) * cos16_1;
+    b1[0x0A] = b2[0x0A] + b2[0x0D];
+    b1[0x0D] = (b2[0x0D] - b2[0x0A]) * cos16_2;
+    b1[0x0B] = b2[0x0B] + b2[0x0C];
+    b1[0x0C] = (b2[0x0C] - b2[0x0B]) * cos16_3;
+    b1[0x10] = b2[0x10] + b2[0x17];
+    b1[0x17] = (b2[0x10] - b2[0x17]) * cos16_0;
+    b1[0x11] = b2[0x11] + b2[0x16];
+    b1[0x16] = (b2[0x11] - b2[0x16]) * cos16_1;
+    b1[0x12] = b2[0x12] + b2[0x15];
+    b1[0x15] = (b2[0x12] - b2[0x15]) * cos16_2;
+    b1[0x13] = b2[0x13] + b2[0x14];
+    b1[0x14] = (b2[0x13] - b2[0x14]) * cos16_3;
+    b1[0x18] = b2[0x18] + b2[0x1F];
+    b1[0x1F] = (b2[0x1F] - b2[0x18]) * cos16_0;
+    b1[0x19] = b2[0x19] + b2[0x1E];
+    b1[0x1E] = (b2[0x1E] - b2[0x19]) * cos16_1;
+    b1[0x1A] = b2[0x1A] + b2[0x1D];
+    b1[0x1D] = (b2[0x1D] - b2[0x1A]) * cos16_2;
+    b1[0x1B] = b2[0x1B] + b2[0x1C];
+    b1[0x1C] = (b2[0x1C] - b2[0x1B]) * cos16_3;
 
-    // The DCT writes one column of each bank: the even-phase bank gets the low half of
-    // the spectrum reversed, the odd-phase bank the high half.
-    f32* const lpColumnA = lpHistory + 288 * liOdd + ((liPhase + liOdd) & 0xF);
-    f32* const lpColumnB = lpHistory + 288 * (liOdd ^ 1) + liOddColumn;
+    b2[0x00] = b1[0x00] + b1[0x03];
+    b2[0x03] = (b1[0x00] - b1[0x03]) * cos8_0;
+    b2[0x01] = b1[0x01] + b1[0x02];
+    b2[0x02] = (b1[0x01] - b1[0x02]) * cos8_1;
+    b2[0x04] = b1[0x04] + b1[0x07];
+    b2[0x07] = (b1[0x07] - b1[0x04]) * cos8_0;
+    b2[0x05] = b1[0x05] + b1[0x06];
+    b2[0x06] = (b1[0x06] - b1[0x05]) * cos8_1;
+    b2[0x08] = b1[0x08] + b1[0x0B];
+    b2[0x0B] = (b1[0x08] - b1[0x0B]) * cos8_0;
+    b2[0x09] = b1[0x09] + b1[0x0A];
+    b2[0x0A] = (b1[0x09] - b1[0x0A]) * cos8_1;
+    b2[0x0C] = b1[0x0C] + b1[0x0F];
+    b2[0x0F] = (b1[0x0F] - b1[0x0C]) * cos8_0;
+    b2[0x0D] = b1[0x0D] + b1[0x0E];
+    b2[0x0E] = (b1[0x0E] - b1[0x0D]) * cos8_1;
+    b2[0x10] = b1[0x10] + b1[0x13];
+    b2[0x13] = (b1[0x10] - b1[0x13]) * cos8_0;
+    b2[0x11] = b1[0x11] + b1[0x12];
+    b2[0x12] = (b1[0x11] - b1[0x12]) * cos8_1;
+    b2[0x14] = b1[0x14] + b1[0x17];
+    b2[0x17] = (b1[0x17] - b1[0x14]) * cos8_0;
+    b2[0x15] = b1[0x15] + b1[0x16];
+    b2[0x16] = (b1[0x16] - b1[0x15]) * cos8_1;
+    b2[0x18] = b1[0x18] + b1[0x1B];
+    b2[0x1B] = (b1[0x18] - b1[0x1B]) * cos8_0;
+    b2[0x19] = b1[0x19] + b1[0x1A];
+    b2[0x1A] = (b1[0x19] - b1[0x1A]) * cos8_1;
+    b2[0x1C] = b1[0x1C] + b1[0x1F];
+    b2[0x1F] = (b1[0x1F] - b1[0x1C]) * cos8_0;
+    b2[0x1D] = b1[0x1D] + b1[0x1E];
+    b2[0x1E] = (b1[0x1E] - b1[0x1D]) * cos8_1;
 
-    Dct32(lpColumnA, lpColumnB, apInSamples);
+    b1[0x00] = b2[0x00] + b2[0x01];
+    b1[0x01] = (b2[0x00] - b2[0x01]) * cos4_0;
+    b1[0x02] = b2[0x02] + b2[0x03];
+    b1[0x03] = (b2[0x03] - b2[0x02]) * cos4_0;
+    b1[0x02] += b1[0x03];
+    b1[0x04] = b2[0x04] + b2[0x05];
+    b1[0x05] = (b2[0x04] - b2[0x05]) * cos4_0;
+    b1[0x06] = b2[0x06] + b2[0x07];
+    b1[0x07] = (b2[0x07] - b2[0x06]) * cos4_0;
+    b1[0x06] += b1[0x07];
+    b1[0x04] += b1[0x06];
+    b1[0x06] += b1[0x05];
+    b1[0x05] += b1[0x07];
+    b1[0x08] = b2[0x08] + b2[0x09];
+    b1[0x09] = (b2[0x08] - b2[0x09]) * cos4_0;
+    b1[0x0A] = b2[0x0A] + b2[0x0B];
+    b1[0x0B] = (b2[0x0B] - b2[0x0A]) * cos4_0;
+    b1[0x0A] += b1[0x0B];
+    b1[0x0C] = b2[0x0C] + b2[0x0D];
+    b1[0x0D] = (b2[0x0C] - b2[0x0D]) * cos4_0;
+    b1[0x0E] = b2[0x0E] + b2[0x0F];
+    b1[0x0F] = (b2[0x0F] - b2[0x0E]) * cos4_0;
+    b1[0x0E] += b1[0x0F];
+    b1[0x0C] += b1[0x0E];
+    b1[0x0E] += b1[0x0D];
+    b1[0x0D] += b1[0x0F];
+    b1[0x10] = b2[0x10] + b2[0x11];
+    b1[0x11] = (b2[0x10] - b2[0x11]) * cos4_0;
+    b1[0x12] = b2[0x12] + b2[0x13];
+    b1[0x13] = (b2[0x13] - b2[0x12]) * cos4_0;
+    b1[0x12] += b1[0x13];
+    b1[0x14] = b2[0x14] + b2[0x15];
+    b1[0x15] = (b2[0x14] - b2[0x15]) * cos4_0;
+    b1[0x16] = b2[0x16] + b2[0x17];
+    b1[0x17] = (b2[0x17] - b2[0x16]) * cos4_0;
+    b1[0x16] += b1[0x17];
+    b1[0x14] += b1[0x16];
+    b1[0x16] += b1[0x15];
+    b1[0x15] += b1[0x17];
+    b1[0x18] = b2[0x18] + b2[0x19];
+    b1[0x19] = (b2[0x18] - b2[0x19]) * cos4_0;
+    b1[0x1A] = b2[0x1A] + b2[0x1B];
+    b1[0x1B] = (b2[0x1B] - b2[0x1A]) * cos4_0;
+    b1[0x1A] += b1[0x1B];
+    b1[0x1C] = b2[0x1C] + b2[0x1D];
+    b1[0x1D] = (b2[0x1C] - b2[0x1D]) * cos4_0;
+    b1[0x1E] = b2[0x1E] + b2[0x1F];
+    b1[0x1F] = (b2[0x1F] - b2[0x1E]) * cos4_0;
+    b1[0x1E] += b1[0x1F];
+    b1[0x1C] += b1[0x1E];
+    b1[0x1E] += b1[0x1D];
+    b1[0x1D] += b1[0x1F];
 
-    // Windowing always walks the bank the odd column just landed in.
-    const f32* const lpBank = lpHistory + 288 * (liOdd ^ 1);
-    const f32* const lpWindow = KF_SynthWindow + (16 - liOddColumn);
+    out0[0x10 * 16] = b1[0x00];
+    out0[0x10 * 12] = b1[0x04];
+    out0[0x10 * 8] = b1[0x02];
+    out0[0x10 * 4] = b1[0x06];
+    out0[0x10 * 0] = b1[0x01];
+    out1[0x10 * 0] = b1[0x01];
+    out1[0x10 * 4] = b1[0x05];
+    out1[0x10 * 8] = b1[0x03];
+    out1[0x10 * 12] = b1[0x07];
 
-    // out[0 .. 15]: 16 taps per sample, alternating sign, window row stride 32.
-    // (The asm evaluates the taps in the order t = 1, 0, 2, 3 .. 15 with fused
-    // fmsubs/fmadds/fnmsubs; the sum is the same, only the f32 rounding order differs.)
-    for (s32 j = 0; j < 16; ++j)
+    b1[0x08] += b1[0x0C];
+    out0[0x10 * 14] = b1[0x08];
+    b1[0x0C] += b1[0x0A];
+    out0[0x10 * 10] = b1[0x0C];
+    b1[0x0A] += b1[0x0E];
+    out0[0x10 * 6] = b1[0x0A];
+    b1[0x0E] += b1[0x09];
+    out0[0x10 * 2] = b1[0x0E];
+    b1[0x09] += b1[0x0D];
+    out1[0x10 * 2] = b1[0x09];
+    b1[0x0D] += b1[0x0B];
+    out1[0x10 * 6] = b1[0x0D];
+    b1[0x0B] += b1[0x0F];
+    out1[0x10 * 10] = b1[0x0B];
+    out1[0x10 * 14] = b1[0x0F];
+
+    b1[0x18] += b1[0x1C];
+    out0[0x10 * 15] = b1[0x10] + b1[0x18];
+    out0[0x10 * 13] = b1[0x18] + b1[0x14];
+    b1[0x1C] += b1[0x1A];
+    out0[0x10 * 11] = b1[0x14] + b1[0x1C];
+    out0[0x10 * 9] = b1[0x1C] + b1[0x12];
+    b1[0x1A] += b1[0x1E];
+    out0[0x10 * 7] = b1[0x12] + b1[0x1A];
+    out0[0x10 * 5] = b1[0x1A] + b1[0x16];
+    b1[0x1E] += b1[0x19];
+    out0[0x10 * 3] = b1[0x16] + b1[0x1E];
+    out0[0x10 * 1] = b1[0x1E] + b1[0x11];
+    b1[0x19] += b1[0x1D];
+    out1[0x10 * 1] = b1[0x11] + b1[0x19];
+    out1[0x10 * 3] = b1[0x19] + b1[0x15];
+    b1[0x1D] += b1[0x1B];
+    out1[0x10 * 5] = b1[0x15] + b1[0x1D];
+    out1[0x10 * 7] = b1[0x1D] + b1[0x13];
+    b1[0x1B] += b1[0x1F];
+    out1[0x10 * 9] = b1[0x13] + b1[0x1B];
+    out1[0x10 * 11] = b1[0x1B] + b1[0x17];
+    out1[0x10 * 13] = b1[0x17] + b1[0x1F];
+    out1[0x10 * 15] = b1[0x1F];
+}
+
+// ----------------------------------------------------------------------------
+// PolySynth @0x82B771D8. One poly-phase synthesis stage of a channel: step the band offset back, run the 32-point DCT into
+// one column of each of the two history buffers, then window 32 samples out of the buffer the odd column went into. The
+// second half of the output walks the window backwards; its last tap reads window[0] (0x82B773D4), as in the console code.
+// ----------------------------------------------------------------------------
+void CMpegBase::PolySynth(s32 channel, f32* pSamples, f32* pBand)
+{
+    mBandOffset[channel] = static_cast<u8>((mBandOffset[channel] - 1) & 0xF);
+
+    const s32 odd = mBandOffset[channel] & 1;
+    const s32 bo1 = mBandOffset[channel] + (odd ^ 1);
+    f32 (*buffs)[288] = mpPolySynthHistoryF[channel];
+    f32* samples = buffs[odd] + ((mBandOffset[channel] + odd) & 0xF);
+    f32* b0 = buffs[odd ^ 1];
+    dct64(samples, b0 + bo1, pBand);
+
+    const f32* window = &decwin[16 - bo1];
+    for (s32 j = 16; j != 0; --j)
     {
-        f32 lfAcc = 0.0f;
-        for (s32 t = 0; t < 16; ++t)
-        {
-            const f32 lfTerm = lpWindow[32 * j + t] * lpBank[16 * j + t];
-            lfAcc = ((t & 1) != 0) ? (lfAcc - lfTerm) : (lfAcc + lfTerm);
-        }
-        apOutSamples[j] = lfAcc;
+        f32 sum = window[0] * b0[0];
+        sum -= window[1] * b0[1];
+        sum += window[2] * b0[2];
+        sum -= window[3] * b0[3];
+        sum += window[4] * b0[4];
+        sum -= window[5] * b0[5];
+        sum += window[6] * b0[6];
+        sum -= window[7] * b0[7];
+        sum += window[8] * b0[8];
+        sum -= window[9] * b0[9];
+        sum += window[10] * b0[10];
+        sum -= window[11] * b0[11];
+        sum += window[12] * b0[12];
+        sum -= window[13] * b0[13];
+        sum += window[14] * b0[14];
+        sum -= window[15] * b0[15];
+        *pSamples++ = sum;
+        window += 32;
+        b0 += 16;
     }
 
-    // out[16]: the centre sample -- 8 even-indexed taps, all added.
-    {
-        f32 lfAcc = 0.0f;
-        for (s32 u = 0; u < 8; ++u)
-            lfAcc += lpWindow[512 + 2 * u] * lpBank[256 + 2 * u];
-        apOutSamples[16] = lfAcc;
-    }
+    f32 sum = window[0] * b0[0];
+    sum += window[2] * b0[2];
+    sum += window[4] * b0[4];
+    sum += window[6] * b0[6];
+    sum += window[8] * b0[8];
+    sum += window[10] * b0[10];
+    sum += window[12] * b0[12];
+    sum += window[14] * b0[14];
+    *pSamples++ = sum;
+    b0 -= 16;
+    window += (bo1 - 16) * 2;
 
-    // out[17 .. 31]: the mirrored half -- window walked backwards from
-    // KF_SynthWindow[496 + odd column] (the asm's `(po1 - 16) * 8` bytes past the row-16
-    // window pointer), history walked backwards from row 15, whole accumulator negated.
-    const f32* const lpWindowRev = KF_SynthWindow + 496 + liOddColumn;
-    for (s32 k = 0; k < 15; ++k)
+    for (s32 j = 15; j != 0; --j)
     {
-        f32 lfAcc = lpWindowRev[-32 * k] * lpBank[240 - 16 * k + 15];
-        for (s32 t = 0; t < 15; ++t)
-            lfAcc += lpWindowRev[-32 * k - (t + 1)] * lpBank[240 - 16 * k + t];
-        apOutSamples[17 + k] = -lfAcc;
+        sum = -(window[-1] * b0[0]);
+        sum -= window[-2] * b0[1];
+        sum -= window[-3] * b0[2];
+        sum -= window[-4] * b0[3];
+        sum -= window[-5] * b0[4];
+        sum -= window[-6] * b0[5];
+        sum -= window[-7] * b0[6];
+        sum -= window[-8] * b0[7];
+        sum -= window[-9] * b0[8];
+        sum -= window[-10] * b0[9];
+        sum -= window[-11] * b0[10];
+        sum -= window[-12] * b0[11];
+        sum -= window[-13] * b0[12];
+        sum -= window[-14] * b0[13];
+        sum -= window[-15] * b0[14];
+        sum -= window[0] * b0[15];
+        *pSamples++ = sum;
+        window -= 32;
+        b0 -= 16;
     }
 }
 
@@ -773,7 +771,7 @@ s32 CMpegBase::Close()
 {
     if (mucIsOpen)
     {
-        void* const lpHistory = mpPolySynthHistory;
+        void* const lpHistory = mpPolySynthHistoryF;
         muHeaderWord = 0;
         mucIsOpen = 0;
         CODADelete(lpHistory);

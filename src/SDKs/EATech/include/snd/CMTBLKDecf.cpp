@@ -1,614 +1,487 @@
 // ============================================================================
 // SDKs/EATech/include/snd/CMTBLKDecf.cpp
 //
-// Out-of-line definitions for the MicroTalk (MT) block decoder:
-//   - Snd::discardbits / Snd::getbits      bit reader
-//   - Snd::readsamples                     excitation entropy decoder
-//   - Snd::decodemut                       one-frame decoder
-//   - (file-static) synthesisefilter       12-pole synthesis filter
-//   - Snd::CMTBLKDecf::Feed / Decode / initmut
-// Reconstructed from the console assembly; every table below is dumped from the
-// image (big-endian dwords/bytes), never retyped from a reference decoder.
+// The MicroTalk (MT) block decoder of the SND library: the bit reader, the excitation decoder, the frame decoder and
+// the class that streams frames out. The function, parameter, type and table names are the X360 audio PDB's; every table
+// below is read from ARTIST's image.
 // ============================================================================
 
 #include "SDKs/EATech/include/snd/CMTBLKDecf.h"
 
-#include <cstring>  // memcpy
-
 namespace Snd
 {
-    // Frame count staged into the window per decodemut() refill, and the coded
-    // stride the window streams at. Both attested as 0x1B0 in the Decode asm.
-    static const s32 KI_WINDOW_SAMPLES = 432;
-
-    // One excitation subframe (a quarter of the window).
-    static const s32 KI_SUBFRAME_SAMPLES = 108;
-
-    // Order of the synthesis filter / number of reflection coefficients.
-    static const s32 KI_FILTER_ORDER = 12;
-
-    // Leading byte value that flags the start of the next MT frame (0xEE).
-    static const u8 KU_FRAME_MARKER = 0xEE;
-
-    namespace
+    // ARTIST 0x82F88800: bitmask[n] = (1 << n) - 1.
+    static unsigned int bitmask[9] =
     {
-        // getbits mask table: kauBitMask[n] == (1 << n) - 1 for n = 0..8.
-        const u32 kauBitMask[9] =
-        {
-            0, 1, 3, 7, 15, 31, 63, 127, 255,
-        };
+        0, 1, 3, 7, 15, 31, 63, 127, 255,
+    };
 
-        // Reflection-coefficient dequantiser. The six-bit coefficients (k0..k3)
-        // index all 64 entries; the five-bit coefficients (k4..k11) index the
-        // 32-entry window starting at entry 16 (the image holds one table and the
-        // five-bit path reads it through that offset).
-        const f32 kafReflection[64] =
-        {
-            0.0f, -0.996776f, -0.990327f, -0.983879f, -0.977431f, -0.970982f, -0.964534f, -0.958085f,
-            -0.951637f, -0.930754f, -0.90496f, -0.879167f, -0.853373f, -0.827579f, -0.801786f, -0.775992f,
-            -0.750198f, -0.724405f, -0.698611f, -0.670635f, -0.619048f, -0.56746f, -0.515873f, -0.464286f,
-            -0.412698f, -0.361111f, -0.309524f, -0.257937f, -0.206349f, -0.154762f, -0.103175f, -0.051587f,
-            0.0f, 0.051587f, 0.103175f, 0.154762f, 0.206349f, 0.257937f, 0.309524f, 0.361111f,
-            0.412698f, 0.464286f, 0.515873f, 0.56746f, 0.619048f, 0.670635f, 0.698611f, 0.724405f,
-            0.750198f, 0.775992f, 0.801786f, 0.827579f, 0.853373f, 0.879167f, 0.90496f, 0.930754f,
-            0.951637f, 0.958085f, 0.964534f, 0.970982f, 0.977431f, 0.983879f, 0.990327f, 0.996776f,
-        };
-        static const s32 KI_REFLECTION_5BIT_BASE = 16;
-
-        // Variable-length excitation codebook: two 256-entry lookup rows indexed by
-        // the low accumulator byte (row chosen by the previous code), giving the code
-        // index into kaMtCode.
-        const u8 kauMtLookup[2][256] =
-        {
-            {
-                4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 17,
-                4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 21,
-                4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 18,
-                4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 25,
-                4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 17,
-                4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 22,
-                4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 18,
-                4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 0,
-                4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 17,
-                4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 21,
-                4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 18,
-                4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 26,
-                4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 17,
-                4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 22,
-                4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 18,
-                4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 2,
-            },
-            {
-                4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 23,
-                4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 27,
-                4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 24,
-                4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 1,
-                4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 23,
-                4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 28,
-                4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 24,
-                4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 3,
-                4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 23,
-                4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 27,
-                4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 24,
-                4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 1,
-                4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 23,
-                4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 28,
-                4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 24,
-                4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 3,
-            },
-        };
-
-        // Excitation code: next lookup row, code length in bits, and the decoded
-        // value. Codes 0..1 are the long-magnitude escape, 2..3 the zero-run escape.
-        struct MtCode
-        {
-            s32 miNextRow;
-            s32 miBits;
-            f32 mfValue;
-        };
-
-        const MtCode kaMtCode[29] =
-        {
-            { 1, 8, 0.0f },
-            { 1, 7, 0.0f },
-            { 0, 8, 0.0f },
-            { 0, 7, 0.0f },
-            { 0, 2, 0.0f },
-            { 0, 2, -1.0f },
-            { 0, 2, 1.0f },
-            { 0, 3, -1.0f },
-            { 0, 3, 1.0f },
-            { 1, 4, -2.0f },
-            { 1, 4, 2.0f },
-            { 1, 3, -2.0f },
-            { 1, 3, 2.0f },
-            { 1, 5, -3.0f },
-            { 1, 5, 3.0f },
-            { 1, 4, -3.0f },
-            { 1, 4, 3.0f },
-            { 1, 6, -4.0f },
-            { 1, 6, 4.0f },
-            { 1, 5, -4.0f },
-            { 1, 5, 4.0f },
-            { 1, 7, -5.0f },
-            { 1, 7, 5.0f },
-            { 1, 6, -5.0f },
-            { 1, 6, 5.0f },
-            { 1, 8, -6.0f },
-            { 1, 8, 6.0f },
-            { 1, 7, -6.0f },
-            { 1, 7, 6.0f },
-        };
-
-        // Gain applied to the reflection-coefficient step so the new coefficients
-        // are reached over four interpolation steps.
-        static const f32 KF_REFLECTION_STEP = 0.25f;
-
-        // Long-term predictor gain quantiser step (four-bit gain, 1/15).
-        static const f32 KF_PITCH_GAIN_STEP = 0.06666667f;
-
-        // Half-band interpolator taps for the decimated (two-phase) excitation.
-        static const f32 KF_INTERP_TAP1 = 0.59738594f;
-        static const f32 KF_INTERP_TAP3 = 0.11459156f;
-        static const f32 KF_INTERP_TAP5 = 0.01803268f;
-
-        // Apply one quarter of the coefficient change to the live reflection set.
-        inline void steprefl(CMTBLKDecf* apDec, const f32* apDelta)
-        {
-            for (s32 li = 0; li < KI_FILTER_ORDER; ++li)
-                apDec->mafReflection[li] = apDec->mafReflection[li] + apDelta[li];
-        }
-
-        // Convert the live reflection coefficients to a direct-form predictor and
-        // run aiBlocks blocks of 12 samples of mafWindow (from aiStart) through the
-        // all-pole synthesis filter, in place.
-        //
-        // The predictor is derived from the lattice itself: the lattice state is
-        // seeded with k0..k10 and a unit value in its feedback slot, run for twelve
-        // steps (each step's output feeds back into the slot), and the predictor is
-        // the deconvolution of that response. The filter history is a 12-entry ring
-        // in mafSynthHistory; sample k of each block is written to slot 11 - k and is
-        // predicted from every slot with the coefficient rotated by k, i.e.
-        //   y[n] = x[n] + sum_{j=0..11} c[j] * y[n-1-j].
-        void synthesisefilter(CMTBLKDecf* apDec, s32 aiStart, s32 aiBlocks)
-        {
-            const f32* lpRefl = apDec->mafReflection;
-
-            // lafLattice[0] is the feedback slot, lafLattice[1 + i] the state of stage i.
-            f32 lafLattice[KI_FILTER_ORDER];
-            for (s32 li = 10; li >= 0; --li)
-                lafLattice[1 + li] = lpRefl[li];
-
-            const f32 lfLastRefl = lpRefl[11];
-            lafLattice[0] = 1.0f;
-
-            f32 lafResponse[KI_FILTER_ORDER];
-            f32 lafCoef[KI_FILTER_ORDER];
-            for (s32 liStep = 0; liStep < KI_FILTER_ORDER; ++liStep)
-            {
-                f32 lfValue = -(lfLastRefl * lafLattice[11]);
-                for (s32 liStage = 10; liStage >= 0; --liStage)
-                {
-                    const f32 lfK    = lpRefl[liStage];
-                    const f32 lfPrev = lafLattice[liStage];
-                    lfValue = lfValue - lfPrev * lfK;
-                    lafLattice[liStage + 1] = lfK * lfValue + lfPrev;
-                }
-                lafLattice[0] = lfValue;
-                lafResponse[liStep] = lfValue;
-
-                for (s32 li = 0; li < liStep; ++li)
-                    lfValue = lfValue - lafCoef[li] * lafResponse[liStep - 1 - li];
-                lafCoef[liStep] = lfValue;
-            }
-
-            f32* lpHistory = apDec->mafSynthHistory;
-            f32* lpOut = &apDec->mafWindow[aiStart];
-            for (s32 liBlock = 0; liBlock < aiBlocks; ++liBlock)
-            {
-                for (s32 liSample = 0; liSample < KI_FILTER_ORDER; ++liSample)
-                {
-                    f32 lfAcc = lpHistory[0] * lafCoef[liSample];
-                    for (s32 li = 1; li < KI_FILTER_ORDER; ++li)
-                        lfAcc = lfAcc + lpHistory[li] * lafCoef[(li + liSample) % KI_FILTER_ORDER];
-                    lfAcc = lfAcc + lpOut[liSample];
-
-                    lpHistory[(KI_FILTER_ORDER - 1) - liSample] = lfAcc;
-                    lpOut[liSample] = lfAcc;
-                }
-                lpOut += KI_FILTER_ORDER;
-            }
-        }
-    } // namespace
-
-    // Store-for-store with the console:
-    //   accum = reader[1]; bitsLeft = reader[2] - aiBits; reader[2] = bitsLeft;
-    //   shifted = accum >> aiBits; reader[1] = shifted;
-    //   if (bitsLeft < 8) { byte = *reader[0]; reader[0]++; reader[2] = bitsLeft+8;
-    //                       reader[1] = (byte << bitsLeft) | shifted; }
-    MtBitReader* discardbits(MtBitReader* apBits, s32 aiBits)
+    // ARTIST 0x82F88828: the reflection coefficients. The four six-bit codes index all 64 entries, the eight five-bit
+    // codes the 32 entries from 16 on.
+    static float coeff_table[64] =
     {
-        const u32 luAccum    = apBits->muAccum;
-        const s32 liBitsLeft = apBits->miBitsLeft - aiBits;
-        apBits->miBitsLeft   = liBitsLeft;
+        0.0f, -0.996776f, -0.990327f, -0.983879f, -0.977431f, -0.970982f, -0.964534f, -0.958085f,
+        -0.951637f, -0.930754f, -0.90496f, -0.879167f, -0.853373f, -0.827579f, -0.801786f, -0.775992f,
+        -0.750198f, -0.724405f, -0.698611f, -0.670635f, -0.619048f, -0.56746f, -0.515873f, -0.464286f,
+        -0.412698f, -0.361111f, -0.309524f, -0.257937f, -0.206349f, -0.154762f, -0.103175f, -0.051587f,
+        0.0f, 0.051587f, 0.103175f, 0.154762f, 0.206349f, 0.257937f, 0.309524f, 0.361111f,
+        0.412698f, 0.464286f, 0.515873f, 0.56746f, 0.619048f, 0.670635f, 0.698611f, 0.724405f,
+        0.750198f, 0.775992f, 0.801786f, 0.827579f, 0.853373f, 0.879167f, 0.90496f, 0.930754f,
+        0.951637f, 0.958085f, 0.964534f, 0.970982f, 0.977431f, 0.983879f, 0.990327f, 0.996776f,
+    };
 
-        const u32 luShifted  = luAccum >> aiBits;
-        apBits->muAccum      = luShifted;
-
-        if (liBitsLeft < 8)
+    // ARTIST 0x82F88928: the code index for the low eight bits of the accumulator, one row per decoder state.
+    static unsigned char index_table[2][256] =
+    {
         {
-            const u8 luByte = *apBits->mpSource;
-            apBits->mpSource += 1;
-            apBits->miBitsLeft = liBitsLeft + 8;
-            apBits->muAccum = (static_cast<u32>(luByte) << liBitsLeft) | luShifted;
+            4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 17,
+            4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 21,
+            4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 18,
+            4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 25,
+            4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 17,
+            4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 22,
+            4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 18,
+            4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 0,
+            4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 17,
+            4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 21,
+            4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 18,
+            4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 26,
+            4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 17,
+            4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 22,
+            4, 6, 5, 9, 4, 6, 5, 13, 4, 6, 5, 10, 4, 6, 5, 18,
+            4, 6, 5, 9, 4, 6, 5, 14, 4, 6, 5, 10, 4, 6, 5, 2,
+        },
+        {
+            4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 23,
+            4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 27,
+            4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 24,
+            4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 1,
+            4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 23,
+            4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 28,
+            4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 24,
+            4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 3,
+            4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 23,
+            4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 27,
+            4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 24,
+            4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 1,
+            4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 23,
+            4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 28,
+            4, 11, 7, 15, 4, 12, 8, 19, 4, 11, 7, 16, 4, 12, 8, 24,
+            4, 11, 7, 15, 4, 12, 8, 20, 4, 11, 7, 16, 4, 12, 8, 3,
+        },
+    };
+
+    struct DECODETABLETYPE
+    {
+        int state;
+        int bits;
+        float sample;
+    };
+
+    // ARTIST 0x82F88B28: the next state, the code length and the sample of each code. Codes 0 and 1 are the long
+    // magnitudes, 2 and 3 the runs of zeros.
+    static DECODETABLETYPE decode_table[29] =
+    {
+        { 1, 8, 0.0f },
+        { 1, 7, 0.0f },
+        { 0, 8, 0.0f },
+        { 0, 7, 0.0f },
+        { 0, 2, 0.0f },
+        { 0, 2, -1.0f },
+        { 0, 2, 1.0f },
+        { 0, 3, -1.0f },
+        { 0, 3, 1.0f },
+        { 1, 4, -2.0f },
+        { 1, 4, 2.0f },
+        { 1, 3, -2.0f },
+        { 1, 3, 2.0f },
+        { 1, 5, -3.0f },
+        { 1, 5, 3.0f },
+        { 1, 4, -3.0f },
+        { 1, 4, 3.0f },
+        { 1, 6, -4.0f },
+        { 1, 6, 4.0f },
+        { 1, 5, -4.0f },
+        { 1, 5, 4.0f },
+        { 1, 7, -5.0f },
+        { 1, 7, 5.0f },
+        { 1, 6, -5.0f },
+        { 1, 6, 5.0f },
+        { 1, 8, -6.0f },
+        { 1, 8, 6.0f },
+        { 1, 7, -6.0f },
+        { 1, 7, 6.0f },
+    };
+
+    // ARTIST 0x82B795A0.
+    unsigned int getbits(UTALKSTATE_CODA* state, int count)
+    {
+        const unsigned int value = state->shiftreg & bitmask[count];
+        state->bitcount -= count;
+        state->shiftreg >>= count;
+        if (state->bitcount < 8)
+        {
+            state->shiftreg |= *state->dataptr++ << state->bitcount;
+            state->bitcount += 8;
         }
-        return apBits;
+        return value;
     }
 
-    // The low aiCount bits of the accumulator (masked through kauBitMask) are the
-    // result; the reader then advances exactly as discardbits does.
-    u32 getbits(MtBitReader* apBits, s32 aiCount)
+    // ARTIST 0x82B79600.
+    void discardbits(UTALKSTATE_CODA* state, int count)
     {
-        const u32 luAccum    = apBits->muAccum;
-        const s32 liBitsLeft = apBits->miBitsLeft - aiCount;
-        const u32 luResult   = kauBitMask[aiCount] & luAccum;
-        apBits->miBitsLeft   = liBitsLeft;
-
-        const u32 luShifted  = luAccum >> aiCount;
-        apBits->muAccum      = luShifted;
-
-        if (liBitsLeft < 8)
+        state->shiftreg >>= count;
+        state->bitcount -= count;
+        if (state->bitcount < 8)
         {
-            const u8 luByte = *apBits->mpSource;
-            apBits->miBitsLeft = liBitsLeft + 8;
-            apBits->mpSource += 1;
-            apBits->muAccum = (static_cast<u32>(luByte) << liBitsLeft) | luShifted;
+            state->shiftreg |= *state->dataptr++ << state->bitcount;
+            state->bitcount += 8;
         }
-        return luResult;
     }
 
-    // Decode one subframe of excitation, writing every aiStride-th sample of
-    // apDest until 108 sample positions have been covered.
-    //
-    // aiCodebook != 0: walk the two-row variable-length code. Codes above 3 emit
-    // their table value; codes 2..3 emit a zero run of getbits(6) + 7 samples
-    // (clamped to the subframe); codes 0..1 emit a long magnitude (7 plus a unary
-    // count of one-bits) with a trailing sign bit.
-    // aiCodebook == 0: a ternary code read straight off the accumulator -- 01 is
-    // -2, 11 is +2 (two bits each), anything with a clear low bit is 0 (one bit).
-    void readsamples(CMTBLKDecf* apDec, s32 aiCodebook, f32* apDest, s32 aiStride)
+    // ARTIST 0x82B79648. Voiced: walk the variable-length code; codes above 3 hold a sample, 2 and 3 a run of
+    // getbits(6) + 7 zeros (cut at the end of the subframe), 0 and 1 a magnitude of 7 plus the number of one bits that
+    // follow, then a sign bit. Unvoiced: 01 is -2, 11 is +2 (two bits each), a clear low bit is 0 (one bit).
+    void readsamples(UTALKSTATE_CODA* state, int voiced, float* sample, int step)
     {
-        MtBitReader* lpBits = &apDec->mReader;
-        s32 liPos = 0;
-
-        if (aiCodebook != 0)
+        int i;
+        if (voiced)
         {
-            s32 liRow = 0;
+            i = 0;
+            int nextstate = 0;
             do
             {
-                const u32 luCode = kauMtLookup[liRow][lpBits->muAccum & 0xFFu];
-                const MtCode& lrCode = kaMtCode[luCode];
-                liRow = lrCode.miNextRow;
-                discardbits(lpBits, lrCode.miBits);
-
-                if (luCode > 3)
+                const int code = index_table[nextstate][state->shiftreg & 0xFF];
+                nextstate = decode_table[code].state;
+                discardbits(state, decode_table[code].bits);
+                if (code > 3)
                 {
-                    apDest[liPos] = lrCode.mfValue;
-                    liPos += aiStride;
+                    sample[i] = decode_table[code].sample;
+                    i += step;
                 }
-                else if (luCode > 1)
+                else if (code > 1)
                 {
-                    s32 liRun = getbits(lpBits, 6) + 7;
-                    if (liRun * aiStride + liPos > KI_SUBFRAME_SAMPLES)
-                        liRun = (KI_SUBFRAME_SAMPLES - liPos) / aiStride;
-
-                    for (s32 li = 0; li < liRun; ++li)
+                    int count = getbits(state, 6) + 7;
+                    if (i + count * step > 108)
+                        count = (108 - i) / step;
+                    for (int j = 0; j < count; ++j)
                     {
-                        apDest[liPos] = 0.0f;
-                        liPos += aiStride;
+                        sample[i] = 0.0f; // 0x82001CC0
+                        i += step;
                     }
                 }
                 else
                 {
-                    s32 liMagnitude = 7;
-                    while (getbits(lpBits, 1) == 1)
-                        ++liMagnitude;
-
-                    if (getbits(lpBits, 1) == 1)
-                        apDest[liPos] = static_cast<f32>(liMagnitude);
+                    int value = 7;
+                    while (getbits(state, 1) == 1)
+                        ++value;
+                    if (getbits(state, 1) == 1)
+                        sample[i] = static_cast<float>(value);
                     else
-                        apDest[liPos] = static_cast<f32>(-liMagnitude);
-                    liPos += aiStride;
+                        sample[i] = static_cast<float>(-value);
+                    i += step;
                 }
-            } while (liPos < KI_SUBFRAME_SAMPLES);
+            } while (i < 108);
         }
         else
         {
-            f32* lpDest = apDest;
+            i = 0;
             do
             {
-                const u32 luBits = lpBits->muAccum & 3u;
-                if (luBits == 1)
+                const int value = state->shiftreg & 3;
+                if (value == 1)
                 {
-                    *lpDest = -2.0f;
-                    discardbits(lpBits, 2);
+                    sample[i] = -2.0f; // 0x82006D70
+                    discardbits(state, 2);
                 }
-                else if (luBits == 3)
+                else if (value == 3)
                 {
-                    *lpDest = 2.0f;
-                    discardbits(lpBits, 2);
+                    sample[i] = 2.0f; // 0x82001D9C
+                    discardbits(state, 2);
                 }
                 else
                 {
-                    *lpDest = 0.0f;
-                    discardbits(lpBits, 1);
+                    sample[i] = 0.0f;
+                    discardbits(state, 1);
                 }
-                liPos  += aiStride;
-                lpDest += aiStride;
-            } while (liPos < KI_SUBFRAME_SAMPLES);
+                i += step;
+            } while (i < 108);
         }
     }
 
-    // Decode one frame into mafWindow.
-    //
-    // 1. Twelve reflection coefficients (four six-bit, eight five-bit); the first
-    //    six-bit value also selects the excitation codebook (below miReadB -> the
-    //    variable-length code). Each delta is a quarter of the change from the
-    //    live coefficient.
-    // 2. Four subframes of 108 samples: lag (8 bits, relative to the subframe's
-    //    position in the 756-sample excitation history), pitch gain (4 bits,
-    //    /15), excitation gain (6 bits, through mafScale), then the excitation --
-    //    either full-rate, or decimated by two with a phase bit and a zero-fill
-    //    bit; when not zero-filled the missing phase is rebuilt by a 6-tap
-    //    half-band interpolator and the gain is halved. Output sample = excitation
-    //    * gain + delayed history * pitch gain.
-    // 3. Slide the last 324 window samples into the excitation history.
-    // 4. Step the reflection coefficients four times, filtering 12, 12, 12 and
-    //    396 samples with each step.
-    void decodemut(CMTBLKDecf* apDec)
+    // The PDB's interpolate: rebuild the 54 samples between the decoded ones with a six-tap half-band filter. ARTIST
+    // expands it in decodemut (0x82B7A1D8..0x82B7A24C).
+    static inline void interpolate(float* sample)
     {
-        MtBitReader* lpBits = &apDec->mReader;
-
-        const s32 liFirst = getbits(lpBits, 6);
-        const s32 liCodebook = (liFirst < apDec->miReadB) ? 1 : 0;
-
-        f32 lafDelta[KI_FILTER_ORDER];
-        lafDelta[0] = (kafReflection[liFirst] - apDec->mafReflection[0]) * KF_REFLECTION_STEP;
-        for (s32 li = 1; li < 4; ++li)
-            lafDelta[li] = (kafReflection[getbits(lpBits, 6)] - apDec->mafReflection[li]) * KF_REFLECTION_STEP;
-        for (s32 li = 4; li < KI_FILTER_ORDER; ++li)
-            lafDelta[li] = (kafReflection[KI_REFLECTION_5BIT_BASE + getbits(lpBits, 5)] - apDec->mafReflection[li])
-                         * KF_REFLECTION_STEP;
-
-        // Five guard samples either side for the interpolator taps.
-        f32 lafSamples[5 + KI_SUBFRAME_SAMPLES + 5];
-        f32* lpSamples = &lafSamples[5];
-
-        // mafExcitation and mafWindow form one contiguous history: subframe s reads
-        // its delayed excitation from position 216 + 108*s - lag.
-        const f32* lpHistory = apDec->mafExcitation;
-        f32* lpOut = apDec->mafWindow;
-        for (s32 liBase = 216; liBase < 648; liBase += KI_SUBFRAME_SAMPLES)
+        for (int i = 0; i < 54; ++i)
         {
-            const s32 liDelayed = liBase - getbits(lpBits, 8);
-            const f32 lfPitchGain = static_cast<f32>(getbits(lpBits, 4)) * KF_PITCH_GAIN_STEP;
-            f32 lfGain = apDec->mafScale[getbits(lpBits, 6)];
+            sample[i * 2] = (sample[i * 2 - 5] + sample[i * 2 + 5]) * 0.018032679f   // 0x82156540
+                          - (sample[i * 2 - 3] + sample[i * 2 + 3]) * 0.11459156f    // 0x82156544
+                          + (sample[i * 2 - 1] + sample[i * 2 + 1]) * 0.59738594f;   // 0x82156548
+        }
+    }
 
-            if (apDec->miReadA == 0)
+    // Convert the live reflection coefficients to a direct-form predictor and
+    // run count blocks of 12 samples of state->data (from index) through the
+    // all-pole synthesis filter, in place.
+    //
+    // The predictor is derived from the lattice itself: the lattice state is
+    // seeded with k0..k10 and a unit value in its feedback slot, run for twelve
+    // steps (each step's output feeds back into the slot), and the predictor is
+    // the deconvolution of that response. The filter history is a 12-entry ring
+    // in state->output; sample k of each block is written to slot 11 - k and is
+    // predicted from every slot with the coefficient rotated by k, i.e.
+    //   y[n] = x[n] + sum_{j=0..11} c[j] * y[n-1-j].
+    // ARTIST 0x82B79820.
+    void filter(UTALKSTATE_CODA* state, int index, int count)
+    {
+        const f32* lpRefl = state->coeff;
+
+        // lafLattice[0] is the feedback slot, lafLattice[1 + i] the state of stage i.
+        f32 lafLattice[12];
+        for (s32 li = 10; li >= 0; --li)
+            lafLattice[1 + li] = lpRefl[li];
+
+        const f32 lfLastRefl = lpRefl[11];
+        lafLattice[0] = 1.0f;
+
+        f32 lafResponse[12];
+        f32 lafCoef[12];
+        for (s32 liStep = 0; liStep < 12; ++liStep)
+        {
+            f32 lfValue = -(lfLastRefl * lafLattice[11]);
+            for (s32 liStage = 10; liStage >= 0; --liStage)
             {
-                readsamples(apDec, liCodebook, lpSamples, 1);
+                const f32 lfK    = lpRefl[liStage];
+                const f32 lfPrev = lafLattice[liStage];
+                lfValue = lfValue - lfPrev * lfK;
+                lafLattice[liStage + 1] = lfK * lfValue + lfPrev;
+            }
+            lafLattice[0] = lfValue;
+            lafResponse[liStep] = lfValue;
+
+            for (s32 li = 0; li < liStep; ++li)
+                lfValue = lfValue - lafCoef[li] * lafResponse[liStep - 1 - li];
+            lafCoef[liStep] = lfValue;
+        }
+
+        f32* lpHistory = state->output;
+        f32* lpOut = &state->data[index];
+        for (s32 liBlock = 0; liBlock < count; ++liBlock)
+        {
+            for (s32 liSample = 0; liSample < 12; ++liSample)
+            {
+                f32 lfAcc = lpHistory[0] * lafCoef[liSample];
+                for (s32 li = 1; li < 12; ++li)
+                    lfAcc = lfAcc + lpHistory[li] * lafCoef[(li + liSample) % 12];
+                lfAcc = lfAcc + lpOut[liSample];
+
+                lpHistory[(11) - liSample] = lfAcc;
+                lpOut[liSample] = lfAcc;
+            }
+            lpOut += 12;
+        }
+    }
+
+    // ARTIST 0x82B79FE8.
+    // 1. Twelve reflection coefficients; delta is a quarter of the step from the current one. The first six-bit code also
+    //    selects the excitation code (below voicing_threshold: the variable-length one).
+    // 2. Four subframes of 108 samples: the lag into the excitation history, its gain, the excitation's gain, then the
+    //    excitation, at full rate or decimated by two (a phase bit and a zero-fill bit). The missing phase is zero or
+    //    interpolated (then the gain is halved).
+    // 3. The last 324 samples become the history, and the coefficients move to their targets in four steps, each
+    //    followed by the synthesis filter over 12, 12, 12 and 396 samples.
+    void decodemut(UTALKSTATE_CODA* state)
+    {
+        float delta[12];
+        float sample[118]; // five guard samples on each side for interpolate
+
+        int code = getbits(state, 6);
+        const int voiced = code < state->voicing_threshold;
+        delta[0] = (coeff_table[code] - state->coeff[0]) * 0.25f; // 0x82003F40
+        int i;
+        for (i = 1; i < 4; ++i)
+            delta[i] = (coeff_table[getbits(state, 6)] - state->coeff[i]) * 0.25f;
+        for (; i < 12; ++i)
+            delta[i] = (coeff_table[getbits(state, 5) + 16] - state->coeff[i]) * 0.25f;
+
+        float* pdata = state->data;
+        for (int base = 216; base < 648; base += 108)
+        {
+            const int lag = base - getbits(state, 8);
+            const float historygain = static_cast<float>(getbits(state, 4)) * 0.06666667f; // 0x8200D4E0
+            float gain = state->stepval[getbits(state, 6)];
+
+            if (state->mode == 0)
+            {
+                readsamples(state, voiced, &sample[5], 1);
             }
             else
             {
-                const s32 liPhase = getbits(lpBits, 1);
-                const s32 liZeroFill = getbits(lpBits, 1);
-                readsamples(apDec, liCodebook, lpSamples + liPhase, 2);
-
-                if (liZeroFill != 0)
+                const int offset = getbits(state, 1);
+                const int zerofill = getbits(state, 1);
+                readsamples(state, voiced, &sample[5] + offset, 2);
+                if (zerofill)
                 {
-                    for (s32 li = 0; li < KI_SUBFRAME_SAMPLES / 2; ++li)
-                        lpSamples[(1 - liPhase) + 2 * li] = 0.0f;
+                    for (i = 0; i < 54; ++i)
+                        sample[6 - offset + i * 2] = 0.0f;
                 }
                 else
                 {
-                    for (s32 li = 0; li < 5; ++li)
-                    {
-                        lafSamples[li] = 0.0f;
-                        lafSamples[5 + KI_SUBFRAME_SAMPLES + li] = 0.0f;
-                    }
-
-                    for (s32 li = 0; li < KI_SUBFRAME_SAMPLES / 2; ++li)
-                    {
-                        f32* lpS = &lpSamples[(1 - liPhase) + 2 * li];
-                        const f32 lfOuter = lpS[-5] + lpS[5];
-                        const f32 lfMiddle = lpS[-3] + lpS[3];
-                        const f32 lfInner = lpS[-1] + lpS[1];
-                        *lpS = (lfOuter * KF_INTERP_TAP5 - lfMiddle * KF_INTERP_TAP3) + lfInner * KF_INTERP_TAP1;
-                    }
-                    lfGain = lfGain * 0.5f;
+                    for (i = 0; i < 5; ++i)
+                        sample[i] = 0.0f;
+                    for (i = 0; i < 5; ++i)
+                        sample[113 + i] = 0.0f;
+                    interpolate(&sample[6 - offset]);
+                    gain *= 0.5f; // 0x82001DA0
                 }
             }
 
-            const f32* lpDelayed = lpHistory + liDelayed;
-            for (s32 li = 0; li < KI_SUBFRAME_SAMPLES; ++li)
-                lpOut[li] = lpSamples[li] * lfGain + lpDelayed[li] * lfPitchGain;
-            lpOut += KI_SUBFRAME_SAMPLES;
+            for (i = 0; i < 108; ++i)
+                *pdata++ = state->history[lag + i] * historygain + sample[5 + i] * gain;
         }
 
-        std::memcpy(apDec->mafExcitation, &apDec->mafWindow[KI_SUBFRAME_SAMPLES], sizeof(apDec->mafExcitation));
+        Coda::gpMemCpy(state->history, &state->data[108], sizeof(state->history));
 
-        steprefl(apDec, lafDelta);
-        synthesisefilter(apDec, 0, 1);
-        steprefl(apDec, lafDelta);
-        synthesisefilter(apDec, 12, 1);
-        steprefl(apDec, lafDelta);
-        synthesisefilter(apDec, 24, 1);
-        steprefl(apDec, lafDelta);
-        synthesisefilter(apDec, 36, 33);
+        for (i = 0; i < 12; ++i)
+            state->coeff[i] += delta[i];
+        filter(state, 0, 1);
+        for (i = 0; i < 12; ++i)
+            state->coeff[i] += delta[i];
+        filter(state, 12, 1);
+        for (i = 0; i < 12; ++i)
+            state->coeff[i] += delta[i];
+        filter(state, 24, 1);
+        for (i = 0; i < 12; ++i)
+            state->coeff[i] += delta[i];
+        filter(state, 36, 33);
     }
 
-    // Hand a coded MicroTalk block to the decoder.
+    // Prime the bit reader from src, then (when doWholeInit != 0) build the
+    // per-block scale table and zero the filter state.
     //
     // Store-for-store with the console:
-    //   return -1 if apSource is null or miBlockRemaining is already non-zero.
-    //   miBlockRemaining = aiRemaining; miCapacity = aiCapacity; miWindowCount = 0;
-    //   mpBlock = apSource. In mode 1 only: miFrameFlag = (*apSource == 0xEE),
-    //   then apSource++. Finally initmut(apSource, this, miInitFlag).
-    s32 CMTBLKDecf::Feed(u8* apSource, s32 aiCapacity, s32 aiRemaining)
-    {
-        if (apSource == 0 || miBlockRemaining != 0)
-            return -1;
-
-        const s32 liMode = miMode;
-
-        miBlockRemaining = aiRemaining;
-        miCapacity       = aiCapacity;
-        miWindowCount    = 0;
-        mpBlock          = apSource;
-
-        if (liMode == 1)
-        {
-            miFrameFlag = (*apSource == KU_FRAME_MARKER) ? 1 : 0;
-            ++apSource;
-        }
-
-        initmut(apSource, this, miInitFlag);
-        return 0;
-    }
-
-    // Stream decoded samples out of mafWindow into the caller's buffer, refilling
-    // the window with decodemut() (and, in mode 1, re-parsing the per-frame
-    // header) whenever it drains, until aiCount (clamped to miBlockRemaining)
-    // samples have been produced.
-    //
-    // Store-for-store with the console:
-    //   v4 = miBlockRemaining; return 0 if 0. mpOutCursor = *appDest.
-    //   v7 = min(aiCount, v4); loop while v8(remaining-to-emit) > 0:
-    //     chunk = min(v8, miWindowCount);
-    //     memcpy(mpOutCursor, &mafWindow[432 - miWindowCount], 4*chunk);
-    //     mpOutCursor += chunk; miWindowCount -= chunk; v8 -= chunk;
-    //     if v8 <= 0 break; decodemut(this); miWindowCount = 432;
-    //     if mode 1: re-prime the reader / re-parse the frame header.
-    //   miBlockRemaining -= v7; return v7.
-    s32 CMTBLKDecf::Decode(f32* const* appDest, s32 aiCount)
-    {
-        const s32 liBlockRemaining = miBlockRemaining;
-        if (liBlockRemaining == 0)
-            return 0;
-
-        mpOutCursor = *appDest;
-
-        s32 liTotal = aiCount;
-        if (liTotal >= liBlockRemaining)
-            liTotal = liBlockRemaining;
-
-        s32 liLeft = liTotal;
-        if (liLeft > 0)
-        {
-            s32 liChunk = miWindowCount;
-            for (;;)
-            {
-                if (liLeft < liChunk)
-                    liChunk = liLeft;
-
-                std::memcpy(mpOutCursor,
-                            &mafWindow[KI_WINDOW_SAMPLES - miWindowCount],
-                            sizeof(f32) * static_cast<usize>(liChunk));
-
-                mpOutCursor   += liChunk;
-                miWindowCount -= liChunk;
-                liLeft        -= liChunk;
-                if (liLeft <= 0)
-                    break;
-
-                decodemut(this);
-                miWindowCount = KI_WINDOW_SAMPLES;
-                liChunk       = KI_WINDOW_SAMPLES;
-
-                if (miMode == 1)
-                {
-                    const u8* lpBlock = mReader.mpSource - 1;
-                    mpBlock = lpBlock;
-
-                    if (miFrameFlag != 0)
-                    {
-                        // 4-byte big-endian frame header:
-                        //   [0..1] sample count, [2..3] window offset.
-                        miHeaderB = static_cast<s16>((lpBlock[0] << 8) | lpBlock[1]);
-                        miHeaderA = static_cast<s16>((lpBlock[2] << 8) | lpBlock[3]);
-
-                        const u8* lpVals = lpBlock + 4;
-                        const u8* lpNext = lpBlock + (2 * miHeaderA + 4);
-                        mReader.mpSource = lpNext;   // first of the two console stores
-                        mpBlock          = lpNext;
-                        mReader.mpSource = lpNext + 1;
-
-                        f32* lpOut = &mafWindow[miHeaderB];
-                        for (s16 liIdx = 0; liIdx < miHeaderA; ++liIdx)
-                        {
-                            const s16 liSample =
-                                static_cast<s16>((lpVals[0] << 8) | lpVals[1]);
-                            lpVals += 2;
-                            *lpOut++ = static_cast<f32>(liSample);
-                        }
-
-                        miFrameFlag = 0;
-                    }
-
-                    if (*mpBlock == KU_FRAME_MARKER)
-                        miFrameFlag = 1;
-
-                    const u8* lpSrc = mReader.mpSource;
-                    mReader.miBitsLeft = 8;
-                    mReader.muAccum    = lpSrc[0];
-                    mReader.mpSource   = lpSrc + 1;
-                }
-            }
-        }
-
-        miBlockRemaining -= liTotal;
-        return liTotal;
-    }
-
-    // Prime the bit reader from apSource, then (when aiInit != 0) build the
-    // per-block scale table and zero the filter state. Operates on apDec; the
-    // `this` pointer is not touched by the body.
-    //
-    // Store-for-store with the console:
-    //   reader.mpSource = apSource+1; reader.miBitsLeft = 8; reader.muAccum = *apSource.
-    //   if aiInit:
-    //     miReadA = getbits(1); miReadB = 32 - getbits(4);
-    //     mafScale[0] = (getbits(4) + 1) * 8.0f;
+    //   dataptr = src+1; bitcount = 8; shiftreg = *src.
+    //   if doWholeInit:
+    //     mode = getbits(1); voicing_threshold = 32 - getbits(4);
+    //     stepval[0] = (getbits(4) + 1) * 8.0f;
     //     ratio = getbits(6) * 0.001f + 1.04f;
-    //     for i in 1..63: mafScale[i] = mafScale[i-1] * ratio;   (63 iterations)
-    //     zero mafReflection[12] and mafSynthHistory[12]; zero mafExcitation[324].
-    void CMTBLKDecf::initmut(u8* apSource, CMTBLKDecf* apDec, s32 aiInit)
+    //     for i in 1..63: stepval[i] = stepval[i-1] * ratio;   (63 iterations)
+    //     zero coeff[12] and output[12]; zero history[324].
+    void CMTBLKDecf::initmut(unsigned char* src, UTALKSTATE_CODA* state, int doWholeInit)
     {
-        apDec->mReader.mpSource   = apSource + 1;
-        apDec->mReader.miBitsLeft = 8;
-        apDec->mReader.muAccum    = apSource[0];
+        state->dataptr   = src + 1;
+        state->bitcount = 8;
+        state->shiftreg    = src[0];
 
-        if (aiInit != 0)
+        if (doWholeInit != 0)
         {
-            apDec->miReadA = getbits(&apDec->mReader, 1);
-            apDec->miReadB = 32 - getbits(&apDec->mReader, 4);
+            state->mode = getbits(state, 1);
+            state->voicing_threshold = 32 - getbits(state, 4);
 
-            const u32 luScale = getbits(&apDec->mReader, 4) + 1;
-            apDec->mafScale[0] = static_cast<f32>(luScale) * 8.0f;
+            const u32 luScale = getbits(state, 4) + 1;
+            state->stepval[0] = static_cast<f32>(luScale) * 8.0f;
 
-            const u32 luRatioBits = getbits(&apDec->mReader, 6);
+            const u32 luRatioBits = getbits(state, 6);
             const f32 lfRatio = static_cast<f32>(luRatioBits) * 0.001f + 1.04f;
             for (s32 li = 1; li < 64; ++li)
-                apDec->mafScale[li] = apDec->mafScale[li - 1] * lfRatio;
+                state->stepval[li] = state->stepval[li - 1] * lfRatio;
 
-            for (s32 li = 0; li < KI_FILTER_ORDER; ++li)
+            for (s32 li = 0; li < 12; ++li)
             {
-                apDec->mafReflection[li] = 0.0f;
-                apDec->mafSynthHistory[li] = 0.0f;
+                state->coeff[li] = 0.0f;
+                state->output[li] = 0.0f;
             }
 
             for (s32 li = 0; li < 324; ++li)
-                apDec->mafExcitation[li] = 0.0f;
+                state->history[li] = 0.0f;
         }
+    }
+
+    // ARTIST 0x82B7A3B8.
+    int CMTBLKDecf::Feed(void* pSampleData, int sampleDataSize, int numSamples)
+    {
+        if (!pSampleData)
+            return -1;
+        if (mRemainingSamples != 0)
+            return -1;
+
+        unsigned char* src = static_cast<unsigned char*>(pSampleData);
+        mRemainingSamples = numSamples;
+        mSampleDataSize = sampleDataSize;
+        mbufframes = 0;
+        mpSrc = src;
+        if (mCodecVersion == 1)
+        {
+            // A block that starts with 0xEE has uncompressed samples behind its first frame.
+            if (*src == 0xEE)
+                mHasPCMData = 1;
+            else
+                mHasPCMData = 0;
+            ++src;
+        }
+        initmut(src, &mutstate, mdoWholeInit);
+        return 0;
+    }
+
+    // ARTIST 0x82B84F28.
+    int CMTBLKDecf::Decode(float* pDstBuf[], int numSamples)
+    {
+        short temp;
+        int count = mbufframes;
+        if (mRemainingSamples == 0)
+            return 0;
+
+        mpDst = *pDstBuf;
+        const int frames = numSamples < mRemainingSamples ? numSamples : mRemainingSamples;
+        int remaining = frames;
+        while (remaining > 0)
+        {
+            if (remaining < count)
+                count = remaining;
+
+            Coda::gpMemCpy(mpDst, &mutstate.data[432 - mbufframes], count * sizeof(float));
+            mpDst += count;
+            mbufframes -= count;
+            remaining -= count;
+            if (remaining > 0)
+            {
+                decodemut(&mutstate);
+                mbufframes = 432;
+                count = 432;
+                if (mCodecVersion == 1)
+                {
+                    mpSrc = mutstate.dataptr - 1;
+                    if (mHasPCMData)
+                    {
+                        // Two big-endian shorts, then the samples. ARTIST copies each one byte by byte into its
+                        // variable (0x82B84FE0..0x82B8505C, 0x82B85070..0x82B8508C).
+                        unsigned char* src = mpSrc;
+                        reinterpret_cast<unsigned char*>(&mOffset)[0] = src[0];
+                        reinterpret_cast<unsigned char*>(&mOffset)[1] = src[1];
+                        src += 2;
+                        reinterpret_cast<unsigned char*>(&mRawframes)[0] = src[0];
+                        reinterpret_cast<unsigned char*>(&mRawframes)[1] = src[1];
+                        src += 2;
+                        mpSrc = mutstate.dataptr = mpSrc + (mRawframes + 2) * 2;
+                        ++mutstate.dataptr;
+                        for (short i = 0; i < mRawframes; ++i)
+                        {
+                            reinterpret_cast<unsigned char*>(&temp)[0] = src[0];
+                            reinterpret_cast<unsigned char*>(&temp)[1] = src[1];
+                            src += 2;
+                            mutstate.data[mOffset + i] = static_cast<float>(temp);
+                        }
+                        mHasPCMData = 0;
+                    }
+                    if (*mpSrc == 0xEE)
+                        mHasPCMData = 1;
+                    mutstate.bitcount = 8;
+                    mutstate.shiftreg = *mutstate.dataptr++;
+                }
+            }
+        }
+        mRemainingSamples -= frames;
+        return frames;
     }
 } // namespace Snd
