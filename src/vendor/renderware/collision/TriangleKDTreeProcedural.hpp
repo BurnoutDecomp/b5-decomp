@@ -75,9 +75,8 @@ struct TriangleKDTreeProcedural : public Procedural
     u32  BBoxOverlapQueryThis(VolumeBBoxQuery* lpQuery, const math::vpu::Matrix44Affine* lpTransform);       // 0x82BB0C98
     core::arena::SizeAndAlignment* Unfix(void* lpData, core::arena::SizeAndAlignment* lpSizeAndAlignment);
     void Refix(void* lpOld, void* lpNew, core::arena::ArenaIterator* lpIterator);
-    // ARTIST 0x82BB1168 takes the iterator block in r4 only (DWARF :256 prints a second ArenaIterator * parameter that
-    // neither ARTIST's body nor its caller KdTreeResourceType::FixUp 0x828A90CC touches).
-    u32  Fixup(void* lpFixupInfo);
+    // :256, static like Aggregate::Fixup and KDTree::Fixup: the block is r3 and the iterator r4 (ARTIST 0x82BB1168).
+    static u32 Fixup(void* lpPtr, core::arena::ArenaIterator* lpIterator);
 
     // :265 .. :310
     void RegisterArenaReadCallbacks();

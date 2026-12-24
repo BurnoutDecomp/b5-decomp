@@ -35,8 +35,21 @@ CGS_STATIC_ASSERT((offsetof(CommSRPRef, sendBuffer) == 196), "ARTIST output buff
 CGS_STATIC_ASSERT((offsetof(CommSRPRef, crit) == 496), "ARTIST critical section");
 CGS_STATIC_ASSERT((offsetof(CommSRPRef, callback) == 544), "ARTIST callback");
 static const s32 COMM_SRP_MEM_ID = 0x63737270;
+
+// The DirtySDK sockaddr accessors: the PS3 line table gives every use one line, with these stores
+// (commsrp.c:1561, :1568, :1605 with DWARF's block local val2); the native sa_family is two bytes wide.
+#define SockaddrInit(pAddr, iFamily) { (pAddr)->sa_family = (iFamily); *(u16*)(pAddr)->sa_data = 0; \
+    *(u32*)&(pAddr)->sa_data[2] = 0; *(u32*)&(pAddr)->sa_data[6] = 0; *(u32*)&(pAddr)->sa_data[10] = 0; }
+#define SockaddrInSetPort(pAddr, iPort) { (pAddr)->sa_data[0] = (u8)((iPort) >> 8); (pAddr)->sa_data[1] = (u8)(iPort); }
+#define SockaddrInSetAddr(pAddr, uAddr) { u32 val2 = (uAddr); (pAddr)->sa_data[5] = (u8)val2; val2 >>= 8; \
+    (pAddr)->sa_data[4] = (u8)val2; val2 >>= 8; (pAddr)->sa_data[3] = (u8)val2; val2 >>= 8; (pAddr)->sa_data[2] = (u8)val2; }
+#define SockaddrInGetAddr(pAddr) (((((((u8)(pAddr)->sa_data[2] << 8) | (u8)(pAddr)->sa_data[3]) << 8) | \
+    (u8)(pAddr)->sa_data[4]) << 8) | (u8)(pAddr)->sa_data[5])
+#define SockaddrInGetPort(pAddr) (((u8)(pAddr)->sa_data[0] << 8) | (u8)(pAddr)->sa_data[1])
+
 extern "C" {
 CommSRPRef* CommSRPConstruct(s32, s32, s32);
+u32 CommUDPTick(struct CommUDPRef*); // native shared body 82B2A960
 s32 SocketClose(SocketT*);
 s32 SockaddrInParse2(u32*, s32*, s32*, const char*);
 SocketT* SocketOpen(s32, s32, s32);
@@ -280,55 +293,127 @@ static s32 CommSRPUnconnect(CommRef* common)
     if (ref->socket) { SocketClose(ref->socket); ref->socket = 0; common->sockptr = 0; }
     ref->state = 0; return 0;
 }
-static void CommSRPSetAddress(sockaddr* address, u32 ip, s32 port)
+// commsrp.c:282
+static void _CommSRPSetSocket(CommSRPRef* ref, SocketT* socket)
 {
-    memset(address, 0, sizeof(*address)); address->sa_family = AF_INET;
-    u8* bytes = reinterpret_cast<u8*>(address);
-    bytes[2] = static_cast<u8>(port >> 8); bytes[3] = static_cast<u8>(port);
-    bytes[4] = static_cast<u8>(ip >> 24); bytes[5] = static_cast<u8>(ip >> 16);
-    bytes[6] = static_cast<u8>(ip >> 8); bytes[7] = static_cast<u8>(ip);
+    ref->socket = socket;
+    ref->common.sockptr = socket;
+}
+// commsrp.c:303
+static void _CommSRPResetTransfer(CommSRPRef* ref)
+{
+    ref->sendHead = 0;
+    ref->sendTail = 0;
+    ref->recvHead = 0;
+    ref->recvTail = 0;
+    ref->lastSend = NetTick() - 5000;
+    ref->recvReliable = -1;
 }
 // ARTIST 82B3DA40, including its bind-failure cleanup.
-static s32 CommSRPListen(CommRef* common, const char* address)
+static s32 CommSRPListen(CommRef* common, const char* addr)
 {
     CommSRPRef* ref = reinterpret_cast<CommSRPRef*>(common);
-    if (ref->state || ref->socket) return -2;
-    sockaddr local; CommSRPSetAddress(&local, 0, 0);
-    u32 ip; s32 localPort, peerPort;
-    if ((SockaddrInParse2(&ip, &localPort, &peerPort, address) & 2) != 2) return -3;
-    CommSRPSetAddress(&local, 0, localPort);
-    ref->sendHead = ref->sendTail = ref->recvHead = ref->recvTail = 0;
-    ref->lastSend = NetTick() - 5000; ref->recvReliable = -1;
-    ref->socket = SocketOpen(2, 2, 0); common->sockptr = ref->socket;
-    if (!ref->socket) return -4;
-    const s32 result = SocketBind(ref->socket, &local, 16);
-    if (result < 0)
+    s32 err, iListenPort, iConnPort;
+    u32 uPokeAddr;
+    sockaddr bindaddr;
+    SocketT* sock;
+
+    if ((ref->state != 0) || (ref->socket != 0))
     {
-        NetPrintfCode("commsrp: error %d binding socket\n", result);
-        SocketClose(ref->socket); ref->socket = 0; common->sockptr = 0; return -5;
+        return -2;
     }
+
+    SockaddrInit(&bindaddr, AF_INET);
+    if ((SockaddrInParse2(&uPokeAddr, &iListenPort, &iConnPort, addr) & 2) != 2)
+    {
+        return -3;
+    }
+    SockaddrInSetPort(&bindaddr, iListenPort);
+
+    _CommSRPResetTransfer(ref);
+
+    sock = SocketOpen(AF_INET, SOCK_DGRAM, 0);
+    _CommSRPSetSocket(ref, sock);
+    if (ref->socket == 0)
+    {
+        return -4;
+    }
+
+    err = SocketBind(ref->socket, &bindaddr, sizeof(bindaddr));
+    if (err < 0)
+    {
+        NetPrintfCode("commsrp: error %d binding socket\n", err);
+        SocketClose(ref->socket);
+        _CommSRPSetSocket(ref, 0);
+        return -5;
+    }
+
     SocketCallback(ref->socket, 2, 100, ref, CommSRPSocketCallback);
-    if (ip) CommSRPSetAddress(&ref->peer, ip, peerPort ? peerPort : localPort + 1);
-    ref->state = 2; return 0;
+
+    if (uPokeAddr != 0)
+    {
+        if (iConnPort == 0)
+        {
+            iConnPort = iListenPort + 1;
+        }
+        SockaddrInit(&ref->peer, AF_INET);
+        SockaddrInSetAddr(&ref->peer, uPokeAddr);
+        SockaddrInSetPort(&ref->peer, iConnPort);
+    }
+
+    ref->state = 2;
+    return 0;
 }
 // ARTIST 82B3DBD8 leaves the open socket owned by the object on bind failure.
-static s32 CommSRPConnect(CommRef* common, const char* address)
+static s32 CommSRPConnect(CommRef* common, const char* pAddr)
 {
     CommSRPRef* ref = reinterpret_cast<CommSRPRef*>(common);
-    if (ref->state || ref->socket) return -2;
-    u32 ip; s32 localPort, peerPort;
-    if ((SockaddrInParse2(&ip, &localPort, &peerPort, address) & 3) != 3) return -3;
-    if (!peerPort) { peerPort = localPort; ++localPort; }
-    ref->sendHead = ref->sendTail = ref->recvHead = ref->recvTail = 0;
-    ref->lastSend = NetTick() - 5000; ref->recvReliable = -1;
-    ref->socket = SocketOpen(2, 2, 0); common->sockptr = ref->socket;
-    if (!ref->socket) return -4;
-    sockaddr local; CommSRPSetAddress(&local, 0, localPort);
-    const s32 result = SocketBind(ref->socket, &local, 16);
-    if (result < 0) { NetPrintfCode("commsrp: error %d binding socket\n", result); return -5; }
-    CommSRPSetAddress(&ref->peer, ip, peerPort);
+    sockaddr bindaddr;
+    s32 iErr, iConnPort, iListenPort;
+    u32 uAddr;
+    SocketT* sock;
+
+    if ((ref->state != 0) || (ref->socket != 0))
+    {
+        return -2;
+    }
+
+    if ((SockaddrInParse2(&uAddr, &iListenPort, &iConnPort, pAddr) & 3) != 3)
+    {
+        return -3;
+    }
+    if (iConnPort == 0)
+    {
+        iConnPort = iListenPort++;
+    }
+
+    _CommSRPResetTransfer(ref);
+
+    sock = SocketOpen(AF_INET, SOCK_DGRAM, 0);
+    _CommSRPSetSocket(ref, sock);
+    if (ref->socket == 0)
+    {
+        return -4;
+    }
+
+    SockaddrInit(&bindaddr, AF_INET);
+    SockaddrInSetPort(&bindaddr, iListenPort);
+
+    iErr = SocketBind(ref->socket, &bindaddr, sizeof(bindaddr));
+    if (iErr < 0)
+    {
+        NetPrintfCode("commsrp: error %d binding socket\n", iErr);
+        return -5;
+    }
+
+    SockaddrInit(&ref->peer, AF_INET);
+    SockaddrInSetAddr(&ref->peer, uAddr);
+    SockaddrInSetPort(&ref->peer, iConnPort);
+
     SocketCallback(ref->socket, 2, 100, ref, CommSRPSocketCallback);
-    ref->state = 1; return 0;
+
+    ref->state = 1;
+    return 0;
 }
 static s32 CommSRPPeek(CommRef* common, void* out, s32 capacity, u32* tick)
 {
@@ -350,34 +435,55 @@ static s32 CommSRPRecv(CommRef* common, void* out, s32 capacity, u32* tick)
     }
     return result;
 }
-// 82B2A960 is the shared tick entry's branch to NetTick; argument is ignored.
-static u32 CommSRPTick(CommRef*) { return NetTick(); }
-static CommRef* CommSRPConstructForCommRef(s32 width, s32 input, s32 output)
+
+extern "C" CommSRPRef* CommSRPConstruct(s32 maxwid, s32 maxinp, s32 maxout)
 {
-    CommSRPRef* ref = CommSRPConstruct(width, input, output);
-    return ref ? &ref->common : 0;
-}
-extern "C" CommSRPRef* CommSRPConstruct(s32 width, s32 input, s32 output)
-{
-    const s32 group = DirtyMemGroupQuery();
-    CommSRPRef* ref = static_cast<CommSRPRef*>(DirtyMemAlloc(sizeof(CommSRPRef), COMM_SRP_MEM_ID, group));
-    if (!ref) return 0;
+    CommSRPRef* ref;
+    s32 iMemGroup = DirtyMemGroupQuery();
+
+    ref = static_cast<CommSRPRef*>(DirtyMemAlloc(sizeof(*ref), COMM_SRP_MEM_ID, iMemGroup));
+    if (ref == 0)
+    {
+        return 0;
+    }
     memset(ref, 0, sizeof(*ref));
-    CommRef& common = ref->common;
-    common.memgroup = group; common.maxwid = width; common.maxinp = input; common.maxout = output;
-    common.Construct = CommSRPConstructForCommRef; common.Destroy = CommSRPDestroy;
-    common.Resolve = CommSRPResolve; common.Unresolve = CommSRPUnresolve;
-    common.Listen = CommSRPListen; common.Unlisten = CommSRPUnlisten;
-    common.Connect = CommSRPConnect; common.Unconnect = CommSRPUnconnect;
-    common.Callback = CommSRPCallback; common.Status = CommSRPStatus; common.Tick = CommSRPTick;
-    common.Send = CommSRPSend; common.Peek = CommSRPPeek; common.Recv = CommSRPRecv;
+    ref->common.memgroup = iMemGroup;
+
+    ref->common.Construct = reinterpret_cast<CommRef* (*)(s32, s32, s32)>(CommSRPConstruct);
+    ref->common.Destroy = CommSRPDestroy;
+    ref->common.Resolve = CommSRPResolve;
+    ref->common.Unresolve = CommSRPUnresolve;
+    ref->common.Listen = CommSRPListen;
+    ref->common.Unlisten = CommSRPUnlisten;
+    ref->common.Connect = CommSRPConnect;
+    ref->common.Unconnect = CommSRPUnconnect;
+    ref->common.Callback = CommSRPCallback;
+    ref->common.Status = CommSRPStatus;
+    ref->common.Tick = reinterpret_cast<u32 (*)(CommRef*)>(CommUDPTick);
+    ref->common.Send = CommSRPSend;
+    ref->common.Peek = CommSRPPeek;
+    ref->common.Recv = CommSRPRecv;
+
+    ref->common.maxwid = maxwid;
+    ref->common.maxinp = maxinp;
+    ref->common.maxout = maxout;
+
     NetCritInit(&ref->crit, "commsrp");
-    const s32 stride = (width + 14) & 0x7ffc;
-    ref->recvStride = stride; ref->recvSize = stride * input;
+
+    ref->recvStride = maxwid + 11;
+    ref->recvStride = (ref->recvStride + 3) & 0x7ffc;
+    ref->recvSize = ref->recvStride * maxinp;
     ref->recvBuffer = static_cast<u8*>(DirtyMemAlloc(ref->recvSize, COMM_SRP_MEM_ID, ref->common.memgroup));
-    ref->sendStride = stride; ref->sendSize = stride * output;
+    ref->sendStride = maxwid + 11;
+    ref->sendStride = (ref->sendStride + 3) & 0x7ffc;
+    ref->sendSize = ref->sendStride * maxout;
     ref->sendBuffer = static_cast<u8*>(DirtyMemAlloc(ref->sendSize, COMM_SRP_MEM_ID, ref->common.memgroup));
-    ref->recvLimit = input / 8;
-    ref->socket = 0; common.sockptr = 0; ref->state = 0; ref->connectionId = 0;
+
+    ref->recvLimit = maxinp / 8;
+
+    _CommSRPSetSocket(ref, 0);
+
+    ref->state = 0;
+    ref->connectionId = 0;
     return ref;
 }

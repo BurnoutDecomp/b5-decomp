@@ -297,13 +297,12 @@ s32 TagFieldDupl(char* pRecord, s32 iReclen, const char* pData)
 
 s32 TagFieldMerge(char* pRecord_, s32 iReclen, const char* pMerge_)
 {
-    unsigned char* pRecord = (unsigned char*)(pRecord_);
+    unsigned char* pRecord = (unsigned char*)pRecord_;
     unsigned char* pLimit = pRecord + iReclen - 1;
-    const unsigned char* pMerge = (const unsigned char*)(pMerge_);
+    const unsigned char* pMerge = (const unsigned char*)pMerge_;
     unsigned char* pSrc;
     unsigned char* pDst;
     unsigned char* pName;
-    unsigned char uChar;
 
     if ((pMerge == NULL) || (*pMerge == 0))
     {
@@ -311,52 +310,45 @@ s32 TagFieldMerge(char* pRecord_, s32 iReclen, const char* pMerge_)
     }
 
     // compact the record in place, dropping every field the merge record also has
-    pName = pRecord;
-    pDst = pRecord;
-    pSrc = pRecord;
-    while (*pSrc != 0)
+    for (pSrc = pDst = pName = pRecord; *pSrc != 0; )
     {
-        uChar = *pSrc;
-        if (uChar <= ' ')
-        {
-            *pDst++ = uChar;
-            pName = ++pSrc;
-        }
-        else if (uChar != '=')
+        if (*pSrc <= ' ')
         {
             *pDst++ = *pSrc++;
+            pName = pSrc;
+            continue;
         }
-        else if (pSrc == pName)
+        if (*pSrc != '=')
+        {
+            *pDst++ = *pSrc++;
+            continue;
+        }
+        if (pSrc == pName)
         {
             *pDst = 0;
             break;
         }
-        else
+
+        *pSrc = 0;
+        if (TagFieldFind((const char*)pMerge, (const char*)pName) == NULL)
         {
-            *pSrc = 0;
-            if (TagFieldFind(pMerge_, (const char*)(pName)) == NULL)
+            *pSrc = '=';
+            *pDst++ = *pSrc++;
+            continue;
+        }
+
+        pDst -= (pSrc - pName);
+        for (++pSrc; (*pSrc != 0) && (*pSrc != '='); ++pSrc)
+        {
+        }
+        if (*pSrc != 0)
+        {
+            while (pSrc[-1] > ' ')
             {
-                *pSrc = '=';
-                *pDst++ = *pSrc++;
-            }
-            else
-            {
-                pDst += pName - pSrc;
-                ++pSrc;
-                while ((*pSrc != 0) && (*pSrc != '='))
-                {
-                    ++pSrc;
-                }
-                if (*pSrc != 0)
-                {
-                    while (pSrc[-1] > ' ')
-                    {
-                        --pSrc;
-                    }
-                }
-                pName = pSrc;
+                --pSrc;
             }
         }
+        pName = pSrc;
     }
     while ((pDst != pRecord) && (pDst[-1] <= ' '))
     {
@@ -972,11 +964,9 @@ s32 TagFieldGetString(const char* data, char* buffer, s32 buflen, const char* de
         return len - 1;
     }
 
-    ptr = (const unsigned char*)(data);
-    if (*ptr == '"')
+    if (*data == '"')
     {
-        term = *ptr;
-        ++ptr;
+        term = *data++;
     }
     else
     {
@@ -986,7 +976,8 @@ s32 TagFieldGetString(const char* data, char* buffer, s32 buflen, const char* de
     // no buffer: return the decoded length (PS3 loop: the terminator test first, then the control-character test)
     if (buffer == NULL)
     {
-        for (len = 0; (*ptr != term) && (*ptr >= ' '); ++ptr)
+        len = 0;
+        for (ptr = (const unsigned char*)data; (*ptr != term) && (*ptr >= ' '); ++ptr)
         {
             if ((*ptr == '%') && (ptr[1] >= ' ') && (ptr[2] >= ' '))
             {
@@ -1002,6 +993,7 @@ s32 TagFieldGetString(const char* data, char* buffer, s32 buflen, const char* de
         return -1;
     }
     len = 1;
+    ptr = (const unsigned char*)data;
     while ((len < buflen) && (*ptr != term) && (*ptr >= ' '))
     {
         if ((*ptr == '%') && (ptr[1] == '%'))
@@ -1012,13 +1004,13 @@ s32 TagFieldGetString(const char* data, char* buffer, s32 buflen, const char* de
         }
         else if ((*ptr == '%') && (ptr[1] >= ' ') && (ptr[2] >= ' '))
         {
-            *buffer++ = (char)((hex_decode[ptr[1]] << 4) | hex_decode[ptr[2]]);
+            *buffer++ = (hex_decode[ptr[1]] << 4) | hex_decode[ptr[2]];
             ptr += 3;
             ++len;
         }
         else
         {
-            *buffer++ = (char)*ptr++;
+            *buffer++ = *ptr++;
             ++len;
         }
     }
@@ -1600,167 +1592,145 @@ s32 TagFieldPrintf(char* _pRecord, s32 iLength, const char* pFormat, ...)
     s32 iCount;
     va_list args;
     unsigned char uCh;
-    s32 iInitial;
-    const char* pInput;
-    unsigned char* pRecord;
-    const char* pFind;
+    s32 iInitial = iLength;
+    const char* pInput = "";
+    unsigned char* pRecord = (unsigned char*)_pRecord;
 
     va_start(args, pFormat);
-    iCount = iLength;
-    pInput = pFormat;
-    iInitial = iLength;
-    pFind = "";
-    pRecord = (unsigned char*)(_pRecord);
 
-    if (*pInput == '~')
+    if (*pFormat == '~')
     {
         // append: continue at the end of the existing record
-        ++pInput;
-        while ((*pRecord != 0) && (iCount > 1))
+        ++pFormat;
+        while ((*pRecord != 0) && (iLength > 1))
         {
             ++pRecord;
-            --iCount;
+            --iLength;
         }
-        if ((iCount > 1) && (iCount < iInitial) && (pRecord[-1] >= ' '))
+        if ((iLength > 1) && (iLength < iInitial) && (pRecord[-1] >= ' '))
         {
-            *pRecord++ = (unsigned char)g_divider;
-            --iCount;
+            *pRecord++ = g_divider;
+            --iLength;
         }
     }
-    else if (*pInput == ',')
+    else if (*pFormat == ',')
     {
         // continue the last field: the leading comma is kept only when it separates
-        if (*pRecord == 0)
+        while ((*pRecord != 0) && (iLength > 1))
         {
-            ++pInput;
+            ++pRecord;
+            --iLength;
         }
-        else
+        while ((iLength < iInitial) && (pRecord[-1] <= ' '))
         {
-            while (iCount > 1)
-            {
-                ++pRecord;
-                --iCount;
-                if (*pRecord == 0)
-                {
-                    break;
-                }
-            }
-            while ((iCount < iInitial) && (pRecord[-1] <= ' '))
-            {
-                ++iCount;
-                --pRecord;
-            }
-            if ((pRecord == (unsigned char*)(_pRecord)) || ((iCount < iInitial) && (pRecord[-1] == '=')))
-            {
-                ++pInput;
-            }
+            --pRecord;
+            ++iLength;
+        }
+        if ((pRecord == (unsigned char*)_pRecord) || ((iLength < iInitial) && (pRecord[-1] == '=')))
+        {
+            ++pFormat;
         }
     }
 
-    for (uCh = (unsigned char)*pInput; uCh != 0; uCh = (unsigned char)*pInput)
+    while (((uCh = *pFormat++) != 0) && (iLength > 1))
     {
-        ++pInput;
-        if (iCount <= 1)
-        {
-            break;
-        }
-
         if (uCh <= ' ')
         {
             // any run of whitespace becomes one divider
-            *pRecord++ = (unsigned char)g_divider;
-            --iCount;
-            while ((*pInput != 0) && ((signed char)*pInput <= ' '))
+            *pRecord++ = g_divider;
+            --iLength;
+            while ((*pFormat != 0) && (*pFormat <= ' '))
             {
-                ++pInput;
+                ++pFormat;
             }
         }
         else if (uCh == '#')
         {
             s32 iNum = va_arg(args, s32);
-            s32 iLen = ds_snzprintf((char*)(pRecord), iCount, "%d", iNum);
-            iCount -= iLen;
-            pRecord += iLen;
+            iCount = ds_snzprintf((char*)pRecord, iLength, "%d", iNum);
+            pRecord += iCount;
+            iLength -= iCount;
         }
         else if (uCh != '%')
         {
             *pRecord++ = uCh;
-            --iCount;
+            --iLength;
         }
-        else if (*pInput != 0)
+        else if (*pFormat != 0)
         {
-            s32 iLen = 0;
-            uCh = (unsigned char)*pInput++;
+            iCount = 0;
+            uCh = *pFormat++;
             *pRecord = 0;
             if (uCh == 's')
             {
                 const char* pStr = va_arg(args, const char*);
-                iLen = TagFieldSetString((char*)(pRecord), iCount, NULL, pStr);
+                iCount = TagFieldSetString((char*)pRecord, iLength, NULL, pStr);
             }
             else if (uCh == 'd')
             {
                 s32 iNum = va_arg(args, s32);
-                iLen = TagFieldSetNumber((char*)(pRecord), iCount, NULL, iNum);
+                iCount = TagFieldSetNumber((char*)pRecord, iLength, NULL, iNum);
             }
             else if (uCh == 't')
             {
-                s32 iToken = va_arg(args, s32);
-                iLen = TagFieldSetToken((char*)(pRecord), iCount, NULL, iToken);
+                u32 uToken = va_arg(args, u32);
+                iCount = TagFieldSetToken((char*)pRecord, iLength, NULL, uToken);
             }
             else if (uCh == 'a')
             {
                 u32 uAddr = va_arg(args, u32);
-                iLen = TagFieldSetAddress((char*)(pRecord), iCount, NULL, uAddr);
+                iCount = TagFieldSetAddress((char*)pRecord, iLength, NULL, uAddr);
             }
             else if (uCh == 'f')
             {
-                s32 iFlags = va_arg(args, s32);
-                iLen = TagFieldSetFlags((char*)(pRecord), iCount, NULL, iFlags);
+                s32 flags = va_arg(args, s32);
+                iCount = TagFieldSetFlags((char*)pRecord, iLength, NULL, flags);
             }
             else if (uCh == 'e')
             {
-                u32 uEpoch = va_arg(args, u32);
-                iLen = TagFieldSetEpoch((char*)(pRecord), iCount, NULL, uEpoch);
+                u32 epoch = va_arg(args, u32);
+                iCount = TagFieldSetEpoch((char*)pRecord, iLength, NULL, epoch);
             }
             else if (uCh == 'i')
             {
-                pFind = va_arg(args, const char*);
-                continue;
+                pInput = va_arg(args, const char*);
             }
             else if (uCh == 'x')
             {
-                const char* pName = va_arg(args, const char*);
-                iLen = TagFieldSetRaw((char*)(pRecord), iCount, NULL, TagFieldFind(pFind, pName));
+                const char* pFind = va_arg(args, const char*);
+                pFind = TagFieldFind(pInput, pFind);
+                iCount = TagFieldSetRaw((char*)pRecord, iLength, NULL, pFind);
             }
             else if (uCh == 'r')
             {
                 const char* pStr = va_arg(args, const char*);
-                while ((*pStr != 0) && (iCount > 0))
+                while ((*pStr != 0) && (iLength > 0))
                 {
-                    *pRecord++ = (unsigned char)*pStr++;
-                    --iCount;
+                    *pRecord++ = *pStr++;
+                    --iLength;
                 }
             }
-            if (iLen > 0)
+
+            if (iCount > 0)
             {
-                iCount -= iLen;
-                pRecord += iLen;
+                pRecord += iCount;
+                iLength -= iCount;
             }
         }
     }
 
     va_end(args);
 
-    if ((g_divider == '\n') && (iInitial != iCount) && (iCount > 1))
+    if ((g_divider == '\n') && (iInitial != iLength) && (iLength > 1))
     {
-        *pRecord++ = (unsigned char)g_divider;
-        --iCount;
+        *pRecord++ = g_divider;
+        --iLength;
     }
-    if (iCount > 0)
+    if (iLength > 0)
     {
         *pRecord = 0;
     }
-    return iInitial - iCount;
+    return iInitial - iLength;
 }
 
 s32 TagFieldGetDelim(const char* data, char* buffer, s32 buflen, const char* defval, s32 index, s32 delim)
@@ -1768,48 +1738,47 @@ s32 TagFieldGetDelim(const char* data, char* buffer, s32 buflen, const char* def
     s32 len;
     unsigned char term;
     unsigned char stop;
-    const unsigned char* ptr = (const unsigned char*)(data);
+    const unsigned char* ptr;
 
     // skip index elements
-    if (ptr != NULL)
+    if (data != NULL)
     {
         for (; index > 0; --index)
         {
             unsigned char c;
-            if (*ptr == '"')
+
+            if (*data == '"')
             {
                 term = ' ';
-                stop = *ptr++;
+                stop = *data++;
             }
             else
             {
                 term = '!';
-                stop = (unsigned char)delim;
+                stop = delim;
             }
-            for (;;)
+            while (c = *data, (c != stop) && (c >= term))
             {
-                c = *ptr;
-                if ((c == stop) || (c < term))
-                {
-                    break;
-                }
-                ++ptr;
+                ++data;
             }
-            if ((*ptr == '"') && (*ptr == stop))
+            if ((*data == '"') && (*data == stop))
             {
-                ++ptr;
+                ++data;
             }
-            if ((signed char)*ptr != delim)
+            if (*data == delim)
             {
-                ptr = NULL;
+                ++data;
+            }
+            else
+            {
+                data = NULL;
                 break;
             }
-            ++ptr;
         }
     }
 
     // missing element: use the default
-    if (ptr == NULL)
+    if (data == NULL)
     {
         if (defval == NULL)
         {
@@ -1827,30 +1796,28 @@ s32 TagFieldGetDelim(const char* data, char* buffer, s32 buflen, const char* def
         return len - 1;
     }
 
-    if (*ptr == '"')
+    if (*data == '"')
     {
         term = ' ';
-        stop = *ptr++;
+        stop = *data++;
     }
     else
     {
         term = '!';
-        stop = (unsigned char)delim;
+        stop = delim;
     }
 
     // no buffer: return the decoded length
     if (buffer == NULL)
     {
-        for (len = 0; *ptr != stop; ++len, ++ptr)
+        len = 0;
+        for (ptr = (const unsigned char*)data; (*ptr != stop) && (*ptr >= term); ++ptr)
         {
-            if (*ptr < term)
-            {
-                break;
-            }
             if ((*ptr == '%') && (ptr[1] >= ' ') && (ptr[2] >= ' '))
             {
                 ptr += 2;
             }
+            ++len;
         }
         return len;
     }
@@ -1859,7 +1826,9 @@ s32 TagFieldGetDelim(const char* data, char* buffer, s32 buflen, const char* def
     {
         return -1;
     }
-    for (len = 1; (len < buflen) && (*ptr != stop) && (*ptr >= term); )
+    len = 1;
+    ptr = (const unsigned char*)data;
+    while ((len < buflen) && (*ptr != stop) && (*ptr >= term))
     {
         if ((*ptr == '%') && (ptr[1] == '%'))
         {
@@ -1869,13 +1838,13 @@ s32 TagFieldGetDelim(const char* data, char* buffer, s32 buflen, const char* def
         }
         else if ((*ptr == '%') && (ptr[1] >= ' ') && (ptr[2] >= ' '))
         {
-            *buffer++ = (char)((hex_decode[ptr[1]] << 4) | hex_decode[ptr[2]]);
+            *buffer++ = (hex_decode[ptr[1]] << 4) | hex_decode[ptr[2]];
             ptr += 3;
             ++len;
         }
         else
         {
-            *buffer++ = (char)*ptr++;
+            *buffer++ = *ptr++;
             ++len;
         }
     }

@@ -7,6 +7,9 @@
 // The shared rim guard row is FLT_MIN after the attested CRT initializer.
 
 #include "vendor/renderware/collision/GPInstance.hpp"
+#include "rw/math/fpu/constants.h"
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector3_operation_inline.h"
 
 namespace rw
 {
@@ -23,26 +26,6 @@ namespace
         const __vector4 row = {value, value, value, value};
         return row;
     }
-    inline f32 Dot3(const Vector3& a, const Vector3& b)
-    { return __vmsum3fp(a.mV, b.mV).x; }
-    inline Vector3 SepSub(const Vector3& a, const Vector3& b)
-    { return Vector3(__vsubfp(a.mV, b.mV)); }
-    inline Vector3 SepAdd(const Vector3& a, const Vector3& b)
-    { return Vector3(__vaddfp(a.mV, b.mV)); }
-    inline Vector3 Scale(const Vector3& a, f32 b)
-    { return Vector3(__vmulfp(a.mV, Broadcast(b))); }
-    inline Vector3 MaddScalar(const Vector3& a, f32 b, const Vector3& c)
-    { return Vector3(__vmaddfp(a.mV, Broadcast(b), c.mV)); }
-    inline Vector3 SepNegate(const Vector3& a)
-    {
-        const __vector4 all = __vspltisw(-1);
-        return Vector3(__vxor(a.mV, __vslw(all, all)));
-    }
-    inline Vector3 SepCross(const Vector3& a, const Vector3& b)
-    {
-        return Vector3(__vpermwi(__vnmsubfp(__vpermwi(a.mV, 0x63), b.mV,
-            __vmulfp(a.mV, __vpermwi(b.mV, 0x63))), 0x63));
-    }
     inline __vector4 ReciprocalRefined(__vector4 x)
     {
         const __vector4 one = __vcfsx(__vspltisw(1), 0);
@@ -52,16 +35,8 @@ namespace
     }
 }
 
-static const f32 KF_SEP_DIR_EPSILON = 1.1920929e-07f;
-
 namespace
 {
-    inline Vector3 SATSub(const Vector3& a, const Vector3& b)
-    { return Vector3(__vsubfp(a.mV,b.mV)); }
-    inline f32 SATDot(const Vector3& a, const Vector3& b)
-    { return __vmsum3fp(a.mV,b.mV).x; }
-    inline Vector3 SATCross(const Vector3& a, const Vector3& b)
-    { return Vector3(__vpermwi(__vnmsubfp(__vpermwi(a.mV,0x63),b.mV,__vmulfp(a.mV,__vpermwi(b.mV,0x63))),0x63)); }
     inline __vector4 SATInvLength(__vector4 x)
     {
         const __vector4 one=__vcfsx(__vspltisw(1),0), half=__vcfsx(__vspltisw(1),1);
@@ -70,13 +45,6 @@ namespace
         e=__vmaddfp(__vmulfp(e,half),c,e);
         c=__vnmsubfp(x,__vmulfp(e,e),one);
         return __vmaddfp(__vmulfp(e,half),c,e);
-    }
-    inline Vector3 SATNormalize(const Vector3& a)
-    { return Vector3(__vmulfp(a.mV,SATInvLength(__vmsum3fp(a.mV,a.mV)))); }
-    inline f32 SATMagnitude(const Vector3& a)
-    {
-        const __vector4 x=__vmsum3fp(a.mV,a.mV), zero=__vspltisw(0);
-        return __vsel(__vmulfp(x,SATInvLength(x)),zero,__vcmpeqfp(zero,x)).x;
     }
 }
 
@@ -106,15 +74,15 @@ Vector3* FindBestSepDir_FindCandidates(Vector3* lapCandidates,
         for (s32 li2 = 0; li2 < static_cast<s32>(arGP2.mNumEdgeDirections); ++li2)
         {
 
-            const Vector3 lvCross = SATCross(arGP1.mEdgeDirections[li1],
+            const Vector3 lvCross = Cross(arGP1.mEdgeDirections[li1],
                                        arGP2.mEdgeDirections[li2]);
 
             *lpOut = lvCross;
-            const f32 lfLenSq = SATDot(lvCross, lvCross);
-            if (lfLenSq > KF_SEP_DIR_EPSILON)
+            const f32 lfLenSq = Dot(lvCross, lvCross);
+            if (lfLenSq > rw::math::fpu::EPSILON)
             {
 
-                *lpOut = SATNormalize(lvCross);
+                *lpOut = Vector3(__vmulfp(lvCross.mV, SATInvLength(VecFloat(lfLenSq).mV)));
                 ++lpOut;
             }
         }
@@ -122,86 +90,91 @@ Vector3* FindBestSepDir_FindCandidates(Vector3* lapCandidates,
 
     if (arGP1.mNumEdgeDirections == 1 && arGP2.mNumEdgeDirections == 1)
     {
-        const Vector3& lrEdge1 = arGP1.mEdgeDirections[0];
-        const Vector3& lrEdge2 = arGP2.mEdgeDirections[0];
 
-        const Vector3 lvCross = SATCross(lrEdge1, lrEdge2);
+        const Vector3 lvCross = Cross(arGP1.mEdgeDirections[0], arGP2.mEdgeDirections[0]);
 
-        const f32 lfCrossLen = SATMagnitude(lvCross);
-        if (lfCrossLen > KF_SEP_DIR_EPSILON)
+        const f32 lfCrossLen = Magnitude(lvCross);
+        if (lfCrossLen > rw::math::fpu::EPSILON)
         {
-            const Vector3 lvPerp1 = SATCross(lrEdge1, lvCross);
-            const Vector3 lvPerp2 = SATCross(lrEdge2, lvCross);
+            const Vector3 lvPerp1 = Cross(arGP1.mEdgeDirections[0], lvCross);
+            const Vector3 lvPerp2 = Cross(arGP2.mEdgeDirections[0], lvCross);
 
             *lpOut = lvPerp1;
-            if (SATMagnitude(lvPerp1) > KF_SEP_DIR_EPSILON)
+            if (static_cast<f32>(Magnitude(*lpOut)) > rw::math::fpu::EPSILON)
             {
 
-                *lpOut = SATNormalize(lvPerp1);
+                *lpOut = Normalize(*lpOut);
                 ++lpOut;
             }
 
             *lpOut = lvPerp2;
-            if (SATMagnitude(lvPerp2) > KF_SEP_DIR_EPSILON)
+            if (static_cast<f32>(Magnitude(*lpOut)) > rw::math::fpu::EPSILON)
             {
-                *lpOut = SATNormalize(lvPerp2);
+                *lpOut = Normalize(*lpOut);
                 ++lpOut;
             }
         }
     }
 
-    if (lpOut != lapCandidates)
+    if (lpOut == lapCandidates)
     {
-        return lpOut;
-    }
-
-    if (arGP1.mNumEdgeDirections == 1 && arGP2.mNumEdgeDirections == 1)
-    {
-        const Vector3& lrEdge  = arGP1.mEdgeDirections[0];
-        const Vector3  lvDelta = SATSub(arGP1.mPos, arGP2.mPos);
-        const Vector3  lvPerp  = SATCross(SATCross(lvDelta, lrEdge), lrEdge);
-
-        *lpOut = lvPerp;
-        if (SATMagnitude(lvPerp) > KF_SEP_DIR_EPSILON)
+        if (arGP1.mNumEdgeDirections == 1 && arGP2.mNumEdgeDirections == 1)
         {
-            *lpOut = SATNormalize(lvPerp);
-            ++lpOut;
+            const Vector3  lvDelta = Subtract(arGP1.mPos, arGP2.mPos);
+            const Vector3  lvPerp  = Cross(Cross(lvDelta, arGP1.mEdgeDirections[0]), arGP1.mEdgeDirections[0]);
+
+            *lpOut = lvPerp;
+            if (static_cast<f32>(Magnitude(*lpOut)) > rw::math::fpu::EPSILON)
+            {
+                *lpOut = Normalize(*lpOut);
+                ++lpOut;
+            }
+        }
+
+        if (arGP1.mNumEdgeDirections + arGP2.mNumEdgeDirections == 1)
+        {
+            // Exactly one of the two has an edge, so one of the tests assigns it (0x82BB4498..0x82BB44B8).
+            Vector3 lvEdge;
+            if (arGP1.mNumEdgeDirections)
+            {
+                lvEdge = arGP1.mEdgeDirections[0];
+            }
+            if (arGP2.mNumEdgeDirections)
+            {
+                lvEdge = arGP2.mEdgeDirections[0];
+            }
+            const Vector3 lvDelta = Subtract(arGP1.mPos, arGP2.mPos);
+            const Vector3 lvPerp  = Cross(Cross(lvDelta, lvEdge), lvEdge);
+
+            *lpOut = lvPerp;
+            if (static_cast<f32>(Magnitude(*lpOut)) > rw::math::fpu::EPSILON)
+            {
+                *lpOut = Normalize(*lpOut);
+                ++lpOut;
+            }
+        }
+
+        if (lpOut == lapCandidates)
+        {
+            {
+                const Vector3 lvDelta = Subtract(arGP1.mPos, arGP2.mPos);
+
+                *lpOut = lvDelta;
+                if (static_cast<f32>(Magnitude(*lpOut)) > rw::math::fpu::EPSILON)
+                {
+                    *lpOut = Normalize(*lpOut);
+                    ++lpOut;
+                }
+            }
+
+            if (lpOut == lapCandidates)
+            {
+                return 0;
+            }
         }
     }
 
-    if (arGP1.mNumEdgeDirections + arGP2.mNumEdgeDirections == 1)
-    {
-        const Vector3& lrEdge = (arGP1.mNumEdgeDirections != 0)
-                                 ? arGP1.mEdgeDirections[0]
-                                 : arGP2.mEdgeDirections[0];
-        const Vector3 lvDelta = SATSub(arGP1.mPos, arGP2.mPos);
-        const Vector3 lvPerp  = SATCross(SATCross(lvDelta, lrEdge), lrEdge);
-
-        *lpOut = lvPerp;
-        if (SATMagnitude(lvPerp) > KF_SEP_DIR_EPSILON)
-        {
-            *lpOut = SATNormalize(lvPerp);
-            ++lpOut;
-        }
-    }
-
-    if (lpOut != lapCandidates)
-    {
-        return lpOut;
-    }
-
-    {
-        const Vector3 lvDelta = SATSub(arGP1.mPos, arGP2.mPos);
-
-        *lpOut = lvDelta;
-        if (SATMagnitude(lvDelta) > KF_SEP_DIR_EPSILON)
-        {
-            *lpOut = SATNormalize(lvDelta);
-            ++lpOut;
-        }
-    }
-
-    return (lpOut != lapCandidates) ? lpOut : 0;
+    return lpOut;
 }
 
 // ARTIST 0x82BB4660
@@ -216,30 +189,45 @@ VecFloat FindBestSeparatingDirection(Vector3& arBestSepDir,
         candidates[0] = Vector3(0.0f, 0.0f, 1.0f);
         end = &candidates[1];
     }
-    const s32 count = static_cast<s32>(end - candidates);
-    (arGP1.*(arGP1.mMethods.mGetIntervals))(candidates, static_cast<u32>(count), intervals1);
-    (arGP2.*(arGP2.mMethods.mGetIntervals))(candidates, static_cast<u32>(count), intervals2);
+    const u32 count = end - candidates;
     f32 bestDistance = 0.0f;
     const Vector3* best = 0;
-    bool bestFlip = false;
-    for (s32 i = 0; i < count; ++i)
-    {
-        const f32 flipped = __vsubfp(intervals1[i].min.mV, intervals2[i].max.mV).x;
-        const f32 forward = __vsubfp(intervals2[i].min.mV, intervals1[i].max.mV).x;
+    u32 bestFlip = 0;
 
-        const bool flip = flipped > forward;
-        const f32 distance = flip ? flipped : forward;
+    (arGP1.*(arGP1.mMethods.mGetIntervals))(candidates, count, intervals1);
+    (arGP2.*(arGP2.mMethods.mGetIntervals))(candidates, count, intervals2);
+    for (u32 i = 0; i < count; ++i)
+    {
+        const f32 flipped = intervals1[i].min - intervals2[i].max;
+        const f32 forward = intervals2[i].min - intervals1[i].max;
+        u32 flip;
+        f32 distance;
+        if (flipped > forward)
+        {
+            distance = flipped;
+            flip = 1;
+        }
+        else
+        {
+            distance = forward;
+            flip = 0;
+        }
         if (!best || distance > bestDistance)
-        { best = &candidates[i]; bestDistance = distance; bestFlip = flip; }
+        {
+            best = &candidates[i];
+            bestDistance = distance;
+            bestFlip = flip;
+        }
     }
     if (bestFlip)
     {
-        const __vector4 mask = __vspltisw(-1);
-        arBestSepDir.mV = __vxor(best->mV, __vslw(mask, mask));
+        arBestSepDir = -*best;
     }
-    else arBestSepDir = *best;
-    const __vector4 result = {bestDistance, bestDistance, bestDistance, bestDistance};
-    return VecFloat(result);
+    else
+    {
+        arBestSepDir = *best;
+    }
+    return VecFloat(bestDistance);
 }
 
 namespace
@@ -288,7 +276,7 @@ VecFloat FindBestSeparatingDirectionBoxBox(Vector3& arBestSepDir,
     {
         for (s32 lj = 0; lj < 3; ++lj)
         {
-            const Vector3 lvCross = SATCross(arGP1.mEdgeDirections[li],
+            const Vector3 lvCross = Cross(arGP1.mEdgeDirections[li],
                                        arGP2.mEdgeDirections[lj]);
 
             laCandidates[6 + 3 * li + lj] =
@@ -563,7 +551,7 @@ L82BB5660:
 }
 
 // ARTIST 0x82BB56C8
-RwBool RimToRim(const Vector3& aRimCentre1, const Vector3& aRimAxis1, const VecFloat& aRimRadius1,
+bool RimToRim(const Vector3& aRimCentre1, const Vector3& aRimAxis1, const VecFloat& aRimRadius1,
                 const Vector3& aRimCentre2, const Vector3& aRimAxis2, const VecFloat& aRimRadius2,
                 const Vector3& aSepDir, Vector3* lpCandidate)
 {
@@ -588,7 +576,7 @@ RwBool RimToRim(const Vector3& aRimCentre1, const Vector3& aRimAxis1, const VecF
     allGreater = (cr & 0x80) != 0;
     if (!allGreater) goto L82BB5748;
 L82BB5740:
-    return 0;
+    return false;
 L82BB5748:
     v10 = aRimAxis1.mV;
     v9 = __vmulfp(v27, v27);
@@ -1125,7 +1113,7 @@ L82BB607C:
     v0 = __vsel(v0, v11, v7);
 L82BB610C:
     lpCandidate->mV = v0;
-    return 1;
+    return true;
 }
 
 // ARTIST 0x82BB6118
@@ -1139,8 +1127,8 @@ void AddRimToEdgeCandidate(const Vector3& arRimCentre, const Vector3& arRimAxis,
     const f32 lfOffsetPlusHalf  = afEdgeOffset + afEdgeHalfLength;
     const f32 lfOffsetMinusHalf = afEdgeOffset - afEdgeHalfLength;
 
-    const Vector3 lvEdgePointA = MaddScalar(arEdgeDirection, lfOffsetPlusHalf, arEdgePoint);
-    const Vector3 lvEdgePointB = MaddScalar(arEdgeDirection, lfOffsetMinusHalf, arEdgePoint);
+    const Vector3 lvEdgePointA = Add(Mult(arEdgeDirection, lfOffsetPlusHalf), arEdgePoint);
+    const Vector3 lvEdgePointB = Add(Mult(arEdgeDirection, lfOffsetMinusHalf), arEdgePoint);
 
     const Vector3 lvCandidateDir =
         RimToEdge(arRimCentre, arRimAxis, arRimRadius, lvEdgePointA, lvEdgePointB);
@@ -1149,59 +1137,52 @@ void AddRimToEdgeCandidate(const Vector3& arRimCentre, const Vector3& arRimAxis,
     ++(*lpuNumCandidateDirs);
 }
 
-static const f32 KF_RIM_PARALLEL_EPSILON = 1.1754944e-38f;
-
 // ARTIST 0x82BB61C0
 void AddRimToRimCandidates(const GPInstance* lpGP1, const GPInstance* lpGP2,
                            Vector3* lapCandidateDirs, u32* lpuNumCandidateDirs)
 {
 
-    const Vector3 lvCrossDir = SepCross(lpGP1->mEdgeDirections[0], lpGP2->mEdgeDirections[0]);
+    const Vector3 lvCrossDir = Cross(lpGP1->mEdgeDirections[0], lpGP2->mEdgeDirections[0]);
 
-    const f32 lfCrossLenSq = Dot3(lvCrossDir, lvCrossDir);
-
-    if (!(lfCrossLenSq > KF_RIM_PARALLEL_EPSILON))
+    if (MagnitudeSquared(lvCrossDir) > rw::math::fpu::MIN_FLOAT)
     {
-        return;
-    }
+        const Vector3 lvSepDir = Normalize(lvCrossDir);
+        const Vector3 lvAxis1 = lpGP1->mEdgeDirections[0];
+        const Vector3 lvAxis2 = lpGP2->mEdgeDirections[0];
 
-    const Vector3 lvSepDir = Vector3(__vmulfp(lvCrossDir.mV, SATInvLength(Broadcast(lfCrossLenSq))));
+        const VecFloat lvRadius1 = lpGP1->mDimensions.GetY();
+        const VecFloat lvRadius2 = lpGP2->mDimensions.GetY();
 
-    const f32 lfHalfExtent1 = lpGP1->mDimensions.mV.x;
-    const f32 lfHalfExtent2 = lpGP2->mDimensions.mV.x;
+        const Vector3 lvAxisOffset1 = lvAxis1 * lpGP1->mDimensions.GetX();
+        const Vector3 lvAxisOffset2 = lvAxis2 * lpGP2->mDimensions.GetX();
 
-    const VecFloat lvRadius1(__vspltw(lpGP1->mDimensions.mV, 1));
-    const VecFloat lvRadius2(__vspltw(lpGP2->mDimensions.mV, 1));
+        if (RimToRim(lpGP1->mPos + lvAxisOffset1, lvAxis1, lvRadius1,
+                     lpGP2->mPos + lvAxisOffset2, lvAxis2, lvRadius2,
+                     lvSepDir, &lapCandidateDirs[*lpuNumCandidateDirs]))
+        {
+            ++(*lpuNumCandidateDirs);
+        }
 
-    const Vector3 lvAxisOffset1 = Scale(lpGP1->mEdgeDirections[0], lfHalfExtent1);
-    const Vector3 lvAxisOffset2 = Scale(lpGP2->mEdgeDirections[0], lfHalfExtent2);
+        if (RimToRim(lpGP1->mPos - lvAxisOffset1, -lvAxis1, lvRadius1,
+                     lpGP2->mPos + lvAxisOffset2, lvAxis2, lvRadius2,
+                     -lvSepDir, &lapCandidateDirs[*lpuNumCandidateDirs]))
+        {
+            ++(*lpuNumCandidateDirs);
+        }
 
-    if (RimToRim(SepAdd(lpGP1->mPos, lvAxisOffset1), lpGP1->mEdgeDirections[0], lvRadius1,
-                 SepAdd(lpGP2->mPos, lvAxisOffset2), lpGP2->mEdgeDirections[0], lvRadius2,
-                 lvSepDir, &lapCandidateDirs[*lpuNumCandidateDirs]))
-    {
-        ++(*lpuNumCandidateDirs);
-    }
+        if (RimToRim(lpGP1->mPos + lvAxisOffset1, lvAxis1, lvRadius1,
+                     lpGP2->mPos - lvAxisOffset2, -lvAxis2, lvRadius2,
+                     -lvSepDir, &lapCandidateDirs[*lpuNumCandidateDirs]))
+        {
+            ++(*lpuNumCandidateDirs);
+        }
 
-    if (RimToRim(SepSub(lpGP1->mPos, lvAxisOffset1), SepNegate(lpGP1->mEdgeDirections[0]), lvRadius1,
-                 SepAdd(lpGP2->mPos, lvAxisOffset2), lpGP2->mEdgeDirections[0], lvRadius2,
-                 SepNegate(lvSepDir), &lapCandidateDirs[*lpuNumCandidateDirs]))
-    {
-        ++(*lpuNumCandidateDirs);
-    }
-
-    if (RimToRim(SepAdd(lpGP1->mPos, lvAxisOffset1), lpGP1->mEdgeDirections[0], lvRadius1,
-                 SepSub(lpGP2->mPos, lvAxisOffset2), SepNegate(lpGP2->mEdgeDirections[0]), lvRadius2,
-                 SepNegate(lvSepDir), &lapCandidateDirs[*lpuNumCandidateDirs]))
-    {
-        ++(*lpuNumCandidateDirs);
-    }
-
-    if (RimToRim(SepSub(lpGP1->mPos, lvAxisOffset1), SepNegate(lpGP1->mEdgeDirections[0]), lvRadius1,
-                 SepSub(lpGP2->mPos, lvAxisOffset2), SepNegate(lpGP2->mEdgeDirections[0]), lvRadius2,
-                 lvSepDir, &lapCandidateDirs[*lpuNumCandidateDirs]))
-    {
-        ++(*lpuNumCandidateDirs);
+        if (RimToRim(lpGP1->mPos - lvAxisOffset1, -lvAxis1, lvRadius1,
+                     lpGP2->mPos - lvAxisOffset2, -lvAxis2, lvRadius2,
+                     lvSepDir, &lapCandidateDirs[*lpuNumCandidateDirs]))
+        {
+            ++(*lpuNumCandidateDirs);
+        }
     }
 }
 
@@ -1243,9 +1224,9 @@ VecFloat FindBestSeparatingDirectionTriBox(Vector3& arBestSepDir,
 
     const Vector3& lrBoxPos = arGP2.mPos;
     Vector3 laBoxProj[3];
-    laBoxProj[0] = Scale(arGP2.mFaceNormals[0], arGP2.mDimensions.mV.x);
-    laBoxProj[1] = Scale(arGP2.mFaceNormals[1], arGP2.mDimensions.mV.y);
-    laBoxProj[2] = Scale(arGP2.mFaceNormals[2], arGP2.mDimensions.mV.z);
+    laBoxProj[0] = Mult(arGP2.mFaceNormals[0], arGP2.mDimensions.mV.x);
+    laBoxProj[1] = Mult(arGP2.mFaceNormals[1], arGP2.mDimensions.mV.y);
+    laBoxProj[2] = Mult(arGP2.mFaceNormals[2], arGP2.mDimensions.mV.z);
 
     Vector3 laCandidates[13];
     laCandidates[0] = lrTriNormal;
@@ -1257,7 +1238,7 @@ VecFloat FindBestSeparatingDirectionTriBox(Vector3& arBestSepDir,
         for (s32 lj = 0; lj < 3; ++lj)
         {
 
-            const Vector3 lvCross = SepCross(arGP1.mEdgeDirections[li],
+            const Vector3 lvCross = Cross(arGP1.mEdgeDirections[li],
                                        arGP2.mEdgeDirections[lj]);
 
             laCandidates[4 + 3 * li + lj] =
@@ -1283,7 +1264,7 @@ VecFloat FindBestSeparatingDirectionTriBox(Vector3& arBestSepDir,
         }
     }
 
-    arBestSepDir = Scale(lvBestAxis, lfBestSign);
+    arBestSepDir = Mult(lvBestAxis, lfBestSign);
     return VecFloat(Broadcast(lfBestSep));
 }
 
@@ -1338,7 +1319,7 @@ VecFloat FindBestSepDirWithCylinder_Evaluate(
         if (!best || (cr & 0x80) != 0)
         { best = &candidates[i]; bestDistance = distance; bestFlip = flip; }
     }
-    bestDirection = bestFlip ? SepNegate(*best) : *best;
+    bestDirection = bestFlip ? (-*best) : *best;
     return VecFloat(bestDistance);
 }
 
@@ -1354,15 +1335,15 @@ static void AddAxisToEdgeCandidate(const Vector3& arAxisPoint, const Vector3& ar
     Vector3& lrSlot = lapCandidateDirs[*lpuNumCandidateDirs];
     ++(*lpuNumCandidateDirs);
 
-    const Vector3 lvCross      = SepCross(arAxisDirection, arEdgeDirection);
-    const f32  lfCrossLenSq = Dot3(lvCross, lvCross);
+    const Vector3 lvCross      = Cross(arAxisDirection, arEdgeDirection);
+    const f32  lfCrossLenSq = Dot(lvCross, lvCross);
 
     if (KF_AXIS_EDGE_PARALLEL_EPSILON > lfCrossLenSq)
     {
 
-        const Vector3 lvGap       = SepSub(arAxisPoint, arEdgePoint);
-        const Vector3 lvPerp      = SepCross(SepCross(arAxisDirection, lvGap), arAxisDirection);
-        const f32  lfPerpLenSq = Dot3(lvPerp, lvPerp);
+        const Vector3 lvGap       = Subtract(arAxisPoint, arEdgePoint);
+        const Vector3 lvPerp      = Cross(Cross(arAxisDirection, lvGap), arAxisDirection);
+        const f32  lfPerpLenSq = Dot(lvPerp, lvPerp);
 
         lrSlot = (KF_AXIS_EDGE_PARALLEL_EPSILON > lfPerpLenSq)
                      ? arAxisDirection
@@ -1370,8 +1351,8 @@ static void AddAxisToEdgeCandidate(const Vector3& arAxisPoint, const Vector3& ar
         return;
     }
 
-    const Vector3 lvPlaneNormal = SepCross(arAxisDirection, lvCross);
-    const f32  lfParameter   = __vmulfp(__vmsum3fp(lvPlaneNormal.mV, SepSub(arAxisPoint, arEdgePoint).mV),
+    const Vector3 lvPlaneNormal = Cross(arAxisDirection, lvCross);
+    const f32  lfParameter   = __vmulfp(__vmsum3fp(lvPlaneNormal.mV, Subtract(arAxisPoint, arEdgePoint).mV),
                                 ReciprocalRefined(__vmsum3fp(lvPlaneNormal.mV, arEdgeDirection.mV))).x;
     const f32  lfOffsetFromMid = lfParameter - afEdgeOffset;
 
@@ -1391,9 +1372,9 @@ static void AddAxisToEdgeCandidate(const Vector3& arAxisPoint, const Vector3& ar
         return;
     }
 
-    const Vector3 lvEndPoint = MaddScalar(arEdgeDirection, lfClamped, arEdgePoint);
-    const Vector3 lvRadial   = SepCross(arAxisDirection, SepCross(lvEndPoint, arAxisDirection));
-    lrSlot = NormalizeRefined(lvRadial, Dot3(lvRadial, lvRadial));
+    const Vector3 lvEndPoint = Add(Mult(arEdgeDirection, lfClamped), arEdgePoint);
+    const Vector3 lvRadial   = Cross(arAxisDirection, Cross(lvEndPoint, arAxisDirection));
+    lrSlot = NormalizeRefined(lvRadial, Dot(lvRadial, lvRadial));
 }
 
 static const f32 KF_CYLINDER_SAT_HALF = 0.5f;
@@ -1417,10 +1398,10 @@ u32 FindBestSepDirWithCylinder_FindCandidates(
     if (lrOther.mVolumeType == GPInstance::SPHERE)
     {
         const Vector3 lvAxis  = lrCylinder.mEdgeDirections[0];
-        const Vector3 lvDelta = SepSub(lrOther.mPos, lrCylinder.mPos);
+        const Vector3 lvDelta = Subtract(lrOther.mPos, lrCylinder.mPos);
 
-        Vector3 lvCross      = SepCross(lvAxis, lvDelta);
-        f32  lfCrossLenSq = Dot3(lvCross, lvCross);
+        Vector3 lvCross      = Cross(lvAxis, lvDelta);
+        f32  lfCrossLenSq = Dot(lvCross, lvCross);
 
         if (KF_AXIS_EDGE_PARALLEL_EPSILON > lfCrossLenSq)
         {
@@ -1428,12 +1409,12 @@ u32 FindBestSepDirWithCylinder_FindCandidates(
             const __vector4 basisI = {1.0f, 0.0f, 0.0f, 0.0f};
             const __vector4 basisJ = {0.0f, 1.0f, 0.0f, 0.0f};
             const Vector3 lvSeed((lvAxis.mV.x > KF_CYLINDER_SAT_HALF) ? basisJ : basisI);
-            lvCross      = SepCross(lvAxis, lvSeed);
-            lfCrossLenSq = Dot3(lvCross, lvCross);
+            lvCross      = Cross(lvAxis, lvSeed);
+            lfCrossLenSq = Dot(lvCross, lvCross);
         }
 
         lapCandidates[luNumDirs] =
-            SepCross(lvAxis, NormalizeRefined(lvCross, lfCrossLenSq));
+            Cross(lvAxis, NormalizeRefined(lvCross, lfCrossLenSq));
         ++luNumDirs;
     }
 
@@ -1441,14 +1422,14 @@ u32 FindBestSepDirWithCylinder_FindCandidates(
     {
         const Vector3 lvOtherAxis   = lrOther.mEdgeDirections[0];
         const VecFloat lvOtherRadius = SplatLane(lrOther.mDimensions, 1u);
-        const Vector3 lvOtherOffset = Scale(lvOtherAxis, lrOther.mDimensions.mV.x);
+        const Vector3 lvOtherOffset = Mult(lvOtherAxis, lrOther.mDimensions.mV.x);
 
-        AddRimToEdgeCandidate(MaddScalar(lvOtherAxis, lrOther.mDimensions.mV.x, lrOther.mPos), lvOtherAxis, lvOtherRadius,
+        AddRimToEdgeCandidate(Add(Mult(lvOtherAxis, lrOther.mDimensions.mV.x), lrOther.mPos), lvOtherAxis, lvOtherRadius,
                               lrCylinder.mPos, lrCylinder.mEdgeDirections[0],
                               0.0f, lrCylinder.mDimensions.mV.x,
                               lapCandidates, &luNumDirs);
 
-        AddRimToEdgeCandidate(SepSub(lrOther.mPos, lvOtherOffset), lvOtherAxis, lvOtherRadius,
+        AddRimToEdgeCandidate(Subtract(lrOther.mPos, lvOtherOffset), lvOtherAxis, lvOtherRadius,
                               lrCylinder.mPos, lrCylinder.mEdgeDirections[0],
                               0.0f, lrCylinder.mDimensions.mV.x,
                               lapCandidates, &luNumDirs);
@@ -1458,9 +1439,9 @@ u32 FindBestSepDirWithCylinder_FindCandidates(
 
     const Vector3 lvCylAxis    = lrCylinder.mEdgeDirections[0];
     const VecFloat lvRimRadius  = SplatLane(lrCylinder.mDimensions, 1u);
-    const Vector3 lvAxisOffset = Scale(lvCylAxis, lrCylinder.mDimensions.mV.x);
-    const Vector3 lvRimPlus    = MaddScalar(lvCylAxis, lrCylinder.mDimensions.mV.x, lrCylinder.mPos);
-    const Vector3 lvRimMinus   = SepSub(lrCylinder.mPos, lvAxisOffset);
+    const Vector3 lvAxisOffset = Mult(lvCylAxis, lrCylinder.mDimensions.mV.x);
+    const Vector3 lvRimPlus    = Add(Mult(lvCylAxis, lrCylinder.mDimensions.mV.x), lrCylinder.mPos);
+    const Vector3 lvRimMinus   = Subtract(lrCylinder.mPos, lvAxisOffset);
 
     if (lrOther.mNumEdgeDirections == 1)
     {
@@ -1471,7 +1452,7 @@ u32 FindBestSepDirWithCylinder_FindCandidates(
                               lrOther.mPos, lvOtherAxis, 0.0f, lfOtherHalf,
                               lapCandidates, &luNumDirs);
 
-        AddRimToEdgeCandidate(lvRimMinus, SepNegate(lvCylAxis), lvRimRadius,
+        AddRimToEdgeCandidate(lvRimMinus, (-lvCylAxis), lvRimRadius,
                               lrOther.mPos, lvOtherAxis, 0.0f, lfOtherHalf,
                               lapCandidates, &luNumDirs);
 
@@ -1491,15 +1472,15 @@ u32 FindBestSepDirWithCylinder_FindCandidates(
         for (u32 luEnd = 0u; luEnd < 2u; ++luEnd)
         {
             const Vector3 lvRimCentre = (luEnd == 0u) ? lvRimPlus : lvRimMinus;
-            const Vector3 lvDelta     = SepSub(lvRimCentre, lrOther.mPos);
+            const Vector3 lvDelta     = Subtract(lvRimCentre, lrOther.mPos);
 
-            const VecFloat lvSH0 = SignedHalfExtent(lrDims, 0u, Dot3(lvDelta, lrAxis0));
-            const VecFloat lvSH1 = SignedHalfExtent(lrDims, 1u, Dot3(lvDelta, lrAxis1));
-            const VecFloat lvSH2 = SignedHalfExtent(lrDims, 2u, Dot3(lvDelta, lrAxis2));
+            const VecFloat lvSH0 = SignedHalfExtent(lrDims, 0u, Dot(lvDelta, lrAxis0));
+            const VecFloat lvSH1 = SignedHalfExtent(lrDims, 1u, Dot(lvDelta, lrAxis1));
+            const VecFloat lvSH2 = SignedHalfExtent(lrDims, 2u, Dot(lvDelta, lrAxis2));
 
-            Vector3 lvVertex = MaddScalar(lrAxis0, lvSH0.mV.x, Scale(lrAxis1, lvSH1.mV.x));
-            lvVertex = MaddScalar(lrAxis2, lvSH2.mV.x, lvVertex);
-            lvVertex = SepAdd(lvVertex, lrOther.mPos);
+            Vector3 lvVertex = Add(Mult(lrAxis0, lvSH0.mV.x), Mult(lrAxis1, lvSH1.mV.x));
+            lvVertex = Add(Mult(lrAxis2, lvSH2.mV.x), lvVertex);
+            lvVertex = Add(lvVertex, lrOther.mPos);
 
             AddRimToEdgeCandidate(lvRimCentre, lvCylAxis, lvRimRadius,
                                   lvVertex, lrAxis0, -lvSH0.mV.x, lrDims.mV.x,
@@ -1512,31 +1493,31 @@ u32 FindBestSepDirWithCylinder_FindCandidates(
                                   lapCandidates, &luNumDirs);
         }
 
-        const VecFloat lvSA0 = SignedHalfExtent(lrDims, 0u, Dot3(lvCylAxis, lrAxis0));
-        const VecFloat lvSA1 = SignedHalfExtent(lrDims, 1u, Dot3(lvCylAxis, lrAxis1));
-        const VecFloat lvSA2 = SignedHalfExtent(lrDims, 2u, Dot3(lvCylAxis, lrAxis2));
+        const VecFloat lvSA0 = SignedHalfExtent(lrDims, 0u, Dot(lvCylAxis, lrAxis0));
+        const VecFloat lvSA1 = SignedHalfExtent(lrDims, 1u, Dot(lvCylAxis, lrAxis1));
+        const VecFloat lvSA2 = SignedHalfExtent(lrDims, 2u, Dot(lvCylAxis, lrAxis2));
 
-        Vector3 lvCorner = MaddScalar(lrAxis0, -lvSA0.mV.x, Scale(lrAxis1, lvSA1.mV.x));
-        lvCorner = MaddScalar(lrAxis2, lvSA2.mV.x, lvCorner);
-        lvCorner = SepAdd(lvCorner, lrOther.mPos);
+        Vector3 lvCorner = Add(Mult(lrAxis0, -lvSA0.mV.x), Mult(lrAxis1, lvSA1.mV.x));
+        lvCorner = Add(Mult(lrAxis2, lvSA2.mV.x), lvCorner);
+        lvCorner = Add(lvCorner, lrOther.mPos);
 
         AddAxisToEdgeCandidate(lrCylinder.mPos, lvCylAxis, lvCorner, lrAxis1,
                                -lvSA1.mV.x, lrDims.mV.y, lapCandidates, &luNumDirs);
         AddAxisToEdgeCandidate(lrCylinder.mPos, lvCylAxis, lvCorner, lrAxis2,
                                -lvSA2.mV.x, lrDims.mV.z, lapCandidates, &luNumDirs);
 
-        lvCorner = SepSub(Scale(lrAxis0, lvSA0.mV.x), Scale(lrAxis1, lvSA1.mV.x));
-        lvCorner = MaddScalar(lrAxis2, lvSA2.mV.x, lvCorner);
-        lvCorner = SepAdd(lvCorner, lrOther.mPos);
+        lvCorner = Subtract(Mult(lrAxis0, lvSA0.mV.x), Mult(lrAxis1, lvSA1.mV.x));
+        lvCorner = Add(Mult(lrAxis2, lvSA2.mV.x), lvCorner);
+        lvCorner = Add(lvCorner, lrOther.mPos);
 
         AddAxisToEdgeCandidate(lrCylinder.mPos, lvCylAxis, lvCorner, lrAxis2,
                                -lvSA2.mV.x, lrDims.mV.z, lapCandidates, &luNumDirs);
         AddAxisToEdgeCandidate(lrCylinder.mPos, lvCylAxis, lvCorner, lrAxis0,
                                -lvSA0.mV.x, lrDims.mV.x, lapCandidates, &luNumDirs);
 
-        lvCorner = MaddScalar(lrAxis0, lvSA0.mV.x, Scale(lrAxis1, lvSA1.mV.x));
-        lvCorner = SepSub(lvCorner, Scale(lrAxis2, lvSA2.mV.x));
-        lvCorner = SepAdd(lvCorner, lrOther.mPos);
+        lvCorner = Add(Mult(lrAxis0, lvSA0.mV.x), Mult(lrAxis1, lvSA1.mV.x));
+        lvCorner = Subtract(lvCorner, Mult(lrAxis2, lvSA2.mV.x));
+        lvCorner = Add(lvCorner, lrOther.mPos);
 
         AddAxisToEdgeCandidate(lrCylinder.mPos, lvCylAxis, lvCorner, lrAxis0,
                                -lvSA0.mV.x, lrDims.mV.x, lapCandidates, &luNumDirs);

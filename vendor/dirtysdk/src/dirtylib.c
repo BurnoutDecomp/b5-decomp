@@ -181,18 +181,14 @@ void NetPrintMemCode(const void* pMem, s32 iSize, const char* pTitle)
     memset(strOutput, ' ', 127);
     strOutput[127] = 0;
     NetPrintfCode("dirtylib: dumping memory for object %s (%d bytes)\n", pTitle, iSize);
-    for (iBytes = 0; iBytes < iSize; iBytes++)
+    for (iBytes = 0; iBytes < iSize; iBytes++, iOutput += 2)
     {
         u8 cByte = ((const u8*)pMem)[iBytes];
         strOutput[iOutput] = _hex[cByte >> 4];
         strOutput[iOutput + 1] = _hex[cByte & 15];
         // ARTIST 0x82B301EC..0x82B301FC tests __pctype_func()[c] & 0x157 only (no MB_CUR_MAX call):
         // the narrow branch of the XDK's isprint (ctype.h:210), _BLANK | _PUNCT | _ALPHA | _DIGIT.
-        if (__chvalidchk(cByte, (_BLANK | _PUNCT | _ALPHA | _DIGIT)) == 0)
-        {
-            cByte = '.';
-        }
-        strOutput[40 + iOutput / 2] = (char)cByte;
+        strOutput[40 + iOutput / 2] = __chvalidchk(cByte, (_BLANK | _PUNCT | _ALPHA | _DIGIT)) ? cByte : '.';
         if (iBytes > 0)
         {
             if (((iBytes + 1) % 16) == 0)
@@ -208,7 +204,6 @@ void NetPrintMemCode(const void* pMem, s32 iSize, const char* pTitle)
                 ++iOutput;
             }
         }
-        iOutput += 2;
     }
     if ((iBytes % 16) != 0)
     {

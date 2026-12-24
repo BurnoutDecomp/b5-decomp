@@ -43,31 +43,28 @@ namespace physics
 // ---------------------------------------------------------------------------
 RigidBody& RigidBody::operator=(const RigidBody& rOther)
 {
-    mQuat   = rOther.mQuat;     // +0x00  (lvx128/stvx128 register copy)
-    mCom    = rOther.mCom;      // +0x10
-    mVel    = rOther.mVel;      // +0x20
-    mOmega  = rOther.mOmega;    // +0x30
-    mRi     = rOther.mRi;       // +0x40
-    mUp     = rOther.mUp;       // +0x50
-    mAt     = rOther.mAt;       // +0x60
-    mIfull  = rOther.mIfull;    // +0x70
-    mIsplt  = rOther.mIsplt;    // +0x80
-    mForce  = rOther.mForce;    // +0x90
-    mTorque = rOther.mTorque;   // +0xA0  (ends at +0xAC)
-
-    // The ten w-lane payloads, in ascending console-offset order. Each line IS one of the
-    // `lwz/stw` (or `lfs/stfs`) pairs of the +0x10..+0xAC sweep; on the PC they are the
-    // named scalars the banner above describes.
-    mId      = rOther.mId;      // console +0x1C (mCom.w)
-    mRight   = rOther.mRight;   // console +0x2C (mVel.w)   -- callers that must keep their
-    mLeft    = rOther.mLeft;    // console +0x3C (mOmega.w)    links save/restore around this
-    mStasis  = rOther.mStasis;  // console +0x4C (mRi.w)
-    mInertia = rOther.mInertia; // console +0x5C (mUp.w)
-    mTag     = rOther.mTag;     // console +0x6C (mAt.w)
-    mInvm    = rOther.mInvm;    // console +0x7C (mIfull.w)
-    mState   = rOther.mState;   // console +0x8C (mIsplt.w)
-    mKine    = rOther.mKine;    // console +0x9C (mForce.w)
-    mCool    = rOther.mCool;    // console +0xAC (mTorque.w)
+    // Member order, as the asm copies: each three-float vector, then the scalar packed after it.
+    mQuat.mV = rOther.mQuat.mV;
+    mCom = rOther.mCom;
+    mId = rOther.mId;
+    mVel = rOther.mVel;
+    mRight = rOther.mRight;
+    mOmega = rOther.mOmega;
+    mLeft = rOther.mLeft;
+    mRi = rOther.mRi;
+    mStasis = rOther.mStasis;
+    mUp = rOther.mUp;
+    mInertia = rOther.mInertia;
+    mAt = rOther.mAt;
+    mTag = rOther.mTag;
+    mIfull = rOther.mIfull;
+    mInvm = rOther.mInvm;
+    mIsplt = rOther.mIsplt;
+    mState = rOther.mState;
+    mForce = rOther.mForce;
+    mKine = rOther.mKine;
+    mTorque = rOther.mTorque;
+    mCool = rOther.mCool;
     return *this;
 }
 

@@ -1,12 +1,14 @@
 #include "vendor/renderware/collision/TriangleKDTreeProcedural.hpp"
+#include "rw/core/arena/arena.h"
+#include "rw/core/base/rwptr/ptrnative.h"
 
 // rw::collision::TriangleKDTreeProcedural -- reconstructed from BURNOUT_X360_ARTIST.XEX and the DecFIGS DWARF
 // (trianglekdtreeprocedural.h). The six functions ARTIST holds, of which these are recovered:
 //   UpdateThis                @ 0x82BB0650   (vtable m_Update)
 //   GetResourceDescriptor     @ 0x82BB1098   (static)
 //   GetSizeThis               @ 0x82BB1120   (vtable m_GetSize)
-// Not recovered: LineIntersectionQueryThis @ 0x82BB0700 and BBoxOverlapQueryThis @ 0x82BB0C98 (the KD tree walks) and
-// Fixup @ 0x82BB1168, which reads a field at +0x90 of an arena-iterator block no dump describes.
+//   Fixup                     @ 0x82BB1168
+// Not recovered: LineIntersectionQueryThis @ 0x82BB0700 and BBoxOverlapQueryThis @ 0x82BB0C98 (the KD tree walks).
 
 namespace rw
 {
@@ -43,14 +45,51 @@ ResourceDescriptor TriangleKDTreeProcedural::GetResourceDescriptor(u32 luNumVert
     return ResourceDescriptor(luSize, 16);
 }
 
-// DWARF :256, ARTIST 0x82BB1168 (144 B): NOT RECOVERED, a loud trap stub (never a quiet fake). The asm calls the aggregate
-// fix-up, then rebases the tree, triangle, vertex and flag pointers by (this - word at +0x90 of the block passed in r4),
-// runs the tree's own fix-up (0x82BBBBE0, unnamed) and installs sm_vTable (0x82F91954); no dump describes that block.
-u32 TriangleKDTreeProcedural::Fixup(void* /*lpFixupInfo*/)
+// DWARF :256, ARTIST 0x82BB1168: the aggregate's fix-up, the four block pointers rebased from the saved address (the
+// iterator's offset, +0x90) to this one, the tree's own fix-up (0x82BBBBE0), and the vtable word sm_vTable (0x82F91954).
+u32 TriangleKDTreeProcedural::Fixup(void* lpPtr, core::arena::ArenaIterator* lpIterator)
+{
+    TriangleKDTreeProcedural* lpKdTree = static_cast<TriangleKDTreeProcedural*>(lpPtr);
+
+    if (!Aggregate::Fixup(lpPtr, lpIterator))
+    {
+        return 0;
+    }
+
+    const s32 liDelta = static_cast<u8*>(lpPtr) - reinterpret_cast<u8*>(lpIterator->offset);
+    lpKdTree->m_tris = reinterpret_cast<Triangle*>(reinterpret_cast<u8*>(lpKdTree->m_tris) + liDelta);
+    lpKdTree->m_verts = reinterpret_cast<math::vpu::Vector3*>(reinterpret_cast<u8*>(lpKdTree->m_verts) + liDelta);
+    lpKdTree->m_map = reinterpret_cast<KDTree*>(reinterpret_cast<u8*>(lpKdTree->m_map) + liDelta);
+    lpKdTree->m_flags = reinterpret_cast<u32*>(reinterpret_cast<u8*>(lpKdTree->m_flags) + liDelta);
+    KDTree::Fixup(lpKdTree->m_map, lpIterator);
+    lpKdTree->m_vTable = &sm_vTable;
+    return 1;
+}
+
+// ARTIST 0x82BB0700 and 0x82BB0C98: the KD tree walks, not recovered. The table below needs them.
+u32 TriangleKDTreeProcedural::LineIntersectionQueryThis(VolumeLineQuery* /*lpQuery*/, const math::vpu::Matrix44Affine* /*lpTransform*/)
 {
     __debugbreak();
     return 0;
 }
+
+u32 TriangleKDTreeProcedural::BBoxOverlapQueryThis(VolumeBBoxQuery* /*lpQuery*/, const math::vpu::Matrix44Affine* /*lpTransform*/)
+{
+    __debugbreak();
+    return 0;
+}
+
+// DWARF :315, ARTIST 0x82F91954.
+Aggregate::VTable TriangleKDTreeProcedural::sm_vTable =
+{
+    RWCOBJECTTYPE_TRIANGLEKDTREEPROCEDURAL,
+    reinterpret_cast<Aggregate::GetSizeFn>(&TriangleKDTreeProcedural::GetSizeThis),
+    16,
+    1,
+    static_cast<Aggregate::UpdateFn>(&TriangleKDTreeProcedural::UpdateThis),
+    static_cast<Aggregate::LineIntersectionQueryFn>(&TriangleKDTreeProcedural::LineIntersectionQueryThis),
+    static_cast<Aggregate::BBoxOverlapQueryFn>(&TriangleKDTreeProcedural::BBoxOverlapQueryThis)
+};
 
 } // namespace collision
 } // namespace rw

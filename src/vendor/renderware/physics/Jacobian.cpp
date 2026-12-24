@@ -18,8 +18,7 @@ namespace physics
 // ---------------------------------------------------------------------------
 // Jacobian_RQD::Create @ 0x82BC0FA8
 //
-// The 27 intermediates (v2..v27) and the 16 output stores are transcribed verbatim from the
-// asm, which the fmuls/fadds/fsubs sequence confirms store-for-store. Inputs:
+// Each of the 16 output stores is one sum of four products, in the asm's store order and operand order. Inputs:
 //   lpA (r4): a0..a3 = lfs 0/4/8/0xC(r4)      -- qA'
 //   lpB (r5): b0..b3 = lfs 0/4/8/0xC(r5)      -- qB'
 // Output mData[i] is the store at byte offset 4*i.
@@ -34,56 +33,25 @@ namespace physics
 Jacobian_RQD* Jacobian_RQD::Create(const rw::math::vpu::Quaternion* lpA,
                                    const rw::math::vpu::Quaternion* lpB)
 {
-    const __vector4 lA = __lvx(lpA, 0);
-    const __vector4 lB = __lvx(lpB, 0);
-    const f32 a0 = lA.v[0], a1 = lA.v[1], a2 = lA.v[2], a3 = lA.v[3];
-    const f32 b0 = lB.v[0], b1 = lB.v[1], b2 = lB.v[2], b3 = lB.v[3];
+    const f32 a0 = lpA->mV.v[0], a1 = lpA->mV.v[1], a2 = lpA->mV.v[2], a3 = lpA->mV.v[3];
+    const f32 b0 = lpB->mV.v[0], b1 = lpB->mV.v[1], b2 = lpB->mV.v[2], b3 = lpB->mV.v[3];
 
-    // Intermediates v2..v27 (verbatim from the asm/pseudocode).
-    const f32 v2  = b2 * a3;
-    const f32 v3  = b2 * a0;
-    const f32 v4  = b0 * a2;
-    const f32 v5  = b0 * a3;
-    const f32 v6  = b0 * a1;
-    const f32 v7  = b3 * a0;
-    const f32 v8  = b0 * a0;
-    const f32 v9  = b3 * a2;
-    const f32 v10 = b1 * a2;
-    const f32 v11 = b1 * a0;
-    const f32 v12 = b2 * a1;
-    const f32 v13 = b1 * a1;
-    const f32 v14 = b3 * a3;
-    const f32 v15 = b2 * a2;
-    const f32 v16 = (b2 * a3) - (b3 * a2);
-    const f32 v17 = (b3 * a1) + (b1 * a3);
-    const f32 v18 = (b3 * a1) - (b1 * a3);
-    const f32 v19 = ((b0 * a3) - (b3 * a0)) + (b1 * a2);
-    const f32 v20 = ((b3 * a2) + (b2 * a3)) + (b1 * a0);
-    const f32 v21 = (b2 * a2) + (b3 * a3);
-    const f32 v22 = ((b1 * a0) + (b0 * a1)) - (b2 * a3);
-    const f32 v23 = (b3 * a0) - (b0 * a3);
-    const f32 v24 = (b2 * a1) + (b1 * a2);
-    const f32 v25 = ((b1 * a3) - (b3 * a1)) + (b2 * a0);
-    const f32 v26 = ((b0 * a0) + (b3 * a3)) - (b1 * a1);
-    const f32 v27 = ((b1 * a1) + (b3 * a3)) - (b2 * a2);
-
-    // 16 stores; index = byte offset / 4.
-    mData[2]  = (((b0 * a2) + (b2 * a0)) - (b1 * a3)) - (b3 * a1);  // +0x08
-    mData[3]  = v19 - v12;                                          // +0x0C
-    mData[0]  = v26 - v15;                                          // +0x00
-    mData[4]  = v22 - v9;                                           // +0x10
-    mData[5]  = v27 - v8;                                           // +0x14
-    mData[7]  = v25 - v4;                                           // +0x1C
-    mData[8]  = (v17 + v4) + v3;                                    // +0x20
-    mData[10] = (v21 - v8) - v13;                                   // +0x28
-    mData[11] = (v16 + v6) - v11;                                   // +0x2C
-    mData[12] = (v23 + v10) - v12;                                  // +0x30
-    mData[13] = (v18 + v3) - v4;                                    // +0x34
-    mData[1]  = v20 + v6;                                           // +0x04
-    mData[6]  = (v24 + v7) + v5;                                    // +0x18
-    mData[9]  = (v24 - v5) - v7;                                    // +0x24
-    mData[14] = ((v9 - v2) + v6) - v11;                             // +0x38
-    mData[15] = ((v15 + v13) + v8) + v14;                           // +0x3C
+    mData[2] = b0 * a2 + b2 * a0 - b1 * a3 - b3 * a1;
+    mData[3] = b0 * a3 - b3 * a0 + b1 * a2 - b2 * a1;
+    mData[0] = b0 * a0 + b3 * a3 - b1 * a1 - b2 * a2;
+    mData[4] = b1 * a0 + b0 * a1 - b2 * a3 - b3 * a2;
+    mData[5] = b1 * a1 + b3 * a3 - b2 * a2 - b0 * a0;
+    mData[7] = b1 * a3 - b3 * a1 + b2 * a0 - b0 * a2;
+    mData[8] = b3 * a1 + b1 * a3 + b0 * a2 + b2 * a0;
+    mData[10] = b2 * a2 + b3 * a3 - b0 * a0 - b1 * a1;
+    mData[11] = b2 * a3 - b3 * a2 + b0 * a1 - b1 * a0;
+    mData[12] = b3 * a0 - b0 * a3 + b1 * a2 - b2 * a1;
+    mData[13] = b3 * a1 - b1 * a3 + b2 * a0 - b0 * a2;
+    mData[1] = b3 * a2 + b2 * a3 + b1 * a0 + b0 * a1;
+    mData[6] = b2 * a1 + b1 * a2 + b3 * a0 + b0 * a3;
+    mData[9] = b2 * a1 + b1 * a2 - b0 * a3 - b3 * a0;
+    mData[14] = b3 * a2 - b2 * a3 + b0 * a1 - b1 * a0;
+    mData[15] = b2 * a2 + b1 * a1 + b0 * a0 + b3 * a3;
 
     return this;
 }
@@ -102,21 +70,11 @@ Jacobian_RQD* Jacobian_RQD::Create(const rw::math::vpu::Quaternion* lpA,
 rw::math::vpu::Matrix33* DriveJacobian::GetMatIBT(rw::math::vpu::Matrix33* lpDst,
                                                   const Jacobian* lpJac)
 {
-    rw::math::vpu::Vector3 lRows[3];
-
-    for (u32 luRow = 0u; luRow < 3u; ++luRow)
-    {
-        const u32 luBase = 13u + luRow * 4u;          // rows 13, 17, 21
-        lRows[luRow].mV.v[0] = lpJac->mRows[luBase + 0u].mV.v[3]; // +0xDC + i*0x40
-        lRows[luRow].mV.v[1] = lpJac->mRows[luBase + 1u].mV.v[3]; // +0xEC + i*0x40
-        lRows[luRow].mV.v[2] = lpJac->mRows[luBase + 2u].mV.v[3]; // +0xFC + i*0x40
-        lRows[luRow].mV.u[3] = 0; // `li r11,0` / `stw r11,0(rN)`
-    }
-
-    // `stvx128 v0,r0,r3` / `stvx128 v13,r3,r7(=0x10)` / `stvx128 v12,r3,r6(=0x20)`
-    lpDst->xAxis = lRows[0];
-    lpDst->yAxis = lRows[1];
-    lpDst->zAxis = lRows[2];
+    // The three rows are constructor arguments, so the last is built first (0x82BC1128 reads +0x15C first).
+    *lpDst = rw::math::vpu::Matrix33(
+        rw::math::vpu::Vector3(lpJac->mRows[13].mV.v[3], lpJac->mRows[14].mV.v[3], lpJac->mRows[15].mV.v[3]),
+        rw::math::vpu::Vector3(lpJac->mRows[17].mV.v[3], lpJac->mRows[18].mV.v[3], lpJac->mRows[19].mV.v[3]),
+        rw::math::vpu::Vector3(lpJac->mRows[21].mV.v[3], lpJac->mRows[22].mV.v[3], lpJac->mRows[23].mV.v[3]));
     return lpDst;
 }
 

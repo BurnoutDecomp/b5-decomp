@@ -19,7 +19,7 @@ extern "C" void LobbyMSort(void* refptr, void* base, s32 nmemb, s32 size, LobbyS
     s32* rbuf;
     s32* rget;
     s32* rput;
-    s32 rtmp[512 + 1];      // 511 single-element runs plus the two terminators need 513
+    s32 rtmp[512];
     char** mbuf[2];
     char** msrc;
     char** mdst;
@@ -35,8 +35,8 @@ extern "C" void LobbyMSort(void* refptr, void* base, s32 nmemb, s32 size, LobbyS
     // scratch: run lengths, two pointer arrays, one element
     if (nmemb < 512)
     {
-        mbuf[0] = mtmp[0];
         rbuf = rtmp;
+        mbuf[0] = mtmp[0];
         mbuf[1] = mtmp[1];
     }
     else
@@ -55,51 +55,55 @@ extern "C" void LobbyMSort(void* refptr, void* base, s32 nmemb, s32 size, LobbyS
     }
 
     // split the input into ascending runs
-    msrc = mbuf[0];
-    msrc[0] = static_cast<char*>(base);
-    rput = rbuf;
-    rput[0] = 1;
     {
-        char* p;
-        char* q = static_cast<char*>(base) + (nmemb * size);
-        for (p = static_cast<char*>(base) + size; p != q; p += size)
+        char* p = static_cast<char*>(base);
+        char* q = p + (nmemb * size);
+
+        msrc = mbuf[0];
+        *msrc = p;
+        p += size;
+
+        rput = rbuf;
+        *rput = 1;
+
+        for (; p != q; p += size)
         {
-            if (compare(refptr, *msrc, p) > 0)
-            {
-                *++rput = 1;
-            }
-            else
+            if (compare(refptr, *msrc, p) <= 0)
             {
                 *rput += 1;
             }
+            else
+            {
+                *++rput = 1;
+            }
             *++msrc = p;
         }
+        *++rput = 0;
+        *++rput = 0;
     }
-    rput[1] = 0;
-    rput[2] = 0;
 
     // merge run pairs until a single run remains
-    for (pass = 0; rbuf[1] != 0; ++pass)
+    pass = 0;
+    while (rbuf[1] != 0)
     {
-        s32 r1;
-        s32 r2;
-        char** xbeg;
-        char** xend;
-        char** ybeg;
-        char** yend;
-
+        rget = rput = rbuf;
         msrc = mbuf[pass & 1];
         mdst = mbuf[~pass & 1];
-        rget = rbuf;
-        rput = rbuf;
-        r1 = *rget++;
-        r2 = *rget++;
-        xbeg = msrc;
-        xend = xbeg + r1;
-        while (r1 != 0)
+
+        for (;;)
         {
-            ybeg = xend;
-            yend = ybeg + r2;
+            s32 r1 = *rget++;
+            s32 r2 = *rget++;
+            char** xbeg = msrc;
+            char** xend = xbeg + r1;
+            char** ybeg = xend;
+            char** yend = ybeg + r2;
+
+            if (r1 == 0)
+            {
+                break;
+            }
+
             for (;;)
             {
                 if (xbeg == xend)
@@ -110,7 +114,11 @@ extern "C" void LobbyMSort(void* refptr, void* base, s32 nmemb, s32 size, LobbyS
                     }
                     *mdst++ = *ybeg++;
                 }
-                else if ((ybeg == yend) || (compare(refptr, *xbeg, *ybeg) <= 0))
+                else if (ybeg == yend)
+                {
+                    *mdst++ = *xbeg++;
+                }
+                else if (compare(refptr, *xbeg, *ybeg) <= 0)
                 {
                     *mdst++ = *xbeg++;
                 }
@@ -119,14 +127,13 @@ extern "C" void LobbyMSort(void* refptr, void* base, s32 nmemb, s32 size, LobbyS
                     *mdst++ = *ybeg++;
                 }
             }
+
+            msrc = yend;
             *rput++ = r1 + r2;
-            xbeg = yend;
-            r1 = *rget++;
-            r2 = *rget++;
-            xend = xbeg + r1;
         }
-        rput[0] = 0;
-        rput[1] = 0;
+        *rput++ = 0;
+        *rput++ = 0;
+        pass += 1;
     }
 
     // move the elements into sorted order, following each permutation cycle once
@@ -139,19 +146,17 @@ extern "C" void LobbyMSort(void* refptr, void* base, s32 nmemb, s32 size, LobbyS
         msrc = mbuf[pass & 1];
         for (i = 0; i < nmemb; ++i)
         {
-            if (msrc[i] == NULL)
+            if (msrc[i] != NULL)
             {
-                continue;
-            }
-            memcpy(xbuf, msrc[i], size);
-            for (j = i, k = (s32)((msrc[j] - static_cast<char*>(base)) / size); k != i;
-                 j = k, k = (s32)((msrc[j] - static_cast<char*>(base)) / size))
-            {
-                memcpy(msrc[j], msrc[k], size);
+                memcpy(xbuf, msrc[i], size);
+                for (j = i; (k = (msrc[j] - static_cast<char*>(base)) / size) != i; j = k)
+                {
+                    memcpy(msrc[j], msrc[k], size);
+                    msrc[j] = NULL;
+                }
+                memcpy(msrc[j], xbuf, size);
                 msrc[j] = NULL;
             }
-            memcpy(msrc[j], xbuf, size);
-            msrc[j] = NULL;
         }
     }
 

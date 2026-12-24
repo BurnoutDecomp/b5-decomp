@@ -74,7 +74,7 @@ namespace CgsResource
         // DWARF declares u8 mau8FakeIter[360] (the PS3 layout); ARTIST clears 0x15C bytes (0x828A9098).
         u8 mau8FakeIter[348];
         memset(mau8FakeIter, 0, sizeof(mau8FakeIter));
-        static_cast<TriangleKDTreeProcedural*>(volume->GetAggregate())->Fixup(mau8FakeIter);
+        TriangleKDTreeProcedural::Fixup(volume->GetAggregate(), reinterpret_cast<rw::core::arena::ArenaIterator*>(mau8FakeIter));
     }
 
     void KdTreeResourceType::GetImportPointer(const void*, uint32_t, uint32_t*, const void**) const

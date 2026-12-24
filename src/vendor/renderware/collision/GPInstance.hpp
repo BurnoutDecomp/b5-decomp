@@ -450,7 +450,7 @@ rw::math::vpu::Vector3 RimToEdge(rw::math::vpu::Vector3 aRimCentre, rw::math::vp
 
 // 82BB56C8 reads reference arguments r3..r9 and writes the Vector3 at r10.
 // Radius VecFloat is inferred from the broadcast producer and register ABI.
-RwBool RimToRim(const rw::math::vpu::Vector3& aRimCentre1, const rw::math::vpu::Vector3& aRimAxis1, const rw::math::vpu::VecFloat& aRimRadius1,
+bool RimToRim(const rw::math::vpu::Vector3& aRimCentre1, const rw::math::vpu::Vector3& aRimAxis1, const rw::math::vpu::VecFloat& aRimRadius1,
                 const rw::math::vpu::Vector3& aRimCentre2, const rw::math::vpu::Vector3& aRimAxis2, const rw::math::vpu::VecFloat& aRimRadius2,
                 const rw::math::vpu::Vector3& aSepDir, rw::math::vpu::Vector3* lpCandidate);
 

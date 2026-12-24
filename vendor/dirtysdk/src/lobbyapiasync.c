@@ -585,10 +585,7 @@ static void _LobbyApiAsyncProcess_pop(LobbyApiRefT* pLobbyApi, char* pData, int3
     TagFieldGetString(TagFieldFind(pData, "G"), strList2, sizeof(strList2), "");
     TagFieldGetString(TagFieldFind(pData, "GC"), strList3, sizeof(strList3), "");
 
-    pStr = strList;
-    pStr2 = strList2;
-    pStr3 = strList3;
-    while (*pStr != '\0')
+    for (pStr = strList, pStr2 = strList2, pStr3 = strList3; *pStr != '\0'; )
     {
         for (iIdx = 0; (*pStr >= '0') && (*pStr <= '9'); pStr++)
         {
@@ -674,10 +671,9 @@ void LobbyApiAsyncMoveRoom(LobbyApiRefT* pLobbyApi, char* pData)
     iRoom = TagFieldGetNumber(TagFieldFind(pData, "LIDENT"), -1);
     if (iRoom >= 0)
     {
-        iGameCount = TagFieldGetNumber(TagFieldFind(pData, "LGC"), -1);
-        iInGame = TagFieldGetNumber(TagFieldFind(pData, "LGCOUNT"), -1);
-        iPop = TagFieldGetNumber(TagFieldFind(pData, "LCOUNT"), 0);
-        LobbyApiPopul(pLobbyApi, iRoom, iPop, iInGame, iGameCount);
+        LobbyApiPopul(pLobbyApi, iRoom, TagFieldGetNumber(TagFieldFind(pData, "LCOUNT"), 0),
+                      TagFieldGetNumber(TagFieldFind(pData, "LGCOUNT"), -1),
+                      TagFieldGetNumber(TagFieldFind(pData, "LGC"), -1));
     }
 
     iRoom = TagFieldGetNumber(TagFieldFind(pData, "IDENT"), 0);

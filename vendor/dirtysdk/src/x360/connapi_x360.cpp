@@ -7,6 +7,8 @@
 #include "dirtylib.h"
 #include "platform.h"
 #include "voip.h"
+#include "netconn.h"
+#include "dirtylib_x360_internal.h"
 #include <cstddef>
 #include <cstring>
 
@@ -59,366 +61,18 @@ CGS_STATIC_ASSERT((offsetof(ConnApiRefT, strNonce) == 0x160), "ConnApi nonce");
 CGS_STATIC_ASSERT((offsetof(ConnApiRefT, eState) == 0x174), "ConnApi state");
 CGS_STATIC_ASSERT((offsetof(ConnApiRefT, ClientList) == 0x234), "ConnApi client list");
 
-extern "C" const ConnApiClientListT* ConnApiGetClientList(ConnApiRefT* ref)
-{
-    return &ref->ClientList;
-}
-
-extern "C" void ConnApiStop(ConnApiRefT* ref)
-{
-    if (!ref->eState)
-        NetPrintfCode("connapi: can't disconnect when in idle state\n");
-    else if (ref->eState == 5)
-        NetPrintfCode("connapi: can't disconnect when already disconnecting\n");
-    else
-    {
-        NetPrintfCode("connapi: ending current game\n");
-        ProtoMangleControl(ref->pProtoMangle, 0x73746f70, 0, 0, 0);
-    }
-}
-
-extern "C" void ConnApiOnline(ConnApiRefT* ref, const char* game,
-                              const char* self, const DirtyAddrT* addr)
-{
-    DirtyMemGroupEnter(ref->iMemGroup);
-    if (ref->bTunnelEnabled)
-    {
-        ref->pProtoTunnel = ProtoTunnelCreate(ref->ClientList.iMaxClients - 1, ref->iTunnelPort);
-        if (!ref->pProtoTunnel) ref->bTunnelEnabled = 0;
-    }
-    if (ref->bVoipEnabled)
-    {
-        ref->pVoipRef = VoipGetRef();
-        if (!ref->pVoipRef)
-        {
-            NetPrintfCode("connapi: starting VoIP with iMaxClients=%d\n", ref->ClientList.iMaxClients);
-            ref->pVoipRef = VoipStartup(ref->ClientList.iMaxClients);
-            ref->bVoipOwner = 1;
-        }
-    }
-    if (ref->pVoipRef) VoipControl(ref->pVoipRef, 0x74696d65, ref->iTimeout);
-    ProtoMangleControl(ref->pProtoMangle, 0x73656c66, 0, 0, addr);
-    if (ref->pVoipRef) VoipSetLocalUser(ref->pVoipRef, addr->strMachineAddr);
-    ds_strnzcpy(ref->strGameName, game, 32);
-    ds_strnzcpy(ref->strSelfName, self, 32);
-    std::memcpy(&ref->SelfAddr, addr, sizeof(ref->SelfAddr));
-    DirtyMemGroupLeave();
-}
-
 extern "C" s32 ProtoMangleStatus(ProtoMangleRefT*, s32, void*, s32);
 
-// ARTIST 0x82B155E0.
-extern "C" s32 ConnApiStatus(ConnApiRefT* ref, s32 select, void* buffer, s32 size)
-{
-    switch (select)
-    {
-    case 0x63626670: // cbfp
-        if (buffer && static_cast<u32>(size) >= 4)
-        { std::memcpy(buffer, &ref->pCallback, 4); return 0; }
-        break;
-    case 0x63627570: // cbup
-        if (buffer && static_cast<u32>(size) >= 4)
-        { std::memcpy(buffer, &ref->pUserData, 4); return 0; }
-        break;
-    case 0x67707274: return ref->uGamePort; // gprt
-    case 0x67736d64: // gsmd
-        if ((ref->uGameServFallback & 1) ||
-            (ref->uGameServAddr && (ref->uGameServConnMode & 1))) return ref->eGameServMode;
-        break;
-    case 0x67737276: // gsrv
-        if (buffer && static_cast<u32>(size) >= sizeof(ref->GameServer))
-        { std::memcpy(buffer, &ref->GameServer, sizeof(ref->GameServer)); return 0; }
-        break;
-    case 0x686f7374: // host
-        if (buffer && ref->ClientList.iNumClients > 0)
-        {
-            ds_strnzcpy(static_cast<char*>(buffer),
-                        ref->ClientList.Clients[ref->iHostIndex].UserInfo.strName, size);
-            return ref->eState == 3;
-        }
-        break;
-    case 0x696e676d: return ref->eState != 0; // ingm
-    case 0x6c627566: return ref->iLinkBufSize; // lbuf
-    case 0x6d696e70: return ref->iGameMinp; // minp
-    case 0x6d6f7574: return ref->iGameMwid; // mout, ARTIST loads +0xDC at 0x82B157C8
-    case 0x6d776964: return ref->iGameMout; // mwid, ARTIST loads +0xD8 at 0x82B157E0
-    case 0x70656572: return ref->bPeerWeb; // peer
-    case 0x73656c66: return ref->iSelf; // self
-    case 0x73657373: // sess
-        if (ref->strSession[0])
-        { ds_strnzcpy(static_cast<char*>(buffer), ref->strSession, size); return 0; }
-        break;
-    case 0x74756e6c: return ref->bTunnelEnabled; // tunl
-    case 0x74797065: return ref->uConnFlags; // type
-    case 0x76707274: return ref->uVoipPort; // vprt
-    }
-    return ProtoMangleStatus(ref->pProtoMangle, select, buffer, size);
-}
-
-#include "netconn.h"
 extern "C" ProtoMangleRefT* ProtoMangleCreate(const char*, s32, const char*, const char*);
 extern "C" void ProtoMangleDestroy(ProtoMangleRefT*);
 
-namespace {
-// ARTIST 0x82B14348, with strings and pointer-table ordering recovered from the image.
-void DefaultCallback(ConnApiRefT*, ConnApiCbInfoT* info, void*)
-{
-    static const char* const states[] = {
-        "CONNAPI_STATUS_INIT", "CONNAPI_STATUS_CONN", "CONNAPI_STATUS_MNGL",
-        "CONNAPI_STATUS_ACTV", "CONNAPI_STATUS_CLSE", "CONNAPI_STATUS_DISC",
-        "CONNAPI_STATUS_DEST"
-    };
-    static const char* const types[] = {"CONNAPI_CBTYPE_GAMEEVENT", "CONNAPI_CBTYPE_VOIPEVENT", 0};
-    NetPrintfCode("connapi: client %d) [%s] %s -> %s\n", info->iClientId,
-                  types[info->eType], states[info->eOldStatus], states[info->eNewStatus]);
-}
-
-// ARTIST 0x82B16148.
-void _ConnApiIdle(void* data, u32)
-{
-    ConnApiRefT* ref = static_cast<ConnApiRefT*>(data);
-    if (ref->bAutoUpdate == 1) ConnApiUpdate(ref);
-}
-}
-
-// ARTIST 0x82B16160.
-extern "C" ConnApiRefT* ConnApiCreate(s32 gamePort, s32 maxClients,
-                                    ConnApiCallbackT* callback, void* userData)
-{
-    s32 memGroup = DirtyMemGroupQuery();
-    s32 size = static_cast<s32>(188u * static_cast<u32>(maxClients) + 760u);
-    ConnApiRefT* ref = static_cast<ConnApiRefT*>(DirtyMemAlloc(size, 0x636f6e6e, memGroup));
-    if (!ref)
-    {
-        NetPrintfCode("connapi: could not allocate module state\n");
-        return 0;
-    }
-    std::memset(ref, 0, size);
-    ref->iMemGroup = memGroup;
-    ref->pProtoMangle = ProtoMangleCreate(0, 3658, 0, 0);
-    if (!ref->pProtoMangle)
-    {
-        NetPrintfCode("connapi: unable to create protomangle ref\n");
-        DirtyMemFree(ref, 0x636f6e6e, ref->iMemGroup);   // ARTIST 0x82B16208 lwz r5,8(r31)
-        return 0;
-    }
-    ref->uSessionFlags = ProtoMangleStatus(ref->pProtoMangle, 0x73666c67, 0, 0);
-    ref->uGamePort = static_cast<u16>(gamePort);
-    ref->ClientList.iMaxClients = maxClients;
-    ref->uVoipPort = 6000;
-    ref->pCallback = callback ? callback : DefaultCallback;
-    ref->pUserData = userData;
-    ref->uClientId = 1;
-    ref->iLinkBufSize = 1024;
-    ref->uConnFlags = 3;
-    ref->iTimeout = 15000;
-    ref->iTunnelPort = 1000;
-    ref->uGameServConnMode = 3;
-    ref->uGameServFallback = 0;
-    ref->bVoipEnabled = 1;
-    ref->bAutoUpdate = 1;
-    NetConnIdleAdd(_ConnApiIdle, ref);
-    return ref;
-}
-
-// ARTIST 0x82B163D0.
-extern "C" void ConnApiDestroy(ConnApiRefT* ref)
-{
-    if (ref->eState && ref->eState != 5) ConnApiDisconnect(ref);
-    NetConnIdleDel(_ConnApiIdle, ref);
-    if (ref->pProtoMangle)
-    {
-        ProtoMangleDestroy(ref->pProtoMangle);
-        ref->pProtoMangle = 0;
-    }
-    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
-        ref->ClientList.Clients[i].UserInfo.uAddr = 0;
-    if (ref->pVoipRef && ref->bVoipOwner == 1) VoipShutdown(ref->pVoipRef);
-    if (ref->pProtoTunnel) ProtoTunnelDestroy(ref->pProtoTunnel);
-    DirtyMemFree(ref, 0x636f6e6e, ref->iMemGroup);
-}
-
-#include "dirtylib_x360_internal.h"
 struct NetGameUtilRefT;
 extern "C" void NetGameLinkDestroy(NetGameLinkRefT*);
 extern "C" void NetGameUtilDestroy(NetGameUtilRefT*);
 
-namespace {
-void _ConnApiUpdateCallback(ConnApiRefT* ref, s32 clientIndex, s32 type, s32 oldStatus, s32 newStatus);
-
-// ARTIST 0x82B14210.
-void _ConnApiDestroyGameConnection(ConnApiRefT* ref, ConnApiClientT* client, s32 index, const char* reason)
-{
-    // The connection teardown tracks this as u32 (DecFIGS connapi.c:987).
-    const u32 bRefsDestroyed = client->uReservedA8 != 0 || client->pGameLinkRef != 0;
-    NetPrintfCode("connapi: destroying game connection to user %s: %s\n", client->UserInfo.strName, reason);
-    if (client->pGameLinkRef)
-    {
-        NetGameLinkDestroy(client->pGameLinkRef);
-        client->pGameLinkRef = 0;
-    }
-    if (client->pGameUtilRef)
-    {
-        NetGameUtilDestroy(static_cast<NetGameUtilRefT*>(client->pGameUtilRef));
-        client->pGameUtilRef = 0;
-    }
-    client->GameInfo.eStatus = 5;
-    if (bRefsDestroyed)
-        _ConnApiUpdateCallback(ref, index, CgsNetwork::DirtySock::CONNAPI_CBTYPE_GAMEEVENT,
-                      CgsNetwork::DirtySock::CONNAPI_STATUS_DISC, CgsNetwork::DirtySock::CONNAPI_STATUS_DEST);
-}
-
-// ARTIST 0x82B142B8.
-void _ConnApiDisconnectClient(ConnApiRefT* ref, ConnApiClientT* client, s32 index, const char* reason)
-{
-    _ConnApiDestroyGameConnection(ref, client, index, reason);
-    NetPrintfCode("connapi: destroying voip connection to user %s: %s at %d\n",
-                  client->UserInfo.strName, reason, NetTick());
-    if (client->iVoipConnId >= 0)
-    {
-        VoipDisconnect(ref->pVoipRef, client->iVoipConnId);
-        client->iVoipConnId = -1;
-    }
-    client->VoipInfo.eStatus = 5;
-    if (ref->bTunnelEnabled)
-    {
-        ProtoTunnelFree(ref->pProtoTunnel, static_cast<u32>(client->iTunnelId), 0);
-        client->iTunnelId = 0;
-    }
-}
-}
-
-// ARTIST 0x82B154B8. The current public header declares an integer result;
-// the X360 return register retains the called routine's result.
-extern "C" s32 ConnApiDisconnect(ConnApiRefT* ref)
-{
-    if (!ref->eState) return NetPrintfCode("connapi: can't disconnect when in idle state\n");
-    if (ref->eState == 5) return NetPrintfCode("connapi: can't disconnect when already disconnecting\n");
-    NetPrintfCode("connapi: disconnecting\n");
-    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
-        if (i != ref->iSelf) _ConnApiDisconnectClient(ref, &ref->ClientList.Clients[i], i, "disconnect");
-    if (ref->uGameServAddr && ref->eGameServMode == 1)
-    {
-        _ConnApiDisconnectClient(ref, &ref->GameServer, 0, "disconnect");
-        std::memset(&ref->GameServer, 0, sizeof(ref->GameServer));
-    }
-    ref->ClientList.iNumClients = 0;
-    std::memset(&ref->ClientList.Clients[0], 0, sizeof(ref->ClientList.Clients[0]));
-    s32 result = ProtoMangleControl(ref->pProtoMangle, 0x64656c65, 0, 0, 0);
-    ref->eState = 5;
-    return result;
-}
-
 struct SocketT;
 extern "C" s32 SocketControl(SocketT*, s32, s32, void*, void*);
 extern "C" const char* SocketInAddrGetText(s32);
-
-// ARTIST 0x82B158B8.
-extern "C" s32 ConnApiControl(ConnApiRefT* ref, s32 control, s32 value,
-                              s32 value2, const void* data)
-{
-    switch (control)
-    {
-    case 0x6175746f: ref->bAutoUpdate = static_cast<u8>(value); return 0; // auto
-    case 0x63626670: ref->pCallback = reinterpret_cast<ConnApiCallbackT*>(const_cast<void*>(data)); return 0;
-    case 0x63627570: ref->pUserData = const_cast<void*>(data); return 0;
-    case 0x64697374: // dist
-        if (value == 0x67737276) { ref->GameServer.uReservedA8 = reinterpret_cast<uintptr_t>(data); return 0; }
-        if (value < ref->ClientList.iNumClients)
-        { ref->ClientList.Clients[value].uReservedA8 = reinterpret_cast<uintptr_t>(data); return 0; }
-        break;
-    case 0x67647363: // gdsc
-        if (value < ref->ClientList.iNumClients)
-            _ConnApiDestroyGameConnection(ref, &ref->ClientList.Clients[value], value, "user disconnect");
-        return 0;
-    case 0x67707274: // gprt
-        NetPrintfCode("connapi: using game port %d\n", value);
-        ref->uGamePort = static_cast<u16>(value);
-        return 0;
-    case 0x67737276: // gsrv
-    {
-        u32 address = static_cast<u32>(value);
-        if (address && NetConnStatus(0x73656375, 0, 0, 0))
-        {
-            sockaddr_in from = {};
-            sockaddr_in to;
-            from.sin_family = 2;
-            from.sin_addr.s_addr = address;
-            if (!SocketControl(0, 0x6d616472, 0, &from, &to))
-            {
-                address = to.sin_addr.s_addr;
-                NetPrintfCode("connapi: remapping GameServer addr=%s ", SocketInAddrGetText(static_cast<s32>(from.sin_addr.s_addr)));
-                NetPrintfCode("to secure addr=%s\n", SocketInAddrGetText(static_cast<s32>(address)));
-            }
-        }
-        NetPrintfCode("connapi: setting gameserver=%s mode=%d\n", SocketInAddrGetText(static_cast<s32>(address)), value2);
-        ref->uGameServAddr = address;
-        ref->eGameServMode = value2;
-        if (ref->pVoipRef) VoipControl(ref->pVoipRef, 0x73657276,
-                                      address && (ref->uGameServConnMode & 2) ? 1 : 0);
-        return 0;
-    }
-    case 0x67737632: // gsv2
-        NetPrintfCode("connapi: setting gameserver conn mode=%d fallback mode=%d\n", value, value2);
-        ref->uGameServConnMode = static_cast<u16>(value);
-        ref->uGameServFallback = static_cast<u16>(value2);
-        return 0;
-    case 0x68737469: ref->iHostIndex = value; return 0; // hsti
-    case 0x6c627566: ref->iLinkBufSize = value; return 0; // lbuf
-    case 0x6d696772: // migr
-        ref->bHost = static_cast<u8>(value);
-        ref->eState = 1;
-        ProtoMangleControl(ref->pProtoMangle, control, value, value2, data);
-        return 0;
-    case 0x6d696e70: ref->iGameMinp = value; return 0;
-    case 0x6d6f7574: ref->iGameMout = value; return 0;
-    case 0x6d776964: ref->iGameMwid = value; return 0;
-    case 0x6e6f6e63: ds_strnzcpy(ref->strNonce, static_cast<const char*>(data), 16); return 0;
-    case 0x70656572: // peer
-        NetPrintfCode("connapi: peerweb %s\n", value ? "enabled" : "disabled");
-        ref->bPeerWeb = static_cast<u8>(value);
-        return 0;
-    case 0x7263626b: ref->bRemoveCallback = static_cast<u8>(value); return 0;
-    case 0x73657373: ds_strnzcpy(ref->strSession, static_cast<const char*>(data), 128); return 0;
-    case 0x73666c67: ref->uSessionFlags = value; break; // sflg
-    case 0x736b696c: // skil
-        ProtoMangleControl(ref->pProtoMangle, 0x73756964, 0, 0,
-                           &ref->ClientList.Clients[value].UserInfo.DirtyAddr);
-        break;
-    case 0x736c6f74: ref->bSlotOverride = 1; break; // slot
-    case 0x73746174: // stat
-        ProtoMangleControl(ref->pProtoMangle, 0x73756964, 0, 0,
-                           &ref->ClientList.Clients[value].UserInfo.DirtyAddr);
-        return ProtoMangleControl(ref->pProtoMangle, control, value2, 0, data);
-    case 0x74696d65: // time
-        ref->iTimeout = value;
-        if (ref->pVoipRef) VoipControl(ref->pVoipRef, control, value);
-        return 0;
-    case 0x7463746c: // tctl
-        if (ref->pProtoTunnel) return ProtoTunnelControl(ref->pProtoTunnel, value, value2, 0, data);
-        break;
-    case 0x74756e6c: // tunl
-        ref->bTunnelEnabled = static_cast<u8>(value);
-        if (value && value2) ref->iTunnelPort = value2;
-        return 0;
-    case 0x74797065: // type
-        NetPrintfCode("connapi: connflag change from 0x%02x to 0x%02x\n", ref->uConnFlags, value);
-        ref->uConnFlags = static_cast<u16>(value);
-        return 0;
-    case 0x766f6970: // voip
-        if (ref->pVoipRef) { VoipControl(ref->pVoipRef, value, value2); return 0; }
-        break;
-    case 0x76707274: // vprt
-        NetPrintfCode("connapi: using voip port %d\n", value);
-        ref->uVoipPort = static_cast<u16>(value);
-        return 0;
-    case 0x76736574: // vset
-        ref->bVoipEnabled = static_cast<u8>(value);
-        if (!value) ConnApiControl(ref, 0x74797065, 1, 0, 0);
-        return 0;
-    }
-    return ProtoMangleControl(ref->pProtoMangle, control, value, value2, data);
-}
 
 // ARTIST lifecycle helpers shared by ConnApiHost/Connect/AddClient/RemoveClient/Start/Update.
 CGS_STATIC_ASSERT((sizeof(ProtoTunnelInfoT) == 0x24), "ConnApi tunnel request size");
@@ -432,7 +86,6 @@ extern "C" s32 VoipConnect4(VoipRefT*, s32, const char*, u32, u32, u32, u32, u32
 extern "C" s32 VoipRemote(VoipRefT*, s32);
 extern "C" void VoipRemove(VoipRefT*, s32);
 extern "C" NetGameLinkRefT* NetGameLinkCreate(void*, s32, s32);
-struct NetGameUtilRefT;
 extern "C" NetGameUtilRefT* NetGameUtilCreate(void);
 extern "C" void* NetGameUtilComplete(NetGameUtilRefT*);
 extern "C" s32 NetGameUtilConnect(NetGameUtilRefT*, s32, const char*);
@@ -441,20 +94,26 @@ extern "C" s32 NetGameUtilStatus(NetGameUtilRefT*, s32, void*, s32);
 
 namespace
 {
-static const char ConnApiTunnelKey[] = ""; // ARTIST passes 0x8324E919, whose first byte is NUL.
-
-void ConnApiSetClientFlags(ConnApiRefT* ref)
+// DecFIGS connapi.c:240
+static void _ConnApiDisplayClientInfo(ConnApiClientT* pClient, s32 iClient)
 {
-    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
+    NetPrintfCode("connapi:   %d) %s %s <%s>\n", iClient, pClient->UserInfo.strName,
+                  SocketInAddrGetText(pClient->UserInfo.uAddr), pClient->UserInfo.DirtyAddr.strMachineAddr);
+}
+
+// DecFIGS connapi.c:264
+static void _ConnApiDisplayClientList(ConnApiClientListT* pClientList)
+{
+    s32 iClient;
+
+    NetPrintfCode("connapi: clientlist display\n");
+    for (iClient = 0; iClient < pClientList->iNumClients; ++iClient)
     {
-        ConnApiClientT* client = &ref->ClientList.Clients[i];
-        client->uConnFlags = ref->uConnFlags;
-        if (i != ref->iHostIndex && !ref->bPeerWeb)
-            client->uConnFlags &= static_cast<u16>(~1u);
+        _ConnApiDisplayClientInfo(&pClientList->Clients[iClient], iClient);
     }
 }
 
-void ConnApiInitializeClient(ConnApiRefT* ref, ConnApiClientT* client,
+static void ConnApiInitializeClient(ConnApiRefT* ref, ConnApiClientT* client,
                              const ConnApiUserInfoT* userInfo)
 {
     std::memset(client, 0, sizeof(*client));
@@ -475,7 +134,18 @@ void ConnApiInitializeClient(ConnApiRefT* ref, ConnApiClientT* client,
                 client->UserInfo.DirtyAddr.strMachineAddr, 18);
 }
 
-void ConnApiInitializeClientList(ConnApiRefT* ref, ConnApiUserInfoT* clientList,
+static void ConnApiSetClientFlags(ConnApiRefT* ref)
+{
+    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
+    {
+        ConnApiClientT* client = &ref->ClientList.Clients[i];
+        client->uConnFlags = ref->uConnFlags;
+        if (i != ref->iHostIndex && !ref->bPeerWeb)
+            client->uConnFlags &= static_cast<u16>(~1u);
+    }
+}
+
+static void ConnApiInitializeClientList(ConnApiRefT* ref, ConnApiUserInfoT* clientList,
                                  s32 numClients)
 {
     s32 maxClients = numClients;
@@ -522,18 +192,21 @@ void ConnApiInitializeClientList(ConnApiRefT* ref, ConnApiUserInfoT* clientList,
     ConnApiSetClientFlags(ref);
     if (ref->iSelf == -1)
         NetPrintfCode("connapi: local user %s not in client list\n", ref->strSelfName);
-    NetPrintfCode("connapi: clientlist display\n");
-    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
-    {
-        const ConnApiClientT* client = &ref->ClientList.Clients[i];
-        NetPrintfCode("connapi:   %d) %s %s <%s>\n", i,
-                      SocketInAddrGetText(static_cast<s32>(client->UserInfo.uAddr)),
-                      client->UserInfo.strName,
-                      client->UserInfo.DirtyAddr.strMachineAddr);
-    }
+    _ConnApiDisplayClientList(&ref->ClientList);
 }
 
-s32 ConnApiUpdateSessionParams(ConnApiRefT* ref, s32 isHost)
+// DecFIGS connapi.c:468. ARTIST inlines this lookup at 82B152E0 and 82B144DC.
+static s32 _ConnApiFindClientByName(ConnApiClientListT* pClientList, const char* pClientName)
+{
+    for (s32 iClient = 0; iClient < pClientList->iNumClients; ++iClient)
+    {
+        if (std::strcmp(pClientList->Clients[iClient].UserInfo.strName, pClientName) == 0)
+            return iClient;
+    }
+    return -1;
+}
+
+static s32 ConnApiUpdateSessionParams(ConnApiRefT* ref, s32 isHost)
 {
     const ConnApiClientT* host = &ref->ClientList.Clients[ref->iHostIndex];
     ProtoMangleControl(ref->pProtoMangle, 0x686f7374, 0, 0,
@@ -557,24 +230,21 @@ s32 ConnApiUpdateSessionParams(ConnApiRefT* ref, s32 isHost)
                               sessionFlags, 0, 0);
 }
 
-void _ConnApiUpdateCallback(ConnApiRefT* ref, s32 clientIndex, s32 type,
-                   s32 oldStatus, s32 newStatus)
+static void ConnApiAllocTunnel(ConnApiRefT* ref, ConnApiClientT* client, s32 address)
 {
-    if (oldStatus != newStatus)
-    {
-        ConnApiCbInfoT info;
-        info.iClientId = clientIndex;
-        info.eType = type;
-        info.eOldStatus = oldStatus;
-        info.eNewStatus = newStatus;
-        ref->bInCallback = 1;
-        ref->pCallback(ref, &info, ref->pUserData);
-        ref->bInCallback = 0;
-    }
+    ProtoTunnelInfoT info;
+    std::memset(&info, 0, sizeof(info));
+    info.uRemoteClientId = client->UserInfo.uClientId;
+    info.uRemoteAddr = static_cast<u32>(address);
+    info.aRemotePortList[0] = ref->uGamePort;
+    info.aRemotePortList[1] = ref->uVoipPort;
+    info.aPortFlags[0] = 1;
+    client->iTunnelId = ProtoTunnelAlloc(ref->pProtoTunnel, &info,
+                                         "" /* 0x8324E919 */);
 }
 
-bool ConnApiGameServerEnabled(ConnApiRefT* ref, const ConnApiClientT* client,
-                              u32 mode)
+static u32 ConnApiGameServerEnabled(ConnApiRefT* ref, const ConnApiClientT* client,
+                             u32 mode)
 {
     if (ref->uGameServFallback & mode)
     {
@@ -586,36 +256,38 @@ bool ConnApiGameServerEnabled(ConnApiRefT* ref, const ConnApiClientT* client,
     return ref->uGameServAddr && (ref->uGameServConnMode & mode);
 }
 
-s32 ConnApiGetConnectAddr(ConnApiRefT* ref, ConnApiClientT* client, u32 mode)
+static s32 ConnApiGetConnectAddr(ConnApiRefT* ref, ConnApiClientT* client, u32 mode)
 {
     const char* connectionType = (mode & 1) ? "game" : "voip";
-    if (ConnApiGameServerEnabled(ref, client, mode))
-    {
-        const char* fallback = (ref->uGameServFallback & mode) ?
-            " as fallback " : " ";
-        NetPrintfCode("connapi: [%s] using game server address%s to connect to user '%s'\n",
-                      connectionType, fallback, client->UserInfo.strName);
-        return static_cast<s32>(ref->uGameServAddr);
-    }
+    s32 address;
 
-    bool listenOnLocalAddress;
-    if (ref->bPeerWeb)
+    if (!ConnApiGameServerEnabled(ref, client, mode))
     {
-        const ConnApiClientT* self = &ref->ClientList.Clients[ref->iSelf];
-        listenOnLocalAddress = std::strcmp(client->UserInfo.strTunnelKey,
-                                            self->UserInfo.strTunnelKey) > 0;
+        u32 listenOnLocalAddress;
+        if (ref->bPeerWeb)
+        {
+            listenOnLocalAddress = std::strcmp(client->UserInfo.strTunnelKey,
+                                               ref->ClientList.Clients[ref->iSelf].UserInfo.strTunnelKey) > 0;
+        }
+        else
+        {
+            listenOnLocalAddress = ref->bHost;
+        }
+        address = listenOnLocalAddress ? 0 : client->UserInfo.uAddr;
+        NetPrintfCode("connapi: [%s] using peer address to connect to user '%s'\n",
+                      connectionType, client->UserInfo.strName);
     }
     else
     {
-        listenOnLocalAddress = ref->bHost != 0;
+        NetPrintfCode("connapi: [%s] using game server address%sto connect to user '%s' \n",
+                      connectionType, (ref->uGameServFallback & mode) ? " as fallback " : " ",
+                      client->UserInfo.strName);
+        address = ref->uGameServAddr;
     }
-    s32 address = listenOnLocalAddress ? 0 : static_cast<s32>(client->UserInfo.uAddr);
-    NetPrintfCode("connapi: [%s] using peer address to connect to user '%s'\n",
-                  connectionType, client->UserInfo.strName);
     return address;
 }
 
-s32 ConnApiMakeConnectionName(ConnApiRefT* ref, ConnApiClientT* client,
+static s32 ConnApiMakeConnectionName(ConnApiRefT* ref, ConnApiClientT* client,
                               char* buffer, s32 size)
 {
     if (ConnApiGameServerEnabled(ref, client, 1) && ref->eGameServMode == 1)
@@ -639,7 +311,117 @@ s32 ConnApiMakeConnectionName(ConnApiRefT* ref, ConnApiClientT* client,
     return remoteFirst ? 0x101 : 0x102;
 }
 
-s32 ConnApiCheckGameServerFallback(ConnApiRefT* ref, ConnApiClientT* client,
+static void _ConnApiUpdateCallback(ConnApiRefT* ref, s32 clientIndex, s32 type,
+                   s32 oldStatus, s32 newStatus)
+{
+    if (oldStatus != newStatus)
+    {
+        ConnApiCbInfoT info;
+        info.iClientId = clientIndex;
+        info.eType = type;
+        info.eOldStatus = oldStatus;
+        info.eNewStatus = newStatus;
+        ref->bInCallback = 1;
+        ref->pCallback(ref, &info, ref->pUserData);
+        ref->bInCallback = 0;
+    }
+}
+
+// ARTIST 0x82B14210.
+static void _ConnApiDestroyGameConnection(ConnApiRefT* ref, ConnApiClientT* client, s32 index, const char* reason)
+{
+    // The connection teardown tracks this as u32 (DecFIGS connapi.c:987).
+    const u32 bRefsDestroyed = client->uReservedA8 != 0 || client->pGameLinkRef != 0;
+    NetPrintfCode("connapi: destroying game connection to user %s: %s\n", client->UserInfo.strName, reason);
+    if (client->pGameLinkRef)
+    {
+        NetGameLinkDestroy(client->pGameLinkRef);
+        client->pGameLinkRef = 0;
+    }
+    if (client->pGameUtilRef)
+    {
+        NetGameUtilDestroy(static_cast<NetGameUtilRefT*>(client->pGameUtilRef));
+        client->pGameUtilRef = 0;
+    }
+    client->GameInfo.eStatus = 5;
+    if (bRefsDestroyed)
+        _ConnApiUpdateCallback(ref, index, CgsNetwork::DirtySock::CONNAPI_CBTYPE_GAMEEVENT,
+                      CgsNetwork::DirtySock::CONNAPI_STATUS_DISC, CgsNetwork::DirtySock::CONNAPI_STATUS_DEST);
+}
+
+// ARTIST inlines this body at 0x82B142D4 and 0x82B14AAC.
+static void _ConnApiDestroyVoipConnection(ConnApiRefT* ref, ConnApiClientT* client, const char* reason)
+{
+    NetPrintfCode("connapi: destroying voip connection to user %s: %s at %d\n",
+                  client->UserInfo.strName, reason, NetTick());
+    if (client->iVoipConnId >= 0)
+    {
+        VoipDisconnect(ref->pVoipRef, client->iVoipConnId);
+        client->iVoipConnId = -1;
+    }
+    client->VoipInfo.eStatus = 5;
+}
+
+// ARTIST 0x82B142B8.
+static void _ConnApiDisconnectClient(ConnApiRefT* ref, ConnApiClientT* client, s32 index, const char* reason)
+{
+    _ConnApiDestroyGameConnection(ref, client, index, reason);
+    _ConnApiDestroyVoipConnection(ref, client, reason);
+    if (ref->bTunnelEnabled)
+    {
+        ProtoTunnelFree(ref->pProtoTunnel, static_cast<u32>(client->iTunnelId), 0);
+        client->iTunnelId = 0;
+    }
+}
+
+// ARTIST 0x82B14348, with strings and pointer-table ordering recovered from the image.
+static void DefaultCallback(ConnApiRefT*, ConnApiCbInfoT* info, void*)
+{
+    static const char* states[] = {
+        "CONNAPI_STATUS_INIT", "CONNAPI_STATUS_CONN", "CONNAPI_STATUS_MNGL",
+        "CONNAPI_STATUS_ACTV", "CONNAPI_STATUS_CLSE", "CONNAPI_STATUS_DISC",
+        "CONNAPI_STATUS_DEST"
+    };
+    static const char* types[] = {"CONNAPI_CBTYPE_GAMEEVENT", "CONNAPI_CBTYPE_VOIPEVENT", 0};
+    NetPrintfCode("connapi: client %d) [%s] %s -> %s\n", info->iClientId,
+                  types[info->eType], states[info->eOldStatus], states[info->eNewStatus]);
+}
+
+static void _ConnApiRemoveClient(ConnApiRefT* ref, ConnApiClientT* client, s32 clientIndex)
+{
+    const s32 oldGameStatus = client->GameInfo.eStatus;
+    const s32 oldVoipStatus = client->VoipInfo.eStatus;
+    ProtoMangleControl(ref->pProtoMangle, 0x72656d76, 0, 0,
+                       &client->UserInfo.DirtyAddr);
+    _ConnApiDisconnectClient(ref, client, clientIndex, "removal");
+    if (ref->bRemoveCallback == 1)
+    {
+        if (ref->uConnFlags & 1)
+            _ConnApiUpdateCallback(ref, clientIndex, 0, oldGameStatus,
+                                   client->GameInfo.eStatus);
+        if (ref->uConnFlags & 2)
+            _ConnApiUpdateCallback(ref, clientIndex, 1, oldVoipStatus,
+                                   client->VoipInfo.eStatus);
+    }
+
+    if (ref->pVoipRef)
+    {
+        VoipRemove(ref->pVoipRef, clientIndex);
+        const s32 numClients = ref->ClientList.iNumClients;
+        if (clientIndex != numClients - 1)
+        {
+            const s32 iNumMoveClients = numClients - clientIndex - 1;
+            std::memmove(client, client + 1, sizeof(*client) * iNumMoveClients);
+        }
+        for (s32 i = 0; i < ref->ClientList.iNumClients - 1; ++i)
+            ref->ClientList.Clients[i].iVoipConnId = static_cast<s16>(i);
+    }
+
+    --ref->ClientList.iNumClients;
+    ref->iSelf = _ConnApiFindClientByName(&ref->ClientList, ref->strSelfName);
+}
+
+static s32 ConnApiCheckGameServerFallback(ConnApiRefT* ref, ConnApiClientT* client,
                                    u32 mode)
 {
     ConnApiConnInfoT* info = (mode == 1) ? &client->GameInfo : &client->VoipInfo;
@@ -660,20 +442,7 @@ s32 ConnApiCheckGameServerFallback(ConnApiRefT* ref, ConnApiClientT* client,
     return 5;
 }
 
-void ConnApiAllocTunnel(ConnApiRefT* ref, ConnApiClientT* client, s32 address)
-{
-    ProtoTunnelInfoT info;
-    std::memset(&info, 0, sizeof(info));
-    info.uRemoteClientId = client->UserInfo.uClientId;
-    info.uRemoteAddr = static_cast<u32>(address);
-    info.aRemotePortList[0] = ref->uGamePort;
-    info.aRemotePortList[1] = ref->uVoipPort;
-    info.aPortFlags[0] = 1;
-    client->iTunnelId = ProtoTunnelAlloc(ref->pProtoTunnel, &info,
-                                         ConnApiTunnelKey);
-}
-
-bool ConnApiUpdateGameClient(ConnApiRefT* ref, ConnApiClientT* client,
+static bool ConnApiUpdateGameClient(ConnApiRefT* ref, ConnApiClientT* client,
                              s32 clientIndex)
 {
     const s32 oldStatus = client->GameInfo.eStatus;
@@ -792,15 +561,13 @@ bool ConnApiUpdateGameClient(ConnApiRefT* ref, ConnApiClientT* client,
     if (client->GameInfo.eStatus == 3)
     {
         const NetGameLinkStatT* stats = NetGameLinkStatus(client->pGameLinkRef);
-        if (stats->isopen)
-        {
-            const s32 elapsed = static_cast<s32>(stats->tick - stats->rcvdlast);
-            if (elapsed > ref->iTimeout)
-                _ConnApiDestroyGameConnection(ref, client, clientIndex, "connection timed out");
-        }
-        else
+        if (!stats->isopen)
         {
             _ConnApiDestroyGameConnection(ref, client, clientIndex, "connection closed");
+        }
+        else if (static_cast<s32>(stats->tick - stats->rcvdlast) > ref->iTimeout)
+        {
+            _ConnApiDestroyGameConnection(ref, client, clientIndex, "connection timed out");
         }
     }
 
@@ -808,7 +575,7 @@ bool ConnApiUpdateGameClient(ConnApiRefT* ref, ConnApiClientT* client,
     return client->GameInfo.eStatus != 5;
 }
 
-bool ConnApiUpdateVoipClient(ConnApiRefT* ref, ConnApiClientT* client,
+static bool ConnApiUpdateVoipClient(ConnApiRefT* ref, ConnApiClientT* client,
                              s32 clientIndex)
 {
     const s32 oldStatus = client->VoipInfo.eStatus;
@@ -816,16 +583,7 @@ bool ConnApiUpdateVoipClient(ConnApiRefT* ref, ConnApiClientT* client,
     {
         if (client->VoipInfo.eStatus == 0 || client->VoipInfo.eStatus == 5)
             return false;
-        const u32 tick = NetTick();
-        NetPrintfCode("connapi: destroying voip connection to user %s: %s at %d\n",
-                      client->UserInfo.strName,
-                      "connection closed (gameonly)", tick);
-        if (client->iVoipConnId >= 0)
-        {
-            VoipDisconnect(ref->pVoipRef, client->iVoipConnId);
-            client->iVoipConnId = -1;
-        }
-        client->VoipInfo.eStatus = 5;
+        _ConnApiDestroyVoipConnection(ref, client, "connection closed (gameonly)");
     }
 
     if (!client->VoipInfo.eStatus)
@@ -887,54 +645,8 @@ bool ConnApiUpdateVoipClient(ConnApiRefT* ref, ConnApiClientT* client,
     return client->VoipInfo.eStatus != 5;
 }
 
-// DecFIGS connapi.c:468. ARTIST inlines this lookup at 82B152E0 and 82B144DC.
-// Keep those call sites inline under the native size optimization.
-__forceinline s32 _ConnApiFindClientByName(ConnApiClientListT* pClientList, const char* pClientName)
-{
-    for (s32 iClient = 0; iClient < pClientList->iNumClients; ++iClient)
-    {
-        if (std::strcmp(pClientList->Clients[iClient].UserInfo.strName, pClientName) == 0)
-            return iClient;
-    }
-    return -1;
-}
-
-void _ConnApiRemoveClient(ConnApiRefT* ref, ConnApiClientT* client, s32 clientIndex)
-{
-    const s32 oldGameStatus = client->GameInfo.eStatus;
-    const s32 oldVoipStatus = client->VoipInfo.eStatus;
-    ProtoMangleControl(ref->pProtoMangle, 0x72656d76, 0, 0,
-                       &client->UserInfo.DirtyAddr);
-    _ConnApiDisconnectClient(ref, client, clientIndex, "removal");
-    if (ref->bRemoveCallback == 1)
-    {
-        if (ref->uConnFlags & 1)
-            _ConnApiUpdateCallback(ref, clientIndex, 0, oldGameStatus,
-                                   client->GameInfo.eStatus);
-        if (ref->uConnFlags & 2)
-            _ConnApiUpdateCallback(ref, clientIndex, 1, oldVoipStatus,
-                                   client->VoipInfo.eStatus);
-    }
-
-    if (ref->pVoipRef)
-    {
-        VoipRemove(ref->pVoipRef, clientIndex);
-        const s32 numClients = ref->ClientList.iNumClients;
-        if (clientIndex != numClients - 1)
-        {
-            const s32 iNumMoveClients = numClients - clientIndex - 1;
-            std::memmove(client, client + 1, sizeof(*client) * iNumMoveClients);
-        }
-        for (s32 i = 0; i < ref->ClientList.iNumClients - 1; ++i)
-            ref->ClientList.Clients[i].iVoipConnId = static_cast<s16>(i);
-    }
-
-    --ref->ClientList.iNumClients;
-    ref->iSelf = _ConnApiFindClientByName(&ref->ClientList, ref->strSelfName);
-}
-
 // DecFIGS connapi.c:1744. ARTIST inlines the removal pass at 82B15398 and 82B160F4.
-__forceinline void _ConnApiUpdateRemoval(ConnApiRefT* ref)
+static void _ConnApiUpdateRemoval(ConnApiRefT* ref)
 {
     for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
     {
@@ -947,7 +659,62 @@ __forceinline void _ConnApiUpdateRemoval(ConnApiRefT* ref)
     }
 }
 
-s32 ConnApiUpdateSessionCreate(ConnApiRefT* ref)
+static s32 ConnApiUpdateConnections(ConnApiRefT* ref)
+{
+    s32 updated = 0;
+    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
+    {
+        ConnApiClientT* client = &ref->ClientList.Clients[i];
+        if (i != ref->iSelf &&
+            (ref->eState == 3 || (client->uConnFlags & 1)))
+        {
+            updated += ConnApiUpdateGameClient(ref, client, i);
+        }
+    }
+    if (ref->pVoipRef)
+    {
+        for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
+        {
+            if (i != ref->iSelf)
+                updated += ConnApiUpdateVoipClient(ref,
+                    &ref->ClientList.Clients[i], i);
+        }
+    }
+    if (ref->bTunnelEnabled)
+        ProtoTunnelUpdate(ref->pProtoTunnel);
+    return updated;
+}
+
+// DecFIGS connapi.c:1895. ARTIST inlines it at 0x82B15FD0.
+static s32 _ConnApiUpdateGameServConnection(ConnApiRefT* ref)
+{
+    ConnApiClientT* pClient;
+    s32 iClientId;
+
+    if (ref->ClientList.iNumClients > 0)
+    {
+        ConnApiUpdateGameClient(ref, &ref->GameServer, 0);
+    }
+    if (ref->pVoipRef)
+    {
+        for (iClientId = 0; iClientId < ref->ClientList.iNumClients; ++iClientId)
+        {
+            if (iClientId == ref->iSelf)
+            {
+                continue;
+            }
+            pClient = &ref->ClientList.Clients[iClientId];
+            ConnApiUpdateVoipClient(ref, pClient, iClientId);
+        }
+    }
+    if (ref->bTunnelEnabled)
+    {
+        ProtoTunnelUpdate(ref->pProtoTunnel);
+    }
+    return 1;
+}
+
+static s32 ConnApiUpdateSessionCreate(ConnApiRefT* ref)
 {
     s32 status = ProtoMangleStatus(ref->pProtoMangle, 0x73657373,
                                    ref->strSession, sizeof(ref->strSession));
@@ -955,7 +722,16 @@ s32 ConnApiUpdateSessionCreate(ConnApiRefT* ref)
     {
         NetPrintfCode("connapi: session creation successful\n");
         if (ref->bHost == 1)
-            _ConnApiUpdateCallback(ref, 0, 2, 0, 3);
+        {
+            ConnApiCbInfoT info;
+            std::memset(&info, 0, sizeof(info));
+            info.eType = 2;
+            info.eOldStatus = 0;
+            info.eNewStatus = 3;
+            ref->bInCallback = 1;
+            ref->pCallback(ref, &info, ref->pUserData);
+            ref->bInCallback = 0;
+        }
         ref->eState = (ref->ClientList.iNumClients > 1) ? 2 : 3;
     }
     else if (status < 0)
@@ -966,7 +742,7 @@ s32 ConnApiUpdateSessionCreate(ConnApiRefT* ref)
     return status;
 }
 
-s32 ConnApiUpdateSessionConnect(ConnApiRefT* ref)
+static s32 ConnApiUpdateSessionConnect(ConnApiRefT* ref)
 {
     if (!ProtoMangleStatus(ref->pProtoMangle, 0x69646c65, 0, 0))
     {
@@ -1028,15 +804,15 @@ s32 ConnApiUpdateSessionConnect(ConnApiRefT* ref)
 
     if (i == numClients)
     {
-        if (resolved <= 0)
-        {
-            NetPrintfCode("connapi: unable to demangle any clients\n");
-            ref->eState = 0;
-        }
-        else
+        if (resolved > 0)
         {
             NetPrintfCode("connapi: resolved %d secure addresses\n", resolved);
             ref->eState = ref->bHost ? 3 : 4;
+        }
+        else
+        {
+            NetPrintfCode("connapi: unable to demangle any clients\n");
+            ref->eState = 0;
         }
     }
 
@@ -1051,31 +827,97 @@ s32 ConnApiUpdateSessionConnect(ConnApiRefT* ref)
     return 1;
 }
 
-s32 ConnApiUpdateConnections(ConnApiRefT* ref)
+// ARTIST 0x82B16148.
+static void _ConnApiIdle(void* data, u32)
 {
-    s32 updated = 0;
-    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
-    {
-        ConnApiClientT* client = &ref->ClientList.Clients[i];
-        if (i != ref->iSelf &&
-            (ref->eState == 3 || (client->uConnFlags & 1)))
-        {
-            updated += ConnApiUpdateGameClient(ref, client, i);
-        }
-    }
-    if (ref->pVoipRef)
-    {
-        for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
-        {
-            if (i != ref->iSelf)
-                updated += ConnApiUpdateVoipClient(ref,
-                    &ref->ClientList.Clients[i], i);
-        }
-    }
-    if (ref->bTunnelEnabled)
-        ProtoTunnelUpdate(ref->pProtoTunnel);
-    return updated;
+    ConnApiRefT* ref = static_cast<ConnApiRefT*>(data);
+    if (ref->bAutoUpdate == 1) ConnApiUpdate(ref);
 }
+}
+
+// ARTIST 0x82B16160.
+extern "C" ConnApiRefT* ConnApiCreate(s32 gamePort, s32 maxClients,
+                                    ConnApiCallbackT* callback, void* userData)
+{
+    s32 memGroup = DirtyMemGroupQuery();
+    s32 size = static_cast<s32>(188u * static_cast<u32>(maxClients) + 760u);
+    ConnApiRefT* ref = static_cast<ConnApiRefT*>(DirtyMemAlloc(size, 0x636f6e6e, memGroup));
+    if (!ref)
+    {
+        NetPrintfCode("connapi: could not allocate module state\n");
+        return 0;
+    }
+    std::memset(ref, 0, size);
+    ref->iMemGroup = memGroup;
+    ref->pProtoMangle = ProtoMangleCreate(0, 3658, 0, 0);
+    if (!ref->pProtoMangle)
+    {
+        NetPrintfCode("connapi: unable to create protomangle ref\n");
+        DirtyMemFree(ref, 0x636f6e6e, ref->iMemGroup);   // ARTIST 0x82B16208 lwz r5,8(r31)
+        return 0;
+    }
+    ref->uSessionFlags = ProtoMangleStatus(ref->pProtoMangle, 0x73666c67, 0, 0);
+    ref->uGamePort = static_cast<u16>(gamePort);
+    ref->ClientList.iMaxClients = maxClients;
+    ref->uVoipPort = 6000;
+    ref->pCallback = callback ? callback : DefaultCallback;
+    ref->pUserData = userData;
+    ref->uClientId = 1;
+    ref->iLinkBufSize = 1024;
+    ref->uConnFlags = 3;
+    ref->iTimeout = 15000;
+    ref->iTunnelPort = 1000;
+    ref->uGameServConnMode = 3;
+    ref->uGameServFallback = 0;
+    ref->bVoipEnabled = 1;
+    ref->bAutoUpdate = 1;
+    NetConnIdleAdd(_ConnApiIdle, ref);
+    return ref;
+}
+
+extern "C" void ConnApiOnline(ConnApiRefT* ref, const char* game,
+                              const char* self, const DirtyAddrT* addr)
+{
+    DirtyMemGroupEnter(ref->iMemGroup);
+    if (ref->bTunnelEnabled)
+    {
+        ref->pProtoTunnel = ProtoTunnelCreate(ref->ClientList.iMaxClients - 1, ref->iTunnelPort);
+        if (!ref->pProtoTunnel) ref->bTunnelEnabled = 0;
+    }
+    if (ref->bVoipEnabled)
+    {
+        ref->pVoipRef = VoipGetRef();
+        if (!ref->pVoipRef)
+        {
+            NetPrintfCode("connapi: starting VoIP with iMaxClients=%d\n", ref->ClientList.iMaxClients);
+            ref->pVoipRef = VoipStartup(ref->ClientList.iMaxClients);
+            ref->bVoipOwner = 1;
+        }
+    }
+    ConnApiControl(ref, 'time', ref->iTimeout, 0, 0);
+    ProtoMangleControl(ref->pProtoMangle, 0x73656c66, 0, 0, addr);
+    if (ref->pVoipRef) VoipSetLocalUser(ref->pVoipRef, addr->strMachineAddr);
+    ds_strnzcpy(ref->strGameName, game, 32);
+    ds_strnzcpy(ref->strSelfName, self, 32);
+    std::memcpy(&ref->SelfAddr, addr, sizeof(ref->SelfAddr));
+    DirtyMemGroupLeave();
+}
+
+// ARTIST 0x82B163D0.
+extern "C" void ConnApiDestroy(ConnApiRefT* ref)
+{
+    if (ref->eState && ref->eState != 5) ConnApiDisconnect(ref);
+    NetConnIdleDel(_ConnApiIdle, ref);
+    if (ref->pProtoMangle)
+    {
+        ProtoMangleDestroy(ref->pProtoMangle);
+        ref->pProtoMangle = 0;
+    }
+    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
+        ref->ClientList.Clients[i].UserInfo.uAddr = 0;
+    if (ref->pVoipRef && ref->bVoipOwner == 1) VoipShutdown(ref->pVoipRef);
+    if (ref->pProtoTunnel) ProtoTunnelDestroy(ref->pProtoTunnel);
+    DirtyMemFree(ref, 0x636f6e6e, ref->iMemGroup);
 }
 
 // The game flags go to ConnApiRefT::uGameFlags (+0x44): ARTIST 0x82B1510C / 0x82B15120.
@@ -1130,16 +972,11 @@ extern "C" void ConnApiAddClient(ConnApiRefT* ref, ConnApiUserInfoT* userInfo)
         return;
     }
 
-    const s32 clientIndex = ref->ClientList.iNumClients;
-    ConnApiClientT* client = &ref->ClientList.Clients[clientIndex];
-    ConnApiInitializeClient(ref, client, userInfo);
+    ConnApiInitializeClient(ref, &ref->ClientList.Clients[ref->ClientList.iNumClients], userInfo);
     NetPrintfCode("connapi: adding client to clientlist\n");
-    NetPrintfCode("connapi:   %d) %s %s <%s>\n", clientIndex,
-                  SocketInAddrGetText(static_cast<s32>(client->UserInfo.uAddr)),
-                  client->UserInfo.strName,
-                  client->UserInfo.DirtyAddr.strMachineAddr);
+    _ConnApiDisplayClientInfo(&ref->ClientList.Clients[ref->ClientList.iNumClients], ref->ClientList.iNumClients);
     ref->eState = 2;
-    ref->ClientList.iNumClients = clientIndex + 1;
+    ref->ClientList.iNumClients += 1;
 }
 
 extern "C" void ConnApiRemoveClient(ConnApiRefT* ref, const char* clientName,
@@ -1179,6 +1016,333 @@ extern "C" void ConnApiStart(ConnApiRefT* ref, s32)
     }
 }
 
+extern "C" void ConnApiStop(ConnApiRefT* ref)
+{
+    if (ref->eState == 0)
+    {
+        NetPrintfCode("connapi: can't disconnect when in idle state\n");
+        return;
+    }
+    if (ref->eState == 5)
+    {
+        NetPrintfCode("connapi: can't disconnect when already disconnecting\n");
+        return;
+    }
+    NetPrintfCode("connapi: ending current game\n");
+    ProtoMangleControl(ref->pProtoMangle, 'stop', 0, 0, 0);
+}
+
+// ARTIST 0x82B154B8. The current public header declares an integer result;
+// the X360 return register retains the called routine's result.
+extern "C" s32 ConnApiDisconnect(ConnApiRefT* ref)
+{
+    if (!ref->eState) return NetPrintfCode("connapi: can't disconnect when in idle state\n");
+    if (ref->eState == 5) return NetPrintfCode("connapi: can't disconnect when already disconnecting\n");
+    NetPrintfCode("connapi: disconnecting\n");
+    for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
+        if (i != ref->iSelf) _ConnApiDisconnectClient(ref, &ref->ClientList.Clients[i], i, "disconnect");
+    if (ref->uGameServAddr && ref->eGameServMode == 1)
+    {
+        _ConnApiDisconnectClient(ref, &ref->GameServer, 0, "disconnect");
+        std::memset(&ref->GameServer, 0, sizeof(ref->GameServer));
+    }
+    ref->ClientList.iNumClients = 0;
+    std::memset(&ref->ClientList.Clients[0], 0, sizeof(ref->ClientList.Clients[0]));
+    s32 result = ProtoMangleControl(ref->pProtoMangle, 0x64656c65, 0, 0, 0);
+    ref->eState = 5;
+    return result;
+}
+
+extern "C" const ConnApiClientListT* ConnApiGetClientList(ConnApiRefT* ref)
+{
+    return &ref->ClientList;
+}
+
+// ARTIST 0x82B155E0.
+extern "C" s32 ConnApiStatus(ConnApiRefT* ref, s32 select, void* buffer, s32 size)
+{
+    if ((select == 'cbfp') && (buffer != 0) && (size >= sizeof(ref->pCallback)))
+    {
+        std::memcpy(buffer, &ref->pCallback, sizeof(ref->pCallback));
+        return 0;
+    }
+    if ((select == 'cbup') && (buffer != 0) && (size >= sizeof(ref->pUserData)))
+    {
+        std::memcpy(buffer, &ref->pUserData, sizeof(ref->pUserData));
+        return 0;
+    }
+    if (select == 'gprt')
+    {
+        return ref->uGamePort;
+    }
+    if ((select == 'gsmd') && ConnApiGameServerEnabled(ref, 0, 1))
+    {
+        return ref->eGameServMode;
+    }
+    if ((select == 'gsrv') && (buffer != 0) && (size >= sizeof(ref->GameServer)))
+    {
+        std::memcpy(buffer, &ref->GameServer, sizeof(ref->GameServer));
+        return 0;
+    }
+    if ((select == 'host') && (buffer != 0) && (ref->ClientList.iNumClients > 0))
+    {
+        ds_strnzcpy(static_cast<char*>(buffer), ref->ClientList.Clients[ref->iHostIndex].UserInfo.strName, size);
+        return ref->eState == 3;
+    }
+    if (select == 'ingm')
+    {
+        return ref->eState != 0;
+    }
+    if (select == 'lbuf')
+    {
+        return ref->iLinkBufSize;
+    }
+    if (select == 'minp')
+    {
+        return ref->iGameMinp;
+    }
+    if (select == 'mout')
+    {
+        return ref->iGameMwid;    // ARTIST loads +0xDC at 0x82B157C8
+    }
+    if (select == 'mwid')
+    {
+        return ref->iGameMout;    // ARTIST loads +0xD8 at 0x82B157E0
+    }
+    if (select == 'peer')
+    {
+        return ref->bPeerWeb;
+    }
+    if (select == 'self')
+    {
+        return ref->iSelf;
+    }
+    if ((select == 'sess') && (ref->strSession[0] != 0))
+    {
+        ds_strnzcpy(static_cast<char*>(buffer), ref->strSession, size);
+        return 0;
+    }
+    if (select == 'tunl')
+    {
+        return ref->bTunnelEnabled;
+    }
+    if (select == 'type')
+    {
+        return ref->uConnFlags;
+    }
+    if (select == 'vprt')
+    {
+        return ref->uVoipPort;
+    }
+    return ProtoMangleStatus(ref->pProtoMangle, select, buffer, size);
+}
+
+// ARTIST 0x82B158B8.
+extern "C" s32 ConnApiControl(ConnApiRefT* ref, s32 control, s32 value,
+                              s32 value2, const void* data)
+{
+    if (control == 'auto')
+    {
+        ref->bAutoUpdate = value;
+        return 0;
+    }
+    if (control == 'cbfp')
+    {
+        ref->pCallback = (ConnApiCallbackT*)data;
+        return 0;
+    }
+    if (control == 'cbup')
+    {
+        ref->pUserData = (void*)data;
+        return 0;
+    }
+    if (control == 'dist')
+    {
+        if (value == 'gsrv')
+        {
+            ref->GameServer.uReservedA8 = (uintptr_t)data;
+            return 0;
+        }
+        if (value < ref->ClientList.iNumClients)
+        {
+            ref->ClientList.Clients[value].uReservedA8 = (uintptr_t)data;
+            return 0;
+        }
+    }
+    if (control == 'gdsc')
+    {
+        if (value < ref->ClientList.iNumClients)
+        {
+            _ConnApiDestroyGameConnection(ref, &ref->ClientList.Clients[value], value, "user disconnect");
+        }
+        return 0;
+    }
+    if (control == 'gprt')
+    {
+        NetPrintfCode("connapi: using game port %d\n", value);
+        ref->uGamePort = value;
+        return 0;
+    }
+    if (control == 'gsrv')
+    {
+        if ((value != 0) && (NetConnStatus('secu', 0, 0, 0) != 0))
+        {
+            sockaddr FromAddr;
+            sockaddr ToAddr;
+            u32 uAddr;
+            FromAddr.sa_family = AF_INET;
+            *(u16*)FromAddr.sa_data = 0;
+            *(u32*)&FromAddr.sa_data[2] = 0;
+            *(u32*)&FromAddr.sa_data[6] = 0;
+            *(u32*)&FromAddr.sa_data[10] = 0;
+            uAddr = value;
+            FromAddr.sa_data[5] = (char)uAddr; uAddr >>= 8;
+            FromAddr.sa_data[4] = (char)uAddr; uAddr >>= 8;
+            FromAddr.sa_data[3] = (char)uAddr; uAddr >>= 8;
+            FromAddr.sa_data[2] = (char)uAddr;
+            if (SocketControl(0, 'madr', 0, &FromAddr, &ToAddr) == 0)
+            {
+                value = (((((((u32)(u8)ToAddr.sa_data[2] << 8) | (u8)ToAddr.sa_data[3]) << 8) | (u8)ToAddr.sa_data[4]) << 8) | (u8)ToAddr.sa_data[5]);
+                NetPrintfCode("connapi: remapping GameServer addr=%s ", SocketInAddrGetText((((((((u32)(u8)FromAddr.sa_data[2] << 8) | (u8)FromAddr.sa_data[3]) << 8) | (u8)FromAddr.sa_data[4]) << 8) | (u8)FromAddr.sa_data[5])));
+                NetPrintfCode("to secure addr=%s\n", SocketInAddrGetText(value));
+            }
+        }
+        NetPrintfCode("connapi: setting gameserver=%s mode=%d\n", SocketInAddrGetText(value), value2);
+        ref->uGameServAddr = value;
+        ref->eGameServMode = value2;
+        if (ref->pVoipRef != 0)
+        {
+            VoipControl(ref->pVoipRef, 'serv', (value && (ref->uGameServConnMode & 2)) ? 1 : 0);
+        }
+        return 0;
+    }
+    if (control == 'gsv2')
+    {
+        NetPrintfCode("connapi: setting gameserver conn mode=%d fallback mode=%d\n", value, value2);
+        ref->uGameServConnMode = value;
+        ref->uGameServFallback = value2;
+        return 0;
+    }
+    if (control == 'hsti')
+    {
+        ref->iHostIndex = value;
+        return 0;
+    }
+    if (control == 'lbuf')
+    {
+        ref->iLinkBufSize = value;
+        return 0;
+    }
+    if (control == 'migr')
+    {
+        ref->bHost = value;
+        ref->eState = 1;
+        ProtoMangleControl(ref->pProtoMangle, control, value, value2, data);
+        return 0;
+    }
+    if (control == 'minp')
+    {
+        ref->iGameMinp = value;
+        return 0;
+    }
+    if (control == 'mout')
+    {
+        ref->iGameMout = value;
+        return 0;
+    }
+    if (control == 'mwid')
+    {
+        ref->iGameMwid = value;
+        return 0;
+    }
+    if (control == 'nonc')
+    {
+        ds_strnzcpy(ref->strNonce, (const char*)data, sizeof(ref->strNonce));
+        return 0;
+    }
+    if (control == 'peer')
+    {
+        NetPrintfCode("connapi: peerweb %s\n", value ? "enabled" : "disabled");
+        ref->bPeerWeb = value;
+        return 0;
+    }
+    if (control == 'rcbk')
+    {
+        ref->bRemoveCallback = value;
+        return 0;
+    }
+    if (control == 'sess')
+    {
+        ds_strnzcpy(ref->strSession, (const char*)data, sizeof(ref->strSession));
+        return 0;
+    }
+    if (control == 'sflg')
+    {
+        ref->uSessionFlags = value;
+    }
+    if (control == 'skil')
+    {
+        ProtoMangleControl(ref->pProtoMangle, 'suid', 0, 0, &ref->ClientList.Clients[value].UserInfo.DirtyAddr);
+    }
+    if (control == 'slot')
+    {
+        ref->bSlotOverride = 1;
+    }
+    if (control == 'stat')
+    {
+        ProtoMangleControl(ref->pProtoMangle, 'suid', 0, 0, &ref->ClientList.Clients[value].UserInfo.DirtyAddr);
+        return ProtoMangleControl(ref->pProtoMangle, control, value2, 0, data);
+    }
+    if (control == 'time')
+    {
+        ref->iTimeout = value;
+        if (ref->pVoipRef != 0)
+        {
+            VoipControl(ref->pVoipRef, 'time', value);
+        }
+        return 0;
+    }
+    if ((control == 'tctl') && (ref->pProtoTunnel != 0))
+    {
+        return ProtoTunnelControl(ref->pProtoTunnel, value, value2, 0, data);
+    }
+    if (control == 'tunl')
+    {
+        ref->bTunnelEnabled = value;
+        if ((value != 0) && (value2 != 0))
+        {
+            ref->iTunnelPort = value2;
+        }
+        return 0;
+    }
+    if (control == 'type')
+    {
+        NetPrintfCode("connapi: connflag change from 0x%02x to 0x%02x\n", ref->uConnFlags, value);
+        ref->uConnFlags = value;
+        return 0;
+    }
+    if ((control == 'voip') && (ref->pVoipRef != 0))
+    {
+        VoipControl(ref->pVoipRef, value, value2);
+        return 0;
+    }
+    if (control == 'vprt')
+    {
+        NetPrintfCode("connapi: using voip port %d\n", value);
+        ref->uVoipPort = value;
+        return 0;
+    }
+    if (control == 'vset')
+    {
+        if ((ref->bVoipEnabled = value) == 0)
+        {
+            ConnApiControl(ref, 'type', 1, 0, 0);
+        }
+        return 0;
+    }
+    return ProtoMangleControl(ref->pProtoMangle, control, value, value2, data);
+}
+
 extern "C" void ConnApiUpdate(ConnApiRefT* ref)
 {
     ConnApiSetClientFlags(ref);
@@ -1194,19 +1358,7 @@ extern "C" void ConnApiUpdate(ConnApiRefT* ref)
     {
         if (ConnApiGameServerEnabled(ref, 0, 1) && ref->eGameServMode)
         {
-            if (ref->ClientList.iNumClients > 0)
-                ConnApiUpdateGameClient(ref, &ref->GameServer, 0);
-            if (ref->pVoipRef)
-            {
-                for (s32 i = 0; i < ref->ClientList.iNumClients; ++i)
-                {
-                    if (i != ref->iSelf)
-                        ConnApiUpdateVoipClient(ref,
-                            &ref->ClientList.Clients[i], i);
-                }
-            }
-            if (ref->bTunnelEnabled)
-                ProtoTunnelUpdate(ref->pProtoTunnel);
+            _ConnApiUpdateGameServConnection(ref);
         }
         else
         {
@@ -1218,7 +1370,14 @@ extern "C" void ConnApiUpdate(ConnApiRefT* ref)
         (ProtoMangleStatus(ref->pProtoMangle, 0x69646c65, 0, 0) == 1 ||
          ProtoMangleStatus(ref->pProtoMangle, 0x6661696c, 0, 0) == 1))
     {
-        _ConnApiUpdateCallback(ref, 0, 2, 3, 5);
+        ConnApiCbInfoT info;
+        std::memset(&info, 0, sizeof(info));
+        info.eType = 2;
+        info.eOldStatus = 3;
+        info.eNewStatus = 5;
+        ref->bInCallback = 1;
+        ref->pCallback(ref, &info, ref->pUserData);
+        ref->bInCallback = 0;
         ref->eState = 0;
     }
     _ConnApiUpdateRemoval(ref);

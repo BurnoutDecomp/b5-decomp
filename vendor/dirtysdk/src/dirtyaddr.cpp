@@ -30,15 +30,16 @@ extern "C" u32 DirtyAddrToHostAddr(void* pOutput, s32 iBufLen, const DirtyAddrT*
     // test but is converted with the lower-case offset, exactly as the SDK does.
     for (pDigit = pAddr->strMachineAddr + 1, uAddress = 0; ; ++pDigit)
     {
-        const char cDigit = *pDigit;
-        const unsigned char uDigit = (unsigned char)cDigit;
-        if (!(((cDigit >= 'a') && (cDigit <= 'f')) || ((cDigit >= 'A') && (cDigit <= 'F')) ||
-              ((u32)(cDigit - '0') <= 9)))
+        unsigned char uDigit;
+        if (!(((*pDigit >= 'a') && (*pDigit <= 'f')) || ((*pDigit >= 'A') && (*pDigit <= 'F')) ||
+              ((u32)(*pDigit - '0') <= 9)))
         {
             break;
         }
-        uAddress = (uAddress << 4) |
-                   (unsigned char)(uDigit - (((uDigit >= '0') && (uDigit <= '9')) ? '0' : ('a' - 10)));
+        uAddress <<= 4;
+        uDigit = *pDigit;
+        uDigit -= ((uDigit >= 0x30) && (uDigit < 0x3a)) ? 0x30 : 0x57;
+        uAddress |= uDigit;
     }
     memcpy(pOutput, &uAddress, sizeof(uAddress));
     return 1;
