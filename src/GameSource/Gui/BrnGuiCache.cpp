@@ -2702,26 +2702,6 @@ namespace BrnGui
                 mfComboWarningTimeActive = lpAttack->mfComboWarningTimeActive; // stfsx +0xAC6C
                 mbComboWarningActive     = lpAttack->mbComboWarningActive;     // stbx  +0xAC70
                 mbComboInProgress        = lpAttack->mbComboInProgress;        // stbx  +0xAC71
-        // ⭐⭐ [road-rage wave 2026-09-02] THE ROAD RAGE TAKEDOWN FEED, consumer half.
-        //
-        // X360 jpt_825101AC case 46 @0x82510888..0x825108E4 -- GuiRoadRageScoreUpdate. The
-        // third sub-switch rebases by 0x17C (380), so case 46 == GUI event id 426. Producer:
-        // BridgeGameStateToGui's mode-3 arm @0x823EEDD8, landed in
-        // GameSource/Game/GameBridgeGameStateToX_EventStatusGuiEvents.cpp.
-        //
-        // ⛔ THE ID IS 426, NOT THE DWARF'S 421 (see the type's banner in BrnGuiEventTypeDefs.h).
-        //
-        // Two stores, in the console's own order:
-        //     lwz r11, 0(r30) ; ori r10, 0x9FBC ; stwx    -- miTakedownsCurrent
-        //     lwz r11, 4(r30) ; ori r9,  0x9FC0 ; stwx    -- miTakedownTarget
-        // These are the two words GetCurrentTakedownsInEvent / GetTargetTakedownsInEvent
-        // (@0x8240F4B0 / @0x8240F550, below) hand the HUD.
-        // ================================================================================
-        case 426:
-            {
-                const BrnGui::GuiRoadRageScoreUpdate* lpRoadRageScore =
-                    reinterpret_cast<const BrnGui::GuiRoadRageScoreUpdate*>(lpEvent);
-=======
 
                 // the merged 8-byte ScoringOutputInterface::maStunts[0] pair
                 maStuntToDisplay[0].miStuntId  = lpAttack->maStunts[0].meStuntType;   // stw +0xAC5C

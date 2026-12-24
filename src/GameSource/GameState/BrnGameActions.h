@@ -2486,6 +2486,8 @@ struct SetUpAllDriveThrusAction : public GameAction<E_ACTION_SET_UP_ALL_DRIVE_TH
 
 // The drive-thru records (DWARF BrnGameActions.h:1990..:2196, :1735). ProcessDriveThru 0x8239B6E8 fills the three shop
 // records field by field; the paint record keeps the presentation flag last on the X360 (`stb 0x128(r1)`, 0x8239BCE8).
+// DWARF BrnGameActions.h:1994..2000. Producer BrnGameModule::BridgeControllerToWorld: AddEvent(.., 97, 0x90) 0x823CDC50, the car's
+// entity id at +0x80 (0x823CDC3C) and the two flags at +0x84 / +0x85 (0x823CDC20 / 0x823CDC28).
 struct BodyShopDriveThruAction : public GameAction<E_ACTION_BODY_SHOP_DRIVE_THRU>
 {
     Matrix44Affine            mTransform;         // +0x00
@@ -4160,17 +4162,6 @@ struct ResetPlayerCarOnTrackAction : public GameAction<E_ACTION_RESET_PLAYER_CAR
 };
 CGS_STATIC_ASSERT((sizeof(ResetPlayerCarOnTrackAction) == 4), "X360 posts action 3 with size 4");
 
-// DWARF BrnGameActions.h:1994..2000. Producer BrnGameModule::BridgeControllerToWorld: AddEvent(.., 97, 0x90) 0x823CDC50, the car's
-// entity id at +0x80 (0x823CDC3C) and the two flags at +0x84 / +0x85 (0x823CDC20 / 0x823CDC28).
-struct BodyShopDriveThruAction : public GameAction<E_ACTION_BODY_SHOP_DRIVE_THRU>
-{
-    Matrix44Affine            mTransform;         // +0x00
-    Matrix44Affine            mBaseTransform;     // +0x40
-    CgsSceneManager::EntityId mCarEntityID;       // +0x80
-    bool                      mbDoPresentation;   // +0x84
-    bool                      mbEffective;        // +0x85
-};
-CGS_STATIC_ASSERT((sizeof(BodyShopDriveThruAction) == 0x90), "X360 posts action 97 with size 0x90");
 
 // DWARF BrnGameActions.h:1627-1633 names the four members; the X360 producer puts the INDEX FIRST
 // (the DWARF lists the three bools before it): StartTakedownCamera @0x82388E30 `stw victim, +0x00`,

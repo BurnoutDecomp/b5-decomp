@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"    // EventReceiverQueue<512,16>::Clear/GetCount/GetFirstEvent
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"       // RequestInterface<3072>::LoadBundle / AcquireResource
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // CgsResource::Events::AcquireResourceResponse (the handle bind)
+#include "GameShared/GameClasses/System/Resource/CgsBinaryFileResource.h" // CgsResource::BinaryFileResource (Prepare)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // CgsModule::VariableEventQueue<N,16>::AddEvent + CgsModule::Event
 #include "GameShared/GameClasses/Containers/CgsArray.h"     // Array<u16,256> (active-trigger set; via TriggerQueryManager accessors)
 

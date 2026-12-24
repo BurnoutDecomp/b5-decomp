@@ -641,7 +641,7 @@ void AIModule::SetupRaceBalancingManager(const BrnGameState::GameModeParams* lpG
 // Construct of BuzzBy's file-static Random (the flt_8300D5A0.. words, which are that Random's ring,
 // not independent globals).
 // =================================================================================================
-bool AIModule::Prepare( BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
+bool AIModule::Prepare( const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
                         AIModuleIO::OutputBuffer* lpOutputBuffer )
 {
     CGS_ASSERT_AT( lpAllocatorList != 0, "lpAllocatorList != NULL" , CGS_ARTIST_FILE, 248);

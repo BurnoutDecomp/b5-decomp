@@ -1102,12 +1102,10 @@ void CrashNavIconRenderer::RotatateRect(Basic4dVector4 lv4InputRect, f32 lfRotat
 
     f32 lfCosRotation = rw::math::fpu::Cos(lfRotationInRadians);   // DWARF cpp:2749
     f32 lfSinRotation = rw::math::fpu::Sin(lfRotationInRadians);   // DWARF cpp:2750
-    rw::math::fpu::Matrix33Template<f32> lm33Rotation =            // DWARF cpp:2752
-    {
+    rw::math::fpu::Matrix33Template<f32> lm33Rotation(             // DWARF cpp:2752
         lfCosRotation, lfSinRotation, 0.0f,
         -lfSinRotation, lfCosRotation, 0.0f,
-        0.0f, 0.0f, 1.0f
-    };
+        0.0f, 0.0f, 1.0f );
 
     Vector3 lv3OriginOffsets(lv4InputRect.X(), lv4InputRect.Y(), 0.0f);   // DWARF cpp:2754
     Vector3 lv3Position((lv4InputRect.Z() - lv3OriginOffsets.X()) * 0.5f + lv3OriginOffsets.X(),

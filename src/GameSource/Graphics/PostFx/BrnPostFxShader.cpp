@@ -14,6 +14,8 @@
 
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "rw/math/vpu/matrix44_operation.h"
+#include "rw/math/vpu/vector2_operation.h"   // operator+
+#include "rw/math/vpu/vector4_operation.h"   // GetVector4_One
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
 
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"

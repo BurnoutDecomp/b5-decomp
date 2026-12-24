@@ -117,7 +117,7 @@ void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
         lrColour.SetHeight(mu32MaxHeight);
         lrColour.SetBufferFormat(static_cast<renderengine::PixelFormat>(lrSurface.mu32BufferFormat));
         lrColour.SetTextureFormat(static_cast<renderengine::PixelFormat>(lrSurface.mu32TextureFormat));
-        lrColour.SetTextureType(lrSurface.mu32TextureType);
+        lrColour.SetTextureType(static_cast<renderengine::Texture::Type>(lrSurface.mu32TextureType));
         lrColour.SetMultisampleFormat(static_cast<u32>(mn32MultiSampleFormat));
         lrColour.SetFilterMode(lrSurface.mu32FilterMode);
         lrColour.SetBaseEDRAM(static_cast<s32>(lrSurface.mu32BaseEDRAM));

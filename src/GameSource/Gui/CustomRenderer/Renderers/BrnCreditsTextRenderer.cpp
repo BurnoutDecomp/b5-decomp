@@ -364,9 +364,9 @@ void CreditsTextRenderer::Update()
     Matrix33 lFinalTranslation(rw::math::vpu::GetVector3_XAxis(), rw::math::vpu::GetVector3_YAxis(),
         Vector3(VecFloat(KF_TEXTBOX_CENTRE_X - 640.0f), VecFloat(KF_TEXTBOX_CENTRE_Y - 360.0f), rw::math::vpu::GetVecFloat_One()));
     // DWARF: Matrix33's constructor from the fpu matrix (matrix33_type_inline.h), which the tree does not have; the same nine reads.
-    Matrix33 lAspectCorrection(CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow0X, CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow0Y, CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow0Z,
-        CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow1X, CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow1Y, CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow1Z,
-        CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow2X, CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow2Y, CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().mRow2Z);
+    Matrix33 lAspectCorrection(CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetX().GetZ(),
+        CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetY().GetZ(),
+        CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetX(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetY(), CgsGraphics::Im2dTransform::GetAspectCorrectionMatrix().GetZ().GetZ());
 
     Matrix33 lCombined = lCentreTranslation * lPixelSpaceRotation * lFinalTranslation * lPixelToScreenScale * lAspectCorrection;
     mScreenTransform.Construct(Vector2(lCombined.ZAxis().X(), lCombined.ZAxis().Y()), Vector2(lCombined.XAxis().X(), lCombined.XAxis().Y()),

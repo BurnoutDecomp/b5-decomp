@@ -11,7 +11,7 @@
 
 namespace BrnGui
 {
-    CgsGraphics::RGBA BlackBarRenderer::K_BLACK_BAR_COLOUR = rw::RGBA(0, 0, 0, 255);   // 0x82F25BAC (0xFF000000)
+    rw::RGBA BlackBarRenderer::K_BLACK_BAR_COLOUR = rw::RGBA(0, 0, 0, 255);   // 0x82F25BAC (0xFF000000)
 
     // Construct @0x82446E68; base owns mbRenderEnabled (guest +4).
     void BlackBarRenderer::Construct()

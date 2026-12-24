@@ -41,7 +41,6 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                    // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                            // GuiEventActivateCrashNav / GuiOverlayRequest / GuiFlow
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                      // GuiEventNetworkNewsAndTOS
-#include "GameSource/Gui/Events/BrnGuiEventRequestCarUnlock.h"             // GuiRequestCarUnlockEvent
 #include "GameSource/Gui/BrnGuiWorldDataController.h"   // WorldDataController::GetVehicleList
 #include "SharedClasses/DataLists/VehicleList.h"                           // KAPC_SPONSOR_CAR
 #include "SharedClasses/DataLists/VehicleListEntry.h"                      // VehicleListEntryGamePlayData

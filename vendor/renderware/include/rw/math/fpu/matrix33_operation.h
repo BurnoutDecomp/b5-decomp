@@ -73,9 +73,9 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> operator*(const Vector3Template<T>& v, const Matrix33Template<T>& m)
     {
-        return Vector3Template<T>(v.X() * m.mRow0X + v.Y() * m.mRow1X + v.Z() * m.mRow2X,
-                                  v.X() * m.mRow0Y + v.Y() * m.mRow1Y + v.Z() * m.mRow2Y,
-                                  v.X() * m.mRow0Z + v.Y() * m.mRow1Z + v.Z() * m.mRow2Z);
+        return Vector3Template<T>(v.X() * m.GetX().X() + v.Y() * m.GetY().X() + v.Z() * m.GetZ().X(),
+                                  v.X() * m.GetX().Y() + v.Y() * m.GetY().Y() + v.Z() * m.GetZ().Y(),
+                                  v.X() * m.GetX().Z() + v.Y() * m.GetY().Z() + v.Z() * m.GetZ().Z());
     }
 }
 }

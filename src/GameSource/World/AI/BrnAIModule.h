@@ -116,7 +116,7 @@ public:
         // OutputBuffer *)` (BrnAIModule.cpp:245), the module's first new slot (16, +0x40), and
         // WorldModule::Prepare dispatches it through the member's vtable (ARTIST 0x827D5DCC); it
         // calls the base's inside its own stage 1.
-        virtual bool Prepare( BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
+        virtual bool Prepare( const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
                               AIModuleIO::OutputBuffer* lpOutputBuffer );
 
         // ---- ADDITIVE (called from WorldModule::Update). Update is bodied in

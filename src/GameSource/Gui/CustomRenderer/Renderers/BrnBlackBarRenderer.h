@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h"
+#include "rw/core/base/detail/hosttype.h"   // rw::RGBA
 
 namespace BrnGui
 {
@@ -16,7 +17,7 @@ namespace BrnGui
     private:
         void RenderComponent(CgsGui::ImRendererSet* lpRendererSet) ;
 
-        static CgsGraphics::RGBA K_BLACK_BAR_COLOUR;   // DWARF BrnBlackBarRenderer.cpp:23, ARTIST 0x82F25BAC
+        static rw::RGBA K_BLACK_BAR_COLOUR;   // DWARF BrnBlackBarRenderer.cpp:23, ARTIST 0x82F25BAC
 
         f32 mfBarHeight;
         bool mbStartedGame;
