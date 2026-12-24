@@ -1,6 +1,10 @@
 #ifndef GAMESOURCE_DIRECTOR_ARBITRATOR_BRN_DIRECTOR_ARBITRATOR_H
 #define GAMESOURCE_DIRECTOR_ARBITRATOR_BRN_DIRECTOR_ARBITRATOR_H
 
+// ARTIST's director and ICE tables run K_TRIANGLE_NORMAL_TOLERANCE right after KVF_GRAVITY (0x82CD007C / 0x82CD0080, 0x82CD10BC / 0x82CD10C0).
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 #include "types.hpp"
 #include "rw/math/vpu/types.h"                                              // rw::math::vpu::Vector3 / Matrix44Affine
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorState.h"      // ArbitratorState / ArbStateSharedInfo

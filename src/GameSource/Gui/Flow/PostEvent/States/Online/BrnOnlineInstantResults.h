@@ -1,5 +1,12 @@
 #pragma once
 
+// Order from ARTIST's online screen unity (0x82CD0C64..0x82CD0D20).
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
+#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
 #include "GameSource/Gui/Events/BrnGuiEventOnlinePostEvent.h"

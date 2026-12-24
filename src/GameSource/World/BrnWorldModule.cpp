@@ -14,6 +14,8 @@
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO_OutputBuffer.h"
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
+#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"   // ARTIST 0x82CD2970..0x82CD2978
+#include "GameSource/World/BrnWorldSurfaceConstants.h"   // ARTIST 0x82CD297C
 // ADDED 2026-08-27 (showtime S3 wave): HandleGameActions' case-23 arm reads the PrepareForModeAction
 // record BY NAME now instead of by X360 word index -- see the banner at that arm.
 #include "GameSource/GameState/BrnGameActions.h"             // PrepareForModeAction + GameModeParams
@@ -73,10 +75,6 @@ WorldModule::WorldModule()
     // and ShadowMap's native sampler/resource constructors. Construct below
     // is the separate engine lifecycle entry, reached through virtual slot 16.
 }
-
-// qword_8300E9B8: X360 static initializer @0x82C6A9D8 hashes this exact text;
-// WorldModule::Prepare loads the resulting 64-bit key at @0x827D5B6C.
-static const u64 gs_uSurfaceListKey = Attrib::StringToKey("340654");
 
 // The eleven scene-query ids this module stamps its coarse frustum queries with, read out of
 // the retail data image. Slot 0 is the main view, slots 2..7 the six environment-map faces and
@@ -847,7 +845,7 @@ WorldModule::Prepare( CgsModule::IOBufferStack* lpInputBufferStack,
             // Breaker @0x827D5B60..0x827D5B70: r3 = this->mPhysicsModule.mVehicleManager,
             // r4 = qword_8300E9B8 (StringToKey("340654")). The old PC call targeted an
             // invented no-argument stub, leaving gbReadSurfaceProperties false.
-            mPhysicsModule.mVehicleManager.ReadSurfaceProperties(gs_uSurfaceListKey);
+            mPhysicsModule.mVehicleManager.ReadSurfaceProperties(BrnWorld::K_SURFACE_LIST_KEY);
         }
         // fall through
 

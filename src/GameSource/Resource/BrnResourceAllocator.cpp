@@ -269,9 +269,6 @@ namespace BrnResource
     // Native startup wrappers. ARTIST mRuntimeAllocator is 82F2C854 and
     // mEmbeddedTextureAllocator is 82F2C870; ConstructChildAllocators supplies
     // their backing allocators. Static zero initialization is not backing memory.
-    HeapResourceAllocator Allocators::mRuntimeAllocator;
-    LinearResourceAllocator Allocators::mEmbeddedTextureAllocator;
-    LinearResourceAllocator Allocators::mGlobalResourceAllocator;
 
     // ARTIST82666E48/50/68: Runtime backing allocator, name and print level.
     void HeapResourceAllocator::Construct(rw::core::GeneralResourceAllocator* lpAllocator,
@@ -309,15 +306,22 @@ namespace BrnResource
     rw::core::GeneralResourceAllocator* Allocators::mpInternalDebugAllocator = 0;
     rw::core::GeneralResourceAllocator* Allocators::mpInternalGlobalSystemAllocator = 0;
     rw::LinearResourceAllocator* Allocators::mpInternalResourceAllocator = 0;
-    DefaultLinearAllocator Allocators::mInitialDefaultAllocator;
-    HeapResourceAllocator Allocators::mGlobalSystemAllocator;
-    HeapResourceAllocator Allocators::mGlobalDebugAllocator;
-    rw::Resource Allocators::mGlobalSystemMemory;
-    rw::ResourceDescriptor Allocators::mGlobalSystemMemoryDescriptor;
-    rw::Resource Allocators::mGlobalDebugMemory;
-    rw::ResourceDescriptor Allocators::mGlobalDebugMemoryDescriptor;
-    rw::Resource Allocators::mGlobalResourceMemory;
-    rw::ResourceDescriptor Allocators::mGlobalResourceMemoryDescriptor;
+    // Start-up order: ARTIST slots 0x82CD1B98..0x82CD1BD4 (0x82CD1BD0 is one more allocator of the same shape, not known by name).
+    DefaultLinearAllocator  Allocators::mInitialDefaultAllocator;
+    rw::Resource            Allocators::mGlobalSystemMemory;
+    rw::ResourceDescriptor  Allocators::mGlobalSystemMemoryDescriptor;
+    HeapResourceAllocator   Allocators::mGlobalSystemAllocator;
+    rw::Resource            Allocators::mGlobalDebugMemory;
+    rw::ResourceDescriptor  Allocators::mGlobalDebugMemoryDescriptor;
+    HeapResourceAllocator   Allocators::mGlobalDebugAllocator;
+    rw::Resource            Allocators::mGlobalGraphicsMemory;
+    rw::ResourceDescriptor  Allocators::mGlobalGraphicsMemoryDescriptor;
+    LinearResourceAllocator Allocators::mGlobalGraphicsAllocator;
+    rw::Resource            Allocators::mGlobalResourceMemory;
+    rw::ResourceDescriptor  Allocators::mGlobalResourceMemoryDescriptor;
+    LinearResourceAllocator Allocators::mGlobalResourceAllocator;
+    HeapResourceAllocator   Allocators::mRuntimeAllocator;
+    LinearResourceAllocator Allocators::mEmbeddedTextureAllocator;
 
     // Never written by the game (the flag sits in initialised data with readers only), so a
     // failed memory check logs but does not assert.
@@ -531,10 +535,7 @@ namespace BrnResource
         return &mGlobalGraphicsAllocator;
     }
 
-    rw::Resource Allocators::mGlobalGraphicsMemory;
-    rw::ResourceDescriptor Allocators::mGlobalGraphicsMemoryDescriptor;
     rw::LinearResourceAllocator* Allocators::mpInternalGraphicsAllocator = 0;
-    LinearResourceAllocator Allocators::mGlobalGraphicsAllocator;
 
     void LinearResourceAllocator::Construct(rw::LinearResourceAllocator* lpAllocator,
                                             const char* lpcName)

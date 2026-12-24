@@ -8,6 +8,7 @@
 #include "GameSource/Gui/Events/BrnGuiPFXEvents.h"                     // BrnGui::GuiPFXHookEnumeration (case 501 size pin)
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/Game/BrnGameModule.hpp"
+#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"   // ARTIST 0x82CD0780..0x82CD0788
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include "GameSource/Input/GameInputActions.h" // E_GAMEINPUTACTIONS_START (X360 action slot 8)
 #include "GameSource/Resource/BrnResourceAllocator.h"

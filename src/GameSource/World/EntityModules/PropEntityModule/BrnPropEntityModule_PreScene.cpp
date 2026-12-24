@@ -619,18 +619,13 @@ namespace BrnWorld
         //   r6 = lpOutput->GetSceneInputInterface() (0x8230ACB8 -- fetched FIRST)
         //   r7 = &mPropEntitySerialiser            r8 = &mauStartIndexOfZone[0]
         //   v1 = module + 0xCDDD0 (mLastPlayerResetPosition)
-        //   v2 = unk_82FAD760 == the broadcast KF_MIN_DIST_FROM_PLAYER
+        //   v2 = unk_82FAD760 == KVF_MIN_DIST_FROM_PLAYER
         // then `stb 0 -> module+0xCDDE0` clears the latch.
         // The r8 argument is the zone manager's PRIVATE start-index table, which is why
         // this goes through the PropZoneManager forwarder (BrnPropZoneManager.h:401).
         // ================================================================
         if ( mbPlayerWasJustReset )
         {
-            // The exclusion radius is a BROADCAST VecFloat on the console (the dynamic
-            // initialiser at 0x82C4B9B8 splats flt_82004270 == 3.0f across all four lanes
-            // into unk_82FAD760); built the same way here rather than as a scalar.
-            const VecFloat lvClearRadius( KF_MIN_DIST_FROM_PLAYER );
-
             // GetMemoryResource() first (its 0x8230AC38 null test bakes CgsResourcePtr.h:581),
             // then the scene interface, then the prop-input interface -- the console's order.
             const PropPhysicsDataHeader* lpTypes = mpPropPhysicsDataHeader.GetMemoryResource();
@@ -640,7 +635,7 @@ namespace BrnWorld
                 reinterpret_cast<PropCellManager::PropInputInterface*>(
                     lpOutput->GetPropInputInterface() );
 
-            mZoneManager.ClearPropsNearPosition( mLastPlayerResetPosition, lvClearRadius,
+            mZoneManager.ClearPropsNearPosition( mLastPlayerResetPosition, KVF_MIN_DIST_FROM_PLAYER,
                                                  lpTypes, lpPropInput, lpScene,
                                                  &mPropEntitySerialiser );
 

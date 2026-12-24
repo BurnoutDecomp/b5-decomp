@@ -1,4 +1,5 @@
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"
+#include "GameSource/Physics/PropManager/SharedIO/BrnPropEvents.h"   // slot order: ARTIST 0x82CD0994 runs its constant between the Screen components' and the Shared ones'
 #include "GameSource/Gui/Flow/Overlay/Components/BrnOverlayComponent.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT

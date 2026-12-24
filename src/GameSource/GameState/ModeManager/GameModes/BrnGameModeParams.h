@@ -11,7 +11,6 @@
 #include "SharedClasses/Physics/Props/BrnPropConstants.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
-#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                                   // Vector3, CgsID

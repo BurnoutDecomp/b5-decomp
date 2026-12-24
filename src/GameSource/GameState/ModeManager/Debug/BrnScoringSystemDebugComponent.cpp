@@ -186,7 +186,7 @@ namespace BrnGameState
 
         // ARTIST loads the two transform positions at RaceCarState+0x220 and the local
         // player's linear velocity at +0x330. A cell is shown only for another car less
-        // than 320 units away and in the forward half-space of the player's current motion.
+        // than 320 units away and inside the cone of the player's current motion.
         // Both vectors are normalised before the dot product, exactly as the VMX body does.
         const Vector3 lToRaceCar =
             lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
@@ -196,7 +196,9 @@ namespace BrnGameState
         const f32 lfMotionDot = rw::math::vpu::Dot(
             rw::math::vpu::Normalize(lpLocalPlayersCarState->mLinearVelocity),
             rw::math::vpu::Normalize(lToRaceCar));
-        if (lfMotionDot < 0.0f)
+        // 0x8232A378 reads the cone's cosine from 0x82FADAE0, filled at start-up (slot 0x82CD0590, 0x82C4CBD8) with the XMVectorCos of
+        // the 0.785f at 0x820298E4. No dump or symbol table names that constant, so its value stands here.
+        if (lfMotionDot < 0.70738822f)
             return;
 
         // Timer text: the band's remaining-window in seconds. The X360 derives the frame count from the

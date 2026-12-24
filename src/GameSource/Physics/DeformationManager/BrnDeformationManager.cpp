@@ -83,7 +83,6 @@ namespace Deformation
     // DWARF BrnDeformationManager.h:57/58: plain float32_t (ARTIST writable .data).
     f32            KF_PART_DYNAMIC_FRICTION         = 0.30000001f;                // RECOVERED 0x82F2A140 (3E99999A)
     f32            KF_PART_STATIC_FRICTION          = 0.30000001f;                // RECOVERED 0x82F2A144 (3E99999A)
-    const VecFloat KVF_PROJECTSPHERE_RADIUS_PADDING(0.05f); // ARTIST initializer 0x82C5B7E0, flt_820047C8
 
     // The packed-entity-id owner tags this TU's asserts test against (BrnWorld::E_ENTITYTYPE_*;
     // the enum is not in-tree -- the high byte values are the asm-attested constants, matching
@@ -2074,7 +2073,6 @@ namespace Deformation
         // :1568/:1580 here, BrnDeformationSensor_ValidateAndAddContact's |normal|==1 gate and the
         // bridge's "Un-normalised race car-traffic car contact". 0.05 m of slack is what makes the
         // face the point was projected onto always count.
-        const f32 KF_PROJECTSPHERE_RADIUS_PADDING = 0.05f;   // flt_820047C8, via init @0x82C5B7E0
 
         inline f32 Sign(f32 lfValue)   // vcmpgtfp/vcmpgefp + vsel chain: >0 -> +1, ==0 -> 0, <0 -> -1
         {
@@ -2179,7 +2177,7 @@ namespace Deformation
         // Out normal: sum the box axes the moved point sits outside of (|axis dot| beyond
         // radius - KVF_PROJECTSPHERE_RADIUS_PADDING), each signed toward the point's side.
         const Vector3 lFromCentre = lResult - lSpherePos;
-        const f32     lfLimit     = lfRadius - KF_PROJECTSPHERE_RADIUS_PADDING;
+        const f32     lfLimit     = lfRadius - KVF_PROJECTSPHERE_RADIUS_PADDING.GetFloat();
 
         Vector3 lSum(__vspltisw(0));
         const f32 lfAxisDotX = rw::math::vpu::Dot(lFromCentre, lBoxTransform.xAxis);

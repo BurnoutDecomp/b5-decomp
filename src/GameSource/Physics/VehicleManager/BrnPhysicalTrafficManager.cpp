@@ -46,8 +46,6 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-const VecFloat KVF_RESET_ON_WATER_HEIGHT(0.25f);
-
 // byte_82F2A1A6 -- the "Allow traffic freezing" debug toggle
 // (PhysicalTrafficManagerDebugComponent::OnActivate @0x8261C678 registers it by that label).
 // A free .data byte, not a class member. THE SHIPPED VALUE IS 1, read out of the ARTIST image

@@ -45,6 +45,17 @@
 // (+866448 .. +866560 is tail padding.)
 
 #include "types.hpp"
+// Order from ARTIST's network unity (0x82CD1384..0x82CD143C).
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "SharedClasses/BrnSharedConstants.h"                                   // BrnUpdateSet
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"              // CgsModule::ModuleSingleBuffered (base)

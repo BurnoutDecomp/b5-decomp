@@ -51,6 +51,10 @@
 // containers\./CgsBitArray.h, e.g. RaceCarEntityModule::SetPaddingForResetRaceCars 0x822CEEA8): see CgsBitArray.h.
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"
+// ARTIST 0x82CD0424..0x82CD0438: these follow the race car headers' constants and precede this file's.
+#include "GameSource/World/BrnWorldSurfaceConstants.h"
+#include "GameSource/World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
 #include "SharedClasses/Progression/BrnTrainingTypes.h"   // BrnProgression::ETrainingType
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleIO.h" // OutputBuffer_Prepare
@@ -510,11 +514,6 @@ static const CgsID KU_CGSID_NULL = 0;
 // under its names. Every speed is `CgsCore::KF_MPH_TO_MPS * mph` (lfs 0x82F31928 ; lfs <mph> ; fmuls ; stfs),
 // a 0x82FAD### word the image holds as zero until the initialiser runs.
 // =================================================================================================
-
-// 0x82C4B988 -> qword_82FAD4F0, slot 0x82CD0424: StringToKey("340654"). ARTIST has ONE such word (ledger name gs_uSurfaceListKey,
-// WorldEntityModule.cpp's static, which precedes this file in ARTIST's unity); UpdateRaceCarContacts and CheckForResetOnTrackConditions
-// read it. BrnWorldEntityModule.cpp follows this file in our unity, so this copy stands in until unitord moves it ahead.
-static const u64 KU_CONTACTS_SURFACE_LIST_COLLECTION_KEY = Attrib::StringToKey( "340654" );
 
 // The other constants of DWARF's :204..:336 block are the consecutive floats 0x82014880..0x82014934 of ARTIST's .rdata, in
 // DWARF's line order. No word is left for KF_TWO_PI (:213, a .data word), KF_CLOSE_ENOUGH_TO_RE_TRY (:244), :251..:255, :263,
@@ -3746,7 +3745,7 @@ namespace
     // reported "Surface list appears to be corrupt" on every boot while the world module's bind
     // of the very same list resolved 20 surfaces. Found with the lis/@l pair sweep
     // (tools/re/findinit.py): three readers, one writer in the CRT init bank.
-    // (Defined above Construct as KU_CONTACTS_SURFACE_LIST_COLLECTION_KEY: ARTIST has one word for all its readers.)
+    // (BrnWorldSurfaceConstants.h's K_SURFACE_LIST_KEY: ARTIST has one word for all its readers.)
 
 
 }
@@ -3757,7 +3756,7 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
     {
         mSurfaceList.Change( Attrib::FindCollectionWithDefault(
                                  Attrib::Gen::surfacelist::KU_SURFACELIST_CLASS_KEY,
-                                 KU_CONTACTS_SURFACE_LIST_COLLECTION_KEY ) );
+                                 K_SURFACE_LIST_KEY ) );
 
         // The attribute key the asm builds at 0x822CEA28..0x822CEA40 is surfacelist::Surfaces' array key; the
         // `DefaultDataArea(0x18)` fallback is the null-element area for one RefSpec (0x822CEA48).
@@ -6242,7 +6241,7 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
     {
         mSurfaceList.Change( Attrib::FindCollectionWithDefault(
                                  Attrib::Gen::surfacelist::KU_SURFACELIST_CLASS_KEY,
-                                 KU_CONTACTS_SURFACE_LIST_COLLECTION_KEY ) );
+                                 K_SURFACE_LIST_KEY ) );
 
         void* lpEntry = mSurfaceList.Surfaces( 1 );
         if( lpEntry == 0 )

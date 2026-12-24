@@ -23,11 +23,13 @@
 #define CGS_ARTIST_FILE_CGSENTITYID_H "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 #define CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
 #include "rw/math/fpu/trig.h"   // rw::math::fpu::DegToRad (KF_TRAFFIC_AVOIDANCE_FEELERS_ANGLE)
-#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
-#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"                   // CgsCore::KF_MPH_TO_MPS / KF_MPS_TO_MPH (the namespace-scope constants below)
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
+// ARTIST 0x82CD236C..0x82CD23A0: the whole game module's shared constants, then CgsLineTests.h's.
+#include "GameSource/Game/BrnGameModule.hpp"
+#include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficDebugComponent.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h" // CgsDev::Log::gpDebugPrint / CgsDev::Message::gxMessageFilterFlags
@@ -160,9 +162,13 @@ namespace BrnTraffic
 {
 namespace
 {
-    const f32 KF_HULL_SYNC_ERROR_TEXT_SIZE = 28.0f;   // :109, 0x820BA7C0
+    // :107 .. :109 -- the text 0x820BA7A8, its colour 0x82F2FE80 and its size 0x820BA7C0.
+    const char     KAC_HULL_SYNC_ERROR_TEXT[21] = "Hull Sync Divergence";
+    const rw::RGBA KU_HULL_SYNC_ERROR_TEXT_COLOUR(255, 0, 0, 255);
+    const f32 KF_HULL_SYNC_ERROR_TEXT_SIZE  = 28.0f;   // :109, 0x820BA7C0
 
     // :110 / :111 -- .data 0x82F2FE84 / 0x82F2FE88 (398.0 / 122.0); :112 -- slot 0x82CD23A4, initialiser 0x82C66700 [0x8300CBF0].
+    // From literals the XDK keeps the pair in .rdata instead, side by side as here, and the initialiser is the same code.
     const f32 KF_HULL_SYNC_ERROR_TEXT_POS_X = 398.0f;
     const f32 KF_HULL_SYNC_ERROR_TEXT_POS_Y = 122.0f;
     const Vector2 K_HULL_SYNC_ERROR_TEXT_POS(KF_HULL_SYNC_ERROR_TEXT_POS_X, KF_HULL_SYNC_ERROR_TEXT_POS_Y);
@@ -202,7 +208,7 @@ namespace
 
     // :201 .. :204 -- slots 0x82CD23B0 (zero vector, 0x82C66780 [0x8300CCB0]), 0x82CD23B4 (100.0 from 0x820BA5C8
     // [0x8300CCC0]), 0x82CD23B8 (0.5 from 0x820BA62C [0x8300C990]), 0x82CD23BC (40000.0 [0x8300CA10]).
-    const Vector3  K_HACK_NETWORK_CAR_INVALID_SPAWN_POINT(0.0f, 0.0f, 0.0f);
+    const Vector3  K_HACK_NETWORK_CAR_INVALID_SPAWN_POINT = rw::math::vpu::GetVector3_Zero();
     const VecFloat KF_HACK_NETWORK_XZ_INVALID_SPAWN_DIST_SQ(100.0f);
     const VecFloat KF_HACK_NETWORK_XZ_INVALID_SPAWN_DIST_MIN_Y(0.5f);
     const VecFloat KF_HACK_NETWORK_XZ_INVALID_SPAWN_DIST_Y_DIST_SQ(40000.0f);
@@ -5269,12 +5275,10 @@ void TrafficEntityModule::PreSceneUpdate(CgsModule::IOBufferStack* lpInputBuffer
 
     if (mbHullSyncDivergence)
     {
-        // GATE: the hull-sync 2D banner. Its four text/position/size/colour constants come
-        // from the earlier revision's BrnTrafficTweakConstants block with no binary attestation. Online-only
-        // (mbHullSyncDivergence is set only by UpdateRaceCarHulls' online arm), so offline
-        // cannot reach it. DELETE WHEN the four constants are attested on this build.
-
-
+        // ARTIST 0x8274AA80..0x8274AAD4.
+        CgsDev::DebugInterface lDebugInterface;
+        lDebugInterface.Get2dRender().Draw2DText(KAC_HULL_SYNC_ERROR_TEXT, K_HULL_SYNC_ERROR_TEXT_POS,
+                                                 KF_HULL_SYNC_ERROR_TEXT_SIZE, KU_HULL_SYNC_ERROR_TEXT_COLOUR);
     }
 
     // ⭐ THE PRODUCER BLOCK, AND ITS ORDER, ARE NOW MEASURED (2026-09-11). The old gate here

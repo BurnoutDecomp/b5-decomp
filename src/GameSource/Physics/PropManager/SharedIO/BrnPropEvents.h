@@ -4,6 +4,7 @@
 // from the DecFIGS DWARF (member names/types) + the X360 spine; 16-byte aligned to
 // match the queues' inline-buffer alignment.
 #include "BrnCommonTypes.h"                                  // Matrix44Affine, Vector3
+#include "SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h"   // as in LegacySrc
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h"    // BrnWorld::PropEntityID
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityInstance.h" // BrnWorld::EPropState
 

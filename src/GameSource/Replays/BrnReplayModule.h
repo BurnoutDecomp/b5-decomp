@@ -24,6 +24,17 @@
 //   +0x3F80 DiskReadStream; +0x980 GPUDiskWriteStream; +0x6264 DebugComponent
 
 #include "types.hpp"
+// Order from ARTIST's replay unity (0x82CD1A10..0x82CD1AC8).
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#include "GameSource/World/BrnWorldSharedConstants.h"
+#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"
+#include "SharedClasses/BrnSharedConstants.h"
+#include "GameSource/World/AI/BrnAISharedConstants.h"
+#include "SDKs/EATech/rwcollision/volume_debug_access.h"
+#include "SharedClasses/Physics/Props/BrnPropConstants.h"
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsDefaultValues.h"
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/Replays/BrnReplayShared.h"
 #include "GameSource/Replays/BrnReplayReels.h"
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h" // BaseSerialiser::EMode and module-owned fields
