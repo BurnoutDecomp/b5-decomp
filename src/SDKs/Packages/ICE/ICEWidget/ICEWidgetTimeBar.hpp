@@ -47,8 +47,7 @@
 //   mfSelFlagB      @0x2F04 -- a second selection/loop flag-time (12036).
 //   mbLoopActive    @0x2F08 -- loop-marker active flag (12040).
 //   mbShowAux       @0x2F0C -- auxiliary read-out flag (12044).
-//   (read-out scratch block @0x2F10..0x2F67 -- 12048..12116, the per-digit
-//    counts and the numeric values the read-out path formats; modelled reserved.)
+//   mfAuxValueA .. mfTangentLengthBottom @0x2F10..0x2F67 -- the read-outs (see the members).
 //   miMarkerSelA    @0x2F68 -- selection/edit marker index (12136; -1 == unset).
 //   miMarkerSelB    @0x2F6C -- a second marker step/index (12140).
 //   mfLoopStart     @0x2F70 -- loop in-marker normalised time (12144; -1 == unset).
@@ -63,26 +62,19 @@
 //   mbCompact       @0x2F98 -- "compact"/minimised layout flag (12184); when set
 //                              the bar collapses (no icon, single-line caption).
 //
-// FLAG: there is NO source and NO layout reference for this widget (the only ICE
-//       widget layout reference, ICEWidgetColorPicker, does not cover the time
-//       bar). EVERY member name/type/offset is DERIVED from the four bodies' field
-//       accesses. The offsets the bodies actually read/write are
-//       pinned below; the wide gaps between named fields (the read-out scratch
-//       block around +0x2F10..+0x2F67 and unused padding) are modelled as reserved
-//       byte arrays rather than invented fields. The marker element's internal
-//       shape (colour vectors / byte flag / time) is itself asm-derived; see the .cpp.
-//
-// FLAG: the read-out block accessed by Render through the local digit-count helper
-//       (offsets 12100/12101/12104/12108/12112/12116/12120/12124/12128/12132/
-//       12152/12156) is modelled as a packed reserved region with the handful of
-//       individually-touched fields named where their role is clear; the remainder
-//       are reserved bytes (no independent attestation of each role). Those
-//       reserved read-out fields are therefore NOT fully driven by Render/SetTimeInfo in
-//       this reconstruction (the read-out digit/threshold maths is summarised).
+// FLAG: there is no DWARF for this widget. The member names, types and offsets are derived from
+//       the field accesses of ARTIST's Construct / Reset / SetTimeInfo / Render and of the
+//       controller; the offsets the bodies touch are pinned below.
 // ============================================================================
 
 namespace ICE
 {
+    // ARTIST holds these before the controller's strings (0x8207ACD0, 0x8207ACD4): header constants.
+    static const f32 KF_ICE_TIMEBAR_MARK_SMALL     = 3.5f;    // 0x8207ACD0
+    static const f32 KF_ICE_TIMEBAR_HEIGHT_COMPACT = 14.0f;   // 0x8207ACD4
+    static const f32 KF_ICE_TIMEBAR_ICON_SIZE      = 32.0f;   // 0x8207ACE0
+    static const f32 KF_ICE_TIMEBAR_ARROW_SIZE     = 6.0f;    // 0x8207ACE4: the current-time arrows' half width and height
+
     // Native marker: four colour vectors, byte keyframe flag and float time.
     // Its alignment bytes are untouched by Construct and Reset.
     struct ICEWidgetTimeBarMarker
@@ -96,7 +88,9 @@ namespace ICE
 
     // Marker array capacity: 150 elements (Construct's loop runs 15 passes, each
     // filling a 800-byte == 10-element group; 150*80 == 12000).
-    static const s32 KI_ICE_TIMEBAR_MAX_MARKERS = 150;
+    static const s32 KI_ICE_TIMEBAR_MARKER_GROUPS = 15;
+    static const s32 KI_ICE_TIMEBAR_GROUP_MARKERS = 10;
+    static const s32 KI_ICE_TIMEBAR_MAX_MARKERS   = KI_ICE_TIMEBAR_MARKER_GROUPS * KI_ICE_TIMEBAR_GROUP_MARKERS;
 
     struct ICEWidgetTimeBar : public ICEWidget
     {
@@ -150,6 +144,18 @@ namespace ICE
         // ------------------------------------------------------------------
         void SetTimeInfo(f32 lfTime, f32 lfTotal);
 
+        // ------------------------------------------------------------------
+        // The number of decimal digits of `liNumber` (1 for zero); PS3 symbol table: ICEWidgetTimeBar::GetNumDigits(int).
+        // ARTIST expands it at every frame number Render places (0x82536260..0x82536380, 0x825365E4..0x82536684).
+        // ------------------------------------------------------------------
+        s32 GetNumDigits(s32 liNumber);
+
+        // The loop in / out marker is set. ARTIST builds the comparison into a byte and tests that (li 1 ; bge ; li 0 ; clrlwi ;
+        // cmplwi, 0x825365C4..0x825365E0 and five more), the shape of an expanded bool member.
+        // PROVISIONAL NAMES: no DWARF/PS3/SDK name found; ARTIST 0x825365C4, 0x82536828.
+        bool IsMarkInSet() const  { return mfLoopStart >= 0.0f; }
+        bool IsMarkOutSet() const { return mfLoopEnd >= 0.0f; }
+
         // --- layout (offsets the bodies touch are pinned below) -----------
         ICEWidgetTimeBarMarker  maMarkers[KI_ICE_TIMEBAR_MAX_MARKERS];    // +0x0000  per-take marker array (80B stride)
         s32                     miNumMarkers;                             // +0x2EE0  live marker count (12000)
@@ -161,7 +167,23 @@ namespace ICE
         f32                     mfSelFlagB;                               // +0x2F04  second selection/loop flag (12036)
         s32                     mbLoopActive;                             // +0x2F08  loop-marker active flag (12040)
         u8                      mbShowAux;                                // +0x2F0C  auxiliary read-out flag (12044)
-        CGS_ALIGN(4) u8         maReservedReadout[0x58];                  // +0x2F10  numeric read-out scratch block (12048..12131)
+        f32                     mfAuxValueA;                              // +0x2F10  "(x%.1f)" read-out (ARTIST 0x82537A6C)
+        f32                     mfAuxValueB;                              // +0x2F14  "%.1f x" read-out (ARTIST 0x82537AA8)
+        u8                      mbReserved2F18;                           // +0x2F18  cleared by Reset (0x8252D458)
+        f32                     mfReserved2F1C;                           // +0x2F1C  cleared by Reset (0x8252D47C)
+        u8                      mbShowTimeInfo;                           // +0x2F20  enable the time caption (ARTIST 0x82537AD4)
+        char                    macTimeInfo[31];                          // +0x2F21  the caption SetTimeInfo formats
+        s32                     miTimeInfoTicker;                         // +0x2F40  the "--" ticker under the caption, 0..18
+        u8                      mbReserved2F44;                           // +0x2F44  cleared by Reset (0x8252D484)
+        u8                      mbShowFrameNum;                           // +0x2F45  enable the frame numbers (ARTIST 0x82536200)
+        s32                     miFrameNumElement;                        // +0x2F48  the element whose start / end frames are shown
+        s32                     miFrameNumElementStart;                   // +0x2F4C
+        s32                     miFrameNumElementEnd;                     // +0x2F50
+        s32                     miFrameNumFirst;                          // +0x2F54  at the bar's left end
+        s32                     miFrameNumLast;                           // +0x2F58  at the bar's right end
+        s32                     miFrameNumCurrent;                        // +0x2F5C  at the current time
+        f32                     mfTangentLengthTop;                       // +0x2F60  the tangent mark above the bar
+        f32                     mfTangentLengthBottom;                    // +0x2F64  the tangent mark below the bar (-1 == same as top)
         s32                     miMarkerSelA;                             // +0x2F68  selection/edit marker index (12136; -1 == unset)
         s32                     miMarkerSelB;                             // +0x2F6C  second marker step/index (12140)
         f32                     mfLoopStart;                              // +0x2F70  loop in-marker time (12144; -1 == unset)
@@ -190,6 +212,10 @@ namespace ICE
     CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, mfSelFlagB)    == 0x2F04), "ICEWidgetTimeBar::mfSelFlagB offset (12036)");
     CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, mbLoopActive)  == 0x2F08), "ICEWidgetTimeBar::mbLoopActive offset (12040)");
     CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, mbShowAux)     == 0x2F0C), "ICEWidgetTimeBar::mbShowAux offset (12044)");
+    CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, macTimeInfo)   == 0x2F21), "ICEWidgetTimeBar::macTimeInfo offset (12065)");
+    CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, miTimeInfoTicker) == 0x2F40), "ICEWidgetTimeBar::miTimeInfoTicker offset (12096)");
+    CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, mbShowFrameNum) == 0x2F45), "ICEWidgetTimeBar::mbShowFrameNum offset (12101)");
+    CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, miFrameNumElement) == 0x2F48), "ICEWidgetTimeBar::miFrameNumElement offset (12104)");
     CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, miMarkerSelA)  == 0x2F68), "ICEWidgetTimeBar::miMarkerSelA offset (12136)");
     CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, miMarkerSelB)  == 0x2F6C), "ICEWidgetTimeBar::miMarkerSelB offset (12140)");
     CGS_STATIC_ASSERT((offsetof(ICEWidgetTimeBar, mfLoopStart)   == 0x2F70), "ICEWidgetTimeBar::mfLoopStart offset (12144)");

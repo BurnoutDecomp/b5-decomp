@@ -71,12 +71,12 @@ namespace ICE
     typedef rw::math::vpu::VecFloat VecFloat;
 
     // --- ICE angle/distance constants ---------------------------------------
-    // Full circle expressed in the u16 fixed-point Angle unit (65536 == 2*pi).
-    extern const f32 TWO_PI_ANGLE;   // 65536.0
-    extern const f32 TWO_PI_DEG;     // 360.0
-    extern const f32 TWO_PI;         // 6.2831855  (2*pi, single-precision)
-    const s32 ICE_FPS = 30;          // value attested inline by the DWARF
-    extern const f32 MILE;           // metres per mile (value not in the exports)
+    // DWARF ICEMath.hpp:51..:55: header constants, one internal copy per unit (this unit's: 0x8207A934, A938, A93C, A940).
+    const f32 TWO_PI_ANGLE = 65536.0f;      // the full circle in the u16 fixed-point Angle unit
+    const f32 TWO_PI_DEG   = 360.0f;
+    const f32 TWO_PI       = 6.2831855f;
+    const s32 ICE_FPS      = 30;
+    const f32 MILE         = 1.609344f;     // kilometres
 
     // ------------------------------------------------------------------------
     // ICE::Angle -- a u16 fixed-point angle. The full circle is 65536, so the
@@ -100,7 +100,7 @@ namespace ICE
         // mu16Angle * (2*pi/65536). Exact, owned here -> inline.
         f32 ConvertToFloatRad() const
         {
-            return (f32)mu16Angle * (6.2831855f / 65536.0f);
+            return ((f32)mu16Angle * (1.0f / 65536.0f)) * 6.2831855f;
         }
 
         // Set this angle from a radians value carried in a VecFloat (x lane). DWARF ICEMath.hpp:101 declares it in
@@ -116,7 +116,8 @@ namespace ICE
         // The degrees factor is the image's word, not 180 / pi (which folds to 0x42652EE0, one ulp low).
         void SetFromVecFloat(VecFloat lVecFloatIn)
         {
-            f32 lfTemp = (lVecFloatIn * 57.29578f).GetFloat() * 0.0027777778f * TWO_PI_ANGLE;
+            f32 lfTemp = (lVecFloatIn * rw::math::fpu::RADIANS_TO_DEGREES).GetFloat() / TWO_PI_DEG;
+            lfTemp *= TWO_PI_ANGLE;
             CGS_ASSERT_AT(lfTemp < TWO_PI_ANGLE, "lfTemp<TWO_PI_ANGLE", CGS_ARTIST_ICEMATH_HPP_FILE, 107);
             if (0.0f > lVecFloatIn)
             {
@@ -290,8 +291,8 @@ namespace ICEMath
     void RotateZ(Matrix4* lpDst, const Matrix4* lpSrc, Angle leAngle);   // DECL-ONLY
 
     // === Camera / lens ======================================================
-    extern const f32 ASPECT_X;   // value not in the exports
-    extern const f32 LENS_BASE;  // value not in the exports
+    const f32 ASPECT_X  = 1.33f;   // DWARF ICEMath.hpp:376; 0x8207A944
+    const f32 LENS_BASE = 12.0f;   // DWARF ICEMath.hpp:377; 0x8207A948
     Angle ConvertLensLengthToFovAngle(f32 lfLensLength);   // TU body (ATan(lens, 15.960001f))
 
     // === Angle <-> unit conversions =========================================

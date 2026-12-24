@@ -137,88 +137,52 @@ void Cubic1D::ClampSecondDerivative(f32 limit)
     }
 }
 
-// ICE::Cubic1D::Update  @0x8252CE70
+// ICE::Cubic1D::Update  @0x8252CE70 (ICEPoint.cpp:140, PS3 0x5B3100, statements :142..:192)
 //
-// Per-frame advance. State machine on `state`:
-//   state != 1 && state != 2 -> idle, nothing to do.
-//   state == 2 -> (re)start: reset time, (re)build the cubic coefficients from
-//                 the current/target value+derivative (inlined MakeCoeffs), apply
-//                 the optional first/second-derivative clamps, and drop to the
-//                 running state (unless flags requests otherwise).
-// Then advance `time` by dt/duration (snapping to 1.0 for a degenerate duration),
-// clamp to 1.0 (snapping Val/dVal to the target and marking arrived on overshoot),
-// and evaluate the cubic + its derivative at the new time into Val/dVal.
+// State 2 (re)starts the seek: time 0, the clamps and the coefficients, then it runs as state 1 (unless
+// flags keep it restarting every frame). Any other state is idle.
 void Cubic1D::Update(f32 dt, f32 derivativeLimit, f32 secondDerivativeLimit)
 {
-    if (state == 1 || state == 2)
+    switch (state)
     {
-        if (state == 2)
+    case 2:
+        time = 0.0f;
+        if (flags == 0)
         {
-            // (Re)start the seek.
-            time = 0.0f;
-            if (flags == 0)
-            {
-                state = 1;
-            }
-
-            if (derivativeLimit > 0.0f)
-            {
-                ClampDerivative(derivativeLimit);
-            }
-
-            // Inlined MakeCoeffs: fit the Hermite-style cubic so that
-            //   f(0)=Val, f'(0)=dVal, f(1)=ValDesired, f'(1)=dValDesired
-            // (derivatives here are in normalised-t units).
-            const f32 lfDeltaVal = ValDesired - Val;
-            const f32 lfdVal      = dVal;
-            const f32 lfdValDesired = dValDesired;
-
-            Coeff[3] = Val;    // f(0)
-            Coeff[2] = lfdVal; // f'(0) in normalised t
-            // Coeff[0] = -((delta*2) - (dVal + dValDesired))
-            Coeff[0] = -((lfDeltaVal * 2.0f) - (lfdVal + lfdValDesired));
-            // Coeff[1] = -((dVal*2) - ((delta*3) - dValDesired))
-            Coeff[1] = -((lfdVal * 2.0f) - ((lfDeltaVal * 3.0f) - lfdValDesired));
-
-            if (secondDerivativeLimit > 0.0f)
-            {
-                ClampSecondDerivative(secondDerivativeLimit);
-            }
+            state = 1;
         }
-    }
-    else
-    {
-        return;
-    }
+        if (derivativeLimit > 0.0f)
+        {
+            ClampDerivative(derivativeLimit);
+        }
+        MakeCoeffs();
+        if (secondDerivativeLimit > 0.0f)
+        {
+            ClampSecondDerivative(secondDerivativeLimit);
+        }
+        // fall through
+    case 1:
+        if (duration > ICE_SMALL_FLOAT)
+        {
+            const f32 interval = duration;   // DWARF ICEPoint.cpp:176
+            time += dt / interval;
+        }
+        else
+        {
+            time = 1.0f;
+        }
 
-    // Advance normalised time.
-    if (duration <= 9.9999997e-6f)
-    {
-        time = 1.0f;
-    }
-    else
-    {
-        time += dt / duration;
-    }
+        if (time > 1.0f)
+        {
+            time = 1.0f;
+            Snap();
+        }
 
-    // Overshoot -> snap to the target and mark arrived.
-    if (time > 1.0f)
-    {
-        const f32 lfTargetVal  = ValDesired;
-        const f32 lfTargetdVal = dValDesired;
-        time = 1.0f;
-        Val = lfTargetVal;
-        dVal = lfTargetdVal;
-        state = 0;
+        const f32 t = time;   // DWARF ICEPoint.cpp:190
+        Val  = GetVal(t);
+        dVal = GetdVal(t);
+        break;
     }
-
-    // Evaluate the cubic and its (normalised-t) derivative at the new time.
-    //   Val  = ((((Coeff[1] + Coeff[0]*t)*t) + Coeff[2])*t) + Coeff[3]  (Horner)
-    //   dVal = (3*Coeff[0]*t + 2*Coeff[1])*t + Coeff[2]
-    const f32 lfT = time;
-
-    Val = (((Coeff[1] + Coeff[0] * lfT) * lfT + Coeff[2]) * lfT) + Coeff[3];
-    dVal = ((Coeff[0] * lfT) * 3.0f + Coeff[1] * 2.0f) * lfT + Coeff[2];
 }
 
 } // namespace ICE

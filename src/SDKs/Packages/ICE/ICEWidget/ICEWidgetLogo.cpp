@@ -101,18 +101,11 @@ namespace ICE
         // The pulsed quad (mfX, mfY +/- the oscillating half-height) ARTIST builds on the stack
         // (0x8253474C..0x82534930) and never hands to RenderPoly.
         Poly lPoly;
-        lPoly.Vertices[3].X() = mfX - lfHalfHeight;
-        lPoly.Vertices[2].X() = mfX + lfHalfHeight;
-        lPoly.Vertices[1].X() = lPoly.Vertices[2].X();
-        lPoly.Vertices[0].X() = lPoly.Vertices[3].X();
-        lPoly.Vertices[1].Y() = mfY - lfHalfHeight;
-        lPoly.Vertices[3].Y() = mfY + lfHalfHeight;
-        lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y();
-        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y();
-        lPoly.Vertices[3].Z() = KF_ICE_LOGO_QUAD_Z;
-        lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z();
-        lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z();
-        lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z();
+        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = mfX - lfHalfHeight;
+        lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = mfX + lfHalfHeight;
+        lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfY - lfHalfHeight;
+        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfY + lfHalfHeight;
+        lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 1.0f;
 
         // --- draw the shadowed "ICE" text -------------------------------------
         // At (mfX, mfY), size 64, through the editor's render context (0x82534934:

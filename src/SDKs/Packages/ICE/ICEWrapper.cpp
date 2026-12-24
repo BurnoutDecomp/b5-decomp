@@ -274,15 +274,15 @@ ICEPlayingMovie ICEWrapper::GetCurrentMovie()
 {
     ICEPlayingMovie lCurrentMovie;
 
-    if (mICEManager.IsPlaybackDataSet())
+    if (!IsPlayingMovie())
+    {
+        lCurrentMovie.mbIsValid = false;
+    }
+    else
     {
         lCurrentMovie.mID = mCurrentMovieID;
         lCurrentMovie.mfPlaybackPositionParameter = mICEManager.GetCurrentTakeParameter();
         lCurrentMovie.mbIsValid = true;
-    }
-    else
-    {
-        lCurrentMovie.mbIsValid = false;
     }
 
     return lCurrentMovie;

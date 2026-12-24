@@ -16,40 +16,18 @@
 //     register-passed input is the render context (r4), forwarded to RenderPoly.
 //     The widget is therefore an empty struct (see the .hpp).
 //
-//   * GEOMETRY -- the X360 composes the quad vertices from inline `flt_*` scalars
-//     via vrlimi128 lane merges. Simulating that lane dataflow gives the exact
-//     four (x, y, z) vertices per quad (w lane unused by RenderPoly):
-//
-//       QUAD 0 (z = 1.0):
-//         V0 = (-2.0, 480.0, 1.0)   V1 = ( 0.0, 480.0, 1.0)
-//         V2 = ( 0.0,   0.0, 1.0)   V3 = (-2.0,   0.0, 1.0)
-//         -> RenderPoly corner V0 = (-2, 480), extent V2-V0 = (+2, -480):
-//            a 2-wide x 480-tall marker rectangle down the left edge.
-//
-//       QUAD 1 (z = 0.0):
-//         V0 = (480.0,   0.0, 0.0)  V1 = (  1.0,   0.0, 0.0)
-//         V2 = (  1.0, 480.0, 0.0)  V3 = (480.0, 480.0, 0.0)
-//         -> RenderPoly corner V0 = (480, 0), extent V2-V0 = (-479, +480):
-//            the complementary marker rectangle spanning x 1..480, y 0..480.
-//
-//     The constants: flt_82006D70 = -2.0, flt_82001CC0 = 0.0, flt_82056DC0 /
-//     flt_8207B974 = 480.0, flt_82001C98 / flt_82057930 = 1.0, and
-//     flt_8201A1F0 = 200.0 for the colour alpha.
+//   * GEOMETRY -- four vertices per quad from inline constants, the lanes shared between
+//     neighbouring vertices (0x82537BA0..0x82537D34 and 0x82537D40..0x82537E8C):
+//       QUAD 0: left -2, right 0, top 0, bottom 480, z 1
+//       QUAD 1: left 642, right 640, top 0, bottom 480, z 1
+//     flt_82006D70 = -2.0, flt_82001CC0 = 0.0, flt_82056DC0 = 480.0, flt_82001C98 = 1.0,
+//     flt_8207B974 = 642.0, flt_82057930 = 640.0; flt_8201A1F0 = 200.0 is the colour's alpha.
 //
 //   * COLOUR -- the X360 passes {0, 0, 0, 200} as RenderPoly's colour vector.
 //     RenderPoly clamp-packs colour0 to RGBA8, so the marker is black with alpha
-//     200. The -2.0 constant supplies the first quad's left edge, not its colour.
+//     200.
 //
-//   * CALLS -- ICE::ICERender::RenderPoly(poly, colour, colour, localWorld) twice.
-//     The X360 marshals the render context (r4) as RenderPoly's first arg; the
-//     committed all-static RenderPoly drops the context, so `lpRender` is mapped
-//     to the localWorld/context slot (which RenderPoly ignores) for call-shape
-//     parity, exactly as ICEWidgetIcon::Render does.
-//
-// FLAG: the empty layout, every quad vertex/colour constant, and the two-call
-//       structure are DERIVED FROM ASM (DWARF-sparse: the only ICE widget DWARF is
-//       ICEWidgetColorPicker.hpp, which does not cover this widget). The quad lanes
-//       were recovered by simulating the X360 vrlimi128/vspltw composition.
+//   * CALLS -- ICE::ICERender::RenderPoly twice, on the editor's render context (r4).
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetWideScrMarker.hpp"
@@ -57,48 +35,27 @@
 
 namespace ICE
 {
-    // RenderPoly's colour vector alpha (flt_8201A1F0).
-    static const f32 KF_ICE_WIDESCR_COLOUR_ALPHA = 200.0f;
-
     // ------------------------------------------------------------------------
     // ICEWidgetWideScrMarker::Render @0x82537B88
     // ------------------------------------------------------------------------
     void ICEWidgetWideScrMarker::Render(ICERender* lpRender)
     {
-        // The X360's {0, 0, 0, 200} marker colour, with every RGBA lane initialized.
-        const Vector4 lColour(0.0f, 0.0f, 0.0f, KF_ICE_WIDESCR_COLOUR_ALPHA);
+        // The bar left of the 640 x 480 area: x -2 .. 0, y 0 .. 480.
+        Poly lPoly;
+        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = -2.0f;
+        lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = 0.0f;
+        lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = 0.0f;
+        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = 480.0f;
+        lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 1.0f;
+        const Vector4 lColour(0.0f, 0.0f, 0.0f, 200.0f);
+        lpRender->RenderPoly(&lPoly, &lColour, &lColour, &lColour, &lColour);
 
-        // Quad 0 (depth 1.0): left, top, right, bottom = -2, 480, 0, 0 (flt_82006D70, flt_82056DC0,
-        // flt_82001CC0, flt_82001CC0; V0 = (-2, 480) .. V2 = (0, 0)).
-        Poly lQuad0;
-        lQuad0.Vertices[2].X() = 0.0f;
-        lQuad0.Vertices[3].X() = -2.0f;
-        lQuad0.Vertices[1].X() = lQuad0.Vertices[2].X();
-        lQuad0.Vertices[0].X() = lQuad0.Vertices[3].X();
-        lQuad0.Vertices[3].Y() = 0.0f;
-        lQuad0.Vertices[1].Y() = 480.0f;
-        lQuad0.Vertices[0].Y() = lQuad0.Vertices[1].Y();
-        lQuad0.Vertices[2].Y() = lQuad0.Vertices[3].Y();
-        lQuad0.Vertices[3].Z() = 1.0f;
-        lQuad0.Vertices[2].Z() = lQuad0.Vertices[3].Z();
-        lQuad0.Vertices[1].Z() = lQuad0.Vertices[2].Z();
-        lQuad0.Vertices[0].Z() = lQuad0.Vertices[1].Z();
-        lpRender->RenderPoly(&lQuad0, &lColour, &lColour, &lColour, &lColour);
-
-        // Quad 1 (depth 0.0): 480, 0, 1, 480 (V0 = (480, 0) .. V2 = (1, 480)).
-        Poly lQuad1;
-        lQuad1.Vertices[2].X() = 1.0f;
-        lQuad1.Vertices[3].X() = 480.0f;
-        lQuad1.Vertices[1].X() = lQuad1.Vertices[2].X();
-        lQuad1.Vertices[0].X() = lQuad1.Vertices[3].X();
-        lQuad1.Vertices[3].Y() = 480.0f;
-        lQuad1.Vertices[1].Y() = 0.0f;
-        lQuad1.Vertices[0].Y() = lQuad1.Vertices[1].Y();
-        lQuad1.Vertices[2].Y() = lQuad1.Vertices[3].Y();
-        lQuad1.Vertices[3].Z() = 0.0f;
-        lQuad1.Vertices[2].Z() = lQuad1.Vertices[3].Z();
-        lQuad1.Vertices[1].Z() = lQuad1.Vertices[2].Z();
-        lQuad1.Vertices[0].Z() = lQuad1.Vertices[1].Z();
-        lpRender->RenderPoly(&lQuad1, &lColour, &lColour, &lColour, &lColour);
+        // The bar right of it: x 642 .. 640 (0x8207B974, 0x82057930).
+        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = 642.0f;
+        lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = 640.0f;
+        lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = 0.0f;
+        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = 480.0f;
+        lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 1.0f;
+        lpRender->RenderPoly(&lPoly, &lColour, &lColour, &lColour, &lColour);
     }
 }

@@ -85,7 +85,8 @@ struct Cubic1D
     }
 
     void Update(f32 dt, f32 derivativeLimit, f32 secondDerivativeLimit);
-    void Snap();
+    // DWARF ICEPoint.hpp:59 (in-class: PS3 Update expands it from this line at ICEPoint.cpp:186).
+    void Snap() { Val = ValDesired; dVal = dValDesired; state = 0; }
 
     // DWARF ICEPoint.hpp:61..:64 (in-class; PS3 attributes the compares to these lines). A new current value or slope
     // restarts the seek when it differs from the target, a new target when it differs from the current value.

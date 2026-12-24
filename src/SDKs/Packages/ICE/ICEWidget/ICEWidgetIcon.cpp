@@ -19,14 +19,16 @@
 
 namespace ICE
 {
-    // The icon's fixed 2D depth/scale lane, written into every quad vertex's Z
-    // (flt_820054D0 in the X360 build).
-    static const f32 KF_ICE_ICON_QUAD_Z = 7.0f;
-
-    // The icon box colour: flat grey at full alpha, per-channel in [0,255]
-    // (flt_820080E4 = 128.0 RGB, flt_82010C20 = 255.0 A).
-    static const f32 KF_ICE_ICON_GREY  = 128.0f;
-    static const f32 KF_ICE_ICON_ALPHA = 255.0f;
+    // ------------------------------------------------------------------------
+    // ICEWidgetIcon::Prepare
+    // ------------------------------------------------------------------------
+    void ICEWidgetIcon::Prepare(f32 lfX, f32 lfY, f32 lfWidth, f32 lfHeight)
+    {
+        mfX      = lfX;
+        mfY      = lfY;
+        mfWidth  = lfWidth;
+        mfHeight = lfHeight;
+    }
 
     // ------------------------------------------------------------------------
     // ICEWidgetIcon::Render @0x82534478
@@ -42,11 +44,11 @@ namespace ICE
         lPoly.Vertices[1].Y() = mfY;
         lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y();
         lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y();
-        lPoly.Vertices[3].Z() = KF_ICE_ICON_QUAD_Z;
+        lPoly.Vertices[3].Z() = 7.0f;
         lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z();
         lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z();
         lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z();
-        const Vector4 lColour(KF_ICE_ICON_GREY, KF_ICE_ICON_GREY, KF_ICE_ICON_GREY, KF_ICE_ICON_ALPHA);
+        const Vector4 lColour(128.0f, 128.0f, 128.0f, 255.0f);
         lpRender->RenderPoly(&lPoly, &lColour, &lColour, &lColour, &lColour);
     }
 }

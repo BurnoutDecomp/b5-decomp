@@ -60,9 +60,10 @@ namespace ICE
         {
             if (liColume < miItemCount && liColume >= 0)
             {
-                rw::core::stdc::StringCopy(macItemText[liColume],
-                                           rw::core::stdc::StringLength(lpcText) <= KI_ICE_MENU_ITEM_TEXT_LENGTH
-                                               ? lpcText : "<Menu String is too long!>");
+                if (rw::core::stdc::StringLength(lpcText) <= KI_ICE_MENU_ITEM_TEXT_LENGTH)
+                    rw::core::stdc::StringCopy(macItemText[liColume], lpcText);
+                else
+                    rw::core::stdc::StringCopy(macItemText[liColume], "<Menu String is too long!>");
             }
         }
 

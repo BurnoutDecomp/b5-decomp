@@ -25,44 +25,16 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "rw/core/stdc/stdc.h"                        // rw::core::stdc::Vsprintf
 
-#include "SDKs/XboxMath/XMVectorATan.h"          // XboxMath::XMVectorATan (the XDK routine ATan calls, 0x821F0A70)
-#include "SDKs/XboxMath/XMVectorSinCos.h"
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"     // rw::math::vpu::ATan2
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero
+#include "rw/math/vpu/matrix44affine_operation.h"   // Transpose / Mult of Matrix44Affine
+#include "SDKs/XboxMath/XMVectorSinCos.h"             // xboxmath.h
 #include <cmath>     // std::sin / std::cos / std::sqrt / std::fma (XMVector stand-ins; the ATan refinement)
 #include <cstdarg>   // va_list (StringPrintf)
 
 namespace ICE
 {
-// ---------------------------------------------------------------------------
-// ICE angle/distance/lens constants.
-//
-// Values recovered from the X360 float literals where the asm uses them:
-//   TWO_PI_ANGLE = 65536.0   (flt_8207A934, SetFromVecFloat clamp bound)
-//   TWO_PI       = 6.2831855 (flt_82001C94, Sin's revolutions->radians scale)
-//   TWO_PI_DEG   = 360.0     (the full-circle degree count, 1/360 == flt_82004920)
-// MILE / ASPECT_X / LENS_BASE have no literal in the recovered functions.
-// ---------------------------------------------------------------------------
-const f32 TWO_PI_ANGLE = 65536.0f;
-const f32 TWO_PI_DEG   = 360.0f;
-const f32 TWO_PI       = 6.2831855f;
-// FLAG: MILE -- metres-per-mile constant; value not present in any recovered
-// ICEMath function, so it cannot be recovered here. Defined to 0.0f as a
-// placeholder so the extern links; correct it when a using-TU reveals the literal.
-const f32 MILE = 0.0f;   // FLAG: un-recovered constant (no literal in exports)
-
-namespace ICEMath
-{
-// FLAG: ASPECT_X / LENS_BASE -- camera/lens constants; no literal in the recovered
-// functions (ConvertLensLengthToFovAngle is not in scope). Placeholders.
-const f32 ASPECT_X  = 0.0f;   // FLAG: un-recovered constant
-const f32 LENS_BASE = 0.0f;   // FLAG: un-recovered constant
-}
-
 // ICE::Angle::SetFromVecFloat @0x8252A948 is defined in ICEMath.hpp (DWARF ICEMath.hpp:101 / :103).
-namespace
-{
-    const f32 KF_RADIANS_TO_DEGREES = 57.29578f;       // flt_8207A908 == 0x42652EE1
-}
-
 // Angle(f32 radians) ctor: same path as SetFromVecFloat.
 Angle::Angle(f32 lfRadians)
 {
@@ -95,7 +67,7 @@ f32 Sin(Angle leAngle)
 {
     const u16 lu16Angle = (u16)leAngle;
     const f32 lfRadians = lu16Angle == 0 ? 0.0f :
-        ((f32)lu16Angle * (1.0f / 65536.0f)) * TWO_PI;
+        ((f32)lu16Angle * (1.0f / 65536.0f)) * 6.2831855f;   // the literal pool, 0x82001C94
     return ::XMVectorSin(::XMVectorReplicate(lfRadians)).x;
 }
 
@@ -108,7 +80,7 @@ f32 Sin(Angle leAngle)
 f32 Cos(Angle leAngle)
 {
     const u16 lu16Angle = (u16)leAngle;
-    const f32 lfRadians = ((f32)lu16Angle * (1.0f / 65536.0f)) * TWO_PI;
+    const f32 lfRadians = ((f32)lu16Angle * (1.0f / 65536.0f)) * 6.2831855f;   // the literal pool, 0x82001C94
     return std::cos(lfRadians);   // FLAG: XMVectorCos poly table un-recovered
 }
 
@@ -117,18 +89,19 @@ f32 Cos(Angle leAngle)
 //
 // Compute sine and cosine of an ICE::Angle in one pass, writing *lpfSin / *lpfCos.
 // The angle is scaled to radians exactly as in Sin (zero short-circuits the scale
-// to 0 radians), then the X360 XMVectorSinCos polynomial fills both lanes.
-//
+// to 0 radians), then rwmath's paired SinCos (XMVectorSinCos, expanded at 0x82531650..0x825317EC); the two
+// results are packed into one vector (0x825317F0..0x825317F8) and read back as floats.
 // ===========================================================================
 void SinCos(f32* lpfSin, f32* lpfCos, Angle leAngle)
 {
     const u16 lu16Angle = (u16)leAngle;
-    f32 lfRadians = 0.0f;
-    if (lu16Angle != 0)
-    {
-        lfRadians = ((f32)lu16Angle * (1.0f / 65536.0f)) * TWO_PI;
-    }
-    XboxMath::XMVectorSinCos(lpfSin, lpfCos, lfRadians);
+    const f32 lfRadians = lu16Angle == 0 ? 0.0f :
+        ((f32)lu16Angle * (1.0f / 65536.0f)) * 6.2831855f;   // the literal pool, 0x82001C94
+    VecFloat lSin, lCos;
+    rw::math::vpu::SinCos(lfRadians, lSin, lCos);
+    const Vector4 lSinCos(lSin, lCos, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero());
+    *lpfSin = lSinCos.GetX();
+    *lpfCos = lSinCos.GetY();
 }
 
 // ===========================================================================
@@ -161,30 +134,10 @@ void SinCos(f32* lpfSin, f32* lpfCos, Angle leAngle)
 // ===========================================================================
 Angle ATan(f32 lfX, f32 lfY)
 {
-    // ARTIST 0x8252AC54..0x8252ACBC: one reciprocal refinement, then native
-    // ATan and the two bitwise quadrant selects. Keep VMX zero/NaN behavior.
-    const XMVECTOR lvX = ::XMVectorReplicate(lfX);
-    const XMVECTOR lvY = ::XMVectorReplicate(lfY);
-    const XMVECTOR lvOne = __vcfsx(__vspltisw(1), 0);
-    const XMVECTOR lvZero = __vspltisw(0);
-    const XMVECTOR lvEstimate = __vrefp(lvX);
-    const XMVECTOR lvResidual = __vnmsubfp(lvEstimate, lvX, lvOne);
-    const XMVECTOR lvReciprocal = __vmaddfp(lvEstimate, lvResidual, lvEstimate);
-    const XMVECTOR lvQuotient = __vmaddfp(lvY, lvReciprocal, lvZero);
-    XMVECTOR lvResult = ::XMVectorATan(lvQuotient);
-    XMVECTOR lvSignMask = __vspltisw(-1);
-    lvSignMask = __vslw(lvSignMask, lvSignMask);
-    const XMVECTOR lvSign = __vand(lvY, lvSignMask);
-    const XMVECTOR lvPi = __vor(::XMVectorReplicate(3.1415927f), lvSign);
-    const XMVECTOR lvHalfPi = __vor(::XMVectorReplicate(1.5707964f), lvSign);
-    lvResult = __vsel(lvResult, __vaddfp(lvPi, lvResult), __vcmpgtfp(lvZero, lvX));
-    lvResult = __vsel(lvResult, lvHalfPi, __vcmpeqfp(lvZero, lvX));
-
-    Angle leResult;
-    VecFloat lvfRadians;
-    __stvx(lvResult, &lvfRadians, 0);
-    leResult.SetFromVecFloat(lvfRadians);
-    return leResult;
+    // DWARF ICEMath.hpp:463 (the local; BrnICEUnity.cpp:1811). ARTIST expands rwmath's ATan2 (0x8252AC04..0x8252ACB8).
+    Angle lReturnTemp;
+    lReturnTemp.SetFromVecFloat(rw::math::vpu::ATan2(lfY, lfX));
+    return lReturnTemp;
 }
 
 // ===========================================================================
@@ -241,41 +194,28 @@ void Identity(Matrix4* lpMatrix)
 // ===========================================================================
 // InvertTransformationMatrix  @0x8252CAF0
 //
-// Invert an affine transformation matrix. The rotation part is orthonormal, so the
-// inverse rotation is the TRANSPOSE of the upper-left 3x3 (the vmrghw/vmrglw lane
-// interleaves transpose the rows into columns). The inverse translation is
-// -translation rotated by the inverse rotation:  t_inv = -(t . R)  per axis, where
-// R's columns are the original rows (the vxor with the sign mask negates the
-// translation row, and the vmaddfp chain dots it through the transposed basis).
-//
-// Rows 0..2 hold the basis vectors (x/y/z axes in their xyz lanes); row 3 holds the
-// translation. The destination's row 3 w-lane stays the affine 1 (set by row 3's
-// own identity-style w; here we carry the translation's negated-rotated form and a
-// 1 in w to keep the affine bottom row).
+// Invert a rigid transform: the inverse translation times the transposed rotation, through rwmath's
+// Transpose (0x8252CB44..0x8252CBA4) and Mult (0x8252CB94..0x8252CC20) of Matrix44Affine.
 // ===========================================================================
 void InvertTransformationMatrix(Matrix4* lpDst, const Matrix4* lpSrc)
 {
-    const Vector4& lrX = lpSrc->maRows[0];   // x axis
-    const Vector4& lrY = lpSrc->maRows[1];   // y axis
-    const Vector4& lrZ = lpSrc->maRows[2];   // z axis
-    const Vector4& lrT = lpSrc->maRows[3];   // translation
+    using namespace rw::math::vpu;
+    Matrix44Affine lRotation;
+    lRotation.xAxis.mV = lpSrc->maRows[0].mV;
+    lRotation.yAxis.mV = lpSrc->maRows[1].mV;
+    lRotation.zAxis.mV = lpSrc->maRows[2].mV;
+    lRotation.wAxis.Set(0.0f, 0.0f, 0.0f);
+    lRotation = Transpose(lRotation);
 
-    // Inverse rotation = transpose of the 3x3 basis.
-    Vector4 lInvX(lrX.mV.x, lrY.mV.x, lrZ.mV.x, 0.0f);
-    Vector4 lInvY(lrX.mV.y, lrY.mV.y, lrZ.mV.y, 0.0f);
-    Vector4 lInvZ(lrX.mV.z, lrY.mV.z, lrZ.mV.z, 0.0f);
+    Matrix44Affine lTranslation;
+    lTranslation.SetIdentity();
+    lTranslation.wAxis = -Vector3(lpSrc->maRows[3].mV);
 
-    // Inverse translation = -(t . R) projected onto each original basis axis.
-    Vector4 lInvT;
-    lInvT.mV.x = -(lrT.mV.x * lrX.mV.x + lrT.mV.y * lrX.mV.y + lrT.mV.z * lrX.mV.z);
-    lInvT.mV.y = -(lrT.mV.x * lrY.mV.x + lrT.mV.y * lrY.mV.y + lrT.mV.z * lrY.mV.z);
-    lInvT.mV.z = -(lrT.mV.x * lrZ.mV.x + lrT.mV.y * lrZ.mV.y + lrT.mV.z * lrZ.mV.z);
-    lInvT.mV.w = 1.0f;
-
-    lpDst->maRows[0] = lInvX;
-    lpDst->maRows[1] = lInvY;
-    lpDst->maRows[2] = lInvZ;
-    lpDst->maRows[3] = lInvT;
+    const Matrix44Affine lInverse = lTranslation * lRotation;
+    lpDst->maRows[0].mV = lInverse.xAxis.mV;
+    lpDst->maRows[1].mV = lInverse.yAxis.mV;
+    lpDst->maRows[2].mV = lInverse.zAxis.mV;
+    lpDst->maRows[3].mV = lInverse.wAxis.mV;
 }
 
 // ===========================================================================
@@ -336,9 +276,9 @@ f32 AngToDeg(Angle leAngle)
     }
     else
     {
-        lfRadians = (static_cast<f32>(lu16Angle) * KF_ANGLE_TO_REVS) * TWO_PI;
+        lfRadians = (static_cast<f32>(lu16Angle) * KF_ANGLE_TO_REVS) * 6.2831855f;   // the literal pool, 0x82001C94
     }
-    return lfRadians * KF_RADIANS_TO_DEGREES;
+    return lfRadians * rw::math::fpu::RADIANS_TO_DEGREES;
 }
 } // namespace Angles
 

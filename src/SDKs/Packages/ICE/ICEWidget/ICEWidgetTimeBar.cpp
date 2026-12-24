@@ -4,24 +4,11 @@
 // ICE::ICEWidgetTimeBar -- the dev-only ICE camera-take editor's timeline-bar
 // widget. Four functions:
 //
-//   * Construct  -- store the screen origin + window start times, seed the initial
-//                  marker count / flags / compact flag, zero the whole 150-element
-//                  marker array (the build emits packed-vector zero stores, 10
-//                  elements per loop pass over 15 passes), then delegate to Reset()
-//                  for the time-window / read-out defaults.
-//   * Render     -- draw the whole bar: the track background box, the per-marker
-//                  segment boxes, the play head, the optional selection span + loop
-//                  in/out markers, and the numeric time read-outs. The box geometry
-//                  is built with collapsed vector-lane packing (the corner
-//                  cross-product assembled in packed float lanes); de-collapsed here
-//                  to the same scalar arithmetic via the file-local DrawBox helper,
-//                  mirroring ICEWidgetIcon / ICEWidgetMenu.
-//   * Reset      -- clear each live marker element, reset the time window/domain to
-//                  the unit defaults, clear every read-out and loop/selection flag,
-//                  and re-seat the embedded play-head icon.
-//   * SetTimeInfo -- format the "min:sec.ms / min:sec" caption from a (current,
-//                  total) time pair into the read-out text buffer, mapping seconds
-//                  to frames/ms through the ICE 30-frame rate.
+//   * Construct   -- the compact flag, the origin and length, the markers' defaults, then Reset.
+//   * Reset       -- the marker defaults, the time window and every read-out field, the play-head icon.
+//   * Render      -- the segment boxes, the visible-window strip, the frame numbers, the loop markers,
+//                    the current-time cursor with its arrows or tangent marks, and the read-outs.
+//   * SetTimeInfo -- format the "sec:frame.ms / sec:frame" caption.
 //
 // RECONSTRUCTION: there is no source and no layout reference for this widget (the
 // only ICE widget layout reference, ICEWidgetColorPicker, does not cover the time
@@ -36,20 +23,7 @@
 // The box colours are the editor's namespace-scope colour constants (BAR_*_COLOR below, ARTIST's `_cinit` slots
 // 0x82CD11DC..0x82CD11FC), and the segment boxes take the marker's own colour vectors, which Construct / Reset
 // seed from BAR_DEFAULT_FILL_COLOR and BAR_DEFAULT_LINE_COLOR and RenderBars overwrites. Which box takes which
-// constant is read from ARTIST's RenderPoly calls. FLAG: the arrows at the current time (BAR_ARROW_COLOR, ARTIST
-// 0x82537104..0x82537978) and the frame numbers (MARKING_FRAME_NUM_COLOR, 0x82536C34 and 0x82536D0C) are not drawn yet.
-// The box Z/depth lanes and the small geometric offsets
-// (1.75 half-thickness, 35.5 left inset, the 3.5/6.0/7.0/8.0 marker sizes) ARE
-// attested by the function bodies and kept.
-//
-// FLAG: Render's numeric read-out section (the per-digit-count maths over the
-//       reserved read-out block at +12100..+12131 and the visibility-threshold
-//       comparisons) is SUMMARISED, not reproduced field-for-field: it draws the
-//       in/out/loop frame numbers as ScrPrintf text gated on whether each marker is
-//       inside the visible window. The reserved read-out fields it scribbles through
-//       are modelled as opaque bytes (see the header), so this reconstruction draws
-//       the caption text and the segment/marker geometry faithfully and treats the
-//       digit-placement arithmetic as an implementation detail of the text path.
+// constant is read from ARTIST's RenderPoly calls.
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetTimeBar.hpp"
@@ -60,47 +34,9 @@
 
 namespace ICE
 {
-    // ----- bar geometry constants (asm-attested) -------------------------------
-    // The bar's left inset from mfBarX (35.5 is added to mfBarX everywhere the
-    // time->screen bias is formed).
-    static const f32 KF_ICE_TIMEBAR_LEFT_INSET = 35.5f;
-
-    // Half-thickness of the thin marker/segment lines (+/-1.75 around the computed
-    // edge).
-    static const f32 KF_ICE_TIMEBAR_HALF_LINE = 1.75f;
-
-    // Box depth lanes written into each quad vertex's Z (per box role).
-    static const f32 KF_ICE_TIMEBAR_Z_SEG     = 8.0f;   // segment boxes
-    static const f32 KF_ICE_TIMEBAR_Z_TICK    = 7.0f;   // segment ticks / selection
-    static const f32 KF_ICE_TIMEBAR_Z_MARKER  = 6.0f;   // loop/in-out markers
-    static const f32 KF_ICE_TIMEBAR_Z_PLAY    = 5.0f;   // play head
-    static const f32 KF_ICE_TIMEBAR_Z_CURSOR  = 4.0f;   // cursor / current-time line
-
-    // Small fixed marker sizes (the 3.5 / 6.0 / 7.0 / 8.0 spans that size the
-    // in/out triangles and the play-head box half-extents).
-    static const f32 KF_ICE_TIMEBAR_MARK_SMALL = 3.5f;
-    static const f32 KF_ICE_TIMEBAR_MARK_MED   = 6.0f;
-    static const f32 KF_ICE_TIMEBAR_MARK_TICK  = 7.0f;
-    static const f32 KF_ICE_TIMEBAR_MARK_BIG   = 8.0f;
-
-    // The read-out text size (the ScrPrintf / ScrShadowPrintf scale, 16.0) and the
-    // vertical inset of the caption below the bar centre line (2.5).
-    static const f32 KF_ICE_TIMEBAR_TEXT_SIZE  = 16.0f;
-    static const f32 KF_ICE_TIMEBAR_TEXT_INSET = 2.5f;
-
-    // The bar's default visible half-height (14.0 when compact, else a fixed
-    // data-segment float modelled here as the same default span).
-    static const f32 KF_ICE_TIMEBAR_HEIGHT_COMPACT = 14.0f;
-    // ARTIST flt_82F298D0 (41A40000), shared by Render and Reset.
-    static const f32 KF_ICE_TIMEBAR_HEIGHT_DEFAULT = 20.5f;
-
-    // The ICE editor frame rate (frames per second) SetTimeInfo maps seconds to.
-    static const f32 KF_ICE_TIMEBAR_FPS      = 30.0f;
-    static const f32 KF_ICE_TIMEBAR_INV_FPS  = 0.033333335f;  // 1/30
-    // Round-half bias added before truncating to frames (0.0005).
-    static const f32 KF_ICE_TIMEBAR_ROUND    = 0.00050000002f;
-    // Sub-frame -> milliseconds scale (1/30 of a frame fraction over 1000).
-    static const f32 KF_ICE_TIMEBAR_MS_SCALE = 30000.0f;
+    // ----- bar geometry constants ----------------------------------------------
+    // The full bar's height: ARTIST reads it from .data (0x82F298D0 == 0x41A40000) in Reset and Render, so it is not const.
+    static f32 KF_ICE_TIMEBAR_HEIGHT_DEFAULT = 20.5f;
 
     // ====================================================================
     // The bar colours (PS3 symbol table: ICE::BAR_*_COLOR, ICE::MARKING_FRAME_NUM_COLOR), each a Vector4 built from four
@@ -117,38 +53,6 @@ namespace ICE
     static const Vector4 MARKING_FRAME_NUM_COLOR             (0.0f, 0.0f, 0.0f, 255.0f);   // 0x82CD11F8 <- init 0x82C57EF8, dest 0x82FB6650
     static const Vector4 BAR_TAKE_SEGMENT_COLOR              (150.0f, 255.0f, 255.0f, 180.0f);   // 0x82CD11FC <- init 0x82C57F30, dest 0x82FB6510
 
-    namespace
-    {
-        // ------------------------------------------------------------------
-        // Draw a flat 2D box (left,top)-(right,bottom) at depth lfZ in colour
-        // `lrColour` (per-channel [0,255]). Mirrors the ICEWidgetIcon /
-        // ICEWidgetMenu quad-build / RenderPoly convention: corners wound
-        // top-left -> top-right -> bottom-right -> bottom-left, and RenderPoly
-        // reads V0 + the opposite corner V2. The take->screen context left to the
-        // debug renderer is an identity Matrix4 (RenderPoly's static box path
-        // ignores it).
-        // ------------------------------------------------------------------
-        void DrawBox(ICERender* lpRender, f32 lfLeft, f32 lfTop, f32 lfRight, f32 lfBottom, f32 lfZ,
-                     const Vector4& lrColour)
-        {
-            Poly lQuad;
-            lQuad.Vertices[2].X() = lfRight;
-            lQuad.Vertices[3].X() = lfLeft;
-            lQuad.Vertices[1].X() = lQuad.Vertices[2].X();
-            lQuad.Vertices[0].X() = lQuad.Vertices[3].X();
-            lQuad.Vertices[3].Y() = lfBottom;
-            lQuad.Vertices[1].Y() = lfTop;
-            lQuad.Vertices[0].Y() = lQuad.Vertices[1].Y();
-            lQuad.Vertices[2].Y() = lQuad.Vertices[3].Y();
-            lQuad.Vertices[3].Z() = lfZ;
-            lQuad.Vertices[2].Z() = lQuad.Vertices[3].Z();
-            lQuad.Vertices[1].Z() = lQuad.Vertices[2].Z();
-            lQuad.Vertices[0].Z() = lQuad.Vertices[1].Z();
-
-            lpRender->RenderPoly(&lQuad, &lrColour, &lrColour, &lrColour, &lrColour);
-        }
-    } // anonymous namespace
-
     // ------------------------------------------------------------------------
     // ICEWidgetTimeBar::Construct
     // ------------------------------------------------------------------------
@@ -164,31 +68,29 @@ namespace ICE
         mfBarX      = lfX;
         mfBarY      = lfY;
 
-        // Seed the loop in/out markers to "unset" (-1) and clear the live count and
-        // the read-out flags zeroed up front.
-        mfLoopStart    = -1.0f;
-        mfLoopEnd      = -1.0f;
-        miNumMarkers   = 0;
-        mbLoopActive   = 0;
-        mbShowAux      = 0;
-        miMarkerSelA   = 0;
-        miMarkerSelB   = 0;
+        mfLoopStart      = -1.0f;   // unset
+        miNumMarkers     = 0;
+        mfLoopEnd        = -1.0f;
+        mbLoopActive     = 0;
+        miTimeInfoTicker = 0;
+        miMarkerSelB     = 0;
         miLoopStartFrame = 0;
-        miLoopEndFrame = 0;
+        miLoopEndFrame   = 0;
 
-        // Initialize the 150-element marker array without touching its alignment bytes. The build does this with packed
-        // vector zero stores (10 elements per loop pass, 15 passes); a plain
-        // element-wise clear is the de-collapsed equivalent.
-        for (s32 liMarker = 0; liMarker < KI_ICE_TIMEBAR_MAX_MARKERS; ++liMarker)
+        // The marker defaults, group by group: ARTIST runs 15 passes over ten markers each, the ten written out
+        // (0x825310D8, 0x8253113C..0x82531324).
+        for (s32 liGroup = 0; liGroup < KI_ICE_TIMEBAR_MARKER_GROUPS; ++liGroup)
         {
-            ICEWidgetTimeBarMarker& lMarker = maMarkers[liMarker];
-            // ARTIST loads vectors 0/1 from 0x82FB6580 (BAR_DEFAULT_FILL_COLOR) and 2/3 from 0x82FB66A0 (BAR_DEFAULT_LINE_COLOR).
-            lMarker.maColours[0] = BAR_DEFAULT_FILL_COLOR;
-            lMarker.maColours[1] = BAR_DEFAULT_FILL_COLOR;
-            lMarker.maColours[2] = BAR_DEFAULT_LINE_COLOR;
-            lMarker.maColours[3] = BAR_DEFAULT_LINE_COLOR;
-            lMarker.mbIsKeyframe = 0;
-            lMarker.mfTime       = 0.0f;
+            for (s32 liIndex = 0; liIndex < KI_ICE_TIMEBAR_GROUP_MARKERS; ++liIndex)
+            {
+                ICEWidgetTimeBarMarker& lMarker = maMarkers[liGroup * KI_ICE_TIMEBAR_GROUP_MARKERS + liIndex];
+                lMarker.mfTime       = 0.0f;
+                lMarker.mbIsKeyframe = 0;
+                lMarker.maColours[1] = BAR_DEFAULT_FILL_COLOR;
+                lMarker.maColours[0] = BAR_DEFAULT_FILL_COLOR;
+                lMarker.maColours[3] = BAR_DEFAULT_LINE_COLOR;
+                lMarker.maColours[2] = BAR_DEFAULT_LINE_COLOR;
+            }
         }
 
         // Finish with the shared reset (time window/domain defaults, read-out clear,
@@ -201,51 +103,69 @@ namespace ICE
     // ------------------------------------------------------------------------
     void ICEWidgetTimeBar::Reset()
     {
-        // Clear each live marker element (walks miNumMarkers elements at stride 80,
-        // zeroing the colour vectors + the byte flag/time). Done before the
-        // count is itself cleared below.
+        // Each live marker element back to its defaults, before the count itself is cleared.
         for (s32 liMarker = 0; liMarker < miNumMarkers; ++liMarker)
         {
-            ICEWidgetTimeBarMarker& lMarker = maMarkers[liMarker];
-            // ARTIST loads vectors 0/1 from 0x82FB6580 (BAR_DEFAULT_FILL_COLOR) and 2/3 from 0x82FB66A0 (BAR_DEFAULT_LINE_COLOR).
-            lMarker.maColours[0] = BAR_DEFAULT_FILL_COLOR;
-            lMarker.maColours[1] = BAR_DEFAULT_FILL_COLOR;
-            lMarker.maColours[2] = BAR_DEFAULT_LINE_COLOR;
-            lMarker.maColours[3] = BAR_DEFAULT_LINE_COLOR;
-            lMarker.mbIsKeyframe = 0;
-            lMarker.mfTime       = 0.0f;
+            maMarkers[liMarker].mfTime       = 0.0f;
+            maMarkers[liMarker].mbIsKeyframe = 0;
+            maMarkers[liMarker].maColours[1] = BAR_DEFAULT_FILL_COLOR;
+            maMarkers[liMarker].maColours[0] = BAR_DEFAULT_FILL_COLOR;
+            maMarkers[liMarker].maColours[3] = BAR_DEFAULT_LINE_COLOR;
+            maMarkers[liMarker].maColours[2] = BAR_DEFAULT_LINE_COLOR;
         }
 
-        // Capture the bar origin before the field clears (the icon centring below
-        // reads mfBarY / mfBarX).
-        const f32 lfBarY = mfBarY;
-        const f32 lfBarX = mfBarX;
-
-        // Reset the time window + domain to the unit defaults.
-        mfDomainLo   = 0.0f;
-        mfScreenLeft = 0.0f;
-        miNumMarkers = 0;
-        mfTrackFlagA = 0.0f;
+        mfDomainLo     = 0.0f;
+        mfScreenLeft   = 0.0f;
+        miNumMarkers   = 0;
+        mfTrackFlagA   = 0.0f;
         mbHasSelection = 0;
-        mfSelFlagB   = 0.0f;
-        mbShowAux    = 0;
-        mfBarLength  = 0.0f;
-        mbShowIcon   = 1;
-        // Note: Reset does NOT touch mfLoopStart/mfLoopEnd -- they keep the value
-        // Construct seeded (-1 == loop markers unset, so Render draws no loop ticks).
-        mfDomainHi   = 1.0f;
-        miMarkerSelA = -1;     // selection/edit marker -> unset
+        mfDomainHi     = 1.0f;
+        mfSelFlagB     = 0.0f;
+        mbShowAux      = 0;
+        mfBarLength    = 0.0f;
+        mbShowIcon     = 1;
+        mfTangentLengthTop    = 0.0f;
+        mfTangentLengthBottom = 0.0f;
 
-        // The non-compact default half-height the icon is centred around.
-        const f32 lfHeight = KF_ICE_TIMEBAR_HEIGHT_DEFAULT;
+        // Construct seeds the loop markers; Reset leaves them (and the caption's ticker) alone.
+        mbReserved2F18 = 0;
+        mbShowTimeInfo = 0;
+        macTimeInfo[0] = 0;
+        mfAuxValueA    = 0.0f;
+        mfAuxValueB    = 0.0f;
+        mfReserved2F1C = 0.0f;
 
-        // Re-seat the embedded play-head icon: positioned at the bar origin X, with
-        // a fixed 32x32 size, vertically centred on the bar centre line. The icon's
-        // Y is `-( (32 - h)*0.5 - barY )`.
-        mIcon.mfX      = lfBarX;
-        mIcon.mfWidth  = 32.0f;
-        mIcon.mfHeight = 32.0f;
-        mIcon.mfY      = -(((32.0f - lfHeight) * 0.5f) - lfBarY);
+        mbShowFrameNum         = 0;
+        mbReserved2F44         = 0;
+        miFrameNumElement      = 0;
+        miFrameNumElementStart = 0;
+        miFrameNumElementEnd   = 0;
+        miFrameNumFirst        = 0;
+        miFrameNumLast         = 0;
+        miFrameNumCurrent      = 0;
+        miMarkerSelA           = -1;   // unset
+
+        // The play-head icon: 32 x 32 at the bar's left end, centred on the full bar's height.
+        mIcon.Prepare(mfBarX, mfBarY - ((KF_ICE_TIMEBAR_ICON_SIZE - KF_ICE_TIMEBAR_HEIGHT_DEFAULT) * 0.5f),
+                      KF_ICE_TIMEBAR_ICON_SIZE, KF_ICE_TIMEBAR_ICON_SIZE);
+    }
+
+    // ------------------------------------------------------------------------
+    // ICEWidgetTimeBar::GetNumDigits
+    // ------------------------------------------------------------------------
+    s32 ICEWidgetTimeBar::GetNumDigits(s32 liNumber)
+    {
+        if (liNumber == 0)
+        {
+            return 1;
+        }
+        s32 liNumDigits = 0;
+        while (liNumber != 0)
+        {
+            liNumber /= 10;
+            ++liNumDigits;
+        }
+        return liNumDigits;
     }
 
     // ------------------------------------------------------------------------
@@ -263,223 +183,363 @@ namespace ICE
             return;   // empty bar -> nothing to draw
         }
 
-        const bool lbCompact = (mbCompact != 0);
+        // The time -> screen affine: x = time * lfScale + lfBias.
+        const f32 lfLeft   = mfBarX + 35.5f;
+        const f32 lfScale  = (1.0f / (mfDomainHi - mfDomainLo)) * mfTimeMin;
+        const f32 lfBias   = lfLeft - (mfDomainLo * lfScale);
+        const f32 lfHeight = mbCompact ? KF_ICE_TIMEBAR_HEIGHT_COMPACT : KF_ICE_TIMEBAR_HEIGHT_DEFAULT;
 
-        // Time->screen affine (see the file header).
-        const f32 lfBarLeft = mfBarX + KF_ICE_TIMEBAR_LEFT_INSET;
-        const f32 lfScale   = (1.0f / (mfDomainHi - mfDomainLo)) * mfTimeMin;
-        const f32 lfBias    = -((mfDomainLo * lfScale) - lfBarLeft);
-        const f32 lfBarRight = lfBarLeft + mfTimeMin;
-
-        // The bar's drawn half-height (smaller when compact).
-        const f32 lfHalfHeight = lbCompact ? KF_ICE_TIMEBAR_HEIGHT_COMPACT
-                                           : KF_ICE_TIMEBAR_HEIGHT_DEFAULT;
-
-        // The play-head icon draws first in the non-compact layout when enabled.
-        if (!lbCompact && mbShowIcon)
+        if (!mbCompact && mbShowIcon)
         {
             mIcon.Render(lpRender);
         }
 
-        // --- track background / per-marker segment boxes ----------------------
-        // A full marker array draws one full-width box; otherwise each marker draws
-        // its outline and fill.
-        const f32 lfTop    = mfBarY;
-        const f32 lfBottom = mfBarY + lfHalfHeight;
+        Poly lPoly;
+        s32 liTextY;
 
-        // ARTIST pads every box by 1.75 (0x82004F68); the compact bar drops the pad at the top and bottom edges.
-        const f32 lfEdge = lbCompact ? 0.0f : KF_ICE_TIMEBAR_HALF_LINE;
-        const f32 lfMiddle = mfBarY + (lfHalfHeight * 0.5f);
-
-        if (miNumMarkers >= 150)
+        if (miNumMarkers < KI_ICE_TIMEBAR_MAX_MARKERS)
         {
-            // Full bar as one box in the fused-cut colour (ARTIST 0x82535D04..0x82535E88, which leaves the box Z unset).
-            DrawBox(lpRender, rw::math::fpu::Clamp(lfBias, lfBarLeft, lfBarRight) - KF_ICE_TIMEBAR_HALF_LINE, lfTop - lfEdge,
-                    rw::math::fpu::Clamp(lfScale + lfBias, lfBarLeft, lfBarRight) + KF_ICE_TIMEBAR_HALF_LINE, lfBottom,
-                    KF_ICE_TIMEBAR_Z_SEG, BAR_FUSED_CUT_COLOR);
-        }
-        else
-        {
-            // First every marker's outline, from its time to the next marker's (or the bar end for the last): the upper half in
-            // colour 2, the lower half in colour 3 (ARTIST 0x825353E8..0x825356D8).
+            // Every marker's outline, from its time to the next marker's (or the bar end for the last): the upper half in colour 2,
+            // the lower half in colour 3 (ARTIST 0x825353E8..0x825356EC).
             for (s32 liMarker = 0; liMarker < miNumMarkers; ++liMarker)
             {
-                const ICEWidgetTimeBarMarker& lMarker = maMarkers[liMarker];
-                const f32 lfStartX = rw::math::fpu::Clamp((lMarker.mfTime * lfScale) + lfBias, lfBarLeft, lfBarRight);
-                f32 lfEndX = lfBarRight;
-                if (liMarker != miNumMarkers - 1)
-                {
-                    lfEndX = rw::math::fpu::Clamp((maMarkers[liMarker + 1].mfTime * lfScale) + lfBias, lfBarLeft, lfBarRight);
-                }
+                lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 8.0f;
+                const f32 lfStartX = ICEMath::Clamp(maMarkers[liMarker].mfTime * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin);
+                const f32 lfEndX   = (liMarker == miNumMarkers - 1) ? lfLeft + mfTimeMin :
+                    ICEMath::Clamp(maMarkers[liMarker + 1].mfTime * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin);
 
-                DrawBox(lpRender, lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - lfEdge, lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfMiddle,
-                        KF_ICE_TIMEBAR_Z_SEG, lMarker.maColours[2]);
-                DrawBox(lpRender, lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfMiddle, lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + lfEdge,
-                        KF_ICE_TIMEBAR_Z_SEG, lMarker.maColours[3]);
+                lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfStartX - 1.75f;
+                lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfEndX + 1.75f;
+                lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - (mbCompact ? 0.0f : 1.75f);
+                lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY + (lfHeight * 0.5f);
+                lpRender->RenderPoly(&lPoly, &maMarkers[liMarker].maColours[2], &maMarkers[liMarker].maColours[2], &maMarkers[liMarker].maColours[2], &maMarkers[liMarker].maColours[2]);
+
+                lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfStartX - 1.75f;
+                lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfEndX + 1.75f;
+                lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY + (lfHeight * 0.5f);
+                lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = ((mbCompact ? 0.0f : 1.75f) + mfBarY) + lfHeight;
+                lpRender->RenderPoly(&lPoly, &maMarkers[liMarker].maColours[3], &maMarkers[liMarker].maColours[3], &maMarkers[liMarker].maColours[3], &maMarkers[liMarker].maColours[3]);
             }
 
-            // Then the fills inside them, colours 0 and 1, and the cut at the end of each segment but the last: fused when the
-            // segment is narrower than 3, hard when the marker is flagged (ARTIST 0x8253571C..0x82535CEC).
+            // The fills inside them, colours 0 and 1, and the cut at the end of each segment but the last: fused when the segment is
+            // narrower than 3, hard when the marker is flagged (ARTIST 0x8253571C..0x82535CFC).
             for (s32 liMarker = 0; liMarker < miNumMarkers; ++liMarker)
             {
-                const ICEWidgetTimeBarMarker& lMarker = maMarkers[liMarker];
-                const f32 lfStartX = rw::math::fpu::Clamp((lMarker.mfTime * lfScale) + lfBias, lfBarLeft, lfBarRight);
-                f32 lfEndX = lfBarRight;
-                if (liMarker != miNumMarkers - 1)
-                {
-                    lfEndX = rw::math::fpu::Clamp((maMarkers[liMarker + 1].mfTime * lfScale) + lfBias, lfBarLeft, lfBarRight);
-                }
+                const f32 lfStartX = ICEMath::Clamp(maMarkers[liMarker].mfTime * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin);
+                const f32 lfEndX   = (liMarker == miNumMarkers - 1) ? lfLeft + mfTimeMin :
+                    ICEMath::Clamp(maMarkers[liMarker + 1].mfTime * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin);
 
-                DrawBox(lpRender, lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfTop + lfEdge, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfMiddle,
-                        KF_ICE_TIMEBAR_Z_TICK, lMarker.maColours[0]);
-                DrawBox(lpRender, lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfMiddle, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfBottom - lfEdge,
-                        KF_ICE_TIMEBAR_Z_TICK, lMarker.maColours[1]);
+                lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfStartX + 1.75f;
+                lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfEndX - 1.75f;
+                lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY + (mbCompact ? 0.0f : 1.75f);
+                lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY + (lfHeight * 0.5f);
+                lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 7.0f;
+                lpRender->RenderPoly(&lPoly, &maMarkers[liMarker].maColours[0], &maMarkers[liMarker].maColours[0], &maMarkers[liMarker].maColours[0], &maMarkers[liMarker].maColours[0]);
 
-                if (liMarker + 1 < miNumMarkers && lfEndX == (maMarkers[liMarker + 1].mfTime * lfScale) + lfBias)
+                lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfStartX + 1.75f;
+                lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfEndX - 1.75f;
+                lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY + (lfHeight * 0.5f);
+                lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = (mfBarY + lfHeight) - (mbCompact ? 0.0f : 1.75f);
+                lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 7.0f;
+                lpRender->RenderPoly(&lPoly, &maMarkers[liMarker].maColours[1], &maMarkers[liMarker].maColours[1], &maMarkers[liMarker].maColours[1], &maMarkers[liMarker].maColours[1]);
+
+                if (liMarker + 1 < miNumMarkers && lfEndX == maMarkers[liMarker + 1].mfTime * lfScale + lfBias)
                 {
                     if (lfEndX - lfStartX < 3.0f)
                     {
-                        DrawBox(lpRender, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
-                                lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
-                                KF_ICE_TIMEBAR_Z_PLAY, BAR_FUSED_CUT_COLOR);
+                        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfEndX - 1.75f;
+                        lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfEndX + 1.75f;
+                        lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - 1.75f;
+                        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = (mfBarY + lfHeight) + 1.75f;
+                        lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 5.0f;
+                        lpRender->RenderPoly(&lPoly, &BAR_FUSED_CUT_COLOR, &BAR_FUSED_CUT_COLOR, &BAR_FUSED_CUT_COLOR, &BAR_FUSED_CUT_COLOR);
                     }
-                    else if (lMarker.mbIsKeyframe)
+                    else if (maMarkers[liMarker].mbIsKeyframe)
                     {
-                        DrawBox(lpRender, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
-                                lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
-                                KF_ICE_TIMEBAR_Z_MARKER, BAR_HARD_CUT_COLOR);
+                        lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfEndX - 1.75f;
+                        lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfEndX + 1.75f;
+                        lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - 1.75f;
+                        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = (mfBarY + lfHeight) + 1.75f;
+                        lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = KF_ICE_TIMEBAR_ARROW_SIZE;
+                        lpRender->RenderPoly(&lPoly, &BAR_HARD_CUT_COLOR, &BAR_HARD_CUT_COLOR, &BAR_HARD_CUT_COLOR, &BAR_HARD_CUT_COLOR);
                     }
                 }
             }
         }
-
-        // --- visible window strip ---------------------------------------------
-        // Below the bar: the whole range, and the visible domain inside it. Both colours are built in place, not named
-        // constants (ARTIST 0x82535EB0..0x825361FC; the second one's alpha is 0).
-        if (!lbCompact || mbHasSelection)
+        else
         {
-            const f32 lfStripTop    = lfBottom + KF_ICE_TIMEBAR_MARK_SMALL;
-            const f32 lfStripBottom = lfStripTop + KF_ICE_TIMEBAR_MARK_MED;
-            DrawBox(lpRender, lfBarLeft - KF_ICE_TIMEBAR_HALF_LINE, lfStripTop, lfBarRight + KF_ICE_TIMEBAR_HALF_LINE, lfStripBottom,
-                    KF_ICE_TIMEBAR_Z_SEG, Vector4(0.0f, 0.0f, 0.0f, 220.0f));
-            DrawBox(lpRender, (mfDomainLo * mfTimeMin) + lfBarLeft, lfStripTop + 2.0f,
-                    (mfTimeMin * mfDomainHi) + lfBarLeft, lfStripBottom - 2.0f,
-                    KF_ICE_TIMEBAR_Z_TICK, Vector4(255.0f, 255.0f, 100.0f, 0.0f));
+            // A full marker array: one box over the whole range; its Z is not written (ARTIST 0x82535D04..0x82535E88).
+            lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = ICEMath::Clamp(0.0f * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin) - 1.75f;
+            lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = ICEMath::Clamp(1.0f * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin) + 1.75f;
+            lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - (mbCompact ? 0.0f : 1.75f);
+            lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY + lfHeight;
+            lpRender->RenderPoly(&lPoly, &BAR_FUSED_CUT_COLOR, &BAR_FUSED_CUT_COLOR, &BAR_FUSED_CUT_COLOR, &BAR_FUSED_CUT_COLOR);
         }
 
-        // --- loop in/out markers ----------------------------------------------
-        // In the full (non-compact) layout, when the loop in-marker is set (>= 0): a cursor line at each end that is inside the
-        // bar, and the marking box between them. Without an out-marker the box ends at the current time
-        // (ARTIST 0x825365C0..0x82536B98).
-        if (!lbCompact && mfLoopStart >= 0.0f)
+        // Below the bar: the whole range, and the visible domain inside it (ARTIST 0x82535E8C..0x825361FC).
+        if (!mbCompact || mbHasSelection)
         {
-            const f32 lfLoopStartX = (mfLoopStart * lfScale) + lfBias;
-            const f32 lfLoopEndX   = (mfLoopEnd * lfScale) + lfBias;
-            const f32 lfStartX = rw::math::fpu::Clamp(lfLoopStartX, lfBarLeft, lfBarRight);
-            if (lfLoopStartX == lfStartX)
+            const f32 lfTop    = (mfBarY + lfHeight) + KF_ICE_TIMEBAR_MARK_SMALL;
+            const f32 lfBottom = lfTop + KF_ICE_TIMEBAR_ARROW_SIZE;
             {
-                DrawBox(lpRender, lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
-                        lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
-                        KF_ICE_TIMEBAR_Z_CURSOR, BAR_CURSOR_COLOR);
+                lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfLeft - 1.75f;
+                lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = (lfLeft + mfTimeMin) + 1.75f;
+                lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = lfTop;
+                lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = lfBottom;
+                lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 8.0f;
+                const Vector4 lColour(0.0f, 0.0f, 0.0f, 220.0f);
+                lpRender->RenderPoly(&lPoly, &lColour, &lColour, &lColour, &lColour);
             }
-
-            f32 lfEndX;
-            if (mfLoopEnd >= 0.0f)
             {
-                lfEndX = rw::math::fpu::Clamp(lfLoopEndX, lfBarLeft, lfBarRight);
-            }
-            else
-            {
-                lfEndX = rw::math::fpu::Clamp((mfScreenLeft * lfScale) + lfBias, lfLoopStartX + KF_ICE_TIMEBAR_MARK_SMALL, lfBarRight);
-            }
-            DrawBox(lpRender, lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
-                    lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfBottom, KF_ICE_TIMEBAR_Z_CURSOR, BAR_MARKING_COLOR);
-
-            if (mfLoopEnd >= 0.0f && lfLoopEndX == lfEndX)
-            {
-                DrawBox(lpRender, lfEndX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
-                        lfEndX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
-                        KF_ICE_TIMEBAR_Z_CURSOR, BAR_CURSOR_COLOR);
+                lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = mfDomainLo * mfTimeMin + lfLeft;
+                lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = mfTimeMin * mfDomainHi + lfLeft;
+                lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = lfTop + 2.0f;
+                lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = lfBottom - 2.0f;
+                lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 7.0f;
+                const Vector4 lColour(255.0f, 255.0f, 100.0f, 0.0f);
+                lpRender->RenderPoly(&lPoly, &lColour, &lColour, &lColour, &lColour);
             }
         }
 
-        // --- take segment / current-time cursor -------------------------------
+        // The width of one digit of a frame number, in time.
+        const f32 lfDigitTime = 11.0f / lfScale;
+
+        // The frame numbers at the ends of the bar and of the shown element, each left out where the current time's number would
+        // cover it (ARTIST 0x82536200..0x825365A4).
+        if (mbShowFrameNum)
+        {
+            liTextY = ICEMath::FloatToInt(mbCompact ? mfBarY - 1.0f : mfBarY + 2.5f);
+            const f32 lfCurrentDigits = (f32)GetNumDigits(miFrameNumCurrent);
+            const f32 lfFirstDigits   = (f32)GetNumDigits(miFrameNumFirst);
+            const f32 lfLastDigits    = (f32)GetNumDigits(miFrameNumLast);
+            const f32 lfStartDigits   = (f32)GetNumDigits(miFrameNumElementStart);
+            const f32 lfEndDigits     = (f32)GetNumDigits(miFrameNumElementEnd);
+
+            if (!mbCompact)
+            {
+                const f32 lfStart  = maMarkers[miFrameNumElement].mfTime;
+                const f32 lfEnd    = (miFrameNumElement + 1 < miNumMarkers) ? maMarkers[miFrameNumElement + 1].mfTime : 1.0f;
+                const f32 lfStartX = lfStart * lfScale + lfBias;
+                const f32 lfEndX   = lfEnd * lfScale + lfBias;
+
+                if (lfEnd - lfStart > (lfEndDigits + lfStartDigits) * lfDigitTime &&
+                    (mfScreenLeft + lfCurrentDigits * lfDigitTime < lfStart || mfScreenLeft > lfStart + lfStartDigits * lfDigitTime) &&
+                    lfStart > mfDomainLo + lfFirstDigits * lfDigitTime)
+                {
+                    lpRender->ScrPrintf(ICEMath::FloatToInt(ICEMath::Clamp(lfStartX, lfLeft, lfLeft + mfTimeMin) + 3.0f), liTextY, 16.0f, "%d", miFrameNumElementStart);
+                }
+                if (lfEnd - lfStart > (lfEndDigits + lfStartDigits) * lfDigitTime &&
+                    (mfScreenLeft + lfCurrentDigits * lfDigitTime < lfEnd - lfEndDigits * lfDigitTime || mfScreenLeft > lfEnd) &&
+                    lfEnd < mfDomainHi - lfLastDigits * lfDigitTime)
+                {
+                    lpRender->ScrPrintf(ICEMath::FloatToInt(ICEMath::Clamp(lfEndX, lfLeft, lfLeft + mfTimeMin) - lfEndDigits * 11.0f), liTextY, 16.0f, "%d", miFrameNumElementEnd);
+                }
+            }
+
+            if (mfScreenLeft - mfDomainLo > lfFirstDigits * lfDigitTime || mfTrackFlagA == 0.0f)
+            {
+                lpRender->ScrPrintf(ICEMath::FloatToInt(lfLeft + 3.0f), liTextY, 16.0f, "%d", miFrameNumFirst);
+            }
+            if (mfDomainHi - mfScreenLeft > (lfLastDigits + lfCurrentDigits) * lfDigitTime || mfTrackFlagA == 0.0f)
+            {
+                lpRender->ScrPrintf(ICEMath::FloatToInt((lfLeft + mfTimeMin) - lfLastDigits * 11.0f), liTextY, 16.0f, "%d", miFrameNumLast);
+            }
+        }
+
+        // The loop in / out markers: a cursor line at each end inside the bar, the marking box between them (up to the current time
+        // while there is no out marker), and their frame numbers (ARTIST 0x825365A8..0x82536D0C).
+        if (!mbCompact && IsMarkInSet())
+        {
+            const f32 lfMarkInDigits  = (f32)GetNumDigits(miLoopStartFrame);
+            const f32 lfMarkOutDigits = (f32)GetNumDigits(miLoopEndFrame);
+            const f32 lfCurrentDigits = (f32)GetNumDigits(miFrameNumCurrent);
+            const f32 lfMarkInX       = mfLoopStart * lfScale + lfBias;
+            const f32 lfMarkOutX      = mfLoopEnd * lfScale + lfBias;
+            const f32 lfStartX        = ICEMath::Clamp(lfMarkInX, lfLeft, lfLeft + mfTimeMin);
+
+            if (lfMarkInX == lfStartX)
+            {
+                lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfStartX - 1.75f;
+                lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfStartX + 1.75f;
+                lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - 1.75f;
+                lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = (mfBarY + lfHeight) + 1.75f;
+                lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 4.0f;
+                lpRender->RenderPoly(&lPoly, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR);
+            }
+
+            const f32 lfBoxEndX = IsMarkOutSet() ? ICEMath::Clamp(lfMarkOutX, lfLeft, lfLeft + mfTimeMin) :
+                ICEMath::Clamp(mfScreenLeft * lfScale + lfBias, lfMarkInX + KF_ICE_TIMEBAR_MARK_SMALL, lfLeft + mfTimeMin);
+            lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfStartX + 1.75f;
+            lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfBoxEndX - 1.75f;
+            lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - 1.75f;
+            lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY + lfHeight;
+            lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 4.0f;
+            lpRender->RenderPoly(&lPoly, &BAR_MARKING_COLOR, &BAR_MARKING_COLOR, &BAR_MARKING_COLOR, &BAR_MARKING_COLOR);
+
+            if (IsMarkOutSet())
+            {
+                const f32 lfEndX = ICEMath::Clamp(lfMarkOutX, lfLeft, lfLeft + mfTimeMin);
+                if (lfMarkOutX == lfEndX)
+                {
+                    lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfEndX - 1.75f;
+                    lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfEndX + 1.75f;
+                    lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - 1.75f;
+                    lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = (mfBarY + lfHeight) + 1.75f;
+                    lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 4.0f;
+                    lpRender->RenderPoly(&lPoly, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR);
+                }
+                if (mfLoopEnd <= mfDomainHi && mfLoopEnd - lfMarkOutDigits * lfDigitTime > mfDomainLo &&
+                    mfLoopEnd - mfLoopStart > (lfMarkOutDigits + lfMarkInDigits) * lfDigitTime &&
+                    (mfScreenLeft + lfCurrentDigits * lfDigitTime < mfLoopEnd - lfMarkOutDigits * lfDigitTime || mfScreenLeft > mfLoopEnd))
+                {
+                    lpRender->ScrPrintf(ICEMath::FloatToInt(lfEndX - lfMarkOutDigits * 11.0f), ICEMath::FloatToInt(mfBarY + 2.5f), 16.0f,
+                                        &MARKING_FRAME_NUM_COLOR, "%d", miLoopEndFrame);
+                }
+            }
+
+            if (mfLoopStart >= mfDomainLo && mfLoopStart + lfMarkInDigits * lfDigitTime < mfDomainHi &&
+                ((IsMarkOutSet() && mfLoopEnd - mfLoopStart > (lfMarkOutDigits + lfMarkInDigits) * lfDigitTime) || !IsMarkOutSet()) &&
+                (mfScreenLeft + lfCurrentDigits * lfDigitTime < mfLoopStart || mfScreenLeft > mfLoopStart + lfMarkInDigits * lfDigitTime))
+            {
+                lpRender->ScrPrintf(ICEMath::FloatToInt(lfStartX + 3.0f), ICEMath::FloatToInt(mfBarY + 2.5f), 16.0f,
+                                    &MARKING_FRAME_NUM_COLOR, "%d", miLoopStartFrame);
+            }
+        }
+
         // The compact bar draws the take segment from the current time over the bar length (ARTIST 0x82536D10..0x82536EB4).
-        if (lbCompact && mfBarLength > 0.0f)
+        if (mbCompact && mfBarLength > 0.0f)
         {
-            const f32 lfHeadStart = rw::math::fpu::Clamp((mfScreenLeft * lfScale) + lfBias, lfBarLeft, lfBarRight);
-            const f32 lfHeadEnd   = rw::math::fpu::Clamp(((mfScreenLeft + mfBarLength) * lfScale) + lfBias, lfBarLeft, lfBarRight);
-            DrawBox(lpRender, lfHeadStart + KF_ICE_TIMEBAR_HALF_LINE, lfTop + KF_ICE_TIMEBAR_HALF_LINE,
-                    lfHeadEnd - KF_ICE_TIMEBAR_HALF_LINE, lfBottom, KF_ICE_TIMEBAR_Z_CURSOR, BAR_TAKE_SEGMENT_COLOR);
+            lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = ICEMath::Clamp(mfScreenLeft * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin) + 1.75f;
+            lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = ICEMath::Clamp((mfScreenLeft + mfBarLength) * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin) - 1.75f;
+            lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY + 1.75f;
+            lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY + lfHeight;
+            lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 4.0f;
+            lpRender->RenderPoly(&lPoly, &BAR_TAKE_SEGMENT_COLOR, &BAR_TAKE_SEGMENT_COLOR, &BAR_TAKE_SEGMENT_COLOR, &BAR_TAKE_SEGMENT_COLOR);
         }
 
-        // The current-time cursor line, in both layouts (ARTIST 0x82536EB8..0x825370E4).
         if (mfTrackFlagA != 0.0f)
         {
-            const f32 lfCursorX = rw::math::fpu::Clamp((mfScreenLeft * lfScale) + lfBias, lfBarLeft, lfBarRight);
-            DrawBox(lpRender, lfCursorX - KF_ICE_TIMEBAR_HALF_LINE, lfTop - KF_ICE_TIMEBAR_HALF_LINE,
-                    lfCursorX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom + KF_ICE_TIMEBAR_HALF_LINE,
-                    3.0f, BAR_CURSOR_COLOR);
+            // The current time: its frame number and the cursor line, in both layouts (ARTIST 0x82536ECC..0x825370E4).
+            const s32 liTextX = ICEMath::FloatToInt(ICEMath::Clamp(mfScreenLeft * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin) + 3.0f);
+            liTextY = ICEMath::FloatToInt(mbCompact ? mfBarY - 1.0f : mfBarY + 2.5f);
+            lpRender->ScrPrintf(liTextX, liTextY, 16.0f, "%d", miFrameNumCurrent);
+
+            const f32 lfCurrentX = ICEMath::Clamp(mfScreenLeft * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin);
+            lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 3.0f;
+            lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfCurrentX - 1.75f;
+            lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = lfCurrentX + 1.75f;
+            lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - 1.75f;
+            lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = (mfBarY + lfHeight) + 1.75f;
+            lpRender->RenderPoly(&lPoly, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR, &BAR_CURSOR_COLOR);
+
+            if (!mbCompact)
+            {
+                if (miMarkerSelA == -1)
+                {
+                    // An arrow above and one below the bar.
+                    lPoly.Vertices[1].X() = lfCurrentX + KF_ICE_TIMEBAR_ARROW_SIZE;
+                    lPoly.Vertices[0].X() = lfCurrentX - KF_ICE_TIMEBAR_ARROW_SIZE;
+                    lPoly.Vertices[2].X() = lPoly.Vertices[3].X() = lfCurrentX;
+                    lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - KF_ICE_TIMEBAR_ARROW_SIZE;
+                    lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY;
+                    lpRender->RenderPoly(&lPoly, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR);
+
+                    lPoly.Vertices[2].X() = lPoly.Vertices[3].X() = lfCurrentX;
+                    lPoly.Vertices[0].X() = lfCurrentX - KF_ICE_TIMEBAR_ARROW_SIZE;
+                    lPoly.Vertices[1].X() = lfCurrentX + KF_ICE_TIMEBAR_ARROW_SIZE;
+                    lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = (mfBarY + lfHeight) + KF_ICE_TIMEBAR_ARROW_SIZE;
+                    lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY + lfHeight;
+                    lpRender->RenderPoly(&lPoly, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR);
+                }
+                else
+                {
+                    // A tangent of the selected key: a bar on the side it belongs to, above and below, as long as the tangent.
+                    f32 lfLength = mfTangentLengthTop * 20.0f + 1.75f;
+                    lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfCurrentX - ICEMath::IntToFloat(miMarkerSelB) * lfLength;
+                    lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = ICEMath::IntToFloat(1 - miMarkerSelB) * lfLength + lfCurrentX;
+                    lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - KF_ICE_TIMEBAR_ARROW_SIZE;
+                    lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY - 3.0f;
+                    lpRender->RenderPoly(&lPoly, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR);
+
+                    if (mfTangentLengthBottom != -1.0f)
+                    {
+                        lfLength = mfTangentLengthBottom * 20.0f + 1.75f;
+                    }
+                    lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfCurrentX - ICEMath::IntToFloat(miMarkerSelB) * lfLength;
+                    lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = ICEMath::IntToFloat(1 - miMarkerSelB) * lfLength + lfCurrentX;
+                    lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = (lfHeight + mfBarY) + KF_ICE_TIMEBAR_ARROW_SIZE;
+                    lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = (lfHeight + mfBarY) + 3.0f;
+                    lpRender->RenderPoly(&lPoly, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR);
+                }
+            }
+        }
+        else if (mfSelFlagB != 0.0f && !mbCompact)
+        {
+            // Half an arrow above and below, on the side the edited edge belongs to (ARTIST 0x82537670..0x82537968).
+            const s32 liSide     = (mbLoopActive != 0);
+            lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z() = 3.0f;
+            const f32 lfCurrentX = ICEMath::Clamp(mfScreenLeft * lfScale + lfBias, lfLeft, lfLeft + mfTimeMin);
+            lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfCurrentX - ICEMath::IntToFloat(liSide) * KF_ICE_TIMEBAR_ARROW_SIZE;
+            lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = ICEMath::IntToFloat(1 - liSide) * KF_ICE_TIMEBAR_ARROW_SIZE + lfCurrentX;
+            lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = mfBarY - KF_ICE_TIMEBAR_ARROW_SIZE;
+            lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY;
+            lpRender->RenderPoly(&lPoly, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR);
+
+            lPoly.Vertices[0].X() = lPoly.Vertices[3].X() = lfCurrentX - ICEMath::IntToFloat(liSide) * KF_ICE_TIMEBAR_ARROW_SIZE;
+            lPoly.Vertices[1].X() = lPoly.Vertices[2].X() = ICEMath::IntToFloat(1 - liSide) * KF_ICE_TIMEBAR_ARROW_SIZE + lfCurrentX;
+            lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y() = (mfBarY + lfHeight) + KF_ICE_TIMEBAR_ARROW_SIZE;
+            lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y() = mfBarY + lfHeight;
+            lpRender->RenderPoly(&lPoly, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR, &BAR_ARROW_COLOR);
         }
 
-        // --- numeric read-outs -------------------------------------------------
-        // The frame-number captions, gated on whether each marker is inside the
-        // visible window. The exact per-digit placement maths over the reserved
-        // read-out block is summarised here as the visible draw: each read-out is a
-        // shadowed text line at the bar origin. (See the file-header FLAG.)
-        const s32 liReadoutY = (s32)(mfBarY - 25.0f);
+        // The read-outs above the bar (ARTIST 0x8253797C..0x82537B74).
+        liTextY = ICEMath::FloatToInt(mfBarY - 25.0f);
         if (!mbCompact)
         {
             if (miMarkerSelA != -1)
             {
-                lpRender->ScrShadowPrintf((s32)(mfBarX + 200.0f), (s32)(mfBarY - 25.0f),
-                                           KF_ICE_TIMEBAR_TEXT_SIZE, "%s", "");
+                const s32 liReadoutX = ICEMath::FloatToInt(mfBarX + 200.0f);
+                lpRender->ScrShadowPrintf(liReadoutX, (mfTangentLengthBottom != -1.0f) ? liTextY - 18 : liTextY, 16.0f,
+                                          "<%.1f>", mfTangentLengthTop);
+                if (mfTangentLengthBottom != -1.0f)
+                {
+                    lpRender->ScrShadowPrintf(liReadoutX, liTextY, 16.0f, "<%.1f>", mfTangentLengthBottom);
+                }
             }
             if (mbShowAux)
             {
-                lpRender->ScrShadowPrintf((s32)(mfBarX + 100.0f), (s32)(mfBarY - 25.0f),
-                                           KF_ICE_TIMEBAR_TEXT_SIZE, "%s", "");
+                const s32 liReadoutX = ICEMath::FloatToInt(mfBarX + 100.0f);
+                lpRender->ScrShadowPrintf(liReadoutX, liTextY, 16.0f, "(x%.1f)", mfAuxValueA);
+                lpRender->ScrShadowPrintf(liReadoutX + 90, liTextY, 16.0f, "%.1f x", mfAuxValueB);
             }
-            // The "min:sec.ms / min:sec" caption (built by SetTimeInfo) is drawn
-            // below the bar centre line.
-            lpRender->ScrShadowPrintf((s32)(mfBarX + 260.0f), liReadoutY,
-                                       KF_ICE_TIMEBAR_TEXT_SIZE, "%s", "");
+            if (mbShowTimeInfo && macTimeInfo[0] != 0)
+            {
+                const s32 liReadoutX = ICEMath::FloatToInt(mfBarX + 260.0f);
+                lpRender->ScrShadowPrintf(liReadoutX, liTextY, 16.0f, macTimeInfo);
+                lpRender->ScrShadowPrintf(liReadoutX + miTimeInfoTicker * 6, liTextY + 8, 16.0f, "--");
+                if (++miTimeInfoTicker > 18)
+                {
+                    miTimeInfoTicker = 0;
+                }
+            }
         }
     }
 
     // ------------------------------------------------------------------------
     // ICEWidgetTimeBar::SetTimeInfo
     //
-    // Format "min:sec.ms / min:sec" from (current, total) seconds into the read-out
-    // text buffer (the reserved block at +12065). Each time is converted to frames
-    // at the ICE 30 fps rate with a 0.0005 round-half bias, then split into minutes
-    // (frames/30/60-ish), seconds and milliseconds. The exact split is kept faithful:
-    // total frames -> min/sec, sub-frame remainder -> ms.
+    // Format the caption from the time parameter and the take length: both in frames at 30 a second with a
+    // 0.0005 bias, split into seconds and frames, plus the current time's remainder below one frame.
     // ------------------------------------------------------------------------
     void ICEWidgetTimeBar::SetTimeInfo(f32 lfTime, f32 lfTotal)
     {
-        // Total length: (current * total) frames is the formed product, rounded.
-        const s32 liTotalFrames = (s32)((lfTime * lfTotal) * KF_ICE_TIMEBAR_FPS + KF_ICE_TIMEBAR_ROUND);
-        // Current time in frames, rounded.
-        const s32 liCurFrames   = (s32)((lfTotal * KF_ICE_TIMEBAR_FPS) + KF_ICE_TIMEBAR_ROUND);
+        // Frames, rounded: the current time (the parameter times the length) and the whole take.
+        const s32 liCurFrames = (s32)((lfTime * lfTotal) * 30.0f + 0.00050000002f);
+        const s32 liTotFrames = (s32)(lfTotal * 30.0f + 0.00050000002f);
 
-        // Current: split frames into seconds / sub-second frames, and the sub-frame
-        // remainder into milliseconds (the ms field is
-        // `-( frames*(1/30) - time ) * 30000`).
-        const s32 liCurSec = liCurFrames / 30;
-        const s32 liCurFrm = liCurFrames % 30;
-        const s32 liCurMs  = (s32)(-(((f32)liTotalFrames * KF_ICE_TIMEBAR_INV_FPS) - (lfTime * lfTotal))
-                                   * KF_ICE_TIMEBAR_MS_SCALE);
-
-        // Total: split into seconds / sub-second frames.
-        const s32 liTotSec = liTotalFrames / 30;
-        const s32 liTotFrm = liTotalFrames % 30;
-
-        // The read-out text buffer sits in the reserved block at +12065 (the
-        // loop/aux flag region is addressed as `this + 12065`).
-        char* lpcBuffer = (char*)((u8*)this + 12065);
-
-        ICEMath::StringPrintf(lpcBuffer, "%d:%2.2d.%3.3d / %d:%2.2d",
-                              liTotSec, liTotFrm, liCurMs, liCurSec, liCurFrm);
+        ICEMath::StringPrintf(macTimeInfo, "%d:%2.2d.%3.3d / %d:%2.2d",
+                              liCurFrames / 30, liCurFrames % 30,
+                              (s32)(((lfTime * lfTotal) - (f32)liCurFrames * 0.033333335f) * 30000.0f),
+                              liTotFrames / 30, liTotFrames % 30);
     }
 }

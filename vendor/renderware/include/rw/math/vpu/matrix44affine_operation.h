@@ -607,6 +607,21 @@ namespace vpu
         return lResult;
     }
 
+    // -- transpose ----------------------------------------------------------------------
+
+    // Transpose(m): DecFIGS matrix44affine_operation_platform_inline.h:131 (locals temp0..temp3 :133..:136,
+    // _compile/BrnDirectorUnity.cpp:9400): two high and two low word merges, one merge per output row, and a zero wAxis.
+    // ARTIST expands it in ICE::ICEMath::InvertTransformationMatrix (merges 0x8252CB44..0x8252CBA4, zero wAxis 0x8252CB08).
+    inline Matrix44Affine Transpose(Matrix44Affine::InParam m)
+    {
+        VectorIntrinsic temp0 = __vmrghw(m.xAxis.mV, m.zAxis.mV);
+        VectorIntrinsic temp1 = __vmrghw(m.yAxis.mV, m.wAxis.mV);
+        VectorIntrinsic temp2 = __vmrglw(m.xAxis.mV, m.zAxis.mV);
+        VectorIntrinsic temp3 = __vmrglw(m.yAxis.mV, m.wAxis.mV);
+
+        return Matrix44Affine(__vmrghw(temp0, temp1), __vmrglw(temp0, temp1), __vmrghw(temp2, temp3), __vspltisw(0));
+    }
+
     // -- inverse ------------------------------------------------------------------------
 
     // InverseOfMatrixWithOrthonormal3x3(m): the affine inverse when the upper 3x3 is

@@ -35,9 +35,7 @@
 //   miScrollTop       @0x10  -- index of the first visible row (scroll position).
 //   miSelectedRow     @0x14  -- selected row index, or -1 when this menu is not
 //                               selectable (set from the per-style selectable flag).
-//   maSelectBox       @0x20  -- a 4-float rect seeded for selectable menus (the
-//                               initial highlight box: left/top/right/bottom-ish
-//                               20/100/20/128). Only written when selectable.
+//   mSelectColour     @0x20  -- the selection box's colour; only written when selectable.
 //   mpRows            @0x30  -- ICEWidgetMenuItem* row buffer (miNumRows entries,
 //                               164-byte stride), allocated from the ICE edit heap.
 //   mfX               @0x34  -- screen-space left edge of the menu.
@@ -48,12 +46,6 @@
 //       the field accesses across the seven bodies. The roles of the count fields
 //       (rows vs columns vs visible vs scroll-top vs selected) are inferred from how
 //       Construct seeds them and how Render/Move* consume them.
-// FLAG: maSelectBox is modelled as a 4-float rect because Construct stores a single
-//       16-byte vector (20/100/20/128) into +0x20 only for selectable menus; the
-//       exact corner roles of those four constants are not independently attested.
-// FLAG: the gap between miSelectedRow (+0x14, ends +0x18) and maSelectBox (+0x20)
-//       is unmodelled padding -- no body reads +0x18 or +0x1C, so it is left as
-//       reserved bytes rather than invented fields.
 // ============================================================================
 
 namespace ICE
@@ -62,6 +54,44 @@ namespace ICE
 // The menu-string clamp diagnostic: both the widget's cell fill and the controller's RefreshMenu substitute it for a label
 // that exceeds the cell stride (one string in BrnICEUnity's single translation unit).
 static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
+
+    // The menu constants and the seven menu styles. ARTIST holds them at 0x8207AB9C..0x8207AC97, before the controller's
+    // literals, and the controller reads 5.0f through this copy (0x8207ABAC, 0x8253F4E8): they are declared in this header.
+    // The floats at 0x8207AB98..0x8207ABB3 in ARTIST's order (a 4.0f follows at 0x8207ABB4; ARTIST's one 4.0f read in Render
+    // comes from the literal pool, so its use is open); the roles follow the uses in Render and GetWidth.
+    // PROVISIONAL NAMES: no DWARF/PS3/SDK name found.
+    static const f32 KF_ICE_MENU_ICON_WIDTH  = 20.0f;   // 0x8207AB98
+    static const f32 KF_ICE_MENU_ICON_HEIGHT = 18.0f;   // 0x8207AB9C
+    static const f32 KF_ICE_MENU_ROW_HEIGHT  = 20.0f;   // 0x8207ABA0
+    static const f32 KF_ICE_MENU_MARGIN_X    = 10.0f;   // 0x8207ABA4
+    static const f32 KF_ICE_MENU_MARGIN_Y    = 10.0f;   // 0x8207ABA8
+    static const f32 KF_ICE_MENU_INSET_Y     = 5.0f;    // 0x8207ABAC
+    static const f32 KF_ICE_MENU_INSET_X     = 5.0f;    // 0x8207ABB0
+
+    struct MenuStyle
+    {
+        s32 miNumRows;
+        s32 miMaxVisibleRows;
+        s32 miNumColumns;
+        u8  mbSelectable;
+        f32 mafColumnWidths[KI_ICE_MENU_MAX_ITEMS];
+    };
+
+    CGS_STATIC_ASSERT((offsetof(MenuStyle, mbSelectable) == 0x0C), "ARTIST menu selection byte");
+    CGS_STATIC_ASSERT((offsetof(MenuStyle, mafColumnWidths) == 0x10), "ARTIST menu column widths");
+    CGS_STATIC_ASSERT((sizeof(MenuStyle) == 0x20), "ARTIST menu style stride");
+    CGS_STATIC_ASSERT((sizeof(ICEWidgetMenuItem) == 0xA4), "ARTIST menu row stride");
+
+    static const MenuStyle kaMenuStyles[] =
+    {
+        {  8,  8, 3, 1, { 110.0f, 180.0f, 50.0f, 0.0f } },
+        { 10,  5, 2, 1, { 170.0f, 120.0f,  0.0f, 0.0f } },
+        { 20,  5, 1, 1, { 100.0f,   0.0f,  0.0f, 0.0f } },
+        { 20, 20, 2, 1, { 180.0f,  25.0f,  0.0f, 0.0f } },
+        {  3,  3, 1, 1, { 310.0f,   0.0f,  0.0f, 0.0f } },
+        {  2,  2, 1, 1, {  50.0f,   0.0f,  0.0f, 0.0f } },
+        { 17, 17, 2, 0, { 250.0f, 250.0f,  0.0f, 0.0f } },
+    };
 
     // The ICE edit-heap manager Construct allocates the row buffer from. Referenced
     // by pointer only here, so an incomplete type suffices (full home:
@@ -95,7 +125,7 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
         // The width of the menu's background box: the left/right margins plus the
         // sum of the per-style column widths. OWNED here.
         // ------------------------------------------------------------------
-        f32 GetWidth() const;
+        f32 GetWidth();
 
         // ARTIST expands both in ICEController::JoyHandler (the "<Invalid lineID>" string at 0x8253E258, the
         // bounds test and the store at 0x8253ECE8..0x8253ED00).
@@ -121,7 +151,12 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
         // from the last row down (used as the selectable-row count / wrap bound).
         // OWNED here.
         // ------------------------------------------------------------------
-        s32 GetNumNonEmptyItems() const;
+        s32 GetNumNonEmptyItems();
+
+        // Place a sub menu to the right of this one, level with a line. PS3 symbol table:
+        // ICEWidgetMenu::SetSubMenuPosition(ICEWidgetMenu*, int). ARTIST expands it in ICEController::RefreshMenu
+        // (0x82532668..0x82532680).
+        void SetSubMenuPosition(ICEWidgetMenu* lpSubMenu, s32 liLine);
 
         // ------------------------------------------------------------------
         // Move the selection up one row, wrapping to the last non-empty row at the
@@ -149,15 +184,14 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
         s32  miMaxVisibleRows;   // +0x0C  rows shown at once (scroll window)
         s32  miScrollTop;        // +0x10  first visible row index
         s32  miSelectedRow;      // +0x14  selected row, or -1 when not selectable
-        u8   maReserved18[8];    // +0x18  unmodelled padding (no body reads it)
-        f32  maSelectBox[4];     // +0x20  selectable-menu highlight rect (init only)
+        Vector4 mSelectColour;   // +0x20  the selection box's colour (Construct 0x82531018, Render 0x82534D78)
         ICEWidgetMenuItem* mpRows; // +0x30  row buffer (miNumRows * 164 bytes)
         f32  mfX;                // +0x34  screen-space left edge
         f32  mfY;                // +0x38  screen-space top edge
     };
 
     // Pin the offsets the bodies touch. The base is empty (EBO), so miStyle lands
-    // at offset 0. Offsets through maSelectBox are pointer-width-invariant and are
+    // at offset 0. Offsets through mSelectColour are pointer-width-invariant and are
     // asserted directly. mpRows / mfX / mfY are documented at their 32-bit offsets
     // (+0x30 / +0x34 / +0x38) in the comments above but NOT static_asserted: the
     // single pointer mpRows widens from 4 to 8 bytes on the 64-bit compile host, so
@@ -170,7 +204,7 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
     CGS_STATIC_ASSERT((offsetof(ICEWidgetMenu, miMaxVisibleRows) == 0x0C), "ICEWidgetMenu::miMaxVisibleRows offset");
     CGS_STATIC_ASSERT((offsetof(ICEWidgetMenu, miScrollTop)      == 0x10), "ICEWidgetMenu::miScrollTop offset");
     CGS_STATIC_ASSERT((offsetof(ICEWidgetMenu, miSelectedRow)    == 0x14), "ICEWidgetMenu::miSelectedRow offset");
-    CGS_STATIC_ASSERT((offsetof(ICEWidgetMenu, maSelectBox)      == 0x20), "ICEWidgetMenu::maSelectBox offset");
+    CGS_STATIC_ASSERT((offsetof(ICEWidgetMenu, mSelectColour)    == 0x20), "ICEWidgetMenu::mSelectColour offset");
 }
 
 #endif // SDKS_PACKAGES_ICE_ICEWIDGET_ICEWIDGETMENU_HPP

@@ -36,6 +36,12 @@ namespace ICE
     struct ICEWidgetIcon : public ICEWidget
     {
         // ------------------------------------------------------------------
+        // Position and size. PS3 symbol table: ICEWidgetIcon::Prepare(float, float, float, float). ARTIST keeps no copy:
+        // expanded in ICEWidgetTimeBar::Reset (0x8252D4B0..0x8252D4CC) and ICEWidgetMenu::Render (0x825351E4..0x82535200).
+        // ------------------------------------------------------------------
+        void Prepare(f32 lfX, f32 lfY, f32 lfWidth, f32 lfHeight);
+
+        // ------------------------------------------------------------------
         // Draw the icon as a 2D grey quad through the ICE debug renderer.
         // OWNED here (body in ICEWidgetIcon.cpp). @0x82534478.
         // ------------------------------------------------------------------
