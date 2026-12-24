@@ -74,14 +74,6 @@ void AptRenderItemSprite::PushRenderDataAbsolute(AptRenderingContext* pCtx) cons
     PushMatricesAbsolute(pCtx, this);
 }
 
-// dtor @0x82AEC8E0 (X360 vector deleting destructor) -- mInstanceName destructs
-// automatically (the compiler emits its refcount drop) and the base ~AptRenderItem
-// runs; the (a2 & 1) sized pool delete of the 0x38-byte block is the compiler's
-// deleting-destructor wrapper.
-AptRenderItemSprite::~AptRenderItemSprite()
-{
-}
-
 // GetRenderPropertiesStr @0x82AD5030 -- the sprite's render-properties string is
 // its instance name (x64 @0x140839A30 `lea rax,[rcx+58h]`; const, const-ref return).
 const EAStringC& AptRenderItemSprite::GetRenderPropertiesStr() const

@@ -28,6 +28,8 @@ struct AptRenderItemStaticText : public AptRenderItem
     // Clone copy-ctor: base clone copy + the static-text render-type flag.
     AptRenderItemStaticText(const AptRenderItemStaticText* pSource, int nCreatedOnTick, bool bCopyExtended);
 
+    virtual ~AptRenderItemStaticText() {}   // inlined into the deleting destructor @0x82AEC9C8
+
     virtual AptRenderItem* Clone(int nCreatedOnTick, bool bCopyExtended) ;   // @0x82AEC950
     virtual void Render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick) const ;  // @0x82AFEC18
 };

@@ -41,18 +41,6 @@ void AptRenderItem::PushRenderData(AptRenderingContext*, AptMaskRenderOperation,
 void AptRenderItem::PopRenderData(AptRenderingContext*, AptMaskRenderOperation, int) const {}
 void AptRenderItem::PushRenderDataAbsolute(AptRenderingContext*) const {}
 
-// ---------------------------------------------------------------------------
-// Pool-backed sized delete: render items are allocated from gpNonGCPoolManager
-// (AptRenderItem::Manager_CreateItem), so `delete this` at refcount zero must
-// return the block to that pool. The sized form receives the dynamic subtype's
-// size from the virtual deleting destructor.
-// ---------------------------------------------------------------------------
-void AptRenderItem::operator delete(void* p, size_t sz)
-{
-    if (p)
-        gpNonGCPoolManager->Deallocate(p, sz);
-}
-
 // ctor @0x7E47A0
 AptRenderItem::AptRenderItem(AptCharacter* pCharacter, int nCreatedOnTick)
     : mpCharacter(pCharacter)

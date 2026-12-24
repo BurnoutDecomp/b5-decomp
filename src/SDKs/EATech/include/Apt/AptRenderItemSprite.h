@@ -38,7 +38,7 @@ struct AptRenderItemSprite : public AptRenderItem
 
     // dtor (X360 vector deleting destructor @0x82AEC8E0): mInstanceName destructs
     // (its refcount drop) + the base ~AptRenderItem runs; the sized pool delete frees.
-    virtual ~AptRenderItemSprite();
+    virtual ~AptRenderItemSprite() {}
 
     // ---- render-properties string (the instance-name render-data key) --------
     // The sprite's "render properties string" IS mInstanceName; Set assigns through

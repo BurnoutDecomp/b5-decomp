@@ -64,25 +64,10 @@ AptArray::AptArray(int nCount, AptValue** ppItems) : AptObject(AptVFT_Array, nCo
         SetAt(i, ppItems[i]);
 }
 
-// dtor @0x82EA7C -- release any remaining elements + free the vector. (The object
-// property hash is released by the AptValueWithHash member destructor.)
+// dtor: nothing of its own. ARTIST's deleting destructor 0x82AF5C88 stamps the AptArray vtable and calls ~AptObject
+// (0x82AF5CB0) without touching the elements; DestroyGCPointers releases them.
 AptArray::~AptArray()
 {
-    if (mpArray)
-    {
-        for (int i = 0; i < mnLength; ++i)
-        {
-            if (mpArray[i])
-            {
-                mpArray[i]->Release();
-                mpArray[i] = 0;
-            }
-        }
-        gpNonGCPoolManager->Deallocate(mpArray, sizeof(AptValue*) * mnCapacity);
-        mpArray = 0;
-    }
-    mnCapacity = 0;
-    mnLength = 0;
 }
 
 // ---------------------------------------------------------------------------

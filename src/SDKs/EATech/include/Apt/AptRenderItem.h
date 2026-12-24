@@ -99,7 +99,7 @@ struct AptRenderItem
     }
 
     static void* operator new(size_t, void* pStorage) { return pStorage; }
-    static void operator delete(void* p, size_t sz);
+    static void operator delete(void* p, size_t sz) { gpNonGCPoolManager->Deallocate(p, sz); }
 
     AptRenderItem(AptCharacter* pCharacter, int nCreatedOnTick);   // @0x7E47A0
 

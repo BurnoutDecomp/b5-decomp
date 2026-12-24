@@ -82,6 +82,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.h"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"
+#include "rw/math/vpu/vector2_operation.h"          // MagnitudeSquared, Cross (Avoidance_CalculateDistancePosVelToOrigin)
 #include "rw/math/vpu/vector3_operation.h"          // Magnitude
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficHullRuntime.h"
@@ -13376,20 +13377,18 @@ void TrafficEntityModule::PrecalculateAvoidanceFeelerData()
 //                           : lfCrossResultSq * recip(lfLineLengthSq)   (vcmpeqfp / vsel)
 //   0x82708E40..0x82708E6C  vrsqrtefp + two Newton steps ; sqrt as lfResult * rsqrt, and 0 for a
 //                           zero lfResult (vcmpeqfp / vsel)
-// Unsigned: the squared cross product loses the side. FLAG (VMX->portable): the console's sqrt is
-// x * rsqrt(x), a NaN for x == +inf where std::sqrt gives +inf.
+// Unsigned: the squared cross product loses the side.
 // --------------------------------------------------------------------------------------------
 VecFloat TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin(Vector2 lStart, Vector2 lVel)
 {
-    const f32 lfLineLengthSq  = lVel.mV.x * lVel.mV.x + lVel.mV.y * lVel.mV.y;
-    const f32 lfCross         = lStart.mV.x * lVel.mV.y - lStart.mV.y * lVel.mV.x;
-    const f32 lfCrossResultSq = lfCross * lfCross;
-    const f32 lfStartLengthSq = lStart.mV.x * lStart.mV.x + lStart.mV.y * lStart.mV.y;
+    const VecFloat lfLineLengthSq = rw::math::vpu::MagnitudeSquared(lVel);
+    VecFloat lfCrossResultSq = rw::math::vpu::Cross(lStart, lVel);
+    lfCrossResultSq = lfCrossResultSq * lfCrossResultSq;
+    const VecFloat lfResult = rw::math::vpu::Select(rw::math::vpu::CompEqual(lfLineLengthSq, rw::math::vpu::GetVecFloat_Zero()),
+                                                    rw::math::vpu::MagnitudeSquared(lStart),
+                                                    lfCrossResultSq * rw::math::vpu::ReciprocalFast(lfLineLengthSq));
 
-    const f32 lfResult = (lfLineLengthSq == 0.0f) ? lfStartLengthSq
-                                                  : lfCrossResultSq * (1.0f / lfLineLengthSq);
-
-    return SplatDrive((lfResult == 0.0f) ? 0.0f : std::sqrt(lfResult));
+    return rw::math::vpu::Sqrt(lfResult);
 }
 
 // --------------------------------------------------------------------------------------------

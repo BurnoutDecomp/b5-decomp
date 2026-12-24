@@ -53,8 +53,7 @@ public:
     // resets the vtable, then conditionally frees. That is EXACTLY the compiler-generated
     // deleting dtor here: the inherited `virtual ~AptValue` + the member `~AptNativeHash`
     // (which is itself `if (mpTable) DestroyGCPointers()`). Defaulted -- the member dtor
-    // supplies the body; declared so the override + its X360 address are documented.
-    virtual ~AptValueWithHash() {}
+    // supplies the body, and ARTIST inlines it into every derived destructor (0x82AF00D0, 0x82AF51F0).
 
     // ---- property access (non-virtual; delegate to the hash) --------------
     void      Set(const EAStringC& key, AptValue* pValue) { mHash.Set(key, pValue); } // @0x8042A0

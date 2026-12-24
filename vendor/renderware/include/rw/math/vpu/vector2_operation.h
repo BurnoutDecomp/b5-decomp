@@ -42,6 +42,19 @@ namespace vpu
         return VecFloat(__vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1)));
     }
 
+    // DecFIGS vector2_operation_inline.h:112 `VecFloat Cross(Vector2, Vector2)`, locals :114. ARTIST inlines it in
+    // TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin (0x82708DD0..0x82708E00).
+    inline VecFloat Cross(Vector2 a, Vector2 b)
+    {
+        const VectorIntrinsic a_x = __vspltw(a.mV, 0);
+        const VectorIntrinsic a_y = __vspltw(a.mV, 1);
+        const VectorIntrinsic b_x = __vspltw(b.mV, 0);
+        const VectorIntrinsic b_y = __vspltw(b.mV, 1);
+        const VectorIntrinsic prod1 = __vmulfp(a_x, b_y);
+        const VectorIntrinsic prod2 = __vmulfp(a_y, b_x);
+        return VecFloat(__vsubfp(prod1, prod2));
+    }
+
     // ADDITIVE GROW 2026-08-27 (main-map slice): the TWO-lane Magnitude, under its SDK
     // name (sibling of the Vector4 full-4 Magnitude in vector4_operation.h). The X360
     // inlines it as
