@@ -56,6 +56,9 @@ struct SplicerContent : public Content
 
     SPLICE_TYPE GetSpliceType() const { return meType; }
 
+    // DWARF CgsSplicerContent.h (header inline): the owning factory as its own class.
+    SplicerFactory& GetSplicerFactory() { return static_cast<SplicerFactory&>(GetFactory()); }
+
 private:
     ContentLoader<CgsResource::BinaryFileResource> mLoader; // :238
     void*      mpSplicerData;           // :239

@@ -138,7 +138,9 @@ struct EffectBase : public CgsSound::MemBase
     // its low byte (e.g. HybridExhaustControl::GetController 0x82684A04, PhysicsControl::
     // SetupLoadData 0x826E3628): bits 16..23, the owning state-manager id.
     s32 GetStateId() const { return (miObjectId >> 16) & 0xFF; }
-    s32 GetInstanceId() const;
+    // DWARF CgsEffectBase.h:953: bits 11..15 of the object id (ARTIST ScrapeEffect::UpdateParams 0x826F8768 / 0x826F8774).
+    // The state's own instance number is State::GetInstanceID (WheelControl::UpdateDriftingRPM 0x826B7524).
+    s32 GetInstanceId() const { return (miObjectId >> 11) & 0x1F; }
     s32 GetEffectID() const { return (miObjectId >> 4) & 0x7F; }
     s32 GetId() const { return miObjectId; }
     void SetId(s32 aiId) { miObjectId = aiId; }
@@ -350,14 +352,6 @@ inline void EffectBase::SetMixerInputValue(int aiSlot, int aiValue)
         const s32 liClamped = CgsNumeric::Min(CgsNumeric::Max(aiValue, 0), 0x7fff);
         mpDynamicMixIo->SetDMixInput(aiSlot, liClamped);
     }
-}
-
-// DWARF CgsEffectBase.h:953, defined in the header below the classes. ARTIST reads the
-// state's instance number directly, with no null test (WheelControl::UpdateDriftingRPM
-// 0x826B7524: lwz 0xC(this); lwz 4).
-inline s32 EffectBase::GetInstanceId() const
-{
-    return mpState->GetInstanceID();
 }
 
 } // namespace Logic

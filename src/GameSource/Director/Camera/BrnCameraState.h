@@ -110,8 +110,14 @@ public:
     }
 
     // DWARF BrnCameraState.h:122: true iff flag luIndex's current bit differs from its previous-frame
-    // bit. Body in BrnCameraState.cpp (@0x8227D380).
-    bool HasChanged(EFlag leFlag) const;
+    // bit. Header-inline: CameraControl::UpdateParams expands it (0x826F69F0..0x826F6A28); the out-of-line copy is 0x8227D380.
+    bool HasChanged(EFlag leFlag) const 
+    {
+        return mFlags.IsBitSet(static_cast<u32>(leFlag)) != mPreviousFlags.IsBitSet(static_cast<u32>(leFlag));
+    }
+
+    // DWARF: the previous frame's bit (CameraControl::UpdateParams 0x826F6990..0x826F69B0).
+    bool WasFlagSet(EFlag leFlag) const { return mPreviousFlags.IsBitSet(static_cast<u32>(leFlag)); }
 
     // @0x82220BC0 (DWARF BrnCameraState.cpp:121 -- the assert line). Merge two states for a
     // camera blend. NOT a numeric interpolation: the flag sets are combined with AND, so a

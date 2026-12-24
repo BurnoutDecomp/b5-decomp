@@ -65,7 +65,12 @@ struct SpliceBankStatistics
     ~SpliceBankStatistics();
 
     // :112 -- bump the play count for a splice index (own TU -- declared only).
-    void DoPlay(u16 lu16SpliceIndex);
+    // DWARF CgsSplicerContent.h:114, header-inline (SplicerContentSlot::DoPlay 0x826FA664..0x826FA69C).
+    void DoPlay(u16 lu16SpliceIndex)
+    {
+        if (mpaStats && lu16SpliceIndex < muStatCount)
+            ++mpaStats[lu16SpliceIndex].muPlayCount;
+    }
 
     // CgsSplicerContent.cpp:185. Dump this bank's name + per-splice play counts to the
     // debug TTY (gated on the message filter). :122 DWARF -- const.

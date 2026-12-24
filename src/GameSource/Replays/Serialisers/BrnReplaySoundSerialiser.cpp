@@ -86,6 +86,17 @@ namespace BrnReplays
         return lpResult;
     }
 
+    // @ 0x826823E0.
+    const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* SoundSerialiser::GetTrafficEntityByTrafficIndex(u16 lu16TrafficIndex)
+    {
+        for (u16 lu16Index = 0; lu16Index < GetNumTrafficEntities(); ++lu16Index)
+        {
+            if (GetStaticLayout()->mCurrentFrame.maTrafficEntities[lu16Index].mu16EntityIndex == lu16TrafficIndex)
+                return &GetStaticLayout()->mCurrentFrame.maTrafficEntities[lu16Index];
+        }
+        return 0;
+    }
+
     // @ 0x82695B88 -- append one traffic entity into the current frame's entity array (frame +0, stride
     // 0x50, so +0xA30 of the layout), reset that entity's state float (+0xC18, stride 12) to 0.0, then
     // bump the frame's count. The entity is the DWARF TrafficSoundEntity (BrnTrafficSoundInterfaces.h:46):

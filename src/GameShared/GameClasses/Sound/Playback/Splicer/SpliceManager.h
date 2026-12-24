@@ -179,12 +179,19 @@ struct SpliceManager
     void  Free( void* lpMemory );
 
     // Native-width counterpart of the console helper called by LoadSplice.
-    bool LoadSpliceData( const char* apData, SPLICE_TYPE aeType,
-                         s32 aiDataSize, s32 aiNumSplices );
+    bool LoadSpliceData( char* pdata, SPLICE_TYPE type, int sizedata, int numsplices );
 
-    const SpliceContainer& GetSpliceContainer( SPLICE_TYPE aeType ) const
+    // DWARF SpliceManager.h (header inlines): the bank of a type, and the first bank without a splice head, or -1
+    // (ARTIST SplicerContent::DoOnPostLoad 0x826D5B38..0x826D5B78).
+    SpliceContainer* GetSpliceContainer( SPLICE_TYPE type ) { return &m_Splices[type]; }
+    SPLICE_TYPE FindFreeSpliceType()
     {
-        return m_Splices[aeType];
+        for ( SPLICE_TYPE n = 0; n < 8; ++n )
+        {
+            if ( m_Splices[n].mpHeadSplice == 0 )
+                return n;
+        }
+        return -1;
     }
 
     void ClearSplice( SPLICE_TYPE aeType ) { m_Splices[aeType].Clear(); }
@@ -220,12 +227,6 @@ struct SpliceManager
     VoicePluginPair* AllocateMonoVoicePluginPair( SpliceSample* apSpliceSample )
     {
         return mMonoVoicePool.AllocateVoicePluginPairToSpliceSample( apSpliceSample );
-    }
-
-    char* GetSampleData( SPLICE_TYPE aeType, u16 auSampleIndex ) const
-    {
-        const SpliceContainer& lrContainer = m_Splices[aeType];
-        return lrContainer.mpSampleData + lrContainer.mpTableOfContents[auSampleIndex];
     }
 
 private:

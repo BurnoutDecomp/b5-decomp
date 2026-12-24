@@ -30,26 +30,28 @@ namespace Gen
             Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
         }
 
-        u32 MappingCount() const
+        const u32& MappingCount() const
         {
-            return *reinterpret_cast<const u32*>(
-                static_cast<const u8*>(mpAttributeData) + 0x1008u);
+            return *reinterpret_cast<const u32*>(static_cast<const u8*>(mpAttributeData) + 0x1008u);
         }
 
-        u64 CgsIds(u32 luIndex) const
+        // Past the end both accessors read the shared default data area (ARTIST CollisionStateManager::
+        // BuildPropToMaterialTable 0x826BF038 / 0x826BF128). The index array's header is at +0x100C, its bytes at +0x1014
+        // (0x826BF10C, 0x826BF120).
+        const u64& CgsIds(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
             if (luIndex >= reinterpret_cast<const Private*>(lpData)->GetLength())
-                return 0;
+                return *static_cast<const u64*>(DefaultDataArea(sizeof(u64)));
             return reinterpret_cast<const u64*>(lpData + 8u)[luIndex];
         }
 
-        u8 MaterialIndices(u32 luIndex) const
+        const u8& MaterialIndices(u32 luIndex) const
         {
             const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex >= reinterpret_cast<const Private*>(lpData + 0x1010u)->GetLength())
-                return 0;
-            return *(lpData + 0x1018u + luIndex);
+            if (luIndex >= reinterpret_cast<const Private*>(lpData + 0x100Cu)->GetLength())
+                return *static_cast<const u8*>(DefaultDataArea(sizeof(u8)));
+            return lpData[0x1014u + luIndex];
         }
     };
 

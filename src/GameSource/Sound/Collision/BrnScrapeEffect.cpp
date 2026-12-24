@@ -220,7 +220,7 @@ f32 ScrapeEffect::GetIntensity(CollisionState* apState, const ScrapeInfo& arScra
         lfIntensity = KF_AI_SCALING_UP * lfIntensity;
     else if (lpManager->GetFrameInformation().meFatality.GetCurrent() == E_FATAL_OFF)
         lfIntensity = KF_WORLD_SCALING_UP * lfIntensity;
-    const f32 lfAge = apState->GetCurrentTime() - arScrapeInfo.mfTimeStamp;
+    const f32 lfAge = apState->GetCurTime() - arScrapeInfo.mfTimeStamp;
     const f32 lfRamp = (KF_RAMP_DOWN_TIME - lfAge >= 0.0f) ? lfAge : KF_RAMP_DOWN_TIME;
     return (1.0f - lfRamp / KF_RAMP_DOWN_TIME) * lfIntensity;
 }
@@ -282,95 +282,79 @@ u8 ScrapeEffect::MapScrapeToMaterial(const ScrapeInfo& arScrapeInfo) const
 // The tail (0x826F8A3C..0x826F8A6C) configures the 3D control's original debug
 // renderer (mbEnable = KI_DRAW_SCRAPES != 0; mfYOffset = 2.0).
 // ---------------------------------------------------------------------------
-void ScrapeEffect::UpdateParams(f32 /*afDeltaTime*/)
+void ScrapeEffect::UpdateParams(f32 /*lf32TimeStep*/)
 {
-    mScrapeVoice.Update();
-    CollisionState* lpState = mpCollisionControl->GetCollisionState();
-    CGS_ASSERT_AT(lpState != 0, "lpCollisionState", BRN_SCRAPEEFFECT_CPP_FILE, 237);
-
-    const CollisionState::ELifetime leCurrent =
-        lpState->GetLifetime().GetCurrent();
-    const CollisionState::ELifetime lePrevious =
-        lpState->GetLifetime().GetPrevious();
+    mScrapeVoice.Update();                                                              // cpp:234
+    CollisionState* lpCollisionState = mpCollisionControl->GetCollisionState();         // cpp:236
+    CGS_ASSERT_AT(lpCollisionState != 0, "lpCollisionState", BRN_SCRAPEEFFECT_CPP_FILE, 237);
+    CgsSound::Utils::DataPoint<CollisionState::ELifetime> leLifeTime = lpCollisionState->GetLifetime();   // cpp:239
 
     mfParam_AEMS_pitch = GetPitch();
     mfParam_AEMS_volume = GetGain();
 
-    if (leCurrent == CollisionState::E_SCRAPE)
+    if (leLifeTime.GetCurrent() == CollisionState::E_SCRAPE)                            // cpp:244
     {
-        const ScrapeInfo& lrScrape =
-            mpCollisionControl->GetScrapeInfo().GetCurrent();
-        mfParam_AEMS_is_Crashing = lrScrape.mbCrashing ? 32767.0f : 0.0f;
-        if (!mbPlaying &&
-            lpState->GetTimeWeAttached() + KF_TIME_DELAY_BEFORE_SCRAPES < lpState->GetCurrentTime())
+        const CgsSound::Utils::DataPoint<ScrapeInfo>& lScrapeInfo = mpCollisionControl->GetScrapeInfo();  // cpp:248
+        mfParam_AEMS_is_Crashing = lScrapeInfo.GetCurrent().mbCrashing ? 32767.0f : 0.0f;
+        if (!mbPlaying &&                                                               // cpp:252
+            lpCollisionState->GetTimeWeAttached() + KF_TIME_DELAY_BEFORE_SCRAPES < lpCollisionState->GetCurTime())
         {
-            const CollisionStateManager* lpManager =
-                static_cast<const CollisionStateManager*>(lpState->GetStateManager());
+            CollisionStateManager* lpStateManager = lpCollisionState->GetCollisionStateManager();   // cpp:256
 
-            CgsSound::Logic::VoiceWrapper::CreateParams lParams;
+            CgsSound::Logic::VoiceWrapper::CreateParams lParams;                        // cpp:258
             lParams.mpLogicModule = GetLogicModule();
-            lParams.mFactoryName = static_cast<u32>(
-                CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
-            lParams.mVoiceSpecName = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("AEMS_ScrapeGranulator"));
-            lParams.mpContent = &lpManager->GetScrapeAemsBank();
-            lParams.mSlotName = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
-            lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
+            lParams.mFactoryName = CgsSound::Playback::AemsFactory::SK_NAME.GetValue();
+            lParams.mVoiceSpecName = CgsSound::Playback::Name("AEMS_ScrapeGranulator").GetValue();
+            lParams.mpContent = &lpStateManager->GetScrapeAemsBank();
+            lParams.mContentSpecName = 0;
+            lParams.mSlotName = CgsSound::Playback::Name("AEMS_Slot").GetValue();
+            lParams.mSendName = CgsSound::Playback::Name("Send01").GetValue();
             lParams.mSubMixVoiceID = 1;
             lParams.miSendIndex = 0;
-            mScrapeVoice.Create(lParams);
-            mScrapeVoice.Play(0);
+            mScrapeVoice.Create(lParams);                                               // cpp:273
+            mScrapeVoice.Play(0);                                                       // cpp:274
 
+            mfParam_AEMS_pitch = 4095.0f;
             mfParam_AEMS_volume = 32767.0f;
             mfParam_AEMS_friction_stress = 0.0f;
             mfParam_AEMS_normal_stress = 0.0f;
             mfParam_AEMS_time_scraping = 0.0f;
-            mfParam_AEMS_pitch = 4095.0f;
             mfParam_AEMS_material_a = 0.0f;
-            miParam_AEMS_material_b = MapScrapeToMaterial(lrScrape);
-            if (KI_SPEW_SCRAPE_INFO)
-            {
-                CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-                lrLog << "[SCRAPE][" << ((GetId() >> 11) & 0x1F) << "]:Start \n";
-            }
+            miParam_AEMS_material_b = MapScrapeToMaterial(lScrapeInfo.GetCurrent());    // cpp:284
+            if (KI_SPEW_SCRAPE_INFO)                                                    // cpp:289
+                BrnSound::Debug::DebugComponent::mLogCombined << "[SCRAPE]" << "[" << GetInstanceId() << "]:" << "Start " << "\n";
+            mfScrapeStartTimeStamp = lpCollisionState->GetCurTime();                    // cpp:291
             mbPlaying = true;
-            mfScrapeStartTimeStamp = lpState->GetCurrentTime();
         }
         else
         {
-            const f32 lfIntensity = GetIntensity(lpState, lrScrape);
-            const f32 lfFloored = (-lfIntensity >= 0.0f) ? 0.0f : lfIntensity;
-            mfParam_AEMS_friction_stress = (32767.0f - lfFloored >= 0.0f) ? lfFloored : 32767.0f;
-            mfParam_AEMS_time_scraping =
-                lpState->GetCurrentTime() - mfScrapeStartTimeStamp;
-            if (KI_SPEW_SCRAPE_INFO)
-            {
-                CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-                lrLog << "[SCRAPE][" << ((GetId() >> 11) & 0x1F) << "]:pitch: " << mfParam_AEMS_pitch
-                      << "\tvolume: " << mfParam_AEMS_volume
-                      << "\tfriction_stress: " << mfParam_AEMS_friction_stress
-                      << "\tnormal_stress: " << mfParam_AEMS_normal_stress
-                      << "\ttime_scraping: " << mfParam_AEMS_time_scraping
-                      << "\tmaterial_a: " << mfParam_AEMS_material_a
-                      << "\tmatrial_b: " << static_cast<s32>(miParam_AEMS_material_b)
-                      << "\tis_Crashing: " << mfParam_AEMS_is_Crashing << "\t\n";
-            }
+            mfParam_AEMS_friction_stress = GetIntensity(lpCollisionState, lScrapeInfo.GetCurrent());
+            mfParam_AEMS_friction_stress = rw::math::fpu::Clamp(mfParam_AEMS_friction_stress, 0.0f, 32767.0f);
+            mfParam_AEMS_time_scraping = lpCollisionState->GetCurTime() - mfScrapeStartTimeStamp;   // cpp:308
+            if (KI_SPEW_SCRAPE_INFO)                                                    // cpp:310
+                BrnSound::Debug::DebugComponent::mLogCombined << "[SCRAPE]" << "[" << GetInstanceId() << "]:"
+                    << "pitch: " << mfParam_AEMS_pitch << "\t"
+                    << "volume: " << mfParam_AEMS_volume << "\t"
+                    << "friction_stress: " << mfParam_AEMS_friction_stress << "\t"
+                    << "normal_stress: " << mfParam_AEMS_normal_stress << "\t"
+                    << "time_scraping: " << mfParam_AEMS_time_scraping << "\t"
+                    << "material_a: " << mfParam_AEMS_material_a << "\t"
+                    << "matrial_b: " << miParam_AEMS_material_b << "\t"
+                    << "is_Crashing: " << mfParam_AEMS_is_Crashing << "\t"
+                    << "\n";
         }
     }
-    else if (lePrevious == CollisionState::E_SCRAPE && lePrevious != leCurrent)
+    else if (leLifeTime.HasChangedFrom(CollisionState::E_SCRAPE))
     {
-        if (KI_SPEW_SCRAPE_INFO)
-        {
-            CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-            lrLog << "[SCRAPE][" << ((GetId() >> 11) & 0x1F) << "]:Stop.\n";
-        }
-        mScrapeVoice.Stop();
+        if (KI_SPEW_SCRAPE_INFO)                                                        // cpp:327
+            BrnSound::Debug::DebugComponent::mLogCombined << "[SCRAPE]" << "[" << GetInstanceId() << "]:" << "Stop." << "\n";
+        mScrapeVoice.Stop();                                                            // cpp:329
         mfParam_AEMS_friction_stress = 0.0f;
         mfParam_AEMS_normal_stress = 0.0f;
         mfParam_AEMS_time_scraping = 0.0f;
     }
-    if (mpCollision3DControl)
+
+    if (mpCollision3DControl)                                                           // cpp:337
     {
         mpCollision3DControl->mDebugRenderingMessageData.mbEnable = KI_DRAW_SCRAPES != 0;
         mpCollision3DControl->mDebugRenderingMessageData.mfYOffset = 2.0f;

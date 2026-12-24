@@ -483,7 +483,7 @@ void ShiftControl::UpdateParams(f32 lf32TimeStep)
     // shift stage (PS3 :284 switch, :286..:290 the arms, :300 the print): ARTIST's jump table covers stages 1..7 and
     // every arm ends in the same three `<<` calls (0x826F1134..0x826F115C), the other stages print nothing.
     if ((KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1) ||
-        (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
+        (GetStateId() == 2 && GetStateBase()->GetInstanceID() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
     {
         const char* lpcDebugOutput = 0;
         switch (meShiftStageChanged)

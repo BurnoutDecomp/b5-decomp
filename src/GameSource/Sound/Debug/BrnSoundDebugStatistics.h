@@ -17,11 +17,11 @@ namespace Debug
     template<class T> struct Stat
     {
         Stat() : mMax(0), mCurrent(0) {}
-        void Set(T luValue)
+        void Set(unsigned int luValue)
         {
             mCurrent = luValue;
-            if (mMax < luValue)
-                mMax = luValue;
+            if (mMax < mCurrent)
+                mMax = mCurrent;
         }
         T GetCurrent() const { return mCurrent; }
         T GetMax() const { return mMax; }
@@ -60,15 +60,20 @@ namespace Debug
         BrnSound::Module::SoundLogicModule* mpLogicModule;    // +0x04
         f32 mfX; // +0x08
         f32 mfY; // +0x0C
-        Stat<u32> mRwacAlloc;       // +0x10
-        Stat<u32> mCsisAlloc;       // +0x18
-        Stat<u32> mPlaybackAlloc;   // +0x20
-        Stat<u32> mLogicAlloc;      // +0x28
-        Stat<u32> mVoiceCount;      // +0x30
-        Stat<u32> mContentCount;    // +0x38
-        Stat<u32> mCommandFillLevel;// +0x40
+        Stat<size_t> mRwacAlloc;       // +0x10
+        Stat<size_t> mCsisAlloc;       // +0x18
+        Stat<size_t> mPlaybackAlloc;   // +0x20
+        Stat<size_t> mLogicAlloc;      // +0x28
+        Stat<size_t> mVoiceCount;      // +0x30
+        Stat<size_t> mContentCount;    // +0x38
+        Stat<size_t> mCommandFillLevel;// +0x40
         CgsSound::Playback::VoiceProfilingData<128> mMixerProfile; // +0x48
-        CgsSound::Playback::VoiceProfilingData<16> mPpuProfile[4]; // +0x258
+        // Four members, not an array: the constructor and the reset in Update expand each one's loop (0x827DF78C..0x827DF828,
+        // 0x826A1890..0x826A193C). X360-only (no DWARF); named after RenderHUD's rows.
+        CgsSound::Playback::VoiceProfilingData<16> mPpuOverheadProfile; // +0x258
+        CgsSound::Playback::VoiceProfilingData<16> mPpuCommandProfile;  // +0x2A8
+        CgsSound::Playback::VoiceProfilingData<16> mPpuTimerProfile;    // +0x2F8
+        CgsSound::Playback::VoiceProfilingData<16> mPpuBalanceProfile;  // +0x348
         NamedVoiceProfilingData mVoiceProfiles[5];               // +0x398
     };
 }

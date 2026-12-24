@@ -88,10 +88,4 @@ SpliceBankStatistics::~SpliceBankStatistics()
     muStatCount  = 0; // +0x0C
 }
 
-void SpliceBankStatistics::DoPlay(u16 lu16SpliceIndex)
-{
-    if (mpaStats && lu16SpliceIndex < muStatCount)
-        ++mpaStats[lu16SpliceIndex].muPlayCount;
-}
-
 }} // namespace CgsSound::Playback

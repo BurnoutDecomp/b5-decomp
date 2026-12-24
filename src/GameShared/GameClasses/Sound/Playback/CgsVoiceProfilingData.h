@@ -71,14 +71,15 @@ namespace Playback
         // CgsVoiceProfilingData.h:62.
         void Reset()
         {
-            for (u32 lu = 0; lu < N; ++lu)
-            {
-                mafAveragingHistory[lu] = 0.0f;
-            }
+            // The statistics first, as in the constructor (Statistics::Update 0x826A1768..0x826A1790, 0x826A1870..0x826A188C).
             mfMaximumTime    = 0.0f;
             mfMinimumTime    = 0.0f;
             mfAverageTime    = 0.0f;
             mfMostRecentTime = 0.0f;
+            for (u32 lu = 0; lu < N; ++lu)
+            {
+                mafAveragingHistory[lu] = 0.0f;
+            }
         }
 
         // CgsVoiceProfilingData.h:114 @ 0x8268EDB0 (<128> instantiation).

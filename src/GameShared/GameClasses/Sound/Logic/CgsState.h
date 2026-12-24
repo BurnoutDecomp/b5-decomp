@@ -167,6 +167,7 @@ struct State : public CgsSound::MemBase
     StateManager* GetStateManager() const { return mpStateManager; }
     Module* GetLogicModule() const { return mpLogicModule; }
     void* GetAttachment() const { return mpvAttachment; }
+    f32 GetCurTime() const { return mfCurTime; }   // DWARF CgsState.h:227
 
 protected:
     static ClassTypeInfo<State> sTypeInfo;

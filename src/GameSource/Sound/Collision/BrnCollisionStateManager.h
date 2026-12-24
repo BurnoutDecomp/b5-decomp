@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (CrashBinUtils::GetSampleIds)
 #include "GameSource/Sound/Module/LogicModule/BrnStateManager.h"   // BrnSound::Logic::BrnStateManager (committed base)
 #include "GameSource/Sound/Collision/BrnCollisionDataStructures.h" // BrnSound::Logic::Collision::ScrapeInfo (committed; maScrapeHistory element)
+#include "GameSource/Sound/Collision/BrnCollisionState.h"          // CollisionState::GetCollisionStateManager
 #include "GameSource/Sound/Collision/BrnBinLookupCache.h"          // BinLookupCache (maBinLoopupCache, DWARF h:787)
 #include "GameSource/Sound/Collision/BrnRaceCarCache.h"            // RaceCarCache (mRaceCarCache, DWARF h:790)
 #include "GameSource/Sound/Collision/BrnHingeStateCache.h"         // HingeStateCache (mHingeCache, DWARF h:791)
@@ -206,12 +207,12 @@ struct PropToMaterialMapping
 struct GenericEntity
 {
     GenericEntity()
-        : mbCrashing(false)
+        : mPosition(Vector3(0.0f, 0.0f, 0.0f))
+        , mVelocity(Vector3(0.0f, 0.0f, 0.0f))
+        , mbCrashing(false)
         , mbPlayer(false)
         , mbWorld(false)
     {
-        mPosition.SetZero();
-        mVelocity.SetZero();
     }
 
     Vector3 mPosition;   // h:111
@@ -244,13 +245,13 @@ EeMaterialType MapBodyPartEnumToMateral( BrnPhysics::Deformation::EBodyParts leB
 // a contact point is nearest (Front / Rear / Side / Roof / Bottom). The fourth vector is passed
 // zero by its only caller and never read (0x8269ED64 overwrites v3 before any use).
 AttribSys::Enums::eOrientation::eOrientation MapPositionToOrientationUsingBox(
-    Vector3 lPosition, Vector3 lNormal, Matrix44Affine lTransform, Vector3 lUnused,
+    Vector3 lPosition, Vector3 lNormal, const Matrix44Affine& lTransform, Vector3 lUnused,
     Vector3 lComOffset, Vector3 lMin, Vector3 lMax );
 
 // DWARF BrnCollisionStateManager.cpp:318, ARTIST @0x8269F418. The orientation of a contact on
 // race car A from the collision manager's race-car cache; false (and Front) when A is not an
 // active race car. The leading matrix is passed and never read.
-bool MapPositionToOrientation( Matrix44Affine lTransform, Vector3 lPosition, Vector3 lNormal,
+bool MapPositionToOrientation( const Matrix44Affine& lTransform, Vector3 lPosition, Vector3 lNormal,
                                CgsSceneManager::EntityId lVehicleIdA, CgsSceneManager::EntityId lVehicleIdB,
                                const CollisionStateManager& lMgr,
                                AttribSys::Enums::eOrientation::eOrientation& leOrientation );
@@ -316,7 +317,12 @@ public:
     ECollisionSpliceBankType FindCollisionContentSpec(const char* lpcSpecName) const;
 
     // PlayCollision @ 0x82704028. Non-virtual; called by UpdateParams.
-    int PlayCollision( OutputCollision* lpCollision );
+    bool PlayCollision( OutputCollision* lpCollision );
+
+    // DWARF h:626 (public, by pointer: the ARTIST symbols are ...@@QAAXPAUOutputCollision@123@@Z): crashbin 0x82703838,
+    // propscrashbin 0x82703A28.
+    template <typename CrashBin>
+    void GetRandomSampleID( OutputCollision* lpOutColl );
 
     const CgsSound::Logic::Content& GetSplicerBank(
         ECollisionSpliceBankType aeBank) const
@@ -387,9 +393,6 @@ private:
     template <typename ListType, typename BinType>
     void SelectBin(const ListType& lBinlist, OutputCollision& lOutputCollision);
 
-    template <typename BinType>
-    void GetRandomSampleID(OutputCollision& lrOutput);
-
     // DWARF BrnCollisionStateManager.h:787 (the console's own spelling). One material pre-filter
     // per pipeline, indexed by InputCollision::EPipeline: ResourcesAreReady @0x826D3788 builds
     // [E_REGULAR] from mCrashBinList (0x826D37C0) and [E_PROP] from mPropsCrashBinList
@@ -446,6 +449,11 @@ private:
         CGS_STATIC_ASSERT((sizeof(void*) != 4 || sizeof(CollisionStateManager) == 0x8280), "Collision manager native size");
     }
 };
+
+inline CollisionStateManager* CollisionState::GetCollisionStateManager()
+{
+    return static_cast<CollisionStateManager*>(GetStateManager());
+}
 
 } // namespace Collision
 } // namespace Logic

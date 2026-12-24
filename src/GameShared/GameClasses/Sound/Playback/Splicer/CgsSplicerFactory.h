@@ -70,7 +70,13 @@ struct SplicerFactory : public Factory
     // The nested registry (console +0x10), by name.
     Registry* GetRegistry() { return mpRegistry; }
 
-    SpliceManager* GetManager() const { return mpManager; }
+    // DWARF CgsSplicerFactory.h:96 (its assert's line).
+    SpliceManager& GetSpliceManager()
+    {
+        CGS_ASSERT_AT(mpManager, "mpManager",
+                      "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/CgsSplicerFactory.h", 96);
+        return *mpManager;
+    }
     GenericRwacFactory& GetRwacFactory() const;
 
 protected:

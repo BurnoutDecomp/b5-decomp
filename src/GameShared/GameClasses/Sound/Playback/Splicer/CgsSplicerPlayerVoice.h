@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsFactory.h"        // Factory (real home, :55)
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"          // PlayerVoice (the primary base)
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacVoice.h"
+#include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"   // SplicerFactory (GetSplicerFactory)
 
 struct Splice;
 
@@ -71,6 +72,10 @@ struct SplicerPlayerVoice : public PlayerVoice, public GenericRwacVoice
     virtual EProfileVoiceType GetProfileVoiceType();
     virtual void DoUpdate(System* apSystem, f32 af32DeltaTime);
     virtual bool DoConnectSend(u32 au32Index, SubmixVoice* apSubmix);
+
+    // DWARF (header inlines).
+    rw::audio::core::PlugIn* GetInternalSubmix() { return mpInternalSubmix; }
+    SplicerFactory& GetSplicerFactory() { return static_cast<SplicerFactory&>(const_cast<Factory&>(GetFactory())); }
 
     rw::audio::core::PlugIn* mpInternalSubmix; // X360 +0x84, DWARF :177
     ::Splice* mpSplice;       // X360 +0x88 (a1[34]) -- DWARF :178; nulled by the dtor

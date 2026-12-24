@@ -36,33 +36,27 @@ namespace Collision
 // 4-nodes-per-iteration unroll is a pure X360 codegen detail and collapses to the
 // flat 32-entry loop below.
 // ---------------------------------------------------------------------------
+// DWARF locals: KF_HINGE_ILDE_TIME (BrnCollisionStateManager.h:183), i (:185), lfAge (:189).
 void HingeStateCache::Update(f32 lfTime)
 {
-    for (u32 luIndex = 0; luIndex < KU_CACHE_SIZE; ++luIndex)
+    const f32 KF_HINGE_ILDE_TIME = 0.1f;   // 0x820ABB14
+    for (u32 i = 0; i < KU_CACHE_SIZE; ++i)
     {
-        CacheNode& lrNode = maEvents[luIndex];
-        if (lrNode.mbValid)
+        if (maEvents[i].mbValid)
         {
-            lrNode.mbValid = (lfTime - lrNode.mfTimeLastSeen) < 0.1f;
+            f32 lfAge = lfTime - maEvents[i].mfTimeLastSeen;
+            maEvents[i].mbValid = lfAge < KF_HINGE_ILDE_TIME;
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// HingeStateCache::FindInCache(const JointedPartStateEvent&)  (DWARF h:197; inlined at
-// UpdateHingingBodyParts 0x826D4614..0x826D4654)
-//
-//   for 32 nodes: valid (`lbz 0x10`) and the same part type (`lwz 4 ; cmpw`) and the same vehicle
-//   (`lwz 0 ; cmplw`) -> that node; none -> null.
-// ---------------------------------------------------------------------------
 HingeStateCache::CacheNode* HingeStateCache::FindInCache(const CacheNode::JointedPartStateEvent& lrEvent)
 {
-    for (u32 luIndex = 0; luIndex < KU_CACHE_SIZE; ++luIndex)
+    for (u32 i = 0; i < KU_CACHE_SIZE; ++i)
     {
-        CacheNode& lrNode = maEvents[luIndex];
-        if (lrNode.mbValid && lrNode.mEvent.meType == lrEvent.meType &&
-            static_cast<u32>(lrNode.mEvent.mVehicleId) == static_cast<u32>(lrEvent.mVehicleId))
-            return &lrNode;
+        if (maEvents[i].mbValid && maEvents[i].mEvent.meType == lrEvent.meType &&
+            maEvents[i].mEvent.mVehicleId == lrEvent.mVehicleId)
+            return &maEvents[i];
     }
     return 0;
 }
@@ -75,14 +69,13 @@ HingeStateCache::CacheNode* HingeStateCache::FindInCache(const CacheNode::Jointe
 // ---------------------------------------------------------------------------
 HingeStateCache::CacheNode* HingeStateCache::Insert(const CacheNode::JointedPartStateEvent& lrEvent)
 {
-    for (u32 luIndex = 0; luIndex < KU_CACHE_SIZE; ++luIndex)
+    for (u32 i = 0; i < KU_CACHE_SIZE; ++i)
     {
-        CacheNode& lrNode = maEvents[luIndex];
-        if (!lrNode.mbValid)
+        if (!maEvents[i].mbValid)
         {
-            lrNode.mbValid = true;
-            lrNode.mEvent = lrEvent;
-            return &lrNode;
+            maEvents[i].mbValid = true;
+            maEvents[i].mEvent = lrEvent;
+            return &maEvents[i];
         }
     }
     return 0;

@@ -502,12 +502,12 @@ void HybridExhaustControl::UpdateMix(f32 lfDeltaTime)
     // PS3 :746..:781: the player engine-info line, or the closest-AI line (ARTIST 0x826CD124..0x826CD184).
     if ((KI_DEBUG_PRINT_ENGINE_INFO != 0 && (GetId() & 0xFF0000) == 0x10000) ||
         (KI_DEBUG_PRINT_CLOSEST_AI_STATES && (GetId() & 0xFF0000) == 0x20000 &&
-         GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
+         GetStateBase()->GetInstanceID() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
     {
         f32 lfDeltaRpm = mAverageDeltaRPM.GetAverage();
         BrnSound::Debug::DebugComponent::mLogCombined << ((GetId() & 0x7F0) == 0x60 ? "[Eng]" : "[Exh]");
-        if (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX)
-            BrnSound::Debug::DebugComponent::mLogCombined << "[AI Inst] " << GetInstanceId() << " ";
+        if (GetStateId() == 2 && GetStateBase()->GetInstanceID() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX)
+            BrnSound::Debug::DebugComponent::mLogCombined << "[AI Inst] " << GetStateBase()->GetInstanceID() << " ";
         BrnSound::Debug::DebugComponent::mLogCombined
               << "[raw_rpm] " << mpPhysicsControl->GetRawPhysicsData()->mfRPM
               << "[phys_rpm] " << mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent()

@@ -91,6 +91,15 @@ struct FrameInformation
     // pause source active). @ 0x826958E8.
     bool IsPaused() const { return !maPaused.IsZero(); }   // DWARF h:155; ARTIST copy 0x826958E8
 
+    // DWARF h:70, header-inline (assert line 164): the start of the crash has been voiced, so the flag drops to ON
+    // (CollisionStateManager::ProcessCollision 0x826BEB3C..0x826BEB80).
+    void StopFatality()
+    {
+        CGS_ASSERT_AT(meFatality == E_FATAL_START, "meFatality == E_FATAL_START",
+                      "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionFrameInformation.h", 164);
+        meFatality = E_FATAL_ON;
+    }
+
     // ORDER mirrors the DWARF / X360 access sequence:
     //   +0   -> mPlayerTransform   (Matrix44Affine, 64 bytes)
     //   +64  -> meFatality         (result[16]/result[17] = cur/prev)

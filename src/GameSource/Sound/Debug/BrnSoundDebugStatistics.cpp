@@ -51,28 +51,29 @@ void Statistics::Construct(CgsSound::Playback::Module::Module* lpPlaybackModule,
 // The allocation/object high-water marks survive that reset.
 void Statistics::Update()
 {
-    mRwacAlloc.Set(static_cast<u32>(gRwacTestBedAlloc.GetBytesAllocated()));
-    mCsisAlloc.Set(static_cast<u32>(gCsisTestBedAlloc.GetBytesAllocated()));
-    mPlaybackAlloc.Set(static_cast<u32>(gPlaybackTestBedAlloc.GetBytesAllocated()));
-    mLogicAlloc.Set(static_cast<u32>(gLogicTestBedAlloc.GetBytesAllocated()));
+    mRwacAlloc.Set(gRwacTestBedAlloc.GetBytesAllocated());
+    mCsisAlloc.Set(gCsisTestBedAlloc.GetBytesAllocated());
+    mPlaybackAlloc.Set(gPlaybackTestBedAlloc.GetBytesAllocated());
+    mLogicAlloc.Set(gLogicTestBedAlloc.GetBytesAllocated());
     mVoiceCount.Set(mpPlaybackModule->GetEnvironment().GetNumberOfActiveVoices());
     mContentCount.Set(mpPlaybackModule->GetEnvironment().GetNumberOfActiveContent());
 
     const bool lbReset = gbResetStatistics;
     for (u32 luType = 0; luType < CgsSound::Playback::Voice::E_VOICETYPE_COUNT; ++luType)
     {
-        CgsSound::Playback::VoiceProfilingData<16>& lrProfile = mVoiceProfiles[luType].mData;
         if (lbReset)
-            lrProfile.Reset();
+            mVoiceProfiles[luType].mData.Reset();
         const f32 lfTicks = mpPlaybackModule->GetEnvironment().GetVoiceTypeTickTotal(
             static_cast<CgsSound::Playback::Voice::EProfileVoiceType>(luType));
-        lrProfile.SubmitNewTime(lfTicks, 0.000375f); // flt_820AE1F0
+        mVoiceProfiles[luType].mData.SubmitNewTime(lfTicks, 0.000375f); // flt_820AE1F0
     }
     if (lbReset)
     {
         mMixerProfile.Reset();
-        for (u32 luProfile = 0; luProfile < 4; ++luProfile)
-            mPpuProfile[luProfile].Reset();
+        mPpuOverheadProfile.Reset();
+        mPpuCommandProfile.Reset();
+        mPpuTimerProfile.Reset();
+        mPpuBalanceProfile.Reset();
     }
 
     // The target stores zero to current (+0x44); there is no queue query here.
@@ -153,45 +154,46 @@ void Statistics::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender, bool lbDraw
     RenderLine(lpRender, false, "* Command buffer usage (percent): %u \t(%u)",
                mCommandFillLevel.GetCurrent(), mCommandFillLevel.GetMax());
 
-    rw::audio::core::System* lpSystem = CgsSound::Playback::GetDefaultRwacSystem();
-    CgsSound::Playback::RwacLock lRwacLock(lpSystem);
-    RenderLine(lpRender, false, "* RWAC Command Buffer Usage(%u)", lpSystem->muDeferredRingHighWater);
-    mMixerProfile.SubmitNewTime(0.000375f, static_cast<f32>(lpSystem->muMixerCpuTicks));
-    const u32 luPpuTicks = lpSystem->muCommandExecutionCpuTicks + lpSystem->muTimerExecutionCpuTicks
-                        + lpSystem->muBalanceCycles + lpSystem->muExpelVoicesCpuTicks;
-    mPpuProfile[0].SubmitNewTime(0.000375f, static_cast<f32>(luPpuTicks));
-    mPpuProfile[1].SubmitNewTime(0.000375f, static_cast<f32>(lpSystem->muCommandExecutionCpuTicks));
-    mPpuProfile[2].SubmitNewTime(0.000375f, static_cast<f32>(lpSystem->muTimerExecutionCpuTicks));
-    mPpuProfile[3].SubmitNewTime(0.000375f, static_cast<f32>(lpSystem->muBalanceCycles));
+    // DWARF BrnSoundStatistics.cpp:182: the guard takes the default system (no argument test survives, 0x826A1AB4..0x826A1AE8);
+    // every row reads the singleton again (0x826A1AF8, 0x826A1B0C, 0x826A1B40 ..).
+    CgsSound::Playback::RwacLock lRwacLock(0);
+    RenderLine(lpRender, false, "* RWAC Command Buffer Usage(%u)", rw::audio::core::System::GetInstance()->muDeferredRingHighWater);
+    mMixerProfile.SubmitNewTime(0.000375f /* 0x820AE1F0 */, static_cast<f32>(rw::audio::core::System::GetInstance()->muMixerCpuTicks));
+    mPpuOverheadProfile.SubmitNewTime(0.000375f, static_cast<f32>(
+        rw::audio::core::System::GetInstance()->muExpelVoicesCpuTicks + rw::audio::core::System::GetInstance()->muBalanceCycles +
+        rw::audio::core::System::GetInstance()->muTimerExecutionCpuTicks + rw::audio::core::System::GetInstance()->muCommandExecutionCpuTicks));
+    mPpuCommandProfile.SubmitNewTime(0.000375f, static_cast<f32>(rw::audio::core::System::GetInstance()->muCommandExecutionCpuTicks));
+    mPpuTimerProfile.SubmitNewTime(0.000375f, static_cast<f32>(rw::audio::core::System::GetInstance()->muTimerExecutionCpuTicks));
+    mPpuBalanceProfile.SubmitNewTime(0.000375f, static_cast<f32>(rw::audio::core::System::GetInstance()->muBalanceCycles));
 
     if (lbDrawDacGraph)
         DrawGraph(lpRender, &mMixerProfile, rw::RGBA(255, 255, 255, 255));
     RenderLine(lpRender, false, "");
     RenderLine(lpRender, false, "SPU Costs:");
-    RenderLine(lpRender, !(mMixerProfile.GetMostRecentTime() < 99.0f),
+    RenderLine(lpRender, mMixerProfile.GetMostRecentTime() >= 99.0f ? true : false,
                "* Mixer:        %7.3f %7.3f %7.3f", mMixerProfile.GetMostRecentTime(),
                mMixerProfile.GetAverageTime(), mMixerProfile.GetMaximumTime());
     for (u32 luType = 0; luType < 5; ++luType)
     {
-        const NamedVoiceProfilingData& lrVoice = mVoiceProfiles[luType];
-        RenderLine(lpRender, !(lrVoice.mData.GetMostRecentTime() < 99.0f),
-                   "        * %s:   %7.3f %7.3f %7.3f", lrVoice.mpcName,
-                   lrVoice.mData.GetMostRecentTime(), lrVoice.mData.GetAverageTime(),
-                   lrVoice.mData.GetMaximumTime());
+        RenderLine(lpRender, mVoiceProfiles[luType].mData.GetMostRecentTime() >= 99.0f ? true : false,
+                   "        * %s:   %7.3f %7.3f %7.3f", mVoiceProfiles[luType].mpcName,
+                   mVoiceProfiles[luType].mData.GetMostRecentTime(), mVoiceProfiles[luType].mData.GetAverageTime(),
+                   mVoiceProfiles[luType].mData.GetMaximumTime());
     }
 
     // All PPU rows intentionally share the total-overhead alert condition.
-    const bool lbPpuAlert = !(mPpuProfile[0].GetMostRecentTime() < 99.0f);
-    RenderLine(lpRender, lbPpuAlert, "");
-    RenderLine(lpRender, lbPpuAlert, "PPU Costs:");
-    RenderLine(lpRender, lbPpuAlert, "* Overhead:%7.3f %7.3f %7.3f",
-               mPpuProfile[0].GetMostRecentTime(), mPpuProfile[0].GetAverageTime(), mPpuProfile[0].GetMaximumTime());
-    RenderLine(lpRender, lbPpuAlert, "* Command:%7.3f %7.3f %7.3f",
-               mPpuProfile[1].GetMostRecentTime(), mPpuProfile[1].GetAverageTime(), mPpuProfile[1].GetMaximumTime());
-    RenderLine(lpRender, lbPpuAlert, "* Timer:      %7.3f %7.3f %7.3f",
-               mPpuProfile[2].GetMostRecentTime(), mPpuProfile[2].GetAverageTime(), mPpuProfile[2].GetMaximumTime());
-    RenderLine(lpRender, lbPpuAlert, "* Profile:   %7.3f %7.3f %7.3f",
-               mPpuProfile[3].GetMostRecentTime(), mPpuProfile[3].GetAverageTime(), mPpuProfile[3].GetMaximumTime());
+    // The time is read once (0x826A1CFC) and compared again for each row.
+    const f32 lfOverheadTime = mPpuOverheadProfile.GetMostRecentTime();
+    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "");
+    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "PPU Costs:");
+    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "* Overhead:%7.3f %7.3f %7.3f",
+               mPpuOverheadProfile.GetMostRecentTime(), mPpuOverheadProfile.GetAverageTime(), mPpuOverheadProfile.GetMaximumTime());
+    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "* Command:%7.3f %7.3f %7.3f",
+               mPpuCommandProfile.GetMostRecentTime(), mPpuCommandProfile.GetAverageTime(), mPpuCommandProfile.GetMaximumTime());
+    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "* Timer:      %7.3f %7.3f %7.3f",
+               mPpuTimerProfile.GetMostRecentTime(), mPpuTimerProfile.GetAverageTime(), mPpuTimerProfile.GetMaximumTime());
+    RenderLine(lpRender, lfOverheadTime >= 99.0f ? true : false, "* Profile:   %7.3f %7.3f %7.3f",
+               mPpuBalanceProfile.GetMostRecentTime(), mPpuBalanceProfile.GetAverageTime(), mPpuBalanceProfile.GetMaximumTime());
 }
 }
 }

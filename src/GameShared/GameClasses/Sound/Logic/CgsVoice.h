@@ -128,18 +128,19 @@ public:
     // return its gain (send+0x04); the CRT quiet NaN at 0x82F93D88 when not found.
     f32 GetGain(const s32* lpSendName) const;
 
-    // SetGain(sendNameHash, gain, ..., sendNameCheck)  @ 0x826942C0. Look up the send
-    // by hash, assert its name matches, store the new gain and a "changed" flag.
-    void SetGain(u32 luSendIndex, f32 lfGain, const u32* lpSendName);
-
-    // DWARF CgsVoice.h:176 `void SetGain(uint32_t, float32_t, Name)` / :609 `void SetParameter(int32_t, float32_t, Name)`: the name is
-    // passed by value, so a caller holding a Name object copies its word into a stack slot and hands the callee that slot's
-    // address (ARTIST 0x826B3808..0x826B3820: `lwz r11, <name slot>; stw r11, 0x50(r1); addi r6, r1, 0x50; bl 0x826AD8C0`).
-    // These forward to the pointer forms above, which are the two out-of-line bodies (0x826942C0 / 0x826AD8C0).
-    void SetGain(u32 luSendIndex, f32 lfGain, CgsSound::Playback::Name arSendName)
+    // DWARF CgsVoice.h:176 `void SetGain(uint32_t, float32_t, Name)` (ARTIST 0x826942C0) and :609 `void SetParameter(int32_t,
+    // float32_t, Name)` (0x826AD8C0), header-inline: their asserts name this header. The name is passed by value, so a caller
+    // copies its word into a stack slot and hands the callee that slot's address (0x826B3808..0x826B3820).
+    void SetGain(u32 luSendIndex, f32 lfGain, CgsSound::Playback::Name lSendName)
     {
-        const u32 lSendName = arSendName.GetValue();
-        SetGain(luSendIndex, lfGain, &lSendName);
+        Playback::Send& lSend = mVoiceHandle->GetSend(luSendIndex);
+        CGS_ASSERT_AT(lSend.GetName() == lSendName,
+                      "lSend.GetName() == lSendName", "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsVoice.h", 180);
+        lSend.Set(lfGain);
+    }
+    void SetGain(u32 luSendIndex, f32 lfGain, const u32* lpSendName)
+    {
+        SetGain(luSendIndex, lfGain, CgsSound::Playback::Name(static_cast<uintptr_t>(*lpSendName)));
     }
 
     // IsPlaying  @ 0x826943F8. true iff (playbackState & 0x7F) == 2.
@@ -172,16 +173,10 @@ public:
     // sibling CgsAemsPlayerVoice.h:125 (`virtual ~AemsPlayerVoice();`).
     virtual ~Voice();
 
-    // SetParameter(sendNameHash, value, ..., sendNameCheck). Broadcast target of
-    // VoicePoolBase::SetParameter (@ 0x826B6628): the pool forwards a raw parameter
-    // value to each live slot's logic Voice. Playback-layer-dependent stub in
-    // CgsVoice.cpp (mirrors SetGain). Added additively -- not in the original 6-fn
-    // batch surface; its own X360 body is a separate slice.
-    void SetParameter(s32 liParameterIndex, f32 lfValue, const u32* lpParamName);
-    void SetParameter(s32 liParameterIndex, f32 lfValue, CgsSound::Playback::Name arParamName)
+    void SetParameter(s32 liParameterIndex, f32 lfValue, CgsSound::Playback::Name lParamName);
+    void SetParameter(s32 liParameterIndex, f32 lfValue, const u32* lpParamName)
     {
-        const u32 lParamName = arParamName.GetValue();
-        SetParameter(liParameterIndex, lfValue, &lParamName);
+        SetParameter(liParameterIndex, lfValue, CgsSound::Playback::Name(static_cast<uintptr_t>(*lpParamName)));
     }
 
     // Raw owned-playback-voice accessor. The embedding VoiceWrapper reads the logic

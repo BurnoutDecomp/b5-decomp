@@ -150,7 +150,9 @@ namespace fpu
     template <class T> inline T Pow(T base, T exponant);
     template <> inline float Pow<float>(float base, float exponant) { return powf(base, exponant); }
     template <> inline double Pow<double>(double base, double exponant) { return pow(base, exponant); }
-    template <class T> inline T Sqrt(T lValue);
+    // The generic body: PS3 scalar.h:292, DWARF scalar.h:710 `VecFloat Sqrt<VecFloat>(VecFloat)`; ARTIST expands it in
+    // CollisionEffect::ProcessUpdate 0x826BD0F8..0x826BD13C (the lane to a float, `fsqrts`, splatted again).
+    template <class T> inline T Sqrt(T lValue) { return T(__fsqrts(static_cast<float>(lValue))); }
     template <> inline float Sqrt<float>(float lfValue) { return __fsqrts(lfValue); }
 
     // Platform trig (radians).

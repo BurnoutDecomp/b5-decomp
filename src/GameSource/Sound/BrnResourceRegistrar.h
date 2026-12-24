@@ -361,6 +361,15 @@ namespace Logic
         CgsResource::ResourceHandle GetAsset(const char* lpcFilename,
                                              const char* lpcResourceName);
 
+        // DWARF BrnResourceRegistrar.h:385 (PS3 lines :387 / :388): the same by resource id, header-inline (ARTIST
+        // expands it in CollisionStateManager::ResourcesAreReady, 0x826D37F0..0x826D381C).
+        CgsResource::ResourceHandle GetAsset(const char* lpFilename, CgsID lResourceId)
+        {
+            char lacResourceName[KI_CGSID_STRING_LEN];
+            CgsIDUnCompress(lResourceId, lacResourceName);
+            return GetAsset(lpFilename, lacResourceName);
+        }
+
         // DWARF: declared with its body at BrnResourceRegistrar.cpp:1116 (PS3: the
         // registrar's RemoveRequests for this requester). It shares the console's sound unity
         // unit with its callers; ARTIST keeps no out-of-line copy and inlines it into

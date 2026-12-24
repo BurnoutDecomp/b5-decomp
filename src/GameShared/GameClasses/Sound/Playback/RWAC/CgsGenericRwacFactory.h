@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsRegistry.h"  // Registry + RegistrySpec (the in-place carve)
 #include "GameShared/GameClasses/Sound/Playback/CgsHandle.h"    // Handle<GenericRwacFactory>
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacCommands.h"
+#include "rw/audio/core/PlugIn.h"   // rw::audio::core::System (RwacLock)
 
 // ============================================================================
 // CgsGenericRwacFactory.h  (home for RwacLock + GenericRwacFactory).

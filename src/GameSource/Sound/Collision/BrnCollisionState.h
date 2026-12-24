@@ -40,8 +40,10 @@ namespace Collision
 // own-vtable install / off_820AA820 MemBase base re-install) as the sibling
 // GlobalState @ 0x826D2250. Only the surface needed for the destructor's vtable
 // slot is declared; the remaining RTTI hook bodies are DEFERRED.
-struct CollisionState : public BrnSound::Logic::BrnState
+// `class`: ARTIST's symbols pass it as PAVCollisionState (InitWork 0x826EB240 / 0x826EB368).
+class CollisionState : public BrnSound::Logic::BrnState
 {
+public:
     enum ELifetime
     {
         E_NONE      = 0,
@@ -81,7 +83,9 @@ struct CollisionState : public BrnSound::Logic::BrnState
     const OutputCollision& GetOutputCollision() const { return mOutputCollision; }
     OutputCollision& GetOutputCollision() { return mOutputCollision; }
     f32 GetTimeWeAttached() const { return mfTimeWeAttached; }
-    f32 GetCurrentTime() const { return mfCurTime; }
+    // DWARF (BrnCollisionState.h, private there: InitWork 0x826EB268, ScrapeEffect::UpdateParams 0x826F8688): the base's
+    // manager as this state's own class. Defined in BrnCollisionStateManager.h, where that class is complete.
+    CollisionStateManager* GetCollisionStateManager();
 
 protected:
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State> sTypeInfo;

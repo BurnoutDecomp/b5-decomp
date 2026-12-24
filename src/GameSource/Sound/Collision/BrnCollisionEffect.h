@@ -49,7 +49,7 @@ namespace Collision
 {
 
 struct CollisionControl;
-struct CollisionState;
+class CollisionState;
 struct OutputCollision;
 
 struct CollisionEffect : public BrnSound::Logic::BrnEffectObject

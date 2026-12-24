@@ -15,6 +15,11 @@
 // CgsSpliceBankStatistics.h / SpliceManager.h.
 SpliceManager* gpSpliceManager = 0;
 
+namespace
+{
+    const int KI_SPLICE_DATA_VERSION = 1;   // DWARF SpliceManager.cpp:7
+}
+
 // ============================================================================
 // SpliceManager::Allocate @ 0x826AD630
 //
@@ -69,38 +74,47 @@ void SpliceManager::Free( void* lpMemory )
 // zeroed, and the two pool Prepares.
 // ============================================================================
 
-SpliceManager::SpliceManager( const CgsSound::Playback::Environment& arEnvironment,
-                              u32 auMonoVoiceCount, u32 auStereoVoiceCount )
+// DWARF locals: pPlugInRegistry (:27), luVoicePluginPairIndex (:35), and the two 64-pair stack arrays the voices are built
+// into (:38 / :46, ARTIST 0x90(r1) / 0x290(r1)) and each pool's Prepare copies from.
+SpliceManager::SpliceManager( const CgsSound::Playback::Environment& lEnvironment,
+                              u32 luMonoVoiceCount, u32 luStereoVoiceCount )
 {
     // (m_Splices[8] default-construct == the eight inlined zero-ctors.)
     mAssertCallbackFunc = 0;                 // +0x610
-    mpEnvironment       = &arEnvironment;    // +0x6C4 (the saved r4)
+    mpEnvironment       = &lEnvironment;     // +0x6C4 (the saved r4)
     gpSpliceManager     = this;              // off_82FFB9F0
 
-    {
-        rw::audio::core::System* lpSystem = CgsSound::Playback::GetDefaultRwacSystem();
-        CgsSound::Playback::RwacLock lLock( lpSystem );
+    rw::audio::core::System::GetInstance()->Lock();
 
-        rw::audio::core::PlugInRegistry* lpRegistry =
-            rw::audio::core::System::GetPlugInRegistry( lpSystem );
+    rw::audio::core::PlugInRegistry* pPlugInRegistry =
+        rw::audio::core::System::GetPlugInRegistry( rw::audio::core::System::GetInstance() );
+    sndplayerHandle = pPlugInRegistry->GetPlugInHandle( 0x536E5031 ); // 'SnP1' +0x6B4
+    resampleHandle  = pPlugInRegistry->GetPlugInHandle( 0x52737030 ); // 'Rsp0' +0x6B8
+    sendHandle      = pPlugInRegistry->GetPlugInHandle( 0x53656E30 ); // 'Sen0' +0x6C0
+    pannerHandle    = pPlugInRegistry->GetPlugInHandle( 0x506E3231 ); // 'Pn21' +0x6BC
 
-        sndplayerHandle = lpRegistry->GetPlugInHandle( 0x536E5031 ); // 'SnP1' +0x6B4
-        resampleHandle  = lpRegistry->GetPlugInHandle( 0x52737030 ); // 'Rsp0' +0x6B8
-        sendHandle      = lpRegistry->GetPlugInHandle( 0x53656E30 ); // 'Sen0' +0x6C0
-        pannerHandle    = lpRegistry->GetPlugInHandle( 0x506E3231 ); // 'Pn21' +0x6BC
+    u32 luVoicePluginPairIndex;
 
-        for ( u32 luVoice = 0; luVoice < auMonoVoiceCount; ++luVoice )
-            CreateMonoVoice( &mMonoVoicePool.maVoicePluginPairs[luVoice] );
-        for ( u32 luVoice = 0; luVoice < auStereoVoiceCount; ++luVoice )
-            CreateStereoVoice( &mStereoVoicePool.maVoicePluginPairs[luVoice] );
+    VoicePluginPair laMonoVoicePluginPairs[KU_MAX_POOLED_VOICES];
+    for ( luVoicePluginPairIndex = 0; luVoicePluginPairIndex < luMonoVoiceCount; ++luVoicePluginPairIndex )
+        CreateMonoVoice( &laMonoVoicePluginPairs[luVoicePluginPairIndex] );
 
-        mMonoVoicePool.muPooledVoiceCount = 0;   // +0x300 (pre-Prepare zero)
-        mMonoVoicePool.Prepare( mMonoVoicePool.maVoicePluginPairs,
-                                auMonoVoiceCount );
-        mStereoVoicePool.muPooledVoiceCount = 0;   // +0x608 (after mono Prepare)
-        mStereoVoicePool.Prepare( mStereoVoicePool.maVoicePluginPairs,
-                                  auStereoVoiceCount );
-    }   // ~RwacLock == the console unlock
+    VoicePluginPair laStereoVoicePluginPairs[KU_MAX_POOLED_VOICES];
+    for ( luVoicePluginPairIndex = 0; luVoicePluginPairIndex < luStereoVoiceCount; ++luVoicePluginPairIndex )
+        CreateStereoVoice( &laStereoVoicePluginPairs[luVoicePluginPairIndex] );
+
+    mMonoVoicePool.Construct();
+    mMonoVoicePool.Prepare( laMonoVoicePluginPairs, luMonoVoiceCount );
+    mStereoVoicePool.Construct();
+    mStereoVoicePool.Prepare( laStereoVoicePluginPairs, luStereoVoiceCount );
+
+    rw::audio::core::System::GetInstance()->Unlock();
+}
+
+// DWARF SpliceManager.cpp:356 (inlined at both pools: `stw 0, 0x300 / 0x608`, 0x826C32E4 / 0x826C32FC).
+void SpliceManager::VoicePool::Construct()
+{
+    muPooledVoiceCount = 0;
 }
 
 // ============================================================================
@@ -213,19 +227,20 @@ void SpliceManager::CreateStereoVoice( VoicePluginPair* lpVoicePluginPair )
 // The eight-splice-bank zero ctor (SpliceManager.h:22; the manager ctor inlines
 // it eight times on console -- all five members zeroed).
 SpliceManager::SpliceContainer::SpliceContainer()
-    : mpSampleData( 0 )
-    , mpTableOfContents( 0 )
-    , mNumSplices( 0 )
-    , mNumSamples( 0 )
-    , mpHeadSplice( 0 )
 {
+    // Statement order from the stores of the last banks (0x826C3130..0x826C3144).
+    mNumSplices = 0;
+    mNumSamples = 0;
+    mpHeadSplice = 0;
+    mpSampleData = 0;
+    mpTableOfContents = 0;
 }
 
 void SpliceManager::SpliceContainer::Init( SPLICE_Data* apHeadData,
                                            int aiNumSplices )
 {
-    mpHeadSplice = apHeadData;
     mNumSplices = aiNumSplices;
+    mpHeadSplice = apHeadData;
 }
 
 // ARTIST inlines the clear into SplicerContent::DoOnPreUnload (0x826D5A38..0x826D5A3C): only the splice count and the
@@ -246,49 +261,54 @@ SPLICE_Data* SpliceManager::SpliceContainer::GetSplice( int aiIndex )
     return mpHeadSplice + aiIndex;
 }
 
-bool SpliceManager::LoadSplice( void* apData, SPLICE_TYPE aeType )
+// @ 0x826C3320. DWARF locals: pdata (:66), versionOfData (:69), sizeofdata (:84), numsplices (:87); the version check goes
+// through the audio core's own assert (System::Assert, PS3 :71 with line 77).
+bool SpliceManager::LoadSplice( void* tmpdata, SPLICE_TYPE splicetype )
 {
-    const u32* lpHeader = static_cast<const u32*>( apData );
-    if ( lpHeader[0] != 1u )
-    {
-        AssertCallbackFunc lpfnAssert = gpSpliceManager
-            ? gpSpliceManager->mAssertCallbackFunc : 0;
-        if ( lpfnAssert )
-            lpfnAssert( "Splicer Data does not match runtime code version number." );
-    }
-    return LoadSpliceData( static_cast<const char*>( apData ) + 12, aeType,
-                           static_cast<s32>( lpHeader[1] ),
-                           static_cast<s32>( lpHeader[2] ) );
+    char* pdata = static_cast<char*>( tmpdata );
+
+    int versionOfData = *reinterpret_cast<int*>( pdata );
+    if ( versionOfData != KI_SPLICE_DATA_VERSION )
+        rw::audio::core::System::GetInstance()->Assert( "versionOfData != KI_SPLICE_DATA_VERSION",
+            "Splicer Data does not match runtime code version number.",
+            "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/internal/SpliceManager.cpp", 77 );   // 0x820B30C8
+    pdata += sizeof( int );
+
+    int sizeofdata = *reinterpret_cast<int*>( pdata );
+    pdata += sizeof( int );
+
+    int numsplices = *reinterpret_cast<int*>( pdata );
+    pdata += sizeof( int );
+
+    return LoadSpliceData( pdata, splicetype, sizeofdata, numsplices );
 }
 
 // ARTIST 0x826A3130: the bank is patched IN PLACE inside the loaded blob (no allocation, no bounds test, always
 // returns true): the container takes the blob as its splice array (0x826A316C / 0x826A3170), each record's
-// pSampleRefList and the sample refs' bank byte are written over the blob, and the footer after aiDataSize
+// pSampleRefList and the sample refs' bank byte are written over the blob, and the footer after sizedata
 // gives the sample count, the table of contents (footer + 4) and the sample data (footer + 4 + 4 * count).
-bool SpliceManager::LoadSpliceData( const char* apData, SPLICE_TYPE aeType,
-                                    s32 aiDataSize, s32 aiNumSplices )
+// DWARF locals: pSampleData (:113), psplice (:115), n (:122), j (:128); PS3 statements :117..:138.
+bool SpliceManager::LoadSpliceData( char* pdata, SPLICE_TYPE type, int sizedata, int numsplices )
 {
-    SpliceContainer& lrContainer = m_Splices[aeType];
-    // The blob is raw resource bytes the console views as records in place: the 24-byte splice records
-    // first (0x826A3158 / 0x826A3168 `r4 = apData + 24 * n`), then the sample refs, then the footer (0x826A3160).
-    SPLICE_SampleRef* lpSampleRef = reinterpret_cast<SPLICE_SampleRef*>(   // ARTIST 0x826A3168
-        const_cast<char*>( apData ) + sizeof(SPLICE_Data) * aiNumSplices );
-    const s32* lpFooter = reinterpret_cast<const s32*>( apData + aiDataSize );   // ARTIST 0x826A3160, read at 0x826A31FC
+    char* pSampleData = pdata + sizedata;
+    SPLICE_Data* psplice = reinterpret_cast<SPLICE_Data*>( pdata );
+    pdata += numsplices * sizeof( SPLICE_Data );
 
-    lrContainer.mNumSplices = aiNumSplices;
-    lrContainer.mpHeadSplice = reinterpret_cast<SPLICE_Data*>( const_cast<char*>( apData ) );   // ARTIST 0x826A3170
-    for ( s32 liSplice = 0; liSplice < aiNumSplices; ++liSplice )
+    m_Splices[type].Init( psplice, numsplices );
+
+    for ( int n = 0; n < numsplices; ++n )
     {
-        lrContainer.mpHeadSplice[liSplice].pSampleRefList = lpSampleRef;
-        lpSampleRef += lrContainer.mpHeadSplice[liSplice].Num_SampleRefs;
-        lrContainer.mpHeadSplice[liSplice].eSpliceType = aeType;
-        for ( s32 liRef = 0; liRef < lrContainer.mpHeadSplice[liSplice].Num_SampleRefs; ++liRef )
-            lrContainer.mpHeadSplice[liSplice].pSampleRefList[liRef].mcSpliceType = aeType;
+        m_Splices[type].GetSplice( n )->pSampleRefList = reinterpret_cast<SPLICE_SampleRef*>( pdata );
+        pdata += m_Splices[type].GetSplice( n )->Num_SampleRefs * sizeof( SPLICE_SampleRef );
+        m_Splices[type].GetSplice( n )->eSpliceType = type;
+        for ( int j = 0; j < m_Splices[type].GetSplice( n )->Num_SampleRefs; ++j )
+            m_Splices[type].GetSplice( n )->pSampleRefList[j].mcSpliceType = type;
     }
 
-    lrContainer.mNumSamples = lpFooter[0];
-    m_Splices[aeType].mpTableOfContents = const_cast<s32*>( lpFooter + 1 );   // ARTIST 0x826A3228 (re-indexed from this)
-    lrContainer.mpSampleData = reinterpret_cast<char*>( const_cast<s32*>( lpFooter + 1 + lpFooter[0] ) );   // ARTIST 0x826A322C
+    m_Splices[type].mNumSamples = *reinterpret_cast<int*>( pSampleData );
+    pSampleData += sizeof( int );
+    m_Splices[type].mpTableOfContents = reinterpret_cast<int*>( pSampleData );
+    m_Splices[type].mpSampleData = pSampleData + m_Splices[type].mNumSamples * sizeof( int );
     return true;
 }
 

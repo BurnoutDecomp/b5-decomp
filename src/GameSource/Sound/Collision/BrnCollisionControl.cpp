@@ -157,30 +157,28 @@ void CollisionControl::UpdateParams(f32 /*afDeltaTime*/)
 {
     mScrapeInfo.Update(mpCollisionState->GetOutputCollision().mScrapeInfo);
 
-    // ARTIST 0x826F846C..0x826F84D0: the age is the base state's clock (+0x4C) minus the stored scrape stamp (+0x54, this's own
-    // copy), computed before the finished test, and the release goes through the base State's virtual Detach (slot +0x18 on
-    // the pointer at +8), not CollisionState's.
-    const f32 lfAge = mpCollisionState->GetCurrentTime() - mScrapeInfo.GetCurrent().mfTimeStamp;
-    const CollisionState::ELifetime leLifetime =
-        mpCollisionState->GetLifetime().GetCurrent();
-    if (mbCollisionFinished &&
-        (leLifetime != CollisionState::E_SCRAPE || lfAge > 0.5f))
+    // PS3 BrnCollisionControl.cpp:188..:230. DWARF: the function-local constant (:184) and lfTimeSinceLastScrape (:190). ARTIST
+    // 0x826F8474..0x826F84BC tests the finished byte and the lifetime once per arm of the condition, and the release goes
+    // through the base State's virtual Detach (slot +0x18 on the pointer at +8), not CollisionState's.
+    const f32 KF_SCRAPE_IDLE_OUT_TIME = 0.5f;
+    f32 lfTimeSinceLastScrape = GetStateBase()->GetCurTime() - mScrapeInfo.GetCurrent().mfTimeStamp;
+    if ((mbCollisionFinished && mpCollisionState->GetLifetime().GetCurrent() != CollisionState::E_SCRAPE) ||
+        (mbCollisionFinished && mpCollisionState->GetLifetime().GetCurrent() == CollisionState::E_SCRAPE &&
+         lfTimeSinceLastScrape > KF_SCRAPE_IDLE_OUT_TIME))
     {
         GetStateBase()->Detach();
     }
 
     if (KI_DEBUG_RENDER_COLLISIONS)
     {
-        BrnSound::Logic::Brn3DEffectControl::DrawSphere lSphere;
-        lSphere.mfHeightOffset = 0.0f;
-        lSphere.mfRadius = 0.25f;
-        lSphere.mfDurationVisible = 1.0f;
-        lSphere.mpDebugString = 0;
-        CgsSound::Io::Message<BrnSound::Logic::Brn3DEffectControl::DrawSphere> lMessage;
-        lMessage.Construct(1, 5,
-            static_cast<u16>((mpCollision3DControl->GetId() >> 11) & 0x1F), 1,
-            CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
-        lMessage.mData = lSphere;
+        CgsSound::Io::Message<BrnSound::Logic::Brn3DEffectControl::DrawSphere> lMessage;   // :217
+        lMessage.Construct(1);
+        lMessage.SetDestination(5, static_cast<u16>(mpCollision3DControl->GetInstanceId()), 1,
+                                CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
+        lMessage.mData.mfHeightOffset = 0.0f;      // :227
+        lMessage.mData.mfRadius = 0.25f;           // :228
+        lMessage.mData.mfDurationVisible = 1.0f;   // :229
+        lMessage.mData.mpDebugString = 0;
         GetLogicModule()->PostMessage(lMessage);
     }
 }

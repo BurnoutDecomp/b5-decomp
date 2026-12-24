@@ -213,7 +213,7 @@ void AISkidEffect::UpdateParams( f32 lf32TimeStep )
 
     if ( KI_DEBUG_PRINT_CLOSEST_AI_SKIDS )
     {
-        if ( GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX )
+        if ( GetStateBase()->GetInstanceID() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX )
         {
             if ( lPhysicsData.IsCrashing.HasChangedTo( true ) )
                 BrnSound::Debug::DebugComponent::mLogCombined << "<<< AI IS CRASHING >>>\n";

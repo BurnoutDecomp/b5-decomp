@@ -1,5 +1,7 @@
 #include "GameSource/Sound/Collision/BrnCollisionEffect.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsSoundLogicModule.h"
@@ -260,32 +262,29 @@ void CollisionEffect::GetSizeSpecificSettings(const OutputCollision& arCollision
 //   GetSizeSpecificSettings<T>(arCollision, lBin, mSizeSettings)
 // ---------------------------------------------------------------------------
 template <typename T>
-void CollisionEffect::InitWork(CollisionState* apState, const OutputCollision& arCollision)
+void CollisionEffect::InitWork(CollisionState* lpCollisionState, const OutputCollision& lOutputCollision)
 {
-    const T lBin(arCollision.mBinKey, 0);
-    CollisionStateManager* lpManager =
-        static_cast<CollisionStateManager*>(apState->GetStateManager());
-    CGS_ASSERT_AT(lpManager != 0, "lpStateManager", BRN_COLLISIONEFFECT_CPP_FILE, 541);
+    using namespace SendIndexes::SplicerVoiceSpec;   // DWARF BrnCollisionEffect.cpp:536
 
-    // DWARF cpp:546 `lSpliceBank`: the bank address (manager + 0x8228 + 12 * type, 0x826EB2A4..0x826EB2B8) is
+    T lCrashBin(lOutputCollision.mBinKey, 0);        // cpp:538
+    CollisionStateManager* lpStateManager = lpCollisionState->GetCollisionStateManager();   // cpp:540
+    CGS_ASSERT_AT(lpStateManager != 0, "lpStateManager", BRN_COLLISIONEFFECT_CPP_FILE, 541);
+
+    // cpp:546 `lSpliceBank`: the bank address (manager + 0x8228 + 12 * type, 0x826EB2A4..0x826EB2B8) is
     // formed before the slot name is hashed, and GetSplicerBank carries no assert (none is emitted inline).
     const CgsSound::Logic::Content& lSpliceBank =
-        lpManager->GetSplicerBank(static_cast<ECollisionSpliceBankType>(arCollision.meBankType));
-    const CgsSound::Playback::Name lSlotName("~SplicerPlayerVoice::Slot~");
-    mCrashVoice.Attach(static_cast<s32>(lSlotName.GetValue()), lSpliceBank);
-    const u32 luSend01 = static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826EB2E8
-    mCrashVoice.SetGain(0, 0.0f, &luSend01);
-    mCrashVoice.Play(arCollision.miSampleID);
+        lpStateManager->GetSplicerBank(static_cast<ECollisionSpliceBankType>(lOutputCollision.meBankType));
+    mCrashVoice.Attach(static_cast<s32>(CgsSound::Playback::Name("~SplicerPlayerVoice::Slot~").GetValue()), lSpliceBank);   // cpp:549
+    mCrashVoice.SetGain(0, 0.0f, gaSplicerVoiceSpecSendNames[0]);   // 0x8300866C, 0x826EB2E8
+    mCrashVoice.Play(lOutputCollision.miSampleID);                  // cpp:552
 
-    // The bin's slider is read (lwz 0x16C) before either member store, the pitch store first (0x826EB308..0x826EB30C).
-    const EeCollisionMixerSliders leSlider = lBin.MixerSlider();
-    meNicotinePitchSlider = AttribSys::Enums::eCollisionMixerSliders::CollisionPitch;
-    meNicotineVolumeSlider = leSlider;
-    CGS_ASSERT_AT(leSlider > AttribSys::Enums::eCollisionMixerSliders::CollisionCutoff,
+    meNicotineVolumeSlider = lCrashBin.MixerSlider();                                   // cpp:558
+    meNicotinePitchSlider = AttribSys::Enums::eCollisionMixerSliders::CollisionPitch;   // cpp:559
+    CGS_ASSERT_AT(meNicotineVolumeSlider > AttribSys::Enums::eCollisionMixerSliders::CollisionCutoff,
                   "meNicotineVolumeSlider > AttribSys::Enums::eCollisionMixerSliders::CollisionCutoff",
                   BRN_COLLISIONEFFECT_CPP_FILE, 561);
 
-    GetSizeSpecificSettings<T>(arCollision, lBin, mSizeSettings);
+    GetSizeSpecificSettings<T>(lOutputCollision, lCrashBin, mSizeSettings);             // cpp:564
 }
 
 // ---------------------------------------------------------------------------
@@ -303,73 +302,78 @@ void CollisionEffect::InitWork(CollisionState* apState, const OutputCollision& a
 //     result = (K - flt_82F2CEC4 (25.0)) * x + 25.0      ; fsubs / fmadds 0x82688418..0x8268841C
 //   The "ducking: ..." lines use the original Sound combined log and live menu flag.
 // ---------------------------------------------------------------------------
-f32 CollisionEffect::CalculateIntensity(const OutputCollision& arCollision)
+// DWARF locals: lfIntensity (cpp:442), lfNormalizeion (:444), leId / leIdB (:458 / :459). PS3 lines: the pipeline switch
+// :451 (its default asserts :453 and falls into the regular arm), the owner switch :461 with the world arm :465, the race
+// car's if chain on the other side :471..:488, traffic :495, any other owner :500, the prop arm :507, the last print :511.
+f32 CollisionEffect::CalculateIntensity(const OutputCollision& lOutputCollision)
 {
-    const f32 lfImpulse = arCollision.mNormalizedImpulse.mV.x;
-    if (arCollision.meAction != AttribSys::Enums::eAction::Collision)
+    f32 lfIntensity;
+    f32 lfNormalizeion = lOutputCollision.mNormalizedImpulse.GetFloat();
+    if (lOutputCollision.meAction != AttribSys::Enums::eAction::Collision)
         return 0.0f;
 
-    CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-    if (arCollision.mePipeline == InputCollision::E_PROP)
+    switch (lOutputCollision.mePipeline)
     {
-        const f32 lfIntensity = KF_PROP_DUCKING * lfImpulse;
-        if (KI_DEBUG_DUCKING)
-            lrLog << "ducking: InputCollision::E_PROP" << " " << lfIntensity << "\n";
-        return lfIntensity;
-    }
-    CGS_ASSERT_AT(arCollision.mePipeline == InputCollision::E_REGULAR, "Bad pipeline", BRN_COLLISIONEFFECT_CPP_FILE, 453);
-
-    const u32 luTypeA = static_cast<u32>(arCollision.maEntityID[0]) >> 24;   // lbz +0x18: the owner byte
-    const u32 luTypeB = static_cast<u32>(arCollision.maEntityID[1]) >> 24;   // lbz +0x1C
-    f32 lfFullIntensity;
-    if (luTypeA == BrnWorld::E_ENTITYTYPE_RACECAR)
+    default:
+        CGS_FAIL_AT("Bad pipeline", BRN_COLLISIONEFFECT_CPP_FILE, 453);
+        // fall through
+    case InputCollision::E_REGULAR:
     {
-        if (luTypeB == BrnWorld::E_ENTITYTYPE_WORLD)
+        BrnWorld::EEntityTypeID leId = static_cast<BrnWorld::EEntityTypeID>(lOutputCollision.maEntityID[0].GetOwner());
+        BrnWorld::EEntityTypeID leIdB = static_cast<BrnWorld::EEntityTypeID>(lOutputCollision.maEntityID[1].GetOwner());
+        switch (leId)
         {
+        case BrnWorld::E_ENTITYTYPE_WORLD:
             if (KI_DEBUG_DUCKING)
-                lrLog << "ducking: E_ENTITYTYPE_RACECAR vs  E_ENTITYTYPE_WORLD";
-            lfFullIntensity = KF_CAR_VS_WORLD_DUCKING;
-        }
-        else if (luTypeB == BrnWorld::E_ENTITYTYPE_RACECAR)
-        {
+                BrnSound::Debug::DebugComponent::mLogCombined << "ducking: unknown. E_ENTITYTYPE_WORLD\n";
+            return 0.0f;
+        case BrnWorld::E_ENTITYTYPE_RACECAR:
+            if (leIdB == BrnWorld::E_ENTITYTYPE_WORLD)
+            {
+                if (KI_DEBUG_DUCKING)
+                    BrnSound::Debug::DebugComponent::mLogCombined << "ducking: E_ENTITYTYPE_RACECAR vs  E_ENTITYTYPE_WORLD";
+                lfIntensity = (KF_CAR_VS_WORLD_DUCKING - KF_BASE_VALUE) * lfNormalizeion + KF_BASE_VALUE;
+            }
+            else if (leIdB == BrnWorld::E_ENTITYTYPE_RACECAR)
+            {
+                if (KI_DEBUG_DUCKING)
+                    BrnSound::Debug::DebugComponent::mLogCombined << "ducking: E_ENTITYTYPE_RACECAR vs  E_ENTITYTYPE_RACECAR";
+                lfIntensity = (KF_AGGRESSIVE_DRIVING_DUCKING - KF_BASE_VALUE) * lfNormalizeion + KF_BASE_VALUE;
+            }
+            else if (leIdB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
+            {
+                if (KI_DEBUG_DUCKING)
+                    BrnSound::Debug::DebugComponent::mLogCombined << "ducking: E_ENTITYTYPE_RACECAR vs  E_ENTITYTYPE_TRAFFIC_VEHICLE";
+                lfIntensity = (KF_TRAFFIC_DUCKING - KF_BASE_VALUE) * lfNormalizeion + KF_BASE_VALUE;
+            }
+            else
+            {
+                if (KI_DEBUG_DUCKING)
+                    BrnSound::Debug::DebugComponent::mLogCombined << "ducking: unknown. E_ENTITYTYPE_RACECAR\n";
+                return 0.0f;
+            }
+            break;
+        case BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE:
             if (KI_DEBUG_DUCKING)
-                lrLog << "ducking: E_ENTITYTYPE_RACECAR vs  E_ENTITYTYPE_RACECAR";
-            lfFullIntensity = KF_AGGRESSIVE_DRIVING_DUCKING;
-        }
-        else if (luTypeB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
-        {
+                BrnSound::Debug::DebugComponent::mLogCombined << "ducking: E_ENTITYTYPE_TRAFFIC_VEHICLE";
+            lfIntensity = (KF_TRAFFIC_DUCKING - KF_BASE_VALUE) * lfNormalizeion + KF_BASE_VALUE;
+            break;
+        default:
             if (KI_DEBUG_DUCKING)
-                lrLog << "ducking: E_ENTITYTYPE_RACECAR vs  E_ENTITYTYPE_TRAFFIC_VEHICLE";
-            lfFullIntensity = KF_TRAFFIC_DUCKING;
-        }
-        else
-        {
-            if (KI_DEBUG_DUCKING)
-                lrLog << "ducking: unknown. E_ENTITYTYPE_RACECAR\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "ducking: unknown. default entity id type" << leId << "\n";
             return 0.0f;
         }
+        break;
     }
-    else if (luTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
-    {
+    case InputCollision::E_PROP:
         if (KI_DEBUG_DUCKING)
-            lrLog << "ducking: E_ENTITYTYPE_TRAFFIC_VEHICLE";
-        lfFullIntensity = KF_TRAFFIC_DUCKING;
-    }
-    else
-    {
-        if (KI_DEBUG_DUCKING)
-        {
-            if (luTypeA == BrnWorld::E_ENTITYTYPE_WORLD)
-                lrLog << "ducking: unknown. E_ENTITYTYPE_WORLD\n";
-            else
-                lrLog << "ducking: unknown. default entity id type" << static_cast<s32>(luTypeA) << "\n";
-        }
-        return 0.0f;   // the world, or any other owner
+            BrnSound::Debug::DebugComponent::mLogCombined << "ducking: InputCollision::E_PROP";
+        lfIntensity = KF_PROP_DUCKING * lfNormalizeion;
+        break;
     }
 
-    const f32 lfIntensity = (lfFullIntensity - KF_BASE_VALUE) * lfImpulse + KF_BASE_VALUE;
     if (KI_DEBUG_DUCKING)
-        lrLog << " " << lfIntensity << "\n";
+        BrnSound::Debug::DebugComponent::mLogCombined << " " << lfIntensity << "\n";
     return lfIntensity;
 }
 
@@ -409,23 +413,22 @@ bool CollisionEffect::Attach()
     const OutputCollision& lOutputCollision = lpCollisionState->GetOutputCollision();
     switch (lOutputCollision.mePipeline)
     {
+    default:
+        CGS_FAIL_AT("Bad pipeline", BRN_COLLISIONEFFECT_CPP_FILE, 390);
+        // fall through (PS3 cpp:390 / :391)
     case InputCollision::E_REGULAR:
         InitWork<Attrib::Gen::crashbin>(lpCollisionState, lOutputCollision);
         break;
     case InputCollision::E_PROP:
         InitWork<Attrib::Gen::propscrashbin>(lpCollisionState, lOutputCollision);
         break;
-    default:
-        CGS_FAIL_AT("Bad pipeline", BRN_COLLISIONEFFECT_CPP_FILE, 390);
-        InitWork<Attrib::Gen::crashbin>(lpCollisionState, lOutputCollision);
-        break;
     }
 
-    // ARTIST 0x826F82EC..0x826F8330: fpu::Max(0, intensity) (`fneg`, `fsel`: a negative intensity takes 0, a NaN keeps its value),
-    // then fpu::Min(32767, intensity) (`fsubs`, `fsel`; fctiwz truncates toward zero).
-    const f32 lIntensity = rw::math::fpu::Max(0.0f, CalculateIntensity(lOutputCollision) * KF_INTENSITY_TO_MIXER);
+    // DWARF: fpu::Clamp<float>; ARTIST 0x826F82EC..0x826F8330 splits it around the first call (`fneg`, `fsel`; `fsubs`, `fsel`;
+    // fctiwz truncates toward zero).
+    const f32 lIntensity = rw::math::fpu::Clamp(CalculateIntensity(lOutputCollision) * KF_INTENSITY_TO_MIXER, 0.0f, KF_MIXER_INPUT_MAX);
     SetMixerInputValue(0, 0x7FFF);
-    SetMixerInputValue(1, static_cast<s32>(rw::math::fpu::Min(KF_MIXER_INPUT_MAX, lIntensity)));
+    SetMixerInputValue(1, static_cast<s32>(lIntensity));
 
     if (lOutputCollision.meFatality == E_FATAL_START)
         mbUseAzimuth = false;
@@ -438,64 +441,65 @@ void CollisionEffect::UpdateParams(f32 /*afDeltaTime*/)
 {
 }
 
+// @ 0x826BCFE0. DWARF locals: lf32Volume / lf32Pitch / lf32Azimuth (cpp:282..:284), lpCollisionState (:301), lOutputCollision
+// (:302), luOrientationLog2 / luActionLog2 / luImpactTimeLog2 (:306..:308); one print statement (:311).
 void CollisionEffect::ProcessUpdate()
 {
-    if (GetDMixIOPtr())
-        GetDMixIOPtr()->SetDMixInput(0, 0);
-    if (!mpCollisionControl || mpCollisionControl->GetCollisionFinished())
+    using namespace ParameterIndexes::SplicerVoiceSpec;
+    using namespace SendIndexes::SplicerVoiceSpec;
+
+    SetMixerInputValue(0, 0);                                                                  // :272
+    if (mpCollisionControl->GetCollisionFinished())                                            // :276
         return;
 
-    const f32 lfGain = GetGain();
-    const f32 lfPitch = GetPitch();
-    f32 lfAzimuth = 0.0f;
-    if (mbUseAzimuth && GetDMixIOPtr())
+    f32 lf32Volume = GetGain();
+    f32 lf32Pitch = GetPitch();
+    f32 lf32Azimuth = 0.0f;
+    if (mbUseAzimuth)                                                                          // :286
+        lf32Azimuth = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_AZIM);
+
+    if (mbFirstUpdate)                                                                         // :295
     {
-        lfAzimuth = static_cast<f32>(
-            GetDMixIOPtr()->GetDMixOutput(0, 3)) *
-            0.0054932479f;
-    }
-    if (mbFirstUpdate)
-    {
-        mbFirstUpdate = false;
-        if (KI_SPEW_COLLISION_INFO)
+        mbFirstUpdate = false;                                                                 // :299
+        CollisionState* lpCollisionState = static_cast<CollisionState*>(GetStateBase());
+        const OutputCollision& lOutputCollision = lpCollisionState->GetOutputCollision();
+        if (KI_SPEW_COLLISION_INFO)                                                            // :304
         {
-            const CollisionState* lpState = mpCollisionControl->GetCollisionState();
-            const OutputCollision& lrCollision = lpState->GetOutputCollision();
-            const CollisionStateManager* lpManager =
-                static_cast<const CollisionStateManager*>(lpState->GetStateManager());
-            CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-            lrLog << "[Collision:" << lpState->GetCurrentTime() << "]\t"
-                  << " Material A: " << lpManager->Debug_GetMaterialName(lrCollision.maMaterial[0], lrCollision.mePipeline) << "\t"
-                  << " Material B: " << lpManager->Debug_GetMaterialName(lrCollision.maMaterial[1], InputCollision::E_REGULAR) << "\t"
-                  << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lrCollision.maEntityID[0]) << "\t"
-                  << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lrCollision.maEntityID[1]) << "\t"
-                  << " From bin: " << static_cast<s32>(lrCollision.miBinIndex) << "\t"
-                  << " SampleID:" << lrCollision.miSampleID << "\t"
-                  << " Impulse:" << lrCollision.maParameter[0].mV.x
-                  << " Normalized: " << lrCollision.mNormalizedImpulse.mV.x << "\t"
-                  << " Volume: " << lfGain << "\t Pitch: " << lfPitch << "\t Azimuth: " << lfAzimuth << "\t"
-                  << " Orientation:" << KAPC_ORIENTATION_NAMES[DebugFlagIndex(lrCollision.meOrientation)] << "\t"
-                  << " Action: " << KAPC_ACTION_NAMES[DebugFlagIndex(lrCollision.meAction)] << "\t"
-                  << " Distance: " << std::sqrt(lrCollision.maParameter[1].mV.x) << "\t"
-                  << " Fatal:" << KAPC_FATALITY_NAMES[lrCollision.meFatality]
-                  << " ImpT:" << KAPC_IMPACT_TIME_NAMES[DebugFlagIndex(lrCollision.meImpactTime)] << "\t\n";
+            u32 luOrientationLog2 = DebugFlagIndex(lOutputCollision.meOrientation);
+            u32 luActionLog2 = DebugFlagIndex(lOutputCollision.meAction);
+            u32 luImpactTimeLog2 = DebugFlagIndex(lOutputCollision.meImpactTime);
+            BrnSound::Debug::DebugComponent::mLogCombined                                      // :311
+                << "[Collision:" << lpCollisionState->GetCurTime() << "]" << "\t"
+                << " Material A: " << lpCollisionState->GetCollisionStateManager()->Debug_GetMaterialName(lOutputCollision.maMaterial[0], lOutputCollision.mePipeline) << "\t"
+                << " Material B: " << lpCollisionState->GetCollisionStateManager()->Debug_GetMaterialName(lOutputCollision.maMaterial[1], InputCollision::E_REGULAR) << "\t"
+                << " EntityA: " << static_cast<u32>(lOutputCollision.maEntityID[0])
+                << " EntityB: " << static_cast<u32>(lOutputCollision.maEntityID[1])
+                << " SampleID:" << lOutputCollision.miSampleID << "\t"
+                << " From bin: " << lOutputCollision.miBinIndex << "\t"
+                << " Impulse:" << lOutputCollision.maParameter[0].GetFloat() << "\t"
+                << " Normalized: " << lOutputCollision.mNormalizedImpulse.GetFloat() << "\t"
+                << " Volume: " << lf32Volume << "\t"
+                << " Pitch: " << lf32Pitch << "\t"
+                << " Azimuth: " << lf32Azimuth << "\t"
+                << " Orientation:" << KAPC_ORIENTATION_NAMES[luOrientationLog2] << "\t"
+                << " Action: " << KAPC_ACTION_NAMES[luActionLog2] << "\t"
+                << " Distance: " << static_cast<f32>(rw::math::fpu::Sqrt(lOutputCollision.maParameter[1])) << "\t"
+                << " Fatal:" << KAPC_FATALITY_NAMES[lOutputCollision.meFatality]
+                << " ImpT:" << KAPC_IMPACT_TIME_NAMES[luImpactTimeLog2] << "\t"
+                << "\n";
         }
     }
 
-    if (!mCrashVoice.IsPlaying())
+    if (mCrashVoice.IsPlaying())                                                               // :334
+    {
+        mCrashVoice.SetGain(0, lf32Volume, gaSplicerVoiceSpecSendNames[0]);
+        mCrashVoice.SetParameter(1, lf32Azimuth, gaSplicerVoiceSpecParameterNames[1]);
+        mCrashVoice.SetParameter(0, lf32Pitch, gaSplicerVoiceSpecParameterNames[0]);
+    }
+    else
     {
         mpCollisionControl->SetCollisionFinished(true);
-        return;
     }
-
-    const u32 luSend01 = static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C
-    const u32 luPitch = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
-    const u32 luAzimuth = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Azimuth~"));
-    mCrashVoice.SetGain(0, lfGain, &luSend01);
-    mCrashVoice.SetParameter(1, lfAzimuth, &luAzimuth);
-    mCrashVoice.SetParameter(0, lfPitch, &luPitch);
 }
 
 bool CollisionEffect::Detach()

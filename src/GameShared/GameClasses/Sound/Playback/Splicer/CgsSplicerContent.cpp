@@ -66,40 +66,21 @@ void* SplicerContent::DoGetData()
 // @ 0x826D5AB0. Claim the first of eight bank slots, resolve the endian-mapped
 // v1 Splicer image through the owning factory's manager, then attach the bank's
 // play-count statistics.
+// DWARF locals: lpData (:198), lManager (:203), lbResult (:211); both checks stream their text and neither returns.
 bool SplicerContent::DoOnPostLoad()
 {
     void* lpData = Content::GetData(E_CONTENT_STATE_LOADING);
-    CGS_ASSERT_AT(mpSplicerData == 0, "0 == mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 200);
+    CGS_ASSERT_AT(0 == mpSplicerData, "0 == mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 200);
     mpSplicerData = lpData;
 
-    SplicerFactory& lrFactory = static_cast<SplicerFactory&>(GetFactory());
-    SpliceManager* lpManager = lrFactory.GetManager();
-    CGS_ASSERT_AT(lpManager != 0, "mpManager", CGS_ARTIST_CGSSPLICERFACTORY_H_FILE, 96);
+    SpliceManager& lManager = GetSplicerFactory().GetSpliceManager();
+    meType = lManager.FindFreeSpliceType();
+    CGS_ASSERT_STREAM_AT(meType != -1, "No more Splicer Banks available!", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 207);
 
-    s32 liBank = -1;
-    for (s32 li = 0; li < 8; ++li)
-    {
-        // ARTIST 0x826D5B50 `lwz r10, 0x624(...)`: a free bank is one whose splice head is null (the only pointer the
-        // unload clear drops; mpSampleData stays stale after SpliceContainer::Clear).
-        if (lpManager->GetSpliceContainer(static_cast<SPLICE_TYPE>(li)).mpHeadSplice == 0)
-        {
-            liBank = li;
-            break;
-        }
-    }
-    meType = static_cast<SPLICE_TYPE>(liBank);
-    CGS_ASSERT(liBank != -1, "No more Splicer Banks available!");
-    if (liBank == -1)
-        return false;
+    bool lbResult = lManager.LoadSplice(mpSplicerData, meType);
+    CGS_ASSERT_STREAM_AT(lbResult, "Splicer Bank failed to Load\n", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 214);
 
-    const bool lbLoaded = lpManager->LoadSplice(mpSplicerData, meType);
-    CGS_ASSERT(lbLoaded, "Splicer Bank failed to Load");
-    if (!lbLoaded)
-        return false;
-
-    mStatistics.~SpliceBankStatistics();
-    ::new (&mStatistics) SpliceBankStatistics(
-        &lpManager->GetSpliceContainer(meType), this, static_cast<u32>(liBank));
+    ::new (&mStatistics) SpliceBankStatistics(lManager.GetSpliceContainer(meType), this, meType);
     return true;
 }
 
@@ -110,11 +91,7 @@ bool SplicerContent::DoOnPreUnload()
     mStatistics.~SpliceBankStatistics();
     CGS_ASSERT_AT(mpSplicerData != 0, "mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 229);
 
-    SplicerFactory& lrFactory = static_cast<SplicerFactory&>(GetFactory());
-    // ARTIST 0x826D59E4..0x826D5A1C: the factory is held, the manager (+0x18) is tested once and re-read at the call (the
-    // header-inline GetSpliceManager, whose assert is at CgsSplicerFactory.h:96).
-    CGS_ASSERT_AT(lrFactory.GetManager() != 0, "mpManager", CGS_ARTIST_CGSSPLICERFACTORY_H_FILE, 96);
-    lrFactory.GetManager()->ClearSplice(meType);
+    GetSplicerFactory().GetSpliceManager().ClearSplice(meType);
     mpSplicerData = 0;
     return true;
 }
@@ -185,31 +162,33 @@ bool SplicerContentSlot::DoStop(const Slot& /*arSlot*/, PlayerVoice& arVoice, Co
 bool SplicerContentSlot::DoPlay(const Slot& /*arSlot*/, PlayerVoice& arVoice,
                                 Content& arContent, u32 au32Param)
 {
-    SplicerPlayerVoice& lrVoice = static_cast<SplicerPlayerVoice&>(arVoice);
-    SplicerContent& lrContent = static_cast<SplicerContent&>(arContent);
-    lrContent.mStatistics.DoPlay(static_cast<u16>(au32Param));
-    lrVoice.SetFlags(lrVoice.GetFlags() | 2u);
+    // DWARF locals: lSplicerVoice (:103), lSplicerContent (:104), lu8NewFlags (:110), lpData (:120).
+    SplicerPlayerVoice& lSplicerVoice = static_cast<SplicerPlayerVoice&>(arVoice);
+    SplicerContent& lSplicerContent = static_cast<SplicerContent&>(arContent);
 
-    if (lrVoice.mpSplice)
+    lSplicerContent.mStatistics.DoPlay(static_cast<u16>(au32Param));
+
+    u8 lu8NewFlags = static_cast<u8>(lSplicerVoice.GetFlags() | 2u);
+    lSplicerVoice.SetFlags(lu8NewFlags);
+
+    if (lSplicerVoice.mpSplice)                       // :113
     {
-        delete lrVoice.mpSplice;
-        lrVoice.mpSplice = 0;
+        delete lSplicerVoice.mpSplice;                // :115
+        lSplicerVoice.mpSplice = 0;
     }
 
-    SplicerFactory& lrFactory =
-        static_cast<SplicerFactory&>(lrContent.GetFactory());
-    SPLICE_Data* lpData = lrFactory.GetManager()->FindSplice(
-        lrContent.GetSpliceType(), static_cast<int>(au32Param));
-    if (lpData)
-        lrVoice.mpSplice = new Splice(lpData, lrVoice.mpInternalSubmix);
+    SPLICE_Data* lpData = lSplicerVoice.GetSplicerFactory().GetSpliceManager().FindSplice(
+        lSplicerContent.GetSpliceType(), static_cast<int>(au32Param));
+    if (lpData)                                       // :122
+        lSplicerVoice.mpSplice = new Splice(lpData, lSplicerVoice.GetInternalSubmix());
 
-    if (lrVoice.mpSplice)
+    if (lSplicerVoice.mpSplice)                       // :127
     {
-        lrVoice.mpSplice->Play(1.0f, lrVoice.GetParameter(SplicerPlayerVoice::SK_PITCH_PARAMETER),
-                              lrVoice.GetParameter(SplicerPlayerVoice::SK_AZIMUTH_PARAMETER),
-                              lrVoice.GetParameter(SplicerPlayerVoice::SK_SPREAD_PARAMETER));
+        lSplicerVoice.mpSplice->Play(1.0f, lSplicerVoice.GetParameter(SplicerPlayerVoice::SK_PITCH_PARAMETER),
+                                     lSplicerVoice.GetParameter(SplicerPlayerVoice::SK_AZIMUTH_PARAMETER),
+                                     lSplicerVoice.GetParameter(SplicerPlayerVoice::SK_SPREAD_PARAMETER));
     }
-    return lrVoice.mpSplice != 0;
+    return 0 != lSplicerVoice.mpSplice;
 }
 
 // @ 0x826E9D58. Advance the active splice and keep the slot playing while any

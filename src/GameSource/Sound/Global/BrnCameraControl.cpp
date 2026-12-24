@@ -99,7 +99,6 @@ namespace
     // The per-call step the race-end effect level walks toward its target.
     const f32 KF_RACE_END_EFFECT_STEP = 0.1f;           // .rdata 0x820ABB14
     // The sim-timestep scale at or below which the camera counts as slow motion.
-    const f32 KF_SLOW_MOTION_TIMESTEP_SCALE = 0.033333335f;   // .rdata 0x820AA358
 
     // The destination effect id every FX message in this TU addresses (`sth r31, 0xE`
     // with r31 == 3 at 0x826F695C / 0x826F69D8 / 0x826F6AA8).
@@ -356,200 +355,135 @@ void CameraControl::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 // Entered on the EffectBase sub-object: 0x826F6C84 and 0x826F6D50 both do
 // `addi r31, r28, -4` before the private-helper calls.
 // -----------------------------------------------------------------------------
-void CameraControl::UpdateParams(f32 /*af32DeltaTime*/)
+// DWARF locals: lInputBuffer (cpp:79), lCameraState (:80), lpGameModeInterface (:81), leCameraMode (:86), lCameraEffects
+// (:121), lfNewRaceEndEffect (:123), lDynamicMixer (:175) and one lMessage per posted effect (:145, :154, :165).
+void CameraControl::UpdateParams(f32 /*lf32TimeStep*/)
 {
     using BrnDirector::Camera::CameraState;
     using namespace BrnGameState::GameStateModuleIO;
 
-    // 826F6550 lwz 0x28(this) == mpLogicModule ; 826F6554 lwz 0x4C94 + the
-    // BrnSoundLogicModule.h:432 assert == GetBrnInputStructure() inlined.
-    BrnSound::Module::SoundLogicModule* lpLogicModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    BrnSound::Module::Io::RootInputBuffer* lpInputBuffer = lpLogicModule->GetBrnInputStructure();
-
-    const CameraState& lrCameraState = lpInputBuffer->GetDirectorCamera()->GetState();  // 826F6588
+    const BrnSound::Module::Io::LogicInputBuffer* lInputBuffer = GetBrnLogicModule()->GetBrnInputStructure();
+    const CameraState& lCameraState = lInputBuffer->GetDirectorCamera()->GetState();    // 826F6588
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
-        lpInputBuffer->GetGameModeInterface();                                          // 826F6598
-    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNCAMERACONTROL_FILE, 83);   // 826F65A8.. (cpp:83)
+        lInputBuffer->GetGameModeInterface();                                           // 826F6598
+    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNCAMERACONTROL_FILE, 83);
 
     // ---- camera mode -> the dynamic mixer's camera state ----------------------
-    // 826F65D4 lwz 0x34 (old current) ; 826F65E0 stw -> 0x38 (previous) ;
-    // 826F65E8 stw new -> 0x34 (current)   ==  DataPoint<T>::Update.
-    mCameraMode.Update(GetCameraMode(lrCameraState, lpGameModeInterface));
-    if (mCameraMode.HasChanged())                                   // 826F65EC cmpw; beq
+    BrnSound::ECameraModes leCameraMode = GetCameraMode(lCameraState, lpGameModeInterface);   // cpp:86
+    mCameraMode.Update(leCameraMode);
+    if (mCameraMode.HasChanged())                                   // :89
     {
-        if (KB_DEBUG_CAMERA_STATE)                                  // 826F65F4 lbz byte_82FFB8D1
-        {
-            // 826F6604..826F661C streams the .rdata literal "Camera State Change. Idx: " (0x820B7744) and then the mode
-            // ordinal, through CgsDev::StrStreamBase::operator<<(const char*) @0x821F01A8 and ::operator<<(s32)
-            // @0x821F0E50. The stream is DebugComponent::mLogCombined: its address 0x82F2F9BC (`lis -0x7d0d ; addi -0x644`)
-            // is the one CollisionStateManager::GetFreeState streams to at 0x826BDA24..0x826BDA2C.
-            // The arm is inert in the shipped build (KB_DEBUG_CAMERA_STATE == false).
-            BrnSound::Debug::DebugComponent::mLogCombined << "Camera State Change. Idx: "
-                                                          << mCameraMode.GetCurrent();
-        }
-        // 826F6620 / 826F6628 / 826F662C
-        lpLogicModule->GetEnvironment().GetDynamicMixer().SetCameraState(
-            static_cast<int>(mCameraMode.GetCurrent()));
+        if (KB_DEBUG_CAMERA_STATE)                                  // :91 byte_82FFB8D1
+            BrnSound::Debug::DebugComponent::mLogCombined << "Camera State Change. Idx: " << leCameraMode;
+        GetLogicModule()->GetEnvironment().GetDynamicMixer().SetCameraState(leCameraMode);   // :96
     }
 
-    // ---- external vs internal gameplay camera --------------------------------
-    // 826F663C rlwinm 0,28,28 (bit 3) ; 826F6664 rlwinm 0,27,27 (bit 4). Both inputs are
-    // written on EVERY path, exactly once, in this order.
-    s32 liExternalCamera = 0;
-    s32 liInternalCamera = 0;
-    if (lrCameraState.IsFlagSet(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA))
+    // ---- external vs internal gameplay camera (PS3 :101 / :109 / :111 / :112 / :116 / :117) ---
+    if (!lCameraState.IsFlagSet(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA))
     {
-        if (lrCameraState.IsFlagSet(CameraState::E_FLAG_BUMPER_CAM))
-            liInternalCamera = KI_MIXER_INPUT_MAX;                  // 826F6694
-        else
-            liExternalCamera = KI_MIXER_INPUT_MAX;                  // 826F669C
+        SetMixerInputValue(0, 0);
+        SetMixerInputValue(1, 0);
     }
-    SetMixerInputValue(0, liExternalCamera);                        // 826F6690 / 826F66A8
-    SetMixerInputValue(1, liInternalCamera);                        // 826F66B8
-
-    // ---- the race-end effect level, rate-limited ------------------------------
-    const BrnDirector::Camera::Camera* lpCamera = lpInputBuffer->GetDirectorCamera();  // 826F66C0
-
-    f32 lfRaceEndTarget = 0.0f;                                     // 826F66D0 flt_82001CC0
-    if (lrCameraState.IsFlagSet(CameraState::E_FLAG_APPLYING_RACE_END_EFFECT))   // 826F66D4 bit 19
-        lfRaceEndTarget = lpCamera->GetEffects().GetRaceEndEffectAmount();       // 826F66F8
-
-    // 826F6704 fsubs ; 826F670C fabs ; 826F6710 fcmpu flt_820ABB14 (0.1f)
-    const f32 lfDelta = lfRaceEndTarget - mfRaceEndEffect;          // 826F66FC lfs 0x3C
-    if (std::fabs(lfDelta) <= KF_RACE_END_EFFECT_STEP)
+    else if (lCameraState.IsFlagSet(CameraState::E_FLAG_BUMPER_CAM))
     {
-        mfRaceEndEffect = lfRaceEndTarget;                          // 826F6748 fmr f0, f13
+        SetMixerInputValue(0, 0);
+        SetMixerInputValue(1, KI_MIXER_INPUT_MAX);
     }
     else
     {
-        // 826F6718 tests lfDelta == 0.0f -> sign 0.0f; otherwise 826F673C
-        // `fsel f0, f0, f13, f12` with flt_82001C98 == +1.0f and flt_820037C8 == -1.0f,
-        // then 826F6740 `fmadds f0, f0, 0.1f, current`.
-        // [FLAG] the console's three-way sign helper is INLINED and its name is
-        // unrecovered -- there is no Sign/Approach helper in CgsNumeric or CgsSoundUtils
-        // -- so the arithmetic is written out.
-        f32 lfSign = 0.0f;
-        if (lfDelta > 0.0f)      lfSign =  1.0f;
-        else if (lfDelta < 0.0f) lfSign = -1.0f;
-        mfRaceEndEffect += lfSign * KF_RACE_END_EFFECT_STEP;
-    }
-    // 826F6750 stfs 0x3C ; 826F6764 fmuls flt_820AD310 ; 826F6768 fctiwz ; 826F676C stfiwx
-    // -- that IS the DWARF's EffectBase::SetMixerInputValue(int32_t, float32_t) overload
-    // (CgsEffectBase.h:609) inlined. Only the int overload is homed here, so the
-    // conversion is written out.
-    SetMixerInputValue(11, static_cast<s32>(mfRaceEndEffect * KF_MIXER_INPUT_MAX));  // 826F6774
-
-    // ---- the per-flag mixer inputs -------------------------------------------
-    // The `subfic/subfe/clrlwi 17` tails are the branchless `cond ? 0x7FFF : 0`.
-    SetMixerInputValue(4, lpCamera->GetEffects().GetSimTimeScale() <= KF_SLOW_MOTION_TIMESTEP_SCALE
-                              ? KI_MIXER_INPUT_MAX : 0);            // 826F677C / 826F67AC
-    SetMixerInputValue(2, lrCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA)
-                              ? KI_MIXER_INPUT_MAX : 0);            // 826F67B4 bit 7
-    SetMixerInputValue(5, lrCameraState.IsFlagSet(CameraState::E_FLAG_TUMBLING_PLAYER_FOCUSED)
-                              ? KI_MIXER_INPUT_MAX : 0);            // 826F67E8 bit 9
-    SetMixerInputValue(3, lrCameraState.IsFlagSet(CameraState::E_FLAG_CRASH_CAMERA)
-                              ? KI_MIXER_INPUT_MAX : 0);            // 826F681C bit 10
-    SetMixerInputValue(8, lrCameraState.IsFlagSet(CameraState::E_FLAG_TAKEDOWN_CAMERA)
-                              ? KI_MIXER_INPUT_MAX : 0);            // 826F6850 bit 11
-    SetMixerInputValue(9, lrCameraState.IsFlagSet(CameraState::E_FLAG_INTERNAL_CAR_CAMERA)
-                              ? KI_MIXER_INPUT_MAX : 0);            // 826F6884 bit 12
-    SetMixerInputValue(10, lrCameraState.IsFlagSet(CameraState::E_FLAG_IS_PICTURE_PARADISE)
-                              ? KI_MIXER_INPUT_MAX : 0);            // 826F68B8 bit 14
-
-    // ---- the three FX messages ------------------------------------------------
-    // Each builds a 20-byte Message<FxMessage_*> on the stack and posts it with event id 4
-    // to effect seat 3. The header stores are +0x04 meEffectType = 1, +0x08 mi16EventId = 4,
-    // +0x0A/+0x0C = 0, +0x0E mu16EffectId = 3, +0x10 = the FxType.
-
-    // 826F68EC bit 6 (NEW_THIS_FRAME) && 826F6914 bit 7 (JUMP_CAMERA)
-    if (lrCameraState.IsFlagSet(CameraState::E_FLAG_NEW_THIS_FRAME) &&
-        lrCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA))
-    {
-        CgsSound::Io::Message<FxMessage_CameraCut> lMessage;
-        lMessage.Construct(4, 0, 0, KU_FX_EFFECT_SEAT,
-                           CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-        lpLogicModule->PostMessage(lMessage);                       // 826F6968
+        SetMixerInputValue(0, KI_MIXER_INPUT_MAX);
+        SetMixerInputValue(1, 0);
     }
 
-    // The RISING EDGE of E_FLAG_JUMP_PHOTO: 826F6970 reads mCurrentFlags bit 20 and
-    // 826F6994 requires mPreviousFlags bit 20 CLEAR.
-    if (lrCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_PHOTO) &&
-        lrCameraState.HasChanged(CameraState::E_FLAG_JUMP_PHOTO))
+    // ---- the race-end effect level, rate-limited ------------------------------
+    const BrnDirector::Camera::CameraEffects& lCameraEffects = lInputBuffer->GetDirectorCamera()->GetEffects();   // :121
+    f32 lfNewRaceEndEffect = 0.0f;                                                                                // :123
+    if (lCameraState.IsFlagSet(CameraState::E_FLAG_APPLYING_RACE_END_EFFECT))
+        lfNewRaceEndEffect = lCameraEffects.GetRaceEndEffectAmount();
+    mfRaceEndEffect = rw::math::fpu::Abs(lfNewRaceEndEffect - mfRaceEndEffect) > KF_RACE_END_EFFECT_STEP            // :128
+        ? mfRaceEndEffect + rw::math::fpu::Sgn(lfNewRaceEndEffect - mfRaceEndEffect) * KF_RACE_END_EFFECT_STEP
+        : lfNewRaceEndEffect;
+    // DWARF's EffectBase::SetMixerInputValue(int32_t, float32_t) overload (CgsEffectBase.h:609), written out.
+    SetMixerInputValue(11, static_cast<s32>(mfRaceEndEffect * KF_MIXER_INPUT_MAX));
+
+    // ---- the per-flag mixer inputs (:131..:137) -------------------------------
+    SetMixerInputValue(4, lCameraEffects.IsUsingSuperSloMo() ? KI_MIXER_INPUT_MAX : 0);
+    SetMixerInputValue(2, lCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA) ? KI_MIXER_INPUT_MAX : 0);
+    SetMixerInputValue(5, lCameraState.IsFlagSet(CameraState::E_FLAG_TUMBLING_PLAYER_FOCUSED) ? KI_MIXER_INPUT_MAX : 0);
+    SetMixerInputValue(3, lCameraState.IsFlagSet(CameraState::E_FLAG_CRASH_CAMERA) ? KI_MIXER_INPUT_MAX : 0);
+    SetMixerInputValue(8, lCameraState.IsFlagSet(CameraState::E_FLAG_TAKEDOWN_CAMERA) ? KI_MIXER_INPUT_MAX : 0);
+    SetMixerInputValue(9, lCameraState.IsFlagSet(CameraState::E_FLAG_INTERNAL_CAR_CAMERA) ? KI_MIXER_INPUT_MAX : 0);
+    SetMixerInputValue(10, lCameraState.IsFlagSet(CameraState::E_FLAG_IS_PICTURE_PARADISE) ? KI_MIXER_INPUT_MAX : 0);
+
+    // ---- the three FX messages (event 4 to effect seat 3) ---------------------
+    if (lCameraState.IsFlagSet(CameraState::E_FLAG_NEW_THIS_FRAME) &&
+        lCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA))                                // :142
     {
-        CgsSound::Io::Message<FxMessage_CameraPhoto> lMessage;
-        lMessage.Construct(4, 0, 0, KU_FX_EFFECT_SEAT,
-                           CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-        lpLogicModule->PostMessage(lMessage);                       // 826F69EC
+        CgsSound::Io::Message<FxMessage_CameraCut> lMessage;                    // :145
+        lMessage.Construct(4, 0, 0, KU_FX_EFFECT_SEAT, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
+        GetLogicModule()->PostMessage(lMessage);
     }
 
-    // 826F69F0..826F6A80: RACING_GAMEPLAY_CAMERA must have CHANGED (826F6A28) and be SET
-    // (826F6A44), while IS_PICTURE_PARADISE must NOT have changed (826F6A7C).
-    if (lrCameraState.HasChanged(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA) &&
-        lrCameraState.IsFlagSet(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA) &&
-        !lrCameraState.HasChanged(CameraState::E_FLAG_IS_PICTURE_PARADISE))
+    if (lCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_PHOTO) &&
+        !lCameraState.WasFlagSet(CameraState::E_FLAG_JUMP_PHOTO))                               // :151
     {
-        CgsSound::Io::Message<FxMessage_ResetOnTrack> lMessage;
-        lMessage.Construct(4, 0, 0, KU_FX_EFFECT_SEAT,
-                           CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-        lpLogicModule->PostMessage(lMessage);                       // 826F6ABC
+        CgsSound::Io::Message<FxMessage_CameraPhoto> lMessage;                    // :154
+        lMessage.Construct(4, 0, 0, KU_FX_EFFECT_SEAT, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
+        GetLogicModule()->PostMessage(lMessage);
+    }
 
+    if (lCameraState.HasChanged(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA) &&
+        lCameraState.IsFlagSet(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA) &&
+        !lCameraState.HasChanged(CameraState::E_FLAG_IS_PICTURE_PARADISE))                      // :160
+    {
+        CgsSound::Io::Message<FxMessage_ResetOnTrack> lMessage;                    // :165
+        lMessage.Construct(4, 0, 0, KU_FX_EFFECT_SEAT, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
+        GetLogicModule()->PostMessage(lMessage);
     }
 
     // ---- edge-triggered snapshots ---------------------------------------------
-    Nicotine::IDynamicMixer& lrMixer =
-        lpLogicModule->GetEnvironment().GetDynamicMixer();           // 826F6AC4 / 826F6ACC
+    Nicotine::IDynamicMixer& lDynamicMixer = GetLogicModule()->GetEnvironment().GetDynamicMixer();   // :175
 
-    if (lrCameraState.HasChanged(CameraState::E_FLAG_JUMP_CAMERA))                    // 826F6AC8
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_IN_AIR,
-                            lrCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA));    // 826F6B20
-    if (lrCameraState.HasChanged(CameraState::E_FLAG_CRASH_CAMERA))                   // 826F6B2C
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_CRASH,
-                            lrCameraState.IsFlagSet(CameraState::E_FLAG_CRASH_CAMERA));   // 826F6B7C
-    if (lrCameraState.HasChanged(CameraState::E_FLAG_TAKEDOWN_CAMERA))                // 826F6B88
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_TAKEDOWN,
-                            lrCameraState.IsFlagSet(CameraState::E_FLAG_TAKEDOWN_CAMERA)); // 826F6BD8
-    if (lrCameraState.HasChanged(CameraState::E_FLAG_IS_PICTURE_PARADISE))            // 826F6BE4
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_PICTURE_PARADISE,
-                            lrCameraState.IsFlagSet(CameraState::E_FLAG_IS_PICTURE_PARADISE)); // 826F6C34
+    if (lCameraState.HasChanged(CameraState::E_FLAG_JUMP_CAMERA))                               // :177
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_IN_AIR, lCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA));
+    if (lCameraState.HasChanged(CameraState::E_FLAG_CRASH_CAMERA))                              // :182
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_CRASH, lCameraState.IsFlagSet(CameraState::E_FLAG_CRASH_CAMERA));
+    if (lCameraState.HasChanged(CameraState::E_FLAG_TAKEDOWN_CAMERA))                           // :187
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_TAKEDOWN, lCameraState.IsFlagSet(CameraState::E_FLAG_TAKEDOWN_CAMERA));
+    if (lCameraState.HasChanged(CameraState::E_FLAG_IS_PICTURE_PARADISE))                       // :192
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_PICTURE_PARADISE, lCameraState.IsFlagSet(CameraState::E_FLAG_IS_PICTURE_PARADISE));
 
     // ---- game-mode driven inputs and snapshots --------------------------------
-    // 826F6C38 lwz 8(r25) vs 826F6C3C lwz 0(r25) ; 826F6C48 cmpwi 0xA.
-    // ⚠️ NOTE the value here is a plain 0/1, NOT 0x7FFF (`clrlwi r5, r11, 24`).
-    if (lpGameModeInterface->GetCurrentState()->GetGameModeType() != lpGameModeInterface->GetPreviousState()->GetGameModeType())
-        SetMixerInputValue(12,
-            lpGameModeInterface->GetCurrentState()->GetGameModeType() >= E_MODE_ONLINE_MODE_START ? 1 : 0);  // 826F6C64
+    // The value is a plain 0/1, not 0x7FFF (0x826F6C58 `clrlwi r5, r11, 24`).
+    if (lpGameModeInterface->GetCurrentState()->GetGameModeType() != lpGameModeInterface->GetPreviousState()->GetGameModeType())   // :197
+        SetMixerInputValue(12, lpGameModeInterface->GetCurrentState()->GetGameModeType() >= E_MODE_ONLINE_MODE_START ? true : false);
 
-    // 826F6C68 lwz 0xC(r25) vs 826F6C6C lwz 4(r25) ; 826F6C78 lbz 0x40(this)
-    if (lpGameModeInterface->GetCurrentState()->GetGameModeState() !=
-            lpGameModeInterface->GetPreviousState()->GetGameModeState() &&
-        !mbLockedFor100Percent)
+    if (lpGameModeInterface->GetCurrentState()->GetGameModeState() != lpGameModeInterface->GetPreviousState()->GetGameModeState() &&
+        !mbLockedFor100Percent)                                                                 // :204
     {
-        ClearEventSnapshots();                                                  // 826F6C8C
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_START, false);      // 826F6C9C
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_END,   false);      // 826F6CAC
-        lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ONLINE_JOIN, false);      // 826F6CBC
+        ClearEventSnapshots();                                                                  // :209
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_START, false);                // :211
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_END, false);
+        lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ONLINE_JOIN, false);
 
-        switch (lpGameModeInterface->GetCurrentState()->GetGameModeState())       // 826F6CC0, jpt_826F6CE0 (0..7)
+        switch (lpGameModeInterface->GetCurrentState()->GetGameModeState())                     // :215
         {
-        case E_GMS_COUNTDOWN:                                      // 0
-        case E_GMS_INTRO:                                          // 1
-            lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_START, true);   // 826F6D10
+        case E_GMS_COUNTDOWN:
+        case E_GMS_INTRO:
+            lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_START, true);             // :220
             break;
-        case E_GMS_IN_PROGRESS:                                    // 2
-            lrMixer.SetSnapshot(GetEventSnapshot(lpGameModeInterface), true);   // 826F6D54
+        case E_GMS_OUTRO:
+        case E_GMS_RESULTS:
+        case E_GMS_QUIT:
+            lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_END, true);               // :227
             break;
-        case E_GMS_OUTRO:                                          // 3
-        case E_GMS_RESULTS:                                        // 4
-        case E_GMS_QUIT:                                           // 5
-            lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_END, true);     // 826F6D28
+        case E_GMS_ONLINE_LOADING:
+        case E_GMS_ONLINE_SPLASH:
+            lDynamicMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ONLINE_JOIN, true);             // :233
             break;
-        case E_GMS_ONLINE_LOADING:                                 // 6
-        case E_GMS_ONLINE_SPLASH:                                  // 7
-            lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ONLINE_JOIN, true);   // 826F6D40
+        case E_GMS_IN_PROGRESS:
+            lDynamicMixer.SetSnapshot(GetEventSnapshot(lpGameModeInterface), true);             // :238
             break;
-        default:
-            break;                                                 // 826F6D68
         }
     }
 }

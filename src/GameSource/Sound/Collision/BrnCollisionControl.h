@@ -44,7 +44,7 @@ namespace Collision
 {
 
 struct Collision3DControl;
-struct CollisionState;
+class CollisionState;
 
 // BrnCollisionControl.h:38 (DWARF). Reuses the committed BrnEffectControl dual base
 // BY NAME. The two leaf vptrs the X360 ctor installs are produced structurally by the

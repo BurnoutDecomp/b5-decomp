@@ -61,6 +61,10 @@ namespace BrnReplays
         SoundSerialiserStaticLayout* AddTrafficEntity(const BrnTraffic::BrnTrafficIO::TrafficSoundEntity& lrEntity);
 
         // @0x82682488 -- find the per-entity state record for a recorded traffic id.
+        // @ 0x826823E0 (unnamed in the export; called by CollisionStateManager::FindEntity 0x826A046C): the recorded entity
+        // of a traffic index, or null.
+        const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* GetTrafficEntityByTrafficIndex(u16 lu16TrafficIndex);
+
         SoundSerialiserTrafficEntityState* GetTrafficEnt(u32 luEntityId);
 
         // The frame-level Read/Write below overload the base's byte-transfer Read(void*,s32) /

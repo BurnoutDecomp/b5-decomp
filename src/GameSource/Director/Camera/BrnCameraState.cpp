@@ -96,17 +96,6 @@ void CameraState::SetFlag(EFlag leFlag, bool lbValue)
 }
 
 // ----------------------------------------------------------------------------
-// BrnDirector::Camera::CameraState::HasChanged @0x8227D380
-//
-// The current flag's bit (qword at this+0x08) against the previous frame's (this+0x10), each read with
-// the index-bound assert of CgsBitArray.h:203.
-// ----------------------------------------------------------------------------
-bool CameraState::HasChanged(EFlag leFlag) const
-{
-    return mFlags.IsBitSet(static_cast<u32>(leFlag)) != mPreviousFlags.IsBitSet(static_cast<u32>(leFlag));
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::Camera::CameraState::Clear @0x82220950 (destub wave 2026-07-26)
 //
 // Reset the state:

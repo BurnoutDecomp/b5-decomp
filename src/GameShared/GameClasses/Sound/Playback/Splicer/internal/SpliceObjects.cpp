@@ -3,9 +3,11 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // RwacSystemLock, GetDefaultRwacSystem
 #include "rw/audio/core/plugins/SndPlayer1.h"
+#include "rw/audio/core/Send.h"   // Send::ConnectByPointerParams
 
 #include "rw/math/fpu/scalar_operation.h"
 #include <math.h>   // cos, fabsf
+#include <string.h> // memset
 #include <new>
 #include <stdlib.h> // rand
 #define CGS_ARTIST_SPLICEOBJECTS_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Splicer/internal/SpliceObjects.cpp"
@@ -38,26 +40,18 @@ static bool IsApproxZero( f32 afValue )
     return afValue <= 0.00000011920929f && afValue >= -0.00000011920929f;
 }
 
-SpliceSample::SpliceSample( SPLICE_SampleRef* apData,
-                            rw::audio::core::PlugIn* apSubMix )
-    : mDynamicVoicePluginPair()
-    , mpVoicePluginPair( 0 )
-    , mpSubMix( apSubMix )
-    , mpSendPlugIn( 0 )
-    , mpResamplePlugIn( 0 )
-    , mpPanningPlugIn( 0 )
-    , mLocPitch( 0.0f )
-    , mLocVol( 0.0f )
-    , mtTimeToTrigger( -1.0f )
+// ARTIST expands it in Splice::Splice (0x826DB39C..0x826DB3B8): these seven members are set, the plug-in stages, the pitch /
+// volume latches and the previous attributes are left as the block came.
+SpliceSample::SpliceSample( SPLICE_SampleRef* lpdata,
+                            rw::audio::core::PlugIn* lpSubMix )
+    : mtTimeToTrigger( -1.0f )
     , mtTimeIntoPlayback( 0.0f )
-    , mpData( apData )
-    , mLastPitch( 0.0f )
-    , mfPreviousAzimuth( 0.0f )
-    , mfPreviousVol( 0.0f )
-    , mfPreviousPitch( 0.0f )
-    , mbUsingDynamicVoice( false )
-    , mbStartVoice( false )
+    , mpData( lpdata )
 {
+    mpVoicePluginPair = 0;
+    mbUsingDynamicVoice = false;
+    mbStartVoice = false;
+    mpSubMix = lpSubMix;
 }
 
 SpliceSample::~SpliceSample()
@@ -160,14 +154,14 @@ void SpliceSample::GetEnvelopeVolume( f32& volumeenvelope )
 {
     if ( !rw::math::fpu::IsZero( GetData()->mfEnvAttack ) && mtTimeIntoPlayback < GetData()->mfEnvAttack )
     {
-        f32 lCosine = rw::math::fpu::Cos( mtTimeIntoPlayback / GetData()->mfEnvAttack );
-        volumeenvelope = ( 1.0f - lCosine ) * volumeenvelope;
+        f32 lCosine = 1.0f - rw::math::fpu::Cos( mtTimeIntoPlayback / GetData()->mfEnvAttack );
+        volumeenvelope *= lCosine;
     }
     else if ( !rw::math::fpu::IsZero( GetData()->mfEnvDecay ) && mtTimeIntoPlayback > GetData()->mfEnvDecay )
     {
-        f32 lCosine = rw::math::fpu::Cos( 1.0f - ( mtTimeIntoPlayback - GetData()->mfEnvDecay )
+        f32 lCosine = 1.0f - rw::math::fpu::Cos( 1.0f - ( mtTimeIntoPlayback - GetData()->mfEnvDecay )
                                                  / ( GetData()->mfEnvLength - GetData()->mfEnvDecay ) );
-        volumeenvelope = ( 1.0f - lCosine ) * volumeenvelope;
+        volumeenvelope *= lCosine;
         if ( volumeenvelope < 0.0f )
             volumeenvelope = 0.0f;
     }
@@ -465,25 +459,22 @@ void Splice::Play( f32 afVol, f32 afPitch, f32 afAzimuth, f32 afSpread )
 // A sample that has stopped playing is destructed (its base ~SpliceSample releases the
 // voice) and its block returned to the SpliceManager heap, and its slot cleared.
 // ============================================================================
-void Splice::Update( rw::audio::core::System* apRwacSystem, f32 afVol, f32 afPitch,
-                     f32 afAzimuth, f32 afTimeDelta, f32 afSpread )
+void Splice::Update( rw::audio::core::System* lpRwacSystem, f32 lVol, f32 lPitch,
+                     f32 lAz, f32 tDelta, f32 lSpread )
 {
-    SPLICE_Data* lpData = GetData();
-    f32 lfVol = lpData->Volume * afVol;
+    lVol *= GetData()->Volume;                          // PS3 :136
 
-    for ( int li = 0; li < lpData->Num_SampleRefs; ++li )
+    for ( int n = 0; n < GetData()->Num_SampleRefs; ++n )   // :138
     {
-        SpliceSample* lpSample = mSampleRefs[li];
-        if ( lpSample )
+        if ( mSampleRefs[n] )                           // :140
         {
-            lpSample->Update( apRwacSystem, lfVol, afPitch, afAzimuth, afTimeDelta, afSpread );
-            if ( !lpSample->IsPlaying() )
+            mSampleRefs[n]->Update( lpRwacSystem, lVol, lPitch, lAz, tDelta, lSpread );   // :148
+            if ( !mSampleRefs[n]->IsPlaying() )         // :150
             {
-                // X360 inlines the base ~SpliceSample (vptr reset to SpliceSample + FreeVoice)
-                // then frees the block through the SpliceManager heap.
-                lpSample->SpliceSample::~SpliceSample();
-                gpSpliceManager->Free( lpSample );
-                mSampleRefs[li] = 0;
+                // The base destructor explicitly for both sample classes (:152), then the manager's heap.
+                mSampleRefs[n]->SpliceSample::~SpliceSample();
+                gpSpliceManager->Free( mSampleRefs[n] );
+                mSampleRefs[n] = 0;
             }
         }
     }
@@ -534,127 +525,127 @@ u32 Splice::GetCpuTicks()
 // it, writes only pRamData, and passes it to source-stage event 0. Mono chains route
 // through plug-in 3 after initializing panner 2; stereo chains route through plug-in 2.
 // ============================================================================
-void SpliceSample::Update( rw::audio::core::System* apRwacSystem,
-                           f32 afVol, f32 afPitch, f32 afAzimuth,
-                           f32 afTimeDelta, f32 afSpread )
+void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
+                           f32 lVol, f32 lPitch, f32 lAz, f32 tDelta, f32 lSpread )
 {
-    CGS_ASSERT_AT( apRwacSystem != 0, "lpRwacSystem", CGS_ARTIST_SPLICEOBJECTS_FILE, 396);
+    // DWARF locals: lastPitchMult (cpp:407), lDuration (:434), lppPlugin (:499), and in each arm of the start block playParams,
+    // DataOffset and connectByPointerParams (:504..:526, :541..:561). The changed attributes are queued through the inline
+    // SetAttribute on lpRwacSystem's command ring (0x826A3BE0..0x826A3C08), the start block's through the out-of-line one.
+    CGS_ASSERT_AT( lpRwacSystem != 0, "lpRwacSystem", CGS_ARTIST_SPLICEOBJECTS_FILE, 396);
 
-    if ( !mpVoicePluginPair && mtTimeToTrigger < 0.0f )
+    if ( !mpVoicePluginPair && mtTimeToTrigger < 0.0f )                     // :398
         return;
 
-    const f32 lfPreviousInputPitch = mLastPitch;
-    const f32 lfPitch = mLocPitch * afPitch;
-    const f32 lfAzimuth = mpData->mfAzimuth * afSpread + afAzimuth;
-    f32 lfVolume = mpData->mfField04 * mLocVol * afVol;
-    mLastPitch = afPitch;
+    lVol = GetData()->mfField04 * mLocVol * lVol;                           // :403
+    float lastPitchMult = mLastPitch;                                       // :407
+    mLastPitch = lPitch;
+    lPitch = mLocPitch * lPitch;                                            // :409
+    lAz = GetData()->mfAzimuth * lSpread + lAz;                             // :413
 
-    if ( mtTimeToTrigger > 0.0f )
+    if ( mtTimeToTrigger > 0.0f )                                           // :416
     {
-        mtTimeToTrigger -= afTimeDelta;
-        if ( mtTimeToTrigger <= 0.0f )
+        mtTimeToTrigger -= tDelta;
+        if ( mtTimeToTrigger <= 0.0f )                                      // :419
             StartVoice();
     }
     else
     {
-        if ( !mpVoicePluginPair )
+        if ( !mpVoicePluginPair )                                           // :424
         {
-            SpliceManager::AssertCallbackFunc lpfnAssert =
-                gpSpliceManager->GetAssertCallbackFunction();
-            if ( lpfnAssert )
-                lpfnAssert( "No Voice Plug-in pair" );
+            if ( gpSpliceManager->GetAssertCallbackFunction() )
+                gpSpliceManager->GetAssertCallbackFunction()( "No Voice Plug-in pair" );
+        }
+
+        mtTimeIntoPlayback += lastPitchMult * tDelta;                       // :426
+        GetEnvelopeVolume( lVol );                                          // :428
+
+        float lDuration = GetData()->mfBasePitch / mLocPitch * GetData()->mfEnvLength;   // :434
+        if ( lDuration < mtTimeIntoPlayback || mpVoicePluginPair->mpVoice->mucState == 2 )   // :437
+        {
+            mpVoicePluginPair->mppPlugIn[0]->Event( 1, 0 );                 // :439
+            FreeVoice();                                                    // :440
         }
         else
         {
-            mtTimeIntoPlayback += lfPreviousInputPitch * afTimeDelta;
-            GetEnvelopeVolume( lfVolume );
-
-            rw::audio::core::Voice* lpVoice = mpVoicePluginPair->mpVoice;
-            const bool lbFinished =
-                (mpData->mfBasePitch / mLocPitch) * mpData->mfEnvLength
-                    < mtTimeIntoPlayback
-                || (lpVoice && lpVoice->mucState == 2);
-            if ( lbFinished )
+            if ( mpPanningPlugIn )                                          // :451
             {
-                mpVoicePluginPair->mppPlugIn[0]->Event(1, 0 );
-                FreeVoice();
+                if ( mfPreviousAzimuth != lAz )                             // :453
+                {
+                    mfPreviousAzimuth = lAz;
+                    mpPanningPlugIn->SetAttribute( lpRwacSystem, 0, lAz );
+                }
             }
-            else
-            {
-                if ( mpPanningPlugIn && mfPreviousAzimuth != lfAzimuth )
-                {
-                    mfPreviousAzimuth = lfAzimuth;
-                    rw::audio::core::PlugIn::SetAttribute(
-                        mpPanningPlugIn, 0, lfAzimuth );
-                }
 
-                CGS_ASSERT_AT( mpSendPlugIn != 0, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 462);
-                CGS_ASSERT_AT( mpResamplePlugIn != 0, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 463);
-                if ( mpSendPlugIn && mfPreviousVol != lfVolume )
-                {
-                    mfPreviousVol = lfVolume;
-                    rw::audio::core::PlugIn::SetAttribute(
-                        mpSendPlugIn, 0, lfVolume );
-                }
-                if ( mpResamplePlugIn && mfPreviousPitch != lfPitch )
-                {
-                    mfPreviousPitch = lfPitch;
-                    rw::audio::core::PlugIn::SetAttribute(
-                        mpResamplePlugIn, 0, lfPitch );
-                }
+            CGS_ASSERT_AT( mpSendPlugIn != 0, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 462);
+            CGS_ASSERT_AT( mpResamplePlugIn != 0, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 463);
+            if ( mfPreviousVol != lVol )                                    // :466
+            {
+                mfPreviousVol = lVol;
+                mpSendPlugIn->SetAttribute( lpRwacSystem, 0, lVol );
+            }
+            if ( mfPreviousPitch != lPitch )                                // :476
+            {
+                mfPreviousPitch = lPitch;
+                mpResamplePlugIn->SetAttribute( lpRwacSystem, 0, lPitch );
             }
         }
     }
 
-    if ( !mbStartVoice )
-        return;
-
-    if ( !mpVoicePluginPair )
+    if ( mbStartVoice )                                                     // :491
     {
-        SpliceManager::AssertCallbackFunc lpfnAssert =
-            gpSpliceManager->GetAssertCallbackFunction();
-        if ( lpfnAssert )
-            lpfnAssert( "No Voice Plug-in pair" );
-        return;
-    }
+        if ( !mpVoicePluginPair )                                           // :497
+        {
+            if ( gpSpliceManager->GetAssertCallbackFunction() )
+                gpSpliceManager->GetAssertCallbackFunction()( "No Voice Plug-in pair" );
+        }
 
-    rw::audio::core::PlugIn** lppPlugIns = mpVoicePluginPair->mppPlugIn;
-    rw::audio::core::SndPlayer1::PlayLegacyParams lPlay = {};
-    lPlay.pRamData = gpSpliceManager->GetSampleData(
-        static_cast<SPLICE_TYPE>(mpData->mcSpliceType), mpData->muSampleId );
+        rw::audio::core::PlugIn** lppPlugin = mpVoicePluginPair->mppPlugIn; // :499
+        if ( mpPanningPlugIn )                                              // :501
+        {
+            rw::audio::core::SndPlayer1::PlayParams playParams;
+            memset( &playParams, 0, sizeof( playParams ) );                 // :505
+            playParams.startTime = 0.0;
+            playParams.expelMode = 0.0f;
+            int DataOffset = gpSpliceManager->GetSpliceContainer( GetData()->mcSpliceType )->mpTableOfContents[GetData()->muSampleId];
+            playParams.pRamData = gpSpliceManager->GetSpliceContainer( GetData()->mcSpliceType )->mpSampleData + DataOffset;
+            lppPlugin[0]->Event( 0, &playParams );                          // :514
 
-    lppPlugIns[0]->Event(0, &lPlay );
-    rw::audio::core::PlugIn::SetAttribute( lppPlugIns[1], 0, 0.0f );
+            rw::audio::core::PlugIn::SetAttribute( lppPlugin[1], 0, 0.0f ); // :518
+            rw::audio::core::PlugIn::SetAttribute( lppPlugin[2], 0, 0.0f ); // :522
 
-    void* lapRoute[1] = { mpSubMix };
-    if ( mpPanningPlugIn )
-    {
-        rw::audio::core::PlugIn::SetAttribute( lppPlugIns[2], 0, 0.0f );
-        lppPlugIns[3]->Event(0, lapRoute );
-        rw::audio::core::PlugIn::SetAttribute( lppPlugIns[3], 0, 0.0f );
-        mfPreviousAzimuth = lfAzimuth;
-        rw::audio::core::PlugIn::SetAttribute(
-            mpPanningPlugIn, 0, lfAzimuth );
-    }
-    else
-    {
-        lppPlugIns[2]->Event(0, lapRoute );
-        rw::audio::core::PlugIn::SetAttribute( lppPlugIns[2], 0, 0.0f );
-    }
+            rw::audio::core::Send::ConnectByPointerParams connectByPointerParams;
+            connectByPointerParams.pSubMix = mpSubMix;
+            lppPlugin[3]->Event( 0, &connectByPointerParams );              // :530
+            rw::audio::core::PlugIn::SetAttribute( lppPlugin[3], 0, 0.0f ); // :532
 
-    CGS_ASSERT_AT( mpSendPlugIn != 0, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 570);
-    CGS_ASSERT_AT( mpResamplePlugIn != 0, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 571);
-    if ( mpResamplePlugIn )
-    {
-        rw::audio::core::PlugIn::SetAttribute(
-            mpResamplePlugIn, 0, lfPitch );
-        mfPreviousPitch = lfPitch;
+            mfPreviousAzimuth = lAz;
+            mpPanningPlugIn->SetAttribute( lpRwacSystem, 0, lAz );
+        }
+        else
+        {
+            rw::audio::core::SndPlayer1::PlayParams playParams;
+            memset( &playParams, 0, sizeof( playParams ) );                 // :542
+            playParams.startTime = 0.0;
+            playParams.expelMode = 0.0f;
+            int DataOffset = gpSpliceManager->GetSpliceContainer( GetData()->mcSpliceType )->mpTableOfContents[GetData()->muSampleId];
+            playParams.pRamData = gpSpliceManager->GetSpliceContainer( GetData()->mcSpliceType )->mpSampleData + DataOffset;
+            lppPlugin[0]->Event( 0, &playParams );                          // :551
+
+            rw::audio::core::PlugIn::SetAttribute( lppPlugin[1], 0, 0.0f ); // :555
+
+            rw::audio::core::Send::ConnectByPointerParams connectByPointerParams;
+            connectByPointerParams.pSubMix = mpSubMix;
+            lppPlugin[2]->Event( 0, &connectByPointerParams );              // :565
+            rw::audio::core::PlugIn::SetAttribute( lppPlugin[2], 0, 0.0f ); // :567
+        }
+
+        CGS_ASSERT_AT( mpSendPlugIn != 0, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 570);
+        CGS_ASSERT_AT( mpResamplePlugIn != 0, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 571);
+        mpResamplePlugIn->SetAttribute( lpRwacSystem, 0, lPitch );
+        mfPreviousPitch = lPitch;
+        mpSendPlugIn->SetAttribute( lpRwacSystem, 0, lVol );                // :576
+        mfPreviousVol = lVol;
+
+        mbStartVoice = false;
     }
-    if ( mpSendPlugIn )
-    {
-        rw::audio::core::PlugIn::SetAttribute(
-            mpSendPlugIn, 0, lfVolume );
-        mfPreviousVol = lfVolume;
-    }
-    mbStartVoice = false;
 }

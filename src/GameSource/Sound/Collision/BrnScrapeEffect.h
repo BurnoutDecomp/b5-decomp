@@ -43,7 +43,7 @@ namespace Collision
 // Opaque forward decls (linked BY POINTER only; homed in their own headers).
 struct Collision3DControl;
 struct CollisionControl;
-struct CollisionState;
+class CollisionState;
 
 // The per-scrape descriptor MapScrapeToMaterial reads (maObjectId pair); full home
 // is BrnCollisionDataStructures.h.

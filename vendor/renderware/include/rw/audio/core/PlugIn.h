@@ -478,6 +478,11 @@ public:
     int GetCommandBufferHighWater() const { return muDeferredRingHighWater; }
     // Audio PDB system.h:3073; Release inlines it at ARTIST 0x82B6FA2C.
     bool CommandBufferEmpty() const { return muDeferredRingCursor == 0; }
+    // DWARF system.h:1240, header-inline (PS3 system.h:1249).
+    void Assert(const char *pExpression, const char *pInfo, const char *pFile, int line) const
+    {
+        mpAssertImplementation(this, pExpression, pInfo, pFile, line);
+    }
 
 private:
     // The singleton: DWARF system.h:3112 `static System *spInstance` (private), PS3
@@ -518,6 +523,8 @@ public:
                                                   //   {mpSystem,mpUpperLimit,mpLowerLimit,mpTop} @dword_83271930;
                                                   //   Mixer::Mixer @0x82B6D880 seeds it; AiffWriter/Delay read
                                                   //   slot [3] (mpTop) as the scratch-stack top)
+    // +0x04  DWARF system.h:3071, the assert sink Assert() calls (ARTIST SpliceManager::LoadSplice 0x826C3368 `lwz r10, 4(r3)`).
+    void (*mpAssertImplementation)(const System *, const char *, const char *, const char *, int);
     f64 mfSystemTime;                             // +0x08  (PDB: mSystemTime; CreateInstance seeds 0.0
                                                   //   (dbl_82001CA8); the Profiler samples it -- via its
                                                   //   mpTimeSource=System -- as its wall clock)

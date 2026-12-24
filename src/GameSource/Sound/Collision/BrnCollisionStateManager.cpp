@@ -68,6 +68,7 @@ namespace Collision
 // splat of a literal the CRT stores (ARTIST 0x82C63190..0x82C63208). Two have readers: KF_MAX_IMPULSE is the impulse lane of a
 // glass, broken-joint and detached-part collision (0x826BE1F0, 0x826BE338, 0x826BE518), KF_CULLAGAINSTPLAYING_IMPULSE scales
 // the input impulse CullAgainstPlaying compares (0x826BE668). The other two have none: DWARF order and exact body.
+static f32 KF_MIN_TIME_BETWEEN_SIMILAR_COLLISIONS = 0.3f;       // DWARF cpp:59, .data 0x82F2CEEC
 static VecFloat KF_MINIMUM_DISTANCE_BETWEEN_COLLISIONS(2.0f);   // 0x82FFBF30, from 0x82001D9C
 static VecFloat KF_BODYPART_MASS_THRESHOLD(10.0f);              // 0x83008340, from 0x82004A20
 static VecFloat KF_MAX_IMPULSE(3.0f);                           // 0x82FFBF60, from 0x82004270
@@ -170,45 +171,51 @@ void CollisionStateManager::Debug_GetMaterialBitfieldNames(
 }
 
 // ARTIST 0x8269F518 (export hole, decoded with ppcdis) and 0x8269FA08.
+// DWARF locals: luOrientationLog2 (cpp:1541), luActionLog2 (:1542); one statement (PS3 :1545). The materials go through the
+// pointer overload (0x8269F6A0..0x8269F6BC saves and restores the print mode).
 void InputCollision::DebugPrint(const CollisionStateManager& lCollisionManager) const
 {
-    CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-    const char* lpcA = lCollisionManager.Debug_GetMaterialName(maMaterial[0], mePipeline);
-    const char* lpcB = lCollisionManager.Debug_GetMaterialName(maMaterial[1], E_REGULAR);
-    lrLog << "[" << lCollisionManager.GetCurTime() << "]"
-          << " Material A(" << CgsDev::E_PRINTMODE_HEXONCE << maMaterial[0] << "): "
-          << (lpcA ? lpcA : "<NULLSTRING>") << "\t"
-          << " Material B(" << CgsDev::E_PRINTMODE_HEXONCE << maMaterial[1] << "): "
-          << (lpcB ? lpcB : "<NULLSTRING>") << "\t"
-          << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[0]) << "\t"
-          << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[1]) << "\t"
-          << " Impulse: " << maParameter[0].GetVector().x << "\t"
-          << " CamDist: " << std::sqrt(maParameter[1].GetVector().x) << "\t"
-          << " Orientation: " << KAPC_ORIENTATION_NAMES[DebugFlagIndex(meOrientation)] << "\t"
-          << " Action: " << KAPC_ACTION_NAMES[DebugFlagIndex(meAction)] << "\t"
-          << " Cull: " << (mbCull ? "true" : "false") << "\n";
+    u32 luOrientationLog2 = DebugFlagIndex(meOrientation);
+    u32 luActionLog2 = DebugFlagIndex(meAction);
+    BrnSound::Debug::DebugComponent::mLogCombined
+        << "[" << lCollisionManager.GetCurTime() << "]"
+        << " Material A(" << reinterpret_cast<void*>(static_cast<uintptr_t>(maMaterial[0])) << "): "
+        << lCollisionManager.Debug_GetMaterialName(maMaterial[0], mePipeline) << "\t"
+        << " Material B(" << reinterpret_cast<void*>(static_cast<uintptr_t>(maMaterial[1])) << "): "
+        << lCollisionManager.Debug_GetMaterialName(maMaterial[1], E_REGULAR) << "\t"
+        << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[0]) << "\t"
+        << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[1]) << "\t"
+        << " Impulse: " << maParameter[0].GetFloat() << "\t"
+        << " CamDist: " << static_cast<f32>(rw::math::fpu::Sqrt(maParameter[1])) << "\t"
+        << " Orientation: " << KAPC_ORIENTATION_NAMES[luOrientationLog2] << "\t"
+        << " Action: " << KAPC_ACTION_NAMES[luActionLog2] << "\t"
+        << " Cull: " << (mbCull ? "true" : "false") << "\t"
+        << "\n";
 }
 
+// DWARF locals: luOrientationLog2 (cpp:1577), luActionLog2 (:1578), luImpactTimeLog2 (:1579).
 void OutputCollision::DebugPrint(const CollisionStateManager& lCollisionManager) const
 {
-    CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-    const char* lpcA = lCollisionManager.Debug_GetMaterialName(maMaterial[0], mePipeline);
-    const char* lpcB = lCollisionManager.Debug_GetMaterialName(maMaterial[1], InputCollision::E_REGULAR);
-    lrLog << "[" << lCollisionManager.GetCurTime() << "]"
-          << " Material A(" << CgsDev::E_PRINTMODE_HEXONCE << maMaterial[0] << "): "
-          << (lpcA ? lpcA : "<NULLSTRING>") << "\t"
-          << " Material B(" << CgsDev::E_PRINTMODE_HEXONCE << maMaterial[1] << "): "
-          << (lpcB ? lpcB : "<NULLSTRING>") << "\t"
-          << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[0]) << "\t"
-          << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[1]) << "\t"
-          << " Impulse: " << maParameter[0].GetVector().x << "\t"
-          << " BinIndex: " << static_cast<s32>(miBinIndex) << "\t"
-          << " Priority: " << mfPriority << "\t"
-          << " Orientation: " << KAPC_ORIENTATION_NAMES[DebugFlagIndex(meOrientation)] << "\t"
-          << " Action: " << KAPC_ACTION_NAMES[DebugFlagIndex(meAction)] << "\t"
-          << " Fatal:" << KAPC_FATALITY_NAMES[meFatality]
-          << " ImpT:" << KAPC_IMPACT_TIME_NAMES[DebugFlagIndex(meImpactTime)] << "\t"
-          << " CamDist: " << std::sqrt(maParameter[1].GetVector().x) << "\t\n";
+    u32 luOrientationLog2 = DebugFlagIndex(meOrientation);
+    u32 luActionLog2 = DebugFlagIndex(meAction);
+    u32 luImpactTimeLog2 = DebugFlagIndex(meImpactTime);
+    BrnSound::Debug::DebugComponent::mLogCombined
+        << "[" << lCollisionManager.GetCurTime() << "]"
+        << " Material A(" << CgsDev::E_PRINTMODE_HEXONCE << maMaterial[0] << "): "
+        << lCollisionManager.Debug_GetMaterialName(maMaterial[0], mePipeline) << "\t"
+        << " Material B(" << CgsDev::E_PRINTMODE_HEXONCE << maMaterial[1] << "): "
+        << lCollisionManager.Debug_GetMaterialName(maMaterial[1], InputCollision::E_REGULAR) << "\t"
+        << " EntityA: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[0]) << "\t"
+        << " EntityB: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maEntityID[1]) << "\t"
+        << " Impulse: " << maParameter[0].GetFloat() << "\t"
+        << " BinIndex: " << miBinIndex << "\t"
+        << " Priority: " << mfPriority << "\t"
+        << " Orientation: " << KAPC_ORIENTATION_NAMES[luOrientationLog2] << "\t"
+        << " Action: " << KAPC_ACTION_NAMES[luActionLog2] << "\t"
+        << " Fatal:" << KAPC_FATALITY_NAMES[meFatality]
+        << " ImpT:" << KAPC_IMPACT_TIME_NAMES[luImpactTimeLog2] << "\t"
+        << " CamDist: " << static_cast<f32>(rw::math::vpu::Sqrt(maParameter[1])) << "\t"
+        << "\n";
 }
 
 // ---------------------------------------------------------------------------
@@ -402,8 +409,7 @@ bool CollisionStateManager::Prepare()
         bool lbBanksLoaded = true;                                                  // :455
         for (u32 i = 0; i < E_COLLISION_SPLICE_BANK_MAX; ++i)                       // :456
         {
-            if (!mCollisionSplicerBank[i].IsLoaded())                               // :461
-                lbBanksLoaded = false;
+            lbBanksLoaded = lbBanksLoaded && mCollisionSplicerBank[i].IsLoaded();   // :458
         }
         if (!mScrapesCsisInterface.IsLoaded() ||
             !mScrapesAemsBank.IsLoaded() ||
@@ -460,9 +466,7 @@ void CollisionStateManager::ResourcesAreReady()
     // (`ld r10,0x50(r1)` / `stdx`, 0x826D3824..0x826D3830) and BuildPropToMaterialTable follows unconditionally.
     if (mbBoundToProps)
     {
-        char lacResourceName[KI_CGSID_STRING_LEN];   // not a DWARF local (the list is empty): the 0x58(r1) buffer of ARTIST's inlined id-to-name helper
-        CgsIDUnCompress(0xA773D7113DF454BFull, lacResourceName);
-        mPropDataResourceHandle = GetAsset(0, lacResourceName);
+        mPropDataResourceHandle = GetAsset(0, static_cast<CgsID>(0xA773D7113DF454BFull));
         BuildPropToMaterialTable();
     }
 }
@@ -547,7 +551,7 @@ CollisionStateManager::FindInScrapeHistory( const BrnSound::Logic::Collision::Sc
 // then attaches the resolved output. A bin with no eligible sample is a successful
 // no-op, matching ARTIST.
 // ---------------------------------------------------------------------------
-int CollisionStateManager::PlayCollision(OutputCollision* lpCollision)
+bool CollisionStateManager::PlayCollision(OutputCollision* lpCollision)
 {
     // ARTIST 0x82704028: no null test of the collision, no test of the sampled id after the pick; a collision
     // already without a sample (-1) takes the shared success return (0x82704044 beq -> 0x82704140).
@@ -559,10 +563,10 @@ int CollisionStateManager::PlayCollision(OutputCollision* lpCollision)
             switch (lpCollision->mePipeline)
             {
             case InputCollision::E_REGULAR:
-                GetRandomSampleID<Attrib::Gen::crashbin>(*lpCollision);
+                GetRandomSampleID<Attrib::Gen::crashbin>(lpCollision);
                 break;
             case InputCollision::E_PROP:
-                GetRandomSampleID<Attrib::Gen::propscrashbin>(*lpCollision);
+                GetRandomSampleID<Attrib::Gen::propscrashbin>(lpCollision);
                 break;
             default:
                 CGS_FAIL_AT("Bad pipeline", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 714);   // 0x82704074..0x82704090
@@ -630,43 +634,48 @@ void CollisionStateManager::SetCollisionBinList(
     }
 }
 
+// DWARF locals: lpPhysics (cpp:3321), luReslovedCount (:3323), i (:3327), j (:3329 / :3348), lID (:3331). Nothing clears the
+// table here (its constructor did) and there is no null test on the resource.
 void CollisionStateManager::BuildPropToMaterialTable()
 {
-    const u32 luMappingCount = mPropMaterialMappings.MappingCount();
-    CGS_ASSERT(luMappingCount < 500u, "mPropMaterialMappings.MappingCount() < KU_MAX_PROP_TYPES");
+    CgsResource::ResourcePtr<BrnPhysics::Props::PropPhysicsDataHeader> lpPhysics(mPropDataResourceHandle);
+    u32 luReslovedCount = 0;
 
-    for (u32 luIndex = 0; luIndex < 500u; ++luIndex)
-        maPropToMaterialMappings[luIndex] = PropToMaterialMapping();
+    CGS_ASSERT_AT((u32)mPropMaterialMappings.MappingCount() < 500u /* BrnPhysics::Props::KU_MAX_PROP_TYPES */,
+                  "(uint32_t)mPropMaterialMappings.MappingCount() < BrnPhysics::Props::KU_MAX_PROP_TYPES",
+                  KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3429);
 
-    const BrnPhysics::Props::PropPhysicsDataHeader* lpPropPhysics = 0;
-    if (mPropDataResourceHandle.mpResourceMemory)
+    for (s32 i = 0; i < static_cast<s32>(mPropMaterialMappings.MappingCount()); ++i)
     {
-        lpPropPhysics = *reinterpret_cast<
-            BrnPhysics::Props::PropPhysicsDataHeader* const*>(
-                mPropDataResourceHandle.mpResourceMemory);
-    }
-    if (!lpPropPhysics)
-        return;
-
-    for (u32 luMapping = 0; luMapping < luMappingCount; ++luMapping)
-    {
-        const u64 luCgsId = mPropMaterialMappings.CgsIds(luMapping);
-        for (u32 luType = 0;
-             luType < lpPropPhysics->GetNumberOfPropTypes(); ++luType)
+        for (u32 j = 0; j < lpPhysics->GetNumberOfPropTypes(); ++j)
         {
-            const BrnPhysics::Props::PropTypeData* lpType =
-                lpPropPhysics->GetType(luType);
-            if (lpType && lpType->GetResourceId().GetHash() == luCgsId)
+            CgsResource::ID lID;
+            lID.SetHash(mPropMaterialMappings.CgsIds(i));
+            if (lpPhysics->GetType(j)->GetResourceId() == lID)
             {
-                CGS_ASSERT(!maPropToMaterialMappings[luType].mbValid,
-                           "!maPropToMaterialMappings[luType].mbValid");
-                maPropToMaterialMappings[luType].muMaterialIndex =
-                    mPropMaterialMappings.MaterialIndices(luMapping);
-                maPropToMaterialMappings[luType].mbValid = true;
+                CGS_ASSERT_AT(!maPropToMaterialMappings[j].mbValid, "!maPropToMaterialMappings[ j ].mbValid",
+                              KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3441);
+                maPropToMaterialMappings[j].muMaterialIndex = mPropMaterialMappings.MaterialIndices(i);
+                maPropToMaterialMappings[j].mbValid = true;
+                ++luReslovedCount;
                 break;
             }
         }
     }
+
+    for (u32 j = 0; j < lpPhysics->GetNumberOfPropTypes(); ++j)
+    {
+        if (!maPropToMaterialMappings[j].mbValid)
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "[SOUND] Warning: No Prop mapping for Prop: " << lpPhysics->GetType(j)->GetResourceId() << "\n";
+        }
+    }
+
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        *CgsDev::Log::gpDebugPrint << "[CollisionStateMgr]: - Resolved " << luReslovedCount << " prop mappings, out of "
+                                   << lpPhysics->GetNumberOfPropTypes() << " and " << static_cast<s32>(mPropMaterialMappings.MappingCount())
+                                   << " audio materials.\n";
 }
 
 bool CollisionStateManager::MapPropTypeToMaterial(
@@ -771,28 +780,6 @@ EeMaterialType MapEntityIdToMaterial(CgsSceneManager::EntityId lEntityId, s32 li
     }
 }
 
-namespace
-{
-    // ARTIST8269EF10: use the original VMX minimum, including NaN,
-    // signed-zero and denormal behavior.
-    f32 VminfpLane(f32 lfA, f32 lfB)
-    {
-        const Vector3 lA(XMVectorSet(lfA, lfA, lfA, lfA));
-        const Vector3 lB(XMVectorSet(lfB, lfB, lfB, lfB));
-        return __vminfp(__lvx(&lA, 0), __lvx(&lB, 0)).x;
-    }
-
-    f32 NormalLane(const Vector3& lrRow, const Vector3& lrNormal)
-    {
-        const __vector4 lvRow = __lvx(&lrRow, 0);
-        const __vector4 lvNormal = __lvx(&lrNormal, 0);
-        __vector4 lvValue = __vmulfp(__vspltw(lvRow, 0), __vspltw(lvNormal, 0));
-        lvValue = __vmaddfp(__vspltw(lvRow, 1), __vspltw(lvNormal, 1), lvValue);
-        lvValue = __vmaddfp(__vspltw(lvRow, 2), __vspltw(lvNormal, 2), lvValue);
-        return lvValue.x;
-    }
-}
-
 // ---------------------------------------------------------------------------
 // MapPositionToOrientationUsingBox  @ 0x8269ED18  (DWARF cpp:190)
 //
@@ -809,100 +796,81 @@ namespace
 // The normal is read only by the debug print ("Normal:"), and the fourth vector not at all.
 // ---------------------------------------------------------------------------
 AttribSys::Enums::eOrientation::eOrientation MapPositionToOrientationUsingBox(
-    Vector3 lPosition, Vector3 lNormal, Matrix44Affine lTransform, Vector3 /*lUnused*/,
-    Vector3 lComOffset, Vector3 lMin, Vector3 lMax)
+    Vector3 lPosition, Vector3 lNormal, const Matrix44Affine& lTransform, Vector3 /*unnamed in DWARF*/,
+    Vector3 lCommOffset, Vector3 lMin, Vector3 lMax)
 {
     using namespace AttribSys::Enums::eOrientation;
+    using rw::math::vpu::Abs;
 
-    const Vector3* lapRows[3] = { &lTransform.Right(), &lTransform.Up(), &lTransform.At() };
-    const Vector3& lrTranslation = lTransform.Pos();
-    f32 lafLocal[3];
-    for (u32 luAxis = 0; luAxis < 3u; ++luAxis)
-    {
-        const Vector3& lrRow = *lapRows[luAxis];
-        f32 lfLocal = -lrTranslation.GetVector().z * lrRow.GetVector().z;
-        lfLocal = -lrTranslation.GetVector().y * lrRow.GetVector().y + lfLocal;
-        lfLocal = -lrTranslation.GetVector().x * lrRow.GetVector().x + lfLocal;
-        lfLocal = lrRow.GetVector().x * lPosition.GetVector().x + lfLocal;
-        lfLocal = lrRow.GetVector().y * lPosition.GetVector().y + lfLocal;
-        lfLocal = lrRow.GetVector().z * lPosition.GetVector().z + lfLocal;
-        lafLocal[luAxis] = lfLocal;
-    }
-    const f32 lfLocalX = lafLocal[0] - lComOffset.GetVector().x;
-    const f32 lfLocalY = lafLocal[1] - lComOffset.GetVector().y;
-    const f32 lfLocalZ = lafLocal[2] - lComOffset.GetVector().z;
+    Matrix44Affine lInverse = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lTransform);              // cpp:195
+    Vector3 lLocalNormal = rw::math::vpu::TransformVector(lNormal, lInverse);                             // :196
+    Vector3 lLocalPoint = rw::math::vpu::TransformPoint(lPosition, lInverse);                             // :197
+    lLocalPoint -= lCommOffset;
 
-    const f32 lfFrontDist  = std::fabs(lfLocalZ - lMax.GetVector().z) * KV_DIRECTION_BIAS.GetVector().z;
-    const f32 lfBackDist   = std::fabs(lfLocalZ - lMin.GetVector().z) * KV_DIRECTION_BIAS.GetVector().z;
-    const f32 lfLeftDist   = std::fabs(lfLocalX - lMin.GetVector().x) * KV_DIRECTION_BIAS.GetVector().x;
-    const f32 lfRightDist  = std::fabs(lfLocalX - lMax.GetVector().x) * KV_DIRECTION_BIAS.GetVector().x;
-    const f32 lfTopDist    = std::fabs(lfLocalY - lMax.GetVector().y) * KV_DIRECTION_BIAS.GetVector().y;
-    const f32 lfBottomDist = std::fabs(lfLocalY - lMin.GetVector().y) * KV_DIRECTION_BIAS.GetVector().y;
+    VecFloat lDistanceToFront = Abs(lLocalPoint.GetZ() - lMax.GetZ()) * KV_DIRECTION_BIAS.GetZ();         // :203
+    VecFloat lDistanceToBack = Abs(lLocalPoint.GetZ() - lMin.GetZ()) * KV_DIRECTION_BIAS.GetZ();          // :204
+    VecFloat lDistanceToRight = Abs(lLocalPoint.GetX() - lMax.GetX()) * KV_DIRECTION_BIAS.GetX();         // :207
+    VecFloat lDistanceToLeft = Abs(lLocalPoint.GetX() - lMin.GetX()) * KV_DIRECTION_BIAS.GetX();          // :208
+    VecFloat lDistanceToTop = Abs(lLocalPoint.GetY() - lMax.GetY()) * KV_DIRECTION_BIAS.GetY();           // :211
+    VecFloat lDistanceToBottom = Abs(lLocalPoint.GetY() - lMin.GetY()) * KV_DIRECTION_BIAS.GetY();        // :212
 
-    eOrientation leOrientation = Front;
-    f32 lfNearest = lfFrontDist;
-    if (lfNearest > lfBackDist)
+    eOrientation lCurrentClosest = Front;                                                                 // :215
+    VecFloat lClosest = lDistanceToFront;                                                                 // :216
+    if (lClosest > lDistanceToBack)
     {
-        lfNearest = lfBackDist;
-        leOrientation = Rear;
+        lClosest = lDistanceToBack;
+        lCurrentClosest = Rear;
     }
-    if (lfNearest > lfLeftDist || lfNearest > lfRightDist)
+    if (lClosest > lDistanceToLeft || lClosest > lDistanceToRight)
     {
-        // 0x8269EF0C li r25, 2 ; 0x8269EF10 vminfp v10, v7, v8: a NaN side distance makes the nearest
-        // distance NaN, so the Roof (0x8269EF18) and Bottom (0x8269EF38) vcmpgtfp. tests fail after it.
-        leOrientation = Side;
-        lfNearest = VminfpLane(lfLeftDist, lfRightDist);
+        // 0x8269EF10 vminfp: a NaN side distance makes the nearest distance NaN, so the two tests below fail after it.
+        lClosest = rw::math::vpu::Min(lDistanceToLeft, lDistanceToRight);
+        lCurrentClosest = Side;
     }
-    if (lfNearest > lfTopDist)
+    if (lClosest > lDistanceToTop)
     {
-        lfNearest = lfTopDist;
-        leOrientation = Roof;
+        lClosest = lDistanceToTop;
+        lCurrentClosest = Roof;
     }
-    if (lfNearest > lfBottomDist)
-        leOrientation = Bottom;
+    if (lClosest > lDistanceToBottom)
+    {
+        lClosest = lDistanceToBottom;
+        lCurrentClosest = Bottom;
+    }
 
     if (KI_DEBUG_DRAW_ORIENATION_BOX)
     {
-        CgsDev::DebugInterface lDebug;
-        const Vector3 lBoxMin(XMVectorSet(lMin.GetVector().x+lComOffset.GetVector().x, lMin.GetVector().y+lComOffset.GetVector().y,
-                                lMin.GetVector().z+lComOffset.GetVector().z, lMin.GetVector().w+lComOffset.GetVector().w));
-        const Vector3 lBoxMax(XMVectorSet(lMax.GetVector().x+lComOffset.GetVector().x, lMax.GetVector().y+lComOffset.GetVector().y,
-                                lMax.GetVector().z+lComOffset.GetVector().z, lMax.GetVector().w+lComOffset.GetVector().w));
-        lDebug.GetRender().DrawBox(lBoxMin, lBoxMax, lTransform, rw::RGBA(160, 255, 0, 255));
-        const Vector3 lLocal(XMVectorSet(lfLocalX, lfLocalY, lfLocalZ, 0.0f));
-        const __vector4 lvLocal = __lvx(&lLocal, 0);
-        __vector4 lvDrawPosition = __vmaddfp(__lvx(&lTransform.Right(), 0),
-            __vspltw(lvLocal, 0), __lvx(&lTransform.Pos(), 0));
-        lvDrawPosition = __vmaddfp(__lvx(&lTransform.Up(), 0), __vspltw(lvLocal, 1), lvDrawPosition);
-        lvDrawPosition = __vmaddfp(__lvx(&lTransform.At(), 0), __vspltw(lvLocal, 2), lvDrawPosition);
-        Vector3 lDrawPosition;
-        __stvx(lvDrawPosition, &lDrawPosition, 0);
-        const Vector3 lArrowEnd(XMVectorSet(lDrawPosition.GetVector().x+lNormal.GetVector().x, lDrawPosition.GetVector().y+lNormal.GetVector().y,
-                                  lDrawPosition.GetVector().z+lNormal.GetVector().z, lDrawPosition.GetVector().w+lNormal.GetVector().w));
-        lDebug.GetRender().DrawSphere(lDrawPosition, 0.33f, rw::RGBA(255, 255, 255, 255));
-        lDebug.GetRender().DrawArrow(lDrawPosition, lArrowEnd, rw::RGBA(255, 255, 255, 255));
+        Vector3 lBoxSup = lMax + lCommOffset;                                                             // :255
+        Vector3 lBoxInf = lMin + lCommOffset;                                                             // :256
+        CgsDev::DebugInterface lDebugInterface;                                                           // :258
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();                                  // :259
+        lDebugRender.DrawBox(lBoxInf, lBoxSup, lTransform, rw::RGBA(160, 255, 0, 255));
+        bool KB_DRAW_SPHERE = true;                                                                       // :263
+        if (KB_DRAW_SPHERE)
+            lDebugRender.DrawSphere(rw::math::vpu::TransformPoint(lLocalPoint, lTransform), 0.33f /* 0x820AFCDC */,
+                                    rw::RGBA(255, 255, 255, 255));
+        lDebugRender.DrawArrow(rw::math::vpu::TransformPoint(lLocalPoint, lTransform),
+                               rw::math::vpu::TransformPoint(lLocalPoint, lTransform) + lNormal, rw::RGBA(255, 255, 255, 255));
     }
     if (KI_DEBUG_SPEW_ORIENTATION)
     {
-        CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-        lrLog << "Orienation: " << "Orientation: " << KAPC_ORIENTATION_NAMES[DebugFlagIndex(leOrientation)] << "\tPosition: ";
-        lrLog.AppendFormat("(%f, %f, %f)", lfLocalX, lfLocalY, lfLocalZ);
-        lrLog << "\tNormal: ";
-        lrLog.AppendFormat("(%f, %f, %f)", NormalLane(lTransform.Right(), lNormal),
-                           NormalLane(lTransform.Up(), lNormal), NormalLane(lTransform.At(), lNormal));
-        lrLog << "\tFrontDist: " << lfFrontDist << "\tBackDist: " << lfBackDist
-              << "\tLeftDist: " << lfLeftDist << "\tRightDist: " << lfRightDist
-              << "\tTopDist: " << lfTopDist << "\tBottomDist: " << lfBottomDist << "\tAt: ";
-        lrLog.AppendFormat("(%f, %f, %f)", lTransform.At().GetVector().x, lTransform.At().GetVector().y, lTransform.At().GetVector().z);
-        lrLog << "\tUp: ";
-        lrLog.AppendFormat("(%f, %f, %f)", lTransform.Up().GetVector().x, lTransform.Up().GetVector().y, lTransform.Up().GetVector().z);
-        lrLog << "\tRight: ";
-        lrLog.AppendFormat("(%f, %f, %f)", lTransform.Right().GetVector().x, lTransform.Right().GetVector().y, lTransform.Right().GetVector().z);
-        lrLog << "\tPos: ";
-        lrLog.AppendFormat("(%f, %f, %f)", lTransform.Pos().GetVector().x, lTransform.Pos().GetVector().y, lTransform.Pos().GetVector().z);
-        lrLog << "\t\n";
+        BrnSound::Debug::DebugComponent::mLogCombined
+            << "Orienation: " << "Orientation: " << KAPC_ORIENTATION_NAMES[DebugFlagIndex(lCurrentClosest)] << "\t"
+            << "Position: " << lLocalPoint << "\t"
+            << "Normal: " << lLocalNormal << "\t"
+            << "FrontDist: " << lDistanceToFront.GetFloat() << "\t"
+            << "BackDist: " << lDistanceToBack.GetFloat() << "\t"
+            << "LeftDist: " << lDistanceToLeft.GetFloat() << "\t"
+            << "RightDist: " << lDistanceToRight.GetFloat() << "\t"
+            << "TopDist: " << lDistanceToTop.GetFloat() << "\t"
+            << "BottomDist: " << lDistanceToBottom.GetFloat() << "\t"
+            << "At: " << lTransform.At() << "\t"
+            << "Up: " << lTransform.Up() << "\t"
+            << "Right: " << lTransform.Right() << "\t"
+            << "Pos: " << lTransform.Pos() << "\t"
+            << "\n";
     }
-    return leOrientation;
+    return lCurrentClosest;
 }
 
 // ---------------------------------------------------------------------------
@@ -921,25 +889,23 @@ AttribSys::Enums::eOrientation::eOrientation MapPositionToOrientationUsingBox(
 // matrix (the manager's mFrameInformation.mPlayerTransform) is never read -- r3 is overwritten
 // by `addi r3, r30, 0xCF0`.
 // ---------------------------------------------------------------------------
-bool MapPositionToOrientation(Matrix44Affine /*lTransform*/, Vector3 lPosition, Vector3 lNormal,
+bool MapPositionToOrientation(const Matrix44Affine& /*lTransform*/, Vector3 lPosition, Vector3 lNormal,
                               CgsSceneManager::EntityId lVehicleIdA, CgsSceneManager::EntityId lVehicleIdB,
                               const CollisionStateManager& lMgr,
                               AttribSys::Enums::eOrientation::eOrientation& leOrientation)
 {
-    if (GetEntityOwner(lVehicleIdA) == KU_ENTITY_OWNER_RACE_CAR)
+    if (lVehicleIdA.GetOwner() == KU_ENTITY_OWNER_RACE_CAR)
     {
-        const u32 luIndex = GetEntityIndex(lVehicleIdA);
-        CGS_ASSERT_AT(luIndex < RaceCarCache::KU_MAX_NUM_RACE_CARS,
+        CGS_ASSERT_AT(lVehicleIdA.GetEntityIndex() < RaceCarCache::KU_MAX_NUM_RACE_CARS,
                    "lVehicleIdA.GetEntityIndex() < BrnPhysics::Vehicle::ku8MaxNumRaceCars", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 327);
-        const RaceCarCache::RaceCarCacheNode* lpCar = lMgr.GetRaceCarCache().GetRaceCar(luIndex);
+        const RaceCarCache::RaceCarCacheNode* lpCar = lMgr.GetRaceCarCache().GetRaceCar(lVehicleIdA.GetEntityIndex());
         if (lpCar && lpCar->mbActive.GetPrevious())
         {
-            const Vector3 lZero(XMVectorSet( 0.0f, 0.0f, 0.0f, 0.0f ));   // vspltisw v3, 0
             leOrientation = MapPositionToOrientationUsingBox(
-                lPosition, lNormal, lpCar->mTransform.GetPrevious(), lZero,
+                lPosition, lNormal, lpCar->mTransform.GetPrevious(), rw::math::vpu::GetVector3_Zero(),
                 lpCar->mComOffset, lpCar->mMin, lpCar->mMax);
             if (leOrientation == AttribSys::Enums::eOrientation::Side &&
-                GetEntityOwner(lVehicleIdB) == KU_ENTITY_OWNER_RACE_CAR)
+                lVehicleIdB.GetOwner() == KU_ENTITY_OWNER_RACE_CAR)
             {
                 leOrientation = AttribSys::Enums::eOrientation::Front;
             }
@@ -1216,16 +1182,12 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager& lMgr,
                                const BrnPhysics::ContactSpy::DiscardedContact& lSpy,
                                const LogicInputBuffer& lInput, f32 /*lfTimeStamp*/, f32 /*lfTimeStep*/)
-    : mfPriorityAddition(0.0f)
+    : mPosition(lSpy.mPointOnA)
+    , mfPriorityAddition(0.0f)
     , meAction(AttribSys::Enums::eAction::Collision)
-    , meOrientation(AttribSys::Enums::eOrientation::Front)
     , mePipeline(E_REGULAR)
     , mbCull(false)
 {
-    maMaterial[0] = maMaterial[1] = 0;
-    maEntityID[0] = maEntityID[1] = 0;
-    mScrapeInfo.mbValid = false;
-    mPosition = lSpy.mPointOnA;
     maEntityID[0] = lSpy.mEntityIdA;
     maEntityID[1] = lSpy.mEntityIdB;
 
@@ -1237,17 +1199,10 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
     maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
         lSpy.mEntityIdB, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
 
-    maParameter[0] = Splat(lSpy.mfClosingVelocity);
-    const Vector3 lSpyToCamera(XMVectorSet( mPosition.GetVector().x - lCamera.mTransform.Pos().GetVector().x,
-                                   mPosition.GetVector().y - lCamera.mTransform.Pos().GetVector().y,
-                                   mPosition.GetVector().z - lCamera.mTransform.Pos().GetVector().z, 0.0f ));
-    const f32 lfDistanceSquared = Dot3(lSpyToCamera, lSpyToCamera);
-    maParameter[1] = Splat(lfDistanceSquared);
-    const f32 lfInverseDistance = 1.0f / std::sqrt(lfDistanceSquared);
-    const Vector3 lDirection(XMVectorSet( lSpyToCamera.GetVector().x * lfInverseDistance,
-                                 lSpyToCamera.GetVector().y * lfInverseDistance,
-                                 lSpyToCamera.GetVector().z * lfInverseDistance, 0.0f ));
-    maParameter[2] = Splat(Dot3(lDirection, lCamera.mTransform.At()));
+    Vector3 lSpyToCamera = mPosition - lCamera.mTransform.Pos();
+    maParameter[0] = lSpy.mfClosingVelocity;
+    maParameter[1] = rw::math::vpu::MagnitudeSquared(lSpyToCamera);
+    maParameter[2] = rw::math::vpu::Dot(rw::math::vpu::Normalize(lSpyToCamera), lCamera.mTransform.At());
 }
 
 // =================================================================================================
@@ -1319,11 +1274,8 @@ bool CollisionStateManager::UniqueScrape(const BrnSound::Logic::Collision::Scrap
 //                       mbIsCrashed (+0x4D), mPosition = its position (+0x30), mVelocity = its At
 //                       row (+0x20) scaled by mfSpeed (+0x44, vmulfp128 by the splat)  0x826A0494..0x826A04E0
 //   owner 3+            false                                                     0x826A0424
-// [NOT IN THIS TREE] while the replay serialiser plays back (sound logic module +0x13600, modes
-// 4..6) the console reads traffic from the recording instead (SoundSerialiser::
-// GetTrafficEntityByTrafficIndex @0x826823E0). This tree's SoundLogicModule holds no
-// SoundSerialiser and nothing drives a serialiser's mode (BrnSoundLogicModule.cpp case 218), so
-// only the live traffic interface is read.
+// While the replay serialiser plays back (sound logic module +0x13600) the traffic comes from the recording instead
+// (0x826A0428..0x826A0470).
 // ---------------------------------------------------------------------------
 bool CollisionStateManager::FindEntity(const CgsSceneManager::EntityId& lEntityId, GenericEntity& lEntity) const
 {
@@ -1331,49 +1283,55 @@ bool CollisionStateManager::FindEntity(const CgsSceneManager::EntityId& lEntityI
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure();
     CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3100);
 
-    const u32 luOwner = GetEntityOwner(lEntityId);
-    if (luOwner == KU_ENTITY_OWNER_WORLD)
+    switch (lEntityId.GetOwner())                                                   // PS3 :3009
     {
+    case BrnWorld::E_ENTITYTYPE_RACECAR:
+    {
+        const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lInterface = lpInputBuffer->GetVehicleInterface();   // cpp:3013
+        if (lInterface.IsRaceCarActive(static_cast<EActiveRaceCarIndex>(lEntityId.GetEntityIndex())))
+        {
+            const BrnPhysics::Vehicle::RaceCarState* lpState =                       // :3014
+                lInterface.GetRaceCarState(static_cast<EActiveRaceCarIndex>(lEntityId.GetEntityIndex()));
+            if (lpState)
+            {
+                lEntity.mbCrashing = lpState->mbCrashing;
+                lEntity.mPosition = lpState->mTransform.Pos();
+                lEntity.mVelocity = lpState->mLinearVelocity;
+                lEntity.mbPlayer = lInterface.IsRaceCarPlayer(static_cast<EActiveRaceCarIndex>(lEntityId.GetEntityIndex()));
+                return true;
+            }
+        }
+        break;
+    }
+    case BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE:
+    {
+        BrnReplays::SoundSerialiser& lSoundSerialiser =   // X360-only (no DWARF)
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetSoundSerialiser();
+        const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpTraffic;                // :3032
+        if (lSoundSerialiser.IsPlaying())
+        {
+            lpTraffic = lSoundSerialiser.GetTrafficEntityByTrafficIndex(lEntityId.GetEntityIndex());
+        }
+        else
+        {
+            const BrnSound::Module::Io::RootInputBuffer::TrafficSoundOutputInterface& lInterface =   // :3031
+                lpInputBuffer->GetTrafficOutputInterface();
+            lpTraffic = lInterface.GetTrafficEntityIndex(lEntityId.GetEntityIndex());
+        }
+        if (lpTraffic)
+        {
+            lEntity.mbCrashing = lpTraffic->mbIsCrashed;
+            lEntity.mPosition = lpTraffic->mLocalTransform.Pos();
+            lEntity.mVelocity = lpTraffic->mLocalTransform.At() * lpTraffic->mfSpeed;
+            return true;
+        }
+        break;
+    }
+    case BrnWorld::E_ENTITYTYPE_WORLD:
         lEntity.mbWorld = true;
         return true;
     }
-    if (luOwner == KU_ENTITY_OWNER_RACE_CAR)
-    {
-        const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lInterface = lpInputBuffer->GetVehicleInterface();
-        const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(GetEntityIndex(lEntityId));
-        if (!lInterface.IsRaceCarActive(leIndex))
-            return false;
-        const BrnPhysics::Vehicle::RaceCarState* lpState = lInterface.GetRaceCarState(leIndex);
-        if (!lpState)
-            return false;
-        lEntity.mbCrashing = lpState->mbCrashing;
-        lEntity.mPosition = lpState->mTransform.Pos();
-        lEntity.mVelocity = lpState->mLinearVelocity;
-        // 0x826A0554..0x826A0568: `rlwinm r4, id, 22, 18, 31 ; bl IsRaceCarPlayer` (0x826A055C ->
-        // 0x82681DF0: the two index asserts, then bit 1 -- E_RACE_CAR_OUTPUT_FLAG_PLAYER, raised for the
-        // PLAYER-type car -- of maxRaceCarFlags[idx]) ; `stb r3, 0x21(entity)`. [FX-AIBUZZ 2026-09-24:
-        // the accessor is bodied now; this was the stand-in `GetPlayerActiveRaceCarIndex() == leIndex`,
-        // which reads a different member and asserts/logs while the player index is unset]
-        lEntity.mbPlayer = lInterface.IsRaceCarPlayer(leIndex);
-        return true;
-    }
-    if (luOwner >= KU_ENTITY_OWNER_PROP)
-        return false;
-
-    const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpTraffic =
-        lpInputBuffer->GetTrafficOutputInterface().GetTrafficEntityIndex(
-            static_cast<u16>(GetEntityIndex(lEntityId)));
-    if (!lpTraffic)
-        return false;
-    lEntity.mbCrashing = lpTraffic->mbIsCrashed;
-    lEntity.mPosition = lpTraffic->mLocalTransform.Pos();
-    const Vector3& lrAt = lpTraffic->mLocalTransform.At();
-    const f32 lfSpeed = lpTraffic->mfSpeed;
-    lEntity.mVelocity.GetVector().x = lrAt.GetVector().x * lfSpeed;
-    lEntity.mVelocity.GetVector().y = lrAt.GetVector().y * lfSpeed;
-    lEntity.mVelocity.GetVector().z = lrAt.GetVector().z * lfSpeed;
-    lEntity.mVelocity.GetVector().w = lrAt.GetVector().w * lfSpeed;
-    return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1389,42 +1347,37 @@ bool CollisionStateManager::FindEntity(const CgsSceneManager::EntityId& lEntityI
 //   asserted not NaN, cpp:3040) and mbCrashing = a player's car in the pair is crashing
 //   (0x826BED98..0x826BEDD8).
 // ---------------------------------------------------------------------------
+// DWARF locals: lfCurrentTime (cpp:2919), lEntityB (:2921), lEntityA (:2922), lEntityIdA (:2924), lEntityIdB (:2925), i (:2931).
 void CollisionStateManager::UpdateScrapeHistory(const BrnSound::Logic::FrameInformation& /*lrFrame*/)
 {
-    GenericEntity lEntityA;
+    f32 lfCurrentTime = GetCurTime();
     GenericEntity lEntityB;
-    u32 lu32LastEntityA = 0xFFFFFFFFu;
-    u32 lu32LastEntityB = 0xFFFFFFFFu;
-    const f32 lfTime = mfCurrentTime;
+    GenericEntity lEntityA;
+    CgsSceneManager::EntityId lEntityIdA = 0xFFFFFFFF;
+    CgsSceneManager::EntityId lEntityIdB = 0xFFFFFFFF;
 
-    for (u32 lu32Index = 0; lu32Index < E_MAX_SCRAPE_HISTORY; ++lu32Index)
+    for (u32 i = 0; i < E_MAX_SCRAPE_HISTORY; ++i)
     {
-        BrnSound::Logic::Collision::ScrapeInfo& lrScrape = maScrapeHistory[lu32Index];
-        if (!lrScrape.mbValid)
-            continue;
-
-        const f32 lfAge = lfTime - lrScrape.mfTimeStamp;
-        if (!(KF_SCRAPE_IDLE_TIME.GetFloat() > lfAge) ||
-            (lu32LastEntityA != static_cast<u32>(lrScrape.mEntityIdA) && !FindEntity(lrScrape.mEntityIdA, lEntityA)) ||
-            (lu32LastEntityB != static_cast<u32>(lrScrape.mEntityIdB) && !FindEntity(lrScrape.mEntityIdB, lEntityB)))
+        if (maScrapeHistory[i].mbValid)
         {
-            lrScrape.mbValid = false;
-            continue;
+            if (KF_SCRAPE_IDLE_TIME > lfCurrentTime - maScrapeHistory[i].mfTimeStamp &&
+                (lEntityIdA == maScrapeHistory[i].mEntityIdA || FindEntity(maScrapeHistory[i].mEntityIdA, lEntityA)) &&
+                (lEntityIdB == maScrapeHistory[i].mEntityIdB || FindEntity(maScrapeHistory[i].mEntityIdB, lEntityB)))
+            {
+                lEntityIdA = maScrapeHistory[i].mEntityIdA;
+                lEntityIdB = maScrapeHistory[i].mEntityIdB;
+                maScrapeHistory[i].mRelativeVelocity = lEntityB.mVelocity - lEntityA.mVelocity;
+                CGS_ASSERT_AT(maScrapeHistory[i].mRelativeVelocity == maScrapeHistory[i].mRelativeVelocity,
+                              "maScrapeHistory[ i ].mRelativeVelocity == maScrapeHistory[ i ].mRelativeVelocity",
+                              KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3040);
+                maScrapeHistory[i].mbCrashing = (lEntityA.mbPlayer && lEntityA.mbCrashing) ||
+                                                (lEntityB.mbPlayer && lEntityB.mbCrashing);
+            }
+            else
+            {
+                maScrapeHistory[i].mbValid = false;
+            }
         }
-        lu32LastEntityA = static_cast<u32>(lrScrape.mEntityIdA);
-        lu32LastEntityB = static_cast<u32>(lrScrape.mEntityIdB);
-
-        lrScrape.mRelativeVelocity.GetVector().x = lEntityB.mVelocity.GetVector().x - lEntityA.mVelocity.GetVector().x;
-        lrScrape.mRelativeVelocity.GetVector().y = lEntityB.mVelocity.GetVector().y - lEntityA.mVelocity.GetVector().y;
-        lrScrape.mRelativeVelocity.GetVector().z = lEntityB.mVelocity.GetVector().z - lEntityA.mVelocity.GetVector().z;
-        lrScrape.mRelativeVelocity.GetVector().w = lEntityB.mVelocity.GetVector().w - lEntityA.mVelocity.GetVector().w;
-        CGS_ASSERT_AT(lrScrape.mRelativeVelocity.GetVector().x == lrScrape.mRelativeVelocity.GetVector().x &&
-                   lrScrape.mRelativeVelocity.GetVector().y == lrScrape.mRelativeVelocity.GetVector().y &&
-                   lrScrape.mRelativeVelocity.GetVector().z == lrScrape.mRelativeVelocity.GetVector().z,
-                   "maScrapeHistory[ i ].mRelativeVelocity == maScrapeHistory[ i ].mRelativeVelocity", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3040);
-
-        lrScrape.mbCrashing = (lEntityA.mbPlayer && lEntityA.mbCrashing) ||
-                              (lEntityB.mbPlayer && lEntityB.mbCrashing);
     }
 }
 
@@ -1457,117 +1410,127 @@ void CollisionStateManager::UpdateScrapeHistory(const BrnSound::Logic::FrameInfo
 // SoundSerialiser and nothing drives a serialiser's mode (BrnSoundLogicModule.cpp case 218).
 // The eaten-collision spew uses the live menu level (>=3) and original DebugPrint.
 // ---------------------------------------------------------------------------
-void CollisionStateManager::UpdateScrapes(const BrnSound::Logic::FrameInformation& lrFrame)
+// DWARF locals: lapDetectedScrapes (cpp:2686), lapToBeInsertedScrapes (:2687), luDetectedScrapeCount (:2689),
+// luToBeInsertedScrapeCount (:2690), lfCurrentTime (:2692) and the block locals named below. ARTIST adds the replay recording:
+// the layout's scrape count is cleared first and each valid scrape near the player is kept, four at most (0x826D3F90..
+// 0x826D3FC8, 0x826D4160..0x826D4194).
+void CollisionStateManager::UpdateScrapes(const BrnSound::Logic::FrameInformation& lFrameInformation)
 {
-    UpdateScrapeHistory(lrFrame);
+    UpdateScrapeHistory(lFrameInformation);
 
-    const f32 lfTime = mfCurrentTime;
-    const InputCollision* lapContinuing[64];
-    const InputCollision* lapNew[64];
-    u32 lu32Continuing = 0;
-    u32 lu32New = 0;
+    const f32 KF_SCRAPE_MAX_AGE = 0.1f;   // cpp:2682, 0x820ABB14
+    InputCollision* lapDetectedScrapes[64];
+    InputCollision* lapToBeInsertedScrapes[64];
+    u32 luDetectedScrapeCount = 0;
+    u32 luToBeInsertedScrapeCount = 0;
+    BrnReplays::SoundSerialiser& lSoundSerialiser =   // X360-only (no DWARF)
+        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetSoundSerialiser();
+    f32 lfCurrentTime = GetCurTime();
 
-    for (u32 lu32Index = 0; lu32Index < mu32InputCollisionCount; ++lu32Index)
+    if (lSoundSerialiser.IsRecording())
+        lSoundSerialiser.GetStaticLayout()->miNumScrapes = 0;
+
+    for (u32 i = 0; i < mu32InputCollisionCount; ++i)                                                 // :2695
     {
-        InputCollision& lrInput = maInputCollision[lu32Index];
-        if (!lrInput.mScrapeInfo.mbValid)
-            continue;
-
-        const Vector3& lrPlayer = lrFrame.mPlayerTransform.Pos();
-        const f32 lfX = lrPlayer.GetVector().x - lrInput.mPosition.GetVector().x;
-        const f32 lfY = lrPlayer.GetVector().y - lrInput.mPosition.GetVector().y;
-        const f32 lfZ = lrPlayer.GetVector().z - lrInput.mPosition.GetVector().z;
-        if (lfX * lfX + lfY * lfY + lfZ * lfZ >= KF_CULLING_DISTANCE_SQUARED.GetFloat())
-            continue;
-
-        BrnSound::Logic::Collision::ScrapeInfo* lpScrape = FindInScrapeHistory(lrInput.mScrapeInfo);
-        if (lpScrape)
+        if (maInputCollision[i].mScrapeInfo.mbValid)
         {
-            if (lfTime - lpScrape->mfTimeStamp < 0.1f &&
-                UniqueScrape(lrInput.mScrapeInfo, lapContinuing, lu32Continuing))
+            Vector3 lDistanceVector = lFrameInformation.mPlayerTransform.Pos() - maInputCollision[i].mPosition;   // :2699
+            VecFloat lfDistanceSquared = rw::math::vpu::MagnitudeSquared(lDistanceVector);            // :2704
+            rw::math::vpu::MaskScalar mvbNotTooFarAway =                                              // :2706
+                rw::math::vpu::CompLessThan(lfDistanceSquared, KF_CULLING_DISTANCE_SQUARED);
+            if (mvbNotTooFarAway.GetBool())
             {
-                lapContinuing[lu32Continuing++] = &lrInput;
-                lrInput.mScrapeInfo.mRelativeVelocity = lpScrape->mRelativeVelocity;
-            }
-            lpScrape->UpdateHistory(lrInput.mScrapeInfo);
-            lrInput.mScrapeInfo.mbCrashing = lpScrape->mbCrashing;
-            if (mFrameInformation.meFatality.GetCurrent() == E_FATAL_OFF)
-            {
-                lrInput.mbCull = true;
-                if (KI_DEBUG_CULL_AGAINST_PLAYING >= 3)
+                ScrapeInfo* lpHistoricalScrape = FindInScrapeHistory(maInputCollision[i].mScrapeInfo);   // :2710
+                if (lpHistoricalScrape)
                 {
-                    BrnSound::Debug::DebugComponent::mLogCombined << "Scraping culling. Collision is eaten.";
-                    lrInput.DebugPrint(*this);
+                    f32 lfHistoricalAge = lfCurrentTime - lpHistoricalScrape->mfTimeStamp;            // :2716
+                    if (lfHistoricalAge < KF_SCRAPE_MAX_AGE &&
+                        UniqueScrape(maInputCollision[i].mScrapeInfo, lapDetectedScrapes, luDetectedScrapeCount))
+                    {
+                        lapDetectedScrapes[luDetectedScrapeCount++] = &maInputCollision[i];
+                        maInputCollision[i].mScrapeInfo.mRelativeVelocity = lpHistoricalScrape->mRelativeVelocity;
+                    }
+                    lpHistoricalScrape->UpdateHistory(maInputCollision[i].mScrapeInfo);
+                    maInputCollision[i].mScrapeInfo.mbCrashing = lpHistoricalScrape->mbCrashing;
+                    if (mFrameInformation.meFatality == E_FATAL_OFF)
+                    {
+                        maInputCollision[i].mbCull = true;
+                        if (KI_DEBUG_CULL_AGAINST_PLAYING >= 3)
+                        {
+                            BrnSound::Debug::DebugComponent::mLogCombined << "Scraping culling. Collision is eaten.";
+                            maInputCollision[i].DebugPrint(*this);
+                        }
+                    }
                 }
-                // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a repeated impact eaten.
+                else if (UniqueScrape(maInputCollision[i].mScrapeInfo, lapToBeInsertedScrapes, luToBeInsertedScrapeCount))
+                {
+                    lapToBeInsertedScrapes[luToBeInsertedScrapeCount++] = &maInputCollision[i];
+                }
+
+                if (lSoundSerialiser.IsRecording() &&
+                    lSoundSerialiser.GetNumScrapes() < BrnReplays::SoundSerialiserStaticLayout::KI_MAX_SCRAPES)
+                    lSoundSerialiser.AddScrape(maInputCollision[i].mScrapeInfo, maInputCollision[i].mPosition);
             }
-        }
-        else if (UniqueScrape(lrInput.mScrapeInfo, lapNew, lu32New))
-        {
-            lapNew[lu32New++] = &lrInput;
         }
     }
 
-    if (lu32Continuing != 0u)
+    if (luDetectedScrapeCount > 0)
     {
-        CollisionState* lapStates[32];
-        u32 lu32States = 0;
-        for (CgsSound::Logic::State* lpState = GetHeadState(); lpState; lpState = lpState->GetNextState())
+        CollisionState* lapLiveCollisions[7];                                                         // :2758
+        u32 luLiveCollisions = 0;                                                                     // :2773
+        for (CollisionState* lpIter = static_cast<CollisionState*>(GetHeadState()); lpIter;           // :2759
+             lpIter = static_cast<CollisionState*>(lpIter->GetNextState()))
         {
-            if (lpState->IsAttached())
-                lapStates[lu32States++] = static_cast<CollisionState*>(lpState);
+            if (lpIter->IsAttached())
+                lapLiveCollisions[luLiveCollisions++] = lpIter;
         }
 
-        for (u32 lu32State = 0; lu32State < lu32States; ++lu32State)
+        for (u32 i = 0; i < luLiveCollisions; ++i)                                                    // :2762
         {
-            CollisionState* lpState = lapStates[lu32State];
-            for (u32 lu32Scrape = 0; lu32Scrape < lu32Continuing; ++lu32Scrape)
+            for (u32 j = 0; j < luDetectedScrapeCount; ++j)                                           // :2774
             {
-                if (!lpState || !lapContinuing[lu32Scrape])
-                    continue;
-                BrnSound::Logic::Collision::ScrapeInfo& lrStateScrape =
-                    lpState->GetOutputCollision().mScrapeInfo;
-                if (!lrStateScrape.mbValid || !(lrStateScrape == lapContinuing[lu32Scrape]->mScrapeInfo))
-                    continue;
-                lpState->SetLifetime(CollisionState::E_SCRAPE);
-                lrStateScrape = lapContinuing[lu32Scrape]->mScrapeInfo;
-                // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a state keeps a scrape.
-                lpState = 0;
-                lapContinuing[lu32Scrape] = 0;
+                if (lapLiveCollisions[i] && lapDetectedScrapes[j])
+                {
+                    ScrapeInfo& lLiveScrape = lapLiveCollisions[i]->GetOutputCollision().mScrapeInfo; // :2780
+                    const ScrapeInfo& lIncomingScrape = lapDetectedScrapes[j]->mScrapeInfo;           // :2781
+                    if (lLiveScrape.mbValid && lLiveScrape == lIncomingScrape)
+                    {
+                        lapLiveCollisions[i]->SetLifetime(CollisionState::E_SCRAPE);
+                        lLiveScrape = lIncomingScrape;
+                        lapLiveCollisions[i] = 0;
+                        lapDetectedScrapes[j] = 0;
+                    }
+                }
             }
-            lapStates[lu32State] = lpState;
         }
     }
 
-    for (u32 lu32Scrape = 0; lu32Scrape < lu32Continuing; ++lu32Scrape)
+    for (u32 i = 0; i < luDetectedScrapeCount; ++i)                                                   // :2796
     {
-        const InputCollision* lpInput = lapContinuing[lu32Scrape];
-        if (!lpInput)
-            continue;
-        OutputCollision lOutput;
-        lOutput.mPosition = lpInput->mPosition;
-        lOutput.mScrapeInfo = lpInput->mScrapeInfo;
-        CollisionState* lpState =
-            static_cast<CollisionState*>(CgsSound::Logic::StateManager::GetFreeState(0));
-        if (!lpState)
-            break;
-        lpState->Attach(&lOutput);
-        lpState->SetLifetime(CollisionState::E_SCRAPE);
-        // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a scrape takes a free state.
+        if (lapDetectedScrapes[i])
+        {
+            OutputCollision lOutputCollision;                                                         // :2800
+            lOutputCollision.mPosition = lapDetectedScrapes[i]->mPosition;
+            lOutputCollision.mScrapeInfo = lapDetectedScrapes[i]->mScrapeInfo;
+            CollisionState* lpCollisionState = 
+                static_cast<CollisionState*>(CgsSound::Logic::StateManager::GetFreeState(0));                 // :2806
+            if (!lpCollisionState)
+                break;
+            lpCollisionState->Attach(&lOutputCollision);
+            lpCollisionState->SetLifetime(CollisionState::E_SCRAPE);
+        }
     }
 
-    for (u32 lu32Scrape = 0; lu32Scrape < lu32New; ++lu32Scrape)
+    for (u32 i = 0; i < luToBeInsertedScrapeCount; ++i)                                               // :2823
     {
-        GenericEntity lEntityA;
-        GenericEntity lEntityB;
-        const InputCollision* lpInput = lapNew[lu32Scrape];
-        if (FindEntity(lpInput->mScrapeInfo.mEntityIdA, lEntityA) &&
-            FindEntity(lpInput->mScrapeInfo.mEntityIdB, lEntityB))
+        GenericEntity lEntityB;                                                                       // :2825
+        GenericEntity lEntityA;                                                                       // :2826
+        if (FindEntity(lapToBeInsertedScrapes[i]->mScrapeInfo.mEntityIdA, lEntityA) &&
+            FindEntity(lapToBeInsertedScrapes[i]->mScrapeInfo.mEntityIdB, lEntityB))
         {
-            BrnSound::Logic::Collision::ScrapeInfo* lpScrape = FindOldestScrapeInHistory();
-            CGS_ASSERT_AT(lpScrape != 0, "lpScrape", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2930);
-            *lpScrape = lpInput->mScrapeInfo;
-            // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a scrape enters the history.
+            ScrapeInfo* lpScrape = FindOldestScrapeInHistory();                                       // :2833
+            CGS_ASSERT_AT(lpScrape, "lpScrape", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2930);
+            *lpScrape = lapToBeInsertedScrapes[i]->mScrapeInfo;
         }
     }
 }
@@ -1584,8 +1547,8 @@ void CollisionStateManager::UpdateScrapes(const BrnSound::Logic::FrameInformatio
 // TOLERANCE (cpp:67) -- flt_82F2CEF4 = 0.1f (.data, in declaration order ahead of KF_FASTEST_COLLISION
 // 0x82F2CEF8 and KF_BIGGEST_THING_MASS 0x82F2CEFC): a swinging part sounds when its hinge velocity
 // changed by more than the delta while one of the two velocities exceeds the minimum.
-f32 KF_HINGING_VELOCITY_MIN_TOLERANCE = 6.0f;
-f32 KF_HINGING_VELOCITY_DELTA_TOLERANCE = 0.1f;
+static f32 KF_HINGING_VELOCITY_MIN_TOLERANCE = 6.0f;
+static f32 KF_HINGING_VELOCITY_DELTA_TOLERANCE = 0.1f;
 
 namespace
 {
@@ -1675,9 +1638,16 @@ EeMaterialType MapBodyPartEnumToMateral(BrnPhysics::Deformation::EBodyParts leBo
     case 22:    // eBody_GlassPanelLeft_bus
     case 23:    // eBody_GlassPanelRight_bus
         return GlassLarge;
-    case 38:    // eBody_NumberPlateRear
-    case 39:    // eBody_NumberPlateFront
-        return NumberPlate;
+    case 87:    // eWheels_FrontLeft
+    case 88:    // eWheels_FrontRight
+    case 89:    // eWheels_RearLeft
+    case 90:    // eWheels_RearRight
+    case 91:    // eWHEEL
+    case 94:    // eWheels_AdditionalRight_Truck
+    case 95:    // eWheels_AdditionalLeft_Truck
+    case 118:   // eVariation_SpareWheel
+    case 132:   // eWHEEL_BLURRED
+        return Wheels;
     case 40:    // eLights_FrontLeft
     case 41:    // eLights_FrontRight
     case 42:    // eLights_RearLeft
@@ -1686,6 +1656,30 @@ EeMaterialType MapBodyPartEnumToMateral(BrnPhysics::Deformation::EBodyParts leBo
     case 121:   // eVariation_Spotlights1
     case 122:   // eVariation_SpotLights2
         return Lights;
+    case 127:   // eVariation_Crane
+        return Crane;
+    case 128:   // eVariation_Mixer
+        return Mixer;
+    case 129:   // eVariation_Tipper
+        return Tipper;
+    case 38:    // eBody_NumberPlateRear
+    case 39:    // eBody_NumberPlateFront
+        return NumberPlate;
+    case 96:    // eInterior_SeatFrontLeft
+    case 97:    // eInterior_SeatFrontRight
+    case 98:    // eInterior_SeatRearLeft
+    case 99:    // eInterior_SeatRearRight
+    case 100:   // eInterior_SeatRearBench
+    case 101:   // eInterior_SeatAdditional_bus
+        return Seats;
+    case 107:   // eVariation_RoofRacks
+    case 116:   // eVariation_Luggage1
+    case 117:   // eVariation_Luggage2
+        return RoofRacks;
+    case 106:   // eInterior_Extinguisher
+        return Extinguisher;
+    case 120:   // eVariation_Ladder
+        return Ladder;
     case 45:    // eChassis_FrontEnd
     case 46:    // eChassis_PassengerCell
     case 47:    // eChassis_RearEnd
@@ -1700,37 +1694,6 @@ EeMaterialType MapBodyPartEnumToMateral(BrnPhysics::Deformation::EBodyParts leBo
     case 84:    // eAncillaries_ExhaustSystem1
     case 85:    // eAncillaries_ExhaustSystem2
         return Exhaust;
-    case 87:    // eWheels_FrontLeft
-    case 88:    // eWheels_FrontRight
-    case 89:    // eWheels_RearLeft
-    case 90:    // eWheels_RearRight
-    case 91:    // eWHEEL
-    case 94:    // eWheels_AdditionalRight_Truck
-    case 95:    // eWheels_AdditionalLeft_Truck
-    case 118:   // eVariation_SpareWheel
-    case 132:   // eWHEEL_BLURRED
-        return Wheels;
-    case 96:    // eInterior_SeatFrontLeft
-    case 97:    // eInterior_SeatFrontRight
-    case 98:    // eInterior_SeatRearLeft
-    case 99:    // eInterior_SeatRearRight
-    case 100:   // eInterior_SeatRearBench
-    case 101:   // eInterior_SeatAdditional_bus
-        return Seats;
-    case 106:   // eInterior_Extinguisher
-        return Extinguisher;
-    case 107:   // eVariation_RoofRacks
-    case 116:   // eVariation_Luggage1
-    case 117:   // eVariation_Luggage2
-        return RoofRacks;
-    case 120:   // eVariation_Ladder
-        return Ladder;
-    case 127:   // eVariation_Crane
-        return Crane;
-    case 128:   // eVariation_Mixer
-        return Mixer;
-    case 129:   // eVariation_Tipper
-        return Tipper;
     default:
         return Nothing;
     }
@@ -1975,7 +1938,7 @@ void CollisionStateManager::UpdateGlass(const BrnPhysics::Deformation::Deformati
     const BrnPhysics::Deformation::DeformationOutputInterface::GlassSmashOrCrackQueue* lpQueue =
         &lDeformationInterface.mGlassSmashOrCrackQueue;
     CGS_ASSERT_AT(lpQueue != 0, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3569);
-    CgsSceneManager::EntityId lCachedID = CgsSceneManager::K_INVALID_ENTITY_ID;
+    CgsSceneManager::EntityId lCachedID = 0xFFFFFFFF;
     GenericEntity lCachedEntity;
     const u32 luLength = static_cast<u32>(lpQueue->GetLength());
     for (u32 i = 0; i < luLength; ++i)
@@ -2016,59 +1979,57 @@ void CollisionStateManager::UpdateHingingBodyParts(
     static f32 KF_HINGE_ORIENTATION_TOLERANCE = 0.08f;
 
     CGS_ASSERT_AT(lpQueue != 0, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3187);
-    mHingeCache.Update(mfCurrentTime);
+    mHingeCache.Update(GetCurTime());
 
-    const u32 lu32Count = static_cast<u32>(lpQueue->GetLength());
-    u32 lu32LastVehicle = 0xFFFFFFFFu;
-    GenericEntity lEntity;
-    for (u32 lu32Index = 0; lu32Index < lu32Count; ++lu32Index)
+    u32 luLength = static_cast<u32>(lpQueue->GetLength());                                   // cpp:3089
+    CgsSceneManager::EntityId lCachedID = 0xFFFFFFFF;                                        // :3092
+    GenericEntity lCachedEntity;                                                             // :3094
+    for (u32 i = 0; i < luLength; ++i)                                                       // :3097
     {
-        const BrnPhysics::Deformation::JointedPartStateEvent& lrEvent =
-            lpQueue->GetEvent(static_cast<s32>(lu32Index));
+        const BrnPhysics::Deformation::JointedPartStateEvent& lEvent = lpQueue->GetEvent(static_cast<s32>(i));   // :3099
+        f32 lfOrientationClamped = rw::math::fpu::Clamp(lEvent.mfCurrentOrientation, 0.0f, 1.0f);                 // :3101
+        bool lbHingeClosed = rw::math::fpu::IsSimilar(lfOrientationClamped, 0.0f, KF_HINGE_ORIENTATION_TOLERANCE);   // :3103
+        bool lbHingeOpen = rw::math::fpu::IsSimilar(lfOrientationClamped, 1.0f, KF_HINGE_ORIENTATION_TOLERANCE);     // :3104
 
-        f32 lfOrientation = lrEvent.mfCurrentOrientation;
-        lfOrientation = (-lfOrientation >= 0.0f) ? 0.0f : lfOrientation;
-        lfOrientation = (1.0f - lfOrientation >= 0.0f) ? lfOrientation : 1.0f;
-        const bool lbClosed = std::fabs(lfOrientation) < KF_HINGE_ORIENTATION_TOLERANCE;
-        const bool lbOpen = std::fabs(lfOrientation - 1.0f) < KF_HINGE_ORIENTATION_TOLERANCE;
-
-        HingeStateCache::CacheNode* lpCached = mHingeCache.FindInCache(lrEvent);
-        if (!lpCached)
+        HingeStateCache::CacheNode* lpCached = mHingeCache.FindInCache(lEvent);              // :3108
+        if (lpCached == 0)
         {
-            lpCached = mHingeCache.Insert(lrEvent);
+            lpCached = mHingeCache.Insert(lEvent);
         }
         else
         {
-            const f32 lfNewVelocity = lrEvent.mfHingeVelocity;
-            const f32 lfOldVelocity = lpCached->mEvent.mfHingeVelocity;
-            const bool lbWasOpen = lpCached->mbHingeOpen;
-            const bool lbWasClosed = lpCached->mbHingeClose;
-            const f32 lfVelocityChange = lfNewVelocity - lfOldVelocity;
-            if (lu32LastVehicle == static_cast<u32>(lpCached->mEvent.mVehicleId) ||
-                FindEntity(lpCached->mEvent.mVehicleId, lEntity))
+            CgsSound::Utils::DataPoint<bool> lHingeOpen(lpCached->mbHingeOpen);              // :3114
+            CgsSound::Utils::DataPoint<bool> lHingeClose(lpCached->mbHingeClose);            // :3115
+            CgsSound::Utils::DataPoint<f32> lVelocity(lpCached->mEvent.mfHingeVelocity);     // :3116
+            lHingeOpen.Update(lbHingeOpen);
+            lHingeClose.Update(lbHingeClosed);
+            lVelocity.Update(lEvent.mfHingeVelocity);
+            f32 lfVelocityDelta = lVelocity.GetDelta();                                      // :3106
+
+            if (lCachedID == lpCached->mEvent.mVehicleId || FindEntity(lpCached->mEvent.mVehicleId, lCachedEntity))
             {
-                lu32LastVehicle = static_cast<u32>(lpCached->mEvent.mVehicleId);
-                if (lbWasOpen != lbOpen && !lbWasOpen)
+                lCachedID = lpCached->mEvent.mVehicleId;
+                if (lHingeOpen.HasChangedFrom(false))
                 {
-                    InputCollision lCollision(*this, lpCached->mEvent.meType, lpCached->mEvent.mVehicleId,
-                                              lEntity, AttribSys::Enums::eAction::HingeOpen, lfNewVelocity);
-                    AddInputCollision(lCollision);
+                    InputCollision lHingeCollision(*this, lpCached->mEvent.meType, lpCached->mEvent.mVehicleId, lCachedEntity,
+                                                       AttribSys::Enums::eAction::HingeOpen, lVelocity.GetCurrent());   // :3127
+                    AddInputCollision(lHingeCollision);
                 }
-                else if (lbWasClosed != lbClosed && !lbWasClosed)
+                else if (lHingeClose.HasChangedFrom(false))
                 {
-                    InputCollision lCollision(*this, lpCached->mEvent.meType, lpCached->mEvent.mVehicleId,
-                                              lEntity, AttribSys::Enums::eAction::HingeClose, lfNewVelocity);
-                    AddInputCollision(lCollision);
+                    InputCollision lHingeCollision(*this, lpCached->mEvent.meType, lpCached->mEvent.mVehicleId, lCachedEntity,
+                                                       AttribSys::Enums::eAction::HingeClose, lVelocity.GetCurrent());   // :3139
+                    AddInputCollision(lHingeCollision);
                 }
-                else if (std::fabs(lfVelocityChange) > KF_HINGING_VELOCITY_DELTA_TOLERANCE &&
-                         (std::fabs(lfNewVelocity) > KF_HINGING_VELOCITY_MIN_TOLERANCE ||
-                          std::fabs(lfOldVelocity) > KF_HINGING_VELOCITY_MIN_TOLERANCE))
+                else if (rw::math::fpu::Abs(lfVelocityDelta) > KF_HINGING_VELOCITY_DELTA_TOLERANCE &&
+                         (rw::math::fpu::Abs(lVelocity.GetCurrent()) > KF_HINGING_VELOCITY_MIN_TOLERANCE ||
+                          rw::math::fpu::Abs(lVelocity.GetPrevious()) > KF_HINGING_VELOCITY_MIN_TOLERANCE))
                 {
-                    const f32 lfLarger = (std::fabs(lfNewVelocity) - std::fabs(lfOldVelocity) >= 0.0f)
-                                             ? std::fabs(lfNewVelocity) : std::fabs(lfOldVelocity);
-                    InputCollision lCollision(*this, lpCached->mEvent.meType, lpCached->mEvent.mVehicleId,
-                                              lEntity, AttribSys::Enums::eAction::Hinging, lfLarger);
-                    AddInputCollision(lCollision);
+                    f32 lfMaxVel = rw::math::fpu::Max(rw::math::fpu::Abs(lVelocity.GetCurrent()),
+                                                      rw::math::fpu::Abs(lVelocity.GetPrevious()));   // :3161
+                    InputCollision lHingeCollision(*this, lpCached->mEvent.meType, lpCached->mEvent.mVehicleId, lCachedEntity,
+                                                       AttribSys::Enums::eAction::Hinging, lfMaxVel);   // :3164
+                    AddInputCollision(lHingeCollision);
                 }
             }
         }
@@ -2076,10 +2037,10 @@ void CollisionStateManager::UpdateHingingBodyParts(
         if (lpCached)
         {
             CGS_ASSERT_AT(lpCached->mbValid, "lpCached->mbValid", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3290);
-            lpCached->mEvent = lrEvent;
-            lpCached->mbHingeOpen = lbOpen;
-            lpCached->mbHingeClose = lbClosed;
-            lpCached->mfTimeLastSeen = mfCurrentTime;
+            lpCached->mEvent = lEvent;
+            lpCached->mbHingeOpen = lbHingeOpen;
+            lpCached->mbHingeClose = lbHingeClosed;
+            lpCached->mfTimeLastSeen = GetCurTime();
         }
     }
 }
@@ -2147,110 +2108,145 @@ void CollisionStateManager::AddInputCollision(const InputCollision& lCollision)
 // ARTIST 0x826A00C8. Keep the strongest contact for an entity pair and orientation.
 // Only regular contacts permit reversing the pair. Match the console's pointer
 // worklist and swap-removal order, including retaining the earlier entry on ties.
+// DWARF locals: lapInputCollisions (cpp:2133), luCollisionCount (:2134), i (:2137 / :2147), lpInputCollision (:2139), lpCurrent
+// (:2151), lvfBiggestImpulse (:2152), j (:2155), lbAllowInverseLookUp (:2159), lbMatch (:2160), lbInverseMatch (:2161),
+// lbEntityIDAreSimilar (:2164), lvfImpulse (:2169), lvbGreaterThanBiggestImpulse (:2170).
 void CollisionStateManager::CullInputCollisions_RemoveDuplicates()
 {
-    if (mu32InputCollisionCount <= 1u)
-        return;
-    InputCollision* lapCollisions[64];
-    u32 luCount = 0;
-    for (u32 luIndex = 0; luIndex < mu32InputCollisionCount; ++luIndex)
-        if (!maInputCollision[luIndex].mbCull)
-            lapCollisions[luCount++] = &maInputCollision[luIndex];
-
-    for (u32 luI = 0; luI < luCount; ++luI)
+    if (mu32InputCollisionCount > 1)                                                          // PS3 :2122
     {
-        InputCollision* lpWinner = lapCollisions[luI];
-        u32 luJ = luI + 1;
-        while (luJ < luCount)
+        InputCollision* lapInputCollisions[64];
+        u32 luCollisionCount = 0;
+        for (u32 i = 0; i < mu32InputCollisionCount; ++i)                                     // :2137
         {
-            InputCollision* lpOther = lapCollisions[luJ];
-            const bool lbSame = static_cast<u32>(lpWinner->maEntityID[0]) == static_cast<u32>(lpOther->maEntityID[0])
-                             && static_cast<u32>(lpWinner->maEntityID[1]) == static_cast<u32>(lpOther->maEntityID[1]);
-            const bool lbReverse = static_cast<u32>(lpWinner->maEntityID[0]) == static_cast<u32>(lpOther->maEntityID[1])
-                                && static_cast<u32>(lpWinner->maEntityID[1]) == static_cast<u32>(lpOther->maEntityID[0]);
-            if ((lbSame || (lbReverse && lpOther->mePipeline == InputCollision::E_REGULAR))
-                && lpWinner->meOrientation == lpOther->meOrientation)
+            InputCollision* lpInputCollision = &maInputCollision[i];
+            lapInputCollisions[luCollisionCount] = lpInputCollision;
+            luCollisionCount += !lpInputCollision->mbCull;
+        }
+
+        for (u32 i = 0; i < luCollisionCount; ++i)                                            // :2147
+        {
+            CGS_ASSERT_AT(lapInputCollisions[i], "lapInputCollisions[ i ]", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2226);
+            InputCollision* lpCurrent = lapInputCollisions[i];
+            VecFloat lvfBiggestImpulse = lpCurrent->maParameter[0];
+
+            for (u32 j = i + 1; j < luCollisionCount; )                                       // :2155
             {
-                const VecFloat& a = lpWinner->maParameter[0];
-                const VecFloat& b = lpOther->maParameter[0];
-                if (b.GetVector().x > a.GetVector().x || b.GetVector().y > a.GetVector().y || b.GetVector().z > a.GetVector().z || b.GetVector().w > a.GetVector().w)
+                CGS_ASSERT_AT(lapInputCollisions[j], "lapInputCollisions[ j ]", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2234);
+                bool lbAllowInverseLookUp = lapInputCollisions[j]->mePipeline == InputCollision::E_REGULAR;
+                bool lbMatch = lpCurrent->maEntityID[0] == lapInputCollisions[j]->maEntityID[0] &&
+                               lpCurrent->maEntityID[1] == lapInputCollisions[j]->maEntityID[1];
+                bool lbInverseMatch = lpCurrent->maEntityID[1] == lapInputCollisions[j]->maEntityID[0] &&
+                                      lpCurrent->maEntityID[0] == lapInputCollisions[j]->maEntityID[1];
+                bool lbEntityIDAreSimilar = lbMatch || (lbInverseMatch && lbAllowInverseLookUp);
+                if (lbEntityIDAreSimilar && lpCurrent->meOrientation == lapInputCollisions[j]->meOrientation)   // :2167
                 {
-                    lpWinner->mbCull = true;
-                    if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)
+                    VecFloat lvfImpulse = lapInputCollisions[j]->maParameter[0];
+                    rw::math::vpu::MaskScalar lvbGreaterThanBiggestImpulse = rw::math::vpu::CompGreaterThan(lvfImpulse, lvfBiggestImpulse);
+                    if (lvbGreaterThanBiggestImpulse.GetBool())                               // :2172
                     {
-                        BrnSound::Debug::DebugComponent::mLogCombined << "Found Something Bigger";
-                        lpWinner->DebugPrint(*this);
+                        lpCurrent->mbCull = true;
+                        if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)                               // :2177
+                        {
+                            BrnSound::Debug::DebugComponent::mLogCombined << "Found Something Bigger";
+                            lpCurrent->DebugPrint(*this);
+                        }
+                        lpCurrent = lapInputCollisions[j];
+                        lvfBiggestImpulse = lvfImpulse;
+                        lapInputCollisions[j] = lapInputCollisions[luCollisionCount - 1];
+                        --luCollisionCount;
                     }
-                    lpWinner = lpOther;
+                    else
+                    {
+                        lapInputCollisions[j]->mbCull = true;
+                        if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)                               // :2187
+                        {
+                            BrnSound::Debug::DebugComponent::mLogCombined << "Found Something Bigger Ver 2";
+                            lapInputCollisions[j]->DebugPrint(*this);
+                        }
+                        lapInputCollisions[j] = lapInputCollisions[luCollisionCount - 1];
+                        --luCollisionCount;
+                    }
                 }
                 else
                 {
-                    lpOther->mbCull = true;
-                    if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)
-                    {
-                        BrnSound::Debug::DebugComponent::mLogCombined << "Found Something Bigger Ver 2";
-                        lpOther->DebugPrint(*this);
-                    }
+                    ++j;
                 }
-                lapCollisions[luJ] = lapCollisions[--luCount];
             }
-            else
-                ++luJ;
         }
     }
 }
 
 // ARTIST 0x826BE5E0. Suppress repeated sounds during their 0.3-second window,
 // unless a regular collision is over ten times stronger than the playing one.
+// DWARF locals: lapLiveCollisions (cpp:1912), lpIter (:1913), luiNumLiveCollisions (:1916), lu32I (:1927), lbAllowInverseLookup
+// (:1930), lInputCollision (:1932), luiCurrentLiveCollision (:1935), lLiveCollision (:1937) and the two match blocks
+// (:1961 materials, :1982 entities).
 void CollisionStateManager::CullAgainstPlaying()
 {
-    for (u32 luIndex = 0; luIndex < mu32InputCollisionCount; ++luIndex)
+    CollisionState* lapLiveCollisions[7];
+    u32 luiNumLiveCollisions = 0;
+    for (CollisionState* lpIter = static_cast<CollisionState*>(GetHeadState()); lpIter;
+         lpIter = static_cast<CollisionState*>(lpIter->GetNextState()))                       // PS3 :1917
     {
-        InputCollision& lrInput = maInputCollision[luIndex];
-        for (CgsSound::Logic::State* lpBase = GetHeadState(); lpBase; lpBase = lpBase->GetNextState())
+        lapLiveCollisions[luiNumLiveCollisions] = lpIter;
+        luiNumLiveCollisions += lpIter->IsAttached();
+    }
+
+    for (u32 lu32I = 0; lu32I < mu32InputCollisionCount; ++lu32I)                             // :1927
+    {
+        bool lbAllowInverseLookup = maInputCollision[lu32I].mePipeline == InputCollision::E_REGULAR;
+        InputCollision& lInputCollision = maInputCollision[lu32I];
+        for (u32 luiCurrentLiveCollision = 0; luiCurrentLiveCollision < luiNumLiveCollisions; ++luiCurrentLiveCollision)
         {
-            if (!lpBase->IsAttached())
-                continue;
-            const CollisionState* lpState = static_cast<const CollisionState*>(lpBase);
-            const OutputCollision& lrPlaying = lpState->GetOutputCollision();
-            const bool lbRecent = lpState->GetTimeWeAttached() + 0.3f > mfCurrentTime;
-            if (lrPlaying.meFatality == E_FATAL_START && lbRecent)
+            const OutputCollision& lLiveCollision = lapLiveCollisions[luiCurrentLiveCollision]->GetOutputCollision();
+
+            if (lLiveCollision.meFatality == E_FATAL_START &&                                 // :1942
+                lapLiveCollisions[luiCurrentLiveCollision]->GetTimeWeAttached() + KF_MIN_TIME_BETWEEN_SIMILAR_COLLISIONS > GetCurTime())
             {
-                lrInput.mbCull = true;
-                if (KI_DEBUG_CULL_AGAINST_PLAYING >= 1)
+                lInputCollision.mbCull = true;
+                if (KI_DEBUG_CULL_AGAINST_PLAYING >= 1)                                       // :1948
                 {
-                    BrnSound::Debug::DebugComponent::mLogCombined
-                        << "Fatal Start exclisivity. No other collisions play ";
-                    lrInput.DebugPrint(*this);
+                    BrnSound::Debug::DebugComponent::mLogCombined << "Fatal Start exclisivity. No other collisions play ";
+                    lInputCollision.DebugPrint(*this);
                 }
                 break;
             }
-            const bool lbRegular = lrInput.mePipeline == InputCollision::E_REGULAR;
-            const bool lbMaterials =
-                (lrInput.maMaterial[0] == lrPlaying.maMaterial[0] && lrInput.maMaterial[1] == lrPlaying.maMaterial[1])
-                || (lbRegular && lrInput.maMaterial[0] == lrPlaying.maMaterial[1] && lrInput.maMaterial[1] == lrPlaying.maMaterial[0]);
-            const bool lbEntities =
-                (static_cast<u32>(lrInput.maEntityID[0]) == static_cast<u32>(lrPlaying.maEntityID[0]) && static_cast<u32>(lrInput.maEntityID[1]) == static_cast<u32>(lrPlaying.maEntityID[1]))
-                || (lbRegular && static_cast<u32>(lrInput.maEntityID[0]) == static_cast<u32>(lrPlaying.maEntityID[1]) && static_cast<u32>(lrInput.maEntityID[1]) == static_cast<u32>(lrPlaying.maEntityID[0]));
-            if (!lbMaterials || !lbEntities
-                || mFrameInformation.meFatality.GetCurrent() != lrPlaying.meFatality
-                || mFrameInformation.meImpactTime.GetCurrent() != lrPlaying.meImpactTime)
-                continue;
-            if (lrInput.meAction == AttribSys::Enums::eAction::Collision && lrInput.mePipeline != InputCollision::E_PROP)
+
+            bool lbMaterialsAreSimilar;   // not in DWARF: carries the first block's result to the test below
             {
-                // 0x826BE82C..0x826BE850: vmulfp, then vcmpgtfp. with the all-lanes bit.
-                if (lrInput.maParameter[0] * KF_CULLAGAINSTPLAYING_IMPULSE > lrPlaying.maParameter[0])
-                    continue;
+                bool lbMatch = lInputCollision.maMaterial[0] == lLiveCollision.maMaterial[0] &&
+                               lInputCollision.maMaterial[1] == lLiveCollision.maMaterial[1];
+                bool lbInverseMatch = lInputCollision.maMaterial[1] == lLiveCollision.maMaterial[0] &&
+                                      lInputCollision.maMaterial[0] == lLiveCollision.maMaterial[1];
+                lbMaterialsAreSimilar = lbMatch || (lbInverseMatch && lbAllowInverseLookup);
             }
-            if (lrInput.meOrientation == lrPlaying.meOrientation && lbRecent)
+            if (lbMaterialsAreSimilar)
             {
-                lrInput.mbCull = true;
-                if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)
+                bool lbMatch = lInputCollision.maEntityID[0] == lLiveCollision.maEntityID[0] &&
+                               lInputCollision.maEntityID[1] == lLiveCollision.maEntityID[1];
+                bool lbInverseMatch = lInputCollision.maEntityID[1] == lLiveCollision.maEntityID[0] &&
+                                      lInputCollision.maEntityID[0] == lLiveCollision.maEntityID[1];
+                bool lbEntityIDAreSimilar = lbMatch || (lbInverseMatch && lbAllowInverseLookup);
+                if (lbEntityIDAreSimilar &&
+                    mFrameInformation.meFatality == lLiveCollision.meFatality &&              // :2002
+                    mFrameInformation.meImpactTime == lLiveCollision.meImpactTime)
                 {
-                    BrnSound::Debug::DebugComponent::mLogCombined << "Cull: Already Playing ";
-                    lrInput.DebugPrint(*this);
+                    if (!(lInputCollision.meAction == AttribSys::Enums::eAction::Collision && // :2010
+                          maInputCollision[lu32I].mePipeline != InputCollision::E_PROP &&
+                          lLiveCollision.maParameter[0] < maInputCollision[lu32I].maParameter[0] * KF_CULLAGAINSTPLAYING_IMPULSE) &&
+                        lLiveCollision.meOrientation == lInputCollision.meOrientation &&      // :2019
+                        lapLiveCollisions[luiCurrentLiveCollision]->GetTimeWeAttached() + KF_MIN_TIME_BETWEEN_SIMILAR_COLLISIONS > GetCurTime())
+                    {
+                        lInputCollision.mbCull = true;
+                        if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)                               // :2025
+                        {
+                            BrnSound::Debug::DebugComponent::mLogCombined << "Cull: Already Playing ";
+                            lInputCollision.DebugPrint(*this);
+                        }
+                        break;
+                    }
                 }
-                break;
             }
         }
     }
@@ -2581,41 +2577,38 @@ void CollisionStateManager::UpdateResolver(
     ProcessCollisions();                                                              // 0x826F9730
 }
 
-bool CollisionStateManager::ProcessCollision(
-    OutputCollision& lrOutput, const InputCollision& lrInput)
+// DWARF locals: lbNoMoreCollisionsToPlay (cpp:2350), lCnt (:2354). Once a crash's first sound has a sample, the logic module's
+// fatality drops from START to ON and the rest of the frame's collisions are not processed (0x826BEB24..0x826BEB90).
+bool CollisionStateManager::ProcessCollision(OutputCollision& lOutputCollision, const InputCollision& lInputCollision)
 {
-    // ARTIST826BEA20 writes the input fields directly, retaining unmodified state.
-    lrOutput.mePipeline = lrInput.mePipeline;
-    lrOutput.maMaterial[0] = lrInput.maMaterial[0];
-    lrOutput.maMaterial[1] = lrInput.maMaterial[1];
-    lrOutput.maEntityID[0] = lrInput.maEntityID[0];
-    lrOutput.maEntityID[1] = lrInput.maEntityID[1];
-    lrOutput.mPosition = lrInput.mPosition;
-    lrOutput.meAction = lrInput.meAction;
-    lrOutput.meOrientation = lrInput.meOrientation;
-    lrOutput.maParameter[0] = lrInput.maParameter[0];
-    lrOutput.maParameter[1] = lrInput.maParameter[1];
-    lrOutput.maParameter[2] = lrInput.maParameter[2];
-    lrOutput.mScrapeInfo = lrInput.mScrapeInfo;
-    lrOutput.mfPriority = lrInput.mfPriorityAddition;
-    lrOutput.meFatality = mFrameInformation.meFatality.GetCurrent();
-    lrOutput.meImpactTime = mFrameInformation.meImpactTime.GetCurrent();
+    bool lbNoMoreCollisionsToPlay = false;
 
-    switch (lrInput.mePipeline)
+    lOutputCollision.mPosition = lInputCollision.mPosition;
+    for (int lCnt = 0; lCnt < 3; ++lCnt)
+        lOutputCollision.maParameter[lCnt] = lInputCollision.maParameter[lCnt];
+    lOutputCollision.meAction = lInputCollision.meAction;
+    lOutputCollision.maMaterial[0] = lInputCollision.maMaterial[0];
+    lOutputCollision.maMaterial[1] = lInputCollision.maMaterial[1];
+    lOutputCollision.meOrientation = lInputCollision.meOrientation;
+    lOutputCollision.mScrapeInfo = lInputCollision.mScrapeInfo;
+    lOutputCollision.mePipeline = lInputCollision.mePipeline;
+    lOutputCollision.maEntityID[0] = lInputCollision.maEntityID[0];
+    lOutputCollision.maEntityID[1] = lInputCollision.maEntityID[1];
+    lOutputCollision.meFatality = mFrameInformation.meFatality;
+    lOutputCollision.meImpactTime = mFrameInformation.meImpactTime;
+    lOutputCollision.mfPriority = lInputCollision.mfPriorityAddition;
+
+    if (lInputCollision.mePipeline != InputCollision::E_PROP)
+        SelectBin<Attrib::Gen::crashbinlist, Attrib::Gen::crashbin>(mCrashBinList, lOutputCollision);
+    else
+        SelectBin<Attrib::Gen::propscrashbinlist, Attrib::Gen::propscrashbin>(mPropsCrashBinList, lOutputCollision);
+
+    if (lOutputCollision.miSampleID != -1 && mFrameInformation.meFatality == E_FATAL_START)
     {
-    case InputCollision::E_REGULAR:
-        SelectBin<Attrib::Gen::crashbinlist, Attrib::Gen::crashbin>(
-            mCrashBinList, lrOutput);
-        break;
-    case InputCollision::E_PROP:
-        SelectBin<Attrib::Gen::propscrashbinlist, Attrib::Gen::propscrashbin>(
-            mPropsCrashBinList, lrOutput);
-        break;
-    default:
-        CGS_FAIL_AT("lrInput.mePipeline < InputCollision::E_MAX_PIPELINES", CGS_ARTIST_FILE_BRNCOLLISIONFRAMEINFORMATION_H, 164);
-        return false;
+        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetFrameInformation().StopFatality();
+        lbNoMoreCollisionsToPlay = true;
     }
-    return true;
+    return !lbNoMoreCollisionsToPlay;
 }
 
 void CollisionStateManager::ProcessCollisions()
@@ -2689,40 +2682,80 @@ CgsSound::Logic::State* CollisionStateManager::GetFreeState(void* lpvObjectPtr)
     return lpState;
 }
 
-void CollisionStateManager::UpdateParams(f32 afDeltaTime)
+// DWARF locals: lMonitor (cpp:582), lpInput (:584), lCollisionFrame (:595), lOutputCollisions (:603), j (:607), i (:618). ARTIST
+// adds the replay legs: a recording keeps the voiced collisions (0x82704680..0x82704700), a playback takes the scrapes and
+// collisions from the recording in place of the resolver (0x82704754..0x8270489C).
+void CollisionStateManager::UpdateParams(f32 lfTimeStep)
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    CGS_ASSERT(lpModule != 0, "lpSoundLogicModule");
-    if (lpModule)
-    {
-        BrnSound::Module::Io::LogicInputBuffer* lpInput =
-            lpModule->GetBrnInputStructure();
-        if (lpInput &&
-            lpInput->GetPlayerActiveRaceCarIndex() !=
-                E_ACTIVE_RACE_CAR_INDEX_INVALID)
-        {
-            UpdateResolver(*lpInput, lpModule->GetFrameInformation(), afDeltaTime);
+    PerfMonHelper lMonitor(GetCpuMonitor());
 
-            OutputCollision* lapCollisions[64] = {};
-            for (u32 luIndex = 0; luIndex < mu32OutputCollisionCount; ++luIndex)
-                lapCollisions[luIndex] = &maOutputCollision[luIndex];
-            std::sort(lapCollisions,
-                      lapCollisions + mu32OutputCollisionCount,
-                      &LessThanPriority);
-            for (u32 luIndex = 0; luIndex < mu32OutputCollisionCount; ++luIndex)
+    BrnSound::Module::Io::LogicInputBuffer* lpInput =
+        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure();
+    CGS_ASSERT_AT(lpInput, "lpInput", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 588);
+
+    if (lpInput->GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+    {
+        const BrnSound::Logic::FrameInformation& lCollisionFrame =
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetFrameInformation();
+        BrnReplays::SoundSerialiser& lSoundSerialiser =   // X360-only (no DWARF)
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetSoundSerialiser();
+
+        if (!lSoundSerialiser.IsPlaying())
+        {
+            UpdateResolver(*lpInput, lCollisionFrame, lfTimeStep);
+
+            CgsContainers::Array<OutputCollision*, 64> lOutputCollisions;
+            lOutputCollisions.Construct();
+            // The original adds the count to the literal's address (0x82704568) instead of streaming it.
+            CGS_ASSERT_STREAM_AT(mu32OutputCollisionCount <= 64,
+                                 "GetOutputCollisionCount " << mu32OutputCollisionCount + " inputs" << mu32InputCollisionCount,
+                                 KAC_BRNCOLLISIONSTATEMANAGER_CPP, 613);
+            for (u32 j = 0; j < mu32OutputCollisionCount; ++j)
+                lOutputCollisions.Append(&maOutputCollision[j]);
+            std::sort(lOutputCollisions.Begin(), lOutputCollisions.End(), &LessThanPriority);
+
+            if (lSoundSerialiser.IsRecording())
             {
-                if (!PlayCollision(lapCollisions[luIndex]))
+                lSoundSerialiser.GetStaticLayout()->miNumCollisions = 0;
+                for (u32 i = 0; i < mu32OutputCollisionCount; ++i)
                 {
-                    // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): the pool had no
-                    // free state and no attached one of lower priority, so this output and every
-                    // one after it goes unvoiced this frame.
-                    break;
+                    OutputCollision* lpCollision = lOutputCollisions.GetItem(i);
+                    if (!PlayCollision(lpCollision))
+                        break;
+                    if (lSoundSerialiser.GetNumCollisions() < BrnReplays::SoundSerialiserStaticLayout::KI_MAX_COLLISIONS &&
+                        lpCollision->miSampleID != -1)
+                        lSoundSerialiser.AddCollision(lpCollision);
+                }
+            }
+            else
+            {
+                for (u32 i = 0; i < mu32OutputCollisionCount; ++i)
+                {
+                    if (!PlayCollision(lOutputCollisions.GetItem(i)))
+                        break;
                 }
             }
         }
+        else
+        {
+            mu32InputCollisionCount = 0;
+            for (s32 i = 0; i < lSoundSerialiser.GetNumScrapes(); ++i)
+            {
+                maInputCollision[mu32InputCollisionCount].mPosition = lSoundSerialiser.GetStaticLayout()->maScrapePositions[i];
+                maInputCollision[mu32InputCollisionCount].mScrapeInfo = lSoundSerialiser.GetStaticLayout()->maScrapes[i];
+                maInputCollision[mu32InputCollisionCount].mScrapeInfo.mfTimeStamp = GetCurTime();
+                ++mu32InputCollisionCount;
+            }
+            UpdateScrapes(lCollisionFrame);
+            for (s32 i = 0; i < lSoundSerialiser.GetNumCollisions(); ++i)
+            {
+                if (!PlayCollision(&lSoundSerialiser.GetStaticLayout()->maCollisions[i]))
+                    break;
+            }
+        }
     }
-    CgsSound::Logic::StateManager::UpdateParams(afDeltaTime);
+
+    CgsSound::Logic::StateManager::UpdateParams(lfTimeStep);
 }
 
 // ---------------------------------------------------------------------------
@@ -3017,51 +3050,53 @@ void CollisionStateManager::SelectBin(const ListType& lBinlist, OutputCollision&
     }
 }
 
-template <typename BinType>
-void CollisionStateManager::GetRandomSampleID(OutputCollision& lrOutput)
+// ---------------------------------------------------------------------------
+// CollisionStateManager::GetRandomSampleID<T>  crashbin @ 0x82703838, propscrashbin @ 0x82703A28
+//
+// DWARF h:626 with the locals of cpp:2218..:2270; PS3 lines :2217 (the pointer assert), :2220 (the bin assert), :2227 (the
+// size switch), :2268 (the bank assert), :2270..:2287. A size outside the three leaves the count 0 (0x827038C8), and no
+// test follows the pick.
+// ---------------------------------------------------------------------------
+template <typename CrashBin>
+void CollisionStateManager::GetRandomSampleID(OutputCollision* lpOutColl)
 {
-    BinType lBin(lrOutput.mBinKey, 0);
-    CGS_ASSERT_AT(lBin.IsValid(), "lCrashBin.IsValid()", CGS_ARTIST_FILE, 2297);
+    CGS_ASSERT_AT(lpOutColl != 0, "lpOutColl", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2294);
+    OutputCollision& lOutputCollision = *lpOutColl;
+    CrashBin lCrashBin(lOutputCollision.mBinKey, 0);
+    CGS_ASSERT_AT(lCrashBin.IsValid(), "lCrashBin.IsValid()", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2297);
 
-    const int& (BinType::*lpGetCount)() const =
-        lrOutput.meSize == E_SIZE_LARGE
-            ? &BinType::mNumCollisionsLarge
-            : (lrOutput.meSize == E_SIZE_MEDIUM
-                ? &BinType::mNumCollisionsMedium
-                : &BinType::mNumCollisionsSmall);
-    const int& (BinType::*lpGetItem)(u32) const =
-        lrOutput.meSize == E_SIZE_LARGE
-            ? &BinType::mCollisionsLarge
-            : (lrOutput.meSize == E_SIZE_MEDIUM
-                ? &BinType::mCollisionsMedium
-                : &BinType::mCollisionsSmall);
+    const u32 KU_MX_SAMPLE_ARRAY_SIZE = 32;
+    u32 lu16SampleCount = 0;
+    u16 la16SampleIndicies[KU_MX_SAMPLE_ARRAY_SIZE];
 
-    u16 lauSampleIds[32] = {};
-    const u16 luNumSamples = static_cast<u16>(CrashBinUtils<BinType>::GetSampleIds(
-        &lBin, lpGetCount, lpGetItem, lauSampleIds, 32u));
-    if (luNumSamples == 0)
+    switch (lOutputCollision.meSize)
     {
-        lrOutput.miSampleID = -1;
-        return;
+    case E_SIZE_LARGE:
+        lu16SampleCount = CrashBinUtils<CrashBin>::GetSampleIds(&lCrashBin, &CrashBin::mNumCollisionsLarge,
+            &CrashBin::mCollisionsLarge, la16SampleIndicies, KU_MX_SAMPLE_ARRAY_SIZE);
+        break;
+    case E_SIZE_MEDIUM:
+        lu16SampleCount = CrashBinUtils<CrashBin>::GetSampleIds(&lCrashBin, &CrashBin::mNumCollisionsMedium,
+            &CrashBin::mCollisionsMedium, la16SampleIndicies, KU_MX_SAMPLE_ARRAY_SIZE);
+        break;
+    case E_SIZE_SMALL:
+        lu16SampleCount = CrashBinUtils<CrashBin>::GetSampleIds(&lCrashBin, &CrashBin::mNumCollisionsSmall,
+            &CrashBin::mCollisionsSmall, la16SampleIndicies, KU_MX_SAMPLE_ARRAY_SIZE);
+        break;
     }
 
-    CGS_ASSERT(lrOutput.meBankType >= E_COLLISION_SPLICE_BANK_COLLISION &&
-               lrOutput.meBankType < E_COLLISION_SPLICE_BANK_MAX,
-               "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX");
-    CgsSound::Utils::SelectionHistory<512, u16, u16, 65536>& lrHistory =
-        maSelectionHistory[lrOutput.meBankType];
-    const u16 luSampleId =
-        lrHistory.FindRandomOldest<u16, 32>(lauSampleIds, luNumSamples);
-    lrHistory.Update(luSampleId);
-    lrOutput.miSampleID = static_cast<s32>(luSampleId);
+    CGS_ASSERT_AT(lOutputCollision.meBankType < E_COLLISION_SPLICE_BANK_MAX,
+                  "lpOutColl->meBankType < E_COLLISION_SPLICE_BANK_MAX", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2346);
+
+    u16 luSampleId = maSelectionHistory[lOutputCollision.meBankType].FindRandomOldest<u16, 32>(
+        la16SampleIndicies, static_cast<u16>(lu16SampleCount));
+    maSelectionHistory[lOutputCollision.meBankType].Update(luSampleId);
+    lOutputCollision.miSampleID = luSampleId;
+
     if (KI_DEBUG_SAMPLE_ID_TO_PLAY_SMALL != -1)
-        lrOutput.miSampleID = KI_DEBUG_SAMPLE_ID_TO_PLAY_LARGE + KI_DEBUG_SAMPLE_ID_TO_PLAY_SMALL;
+        lOutputCollision.miSampleID = KI_DEBUG_SAMPLE_ID_TO_PLAY_LARGE + KI_DEBUG_SAMPLE_ID_TO_PLAY_SMALL;
     if (KI_DEBUG_SPAWN_LOTS_OF_SAMPLES)
-    {
-        lrOutput.miSampleID = static_cast<s32>(
-            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
-                ->GetRandomGenerator().RandomUInt(0, 100));
-    }
+        lOutputCollision.miSampleID = GetBrnLogicModule()->GetRandomGenerator().RandomInt(0, 100);
 }
 
 // Explicit instantiations (the two crash-bin specialisations the X360 build emits).
