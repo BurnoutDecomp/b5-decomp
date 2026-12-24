@@ -33,14 +33,12 @@ int main(int lnArgc, char** lapcArgv)
     BrnResource::Allocators::InitMemoryMap();
     BrnRendererModule::DeviceInitialise();
     BrnResource::Allocators::Construct();
-    BrnResource::HeapResourceAllocator* lpRuntimeAllocator =
-        BrnResource::GetRuntimeAllocator();
 
     // off_82F2C854 is mRuntimeAllocator, initialized by ConstructChildAllocators
     // @0x82666E1C. Each call builds all five descriptor lanes and dispatches
     // DoAllocate at allocator slot 4; no allocation name is supplied by ARTIST.
     BrnGame::BrnGameModule* lpNewGame = static_cast<BrnGame::BrnGameModule*>(
-        lpRuntimeAllocator->AllocateMemoryResource(0x9A1300, 128, 0));
+        BrnResource::GetRuntimeAllocator()->AllocateMemoryResource(0x9A1300, 128, 0));
     BrnGame::BrnGameModule::DebugMemoryInit(lpNewGame);
     gpBurnoutGame = lpNewGame ? new (lpNewGame) BrnGame::BrnGameModule : 0;
 
@@ -56,27 +54,23 @@ int main(int lnArgc, char** lapcArgv)
     gDispatchThreadIOBufferStack.Construct("Dispatch");
 
     gUpdateInputBufferStack.Prepare(
-        lpRuntimeAllocator->AllocateMemoryResource(0x780000, 128, 0), 0x780000, 128);
+        BrnResource::GetRuntimeAllocator()->AllocateMemoryResource(0x780000, 128, 0), 0x780000, 128);
     gUpdateOutputBufferStack.Prepare(
-        lpRuntimeAllocator->AllocateMemoryResource(0x780000, 128, 0), 0x780000, 128);
+        BrnResource::GetRuntimeAllocator()->AllocateMemoryResource(0x780000, 128, 0), 0x780000, 128);
     gResourceInputBufferStack.Prepare(
-        lpRuntimeAllocator->AllocateMemoryResource(0x40000, 128, 0), 0x40000, 128);
+        BrnResource::GetRuntimeAllocator()->AllocateMemoryResource(0x40000, 128, 0), 0x40000, 128);
     gResourceOutputBufferStack.Prepare(
-        lpRuntimeAllocator->AllocateMemoryResource(0x20000, 128, 0), 0x20000, 128);
+        BrnResource::GetRuntimeAllocator()->AllocateMemoryResource(0x20000, 128, 0), 0x20000, 128);
     gDispatchThreadIOBufferStack.Prepare(
-        lpRuntimeAllocator->AllocateMemoryResource(0x18000, 128, 0), 0x18000, 128);
+        BrnResource::GetRuntimeAllocator()->AllocateMemoryResource(0x18000, 128, 0), 0x18000, 128);
 
-    // ARTIST 827E64D0..827E6590 stops checking as soon as the backing
-    // allocator exists, including if an assertion causes it to be installed.
-    for (int liCheck = 0; liCheck < 5; ++liCheck)
-    {
-        if (BrnResource::Allocators::mpInternalDebugAllocator)
-            break;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Allocators::mpInternalDebugAllocator",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.h", 369));
-        CgsDev::Assert::EndAssert();
-    }
+    // 0x827E64CC..0x827E6590: the debug allocator accessor expands five times, once per stack (its h:369 assert is all
+    // that is left; every later check is skipped as soon as one finds the backing allocator).
+    BrnResource::GetDebugAllocator();
+    BrnResource::GetDebugAllocator();
+    BrnResource::GetDebugAllocator();
+    BrnResource::GetDebugAllocator();
+    BrnResource::GetDebugAllocator();
 
     gpBurnoutGame->Construct();
     while (!gpBurnoutGame->Prepare(&gUpdateInputBufferStack, &gUpdateOutputBufferStack,

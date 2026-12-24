@@ -41,8 +41,7 @@ void BrnTraffic::UpdateVehiclesJobParams::Construct(
     CGS_ASSERT_AT(lpRaceCarState,        "lpRaceCarState", CGS_ARTIST_ABS_TRAFFICCOMMON_H_FILE, 244);
     CGS_ASSERT_AT(lpEffectRand,          "lpEffectRand", CGS_ARTIST_ABS_TRAFFICCOMMON_H_FILE, 245);
 
-    meProcess                        = E_JOBPROCESS_UPDATE_VEHICLES;
-    mpDebugStream                    = lpDebugStream;
+    BaseTrafficJobParams::Construct(E_JOBPROCESS_UPDATE_VEHICLES, lpDebugStream);
 
     muBeginVehicle                   = static_cast<u16>(luBeginVehicle);
     muEndVehicle                     = static_cast<u16>(luEndVehicle);
@@ -62,17 +61,16 @@ void BrnTraffic::UpdateVehiclesJobParams::Construct(
 
     mEffectRand                      = *lpEffectRand;
 
-    mfCrashSliderFinalValue          = lfCrashSliderFinalValue;
-    mpOutNewPhysicalRequests         = 0;
-
     miLocalPlayerIndex               = static_cast<s8>(leLocalPlayerIndex);
+    mbGameModeAllowsHardcoreSwerving = lbGameModeAllowsHardcoreSwerving;
+    mbGameModeAllowsSwerving         = lbGameModeAllowsSwerving;
+    mbDEBUGStopTrafficMoving         = lbDEBUGStopTrafficMoving;
     // The X360 stores the whole 16-byte VMX register (stvx128 v127 @ +0x80); the source
     // behaviour-centre arrives in a vector register. Copy all four lanes (Vector3 and
     // Vector4 are both the 16-byte {x,y,z,w} VPU slot).
     mBehaviourCentre                 = lvBehaviourCentre.mV;
-    mbGameModeAllowsHardcoreSwerving = lbGameModeAllowsHardcoreSwerving;
-    mbGameModeAllowsSwerving         = lbGameModeAllowsSwerving;
-    mbDEBUGStopTrafficMoving         = lbDEBUGStopTrafficMoving;
+    mfCrashSliderFinalValue          = lfCrashSliderFinalValue;
+    mpOutNewPhysicalRequests         = 0;
 }
 
 // X360: inlined into TrafficJobStub::Execute @0x82752CB0 (it asserts the incoming list pointer

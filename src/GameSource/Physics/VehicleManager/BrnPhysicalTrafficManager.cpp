@@ -392,17 +392,6 @@ bool PhysicalTrafficManager::ValidateAndFixUpTrafficTrafficContact(void* lpConta
 // `struct TrafficPhysics` and the real class in TrafficPhysics.h stay distinct; this TU only casts.)
 // =========================================================================================
 
-// PhysicalTrafficVehicle::GetFullTrafficPhysics   @0x825C0148  (dossier symbol 'GetFullTraffic')
-//   Assert mu8PhysicalType (+0x32) < COUNT; assert the vehicle is fully-physical -> IsFullyPhysical();
-//   return mpVehicleBody (+0x1C) as the concrete full-physics body.
-TrafficPhysics* PhysicalTrafficVehicle::GetFullTrafficPhysics()
-{
-    // Header-inline on the original (BrnPhysicalTrafficVehicle.h:191, assert h:391).
-
-    CGS_ASSERT_AT(IsFullyPhysical(), "IsFullyPhysical()", CGS_ARTIST_FILE, 391);
-    return reinterpret_cast<TrafficPhysics*>(mpVehicleBody);
-}
-
 // PhysicalTrafficVehicle::UpdatePostSimulation (DWARF BrnPhysicalTrafficVehicle.cpp:286): no ARTIST copy, inlined into
 // PhysicalTrafficManager::UpdateTrafficPhysicsPostSimulation (PS3 lines cpp:288 test, cpp:290 call; the float becomes
 // the callee's VecFloat at the call, ARTIST 0x82637260 / 0x8263733C).

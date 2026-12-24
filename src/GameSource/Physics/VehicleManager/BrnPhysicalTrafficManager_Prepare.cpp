@@ -47,13 +47,13 @@ bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
     // The nine 8-byte zero stores at 0x8262CAAC..0x8262CB08, in asm order. EIGHT of the nine
     // BitArrays; mTestedTrafficVehicles (X360 +104592) IS NOT ONE OF THEM. That omission is the
     // console's -- Construct skips it too -- and it stays an omission.
-    // (0x8262CAE0 and 0x8262CAE8 both store to +104552; the duplicate is idempotent.)
     mPotentialTrafficVehicles.Prepare();        // +104576
     mTrafficDeformationModelsActive.Prepare();  // +104584
     mUnusedPotentialTrafficQueue.Clear();       // +104632 == the queue's miLength (stwx)
     mUsedSimpleVehiclePhysics.Prepare();        // +104568
     mUsedFullTrafficPhysics.Prepare();          // +104560
     mUsedTrafficVehicles.Prepare();             // +104552
+    mUsedTrafficVehicles.Prepare();             // ARTIST clears it twice (0x8262CAE0 and 0x8262CAE8)
     mAddedTrafficVehicles.Prepare();            // +104600
     mRemovedTrafficVehicles.Prepare();          // +104608
     mMadeSimpleTrafficVehicles.Prepare();       // +104616

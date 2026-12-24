@@ -1,6 +1,6 @@
 #include "GameSource/Math/CgsQuat.h"
 
-#include <cmath>   // std::sqrt
+#include <math.h>   // sqrtf
 
 // cQuat::FromMatrix @ 0x82908450 and cQuat::ToMatrix @ 0x8290A9D8.
 //
@@ -29,64 +29,64 @@
 // dominant component to sqrt(cand*4)*0.25 and the other three from the off-diagonal
 // sums/differences * s. The off-diagonal terms are read by their exact byte offsets:
 //   idx1=xAxis.y idx2=xAxis.z idx4=yAxis.x idx6=yAxis.z idx8=zAxis.x idx9=zAxis.y.
-void cQuat::FromMatrix(const cMatrix& arMatrix)
+void cQuat::FromMatrix(const cMatrix& aMat)
 {
-    const f32 lfM00 = arMatrix.xa.x;   // idx0
-    const f32 lfM01 = arMatrix.xa.y;   // idx1
-    const f32 lfM02 = arMatrix.xa.z;   // idx2
-    const f32 lfM10 = arMatrix.ya.x;   // idx4
-    const f32 lfM11 = arMatrix.ya.y;   // idx5
-    const f32 lfM12 = arMatrix.ya.z;   // idx6
-    const f32 lfM20 = arMatrix.za.x;   // idx8
-    const f32 lfM21 = arMatrix.za.y;   // idx9
-    const f32 lfM22 = arMatrix.za.z;   // idx10
+    f32 lMax;
 
-    const f32 lfXCandidate = (lfM00 + 1.0f) - lfM11 - lfM22;
-    const f32 lfYCandidate = (1.0f - lfM00) + lfM11 - lfM22;
-    const f32 lfZCandidate = (1.0f - lfM00) - lfM11 + lfM22;
-    const f32 lfWCandidate = lfM00 + lfM11 + lfM22 + 1.0f;
+    f32 lD0 = aMat.xa.x;
+    f32 lD1 = aMat.ya.y;
+    f32 lD2 = aMat.za.z;
 
-    // max(xCand, yCand, zCand, wCand) -- the fmr cascade at 0x82908490..0x829084B8.
-    f32 lfLargest = lfXCandidate;
-    if (lfYCandidate > lfLargest) lfLargest = lfYCandidate;
-    if (lfZCandidate > lfLargest) lfLargest = lfZCandidate;
-    if (lfWCandidate > lfLargest) lfLargest = lfWCandidate;
+    f32 lXx = 1.0f + lD0 - lD1 - lD2;
+    f32 lYy = 1.0f - lD0 + lD1 - lD2;
+    f32 lZz = 1.0f - lD0 - lD1 + lD2;
+    f32 lWw = lD0 + lD1 + lD2 + 1.0f;
 
-    if (lfLargest == lfWCandidate)
+    lMax = lXx;
+    if (lYy > lMax)
     {
-        const f32 lfFour = lfWCandidate * 4.0f;
-        const f32 lfScale = 1.0f / std::sqrt(lfFour);
-        this->x = (lfM21 - lfM12) * lfScale;
-        this->y = (lfM02 - lfM20) * lfScale;
-        this->z = (lfM10 - lfM01) * lfScale;
-        this->w = std::sqrt(lfFour) * 0.25f;
+        lMax = lYy;
     }
-    else if (lfLargest == lfXCandidate)
+    if (lZz > lMax)
     {
-        const f32 lfFour = lfXCandidate * 4.0f;
-        const f32 lfScale = 1.0f / std::sqrt(lfFour);
-        this->x = std::sqrt(lfFour) * 0.25f;
-        this->y = (lfM10 + lfM01) * lfScale;
-        this->z = (lfM20 + lfM02) * lfScale;
-        this->w = (lfM21 - lfM12) * lfScale;
+        lMax = lZz;
     }
-    else if (lfLargest == lfYCandidate)
+    if (lWw > lMax)
     {
-        const f32 lfFour = lfYCandidate * 4.0f;
-        const f32 lfScale = 1.0f / std::sqrt(lfFour);
-        this->x = (lfM10 + lfM01) * lfScale;
-        this->y = std::sqrt(lfFour) * 0.25f;
-        this->z = (lfM21 + lfM12) * lfScale;
-        this->w = (lfM02 - lfM20) * lfScale;
+        lMax = lWw;
+    }
+
+    if (lMax == lWw)
+    {
+        f32 lW4 = 1.0f / sqrtf(lWw * 4.0f);
+        x = (aMat.za.y - aMat.ya.z) * lW4;
+        y = (aMat.xa.z - aMat.za.x) * lW4;
+        z = (aMat.ya.x - aMat.xa.y) * lW4;
+        w = sqrtf(lWw * 4.0f) * 0.25f;
+    }
+    else if (lMax == lXx)
+    {
+        f32 lX4 = 1.0f / sqrtf(lXx * 4.0f);
+        x = sqrtf(lXx * 4.0f) * 0.25f;
+        y = (aMat.ya.x + aMat.xa.y) * lX4;
+        z = (aMat.za.x + aMat.xa.z) * lX4;
+        w = (aMat.za.y - aMat.ya.z) * lX4;
+    }
+    else if (lMax == lYy)
+    {
+        f32 lY4 = 1.0f / sqrtf(lYy * 4.0f);
+        x = (aMat.ya.x + aMat.xa.y) * lY4;
+        y = sqrtf(lYy * 4.0f) * 0.25f;
+        z = (aMat.za.y + aMat.ya.z) * lY4;
+        w = (aMat.xa.z - aMat.za.x) * lY4;
     }
     else
     {
-        const f32 lfFour = lfZCandidate * 4.0f;
-        const f32 lfScale = 1.0f / std::sqrt(lfFour);
-        this->x = (lfM20 + lfM02) * lfScale;
-        this->y = (lfM21 + lfM12) * lfScale;
-        this->z = std::sqrt(lfFour) * 0.25f;
-        this->w = (lfM10 - lfM01) * lfScale;
+        f32 lZ4 = 1.0f / sqrtf(lZz * 4.0f);
+        x = (aMat.za.x + aMat.xa.z) * lZ4;
+        y = (aMat.za.y + aMat.ya.z) * lZ4;
+        z = sqrtf(lZz * 4.0f) * 0.25f;
+        w = (aMat.ya.x - aMat.xa.y) * lZ4;
     }
 }
 
@@ -107,44 +107,27 @@ void cQuat::FromMatrix(const cMatrix& arMatrix)
 // 2xz+2wy, 2xy+2wz, 1-2x2-2z2, 2yz-2wx, 2xz-2wy, 2yz+2wx, 1-2x2-2y2 -- is present in the
 // asm and matched to its destination lane). The translation row/column are cleared to the
 // identity affine (idx3/7/11/12/13/14 = 0, idx15 = 1).
-void cQuat::ToMatrix(cMatrix& arMatrix) const
+void cQuat::ToMatrix(cMatrix& aMat) const
 {
-    const f32 lfX = this->x;
-    const f32 lfY = this->y;
-    const f32 lfZ = this->z;
-    const f32 lfW = this->w;
+    f32 lx2, ly2, lz2;
+    f32 lxx, lyy, lzz, lwx, lwy, lwz, lxy, lxz, lyz;
 
-    const f32 lf2X = lfX * 2.0f;
-    const f32 lf2Y = lfY * 2.0f;
-    const f32 lf2Z = lfZ * 2.0f;
+    lx2 = x * 2.0f;
+    ly2 = y * 2.0f;
+    lz2 = z * 2.0f;
 
-    const f32 lf2XX = lfX * lf2X;
-    const f32 lf2YY = lfY * lf2Y;
-    const f32 lf2ZZ = lfZ * lf2Z;
-    const f32 lf2XY = lfY * lf2X;
-    const f32 lf2XZ = lfZ * lf2X;
-    const f32 lf2YZ = lfZ * lf2Y;
-    const f32 lf2WX = lfW * lf2X;
-    const f32 lf2WY = lfW * lf2Y;
-    const f32 lf2WZ = lfW * lf2Z;
+    lxx = x * lx2;
+    lyy = y * ly2;
+    lzz = z * lz2;
+    lwx = w * lx2;
+    lwy = w * ly2;
+    lwz = w * lz2;
+    lxy = y * lx2;
+    lxz = z * lx2;
+    lyz = z * ly2;
 
-    arMatrix.xa.x = 1.0f - (lf2YY + lf2ZZ);   // idx0  = 1 - 2y^2 - 2z^2
-    arMatrix.xa.y = lf2XY - lf2WZ;            // idx1  = 2xy - 2wz
-    arMatrix.xa.z = lf2XZ + lf2WY;            // idx2  = 2xz + 2wy
-    arMatrix.xa.w = 0.0f;                     // idx3
-
-    arMatrix.ya.x = lf2XY + lf2WZ;            // idx4  = 2xy + 2wz
-    arMatrix.ya.y = 1.0f - (lf2XX + lf2ZZ);   // idx5  = 1 - 2x^2 - 2z^2
-    arMatrix.ya.z = lf2YZ - lf2WX;            // idx6  = 2yz - 2wx
-    arMatrix.ya.w = 0.0f;                     // idx7
-
-    arMatrix.za.x = lf2XZ - lf2WY;            // idx8  = 2xz - 2wy
-    arMatrix.za.y = lf2YZ + lf2WX;            // idx9  = 2yz + 2wx
-    arMatrix.za.z = 1.0f - (lf2XX + lf2YY);   // idx10 = 1 - 2x^2 - 2y^2
-    arMatrix.za.w = 0.0f;                     // idx11
-
-    arMatrix.wa.x = 0.0f;                     // idx12
-    arMatrix.wa.y = 0.0f;                     // idx13
-    arMatrix.wa.z = 0.0f;                     // idx14
-    arMatrix.wa.w = 1.0f;                     // idx15
+    aMat.SetAxisX(1.0f - (lyy + lzz), lxy - lwz, lxz + lwy, 0.0f);
+    aMat.SetAxisY(lxy + lwz, 1.0f - (lxx + lzz), lyz - lwx, 0.0f);
+    aMat.SetAxisZ(lxz - lwy, lyz + lwx, 1.0f - (lxx + lyy), 0.0f);
+    aMat.SetAxisW(0.0f, 0.0f, 0.0f, 1.0f);
 }

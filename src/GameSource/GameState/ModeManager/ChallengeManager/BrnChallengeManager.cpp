@@ -4643,7 +4643,7 @@ bool ChallengeManager::IsPointInTriggerRegion(const Vector3* lpPoint, CgsID lTri
 
             if (rw::math::vpu::MagnitudeSquared(lpBoxRegion->GetPosition() - *lpPoint) < lfRadius * lfRadius)
             {
-                if (BrnMath::IsPointInsideBox(lpBoxRegion->ComputeTransform(), *lpPoint, lpBoxRegion->GetDimensions() * 0.5f))
+                if (BrnMath::IsPointInsideBox(*lpPoint, lpBoxRegion->ComputeTransform(), lpBoxRegion->GetDimensions() * 0.5f))
                 {
                     return true;
                 }

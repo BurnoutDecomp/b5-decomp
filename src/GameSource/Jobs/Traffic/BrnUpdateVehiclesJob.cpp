@@ -41,6 +41,21 @@
 #include <cmath>
 #include <cstdlib>   // getenv (the BRN_TRAFFIC_DIAG probe)
 
+// The job-side assertion of this unit, as ARTIST expands it (GetHull 0x829177CC..0x82917820): PrintStringed(file, 0, line,
+// message) and the MSR[SE] break of CgsJobAssertBuffer.h, twice, then on with the function.
+#include "GameShared/Jobs/CgsJobAssertBuffer.h"
+#define UPDATEVEHICLESJOB_CPP "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameSource\\Jobs\\Traffic\\UpdateVehiclesJob.cpp"
+#define UPDATEVEHICLESJOB_ASSERT(expression, line, message)                 \
+    {                                                                      \
+        if (!(expression))                                                 \
+        {                                                                  \
+            CGS_JOB_ASSERT_LOG(UPDATEVEHICLESJOB_CPP, line, message);      \
+            CGS_JOB_ASSERT_BREAK();                                        \
+            CGS_JOB_ASSERT_LOG(UPDATEVEHICLESJOB_CPP, line, message);      \
+            CGS_JOB_ASSERT_BREAK();                                        \
+        }                                                                  \
+    }
+
 // [DIAG] the renderer's present counter. BRN_FRAME_DUMP names its BMPs bb_<guPresentCount>.bmp,
 // so stamping the traffic track with it makes a logged number and a dumped pixel come from ONE
 // frame -- the same discipline CgsIm2d.cpp and CgsImRenderBufferTemplate.cpp already follow.
@@ -143,27 +158,25 @@ namespace
 // @0x829177A0 (UpdateVehiclesJob.cpp:54/:69)
 Hull* UpdateVehiclesJob::GetHull(u32 luHull) const
 {
-    CGS_ASSERT(luHull < mpParams->muNumHulls, "luHull < mpParams->muNumHulls");
-    CGS_ASSERT(mpParams->mpapHulls, "mpParams->mpapHulls");
+    UPDATEVEHICLESJOB_ASSERT(luHull < mpParams->muNumHulls, 54, "luHull < mpParams->muNumHulls");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpapHulls, 69, "mpParams->mpapHulls");
     return mpParams->mpapHulls[luHull];
 }
 
 // @0x829178A8 (:94/:95). The console spells the element step as 48 * luSection + mpaSections.
 const Section* UpdateVehiclesJob::GetSection(const Hull* lpHull, u32 luSection) const
 {
-    CGS_ASSERT(lpHull, "lpHull");
-    CGS_ASSERT(luSection < lpHull->muNumSections, "luSection < lpHull->muNumSections");
+    UPDATEVEHICLESJOB_ASSERT(lpHull, 94, "lpHull");
+    UPDATEVEHICLESJOB_ASSERT(luSection < lpHull->muNumSections, 95, "luSection < lpHull->muNumSections");
     return lpHull->mpaSections + luSection;
 }
 
 // @0x82917B18 (:195/:196/:201)
 const Param* UpdateVehiclesJob::GetCurrentParam() const
 {
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
-    CGS_ASSERT(mpCurrentParam, "mpCurrentParam");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 195, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 196, "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(mpCurrentParam, 201, "mpCurrentParam");
     return mpCurrentParam;
 }
 
@@ -171,86 +184,71 @@ const Param* UpdateVehiclesJob::GetCurrentParam() const
 // &maPlans[luPlan] with the 6-byte ParamPlan stride.
 const ParamPlan* UpdateVehiclesJob::GetCurrentParamPlan(u32 luPlan) const
 {
-    CGS_ASSERT(luPlan < KU_PARAM_NUM_PLANS, "luPlan < KU_PARAM_NUM_PLANS");
+    UPDATEVEHICLESJOB_ASSERT(luPlan < KU_PARAM_NUM_PLANS, 209, "luPlan < KU_PARAM_NUM_PLANS");
     return GetCurrentParam()->maPlans + luPlan;
 }
 
 // @0x82917D18 (:216/:217/:222)
 const ParamTransform* UpdateVehiclesJob::GetCurrentParamTransform() const
 {
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
-    CGS_ASSERT(mpCurrentParamTransform, "mpCurrentParamTransform");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 216, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 217, "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(mpCurrentParamTransform, 222, "mpCurrentParamTransform");
     return mpCurrentParamTransform;
 }
 
 // @0x82917E78 (:230/:231/:236)
 Vehicle* UpdateVehiclesJob::GetCurrentVehicle()
 {
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
-    CGS_ASSERT(mpCurrentVehicle, "mpCurrentVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 230, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 231, "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(mpCurrentVehicle, 236, "mpCurrentVehicle");
     return mpCurrentVehicle;
 }
 
 // @0x82917FD8 (:244/:245/:250) -- the const overload, which IDA leaves as sub_82917FD8.
 const Vehicle* UpdateVehiclesJob::GetCurrentVehicle() const
 {
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
-    CGS_ASSERT(mpCurrentVehicle, "mpCurrentVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 244, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 245, "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(mpCurrentVehicle, 250, "mpCurrentVehicle");
     return mpCurrentVehicle;
 }
 
 // @0x82919488 (:258/:259/:262). Returns by value through an sret buffer.
 Matrix44Affine UpdateVehiclesJob::GetCurrentVehicleTransform() const
 {
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
-    CGS_ASSERT(rw::math::vpu::IsValid(mCurrentVehicleTransform),
-               "IsValid( mCurrentVehicleTransform )");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 258, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 259, "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(mCurrentVehicleTransform), 262, "IsValid( mCurrentVehicleTransform )");
     return mCurrentVehicleTransform;
 }
 
 // @0x829197A8 (:270/:271/:274)
 void UpdateVehiclesJob::SetCurrentVehicleTransform(const Matrix44Affine& lTransform)
 {
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
-    CGS_ASSERT(rw::math::vpu::IsValid(lTransform), "IsValid( lTransform )");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 270, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 271, "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lTransform), 274, "IsValid( lTransform )");
     mCurrentVehicleTransform = lTransform;
 }
 
 // @0x82918138 (:281/:282/:287)
 VehicleAxles* UpdateVehiclesJob::GetCurrentVehicleAxles() const
 {
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
-    CGS_ASSERT(mpCurrentVehicleAxles, "mpCurrentVehicleAxles");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 281, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 282, "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(mpCurrentVehicleAxles, 287, "mpCurrentVehicleAxles");
     return mpCurrentVehicleAxles;
 }
 
 // @0x82918298 (:295/:296/:297/:302)
 const VehicleTypeRuntime* UpdateVehiclesJob::GetCurrentVehicleTypeRuntime() const
 {
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
-    CGS_ASSERT(GetCurrentVehicle()->IsAlive(), "GetCurrentVehicle()->IsAlive()");
-    CGS_ASSERT(mpCurrentVehicleTypeRuntime, "mpCurrentVehicleTypeRuntime");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 295, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 296, "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(GetCurrentVehicle()->IsAlive(), 297, "GetCurrentVehicle()->IsAlive()");
+    UPDATEVEHICLESJOB_ASSERT(mpCurrentVehicleTypeRuntime, 302, "mpCurrentVehicleTypeRuntime");
     return mpCurrentVehicleTypeRuntime;
 }
 
@@ -263,9 +261,9 @@ const f32* UpdateVehiclesJob::GetRungLengthsForSection(const Hull* lpHull,
                                                        u32 luHull,
                                                        u32 luSection) const
 {
-    CGS_ASSERT(lpHull, "lpHull");
-    CGS_ASSERT(lpSection, "lpSection");
-    CGS_ASSERT(lpHull->GetSection(luSection) == lpSection, "lpHull->GetSection( luSection ) == lpSection");
+    UPDATEVEHICLESJOB_ASSERT(lpHull, 132, "lpHull");
+    UPDATEVEHICLESJOB_ASSERT(lpSection, 133, "lpSection");
+    UPDATEVEHICLESJOB_ASSERT(lpHull->GetSection(luSection) == lpSection, 134, "lpHull->GetSection( luSection ) == lpSection");
     return lpHull->GetRungLengthsForSection(luSection);
 }
 
@@ -278,7 +276,7 @@ const f32* UpdateVehiclesJob::GetRungLengthsForSection(const Hull* lpHull,
 // five per-vehicle caches. Store order below is the asm's.
 void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
 {
-    CGS_ASSERT(lpParams, "lpParams");
+    UPDATEVEHICLESJOB_ASSERT(lpParams, 360, "lpParams");
 
     mpParams = lpParams;
 
@@ -386,57 +384,51 @@ void UpdateVehiclesJob::Initialise(UpdateVehiclesJobParams* lpParams)
 // the copied-in transform. Returns false once the cursor reaches muEndVehicle.
 bool UpdateVehiclesJob::MoveToNextVehicle()
 {
-    CGS_ASSERT(mpParams->mpaVehicles, "mpParams->mpaVehicles");
-    CGS_ASSERT(mpParams->mpaVehicleTransforms, "mpParams->mpaVehicleTransforms");
-    CGS_ASSERT(mpParams->mpaVehicleAxles, "mpParams->mpaVehicleAxles");
-    CGS_ASSERT(mpParams->mpaVehicleRuntimeData, "mpParams->mpaVehicleRuntimeData");
-    CGS_ASSERT(mpParams->mpaParams, "mpParams->mpaParams");
-    CGS_ASSERT(mpParams->mpaParamTransforms, "mpParams->mpaParamTransforms");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaVehicles, 493, "mpParams->mpaVehicles");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaVehicleTransforms, 494, "mpParams->mpaVehicleTransforms");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaVehicleAxles, 495, "mpParams->mpaVehicleAxles");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaVehicleRuntimeData, 496, "mpParams->mpaVehicleRuntimeData");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaParams, 497, "mpParams->mpaParams");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaParamTransforms, 498, "mpParams->mpaParamTransforms");
 
     muCurrentVehicle = static_cast<u16>(muCurrentVehicle + 1);
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 503, "muCurrentVehicle >= mpParams->muBeginVehicle");
 
-    if (muCurrentVehicle >= mpParams->muEndVehicle)
+    if (muCurrentVehicle < mpParams->muEndVehicle)
     {
-        return false;
-    }
-
-    // The pool arrays are indexed by the GLOBAL vehicle index; the console strides them
-    // 128 / 64 / 128 / 64 bytes, which is sizeof of each element on the host too.
-    mpCurrentVehicle = mpParams->mpaVehicles + muCurrentVehicle;
-
-    if (!mpCurrentVehicle->IsAlive())
-    {
-        // A dead slot still advances the cursor and still returns true; only the derived
-        // caches are cleared (0x8291A5B4).
-        mpCurrentVehicleAxles       = 0;
-        mpCurrentVehicleTypeRuntime = 0;
-        mpCurrentParam              = 0;
-        mpCurrentParamTransform     = 0;
+        // The pool arrays are indexed by the vehicle's own index, not the slice's.
+        mpCurrentVehicle = mpParams->mpaVehicles + muCurrentVehicle;
+        if (mpCurrentVehicle->IsAlive())
+        {
+            mCurrentVehicleTransform    = mpParams->mpaVehicleTransforms[muCurrentVehicle];
+            mpCurrentVehicleAxles       = mpParams->mpaVehicleAxles + muCurrentVehicle;
+            const u32 luVehicleType     = mpCurrentVehicle->GetVehicleType();
+            mpCurrentVehicleTypeRuntime = mpParams->mpaVehicleRuntimeData + luVehicleType;
+            mpCurrentParam              = mpParams->mpaParams + muCurrentVehicle;
+            mpCurrentParamTransform     = mpParams->mpaParamTransforms + muCurrentVehicle;
+        }
+        else
+        {
+            // 0x8291A5B4: a dead slot still advances the cursor; only the derived caches are cleared.
+            mpCurrentVehicleAxles       = 0;
+            mpCurrentVehicleTypeRuntime = 0;
+            mpCurrentParam              = 0;
+            mpCurrentParamTransform     = 0;
+        }
         return true;
     }
-
-    mCurrentVehicleTransform    = mpParams->mpaVehicleTransforms[muCurrentVehicle];
-    mpCurrentVehicleAxles       = mpParams->mpaVehicleAxles + muCurrentVehicle;
-    mpCurrentVehicleTypeRuntime = mpParams->mpaVehicleRuntimeData
-                                      + mpCurrentVehicle->GetVehicleType();
-    mpCurrentParam              = mpParams->mpaParams + muCurrentVehicle;
-    mpCurrentParamTransform     = mpParams->mpaParamTransforms + muCurrentVehicle;
-    return true;
+    return false;
 }
 
 // @0x82918468 (:590..:612). Publish the working transform back into the shared pool.
 void UpdateVehiclesJob::WriteBackCurrentVehicle()
 {
-    CGS_ASSERT(mpParams->mpaVehicles, "mpParams->mpaVehicles");
-    CGS_ASSERT(mpParams->mpaVehicleTransforms, "mpParams->mpaVehicleTransforms");
-    CGS_ASSERT(mpParams->mpaVehicleAxles, "mpParams->mpaVehicleAxles");
-    CGS_ASSERT(mpParams->mpaVehicleRuntimeData, "mpParams->mpaVehicleRuntimeData");
-    CGS_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle,
-               "muCurrentVehicle >= mpParams->muBeginVehicle");
-    CGS_ASSERT(muCurrentVehicle < mpParams->muEndVehicle,
-               "muCurrentVehicle < mpParams->muEndVehicle");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaVehicles, 590, "mpParams->mpaVehicles");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaVehicleTransforms, 591, "mpParams->mpaVehicleTransforms");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaVehicleAxles, 592, "mpParams->mpaVehicleAxles");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpaVehicleRuntimeData, 593, "mpParams->mpaVehicleRuntimeData");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle >= mpParams->muBeginVehicle, 611, "muCurrentVehicle >= mpParams->muBeginVehicle");
+    UPDATEVEHICLESJOB_ASSERT(muCurrentVehicle < mpParams->muEndVehicle, 612, "muCurrentVehicle < mpParams->muEndVehicle");
 
     mpParams->mpaVehicleTransforms[muCurrentVehicle] = mCurrentVehicleTransform;
 }
@@ -468,8 +460,8 @@ void UpdateVehiclesJob::Execute(UpdateVehiclesJobParams* lpParams, void* /*lpWor
 void UpdateVehiclesJob::UpdateVehicle()
 {
     Vehicle* lpVehicle = GetCurrentVehicle();
-    CGS_ASSERT(lpVehicle->IsAlive(), "lpVehicle->IsAlive()");
-    CGS_ASSERT(lpVehicle->HasEntity(), "lpVehicle->HasEntity()");
+    UPDATEVEHICLESJOB_ASSERT(lpVehicle->IsAlive(), 633, "lpVehicle->IsAlive()");
+    UPDATEVEHICLESJOB_ASSERT(lpVehicle->HasEntity(), 634, "lpVehicle->HasEntity()");
 
     const Param* lpParam = GetCurrentParam();
 
@@ -626,7 +618,7 @@ bool UpdateVehiclesJob::FindInterestingRaceCar(Vector3& lrOutPosition,
         }
     }
 
-    CGS_ASSERT(lbFoundRaceCar, "lbFoundRaceCar");
+    UPDATEVEHICLESJOB_ASSERT(lbFoundRaceCar, 796, "lbFoundRaceCar");
 
     lrOutPosition       = lPosition;
     lrOutLinearVelocity = lLinearVelocity;
@@ -646,7 +638,7 @@ bool UpdateVehiclesJob::FindInterestingRaceCar(Vector3& lrOutPosition,
 void UpdateVehiclesJob::CalcTargetPos(VecFloat lfSwerve, Vector3& lrOutTargetPos,
                                       bool lbPartialUpdate) const
 {
-    CGS_ASSERT(GetCurrentVehicle()->IsAlive(), "GetCurrentVehicle()->IsAlive()");
+    UPDATEVEHICLESJOB_ASSERT(GetCurrentVehicle()->IsAlive(), 1283, "GetCurrentVehicle()->IsAlive()");
     CGS_ASSERT(IsValidF(lfSwerve.mV.x), "IsValid( lfSwerve )");
 
     const Param* lpParam = GetCurrentParam();
@@ -707,50 +699,36 @@ void UpdateVehiclesJob::PlaceVehicleOnRoad()
 {
     VehicleAxles* lpAxles = GetCurrentVehicleAxles();
     const Param* lpParam = GetCurrentParam();
-    CGS_ASSERT(lpParam, "lpParam");
+    UPDATEVEHICLESJOB_ASSERT(lpParam, 1517, "lpParam");
 
     const u32 KU_HISTORY_ENTRIES_TO_TRY = 5;   // `cmplwi cr6, r30, 5` @0x82918B00
 
-    u32 luHistory = 0;
-    u32 luSegment = 0;
-    u32 luHull    = 0;
-    bool lbFrontHit = false;
+    u32 luSegment;
+    u32 luHull;
 
-    for (; luHistory < KU_HISTORY_ENTRIES_TO_TRY; ++luHistory)
+    // 0x82918AAC..0x82918B0C: the front axle's lane, newest history entry first; no hit leaves the vehicle alone.
+    for (u32 luHistory = 0; luHistory < KU_HISTORY_ENTRIES_TO_TRY; ++luHistory)
     {
         lpParam->GetHistoryEntry(luHistory, &luSegment, &luHull);
-        const Hull* lpHull = GetHull(luHull);
-        const LaneRung* lpRung = lpHull->mpaRungs + luSegment;
+        const LaneRung* lpRung = GetHull(luHull)->mpaRungs + luSegment;
         if (lpAxles->mFrontAxle.TryIntersectWithLane(lpRung[0], lpRung[1]))
         {
-            lbFrontHit = true;
-            break;
-        }
-    }
+            // 0x82918B10..0x82918B70: the back axle, from that entry on.
+            while (luHistory < KU_HISTORY_ENTRIES_TO_TRY)
+            {
+                lpRung = GetHull(luHull)->mpaRungs + luSegment;
+                if (lpAxles->mBackAxle.TryIntersectWithLane(lpRung[0], lpRung[1]))
+                {
+                    return;
+                }
+                ++luHistory;
+                lpParam->GetHistoryEntry(luHistory, &luSegment, &luHull);
+            }
 
-    if (!lbFrontHit)
-    {
-        return;
-    }
-
-    for (;;)
-    {
-        const Hull* lpHull = GetHull(luHull);
-        const LaneRung* lpRung = lpHull->mpaRungs + luSegment;
-        if (lpAxles->mBackAxle.TryIntersectWithLane(lpRung[0], lpRung[1]))
-        {
+            lpAxles->mBackAxle.SetUp(lpAxles->mFrontAxle.GetUp());
             return;
         }
-
-        ++luHistory;
-        lpParam->GetHistoryEntry(luHistory, &luSegment, &luHull);
-        if (luHistory >= KU_HISTORY_ENTRIES_TO_TRY)
-        {
-            break;
-        }
     }
-
-    lpAxles->mBackAxle.SetUp(lpAxles->mFrontAxle.GetUp());
 }
 
 // @0x8291CE48 (:1668). LIVE: TrafficEntityModule::SendPhysicalRequests
@@ -765,7 +743,7 @@ void UpdateVehiclesJob::RequestNewPhysicalVehicle(u16 luVehicle, PhysicalReason 
         return;
     }
 
-    CGS_ASSERT(mpParams->mpOutNewPhysicalRequests, "mpParams->mpOutNewPhysicalRequests");
+    UPDATEVEHICLESJOB_ASSERT(mpParams->mpOutNewPhysicalRequests, 1668, "mpParams->mpOutNewPhysicalRequests");
 
     if (mpParams->mpOutNewPhysicalRequests->GetLength() != 25)
     {
@@ -820,7 +798,7 @@ VecFloat UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToPar
         for (u32 luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
         {
             const ParamPlan* lpPlan = GetCurrentParamPlan(luPlan);
-            CGS_ASSERT(lpPlan, "lpPlan");
+            UPDATEVEHICLESJOB_ASSERT(lpPlan, 996, "lpPlan");
 
             if (lpPlan->muType == ParamPlan::E_TYPE_CHANGE_SECTION
                 && lpPlan->mChangeSectionData.muNewHull != KU_INVALID_HULL)
@@ -885,7 +863,7 @@ void UpdateVehiclesJob::ProcessSwervingRules(VecFloat* lpafOutputs,
                                              VecFloat lfLanePos,
                                              VecFloat lfAngleDot) const
 {
-    CGS_ASSERT(lpafOutputs, "lpafOutputs");
+    UPDATEVEHICLESJOB_ASSERT(lpafOutputs, 1081, "lpafOutputs");
 
     const Vector4 lDistanceScores = maSwerveEnvelopes[E_SWERVE_ENVELOPES_DISTANCE].CalcScores(lfDistance);
     const Vector4 lClosingScores  = maSwerveEnvelopes[E_SWERVE_ENVELOPES_CLOSING_SPEED].CalcScores(lfClosingSpeed);
@@ -930,8 +908,8 @@ VecFloat UpdateVehiclesJob::CalcSwerveAmount(Vector3 lRaceCarPosition,
                                              bool* lpbOutIsExtreme,
                                              bool* lpbOutIsNormalPhysical)
 {
-    CGS_ASSERT(lpbOutIsExtreme, "lpbOutIsExtreme");
-    CGS_ASSERT(lpbOutIsNormalPhysical, "lpbOutIsNormalPhysical");
+    UPDATEVEHICLESJOB_ASSERT(lpbOutIsExtreme, 826, "lpbOutIsExtreme");
+    UPDATEVEHICLESJOB_ASSERT(lpbOutIsNormalPhysical, 827, "lpbOutIsNormalPhysical");
 
     const Vehicle* lpVehicle = GetCurrentVehicle();
 
@@ -968,7 +946,7 @@ VecFloat UpdateVehiclesJob::CalcSwerveAmount(Vector3 lRaceCarPosition,
     Vector3 lPredictedPos = ZeroV3();
     const f32 lfRCLanePos =
         GetObjectEstimatedDistanceToLaneCenterAccordingToParam(lRaceCarPosition, lPredictedPos).mV.x;
-    CGS_ASSERT(IsValidF(lfRCLanePos), "RwMath::fpu::IsValid( lfRCLanePos )");
+    UPDATEVEHICLESJOB_ASSERT(IsValidF(lfRCLanePos), 885, "RwMath::fpu::IsValid( lfRCLanePos )");
 
     const f32 lfSwerveDirection = -SgnF(lfRCLanePos);
     CGS_ASSERT(IsValidF(lfSwerveDirection), "RwMath::fpu::IsValid( lfSwerveDirection )");
@@ -1041,8 +1019,8 @@ void UpdateVehiclesJob::UpdateSwerveState(Vector3 lRaceCarPosition,
                                           f32* lpfUpdatedSwerveAmount,
                                           bool* lpbUpdatedExtremeSwerve)
 {
-    CGS_ASSERT(lpfUpdatedSwerveAmount, "lpfUpdatedSwerveAmount");
-    CGS_ASSERT(lpbUpdatedExtremeSwerve, "lpbUpdatedExtremeSwerve");
+    UPDATEVEHICLESJOB_ASSERT(lpfUpdatedSwerveAmount, 1123, "lpfUpdatedSwerveAmount");
+    UPDATEVEHICLESJOB_ASSERT(lpbUpdatedExtremeSwerve, 1124, "lpbUpdatedExtremeSwerve");
 
     const f32 lfRequested = *lpfUpdatedSwerveAmount;
     f32 lfLatched = lfRequested;

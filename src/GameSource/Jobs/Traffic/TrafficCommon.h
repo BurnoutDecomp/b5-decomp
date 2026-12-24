@@ -10,9 +10,6 @@
 // non-polymorphic (first store is meProcess at +0; no vptr). mEffectRand is a
 // by-value CgsNumeric::Random (sizeof 0x30, copied whole by the 6x ld/std loop).
 // mBehaviourCentre is the native VectorIntrinsic register (stvx128 at +0x80).
-//
-// Only Construct is bodied in TrafficCommon.cpp (this batch). SetOutputs and the
-// BaseTrafficJobParams::Construct are declared-only, owned by a future TU.
 
 #include "types.hpp"          // u32/u16/s8/f32/bool
 #include "BrnCommonTypes.h"   // Vector4, Vector3, Matrix44Affine
@@ -114,5 +111,12 @@ union JobParams
     JobProcess               meProcess;        // +0x00
     UpdateVehiclesJobParams  mUpdateVehicles;
 };
+
+// DWARF TrafficCommon.h:81, body at PS3 lines 202 / 203 (inlined into UpdateVehiclesJobParams::Construct).
+inline void BaseTrafficJobParams::Construct(JobProcess leProcess, DebugRenderStreamReader* lpDebugStream)
+{
+    meProcess     = leProcess;
+    mpDebugStream = lpDebugStream;
+}
 
 } // namespace BrnTraffic

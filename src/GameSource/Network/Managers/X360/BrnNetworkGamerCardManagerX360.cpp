@@ -413,21 +413,25 @@ namespace BrnNetwork
 
             mRequestedGamerCardXUID    = lPlayerXuid;             // std r28, 0x78
             muRequestingControllerPort = luRequestingControllerPort; // stw r29, 0x80
-            const s32 liSigninState = XUserGetSigninState(luRequestingControllerPort);
-
-            mpCompleteCallback = 0;             // stw 0, 0x98
-            miCompleteUserData = 0;                   // stw 0, 0x9C
-            miActionIndex      = 0;                    // stb 0, 0x8C
-            meSubState         = 1;                    // stw 1, 0x84
 
             // Signed in to Live -> jump straight to the show-card process (2); otherwise the
             // sign-in-first process (3).
-            s32 liProcess = 3;
-            if (liSigninState == KI_SIGNIN_STATE_LIVE)
+            if (XUserGetSigninState(luRequestingControllerPort) != KI_SIGNIN_STATE_LIVE)
             {
-                liProcess = 2;
+                meProcess          = 3;
+                mpCompleteCallback = 0;
+                miCompleteUserData = 0;
+                miActionIndex      = 0;
+                meSubState         = 1;
             }
-            meProcess = liProcess;   // li 3 / li 2 ; stw 0x88
+            else
+            {
+                meProcess          = 2;
+                mpCompleteCallback = 0;
+                miCompleteUserData = 0;
+                miActionIndex      = 0;
+                meSubState         = 1;
+            }
         }
     }
 
@@ -483,19 +487,22 @@ namespace BrnNetwork
                 "Trying to request gamercard for an empty player name\n", CGS_ARTIST_FILE, 663);
 
             // Signed in to Live -> process 0 (show), else process 1 (sign-in then show).
-            if (XUserGetSigninState(luRequestingControllerPort) == KI_SIGNIN_STATE_LIVE)
+            if (XUserGetSigninState(luRequestingControllerPort) != KI_SIGNIN_STATE_LIVE)
             {
-                meProcess = 0;
+                meProcess          = 1;
+                mpCompleteCallback = 0;
+                miCompleteUserData = 0;
+                miActionIndex      = 0;
+                meSubState         = 1;
             }
             else
             {
-                meProcess = 1;
+                meProcess          = 0;
+                mpCompleteCallback = 0;
+                miCompleteUserData = 0;
+                miActionIndex      = 0;
+                meSubState         = 1;
             }
-
-            mpCompleteCallback = 0;             // *(a1 + 152) = 0
-            miCompleteUserData = 0;                   // *(a1 + 156) = 0
-            miActionIndex      = 0;                   // *(a1 + 140) = 0
-            meSubState         = 1;                   // *(a1 + 132) = 1
         }
     }
 }

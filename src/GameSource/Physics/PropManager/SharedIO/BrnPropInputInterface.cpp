@@ -28,10 +28,11 @@ namespace Props
             BrnWorld::PropEntityID lEntityId,
             s32                    liPropTypeId,
             s32                    liSlot,
-            const Matrix44Affine&  lTransform,
+            Matrix44Affine         lTransform,
             bool                   lbAddExtraComOffset,
             BrnWorld::EPropState   leState)
     {
+        lEntityId.AssertIsProp();   // BrnPropEntityID.h:278
         CGS_ASSERT_AT(!lEntityId.IsPart(), "!lEntityId.IsPart()", BRN_PROPINPUTINTERFACE_H_FILE, 253);
         CGS_ASSERT_AT(liSlot >= 0, "liSlot >= 0", BRN_PROPINPUTINTERFACE_H_FILE, 254);
         CGS_ASSERT_AT(liSlot < static_cast<s32>(BrnPhysics::Props::KU_MAX_PHYSICAL_PROPS),
@@ -39,11 +40,11 @@ namespace Props
                       BRN_PROPINPUTINTERFACE_H_FILE, 255);
 
         AddPhysicalPropEvent lEvent;
-        lEvent.mTransform          = lTransform;
         lEvent.mEntityId           = lEntityId;
-        lEvent.meState             = leState;
         lEvent.miPropTypeId        = static_cast<s16>(liPropTypeId);
         lEvent.miSlot              = static_cast<s16>(liSlot);
+        lEvent.mTransform          = lTransform;
+        lEvent.meState             = leState;
         lEvent.mbAddExtraComOffset = lbAddExtraComOffset;
 
         mAddPropQueue.AddEvent(lEvent);
@@ -60,16 +61,17 @@ namespace Props
             BrnWorld::PropEntityID lEntityId,
             s32                    liPropTypeId,
             s32                    liPartId,
-            const Matrix44Affine&  lTransform,
+            Matrix44Affine         lTransform,
             s32                    liSlot)
     {
+        lEntityId.AssertIsProp();   // BrnPropEntityID.h:278
         CGS_ASSERT_AT(lEntityId.IsPart(), "lEntityId.IsPart()", BRN_PROPINPUTINTERFACE_H_FILE, 283);
 
         AddPhysicalPartEvent lEvent;
-        lEvent.mTransform   = lTransform;
         lEvent.mEntityId    = lEntityId;
         lEvent.miPropTypeId = static_cast<s16>(liPropTypeId);
         lEvent.miPartId     = static_cast<s16>(liPartId);
+        lEvent.mTransform   = lTransform;
         lEvent.miSlot       = static_cast<s16>(liSlot);
 
         mAddPartQueue.AddEvent(lEvent);
@@ -83,6 +85,7 @@ namespace Props
     void PropInputInterface::RemovePartInstance(BrnWorld::PropEntityID lEntityId,
                                                 s32 liPhysicalIndex)
     {
+        lEntityId.AssertIsProp();   // BrnPropEntityID.h:278
         CGS_ASSERT_AT(lEntityId.IsPart(), "lEntityId.IsPart()", BRN_PROPINPUTINTERFACE_H_FILE, 331);
 
         RemovePhysicalPartEvent lEvent;
@@ -109,6 +112,7 @@ namespace Props
     void PropInputInterface::RemovePropInstance(BrnWorld::PropEntityID lEntityId,
                                                 s32 liPhysicalIndex)
     {
+        lEntityId.AssertIsProp();   // BrnPropEntityID.h:278
         CGS_ASSERT_AT(!lEntityId.IsPart(), "!lEntityId.IsPart()", BRN_PROPINPUTINTERFACE_H_FILE, 311);
 
         RemovePhysicalPropEvent lEvent;

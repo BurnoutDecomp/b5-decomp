@@ -207,11 +207,6 @@ namespace BrnGame
         return false;
     }
 
-    bool BrnGameModule::HasGameTerminated()
-    {
-        return mbHasGameTerminated;
-    }
-
     // ARTIST823BC798. Hold the actual resource output read lock through the
     // one-shot dirty-disc worker creation, including its original user selection.
     void BrnGameModule::CheckDiskError(const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutput)

@@ -2,67 +2,75 @@
 
 #include "BrnCommonTypes.h"   // Vector2 / Vector3 (= rw::math::vpu::Vector2/3)
 #include "types.hpp"          // f32 / s32
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "rw/math/vpu/vector2_operation.h"
+#include "rw/math/vpu/vector3_operation.h"
+#include "rw/math/fpu/scalar_operation.h"
 
-// Reconstructed from BURNOUT_X360_ARTIST.XEX
-//   BrnMath::Flatten                         @ 0x822CB8E8
-//   BrnMath::IsNormal                        @ 0x822B1CF8  (EXECUTED in goal trace)
-//   BrnMath::IsNormal (Vector2)              @ 0x8276AC48  (sub_; TestCarHNG's :2216 assert)
-//   BrnMath::Magnitude2D                     @ 0x822B1DD8
-//   BrnMath::MagnitudeSquared2D              @ 0x8276AD30
-//   BrnMath::RoundWithNumSignificantFigures  @ 0x82361600  (uses helper sub_82C09970 @ 0x82C09970)
-//
-// Vector3 IsNormal and BuildTransform retain the native VMX estimate/refinement
-// and multiply/FMA sequences. Vector3 values use v1/v2/v3; BuildTransform returns
-// a Matrix44Affine through r3 and returns that pointer. Other helpers retain their
-// existing scalar reconstructions and per-function evidence limits in the .cpp.
-// "2D" throughout this TU means the X/Z ground plane (lanes 0 and 2).
+#define CGS_ARTIST_BRNMATHUTILS_H_FILE "..\\..\\..\\GameSource\\Math/BrnMathUtils.h"
+
+// The 2D helpers work on the X / Z ground plane (lanes 0 and 2).
 
 namespace BrnMath
 {
-    // XZ ground-plane flatten: drops the Y (height) lane. @ 0x822CB8E8
-    Vector2 Flatten(Vector3 lVector);
-
-    // True unless |lVector| is further than 0.01 (flt_82002138) from 1 -- a NaN vector reads as
-    // normal, as on the console. @ 0x822B1CF8
-    bool IsNormal(Vector3 lVector);
-
-    // The Vector2 overload (DWARF BrnMathUtils.h `bool IsNormal(Vector2)`; X360 sub_8276AC48):
-    // the same test over lanes x and y. Caller: ResetOnTrackManager::TestCarHNG's :2216 assert.
-    bool IsNormal(Vector2 lVector);
-
-    // sqrt(x*x + z*z) -- 2D (XZ) magnitude. @ 0x822B1DD8
-    f32 Magnitude2D(Vector3 lVector);
-
-    // x*x + z*z -- 2D (XZ) squared magnitude. @ 0x8276AD30
-    f32 MagnitudeSquared2D(Vector3 lVector);
-
-    // Round lfValue to lfNumFigures significant figures, returned as an integer. @ 0x82361600
-    s32 RoundWithNumSignificantFigures(f32 lfValue, f32 lfNumFigures);
-
-    // Exact point-in-oriented-box test: project (lPoint - box centre) onto each of the box's
-    // own axes and test |projection| against that axis's half-extent. StuntManager::OnPropHit's
-    // narrowphase and ChallengeManager::IsPointInTriggerRegion both call it. @ 0x82540AB8
-    //
-    // [gateui] 2026-08-20: BODIED in this TU (it was declare-only, and a measured UNDEF
-    // external). The old "param order / by-value-vs-ref is inferred" FLAG is RETIRED -- the
-    // asm settles it: r3 carries the matrix pointer (rows read at +0/+16/+32/+48), v1 carries
-    // lPoint (`vmr128 v126, v1`) and v2 carries the extents (spilled to the param save area).
-    // The declaration below is exactly that shape.
-    bool IsPointInsideBox(const Matrix44Affine& lBoxTransform, Vector3 lPoint, Vector3 lHalfExtents);
-
-    // ADDITIVE GROW (reset-player-car wave 2026-08-01). @ 0x825405A0, DWARF primary file
-    // Math/BrnMathUtils.cpp (its own asserts cite BrnMathUtils.cpp:50..:65).
-    // Build an affine transform positioned at lPosition, facing lAt, with lUp as the up axis:
-    //   xAxis = normalize(cross(lUp, lAt))   yAxis = lUp (stored VERBATIM, asm stvx128 out+0x10)
-    //   zAxis = normalize(cross(xAxis, lUp)) wAxis = lPosition (asm stvx128 out+0x30)
-    // The ONLY producer of a car's spawn pose: RaceCarEntityModule::HandleResetPlayerCarAction
-    // calls it with the junkyard SpawnLocation's mPosition/mDirection and the world Y up axis.
-    // DecFIGS BrnMathUtils.cpp:48; ARTIST 825405A0 receives the hidden result in r3,
-    // vector values in v1/v2/v3, and returns that result pointer at 82540AA4.
+    // DWARF BrnMathUtils.cpp:48 (ARTIST 0x825405A0): a transform at lPosition facing lAt, with lUp as its Y axis.
     Matrix44Affine BuildTransform(Vector3 lPosition, Vector3 lAt, Vector3 lUp);
 
-    // ADDITIVE GROW (declare-only; body @ X360, not homed in this batch). Perpendicular
-    // distance from lPoint to the infinite line through (lLineStart, lLineEnd). Called by
-    // BrnWorld::CheckVehicleForPowerPark @ 0x822B1FA0 (v1=point, v2=lineStart, v3=lineEnd).
-    f32 GetPointToInfiniteLineDistance(Vector3 lPoint, Vector3 lLineStart, Vector3 lLineEnd);
+    // DWARF BrnMathUtils.cpp:83 (ARTIST 0x82540AB8): whether lPoint is inside the oriented box; lBoxDimensions are its
+    // half extents.
+    bool IsPointInsideBox(Vector3 lPoint, Matrix44Affine lBoxTransform, Vector3 lBoxDimensions);
+
+    // DWARF BrnMathUtils.cpp:114: the distance from lPoint to the line through the other two points. Called by
+    // BrnWorld::CheckVehicleForPowerPark 0x822B1FA0 (v1 = point, v2 = first point, v3 = second point).
+    f32 GetPointToInfiniteLineDistance(Vector3 lPoint, Vector3 lPointOnLine1, Vector3 lPointOnLine2);
+
+    // DWARF BrnMathUtils.h:115 / :122 (PS3 h:124): the length is within 0.01 (0x82002138) of one. ARTIST keeps the
+    // Vector2 copy at 0x8276AC48 and the Vector3 copy at 0x822B1CF8. A NaN length reads as normal.
+    inline bool IsNormal(Vector2 lVector)
+    {
+        return rw::math::vpu::IsSimilar(rw::math::vpu::Magnitude(lVector), 1.0f, 0.01f);
+    }
+
+    inline bool IsNormal(Vector3 lVector)
+    {
+        return rw::math::vpu::IsSimilar(rw::math::vpu::Magnitude(lVector), 1.0f, 0.01f);
+    }
+
+    // DWARF BrnMathUtils.h:138 (ARTIST 0x822CB8E8): the X / Z ground plane, h:140 the assert.
+    inline Vector2 Flatten(Vector3 lVector)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lVector), "RwMath::IsValid( lVector )", CGS_ARTIST_BRNMATHUTILS_H_FILE, 140);
+        return Vector2(lVector.X(), lVector.Z());
+    }
+
+    // DWARF BrnMathUtils.h:155 (ARTIST 0x822B1DD8): the length on the X / Z ground plane.
+    inline f32 Magnitude2D(Vector3 lVector)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lVector), "RwMath::IsValid( lVector )", CGS_ARTIST_BRNMATHUTILS_H_FILE, 157);
+        return rw::math::vpu::Sqrt(lVector.X() * lVector.X() + lVector.Z() * lVector.Z());
+    }
+
+    // DWARF BrnMathUtils.h:174 (ARTIST 0x8276AD30): the squared length on the X / Z ground plane.
+    inline f32 MagnitudeSquared2D(Vector3 lVector)
+    {
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lVector), "RwMath::IsValid( lVector )", CGS_ARTIST_BRNMATHUTILS_H_FILE, 176);
+        return lVector.X() * lVector.X() + lVector.Z() * lVector.Z();
+    }
+
+    // DWARF BrnMathUtils.h:191 (ARTIST 0x82361600), locals h:193 / :194 / :196. The magnitude is scaled under
+    // 10^figures, floored (the fsel pair at 0x82361680..0x823616A0, no half added) and scaled back with its sign.
+    inline s32 RoundWithNumSignificantFigures(f32 lfRoundNo, f32 lfNoSignificantFigures)
+    {
+        f32 lfABSRoundNo = rw::math::fpu::Abs(lfRoundNo);
+        f32 lfCutOffValue = rw::math::fpu::Pow(10.0f, lfNoSignificantFigures);
+        f32 lfScaler = 1.0f;
+        while (lfABSRoundNo >= lfCutOffValue)
+        {
+            lfABSRoundNo *= 0.1f;    // 0x82004014
+            lfScaler *= 10.0f;       // 0x8202AC38
+        }
+
+        lfScaler *= rw::math::fpu::Floor(lfABSRoundNo);
+        return static_cast<s32>(lfScaler * rw::math::fpu::Sgn(lfRoundNo));
+    }
 }

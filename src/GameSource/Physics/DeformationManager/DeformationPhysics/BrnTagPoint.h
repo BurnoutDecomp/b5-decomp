@@ -4,6 +4,7 @@
 #include "BrnCommonTypes.h"
 #include "rw/math/vpu/vector3_operation.h"                              // Vector3 alias
 #include "SharedClasses/Physics/Deformation/BrnTagPointSpec.h"
+#include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"      // Sphere (Update reads the sensors' centres)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.h"
 
 // BrnPhysics::Deformation::TagPoint — a deformation-skinned vertex/locator on a
@@ -42,6 +43,17 @@ namespace Deformation
         // sensor array (maDeformationSensors); the spec's sensor indices select the two
         // bones this tag point is skinned to.
         void Construct(const TagPointSpec* lpType, const DeformationSensor* lpSensorArrayBase);
+
+        // DWARF h:66 (body at PS3 h:150..:163): move towards the position the two sensors give, by lvfAmount.
+        void Update(VecFloat lvfAmount)
+        {
+            mPos += ((mpSensorA->GetLocalSpaceSphere()->GetPosition() + mpSpec->GetOffsetFromDeformationSensorA()) * mpSpec->GetWeightAVec()
+                     + (mpSensorB->GetLocalSpaceSphere()->GetPosition() + mpSpec->GetOffsetFromDeformationSensorB()) * mpSpec->GetWeightBVec()
+                     - mPos) * lvfAmount;
+
+            mfScratchAmount = mpSensorA->GetScratchAmount() * mpSpec->GetWeightA()
+                              + mpSensorB->GetScratchAmount() * mpSpec->GetWeightB();
+        }
 
         // ---- trivial accessors, HEADER-INLINE (⭐ 2026-08-14, walls wave) ----------
         // None of these has an X360 or PS3 export symbol (checked in both name indexes), i.e. the

@@ -135,7 +135,7 @@ inline HeapResourceAllocator* GetDebugAllocator();
 inline HeapResourceAllocator* GetSystemAllocator();
 // BrnResourceAllocator.h:381; ARTIST main allocates through mRuntimeAllocator
 // at 82F2C854, independently of the debug allocator at 82F2C7DC.
-HeapResourceAllocator* GetRuntimeAllocator();
+inline HeapResourceAllocator* GetRuntimeAllocator();
 // Genuine public wrapper; distinct from the retained native allocation helper.
 inline LinearResourceAllocator* GetGraphicsAllocator();
 // DWARF BrnResourceAllocator.h:393, header-inline (the universe names no such function: ARTIST expands the
@@ -214,6 +214,12 @@ inline LinearResourceAllocator* GetGraphicsAllocator()
 inline LinearResourceAllocator* GetResourceAllocator()
 {
     return &Allocators::mGlobalResourceAllocator;
+}
+
+// DWARF BrnResourceAllocator.h:381, header-inline: ARTIST main forms 0x82F2C854 directly (0x827E61E0..0x827E61E8).
+inline HeapResourceAllocator* GetRuntimeAllocator()
+{
+    return &Allocators::mRuntimeAllocator;
 }
 
 // LegacySrc BrnResourceAllocator.h:278 defines this inline. ARTIST Prepare

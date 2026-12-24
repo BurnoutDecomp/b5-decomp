@@ -70,6 +70,10 @@ namespace Deformation
 
         // The whole packed Vector3Plus (xyz offset + w weight) for each bone — the form
         // the SIMD blend actually consumes (it adds the xyz and splats the w weight).
+        // DWARF h:122 / h:125: the weights as vectors, the plus lanes of the two offsets.
+        VecFloat GetWeightAVec() const { return mOffsetFromAAndWeightA.GetPlus(); }
+        VecFloat GetWeightBVec() const { return mOffsetFromBAndWeightB.GetPlus(); }
+
         const Vector3Plus& GetOffsetAndWeightA() const { return mOffsetFromAAndWeightA; }
         const Vector3Plus& GetOffsetAndWeightB() const { return mOffsetFromBAndWeightB; }
         const Vector3Plus& GetInitialPositionAndDetachThreshold() const

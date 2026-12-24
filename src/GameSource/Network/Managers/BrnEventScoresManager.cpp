@@ -384,21 +384,9 @@ namespace BrnNetwork
 
         // lbReadyToUpload == (miUploadCount == 0) && !((seconds + fraction) > 0), i.e. the retry
         // window has expired and no batch is currently in flight.
-        bool lbReadyToUpload = true;
-        if ( miUploadCount != 0 )
-        {
-            lbReadyToUpload = false;
-        }
-        else
-        {
-            const f32 lfRemaining = static_cast<f32>( mUploadRetryTimer.GetSeconds() ) + mUploadRetryTimer.GetFraction();
-            if ( lfRemaining > 0.0f )
-            {
-                lbReadyToUpload = false;
-            }
-        }
+        const bool lbReadyToUpload = ( miUploadCount == 0 ) && !( mUploadRetryTimer.GetFloatVal() > 0.0f );
 
-        if ( maPendingUploads.GetLength() != 0
+        if ( maPendingUploads.GetLength() > 0
              && lbReadyToUpload
              && mpServerInterface->GetStatus( CgsNetwork::E_COMPONENTS_CUSTOM_COMMANDS )
                     == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE )
@@ -406,14 +394,12 @@ namespace BrnNetwork
             EventScoreUploadData lEventScoreUploadData;
             lEventScoreUploadData.Construct();
 
-            const u32 luCount = maPendingUploads.GetLength();
-            for ( u32 luIndex = 0; luIndex < luCount; ++luIndex )
+            for ( u32 luIndex = 0; luIndex < maPendingUploads.GetLength(); ++luIndex )
             {
                 ++miUploadCount;
-                const s32 liScoreboardIndex = GetScoreboardIndexForEvent( maPendingUploads[luIndex].mu64EventID,
-                                                                          maPendingUploads[luIndex].meGameMode );
                 // SetScoreData(scoreboardIndex, score, gameMode); stops once the batch is full.
-                if ( lEventScoreUploadData.SetScoreData( liScoreboardIndex,
+                if ( lEventScoreUploadData.SetScoreData( GetScoreboardIndexForEvent( maPendingUploads[luIndex].mu64EventID,
+                                                                                     maPendingUploads[luIndex].meGameMode ),
                                                          maPendingUploads[luIndex].miScore,
                                                          maPendingUploads[luIndex].meGameMode ) )
                 {

@@ -25,6 +25,21 @@
 
 #include <cmath>
 
+// The job-side assertion of this unit, as ARTIST expands it (GetHull 0x829177CC..0x82917820): PrintStringed(file, 0, line,
+// message) and the MSR[SE] break of CgsJobAssertBuffer.h, twice, then on with the function.
+#include "GameShared/Jobs/CgsJobAssertBuffer.h"
+#define UPDATEVEHICLESJOB_CPP "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameSource\\Jobs\\Traffic\\UpdateVehiclesJob.cpp"
+#define UPDATEVEHICLESJOB_ASSERT(expression, line, message)                 \
+    {                                                                      \
+        if (!(expression))                                                 \
+        {                                                                  \
+            CGS_JOB_ASSERT_LOG(UPDATEVEHICLESJOB_CPP, line, message);      \
+            CGS_JOB_ASSERT_BREAK();                                        \
+            CGS_JOB_ASSERT_LOG(UPDATEVEHICLESJOB_CPP, line, message);      \
+            CGS_JOB_ASSERT_BREAK();                                        \
+        }                                                                  \
+    }
+
 namespace BrnTraffic
 {
 namespace
@@ -52,9 +67,9 @@ void UpdateVehiclesJob::MoveToTarget(Vector3 lTargetPos, bool lbPartialUpdate)
     VehicleAxles* lpVehicleAxles = GetCurrentVehicleAxles();
     Matrix44Affine lVehicleTransform = GetCurrentVehicleTransform();
 
-    CGS_ASSERT(lpVehicle->IsAlive(), "lpVehicle->IsAlive()");
-    CGS_ASSERT(lpVehicleAxles, "lpVehicleAxles");
-    CGS_ASSERT(rw::math::vpu::IsValid(lVehicleTransform), "RwMath::IsValid( lVehicleTransform )");
+    UPDATEVEHICLESJOB_ASSERT(lpVehicle->IsAlive(), 1341, "lpVehicle->IsAlive()");
+    UPDATEVEHICLESJOB_ASSERT(lpVehicleAxles, 1342, "lpVehicleAxles");
+    UPDATEVEHICLESJOB_ASSERT(rw::math::vpu::IsValid(lVehicleTransform), 1343, "RwMath::IsValid( lVehicleTransform )");
 
     const VehicleTypeRuntime* lpVehicleTypeRuntime = GetCurrentVehicleTypeRuntime();
     CGS_ASSERT(lpVehicleTypeRuntime, "lpVehicleTypeRuntime");

@@ -585,7 +585,7 @@ void StuntManager::OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosi
             // Narrowphase: exact point-in-box test against the region's full box transform.
             // FLAG: BrnMath::IsPointInsideBox + BoxRegion::ComputeTransform are foreign TUs; the X360
             // passes the prop position + the region half-extents (dimensions) as the two SIMD args.
-            if (BrnMath::IsPointInsideBox(lpTriggerRegion->ComputeTransform(), lPosition, lpTriggerRegion->GetDimensions()))
+            if (BrnMath::IsPointInsideBox(lPosition, lpTriggerRegion->ComputeTransform(), lpTriggerRegion->GetDimensions()))
             {
                 muLastZoneId = luZoneId;   // +1540
                 muLastPropId = luPropId;   // +1542

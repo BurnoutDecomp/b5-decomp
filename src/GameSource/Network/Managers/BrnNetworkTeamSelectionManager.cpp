@@ -568,7 +568,16 @@ namespace BrnNetwork
                 // count-leading-zeros of a single bit is 32 when the bit is clear and 31 when it is
                 // set, so bit 5 of the count IS the "(colour & 1) == 0" predicate. Even colour -> 2,
                 // odd colour -> 1.
-                maActiveRaceCarTeam[liActiveRaceCarIndex].miTeam    = ((lPlayerParams.GetPlayerColourIndex() & 1) == 0) ? 2 : 1;
+                s32 liTeam;
+                if ((lPlayerParams.GetPlayerColourIndex() & 1) == 0)
+                {
+                    liTeam = 2;
+                }
+                else
+                {
+                    liTeam = 1;
+                }
+                maActiveRaceCarTeam[liActiveRaceCarIndex].miTeam    = liTeam;
                 maActiveRaceCarTeam[liActiveRaceCarIndex].mPlayerID = lPlayerID;
                 ++miNumPlayersAssigned;
             }

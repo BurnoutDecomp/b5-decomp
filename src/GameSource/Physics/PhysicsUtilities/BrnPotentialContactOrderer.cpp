@@ -25,7 +25,7 @@ void PotentialContactOrderer::AddContact(const PotentialContact* lpContact, f32 
         if (lfImpactTime < maContactEntries[liLoop].mfImpactTime)
         {
             // The top of the shift is capped at KI_MAX_CONTACTS-1 (=4).
-            for (s32 liCopyLoop = (miNumEntries < (KI_MAX_CONTACTS - 1)) ? miNumEntries : (KI_MAX_CONTACTS - 1); liCopyLoop > liLoop; --liCopyLoop)
+            for (s32 liCopyLoop = rw::math::vpu::Min(miNumEntries, KI_MAX_CONTACTS - 1); liCopyLoop > liLoop; --liCopyLoop)
             {
                 maContactEntries[liCopyLoop] = maContactEntries[liCopyLoop - 1];
             }

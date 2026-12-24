@@ -445,7 +445,13 @@ struct PhysicalTrafficVehicle
 
     // ---- wave-7 methods (bodied in BrnPhysicalTrafficManager.cpp) ----------------------------
     // @0x825C0148: assert fully-physical and return mpVehicleBody as the concrete full-physics body.
-    TrafficPhysics* GetFullTrafficPhysics();
+    // DWARF header-inline (assert BrnPhysicalTrafficVehicle.h:391): UpdateTrafficPhysics 0x82644598..0x826445DC expands it.
+    TrafficPhysics* GetFullTrafficPhysics()
+    {
+        CGS_ASSERT_AT(IsFullyPhysical(), "IsFullyPhysical()",
+                      "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h", 391);
+        return reinterpret_cast<TrafficPhysics*>(mpVehicleBody);
+    }
     // DWARF BrnPhysicalTrafficVehicle.h:196, defined in BrnPhysicalTrafficVehicle.cpp:286 (bodied in BrnPhysicalTrafficManager.cpp).
     void            UpdatePostSimulation(f32 lfTimeStep);
     // DWARF BrnPhysicalTrafficVehicle.h:191, header-inline (assert h:407): PhysicalTrafficManagerDebugComponent::RenderWorld

@@ -37,44 +37,20 @@ namespace Deformation
 
 void TagPoint::Construct(const TagPointSpec* lpType, const DeformationSensor* lpSensorArrayBase)
 {
-    // --- sensor-index range checks (4 asserts, lines 117-120 in BrnTagPoint.h) ------
-    // The console compares the u16 index >= 0x8000u for the ">= 0" guard (a signed read
-    // of the 16-bit field) and >= 20 for the upper bound. Reproduced two-sided via
-    // CGS_ASSERT, with the baked d:\p4 path + line number dropped (project discards them).
-    const s16 liSensorA = lpType->GetDeformationSensorA();
-    const s16 liSensorB = lpType->GetDeformationSensorB();
-
-    CGS_ASSERT_AT(liSensorA >= 0, "lpType->GetDeformationSensorA() >= 0", CGS_ARTIST_BRNTAGPOINT_H_FILE, 117);
-    CGS_ASSERT_AT(liSensorA < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT,
+    CGS_ASSERT_AT(lpType->GetDeformationSensorA() >= 0, "lpType->GetDeformationSensorA() >= 0", CGS_ARTIST_BRNTAGPOINT_H_FILE, 117);
+    CGS_ASSERT_AT(lpType->GetDeformationSensorA() < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT,
                "lpType->GetDeformationSensorA() < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT", CGS_ARTIST_BRNTAGPOINT_H_FILE, 118);
-    CGS_ASSERT_AT(liSensorB >= 0, "lpType->GetDeformationSensorB() >= 0", CGS_ARTIST_BRNTAGPOINT_H_FILE, 119);
-    CGS_ASSERT_AT(liSensorB < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT,
+    CGS_ASSERT_AT(lpType->GetDeformationSensorB() >= 0, "lpType->GetDeformationSensorB() >= 0", CGS_ARTIST_BRNTAGPOINT_H_FILE, 119);
+    CGS_ASSERT_AT(lpType->GetDeformationSensorB() < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT,
                "lpType->GetDeformationSensorB() < KI_MAX_NUM_DEFORMABLE_SENSORS_PER_DEFORMABLE_OBJECT", CGS_ARTIST_BRNTAGPOINT_H_FILE, 120);
 
-    // --- store the back-pointers (result words 4,5,6) -------------------------------
-    mpSpec    = lpType;                          // *(result + 4)
-    mpSensorA = &lpSensorArrayBase[liSensorA];   // *(result + 5) ; console: base + 432*A
-    mpSensorB = &lpSensorArrayBase[liSensorB];   // *(result + 6) ; console: base + 432*B
+    // PS3 h:122..:128: the point starts at its initial position, then takes the sensors' position in full.
+    mpSpec    = lpType;
+    mpSensorA = &lpSensorArrayBase[lpType->GetDeformationSensorA()];
+    mpSensorB = &lpSensorArrayBase[lpType->GetDeformationSensorB()];
+    mPos      = lpType->GetInitialPosition();
 
-    const Vector3Plus& lInitial       = lpType->GetInitialPositionAndDetachThreshold();
-    const Vector3Plus& lOffAndWeightA = lpType->GetOffsetAndWeightA(); // xyz=offsetA, w=weightA
-    const Vector3Plus& lOffAndWeightB = lpType->GetOffsetAndWeightB(); // xyz=offsetB, w=weightB
-
-    // The console operates on all four lanes, including the packed weights.
-    const Vector4& lCentreA = *reinterpret_cast<const Vector4*>(mpSensorA->GetLocalSpaceSphere());
-    const Vector4& lCentreB = *reinterpret_cast<const Vector4*>(mpSensorB->GetLocalSpaceSphere());
-    const __vector4 vA = __vaddfp(lCentreA.mV, lOffAndWeightA.mV);
-    const __vector4 vB = __vaddfp(lCentreB.mV, lOffAndWeightB.mV);
-    const __vector4 vWeightedB = __vmulfp(vB, __vspltw(lOffAndWeightB.mV, 3));
-    const __vector4 vBlend = __vmaddfp(vA, __vspltw(lOffAndWeightA.mV, 3), vWeightedB);
-    const __vector4 vDelta = __vsubfp(vBlend, lInitial.mV);
-    const float lfOne = 1.0f;
-    mPos = __vmaddfp(vDelta, __vspltw(__lvlx(&lfOne, 0), 0), lInitial.mV);
-
-    // --- combined scratch amount (result word 7) ------------------------------------
-    // *(result+7) = sensorA.scratch@+420 * spec.weightA@+48 + sensorB.scratch@+420 * spec.weightB@+52
-    mfScratchAmount = (mpSensorA->GetScratchAmount() * lpType->GetWeightA())
-                    + (mpSensorB->GetScratchAmount() * lpType->GetWeightB());
+    Update(1.0f);
 }
 
 }

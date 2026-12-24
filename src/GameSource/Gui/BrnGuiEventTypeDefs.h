@@ -249,6 +249,9 @@ CGS_STATIC_ASSERT((sizeof(GuiSnapShotRequested) == 16), "ARTIST snapshot payload
 class GuiEventRunFsm : public CgsModule::Event
 {
 public:
+    // DWARF h:944, body at PS3 h:946: only the initial state is cleared (ARTIST 0x827E5CC4..0x827E5CEC).
+    GuiEventRunFsm() { mInitialStateId = 0; }
+
     CgsID    mFsmId;          // +0x00 -- FSM LuaCode resource id to load
     CgsID    mInitialStateId; // +0x08 -- initial scripted state id
     EHUDFSMs meFsmToRun;      // +0x10

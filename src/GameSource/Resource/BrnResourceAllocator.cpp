@@ -293,11 +293,6 @@ namespace BrnResource
         Construct(rw::core::GeneralResourceAllocator::Initialize(lMemory, lDescriptor), lpcName, liPrintLevel);
     }
 
-    HeapResourceAllocator* GetRuntimeAllocator()
-    {
-        return &Allocators::mRuntimeAllocator;
-    }
-
     LinearResourceAllocator* GetEmbeddedTextureAllocator()
     {
         return &Allocators::mEmbeddedTextureAllocator;

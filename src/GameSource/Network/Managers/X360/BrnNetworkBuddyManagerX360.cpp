@@ -213,18 +213,36 @@ namespace BrnNetwork
         CGS_ASSERT_AT(GetNetworkModule()->GetNetworkManager()->GetPlayerManager(),
                    "GetNetworkModule()->GetNetworkManager()->GetPlayerManager()", CGS_ARTIST_FILE, 269);
 
-        BrnNetworkManager* lpNetworkManager = GetNetworkModule()->GetNetworkManager();
-        CgsNetwork::PlayerManager* lpPlayerManager = lpNetworkManager->GetPlayerManager();
+        CgsNetwork::PlayerManager* lpPlayerManager = GetNetworkModule()->GetNetworkManager()->GetPlayerManager();
 
-        // The invite targets a different controller port than the local signed-in user's
-        // (X360: miUserControllerPort != NetworkManager+0x60).
-        const bool lbDifferentUser =
-            lInviteOrJoinParams.miUserControllerPort != lpNetworkManager->GetLocalUserControllerPort();
+        // 0x82570180..0x825701A0: the invite is for another controller port than the signed-in user's.
+        lInviteOrJoinParams.mbIsLocalUserChangeNeeded =
+            GetNetworkModule()->GetNetworkManager()->GetLocalUserControllerPort() != lInviteOrJoinParams.miUserControllerPort;
 
-        if (!IsUserInGameSession(lInviteOrJoinParams.macSessionID)
-            || (lbDifferentUser && !lpPlayerManager->AmIHost()))
+        if (IsUserInGameSession(lInviteOrJoinParams.macSessionID)
+            && (!lInviteOrJoinParams.mbIsLocalUserChangeNeeded || lpPlayerManager->AmIHost()))
         {
-            if (lbDifferentUser)
+            // Already in the named session: report whether we are the host or not.
+            if (lInviteOrJoinParams.mbIsLocalUserChangeNeeded && lpPlayerManager->AmIHost())
+            {
+                InviteStatusEvent lEvent;
+                lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_AS_HOST;
+                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
+                               KI_INVITE_STATUS_EVENT_TYPE, 4);
+            }
+            else
+            {
+                InviteStatusEvent lEvent;
+                lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_NOT_HOST;
+                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
+                               KI_INVITE_STATUS_EVENT_TYPE, 4);
+            }
+        }
+        else
+        {
+            if (lInviteOrJoinParams.mbIsLocalUserChangeNeeded)
             {
                 if (!XUserGetSigninState(lInviteOrJoinParams.miUserControllerPort))
                 {
@@ -255,22 +273,7 @@ namespace BrnNetwork
             }
 
             BuddyManagerBase::StartInvite(lInviteOrJoinParams);
-            return;
         }
-
-        // Already in the named session: report whether we are the host or not.
-        InviteStatusEvent lEvent;
-        if (lbDifferentUser && lpPlayerManager->AmIHost())
-        {
-            lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_AS_HOST;
-        }
-        else
-        {
-            lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_NOT_HOST;
-        }
-        AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
-            ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
-                       KI_INVITE_STATUS_EVENT_TYPE, 4);
     }
 
     // =======================================================================

@@ -230,22 +230,6 @@ namespace BrnNetwork
     // GetGamerPictureTexture (0x8254C370) is header-inline: BrnNetworkGamerPictureManagerX360.h.
 
     // =======================================================================
-    // CopyTexture @ 0x8254C238
-    //
-    // Convert + resize the downloaded compressed picture into the owning player's network texture.
-    // =======================================================================
-    void GamerPictureManagerX360::CopyTexture(CgsNetwork::NetworkTexture* lpTexture)
-    {
-        CGS_ASSERT_AT(lpTexture,
-            "lpTexture",
-            CGS_ARTIST_FILE, 165 /* ARTIST 0x8254C274 */);
-
-        CgsNetwork::NetworkImageConverter lConverter;
-        lConverter.ConvertAndResize(&mCompressedTexture, lpTexture,
-                                    KI_COPY_START_COLUMN, KI_COPY_END_COLUMN);
-    }
-
-    // =======================================================================
     // DownloadNextGamerPicture @ 0x8254C590
     //
     // Pick the next XUID to download (the local player's, else the first not-ready remote slot) and
@@ -438,35 +422,43 @@ namespace BrnNetwork
 
         if (lbPictureDownloaded)
         {
-            CgsNetwork::NetworkTexture* lpDestination;
             if (mLocalPlayerGamerPictureData.mXuid == mDownloadingXuid)
             {
-                lpDestination = &mLocalPlayerGamerPictureData.mTexture;
                 mLocalPlayerGamerPictureData.mbReady = true;
+                CopyTexture(&mLocalPlayerGamerPictureData.mTexture);
             }
             else
             {
-                s32 liPlayerIndex = 0;
-                for (; liPlayerIndex < KI_MAX_GAMER_PICTURES; ++liPlayerIndex)
+                for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_GAMER_PICTURES; ++liPlayerIndex)
                 {
                     if (maGamerPictureData[liPlayerIndex].mXuid == mDownloadingXuid)
                     {
+                        maGamerPictureData[liPlayerIndex].mbReady = true;
+                        CopyTexture(&maGamerPictureData[liPlayerIndex].mTexture);
                         break;
                     }
                 }
-                if (liPlayerIndex >= KI_MAX_GAMER_PICTURES)
-                {
-                    // No slot owns the downloaded XUID any more: just advance the queue.
-                    DownloadNextGamerPicture();
-                    return;
-                }
-                lpDestination = &maGamerPictureData[liPlayerIndex].mTexture;
-                maGamerPictureData[liPlayerIndex].mbReady = true;
             }
 
-            CopyTexture(lpDestination);
+            // No slot owns the downloaded XUID any more: just advance the queue.
             DownloadNextGamerPicture();
         }
+    }
+
+    // =======================================================================
+    // CopyTexture @ 0x8254C238
+    //
+    // Convert + resize the downloaded compressed picture into the owning player's network texture.
+    // =======================================================================
+    void GamerPictureManagerX360::CopyTexture(CgsNetwork::NetworkTexture* lpTexture)
+    {
+        CGS_ASSERT_AT(lpTexture,
+            "lpTexture",
+            CGS_ARTIST_FILE, 165 /* ARTIST 0x8254C274 */);
+
+        CgsNetwork::NetworkImageConverter lConverter;
+        lConverter.ConvertAndResize(&mCompressedTexture, lpTexture,
+                                    KI_COPY_START_COLUMN, KI_COPY_END_COLUMN);
     }
 
     // =======================================================================
@@ -512,17 +504,9 @@ namespace BrnNetwork
         }
         else
         {
-            // First free remote slot; null when the table is full (the X360 falls out of the
-            // bounded scan with the entry pointer still zero, then asserts).
-            lpDataEntry = 0;
-            for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_GAMER_PICTURES; ++liPlayerIndex)
-            {
-                if (maGamerPictureData[liPlayerIndex].miPlayerID == KI_INVALID_PLAYER_ID)
-                {
-                    lpDataEntry = &maGamerPictureData[liPlayerIndex];
-                    break;
-                }
-            }
+            // First free remote slot; null when the table is full. ARTIST inlines Get here with the invalid id
+            // (0x82561764..0x825617A0: its remote scan against -1, the result moved into the entry pointer).
+            lpDataEntry = Get(KI_INVALID_PLAYER_ID);
 
             CGS_ASSERT_AT(lpDataEntry,
                 "lpDataEntry",

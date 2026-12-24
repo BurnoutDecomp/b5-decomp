@@ -503,7 +503,7 @@ namespace BrnGame
 
         // DecFIGS BrnGameModule.h:1464; ARTIST main reads mbHasGameTerminated
         // at +0x9A0620. The entry/layout gates still require the complete native object.
-        bool HasGameTerminated();
+        bool HasGameTerminated() { return mbHasGameTerminated; }
         void CheckDiskError(const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutput);
 
         // @ BrnGameModule.cpp:1047 - tear down the owned modules + the module base. Overrides

@@ -96,9 +96,6 @@ namespace Vehicle
         typedef CgsModule::EventQueue<ImpactEvent, 16>          ImpactEventQueue;           // BrnVehicleEvents.h:575
         typedef CgsModule::EventQueue<PhysicalTrafficState, 20> PhysicalTrafficStateQueue;  // BrnVehicleEvents.h:574
 
-        // ARTIST827E44B8 initializes only this embedded queue's construction flag.
-        VehicleOutputInterface() { mGameEventQueue.MarkUnconstructed(); }
-
         // DWARF BrnVehicleOutputInterface.h:312.
         // X360-ATTESTED as the INLINED body of PhysicsModuleIO::OutputBuffer::Construct
         // @0x825ABB10 over its +44128 seat -- see the .cpp for the instruction-by-instruction
