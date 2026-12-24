@@ -411,6 +411,7 @@ public:
 
     // Read by BrnReplays::TrafficEntitySerialiser::SetVehicleData @0x82714060.
     u8  GetFlags() const { return mxFlags; }
+    u32 DEBUG_GetFlags() const { return mxFlags; }   // DWARF h:417, read by KillParam's assert (0x827220F4)
 
     // ARTIST 0x82713ECC diagnoses an inactive vehicle when reading this type byte.
     u8 GetVehicleType() const
@@ -497,6 +498,37 @@ inline void Vehicle::SetPhysicalReason(PhysicalReason leReason)
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1798);
     miPhysicalReason = static_cast<s8>(leReason);
+}
+
+inline VecFloat Vehicle::GetSteering() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 654 /* ARTIST 0x8270DD24 */);
+    return mPitch_Roll_Steering_WheelRot.GetZ();
+}
+
+inline Vector3 Vehicle::GetTargetPos() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 743 /* ARTIST 0x8270E234 */);
+    return mTargetPos;
+}
+
+// BrnTrafficVehicle.h:860..:873. Inlined in Update3PointTurnManoeuvre (ARTIST 0x8271928C) and UpdateStuckReverseManoeuvre
+// (0x82719720); the out-of-line copy is 0x8270E648.
+inline void Vehicle::SetCurrentManoeuvre(Manoeuvre leManoeuvre)
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 860);
+    CGS_ASSERT_AT(static_cast<s32>(leManoeuvre) >= E_MANOEUVRE_NONE,
+               "(int32_t)leManoeuvre >= E_MANOEUVRE_NONE", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 861);
+    CGS_ASSERT_AT(static_cast<s32>(leManoeuvre) < E_MANOEUVRE_COUNT,
+               "(int32_t)leManoeuvre < E_MANOEUVRE_COUNT", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 862);
+    // ARTIST 0x8270E6D8..E0: the sign-extended int8_t member against the whole enum (no extsb
+    // of the argument).
+    if (miManoeuvre != leManoeuvre)
+    {
+        miManoeuvrePhase = 0;
+    }
+    miManoeuvre = static_cast<s8>(leManoeuvre);
+    mfManoeuvreTime = 0.0f;
 }
 
 // ARTIST reuses these checked effect predicates in the traffic replay snapshot.

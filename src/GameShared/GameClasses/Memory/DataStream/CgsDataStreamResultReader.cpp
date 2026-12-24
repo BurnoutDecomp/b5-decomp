@@ -104,6 +104,12 @@ namespace CgsMemory
         mbStreaming = false;
         __lwsync();
     }
+
+    // Nothing to release: the buffers belong to the owner. ARTIST folds the empty body to 0x8284CB38, the target of
+    // DebugRenderStreamReader::Destruct's tail branch (0x822A9750).
+    void DataStreamResultReader::Destruct()
+    {
+    }
 }
 
 #undef CGS_ARTIST_FILE

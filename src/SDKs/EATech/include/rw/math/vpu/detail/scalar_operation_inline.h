@@ -133,6 +133,15 @@ inline MaskScalar CompEqual(VecFloat::InParam a, VecFloat::InParam b)
     result = __vcmpeqfp(a.mV, b.mV);
     return MaskScalar(result);
 }
+// DecFIGS _compile/BrnTrafficUnity2.cpp lists CompNotEqual(VecFloat, VecFloat): the complement of the equal compare
+// (ARTIST FindNearestLaneForPointInHull 0x82752428 / 0x82752438 vcmpeqfp + vnot).
+inline MaskScalar CompNotEqual(VecFloat::InParam a, VecFloat::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpeqfp(a.mV, b.mV);
+    result = __vnor(result, result);
+    return MaskScalar(result);
+}
 // rwmath 1.02.00 detail/scalar_operation_inline.h:129 (declared vpu/scalar.h:62): two Newton steps on the vrefp
 // estimate, each with its own one, and no final multiply (ARTIST BrnTraffic::FuzzyEnvelopeSet4::SetEnvelope
 // 0x82752598: vcfsx(vspltisw 1, 0) 0x827526CC/0x827526E0, vrefp 0x8275270C/0x82752714, vnmsubfp + vmaddfp twice

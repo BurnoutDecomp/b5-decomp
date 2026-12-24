@@ -5,6 +5,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRenderStreamReader.h"
 
 // ----------------------------------------------------------------------------------------------------------------
 // DWARF BrnTrafficEntityModule.cpp:85..:414 -- the file's namespace-scope constants whose initialisers ARTIST runs at
@@ -17,6 +18,9 @@ namespace BrnTraffic
 {
 namespace
 {
+    // 0x8300CD00 (.bss, X360 only: Construct 0x82741488, UpdateVehicles 0x82744FC8, Destruct 0x82714A38). FLAG: name inferred.
+    CgsDev::DebugRenderStreamReader gUpdateVehiclesDebugStream;
+
     // :107 .. :109 -- the text 0x820BA7A8, its colour 0x82F2FE80 and its size 0x820BA7C0.
     const char     KAC_HULL_SYNC_ERROR_TEXT[21] = "Hull Sync Divergence";
     const rw::RGBA KU_HULL_SYNC_ERROR_TEXT_COLOUR(255, 0, 0, 255);
@@ -138,6 +142,8 @@ namespace
     const f32 KF_SHOWTIME_SPAWN_CHECK_FREQUENCY = 2.0f;   // :289, 0x820BA8B4
     const f32 KF_SHOWTIME_RANDOM_JITTER_AMOUNT  = 0.1f;   // :290, 0x820BA8B8
     const f32 KF_FILL_RANDOM_JITTER_AMOUNT      = 0.3f;   // :293, 0x820BA8BC
+    const u32 KU_MIN_FREE_PHYSICS_FOR_SYMP_CRASH  = 4;   // :295
+    const u32 KU_MIN_FREE_PHYSICS_FOR_AVOID_CRASH = 4;   // :296
     const f32 KF_CALCACCEL_MIN_MULT_SPEED_DIST  = -50.0f;   // :298, 0x820BA8C0
     const f32 KF_CALCACCEL_MAX_MULT_SPEED_DIST  = 10.0f;   // :299, 0x820BA8C4
     const f32 KF_CALCACCEL_MIN_MULT             = 0.2f;   // :300, 0x820BA8C8

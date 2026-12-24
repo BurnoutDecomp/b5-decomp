@@ -725,13 +725,6 @@ VecFloat Vehicle::GetSwerveAmount() const
     return mSpeed_DistAcrossLane_SwerveAmount_W.GetZ();
 }
 
-VecFloat Vehicle::GetSteering() const
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 654 /* ARTIST 0x8270DD24 */);
-    return mPitch_Roll_Steering_WheelRot.GetZ();
-}
-
 VecFloat Vehicle::GetWheelRot() const
 {
     CGS_ASSERT_AT(IsAlive(),
@@ -744,13 +737,6 @@ Vector4 Vehicle::GetPitch_Roll_Steering_WheelRot() const
     CGS_ASSERT_AT(IsAlive(),
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 717 /* ARTIST 0x8270E054 */);
     return mPitch_Roll_Steering_WheelRot;
-}
-
-Vector3 Vehicle::GetTargetPos() const
-{
-    CGS_ASSERT_AT(IsAlive(),
-        "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 743 /* ARTIST 0x8270E234 */);
-    return mTargetPos;
 }
 
 Vector3 Vehicle::GetLinearVelocity() const
@@ -993,8 +979,7 @@ s8 Vehicle::GetCurrentManoeuvrePhase() const
     CGS_ASSERT_AT(miManoeuvre < E_MANOEUVRE_COUNT,
         "miManoeuvre < E_MANOEUVRE_COUNT", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 881 /* ARTIST 0x8270E794 */);
 
-    // X360 returns the phase byte zero-extended (lbz with no extsb @0x8270E7A8).
-    return static_cast<u8>(miManoeuvrePhase);
+    return miManoeuvrePhase;
 }
 
 Vehicle::Manoeuvre Vehicle::GetCurrentManoeuvre() const
@@ -1252,23 +1237,6 @@ void Vehicle::SetFrozen(bool lbFrozen)
     {
         mxFlags &= 0xEF;
     }
-}
-
-void Vehicle::SetCurrentManoeuvre(Manoeuvre leManoeuvre)
-{
-    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 860);
-    CGS_ASSERT_AT(static_cast<s32>(leManoeuvre) >= E_MANOEUVRE_NONE,
-               "(int32_t)leManoeuvre >= E_MANOEUVRE_NONE", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 861);
-    CGS_ASSERT_AT(static_cast<s32>(leManoeuvre) < E_MANOEUVRE_COUNT,
-               "(int32_t)leManoeuvre < E_MANOEUVRE_COUNT", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 862);
-    // ARTIST 0x8270E6D8..E0: the sign-extended int8_t member against the whole enum (no extsb
-    // of the argument).
-    if (miManoeuvre != leManoeuvre)
-    {
-        miManoeuvrePhase = 0;
-    }
-    miManoeuvre = static_cast<s8>(leManoeuvre);
-    mfManoeuvreTime = 0.0f;
 }
 
 void Vehicle::SetCurrentManoeuvrePhase(s8 liPhase)

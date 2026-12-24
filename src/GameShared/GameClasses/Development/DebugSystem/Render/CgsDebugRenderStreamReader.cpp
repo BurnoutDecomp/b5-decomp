@@ -55,6 +55,12 @@ namespace CgsDev
         mInput.Begin();
     }
 
+    // 0x822A9750 -- one tail branch into the result reader's empty Destruct (0x8284CB38).
+    void DebugRenderStreamReader::Destruct()
+    {
+        mInput.Destruct();
+    }
+
     // Take the debug manager, close the read pass, and drain every result: each entry whose id
     // is a debug-draw event (0..24) is re-queued, with its own size, onto the buffered renderer's
     // 2D queue (mbIs2D) or world queue; any other id is reported under message filter bit 0.

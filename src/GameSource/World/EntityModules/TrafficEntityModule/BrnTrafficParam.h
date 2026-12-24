@@ -260,6 +260,10 @@ public:
     // STANDARD-species arm is `(*(GetParam(luVehicle) + 64) >> 5) & 1`: offset 0x40 is
     // mxFlags and bit 5 is E_FLAG_ZOMBIE.
     bool IsZombie() const { return (mxFlags & E_FLAG_ZOMBIE) != 0; }
+    bool IsDivorced() const { return (mxFlags & E_FLAG_DIVORCED) != 0; }
+    // DWARF h:306 / h:309, read by KillParam's assert (0x82722108, 0x82722130).
+    u32 DEBUG_GetFlags() const { return mxFlags; }
+    u32 DEBUG_GetEffectHistory() const { return mxEffectAndHistoryState; }
     // The read half of SetShouldBeRemoved, and the exact sibling of
     // StaticTrafficParam::ShouldBeRemoved (BrnTrafficStaticParam.h:63). ADDITIVE 2026-09-06:
     // GenerateCrashedVehicleEvents @0x82720318 tests this bit inline

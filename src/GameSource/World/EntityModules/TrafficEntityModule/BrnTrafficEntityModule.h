@@ -1392,6 +1392,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // generation
         void AddGenerator(u32 luHull, u32 luSection, f32* lpfTimeTillNextGeneration); // @0x82734B00
         f32  CalcTimeToNextGeneration(u32 luHull, u32 luSection);    // @0x82721B08
+        f32  CalcModifiedDensity(u32 luVehiclesPerMinute) const;     // DWARF h:1560 (.cpp 8227); every ARTIST caller inlines it
         void GenerateNewVehicle(u32 luHull, u32 luSection, u32 luVehicleType, f32 lfParamAlong); // @0x82736528
         u32  TryAllocateParamId();                                   // @0x82723370
         void InsertParamIntoList(u32 luParam, u32 luHull, u32 luSection, f32 lfParamAlong); // @0x82725CB8
