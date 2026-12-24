@@ -24,6 +24,14 @@ namespace math
 {
 namespace fpu
 {
+    // DWARF rw::math::fpu::operator-<float>(const Vector3Template<float> &, const Vector3Template<float> &): the lane differences
+    // (ARTIST SoundWorldScene::QuerySoundMap 0x826D1A2C..0x826D1A38).
+    template <class T>
+    inline Vector3Template<T> operator-(const Vector3Template<T>& a, const Vector3Template<T>& b)
+    {
+        return Vector3Template<T>(a.X() - b.X(), a.Y() - b.Y(), a.Z() - b.Z());
+    }
+
     // vector3_operation.h:119 (DWARF) -- lane-wise sum. CrashNavIconRenderer::RotatateRect 0x8245DD28 moves each rotated
     // corner back to the rectangle's centre with it (0x8245DDF0..0x8245DE28).
     template <class T>
