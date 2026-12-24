@@ -140,6 +140,8 @@ struct cParticleLocator
     // this is inline by construction.
     iLionPosEvaluator* GetpPosEvaluator() const { return mpPosEvaluator; }
 
+    const cVector& GetVel() const { return mVel; }   // h:56
+
     // ----- members: the DWARF's own names and order (ParticleLocator.h:69-77), every
     //       offset verified against the X360 Init @0x82909810 / GetMat @0x8290E288 asm -----
     //

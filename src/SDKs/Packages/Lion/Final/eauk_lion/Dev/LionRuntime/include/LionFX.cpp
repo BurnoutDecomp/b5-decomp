@@ -38,6 +38,8 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleEffect.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleEffectManager.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSmallAlloc.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTextParser.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionProxy.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleDescriptor.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleMaterial.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleSystem.h"
@@ -72,16 +74,8 @@ cLionBlockAlloc gLionTriggerAllocator;   // X360 unk_83121D64 --  16-byte cParti
 // ----------------------------------------------------------------------------
 const u32 KU_PARTICLES_PER_BUCKET = 16;   // == cParticleBucketManager::KU_PARTICLES_PER_BUCKET
 
-// ----------------------------------------------------------------------------
-// gpLionParticleRender -- X360 dword_83121D60, the Lion particle-render singleton.
-// cLionFX::Init (below) is its writer, and cParticleMaterial::Build @0x8290E500 is the
-// reader that matters: `if (gpLionParticleRender) gpLionParticleRender->TextureRegister(
-// this, name)`. Until 2026-09-03 Init was unreconstructed and this stayed NULL for the
-// whole run, so no material ever registered its texture.
-//
-// NAMING: the datum is unnamed in the X360 export and no DWARF global pins it; the name is
-// this project's, its address and role are asm facts.
-// ----------------------------------------------------------------------------
+// The renderer the particle materials register with (0x83121D60), set by cParticleRender::AppInit. DWARF keeps it as
+// cParticleRenderMaterial::mSingleton.mpRenderer; the name here is this project's.
 BrnParticle::LionParticleRender* gpLionParticleRender = 0;
 
 // ================================================================================================
@@ -97,9 +91,8 @@ BrnParticle::LionParticleRender* gpLionParticleRender = 0;
 //                                               lBucketCount, lMatBucketCount)
 //   82914B64  cParticleRender::Instance().AppInit(apAllocator, apRenderer)  [inlined,
 //                                               including the eight lod distances]
-//   82914BCC  gpLionParticleRender = apRenderer
 //   82914C0C  cParticleRender::Instance()  -- a SECOND magic-static guard, see below
-//   82914C24  1024-word clear at unk_83121DD0                              [see below]
+//   82914C24  1024-word clear at 0x83121DD0, LIONPROXY::AppInit() [inlined]
 //
 // ⭐ THE `>> 4` IS A DIVISION BY THE BUCKET SIZE, not a magic shift. 16 ==
 // cParticleBucketManager::KU_PARTICLES_PER_BUCKET, so `(n + 15) / 16` is "how many buckets
@@ -116,21 +109,8 @@ BrnParticle::LionParticleRender* gpLionParticleRender = 0;
 // the way through, so whatever the wrapper was, it compiled to nothing in this build. The
 // local is kept for shape and is exactly apAllocator -- inventing a wrapper would be worse.
 //
-// ⚠ THE SECOND cParticleRender::Instance() IS REAL AND ITS CALLEE IS NOT RECOVERABLE. The asm
-// tests the magic-static guard TWICE (0x82914B64 and 0x82914C0C), and the DWARF likewise lists
-// cParticleRender::Instance() twice inside Init -- but the second reference feeds no call and
-// no store. It is a call to a method that compiled to nothing on this build, exactly as
-// cParticleRender::Update did in cLionFX::Update (GameInit() is the obvious candidate and that
-// is a GUESS, so it is not written). Reproduced as the single Instance() use below: a
-// magic-static's observable behaviour -- construct once, register the destructor once -- is
-// identical either way.
-//
-// ⚠ THE 1024-WORD CLEAR AT unk_83121DD0 IS *NOT* REPRODUCED, and that is a stated gap, not an
-// oversight. It is 0x1000 bytes of u32 ending exactly where the scaler pool begins
-// (0x83122DD0). A literal scan of ALL 30,084 ARTIST exports finds NO reader and no other
-// writer, and no DWARF global lands on that address, so there is no type, no name and no
-// owner to write it into -- a zeroed array invented here would be a fabricated member of a
-// fabricated class. Recorded so the next wave can pick it up from the address.
+// The second cParticleRender::Instance() (DWARF lists two) feeds no call: whatever it was called for compiled to nothing.
+// LIONPROXY::AppInit() (LionFX.cpp:78) is the 1024-word clear at 0x83121DD0.
 // ================================================================================================
 void cLionFX::Init(EA::Allocator::ITaggedAllocator* apAllocator,
                    iParticleRender* apRenderer,
@@ -156,13 +136,15 @@ void cLionFX::Init(EA::Allocator::ITaggedAllocator* apAllocator,
 
     cLionEffectManager::GetMe()->AppInit(lpWrappedAllocator, auEmitterCount);
 
+    cLionTextParser::GetMe()->AppInit(lpWrappedAllocator);   // LionFX.cpp:70
+
     cParticleSystem::GetMe()->AppInit(lpWrappedAllocator, auEmitterCount,
                                       lBucketCount, lMatBucketCount);
 
     cParticleRender::Instance().AppInit(lpWrappedAllocator, apRenderer);
 
-    gpLionParticleRender = static_cast<BrnParticle::LionParticleRender*>(apRenderer);
-
+    cParticleRender::Instance();
+    LIONPROXY::AppInit();   // LionFX.cpp:78
 }
 
 // ================================================================================================

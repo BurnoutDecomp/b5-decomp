@@ -128,6 +128,16 @@ struct CGS_ALIGN(16) cVector
         SetZ(z + aVec.GetZ());
         return *this;
     }
+    // Vector.h:111 (vector_ps3.inl:501, parameter aScaler): the three-lane divide. ARTIST has one reciprocal and three products
+    // (cParticleLocator::Update 0x829099C4 and 0x82909A0C..0x82909A24).
+    cVector& operator/=(const f32 aScaler)
+    {
+        SetX(x / aScaler);
+        SetY(y / aScaler);
+        SetZ(z / aScaler);
+        return *this;
+    }
+
     // Vector.h:104 `cVector operator-(cVector) const` (vector_ps3.inl:419, the one local DWARF lists is lResult): the whole-quad
     // `vsubfp`. cParticleRender::Render 0x829148C8..0x829148DC subtracts the camera row from the locator row this way and
     // stores the quad to the stack (`stvx128 v13, r0, r11` at 0x829148DC) before reading its lanes as scalars.

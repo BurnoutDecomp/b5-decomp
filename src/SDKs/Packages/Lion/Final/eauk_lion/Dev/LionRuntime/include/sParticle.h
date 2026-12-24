@@ -93,8 +93,9 @@ struct sParticleNucleus
     rw::math::vpu::Vector3Plus mLocatorVel;   // +0xC0  sParticle.h:51
     rw::math::vpu::Vector4 mvLifeTimeAndFrameTimeAndFPSAndBirthTime;   // +0xD0  sParticle.h:65 (DWARF: Vector4)
 
-    // sParticle.h:23 -- the DWARF declares Init(); no X360 body is attested for it (the
-    // console clears the record inline at each call site), so it is NOT declared here.
+    // sParticle.h:23 (body :27): only the time register is cleared (ARTIST 0x829116C0 / 0x829116FC in cParticleEmitter::InitialiseParticle).
+    void Init() { mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetZero(); }
+
     // The lane<->name mapping of the packed member is the vrlimi128 masks quoted in the banner:
     // x LifeTime, y FrameTime, z FPS, w BirthTime (read as GetX() .. GetW()).
 };

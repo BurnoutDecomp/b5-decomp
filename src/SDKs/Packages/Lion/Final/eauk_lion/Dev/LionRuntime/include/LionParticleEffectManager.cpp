@@ -145,10 +145,10 @@ namespace
 
 void cLionParticleEffectManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocator, u32 auCount)
 {
-    mAllocator.Init(apAllocator, KU_CONSOLE_EFFECT_MANAGER_ITEM_SIZE, auCount);
-
+    // LionParticleEffectManager.cpp:42 / :43 / :44 (PS3 0xD25C60)
     mpAllocator = apAllocator;
     mpEffects   = 0;
+    mAllocator.Init(apAllocator, KU_CONSOLE_EFFECT_MANAGER_ITEM_SIZE, auCount);
 
     for (u32 lu = 0; lu < 64; ++lu)
     {

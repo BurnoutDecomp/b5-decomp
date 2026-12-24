@@ -52,34 +52,36 @@ const u32 KU_BEHAVIOUR_FLAG_SINGLE_INSTANCE = 0x1000;
 const u32 KU_EMITTER_ACTIVE = 1;
 }  // namespace
 
-// cParticleEmitterManager::AppInit @ 0x82913470
+// cParticleEmitterManager::AppInit @ 0x82913470 (DWARF ParticleEmitterManager.cpp:34, local i :36; PS3 0xD42FB4 lines :38..:56).
+// Init is a call for every pooled emitter; the chain loop's bound is mEmitterCount - 1 (0x82913554, 0x82913578).
 void cParticleEmitterManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocator,
                                       u32 aEmitterCount)
 {
+    u32 i;
+
     mpAllocator   = apAllocator;
     mUsedCount    = 0;
+    mpEmitters    = 0;
+    mpUsed        = 0;
+    mpFree        = 0;
     mEmitterCount = aEmitterCount;
 
-    // Allocate the emitter array (X360 mulli by 0x2D0 == sizeof(cParticleEmitter)).
     mpEmitters = static_cast<cParticleEmitter*>(mpAllocator->Alloc(
-        static_cast<size_t>(aEmitterCount) * sizeof(cParticleEmitter),
+        aEmitterCount * sizeof(cParticleEmitter),
         EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_EMITTER)) +
         EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_EMITTER_ALLOCATION_FILE)) +
         EA::TagValuePair(KU_TAG_LINE, KI_LINE_EMITTERS)));
-
-    mpUsed = 0;
     mpFree = mpEmitters;
+    mpUsed = 0;
 
-    // Bring every pooled emitter to its idle state (no descriptor yet).
-    for (u32 lIndex = 0; lIndex < mEmitterCount; ++lIndex)
+    for (i = 0; i < mEmitterCount; ++i)
     {
-        mpEmitters[lIndex].Init(0);
+        mpEmitters[i].Init(0);
     }
 
-    // Thread the free list: each emitter points at the next; the last keeps Init's null.
-    for (u32 lIndex = 0; lIndex + 1 < mEmitterCount; ++lIndex)
+    for (i = 0; i < mEmitterCount - 1; ++i)
     {
-        mpEmitters[lIndex].SetNext(&mpEmitters[lIndex + 1]);
+        mpEmitters[i].SetNext(&mpEmitters[i + 1]);
     }
 }
 

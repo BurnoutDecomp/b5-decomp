@@ -10,24 +10,66 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionChunkManager.h"
 #include "SDKs/Packages/Lion/Final/eauk_common/Common/KeyTable.h"
 
+// LionChunkManager.cpp:132
+struct cLionChunkFactory
+{
+    static void ChunkDestroy(cLionChunk* apChunk);   // :135
+};
+
+// LionChunkManager.cpp:218 (locals lpChunk :220, lpNext :221)
+void cLionChunkManager::AppDeInit()
+{
+    cLionChunk* lpChunk = mpChunks;
+    while (lpChunk != 0)
+    {
+        cLionChunk* lpNext = lpChunk->mpNext;
+        ChunkGroupDeAlloc(lpChunk->mpChild);
+        cLionChunkFactory::ChunkDestroy(lpChunk);
+        lpChunk = lpNext;
+    }
+}
+
+// LionChunkManager.cpp:1815 (locals lpChunk :1817, lpNext :1818)
+void cLionChunkManager::ChunkGroupDeAlloc(cLionChunk* apChunk)
+{
+    cLionChunk* lpChunk = apChunk;
+    while (lpChunk != 0)
+    {
+        cLionChunk* lpNext = lpChunk->mpNext;
+        ChunkGroupDeAlloc(lpChunk->mpChild);
+        cLionChunkFactory::ChunkDestroy(lpChunk);
+        lpChunk = lpNext;
+    }
+}
+
+// LionChunkManager.cpp:1856 (PS3 0xD1CD3C lines :1858..:1862)
+void cLionChunk::DeInit()
+{
+    mType    = 0;
+    mpData   = 0;
+    mpParent = 0;
+    mpChild  = 0;
+    mpNext   = 0;
+}
+
 void cLionChunk::UnLink()
 {
     if (mpParent)
     {
         if (mpParent->mpChild)
         {
-            cLionChunk** lppSlot = &mpParent->mpChild;
-            cLionChunk* lpItem = *lppSlot;
-            while (lpItem)
+            cLionChunk* lpItem;
+            cLionChunk** lppLast;
+            for (lppLast = &mpParent->mpChild; (lpItem = *lppLast) != 0; lppLast = &lpItem->mpNext)
             {
                 if (lpItem == this)
+                {
                     break;
-                lppSlot = &lpItem->mpNext;
-                lpItem = *lppSlot;
+                }
             }
             if (lpItem)
             {
-                *lppSlot = lpItem->mpNext;
+                *lppLast = lpItem->mpNext;
                 lpItem->mpNext = 0;
             }
         }
@@ -35,53 +77,14 @@ void cLionChunk::UnLink()
     }
 }
 
-void cLionChunkManager::ChunkGroupDeAlloc(cLionChunk* apChunk)
+// LionChunkManager.cpp:1923 (PS3 0xD2C3CC lines :1925..:1929)
+void cLionChunkFactory::ChunkDestroy(cLionChunk* apChunk)
 {
-    if (apChunk)
+    if (apChunk != 0)
     {
-        cLionChunk* lpChunk = apChunk;
-        do
-        {
-            cLionChunk* lpNext = lpChunk->mpNext;
-
-            // Recurse into children first, then detach and free this node.
-            ChunkGroupDeAlloc(lpChunk->mpChild);
-            lpChunk->UnLink();
-
-            lpChunk->mType    = 0;
-            lpChunk->mpData   = 0;
-            lpChunk->mpParent = 0;
-            lpChunk->mpChild  = 0;
-            lpChunk->mpNext   = 0;
-            GetMe()->GetpAllocator()->Free(lpChunk, 0);
-
-            lpChunk = lpNext;
-        }
-        while (lpChunk);
-    }
-}
-
-void cLionChunkManager::AppDeInit()
-{
-    cLionChunk* lpChunk = mpChunks;
-    while (lpChunk)
-    {
-        cLionChunk* lpNext = lpChunk->mpNext;
-
-        // Free the chunk's child group, then detach the chunk from its parent (inlined
-        // UnLink) and free it.
-        ChunkGroupDeAlloc(lpChunk->mpChild);
-
-        lpChunk->UnLink();
-
-        lpChunk->mType    = 0;
-        lpChunk->mpData   = 0;
-        lpChunk->mpParent = 0;
-        lpChunk->mpChild  = 0;
-        lpChunk->mpNext   = 0;
-        GetMe()->GetpAllocator()->Free(lpChunk, 0);
-
-        lpChunk = lpNext;
+        apChunk->UnLink();
+        apChunk->DeInit();
+        cLionChunkManager::GetMe()->GetpAllocator()->Free(apChunk, 0);
     }
 }
 

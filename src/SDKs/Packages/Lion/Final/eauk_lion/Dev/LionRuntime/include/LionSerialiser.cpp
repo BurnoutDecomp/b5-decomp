@@ -8,13 +8,9 @@
 // ============================================================================
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleParser.h"
 
 #include <cstring> // memcpy
-
-// The shared tagged allocator the Lion serialiser draws its backing store from (X360
-// off_83121C54). Declared in LionSerialiser.h; NOT a file-static any more -- its writer is
-// cParticleSystem::AppInit @0x82913810, in another TU, which is proof it never was one.
-EA::Allocator::ITaggedAllocator* gpLionSerialiserAllocator = 0;
 
 namespace
 {
@@ -51,7 +47,7 @@ void cLionSerialiser::Init()
 // ----------------------------------------------------------------------------
 void cLionSerialiser::Alloc()
 {
-    EA::Allocator::ITaggedAllocator* lpAlloc = gpLionSerialiserAllocator;
+    EA::Allocator::ITaggedAllocator* lpAlloc = cLionParticleParser::GetMe()->GetpAllocator();
     const u32 luSize = (mStringSize + mDataSize + 15u) & 0xFFFFFFF0u;
 
     if (lpAlloc && luSize)
@@ -80,11 +76,11 @@ void cLionSerialiser::Alloc()
 // ----------------------------------------------------------------------------
 void cLionSerialiser::DeInit()
 {
-    if (gpLionSerialiserAllocator)
+    if (cLionParticleParser::GetMe()->GetpAllocator())
     {
         if (mpDataBase)
         {
-            gpLionSerialiserAllocator->Free(mpDataBase, 0);
+            cLionParticleParser::GetMe()->GetpAllocator()->Free(mpDataBase, 0);
             mpDataBase = 0;
         }
         mpStringBase = 0;

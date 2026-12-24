@@ -44,19 +44,12 @@
 #include <xtl.h>               // xboxmath.h: XM_2PI / XM_1DIV2PI, the range-reduction constants (g_XMPiConstants0)
 #include <cstdlib>   // rand -- InitialiseParticle's random start frame is the C library's
 
-namespace
-{
-// mBlendLast's initial value: `lfs f0, -0xF30(r10)` at 0x829132B4 resolves to flt_820FF0D0,
-// read out of the image (tools/re/x360rd.py 0x820FF0D0) as 0x42C84027 == 100.12529754638672.
-// It is a "no blend in progress" sentinel, not a tunable: the blend path compares against it,
-// it is never interpolated toward. The exact bits are kept so the comparison behaves.
-const f32 KF_BLEND_LAST_NONE = 100.12529754638672f;   // flt_820FF0D0
-
-// flt_82F369A8 == 0x39AEC33E == 0.00033333332976326346 == 1/3000, the Lion tick rate. Written
-// as the image's float rather than 1.0f/3000.0f because the console multiplies by this exact
-// value in cParticleEmitter::Update, ::Emit and ::ParentMatrixCurrentBuild.
-const f32 KF_TICKS_TO_SECONDS = 0.00033333332976326346f;
-}  // namespace
+// ParticleEmitter.cpp:39..:43 (DWARF: the bail count is 256). ARTIST folds the count into Generate (0x829152E8) and keeps the three floats side by
+// side, 0x820FEC40 (0.1), 0x820FEC44 (0.05) and 0x820FEC48 (0.05); PrecalculateParticleBuildData reads the last one for both of its lanes (0x8290E038).
+const u32 dPARTICLE_GENERATE_BAIL   = 256;
+const f32 dPARTICLE_MIN_EMIT_SPEED  = 0.1f;
+const f32 dPARTICLE_ORIENT_STEP     = 0.05f;
+const f32 dPARTICLE_DRAG_FRAMERATE  = 0.05f;
 
 // DWARF ParticleEmitter.cpp:83 (`cParticleRandomSeed BuildSeed(const sParticleNucleus& lNucleus, const cParticleRandomSeed&
 // aSeed)`, locals lSeed :85 and luNumTicks :89): the seed a particle is simulated with, the given seed offset by the
@@ -71,79 +64,50 @@ static cParticleRandomSeed BuildSeed(const sParticleNucleus& lNucleus, const cPa
     return lSeed;
 }
 
-// ----------------------------------------------------------------------------
-// cParticleEmitter::Init  @ 0x82913228
-//
-// Store for store, in the console's own order. The descriptor branch at the tail is what makes
-// a REGISTERED emitter (apDescriptor != nullptr) different from a POOLED one: a descriptor with
-// a single behaviour binds that behaviour directly and precalculates its build data, while one
-// with several allocates a blend behaviour from the effect manager and starts a blend.
-//
-// ⭐ THAT TAIL IS NOW LANDED. It was parked because both of its arms needed bodies this tree did
-// not have -- PrecalculateParticleBuildData @0x8290E018 and Blend @0x8290F730 -- and both landed
-// in this wave. It is still not REACHED on this build (nothing registers an emitter, because
-// cLionFX::EffectCreate is not reconstructed), and the only caller that does run,
-// cParticleEmitterManager::AppInit, passes nullptr and never enters it.
-// ----------------------------------------------------------------------------
-void cParticleEmitter::Init(cParticleDescriptor* apDescriptor)
+// cParticleEmitter::Init  @ 0x82913228 (DWARF ParticleEmitter.cpp:106, local lpBehaviour :149; PS3 0xD42888 lines :109..:152)
+void cParticleEmitter::Init(cParticleDescriptor* apDes)
 {
-    mForce.x = 0.0f;
-    mForce.y = 0.0f;
-    mForce.z = 0.0f;
-    mForce.w = 0.0f;
-
-    mEmissionCount     = 0;
-    mFlags             = 0;
-    mNextEmissionTime  = 0;
-    mpDescriptor       = apDescriptor;
-    mpBindings         = 0;
-    mpBucket           = 0;
-    mpNext             = 0;
-    mPhysicsHandle     = 0;
-    mLastTime.BuildZero();
-    mParentIndex       = 0;
-    mBucketsUsed       = 0;
+    mForce.Zero();
+    mEmissionCount    = 0;
+    mFlags            = 0;
+    mNextEmissionTime = 0;
+    mpDescriptor      = apDes;
+    mpBindings        = 0;
+    mpBucket          = 0;
+    mpNext            = 0;
+    mPhysicsHandle    = 0;
+    mpParentEmitter   = 0;
+    mParentIndex      = 0;
+    mBucketsUsed      = 0;
 
     mEmitterSeed.Init();
 
-    m_age              = 0.0f;
     mUpdateLastTime.BuildZero();
-    mpParentEmitter    = 0;
+    mLastTime.BuildZero();
+    m_age              = 0.0f;
     mpCurrentBehaviour = 0;
     mpTempBehaviour    = 0;
-    mBlendLast         = KF_BLEND_LAST_NONE;
+    mBlendLast         = 100.12529754638672f /* 0x820FF0D0 */;
 
-    if (apDescriptor == 0)
+    if (mpDescriptor != 0)
     {
-        return;
-    }
-
-    // ⭐ THE DESCRIPTOR TAIL IS LANDED (2026-09-03). It was announced-not-reconstructed because
-    // both of its arms reached bodies this tree did not have; both now exist
-    // (PrecalculateParticleBuildData @0x8290E018 and Blend @0x8290F730, this wave).
-    //
-    // asm 0x829132C0..0x82913308. mBehaviourCount decides which emitter this is: a ONE-LAYER
-    // descriptor binds its single behaviour outright, a MULTI-LAYER one allocates a scratch
-    // behaviour to blend into and hands the choice to Blend.
-    if (apDescriptor->mBehaviourCount > 1)
-    {
-        mpTempBehaviour = cLionParticleEffectManager::Instance().CreateBehaviour();
-        if (mpTempBehaviour != 0)
+        if (mpDescriptor->GetBehaviourCount() > 1)
         {
-            mpTempBehaviour->Init();
-            mpTempBehaviour->Build();
+            mpTempBehaviour = cLionParticleEffectManager::Instance().CreateBehaviour();
+            if (mpTempBehaviour != 0)
+            {
+                mpTempBehaviour->Init();
+                mpTempBehaviour->Build();
+            }
+            Blend();
         }
-        Blend();
-    }
-    else
-    {
-        // ⚠ mBlendLast IS RESET TO 0 HERE, not left at the KF_BLEND_LAST_NONE sentinel the head
-        // of this function wrote (`stfs f31, 0x214` at 0x82913304, and f31 is the 0.0 this
-        // function keeps in a register throughout). A single-layer emitter never blends, so the
-        // "always run the first Blend" sentinel would be meaningless on it.
-        mBlendLast = 0.0f;
-        mpCurrentBehaviour = apDescriptor->GetBehaviours();
-        PrecalculateParticleBuildData();
+        else
+        {
+            const cParticleBehaviour* lpBehaviour = mpDescriptor->GetBehaviour(0);
+            mpCurrentBehaviour = lpBehaviour;
+            mBlendLast = 0.0f;
+            PrecalculateParticleBuildData();
+        }
     }
 }
 
@@ -177,166 +141,78 @@ namespace
     }
 }
 
-// ================================================================================================
-// cParticleEmitter::InitialiseParticle  @ 0x829116A8      (DWARF ParticleEmitter.h:306 /
-//                                                          ParticleEmitter.cpp:2199)
-//
-// Fill one freshly allocated particle: draw all thirteen nucleus channels from the current
-// behaviour's (base, variance) pairs, stamp its life / animation frame / birth time, and hand
-// back its spawn transform. This is the function the whole Lion simulation hangs off -- every
-// particle in the game starts here.
-//
-// ⭐ WHY IT READS AS A STRAIGHT RUN OF TWELVE IDENTICAL CALLS. The X360 body is one unrolled
-// sequence of `lvx128 v2, r31, <varianceOffset>` / `lvx128 v1, r31, <baseOffset>` /
-// `bl sub_8290A648` / `stvx128 v0, r29, <nucleusOffset>`, twelve times over (0x82911770 ..
-// 0x82911940). r31 is mpCurrentBehaviour and r29 is the nucleus, so each triple names a
-// behaviour member pair and a nucleus member -- and every one of the twelve pairs up BY NAME
-// (mPosBase/mPosVariance -> mPos, and so on down the record). That correspondence is what
-// pinned sParticleNucleus's layout; see sParticle.h.
-//
-// ⭐ sub_8290A648 IS cParticleRandomSeed::Build(Vector4, Vector4) -- the PER-LANE draw, not the
-// splat. Each of a particle's twelve channels therefore varies independently per axis. Its
-// sibling BuildLerp @0x8290A7A8, which splats one random across all four lanes, is NOT what
-// this calls, and the difference is visible: a splat would put every particle's spawn offset on
-// a single diagonal.
-//
-// PARAMETER NAMES are the DecFIGS DWARF's own (ParticleEmitter.cpp:1300). Register mapping:
-// r3=this, r4=nucleus, r5=apParticleVector (spilled to arg_24 at once), r6=apParticleMatrix,
-// r7=&arLocator, r8=&arVelocity, r9=&arSeed, r10=&arTime -- and arCurrentLocatorTime, the ninth
-// value and so the first STACK argument, at 0x120+arg_54.
-//
-// ⭐⭐ THE FOUR PACKED LANES OF THE LIFE VECTOR ARE NAMED TWICE OVER. The asm writes three of
-// them with `vrlimi128 vD, vS, <mask>, 0`, whose 4-bit mask selects a word MSB-first, and the
-// DWARF's call list for this function names Vector4::SetX, SetZ and SetW -- in that order, for
-// masks 8, 2 and 1. Two independent sources, the same three lanes:
-//     mask 8 -> word 0 -> SetX -> LifeTime  = arSeed.Build(bhv.mLifeBase, bhv.mLifeVariance)
-//     mask 2 -> word 2 -> SetZ -> FPS       = arSeed.Build(mat.mFPS,      mat.mFPSVariance)
-//     mask 1 -> word 3 -> SetW -> BirthTime = arTime.GetTimeSeconds()
-// Word 1 (FrameTime) is never written -- it keeps the zero the opening clear put there.
-//
-// ⚠ THE OPENING CLEAR IS ONLY THE LIFE VECTOR, NOT THE WHOLE NUCLEUS. `stvx128 v127, r0, r28`
-// at 0x829116FC stores a zeroed register to r28 == nucleus + 0xD0 and to nothing else; the
-// other thirteen channels are each fully overwritten by their own draw, so there is nothing to
-// clear. The DWARF names this sParticleNucleus::Init, inlined -- but Init has no X360 body of
-// its own, so writing one would be inventing a function to hold a single store.
-//
-// ⚠ WHAT THIS FUNCTION DOES *NOT* DO, said out loud because the parameter list invites the
-// assumption: it never derives the spawn matrix's rotation from the particle's own mRot, and it
-// never uses arVelocity for anything but the mLocatorVel scale. The spawn transform is either a
-// verbatim copy of arLocator or, under DO_IGNORE_ROT, an identity carrying arLocator's
-// translation. Orientation is ParticleBuild's job, per frame.
-// ================================================================================================
-void cParticleEmitter::InitialiseParticle(sParticleNucleus& arParticleNucleus,
-                                          cVector* apParticleVector,
-                                          cMatrix* apParticleMatrix,
-                                          const cMatrix& arLocator,
-                                          const cVector& arVelocity,
-                                          cParticleRandomSeed& arSeed,
-                                          const cTime& arTime,
-                                          const cTime& arCurrentLocatorTime)
+// cParticleEmitter::InitialiseParticle  @ 0x829116A8 (DWARF ParticleEmitter.cpp:2199; PS3 0xD46E54 lines :2211..:2286)
+void cParticleEmitter::InitialiseParticle(sParticleNucleus& lParticleNucleus,
+                                          cVector* lpParticleVector,
+                                          cMatrix* lpParticleMatrix,
+                                          const cMatrix& locator,
+                                          const cVector& velocity,
+                                          cParticleRandomSeed& aSeed,
+                                          const cTime& aTime,
+                                          const cTime& lCurrentLocatorTime)
 {
-    // DWARF locals ParticleEmitter.cpp:2201 / 2203 / 2205 / 2207.
-    const cParticleDescriptor& lrDescriptor = *mpDescriptor;
-    const cParticleBehaviour&  lrBhv        = *mpCurrentBehaviour;
-    const u32                  luFlags      = lrDescriptor.Flags();
-    cParticleMaterial*         lpMat        = lrDescriptor.Material();
+    const cParticleDescriptor& descriptor = *mpDescriptor;
+    const cParticleBehaviour& lpBhv = *mpCurrentBehaviour;
+    const u32 flags = descriptor.Flags();
+    cParticleMaterial* lpMat = descriptor.Material();
 
-    // ---- the packed life / frame / FPS / birth vector (nucleus + 0xD0) ----------------------
-    // Cleared first (0x829116FC), then three of its four lanes filled. FrameTime (word 1) is
-    // deliberately left at zero -- the console never writes it here.
-    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime = rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f);
-    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetW(arTime.GetTimeSeconds());                             // SetW
-    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetX(arSeed.Build(lrBhv.mLifeBase, lrBhv.mLifeVariance));  // SetX
+    lParticleNucleus.Init();
+    lParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetW(rw::math::vpu::VecFloat(aTime.GetTimeSeconds()));
+    lParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetX(rw::math::vpu::VecFloat(aSeed.Build(lpBhv.mLifeBase, lpBhv.mLifeVariance)));
 
-    // ---- the twelve vector channels, in the console's own order ----------------------------
-    // The behaviour offsets in the trailing comments are the ones ParticleBehaviour.h's
-    // static_asserts already pin; they are the `lvx128` displacements, read off the asm.
-    arParticleNucleus.mPos          = arSeed.Build(LaneCast(lrBhv.mPosBase),             LaneCast(lrBhv.mPosVariance));             // 0x100 / 0x110
-    arParticleNucleus.mVel          = arSeed.Build(LaneCast(lrBhv.mVelBase),             LaneCast(lrBhv.mVelVariance));             // 0x190 / 0x1A0
-    arParticleNucleus.mAcc          = arSeed.Build(LaneCast(lrBhv.mAccBase),             LaneCast(lrBhv.mAccVariance));             // 0x000 / 0x010
-    // mRot .. mRotAcc and mSize .. mSizeAcc are DWARF's Vector3Plus, which is what Build returns.
-    arParticleNucleus.mRot          = arSeed.Build(LaneCast(lrBhv.mRotXYZBase),          LaneCast(lrBhv.mRotXYZVariance));          // 0x090 / 0x0A0
-    arParticleNucleus.mRotVel       = arSeed.Build(LaneCast(lrBhv.mRotXYZVelBase),       LaneCast(lrBhv.mRotXYZVelVariance));       // 0x0B0 / 0x0C0
-    arParticleNucleus.mRotAcc       = arSeed.Build(LaneCast(lrBhv.mRotXYZAccBase),       LaneCast(lrBhv.mRotXYZAccVariance));       // 0x0D0 / 0x0E0
-    arParticleNucleus.mOffsetRot    = arSeed.Build(LaneCast(lrBhv.mOffsetRotXYZBase),    LaneCast(lrBhv.mOffsetRotXYZVariance));       // 0x030 / 0x040
-    arParticleNucleus.mOffsetRotVel = arSeed.Build(LaneCast(lrBhv.mOffsetRotXYZVelBase), LaneCast(lrBhv.mOffsetRotXYZVelVariance)); // 0x050 / 0x060
-    arParticleNucleus.mOffsetRotAcc = arSeed.Build(LaneCast(lrBhv.mOffsetRotXYZAccBase), LaneCast(lrBhv.mOffsetRotXYZAccVariance)); // 0x070 / 0x080
-    arParticleNucleus.mSize         = arSeed.Build(LaneCast(lrBhv.mSizeXYZBase),         LaneCast(lrBhv.mSizeXYZVariance));         // 0x130 / 0x140
-    arParticleNucleus.mSizeVel      = arSeed.Build(LaneCast(lrBhv.mSizeXYZVelBase),      LaneCast(lrBhv.mSizeXYZVelVariance));      // 0x150 / 0x160
-    arParticleNucleus.mSizeAcc      = arSeed.Build(LaneCast(lrBhv.mSizeXYZAccBase),      LaneCast(lrBhv.mSizeXYZAccVariance));      // 0x170 / 0x180
+    lParticleNucleus.mPos = aSeed.Build(LaneCast(lpBhv.mPosBase), LaneCast(lpBhv.mPosVariance));
+    lParticleNucleus.mVel = aSeed.Build(LaneCast(lpBhv.mVelBase), LaneCast(lpBhv.mVelVariance));
+    lParticleNucleus.mAcc = aSeed.Build(LaneCast(lpBhv.mAccBase), LaneCast(lpBhv.mAccVariance));
+    lParticleNucleus.mRot = aSeed.Build(LaneCast(lpBhv.mRotXYZBase), LaneCast(lpBhv.mRotXYZVariance));
+    lParticleNucleus.mRotVel = aSeed.Build(LaneCast(lpBhv.mRotXYZVelBase), LaneCast(lpBhv.mRotXYZVelVariance));
+    lParticleNucleus.mRotAcc = aSeed.Build(LaneCast(lpBhv.mRotXYZAccBase), LaneCast(lpBhv.mRotXYZAccVariance));
+    lParticleNucleus.mOffsetRot = aSeed.Build(LaneCast(lpBhv.mOffsetRotXYZBase), LaneCast(lpBhv.mOffsetRotXYZVariance));
+    lParticleNucleus.mOffsetRotVel = aSeed.Build(LaneCast(lpBhv.mOffsetRotXYZVelBase), LaneCast(lpBhv.mOffsetRotXYZVelVariance));
+    lParticleNucleus.mOffsetRotAcc = aSeed.Build(LaneCast(lpBhv.mOffsetRotXYZAccBase), LaneCast(lpBhv.mOffsetRotXYZAccVariance));
+    lParticleNucleus.mSize = aSeed.Build(LaneCast(lpBhv.mSizeXYZBase), LaneCast(lpBhv.mSizeXYZVariance));
+    lParticleNucleus.mSizeVel = aSeed.Build(LaneCast(lpBhv.mSizeXYZVelBase), LaneCast(lpBhv.mSizeXYZVelVariance));
+    lParticleNucleus.mSizeAcc = aSeed.Build(LaneCast(lpBhv.mSizeXYZAccBase), LaneCast(lpBhv.mSizeXYZAccVariance));
 
-    // ---- the animation frame rate (word 2 of the life vector) ------------------------------
-    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetZ(arSeed.Build(lpMat->mFPS, lpMat->mFPSVariance));            // SetZ
+    lParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetZ(rw::math::vpu::VecFloat(aSeed.Build(lpMat->mFPS, lpMat->mFPSVariance)));
 
-    // ---- DO_WORLD_ACC: acceleration is authored in WORLD space, so rotate it into the -------
-    // ---- emitter's locator frame. Descriptor flag 0x80 (Lion token DO_WORLD_ACC). ----------
-    // asm 0x8291195C `rlwinm r10, r16, 0,24,24` masks bit 0x80; the DWARF names the block's
-    // locals `aMat` / `lAcc` and its calls Transpose3x3 + ApplyAxes, which is exactly what the
-    // three interleaved fmadds chains at 0x829119D0..0x829119F0 compute.
-    if ((luFlags & cParticleDescriptor::E_FLAG_WORLD_ACC) != 0)
+    if ((flags & cParticleDescriptor::eDO_WORLD_ACC) != 0)
     {
-        const cMatrix& lrLocatorFrame = mpBindings->GetpLocator()->GetMat(arCurrentLocatorTime);
-        const cMatrix  laMat          = lrLocatorFrame.Transpose3x3();
-        const cVector  lAcc           = laMat.ApplyAxes(LaneCast(arParticleNucleus.mAcc));
-        arParticleNucleus.mAcc        = rw::math::vpu::Vector3Plus(__lvx(&lAcc, 0));
+        // The acceleration is authored in world space: turn it into the locator's frame.
+        const cMatrix aMat = mpBindings->GetLocator().GetMat(lCurrentLocatorTime).Transpose3x3();
+        cVector lAcc = LaneCast(lParticleNucleus.mAcc);
+        aMat.ApplyAxes(lAcc, lAcc);
+        lParticleNucleus.mAcc = rw::math::vpu::Vector3Plus(__lvx(&lAcc, 0));
     }
+    lParticleNucleus.mAcc.SetPlus(rw::math::vpu::GetVecFloat_Zero());
 
-    // The acceleration's "plus" lane is cleared unconditionally, on BOTH arms of the branch
-    // above (0x82911A00: `vrlimi128 v0, v127(zero), 1, 0` -> word 3). DWARF: SetPlus.
-    arParticleNucleus.mAcc.SetPlus(0.0f);
-
-    // ---- the animation start frame ---------------------------------------------------------
-    // cParticleMaterial::mAnimTexOptions (+0x41) == 1 selects a RANDOM start frame, and it is
-    // drawn with the C library's rand() -- NOT the Lion seed (`bl rand` at 0x82911A18 and
-    // 0x82911A70, two independent draws). The frame lands in the "plus" lane of mRotAcc and
-    // mOffsetRotAcc. Otherwise the two lanes start at 0.0 and 1.0 (0x82911ACC..0x82911AE8; the
-    // 1.0 is `vspltisw`+`vcfsx`, which the DWARF names GetVecFloat_One).
-    //
-    // ⚠ THE MODULO IS THE CONSOLE'S OWN `divw`/`mullw`/`subf` PAIR, TRAPS INCLUDED. `twllei
-    // r10, 0` is the compiler's divide-by-zero trap on mFrameCount; a material with
-    // mFrameCount == 0 traps on the console and is undefined here. Not guarded, because a
-    // guard would be behaviour this build does not have.
     if (lpMat->mAnimTexOptions == 1)
     {
-        arParticleNucleus.mRotAcc.SetPlus(static_cast<f32>(std::rand() % lpMat->mFrameCount));
-        arParticleNucleus.mOffsetRotAcc.SetPlus(static_cast<f32>(std::rand() % lpMat->mFrameCount));
+        lParticleNucleus.mRotAcc.SetPlus(static_cast<f32>(rand() % lpMat->mFrameCount));
+        lParticleNucleus.mOffsetRotAcc.SetPlus(static_cast<f32>(rand() % lpMat->mFrameCount));
     }
     else
     {
-        arParticleNucleus.mRotAcc.SetPlus(0.0f);
-        arParticleNucleus.mOffsetRotAcc.SetPlus(1.0f);
+        lParticleNucleus.mRotAcc.SetPlus(rw::math::vpu::GetVecFloat_Zero());
+        lParticleNucleus.mOffsetRotAcc.SetPlus(rw::math::vpu::GetVecFloat_One());
     }
 
-    // ---- inherited emitter velocity (nucleus + 0xC0) ---------------------------------------
-    // `lvlx v13, r31, 0x498` + `vspltw` + `vmulfp128` at 0x82911AEC..0x82911B04: the whole
-    // velocity vector scaled by ONE splatted behaviour scalar at +0x498 == 1176 ==
-    // mEmitterVelWeight (the offset ParticleBehaviour.h's static_assert already pins). The
-    // vrlimi that follows preserves the slot's existing "plus" lane, so only xyz are written.
-    arParticleNucleus.mLocatorVel.SetVector3(rw::math::vpu::Vector3(__lvx(&arVelocity, 0)) *
-                                             rw::math::vpu::VecFloat(lrBhv.mEmitterVelWeight));
+    lParticleNucleus.mLocatorVel.SetVector3(rw::math::vpu::Vector3(__lvx(&velocity, 0)) * rw::math::vpu::VecFloat(lpBhv.mEmitterVelWeight));
 
-    // ---- the spawn transform ---------------------------------------------------------------
-    // DO_IGNORE_ROT (descriptor flag 0x100, `rlwinm r11, r16, 0,23,23` @0x82911B18): the
-    // particle keeps the spawn POSITION but not the spawn ORIENTATION.
-    if (apParticleMatrix != 0)
+    if (lpParticleMatrix != 0)
     {
-        if ((luFlags & cParticleDescriptor::E_FLAG_IGNORE_ROT) != 0)
+        if ((flags & cParticleDescriptor::eDO_IGNOREROT) != 0)
         {
-            apParticleMatrix->BuildIdentity();
-            apParticleMatrix->SetTrans(arLocator.wa.x, arLocator.wa.y, arLocator.wa.z);
+            lpParticleMatrix->BuildIdentity();
+            lpParticleMatrix->SetTrans(locator.GetAxisW().GetX(), locator.GetAxisW().GetY(), locator.GetAxisW().GetZ());
         }
         else
         {
-            *apParticleMatrix = arLocator;   // four `lvx128`/`stvx128` row copies
+            *lpParticleMatrix = locator;
         }
     }
-
-    // The optional per-particle vector slot takes the spawn POSITION -- arLocator's w row,
-    // whole (`lvx128 v0, r15, r17(0x30)` / `stvx128 v0, r0, r11` @0x82911BC4). Note it is
-    // copied from arLocator, NOT from apParticleMatrix, so DO_IGNORE_ROT does not change it.
-    if (apParticleVector != 0)
+    if (lpParticleVector != 0)
     {
-        *apParticleVector = arLocator.wa;
+        *lpParticleVector = locator.GetAxisW();
     }
 }
 
@@ -469,10 +345,10 @@ bool cParticleEmitter::IsGenerating(cParticleRandomSeed& aSeed,
             else
             {
                 // Non-repeating (ARTIST's exits: one shared `li r3,1` at 0x8290D6D4, one `li r3,0` at 0x8290D70C).
-                if (mpDescriptor->mEmitterLifeInfiniteFlag != 0)  return true;
-                if (lTimeDiff0 <= lEmitterLife)                   return true;
-                if (lTimeDiff0 > 0.0f)                            return false;   // see the banner
-                if (lTimeDiff1 >= 0.0f)                           return true;
+                if (mpDescriptor->mEmitterLifeInfiniteFlag != 0 || lTimeDiff0 <= lEmitterLife || (lTimeDiff0 <= 0.0f && lTimeDiff1 >= 0.0f))
+                {
+                    return true;
+                }
             }
         }
     }
@@ -529,242 +405,91 @@ bool cParticleEmitter::IsGenerating(cParticleRandomSeed& aSeed,
 // ⚠ WHAT THIS DOES NOT WRITE: slot 0, mvDeltaTimeAndCurrentTime. It is per-frame state, filled
 // by the simulation step, not a per-behaviour constant.
 // ================================================================================================
-namespace
-{
-// KF_COLOUR_U8_TO_UNIT (ParticleBehaviour.h) is unk_82FAC100 -- splat4(1/255). See the banner:
-// CRT thunk @0x82C4A110 <- flt_82010C1C.
 
-// flt_820FEC48, loaded twice at 0x8290E038 into both live lanes of slot 3. The DWARF names the
-// slot mvOrientStepAndDragFrameRateConstants, so these are the orient step and the drag
-// frame-rate reference; the console stores the SAME literal in both.
-const f32 KF_ORIENT_STEP           = 0.05f;   // flt_820FEC48 == 0x3D4CCCCD
-const f32 KF_DRAG_FRAME_RATE_CONST = 0.05f;   // flt_820FEC48, the second lane
-
-// One `lwz` + four byte extracts + `vcfux` + `vmulfp128 <1/255>` group. The console unpacks the
-// packed word LOW BYTE FIRST into lane x -- and E_LION_MEMBER_COLOUR is byte-swapped as a
-// 32-BIT VALUE by sLionMemberToken::EndianTwiddle @0x82908B48, so the word's numeric value is
-// endian-invariant and its low byte is the FIRST channel on both platforms: cColour8::GetR()
-// reads that low byte of its m_RGBA word.
-inline void NormaliseColour(rw::math::vpu::Vector3Plus& arOut, const cColour8& arColour)
-{
-    arOut.SetX(static_cast<f32>(arColour.GetR()) * KF_COLOUR_U8_TO_UNIT);
-    arOut.SetY(static_cast<f32>(arColour.GetG()) * KF_COLOUR_U8_TO_UNIT);
-    arOut.SetZ(static_cast<f32>(arColour.GetB()) * KF_COLOUR_U8_TO_UNIT);
-    arOut.SetPlus(static_cast<f32>(arColour.GetA()) * KF_COLOUR_U8_TO_UNIT);
-}
-}  // namespace
-
+// cParticleEmitter::PrecalculateParticleBuildData  @ 0x8290E018 (DWARF ParticleEmitter.cpp:2293, local lBehaviour :2295; PS3
+// 0xD31500 lines :2298..:2346): the per-behaviour constants of ParticleBuild, worked out once per behaviour change. The colours
+// go through K_VECFLOAT_ONEOVER255 (0x82FAC100). mvDeltaTimeAndCurrentTime is per frame and is written by the simulation step.
 void cParticleEmitter::PrecalculateParticleBuildData()
 {
-    const cParticleBehaviour& lrBehaviour = *mpCurrentBehaviour;   // lwz r11, 0x20C(r3)
-    ParticleBuildData& lrData = mPrecalculatedParticleBuildData;
+    const cParticleBehaviour& lBehaviour = *mpCurrentBehaviour;
 
-    // --- slot 1: mvAlphaFadeInAndFadeOut (+0x230) -- asm 0x8290E058 / 0x8290E084.
-    // Two lane inserts, so the z/w lanes keep whatever the previous behaviour left; that is
-    // what a Vector2 member assignment compiles to and it is reproduced, not tidied.
-    lrData.mvAlphaFadeInAndFadeOut.mV.x = lrBehaviour.mAlphaFadeIn;
-    lrData.mvAlphaFadeInAndFadeOut.mV.y = lrBehaviour.mAlphaFadeOut;
+    mPrecalculatedParticleBuildData.mvAlphaFadeInAndFadeOut.SetX(lBehaviour.mAlphaFadeIn);
+    mPrecalculatedParticleBuildData.mvAlphaFadeInAndFadeOut.SetY(lBehaviour.mAlphaFadeOut);
 
-    // --- slot 2: mvScaleAndProportionalScaleYXAndZX (+0x240) -- asm 0x8290E0A4..0x8290E0EC.
-    // Plain `fdivs`, no zero guard: a behaviour authored with mSizeXYZBase.x == 0 divides by
-    // zero on the console too.
-    lrData.mvScaleAndProportionalScaleYXAndZX.SetX(lrBehaviour.mScale);
-    lrData.mvScaleAndProportionalScaleYXAndZX.SetY(
-        lrBehaviour.mSizeXYZBase.y / lrBehaviour.mSizeXYZBase.x);
-    lrData.mvScaleAndProportionalScaleYXAndZX.SetZ(
-        lrBehaviour.mSizeXYZBase.z / lrBehaviour.mSizeXYZBase.x);
+    mPrecalculatedParticleBuildData.mvScaleAndProportionalScaleYXAndZX.SetX(lBehaviour.mScale);
+    mPrecalculatedParticleBuildData.mvScaleAndProportionalScaleYXAndZX.SetY(lBehaviour.mSizeXYZBase.GetY() / lBehaviour.mSizeXYZBase.GetX());
+    mPrecalculatedParticleBuildData.mvScaleAndProportionalScaleYXAndZX.SetZ(lBehaviour.mSizeXYZBase.GetZ() / lBehaviour.mSizeXYZBase.GetX());
 
-    // --- slot 3: mvOrientStepAndDragFrameRateConstants (+0x250) -- asm 0x8290E108, a full
-    // 16-byte store of the vector built at the top of the function: (K, K, 0, 0).
-    lrData.mvOrientStepAndDragFrameRateConstants =
-        rw::math::vpu::Vector2(KF_ORIENT_STEP, KF_DRAG_FRAME_RATE_CONST);
+    mPrecalculatedParticleBuildData.mvOrientStepAndDragFrameRateConstants.Set(dPARTICLE_ORIENT_STEP, dPARTICLE_DRAG_FRAMERATE);
 
-    // --- slot 5: mvRGBADiff (+0x270) -- asm 0x8290E110..0x8290E11C. The behaviour's mRGBADiff
-    // is already a float vector in 0..255 units (cParticleBehaviour::Build @0x8290B15C writes
-    // it as (c1/255 - c0/255) * 255); this normalises it to 0..1.
-    lrData.mvRGBADiff.SetX(lrBehaviour.mRGBADiff.x * KF_COLOUR_U8_TO_UNIT);
-    lrData.mvRGBADiff.SetY(lrBehaviour.mRGBADiff.y * KF_COLOUR_U8_TO_UNIT);
-    lrData.mvRGBADiff.SetZ(lrBehaviour.mRGBADiff.z * KF_COLOUR_U8_TO_UNIT);
-    lrData.mvRGBADiff.SetPlus(lrBehaviour.mRGBADiff.w * KF_COLOUR_U8_TO_UNIT);
+    mPrecalculatedParticleBuildData.mvRGBADiff = LaneCast(lBehaviour.mRGBADiff) * BrnEffects::Utils::K_VECFLOAT_ONEOVER255;
+    mPrecalculatedParticleBuildData.mvRGBA0    = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBA0);
+    mPrecalculatedParticleBuildData.mvRGBAVar  = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBAVar);
+    mPrecalculatedParticleBuildData.mvRGBABase = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBABase);
 
-    // --- slots 6..8: the three packed colours (+0x280 / +0x290 / +0x2A0) -- asm 0x8290E120,
-    // 0x8290E15C and 0x8290E1C0. Note the ORDER: the console reads mRGBA0, then mRGBAVar, then
-    // mRGBABase, into the DWARF's mvRGBA0 / mvRGBAVar / mvRGBABase slots.
-    NormaliseColour(lrData.mvRGBA0,    lrBehaviour.mRGBA0);
-    NormaliseColour(lrData.mvRGBAVar,  lrBehaviour.mRGBAVar);
-    NormaliseColour(lrData.mvRGBABase, lrBehaviour.mRGBABase);
+    mPrecalculatedParticleBuildData.mvfFrameCount = static_cast<f32>(GetDescriptor()->Material()->mFrameCount);
+    mPrecalculatedParticleBuildData.mvfOneOverFrameCount = rw::math::vpu::GetVecFloat_One() / mPrecalculatedParticleBuildData.mvfFrameCount;
 
-    // --- slots 9/10: the animation frame count and its reciprocal (+0x2B0 / +0x2C0) --
-    // asm 0x8290E1FC..0x8290E258. `lwz 0x4C(descriptor)` is mpMaterial, `lwz 0x34(material)`
-    // is mFrameCount, and the `std`/`lfd`/`fcfid`/`frsp` chain is the SIGNED s32 -> f32
-    // convert (mFrameCount is S32). Both slots are splatted across all four lanes.
-    const cParticleMaterial& lrMaterial = *mpDescriptor->Material();
-    lrData.mvfFrameCount = static_cast<f32>(lrMaterial.mFrameCount);
-    lrData.mvfOneOverFrameCount = rw::math::vpu::GetVecFloat_One() / lrData.mvfFrameCount;
-
-    // --- slot 4: mvDragFactorsVelRotScale (+0x260) -- asm 0x8290E25C..0x8290E280, and LAST in
-    // the console's own store order, which is why it is last here. A full 16-byte store, so the
-    // w lane is written zero rather than left alone.
-    lrData.mvDragFactorsVelRotScale = rw::math::vpu::Vector3(
-        lrBehaviour.mDragFactorVel, lrBehaviour.mDragFactorRot,
-        lrBehaviour.mDragFactorScale);
+    mPrecalculatedParticleBuildData.mvDragFactorsVelRotScale.Set(lBehaviour.mDragFactorVel, lBehaviour.mDragFactorRot, lBehaviour.mDragFactorScale);
 }
 
-// ================================================================================================
-// cParticleEmitter::Blend  @ 0x8290F730        (DWARF ParticleEmitter.h -- Blend)
-//
-// Pick the behaviour layer this emitter is currently playing. A descriptor with more than one
-// behaviour is a STACK of layers, and the effect's SCALER binding chooses a position along that
-// stack: an integral position selects one layer outright, a fractional one interpolates the two
-// it falls between into mpTempBehaviour.
-//
-// ⭐ THE SCALER IS THE BLEND AXIS, and that is the one thing the asm makes you work for. At
-// 0x8290F774 the chain is mpBindings -> +0x10 -> the float at +0x00, and LionBindings.h already
-// names +0x10 mpScaler while ParticleScaler.h (added this wave) says the scaler IS one float.
-// So this is `mpBindings->GetpScaler()->GetScale()` -- no offsets, three names.
-//
-// ⭐ mBlendLast IS A POSITION, WHICH IS WHY ITS SENTINEL IS 100.1253f. cParticleEmitter::Init
-// seeds it with flt_820FF0D0 == 100.12529754638672, and the first thing this function does with
-// it is `|position - mBlendLast| < 0.01 -> return`. A sentinel that far outside any real stack
-// position simply guarantees the first Blend after an Init always runs. The value is not a
-// tunable and it is never interpolated toward.
-//
-// ⭐ THE FOUR fsel PAIRS ARE CLAMPS AND A floorf, de-optimised back to what they mean:
-//   0x8290F7BC  fsel f0,  -pos, 0.0, pos          ->  pos = max(pos, 0)
-//   0x8290F7D8  fsel f31, (n-1)-pos, pos, n-1     ->  pos = min(pos, behaviourCount - 1)
-//   0x8290F818..0x8290F83C and again 0x8290F890..0x8290F8AC -- the classic magic-number floorf:
-//       m    = (x >= 0) ? +2^52 : -2^52          (dbl_82001CB0 / dbl_82001CB8)
-//       r    = (x - m) + m                        -- round to nearest even
-//       frac = (x - r >= 0) ? 0.0 : 1.0           (dbl_82001CA8 / dbl_82001CA0)
-//       out  = r - frac                           -- floor
-//   All six constants were read out of the image; the two doubles are exactly +/-2^52 and the
-//   other two exactly 0.0 and 1.0, which is what makes it floor rather than round or trunc.
-//
-// ⚠ THE EPSILON IS 0.01, TWICE OVER: flt_82002138 == 0.009999999776482582 and flt_8201FDB8 is
-// its exact negation. It is used three times -- "position unchanged", "fraction is 0" and
-// "fraction is 1" -- so a blend within 1% of a layer boundary snaps to that layer instead of
-// running the interpolator.
-//
-// ⚠ THE PERFMON BRACKET IS REPRODUCED, in the style ParticleRandomSeed.cpp already uses:
-// dword_82FAB63C is LionPerfMon + 4, and LionPerfMon's member order (LionPerfMon.cpp) puts
-// miEmitterBlend exactly there.
-//
-// ⭐ cParticleBehaviour::Lerp @0x8290B1F8 IS BODIED (2026-09-06, ParticleBehaviour.cpp), so
-// the interpolating arm below now actually interpolates. It used to be a log-once stub that
-// left mpTempBehaviour holding whatever Init()+Build() put there, i.e. a mid-blend effect
-// played ONE layer instead of a mix of two -- and that stub's log line fired in every run.
-// ================================================================================================
-namespace
-{
-// flt_82002138 / flt_8201FDB8 -- the blend snap epsilon and its negation.
-const f32 KF_BLEND_EPSILON = 0.009999999776482582f;
-
-// The console walks the behaviour chain link by link FIVE times in this one function
-// (0x8290F874, 0x8290F8FC, 0x8290F950, 0x8290F984, 0x8290F9A8), each time with the same
-// null-tolerant "advance auCount links" shape. That is one helper inlined five times, so it is
-// re-outlined once here. It yields null when the chain is shorter than auCount, which the
-// console relies on: mpCurrentBehaviour is then set to null rather than to a wrong layer.
-cParticleBehaviour* AdvanceBehaviours(cParticleBehaviour* apHead, u32 auCount)
-{
-    cParticleBehaviour* lpBehaviour = apHead;
-    for (u32 luIndex = 0; luIndex < auCount && lpBehaviour != 0; ++luIndex)
-    {
-        lpBehaviour = lpBehaviour->mpNext;
-    }
-    return lpBehaviour;
-}
-}  // namespace
-
+// cParticleEmitter::Blend  @ 0x8290F730 (DWARF ParticleEmitter.cpp:322; PS3 0xD42258): the behaviour in use, picked from the
+// descriptor's list by the bindings' scale and interpolated into mpTempBehaviour between two of them.
 void cParticleEmitter::Blend()
 {
-    const s32 liMonitor = gLionPerfMon.miParticleEmitterBlend;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miParticleEmitterBlend);
 
-    const cParticleDescriptor& lrDescriptor = *mpDescriptor;
-    const s32 liBehaviourCount = lrDescriptor.mBehaviourCount;
-
-    // asm 0x8290F768 -- a single-layer descriptor has nothing to blend.
-    if (liBehaviourCount > 1)
+    if (mpDescriptor->GetBehaviourCount() > 1)
     {
-        // asm 0x8290F774..0x8290F7A0.
-        f32 lfPosition = 0.0f;
-        if (mpBindings != 0)
+        f32 lfScale = 0.0f;
+        if (mpBindings != 0 && mpBindings->GetpScaler() != 0 && mpTempBehaviour != 0)
         {
-            const cParticleScaler* lpScaler = mpBindings->GetpScaler();
-            if (lpScaler != 0 && mpTempBehaviour != 0)
+            cParticleScaler* lpScaler = mpBindings->GetpScaler();
+            lfScale = lpScaler->GetScale();
+        }
+        lfScale = rw::math::fpu::Clamp<float>(lfScale, 0.0f, static_cast<f32>(mpDescriptor->GetBehaviourCount() - 1));
+
+        const f32 cfBlendingTolerance = 0.01f;   // 0x82002138
+        if (!rw::math::fpu::IsSimilar(lfScale, mBlendLast, cfBlendingTolerance))
+        {
+            s32 lIndex = rw::math::fpu::IntFloor<float>(lfScale);
+            s32 lNextIndex = lIndex + 1;
+            if (lIndex >= mpDescriptor->GetBehaviourCount() - 1)
             {
-                lfPosition = lpScaler->GetScale();
-            }
-        }
-
-        // asm 0x8290F7BC / 0x8290F7D8 -- clamp into [0, behaviourCount - 1].
-        const f32 lfLastLayer = static_cast<f32>(liBehaviourCount - 1);
-        if (lfPosition <= 0.0f)
-        {
-            lfPosition = 0.0f;
-        }
-        if (lfPosition > lfLastLayer)
-        {
-            lfPosition = lfLastLayer;
-        }
-
-        // asm 0x8290F7DC..0x8290F7F8 -- the position has not moved since the last blend.
-        if (fabsf(lfPosition - mBlendLast) >= KF_BLEND_EPSILON)
-        {
-            cParticleBehaviour* lpHead = lrDescriptor.GetBehaviours();
-
-            const f32 lfFloor  = floorf(lfPosition);
-            const s32 liLayer  = static_cast<s32>(lfFloor);
-            const s32 liLayerN = liLayer + 1;
-
-            cParticleBehaviour* lpChosen = 0;
-            f32 lfNewBlendLast = lfPosition;
-
-            if (liLayer >= liBehaviourCount - 1)
-            {
-                // asm 0x8290F858..0x8290F884 -- at or past the top of the stack: the last layer.
-                lpChosen = AdvanceBehaviours(lpHead, static_cast<u32>(liBehaviourCount - 1));
+                const cParticleBehaviour* lpBehaviour = mpDescriptor->GetBehaviour(mpDescriptor->GetBehaviourCount() - 1);
+                mpCurrentBehaviour = lpBehaviour;
+                mBlendLast = lfScale;
+                PrecalculateParticleBuildData();
             }
             else
             {
-                const f32 lfFraction = lfPosition - lfFloor;
-
-                if (lfFraction <= KF_BLEND_EPSILON && lfFraction >= -KF_BLEND_EPSILON)
+                f32 lfFloatIndex = rw::math::fpu::Floor<float>(lfScale);
+                f32 lfFloatNextIndex = lfFloatIndex + 1.0f;
+                f32 lWeight = lfScale - lfFloatIndex;
+                if (rw::math::fpu::IsZero(lWeight, cfBlendingTolerance))
                 {
-                    // asm 0x8290F8E4..0x8290F910 -- within 1% of the lower layer: snap to it.
-                    lpChosen = AdvanceBehaviours(lpHead, static_cast<u32>(liLayer));
-                    lfNewBlendLast = lfFloor;
+                    const cParticleBehaviour* lpBehaviour = mpDescriptor->GetBehaviour(lIndex);
+                    mpCurrentBehaviour = lpBehaviour;
+                    mBlendLast = lfFloatIndex;
                 }
-                else if (fabsf(1.0f - lfFraction) < KF_BLEND_EPSILON)
+                else if (rw::math::fpu::IsSimilar(1.0f, lWeight, cfBlendingTolerance))
                 {
-                    // asm 0x8290F938..0x8290F964 -- within 1% of the upper layer: snap to it.
-                    lpChosen = AdvanceBehaviours(lpHead, static_cast<u32>(liLayerN));
-                    lfNewBlendLast = lfFloor + 1.0f;
+                    const cParticleBehaviour* lpBehaviour = mpDescriptor->GetBehaviour(lNextIndex);
+                    mpCurrentBehaviour = lpBehaviour;
+                    mBlendLast = lfFloatNextIndex;
                 }
                 else
                 {
-                    // asm 0x8290F968..0x8290F9C0 -- a genuine interpolation into the temp layer.
-                    // No null check on mpTempBehaviour: the console does not make one either.
-                    const cParticleBehaviour* lpLo =
-                        AdvanceBehaviours(lpHead, static_cast<u32>(liLayer));
-                    const cParticleBehaviour* lpHi =
-                        AdvanceBehaviours(lpHead, static_cast<u32>(liLayerN));
-                    // ARTIST 0x8290F9B8..0x8290F9C0: interpolate, then publish the temp layer.
-                    mpTempBehaviour->Lerp(lpLo, lpHi, lfFraction);
-                    lpChosen = mpTempBehaviour;
+                    const cParticleBehaviour* lpBeh0 = mpDescriptor->GetBehaviour(lIndex);
+                    const cParticleBehaviour* lpBeh1 = mpDescriptor->GetBehaviour(lNextIndex);
+                    mpTempBehaviour->Lerp(lpBeh0, lpBeh1, lWeight);
+                    mpCurrentBehaviour = mpTempBehaviour;
+                    mBlendLast = lfScale;
                 }
+                PrecalculateParticleBuildData();
             }
-
-            // asm 0x8290F9C4..0x8290F9D0 -- both the snap arms and the interpolating arm land
-            // here: publish the layer, remember where the blend stopped, and re-derive the
-            // per-behaviour constants for it.
-            mBlendLast = lfNewBlendLast;
-            mpCurrentBehaviour = lpChosen;
-            PrecalculateParticleBuildData();
         }
     }
-
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
 }
 
 // ================================================================================================
@@ -1376,7 +1101,7 @@ void DragBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBData,
         {
             rw::math::vpu::VecFloat lvfRotVel = lSimulatedParticle.mRotVel.GetZ();
             lvfRotVel -= lvfRotVel * rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(),
-                                                        rw::math::vpu::Abs(lvfRotVel) * lPBData.mvDragFactorsVelRotScale.GetY());
+                                                        lPBData.mvDragFactorsVelRotScale.GetY() * rw::math::vpu::Abs(lvfRotVel));
             lSimulatedParticle.mRotVel.SetZ(lvfRotVel);
         }
         else if ((lpBhv.mFlags & cParticleBehaviour::E_BV_ROTVELACC) != 0)
@@ -1405,7 +1130,7 @@ void DragBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBData,
         {
             rw::math::vpu::VecFloat lvfSizeVel = lSimulatedParticle.mSizeVel.GetX();
             lvfSizeVel -= lvfSizeVel * rw::math::vpu::Min(rw::math::vpu::GetVecFloat_One(),
-                                                          rw::math::vpu::Abs(lvfSizeVel) * lPBData.mvDragFactorsVelRotScale.GetZ());
+                                                          lPBData.mvDragFactorsVelRotScale.GetZ() * rw::math::vpu::Abs(lvfSizeVel));
             lSimulatedParticle.mSizeVel.SetX(lvfSizeVel);
         }
 
@@ -2034,299 +1759,130 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     return eParticleBuildResultAlive;
 }
 
-// ================================================================================================
-// cParticleEmitter::Update  @0x829153D8      (201 instructions)
-//                           (DWARF ParticleEmitter.h -- Update; ParticleEmitter.cpp:1224)
-//
-// ⭐⭐ THE HEAD OF THE LION SIMULATION. cParticleEmitterManager::Update @0x82915700 calls this
-// once per registered emitter per frame, and it is the only thing that advances an effect.
-//
-// WHAT IT DOES, store for store:
-//   1  age            m_age = (time - trigger->mTimeStart) * (1/3000)   -- seconds since the
-//                     effect's trigger fired, NOT since the emitter was created
-//   2  mDt            = clamp(m_age - <previous m_age>, 0, 1)
-//   3  (mFlags & 2)   -> stamp mUpdateLastTime and return 1, doing nothing else
-//   4  locator        lMatrix = mpBindings->GetpLocator()->GetMat(time)
-//   5  (mFlags & 8)   the SUB-EMITTER arm (see below); otherwise straight to 6
-//   6  (mFlags & 1)   -> Generate(time), else mFlags &= ~4
-//   7                 mUpdateLastTime = time; return 1
-//
-// THE SUB-EMITTER ARM is the interesting half, and it is why ParticleBuild has a caller here
-// at all. A sub-emitter follows a PARENT PARTICLE, so before it can emit anything it has to
-// know where that particle is *now* -- and the parent particle is not stored anywhere, it is
-// RE-SIMULATED from the parent's nucleus and a copy of the parent's random seed:
-//
-//   copy mParentRandomSeed  -> a local (the seed must not be advanced in place, or the parent
-//                              particle would follow a different path every frame)
-//   parentDes = mpDescriptor->mpParent
-//   if      (parentDes->mFlags & E_FLAG_NEEDS_BUCKET) leave mParentBaseMatrix alone
-//   else if (parentDes->mFlags & E_FLAG_IGNORE_ROT)   mParentBaseMatrix = identity with the
-//                                                     locator's TRANSLATION only
-//   else                                              mParentBaseMatrix = the locator matrix
-//   buildData.mvDeltaTimeAndCurrentTime = (mDt, time * (1/3000))
-//   if (ParticleBuild(...) == Alive) { mParentVel = 0; mParentTime = time; ...continue... }
-//   else                             { return the emitter's total live particle count }
-//
-// ⚠ THE RETURN VALUE IS NOT A BOOLEAN. It is 1 on every normal path, and on the "my parent
-// particle is dead" path it is the SUM of mnNextParticlePositionToFill over this emitter's
-// whole bucket list (asm 0x82911690..0x829116B0). cParticleEmitterManager::Update unregisters
-// the emitter when it comes back 0 -- i.e. a bereaved sub-emitter survives exactly as long as
-// it still has particles of its own on screen. Returning `false` there would kill every
-// sub-emitter effect the instant its parent expired.
-//
-// ⚠ THE IDENTITY ARM'S LAST STORE IS A vsel, NOT A COPY. asm 0x82915550..0x8291556C builds row
-// 3 as `vsel(splat(1.0), locatorRow3, unk_820FEBD0)` with unk_820FEBD0 == (FFFFFFFF, FFFFFFFF,
-// FFFFFFFF, 00000000) -- the xyz-keep / w-drop selector, whose next quadword is splat(1.0).
-// So the translation comes from the locator and the w lane is forced to 1: a position-only
-// transform. (Classic `vsel vD, vA, vB, vC` prints raw field order and means vD = vC ? vB : vA,
-// which is what makes the mask lanes select the LOCATOR and the clear lane select the 1.0.)
-//
-// ⚠ THE TWO fsel PAIRS ARE A CLAMP, de-optimised back. `fsel fD, fA, fC, fB` is fD = (fA >= 0)
-// ? fC : fB, and the console writes it as max-then-min against flt_82001CC0 == 0.0 and
-// flt_82001C98 == 1.0 (the same pair BuildUVs' non-atlas path uses). A frame longer than one
-// second therefore simulates as one second, and a backwards clock as zero -- both are the
-// console's own guards, not defensive code added here.
-// ================================================================================================
-u32 cParticleEmitter::Update(const cTime& arTime)
+// cParticleEmitter::Update  @ 0x829153D8 (DWARF ParticleEmitter.cpp:428; PS3 0xD49150). A sub-emitter first re-builds its parent
+// particle; when the parent is not alive the function returns the live particle count at once (0x82915690..0x829156CC).
+u32 cParticleEmitter::Update(const cTime& aTime)
 {
-    const s32 liMonitor = gLionPerfMon.miParticleEmitterUpdate;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miParticleEmitterUpdate);
 
-    const u32 luFlags = mFlags;
-    const f32 lfPreviousAge = m_age;
+    const cTime& aTriggerStartTime = mpBindings->GetpTrigger()->GetTimeStart();
+    f32 lNewAge = aTime.GetTimeDiffSeconds(aTriggerStartTime);
+    mDt = lNewAge - m_age;
+    mDt = rw::math::fpu::Clamp<float>(mDt, 0.0f, 1.0f);
+    m_age = lNewAge;
 
-    // asm 0x82915424..0x8291545C -- the age is measured from the TRIGGER's start stamp.
-    const s32 liElapsedTicks = arTime.GetTicks() - mpBindings->GetpTrigger()->GetTimeStart().GetTicks();
-    const f32 lfAge = static_cast<f32>(liElapsedTicks) * KF_TICKS_TO_SECONDS;
-    m_age = lfAge;
-
-    // asm 0x82915460..0x82915474 -- clamp(age - previousAge, 0, 1).
-    f32 lfDeltaTime = lfAge - lfPreviousAge;
-    if (lfDeltaTime <= 0.0f)
+    if ((mFlags & KU_FLAG_FROZEN) == 0)
     {
-        lfDeltaTime = 0.0f;
-    }
-    if (lfDeltaTime > 1.0f)
-    {
-        lfDeltaTime = 1.0f;
-    }
-    mDt = lfDeltaTime;
+        const cParticleLocator& lLocator = mpBindings->GetLocator();
+        cMatrix lLocatorMat = lLocator.GetMat(aTime);
 
-    if ((luFlags & KU_FLAG_FROZEN) == 0)
-    {
-        // asm 0x8291547C..0x829154A8 -- the locator's transform for this frame, copied whole.
-        cMatrix lLocatorMatrix = mpBindings->GetpLocator()->GetMat(arTime);
-
-        if ((mFlags & KU_FLAG_SUB_EMITTER) != 0)
+        if (GetSubEmitterFlag() != 0)
         {
-            // asm 0x829154BC..0x829154DC -- the parent's seed is COPIED, never advanced in
-            // place: the parent particle has to replay identically every frame.
-            cParticleRandomSeed lParentSeed = mParentRandomSeed;
+            const cParticleDescriptor* lpPar;
+            cParticleRandomSeed lSeed;
+            RenderedParticle lPart;
 
-            const cParticleDescriptor& lrParentDes = *mpDescriptor->mpParent;
-            if ((lrParentDes.mFlags & cParticleDescriptor::E_FLAG_NEEDS_BUCKET) == 0)
+            lSeed = mParentRandomSeed;
+            lpPar = mpDescriptor->GetParent();
+
+            if ((lpPar->Flags() & cParticleDescriptor::eDO_DYNAMICPLACE) == 0)
             {
-                if ((lrParentDes.mFlags & cParticleDescriptor::E_FLAG_IGNORE_ROT) != 0)
+                if ((lpPar->Flags() & cParticleDescriptor::eDO_IGNOREROT) != 0)
                 {
-                    // asm 0x82915508..0x8291556C -- identity, then the locator's translation
-                    // with w forced to 1 (see the banner's vsel note).
-                    { const cVector lRow = { 1.0f, 0.0f, 0.0f, 0.0f }; mParentBaseMatrix.xa = lRow; }
-                    { const cVector lRow = { 0.0f, 1.0f, 0.0f, 0.0f }; mParentBaseMatrix.ya = lRow; }
-                    { const cVector lRow = { 0.0f, 0.0f, 1.0f, 0.0f }; mParentBaseMatrix.za = lRow; }
-                    { const cVector lRow = { lLocatorMatrix.wa.x,
-                                             lLocatorMatrix.wa.y,
-                                             lLocatorMatrix.wa.z,
-                                             1.0f }; mParentBaseMatrix.wa = lRow; }
+                    mParentBaseMatrix.BuildIdentity();
+                    mParentBaseMatrix.SetAxisW(lLocatorMat.GetAxisW());
                 }
                 else
                 {
-                    // asm 0x82915574..0x829155AC -- all four rows.
-                    mParentBaseMatrix = lLocatorMatrix;
+                    mParentBaseMatrix = lLocatorMat;
                 }
             }
 
-            // asm 0x829155B0..0x829155D0 -- the working seed the build consumes. The console
-            // makes a second copy (the locator matrix's stack slot is dead by now and gets
-            // reused for it); reproduced as the one copy it is.
-            cParticleRandomSeed lSeed = lParentSeed;
-
-            // asm 0x829155D4..0x8291563C -- this frame's delta time and absolute time, pushed
-            // into the two live lanes of build-data slot 0. PrecalculateParticleBuildData
-            // deliberately leaves that slot alone (it is per-frame, not per-behaviour); this
-            // is the only writer.
+            cParticleRandomSeed tempSeed = lSeed;
             mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetX(mDt);
-            mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetY(
-                static_cast<f32>(arTime.GetTicks()) * KF_TICKS_TO_SECONDS);
+            mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetY(aTime.GetTimeSeconds());
 
-            // asm 0x82915640..0x82915654 -- re-simulate the parent particle into a scratch
-            // render record. Only its EFFECT on mParentEmitterNucleus matters here; the
-            // record itself is a local the console never reads back.
-            RenderedParticle lParentParticle;
-            const EParticleBuildResult leResult =
-                ParticleBuild(lParentParticle, lSeed, mParentEmitterNucleus,
-                              *mpDescriptor->mpParent, *mpCurrentBehaviour,
-                              mPrecalculatedParticleBuildData);
-
-            if (leResult != eParticleBuildResultAlive)
+            EParticleBuildResult leParticleStatus = ParticleBuild(lPart, tempSeed, mParentEmitterNucleus, *mpDescriptor->GetParent(),
+                                                                  *mpCurrentBehaviour, mPrecalculatedParticleBuildData);
+            if (leParticleStatus == eParticleBuildResultAlive)
             {
-                // asm 0x82911690..0x829116B0 -- the parent particle is gone. Report how many
-                // particles this emitter still owns; the manager retires it at zero.
-                u32 luLiveParticles = 0;
-                for (const cParticleBucket* lpBucket = mpBucket;
-                     lpBucket != 0;
-                     lpBucket = lpBucket->GetEmitterNext())
-                {
-                    luLiveParticles += lpBucket->GetNumParticles();
-                }
-                CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-                return luLiveParticles;
+                mParentVel.Zero();
+                mParentTime = aTime;
             }
-
-            // asm 0x82915658..0x8291566C.
-            mParentVel.x = 0.0f;
-            mParentVel.y = 0.0f;
-            mParentVel.z = 0.0f;
-            mParentVel.w = 0.0f;
-            mParentTime = arTime;
+            else
+            {
+                return GetParticleCount();
+            }
         }
 
-        // asm 0x82915670..0x8291568C / 0x829156D0.
-        if ((mFlags & KU_FLAG_ACTIVE) != 0)
+        if (GetActiveFlag() != 0)
         {
-            Generate(arTime);
+            Generate(aTime);
         }
         else
         {
-            mFlags &= ~KU_FLAG_EMITTING;
+            SetGeneratingFlag(0);
         }
     }
-
-    // asm 0x829156D8..0x829156E8.
-    mUpdateLastTime = arTime;
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+    mUpdateLastTime = aTime;
     return 1;
 }
 
-// ================================================================================================
-// cParticleEmitter::ParentMatrixCurrentBuild  @0x829113E8      (175 instructions)
-//                                             (DWARF ParticleEmitter.h -- ParentMatrixCurrentBuild)
-//
-// Produce the world transform of the PARENT PARTICLE a sub-emitter is following, right now. The
-// parent particle is stored nowhere, so this re-simulates it (ParticleBuild against a COPY of
-// the parent seed) and then builds an orthonormal basis out of the result:
-//
-//   forward = (parentDes->mShape is 3 or 6) ? (particle.mPos1 - particle.mPos)
-//                                           : mParentEmitterNucleus.mVel      normalised
-//   right   = normalise(cross(forward, (0,1,0)))          unk_82181510 is the world UP
-//   up      = cross(right, forward)
-//   out     = { right, up, forward, (particle.mPos, 1) } * mParentBaseMatrix
-//
-// ⚠ THE ARGUMENT LIST HAS A HOLE IN IT, and it is the documented f32-eats-a-GPR-slot pattern.
-// The callers set r3 (this), r4 (the out matrix), r5 (a cTime), f1 (the delta time) and r7 (a
-// second cTime) -- but NOT r6. That is not a bug: an f32 parameter takes f1 and consumes the r6
-// slot, so r7 is the fourth declared parameter. cParticleEmitter::Emit @0x82914D70 sets only r4,
-// r7 and f1 and lets r5 ride in from its own argument, which is what proves r6 is not a
-// parameter at all. ⚠ And r7 is read by NOTHING in the body -- stated rather than dropped, the
-// same call QuadDraw's fifth parameter got.
-//
-// ⚠ THE TWO CROSS PRODUCTS ARE THE `vpermwi128 ..., 0x63` YZX IDIOM: a*yzx(b) - yzx(a)*b, whose
-// result is itself yzx-rotated and permuted back by the next vpermwi128. `vnmsubfp vD, vA, vB,
-// vC` prints raw field order and means vD = vB - vA*vC, which is what makes the pair a cross
-// product rather than a scaled difference. Both normalises are vrsqrtefp + two Newton-Raphson
-// steps, de-optimised back to the division they compute.
-//
-// ⚠ EVERY BASIS ROW IS MASKED WITH unk_820FEBD0 == (FFFFFFFF, FFFFFFFF, FFFFFFFF, 00000000)
-// before it is stored -- the w lane is forced to zero on the three axis rows and to 1.0 on the
-// translation row (flt_82001C98). A basis row with a stray w would translate on multiply.
-// ================================================================================================
-void cParticleEmitter::ParentMatrixCurrentBuild(cMatrix& arOutMatrix,
-                                                const cTime& arTime,
-                                                f32 afDeltaTime,
-                                                const cTime& /*arCurrentTime*/)
+// cParticleEmitter::GetParticleCount (DWARF ParticleEmitter.cpp:1710, locals lCount :1712 and lpBuck :1713). No ARTIST copy: expanded in
+// Update (0x82915690..0x829156B0).
+u32 cParticleEmitter::GetParticleCount() const
 {
-    // asm 0x82911400..0x82911420 -- the parent's seed is COPIED, never advanced in place.
-    cParticleRandomSeed lSeed = mParentRandomSeed;
-
-    const cParticleDescriptor& lrParentDes = *mpDescriptor->mpParent;
-
-    // asm 0x82911444..0x82911494 -- this frame's delta time and absolute time.
-    mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetX(afDeltaTime);
-    mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetY(
-        static_cast<f32>(arTime.GetTicks()) * KF_TICKS_TO_SECONDS);
-
-    RenderedParticle lParticle;
-    ParticleBuild(lParticle, lSeed, mParentEmitterNucleus, lrParentDes, *mpCurrentBehaviour,
-                  mPrecalculatedParticleBuildData);
-
-    // asm 0x829114A8..0x829114D8 -- the forward axis.
-    cVector lvForward;
-    if (lrParentDes.mShape == 3 || lrParentDes.mShape == 6)
+    u32 lCount = 0;
+    for (cParticleBucket* lpBuck = mpBucket; lpBuck != 0; lpBuck = lpBuck->GetEmitterNext())
     {
-        lvForward.x = static_cast<f32>(lParticle.mPos1.GetX()) - lParticle.mPos.mV.x;
-        lvForward.y = static_cast<f32>(lParticle.mPos1.GetY()) - lParticle.mPos.mV.y;
-        lvForward.z = static_cast<f32>(lParticle.mPos1.GetZ()) - lParticle.mPos.mV.z;
-        lvForward.w = static_cast<f32>(lParticle.mPos1.GetPlus()) - lParticle.mPos.mV.w;
+        lCount += lpBuck->GetNumParticles();
+    }
+    return lCount;
+}
+
+// cParticleEmitter::ParentMatrixCurrentBuild  @ 0x829113E8 (DWARF ParticleEmitter.cpp:1816; PS3 0xD3EE68): build the parent particle at
+// aTime, turn its direction of travel into a basis (world up as the reference) and carry it into the parent's base frame.
+void cParticleEmitter::ParentMatrixCurrentBuild(cMatrix& aDest,
+                                                const cTime& aTime,
+                                                f32 lDeltaTime,
+                                                const cTime& /*lCurrentLocatorTime*/)
+{
+    cVector lRotVec;
+    RenderedParticle lPart;
+    cParticleRandomSeed lSeed = mParentRandomSeed;
+    cParticleRandomSeed tempSeed = lSeed;
+    const cParticleDescriptor& parent = *mpDescriptor->GetParent();
+
+    mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetX(lDeltaTime);
+    mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetY(aTime.GetTimeSeconds());
+    ParticleBuild(lPart, tempSeed, mParentEmitterNucleus, *mpDescriptor->GetParent(), *mpCurrentBehaviour, mPrecalculatedParticleBuildData);
+
+    rw::math::vpu::Vector3 lXAxis;
+    rw::math::vpu::Vector3 lYAxis;
+    rw::math::vpu::Vector3 lZAxis;
+    if (parent.mShape == 3 || parent.mShape == 6)
+    {
+        lZAxis = lPart.mPos1.GetVector3() - lPart.mPos.GetVector3();
     }
     else
     {
-        lvForward = LaneCast(mParentEmitterNucleus.mVel);
+        lZAxis = mParentEmitterNucleus.mVel.GetVector3();
     }
+    lZAxis = rw::math::vpu::Normalize(lZAxis);
+    lXAxis = rw::math::vpu::Normalize(rw::math::vpu::Cross(lZAxis, rw::math::vpu::GetVector3_YAxis()));
+    lYAxis = rw::math::vpu::Cross(lXAxis, lZAxis);
 
-    // asm 0x829114DC..0x82911560 -- normalise it.
-    {
-        const f32 lfLen2 = lvForward.x * lvForward.x + lvForward.y * lvForward.y
-                         + lvForward.z * lvForward.z;
-        const f32 lfInv  = 1.0f / std::sqrt(lfLen2);
-        lvForward.x *= lfInv;
-        lvForward.y *= lfInv;
-        lvForward.z *= lfInv;
-        lvForward.w *= lfInv;
-    }
+    // The rows are vector registers viewed as cVector (ARTIST stores each with one stvx, 0x829115B8..0x829115F4).
+    cVector lConvertedXAxis = reinterpret_cast<const cVector&>(lXAxis);
+    cVector lConvertedYAxis = reinterpret_cast<const cVector&>(lYAxis);
+    cVector lConvertedZAxis = reinterpret_cast<const cVector&>(lZAxis);
+    cVector lConvertedPos   = reinterpret_cast<const cVector&>(lPart.mPos);
 
-    // asm 0x82911564..0x829115AC -- right = normalise(cross(forward, worldUp)), where worldUp
-    // is unk_82181510 == (0, 1, 0, 0).
-    const cVector lvWorldUp = { 0.0f, 1.0f, 0.0f, 0.0f };
-    cVector lvRight = { lvForward.y * lvWorldUp.z - lvForward.z * lvWorldUp.y,
-                        lvForward.z * lvWorldUp.x - lvForward.x * lvWorldUp.z,
-                        lvForward.x * lvWorldUp.y - lvForward.y * lvWorldUp.x,
-                        0.0f };
-    {
-        const f32 lfLen2 = lvRight.x * lvRight.x + lvRight.y * lvRight.y + lvRight.z * lvRight.z;
-        const f32 lfInv  = 1.0f / std::sqrt(lfLen2);
-        lvRight.x *= lfInv;
-        lvRight.y *= lfInv;
-        lvRight.z *= lfInv;
-    }
-
-    // asm 0x829115C0..0x829115CC -- up = cross(right, forward).
-    const cVector lvUp = { lvRight.y * lvForward.z - lvRight.z * lvForward.y,
-                           lvRight.z * lvForward.x - lvRight.x * lvForward.z,
-                           lvRight.x * lvForward.y - lvRight.y * lvForward.x,
-                           0.0f };
-
-    // asm 0x829115B4..0x829115F4 -- the basis, w lanes masked to 0 and the translation to 1.
-    cMatrix lBasis;
-    { const cVector lRow = { lvRight.x,   lvRight.y,   lvRight.z,   0.0f }; lBasis.xa = lRow; }
-    { const cVector lRow = { lvUp.x,      lvUp.y,      lvUp.z,      0.0f }; lBasis.ya = lRow; }
-    { const cVector lRow = { lvForward.x, lvForward.y, lvForward.z, 0.0f }; lBasis.za = lRow; }
-    { const cVector lRow = { lParticle.mPos.mV.x, lParticle.mPos.mV.y, lParticle.mPos.mV.z, 1.0f }; lBasis.wa = lRow; }
-
-    // asm 0x829115F8..0x8291169C -- out = lBasis * mParentBaseMatrix, all four rows.
-    const cMatrix& lrBase = mParentBaseMatrix;
-    const cVector* lapRow[4] = { &lBasis.xa, &lBasis.ya, &lBasis.za, &lBasis.wa };
-    cVector* lapOut[4] = { &arOutMatrix.xa, &arOutMatrix.ya, &arOutMatrix.za, &arOutMatrix.wa };
-    for (u32 luRow = 0; luRow < 4; ++luRow)
-    {
-        const cVector& lrR = *lapRow[luRow];
-        lapOut[luRow]->x = lrR.x * lrBase.xa.x + lrR.y * lrBase.ya.x
-                         + lrR.z * lrBase.za.x + lrR.w * lrBase.wa.x;
-        lapOut[luRow]->y = lrR.x * lrBase.xa.y + lrR.y * lrBase.ya.y
-                         + lrR.z * lrBase.za.y + lrR.w * lrBase.wa.y;
-        lapOut[luRow]->z = lrR.x * lrBase.xa.z + lrR.y * lrBase.ya.z
-                         + lrR.z * lrBase.za.z + lrR.w * lrBase.wa.z;
-        lapOut[luRow]->w = lrR.x * lrBase.xa.w + lrR.y * lrBase.ya.w
-                         + lrR.z * lrBase.za.w + lrR.w * lrBase.wa.w;
-    }
+    aDest.SetAxisX(lConvertedXAxis);
+    aDest.SetAxisY(lConvertedYAxis);
+    aDest.SetAxisZ(lConvertedZAxis);
+    aDest.SetTrans(lConvertedPos.GetX(), lConvertedPos.GetY(), lConvertedPos.GetZ());
+    aDest.Mul(aDest, mParentBaseMatrix);
 }
 
 // ================================================================================================
@@ -2406,38 +1962,28 @@ void cParticleEmitter::Emit(cParticleRandomSeed& aSeed,
     cVector lVel;
     cVector lAcc;
     cParticleBucket* lpBuck;
+    cParticleBucket* lpPrevBuck;
     cMatrix lMat;
 
     ++mEmissionCount;
 
-    if ((mFlags & KU_FLAG_SUB_EMITTER) != 0)
+    if (GetSubEmitterFlag() != 0)
     {
-        // asm 0x82914D70..0x82914DF4: the parent's current matrix, and its velocity since the parent was last rebuilt.
         ParentMatrixCurrentBuild(lMat, aTime, mDt, lCurrentLocatorTime);
-        lPos = lMat.wa;
+        lPos = lMat.GetAxisW();
         lVel = mParentVel;
-        lAcc.x = lVel.x * aTime.GetTimeDiffSeconds(mParentTime);
-        lAcc.y = lVel.y * aTime.GetTimeDiffSeconds(mParentTime);
-        lAcc.z = lVel.z * aTime.GetTimeDiffSeconds(mParentTime);
+        lPos += mParentVel * aTime.GetTimeDiffSeconds(mParentTime);
     }
     else
     {
-        // asm 0x82914DF8..0x82914EB0: the locator's matrix and velocity (cParticleLocator::mVel, +0x40).
-        const cParticleLocator& locator = *mpBindings->GetpLocator();
+        const cParticleLocator& locator = mpBindings->GetLocator();
         lMat = locator.GetMat(lCurrentLocatorTime);
-        lPos = lMat.wa;
-        lVel = locator.mVel;
-        lAcc.x = lVel.x * aTime.GetTimeDiffSeconds(lCurrentLocatorTime);
-        lAcc.y = lVel.y * aTime.GetTimeDiffSeconds(lCurrentLocatorTime);
-        lAcc.z = lVel.z * aTime.GetTimeDiffSeconds(lCurrentLocatorTime);
+        lPos = lMat.GetAxisW();
+        lVel = locator.GetVel();
+        lPos += locator.GetVel() * aTime.GetTimeDiffSeconds(lCurrentLocatorTime);
     }
 
-    // asm 0x82914EA4..0x82914ED8: the spawn point is the translation advanced along the velocity; the matrix's
-    // translation row takes it with w == 1 (SetTrans, 0x82914EDC `stfs` of __real@3f800000 into +0x3C).
-    lPos.x += lAcc.x;
-    lPos.y += lAcc.y;
-    lPos.z += lAcc.z;
-    lMat.SetTrans(lPos.x, lPos.y, lPos.z);
+    lMat.SetTrans(lPos.GetX(), lPos.GetY(), lPos.GetZ());
 
     for (lpBuck = mpBucket; lpBuck != 0; lpBuck = lpBuck->GetEmitterNext())
     {
@@ -2522,10 +2068,10 @@ void cParticleEmitter::Generate(const cTime& aTime)
 
         const cParticleBehaviour& behaviour = *mpCurrentBehaviour;
 
-        // asm 0x829151DC..0x82915210: the rate is clamped through rw::math::vpu::Max (fsel) and inverted into milliseconds.
+        // asm 0x829151DC..0x82915210: the rate is clamped through rw::math::fpu::Max (fsel) and inverted into milliseconds.
         // 0x820FEC40 (0.1, the floor) and 0x82009E10 (1000.0, milliseconds per second) are .rdata literals Generate loads directly (0x829151FC / 0x8291520C).
         f32 lEmitSpeed = lSeed.Build(behaviour.mEmissionRateBase, behaviour.mEmissionRateVariance);
-        lEmitSpeed = rw::math::vpu::Max(lEmitSpeed, 0.10000000149011612f);
+        lEmitSpeed = rw::math::fpu::Max<float>(lEmitSpeed, dPARTICLE_MIN_EMIT_SPEED);
         lEmitSpeed = 1000.0f / lEmitSpeed;
 
         if ((behaviour.mFlags & cParticleBehaviour::E_DO_BURST) != 0)
@@ -2542,6 +2088,7 @@ void cParticleEmitter::Generate(const cTime& aTime)
                 }
                 SetGeneratingFlag(1);
             }
+            mNextEmissionTime = aTime.GetTimeMilliSeconds();
         }
         else
         {
@@ -2556,7 +2103,7 @@ void cParticleEmitter::Generate(const cTime& aTime)
 
             // asm 0x829152DC..0x82915398 -- the emission budget.
             lEmitTimeAdd = 0.0f;
-            s32 lBail = 256;
+            s32 lBail = dPARTICLE_GENERATE_BAIL;
             lTimeStart = mNextEmissionTime;
             lTime = aTime.GetTimeMilliSeconds();
             if (behaviour.mEmissionCountClamp != 0)
@@ -2584,16 +2131,14 @@ void cParticleEmitter::Generate(const cTime& aTime)
                 mNextEmissionTime = lTime;
             }
             SetGeneratingFlag(1);
-            return;
         }
     }
     else
     {
         SetGeneratingFlag(0);
+        mNextEmissionTime = aTime.GetTimeMilliSeconds();
         mEmissionCount = 0;
     }
-
-    mNextEmissionTime = aTime.GetTimeMilliSeconds();
 }
 
 // =================================================================================================
@@ -2614,55 +2159,32 @@ void cParticleEmitter::Generate(const cTime& aTime)
 // dead-store elimination is visible from outside).
 // =================================================================================================
 
-// -------------------------------------------------------------------------------------------------
-// DWARF ParticleEmitter.cpp:49 `void UpdateLocatorVelocity(const cParticleBehaviour& lpBhv, const
-// cParticleDescriptor& emitter_descriptor, const RenderedParticle& lParticle, cVector& position)`
-// (no `extern` in the dump: internal linkage; locals lvPosition :55, lvfDeltaTime :56, lScale :66).
-// ARTIST 0x8290D3B8 (95 instructions, an export hole, called out of line by 0x8290DF28 and by
-// the Vector kernel at 0x8291259C).
-//
-// Fade the particle's inherited LOCATOR VELOCITY contribution out over its life:
-//
-//     w =  1                                        while life <  mEmitterStartWeight
-//       =  1 - (life - start) / (end - start)       while life <  mEmitterEndWeight
-//       =  0                                        thereafter
-//     position += particle.mLocatorVel * (particle.mLocatorVel.w * w)
-//
-// GATES: cParticleBehaviour::mFlags & E_DO_EMITTER_WEIGHTING (0x2000000, `rlwinm r11, r11, 0,6,6`
-// @0x8290D3BC) AND cParticleDescriptor::mFlags & 0x10 (`rlwinm r11, r11, 0x1c,0x1f,0x1f` @0x8290D3CC).
-// The life measured is RenderedParticle::LifeScale() (`vspltw v10, v13, 1` off particle+0x60
-// @0x8290D408) and the factor is the velocity's own w lane (`vspltw v13, v11, 3` off particle+0x20).
-// -------------------------------------------------------------------------------------------------
+// UpdateLocatorVelocity  @ 0x8290D3B8 (DWARF ParticleEmitter.cpp:49, locals lvPosition :55, lvfDeltaTime :56, lScale :66): carry a particle with the
+// locator's velocity. The weight is full up to mEmitterStartWeight of the particle's life and falls linearly to nothing at mEmitterEndWeight.
 static void UpdateLocatorVelocity(const cParticleBehaviour& lpBhv,
                                   const cParticleDescriptor& emitter_descriptor,
                                   const RenderedParticle& lParticle,
                                   cVector& position)
 {
-    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_EMITTER_WEIGHTING) == 0)
-        return;
-    if (!emitter_descriptor.IsFlagSet(cParticleDescriptor::eDO_DYNAMICPLACE))
-        return;
-
-    // DWARF :55 `Vector3 lvPosition` and :56 `VecFloat lvfDeltaTime` (the splat of LifeScale(), `vspltw v10, v13, 1`
-    // @0x8290D408); the velocity is read whole (`lvx128 v11` @0x8290D40C) and its w lane splatted (`vspltw v13, v11, 3`).
-    rw::math::vpu::Vector3 lvPosition(__lvx(&position, 0));
-    const rw::math::vpu::VecFloat lvfDeltaTime = lParticle.mvTimeScaleAndLifeScale.GetY();
-
-    if (lpBhv.mEmitterStartWeight > lvfDeltaTime)           // vcmpgtfp. @0x8290D420
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_EMITTER_WEIGHTING) != 0 &&
+        emitter_descriptor.IsFlagSet(cParticleDescriptor::eDO_DYNAMICPLACE))
     {
-        lvPosition = lvPosition + lParticle.mLocatorVel.GetVector3() * lParticle.mLocatorVel.GetPlus();
-    }
-    else if (lpBhv.mEmitterEndWeight > lvfDeltaTime)        // vcmpgtfp. @0x8290D474
-    {
-        // asm 0x8290D490..0x8290D528: t = (life - start) * (1 / (end - start)) as vector lanes, the weight lScale = 1 - t
-        // (`fsubs f0, f0, f13` @0x8290D504 against the 1.0 at 0x82001C98), splatted again by `lvlx` + `vspltw`.
-        f32 lScale = 1.0f - (lvfDeltaTime - lpBhv.mEmitterStartWeight)
-                                * (1.0f / (lpBhv.mEmitterEndWeight - lpBhv.mEmitterStartWeight));
-        lvPosition = lvPosition + lParticle.mLocatorVel.GetVector3() *
-                                  (lParticle.mLocatorVel.GetPlus() * rw::math::vpu::VecFloat(lScale));
-    }
+        rw::math::vpu::Vector3 lvPosition(__lvx(&position, 0));
+        rw::math::vpu::VecFloat lvfDeltaTime = lParticle.mLocatorVel.GetPlus();
 
-    __stvx(lvPosition.GetVector(), &position, 0);
+        if (lParticle.mvTimeScaleAndLifeScale.GetY() < lpBhv.mEmitterStartWeight)
+        {
+            lvPosition += lParticle.mLocatorVel.GetVector3() * lvfDeltaTime;
+        }
+        else if (lParticle.mvTimeScaleAndLifeScale.GetY() < lpBhv.mEmitterEndWeight)
+        {
+            f32 lScale = 1.0f - (lParticle.mvTimeScaleAndLifeScale.GetY() - lpBhv.mEmitterStartWeight) /
+                                    (lpBhv.mEmitterEndWeight - lpBhv.mEmitterStartWeight);
+            lvPosition += lParticle.mLocatorVel.GetVector3() * (lvfDeltaTime * rw::math::vpu::VecFloat(lScale));
+        }
+
+        __stvx(lvPosition.GetVector(), &position, 0);
+    }
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -2693,7 +2215,7 @@ inline void MatrixSimulationHelper::UpdateLocatorVelocity(cParticleBucket* lpBuc
 
     cVector position = mpMatrices[lNewActiveParticleCount].wa;
     ::UpdateLocatorVelocity(lpBhv, emitter_descriptor, lParticle, position);
-    mpMatrices[lNewActiveParticleCount].SetTrans(position);
+    mpMatrices[lNewActiveParticleCount].SetAxisW(position);
 
     lpBucket->GetMatrices()[luIteratorIndex] = mpMatrices[lNewActiveParticleCount];
 }

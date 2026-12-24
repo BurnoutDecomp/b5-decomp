@@ -12,6 +12,7 @@
 //   gLionConvertChunkStrings        [6]   @0x82F34AC8   gLionConvertChunkTable        {6, 0x82F34AC8} @0x82F369B4
 // ============================================================================
 
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionConvert.h"
 #include "SDKs/Packages/Lion/Final/eauk_common/Common/KeyTable.h"
 
 // LionConvert.cpp:140
@@ -73,3 +74,11 @@ cKeyStringTable gLionConvertChunkTable(gLionConvertChunkStrings, 6);
 cKeyStringTable gLionConvertBehWaveTable(gLionConvertBehWaveStrings, 5);
 // LionConvert.cpp:191
 cKeyStringTable gLionConvertBehWaveFlagTable(gLionConvertBehWaveFlagStrings, 5);
+
+cLionConvert cLionConvert::mSingleton;   // ARTIST 0x830ED930.
+
+// LionConvert.cpp:208
+void cLionConvert::AppInit(EA::Allocator::ITaggedAllocator* apAllocator)
+{
+    mpAllocator = apAllocator;
+}

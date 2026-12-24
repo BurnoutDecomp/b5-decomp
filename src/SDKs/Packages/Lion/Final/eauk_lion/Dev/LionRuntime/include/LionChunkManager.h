@@ -28,6 +28,7 @@ struct cLionChunk
     cLionChunk* mpChild;   // +0x0C first child
     cLionChunk* mpNext;    // +0x10 next sibling
 
+    void DeInit();   // LionChunkManager.cpp:103
     // Detach this chunk from its parent's child/sibling list.
     void UnLink();
 };

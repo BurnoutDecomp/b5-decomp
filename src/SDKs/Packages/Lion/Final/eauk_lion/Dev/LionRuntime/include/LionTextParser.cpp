@@ -7,6 +7,7 @@
 // in the image, so only this data is reconstructed.
 // ============================================================================
 
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTextParser.h"
 #include "SDKs/Packages/Lion/Final/eauk_common/Common/KeyTable.h"
 
 // LionTextParser.cpp:32
@@ -28,3 +29,11 @@ static sKeyString gLionTextParserChunkStrings[12] =
 
 // LionTextParser.cpp:50
 static cKeyStringTable gLionTextParserChunkTable(gLionTextParserChunkStrings, 12);
+
+cLionTextParser cLionTextParser::mSingleton;   // ARTIST 0x83121C50.
+
+// LionTextParser.cpp:68
+void cLionTextParser::AppInit(EA::Allocator::ITaggedAllocator* apAllocator)
+{
+    mpAllocator = apAllocator;
+}

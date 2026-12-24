@@ -22,8 +22,7 @@
 // OPEN: _cinit slot 0x82CD30B4 (initialiser 0x82C704B0: `atexit(0x82C75830)`, thunk = `blr`) sits before the
 // mode table, where DWARF puts cLionParticleParser::mSingleton (LionParticleParser.cpp:26), so it is that
 // object's destructor registration. DWARF declares no constructor or destructor for the class (its members
-// are mpAllocator, mAlphaReScale, mRGBReScale) and none of its methods is in the image, so nothing here
-// defines the singleton.
+// are mpAllocator, mAlphaReScale, mRGBReScale), so the definition below has no such registration.
 //
 // CROSS-CHECK: the descriptor table's ten FLAG tokens carry the flag bit each name selects, and every one
 // matches the DecFIGS enum cParticleDescriptor::eParticleDescriptorFlag exactly (CELL_RENDER_FLAG 8 ==
@@ -419,3 +418,13 @@ cLionTokenTable gLionParticleParserBehTokenTable(gLionParticleParserBehTokens);
 cLionTokenTable gLionParticleParserMatTokenTable(gLionParticleParserMatTokens);
 // LionParticleParser.cpp:449
 cLionTokenTable gLionParticleParserWaveTokenTable(gLionParticleParserWaveTokens);
+
+cLionParticleParser cLionParticleParser::mSingleton;   // LionParticleParser.cpp:26, ARTIST 0x83121C54.
+
+// LionParticleParser.cpp:463 (PS3 0xD1D7BC lines :465 / :467 / :468)
+void cLionParticleParser::AppInit(EA::Allocator::ITaggedAllocator* apAllocator)
+{
+    mpAllocator   = apAllocator;
+    mAlphaReScale = 1.0f;
+    mRGBReScale   = 1.0f;
+}

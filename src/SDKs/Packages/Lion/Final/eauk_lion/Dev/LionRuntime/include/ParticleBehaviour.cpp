@@ -36,18 +36,6 @@
 const rw::math::vpu::Vector4 kvEpsilon(FLT_EPSILON, FLT_EPSILON, FLT_EPSILON, FLT_EPSILON);
 
 // ----------------------------------------------------------------------------
-// small store-for-store helpers (a cVector lane-set is one aligned vector store on
-// X360; reproduced here by named lane so no raw-offset access is needed).
-// ----------------------------------------------------------------------------
-namespace
-{
-    inline void ZeroVec(cVector& arV)
-    {
-        arV.Set(0.0f, 0.0f, 0.0f, 0.0f);
-    }
-}
-
-// ----------------------------------------------------------------------------
 // cParticleBehaviour::Init  @ 0x82908EA0
 //
 // Resets a behaviour node to its authoring defaults (called by cParticleEmitter::Init
@@ -71,94 +59,109 @@ namespace
 // ----------------------------------------------------------------------------
 void cParticleBehaviour::Init()
 {
-    // PS3 line table (0xD2BA84): ParticleBehaviour.cpp:60..:63 are these four stores, ahead of the
-    // vector sets (:64..:96); ARTIST stores them at 0x82908EDC..0x82908EF0.
-    mEndOnAlphaFade = 1.0f;
-    mEndOnScale = 0.0f;
+    // PS3 0xD2BA84 lines :54..:163; ARTIST 0x82908EAC..0x82909168 has the stores in the same order.
+    mAxisBase.Zero();
+    mAccBase.Zero();
+    mAccVariance.Zero();
+
+    mEndOnAlphaFade  = 1.0f;
+    mEndOnScale      = 0.0f;
     mEndOnStartAngle = 0.0f;
-    mEndOnEndAngle = 1.0f;
+    mEndOnEndAngle   = 1.0f;
 
-    ZeroVec(mAccBase);
-    ZeroVec(mAccVariance);
-    ZeroVec(mAxisBase);
-    ZeroVec(mOffsetRotXYZBase);
-    ZeroVec(mOffsetRotXYZVariance);
-    ZeroVec(mOffsetRotXYZVelBase);
-    ZeroVec(mOffsetRotXYZVelVariance);
-    ZeroVec(mOffsetRotXYZAccBase);
-    ZeroVec(mOffsetRotXYZAccVariance);
-    ZeroVec(mRotXYZBase);
-    ZeroVec(mRotXYZVariance);
-    ZeroVec(mRotXYZVelBase);
-    ZeroVec(mRotXYZVelVariance);
-    ZeroVec(mRotXYZAccBase);
-    ZeroVec(mRotXYZAccVariance);
+    mOffsetRotXYZBase.Zero();
+    mOffsetRotXYZVariance.Zero();
+    mOffsetRotXYZVelBase.Zero();
+    mOffsetRotXYZVelVariance.Zero();
+    mOffsetRotXYZAccBase.Zero();
+    mOffsetRotXYZAccVariance.Zero();
+
     mPivotPoint.Set(0.5f, 0.5f, 0.5f, 0.0f);
-    ZeroVec(mPosBase);
-    ZeroVec(mPosVariance);
-    ZeroVec(mRingRadius);
-    mSizeXYZBase.Set(0.5f, 0.5f, 0.0f, 0.0f);
-    ZeroVec(mSizeXYZVariance);
-    ZeroVec(mSizeXYZVelBase);
-    ZeroVec(mSizeXYZVelVariance);
-    ZeroVec(mSizeXYZAccBase);
-    ZeroVec(mSizeXYZAccVariance);
-    mVelBase.Set(0.0f, 1.0f, 0.0f, 0.0f);
-    ZeroVec(mVelVariance);
-    ZeroVec(mRGBADiff);
 
-    // Colour / colour-step tables: four each, colours -> 0xFFFFFFFF, times -> 0.
-    for (u32 luIndex = 0; luIndex < KU_COLOUR_STEP_LIMIT; ++luIndex)
+    mRotXYZBase.Zero();
+    mRotXYZVariance.Zero();
+    mRotXYZVelBase.Zero();
+    mRotXYZVelVariance.Zero();
+    mRotXYZAccBase.Zero();
+    mRotXYZAccVariance.Zero();
+
+    mPosBase.Zero();
+    mPosVariance.Zero();
+    mRingRadius.Zero();
+
+    mSizeXYZBase.Set(0.5f, 0.5f, 0.0f, 0.0f);
+    mSizeXYZVariance.Zero();
+    mSizeXYZVelBase.Zero();
+    mSizeXYZVelVariance.Zero();
+    mSizeXYZAccBase.Zero();
+    mSizeXYZAccVariance.Zero();
+
+    mVelBase.Set(0.0f, 1.0f, 0.0f, 0.0f);
+    mVelVariance.Zero();
+
+    for (u32 i = 0; i < KU_COLOUR_STEP_LIMIT; ++i)
     {
-        mColour[luIndex].SetRGBA(0xFF, 0xFF, 0xFF, 0xFF);
-        mColourTime[luIndex] = 0.0f;
-        mColourStepRGBA[luIndex].SetRGBA(0xFF, 0xFF, 0xFF, 0xFF);
-        mRGBATime[luIndex] = 0.0f;
+        mColourTime[i] = 0.0f;
+        mColour[i].SetRGBA(0xFF, 0xFF, 0xFF, 0xFF);
+        mColourStepRGBA[i].SetRGBA(0xFF, 0xFF, 0xFF, 0xFF);
+        mRGBATime[i] = 0.0f;
     }
     mColourSteps = 0;
 
-    // PS3 0xD2BA84 reaches colour_c.inl:28 (SetRGBA(r, g, b, a)) for these stores.
     mRGBA0.SetRGBA(0x80, 0x80, 0x80, 0x80);
     mRGBA1.SetRGBA(0x80, 0x80, 0x80, 0x80);
-    mRGBABase.SetRGBA(0x00, 0x00, 0x00, 0x00);
-    mRGBAVar.SetRGBA(0x00, 0x00, 0x00, 0x00);
+    mRGBABase.SetRGBA(0);
+    mRGBAVar.SetRGBA(0);
+    mRGBADiff.Zero();
+
+    mAlphaFadeIn  = 0.0f;
+    mAlphaFadeOut = 1.0f;
 
     mRibbonParticleCount = 0;
-    mEmissionCountClamp = 0;
-    mAlphaFadeIn = 0.0f;
-    mEmissionCountClampVariance = 0;
-    mAlphaFadeOut = 1.0f;
-    mRGBAVarianceMode = 0;
-    mCellSize = 1.0f;
-    mFlags = 0;
+
+    mCellSize         = 1.0f;
     mCloneScaleInTime = 0.0f;
-    mpWaveFormAlpha = 0;
-    mDragFactorVel = 0.0f;
-    mpWaveFormRGB = 0;
-    mDragFactorRot = 0.0f;
-    mpWaveFormX = 0;
+
+    mDragFactorVel   = 0.0f;
+    mDragFactorRot   = 0.0f;
     mDragFactorScale = 0.0f;
-    mpWaveFormY = 0;
+
     mDragFactor = 0.0f;
-    mpWaveFormZ = 0;
-    mMass = 0.0f;
-    mpNext = 0;
-    mLifeBase = 1.0f;
+    mMass       = 0.0f;
+
+    mLifeBase     = 1.0f;
     mLifeVariance = 0.0f;
-    mEmissionRateBase = 7.0f;
+
+    mEmissionCountClamp         = 0;
+    mEmissionCountClampVariance = 0;
+
+    mEmissionRateBase     = 7.0f;
     mEmissionRateVariance = 0.0f;
+
     mEmitterStartWeight = 0.0f;
-    mEmitterEndWeight = 1.0f;
-    mEmitterVelWeight = 1.0f;
-    mScale = 1.0f;
-    mTimeScale = 1.0f;
+    mEmitterEndWeight   = 1.0f;
+    mEmitterVelWeight   = 1.0f;
+
+    mRGBAVarianceMode = 0;
+
+    mScale             = 1.0f;
+    mTimeScale         = 1.0f;
     mTimeScaleVariance = 0.0f;
-    mSizeBase = 1.0f;
-    mSizeVariance = 0.0f;
-    mSizeVelBase = 0.0f;
+
+    mSizeBase        = 1.0f;
+    mSizeVariance    = 0.0f;
+    mSizeVelBase     = 0.0f;
     mSizeVelVariance = 0.0f;
-    mSizeAccBase = 0.0f;
+    mSizeAccBase     = 0.0f;
     mSizeAccVariance = 0.0f;
+
+    mFlags          = 0;
+    mpWaveFormAlpha = 0;
+    mpWaveFormRGB   = 0;
+    mpWaveFormX     = 0;
+    mpWaveFormY     = 0;
+    mpWaveFormZ     = 0;
+    mpNext          = 0;
 }
 
 // ----------------------------------------------------------------------------

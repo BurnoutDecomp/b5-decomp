@@ -6,7 +6,8 @@
 
 // LionConvert, LionParticleParser and LionTextParser hold only start-up data (key and token tables): ARTIST's
 // initialisers for them sit between LionChunkManager's and LionTokeniser's (_cinit slots 0x82CD30A8..0x82CD30FC),
-// so they are members of this unit; their functions are not in the image.
+// so they are members of this unit; of their functions only the AppInits are in the image, expanded in cParticleSystem::AppInit and
+// cLionFX::Init, as is LionProxy's.
 // Gropers (ext-include) is the last member: DecFIGS lists its functions in this compile unit and gives the unit's
 // start-up function Gropers.cpp's last line (PS3 0xD34568, Gropers.cpp:4346). ARTIST agrees: its table objects
 // (0x82F36A5C..) directly follow LionTokeniser's while its arrays (0x82F36220..) precede LionChunkManager's table object
@@ -24,6 +25,7 @@
 #include "include/LionParticleEffect.cpp"
 #include "include/LionParticleEffectManager.cpp"
 #include "include/LionParticleParser.cpp"
+#include "include/LionProxy.cpp"
 #include "include/LionSerialiser.cpp"
 #include "include/LionSmallAlloc.cpp"
 #include "include/LionTextParser.cpp"

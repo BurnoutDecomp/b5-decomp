@@ -2,7 +2,6 @@
 // SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleDescriptor.cpp
 //
 // cParticleDescriptor runtime. Reconstructed store-for-store from the X360 ARTIST asm:
-//   cParticleDescriptor::GetRequiredBucketType @ 0x82908660
 //   cParticleDescriptor::Relocate              @ 0x8290F488   (2026-09-03)
 //   cParticleDescriptor::Delocate              @ 0x8290CE50   (2026-09-03)
 //   cParticleDescriptor::GetDurationMax        @ 0x82909698   (2026-09-03)
@@ -26,44 +25,6 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"
 
 #include "types.hpp"
-
-// Out-of-line body for cParticleDescriptor::GetRequiredBucketType.
-//
-// Reconstructed store-for-store from the X360 ARTIST asm at 0x82908660:
-//   - If mFlags bit 0x10 is clear, no bucket is needed -> return 0 (the function
-//     returns r3=0 immediately).
-//   - Otherwise switch on mRenderMode (0..9): cases {0,3,4,9} -> bucket type 1, every
-//     other case (the jump-table default) -> bucket type 2.
-//   - Finally, if mFlags bit 0x20 is also set, force bucket type 2 regardless.
-//
-// The render-mode block evaluates first, then the 0x20 override; that ordering matches
-// the asm (the switch picks 1 or 2, then a second `rlwinm` test bumps the result to 2).
-
-cParticleDescriptor::BucketType cParticleDescriptor::GetRequiredBucketType() const
-{
-    BucketType result = E_BUCKET_NONE;
-
-    if ((mFlags & E_FLAG_NEEDS_BUCKET) != 0)
-    {
-        switch (mShape)
-        {
-            case 0:
-            case 3:
-            case 4:
-            case 9:
-                result = E_BUCKET_LIGHT;
-                break;
-            default:
-                result = E_BUCKET_HEAVY;
-                break;
-        }
-
-        if ((mFlags & E_FLAG_FORCE_HEAVY) != 0)
-            return E_BUCKET_HEAVY;
-    }
-
-    return result;
-}
 
 // ----------------------------------------------------------------------------
 // cParticleDescriptor::Relocate  @ 0x8290F488
@@ -388,6 +349,18 @@ cParticleDescriptor* cParticleDescriptor::Serialise(cLionSerialiser& aSer) const
         lpCopy->mpBehaviour = lpCopy->mpBehaviours;
     }
     return lpCopy;
+}
+
+// cParticleDescriptor::GetBehaviour (DWARF ParticleDescriptor.cpp:563, locals lpBeh :565 and i :566; PS3 0xD2083C). No ARTIST copy:
+// the XDK expands the walk in cParticleEmitter::Blend (0x8290F858..0x8290F880) and Init.
+const cParticleBehaviour* cParticleDescriptor::GetBehaviour(u32 aIndex) const
+{
+    cParticleBehaviour* lpBeh = mpBehaviours;
+    for (u32 i = 0; lpBeh != 0 && i < aIndex; ++i)
+    {
+        lpBeh = lpBeh->mpNext;
+    }
+    return lpBeh;
 }
 
 // ----------------------------------------------------------------------------

@@ -26,6 +26,7 @@
 // between them, so nothing downstream could link until they landed.
 // ============================================================================
 
+#include "SDKs/Packages/Lion/Final/eauk_common/Maths/Matrix.h"   // first: gSelectXYZ / gOneVec (0x820FEBD0) precede every other Lion constant
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleRandomSeed.h"
 
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // CgsDev::PerfMonCpu

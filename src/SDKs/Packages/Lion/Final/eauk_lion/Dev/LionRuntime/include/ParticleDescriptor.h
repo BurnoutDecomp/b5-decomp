@@ -116,7 +116,33 @@ public:
     // cParticleDescriptor::GetRequiredBucketType @ 0x82908660. Decides which bucket
     // pool an emitter using this descriptor must allocate from. Caller (X360 xref):
     // cParticleEmitter::Emit.
-    BucketType GetRequiredBucketType() const;
+    // DWARF ParticleDescriptor.h:226 defines it in the class (PS3 lines :230..:251); ARTIST emits the copy 0x82908660 before the functions of
+    // LionChunkManager.cpp, so it comes from a header there too, and Emit calls it (0x82914F74).
+    BucketType GetRequiredBucketType() const
+    {
+        BucketType result = E_BUCKET_NONE;
+
+        if ((mFlags & E_FLAG_NEEDS_BUCKET) != 0)
+        {
+            switch (mShape)
+            {
+                case 0:
+                case 3:
+                case 4:
+                case 9:
+                    result = E_BUCKET_LIGHT;
+                    break;
+                default:
+                    result = E_BUCKET_HEAVY;
+                    break;
+            }
+
+            if ((mFlags & E_FLAG_FORCE_HEAVY) != 0)
+                return E_BUCKET_HEAVY;
+        }
+
+        return result;
+    }
 
     // The draw/render-mode selector (console +0x2C; the DWARF and the Lion token table both
     // call the member SHAPE / mShape). LionParticleRender::Render switches on it to pick the
@@ -130,7 +156,11 @@ public:
     // serialisation path can relink the descriptor chain by name.
     cParticleDescriptor* GetChild()          const { return mpChild; }  // DWARF ParticleDescriptor.h:117
     cParticleDescriptor* GetNextDescriptor() const { return mpNext; }
+    s32                  GetBehaviourCount() const { return mBehaviourCount; }   // h:147
     cParticleBehaviour*  GetBehaviours()    const { return mpBehaviours; }
+    const cParticleDescriptor* GetParent()   const { return mpParent; }          // h:122
+    // ParticleDescriptor.cpp:563; no ARTIST copy (expanded in Blend 0x8290F858 and Init 0x829132FC).
+    const cParticleBehaviour* GetBehaviour(u32 aIndex) const;                    // h:209
 
     // DWARF ParticleDescriptor.h:166 / :172 -- the two accessors
     // cParticleEmitter::InitialiseParticle reaches (its DWARF call list names

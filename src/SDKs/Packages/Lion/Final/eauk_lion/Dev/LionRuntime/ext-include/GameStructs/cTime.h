@@ -116,6 +116,8 @@ struct cTime
         return static_cast<f32>(GetTimeDiff(arEarlier)) * msfOneOverTicksPerSecond;
     }
 
+    bool operator!=(const cTime& arOther) const { return mTicks != arOther.mTicks; }   // cTime.h:190
+
     // DecFIGS cTime.h:205. ARTIST 0x82908824 compares the two signed trigger times.
     bool operator<(const cTime& arOther) const { return mTicks < arOther.mTicks; }
 

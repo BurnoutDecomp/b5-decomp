@@ -197,6 +197,8 @@ void cParticleRender::Dispatch(renderengine::VertexBuffer* apVertexBuffer,
 // three.
 // ================================================================================================
 
+extern BrnParticle::LionParticleRender* gpLionParticleRender;   // 0x83121D60, defined in LionFX.cpp
+
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 // cParticleRender::AppInit  (declared in the original header)
@@ -226,6 +228,7 @@ void cParticleRender::AppInit(EA::Allocator::ITaggedAllocator* apAllocator,
 {
     mpAllocator = apAllocator;   // the store at record +0x00
     mpRenderer  = apRenderer;    // the store at record +0x04
+    gpLionParticleRender = static_cast<BrnParticle::LionParticleRender*>(apRenderer);   // 0x82914BCC
 
     SetLodDistance(0, 100.0f);
     SetLodDistance(1,  90.0f);

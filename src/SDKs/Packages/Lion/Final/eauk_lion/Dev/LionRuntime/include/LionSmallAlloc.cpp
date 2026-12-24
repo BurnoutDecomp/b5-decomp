@@ -141,7 +141,7 @@ void sLSAPage::Init(u32 aSize)
 
     // Back guard: an 8-byte in-use sentinel at the end of the region.
     // Cast: same DWARF types (lpBin :456, mpData :92); the back tag is at mpData + mPageSize - 8 (ARTIST 0x8290F050 stb -8(r10)).
-    lpBin = reinterpret_cast<sLSABinItem*>(mpData + (mPageSize - 8));
+    lpBin = reinterpret_cast<sLSABinItem*>(&mpData[mPageSize - 8]);
     lpBin->MarkZone(8);
     lpBin->SetAllocFlag(1);
     lpBin->SetPrevOff(0);

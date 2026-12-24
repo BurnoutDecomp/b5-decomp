@@ -99,16 +99,3 @@ public:
     u32   mRemapIndex;
     sLionSerialiserRemapEntry mRemapEntries[KU_MAX_REMAP_ENTRIES];
 };
-
-// ----------------------------------------------------------------------------
-// gpLionSerialiserAllocator -- X360 off_83121C54, the tagged allocator the serialiser draws
-// its backing store from. cLionSerialiser::Alloc @0x82908960 and ::DeInit @0x8290AD60 read it;
-// cParticleSystem::AppInit @0x82913810 is its WRITER (`off_83121C54 = a2`).
-//
-// ⚠ IT WAS A `static` IN LionSerialiser.cpp, and that was a guess the binary contradicts: a
-// file-static could not be written from ParticleSystem.cpp, and off_83121C54 demonstrably is.
-// Declared here so its one writer can bind it. Until AppInit runs it is null, and both readers
-// test it -- which is the console's own shape, so a run before Lion init serialises nothing
-// rather than faulting.
-// ----------------------------------------------------------------------------
-extern EA::Allocator::ITaggedAllocator* gpLionSerialiserAllocator;

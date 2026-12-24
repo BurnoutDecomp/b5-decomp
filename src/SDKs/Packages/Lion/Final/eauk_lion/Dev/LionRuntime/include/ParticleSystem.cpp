@@ -14,15 +14,6 @@
 // ⚠ THE `this` IS NEVER DEREFERENCED. Both console bodies operate exclusively on OTHER
 // singletons and module pools; not one store lands on cParticleSystem's own three members.
 // That is reproduced as-is -- initialising them here would be an invented arm.
-//
-// ⚠ FOUR STORES IN AppInit TARGET GLOBALS WITH NO READER ANYWHERE IN THE IMAGE. A literal
-// scan of all 30,084 ARTIST function exports finds cParticleSystem::AppInit as the ONLY
-// mention of dword_830ED930, flt_83121C58 and flt_83121C5C. They are reproduced (dropping a
-// store because it looks dead is how behaviour goes missing quietly), named descriptively,
-// and flagged: the ADDRESSES, VALUES and adjacency are measured, the NAMES are this
-// project's. ⚠ A literal scan also cannot see a reader that forms the address from a
-// different base -- see the "literal scans miss real stores" note in this project's memory --
-// so "no reader" here means "none found by that method", not "none exists".
 // ============================================================================
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleSystem.h"
@@ -32,7 +23,8 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionChunkManager.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleEffectManager.h"
-#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionConvert.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleParser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionFX.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleLocator.h"  // sizeof(cParticleLocator) -- the pool block size
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleScaler.h"   // sizeof(cParticleScaler)
@@ -76,17 +68,6 @@ namespace
                   "the console pool block is 4 -- `li r5, 4`");
     CGS_STATIC_ASSERT((sizeof(cParticleTrigger) >= 16),
                   "the console pool block is 16 -- `li r5, 0x10`");
-
-    // ---- the three "no reader found" globals (see the banner) -----------------------------
-    // dword_830ED930 <- apAllocator. It sits immediately after cParticleWaveFormTable::
-    // mSingleton (0x830EA930 + 6*512*4 == 0x830ED930), which is what places it in the waveform
-    // TU; nothing in the image reads it.
-    EA::Allocator::ITaggedAllocator* gpLionWaveFormAllocator = 0;
-
-    // flt_83121C58 / flt_83121C5C <- 1.0f, 1.0f. The two words immediately after
-    // gpLionSerialiserAllocator (0x83121C54). Nothing in the image reads either.
-    f32 gfLionScaleDefaultA = 0.0f;
-    f32 gfLionScaleDefaultB = 0.0f;
 }  // namespace
 
 // ----------------------------------------------------------------------------
@@ -117,27 +98,12 @@ cParticleSystem* cParticleSystem::GetMe()
 //     cLionBlockAlloc::Init(&unk_83122DD0, alloc,   4, n)     the scaler pool
 //     cLionBlockAlloc::Init(&unk_83121D64, alloc,  16, n)     the trigger pool
 //     cParticleWaveFormTable::Init(&flt_830EA930)
-//     off_83123798   = alloc      cLionParticleEffectManager::mpAllocator
-//     off_83121DC8   = alloc      cLionChunkManager::mpAllocator
-//     dword_83121DCC = 0          cLionChunkManager::mpChunks
-//     dword_830ED930 = alloc      (no reader found -- see the banner)
-//     dword_831237BC = 0          cLionParticleEffectManager::mpEffects
-//     cLionBlockAlloc::Init(&unk_8312379C, alloc, 12, n)      ...::mAllocator
-//     64-word clear at unk_831237C0                          ...::mpEffectGroups[64]
-//     off_83121C54 = alloc        gpLionSerialiserAllocator
-//     flt_83121C58 = 1.0 ; flt_83121C5C = 1.0                 (no reader found)
+//     then four AppInits, all expanded: cLionChunkManager (0x83121DC8), cLionConvert (0x830ED930),
+//     cLionParticleEffectManager (0x83123798) and cLionParticleParser (0x83121C54)
 //
-// FOUR of those groups are inlined member functions of other classes, and each is
-// re-outlined to the function the DWARF names (AGENTS.md: reverse the compiler's inlining):
-//   cLionChunkManager::AppInit(alloc)                          (DWARF LionChunkManager.h:15)
-//   cLionParticleEffectManager::AppInit(alloc, n)              (DWARF ...Manager.h:49)
 // The three standalone block pools are NOT members of anything -- they are Lion module
 // globals whose only users are cLionFX's Locator/Scaler/TriggerRegister, so they are homed
 // in LionFX.cpp beside those users.
-//
-// ⚠ ORDER IS PRESERVED EXACTLY, including the odd interleave where the chunk manager and the
-// waveform allocator are bound in the MIDDLE of the effect manager's own init. That is what
-// the asm does; a tidier grouping would be a different program.
 // ----------------------------------------------------------------------------
 void cParticleSystem::AppInit(EA::Allocator::ITaggedAllocator* apAllocator,
                               u32 auEmitterCount,
@@ -156,17 +122,11 @@ void cParticleSystem::AppInit(EA::Allocator::ITaggedAllocator* apAllocator,
 
     cParticleWaveFormTable::GetMe()->Init();
 
-    // The effect manager's allocator is bound before the chunk manager on the console, then
-    // the rest of the effect manager's init follows the waveform allocator store. Re-outlined
-    // as the two AppInit calls the DWARF names, in the position of their first store.
-    cLionParticleEffectManager::Instance().AppInit(apAllocator, luSubPoolCount);
+    // ParticleSystem.cpp:48, :49, :52, :53 (PS3 0xD43118): the four AppInits, all expanded by the XDK.
     cLionChunkManager::GetMe()->AppInit(apAllocator);
-
-    gpLionWaveFormAllocator = apAllocator;      // dword_830ED930 -- no reader found
-
-    gpLionSerialiserAllocator = apAllocator;    // off_83121C54
-    gfLionScaleDefaultA = 1.0f;                 // flt_83121C58  -- no reader found
-    gfLionScaleDefaultB = 1.0f;                 // flt_83121C5C  -- no reader found
+    cLionConvert::GetMe()->AppInit(apAllocator);
+    cLionParticleEffectManager::Instance().AppInit(apAllocator, luSubPoolCount);
+    cLionParticleParser::GetMe()->AppInit(apAllocator);
 }
 
 // ----------------------------------------------------------------------------

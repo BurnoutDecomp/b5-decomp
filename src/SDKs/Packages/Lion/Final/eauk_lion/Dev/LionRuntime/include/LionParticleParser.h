@@ -20,6 +20,7 @@
 // ============================================================================
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTokeniser.h"
+#include "SDKs/Packages/Lion/Final/Allocator/include/CoreAllocator/ITaggedAllocator.h"
 
 // cParticleDescriptor's 22 member tokens   (X360 cLionTokenTable @0x82F36A34)
 extern cLionTokenTable gLionParticleParserDesTokenTable;
@@ -32,3 +33,18 @@ extern cLionTokenTable gLionParticleParserMatTokenTable;
 
 // cParticleWaveForm's 13 member tokens     (X360 cLionTokenTable @0x82F36A40)
 extern cLionTokenTable gLionParticleParserWaveTokenTable;
+
+// cLionParticleParser (DWARF LionParticleParser.h:29). ARTIST keeps the token tables above, AppInit (expanded in
+// cParticleSystem::AppInit 0x82913914..0x8291391C) and GetpAllocator (the serialiser's allocator).
+struct cLionParticleParser
+{
+    void AppInit(EA::Allocator::ITaggedAllocator* apAllocator);                     // h:45
+    EA::Allocator::ITaggedAllocator* GetpAllocator() { return mpAllocator; }        // h:59
+    static cLionParticleParser* GetMe() { return &mSingleton; }                     // h:60
+
+private:
+    static cLionParticleParser mSingleton;                                          // h:63
+    EA::Allocator::ITaggedAllocator* mpAllocator;                                   // h:73
+    f32 mAlphaReScale;                                                              // h:75
+    f32 mRGBReScale;                                                                // h:76
+};
