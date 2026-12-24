@@ -1497,6 +1497,10 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         void CacheRaceCarState(
                 const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
                     lpRaceCars);
+        // DWARF BrnTrafficEntityModule.h, cpp:13266. ARTIST never calls it, so its linker drops the body.
+        void UpdatePlayerIdle(
+                const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
+                    lpActiveRaceCarInterface);
 
         // scene presence
         void GenerateSceneUpdateEvents(BrnTrafficIO::OutputBuffer_PostPhysics* lpOutput); // @0x8273B568

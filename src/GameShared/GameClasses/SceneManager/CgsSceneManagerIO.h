@@ -66,11 +66,7 @@ namespace SceneManagerIO
 
         // DWARF CgsSceneManagerModuleIO.h:456; ARTIST 0x828BAD00: InSceneUpdateInterface::Destruct
         // 0x828BA280 on this + 0x10, then IOBuffer::Destruct 0x82216E60.
-        void Destruct()
-        {
-            mInSceneUpdateInterface.Destruct();
-            CgsModule::IOBuffer::Destruct();
-        }
+        void Destruct();   // out of line: DestroyIOBuffer 0x827B5AC8 calls it
 
         // DWARF CgsSceneManagerModuleIO.h:460: the whole-interface count reset (0x822B10C8).
         void Clear()

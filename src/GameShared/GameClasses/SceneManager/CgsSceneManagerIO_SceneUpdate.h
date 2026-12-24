@@ -401,5 +401,36 @@ namespace SceneManagerIO
         CgsModule::EventQueue<CgsSceneManager::TriangleCollisionManagerIO::InEventClearPolySoupLists, 20> mClearPolySoupListsQueue;  // +0xC7DE0
         CgsModule::EventQueue<InEventRemoveAllEntities, 1> mRemoveAllEntitiesQueue;  // +0xC7E3C
     };
+
+    // ----- Teardown: reset every embedded queue's live count (X360 0x828BA280; PS3 inlines it from this header, :672) -----
+    // The inline queues own their backing storage, and ARTIST resets the 25 live counts.
+    inline void InSceneUpdateInterface::Destruct()
+    {
+        mUpdatePositionQueue.Destruct();
+        mSetVolumeInstanceTransformQueue.Destruct();
+        mAddEntityQueue.Destruct();
+        mAddDynamicVolumeQueue.Destruct();
+        mAddForCollisionQueue.Destruct();
+        mAddVolumeInstanceQueue.Destruct();
+        mForceNoPaddingQueue.Destruct();
+        mRemoveEntityQueue.Destruct();
+        mRemoveForCollisionQueue.Destruct();
+        mRemoveVolumeQueue.Destruct();
+        mRemoveVolumeInstanceQueue.Destruct();
+        mReplaceDynamicVolumeQueue.Destruct();
+        mSetCullingGroupPairQueue.Destruct();
+        mClearCullingTableQueue.Destruct();
+        mSetEntityRadiusQueue.Destruct();
+        mSetPaddingQueue.Destruct();
+        mSetVolumeInstanceCullingGroupQueue.Destruct();
+        mAddVolumeInstanceForCachingQueue.Destruct();
+        mClearEntityPaddingQueue.Destruct();
+        mAddToCacheQueue.Destruct();
+        mRemoveFromCacheQueue.Destruct();
+        mUpdateCachedPositionQueue.Destruct();
+        mAddPolySoupListQueue.Destruct();
+        mClearPolySoupListsQueue.Destruct();
+        mRemoveAllEntitiesQueue.Destruct();
+    }
 }
 }

@@ -202,7 +202,14 @@ void KeyAnimController::Update(const ShotContext& lrContext, Camera::Camera* lpC
     // 1.0, so only an ordered played < 1 passes through -- a NaN fraction (0 / 0 on a zero-length
     // take) seeks to 1.0.
     const f32 lfParameter = mfPlaybackTimer / GetLength();   // DWARF :260
-    mPlaybackTake.SetParameter((lfParameter < 1.0f) ? lfParameter : 1.0f, false, false);
+    if (lfParameter < 1.0f)   // PS3 :263 / :269: two calls, whose tails ARTIST merges (0x8223D190..0x8223D19C)
+    {
+        mPlaybackTake.SetParameter(lfParameter, false, false);
+    }
+    else
+    {
+        mPlaybackTake.SetParameter(1.0f, false, false);
+    }
 
     // Evaluate the whole camera out of the take.
     UpdateCameraFromICE(mPlaybackTake, *lrContext.mpCameraSpaceHandler, lpCamera);

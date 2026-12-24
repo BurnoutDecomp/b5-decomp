@@ -3859,13 +3859,14 @@ void TrafficEntityModule::Construct()
 
     // 0x72660, the one lane-wise Vector4 of the run (var_1E0 assembled at 0x82740370..0x827403B4).
     SetTuningLanes(kfVehicle_OptimalDistFromTarget_SpeedBalanceFactor_DirectionDampingFactor_MinDistToMove,
-                   2.0f, 2.0f, 2.5f, 0.40000001f);
+                   KF_VEHICLE_OPTIMAL_DISTANCE_FROM_TARGET_lhs, KF_VEHICLE_SPEED_BALANCE_FACTOR_lhs,
+                   KF_VEHICLE_DIRECTION_DAMPING_FACTOR_lhs, KF_VEHICLE_MIN_DISTANCE_TO_MOVE_lhs);
 
     SetTuningSplat(KF_VEHICLE_MAX_STEERING_DELTA,        KF_VEHICLE_MAX_STEERING_DELTA_lhs);          // 0x72670 flt_820BA524
 
     // 0x72680: XMVectorSin(splat(flt_820BA528 == 25.0f) * splat(flt_820BA244 == KF_DEG_TO_RAD)).
     SetTuningSplat(KF_VEHICLE_SIN_MAX_STEERING_ANGLE,
-                   std::sin(25.0f * 0.01745329238474369f));
+                   std::sin(rw::math::fpu::DegToRad(KF_VEHICLE_MAX_STEERING_ANGLE_lhs)));
 
     // 0x72690: ARTIST reads flt_8300CB58 (DWARF BrnTrafficTweakConstants.h:151).
     SetTuningSplat(KF_VEHICLE_RECIP_ROLL_SPEED_MIN,      KF_VEHICLE_RECIP_ROLL_SPEED_MIN_lhs);
@@ -3880,23 +3881,23 @@ void TrafficEntityModule::Construct()
     // whatever the record held; they are written as 0.0f here. Angles: dbl_8200D500 == 10
     // degrees, dbl_820BFBF0 == 20 degrees, both in radians.
     SetTuningLanes(kfParamSympatheticCone_CosAngle_Length_RecipYScale_W,
-                   static_cast<f32>(std::cos(0.1745329238474369)), KF_SPONTANEOUS_CONE_DEPTH_lhs, 1.0f / KF_SPONTANEOUS_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x726E0
+                   rw::math::fpu::Cos(rw::math::fpu::DegToRad(KF_SPONTANEOUS_CONE_HALF_ANGLE_lhs)), KF_SPONTANEOUS_CONE_DEPTH_lhs, 1.0f / KF_SPONTANEOUS_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x726E0
     // 0x726F0 (r11 from 0x827405D4, untouched to 0x82740680): lane 0 cos(dbl_820BFBF0) stored at
     // 0x827405F4, lane 1 flt_820BA5C0 == 50.0f at 0x82740610 (member write 0x82740620), lane 2
     // flt_820BA544 == 0x3E800000 == 0.25f at 0x82740658/0x82740670 (member write 0x82740680).
     // The Showtime cone squashes Y by 0.25 like the normal one (G58-X1: it was seeded 0.0f,
     // which zeroed the height offset of every crashing thing before the cone test).
     SetTuningLanes(kfParamSympatheticConeShowTime_CosAngle_Length_RecipYScale_W,
-                   static_cast<f32>(std::cos(0.3490658476948738)), KF_SPONTANEOUS_CONE_SHOWTIME_DEPTH_lhs, 1.0f / KF_SPONTANEOUS_CONE_SHOWTIME_SQUISHING_SCALE_lhs, 0.0f);   // 0x726F0
+                   rw::math::fpu::Cos(rw::math::fpu::DegToRad(KF_SPONTANEOUS_CONE_SHOWTIME_HALF_ANGLE_lhs)), KF_SPONTANEOUS_CONE_SHOWTIME_DEPTH_lhs, 1.0f / KF_SPONTANEOUS_CONE_SHOWTIME_SQUISHING_SCALE_lhs, 0.0f);   // 0x726F0
     SetTuningLanes(kfVehicle_AvoidancePassingFactor_Constants,
                    KF_TRAFFIC_AVOIDANCE_IMPACT_TIME_MAX, KF_TRAFFIC_AVOIDANCE_IMPACT_TIME_SCORE_FACTOR,
                    KF_TRAFFIC_AVOIDANCE_PASSING_MAX_DISTANCE, KF_TRAFFIC_AVOIDANCE_HEIGHT_SKIP);                                             // 0x72770
     SetTuningLanes(kfVehicle_AvoidanceCone_CosAngle_Length_RecipYScale_W,
-                   static_cast<f32>(std::cos(0.1745329238474369)), KF_AVOID_CONE_DEPTH_lhs, 1.0f / KF_AVOID_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x72780
+                   rw::math::fpu::Cos(rw::math::fpu::DegToRad(KF_AVOID_CONE_HALF_ANGLE_lhs)), KF_AVOID_CONE_DEPTH_lhs, 1.0f / KF_AVOID_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x72780
     SetTuningLanes(kfVehicle_Avoidance_Constants,
                    KF_AVOID_OFFCOURSE_SCORE_FACTOR, 50.0f, 0.0f, 0.0f);                                             // 0x72790
     SetTuningLanes(kfParamAvoidCrashCone_CosAngle_Length_RecipYScale_W,
-                   static_cast<f32>(std::cos(0.1745329238474369)), KF_AVOID_CRASH_CONE_DEPTH_lhs, 1.0f / KF_AVOID_CRASH_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x727A0
+                   rw::math::fpu::Cos(rw::math::fpu::DegToRad(KF_AVOID_CRASH_CONE_HALF_ANGLE_lhs)), KF_AVOID_CRASH_CONE_DEPTH_lhs, 1.0f / KF_AVOID_CRASH_CONE_SQUISHING_SCALE_lhs, 0.0f);   // 0x727A0
 
     // 0x827407B8..0x827407CC is `for (4) maJobs[i].Construct()`; 0x827407D8/0x827407F8 is
     // `li r8, 4; stw r8, 0x2A00(r31)`.
@@ -8309,7 +8310,7 @@ void TrafficEntityModule::UpdateParam_CheckIfNeedToSlow(
         if (luNextParam != KU_INVALID_PARAM)
         {
             lfNPDistanceFPU = rw::math::fpu::Max(lfNextParamDist - lpParam->mfFrontDist - KF_PARAM_AVOIDANCE_BIAS -
-                                                     lpParam->mfRandomVal * KF_PARAM_AVOIDANCE_BIAS, 0.0f);
+                                                     lpParam->mfRandomVal * KF_PARAM_SPACE_FACTOR, 0.0f);
             const Param* lpNextParam = GetParam(luNextParam);
             lfNPClosingSpeedFPU = lpParam->mfSpeed - lpNextParam->mfSpeed;
         }
@@ -8860,7 +8861,7 @@ u32 TrafficEntityModule::FindNearestParamInFront(u32 luParam, f32 lfMaxDist,
             const Param* lpMergingParam = &maParams[luMergingParam];
             if ((lpMergingParam->mfBackDist + lfDistance) < lfNearestDist &&
                 (lpMergingParam->miBehaviour != 4 ||
-                 lpMergingParam->mfSpeed >= 5.0f /* 0x8200426C */))
+                 lpMergingParam->mfSpeed >= KF_PARAM_MIN_SPEED_FOR_STOPPED_AT_LIGHTS))
             {
                 lfNearestDist  = lpMergingParam->mfBackDist + lfDistance;
                 luNearestParam = luMergingParam;
@@ -9212,6 +9213,39 @@ void TrafficEntityModule::CacheRaceCarState(
         else
         {
             mRaceCarState.mabRaceCarActive[leActiveRaceCarIndex] = false;
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// TrafficEntityModule::UpdatePlayerIdle  (DWARF .cpp 13266..13317; PS3 0x9594E8)
+//
+// Clears the crashed traffic once the player has stood still for KF_PLAYER_IDLE_CLEAR_TRAFFIC_TIME. FLAG: the body is
+// the PS3 build's. ARTIST has no copy and no caller; what it keeps is the constant only this function reads (30.0 at
+// 0x820BA5FC, between tweak constants :286 and :295), which its unit's .rdata holds because the function was compiled.
+// ----------------------------------------------------------------------------
+void TrafficEntityModule::UpdatePlayerIdle(
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
+{
+    CGS_ASSERT(lpActiveRaceCarInterface != 0, "lpActiveRaceCarInterface");
+
+    if (lpActiveRaceCarInterface->IsPlayerCarActive())
+    {
+        EActiveRaceCarIndex lePlayerActiveRaceCarIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
+        VecFloat lfPlayerSpeed = mRaceCarState.mRaceCarSpeeds[lePlayerActiveRaceCarIndex];
+
+        if (lfPlayerSpeed < KF_PLAYER_IDLE_MIN_SPEED)
+        {
+            mfPlayerIdleTime += mfSimTimeStep;
+            if (mfPlayerIdleTime >= KF_PLAYER_IDLE_CLEAR_TRAFFIC_TIME)
+            {
+                ClearupCrashedTraffic();
+                mfPlayerIdleTime = 0.0f;
+            }
+        }
+        else
+        {
+            mfPlayerIdleTime = 0.0f;
         }
     }
 }
@@ -11358,7 +11392,7 @@ void TrafficEntityModule::CalculateAndSetSteering(u32 luVehicle, Vector3 lNewDir
     // Lane 3 of 0x8300CBE0 (0.6) against the overall risk: 0x82718FE8.
     f32 lfPhysicalSteeringScale =
         (lfOverallRisk >= kfAvoidanceCalcSteering_MinOverall_MinDist_LerpDirDot_OverallBiggerSteering.W())
-            ? KF_VEHICLE_PHYSICAL_STEERING_IF_RISK : 1.0f;
+            ? KF_VEHICLE_PHYSICAL_STEERING_IF_RISK : KF_VEHICLE_PHYSICAL_STEERING_SCALE;
 
     lpVehicle->SetSteering(lfSinTheta);
 
@@ -17848,11 +17882,11 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
             bool lbDistanceForFlipOut;
             if (mbPlayingShowtimeMode)
             {
-                lbDistanceForFlipOut = lfDistAhead <= 40.0f;   // 0x820BA590
+                lbDistanceForFlipOut = lfDistAhead <= KF_VEHICLE_SYMP_MIN_DIST_FOR_FLIPOUT_SHOWTIME;   // 0x820BA590
             }
             else
             {
-                lbDistanceForFlipOut = lfDistAhead <= 15.0f;   // 0x820BA2A8
+                lbDistanceForFlipOut = lfDistAhead <= KF_VEHICLE_SYMP_MIN_DIST_FOR_FLIPOUT;   // 0x820BA2A8
             }
 
             if (lbDistanceForFlipOut || lpVehicle->GetSympatheticTime() >= KF_SYMPATHETIC_TIMEOUT)

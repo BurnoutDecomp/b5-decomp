@@ -299,7 +299,7 @@ void DebugComponent::StartEditor(void* lpData)
     // No ICEWrapper reference is held: ARTIST reloads the director module's wrapper for the EditorOn call
     // (lwz 0xC(r31) at 0x821F70A4 and again at 0x821F70E0). DWARF declares only the parameter lpData; the
     // assert text "lpTakeData" (0x8200415C) names the take pointer.
-    ICE::ICETakeData* lpTakeData = static_cast<DebugComponent*>(lpData)->mpDirectorModule->GetMainDirector().GetICEWrapper().GetAuthor().CreateNewTake("New Take", -1);
+    ICE::ICETakeData* lpTakeData = static_cast<DebugComponent*>(lpData)->mpDirectorModule->mMainDirector.GetICEWrapper().GetAuthor().CreateNewTake("New Take", -1);
     CGS_ASSERT_AT(lpTakeData, "lpTakeData", CGS_ARTIST_FILE, 503);
     static_cast<DebugComponent*>(lpData)->mpDirectorModule->GetMainDirector().GetICEWrapper().EditorOn(lpTakeData);
 }

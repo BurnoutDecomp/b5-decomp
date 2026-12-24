@@ -2175,7 +2175,7 @@ namespace BrnDirector
         lDebugPrinterInfo.mfX = lMetrics.mfScreenWidth / 3.0f;
         mMomentDebugPrinter.SetDebugPrinterInfo(lDebugPrinterInfo);
 
-        lDebugPrinterInfo.mfX = 2.0f * lMetrics.mfScreenWidth / 3.0f;
+        lDebugPrinterInfo.mfX = (lMetrics.mfScreenWidth * 2.0f) / 3.0f;
         mBehaviourDebugPrinter.SetDebugPrinterInfo(lDebugPrinterInfo);
     }
 
@@ -2324,10 +2324,10 @@ namespace BrnDirector
             mDirectorDevTools.Update(lpIO->mpInputBuffer, lCamera);
 
             static const Camera::Behaviour* HACK_lpLastBehaviour = 0;   // ARTIST 0x82FAAD74
-            const bool lbIsNewCameraThisFrame = lCamera.GetDebugInfoBehaviour() != HACK_lpLastBehaviour;
+            bool lbIsNewCameraThisFrame = HACK_lpLastBehaviour != lCamera.GetDebugInfoBehaviour();
             if (lbIsNewCameraThisFrame && !lCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_NEW_THIS_FRAME))
             {
-                lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_NEW_THIS_FRAME, true);
+                lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_NEW_THIS_FRAME, lbIsNewCameraThisFrame);
             }
             HACK_lpLastBehaviour = lCamera.GetDebugInfoBehaviour();
 

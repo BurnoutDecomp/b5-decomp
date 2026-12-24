@@ -429,37 +429,6 @@ namespace SceneManagerIO
         mRemoveAllEntitiesQueue.Clear();
     }
 
-    // ----- Teardown: reset every embedded queue's live count (X360 0x828BA280) -----
-    // The inline queues own their backing storage, and ARTIST resets the 25 live counts.
-    void InSceneUpdateInterface::Destruct()
-    {
-        mUpdatePositionQueue.Destruct();
-        mSetVolumeInstanceTransformQueue.Destruct();
-        mAddEntityQueue.Destruct();
-        mAddDynamicVolumeQueue.Destruct();
-        mAddForCollisionQueue.Destruct();
-        mAddVolumeInstanceQueue.Destruct();
-        mForceNoPaddingQueue.Destruct();
-        mRemoveEntityQueue.Destruct();
-        mRemoveForCollisionQueue.Destruct();
-        mRemoveVolumeQueue.Destruct();
-        mRemoveVolumeInstanceQueue.Destruct();
-        mReplaceDynamicVolumeQueue.Destruct();
-        mSetCullingGroupPairQueue.Destruct();
-        mClearCullingTableQueue.Destruct();
-        mSetEntityRadiusQueue.Destruct();
-        mSetPaddingQueue.Destruct();
-        mSetVolumeInstanceCullingGroupQueue.Destruct();
-        mAddVolumeInstanceForCachingQueue.Destruct();
-        mClearEntityPaddingQueue.Destruct();
-        mAddToCacheQueue.Destruct();
-        mRemoveFromCacheQueue.Destruct();
-        mUpdateCachedPositionQueue.Destruct();
-        mAddPolySoupListQueue.Destruct();
-        mClearPolySoupListsQueue.Destruct();
-        mRemoveAllEntitiesQueue.Destruct();
-    }
-
     // Size pins for the three volume-instance element records defined by this TU (their stride
     // is load-bearing: it fixes each queue's capacity against Construct's queue-base offsets).
     CGS_STATIC_ASSERT((sizeof(InEventSetVolumeInstanceTransform)     == 80), "InEventSetVolumeInstanceTransform X360 stride 0x50 (id + affine matrix)");

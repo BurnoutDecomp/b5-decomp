@@ -219,3 +219,10 @@ void CgsSceneManager::SceneManagerIO::InputBuffer_Update::Construct()
     mInSceneUpdateInterface.Construct();
     Clear();
 }
+
+// ARTIST 0x828BAD00 (DWARF CgsSceneManagerModuleIO.h:456).
+void CgsSceneManager::SceneManagerIO::InputBuffer_Update::Destruct()
+{
+    mInSceneUpdateInterface.Destruct();
+    CgsModule::IOBuffer::Destruct();
+}
