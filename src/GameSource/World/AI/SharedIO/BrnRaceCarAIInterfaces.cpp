@@ -307,7 +307,7 @@ namespace AIModuleIO
     // member each console displacement names; nothing here is written by offset.
     // =============================================================================================
     void RaceCarAIInterface::UpdateActiveRaceCarData(EActiveRaceCarIndex leActiveRaceCarIndex,
-                                                     Matrix44Affine lTransform,
+                                                     Matrix44Affine::InParam lTransform,
                                                      Vector3 lVelocity,
                                                      f32 lfSpeed,
                                                      u16 luSectionIndex,

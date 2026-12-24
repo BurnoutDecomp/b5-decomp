@@ -285,6 +285,12 @@ namespace Deformation
         void FixDown(void* lpBaseAddress);
         void FixUp(void* lpBaseAddress);
 
+        // DWARF's header inlines, by value: GenerateDispatchLists copies each vector to its stack
+        // (0x822E7F30..0x822E7F44, 0x822E7FAC..0x822E7FB8, 0x822E8030..0x822E803C).
+        Vector3 GetCollisionOffset() const   { return mCollisionOffset; }
+        Vector3 GetHalfExtents() const       { return mHandlingBodyDimensions; }
+        Vector3 GetRigidBodyPosition() const { return mRigidBodyOffset; }
+
         // ---- THE STREAMED RECORD (public: this struct IS the on-disc image) -------------
         // Every pointer is a 32-bit slot the resource FixUp rebases in place -- see the
         // banner. Widening any of them moves every member after it.

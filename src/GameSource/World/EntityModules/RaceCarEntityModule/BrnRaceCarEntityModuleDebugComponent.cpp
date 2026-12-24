@@ -53,6 +53,7 @@ namespace BrnWorld
     extern bool sbUseFixedLods;
     extern bool sbUseAggressiveLods;
     extern s32  siFixedVehicleLod;
+    extern const f32 KF_TWO_PI;   // BrnRaceCarEntityModule.cpp, DWARF :213; RenderTrafficRelated loads the word (0x822D5818)
 
     // DWARF :41, 0x82014A58.
     const f32 KF_DEBUG_TEXT_SIZE = 12.0f;
@@ -60,11 +61,6 @@ namespace BrnWorld
 namespace
 {
     namespace vpu = rw::math::vpu;
-
-    // DWARF: BrnWorld::KF_TWO_PI is a const float32_t (BrnRaceCarEntityModule.cpp:213). Initialised from another constant, not a
-    // literal, so the XDK keeps it as an initialised data word (0x82CDB634 = 0x40C90FDB) that RenderTrafficRelated loads
-    // (0x822D5818) instead of folding a pooled literal; UpdateRaceCarCollisionTagging reads the same word (0x822D236C).
-    const f32 KF_TWO_PI               = rw::math::fpu::TWO_PI;
 
     // KRGBA_TEXT_WHITE retired (no DWARF name): its 5 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
@@ -656,6 +652,12 @@ void RaceCarEntityModuleDebugComponent::DrawTextWithOffsets(CgsDev::Debug2DImmed
 
     lpRender->DrawText(lLine.GetBuffer(), lfX, lfY, KF_DEBUG_TEXT_SIZE, rw::RGBA(255, 255, 255, 255));
     lLine.Reset();
+}
+
+// DWARF :818. No out-of-line copy: ResetActiveRaceCar inlines it (0x822F48A8..0x822F48E0).
+void RaceCarEntityModuleDebugComponent::PushResetTransform(const Matrix44Affine& lTransform)
+{
+    mLastResetTransform = lTransform;
 }
 
 } // namespace BrnWorld

@@ -849,7 +849,7 @@ InputBuffer_GenerateDispatchLists::GetCameraInput() const
 BrnBlobbyShadowManager::BrnBlobbyShadowBuffer*
 InputBuffer_GenerateDispatchLists::GetBlobbyShadowBuffer() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 645);
     return mpBlobbyShadowBuffer;
 }
 
@@ -864,7 +864,7 @@ InputBuffer_GenerateDispatchLists::GetBlobbyShadowBuffer() const
 BrnCoronaManager::BrnSubmissionInterface*
 InputBuffer_GenerateDispatchLists::GetCoronaSubmissionInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 648);
     return mpCoronaSubmissionInterface;
 }
 
@@ -1072,7 +1072,7 @@ InputBuffer_PostScene::SetCrashInterface(const CrashInterface* lpCrashInterface)
 const InputBuffer_PostScene::CrashInterface*
 InputBuffer_PostScene::GetCrashInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 352);
     return &mCrashInterface;
 }
 

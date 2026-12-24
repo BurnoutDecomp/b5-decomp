@@ -94,6 +94,22 @@ void BrnWorld::NearMissManager::AddNearTraffic(u32 luEntityId)
     mTrafficNearMissData.AddNear(luEntityId);
 }
 
+// DWARF :114. No out-of-line copy: UpdateRaceCarContacts inlines it (0x822F5C6C..0x822F5C84).
+void BrnWorld::NearMissManager::AddContactedRaceCar(u32 luRaceCarId)
+{
+    mRaceCarNearMissData.AddContacted(luRaceCarId);
+    mfNearMissTimeout     = 0.0f;
+    mbFailedNearMissChain = true;
+}
+
+// DWARF :165. No out-of-line copy: UpdateRaceCarContacts inlines it (0x822F5C38..0x822F5C50).
+void BrnWorld::NearMissManager::AddContactedTraffic(u32 luEntityId)
+{
+    mTrafficNearMissData.AddContacted(luEntityId);
+    mfNearMissTimeout     = 0.0f;
+    mbFailedNearMissChain = true;
+}
+
 // BrnWorld::NearMissManager::NearMissEvent @ 0x822F88B8. Re-prime the chain timeout to
 // KF_NEAR_MISS_CHAIN_TIME (5.0), bump the running chain count, notify the boost manager, then push
 // one NearMiss chain event { miCount, category } (type 64 / '@', 8 bytes). The X360 loads the count

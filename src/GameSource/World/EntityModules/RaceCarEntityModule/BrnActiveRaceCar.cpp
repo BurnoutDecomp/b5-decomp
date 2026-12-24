@@ -1021,7 +1021,7 @@ bool ActiveRaceCar::IsWrecked() const
 // request arriving while one is still pending is IGNORED -- that is console behaviour,
 // and it is why PlaceOnTrackManager::PrePhysicsUpdate must Clear before it resets.
 // ============================================================================
-void ActiveRaceCar::RequestPlaceOnTrack( const Vector3& lPosition, const Vector3& lDirection,
+void ActiveRaceCar::RequestPlaceOnTrack( Vector3 lPosition, Vector3 lDirection,
                                          f32 lfSpeed )
 {
     CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 1801);                        // BrnActiveRaceCar.cpp:1801
@@ -1058,6 +1058,19 @@ void ActiveRaceCar::RequestPlaceOnTrack( const Vector3& lPosition, const Vector3
 //   * mbCanDriveAwayFromCrash / mbUncrashedThisFrame clears the module's caller makes
 //     right after (they are OnRaceCarResourcesLoaded's own two trailing stores).
 //
+// DWARF :866. No out-of-line copy: ResetActiveRaceCar inlines it (0x822F4D58..0x822F4D90).
+void ActiveRaceCar::Create( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                            u64 lAttribKey, const Matrix44Affine& lTransform, Vector3 lLinearVelocity,
+                            bool lbIsInCarModScreen, u8 lu8CarStrengthStat )
+{
+    muState                = E_STATE_ACTIVE;
+    mbAIToBeActivated      = true;
+    mbChangeCollisionState = false;
+    mbChangeCullingGroup   = false;
+
+    AddHandlingModel( lpVehicleInterface, lAttribKey, lTransform, lLinearVelocity, lbIsInCarModScreen, lu8CarStrengthStat );
+}
+
 // DWARF :884. ARTIST 0x822EB500: InvalidateHandlingModel (inlined), then the same two null-sentinel
 // handle assignments as Detach (0x822EB54C / 0x822EB558: CreateFromHandle on this+0x1C90 / +0x1CB0).
 void ActiveRaceCar::OnResourcesInvalidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
@@ -1150,17 +1163,17 @@ void ActiveRaceCar::OnResourcesLoaded( const CgsResource::ResourcePtr<BrnPhysics
 //   r7/r8 = the resource wrappers' source handles (ld 0x1CA4 / ld 0x1CC4)
 //   r9 = mpRaceCar->GetType() (lbz 0xA4)       f1 = mfBaseDeformAmount (lfs 0x7CC)
 //   stack: meBaseDeformationType (lwz 0x7C8), the computed bool, lu8CarStrengthStat
-//   v1 = lrInitialVelocity     v2 = vspltisw 0  (angular velocity is ALWAYS zero here)
+//   v1 = lLinearVelocity       v2 = vspltisw 0  (angular velocity is ALWAYS zero here)
 //
 // The one piece of logic is the bool: it is TRUE only when the caller asked for it AND
 // the paired global car is the PLAYER (`lbz r11, 0xA4(mpRaceCar)` == E_RACE_CAR_TYPE_PLAYER
 // == 0). CreateRaceCar's own parameter name for it is lbDisablePhysicsStateReset.
 // ============================================================================
 void ActiveRaceCar::AddHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-                                      u64                   luCarAssetAttribKey,
-                                      const Matrix44Affine& lrInitialTransform,
-                                      const Vector3&        lrInitialVelocity,
-                                      bool                  lbResettingPhysicsState,
+                                      u64                   lAttribKey,
+                                      const Matrix44Affine& lTransform,
+                                      Vector3               lLinearVelocity,
+                                      bool                  lbIsInCarModScreen,
                                       u8                    lu8CarStrengthStat )
 {
     const Vector3 lZeroVelocity(0.0f, 0.0f, 0.0f);
@@ -1170,7 +1183,7 @@ void ActiveRaceCar::AddHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface
     CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 1155);                   // :1155
 
     bool lbDisablePhysicsStateReset = false;
-    if( lbResettingPhysicsState )
+    if( lbIsInCarModScreen )
     {
         CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);                      // BrnActiveRaceCar.h:1089
         lbDisablePhysicsStateReset = ( mpRaceCar->GetType() == E_RACE_CAR_TYPE_PLAYER );
@@ -1180,10 +1193,10 @@ void ActiveRaceCar::AddHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface
 
     lpVehicleInterface->CreateRaceCar(
         mHandlingBodyVolumeId,
-        lrInitialTransform,
-        lrInitialVelocity,
+        lTransform,
+        lLinearVelocity,
         lZeroVelocity,      // asm `vspltisw128 v127, 0` -> v2
-        luCarAssetAttribKey,
+        lAttribKey,
         mDeformationModelResourcePtr.GetResourceHandle(),
         mGraphicsModelResourcePtr.GetResourceHandle(),
         mpRaceCar->GetType(),

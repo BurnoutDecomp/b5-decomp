@@ -14,8 +14,8 @@
 //
 // The serialised payload is a BrnWorld::GlobalColourPalette: four
 // PlayerCarColourPalette entries (single home: BrnGlobalColourPalette.h), each 12 bytes:
-//   +0 u32 muPaintColours   (serialised 32-bit colour-array column)
-//   +4 u32 muPearlColours   (serialised 32-bit colour-array column)
+//   +0 Vector4* mpPaintColours   (serialised 32-bit colour-array column)
+//   +4 Vector4* mpPearlColours   (serialised 32-bit colour-array column)
 //   +8 s32 miNumColours
 // FixUp/FixDown walk the four entries (stride 12 == 3 dwords) and rebase the two
 // colour-array columns (+0, +4) by the load-base delta read from the rw::Resource
@@ -71,7 +71,7 @@ namespace CgsResource
         // ARTIST 0x8267C56C and 0x8267C57C read the final palette's pearl column and count.
         u32 luSize = sizeof(Vector4) *
             static_cast<const BrnWorld::GlobalColourPalette*>(lpResource)->maPalettes[BrnWorld::E_NUM_PALETTES - 1].miNumColours +
-            static_cast<const BrnWorld::GlobalColourPalette*>(lpResource)->maPalettes[BrnWorld::E_NUM_PALETTES - 1].muPearlColours -
+            reinterpret_cast<uintptr_t>(static_cast<const BrnWorld::GlobalColourPalette*>(lpResource)->maPalettes[BrnWorld::E_NUM_PALETTES - 1].mpPearlColours) -
             reinterpret_cast<uintptr_t>(lpResource);
         ResourceDescriptor lResourceDescriptor(luSize, 16);
         return lResourceDescriptor;

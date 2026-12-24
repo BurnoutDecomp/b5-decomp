@@ -1174,6 +1174,9 @@ struct VehicleImpactEvent : public GameEvent<E_EVENT_VEHICLE_IMPACT>
 // ---- The crash / pickup / training payloads ProcessGameEvents_Group3 reads. Member names and
 // types are the debug info's (BrnGameEvents.h line per member); every offset is the arm's own load.
 
+// The player's car was placed on track (id 37, DWARF h:1155, no members; posted with size 1 at 0x822F4700).
+struct PlayerResetOnTrackEvent : public GameEvent<E_EVENT_PLAYER_RESET_ON_TRACK> {};
+
 // A race car drove into a crash (id 38). The arm copies the index into action 10.
 struct RaceCarDrivingInCrashEvent : public GameEvent<E_EVENT_RACE_CAR_DRIVING_IN_CRASH>
 {

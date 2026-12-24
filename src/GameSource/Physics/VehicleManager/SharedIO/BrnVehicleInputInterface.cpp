@@ -243,7 +243,7 @@ namespace Vehicle
     //   with them, and no other caller exists to update.
     void VehicleInputInterface::ResetRaceCar(
             u32              luRaceCarIndex,
-            Matrix44Affine   lInitialTransform,
+            Matrix44Affine::InParam lInitialTransform,
             Vector3          lInitialVelocity,
             Vector3          lAngularVelocity,
             u8               lu8VehicleListIndexUnused,

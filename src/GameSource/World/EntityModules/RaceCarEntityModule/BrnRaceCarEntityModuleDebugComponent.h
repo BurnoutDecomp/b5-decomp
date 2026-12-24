@@ -58,6 +58,7 @@ namespace BrnWorld
         void RenderEngineState(CgsDev::Debug2DImmediateRender* lpRender);
         void DrawTextWithOffsets(CgsDev::Debug2DImmediateRender* lpRender, CgsDev::StrStream* lpStream,
                                  f32 lfX, f32 lfY);
+        void PushResetTransform(const Matrix44Affine& lTransform);   // DWARF .cpp:818
 
     protected:
         const char* GetName() const ;

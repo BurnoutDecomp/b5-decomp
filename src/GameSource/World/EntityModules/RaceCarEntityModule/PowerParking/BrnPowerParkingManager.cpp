@@ -195,12 +195,16 @@ namespace BrnWorld
                                                          f32 lfClosestAngleDiff,
                                                          f32 lfClosestPerpendicularDist)
     {
-        muNearbyParkedCarCount     = luNearbyParkedCarCount;
-        muNearbyParkedPlayerCount  = luNearbyParkedPlayerCount;
-        mfClosestDistanceSq        = lfClosestDistanceSq;
-        mfSecondClosestDistanceSq  = lfSecondClosestDistanceSq;
-        mfClosestAngleDiff         = lfClosestAngleDiff;
-        mfClosestPerpendicularDist = lfClosestPerpendicularDist;
+        // PS3 :453 tests the flag here, not in the caller (which calls unconditionally, PS3 :1460).
+        if( mbPowerParkInProgress )
+        {
+            muNearbyParkedCarCount     = luNearbyParkedCarCount;
+            muNearbyParkedPlayerCount  = luNearbyParkedPlayerCount;
+            mfClosestDistanceSq        = lfClosestDistanceSq;
+            mfSecondClosestDistanceSq  = lfSecondClosestDistanceSq;
+            mfClosestAngleDiff         = lfClosestAngleDiff;
+            mfClosestPerpendicularDist = lfClosestPerpendicularDist;
+        }
     }
 
     // X360 0x822F8400 (DWARF :122; locals lvPos :124, lvFacing :125, lfCurrentLinearVelocity :126,

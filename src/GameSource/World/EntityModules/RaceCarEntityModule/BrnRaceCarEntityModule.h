@@ -472,7 +472,7 @@ public:
         // Bodied in BrnRaceCarEntityModule_Render.cpp beside its only caller.
         void SubmitCoronasForRaceCar(
                 BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface,
-                const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrPhysicsResource,
+                const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lpPhysicsSpec,
                 ActiveRaceCar::RenderParams* lpRenderParams,
                 bool lbIsPlayerCar ) const;
 
@@ -666,7 +666,7 @@ public:
         // [!] HEADER REQUEST (crash parity G68-D11): the record of game action 4 (DWARF
         // SetPlayerOpponentsAction { Array<CgsID,7u> maOpponents; }, BrnGameActions.h:726 -- DWARF
         // and X360 id 4, size 64), defined in BrnRaceCarEntityModule.cpp; declared here only because
-        // HandleSetPlayerOpponentsAction takes it. DELETE-WHEN BrnGameActions.h grows the record.
+        // HandleSetPlayerOpponentsAction takes it. DELETE-WHEN BrnGameActions.h's record holds CgsID (it holds s64).
         struct SetPlayerOpponentsActionRecord;
 
         // X360 0x822E96D8 (DWARF BrnRaceCarEntityModule.h:740) -- game action 4, posted by
@@ -732,13 +732,14 @@ public:
         // at 0x822F4890 and `vmr128 v1, v127` right before each of the two callees).
         // Incident TEN of the dropped-argument rule.
         void ResetActiveRaceCar( EActiveRaceCarIndex leActiveRaceCarIndex,
-                                 const Matrix44Affine& lrTransform,
-                                 const Vector3& lrVelocity,
-                                 BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInputInterface );
+                                 const Matrix44Affine& lTransform,
+                                 Vector3 lLinearVelocity,
+                                 BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface );
 
         // X360 inlined at PlaceOnTrackManager::PrePhysicsUpdate (`*(module + 100041) == 0`
         // -> lbIgnoreFatal). Named accessor rather than an offset read from another class.
         bool IsInCarSelectScreen() const { return mbInCarSelectScreen; }
+        bool IsInCarModScreen() const { return mbInCarModScreen; }   // DWARF dump h:523, inlined at 0x822F4D38
 
         // X360 inlined at PlaceOnTrackManager::GetValuesForCarSelect @0x822D3470 (`*(module +
         // 100044)`, three reads). DWARF :446 meCarSelectResetType, a
@@ -1025,7 +1026,7 @@ private:
     // the player's slot from it. Body in BrnRaceCarEntityModule_NearMissTailgate.cpp.
     bool IsPlayerCarTailgatingOtherRaceCars(
         EActiveRaceCarIndex lePlayerActiveRaceCarIndex,
-        const ActiveRaceCar* lpPlayerActiveRaceCar);
+        const ActiveRaceCar* lpRaceCars);
 
     // Compiled-never-called offsetof layout lock (see definition below).
     void LockLayout_();
@@ -1077,6 +1078,10 @@ private:
     // X360 0x822E9E18. True when the car may be teleported ("wrapped") relative to the player
     // this frame; queues the hiding record as a side effect on the arms that say yes.
     bool IsRaceCarWrappable( RaceCar* lpRaceCar );
+    // DWARF h:542 / h:545 / h:548, inlined in IsRaceCarWrappable (0x822E9F24, 0x822EA014..0x822EA038).
+    void ResetClipTime();
+    bool ClipTimedOut();
+    void UpdateClipTime();
 
     // X360 0x822E9188, called from PostPhysicsUpdate @0x82307604 (r4 == the post-physics INPUT
     // buffer). Copies the AI's pose for every car it is simulating out of range into that car's
@@ -1327,6 +1332,13 @@ RaceCarEntityModule::GetActiveRaceCarFromPlayerScoringIndex(
                   CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1215);
 
     return maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex];
+}
+
+// DWARF h:1245. X360 0x822A3A20, and inlined in ResetActiveRaceCar (0x822F4A80..0x822F4A9C).
+inline bool
+RaceCarEntityModule::GetGameModeFlag(u64 lxFlagMask) const
+{
+    return (mxGameModeFlags & lxFlagMask) != 0;
 }
 
 // Layout lock. offsetof on the private array members needs member-scope access

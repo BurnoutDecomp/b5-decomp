@@ -516,13 +516,14 @@ static const CgsID KU_CGSID_NULL = 0;
 // =================================================================================================
 
 // The other constants of DWARF's :204..:336 block are the consecutive floats 0x82014880..0x82014934 of ARTIST's .rdata, in
-// DWARF's line order. No word is left for KF_TWO_PI (:213, a .data word), KF_CLOSE_ENOUGH_TO_RE_TRY (:244), :251..:255, :263,
+// DWARF's line order. No word is left for KF_CLOSE_ENOUGH_TO_RE_TRY (:244), :251..:255, :263,
 // krCarSpawnDefaultDistance / krCarSpawnInitialSpeed (:268 / :269) and KF_NO_RESET_BEHIND (:273): they are not defined here.
 const f32 KF_DEFAULT_BOOST_MODIFIER = 1.0f;                            // :204  0x82014880
 const f32 KF_FIRST_PLACE_BOOST_MODIFIER = 0.5f;                        // :206  0x82014884
 const f32 KF_LAST_PLACE_BOOST_MODIFIER = 1.5f;                         // :207  0x82014888
 const f32 KF_ONLINE_MAX_POSITION_GAS_MODIFIER = 0.9f;                  // :209  0x8201488C
 const f32 KF_BURNING_HOME_RUN_RUNNER_GAS_MODIFIER = 0.8f;              // :210  0x82014890
+const f32 KF_TWO_PI = rw::math::fpu::TWO_PI;                           // :213  0x82CDB634, a .data word: initialised from another constant
 
 // :222 / :223  0x82C4BA70 -> 0x82FAD410 (0, flt_820147FC == 0.5, 0) and 0x82C4BAB0 -> 0x82FAD500
 // (0, flt_82014808 == 100, 0). No function of the image reads either word: the names are the
@@ -1314,7 +1315,7 @@ void RaceCarEntityModule::PreSceneUpdate(
     //       lpCar->mbAIToBeActivated = false;                                            // 0x8230DC7C
     // ActivateRaceCar is the ONLY producer of E_EVENT_ACTIVATE_RACE_CAR, the event that binds an
     // AIDriver to an AICar (AIModule::HandleManagementEvents @0x82798620 case 1); mbAIToBeActivated
-    // is raised by ActiveRaceCar::BecomeActiveForReset on the live reset path. Without this leg no
+    // is raised by ActiveRaceCar::Create on the live reset path. Without this leg no
     // rival ever drives. The rest of the per-slot pass is still dropped (see the banner).
     for (s32 liActivateSlot = 0; liActivateSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liActivateSlot)
     {
@@ -1768,121 +1769,96 @@ namespace
 void RaceCarEntityModule::ProcessRaceCarCrashCompleteEvents(
     const RaceCarEntityModuleIO::InputBuffer_PostScene* lpInput )
 {
+    const CrashIO::RaceCarOutputInterface::RaceCarCrashCompleteEventQueue* lpCrashQueue =
+        lpInput->GetCrashInterface()->GetRaceCarCrashCompleteEventQueue();
 
-    const CrashIO::RaceCarOutputInterface* lpCrashInterface = lpInput->GetCrashInterface();
-    const CrashIO::RaceCarOutputInterface::RaceCarCrashCompleteEventQueue* lpQueue =
-        lpCrashInterface->GetRaceCarCrashCompleteEventQueue();
-
-    const s32 liEventCount = lpQueue->GetLength();
-    for( s32 liEvent = 0; liEvent < liEventCount; ++liEvent )
+    for( s32 liIndex = 0; liIndex < lpCrashQueue->GetLength(); ++liIndex )
     {
-        const CrashIO::RaceCarCrashCompleteEvent& lrEvent = lpQueue->GetEvent( liEvent );
+        CrashIO::RaceCarCrashCompleteEvent lEvent = lpCrashQueue->GetEvent( liIndex );
+        u16 luCarIndex = static_cast<u16>( lEvent.mRaceCarVolumeInstanceId.GetEntityIDEntityIndex() );
+        ActiveRaceCar* lpActiveRaceCar = &maActiveRaceCars[luCarIndex];
 
-        const u32 luActiveRaceCarIndex =
-            lrEvent.mRaceCarVolumeInstanceId.GetEntityIDEntityIndex();
-        if( luActiveRaceCarIndex >= static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ) )
+        if( lpActiveRaceCar->IsAttached() )
         {
-            continue;
-        }
-
-        ActiveRaceCar* lpActiveRaceCar =
-            GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( luActiveRaceCarIndex ) );
-
-        // 0x822F40B8 -- a detached slot is skipped entirely.
-        if( !lpActiveRaceCar->IsAttached() )
-        {
-            continue;
-        }
-
-        // 0x822F40C8..0x822F4390 -- the taken-down AI persistent-damage block. See the banner.
-        if( GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_AI_PERSISTENT_DAMAGE ) &&
-            lpActiveRaceCar->IsTakenDown() )
-        {
-            RaceCar* lpTakenDownCar = lpActiveRaceCar->GetGlobalRaceCar();
-            CGS_ASSERT( lpTakenDownCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                        "muType < E_RACE_CAR_TYPE_COUNT" );
-
-            if( lpTakenDownCar->GetType() == E_RACE_CAR_TYPE_AI )
+            // A rival that was taken down gains persistent damage, and a new colour when it is written off or when
+            // three other cars carry damage already.
+            if( GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_AI_PERSISTENT_DAMAGE )
+                && lpActiveRaceCar->IsTakenDown()
+                && lpActiveRaceCar->GetGlobalRaceCar()->IsAIDriven() )
             {
-                const f32 lfDamageBefore = lpTakenDownCar->GetPersistentDamage();
-                bool lbRecolour = true;
-                if( lfDamageBefore > 0.0f || GetPersistentDamageCarCount() < 3 )
-                {
-                    lbRecolour = lpTakenDownCar->IncreasePersistentDamage();
-                }
+                RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
 
-                if( lbRecolour )
+                if( lpRaceCar->GetPersistentDamage() > 0.0f || GetPersistentDamageCarCount() < 3 )
                 {
-                    // 0x822F4174..0x822F4260 (no-damage arm, asserts :1298 / :1304) and
-                    // 0x822F4298..0x822F4390 (IncreasePersistentDamage wrapped, :1282 / :1288) --
-                    // the same code twice on the console:
-                    //     GetGameModeFlag(1<<34) == 0 -> miColourIndex = GetRandomCarColour(
-                    //                                    miColourPalette (lwz 0x98), -1)
-                    //     else                        -> miColourIndex = 6 (r17)
-                    //     assert miColourIndex < maPalettes[miColourPalette].miNumColours
-                    //            "Invalid Colour Index: " << miColourIndex
+                    if( lpRaceCar->IncreasePersistentDamage() )
+                    {
+                        if( !GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS ) )
+                        {
+                            lpRaceCar->SetColourIndex( GetRandomCarColour( lpRaceCar->GetColourPalette(), -1 ) );
+                            CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                                        "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 1282 );
+                        }
+                        else
+                        {
+                            lpRaceCar->SetColourIndex( KI_BLACK_CAR_COLOUR_INDEX );
+                            CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                                        "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 1288 );
+                        }
+                    }
+                }
+                else
+                {
                     if( !GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS ) )
                     {
-                        lpTakenDownCar->SetColourIndex(
-                            GetRandomCarColour( lpTakenDownCar->GetColourPalette(), -1 ) );
+                        lpRaceCar->SetColourIndex( GetRandomCarColour( lpRaceCar->GetColourPalette(), -1 ) );
+                        CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                                    "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 1298 );
                     }
                     else
                     {
-                        lpTakenDownCar->SetColourIndex( KI_BLACK_CAR_COLOUR_INDEX );
+                        lpRaceCar->SetColourIndex( KI_BLACK_CAR_COLOUR_INDEX );
+                        CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                                    "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 1304 );
                     }
-                    CGS_ASSERT( lpTakenDownCar->GetColourIndex() <
-                                    mCarColoursResource->maPalettes[lpTakenDownCar->GetColourPalette()]
-                                        .GetNumColours(),
-                                "Invalid Colour Index: " );
                 }
             }
+
+            lpActiveRaceCar->SetTakenDown( false );
+
+            // A network car stays where its owner puts it unless it is being removed.
+            if( lpActiveRaceCar->GetPhysicsState()->mbCrashing
+                && ( !lpActiveRaceCar->GetGlobalRaceCar()->IsNetworkDriven() || lEvent.mbRemoveRaceCar ) )
+            {
+                f32 lfResetSpeed    = 0.0f;
+                f32 lfResetDistance = 0.0f;
+                BrnAI::EResetType leResetType = BrnAI::E_RESET_TYPE_STANDARD;
+
+                if( lpActiveRaceCar->GetEngineState() == RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING )
+                {
+                    if( mbIsInOnlineGameMode )
+                    {
+                        lfResetSpeed = KF_RESET_ON_TRACK_SPEED_ONLINE;
+                    }
+                    else
+                    {
+                        lfResetSpeed = KF_RESET_ON_TRACK_SPEED;
+                    }
+                }
+
+                if( lpActiveRaceCar->GetGlobalRaceCar()->IsAIDriven()
+                    && GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_AI_RESET_ON_TRACK_BEHIND ) )
+                {
+                    lfResetDistance = KF_RESET_ON_TRACK_DISTANCE_BEHIND;
+                    leResetType     = BrnAI::E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE;
+                }
+
+                lpActiveRaceCar->GetGlobalRaceCar()->RequestResetOnTrack( lfResetSpeed, leResetType, lfResetDistance );
+            }
+            else
+            {
+                lpActiveRaceCar->ResetAfterCrash( false );
+            }
         }
-
-        // 0x822F4394 -- the merge point of both arms; always cleared.
-        lpActiveRaceCar->SetTakenDown( false );
-
-        // 0x822F43C8 -- the car is no longer flagged crashing: just re-seat the bookkeeping.
-        if( !lpActiveRaceCar->IsCrashing() )
-        {
-            lpActiveRaceCar->ResetAfterCrash( false );
-            continue;
-        }
-
-        RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-        CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-
-        // 0x822F4428 -- a REMOTE (network) car that is not being removed also just re-seats.
-        if( lpRaceCar->GetType() == E_RACE_CAR_TYPE_NETWORK && !lrEvent.mbRemoveRaceCar )
-        {
-            lpActiveRaceCar->ResetAfterCrash( false );
-            continue;
-        }
-
-        // 0x822F4440..0x822F453C -- the place-on-track request.
-        f32 lfResetSpeed    = 0.0f;   // flt_82001CC0
-        f32 lfResetDistance = 0.0f;
-        BrnAI::EResetType leResetType = BrnAI::E_RESET_TYPE_STANDARD;                 // li r30, 1
-
-        // 0x822F4440..0x822F4478: `lwz r11, 0x768(car)` (meEngineState) == 2 ->
-        //     lbzx this+0x18345 (mbIsInOnlineGameMode) ? lfs flt_82FAD8C0 : lfs flt_82FAD720
-        // Both words are BSS and read 0.0 out of the image; their writers are CRT dynamic
-        // initialisers (tools/re/findinit.py), so a running engine puts the car back on the road
-        // at 50 mph offline / 75 mph online, not at rest. See the constants at the top of the file.
-        if( lpActiveRaceCar->GetEngineState() ==
-            RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING )
-        {
-            lfResetSpeed = mbIsInOnlineGameMode ? KF_RESET_ON_TRACK_SPEED_ONLINE
-                                                : KF_RESET_ON_TRACK_SPEED;
-        }
-
-        if( lpRaceCar->GetType() == E_RACE_CAR_TYPE_AI &&
-            GetGameModeFlag( 0x80000000ull ) )
-        {
-            lfResetDistance = KF_RESET_ON_TRACK_DISTANCE_BEHIND;                                  // flt_820148B4, image-read
-            leResetType     = BrnAI::E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE;   // li r30, 3
-        }
-
-        lpRaceCar->RequestResetOnTrack( lfResetSpeed, leResetType, lfResetDistance );
     }
 }
 
@@ -1993,12 +1969,9 @@ void RaceCarEntityModule::ProcessPowerParking(
         }
     }
 
-    if( mPowerParkingManager.IsPowerParking() )
-    {
-        mPowerParkingManager.SetNearbyParkedTrafficData( luNearbyParkedCarCount, luNearbyParkedPlayerCount,
-                                                         lfClosestDistanceSq, lfSecondClosestDistanceSq,
-                                                         lfClosestAngleDiff, lfClosestPerpendicularDist );
-    }
+    mPowerParkingManager.SetNearbyParkedTrafficData( luNearbyParkedCarCount, luNearbyParkedPlayerCount,
+                                                     lfClosestDistanceSq, lfSecondClosestDistanceSq,
+                                                     lfClosestAngleDiff, lfClosestPerpendicularDist );
 
     lpOutput->GetRaceCarToTrafficInterface()->SetFlag(
         RaceCarEntityModuleIO::RaceCarToTrafficInterface::E_FLAG_PLAYER_IS_POWER_PARKING,
@@ -2068,12 +2041,7 @@ namespace
     // placed every FAILURE-recovered car at rest; the console rolls it back in at up to 10 mph.
     // (Defined above Construct as KF_RESET_ON_TRACK_SPEED_FAILURE.)
 
-    // The console's `li r5, 0x25 ; li r6, 1` game event: type 37, payload size 1 -- i.e. an
-    // EMPTY CgsModule::Event derivative (sizeof(empty struct) == 1), raised on the frame the
-    // PLAYER's car is placed on track. ⚠️ The symbolic name is NOT recovered: no enum in the
-    // DecFIGS dump or in this tree gives 37 a name in the race-car module's game-event space.
-    // Quoted as the console's literal, with the console's size.
-    const s32 KI_GAME_EVENT_PLAYER_PLACED_ON_TRACK = 37;
+
 }
 
 // =================================================================================================
@@ -2168,15 +2136,9 @@ void RaceCarEntityModule::ProcessResetOnTrackResultQueue(
 
             if( lpActiveRaceCar == GetPlayerActiveRaceCar() )
             {
-                // The console's payload-less game event: `li r5, 0x25 ; li r6, 1` on a stack
-                // slot it never writes (an empty CgsModule::Event derivative is one byte). A
-                // zero byte is passed here rather than an uninitialised one -- the consumer
-                // reads the TYPE, not the payload, and an uninitialised byte on a shared queue
-                // is how a plausible wrong value gets read as data later.
-                const u8 lu8EmptyEvent = 0;
-                lpOutput->GetGameEventQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>( &lu8EmptyEvent ),
-                    KI_GAME_EVENT_PLAYER_PLACED_ON_TRACK, 1 );
+                // PS3 :1550 calls GameEventQueue::AddGameEvent<PlayerResetOnTrackEvent>; ARTIST passes id 0x25 and
+                // size 1 for the empty record (0x822F4700 / 0x822F4704).
+                lpOutput->GetGameEventQueue()->AddGameEvent( BrnGameState::GameStateModuleIO::PlayerResetOnTrackEvent() );
 
                 lpOutput->GetPlayerResetInterface()->SetPlayerResetPos(
                     lpActiveRaceCar->GetPlaceOnTrackPosition() );
@@ -2226,10 +2188,7 @@ namespace
 // =================================================================================================
 // IsPlayerCarTailgatingOtherRaceCars
 //
-// lpPlayerActiveRaceCar is the BASE of the active-car array, not the player's slot: the console
-// forms the player's slot from it with the array stride, and walks the same base around the loop.
-// UpdateTailgateTimer duly passes GetActiveRaceCar(E_ACTIVE_RACE_CAR_INDEX_0). The declaration's
-// parameter name is left as it stands.
+// lpRaceCars is the active-car array: UpdateTailgateTimer passes GetActiveRaceCar(E_ACTIVE_RACE_CAR_INDEX_0).
 //
 // The predicate, arm for arm, for every slot that is not the player's and is active:
 //   1. the reference point is the other car's position pushed 2 m along its own heading;
@@ -2247,87 +2206,58 @@ namespace
 // =================================================================================================
 bool RaceCarEntityModule::IsPlayerCarTailgatingOtherRaceCars(
         EActiveRaceCarIndex lePlayerActiveRaceCarIndex,
-        const ActiveRaceCar* lpPlayerActiveRaceCar )
+        const ActiveRaceCar* lpRaceCars )
 {
-    const ActiveRaceCar* lpPlayerCar =
-            lpPlayerActiveRaceCar + static_cast<s32>( lePlayerActiveRaceCarIndex );
+    const Vector3 lPlayerPos_WorldSpace = lpRaceCars[lePlayerActiveRaceCarIndex].GetPosition();
+    const Vector3 lPlayerVel_WorldSpace = lpRaceCars[lePlayerActiveRaceCarIndex].GetPhysicsState()->mLinearVelocity;
 
-    const Vector3 lPlayerPosition = lpPlayerCar->GetPosition();
-
-    const Vector3 lPlayerVelocity = lpPlayerCar->GetPhysicsState()->mLinearVelocity;
-
-    for( EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-         leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leIndex++ )
+    for( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++ )
     {
-        if( leIndex == lePlayerActiveRaceCarIndex )
+        const ActiveRaceCar* lpRaceCar = &lpRaceCars[leActiveRaceCarIndex];
+
+        if( leActiveRaceCarIndex == lePlayerActiveRaceCarIndex || !lpRaceCar->IsActive() )
         {
             continue;
         }
 
-        const ActiveRaceCar* lpOtherCar =
-                lpPlayerActiveRaceCar + static_cast<s32>( leIndex );
+        const Vector3 lRaceCarDirection      = lpRaceCar->GetDirection();
+        const Vector3 lRaceCarPos_WorldSpace = lpRaceCar->GetPosition();
+        const Vector3 lConePos_WorldSpace    =
+            lRaceCarPos_WorldSpace + lRaceCarDirection * KF_Z_OFFSET_FROM_CAR_CENTRE_TO_CONE_APEX;
 
-        if( !lpOtherCar->IsActive() )
+        const Vector3 lRaceCarNegativeAt_WorldSpace  = -lRaceCarDirection;
+        const Vector3 lConePosToPlayerCar_WorldSpace = lPlayerPos_WorldSpace - lConePos_WorldSpace;
+
+        // Along the other car's heading: the player must be inside the cone's depth.
+        f32 lfSquaredDistance = rw::math::vpu::Dot( lRaceCarNegativeAt_WorldSpace, lConePosToPlayerCar_WorldSpace )
+                              * rw::math::vpu::Dot( lRaceCarNegativeAt_WorldSpace, lConePosToPlayerCar_WorldSpace );
+        if( lfSquaredDistance > KF_TAILGATING_CONE_DEPTH * KF_TAILGATING_CONE_DEPTH )
         {
             continue;
         }
 
-        const Vector3 lOtherDirection = lpOtherCar->GetDirection();
-        const Vector3 lOtherPosition  = lpOtherCar->GetPosition();
-
-        // ARTIST822CE350..3B8: retain the VMX fused apex calculation and
-        // sign-bit negation, including the unused stored W lane.
-        const rw::math::vpu::VectorIntrinsic lSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-        const rw::math::vpu::VectorIntrinsic lReversedHeading = __vxor(lOtherDirection.mV, lSign);
-        const rw::math::vpu::VectorIntrinsic lApexOffset = {
-            KF_Z_OFFSET_FROM_CAR_CENTRE_TO_CONE_APEX, 0.0f, 0.0f, 0.0f };
-        const rw::math::vpu::VectorIntrinsic lApex = __vmaddfp(lOtherDirection.mV,
-            __vspltw(lApexOffset, 0), lOtherPosition.mV);
-        const rw::math::vpu::VectorIntrinsic lSeparation = __vsubfp(lPlayerPosition.mV, lApex);
-        const rw::math::vpu::VectorIntrinsic lProjection = __vmsum3fp(lReversedHeading, lSeparation);
-        const rw::math::vpu::VectorIntrinsic lProjectionSquared = __vmulfp(lProjection, lProjection);
-        if (lProjectionSquared.v[0] > KF_TAILGATING_CONE_DEPTH * KF_TAILGATING_CONE_DEPTH)
+        // And inside its angle.
+        f32 lfCosAngle = rw::math::vpu::Dot( rw::math::vpu::Normalize( lConePosToPlayerCar_WorldSpace ),
+                                             lRaceCarNegativeAt_WorldSpace );
+        if( lfCosAngle < rw::math::vpu::Cos( KF_TAILGATING_CONE_HALF_ANGLE_RADS ) )
         {
             continue;
         }
 
-        // ARTIST822CE3BC..448: two reciprocal-root refinements, with no
-        // zero-length fallback, followed by the native replicated cosine test.
-        const rw::math::vpu::VectorIntrinsic lLengthSquared = __vmsum3fp(lSeparation, lSeparation);
-        const rw::math::vpu::VectorIntrinsic lInverseLength =
-            rw::math::vpu::detail::Vector3NativeReciprocalRoot(lLengthSquared, 2);
-        const rw::math::vpu::VectorIntrinsic lUnitSeparation = __vmulfp(lSeparation, lInverseLength);
-        const rw::math::vpu::VectorIntrinsic lAlignment = __vmsum3fp(lUnitSeparation, lReversedHeading);
-        const rw::math::vpu::VectorIntrinsic lConeAngle = {
-            KF_TAILGATING_CONE_HALF_ANGLE_RADS, 0.0f, 0.0f, 0.0f };
-        unsigned int luComparison;
-        __vcmpgtfpR(::XMVectorCos(__vspltw(lConeAngle, 0)), lAlignment, &luComparison);
-        if (luComparison & XM_CRMASK_CR6TRUE)
+        const BrnPhysics::Vehicle::RaceCarState* lpRaceCarPhysicsState = lpRaceCar->GetPhysicsState();
+        if( lpRaceCarPhysicsState->mfSpeedMPH < KF_MIN_TAILGATEE_SPEED )
         {
             continue;
         }
 
-        const BrnPhysics::Vehicle::RaceCarState* lpOtherPhysicsState =
-                lpOtherCar->GetPhysicsState();
-
-        if( lpOtherPhysicsState->mfSpeedMPH < KF_MIN_TAILGATEE_SPEED )
+        const Vector3 lRelativeVelocity_WorldSpace = lpRaceCarPhysicsState->mLinearVelocity - lPlayerVel_WorldSpace;
+        f32 lfSquaredRelVel = rw::math::vpu::MagnitudeSquared( lRelativeVelocity_WorldSpace );
+        if( lfSquaredRelVel <= KF_TAILGATING_MAX_RELATIVE_VELOCITY_MAGNITUDE
+                               * KF_TAILGATING_MAX_RELATIVE_VELOCITY_MAGNITUDE )
         {
-            continue;
-        }
-
-        // ARTIST822CE468..480: subtract the physics snapshots in this order.
-        const rw::math::vpu::VectorIntrinsic lVelocityDifference = __vsubfp(
-            lpOtherPhysicsState->mLinearVelocity.mV, lPlayerVelocity.mV);
-        const rw::math::vpu::VectorIntrinsic lVelocityDifferenceSquared = __vmsum3fp(
-            lVelocityDifference, lVelocityDifference);
-
-        // ARTIST 822CE48C: ble also takes the unordered arm of fcmpu.
-        if( !( lVelocityDifferenceSquared.v[0]
-                > KF_TAILGATING_MAX_RELATIVE_VELOCITY_MAGNITUDE
-                  * KF_TAILGATING_MAX_RELATIVE_VELOCITY_MAGNITUDE ) )
-        {
-            meIndexOfCarPlayerIsTailgating = leIndex;
+            meIndexOfCarPlayerIsTailgating = leActiveRaceCarIndex;
             return true;
         }
     }
@@ -2483,131 +2413,30 @@ void RaceCarEntityModule::PrePhysicsUpdate(
 }
 
 // ============================================================================
-// ResetActiveRaceCar  @ 0x822F4880   (drivable wave 2026-08-01)
+// ResetActiveRaceCar  @ 0x822F4880. Only caller: PlaceOnTrackManager::PrePhysicsUpdate.
 //
-// ⭐⭐ THE ONLY WRITER OF ActiveRaceCar::E_STATE_ACTIVE IN THE ENTIRE XEX. Its only
-// caller is PlaceOnTrackManager::PrePhysicsUpdate.
+// Two arms on the slot's state. A car that is already ACTIVE is reset where it is asked to be (the crash
+// recovery and teleport path): the crash classification decides whether its transform and its deformation are
+// reset, then VehicleInputInterface::ResetRaceCar, the module's reset bit and ActiveRaceCar::ResetAfterCrash
+// follow. A car that is WAITING (its resources have arrived) becomes ACTIVE through ActiveRaceCar::Create,
+// the only writer of that state in the image.
 //
-// ⚠️ SIGNATURE. Hex-Rays renders `(this, index, transform, vehicleInterface)` and DROPS
-// the velocity, which arrives in the VECTOR register v1 (`vmr128 v127, v1` at the top,
-// then `vmr128 v1, v127` immediately before each of the two callees). Incident TEN of the
-// dropped-argument rule and the second time it is a vector register.
-//
-// The body is a two-arm branch on the slot's state:
-//   IsActive()  -- re-reset a car that is ALREADY live (the wreck/road-rage path). It
-//                  computes a deformation-reset kind from four ActiveRaceCar predicates
-//                  and a "how close to totalled" scalar, calls
-//                  VehicleInputInterface::ResetRaceCar, flips the slot's bit in the
-//                  module's reset BitArray and calls ActiveRaceCar::ResetAfterCrash.
-//   muState==2  -- ⭐ the PROMOTE. This is the arm the start-of-game path takes.
-//
-//
-// ⭐⭐ THIS BANNER IS NOW HISTORY, NOT STATUS (kept because the arm below quotes it, and because
-// a banner that quietly turns into a lie is worse than one that dates itself). Corrections:
-//   * the arm IS reproduced and IS reached -- the harness teleport and the crash sweep both take
-//     it (2026-08-21, gateui r9);
-//   * +99536 / +99544 / +99548 are NAMED (miPlayerBaseDeformationTypeMirror /
-//     mfPlayerBaseDeformAmountMirror / mbPlayerBaseDeformRequestPending) and the block that reads
-//     them is landed (2026-09-07). +99164 is the low word of mxGameModeFlags (+99160) and
-//     +65760 is mabResetThisFrame; both are named, and the reset bit is set by this arm since
-//     2026-09-23 (G67-D4).
+// The linear velocity arrives in v1 (0x822F48A0) and goes on by value to both callees.
 // ============================================================================
 void RaceCarEntityModule::ResetActiveRaceCar(
         EActiveRaceCarIndex leActiveRaceCarIndex,
-        const Matrix44Affine& lrTransform,
-        const Vector3& lrVelocity,
-        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInputInterface )
+        const Matrix44Affine& lTransform,
+        Vector3 lLinearVelocity,
+        BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
 {
-    // ARTIST 822F48A8..822F48E0: inlined PushResetTransform, before either car-state arm.
-    mRCEntityModuleDebugComponent.mLastResetTransform = lrTransform;
+    mRCEntityModuleDebugComponent.PushResetTransform( lTransform );   // 0x822F48A8..0x822F48E0
 
     ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
 
     if( lpActiveRaceCar->IsActive() )
     {
-        //
-        // WHAT THE CONSOLE DOES HERE (asm 0x822F4990..0x822F4B2C), and what is reproduced:
-        //   0x822F4990  lbz r11, 0x52A(car)   -- mPhysicsState.mbCrashing
-        //   crashing:                                                     ⛔ PARKED, see below
-        //     IsDriveableAfterCrash()        -> resetTransform=0, resetDeformation=0
-        //     else IsDeformationFixedAfterCrash() -> resetTransform=1, resetDeformation=1,
-        //                                            resettingAfterWreck = IsPlayer()
-        //     else                           -> resetTransform=1, resetDeformation=0
-        //   NOT crashing (0x822F4A00):
-        //     resetTransform      = 1        (`li r26, 1` at 0x822F4960, never overwritten)
-        //     resetDeformation    = IsWrecked()   (the cntlzw/extrwi/xori idiom at 0x822F4A04..10)
-        //     resettingAfterWreck = 0        (`mr r22, r25` with r25 == 0)
-        //   0x822F4A14  the deformation-amount pair: when this slot IS the player's and the
-        //               module's one-shot request byte (+99548) is set, resetDeformation is
-        //               forced and the byte cleared; otherwise the reset TYPE comes from +99536
-        //               and the amount from +99544. Defaults (nothing pending) are -1 / 0.0f.
-        //   0x822F4B2C  VehicleInputInterface::ResetRaceCar(...)                 ⭐ REPRODUCED
-        //   0x822F4B30+ mabResetThisFrame.SetBit(slot) (+0x100E0)                 ⭐ REPRODUCED (G67-D4)
-        //   0x822F4C14  ActiveRaceCar::ResetAfterCrash @0x822BF3A0                ⭐ REPRODUCED
-        //   0x822F4C18  if (resetDeformation) clear the glass render state        ⭐ REPRODUCED (G67-D5)
-        //
-        // ⛔ PARK 1 -- the CRASHING classification. ActiveRaceCar::IsDriveableAfterCrash and
-        //    ::IsDeformationFixedAfterCrash have no declaration or body anywhere in this tree;
-        //    guessing either would decide whether a wrecked car's transform is reset at all.
-        //    A crashing car is therefore left alone, LOUDLY.
-        // ⛔ PARK 2 -- RETIRED 2026-09-07 (measurement-guard wave). See the block below the
-        //    classification, which lands 0x822F4A14..0x822F4A78 for real. The park said the three
-        //    members "are inside maTailPadB1 and unnamed" and that "their NOTHING-PENDING values
-        //    are the console's own initialisers -- type -1 and amount 0.0f -- and those are what
-        //    is passed". THE SECOND HALF WAS STALE: two of the three had been named by the
-        //    2026-08-24 deform-land wave (miPlayerBaseDeformationTypeMirror /
-        //    mfPlayerBaseDeformAmountMirror), and HandleResetPlayerCarAction WRITES them on the
-        //    junkyard car-select confirm -- so "nothing pending" stopped being true the moment
-        //    the player picked a car. Passing the initialisers unconditionally is therefore a
-        //    divergence, not a faithful default.
-        // ⛔⛔ PARK 3 -- HALF RETIRED 2026-09-15 (issue #28). The park said "neither is on the
-        //    transform path: the bit is read by the deformation legs and ResetAfterCrash re-seats
-        //    crash bookkeeping". THE SECOND HALF WAS THE BUG, and it is issue #28 in full:
-        //    ActiveRaceCar::ResetAfterCrash @0x822BF3A0 is the ONLY writer in the whole image that
-        //    clears ActiveRaceCar::mbIsWrecked (+0x782, `stb r25, 0x782` @0x822BF4BC), and that
-        //    member is a LATCH -- IsWrecked() @0x822BFDA0 returns true on its FIRST line when it is
-        //    set, so IsDriveableAfterCrash() @0x822D48F8 answers "wreck" before it looks at the
-        //    car's damage, orientation or driveability at all.
-        //    On this build the player's ResetAfterCrash NEVER RAN. Its only other call sites are in
-        //    ProcessRaceCarCrashCompleteEvents (BrnRaceCarEntityModule_CrashExit.cpp:180/:190) and
-        //    both are gated `!IsCrashing()` / network-typed -- and the log says the player's car is
-        //    ALWAYS still flagged crashing at its own crash-complete event
-        //    (`[crash-exit] CRASH COMPLETE received for active race car 0 crashing=1`), which is
-        //    exactly why the console puts the call HERE, at the end of the reset the crash-complete
-        //    event asked for. So the very first writer to latch +0x782 wrecked the car for the rest
-        //    of the session, and every later crash -- upright, undented, all four wheels on --
-        //    still read `IsWrecked=1 isDriveable=1 fullyDrivable=1` and reset as a wreck.
-        //    MEASURED before the fix (run i28_beforeB, a 10-shot wall ladder): shot 0 DRIVE_AWAY,
-        //    then every one of the remaining nine WRECK_RESET_DEFORM, seven of them with
-        //    `isDriveable=1 fullyDrivable=1 upDot=+0.99` and four of those with
-        //    `canDriveAwayLatch=1` -- i.e. the DRIVEAWAY banner up while the game respawns the car.
-        //    The call is landed below, with the console's own argument.
-        // ⭐ THE TWO LEGS THIS PARK KEPT BACK ARE LANDED (crash parity 2026-09-23, G67-D4/D5). Both
-        //    were named long before the park was written -- mabResetThisFrame (header, DWARF :339)
-        //    and RenderParams::mu8RenderDamageFlags / mafCrackedGlassFractureAmount (BrnActiveRaceCar.h)
-        //    -- so the "unnamed" reason was stale. See the two blocks after ResetRaceCar below.
-        // ⭐ PARK 1 RETIRED 2026-08-25 (crash exit). The banner above said
-        // "ActiveRaceCar::IsDriveableAfterCrash and ::IsDeformationFixedAfterCrash have no
-        // declaration or body anywhere in this tree; guessing either would decide whether a
-        // wrecked car's transform is reset at all. A crashing car is therefore left alone,
-        // LOUDLY." Both are now reconstructed (BrnActiveRaceCar.cpp, from X360 0x822D48F8 /
-        // 0x822BFED8), so nothing is guessed -- this is the console's own classification:
-        //   0x822F4990  lbz r11, 0x52A(car)              -- mPhysicsState.mbCrashing
-        //     driveable            -> resetTransform = 0, resetDeformation = 0   (leave it be)
-        //     deformation fixed    -> resetTransform = 1, resetDeformation = 1,
-        //                             resettingAfterWreck = IsPlayer()
-        //     otherwise            -> resetTransform = 1, resetDeformation = 0
-        // ⚠️ THIS ARM IS NOW REACHABLE FOR REAL: the crash module lands in this wave, so a car
-        // whose crash has just completed can be re-requested while still flagged crashing.
-        // 0x822F4938..0x822F4954 -- the model index the console hands to ResetRaceCar's r6 slot (DWARF
-        // :1776). The GetGlobalRaceCar() inline asserts IsAttached (BrnActiveRaceCar.h:1089, 0x822F4920).
-        // Nothing reads it (see that function's banner); it is passed because the console does.
-        const s32 liVehicleIndex =
-            mpVehicleList->GetVehicleIndex( lpActiveRaceCar->GetGlobalRaceCar()->GetModelId() );
-
-        // 0x822F4958..0x822F4964 -- r25 = 0, r26 = 1 (`li r26, 1`), r22 = r25. The crashing arm
-        // (IsCrashing asserts IsAttached, BrnActiveRaceCar.h:1418, 0x822F4978) wins when the car IS
-        // crashing; otherwise 0x822F4A00 applies (r24 = IsWrecked()). See PARK 1 above.
+        // Handed to ResetRaceCar, which does not read it.
+        s32 liVehicleIndex = mpVehicleList->GetVehicleIndex( lpActiveRaceCar->GetGlobalRaceCar()->GetModelId() );
         bool lbResetTransform      = true;
         bool lbResetDeformation;
         bool lbResettingAfterWreck = false;
@@ -2616,7 +2445,7 @@ void RaceCarEntityModule::ResetActiveRaceCar(
         {
             if( lpActiveRaceCar->IsDriveableAfterCrash() )
             {
-                // The car can simply drive away -- do not move it and do not touch its damage.
+                // The car can simply drive away: do not move it and do not touch its damage.
                 lbResetTransform   = false;
                 lbResetDeformation = false;
             }
@@ -2640,197 +2469,81 @@ void RaceCarEntityModule::ResetActiveRaceCar(
             lbResetDeformation = lpActiveRaceCar->IsWrecked() != false;
         }
 
-        f32 lfHowCloseToTotalled = 0.0f;                             // f31, flt_82001CC0
+        f32 lfHowCloseToTotalled = 0.0f;
         BrnPhysics::Deformation::DeformationResetType leDeformationResetType =
-            static_cast<BrnPhysics::Deformation::DeformationResetType>( -1 );   // r29, li @0x822F4A24
+            static_cast<BrnPhysics::Deformation::DeformationResetType>( -1 );   // 0x822F4A24
 
-        // ============ 0x822F4A14..0x822F4A78 -- THE PLAYER BASE-DEFORMATION ARM ==================
-        // ⭐⭐⭐ LANDED 2026-09-07. This block is NOT optional and it is NOT the crashing arm's:
-        // all four paths above (`b loc_822F4A14` at 0x822F49B8 / 0x822F49F0 / 0x822F49FC, and the
-        // not-crashing fallthrough at 0x822F4A10) converge HERE, so it runs on EVERY
-        // ResetActiveRaceCar for a live car -- every place-on-track, every reset-pump recovery.
-        //
-        //   0x822F4A14  r10 = 0x182F8 ; lwzx r4, this, r10 ; bl GetActiveRaceCar
-        //   0x822F4A38  cmplw r31, r3 ; bne -> 0x822F4A7C          <- IS THIS SLOT THE PLAYER'S?
-        //   0x822F4A40  addis r11, this, 2 ; addi r11, r11, -0x7B24 == this + 0x184DC
-        //   0x822F4A48  lbz r10, 0(r11) ; beq -> 0x822F4A60
-        //     one-shot SET:   0x822F4A54 li r24, 1      -- FORCE mbResetDeformation
-        //                     0x822F4A58 stb r25(==0)   -- consume, then `b loc_822F4B00`
-        //     one-shot CLEAR: 0x822F4A70 lwzx r29, this, 0x184D0   -- type   = LIVE mirror
-        //                     0x822F4A74 lfsx f31, this, 0x184D8   -- amount = LIVE mirror
-        //
-        // ⚠️⚠️ THE TWO ARMS ARE MUTUALLY EXCLUSIVE, and a reading that runs them in sequence is
-        // wrong in a way that matters. The one-shot arm BRANCHES PAST the mirror reads
-        // (`b loc_822F4B00` at 0x822F4A5C), so a forced reset carries type -1 / amount 0.0f --
-        // NOT the mirror's values. And the mirror arm never forces mbResetDeformation, which
-        // stays IsWrecked(). So the console does NOT "force a reset and re-arm invincibility on
-        // every player place-on-track": it re-arms the deformation TYPE, and the type is what
-        // ResetDeformation @0x82639D60 turns into mfNoDamageTimer = 1.5f + set 4 when it is 1.
-        //
-        // ⭐ WHAT ACTUALLY CHANGES ON THIS BUILD. The one-shot's only arm site is HandleGameActions
-        // case 97 (0x8230C6C8) -- E_ACTION_BODY_SHOP_DRIVE_THRU, the repair shop, landed 2026-09-23
-        // (G68-D7); until then it was permanently false and the mirror arm always won. It is
-        // armed only by a repair, so a normal respawn still takes the mirror arm. The mirror is written by
-        // HandleResetPlayerCarAction's unlock-deformation step (the junkyard car-select confirm,
-        // whose builder calls the type field `liInCarSelect` and writes 1) and by
-        // AddRaceCarToStartingGridOrFreeburnLobby. So on a normal boot this hands the console's own
-        // queued reset type through instead of a hard -1 -- which is exactly the arm that decides
-        // whether a placed car spends 1.5 s unable to deform. WE WERE LESS INVINCIBLE THAN THE
-        // CONSOLE HERE; the [reset-mirror] line below prints both halves so a run can say which.
-        //
-        // ⭐⭐ DOES THIS HURT THE PLAYER? MEASURED, NOT ASSUMED (2026-09-07). Landing this makes the
-        // console's 1.5 s no-damage window real on every deformation-resetting respawn, so the
-        // obvious worry is that an ordinary player who crashes just after a respawn gets a crash
-        // that cannot dent. Over the whole banked run corpus (108 runs contributing), the gap from
-        // a `resetDeform=1` respawn to the NEXT crash entry splits cleanly in two populations:
-        //     HARNESS-driven pairs (a sweep shot fires the moment the settle gate opens):
-        //         11 pairs, 10 INSIDE the 90-frame window, min 37 frames (0.62 s)
-        //     ORDINARY pairs (reset pump -> drive -> crash):
-        //         44 pairs, ZERO inside it, min 254 frames (4.23 s), median 1069 (17.8 s)
-        // No overlap: the shortest ordinary gap is 2.8x the window. The reason is physical -- the
-        // reset pump seats a wrecked car AT REST (`vel (0,0,0)` on its own [teleport] line), and a
-        // car accelerating from a standstill cannot reach a damaging speed and meet something in
-        // 1.5 s. Confirmed live on run mg_B1: the ordinary crash's 37 [absorb] lines all read
-        // `set 0` with the timer already expired, and the [dent-guard] instrument stayed silent for
-        // 3,526 presents and then fired for 39 -- the ones right after the wreck-respawn.
-        // ⇒ THE WINDOW THIS RESTORES BELONGS TO THE HARNESS, NOT THE PLAYER. What it does change is
-        // the crash CORPUS: a sweep shot IS a place-on-track, so the guard in BrnDeformationSensor
-        // .cpp and crash_sweep_report.py's discard are what keep that out of the numbers.
-        //
-        // ⭐ THE NON-player arm (0x822F4A7C..0x822F4AFC) -- LANDED 2026-09-23 (crash parity G67-D3).
-        //    `ldx this+0x18358 ; rlwinm 0,1,1` == GetGameModeFlag(KU_FLAG_AI_PERSISTENT_DAMAGE),
-        //    or `lbzx this+0x18345` == mbIsInOnlineGameMode; on either, lfHowCloseToTotalled =
-        //    GetGlobalRaceCar()->mfPersistentDamage (lfs f31, 0xA0) and the type stays -1. The old
-        //    PARK called both flags unnamed with no writer; both are named and written in
-        //    ModeArming.cpp (mxGameModeFlags :143, mbIsInOnlineGameMode :92). Its producer is the
-        //    persistent-damage arm of ProcessRaceCarCrashCompleteEvents (G67-D1), so a Road Rage /
-        //    Survivor / Marked Man rival respawns carrying 0.3 / 0.6 / 0.9 initial deformation.
-        // The console spells this test as `GetActiveRaceCar(*(this+0x182F8))` and compares the
-        // returned POINTER with r31 (0x822F4A34/0x822F4A38); DWARF lists GetPlayerActiveRaceCar.
         if( lpActiveRaceCar == GetPlayerActiveRaceCar() )
         {
+            // A pending request (the body shop) forces a deformation reset once and leaves type and amount at
+            // their defaults (0x822F4A54..0x822F4A5C); otherwise both come from the module (0x822F4A60).
             if( mbPlayerBaseDeformRequestPending )
             {
-                lbResetDeformation               = true;    // li r24, 1   @0x822F4A54
-                mbPlayerBaseDeformRequestPending = false;   // stb r25, 0  @0x822F4A58
+                lbResetDeformation               = true;
+                mbPlayerBaseDeformRequestPending = false;
             }
             else
             {
                 leDeformationResetType =
-                    static_cast<BrnPhysics::Deformation::DeformationResetType>(
-                        miPlayerBaseDeformationTypeMirror );          // lwzx @0x822F4A70
-                lfHowCloseToTotalled = mfPlayerBaseDeformAmountMirror; // lfsx @0x822F4A74
+                    static_cast<BrnPhysics::Deformation::DeformationResetType>( miPlayerBaseDeformationTypeMirror );
+                lfHowCloseToTotalled = mfPlayerBaseDeformAmountMirror;
             }
         }
         else if( GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_AI_PERSISTENT_DAMAGE ) ||
                  mbIsInOnlineGameMode )
         {
-            lfHowCloseToTotalled = lpActiveRaceCar->GetGlobalRaceCar()->GetPersistentDamage();   // lfs f31, 0xA0 @0x822F4AC4
-            // 0x822F4AC8..0x822F4AFC (:1896, string @0x8201E5C4). The upper bound is `blt` against
-            // flt_82001C98 == 1.0f, so it is STRICT; IncreasePersistentDamage never leaves 1.0f.
-            // It lives only on this arm -- both player arms branch past it (0x822F4A5C/0x822F4A78).
+            lfHowCloseToTotalled = lpActiveRaceCar->GetGlobalRaceCar()->GetPersistentDamage();
             CGS_ASSERT_AT( lfHowCloseToTotalled >= 0.0f && lfHowCloseToTotalled < 1.0f,
                         "lfHowCloseToTotalled >= 0.0f && lfHowCloseToTotalled < 1.0f" , CGS_ARTIST_FILE, 1896);
         }
 
-        // 0x822F4B0C `vspltisw v2, 0` -- the ANGULAR velocity argument is a hard zero; only the
-        // linear velocity this call was handed travels through.
-        lpVehicleInputInterface->ResetRaceCar(
+        lpVehicleInterface->ResetRaceCar(
             static_cast<u32>( leActiveRaceCarIndex ),
-            lrTransform, lrVelocity, rw::math::vpu::GetVector3_Zero(),
+            lTransform, lLinearVelocity, rw::math::vpu::GetVector3_Zero(),
             static_cast<u8>( liVehicleIndex ),
             lbResetTransform, lbResetDeformation,
             lfHowCloseToTotalled, lbResettingAfterWreck,
             leDeformationResetType );
 
-        // ---- 0x822F4B30..0x822F4C10 -- THIS SLOT WAS RESET THIS FRAME (G67-D4) ------------
-        //   addis r26, r30, 1 ; addi r26, r26, 0xE0     -- this + 0x100E0 == mabResetThisFrame
-        //   cmplwi r27, 8 ; blt                         -- the inlined BitArray<8>::SetBit bound:
-        //       "Index: " << slot << ", Number of bits: " << 8          (CgsBitArray.h:222)
-        //   li r9,1 ; clrldi r10,r27,58 ; rlwinm r11,r27,29,3,28 ; ldx ; sld ; or ; stdx
-        // Unconditional on this live-car arm: every classification branch above reaches it. Its
-        // two readers are SetPaddingForResetRaceCars (GenerateSceneUpdateEvents' tail, which
-        // drops the reset car's scene-volume padding and then clears the array) and the glass
-        // event skip in ReadUpdatedActiveRaceCarDataFromPhysics (0x822E8AA0) -- until this store
-        // landed both saw an always-empty array.
+        // Read by SetPaddingForResetRaceCars and by ReadUpdatedActiveRaceCarDataFromPhysics (0x822E8AA0).
         mabResetThisFrame.SetBit( static_cast<u32>( leActiveRaceCarIndex ) );
 
-        // ---- 0x822F4C14 -- THE CRASH BOOK-KEEPING RE-SEAT. See PARK 3 above. --------------
-        // The console's argument is `cntlzw r9, (u8)r24 ; extrwi r4, r9, 1, 26` at
-        // 0x822F4C04/0x822F4C0C -- the standard "== 0" idiom on r24, and r24 is the same
-        // register it had just passed to ResetRaceCar as the resetDeformation bool
-        // (`mr r8, r24` @0x822F4B08). So lbKeepVerletOffsets == !lbResetDeformation: a reset
-        // that does NOT reset the deformation keeps the verlet offsets the dents live in.
+        // A reset that keeps the deformation keeps the verlet offsets its dents live in (0x822F4C04).
         lpActiveRaceCar->ResetAfterCrash( !lbResetDeformation );
 
-        // ---- 0x822F4C18..0x822F4C40 -- A DEFORMATION RESET REPAIRS THE GLASS (G67-D5) -------
-        //   cmplwi r30, 0 ; beq -> exit              -- r30 == (u8)r24, the same resetDeformation
-        //   stb r25(0), 0x1BF6(car)                  -- mRenderParams(+0x7E0).mu8RenderDamageFlags
-        //   li r10, 8 ; mtctr ; stw r9(0), 0(r11) ; addi 4 ; bdnz   from +0x1BF8
-        //                                            -- mafCrackedGlassFractureAmount[0..7]
-        // Only these 33 bytes: the equalisation / scale factors after them are left alone. Before
-        // this landed a wreck respawn kept its smashed panes hidden (excludeMeshBits) and its
-        // cracks drawn -- RenderParams::Reset (Construct/Prepare only) was their only clear.
         if( lbResetDeformation )
         {
-            ActiveRaceCar::RenderParams* lpRenderParams = lpActiveRaceCar->GetRenderParams();
-            lpRenderParams->SetRenderDamageFlag( 0 );
-            for( u32 luPane = 0; luPane < 8; ++luPane )
-            {
-                lpRenderParams->SetCrackedGlassFractureAmountN( luPane, 0.0f );
-            }
+            lpActiveRaceCar->GetRenderParams()->ResetRenderDamageFlag();
+            lpActiveRaceCar->GetRenderParams()->ResetCrackedGlassFractureAmounts();
         }
-
-        return;
     }
-
-    if( !lpActiveRaceCar->IsWaitingForPlacement() )
+    else if( lpActiveRaceCar->IsWaitingForPlacement() )
     {
-        // Console: neither arm. A slot that is merely ATTACHED (still streaming) is left
-        // alone; so is an INACTIVE one.
-        return;
+        const CgsID lModelID = lpActiveRaceCar->GetGlobalRaceCar()->GetModelId();
+        const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex( lModelID );
+        const BrnResource::VehicleListEntry* lpVehicleListEntry = mpVehicleList->GetVehicleData( lModelID );
+        CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1934);
+
+        // Only the strength stat is used (lbz 0x9B of the list entry, 0x822F4CB8).
+        BrnResource::CarStatsCollection lCarStatsCollection;
+        lpVehicleListEntry->GetGamePlayData()->GetCarStats( &lCarStatsCollection );
+
+        CGS_ASSERT_AT( mRaceCarStreamer.GetCarModelId(
+                        static_cast<s32>( lpActiveRaceCar->GetActiveRaceCarIndex() ) ) == lpActiveRaceCar->GetGlobalRaceCar()->GetModelId(),
+                    "mRaceCarStreamer.GetCarModelId( lpActiveRaceCar->GetActiveRaceCarIndex() ) "
+                    "== lpActiveRaceCar->GetGlobalRaceCar()->GetModelId()" , CGS_ARTIST_FILE, 1939);
+        CGS_ASSERT_AT( mRaceCarStreamer.IsRaceCarLoaded(
+                        static_cast<s32>( lpActiveRaceCar->GetActiveRaceCarIndex() ) ),
+                    "mRaceCarStreamer.IsRaceCarLoaded( lpActiveRaceCar->GetActiveRaceCarIndex() )",
+                    CGS_ARTIST_FILE, 1940);
+
+        // A livery picked in the junkyard's modification screen (IsInCarModScreen) re-creates the player's car
+        // without resetting its physics state.
+        lpActiveRaceCar->Create( lpVehicleInterface,
+                                 mpVehicleList->GetVehicleData( liVehicleIndex )->GetAttribCollectionKey()->GetHashKey(),
+                                 lTransform, lLinearVelocity,
+                                 IsInCarModScreen(), lCarStatsCollection.miStrengthLevel );
     }
-
-    // ---- the PROMOTE arm (asm 0x822F4C50..0x822F4D90) ----------------------------------
-    // 0x822F4C54/58: out-of-line GetGlobalRaceCar (its own null assert), GetModelId.
-    const CgsID lModelID = lpActiveRaceCar->GetGlobalRaceCar()->GetModelId();
-    const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex( lModelID );                    // 0x822F4C70
-    const BrnResource::VehicleListEntry* lpVehicleListEntry =
-        mpVehicleList->GetVehicleData( lModelID );                                            // 0x822F4C80
-    CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1934);       // X360 :1934
-
-    // The strength stat the console reads at lpVehicleListEntry+155 (`lbz r26, 0x9B(r29)`,
-    // 0x822F4CB8): the one live byte of the inlined GetCarStats.
-    BrnResource::CarStatsCollection lCarStatsCollection;
-    lpVehicleListEntry->GetGamePlayData()->GetCarStats( &lCarStatsCollection );
-
-    CGS_ASSERT_AT( mRaceCarStreamer.GetCarModelId(
-                    static_cast<s32>( lpActiveRaceCar->GetActiveRaceCarIndex() ) ) == lpActiveRaceCar->GetGlobalRaceCar()->GetModelId(),
-                "mRaceCarStreamer.GetCarModelId( lpActiveRaceCar->GetActiveRaceCarIndex() ) "
-                "== lpActiveRaceCar->GetGlobalRaceCar()->GetModelId()" , CGS_ARTIST_FILE, 1939);   // X360 :1939
-    CGS_ASSERT_AT( mRaceCarStreamer.IsRaceCarLoaded(
-                    static_cast<s32>( lpActiveRaceCar->GetActiveRaceCarIndex() ) ),
-                "mRaceCarStreamer.IsRaceCarLoaded( lpActiveRaceCar->GetActiveRaceCarIndex() )",
-                CGS_ARTIST_FILE, 1940);                                                      // X360 :1940
-
-    // G67-D6 (crash parity 2026-09-23): `lis r11,1 ; ori r11,r11,0x86CA ; lbzx r30, r30, r11`
-    // @0x822F4D38..0x822F4D48 -- module+0x186CA (100042) == mbInCarModScreen (DWARF :445), passed
-    // as r7 (`mr r7, r30` @0x822F4D70) into AddHandlingModel, which forwards
-    // (a5 && muType == PLAYER) to CreateRaceCar as lbDisablePhysicsStateReset. A livery picked
-    // in the junkyard's modification screen re-promotes the player car WITHOUT resetting its
-    // physics state. (This read used to be pinned to false under a "[FLAG] not modelled" note
-    // that also gave the wrong offset, 0x1874A; the member's writer, HandleGameActions case 76,
-    // lands with it.)
-    const bool lbResettingPhysicsState = mbInCarModScreen;
-
-    // ⭐ THE STATE WRITE. muState = E_STATE_ACTIVE, mbAIToBeActivated = true,
-    // mbChangeCollisionState = false, mbChangeCullingGroup = false.
-    lpActiveRaceCar->BecomeActiveForReset();
-
-    lpActiveRaceCar->AddHandlingModel( lpVehicleInputInterface,
-                                       mpVehicleList->GetVehicleData( liVehicleIndex )->GetAttribCollectionKeyHash(),
-                                       lrTransform, lrVelocity,
-                                       lbResettingPhysicsState, lCarStatsCollection.miStrengthLevel );
 }
 
 // ============================================================================
@@ -3096,72 +2809,74 @@ void RaceCarEntityModule::RemoveAllRaceCars(RaceCarEntityModuleIO::OutputBuffer_
 // no vector instruction at all.
 // ============================================================================
 EActiveRaceCarIndex RaceCarEntityModule::AttachActiveRaceCar(
-        RaceCar* lpRaceCar, EActiveRaceCarIndex leActiveRaceCarIndex )
+        RaceCar* lpRaceCar, EActiveRaceCarIndex leActiveRaceCarIndexToUse )
 {
-    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 2112);                       // X360 :2112
-    CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-    CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 2113);          // X360 :2113
-    CGS_ASSERT_AT(!lpRaceCar->HasActiveRaceCar(), "!lpRaceCar->HasActiveRaceCar()", CGS_ARTIST_FILE, 2114);  // X360 :2114
+    EActiveRaceCarIndex leActiveRaceCarIndex;
+    ActiveRaceCar* lpActiveRaceCar;
+    bool lbIsPlayerCar;
 
-    EActiveRaceCarIndex leSlot = leActiveRaceCarIndex;
+    CGS_ASSERT_AT( lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 2112 );
+    CGS_ASSERT_AT( lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 2113 );
+    CGS_ASSERT_AT( !lpRaceCar->HasActiveRaceCar(), "!lpRaceCar->HasActiveRaceCar()", CGS_ARTIST_FILE, 2114 );
 
-    if( leActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID )
+    if( leActiveRaceCarIndexToUse == E_ACTIVE_RACE_CAR_INDEX_INVALID )
     {
         if( lpRaceCar->GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_INVALID )
         {
-            s32 liFree = 0;
-            while( liFree < E_ACTIVE_RACE_CAR_INDEX_COUNT
-                   && GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liFree ) )->IsAttached() )
+            for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 leActiveRaceCarIndex++ )
             {
-                ++liFree;
+                ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
+
+                if( lpActiveRaceCar->IsInactive() )
+                {
+                    break;
+                }
             }
 
-            CGS_ASSERT( liFree < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                        "Ran out of active race cars to use" );              // X360 :2132
-            leSlot = static_cast<EActiveRaceCarIndex>( liFree );
+            CGS_ASSERT_STREAM_AT( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                        "Ran out of active race cars to use", CGS_ARTIST_FILE, 2132 );
         }
         else
         {
-            leSlot = lpRaceCar->GetActiveRaceCarIndex();
-            CGS_ASSERT( !GetActiveRaceCar( leSlot )->IsAttached(),
-                        "Error attaching car, previous index is already attached" );  // X360 :2138
+            leActiveRaceCarIndex = lpRaceCar->GetActiveRaceCarIndex();
+            CGS_ASSERT_AT( !GetActiveRaceCar( leActiveRaceCarIndex )->IsAttached(),
+                        "Error attaching car, previous index is already attached", CGS_ARTIST_FILE, 2138 );
         }
     }
     else
     {
-        CGS_ASSERT_AT( !GetActiveRaceCar( leSlot )->IsAttached(),
-                    "!GetActiveRaceCar(leActiveRaceCarIndex)->IsAttached()", CGS_ARTIST_FILE, 2144);        // X360 :2144
+        leActiveRaceCarIndex = leActiveRaceCarIndexToUse;
+        CGS_ASSERT_AT( !GetActiveRaceCar( leActiveRaceCarIndex )->IsAttached(),
+                    "!GetActiveRaceCar(leActiveRaceCarIndex)->IsAttached()", CGS_ARTIST_FILE, 2144 );
     }
 
-    CGS_ASSERT( leSlot >= E_ACTIVE_RACE_CAR_INDEX_0,
-                "No active race cars available to make race car active" );   // X360 :2147
-    CGS_ASSERT_AT( leSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2148);    // X360 :2148
+    CGS_ASSERT_STREAM_AT( leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                "No active race cars available to make race car " << lpRaceCar->GetGlobalRaceCarIndex() << " active",
+                CGS_ARTIST_FILE, 2147 );
+    CGS_ASSERT_AT( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2148 );
 
-    ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leSlot );
-
+    lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
     lpActiveRaceCar->Prepare();
-    // The car copies the module's in-game-mode byte and nothing else. Offline free burn has no
-    // game mode (ModeManager::IsInGameMode() is mpCurrentGameMode != NULL, and the byte is raised
-    // only by HandlePrepareForModeAction, game action 23 inside a mode), so the player leaves the
-    // junkyard on the pad ignition of ActiveRaceCar::UpdateEngineState: engine OFF at the exit
-    // attach, cranked by the throttle, switched off after 15 s standing idle.
-    const bool lbInGameMode = mbIsInGameMode;
-    lpActiveRaceCar->SetInGameMode( lbInGameMode );            // this[99140] -> car+0x777
-    lpActiveRaceCar->Attach( lpRaceCar, mbCarSelectDontStreamAudio );
+    lpActiveRaceCar->SetInCurrentGameMode( mbIsInGameMode );
+    lpActiveRaceCar->Attach( lpRaceCar, mbInCarSelectScreen );   // 0x822F50F8 reads module+0x186C9
 
-    // The streamer's "stream this car's audio" flag: true only for the PLAYER's car, and
-    // only when we are not sitting in the car-select screen with audio streaming disabled.
-    const bool lbStreamAudio =
-        ( !mbInCarSelectScreen || !mbCarSelectDontStreamAudio )
-        && lpRaceCar->GetType() == E_RACE_CAR_TYPE_PLAYER;
+    // The streamer takes the player's sound bank with this flag; the car-select screen can keep it out.
+    if( mbInCarSelectScreen && mbCarSelectDontStreamAudio )
+    {
+        lbIsPlayerCar = false;
+    }
+    else
+    {
+        lbIsPlayerCar = ( lpRaceCar->GetType() == E_RACE_CAR_TYPE_PLAYER );
+    }
 
-    mRaceCarStreamer.AddVehicleData( leSlot,
-                                     lpRaceCar->GetModelId(),
-                                     lpRaceCar->GetWheelModelId(),
-                                     lbStreamAudio );
+    mRaceCarStreamer.AddVehicleData( leActiveRaceCarIndex, lpRaceCar->GetModelId(), lpRaceCar->GetWheelModelId(),
+                                     lbIsPlayerCar );
 
-    return leSlot;
+    return leActiveRaceCarIndex;
 }
 
 // ============================================================================
@@ -3255,62 +2970,56 @@ void RaceCarEntityModule::SetupCarColour( EActiveRaceCarIndex leActiveRaceCarInd
     ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
     RaceCar*       lpRaceCar       = lpActiveRaceCar->GetGlobalRaceCar();
 
-    if( lpRaceCar->GetColourIndex() != -1 )
+    if( lpRaceCar->GetColourIndex() == -1 )
     {
-        return;
-    }
-
-    if( leActiveRaceCarIndex == mePlayerActiveRaceCarIndex )
-    {
-        lpRaceCar->SetColourIndex( lpActiveRaceCar->GetDefaultColourIndex() );
-        lpRaceCar->SetColourPalette( lpActiveRaceCar->GetDefaultPaletteIndex() );
-        CGS_ASSERT( lpRaceCar->GetColourPalette() < E_NUM_PALETTES, "Invalid Palette Index: " );  // :2269
-        CGS_ASSERT( lpRaceCar->GetColourIndex() <
-                        mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].GetNumColours(),
-                    "Invalid Colour Index: " );                                                   // :2270
-    }
-    else
-    {
-        lpRaceCar->SetColourPalette( lpActiveRaceCar->GetDefaultPaletteIndex() );
-        CGS_ASSERT( lpRaceCar->GetColourPalette() < E_NUM_PALETTES, "Invalid Palette Index: " );  // :2275
-
-        if( mbIsInGameMode
-            && IsCarColourInUse( lpRaceCar->GetColourPalette(), lpActiveRaceCar->GetDefaultColourIndex() ) )
+        if( leActiveRaceCarIndex == mePlayerActiveRaceCarIndex )
         {
-            if( !GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS ) )
-            {
-                lpRaceCar->SetColourIndex( GetRandomCarColour( lpRaceCar->GetColourPalette(), -1 ) );
-                CGS_ASSERT( lpRaceCar->GetColourIndex() <
-                                mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].GetNumColours(),
-                            "Invalid Colour Index: " );                                           // :2284
-            }
-            else
-            {
-                lpRaceCar->SetColourIndex( KI_BLACK_CAR_COLOUR_INDEX );
-                CGS_ASSERT( lpRaceCar->GetColourIndex() <
-                                mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].GetNumColours(),
-                            "Invalid Colour Index: " );                                           // :2289
-            }
+            lpRaceCar->SetColourIndex( lpActiveRaceCar->GetDefaultColourIndex() );
+            lpRaceCar->SetColourPalette( lpActiveRaceCar->GetDefaultPaletteIndex() );
+            CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourPalette() < E_NUM_PALETTES,
+                "Invalid Palette Index: " << lpRaceCar->GetColourPalette(), CGS_ARTIST_FILE, 2269 );
+            CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                        "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 2270 );
         }
         else
         {
-            if( !GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS ) )
+            lpRaceCar->SetColourPalette( lpActiveRaceCar->GetDefaultPaletteIndex() );
+            CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourPalette() < E_NUM_PALETTES,
+                "Invalid Palette Index: " << lpRaceCar->GetColourPalette(), CGS_ARTIST_FILE, 2275 );
+
+            if( mbIsInGameMode
+                && IsCarColourInUse( lpRaceCar->GetColourPalette(), lpActiveRaceCar->GetDefaultColourIndex() ) )
             {
-                lpRaceCar->SetColourIndex( lpActiveRaceCar->GetDefaultColourIndex() );
-                CGS_ASSERT( lpRaceCar->GetColourIndex() <
-                                mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].GetNumColours(),
-                            "Invalid Colour Index: " );                                           // :2297
+                if( !GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS ) )
+                {
+                    lpRaceCar->SetColourIndex( GetRandomCarColour( lpRaceCar->GetColourPalette(), -1 ) );
+                    CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                                "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 2284 );
+                }
+                else
+                {
+                    lpRaceCar->SetColourIndex( KI_BLACK_CAR_COLOUR_INDEX );
+                    CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                                "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 2289 );
+                }
             }
             else
             {
-                lpRaceCar->SetColourIndex( KI_BLACK_CAR_COLOUR_INDEX );
-                CGS_ASSERT( lpRaceCar->GetColourIndex() <
-                                mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].GetNumColours(),
-                            "Invalid Colour Index: " );                                           // :2302
+                if( !GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS ) )
+                {
+                    lpRaceCar->SetColourIndex( lpActiveRaceCar->GetDefaultColourIndex() );
+                    CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                                "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 2297 );
+                }
+                else
+                {
+                    lpRaceCar->SetColourIndex( KI_BLACK_CAR_COLOUR_INDEX );
+                    CGS_ASSERT_STREAM_AT( lpRaceCar->GetColourIndex() < mCarColoursResource->maPalettes[lpRaceCar->GetColourPalette()].miNumColours,
+                                "Invalid Colour Index: " << lpRaceCar->GetColourIndex(), CGS_ARTIST_FILE, 2302 );
+                }
             }
         }
     }
-
 }
 
 // ============================================================================
@@ -3352,7 +3061,7 @@ namespace
 //                              or ActiveRaceCar::RequestPlaceOnTrack ............ direct
 //       -> PlaceOnTrackManager::PrePhysicsUpdate @0x822F6DF8
 //         -> RaceCarEntityModule::ResetActiveRaceCar @0x822F4880  (muState == 2 arm)
-//           -> ActiveRaceCar::BecomeActiveForReset  ... muState = E_STATE_ACTIVE
+//           -> ActiveRaceCar::Create  ... muState = E_STATE_ACTIVE
 //                                                      mbAIToBeActivated = true  (+0x781)
 //             -> PreSceneUpdate @0x8230D928's per-slot leg (0x8230DB8C..0x8230DC7C)
 //               -> RaceCarAIInterface::ActivateRaceCar @0x822FD610   == E_EVENT_ACTIVATE_RACE_CAR
@@ -3449,162 +3158,113 @@ namespace
 // ============================================================================
 void RaceCarEntityModule::PlaceRaceCarOnLoad( RaceCar* lpRaceCar )
 {
-    // 0x822CE5B8 -- fetched BEFORE the type assert, and reused by every non-player arm below.
     ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();
 
-    CGS_ASSERT_AT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                "muType < E_RACE_CAR_TYPE_COUNT" , CGS_ARTIST_FILE_BRNRACECAR_H, 577);                     // BrnRaceCar.h:577
-
-    // ---- the PLAYER arm (0x822CE5F8..0x822CE66C) -------------------------------------------
-    if( lpRaceCar->GetType() == E_RACE_CAR_TYPE_PLAYER )
+    if( lpRaceCar->IsPlayerDriven() )
     {
-        if( mbIsInOnlineGameMode )                                      // +0x18345 (99141)
+        if( mbIsInOnlineGameMode )
         {
-            // 0x822CE620: `li r5, 1 ; fmr f1, f2` with f2 == flt_82001CC0 == 0.0 -- both floats
-            // are the same zero literal.
             lpRaceCar->RequestResetOnTrack( 0.0f, BrnAI::E_RESET_TYPE_STANDARD, 0.0f );
         }
         else
         {
-            // 0x822CE628..0x822CE66C: GetDirection, GetPosition, then a second
-            // RaceCar::GetActiveRaceCar (0x822CE65C) whose result takes the request.
-            const Vector3 lDirection = lpRaceCar->GetDirection();
-            const Vector3 lPosition  = lpRaceCar->GetPosition();
-            lpRaceCar->GetActiveRaceCar()->RequestPlaceOnTrack( lPosition, lDirection, 0.0f );
+            lpRaceCar->GetActiveRaceCar()->RequestPlaceOnTrack( lpRaceCar->GetPosition(),
+                                                                lpRaceCar->GetDirection(), 0.0f );
         }
-        return;
     }
-
-    // ---- NON-PLAYER: pick the arm (0x822CE670..0x822CE6A4) ---------------------------------
-    const bool lbRacing =
-        lpActiveRaceCar->IsOnRaceStartState( ActiveRaceCar::E_RACE_START_STATE_RACING );
-
-    if( lbRacing && !mbPlayerRollsOnEventStart )                        // +0x18351 (99153)
+    else
     {
-        // ================= ARM A (0x822CE6A8) ===============================================
-        if( mbIsInGameMode )                                            // +0x18344 (99140)
+        BrnAI::EResetType leResetType;
+        f32 lfResetDistance = 0.0f;
+        f32 lfResetSpeed;
+
+        if( !lpActiveRaceCar->IsOnRaceStartState( ActiveRaceCar::E_RACE_START_STATE_RACING ) || mbPlayerRollsOnEventStart )
         {
-            // ---- A2 (0x822CE804): the mode's own reset style ------------------------------
-            const bool lbResetBehind = GetGameModeFlag(
-                BrnGameState::GameModeParams::KU_FLAG_AI_RESET_ON_TRACK_BEHIND );
+            if( meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN )
+            {
+                leResetType  = BrnAI::E_RESET_TYPE_AWAY_FROM_PLAYER;
+                lfResetSpeed = 0.0f;
+            }
+            else if( mbSpawnAIBehindStartGrid )
+            {
+                // Stagger the rivals behind the player, one separation per opponent.
+                CGS_ASSERT_AT( lpActiveRaceCar->GetGlobalRaceCar()->GetOpponentIndex() != -1,
+                            "lpActiveRaceCar->GetGlobalRaceCar()->GetOpponentIndex() != -1", CGS_ARTIST_FILE, 2351);
 
-            const BrnAI::EResetType leType = lbResetBehind
-                ? BrnAI::E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE            // li r5, 3
-                : BrnAI::E_RESET_TYPE_STANDARD;                          // li r5, 1
-            const f32 lfDistance = lbResetBehind ? KF_RESET_ON_TRACK_DISTANCE_BEHIND : 0.0f;        // flt_820148B4 / f30
+                f32 lfDistanceOffset =
+                    lpActiveRaceCar->GetGlobalRaceCar()->GetOpponentIndex() * KF_RESET_AT_MODE_START_SEPARATION;
 
-            lpRaceCar->RequestResetOnTrack( KF_RESET_ON_TRACK_IN_RANGE_SPEED, leType, lfDistance );
+                if( mbIsInGameMode )
+                {
+                    lfDistanceOffset = ( lfDistanceOffset / miOpponentCount ) * 7.0f;   // 0x820054D0
+                }
 
-            return;
+                leResetType = BrnAI::E_RESET_TYPE_BEHIND_PLAYER_RACE_START;
+
+                if( meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE )
+                {
+                    lfResetDistance = -KF_RESET_AT_MODE_START_DISTANCE_ROAD_RAGE - lfDistanceOffset;
+                }
+                else
+                {
+                    lfResetDistance = -KF_RESET_AT_MODE_START_DISTANCE - lfDistanceOffset;
+                }
+
+                lfResetSpeed = 0.0f;
+
+
+            }
+            else
+            {
+                lpActiveRaceCar->RequestPlaceOnTrack( lpRaceCar->GetPosition(), lpRaceCar->GetDirection(), 0.0f );
+                return;
+            }
         }
-
-        // ---- A1 (0x822CE6C0): keep the car near the player ---------------------------------
-        ActiveRaceCar* lpPlayerCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );   // +0x182F8
-
-        bool lbDropWhereItIs = !lpPlayerCar->IsActive();                // 0x822CE6D4..0x822CE6E4
-
-        if( !lbDropWhereItIs )
+        else if( !mbIsInGameMode )
         {
-            // 0x822CE700..0x822CE754: `vmsum3fp128 v0, v0, v0` -- the THREE-lane squared
-            // magnitude of (player position - this car's position), compared against
-            // flt_8201BCC4 == 62500.0f == 250 m squared (`vcmpgtfp.` all-true: a NaN stays near).
-            const Vector3 lCarPosition    = lpRaceCar->GetPosition();
-            const Vector3 lPlayerPosition = lpPlayerCar->GetPosition();
-            const rw::math::vpu::VectorIntrinsic lDeltaIntrinsic = { lPlayerPosition.mV.x - lCarPosition.mV.x,
-                                     lPlayerPosition.mV.y - lCarPosition.mV.y,
-                                     lPlayerPosition.mV.z - lCarPosition.mV.z,
-                                     0.0f }; const Vector3 lDelta(lDeltaIntrinsic);
-            const f32 lfDistanceSquared =
-                lDelta.mV.x * lDelta.mV.x + lDelta.mV.y * lDelta.mV.y + lDelta.mV.z * lDelta.mV.z;
+            ActiveRaceCar* lpActivePlayerRaceCar = GetPlayerActiveRaceCar();
 
-            lbDropWhereItIs = ( lfDistanceSquared > KF_MIN_DISTANCE_FOR_RESET_NEAR_PLAYER * KF_MIN_DISTANCE_FOR_RESET_NEAR_PLAYER );
+            if( !lpActivePlayerRaceCar->IsActive() )
+            {
+                lpActiveRaceCar->RequestPlaceOnTrack( lpRaceCar->GetPosition(), lpRaceCar->GetDirection(), 0.0f );
+                return;
+            }
+
+            if( rw::math::vpu::MagnitudeSquared( lpActivePlayerRaceCar->GetPosition() - lpRaceCar->GetPosition() ) >
+                KF_MIN_DISTANCE_FOR_RESET_NEAR_PLAYER * KF_MIN_DISTANCE_FOR_RESET_NEAR_PLAYER )
+            {
+                lpActiveRaceCar->RequestPlaceOnTrack( lpRaceCar->GetPosition(), lpRaceCar->GetDirection(), 0.0f );
+                return;
+            }
+
+            BrnAI::AIModuleIO::ResetOnTrackRequest lRequest;
+            BrnAI::BuzzBy::MaintainAheadOrBehind( &lRequest,
+                                                  lpRaceCar->GetPosition(), lpRaceCar->GetDirection(),
+                                                  lpActivePlayerRaceCar->GetPosition(),
+                                                  lpActivePlayerRaceCar->GetVelocity(),
+                                                  lpActivePlayerRaceCar->GetDirection() );
+            leResetType     = lRequest.GetResetType();
+            lfResetSpeed    = lRequest.GetResetSpeed();
+            lfResetDistance = lRequest.GetResetDistance();
         }
-
-        if( lbDropWhereItIs )
+        else
         {
-            // loc_822CE9A0: GetDirection, GetPosition, RequestPlaceOnTrack(r29, pos, dir, 0.0).
-            lpActiveRaceCar->RequestPlaceOnTrack( lpRaceCar->GetPosition(),
-                                                  lpRaceCar->GetDirection(),
-                                                  0.0f );
-
-            return;
+            if( GetGameModeFlag( BrnGameState::GameModeParams::KU_FLAG_AI_RESET_ON_TRACK_BEHIND ) )
+            {
+                lfResetSpeed    = KF_RESET_ON_TRACK_IN_RANGE_SPEED;
+                leResetType     = BrnAI::E_RESET_TYPE_BEHIND_PLAYER_ROAD_RAGE;
+                lfResetDistance = KF_RESET_ON_TRACK_DISTANCE_BEHIND;
+            }
+            else
+            {
+                lfResetSpeed    = KF_RESET_ON_TRACK_IN_RANGE_SPEED;
+                leResetType     = BrnAI::E_RESET_TYPE_STANDARD;
+                lfResetDistance = 0.0f;
+            }
         }
 
-        // 0x822CE780..0x822CE7E4: the five poses in the console's argument registers --
-        //   v1 car position, v2 car direction (RaceCar getters), v3 player position,
-        //   v4 player velocity, v5 player direction (ActiveRaceCar getters) --
-        // into the static leaf, the request on the stack (var_B0) in r3; then
-        // 0x822CE7E8..0x822CE7FC: RequestResetOnTrack(f1 <- +4 speed, r5 <- +0xC type,
-        // f2 <- +8 distance). [FX-AIBUZZ 2026-09-24: was the A1-buzzBy-PARKED no-op]
-        const Vector3 lPlayerDirection = lpPlayerCar->GetDirection();
-        const Vector3 lPlayerVelocity  = lpPlayerCar->GetVelocity();
-        const Vector3 lPlayerPosition  = lpPlayerCar->GetPosition();
-        const Vector3 lCarDirection    = lpRaceCar->GetDirection();
-        const Vector3 lCarPosition     = lpRaceCar->GetPosition();
-
-        BrnAI::AIModuleIO::ResetOnTrackRequest lRequest;
-        BrnAI::BuzzBy::MaintainAheadOrBehind( &lRequest,
-                                              lCarPosition, lCarDirection,
-                                              lPlayerPosition, lPlayerVelocity, lPlayerDirection );
-
-        lpRaceCar->RequestResetOnTrack( lRequest.GetResetSpeed(),
-                                        lRequest.GetResetType(),
-                                        lRequest.GetResetDistance() );
-
-        return;
+        lpRaceCar->RequestResetOnTrack( lfResetSpeed, leResetType, lfResetDistance );
     }
-
-    // ================= ARM B (0x822CE868) ===================================================
-    if( meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN )   // +0x18368, == 8
-    {
-        lpRaceCar->RequestResetOnTrack( 0.0f, BrnAI::E_RESET_TYPE_AWAY_FROM_PLAYER, 0.0f );
-
-        return;
-    }
-
-    if( !mbSpawnAIBehindStartGrid )                                     // +0x18350 (99152)
-    {
-        lpActiveRaceCar->RequestPlaceOnTrack( lpRaceCar->GetPosition(),
-                                              lpRaceCar->GetDirection(),
-                                              0.0f );
-
-        return;
-    }
-
-    // ---- B3 (0x822CE8A8): stagger the grid BEHIND the player -------------------------------
-    // The console re-fetches the global car through the ACTIVE car (`ActiveRaceCar::
-    // GetGlobalRaceCar`) twice, once for the assert and once for the read; both resolve to
-    // lpRaceCar, which is what this reaches by name.
-    CGS_ASSERT_AT( lpRaceCar->GetOpponentIndex() != -1,
-                "lpActiveRaceCar->GetGlobalRaceCar()->GetOpponentIndex() != -1", CGS_ARTIST_FILE, 2351);    // X360 :2351
-
-    // 0x822CE8F4..0x822CE918: `lwz r11, 0x9C(r3) ; extsw ; fcfid ; frsp ; fmuls` -- the
-    // opponent index widened to f32 and scaled by flt_820148AC == 14.0.
-    f32 lfGridOffset = static_cast<f32>( lpRaceCar->GetOpponentIndex() ) * KF_RESET_AT_MODE_START_SEPARATION;
-
-    if( mbIsInGameMode )                                                // +0x18344 (99140)
-    {
-        // 0x822CE920..0x822CE94C: normalise by the mode's own opponent count and rescale by
-        // flt_820054D0 == 7.0 -- i.e. the whole rival field is squeezed into a fixed 7 m stride
-        // however many rivals the mode has. The divide is the console's, unguarded (`fdivs`
-        // @0x822CE944); miOpponentCount is written by HandlePrepareForModeAction from
-        // GameModeParams::GetOpponentCount(), and a zero is IEEE inf/NaN here as there.
-        lfGridOffset =
-            ( lfGridOffset / static_cast<f32>( miOpponentCount ) ) * 7.0f;
-    }
-
-    // 0x822CE950..0x822CE974: flt_82013FAC == -45.0 for Road Rage, flt_8201BC80 == -25.0 otherwise.
-    const f32 lfBaseDistance =
-        ( meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE )
-            ? -KF_RESET_AT_MODE_START_DISTANCE_ROAD_RAGE
-            : -KF_RESET_AT_MODE_START_DISTANCE;
-
-    const f32 lfDistance = lfBaseDistance - lfGridOffset;               // fsubs f31, f13, f0
-
-    lpRaceCar->RequestResetOnTrack( 0.0f,                               // fmr f1, f30
-                                    BrnAI::E_RESET_TYPE_BEHIND_PLAYER_RACE_START,   // li r5, 6
-                                    lfDistance );
-
 }
 
 // ============================================================================
@@ -3754,9 +3414,7 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
 {
     // ---- the surface-list tripwire (0x822CE9F0..0x822CEB34) --------------------------------
     {
-        mSurfaceList.Change( Attrib::FindCollectionWithDefault(
-                                 Attrib::Gen::surfacelist::KU_SURFACELIST_CLASS_KEY,
-                                 K_SURFACE_LIST_KEY ) );
+        mSurfaceList.ChangeWithDefault( K_SURFACE_LIST_KEY );
 
         // The attribute key the asm builds at 0x822CEA28..0x822CEA40 is surfacelist::Surfaces' array key; the
         // `DefaultDataArea(0x18)` fallback is the null-element area for one RefSpec (0x822CEA48).
@@ -3808,7 +3466,7 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
         BrnPhysics::Vehicle::AboveGroundTestResult lAboveGroundTest = lpPhysicsState->mAboveGroundTestResult;
 
         if( lAboveGroundTest.mIntersectionPosition.GetY() >=
-            ( lpActiveRaceCar->mvfLowestPointWorldSpace - rw::math::vpu::VecFloat( mfResetOnWaterHeight ) ) )
+            ( lpActiveRaceCar->mvfLowestPointWorldSpace - mfResetOnWaterHeight ) )
         {
             // DWARF :2497 lCollisionTag / :2498 lu8SurfaceId. mCollisionTag is a BrnWorld::CollisionTag
             // (BrnSimpleVehiclePhysics.h:57), so the surface id and the super-fatal flag come from its own
@@ -3824,9 +3482,7 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
             // (0x822CECD8..0x822CECDC: `clrlwi r11,r30,0x18 ; lbzx r11,r11,r16`, straight into the compare).
             if( BrnPhysics::Vehicle::KAB_SURFACE_IS_WATER[lu8SurfaceId] )
             {
-                // The latches are written BARE, as the console writes them -- see the friend
-                // grant at the top of BrnActiveRaceCar.h, whose note already cites this
-                // function's two stores at 0x822CED44 / 0x822CED64.
+
                 // DWARF :2511 kfTimeInWaterBeforeReset, flt_82001C98 (0x822CED28..0x822CED34); its block encloses the IsCrashing test.
                 const f32 kfTimeInWaterBeforeReset = 1.0f;
 
@@ -3834,23 +3490,23 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
                 // 0x822CECE8..0x822CED10), then the byte at +0x52A (0x822CED14).
                 if( lpActiveRaceCar->IsCrashing() )
                 {
-                    lpActiveRaceCar->mbCrashedIntoWater = true;             // stb 1, 0x783
+                    lpActiveRaceCar->SetCrashedIntoWater();
                     lbResetRequired = true;
                 }
                 else
                 {
-                    if( lpActiveRaceCar->mfTimeInWater > kfTimeInWaterBeforeReset )
+                    if( lpActiveRaceCar->GetTimeInWater() > kfTimeInWaterBeforeReset )
                     {
-                        lpActiveRaceCar->mfTimeInWater = 0.0f;           // stfs f31, 0x784, flt_82001CC0
-                        lpActiveRaceCar->mbIsWrecked   = true;              // stb 1, 0x782
+                        lpActiveRaceCar->SetTimeInWater( 0.0f );
+                        lpActiveRaceCar->SetWrecked();
                         lbResetRequired = true;
                     }
-                    lpActiveRaceCar->mbCrashedIntoWater = true;             // stb 1, 0x783
+                    lpActiveRaceCar->SetCrashedIntoWater();
                 }
             }
             else if( lCollisionTag.IsSuperFatal() )
             {
-                lpActiveRaceCar->mbIsWrecked = true;                        // stb 1, 0x782
+                lpActiveRaceCar->SetWrecked();
                 lbResetRequired = true;
             }
         }
@@ -4112,9 +3768,9 @@ void RaceCarEntityModule::StorePlayerRoutePortalPositions(
 void RaceCarEntityModule::SetPaddingForResetRaceCars(
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput )
 {
-    for( s32 liResetCarIndex = mabResetThisFrame.GetFirstNonZeroBit();
-         liResetCarIndex != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-         liResetCarIndex = mabResetThisFrame.GetNextNonZeroBit( liResetCarIndex ) )
+    s32 liResetCarIndex = mabResetThisFrame.GetFirstNonZeroBit();
+
+    while( liResetCarIndex != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX )
     {
         // ARTIST 0x822CEF78-0x822CEF84 indexes the embedded array before IsActive.
         if( maActiveRaceCars[liResetCarIndex].IsActive() )
@@ -4123,6 +3779,8 @@ void RaceCarEntityModule::SetPaddingForResetRaceCars(
             lEntId.Set( E_ENTITYTYPE_RACECAR, liResetCarIndex, 0 );
             lpSceneInput->ClearEntityVolumesPadding( lEntId );
         }
+
+        liResetCarIndex = mabResetThisFrame.GetNextNonZeroBit( liResetCarIndex );
     }
 
     mabResetThisFrame.UnSetAll();
@@ -4303,81 +3961,65 @@ void RaceCarEntityModule::UpdateActiveRaceCarColours()
     {
         ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
 
-        if( !lpActiveRaceCar->IsAttached() )
+        if( lpActiveRaceCar->IsAttached() )
         {
-            continue;
-        }
+            RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
+            s32 liPaletteIndex = 0;
+            s32 liColourIndex  = 0;
 
-        // GetGlobalRaceCar() carries the console's second IsAttached() assert
-        // (BrnActiveRaceCar.h:1089, the `li r5, 0x441` at 0x822CF2DC).
-        RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-
-        s32 liPaletteIndex = 0;
-        s32 liColourIndex  = 0;
-
-        if( lpRaceCar->GetColourPalette() != -1 )
-        {
-            liPaletteIndex = lpRaceCar->GetColourPalette();
-        }
-
-        if( lpRaceCar->GetColourIndex() != -1 )
-        {
-            liColourIndex = lpRaceCar->GetColourIndex();
-        }
-
-        // The X360 streams the offending index into the assert buffer through StrStream
-        // ("Invalid Palette Index: " << idx). CGS_ASSERT forwards a plain string here, the
-        // same shortening HandleResetPlayerCarAction's :7535/:7556 pair already uses.
-        CGS_ASSERT( liPaletteIndex >= 0 && liPaletteIndex < E_NUM_PALETTES,
-                    "Invalid Palette Index: " );                             // X360 :2969
-
-        CGS_ASSERT( liColourIndex >= 0
-                    && liColourIndex <
-                       mCarColoursResource->maPalettes[liPaletteIndex].GetNumColours(),
-                    "Invalid Colour Index: " );                              // X360 :2970
-
-        // The palette override: clamp both debug indices into range, then use them.
-        if( DEBUG_mbOverrideCarPalette )
-        {
-            if( DEBUG_miPaletteIndex >= E_NUM_PALETTES )
+            if( lpRaceCar->GetColourPalette() != -1 )
             {
-                DEBUG_miPaletteIndex = E_NUM_PALETTES - 1;
+                liPaletteIndex = lpRaceCar->GetColourPalette();
             }
-            liPaletteIndex = DEBUG_miPaletteIndex;
 
-            if( DEBUG_miColourIndex >=
-                mCarColoursResource->maPalettes[liPaletteIndex].GetNumColours() )
+            if( lpRaceCar->GetColourIndex() != -1 )
             {
-                DEBUG_miColourIndex =
-                    mCarColoursResource->maPalettes[liPaletteIndex].GetNumColours() - 1;
+                liColourIndex = lpRaceCar->GetColourIndex();
             }
-            liColourIndex = DEBUG_miColourIndex;
+
+            CGS_ASSERT_STREAM_AT( liPaletteIndex >= 0 && liPaletteIndex < E_NUM_PALETTES,
+                        "Invalid Palette Index: " << liPaletteIndex, CGS_ARTIST_FILE, 2969 );
+            CGS_ASSERT_STREAM_AT( liColourIndex >= 0 && liColourIndex < mCarColoursResource->maPalettes[liPaletteIndex].miNumColours,
+                        "Invalid Colour Index: " << liColourIndex, CGS_ARTIST_FILE, 2970 );
+
+            if( DEBUG_mbOverrideCarPalette )
+            {
+                if( DEBUG_miPaletteIndex >= E_NUM_PALETTES )
+                {
+                    DEBUG_miPaletteIndex = E_NUM_PALETTES - 1;
+                }
+                liPaletteIndex = DEBUG_miPaletteIndex;
+
+                if( DEBUG_miColourIndex >= mCarColoursResource->maPalettes[liPaletteIndex].miNumColours )
+                {
+                    DEBUG_miColourIndex = mCarColoursResource->maPalettes[liPaletteIndex].miNumColours - 1;
+                }
+                liColourIndex = DEBUG_miColourIndex;
+            }
+
+            lpActiveRaceCar->GetRenderParams()->SetPaintColour(
+                mCarColoursResource->maPalettes[liPaletteIndex].mpPaintColours[liColourIndex] );
+            lpActiveRaceCar->GetRenderParams()->SetPearlescentColour(
+                mCarColoursResource->maPalettes[liPaletteIndex].mpPearlColours[liColourIndex] );
+
+            if( DEBUG_mbOverrideCarColor )
+            {
+                Vector4 lPaintColor = rw::math::vpu::GetVector4_Zero();
+                Vector4 lPearlColor = rw::math::vpu::GetVector4_Zero();
+
+                lPaintColor.SetX( DEBUG_mfOverridePaintColorR );
+                lPaintColor.SetY( DEBUG_mfOverridePaintColorG );
+                lPaintColor.SetZ( DEBUG_mfOverridePaintColorB );
+                lPaintColor.SetW( 1.0f );
+                lPearlColor.SetX( DEBUG_mfOverridePearlColorR );
+                lPearlColor.SetY( DEBUG_mfOverridePearlColorG );
+                lPearlColor.SetZ( DEBUG_mfOverridePearlColorB );
+                lPearlColor.SetW( 1.0f );
+
+                lpActiveRaceCar->GetRenderParams()->SetPaintColour( lPaintColor );
+                lpActiveRaceCar->GetRenderParams()->SetPearlescentColour( lPearlColor );
+            }
         }
-
-        const PlayerCarColourPalette& lrPalette =
-            mCarColoursResource->maPalettes[liPaletteIndex];
-
-        Vector4 lPaintColor = lrPalette.GetPaintColours()[liColourIndex];
-        Vector4 lPearlColor = lrPalette.GetPearlColours()[liColourIndex];
-
-        // The colour override: the six debug floats with w == 1.0f (`stfs f31` where
-        // f31 == flt_82001C98 == 1.0f).
-        if( DEBUG_mbOverrideCarColor )
-        {
-            lPaintColor.mV.x = DEBUG_mfOverridePaintColorR;
-            lPaintColor.mV.y = DEBUG_mfOverridePaintColorG;
-            lPaintColor.mV.z = DEBUG_mfOverridePaintColorB;
-            lPaintColor.mV.w = 1.0f;
-
-            lPearlColor.mV.x = DEBUG_mfOverridePearlColorR;
-            lPearlColor.mV.y = DEBUG_mfOverridePearlColorG;
-            lPearlColor.mV.z = DEBUG_mfOverridePearlColorB;
-            lPearlColor.mV.w = 1.0f;
-        }
-
-        lpActiveRaceCar->GetRenderParams()->SetPaintColour( lPaintColor );
-        lpActiveRaceCar->GetRenderParams()->SetPearlescentColour( lPearlColor );
-
     }
 }
 
@@ -4499,168 +4141,133 @@ void RaceCarEntityModule::UpdateHidingEvents(
 namespace BrnWorld
 {
 
-static rw::math::vpu::VecFloat RaceCarDistance(__vector4 lvCamera, __vector4 lvPosition,
-                                               __vector4& lrSquared)
-{
-    const __vector4 lvDelta = __vsubfp(lvCamera, lvPosition);
-    lrSquared = __vmsum3fp(lvDelta, lvDelta);
-    const __vector4 lvZero = __vspltisw(0);
-    const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-    const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-    const __vector4 lvIsZero = __vcmpeqfp(lvZero, lrSquared);
-    __vector4 lvReciprocal = __vrsqrtefp(lrSquared);
-    for (s32 li = 0; li != 2; ++li)
-    {
-        const __vector4 lvReciprocalSquared = __vmulfp(lvReciprocal, lvReciprocal);
-        const __vector4 lvHalfReciprocal = __vmulfp(lvReciprocal, lvHalf);
-        lvReciprocal = __vmaddfp(lvHalfReciprocal,
-                                 __vnmsubfp(lrSquared, lvReciprocalSquared, lvOne),
-                                 lvReciprocal);
-    }
-    rw::math::vpu::VecFloat lDistance;
-    lDistance.mV = __vsel(__vmulfp(lrSquared, lvReciprocal), lvZero, lvIsZero);
-    return lDistance;
-}
-
 void RaceCarEntityModule::GenerateDispatchLists(
     RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpInput,
     const CgsContainers::Array<CgsSceneManager::EntityId, 32u>& laVisibleEntityArray,
-    Vector4 lvFogScattering, Vector4 lvFogColourPlusWhiteLevel, Vector3 lvCameraPosition,
-    s32 liObjectList, s32 liOpaqueMeshList, s32 liTransparentMeshList,
+    Vector4 lFogScattering, Vector4 lFogColourPlusWhiteLevel, Vector3 lCameraPosition,
+    s32 liModelOnlyDisplayList, s32 liOpaqueList, s32 liTransparentList,
     bool lbFarShadowMapCullOptimisation)
 {
     CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 3141);
     lpInput->LockForRead();
-    BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobby = lpInput->GetBlobbyShadowBuffer();
-    CGS_ASSERT_AT(lpBlobby != 0, "lpBlobbyShadowRenderer", CGS_ARTIST_FILE, 3148);
-    BrnCoronaManager::BrnSubmissionInterface* lpCorona = lpInput->GetCoronaSubmissionInterface();
-    CGS_ASSERT_AT(lpCorona != 0, "lpCoronaSubmissionInterface", CGS_ARTIST_FILE, 3152);
+    BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobbyShadowRenderer = lpInput->GetBlobbyShadowBuffer();
+    CGS_ASSERT_AT(lpBlobbyShadowRenderer != 0, "lpBlobbyShadowRenderer", CGS_ARTIST_FILE, 3148);
+    BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface = lpInput->GetCoronaSubmissionInterface();
+    CGS_ASSERT_AT(lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface", CGS_ARTIST_FILE, 3152);
     CgsGraphics::DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();
     ShadowMap* lpShadowMap = lpInput->GetShadowMap();
     CGS_ASSERT_AT(lpShadowMap != 0, "lpShadowMap", CGS_ARTIST_FILE, 3156);
 
     if (gUseVisibleRaceCars)
     {
-        for (s32 liVisible = 0; liVisible < laVisibleEntityArray.GetCount(); ++liVisible)
+        const s32 liVisibleEntityCount = laVisibleEntityArray.GetLength();    // :3107
+
+        for (s32 liVisibleEntityIdx = 0; liVisibleEntityIdx < liVisibleEntityCount; ++liVisibleEntityIdx)    // :3106
         {
-            const CgsSceneManager::EntityId lEntity = laVisibleEntityArray.GetItem(liVisible);
-            const s32 liCar = lEntity.GetEntityIndex();
-            if (mbInReplay)
+            const CgsSceneManager::EntityId lEntityId = laVisibleEntityArray.GetItem(liVisibleEntityIdx);
+            if (!mbInReplay)
             {
-                if (!mReplaySerialiser.IsPlaying() || lEntity.GetOwner() != 33)
+                rw::math::vpu::VecFloat lDistanceDiff;
+                {
+                    const u16                     luEntityIndex       = lEntityId.GetEntityIndex();                                                      // :3112
+                    const Vector3                 lDistanceDiffVector = lCameraPosition - maActiveRaceCars[luEntityIndex].GetTransform().Pos();       // :3113
+                    const rw::math::vpu::VecFloat lDistanceDiffSq     = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);                          // :3114
+                    lDistanceDiff = rw::math::vpu::Sqrt(lDistanceDiffSq);                                                                                  // :3115
+                    if (lbFarShadowMapCullOptimisation && lDistanceDiffSq < saNearShadowMapThreshSq[lpShadowMap->GetCurrentShadowMap()])
+                        continue;
+                }
+
+                bool lbRenderAttachedParts = true;    // :3131
+                CGS_ASSERT_AT(lEntityId.GetOwner() == E_ENTITYTYPE_RACECAR, "RaceCarEntityModule trying to render something that isn't a RaceCar", CGS_ARTIST_FILE, 3192);
+
+                if (lpInput->GetCameraInput()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_HIDE_PLAYER)
+                    && lEntityId.GetEntityIndex() == static_cast<u16>(mePlayerActiveRaceCarIndex))
+                    lbRenderAttachedParts = false;
+
+                const u16 luEntityIndex = lEntityId.GetEntityIndex();    // :3142
+                if (!maActiveRaceCars[luEntityIndex].IsActive() || !maActiveRaceCars[luEntityIndex].ShouldRenderThisFrame()) continue;
+                const RaceCarStreamer::GraphicsResourcePtr& lpCarGraphicsSpec = mRaceCarStreamer.GetGraphicsResource(luEntityIndex);
+                const RaceCarStreamer::WheelGraphicsResourcePtr& lpWheelGraphicsSpec = mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex);
+                ActiveRaceCar::RenderParams* lpRenderParams = maActiveRaceCars[luEntityIndex].GetRenderParams();
+                bool lbReallyReallyDraw = true;
+                if (lpShadowMap->IsRenderingShadowMap())
+                {
+                    CgsGraphics::Model::State leLod = lpShadowMap->CalcOptimisedLod(lpRenderParams->GetLOD(), CgsGraphics::Model::E_STATE_LOD_4);    // :3157
+                    lpRenderParams->SetLOD(leLod);
+                    if (!maActiveRaceCars[luEntityIndex].IsPlayer() && !lpInput->GetCameraInput()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO))
+                        lbReallyReallyDraw = false;
+                }
+                if (lbReallyReallyDraw)
+                    RenderRaceCar(lpDispatchFrame, lDistanceDiff, lFogScattering, lFogColourPlusWhiteLevel,
+                                  lpRenderParams, lpCarGraphicsSpec, lpWheelGraphicsSpec, liModelOnlyDisplayList, liOpaqueList,
+                                  liTransparentList, lpShadowMap, lbRenderAttachedParts);
+                if (lpShadowMap->IsRenderingShadowMap() || !lbRenderAttachedParts || !maActiveRaceCars[luEntityIndex].IsActive()
+                    || !maActiveRaceCars[luEntityIndex].ShouldRenderThisFrame() || maActiveRaceCars[luEntityIndex].GetRenderParams()->IsRaceCarHidden()) continue;
+
+                BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = maActiveRaceCars[luEntityIndex].GetPhysicsState();
+                const RaceCarStreamer::PhysicsResourcePtr& lpPhysicsSpec = mRaceCarStreamer.GetPhysicsResource(luEntityIndex);
+                const CgsGeometric::AxisAlignedBox& mDeformedBBox = maActiveRaceCars[luEntityIndex].GetDeformationBBox();                                    // :3207
+                const Vector4 lvFwdLength_RearLength_BackAxle_FrontAxle( mDeformedBBox.GetMax().Z(), mDeformedBBox.GetMin().Z(),
+                                                                         lpRenderParams->GetAxlePosition(3)->Z(), lpRenderParams->GetAxlePosition(0)->Z() );    // :3209
+                CGS_ASSERT_AT(lpPhysicsSpec->GetCollisionOffset().X() < 0.1f /* 0x820147E0 */, "Vehicle has asymmetric bounding box round Z", CGS_ARTIST_FILE, 3284);
+
+                Matrix44Affine                lShadowTransform;                                                                    // :3227
+                const Vector3                 lvWorldNormal     = lpRaceCarState->mAboveGroundTestResult.mIntersectionNormal;           // :3228
+                rw::math::vpu::VecFloat       lfHeightOffGround = lpRaceCarState->mAboveGroundTestResult.mfVerticalDistance;            // :3229
+                lfHeightOffGround = lfHeightOffGround - lpPhysicsSpec->GetRigidBodyPosition().Y();
+
+                lShadowTransform.Up()    = lvWorldNormal;
+                lShadowTransform.Right() = rw::math::vpu::Cross(lpRenderParams->GetBodyTransform().At(), lvWorldNormal);
+                lShadowTransform.At()    = rw::math::vpu::Cross(lvWorldNormal, lShadowTransform.Right());
+                lShadowTransform.Pos()   = lpRaceCarState->mAboveGroundTestResult.mIntersectionPosition;
+
+                lpBlobbyShadowRenderer->AddShadow(lShadowTransform, lvFwdLength_RearLength_BackAxle_FrontAxle, lpPhysicsSpec->GetHalfExtents().X(), lfHeightOffGround);
+                if (mbRenderRaceCarCoronas && lpRenderParams->GetDeformationSquared() < KF_DEFORMATION_LIGHTBREAK_THRESHOLD
+                    && !lpRaceCarState->mbCrashing && !maActiveRaceCars[luEntityIndex].GetRenderParams()->IsEngineOff() && !maActiveRaceCars[luEntityIndex].GetRenderParams()->IsRaceCarHidden())
+                    SubmitCoronasForRaceCar(lpCoronaSubmissionInterface, lpPhysicsSpec, lpRenderParams,
+                                           luEntityIndex == static_cast<u16>(mePlayerActiveRaceCarIndex));
+            }
+            else
+            {
+                if (!mReplaySerialiser.IsPlaying() || lEntityId.GetOwner() != 33)
                     continue;
                 if (lpInput->GetCameraInput()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_HIDE_PLAYER)
-                    && liCar == static_cast<u16>(mePlayerActiveRaceCarIndex))
+                    && lEntityId.GetEntityIndex() == static_cast<u16>(mePlayerActiveRaceCarIndex))
                     continue;
-                if (!mRaceCarStreamer.IsRaceCarActive(liCar) || !mRaceCarStreamer.IsRaceCarLoaded(liCar))
+                if (!mRaceCarStreamer.IsRaceCarActive(lEntityId.GetEntityIndex()) || !mRaceCarStreamer.IsRaceCarLoaded(lEntityId.GetEntityIndex()))
                     continue;
-                const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(liCar);
-                BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lrActive =
-                    mReplaySerialiser.GetStaticLayout()->mLiveFrame.mActiveRaceCars;
-                if (!lrActive.IsRaceCarActive(leIndex))
+                const u16 luEntityIndex = lEntityId.GetEntityIndex();    // :3286
+                BrnReplays::RaceCarEntitySerialiserStaticLayout* lpStaticReplayData = mReplaySerialiser.GetStaticLayout();    // :3266
+                if (!lpStaticReplayData->mLiveFrame.mActiveRaceCars.IsRaceCarActive(static_cast<EActiveRaceCarIndex>(luEntityIndex)))
                     continue;
-                const BrnPhysics::Vehicle::RaceCarState* lpState = lrActive.GetRaceCarState(leIndex);
-                __vector4 lvSquared;
-                const rw::math::vpu::VecFloat lDistance = RaceCarDistance(lvCameraPosition.mV, lpState->mTransform.wAxis.mV, lvSquared);
-                if (lbFarShadowMapCullOptimisation)
-                {
-                    const __vector4 lvCull = saNearShadowMapThreshSq[lpShadowMap->GetCurrentShadowMap()].mV;
-                    unsigned int luCompare;
-                    __vcmpgtfpR(lvCull, lvSquared, &luCompare);
-                    if ((luCompare & 0x80u) != 0) continue;
-                }
-                CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec> lCarGraphics(mRaceCarStreamer.GetGraphicsResource(liCar).GetResourceHandle());
-                CgsResource::ResourcePtr<BrnWheel::GraphicsSpec> lWheelGraphics(mRaceCarStreamer.GetWheelGraphicsResource(liCar).GetResourceHandle());
-                const ActiveRaceCar::RenderParams* lpParams = &mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[liCar];
-                RenderRaceCar(lpDispatchFrame, lDistance, lvFogScattering, lvFogColourPlusWhiteLevel,
-                              lpParams, lCarGraphics, lWheelGraphics, liObjectList, liOpaqueMeshList,
-                              liTransparentMeshList, lpShadowMap, true);
-                mabRaceCarsRendered[liCar] = true;
-                continue;
+                const Vector3                 lDistanceDiffVector = lCameraPosition - lpStaticReplayData->mLiveFrame.mActiveRaceCars.GetRaceCarState(static_cast<EActiveRaceCarIndex>(luEntityIndex))->mTransform.Pos();
+                const rw::math::vpu::VecFloat lDistanceDiffSq     = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);
+                const rw::math::vpu::VecFloat lDistanceDiff           = rw::math::vpu::Sqrt(lDistanceDiffSq);
+                if (lbFarShadowMapCullOptimisation && lDistanceDiffSq < saNearShadowMapThreshSq[lpShadowMap->GetCurrentShadowMap()])
+                    continue;
+                CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec> lpCarGraphicsSpec(mRaceCarStreamer.GetGraphicsResource(luEntityIndex).GetResourceHandle());
+                CgsResource::ResourcePtr<BrnWheel::GraphicsSpec> lpWheelGraphicsSpec(mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex).GetResourceHandle());
+                const ActiveRaceCar::RenderParams* lpRenderParams = &mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[luEntityIndex];
+                RenderRaceCar(lpDispatchFrame, lDistanceDiff, lFogScattering, lFogColourPlusWhiteLevel,
+                              lpRenderParams, lpCarGraphicsSpec, lpWheelGraphicsSpec, liModelOnlyDisplayList, liOpaqueList,
+                              liTransparentList, lpShadowMap, true);
+                mabRaceCarsRendered[luEntityIndex] = true;
             }
-
-            ActiveRaceCar& lrCar = maActiveRaceCars[liCar];
-            const Matrix44Affine lTransform = lrCar.GetTransform();
-            __vector4 lvSquared;
-            const rw::math::vpu::VecFloat lDistance = RaceCarDistance(lvCameraPosition.mV, lTransform.wAxis.mV, lvSquared);
-            if (lbFarShadowMapCullOptimisation)
-            {
-                const __vector4 lvCull = saNearShadowMapThreshSq[lpShadowMap->GetCurrentShadowMap()].mV;
-                unsigned int luCompare;
-                __vcmpgtfpR(lvCull, lvSquared, &luCompare);
-                if ((luCompare & 0x80u) != 0) continue;
-            }
-            CGS_ASSERT_AT(lEntity.GetOwner() == 1, "RaceCarEntityModule trying to render something that isn't a RaceCar", CGS_ARTIST_FILE, 3192);
-            const bool lbAttached = !(lpInput->GetCameraInput()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_HIDE_PLAYER)
-                && liCar == static_cast<u16>(mePlayerActiveRaceCarIndex));
-            if (!lrCar.IsActive() || !lrCar.ShouldRenderThisFrame()) continue;
-            const RaceCarStreamer::GraphicsResourcePtr& lrGraphics = mRaceCarStreamer.GetGraphicsResource(liCar);
-            const RaceCarStreamer::WheelGraphicsResourcePtr& lrWheels = mRaceCarStreamer.GetWheelGraphicsResource(liCar);
-            ActiveRaceCar::RenderParams* lpParams = lrCar.GetRenderParams();
-            bool lbRender = true;
-            if (lpShadowMap->IsRenderingShadowMap())
-            {
-                lpParams->SetLOD(lpShadowMap->CalcOptimisedLod(lpParams->GetLOD(), CgsGraphics::Model::E_STATE_LOD_4));
-                if (!lrCar.IsPlayer())
-                    lbRender = lpInput->GetCameraInput()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO);
-            }
-            if (lbRender)
-                RenderRaceCar(lpDispatchFrame, lDistance, lvFogScattering, lvFogColourPlusWhiteLevel,
-                              lpParams, lrGraphics, lrWheels, liObjectList, liOpaqueMeshList,
-                              liTransparentMeshList, lpShadowMap, lbAttached);
-            if (lpShadowMap->IsRenderingShadowMap() || !lbAttached || !lrCar.IsActive()
-                || !lrCar.ShouldRenderThisFrame() || lpParams->IsRaceCarHidden()) continue;
-
-            BrnPhysics::Vehicle::RaceCarState* lpPhysics = lrCar.GetPhysicsState();
-            const RaceCarStreamer::PhysicsResourcePtr& lrPhysics = mRaceCarStreamer.GetPhysicsResource(liCar);
-            // ARTIST's vperm masks 82CDADE0 / 82CDADF0 select bbox z and axle z lanes bitwise.
-            static const __declspec(align(16)) unsigned char abAxleMask[16] = {8,9,10,11,24,25,26,27,0,1,2,3,0,1,2,3};
-            static const __declspec(align(16)) unsigned char abBoxMask[16] = {0,1,2,3,0,1,2,3,8,9,10,11,24,25,26,27};
-            const __vector4 lvBox = __vperm(lrCar.mDeformedBBox.mMax.mV, lrCar.mDeformedBBox.mMin.mV, __lvx(abBoxMask, 0));
-            const __vector4 lvAxles = __vperm(lpParams->GetAxlePosition(3)->mV, lpParams->GetAxlePosition(0)->mV, __lvx(abAxleMask, 0));
-            Vector4 lExtents;
-            lExtents.mV = __vsldoi(lvBox, lvAxles, 8);
-            const BrnPhysics::Deformation::StreamedDeformationSpec* lpSpec = lrPhysics.operator->();
-            CGS_ASSERT_AT(0.1f > lpSpec->mCollisionOffset.mV.x, "Vehicle has asymmetric bounding box round Z", CGS_ARTIST_FILE, 3284);
-            const __vector4 lvNormal = lpPhysics->mAboveGroundTestResult.mIntersectionNormal.mV;
-            const __vector4 lvNormalPerm = __vpermwi(lvNormal, 0x63);
-            lpSpec = lrPhysics.operator->();
-            const __vector4 lvBodyForward = lpParams->GetBodyTransform().zAxis.mV;
-            const __vector4 lvRight = __vpermwi(__vnmsubfp(__vpermwi(lvBodyForward, 0x63),
-                                             lvNormal, __vmulfp(lvBodyForward, lvNormalPerm)), 0x63);
-            Matrix44Affine lShadowTransform;
-            lShadowTransform.xAxis.mV = lvRight;
-            lShadowTransform.yAxis.mV = lvNormal;
-            lShadowTransform.zAxis.mV = __vpermwi(__vnmsubfp(lvNormalPerm, lvRight,
-                __vmulfp(lvNormal, __vpermwi(lvRight, 0x63))), 0x63);
-            lShadowTransform.wAxis.mV = lpPhysics->mAboveGroundTestResult.mIntersectionPosition.mV;
-            rw::math::vpu::VecFloat lHeight;
-            lHeight.mV = __vsubfp(__vspltw(__lvlx(&lpPhysics->mAboveGroundTestResult.mfVerticalDistance, 0), 0),
-                                   __vspltw(lpSpec->mRigidBodyOffset.mV, 1));
-            lpSpec = lrPhysics.operator->();
-            rw::math::vpu::VecFloat lWidth;
-            lWidth.mV = __vspltw(lpSpec->mHandlingBodyDimensions.mV, 0);
-            lpBlobby->AddShadow(lShadowTransform, lExtents, lWidth, lHeight);
-            if (mbRenderRaceCarCoronas && !(lpParams->GetDeformationSquared() >= KF_DEFORMATION_LIGHTBREAK_THRESHOLD)
-                && !lpPhysics->mbCrashing && !lpParams->IsEngineOff() && !lpParams->IsRaceCarHidden())
-                SubmitCoronasForRaceCar(lpCorona, lrPhysics, lpParams,
-                                       static_cast<u16>(mePlayerActiveRaceCarIndex) == liCar);
         }
     }
     else
     {
-        for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
+        for (s32 luEntityIndex = 0; luEntityIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luEntityIndex)
         {
-            ActiveRaceCar& lrCar = maActiveRaceCars[liCar];
-            if (!lrCar.IsActive() || !lrCar.ShouldRenderThisFrame()) continue;
-            const Matrix44Affine lTransform = lrCar.GetTransform();
-            __vector4 lvSquared;
-            const rw::math::vpu::VecFloat lDistance = RaceCarDistance(lvCameraPosition.mV, lTransform.wAxis.mV, lvSquared);
-            CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec> lCarGraphics(mRaceCarStreamer.GetGraphicsResource(liCar).GetResourceHandle());
-            CgsResource::ResourcePtr<BrnWheel::GraphicsSpec> lWheelGraphics(mRaceCarStreamer.GetWheelGraphicsResource(liCar).GetResourceHandle());
-            RenderRaceCar(lpDispatchFrame, lDistance, lvFogScattering, lvFogColourPlusWhiteLevel,
-                          lrCar.GetRenderParams(), lCarGraphics, lWheelGraphics, liObjectList,
-                          liOpaqueMeshList, liTransparentMeshList, lpShadowMap, true);
+            if (!maActiveRaceCars[luEntityIndex].IsActive() || !maActiveRaceCars[luEntityIndex].ShouldRenderThisFrame()) continue;
+            const Vector3                 lDistanceDiffVector = lCameraPosition - maActiveRaceCars[luEntityIndex].GetTransform().Pos();                 // :3322
+            const rw::math::vpu::VecFloat lDistanceDiffSq     = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);          // :3323
+            const rw::math::vpu::VecFloat lDistanceDiff           = rw::math::vpu::Sqrt(lDistanceDiffSq);                          // :3324
+            CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec> lpCarGraphicsSpec(mRaceCarStreamer.GetGraphicsResource(luEntityIndex).GetResourceHandle());
+            CgsResource::ResourcePtr<BrnWheel::GraphicsSpec> lpWheelGraphicsSpec(mRaceCarStreamer.GetWheelGraphicsResource(luEntityIndex).GetResourceHandle());
+            RenderRaceCar(lpDispatchFrame, lDistanceDiff, lFogScattering, lFogColourPlusWhiteLevel,
+                          maActiveRaceCars[luEntityIndex].GetRenderParams(), lpCarGraphicsSpec, lpWheelGraphicsSpec, liModelOnlyDisplayList,
+                          liOpaqueList, liTransparentList, lpShadowMap, true);
         }
     }
     lpInput->UnlockForRead();
@@ -5460,217 +5067,213 @@ static f32 KF_BLUES_AND_TWOS_PHASE_SCALE = 1.0f;   // X360 flt_82CDB62C @0x82CDB
 void
 RaceCarEntityModule::SubmitCoronasForRaceCar(
     BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface,
-    const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrPhysicsResource,
+    const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lpPhysicsSpec,
     ActiveRaceCar::RenderParams* lpRenderParams,
     bool lbIsPlayerCar ) const
 {
-    CGS_ASSERT_AT(lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface != NULL", CGS_ARTIST_FILE, 3905);  // :3905
-    CGS_ASSERT_AT(lpRenderParams != 0, "lpRenderParams != NULL", CGS_ARTIST_FILE, 3906);                            // :3906
+    CGS_ASSERT_AT( lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface != NULL", CGS_ARTIST_FILE, 3905 );
+    CGS_ASSERT_AT( lpRenderParams != 0, "lpRenderParams != NULL", CGS_ARTIST_FILE, 3906 );
 
-    // The four light-state bytes, in the console's own load order
-    // (@0x822D1684/0x822D1688/0x822D1690/0x822D1698).
-    const bool lbIsBraking         = lpRenderParams->IsBraking();          // +5127
-    const bool lbIsReversing       = lpRenderParams->IsReversing();        // +5128
-    const bool lbIsIndicatingRight = lpRenderParams->IsIndicatingRight();  // +5130
-    const bool lbIsIndicatingLeft  = lpRenderParams->IsIndicatingLeft();   // +5129
+    f32        lfBluesTwoslightsOpacity;                                                          // :3833
+    const bool lbShouldHaveBrakeLightsOn     = lpRenderParams->IsBraking();                       // :3836
+    const bool lbShouldHaveReversingLightsOn = lpRenderParams->IsReversing();                     // :3839
+    bool       lbShouldHaveBluesTwosLightsOn;                                                     // :3842
+    const bool lbShouldHaveRightIndicatorOn  = lpRenderParams->IsIndicatingRight();               // :3845
+    const bool lbShouldHaveLeftIndicatorOn   = lpRenderParams->IsIndicatingLeft();                // :3846
 
-    // THE ARCHETYPE BANK. Eight locals, filled before the loop, exactly as the console's two
-    // straight-line arms do -- the player's own car gets its own eight archetypes.
-    const BrnCoronaType leHeadLight  = lbIsPlayerCar ? eCoronaTypePlayerCarHeadLight
-                                                     : eCoronaTypeRaceCarHeadLight;        // var_130
-    const BrnCoronaType leRearLight  = lbIsPlayerCar ? eCoronaTypePlayerCarRearLight
-                                                     : eCoronaTypeRaceCarRearLight;        // var_12C
-    const BrnCoronaType leBrakeLight = lbIsPlayerCar ? eCoronaTypePlayerCarBrakeLight
-                                                     : eCoronaTypeRaceCarBrakeLight;       // var_134
-    const BrnCoronaType leIndicator  = lbIsPlayerCar ? eCoronaTypePlayerCarIndicator
-                                                     : eCoronaTypeRaceCarIndicator;        // var_140
-    const BrnCoronaType leReversing  = lbIsPlayerCar ? eCoronaTypePlayerCarReversingLight
-                                                     : eCoronaTypeRaceCarReversingLight;   // var_128
-    const BrnCoronaType leBluesRed   = lbIsPlayerCar ? eCoronaTypePlayerCarBluesTwosRed
-                                                     : eCoronaTypeRaceCarBluesTwosRed;     // var_13C
-    const BrnCoronaType leBluesBlue  = lbIsPlayerCar ? eCoronaTypePlayerCarBluesTwosBlue
-                                                     : eCoronaTypeRaceCarBluesTwosBlue;    // var_138
-    const BrnCoronaType leSpotlight  = lbIsPlayerCar ? eCoronaTypePlayerCarSpotlights
-                                                     : eCoronaTypeRaceCarSpotlights;       // var_124
-    // var_120 -- staged inside the tag-32 arm itself (@0x822D1B58 `stw r23` with r23 == 0x18),
-    // and it is the SAME archetype whether or not this is the player's car.
-    const BrnCoronaType leBluRayLight = eCoronaTypePlayerCarPS3BluRayLights;
+    BrnCoronaType leCoronaTypeHeadLight;         // :3849
+    BrnCoronaType leCoronaTypeRearLight;         // :3850
+    BrnCoronaType leCoronaTypeBrakeLight;        // :3851
+    BrnCoronaType leCoronaTypeIndicator;         // :3852
+    BrnCoronaType leCoronaTypeReversingLight;    // :3853
+    BrnCoronaType leCoronaTypeBluesTwosRed;      // :3854
+    BrnCoronaType leCoronaTypeBluesTwosBlue;     // :3855
+    BrnCoronaType leCoronaTypeSpots;             // :3856
 
-    // The locator -> world matrix (see the banner). The console's resource-pointer deref
-    // (@0x822D1720) carries its own "Can not instance resource pointer" assert; the tree's
-    // ResourcePtr::operator-> is that accessor.
-    const BrnPhysics::Deformation::StreamedDeformationSpec* lpSpec = lrPhysicsResource.operator->();
-    const Matrix44Affine& lrBodyTransform = lpRenderParams->GetBodyTransform();
-    const Matrix44Affine  lLocatorToWorld =
-        rw::math::vpu::Mult(
-            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3( lpSpec->mCarModelSpaceToHandlingBodySpaceTransform ),
-            lrBodyTransform );
-
-    // The two lamp directions. v127 is mBodyTransform.zAxis loaded once @0x822D175C and reused
-    // for every locator; the rearward one is the same row with its sign bits flipped.
-    const Vector3 lForward  = lrBodyTransform.zAxis;
-    const Vector3 lRearward = rw::math::vpu::Negate( lrBodyTransform.zAxis );
-
-    // The police strobe. RequestBluesAndTwosStateSwitch advances the timers and reports whether
-    // the strobe is lit; the phase is read back AFTER it (@0x822D1824), i.e. post-advance.
-    const bool lbBluesAndTwosOn =
-        lpRenderParams->RequestBluesAndTwosStateSwitch( mfTimeStep, mPlayerVehicleControls.mbHorn );
-    const f32 lfStrobePhase =
-        lpRenderParams->GetLightOpacityFlipFlop() * KF_BLUES_AND_TWOS_PHASE_SCALE;
-
-
-    const u32 luNumLocators = lpRenderParams->GetNumLightLocators();
-    for ( u32 luLocator = 0; luLocator < luNumLocators; ++luLocator )
+    if( !lbIsPlayerCar )
     {
-        const BrnPhysics::Deformation::ETagPointType leTagType =
-            lpRenderParams->GetLightLocatorType( luLocator );
+        leCoronaTypeHeadLight      = eCoronaTypeRaceCarHeadLight;
+        leCoronaTypeRearLight      = eCoronaTypeRaceCarRearLight;
+        leCoronaTypeBrakeLight     = eCoronaTypeRaceCarBrakeLight;
+        leCoronaTypeIndicator      = eCoronaTypeRaceCarIndicator;
+        leCoronaTypeReversingLight = eCoronaTypeRaceCarReversingLight;
+        leCoronaTypeBluesTwosRed   = eCoronaTypeRaceCarBluesTwosRed;
+        leCoronaTypeBluesTwosBlue  = eCoronaTypeRaceCarBluesTwosBlue;
+        leCoronaTypeSpots          = eCoronaTypeRaceCarSpotlights;
+    }
+    else
+    {
+        leCoronaTypeHeadLight      = eCoronaTypePlayerCarHeadLight;
+        leCoronaTypeRearLight      = eCoronaTypePlayerCarRearLight;
+        leCoronaTypeBrakeLight     = eCoronaTypePlayerCarBrakeLight;
+        leCoronaTypeIndicator      = eCoronaTypePlayerCarIndicator;
+        leCoronaTypeReversingLight = eCoronaTypePlayerCarReversingLight;
+        leCoronaTypeBluesTwosRed   = eCoronaTypePlayerCarBluesTwosRed;
+        leCoronaTypeBluesTwosBlue  = eCoronaTypePlayerCarBluesTwosBlue;
+        leCoronaTypeSpots          = eCoronaTypePlayerCarSpotlights;
+    }
 
-        switch ( leTagType )
+    Matrix44Affine lHandlingToModelTransform;                                                                              // :3881
+    Matrix44Affine lTagPointToWorldMat;                                                                                    // :3882
+
+    lHandlingToModelTransform =
+        rw::math::vpu::InverseOfMatrixWithOrthonormal3x3( lpPhysicsSpec->mCarModelSpaceToHandlingBodySpaceTransform );
+    lTagPointToWorldMat       = lHandlingToModelTransform * lpRenderParams->GetBodyTransform();
+
+    const Vector3 lBodyAtVector = lpRenderParams->GetBodyTransform().At();                                    // :3884
+
+    lbShouldHaveBluesTwosLightsOn = lpRenderParams->RequestBluesAndTwosStateSwitch( mfTimeStep, mPlayerVehicleControls.mbHorn );
+    const f32 lfCopCarLightsOpacity = lpRenderParams->GetLightOpacityFlipFlop() * KF_BLUES_AND_TWOS_PHASE_SCALE;           // :3890
+
+    for( u32 luTagPoint = 0; luTagPoint < lpRenderParams->GetNumLightLocators(); ++luTagPoint )                            // :3892
+    {
+        const BrnPhysics::Deformation::ETagPointType leTagType = lpRenderParams->GetLightLocatorType( luTagPoint );        // :3896
+
+        switch( leTagType )
         {
-        // ---- always-on running lamps ---------------------------------------
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTRUNNINGLEFT:    // 1
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTRUNNINGRIGHT:   // 2
-            lpCoronaSubmissionInterface->AddCorona(
-                rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                lForward, lfFrontRunningLightScale, lfFrontRunningLightOpacity, leHeadLight );
-            break;
-
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REARRUNNINGLEFT:     // 3
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REARRUNNINGRIGHT:    // 4
-            lpCoronaSubmissionInterface->AddCorona(
-                rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                lRearward, lfTailRunningLightScale, lfTailRunningLightOpacity, leRearLight );
-            break;
-
-        // ---- spot lamps: the only non-unit opacity in the function --------
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTSPOTLEFT:       // 5
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTSPOTRIGHT:      // 6
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_SPOTLIGHT1:          // 16
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_SPOTLIGHT2:          // 17
-            lpCoronaSubmissionInterface->AddCorona(
-                rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                lForward, lfSpotlightsScale, lfSpotlightsOpacity, leSpotlight );
-            break;
-
-        // ---- indicators: front pair faces forward, rear pair rearward -----
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTLEFT:  // 7
-            if ( lbIsIndicatingLeft )
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKELEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKERIGHT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKECENTRE:
+        case BrnPhysics::Deformation::E_TAGPOINT_FXGLASSSMASHPOINT1:
+            if( lbShouldHaveBrakeLightsOn )
             {
-                lpCoronaSubmissionInterface->AddCorona(
-                    rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                    lForward, lfIndicatorScale, lfIndicatorOpacity, leIndicator );
-            }
-            break;
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTRIGHT: // 8
-            if ( lbIsIndicatingRight )
-            {
-                lpCoronaSubmissionInterface->AddCorona(
-                    rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                    lForward, lfIndicatorScale, lfIndicatorOpacity, leIndicator );
-            }
-            break;
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORREARLEFT:   // 9
-            if ( lbIsIndicatingLeft )
-            {
-                lpCoronaSubmissionInterface->AddCorona(
-                    rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                    lRearward, lfIndicatorScale, lfIndicatorOpacity, leIndicator );
-            }
-            break;
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORREARRIGHT:  // 10
-            if ( lbIsIndicatingRight )
-            {
-                lpCoronaSubmissionInterface->AddCorona(
-                    rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                    lRearward, lfIndicatorScale, lfIndicatorOpacity, leIndicator );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = -lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfBrakeLightScale, lfBrakeLightOpacity, leCoronaTypeBrakeLight );
             }
             break;
 
-        // ---- brake lamps ---------------------------------------------------
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKELEFT:           // 11
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKERIGHT:          // 12
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BRAKECENTRE:         // 13
-        case BrnPhysics::Deformation::E_TAGPOINT_FXGLASSSMASHPOINT1:         // 31 -- see the banner
-            if ( lbIsBraking )
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTRUNNINGLEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTRUNNINGRIGHT:
             {
-                lpCoronaSubmissionInterface->AddCorona(
-                    rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                    lRearward, lfBrakeLightScale, lfBrakeLightOpacity, leBrakeLight );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfFrontRunningLightScale, lfFrontRunningLightOpacity, leCoronaTypeHeadLight );
             }
             break;
 
-        // ---- reversing lamps -----------------------------------------------
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REVERSELEFT:         // 14
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REVERSERIGHT:        // 15
-            if ( lbIsReversing )
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REARRUNNINGLEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REARRUNNINGRIGHT:
             {
-                lpCoronaSubmissionInterface->AddCorona(
-                    rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                    lRearward, lfReversingLightScale, lfReversingLightOpacity, leReversing );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = -lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfTailRunningLightScale, lfTailRunningLightOpacity, leCoronaTypeRearLight );
             }
             break;
 
-        // ---- the police strobe: TWO coronas per locator, one each way ------
-        // The console emits the rearward one inline (@0x822D19E8 / @0x822D1A78) and then falls
-        // into the shared tail with the direction swapped back to +z, so a light bar is visible
-        // from in front of the car as well as behind it. Both calls take the same position and
-        // the same triangle-wave opacity.
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BLUESTWOS1:          // 18
-            if ( lbBluesAndTwosOn && lfStrobePhase <= KF_BLUES_AND_TWOS_HALF_CYCLE )
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REVERSELEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_REVERSERIGHT:
+            if( lbShouldHaveReversingLightsOn )
             {
-                const f32 lfQuarter = KF_BLUES_AND_TWOS_HALF_CYCLE * 0.5f;
-                const f32 lfOpacity = ( lfStrobePhase > lfQuarter )
-                          ? -( lfStrobePhase * 4.0f - 2.0f )
-                          :  ( lfStrobePhase * 4.0f );
-
-                lpCoronaSubmissionInterface->AddCorona( rw::math::vpu::TransformPoint(
-                                                            lLocatorToWorld,
-                                                            lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                                                        lRearward, lfBluesTwoslightsScale, lfOpacity, leBluesRed );
-
-                lpCoronaSubmissionInterface->AddCorona(
-                    rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                    lForward, lfBluesTwoslightsScale, lfOpacity, leBluesRed );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = -lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfReversingLightScale, lfReversingLightOpacity, leCoronaTypeReversingLight );
             }
             break;
 
-        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BLUESTWOS2:          // 19
-            if ( lbBluesAndTwosOn && lfStrobePhase >= KF_BLUES_AND_TWOS_HALF_CYCLE )
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BLUESTWOS1:
+            if( lbShouldHaveBluesTwosLightsOn && lfCopCarLightsOpacity <= KF_BLUES_AND_TWOS_HALF_CYCLE )
             {
-                // The console spells this quarter point as the LITERAL 0.25 (flt_82003F40, the
-                // same rodata float as the lights-out threshold) while tag 18 spells its own as
-                // `flt_82CDB628 * 0.5`. Both spellings are kept as written.
-                const f32 lfPhaseInHalf = lfStrobePhase - KF_BLUES_AND_TWOS_HALF_CYCLE;
-                const f32 lfOpacity = ( lfPhaseInHalf > 0.25f )
-                          ? -( lfPhaseInHalf * 4.0f - 2.0f )
-                          :  ( lfPhaseInHalf * 4.0f );
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = -lBodyAtVector;
 
-                lpCoronaSubmissionInterface->AddCorona( rw::math::vpu::TransformPoint(
-                                                            lLocatorToWorld,
-                                                            lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                                                        lRearward, lfBluesTwoslightsScale, lfOpacity, leBluesBlue );
+                // 0x822D1998..0x822D19D0
+                if( lfCopCarLightsOpacity <= KF_BLUES_AND_TWOS_HALF_CYCLE * 0.5f )
+                {
+                    lfBluesTwoslightsOpacity = lfCopCarLightsOpacity * 4.0f;
+                }
+                else
+                {
+                    lfBluesTwoslightsOpacity = 2.0f - lfCopCarLightsOpacity * 4.0f;
+                }
 
-                lpCoronaSubmissionInterface->AddCorona(
-                    rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                    lForward, lfBluesTwoslightsScale, lfOpacity, leBluesBlue );
+                // Two coronas a locator, one each way.
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfBluesTwoslightsScale, lfBluesTwoslightsOpacity, leCoronaTypeBluesTwosRed );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lBodyAtVector, lfBluesTwoslightsScale, lfBluesTwoslightsOpacity, leCoronaTypeBluesTwosRed );
             }
             break;
 
-        // ---- the standalone archetype-24 lamp ------------------------------
-        case BrnPhysics::Deformation::E_TAGPOINT_FXGLASSSMASHPOINT2:         // 32 -- see the banner
-            lpCoronaSubmissionInterface->AddCorona(
-                rw::math::vpu::TransformPoint( lLocatorToWorld, lpRenderParams->GetLightLocatorPos( luLocator ) ),
-                lRearward, 1.0f, 1.0f, leBluRayLight );
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_BLUESTWOS2:
+            if( lbShouldHaveBluesTwosLightsOn && lfCopCarLightsOpacity >= KF_BLUES_AND_TWOS_HALF_CYCLE )
+            {
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = -lBodyAtVector;
+
+                // 0x822D1A28..0x822D1A60; the quarter point is the literal 0x82003F40 here.
+                if( lfCopCarLightsOpacity - KF_BLUES_AND_TWOS_HALF_CYCLE <= 0.25f )
+                {
+                    lfBluesTwoslightsOpacity = ( lfCopCarLightsOpacity - KF_BLUES_AND_TWOS_HALF_CYCLE ) * 4.0f;
+                }
+                else
+                {
+                    lfBluesTwoslightsOpacity = 2.0f - ( lfCopCarLightsOpacity - KF_BLUES_AND_TWOS_HALF_CYCLE ) * 4.0f;
+                }
+
+                // Two coronas a locator, one each way.
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfBluesTwoslightsScale, lfBluesTwoslightsOpacity, leCoronaTypeBluesTwosBlue );
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lBodyAtVector, lfBluesTwoslightsScale, lfBluesTwoslightsOpacity, leCoronaTypeBluesTwosBlue );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTSPOTLEFT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTSPOTRIGHT:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_SPOTLIGHT1:
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_SPOTLIGHT2:
+            {
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfSpotlightsScale, lfSpotlightsOpacity, leCoronaTypeSpots );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTRIGHT:
+            if( lbShouldHaveRightIndicatorOn )
+            {
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfIndicatorScale, lfIndicatorOpacity, leCoronaTypeIndicator );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORFRONTLEFT:
+            if( lbShouldHaveLeftIndicatorOn )
+            {
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfIndicatorScale, lfIndicatorOpacity, leCoronaTypeIndicator );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORREARRIGHT:
+            if( lbShouldHaveRightIndicatorOn )
+            {
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = -lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfIndicatorScale, lfIndicatorOpacity, leCoronaTypeIndicator );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_INDICATORREARLEFT:
+            if( lbShouldHaveLeftIndicatorOn )
+            {
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = -lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, lfIndicatorScale, lfIndicatorOpacity, leCoronaTypeIndicator );
+            }
+            break;
+
+        case BrnPhysics::Deformation::E_TAGPOINT_FXGLASSSMASHPOINT2:
+            {
+                const Vector3 lCoronaPosition  = rw::math::vpu::TransformPoint( lTagPointToWorldMat, lpRenderParams->GetLightLocatorPos( luTagPoint ) );
+                const Vector3 lCoronaDirection = -lBodyAtVector;
+                lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lCoronaDirection, 1.0f, 1.0f, eCoronaTypePlayerCarPS3BluRayLights );
+            }
             break;
 
         default:
-            // Tag types 20..30 (tyrewells / axle / articulation / attach) and everything past
-            // 32: the console's jump-table default, which just advances to the next locator.
             break;
         }
     }
-
-
 }
 
 // ============================================================================
@@ -6206,9 +5809,7 @@ namespace
 //
 // ⭐ THE TRAFFIC ARM DOES **NOT** MARK TOUCHING, and that is not a simplification: the console's
 // traffic arm ends in `b loc_822F5CD8` (0x822F5C60), the loop tail, while the race-car arm ends
-// in `b loc_822F5CA0` (0x822F5C94), the marks. The `lbMarkTouching` flag below is the de-goto'd
-// form of exactly those two branch targets; writing it as an if/else chain without the flag
-// would either drop the non-player arm's marks or add them to the traffic arm.
+// in `b loc_822F5CA0` (0x822F5C94), the marks.
 //
 // ⭐ THE A-SIDE IS ALWAYS A RACE CAR, which is why the console indexes maActiveRaceCars with it
 // unguarded: this queue has exactly one writer -- PhysicsModule::StoreContact's owner-1 arm --
@@ -6223,26 +5824,15 @@ namespace
 void RaceCarEntityModule::UpdateRaceCarContacts(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput )
 {
-    const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpyInterface =
-            lpInput->GetContactSpyInterface();
-
-    // 0x822F5A70..0x822F5A98 -- the console's OWN inlined GetRaceCarContacts assert, baking
-    // BrnContactSpyInterface.h's line 179 (0xB3): it comes from the accessor below, once.
-    // No test follows it: the console falls through to the queue read (0x822F5AA0).
-
+    const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpyInterface = lpInput->GetContactSpyInterface();
     const BrnPhysics::ContactSpy::ContactSpyData::RaceCarContactQueue* lpRaceCarContacts =
-            lpContactSpyInterface->GetRaceCarContacts();
+        lpContactSpyInterface->GetRaceCarContacts();
+    s32 liIndex;
 
-    // ---- the surface-list dev tripwire (0x822F5A9C..0x822F5BD0) ------------------------------
-    // Transcribed for the same reason its identical twin in CheckForResetOnTrackConditions is:
-    // the console runs it every frame, it re-resolves mSurfaceList onto the surfacelist class's
-    // default collection (a real, if idempotent, side effect on a module member), and the assert
-    // is the console's own. No gameplay effect.
+    mSurfaceList.ChangeWithDefault( K_SURFACE_LIST_KEY );
+
+    // A development check of the surface list (0x822F5AD4..0x822F5BD0), the same as CheckForResetOnTrackConditions'.
     {
-        mSurfaceList.Change( Attrib::FindCollectionWithDefault(
-                                 Attrib::Gen::surfacelist::KU_SURFACELIST_CLASS_KEY,
-                                 K_SURFACE_LIST_KEY ) );
-
         void* lpEntry = mSurfaceList.Surfaces( 1 );
         if( lpEntry == 0 )
         {
@@ -6253,68 +5843,45 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
         Attrib::Gen::surface lSampleSurface(
             const_cast<Attrib::Collection*>( lpRefSpec->GetCollection() ), 0 );
 
-        // DWARF :4578 lSampleColour (Vector4). ARTIST 0x822F5B1C..0x822F5B4C: `vspltisw -1 ; vslw` sign mask, `vandc` of the
-        // sample's four floats, `vcmpgtfp.` against the splat of flt_82014460 (EPSILON, IsZero's default tolerance), CR6
-        // "all false" read back -> rw::math::vpu::IsZero(Vector4), the same sequence as CheckForResetOnTrackConditions
-        // (0x822CEA70..0x822CEAAC). The failure is a stream assert (0x822F5B58, string 0x82012D20), line 4654.
         Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
         CGS_ASSERT_STREAM_AT( !rw::math::vpu::IsZero( lSampleColour ),
-                    "Surface list appears to be corrupt", CGS_ARTIST_FILE, 4654 );   // :4654
+                    "Surface list appears to be corrupt", CGS_ARTIST_FILE, 4654 );
     }
-
-    s32 liIndex;
 
     for( liIndex = 0; liIndex < lpRaceCarContacts->GetLength(); ++liIndex )
     {
         const BrnPhysics::ContactSpy::RaceCarContact* lpContact = &lpRaceCarContacts->GetEvent( liIndex );
+        EActiveRaceCarIndex leActiveRaceCarIndex;
+        BrnWorld::EEntityTypeID leContactType;
 
-        // Same reading as UpdateCrashingPlayerContacts: BaseContact stores the bare 32-bit word,
-        // and the console's extrwi/srwi pair IS CgsSceneManager::EntityId's accessors inlined.
-        const CgsSceneManager::EntityId lEntityIdA( static_cast<u32>( lpContact->mEntityIdA ) );
-        const CgsSceneManager::EntityId lEntityIdB( static_cast<u32>( lpContact->mEntityIdB ) );
+        CgsSceneManager::EntityId lEntityIdA = lpContact->mEntityIdA;
+        CgsSceneManager::EntityId lEntityIdB = lpContact->mEntityIdB;
 
-        const EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>( lEntityIdA.GetEntityIndex() );
-        const BrnWorld::EEntityTypeID leContactType = static_cast<BrnWorld::EEntityTypeID>( lEntityIdB.GetOwner() );
-
-        // The de-goto'd form of the console's two branch targets (see the banner).
-        bool lbMarkTouching = false;
+        leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>( lEntityIdA.GetEntityIndex() );
+        leContactType        = static_cast<BrnWorld::EEntityTypeID>( lEntityIdB.GetOwner() );
 
         if( leActiveRaceCarIndex == mePlayerActiveRaceCarIndex )
         {
             if( leContactType == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
             {
-                mNearMissManager.GetTrafficNearMissData().AddContacted(
-                        static_cast<u32>( lEntityIdB.GetEntityIndex() ) );
-                mNearMissManager.SetNearMissTimeout( 0.0f );            // stfs f31(=0), 4(r31)
-                mNearMissManager.SetFailedNearMissChain( true );        // stb  r27(=1), 0x26C(r31)
-                mPowerParkingManager.AddContactTraffic(                 // +0x64 (inlined)
-                        static_cast<u32>( lEntityIdB.GetEntityIndex() ) );
+                mNearMissManager.AddContactedTraffic( lEntityIdB.GetEntityIndex() );
+                mPowerParkingManager.AddContactTraffic( lEntityIdB.GetEntityIndex() );
             }
             else if( leContactType == BrnWorld::E_ENTITYTYPE_RACECAR )
             {
-                mNearMissManager.GetRaceCarNearMissData().AddContacted(
-                        static_cast<u32>( lEntityIdB.GetEntityIndex() ) );
-                mNearMissManager.SetNearMissTimeout( 0.0f );
-                mNearMissManager.SetFailedNearMissChain( true );
-                mPowerParkingManager.AddContactTraffic( static_cast<u32>( lEntityIdB.GetEntityIndex() ) );
-                lbMarkTouching = true;                                  // b loc_822F5CA0
+                mNearMissManager.AddContactedRaceCar( lEntityIdB.GetEntityIndex() );
+                mPowerParkingManager.AddContactTraffic( lEntityIdB.GetEntityIndex() );
             }
         }
-        else if( leContactType == BrnWorld::E_ENTITYTYPE_RACECAR )
-        {
-            lbMarkTouching = true;                                      // b loc_822F5CA0
-        }
 
-        if( lbMarkTouching )
+        if( leContactType == BrnWorld::E_ENTITYTYPE_RACECAR )
         {
-            GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingAnotherRaceCar( true );   // stb 1, 0x772(r3)
+            GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingAnotherRaceCar( true );
 
             if( mePlayerActiveRaceCarIndex == leActiveRaceCarIndex
-                || static_cast<s32>( mePlayerActiveRaceCarIndex ) == static_cast<s32>( lEntityIdB.GetEntityIndex() ) )
+                || mePlayerActiveRaceCarIndex == static_cast<EActiveRaceCarIndex>( lEntityIdB.GetEntityIndex() ) )
             {
-                // The console re-calls GetActiveRaceCar with the same index here; the second
-                // call is the compiler's, not a different car.
-                GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingPlayer( true );      // stb 1, 0x773(r3)
+                GetActiveRaceCar( leActiveRaceCarIndex )->SetTouchingPlayer( true );
             }
         }
     }
@@ -6443,7 +6010,7 @@ void RaceCarEntityModule::TransmitCarsInRaceToQueryManager(
         RaceCar* lpRaceCar = GetGlobalRaceCar(leGlobalRaceCarIndex);
         // ARTIST 0x822BD810 / 0x822BD848: IsInWorld (h:547) and IsPlayerDriven (h:577) expand inline; the
         // mode flag is read straight (lbz 0xA6, 0x822BD834) with no call and no h:668 assert.
-        if( lpRaceCar->IsInWorld() && ( lpRaceCar->IsInCurrentGameMode() || lpRaceCar->IsPlayerDriven() ) )
+        if( lpRaceCar->IsInWorld() && ( lpRaceCar->mbIsInGameMode || lpRaceCar->IsPlayerDriven() ) )
         {
             lpActiveCarInterface->AddCarToRace(lpRaceCar, leGlobalRaceCarIndex);
         }
@@ -6468,114 +6035,70 @@ void RaceCarEntityModule::TransmitCarsInRaceToQueryManager(
 void RaceCarEntityModule::UpdateOutputBoostInfo(
         RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface )
 {
-    for ( s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot )
+    RaceCarEntityModuleIO::BoostOutputInfo lBoostOutputInfo;
+
+    for( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++ )
     {
-        const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>( liSlot );
-        RaceCarEntityModuleIO::BoostOutputInfo lInfo = {};
+        lBoostOutputInfo.Construct();
 
-        if ( mePlayerActiveRaceCarIndex == leSlot )
+        if( mePlayerActiveRaceCarIndex == leActiveRaceCarIndex )
         {
-            BoostStrategy* lpStrategy = mBoostManager.GetBoostStrategy();
+            // The boost-lock payback holds the flame on whatever the strategy says.
+            lBoostOutputInfo.mbIsBoosting =
+                mBoostManager.IsBoosting() || meActivePaybackType == BrnNetwork::E_PAYBACK_TYPE_BOOST_LOCK;
+            lBoostOutputInfo.mbIsTailgating          = mBoostManager.IsTailgating();
+            lBoostOutputInfo.mbIsInAir               = mBoostManager.IsInAir();
+            lBoostOutputInfo.mbIsOncoming            = mBoostManager.IsOncoming();
+            lBoostOutputInfo.mbIsDrifting            = mBoostManager.IsDrifting();
+            lBoostOutputInfo.mbIsBlueMode            = mBoostManager.IsBlueMode();
+            lBoostOutputInfo.mbNearMiss              = mNearMissManager.HasThereBeenARecentNearMiss();
+            lBoostOutputInfo.mbTrafficCheck          = mBoostManager.IsATrafficCheckPending();
+            lBoostOutputInfo.mfBoostAmount           = mBoostManager.GetBoostAmount();
+            lBoostOutputInfo.mfMaxBoost              = mBoostManager.GetMaxBoost();
+            lBoostOutputInfo.mbWasChainJustCompleted = mBoostManager.GetIsChainNotifyPending( &lBoostOutputInfo.muNumChained );
+            lBoostOutputInfo.mfCurrentBoostingTime   = mBoostManager.GetCurrentBoostingTime();
+            lBoostOutputInfo.mbAllowedToBoost        = mBoostManager.AreWeAllowedToBoost();
+            lBoostOutputInfo.mbHoldingBoostButton    = mPlayerVehicleControls.mbBoost;
+            lBoostOutputInfo.meBoostType             = mBoostManager.GetBoostType();
+            lBoostOutputInfo.mbJustLostBoostChunk    = mBoostManager.HasJustLostBoostChunk();
+            lBoostOutputInfo.mbBoostIsFull           = mBoostManager.IsBoostFull();
 
-            // FLAG GameState stand-in (boost-bar 206 wave): on the console the GameState
-            // module's car hand-off actions (E_ACTION_UPDATE_CAR_STATS / the car-select
-            // arms) have applied the car's boost stats by the time the player car reports
-            // active, so the strategy's max boost is never 0 here. This build's GameState
-            // module is a placeholder, and at the junkyard boot the player car attaches
-            // before the first real stats action (E_ACTION_CAR_SELECT_FINISHED) -- the
-            // bridge would then post maxBoost == 0, the exact "Crazy value from bridge?"
-            // the HUD asserts on. Until the GameState producer lands, self-heal with the
-            // SAME recipe the case-77 handler runs: the vehicle-list entry's car type +
-            // stats bytes -> HandleCarStatsUpdate. One lookup per frame until it takes.
-            if ( !(lpStrategy->GetMaxBoost() > 0.0f) && mpVehicleList != 0 )
+            if( BrnGameState::GameStateModuleIO::IsShowtimeGameMode( meGameModeType ) )
             {
-                ActiveRaceCar* lpPlayerCar = GetActiveRaceCar( leSlot );
-                RaceCar* lpRaceCar =
-                    (lpPlayerCar != 0 && lpPlayerCar->IsAttached())
-                        ? lpPlayerCar->GetGlobalRaceCar() : 0;
-                const s32 liVehicleIndex =
-                    (lpRaceCar != 0) ? mpVehicleList->GetVehicleIndex(lpRaceCar->GetModelId())
-                                     : -1;
-                const BrnResource::VehicleListEntry* lpEntry =
-                    (liVehicleIndex >= 0) ? mpVehicleList->GetVehicleData(liVehicleIndex) : 0;
-                if ( lpEntry != 0 )
-                {
-                    const u8* lpcEntryBytes = reinterpret_cast<const u8*>(lpEntry);
-                    HandleCarStatsUpdate(
-                        static_cast<BrnResource::ECarType>(lpcEntryBytes[0xE8]),
-                        static_cast<s32>(lpcEntryBytes[0x98]),
-                        static_cast<s32>(lpcEntryBytes[0x9A]) );
-                    lpStrategy = mBoostManager.GetBoostStrategy();   // may have switched
-                }
-            }
-
-            // The boost-lock payback holds the flame on regardless of the strategy.
-            lInfo.mbIsBoosting =
-                lpStrategy->IsBoosting() ||
-                meActivePaybackType == BrnNetwork::E_PAYBACK_TYPE_BOOST_LOCK;
-            lInfo.mbIsTailgating          = lpStrategy->IsTailgating();
-            lInfo.mbIsInAir               = lpStrategy->IsInAir();
-            lInfo.mbIsOncoming            = lpStrategy->IsOncoming();
-            lInfo.mbIsDrifting            = lpStrategy->IsDrifting();
-            lInfo.mbIsBlueMode            = lpStrategy->IsBlueMode();
-            lInfo.mbNearMiss              = mNearMissManager.HasThereBeenARecentNearMiss();
-            lInfo.mbTrafficCheck          = lpStrategy->IsATrafficCheckPending();
-            lInfo.mfBoostAmount           = lpStrategy->GetBoostAmount();
-            lInfo.mfMaxBoost              = lpStrategy->GetMaxBoost();
-            lInfo.mbWasChainJustCompleted =
-                lpStrategy->GetIsChainNotifyPending( &lInfo.muNumChained );
-            lInfo.mfCurrentBoostingTime   = lpStrategy->GetCurrentBoostingTime();
-            lInfo.mbHoldingBoostButton    = mPlayerVehicleControls.mbBoost;
-            lInfo.mbAllowedToBoost        = lpStrategy->AreWeAllowedToBoost();
-
-            // The strategy id -> HUD boost type (the console's compare ladder: 2 -> danger,
-            // 3 -> aggression, 5 -> stunt, anything else danger).
-            const BoostManager::BoostStrategyId leStrategyId = mBoostManager.GetBoostStrategyId();
-            if ( leStrategyId == BoostManager::E_BOOSTSTRATEGY_BURNOUT3 )
-                lInfo.meBoostType = BrnWorld::E_BOOST_TYPE_AGGRESSION;
-            else if ( leStrategyId == BoostManager::E_BOOSTSTRATEGY_BURNOUT5 )
-                lInfo.meBoostType = BrnWorld::E_BOOST_TYPE_STUNT;
-            else
-                lInfo.meBoostType = BrnWorld::E_BOOST_TYPE_DANGER;
-
-            lInfo.mbJustLostBoostChunk = lpStrategy->HasJustLostBoostChunk();
-            lInfo.mbBoostIsFull        = lpStrategy->IsBoostFull();
-
-            // Both showtime modes hide the boosting flame.
-            if ( meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-                 meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME )
-            {
-                lInfo.mbIsBoosting = false;
+                lBoostOutputInfo.mbIsBoosting = false;
             }
         }
         else
         {
-            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leSlot );
-            if ( lpActiveRaceCar->IsActive() )
+            const ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
+
+            if( lpActiveRaceCar->IsActive() )
             {
-                CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );  // h:1355
-                if ( !lpActiveRaceCar->IsOnRaceStartState( 0 ) )
+                if( lpActiveRaceCar->IsOnRaceStartState( ActiveRaceCar::E_RACE_START_STATE_ON_START_LINE ) )
                 {
-                    // In a race-start phase: the flame shows while the physics boosting
-                    // timer runs (the launch rev-up).
-                    lInfo.mbIsBoosting =
-                        lpActiveRaceCar->GetPhysicsState()->mfTimeBoosting > 0.0f;  // h:1096 inline
+                    lBoostOutputInfo.mbIsBoosting = lpActiveRaceCar->IsDoingStartLineBoost();
                 }
                 else
                 {
-                    lInfo.mbIsBoosting = lpActiveRaceCar->IsDoingStartLineBoost();
+                    lBoostOutputInfo.mbIsBoosting = lpActiveRaceCar->GetPhysicsState()->mfTimeBoosting > 0.0f;
                 }
+                lBoostOutputInfo.meBoostType = BrnWorld::E_BOOST_TYPE_DANGER;
+            }
+            else
+            {
+                lBoostOutputInfo.mbIsBoosting = false;
+                lBoostOutputInfo.meBoostType  = BrnWorld::E_BOOST_TYPE_DANGER;
             }
         }
 
-        lpActiveCarInterface->SetBoostOutputInfoN( leSlot, lInfo );
-        CGS_ASSERT_AT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
+        lpActiveCarInterface->SetBoostOutputInfoN( leActiveRaceCarIndex, lBoostOutputInfo );
     }
 }
 
 // ============================================================================
-// X360 0x822F5CF8 -- UpdateOutputInterfaces. PARTIAL SLICE (the active-car publish).
+// X360 0x822F5CF8 -- UpdateOutputInterfaces.
 //
 // This is THE producer of RCEntityActiveRaceCarOutputInterface: nothing else in the
 // whole image calls SetRaceCarState or SetPlayerActiveRaceCarData. Everything the
@@ -6597,9 +6120,6 @@ void RaceCarEntityModule::UpdateOutputBoostInfo(
 //   5. the per-GLOBAL-slot loop (0..34) -> RaceCar::FillInOutputInterface
 //   6/7. the replay read/write legs against RaceCarEntitySerialiser::GetStaticLayout.
 //
-// REPRODUCED HERE: 1, 2, 3, 4 (minus the deformation-ptr publish -- see below), 5.
-//
-//
 // ⚠️ The console asserts "This car should be inactive" for muType == E_RACE_CAR_TYPE_INACTIVE
 // on an ATTACHED slot and then still publishes flags == (IsActive?0x10:0) | 1. Reproduced
 // as written -- the assert is non-gating on both platforms.
@@ -6610,201 +6130,173 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
         RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpReplayActiveCarInterface,
         RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpReplayGlobalCarInterface )
 {
-    (void)lpReplayGlobalCarInterface;    // [FLAG] steps 6/7 only
+    EActiveRaceCarIndex leActiveRaceCarIndex;    // :4821
+    EGlobalRaceCarIndex leGlobalRaceCarIndex;    // :4822
 
     // ARTIST 0x822F5D30..0x822F5D88 copies the map into both outputs.
     lpActiveCarInterface->SetWorldMap2D( &mWorldMap2D );
     lpReplayActiveCarInterface->SetWorldMap2D( &mWorldMap2D );
 
-    CGS_ASSERT_AT(lpGlobalCarInterface != 0, "lpGlobalCarInterface != NULL", CGS_ARTIST_FILE, 4900);   // X360 :4900
+    CGS_ASSERT_AT( lpGlobalCarInterface != 0, "lpGlobalCarInterface != NULL", CGS_ARTIST_FILE, 4900 );
 
-    if( lpActiveCarInterface == 0 || lpGlobalCarInterface == 0 )
+    if( mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID )
     {
-        return;
-    }
+        ActiveRaceCar* lpPlayerActiveRaceCar = GetPlayerActiveRaceCar();    // :4829
 
-    // ---- step 3: the player block -------------------------------------------------
-    if( mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID )
-    {
-        lpActiveCarInterface->SetPlayerWrecked( false );
+        lpActiveCarInterface->SetPlayerWrecked( lpPlayerActiveRaceCar->IsWrecked() );
+
+        if( GetPlayerActiveRaceCar()->IsAttached() )
+        {
+            lpActiveCarInterface->SetPlayerActiveRaceCarData( mePlayerActiveRaceCarIndex, lpPlayerActiveRaceCar->GetEngineState() );
+            lpGlobalCarInterface->SetPlayerGlobalRaceCarIndex( lpPlayerActiveRaceCar->GetGlobalRaceCar()->GetGlobalRaceCarIndex() );
+        }
     }
     else
     {
-        ActiveRaceCar* lpPlayerSlot = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
-        lpActiveCarInterface->SetPlayerWrecked( lpPlayerSlot->IsWrecked() );
-
-        if( lpPlayerSlot->IsAttached() )
-        {
-            lpActiveCarInterface->SetPlayerActiveRaceCarData( mePlayerActiveRaceCarIndex,
-                                                             lpPlayerSlot->GetEngineState() );
-            lpGlobalCarInterface->SetPlayerGlobalRaceCarIndex(
-                lpPlayerSlot->GetGlobalRaceCar()->GetGlobalRaceCarIndex() );
-        }
+        lpActiveCarInterface->SetPlayerWrecked( false );
     }
 
-    // ---- step 4: the per-active-slot publish ---------------------------------------
-    for( s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot )
+    for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++ )
     {
-        const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>( liSlot );
-        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leSlot );
+        u32            lxFlags;                                                    // :4847
+        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );    // :4848
 
-        if( !lpActiveRaceCar->IsAttached() )
+        if( lpActiveRaceCar->IsAttached() )
         {
-            CGS_ASSERT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                        "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" );
-            continue;
-        }
+            const RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();        // :4853
+            CGS_ASSERT_AT( lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 4929 );
 
-        CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );   // BrnActiveRaceCar.h:1089
+            lxFlags  = lpActiveRaceCar->IsActive() ? RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_LOADED : 0;
+            lxFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_IN_USE;
 
-        RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-        CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 4929);             // X360 :4929
-        if( lpRaceCar == 0 )
-        {
-            continue;
-        }
-
-        // The flags word. `v44 = IsActive() ? 0x10 : 0` then one type arm, then the
-        // network/showtime arms -- each with the console's own guard asserts.
-        u32 luFlags = lpActiveRaceCar->IsActive()
-                        ? RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_LOADED
-                        : 0u;
-        luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_IN_USE;
-
-        switch( lpRaceCar->GetType() )
-        {
-        case E_RACE_CAR_TYPE_PLAYER:
-            luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_PLAYER;
-            break;
-        case E_RACE_CAR_TYPE_AI:
-            luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_RIVAL;
-            break;
-        case E_RACE_CAR_TYPE_NETWORK:
-            luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_NETWORK;
-            break;
-        default:
-            CGS_FAIL_AT("This car should be inactive", CGS_ARTIST_FILE, 4961);        // X360 :4961
-            break;
-        }
-
-        if( lpActiveRaceCar->GetOnlineState() == ActiveRaceCar::E_ONLINE_STATE_CONNECTING )
-        {
-            CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-            CGS_ASSERT_AT(lpRaceCar->IsNetworkDriven(), "lpRaceCar->IsNetworkDriven()", CGS_ARTIST_FILE, 4968);   // X360 :4968
-            luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_CONNECTING;
-        }
-
-        if( lpActiveRaceCar->IsDisconnectedFromNetwork() )
-        {
-            CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-            CGS_ASSERT_AT( lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld(),
-                        "lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 4973);      // X360 :4973
-            luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_DISCONNECTED;
-        }
-        else if( lpActiveRaceCar->IsNotSendingNetworkUpdates() )
-        {
-            CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-            CGS_ASSERT_AT( lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld(),
-                        "lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 4978);      // X360 :4978
-            luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_LOST_CONTACT;
-        }
-
-        if( lpActiveRaceCar->IsInShowtime() )
-        {
-            CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-            CGS_ASSERT_AT( lpRaceCar->IsPlayerDriven() || lpRaceCar->IsNetworkDriven(),
-                        "lpRaceCar->IsPlayerDriven() || lpRaceCar->IsNetworkDriven()", CGS_ARTIST_FILE, 4984);  // X360 :4984
-            luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_IN_SHOWTIME;
-        }
-
-        CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );   // :1118 (AI section read)
-        CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );   // :1096 (paint colour read)
-
-        const Vector4 lPaintColour = lpActiveRaceCar->GetRenderParams()->GetPaintColour();
-
-
-        lpActiveCarInterface->SetRaceCarState(
-            leSlot,
-            lpRaceCar->GetGlobalRaceCarIndex(),
-            lpRaceCar->GetRivalId(),
-            lpRaceCar->GetModelId(),
-            lpActiveRaceCar->GetPhysicsState(),
-            luFlags,                                    // r9
-            lpActiveRaceCar->GetCurrentAISection(),     // r10
-            static_cast<u32>( lpRaceCar->GetColourIndex() ),     // stack +0x54
-            lpRaceCar->GetColourPalette(),                       // stack +0x5C
-            lPaintColour,                               // v1
-            lpActiveRaceCar->GetCurrentInAirRotations(),// v2
-            lpActiveRaceCar->HasCrashedIntoWater(),     // stack +0x87
-            lpActiveRaceCar->CanDriveAwayFromCrash() ); // stack +0x8F
-
-        // Publish the deformation resource through the console's stack-local wrapper.
-        // CreateFromHandle copies its source value and links the local; destruction
-        // unlinks it after SetDeformationModelResourcePtr has consumed it.
-        {
-            const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>
-                lDeformationModelPtr( lpActiveRaceCar->mDeformationModelResourcePtr.GetResourceHandle() );
-            lpActiveCarInterface->SetDeformationModelResourcePtr( leSlot, lDeformationModelPtr );
-        }
-
-        CGS_ASSERT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" );
-    }
-
-    // ---- step 5: the per-GLOBAL-slot publish (0..34) -------------------------------
-    // ⭐ [hud H3b tracking slice 2026-08-25] this retires the step-5 FLAG above:
-    // RaceCar::FillInOutputInterface @0x822BED20 is now reconstructed, so the GLOBAL
-    // interface carries real per-car data (positions/ats/regions/speeds/flags). The
-    // publish gate is the console's: every non-INACTIVE car publishes when the module
-    // is outside a game mode; inside one, only cars whose own mbIsInGameMode is set.
-    // Speed rides in M/S (active mph * 0.44704 -- flt_82F31928; the GUI bridge
-    // multiplies back by flt_830180B0 == 2.2369363). AI section defaults to 0x7FFF.
-    {
-
-        for( s32 liGlobal = 0; liGlobal < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liGlobal )
-        {
-            RaceCar* lpRaceCar =
-                GetGlobalRaceCar( static_cast<EGlobalRaceCarIndex>( liGlobal ) );
-
-            CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                        "muType < E_RACE_CAR_TYPE_COUNT" );                  // :547
-
-            if( lpRaceCar->GetType() != E_RACE_CAR_TYPE_INACTIVE )
+            switch( lpRaceCar->GetType() )
             {
-                bool lbPublish = true;
-                if( mbIsInGameMode )
-                {
-                    CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                                "muType < E_RACE_CAR_TYPE_COUNT" );          // :547
-                    CGS_ASSERT( lpRaceCar->IsInWorld(), "IsInWorld()" );     // :668
-                    lbPublish = lpRaceCar->IsInCurrentGameMode();
-                }
-
-                if( lbPublish )
-                {
-                    f32 lfSpeed       = 0.0f;
-                    u16 lu16AISection = 0x7FFF;
-
-                    CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                                "muType < E_RACE_CAR_TYPE_COUNT" );          // :547
-                    CGS_ASSERT( lpRaceCar->IsInWorld(), "IsInWorld()" );     // :401
-
-                    ActiveRaceCar* lpActive = lpRaceCar->GetActiveRaceCar();
-                    if( lpActive != 0 )
-                    {
-                        CGS_ASSERT( lpActive->IsAttached(), "IsAttached()" ); // :1096
-                        lfSpeed = lpActive->GetPhysicsState()->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS;
-                        CGS_ASSERT( lpActive->IsAttached(), "IsAttached()" ); // :1118
-                        lu16AISection = lpActive->GetCurrentAISection();
-                    }
-
-                    lpRaceCar->FillInOutputInterface(
-                        lpGlobalCarInterface, lfSpeed, lu16AISection );
-                }
+            case E_RACE_CAR_TYPE_PLAYER:
+                lxFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_PLAYER;
+                break;
+            case E_RACE_CAR_TYPE_AI:
+                lxFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_RIVAL;
+                break;
+            case E_RACE_CAR_TYPE_NETWORK:
+                lxFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_NETWORK;
+                break;
+            default:
+                CGS_FAIL_AT( "This car should be inactive", CGS_ARTIST_FILE, 4961 );
+                break;
             }
 
-            CGS_ASSERT_AT( liGlobal + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                        "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 84);    // BurnoutConstants.h:84
+            if( lpActiveRaceCar->GetOnlineState() == ActiveRaceCar::E_ONLINE_STATE_CONNECTING )
+            {
+                CGS_ASSERT_AT( lpRaceCar->IsNetworkDriven(), "lpRaceCar->IsNetworkDriven()", CGS_ARTIST_FILE, 4968 );
+                lxFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_CONNECTING;
+            }
+
+            if( lpActiveRaceCar->IsDisconnectedFromNetwork() )
+            {
+                CGS_ASSERT_AT( lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld(),
+                               "lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 4973 );
+                lxFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_DISCONNECTED;
+            }
+            else if( lpActiveRaceCar->IsNotSendingNetworkUpdates() )
+            {
+                CGS_ASSERT_AT( lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld(),
+                               "lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 4978 );
+                lxFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_LOST_CONTACT;
+            }
+
+            if( lpActiveRaceCar->IsInShowtime() )
+            {
+                CGS_ASSERT_AT( lpRaceCar->IsPlayerDriven() || lpRaceCar->IsNetworkDriven(),
+                               "lpRaceCar->IsPlayerDriven() || lpRaceCar->IsNetworkDriven()", CGS_ARTIST_FILE, 4984 );
+                lxFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_IN_SHOWTIME;
+            }
+
+            lpActiveCarInterface->SetRaceCarState(
+                leActiveRaceCarIndex,
+                lpRaceCar->GetGlobalRaceCarIndex(),
+                lpRaceCar->GetRivalId(),
+                lpRaceCar->GetModelId(),
+                lpActiveRaceCar->GetPhysicsState(),
+                lxFlags,
+                lpActiveRaceCar->GetCurrentAISection(),
+                static_cast<u32>( lpRaceCar->GetColourIndex() ),
+                lpRaceCar->GetColourPalette(),
+                lpActiveRaceCar->GetRenderParams()->GetPaintColour(),
+                lpActiveRaceCar->GetCurrentInAirRotations(),
+                lpActiveRaceCar->HasCrashedIntoWater(),
+                lpActiveRaceCar->CanDriveAwayFromCrash() );
+
+            lpActiveCarInterface->SetDeformationModelResourcePtr( leActiveRaceCarIndex, lpActiveRaceCar->GetDeformationModelResourcePtr() );
+        }
+    }
+
+    for( leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0; leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; leGlobalRaceCarIndex++ )
+    {
+        RaceCar* lpRaceCar = GetGlobalRaceCar( leGlobalRaceCarIndex );    // :4936
+
+        if( lpRaceCar->IsInWorld() && ( !mbIsInGameMode || lpRaceCar->IsInCurrentGameMode() ) )
+        {
+            f32            lfSpeed         = 0.0f;                                // :4941
+            u16            lu16SectionId   = 0x7FFF;                              // :4942, li r30, 0x7fff at 0x822F63C8
+            ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();       // :4943
+
+            if( lpActiveRaceCar != 0 )
+            {
+                lfSpeed       = lpActiveRaceCar->GetPhysicsState()->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS;
+                lu16SectionId = lpActiveRaceCar->GetCurrentAISection();
+            }
+
+            lpRaceCar->FillInOutputInterface( lpGlobalCarInterface, lfSpeed, lu16SectionId );
+        }
+    }
+
+    // X360 only: a playing replay publishes the recorded frame, with this frame's own deformation models
+    // (0x822F64C4..0x822F67C4).
+    if( mReplaySerialiser.IsPlaying() )
+    {
+        CgsCore::MemCpy( lpReplayActiveCarInterface, &mReplaySerialiser.GetStaticLayout()->mLiveFrame.mActiveRaceCars,
+                         sizeof( *lpReplayActiveCarInterface ) );
+        CgsCore::MemCpy( lpReplayGlobalCarInterface, &mReplaySerialiser.GetStaticLayout()->mLiveFrame.mGlobalRaceCars,
+                         sizeof( *lpReplayGlobalCarInterface ) );
+
+        for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++ )
+        {
+            if( lpReplayActiveCarInterface->IsRaceCarActive( leActiveRaceCarIndex ) && mRaceCarStreamer.IsRaceCarLoaded( leActiveRaceCarIndex ) )
+            {
+                lpReplayActiveCarInterface->SetDeformationModelResourcePtr( leActiveRaceCarIndex, mRaceCarStreamer.GetPhysicsResource( leActiveRaceCarIndex ) );
+            }
+            else
+            {
+                lpReplayActiveCarInterface->SetDeformationModelResourcePtr( leActiveRaceCarIndex, CgsResource::NULLResourcePtr );
+            }
+        }
+    }
+
+    // X360 only: a recording keeps this frame's outputs, model ids and render parameters (0x822F67C8..0x822F6AE4).
+    if( mReplaySerialiser.IsRecording() )
+    {
+        CgsCore::MemCpy( &mReplaySerialiser.GetStaticLayout()->mLiveFrame.mActiveRaceCars, lpActiveCarInterface, sizeof( *lpActiveCarInterface ) );
+        CgsCore::MemCpy( &mReplaySerialiser.GetStaticLayout()->mLiveFrame.mGlobalRaceCars, lpGlobalCarInterface, sizeof( *lpGlobalCarInterface ) );
+
+        for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++ )
+        {
+            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
+
+            if( lpActiveRaceCar->IsAttached() )
+            {
+                mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex] = lpActiveRaceCar->GetGlobalRaceCar()->GetModelId();
+                mReplaySerialiser.GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex]   = lpActiveRaceCar->GetGlobalRaceCar()->GetWheelModelId();
+
+                memset( &mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[leActiveRaceCarIndex], 0, sizeof( ActiveRaceCar::RenderParams ) );
+                mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[leActiveRaceCarIndex].MakeAllPartsVisible();
+                mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[leActiveRaceCarIndex].GetDetachedPartQueue().Construct();
+                mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[leActiveRaceCarIndex] = *lpActiveRaceCar->GetRenderParams();
+
+                CGS_ASSERT_STREAM_AT( mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex] != 0,
+                                      "Invalid model id\n", CGS_ARTIST_FILE, 5066 );
+                CGS_ASSERT_STREAM_AT( mReplaySerialiser.GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex] != 0,
+                                      "Invalid model id\n", CGS_ARTIST_FILE, 5067 );
+            }
         }
     }
 }
@@ -7446,69 +6938,49 @@ void RaceCarEntityModule::UpdateInAndOutOfRangeCars(
 // =================================================================================================
 void RaceCarEntityModule::WriteUpdatedAIData( RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput )
 {
-    CGS_ASSERT( lpOutput != 0, "lpOutput != NULL" );
-    if( lpOutput == 0 )
+    EActiveRaceCarIndex leActiveRaceCarIndex;
+    BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface = lpOutput->GetRaceCarAIInterface();
+    ActiveRaceCar* lpPlayerActiveRaceCar;
+    Vector3 lPlayerPos;
+    Vector3 lPlayerDir;
+
+    if( mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID )
     {
-        return;
-    }
+        CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                    "mePlayerActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5533 );
 
-    BrnAI::AIModuleIO::RaceCarAIInterface* lpAI = lpOutput->GetRaceCarAIInterface();
+        lpPlayerActiveRaceCar = GetPlayerActiveRaceCar();
+        lPlayerPos = lpPlayerActiveRaceCar->GetPosition();
+        lPlayerDir = lpPlayerActiveRaceCar->GetDirection();
+        lpRaceCarAIInterface->SetPlayerActiveRaceCarData( lPlayerPos, lPlayerDir, mePlayerActiveRaceCarIndex );
 
-    if( mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID )
-    {
-        return;
-    }
-    CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                "mePlayerActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5533);   // X360 :5533
-
-    {
-        const ActiveRaceCar* lpPlayerCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
-
-        lpAI->SetPlayerActiveRaceCarData( lpPlayerCar->GetPosition(),
-                                          lpPlayerCar->GetDirection(),
-                                          mePlayerActiveRaceCarIndex );
-    }
-
-    for( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar )
-    {
-        const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>( liCar );
-        const ActiveRaceCar* lpCar = GetActiveRaceCar( leCar );
-
-        if( !lpCar->IsActive() )
+        for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leActiveRaceCarIndex++ )
         {
-            continue;
+            ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
+
+            if( lpActiveRaceCar->IsActive() )
+            {
+                const BrnPhysics::Vehicle::RaceCarState* lpPhysicsState = lpActiveRaceCar->GetPhysicsState();
+                CGS_ASSERT_AT( lpPhysicsState, "lpPhysicsState", CGS_ARTIST_FILE, 5553 );
+
+                lpRaceCarAIInterface->UpdateActiveRaceCarData(
+                    leActiveRaceCarIndex,
+                    lpPhysicsState->mTransform,
+                    lpPhysicsState->mLinearVelocity,
+                    lpPhysicsState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS,
+                    lpActiveRaceCar->GetCurrentAISection(),
+                    lpPhysicsState->mfTimeInAir > 0.0f,
+                    lpPhysicsState->mbCrashing,
+                    leActiveRaceCarIndex == mePlayerActiveRaceCarIndex && mCrashPlayManager.IsInShowtime(),
+                    lpActiveRaceCar->IsOnRaceStartState( ActiveRaceCar::E_RACE_START_STATE_ON_START_LINE ),
+                    lpActiveRaceCar->IsDrifting(),
+                    lpActiveRaceCar->IsFrontRayOccluded(),
+                    lpActiveRaceCar->IsTouchingAnotherRaceCar(),
+                    lpActiveRaceCar->IsTouchingPlayer() );
+            }
         }
-
-        CGS_ASSERT( lpCar->IsAttached(), "IsAttached()" );   // BrnActiveRaceCar.h:1096
-        if( !lpCar->IsAttached() )
-        {
-            continue;
-        }
-
-        const BrnPhysics::Vehicle::RaceCarState* lpPhysicsState = lpCar->GetPhysicsState();
-        CGS_ASSERT_AT(lpPhysicsState != 0, "lpPhysicsState", CGS_ARTIST_FILE, 5553);   // X360 :5553
-
-        // 0x822D2130..0x822D2154: `cmpw r22, player ; bne -> 0` then `lbzx r11, r28, 0x1823D`
-        // with r28 == this -- module +0x1823D is mCrashPlayManager (+0x180F0) . mbIsInShowtime
-        // (+0x14D), the byte HandlePrepareForModeAction's showtime arm sets (@0x823099C8) and
-        // HandleStopModeAction clears (@0x82307BE4).
-        const bool lbIsInShowtime =
-            ( leCar == mePlayerActiveRaceCarIndex ) && mCrashPlayManager.IsInShowtime();
-
-        lpAI->UpdateActiveRaceCarData(
-            leCar,
-            lpPhysicsState->mTransform,                                  // phys +0x1F0
-            lpPhysicsState->mLinearVelocity,                             // phys +0x330 (v1)
-            lpPhysicsState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS,    // phys +0x3CC * 0.44704
-            lpCar->GetCurrentAISection(),                                // car  +0x73E
-            lpPhysicsState->mfTimeInAir    > 0.0f,                       // phys +0x404
-            lpPhysicsState->mbCrashing,                                  // phys +0x44A
-            lbIsInShowtime,
-            lpCar->IsOnStartLine(),                                      // car  +0x77C == 0
-            lpPhysicsState->mfTimeDrifting > 0.0f,                       // phys +0x400
-            lpPhysicsState->mbIsFrontRayOccluded,                        // phys +0x450
-            lpCar->IsTouchingAnotherRaceCar(),                           // car  +0x772
-            lpCar->IsTouchingPlayer() );                                 // car  +0x773
     }
 }
 
@@ -7548,333 +7020,145 @@ void RaceCarEntityModule::WriteUpdatedAIData( RaceCarEntityModuleIO::OutputBuffe
 //   L5  the LOCATOR-OUTPUT copy (maLocatorData -> the car's light-locator block).
 //   L6  the DETACHED-PART render events -> maDetachedParts.AddEventSafe.
 //
-// ⭐ LANDED HERE: L1 (the transform/velocity/gear/wheel return path -- the mission) and
-// L1b -- i.e. the whole vehicle-physics half of the readback is BODIED here.
-//
-// ⚠️ "BODIED" IS NOT "RUNNING", AND THIS PARAGRAPH USED TO BLUR THAT (softened 2026-08-11).
-// L1's per-car call sits behind the mUsedRaceCars gate described further down. That gate is
-// the console's OWN liveness test -- VehicleOutputInterface::GetUsedCarsBitArray, the bitset
-// the physics side sets when it takes a race-car slot -- not a bring-up invention, but on
-// every build up to this wave the bit was never set by anything, so L1 was gated OFF and the
-// landed code did no work. The only writer of that bitset in the XEX is
-// VehicleManager::ProcessCreateEvents, and THAT LANDED AND MOUNTED THIS WAVE
-// (BrnVehicleManager_ProcessCreateEvents.cpp + its build_game_exe.bat line), so the path goes
-// live with the create drain rather than with this file. Read the claim below as what the
-// leg DOES once the bit is up.
-//
-// UpdatePhysicsState
-// @0x822D4418 memcpy's the published 1120-byte RaceCarState into mPhysicsState, drives
-// RaceCar::UpdatePositioningData + UpdateVelocity, publishes mRenderParams.mBodyTransform
-// from the console's own CalcBodyTransform, copies the four wheel transforms + existence
-// flags, and runs the brake/reverse/engine-off tail. It is what retires BOTH bring-up
-// stand-ins (SeedPhysicsStateFromCreateEventBringUp and
-// PublishRenderPoseWithoutPhysicsBringUp) -- retirement is the conductor's consolidation
-// once the rest of this wave lands, NOT this file's job today.
-//
-// ⛔ PARKED, LOUDLY, WITH A LOG-ONCE GATE EACH (never a silent no-op):
-//   * UpdateRaceCarCollisionTagging @0x822D2280 (159 insns) -- absent from the tree; over
-//     the wave's land-it size bar and it reaches the un-homed collision-group interior.
-//   * UpdateDeformationState @0x822D4A58 (107 insns) -- absent; small enough by size, but
-//     its body stores through EIGHT ActiveRaceCar offsets (+0x157C, +0x6E0, +0x1320,
-//     +0x1326) that have NO named member in BrnActiveRaceCar.h, and it needs
-//     DeformationState::GetCarStateF. Landing it would mean minting eight members from
-//     offsets alone -- the exact live-corruption bug class this project keeps paying for.
-//   * L2 / L3 / L4 / L5 / L6 -- the whole DEFORMATION-OUTPUT half. All five read
-//     DeformationOutputInterface / DeformationOutputInterfaceForEntityModules, whose
-//     producer (the deformation manager's per-frame publish) is not on this build, and
-//     four of them need private members of a header outside this tree's ownership.
-//     UpdatePhysicsState already publishes the four wheel transforms from the RaceCarState,
-//     so L3's absence does NOT hold the wheels back.
-//
-// ⚠️ THE BRING-UP GATE, AND WHY IT IS THE CONSOLE'S OWN SIGNAL, NOT AN INVENTION.
-// The console loops on IsActive() alone, because its own flow guarantees that an ACTIVE
-// entity-module slot has a matching live physics slot (VehicleManager::ProcessCreateEvents
-// makes both, together). On THIS build that guarantee does not hold: nothing populates
-// VehicleOutputInterface::maRaceCarStates yet -- which is precisely the fact
-// BrnPhysicsModuleUpdateFunctions.cpp's PC-BUILD GUARD #2 measured (663 assert dialogs
-// from an identically-ZERO mEntityId sailing through the console's own sentinel test).
-// Running the readback against that zero would memcpy an all-zero RaceCarState over a car
-// that HAS a good placement pose and teleport it to the world origin -- strictly worse
-// than today. So the per-slot call is gated on mUsedRaceCars, the vehicle output's OWN
-// "physics owns this race-car slot" bitset (VehicleOutputInterface::GetUsedCarsBitArray,
-// DWARF :382, zeroed by its Construct and set by the physics side when it takes a slot).
-// It invents nothing: it is the console's own liveness bit, tested where the console's own
-// flow would have made it redundant, and the moment the sibling producer sets it the real
-// path runs with no further edit here.
-// ⭐ AS OF 2026-08-11 THAT PRODUCER IS MOUNTED: VehicleManager::ProcessCreateEvents
-// @0x82616770 -- the XEX's only setter of mUsedRaceCars -- is bodied and in
-// build_game_exe.bat, so the gate now passes for every slot the create drain has taken and
-// L1 does real work on those cars. The gate itself STAYS (it is the console's own bit, and
-// it is what keeps a still-unclaimed slot from memcpy'ing a zero RaceCarState over a good
-// placement pose); what is retired is the assumption that it never passes.
-// DELETE-WHEN the maRaceCarStates publish is proven for every active slot on a booted run.
-//
-// ⚠️ DIVERGENCE, stated plainly: the console has NO `lpInput != NULL` early-out and no
-// bring-up gate. Both are additions, and both are marked.
+// The console loops on IsActive() alone: no null test of lpInput and no other gate.
 // ============================================================================
 void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput )
 {
-    // The console's two buffer reads, in its own order: the deformation output first
-    // (0x822E87E8, only to lift mpDeformationState out of it at +0x70), then the vehicle
-    // output (0x822E87F8).
-    const BrnPhysics::Deformation::DeformationOutputInterface* lpDeformationOutput =
-        lpInput->GetDeformationOutputInterface();
-    const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutput =
-        lpInput->GetVehicleOutputInterface();
+    s32 liRaceCarIndex;    // :5484
+    const BrnPhysics::Deformation::DeformationState& lDeformationState = *lpInput->GetDeformationOutputInterface()->mpDeformationState;    // :5486
+    const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleInterface = lpInput->GetVehicleOutputInterface();                          // :5485
 
-    // `lwz r27, 0x70(r11)` -- the DeformationState the parked UpdateDeformationState leg
-    // takes as its second argument. Read here, at the console's own point, so the parked
-    // leg's input is visible in the reconstruction rather than implied.
-    const BrnPhysics::Deformation::DeformationState* lpDeformationState =
-        lpDeformationOutput->mpDeformationState;
-
-    // ---- L1 : the eight-slot car loop ---------------------------------------
-    for( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar )
+    for( liRaceCarIndex = 0; liRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCarIndex )
     {
-        ActiveRaceCar* lpActiveRaceCar = &maActiveRaceCars[liCar];
+        ActiveRaceCar* lpActiveRaceCar = &maActiveRaceCars[liRaceCarIndex];    // :5494
 
         if( lpActiveRaceCar->IsActive() )
         {
-            // THE RETURN PATH. `bl ActiveRaceCar::UpdatePhysicsState` @0x822E8844, r4 = the slot's
-            // RaceCarState, r5 = this + 0x18300 == &mWorldMap2D. The console tests no used-cars bit
-            // (0x822E8818..0x822E886C run straight from IsActive to the three legs).
-            lpActiveRaceCar->UpdatePhysicsState(
-                lpVehicleOutput->GetRaceCarState( liCar ),
-                &mWorldMap2D );
-
-            // UpdateRaceCarCollisionTagging @0x822D2280 at the console's own position (0x822E8860),
-            // before the deformation leg.
-            UpdateRaceCarCollisionTagging(
-                liCar, lpVehicleOutput->GetRaceCarState( liCar ) );
-
-            // UpdateDeformationState @0x822D4A58 (0x822E886C), unconditional in the console.
-            lpActiveRaceCar->UpdateDeformationState( lpDeformationState );
+            lpActiveRaceCar->UpdatePhysicsState( lpVehicleInterface->GetRaceCarState( liRaceCarIndex ), &mWorldMap2D );
+            UpdateRaceCarCollisionTagging( liRaceCarIndex, lpVehicleInterface->GetRaceCarState( liRaceCarIndex ) );
+            lpActiveRaceCar->UpdateDeformationState( &lDeformationState );
         }
 
-        // L1b -- `stw r14, 0x1598(r30)`: UNCONDITIONAL for all eight slots (it sits after
-        // the IsActive branch rejoins), and it is the queue L6 refills.
-        lpActiveRaceCar->GetRenderParams()->GetDetachedPartQueue().Clear();
+        lpActiveRaceCar->GetRenderParams()->GetDetachedPartQueue().Clear();    // 0x822E8874, every slot
     }
 
-    // ---- L2 / L3 / L4 / L5 / L6 : the deformation-output half ----------------
-    // ⭐⭐ LANDED 2026-08-24 (deform-land wave): the producer (DeformationManager::OutputData
-    // publish + bridge legs 3/4) went live this wave and all five legs run at the console's
-    // own positions (asm 0x822E888C..0x822E9164, headless dump). Per-leg notes at each block.
+    // The glass smash / crack events (0x822E8884..0x822E8D64).
+    const BrnPhysics::Deformation::DeformationOutputInterface::GlassSmashOrCrackQueue* lpGlassSmashQueue =
+        &lpInput->GetDeformationOutputInterface()->mGlassSmashOrCrackQueue;                                                                // :5510
 
-    // ---- L2 : the GLASS SMASH/CRACK drain (0x822E888C..0x822E8D64) -----------
+    for( s32 liGlassIndex = 0; liGlassIndex < lpGlassSmashQueue->GetLength(); ++liGlassIndex )                                             // :5512
     {
-        const BrnPhysics::Deformation::DeformationOutputInterface::GlassSmashOrCrackQueue&
-            lrGlassQueue = lpDeformationOutput->mGlassSmashOrCrackQueue;
+        const BrnPhysics::Deformation::GlassSmashOrCrackEvent lCurrentEvent = lpGlassSmashQueue->GetEvent( liGlassIndex );                 // :5511
 
-        const s32 liNumGlassEvents = lrGlassQueue.GetLength();
-        for( s32 liEvent = 0; liEvent < liNumGlassEvents; ++liEvent )
+        if( lCurrentEvent.mVehicleEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )
         {
-            const BrnPhysics::Deformation::GlassSmashOrCrackEvent& lrEvent =
-                lrGlassQueue.GetEvent( liEvent );
+            const u32      luEntityIndex   = lCurrentEvent.mVehicleEntityId.GetEntityIndex();
+            ActiveRaceCar* lpActiveRaceCar = &maActiveRaceCars[luEntityIndex];    // :5526
 
-            // Owner byte must be a race car (`srwi r10, id, 24; cmplwi 1`).
-            const u32 luEntityWord = static_cast<u32>(lrEvent.mVehicleEntityId);
-            if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
+            if( lpActiveRaceCar != 0 && lpActiveRaceCar->IsActive() && !mabResetThisFrame.IsBitSet( luEntityIndex ) )
             {
-                continue;
-            }
-            const u32 luCarIndex = ( luEntityWord >> 10 ) & 0x3FFFu;   // extrwi 14,8
-            CGS_ASSERT( luCarIndex < 8u, "invalid index" );            // CgsBitArray.h:203 shape
-            if( luCarIndex >= 8u )
-            {
-                continue;
-            }
+                ActiveRaceCar::RenderParams* lpRenderParams = lpActiveRaceCar->GetRenderParams();       // :5538
+                const u32                    luOffset       = lCurrentEvent.meGlassPart - 16;           // :5537, 0x822E8AE0
 
-            ActiveRaceCar* lpCar =
-                GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( luCarIndex ) );
-            if( lpCar == 0 || !lpCar->IsActive() )
-            {
-                continue;
-            }
-
-            // The module's reset-this-frame bit SKIPS the glass update for that car
-            // (0x822E8AA0..0x822E8AD8 -- the bit test on module+0x100E0).
-            if( mabResetThisFrame.IsBitSet( luCarIndex ) )
-            {
-                continue;
-            }
-
-            ActiveRaceCar::RenderParams* lpRenderParams = lpCar->GetRenderParams();
-            const s32 liPane = static_cast<s32>( lrEvent.meGlassPart ) - 16;   // r31 = part - 0x10
-
-            // Pane geometry: width = |corner2 - corner1|; equalisation = |corner1 - corner0|
-            // / width (the two zero-guarded rsqrt magnitudes + the vrefp reciprocal).
-            const Vector3 lEdgeA = rw::math::vpu::Subtract( lrEvent.maCorners[2],
-                                                            lrEvent.maCorners[1] );
-            const Vector3 lEdgeB = rw::math::vpu::Subtract( lrEvent.maCorners[1],
-                                                            lrEvent.maCorners[0] );
-            const f32 lfWidth        = rw::math::vpu::Magnitude( lEdgeA );
-            const f32 lfEqualisation = rw::math::vpu::Magnitude( lEdgeB ) / lfWidth;
-
-            if( lrEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_CRACKED )
-            {
-                // fracture = min( max(old, crackAmount), 1.0 )  (the two fsel folds).
-                const f32 lfOld = lpRenderParams->GetCrackedGlassFractureAmountN(
-                    static_cast<u32>( liPane ) );
-                f32 lfFracture = ( lrEvent.mfCrackAmount > lfOld ) ? lrEvent.mfCrackAmount : lfOld;
-                if( lfFracture > 1.0f )
+                if( lCurrentEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_CRACKED )
                 {
-                    lfFracture = 1.0f;
+                    const f32 lfPreviousCrackAmount = lpRenderParams->GetCrackedGlassFractureAmountN( luOffset );                                      // :5543
+                    const f32 lfNewCrackAmount      = rw::math::fpu::Min( rw::math::fpu::Max( lCurrentEvent.mfCrackAmount, lfPreviousCrackAmount ), 1.0f );    // :5544
+
+                    lpRenderParams->SetCrackedGlassFractureAmountN( luOffset, lfNewCrackAmount );
+
+                    const Vector3                 lvWidthVector         = lCurrentEvent.maCorners[2] - lCurrentEvent.maCorners[1];      // :5549
+                    const Vector3                 lvHeightVector        = lCurrentEvent.maCorners[1] - lCurrentEvent.maCorners[0];      // :5550
+                    const rw::math::vpu::VecFloat lvfWidth              = rw::math::vpu::Magnitude( lvWidthVector );                    // :5551
+                    const rw::math::vpu::VecFloat lvfEqualisationFactor = rw::math::vpu::Magnitude( lvHeightVector ) / lvfWidth;        // :5553
+
+                    lpRenderParams->SetCrackedGlassEqualisationFactorN( luOffset, lvfEqualisationFactor.GetFloat() );
+                    lpRenderParams->SetCrackedGlassScaleFactorsN( luOffset, rw::math::fpu::Vector2Template<float>( lvfWidth.GetFloat(), lvfWidth.GetFloat() ) );
+
+                    const u8 lu8GlassPaneDamageFlag = static_cast<u8>( 1 << luOffset );                                                 // :5558
+                    lpRenderParams->SetRenderDamageFlag( lpActiveRaceCar->GetRenderParams()->GetRenderDamageFlag() | lu8GlassPaneDamageFlag );
                 }
-                lpRenderParams->SetCrackedGlassFractureAmountN( static_cast<u32>( liPane ),
-                                                                lfFracture );
-                lpRenderParams->SetCrackedGlassEqualisationFactorN( static_cast<u32>( liPane ),
-                                                                    lfEqualisation );
-
-                // The cracked arm stores the scale pair INLINE (`stfs f0` twice at
-                // rp + 8*(pane+0x28B)); spelled through the same accessor the smashed arm calls.
-                CGS_ASSERT_AT( liPane >= 0 && liPane < 8,
-                            "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )" , CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 372);   // :372, baked shape
+                else if( lCurrentEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_SMASHED )
                 {
-                    const rw::math::fpu::Vector2Template<float> lGlassScale(lfWidth, lfWidth);
-                    lpRenderParams->SetCrackedGlassScaleFactorsN(
-                    liPane, lGlassScale );
+                    lpRenderParams->SetCrackedGlassFractureAmountN( luOffset, 2.0f );    // 0x82014984
+
+                    const Vector3                 lvWidthVector         = lCurrentEvent.maCorners[2] - lCurrentEvent.maCorners[1];      // :5570
+                    const Vector3                 lvHeightVector        = lCurrentEvent.maCorners[1] - lCurrentEvent.maCorners[0];      // :5571
+                    const rw::math::vpu::VecFloat lvfWidth              = rw::math::vpu::Magnitude( lvWidthVector );                    // :5572
+                    const rw::math::vpu::VecFloat lvfEqualisationFactor = rw::math::vpu::Magnitude( lvHeightVector ) / lvfWidth;        // :5573
+
+                    lpRenderParams->SetCrackedGlassEqualisationFactorN( luOffset, lvfEqualisationFactor.GetFloat() );
+                    lpRenderParams->SetCrackedGlassScaleFactorsN( luOffset, rw::math::fpu::Vector2Template<float>( lvfWidth.GetFloat(), lvfWidth.GetFloat() ) );
+
+                    const u8 lu8GlassPaneDamageFlag = static_cast<u8>( 1 << luOffset );                                                 // :5578
+                    lpRenderParams->SetRenderDamageFlag( lpActiveRaceCar->GetRenderParams()->GetRenderDamageFlag() | lu8GlassPaneDamageFlag );
                 }
             }
-            else if( lrEvent.meNewState == BrnPhysics::Deformation::E_GLASS_STATE_SMASHED )
-            {
-                lpRenderParams->SetCrackedGlassFractureAmountN( static_cast<u32>( liPane ),
-                                                                2.0f );   // flt_82014984
-                lpRenderParams->SetCrackedGlassEqualisationFactorN( static_cast<u32>( liPane ),
-                                                                    lfEqualisation );
-                {
-                    const rw::math::fpu::Vector2Template<float> lGlassScale(lfWidth, lfWidth);
-                    lpRenderParams->SetCrackedGlassScaleFactorsN(
-                    liPane, lGlassScale );
-                }
-            }
-            else
-            {
-                continue;   // state 0 (intact): the asm falls through to the next event
-            }
-
-            // Render damage flag: car byte +0x1BF6 |= (1 << pane) -- a read-modify-write of
-            // mRenderParams.mu8RenderDamageFlags (the same byte through both addresses).
-            lpRenderParams->SetRenderDamageFlag( static_cast<u8>(
-                lpRenderParams->GetRenderDamageFlag() | ( 1u << liPane ) ) );
         }
     }
 
-    // The entity-module deformation interface feeds legs L3..L6.
-    const BrnPhysics::Deformation::DeformationOutputInterfaceForEntityModules* lpDeformationEM =
-        lpInput->GetDeformationOutputInterfaceForEntityModules();
+    const BrnPhysics::Deformation::DeformationOutputInterfaceForEntityModules* lpDeformationOutputInterfaceForEntityModules =
+        lpInput->GetDeformationOutputInterfaceForEntityModules();                                                                          // :5584
 
-    // ---- L3 : the WHEEL-STATE publish (0x822E8D68..0x822E8E50) ---------------
+    // The wheel states (0x822E8D78..0x822E8E4C).
+    for( u32 luCount = 0; luCount < lpDeformationOutputInterfaceForEntityModules->GetNumEntries(); ++luCount )                             // :5587
     {
-        const u32 luNumEntries = lpDeformationEM->GetNumEntries();
-        for( u32 luEntry = 0; luEntry < luNumEntries; ++luEntry )
+        if( CgsSceneManager::VolumeInstanceId( lpDeformationOutputInterfaceForEntityModules->GetBaseId( luCount ) ).GetEntityIDOwner() == E_ENTITYTYPE_RACECAR )
         {
-            const u32 luEntityWord =
-                static_cast<u32>( lpDeformationEM->GetBaseId( luEntry ) >> 32 );
-            if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
-            {
-                continue;
-            }
-            const u32 luCarIndex = ( luEntityWord >> 10 ) & 0x3FFFu;
-            CGS_ASSERT( luCarIndex < 8u, "Entity index out of range" );   // :5697
-            if( luCarIndex >= 8u )
-            {
-                continue;
-            }
-            GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( luCarIndex ) )
-                ->UpdateWheelPhysicsState( lpDeformationEM->GetWheelStateSlot( luEntry ) );
+            const u32 luEntityIndex = CgsSceneManager::VolumeInstanceId( lpDeformationOutputInterfaceForEntityModules->GetBaseId( luCount ) ).GetEntityIDEntityIndex();    // :5588
+            CGS_ASSERT_STREAM_AT( luEntityIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Entity index out of range", CGS_ARTIST_FILE, 5697 );
+
+            maActiveRaceCars[luEntityIndex].UpdateWheelPhysicsState( lpDeformationOutputInterfaceForEntityModules->GetWheelStateSlot( luCount ) );
         }
     }
 
-    // ---- L4 : the SKINNED-MODEL verlet copy (0x822E8E54..0x822E8F88) ---------
+    // The skinned models' verlet offsets (0x822E8E54..0x822E8F84).
+    for( u32 luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetNumSkinnedModels() ); ++luCount )
     {
-        const s32 liNumSkinned = lpDeformationEM->GetNumSkinnedModels();
-        for( s32 liModel = 0; liModel < liNumSkinned; ++liModel )
+        const BrnPhysics::Deformation::SkinData* lpSkinData = &lpDeformationOutputInterfaceForEntityModules->GetSkinData( luCount );       // :5603
+
+        if( lpSkinData->mEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )
         {
-            const BrnPhysics::Deformation::SkinData& lrSkin =
-                lpDeformationEM->GetSkinData( liModel );   // carries the :276 assert
+            const u32 luEntityIndex = lpSkinData->mEntityId.GetEntityIndex();
+            CGS_ASSERT_STREAM_AT( luEntityIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Entity index out of range", CGS_ARTIST_FILE, 5712 );
 
-            const u32 luEntityWord = static_cast<u32>(lrSkin.mEntityId);
-            if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
+            for( u32 luOffset = 0; luOffset < 128; ++luOffset )    // :5613
             {
-                continue;
-            }
-            const u32 luCarIndex = ( luEntityWord >> 10 ) & 0x3FFFu;
-            CGS_ASSERT( luCarIndex < 8u, "Entity index out of range" );   // :5712
-            if( luCarIndex >= 8u )
-            {
-                continue;
-            }
-
-            Vector3Plus* lpDst =
-                GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( luCarIndex ) )
-                    ->GetRenderParams()->GetVerletOffsets();
-            const Vector3Plus* lpSrc =
-                static_cast<const Vector3Plus*>( lrSkin.mpSkinOffsets_Scratch );
-
-            // 128 x 16-byte rows (the lvx128/stvx128 loop, per-row tripwire
-            // "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS", BrnActiveRaceCar.h:1866).
-            for( u32 luPoint = 0; luPoint < 128u; ++luPoint )
-            {
-                CGS_ASSERT_AT( luPoint < 128u,
-                            "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS" , CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 1866);
-                lpDst[luPoint] = lpSrc[luPoint];
+                maActiveRaceCars[luEntityIndex].GetRenderParams()->SetVerletOffset(
+                    luOffset, lpSkinData->mpSkinOffsets_Scratch[luOffset] );
             }
         }
     }
 
-    // ---- L5 : the LOCATOR-OUTPUT copy (0x822E8F8C..0x822E90C0) ---------------
+    // The light locators (0x822E8F8C..0x822E90BC).
+    for( u32 luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetNumLocatorOutputs() ); ++luCount )
     {
-        const s32 liNumLocators = lpDeformationEM->GetNumLocatorOutputs();
-        for( s32 liLocator = 0; liLocator < liNumLocators; ++liLocator )
-        {
-            const BrnPhysics::Deformation::VehicleLocatorOutput& lrLocator =
-                lpDeformationEM->GetLocatorOutput( liLocator );   // carries the :292 assert
+        const BrnPhysics::Deformation::VehicleLocatorOutput* lpLocatorOutput = &lpDeformationOutputInterfaceForEntityModules->GetLocatorOutput( luCount );    // :5622
 
-            const u32 luEntityWord = static_cast<u32>(lrLocator.mEntityId);
-            if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
-            {
-                continue;
-            }
-            const u32 luCarIndex = ( luEntityWord >> 10 ) & 0x3FFFu;
-            CGS_ASSERT( luCarIndex < 8u, "Entity index out of range" );   // :5731
-            if( luCarIndex >= 8u )
-            {
-                continue;
-            }
-            GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( luCarIndex ) )
-                ->GetRenderParams()->SetLightLocators( lrLocator.mpLocatorData );
+        if( lpLocatorOutput->mEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )
+        {
+            const u32 luEntityIndex = lpLocatorOutput->mEntityId.GetEntityIndex();
+            CGS_ASSERT_STREAM_AT( luEntityIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Entity index out of range", CGS_ARTIST_FILE, 5731 );
+
+            maActiveRaceCars[luEntityIndex].GetRenderParams()->SetLightLocators( lpLocatorOutput->mpLocatorData );
         }
     }
 
-    // ---- L6 : the DETACHED-PART render events (0x822E90C4..0x822E9164) -------
+    // The detached parts (0x822E90C4..0x822E9164).
+    for( u32 luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetDetachedPartRenderQueue().GetLength() ); ++luCount )
     {
-        const BrnPhysics::Deformation::DeformationOutputInterfaceForEntityModules::
-            DetachedPartRenderQueue& lrPartQueue =
-                lpDeformationEM->GetDetachedPartRenderQueue();
+        DetachedPartRenderEvent                                  lRenderEvent;                                                             // :5638
+        const BrnPhysics::Deformation::DetachedPartRenderEvent* lpPhysicsEvent =
+            &lpDeformationOutputInterfaceForEntityModules->GetDetachedPartRenderQueue().GetEvent( luCount );                               // :5639
 
-        const s32 liNumParts = lrPartQueue.GetLength();
-        for( s32 liPart = 0; liPart < liNumParts; ++liPart )
+        if( lpPhysicsEvent->mVehicleEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )
         {
-            const BrnPhysics::Deformation::DetachedPartRenderEvent& lrEvent =
-                lrPartQueue.GetEvent( liPart );
+            lRenderEvent.miPartIndex  = lpPhysicsEvent->miPartIndex;
+            lRenderEvent.mbIsAttached = lpPhysicsEvent->mbIsAttached;
+            lRenderEvent.mTransform   = lpPhysicsEvent->mTransform;
 
-            const u32 luEntityWord = static_cast<u32>(lrEvent.mVehicleEntityId);
-            if( ( luEntityWord >> 24 ) != BrnWorld::E_ENTITYTYPE_RACECAR )
-            {
-                continue;
-            }
-            const u32 luCarIndex = ( luEntityWord >> 10 ) & 0x3FFFu;
-
-            // Repack the physics-side event into the race car's own (id-less) render event.
-            BrnWorld::DetachedPartRenderEvent lWorldEvent;
-            lWorldEvent.mTransform    = lrEvent.mTransform;
-            lWorldEvent.miPartIndex   = lrEvent.miPartIndex;
-            lWorldEvent.mbIsAttached  = lrEvent.mbIsAttached;
-
-            GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( luCarIndex ) )
-                ->GetRenderParams()->GetDetachedPartQueue().AddEventSafe( lWorldEvent );
+            maActiveRaceCars[lpPhysicsEvent->mVehicleEntityId.GetEntityIndex()].GetRenderParams()->GetDetachedPartQueue().AddEventSafe( lRenderEvent );
         }
     }
 }
@@ -7886,66 +7170,91 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
         s32 liActiveRaceCarIndex,
         const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState )
 {
-    CGS_ASSERT_AT(liActiveRaceCarIndex >= 0, "liActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5775);                    // :5775
+    CGS_ASSERT_AT( liActiveRaceCarIndex >= 0, "liActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5775 );
     CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "liActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 5776);                          // :5776
-    CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", CGS_ARTIST_FILE, 5777);                                     // :5777
+                "liActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 5776 );
+    CGS_ASSERT_AT( lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 5777 );
 
-    // The console's own first gate: no valid ground under the car means no tag to read, and it
-    // returns WITHOUT touching the section (so the last known section survives one bad frame).
-    if( !lpRaceCarState->mAboveGroundTestResult.mbValid )
-    {
-        return;
-    }
+    BrnWorld::CollisionTag lCollisionTag;
+    ActiveRaceCar* lpActiveRaceCar = &maActiveRaceCars[liActiveRaceCarIndex];
 
-    if( liActiveRaceCarIndex == static_cast<s32>( mePlayerActiveRaceCarIndex ) )
+    // No valid ground under the car means no tag to read: the last known section stays.
+    if( lpRaceCarState->mAboveGroundTestResult.mbValid )
     {
-        const BrnWorld::CollisionTag lTag = lpRaceCarState->mAboveGroundTestResult.mCollisionTag;
-        f32 lfHeading = std::atan2(lpRaceCarState->mTransform.zAxis.GetZ().GetFloat(),
-                                    lpRaceCarState->mTransform.zAxis.GetX().GetFloat());
-        if (lfHeading < 0.0f) lfHeading += 6.2831855f;
-        f32 lfLaneAngle = 0.0f;
-        const TrafficDirection leTraffic = lTag.GetTrafficInfo(&lfLaneAngle);
-        BoostStrategy* lpStrategy = mBoostManager.GetBoostStrategy();
-        OncomingState leState = E_ONCOMING_STATE_FALSE;
-        if (leTraffic == E_TRAFFIC_DIRECTION_VALID)
+        lCollisionTag = lpRaceCarState->mAboveGroundTestResult.mCollisionTag;
+
+        if( liActiveRaceCarIndex == mePlayerActiveRaceCarIndex )
         {
-            const f32 lfAngleRatio = std::fabs(lfLaneAngle - lfHeading) * 0.15915494f;
-            if (lfAngleRatio > 0.4f && lfAngleRatio < 0.6f) leState = E_ONCOMING_STATE_TRUE;
-            mbOncomingTimerActive = false;
-            mfOncomingNoClueTimer = 0.0f;
-        }
-        else if (leTraffic == E_TRAFFIC_DIRECTION_UNKNOWN)
-        {
-            mbOncomingTimerActive = false;
-            mfOncomingNoClueTimer = 0.0f;
-            leState = E_ONCOMING_STATE_PREVIOUS;
-        }
-        else if (lpStrategy->GetPreviousOncomingState() != E_ONCOMING_STATE_FALSE)
-        {
-            mfOncomingNoClueTimer += mfTimeStep;
-            if (!mbOncomingTimerActive)
+            const Vector3& lCarDirection = lpRaceCarState->mTransform.zAxis;    // DWARF :5695, a copy there; ARTIST reads it in place (0x822D2348)
+            f32 lfCarAngle = std::atan2( lCarDirection.GetZ().GetFloat(), lCarDirection.GetX().GetFloat() );
+            f32 lfTrafficAngle;
+            TrafficDirection leTrafficDirection;
+
+            if( lfCarAngle < 0.0f )
             {
-                mbOncomingTimerActive = true;
-                leState = E_ONCOMING_STATE_PREVIOUS;
+                lfCarAngle = KF_TWO_PI + lfCarAngle;
             }
-            else if (mfOncomingNoClueTimer <= 0.75f)
-                leState = E_ONCOMING_STATE_PREVIOUS;
-            else
+
+            leTrafficDirection = lCollisionTag.GetTrafficInfo( &lfTrafficAngle );
+            if( leTrafficDirection == E_TRAFFIC_DIRECTION_VALID )
+            {
+                f32 lfNormalisedAngleDifference = std::fabs( lfTrafficAngle - lfCarAngle ) * 0.15915494f;   // 0x82001C90
+
+                if( lfNormalisedAngleDifference > 0.4f && lfNormalisedAngleDifference < 0.6f )
+                {
+                    mbOncomingTimerActive = false;
+                    mfOncomingNoClueTimer = 0.0f;
+                    mBoostManager.SetOncomingState( E_ONCOMING_STATE_TRUE );
+                }
+                else
+                {
+                    mbOncomingTimerActive = false;
+                    mfOncomingNoClueTimer = 0.0f;
+                    mBoostManager.SetOncomingState( E_ONCOMING_STATE_FALSE );
+                }
+            }
+            else if( leTrafficDirection == E_TRAFFIC_DIRECTION_UNKNOWN )
             {
                 mbOncomingTimerActive = false;
                 mfOncomingNoClueTimer = 0.0f;
+                mBoostManager.SetOncomingState( E_ONCOMING_STATE_PREVIOUS );
+            }
+            else
+            {
+                // No lane information: hold the last answer for a while, then give up on it.
+                if( mBoostManager.GetPreviousOncomingState() == E_ONCOMING_STATE_FALSE )
+                {
+                    mBoostManager.SetOncomingState( E_ONCOMING_STATE_FALSE );
+                }
+                else
+                {
+                    if( !mbOncomingTimerActive )
+                    {
+                        mfOncomingNoClueTimer += mfTimeStep;
+                        mbOncomingTimerActive = true;
+                        mBoostManager.SetOncomingState( E_ONCOMING_STATE_PREVIOUS );
+                    }
+                    else
+                    {
+                        mfOncomingNoClueTimer += mfTimeStep;
+
+                        if( mfOncomingNoClueTimer > 0.75f )
+                        {
+                            mfOncomingNoClueTimer = 0.0f;
+                            mbOncomingTimerActive = false;
+                            mBoostManager.SetOncomingState( E_ONCOMING_STATE_FALSE );
+                        }
+                        else
+                        {
+                            mBoostManager.SetOncomingState( E_ONCOMING_STATE_PREVIOUS );
+                        }
+                    }
+                }
             }
         }
-        lpStrategy->SetOncomingState(leState);
 
+        lpActiveRaceCar->SetAISection( lCollisionTag.GetAISectionIndex() );
     }
-
-    ActiveRaceCar* lpActiveRaceCar =
-        GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex ) );
-
-    lpActiveRaceCar->SetAISection(
-        lpRaceCarState->mAboveGroundTestResult.mCollisionTag.GetAISectionIndex() );
 }
 
 // ============================================================================================
@@ -8093,70 +7402,25 @@ void RaceCarEntityModule::ReadOutOfRangeRaceCarDataFromAI(
 void RaceCarEntityModule::GenerateSceneUpdateEvents(
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    // The console has no null test here (its caller has already asserted the buffer); this
-    // guard is the PC one every leg in this file carries.
-    if( lpOutput == 0 )
+    ActiveRaceCar* lpActiveRaceCar;    // :5861
+    s32            liIndex;            // :5862
+
+    for( liIndex = 0; liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liIndex )
     {
-        return;
-    }
+        lpActiveRaceCar = &maActiveRaceCars[liIndex];
 
-    CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface =
-        lpOutput->GetSceneInputInterface();
-
-    for( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leActiveRaceCarIndex++ )
-    {
-        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
-
-        if( !lpActiveRaceCar->IsActive() )
+        if( lpActiveRaceCar->IsActive() )
         {
-            continue;
+            lpOutput->GetSceneInputInterface()->SetVolumeInstanceTransform(
+                lpActiveRaceCar->GetHandlingBodyVolumeId(), lpActiveRaceCar->GetPhysicsState()->mTransform );
+
+            lpOutput->GetSceneInputInterface()->SetEntityPosition(
+                lpActiveRaceCar->GetHandlingBodyVolumeId().GetEntityId(), lpActiveRaceCar->GetPhysicsState()->mTransform.Pos() );
         }
-
-        // The console emits this tripwire four times per car (the two inlined accessors,
-        // each of which asserts twice); it is one predicate, so it is raised once here.
-        CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );  // BrnActiveRaceCar.h:1096/:1111
-
-        const Matrix44Affine& lrTransform = lpActiveRaceCar->GetPhysicsState()->mTransform;
-
-        // ⭐ UNPARKED 2026-08-18 (wave Q5 finisher). The handle is read through the DWARF's
-        // own accessor, which now exists (BrnActiveRaceCar.h:716 `VolumeInstanceId
-        // GetHandlingBodyVolumeId() const` -- BY VALUE, as the DWARF spells it). The console
-        // reads the member directly (`ld r30, 0xD0(r28)` @0x822D2578) because it inlines the
-        // accessor; nothing here re-derives the handle from (owner, slot).
-        const CgsSceneManager::VolumeInstanceId lVolumeInstanceId =
-            lpActiveRaceCar->GetHandlingBodyVolumeId();
-
-        lpSceneInterface->SetVolumeInstanceTransform( lVolumeInstanceId, lrTransform );
-
-        // `srdi r11,r11,32 ; clrlwi r30,r11,0` -- the embedded 32-bit entity word, and
-        // `lvx128 v0, r31, r24` with r24 == 0x230 (car+0x300 == mTransform + 0x30 == Pos()).
-        lpSceneInterface->SetEntityPosition(
-            CgsSceneManager::EntityId( static_cast<u32>(
-                lVolumeInstanceId.muId
-                >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX ) ),
-            lrTransform.Pos() );
     }
 
-    // ⚠️ WHY THE HANDLE IS READ AND NOT REBUILT -- kept because it is the measured answer, and
-    // the next reader will otherwise "simplify" the accessor away. The handle could in fact be
-    // rebuilt from (owner, slot) today: ActiveRaceCar::Attach @0x822BEEE0 seeds it with
-    // `std r30(=0), 0xD0(r31)`, splices the owner byte with `clrlwi/oris 0x100/sldi 32/or/std`
-    // (== E_ENTITYTYPE_RACECAR) and then calls
-    // VolumeInstanceId::SetEntityIDEntityIndex(meActiveRaceCarIndex) -- so on this build the
-    // value is exactly ((1u << 24) | (slot << 10)) << 32, with the reserved bits and the 8-bit
-    // volume index both zero, and nothing ever splices a volume index into a CAR's handle
-    // (AddToScene reuses the same 64-bit word as both the VolumeId and the VolumeInstanceId --
-    // see BrnActiveRaceCar_wQ5_01.cpp's AddVolumeInstance call). It is deliberately NOT done:
-    // the console READS THE MEMBER, and a duplicated composition rule diverges silently the
-    // first time the Attach/AddToScene pair changes how it is composed.
-    //
-    // Both publish callees are REAL and MOUNTED (CgsSceneManagerIO_SceneUpdate.cpp:298 and :55,
-    // on build_game_exe.bat line 636).
-
-    // The console's tail call. Runs whether or not the loop published anything.
-    SetPaddingForResetRaceCars( lpSceneInterface );
+    // Runs whether or not the loop published anything (0x822D266C..0x822D267C).
+    SetPaddingForResetRaceCars( lpOutput->GetSceneInputInterface() );
 }
 
 // =================================================================================================
@@ -8768,133 +8032,95 @@ bool RaceCarEntityModule::LoadGlobalResources( RaceCarEntityModuleIO::OutputBuff
 // counts the first eight global slots, then searches all 35 slots for the nearest AI.
 void RaceCarEntityModule::DebugRenderPosition() const
 {
-    // The console's caller gate (82307948..82307960), moved with the PC render producer.
-    if( !mbDisplayPlayerCarPosition )
+    CgsDev::DebugInterface         lDebugInterface;                                       // :6385
+    CgsDev::DebugRender&           lDebugRender = lDebugInterface.Get2dRender();          // :6386
+    const CgsDev::DebugUI::Metrics lMetrics     = lDebugInterface.GetUI().GetMetrics();   // :6387, a 0x48-byte copy
+
+    if( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && maRaceCars[mePlayerActiveRaceCarIndex].HasActiveRaceCar() )
     {
-        return;
-    }
+        char                 lacBuffer[64];                                               // :6391
+        const f32            KF_POSITION_DISPLAY_SIZE = 12.0f;                            // :6396, 0x82014A58
+        const ActiveRaceCar* lpPlayerActiveRaceCar    = GetActiveRaceCar( mePlayerActiveRaceCarIndex );    // :6398
 
-    CgsDev::DebugInterface lDebugInterface;
-    CgsDev::DebugRender& lrRender = lDebugInterface.Get2dRender();
-    const CgsDev::DebugUI::Metrics& lrMetrics = lDebugInterface.GetUI().GetMetrics();
-    const f32 lfTextX = lrMetrics.mfScreenWidth - 40.0f;
-    char lacText[64];
+        const Vector3 lPlayerPosition = lpPlayerActiveRaceCar->GetPhysicsState()->mTransform.Pos();    // :6392
+        CgsCore::SPrintf( lacBuffer, sizeof( lacBuffer ), "Pos: %5.1f, %5.1f, %5.1f",
+                          static_cast<f32>( lPlayerPosition.X() ), static_cast<f32>( lPlayerPosition.Y() ), static_cast<f32>( lPlayerPosition.Z() ) );
+        lDebugRender.Draw2DTextJustified( lacBuffer, Vector2( lMetrics.mfScreenWidth - 40.0f, 30.0f ), CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                          KF_POSITION_DISPLAY_SIZE, rw::RGBA( 255, 255, 255, 255 ) );
 
-    const EActiveRaceCarIndex lePlayerIndex = GetPlayerActiveRaceCarIndex();
-    if( lePlayerIndex < E_ACTIVE_RACE_CAR_INDEX_0 )
-    {
-        return;
-    }
+        const Vector3 lPlayerAt = lpPlayerActiveRaceCar->GetPhysicsState()->mTransform.At();    // :6393
+        CgsCore::SPrintf( lacBuffer, sizeof( lacBuffer ), "At: % .3f, % .3f, % .3f",
+                          static_cast<f32>( lPlayerAt.X() ), static_cast<f32>( lPlayerAt.Y() ), static_cast<f32>( lPlayerAt.Z() ) );
+        lDebugRender.Draw2DTextJustified( lacBuffer, Vector2( lMetrics.mfScreenWidth - 40.0f, 45.0f ), CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                          KF_POSITION_DISPLAY_SIZE, rw::RGBA( 255, 255, 255, 255 ) );
 
-    const RaceCar& lrPlayerRaceCar = maRaceCars[static_cast<s32>(lePlayerIndex)];
-    if( !lrPlayerRaceCar.HasActiveRaceCar() )
-    {
-        return;
-    }
+        const Vector3 lPlayerLinearVelocity = lpPlayerActiveRaceCar->GetPhysicsState()->mLinearVelocity;    // :6394
+        CgsCore::SPrintf( lacBuffer, sizeof( lacBuffer ), "Lin Vel: % .1f, % .1f, % .1f",
+                          static_cast<f32>( lPlayerLinearVelocity.X() ), static_cast<f32>( lPlayerLinearVelocity.Y() ), static_cast<f32>( lPlayerLinearVelocity.Z() ) );
+        lDebugRender.Draw2DTextJustified( lacBuffer, Vector2( lMetrics.mfScreenWidth - 40.0f, 60.0f ), CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                          KF_POSITION_DISPLAY_SIZE, rw::RGBA( 255, 255, 255, 255 ) );
 
-    const ActiveRaceCar* lpPlayerCar = GetActiveRaceCar( lePlayerIndex );
-    const BrnPhysics::Vehicle::RaceCarState* lpPhysicsState = lpPlayerCar->GetPhysicsState();
-    const Vector3& lvPlayerPosition = lpPhysicsState->mTransform.wAxis;
+        const Vector3 lPlayerAngularVelocity = lpPlayerActiveRaceCar->GetPhysicsState()->mAngularVelocity;    // :6395
+        CgsCore::SPrintf( lacBuffer, sizeof( lacBuffer ), "Ang Vel: % .1f, % .1f, % .1f",
+                          static_cast<f32>( lPlayerAngularVelocity.X() ), static_cast<f32>( lPlayerAngularVelocity.Y() ), static_cast<f32>( lPlayerAngularVelocity.Z() ) );
+        lDebugRender.Draw2DTextJustified( lacBuffer, Vector2( lMetrics.mfScreenWidth - 40.0f, 75.0f ), CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                          KF_POSITION_DISPLAY_SIZE, rw::RGBA( 255, 255, 255, 255 ) );
 
-    CgsCore::SPrintf( lacText, sizeof(lacText), "Pos: %5.1f, %5.1f, %5.1f",
-                      lvPlayerPosition.mV.x, lvPlayerPosition.mV.y, lvPlayerPosition.mV.z );
-    {
-        const Vector2 lTextPosition(lfTextX, 30.0f);
-        lrRender.Draw2DTextJustified( lacText, lTextPosition,
-                                  CgsDev::DebugRender::E_JUSTIFY_RIGHT, 12.0f, rw::RGBA(255, 255, 255, 255) );
-    }
-
-    const Vector3& lvPlayerForward = lpPhysicsState->mTransform.zAxis;
-    CgsCore::SPrintf( lacText, sizeof(lacText), "At: % .3f, % .3f, % .3f",
-                      lvPlayerForward.mV.x, lvPlayerForward.mV.y, lvPlayerForward.mV.z );
-    {
-        const Vector2 lTextPosition(lfTextX, 45.0f);
-        lrRender.Draw2DTextJustified( lacText, lTextPosition,
-                                  CgsDev::DebugRender::E_JUSTIFY_RIGHT, 12.0f, rw::RGBA(255, 255, 255, 255) );
-    }
-
-    const Vector3& lvLinearVelocity = lpPhysicsState->mLinearVelocity;
-    CgsCore::SPrintf( lacText, sizeof(lacText), "Lin Vel: % .1f, % .1f, % .1f",
-                      lvLinearVelocity.mV.x, lvLinearVelocity.mV.y, lvLinearVelocity.mV.z );
-    {
-        const Vector2 lTextPosition(lfTextX, 60.0f);
-        lrRender.Draw2DTextJustified( lacText, lTextPosition,
-                                  CgsDev::DebugRender::E_JUSTIFY_RIGHT, 12.0f, rw::RGBA(255, 255, 255, 255) );
-    }
-
-    const Vector3& lvAngularVelocity = lpPhysicsState->mAngularVelocity;
-    CgsCore::SPrintf( lacText, sizeof(lacText), "Ang Vel: % .1f, % .1f, % .1f",
-                      lvAngularVelocity.mV.x, lvAngularVelocity.mV.y, lvAngularVelocity.mV.z );
-    {
-        const Vector2 lTextPosition(lfTextX, 75.0f);
-        lrRender.Draw2DTextJustified( lacText, lTextPosition,
-                                  CgsDev::DebugRender::E_JUSTIFY_RIGHT, 12.0f, rw::RGBA(255, 255, 255, 255) );
-    }
-
-    if( mbRivalDebug )
-    {
-        u8 luAICount = 0;
-        u8 luInRangeRivalCount = 0;
-        for( s32 liGlobal = 0; liGlobal < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liGlobal )
+        if( mbRivalDebug )
         {
-            const RaceCar& lrRaceCar = maRaceCars[liGlobal];
-            if( lrRaceCar.IsInWorld() )
+            u8 luNumRivalCars     = 0;    // :6444
+            u8 luNumInRangeRivals = 0;    // :6445
+
+            for( s8 liRaceCarIndex = 0; liRaceCarIndex < 8; ++liRaceCarIndex )    // :6446
             {
-                if( lrRaceCar.IsAIDriven() )
+                if( maRaceCars[liRaceCarIndex].IsInWorld() )
                 {
-                    ++luAICount;
-                }
-                if( lrRaceCar.IsInRangeRival() )
-                {
-                    ++luInRangeRivalCount;
+                    if( maRaceCars[liRaceCarIndex].IsAIDriven() )
+                    {
+                        ++luNumRivalCars;
+                    }
+
+                    if( maRaceCars[liRaceCarIndex].IsInRangeRival() )
+                    {
+                        ++luNumInRangeRivals;
+                    }
                 }
             }
-        }
 
-        CgsCore::SPrintf( lacText, sizeof(lacText), "AIs in range: %u/%u",
-                          static_cast<u32>(luInRangeRivalCount), static_cast<u32>(luAICount) );
-        {
-            const Vector2 lTextPosition(lfTextX, 90.0f);
-            lrRender.Draw2DTextJustified( lacText, lTextPosition,
-                                      CgsDev::DebugRender::E_JUSTIFY_RIGHT, 12.0f, rw::RGBA(255, 255, 255, 255) );
-        }
+            CgsCore::SPrintf( lacBuffer, sizeof( lacBuffer ), "AIs in range: %u/%u",
+                              luNumInRangeRivals, luNumRivalCars );
+            lDebugRender.Draw2DTextJustified( lacBuffer, Vector2( lMetrics.mfScreenWidth - 40.0f, 90.0f ), CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                              KF_POSITION_DISPLAY_SIZE, rw::RGBA( 255, 255, 255, 255 ) );
 
-        f32 lfClosestDistanceSquared = (std::numeric_limits<f32>::max)();
-        s32 liClosestGlobalCar = -1;
-        const rw::math::vpu::VectorIntrinsic lvClosestPositionIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; Vector3 lvClosestPosition(lvClosestPositionIntrinsic);
-        for( s32 liGlobal = 0; liGlobal < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liGlobal )
-        {
-            const RaceCar& lrRaceCar = maRaceCars[liGlobal];
-            const ERaceCarType leType = lrRaceCar.GetType();
-            CGS_ASSERT( leType < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-            if( leType == E_RACE_CAR_TYPE_INACTIVE )
+            s32     liCarIndex;                                                          // :6470
+            s32     liClosestCarIndex           = -1;                                    // :6471
+            f32     lfClosestCarDistanceSquared = rw::math::fpu::MAX_FLOAT;                // :6472, 0x8201442C
+            Vector3 lClosestPosition;                                                    // :6473
+
+            for( liCarIndex = 0; liCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liCarIndex )
             {
-                continue;
-            }
+                const RaceCar* lpAIRaceCar = &maRaceCars[liCarIndex];    // :6476
 
-            CGS_ASSERT( leType < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-            if( leType == E_RACE_CAR_TYPE_AI )
-            {
-                const Vector3 lvPosition = lrRaceCar.GetPosition();
-                const Vector3 lvSeparation = lvPosition - lvPlayerPosition;
-                const f32 lfDistanceSquared = rw::math::vpu::Dot( lvSeparation, lvSeparation );
-                if( lfDistanceSquared < lfClosestDistanceSquared )
+                if( lpAIRaceCar->IsInWorld() && lpAIRaceCar->IsAIDriven() )
                 {
-                    lfClosestDistanceSquared = lfDistanceSquared;
-                    liClosestGlobalCar = liGlobal;
-                    lvClosestPosition = lvPosition;
+                    const Vector3 lAIPosition       = lpAIRaceCar->GetPosition();                                              // :6482
+                    const f32     lfDistanceSquared = rw::math::vpu::MagnitudeSquared( lAIPosition - lPlayerPosition );        // :6483
+
+                    if( lfDistanceSquared < lfClosestCarDistanceSquared )
+                    {
+                        lfClosestCarDistanceSquared = lfDistanceSquared;
+                        liClosestCarIndex           = liCarIndex;
+                        lClosestPosition            = lAIPosition;
+                    }
                 }
             }
-        }
 
-        if( liClosestGlobalCar != -1 )
-        {
-            CgsCore::SPrintf( lacText, sizeof(lacText), "Closest AI: %5.1f, %5.1f, %5.1f",
-                              lvClosestPosition.mV.x, lvClosestPosition.mV.y, lvClosestPosition.mV.z );
+            if( liClosestCarIndex != -1 )
             {
-                const Vector2 lTextPosition(lfTextX, 110.0f);
-                lrRender.Draw2DTextJustified( lacText, lTextPosition,
-                                          CgsDev::DebugRender::E_JUSTIFY_RIGHT, 12.0f, rw::RGBA(255, 255, 255, 255) );
+                CgsCore::SPrintf( lacBuffer, sizeof( lacBuffer ), "Closest AI: %5.1f, %5.1f, %5.1f",
+                                  static_cast<f32>( lClosestPosition.X() ), static_cast<f32>( lClosestPosition.Y() ), static_cast<f32>( lClosestPosition.Z() ) );
+                lDebugRender.Draw2DTextJustified( lacBuffer, Vector2( lMetrics.mfScreenWidth - 40.0f, 110.0f ), CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                                  KF_POSITION_DISPLAY_SIZE, rw::RGBA( 255, 255, 255, 255 ) );
             }
         }
     }
@@ -10024,7 +9250,7 @@ void RaceCarEntityModule::HandleGameActions(
 
                 ClearActiveRaceCarToPlayerScoringMapping(lpPlayerRemovedAction->meActiveRaceCarIndex);
                 lpRaceCar->SetInCurrentGameMode(false, false);
-                lpActiveRaceCar->SetInGameMode(false);
+                lpActiveRaceCar->SetInCurrentGameMode(false);
 
                 RemoveRaceCar(lpRaceCar->GetGlobalRaceCarIndex(), lpOutput);
             }
@@ -10288,25 +9514,23 @@ CGS_STATIC_ASSERT((sizeof(RaceCarEntityModule::SetPlayerOpponentsActionRecord) =
 // ============================================================================
 void RaceCarEntityModule::HandleSetPlayerOpponentsAction( const SetPlayerOpponentsActionRecord* lpAction )
 {
-    s32 liStreamerSlot = E_ACTIVE_RACE_CAR_INDEX_COUNT - 1;
-    for( s32 liOpponent = 0; liOpponent < static_cast<s32>( lpAction->maOpponents.GetLength() );
-         ++liOpponent, --liStreamerSlot )
+    for( s32 liOpponentIndex = 0; liOpponentIndex < static_cast<s32>( lpAction->maOpponents.GetLength() ); ++liOpponentIndex )
     {
-        const CgsID lCarId = lpAction->maOpponents.GetItem( static_cast<u32>( liOpponent ) );
+        CgsID lModelId = lpAction->maOpponents.GetItem( static_cast<u32>( liOpponentIndex ) );
+        const BrnResource::VehicleListEntry* lpVehicle = mpVehicleList->GetVehicleData( lModelId );
+        s32 liWheelIndex;
 
-        const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex( lCarId );
-        const BrnResource::VehicleListEntry* lpVehicleListEntry =
-            ( liVehicleIndex < 0 ) ? 0 : mpVehicleList->GetVehicleData( liVehicleIndex );
-        CGS_ASSERT( lpVehicleListEntry != 0,
-                    "Vehicle with ID  in opponent list but not vehicle list \n" );            // :7633
+        CGS_ASSERT_STREAM_AT( lpVehicle != 0,
+                    "Vehicle with ID " << lModelId << " in opponent list but not vehicle list \n", CGS_ARTIST_FILE, 7633 );
 
-        s32 liWheelIndex = mpWheelList->FindWheelIndexFromName( lpVehicleListEntry->GetDefaultWheelName() );
+        liWheelIndex = mpWheelList->FindWheelIndexFromName( lpVehicle->GetDefaultWheelName() );
         if( liWheelIndex == -1 )
         {
             liWheelIndex = 0;
         }
 
-        mRaceCarStreamer.SetDesiredVehicleData( liStreamerSlot, lCarId,
+        // The streamer's slots are filled from the last one down.
+        mRaceCarStreamer.SetDesiredVehicleData( E_ACTIVE_RACE_CAR_INDEX_COUNT - 1 - liOpponentIndex, lModelId,
                                                 mpWheelList->GetWheelData( liWheelIndex )->mID, -1 );
     }
 }
@@ -10316,55 +9540,91 @@ void RaceCarEntityModule::HandleSetPlayerOpponentsAction( const SetPlayerOpponen
 void RaceCarEntityModule::HandleSelectionRequestStreamingAction(
     const BrnGameState::GameStateModuleIO::CarSelectionRequestStreamingAction* lpAction)
 {
-    bool labNeedsLoad[8] = {true,true,true,true,true,true,true,true};
-    bool labAvailable[8] = {true,true,true,true,true,true,true,true};
-    for (s32 liSlot = 0; liSlot < 8; ++liSlot) mabCarSelectWaitForStreaming[liSlot] = false;
-    for (s32 liSlot = 1; liSlot < 8; ++liSlot)
+    bool laNeedToStream[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    bool laStreamSlotsAvailable[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    s32 liIndex;
+    s32 liRequestIndex;
+
+    memset( laNeedToStream, true, sizeof( laNeedToStream ) );
+    memset( laStreamSlotsAvailable, true, sizeof( laStreamSlotsAvailable ) );
+    memset( mabCarSelectWaitForStreaming, false, sizeof( mabCarSelectWaitForStreaming ) );
+
+    // Keep the slots that already hold a requested car, drop the others. Slot 0 is the player's.
+    for( liIndex = 1; liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liIndex )
     {
-        const ActiveRaceCar* lpActive = GetActiveRaceCar(static_cast<EActiveRaceCarIndex>(liSlot));
-        if (lpActive->IsAttached() && lpActive->GetGlobalRaceCar() &&
-            lpActive->GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_NETWORK)
+        if( GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liIndex ) )->IsAttached()
+            && GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liIndex ) )->GetGlobalRaceCar()
+            && GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liIndex ) )->GetGlobalRaceCar()->IsNetworkDriven() )
         {
-            labAvailable[liSlot] = false;
-            continue;
+            laStreamSlotsAvailable[liIndex] = false;
         }
-        if (!mRaceCarStreamer.IsRaceCarActive(liSlot)) continue;
-        const CgsID lLoadedId = mRaceCarStreamer.GetCarModelId(liSlot);
-        bool lbRemove = true;
-        for (s32 liCar = 0; liCar < lpAction->miCount; ++liCar)
+        else if( mRaceCarStreamer.IsRaceCarActive( liIndex ) )
         {
-            if (lpAction->maCars[liCar] == lLoadedId)
+            CgsID liStreamerCurrentID = mRaceCarStreamer.GetCarModelId( liIndex );
+            bool lbNeedToRemove = true;
+
+            for( liRequestIndex = 0; liRequestIndex < lpAction->miCount; ++liRequestIndex )
             {
-                labNeedsLoad[liCar] = false;
-                labAvailable[liSlot] = false;
-                lbRemove = false;
-                break;
+                if( lpAction->maCars[liRequestIndex] == liStreamerCurrentID )
+                {
+                    laNeedToStream[liRequestIndex] = false;
+                    laStreamSlotsAvailable[liIndex] = false;
+                    lbNeedToRemove = false;
+                    break;
+                }
+            }
+
+            if( lbNeedToRemove )
+            {
+                mRaceCarStreamer.RemoveVehicleData( liIndex );
             }
         }
-        if (lbRemove) mRaceCarStreamer.RemoveVehicleData(liSlot);
     }
-    labAvailable[0] = false;
-    for (s32 liCar = 0; liCar < lpAction->miCount; ++liCar)
+
+    laStreamSlotsAvailable[0] = false;
+
+    for( liRequestIndex = 0; liRequestIndex < lpAction->miCount; ++liRequestIndex )
     {
-        if (!labNeedsLoad[liCar]) continue;
-        s32 liSlot = 1;
-        while (liSlot < 8 && !labAvailable[liSlot]) ++liSlot;
-        if (liSlot == 8) continue;
-        labAvailable[liSlot] = false;
-        const CgsID lCarId = lpAction->maCars[liCar];
-        const s32 liVehicle = mpVehicleList->GetVehicleIndex(lCarId);
-        const BrnResource::VehicleListEntry* lpVehicle = liVehicle < 0 ? 0 : mpVehicleList->GetVehicleData(liVehicle);
-        s32 liWheel = mpWheelList->FindWheelIndexFromName(lpVehicle->GetDefaultWheelName());
-        if (liWheel == -1)
+        if( laNeedToStream[liRequestIndex] == true )
         {
-            liWheel = 0;
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << "*** Couldn't find Wheel: " << lpVehicle->GetDefaultWheelName() << " for Vehicle: " << lCarId << "\n";
+            for( s32 liSlotIndex = 1; liSlotIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlotIndex )
+            {
+                if( laStreamSlotsAvailable[liSlotIndex] == true )
+                {
+                    laStreamSlotsAvailable[liSlotIndex] = false;
+
+                    CgsID lCarId = lpAction->maCars[liRequestIndex];
+                    s32 liWheelIndex =
+                        mpWheelList->FindWheelIndexFromName( mpVehicleList->GetVehicleData( lCarId )->GetDefaultWheelName() );
+
+                    if( liWheelIndex == -1 )
+                    {
+                        liWheelIndex = 0;
+
+                        char lcpString[13];
+                        CgsIDUnCompress( lCarId, lcpString );
+                        if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                        {
+                            *CgsDev::Log::gpDebugPrint << "*** Couldn't find Wheel: "
+                                                       << mpVehicleList->GetVehicleData( lCarId )->GetDefaultWheelName()
+                                                       << " for Vehicle: " << lcpString << "\n";
+                        }
+                    }
+
+                    CgsID lWheelId = mpWheelList->GetWheelData( liWheelIndex )->mID;
+                    mRaceCarStreamer.SetDesiredVehicleData( liSlotIndex, lCarId, lWheelId,
+                                                            lpAction->maiPriorities[liRequestIndex] );
+
+                    if( ( lpAction->mauExtraInfoFlags[liRequestIndex] & 4 ) != 0 )
+                    {
+                        mabCarSelectWaitForStreaming[liSlotIndex] = true;
+                    }
+                    break;
+                }
+            }
         }
-        const BrnResource::WheelListEntry* lpWheel = mpWheelList->GetWheelData(liWheel);
-        mRaceCarStreamer.SetDesiredVehicleData(liSlot, lCarId, lpWheel->mID, lpAction->maiPriorities[liCar]);
-        if ((lpAction->mauExtraInfoFlags[liCar] & 4) != 0) mabCarSelectWaitForStreaming[liSlot] = true;
     }
+
     mbWaitingForStreaming = true;
 }
 
@@ -11283,38 +10543,18 @@ void RaceCarEntityModule::AddTrainingRequest(BrnProgression::ETrainingType leTra
 void RaceCarEntityModule::ChangePlayerCarColour( u32 luPaletteIndex, u32 luColourIndex )
 {
     CGS_ASSERT_AT( luPaletteIndex < static_cast<u32>( E_NUM_PALETTES ),
-                "Invalid Palette Index", CGS_ARTIST_FILE, 8465);                                   // X360 :8465
+                "Invalid Palette Index", CGS_ARTIST_FILE, 8465 );
 
-    ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
+    RaceCar* lpPlayerCar = GetPlayerActiveRaceCar()->GetGlobalRaceCar();
+    CGS_ASSERT_AT( lpPlayerCar, "lpPlayerCar", CGS_ARTIST_FILE, 8468 );
 
-    CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );  // BrnActiveRaceCar.h:1089
+    CGS_ASSERT_STREAM_AT( luPaletteIndex < static_cast<u32>( E_NUM_PALETTES ),
+                "Invalid Number of Palettes: " << luPaletteIndex, CGS_ARTIST_FILE, 8471 );
+    CGS_ASSERT_STREAM_AT( static_cast<s32>( luColourIndex ) < mCarColoursResource->maPalettes[luPaletteIndex].miNumColours,
+                "Invalid car colour: " << luColourIndex, CGS_ARTIST_FILE, 8472 );
 
-    // The console loads mpRaceCar straight out of +0x6F0 here; GetGlobalRaceCar() is that
-    // load plus the IsAttached() assert the line above already reproduces.
-    RaceCar* lpPlayerCar = lpActiveRaceCar->GetGlobalRaceCar();
-
-    CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_FILE, 8468);                           // X360 :8468
-
-    if( lpPlayerCar == 0 )
-    {
-        // The X360 asserts and then stores through the null pointer anyway. Bail instead of
-        // faulting -- the same treatment ProgressionManager::GetCarColourAndPalette's
-        // "lpVehicleListEntry" assert already gets.
-        return;
-    }
-
-    // The X360 streams the offending index into the assert buffer through StrStream
-    // ("Invalid Number of Palettes: " << idx). CGS_ASSERT forwards a plain string here, the
-    // same shortening HandleResetPlayerCarAction's :7535/:7556 pair already uses.
-    CGS_ASSERT( luPaletteIndex < static_cast<u32>( E_NUM_PALETTES ),
-                "Invalid Number of Palettes: " );                            // X360 :8471
-
-    CGS_ASSERT( static_cast<s32>( luColourIndex ) <
-                    mCarColoursResource->maPalettes[luPaletteIndex].GetNumColours(),
-                "Invalid car colour: " );                                    // X360 :8472
-
-    lpPlayerCar->SetColourPalette( static_cast<s32>( luPaletteIndex ) );      // RaceCar +152
-    lpPlayerCar->SetColourIndex( static_cast<s32>( luColourIndex ) );         // RaceCar +148
+    lpPlayerCar->SetColourPalette( static_cast<s32>( luPaletteIndex ) );
+    lpPlayerCar->SetColourIndex( static_cast<s32>( luColourIndex ) );
 }
 
 void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModuleIO::StopModeAction* lpAction,
@@ -11341,7 +10581,7 @@ void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModu
     ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
     CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 8511);                 // :8511
     lpPlayerActiveRaceCar->GetGlobalRaceCar()->SetInCurrentGameMode(false, true);
-    lpPlayerActiveRaceCar->SetInGameMode(false);                                       // stb 0, 0x777
+    lpPlayerActiveRaceCar->SetInCurrentGameMode(false);                                       // stb 0, 0x777
 
     // 0x82307B60..0x82307C0C: unless the NEXT mode is showtime, crash play ends here.
     if (lpAction->mu8Field14 == 0)
@@ -11579,7 +10819,7 @@ void RaceCarEntityModule::SetUpPlayerCarForMode(
 
             // `lbzx r11, r28, 0x18344 ; stb r11, 0x777(r26)` -- the module's mbIsInGameMode
             // into the slot's own copy, by name at both ends.
-            lpPlayerActiveRaceCar->SetInGameMode(mbIsInGameMode);
+            lpPlayerActiveRaceCar->SetInCurrentGameMode(mbIsInGameMode);
         }
 
         // ---- 0x82305C30..0x82305D4C : re-read the (possibly NEW) slot and carry the colour --
@@ -12072,74 +11312,33 @@ RaceCar* RaceCarEntityModule::GetPlayerRaceCar()
 //   0x822D2BC8  the gxMessageFilterFlags & 1 debug print
 //   0x822D2C64  ++miHidingEvents
 //
-// [GUARD] the console fires its flooded-array assert and then WRITES ANYWAY, off the end of
-// the eight-entry array. That is a stack/member smash on this build, so the append is
-// skipped after the assert. Said out loud rather than silently: this is the one place this
-// file does not keep the console's unconditional behaviour after an assert.
+// After the flooded-array assert the console writes the record anyway, and so does this body.
 // ============================================================================================
 void RaceCarEntityModule::SetHiddenDelay(RaceCar* lpRaceCar)
 {
-    CGS_ASSERT(lpRaceCar != 0, "lpRaceCar");
-    if (lpRaceCar == 0)
+    // How closely the two cars agree on where forward is, as 0..1.
+    f32 lfSameDirectionalityness = rw::math::vpu::Dot( lpRaceCar->GetDirection(), GetPlayerActiveRaceCar()->GetDirection() );
+    lfSameDirectionalityness = rw::math::vpu::Min( ( lfSameDirectionalityness + 1.0f ) * 0.5f, 1.0f );
+
+    CGS_ASSERT_STREAM_AT( miHidingEvents < KI_MAX_HIDING_EVENTS,
+                "Hiding events flooded with " << miHidingEvents << " stored !\n", CGS_ARTIST_FILE, 8932 );
+
+    RaceCarNeedsHidingEventRecord* lpHidingEvent = &mHidingEvents[miHidingEvents];
+    lpHidingEvent->miActiveRaceCarIndex = lpRaceCar->GetActiveRaceCarIndex();
+
+    f32 lfDirectionTime = ( KF_LONG_HIDE - KF_SHORT_HIDE ) * lfSameDirectionalityness + KF_SHORT_HIDE;
+    lpHidingEvent->mfHiddenTime = lfDirectionTime;
+
+    // A car that is further away stays hidden longer.
+    f32 lfSeperation = rw::math::vpu::Magnitude( lpRaceCar->GetPosition() - GetPlayerActiveRaceCar()->GetPosition() );
+    f32 lfInterp = rw::math::vpu::Clamp( lfSeperation / KF_MAX_SEPERATION_DISTANCE, 0.0f, 1.0f );
+    f32 lfSeperationTime = lfInterp * KF_MAX_SEPERATION_DELAY;
+    lpHidingEvent->mfHiddenTime = lfSeperationTime + lpHidingEvent->mfHiddenTime;
+
+    if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
     {
-        return;
-    }
-
-    ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-    if (lpPlayerActiveRaceCar == 0)
-    {
-        return;   // [GUARD] -- see GetPlayerRaceCar's banner
-    }
-
-    // ---- factor 1: how closely the two cars agree on where "forward" is ----------------
-    const f32 lfHeadingDot = rw::math::vpu::Dot(lpRaceCar->GetDirection(),
-                                                lpPlayerActiveRaceCar->GetDirection());
-
-    f32 lfHeadingFactor = (lfHeadingDot + 1.0f) * 0.5f;
-    if (lfHeadingFactor >= 1.0f)
-    {
-        lfHeadingFactor = 1.0f;                      // fsel f30, f13, f31, f0
-    }
-
-    CGS_ASSERT(miHidingEvents < KI_MAX_HIDING_EVENTS,
-               "Hiding events flooded");                            // X360 :8932
-    if (miHidingEvents >= KI_MAX_HIDING_EVENTS)
-    {
-        return;   // [GUARD] -- see banner; the console writes past the array here
-    }
-
-    RaceCarNeedsHidingEventRecord& lrRecord = mHidingEvents[miHidingEvents];
-
-    lrRecord.miActiveRaceCarIndex = static_cast<s32>(lpRaceCar->GetActiveRaceCarIndex());
-    lrRecord.mfHiddenTime         = lfHeadingFactor * ( KF_LONG_HIDE - KF_SHORT_HIDE ) + KF_SHORT_HIDE;
-
-    // ---- factor 2: how far apart the two cars are --------------------------------------
-    const Vector3 lSeparation =
-        lpRaceCar->GetPosition() - lpPlayerActiveRaceCar->GetPosition();
-    const f32 lfSeparation = rw::math::vpu::Magnitude(lSeparation);
-
-    f32 lfSeparationFactor = lfSeparation / KF_MAX_SEPERATION_DISTANCE;
-    if (lfSeparationFactor <= 0.0f)
-    {
-        lfSeparationFactor = 0.0f;                               // fneg/fsel pair
-    }
-    if (lfSeparationFactor >= 1.0f)
-    {
-        lfSeparationFactor = 1.0f;                    // fsubs/fsel pair
-    }
-
-    lrRecord.mfHiddenTime += lfSeparationFactor * KF_MAX_SEPERATION_DELAY;
-
-    // 0x822D2BB8..0x822D2BC4 -- the console's own gxMessageFilterFlags-gated trace
-    // (`ld 0x82F31908 ; clrldi 63 ; beq`), streamed through gpDebugPrint (0x82F31904).
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-    {
-        *CgsDev::Log::gpDebugPrint
-            << "Extra time from separation = " << (lfSeparationFactor * KF_MAX_SEPERATION_DELAY)
-            << " at " << lfSeparation
-            << "M, direction time = "
-            << (lfHeadingFactor * (KF_LONG_HIDE - KF_SHORT_HIDE) + KF_SHORT_HIDE)
-            << "\n";
+        *CgsDev::Log::gpDebugPrint << "Extra time from separation = " << lfSeperationTime << " at " << lfSeperation
+                                   << "M, direction time = " << lfDirectionTime << "\n";
     }
 
     ++miHidingEvents;
@@ -12175,87 +11374,80 @@ void RaceCarEntityModule::SetHiddenDelay(RaceCar* lpRaceCar)
 // rsqrt(lenSq) broadcast, multiplied into the separation vector at 0x822E9FE8 and dotted with
 // the player heading at 0x822E9FEC. That is Normalize() and nothing else.
 // ============================================================================================
-bool RaceCarEntityModule::IsRaceCarWrappable(RaceCar* lpRaceCar)
+bool RaceCarEntityModule::IsRaceCarWrappable( RaceCar* lpRaceCar )
 {
-    CGS_ASSERT(lpRaceCar != 0, "lpRaceCar");
-    if (lpRaceCar == 0)
+    if( !lpRaceCar->HasActiveRaceCar() || !lpRaceCar->GetActiveRaceCar()->IsActive() )
     {
         return false;
     }
 
-    if (!lpRaceCar->HasActiveRaceCar())
-    {
-        return false;
-    }
-    if (!lpRaceCar->GetActiveRaceCar()->IsActive())
-    {
-        return false;
-    }
-    if (!lpRaceCar->IsAllowedInRoadRage())
+    if( !lpRaceCar->IsAllowedInRoadRage() )
     {
         return false;
     }
 
-    ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-    if (lpPlayerActiveRaceCar == 0)
-    {
-        return false;   // [GUARD] -- see GetPlayerRaceCar's banner
-    }
-    if (lpPlayerActiveRaceCar->IsCrashing())
+    if( GetPlayerActiveRaceCar()->IsCrashing() )
     {
         return false;
     }
 
-    // ---- free burn: wrap exactly when the car is not close enough to keep -------------
-    if (!mbIsInGameMode)
+    if( mbIsInGameMode )
     {
-        const RaceCar* lpPlayerRaceCar = GetPlayerRaceCar();
-        if (lpPlayerRaceCar == 0)
+        const Vector3 lDisplacement = lpRaceCar->GetPosition() - GetPlayerActiveRaceCar()->GetPosition();    // :8824
+
+        if( rw::math::vpu::MagnitudeSquared( lDisplacement ) < KF_NEAR_ENOUGH_TO_KEEP_ALIVE_ROAD_RAGE_SQUARED )
         {
-            return false;   // [GUARD]
+            ResetClipTime();
+            return false;
         }
 
-        return !lpRaceCar->ShouldBeInRange(lpPlayerRaceCar);
-    }
+        const f32 lfAheadness = rw::math::vpu::Dot( lDisplacement, GetPlayerActiveRaceCar()->GetDirection() );    // :8835
 
-    // ---- in a game mode ----------------------------------------------------------------
-    const Vector3 lSeparation =
-        lpRaceCar->GetPosition() - lpPlayerActiveRaceCar->GetPosition();
-    const f32 lfDistanceSquared = rw::math::vpu::Dot(lSeparation, lSeparation);
+        if( lfAheadness < -KF_AI_OUT_OF_RANGE_DISTANCE_ROAD_RAGE_BEHIND || lfAheadness > KF_AI_OUT_OF_RANGE_DISTANCE_ROAD_RAGE_AHEAD )
+        {
+            SetHiddenDelay( lpRaceCar );
+            return true;
+        }
 
-    if (KF_NEAR_ENOUGH_TO_KEEP_ALIVE_ROAD_RAGE_SQUARED > lfDistanceSquared)
-    {
-        mfClippedTime = 0.0f;
+        const f32 lfAngularDisplacement =
+            rw::math::vpu::Dot( rw::math::vpu::Normalize( lDisplacement ), GetPlayerActiveRaceCar()->GetDirection() );    // :8850
+
+        if( rw::math::fpu::Abs( lfAngularDisplacement ) > KF_ROAD_RAGE_ANGULAR_OFFSET_KEEP_ALIVE )
+        {
+            ResetClipTime();
+            return false;
+        }
+
+        UpdateClipTime();
+
+        if( ClipTimedOut() )
+        {
+            SetHiddenDelay( lpRaceCar );
+            return true;
+        }
+
         return false;
     }
 
-    const Vector3 lPlayerDirection = lpPlayerActiveRaceCar->GetDirection();
-    const f32 lfDistanceAlongPlayerHeading = rw::math::vpu::Dot(lSeparation, lPlayerDirection);
+    return !lpRaceCar->ShouldBeInRange( GetPlayerRaceCar() );
+}
 
-    if (lfDistanceAlongPlayerHeading < -KF_AI_OUT_OF_RANGE_DISTANCE_ROAD_RAGE_BEHIND ||
-        lfDistanceAlongPlayerHeading > KF_AI_OUT_OF_RANGE_DISTANCE_ROAD_RAGE_AHEAD)
-    {
-        SetHiddenDelay(lpRaceCar);
-        return true;
-    }
+// PS3 :8897. No out-of-line copy in ARTIST for these three: IsRaceCarWrappable inlines them.
+void RaceCarEntityModule::ResetClipTime()
+{
+    mfClippedTime = 0.0f;
+}
 
-    const f32 lfCosAngleToCar =
-        rw::math::vpu::Dot(rw::math::vpu::Normalize(lSeparation), lPlayerDirection);
+// PS3 :8909.
+void RaceCarEntityModule::UpdateClipTime()
+{
+    mfClippedTime += 1.0f;    // 0x822EA014, a count of clipped updates
+}
 
-    if (std::fabs(lfCosAngleToCar) > KF_ROAD_RAGE_ANGULAR_OFFSET_KEEP_ALIVE)   // fabs f13, f0 @0x822E9FFC
-    {
-        mfClippedTime = 0.0f;
-        return false;
-    }
-
-    mfClippedTime += 1.0f;
-    if (mfClippedTime > KF_ROAD_RAGE_CLIP_TIME_OUT)
-    {
-        SetHiddenDelay(lpRaceCar);
-        return true;
-    }
-
-    return false;
+// PS3 :8919.
+bool RaceCarEntityModule::ClipTimedOut()
+{
+    return mfClippedTime > KF_ROAD_RAGE_CLIP_TIME_OUT;
 }
 
 // ARTIST 822F6CF8: keep the takedown lifecycle synchronized with scoring.
@@ -12715,40 +11907,46 @@ s32 RaceCarEntityModule::GetRandomCarColour( s32 liPaletteIndex, s32 liColourInd
 //       if ((|paint.y - col.y| + |paint.x - col.x|) + |paint.z - col.z|
 //               < KF_MIN_COLOUR_SPACE_DISTANCE (0.22f))  return true      0x822D30F0..0x822D311C
 //   return false
-// (Also asserted twice inline by the palette accessor, PlayerCarColours.h:97 "lType <
-// eNumPalettes" -- the same condition as :9740; the sibling palette reads in this TU do not
-// reproduce that accessor either.)
+// GetPalette expands twice with its own assert (PlayerCarColours.h:97 "lType < eNumPalettes").
 // Callers: SetupCarColour and GetRandomCarColour (the Range TU).
 // ============================================================================
 bool RaceCarEntityModule::IsCarColourInUse( s32 liPaletteIndex, s32 liColourIndex )
 {
-    CGS_ASSERT_AT(liPaletteIndex < E_NUM_PALETTES, "liPaletteIndex < BrnWorld::eNumPalettes", CGS_ARTIST_FILE, 9740);   // :9740
-    CGS_ASSERT( liColourIndex < mCarColoursResource->maPalettes[liPaletteIndex].GetNumColours(),
-                " Colour index =  Palette index = \n" );                                       // :9743
+    EActiveRaceCarIndex leActiveRaceCarIndex;
+    Vector4 lRGB;
 
-    const Vector4 lColour = mCarColoursResource->maPalettes[liPaletteIndex].GetPaintColours()[liColourIndex];
+    CGS_ASSERT_AT( liPaletteIndex < eNumPalettes, "liPaletteIndex < BrnWorld::eNumPalettes", CGS_ARTIST_FILE, 9740 );
+    CGS_ASSERT_STREAM_AT(
+        liColourIndex < mCarColoursResource->GetPalette( static_cast<EPalettesTypes>( liPaletteIndex ) )->miNumColours,
+        " Colour index = " << liColourIndex << " Palette index = " << liPaletteIndex << "\n", CGS_ARTIST_FILE, 9743 );
 
-    for( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+    lRGB = mCarColoursResource->GetPalette( static_cast<EPalettesTypes>( liPaletteIndex ) )->mpPaintColours[liColourIndex];
+
+    for( leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
          leActiveRaceCarIndex++ )
     {
         ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
-        if( !lpActiveRaceCar->IsAttached() )
-        {
-            continue;
-        }
 
-        if( lpActiveRaceCar->GetGlobalRaceCar()->GetColourIndex() == liColourIndex )
+        if( lpActiveRaceCar->IsAttached() )
         {
-            return true;
-        }
+            RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
+            Vector4 lCompareRGB;
+            f32 lfRGBSpaceDistance;
 
-        const Vector4& lrPaint = lpActiveRaceCar->GetRenderParams()->GetPaintColour();
-        const f32 lfColourSpaceDistance = ( std::fabs( lrPaint.mV.y - lColour.mV.y ) + std::fabs( lrPaint.mV.x - lColour.mV.x ) )
-                                          + std::fabs( lrPaint.mV.z - lColour.mV.z );
-        if( lfColourSpaceDistance < KF_MIN_COLOUR_SPACE_DISTANCE )
-        {
-            return true;
+            if( lpRaceCar->GetColourIndex() == liColourIndex )
+            {
+                return true;
+            }
+
+            lCompareRGB = lpActiveRaceCar->GetRenderParams()->GetPaintColour();
+            lfRGBSpaceDistance = rw::math::vpu::Abs( lCompareRGB.X() - lRGB.X() ).GetFloat()
+                               + rw::math::vpu::Abs( lCompareRGB.Z() - lRGB.Z() ).GetFloat()
+                               + rw::math::vpu::Abs( lCompareRGB.Y() - lRGB.Y() ).GetFloat();
+            if( lfRGBSpaceDistance < KF_MIN_COLOUR_SPACE_DISTANCE )
+            {
+                return true;
+            }
         }
     }
 

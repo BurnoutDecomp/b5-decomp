@@ -70,6 +70,10 @@ namespace BrnWorld
         void AddNearRaceCar(u32 luRaceCarId);
         void AddNearTraffic(u32 luEntityId);
 
+        // DWARF cpp:165 / :114: log a contact and fail the running near-miss chain.
+        void AddContactedTraffic(u32 luEntityId);
+        void AddContactedRaceCar(u32 luRaceCarId);
+
         // Named typedefs.
         typedef NearMissData<4, 8> TrafficNearMissData;
         typedef NearMissData<4, 7> RaceCarNearMissData;

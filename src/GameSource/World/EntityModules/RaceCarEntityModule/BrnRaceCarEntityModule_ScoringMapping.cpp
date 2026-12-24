@@ -112,14 +112,6 @@ void RaceCarEntityModule::CopyActiveRaceCarToPlayerScoringMappingToOutput(
     }
 }
 
-// X360 0x822A3A20. (mxGameModeFlags & lxFlagMask) != 0. The X360 loads the flags with a
-// 64-bit `ldx` and ANDs with the (64-bit) mask argument; DWARF BrnRaceCarEntityModule.h:887
-// declares it const taking uint64_t.
-bool RaceCarEntityModule::GetGameModeFlag(u64 lxFlagMask) const
-{
-    return (mxGameModeFlags & lxFlagMask) != 0;
-}
-
 }   // namespace BrnWorld
 
 #undef CGS_ARTIST_FILE

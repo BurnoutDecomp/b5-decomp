@@ -226,7 +226,7 @@ namespace BrnAI
             // meRaceStartState == 0 in 0x2C8. Read the caller's stack displacements backwards
             // and "touching player" silently becomes "on start line".
             void UpdateActiveRaceCarData(EActiveRaceCarIndex leActiveRaceCarIndex,
-                                         Matrix44Affine lTransform,
+                                         Matrix44Affine::InParam lTransform,
                                          Vector3 lVelocity,
                                          f32 lfSpeed,
                                          u16 luSectionIndex,

@@ -56,7 +56,7 @@ namespace BrnPhysics
         struct SkinData
         {
             CgsSceneManager::EntityId    mEntityId;                // +0x00
-            const void* mpSkinOffsets_Scratch;    // +0x04 (const rw::math::vpu::Vector3Plus* on console)
+            const Vector3Plus* mpSkinOffsets_Scratch;    // +0x04 (DWARF h:215)
         };
 
         // VehicleLocatorOutput (DWARF :117: EntityId + const VehicleLocatorData*) is HOMED in
@@ -221,7 +221,7 @@ namespace BrnPhysics
             // exactly as baked.
 
             // Producer side (OutputData pass 1).
-            void AddSkinnedModel(CgsSceneManager::EntityId lEntityId, const void* lpSkinOffsets_Scratch)
+            void AddSkinnedModel(CgsSceneManager::EntityId lEntityId, const Vector3Plus* lpSkinOffsets_Scratch)
             {
                 CGS_ASSERT_AT(miNumSkinnedModels < 28,
                            "miNumSkinnedModels < (int32_t)KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 622);

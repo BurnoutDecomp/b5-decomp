@@ -62,6 +62,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnDetachedPartRenderEvent.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarType.h" // ERaceCarType (IsPlayer)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // EActiveRaceCarEngineState
+#include "GameSource/Physics/DeformationManager/SharedIO/BrnVehicleLocatorData.h" // VehicleLocatorData (RenderParams::SetLightLocators)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h" // CgsGeometric::AxisAlignedBox (mDeformedBBox, named 2026-08-24)
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // the inline accessors' ARTIST assert lines
@@ -233,10 +234,10 @@ public:
     // r4/r5/r6/r7/r8 + v1, with the velocity in a vector register that Hex-Rays drops.
     // ------------------------------------------------------------------------
     void AddHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
-                           u64                   luCarAssetAttribKey,
-                           const Matrix44Affine& lrInitialTransform,
-                           const Vector3&        lrInitialVelocity,
-                           bool                  lbResettingPhysicsState,
+                           u64                   lAttribKey,
+                           const Matrix44Affine& lTransform,
+                           Vector3               lLinearVelocity,
+                           bool                  lbIsInCarModScreen,
                            u8                    lu8CarStrengthStat );
 
     // X360: returns mbToBePlacedOnTrack (byte this+0x7C4). DWARF BrnActiveRaceCar.h:824. Header-inline:
@@ -250,7 +251,7 @@ public:
     // (`if (!mbToBePlacedOnTrack)` guards every store).
     // Vector args v1/v2 are the position and the direction; fp1 is the speed.
     // ------------------------------------------------------------------------
-    void RequestPlaceOnTrack( const Vector3& lPosition, const Vector3& lDirection,
+    void RequestPlaceOnTrack( Vector3 lPosition, Vector3 lDirection,
                               f32 lfSpeed );
 
     // X360 inlined at PlaceOnTrackManager::PrePhysicsUpdate (BrnPlaceOnTrackManager.cpp:238,
@@ -278,25 +279,15 @@ public:
 
     // X360 inlined -- AttachActiveRaceCar @0x822F4DB0 copies the module's own
     // mbIsInGameMode into the slot (`stb r11, 0x777(r31)`) between Prepare and Attach.
-    void SetInGameMode(bool lbInGameMode) { mbIsInGameMode = lbInGameMode; }
+    void SetInCurrentGameMode(bool lbInGameMode) { mbIsInGameMode = lbInGameMode; }   // PS3 h:1282
 
     // ------------------------------------------------------------------------
-    // The four stores RaceCarEntityModule::ResetActiveRaceCar @0x822F4880 INLINES into
-    // this object on its WAITING->ACTIVE arm (asm 0x822F4E00..0x822F4E18):
-    //     *(car + 1856) = 3    muState = E_STATE_ACTIVE
-    //     *(car + 1921) = 1    mbAIToBeActivated
-    //     *(car + 1933) = 0    mbChangeCollisionState
-    //     *(car + 1935) = 0    mbChangeCullingGroup
-    // Expressed as one named setter rather than four pokes from another class; this is
-    // the ONLY writer of E_STATE_ACTIVE in the XEX and it is not a bring-up seam.
+    // DWARF BrnActiveRaceCar.cpp:866. ARTIST inlines it into RaceCarEntityModule::ResetActiveRaceCar
+    // (0x822F4D58..0x822F4D90), WAITING -> ACTIVE: the only writer of E_STATE_ACTIVE in the image.
     // ------------------------------------------------------------------------
-    void BecomeActiveForReset()
-    {
-        muState                 = E_STATE_ACTIVE;
-        mbAIToBeActivated       = true;
-        mbChangeCollisionState  = false;
-        mbChangeCullingGroup    = false;
-    }
+    void Create( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                 u64 lAttribKey, const Matrix44Affine& lTransform, Vector3 lLinearVelocity,
+                 bool lbIsInCarModScreen, u8 lu8CarStrengthStat );
 
     // ========================================================================
     // Per-frame state accessors bodied in BrnActiveRaceCar.cpp. These thin wrappers
@@ -375,6 +366,7 @@ public:
     // PowerParkingManager::Update as `lfs f0, 0x4E0(car) ; fcmpu f0, 0.0 ; bgt` (0x822F8830..0x822F883C):
     // +0x4E0 == mPhysicsState (+0xE0) + 1024 == RaceCarState::mfTimeDrifting. A NaN is not drifting.
     bool IsDrifting() const { return mPhysicsState.mfTimeDrifting > 0.0f; }
+    bool IsFrontRayOccluded() const { return mPhysicsState.mbIsFrontRayOccluded; }   // DWARF dump h:814
 
     // ⭐ X360 0x822BFDA0 -- LANDED 2026-08-11 (player-input wave; its consumer is
     // RaceCarEntityModule::ProcessPlayerVehicleInput @0x822FFE30, which zeroes the driver
@@ -397,7 +389,11 @@ public:
     // DWARF BrnActiveRaceCar.h:796 (a header inline the X360 folds into its callers --
     // UpdateOutputBoostInfo @0x822D1BD0 reads the byte behind the same IsAttached assert
     // its sibling inlines carry). The start-line launch-boost latch.
-    bool IsDoingStartLineBoost() const { return mbIsDoingStartLineBoost; }
+    // PS3 h:1640: only while the car waits on the start line (ARTIST 0x822D1EF8..0x822D1F1C).
+    bool IsDoingStartLineBoost() const
+    {
+        return IsOnRaceStartState(E_RACE_START_STATE_ON_START_LINE) && mbIsDoingStartLineBoost;
+    }
 
     // ⭐⭐ X360 0x822A4F50 (163 insns) -- THE IGNITION. The ONLY function in the XEX that
     // ever moves meEngineState away from E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF, and
@@ -552,7 +548,7 @@ public:
         // CarState wheel tag points with bare `stvx128` at this+0xB40+16*wheel (0x822D4BE4).
         // Exists so that leg writes the member BY NAME.
         void SetAxlePosition(u32 luWheel, const Vector3& lrPos) { maAxlePositions[luWheel] = lrPos; }
-        const Vector3* GetAxlePosition(u32 luWheel) const;
+        const Vector3* GetAxlePosition(u32 luWheel) const { return &maAxlePositions[luWheel]; }   // inlined at 0x822E7ED8 / 0x822E7EE0
 
         // ADDITIVE (wheel-render wave): the console has no accessor symbol for the
         // angular-velocity array either -- RenderRaceCar @0x822D1110 emits a bare
@@ -587,8 +583,18 @@ public:
             return maLightLocatorType[luIndex];
         }
         // The locator-output copy (leg L5 of ReadUpdatedActiveRaceCarDataFromPhysics
-        // @0x822E87B8); bodied in BrnActiveRaceCarRenderParams.cpp with the asm cites.
-        void SetLightLocators(const BrnPhysics::Deformation::VehicleLocatorData* lpLocatorData);
+        // @0x822E87B8), header-inline (DWARF h:263, PS3 h:2645..2647, ARTIST 0x822E9044..0x822E90A8). The count is
+        // read back from the member every pass; only the locator frame's translation row is kept.
+        void SetLightLocators(const BrnPhysics::Deformation::VehicleLocatorData* lpLocatorData)
+        {
+            miNumLightLocators = lpLocatorData->miNumLightLocators;
+
+            for (s32 liLocator = 0; liLocator < miNumLightLocators; ++liLocator)
+            {
+                maLightLocatorPos[liLocator]  = lpLocatorData->maLightLocators[liLocator].Pos();
+                maLightLocatorType[liLocator] = lpLocatorData->maLightLocatorTypes[liLocator];
+            }
+        }
 
         // --- part visibility (96 body parts) --------------------------------
         // X360 0x822B8B60: the inlined BitArray<96>::IsBitSet (field = part/64).
@@ -635,14 +641,15 @@ public:
         bool IsRaceCarHidden() const { return mbIsHidden; }
         void SetRaceCarHidden(bool lbOn) { mbIsHidden = lbOn; }
         u8   GetRenderDamageFlag() const { return mu8RenderDamageFlags; }
+        void ResetRenderDamageFlag() { mu8RenderDamageFlags = 0; }                  // DWARF h:212
         void SetRenderDamageFlag(u8 lu8Flags) { mu8RenderDamageFlags = lu8Flags; }
         f32  GetDeformationSquared() const { return mfDeformationSquared; }
         void SetDeformationSquared(f32 lfValue) { mfDeformationSquared = lfValue; }
 
         const Vector4& GetPaintColour() const       { return mPaintColour; }
         const Vector4& GetPearlescentColour() const { return mPearlescentColour; }
-        void SetPaintColour(const Vector4& lrColour)       { mPaintColour = lrColour; }
-        void SetPearlescentColour(const Vector4& lrColour) { mPearlescentColour = lrColour; }
+        void SetPaintColour(Vector4 lColour)       { mPaintColour = lColour; }         // DWARF: by value
+        void SetPearlescentColour(Vector4 lColour) { mPearlescentColour = lColour; }
 
         const DetachedPartRenderQueue& GetDetachedPartQueue() const { return maDetachedParts; }
         DetachedPartRenderQueue&       GetDetachedPartQueue()       { return maDetachedParts; }
@@ -658,7 +665,21 @@ public:
         // X360 0x822B8410 / 0x822B83A0. Storage is a packed 2-float pair (8-byte
         // stride, asm-proven); the getter returns the FPU pair by value.
         rw::math::fpu::Vector2Template<float> GetCrackedGlassScaleFactorsN(s32 n) const;
-        void SetCrackedGlassScaleFactorsN(s32 n, const rw::math::fpu::Vector2Template<float>& lrScale);
+        // Header-inline (assert line 372, PS3 h:432 / h:433): ReadUpdatedActiveRaceCarDataFromPhysics expands it once
+        // (0x822E8BF0..0x822E8C2C) and calls the copy 0x822B83A0 once.
+        void SetCrackedGlassScaleFactorsN(s32 n, const rw::math::fpu::Vector2Template<float>& lrScale)
+        {
+            CGS_ASSERT_AT((0 <= n) && (8 > n), "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )", BRN_ACTIVERACECAR_H_ASSERT_FILE, 372);
+            mavCrackedGlassScaleFactors[n] = lrScale;
+        }
+        // PS3 h:460 / h:462, inlined at 0x822F4C28..0x822F4C3C.
+        void ResetCrackedGlassFractureAmounts()
+        {
+            for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+            {
+                mafCrackedGlassFractureAmount[liIndex] = 0.0f;
+            }
+        }
 
         // --- blues-and-twos (police strobe) state machine -------------------
         // X360 0x822A1C90: accumulate dt into the two light timers, wrap each, and
@@ -960,9 +981,12 @@ public:
     // mRenderParams.mBodyTransform.
     void CalcBodyTransform(Matrix44Affine& lrBodyTransform) const;
 
-    // The render snapshot the dispatch leg consumes. Public because
-    // RaceCarEntityModule::GenerateDispatchLists takes its ADDRESS directly
-    // (`addi r5, r29, 0x7E0`) rather than going through GetRenderParams().
+    // DWARF h:850, header-inline, by value: UpdateOutputInterfaces builds the copy on its stack (0x822F6218..0x822F6254).
+    CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> GetDeformationModelResourcePtr() const
+    {
+        return mDeformationModelResourcePtr;
+    }
+
     RenderParams* GetRenderParams()             { return &mRenderParams; }
     const RenderParams* GetRenderParams() const { return &mRenderParams; }
     // DWARF BrnActiveRaceCar.h:906, ARTIST 0x82304C90 writes the damaged flag.
@@ -1036,9 +1060,19 @@ public:
     // mAddRemoveNetworkCarForCollisionQueue into the vehicle input interface's
     // network-cars-added/removed queue and empties it. Called from Update.
     void SendAddedRemovedNetworkCarForCollisionEvents(BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput);
-    const Vector3& GetCurrentInAirRotations() const  { return mCurrentInAirRotations; }        // +0x750
-    u16  GetCurrentAISection() const                 { return muCurrAISection; }               // +0x73E
+    Vector3 GetCurrentInAirRotations() const         { return mCurrentInAirRotations; }        // +0x750
+    // PS3 h:1352; ARTIST's assert line is 1118 (WriteUpdatedAIData 0x822D21DC).
+    u16  GetCurrentAISection() const                                                           // +0x73E
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1118);
+        return muCurrAISection;
+    }
     bool HasCrashedIntoWater() const                 { return mbCrashedIntoWater; }            // +0x783
+    // PS3 h:2700 / h:2749 / h:2775, inlined in CheckForResetOnTrackConditions (0x822CED20..0x822CED64).
+    void SetWrecked()                                { mbIsWrecked = true; }                   // +0x782
+    void SetCrashedIntoWater()                       { mbCrashedIntoWater = true; }            // +0x783
+    f32  GetTimeInWater()                            { return mfTimeInWater; }                 // +0x784
+    void SetTimeInWater(f32 lfTimeInWater)           { mfTimeInWater = lfTimeInWater; }        // +0x784
     bool CanDriveAwayFromCrash() const               { return mbCanDriveAwayFromCrash; }       // +0x779
 
     // ADDITIVE 2026-08-11 (player-input wave), same rule as the block above: three members
@@ -1108,7 +1142,13 @@ public:
     // re-deriving it from (owner, slot): the composition rule lives in Attach/AddToScene and
     // a duplicated copy of it would drift silently the first time those change.
     CgsSceneManager::VolumeInstanceId GetHandlingBodyVolumeId() const
-    { return mHandlingBodyVolumeId; }                                                         // +0x0D0
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1111);     // 0x822D2580..0x822D25A8, PS3 h:1345
+        return mHandlingBodyVolumeId;                                                         // +0x0D0
+    }
+
+    // DWARF h:967; ARTIST reads the box in place in GenerateDispatchLists (0x822E7ECC).
+    const CgsGeometric::AxisAlignedBox& GetDeformationBBox() const { return mDeformedBBox; }
 
     // ================================================================================
     // ⭐⭐⭐ THE RESET-ON-TRACK RING (aicar_reset wave 2026-08-26). THE THREE FUNCTIONS

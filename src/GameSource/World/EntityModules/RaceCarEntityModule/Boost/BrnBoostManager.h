@@ -10,6 +10,7 @@
 #include <cstddef>
 
 #include "types.hpp"
+#include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostType.h"   // EBoostType
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout2.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout3.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout5.h"
@@ -42,17 +43,17 @@ public:
     // no out-of-line copy.
     void OnModeStart(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType)
     {
-        mpBoostStrategy->OnModeStart(leGameModeType, meBoostStrategy == E_BOOSTSTRATEGY_BURNOUT2);
+        GetBoostStrategy()->OnModeStart(leGameModeType, meBoostStrategy == E_BOOSTSTRATEGY_BURNOUT2);
     }
     void ApplyCarStats(s32 liCurrentCarBoostLevel, s32 liCurrentPlayerBoostLevel)
     {
         miCurrentCarBoostLevel = liCurrentCarBoostLevel;
         miCurrentPlayerBoostLevel = liCurrentPlayerBoostLevel;
-        mpBoostStrategy->SetCarStatBoostLevel(liCurrentCarBoostLevel, liCurrentPlayerBoostLevel);
+        GetBoostStrategy()->SetCarStatBoostLevel(liCurrentCarBoostLevel, liCurrentPlayerBoostLevel);
     }
     void ApplyPreviousCarStats()
     {
-        mpBoostStrategy->SetCarStatBoostLevel(miCurrentCarBoostLevel, miCurrentPlayerBoostLevel);
+        GetBoostStrategy()->SetCarStatBoostLevel(miCurrentCarBoostLevel, miCurrentPlayerBoostLevel);
     }
 
     BoostStrategyId GetBoostStrategyId() const { return meBoostStrategy; }
@@ -60,13 +61,13 @@ public:
 
     void UpdateChainExploits(Vector3 lCurrentPosition)
     {
-        mpBoostStrategy->UpdateChainExploits(lCurrentPosition);
+        GetBoostStrategy()->UpdateChainExploits(lCurrentPosition);
     }
 
     void Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
                 f32 lfTimeStep, f32 lfBoostModifier)
     {
-        mpBoostStrategy->Update(lpEventQueue, lfTimeStep, lfBoostModifier);
+        GetBoostStrategy()->Update(lpEventQueue, lfTimeStep, lfBoostModifier);
     }
 
     void SetBoostEarningEnabled(bool lbEnabled);            // 0x822A33B0
@@ -74,7 +75,7 @@ public:
 
     // The near-miss notification (the X360 inlines the manager hop into a dispatch through
     // the selected strategy's vtable slot 6 -- see NearMissManager::NearMissEvent).
-    void OnNearMiss(ENearMissType leNearMissType) { mpBoostStrategy->OnNearMiss(leNearMissType); }
+    void OnNearMiss(ENearMissType leNearMissType) { GetBoostStrategy()->OnNearMiss(leNearMissType); }
 
     // ⭐ [boost-ticker wave 2026-09-14] The two notifications RaceCarEntityModule::HandleGameActions
     // @0x8230BE08 raises. Like every other forwarder on this class the console inlines the manager
@@ -82,10 +83,10 @@ public:
     //   case 107 @0x8230D198  `(*(**(this+97504) + 48))(strategy)`   slot 12 (+0x30) OnTrafficCheck
     //   case 61  @0x8230CD74  `(*(**(this+97504) + 40))(strategy,x)` slot 10 (+0x28) OnStuntCompletion
     // (module+97504 is mBoostManager+0x450, i.e. mpBoostStrategy.)
-    void OnTrafficCheck() { mpBoostStrategy->OnTrafficCheck(); }
+    void OnTrafficCheck() { GetBoostStrategy()->OnTrafficCheck(); }
     void OnStuntCompletion(BrnGameState::StuntElementType leElementType)
     {
-        mpBoostStrategy->OnStuntCompletion(leElementType);
+        GetBoostStrategy()->OnStuntCompletion(leElementType);
     }
 
     // [boost-wave2 2026-09-14] The three remaining notifications the module raises. Like every
@@ -100,43 +101,68 @@ public:
     //                                           slot 16 (+0x40) OnPropHit
     void OnPlayerAttacksRival(BrnPhysics::Vehicle::EImpactType leImpactType)
     {
-        mpBoostStrategy->OnPlayerAttacksRival(leImpactType);
+        GetBoostStrategy()->OnPlayerAttacksRival(leImpactType);
     }
     // DWARF BrnBoostManager.h:115, inlined at ARTIST 0x82304BDC.
     void OnTakedown() { GetBoostStrategy()->OnTakedown(); }
-    void OnSlammed()  { mpBoostStrategy->OnSlammed(); }
-    void OnPropHit()  { mpBoostStrategy->OnPropHit(); }
+    void OnSlammed()  { GetBoostStrategy()->OnSlammed(); }
+    void OnPropHit()  { GetBoostStrategy()->OnPropHit(); }
 
-    void SetCrashing(bool lbCrashing) { mpBoostStrategy->SetCrashing(lbCrashing); }
-    void SetForceBoost(bool lbForceBoost) { mpBoostStrategy->SetForceBoost(lbForceBoost); }
-    void SetInfiniteBoost(bool lbInfiniteBoost) { mpBoostStrategy->SetInfiniteBoost(lbInfiniteBoost); }
-    void SetSpeed(f32 lfSpeed) { mpBoostStrategy->SetSpeed(lfSpeed); }
-    void SetBoostRequested(bool lbRequested) { mpBoostStrategy->SetBoostRequested(lbRequested); }
+    void SetCrashing(bool lbCrashing) { GetBoostStrategy()->SetCrashing(lbCrashing); }
+    void SetForceBoost(bool lbForceBoost) { GetBoostStrategy()->SetForceBoost(lbForceBoost); }
+    void SetInfiniteBoost(bool lbInfiniteBoost) { GetBoostStrategy()->SetInfiniteBoost(lbInfiniteBoost); }
+    void SetSpeed(f32 lfSpeed) { GetBoostStrategy()->SetSpeed(lfSpeed); }
+    void SetBoostRequested(bool lbRequested) { GetBoostStrategy()->SetBoostRequested(lbRequested); }
     void SetTailgating(bool lbTailgating, EActiveRaceCarIndex leCar)
     {
-        mpBoostStrategy->SetTailgating(lbTailgating, leCar);
+        GetBoostStrategy()->SetTailgating(lbTailgating, leCar);
     }
     // DecFIGS manager signature is the raw air time; the manager reduces it to the strategy's
     // boolean state exactly as the Breaker inline witness does.
-    void SetInAir(f32 lfAirTime) { mpBoostStrategy->SetInAir(lfAirTime > KF_MIN_AIR_TIME_FOR_BOOST); }
-    void SetDrifting(bool lbDrifting) { mpBoostStrategy->SetDrifting(lbDrifting); }
-    void SetSpinAngle(f32 lfAngle) { mpBoostStrategy->SetSpinAngle(lfAngle); }
-    void SetOncomingState(OncomingState leState) { mpBoostStrategy->SetOncomingState(leState); }
+    void SetInAir(f32 lfAirTime) { GetBoostStrategy()->SetInAir(lfAirTime > KF_MIN_AIR_TIME_FOR_BOOST); }
+    void SetDrifting(bool lbDrifting) { GetBoostStrategy()->SetDrifting(lbDrifting); }
+    void SetSpinAngle(f32 lfAngle) { GetBoostStrategy()->SetSpinAngle(lfAngle); }
+    void SetOncomingState(OncomingState leState) { GetBoostStrategy()->SetOncomingState(leState); }
     // DWARF BrnBoostManager.h:237. Its ONE console call site is the showtime arm of
     // RaceCarEntityModule::UpdateBoost @0x823046FC..0x8230471C, which the console emits as a
     // direct `bctrl` through mpBoostStrategy's slot 39 (vtable byte 0x9C) -- the manager hop
     // is inlined away exactly as it is for every other forwarder on this class.
-    void SetBoostAmount(f32 lfBoostFraction) { mpBoostStrategy->SetBoostAmount(lfBoostFraction); }
-    void TurnOffBoosting() { mpBoostStrategy->TurnOffBoosting(); }
+    void SetBoostAmount(f32 lfBoostFraction) { GetBoostStrategy()->SetBoostAmount(lfBoostFraction); }
+    void TurnOffBoosting() { GetBoostStrategy()->TurnOffBoosting(); }
     void UpdateStuntBoost(
         const BrnGameState::GameStateModuleIO::CompletedStuntAction* lpCompletedStuntAction)
     {
-        mpBoostStrategy->UpdateStuntBoost(lpCompletedStuntAction);
+        GetBoostStrategy()->UpdateStuntBoost(lpCompletedStuntAction);
     }
 
-    bool IsBoosting() const { return mpBoostStrategy->IsBoosting(); }
-    f32 GetBoostAmount() const { return mpBoostStrategy->GetBoostAmount(); }
-    f32 GetMaxBoost() const { return mpBoostStrategy->GetMaxBoost(); }
+    // DWARF BrnBoostManager.h, header-inline forwarders and the strategy id's boost type: UpdateOutputBoostInfo expands
+    // them all (0x822D1C94..0x822D1E68; the type's compare order 2, 3, 5 is 0x822D1E0C..0x822D1E34).
+    BrnWorld::EBoostType GetBoostType() const
+    {
+        switch (meBoostStrategy)
+        {
+        case E_BOOSTSTRATEGY_BURNOUT2: return BrnWorld::E_BOOST_TYPE_DANGER;
+        case E_BOOSTSTRATEGY_BURNOUT3: return BrnWorld::E_BOOST_TYPE_AGGRESSION;
+        case E_BOOSTSTRATEGY_BURNOUT5: return BrnWorld::E_BOOST_TYPE_STUNT;
+        default:                       return BrnWorld::E_BOOST_TYPE_DANGER;
+        }
+    }
+    OncomingState GetPreviousOncomingState() const { return GetBoostStrategy()->GetPreviousOncomingState(); }
+    bool IsBlueMode() { return GetBoostStrategy()->IsBlueMode(); }
+    bool IsOncoming() const { return GetBoostStrategy()->IsOncoming(); }
+    bool IsInAir() const { return GetBoostStrategy()->IsInAir(); }
+    bool IsDrifting() const { return GetBoostStrategy()->IsDrifting(); }
+    bool IsATrafficCheckPending() { return GetBoostStrategy()->IsATrafficCheckPending(); }
+    bool HasJustLostBoostChunk() { return GetBoostStrategy()->HasJustLostBoostChunk(); }
+    bool IsBoostFull() const { return GetBoostStrategy()->IsBoostFull(); }
+    bool IsTailgating() const { return GetBoostStrategy()->IsTailgating(); }
+    bool GetIsChainNotifyPending(u32* lpuNumChained) { return GetBoostStrategy()->GetIsChainNotifyPending(lpuNumChained); }
+    f32 GetCurrentBoostingTime() { return GetBoostStrategy()->GetCurrentBoostingTime(); }
+    bool AreWeAllowedToBoost() { return GetBoostStrategy()->AreWeAllowedToBoost(); }
+
+    bool IsBoosting() const { return GetBoostStrategy()->IsBoosting(); }
+    f32 GetBoostAmount() const { return GetBoostStrategy()->GetBoostAmount(); }
+    f32 GetMaxBoost() const { return GetBoostStrategy()->GetMaxBoost(); }
 
     f32 GetJustBounceBoostedTimer() const { return mfJustBounceBoostedTimer; }
 

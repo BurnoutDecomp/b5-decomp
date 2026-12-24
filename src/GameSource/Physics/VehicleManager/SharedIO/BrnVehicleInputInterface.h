@@ -176,7 +176,7 @@ namespace Vehicle
         // not the trailing bool, and the three bools are ResetTransform / ResetDeformation /
         // ResettingAfterWreck in THAT order with the f32 between the last two. Full asm derivation
         // in the .cpp body's banner (the PPC float-arg GPR skip is what hid it).
-        void ResetRaceCar(u32 luRaceCarIndex, Matrix44Affine lInitialTransform,
+        void ResetRaceCar(u32 luRaceCarIndex, Matrix44Affine::InParam lInitialTransform,
                           Vector3 lInitialVelocity, Vector3 lAngularVelocity,
                           u8 lu8VehicleListIndexUnused,
                           bool lbResetTransform, bool lbResetDeformation,

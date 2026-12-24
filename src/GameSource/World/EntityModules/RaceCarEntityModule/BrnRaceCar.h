@@ -49,6 +49,10 @@ class ActiveRaceCar;
 
 class RaceCar
 {
+    // PS3 line table: BrnRaceCarEntityModule.cpp:4712 loads mbIsInGameMode on the statement's own line, with no
+    // accessor row (ARTIST 0x822BD834 likewise reads +0xA6 without IsInCurrentGameMode's h:668 assert).
+    friend class RaceCarEntityModule;
+
 public:
     // ---- Lifecycle (X360 verified) -----------------------------------------
     void Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex);   // 0x822A4B08
@@ -239,7 +243,20 @@ public:
 
     bool ToBeRenderedDamaged() const;
     f32 GetPersistentDamage() const { return mfPersistentDamage; }
-    bool IncreasePersistentDamage();
+    // PS3 h:564..569, inlined in ProcessRaceCarCrashCompleteEvents (0x822F4264..0x822F4288). A car that reaches a full
+    // wreck's worth of carried damage starts again from clean and reports it, so the caller repaints it.
+    bool IncreasePersistentDamage()
+    {
+        mfPersistentDamage += KF_PERSISTENT_DAMAGE_STEP;
+
+        if (mfPersistentDamage >= 1.0f)
+        {
+            mfPersistentDamage = 0.0f;
+            return true;
+        }
+
+        return false;
+    }
 
 private:
     bool AreCarsHeadOn(const RaceCar* lpRaceCar0, const RaceCar* lpRaceCar1) const;

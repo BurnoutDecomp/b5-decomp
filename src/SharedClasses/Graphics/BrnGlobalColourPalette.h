@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector4 (== rw::math::vpu::Vector4)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
 // ============================================================================
 // SharedClasses/Graphics/BrnGlobalColourPalette.h
@@ -15,8 +16,8 @@
 //
 // LAYOUT -- 12 bytes per palette entry, with THIRTY-TWO-BIT pointer columns:
 //   BrnWorld::PlayerCarColourPalette  (12 bytes)
-//     +0  u32 muPaintColours   // serialised 32-bit slot, FixUp-rebased -> Vector4*
-//     +4  u32 muPearlColours   // serialised 32-bit slot, FixUp-rebased -> Vector4*
+//     +0  Vector4* mpPaintColours   // serialised 32-bit slot, rebased by FixUp
+//     +4  Vector4* mpPearlColours   // serialised 32-bit slot, rebased by FixUp
 //     +8  s32 miNumColours
 //   BrnWorld::GlobalColourPalette   (48 bytes)
 //     +0  PlayerCarColourPalette maPalettes[4]   // eNumPalettes == 4
@@ -61,23 +62,33 @@ namespace BrnWorld
 // through GetPaintColours()/GetPearlColours() (post-FixUp); miNumColours is direct.
 struct PlayerCarColourPalette
 {
-    u32 muPaintColours;   // +0  serialised 32-bit column (FixUp-rebased)
-    u32 muPearlColours;   // +4  serialised 32-bit column (FixUp-rebased)
+    Vector4* mpPaintColours;   // +0  DWARF :54, a resource offset until FixUp rebases it
+    Vector4* mpPearlColours;   // +4  DWARF :55, the same
     s32 miNumColours;     // +8
 
     // The X360 walks both columns by 16 bytes (one Vector4) per entry:
     // `*&v22[i] = *palette + 16*i` / `*&v23[i] = palette[1] + 16*i`.
     const Vector4* GetPaintColours() const
     {
-        return reinterpret_cast<const Vector4*>(static_cast<uintptr_t>(muPaintColours));
+        return mpPaintColours;
     }
 
     const Vector4* GetPearlColours() const
     {
-        return reinterpret_cast<const Vector4*>(static_cast<uintptr_t>(muPearlColours));
+        return mpPearlColours;
     }
 
     s32 GetNumColours() const { return miNumColours; }
+};
+
+// DWARF PlayerCarColours.h:32.
+enum EPalettesTypes
+{
+    eGloss       = 0,
+    eMetallic    = 1,
+    ePearlescent = 2,
+    eSpecial     = 3,
+    eNumPalettes = 4,
 };
 
 // eNumPalettes == 4 (the PlayerCarColoursResourceType rebase loop count).
@@ -87,6 +98,14 @@ enum { E_NUM_PALETTES = 4 };
 struct GlobalColourPalette
 {
     PlayerCarColourPalette maPalettes[E_NUM_PALETTES];   // +0
+
+    // DWARF h:82, header inline: IsCarColourInUse expands it (0x822D2ECC..0x822D2EFC, assert line 97).
+    const PlayerCarColourPalette* GetPalette(EPalettesTypes lType) const
+    {
+        CGS_ASSERT_AT(lType < eNumPalettes, "lType < eNumPalettes",
+                      "..\\..\\..\\SharedClasses\\../SharedClasses/Graphics/PlayerCarColours.h", 97);
+        return &maPalettes[lType];
+    }
 };
 
 // The serialised record sizes. These are NOT console byte-size literals carried over

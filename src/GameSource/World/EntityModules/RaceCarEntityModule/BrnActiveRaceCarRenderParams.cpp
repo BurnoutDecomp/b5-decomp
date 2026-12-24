@@ -104,12 +104,6 @@ void ActiveRaceCar::RenderParams::SetWheelTransform(u32 luWheel, Matrix44Affine 
     mWheelTransforms[luWheel] = lTransform;
 }
 
-// ARTIST 822E7ED8/7EE0 read axle 0 and 3 at +0xB40 with a 16-byte stride.
-const Vector3* ActiveRaceCar::RenderParams::GetAxlePosition(u32 luWheel) const
-{
-    return &maAxlePositions[luWheel];
-}
-
 // X360 0x822A31B8: &maWheelScaleMatrices[luWheel] via ((luWheel+39)<<6)+this.
 const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelScaleMatrix(u32 luWheel) const
 {
@@ -235,20 +229,6 @@ ActiveRaceCar::RenderParams::GetCrackedGlassScaleFactorsN(s32 n) const
     return mavCrackedGlassScaleFactors[n];
 }
 
-// ARTIST 0x822B83A0 loads the two input floats from r5+0/+4.
-void ActiveRaceCar::RenderParams::SetCrackedGlassScaleFactorsN(
-    s32 n, const rw::math::fpu::Vector2Template<float>& lrScale)
-{
-    if (n < 0 || n >= 8)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )",
-            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 372));
-        CgsDev::Assert::EndAssert();
-    }
-    mavCrackedGlassScaleFactors[n] = lrScale;   // ARTIST 0x822B83E8: one element address, two float copies
-}
-
 // ----------------------------------------------------------------------------
 // Blues-and-twos (police strobe) state machine
 // ----------------------------------------------------------------------------
@@ -313,50 +293,6 @@ bool ActiveRaceCar::RenderParams::RequestBluesAndTwosStateSwitch(f32 lfDeltaTime
 // ----------------------------------------------------------------------------
 // Light locators (the lamp anchors the corona producer reads)
 // ----------------------------------------------------------------------------
-
-// SetLightLocators -- the LOCATOR-OUTPUT COPY, i.e. leg L5 of
-// RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics @0x822E87B8. The console
-// INLINED it, so it has no standalone address of its own; its body is the block at
-// 0x822E9044..0x822E90A8, reached once per published VehicleLocatorOutput whose EntityId
-// type byte is 1 (a race car) and whose 14-bit index is < 8:
-//
-//   0x822E9044  lwz  r10, 4(r28)        lpLocatorData  (VehicleLocatorOutput +4)
-//   0x822E9054  lwz  r9,  0x6B0(r10)    lpLocatorData->miNumLightLocators
-//   0x822E9064  stw  r9,  0xD88(r11)    mRenderParams.miNumLightLocators = it (UNCONDITIONAL)
-//   0x822E9068  ble  ...                then, only when > 0 (a SIGNED test here):
-//   0x822E906C  addi r8,  r10, 0x650    &lpLocatorData->maLightLocatorTypes[0]
-//   0x822E9070  addi r7,  r11, 0xD20    &mRenderParams.maLightLocatorType[0]
-//   0x822E9074  addi r9,  r11, 0xBA0    &mRenderParams.maLightLocatorPos[0]
-//   0x822E9078  addi r10, r10, 0x80     &lpLocatorData->maLightLocators[0].wAxis
-//   loop:       lvx128 v0,(r10) ; stvx128 v0,(r9) ; lwz r5,(r8) ; stw r5,(r7)
-//               r10 += 0x40 (one Matrix44Affine)   r9 += 0x10   r8 += 4   r7 += 4
-//               and the bound is RE-READ from 0xD88(r11) every iteration (0x822E90A0).
-//
-// Two things worth keeping: the source lane is the locator frame's TRANSLATION ROW (+0x30
-// inside the 64-byte affine, hence the +0x80 == +0x50 + 0x30 base) -- RenderParams keeps the
-// lamp POSITION only, never its orientation -- and the three source offsets (+0x50 frames,
-// +0x650 types, +0x6B0 count) independently PIN VehicleLocatorData's layout: they are exactly
-// where maCameraLocators[1] + its type + its count + 8 bytes of 16-byte alignment put the
-// light block, which is the layout BrnVehicleLocatorData.h already carries from the DWARF.
-void ActiveRaceCar::RenderParams::SetLightLocators(
-        const BrnPhysics::Deformation::VehicleLocatorData* lpLocatorData)
-{
-    // [FLAG] NOT a console assert: the console reaches this code only from inside its own
-    // "liIndex < miNumLocatorOutputs" walk, where the pointer cannot be null.
-    CGS_ASSERT(lpLocatorData != 0, "lpLocatorData != NULL");
-    if (lpLocatorData == 0)
-    {
-        return;
-    }
-
-    miNumLightLocators = lpLocatorData->miNumLightLocators;
-
-    for (s32 liLocator = 0; liLocator < miNumLightLocators; ++liLocator)
-    {
-        maLightLocatorPos[liLocator]  = lpLocatorData->maLightLocators[liLocator].wAxis;
-        maLightLocatorType[liLocator] = lpLocatorData->maLightLocatorTypes[liLocator];
-    }
-}
 
 // ----------------------------------------------------------------------------
 // Lifecycle

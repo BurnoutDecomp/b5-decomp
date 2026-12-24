@@ -42,21 +42,6 @@ namespace BrnGameState   { class  LandmarkIndex; }
 // which is exactly what BrnGuiCache.h already spells for the same resource. Forward-declared
 // above with the rest of the BrnResource boundary types; pointer-only use, no include added.
 
-namespace BrnWorld
-{
-    // Palette selector for GetColourPaletteFromType (indexes GlobalColourPalette::maPalettes[4]).
-    // Enumerators are DWARF-authoritative (PlayerCarColours.h:32); eNumPalettes == 4 and matches
-    // BrnWorld::E_NUM_PALETTES in BrnGlobalColourPalette.h.
-    enum EPalettesTypes
-    {
-        eGloss       = 0,
-        eMetallic    = 1,
-        ePearlescent = 2,
-        eSpecial     = 3,
-        eNumPalettes = 4,
-    };
-}
-
 namespace BrnGui
 {
     struct WorldDataController
