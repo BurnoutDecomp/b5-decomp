@@ -99,9 +99,9 @@ namespace BrnPhysics
         // DampPitchYawRoll projects the angular velocity onto the body's x/y/z axes in order
         // and removes `axis * dot(omega,axis) * pow(damping,dt*60)` for pitch/yaw/roll.
         // The powers are built by a VMX exp2/log2 polynomial. @0x825B2CD8 / @0x825BE210.
-        void DampenAngularVelocity(VecFloat lvfDampingPerSecond, VecFloat lvfDeltaTime); // h:192 @0x825B2CD8
+        void DampenAngularVelocity(VecFloat lvfFactor, VecFloat lvfSimTimerTimeStep); // h:192 @0x825B2CD8
         void DampPitchYawRoll(VecFloat lvfPitchDamping, VecFloat lvfYawDamping,
-                              VecFloat lvfRollDamping, VecFloat lvfDeltaTime);            // h:200 @0x825BE210
+                              VecFloat lvfRollDamping, VecFloat lvfSimTimerTimeStep);            // h:200 @0x825BE210
 
         // Accumulate a force expressed in the body's LOCAL frame (rotated by the body's
         // current orientation before being added to the linear-force accumulator). The X360
@@ -312,5 +312,23 @@ namespace BrnPhysics
             lResult = mTransform.xAxis * lPosition.GetX() + mTransform.yAxis * lPosition.GetY() + mTransform.zAxis * lPosition.GetZ();
         }
         return rw::math::vpu::Cross(mAngularVelocity, lResult) + mLinearVelocity;
+    }
+
+    // Header-inline: DWARF lists both bodies in the second physics unity only (BrnPhysicsUnity2.cpp), and ARTIST's copies read that
+    // unity's kvfSixty (0x82FB9AF0), at 0x825B2CD8 and 0x825BE210. A source that expands them includes <xboxmath.h> for Pow.
+    inline void ExternalPhysicsBody::DampenAngularVelocity(VecFloat lvfFactor, VecFloat lvfSimTimerTimeStep)
+    {
+        mAngularVelocity *= rw::math::vpu::Pow(lvfFactor, kvfSixty * lvfSimTimerTimeStep);
+    }
+
+    inline void ExternalPhysicsBody::DampPitchYawRoll(VecFloat lvfPitchDamping, VecFloat lvfYawDamping,
+        VecFloat lvfRollDamping, VecFloat lvfSimTimerTimeStep)
+    {
+        if (!rw::math::vpu::IsZero(lvfSimTimerTimeStep))
+        {
+            mAngularVelocity -= mTransform.GetX() * (rw::math::vpu::Dot(mAngularVelocity, mTransform.GetX()) * rw::math::vpu::Pow(lvfPitchDamping, kvfSixty * lvfSimTimerTimeStep));
+            mAngularVelocity -= mTransform.GetY() * (rw::math::vpu::Dot(mAngularVelocity, mTransform.GetY()) * rw::math::vpu::Pow(lvfYawDamping, kvfSixty * lvfSimTimerTimeStep));
+            mAngularVelocity -= mTransform.GetZ() * (rw::math::vpu::Dot(mAngularVelocity, mTransform.GetZ()) * rw::math::vpu::Pow(lvfRollDamping, kvfSixty * lvfSimTimerTimeStep));
+        }
     }
 }

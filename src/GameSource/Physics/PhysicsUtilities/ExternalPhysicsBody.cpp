@@ -4,7 +4,6 @@
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
-#include <xboxmath.h>  // XMVectorPow (rw::math::vpu::Pow)
 #define KAC_EXTERNALPHYSICSBODY_H "..\\..\\..\\GameSource\\Physics/PhysicsUtilities/ExternalPhysicsBody.h"  // ARTIST 0x82092F38 (header-inline adders)
 #define KAC_EXTERNALPHYSICSBODY_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/PhysicsUtilities/ExternalPhysicsBody.cpp"  // unity path; native 120-byte class gates remain
 #include <cstddef>   // offsetof
@@ -320,22 +319,6 @@ namespace BrnPhysics
         *lpImpulseOut = lCollisionNormal * -lvfFabsf;
 
         return lvfImpVal;
-    }
-
-    void ExternalPhysicsBody::DampenAngularVelocity(VecFloat lvfDampingPerSecond, VecFloat lvfDeltaTime)
-    {
-        mAngularVelocity *= vpu::Pow(lvfDampingPerSecond, kvfSixty * lvfDeltaTime);
-    }
-
-    void ExternalPhysicsBody::DampPitchYawRoll(VecFloat lvfPitchDamping, VecFloat lvfYawDamping,
-        VecFloat lvfRollDamping, VecFloat lvfDeltaTime)
-    {
-        if (!vpu::IsZero(lvfDeltaTime))
-        {
-            mAngularVelocity -= mTransform.GetX() * (vpu::Dot(mAngularVelocity, mTransform.GetX()) * vpu::Pow(lvfPitchDamping, kvfSixty * lvfDeltaTime));
-            mAngularVelocity -= mTransform.GetY() * (vpu::Dot(mAngularVelocity, mTransform.GetY()) * vpu::Pow(lvfYawDamping, kvfSixty * lvfDeltaTime));
-            mAngularVelocity -= mTransform.GetZ() * (vpu::Dot(mAngularVelocity, mTransform.GetZ()) * vpu::Pow(lvfRollDamping, kvfSixty * lvfDeltaTime));
-        }
     }
 
     // ExternalPhysicsBody.cpp:437

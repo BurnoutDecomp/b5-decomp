@@ -1394,7 +1394,7 @@ namespace Vehicle
         // ROLE CORROBORATED from the consumer: UpdateInWaterBehaviour @0x825B81D8 does `fcmpu ; bgelr`,
         // i.e. return early once the depth reaches the constant -- a drown DEPTH, exactly as named.
         // At 0.0f this test read `if (!(dist < 0))` and the in-water behaviour NEVER RAN.
-        static const f32 KF_WATER_DROWN_DEPTH = 2.0f;   // flt_82F2A4E4
+        static f32 KF_WATER_DROWN_DEPTH = 2.0f;   // .data 0x82F2A4E4
         if (!(mAboveGroundTestResult.mfVerticalDistance < KF_WATER_DROWN_DEPTH))
             return;
 

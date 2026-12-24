@@ -49,6 +49,7 @@
 // =================================================================================================
 
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
+#include <xboxmath.h>   // XMVectorPow (DampenAngularVelocity)
 #include "GameSource/Physics/VehicleManager/BrnPotentialContactAverager.h"
 #include "GameSource/Physics/VehicleManager/BrnPhysicalTrafficManager.h"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"
