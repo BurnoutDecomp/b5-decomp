@@ -30,6 +30,7 @@
 #include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex, E_ACTIVE_RACE_CAR_INDEX_COUNT
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"      // CgsModule::VariableEventQueue<BUFSIZE,ALIGN>
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"   // BrnNetworkDriverControls, E_DRIVER_TYPE_NETWORK (UpdateNetworkDriver)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT_AT (GetTargetAssistParams' header-line assert)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"   // BrnTrafficDriverControls / BrnAIDriverControls
 #include <cstring>                                                    // std::memcpy (the CRT memcpy ARTIST 0x823A7B40 calls)
