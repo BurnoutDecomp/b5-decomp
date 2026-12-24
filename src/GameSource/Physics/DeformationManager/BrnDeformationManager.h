@@ -539,7 +539,7 @@ namespace Deformation
                                  CgsSceneManager::VolumeInstanceId lVolumeInstanceIdB);
 
         // :297. Record which race-car entity is the player (drives player-priority handling).
-        void SetPlayerRaceCarEntityId(CgsSceneManager::EntityId lEntityId);
+        inline void SetPlayerRaceCarEntityId(CgsSceneManager::EntityId lPlayerRaceCarEntityId);
 
         // :301 / :305. Fix up a body-part / detached-wheel vehicle contact in place. Returns true
         // iff the contact was adjusted/kept.
@@ -626,25 +626,11 @@ namespace Deformation
     public:
         s32 FindModelIndexByEntityID(CgsSceneManager::EntityId lEntityId) const;
 
-        // ⭐ ADDITIVE 2026-08-10 (create-path wave), header-only inline -- no out-of-line symbol,
-        // exactly like BrnVehicleInputInterface.h's GetTriangleCacheInterface / GetLineTestResults.
-        // PhysicsModule::PostSceneUpdate @0x825ABC10 writes miPlayerModelIndex from OUTSIDE this
-        // class, twice, as a raw `stw` at this+76040 (`addis r31,r26,1 ; addi r31,r31,0x2908` with
-        // r26 == &mDeformationManager): -1 on both arms of the player-active branch, then the
-        // FindModelIndexByEntityID result if the player's handling entity id is valid.
-        // ⚠ INFERRED, and flagged as such: the DecFIGS DWARF lists miPlayerModelIndex under the
-        // dumper's leading `private:` and declares NO setter for it, yet the shipped console code
-        // stores to it from another class -- so either the dumper is printing the DWARF *class*
-        // default rather than this struct's real (public) default, or the shipped header had a
-        // friend/inline setter DWARF does not emit. Rather than widen the member's access or
-        // invent a friendship, the store is expressed through this named inline, which is
-        // byte-identical to the console's and keeps every existing access rule intact.
-        void SetPlayerModelIndex(s32 liModelIndex) { miPlayerModelIndex = liModelIndex; }
         // ADDED 2026-09-03 (aiwave lane P2b): the READ twin. VehicleManager::AddPlayerStuckInCollision-
         // LineTests @0x825E9B28 tests this seat from OUTSIDE the class (`lwzx r11, r25, 0x12908 ;
         // cmpwi r11, -1` @0x825E9CB8..0x825E9CC4, r25 == lpDeformationManager, 0x12908 == 76040 ==
-        // miPlayerModelIndex, DWARF :367) before it asks GetPlayerCarModel for the model. Same
-        // justification as the setter above; header-only, no out-of-line symbol.
+        // miPlayerModelIndex, DWARF :367) before it asks GetPlayerCarModel for the model.
+        // Header-only, no out-of-line symbol.
         s32 GetPlayerModelIndex() const { return miPlayerModelIndex; }
     private:
         s32 FindModelIndexByGlobalEntityID(CgsSceneManager::EntityId lGlobalEntityId);
@@ -759,6 +745,16 @@ namespace Deformation
     // to CGS_ASSERT with the static prefix per the standing rule) and falls through to the
     // traffic table, exactly as the console control flow does.
     // ==========================================================================================
+    // PS3 lines :654 / :656 / :658; ARTIST expands it twice in PhysicsModule::PostSceneUpdate (0x825ABFA0..0x825AC014).
+    inline void DeformationManager::SetPlayerRaceCarEntityId(CgsSceneManager::EntityId lPlayerRaceCarEntityId)
+    {
+        miPlayerModelIndex = -1;
+        if (lPlayerRaceCarEntityId != CgsSceneManager::K_INVALID_ENTITY_ID)
+        {
+            miPlayerModelIndex = FindModelIndexByEntityID(lPlayerRaceCarEntityId);
+        }
+    }
+
     inline s32 DeformationManager::FindModelIndexByEntityID(CgsSceneManager::EntityId lEntityId) const
     {
         // 0x8259BBEC..0x8259BC7C: one streamed assert for any owner but RACECAR (1) / TRAFFIC (2),

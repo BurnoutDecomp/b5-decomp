@@ -1555,8 +1555,28 @@ namespace Vehicle
         // BrnVehicleManager_MaintenanceEvents.cpp -- with the reason our body is not the truncating
         // cast that concern describes.
 
-        // @0x8259C028: store the local player's active-race-car slot (gated 0..7).
-        void SetPlayerActiveRaceCarIndex(EActiveRaceCarIndex lePlayerActiveRaceCarIndex);
+        // @0x8259C028: store the local player's active-race-car slot (gated 0..7). Header-inline: its assert cites this
+        // header (:1667) and PhysicsModule::PostSceneUpdate expands it for the invalid index (0x825ABFBC..0x825ABFF0).
+        inline void SetPlayerActiveRaceCarIndex(EActiveRaceCarIndex lePlayerActiveRaceCarIndex);
+
+        // DWARF BrnVehicleManager.h:962 / :992 / :1001 / :1004 / :1007 / :1037 / :1040, header-inline (ARTIST has no copy;
+        // PhysicsModule::HandleGameActions 0x825A72F0 stores the members in place).
+        enum EStationaryPlayerWheelAngle
+        {
+            E_STATIONARY_PLAYER_WHEEL_ANGLE_LEFT     = 0,
+            E_STATIONARY_PLAYER_WHEEL_ANGLE_RIGHT    = 1,
+            E_STATIONARY_PLAYER_WHEEL_ANGLE_STRAIGHT = 2
+        };
+        void SetEasyCrashingEnabled(bool lbEnabled) { mbEasyCrashingEnabled = lbEnabled; }
+        void SetPlayerCrashingNextUpdate() { mbCrashPlayerNextUpdate = true; }
+        void TurnOffSlamsAndShunts() { mbSlamsAndShuntsOn = false; }
+        void TurnOnSlamsAndShunts() { mbSlamsAndShuntsOn = true; }
+        void TurnOnSlamsAndShuntsEffectsForRivals() { mbAllowSlamsAndShuntsEffectsForRivals = true; }
+        void SetStationaryPlayerWheelAngle(EStationaryPlayerWheelAngle leWheelAngle) { meStationaryPlayerWheelAngle = leWheelAngle; }
+        void SetTrafficCheckingAllowed(bool lbAllowed) { mbTrafficCheckingAllowed = lbAllowed; }
+
+        // DWARF `void SetTailgatingVulnerability(EActiveRaceCarIndex)`: empty in ARTIST (0x825A7880 calls the folded blr 0x8284CB38).
+        void SetTailgatingVulnerability(EActiveRaceCarIndex leTailgatedCarIndex);
 
         // @0x8259C098: store the current showtime behaviour mode (gated 0..2).
         void SetShowtimeBehaviour(BrnGameState::EShowtimeBehaviour leShowtimeBehaviour);   // DWARF h:965
@@ -1588,10 +1608,8 @@ namespace Vehicle
         void OnGameModePrepare(s32 leGameModeType);
 
         // @0x825B5718 (5 insns). `li r10,-1 ; stwx r10, r3, 0x2A15C` -- meCurrentGameModeType = -1.
-        // ⚠️ The call site passes r4 (`lwz r4, 0(r29)`); Hex-Rays drops it and the body ignores it.
-        // Declared without the argument because the CONSOLE BODY takes none -- the caller's extra
-        // register write is a dead store, not a parameter. [[invented-arms-and-the-c4715-ratchet]]
-        void OnGameModeStop();
+        // DWARF :857 `void OnGameModeStop(EGameModeType)`: the call site loads r4 (0x825A7824), the body does not read it.
+        void OnGameModeStop(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType);
 
         // @0x825B5730 (8 insns). `stbx 1 -> +0x2A110 ; stbx r5 -> +0x2A11A`, i.e.
         // mbImpactTime = true ; mbAftertouchIsForceAdditive = lbForceAdditive.
@@ -2971,6 +2989,14 @@ namespace Vehicle
 
     // The path ARTIST's asserts bake for this header (0x82090FC8: AddRaceCarDeformationModel's :1985 assert,
     // FixUpVehicleContacts for :2031 at 0x825A6394 and :2039 at 0x825A65C0): the lowercased absolute spelling.
+    inline void VehicleManager::SetPlayerActiveRaceCarIndex(EActiveRaceCarIndex lePlayerActiveRaceCarIndex)
+    {
+        CGS_ASSERT_AT(( lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( lePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ),
+            "( lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( lePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\VehicleManager/BrnVehicleManager.h", 1667);
+        mePlayerActiveRaceCarIndex = lePlayerActiveRaceCarIndex;
+    }
+
 #ifndef CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE
 #define CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnVehicleManager.h"
 #endif

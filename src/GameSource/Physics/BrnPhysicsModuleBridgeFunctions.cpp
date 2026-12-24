@@ -130,255 +130,82 @@ namespace BrnPhysics
     // StoreContact calls -- asm 0x825AB87C..0x825AB958, one straight-line tail for ALL paths).
     // =================================================================================================
     void PhysicsModule::ProcessContactSpy(
-        OutContactSpy lContactSpy,
+        OutContactSpy lRawContact,
         const PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface,
         const Props::PropRaceCarContactBuffer* lpPropRaceCarContactBuffer,
-        VecFloat /*lvfTimeStep*/ )
+        VecFloat lvfTimeStep )
     {
-        CGS_ASSERT_AT(lpPotentialContactsInterface != 0, "lpPotentialContactsInterface != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 1096);   // :1096
+        CGS_ASSERT_AT(lpPotentialContactsInterface != 0, "lpPotentialContactsInterface != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 1096);
 
-        const u32 luEntityTypeA = GetIdOwner(lContactSpy.mIDA);
-        const u32 luEntityTypeB = GetIdOwner(lContactSpy.mIDB);
+        PotentialContact lPotentialContact;
+        ContactId lContactId;
 
-        // [DIAG] NOT IN THE X360 BINARY. THE OWNER HISTOGRAM -- the witness that tells hop zero
-        // apart from a downstream one. GameStateModule::ProcessContacts measured, over 7,801 free-
-        // burn frames in which the player provably rammed four traffic cars ([T4-hit] slots 0/3/5,
-        // outcomes SLAMMED/CHECKED/CRASHING, crasherOwner=1), props max=22 on 1,723 frames and
-        // TRAFFIC max=0 on ZERO frames. StoreContact's `case 2` is the only writer of
-        // mTrafficContactQueue and it dispatches on exactly `luEntityTypeA` below -- so either the
-        // simulation never hands this function a spy whose A- or B-side owner is
-        // E_ENTITYTYPE_TRAFFIC_VEHICLE(2), or it does and the store is lost afterwards. Those are
-        // completely different defects in different subsystems and NOTHING measured so far can
-        // tell them apart. This counts every (ownerA, ownerB) pair the simulation actually emits.
-        // ⚠️ It counts BEFORE every guard and every early-out, for the same reason the
-        // [contact-entry] witness accumulates before the mode gates: a contact queue is per-frame
-        // and a gated count measures the gate. [[diagnostics-that-lie]]
-        // Bounded: the table is 36x36 u16 counters and at most 30 lines are ever printed.
-        //
-        // ⭐⭐ WHAT IT MEASURED, 2026-08-29, free burn, the 69d654ef rear-end-ram recipe
-        // (-Drive -Teleport "3390.2,0.2,-1620.0,182"), first 2,500 spies:
-        //     [spy-owners] spies=2500 pairs: 3x0=343 6x0=587 7x0=1566 11x3=4
-        // i.e. PROPxWORLD, RACECAR_DEFORMABLE_PARTxWORLD, TRAFFIC_DEFORMABLE_PARTxWORLD and
-        // PROP_COLLISION_RACECARxPROP -- and NOTHING ELSE. In the same run [T4-hit] recorded three
-        // separate traffic cars struck at 16.5 and 22.6 m/s with crasherOwner=1 == RACECAR.
-        // ⛔ SO OWNER 2 (TRAFFIC_VEHICLE) AND OWNER 1 (RACECAR) NEVER REACH THIS FUNCTION AT ALL.
-        // Traffic *parts* reach the spy 1,566 times; traffic *vehicles* never do. The loss is
-        // therefore UPSTREAM of StoreContact, not inside it -- which is a different subsystem from
-        // the one 954a2ac0's hop-zero note pointed at.
-        // ⭐ THE STATIC LEAD, so the next wave does not re-derive it: race-car-vs-traffic potential
-        // contacts do not go down BridgeContactsToSimulation's path 1 (the merged external queue,
-        // the only producer of InAddPotentialContact in this tree) -- the console's own tripwires
-        // there assert AGAINST that pair, :100 `!(A == RACECAR && B == TRAFFIC_VEHICLE)`, with
-        // :94/:97/:103 covering world-traffic and traffic-traffic. They go down path 7, custom
-        // queue [8], into DeformationManager::ReadPotentialContact.
-        //
-        // ⛔⛔ THE REST OF THAT LEAD WAS WRONG, AND IT IS RETRACTED HERE SO NOBODY RE-CHASES IT.
-        // It said "...whose lpSimInput parameter is COMMENTED OUT on this build
-        // (BrnDeformationManager_ContactBridges.cpp:262). Start there." That parameter is
-        // commented out because THE CONSOLE DOES NOT HAVE IT. ReadPotentialContact @0x826053F8 is
-        // a THREE-argument function in the X360 image: the prologue saves r3/r4/r5 only
-        // (`mr r30,r4` @0x8260540C, `mr r28,r3` @0x82605414, `mr r25,r5` @0x82605418) and r6 is
-        // never read anywhere in its 135 instructions -- the only later use of the saved r5 is
-        // `mr r6,r25` @0x826055B0, i.e. the ContactId being forwarded into
-        // DeformationSensor::ValidateAndAddContact. There is no simulation input buffer in that
-        // body to drop. The commented-out parameter is faithful, not a defect.
-        // ⇒ [[diagnostics-that-lie]], in its static form: an unused parameter in a reconstruction
-        // looks exactly like a dropped side effect until you read the prologue.
-        //
-        // ⭐⭐ AND THE PREMISE UNDER IT IS ALSO WRONG: THERE IS NO LOSS ON THIS PATH.
-        // MEASURED, same free-burn rear-end-ram recipe, scratch/flow_run/w3_ram/BrnGame.log:
-        //     [T5-ram] ... q8routed=817 q8acc=180 ccCalls=471 ccApplied=470
-        // i.e. queue [8] carried 817 race-car-vs-traffic potential contacts, the deformation
-        // sensor ACCEPTED 180 of them, and 470 car-car impulses were applied. Path 7 works.
-        // It simply never produces a SIMULATION contact -- it feeds the deformation sensors and
-        // the direct impulse solver, so no OutContactSpy with owner 1 or 2 can ever come back
-        // from it, and ProcessContactSpy correctly never sees the pair. The `[spy-owners]` zero
-        // is the DESIGN of path 7, not a defect in it.
-        // ⇒ The producer of a (TRAFFIC_VEHICLE, RACECAR) SIM contact -- the only thing that can
-        // reach StoreContact's `case 2` and fill mTrafficContactQueue -- is path 4's
-        // VehicleManager::BridgeSimpleTrafficWithCarContactsToSimulation @0x825C83B0 (375 insns,
-        // custom queue [11] E_QUEUE_TYPE_SIMPLE_TRAFFIC_WITH_CAR), which is an INERT BOOT GATE on
-        // this build (BrnVehicleManager_PerFrameLeaves.cpp:220). It is corroborated by the
-        // console's own legality matrix: ValidateSimulationContactTypes accepts RACECAR with B in
-        // {2,3} (:670) and TRAFFIC_VEHICLE with B in {0,1,2} (:679), so the sim DOES carry the
-        // pair -- while path 1, the only other producer, asserts against it. The remaining
-        // unknown is whether queue [11] is ever non-empty, which is exactly what the
-        // [bridge-queues] witness above measures.
-        // Evidence page: https://claude.ai/code/artifact/ebe1c741-6e40-4a0b-95ba-9c4fe61d42ca
-        //
-        // ==========================================================================================
-        // ⭐⭐⭐ 2026-08-29, drive-away wave: THE ANSWER, AND IT CLOSES THIS INVESTIGATION.
-        // `case 2` IS UNREACHABLE IN THE RETAIL X360 BUILD ITSELF. Six facts, each read off the
-        // ARTIST image, no measurement required:
-        //
-        //   1. mTrafficContactQueue has exactly one writer -- StoreContact's owner-2 arm -- and
-        //      GameStateModule::ProcessContacts' showtime leg 2 (@0x8236BE74) is its only consumer.
-        //   2. StoreContact @0x825A5DB0 dispatches on the SIMULATION id's owner byte, and its jump
-        //      table is `addi r11,r11,-1 / cmplwi r11,0xA / bgt default` (0x825A5E24..0x825A5E2C):
-        //      owners 1..11 only. TWELVE FALLS IN THE DEFAULT ARM.
-        //   3. A traffic vehicle enters the SIMULATION with its owner byte REWRITTEN TO 12
-        //      (E_ENTITYTYPE_PHYSICS_VEHICLE) -- `oris r11, r11, 0xC00` on BOTH the InAddRigidBody
-        //      and the InRemoveRigidBody post (BrnPhysicalTrafficManager_Remove.cpp:435/:497).
-        //      ⇒ 2 and 3 together: NO contact involving a fully-physical traffic car can ever
-        //      reach `case 2`. The console drops it by its own jump table.
-        //   4. The console states the sim-vs-scene owner mapping in its own code, in this very
-        //      file's StoreContact PROP arm: `(rawB == 11 && potB == 1) || (rawB == 12 && potB == 2)`.
-        //      Race car: scene 1 / sim 11.  Traffic: scene 2 / sim 12. That is why the measured
-        //      [spy-owners] histogram shows 11 and never 1, and 7 and never 2.
-        //   5. The ONLY producer that writes an owner-2 id straight into an InAddPotentialContact
-        //      is the SIMPLE-traffic bridge: BridgeSimpleTrafficWithCarContactsToSimulation
-        //      @0x825C83B0 splices ONE side to owner 1 / 11 (`oris r11,r11,0x100` @0x825C8680,
-        //      `oris r11,r11,0xB00` @0x825C85F8) and leaves the other as the traffic PHYSICS id,
-        //      which carries `| 0x02000000` == owner 2 from the contact-generation router
-        //      (BrnVehicleManagerContactGeneration.cpp:~230). So `case 2` is a SIMPLE-TRAFFIC-ONLY
-        //      arm. Not "mostly"; only.
-        //   6. ⛔⛔ AND NOTHING IN THE X360 IMAGE EVER MAKES A TRAFFIC CAR SIMPLE. mu8PhysicalType
-        //      lives at PhysicalTrafficVehicle+0x32 (pinned by BOTH readers:
-        //      PhysicalTrafficManager::IsTrafficVehicleSimple @0x825B4AB0 and
-        //      PhysicalTrafficVehicle::IsSimple @0x825B33C8, each `lbz r31,0x32(r3)` + the
-        //      `leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT` assert). A scan of ALL 27k exported
-        //      functions for `stb rX, 0x32(rY)` finds exactly ONE writer on this type:
-        //      GetFreeTrafficVehicleWithPhysics @0x82637A20 -- and its source register is set
-        //      `li r18, 0` at 0x8263773C, i.e. E_PHYSICAL_TRAFFIC_TYPE_FULL. There is no second
-        //      allocator, no SetSimple, and no bit-setter for mMadeSimpleTrafficVehicles
-        //      (+104616; its only touchers are Construct/Release/VehicleManager::Destruct, the
-        //      ProcessTrafficMaintenanceEvents assert-read and SendCreateRemoveTrafficEvents'
-        //      read+clear).
-        //
-        // ⇒ THE SIMPLE-TRAFFIC PHYSICS TIER IS DEAD CODE IN RETAIL. mpaSimpleVehiclePhysics,
-        //   mUsedSimpleVehiclePhysics, mMadeSimpleTrafficVehicles, IsSimple/IsTrafficVehicleSimple,
-        //   both BridgeSimpleTrafficWith*ContactsToSimulation bridges and StoreContact's `case 2`
-        //   are a complete, shipped, UNREACHED subsystem.
-        //
-        // ⛔ TWO STANDING LEADS ARE THEREFORE REFUTED -- do not re-chase either:
-        //   (a) "the producer is path 4's BridgeSimpleTrafficWithCarContactsToSimulation, which is
-        //       an inert boot gate on this build" (the paragraph immediately above). It is inert on
-        //       the CONSOLE too. Un-gating it produces nothing, because nothing is ever simple.
-        //   (b) "path 1 asserts against every vehicle pair EXCEPT (traffic, race car), so that is
-        //       the pair it expects." The missing :91..:103 tripwire is REDUNDANCY, not permission:
-        //       BrnVehicleManagerContactGeneration.cpp:174 is the console's own
-        //       `!(A == TRAFFIC_VEHICLE && B == RACECAR)` assert, fired AFTER the router
-        //       canonicalises the race car to side A -- so (2,1) is illegal by the console's own
-        //       rule and path 1 has no need to repeat it. VehicleManager's overlap-pair walk COPIES
-        //       every pair with owner 1 or 2 on both sides into custom queues [7]/[8]/[13]; it only
-        //       READS the pair queue (GetEvent) and consumes nothing, so the scene manager's narrow
-        //       phase still sees the same pairs. Why the merged view measures only prop/part/world
-        //       owners is therefore an open question about the scene manager's own
-        //       vehicle-vs-vehicle filter, not something that walk decides.
-        //
-        // ⇒ WHAT IS ACTUALLY LEFT. "Cars Crashed" cannot be reached through the contact spies at
-        //   all. Either the retail count is produced by a path that does not run through
-        //   ProcessContacts' leg 2, or leg 2 is fed by a fully-physical traffic car being marked
-        //   crashed somewhere else -- PhysicallyCrashTrafficCar @0x825CAC10 /
-        //   SetTrafficVehicleCrashing @0x82636E38, reached from ProcessTrafficEvents @0x82643FB0,
-        //   WHICH IS A NAMED INERT GATE ON THIS BUILD
-        //   (BrnVehicleManager_MaintenanceEvents.cpp:~790). That gate is the next thing to open,
-        //   and it is a different subsystem from every one this comment block has named so far.
-        // ==========================================================================================
-        // DELETE-WHEN the traffic contact queue is proven to fill.
+        BrnWorld::EEntityTypeID leEntityTypeA = static_cast<BrnWorld::EEntityTypeID>(lRawContact.mIDA.GetEntityIDOwner());
+        BrnWorld::EEntityTypeID leEntityTypeB = static_cast<BrnWorld::EEntityTypeID>(lRawContact.mIDB.GetEntityIDOwner());
+
+        CGS_ASSERT_AT(!( leEntityTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && leEntityTypeB == BrnWorld::E_ENTITYTYPE_RACECAR ),
+            "!( leEntityTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && leEntityTypeB == BrnWorld::E_ENTITYTYPE_RACECAR )", KAC_BRIDGE_FUNCTIONS_FILE, 1108);
+        CGS_ASSERT_AT(!( leEntityTypeA == BrnWorld::E_ENTITYTYPE_WORLD && leEntityTypeB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE ),
+            "!( leEntityTypeA == BrnWorld::E_ENTITYTYPE_WORLD && leEntityTypeB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )", KAC_BRIDGE_FUNCTIONS_FILE, 1112);
+
+        lContactId = ContactId(lRawContact.muTag);
+        lPotentialContact = lpPotentialContactsInterface->GetEvent(lContactId);
+
+        if ((leEntityTypeA == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || leEntityTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART)
+            && (leEntityTypeB == BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR || leEntityTypeB == BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC))
         {
-            static u32        suSpies = 0;
-            static s32        siLines = 0;
-            static u16        sauPairs[36][36] = { { 0 } };
-
+            if (!mDeformationManager.FixupBodyPartVehicleContact(&lPotentialContact))
+            {
+                return;
+            }
         }
-
-        // Illegal-pair guards (negated conditions; X360 lines 0x454/0x458 == :1108/:1112).
-        if (luEntityTypeA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
+        else if ((leEntityTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || leEntityTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)
+            && (leEntityTypeB == BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR || leEntityTypeB == BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC))
         {
-            CGS_ASSERT_AT(luEntityTypeB != static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR), "!( leEntityTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && leEntityTypeB == BrnWorld::E_ENTITYTYPE_RACECAR )", KAC_BRIDGE_FUNCTIONS_FILE, 1108);           // :1108
-        }
-        else if (luEntityTypeA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_WORLD))
-        {
-            CGS_ASSERT_AT(luEntityTypeB != static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE), "!( leEntityTypeA == BrnWorld::E_ENTITYTYPE_WORLD && leEntityTypeB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )", KAC_BRIDGE_FUNCTIONS_FILE, 1112);             // :1112
-        }
-
-        // Fetch the potential-contact record this spy resolved from (the spy's muTag is a packed
-        // ContactId; GetEvent(ContactId) @0x825A06A0), and copy it (the X360's ten-qword local
-        // image at var_80).
-        PotentialContact lPotentialContact =
-            lpPotentialContactsInterface->GetEvent(ContactId(lContactSpy.muTag));
-
-        bool lbStore = true;
-
-        const bool lbBodyPartVsVehicle =
-            (luEntityTypeA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART) ||
-             luEntityTypeA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART)) &&
-            (luEntityTypeB == static_cast<u32>(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR) ||
-             luEntityTypeB == static_cast<u32>(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC));
-        const bool lbWheelVsVehicle =
-            (luEntityTypeA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL) ||
-             luEntityTypeA == static_cast<u32>(BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)) &&
-            (luEntityTypeB == static_cast<u32>(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR) ||
-             luEntityTypeB == static_cast<u32>(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC));
-
-        if (lbBodyPartVsVehicle)
-        {
-            lbStore = mDeformationManager.FixupBodyPartVehicleContact(&lPotentialContact);
-        }
-        else if (lbWheelVsVehicle)
-        {
-            lbStore = mDeformationManager.FixupWheelVehicleContact(&lPotentialContact);
+            if (!mDeformationManager.FixupWheelVehicleContact(&lPotentialContact))
+            {
+                return;
+            }
         }
         else
         {
-            // Entity-id / owner consistency asserts (debug-only, fire-and-continue). "lRawContact"
-            // is the spy record; "lPotentialContact" the fetched image -- the asm compares the
-            // spy's id words (arg_70/arg_78) against the image's (var_50/var_48).
-            const u32 luRawIdAHi = static_cast<u32>(lContactSpy.mIDA >> 32);
-            const u32 luRawIdBHi = static_cast<u32>(lContactSpy.mIDB >> 32);
-            const u32 luPotIdAHi = static_cast<u32>(lPotentialContact.muVolumeInstanceIdA.muId >> 32);
-            const u32 luPotIdBHi = static_cast<u32>(lPotentialContact.muVolumeInstanceIdB.muId >> 32);
-
-            if ((luEntityTypeA == 0u && luEntityTypeB == 1u) || (luEntityTypeB == 0u && luEntityTypeA == 1u))
+            if ((leEntityTypeA == BrnWorld::E_ENTITYTYPE_WORLD && leEntityTypeB == BrnWorld::E_ENTITYTYPE_RACECAR)
+                || (leEntityTypeB == BrnWorld::E_ENTITYTYPE_WORLD && leEntityTypeA == BrnWorld::E_ENTITYTYPE_RACECAR))
             {
-                // world<->racecar (either order): full entity-word equality. Lines :1151/:1152.
-                CGS_ASSERT_AT(luRawIdAHi == luPotIdAHi,
-                           "lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId()", KAC_BRIDGE_FUNCTIONS_FILE, 1151);
-                CGS_ASSERT(luRawIdBHi == luPotIdBHi,
-                           "lRawContact.mIDB.GetEntityId() == lPotentialContact.muVolumeInstanceIdB.GetEntityId()");
+                CGS_ASSERT_AT(lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId(),
+                    "lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId()", KAC_BRIDGE_FUNCTIONS_FILE, 1151);
+                CGS_ASSERT_AT(lRawContact.mIDB.GetEntityId() == lPotentialContact.muVolumeInstanceIdB.GetEntityId(),
+                    "lRawContact.mIDB.GetEntityId() == lPotentialContact.muVolumeInstanceIdB.GetEntityId()", KAC_BRIDGE_FUNCTIONS_FILE, 1152);
             }
-            else if (luEntityTypeA == 1u && luEntityTypeB == 1u)
+            else if (leEntityTypeA == BrnWorld::E_ENTITYTYPE_RACECAR && leEntityTypeB == BrnWorld::E_ENTITYTYPE_RACECAR)
             {
-                // racecar<->racecar: full entity-word equality. Lines :1156/:1157.
-                CGS_ASSERT_AT(luRawIdAHi == luPotIdAHi,
-                           "lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId()", KAC_BRIDGE_FUNCTIONS_FILE, 1156);
-                CGS_ASSERT(luRawIdBHi == luPotIdBHi,
-                           "lRawContact.mIDB.GetEntityId() == lPotentialContact.muVolumeInstanceIdB.GetEntityId()");
+                CGS_ASSERT_AT(lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId(),
+                    "lRawContact.mIDA.GetEntityId() == lPotentialContact.muVolumeInstanceIdA.GetEntityId()", KAC_BRIDGE_FUNCTIONS_FILE, 1156);
+                CGS_ASSERT_AT(lRawContact.mIDB.GetEntityId() == lPotentialContact.muVolumeInstanceIdB.GetEntityId(),
+                    "lRawContact.mIDB.GetEntityId() == lPotentialContact.muVolumeInstanceIdB.GetEntityId()", KAC_BRIDGE_FUNCTIONS_FILE, 1157);
             }
-            else if (luEntityTypeA == 2u && luEntityTypeB == 0u)
+            else if (leEntityTypeA == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && leEntityTypeB == BrnWorld::E_ENTITYTYPE_WORLD)
             {
-                // traffic<->world: owner-byte equality. Lines :1161/:1162.
-                CGS_ASSERT_AT((luRawIdAHi >> 24) == (luPotIdAHi >> 24),
-                           "lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner()", KAC_BRIDGE_FUNCTIONS_FILE, 1161);
-                CGS_ASSERT((luRawIdBHi >> 24) == (luPotIdBHi >> 24),
-                           "lRawContact.mIDB.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner()");
+                CGS_ASSERT_AT(lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner(),
+                    "lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner()", KAC_BRIDGE_FUNCTIONS_FILE, 1161);
+                CGS_ASSERT_AT(lRawContact.mIDB.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner(),
+                    "lRawContact.mIDB.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner()", KAC_BRIDGE_FUNCTIONS_FILE, 1162);
             }
-            else if (luEntityTypeA == 1u && luEntityTypeB == 2u)
+            else if (leEntityTypeA == BrnWorld::E_ENTITYTYPE_RACECAR && leEntityTypeB == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
             {
-                // racecar<->traffic: owner-byte equality. Lines :1166/:1167.
-                CGS_ASSERT_AT((luRawIdAHi >> 24) == (luPotIdAHi >> 24),
-                           "lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner()", KAC_BRIDGE_FUNCTIONS_FILE, 1166);
-                CGS_ASSERT((luRawIdBHi >> 24) == (luPotIdBHi >> 24),
-                           "lRawContact.mIDB.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner()");
+                CGS_ASSERT_AT(lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner(),
+                    "lRawContact.mIDA.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner()", KAC_BRIDGE_FUNCTIONS_FILE, 1166);
+                CGS_ASSERT_AT(lRawContact.mIDB.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner(),
+                    "lRawContact.mIDB.GetEntityIDOwner() == lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner()", KAC_BRIDGE_FUNCTIONS_FILE, 1167);
             }
-            // (all other pairs fall through with no id check)
         }
 
-        if (!lbStore)
-        {
-            return;   // the fixup dropped the contact (dead slot)
-        }
+        StoreContact(&lRawContact, &lPotentialContact, lpPropRaceCarContactBuffer);
 
-        // Store the contact, then its A/B-swapped reciprocal -- ONE straight-line tail for every
-        // path that reaches here (asm 0x825AB87C..0x825AB958; the swap pair is the inlined
-        // SwapEntityOrder of each record).
-        StoreContact(&lContactSpy, &lPotentialContact, lpPropRaceCarContactBuffer);
-
-        lContactSpy.SwapEntityOrder();
+        lRawContact.SwapEntityOrder();
         lPotentialContact.SwapEntityOrder();
 
-        StoreContact(&lContactSpy, &lPotentialContact, lpPropRaceCarContactBuffer);
+        StoreContact(&lRawContact, &lPotentialContact, lpPropRaceCarContactBuffer);
     }
 
     // =================================================================================================
@@ -697,36 +524,14 @@ namespace BrnPhysics
                             lpPropRaceCarContactBuffer,
                             lvfTimeStep);
 
-        // Drain the vehicle manager's discarded-contact queue (mVehicleManager.mDiscardedContacts,
-        // the module's +0x2BE40 seat) into mContactData's discarded queue (+0x193C0 seat). The
-        // AddContact overload carries the full-queue warning (inlined on the console).
-        const ContactSpy::ContactSpyData::DiscardedContactQueue* lpSource = mVehicleManager.GetDiscardedContacts();
-        for (s32 liIndex = 0; liIndex < lpSource->GetLength(); ++liIndex)
+        for (s32 liEvent = 0; liEvent < mVehicleManager.GetDiscardedContacts()->GetLength(); ++liEvent)
         {
-            mContactData.AddContact(lpSource->GetEvent(liIndex));
+            mContactData.AddContact(mVehicleManager.GetDiscardedContacts()->GetEvent(liEvent));
         }
 
         // Publish: bind the output buffer's contact-spy interface to mContactData
         // (SetData carries the "lpData != NULL" tripwire, BrnContactSpyInterface.h:264).
         lpOutputBuffer->GetContactSpyInterface()->SetData(&mContactData);
-    }
-
-    namespace
-    {
-        // The console's per-lane NaN self-compares (vcmpeqfp v,v): a lane is valid iff it equals
-        // itself. IsValid(Vector3) is the vendor vpu tree's own three-lane self-compare.
-        inline bool IsValidLane(f32 lfValue) { return lfValue == lfValue; }
-        inline bool IsValidVec3Lanes(const Vector3& lrV) { return rw::math::vpu::IsValid(lrV); }
-
-        // The console's renormalisation length check (loops [7]/[13]/[8] of the bridge driver):
-        // |mNormal| computed by vmsum3fp128 + two-step Newton-Raphson vrsqrtefp (+ the vsel
-        // zero-guard the committed Magnitude reproduces), then | |n| - 1 | > 0.01 fires the
-        // "Un-normalised ..." assert. Diagnostics only -- no store back.
-        inline bool IsUnitLength(const Vector3& lrV)
-        {
-            const f32 lfDelta = rw::math::vpu::Magnitude(lrV) - 1.0f;
-            return (lfDelta < 0.0f ? -lfDelta : lfDelta) <= 0.0099999998f;
-        }
     }
 
     // =================================================================================================
@@ -772,319 +577,285 @@ namespace BrnPhysics
         PhysicsModuleIO::PotentialContactInterface* lpContactInterface,
         Props::PropRaceCarContactBuffer* lpPropRaceCarContactBuffer )
     {
-        typedef PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue Queue;
+        CGS_ASSERT_AT(lpSimModuleInputBuffer != 0, "lpSimModuleInputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 49);
+        CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 50);
 
-        CGS_ASSERT_AT(lpSimModuleInputBuffer != 0, "lpSimModuleInputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 49);   // :49
-        CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 50);                     // :50
+        f32 lfSimTimerTimeStep = lpSimModuleInputBuffer->GetTimeStep();
 
-        // Write-locked GetTimeStep (the accessor's own "Not locked for writing" +
-        // "mfTimeStep > 0.0f" tripwires, CgsPhysicsSimulationModuleIO.h:848/:849).
-        const f32 lfTimeStep = lpSimModuleInputBuffer->GetTimeStep();
-
-        // The vehicle-input tri-cache (GetVehicleInputInterface @0x8259F8A0 + the inlined
-        // mTriangleCacheInterface seat -- X360 +128016 into the storage, PS3 buffer+128384).
-        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriangleCacheInterface =
+        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriCacheInterface =
             lpInputBuffer->GetVehicleInputInterface()->GetTriangleCacheInterface();
 
-        /*
-         * Host-only queue telemetry removed; preserve original source-line numbers for
-         * the native CGS_ASSERT diagnostics that follow.
-         *
-         */
-        const s32 liNumPotentialContacts = lpContactInterface->GetLength();
+        PotentialContact lContact;
+        CgsSceneManager::VolumeInstanceId lVolumeInstanceIDA;
+        CgsSceneManager::VolumeInstanceId lVolumeInstanceIDB;
+        s32 liNumEvents;
 
-        // The opening `stw 0` at module+179760 == mVehicleManager.miNonPhysicalContactCount.
+        liNumEvents = lpContactInterface->GetLength();
+
+        s32 liI;
+
         mVehicleManager.ResetNonPhysicalContacts();
 
-        // ---- (1) merged external potential contacts -> sim add-contact events -----------------
-        for (s32 liEventIndex = 0; liEventIndex < liNumPotentialContacts; ++liEventIndex)
+        for (liI = 0; liI < liNumEvents; ++liI)
         {
-            // 76-byte stack copy (the console's ctr=10 qword copy / PS3 sub_4C1E88 memcpy).
-            const PotentialContact lContact = lpContactInterface->GetEvent(liEventIndex);
-
-            // Inlined ContactId construction tripwire (BrnContactId.h:122).
-            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535,
-                       "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                        // BrnContactId.h:122
-
-            const u64 luIdA    = lContact.muVolumeInstanceIdA.muId;
-            const u64 luIdB    = lContact.muVolumeInstanceIdB.muId;
-            const u32 luOwnerA = GetIdOwner(luIdA);
-            const u32 luOwnerB = GetIdOwner(luIdB);
-
-            // [DIAG] NOT IN THE X360 BINARY. DELETE-WHEN the traffic contact queue is proven to
-            // fill. THE INPUT-SIDE TWIN of the [spy-owners] histogram below: [spy-owners] says
-            // which owner pairs come BACK from the simulation, this says which ones GO IN.
-            // ⭐ WHY IT IS THE DECIDING MEASUREMENT: this loop is the ONLY producer of
-            // InAddPotentialContact in the tree, and its source -- lpContactInterface's merged
-            // view -- has exactly two fillers on the console (AddEvent(event) @0x825E72F0, whose
-            // only caller is PropManager::AddContactResultsToQueue, i.e. custom queue [0]; and
-            // mpQueue, the CgsSceneManager's own contact output, set by PhysicsModule::Update).
-            // The console's own tripwires immediately below assert against (0,2), (2,0), (1,2),
-            // (2,2) and (1,1) but conspicuously NOT against (TRAFFIC_VEHICLE, RACECAR) -- the one
-            // vehicle pair it expects here, and the only pair that can reach StoreContact's
-            // `case 2` and fill mTrafficContactQueue. If it never appears in this histogram then
-            // the loss is upstream of the whole physics module, in the scene manager's output,
-            // and no bridge inside this file can be the fix.
-            // Bounded: a 36x36 u16 table, at most 12 lines for the whole process.
-            {
-                static u32        suSeen  = 0;
-                static s32        siLines = 0;
-                static u16        sauPairs[36][36] = { { 0 } };
-
-            }
-
-            // Pair-legality tripwires (fire-and-continue diagnostics).
-            CGS_ASSERT_AT(!(luOwnerA == 1u && luOwnerB == 1u), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && "
-                       "lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)", KAC_BRIDGE_FUNCTIONS_FILE, 91);           // :91
-            CGS_ASSERT_AT(!(luOwnerA == 0u && luOwnerB == 2u), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD && "
-                       "lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)", KAC_BRIDGE_FUNCTIONS_FILE, 94);   // :94
-            CGS_ASSERT_AT(!(luOwnerA == 2u && luOwnerB == 0u), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && "
-                       "lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD)", KAC_BRIDGE_FUNCTIONS_FILE, 97);             // :97
-            CGS_ASSERT_AT(!(luOwnerA == 1u && luOwnerB == 2u), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && "
-                       "lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)", KAC_BRIDGE_FUNCTIONS_FILE, 100);   // :100
-            CGS_ASSERT_AT(!(luOwnerA == 2u && luOwnerB == 2u), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && "
-                       "lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)", KAC_BRIDGE_FUNCTIONS_FILE, 103);   // :103
-            CGS_ASSERT_AT(luOwnerA != 8u, "lVolumeInstanceIDA.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL", KAC_BRIDGE_FUNCTIONS_FILE, 139);      // :139
-            CGS_ASSERT_AT(luOwnerB != 8u, "lVolumeInstanceIDB.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL", KAC_BRIDGE_FUNCTIONS_FILE, 140);      // :140
-
             InAddPotentialContact lAddContactEvent;
-            lAddContactEvent.muTag            = static_cast<u32>(liEventIndex);
-            lAddContactEvent.mRestitution     = 0.5f;
-            lAddContactEvent.mDynamicFriction = 0.40000001f;
-            lAddContactEvent.mStaticFriction  = 0.5f;
+            ContactId lContactId;
 
-            // Rigid-body id resolution: WORLD -> the world body; the deformation-local owners
-            // ({6,7,9,10}: parts / detached wheels) keep the full packed id; every other owner
-            // keeps only its entity word (`sldi hi,32` @0x825A9DA8/@0x825A9DE4).
-            if (luOwnerA == 0u)
+            lContact = lpContactInterface->GetEvent(liI);
+            lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_EXTERNAL_FROM_SCENE_CONTACTS, liI, 0);
+
+            lVolumeInstanceIDA = lContact.muVolumeInstanceIdA;
+            lVolumeInstanceIDB = lContact.muVolumeInstanceIdB;
+
+            CGS_ASSERT_AT(!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)", KAC_BRIDGE_FUNCTIONS_FILE, 91);
+            CGS_ASSERT_AT(!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)", KAC_BRIDGE_FUNCTIONS_FILE, 94);
+            CGS_ASSERT_AT(!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD)", KAC_BRIDGE_FUNCTIONS_FILE, 97);
+            CGS_ASSERT_AT(!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)", KAC_BRIDGE_FUNCTIONS_FILE, 100);
+            CGS_ASSERT_AT(!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE), "!(lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE && lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)", KAC_BRIDGE_FUNCTIONS_FILE, 103);
+
+            lAddContactEvent.muTag = lContactId;
+
+            CGS_ASSERT_AT(lVolumeInstanceIDA.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL, "lVolumeInstanceIDA.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL", KAC_BRIDGE_FUNCTIONS_FILE, 139);
+            CGS_ASSERT_AT(lVolumeInstanceIDB.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL, "lVolumeInstanceIDB.GetEntityIDOwner() != BrnWorld::E_ENTITYTYPE_RACECAR_WHEEL", KAC_BRIDGE_FUNCTIONS_FILE, 140);
+
+            lAddContactEvent.mStaticFriction  = 0.5f;
+            lAddContactEvent.mDynamicFriction = 0.4f;
+            lAddContactEvent.mRestitution     = 0.5f;
+
+            if (lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD)
             {
                 lAddContactEvent.mIDA = mWorldRigidBodyId;
             }
-            else if (luOwnerA == 6u || luOwnerA == 7u || luOwnerA == 9u || luOwnerA == 10u)
+            else if (lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)
             {
-                lAddContactEvent.mIDA = luIdA;
+                lAddContactEvent.mIDA = lVolumeInstanceIDA.muId;
             }
             else
             {
-                lAddContactEvent.mIDA = (luIdA >> 32) << 32;
+                lAddContactEvent.mIDA = static_cast<u64>(static_cast<u32>(lVolumeInstanceIDA.GetEntityId())) << 32;
             }
 
-            if (luOwnerB == 0u)
+            if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD)
             {
                 lAddContactEvent.mIDB = mWorldRigidBodyId;
             }
-            else if (luOwnerB == 6u || luOwnerB == 7u || luOwnerB == 9u || luOwnerB == 10u)
+            else if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART || lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)
             {
-                lAddContactEvent.mIDB = luIdB;
+                lAddContactEvent.mIDB = lVolumeInstanceIDB.muId;
             }
             else
             {
-                lAddContactEvent.mIDB = (luIdB >> 32) << 32;
+                lAddContactEvent.mIDB = static_cast<u64>(static_cast<u32>(lVolumeInstanceIDB.GetEntityId())) << 32;
             }
 
             lAddContactEvent.mNormal   = lContact.mNormal;
             lAddContactEvent.mPointOnA = lContact.mPointOnA;
             lAddContactEvent.mPointOnB = lContact.mPointOnB;
 
-            // ---- the PROP gate (owner 3 on either side) ---------------------------------------
-            if (luOwnerA == 3u || luOwnerB == 3u)
+            if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP)
             {
-                // The deformation-part / detached-wheel frozen flag rides into the prop
-                // validation (part+486 / wheel+128 == the mbFrozen bools, read through the
-                // pools' own out-of-line accessors @0x825A0758/@0x825A0858/@0x825A0A10/
-                // @0x825A0B10).
-                bool lbFrozen = false;
+                bool lbOtherEntityIsFrozen = false;
+                s32 liPoolIndex;
 
-                Deformation::DetachedPartManager&  lrPartManager  = mDeformationManager.GetDetachedPartManager();
-                Deformation::DetachedWheelManager& lrWheelManager = mDeformationManager.GetDetachedWheelManager();
-
-                if (luOwnerA == 6u)
+                if (lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART)
                 {
-                    if (lrPartManager.IsPartIndexUsed(static_cast<s32>(luIdA & 0xFFFFu)))
+                    liPoolIndex = static_cast<s32>(lAddContactEvent.mIDA & 0xFFFFu);
+
+                    if (mDeformationManager.GetDetachedPartManager().IsPartIndexUsed(liPoolIndex))
                     {
-                        lbFrozen = lrPartManager.GetPartFromIndex(static_cast<u16>(luIdA & 0xFFFFu))->IsFrozen();
+                        lbOtherEntityIsFrozen = mDeformationManager.GetDetachedPartManager().GetPartFromIndex(static_cast<u16>(liPoolIndex))->IsFrozen();
                     }
                 }
-                else if (luOwnerB == 6u)
+                else if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART)
                 {
-                    if (lrPartManager.IsPartIndexUsed(static_cast<s32>(luIdB & 0xFFFFu)))
-                    {
-                        lbFrozen = lrPartManager.GetPartFromIndex(static_cast<u16>(luIdB & 0xFFFFu))->IsFrozen();
-                    }
-                }
+                    liPoolIndex = static_cast<s32>(lAddContactEvent.mIDB & 0xFFFFu);
 
-                if (luOwnerA == 9u)
-                {
-                    if (lrWheelManager.IsSlotUsed(static_cast<u16>(luIdA & 0xFFFFu)))
+                    if (mDeformationManager.GetDetachedPartManager().IsPartIndexUsed(liPoolIndex))
                     {
-                        lbFrozen = lrWheelManager.GetWheel(static_cast<u16>(luIdA & 0xFFFFu))->IsFrozen();
-                    }
-                }
-                else if (luOwnerB == 9u)
-                {
-                    if (lrWheelManager.IsSlotUsed(static_cast<u16>(luIdB & 0xFFFFu)))
-                    {
-                        lbFrozen = lrWheelManager.GetWheel(static_cast<u16>(luIdB & 0xFFFFu))->IsFrozen();
+                        lbOtherEntityIsFrozen = mDeformationManager.GetDetachedPartManager().GetPartFromIndex(static_cast<u16>(liPoolIndex))->IsFrozen();
                     }
                 }
 
-                if (!mPropManager.SetupAndValidatePropContact(&lAddContactEvent,
-                                                              &lContact,
-                                                              &mVehicleManager,
-                                                              lpSimModuleInputBuffer,
-                                                              lpPropRaceCarContactBuffer,
-                                                              mWorldRigidBodyId,
-                                                              lbFrozen,
-                                                              lfTimeStep))
+                if (lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL)
                 {
-                    continue;   // validation dropped the contact
+                    liPoolIndex = static_cast<s32>(lAddContactEvent.mIDA & 0xFFFFu);
+
+                    if (mDeformationManager.GetDetachedWheelManager().IsSlotUsed(static_cast<u16>(liPoolIndex)))
+                    {
+                        lbOtherEntityIsFrozen = mDeformationManager.GetDetachedWheelManager().GetWheel(static_cast<u16>(liPoolIndex))->IsFrozen();
+                    }
+                }
+                else if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL)
+                {
+                    liPoolIndex = static_cast<s32>(lAddContactEvent.mIDB & 0xFFFFu);
+
+                    if (mDeformationManager.GetDetachedWheelManager().IsSlotUsed(static_cast<u16>(liPoolIndex)))
+                    {
+                        lbOtherEntityIsFrozen = mDeformationManager.GetDetachedWheelManager().GetWheel(static_cast<u16>(liPoolIndex))->IsFrozen();
+                    }
+                }
+
+                if (!mPropManager.SetupAndValidatePropContact(
+                        &lAddContactEvent,
+                        &lContact,
+                        &mVehicleManager,
+                        lpSimModuleInputBuffer,
+                        lpPropRaceCarContactBuffer,
+                        mWorldRigidBodyId,
+                        lbOtherEntityIsFrozen,
+                        lfSimTimerTimeStep))
+                {
+                    continue;
                 }
             }
 
-            // ---- per-material friction overrides ----------------------------------------------
-            if (luOwnerA == 9u || luOwnerA == 10u || luOwnerB == 9u || luOwnerB == 10u)
+            if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_RACECAR_WHEEL || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL)
             {
-                lAddContactEvent.mStaticFriction  = 0.80000001f;
-                lAddContactEvent.mDynamicFriction = 0.80000001f;
+                lAddContactEvent.mDynamicFriction = 0.8f;
+                lAddContactEvent.mStaticFriction  = 0.8f;
                 lAddContactEvent.mRestitution     = 0.2f;
             }
-            if (luOwnerA == 6u || luOwnerA == 7u || luOwnerB == 6u || luOwnerB == 7u)
+
+            if (lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lVolumeInstanceIDB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART || lVolumeInstanceIDA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART)
             {
-                lAddContactEvent.mDynamicFriction = 0.40000001f;
-                lAddContactEvent.mStaticFriction  = 0.60000002f;
-                lAddContactEvent.mRestitution     = 0.050000001f;
+                lAddContactEvent.mDynamicFriction = 0.4f;
+                lAddContactEvent.mStaticFriction  = 0.6f;
+                lAddContactEvent.mRestitution     = 0.05f;
             }
 
-            // Validity tripwires (the console's vcmpeqfp self-compares).
-            CGS_ASSERT_AT(IsValidLane(lAddContactEvent.mDynamicFriction), "rw::math::IsValid( lAddContactEvent.mDynamicFriction)", KAC_BRIDGE_FUNCTIONS_FILE, 274);           // :274
-            CGS_ASSERT_AT(IsValidLane(lAddContactEvent.mStaticFriction), "rw::math::IsValid( lAddContactEvent.mStaticFriction )", KAC_BRIDGE_FUNCTIONS_FILE, 275);           // :275
-            CGS_ASSERT_AT(IsValidVec3Lanes(lAddContactEvent.mNormal), "rw::math::IsValid( lAddContactEvent.mNormal)", KAC_BRIDGE_FUNCTIONS_FILE, 276);                    // :276
-            CGS_ASSERT_AT(IsValidVec3Lanes(lAddContactEvent.mPointOnA), "rw::math::IsValid( lAddContactEvent.mPointOnA)", KAC_BRIDGE_FUNCTIONS_FILE, 277);                  // :277
-            CGS_ASSERT_AT(IsValidVec3Lanes(lAddContactEvent.mPointOnB), "rw::math::IsValid( lAddContactEvent.mPointOnB)", KAC_BRIDGE_FUNCTIONS_FILE, 278);                  // :278
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(lAddContactEvent.mDynamicFriction)), "rw::math::IsValid( lAddContactEvent.mDynamicFriction)", KAC_BRIDGE_FUNCTIONS_FILE, 274);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(lAddContactEvent.mStaticFriction)), "rw::math::IsValid( lAddContactEvent.mStaticFriction )", KAC_BRIDGE_FUNCTIONS_FILE, 275);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lAddContactEvent.mNormal), "rw::math::IsValid( lAddContactEvent.mNormal)", KAC_BRIDGE_FUNCTIONS_FILE, 276);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lAddContactEvent.mPointOnA), "rw::math::IsValid( lAddContactEvent.mPointOnA)", KAC_BRIDGE_FUNCTIONS_FILE, 277);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lAddContactEvent.mPointOnB), "rw::math::IsValid( lAddContactEvent.mPointOnB)", KAC_BRIDGE_FUNCTIONS_FILE, 278);
 
-            // Full-queue diagnostics, then the bounds-gated append (the console's separate
-            // CheckContactQueueSize call + EventQueue<...,1024>::AddEventSafe @0x8259D308).
             CheckContactQueueSize(lpSimModuleInputBuffer->GetAddContactQueue());
             lpSimModuleInputBuffer->GetAddContactQueue()->AddEventSafe(lAddContactEvent);
         }
 
-        // ---- (2) custom queue [6]: vehicle-world contacts -> the deformation sensors ----------
         {
-            const Queue& lrQueue = lpContactInterface->GetRaceCarWithWorldQueueValidated();
-            for (s32 liIndex = 0; liIndex < lrQueue.GetLength(); ++liIndex)
-            {
-                PotentialContact lContact = lrQueue.GetEvent(liIndex);   // stack copy
+            s32 liEvent;
+            const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpRaceCarWorldContacts = &lpContactInterface->GetRaceCarWithWorldQueueValidated();
 
-                // Normalize the COPY's normal in place (vmsum3fp128 + double Newton-Raphson
-                // vrsqrtefp + the vsel zero-guard -- the committed Normalize reproduces all of
-                // it); the queue record itself is NOT written back.
+            for (liEvent = 0; liEvent < lpRaceCarWorldContacts->GetLength(); ++liEvent)
+            {
+                ContactId lContactId;
+
+                lContact = lpRaceCarWorldContacts->GetEvent(liEvent);
                 lContact.mNormal = rw::math::vpu::Normalize(lContact.mNormal);
 
-                CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
-                           "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                    // BrnContactId.h:122
-                mDeformationManager.ReadPotentialVehicleWorldContact(
-                    lContact, ContactId(static_cast<u32>(liIndex) | 0x06000000u), lpSimModuleInputBuffer);
+                lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_RACECAR_WITH_WORLD_VALIDATED, liEvent, 0);
+
+                mDeformationManager.ReadPotentialVehicleWorldContact(lContact, lContactId, lpSimModuleInputBuffer);
             }
         }
 
-        // ---- (3) custom queue [9]: traffic-world contacts, validated ---------------------------
         {
-            const Queue& lrQueue = lpContactInterface->GetTrafficWithWorldQueue();
-            for (s32 liIndex = 0; liIndex < lrQueue.GetLength(); ++liIndex)
+            s32 liEvent;
+            const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpTrafficWorldContacts = &lpContactInterface->GetTrafficWithWorldQueue();
+
+            for (liEvent = 0; liEvent < lpTrafficWorldContacts->GetLength(); ++liEvent)
             {
-                PotentialContact lContact = lrQueue.GetEvent(liIndex);   // stack copy
+                ContactId lContactId;
 
-                CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdA.muId) == 2u, "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 334); // :334
-                CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdB.muId) == 0u, "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", KAC_BRIDGE_FUNCTIONS_FILE, 335);           // :335
-                CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
-                           "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                    // BrnContactId.h:122
+                lContact = lpTrafficWorldContacts->GetEvent(liEvent);
 
-                if (mVehicleManager.ValidateTrafficContact(&lContact, lpTriangleCacheInterface, lfTimeStep))
+                CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 334);
+                CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD, "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", KAC_BRIDGE_FUNCTIONS_FILE, 335);
+
+                lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_TRAFFIC_WITH_WORLD, liEvent, 0);
+
+                if (mVehicleManager.ValidateTrafficContact(&lContact, lpTriCacheInterface, lfSimTimerTimeStep))
                 {
                     lContact.mNormal = rw::math::vpu::Normalize(lContact.mNormal);
-                    mDeformationManager.ReadPotentialVehicleWorldContact(
-                        lContact, ContactId(static_cast<u32>(liIndex) | 0x09000000u), lpSimModuleInputBuffer);
+
+                    mDeformationManager.ReadPotentialVehicleWorldContact(lContact, lContactId, lpSimModuleInputBuffer);
                 }
             }
         }
 
-        // ---- (4) the two simple-traffic bridges ------------------------------------------------
-        BridgeSimpleTrafficWithWorldContactsToSimulation(lpSimModuleInputBuffer->GetAddContactQueue(),
-                                                         lpContactInterface);
-        mVehicleManager.BridgeSimpleTrafficWithCarContactsToSimulation(
-            lpSimModuleInputBuffer->GetAddContactQueue(), lpContactInterface);
+        BridgeSimpleTrafficWithWorldContactsToSimulation(lpSimModuleInputBuffer->GetAddContactQueue(), lpContactInterface);
 
-        // ---- (5) custom queue [7]: racecar-racecar ---------------------------------------------
+        mVehicleManager.BridgeSimpleTrafficWithCarContactsToSimulation(lpSimModuleInputBuffer->GetAddContactQueue(), lpContactInterface);
+
         {
-            const Queue& lrQueue = lpContactInterface->GetRaceCarWithRaceCarQueue();
-            for (s32 liIndex = 0; liIndex < lrQueue.GetLength(); ++liIndex)
-            {
-                const PotentialContact lContact = lrQueue.GetEvent(liIndex);   // stack copy
+            s32 liEvent;
+            const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpRaceCarRaceCarContacts = &static_cast<const PhysicsModuleIO::PotentialContactInterface*>(lpContactInterface)->GetRaceCarWithRaceCarQueue();
 
-                CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
-                           "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                    // BrnContactId.h:122
-                CGS_ASSERT_AT(IsUnitLength(lContact.mNormal), "Un-normalised race car-race car contact: ", KAC_BRIDGE_FUNCTIONS_FILE, 384);                    // :384
-                mDeformationManager.ReadPotentialContact(
-                    lContact, ContactId(static_cast<u32>(liIndex) | 0x07000000u), lpSimModuleInputBuffer);
+            for (liEvent = 0; liEvent < lpRaceCarRaceCarContacts->GetLength(); ++liEvent)
+            {
+                ContactId lContactId;
+
+                lContact = lpRaceCarRaceCarContacts->GetEvent(liEvent);
+
+                lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_RACECAR_WITH_RACECAR, liEvent, 0);
+
+                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lContact.mNormal) - rw::math::vpu::GetVecFloat_One(), rw::math::vpu::VecFloat(0.01f /* 0x82002138 */)),
+                    "Un-normalised race car-race car contact: " << lContact.mNormal << "\n" << static_cast<u32>(lContact.muVolumeInstanceIdA.GetEntityId()) << "\n" << static_cast<u32>(lContact.muVolumeInstanceIdB.GetEntityId()) << "\n", KAC_BRIDGE_FUNCTIONS_FILE, 384);
+
+                mDeformationManager.ReadPotentialContact(lContact, lContactId, lpSimModuleInputBuffer);
             }
         }
 
-        // ---- (6) custom queue [13]: traffic-traffic, validated + id-rewritten ------------------
         {
-            const Queue& lrQueue = lpContactInterface->GetTrafficWithTrafficQueue();
-            for (s32 liIndex = 0; liIndex < lrQueue.GetLength(); ++liIndex)
+            s32 liEvent;
+            const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpTrafficTrafficContacts = &lpContactInterface->GetTrafficWithTrafficQueue();
+
+            for (liEvent = 0; liEvent < lpTrafficTrafficContacts->GetLength(); ++liEvent)
             {
-                PotentialContact lContact = lrQueue.GetEvent(liIndex);   // stack copy
+                ContactId lContactId;
+                PotentialContact lTrafficTrafficContact;
 
-                CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdA.muId) == 2u, "lTrafficTrafficContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 410); // :410
-                CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdB.muId) == 2u, "lTrafficTrafficContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 411); // :411
+                lTrafficTrafficContact = lpTrafficTrafficContacts->GetEvent(liEvent);
 
-                // The traffic manager's global->physical rewrite of BOTH ids (127 == unmapped
-                // drops the contact); the manager mutates the copy in place.
-                if (mVehicleManager.GetPhysicalTrafficManager().ValidateAndFixUpTrafficTrafficContact(&lContact))
+                CGS_ASSERT_AT(lTrafficTrafficContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, "lTrafficTrafficContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 410);
+                CGS_ASSERT_AT(lTrafficTrafficContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, "lTrafficTrafficContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 411);
+
+                if (mVehicleManager.GetPhysicalTrafficManager().ValidateAndFixUpTrafficTrafficContact(&lTrafficTrafficContact))
                 {
-                    CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
-                               "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                // BrnContactId.h:122
-                    CGS_ASSERT_AT(IsUnitLength(lContact.mNormal), "Un-normalised trafficr-traffic car contact: ", KAC_BRIDGE_FUNCTIONS_FILE, 422);             // :422
-                    mDeformationManager.ReadPotentialContact(
-                        lContact, ContactId(static_cast<u32>(liIndex) | 0x0D000000u), lpSimModuleInputBuffer);
+                    lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_TRAFFIC_WITH_TRAFFIC, liEvent, 0);
+
+                    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lTrafficTrafficContact.mNormal) - rw::math::vpu::GetVecFloat_One(), rw::math::vpu::VecFloat(0.01f /* 0x82002138 */)),
+                        "Un-normalised trafficr-traffic car contact: " << lTrafficTrafficContact.mNormal << "\n", KAC_BRIDGE_FUNCTIONS_FILE, 422);
+
+                    mDeformationManager.ReadPotentialContact(lTrafficTrafficContact, lContactId, lpSimModuleInputBuffer);
                 }
             }
         }
 
-        // ---- (7) custom queue [8]: racecar-traffic, the B id rewritten global->physical --------
         {
-            const Queue& lrQueue = lpContactInterface->GetRaceCarWithTrafficQueue();
-            for (s32 liIndex = 0; liIndex < lrQueue.GetLength(); ++liIndex)
+            s32 liEvent;
+            const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpRaceCarTrafficContacts = &static_cast<const PhysicsModuleIO::PotentialContactInterface*>(lpContactInterface)->GetRaceCarWithTrafficQueue();
+
+            for (liEvent = 0; liEvent < lpRaceCarTrafficContacts->GetLength(); ++liEvent)
             {
-                PotentialContact lContact = lrQueue.GetEvent(liIndex);   // stack copy
+                ContactId lContactId;
+                PotentialContact lRaceCarTrafficContact;
 
-                CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdA.muId) == 1u, "lRaceCarTrafficContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", KAC_BRIDGE_FUNCTIONS_FILE, 447);         // :447
-                CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdB.muId) == 2u, "lRaceCarTrafficContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 448); // :448
+                lRaceCarTrafficContact = lpRaceCarTrafficContacts->GetEvent(liEvent);
 
-                // The traffic B id's entity word becomes its LOCAL PHYSICS id (the X360 inlines
-                // GetPhysicsEntityIDFromGlobalEntityID here; the splice is the same
-                // `sldi 32 ; clrldi 32 ; or` as the Fixup* rewrites).
-                const CgsSceneManager::EntityId lPhysicsIdB =
-                    mVehicleManager.GetPhysicsEntityIDFromGlobalEntityID(
-                        CgsSceneManager::EntityId(static_cast<u32>(lContact.muVolumeInstanceIdB.muId >> 32)));
-                lContact.muVolumeInstanceIdB.muId =
-                    (static_cast<u64>(static_cast<u32>(lPhysicsIdB)) << 32)
-                    | (lContact.muVolumeInstanceIdB.muId & 0x00000000FFFFFFFFull);
+                CGS_ASSERT_AT(lRaceCarTrafficContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR, "lRaceCarTrafficContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", KAC_BRIDGE_FUNCTIONS_FILE, 447);
+                CGS_ASSERT_AT(lRaceCarTrafficContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, "lRaceCarTrafficContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 448);
 
-                CGS_ASSERT_AT(liIndex >= 0 && liIndex < 65535,
-                           "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);                    // BrnContactId.h:122
-                CGS_ASSERT_AT(IsUnitLength(lContact.mNormal), "Un-normalised race car-traffic car contact: ", KAC_BRIDGE_FUNCTIONS_FILE, 463);                 // :463
-                mDeformationManager.ReadPotentialContact(
-                    lContact, ContactId(static_cast<u32>(liIndex) | 0x08000000u), lpSimModuleInputBuffer);
+                CgsSceneManager::EntityId lTrafficGlobalId;
+                CgsSceneManager::EntityId lTrafficPhysicsId;
+
+                lTrafficGlobalId = lRaceCarTrafficContact.muVolumeInstanceIdB.GetEntityId();
+                lTrafficPhysicsId = mVehicleManager.GetPhysicsEntityIDFromGlobalEntityID(lTrafficGlobalId);
+                lRaceCarTrafficContact.muVolumeInstanceIdB.SetEntityId(lTrafficPhysicsId);
+
+                lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_RACECAR_WITH_TRAFFIC, liEvent, 0);
+
+                CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lRaceCarTrafficContact.mNormal) - rw::math::vpu::GetVecFloat_One(), rw::math::vpu::VecFloat(0.01f /* 0x82002138 */)),
+                    "Un-normalised race car-traffic car contact: " << lRaceCarTrafficContact.mNormal << "\n" << static_cast<u32>(lRaceCarTrafficContact.muVolumeInstanceIdA.GetEntityId()) << "\n" << static_cast<u32>(lRaceCarTrafficContact.muVolumeInstanceIdB.GetEntityId()) << "\n", KAC_BRIDGE_FUNCTIONS_FILE, 463);
+
+                mDeformationManager.ReadPotentialContact(lRaceCarTrafficContact, lContactId, lpSimModuleInputBuffer);
             }
         }
 
-        // ---- (8) the deformation-part bridges + the validation pass ----------------------------
-        mDeformationManager.BridgeBodyPartCarContactsToSimulation(lpSimModuleInputBuffer,
-                                                                  lpInputBuffer, lpContactInterface);
-        mDeformationManager.BridgeDetachedWheelCarContactsToSimulation(lpSimModuleInputBuffer,
-                                                                       lpInputBuffer, lpContactInterface);
+        mDeformationManager.BridgeBodyPartCarContactsToSimulation(lpSimModuleInputBuffer, lpInputBuffer, lpContactInterface);
+        mDeformationManager.BridgeDetachedWheelCarContactsToSimulation(lpSimModuleInputBuffer, lpInputBuffer, lpContactInterface);
+
         ValidateSimulationContacts(lpSimModuleInputBuffer->GetAddContactQueue());
     }
 
@@ -1120,45 +891,38 @@ namespace BrnPhysics
         CgsPhysics::PhysicsSimulationIO::InputBuffer::InAddContactQueue* lpSimContactQueue,
         const PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface )
     {
-        CGS_ASSERT_AT(lpSimContactQueue != 0, "lpSimContactQueue != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 500);                       // :500
-        CGS_ASSERT_AT(lpPotentialContactsInterface != 0, "lpPotentialContactsInterface != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 501); // :501
+        CGS_ASSERT_AT(lpSimContactQueue != 0, "lpSimContactQueue != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 500);
+        CGS_ASSERT_AT(lpPotentialContactsInterface != 0, "lpPotentialContactsInterface != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 501);
 
-        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue& lrQueue =
-            lpPotentialContactsInterface->GetSimpleTrafficWithWorldQueue();
+        s32 liEvent;
+        ContactId lContactId;
+        PotentialContact lContact;
 
-        for (s32 liEventIndex = 0; liEventIndex < lrQueue.GetLength(); ++liEventIndex)
+        const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpSimpleTrafficWorldContacts = &lpPotentialContactsInterface->GetSimpleTrafficWithWorldQueue();
+
+        for (liEvent = 0; liEvent < lpSimpleTrafficWorldContacts->GetLength(); ++liEvent)
         {
-            // 80-byte stack copy (the console's ctr=10 qword copy).
-            const PotentialContact lContact = lrQueue.GetEvent(liEventIndex);
+            lContact = lpSimpleTrafficWorldContacts->GetEvent(liEvent);
+            lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_SIMPLE_TRAFFIC_WITH_WORLD, liEvent, 0);
 
-            // Inlined ContactId construction tripwire (BrnContactId.h:122).
-            CGS_ASSERT_AT(liEventIndex >= 0 && liEventIndex < 65535,
-                       "liEventIndex >= 0 && liEventIndex < 65535", CGS_ARTIST_BRNCONTACTID_H_FILE, 122);
-
-            const CgsSceneManager::EntityId lGlobalEntityIdA(
-                static_cast<u32>(lContact.muVolumeInstanceIdA.muId >> 32));
-
-            CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdA.muId) == 2u, "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 518); // :518
-            CGS_ASSERT_AT(GetIdOwner(lContact.muVolumeInstanceIdB.muId) == 0u, "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", KAC_BRIDGE_FUNCTIONS_FILE, 519);           // :519
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_BRIDGE_FUNCTIONS_FILE, 518);
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD, "lContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", KAC_BRIDGE_FUNCTIONS_FILE, 519);
 
             InAddPotentialContact lAddContactEvent;
+
+            CgsSceneManager::EntityId lTrafficGlobalId = lContact.muVolumeInstanceIdA.GetEntityId();
+
             lAddContactEvent.mPointOnA = lContact.mPointOnA;
             lAddContactEvent.mPointOnB = lContact.mPointOnB;
-            lAddContactEvent.mNormal   = lContact.mNormal;
-
-            // Global -> local physics id for the traffic side; only the entity word survives.
-            const CgsSceneManager::EntityId lPhysicsEntityIdA =
-                mVehicleManager.GetPhysicsEntityIDFromGlobalEntityID(lGlobalEntityIdA);
-            lAddContactEvent.mIDA = static_cast<u64>(static_cast<u32>(lPhysicsEntityIdA)) << 32;
+            lAddContactEvent.mNormal = lContact.mNormal;
+            lAddContactEvent.mIDA = static_cast<u64>(static_cast<u32>(mVehicleManager.GetPhysicsEntityIDFromGlobalEntityID(lTrafficGlobalId))) << 32;
             lAddContactEvent.mIDB = mWorldRigidBodyId;
-
-            lAddContactEvent.mStaticFriction  = 0.40000001f;
+            lAddContactEvent.mStaticFriction = 0.4f;
             lAddContactEvent.mDynamicFriction = 0.5f;
-            lAddContactEvent.mRestitution     = 0.5f;
-            lAddContactEvent.muTag =
-                ContactId(static_cast<u32>(liEventIndex) | 0x0A000000u);
+            lAddContactEvent.mRestitution = 0.5f;
+            lAddContactEvent.muTag = lContactId;
 
-            CGS_ASSERT_AT(lpSimContactQueue->GetLength() + 1 < lpSimContactQueue->GetMaxLength(), "lpSimContactQueue->GetLength() + 1 < lpSimContactQueue->GetMaxLength()", KAC_BRIDGE_FUNCTIONS_FILE, 535);     // :535
+            CGS_ASSERT_AT(lpSimContactQueue->GetLength() + 1 < lpSimContactQueue->GetMaxLength(), "lpSimContactQueue->GetLength() + 1 < lpSimContactQueue->GetMaxLength()", KAC_BRIDGE_FUNCTIONS_FILE, 535);
 
             lpSimContactQueue->AddEventSafe(lAddContactEvent);
         }
@@ -1206,18 +970,9 @@ namespace BrnPhysics
         CGS_ASSERT_AT(lpSimModuleInputBuffer != 0, "lpSimModuleInputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 993);   // :993
         CGS_ASSERT_AT(lpVehManagerOutputBuffer != 0, "lpVehManagerOutputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 994); // :994
 
-        // FLAG (const seam, deliberate): the console reads the queues through the
-        // READ-locked buffer's const request interface (accessor @0x825A0FB0), yet the three
-        // sim Append*Queue templates were committed with NON-const source params (their own
-        // mangle note). Append only reads the source (BaseEventQueue<T>::Append takes const&),
-        // so the const_cast is behaviour-free; reconcile the template params at their own wave.
-        Vehicle::VehicleOutputRequestInterface* lpRequests =
-            const_cast<Vehicle::VehicleOutputRequestInterface*>(
-                lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface());
-
-        lpSimModuleInputBuffer->AppendRemoveRigidBodyQueue<50>(lpRequests->GetRemoveRigidBodyQueue());
-        lpSimModuleInputBuffer->AppendAddRigidBodyQueue<50>(lpRequests->GetRequiredRigidBodiesQueue());
-        lpSimModuleInputBuffer->AppendChangeRigidBodyInertiaQueue<200>(lpRequests->GetChangeRigidBodyInertiaQueue());
+        lpSimModuleInputBuffer->AppendRemoveRigidBodyQueue<50>(lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface()->GetRemovedRigidBodies());
+        lpSimModuleInputBuffer->AppendAddRigidBodyQueue<50>(lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface()->GetRequiredRigidBodies());
+        lpSimModuleInputBuffer->AppendChangeRigidBodyInertiaQueue<200>(lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface()->GetChangeRigidBodyInertiaQueue());
     }
 
     // =================================================================================================
@@ -1241,17 +996,6 @@ namespace BrnPhysics
     //     AppendAddJointQueue       <10>(simIn, vehOut + 39904)  == mAddJointQueue
     //     AppendRemoveJointQueue    <10>(simIn, vehOut + 41840)  == mRemoveJointQueue
     //
-    // FLAG (call-count, behaviour-free): the console re-issues `BrnPhysics::Vehicle::
-    // VehicleManagerOut` (@0x825A0FB0 -- the read-lock tripwire that returns `buffer + 16`) ONCE PER
-    // APPEND, four times. The already-committed sibling BridgeVehicleManagerToSimulation_PostPhysics
-    // @0x825ADF60 has the identical shape (three calls) and hoists it into one local; that precedent
-    // is followed here so the two bodies read the same. The accessor has no side effect other than
-    // the "Not locked for reading" assert, so the collapse is behaviour-free.
-    //
-    // FLAG (const seam): identical to the PostPhysics sibling's -- the console reads the queues
-    // through the const request interface while two of the four sim Append*Queue templates were
-    // committed with NON-const source params. Append only reads the source, so the const_casts are
-    // behaviour-free; reconcile the template params at their own wave.
     // =================================================================================================
     void PhysicsModule::BridgeVehicleManagerToSimulation_PostScene(
         CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer,
@@ -1260,23 +1004,16 @@ namespace BrnPhysics
         CGS_ASSERT_AT(lpSimModuleInputBuffer != 0, "lpSimModuleInputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 870);       // :870
         CGS_ASSERT_AT(lpVehManagerOutputBuffer != 0, "lpVehManagerOutputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 871);   // :871
 
-        Vehicle::VehicleOutputRequestInterface* lpRequests =
-            const_cast<Vehicle::VehicleOutputRequestInterface*>(
-                lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface());
-
-        lpSimModuleInputBuffer->AppendRemoveRigidBodyQueue<50>(lpRequests->GetRemoveRigidBodyQueue());
-        lpSimModuleInputBuffer->AppendAddRigidBodyQueue<50>(lpRequests->GetRequiredRigidBodiesQueue());
-        lpSimModuleInputBuffer->AppendAddJointQueue<10>(
-            const_cast<Vehicle::VehicleOutputRequestInterface::AddArticulatedJointQueue*>(
-                lpRequests->GetAddJointQueue()));
-        lpSimModuleInputBuffer->AppendRemoveJointQueue<10>(lpRequests->GetRemoveJointQueue());
+        lpSimModuleInputBuffer->AppendRemoveRigidBodyQueue<50>(lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface()->GetRemovedRigidBodies());
+        lpSimModuleInputBuffer->AppendAddRigidBodyQueue<50>(lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface()->GetRequiredRigidBodies());
+        lpSimModuleInputBuffer->AppendAddJointQueue<10>(lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface()->GetAddJointQueue());
+        lpSimModuleInputBuffer->AppendRemoveJointQueue<10>(lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface()->GetRemoveJointQueue());
     }
 
     // BrnPhysics::PhysicsModule::BridgeVehicleManagerToOutput (PS3 DecFIGS keeps it out of
     // line; the X360 inlines the whole body into Update @0x825B2408..0x825B2510, whose baked
-    // asserts cite THIS file's :1025/:1026). Lock both buffers, forward the request
-    // interface (VehicleOutputRequestInterface::Append -- five queue appends, the inertia
-    // queue deliberately excluded), release in reverse.
+    // asserts cite THIS file's :1025/:1026). Forward the request interface (VehicleOutputRequestInterface::Append -- five queue
+    // appends, the inertia queue excluded); the caller holds the locks (0x825B23BC..0x825B2510).
     void PhysicsModule::BridgeVehicleManagerToOutput(
         PhysicsModuleIO::OutputBuffer* lpOutputBuffer,
         const Vehicle::VehicleManagerOutputBuffer* lpVehManagerOutputBuffer )
@@ -1284,13 +1021,7 @@ namespace BrnPhysics
         CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 1025);                   // :1025
         CGS_ASSERT_AT(lpVehManagerOutputBuffer != 0, "lpVehManagerOutputBuffer != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 1026); // :1026
 
-        lpOutputBuffer->LockForWrite();
-        lpVehManagerOutputBuffer->LockForRead();
-
         lpOutputBuffer->GetVehicleOutputRequestInterface()->Append(
             lpVehManagerOutputBuffer->GetVehicleOutputRequestInterface());
-
-        lpVehManagerOutputBuffer->UnlockForRead();
-        lpOutputBuffer->UnlockForWrite();
     }
 }

@@ -735,6 +735,12 @@ namespace Vehicle
         // GetFirstEvent/GetNextEvent (both const).
         const OutFineQueryQueue*       GetLineTestRequests() const      { return &mRequestFineLineQueue; }
 
+        // DWARF BrnVehicleOutputInterface.h:572 / :575 / :581: the read side; PhysicsModule's PostScene / PostPhysics bridges read them
+        // through the read-locked buffer (0x825AB45C.., 0x825ADFB4..).
+        const InAddRigidBodyQueue*           GetRequiredRigidBodies()         const { return &mRequiredRigidBodiesQueue; }
+        const InRemoveRigidBodyQueue*        GetRemovedRigidBodies()          const { return &mRemoveRigidBodyQueue; }
+        const InChangeRigidBodyInertiaQueue* GetChangeRigidBodyInertiaQueue() const { return &mChangeRigidBodyInertiaQueue; }
+
         InRemoveRigidBodyQueue*        GetRemoveRigidBodyQueue()        { return &mRemoveRigidBodyQueue; }
         InAddRigidBodyQueue*           GetRequiredRigidBodiesQueue()    { return &mRequiredRigidBodiesQueue; }
         InChangeRigidBodyInertiaQueue* GetChangeRigidBodyInertiaQueue() { return &mChangeRigidBodyInertiaQueue; }

@@ -57,6 +57,9 @@ namespace BrnPhysics
         void AddWorldSpaceImpulse(Vector3 lvImpulse);        // h:90  @0x825BE8F8
         void AddWorldSpaceAngularImpulse(Vector3 lvImpulse); // h:96  @0x825BEAA8
 
+        // DWARF ExternalPhysicsBody.h:165 (PS3 line table: body at :166).
+        const rw::math::vpu::Matrix33* GetWorldInverseInertia() const { return &mWorldInverseInertia; }
+
         // Solve the collision impulse for a hit against an immovable object:
         //   j = -(1+e)(vRel . n) / ( 1/m + n . ((I^-1 (r x n)) x r) )
         // writes normal*abs(j), the effective inverse-mass denominator, and signed j.

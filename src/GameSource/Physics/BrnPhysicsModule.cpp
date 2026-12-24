@@ -1,3 +1,6 @@
+#ifndef CGS_ARTIST_CGSMODULEUTILS_FILE
+#define CGS_ARTIST_CGSMODULEUTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"   // ARTIST 0x82072B10
+#endif
 #include "GameSource/Physics/BrnPhysicsModule.h"
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"                             // PhysicsModuleIO::InputBuffer (PropPrepareTypes)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
@@ -590,35 +593,27 @@ namespace BrnPhysics
     {
         CGS_ASSERT_AT( lpSimulationModuleInputBuffer != 0, "lpSimulationModuleInputBuffer != NULL", CGS_ARTIST_BRNPHYSICSMODULE_FILE, 474);  // :474
 
-        // ---- the two module-level ids (see the banner's derivation) ----------------------------
-        CgsSceneManager::EntityId lWorldEntityId( 0u );   // owner 0 == BrnWorld::E_ENTITYTYPE_WORLD
-        mWorldEntityId = lWorldEntityId;                  // stw  -> +433088
+        CgsPhysics::RigidBodyId lRigidBodyID;
 
-        CgsPhysics::RigidBodyId lWorldRigidBodyId( 0u );
-        lWorldRigidBodyId.SetEntityId( lWorldEntityId );  // extldi: ((u64)entityId) << 32
-        mWorldRigidBodyId = lWorldRigidBodyId;            // stdx -> +433080
+        mWorldEntityId.Set(BrnWorld::E_ENTITYTYPE_WORLD, 0, 0);
+        lRigidBodyID.Set(mWorldEntityId, 0, 0);
+        mWorldRigidBodyId = lRigidBodyID;
 
-        // ---- the body description ---------------------------------------------------------------
-        // rw::physics::Inertia HAS a default constructor on the PC (1.0f / 1.0f / FLT_MAX /
-        // FLT_MAX / 0 / 0 and a unit mInvTens) and the console runs no such thing -- the block is
-        // raw stack there. All SEVEN of its fields are overwritten below, so the two agree at the
-        // point the event is copied; the ctor's stores are the only extra work the PC does.
         CgsPhysics::NewRigidBody lNewRigidBody;
-        lNewRigidBody.mTransform.SetIdentity();           // {1,0,0,0}/{0,1,0,0}/{0,0,1,0}/{0,0,0,0}
-        lNewRigidBody.mVelocity.SetZero();
-        lNewRigidBody.mAngularVelocity.SetZero();
+        rw::physics::Inertia lInertia;
 
-        rw::math::vpu::Vector3 lInverseInertia;
-        lInverseInertia.SetZero();
-        lNewRigidBody.mInertia.SetInverseInertia( lInverseInertia );   // ...and mSpherical = 1/0 = +inf
-        lNewRigidBody.mInertia.SetInverseMass( 0.1f );                 // flt_82004014
-        lNewRigidBody.mInertia.SetMaxLinearVelocity( 0.0f );
-        lNewRigidBody.mInertia.SetMaxAngularVelocity( 0.0f );
-        lNewRigidBody.mInertia.SetLinearDrag( 0.0f );
-        lNewRigidBody.mInertia.SetAngularDrag( 0.0f );
-        // The console never writes the LOCAL's mbSpy -- it stamps the EVENT's copy after the block
-        // move (`stb r31, +0xA0`). Written here as well so the struct copy below has no
-        // indeterminate byte in it; the event's own store is kept where the console puts it.
+        lNewRigidBody.mTransform.SetIdentity();
+
+        lInertia.SetInverseMass(0.1f /* 0x82004014 */);
+        lInertia.SetAngularDrag(0.0f);
+        lInertia.SetLinearDrag(0.0f);
+        lInertia.SetMaxLinearVelocity(0.0f);
+        lInertia.SetMaxAngularVelocity(0.0f);
+        lInertia.SetInverseInertia(rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f));
+
+        lNewRigidBody.mInertia = lInertia;
+        lNewRigidBody.mVelocity.Set(0.0f, 0.0f, 0.0f);
+        lNewRigidBody.mAngularVelocity.Set(0.0f, 0.0f, 0.0f);
         lNewRigidBody.mbSpy = false;
 
         // ---- the capacity-1 stack queue (EventQueue<InAddRigidBody,1>::Construct @0x825A8228) ----
@@ -626,10 +621,9 @@ namespace BrnPhysics
         lAddRigidBodyQueue.Construct();
 
         CgsPhysics::PhysicsSimulationIO::InAddRigidBody lAddRigidBodyEvent;
-        lAddRigidBodyEvent.mID              = lWorldRigidBodyId;   // std r30 -> event+0x00
-        lAddRigidBodyEvent.mRigidBody       = lNewRigidBody;       // the 6x lvx128 + 6x ld/std copy
-        lAddRigidBodyEvent.mRigidBody.GetObjectPointer()->mbSpy = false;               // stb 0   -> event+0xA0
-        lAddRigidBodyEvent.meState          = rw::physics::STATIC_BODY;  // stw 1 -> event+0xB0
+        lAddRigidBodyEvent.mRigidBody = lNewRigidBody;
+        lAddRigidBodyEvent.meState = rw::physics::STATIC_BODY;
+        lAddRigidBodyEvent.mID = lRigidBodyID;
         lAddRigidBodyQueue.AddEvent( lAddRigidBodyEvent );         // BaseEventQueue::AddEvent @0x825A3000
 
         // ---- publish into the simulation module's input buffer ----------------------------------
@@ -642,14 +636,6 @@ namespace BrnPhysics
 
         // ---- and drain it, in this call, before Prepare frees the buffer (see the banner) -------
         mSimulationModule.ProcessInput( lpSimulationModuleInputBuffer );   // console vtable slot 18
-
-        // [DIAG] NOT IN THE X360 BINARY. Opt-in one-shot (set BRN_PROP_DIAG): the wave-Q6 witness
-        // that the world body actually got created and that mWorldEntityId is no longer the
-        // 0xFFFFFFFF the prop-contact validator was choking on. Same latch pattern as its
-        // siblings -- getenv read ONCE into a function-local static.
-        {
-            static bool       sbFirst    = true;
-        }
 
         return true;   // li r3, 1
     }
@@ -715,78 +701,52 @@ namespace BrnPhysics
 
 namespace BrnPhysics
 {
-    namespace
-    {
-        // The body-shop action's 144-byte payload carries the player's packed entity-id WORD at
-        // +0x80 (written there by BrnDriveThruManager.cpp, PostShopAction).
-        const u32 KU_EV_BODY_SHOP_ENTITY_ID = 128;
-
-    }
-
     void PhysicsModule::HandleGameActionsPostScene(
             const BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue,
-            CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer,
+            CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
             CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
+        using namespace BrnGameState::GameStateModuleIO;
 
-        // The first event and its action id are fetched BEFORE the debug sweep runs; the id is
-        // only rewritten by GetNextEvent at the bottom of the loop.
-        const CgsModule::Event* lpEventData = 0;
-        s32 liEventSize = 0;
-        s32 liAction = lpGameActionQueue->GetFirstEvent(&lpEventData, &liEventSize);
+        const CgsModule::Event* lpAction;
+        s32 liActionSize;
+        s32 liActionType = lpGameActionQueue->GetFirstEvent(&lpAction, &liActionSize);
 
-        // ARTIST 825A70F8..825A7104 handles pending debug resets before the empty-queue
-        // test. A request from the deformation menu needs no game action to reach it.
-        mDeformationManager.ProcessDebugResetDeformationModels(
-            lpSimModuleInputBuffer, lpSceneInterface);
+        // ARTIST 0x825A70F8..0x825A7104: before the empty-queue test.
+        mDeformationManager.ProcessDebugResetDeformationModels(lpSimInput, lpSceneInterface);
 
-        while (lpEventData)
+        while (lpAction != 0)
         {
-            switch (liAction)
+            switch (liActionType)
             {
-                // 23 -- the post-scene half of the mode PREPARE. Its callee
-                // VehicleManager::OnPrepareGameMode is NOT VehicleManager::OnGameModePrepare
-                // (landed, and reached from the pre-scene dispatch's own case 23).
-                // 0x825A7294 `mr r4, r31 ; addi r3, r28, 0x4AA0 ; bl OnPrepareGameMode` -- the
-                // payload itself, the same convention the pre-scene case-23 arm reads.
-                case BrnGameState::GameStateModuleIO::E_ACTION_PREPARE_FOR_MODE:
+                case E_ACTION_BODY_SHOP_DRIVE_THRU:
                 {
-                    mVehicleManager.OnPrepareGameMode(
-                        reinterpret_cast<const BrnGameState::GameStateModuleIO::PrepareForModeAction*>(lpEventData));
-                    break;
-                }
-
-                // 34 -- the post-scene half of mode START.
-                // 0x825A72A4 `mr r4, r31 ; addi r3, r28, 0x4AA0 ; bl OnStartGameMode`.
-                case BrnGameState::GameStateModuleIO::E_ACTION_START_PLAYING_MODE:
-                {
-                    mVehicleManager.OnStartGameMode(
-                        reinterpret_cast<const BrnGameState::GameStateModuleIO::StartPlayingModeAction*>(lpEventData));
-                    break;
-                }
-
-                // 97 -- the body-shop repair. The reset is bracketed by two part-index
-                // verification sweeps: verify, reset, verify.
-                case BrnGameState::GameStateModuleIO::E_ACTION_BODY_SHOP_DRIVE_THRU:
-                {
-                    const u8* const lpu8Payload = reinterpret_cast<const u8*>(lpEventData);
-                    const u32 luEntityIdWord =                                  // FLAG: serialized event payload, not a typed record
-                        *reinterpret_cast<const u32*>(lpu8Payload + KU_EV_BODY_SHOP_ENTITY_ID);
-                    const CgsSceneManager::EntityId lEntityId = luEntityIdWord;
+                    const BodyShopDriveThruAction* lpBodyShopAction = static_cast<const BodyShopDriveThruAction*>(lpAction);
 
                     mDeformationManager.VerifyPartIndices();
-                    mDeformationManager.ProcessResetDeformationModelEvent(
-                        lpSimModuleInputBuffer, lpSceneInterface, lEntityId);
+                    mDeformationManager.ProcessResetDeformationModelEvent(lpSimInput, lpSceneInterface, lpBodyShopAction->mCarEntityID);
                     mDeformationManager.VerifyPartIndices();
                     break;
                 }
 
-                // 99 -- the junkyard drive-thru.
-                // 0x825A72B4 `mr r4, r31 ; addi r3, r28, 0x4AA0 ; bl OnJunkYardDriveThru`.
-                case BrnGameState::GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD:
+                case E_ACTION_PREPARE_FOR_MODE:
                 {
-                    mVehicleManager.OnJunkYardDriveThru(
-                        reinterpret_cast<const BrnGameState::GameStateModuleIO::DriveThruJunkYardAction*>(lpEventData));
+                    const PrepareForModeAction* lpPrepareModeAction = static_cast<const PrepareForModeAction*>(lpAction);
+                    mVehicleManager.OnPrepareGameMode(lpPrepareModeAction);
+                    break;
+                }
+
+                case E_ACTION_START_PLAYING_MODE:
+                {
+                    const StartPlayingModeAction* lpStartModeAction = static_cast<const StartPlayingModeAction*>(lpAction);
+                    mVehicleManager.OnStartGameMode(lpStartModeAction);
+                    break;
+                }
+
+                case E_ACTION_DRIVE_THRU_JUNK_YARD:
+                {
+                    const DriveThruJunkYardAction* lpJunkYardAction = static_cast<const DriveThruJunkYardAction*>(lpAction);
+                    mVehicleManager.OnJunkYardDriveThru(lpJunkYardAction);
                     break;
                 }
 
@@ -794,11 +754,7 @@ namespace BrnPhysics
                     break;
             }
 
-            // The console reuses one stack slot for the out pointer here; a distinct local reads
-            // the same because the current event is held in a register across the call.
-            const CgsModule::Event* lpNextEvent = 0;
-            liAction = lpGameActionQueue->GetNextEvent(lpEventData, &lpNextEvent, &liEventSize);
-            lpEventData = lpNextEvent;
+            liActionType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
         }
     }
 }

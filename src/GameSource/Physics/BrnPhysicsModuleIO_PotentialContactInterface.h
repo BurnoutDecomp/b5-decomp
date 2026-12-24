@@ -176,6 +176,10 @@ namespace PhysicsModuleIO
         const CustomPotentialContactQueue& GetRaceCarWithTrafficQueue() const { return maCustomEventQueues[8]; }
         const CustomPotentialContactQueue& GetRaceCarWithRaceCarQueue() const { return maCustomEventQueues[7]; }
         const CustomPotentialContactQueue& GetSceneManagerContactQueue() const { return maCustomEventQueues[0]; }
+        // DWARF BrnPhysicsModuleIO.h:223 / :210 / :228: the writable overloads FixUpVehicleContacts takes.
+        CustomPotentialContactQueue&       GetRaceCarWithTrafficQueue()        { return maCustomEventQueues[8]; }
+        CustomPotentialContactQueue&       GetRaceCarWithRaceCarQueue()        { return maCustomEventQueues[7]; }
+        CustomPotentialContactQueue&       GetSceneManagerContactQueue()       { return maCustomEventQueues[0]; }
 
         // Two more custom-queue accessors,
         // same ADDITIVE pattern -- byte offsets (indices) are asm-proven from PhysicsModule::

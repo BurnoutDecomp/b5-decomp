@@ -81,39 +81,36 @@ namespace BrnPhysics
 
     void ExternallySimulatedBody::ReadFromRenderware(const rw::physics::RigidBody* lpRigidBody)
     {
-        if (mbFrozen)
-            return;
-
-        if (KI_HOLD_CAR_SPINING_IN_AIR)
+        if (!mbFrozen)
         {
-            const Vector3 lPreviousPosition = mTransform.wAxis;
-            mTransform = lpRigidBody->GetTransform();
-            mTransform.wAxis = lPreviousPosition;
-            mTransform.wAxis.SetY(10.0f);
-            mLinearVelocity.SetZero();
-            const f32 lfTwoPi = 6.2831855f; // flt_8208C240
-            mAngularVelocity = Vector3(KF_SPINNING_SPEED_X * lfTwoPi,
-                                       KF_SPINNING_SPEED_Y * lfTwoPi,
-                                       KF_SPINNING_SPEED_Z * lfTwoPi);
-            return;
-        }
+            if (KI_HOLD_CAR_SPINING_IN_AIR)
+            {
+                mAngularVelocity = Vector3(KF_SPINNING_SPEED_X * 6.2831855f /* 0x8208C240 */,
+                                           KF_SPINNING_SPEED_Y * 6.2831855f /* 0x8208C240 */,
+                                           KF_SPINNING_SPEED_Z * 6.2831855f /* 0x8208C240 */);
+                mLinearVelocity = rw::math::vpu::GetVector3_Zero();
+                Vector3 lpos = mTransform.Pos();
+                lpos.SetY(10.0f);
+                mTransform = lpRigidBody->GetTransform();
+                mTransform.SetW(lpos);
+            }
+            else if (KI_HOLD_CAR_IN_PLACE)
+            {
+                Vector3 lpos = mTransform.Pos();
+                lpos.SetY(lpRigidBody->GetTransform().Pos().Y());
+                mTransform = lpRigidBody->GetTransform();
+                mTransform.SetW(lpos);
+            }
+            else
+            {
+                mTransform = lpRigidBody->GetTransform();
+            }
 
-        if (KI_HOLD_CAR_IN_PLACE)
-        {
-            const Vector3 lPreviousPosition = mTransform.wAxis;
-            mTransform = lpRigidBody->GetTransform();
-            // The original VMX insert mask replaces only position Y from physics; X/Z/W
-            // remain the previous externally simulated position.
-            Vector3 lPosition = lPreviousPosition;
-            lPosition.SetY(mTransform.wAxis.GetY());
-            mTransform.wAxis = lPosition;
+            if (!KI_HOLD_CAR_SPINING_IN_AIR)
+            {
+                mLinearVelocity = lpRigidBody->GetLinearVelocity();
+                mAngularVelocity = lpRigidBody->GetAngularVelocity();
+            }
         }
-        else
-        {
-            mTransform = lpRigidBody->GetTransform();
-        }
-
-        mLinearVelocity  = lpRigidBody->GetLinearVelocity();
-        mAngularVelocity = lpRigidBody->GetAngularVelocity();
     }
 }

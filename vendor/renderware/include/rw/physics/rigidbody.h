@@ -97,6 +97,7 @@ namespace physics
         // The packed triples are followed by mInvm and mState respectively.
         const rw::math::fpu::Vector3Template<f32>& GetInertiaFull() const  { return mIfull; }
         const rw::math::fpu::Vector3Template<f32>& GetInertiaSplit() const { return mIsplt; }
+        rw::math::vpu::Matrix33 GetWorldSpaceInverseInertia() const;   // rigidbody.h:178
 
         // DWARF rigidbody.h:174 / :226 / :242 / :331 / :335 / :339 / :351. All inlined away
         // on the console -- no standalone X360 symbol for any of them.
@@ -250,6 +251,21 @@ namespace physics
         Vector3U_32 mForce;   f32 mKine;           // +0x90 / +0x9C
         Vector3U_32 mTorque;  u32 mCool;           // +0xA0 / +0xAC
     };
+
+    // DWARF ps3constants.h:179 / :180, the masks that unpack the split tensor; ARTIST 0x8208C2A0 / 0x8208C2B0.
+    static const CGS_ALIGN(16) u32 Swizzle_Z0Z1X1W0[4] = { 0x08090A0B, 0x18191A1B, 0x10111213, 0x0C0D0E0F };
+    static const CGS_ALIGN(16) u32 Swizzle_Y0Y1Z1W0[4] = { 0x04050607, 0x14151617, 0x18191A1B, 0x0C0D0E0F };
+
+    // rigidbodymethods.h:274 (DWARF local `out`); ARTIST expands it at 0x825A2348..0x825A237C.
+    inline rw::math::vpu::Matrix33 RigidBody::GetWorldSpaceInverseInertia() const
+    {
+        rw::math::vpu::Matrix33 out;
+        out.xAxis = reinterpret_cast<const rw::math::vpu::Vector3&>(mIfull);
+        out.yAxis.mV = __vperm(reinterpret_cast<const rw::math::vpu::Vector3&>(mIfull).mV, __lvx(&mIsplt, 0), __lvx(Swizzle_Y0Y1Z1W0, 0));
+        out.zAxis.mV = __vperm(reinterpret_cast<const rw::math::vpu::Vector3&>(mIfull).mV, __lvx(&mIsplt, 0), __lvx(Swizzle_Z0Z1X1W0, 0));
+        return out;
+    }
+
     inline void RigidBody::InertiaUpdate(Inertia* lpInertia)
     {
         const __vector4 lRi = __lvx(&mRi, 0);

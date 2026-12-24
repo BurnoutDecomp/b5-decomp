@@ -185,22 +185,6 @@ namespace Vehicle
     }
 
     // -------------------------------------------------------------------------------------------
-    // SetPlayerActiveRaceCarIndex  @0x8259C028
-    //
-    // Store the local player's active-race-car slot (gated 0..7).
-    // -------------------------------------------------------------------------------------------
-    void VehicleManager::SetPlayerActiveRaceCarIndex(EActiveRaceCarIndex lePlayerActiveRaceCarIndex)
-    {
-        const s32 liIndex = static_cast<s32>(lePlayerActiveRaceCarIndex);
-        CGS_ASSERT_AT(liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT && liIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
-            "( lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( lePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )",
-                CGS_ARTIST_FILE, 1667 /* ARTIST 0x8259C05C */);
-
-
-        mePlayerActiveRaceCarIndex = lePlayerActiveRaceCarIndex;   // asm: stwx @ +172204
-    }
-
-    // -------------------------------------------------------------------------------------------
     // SetShowtimeBehaviour  @0x8259C098
     //
     // Store the current showtime behaviour mode (gated 0..2 against E_SHOWTIME_MODE_COUNT == 3).
@@ -340,15 +324,16 @@ namespace Vehicle
         meCurrentGameModeType = leGameModeType;   // asm: stwx @ +172380
     }
 
+    // DWARF `void SetTailgatingVulnerability(EActiveRaceCarIndex)`: ARTIST's body is empty (folded with 0x8284CB38).
+    void VehicleManager::SetTailgatingVulnerability(EActiveRaceCarIndex leTailgatedCarIndex)
+    {
+        (void)leTailgatedCarIndex;
+    }
+
     // -------------------------------------------------------------------------------------------
-    // OnGameModeStop  @0x825B5718  (5 insns)
-    //   `li r10,-1 ; stwx r10,r3,0x2A15C ; blr`  -- meCurrentGameModeType = -1 (E_MODE_NONE).
-    //
-    // ⚠️ The call site (HandleGameActions cases 37/39) does `lwz r4, 0(r29)` immediately before the
-    // branch. That is a DEAD STORE into the argument register -- this body never reads r4, and the
-    // console prototype takes no second parameter. Do not add one to "match the call site".
+    // OnGameModeStop  @0x825B5718  (5 insns): meCurrentGameModeType = -1 (E_MODE_NONE). The argument is not read.
     // -------------------------------------------------------------------------------------------
-    void VehicleManager::OnGameModeStop()
+    void VehicleManager::OnGameModeStop(BrnGameState::GameStateModuleIO::EGameModeType)
     {
         meCurrentGameModeType = -1;   // asm: li r10,-1 ; stwx @ +172380
     }

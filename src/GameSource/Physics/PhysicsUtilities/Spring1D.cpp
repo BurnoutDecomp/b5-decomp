@@ -44,42 +44,17 @@ namespace BrnPhysics
         return true;
     }
 
-    // @0x8259CEB8 -- one integration step.
-    //
-    //   spring force  = (mfCurrentLength - mfDesiredLength) * mfStiffness
-    //   net force     = mfTotalForce - spring force
-    //   acceleration  = net force / mfMass
-    //   velocity'     = acceleration * dt + mfVelocity
-    //   velocity''    = velocity' * (1 - mfDampeningConstant)      (viscous dampening)
-    //   length'       = mfCurrentLength + velocity'' * dt
-    //   length''      = clamp(length', mfMinStretch, mfMaxStretch) (via fsel, see below)
-    //
-    // The accumulated force (mfTotalForce) is consumed and reset to 0 at the top of the step
-    // (asm stores 0.0 to offset 0x14 before the math runs).
+    // Spring1D.cpp:101 (@0x8259CEB8): one integration step.
     void Spring1D::Update(f32 lfTimeStep)
     {
-        const f32 lfTotalForce = mfTotalForce;
+        f32 lfStretch = mfCurrentLength - mfDesiredLength;
+
+        mfTotalForce += -mfStiffness * lfStretch;
+        mfVelocity += mfTotalForce / mfMass * lfTimeStep;
+        mfVelocity -= mfVelocity * mfDampeningConstant;
+        mfCurrentLength += mfVelocity * lfTimeStep;
         mfTotalForce = 0.0f;
 
-        const f32 lfSpringForce  = (mfCurrentLength - mfDesiredLength) * mfStiffness;
-        const f32 lfAcceleration = (lfTotalForce - lfSpringForce) / mfMass;
-        const f32 lfRawVelocity  = lfAcceleration * lfTimeStep + mfVelocity;
-
-        // fnmsubs f13, mfDampeningConstant, lfRawVelocity, lfRawVelocity
-        //   == lfRawVelocity - mfDampeningConstant * lfRawVelocity
-        const f32 lfVelocity = lfRawVelocity - mfDampeningConstant * lfRawVelocity;
-        mfVelocity = lfVelocity;
-
-        f32 lfLength = mfVelocity * lfTimeStep + mfCurrentLength;
-
-        // Lower clamp: fsel f0, (mfMinStretch - lfLength), mfMinStretch, lfLength
-        //   == (mfMinStretch - lfLength >= 0) ? mfMinStretch : lfLength   (== max(len, min))
-        lfLength = ((mfMinStretch - lfLength) >= 0.0f) ? mfMinStretch : lfLength;
-
-        // Upper clamp: fsel f0, (mfMaxStretch - lfLength), lfLength, mfMaxStretch
-        //   == (mfMaxStretch - lfLength >= 0) ? lfLength : mfMaxStretch
-        lfLength = ((mfMaxStretch - lfLength) >= 0.0f) ? lfLength : mfMaxStretch;
-
-        mfCurrentLength = lfLength;
+        mfCurrentLength = rw::math::vpu::Clamp(mfCurrentLength, mfMinStretch, mfMaxStretch);
     }
 }
