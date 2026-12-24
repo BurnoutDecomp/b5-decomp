@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"          // CgsModule::IOBuffer base + read/write lock-state queries
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"          // CgsGraphics::Camera (committed, sizeof 0x170, pointer-free)
 #include "GameSource/Director/Camera/Camera.h"                  // BrnDirector::Camera::Camera (committed; pointer members widen on x64)
+#include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"   // GameState::DirectorProfileData (SetNewProfileData)
 #include "GameSource/Director/SharedIO/BrnDirectorOutputInterface.h"
 #include "GameSource/Replays/BrnReplayRequestInterface.h"
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"  // GameDataIO::RequestInterface<512> (mResourceInterface)
