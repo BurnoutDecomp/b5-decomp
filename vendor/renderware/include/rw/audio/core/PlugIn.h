@@ -458,6 +458,9 @@ public:
     // Module::Prepare. Code outside System reads the singleton through it.
     static System *GetInstance() { return spInstance; }
 
+    // DWARF system.h:343 `int GetCommandBufferHighWater() const` (ARTIST Environment::Update 0x826D75D8).
+    int GetCommandBufferHighWater() const { return muDeferredRingHighWater; }
+
 private:
     // The singleton: DWARF system.h:3112 `static System *spInstance` (private), PS3
     // _ZN2rw5audio4core6System10spInstanceE, the X360 audio MAP

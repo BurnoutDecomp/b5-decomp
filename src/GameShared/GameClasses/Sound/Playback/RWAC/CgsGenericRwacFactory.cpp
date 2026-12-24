@@ -146,27 +146,6 @@ namespace CgsSound
 namespace Playback
 {
 
-RwacLock::RwacLock(rw::audio::core::System* apSystem)
-    : mpSystem(apSystem)
-{
-    if (mpSystem == 0)
-    {
-        mpSystem = rw::audio::core::System::GetInstance();
-        CGS_ASSERT_AT(mpSystem, "mpSystem",
-            CGS_RWAC_FACTORY_H_ASSERT_FILE, 59);
-    }
-
-    mpSystem->Lock();
-}
-
-// The guard's release -- the console @0x826C17A0 ctor tail reloads the saved
-// System pointer and calls System::Unlock @0x82B6BCF0 (the optimized body inlines
-// the dtor; the RAII form here is the same unlock on scope exit).
-RwacLock::~RwacLock()
-{
-    rw::audio::core::RwacSystemUnlock(mpSystem);
-}
-
 // ===========================================================================
 // GenericRwacFactory  (AEMS-cascade wave 2026-08-28; register-level decode:
 // progress/scratch_dossiers/aems_factory_cascade_codex.md, RWAC section)

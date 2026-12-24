@@ -110,9 +110,15 @@ protected:
     void Generate3DParams(s32 aiUnused);
 
     // Cgs3dEffectControl.cpp:166 @ (deferred). Panning angle emitter->mic. DEFERRED body.
-    s32 GetPanningAngle(MicrophoneSystem& arMicSystem,
-                        MicrophoneSystem::EMicPositions aePosition);
-    void UpdateDoppler(f32 afDeltaTime, s32 aiPlayer);
+    s32 GetPanningAngle(MicrophoneSystem& lpMicrophoneSystem,
+                        MicrophoneSystem::EMicPositions leMicrophonePosition);
+    void UpdateDoppler(f32 lfFrameTime, s32 liPlayerNum);
+
+    // Cgs3dEffectControl.h:148 `Vector2 Flatten(Vector3)`: the X and Z lanes (ARTIST GetPanningAngle 0x826DBEDC).
+    rw::math::vpu::Vector2 Flatten(const rw::math::vpu::Vector3 lVectorToFlatten)
+    {
+        return rw::math::vpu::Vector2(lVectorToFlatten.X(), lVectorToFlatten.Z());
+    }
 
     // --- members (DWARF order; X360 offsets, not asserted on host) -------------
     CgsSound::Utils::DataPoint<f32> mfDistanceToMic[2];   // Cgs3dEffectControl.h:141

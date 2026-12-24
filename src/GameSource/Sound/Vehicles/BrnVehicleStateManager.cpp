@@ -97,7 +97,7 @@ void VehicleStateManager::AddRegistry(const char* lpcEngineName, bool lbUseFileP
     }
 
     CgsResource::ResourcePtr<CgsSound::Playback::Registry> lpRegistry(lpRegistryResourceHandle);   // :463
-    GetBrnLogicModule()->GetPlaybackModule().AddRegistry(*lpRegistry, true);
+    GetBrnLogicModule()->GetPlaybackModule().AddRegistry(*lpRegistry, CgsSound::Playback::Module::E_REG_DEST_MODULE);
 }
 
 u8 VehicleStateManager::GenerateAIEngineAssignment(

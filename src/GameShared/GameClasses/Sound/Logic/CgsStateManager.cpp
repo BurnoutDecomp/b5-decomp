@@ -187,36 +187,34 @@ State* StateManager::GetFreeState(void* /*apvAttachment*/)
 // ---------------------------------------------------------------------------
 // StateManager::PrepareStates(s32, s32, s32)  @ 0x826EAD30
 //
-// The shared helper every leaf Prepare() calls to advance its owned States (the X360
-// signature is PrepareStates(mask, instancesPerState, startState) -> bool). Its body
-// walks the State machine (creating/preparing State instances), which cascades into
-// CgsSound::Logic::State and the per-state effect graph -- none of which is in this
-// view's reconstructed surface.
-//
-// FLAG (stub): declared so leaf Prepare() overrides (in their own TUs) can name it;
-// the real body belongs to the State-machine group (CgsState.*). Returns true as a
-// non-cascading placeholder. NOT reconstructed here.
+// The shared helper every leaf Prepare() calls to create its States once and then advance them.
 // ---------------------------------------------------------------------------
-bool StateManager::PrepareStates(s32 liStateMask,
-                                 s32 liInstancesPerState,
-                                 s32 liStartState)
+bool StateManager::PrepareStates(s32 liEffectFlags, u32 luNumStates, s32 liForcedEffectControls)
 {
-    bool lbPrepared = true;
-    if (meStatePrepareState == E_STATE_PREPARE_STATE_CREATE)
+    bool lbSuccess = true;
+    switch (meStatePrepareState)
     {
-        for (s32 liInstance = 0; liInstance < liInstancesPerState; ++liInstance)
+    case E_STATE_PREPARE_STATE_CREATE:
+        meStatePrepareState = E_STATE_PREPARE_STATE_CREATE;
+        for (u32 luState = 0; luState < luNumStates; ++luState)
         {
             State* lpState = CreateState(0);
-            CGS_ASSERT_AT(lpState != 0, "lpState", CGS_ARTIST_CGSSTATEMANAGER_FILE, 690);
-            if (lpState)
-                lpState->ForceCreateEffectControls(liStartState);
+            CGS_ASSERT_AT(lpState, "lpState", CGS_ARTIST_CGSSTATEMANAGER_FILE, 690);
+            lpState->ForceCreateEffectControls(liForcedEffectControls);
         }
-        meStatePrepareState = E_STATE_PREPARE_STATE_PREPARING;
-    }
+        // Fall through: the new states are prepared at once (0x826EADD4).
 
-    for (State* lpState = mpHeadState; lpState; lpState = lpState->mpNextState)
-        lbPrepared = lpState->Prepare(liStateMask, this) && lbPrepared;
-    return lbPrepared;
+    case E_STATE_PREPARE_STATE_PREPARING:
+        meStatePrepareState = E_STATE_PREPARE_STATE_PREPARING;
+        State* lpCurrentState = mpHeadState;
+        while (lpCurrentState)
+        {
+            lbSuccess = lbSuccess && lpCurrentState->Prepare(liEffectFlags, this);
+            lpCurrentState = lpCurrentState->mpNextState;
+        }
+        break;
+    }
+    return lbSuccess;
 }
 
 void StateManager::UpdateParams(f32 af32GameDt)
@@ -533,7 +531,8 @@ StateManager* StateManager::CreateStateMan(s32 leState, Module* lpModule)
     ClassTypeInfo<StateManager>* FoundStateInfo = 0;
     for (s32 liIndex = 0; liIndex < KU_SIZEOF_CLASS_ARRAY && ClassTypeInfoArray[liIndex] != 0; ++liIndex)
     {
-        ClassTypeInfo<StateManager>* CurStateInfo = ClassTypeInfoArray[liIndex];
+        // The index is narrowed to 16 bits here (rlwinm 0x826A5BC0).
+        ClassTypeInfo<StateManager>* CurStateInfo = ClassTypeInfoArray[static_cast<u16>(liIndex)];
         if (CurStateInfo->ObjectID == leState)
         {
             if (FoundStateInfo == 0)
@@ -546,13 +545,12 @@ StateManager* StateManager::CreateStateMan(s32 leState, Module* lpModule)
             }
         }
     }
-    StateManager* NewStateManObj = 0;
-    if (FoundStateInfo != 0)
-    {
-        NewStateManObj = FoundStateInfo->CreateObject(0);
-        NewStateManObj->mpLogicModule = lpModule;
-        NewStateManObj->SetStateType(FoundStateInfo->ObjectID);
-    }
+    if (FoundStateInfo == 0)
+        return 0;
+
+    StateManager* NewStateManObj = FoundStateInfo->CreateObject(0);
+    NewStateManObj->SetStateType(FoundStateInfo->ObjectID);
+    NewStateManObj->mpLogicModule = lpModule;
     return NewStateManObj;
 }
 

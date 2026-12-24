@@ -259,11 +259,11 @@ void Environment::NotifyStateAndEffects(State* lpState, const CgsSound::Io::Mess
         {
             switch (lpMessageHeader->GetEffectType())
             {
-            case CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT:
-                lpEffectBase = lpState->GetEffectObject(static_cast<s32>(lpMessageHeader->GetEffectId()));
-                break;
             case CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL:
                 lpEffectBase = lpState->GetEffectControl(static_cast<s32>(lpMessageHeader->GetEffectId()));
+                break;
+            case CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT:
+                lpEffectBase = lpState->GetEffectObject(static_cast<s32>(lpMessageHeader->GetEffectId()));
                 break;
             default:
                 CGS_FAIL_AT("Unknown sound effect type\n", CGS_ENVIRONMENT_CPP_FILE, 384);

@@ -338,14 +338,9 @@ bool Module::Release()
         // (each chunk wrapped as a {ptr, 0 x4} resource -- the wave-3 dispose idiom).
         while (mpStringTable)
         {
-            StringTable* lpNext = mpStringTable->mpNext;
-            Environment* lpEnvironment = &GetEnvironment();
-            rw::Resource lResource;
-            lResource.m_baseResources[0] = mpStringTable;
-            for (u32 lu = 1; lu < rw::KU_RESOURCE_LANE_COUNT; ++lu)
-                lResource.m_baseResources[lu] = 0;
-            lpEnvironment->GetAllocator()->DoFree(lResource);
-            mpStringTable = lpNext;
+            StringTable* lpStringTable = mpStringTable->mpNext;
+            GetEnvironment().Free(mpStringTable);
+            mpStringTable = lpStringTable;
         }
         meReleaseStage++;
         // fall through
@@ -364,19 +359,15 @@ bool Module::Release()
         meReleaseStage++;
         // fall through
     case 4:
-        for (u32 lu = 0; lu < 3; ++lu)
+        for (s32 lIndex = 0; lIndex < 3; ++lIndex)
         {
-            void* lpBuffer = maStreamBuffers[lu].mpBuffer;
-            maStreamBuffers[lu].mReadStream = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);   // the console +8 word zero
-            maStreamBuffers[lu].mpBuffer    = 0;
+            void* lpvStreamBuffer = maStreamBuffers[lIndex].mpBuffer;
+            maStreamBuffers[lIndex].mReadStream = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);   // the console +8 word zero
+            maStreamBuffers[lIndex].mpBuffer = 0;
             if (mbStreamsUsingMainAllocator)
             {
                 CGS_ASSERT_AT(lpMainAllocator != 0, "lpMainAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 359);
-                rw::Resource lResource;
-                lResource.m_baseResources[0] = lpBuffer;
-                for (u32 luI = 1; luI < rw::KU_RESOURCE_LANE_COUNT; ++luI)
-                    lResource.m_baseResources[luI] = 0;
-                lpMainAllocator->DoFree(lResource);
+                lpMainAllocator->FreeMemoryResource(lpvStreamBuffer);
             }
         }
         meReleaseStage++;   // the inlined @0x82681CD0 bump (bound assert inside)
@@ -452,77 +443,62 @@ void Module::DumpRegistries()
 //                      i.e. base = (const char*)a2 + (a2[1] + 7) * 4 + a2[2]
 //   size = end - start  (v6, the byte length to copy)
 // ---------------------------------------------------------------------------
-void Module::ImportStringTable(const Registry& arRegistry)
+void Module::ImportStringTable(const Registry& lRegistry)
 {
-    u32 lu32StringTableSize =
-        static_cast<u32>(arRegistry.GetStringTableUsedSize());
-    if (lu32StringTableSize == 0)
-        return;
-
-    Environment* lpEnvironment = mhEnvironment.GetObject();
-    CGS_ASSERT_AT(lpEnvironment, "mpObject", CGS_ARTIST_CGSHANDLE_H_FILE, 305);
-
-    Module::StringTable* lpChunk = static_cast<Module::StringTable*>(
-        lpEnvironment->Allocate(
-            lu32StringTableSize + static_cast<u32>(offsetof(Module::StringTable, macData)),
-            4, "StringTable"));
-    if (!lpChunk)
-        return;
-
-    // Push the new chunk onto the head of the module's string-table list.
-    lpChunk->mpNext = mpStringTable;
-    mpStringTable   = lpChunk;
-
-    std::memcpy(lpChunk->macData, arRegistry.GetStringTableData(),
-                lu32StringTableSize);
-
-    // Intern every NUL-terminated string in the copied region.
-    char* lpcCursor = lpChunk->macData;
-    do
+    size_t luStringTableSize = lRegistry.GetUsedStringTable();
+    if (luStringTableSize != 0)
     {
-        char* lpcScan = lpcCursor;
-        while (*lpcScan++)
-            ;
-        u32 lu32StringLen = static_cast<u32>(lpcScan - lpcCursor);
-        CGS_ASSERT_AT(lu32StringTableSize >= lu32StringLen,
-                   "luStringTableSize >= luStringLen", CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 614);
-        Name::MakeHash(lpcCursor);
-        lu32StringTableSize -= lu32StringLen;
-        lpcCursor           += lu32StringLen;
-    } while (lu32StringTableSize);
+        Module::StringTable* lpStringTable = static_cast<Module::StringTable*>(
+            (*mhEnvironment).Allocate(luStringTableSize + offsetof(Module::StringTable, macData),
+                                    4, "StringTable"));
+        if (lpStringTable != 0)
+        {
+            lpStringTable->mpNext = mpStringTable;
+            mpStringTable = lpStringTable;
+
+            char* lpcString = lpStringTable->macData;
+            std::memcpy(lpcString, lRegistry.GetStringTableStart(), luStringTableSize);
+
+            // Intern every string of the copy.
+            do
+            {
+                size_t luStringLen = std::strlen(lpcString) + 1;
+                CGS_ASSERT_AT(luStringTableSize >= luStringLen, "luStringTableSize >= luStringLen",
+                              CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 614);
+                Name lName(lpcString);
+                luStringTableSize -= luStringLen;
+                lpcString += luStringLen;
+            } while (luStringTableSize != 0);
+        }
+    }
 }
 
-void Module::AddRegistry(Registry& arRegistry, u32 au32RegistryId)
+void Module::AddRegistry(Registry& lRegistry, ERegistryDestination leDestination)
 {
+    lRegistry.FixUp();
+    lRegistry.Resolve(lRegistry);
+    ImportStringTable(lRegistry);
 
-    arRegistry.FixUp();
-    arRegistry.Resolve(arRegistry);
-    ImportStringTable(arRegistry);
-
-    switch (au32RegistryId)
+    switch (leDestination)
     {
-    case 1:
-    {
-        Registry* lpRegistry = &GetEnvironment().GetRegistry();
-        CGS_ASSERT_AT(lpRegistry != 0, "mpRegistry", CGS_ARTIST_CGSENVIRONMENT_H_FILE, 661);
-        *lpRegistry += arRegistry;
+    case E_REG_DEST_MODULE:
+        GetEnvironment().GetRegistry() += lRegistry;
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint
+                << "[>>] Main Sound Registry Usage:\n\t"
+                << GetEnvironment().GetRegistry().GetEntityCount() << " entities used:\n\t"
+                << GetEnvironment().GetRegistry().GetAvailableEntityCount() << " entities available\n\t"
+                << GetEnvironment().GetRegistry().GetUsedSpace() << " bytes used\n\t"
+                << GetEnvironment().GetRegistry().GetAvailableSpace() << " bytes available\n";
+        }
         break;
-    }
-    case 2:
-    {
-        AemsFactory* lpFactory = mhAemsFactory.GetObject();
-        CGS_ASSERT(lpFactory != 0, "mpObject");
-        lpFactory->GetRegistry() += arRegistry;   // AemsFactory::GetRegistry asserts mpRegistry (h:422)
+    case E_REG_DEST_AEMS_FACTORY:
+        mhAemsFactory->AddRegistry(lRegistry);
         break;
-    }
-    case 3:
-    {
-        GenericRwacFactory* lpFactory =
-            static_cast<GenericRwacFactory*>(mhRwacFactory.GetObject());
-        CGS_ASSERT(lpFactory != 0, "mpObject");
-        lpFactory->AddRegistry(arRegistry);
+    case E_REG_DEST_RWAC_FACTORY:
+        mhRwacFactory->AddRegistry(lRegistry);
         break;
-    }
     default:
         CGS_FAIL_AT("", CGS_ARTIST_CGSSOUNDPLAYBACKMODULE_H_FILE, 585);
         break;
@@ -822,6 +798,17 @@ void Module::ProcessResourceReceiverQueue()
     mResourceReceiverQueue.Clear();
 }
 
+// StreamBuffer::ReleaseBuffer: PS3 line table CgsSoundPlaybackModule.cpp:1339..1343; inlined into
+// Module::UpdateStreamBuffers (0x826A2B20..0x826A2B38). The buffer itself stays.
+void Module::StreamBuffer::ReleaseBuffer()
+{
+    mReadStream      = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);
+    mBufferStatus    = E_FREE_BUFFER;
+    mfGraceWaitTime  = 0.0f;
+    mVoiceId         = 0;
+    mbQueuedForClose = false;
+}
+
 // ---------------------------------------------------------------------------
 // Module::UpdateStreamBuffers  @ 0x826A28E8  (bodied phase B4; caller holds
 // mStreamMutex)
@@ -830,42 +817,37 @@ void Module::ProcessResourceReceiverQueue()
 // DoCloseStream (the console `vtbl+4` on the +0x228 IStreamProvider sub-object);
 // an E_WAITING_GRACE_PERIOD record accumulates mf32TimeStep, stomp-scans its
 // 0xF0-scrubbed buffer (assert "STOMP OCCURRED" -- the console streams the
-// time/index/address; kept static), and after the first tick appends its voice
+// time and the buffer index), and after the first tick appends its voice
 // id to the freed list and resets to E_FREE_BUFFER (mpBuffer kept).
 // ---------------------------------------------------------------------------
-void Module::UpdateStreamBuffers(Io::OutputBuffer::FreedBuffersArray& arFreedBuffers)
+void Module::UpdateStreamBuffers(Io::OutputBuffer::FreedBuffersArray& lFreedBufferArray)
 {
-    for (u32 lu = 0; lu < SKU_NUMBER_OF_STREAM_BUFFERS; ++lu)
+    for (s32 liCount = 0; liCount < static_cast<s32>(SKU_NUMBER_OF_STREAM_BUFFERS); ++liCount)
     {
-        StreamBuffer& lrBuffer = maStreamBuffers[lu];
-
-        if (lrBuffer.GetQueuedForClose() &&
-            lrBuffer.GetStatus() == StreamBuffer::E_STREAM_OPEN)
+        if (maStreamBuffers[liCount].GetQueuedForClose() &&
+            maStreamBuffers[liCount].GetStatus() == StreamBuffer::E_STREAM_OPEN)
         {
-            DoCloseStream(&lrBuffer.GetReadStream());
+            DoCloseStream(&maStreamBuffers[liCount].GetReadStream());
         }
 
-        if (lrBuffer.GetStatus() == StreamBuffer::E_WAITING_GRACE_PERIOD)
+        if (maStreamBuffers[liCount].GetStatus() == StreamBuffer::E_WAITING_GRACE_PERIOD)
         {
-            lrBuffer.mfGraceWaitTime += mf32TimeStep;
+            maStreamBuffers[liCount].mfGraceWaitTime += mf32TimeStep;
 
-            bool lbStomped = false;
-            const u8* lpBytes = static_cast<const u8*>(lrBuffer.mpBuffer);
-            for (u32 luByte = 0; luByte < muStreamBufferSize; ++luByte)
+            u8* lpu8Memory = static_cast<u8*>(maStreamBuffers[liCount].GetBuffer());
+            bool lbStompOccurred = false;
+            for (u32 lu32Offset = 0; lu32Offset < muStreamBufferSize; ++lu32Offset)
             {
-                if (lpBytes[luByte] != 0xF0u)
-                    lbStomped = true;
+                if (lpu8Memory[lu32Offset] != 0xF0u)
+                    lbStompOccurred = true;
             }
-            CGS_ASSERT_AT(!lbStomped, "STOMP OCCURRED", CGS_ARTIST_FILE_CGSSOUNDPLAYBACKMODULE_CPP, 1395);
+            CGS_ASSERT_STREAM_AT(!lbStompOccurred, "****[" << mf32TotalTime << "] STOMP OCCURRED: " << liCount << "\n",
+                                 CGS_ARTIST_FILE_CGSSOUNDPLAYBACKMODULE_CPP, 1395);
 
-            if (lrBuffer.mfGraceWaitTime > 0.0f)
+            if (maStreamBuffers[liCount].mfGraceWaitTime > 0.0f)
             {
-                arFreedBuffers.Append(lrBuffer.mVoiceId);
-                lrBuffer.mfGraceWaitTime  = 0.0f;
-                lrBuffer.mReadStream      = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);
-                lrBuffer.mVoiceId         = 0;
-                lrBuffer.mbQueuedForClose = false;
-                lrBuffer.mBufferStatus    = StreamBuffer::E_FREE_BUFFER;
+                lFreedBufferArray.Append(maStreamBuffers[liCount].GetVoiceId());
+                maStreamBuffers[liCount].ReleaseBuffer();
             }
         }
     }
@@ -1052,8 +1034,9 @@ Module::EReleaseStage operator++(Module::EReleaseStage& leEnumIndex, int)
     const Module::EReleaseStage leOldEnumIndex = leEnumIndex;
     leEnumIndex = static_cast<Module::EReleaseStage>(static_cast<s32>(leEnumIndex) + 1);
 
-    CGS_ASSERT(leEnumIndex <= Module::E_RELEASESTAGE_DONE,
-               "leEnumIndex <= Module::E_RELEASESTAGE_DONE");
+    CGS_ASSERT_AT(leEnumIndex <= Module::E_RELEASESTAGE_DONE,
+        "leEnumIndex <= Module::E_RELEASESTAGE_DONE",
+            "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Module/CgsSoundPlaybackModule.h", 501);
 
     return leOldEnumIndex;
 }

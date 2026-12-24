@@ -466,81 +466,141 @@ namespace Playback
     }
 
     void AemsRWSamplePlayer::SetInput(
-        Snd9::IAemsSamplePlayer::InputSelector aeSelector, int aiValue)
+        Snd9::IAemsSamplePlayer::InputSelector inputSelector, int value)
     {
-        switch (aeSelector)
+        CGS_ASSERT_AT(mPauseState == PAUSESTATE_UNPAUSED, "mPauseState == PAUSESTATE_UNPAUSED",
+                      CGS_ARTIST_FILE, 148);
+
+        switch (inputSelector)
         {
         case Snd9::IAemsSamplePlayer::PLAYER_INPUT_PITCHMULT:
-            mPitch = static_cast<f32>(aiValue) * 0.00024414062f;
-            rw::audio::core::PlugIn::SetAttribute(mpResample, 0, mPitch);
+        {
+            float fvalue = static_cast<f32>(value) * 0.000244140625f /* 0x820AA8F4 */;
+            if (mfPreviousPitch != fvalue)
+            {
+                CGS_ASSERT_AT(mpRwacSystem, "mpRwacSystem", CGS_ARTIST_FILE, 158);
+                mfPreviousPitch = fvalue;
+                mpResample->SetAttribute(mpRwacSystem, 0, fvalue);
+            }
             break;
+        }
+
         case Snd9::IAemsSamplePlayer::PLAYER_INPUT_VOL:
-            mVol = static_cast<f32>(aiValue) * 0.000030518509f;
-            rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mDryLevel * mVol);
+            mVol = static_cast<f32>(value) * 3.05185094e-05f /* 0x820AA8F8 */;
+            if (mpGain)
+            {
+                f32 lfDry = mDryLevel * mVol;
+                if (mfPreviousDry != lfDry)
+                {
+                    CGS_ASSERT_AT(mpRwacSystem, "mpRwacSystem", CGS_ARTIST_FILE, 181);
+                    mfPreviousDry = lfDry;
+                    mpGain->SetAttribute(mpRwacSystem, 0, lfDry);
+                }
+            }
             if (mpSendWet)
-                rw::audio::core::PlugIn::SetAttribute(
-                    mpSendWet, 0, mWetLevel * mVol);
+            {
+                f32 lfWet = mWetLevel * mVol;
+                if (mfPreviousWet != lfWet)
+                {
+                    CGS_ASSERT_AT(mpRwacSystem, "mpRwacSystem", CGS_ARTIST_FILE, 194);
+                    mfPreviousWet = lfWet;
+                    mpSendWet->SetAttribute(mpRwacSystem, 0, lfWet);
+                }
+            }
             break;
+
         case Snd9::IAemsSamplePlayer::PLAYER_INPUT_AZIMUTH:
+            CGS_FAIL_AT("false", CGS_ARTIST_FILE, 205);
             break;
+
         case Snd9::IAemsSamplePlayer::PLAYER_INPUT_FXWET0:
-            mWetLevel = static_cast<f32>(aiValue) * 0.000030518509f;
+            mWetLevel = static_cast<f32>(value) * 3.05185094e-05f /* 0x820AA8F8 */;
             if (mpSendWet)
-                rw::audio::core::PlugIn::SetAttribute(
-                    mpSendWet, 0, mWetLevel * mVol);
+            {
+                f32 lfWet = mVol * mWetLevel;
+                if (mfPreviousWet != lfWet)
+                {
+                    mfPreviousWet = lfWet;
+                    mpSendWet->SetAttribute(mpRwacSystem, 0, lfWet);
+                }
+            }
             break;
+
         case Snd9::IAemsSamplePlayer::PLAYER_INPUT_DRYLEVEL:
-            mDryLevel = static_cast<f32>(aiValue) * 0.000030518509f;
-            rw::audio::core::PlugIn::SetAttribute(
-                mpGain, 0, mDryLevel * mVol);
-            break;
-        default:
+            mDryLevel = static_cast<f32>(value) * 3.05185094e-05f /* 0x820AA8F8 */;
+            if (mpGain)
+            {
+                f32 lfDry = mVol * mDryLevel;
+                if (mfPreviousDry != lfDry)
+                {
+                    CGS_ASSERT_AT(mpRwacSystem, "mpRwacSystem", CGS_ARTIST_FILE, 236);
+                    mfPreviousDry = lfDry;
+                    mpGain->SetAttribute(mpRwacSystem, 0, lfDry);
+                }
+            }
             break;
         }
     }
 
-    void AemsRWSamplePlayer::SetAzimuth(int aiAzimuth, int* apLegacyAzimuths)
+    void AemsRWSamplePlayer::SetAzimuth(int azimuth, int* pLegacyAzimuths)
     {
-        if (!apLegacyAzimuths)
-            return;
-        int* lpAzimuth = apLegacyAzimuths + 3 * mNumChannels - 6;
-        for (u32 luVoice = 0; luVoice < mNumPannerVoices; ++luVoice)
+        CGS_ASSERT_AT(mPauseState == PAUSESTATE_UNPAUSED, "mPauseState == PAUSESTATE_UNPAUSED",
+                      CGS_ARTIST_FILE, 263);
+
+        // One row of six spacings for each channel count.
+        const int* pAzimuthSpacings = &pLegacyAzimuths[6 * (mNumChannels - 1)];
+        int numAzimuths = mNumPannerVoices;
+        for (int i = 0; i < numAzimuths; ++i)
         {
-            const f32 lfAzimuth = static_cast<f32>(
-                static_cast<u32>(lpAzimuth[luVoice] + aiAzimuth) & 0xFFFFu) *
-                0.0054931641f;
-            if (lfAzimuth != mafPreviousAzimuths[luVoice])
+            int channelAzimuth = (pAzimuthSpacings[i] + azimuth) & 0xFFFF;
+            float fazimuth = static_cast<f32>(channelAzimuth) * 0.0054931641f /* 0x820AD9B0 */;
+            if (mafPreviousAzimuths[i] != fazimuth)
             {
-                rw::audio::core::PlugIn::SetAttribute(
-                    mpPan2D[luVoice], 0, lfAzimuth);
-                mafPreviousAzimuths[luVoice] = lfAzimuth;
+                mafPreviousAzimuths[i] = fazimuth;
+                mpPan2D[i]->SetAttribute(mpRwacSystem, 0, fazimuth);
             }
         }
     }
 
-    void AemsRWSamplePlayer::GetOutputs(int aiNumOutputs, int* apValues)
+    void AemsRWSamplePlayer::GetOutputs(int numOutputs, int* pValues)
     {
-        if (!apValues || aiNumOutputs <= 0)
-            return;
-        std::memset(apValues, 0, sizeof(int) * aiNumOutputs);
-        if (mpVoice && mpVoice->mucState != 2)
-            apValues[0] = 1;
-        if (aiNumOutputs < 3 || !mpSndPlayer)
-            return;
+        CGS_ASSERT_AT(mPauseState == PAUSESTATE_UNPAUSED, "mPauseState == PAUSESTATE_UNPAUSED",
+                      CGS_ARTIST_FILE, 286);
 
-        f32 lfCurrentRequest = 0.0f;
-        mpSndPlayer->GetAttribute(0, &lfCurrentRequest);
-        f64 ldPosition = 0.0;
-        f64 ldLength = mSampleLength;
-        if (lfCurrentRequest >= mRequestHandle)
+        for (int i = 0; i < numOutputs; ++i)
+            pValues[i] = 0;
+
+        // An expelled voice reports nothing.
+        if (mpVoice->IsExpelled())
+            return;
+        if (mNumPannerVoices > 1)
         {
-            const rw::audio::core::SndPlayer1* lpSndPlayer =
-                static_cast<const rw::audio::core::SndPlayer1*>(mpSndPlayer);
-            ldPosition = lpSndPlayer->GetSamplePositionAttribute();
-            ldLength = lpSndPlayer->GetSampleLengthAttribute();
+            for (int i = 0; i < mNumPannerVoices; ++i)
+            {
+                if (mpPannerVoice[i]->IsExpelled())
+                    return;
+            }
         }
-        apValues[1] = static_cast<int>((ldLength - ldPosition) * 1000.0);
-        apValues[2] = static_cast<int>(ldPosition * 1000.0);
+
+        pValues[0] = 1;
+
+        float currentRequest;
+        mpSndPlayer->GetAttribute(0, &currentRequest);
+        CGS_ASSERT_AT(currentRequest <= mRequestHandle, "currentRequest <= mRequestHandle", CGS_ARTIST_FILE, 322);
+        if (currentRequest < mRequestHandle)
+        {
+            pValues[2] = 0;
+            pValues[1] = static_cast<int>(mSampleLength * 1000.0);
+        }
+        else
+        {
+            double currentPosition;
+            mpSndPlayer->GetAttribute(1, &currentPosition);
+            double sampleLength;
+            mpSndPlayer->GetAttribute(2, &sampleLength);
+            pValues[2] = static_cast<int>(currentPosition * 1000.0);
+            pValues[1] = static_cast<int>((mSampleLength - currentPosition) * 1000.0);
+        }
     }
 }
 }

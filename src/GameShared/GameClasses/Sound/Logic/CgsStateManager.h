@@ -206,7 +206,7 @@ public:
     // function set (it cascades into the State machine); declared so leaves can name
     // it, body left to the State-machine group.
     // FLAG (declared-only): no body here -- see CgsState.* / the State group.
-    bool PrepareStates(s32 liStateMask, s32 liInstancesPerState, s32 liStartState);
+    bool PrepareStates(s32 liEffectFlags, u32 luNumStates, s32 liForcedEffectControls);
 
     // Content registry @ 0x826AC9F8 / 0x826C7740. The key is the playback Name
     // stored at element +0 and the returned Content is the embedded sub-object at

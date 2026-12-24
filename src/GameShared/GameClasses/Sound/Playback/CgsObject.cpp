@@ -50,7 +50,7 @@ void* Content::GetData(EContentState aeExpectedState)
     // signed (cmpw) with the argument; the message streams "Content : ", the content spec's inline path (spec + 0x10, 0x820AE3F4
     // and the null-substituting operator<<) and a newline (0x82001CC4).
     CGS_ASSERT_STREAM_AT(aeExpectedState == mu8ContentState,
-                         "Content : " << mContentSpec.GetPath() << "\n", CGS_ARTIST_FILE_CGSCONTENT_H, 530);
+                         "Content : " << GetContentSpec().macFullPath << "\n", CGS_ARTIST_FILE_CGSCONTENT_H, 530);
     return DoGetData();
 }
 

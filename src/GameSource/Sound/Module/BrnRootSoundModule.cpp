@@ -349,7 +349,7 @@ namespace Module
                         CgsResource::ResourcePtr<CgsSound::Playback::Registry>
                             lRegistry(lHandle);
                         mLogicModule.GetPlaybackModule().AddRegistry(
-                            *lRegistry, luRegistryId);
+                            *lRegistry, static_cast<CgsSound::Playback::Module::ERegistryDestination>(luRegistryId));
                     }
                     else if (luRegistryId >= 4)
                     {

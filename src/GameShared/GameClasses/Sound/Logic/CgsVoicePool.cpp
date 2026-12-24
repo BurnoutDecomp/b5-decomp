@@ -64,11 +64,7 @@ bool VoicePoolBase::Prepare(PooledVoice* lpaPooledVoices, u32 luNumVoiceProxies)
 
     for (u32 luIndex = 0; luIndex < luNumVoiceProxies; ++luIndex)
     {
-        PooledVoice& lrSlot = mpaPooledVoices[luIndex];
-        lrSlot.mfSecondaryGain = 1.0f;          // stfs +0x50
-        lrSlot.mWrapper.Prepare();              // the +0x04..+0x30 / +0x44 / +0x48 / +0x4C store set
-        lrSlot.muAge   = 0;                     // stw +0x54
-        lrSlot.mbInUse = 0;                     // stb +0x58
+        mpaPooledVoices[luIndex].Prepare();
     }
 
     muPooledVoiceCount = luNumVoiceProxies;

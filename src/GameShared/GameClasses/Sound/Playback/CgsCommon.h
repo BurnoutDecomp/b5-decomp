@@ -117,10 +117,14 @@ private:
         HashNode*       mpLess;     // CgsCommon.h:286  (+8)  subtree: lower hash
         HashNode*       mpMore;     // CgsCommon.h:287  (+0xC) subtree: higher hash
 
-        // HashNode::Clear() (CgsCommon.h:274) zeroes the four words. In Store it
-        // is INLINED (the four `stw r9,...` stores), so it is not called out as a
-        // separate function here. The standalone Clear()/ctor/Dump/Traverse are
-        // DEFERRED to the HashNode TU. FLAG.
+        // CgsCommon.h:274, statements :86..:89 of the PS3 line table (inlined into Store).
+        void Clear()
+        {
+            mHash     = 0;
+            mkpacName = 0;
+            mpLess    = 0;
+            mpMore    = 0;
+        }
     };
 
     // CgsCommon.h:292. The global name-interning side-table: 32 BST buckets over

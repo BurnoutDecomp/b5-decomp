@@ -77,6 +77,16 @@ struct PooledVoice
     // DWARF lists both (header-inline accessors of the pool bookkeeping).
     u32  GetAge() const { return muAge; }
     void SetSecondaryGain(f32 lfSecondaryGain) { mfSecondaryGain = lfSecondaryGain; }
+
+    // CgsPooledVoice.h:87 `bool Prepare()` (ARTIST VoicePoolBase::Prepare 0x826B65B4..0x826B660C, inlined).
+    bool Prepare()
+    {
+        mfSecondaryGain = 1.0f;
+        mWrapper.Prepare();
+        muAge = 0;
+        mbInUse = 0;
+        return true;
+    }
 };
 
 // VoiceWrapper state values the pool tests.

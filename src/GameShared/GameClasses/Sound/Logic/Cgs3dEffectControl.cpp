@@ -21,9 +21,12 @@
 #include "GameShared/GameClasses/Sound/Logic/Cgs3dEffectControl.h"
 #define KAC_CGS3DEFFECTCONTROL_H "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/Cgs3dEffectControl.h"  // ARTIST 0x820AB7E8
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/maskscalar_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"   // rw::math::vpu::ACos
+#include "rw/math/vpu/vector2_operation.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsSoundLogicModule.h"
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
-#include "SDKs/XboxMath/XMVectorACos.h"   // XboxMath::XMVectorACos (X360 0x821F0980)
 
 #include <vectorintrinsics.h>
 #include <cmath>
@@ -147,123 +150,71 @@ void Cgs3dEffectControl::UpdateParams(f32 afDeltaTime)
 }
 
 s32 Cgs3dEffectControl::GetPanningAngle(
-    MicrophoneSystem& arMicSystem, MicrophoneSystem::EMicPositions aePosition)
+    MicrophoneSystem& lpMicrophoneSystem, MicrophoneSystem::EMicPositions leMicrophonePosition)
 {
-    // ARTIST 0x826DBEA0: the permute selects x,z,x,x; the two VMX
-    // normalisations have one and two Newton refinements respectively.
-    __declspec(align(16)) static const u8 kauPlanar[16] =
-        {0,1,2,3,24,25,26,27,0,1,2,3,0,1,2,3};
-    const __vector4 lvPermute = __lvx(kauPlanar, 0);
-    const __vector4 lvEmitter = __lvx(mpEmitterPosition, 0);
-    const rw::math::vpu::Vector3 lPosition =
-        arMicSystem.GetMicrophone(aePosition, MicrophoneSystem::E_PLAYER_1)->GetCurPosition();
-    const __vector4 lvPosition = __lvx(&lPosition, 0);
-    const __vector4 lvDelta = __vsubfp(__vperm(lvEmitter, lvEmitter, lvPermute),
-                                       __vperm(lvPosition, lvPosition, lvPermute));
-    const __vector4 lvDeltaSquared = __vmulfp(lvDelta, lvDelta);
-    const __vector4 lvDistanceSquared = __vaddfp(__vspltw(lvDeltaSquared, 0),
-                                                  __vspltw(lvDeltaSquared, 1));
-    const __vector4 lvInRange = __vcmpgefp(lvDistanceSquared, KVF_MINIMUM_DISTANCE_SQUARED.GetVector());
-    const __vector4 lvNotInRange = __vnor(lvInRange, lvInRange);
-    unsigned int luComparison;
-    __vcmpeqfpR(lvNotInRange, __vspltisw(0), &luComparison);
-    if (!XMComparisonAllTrue(luComparison))
-        return 0;
-
-    const __vector4 lvOne = XMVectorReplicate(1.0f);
-    const __vector4 lvHalf = XMVectorReplicate(0.5f);
-    __vector4 lvEstimate = __vrsqrtefp(lvDistanceSquared);
-    __vector4 lvSquared = __vmulfp(lvEstimate, lvEstimate);
-    __vector4 lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-    __vector4 lvError = __vnmsubfp(lvDistanceSquared, lvSquared, lvOne);
-    lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-    const __vector4 lvNormalDelta = __vmulfp(lvDelta, lvEstimate);
-
-    const rw::math::vpu::Vector3 lDirection =
-        arMicSystem.GetMicrophone(aePosition, MicrophoneSystem::E_PLAYER_1)->GetDirection();
-    const __vector4 lvRawDirection = __lvx(&lDirection, 0);
-    const __vector4 lvDirection = __vperm(lvRawDirection, lvRawDirection, lvPermute);
-    const __vector4 lvDirectionSquared = __vmulfp(lvDirection, lvDirection);
-    const __vector4 lvDirectionLengthSquared = __vaddfp(__vspltw(lvDirectionSquared, 0),
-                                                         __vspltw(lvDirectionSquared, 1));
-    lvEstimate = __vrsqrtefp(lvDirectionLengthSquared);
-    lvSquared = __vmulfp(lvEstimate, lvEstimate);
-    lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-    lvError = __vnmsubfp(lvDirectionLengthSquared, lvSquared, lvOne);
-    lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-    lvSquared = __vmulfp(lvEstimate, lvEstimate);
-    lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-    lvError = __vnmsubfp(lvDirectionLengthSquared, lvSquared, lvOne);
-    lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-    const __vector4 lvNormalDirection = __vmulfp(lvDirection, lvEstimate);
-
-    // The binary samples direction a second time for the dot-product path.
-    const rw::math::vpu::Vector3 lDotDirection =
-        arMicSystem.GetMicrophone(aePosition, MicrophoneSystem::E_PLAYER_1)->GetDirection();
-    const __vector4 lvDotRaw = __lvx(&lDotDirection, 0);
-    const __vector4 lvDotDirection = __vperm(lvDotRaw, lvDotRaw, lvPermute);
-    const __vector4 lvDotSquared = __vmulfp(lvDotDirection, lvDotDirection);
-    const __vector4 lvDotLengthSquared = __vaddfp(__vspltw(lvDotSquared, 0),
-                                                   __vspltw(lvDotSquared, 1));
-    lvEstimate = __vrsqrtefp(lvDotLengthSquared);
-    lvSquared = __vmulfp(lvEstimate, lvEstimate);
-    lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-    lvError = __vnmsubfp(lvDotLengthSquared, lvSquared, lvOne);
-    lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-    lvSquared = __vmulfp(lvEstimate, lvEstimate);
-    lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-    lvError = __vnmsubfp(lvDotLengthSquared, lvSquared, lvOne);
-    lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-    const __vector4 lvDotProducts = __vmulfp(__vmulfp(lvDotDirection, lvEstimate), lvNormalDelta);
-    const __vector4 lvDot = __vaddfp(__vspltw(lvDotProducts, 0), __vspltw(lvDotProducts, 1));
-    const __vector4 lvAngle = __vmulfp(::XMVectorACos(lvDot), KVF_PANNING_COEFFICIENT.GetVector());
-    const __vector4 lvCross = __vsubfp(
-        __vmulfp(__vspltw(lvNormalDelta, 0), __vspltw(lvNormalDirection, 1)),
-        __vmulfp(__vspltw(lvNormalDelta, 1), __vspltw(lvNormalDirection, 0)));
-    const __vector4 lvResult = __vsel(lvAngle, __vsubfp(KVF_FULL_SCALE_PAN.GetVector(), lvAngle),
-                                       __vcmpgtfp(lvCross, __vspltisw(0)));
-    return static_cast<s32>(lvResult.x);
+    const rw::math::vpu::Vector2 lEmitterPos = Flatten(*mpEmitterPosition);
+    const rw::math::vpu::Vector2 lVectorBetween =
+        lEmitterPos - lpMicrophoneSystem.GetMicrophone(leMicrophonePosition, MicrophoneSystem::E_PLAYER_1)->Get2dCurPosition();
+    const rw::math::vpu::MaskScalar lvbTooSmall = rw::math::vpu::CompLessThan(rw::math::vpu::MagnitudeSquared(lVectorBetween), KVF_MINIMUM_DISTANCE_SQUARED);
+    if (!lvbTooSmall.GetBool())
+    {
+        const rw::math::vpu::Vector2 lNormalizedVectorBetween = rw::math::vpu::NormalizeFast(lVectorBetween);
+        const rw::math::vpu::Vector2 lNormalizedMicDirection =
+            rw::math::vpu::Normalize(lpMicrophoneSystem.GetMicrophone(leMicrophonePosition, MicrophoneSystem::E_PLAYER_1)->Get2dDirection());
+        const rw::math::vpu::VecFloat lvfDotProduct =
+            rw::math::vpu::Dot(rw::math::vpu::Normalize(lpMicrophoneSystem.GetMicrophone(leMicrophonePosition, MicrophoneSystem::E_PLAYER_1)->Get2dDirection()),
+                lNormalizedVectorBetween);
+        rw::math::vpu::VecFloat lvfPanningAngle = KVF_PANNING_COEFFICIENT * rw::math::vpu::ACos(lvfDotProduct);
+        const rw::math::vpu::MaskScalar lvbLeft = rw::math::vpu::CompGreaterThan(
+            lNormalizedVectorBetween.X() * lNormalizedMicDirection.Y() - lNormalizedVectorBetween.Y() * lNormalizedMicDirection.X(),
+            rw::math::vpu::VecFloat(__vspltisw(0)));
+        lvfPanningAngle = rw::math::vpu::Select(lvbLeft, KVF_FULL_SCALE_PAN - lvfPanningAngle, lvfPanningAngle);
+        return static_cast<s32>(static_cast<f32>(lvfPanningAngle));
+    }
+    return 0;
 }
 
-void Cgs3dEffectControl::UpdateDoppler(f32 afDeltaTime, s32 aiPlayer)
+void Cgs3dEffectControl::UpdateDoppler(f32 lfFrameTime, s32 liPlayerNum)
 {
     if (!mpEmitterPosition)
         return;
 
-    MicrophoneSystem& lrMicSystem =
-        GetLogicModule()->GetEnvironment().GetMicrophoneSystem();
-    // ARTIST @ 0x826A4E90: both samples use the requested player microphone.
-    // The histories are updated in reverse order: history 1 feeds mixer slot 13.
-    for (s32 liMic = 1; liMic >= 0; --liMic)
+    MicrophoneSystem& lpMicrophoneSystem = GetLogicModule()->GetEnvironment().GetMicrophoneSystem();
+
+    const rw::math::vpu::Vector3 lDistanceToPlayer = *mpEmitterPosition
+        - lpMicrophoneSystem.GetMicrophone(MicrophoneSystem::E_MIC_PLAYER, liPlayerNum)->GetCurPosition();
+    mfDistanceToMic[MicrophoneSystem::E_MIC_PLAYER].Update(rw::math::vpu::Magnitude(lDistanceToPlayer));
+    f32 lVel = mfDistanceToMic[MicrophoneSystem::E_MIC_PLAYER].GetCurrent() - mfDistanceToMic[MicrophoneSystem::E_MIC_PLAYER].GetPrevious();
+    mfVelocityToMic[MicrophoneSystem::E_MIC_PLAYER].Update(lVel / (lfFrameTime != 0.0f ? lfFrameTime : 1.0f));
+
+    // The camera distance is taken from the player microphone too (li r4, 1 at 0x826A4FA4).
+    const rw::math::vpu::Vector3 lDistanceToCamera = *mpEmitterPosition
+        - lpMicrophoneSystem.GetMicrophone(MicrophoneSystem::E_MIC_PLAYER, liPlayerNum)->GetCurPosition();
+    mfDistanceToMic[MicrophoneSystem::E_MIC_CAMERA].Update(rw::math::vpu::Magnitude(lDistanceToCamera));
+    lVel = mfDistanceToMic[MicrophoneSystem::E_MIC_CAMERA].GetCurrent() - mfDistanceToMic[MicrophoneSystem::E_MIC_CAMERA].GetPrevious();
+    mfVelocityToMic[MicrophoneSystem::E_MIC_CAMERA].Update(lVel / (lfFrameTime != 0.0f ? lfFrameTime : 1.0f));
+
+    if (GetDMixIOPtr())
     {
-        const rw::math::vpu::Vector3& lrMicPos =
-            lrMicSystem.GetMicrophone(
-                MicrophoneSystem::E_MIC_PLAYER,
-                static_cast<MicrophoneSystem::EPlayer>(aiPlayer))
-                ->GetMicrophoneMatrix().GetCurrent().wAxis;
-        const f32 lfDistance = rw::math::vpu::Length(*mpEmitterPosition - lrMicPos);
-        const f32 lfPrevious = mfDistanceToMic[liMic].GetCurrent();
-        mfDistanceToMic[liMic].Update(lfDistance);
-        const f32 lfVelocity = (lfDistance - lfPrevious) /
-            (afDeltaTime == 0.0f ? 1.0f : afDeltaTime);
-        mfVelocityToMic[liMic].Update(lfVelocity);
-    }
-    if (!GetDMixIOPtr())
-        return;
-    for (s32 liMic = 1; liMic >= 0; --liMic)
-    {
-        const f32 lfVelocity = mfVelocityToMic[liMic].GetCurrent();
-        const f32 lfPreviousVelocity = mfVelocityToMic[liMic].GetPrevious();
-        if ((lfVelocity < 0.0f && lfPreviousVelocity > 0.0f) ||
-            (lfVelocity > 0.0f && lfPreviousVelocity < 0.0f))
+        // A velocity that changed its sign since the last frame raises the crossing flag of its microphone.
+        if ((mfVelocityToMic[MicrophoneSystem::E_MIC_PLAYER].GetCurrent() < 0.0f
+             && mfVelocityToMic[MicrophoneSystem::E_MIC_PLAYER].GetPrevious() > 0.0f)
+            || (mfVelocityToMic[MicrophoneSystem::E_MIC_PLAYER].GetCurrent() > 0.0f
+                && mfVelocityToMic[MicrophoneSystem::E_MIC_PLAYER].GetPrevious() < 0.0f))
         {
-            const s32 liFlag = liMic == 1 ? static_cast<s32>(0x80000000u)
-                                          : 0x40000000;
-            SetMixerInputValueUnbound(
-                15, GetDMixIOPtr()->GetDMixInput(15) | liFlag);
+            const s32 nvar = GetMixerInputValue(15);
+            SetMixerInputValueUnbound(15, nvar | 0x80000000);
         }
-        SetMixerInputValueUnbound(14 - liMic,
-                                  static_cast<s32>(lfVelocity * 100.0f));
+        if ((mfVelocityToMic[MicrophoneSystem::E_MIC_CAMERA].GetCurrent() < 0.0f
+             && mfVelocityToMic[MicrophoneSystem::E_MIC_CAMERA].GetPrevious() > 0.0f)
+            || (mfVelocityToMic[MicrophoneSystem::E_MIC_CAMERA].GetCurrent() > 0.0f
+                && mfVelocityToMic[MicrophoneSystem::E_MIC_CAMERA].GetPrevious() < 0.0f))
+        {
+            const s32 nvar = GetMixerInputValue(15);
+            SetMixerInputValueUnbound(15, nvar | 0x40000000);
+        }
+        SetMixerInputValueUnbound(13, static_cast<s32>(mfVelocityToMic[MicrophoneSystem::E_MIC_PLAYER].GetCurrent() * 100.0f));
+        SetMixerInputValueUnbound(14, static_cast<s32>(mfVelocityToMic[MicrophoneSystem::E_MIC_CAMERA].GetCurrent() * 100.0f));
     }
 }
 
@@ -314,47 +265,31 @@ void Cgs3dEffectControl::SetMixerInputValueUnbound(s32 aiSlot, s32 aiValue)
 // is used here. FLAG: the two-player branch is an unconditional assert tripwire (not
 // implemented in the shipped build).
 // ---------------------------------------------------------------------------
-void Cgs3dEffectControl::Generate3DParams(s32 /*aiUnused*/)
+void Cgs3dEffectControl::Generate3DParams(s32 /*lnPlayer*/)
 {
     CGS_ASSERT_AT(mpEmitterPosition, "mpEmitterPosition", CGS_ARTIST_CGS3DEFFECTCONTROL_FILE, 127);
 
-    MicrophoneSystem& lrMicSystem =
-        GetLogicModule()->GetEnvironment().GetMicrophoneSystem();
-
-    if (lrMicSystem.GetNumberOfPlayers() == 1)
+    MicrophoneSystem& lpMicrophoneSystem = GetLogicModule()->GetEnvironment().GetMicrophoneSystem();
+    if (lpMicrophoneSystem.GetNumberOfPlayers() == 1)
     {
         if (GetDMixIOPtr())
         {
-            const rw::math::vpu::Vector3& lrEmitterPos = *mpEmitterPosition;
+            SetMixerInputValueUnbound(3, GetPanningAngle(lpMicrophoneSystem, MicrophoneSystem::E_MIC_CAMERA));
+            f32 fDistToObj = rw::math::vpu::Magnitude(
+                lpMicrophoneSystem.GetMicrophone(MicrophoneSystem::E_MIC_CAMERA, MicrophoneSystem::E_PLAYER_1)->GetCurPosition()
+                - *mpEmitterPosition) * 100.0f;
+            SetMixerInputValueUnbound(1, static_cast<s32>(fDistToObj));
 
-            // slot 3: panning angle to mic 0 (E_MIC_CAMERA).
-            s32 liAngle0 = GetPanningAngle(lrMicSystem, MicrophoneSystem::E_MIC_CAMERA);
-            SetMixerInputValueUnbound(3, liAngle0);
-
-            // slot 1: distance emitter -> mic 0 listener position (micSys+0x40), *100.
-            const rw::math::vpu::Vector3& lrMic0Pos =
-                lrMicSystem.GetMicrophone(MicrophoneSystem::E_MIC_CAMERA,
-                                          MicrophoneSystem::E_PLAYER_1)
-                    ->GetMicrophoneMatrix().GetCurrent().wAxis;
-            f32 lfDist0 = rw::math::vpu::Length(lrMic0Pos - lrEmitterPos) * 100.0f;
-            SetMixerInputValueUnbound(1, static_cast<s32>(lfDist0));
-
-            // slot 2: panning angle to mic 1 (E_MIC_PLAYER).
-            s32 liAngle1 = GetPanningAngle(lrMicSystem, MicrophoneSystem::E_MIC_PLAYER);
-            SetMixerInputValueUnbound(2, liAngle1);
-
-            // slot 0: distance emitter -> mic 1 listener position (micSys+0x180), *100.
-            const rw::math::vpu::Vector3& lrMic1Pos =
-                lrMicSystem.GetMicrophone(MicrophoneSystem::E_MIC_PLAYER,
-                                          MicrophoneSystem::E_PLAYER_1)
-                    ->GetMicrophoneMatrix().GetCurrent().wAxis;
-            f32 lfDist1 = rw::math::vpu::Length(lrMic1Pos - lrEmitterPos) * 100.0f;
-            SetMixerInputValueUnbound(0, static_cast<s32>(lfDist1));
+            SetMixerInputValueUnbound(2, GetPanningAngle(lpMicrophoneSystem, MicrophoneSystem::E_MIC_PLAYER));
+            fDistToObj = rw::math::vpu::Magnitude(
+                lpMicrophoneSystem.GetMicrophone(MicrophoneSystem::E_MIC_PLAYER, MicrophoneSystem::E_PLAYER_1)->GetCurPosition()
+                - *mpEmitterPosition) * 100.0f;
+            SetMixerInputValueUnbound(0, static_cast<s32>(fDistToObj));
         }
     }
-    else if (lrMicSystem.GetNumberOfPlayers() != 0)
+    else if (lpMicrophoneSystem.GetNumberOfPlayers() != 0)
     {
-        CGS_FAIL("Two Player game not supported yet. Needs some work.");
+        CGS_FAIL_AT("Two Player game not supported yet. Needs some work.", CGS_ARTIST_CGS3DEFFECTCONTROL_FILE, 157);
     }
 }
 

@@ -75,71 +75,40 @@ Registry::Registry(const RegistrySpec& lSpec)
 // =============================================================================
 bool Registry::AddEntity(const Entity& lEntity)
 {
-    // if (mu32EntityCount >= mu32EntityCapacity) return false. X360: `if (*a1 <
-    // a1[1])` guards the whole body; the fall-through (loc_82692F10) returns 0.
-    if (mu32EntityCount >= mu32EntityCapacity)
+    if (mu32EntityCount < mu32EntityCapacity)
     {
-        return false;
-    }
+        CGS_ASSERT_STREAM_AT(lEntity.mTypeName.GetValue() != 0, "Improperly initialized Entity.",
+                             CGS_ARTIST_CGSREGISTRY_H_FILE, 305);
 
-    // The entity must be initialised: its type-name must be set. X360 tests
-    // `a2[1]` (mTypeName.mHash) != 0 (CgsRegistry.h:305).
-    CGS_ASSERT_AT(lEntity.mTypeName.GetValue() != 0, "Improperly initialized Entity.", CGS_ARTIST_CGSREGISTRY_H_FILE, 305);
+        uintptr_t luNameHash = lEntity.mName.GetValue();
+        uintptr_t luMaskedHash = (luNameHash >> 1) & muNameHashMask;
+        CGS_ASSERT_STREAM_AT(luMaskedHash < mu32EntityCapacity, "Masked hash has gone out of range\n",
+                             CGS_ARTIST_CGSREGISTRY_H_FILE, 311);
 
-    // Masked hash = (mName.mHash >> 1) & muNameHashMask. X360: `(*a2 >> 1) & a1[6]`.
-    uintptr_t luMaskedHash = (lEntity.mName.GetValue() >> 1) & muNameHashMask;
-
-    // The masked hash must land inside the slot array (CgsRegistry.h:311).
-    CGS_ASSERT_AT(luMaskedHash < mu32EntityCapacity, "Masked hash has gone out of range\n", CGS_ARTIST_CGSREGISTRY_H_FILE, 311);
-
-    const Entity** lppSlot = GetFirstEntity();
-    u32 luIndex;
-
-    // First probe span: from the masked hash up to capacity, looking for an empty
-    // slot. X360: starts at v11 = &slots[v6], scans while *v11 != 0, stops when
-    // v10 reaches capacity (then wraps via LABEL_10).
-    bool lbFound = false;
-    if (luMaskedHash < mu32EntityCapacity)
-    {
-        for (luIndex = static_cast<u32>(luMaskedHash);
-             luIndex < mu32EntityCapacity;
-             ++luIndex)
+        // The first empty slot from the masked hash on, wrapping round to the start.
+        u32 luStart = static_cast<u32>(luMaskedHash);
+        u32 luIndex;
+        const Entity** lppEntity = GetFirstEntity();
+        for (luIndex = luStart; luIndex < mu32EntityCapacity; ++luIndex)
         {
-            if (lppSlot[luIndex] == 0)
+            if (lppEntity[luIndex] == 0)
             {
-                lbFound = true;
-                break;
+                lppEntity[luIndex] = &lEntity;
+                ++mu32EntityCount;
+                return true;
+            }
+        }
+        for (luIndex = 0; luIndex < luStart; ++luIndex)
+        {
+            if (lppEntity[luIndex] == 0)
+            {
+                lppEntity[luIndex] = &lEntity;
+                ++mu32EntityCount;
+                return true;
             }
         }
     }
-
-    // Wrap span: from 0 up to the masked hash. X360 LABEL_10: v10 = 0; if (v6)
-    // scan slots[0..v6) for an empty slot. If v6 == 0 (nothing to wrap into) the
-    // table is full -> return 0.
-    if (!lbFound)
-    {
-        if (luMaskedHash == 0)
-        {
-            return false;
-        }
-        for (luIndex = 0; luIndex < static_cast<u32>(luMaskedHash); ++luIndex)
-        {
-            if (lppSlot[luIndex] == 0)
-            {
-                lbFound = true;
-                break;
-            }
-        }
-        if (!lbFound)
-        {
-            return false;
-        }
-    }
-
-    // Insert. X360 LABEL_16: slots[idx] = &entity; ++count; return 1.
-    lppSlot[luIndex] = &lEntity;
-    ++mu32EntityCount;
-    return true;
+    return false;
 }
 
 void Registry::FixUp()
@@ -192,56 +161,41 @@ const Entity* Registry::Import(u8* apu8Base, const Entity& arEntity,
     return lpImported;
 }
 
-Registry& Registry::operator+=(Registry& arOther)
+Registry& Registry::operator+=(Registry& lOther)
 {
-    arOther.Resolve(*this);
+    lOther.Resolve(*this);
 
-    CGS_ASSERT_AT(mpu8Data != 0, "mpu8Data", CGS_ARTIST_CGSREGISTRY_FILE, 45);
-    CGS_ASSERT_AT(arOther.mpu8Data != 0, "lOther.mpu8Data", CGS_ARTIST_CGSREGISTRY_FILE, 46);
-    CGS_ASSERT_AT(arOther.mu32EntityCount <=
-                   (mu32EntityCapacity - mu32EntityCount),
-               "The Registry has overgrown it's entity limits", CGS_ARTIST_CGSREGISTRY_FILE, 58);
+    CGS_ASSERT_AT(mpu8Data, "mpu8Data", CGS_ARTIST_CGSREGISTRY_FILE, 45);
+    CGS_ASSERT_AT(lOther.mpu8Data, "lOther.mpu8Data", CGS_ARTIST_CGSREGISTRY_FILE, 46);
+    CGS_ASSERT_STREAM_AT(lOther.GetEntityCount() <= GetAvailableEntityCount(),
+        "The Registry has overgrown it's entity limits by ["
+            << lOther.mu32EntityCount - GetAvailableEntityCount() << "] entities.",
+        CGS_ARTIST_CGSREGISTRY_FILE, 58);
+    CGS_ASSERT_STREAM_AT(lOther.GetUsedSpace() <= GetAvailableSpace(),
+        "The Registry has overgrown it's size by ["
+            << lOther.GetUsedSpace() - GetAvailableSpace() << " ] bytes.",
+        CGS_ARTIST_CGSREGISTRY_FILE, 62);
 
-    const size_t luOtherDataUsed = static_cast<size_t>(
-        arOther.mpu8Data - arOther.GetDataStart());
-    const size_t luDataRemaining = static_cast<size_t>(
-        GetDataStart() + muDataSize - mpu8Data);
-    CGS_ASSERT_AT(luOtherDataUsed <= luDataRemaining,
-               "The Registry has overgrown it's size", CGS_ARTIST_CGSREGISTRY_FILE, 62);
+    const Entity** lppOtherEntity = lOther.GetFirstEntity();
 
-    u8* lpu8DestinationBase = mpu8Data;
-    std::memcpy(lpu8DestinationBase, arOther.GetDataStart(), luOtherDataUsed);
-    mpu8Data += luOtherDataUsed;
+    std::memcpy(mpu8Data, lOther.GetDataStart(), lOther.GetUsedSpace());
+    u8* lpu8BaseAddress = mpu8Data;
+    mpu8Data += lOther.GetUsedSpace();
 
-    const size_t luOtherStringsUsed = arOther.muStringTableSize != 0
-        ? static_cast<size_t>(arOther.mpcStringTable - arOther.GetStringTableStart())
-        : 0u;
-    const size_t luStringsUsed = muStringTableSize != 0
-        ? static_cast<size_t>(mpcStringTable - GetStringTableStart())
-        : 0u;
-    // ARTIST @0x826C0650 conditionally copies the string arena only when it
-    // fits; the main/factory registries deliberately have zero string capacity
-    // because Module::ImportStringTable owns those debug-name strings.  There is
-    // no assert on the non-fitting branch.
-    const size_t luStringsRemaining =
-        muStringTableSize >= luStringsUsed
-            ? muStringTableSize - luStringsUsed
-            : 0u;
-    if (luOtherStringsUsed != 0 && luOtherStringsUsed <= luStringsRemaining)
+    // The strings are copied only when they fit (0x826C0654).
+    if (lOther.GetUsedStringTable() <= GetAvailableStringTable())
     {
-        std::memcpy(mpcStringTable, arOther.GetStringTableStart(), luOtherStringsUsed);
-        mpcStringTable += luOtherStringsUsed;
+        std::memcpy(mpcStringTable, lOther.GetStringTableStart(), lOther.GetUsedStringTable());
+        mpcStringTable += lOther.GetUsedStringTable();
     }
 
-    const Entity* const* lppOtherEntity = arOther.GetFirstEntity();
-    for (u32 luI = 0; luI < arOther.mu32EntityCapacity; ++luI)
+    for (u32 lu32I = 0; lu32I < lOther.mu32EntityCapacity; ++lu32I)
     {
-        if (lppOtherEntity[luI] == 0)
-            continue;
-
-        const Entity* lpImported =
-            Import(lpu8DestinationBase, *lppOtherEntity[luI], arOther);
-        AddEntity(*lpImported);
+        if (lppOtherEntity[lu32I] != 0)
+        {
+            const Entity* lpkEntity = Import(lpu8BaseAddress, *lppOtherEntity[lu32I], lOther);
+            AddEntity(*lpkEntity);
+        }
     }
     return *this;
 }

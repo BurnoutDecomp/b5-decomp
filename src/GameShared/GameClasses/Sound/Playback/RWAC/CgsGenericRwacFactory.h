@@ -23,6 +23,9 @@
 // process-wide RenderWare default.
 // ============================================================================
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "rw/audio/core/PlugIn.h"   // rw::audio::core::System (RwacLock's bodies)
+
 namespace rw
 {
 namespace audio
@@ -56,8 +59,19 @@ class RwacLock
 public:
     // @ 0x826810F8. Store the System (falling back to the default when null), assert
     // one is available, and take its lock.
-    RwacLock(rw::audio::core::System* apSystem);
-    ~RwacLock();
+    RwacLock(rw::audio::core::System* apSystem)
+        : mpSystem(apSystem)
+    {
+        if (mpSystem == 0)
+        {
+            mpSystem = rw::audio::core::System::GetInstance();
+            CGS_ASSERT_AT(mpSystem, "mpSystem",
+                "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h", 59);
+        }
+        mpSystem->Lock();
+    }
+
+    ~RwacLock() { mpSystem->Unlock(); }   // CgsGenericRwacFactory.h:66
 
 private:
     rw::audio::core::System* mpSystem;   // +0x00  CgsGenericRwacFactory.h:72 (DWARF)

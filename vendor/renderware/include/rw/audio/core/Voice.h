@@ -164,6 +164,8 @@ public:
     // sizeof(VoiceSetPriorityCommand) (24), matching the producer's cursor advance.
     static int SetPriorityHandler(Command *cmd);
 
+    bool IsExpelled() const { return mucState == 2; }   // DWARF voice.h:489 (inlined in 0x8268A7E8)
+
     // ---- layout (X360 byte offsets in the file-header comment; x64 widths, by-name access) ----
     // The per-voice mix-cost stat block (semantics grounded by Mixer::Execute
     // @0x82B6D900; formerly the mafBandFreq/mUnk0C guesses).

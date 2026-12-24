@@ -61,6 +61,20 @@ enum
     KI_GINSU_OLD_BYTES = KI_GINSU_OLD_BLOCKS * KI_GINSU_RECORD_BYTES  // 152
 };
 
+// ginsuplayer.h:23: add a block to the running size, aligned first.
+inline void GinsuLinearAllocAddSize(unsigned int &totalSize, unsigned int size, unsigned int alignment)
+{
+    totalSize = ((totalSize + alignment - 1) & ~(alignment - 1)) + size;
+}
+
+// ginsuplayer.h:32: place a block at the next aligned address of the memory block and step past it.
+template <class TAddress, class TMemBlock>
+inline void GinsuLinearAlloc(TAddress &addr, TMemBlock &memBlock, unsigned int size, unsigned int alignment)
+{
+    addr = (memBlock + alignment - 1) & ~static_cast<TMemBlock>(alignment - 1);
+    memBlock = addr + size;
+}
+
 // -------------------------------------------------------------------------------------
 // GinsuPlayer -- console sizeof 0x1D0, followed by the copied frequency/cycle tables in an
 // over-allocated tail (which is why GetSize is content-dependent).
@@ -69,6 +83,7 @@ class GinsuPlayer : public PlugIn
 {
 public:
     enum { KU_GUID = 0x476E7330u };   // 'Gns0'
+    static const int TableSize = 4096;   // ginsuplayer.h:45
 
     enum Attribute
     {
@@ -122,11 +137,6 @@ public:
     static int    PlayHandler(Command *apCommand);                            // @0x826A4100
     static int    StopHandler(Command *apCommand);                            // @0x8268B1B8
 
-    // The host layout helper BOTH GetSize and PlayHandler must agree on: where the copied
-    // tables start relative to the instance base. The console's 0x1D0/0x11D0/(self+0x1D7)&~7
-    // are console extents containing 32-bit pointers and do NOT survive on x64.
-    static size_t TableStorageOffset();
-
     // -------------------------------------------------------------------------------------
     // GinsuSynthData -- the bound-content decoder. Console extent 0x154 at player +0x58.
     // mFreqOffset / mCycleOffset are RELATIVE offsets from this object (not serialized
@@ -135,8 +145,9 @@ public:
     class GinsuSynthData
     {
     public:
-        static u32  GetTotalTableSize(void *apGinFile);                       // @0x8268B308
-        bool BindToData(void *apGinFile, void *apTableStorage);               // @0x8268B398
+        static u32  GetTotalTableSize(void *pData);                           // @0x8268B308
+        GinsuSynthData();
+        bool BindToData(void *ptr, uintptr_t pTableStore);                    // @0x8268B398
         void DecodeBlock(int aiBlock, bool abUseOldData, System *apSystem);   // @0x8268B588
         int   FrequencyToSample(f32 afFrequency) const;                       // @0x8268B7B8
         int   CycleToSample(f32 afCycle) const;                               // @0x8268B8F8
@@ -146,6 +157,11 @@ public:
                          int aiNumOutputSamples, f32 *apOutput,
                          f32 *apResampleBuffer, bool abUseOldData,
                          System *apSystem);                                   // @0x8268BED8
+
+        f32   GetMinFrequency() const { return mMinFrequency; }               // ginsuplayer.h:123
+        f32   GetMaxFrequency() const { return mMaxFrequency; }               // ginsuplayer.h:124
+        int   GetSampleRate() const { return mSampleRate; }                   // ginsuplayer.h:125
+        void  StoreDataForCrossfades(int aiSample);                           // ginsuplayer.h:157
 
         // The two copied tables live in the instance's allocation tail; both are reached
         // through a relative offset so they stay correct at host widths.
@@ -179,8 +195,16 @@ public:
         f32  mSample[KI_GINSU_BLOCK_SAMPLES];   // +0xD4 -- the decoded block
     };
 
+    static const float NOJUMP_DURATION;    // ginsuplayer.h:96
+    static const float OVERLAP_DURATION;   // ginsuplayer.h:97
+
+    // ginsuplayer.h:98..100 -- the use of the destination buffer's channels.
+    static const int CHANNEL_FOR_TEMP_STORE = 1;
+    static const int CHANNEL_FOR_CROSSFADES = 2;
+    static const int CHANNEL_FOR_RESAMPLE_BUFFER = 3;
+
     PlugIn::Attribute_t mAttribute[ATTRIBUTE_MAX]; // +0x28 .. +0x4F
-    u8   mPlaying;                                 // +0x50
+    bool mPlaying;                                 // +0x50
     s32  mOutputSamplesRequested;                  // +0x54 -- a full WORD (SndPlayer1's is a halfword)
     GinsuSynthData mSynthData;                     // +0x58 .. +0x1AB
     void *mpGinFile;                               // +0x1AC

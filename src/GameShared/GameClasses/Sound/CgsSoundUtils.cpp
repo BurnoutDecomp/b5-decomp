@@ -239,25 +239,35 @@ void InterpolateLine::Update(f32 lfDeltaTime)
     }
 }
 
-f32 Graph::GetYValue(f32 lfX) const
+// ARTIST @ 0x826A1FD8 (DWARF CgsSoundUtils.cpp:659).
+f32 Graph::GetYValue(f32 lfInputXAxis) const
 {
-    if (!maPoints || muNumOfPoints == 0)
-        return 0.0f;
-    if (lfX <= maPoints[0].mV.x)
-        return maPoints[0].mV.y;
+    CGS_ASSERT_AT(muNumOfPoints >= 2, "muNumOfPoints >=2", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 666);
+    CGS_ASSERT_AT(maPoints != 0, "maPoints != NULL", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 667);
 
-    for (u8 luPoint = 1; luPoint < muNumOfPoints; ++luPoint)
+    lfInputXAxis = rw::math::vpu::Clamp(lfInputXAxis, static_cast<f32>(maPoints[0].GetX()),
+                                        static_cast<f32>(maPoints[muNumOfPoints - 1].GetX()));
+
+    // The segment that holds the input.
+    u8 i;
+    for (i = 0; i < muNumOfPoints - 1; ++i)
     {
-        if (lfX <= maPoints[luPoint].mV.x)
-        {
-            const Vector2& lrLeft = maPoints[luPoint - 1];
-            const Vector2& lrRight = maPoints[luPoint];
-            const f32 lfWidth = lrRight.mV.x - lrLeft.mV.x;
-            const f32 lfFraction = lfWidth != 0.0f ? (lfX - lrLeft.mV.x) / lfWidth : 0.0f;
-            return lrLeft.mV.y + (lrRight.mV.y - lrLeft.mV.y) * lfFraction;
-        }
+        if (lfInputXAxis >= maPoints[i].GetX() && lfInputXAxis < maPoints[i + 1].GetX())
+            break;
     }
-    return maPoints[muNumOfPoints - 1].mV.y;
+
+    float lfDeltaX = maPoints[i + 1].GetX() - maPoints[i].GetX();
+    float lfResult;
+    if (lfDeltaX != 0.0f)
+    {
+        lfResult = rw::math::vpu::Lerp(maPoints[i].GetY(), maPoints[i + 1].GetY(),
+                                       (lfInputXAxis - maPoints[i].GetX()) / lfDeltaX);
+    }
+    else
+    {
+        lfResult = maPoints[i].GetY();
+    }
+    return lfResult;
 }
 
 Slope::Slope(const SlopeParams& params)

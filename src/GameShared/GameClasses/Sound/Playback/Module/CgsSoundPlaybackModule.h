@@ -103,6 +103,15 @@ const u32 KU_INIT_SND9_SUBMIX_IDENT = 0xFFFFFFF0u;
 namespace Module
 {
 
+// DWARF CgsSoundPlaybackModule.h: which registry AddRegistry merges into.
+enum ERegistryDestination
+{
+    E_REG_DEST_NONE         = 0,
+    E_REG_DEST_MODULE       = 1,
+    E_REG_DEST_AEMS_FACTORY = 2,
+    E_REG_DEST_RWAC_FACTORY = 3
+};
+
 // CgsSoundPlaybackModule.h. The low-level sound-playback module.
 //
 // (2026-08-25, faithful-audio-engine phase B1: the class now derives the REAL
@@ -313,7 +322,7 @@ public:
 
     // @0x826C7BE8. Fix, self-resolve and merge a loaded serialized registry into
     // the environment (1), AEMS (2), or generic-RWAC (3) factory registry.
-    void AddRegistry(Registry& arRegistry, u32 au32RegistryId);
+    void AddRegistry(Registry& lRegistry, ERegistryDestination leDestination);
 
     // Module::AttachVoice @ 0x826D7D80 (DWARF h:345: AttachVoice(Handle<Voice>,
     // Handle<Content>, u32) -- the content param is a CONTENT handle; the old rival
@@ -389,7 +398,7 @@ private:
     // mf32TimeStep, scan the 0xF0-scrubbed buffer for stomps (assert
     // "STOMP OCCURRED" cpp:1395), and after the first tick append the voice id
     // to the output buffer's freed list and reset the record to E_FREE_BUFFER.
-    void UpdateStreamBuffers(Io::OutputBuffer::FreedBuffersArray& arFreedBuffers);
+    void UpdateStreamBuffers(Io::OutputBuffer::FreedBuffersArray& lFreedBufferArray);
 
     // @ 0x82689CE0 (DWARF cpp:1424). Map a ReadStream record pointer (the
     // DoOpenStream return) back to its stream-buffer index; -1 when it is not

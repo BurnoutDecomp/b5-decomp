@@ -20,6 +20,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsEffectBase.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsStateManager.h"
+#include "rw/core/stdc/stdc.h"   // rw::core::stdc::MemFill8
 #define CGS_ARTIST_FILE_CGSSTATE_CPP "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsState.cpp"
 
 // ARTIST 0x820ADD50: the assert file (__FILE__) of this unit, a literal.
@@ -114,33 +115,37 @@ EffectBase* State::HasCtrlBeenAdded(s32 liEffectId)
 
 void State::CreateSFXCtrls()
 {
-    for (EffectBase* lpEffect = mpHeadEffectObject; lpEffect; lpEffect = lpEffect->mpNextEffectBase)
+    EffectBase* CurSFXOBj = mpHeadEffectObject;
+    while (CurSFXOBj)
     {
-        for (s32 liController = 0; ; ++liController)
+        s32 Index = 0;
+        while (CurSFXOBj->GetController(Index) != -1)
         {
-            const s32 liEffectId = lpEffect->GetController(liController);
-            if (liEffectId == -1)
-                break;
-            EffectBase* lpControl = HasCtrlBeenAdded(liEffectId);
-            if (!lpControl)
-                lpControl = NewSFXCtrl(liEffectId);
-            lpEffect->AttachController(lpControl);
+            s32 lnControllerType = CurSFXOBj->GetController(Index);
+            EffectBase* NewSFXCTL = HasCtrlBeenAdded(lnControllerType);
+            if (!NewSFXCTL)
+                NewSFXCTL = NewSFXCtrl(lnControllerType);
+            CurSFXOBj->AttachController(NewSFXCTL);
+            ++Index;
         }
+        CurSFXOBj = CurSFXOBj->mpNextEffectBase;
     }
 
-    for (EffectBase* lpEffect = mpHeadEffectControl; lpEffect; lpEffect = lpEffect->mpNextEffectBase)
+    EffectBase* CurSFXCtl = mpHeadEffectControl;
+    while (CurSFXCtl)
     {
-        for (s32 liController = 0; ; ++liController)
+        s32 Index = 0;
+        while (CurSFXCtl->GetController(Index) != -1)
         {
-            const s32 liEffectId = lpEffect->GetController(liController);
-            if (liEffectId == -1)
-                break;
-            EffectBase* lpControl = HasCtrlBeenAdded(liEffectId);
-            if (!lpControl)
-                lpControl = NewSFXCtrl(liEffectId);
-            lpEffect->AttachController(lpControl);
+            EffectBase* NewSFXCTL = HasCtrlBeenAdded(CurSFXCtl->GetController(Index));
+            if (!NewSFXCTL)
+                NewSFXCTL = NewSFXCtrl(CurSFXCtl->GetController(Index));
+            CurSFXCtl->AttachController(NewSFXCTL);
+            ++Index;
         }
+        CurSFXCtl = CurSFXCtl->mpNextEffectBase;
     }
+
     SortSFXCtl();
 }
 
@@ -190,37 +195,58 @@ EffectBase* State::NewSFXCtrl(s32 esfxctl)
 
 void State::SortSFXCtl()
 {
-    EffectBase* lapEffects[EffectBase::KI_MAX_SFX_CTLS] = { 0 };
-    s32 liCount = 0;
-    for (EffectBase* lpEffect = mpHeadEffectControl;
-         lpEffect && liCount < EffectBase::KI_MAX_SFX_CTLS;
-         lpEffect = lpEffect->mpNextEffectBase)
-        lapEffects[liCount++] = lpEffect;
+    CGS_ASSERT_AT(miNumLoadedEffectControls < EffectBase::KI_MAX_SFX_CTLS,
+                  "miNumLoadedEffectControls < EffectBase::KI_MAX_SFX_CTLS", KAC_ARTIST_ASSERT_FILE, 324);
 
-    mpHeadEffectControl = 0;
-    EffectBase* lpTail = 0;
-    for (;;)
+    EffectBase* TmpSFXCTLArray[EffectBase::KI_MAX_SFX_CTLS];
+    rw::core::stdc::MemFill8(TmpSFXCTLArray, 0, sizeof(TmpSFXCTLArray));
+
+    s32 Cnt = 0;
+    EffectBase* CurSFXCtl = mpHeadEffectControl;
+    while (CurSFXCtl)
     {
-        s32 liBest = -1;
-        s32 liBestId = EffectBase::KI_MAX_SFX_CTLS;
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        TmpSFXCTLArray[Cnt] = CurSFXCtl;
+        ++Cnt;
+        CurSFXCtl = CurSFXCtl->mpNextEffectBase;
+    }
+
+    // Link the controls again in the order of their identifiers, the smallest first.
+    mpHeadEffectControl = 0;
+    EffectBase* CurEndElement = 0;
+    bool bFound;
+    while (true)
+    {
+        bFound = false;
+        s32 UsedIndex = 0;
+        s32 LastSmalledID = EffectBase::KI_MAX_SFX_CTLS;
+        for (s32 n = 0; n < miNumLoadedEffectControls; ++n)
         {
-            if (lapEffects[liIndex] && lapEffects[liIndex]->GetEffectID() < liBestId)
+            if (TmpSFXCTLArray[n])
             {
-                liBestId = lapEffects[liIndex]->GetEffectID();
-                liBest = liIndex;
+                bFound = true;
+                if (TmpSFXCTLArray[n]->GetEffectID() < LastSmalledID)
+                {
+                    LastSmalledID = TmpSFXCTLArray[n]->GetEffectID();
+                    UsedIndex = n;
+                }
             }
         }
-        if (liBest < 0)
+
+        if (!bFound)
             break;
-        EffectBase* lpEffect = lapEffects[liBest];
-        lapEffects[liBest] = 0;
-        lpEffect->mpNextEffectBase = 0;
-        if (!mpHeadEffectControl)
-            mpHeadEffectControl = lpEffect;
+
+        if (mpHeadEffectControl == 0)
+        {
+            mpHeadEffectControl = TmpSFXCTLArray[UsedIndex];
+            CurEndElement = TmpSFXCTLArray[UsedIndex];
+        }
         else
-            lpTail->mpNextEffectBase = lpEffect;
-        lpTail = lpEffect;
+        {
+            CurEndElement->mpNextEffectBase = TmpSFXCTLArray[UsedIndex];
+            CurEndElement = TmpSFXCTLArray[UsedIndex];
+        }
+        CurEndElement->mpNextEffectBase = 0;
+        TmpSFXCTLArray[UsedIndex] = 0;
     }
 }
 

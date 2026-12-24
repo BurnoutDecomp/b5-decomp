@@ -57,6 +57,8 @@ public:
                       "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Aems/CgsAemsFactory.h", 422);
         return *mpRegistry;
     }
+    // Inlined into Module::AddRegistry (0x826C7C84 loads mpRegistry and merges, with no null assert).
+    void AddRegistry(Registry& lRegistry) { *mpRegistry += lRegistry; }
     CsisCommandQueue& GetCommandQueue() { return mCommandQueue; }
     GenericRwacFactory& GetRwacFactory() const { return *mpRwacFactory; }
 

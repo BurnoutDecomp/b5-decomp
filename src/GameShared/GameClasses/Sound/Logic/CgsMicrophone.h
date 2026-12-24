@@ -118,6 +118,15 @@ public:
         rw::math::vpu::Vector3 GetCurPosition() const { return mMicrophoneMatrix.GetCurrent().wAxis; }
         rw::math::vpu::Vector3 GetDirection() const { return mDirection; }
 
+        // DWARF CgsMicrophone.h `Vector2 Get2dCurPosition() const`, `const Vector2 Get2dDirection() const` (:135) and
+        // `Vector2 Flatten(Vector3) const`: the X and Z lanes (ARTIST GetPanningAngle 0x826DBEFC, 0x826DBFAC).
+        rw::math::vpu::Vector2 Get2dCurPosition() const { return Flatten(GetCurPosition()); }
+        const rw::math::vpu::Vector2 Get2dDirection() const { return Flatten(mDirection); }
+        rw::math::vpu::Vector2 Flatten(const rw::math::vpu::Vector3 lInput) const
+        {
+            return rw::math::vpu::Vector2(lInput.X(), lInput.Z());
+        }
+
         // the environment (`lvx128 v10, module+0x2AF0, 0x90` in AIPhysicsControl::
         // UpdateAIPassbys @0x826B4A98 == mic[E_MIC_PLAYER][E_PLAYER_1].mVelocity, env
         // +0x230). Exposed by name so that read stays on the named member.

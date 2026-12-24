@@ -3,6 +3,8 @@
 
 #include "types.hpp"
 
+#include <cstddef>
+
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 
@@ -145,12 +147,17 @@ private:
             ? reinterpret_cast<char*>(GetDataStart() + muDataSize)
             : 0;
     }
+
+public:
+    // CgsRegistry.h:123
     const char* GetStringTableStart() const
     {
-        return muStringTableSize != 0
-            ? reinterpret_cast<const char*>(GetDataStart() + muDataSize)
-            : 0;
+        if (muStringTableSize != 0)
+            return reinterpret_cast<const char*>(GetDataStart() + muDataSize);
+        return 0;
     }
+
+private:
 
     // CgsRegistry.h:230 / X360 @0x826A22A8. Return the corresponding entity in
     // the copy beginning at apu8Base and relocate its nested member pointers.
@@ -168,7 +175,28 @@ public:
 
     // CgsRegistry.h:95/97/137/204/211. The runtime registry operations used by
     // Module::AddRegistry and the factory merge path.
-    Registry& operator+=(Registry& arOther);
+    Registry& operator+=(Registry& lOther);
+
+    // CgsRegistry.h:62 -- the bytes a registry built from the given spec occupies.
+    static size_t GetAllocationSize(const RegistrySpec& lRegistrySpec)
+    {
+        return offsetof(Registry, mapEntity) + lRegistrySpec.mu32EntityCount * sizeof(const Entity*)
+             + lRegistrySpec.muDataSize + lRegistrySpec.muStringTableSize;
+    }
+
+    // DWARF CgsRegistry.h:105..120
+    u32    GetEntityCount() const          { return mu32EntityCount; }
+    u32    GetAvailableEntityCount() const { return mu32EntityCapacity - mu32EntityCount; }
+    size_t GetUsedSpace() const            { return mpu8Data - GetDataStart(); }
+    size_t GetAvailableSpace() const       { return muDataSize - GetUsedSpace(); }
+    size_t GetUsedStringTable() const
+    {
+        if (muStringTableSize != 0)
+            return mpcStringTable - GetStringTableStart();
+        return 0;
+    }
+    size_t GetAvailableStringTable() const { return muStringTableSize - GetUsedStringTable(); }
+
     // Header-inline (ARTIST has no out-of-line Registry::Contains; it is expanded into the
     // Entity::RelocateMemberPointer copies, 0x826A6148 etc.: `data start <= entity && data end > entity`; ARTIST's
     // compares keep the registry bound as the first operand, `cmplw start, entity ; bgt`).
@@ -194,13 +222,6 @@ public:
     u32    GetEntityCapacity() const  { return mu32EntityCapacity; }
     size_t GetDataSize() const        { return muDataSize; }
     size_t GetStringTableSize() const { return muStringTableSize; }
-    const char* GetStringTableData() const { return GetStringTableStart(); }
-    size_t GetStringTableUsedSize() const
-    {
-        return muStringTableSize != 0
-            ? static_cast<size_t>(mpcStringTable - GetStringTableStart())
-            : 0u;
-    }
     // CgsRegistry.h:67. The whole in-place image: the 7-word header, the slot array, the data
     // blob and the string table (ARTIST: `(capacity + 7) * 4 + muStringTableSize + muDataSize`,
     // read inline by SplicerFactory::SplicerFactory at 0x826DB080..0x826DB09C).

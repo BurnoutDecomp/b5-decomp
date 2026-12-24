@@ -232,6 +232,30 @@ namespace vpu
     inline bool operator != (Vector2::InParam a, Vector2::InParam b) { return !_asmIsEqualV2(a.mV, b.mV); }
 
     inline VecFloat MagnitudeSquared(Vector2 lrVector) { return Dot(lrVector, lrVector); }
+
+    // DecFIGS vector2_operation_inline.h:197 `Vector2 NormalizeFast(Vector2)`: the estimate refined by one Newton step
+    // (ARTIST Cgs3dEffectControl::GetPanningAngle 0x826DBF3C..0x826DBF80).
+    inline Vector2 NormalizeFast(Vector2::InParam v)
+    {
+        VectorIntrinsic ret;
+        {
+            VectorIntrinsic temp_one_over_rqrt_dot;
+            {
+                const VectorIntrinsic product = __vmulfp(v.mV, v.mV);
+                VectorIntrinsic dotproduct = __vaddfp(__vspltw(product, 0), __vspltw(product, 1));
+                {
+                    VectorIntrinsic estimate;
+                    VectorIntrinsic vOne, vHalf;
+                    estimate = __vrsqrtefp(dotproduct);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                }
+            }
+            ret = __vmulfp(v.mV, temp_one_over_rqrt_dot);
+        }
+        return Vector2(ret);
+    }
 }
 }
 }

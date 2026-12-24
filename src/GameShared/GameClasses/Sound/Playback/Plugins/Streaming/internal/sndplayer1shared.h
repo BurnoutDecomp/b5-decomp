@@ -60,6 +60,7 @@ namespace core
 {
 
 class Decoder;
+class DecoderRegistry;
 class Mixer;
 
 class SndPlayer1_CgsStreamMod : public PlugIn
@@ -114,6 +115,13 @@ public:
         u8    feedState;              // +0x09
         u8    requestIndex;           // +0x0A  (+0x0B pad -> console stride 12)
     };
+
+    // sndplayer1.h:161 -- the decoder of each codec index a sample header can name.
+    struct DecoderIndexToGuidDesc
+    {
+        u32 guid;
+    };
+    static const DecoderIndexToGuidDesc sDecoderGuidLut[6];
 
     enum { KU_MAX_DECODERFEEDS = 20 };        // DWARF MAX_DECODERFEEDS
     enum { KI_MAX_REQUEST_HANDLE_VALUE = 4194304 }; // DWARF MAX_REQUEST_HANDLE_VALUE
@@ -227,7 +235,8 @@ public:
     static s32 ModifyStartTimeHandler(Command *apCommand);
     static void StreamLostCallback(void *apContext);
     void RequestCleanup();
-    u8 *SubmitChunk(u8 *apChunk, u32 auRequestIndex, bool abResetDecoder);
+    void *GetDecoderHandle(DecoderRegistry *pDecoderRegistry, int codec);
+    u8 *SubmitChunk(u8 *pChunk, u32 requestIndex, bool resetDecoder);
     bool StreamNextChunk(u32 auIndex, bool abResetDecoder);
     bool HandleLoopStart(u32 auIndex);
     bool HandleSampleEnd(u32 auIndex, bool *apbCompleted);
@@ -241,20 +250,6 @@ public:
     {
         return reinterpret_cast<f32 *>(reinterpret_cast<u8 *>(this) + mDeclickBufferOffset);
     }
-
-    // ⭐ THE ONE HOST LAYOUT COMPUTATION. GetSize and CreateInstance must agree exactly,
-    // so both derive from this. The console spells the same thing with its own extents
-    // (`align_up(0x188 + 4*channels, 8)` then `+ 0x20 * requests`), and BOTH of those are
-    // console sizes containing 32-bit pointers -- transliterating either would place the
-    // declick buffer and the request ring INSIDE the host object. (Exactly the bug found
-    // and fixed in Resample and GinsuPlayer this same wave.)
-    struct HostLayout
-    {
-        u32 declickOffset;   // -> mDeclickBufferOffset
-        u32 requestOffset;   // -> mRequestInternalOffset
-        u32 totalBytes;      // -> GetSize
-    };
-    static HostLayout ComputeHostLayout(u32 auChannels, s32 aiMaxRequests);
 
     // ---- layout (console offsets in comments; ⭐ names/order now DWARF-authoritative,
     //      from the DecFIGS header for THIS class rather than the X360 audio PDB for the

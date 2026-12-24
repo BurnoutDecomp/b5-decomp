@@ -1,3 +1,4 @@
+#include <cstring>
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 
 #include "types.hpp"
@@ -58,74 +59,38 @@ static const u32 KU_HASH_FORCE_ODD  = 0x80000001;
 // Intern (luHash, lkpacName) into the side-table. Per the X360, returns void:
 // the caller (MakeHash) discards Store's r3 and re-loads its own hash. FLAG.
 // =============================================================================
-void Name::HashTable::Store(uintptr_t luHash, const char* lkpacName)
+void Name::HashTable::Store(uintptr_t lHash, const char* lkpacName)
 {
     if (su32CurrentNode < KU_HASH_NODES_AVAILABLE)
     {
-        // Bucket head for this hash. Bucket index = (hash >> 1) & (BUCKETS - 1)
-        // (X360 rlwinm fold -- see KU_HASH_BUCKETS note above). FLAG.
-        HashNode** lppHashNode = &sapHashNode[(luHash >> 1) & (KU_HASH_BUCKETS - 1)];
-
-        // Walk the per-bucket BST until we hit an empty slot or the same hash.
+        // The bucket's binary tree, walked down to an empty link or the same hash.
+        HashNode** lppHashNode = &sapHashNode[(lHash >> 1) & (KU_HASH_BUCKETS - 1)];
         while (*lppHashNode)
         {
-            HashNode* lpHashNode = *lppHashNode;
-
-            if (luHash == lpHashNode->mHash)
+            if (lHash > (*lppHashNode)->mHash)
             {
-                // Same hash: the interned strings MUST be identical, else this is
-                // a genuine hash collision. The X360 compares with UNSIGNED chars
-                // (lbz, NOT extsb) -- this differs from MakeHash, which hashes
-                // SIGNED chars. FLAG.
-                const u8* lpucIn     = reinterpret_cast<const u8*>(lkpacName);
-                const u8* lpucStored = reinterpret_cast<const u8*>(lpHashNode->mkpacName);
-                s32 liDelta;
-                for (;;)
-                {
-                    liDelta = static_cast<s32>(*lpucIn) - static_cast<s32>(*lpucStored);
-                    if (*lpucIn == 0)
-                    {
-                        break;
-                    }
-                    ++lpucIn;
-                    ++lpucStored;
-                    if (liDelta != 0)
-                    {
-                        break;
-                    }
-                }
-
-                // Static-message assert (X360 baked file/line 124; CGS_ASSERT
-                // supplies __FILE__/__LINE__ -- do NOT bake the literal line for
-                // static-message asserts). FLAG.
-                CGS_ASSERT_AT(liDelta == 0, "HASH COLLISION", CGS_COMMON_CPP_FILE, 124);
+                lppHashNode = &(*lppHashNode)->mpMore;
+            }
+            else if (lHash < (*lppHashNode)->mHash)
+            {
+                lppHashNode = &(*lppHashNode)->mpLess;
+            }
+            else
+            {
+                CGS_ASSERT_AT(strcmp(lkpacName, (*lppHashNode)->mkpacName) == 0, "HASH COLLISION",
+                              CGS_COMMON_CPP_FILE, 124);
                 return;
             }
-
-            // less = lower hash (mpLess @ +8), more = higher hash (mpMore @ +0xC).
-            lppHashNode = (luHash < lpHashNode->mHash) ? &lpHashNode->mpLess
-                                                       : &lpHashNode->mpMore;
         }
 
-        // Empty slot: take a fresh node from the pool and link it in.
-        HashNode* lpNewNode = &saNodes[su32CurrentNode];
-        *lppHashNode = lpNewNode;
+        *lppHashNode = &saNodes[su32CurrentNode];
         ++su32CurrentNode;
-
-        // HashNode::Clear() -- INLINED on the X360 (the four word stores). FLAG.
-        lpNewNode->mHash     = 0;
-        lpNewNode->mkpacName = 0;
-        lpNewNode->mpLess    = 0;
-        lpNewNode->mpMore    = 0;
-
-        lpNewNode->mHash     = luHash;
-        lpNewNode->mkpacName = lkpacName;
-        return;
+        (*lppHashNode)->Clear();
+        (*lppHashNode)->mHash = lHash;
+        (*lppHashNode)->mkpacName = lkpacName;
     }
-
-    // Pool exhausted. Warn exactly ONCE -- only on the first call that finds the
-    // count at the cap -- then bump past the cap so it never repeats.
-    if (su32CurrentNode == KU_HASH_NODES_AVAILABLE)
+    // The pool is exhausted: warn once, then step past the limit so that it never repeats.
+    else if (su32CurrentNode == KU_HASH_NODES_AVAILABLE)
     {
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {

@@ -279,9 +279,9 @@ void* Environment::operator new(size_t luSize, const EnvironmentSpec& lrSpec)
     CGS_ASSERT_AT(lrSpec.mpAllocator, "lEnvironmentSpec.mpAllocator", KAC_ARTIST_ENVIRONMENT_HEADER, 483);
 
     return lrSpec.mpAllocator->AllocateMemoryResource(
-        4 * (lrSpec.mu32ContentCount + lrSpec.mu32VoiceCount + lrSpec.mu32FactoryCount +
-             lrSpec.mRegistrySpec.mu32EntityCount + 35)
-            + lrSpec.mRegistrySpec.muStringTableSize + lrSpec.mRegistrySpec.muDataSize,
+        sizeof(Environment)
+            + (lrSpec.mu32ContentCount + lrSpec.mu32VoiceCount + lrSpec.mu32FactoryCount) * sizeof(void*)
+            + Registry::GetAllocationSize(lrSpec.mRegistrySpec),
         4, "Environment");
 }
 
@@ -484,25 +484,23 @@ void Environment::UpdateFactories(f32 af32TimeStep)
 // Environment::Update  @ 0x826D7500  (bodied phase B4)
 //
 // The per-frame engine pump: UpdateContent, then -- under the RWAC system lock
-// -- UpdateVoices + UpdateFactories, the command-ring high-water assert (the
-// console builds "Command buffer high water mark. <n>" through a StrStream;
-// kept as a static CGS_ASSERT string), unlock.
+// -- UpdateVoices + UpdateFactories, the command-ring high-water assert
+// (its message streams the mark), unlock.
 // =============================================================================
-void Environment::Update(f32 af32TimeStep)
+void Environment::Update(f32 lf32TimeStep)
 {
-    UpdateContent(af32TimeStep);
-
-    rw::audio::core::System* lpSystem = GetDefaultRwacSystem();
-    CGS_ASSERT_AT(lpSystem != 0, "mpSystem", CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE, 59);
-    rw::audio::core::RwacSystemLock(lpSystem);
-
-    UpdateVoices(lpSystem, af32TimeStep);
-    UpdateFactories(af32TimeStep);
-
-    CGS_ASSERT(lpSystem->muDeferredRingHighWater < 157286u,
-               "Command buffer high water mark.");
-
-    rw::audio::core::RwacSystemUnlock(lpSystem);
+    UpdateContent(lf32TimeStep);
+    {
+        RwacLock lRwacLock(0);
+        rw::audio::core::System* lpRwacSystem = rw::audio::core::System::GetInstance();
+        UpdateVoices(lpRwacSystem, lf32TimeStep);
+        UpdateFactories(lf32TimeStep);
+        CGS_ASSERT_STREAM_AT(
+            rw::audio::core::System::GetInstance()->GetCommandBufferHighWater() < 157286,
+            "Command buffer high water mark. "
+                << rw::audio::core::System::GetInstance()->GetCommandBufferHighWater(),
+            KAC_ARTIST_ASSERT_FILE, 192);
+    }
 }
 
 } // namespace Playback
