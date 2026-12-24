@@ -33,17 +33,6 @@ namespace
     // VMX vrsqrtefp + 2-step Newton refinement on (dx*dx + dy*dy) and a vcmpeqfp/
     // vsel guard that forces a 0 result when the squared length is exactly 0;
     // semantically this is sqrt with a zero-input guard.
-    inline f32 ComputeSegmentDistance(f32 lfX0, f32 lfY0, f32 lfX1, f32 lfY1)
-    {
-        const f32 lfDX = lfX1 - lfX0;
-        const f32 lfDY = lfY1 - lfY0;
-        const f32 lfLenSq = (lfDX * lfDX) + (lfDY * lfDY);
-        if (lfLenSq == 0.0f)
-        {
-            return 0.0f;
-        }
-        return sqrtf(lfLenSq);
-    }
 }
 
 // @0x8277AD98
@@ -132,74 +121,48 @@ f32 RaceBalancingRoute::GetAISectionSpeed(const AISection* lpAISection,
 // speed ratio sampled at the node's global race-completion fraction). The
 // cumulative totals are written into mafTimes[AHEAD][i] / mafTimes[BEHIND][i],
 // continuing from the previous tables' last value when miTimeCount > 0.
-bool RaceBalancingRoute::Prepare(Vector3 lPosition,
-                                 const AISectionsData* lpAISectionsData,
+bool RaceBalancingRoute::Prepare(Vector3 lPosition, const AISectionsData* lpAISectionsData,
                                  const RaceBalancingGraph* lpRaceBalancingGraph,
                                  const Route* lpRoute, s32 liCheckpointCount)
 {
-    CGS_ASSERT_AT(lpRoute->GetDistance() != 0.0f,
-               "lpRoute->GetDistance() != 0.0f", CGS_ARTIST_UNITY_BRNRACEBALANCINGROUTE_CPP_FILE, 58);
+    CGS_ASSERT_AT(lpRoute->GetDistance() != 0.0f, "lpRoute->GetDistance() != 0.0f", CGS_ARTIST_UNITY_BRNRACEBALANCINGROUTE_CPP_FILE, 58);
 
-    // Seed the running totals: continue from the previous tables' last entry when
-    // a prior Prepare/Recalculate already filled them (miTimeCount > 0), else 0.
-    f32 lfAheadTime = 0.0f;
-    f32 lfBehindTime = 0.0f;
-    const s32 liPrevTimeCount = miTimeCount;
-    if (liPrevTimeCount > 0)
+    s32 liNodeIndex;
+    f32 lfAheadTotalTime = 0.0f;
+    f32 lfBehindTotalTime = 0.0f;
+    Vector2 lPrevPosition(lPosition.X(), lPosition.Z());
+
+    if (miTimeCount > 0)
     {
-        lfAheadTime = mafTimes[E_GRAPH_TYPE_AHEAD][liPrevTimeCount - 1];
-        lfBehindTime = mafTimes[E_GRAPH_TYPE_BEHIND][liPrevTimeCount - 1];
+        lfAheadTotalTime = mafTimes[E_GRAPH_TYPE_AHEAD][miTimeCount - 1];
+        lfBehindTotalTime = mafTimes[E_GRAPH_TYPE_BEHIND][miTimeCount - 1];
     }
 
-    // Cache the whole-route distance (0 for an empty route) and (re)set the count.
     mfDistance = lpRoute->GetDistance();
     miTimeCount = lpRoute->GetNodeCount();
 
-    // The running reference position for the first segment is the racer position FLATTENED to
-    // the route's 2D plane -- 0x82789404 `vperm128 v124, v1, v1, unk_82CDA450`, and that mask
-    // (x360rd: 00010203 18191A1B ...) is BrnMath::Flatten: lane 0 = world X, lane 1 = world Z.
-    // Route nodes store exactly that pair in mfX / mfY. It advances to each visited node after.
-    // ⛔ CORRECTED 2026-09-22 (crash parity, with G04-D4 making this body reachable): it read
-    // (lPosition.x, lPosition.y) -- world HEIGHT against a node's world Z -- so the first
-    // segment was ~|Z| metres long and every par time of the race carried that bogus offset.
-    const Vector2 lFlatPosition = BrnMath::Flatten(lPosition);
-    f32 lfPrevX = lFlatPosition.mV.x;
-    f32 lfPrevY = lFlatPosition.mV.y;
-
-    const s32 liNodeCount = lpRoute->GetNodeCount();
-    for (s32 liNode = 0; liNode < liNodeCount; ++liNode)
+    for (liNodeIndex = 0; liNodeIndex < lpRoute->GetNodeCount(); ++liNodeIndex)
     {
-        const RouteNode* lpNode = lpRoute->GetNode(liNode);
+        const RouteNode* lpNode = lpRoute->GetNode(liNodeIndex);
+        const AISection* lpAISection = lpAISectionsData->GetAISection(lpNode->GetSectionIndex());
+        const f32 lfSectionLength = rw::math::vpu::Magnitude(lPrevPosition - lpNode->GetPosition());
+        const f32 lfRaceCompletionRatio = ComputeRaceCompletionRatio(lpNode->GetDistanceLeft(), liCheckpointCount);
+        const f32 lfAheadRatio = lpRaceBalancingGraph->ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfRaceCompletionRatio);
+        const f32 lfBehindRatio = lpRaceBalancingGraph->ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfRaceCompletionRatio);
+        const f32 lfAheadSpeed = GetAISectionSpeed(lpAISection, lpAISectionsData, lfAheadRatio);
+        const f32 lfBehindSpeed = GetAISectionSpeed(lpAISection, lpAISectionsData, lfBehindRatio);
 
-        const u32 luSectionIndex = lpNode->GetSectionIndex();
-        // The inlined GetAISection owns the line 1201 check at ARTIST 0x827894B0.
-        const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);
+        lfAheadTotalTime += lfSectionLength / lfAheadSpeed;
+        lfBehindTotalTime += lfSectionLength / lfBehindSpeed;
 
-        // Planar length of this segment.
-        const f32 lfSegment = ComputeSegmentDistance(lfPrevX, lfPrevY,
-                                                      lpNode->GetX(), lpNode->GetY());
+        mafTimes[E_GRAPH_TYPE_AHEAD][liNodeIndex] = lfAheadTotalTime;
+        mafTimes[E_GRAPH_TYPE_BEHIND][liNodeIndex] = lfBehindTotalTime;
 
-        // Global race-completion fraction at this node, then the graph speed
-        // ratios for the AHEAD / BEHIND curves at that fraction.
-        const f32 lfFraction =
-            ComputeRaceCompletionRatio(lpNode->GetDistanceToCheckpoint(), liCheckpointCount);
-        const f32 lfAheadRatio = lpRaceBalancingGraph->ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfFraction);
-        const f32 lfBehindRatio = lpRaceBalancingGraph->ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfFraction);
-
-        // Section speed for each graph, then accumulate time = length / speed.
-        const f32 lfAheadSpeed = GetAISectionSpeed(lpSection, lpAISectionsData, lfAheadRatio);
-        lfAheadTime += lfSegment / lfAheadSpeed;
-        mafTimes[E_GRAPH_TYPE_AHEAD][liNode] = lfAheadTime;
-
-        const f32 lfBehindSpeed = GetAISectionSpeed(lpSection, lpAISectionsData, lfBehindRatio);
-        lfBehindTime += lfSegment / lfBehindSpeed;
-        mafTimes[E_GRAPH_TYPE_BEHIND][liNode] = lfBehindTime;
-
-        lfPrevX = lpNode->GetX();
-        lfPrevY = lpNode->GetY();
+        lPrevPosition = lpNode->GetPosition();
     }
 
     mbValid = true;
+
     return true;
 }
 
@@ -209,56 +172,42 @@ bool RaceBalancingRoute::Prepare(Vector3 lPosition,
 // totals (GetTime of the last index, which folds in the take-down penalty), then
 // walks the nodes backward subtracting each segment's per-graph time. mfDistance
 // must already be valid (it is read, never written here).
-bool RaceBalancingRoute::Recalculate(const AISectionsData* lpAISectionsData,
-                                     const RaceBalancingGraph* lpRaceBalancingGraph,
+bool RaceBalancingRoute::Recalculate(const AISectionsData* lpAISectionsData, const RaceBalancingGraph* lpRaceBalancingGraph,
                                      const Route* lpRoute, s32 liCheckpointCount)
 {
     CGS_ASSERT_AT(mfDistance != 0.0f, "mfDistance != 0.0f", CGS_ARTIST_UNITY_BRNRACEBALANCINGROUTE_CPP_FILE, 117);
     CGS_ASSERT_AT(lpRoute->GetNodeCount() > 0, "lpRoute->GetNodeCount() > 0", CGS_ARTIST_UNITY_BRNRACEBALANCINGROUTE_CPP_FILE, 118);
 
-    // Seed the running totals from the current tables' end (take-down biased).
-    f32 lfAheadTime = (miTimeCount > 0)
-                          ? GetTime(E_GRAPH_TYPE_AHEAD, miTimeCount - 1)
-                          : 0.0f;
-    f32 lfBehindTime = (miTimeCount > 0)
-                           ? GetTime(E_GRAPH_TYPE_BEHIND, miTimeCount - 1)
-                           : 0.0f;
+    s32 liNodeIndex;
+    f32 lfAheadTotalTime = (miTimeCount > 0) ? GetTime(E_GRAPH_TYPE_AHEAD, miTimeCount - 1) : 0.0f;
+    f32 lfBehindTotalTime = (miTimeCount > 0) ? GetTime(E_GRAPH_TYPE_BEHIND, miTimeCount - 1) : 0.0f;
 
-    const s32 liNodeCount = lpRoute->GetNodeCount();
-    miTimeCount = liNodeCount;
+    miTimeCount = lpRoute->GetNodeCount();
+    mafTimes[E_GRAPH_TYPE_AHEAD][miTimeCount - 1] = lfAheadTotalTime;
+    mafTimes[E_GRAPH_TYPE_BEHIND][miTimeCount - 1] = lfBehindTotalTime;
 
-    // The last node carries the full remaining time.
-    mafTimes[E_GRAPH_TYPE_AHEAD][liNodeCount - 1] = lfAheadTime;
-    mafTimes[E_GRAPH_TYPE_BEHIND][liNodeCount - 1] = lfBehindTime;
-
-    // Walk backward: for segment (i, i+1) subtract its time so mafTimes[gt][i]
-    // becomes the time remaining from node i onward.
-    for (s32 liNode = liNodeCount - 2; liNode >= 0; --liNode)
+    // The totals stay; the times of the earlier nodes are worked back from the end.
+    for (liNodeIndex = lpRoute->GetNodeCount() - 2; liNodeIndex >= 0; --liNodeIndex)
     {
-        const RouteNode* lpNode = lpRoute->GetNode(liNode + 1);
-        const RouteNode* lpPrevNode = lpRoute->GetNode(liNode);
+        const RouteNode* lpNode = lpRoute->GetNode(liNodeIndex + 1);
+        const RouteNode* lpPrevNode = lpRoute->GetNode(liNodeIndex);
+        const AISection* lpAISection = lpAISectionsData->GetAISection(lpNode->GetSectionIndex());
+        const f32 lfSectionLength = rw::math::vpu::Magnitude(lpPrevNode->GetPosition() - lpNode->GetPosition());
+        const f32 lfRaceCompletionRatio = ComputeRaceCompletionRatio(lpNode->GetDistanceLeft(), liCheckpointCount);
+        const f32 lfAheadRatio = lpRaceBalancingGraph->ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfRaceCompletionRatio);
+        const f32 lfBehindRatio = lpRaceBalancingGraph->ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfRaceCompletionRatio);
+        const f32 lfAheadSpeed = GetAISectionSpeed(lpAISection, lpAISectionsData, lfAheadRatio);
+        const f32 lfBehindSpeed = GetAISectionSpeed(lpAISection, lpAISectionsData, lfBehindRatio);
 
-        const u32 luSectionIndex = lpNode->GetSectionIndex();
-        const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);
+        lfAheadTotalTime -= lfSectionLength / lfAheadSpeed;
+        lfBehindTotalTime -= lfSectionLength / lfBehindSpeed;
 
-        const f32 lfSegment = ComputeSegmentDistance(lpPrevNode->GetX(), lpPrevNode->GetY(),
-                                                      lpNode->GetX(), lpNode->GetY());
-
-        const f32 lfFraction =
-            ComputeRaceCompletionRatio(lpNode->GetDistanceToCheckpoint(), liCheckpointCount);
-        const f32 lfAheadRatio = lpRaceBalancingGraph->ComputeSpeedRatio(E_GRAPH_TYPE_AHEAD, lfFraction);
-        const f32 lfBehindRatio = lpRaceBalancingGraph->ComputeSpeedRatio(E_GRAPH_TYPE_BEHIND, lfFraction);
-
-        const f32 lfAheadSpeed = GetAISectionSpeed(lpSection, lpAISectionsData, lfAheadRatio);
-        lfAheadTime -= lfSegment / lfAheadSpeed;
-        mafTimes[E_GRAPH_TYPE_AHEAD][liNode] = lfAheadTime;
-
-        const f32 lfBehindSpeed = GetAISectionSpeed(lpSection, lpAISectionsData, lfBehindRatio);
-        lfBehindTime -= lfSegment / lfBehindSpeed;
-        mafTimes[E_GRAPH_TYPE_BEHIND][liNode] = lfBehindTime;
+        mafTimes[E_GRAPH_TYPE_AHEAD][liNodeIndex] = lfAheadTotalTime;
+        mafTimes[E_GRAPH_TYPE_BEHIND][liNodeIndex] = lfBehindTotalTime;
     }
 
     mbValid = true;
+
     return true;
 }
 

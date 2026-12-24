@@ -2,6 +2,14 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector2 (rw::math::vpu::Vector2)
+#include "rw/math/vpu/vector2_operation.h"   // Magnitude, Cross, Dot
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed asserts
+
+// ARTIST's spelling of this header's path (0x820C4CD8), as its asserts record it.
+#define CGS_ARTIST_BRNAIUTILS_H_FILE "..\\..\\..\\GameSource\\World/AI/BrnAIUtils.h"
 
 // BrnAI utility free-functions (GameSource/World/AI/BrnAIUtils.{h,cpp}). Decompiled from the
 // X360 build. This home owns the two functions reconstructed here:
@@ -36,26 +44,84 @@ namespace BrnAI
                                         f32*    lpfParamA,
                                         f32*    lpfParamB);
 
-    // 0x827651F0 - signed perpendicular distance of the line through lPosition with direction
-    // lVelocity to the origin = cross(lPosition, lVelocity)/|lVelocity.xy|; falls back to
-    // |lPosition.xy| when |lVelocity.xy| is zero. Asserts the result is finite ('Bad maths!').
-    // (Roles corrected 2026-09-05 against the asm -- see the body.)
-    f32 DistancePosVelToOrigin(Vector2 lPosition, Vector2 lVelocity);
+    // The three helpers below are header-inline (DWARF BrnAIUtils.h:94 / :125 / :180; their asserts carry this header's
+    // path); ARTIST keeps one out-of-line copy of each in the world AI unity.
 
-    // 0x8276DDB8 - signed perpendicular distance from lPoint to the infinite line through
-    // (lLineStart, lLineEnd) = cross(end - start, point - start) / |end - start|; a zero-length
-    // segment falls back to |point - start|. Asserts the result is finite ('Bad maths!',
-    // BrnAIUtils.cpp:117). Consumer: RacingLineGenerator::GetPerpendicularDistanceToCentreLine.
-    f32 DistancePointToLine(Vector2 lPoint, Vector2 lLineStart, Vector2 lLineEnd);
+    // 0x8276DDB8 - signed perpendicular distance from lPoint to the infinite line through lStart and lEnd; a zero-length
+    // line gives the distance to lStart.
+    inline f32 DistancePointToLine(Vector2 lPoint, Vector2 lStart, Vector2 lEnd)
+    {
+        const Vector2 lA = lEnd - lStart;
+        const Vector2 lB = lPoint - lStart;
 
-    // 0x827653C0 - the DWARF BrnAIUtils.h:180 overload with the foot of the perpendicular:
-    // writes l2DPointOnLine = start + (end - start) * (Dot(end - start, point - start) /
-    // |end - start|^2) and returns the SIGNED distance Cross(end - start, point - start) /
-    // |end - start| (positive when the point lies to the left of start->end). A zero-length line
-    // writes the start and returns |point - start|. No finite-result assert (unlike 0x8276DDB8).
-    // Sole console caller: LineTestTrafficHNG @0x8277A878.
-    f32 DistancePointToLine(Vector2 l2DPoint, Vector2 l2DStartLine, Vector2 l2DEndLine,
-                            Vector2& l2DPointOnLine);
+        const f32 lfLineLength = rw::math::vpu::Magnitude(lA);
+
+        f32 lfResult;
+
+        if (lfLineLength == 0.0f)
+        {
+            lfResult = rw::math::vpu::Magnitude(lB);
+        }
+        else
+        {
+            lfResult = rw::math::vpu::Cross(lA, lB) / lfLineLength;
+        }
+
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lfResult),
+                             "Bad maths! Point = " << static_cast<f32>(lPoint.X()) << ", " << static_cast<f32>(lPoint.Y())
+                             << "Start = " << static_cast<f32>(lStart.X()) << ", " << static_cast<f32>(lStart.Y())
+                             << "End = " << static_cast<f32>(lEnd.X()) << ", " << static_cast<f32>(lEnd.Y()) << "\n",
+                             CGS_ARTIST_BRNAIUTILS_H_FILE, 117);
+
+        return lfResult;
+    }
+
+    // 0x827651F0 - signed perpendicular distance from the origin to the line through lStart along lVel; |lStart| when
+    // lVel is zero.
+    inline f32 DistancePosVelToOrigin(Vector2 lStart, Vector2 lVel)
+    {
+        const f32 lfLineLength = rw::math::vpu::Magnitude(lVel);
+
+        f32 lfResult;
+
+        if (lfLineLength == 0.0f)
+        {
+            lfResult = rw::math::vpu::Magnitude(lStart);
+        }
+        else
+        {
+            lfResult = rw::math::vpu::Cross(lStart, lVel) / lfLineLength;
+        }
+
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lfResult), "Bad maths!", CGS_ARTIST_BRNAIUTILS_H_FILE, 141);
+
+        return lfResult;
+    }
+
+    // 0x827653C0 - the overload that also returns the closest point of the line. The distance is signed (positive to the
+    // left of start -> end); a zero-length line gives its start and the distance to it.
+    inline f32 DistancePointToLine(Vector2 l2DPoint, Vector2 l2DStartLine, Vector2 l2DEndLine,
+                                   Vector2& l2DPointOnLine)
+    {
+        const Vector2 lB = l2DEndLine - l2DStartLine;
+        const Vector2 lA = l2DPoint - l2DStartLine;
+
+        const VecFloat lfSelfDot = rw::math::vpu::Dot(lB, lB);
+
+        if (lfSelfDot == rw::math::vpu::GetVecFloat_Zero())
+        {
+            l2DPointOnLine = l2DStartLine;
+            return rw::math::vpu::Magnitude(lA);
+        }
+
+        const VecFloat lfLineLength = rw::math::vpu::Magnitude(lB);
+        const VecFloat lfDot = rw::math::vpu::Dot(lB, lA);
+        const VecFloat lfParam = lfDot / lfSelfDot;
+
+        l2DPointOnLine = l2DStartLine + lB * lfParam;
+
+        return rw::math::vpu::Cross(lB, lA) / lfLineLength;
+    }
 
     // 0x82768680 - SIMD 'fast' point-in-section test against a precomputed 4-edge convex
     // section (SoA edge coefficients). Returns true iff (lfX,lfY) is on the inside half-plane

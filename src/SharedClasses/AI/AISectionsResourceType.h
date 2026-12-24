@@ -12,6 +12,7 @@
 #ifndef CGS_ARTIST_AISECTIONSDATA_H_FILE
 #define CGS_ARTIST_AISECTIONSDATA_H_FILE "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 #endif
+#include "GameSource/World/AI/BrnAIBoundaryLine.h"   // BoundaryLine (GetHNGLine)
 #include <cstddef>            // offsetof (native layout checks)
 
 namespace CgsMemory { class LinearMalloc; }

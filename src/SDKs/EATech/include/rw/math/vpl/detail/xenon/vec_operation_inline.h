@@ -47,6 +47,14 @@ namespace vpl
         return __vmrglw(v0, v1);
     }
 
+    // vec_operation_inline.h:220 `VecPermuteSingleImm<9011>` (and 531, 4131, 8961 ...): one source word per hexadecimal digit, lane x
+    // first (9011 == 0x2333: z, w, w, w). ARTIST 0x8277A73C `vpermwi128 v13,v0,0xBF` (BoundaryLine::GetEndPos).
+    template <int PERMUTE>
+    __forceinline VectorIntrinsic VecPermuteSingleImm(VectorIntrinsicInParam v0)
+    {
+        return __vpermwi(v0, (((PERMUTE >> 12) & 3) << 6) | (((PERMUTE >> 8) & 3) << 4) | (((PERMUTE >> 4) & 3) << 2) | (PERMUTE & 3));
+    }
+
     // vec_operation_inline.h:507: a 5-bit signed immediate splat (`vspltisw`); ARTIST 0x827EE30C `vspltisw v0,1`.
     template <int IMMEDIATE>
     __forceinline VectorIntrinsic VecLoad5BitImm_Int()

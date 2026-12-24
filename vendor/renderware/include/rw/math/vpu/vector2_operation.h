@@ -88,6 +88,14 @@ namespace vpu
     // lanes carried (z/w are padding), as in the LegacySrc bodies.
     inline Vector2 operator + (Vector2::InParam a, Vector2::InParam b) { return Vector2(__vaddfp(a.mV, b.mV)); }
     inline Vector2 operator - (Vector2::InParam a, Vector2::InParam b) { return Vector2(__vsubfp(a.mV, b.mV)); }
+    // DecFIGS vector2_operation_inline.h:664 (locals result :666, signMask :667): the sign bit of every lane, as Vector3's.
+    // ARTIST LineTestSectionHNG 0x8277A788 / 0x8277A794 (vslw128, vxor).
+    __forceinline Vector2 operator - (Vector2::InParam v)
+    {
+        VectorIntrinsic result;
+        { VectorIntrinsic signMask; signMask = __vspltisw(-1); signMask = __vslw(signMask, signMask); result = __vxor(v.mV, signMask); }
+        return Vector2(result);
+    }
     inline Vector2& operator += (Vector2& v, Vector2::InParam b) { v.mV = __vaddfp(v.mV, b.mV); return v; }
     inline Vector2& operator -= (Vector2& v, Vector2::InParam b) { v.mV = __vsubfp(v.mV, b.mV); return v; }
     inline Vector2 operator * (Vector2::InParam v, VecFloat::InParam s) { return Vector2(__vmulfp(v.mV, s.mV)); }
@@ -111,6 +119,15 @@ namespace vpu
     // (0x8248F428 / 0x8248F42C); the DWARF call list of BrnOnlineSelectRoute.cpp:1985..:1991 names Max and Min.
     __forceinline Vector2 Min(Vector2::InParam a, Vector2::InParam b) { return Vector2(__vminfp(a.mV, b.mV)); }
     __forceinline Vector2 Max(Vector2::InParam a, Vector2::InParam b) { return Vector2(__vmaxfp(a.mV, b.mV)); }
+
+    // The SDK's Abs(Vector2) (DWARF call list of RouteRequestManager::ChooseDistanceFunction), the Vector3 form's body: the larger
+    // of the vector and its negation. ARTIST 0x82788D38..0x82788D40 (vslw128, vxor128, vmaxfp128).
+    inline Vector2 Abs(Vector2::InParam v)
+    {
+        VectorIntrinsic result;
+        { VectorIntrinsic signMask; signMask = __vspltisw(-1); signMask = __vslw(signMask, signMask); result = __vmaxfp(v.mV, __vxor(v.mV, signMask)); }
+        return Vector2(result);
+    }
 
     // DecFIGS vector2_operation_inline.h:422 `Vector2& operator/=(Vector2&, float)`: the scalar is broadcast through
     // the SDK's CreateVectorFromScalar (vector_intrinsic_operation.h), reciprocated by vrefp plus two Newton steps
@@ -181,6 +198,14 @@ namespace vpu
             result = __vmulfp(reciprocal, v.mV);
         }
         return Vector2(result);
+    }
+    // The SDK's Lerp(Vector2, Vector2, VecFloat) (DWARF call lists of HardNoGoMap::GetHNGInterpXY and ConvertInterpToPosition), the
+    // Vector3 form's body: ARTIST 0x827831C8 / 0x827831D4 (vsubfp v1 - v0, vmaddfp by the splatted t, + v0).
+    __forceinline Vector2 Lerp(Vector2::InParam v0, Vector2::InParam v1, VecFloat::InParam t)
+    {
+        VectorIntrinsic ret;
+        { VectorIntrinsic temp_lerp_v; temp_lerp_v = __vsubfp(v1.mV, v0.mV); ret = __vmaddfp(temp_lerp_v, t.mV, v0.mV); }
+        return Vector2(ret);
     }
 
     // DecFIGS vector2_operation_inline.h:204 `Vector2 Normalize(Vector2)` (the PS3 line table charges GuiCursor::

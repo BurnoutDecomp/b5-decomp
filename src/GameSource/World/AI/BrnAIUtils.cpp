@@ -100,134 +100,6 @@ namespace BrnAI
         return true;
     }
 
-    // 0x827651F0 -- SEMANTIC reconstruction of the VMX body (vrsqrtefp + 2 Newton-Raphson
-    // steps lowered to one 1/sqrt; the trailing vcmpeqfp. self-compare lowered to a NaN guard,
-    // per the committed Calc2DIntersectionEquationData / VMX precedent).
-    //
-    // v1 = lPosition (arg 1), v2 = lVelocity (arg 2) -- the PPC vector ABI order. Returns the
-    // signed perpendicular distance from the origin to the line through lPosition running in
-    // direction lVelocity, i.e. cross(lPosition, lVelocity) / |lVelocity.xy|. When |lVelocity.xy|
-    // is zero the result falls back to |lPosition.xy|. The result is asserted finite ('Bad
-    // maths!', X360 baked BrnAIUtils.h:141 -- path/line dropped).
-    //
-    // CORRECTED 2026-09-05 (aiwave2 lane F2a, re-read against the asm): the earlier body had the
-    // two arguments' ROLES swapped -- it divided by |lPosition|, fell back to |lVelocity| and
-    // formed cross(lVelocity, lPosition). The asm is unambiguous: 0x82765200 `vmulfp128 v13,v2,v2`
-    // (the divisor is |v2| == arg 2), 0x82765270 `vmulfp128 v0,v1,v1` (the fallback is |v1|),
-    // 0x827652B8..0x827652F4 `v1.x*v2.y - v1.y*v2.x` (cross(arg1, arg2)). The DWARF twin
-    // BrnTraffic::TrafficEntityModule::Avoidance_CalculateDistancePosVelToOrigin(lStart, lVel)
-    // agrees. Call sites pass (position, velocity) and were never wrong.
-    f32 DistancePosVelToOrigin(Vector2 lPosition, Vector2 lVelocity)
-    {
-        // |lVelocity.xy| via len2 * rsqrt(len2); the vsel yields 0 for a zero-length vector.
-        const f32 lfVelLenSq = (lVelocity.mV.x * lVelocity.mV.x) + (lVelocity.mV.y * lVelocity.mV.y);
-        const f32 lfVelLen   = (lfVelLenSq == 0.0f) ? 0.0f : (lfVelLenSq * (1.0f / std::sqrt(lfVelLenSq)));
-
-        f32 lfResult;
-        if (lfVelLen == 0.0f)
-        {
-            // Fallback: |lPosition.xy| the same way (zero-length -> 0).
-            const f32 lfPosLenSq = (lPosition.mV.x * lPosition.mV.x) + (lPosition.mV.y * lPosition.mV.y);
-            lfResult = (lfPosLenSq == 0.0f) ? 0.0f : (lfPosLenSq * (1.0f / std::sqrt(lfPosLenSq)));
-        }
-        else
-        {
-            // cross(lPosition, lVelocity) scaled by 1/|lVelocity.xy|.
-            const f32 lfCross = (lPosition.mV.x * lVelocity.mV.y) - (lPosition.mV.y * lVelocity.mV.x);
-            lfResult = lfCross * (1.0f / lfVelLen);
-        }
-
-        // vcmpeqfp self-compare: a finite result equals itself; a NaN does not.
-        CGS_ASSERT(lfResult == lfResult, "Bad maths!");
-        return lfResult;
-    }
-
-    // 0x8276DDB8 -- SEMANTIC reconstruction (aiwave2 lane R2 + conductor, 2026-09-05), same
-    // VMX lowering as DistancePosVelToOrigin above. v1 = lPoint, v2 = lLineStart, v3 = lLineEnd:
-    //   0x8276DDC8 vsubfp v9, v3, v2      line    = end - start
-    //   0x8276DDD4 vsubfp v8, v1, v2      toPoint = point - start
-    //   0x8276DE10.. |line| via rsqrt + 2 Newton steps, vsel -> 0 for a zero-length line
-    //   0x8276DE50 fcmpu |line| vs 0.0 ; beq -> fallback |toPoint| (0x8276DE58..)
-    //   0x8276DEA0.. cross = line.x*toPoint.y - line.y*toPoint.x (v13 = v9.x*v8.y, v0 = v9.y*v8.x,
-    //                vsubfp v0, v13, v0), scaled by 1/|line| (fdivs 1.0/f13)
-    //   then the vcmpeqfp self-compare -> 'Bad maths! Point = ..., Start = ..., End = ...'
-    //   (BrnAIUtils.cpp:117, StrStream-formatted; the retail build emits it).
-    f32 DistancePointToLine(Vector2 lPoint, Vector2 lLineStart, Vector2 lLineEnd)
-    {
-        const f32 lfLineX    = lLineEnd.mV.x - lLineStart.mV.x;
-        const f32 lfLineY    = lLineEnd.mV.y - lLineStart.mV.y;
-        const f32 lfToPointX = lPoint.mV.x   - lLineStart.mV.x;
-        const f32 lfToPointY = lPoint.mV.y   - lLineStart.mV.y;
-
-        const f32 lfLineLenSq = (lfLineX * lfLineX) + (lfLineY * lfLineY);
-        const f32 lfLineLen   = (lfLineLenSq == 0.0f) ? 0.0f : (lfLineLenSq * (1.0f / std::sqrt(lfLineLenSq)));
-
-        f32 lfResult;
-        if (lfLineLen == 0.0f)
-        {
-            const f32 lfToPointLenSq = (lfToPointX * lfToPointX) + (lfToPointY * lfToPointY);
-            lfResult = (lfToPointLenSq == 0.0f) ? 0.0f : (lfToPointLenSq * (1.0f / std::sqrt(lfToPointLenSq)));
-        }
-        else
-        {
-            const f32 lfCross = (lfLineX * lfToPointY) - (lfLineY * lfToPointX);
-            lfResult = lfCross * (1.0f / lfLineLen);
-        }
-
-        CGS_ASSERT(lfResult == lfResult, "Bad maths!");
-        return lfResult;
-    }
-
-    // 0x827653C0 -- the DWARF BrnAIUtils.h:180 overload (locals lB :182, lA :183, lfSelfDot :185,
-    // lfLineLength :197, lfDot :198, lfParam :200). ARTIST emits it out of line for its only
-    // caller, LineTestTrafficHNG @0x8277A878 (the PS3 build inlines it there). Crash parity G07-D1
-    // (FX-AI-RUMBLE, 2026-09-23). v1 = l2DPoint, v2 = l2DStartLine, v3 = l2DEndLine,
-    // r3 = &l2DPointOnLine; VMX operands checked with tools/re/vmx128.py:
-    //   0x827653C0 vsubfp v12, v3, v2          lB = end - start
-    //   0x827653CC vsubfp v10, v1, v2          lA = point - start
-    //   0x827653D4..0x827653E0                 lfSelfDot = lB.x*lB.x + lB.y*lB.y
-    //   0x827653E4 vcmpeqfp. selfdot == 0 -> the degenerate arm (0x827653F8..0x82765458):
-    //       0x82765408 stvx128 v2, r0, r3      *out = the START
-    //       return |lA| (vrsqrtefp + 2 Newton steps, vsel -> 0 when |lA|^2 == 0)
-    //   else (0x8276545C..0x82765528):
-    //       lfParam      = lfDot * (1/lfSelfDot)   (vrefp + 2 Newton; lfDot = lB.x*lA.x + lB.y*lA.y)
-    //       lfLineLength = Magnitude(lB)           (lfSelfDot * rsqrt, vsel -> 0 @0x827654E4)
-    //       0x827654FC vmaddfp v12, v12, v2, v9    (raw D,A,B,C: lB*lfParam + start) -> *out
-    //       0x827654D4..0x82765508                 Cross(lB, lA) = lB.x*lA.y - lB.y*lA.x
-    //       return Cross * (1/lfLineLength)        (vrefp + 2 Newton) -- SIGNED, no fabs
-    // The estimate + Newton pairs lower to exact reciprocals/sqrt, as in the overload above.
-    f32 DistancePointToLine(Vector2 l2DPoint, Vector2 l2DStartLine, Vector2 l2DEndLine,
-                            Vector2& l2DPointOnLine)
-    {
-        const f32 lfBX = l2DEndLine.mV.x - l2DStartLine.mV.x;   // lB
-        const f32 lfBY = l2DEndLine.mV.y - l2DStartLine.mV.y;
-        const f32 lfAX = l2DPoint.mV.x   - l2DStartLine.mV.x;   // lA
-        const f32 lfAY = l2DPoint.mV.y   - l2DStartLine.mV.y;
-
-        const f32 lfSelfDot = (lfBX * lfBX) + (lfBY * lfBY);
-        if (lfSelfDot == 0.0f)
-        {
-            l2DPointOnLine = l2DStartLine;
-            const f32 lfALengthSquared = (lfAX * lfAX) + (lfAY * lfAY);
-            return (lfALengthSquared == 0.0f) ? 0.0f
-                                              : (lfALengthSquared * (1.0f / std::sqrt(lfALengthSquared)));
-        }
-
-        const f32 lfLineLength = (lfSelfDot == 0.0f) ? 0.0f : (lfSelfDot * (1.0f / std::sqrt(lfSelfDot)));
-        const f32 lfDot        = (lfBX * lfAX) + (lfBY * lfAY);
-        const f32 lfParam      = lfDot * (1.0f / lfSelfDot);
-
-        // The whole 16-byte register is stored: every lane is lB * lfParam + start.
-        const __vector4 lDelta = __vsubfp(l2DEndLine.mV, l2DStartLine.mV);
-        __vector4 lParam;
-        lParam.x = lfParam;
-        l2DPointOnLine.mV = __vmaddfp(lDelta, __vspltw(lParam, 0), l2DStartLine.mV);
-
-
-        const f32 lfCross = (lfBX * lfAY) - (lfBY * lfAX);
-        return lfCross * (1.0f / lfLineLength);
-    }
-
     // 0x82768680 -- SEMANTIC reconstruction of the branchless SIMD point-in-section test
     // (the SoA precomputed-edge twin of AISection::IsInside). The X360 body runs all four
     // edge half-plane tests in parallel across the VMX lanes, then AND-reduces (vperm +
@@ -277,7 +149,7 @@ namespace BrnAI
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
-#include "SDKs/XboxMath/XMVectorACos.h"         // XboxMath::XMVectorACos (X360 0x821F0980)
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"   // rw::math::vpu::ACos
 
 #include <cmath>   // std::fabs
                    // (RwMath::IsValid is a NaN SELF-COMPARE on the console, not isfinite -- see below)
@@ -297,70 +169,36 @@ namespace BrnAI
 
 namespace BrnAI
 {
-    f32 FindUnsignedAngleBetween2DVectors(Vector2 lA, Vector2 lB)
+    f32 FindUnsignedAngleBetween2DVectors(Vector2 lVector1, Vector2 lVector2)
     {
-        // vmulfp128 v0=v1*v2 ; vspltw/vaddfp lanes 0+1 -> dot over (x,y) only.
-        const f32 lfDot = lA.mV.x * lB.mV.x + lA.mV.y * lB.mV.y;
+        const f32 lfCosAngle = rw::math::vpu::Dot(lVector1, lVector2);
 
-        // ⛔⛔ ISSUE #31 -- THE BRANCH SENSE FOR THE **UNORDERED** CASE WAS INVERTED, AND THAT ONE
-        // BIT IS THE WHOLE ASSERT STORM. This used to read `if (fabs(dot) >= 1.0f) return 0.0f;`,
-        // which is the same thing as the console's test ONLY while `dot` is a number. The console:
-        //   0x82766B4C  fabs   f13, f0                 ; f13 = |dot|
-        //   0x82766B54  lfs    f0, flt_82001C98        ; f0  = 1.0
-        //   0x82766B58  fcmpu  cr6, f13, f0
-        //   0x82766B5C  blt    cr6, loc_82766B78       ; ONLY a strict, ORDERED less-than reaches
-        //   0x82766B60  lfs    f1, flt_82001CC0        ;   XMVectorACos; everything else...
-        //   0x82766B74  blr                            ;   ...returns 0.0f
-        // `fcmpu` raises the UNORDERED bit (CR[FU]) for a NaN operand and leaves LT/GT/EQ CLEAR, so
-        // `blt` is NOT taken and ARTIST **returns 0.0f for a NaN dot**. `!(|dot| >= 1.0f)` is TRUE
-        // for that same NaN, so this file used to fall through into `std::acos(NaN) == NaN` --
-        // the exact opposite answer, and the only place in the chain where the NaN survived.
-        // Consequence of the old sense (the reported bug): FindSignedAngleBetween2DVectors got a
-        // NaN angle instead of 0.0, so it missed its `fcmpu f31,0.0 ; beq` early-out @0x827716D8,
-        // computed the 2D cross, fired BOTH of its NaN asserts, and handed NaN to
-        // SteeringFan::GenerateFanVectors -- NaN mUnitDirection/mTarget/mCentreTarget, hence the
-        // GetSectionInterpPosition (:2616) / GetIterativeHermite (:1849) / GetSimpleHermite (:1808,
-        // :1826) / :1899 / :1906 cascade in the issue's log. With the console's sense the base angle
-        // is 0.0, every fan ray stays finite and none of those asserts is reachable.
-        // Written the way the asm branches so the unordered case cannot be re-inverted by rewriting
-        // the condition: acos is reached ONLY on an ordered `|dot| < 1.0`.
-        if (std::fabs(lfDot) < 1.0f)
-            return XboxMath::XMVectorACos(lfDot);   // bl XMVectorACos @0x82766B84, lane 0 out
+        // ARTIST 0x82766B58 fcmpu / 0x82766B5C blt: only an ordered |cos| < 1 reaches the arc cosine; everything else,
+        // a NaN included, returns 0.
+        if (rw::math::vpu::Abs(lfCosAngle) >= 1.0f)
+            return 0.0f;
 
-        return 0.0f;                   // @0x82766B60..B74 (flt_82001CC0 == 0.0) -- and the NaN arm
+        return rw::math::vpu::ACos(lfCosAngle);
     }
 
-    f32 FindSignedAngleBetween2DVectors(Vector2 lA, Vector2 lB)
+    f32 FindSignedAngleBetween2DVectors(Vector2 lVector1, Vector2 lVector2)
     {
-        f32 lfAngle = FindUnsignedAngleBetween2DVectors(lA, lB);   // bl @0x827716C8 -> f31
+        f32 lfAngle = FindUnsignedAngleBetween2DVectors(lVector1, lVector2);
 
-        // fcmpu f31, 0.0 ; beq -> return the (zero) angle unchanged (@0x827716D8/DC).
-        if (lfAngle == 0.0f)
-            return lfAngle;
+        if (lfAngle != 0.0f)
+        {
+            const f32 lfDet = lVector1.X() * lVector2.Y() - lVector1.Y() * lVector2.X();
 
-        // 2D cross product a.x*b.y - a.y*b.x (@0x827716F8..1718: splat a.y / b.x / b.y / a.x,
-        // vmulfp a.y*b.x, vmulfp a.x*b.y, vsubfp) ; assert it is not NaN (BrnAIUtils.cpp:65).
-        const f32 lfCross = lA.mV.x * lB.mV.y - lA.mV.y * lB.mV.x;
-        // ⛔ PREDICATE FIXED (issue #31): this read `std::isfinite(lfCross)`, which ALSO rejects
-        // +-Inf. The console's test is a NaN SELF-COMPARE and nothing else --
-        //   0x8277172C vspltw v0,v0,0 ; 0x82771730 vcmpeqfp. v0,v0,v0 ; 0x82771734 mfocrf ;
-        //   0x82771750 bne -> skip ; else BeginAssert/FireAssert(li r5,0x41 == :65)/EndAssert
-        // -- and `Inf == Inf` is TRUE, so an infinite cross product does NOT assert on ARTIST.
-        // `isfinite` was a stricter predicate than the binary has, i.e. an assert we invented.
-        CGS_ASSERT(lfCross == lfCross, "NAN error in AIDriver::FindSignedAngleBetween2DVectors");
+            CGS_ASSERT_AT(!rw::math::vpu::IsNaN(lfDet), "NAN error in AIDriver::FindSignedAngleBetween2DVectors",
+                          CGS_ARTIST_FILE, 65);
 
-        // The sign is two vector selects over two masks, (cross > 0) and (cross >= 0):
-        //   sign = (cross >= 0) ? ((cross > 0) ? +1.0 : 0.0) : -1.0
-        // POSITIVE when cross(lA,lB) = lA.x*lB.y - lA.y*lB.x > 0. Both masks are clear for a NaN
-        // cross, so a NaN takes the -1.0 arm (not 0.0): written as the selects so the unordered
-        // case keeps that arm.
-        const f32 lfPositiveSign = (lfCross > 0.0f) ? 1.0f : 0.0f;
-        const f32 lfSign        = (lfCross >= 0.0f) ? lfPositiveSign : -1.0f;
-        lfAngle = lfSign * lfAngle;
+            // Sgn is -1 for a NaN determinant (both of its masks are clear).
+            lfAngle *= rw::math::vpu::Sgn(lfDet);
 
-        // assert the signed result is not NaN (BrnAIUtils.cpp:70) -- the same self-compare, at
-        // 0x827717BC vspltw / 0x827717C0 vcmpeqfp. v0,v0,v0 / 0x827717D8 li r5,0x46 (== :70).
-        CGS_ASSERT(lfAngle == lfAngle, "NAN error in AIDriver::FindSignedAngleBetween2DVectors");
+            CGS_ASSERT_AT(!rw::math::vpu::IsNaN(lfAngle), "NAN error in AIDriver::FindSignedAngleBetween2DVectors",
+                          CGS_ARTIST_FILE, 70);
+        }
+
         return lfAngle;
     }
 }

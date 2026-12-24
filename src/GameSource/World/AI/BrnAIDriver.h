@@ -46,8 +46,8 @@
 #include "GameSource/BurnoutConstants.h"                              // EGlobalRaceCarIndex / EActiveRaceCarIndex
 #include "GameSource/World/AI/BrnAISharedConstants.h"                // ENearbyType, ERoundRobinType, EAIBehaviour
 #include "GameSource/World/AI/BrnAIBoundaryLine.h"                   // BoundaryLine (NearbyVehicle::maHNGLines)
-#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"         // SteeringFan (BY VALUE @0x710)
 #include "GameSource/World/AI/Route/BrnRacingLine.h"                  // RacingLine (native embedded member)
+#include "GameSource/World/AI/RacingLine/BrnAISteeringFan.h"         // SteeringFan (BY VALUE @0x710)
 #include "GameSource/World/AI/RacingLine/BrnRacingLineGenerator.h"   // RacingLineGenerator (BY VALUE @0x1B30)
 #include "GameSource/World/AI/PID/BrnPIDController.h"                // PIDController (BY VALUE @0x1B34 / @0x1B98)
 #include "GameSource/World/AI/BrnAIAggression.h"                     // AIAggression (native embedded member)

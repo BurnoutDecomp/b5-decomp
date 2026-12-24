@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector2, Vector4 (rw::math::vpu)
+#include "SDKs/EATech/include/rw/math/vpl/vec_operation.h"   // VecPermuteSingleImm (GetEndPos)
 
 // BrnAI::BoundaryLine -- a 2D boundary line attached to an AI Portal (the gap between two
 // AI-section edges the racing-line code interpolates across). Returned by Portal::GetBoundaryLine
@@ -26,6 +27,11 @@ namespace BrnAI
         // register, no pointer); Portal::FixUp / FixDown walk them.
         void FixUp();
         void FixDown();
+
+        // DWARF AISectionsData.h:120 / :123 (inline :717): the start point is the register as it stands (lanes x, y), the end
+        // point its lanes z, w moved to x, y (VecPermuteSingleImm<9011>). ARTIST LineTestSectionHNG 0x8277A734 / 0x8277A73C.
+        Vector2 GetStartPos() const { return Vector2(mVerts.mV); }
+        Vector2 GetEndPos() const { return Vector2(rw::math::vpl::VecPermuteSingleImm<9011>(mVerts.mV)); }
 
         // DWARF AISectionsData.h:155 / :159: lane 2 * lu8VertIndex (X) and 2 * lu8VertIndex + 1 (Y)
         // of mVerts; lu8VertIndex 0 is the start point, 1 the end point.

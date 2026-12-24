@@ -488,30 +488,17 @@ void RaceBalancingDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lp
 // origin-(0,height), screen-y grows downward), the plot-area background, then the two axis-name
 // labels offset from the origin.
 // ====================================================================================================
-void RaceBalancingDebugComponent::DrawGraphFrame(CgsDev::Debug2DImmediateRender* lpDisplay,
-                                                 Vector2 lv2Origin, Vector2 lv2Size,
+void RaceBalancingDebugComponent::DrawGraphFrame(CgsDev::Debug2DImmediateRender* lpDisplay, Vector2 lPosition, Vector2 lSize,
                                                  const char* lpcXAxisLabel, const char* lpcYAxisLabel)
 {
-    // X axis: a horizontal white line along the bottom of the frame.
-    const Vector2 lv2XAxisEnd(lv2Origin.mV.x + lv2Size.mV.x, lv2Origin.mV.y);
-    lpDisplay->DrawLine(lv2Origin, lv2XAxisEnd, rw::RGBA(255, 255, 255, 255));
-
-    // Y axis: a vertical white line up the left edge (screen-y decreases upward).
-    const Vector2 lv2YAxisEnd(lv2Origin.mV.x, lv2Origin.mV.y - lv2Size.mV.y);
-    lpDisplay->DrawLine(lv2Origin, lv2YAxisEnd, rw::RGBA(255, 255, 255, 255));
-
-    // ARTIST 0x827748E0 calls the scalar-corner DrawBox overload at 0x8281C3E0.
-    lpDisplay->DrawBox(lv2Origin.mV.x, lv2Origin.mV.y, lv2XAxisEnd.mV.x, lv2YAxisEnd.mV.y,
+    lpDisplay->DrawLine(lPosition, Vector2(lPosition.X() + lSize.X(), lPosition.Y()), rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawLine(lPosition, Vector2(lPosition.X(), lPosition.Y() - lSize.Y()), rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawBox(lPosition.X(), lPosition.Y(), lPosition.X() + lSize.X(), lPosition.Y() - lSize.Y(),
                        rw::RGBA(255, 255, 255, 64));
 
-    // The two axis-name labels, offset from the origin (DrawGraphFrame @0x827747F8). X-label:
-    // (origin.x + 50, origin.y + 10) -- vaddfp, asm-confirmed. Y-label: (origin.x - 50,
-    // origin.y - flt_820C3FAC) -- vsubfp origin.x - var_70(=50.0) @0x827749F0, vsubfp origin.y -
-    // flt_820C3FAC @0x827749FC. Raw word 0x42C80000 pins flt_820C3FAC as 100.0.
-    lpDisplay->DrawText(lpcXAxisLabel, lv2Origin.mV.x + 50.0f, lv2Origin.mV.y + 10.0f,
-                  KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-    lpDisplay->DrawText(lpcYAxisLabel, lv2Origin.mV.x - 50.0f, lv2Origin.mV.y - 100.0f,
-                  KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+    // The labels: 50.0f (0x820C4244), 10.0f (0x820C4150) and 100.0f (0x820C3FAC) from the origin, size 16.0f (0x82004000).
+    lpDisplay->DrawText(lpcXAxisLabel, lPosition.X() + 50.0f, lPosition.Y() + 10.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lpcYAxisLabel, lPosition.X() - 50.0f, lPosition.Y() - 100.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 }
 
 // ====================================================================================================

@@ -44,6 +44,7 @@
 // renamed to the DWARF names rather than kept as aliases.
 
 #include "types.hpp"
+#include "SDKs/EATech/include/rw/math/vpl/vec_operation.h"   // VecPermuteSingleImm
 #include "BrnCommonTypes.h"   // Vector2 / Vector3 / Vector4 (rw::math::vpu aliases)
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"   // CgsDev::RGBA (RenderHNGSquare)
 
@@ -141,10 +142,10 @@ public:
 
     // The current pair retains all four packed lanes. The previous pair is the
     // original word permutation {z, w, w, w}, including its upper lanes.
-    Vector2 GetPreviousLeft()  { Vector2 lResult; lResult.mV = __vpermwi(mCurrentAndPreviousLeft.mV, 0xBF); return lResult; }
-    Vector2 GetPreviousRight() { Vector2 lResult; lResult.mV = __vpermwi(mCurrentAndPreviousRight.mV, 0xBF); return lResult; }
-    Vector2 GetCurrentLeft()   { Vector2 lResult; lResult.mV = mCurrentAndPreviousLeft.mV; return lResult; }
-    Vector2 GetCurrentRight()  { Vector2 lResult; lResult.mV = mCurrentAndPreviousRight.mV; return lResult; }
+    Vector2 GetPreviousLeft() { return Vector2(rw::math::vpl::VecPermuteSingleImm<9011>(mCurrentAndPreviousLeft.mV)); }
+    Vector2 GetPreviousRight() { return Vector2(rw::math::vpl::VecPermuteSingleImm<9011>(mCurrentAndPreviousRight.mV)); }
+    Vector2 GetCurrentLeft() { return Vector2(mCurrentAndPreviousLeft.mV); }
+    Vector2 GetCurrentRight() { return Vector2(mCurrentAndPreviousRight.mV); }
 
     f32 GetAverageRoadWidth()  { return mfAverageWidth; }                         // :151
 

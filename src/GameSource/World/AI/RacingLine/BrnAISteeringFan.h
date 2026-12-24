@@ -41,6 +41,25 @@ namespace BrnAI
     // DWARF BrnAISteeringFan.h:58
     const s32 KI_FAN_STEPS = 17;
 
+    // DWARF BrnAISteeringFan.h:80 -- the contributors' names for the debug text (ARTIST 0x820C3DE8).
+    const char lContributorNames[14][32] =
+    {
+        "Steer to centre",
+        "avoid HNG",
+        "Exit HNG",
+        "Favour HNG Danger",
+        "Avoid Traffic",
+        "Avoid Oncoming",
+        "Avoid Edges",
+        "Drive Backwards",
+        "Prefer current direction",
+        "Drift final direction",
+        "Drift final location",
+        "Smash player",
+        "Drive close to player",
+        "",
+    };
+
     // DWARF BrnAISteeringFan.h:41 (aiwave R6: the DecFIGS dwarfdump DOES carry the enumerators --
     // references/DecFIGS/dwarfdump/GameSource/World/AI/RacingLine/BrnAISteeringFan.h:3). The X360
     // SetBiasMode asserts `mode < 10` ("Bad Bias mode set in Steering Fan" @0x827693E8); the
@@ -102,6 +121,8 @@ namespace BrnAI
     {
         // ---- bodied in BrnAISteeringFan.cpp (this wave) ------------------------------------
         void  Prepare();                                   // @0x82778E40
+        void  ClearWeighting(s32 leContributors);          // inlined (DWARF cpp:346)
+        f32   Interpolate(f32 lfFrom, f32 lfTo, f32 lfTime); // inlined (DWARF cpp:276)
         void  ClearWeightings();                           // inlined in Prepare (DWARF cpp:364)
         f32   InterpToSigned(f32 lfInterp);                // inlined (DWARF cpp:439)
         f32   GetAngleFromInterp(f32 lfInterp);            // inlined (DWARF cpp:457)
@@ -116,9 +137,7 @@ namespace BrnAI
                                RacingLineGenerator* lpRacingLineGenerator,
                                const NearbyVehicles* lpNearbyVehicles,
                                EGlobalRaceCarIndex leVictim);                     // @0x82794600 (DWARF :127)
-        // @0x82779088 -- returns `this` (the X360 threads r3 straight back out; GetDrivingTarget
-        // @0x82779C5C feeds that return value into BestTargetInArea as its r3).
-        SteeringFan* AccumulateWeightings();
+        void  AccumulateWeightings();                                             // @0x82779088
         // DWARF: GetMinMaxWeightings(float* lfWeighting, const float32_t& lfBestWeighting,
         // const float32_t& lfWorstWeighting) -- arg 2 is the MAX (best), arg 3 the MIN (worst);
         // the pre-R6 names had them the wrong way round. Returns the index of the max (-1 if none).
@@ -152,8 +171,8 @@ namespace BrnAI
 
         // DWARF BrnAISteeringFan.cpp:1248 -- the rival picker IncludeSmashIntoNearbyAI uses.
         const NearbyVehicle* FindNeabyAIInTraffic(const NearbyVehicles*, AICar*); // (sic: DWARF spelling)
-        void  RenderEdge(s32 liIndex, u32 luColour);                              // @0x82779770
-        void  RenderContributor(s32 liContributor);                               // @0x82779830
+        void  RenderEdge(s32 liEdge, rw::RGBA lColour);                           // @0x82779770
+        void  RenderContributor(f32* lfWeighting, rw::RGBA lColour, f32 lfScale); // @0x82779830
 
         // ---- storage (DWARF declaration order == layout order) ------------------------------
         Vector2     mTarget[KI_FAN_STEPS];                          // +0x000  DWARF :303

@@ -167,22 +167,22 @@ namespace BrnAI
             u32                muCurrentSectionIndex;        // +0x30
             EExtrapolatedType  meRouteType;                  // +0x34
 
-            // RouteRequestManager calls Construct(direction2D, position2D, currentSection,
-            // raceCarIndex). Same id correction as the race-route builder above (aiwave A5,
-            // 2026-09-03): GenerateExtrapolatedRouteRequest @0x82789128 `sth r30(+0x14C4), +2`
-            // (muEventId = race car index) and @0x8278915C `sth r10(0), +0` (muOwnerId =
-            // E_OWNER_AI); GenerateRouteFleeingRouteRequest @0x82789248/0x8278927C identical.
-            void Construct(Vector2 lCarDirection, Vector2 lCarPosition,
-                           u16 luCurrentSectionIndex, u16 luEventId)
+            // DWARF _compile/BrnWorldAIUnity.cpp:13381, inlined in both callers (ARTIST 0x82789120..0x82789188,
+            // 0x82789240..0x827892A8): the owner is E_OWNER_AI, the event id the race car's index, and the two vectors keep x and z.
+            void Construct(u16 luOwnerId, u16 luEventId, u8 luNumSectionsToGenerate, const Vector3 lCarPosition,
+                           const Vector3 lCarDirection, u32 luCurrentSectionIndex, EExtrapolatedType leRouteType)
             {
-                muOwnerId                    = static_cast<u16>(E_OWNER_AI);
-                muEventId                    = luEventId;
-                muNumberOfSectionsToGenerate = static_cast<u8>(
-                    KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS);
-                mCarDirection                = lCarDirection;
-                mCarPosition                 = lCarPosition;
-                muCurrentSectionIndex        = luCurrentSectionIndex;
-                meRouteType                  = E_EXTRAPOLATED_NORMAL;
+                muOwnerId = luOwnerId;
+                muEventId = luEventId;
+                muNumberOfSectionsToGenerate = luNumSectionsToGenerate;
+                mCarPosition.SetZero();
+                mCarPosition.SetX(lCarPosition.X());
+                mCarPosition.SetY(lCarPosition.Z());
+                mCarDirection.SetZero();
+                mCarDirection.SetX(lCarDirection.X());
+                mCarDirection.SetY(lCarDirection.Z());
+                muCurrentSectionIndex = luCurrentSectionIndex;
+                meRouteType = leRouteType;
             }
 
             u16               GetOwnerId() const              { return muOwnerId; }

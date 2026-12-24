@@ -6,76 +6,44 @@
 #include "GameSource/World/AI/BrnAIUtils.h"             // Calc2DIntersectionEquationData, DistancePointToLine (4-arg)
 #include "GameShared/GameClasses/Core/CgsAssert.h"      // CGS_ASSERT
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnHNGTest.cpp"
-#define CGS_ARTIST_FILE_AISECTIONSDATA_H "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
-
-// BrnAI::LineTestSectionHNG @ 0x8277A650.
-//
-// Tests whether a 2D query segment (lStart -> lEnd) crosses any of an AI-section's no-go
-// (HNG) boundary lines. The X360 body is hand-vectorised VMX128, but every op is a 2-lane
-// scalar computation done in vector registers: it forms the query-segment delta and, for each
-// no-go line, the inlined form of BrnAI::Calc2DIntersectionEquationData (the same solver the
-// committed BrnAI::AISection::PassesThrough inlines) -- a 2D line-line intersection that yields
-// the parameter along the no-go edge and the parameter along the query segment. Reversing that
-// inlining back into the real call:
-//
-//   * v8 = lEnd - lStart is the query-segment delta (vsubfp128 v8, v126, v125), and v124 is its
-//     (-dSy, dSx) perpendicular (the vperm128 with the &unk_82CDA350 control = the cross-product
-//     lane shuffle the solver performs internally).
-//   * Per line, lvx128 loads the whole 16-byte BoundaryLine; vpermwi128 ...,0xBF re-packs end into
-//     (end,end,end,end) so vsubfp yields the edge delta dE = end - start, and vsubfp128 v9 yields
-//     rP = lStart - start. These are exactly Calc2DIntersectionEquationData(lStart, lEnd,
-//     line.start, line.end, &paramA, &paramB): paramA is the parameter along the no-go edge,
-//     paramB the parameter along the query segment.
-//   * The denominator (edge x segment) cull is the leading `vcmpeqfp denom == 0` -> skip-line
-//     branch, which is exactly the solver's parallel-segments `return false` early-out, so the
-//     line only counts when Calc2DIntersectionEquationData returns true.
-//   * The remaining predicate chain (vcmpgtfp 0 > paramA / paramA > 1 ; vcmpgefp paramB >= 0 /
-//     1 >= paramB) requires BOTH parameters in the inclusive [0,1] range -- a true
-//     segment-vs-segment crossing (not the ray-style u >= 0 of PassesThrough). The reciprocal
-//     1/denom is the vrefp + Newton-Raphson hardware estimate, which lowers to an exact divide
-//     inside the solver.
-//
-// The per-iteration "luHNGLineIndex < muNumNoGoLines" assert is the inlined GetHNGLine bounds
-// guard (it can never trip given the loop bound, matching the per-edge corner asserts in
-// AISection::IsInside / PassesThrough). The leading "lpSection != NULL" assert and the empty
-// no-go list (muNumNoGoLines == 0 -> no crossing) are both faithful to the asm.
-//
-// Called by BrnAI::ResetOnTrackManager::TestSectionHNG and
-// BrnAI::ResetOnTrackDebugComponent::RenderWorld.
 
 namespace BrnAI
 {
-    bool LineTestSectionHNG(const AISection* lpSection, Vector2 lStart, Vector2 lEnd)
+    // 0x8277A650 (DWARF BrnHNGTest.cpp:46). The line against each boundary line of the section: lfR is the parameter along the
+    // query line's own direction test, lfS along the boundary, both inside [0, 1] for a hit.
+    bool LineTestSectionHNG(const AISection* lpSection, Vector2 lLineStart, Vector2 lLineEnd)
     {
         CGS_ASSERT_AT(lpSection != NULL, "lpSection != NULL", CGS_ARTIST_FILE, 48);
 
-        const u16 luNumNoGoLines = lpSection->muNumNoGoLines;
+        s32 liHngLineIndex;
+        const Vector2 lLineVector = lLineEnd - lLineStart;
+        const Vector2 lNegLineNormalVector(-lLineVector.Y(), lLineVector.X());
 
-        for (u16 luHNGLineIndex = 0; luHNGLineIndex < luNumNoGoLines; ++luHNGLineIndex)
+        for (liHngLineIndex = 0; liHngLineIndex < lpSection->muNumNoGoLines; ++liHngLineIndex)
         {
-            CGS_ASSERT_AT(luHNGLineIndex < lpSection->muNumNoGoLines,
-                       "luHNGLineIndex < muNumNoGoLines", CGS_ARTIST_FILE_AISECTIONSDATA_H, 894);
+            const BoundaryLine* lpHNGLine = lpSection->GetHNGLine(static_cast<u16>(liHngLineIndex));
+            const Vector2 lBoundaryStart = lpHNGLine->GetStartPos();
+            const Vector2 lBoundaryEnd = lpHNGLine->GetEndPos();
+            const Vector2 lBoundaryVector = lBoundaryEnd - lBoundaryStart;
+            const Vector2 lBoundaryNormalVector(lBoundaryVector.Y(), -lBoundaryVector.X());
+            const VecFloat lfDenominator = rw::math::vpu::Dot(lLineVector, lBoundaryNormalVector);
+            const Vector2 lLineBoundaryVector = lLineStart - lBoundaryStart;
 
-            const BoundaryLine& lrLine = lpSection->mpaNoGoLines[luHNGLineIndex];
-
-            const Vector2 lLineStart(lrLine.GetX(0), lrLine.GetY(0));
-            const Vector2 lLineEnd(lrLine.GetX(1), lrLine.GetY(1));
-
-            // Parameter along the no-go edge (lfParamAlongEdge) and along the query segment
-            // (lfParamAlongSegment). A parallel pair (zero denominator) returns false and is
-            // skipped, exactly like the asm's `denom == 0` cull.
-            f32 lfParamAlongEdge    = 0.0f;
-            f32 lfParamAlongSegment = 0.0f;
-            if (!Calc2DIntersectionEquationData(lStart, lEnd, lLineStart, lLineEnd,
-                                                &lfParamAlongEdge, &lfParamAlongSegment))
+            if (lfDenominator == rw::math::vpu::GetVecFloat_Zero())
             {
                 continue;
             }
 
-            // Both parameters must lie within the inclusive [0,1] range for the query segment to
-            // actually cross this no-go line (not merely the infinite lines to meet).
-            if (lfParamAlongEdge    >= 0.0f && lfParamAlongEdge    <= 1.0f &&
-                lfParamAlongSegment >= 0.0f && lfParamAlongSegment <= 1.0f)
+            const VecFloat lfR = rw::math::vpu::Dot(lLineBoundaryVector, -lBoundaryNormalVector) / lfDenominator;
+
+            if (lfR < rw::math::vpu::GetVecFloat_Zero() || lfR > rw::math::vpu::GetVecFloat_One())
+            {
+                continue;
+            }
+
+            const VecFloat lfS = rw::math::vpu::Dot(lLineBoundaryVector, lNegLineNormalVector) / lfDenominator;
+
+            if (lfS >= rw::math::vpu::GetVecFloat_Zero() && lfS <= rw::math::vpu::GetVecFloat_One())
             {
                 return true;
             }
@@ -123,67 +91,70 @@ namespace BrnAI
     bool LineTestTrafficHNG(const NearbyVehicles* lpNearbyTraffic,
                             Vector2 lAttemptStartPos, Vector2 lAttemptEndPos)
     {
-        // flt_82F30698 == 0x40A00000 (x360rd): a function-local static in .data; findinit finds no
-        // CRT writer, only this function's reader at 0x8277A998. DWARF BrnHNGTest.cpp:125 types it
-        // `float32_t` (not const).
-        static f32 KF_TOO_CLOSE_TOO_TRAFFIC = 5.0f;
+        f32 lfR;
+        f32 lfS;
 
-        const f32 lfAX          = lAttemptStartPos.mV.x;
-        const f32 lfAY          = lAttemptStartPos.mV.y;
-        const f32 lfBXMinuslfAX = lAttemptEndPos.mV.x - lAttemptStartPos.mV.x;
-        const f32 lfBYMinuslfAY = lAttemptEndPos.mV.y - lAttemptStartPos.mV.y;
+        const f32 lfAX = lAttemptStartPos.X();
+        const f32 lfAY = lAttemptStartPos.Y();
+        const f32 lfBXMinuslfAX = lAttemptEndPos.X() - lAttemptStartPos.X();
+        const f32 lfBYMinuslfAY = lAttemptEndPos.Y() - lAttemptStartPos.Y();
 
         for (s32 liTrafficIndex = 0; liTrafficIndex < lpNearbyTraffic->GetCount(); ++liTrafficIndex)
         {
             const NearbyVehicle* lpTraffic = &lpNearbyTraffic->mVehicle[liTrafficIndex];
+            u16 lu16HNGIndex;
 
             Vector2 lPointOnLine;
-            const f32 lfDistance = DistancePointToLine(lpTraffic->mCentre, lAttemptStartPos,
-                                                       lAttemptEndPos, lPointOnLine);
-            if (!(lfDistance < KF_TOO_CLOSE_TOO_TRAFFIC))
-            {
-                continue;
-            }
+            const f32 lfDistance = DistancePointToLine(lpTraffic->mCentre, lAttemptStartPos, lAttemptEndPos, lPointOnLine);
 
-            // The foot of the perpendicular must lie strictly between A and B.
-            const f32 lfAlongFromStart = (lPointOnLine.mV.x - lAttemptStartPos.mV.x) * lfBXMinuslfAX
-                                       + (lPointOnLine.mV.y - lAttemptStartPos.mV.y) * lfBYMinuslfAY;
-            if (!(lfAlongFromStart > 0.0f))
-            {
-                continue;
-            }
-            const f32 lfAlongFromEnd = (lPointOnLine.mV.x - lAttemptEndPos.mV.x) * lfBXMinuslfAX
-                                     + (lPointOnLine.mV.y - lAttemptEndPos.mV.y) * lfBYMinuslfAY;
-            if (!(lfAlongFromEnd < 0.0f))
-            {
-                continue;
-            }
+            static f32 KF_TOO_CLOSE_TOO_TRAFFIC = 5.0f;   // 0x82F30698, a writable word: DWARF types it float32_t
 
-            for (u16 lu16HNGIndex = 0; lu16HNGIndex < NearbyVehicle::KI_TRAFFIC_NUM_HNG_LINES; ++lu16HNGIndex)
+            if (lfDistance < KF_TOO_CLOSE_TOO_TRAFFIC)
             {
-                const BoundaryLine* lpHNGLine = &lpTraffic->maHNGLines[lu16HNGIndex];
-
-                const f32 lfCX        = lpHNGLine->GetX(0);
-                const f32 lfCY        = lpHNGLine->GetY(0);
-                const f32 lfDYMinusCY = lpHNGLine->GetY(1) - lfCY;
-                const f32 lfDXMinusCX = lpHNGLine->GetX(1) - lfCX;
-
-                const f32 lfDenominator = (lfDYMinusCY * lfBXMinuslfAX) - (lfDXMinusCX * lfBYMinuslfAY);
-                if (lfDenominator == 0.0f)
+                // The foot of the perpendicular lies between the two ends.
+                if (rw::math::vpu::Dot(lPointOnLine - lAttemptStartPos, lAttemptEndPos - lAttemptStartPos) > 0.0f)
                 {
-                    continue;   // parallel lines
-                }
+                    if (rw::math::vpu::Dot(lPointOnLine - lAttemptEndPos, lAttemptEndPos - lAttemptStartPos) < 0.0f)
+                    {
+                        for (lu16HNGIndex = 0; lu16HNGIndex < NearbyVehicle::KI_TRAFFIC_NUM_HNG_LINES; ++lu16HNGIndex)
+                        {
+                            const BoundaryLine* lpHNGLine = &lpTraffic->maHNGLines[lu16HNGIndex];
 
-                const f32 lfR = (((lfAY - lfCY) * lfDXMinusCX) - ((lfAX - lfCX) * lfDYMinusCY)) / lfDenominator;
-                if (lfR < 0.0f || lfR > 1.0f)
-                {
-                    continue;
-                }
+                            Vector2 lBoundryLineStartPos;
+                            Vector2 lBoundryLineEndPos;
+                            lpHNGLine->GetVert(0, lBoundryLineStartPos);
+                            lpHNGLine->GetVert(1, lBoundryLineEndPos);
 
-                const f32 lfS = (((lfAY - lfCY) * lfBXMinuslfAX) - ((lfAX - lfCX) * lfBYMinuslfAY)) / lfDenominator;
-                if (lfS >= 0.0f && lfS <= 1.0f)
-                {
-                    return true;
+                            const VecFloat lfCX = lBoundryLineStartPos.X();
+                            const VecFloat lfCY = lBoundryLineStartPos.Y();
+
+                            const VecFloat lfDYMinusCY = lBoundryLineEndPos.Y() - lBoundryLineStartPos.Y();
+                            const VecFloat lfDXMinusCX = lBoundryLineEndPos.X() - lBoundryLineStartPos.X();
+
+                            const VecFloat lfDenominator = lfDYMinusCY * lfBXMinuslfAX - lfDXMinusCX * lfBYMinuslfAY;
+
+                            if (lfDenominator == rw::math::vpu::GetVecFloat_Zero())
+                            {
+                                continue;
+                            }
+
+                            lfR = (lfAY - lfCY) * lfDXMinusCX - (lfAX - lfCX) * lfDYMinusCY;
+                            lfR /= lfDenominator;
+
+                            if (lfR < rw::math::vpu::GetVecFloat_Zero() || lfR > rw::math::vpu::GetVecFloat_One())
+                            {
+                                continue;
+                            }
+
+                            lfS = (lfAY - lfCY) * lfBXMinuslfAX - (lfAX - lfCX) * lfBYMinuslfAY;
+                            lfS /= lfDenominator;
+
+                            if (lfS >= rw::math::vpu::GetVecFloat_Zero() && lfS <= rw::math::vpu::GetVecFloat_One())
+                            {
+                                return true;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -193,4 +164,3 @@ namespace BrnAI
 }
 
 #undef CGS_ARTIST_FILE
-#undef CGS_ARTIST_FILE_AISECTIONSDATA_H

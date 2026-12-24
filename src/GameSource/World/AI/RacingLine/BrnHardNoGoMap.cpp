@@ -53,6 +53,10 @@
 
 namespace BrnAI
 {
+// DWARF BrnHardNoGoMap.cpp:30 / :31. Render reads 60.0f (0x820C4158) for the whole map and 30.0f (0x820C3FA8) for one square.
+const f32 KF_DISTANCE_TO_DRAW_SQUARES = 30.0f;
+const f32 KF_HNG_MAP_APROX_RADIUS = 60.0f;
+
 
 namespace
 {
@@ -70,29 +74,16 @@ namespace
     // flt_820C4168 = 0.5f   flt_82001C98 = 1.0f   flt_82001CC0 = 0.0f
     // flt_820C3B70 = 1.1920929e-07f == FLT_EPSILON (GetHNGInterpXY degenerate-section guard)
     const f32 KF_HNG_SQUARE_WIDTH  = 0.03125f;      // flt_820C665C
-    const f32 KF_HNG_SQUARE_HEIGHT = 0.125f;        // flt_82004010
-    const f32 KF_HNG_ROW_STEP      = 0.14285715f;   // flt_82013AB4
-    const f32 KF_HNG_COLUMN_STEP   = 0.032258064f;  // flt_820C6658
 
-    // Render's two range gates (rodata 60.0f and 30.0f): nothing is drawn for a section whose
-    // centre square is further than the first from the viewer, nor a square run whose top-left
-    // corner is further than the second.
-    const f32 KF_HNG_RENDER_SECTION_RANGE = 60.0f;
-    const f32 KF_HNG_RENDER_SQUARE_RANGE  = 30.0f;
 
     // Render's colours (0xAARRGGBB): each square run is black with its start row * 15 in blue;
     // the square under the viewer is green.
     // KRGBA_HNG_SQUARE_BASE retired (no DWARF name): its 0 use(s) spell rw::RGBA(0, 0, 0, 255), the immediate the u32 constant gave
-    const s32          KI_HNG_ROW_BLUE_STEP   = 15;
     // KRGBA_HNG_VIEWER_SQUARE retired (no DWARF name): its 1 use(s) spell rw::RGBA(0, 255, 0, 255), the immediate the u32 constant gave
 
     // RenderHNGSquare's edge colours: the section's right edge blue, its left edge green.
     // KRGBA_HNG_RIGHT_EDGE retired (no DWARF name): its 1 use(s) spell rw::RGBA(255, 0, 0, 255), the immediate the u32 constant gave
     // KRGBA_HNG_LEFT_EDGE retired (no DWARF name): its 1 use(s) spell rw::RGBA(0, 255, 0, 255), the immediate the u32 constant gave
-
-    // GetHNGInterpXY's binary search: `li r11, 5` @0x82777BAC, seeded at t = 0.5 with a
-    // 0.25 step (vcfsx v13, 1, 1 == 0.5; v12 = 0.5 * 0.5) that halves every pass.
-    const s32 KI_HNG_INTERP_ITERATIONS = 5;
 
     // ClearMap's fill word: `lis r10, -0x8000 ; ori r10, r10, 1` @0x82780608/0x82780610 --
     // the two outermost columns of every row start occupied (the road's own edges).
@@ -162,14 +153,15 @@ void HardNoGoMap::SetCorners(Vector2 lCurrentLeft, Vector2 lCurrentRight,
     mCurrentAndPreviousLeft.SetY(lCurrentLeft.Y());
     mCurrentAndPreviousLeft.SetZ(lPreviousLeft.X());
     mCurrentAndPreviousLeft.SetW(lPreviousLeft.Y());
+
     mCurrentAndPreviousRight.SetX(lCurrentRight.X());
     mCurrentAndPreviousRight.SetY(lCurrentRight.Y());
     mCurrentAndPreviousRight.SetZ(lPreviousRight.X());
     mCurrentAndPreviousRight.SetW(lPreviousRight.Y());
 
-    mfAverageWidth  = rw::math::vpu::Magnitude(lCurrentLeft - lCurrentRight);    // stfs 0x44 @0x827778F0
-    mfAverageWidth += rw::math::vpu::Magnitude(lPreviousLeft - lPreviousRight);  // stfs 0x44 @0x82777940
-    mfAverageWidth *= 0.5f;                                       // stfs 0x44 @0x82777950 (flt_820C4168)
+    mfAverageWidth = rw::math::vpu::Magnitude(lCurrentLeft - lCurrentRight);
+    mfAverageWidth += rw::math::vpu::Magnitude(lPreviousLeft - lPreviousRight);
+    mfAverageWidth *= 0.5f;
 }
 
 // @0x82782BC0
@@ -180,68 +172,55 @@ void HardNoGoMap::SetCorners(Vector2 lCurrentLeft, Vector2 lCurrentRight,
 //
 // The degenerate case is explicit in the asm: if |dx| <= |dy| AND dy == 0 the step count is 1
 // and the increment scale stays 0.0f (f0 is never divided), so exactly one square is marked.
-void HardNoGoMap::WriteIntoMap(Vector2 lStart, Vector2 lEnd)
+void HardNoGoMap::WriteIntoMap(Vector2 lStartPos, Vector2 lEndPos)
 {
-    f32 lfStartInterpX = 0.0f;
-    f32 lfStartInterpY = 0.0f;
-    GetHNGInterpXY(lStart, lfStartInterpX, lfStartInterpY);
+    f32 lfStartX;
+    f32 lfStartY;
+    GetHNGInterpXY(lStartPos, lfStartX, lfStartY);
 
-    f32 lfEndInterpX = 0.0f;
-    f32 lfEndInterpY = 0.0f;
-    GetHNGInterpXY(lEnd, lfEndInterpX, lfEndInterpY);
+    f32 lfEndX;
+    f32 lfEndY;
+    GetHNGInterpXY(lEndPos, lfEndX, lfEndY);
 
-    const f32 lfMaxWidth  = static_cast<f32>(KI_HNG_MAP_WIDTH  - 1);   // flt_820323F4 == 31.0f
-    const f32 lfMaxHeight = static_cast<f32>(KI_HNG_MAP_HEIGHT - 1);   // flt_820054D0 ==  7.0f
+    Vector2 lStart(rw::math::vpu::Clamp(lfStartX * KI_HNG_MAP_WIDTH, 0.0f, KI_HNG_MAP_WIDTH - 1.0f),
+                   rw::math::vpu::Clamp(lfStartY * KI_HNG_MAP_HEIGHT, 0.0f, KI_HNG_MAP_HEIGHT - 1.0f));
+    Vector2 lEnd(rw::math::vpu::Clamp(lfEndX * KI_HNG_MAP_WIDTH, 0.0f, KI_HNG_MAP_WIDTH - 1.0f),
+                 rw::math::vpu::Clamp(lfEndY * KI_HNG_MAP_HEIGHT, 0.0f, KI_HNG_MAP_HEIGHT - 1.0f));
 
-    // fsel(-v, 0, v) then fsel(C - v, v, C) -- clamp low to 0, then high to C.
-    f32 lfStartSquareX = lfStartInterpX * static_cast<f32>(KI_HNG_MAP_WIDTH);
-    f32 lfStartSquareY = lfStartInterpY * static_cast<f32>(KI_HNG_MAP_HEIGHT);
-    f32 lfEndSquareX   = lfEndInterpX   * static_cast<f32>(KI_HNG_MAP_WIDTH);
-    f32 lfEndSquareY   = lfEndInterpY   * static_cast<f32>(KI_HNG_MAP_HEIGHT);
+    const f32 lfDX = lEnd.X() - lStart.X();
+    const f32 lfDY = lEnd.Y() - lStart.Y();
 
-    // NaN polarity (FX-AINAN2): spelt as the fsels (0x82782C48..0x82782C58..0x82782CA4). fsel
-    // takes its THIRD operand on an unordered test, so a NaN survives the low clamp (-> v) and
-    // becomes the MAXIMUM at the high one (-> 31 / 7): the console always rasterises an in-grid
-    // square. The old if/if kept the NaN, and (s32)NaN indexed SetMapSquare out of the grid.
-    lfStartSquareX = (-lfStartSquareX >= 0.0f) ? 0.0f : lfStartSquareX;   // fneg ; fsel
-    lfStartSquareY = (-lfStartSquareY >= 0.0f) ? 0.0f : lfStartSquareY;
-    lfEndSquareX   = (-lfEndSquareX   >= 0.0f) ? 0.0f : lfEndSquareX;
-    lfEndSquareY   = (-lfEndSquareY   >= 0.0f) ? 0.0f : lfEndSquareY;
+    f32 lfStep;
+    s32 liCount;
 
-    lfStartSquareX = ((lfMaxWidth  - lfStartSquareX) >= 0.0f) ? lfStartSquareX : lfMaxWidth;   // fsubs ; fsel
-    lfEndSquareX   = ((lfMaxWidth  - lfEndSquareX)   >= 0.0f) ? lfEndSquareX   : lfMaxWidth;
-    lfStartSquareY = ((lfMaxHeight - lfStartSquareY) >= 0.0f) ? lfStartSquareY : lfMaxHeight;
-    lfEndSquareY   = ((lfMaxHeight - lfEndSquareY)   >= 0.0f) ? lfEndSquareY   : lfMaxHeight;
-
-    const f32 lfDeltaX = lfEndSquareX - lfStartSquareX;
-    const f32 lfDeltaY = lfEndSquareY - lfStartSquareY;
-
-    s32 liSteps     = 1;
-    f32 lfStepScale = 0.0f;
-
-    if (fabsf(lfDeltaX) > fabsf(lfDeltaY))
+    // One square per step along the longer side.
+    if (rw::math::vpu::Abs(lfDX) > rw::math::vpu::Abs(lfDY))
     {
-        liSteps     = static_cast<s32>(fabsf(lfDeltaX)) + 1;   // fctiwz truncates toward zero
-        lfStepScale = 1.0f / fabsf(lfDeltaX);
+        lfStep = 1.0f / rw::math::vpu::Abs(lfDX);
+        liCount = static_cast<s32>(rw::math::vpu::Abs(lfDX)) + 1;
     }
-    else if (lfDeltaY != 0.0f)
+    else if (lfDY == 0.0f)
     {
-        liSteps     = static_cast<s32>(fabsf(lfDeltaY)) + 1;
-        lfStepScale = 1.0f / fabsf(lfDeltaY);
+        lfStep = 0.0f;
+        liCount = 1;
+    }
+    else
+    {
+        lfStep = 1.0f / rw::math::vpu::Abs(lfDY);
+        liCount = static_cast<s32>(rw::math::vpu::Abs(lfDY)) + 1;
     }
 
-    const f32 lfStepX = lfDeltaX * lfStepScale;
-    const f32 lfStepY = lfDeltaY * lfStepScale;
+    Vector2 lStep = (lEnd - lStart) * lfStep;
+    Vector2 lPosition = lStart;
 
-    f32 lfSquareX = lfStartSquareX;
-    f32 lfSquareY = lfStartSquareY;
-
-    for (s32 liStep = 0; liStep < liSteps; ++liStep)
+    while (liCount--)
     {
-        SetMapSquare(static_cast<s32>(lfSquareX), static_cast<s32>(lfSquareY));
+        const s32 liMapX = static_cast<s32>(lPosition.X());
+        const s32 liMapY = static_cast<s32>(lPosition.Y());
 
-        lfSquareX += lfStepX;
-        lfSquareY += lfStepY;
+        SetMapSquare(liMapX, liMapY);
+
+        lPosition = lPosition + lStep;
     }
 }
 
@@ -257,21 +236,25 @@ void HardNoGoMap::WriteIntoMap(Vector2 lStart, Vector2 lEnd)
 // two magnitudes directly rather than calling SectionLength(0) / SectionLength(1).
 void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* laDistanceFromHNG)
 {
-    const f32 lfLeftLength  = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft())  * KF_HNG_ROW_STEP;
-    const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight()) * KF_HNG_ROW_STEP;
-    const f32 lfStep = (lfRightLength - lfLeftLength) * KF_HNG_COLUMN_STEP;
+    const f32 lfLeftLength = rw::math::vpu::Magnitude(GetCurrentLeft() - GetPreviousLeft()) / (KI_HNG_MAP_HEIGHT - 1.0f);
+    const f32 lfRightLength = rw::math::vpu::Magnitude(GetCurrentRight() - GetPreviousRight()) / (KI_HNG_MAP_HEIGHT - 1.0f);
 
-    for (s32 liY = KI_HNG_MAP_HEIGHT - 1; liY >= 0; --liY)
+    const f32 lfStep = (lfRightLength - lfLeftLength) / (KI_HNG_MAP_WIDTH - 1.0f);
+
+    s32 liX;
+    s32 liY;
+
+    for (liY = KI_HNG_MAP_HEIGHT - 1; liY >= 0; --liY)
     {
         f32 lfLength = lfLeftLength;
 
-        for (s32 liX = 0; liX < KI_HNG_MAP_WIDTH; ++liX)
+        for (liX = 0; liX < KI_HNG_MAP_WIDTH; ++liX)
         {
-            // NaN polarity (FX-AINAN2): `fcmpu budget, 0.0 ; ble` @0x82777AC0/0x82777AC4 is taken on
-            // an unordered compare -- a NaN budget skips the column as an exhausted one does.
-            if (!(laDistanceFromHNG[liX] > 0.0f))
+            // A column with nothing left to spread also skips the length step (ARTIST 0x82777AC4 branches past the
+            // fadds at 0x82777B74).
+            if (laDistanceFromHNG[liX] <= 0.0f)
             {
-                continue;   // ble -> the loop increment, skipping the step advance
+                continue;
             }
 
             if (MapSquareOccupiedFast(liX, liY))
@@ -281,41 +264,48 @@ void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* laDistanceFromHNG)
             else
             {
                 SetMapSquare(liX, liY);
-
                 laDistanceFromHNG[liX] -= lfLength;
-
-                // NaN polarity (FX-AINAN2): `bgt -> next column` @0x82777B08/0x82777B0C -- a NaN
-                // budget falls into the neighbour fill; `<= 0` skipped it.
-                if (!(laDistanceFromHNG[liX] > 0.0f))
-                {
-                    if (liX == 0)
-                    {
-                        if (laDistanceFromHNG[1] > 0.0f)
-                        {
-                            laDistanceFromHNG[0] = laDistanceFromHNG[1];
-                        }
-                    }
-                    else if (liX == KI_HNG_MAP_WIDTH - 1)
-                    {
-                        if (laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2] > 0.0f)
-                        {
-                            laDistanceFromHNG[KI_HNG_MAP_WIDTH - 1] =
-                                laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2];
-                        }
-                    }
-                    else
-                    {
-                        if (laDistanceFromHNG[liX - 1] > 0.0f && laDistanceFromHNG[liX + 1] > 0.0f)
-                        {
-                            laDistanceFromHNG[liX] =
-                                (laDistanceFromHNG[liX - 1] >= laDistanceFromHNG[liX + 1])
-                                    ? laDistanceFromHNG[liX + 1] : laDistanceFromHNG[liX - 1];
-                        }
-                    }
-                }
+                CheckForContinuedSpreading(laDistanceFromHNG, liX);
             }
 
             lfLength += lfStep;
+        }
+    }
+}
+
+// DWARF BrnHardNoGoMap.cpp:283; inlined in both callers in ARTIST (0x82777B08..0x82777B70, 0x82782EE8..0x82782F50).
+// A column whose spread has just run out takes over what its neighbours have left.
+void HardNoGoMap::CheckForContinuedSpreading(f32* laDistanceFromHNG, s32 liX)
+{
+    if (laDistanceFromHNG[liX] <= 0.0f)
+    {
+        if (liX == 0)
+        {
+            if (laDistanceFromHNG[1] > 0.0f)
+            {
+                laDistanceFromHNG[0] = laDistanceFromHNG[1];
+            }
+        }
+        else if (liX == KI_HNG_MAP_WIDTH - 1)
+        {
+            if (laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2] > 0.0f)
+            {
+                laDistanceFromHNG[KI_HNG_MAP_WIDTH - 1] = laDistanceFromHNG[KI_HNG_MAP_WIDTH - 2];
+            }
+        }
+        else
+        {
+            if (laDistanceFromHNG[liX - 1] > 0.0f && laDistanceFromHNG[liX + 1] > 0.0f)
+            {
+                if (laDistanceFromHNG[liX - 1] < laDistanceFromHNG[liX + 1])
+                {
+                    laDistanceFromHNG[liX] = laDistanceFromHNG[liX - 1];
+                }
+                else
+                {
+                    laDistanceFromHNG[liX] = laDistanceFromHNG[liX + 1];
+                }
+            }
         }
     }
 }
@@ -332,69 +322,40 @@ void HardNoGoMap::SpreadHNGIntoPreviousSection(f32* laDistanceFromHNG)
 //
 // The per-column step grows linearly across the row from the left edge's row height to the
 // right edge's: SectionLength(0) / 7 at column 0, SectionLength(1) / 7 at column 31.
-void HardNoGoMap::SpreadHNGAlongTrack(f32* lpafStretchDistance, f32 lfSpreadDistance)
+void HardNoGoMap::SpreadHNGAlongTrack(f32* laDistanceFromHNG, f32 lfSpreadDistance)
 {
-    // mtctr 32 ; stw 0 -- the caller's RacingLine::maStretchDistanceForHNG[32] is reset.
-    for (s32 liColumn = 0; liColumn < KI_HNG_MAP_WIDTH; ++liColumn)
+    s32 liX;
+
+    for (liX = 0; liX < KI_HNG_MAP_WIDTH; ++liX)
     {
-        lpafStretchDistance[liColumn] = 0.0f;
+        laDistanceFromHNG[liX] = 0.0f;
     }
 
-    const f32 lfLeftRowStep  = SectionLength(0.0f) * KF_HNG_ROW_STEP;   // bl SectionLength, f1 = 0.0
-    const f32 lfRightRowStep = SectionLength(1.0f) * KF_HNG_ROW_STEP;   // bl SectionLength, f1 = 1.0
-    const f32 lfRowStepDelta = (lfRightRowStep - lfLeftRowStep) * KF_HNG_COLUMN_STEP;
+    const f32 lfLeftLength = SectionLength(0.0f) / (KI_HNG_MAP_HEIGHT - 1.0f);
+    const f32 lfRightLength = SectionLength(1.0f) / (KI_HNG_MAP_HEIGHT - 1.0f);
 
-    for (s32 liHeight = KI_HNG_MAP_HEIGHT - 1; liHeight >= 0; --liHeight)
+    const f32 lfStep = (lfRightLength - lfLeftLength) / (KI_HNG_MAP_WIDTH - 1.0f);
+
+    s32 liY;
+
+    for (liY = KI_HNG_MAP_HEIGHT - 1; liY >= 0; --liY)
     {
-        f32 lfRowStep = lfLeftRowStep;   // fmr f30, f28 at the top of every row
+        f32 lfLength = lfLeftLength;
 
-        for (s32 liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
+        for (liX = 0; liX < KI_HNG_MAP_WIDTH; ++liX)
         {
-            if (MapSquareOccupiedFast(liWidth, liHeight))
+            if (MapSquareOccupiedFast(liX, liY))
             {
-                lpafStretchDistance[liWidth] = lfSpreadDistance;
+                laDistanceFromHNG[liX] = lfSpreadDistance;
             }
-            else if (lpafStretchDistance[liWidth] > 0.0f)
+            else if (laDistanceFromHNG[liX] > 0.0f)
             {
-                SetMapSquare(liWidth, liHeight);
-
-                lpafStretchDistance[liWidth] -= lfRowStep;
-
-                // NaN polarity (FX-AINAN2): `fcmpu budget, 0.0 ; bgt -> next column` @0x82782EE8/
-                // 0x82782EEC -- a NaN budget falls into the neighbour fill; `<= 0` skipped it.
-                if (!(lpafStretchDistance[liWidth] > 0.0f))
-                {
-                    // Exhausted: inherit whichever neighbouring column still has budget.
-                    if (liWidth == 0)
-                    {
-                        if (lpafStretchDistance[1] > 0.0f)
-                        {
-                            lpafStretchDistance[0] = lpafStretchDistance[1];
-                        }
-                    }
-                    else if (liWidth == KI_HNG_MAP_WIDTH - 1)
-                    {
-                        if (lpafStretchDistance[KI_HNG_MAP_WIDTH - 2] > 0.0f)
-                        {
-                            lpafStretchDistance[KI_HNG_MAP_WIDTH - 1] =
-                                lpafStretchDistance[KI_HNG_MAP_WIDTH - 2];
-                        }
-                    }
-                    else
-                    {
-                        const f32 lfBelow = lpafStretchDistance[liWidth - 1];
-                        const f32 lfAbove = lpafStretchDistance[liWidth + 1];
-
-                        if (lfBelow > 0.0f && lfAbove > 0.0f)
-                        {
-                            lpafStretchDistance[liWidth] =
-                                (lfBelow >= lfAbove) ? lfAbove : lfBelow;
-                        }
-                    }
-                }
+                SetMapSquare(liX, liY);
+                laDistanceFromHNG[liX] -= lfLength;
+                CheckForContinuedSpreading(laDistanceFromHNG, liX);
             }
 
-            lfRowStep += lfRowStepDelta;
+            lfLength += lfStep;
         }
     }
 }
@@ -462,50 +423,50 @@ bool HardNoGoMap::MakeMap(const AISection* lpSection, s32 liStart, s32 liEnd)
 // lfInterpY (along the road) is then just how far lPos is from the entry-edge point as a
 // fraction of the distance between the two lerped points. A degenerate section -- the two
 // points coincident to within FLT_EPSILON -- reports 0.0 rather than dividing.
-void HardNoGoMap::GetHNGInterpXY(Vector2 lPos, f32& lfInterpX, f32& lfInterpY)
+void HardNoGoMap::GetHNGInterpXY(Vector2 lPoint, f32& lfXInterp, f32& lfYInterp)
 {
-    // ARTIST 82777BA0..C20: retain all packed lanes through the five-step search.
-    const __vector4 lLeft = mCurrentAndPreviousLeft.mV;
-    const __vector4 lRight = mCurrentAndPreviousRight.mV;
-    const __vector4 lPreviousLeft = __vpermwi(lLeft, 0xBF);
-    const __vector4 lPreviousRight = __vpermwi(lRight, 0xBF);
-    const __vector4 lCurrentDelta = __vsubfp(lRight, lLeft);
-    const __vector4 lPreviousDelta = __vsubfp(lPreviousRight, lPreviousLeft);
-    const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-    const __vector4 lZero = __vspltisw(0);
-    __vector4 lInterp = lHalf;
-    __vector4 lStep = __vmulfp(lHalf, lHalf);
-    __vector4 lCurrent;
-    __vector4 lPrevious;
-    for (s32 liIteration = 0; liIteration < KI_HNG_INTERP_ITERATIONS; ++liIteration)
+    VecFloat lfGuess = rw::math::vpu::GetVecFloat_Half();
+    VecFloat lfStep = rw::math::vpu::GetVecFloat_Half() * rw::math::vpu::GetVecFloat_Half();
+
+    Vector2 lTopPoint;
+    Vector2 lBottomPoint;
+
+    s32 liLoopCount;
+
+    const Vector2 lCurrentLeft = GetCurrentLeft();
+    const Vector2 lCurrentRight = GetCurrentRight();
+    const Vector2 lPreviousLeft = GetPreviousLeft();
+    const Vector2 lPreviousRight = GetPreviousRight();
+
+    // Binary search for the line across the track that runs through the point.
+    for (liLoopCount = 5; liLoopCount != 0; --liLoopCount)
     {
-        lCurrent = __vmaddfp(lCurrentDelta, lInterp, lLeft);
-        lPrevious = __vmaddfp(lPreviousDelta, lInterp, lPreviousLeft);
-        const __vector4 lUp = __vaddfp(lInterp, lStep);
-        const __vector4 lDown = __vsubfp(lInterp, lStep);
-        lStep = __vmulfp(lStep, lHalf);
-        const __vector4 lA = __vsubfp(lPos.mV, lCurrent);
-        const __vector4 lB = __vsubfp(lPrevious, lCurrent);
-        const __vector4 lCross = __vsubfp(__vmulfp(__vspltw(lB, 0), __vspltw(lA, 1)),
-                                          __vmulfp(__vspltw(lB, 1), __vspltw(lA, 0)));
-        lInterp = __vsel(lDown, lUp, __vcmpgtfp(lCross, lZero));
+        lTopPoint = rw::math::vpu::Lerp(lCurrentLeft, lCurrentRight, lfGuess);
+        lBottomPoint = rw::math::vpu::Lerp(lPreviousLeft, lPreviousRight, lfGuess);
+
+        const Vector2 lA = lBottomPoint - lTopPoint;
+        const Vector2 lB = lPoint - lTopPoint;
+
+        const VecFloat lSide = rw::math::vpu::Cross(lA, lB);
+
+        lfGuess = rw::math::vpu::Select(rw::math::vpu::CompGreaterThan(lSide, rw::math::vpu::GetVecFloat_Zero()),
+                                        lfGuess + lfStep, lfGuess - lfStep);
+        lfStep = lfStep * rw::math::vpu::GetVecFloat_Half();
     }
-    lfInterpX = lInterp.x;
-    Vector2 lPreviousPoint;
-    lPreviousPoint.mV = lPrevious;
-    Vector2 lCurrentPoint;
-    lCurrentPoint.mV = lCurrent;
-    const VecFloat lfLineLength = rw::math::vpu::Magnitude(lPreviousPoint - lCurrentPoint);   // DWARF :684
 
-    if (!rw::math::vpu::IsZero(lfLineLength))   // vandc (fabs) then vcmpgtfp vs flt_820C3B70
+    lfXInterp = lfGuess;
+
+    const VecFloat lfLineLength = rw::math::vpu::Magnitude(lBottomPoint - lTopPoint);
+
+    if (rw::math::vpu::IsZero(lfLineLength))
     {
-        const VecFloat lfDistanceToPointFromPrevious = rw::math::vpu::Magnitude(lPos - lPreviousPoint);   // DWARF :692
-
-        lfInterpY = lfDistanceToPointFromPrevious / lfLineLength;   // SDK VecFloat operator/ : vrefp + 2x Newton-Raphson
+        lfYInterp = 0.0f;
     }
     else
     {
-        lfInterpY = 0.0f;   // flt_82001CC0
+        const VecFloat lfDistanceToPointFromPrevious = rw::math::vpu::Magnitude(lPoint - lBottomPoint);
+
+        lfYInterp = lfDistanceToPointFromPrevious / lfLineLength;
     }
 }
 
@@ -565,118 +526,83 @@ bool HardNoGoMap::MapSquareOccupied(s32 liWidth, s32 liHeight)
 // the row's top (luHeight / 8), then interpolate across between them at the column's left edge
 // (luWidth / 32). The result is assembled as (x, lfHeight, y) because the map plane is world
 // (x, z): `vrlimi128 v12, v0, 2, 3` drops the 2D y into lane 2 after lane 1 was set to lfHeight.
-Vector3 HardNoGoMap::GetSquareTopLeft(u32 luWidth, u32 luHeight, f32 lfHeight)
+// DWARF BrnHardNoGoMap.cpp:958; inlined in the three square getters below in ARTIST (0x827831C0..0x82783218).
+Vector3 HardNoGoMap::ConvertInterpToPosition(f32 lfWidth, f32 lfHeight, f32 lfCarHeight)
 {
-    CGS_ASSERT_AT(mbReady, "Hard No Go Secton not ready", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 896);
+    Vector2 lLeftEdge = rw::math::vpu::Lerp(GetPreviousLeft(), GetCurrentLeft(), VecFloat(lfHeight));
+    Vector2 lRightEdge = rw::math::vpu::Lerp(GetPreviousRight(), GetCurrentRight(), VecFloat(lfHeight));
 
-    const f32 lfHeightInterp = static_cast<f32>(luHeight) * KF_HNG_SQUARE_HEIGHT;
-    const f32 lfWidthInterp  = static_cast<f32>(luWidth)  * KF_HNG_SQUARE_WIDTH;
+    Vector3 lLeft3D;
+    Vector3 lRight3D;
 
-    const Vector2 lCurrentLeft   = GetCurrentLeft();
-    const Vector2 lPreviousLeft  = GetPreviousLeft();
-    const Vector2 lCurrentRight  = GetCurrentRight();
-    const Vector2 lPreviousRight = GetPreviousRight();
+    Convert2DVectorTo3D(lLeftEdge, lfCarHeight, lLeft3D);
+    Convert2DVectorTo3D(lRightEdge, lfCarHeight, lRight3D);
 
-    const Vector3 lLeft(
-        (lCurrentLeft.mV.x - lPreviousLeft.mV.x) * lfHeightInterp + lPreviousLeft.mV.x,
-        lfHeight,
-        (lCurrentLeft.mV.y - lPreviousLeft.mV.y) * lfHeightInterp + lPreviousLeft.mV.y);
-    const Vector3 lRight(
-        (lCurrentRight.mV.x - lPreviousRight.mV.x) * lfHeightInterp + lPreviousRight.mV.x,
-        lfHeight,
-        (lCurrentRight.mV.y - lPreviousRight.mV.y) * lfHeightInterp + lPreviousRight.mV.y);
+    Vector3 lResult;
 
-    { const Vector3 lResult( (lRight.mV.x - lLeft.mV.x) * lfWidthInterp + lLeft.mV.x,
-                    (lRight.mV.y - lLeft.mV.y) * lfWidthInterp + lLeft.mV.y,
-                    (lRight.mV.z - lLeft.mV.z) * lfWidthInterp + lLeft.mV.z); return lResult; }
+    lResult = rw::math::vpu::Lerp(lLeft3D, lRight3D, VecFloat(lfWidth));
+
+    return lResult;
+}
+
+Vector3 HardNoGoMap::GetSquareTopLeft(u32 liWidth, u32 liHeight, f32 lfCarHeight)
+{
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 896);
+
+    const f32 lfHeight = liHeight / static_cast<f32>(KI_HNG_MAP_HEIGHT);
+    const f32 lfWidth = liWidth / static_cast<f32>(KI_HNG_MAP_WIDTH);
+
+    return ConvertInterpToPosition(lfWidth, lfHeight, lfCarHeight);
 }
 
 // @0x82783228 (assert at BrnHardNoGoMap.cpp:918)
 // Identical to GetSquareTopLeft but for the column's RIGHT edge: the only difference in the two
 // bodies is the `addi r8, r26, 1` at 0x827832F0, i.e. (luWidth + 1) / 32.
-Vector3 HardNoGoMap::GetSquareTopRight(u32 luWidth, u32 luHeight, f32 lfHeight)
+Vector3 HardNoGoMap::GetSquareTopRight(u32 liWidth, u32 liHeight, f32 lfCarHeight)
 {
-    CGS_ASSERT_AT(mbReady, "Hard No Go Secton not ready", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 918);
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 918);
 
-    const f32 lfHeightInterp = static_cast<f32>(luHeight)     * KF_HNG_SQUARE_HEIGHT;
-    const f32 lfWidthInterp  = static_cast<f32>(luWidth + 1u) * KF_HNG_SQUARE_WIDTH;
+    const f32 lfHeight = liHeight / static_cast<f32>(KI_HNG_MAP_HEIGHT);
+    const f32 lfWidth = (liWidth + 1) / static_cast<f32>(KI_HNG_MAP_WIDTH);
 
-    const Vector2 lCurrentLeft   = GetCurrentLeft();
-    const Vector2 lPreviousLeft  = GetPreviousLeft();
-    const Vector2 lCurrentRight  = GetCurrentRight();
-    const Vector2 lPreviousRight = GetPreviousRight();
-
-    const Vector3 lLeft(
-        (lCurrentLeft.mV.x - lPreviousLeft.mV.x) * lfHeightInterp + lPreviousLeft.mV.x,
-        lfHeight,
-        (lCurrentLeft.mV.y - lPreviousLeft.mV.y) * lfHeightInterp + lPreviousLeft.mV.y);
-    const Vector3 lRight(
-        (lCurrentRight.mV.x - lPreviousRight.mV.x) * lfHeightInterp + lPreviousRight.mV.x,
-        lfHeight,
-        (lCurrentRight.mV.y - lPreviousRight.mV.y) * lfHeightInterp + lPreviousRight.mV.y);
-
-    { const Vector3 lResult( (lRight.mV.x - lLeft.mV.x) * lfWidthInterp + lLeft.mV.x,
-                    (lRight.mV.y - lLeft.mV.y) * lfWidthInterp + lLeft.mV.y,
-                    (lRight.mV.z - lLeft.mV.z) * lfWidthInterp + lLeft.mV.z); return lResult; }
+    return ConvertInterpToPosition(lfWidth, lfHeight, lfCarHeight);
 }
 
 // @0x827833D0 (assert at BrnHardNoGoMap.cpp:939)
 // Same again for the square's centre: both indices gain the 0.5f at flt_820C4168 before the
 // scale (`fadds f12, f12, f0` / `fadds f13, f13, f0` at 0x827834E8/0x827834EC).
-Vector3 HardNoGoMap::GetSquareCentre(u32 luWidth, u32 luHeight, f32 lfHeight)
+Vector3 HardNoGoMap::GetSquareCentre(u32 liWidth, u32 liHeight, f32 lfCarHeight)
 {
-    CGS_ASSERT_AT(mbReady, "Hard No Go Secton not ready", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 939);
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 939);
 
-    const f32 lfHeightInterp = (static_cast<f32>(luHeight) + 0.5f) * KF_HNG_SQUARE_HEIGHT;
-    const f32 lfWidthInterp  = (static_cast<f32>(luWidth)  + 0.5f) * KF_HNG_SQUARE_WIDTH;
+    const f32 lfHeight = (liHeight + 0.5f) / KI_HNG_MAP_HEIGHT;
+    const f32 lfWidth = (liWidth + 0.5f) / KI_HNG_MAP_WIDTH;
 
-    const Vector2 lCurrentLeft   = GetCurrentLeft();
-    const Vector2 lPreviousLeft  = GetPreviousLeft();
-    const Vector2 lCurrentRight  = GetCurrentRight();
-    const Vector2 lPreviousRight = GetPreviousRight();
-
-    const Vector3 lLeft(
-        (lCurrentLeft.mV.x - lPreviousLeft.mV.x) * lfHeightInterp + lPreviousLeft.mV.x,
-        lfHeight,
-        (lCurrentLeft.mV.y - lPreviousLeft.mV.y) * lfHeightInterp + lPreviousLeft.mV.y);
-    const Vector3 lRight(
-        (lCurrentRight.mV.x - lPreviousRight.mV.x) * lfHeightInterp + lPreviousRight.mV.x,
-        lfHeight,
-        (lCurrentRight.mV.y - lPreviousRight.mV.y) * lfHeightInterp + lPreviousRight.mV.y);
-
-    { const Vector3 lResult( (lRight.mV.x - lLeft.mV.x) * lfWidthInterp + lLeft.mV.x,
-                    (lRight.mV.y - lLeft.mV.y) * lfWidthInterp + lLeft.mV.y,
-                    (lRight.mV.z - lLeft.mV.z) * lfWidthInterp + lLeft.mV.z); return lResult; }
+    return ConvertInterpToPosition(lfWidth, lfHeight, lfCarHeight);
 }
 
 // One solid quad over the squares [liStartHeight, liEndHeight) of column liWidth (its corners are
 // the top-left corners of the bounding columns and rows), then the section's right edge (current
 // to previous right corner) and left edge, all at world height lfHeight.
-void HardNoGoMap::RenderHNGSquare(s32 liWidth, s32 liStartHeight, s32 liEndHeight, f32 lfHeight,
-                                  CgsDev::RGBA lColour)
+void HardNoGoMap::RenderHNGSquare(s32 liWidth, s32 liHeight, s32 liEndHeight, f32 lfYPos, CgsDev::RGBA lColour)
 {
-    const u32 luLeft  = static_cast<u32>(liWidth);
-    const u32 luRight = static_cast<u32>(liWidth + 1);
-
-    const Vector3 lEndLeft    = GetSquareTopLeft(luLeft,  static_cast<u32>(liEndHeight),   lfHeight);
-    const Vector3 lEndRight   = GetSquareTopLeft(luRight, static_cast<u32>(liEndHeight),   lfHeight);
-    const Vector3 lStartRight = GetSquareTopLeft(luRight, static_cast<u32>(liStartHeight), lfHeight);
-    const Vector3 lStartLeft  = GetSquareTopLeft(luLeft,  static_cast<u32>(liStartHeight), lfHeight);
+    Vector3 lA = GetSquareTopLeft(liWidth, liEndHeight, lfYPos);
+    Vector3 lB = GetSquareTopLeft(liWidth + 1, liEndHeight, lfYPos);
+    Vector3 lC = GetSquareTopLeft(liWidth + 1, liHeight, lfYPos);
+    Vector3 lD = GetSquareTopLeft(liWidth, liHeight, lfYPos);
 
     CgsDev::DebugInterface lDebugInterface;
-    lDebugInterface.GetRender().DrawSolidQuad(lEndLeft, lEndRight, lStartRight, lStartLeft, lColour);
 
-    const Vector2 lCurrentLeft   = GetCurrentLeft();
-    const Vector2 lCurrentRight  = GetCurrentRight();
-    const Vector2 lPreviousLeft  = GetPreviousLeft();
-    const Vector2 lPreviousRight = GetPreviousRight();
+    lDebugInterface.GetRender().DrawSolidQuad(lA, lB, lC, lD, lColour);
 
-    const Vector3 lCurrentRight3( lCurrentRight.mV.x, lfHeight, lCurrentRight.mV.y);
-    const Vector3 lPreviousRight3( lPreviousRight.mV.x, lfHeight, lPreviousRight.mV.y);
-    const Vector3 lCurrentLeft3( lCurrentLeft.mV.x, lfHeight, lCurrentLeft.mV.y);
-    const Vector3 lPreviousLeft3( lPreviousLeft.mV.x, lfHeight, lPreviousLeft.mV.y);
-    lDebugInterface.GetRender().DrawLine(lCurrentRight3, lPreviousRight3, rw::RGBA(255, 0, 0, 255));
-    lDebugInterface.GetRender().DrawLine(lCurrentLeft3, lPreviousLeft3, rw::RGBA(0, 255, 0, 255));
+    // The right side of the section, then its left side.
+    Convert2DVectorTo3D(GetCurrentRight(), lfYPos, lA);
+    Convert2DVectorTo3D(GetPreviousRight(), lfYPos, lB);
+    Convert2DVectorTo3D(GetCurrentLeft(), lfYPos, lC);
+    Convert2DVectorTo3D(GetPreviousLeft(), lfYPos, lD);
+
+    lDebugInterface.GetRender().DrawLine(lA, lB, rw::RGBA(255, 0, 0, 255));
+    lDebugInterface.GetRender().DrawLine(lC, lD, rw::RGBA(0, 255, 0, 255));
 }
 
 // ================================================================================================
@@ -688,64 +614,69 @@ void HardNoGoMap::RenderHNGSquare(s32 liWidth, s32 liStartHeight, s32 liEndHeigh
 // over the occupied squares after it, and the whole run is drawn as one RenderHNGSquare tinted by
 // its start row. Then, when lPosition maps inside the patch, the square it falls in is drawn green.
 // A NaN interpolant counts as inside, as the console's compares do.
-void HardNoGoMap::Render(Vector3 lPosition)
+void HardNoGoMap::Render(Vector3 lCarPosition)
 {
-    CGS_ASSERT_AT(mbReady, "Hard No Go Secton not ready for rendering\n", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 1033);
+    s32 liHeight;
+    s32 liWidth;
 
-    const f32 lfHeight = lPosition.mV.y;
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready for rendering\n", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 1033);
 
-    const Vector3 lCentre = GetSquareCentre(static_cast<u32>(KI_HNG_MAP_WIDTH / 2),
-                                            static_cast<u32>(KI_HNG_MAP_HEIGHT / 2), lfHeight);
-    if (vpu::Magnitude(lCentre - lPosition) > KF_HNG_RENDER_SECTION_RANGE)
+    const Vector3 lCentreOfMap = GetSquareCentre(KI_HNG_MAP_WIDTH / 2, KI_HNG_MAP_HEIGHT / 2, lCarPosition.Y());
+
+    if (rw::math::vpu::Magnitude(lCentreOfMap - lCarPosition) > KF_HNG_MAP_APROX_RADIUS)
     {
         return;
     }
 
-    for (s32 liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
+    for (liWidth = 0; liWidth < KI_HNG_MAP_WIDTH; ++liWidth)
     {
-        for (s32 liHeight = 0; liHeight < KI_HNG_MAP_HEIGHT; ++liHeight)
+        for (liHeight = 0; liHeight < KI_HNG_MAP_HEIGHT; ++liHeight)
         {
-            if (!MapSquareOccupiedFast(liWidth, liHeight))
+            if (MapSquareOccupiedFast(liWidth, liHeight))
             {
-                continue;
+                const Vector3 lA = GetSquareTopLeft(liWidth, liHeight, lCarPosition.Y());
+
+                if (rw::math::vpu::Magnitude(lA - lCarPosition) > KF_DISTANCE_TO_DRAW_SQUARES)
+                {
+                    continue;
+                }
+
+                // One quad for a run of occupied squares.
+                s32 liEndHeight;
+
+                for (liEndHeight = liHeight + 1; liEndHeight < KI_HNG_MAP_HEIGHT; ++liEndHeight)
+                {
+                    if (!MapSquareOccupiedFast(liWidth, liEndHeight))
+                    {
+                        break;
+                    }
+                }
+
+                RenderHNGSquare(liWidth, liHeight, liEndHeight, lCarPosition.Y(), rw::RGBA(static_cast<u8>(liHeight * 15), 0, 0, 255));
+
+                liHeight = liEndHeight - 1;
             }
-
-            const Vector3 lTopLeft =
-                GetSquareTopLeft(static_cast<u32>(liWidth), static_cast<u32>(liHeight), lfHeight);
-            if (vpu::Magnitude(lTopLeft - lPosition) > KF_HNG_RENDER_SQUARE_RANGE)
-            {
-                continue;
-            }
-
-            s32 liEndHeight = liHeight + 1;
-            while (liEndHeight < KI_HNG_MAP_HEIGHT && MapSquareOccupiedFast(liWidth, liEndHeight))
-            {
-                ++liEndHeight;
-            }
-
-            const CgsDev::RGBA lColour =
-                rw::RGBA(static_cast<u8>(liHeight * KI_HNG_ROW_BLUE_STEP), 0, 0, 255);   // black, the row in the low byte
-            RenderHNGSquare(liWidth, liHeight, liEndHeight, lfHeight, lColour);
-
-            liHeight = liEndHeight - 1;
         }
     }
 
-    // The map plane is world (x, z).
-    f32 lfInterpX = 0.0f;
-    f32 lfInterpY = 0.0f;
-    const Vector2 lMapPosition(lPosition.mV.x, lPosition.mV.z);
-    GetHNGInterpXY(lMapPosition, lfInterpX, lfInterpY);
+    Vector2 lPosition;
+    Convert3DVectorTo2D(lCarPosition, lPosition);
 
-    const bool lbInsideMap = !(lfInterpX < 0.0f) && !(lfInterpX > 1.0f)
-                          && !(lfInterpY < 0.0f) && !(lfInterpY > 1.0f);
-    if (lbInsideMap)
+    f32 lfX;
+    f32 lfY;
+    GetHNGInterpXY(lPosition, lfX, lfY);
+
+    if (IsInRange(lfX, lfY))
     {
-        s32 liWidth  = 0;
-        s32 liHeight = 0;
-        ConvertInterpToIndex(lfInterpX, lfInterpY, liWidth, liHeight);
-        RenderHNGSquare(liWidth, liHeight, liHeight + 1, lfHeight, rw::RGBA(0, 255, 0, 255));
+        ConvertInterpToIndex(lfX, lfY, liWidth, liHeight);
+        RenderHNGSquare(liWidth, liHeight, liHeight + 1, lCarPosition.Y(), rw::RGBA(0, 255, 0, 255));
     }
+}
+
+// DWARF BrnHardNoGoMap.cpp:56; inlined in ARTIST (0x82783A1C..0x82783A54): inside the map in both directions.
+bool HardNoGoMap::IsInRange(f32 lfX, f32 lfY)
+{
+    return lfX >= 0.0f && lfX <= 1.0f && lfY >= 0.0f && lfY <= 1.0f;
 }
 
 // @0x82777D60
