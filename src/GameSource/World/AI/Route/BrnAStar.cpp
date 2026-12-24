@@ -44,10 +44,24 @@ s32 AStar::miAStarPM                    = -1;   // "A*", ARTIST 0x82F3023C
 s32 AStar::miAStarExtractBestOpenNodePM = 0;    // "A* Extract best open node", ARTIST 0x8300D530
 s32 AStar::miAStarFindNodePM            = 0;    // "A* Find node", ARTIST 0x8300D534
 
-// ---- search tuning tables / constants -------------------------------------------
-// Distance-function dispatch table (off_820C47C8), in AStarDistanceFunction enum order.
-// These are the only entries whose values are fully recovered (they are pointers to the
-// bodied heuristics, attested by the asm xrefs and the enum/guard range cmpwi ..,5).
+// ---- search tuning tables / constants, in ARTIST's order from 0x820C478C (DWARF BrnAStar.h:236..:239) ----
+const f32 AStar::KF_EUCLIDEAN_BIAS = 500.0f;     // 0x820C478C
+
+// 0x820C4790: the live-node budget of each iteration. The pool holds KU_MAX_NODES == 1024 nodes; the last iteration is
+// unbounded, so the search then runs until the pool refuses a node (E_STATUS_PARTIAL) or the open set empties (E_STATUS_BLOCKED).
+const s32 AStar::KAI_MAX_NODES_PER_ITERATION[KI_MAX_ITERATIONS] =
+{
+    128, 256, 384, 512, 576, 640, 704, 768, 832, 896, 960, 0x7FFFFFFF,
+};
+
+// 0x820C47C0: the cost weight per quality. Both are below 1, so the search is greedy (f = weight * g + h).
+const f32 AStar::KAF_QUALITY_WEIGHTS[E_ASTAR_QUALITY_COUNT] =
+{
+    0.25f,  // E_ASTAR_QUALITY_LOW
+    0.5f,   // E_ASTAR_QUALITY_MEDIUM
+};
+
+// 0x820C47C8, in AStarDistanceFunction order.
 const AStar::DistanceFunctionPtr AStar::KAP_DISTANCE_FUNCTIONS[E_ASTAR_DISTANCE_FUNCTION_COUNT] =
 {
     &AStar::EuclideanDistance,          // E_ASTAR_DISTANCE_EUCLIDEAN
@@ -56,39 +70,6 @@ const AStar::DistanceFunctionPtr AStar::KAP_DISTANCE_FUNCTIONS[E_ASTAR_DISTANCE_
     &AStar::ManhattanDistance,          // E_ASTAR_DISTANCE_MANHATTAN
     &AStar::DiagonalDistance,           // E_ASTAR_DISTANCE_DIAGONAL
 };
-
-// flt_820C47C0 -- per-quality cost weight. RECOVERED 2026-09-03 (aiwave A5) from the image
-// bytes (file offset 0xC47C0 = 3E800000 3F000000, big-endian): {0.25f, 0.5f}. Both < 1, so
-// the search is deliberately GREEDY (f = 0.25*g + h at LOW quality, 0.5*g + h at MEDIUM) --
-// which is why a race route completes inside the 12-iteration budget on a 7,639-section map.
-const f32 AStar::KAF_QUALITY_COST_WEIGHTS[E_ASTAR_QUALITY_COUNT] =
-{
-    0.25f,  // E_ASTAR_QUALITY_LOW
-    0.5f,   // E_ASTAR_QUALITY_MEDIUM
-};
-
-// dword_820C4790 -- per-iteration live-node budget. RECOVERED 2026-09-03 from the image bytes
-// (file offset 0xC4790, twelve big-endian s32). The pool holds KU_MAX_NODES == 1024 nodes, so
-// iterations 0..10 cap the live set at 128,256,...,960 and the LAST iteration (11) is
-// unbounded (0x7FFFFFFF) -- the search then runs until the pool itself refuses NewNode
-// (E_STATUS_PARTIAL) or the open set empties (E_STATUS_BLOCKED).
-const s32 AStar::KAI_ITERATION_NODE_BUDGET[KI_MAX_ITERATIONS] =
-{
-    128, 256, 384, 512, 576, 640, 704, 768, 832, 896, 960, 0x7FFFFFFF,
-};
-
-// Construct's default/sentinel cost weight (flt_820037C8). Hex-Rays resolves the rodata
-// float to -1.0 (an "unset" sentinel; Prepare overwrites it from the quality preset).
-const f32 AStar::KF_DEFAULT_COST_WEIGHT = -1.0f;
-const f32 AStar::KF_EUCLIDEAN_BIAS = 500.0f;     // ARTIST820C478C
-const f32 AStar::KF_BUILDROUTE_DOT_SEED = -2.0f; // ARTIST820C4358
-
-// flt_820C3B70 lane 0 == 0x34000000 == FLT_EPSILON (1.1920929e-07), read from the image
-// 2026-09-03. Every VMX user (BuildRoute @0x8277FC6C, RacingLineGenerator::GetForwardPortalIndex
-// @0x82781840, the Extrapolate* trio) does `lvlx v,flt_820C3B70 ; vspltw v,v,0` and then
-// `vandc(abs) ; vcmpgtfp` per lane -- i.e. RwMath::IsZero(v) == (|x| <= eps && |y| <= eps).
-// The previous FLT_MAX "reachability extent" was a misread of that idiom.
-const f32 AStar::KF_ZERO_EPSILON = 1.1920929e-07f;
 
 // -------------------------------------------------------------------------------------
 // BrnAI::AStarNodePool
@@ -283,7 +264,7 @@ AStarNode* AStarNodePool::FindNode(u16 luSectionIndex, u8 luPortalIndex)
 void AStar::Construct(const AISectionsData* lpAISectionsData)
 {
     mpAISectionsData   = lpAISectionsData;
-    mfCostWeight       = KF_DEFAULT_COST_WEIGHT;   // flt_820037C8
+    mfCostWeight       = -1.0f;   // 0x820037C8
     mpBestNode         = 0;
     mbInProgress       = false;
     meRouteStatus      = Route::E_STATUS_UNINITIALISED;
@@ -301,7 +282,7 @@ void AStar::Construct(const AISectionsData* lpAISectionsData)
 // BrnAI::AStar::Prepare @0x82774AE8.
 //
 // Seed a fresh search. Records the start/end positions and section indices, resolves the
-// quality preset to a cost-weight (KAF_QUALITY_COST_WEIGHTS[leQuality], rodata
+// quality preset to a cost-weight (KAF_QUALITY_WEIGHTS[leQuality], rodata
 // flt_820C47C0) and the distance heuristic to a function pointer
 // (KAP_DISTANCE_FUNCTIONS[leDistanceFunction], rodata off_820C47C8), clears the pool
 // bucket counts (mauNodeCount[0..KU_PARTITION_COUNT)) plus muOpenNodeCount and
@@ -325,7 +306,7 @@ bool AStar::Prepare(const AStarVector2& lStartPosition, const AStarVector2& lEnd
 
     CGS_ASSERT_AT(leQuality >= 0 && leQuality < E_ASTAR_QUALITY_COUNT,
                "leQuality >=0 && leQuality < E_ASTAR_QUALITY_COUNT", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 270);
-    mfCostWeight = KAF_QUALITY_COST_WEIGHTS[leQuality];
+    mfCostWeight = KAF_QUALITY_WEIGHTS[leQuality];
 
     CGS_ASSERT_AT(leDistanceFunction >= 0 && leDistanceFunction < E_ASTAR_DISTANCE_FUNCTION_COUNT,
                "leDistanceFunction >=0 && leDistanceFunction < E_ASTAR_DISTANCE_FUNCTION_COUNT", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 274);
@@ -388,7 +369,7 @@ bool AStar::IsInProgress() const
 //
 // One A* search pass (called up to KI_MAX_ITERATIONS times). While the live node budget
 // for this iteration (sum of the four pool bucket counts) stays within the per-iteration
-// allowance KAI_ITERATION_NODE_BUDGET[miIterationCount] (rodata dword_820C4790):
+// allowance KAI_MAX_NODES_PER_ITERATION[miIterationCount] (rodata dword_820C4790):
 //   1. Pop the best open node (ExtractBestOpenNode by lowest mfCostWeight*g + h). The
 //      out-param luBestNodeIndex is the parent index stamped onto every node expanded
 //      from it. Empty open set => meRouteStatus = E_STATUS_BLOCKED, stop.
@@ -416,103 +397,93 @@ void AStar::Compute()
                "meRouteStatus == Route::E_STATUS_UNINITIALISED", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 304);
     CGS_ASSERT_AT(miIterationCount < KI_MAX_ITERATIONS, "miIterationCount < KI_MAX_ITERATIONS", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 305);
 
-    while ((mAStarNodePool.mauNodeCount[0] + mAStarNodePool.mauNodeCount[1]
-            + mAStarNodePool.mauNodeCount[2] + mAStarNodePool.mauNodeCount[3])
-           <= KAI_ITERATION_NODE_BUDGET[miIterationCount])
+    while (mAStarNodePool.GetNodeCount() <= KAI_MAX_NODES_PER_ITERATION[miIterationCount])
     {
-        u16 luBestNodeIndex = 0;
+        const AISection* lpAISection;
+        u16 luBestNodeIndex;
+        u16 luSectionIndex;
+        u8 luPortalIndex;
+
         mpBestNode = mAStarNodePool.ExtractBestOpenNode(&luBestNodeIndex, mfCostWeight);
-        if (!mpBestNode)
+
+        // No open node is left: the end section cannot be reached.
+        if (mpBestNode == 0)
         {
-            meRouteStatus = Route::E_STATUS_BLOCKED;
             mbInProgress  = false;
+            meRouteStatus = Route::E_STATUS_BLOCKED;
             break;
         }
 
         if (mpBestNode->GetSectionIndex() == muEndSectionIndex)
         {
-            meRouteStatus = Route::E_STATUS_COMPLETE;
             mbInProgress  = false;
+            meRouteStatus = Route::E_STATUS_COMPLETE;
             break;
         }
 
-        // Expansion fans out through the best node's LINK section (muLinkSectionIndex,
-        // node+0x14) -- the section it crosses INTO -- not its own section (the goal
-        // test above used the own section, node+0x12).
-        const u32 luSectionIndex = mpBestNode->GetLinkSectionIndex();
-        const AISection* lpSection = mpAISectionsData->GetAISection(luSectionIndex);
+        // The search expands through the section the best node's portal leads into.
+        luSectionIndex = mpBestNode->GetLinkSectionIndex();
+        lpAISection = mpAISectionsData->GetAISection(luSectionIndex);
 
-        const u8 luNumPortals = lpSection->mu8NumPortals;
-        for (u8 luPortalIndex = 0; luPortalIndex < luNumPortals; ++luPortalIndex)
+        for (luPortalIndex = 0; luPortalIndex < lpAISection->GetPortalCount(); ++luPortalIndex)
         {
-            const Portal* lpPortal = lpSection->GetPortal(luPortalIndex);
+            const Portal* lpPortal = lpAISection->GetPortal(luPortalIndex);
+            u16 luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
+            const AISection* lpLinkAISection;
+            AStarVector2 lPortalPosition2D(lpPortal->GetPositionX(), lpPortal->GetPositionZ());
+            AStarNode* lpNeighbourNode;
 
-            // The expanded neighbour position is the portal's ground-plane (x, z).
-            const AStarVector2 lPortalPosition(lpPortal->GetPositionX(), lpPortal->GetPositionZ());
-
-            // Skip the portal we arrived through (its (x, z) equals the popped node's pos).
-            const AStarVector2 lBestPosition = mpBestNode->GetPosition();
-            if (lpPortal->GetPositionX() == lBestPosition.X()
-                && lpPortal->GetPositionZ() == lBestPosition.Y())
-                continue;
-
-            const u16 luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
-            const AISection* lpLinkSection = mpAISectionsData->GetAISection(luLinkSectionIndex);
-
-            // Reject the portal if the link section is on the block list.
-            if (IsBlockSection(lpLinkSection->mId))
-                continue;
-
-            // No-go gate: if the source section is NOT a no-go section (flag 0x01 clear)
-            // then the link section must not be a no-go section either.
-            if ((lpSection->mx8Flags & 0x01) == 0 && (lpLinkSection->mx8Flags & 0x01) != 0)
-                continue;
-
-            // AI-shortcut gate: unless shortcuts are allowed (mbUseAIShortcuts), a
-            // shortcut link (flag 0x40) may only be taken from a shortcut source section.
-            if (!mbUseAIShortcuts
-                && (lpSection->mx8Flags & 0x40) == 0
-                && (lpLinkSection->mx8Flags & 0x40) != 0)
-                continue;
-
-            AStarNode* lpNeighbour = mAStarNodePool.FindNode(static_cast<u16>(luSectionIndex),
-                                                             luPortalIndex);
-            if (lpNeighbour)
+            // The portal the search came through.
+            if (lPortalPosition2D == mpBestNode->GetPosition())
             {
-                // Relax an existing (still-open) neighbour if the new g is lower.
-                if (lpNeighbour->IsOpen())
-                {
-                    const AStarVector2 lBestPos = mpBestNode->GetPosition();
-                    const f32 lfTentativeG = mpBestNode->GetCost()
-                        + mpDistanceFunction(lBestPos, lpNeighbour->GetPosition());
-                    if (lfTentativeG < lpNeighbour->GetCost())
-                    {
-                        lpNeighbour->SetCost(lfTentativeG);
-                        lpNeighbour->SetParentIndex(luBestNodeIndex);
-                    }
-                }
+                continue;
             }
-            else
+
+            lpLinkAISection = mpAISectionsData->GetAISection(luLinkSectionIndex);
+            if (IsBlockSection(lpLinkAISection->GetId()))
             {
-                // Seed a new neighbour node.
-                lpNeighbour = mAStarNodePool.NewNode(lPortalPosition, lpPortal->GetLinkSectionIndex(),
-                                                     static_cast<u16>(luSectionIndex), luPortalIndex);
-                if (!lpNeighbour)
+                continue;
+            }
+
+            // A shortcut can only be entered from a shortcut.
+            if (!lpAISection->IsShortcut() && lpLinkAISection->IsShortcut())
+            {
+                continue;
+            }
+
+            if (!mbUseAIShortcuts && !lpAISection->IsAIShortcut() && lpLinkAISection->IsAIShortcut())
+            {
+                continue;
+            }
+
+            lpNeighbourNode = mAStarNodePool.FindNode(luSectionIndex, luPortalIndex);
+            if (lpNeighbourNode == 0)
+            {
+                lpNeighbourNode = mAStarNodePool.NewNode(lPortalPosition2D, lpPortal->GetLinkSectionIndex(),
+                                                         luSectionIndex, luPortalIndex);
+                if (lpNeighbourNode == 0)
                 {
                     mbInProgress  = false;
                     meRouteStatus = Route::E_STATUS_PARTIAL;
-                    goto next_iteration;
+                    break;
                 }
-                lpNeighbour->SetParentIndex(luBestNodeIndex);
 
-                const AStarVector2 lBestPos = mpBestNode->GetPosition();
-                lpNeighbour->SetCost(mpBestNode->GetCost()
-                                     + mpDistanceFunction(lBestPos, lpNeighbour->GetPosition()));
-                lpNeighbour->SetHeuristic(mpDistanceFunction(lpNeighbour->GetPosition(),
-                                                             mEndPosition));
+                lpNeighbourNode->SetParentIndex(luBestNodeIndex);
+                lpNeighbourNode->SetCost(mpBestNode->GetCost()
+                                         + Distance(mpBestNode->GetPosition(), lpNeighbourNode->GetPosition()));
+                lpNeighbourNode->SetHeuristic(Distance(lpNeighbourNode->GetPosition(), mEndPosition));
+            }
+            else if (lpNeighbourNode->IsOpen())
+            {
+                const f32 lfNewCost = mpBestNode->GetCost()
+                                    + Distance(mpBestNode->GetPosition(), lpNeighbourNode->GetPosition());
+                if (lfNewCost < lpNeighbourNode->GetCost())
+                {
+                    lpNeighbourNode->SetCost(lfNewCost);
+                    lpNeighbourNode->SetParentIndex(luBestNodeIndex);
+                }
             }
         }
-    next_iteration:;
     }
 
     CgsDev::PerfMonCpu::StopMonitor(miAStarPM);
@@ -535,9 +506,7 @@ void AStar::BuildRoute(Route* lpOutRoute)
                "meRouteStatus != Route::E_STATUS_UNINITIALISED");
     CGS_ASSERT(!mbInProgress, "!mbInProgress");
 
-    lpOutRoute->meStatus = static_cast<Route::Status>(meRouteStatus);
-    if (meRouteStatus == Route::E_STATUS_BLOCKED)
-        lpOutRoute->miNodeCount = 0;
+    lpOutRoute->SetStatus(static_cast<Route::Status>(meRouteStatus));
 
     if (meRouteStatus != Route::E_STATUS_BLOCKED)
     {
@@ -573,112 +542,62 @@ void AStar::BuildRoute(AStarNode* lpBestNode, Route* lpOutRoute)
 {
     CGS_ASSERT_AT(lpBestNode != 0, "lpBestNode != NULL", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 459);
 
-    // ---- 1. back-trace into a stack buffer (start..goal not yet reversed) ----
-    // The X360 frame holds a KU_MAX_NODES-deep scratch (the assert below bounds the trace
-    // at KU_MAX_NODES); Route::AddNode applies its own 320-node cap when emitting.
-    RouteNode laTraced[AStarNodePool::KU_MAX_NODES];
+    const AStarNode* lpNode = lpBestNode;
+    RouteNode laRouteNodes[AStarNodePool::KU_MAX_NODES];
+    s32 liNodeIndex;
     s32 liNodeCount = 0;
 
-    // Each iteration buffers the current node then steps to its parent; the loop exits at
-    // the start node (parent == KU_INVALID_NODE_INDEX), so the start node is never buffered.
-    // Buffer order is goal-side first: [best, parent, ..., node-just-after-start].
-    AStarNode* lpNode = lpBestNode;
+    // The parent chain, best node first. The start node has no parent and is not kept.
     while (lpNode->GetParentIndex() != AStarNodePool::KU_INVALID_NODE_INDEX)
     {
         CGS_ASSERT_AT(liNodeCount < AStarNodePool::KU_MAX_NODES,
                    "liNodeCount < AStarNodePool::KU_MAX_NODES", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 469);
 
-        const AStarVector2 lPosition = lpNode->GetPosition();
-        laTraced[liNodeCount].Construct(lPosition.X(), lPosition.Y(),
-                                       lpNode->GetSectionIndex(), lpNode->GetPortalIndex());
-
-        ++liNodeCount;
+        laRouteNodes[liNodeCount].Construct(lpNode->GetPosition().X(), lpNode->GetPosition().Y(),
+                                            lpNode->GetSectionIndex(), lpNode->GetPortalIndex());
         lpNode = mAStarNodePool.GetNode(lpNode->GetParentIndex());
+        ++liNodeCount;
     }
 
-    // ---- 2. emit entries [count-1 .. 1] (reverse = start-side -> goal-side), which drops
-    //         buffer[0] (the goal-side best node itself); step 3 re-adds a goal exit node.
-    for (s32 li = liNodeCount - 1; li >= 1; --li)
-        lpOutRoute->AddNode(laTraced[li]);
+    // Emitted from the start; entry 0, the best node itself, is replaced by the exit portal below.
+    for (liNodeIndex = liNodeCount - 1; liNodeIndex >= 1; --liNodeIndex)
+    {
+        lpOutRoute->AddNode(laRouteNodes[liNodeIndex]);
+    }
 
-    // ---- 3. extrapolated exit node (only when the route has >= 2 nodes) ----
     if (lpOutRoute->GetNodeCount() >= 2)
     {
-        const RouteNode* lpLast = lpOutRoute->GetNode(lpOutRoute->GetNodeCount() - 1);
-        const RouteNode* lpPrev = lpOutRoute->GetNode(lpOutRoute->GetNodeCount() - 2);
+        RouteNode lRouteNode;
+        const RouteNode* lpLastNode = lpOutRoute->GetNode(lpOutRoute->GetNodeCount() - 1);
+        const RouteNode* lpSecondLastNode = lpOutRoute->GetNode(lpOutRoute->GetNodeCount() - 2);
+        Vector2 lLastPosition = lpLastNode->GetPosition();
+        Vector2 lSecondLastPosition = lpSecondLastNode->GetPosition();
+        Vector2 lPreviousDirection = rw::math::vpu::Normalize(lLastPosition - lSecondLastPosition);
+        const AISection* lpFinishAISection = mpAISectionsData->GetAISection(lpBestNode->GetSectionIndex());
+        f32 lfBestCosine = -2.0f;   // 0x820C4358
+        s32 liBestPortalIndex = 0;
 
-        // Normalised travel direction of the final segment: vrsqrtefp + two Newton-Raphson steps +
-        // `vmulfp128 v124` (0x8277FB74..0x8277FBB4) with NO zero guard. A zero segment is NaN in
-        // both lanes on the console (vrsqrtefp(+0) = +inf; the Newton step's `1 - lenSq * y0^2` is
-        // 0 * inf = NaN), so every portal's dot below is unordered, the `fcmpu ; ble` @0x8277FD60
-        // never takes one and the exit stays portal 0 (r27 seeded 0 @0x8277FBE4). Here
-        // 1 / sqrtf(0) = +inf and 0 * inf = NaN give the same. (Route::AddNode's (x,y) de-dup
-        // keeps two equal nodes out of a built route; only a last step short enough for its square
-        // to underflow -- |d| < ~1e-19 m on the console's denormal-flushing VMX, < ~2.6e-23 m here --
-        // could reach it, which the shipped AI data never has.)
-        // ⛔ CORRECTED 2026-09-24 (crash parity FX-TAILS-A item 6, FX-AINAN2 EQUIV-UNREACHABLE): an
-        // invented `lfDirLen != 0` test made a zero travel (0, 0), which scores every portal 0.0
-        // and takes the first one the zero-offset gate lets through.
-        const f32 lfDirX = lpLast->GetX() - lpPrev->GetX();
-        const f32 lfDirY = lpLast->GetY() - lpPrev->GetY();
-        const f32 lfDirLen = sqrtf((lfDirX * lfDirX) + (lfDirY * lfDirY));
-        const f32 lfInvLen = 1.0f / lfDirLen;
-        const f32 lfTravelX = lfDirX * lfInvLen;
-        const f32 lfTravelY = lfDirY * lfInvLen;
-
-        // The exit section is the BEST node's OWN section (lpBestNode->muSectionIndex,
-        // node+0x12) -- the X360 worker reads *(lpBestNode+0x12) here, NOT muEndSectionIndex
-        // (the two coincide on E_STATUS_COMPLETE but the asm authority is the best node).
-        const u16 luExitSection = lpBestNode->GetSectionIndex();
-        CGS_ASSERT(luExitSection < mpAISectionsData->muNumSections,
-                   "luSectionIndex < muNumSections");
-        const AISection* lpEndSection = mpAISectionsData->GetAISection(luExitSection);
-
-        u8  luBestPortal = 0;
-        f32 lfBestDot    = KF_BUILDROUTE_DOT_SEED;   // -2.0 (flt_820C4358)
-
-        const u8 luNumPortals = lpEndSection->mu8NumPortals;
-        for (u8 luPortalIndex = 0; luPortalIndex < luNumPortals; ++luPortalIndex)
+        // The last section's exit is the portal that carries on most nearly in the direction of the last step.
+        for (s32 liPortalIndex = 0; liPortalIndex < lpFinishAISection->GetPortalCount(); ++liPortalIndex)
         {
-            const Portal* lpPortal = lpEndSection->GetPortal(luPortalIndex);
+            Vector2 lPosition = BrnMath::Flatten(lpFinishAISection->GetPortal(static_cast<u8>(liPortalIndex))->GetPosition());
+            Vector2 lRelativePosition = lPosition - lLastPosition;
 
-            // Direction from the route's last node to this portal, on the ground plane.
-            const Vector3 lPortalPos3(lpPortal->GetPositionX(),
-                                       lpPortal->GetPositionY(),
-                                       lpPortal->GetPositionZ());
-            const Vector2 lPortalFlat = BrnMath::Flatten(lPortalPos3);
-            const f32 lfDeltaX = lpPortal->GetPositionX() - lpLast->GetX();
-            const f32 lfDeltaY = lpPortal->GetPositionZ() - lpLast->GetY();
-            (void)lPortalFlat;   // Flatten is called for its X360 side-effect parity.
-
-            // Zero-offset gate (asm 0x8277FC6C..0x8277FCF4): the portal that sits ON the last
-            // node -- |dx| <= eps AND |dy| <= eps, the RwMath::IsZero idiom over flt_820C3B70
-            // lane 0 -- has no direction to dot against and is skipped (`bne loc_8277FD6C`
-            // when both lane tests fail). Any non-zero offset proceeds.
-            if (!(fabsf(lfDeltaX) > KF_ZERO_EPSILON) && !(fabsf(lfDeltaY) > KF_ZERO_EPSILON)) continue;
-
-            // Normalised portal direction, then dot against travel direction: the same unguarded
-            // rsqrt chain (0x8277FCF8..0x8277FD40), `vmulfp128 v0, v124, v0` and the lane-0 + lane-1
-            // vaddfp (0x8277FD44..0x8277FD50). The zero-offset gate above already refused every
-            // offset whose squared length could be 0, so dropping the invented `lfDeltaLen != 0`
-            // test (FX-TAILS-A item 6) changes no answer; it is the console's arithmetic.
-            const f32 lfDeltaLen = sqrtf((lfDeltaX * lfDeltaX) + (lfDeltaY * lfDeltaY));
-            const f32 lfDeltaInv = 1.0f / lfDeltaLen;
-            const f32 lfDot = (lfDeltaX * lfDeltaInv * lfTravelX)
-                            + (lfDeltaY * lfDeltaInv * lfTravelY);
-            if (lfDot > lfBestDot)
+            if (!rw::math::vpu::IsZero(lRelativePosition))
             {
-                lfBestDot    = lfDot;
-                luBestPortal = luPortalIndex;
+                f32 lfCosine = rw::math::vpu::Dot(lPreviousDirection, rw::math::vpu::Normalize(lRelativePosition));
+                if (lfCosine > lfBestCosine)
+                {
+                    lfBestCosine = lfCosine;
+                    liBestPortalIndex = liPortalIndex;
+                }
             }
         }
 
-        // Append the exit node at the chosen portal's (x, z), tagging section + portal.
-        const Portal* lpExitPortal = lpEndSection->GetPortal(luBestPortal);
-        RouteNode lExitNode;
-        lExitNode.Construct(lpExitPortal->GetPositionX(), lpExitPortal->GetPositionZ(),
-                            luExitSection, luBestPortal);
-        lpOutRoute->AddNode(lExitNode);
+        lRouteNode.Construct(lpFinishAISection->GetPortal(static_cast<u8>(liBestPortalIndex))->GetPositionX(),
+                             lpFinishAISection->GetPortal(static_cast<u8>(liBestPortalIndex))->GetPositionZ(),
+                             lpBestNode->GetSectionIndex(), static_cast<u8>(liBestPortalIndex));
+        lpOutRoute->AddNode(lRouteNode);
     }
 }
 

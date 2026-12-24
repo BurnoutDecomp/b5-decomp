@@ -66,35 +66,6 @@ namespace BrnAI
 // SetNextRouteNodeIndex) owns what a -1 default start means.
 // ---------------------------------------------------------------------------------------
 
-namespace
-{
-    // 0x8278C568..0x8278C63C and 0x8278C6A0..0x8278C774: one route node per generated
-    // (section, portal) pair -- the portal's ground-plane (x, z), distance slot 0.0f, and the
-    // section (u16 @+0xC) / portal (u8 @+0xE) named as scalar fields, as AStar::BuildRoute
-    // packs its nodes (and as AICar::GetCurrentNodeY reads them back).
-    void AddExtrapolatedPortalNode(Route* lpRoute, const AISectionsData* lpAISectionsData,
-                                   const SectionAndPortalIndices& lrIndices)
-    {
-        const u16 luSectionIndex = static_cast<u16>(lrIndices.muSection);   // clrlwi ..,16
-        const u8  luPortalIndex  = static_cast<u8>(lrIndices.muPortal);     // clrlwi ..,24
-
-        CGS_ASSERT(luSectionIndex < lpAISectionsData->muNumSections,
-                   "luSectionIndex < muNumSections");                       // AISectionsData.h:1230
-        const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);   // :1201
-        const Portal*    lpPortal  = lpSection->GetPortal(luPortalIndex);
-
-        RouteNode lNode;
-        lNode.Construct(lpPortal->GetPositionX(), lpPortal->GetPositionZ(),
-                        luSectionIndex, luPortalIndex);
-        lpRoute->AddNode(lNode);
-    }
-
-    // The two literal generation counts (`li r3, 6` @0x8278C528 / `li r3, 8` @0x8278C66C).
-    const s32 KI_EXTRAPOLATED_SECTIONS_BEHIND = 6;
-    const s32 KI_EXTRAPOLATED_SECTIONS_AHEAD  = 8;
-
-}
-
 RouteMapModule::RouteMapModule() {}
 
 // The route map's bound road network (X360 offset 0x65A0; RouteMapDebugComponent::OnActivate
@@ -261,23 +232,22 @@ void RouteMapModule::ProcessRaceRoute(const RouteMapModuleIO::RaceRouteRequest* 
 
     if (!mAStar.IsInProgress())
     {
+        const Vector3 lStartPosition = lpRouteRequest->GetStartPosition();
+        const Vector3 lEndPosition   = lpRouteRequest->GetEndPosition();
+        s32 liBlockSectionIndex;
+
         muOwnerId = lpRouteRequest->GetOwnerId();
         muEventId = lpRouteRequest->GetEventId();
 
-        const Vector3 lStartPosition = lpRouteRequest->GetStartPosition();
-        const Vector3 lEndPosition   = lpRouteRequest->GetEndPosition();
-        const AStarVector2 lStart2D(lStartPosition.mV.x, lStartPosition.mV.z);
-        const AStarVector2 lEnd2D(lEndPosition.mV.x, lEndPosition.mV.z);
-
-        mAStar.Prepare(lStart2D, lEnd2D,
+        mAStar.Prepare(AStarVector2(lStartPosition.GetX(), lStartPosition.GetZ()),
+                       AStarVector2(lEndPosition.GetX(), lEndPosition.GetZ()),
                        lpRouteRequest->GetStartSectionIndex(),
                        lpRouteRequest->GetEndSectionIndex(),
                        lpRouteRequest->GetQuality(),
                        lpRouteRequest->GetDistanceFunction(),
                        lpRouteRequest->UseAIShortcuts());
 
-        const s32 liBlockSectionCount = lpRouteRequest->GetBlockSectionIdCount();
-        for (s32 liBlockSectionIndex = 0; liBlockSectionIndex < liBlockSectionCount; ++liBlockSectionIndex)
+        for (liBlockSectionIndex = 0; liBlockSectionIndex < lpRouteRequest->GetBlockSectionIdCount(); ++liBlockSectionIndex)
         {
             mAStar.AddBlockSectionId(lpRouteRequest->GetBlockSectionId(liBlockSectionIndex));
         }
@@ -289,17 +259,11 @@ void RouteMapModule::ProcessRaceRoute(const RouteMapModuleIO::RaceRouteRequest* 
     {
         RouteMapModuleIO::RouteResponse lRouteResponse;
         Route* lpRoute = lRouteResponse.GetRoute();
-        lpRoute->miNodeCount        = 0;
-        lpRoute->miDefaultStartNode = 0;
-        lpRoute->meStatus           = Route::E_STATUS_UNINITIALISED;
-        lRouteResponse.Construct(muOwnerId, muEventId);
 
+        lRouteResponse.Construct(muOwnerId, muEventId);
         mAStar.BuildRoute(lpRoute);
         lpRoute->Prepare(0);
-
         lpRouteResponseQueue->AddEvent(lRouteResponse);
-
-
     }
 }
 
@@ -307,73 +271,83 @@ void RouteMapModule::ProcessExtrapolatedRoute(
     const RouteMapModuleIO::ExtrapolatedRouteRequest* lpRouteRequest,
     RouteMapModuleIO::RouteResponseQueue* lpRouteResponseQueue)
 {
-    // 0x8278C4F0..0x8278C508: the response on the stack -- ids from the request, empty route.
     RouteMapModuleIO::RouteResponse lRouteResponse;
     Route* lpRoute = lRouteResponse.GetRoute();
-    lpRoute->miNodeCount        = 0;
-    lpRoute->miDefaultStartNode = 0;
-    lpRoute->meStatus           = Route::E_STATUS_UNINITIALISED;
+
     lRouteResponse.Construct(lpRouteRequest->GetOwnerId(), lpRouteRequest->GetEventId());
 
     const AISectionsData* lpAISectionsData = mAISectionsData.GetMemoryResource();
-
+    s32 liNumSectionsToGenerate = 8;                                        // li r3, 8 @0x8278C66C
     ExtrapolatedIndexArray lGeneratedIndices;
-    lGeneratedIndices.SetFullCount();                                       // stw 16, +0x80
+    lGeneratedIndices.Construct(RouteMapModuleIO::KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS);
 
-    const Vector2 lCarPosition  = lpRouteRequest->GetCarPosition();          // v2
-    const Vector2 lCarDirection = lpRouteRequest->GetCarDirection();         // v1
+    s32 liSectionsGenerated;
+    const s32 kiBackwardsSections = 6;                                      // li r3, 6 @0x8278C528
 
-    s32 liNumGenerated = RacingLineGenerator::ExtrapolateRouteBackwards(
-        KI_EXTRAPOLATED_SECTIONS_BEHIND,
-        static_cast<u16>(lpRouteRequest->GetCurrentSectionIndex()),
-        lCarDirection, lCarPosition, lpAISectionsData, lGeneratedIndices);
+    // The road behind the car, emitted from the far end so that the route runs forwards.
+    liSectionsGenerated = RacingLineGenerator::ExtrapolateRouteBackwards(
+        kiBackwardsSections, static_cast<u16>(lpRouteRequest->GetCurrentSectionIndex()),
+        lpRouteRequest->GetCarDirection(), lpRouteRequest->GetCarPosition(), lpAISectionsData, lGeneratedIndices);
 
-    for (s32 liIndex = liNumGenerated - 1; liIndex >= 0; --liIndex)
+    s32 liGeneratedIndex;
+    for (liGeneratedIndex = liSectionsGenerated - 1; liGeneratedIndex >= 0; --liGeneratedIndex)
     {
-        AddExtrapolatedPortalNode(lpRoute, lpAISectionsData,
-                                  lGeneratedIndices[static_cast<u32>(liIndex)]);
+        RouteNode lNewNode;
+        u32 luAISectionIndex = lGeneratedIndices[static_cast<u32>(liGeneratedIndex)].muSection;
+        u8 luPortalIndex = static_cast<u8>(lGeneratedIndices[static_cast<u32>(liGeneratedIndex)].muPortal);
+        Vector3 lPosition = lpAISectionsData->GetPortal(static_cast<u16>(luAISectionIndex), luPortalIndex)->GetPosition();
+
+        lNewNode.Construct(lPosition.GetX(), lPosition.GetZ(), static_cast<u16>(luAISectionIndex), luPortalIndex);
+        lpRoute->AddNode(lNewNode);
     }
 
-    s32 liDefaultStartNode = lpRoute->GetNodeCount();                       // 0x8278C64C
-
+    // The road ahead.
     if (lpRouteRequest->GetRouteType() == RouteMapModuleIO::E_EXTRAPOLATED_NORMAL)
     {
-        liNumGenerated = RacingLineGenerator::ExtrapolateRouteForwards(
-            KI_EXTRAPOLATED_SECTIONS_AHEAD,
-            static_cast<s32>(lpRouteRequest->GetCurrentSectionIndex()),
-            lCarDirection, lCarPosition, lpAISectionsData, lGeneratedIndices);
+        liSectionsGenerated = RacingLineGenerator::ExtrapolateRouteForwards(
+            liNumSectionsToGenerate, static_cast<s32>(lpRouteRequest->GetCurrentSectionIndex()),
+            lpRouteRequest->GetCarDirection(), lpRouteRequest->GetCarPosition(), lpAISectionsData, lGeneratedIndices);
     }
     else
     {
-        liNumGenerated = RacingLineGenerator::ExtrapolateTwistyRoute(
-            KI_EXTRAPOLATED_SECTIONS_AHEAD,
-            static_cast<s32>(lpRouteRequest->GetCurrentSectionIndex()),
-            lCarDirection, lCarPosition, lpAISectionsData, lGeneratedIndices);
+        liSectionsGenerated = RacingLineGenerator::ExtrapolateTwistyRoute(
+            liNumSectionsToGenerate, static_cast<s32>(lpRouteRequest->GetCurrentSectionIndex()),
+            lpRouteRequest->GetCarDirection(), lpRouteRequest->GetCarPosition(), lpAISectionsData, lGeneratedIndices);
     }
 
-    if (liNumGenerated == 0)
+    s32 liPlayerCurrentSectionInRoute = lpRoute->GetNodeCount();
+    if (liSectionsGenerated == 0)
     {
-        liDefaultStartNode -= 1;                                            // 0x8278C690
+        --liPlayerCurrentSectionInRoute;
     }
 
-    for (s32 liIndex = 0; liIndex < liNumGenerated; ++liIndex)
+    for (liGeneratedIndex = 0; liGeneratedIndex < liSectionsGenerated; ++liGeneratedIndex)
     {
-        AddExtrapolatedPortalNode(lpRoute, lpAISectionsData,
-                                  lGeneratedIndices[static_cast<u32>(liIndex)]);
+        RouteNode lNewNode;
+        u32 luAISectionIndex = lGeneratedIndices[static_cast<u32>(liGeneratedIndex)].muSection;
+        u8 luPortalIndex = static_cast<u8>(lGeneratedIndices[static_cast<u32>(liGeneratedIndex)].muPortal);
+        Vector3 lPosition = lpAISectionsData->GetPortal(static_cast<u16>(luAISectionIndex), luPortalIndex)->GetPosition();
+
+        lNewNode.Construct(lPosition.GetX(), lPosition.GetZ(), static_cast<u16>(luAISectionIndex), luPortalIndex);
+        lpRoute->AddNode(lNewNode);
     }
 
-    lpRoute->meStatus = Route::E_STATUS_COMPLETE;                           // 0x8278C788
+    lpRoute->SetStatus(Route::E_STATUS_COMPLETE);
 
-    const s32 liNodeCount = lpRoute->GetNodeCount();
-    if (liDefaultStartNode >= liNodeCount)
+    if (liPlayerCurrentSectionInRoute >= lpRoute->GetNodeCount())
     {
-        liDefaultStartNode = (liNodeCount > 0) ? (liNodeCount - 1) : 0;    // 0x8278C798..0x8278C7A4
+        if (lpRoute->GetNodeCount() > 0)
+        {
+            liPlayerCurrentSectionInRoute = lpRoute->GetNodeCount() - 1;
+        }
+        else
+        {
+            liPlayerCurrentSectionInRoute = 0;
+        }
     }
 
-    lpRoute->Prepare(liDefaultStartNode);
+    lpRoute->Prepare(liPlayerCurrentSectionInRoute);
     lpRouteResponseQueue->AddEvent(lRouteResponse);
-
-
 }
 
 }

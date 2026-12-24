@@ -164,10 +164,16 @@ struct AISection
     bool IsJunction() const   { return (mx8Flags & 0x10) != 0; }   // :290
     // DWARF AISectionsData.h:392 (flag 32, h:72) / :395 (flag 128, h:78) / :371, header-inline: StreetManager::WalkAISection
     // tests bits 0x01, 0x40, 0x04 and 0x20 in place, UpdateUpcomingStreets bit 0x80 (0x82350D10..0x82350D20).
-    u8 GetPortalCount() const { return mu8NumPortals; }   // DWARF h:358, header-inline (WalkAISection 0x8233F01C)
     bool IsTerminator() const { return (mx8Flags & 0x20) != 0; }
     bool IsInterstateExit() const { return (mx8Flags & 0x80) != 0; }
     bool IsUnsuitableForRoadSigns() const { return IsShortcut() || IsAIShortcut() || IsInAir() || IsTerminator(); }
+    // DWARF AISectionsData.h:389 / :392 over KX_SECTION_FLAG_SPLIT = 8 / KX_SECTION_FLAG_TERMINATOR = 32 (GetSectionTypeColour 0x82768120).
+    bool IsSplit() const      { return (mx8Flags & 0x08) != 0; }   // :389
+    // DWARF AISectionsData.h:395 over KX_SECTION_FLAG_AI_INTERSTATE_EXIT = 128, and :401 (Road::SpanIndex): DrawAISectionMap
+    // 0x8278CAD0 / 0x8278CA90.
+    s16  GetSpanIndex() const { return miSpanIndex; }                  // :401
+    // DWARF AISectionsData.h:404, header-inline: AStar::Compute reads it (ARTIST 0x82774ECC lwz 0xC).
+    u32  GetId() const        { return mId; }                      // AISection::AISectionId == u32
 };
 
 // KU_AI_SECTIONS_DATA_VERSION (DWARF AISectionsData.h). NOTE the console's
@@ -204,6 +210,7 @@ public:
     // does (ResetOnTrackManager::UpdateResetOnTrackSectionUsingCurrentSection ARTIST 0x82786398:
     // `lwz +0x34 ; clrlwi 16`); the indexed getter's assert is inlined at 0x827863CC (AISectionsData.h:1215).
     const SectionResetPair* GetSectionResetPair(u32 luSectionResetPair) const;   // :601
+    const Portal*    GetPortal(u32 luSectionIndex, u8 luPortalIndex) const;      // header-inline, body below
     u16              GetSectionResetPairCount() const { return static_cast<u16>(muNumSectionResetPairs); }   // :604
     Vector3          GetMiddle(u16 luSectionIndex) const;              // :613
 
@@ -276,6 +283,16 @@ inline const AISection* AISectionsData::GetAISection(u32 luSectionIndex) const
                   CGS_ARTIST_AISECTIONSDATA_H_FILE, 1201);
 
     return &mpaSections[luSectionIndex];
+}
+
+// GetPortal is header-inline (DWARF lists it in RouteMapModule::ProcessExtrapolatedRoute; PS3 lines AISectionsData.h:1230 / :1231
+// with GetAISection's :1201 inside; ARTIST 0x8278C59C..0x8278C5F8).
+inline const Portal* AISectionsData::GetPortal(u32 luSectionIndex, u8 luPortalIndex) const
+{
+    CGS_ASSERT_AT(luSectionIndex < muNumSections, "luSectionIndex < muNumSections",
+                  CGS_ARTIST_AISECTIONSDATA_H_FILE, 1230);
+
+    return GetAISection(luSectionIndex)->GetPortal(luPortalIndex);
 }
 
 // GetSectionResetPair is header-inline (its assert's file is AISectionsData.h, line 1215 at ARTIST

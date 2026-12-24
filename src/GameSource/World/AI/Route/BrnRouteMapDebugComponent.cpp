@@ -42,40 +42,6 @@ namespace BrnAI
 
 namespace
 {
-    // World-space RenderWare primitives take the vendor RGBA record; preserve ARTIST's packed
-    // immediate word verbatim (the debug renderer interprets the low byte as red).
-    // (ToWorldColour retired: the 2D and 3D renderers take the same rw::RGBA, so the
-    //  colours pass straight through; no DWARF name, no ARTIST body.)
-
-    // Section/colour-mode tuning constants (BrnRouteMapDebugComponent.cpp:34-55 in the DWARF). Only
-    // the ones this TU's bodies actually load are pinned to their X360 literal values.
-
-    // High-detail map: above this on-screen section count the draw loop stops unless mbHighDetailMap.
-    const s32  KI_LOW_DETAIL_SECTION_LIMIT = 2500;   // cmpwi r21, 0x9C4
-    // A junction-line is only drawn when the section's portal separation exceeds this (the X360
-    // computes the inverse length, then compares against 25 -- flt_820C4870).
-    const f32  KF_MIN_PORTAL_SEPARATION = 25.0f;     // flt_820C4870
-
-    // Packed RGBA8 colours used by the colour pickers (read straight off the X360 li/lis/ori
-    // immediates). CgsDev's packed value uses the low byte for red, then green, blue, alpha.
-    // ⭐ 2026-09-06 CONSTANT AUDIT: this one is NOT an immediate like the table below it --
-    // it is a memory word, and it was recorded as white by assumption. GetSectionTypeColour's
-    // fall-through arm reads it (`lwz r11, 0x404(r11)` @0x827681B8, r11 = 0x82F30000) and the
-    // .data image word at dword_82F30404 is 0xFF00FFFF. The renderer's channel extraction makes
-    // this yellow (R=255,G=255,B=0), not cyan. The same word feeds the section draw at 0x82775550.
-    const RGBA K_NORMAL_COLOUR(255, 255, 0, 255);  // dword_82F30404 (.data image word; yellow)
-
-    // Type-colour table (GetSectionTypeColour @0x82768120).
-    // K_TYPE_JUNCTION_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(0, 255, 255, 255), the immediate the u32 constant gave
-    // K_TYPE_BIT0_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(255, 0, 0, 255), the immediate the u32 constant gave
-    // K_TYPE_BIT1_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(0, 0, 255, 255), the immediate the u32 constant gave
-    // K_TYPE_PORTAL_COLOUR retired (no DWARF name): its 2 use(s) spell rw::RGBA(255, 0, 255, 255), the immediate the u32 constant gave
-    // K_TYPE_BIT3_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(255, 128, 0, 255), the immediate the u32 constant gave
-
-    // X360 flt_82F303FC is the squared-distance threshold loaded by DrawPortalIds @0x82767F40
-    // and DrawPortals @0x82775280. The image word is 0x47742400 == 62500.0f (a 250-unit radius).
-    const f32  KF_PORTAL_CULL_DIST_SQ = 62500.0f;
-
     // ARTIST table @0x82F30240 (.data), indexed in RenderHUD @0x82794110..118: DWARF :4 `const char *[5]`,
     // an array of non-const pointers that ARTIST reloads from .data.
     const char* KAPC_ASTAR_DISTANCE_FUNCTION_NAMES[5] = {
@@ -91,6 +57,27 @@ namespace
 
 namespace BrnAI
 {
+// ---- The class constants, DWARF BrnRouteMapDebugComponent.cpp:34..:55 -------------------------------
+// The square is a .data word, 0x82F303FC == 62500.0f, which DrawPortalIds 0x82767F40, DrawPortals 0x82775280 and
+// DrawAllPortalGeometry 0x827755C8 load; the RGBA words follow it from 0x82F30404.
+// ARTIST's run 0x820C47DC..0x820C47EC, after the A* tables: 1.0, 1.5, 3.0, 250.0, 100.0.
+const f32  RouteMapDebugComponent::KF_NODE_SIZE           = 1.0f;
+const f32  RouteMapDebugComponent::KF_ROUTE_NODE_SIZE     = 1.5f;
+const f32  RouteMapDebugComponent::KF_ASTAR_NODE_SIZE     = 3.0f;
+const f32  RouteMapDebugComponent::KF_PORTAL_CULL_DIST    = 250.0f;
+const f32  RouteMapDebugComponent::KF_PORTAL_CULL_DIST_SQ = KF_PORTAL_CULL_DIST * KF_PORTAL_CULL_DIST;
+const f32  RouteMapDebugComponent::KF_HNG_CULL_DIST       = 100.0f;
+const f32  RouteMapDebugComponent::KF_HNG_CULL_DIST_SQ    = KF_HNG_CULL_DIST * KF_HNG_CULL_DIST;   // 0x82F30400
+const RGBA RouteMapDebugComponent::K_NORMAL_COLOUR(255, 255, 0, 255);       // 0x82F30404
+const RGBA RouteMapDebugComponent::K_NODE_COLOUR(0, 255, 0, 255);           // 0x82F30408
+const RGBA RouteMapDebugComponent::K_OPEN_NODE_COLOUR(255, 0, 255, 255);    // 0x82F3040C
+const RGBA RouteMapDebugComponent::K_CLOSED_NODE_COLOUR(85, 0, 85, 255);    // 0x82F30410
+const RGBA RouteMapDebugComponent::K_ROUTE_LINE_COLOUR(0, 0, 170, 255);     // 0x82F30414
+const RGBA RouteMapDebugComponent::K_ROUTE_COLOUR(0, 0, 255, 255);          // 0x82F30418
+const RGBA RouteMapDebugComponent::K_ROUTE_START_COLOUR(255, 0, 0, 255);    // 0x82F3041C
+const RGBA RouteMapDebugComponent::K_ROUTE_END_COLOUR(255, 255, 255, 255);  // 0x82F30420
+const RGBA RouteMapDebugComponent::K_AI_ROUTE_COLOUR(255, 0, 255, 255);     // 0x82F30424
+
 // ====================================================================================================
 // Construct  @0x82767E28
 // ====================================================================================================
@@ -281,108 +268,127 @@ void RouteMapDebugComponent::OnActivate()
 void RouteMapDebugComponent::DrawAISectionMap(CgsDev::Debug2DImmediateRender* lpDisplay) const
 {
     CGS_ASSERT_AT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL", CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE, 338);
-    CgsDev::SimpleStrStream lStream;
+
+    CgsDev::SimpleStrStream lStrStream;
+    u16 luSectionIndex;
     s32 liLineCount = 0;
-    for (u16 luSection = 0; luSection < mpAISectionsData->muNumSections; ++luSection)
+
+    for (luSectionIndex = 0; luSectionIndex < mpAISectionsData->muNumSections; ++luSectionIndex)
     {
-        const AISection* lpSection = mpAISectionsData->GetAISection(luSection);
-        if (liLineCount >= 2500 && !mbHighDetailMap)
-            break;
-        if (lpSection->mu8NumPortals <= 1)
-            continue;
+        const AISection* lpAISection = mpAISectionsData->GetAISection(luSectionIndex);
 
-        const Vector3 lFirstPortal = lpSection->GetPortal(0)->GetPosition();
-        const Vector3 lSecondPortal = lpSection->GetPortal(1)->GetPosition();
-        const f32 lfDX = lSecondPortal.GetX().GetFloat() - lFirstPortal.GetX().GetFloat();
-        const f32 lfDY = lSecondPortal.GetY().GetFloat() - lFirstPortal.GetY().GetFloat();
-        const f32 lfDZ = lSecondPortal.GetZ().GetFloat() - lFirstPortal.GetZ().GetFloat();
-        const f32 lfLength = std::sqrt(lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ);
-        if (!mbHighDetailMap && (lpSection->miSpanIndex == -1 || (lpSection->mx8Flags & 0xC5) != 0
-                                || lfLength <= 25.0f))
-            continue;
-        // Original fcmpu/ble rejects <=25; unordered length takes the draw arm.
-
-        if (lpSection->mu8NumPortals == 2)
+        if ((liLineCount >= 2500) && !mbHighDetailMap)
         {
-            Vector2 lStart = ToMapCoords(lpSection->GetPortal(0)->GetPosition());
-            Vector2 lEnd = ToMapCoords(lpSection->GetPortal(1)->GetPosition());
-            if (static_cast<u32>(luSection) < mpAISectionsData->muNumSections - 1)
-            {
-                const u32 luNextSection = static_cast<u32>(luSection) + 1;
-                const AISection* lpNextSection = mpAISectionsData->GetAISection(luNextSection);
-                if (lpNextSection->mu8NumPortals == 2)
-                {
-                    const Vector2 lCurrent0 = ToMapCoords(lpSection->GetPortal(0)->GetPosition());
-                    const Vector2 lCurrent1 = ToMapCoords(lpSection->GetPortal(1)->GetPosition());
-                    const Vector2 lNext0 = ToMapCoords(lpNextSection->GetPortal(0)->GetPosition());
-                    const Vector2 lNext1 = ToMapCoords(lpNextSection->GetPortal(1)->GetPosition());
+            break;
+        }
 
-                    // These are four independent original comparisons. Multiple
-                    // matches increment the u16 section cursor multiple times.
-                    if (lCurrent1.mV.x == lNext0.mV.x && lCurrent1.mV.y == lNext0.mV.y)
+        if (lpAISection->GetPortalCount() > 1)
+        {
+            f32 lfSectionLength = rw::math::vpu::Magnitude(lpAISection->GetPortal(1)->GetPosition()
+                                                           - lpAISection->GetPortal(0)->GetPosition());
+
+            if (mbHighDetailMap
+                || ((lpAISection->GetSpanIndex() != BrnStreetData::KI_INVALID_SPAN_INDEX)
+                    && !lpAISection->IsShortcut() && !lpAISection->IsAIShortcut()
+                    && !lpAISection->IsInAir() && !lpAISection->IsInterstateExit()
+                    && !(lfSectionLength <= 25.0f)))
+            {
+                if (lpAISection->GetPortalCount() == 2)
+                {
+                    Vector2 lPoint0 = ToMapCoords(lpAISection->GetPortal(0)->GetPosition());
+                    Vector2 lPoint1 = ToMapCoords(lpAISection->GetPortal(1)->GetPosition());
+
+                    // Join the next section's line on when the two meet at a portal.
+                    if (luSectionIndex < mpAISectionsData->muNumSections - 1)
                     {
-                        lStart = lCurrent0;
-                        lEnd = lNext1;
-                        ++luSection;
+                        const AISection* lpNextSection = mpAISectionsData->GetAISection(luSectionIndex + 1);
+
+                        if (lpNextSection->GetPortalCount() == 2)
+                        {
+                            Vector2 lPoint00 = ToMapCoords(lpAISection->GetPortal(0)->GetPosition());
+                            Vector2 lPoint01 = ToMapCoords(lpAISection->GetPortal(1)->GetPosition());
+                            Vector2 lPoint10 = ToMapCoords(lpNextSection->GetPortal(0)->GetPosition());
+                            Vector2 lPoint11 = ToMapCoords(lpNextSection->GetPortal(1)->GetPosition());
+
+                            // Four independent tests: each match advances the section index.
+                            if (lPoint01 == lPoint10)
+                            {
+                                lPoint0 = lPoint00;
+                                lPoint1 = lPoint11;
+                                ++luSectionIndex;
+                            }
+                            if (lPoint00 == lPoint11)
+                            {
+                                lPoint0 = lPoint01;
+                                lPoint1 = lPoint10;
+                                ++luSectionIndex;
+                            }
+                            if (lPoint00 == lPoint10)
+                            {
+                                lPoint0 = lPoint01;
+                                lPoint1 = lPoint11;
+                                ++luSectionIndex;
+                            }
+                            if (lPoint01 == lPoint11)
+                            {
+                                lPoint0 = lPoint00;
+                                lPoint1 = lPoint10;
+                                ++luSectionIndex;
+                            }
+                        }
                     }
-                    if (lCurrent0.mV.x == lNext1.mV.x && lCurrent0.mV.y == lNext1.mV.y)
+
+                    lpDisplay->DrawLine(lPoint0, lPoint1, GetSectionColour(miMapColourMode, lpAISection));
+                    ++liLineCount;
+                }
+                else if (mbHighDetailMap)
+                {
+                    Vector2 lCentre = ToMapCoords(lpAISection->GetMiddle());
+                    u32 luPortalIndex;
+
+                    for (luPortalIndex = 0; luPortalIndex < lpAISection->GetPortalCount(); ++luPortalIndex)
                     {
-                        lStart = lCurrent1;
-                        lEnd = lNext0;
-                        ++luSection;
+                        const Portal* lpPortal = lpAISection->GetPortal(static_cast<u8>(luPortalIndex));
+
+                        lpDisplay->DrawLine(lCentre, ToMapCoords(lpPortal->GetPosition()),
+                                            GetSectionColour(miMapColourMode, lpAISection));
+                        ++liLineCount;
                     }
-                    if (lCurrent0.mV.x == lNext0.mV.x && lCurrent0.mV.y == lNext0.mV.y)
+                }
+                else
+                {
+                    CGS_ASSERT_AT(lpAISection->GetPortalCount() <= 4, "lpAISection->GetPortalCount() <= 4",
+                                  CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE, 440);
+
+                    Vector2 laNonShortcutPoints[4];
+                    s32 liNonPortalPointCount = 0;
+                    u32 luPortalIndex;
+
+                    for (luPortalIndex = 0; luPortalIndex < lpAISection->GetPortalCount(); ++luPortalIndex)
                     {
-                        lStart = lCurrent1;
-                        lEnd = lNext1;
-                        ++luSection;
+                        const Portal* lpPortal = lpAISection->GetPortal(static_cast<u8>(luPortalIndex));
+                        const AISection* lpLinkAISection = mpAISectionsData->GetAISection(lpPortal->GetLinkSectionIndex());
+
+                        if (!lpLinkAISection->IsShortcut())
+                        {
+                            laNonShortcutPoints[liNonPortalPointCount] = ToMapCoords(lpPortal->GetPosition());
+                            ++liNonPortalPointCount;
+                        }
                     }
-                    if (lCurrent1.mV.x == lNext1.mV.x && lCurrent1.mV.y == lNext1.mV.y)
+
+                    if (liNonPortalPointCount >= 2)
                     {
-                        lStart = lCurrent0;
-                        lEnd = lNext0;
-                        ++luSection;
+                        lpDisplay->DrawLine(laNonShortcutPoints[0], laNonShortcutPoints[1],
+                                            GetSectionColour(miMapColourMode, lpAISection));
+                        ++liLineCount;
                     }
                 }
             }
-            lpDisplay->DrawLine(lStart, lEnd, GetSectionColour(miMapColourMode, lpSection));
-            ++liLineCount;
-        }
-        else if (mbHighDetailMap)
-        {
-            const Vector2 lMiddle = ToMapCoords(lpSection->GetMiddle());
-            for (s32 liPortal = 0; liPortal < lpSection->mu8NumPortals; ++liPortal)
-            {
-                const Portal* lpPortal = lpSection->GetPortal(static_cast<u8>(liPortal));
-                const RGBA lColour = GetSectionColour(miMapColourMode, lpSection);
-                const Vector2 lPortal = ToMapCoords(lpPortal->GetPosition());
-                lpDisplay->DrawLine(lMiddle, lPortal, lColour);
-                ++liLineCount;
-            }
-        }
-        else
-        {
-            CGS_ASSERT(lpSection->mu8NumPortals <= 4, "lpAISection->GetPortalCount() <= 4");
-            Vector2 laPortalPositions[4];
-            s32 liPositionCount = 0;
-            for (s32 liPortal = 0; liPortal < lpSection->mu8NumPortals; ++liPortal)
-            {
-                const Portal* lpPortal = lpSection->GetPortal(static_cast<u8>(liPortal));
-                const AISection* lpLinkedSection = mpAISectionsData->GetAISection(lpPortal->GetLinkSectionIndex());
-                if ((lpLinkedSection->mx8Flags & 0x01) == 0)
-                    laPortalPositions[liPositionCount++] = ToMapCoords(lpPortal->GetPosition());
-            }
-            if (liPositionCount >= 2)
-            {
-                lpDisplay->DrawLine(laPortalPositions[0], laPortalPositions[1],
-                                    GetSectionColour(miMapColourMode, lpSection));
-                ++liLineCount;
-            }
         }
     }
-    lStream << "Section count: " << static_cast<s32>(mpAISectionsData->muNumSections)
-            << ", Line count: " << liLineCount;
-    lpDisplay->DrawText(lStream.GetBuffer(), 50.0f, 50.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
+
+    lStrStream << "Section count: " << mpAISectionsData->GetAISectionCount() << ", Line count: " << liLineCount;
+    lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 50.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 }
 
 // ARTIST export hole 0x8278D350, called directly from RenderHUD @0x827941B4.
@@ -391,40 +397,42 @@ void RouteMapDebugComponent::DrawAISectionMap(CgsDev::Debug2DImmediateRender* lp
 // (0x02) values, then highlights one-way portal links and duplicate destinations.
 void RouteMapDebugComponent::DrawDeadEndsInMap(CgsDev::Debug2DImmediateRender* lpDisplay) const
 {
-    const u16 luNumSections = static_cast<u16>(mpAISectionsData->muNumSections);
-    for (u32 luSectionIndex = 0; luSectionIndex < luNumSections; ++luSectionIndex)
+    for (u32 luSectionIndex = 0; luSectionIndex < mpAISectionsData->GetAISectionCount(); ++luSectionIndex)
     {
-        const AISection* lpSection = mpAISectionsData->GetAISection(luSectionIndex);
-        const u8 luPortalCount = lpSection->mu8NumPortals;
+        const AISection* lpAISection = mpAISectionsData->GetAISection(luSectionIndex);
+        s32 liPortalIndex0;
+        s32 liPortalIndex1;
         bool lbDrawSection = false;
-        RGBA lColour = rw::RGBA(255, 255, 255, 255);
+        RGBA lColour(255, 255, 255, 255);
 
-        if (luPortalCount < 2)
+        // A section with a single way in and out.
+        if (lpAISection->GetPortalCount() < 2)
         {
-            // ARTIST tests NO_RESET before SHORTCUT and selects these three original colours.
-            if ((lpSection->mx8Flags & 0x02u) != 0)
+            if (lpAISection->IsNoReset())
+            {
                 lColour = rw::RGBA(0, 0, 255, 255);
-            else if ((lpSection->mx8Flags & 0x01u) != 0)
+            }
+            else if (lpAISection->IsShortcut())
+            {
                 lColour = rw::RGBA(255, 0, 0, 255);
+            }
             else
+            {
                 lColour = rw::RGBA(0, 255, 0, 255);
-
+            }
             lbDrawSection = true;
         }
 
-        // A portal with no reciprocal portal in its linked section marks this section yellow.
-        // Keep scanning after a match, as the original loop does.
-        for (s32 liPortal = 0; liPortal < luPortalCount; ++liPortal)
+        // A section whose neighbour has no portal back.
+        for (liPortalIndex0 = 0; liPortalIndex0 < lpAISection->GetPortalCount(); ++liPortalIndex0)
         {
-            const Portal* lpPortal = lpSection->GetPortal(static_cast<u8>(liPortal));
-            const u16 luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
-            const AISection* lpLinkSection = mpAISectionsData->GetAISection(luLinkSectionIndex);
             bool lbBackPortalFound = false;
+            const AISection* lpLinkSectionIndex = mpAISectionsData->GetAISection(
+                lpAISection->GetPortal(static_cast<u8>(liPortalIndex0))->GetLinkSectionIndex());
 
-            for (s32 liBackPortal = 0; liBackPortal < lpLinkSection->mu8NumPortals; ++liBackPortal)
+            for (liPortalIndex1 = 0; liPortalIndex1 < lpLinkSectionIndex->GetPortalCount(); ++liPortalIndex1)
             {
-                if (lpLinkSection->GetPortal(static_cast<u8>(liBackPortal))->GetLinkSectionIndex() ==
-                    luSectionIndex)
+                if (lpLinkSectionIndex->GetPortal(static_cast<u8>(liPortalIndex1))->GetLinkSectionIndex() == luSectionIndex)
                 {
                     lbBackPortalFound = true;
                 }
@@ -437,107 +445,117 @@ void RouteMapDebugComponent::DrawDeadEndsInMap(CgsDev::Debug2DImmediateRender* l
             }
         }
 
-        // Repeated links from distinct portals mark the section white. The console checks
-        // every ordered pair (skipping i == j); retain that loop shape and its colour priority.
-        for (s32 liPortal0 = 0; liPortal0 < luPortalCount; ++liPortal0)
+        // Two portals into the same section.
+        for (liPortalIndex0 = 0; liPortalIndex0 < lpAISection->GetPortalCount(); ++liPortalIndex0)
         {
-            for (s32 liPortal1 = 0; liPortal1 < luPortalCount; ++liPortal1)
+            for (liPortalIndex1 = 0; liPortalIndex1 < lpAISection->GetPortalCount(); ++liPortalIndex1)
             {
-                if (liPortal0 == liPortal1)
-                    continue;
-
-                const u16 luLink0 = lpSection->GetPortal(static_cast<u8>(liPortal0))->GetLinkSectionIndex();
-                const u16 luLink1 = lpSection->GetPortal(static_cast<u8>(liPortal1))->GetLinkSectionIndex();
-                if (luLink0 == luLink1)
+                if (liPortalIndex0 != liPortalIndex1)
                 {
-                    lbDrawSection = true;
-                    lColour = rw::RGBA(255, 255, 255, 255);
+                    if (lpAISection->GetPortal(static_cast<u8>(liPortalIndex0))->GetLinkSectionIndex()
+                        == lpAISection->GetPortal(static_cast<u8>(liPortalIndex1))->GetLinkSectionIndex())
+                    {
+                        lbDrawSection = true;
+                        lColour = rw::RGBA(255, 255, 255, 255);
+                    }
                 }
             }
         }
 
-        if (!lbDrawSection)
-            continue;
+        if (lbDrawSection)
+        {
+            CgsDev::SimpleStrStream lStrStream;
+            Vector2 lMapPos = ToMapCoords(lpAISection->GetMiddle());
 
-        CgsDev::SimpleStrStream lStrStream;
-        static_cast<CgsDev::StrStreamBase&>(lStrStream) << luSectionIndex << "-" << lpSection->mId;
+            lStrStream << luSectionIndex << "-" << lpAISection->GetId();
+            DrawX(lpDisplay, ToMapCoords(lpAISection->GetMiddle()), 5.0f, lColour);
 
-        const Vector2 lv2MapPosition = ToMapCoords(lpSection->GetMiddle());
-        DrawX(lpDisplay, lv2MapPosition, 5.0f, lColour);
-
-        if (mbHighDetailMap)
-            lpDisplay->DrawText(lStrStream.GetBuffer(), lv2MapPosition.mV.x, lv2MapPosition.mV.y,
-                          12.0f, rw::RGBA(255, 255, 255, 255));
+            if (mbHighDetailMap)
+            {
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lMapPos.GetX(), lMapPos.GetY(), 12.0f, rw::RGBA(255, 255, 255, 255));
+            }
+        }
     }
 }
 
 // ARTIST 0x8278D7B0; DWARF BrnRouteMapDebugComponent.cpp:582.
 void RouteMapDebugComponent::DrawCarsInMap(CgsDev::Debug2DImmediateRender* lpDisplay) const
 {
-    for (s32 liCar = 0; liCar < KI_MAX_OUT_OF_RANGE_RACE_CARS; ++liCar)
+    for (s32 liAICarIndex = 0; liAICarIndex < KI_MAX_OUT_OF_RANGE_RACE_CARS; ++liAICarIndex)
     {
-        const AICar* lpCar = &mpAIModule->maAICars[liCar];
-        if ((mbOnlyDrawOneCar && miCarIndex != liCar) || lpCar->meCarState == E_AI_CAR_STATE_INACTIVE)
+        const AICar* lpAICar = &mpAIModule->maAICars[liAICarIndex];
+
+        if (mbOnlyDrawOneCar && (miCarIndex != liAICarIndex))
+        {
             continue;
-
-        const Vector2 lPosition = ToMapCoords(lpCar->GetPosition());
-        const Vector2 lFlatDirection = BrnMath::Flatten(lpCar->GetDirection());
-        const f32 lfInverseLength = 1.0f / std::sqrt(
-            lFlatDirection.mV.x * lFlatDirection.mV.x +
-            lFlatDirection.mV.y * lFlatDirection.mV.y);
-        // Original normalization has no zero-length fallback.
-        const Vector2 lDirection(lFlatDirection.mV.x * lfInverseLength,
-                                 lFlatDirection.mV.y * lfInverseLength);
-        const Vector2 lRight(lDirection.mV.y, -lDirection.mV.x);
-
-        RGBA lColour = rw::RGBA(0, 0, 0, 255);
-        if (lpCar->mbIsPlayer)
-            lColour = rw::RGBA(0, 128, 255, 200);
-        else if (lpCar->meCarState == E_AI_CAR_STATE_OUT_OF_RANGE)
-            lColour = rw::RGBA(255, 0, 0, 200);
-        else if (lpCar->meCarState == E_AI_CAR_STATE_IN_RANGE)
-            lColour = lpCar->mbIsCrashing ? rw::RGBA(32, 32, 32, 200) : rw::RGBA(0, 255, 0, 200);
-
-        const Vector2 lBack(lPosition.mV.x - lDirection.mV.x * 4.0f,
-                            lPosition.mV.y - lDirection.mV.y * 4.0f);
-        const Vector2 laArrow[4] =
-        {
-            Vector2(lDirection.mV.x * 10.0f + lPosition.mV.x,
-                    lDirection.mV.y * 10.0f + lPosition.mV.y),
-            Vector2(lBack.mV.x - lRight.mV.x * 5.0f,
-                    lBack.mV.y - lRight.mV.y * 5.0f),
-            lPosition,
-            Vector2(lRight.mV.x * 5.0f + lBack.mV.x,
-                    lRight.mV.y * 5.0f + lBack.mV.y),
-        };
-        lpDisplay->DrawSolidConvexPolygon(laArrow, 4, lColour);
-        lpDisplay->DrawWirePolygon(laArrow, 4, rw::RGBA(0, 0, 0, 255));
-
-        if (mbCarInfoInMap)
-        {
-            CgsDev::SimpleStrStream lStream;
-            lStream << static_cast<s32>(lpCar->mfDistanceToCheckpoint) << "m";
-            lpDisplay->DrawText(lStream.GetBuffer(), lPosition.mV.x, lPosition.mV.y - 10.0f,
-                          10.0f, rw::RGBA(255, 255, 255, 255));
-            const u16 luDestination = lpCar->GetDestinationSectionIndex();
-            if (luDestination != AICar::KI_INVALID_SECTION_INDEX)
-            {
-                lpDisplay->DrawLine(lPosition,
-                    ToMapCoords(mpAISectionsData->GetAISection(luDestination)->GetMiddle()), rw::RGBA(255, 255, 255, 255));
-            }
         }
 
-        if (mbDrawCarRoutesInMap)
+        if (lpAICar->GetState() != E_AI_CAR_STATE_INACTIVE)
         {
-            const u16 luDestination = lpCar->GetDestinationSectionIndex();
-            if (luDestination != AICar::KI_INVALID_SECTION_INDEX)
+            Vector2 lPos2D = ToMapCoords(lpAICar->GetPosition());
+            Vector2 lDir2D = rw::math::vpu::Normalize(BrnMath::Flatten(lpAICar->GetDirection()));
+            Vector2 lNormal2D(lDir2D.GetY(), -lDir2D.GetX());
+            Vector2 laArrowPoints[4];
+            RGBA lColour(0, 0, 0, 255);
+
+            if (lpAICar->IsPlayerCar())
             {
-                lpDisplay->DrawCircle(ToMapCoords(mpAISectionsData->GetAISection(luDestination)->GetMiddle()),
-                                      5.0f, 6, rw::RGBA(255, 255, 255, 255));
+                lColour = rw::RGBA(0, 128, 255, 200);
             }
-            const Route* lpRoute = lpCar->GetRoute();
-            if (lpRoute->GetStatus() != Route::E_STATUS_UNINITIALISED && lpRoute->GetNodeCount() > 0)
-                DrawRouteInMap(lpDisplay, lpRoute, lpCar->mbIsPlayer ? rw::RGBA(255, 0, 128, 255) : rw::RGBA(255, 0, 255, 255));
+            else if (lpAICar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE)
+            {
+                lColour = rw::RGBA(255, 0, 0, 200);
+            }
+            else if (lpAICar->GetState() == E_AI_CAR_STATE_IN_RANGE)
+            {
+                if (!lpAICar->IsCrashing())
+                {
+                    lColour = rw::RGBA(0, 255, 0, 200);
+                }
+                else
+                {
+                    lColour = rw::RGBA(32, 32, 32, 200);
+                }
+            }
+
+            laArrowPoints[0] = lPos2D + lDir2D * 10.0f;
+            laArrowPoints[1] = lPos2D - lDir2D * 4.0f - lNormal2D * 5.0f;
+            laArrowPoints[2] = lPos2D;
+            laArrowPoints[3] = lPos2D - lDir2D * 4.0f + lNormal2D * 5.0f;
+            lpDisplay->DrawSolidConvexPolygon(laArrowPoints, 4, lColour);
+            lpDisplay->DrawWirePolygon(laArrowPoints, 4, rw::RGBA(0, 0, 0, 255));
+
+            if (mbCarInfoInMap)
+            {
+                CgsDev::SimpleStrStream lStrStream;
+
+                lStrStream << static_cast<s32>(lpAICar->GetDistanceToCheckpoint()) << "m";
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lPos2D.GetX(), lPos2D.GetY() - 10.0f, 10.0f,
+                                    rw::RGBA(255, 255, 255, 255));
+
+                if (lpAICar->HasValidDestination())
+                {
+                    Vector3 lSectionPos = mpAISectionsData->GetAISection(lpAICar->GetDestinationSectionIndex())->GetMiddle();
+                    Vector2 lSectionMapPos = ToMapCoords(lSectionPos);
+                    lpDisplay->DrawLine(lPos2D, lSectionMapPos, rw::RGBA(255, 255, 255, 255));
+                }
+            }
+
+            if (mbDrawCarRoutesInMap)
+            {
+                u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
+                if (luDestinationSectionIndex != AICar::KI_INVALID_SECTION_INDEX)
+                {
+                    Vector3 lPos = mpAISectionsData->GetAISection(luDestinationSectionIndex)->GetMiddle();
+                    lpDisplay->DrawCircle(ToMapCoords(lPos), 5.0f, 6, rw::RGBA(255, 255, 255, 255));
+                }
+
+                if (lpAICar->HasValidRoute())
+                {
+                    RGBA lColour = lpAICar->IsPlayerCar() ? rw::RGBA(255, 0, 128, 255) : K_AI_ROUTE_COLOUR;
+                    DrawRouteInMap(lpDisplay, lpAICar->GetRoute(), lColour);
+                }
+            }
         }
     }
 }
@@ -550,51 +568,52 @@ void RouteMapDebugComponent::DrawCarsInMap(CgsDev::Debug2DImmediateRender* lpDis
 void RouteMapDebugComponent::DrawRouteInMap(CgsDev::Debug2DImmediateRender* lpDisplay, const Route* lpRoute,
                                             RGBA lColour) const
 {
-    for (s32 liNode = 0; liNode < lpRoute->GetNodeCount() - 1; )
+    for (s32 liNodeIndex = 0; liNodeIndex < lpRoute->GetNodeCount() - 1; ++liNodeIndex)
     {
-        const RouteNode* lpFrom = lpRoute->GetNode(liNode);
-        const Vector2 lv2From(lpFrom->GetX(), lpFrom->GetY());
+        Vector2 lPos2D = lpRoute->GetNode(liNodeIndex)->GetPosition();
+        Vector2 lNextPos2D = lpRoute->GetNode(liNodeIndex + 1)->GetPosition();
 
-        ++liNode;
-        const RouteNode* lpTo = lpRoute->GetNode(liNode);
-        const Vector2 lv2To(lpTo->GetX(), lpTo->GetY());
-
-        lpDisplay->DrawLine(ToMapCoords(lv2From), ToMapCoords(lv2To), lColour);
+        lpDisplay->DrawLine(ToMapCoords(lPos2D), ToMapCoords(lNextPos2D), lColour);
     }
 }
 
 // ARTIST 0x8278DD28; DWARF BrnRouteMapDebugComponent.cpp:713.
 void RouteMapDebugComponent::DrawEventBlockSectionsInMap(CgsDev::Debug2DImmediateRender* lpDisplay) const
 {
-    for (s32 liCheckpoint = 0; liCheckpoint < 16; ++liCheckpoint)
+    for (s32 liCheckpointIndex = 0; liCheckpointIndex < 16; ++liCheckpointIndex)
     {
-        CgsDev::SimpleStrStream lStream;
-        const CgsContainers::Array<u32, 8u>& lrBlockIds = mpAIModule->mRouteRequestManager.mauBlockSectionIds[liCheckpoint];
-        // GetLength retains the original unconstructed-array assert. The signed
-        // comparison after that assert is also original; do not widen -1 to a loop.
-        const s32 liCount = static_cast<s32>(lrBlockIds.GetLength());
-        if (liCount <= 0)
-            continue;
+        CgsDev::SimpleStrStream lStrStream;
+        s32 liBlockSectionIndex;
+        // GetLength keeps the original unconstructed-array assert; the comparison after it is signed.
+        s32 liBlockSectionCount = static_cast<s32>(mpAIModule->mRouteRequestManager.mauBlockSectionIds[liCheckpointIndex].GetLength());
 
-        lStream << "Checkpoint " << liCheckpoint << ", Block section count: " << liCount << " ( ";
-        for (s32 liBlock = 0; liBlock < liCount; ++liBlock)
+        if (liBlockSectionCount > 0)
         {
-            const u32 luSectionId = lrBlockIds.GetItem(static_cast<u32>(liBlock));
-            static_cast<CgsDev::StrStreamBase&>(lStream) << luSectionId << " ";
-            for (u32 luSection = 0; luSection < mpAISectionsData->muNumSections; ++luSection)
+            lStrStream << "Checkpoint " << liCheckpointIndex << ", Block section count: " << liBlockSectionCount << " ( ";
+
+            for (liBlockSectionIndex = 0; liBlockSectionIndex < liBlockSectionCount; ++liBlockSectionIndex)
             {
-                if (mpAISectionsData->GetAISection(luSection)->mId == luSectionId)
+                s32 liAISectionIndex;
+                u32 lAISectionId = mpAIModule->mRouteRequestManager.mauBlockSectionIds[liCheckpointIndex][liBlockSectionIndex];
+
+                lStrStream << lAISectionId << " ";
+
+                for (liAISectionIndex = 0; liAISectionIndex < mpAISectionsData->GetAISectionCount(); ++liAISectionIndex)
                 {
-                    DrawX(lpDisplay, ToMapCoords(mpAISectionsData->GetAISection(luSection)->GetMiddle()),
-                          5.0f, rw::RGBA(255, 0, 0, 255));
-                    break;
+                    const AISection* lpAISection = mpAISectionsData->GetAISection(liAISectionIndex);
+                    if (lpAISection->GetId() == lAISectionId)
+                    {
+                        Vector2 lMapPos = ToMapCoords(mpAISectionsData->GetAISection(liAISectionIndex)->GetMiddle());
+                        DrawX(lpDisplay, lMapPos, 5.0f, rw::RGBA(255, 0, 0, 255));
+                        break;
+                    }
                 }
             }
+
+            lStrStream << " )";
+            lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 100.0f + (liCheckpointIndex * 20.0f), 16.0f,
+                                rw::RGBA(255, 255, 255, 255));
         }
-        lStream << " )";
-        lpDisplay->DrawText(lStream.GetBuffer(), 50.0f,
-                      static_cast<f32>(liCheckpoint) * 20.0f + 100.0f,
-                      16.0f, rw::RGBA(255, 255, 255, 255));
     }
 }
 
@@ -609,126 +628,139 @@ void RouteMapDebugComponent::DrawEventBlockSectionsInMap(CgsDev::Debug2DImmediat
 // ====================================================================================================
 void RouteMapDebugComponent::DrawAStarInMap(CgsDev::Debug2DImmediateRender* lpDisplay) const
 {
-    static const f32  KF_NODE_POINT_SIZE    = 2.0f;
-    // KU_OPEN_NODE_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(0, 255, 0, 255), the immediate the u32 constant gave
-    // KU_CLOSED_NODE_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(200, 0, 0, 255), the immediate the u32 constant gave
-    static const f32  KF_BLOCK_X_SIZE       = 5.0f;
-    // KU_BLOCK_X_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(255, 0, 0, 255), the immediate the u32 constant gave
+    s32 liBlockSectionIndex;
+    s32 liNodeIndex;
+    s32 liPartitionIndex;
+    s32 liClosedNodeCount = 0;
+    AStarNodePool* lpAStarNodePool = &mpRouteMapModule->mAStar.mAStarNodePool;
+    CgsDev::SimpleStrStream lStrStream;
 
-    AStar&         lrAStar     = mpRouteMapModule->mAStar;
-    AStarNodePool& lrNodePool  = lrAStar.mAStarNodePool;
-    s32            liNodeTotal = 0;
+    lStrStream << "Open nodes: " << lpAStarNodePool->muOpenNodeCount;
+    lStrStream << ", Closed nodes: ( ";
 
-    CgsDev::SimpleStrStream lStream;
-    lStream << "Open nodes: " << static_cast<s32>(lrNodePool.muOpenNodeCount) << ", Closed nodes: ( ";
-
-    for (u32 luPartition = 0; luPartition < AStarNodePool::KU_PARTITION_COUNT; ++luPartition)
+    for (liPartitionIndex = 0; liPartitionIndex < AStarNodePool::KU_PARTITION_COUNT; ++liPartitionIndex)
     {
-        const u32 luFirstNode = luPartition * AStarNodePool::KU_MAX_PARTITION_NODES;
-        liNodeTotal += lrNodePool.mauNodeCount[luPartition];
-        lStream << static_cast<s32>(lrNodePool.mauNodeCount[luPartition]) << " ";
+        liClosedNodeCount += lpAStarNodePool->mauNodeCount[liPartitionIndex];
+        lStrStream << lpAStarNodePool->mauNodeCount[liPartitionIndex] << " ";
 
-        for (s32 liNode = 0; liNode < lrNodePool.mauNodeCount[luPartition]; ++liNode)
+        for (liNodeIndex = 0; liNodeIndex < lpAStarNodePool->mauNodeCount[liPartitionIndex]; ++liNodeIndex)
         {
-            const AStarNode* lpNode = lrNodePool.GetNode(static_cast<u16>(luFirstNode + liNode));
-            const AStarVector2 lPosition = lpNode->GetPosition();
+            s32 liGlobalIndex = liPartitionIndex * AStarNodePool::KU_MAX_PARTITION_NODES + liNodeIndex;
+            AStarNode* lpNode = lpAStarNodePool->GetNode(static_cast<u16>(liGlobalIndex));
+            RGBA lColour;
+            Vector2 lPos2D = ToMapCoords(Vector2(lpNode->GetPosition().X(), lpNode->GetPosition().Y()));
 
-            const Vector2 lv2Position(lPosition.X(), lPosition.Y());
+            if (lpNode->IsOpen())
+            {
+                lColour = rw::RGBA(0, 255, 0, 255);
+            }
+            else
+            {
+                lColour = rw::RGBA(200, 0, 0, 255);
+            }
 
-            DrawPoint(lpDisplay, ToMapCoords(lv2Position), KF_NODE_POINT_SIZE,
-                      lpNode->IsOpen() ? rw::RGBA(0, 255, 0, 255) : rw::RGBA(200, 0, 0, 255));
+            DrawPoint(lpDisplay, lPos2D, 2.0f, lColour);
         }
     }
 
-    lStream << ")" << liNodeTotal;
-    lStream << ", Cost weight: " << lrAStar.mfCostWeight;
-    lStream << ", Iteration count: " << lrAStar.miIterationCount;
-    lStream << ", Distance function: ";
+    lStrStream << ")" << liClosedNodeCount;
+    lStrStream << ", Cost weight: " << mpRouteMapModule->mAStar.mfCostWeight;
+    lStrStream << ", Iteration count: " << mpRouteMapModule->mAStar.miIterationCount;
+    lStrStream << ", Distance function: ";
 
-    if (lrAStar.mpDistanceFunction == &AStar::EuclideanDistance)
+    if (mpRouteMapModule->mAStar.mpDistanceFunction == &AStar::EuclideanDistance)
     {
-        lStream << "Euclidean";
+        lStrStream << "Euclidean";
     }
 
-    if (lrAStar.mpDistanceFunction == &AStar::EuclideanDistanceXBiased)
+    // Not chained to the test above, so a Euclidean search prints "EuclideanUnknown".
+    if (mpRouteMapModule->mAStar.mpDistanceFunction == &AStar::EuclideanDistanceXBiased)
     {
-        lStream << "EuclideanXBiased";
+        lStrStream << "EuclideanXBiased";
     }
-    else if (lrAStar.mpDistanceFunction == &AStar::EuclideanDistanceYBiased)
+    else if (mpRouteMapModule->mAStar.mpDistanceFunction == &AStar::EuclideanDistanceYBiased)
     {
-        lStream << "EuclideanYBiased";
+        lStrStream << "EuclideanYBiased";
     }
-    else if (lrAStar.mpDistanceFunction == &AStar::DiagonalDistance)
+    else if (mpRouteMapModule->mAStar.mpDistanceFunction == &AStar::DiagonalDistance)
     {
-        lStream << "Diagonal";
+        lStrStream << "Diagonal";
     }
     else
     {
-        lStream << "Unknown";
+        lStrStream << "Unknown";
     }
 
-    lStream << ", Block sections : " << lrAStar.miBlockSectionCount << " (";
+    lStrStream << ", Block sections : " << mpRouteMapModule->mAStar.miBlockSectionCount << " (";
 
-    for (s32 liBlock = 0; liBlock < lrAStar.miBlockSectionCount; ++liBlock)
+    for (liBlockSectionIndex = 0; liBlockSectionIndex < mpRouteMapModule->mAStar.miBlockSectionCount; ++liBlockSectionIndex)
     {
-        const u32 luBlockSectionId = lrAStar.maBlockSectionIds[liBlock];
-        CgsDev::StrStreamBase& lrStream = lStream;
-        lrStream << luBlockSectionId << " ";
+        s32 liAISectionIndex;
+        u32 lAISectionId = mpRouteMapModule->mAStar.maBlockSectionIds[liBlockSectionIndex];
 
-        for (s32 liSection = 0; liSection < static_cast<u16>(mpAISectionsData->muNumSections); ++liSection)
+        lStrStream << lAISectionId << " ";
+
+        for (liAISectionIndex = 0; liAISectionIndex < mpAISectionsData->GetAISectionCount(); ++liAISectionIndex)
         {
-            if (mpAISectionsData->GetAISection(liSection)->mId == luBlockSectionId)
+            const AISection* lpAISection = mpAISectionsData->GetAISection(liAISectionIndex);
+            if (lpAISection->GetId() == lAISectionId)
             {
-                const Vector3 lv3Middle = mpAISectionsData->GetAISection(liSection)->GetMiddle();
-                DrawX(lpDisplay, ToMapCoords(lv3Middle), KF_BLOCK_X_SIZE, rw::RGBA(255, 0, 0, 255));
+                Vector2 lMapPos = ToMapCoords(mpAISectionsData->GetAISection(liAISectionIndex)->GetMiddle());
+                lpDisplay->DrawLine(lMapPos + Vector2(-5.0f, -5.0f), lMapPos + Vector2(5.0f, 5.0f), rw::RGBA(255, 0, 0, 255));
+                lpDisplay->DrawLine(lMapPos + Vector2(-5.0f, 5.0f), lMapPos + Vector2(5.0f, -5.0f), rw::RGBA(255, 0, 0, 255));
                 break;
             }
         }
     }
 
-    lStream << ")";
-    lpDisplay->DrawText(lStream.GetBuffer(), 50.0f, 70.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
+    lStrStream << ")";
+    lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 70.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 }
 
 // ARTIST 0x82775280; DWARF BrnRouteMapDebugComponent.cpp:869.
 void RouteMapDebugComponent::DrawPortals(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
     CGS_ASSERT_AT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL", CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE, 871);
-    const Vector3 lCamera = lpDisplay->GetCameraPosition();
-    for (u16 luSection = 0; luSection < mpAISectionsData->muNumSections; ++luSection)
+
+    u16 luSectionIndex;
+    Vector3 lCameraPos = lpDisplay->GetCameraPosition();
+    Vector3 lDist;
+
+    for (luSectionIndex = 0; luSectionIndex < mpAISectionsData->muNumSections; ++luSectionIndex)
     {
-        const AISection* lpSection = mpAISectionsData->GetAISection(luSection);
-        const u8 luPortalCount = lpSection->mu8NumPortals;
-        if (luPortalCount == 0)
-            continue;
+        const AISection* lpAISection = mpAISectionsData->GetAISection(luSectionIndex);
+        u8 lu8NumPortals = lpAISection->GetPortalCount();
+        u8 lu8PortalIndex;
 
-        const Vector3 lFirstPortal = lpSection->GetPortal(0)->GetPosition();
-        const f32 lfDX = lFirstPortal.GetX().GetFloat() - lCamera.GetX().GetFloat();
-        const f32 lfDY = lFirstPortal.GetY().GetFloat() - lCamera.GetY().GetFloat();
-        const f32 lfDZ = lFirstPortal.GetZ().GetFloat() - lCamera.GetZ().GetFloat();
-        if (lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ > 62500.0f)
-            continue;
-
-        for (u8 luPortal = 0; luPortal < luPortalCount; ++luPortal)
+        if (lu8NumPortals == 0)
         {
-            const Portal* lpPortal = lpSection->GetPortal(luPortal);
-            const Vector3 lPosition = lpPortal->GetPosition();
-            const Vector3 lMin(lPosition.GetX().GetFloat() - 1.0f,
-                               lPosition.GetY().GetFloat() - 1.0f,
-                               lPosition.GetZ().GetFloat() - 1.0f);
-            const Vector3 lMax(lPosition.GetX().GetFloat() + 1.0f,
-                               lPosition.GetY().GetFloat() + 1.0f,
-                               lPosition.GetZ().GetFloat() + 1.0f);
-            // ARTIST's unnamed 0x8281E548 is the actual AA solid-box renderer.
-            lpDisplay->DrawSolidBox(lMin, lMax, rw::RGBA(0, 255, 0, 255));
+            continue;
+        }
 
-            const AISection* lpLinkedSection = mpAISectionsData->GetAISection(lpPortal->GetLinkSectionIndex());
-            const u8 luLinkedPortalCount = lpLinkedSection->mu8NumPortals;
-            for (u8 luLinkedPortal = 0; luLinkedPortal < luLinkedPortalCount; ++luLinkedPortal)
+        lDist = lpAISection->GetPortal(0)->GetPosition() - lCameraPos;
+        if (rw::math::vpu::MagnitudeSquared(lDist) > KF_PORTAL_CULL_DIST_SQ)
+        {
+            continue;
+        }
+
+        for (lu8PortalIndex = 0; lu8PortalIndex < lu8NumPortals; ++lu8PortalIndex)
+        {
+            const Portal* lpPortal = lpAISection->GetPortal(lu8PortalIndex);
+            Vector3 lPosition = lpPortal->GetPosition();
+            Vector3 lOffset(KF_NODE_SIZE, KF_NODE_SIZE, KF_NODE_SIZE);
+
+            lpDisplay->DrawSolidBox(lPosition - lOffset, lPosition + lOffset, K_NODE_COLOUR);
+
+            const AISection* lpNextAISection = mpAISectionsData->GetAISection(lpPortal->GetLinkSectionIndex());
+            u8 lu8NumNextPortals = lpNextAISection->GetPortalCount();
+            u8 lu8NextPortalIndex;
+
+            for (lu8NextPortalIndex = 0; lu8NextPortalIndex < lu8NumNextPortals; ++lu8NextPortalIndex)
             {
-                const Vector3 lLinkedPosition = lpLinkedSection->GetPortal(luLinkedPortal)->GetPosition();
-                const RGBA lColour = GetSectionTypeColour(lpLinkedSection);
-                lpDisplay->DrawLine(lPosition, lLinkedPosition, lColour);
+                const Portal* lpNextPortal = lpNextAISection->GetPortal(lu8NextPortalIndex);
+                Vector3 lNextPosition = lpNextPortal->GetPosition();
+
+                lpDisplay->DrawLine(lPosition, lNextPosition, GetSectionTypeColour(lpNextAISection));
             }
         }
     }
@@ -744,29 +776,32 @@ void RouteMapDebugComponent::DrawPortalIds(CgsDev::Debug3DImmediateRender* lpDis
 {
     CGS_ASSERT_AT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL", CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE, 933);
 
-    const Vector3& lrCamera = lpDisplay->GetCameraPosition();
+    u16 luSectionIndex;
+    Vector3 lCameraPos = lpDisplay->GetCameraPosition();
+    Vector3 lDist;
 
-    const u32 luNumSections = mpAISectionsData->muNumSections;
-    for (u32 luSection = 0; luSection < luNumSections; ++luSection)
+    for (luSectionIndex = 0; luSectionIndex < mpAISectionsData->muNumSections; ++luSectionIndex)
     {
-        const AISection* lpSection = mpAISectionsData->GetAISection(luSection);
+        const AISection* lpAISection = mpAISectionsData->GetAISection(luSectionIndex);
+        const Portal* lpPortal;
+        Vector3 lPosition;
+        char lacBuff[20];
 
-        if (lpSection->mu8NumPortals == 0)
+        if (lpAISection->GetPortalCount() == 0)
+        {
             continue;
+        }
 
-        const Vector3 lv3Portal = lpSection->GetPortal(0)->GetPosition();
-
-        const f32 lfDX = lv3Portal.GetX().GetFloat() - lrCamera.GetX().GetFloat();
-        const f32 lfDY = lv3Portal.GetY().GetFloat() - lrCamera.GetY().GetFloat();
-        const f32 lfDZ = lv3Portal.GetZ().GetFloat() - lrCamera.GetZ().GetFloat();
-        const f32 lfDistSq = lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ;   // vmsum3fp128
-
-        if (lfDistSq > KF_PORTAL_CULL_DIST_SQ)   // vcmpgtfp. -> skip when farther than the cull distance
+        lDist = lpAISection->GetPortal(0)->GetPosition() - lCameraPos;
+        if (rw::math::vpu::MagnitudeSquared(lDist) > KF_PORTAL_CULL_DIST_SQ)
+        {
             continue;
+        }
 
-        char acText[20];
-        CgsCore::SPrintf(acText, 20, "%d", luSection);
-        lpDisplay->DrawText(lv3Portal, acText, 16.0f);
+        lpPortal = lpAISection->GetPortal(0);
+        lPosition = lpPortal->GetPosition();
+        CgsCore::SPrintf(lacBuff, 20, "%d", luSectionIndex);
+        lpDisplay->DrawText(lPosition, lacBuff, 16.0f);
     }
 }
 
@@ -802,29 +837,41 @@ void RouteMapDebugComponent::DrawHNGAsPlanes(CgsDev::Debug3DImmediateRender* lpD
 void RouteMapDebugComponent::DrawAllPortalGeometry(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
     CGS_ASSERT_AT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL", CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE, 1024);
-    const Vector3 lCamera = lpDisplay->GetCameraPosition();
-    for (u16 luSection = 0; luSection < mpAISectionsData->muNumSections; ++luSection)
-    {
-        const AISection* lpSection = mpAISectionsData->GetAISection(luSection);
-        const u8 luPortalCount = lpSection->mu8NumPortals;
-        if (luPortalCount == 0)
-            continue;
 
-        const Vector3 lMiddle = lpSection->GetMiddle();
-        const f32 lfDX = lMiddle.GetX().GetFloat() - lCamera.GetX().GetFloat();
-        const f32 lfDY = lMiddle.GetY().GetFloat() - lCamera.GetY().GetFloat();
-        const f32 lfDZ = lMiddle.GetZ().GetFloat() - lCamera.GetZ().GetFloat();
-        if (lfDX * lfDX + lfDY * lfDY + lfDZ * lfDZ > 62500.0f)
+    u16 luSectionIndex;
+    Vector3 lCameraPos = lpDisplay->GetCameraPosition();
+    Vector3 lDist;
+
+    for (luSectionIndex = 0; luSectionIndex < mpAISectionsData->muNumSections; ++luSectionIndex)
+    {
+        const AISection* lpAISection = mpAISectionsData->GetAISection(luSectionIndex);
+        u8 lu8NumPortals = lpAISection->GetPortalCount();
+        u8 lu8PortalIndex;
+
+        if (lu8NumPortals == 0)
+        {
             continue;
+        }
+
+        lDist = lpAISection->GetMiddle() - lCameraPos;
+        if (rw::math::vpu::MagnitudeSquared(lDist) > KF_PORTAL_CULL_DIST_SQ)
+        {
+            continue;
+        }
 
         // Original quirk: this arm reads slot zero, independently of the active
         // player cursor used by DrawHNGAsPlanes. Do not repair that distinction.
-        const bool lbIsPlayerSection = luSection == mpAIModule->maAICars[0].GetBestSectionIndex();
-        if (mbOnlyDrawDataForPlayerSection && !lbIsPlayerSection)
+        bool lbPlayerSection = (mpAIModule->maAICars[0].GetBestSectionIndex() == luSectionIndex);
+        if (mbOnlyDrawDataForPlayerSection && !lbPlayerSection)
+        {
             continue;
+        }
 
-        for (u8 luPortal = 0; luPortal < luPortalCount; ++luPortal)
-            BrnAIDebugUtils::DrawPortalGeometry(lpDisplay, lpSection->GetPortal(luPortal), lbIsPlayerSection);
+        for (lu8PortalIndex = 0; lu8PortalIndex < lu8NumPortals; ++lu8PortalIndex)
+        {
+            const Portal* lpPortal = lpAISection->GetPortal(lu8PortalIndex);
+            BrnAIDebugUtils::DrawPortalGeometry(lpDisplay, lpPortal, lbPlayerSection);
+        }
     }
 }
 
@@ -854,22 +901,32 @@ RGBA RouteMapDebugComponent::GetSectionColour(s32 /*liColourMode*/, const AISect
 // rlwinm/cmplwi chain: 0x04 first, then 0x01, 0x02, (0x40 -> portal colour), 0x08, then 0x20 ->
 // portal colour, else the normal colour.
 // ====================================================================================================
-RGBA RouteMapDebugComponent::GetSectionTypeColour(const AISection* lpSection) const
+RGBA RouteMapDebugComponent::GetSectionTypeColour(const AISection* lpAISection) const
 {
-    const u8 lu8Flags = lpSection->mx8Flags;
-
-    if (lu8Flags & 0x04)
+    if (lpAISection->IsInAir())
+    {
         return rw::RGBA(0, 255, 255, 255);
-    if (lu8Flags & 0x01)
+    }
+    if (lpAISection->IsShortcut())
+    {
         return rw::RGBA(255, 0, 0, 255);
-    if (lu8Flags & 0x02)
+    }
+    if (lpAISection->IsNoReset())
+    {
         return rw::RGBA(0, 0, 255, 255);
-    if (lu8Flags & 0x40)
+    }
+    if (lpAISection->IsAIShortcut())
+    {
         return rw::RGBA(255, 0, 255, 255);
-    if (lu8Flags & 0x08)
+    }
+    if (lpAISection->IsSplit())
+    {
         return rw::RGBA(255, 128, 0, 255);
-    if (lu8Flags & 0x20)
+    }
+    if (lpAISection->IsTerminator())
+    {
         return rw::RGBA(255, 0, 255, 255);
+    }
 
     return K_NORMAL_COLOUR;
 }
@@ -897,13 +954,10 @@ RGBA RouteMapDebugComponent::GetSectionSpeedColour(const AISection* lpSection) c
 // stream loads the by-value centre from v1, expands lfSize, then calls the scalar
 // DrawBox wrapper with the two min/max corners and forwards lColour unchanged.
 void RouteMapDebugComponent::DrawPoint(CgsDev::Debug2DImmediateRender* lpDisplay,
-                                      Vector2 lv2Centre, f32 lfSize, RGBA lColour) const
+                                       Vector2 lPosition, f32 lfSize, RGBA lColour) const
 {
-    const f32 lfMinX = lv2Centre.mV.x - lfSize;
-    const f32 lfMinY = lv2Centre.mV.y - lfSize;
-    const f32 lfMaxX = lv2Centre.mV.x + lfSize;
-    const f32 lfMaxY = lv2Centre.mV.y + lfSize;
-    lpDisplay->DrawBox(lfMinX, lfMinY, lfMaxX, lfMaxY, lColour);
+    lpDisplay->DrawBox(lPosition.GetX() - lfSize, lPosition.GetY() - lfSize,
+                       lPosition.GetX() + lfSize, lPosition.GetY() + lfSize, lColour);
 }
 
 // ====================================================================================================
@@ -912,17 +966,10 @@ void RouteMapDebugComponent::DrawPoint(CgsDev::Debug2DImmediateRender* lpDisplay
 // Two crossing segments forming an 'X' centred on lv2Centre, each arm of half-extent lfSize.
 // ====================================================================================================
 void RouteMapDebugComponent::DrawX(CgsDev::Debug2DImmediateRender* lpDisplay,
-                                   Vector2 lv2Centre, f32 lfSize, RGBA lColour) const
+                                   Vector2 lPosition, f32 lfSize, RGBA lColour) const
 {
-    // Arm 1: top-left (-s,-s) to bottom-right (+s,+s).
-    const Vector2 lv2A(lv2Centre.mV.x - lfSize, lv2Centre.mV.y - lfSize);
-    const Vector2 lv2B(lv2Centre.mV.x + lfSize, lv2Centre.mV.y + lfSize);
-    lpDisplay->DrawLine(lv2A, lv2B, lColour);
-
-    // Arm 2: bottom-left (-s,+s) to top-right (+s,-s).
-    const Vector2 lv2C(lv2Centre.mV.x - lfSize, lv2Centre.mV.y + lfSize);
-    const Vector2 lv2D(lv2Centre.mV.x + lfSize, lv2Centre.mV.y - lfSize);
-    lpDisplay->DrawLine(lv2C, lv2D, lColour);
+    lpDisplay->DrawLine(lPosition + Vector2(-lfSize, -lfSize), lPosition + Vector2(lfSize, lfSize), lColour);
+    lpDisplay->DrawLine(lPosition + Vector2(-lfSize, lfSize), lPosition + Vector2(lfSize, -lfSize), lColour);
 }
 
 // ====================================================================================================
@@ -930,16 +977,14 @@ void RouteMapDebugComponent::DrawX(CgsDev::Debug2DImmediateRender* lpDisplay,
 // ----------------------------------------------------------------------------------------------------
 // World to minimap: scale then offset. A 3D point maps its ground-plane (x, z).
 // ====================================================================================================
-Vector2 RouteMapDebugComponent::ToMapCoords(Vector2 lv2World) const
+Vector2 RouteMapDebugComponent::ToMapCoords(Vector2 lPosition) const
 {
-    return Vector2(lv2World.mV.x * mfMapScale + mfMapOffsetX,
-                   lv2World.mV.y * mfMapScale + mfMapOffsetY);
+    return (lPosition * mfMapScale) + Vector2(mfMapOffsetX, mfMapOffsetY);
 }
 
-Vector2 RouteMapDebugComponent::ToMapCoords(Vector3 lv3World) const
+Vector2 RouteMapDebugComponent::ToMapCoords(Vector3 lPosition) const
 {
-    return Vector2(lv3World.GetX().GetFloat() * mfMapScale + mfMapOffsetX,
-                   lv3World.GetZ().GetFloat() * mfMapScale + mfMapOffsetY);
+    return ToMapCoords(Vector2(lPosition.GetX(), lPosition.GetZ()));
 }
 
 // ARTIST 0x827758F0; DWARF BrnRouteMapDebugComponent.cpp:1265.
@@ -970,29 +1015,24 @@ void RouteMapDebugComponent::DrawHNGSectionAsPlanes(CgsDev::Debug3DImmediateRend
 // A circle on the minimap at the chosen section's middle and a line with its index, id, the link
 // section of each portal and its world middle.
 // ====================================================================================================
-void RouteMapDebugComponent::DrawAISectionInfo(CgsDev::Debug2DImmediateRender* lpDisplay, u16 luSectionIndex)
+void RouteMapDebugComponent::DrawAISectionInfo(CgsDev::Debug2DImmediateRender* lpDisplay, u16 luAISectionIndex)
 {
-    const AISection* lpSection = mpAISectionsData->GetAISection(luSectionIndex);
+    const AISection* lpAISection = mpAISectionsData->GetAISection(luAISectionIndex);
+    Vector2 lMapPosition = ToMapCoords(lpAISection->GetMiddle());
+    CgsDev::SimpleStrStream lStrStream;
+    s32 liPortalIndex;
 
-    CgsDev::SimpleStrStream lStream;
-    lpDisplay->DrawCircle(ToMapCoords(lpSection->GetMiddle()), 2.0f, 5, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawCircle(lMapPosition, 2.0f, 5, rw::RGBA(255, 255, 255, 255));
 
-    lStream << "Index: " << static_cast<s32>(luSectionIndex) << ", ID: " << lpSection->mId << ", Links: ";
-
-    for (s32 liPortal = 0; liPortal < lpSection->mu8NumPortals; ++liPortal)
+    lStrStream << "Index: " << luAISectionIndex << ", ID: " << lpAISection->GetId() << ", Links: ";
+    for (liPortalIndex = 0; liPortalIndex < lpAISection->GetPortalCount(); ++liPortalIndex)
     {
-        const Portal* lpPortal = lpSection->GetPortal(static_cast<u8>(liPortal));
-        lStream << static_cast<s32>(lpPortal->GetLinkSectionIndex()) << " ";
+        lStrStream << lpAISection->GetPortal(static_cast<u8>(liPortalIndex))->GetLinkSectionIndex() << " ";
     }
 
-    lStream << ", Position: ";
-    const Vector3 lv3Middle = lpSection->GetMiddle();
-    lStream.AppendFormat("(%f, %f, %f)",
-                         lv3Middle.GetX().GetFloat(),
-                         lv3Middle.GetY().GetFloat(),
-                         lv3Middle.GetZ().GetFloat());
+    lStrStream << ", Position: " << lpAISection->GetMiddle();
 
-    lpDisplay->DrawText(lStream.GetBuffer(), 50.0f, 100.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
+    lpDisplay->DrawText(lStrStream.GetBuffer(), 50.0f, 100.0f, 16.0f, rw::RGBA(255, 255, 255, 255));
 }
 
 // ====================================================================================================

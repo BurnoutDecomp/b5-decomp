@@ -100,48 +100,6 @@ namespace BrnAI
         return true;
     }
 
-    // 0x82768680 -- SEMANTIC reconstruction of the branchless SIMD point-in-section test
-    // (the SoA precomputed-edge twin of AISection::IsInside). The X360 body runs all four
-    // edge half-plane tests in parallel across the VMX lanes, then AND-reduces (vperm +
-    // vcmpequw vs all-ones) to a single inside/outside bit.
-    //
-    // lpSectionEdges points at four consecutive 4-lane vectors (lane i == edge i):
-    //   edgeX0 @+0x00, edgeY0 @+0x10, coefA @+0x20, coefB @+0x30.
-    // Per edge the side is  coefA[i]*(lfY - edgeY0[i]) - coefB[i]*(lfX - edgeX0[i]); an ORDERED side >= 0 is OUTSIDE (inside = all four `!(side >= 0)`, see the body).
-    // FLAGGED (low): the section-edge SoA field semantics beyond these four attested
-    // lane-vectors are not DWARF-attested; the vperm(unk_8327F110)+vcmpequw reduction is
-    // modelled as a plain over-all-four-edges AND. Pointer kept opaque (const void*).
-    bool IsInsideSectionFast(const void* lpSectionEdges, f32 lfX, f32 lfY)
-    {
-        const f32* lpfBase   = reinterpret_cast<const f32*>(lpSectionEdges);
-        const f32* lpfEdgeX0 = lpfBase + 0;   // +0x00, 4 lanes
-        const f32* lpfEdgeY0 = lpfBase + 4;   // +0x10, 4 lanes
-        const f32* lpfCoefA  = lpfBase + 8;   // +0x20, 4 lanes
-        const f32* lpfCoefB  = lpfBase + 12;  // +0x30, 4 lanes
-
-        for (s32 liEdge = 0; liEdge < 4; ++liEdge)
-        {
-            const f32 lfSide = (lpfCoefA[liEdge] * (lfY - lpfEdgeY0[liEdge]))
-                             - (lpfCoefB[liEdge] * (lfX - lpfEdgeX0[liEdge]));
-            // CORRECTED 2026-09-05 (aiwave2 lane R1, re-read by the conductor): inside is
-            // ALL FOUR crosses NEGATIVE. asm 0x827686EC..0x82768708: `vcmpgefp v13,cross,0 ;
-            // vnot` (lane = cross < 0), `vperm` with the 0x0004080C byte-gather (AND-reduce over
-            // the four lanes), `vcmpequw` against ~0, then `vcmpeqfp. vs 0 ; mfocrf ; not ;
-            // extrwi 1,24` returns 1 iff the reduced mask is non-zero. The earlier `>= 0.0f`
-            // test made every section probe miss, which left the whole racing line inert.
-            // Corroborated by AISection::IsInside @0x82677058 (inside == cross <= 0) and the
-            // winding SectionData::SetFastSectionCorners builds.
-            // NaN polarity (FX-AINAN2): the lane mask is `vnot(vcmpgefp(cross, 0))` @0x827686EC/
-            // 0x827686F0 -- "not >= 0" -- and a NaN cross fails vcmpgefp, so its lane counts as
-            // INSIDE. Only an ORDERED cross >= 0 puts the point outside; `!(cross < 0)` also sent
-            // a NaN outside.
-            if (lfSide >= 0.0f)
-            {
-                return false;
-            }
-        }
-        return true;
-    }
 }
 
 // FOLDED FROM BrnAIUtils_Angles.cpp

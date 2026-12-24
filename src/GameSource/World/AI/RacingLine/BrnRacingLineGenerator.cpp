@@ -43,26 +43,6 @@
 //   flt_820C47FC = 0.5                  flt_82002138 = 0.01
 //   unk_820C7D34 = unk_820C7D38 = 0.05  flt_820C3B70 = FLT_EPSILON
 //   unk_820C3B40 = 2^-16 (the rw::math::vpu::IsSimilar epsilon)
-//
-// ⭐⭐ FINDING FOR THE CONDUCTOR -- BrnAI::IsInsideSectionFast (GameSource/World/AI/BrnAIUtils.cpp,
-// NOT this lane's file) HAS ITS HALF-PLANE TEST INVERTED, and it is the single predicate this
-// whole file's section lookup runs on. The X360 body @0x82768680 computes, per lane,
-//   cross = mEdge4X*(y - mA4XCoords) - mEdge4Y*(x - mA4YCoords)      [SoA, four edges at once]
-// then `vcmpgefp ; vnot ; vperm(<AND-reduce>) ; vcmpequw ~0 ; vcmpeqfp. 0` and returns
-// "not all lanes zero" -- i.e. INSIDE == all four crosses are NEGATIVE. The committed host body
-// returns true when every cross is `>= 0.0f`, the exact opposite. Three independent corroborations:
-//   (a) the AND-reduce permute constant is spelled out as an immediate in
-//       GetSectionInterpPosition @0x8278162C..0x82781658 (`lis r11,4 ; ori r11,r11,0x80C` ->
-//       0x0004080C x4 = gather byte 0 of each of the four mask words), so the reduction really is
-//       "all four lanes", not "any";
-//   (b) AISection::IsInside @0x82677058 -- the scalar, non-SoA twin, already committed in
-//       SharedClasses/AI/AISection.cpp -- returns FALSE when `edgeX*relY > edgeY*relX`, i.e.
-//       inside is `cross <= 0`; and
-//   (c) SectionData::SetFastSectionCorners (recovered this wave from CacheLocalSections
-//       @0x8278EE0C) stores the PREVIOUS corner in mA4XCoords/mA4YCoords and (corner - previous)
-//       in mEdge4X/mEdge4Y -- the identical winding IsInside walks.
-// Left untouched because BrnAIUtils.cpp is outside this lane. With it inverted, GetLocalSectionID
-// answers BrnWorld::KI_INVALID_SECTION_INDEX for every position and the whole racing line is inert.
 // =================================================================================================
 
 #define CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/RacingLine/BrnRacingLineGenerator.cpp"
@@ -79,6 +59,7 @@
 #include "SharedClasses/World/BrnCollisionTag.h"   // BrnWorld::KI_INVALID_SECTION_INDEX (DWARF h:45)
 #include "GameSource/World/AI/BrnAIPortal.h"             // Portal / BoundaryLine
 #include "GameSource/World/AI/BrnAIUtils.h"              // IsInsideSectionFast / Calc2DIntersectionEquationData
+#include "GameShared/GameClasses/Numeric/CgsMaskOperations.h"   // CgsNumeric::VecAllTrue (IsInsideSectionFast)
 #include "GameSource/Math/BrnMathUtils.h"                // BrnMath::Flatten
 #include "SharedClasses/AI/AISectionsResourceType.h"     // AISection / AISectionsData
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"       // CGS_ASSERT + Begin/Fire/End
@@ -357,18 +338,18 @@ const f32 KF_ROUTE_EDGE_INSET = 0.05f;
 
 // flt_82004000 == 16.0f -- GenerateInOutVectors' cap on the tangent length
 // (`fsel f31, f13 - 16.0, 16.0, f13` @0x827807A4..0x827807A8 == min(length, 16)).
-const f32 KF_IN_OUT_VECTOR_MAX_LENGTH = 16.0f;
+const f32 K_MAX_CURVE_VECTOR_LENGTH = 16.0f;
 
 // flt_820C424C == 0.1f -- how much further along the curve GetCentreCentreLineHere samples
 // its "ahead" point (mirrored back past the "here" point when it would leave the section).
-const f32 KF_CENTRE_LINE_AHEAD_STEP = 0.1f;
+const f32 KF_STEP_AHEAD_FOR_PERPENDICULAR = 0.1f;
 
-// flt_820C47FC == 0.5f -- GetIterativeHermite's relaxation factor, and flt_82002138 == 0.01f
-// its minimum squared chord length. It runs a fixed five iterations
-// (`addi r21,r21,1 ; cmpwi r21,5 ; blt` @0x827776D0).
-const f32 KF_ITERATIVE_HERMITE_STEP           = 0.5f;
-const f32 KF_ITERATIVE_HERMITE_MIN_CHORD_SQ   = 0.01f;
-const s32 KI_ITERATIVE_HERMITE_ITERATIONS     = 5;
+// DWARF :49 / :50: GetIterativeHermite's relaxation factor (0x820C47FC) and iteration count.
+const f32 KF_ITERATIVE_HERMITE_ERROR_REDUCTION = 0.5f;
+const s32 KI_ITERATIVE_HERMITE_ATTEMPTS        = 5;
+
+// DWARF :2859: ExtrapolateTwistyRoute's sections that still go straight ahead (cmpwi r21, 0 @0x82782120).
+const s32 KI_EARLY_SECTIONS = 0;
 
 // RouteMapModuleIO::KI_MAX_PLAYER_ROUTE_EXTRAPOLATION_GENERATED_SECTIONS -- the assert text at
 // BrnRacingLineGenerator.cpp:396 names it; the asm literal is `cmpwi cr6, r31, 0x10`
@@ -489,9 +470,6 @@ void FireSectionIndexAssert(const char* lpcPrefix, s32 liValue, const char* lpcS
 // unk_820C3B40 lane 0 == 2^-16: the rw::math::vpu::IsSimilar epsilon the entrance/exit degeneracy
 // tests @0x82780C78 / @0x82780CF8 / @0x82781030 run on.
 
-// flt_820C424C == 0.1f -- how much further along the hermite GetPointAndNormalOnCurve samples its
-// second point to get the tangent (`lfs f0, 0(r15)` @0x827811BC, with r15 == 0x820C424C).
-const f32 KF_CURVE_NORMAL_STEP = 0.1f;
 
 // The unity-build file string every streamed assert in this TU cites.
 
@@ -630,9 +608,6 @@ void FireZeroNormalAssert(f32 lfInterp, s32 liLine)
     // flt_820C3B70 lane 0 == 0x34000000 == FLT_EPSILON (image bytes, 2026-09-03). The
     // RwMath::IsZero epsilon every VMX user of that address splats (`lvlx ; vspltw ..,0`).
 
-    // flt_820C4358 == -2.0f: the best-dot seed (below any unit dot product).
-    const f32 KF_BEST_DOT_SEED = -2.0f;
-
 }
 // (The TU-local RacingLineGenerator declaration that stood here was replaced by the real header
 //  once lane R1 landed it -- conductor, 2026-09-05.)
@@ -697,6 +672,21 @@ namespace
 
 namespace BrnAI
 {
+// @0x82768680, DWARF BrnRacingLineGenerator.cpp:1335..:1342: is the point on the inner side of all four edges of the
+// section's fast corners? The four tests run in one vector each, lane i for edge i; a NaN counts as inside.
+bool IsInsideSectionFast(SectionData* lpSectionData, f32 lfPX, f32 lfPY)
+{
+    VecFloat lPointX(lfPX);
+    VecFloat lPointY(lfPY);
+    Vector4 lPoint4X(lPointX);
+    Vector4 lPoint4Y(lPointY);
+    Vector4 lResult = lpSectionData->mEdge4X * (lPoint4Y - lpSectionData->mA4YCoords)
+                    - lpSectionData->mEdge4Y * (lPoint4X - lpSectionData->mA4XCoords);
+    rw::math::vpu::Mask4 lNegative = rw::math::vpu::CompLessThan(lResult, rw::math::vpu::GetVector4_Zero());
+
+    return CgsNumeric::VecAllTrue(lNegative.mV);
+}
+
 SectionData* RacingLineGenerator::GetSectionPointer(RacingLine* lpRacingLine, s32 liIndex)
 {
     const s32 liCacheIndex = liIndex & KI_SECTION_CACHE_MASK;
@@ -848,11 +838,11 @@ bool RacingLineGenerator::GetCentreCentreLineHere(RacingLine* lpRacingLine, Vect
         lfBestDistance = lfDistance;
         lrCentreHere   = lPointOnCurve;
 
-        f32  lfAheadInterp = lfCurveInterp + KF_CENTRE_LINE_AHEAD_STEP;
+        f32  lfAheadInterp = lfCurveInterp + KF_STEP_AHEAD_FOR_PERPENDICULAR;
         bool lbMirrorAhead = false;
         if (lfAheadInterp > 1.0f)
         {
-            lfAheadInterp = lfCurveInterp - KF_CENTRE_LINE_AHEAD_STEP;
+            lfAheadInterp = lfCurveInterp - KF_STEP_AHEAD_FOR_PERPENDICULAR;
             lbMirrorAhead = true;
         }
 
@@ -1133,22 +1123,20 @@ void RacingLineGenerator::CalculateIntersectionWithProjectedRoute(RacingLine* lp
 //               the function returns li - 1 (the section BEFORE it)
 //   0x82775D14  ran out -> mLastSectionInCache
 // =================================================================================================
-s32 RacingLineGenerator::LookForStraightSectionAhead(RacingLine* lpRacingLine, s32 liSectionIndex)
+s32 RacingLineGenerator::LookForStraightSectionAhead(RacingLine* lpRacingLine, s32 liCurrentSection)
 {
-    if (liSectionIndex < lpRacingLine->mFirstSectionInCache)
-    {
-        FireSectionIndexAssert("Section ", liSectionIndex, " not cached", 618);
-    }
+    CGS_ASSERT_STREAM_AT(liCurrentSection >= lpRacingLine->mFirstSectionInCache,
+                         "Section " << liCurrentSection << " not cached",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 618);
 
-    s32 liSection = liSectionIndex + 1;
-    while (liSection < lpRacingLine->mLastSectionInCache)
+    ++liCurrentSection;
+    while (liCurrentSection < lpRacingLine->mLastSectionInCache)
     {
-        const SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liSection);
-        if ((lpSectionData->mpLineSection->mx8Flags & KX8_SECTION_FLAG_JUNCTION) == 0)
+        if (!IsAJunction(lpRacingLine, liCurrentSection))
         {
-            return liSection - 1;
+            return liCurrentSection - 1;
         }
-        ++liSection;
+        ++liCurrentSection;
     }
 
     return lpRacingLine->mLastSectionInCache;
@@ -1162,22 +1150,20 @@ s32 RacingLineGenerator::LookForStraightSectionAhead(RacingLine* lpRacingLine, s
 //   0x82775D48  assert liSectionIndex <= mLastSectionInCache, streamed
 //               "Section " << index << " not cached"  (.cpp:658)
 // =================================================================================================
-s32 RacingLineGenerator::LookForStraightSectionBehind(RacingLine* lpRacingLine, s32 liSectionIndex)
+s32 RacingLineGenerator::LookForStraightSectionBehind(RacingLine* lpRacingLine, s32 liCurrentSection)
 {
-    if (liSectionIndex > lpRacingLine->mLastSectionInCache)
-    {
-        FireSectionIndexAssert("Section ", liSectionIndex, " not cached", 658);
-    }
+    CGS_ASSERT_STREAM_AT(liCurrentSection <= lpRacingLine->mLastSectionInCache,
+                         "Section " << liCurrentSection << " not cached",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 658);
 
-    s32 liSection = liSectionIndex - 1;
-    while (liSection > lpRacingLine->mFirstSectionInCache)
+    --liCurrentSection;
+    while (liCurrentSection > lpRacingLine->mFirstSectionInCache)
     {
-        const SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liSection);
-        if ((lpSectionData->mpLineSection->mx8Flags & KX8_SECTION_FLAG_JUNCTION) == 0)
+        if (!IsAJunction(lpRacingLine, liCurrentSection))
         {
-            return liSection;
+            return liCurrentSection;
         }
-        --liSection;
+        --liCurrentSection;
     }
 
     return lpRacingLine->mFirstSectionInCache;
@@ -1199,8 +1185,7 @@ s32 RacingLineGenerator::LookForStraightSectionBehind(RacingLine* lpRacingLine, 
 // =================================================================================================
 bool RacingLineGenerator::IsAJunction(RacingLine* lpRacingLine, s32 liSectionIndex)
 {
-    const SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liSectionIndex);
-    return (lpSectionData->mpLineSection->mx8Flags & KX8_SECTION_FLAG_JUNCTION) != 0;
+    return GetSectionPointer(lpRacingLine, liSectionIndex)->mpLineSection->IsJunction();
 }
 
 // =================================================================================================
@@ -1239,39 +1224,42 @@ void RacingLineGenerator::GetSectionPortal(SectionData* lpSectionData, Vector2& 
 //                         lrLeft  = corner[(liMatchedEdge + 2) & 3]
 //               -- the far edge, traversed the other way round so left/right stay consistent.
 // =================================================================================================
-void RacingLineGenerator::GuessInwardsSectionPortal(SectionData* lpSectionData, Vector2& lrLeft,
-                                                    Vector2& lrRight)
+void RacingLineGenerator::GuessInwardsSectionPortal(SectionData* lpSection, Vector2& lVertA, Vector2& lVertB)
 {
-    const BoundaryLine* lpBoundaryLine = lpSectionData->mpTargetPortal->GetBoundaryLine(0);
+    const BoundaryLine* lpBoundary = lpSection->mpTargetPortal->GetBoundaryLine(0);
+    lpBoundary->GetVert(0, lVertA);
+    lpBoundary->GetVert(1, lVertB);
 
-    lpBoundaryLine->GetVert(0, lrLeft);
-    lpBoundaryLine->GetVert(1, lrRight);
-
-    const AISection* lpLineSection = lpSectionData->mpLineSection;
-
+    const AISection* lpAISection = lpSection->mpLineSection;
+    s32 liSideIndex;
+    s32 liLastIndex = KI_AI_SECTION_EDGES - 1;
     s32 liMatchedEdge = -1;
-    for (s32 liEdge = 0; liEdge < KI_AI_SECTION_EDGES; ++liEdge)
+
+    // The edge of the footprint this portal lies on.
+    for (liSideIndex = 0; liSideIndex < KI_AI_SECTION_EDGES; ++liSideIndex)
     {
-        const s32 liPrevious = (liEdge + KI_AI_SECTION_EDGES - 1) % KI_AI_SECTION_EDGES;
+        Vector2 lStart;
+        Vector2 lEnd;
+        lStart.Set(lpAISection->GetCornerX(liSideIndex), lpAISection->GetCornerZ(liSideIndex));
+        lEnd.Set(lpAISection->GetCornerX(liLastIndex), lpAISection->GetCornerZ(liLastIndex));
 
-        const Vector2 lCurrentCorner  = GetSectionCorner(lpLineSection, liEdge);
-        const Vector2 lPreviousCorner = GetSectionCorner(lpLineSection, liPrevious);
-
-        if (IsSimilar2D(lPreviousCorner.mV.x, lPreviousCorner.mV.y, lrLeft.mV.x, lrLeft.mV.y)
-            && IsSimilar2D(lCurrentCorner.mV.x, lCurrentCorner.mV.y, lrRight.mV.x, lrRight.mV.y))
+        if (rw::math::vpu::IsSimilar(lEnd, lVertA) && rw::math::vpu::IsSimilar(lStart, lVertB))
         {
-            liMatchedEdge = liEdge;
+            liMatchedEdge = liSideIndex;
             break;
         }
+
+        liLastIndex = liSideIndex;
     }
 
-    if (liMatchedEdge == -1)
-    {
-        FireStreamedTextAssert("Failed to match portal with section edge\n", 766);
-    }
+    CGS_ASSERT_STREAM_AT(liMatchedEdge != -1, "Failed to match portal with section edge\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 766);
 
-    lrRight = GetSectionCorner(lpLineSection, (liMatchedEdge + 1) & KI_AI_SECTION_EDGES_MASK);
-    lrLeft  = GetSectionCorner(lpLineSection, (liMatchedEdge + 2) & KI_AI_SECTION_EDGES_MASK);
+    // The opposite edge is the guess.
+    liSideIndex = (liMatchedEdge + 1) & (KI_AI_SECTION_EDGES - 1);
+    lVertB.Set(lpAISection->GetCornerX(liSideIndex), lpAISection->GetCornerZ(liSideIndex));
+    liSideIndex = (liSideIndex + 1) & (KI_AI_SECTION_EDGES - 1);
+    lVertA.Set(lpAISection->GetCornerX(liSideIndex), lpAISection->GetCornerZ(liSideIndex));
 }
 
 // =================================================================================================
@@ -1284,26 +1272,21 @@ void RacingLineGenerator::GuessInwardsSectionPortal(SectionData* lpSectionData, 
 //   0x8278F4F4  FindMaximalEdges(lLeftEdge, lRightEdge, 1.0f)     (flt_82001C98)
 //   0x8278F510  *lrCentre = (lLeftEdge + lRightEdge) * 0.5        (flt_820C4168), all four lanes
 // =================================================================================================
-void RacingLineGenerator::GetRouteCentre(RacingLine* lpRacingLine, s32 liSectionIndex,
-                                         Vector2& lrCentre)
+void RacingLineGenerator::GetRouteCentre(RacingLine* lpRacingLine, s32 liNodeIndex, Vector2& lOutput)
 {
-    SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liSectionIndex);
-
+    SectionData* lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNodeIndex);
     Vector2 lLeftEdge;
     Vector2 lRightEdge;
+
     lLeftEdge.SetZero();
     lRightEdge.SetZero();
 
-    if (!lpSectionData->mHardNoGoMap.IsReady())
-    {
-        FireSectionIndexAssert("HNG Not set up in ", liSectionIndex, "\n", 808);
-    }
+    CGS_ASSERT_STREAM_AT(lpCurrentSectionData->mHardNoGoMap.IsReady(),
+                         "HNG Not set up in " << liNodeIndex << "\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 808);
+    lpCurrentSectionData->mHardNoGoMap.FindMaximalEdges(lLeftEdge, lRightEdge, 1.0f);
 
-    lpSectionData->mHardNoGoMap.FindMaximalEdges(lLeftEdge, lRightEdge, 1.0f);
-
-    // ARTIST 8278F510/534: packed add followed by packed multiply.
-    const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-    lrCentre.mV = __vmulfp(__vaddfp(lLeftEdge.mV, lRightEdge.mV), lHalf);
+    lOutput = (lLeftEdge + lRightEdge) * 0.5f;
 }
 
 // =================================================================================================
@@ -1562,47 +1545,35 @@ bool RacingLineGenerator::SpreadHNGBackOneStep(RacingLine* lpRacingLine)
 // Each assert is a `vcmpeqfp.` against a 0.0 splat, lane 0 then lane 1, and it fires only when both
 // are equal -- the console then RETURNS anyway; there is no recovery arm.
 // =================================================================================================
-void RacingLineGenerator::SetUpIncomingPortalTarget(RacingLine* lpRacingLine, s32 liSectionIndex)
+void RacingLineGenerator::SetUpIncomingPortalTarget(RacingLine* lpRacingLine, s32 liNodeIndex)
 {
-    SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liSectionIndex);
+    SectionData* lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNodeIndex);
+    s32 liPreviousSection = liNodeIndex - 1;
 
-    if (IsTargetUpToDate(lpRacingLine, liSectionIndex - 1))
+    if (CacheUpToDate(lpRacingLine, liPreviousSection))
     {
-        // The previous section already has a target, so this section's entrance IS that exit.
-        SectionData* lpPreviousSectionData = GetSectionPointer(lpRacingLine, liSectionIndex - 1);
-        lpSectionData->SetSectionEntrance(lpPreviousSectionData->GetSectionExit());
+        SectionData* lpPreviousSectionData = GetSectionPointer(lpRacingLine, liPreviousSection);
 
-        const Vector2 lEntrance = lpSectionData->GetSectionEntrance();
-        if (lEntrance.mV.x == 0.0f && lEntrance.mV.y == 0.0f)
+        if (lpPreviousSectionData->mbTargetUpToDate)
         {
-            FireStreamedTextAssert("Zero EXit created.\n", 1159);
+            // The previous section's exit is this section's entrance.
+            lpCurrentSectionData->SetSectionEntrance(lpPreviousSectionData->GetSectionExit());
+            CGS_ASSERT_STREAM_AT((lpCurrentSectionData->GetSectionEntrance().GetX() != 0.0f)
+                                 || (lpCurrentSectionData->GetSectionEntrance().GetY() != 0.0f),
+                                 "Zero EXit created.\n", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1159);
+            return;
         }
     }
-    else
-    {
-        // Nothing to inherit: take the midpoint of this section's own maximal hard-no-go edges at
-        // the entrance end of the map.
-        Vector2 lLeftEdge;
-        Vector2 lRightEdge;
-        lLeftEdge.SetZero();
-        lRightEdge.SetZero();
 
-        lpSectionData->mHardNoGoMap.FindMaximalEdges(lLeftEdge, lRightEdge, 0.0f);
+    Vector2 lBottomLeft;
+    Vector2 lBottomRight;
+    lpCurrentSectionData->mHardNoGoMap.FindMaximalEdges(lBottomLeft, lBottomRight, 0.0f);
 
-        // The vaddfp / vmulfp pair combines all four SIMD lanes; SetSectionEntrance consumes only
-        // x and y.
-        Vector2 lMidPoint;
-        const VecFloat lHalf(0.5f);
-        lMidPoint.mV = __vmulfp(__vaddfp(lLeftEdge.mV, lRightEdge.mV), lHalf.mV);
-
-        lpSectionData->SetSectionEntrance(lMidPoint);
-
-        const Vector2 lEntrance = lpSectionData->GetSectionEntrance();
-        if (lEntrance.mV.x == 0.0f && lEntrance.mV.y == 0.0f)
-        {
-            FireStreamedTextAssert("Zero EXit created.\n", 1178);
-        }
-    }
+    Vector2 lMiddle2D = (lBottomLeft + lBottomRight) * 0.5f;
+    lpCurrentSectionData->SetSectionEntrance(lMiddle2D);
+    CGS_ASSERT_STREAM_AT((lpCurrentSectionData->GetSectionEntrance().GetX() != 0.0f)
+                         || (lpCurrentSectionData->GetSectionEntrance().GetY() != 0.0f),
+                         "Zero EXit created.\n", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1178);
 }
 
 // =================================================================================================
@@ -1760,74 +1731,84 @@ void RacingLineGenerator::InitialiseRacingLine(RacingLine* lpRacingLine, AICar* 
 // The inside test is BrnAI::IsInsideSectionFast, called out of line for the single probes and
 // inlined for the two walks (identical instruction sequence, @0x82776328 / @0x82776504).
 // =================================================================================================
-s32 RacingLineGenerator::GetLocalSectionID(RacingLine* lpRacingLine, Vector2 lPosition,
-                                           s32 liSectionID)
+s32 RacingLineGenerator::GetLocalSectionID(RacingLine* lpRacingLine, Vector2 lVPUStartPos, s32 liSectionGuess)
 {
+    s32 lIndex;
+
     CgsDev::PerfMonCpu::StartMonitor(miGenerateInSectionPM);
 
-    if (lpRacingLine->mbIsInitialised)
+    if (!lpRacingLine->mbIsInitialised)
     {
-        if (liSectionID == BrnWorld::KI_INVALID_SECTION_INDEX)
+        CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+        return BrnWorld::KI_INVALID_SECTION_INDEX;
+    }
+
+    f32 lCarX = lVPUStartPos.GetX();
+    f32 lCarY = lVPUStartPos.GetY();
+    SectionData* lpCurrentSectionData;
+
+    if (liSectionGuess == BrnWorld::KI_INVALID_SECTION_INDEX)
+    {
+        // No guess: the whole cache.
+        for (lIndex = lpRacingLine->mFirstSectionInCache; lIndex <= lpRacingLine->mLastSectionInCache; ++lIndex)
         {
-            for (s32 liSection = lpRacingLine->mFirstSectionInCache;
-                 liSection <= lpRacingLine->mLastSectionInCache;
-                 ++liSection)
+            lpCurrentSectionData = GetSectionPointer(lpRacingLine, lIndex);
+            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
             {
-                if (IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSection),
-                                        lPosition.mV.x, lPosition.mV.y))
-                {
-                    CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                    return liSection;
-                }
+                CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+                return lIndex;
             }
         }
-        else
+    }
+    else
+    {
+        lpCurrentSectionData = GetSectionPointer(lpRacingLine, liSectionGuess);
+        if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
         {
-            if (IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSectionID),
-                                    lPosition.mV.x, lPosition.mV.y))
+            CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+            return liSectionGuess;
+        }
+
+        // The neighbours, then outwards from the guess: forwards, and last backwards.
+        s32 liNeighbourSectionGuess = liSectionGuess + 1;
+        if (CacheUpToDate(lpRacingLine, liNeighbourSectionGuess))
+        {
+            lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNeighbourSectionGuess);
+            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
             {
                 CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                return liSectionID;
+                return liNeighbourSectionGuess;
             }
+        }
 
-            if (CacheUpToDate(lpRacingLine, liSectionID + 1)
-                && IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSectionID + 1),
-                                       lPosition.mV.x, lPosition.mV.y))
+        liNeighbourSectionGuess = liSectionGuess - 1;
+        if (CacheUpToDate(lpRacingLine, liNeighbourSectionGuess))
+        {
+            lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNeighbourSectionGuess);
+            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
             {
                 CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                return liSectionID + 1;
+                return liNeighbourSectionGuess;
             }
+        }
 
-            if (CacheUpToDate(lpRacingLine, liSectionID - 1)
-                && IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSectionID - 1),
-                                       lPosition.mV.x, lPosition.mV.y))
+        for (lIndex = liSectionGuess + 2; lIndex <= lpRacingLine->mLastSectionInCache; ++lIndex)
+        {
+            lpCurrentSectionData = GetSectionPointer(lpRacingLine, lIndex);
+            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
             {
                 CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                return liSectionID - 1;
+                return lIndex;
             }
+        }
 
-            for (s32 liSection = liSectionID + 2;
-                 liSection <= lpRacingLine->mLastSectionInCache;
-                 ++liSection)
+        for (lIndex = liSectionGuess - 2; lIndex >= lpRacingLine->mFirstSectionInCache; --lIndex)
+        {
+            lpCurrentSectionData = GetSectionPointer(lpRacingLine, lIndex);
+            if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
             {
-                if (IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSection),
-                                        lPosition.mV.x, lPosition.mV.y))
-                {
-                    CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                    return liSection;
-                }
-            }
-
-            for (s32 liSection = liSectionID - 2;
-                 liSection >= lpRacingLine->mFirstSectionInCache;
-                 --liSection)
-            {
-                if (IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSection),
-                                        lPosition.mV.x, lPosition.mV.y))
-                {
-                    CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-                    return liSection;
-                }
+                CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+                return lIndex;
             }
         }
     }
@@ -1844,39 +1825,48 @@ s32 RacingLineGenerator::GetLocalSectionID(RacingLine* lpRacingLine, Vector2 lPo
 // BrnWorld::KI_INVALID_SECTION_INDEX (@0x827765E0..0x82776658, .cpp:1516) and is a REPORT -- the console
 // then runs the whole body anyway, with GetSectionPointer(0x7FFF) resolving to slot 15.
 // =================================================================================================
-s32 RacingLineGenerator::GetNearSectionID(RacingLine* lpRacingLine, Vector2 lPosition,
-                                          s32 liSectionID)
+s32 RacingLineGenerator::GetNearSectionID(RacingLine* lpRacingLine, Vector2 lVPUStartPos, s32 liSectionGuess)
 {
     CgsDev::PerfMonCpu::StartMonitor(miGenerateInSectionPM);
 
-    if (liSectionID == BrnWorld::KI_INVALID_SECTION_INDEX)
+    CGS_ASSERT_STREAM_AT(liSectionGuess != BrnWorld::KI_INVALID_SECTION_INDEX, "Invalid section used in guess\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1516);
+
+    if (!lpRacingLine->mbIsInitialised)
     {
-        FireStreamedTextAssert("Invalid section used in guess\n", 1516);
+        CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+        return BrnWorld::KI_INVALID_SECTION_INDEX;
     }
 
-    if (lpRacingLine->mbIsInitialised)
+    f32 lCarX = lVPUStartPos.GetX();
+    f32 lCarY = lVPUStartPos.GetY();
+    SectionData* lpCurrentSectionData = GetSectionPointer(lpRacingLine, liSectionGuess);
+
+    if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
     {
-        if (IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSectionID),
-                                lPosition.mV.x, lPosition.mV.y))
-        {
-            CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-            return liSectionID;
-        }
+        CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
+        return liSectionGuess;
+    }
 
-        if (CacheUpToDate(lpRacingLine, liSectionID + 1)
-            && IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSectionID + 1),
-                                   lPosition.mV.x, lPosition.mV.y))
+    s32 liNeighbourSectionGuess = liSectionGuess + 1;
+    if (CacheUpToDate(lpRacingLine, liNeighbourSectionGuess))
+    {
+        lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNeighbourSectionGuess);
+        if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
         {
             CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-            return liSectionID + 1;
+            return liNeighbourSectionGuess;
         }
+    }
 
-        if (CacheUpToDate(lpRacingLine, liSectionID - 1)
-            && IsInsideSectionFast(GetSectionPointer(lpRacingLine, liSectionID - 1),
-                                   lPosition.mV.x, lPosition.mV.y))
+    liNeighbourSectionGuess = liSectionGuess - 1;
+    if (CacheUpToDate(lpRacingLine, liNeighbourSectionGuess))
+    {
+        lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNeighbourSectionGuess);
+        if (IsInsideSectionFast(lpCurrentSectionData, lCarX, lCarY))
         {
             CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
-            return liSectionID - 1;
+            return liNeighbourSectionGuess;
         }
     }
 
@@ -1899,67 +1889,38 @@ s32 RacingLineGenerator::GetNearSectionID(RacingLine* lpRacingLine, Vector2 lPos
 // the parameter and evaluates all four lanes at once -- and the console STORES all four lanes
 // of the result, so all four are computed here.
 // =================================================================================================
-void RacingLineGenerator::GetSimpleHermite(Vector2 lInVectorA, Vector2 lInVectorB,
-                                           Vector2 lInVector, Vector2 lOutVector,
-                                           VecFloat lInterp, Vector2& lrResult)
+void RacingLineGenerator::GetSimpleHermite(Vector2 lVertA, Vector2 lVertB, Vector2 lInVector, Vector2 lOutVector,
+                                           VecFloat lfT, Vector2& lResult)
 {
-    if (!IsValid2D(lInVectorA))
-    {
-        FireStreamedTextAssert("Bad in vector A in simple\n", 1806);
-    }
-    if (!IsValid2D(lInVectorB))
-    {
-        FireStreamedTextAssert("Bad in vector B in simple\n", 1807);
-    }
-    if (!(lInterp.mV.x == lInterp.mV.x && lInterp.mV.y == lInterp.mV.y
-          && lInterp.mV.z == lInterp.mV.z && lInterp.mV.w == lInterp.mV.w))
-    {
-        FireStreamedTextAssert("Bad in interp in simple\n", 1808);
-    }
-    if (!IsValid2D(lInVector))
-    {
-        FireStreamedTextAssert("Bad in vector in simple\n", 1809);
-    }
-    if (!IsValid2D(lOutVector))
-    {
-        FireStreamedTextAssert("Bad out vector in simple\n", 1810);
-    }
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lVertA), "Bad in vector A in simple\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1806);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lVertB), "Bad in vector B in simple\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1807);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lfT), "Bad in interp in simple\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1808);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lInVector), "Bad in vector in simple\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1809);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lOutVector), "Bad out vector in simple\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1810);
 
-    // ARTIST 82776B40..BAC: preserve the packed operations and their rounding.
-    const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-    const __vector4 lTwo = __vcfsx(__vspltisw(2), 0);
-    const __vector4 lT2 = __vmulfp(lInterp.mV, lInterp.mV);
-    const __vector4 lT3 = __vmulfp(lT2, lInterp.mV);
-    const __vector4 lH3 = __vaddfp(__vsubfp(lT3, __vmulfp(lTwo, lT2)), lInterp.mV);
-    const __vector4 lH4 = __vsubfp(lT3, lT2);
-    const __vector4 lH1 = __vaddfp(__vsubfp(__vmulfp(lTwo, lT3),
-                                             __vmulfp(__vaddfp(lOne, lTwo), lT2)), lOne);
-    const __vector4 lH2 = __vsubfp(lOne, lH1);
-    const f32 lfH1 = lH1.x;
-    const f32 lfH2 = lH2.x;
-    const f32 lfH3 = lH3.x;
-    __vector4 lSum = __vmulfp(lInVectorB.mV, lH2);
-    lSum = __vmaddfp(lInVectorA.mV, lH1, lSum);
-    lSum = __vmaddfp(lInVector.mV, lH3, lSum);
-    lrResult.mV = __vmaddfp(lOutVector.mV, lH4, lSum);
+    VecFloat KF_1 = rw::math::vpu::GetVecFloat_One();
+    VecFloat KF_2 = rw::math::vpu::GetVecFloat_Two();
+    VecFloat KF_3 = KF_1 + KF_2;
 
-    if (!IsValid2D(lrResult))
-    {
-        // @0x82776BFC..0x82776D5C: "NAN rsult in simple hermite : h1=" << h1 << " h2=" << h2
-        // << " h3=" << h3 << " In=" << (%f, %f) << " Out=" << (%f, %f) << "\n"  (.cpp:1826).
-        // ("rsult" is the console's own spelling.)
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStream << "NAN rsult in simple hermite : h1=" << lfH1
-                << " h2=" << lfH2 << " h3=" << lfH3 << " In=";
-        lStream.AppendFormat("(%f, %f)", lInVector.mV.x, lInVector.mV.y);
-        lStream << " Out=";
-        lStream.AppendFormat("(%f, %f)", lOutVector.mV.x, lOutVector.mV.y);
-        lStream << "\n";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(KPC_SOURCE_FILE_CPP, 1826));
-        CgsDev::Assert::EndAssert();
-    }
+    VecFloat t2 = lfT * lfT;
+    VecFloat t3 = t2 * lfT;
+
+    VecFloat h1 = (KF_2 * t3) - (KF_3 * t2) + KF_1;
+    VecFloat h2 = KF_1 - h1;
+    VecFloat h3 = t3 - (KF_2 * t2) + lfT;
+    VecFloat h4 = t3 - t2;
+
+    lResult = lVertA * h1 + lVertB * h2 + lInVector * h3 + lOutVector * h4;
+
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lResult),
+                         "NAN rsult in simple hermite : h1=" << (f32)h1 << " h2=" << (f32)h2 << " h3=" << (f32)h3
+                         << " In=" << lInVector << " Out=" << lOutVector << "\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1826);
 }
 
 // =================================================================================================
@@ -1989,112 +1950,72 @@ void RacingLineGenerator::GetSimpleHermite(Vector2 lInVectorA, Vector2 lInVector
 // Two streamed asserts inside the loop (.cpp:1899 / :1906) name every local; five input NaN
 // asserts precede the loop (.cpp:1847..1851).
 // =================================================================================================
-f32 RacingLineGenerator::GetIterativeHermite(Vector2 lInVectorA, Vector2 lInVectorB,
-                                             Vector2 lInVector, Vector2 lOutVector,
-                                             f32 lInterp, Vector2& lrResult)
+f32 RacingLineGenerator::GetIterativeHermite(Vector2 lVertA, Vector2 lVertB, Vector2 lInVector, Vector2 lOutVector,
+                                             f32 lInterp, Vector2& lResult)
 {
-    if (!IsValid2D(lInVectorA))
-    {
-        FireStreamedTextAssert("Bad in vector A\n", 1847);
-    }
-    if (!IsValid2D(lInVectorB))
-    {
-        FireStreamedTextAssert("Bad in vector B\n", 1848);
-    }
-    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(VecFloat(lInterp)), "Bad in interp\n", KPC_SOURCE_FILE_CPP, 1849);
-    if (!IsValid2D(lInVector))
-    {
-        FireStreamedTextAssert("Bad in vector\n", 1850);
-    }
-    if (!IsValid2D(lOutVector))
-    {
-        FireStreamedTextAssert("Bad out vector\n", 1851);
-    }
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lVertA), "Bad in vector A\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1847);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lVertB), "Bad in vector B\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1848);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(VecFloat(lInterp)), "Bad in interp\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1849);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lInVector), "Bad in vector\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1850);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lOutVector), "Bad out vector\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1851);
 
-    const f32 lfDeltaX  = lInVectorB.mV.x - lInVectorA.mV.x;
-    const f32 lfDeltaY  = lInVectorB.mV.y - lInVectorA.mV.y;
-    const f32 lfLengthSq = (lfDeltaX * lfDeltaX) + (lfDeltaY * lfDeltaY);
+    VecFloat lfBestGuess;
+    Vector2 lVectorLine = lVertB - lVertA;
+    const f32 KF_SHORT_LINE = 0.01f;   // 0x82002138
 
-    if (KF_ITERATIVE_HERMITE_MIN_CHORD_SQ > lfLengthSq)
+    lfBestGuess = lInterp;
+    if (rw::math::vpu::MagnitudeSquared(lVectorLine) < KF_SHORT_LINE)
     {
-        lrResult = lInVectorA;
-        return 0.0f;
-    }
-    if (!(fabsf(lfLengthSq) > KF_ZERO_EPSILON))
-    {
-        lrResult = lInVectorA;
+        lResult = lVertA;
         return 0.0f;
     }
 
-    const Vector2 lVectorLine = Make2D(lfDeltaX / lfLengthSq, lfDeltaY / lfLengthSq);
-
-    f32 lfBestGuess = lInterp;
-    for (s32 liIterate = 0; liIterate < KI_ITERATIVE_HERMITE_ITERATIONS; ++liIterate)
+    VecFloat lLineDot = rw::math::vpu::MagnitudeSquared(lVectorLine);
+    if (rw::math::vpu::IsZero(lLineDot))
     {
-        const VecFloat lGuessVector(lfBestGuess);
-        GetSimpleHermite(lInVectorA, lInVectorB, lInVector, lOutVector, lGuessVector, lrResult);
-
-        const Vector2 lPointLine = Make2D(lrResult.mV.x - lInVectorA.mV.x, lrResult.mV.y - lInVectorA.mV.y);
-        const f32 lfNewInterp = (lVectorLine.mV.x * lPointLine.mV.x) + (lVectorLine.mV.y * lPointLine.mV.y);
-        const f32 lfError     = lfNewInterp - lInterp;
-
-        if (!(lfError == lfError))
-        {
-            // @0x82777338..0x8277749C (.cpp:1899).
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "'Error' is a NAN in iterative hermite lfBestGuess=" << lfBestGuess
-                    << " liIterate=" << liIterate << " lVectorLine=";
-            lStream.AppendFormat("(%f, %f)", lVectorLine.mV.x, lVectorLine.mV.y);
-            lStream << " lPointLine=";
-            lStream.AppendFormat("(%f, %f)", lPointLine.mV.x, lPointLine.mV.y);
-            lStream << " lNewInterp=" << lfNewInterp << " lInterp=" << lInterp << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(KPC_SOURCE_FILE_CPP, 1899));
-            CgsDev::Assert::EndAssert();
-        }
-
-        lfBestGuess -= lfError * KF_ITERATIVE_HERMITE_STEP;
-        if (lfBestGuess < 0.0f)
-        {
-            lfBestGuess = 0.0f;      // vmaxfp128 against the vspltisw128 zero
-        }
-        if (lfBestGuess > 1.0f)
-        {
-            lfBestGuess = 1.0f;      // vminfp128 against the vcsxwfp128 one
-        }
-
-        if (!(lfBestGuess == lfBestGuess))
-        {
-            // @0x827774D4..0x827776C8 (.cpp:1906).
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "NAN in iterative hermite :Iteration" << liIterate
-                    << " lError " << lfError << " vertA=";
-            lStream.AppendFormat("(%f, %f)", lInVectorA.mV.x, lInVectorA.mV.y);
-            lStream << " vertB=";
-            lStream.AppendFormat("(%f, %f)", lInVectorB.mV.x, lInVectorB.mV.y);
-            lStream << " In=";
-            lStream.AppendFormat("(%f, %f)", lInVector.mV.x, lInVector.mV.y);
-            lStream << " Out=";
-            lStream.AppendFormat("(%f, %f)", lOutVector.mV.x, lOutVector.mV.y);
-            lStream << " Result=";
-            lStream.AppendFormat("(%f, %f)", lrResult.mV.x, lrResult.mV.y);
-            lStream << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(KPC_SOURCE_FILE_CPP, 1906));
-            CgsDev::Assert::EndAssert();
-        }
-    }
-
-    if (!(lfBestGuess == lfBestGuess))
-    {
-        lrResult = lInVectorA;
+        lResult = lVertA;
         return 0.0f;
     }
 
-    const VecFloat lFinalVector(lfBestGuess);
-    GetSimpleHermite(lInVectorA, lInVectorB, lInVector, lOutVector, lFinalVector, lrResult);
+    lVectorLine = lVectorLine / lLineDot;
+
+    // Relax the guess until its point falls at lInterp along the line from A to B.
+    VecFloat lErrorReduction(KF_ITERATIVE_HERMITE_ERROR_REDUCTION);
+    for (s32 liIterate = 0; liIterate < KI_ITERATIVE_HERMITE_ATTEMPTS; ++liIterate)
+    {
+        GetSimpleHermite(lVertA, lVertB, lInVector, lOutVector, lfBestGuess, lResult);
+
+        Vector2 lPointLine = lResult - lVertA;
+        VecFloat lNewInterp = rw::math::vpu::Dot(lVectorLine, lPointLine);
+        VecFloat lError = lNewInterp - lInterp;
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lError),
+                             "'Error' is a NAN in iterative hermite lfBestGuess=" << (f32)lfBestGuess
+                             << " liIterate=" << liIterate << " lVectorLine=" << lVectorLine
+                             << " lPointLine=" << lPointLine << " lNewInterp=" << (f32)lNewInterp
+                             << " lInterp=" << lInterp << "\n",
+                             CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1899);
+
+        lfBestGuess -= lError * lErrorReduction;
+        lfBestGuess = rw::math::vpu::Clamp(lfBestGuess, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lfBestGuess),
+                             "NAN in iterative hermite :Iteration" << liIterate << " lError " << (f32)lError
+                             << " vertA=" << lVertA << " vertB=" << lVertB << " In=" << lInVector
+                             << " Out=" << lOutVector << " Result=" << lResult << "\n",
+                             CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1906);
+    }
+
+    if (!rw::math::vpu::IsValid(lfBestGuess))
+    {
+        lResult = lVertA;
+        return 0.0f;
+    }
+
+    GetSimpleHermite(lVertA, lVertB, lInVector, lOutVector, lfBestGuess, lResult);
     return lfBestGuess;
 }
 
@@ -2117,86 +2038,66 @@ f32 RacingLineGenerator::GetIterativeHermite(Vector2 lInVectorA, Vector2 lInVect
 // The console does the subtractions four-lane, so its z/w lanes carry the exit pair's own
 // difference; nothing reads them, so they are published as zero here.
 // =================================================================================================
-void RacingLineGenerator::GenerateInOutVectors(RacingLine* lpRacingLine, s32 liSectionIndex,
-                                               Vector2& lrInVector, Vector2& lrOutVector)
+void RacingLineGenerator::GenerateInOutVectors(RacingLine* lpRacingLine, s32 lIndex, Vector2& lInVector, Vector2& lOutVector)
 {
-    const SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liSectionIndex);
+    SectionData* lpCurrentSectionData = GetSectionPointer(lpRacingLine, lIndex);
+    Vector2 lVertB = lpCurrentSectionData->GetSectionEntrance();
+    Vector2 lVertC = lpCurrentSectionData->GetSectionExit();
+    f32 lSectionLength;
 
-    const Vector2 lEntrance = lpSectionData->GetSectionEntrance();
-    const Vector2 lExit     = lpSectionData->GetSectionExit();
-
-    if (IsSimilar2D(lEntrance.mV.x, lEntrance.mV.y, lExit.mV.x, lExit.mV.y))
+    if (rw::math::vpu::IsSimilar(lVertB, lVertC))
     {
-        lrInVector.SetZero();
-        lrOutVector.SetZero();
+        lInVector.Set(0.0f, 0.0f);
+        lOutVector.Set(0.0f, 0.0f);
         return;
     }
 
-    const f32 lfChordLength = Magnitude2D(lEntrance.mV.x - lExit.mV.x, lEntrance.mV.y - lExit.mV.y);
-    const f32 lfScale = (lfChordLength > KF_IN_OUT_VECTOR_MAX_LENGTH)
-                            ? KF_IN_OUT_VECTOR_MAX_LENGTH
-                            : lfChordLength;
+    lSectionLength = rw::math::vpu::Min<float>(rw::math::vpu::Magnitude(lVertB - lVertC), K_MAX_CURVE_VECTOR_LENGTH);
 
-    // ---- the incoming tangent -----------------------------------------------------------
-    if (CacheUpToDate(lpRacingLine, liSectionIndex - 1))
+    // The way in follows the previous section's line, the way out the next one's; without one, this section's own.
+    s32 lPreviousIndex = lIndex - 1;
+    if (!CacheUpToDate(lpRacingLine, lPreviousIndex))
     {
-        const SectionData* lpPrevious = GetSectionPointer(lpRacingLine, liSectionIndex - 1);
-        const Vector2 lPreviousEntrance = lpPrevious->GetSectionEntrance();
-
-        if (IsSimilar2D(lEntrance.mV.x, lEntrance.mV.y, lPreviousEntrance.mV.x, lPreviousEntrance.mV.y))
-        {
-            lrInVector = Make2D(lExit.mV.x - lEntrance.mV.x, lExit.mV.y - lEntrance.mV.y);
-        }
-        else
-        {
-            lrInVector = Make2D(lEntrance.mV.x - lPreviousEntrance.mV.x,
-                                lEntrance.mV.y - lPreviousEntrance.mV.y);
-        }
+        lInVector = lVertC - lVertB;
     }
     else
     {
-        lrInVector = Make2D(lExit.mV.x - lEntrance.mV.x, lExit.mV.y - lEntrance.mV.y);
-    }
-
-    if (IsZero2D(lrInVector.mV.x, lrInVector.mV.y))
-    {
-        FireStreamedTextAssert("!RwMath::IsZero(lInVector)", 1984);
-    }
-
-    {
-        const Vector2 lNormalised = Normalise2D(lrInVector.mV.x, lrInVector.mV.y);
-        lrInVector = Make2D(lNormalised.mV.x * lfScale, lNormalised.mV.y * lfScale);
-    }
-
-    // ---- the outgoing tangent ------------------------------------------------------------
-    if (CacheUpToDate(lpRacingLine, liSectionIndex + 1))
-    {
-        const SectionData* lpNext = GetSectionPointer(lpRacingLine, liSectionIndex + 1);
-        const Vector2 lNextExit = lpNext->GetSectionExit();
-
-        if (IsSimilar2D(lExit.mV.x, lExit.mV.y, lNextExit.mV.x, lNextExit.mV.y))
+        Vector2 lVertA = GetSectionPointer(lpRacingLine, lPreviousIndex)->GetSectionEntrance();
+        if (rw::math::vpu::IsSimilar(lVertB, lVertA))
         {
-            lrOutVector = Make2D(lExit.mV.x - lEntrance.mV.x, lExit.mV.y - lEntrance.mV.y);
+            lInVector = lVertC - lVertB;
         }
         else
         {
-            lrOutVector = Make2D(lNextExit.mV.x - lExit.mV.x, lNextExit.mV.y - lExit.mV.y);
+            lInVector = lVertB - lVertA;
         }
+    }
+
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lInVector), "!RwMath::IsZero(lInVector)",
+                  CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1984);
+    lInVector = rw::math::vpu::Normalize(lInVector) * lSectionLength;
+
+    s32 lNextIndex = lIndex + 1;
+    if (!CacheUpToDate(lpRacingLine, lNextIndex))
+    {
+        lOutVector = lVertC - lVertB;
     }
     else
     {
-        lrOutVector = Make2D(lExit.mV.x - lEntrance.mV.x, lExit.mV.y - lEntrance.mV.y);
+        Vector2 lVertD = GetSectionPointer(lpRacingLine, lNextIndex)->GetSectionExit();
+        if (rw::math::vpu::IsSimilar(lVertC, lVertD))
+        {
+            lOutVector = lVertC - lVertB;
+        }
+        else
+        {
+            lOutVector = lVertD - lVertC;
+        }
     }
 
-    if (IsZero2D(lrOutVector.mV.x, lrOutVector.mV.y))
-    {
-        FireStreamedTextAssert("!RwMath::IsZero(lOutVector)", 2010);
-    }
-
-    {
-        const Vector2 lNormalised = Normalise2D(lrOutVector.mV.x, lrOutVector.mV.y);
-        lrOutVector = Make2D(lNormalised.mV.x * lfScale, lNormalised.mV.y * lfScale);
-    }
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lOutVector), "!RwMath::IsZero(lOutVector)",
+                  CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2010);
+    lOutVector = rw::math::vpu::Normalize(lOutVector) * lSectionLength;
 }
 
 // =================================================================================================
@@ -2249,16 +2150,14 @@ bool RacingLineGenerator::IsTargetUpToDate(RacingLine* lpRacingLine, s32 liSecti
 //               "Can't set target up to date in stale cache " << (index & 15)  (.cpp:2098)
 //   0x827687BC  UNCONDITIONALLY `stb 1, 0xBA(entry)` == maSectionCache[i & 15].mbTargetUpToDate
 // =================================================================================================
-void RacingLineGenerator::SetTargetUpToDate(RacingLine* lpRacingLine, s32 liSectionIndex)
+void RacingLineGenerator::SetTargetUpToDate(RacingLine* lpRacingLine, s32 lIndex)
 {
-    const s32 liCacheIndex = liSectionIndex & KI_SECTION_CACHE_MASK;
+    s32 lCacheIndex = lIndex & KI_SECTION_CACHE_MASK;
 
-    if (!CacheUpToDate(lpRacingLine, liSectionIndex))
-    {
-        FireSectionIndexAssert("Can't set target up to date in stale cache ", liCacheIndex, "", 2098);
-    }
-
-    lpRacingLine->maSectionCache[liCacheIndex].mbTargetUpToDate = true;
+    CGS_ASSERT_STREAM_AT(lpRacingLine->maSectionCache[lCacheIndex].mCachedSectionIndex == lIndex,
+                         "Can't set target up to date in stale cache " << lCacheIndex,
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2098);
+    lpRacingLine->maSectionCache[lCacheIndex].mbTargetUpToDate = true;
 }
 
 // =================================================================================================
@@ -2302,113 +2201,138 @@ void RacingLineGenerator::SetTargetUpToDate(RacingLine* lpRacingLine, s32 liSect
 //               class): the console divides by zero and publishes the NaN. Reproduced as-is -- the
 //               assert above is the console's only warning, and an assert is not a guard.
 // =================================================================================================
-void RacingLineGenerator::GetPointAndNormalOnCurve(RacingLine* lpRacingLine, s32 liSectionIndex,
-                                                   f32 lfInterp, Vector2& lrPoint,
-                                                   Vector2& lrNormal)
+void RacingLineGenerator::GetPointAndNormalOnCurve(RacingLine* lpRacingLine, s32 liIndex, f32 lfInterp,
+                                                   Vector2& lCentreLine, Vector2& lNormal)
 {
-    SectionData* lpFirstTrySectionData = GetSectionPointer(lpRacingLine, liSectionIndex);
-
-    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(VecFloat(lfInterp)), "Bad interp\n", KPC_SOURCE_FILE_CPP, 2148);
-
     Vector2 lInVector;
     Vector2 lOutVector;
-    GenerateInOutVectors(lpRacingLine, liSectionIndex, lInVector, lOutVector);
+    SectionData* lpNextSectionData = GetSectionPointer(lpRacingLine, liIndex);
 
-    Vector2 lLineStart = lpFirstTrySectionData->GetSectionEntrance();
-    Vector2 lLineEnd   = lpFirstTrySectionData->GetSectionExit();
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(VecFloat(lfInterp)), "Bad interp\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2148);
+    GenerateInOutVectors(lpRacingLine, liIndex, lInVector, lOutVector);
 
-    if (IsSimilar2D(lLineStart, lLineEnd))
+    Vector2 lVertA = lpNextSectionData->GetSectionEntrance();
+    Vector2 lVertB = lpNextSectionData->GetSectionExit();
+
+    // A section without length borrows the next section's exit.
+    if (rw::math::vpu::IsSimilar(lVertA, lVertB))
     {
-        // A degenerate section -- its portal entrance and exit are the same point, so there is no
-        // chord to run a hermite along. Answer the entrance, and try to borrow a chord from the
-        // exit of the NEXT cached section.
-        lrPoint = lLineStart;
+        lCentreLine = lVertA;
 
-        if (liSectionIndex >= lpRacingLine->mLastSectionInCache)
+        if (liIndex >= lpRacingLine->mLastSectionInCache)
         {
-            // 0x82781070: the default normal is the literal pair (flt_82001C98, flt_82001CC0) with
-            // z/w zeroed, and the console branches STRAIGHT to the store at 0x827815C4 -- it is
-            // published UNNORMALISED (it is already unit length).
-            lrNormal.mV.x = 1.0f;
-            lrNormal.mV.y = 0.0f;
-            lrNormal.mV.z = 0.0f;
-            lrNormal.mV.w = 0.0f;
+            lNormal.Set(1.0f, 0.0f);
             return;
         }
 
-        SectionData* lpSecondTrySectionData = GetSectionPointer(lpRacingLine, liSectionIndex + 1);
-        lLineEnd = lpSecondTrySectionData->GetSectionExit();
+        lpNextSectionData = GetSectionPointer(lpRacingLine, liIndex + 1);
+        lVertB = lpNextSectionData->GetSectionExit();
 
-        if (IsSimilar2D(lLineStart, lLineEnd))
+        if (rw::math::vpu::IsSimilar(lVertA, lVertB))
         {
-            lrNormal.mV.y = 0.0f;
-            lrNormal.mV.z = 0.0f;
-            lrNormal.mV.w = 0.0f;
+            SectionData* lpFirstTrySectionData = GetSectionPointer(lpRacingLine, liIndex);
+            SectionData* lpSecondTrySectionData = GetSectionPointer(lpRacingLine, liIndex + 1);
+
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "liIndex " << liIndex << "\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpRacingLine->mLastSectionInCache " << lpRacingLine->mLastSectionInCache << "\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData " << lpFirstTrySectionData << "\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData " << lpSecondTrySectionData << "\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->mCachedSectionIndex " << lpFirstTrySectionData->mCachedSectionIndex << "\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->mCachedSectionIndex " << lpSecondTrySectionData->mCachedSectionIndex << "\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->GetSectionEntrance() (" << (f32)lpFirstTrySectionData->GetSectionEntrance().GetX() << ", "
+                    << (f32)lpFirstTrySectionData->GetSectionEntrance().GetY() << ")\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpFirstTrySectionData->GetSectionExit() (" << (f32)lpFirstTrySectionData->GetSectionExit().GetX() << ", "
+                    << (f32)lpFirstTrySectionData->GetSectionExit().GetY() << ")\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->GetSectionEntrance() (" << (f32)lpSecondTrySectionData->GetSectionEntrance().GetX() << ", "
+                    << (f32)lpSecondTrySectionData->GetSectionEntrance().GetY() << ")\n";
+            }
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "lpSecondTrySectionData->GetSectionExit() (" << (f32)lpSecondTrySectionData->GetSectionExit().GetX() << ", "
+                    << (f32)lpSecondTrySectionData->GetSectionExit().GetY() << ")\n";
+            }
+        }
+
+        if (rw::math::vpu::IsSimilar(lVertA, lVertB))
+        {
+            lNormal.Set(1.0f, 0.0f);
             return;
         }
     }
 
-    // GetIterativeHermite returns the CURVE PARAMETER it settled on, which is not lfInterp (see its
-    // banner in BrnRacingLineGenerator.cpp) -- both asserts below print that parameter, not the
-    // argument.
-    const f32 lfCurveParam =
-        GetIterativeHermite(lLineStart, lLineEnd, lInVector, lOutVector, lfInterp, lrPoint);
+    f32 lfCorrectedInterp = GetIterativeHermite(lVertA, lVertB, lInVector, lOutVector, lfInterp, lCentreLine);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCentreLine),
+                         "Bad centre at index " << liIndex << ", interp " << lfCorrectedInterp << "\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2220);
 
-    if (!IsValid2D(lrPoint))
+    // A second point a little further on gives the direction; past the end, one a little further back.
+    f32 lfNewInterp;
+    bool lbFlip;
+    lfNewInterp = lfCorrectedInterp + KF_STEP_AHEAD_FOR_PERPENDICULAR;
+    if (lfNewInterp > 1.0f)
     {
-        FireBadCentreAssert("Bad centre at index ", liSectionIndex, lfCurveParam, 2220);
-    }
-
-    // Sample a second point a little further along the curve; when that would run off the end,
-    // sample BEHIND instead and flip the difference so the tangent still points forwards.
-    bool lbSteppedBackwards = false;
-    f32  lfAheadParam       = lfCurveParam + KF_CURVE_NORMAL_STEP;
-    if (lfAheadParam > 1.0f)
-    {
-        lfAheadParam       = lfCurveParam - KF_CURVE_NORMAL_STEP;
-        lbSteppedBackwards = true;
-    }
-
-    const VecFloat lAheadVector(lfAheadParam);
-    Vector2 lPointAhead;
-    GetSimpleHermite(lLineStart, lLineEnd, lInVector, lOutVector, lAheadVector, lPointAhead);
-
-    if (!IsValid2D(lPointAhead))
-    {
-        FireBadCentreAssert("Bad centre ahead at index ", liSectionIndex, lfAheadParam, 2244);
-    }
-
-    // The Y lane is written first (mask 4) and the X lane second (mask 8); the two arms are exact
-    // negations of one another, i.e. the same forward tangent turned 90 degrees.
-    if (lbSteppedBackwards)
-    {
-        lrNormal.mV.y = lrPoint.mV.x     - lPointAhead.mV.x;
-        lrNormal.mV.x = lPointAhead.mV.y - lrPoint.mV.y;
+        lfNewInterp = lfCorrectedInterp - KF_STEP_AHEAD_FOR_PERPENDICULAR;
+        lbFlip = true;
     }
     else
     {
-        lrNormal.mV.y = lPointAhead.mV.x - lrPoint.mV.x;
-        lrNormal.mV.x = lrPoint.mV.y     - lPointAhead.mV.y;
+        lbFlip = false;
     }
 
-    // The console retains the existing z/w lanes until the full-register normalization.
+    Vector2 lCentreLineAhead;
+    GetSimpleHermite(lVertA, lVertB, lInVector, lOutVector, lfNewInterp, lCentreLineAhead);
+    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCentreLineAhead),
+                         "Bad centre ahead at index " << liIndex << ", interp " << lfNewInterp << "\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2244);
 
-    if (IsZeroCurveVector(lrNormal.mV.x, lrNormal.mV.y))
+    if (lbFlip)
     {
-        lrNormal.mV.y = lLineStart.mV.x - lLineEnd.mV.x;
-        lrNormal.mV.x = lLineEnd.mV.y   - lLineStart.mV.y;
+        lNormal.SetY(lCentreLine.GetX() - lCentreLineAhead.GetX());
+        lNormal.SetX(lCentreLineAhead.GetY() - lCentreLine.GetY());
     }
-
-    if (IsZeroCurveVector(lrNormal.mV.x, lrNormal.mV.y))
+    else
     {
-        FireZeroNormalAssert(lfAheadParam, 2267);
+        lNormal.SetY(lCentreLineAhead.GetX() - lCentreLine.GetX());
+        lNormal.SetX(lCentreLine.GetY() - lCentreLineAhead.GetY());
     }
 
-    // vrsqrtefp + two Newton-Raphson refinements + vmulfp128, with no zero guard.
-    const f32 lfLengthSq  = (lrNormal.mV.x * lrNormal.mV.x) + (lrNormal.mV.y * lrNormal.mV.y);
-    const f32 lfInvLength = 1.0f / std::sqrt(lfLengthSq);
-    const VecFloat lInvLength(lfInvLength);
-    lrNormal.mV = __vmulfp(lrNormal.mV, lInvLength.mV);
+    if (rw::math::vpu::IsZero(lNormal))
+    {
+        lNormal.SetY(lVertA.GetX() - lVertB.GetX());
+        lNormal.SetX(lVertB.GetY() - lVertA.GetY());
+    }
+
+    CGS_ASSERT_STREAM_AT(!rw::math::vpu::IsZero(lNormal),
+                         "Zero vector being normalize, Interp = " << lfNewInterp << "\n",
+                         CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2267);
+    lNormal = rw::math::vpu::Normalize(lNormal);
 }
 
 // =================================================================================================
@@ -2610,51 +2534,35 @@ f32 RacingLineGenerator::GetSectionInterpPosition(RacingLine* lpRacingLine, s32 
     return lfInterp;
 }
 
-u8 RacingLineGenerator::GetForwardPortalIndex(const AISectionsData* lpAISectionData,
-                                              const AISection* lpAISection,
+u8 RacingLineGenerator::GetForwardPortalIndex(const AISectionsData* lpAISectionsData, const AISection* lpCurrentSection,
                                               Vector2 lCarPosition, Vector2 lCarDirection)
 {
-    (void)lpAISectionData;   // r3: passed by every caller, read by nothing in the body
+    f32 lfBestAheadness = -2.0f;   // 0x820C4358
+    u8 luBestPortal = 0;
 
-    CGS_ASSERT_AT(!IsZero2D(lCarDirection.mV.x, lCarDirection.mV.y),
-               "!RwMath::IsZero(lCarDirection)", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2640);   // BrnRacingLineGenerator.cpp:2640
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lCarDirection), "!RwMath::IsZero(lCarDirection)",
+                  CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2640);
+    lCarDirection = rw::math::vpu::Normalize(lCarDirection);
 
-    // The console normalises unconditionally after the (non-gating) assert; a zero direction
-    // yields NaN lanes, every dot compare then fails and portal 0 is returned. Same here.
-    const f32 lfDirectionInvLength =
-        1.0f / sqrtf((lCarDirection.mV.x * lCarDirection.mV.x) + (lCarDirection.mV.y * lCarDirection.mV.y));
-    const f32 lfDirectionX = lCarDirection.mV.x * lfDirectionInvLength;
-    const f32 lfDirectionY = lCarDirection.mV.y * lfDirectionInvLength;
-
-    u8  luBestPortalIndex = 0;
-    f32 lfBestDot         = KF_BEST_DOT_SEED;
-
-    const u8 luNumPortals = lpAISection->mu8NumPortals;
-    for (u8 luPortalIndex = 0; luPortalIndex < luNumPortals; ++luPortalIndex)
+    for (u32 liPortalIndex = 0; liPortalIndex < lpCurrentSection->GetPortalCount(); ++liPortalIndex)
     {
-        const Portal* lpPortal = lpAISection->GetPortal(luPortalIndex);
+        Vector2 lNextTarget2D;
+        const Portal* lpPossiblePortal = lpCurrentSection->GetPortal(static_cast<u8>(liPortalIndex));
+        Convert3DVectorTo2D(lpPossiblePortal->GetPosition(), lNextTarget2D);
 
-        // Flattened portal position (x, z) minus the car's flattened position.
-        const f32 lfDeltaX = lpPortal->GetPositionX() - lCarPosition.mV.x;
-        const f32 lfDeltaY = lpPortal->GetPositionZ() - lCarPosition.mV.y;
-
-        if (IsZero2D(lfDeltaX, lfDeltaY))
+        Vector2 lVectorToNextTarget = lNextTarget2D - lCarPosition;
+        if (!rw::math::vpu::IsZero(lVectorToNextTarget))
         {
-            continue;
-        }
-
-        const f32 lfDeltaInvLength = 1.0f / sqrtf((lfDeltaX * lfDeltaX) + (lfDeltaY * lfDeltaY));
-        const f32 lfDot = (lfDeltaX * lfDeltaInvLength * lfDirectionX)
-                        + (lfDeltaY * lfDeltaInvLength * lfDirectionY);
-
-        if (lfDot > lfBestDot)
-        {
-            lfBestDot         = lfDot;
-            luBestPortalIndex = luPortalIndex;
+            f32 lfAheadness = rw::math::vpu::Dot(rw::math::vpu::Normalize(lVectorToNextTarget), lCarDirection);
+            if (lfAheadness > lfBestAheadness)
+            {
+                lfBestAheadness = lfAheadness;
+                luBestPortal = static_cast<u8>(liPortalIndex);
+            }
         }
     }
 
-    return luBestPortalIndex;
+    return luBestPortal;
 }
 
 // =================================================================================================
@@ -2681,106 +2589,120 @@ u8 RacingLineGenerator::GetForwardPortalIndex(const AISectionsData* lpAISectionD
 //
 // Hex-Rays' 12-argument prototype is register noise; the asm map above is the shape.
 // =================================================================================================
-s32 RacingLineGenerator::ExtrapolateRouteForwards(s32 liNumSectionsToGenerate,
-                                                  s32 liStartSectionIndex,
+s32 RacingLineGenerator::ExtrapolateRouteForwards(s32 liNumSectionsToGenerate, s32 liStartSectionIndex,
                                                   Vector2 lCarDirection, Vector2 lCarPosition,
                                                   const AISectionsData* lpAISectionsData,
                                                   ExtrapolatedIndexArray& lpauGeneratedIndices)
 {
-    (void)lCarPosition;   // v2: never read
-
     s32 liCurrentSectionIndex = liStartSectionIndex;
-    s32 liBlockedSection      = -1;
-    s32 liPreviousSection     = -1;
-    s32 liStuckIterations     = 0;
-    s32 liGeneratedNodeIndex  = 0;
+    s32 liBlockedSection = -1;
+    s32 liPreviousSection = -1;
+    s32 liStuckIterations = 0;
+    const AISection* lpCurrentSection = lpAISectionsData->GetAISection(liStartSectionIndex);
+    bool lbUseShortcuts = lpCurrentSection->IsShortcut();
+    bool lbUseAIShortcuts = lpCurrentSection->IsAIShortcut();
+    s32 liGeneratedNodeIndex;
 
-    const AISection* lpCurrentSection =
-        lpAISectionsData->GetAISection(static_cast<u32>(liStartSectionIndex));
-    const bool lbUseShortcuts   = lpCurrentSection->IsShortcut();     // :2709
-    const bool lbUseAIShortcuts = lpCurrentSection->IsAIShortcut();   // :2710
-
-    if (liNumSectionsToGenerate <= 0)
+    for (liGeneratedNodeIndex = 0; liGeneratedNodeIndex < liNumSectionsToGenerate; ++liGeneratedNodeIndex)
     {
-        return liGeneratedNodeIndex;
-    }
-
-    for (;;)
-    {
-        f32 lfBestAheadnesss     = KF_AHEADNESS_SEED_MIN;
+        s32 lPortalIndex;
         s16 liExitToSectionIndex = -1;
+        f32 lfBestAheadnesss = -FLT_MAX;
 
-        lpauGeneratedIndices[liGeneratedNodeIndex].muPortal  = KU_NO_PORTAL;
-        lpauGeneratedIndices[liGeneratedNodeIndex].muSection = static_cast<u32>(liCurrentSectionIndex);
+        lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = 0xFF;
+        lpauGeneratedIndices[liGeneratedNodeIndex].muSection = liCurrentSectionIndex;
+        lpCurrentSection = lpAISectionsData->GetAISection(liCurrentSectionIndex);
 
-        lpCurrentSection = lpAISectionsData->GetAISection(static_cast<u32>(liCurrentSectionIndex));
-
-        if (lpCurrentSection->mu8NumPortals == 1)
+        if (lpCurrentSection->GetPortalCount() == 1)
         {
+            // A dead end: back to the last junction, and not into the section that led here again.
             lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = 0;
+            ++liStuckIterations;
+            if (liStuckIterations > 2)
+            {
+                return liGeneratedNodeIndex + 1;
+            }
 
-            if (++liStuckIterations > KI_MAX_STUCK_ITERATIONS)
+            s32 liTrackBack = liGeneratedNodeIndex;
+            do
             {
-                return liGeneratedNodeIndex + 1;
+                --liTrackBack;
+                if (liTrackBack < 0)
+                {
+                    return liGeneratedNodeIndex + 1;
+                }
+
+                liCurrentSectionIndex = lpauGeneratedIndices[liTrackBack].muSection;
+                lpCurrentSection = lpAISectionsData->GetAISection(liCurrentSectionIndex);
             }
-            if (!WalkBackToTrackBackStop(lpAISectionsData, lpauGeneratedIndices,
-                                         liGeneratedNodeIndex, liCurrentSectionIndex,
-                                         lpCurrentSection, liBlockedSection))
-            {
-                return liGeneratedNodeIndex + 1;
-            }
+            while (!lpCurrentSection->IsJunction());
+
+            liBlockedSection = lpauGeneratedIndices[liTrackBack + 1].muSection;
+            liGeneratedNodeIndex = liTrackBack;
         }
 
-        const u8 luNumPortals = lpCurrentSection->mu8NumPortals;
-        for (u8 lPortalIndex = 0; lPortalIndex < luNumPortals; ++lPortalIndex)
+        // The portal that leads most nearly ahead.
+        for (lPortalIndex = 0; lPortalIndex < lpCurrentSection->GetPortalCount(); ++lPortalIndex)
         {
-            const Portal* lpPossibleNextPortal = lpCurrentSection->GetPortal(lPortalIndex);
-            const u32     luLinkedSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
+            const Portal* lpPossibleNextPortal = lpCurrentSection->GetPortal(static_cast<u8>(lPortalIndex));
+            s32 liLinkedSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
 
-            if (static_cast<s32>(luLinkedSectionIndex) == liBlockedSection ||
-                static_cast<s32>(luLinkedSectionIndex) == liPreviousSection)
+            if (liBlockedSection == liLinkedSectionIndex)
             {
                 continue;
             }
 
-            const AISection* lpNextSection = lpAISectionsData->GetAISection(luLinkedSectionIndex);
+            if (liPreviousSection == liLinkedSectionIndex)
+            {
+                continue;
+            }
+
+            const AISection* lpNextSection = lpAISectionsData->GetAISection(liLinkedSectionIndex);
             if (!lbUseShortcuts && lpNextSection->IsShortcut())
             {
                 continue;
             }
+
             if (!lbUseAIShortcuts && lpNextSection->IsAIShortcut())
             {
                 continue;
             }
 
-            f32 lfAheadness;
-            if (!ComputeAheadness(lpPossibleNextPortal, lpNextSection, luLinkedSectionIndex,
-                                  lCarDirection, 2819, lfAheadness))
+            Vector3 lPossiblePortalCentre3D = lpPossibleNextPortal->GetPosition();
+            Vector2 lPossiblePortalCentre2D;
+            Convert3DVectorTo2D(lPossiblePortalCentre3D, lPossiblePortalCentre2D);
+
+            Vector3 lCentreOfNextSection3D = lpNextSection->GetMiddle();
+            Vector2 lCentreOfNextSection2D;
+            Convert3DVectorTo2D(lCentreOfNextSection3D, lCentreOfNextSection2D);
+
+            Vector2 lPortalLeadsToDirection = lCentreOfNextSection2D - lPossiblePortalCentre2D;
+            if (rw::math::vpu::IsZero(lPortalLeadsToDirection))
             {
+                CGS_ASSERT_STREAM_AT(false, "Strangely shaped section index " << liLinkedSectionIndex << "\n",
+                                     CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 2819);
                 continue;
             }
 
+            f32 lfAheadness = rw::math::vpu::Dot(rw::math::vpu::Normalize(lPortalLeadsToDirection), lCarDirection);
             if (lfAheadness > lfBestAheadnesss)
             {
-                lfBestAheadnesss     = lfAheadness;
-                liExitToSectionIndex = static_cast<s16>(luLinkedSectionIndex);
+                liExitToSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
+                lfBestAheadnesss = lfAheadness;
                 lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = lPortalIndex;
             }
         }
 
         if (liExitToSectionIndex == -1)
         {
-            return liGeneratedNodeIndex;
+            break;
         }
 
-        liPreviousSection     = liCurrentSectionIndex;
+        liPreviousSection = liCurrentSectionIndex;
         liCurrentSectionIndex = liExitToSectionIndex;
-
-        if (++liGeneratedNodeIndex >= liNumSectionsToGenerate)
-        {
-            return liGeneratedNodeIndex;
-        }
     }
+
+    return liGeneratedNodeIndex;
 }
 
 // =================================================================================================
@@ -2801,113 +2723,141 @@ s32 RacingLineGenerator::ExtrapolateRouteForwards(s32 liNumSectionsToGenerate,
 //               dead on the console too; it is kept because it is in the binary.
 //   0x82782574  the stuck / walk-back-failed exits return liGen + 1, as Forwards.
 // =================================================================================================
-s32 RacingLineGenerator::ExtrapolateTwistyRoute(s32 liNumSectionsToGenerate,
-                                                s32 liStartSectionIndex,
-                                                Vector2 lCarDirection, Vector2 lCarPosition,
-                                                const AISectionsData* lpAISectionsData,
-                                                ExtrapolatedIndexArray& lpauGeneratedIndices)
+s32 RacingLineGenerator::ExtrapolateTwistyRoute(s32 liNumSectionsToGenerate, s32 liStartSectionIndex,
+                                                  Vector2 lCarDirection, Vector2 lCarPosition,
+                                                  const AISectionsData* lpAISectionsData,
+                                                  ExtrapolatedIndexArray& lpauGeneratedIndices)
 {
-    (void)lCarPosition;   // v2: never read
-
     s32 liCurrentSectionIndex = liStartSectionIndex;
-    s32 liBlockedSection      = -1;
-    s32 liPreviousSection     = -1;
-    s32 liStuckIterations     = 0;
-    s32 liGeneratedNodeIndex  = 0;
+    s32 liBlockedSection = -1;
+    s32 liPreviousSection = -1;
+    s32 liStuckIterations = 0;
+    const AISection* lpCurrentSection = lpAISectionsData->GetAISection(liStartSectionIndex);
+    bool lbUseShortcuts = lpCurrentSection->IsShortcut();
+    s32 liGeneratedNodeIndex;
 
-    const AISection* lpCurrentSection =
-        lpAISectionsData->GetAISection(static_cast<u32>(liStartSectionIndex));
-    const bool lbUseShortcuts = lpCurrentSection->IsShortcut();   // :2887
-
-    if (liNumSectionsToGenerate <= 0)
+    for (liGeneratedNodeIndex = 0; liGeneratedNodeIndex < liNumSectionsToGenerate; ++liGeneratedNodeIndex)
     {
-        return liGeneratedNodeIndex;
-    }
-
-    for (;;)
-    {
+        s32 lPortalIndex;
         s16 liExitToSectionIndex = -1;
-        f32 lfBestAheadnesss     = (liGeneratedNodeIndex >= 0) ? KF_AHEADNESS_SEED_MAX
-                                                               : KF_AHEADNESS_SEED_MIN;
+        f32 lfBestAheadnesss;
 
-        lpauGeneratedIndices[liGeneratedNodeIndex].muPortal  = KU_NO_PORTAL;
-        lpauGeneratedIndices[liGeneratedNodeIndex].muSection = static_cast<u32>(liCurrentSectionIndex);
-
-        lpCurrentSection = lpAISectionsData->GetAISection(static_cast<u32>(liCurrentSectionIndex));
-
-        if (lpCurrentSection->mu8NumPortals == 1)
+        if (liGeneratedNodeIndex < KI_EARLY_SECTIONS)
         {
-            lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = 0;
-
-            if (++liStuckIterations > KI_MAX_STUCK_ITERATIONS)
-            {
-                return liGeneratedNodeIndex + 1;
-            }
-            if (!WalkBackToTrackBackStop(lpAISectionsData, lpauGeneratedIndices,
-                                         liGeneratedNodeIndex, liCurrentSectionIndex,
-                                         lpCurrentSection, liBlockedSection))
-            {
-                return liGeneratedNodeIndex + 1;
-            }
+            lfBestAheadnesss = -FLT_MAX;
+        }
+        else
+        {
+            lfBestAheadnesss = FLT_MAX;
         }
 
-        const u8 luNumPortals = lpCurrentSection->mu8NumPortals;
-        for (u8 lPortalIndex = 0; lPortalIndex < luNumPortals; ++lPortalIndex)
-        {
-            const Portal* lpPossibleNextPortal = lpCurrentSection->GetPortal(lPortalIndex);
-            const u32     luLinkedSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
+        lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = 0xFF;
+        lpauGeneratedIndices[liGeneratedNodeIndex].muSection = liCurrentSectionIndex;
+        lpCurrentSection = lpAISectionsData->GetAISection(liCurrentSectionIndex);
 
-            if (static_cast<s32>(luLinkedSectionIndex) == liBlockedSection ||
-                static_cast<s32>(luLinkedSectionIndex) == liPreviousSection)
+        if (lpCurrentSection->GetPortalCount() == 1)
+        {
+            // A dead end: back to the last junction, and not into the section that led here again.
+            lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = 0;
+            ++liStuckIterations;
+            if (liStuckIterations > 2)
+            {
+                return liGeneratedNodeIndex + 1;
+            }
+
+            s32 liTrackBack = liGeneratedNodeIndex;
+            do
+            {
+                --liTrackBack;
+                if (liTrackBack < 0)
+                {
+                    return liGeneratedNodeIndex + 1;
+                }
+
+                liCurrentSectionIndex = lpauGeneratedIndices[liTrackBack].muSection;
+                lpCurrentSection = lpAISectionsData->GetAISection(liCurrentSectionIndex);
+            }
+            while (!lpCurrentSection->IsJunction());
+
+            liBlockedSection = lpauGeneratedIndices[liTrackBack + 1].muSection;
+            liGeneratedNodeIndex = liTrackBack;
+        }
+
+        // The portal that turns the most without leading back; the early sections take the one most nearly ahead.
+        for (lPortalIndex = 0; lPortalIndex < lpCurrentSection->GetPortalCount(); ++lPortalIndex)
+        {
+            const Portal* lpPossibleNextPortal = lpCurrentSection->GetPortal(static_cast<u8>(lPortalIndex));
+            s32 liLinkedSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
+
+            if (liBlockedSection == liLinkedSectionIndex)
             {
                 continue;
             }
 
-            const AISection* lpNextSection = lpAISectionsData->GetAISection(luLinkedSectionIndex);
+            if (liPreviousSection == liLinkedSectionIndex)
+            {
+                continue;
+            }
+
+            const AISection* lpNextSection = lpAISectionsData->GetAISection(liLinkedSectionIndex);
             if (!lbUseShortcuts && lpNextSection->IsShortcut())
             {
                 continue;
             }
 
-            f32 lfAheadness;
-            if (!ComputeAheadness(lpPossibleNextPortal, lpNextSection, luLinkedSectionIndex,
-                                  lCarDirection, 3002, lfAheadness))
+            Vector3 lPossiblePortalCentre3D = lpPossibleNextPortal->GetPosition();
+            Vector2 lPossiblePortalCentre2D;
+            Convert3DVectorTo2D(lPossiblePortalCentre3D, lPossiblePortalCentre2D);
+
+            Vector3 lCentreOfNextSection3D = lpNextSection->GetMiddle();
+            Vector2 lCentreOfNextSection2D;
+            Convert3DVectorTo2D(lCentreOfNextSection3D, lCentreOfNextSection2D);
+
+            Vector2 lPortalLeadsToDirection = lCentreOfNextSection2D - lPossiblePortalCentre2D;
+            if (rw::math::vpu::IsZero(lPortalLeadsToDirection))
             {
+                CGS_ASSERT_STREAM_AT(false, "Strangely shaped section index " << liLinkedSectionIndex << "\n",
+                                     CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 3002);
                 continue;
             }
 
-            bool lbKeepThisSection;   // :3014
-            if (liGeneratedNodeIndex >= 0)
+            f32 lfAheadness = rw::math::vpu::Dot(rw::math::vpu::Normalize(lPortalLeadsToDirection), lCarDirection);
+            bool lbKeepThisSection;
+
+            if (liGeneratedNodeIndex < KI_EARLY_SECTIONS)
             {
-                lbKeepThisSection = (lfAheadness >= KF_AHEADNESS_FLOOR) &&
-                                    (lfAheadness < lfBestAheadnesss);
+                lbKeepThisSection = (lfAheadness > lfBestAheadnesss);
             }
             else
             {
-                lbKeepThisSection = (lfAheadness > lfBestAheadnesss);
+                if (lfAheadness < 0.0f)
+                {
+                    lbKeepThisSection = false;
+                }
+                else
+                {
+                    lbKeepThisSection = (lfAheadness < lfBestAheadnesss);
+                }
             }
 
             if (lbKeepThisSection)
             {
-                lfBestAheadnesss     = lfAheadness;
-                liExitToSectionIndex = static_cast<s16>(luLinkedSectionIndex);
+                liExitToSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
+                lfBestAheadnesss = lfAheadness;
                 lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = lPortalIndex;
             }
         }
 
         if (liExitToSectionIndex == -1)
         {
-            return liGeneratedNodeIndex;
+            break;
         }
 
-        liPreviousSection     = liCurrentSectionIndex;
+        liPreviousSection = liCurrentSectionIndex;
         liCurrentSectionIndex = liExitToSectionIndex;
-
-        if (++liGeneratedNodeIndex >= liNumSectionsToGenerate)
-        {
-            return liGeneratedNodeIndex;
-        }
     }
+
+    return liGeneratedNodeIndex;
 }
 
 // =================================================================================================
@@ -2949,141 +2899,145 @@ s32 RacingLineGenerator::ExtrapolateTwistyRoute(s32 liNumSectionsToGenerate,
 //
 // The pseudocode's argument list is empty and it labels r4 `v1`; the asm above is the map.
 // =================================================================================================
-s32 RacingLineGenerator::ExtrapolateRouteBackwards(s32 liNumSectionsToGenerate,
-                                                   u16 luStartSectionIndex,
-                                                   Vector2 lCarDirection, Vector2 lCarPosition,
-                                                   const AISectionsData* lpAISectionsData,
-                                                   ExtrapolatedIndexArray& lpauGeneratedIndices)
+s32 RacingLineGenerator::ExtrapolateRouteBackwards(s32 liNumSectionsToGenerate, u16 luStartSectionIndex,
+                                                  Vector2 lCarDirection, Vector2 lCarPosition,
+                                                  const AISectionsData* lpAISectionsData,
+                                                  ExtrapolatedIndexArray& lpauGeneratedIndices)
 {
-    (void)lCarPosition;   // v2: never read (0x82782580..0x82782BB8 copy only v1)
-
     CGS_ASSERT_AT(luStartSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX,
-               "luStartSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 3087);   // :3087
+                  "luStartSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX",
+                  CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 3087);
 
     s32 liCurrentSectionIndex = luStartSectionIndex;
+    const AISection* lpCurrentSection = lpAISectionsData->GetAISection(liCurrentSectionIndex);
+    bool lbUseShortcuts = lpCurrentSection->IsShortcut();
+    bool lbUseAIShortcuts = lpCurrentSection->IsAIShortcut();
+    Vector2 lCarBackwardsDirection = -lCarDirection;
+    s32 liBlockedSection = -1;
+    s32 liPreviousSection = -1;
+    s32 liStuckIterations = 0;
+    s32 liGeneratedNodeIndex;
 
-    const AISection* lpCurrentSection = lpAISectionsData->GetAISection(luStartSectionIndex);
-    const bool lbUseShortcuts   = lpCurrentSection->IsShortcut();     // :3092
-    const bool lbUseAIShortcuts = lpCurrentSection->IsAIShortcut();   // :3093
-
-    Vector2 lCarBackwardsDirection;
-    __vector4 lSignMask;
-    lSignMask.u[0] = lSignMask.u[1] = lSignMask.u[2] = lSignMask.u[3] = 0x80000000u;
-    lCarBackwardsDirection.mV = __vxor(lCarDirection.mV, lSignMask);   // :3097
-
-    s32 liBlockedSection     = -1;
-    s32 liPreviousSection    = -1;
-    s32 liStuckIterations    = 0;
-    s32 liGeneratedNodeIndex = 0;
-
-    if (liNumSectionsToGenerate <= 0)
+    for (liGeneratedNodeIndex = 0; liGeneratedNodeIndex < liNumSectionsToGenerate; ++liGeneratedNodeIndex)
     {
-        return liGeneratedNodeIndex;
-    }
+        s32 lPortalIndex;
+        s16 liExitToSectionIndex = -1;
+        f32 lfBestAheadnesss = -FLT_MAX;
 
-    for (;;)
-    {
-        s16           liExitToSectionIndex = -1;
-        f32           lfBestAheadnesss     = KF_AHEADNESS_SEED_MIN;
-        const Portal* lpBestNextPortal     = 0;
+        lpCurrentSection = lpAISectionsData->GetAISection(liCurrentSectionIndex);
 
-        lpCurrentSection = lpAISectionsData->GetAISection(static_cast<u32>(liCurrentSectionIndex));
-
-        if (lpCurrentSection->mu8NumPortals == 1)
+        if (lpCurrentSection->GetPortalCount() == 1)
         {
+            // A dead end: back to the last junction, and not into the section that led here again.
             lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = 0;
+            ++liStuckIterations;
+            if (liStuckIterations > 2)
+            {
+                return liGeneratedNodeIndex;
+            }
 
-            if (++liStuckIterations > KI_MAX_STUCK_ITERATIONS)
+            s32 liTrackBack = liGeneratedNodeIndex;
+            do
             {
-                return liGeneratedNodeIndex;
+                --liTrackBack;
+                if (liTrackBack < 0)
+                {
+                    return liGeneratedNodeIndex;
+                }
+
+                liCurrentSectionIndex = lpauGeneratedIndices[liTrackBack].muSection;
+                lpCurrentSection = lpAISectionsData->GetAISection(liCurrentSectionIndex);
             }
-            if (!WalkBackToTrackBackStop(lpAISectionsData, lpauGeneratedIndices,
-                                         liGeneratedNodeIndex, liCurrentSectionIndex,
-                                         lpCurrentSection, liBlockedSection))
-            {
-                return liGeneratedNodeIndex;
-            }
+            while (!lpCurrentSection->IsJunction());
+
+            liBlockedSection = lpauGeneratedIndices[liTrackBack + 1].muSection;
+            liGeneratedNodeIndex = liTrackBack;
         }
 
-        const u8 luNumPortals = lpCurrentSection->mu8NumPortals;
-        for (u8 lPortalIndex = 0; lPortalIndex < luNumPortals; ++lPortalIndex)
+        const Portal* lpBestNextPortal = 0;
+        for (lPortalIndex = 0; lPortalIndex < lpCurrentSection->GetPortalCount(); ++lPortalIndex)
         {
-            const Portal* lpPossibleNextPortal = lpCurrentSection->GetPortal(lPortalIndex);
-            const u32     luLinkedSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
+            const Portal* lpPossibleNextPortal = lpCurrentSection->GetPortal(static_cast<u8>(lPortalIndex));
+            s32 liLinkedSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
 
-            if (static_cast<s32>(luLinkedSectionIndex) == liBlockedSection ||
-                static_cast<s32>(luLinkedSectionIndex) == liPreviousSection)
+            if (liBlockedSection == liLinkedSectionIndex)
             {
                 continue;
             }
 
-            const AISection* lpNextSection = lpAISectionsData->GetAISection(luLinkedSectionIndex);
+            if (liPreviousSection == liLinkedSectionIndex)
+            {
+                continue;
+            }
+
+            const AISection* lpNextSection = lpAISectionsData->GetAISection(liLinkedSectionIndex);
             if (!lbUseShortcuts && lpNextSection->IsShortcut())
             {
                 continue;
             }
+
             if (!lbUseAIShortcuts && lpNextSection->IsAIShortcut())
             {
                 continue;
             }
 
-            f32 lfAheadness;
-            if (!ComputeAheadness(lpPossibleNextPortal, lpNextSection, luLinkedSectionIndex,
-                                  lCarBackwardsDirection, 3211, lfAheadness))
+            Vector3 lPossiblePortalCentre3D = lpPossibleNextPortal->GetPosition();
+            Vector2 lPossiblePortalCentre2D;
+            Convert3DVectorTo2D(lPossiblePortalCentre3D, lPossiblePortalCentre2D);
+
+            Vector3 lCentreOfNextSection3D = lpNextSection->GetMiddle();
+            Vector2 lCentreOfNextSection2D;
+            Convert3DVectorTo2D(lCentreOfNextSection3D, lCentreOfNextSection2D);
+
+            Vector2 lPortalLeadsToDirection = lCentreOfNextSection2D - lPossiblePortalCentre2D;
+            if (rw::math::vpu::IsZero(lPortalLeadsToDirection))
             {
+                CGS_ASSERT_STREAM_AT(false, "Strangely shaped section index " << liLinkedSectionIndex << "\n",
+                                     CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 3211);
                 continue;
             }
 
+            f32 lfAheadness = rw::math::vpu::Dot(rw::math::vpu::Normalize(lPortalLeadsToDirection), lCarBackwardsDirection);
             if (lfAheadness > lfBestAheadnesss)
             {
-                liExitToSectionIndex = static_cast<s16>(luLinkedSectionIndex);
-                lfBestAheadnesss     = lfAheadness;
-                lpBestNextPortal     = lpPossibleNextPortal;
+                liExitToSectionIndex = lpPossibleNextPortal->GetLinkSectionIndex();
+                lfBestAheadnesss = lfAheadness;
+                lpBestNextPortal = lpPossibleNextPortal;
             }
         }
 
         if (liExitToSectionIndex == -1)
         {
-            return liGeneratedNodeIndex;
+            break;
         }
 
-        lpauGeneratedIndices[liGeneratedNodeIndex].muSection = static_cast<u32>(liExitToSectionIndex);
-        const AISection* lpExitSection =
-            lpAISectionsData->GetAISection(static_cast<u32>(liExitToSectionIndex));   // :3248
-        lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = KU_NO_PORTAL;
+        // The entry names the section behind and that section's own portal at the same place.
+        lpauGeneratedIndices[liGeneratedNodeIndex].muSection = liExitToSectionIndex;
+        const AISection* lpExitSection = lpAISectionsData->GetAISection(liExitToSectionIndex);
+        const Portal* lpExitPortal;
 
-        // The portal of the exit section that IS the chosen portal (same 3-D position).
-        const u8 luNumExitPortals = lpExitSection->mu8NumPortals;
-        for (u8 luExitPortalIndex = 0; luExitPortalIndex < luNumExitPortals; ++luExitPortalIndex)
+        lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = 0xFF;
+        for (lPortalIndex = 0; lPortalIndex < lpExitSection->GetPortalCount(); ++lPortalIndex)
         {
-            const Portal* lpExitPortal = lpExitSection->GetPortal(luExitPortalIndex);   // :3249
-            const f32 lfDX = lpExitPortal->GetPositionX() - lpBestNextPortal->GetPositionX();
-            const f32 lfDY = lpExitPortal->GetPositionY() - lpBestNextPortal->GetPositionY();
-            const f32 lfDZ = lpExitPortal->GetPositionZ() - lpBestNextPortal->GetPositionZ();
-            const bool lbSimilar = !(fabsf(lfDX) > KF_PORTAL_MATCH_EPSILON) &&
-                                   !(fabsf(lfDY) > KF_PORTAL_MATCH_EPSILON) &&
-                                   !(fabsf(lfDZ) > KF_PORTAL_MATCH_EPSILON);
-            if (lbSimilar)
+            lpExitPortal = lpExitSection->GetPortal(static_cast<u8>(lPortalIndex));
+            if (rw::math::vpu::IsSimilar(lpExitPortal->GetPosition(), lpBestNextPortal->GetPosition(),
+                                        VecFloat(rw::math::fpu::SMALL_FLOAT)))
             {
-                lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = luExitPortalIndex;
+                lpauGeneratedIndices[liGeneratedNodeIndex].muPortal = lPortalIndex;
                 break;
             }
         }
 
-        if (lpauGeneratedIndices[liGeneratedNodeIndex].muPortal == KU_NO_PORTAL)
+        if (lpauGeneratedIndices[liGeneratedNodeIndex].muPortal == 0xFF)
         {
-            return liGeneratedNodeIndex - 1;   // 0x82782BB4
+            return liGeneratedNodeIndex - 1;
         }
 
-        ++liGeneratedNodeIndex;
-        liPreviousSection     = liCurrentSectionIndex;
+        liPreviousSection = liCurrentSectionIndex;
         liCurrentSectionIndex = liExitToSectionIndex;
-
-        if (liGeneratedNodeIndex >= liNumSectionsToGenerate)
-        {
-            return liGeneratedNodeIndex;
-        }
     }
+
+    return liGeneratedNodeIndex;
 }
 
 // =================================================================================================

@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"
+#include "rw/math/vpu/vector2_operation.h"   // Vector2 operator!= (AddNode)
 #include <cstddef>
 
 namespace BrnAI
@@ -23,9 +24,9 @@ struct RouteNode
     {
         mfPositionX = lfX;
         mfPositionZ = lfZ;
-        mfDistanceLeft = 0.0f;
         muSectionIndex = luSectionIndex;
         muPortalIndex = luPortalIndex;
+        mfDistanceLeft = 0.0f;
     }
     f32 GetPositionX() const { return mfPositionX; }
     f32 GetPositionZ() const { return mfPositionZ; }
@@ -70,11 +71,35 @@ struct Route
         meStatus = E_STATUS_UNINITIALISED;
         miNodeCount = 0;
     }
-    bool AddNode(const RouteNode& lrNode); // ARTIST 827642A0; DecFIGS :128
+    // ARTIST 827642A0; DecFIGS :128. Header-inline: the PS3 line table puts the body at BrnRoute.h:289..:294.
+    bool AddNode(const RouteNode& lrNode)
+    {
+        if (miNodeCount < KI_MAX_NODES)
+        {
+            // A node at the last node's position is not stored again (vcmpeqfp. at 0x82764314 over the two positions).
+            if ((miNodeCount == 0) || (lrNode.GetPosition() != maNodes[miNodeCount - 1].GetPosition()))
+            {
+                maNodes[miNodeCount] = lrNode;
+                ++miNodeCount;
+            }
+            return true;
+        }
+
+        return false;
+    }
 
     s32 GetNodeCount() const { return miNodeCount; }
     s32 GetDefaultStartNode() const { return miDefaultStartNode; }
     Status GetStatus() const { return meStatus; }
+    // DecFIGS :148, header-inline (PS3 lines BrnRoute.h:339..:342): a blocked route has no nodes.
+    void SetStatus(Status leStatus)
+    {
+        meStatus = leStatus;
+        if (leStatus == E_STATUS_BLOCKED)
+        {
+            miNodeCount = 0;
+        }
+    }
     const RouteNode* GetNode(s32 liNodeIndex) const; // ARTIST8230F4D0
     // DecFIGS BrnRoute.h:151. An empty route has no distance: ARTIST's RaceBalancingRoute::Prepare assert text is just
     // "lpRoute->GetDistance() != 0.0f" (BrnRaceBalancingRoute.cpp:58) yet tests the node count first, and

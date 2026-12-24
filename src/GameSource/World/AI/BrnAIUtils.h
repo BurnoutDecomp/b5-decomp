@@ -123,12 +123,6 @@ namespace BrnAI
         return rw::math::vpu::Cross(lB, lA) / lfLineLength;
     }
 
-    // 0x82768680 - SIMD 'fast' point-in-section test against a precomputed 4-edge convex
-    // section (SoA edge coefficients). Returns true iff (lfX,lfY) is on the inside half-plane
-    // of all four edges. lpSectionEdges points at four attested 4-lane vectors (edgeX0 @+0x00,
-    // edgeY0 @+0x10, coefA @+0x20, coefB @+0x30).
-    bool IsInsideSectionFast(const void* lpSectionEdges, f32 lfX, f32 lfY);
-
     // 0x82766B20 - unsigned planar angle between two 2D unit vectors: acos(a.x*b.x + a.y*b.y)
     // ONLY when |dot| < 1.0; ANYTHING ELSE returns 0.0 (the X360 does not clamp the acos).
     // ⛔ "anything else" INCLUDES a NaN dot: the console's gate is `fcmpu ; blt` @0x82766B58/5C, and

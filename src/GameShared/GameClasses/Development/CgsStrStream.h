@@ -321,6 +321,7 @@ namespace CgsDev
 
         StrStreamBase& operator<<(const char* lpcText);
         StrStreamBase& operator<<(s32 liValue);
+        StrStreamBase& operator<<(u32 luValue);
         StrStreamBase& operator<<(f32 lfValue);
         StrStreamBase& operator<<(bool lbValue);
 
@@ -367,6 +368,12 @@ namespace CgsDev
     inline StrStreamBase& SimpleStrStream::operator<<(s32 liValue)
     {
         return StrStreamBase::operator<<(liValue);
+    }
+
+    // DWARF CgsStrStream.h:976, header-inline: RouteMapDebugComponent::DrawDeadEndsInMap 0x8278D63C..0x8278D66C.
+    inline StrStreamBase& SimpleStrStream::operator<<(u32 luValue)
+    {
+        return StrStreamBase::operator<<(luValue);
     }
 
     // DWARF CgsStrStream.h:1025, header-inline (no ARTIST out-of-line copy): two decimals in decimal mode, the base's

@@ -30,7 +30,7 @@ typedef rw::math::fpu::Vector2Template<float> AStarVector2;
 
 // Route quality presets (number of search iterations / nodes-per-iteration budget).
 // The X360 Prepare guards "leQuality >= 0 && leQuality < E_ASTAR_QUALITY_COUNT" with
-// cmpwi ..,2, so the quality preset table KAF_QUALITY_COST_WEIGHTS has exactly 2 entries
+// cmpwi ..,2, so the quality preset table KAF_QUALITY_WEIGHTS has exactly 2 entries
 // (E_ASTAR_QUALITY_COUNT == 2). E_ASTAR_QUALITY_HIGH is retained as a named alias of the
 // upper preset; it is not a third selectable index in this build.
 enum AStarQuality
@@ -118,7 +118,14 @@ public:
     AStarNode* ExtractBestOpenNode(u16* lpuBestNodeIndex, f32 lfCostWeight);
     AStarNode* FindNode(u16 luSectionIndex, u8 luPortalIndex);
     AStarNode* GetNode(u16 luNodeIndex);
-    s32        GetNodeCount() const;
+    // DWARF BrnAStar.h:172, inlined in AStar::Compute (PS3 lines BrnAStar.h:502 / :504, ARTIST 0x82774D78..0x82774D98).
+    s32        GetNodeCount() const
+    {
+        s32 liNodeCount = 0;
+        for (s32 liPartitionIndex = 0; liPartitionIndex < KU_PARTITION_COUNT; ++liPartitionIndex)
+            liNodeCount += mauNodeCount[liPartitionIndex];
+        return liNodeCount;
+    }
 
 private:
     AStarNode maNodes[KU_MAX_NODES];               // :175
@@ -198,7 +205,8 @@ private:
     // mpDistanceFunction member pointer with exactly two args and no `this` (the bodies
     // touch only their arguments). They are therefore static, and the dispatch table
     // KAP_DISTANCE_FUNCTIONS holds plain function pointers (off_820C47C8).
-    static f32  Distance(const AStarVector2& lA, const AStarVector2& lB);
+    // DWARF BrnAStar.h:253, header-inline (PS3 line BrnAStar.h:581): the call through mpDistanceFunction.
+    f32         Distance(const AStarVector2& lA, const AStarVector2& lB) { return mpDistanceFunction(lA, lB); }
 
     // ---- bodied here (leaf heuristics) ----
     static f32  EuclideanDistance(const AStarVector2& lA, const AStarVector2& lB);
@@ -220,22 +228,11 @@ private:
 
     // Per-quality cost weight (flt_820C47C0). RECOVERED 2026-09-03 (aiwave A5) from the
     // image bytes at file offset 0xC47C0: {0.25f, 0.5f} -- see BrnAStar.cpp.
-    static const f32 KAF_QUALITY_COST_WEIGHTS[E_ASTAR_QUALITY_COUNT];
+    static const f32 KAF_QUALITY_WEIGHTS[E_ASTAR_QUALITY_COUNT];
 
     // Per-iteration live-node budget Compute compares the bucket-count sum against
     // (dword_820C4790). RECOVERED 2026-09-03 from the image bytes -- see BrnAStar.cpp.
-    static const s32 KAI_ITERATION_NODE_BUDGET[KI_MAX_ITERATIONS];
-
-    // Construct's default/sentinel cost weight (flt_820037C8 == -1.0; asm-attested).
-    static const f32 KF_DEFAULT_COST_WEIGHT;
-
-    // BuildRoute exit-portal selection: the dot-product seed (flt_820C4358 == -2.0, the
-    // asm-attested literal) and the RwMath::IsZero epsilon (flt_820C3B70 lane 0 == FLT_EPSILON,
-    // read from the image 2026-09-03; the `lvlx ; vspltw ..,0` splats lane 0 and the
-    // `vandc ; vcmpgtfp` pair is |d| > eps per lane). The gate is "skip a zero-length portal
-    // offset", NOT a reachability extent -- see BuildRoute.
-    static const f32 KF_BUILDROUTE_DOT_SEED;
-    static const f32     KF_ZERO_EPSILON;
+    static const s32 KAI_MAX_NODES_PER_ITERATION[KI_MAX_ITERATIONS];
 
     AStarNodePool        mAStarNodePool;       // :280
     AStarVector2         mStartPosition;       // :281
@@ -266,17 +263,13 @@ inline f32 AStar::EuclideanDistance(const AStarVector2& lA, const AStarVector2& 
 // magnitude, so paths that diverge along x cost far more (lane-bias heuristic).
 inline f32 AStar::EuclideanDistanceXBiased(const AStarVector2& lA, const AStarVector2& lB)
 {
-    AStarVector2 lDelta(lA - lB);
-    lDelta.X() *= KF_EUCLIDEAN_BIAS;
-    return rw::math::fpu::Magnitude(lDelta);
+    return rw::math::fpu::Magnitude((lA - lB) * AStarVector2(KF_EUCLIDEAN_BIAS, 1.0f));
 }
 
 // @0x8276E138  Y-amplified Euclidean: mirror of the X-biased form on the y axis.
 inline f32 AStar::EuclideanDistanceYBiased(const AStarVector2& lA, const AStarVector2& lB)
 {
-    AStarVector2 lDelta(lA - lB);
-    lDelta.Y() *= KF_EUCLIDEAN_BIAS;
-    return rw::math::fpu::Magnitude(lDelta);
+    return rw::math::fpu::Magnitude((lA - lB) * AStarVector2(1.0f, KF_EUCLIDEAN_BIAS));
 }
 }
 

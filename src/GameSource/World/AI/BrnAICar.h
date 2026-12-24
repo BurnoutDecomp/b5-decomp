@@ -358,6 +358,8 @@ namespace BrnAI
         // @+0x1536; GenerateFreeRoamingDestination stores into it, the standard/alternative
         // builders read it back as the route's end section).
         u16  GetDestinationSectionIndex() const { return muDestinationSectionIndex; }
+        // DWARF, header-inline (PS3 line BrnAICar.h:1298, from RouteMapDebugComponent::DrawCarsInMap; ARTIST 0x8278DB74).
+        bool HasValidDestination() const { return muDestinationSectionIndex != KI_INVALID_SECTION_INDEX; }
         void SetDestinationSectionIndex(u16 luSection) { muDestinationSectionIndex = luSection; }
 
         s32  GetRaceCarIndex() const { return miRaceCarIndex; }       // +0x14C4

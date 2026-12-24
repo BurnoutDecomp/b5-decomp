@@ -144,8 +144,8 @@ namespace BrnAI
             u16                   GetStartSectionIndex() const   { return muStartSectionIndex; }
             u16                   GetEndSectionIndex() const     { return muEndSectionIndex; }
             u32                   GetBlockSectionId(s32 liIndex) const
-                                  { return mauBlockSections.GetItem(static_cast<u32>(liIndex)); }
-            s32                   GetBlockSectionIdCount() const { return mauBlockSections.GetCount(); }
+                                  { return mauBlockSections[static_cast<u32>(liIndex)]; }
+            s32                   GetBlockSectionIdCount() const { return static_cast<s32>(mauBlockSections.GetLength()); }
             AStarQuality          GetQuality() const             { return meQuality; }
             AStarDistanceFunction GetDistanceFunction() const    { return meDistanceFunction; }
             bool                  UseAIShortcuts() const         { return mbUseAIShortcuts; }
@@ -214,6 +214,7 @@ namespace BrnAI
             {
                 muOwnerId = luOwnerId;
                 muEventId = luEventId;
+                mRoute.Construct();     // PS3 lines BrnRouteMapModuleIO.h:441 / :442, then BrnRoute.h:256..:258
             }
         };
 

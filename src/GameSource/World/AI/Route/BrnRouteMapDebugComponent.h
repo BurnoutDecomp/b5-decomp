@@ -130,6 +130,24 @@ private:
     static void Back100SectionsCallback(void* lpUserData);
 
     // ---- members (byte offsets pinned to the X360 asm; see header note) ----
+    // The class constants, DWARF BrnRouteMapDebugComponent.cpp:34..:55.
+    static const f32  KF_NODE_SIZE;
+    static const f32  KF_ROUTE_NODE_SIZE;
+    static const f32  KF_ASTAR_NODE_SIZE;
+    static const f32  KF_PORTAL_CULL_DIST;
+    static const f32  KF_HNG_CULL_DIST;
+    static const f32  KF_PORTAL_CULL_DIST_SQ;
+    static const f32  KF_HNG_CULL_DIST_SQ;
+    static const RGBA K_NORMAL_COLOUR;
+    static const RGBA K_NODE_COLOUR;
+    static const RGBA K_OPEN_NODE_COLOUR;
+    static const RGBA K_CLOSED_NODE_COLOUR;
+    static const RGBA K_ROUTE_LINE_COLOUR;
+    static const RGBA K_ROUTE_COLOUR;
+    static const RGBA K_ROUTE_START_COLOUR;
+    static const RGBA K_ROUTE_END_COLOUR;
+    static const RGBA K_AI_ROUTE_COLOUR;
+
     RouteMapModule* mpRouteMapModule;                // +0x0C
     AISectionsData* mpAISectionsData;                // +0x10
     AIModule*       mpAIModule;                       // +0x14

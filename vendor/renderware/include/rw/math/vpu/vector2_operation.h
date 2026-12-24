@@ -230,6 +230,21 @@ namespace vpu
         return Vector2(__vmulfp(lrVector.mV, lEstimate));
     }
 
+    // DecFIGS vector2_operation_inline.h `bool IsSimilar(Vector2, Vector2, VecFloat)`; the tolerance is SMALL_FLOAT (0x820C3B40
+    // == 2^-16, the word RacingLineGenerator::GenerateInOutVectors loads at 0x82780690).
+    __forceinline bool IsSimilar(Vector2::InParam a, Vector2::InParam b,
+                                 VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::SMALL_FLOAT))
+    {
+        return _asmIsSimilarV2(a.mV, b.mV, tolerance.mV);
+    }
+
+    // DecFIGS vector2_operation_inline.h:284 `bool IsValid(Vector2)` (PS3 line table of RacingLineGenerator::GetSimpleHermite;
+    // ARTIST 0x827767F0): x, then y, each through the scalar predicate, as IsValid(Vector3) (detail/vector3_operation_inline.h).
+    __forceinline bool IsValid(Vector2::InParam v)
+    {
+        return (IsValid(v.X()) && IsValid(v.Y()));
+    }
+
     // DecFIGS vector2_operation_inline.h:289 `bool IsZero(Vector2, VecFloat tolerance)` (PS3 line table:
     // GuiCursor::UpdateToSnapLocations; DWARF lists IsZero and the VecFloat(EPSILON) constructor first in that body). The SDK's
     // IsZero(Vector3, VecFloat) (detail/vector3_operation_inline.h:64, DecFIGS :356) is the sibling; the Vector2 form tests the two
@@ -241,14 +256,6 @@ namespace vpu
     __forceinline bool IsZero(Vector2::InParam v, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
     {
         return IsZero(VecFloat(v.X()), tolerance) && IsZero(VecFloat(v.Y()), tolerance);
-    }
-
-    // DecFIGS `bool IsValid(Vector2)` (DWARF call list of BrnAI::AIDriver::CalculateSteeringAngle): the Vector2 sibling of the
-    // SDK's IsValid(Vector3) (detail/vector3_operation_inline.h, DecFIGS :284), each lane self-compared, Y only when X passes.
-    // ARTIST CalculateSteeringAngle 0x8277CED4..0x8277CF18.
-    __forceinline bool IsValid(Vector2::InParam v)
-    {
-        return IsValid(v.X()) && IsValid(v.Y());
     }
 
     // DecFIGS vector2_operation_inline.h:417 `Vector2& operator*=(Vector2&, float)` (PS3 line table; the call list of

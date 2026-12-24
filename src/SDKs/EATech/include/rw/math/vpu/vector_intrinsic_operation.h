@@ -159,6 +159,15 @@ namespace vpu
         return ret;
     }
 
+    // The x / y form: the pair is duplicated into z / w first (Xenon vrlimi mask 3, rotate 2). ARTIST RacingLineGenerator::
+    // GenerateInOutVectors 0x82780698..0x827806B0 (vsubfp, vandc, vmr, vrlimi128 3,2, vcmpgtfp., extrwi 1,26).
+    __forceinline bool _asmIsSimilarV2(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1, VectorIntrinsicInParam tolerance)
+    {
+        bool ret;
+        { ::rw::math::vpu::VectorIntrinsic difference = __vsubfp(v0, v1); { ::rw::math::vpu::VectorIntrinsic comparisonValue; { const ::rw::math::vpu::VectorIntrinsic mask = __vspltisw(-1); const ::rw::math::vpu::VectorIntrinsic signBitMask = __vslw(mask, mask); comparisonValue = __vandc(difference, signBitMask); }; comparisonValue = __vrlimi(comparisonValue, comparisonValue, 3, 2); { unsigned int cr = 0; __vcmpgtfpR(comparisonValue, tolerance, &cr); ret = ((cr & 0x20) == 0x20); }; }; };
+        return ret;
+    }
+
     // |v0 - v1| <= tolerance in all four lanes: LegacySrc vector_intrinsic_operation_inline.h:346 (the three-argument
     // _asmIsSimilarV4; DecFIGS declares the Vector4 and Quaternion IsSimilar that call it). The same sequence as
     // _asmIsSimilarV3 without the rotate: no lane is rotated away, so w takes part (vsubfp, the all-ones << all-ones

@@ -55,6 +55,24 @@ namespace fpu
         return r;
     }
 
+    // vector2_operation.h:97 (DWARF) -- lane-wise product of two pairs, the first by value. AStar::EuclideanDistanceXBiased /
+    // YBiased scale the difference by (bias, 1) and (1, bias) with it (DWARF call lists `operator*<float>`; the PS3 line table
+    // puts the multiply on :99, ARTIST 0x8276E100 / 0x8276E138).
+    template <class T>
+    inline Vector2Template<T> operator*(Vector2Template<T> a, const Vector2Template<T>& b)
+    {
+        Vector2Template<T> r(a.x * b.x, a.y * b.y);
+        return r;
+    }
+
+    // vector2_operation.h (DWARF) -- both lanes equal. BrnAI::AStar::Compute compares a portal's position with the best node's
+    // (PS3 BrnAStar.cpp:347 calls operator==<float>; ARTIST 0x82774E50..0x82774E74 inlines it, x first).
+    template <class T>
+    inline bool operator==(const Vector2Template<T>& a, const Vector2Template<T>& b)
+    {
+        return (a.x == b.x) && (a.y == b.y);
+    }
+
     // vector2_operation.h:136 (DWARF :139) -- lane-wise difference.
     template <class T>
     inline Vector2Template<T> operator-(const Vector2Template<T>& a, const Vector2Template<T>& b)

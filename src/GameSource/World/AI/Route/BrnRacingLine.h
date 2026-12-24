@@ -98,9 +98,11 @@ namespace BrnAI
             return lExit;
         }
 
-        void SetSectionEntrance(const Vector2& lEntrance)
+        // Two lane sets (DWARF SetX<VectorAxisX> / SetY<VectorAxisY>, PS3 line h:233; ARTIST 0x8278F8FC / 0x8278F914).
+        void SetSectionEntrance(const Vector2 lEntrance)
         {
-            mPortalEntranceAndExit.mV = __vrlimi(mPortalEntranceAndExit.mV, lEntrance.mV, 12, 0);
+            mPortalEntranceAndExit.SetX(lEntrance.GetX());
+            mPortalEntranceAndExit.SetY(lEntrance.GetY());
         }
 
         // DWARF BrnRacingLine.h:182. Recovered from the byte-identical inlined block in
